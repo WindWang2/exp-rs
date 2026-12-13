@@ -220,6 +220,7 @@ TEST_CASE( "Every surface lookup resolves to a registered command (#882 class)",
            "[contracts9][command]" )
 {
     const auto report = scanAllRefs();
+    REQUIRE( report.lookupIds.size() >= 10 );
     std::set<std::string> dangling;
     for ( const auto &id : report.lookupIds )
         if ( !report.registeredIds.count( id ) )

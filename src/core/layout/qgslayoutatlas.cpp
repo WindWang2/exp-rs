@@ -640,7 +640,7 @@ bool QgsLayoutAtlas::prepareForFeature( const int featureI )
     return false;
   }
 
-  if ( featureI >= mFeatureIds.size() )
+  if ( featureI < 0 || featureI >= mFeatureIds.size() )
   {
     return false;
   }

@@ -689,7 +689,7 @@ QWidget *QgsProcessingNumericWidgetWrapper::createWidget()
           mDoubleSpinBox->setDecimals( decimals );
 
           // guess reasonable step value for double spin boxes
-          if ( !qgsDoubleNear( numberDef->maximum(), std::numeric_limits<double>::max() ) && !qgsDoubleNear( numberDef->minimum(), std::numeric_limits<double>::lowest() + 1 ) )
+          if ( !qgsDoubleNear( numberDef->maximum(), std::numeric_limits<double>::max() ) && !qgsDoubleNear( numberDef->minimum(), std::numeric_limits<double>::lowest() ) )
           {
             double singleStep = calculateStep( numberDef->minimum(), numberDef->maximum() );
             singleStep = std::max( singleStep, std::pow( 10, -decimals ) );
@@ -3118,10 +3118,20 @@ void QgsProcessingEnumPanelWidget::showDialog()
   {
     QgsProcessingMultipleSelectionDialog dlg( availableOptions, mValue, this, Qt::WindowFlags() );
 
-    dlg.setValueFormatter( [options]( const QVariant &v ) -> QString {
-      const int i = v.toInt();
-      return options.size() > i ? options.at( i ) : QString();
-    } );
+    if ( mParam->usesStaticStrings() )
+    {
+      dlg.setValueFormatter( [options]( const QVariant &v ) -> QString {
+        const QString i = v.toString();
+        return options.contains( i ) ? i : QString();
+      } );
+    }
+    else
+    {
+      dlg.setValueFormatter( [options]( const QVariant &v ) -> QString {
+        const int i = v.toInt();
+        return i >= 0 && i < options.size() ? options.at( i ) : QString();
+      } );
+    }
     if ( dlg.exec() )
     {
       setValue( dlg.selectedOptions() );
@@ -4941,7 +4951,6 @@ QgsProcessingFieldParameterDefinitionWidget::QgsProcessingFieldParameterDefiniti
     mAllowMultipleCheckBox->setChecked( fieldParam->allowMultiple() );
 
   vlayout->addWidget( mAllowMultipleCheckBox );
-  connect( mDataTypeComboBox, qOverload<int>( &QComboBox::currentIndexChanged ), this, &QgsProcessingAbstractParameterDefinitionWidget::changed );
 
   connect( mAllowMultipleCheckBox, &QCheckBox::toggled, this, &QgsProcessingAbstractParameterDefinitionWidget::changed );
 
@@ -7331,10 +7340,13 @@ void QgsProcessingMultipleLayerPanelWidget::setValue( const QVariant &value )
 
 void QgsProcessingMultipleLayerPanelWidget::setProject( QgsProject *project )
 {
+  QObject::disconnect( mLayerRemovedConnection );
+  mLayerRemovedConnection = QMetaObject::Connection();
+
   mProject = project;
   if ( mProject )
   {
-    connect( mProject, &QgsProject::layerRemoved, this, [&]( const QString &layerId ) {
+    mLayerRemovedConnection = connect( mProject, &QgsProject::layerRemoved, this, [&]( const QString &layerId ) {
       if ( mValue.removeAll( layerId ) )
       {
         updateSummaryText();
@@ -8481,7 +8493,7 @@ QString QgsProcessingVectorTileDestinationWidgetWrapper::parameterType() const
 
 QgsAbstractProcessingParameterWidgetWrapper *QgsProcessingVectorTileDestinationWidgetWrapper::createWidgetWrapper( const QgsProcessingParameterDefinition *parameter, Qgis::ProcessingMode type )
 {
-  return new QgsProcessingPointCloudDestinationWidgetWrapper( parameter, type );
+  return new QgsProcessingVectorTileDestinationWidgetWrapper( parameter, type );
 }
 
 QString QgsProcessingVectorTileDestinationWidgetWrapper::modelerExpressionFormatString() const

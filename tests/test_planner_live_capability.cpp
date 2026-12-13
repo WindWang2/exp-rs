@@ -55,7 +55,9 @@ Json::Value parse( const std::string &text )
     Json::CharReaderBuilder builder;
     std::string errs;
     std::istringstream stream( text );
-    [[maybe_unused]] const bool ok = Json::parseFromStream( builder, stream, &out, &errs );
+    const bool ok = Json::parseFromStream( builder, stream, &out, &errs );
+    INFO( errs );
+    REQUIRE( ok );
     return out;
 }
 
@@ -65,14 +67,18 @@ Json::Value parse( const std::string &text )
 std::string writeMirrorDir( const std::string &name,
                             const std::vector<std::pair<std::string, Json::Value>> &documents )
 {
-    const std::string dir = "/tmp/planner_live_" + name + "_"
+    const std::string dir = ( std::filesystem::temp_directory_path()
+                              / ( "planner_live_" + name + "_"
 #ifdef _WIN32
-                            + std::to_string( static_cast<long>( _getpid() ) );
+                                  + std::to_string( static_cast<long>( _getpid() ) )
 #else
-                            + std::to_string( static_cast<long>( ::getpid() ) );
+                                  + std::to_string( static_cast<long>( ::getpid() ) )
 #endif
+                                ) ).string();
     std::filesystem::remove_all( dir );
-    std::filesystem::create_directories( dir );
+    std::error_code ec;
+    REQUIRE( std::filesystem::create_directories( dir, ec ) );
+    REQUIRE( !ec );
     for ( const auto &[fileName, array] : documents )
     {
         Json::StreamWriterBuilder builder;

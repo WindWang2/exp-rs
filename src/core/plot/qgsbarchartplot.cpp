@@ -25,7 +25,20 @@
 
 #include <QString>
 
+#include <algorithm>
+#include <cmath>
+
 using namespace Qt::StringLiterals;
+
+static void normalizeAxisRange( double &minimum, double &maximum )
+{
+  if ( minimum != maximum || !std::isfinite( minimum ) || !std::isfinite( maximum ) )
+    return;
+
+  const double padding = std::max( 0.5, std::abs( minimum ) * 0.005 );
+  minimum -= padding;
+  maximum += padding;
+}
 
 QgsBarChartPlot::QgsBarChartPlot()
 {
@@ -76,6 +89,8 @@ void QgsBarChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
   double minorIntervalY = yAxis().gridIntervalMinor();
   double labelIntervalY = yAxis().labelInterval();
   Qgs2DXyPlot::applyDataDefinedProperties( context, minX, maxX, minY, maxY, majorIntervalX, minorIntervalX, labelIntervalX, majorIntervalY, minorIntervalY, labelIntervalY );
+  normalizeAxisRange( minX, maxX );
+  normalizeAxisRange( minY, maxY );
 
   double xScale = 0.0;
   double yScale = 0.0;
@@ -139,17 +154,17 @@ void QgsBarChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
 
         const double y = ( pair.second - minY ) * yScale;
         const double zero = ( 0.0 - minY ) * yScale;
-        QPoint topLeft;
-        QPoint bottomRight;
+        QPointF topLeft;
+        QPointF bottomRight;
         if ( flipAxes() )
         {
-          topLeft = QPoint( plotArea.x() + zero, plotArea.bottom() - x - barWidth );
-          bottomRight = QPoint( plotArea.x() + y, plotArea.bottom() - x );
+          topLeft = QPointF( plotArea.x() + zero, plotArea.bottom() - x - barWidth );
+          bottomRight = QPointF( plotArea.x() + y, plotArea.bottom() - x );
         }
         else
         {
-          topLeft = QPoint( plotArea.left() + x, plotArea.y() + plotArea.height() - y );
-          bottomRight = QPoint( plotArea.left() + x + barWidth, plotArea.y() + plotArea.height() - zero );
+          topLeft = QPointF( plotArea.left() + x, plotArea.y() + plotArea.height() - y );
+          bottomRight = QPointF( plotArea.left() + x + barWidth, plotArea.y() + plotArea.height() - zero );
         }
 
         chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_value"_s, pair.second, true ) );

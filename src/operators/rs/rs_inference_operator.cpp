@@ -307,6 +307,15 @@ Json::Value RsInferenceOperator::executionEstimate() const
 
 Json::Value RsInferenceOperator::estimateExecution( const Json::Value &params ) const
 {
+    if ( params.isObject() )
+    {
+        for ( const char *key : { "input", "model" } )
+        {
+            if ( params.isMember( key ) && !params[key].isNull() && !params[key].isString() )
+                throw RSOperatorError( ErrorCode::InvalidParameter,
+                                       std::string( key ) + " must be a string" );
+        }
+    }
     const std::string inputPath = params.isObject() && params.isMember( "input" )
                                     ? params["input"].asString()
                                     : std::string();
@@ -435,6 +444,11 @@ Json::Value RsInferenceOperator::run( const Json::Value &params, RSOperatorConte
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "named_inputs feed '" + feed.name
                                      + "': stac_collection must be a document path" );
+          if ( entry.isMember( "stac_asset" ) && !entry["stac_asset"].isNull()
+               && !entry["stac_asset"].isString() )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "named_inputs feed '" + feed.name
+                                     + "': stac_asset must be a string" );
           const std::string assetKey =
             entry.isMember( "stac_asset" ) && entry["stac_asset"].isString()
               ? entry["stac_asset"].asString()

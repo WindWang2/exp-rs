@@ -265,6 +265,10 @@ TEST_CASE( "temporal:register_collection preserves rich scene semantics and roun
 
     sicnu::data::DataManager dm;
     sicnu::temporal::setWorkspaceCatalog( &dm );
+    struct WorkspaceCatalogReset
+    {
+        ~WorkspaceCatalogReset() { sicnu::temporal::setWorkspaceCatalog( nullptr ); }
+    } workspaceCatalogReset;
 
     auto &spatialRegistry = SpatialToolRegistry::instance();
     spatialRegistry.registerBuiltinTools();
@@ -477,6 +481,10 @@ TEST_CASE( "parseCollection prefers workspace collection over inline scenes",
 
     sicnu::data::DataManager dm;
     sicnu::temporal::setWorkspaceCatalog( &dm );
+    struct WorkspaceCatalogReset
+    {
+        ~WorkspaceCatalogReset() { sicnu::temporal::setWorkspaceCatalog( nullptr ); }
+    } workspaceCatalogReset;
 
     sicnu::temporal::TemporalCollection col;
     sicnu::temporal::TemporalSceneRef ref1;

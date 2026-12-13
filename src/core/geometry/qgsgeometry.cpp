@@ -3166,7 +3166,7 @@ double QgsGeometry::lineLocatePoint( const QgsGeometry &point ) const
     segmentized = QgsGeometry( static_cast< QgsCurve * >( d->geometry.get() )->segmentize() );
   }
 
-  QgsGeos geos( d->geometry.get() );
+  QgsGeos geos( segmentized.constGet() );
   mLastError.clear();
   return geos.lineLocatePoint( *( static_cast< QgsPoint * >( point.d->geometry.get() ) ), &mLastError );
 }

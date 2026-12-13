@@ -22,6 +22,7 @@
 #include "qgsdiagramrenderer.h"
 #include "qgslogger.h"
 #include "qgsmemoryproviderutils.h"
+#include "qgsmessagelog.h"
 #include "qgsproject.h"
 #include "qgssqliteutils.h"
 #include "qgssymbollayer.h"
@@ -97,7 +98,14 @@ QgsAuxiliaryLayer::QgsAuxiliaryLayer( const QString &pkField, const QString &fil
 
 QgsAuxiliaryLayer *QgsAuxiliaryLayer::clone( QgsVectorLayer *target ) const
 {
-  QgsAuxiliaryStorage::duplicateTable( source(), target->id() );
+  if ( !QgsAuxiliaryStorage::duplicateTable( source(), target->id() ) )
+  {
+    // Returning a layer bound to a table which does not exist would fail
+    // every later edit inscrutably; the caller (setAuxiliaryLayer) accepts
+    // a null layer and simply drops the auxiliary data for the copy.
+    QgsMessageLog::logMessage( QObject::tr( "Unable to duplicate auxiliary table for layer '%1'" ).arg( target->id() ), u"QgsAuxiliaryStorage"_s );
+    return nullptr;
+  }
   return new QgsAuxiliaryLayer( mJoinInfo.targetFieldName(), mFileName, target->id(), target );
 }
 

@@ -378,7 +378,10 @@ void QgsBrowserPropertiesDialog::setItem( QgsDataItem *item, const QgsDataItemGu
     return;
 
   mPropertiesWidget = QgsBrowserPropertiesWidget::createWidget( item, context, this );
-  mLayout->addWidget( mPropertiesWidget );
+  // createWidget() returns nullptr for item types without a properties panel;
+  // adding a null widget to the layout is invalid.
+  if ( mPropertiesWidget )
+    mLayout->addWidget( mPropertiesWidget );
   setWindowTitle( item->type() == Qgis::BrowserItemType::Layer ? tr( "Layer Properties" ) : tr( "Directory Properties" ) );
 }
 

@@ -809,8 +809,6 @@ bool QgsMapLayer::writeLayerXml( QDomElement &layerElement, QDomDocument &docume
     layerElement.appendChild( stamp );
   }
 
-  layerElement.appendChild( layerName );
-
   // zorder
   // This is no longer stored in the project file. It is superfluous since the layers
   // are written and read in the proper order.
@@ -1124,6 +1122,7 @@ void QgsMapLayer::setAutoRefreshInterval( int interval )
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
+  const bool modeWillChange = interval <= 0 && mAutoRefreshMode != Qgis::AutoRefreshMode::Disabled;
   if ( interval <= 0 )
   {
     mRefreshTimer->stop();
@@ -1134,7 +1133,8 @@ void QgsMapLayer::setAutoRefreshInterval( int interval )
   {
     mRefreshTimer->setInterval( interval );
   }
-  emit autoRefreshIntervalChanged( mRefreshTimer->isActive() ? mRefreshTimer->interval() : 0 );
+  if ( !modeWillChange )
+    emit autoRefreshIntervalChanged( mRefreshTimer->isActive() ? mRefreshTimer->interval() : 0 );
 }
 
 void QgsMapLayer::setAutoRefreshEnabled( bool enabled )
@@ -1452,14 +1452,14 @@ QString QgsMapLayer::baseURI( PropertyType type ) const
   if ( myFileInfo.exists() )
   {
     // if file is using the /vsizip/ or /vsigzip/ mechanism, cleanup the name
-    if ( myURI.endsWith( ".gz"_L1, Qt::CaseInsensitive ) )
+    if ( myURI.endsWith( ".tar.gz"_L1, Qt::CaseInsensitive ) )
+      myURI.chop( 7 );
+    else if ( myURI.endsWith( ".gz"_L1, Qt::CaseInsensitive ) )
       myURI.chop( 3 );
     else if ( myURI.endsWith( ".zip"_L1, Qt::CaseInsensitive ) )
       myURI.chop( 4 );
     else if ( myURI.endsWith( ".tar"_L1, Qt::CaseInsensitive ) )
       myURI.chop( 4 );
-    else if ( myURI.endsWith( ".tar.gz"_L1, Qt::CaseInsensitive ) )
-      myURI.chop( 7 );
     else if ( myURI.endsWith( ".tgz"_L1, Qt::CaseInsensitive ) )
       myURI.chop( 4 );
     myFileInfo.setFile( myURI );

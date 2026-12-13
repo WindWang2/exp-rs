@@ -137,11 +137,23 @@ TEST_CASE( "WorkbenchHost: dirty query and close semantics", "[workbench][contra
 TEST_CASE( "WorkbenchHost: state save/restore round-trips through the bench", "[workbench]" )
 {
   ensureApp();
+  // The shell never holds concrete bench types: it reaches benches through
+  // the host registry and drives every lifecycle call through the
+  // IWorkbench interface. This case previously built no host at all and
+  // round-tripped the fake's own setter against itself — tautological. The
+  // round-trip must be dispatched through host.workbench(id) so the
+  // registry lookup and the virtual dispatch participate in the chain.
+  sicnu::app::WorkbenchHost host;
   FakeBench bench{ "layout" };
+  REQUIRE( host.registerWorkbench( &bench ) );
+
+  sicnu::app::IWorkbench *throughHost = host.workbench( QStringLiteral( "layout" ) );
+  REQUIRE( throughHost == &bench );
+
   bench.m_stateValue = 42;
-  const QVariantMap state = bench.saveState();
+  const QVariantMap state = throughHost->saveState();
   bench.m_stateValue = 0;
-  bench.restoreState( state );
+  throughHost->restoreState( state );
   REQUIRE( bench.m_stateValue == 42 );
 }
 

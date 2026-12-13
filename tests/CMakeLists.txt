@@ -8,7 +8,7 @@ include(Catch)
 option(SICNU_TOLERANT_TEST_DISCOVERY
   "Turn a crashing Catch2 test discovery into one failing test instead of a CTest abort" ON)
 if(SICNU_TOLERANT_TEST_DISCOVERY)
-  set(SICNU_CATCH_ADD_TESTS_UPSTREAM "$CACHE{_CATCH_DISCOVER_TESTS_SCRIPT}")
+  get_property(SICNU_CATCH_ADD_TESTS_UPSTREAM CACHE _CATCH_DISCOVER_TESTS_SCRIPT PROPERTY VALUE)
   configure_file(
     "${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake"
     "${CMAKE_BINARY_DIR}/cmake/SicnuCatchAddTests.cmake"
@@ -51,6 +51,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
+    # Pure Catch2 support code with no Qt macros: without AUTOMOC OFF the
+    # target inherits the global automoc, and the generated mocs object has no
+    # build rule on the consumer side when the objects ride through
+    # INTERFACE_LINK_LIBRARIES of another target ($<TARGET_OBJECTS:> genex).
+    AUTOMOC OFF
   )
   # Catch2::Catch2WithMain is an ALIAS of Catch2WithMain; set_property cannot
   # modify an alias target (CMake: "set_property can not be used on an ALIAS
@@ -58,6 +63,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
   # links the alias still inherits them.
   set_property(TARGET Catch2WithMain APPEND PROPERTY INTERFACE_LINK_LIBRARIES
     "$<TARGET_OBJECTS:sicnu_test_crash_report>")
+  # The genex injects object file paths but carries no target-level edge, so a
+  # targeted consumer build (cmake --build --target test_x) has no rule for
+  # the not-yet-compiled objects. Order the imported interface after the
+  # object library; consumers then transitively build it first.
+  add_dependencies(Catch2WithMain sicnu_test_crash_report)
 endif()
 
 # Wrapper around catch_discover_tests that injects LSAN_OPTIONS when sanitizers
@@ -87,7 +97,17 @@ function(sicnu_discover_tests NAME)
   endif()
   # Catch2 returns 4 when every selected case skips. Discovery registers
   # individual cases, so CTest must report these as skipped, not failed (#1750).
-  set(_discovery_props SKIP_RETURN_CODE 4)
+  # A caller-supplied SKIP_RETURN_CODE (the offline guard's 77, for example)
+  # replaces that default instead of duplicating the property key. Catch.cmake
+  # appends its own SKIP_RETURN_CODE 4 unless SKIP_IS_FAILURE is set, so an
+  # explicit caller value must opt out of that fallback as well.
+  set(_discovery_props "")
+  set(_sat_skip_is_failure "")
+  if("SKIP_RETURN_CODE" IN_LIST SDT_UNPARSED_ARGUMENTS)
+    set(_sat_skip_is_failure SKIP_IS_FAILURE)
+  else()
+    list(APPEND _discovery_props SKIP_RETURN_CODE 4)
+  endif()
   if(ENABLE_SANITIZERS)
     list(APPEND _discovery_props "ENVIRONMENT_MODIFICATION" "LSAN_OPTIONS=set:detect_leaks=0")
   endif()
@@ -137,6 +157,7 @@ function(sicnu_discover_tests NAME)
   # tries to run the test executable before it is linked.
   catch_discover_tests(${NAME}
     DISCOVERY_MODE PRE_TEST
+    ${_sat_skip_is_failure}
     ${_sat_prefix}
     ${_sat_spec}
     ${_dl_paths}
@@ -201,11 +222,151 @@ function(sicnu_add_test NAME)
   endif()
 endfunction()
 
+# Source-contract sweep tests: read production text but link no production
+# library. This lane is deliberately narrower than sicnu_add_io_test so an
+# in-flight cluster's half-edit in geospatial/data/experiment cannot make an
+# already-completed static regression unbuildable.
+function(sicnu_add_source_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+  )
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
+# W4-44 processing-algorithms narrow lane. The generic processing target links
+# the monolithic processing library, which makes a completed algorithm cluster
+# hostage to unrelated in-flight provider edits. This lane compiles only the
+# algorithm units exercised by the behavioral cases; section GC keeps unused
+# sibling functions in those units from dragging in the rest of processing.
+function(sicnu_add_w4_44_algorithm_test NAME)
+  add_executable(${NAME}
+    ${NAME}.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/spectral_spatial_fusion.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/terrain_analysis.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/spatiotemporal_contracts.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/temporal_collection.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/temporal_stac_adapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal_smoothing.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/trend_analysis.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/gdal/gdal_dataset_wrapper.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/framework/input_validator.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/temporal_time.cpp
+    ${CMAKE_SOURCE_DIR}/src/data/providers/gdal_raster_source_provider.cpp
+  )
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    GDAL::GDAL
+    qgis_core
+    Sicnu::Geospatial
+  )
+  sicnu_link_jsoncpp(${NAME})
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_SOURCE_DIR}/src/processing
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/src/core
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  if(UNIX AND NOT APPLE)
+    target_compile_options(${NAME} PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(${NAME} PRIVATE -Wl,--gc-sections)
+  endif()
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
+# W4-49 recipes/runtime/science-context narrow lane. The test exercises real
+# Qt-free leaf classes but must not link the application shell or processing
+# provider monolith.
+function(sicnu_add_w4_49_mixed_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    sicnu_recipes
+    sicnu_repair_planner
+    sicnu_runtime
+    sicnu_science_context
+    sicnu_scientific_state
+  )
+  sicnu_link_jsoncpp(${NAME})
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
+# QGIS-core narrow contract lane for tests that exercise processing parameter
+# classes without linking the monolithic processing provider library.
+function(sicnu_add_qgis_core_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+  )
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/src/core
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
+# QGIS-GUI narrow contract lane for widget/gui sweep tests. This avoids the
+# application shell and processing/agent monoliths while still exposing real
+# QGIS GUI classes to behavioral tests.
+function(sicnu_add_qgis_gui_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    qgis_core
+    qgis_gui
+  )
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_SOURCE_DIR}/src/gui
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/src/core
+    ${CMAKE_BINARY_DIR}/src/gui
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # Geospatial I/O Foundation 4.0: light test executables. Links only
 # Catch2 + sicnu_geospatial (GDAL + jsoncpp transitively) — no Qt, no QGIS —
 # so the I/O contract suites build and run without the full vendored chain.
 # Fixtures are synthesized at runtime by the suites (repo convention).
 function(sicnu_add_io_test NAME)
+  # Forward caller-supplied ctest properties (notably SKIP_RETURN_CODE 77)
+  # instead of silently dropping them; TEST_PREFIX remains configurable.
+  cmake_parse_arguments(IOT "" "TEST_PREFIX" "" ${ARGN})
   add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
     Catch2::Catch2WithMain
@@ -223,11 +384,13 @@ function(sicnu_add_io_test NAME)
   set_target_properties(${NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   )
-  if("${NAME}" STREQUAL "test_io_fabric_catalog")
-    sicnu_discover_tests(${NAME} TEST_PREFIX "test_fabric_catalog::test_io_fabric_catalog::")
-  else()
-    sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+  set(_iot_prefix "${NAME}::")
+  if(IOT_TEST_PREFIX)
+    set(_iot_prefix "${IOT_TEST_PREFIX}")
+  elseif("${NAME}" STREQUAL "test_io_fabric_catalog")
+    set(_iot_prefix "test_fabric_catalog::test_io_fabric_catalog::")
   endif()
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${_iot_prefix}" ${IOT_UNPARSED_ARGUMENTS})
 endfunction()
 
 # Isolation runtime 5.0: light SDK test executables. Links only Catch2 +
@@ -362,6 +525,35 @@ function(sicnu_link_jsoncpp tgt)
     else()
         target_link_libraries(${tgt} PRIVATE jsoncpp)
     endif()
+endfunction()
+
+# Narrow experiment/explain/faultlab sweep lane. The default W4 helper links
+# the whole processing/shell stack; that would make completed longtail
+# clusters hostage to unrelated in-flight processing edits even though these
+# tests exercise only the science-core libraries.
+function(sicnu_add_science_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    sicnu_experiment
+    sicnu_experiment_bridge
+    sicnu_experiment_capsule
+    sicnu_experiment_debugger
+    sicnu_experiment_studio
+    sicnu_explain
+    sicnu_faultlab
+  )
+  sicnu_link_jsoncpp(${NAME})
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/experiment
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
 endfunction()
 
 # Core and domain tests
@@ -569,7 +761,7 @@ target_include_directories(test_io_multidim PRIVATE ${NETCDF_INCLUDE_DIR})
 target_link_libraries(test_io_roundtrip_matrix PRIVATE ${NETCDF_LIBRARY})
 target_include_directories(test_io_roundtrip_matrix PRIVATE ${NETCDF_INCLUDE_DIR})
 sicnu_add_io_test(test_io_products)
-sicnu_add_io_test(test_io_doctor)
+sicnu_add_io_test(test_io_doctor SKIP_RETURN_CODE 77)
 # 8.0: cacheability/reproducibility doctor checks probe remote identities
 # over the shared loopback fixture.
 target_sources(test_io_doctor PRIVATE support/http_range_server.cpp)
@@ -699,7 +891,7 @@ if(WIN32)
 endif()
 
 # 7.0 STAC API client (loopback JSON fixture).
-sicnu_add_io_test(test_io_stac_client)
+sicnu_add_io_test(test_io_stac_client SKIP_RETURN_CODE 77)
 target_sources(test_io_stac_client PRIVATE support/http_stac_server.cpp support/http_range_server.cpp)
 if(WIN32)
   target_link_libraries(test_io_stac_client PRIVATE ws2_32)
@@ -707,7 +899,7 @@ endif()
 
 # 8.0 identity primitives: SHA-256 vectors, ISO-8601 normalization and
 # fail-closed remote identity tokens (shared HTTP fixture).
-sicnu_add_io_test(test_io_identity)
+sicnu_add_io_test(test_io_identity SKIP_RETURN_CODE 77)
 target_sources(test_io_identity PRIVATE support/http_range_server.cpp)
 if(WIN32)
   target_link_libraries(test_io_identity PRIVATE ws2_32)
@@ -3442,6 +3634,7 @@ target_compile_definitions(test_surface_parity PRIVATE SICNU_SOURCE_DIR="${CMAKE
 target_compile_definitions(test_surface_parity PRIVATE
   SICNU_TEST_SURFACE_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_surface_parity sicnu_geo_rs_cli)
 sicnu_discover_tests(test_surface_parity)
 
 # Track 9 (mcp-surface-r4): three-surface parity LOCK. The snapshot
@@ -3834,6 +4027,7 @@ target_include_directories(test_surface_e2e PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
+add_dependencies(test_surface_e2e surface_mcp_host)
 sicnu_discover_tests(test_surface_e2e)
 
 # Agent Tool Catalog tests
@@ -4890,6 +5084,7 @@ target_include_directories(test_mlops9_cli_record PRIVATE
 target_compile_definitions(test_mlops9_cli_record PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_mlops9_cli_record sicnu_geo_rs_cli)
 sicnu_discover_tests(test_mlops9_cli_record TIMEOUT 300)
 endif()
 
@@ -5042,9 +5237,8 @@ sicnu_discover_tests(test_experiment_capsule TIMEOUT 120)
 # Foundation 5.0 dataset composition/label QA + the 100k metadata scale
 # contract (goal §20/§37/§46/§52). RUN_SERIAL: the 100k benchmark should not
 # compete with other tests for memory.
-sicnu_add_test(test_dataset_quality_scale TIMEOUT 600 LABELS SLOW)
+sicnu_add_test(test_dataset_quality_scale TIMEOUT 600 RUN_SERIAL TRUE LABELS SLOW)
 target_link_libraries(test_dataset_quality_scale PRIVATE Sicnu::dataset SQLite::SQLite3)
-set_property(TARGET test_dataset_quality_scale PROPERTY RUN_SERIAL TRUE)
 
 # 12.0 data-foundation scale Oracle (O1): 100k-sample catalog + 10k-run
 # experiment store — batch ingest, keyset-cursor paging, indexed identity
@@ -5054,7 +5248,6 @@ set_property(TARGET test_dataset_quality_scale PROPERTY RUN_SERIAL TRUE)
 sicnu_add_test(test_data_foundation_scale TIMEOUT 900 RUN_SERIAL TRUE LABELS SLOW
   ENVIRONMENT "SICNU_PERF_EVIDENCE_DIR=${CMAKE_BINARY_DIR}/test-artifacts")
 target_link_libraries(test_data_foundation_scale PRIVATE Sicnu::dataset Sicnu::experiment SQLite::SQLite3)
-set_property(TARGET test_data_foundation_scale PROPERTY RUN_SERIAL TRUE)
 
 # 12.0 data-foundation fault Oracle (O3): deterministic mid-transaction
 # failures, corrupt rows and batch-commit faults leave no partial rows or
@@ -5082,9 +5275,8 @@ target_link_libraries(test_data_platform_surface PRIVATE Sicnu::experiment Sicnu
 
 # Platform 7.0 library contracts: promotion, fold audit, facets, replay
 # readiness, comparison extensions.
-sicnu_add_test(test_platform7_library TIMEOUT 600)
+sicnu_add_test(test_platform7_library TIMEOUT 600 RUN_SERIAL TRUE)
 target_link_libraries(test_platform7_library PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
-set_property(TARGET test_platform7_library PROPERTY RUN_SERIAL TRUE)
 
 # Platform 8.0 MLOps bridge core: execution→experiment lifecycle recording
 # (truthful states, pins, stale reconciliation). Light target; the workflow
@@ -5094,9 +5286,8 @@ target_link_libraries(test_mlops8_bridge PRIVATE Sicnu::experiment Sicnu::datase
 
 # Platform 8.0 scale probe: reconcile/scan boundedness at 20k stored runs
 # (RUN_SERIAL: it pays 20k single-row transactions by design).
-sicnu_add_test(test_mlops8_scale TIMEOUT 900)
+sicnu_add_test(test_mlops8_scale TIMEOUT 900 RUN_SERIAL TRUE)
 target_link_libraries(test_mlops8_scale PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
-set_property(TARGET test_mlops8_scale PROPERTY RUN_SERIAL TRUE)
 
 # Platform 8.0 MLOps E2E: real tracked pipelines auto-recorded into the
 # ExperimentStore through the workflow→experiment adapter.
@@ -5206,6 +5397,7 @@ sicnu_add_test(test_worker_host TIMEOUT 300 RUN_SERIAL TRUE)
 target_compile_definitions(test_worker_host PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
+add_dependencies(test_worker_host sicnu_worker)
 
 # Execution Plane 7.0 fault matrix (retry/routing/admission/cancel/shutdown/
 # stress). RUN_SERIAL: the sticky-shutdown case must run after everything and
@@ -5214,6 +5406,7 @@ sicnu_add_test(test_execution_plane_7 TIMEOUT 1200 RUN_SERIAL TRUE)
 target_compile_definitions(test_execution_plane_7 PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
+add_dependencies(test_execution_plane_7 sicnu_worker)
 
 # Execution Plane 8.0: admission scaling (indexed ready heap + bucketed
 # engine queue), worker containment, retry evidence, resume identity, cache
@@ -5224,6 +5417,7 @@ target_link_libraries(test_execution_plane_8 PRIVATE Qt6::Test)
 target_compile_definitions(test_execution_plane_8 PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
+add_dependencies(test_execution_plane_8 sicnu_worker)
 
 # Execution / Concurrency / Lifecycle 9.0 — structured hierarchy, transient
 # child admission (#862), lifecycle-safe eventing (#860), ghost-run closure
@@ -5318,7 +5512,7 @@ if(TARGET _sicnu_operators AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test_python_bi
         NAME python_bindings_smoke
         COMMAND ${_sicnu_py} ${CMAKE_CURRENT_SOURCE_DIR}/test_python_bindings.py
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    set_tests_properties(python_bindings_smoke PROPERTIES TIMEOUT 300)
+    set_tests_properties(python_bindings_smoke PROPERTIES TIMEOUT 300 LABELS SLOW)
     sicnu_set_test_env(python_bindings_smoke)
 endif()
 
@@ -5373,7 +5567,7 @@ if(SICNU_NODE_EXECUTABLE AND EXISTS ${CMAKE_SOURCE_DIR}/pi/test/mcp_bridge.test.
                     NAME pi_test_suite
                     COMMAND ${SICNU_NODE_EXECUTABLE} --test test/*.test.mjs
                     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/pi)
-                set_tests_properties(pi_test_suite PROPERTIES TIMEOUT 300)
+                set_tests_properties(pi_test_suite PROPERTIES TIMEOUT 300 LABELS SLOW)
                 sicnu_set_test_env(pi_test_suite)
             endif()
         else()
@@ -7029,9 +7223,6 @@ if(TARGET qgis_app_classify)
   set_target_properties(test_layout_designer PROPERTIES AUTOMOC ON)
   sicnu_discover_tests(test_layout_designer)
 
-# Headless MCP cartographic layout tools (Cartographic Layout Studio).
-sicnu_add_test(test_layout_tools)
-
   # Phase 10A Task 10.4 — Pixel rasterizer (geometry -> pixel index set)
   add_executable(test_pixel_rasterizer test_pixel_rasterizer.cpp)
   target_link_libraries(test_pixel_rasterizer PRIVATE
@@ -7630,7 +7821,14 @@ sicnu_add_test(test_layout_tools)
     ${CMAKE_BINARY_DIR}
   )
   sicnu_discover_tests(test_classification_pipeline)
+else()
+  message(STATUS "OpenCV-dependent classification tests skipped: qgis_app_classify unavailable")
 endif()
+
+# Headless MCP cartographic layout tools (Cartographic Layout Studio). This
+# MCP/layout contract is OpenCV-independent and must remain registered even
+# when the classification block above is unavailable.
+sicnu_add_test(test_layout_tools)
 
 # Classification & Object Intelligence 11.0 — OpenCV-free contract tests
 # (class order, probability calibration, uncertainty, feature schema).
@@ -9244,7 +9442,7 @@ target_compile_definitions(test_python_engine PRIVATE
   SICNU_EMBED_PYTHON=1
   TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 )
-sicnu_discover_tests(test_python_engine)
+sicnu_discover_tests(test_python_engine RUN_SERIAL TRUE)
 
 qt_add_executable(test_python_plugin_manager
   test_python_plugin_manager.cpp
@@ -9332,7 +9530,7 @@ target_compile_definitions(test_plugin_host PRIVATE
   SICNU_EMBED_PYTHON=1
   TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 )
-sicnu_discover_tests(test_plugin_host)
+sicnu_discover_tests(test_plugin_host RUN_SERIAL TRUE)
 
 qt_add_executable(test_python_plugin_host
   test_python_plugin_host.cpp
@@ -9402,7 +9600,7 @@ target_compile_definitions(test_python_processing_provider PRIVATE
   SICNU_EMBED_PYTHON=1
   TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 )
-sicnu_discover_tests(test_python_processing_provider)
+sicnu_discover_tests(test_python_processing_provider RUN_SERIAL TRUE)
 
 qt_add_executable(test_python_script_editor
   test_python_script_editor.cpp
@@ -9785,6 +9983,7 @@ add_test(
 set_tests_properties(cli_outputs_fixture_setup PROPERTIES
   FIXTURES_SETUP cli_outputs_fixture
   TIMEOUT 300
+  LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs_fixture_setup)
 set(_sicnu_py_cli_outputs ${Python_EXECUTABLE})
@@ -9801,6 +10000,7 @@ add_test(
 set_tests_properties(cli_outputs PROPERTIES
   FIXTURES_REQUIRED cli_outputs_fixture
   TIMEOUT 600
+  LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs)
 
@@ -9913,7 +10113,7 @@ target_include_directories(test_project_lifecycle_stress PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 # Heavy churn loop — run serially, never parallel with other heavy suites.
-sicnu_discover_tests(test_project_lifecycle_stress)
+sicnu_discover_tests(test_project_lifecycle_stress RUN_SERIAL TRUE TIMEOUT 600)
 
 # Data Manager promote tests - temporary -> ProjectPersistent
 qt_add_executable(test_data_manager_promote
@@ -11355,15 +11555,10 @@ target_link_libraries(test_workflow_crash_recovery_r4 PRIVATE
 if(TARGET jsoncpp)
   target_link_libraries(test_workflow_crash_recovery_r4 PRIVATE jsoncpp)
 endif()
-if(WIN32)
-  target_compile_definitions(test_workflow_crash_recovery_r4 PRIVATE
-    SICNU_TEST_CRASH_HELPER="${CMAKE_BINARY_DIR}/workflow_crash_helper.exe"
-  )
-else()
-  target_compile_definitions(test_workflow_crash_recovery_r4 PRIVATE
-    SICNU_TEST_CRASH_HELPER="${CMAKE_BINARY_DIR}/workflow_crash_helper"
-  )
-endif()
+target_compile_definitions(test_workflow_crash_recovery_r4 PRIVATE
+  SICNU_TEST_CRASH_HELPER="$<TARGET_FILE:workflow_crash_helper>"
+)
+add_dependencies(test_workflow_crash_recovery_r4 workflow_crash_helper)
 target_include_directories(test_workflow_crash_recovery_r4 PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/tests
@@ -11412,8 +11607,7 @@ if(SICNU_EMBED_PYTHON)
   target_compile_definitions(test_workflow_resume_provenance PRIVATE SICNU_EMBED_PYTHON=1)
 endif()
 sicnu_link_jsoncpp(test_workflow_resume_provenance)
-set_target_properties(test_workflow_resume_provenance PROPERTIES RUN_SERIAL TRUE)
-sicnu_discover_tests(test_workflow_resume_provenance)
+sicnu_discover_tests(test_workflow_resume_provenance RUN_SERIAL TRUE)
 
 add_executable(test_workflow_run_coordinator test_workflow_run_coordinator.cpp)
 target_link_libraries(test_workflow_run_coordinator PRIVATE
@@ -11810,7 +12004,7 @@ if(Python_EXECUTABLE AND TARGET sicnu_geo_rs_cli)
   add_test(NAME cli_workflow_execution
     COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli_workflow_execution.py"
             "$<TARGET_FILE:sicnu_geo_rs_cli>")
-  set_tests_properties(cli_workflow_execution PROPERTIES TIMEOUT 300)
+  set_tests_properties(cli_workflow_execution PROPERTIES TIMEOUT 300 LABELS SLOW)
   sicnu_set_test_env(cli_workflow_execution)
 endif()
 
@@ -11829,12 +12023,10 @@ target_link_libraries(test_cli_commands_json PRIVATE sicnu_sdk sicnu_plugins_fra
 # in-test loopback range server (shared fixture with the io suites).
 target_sources(test_cli_commands_json PRIVATE support/http_range_server.cpp)
 target_include_directories(test_cli_commands_json PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-if(WIN32)
-  target_link_libraries(test_cli_commands_json PRIVATE ws2_32)
-endif()
 target_compile_definitions(test_cli_commands_json PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_cli_commands_json sicnu_geo_rs_cli)
 
 # Track 14 (WP-A): per-command exit-code contract conformance. Same POSIX
 # popen()/WEXITSTATUS CLI-spawn fixture as test_cli_commands_json.
@@ -11844,6 +12036,7 @@ target_link_libraries(test_cli_exit_codes_r4 PRIVATE sicnu_sdk sicnu_plugins_fra
 target_compile_definitions(test_cli_exit_codes_r4 PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_cli_exit_codes_r4 sicnu_geo_rs_cli)
 
 # Track 14 (WP-B): structured error-message four-tuple on failure paths.
 sicnu_add_test(test_cli_error_messages_r4)
@@ -11851,6 +12044,7 @@ target_link_libraries(test_cli_error_messages_r4 PRIVATE sicnu_sdk sicnu_plugins
 target_compile_definitions(test_cli_error_messages_r4 PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_cli_error_messages_r4 sicnu_geo_rs_cli)
 
 # Track 14 (WP-E): parse-time rejection with zero side effects.
 sicnu_add_test(test_cli_fail_fast_r4)
@@ -11858,6 +12052,7 @@ target_link_libraries(test_cli_fail_fast_r4 PRIVATE sicnu_sdk sicnu_plugins_fram
 target_compile_definitions(test_cli_fail_fast_r4 PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_cli_fail_fast_r4 sicnu_geo_rs_cli)
 
 # Track 14 (WP-C): README command vocabulary <-> CLI, bidirectional. Reads
 # the source tree (like test_cli_command_surface) and spawns the real binary
@@ -11867,6 +12062,7 @@ sicnu_add_sdk_test(test_cli_help_vocabulary_r4)
 target_compile_definitions(test_cli_help_vocabulary_r4 PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_cli_help_vocabulary_r4 sicnu_geo_rs_cli)
 endif()
 
 # Track 14 (WP-D): CLI-side parity assertions for the three-surface table.
@@ -11875,6 +12071,7 @@ target_link_libraries(test_surface_parity_r4 PRIVATE sicnu_sdk sicnu_plugins_fra
 target_compile_definitions(test_surface_parity_r4 PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
 )
+add_dependencies(test_surface_parity_r4 sicnu_geo_rs_cli)
 endif()
 endif()
 
@@ -12569,25 +12766,6 @@ sicnu_add_test(test_harness9_contracts)
 sicnu_link_jsoncpp(test_harness9_contracts)
 
 
-# Last TEST_INCLUDE_FILES entry: stamp PYTHONHOME / LD_LIBRARY_PATH / QT_IM_MODULE
-# onto every test after Catch PRE_TEST discovery has registered them (#730).
-sicnu_register_test_env_applier()
-
-
-
-# Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
-# configure time for every executable. The test suite embeds no QML, and on the
-# Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
-# depending on DLL search-order pollution, breaking configure. No test imports
-# QML, so skip the scan for every test executable (property must be set before
-# the directory's deferred finalizer runs; this file's end is that point).
-get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
-  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
-  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
-    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-  endif()
-endforeach()
 
 # ── Unified Help System 6.0 ────────────────────────────────────────────────
 # Knowledge-layer tests: Qt Core + jsoncpp only (no GUI/qgis linkage), so the
@@ -13552,7 +13730,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_virtual_cube_memory COMMAND test_virtual_cube_memory)
   set_tests_properties(test_virtual_cube_memory PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_whittaker_smooth test_whittaker_smooth.cpp)
   target_link_libraries(test_whittaker_smooth PRIVATE
@@ -13569,7 +13749,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_whittaker_smooth COMMAND test_whittaker_smooth)
   set_tests_properties(test_whittaker_smooth PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_phenology_extraction test_phenology_extraction.cpp)
   target_link_libraries(test_phenology_extraction PRIVATE
@@ -13586,7 +13768,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_phenology_extraction COMMAND test_phenology_extraction)
   set_tests_properties(test_phenology_extraction PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_bfast_harmonic_breaks test_bfast_harmonic_breaks.cpp)
   target_link_libraries(test_bfast_harmonic_breaks PRIVATE
@@ -13603,7 +13787,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_bfast_harmonic_breaks COMMAND test_bfast_harmonic_breaks)
   set_tests_properties(test_bfast_harmonic_breaks PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_d16_temporal_trend test_d16_temporal_trend.cpp)
   target_link_libraries(test_d16_temporal_trend PRIVATE
@@ -13620,7 +13806,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_d16_temporal_trend COMMAND test_d16_temporal_trend)
   set_tests_properties(test_d16_temporal_trend PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_d16_starfm test_d16_starfm.cpp)
   target_link_libraries(test_d16_starfm PRIVATE
@@ -13637,7 +13825,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_d16_starfm COMMAND test_d16_starfm)
   set_tests_properties(test_d16_starfm PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   # D16 Package G: timeline scrubber + temporal profile (offscreen Qt).
   # Spec file name kept (test_timeline_scrubber_widget.cpp); the target
@@ -13648,6 +13838,7 @@ sicnu_discover_tests(test_processing_catalog_ux)
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
+    qgis_core
     sicnu_temporal_timeline
   )
   target_include_directories(test_d16_timeline_scrubber_widget PRIVATE
@@ -13658,7 +13849,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_d16_timeline_scrubber_widget COMMAND test_d16_timeline_scrubber_widget)
   set_tests_properties(test_d16_timeline_scrubber_widget PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_d16_temporal_profile_widget test_temporal_profile_widget.cpp)
   target_link_libraries(test_d16_temporal_profile_widget PRIVATE
@@ -13676,7 +13869,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_d16_temporal_profile_widget COMMAND test_d16_temporal_profile_widget)
   set_tests_properties(test_d16_temporal_profile_widget PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_d16_temporal_tools test_d16_temporal_tools.cpp)
   target_link_libraries(test_d16_temporal_tools PRIVATE
@@ -13694,7 +13889,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_d16_temporal_tools COMMAND test_d16_temporal_tools)
   set_tests_properties(test_d16_temporal_tools PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 
   add_executable(test_d16_temporal_phenology_e2e test_d16_temporal_phenology_e2e.cpp)
   target_link_libraries(test_d16_temporal_phenology_e2e PRIVATE
@@ -13717,7 +13914,9 @@ sicnu_discover_tests(test_processing_catalog_ux)
   add_test(NAME test_d16_temporal_phenology_e2e COMMAND test_d16_temporal_phenology_e2e)
   set_tests_properties(test_d16_temporal_phenology_e2e PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 600)
+    TIMEOUT 600
+    LABELS SLOW
+  )
 # ---- D14: geometric registration workbench (ADR 0159) ----
 sicnu_add_test(test_gcp_manager)
 sicnu_add_test(test_geometric_transform)
@@ -14463,7 +14662,7 @@ target_include_directories(test_challenger_m1_2_harness PRIVATE
 )
 set_target_properties(test_challenger_m1_2_harness PROPERTIES AUTOMOC ON)
 add_test(NAME test_challenger_m1_2_harness COMMAND test_challenger_m1_2_harness)
-set_tests_properties(test_challenger_m1_2_harness PROPERTIES TIMEOUT 300)
+set_tests_properties(test_challenger_m1_2_harness PROPERTIES TIMEOUT 300 LABELS SLOW)
 qt_add_executable(test_challenger_m3_2_harness test_challenger_m3_2_harness.cpp)
 target_link_libraries(test_challenger_m3_2_harness PRIVATE
   Catch2::Catch2WithMain
@@ -14482,7 +14681,8 @@ target_include_directories(test_challenger_m3_2_harness PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_challenger_m3_2_harness PROPERTIES AUTOMOC ON)
-add_test(NAME "test_challenger_m3_2_harness" COMMAND test_challenger_m3_2_harness)
+add_test(NAME test_challenger_m3_2_harness COMMAND test_challenger_m3_2_harness)
+set_tests_properties(test_challenger_m3_2_harness PROPERTIES TIMEOUT 300 LABELS SLOW)
 
 qt_add_executable(test_challenger_m2_1_harness test_challenger_m2_1_harness.cpp)
 target_link_libraries(test_challenger_m2_1_harness PRIVATE
@@ -14506,7 +14706,8 @@ target_include_directories(test_challenger_m2_1_harness PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_challenger_m2_1_harness PROPERTIES AUTOMOC ON)
-add_test(NAME "M2-Challenger: Empirical stress harness" COMMAND test_challenger_m2_1_harness)
+add_test(NAME test_challenger_m2_1_harness COMMAND test_challenger_m2_1_harness)
+set_tests_properties(test_challenger_m2_1_harness PROPERTIES TIMEOUT 300 LABELS SLOW)
 
 qt_add_executable(test_challenger_m2_2_harness test_challenger_m2_2_harness.cpp)
 target_link_libraries(test_challenger_m2_2_harness PRIVATE
@@ -14531,7 +14732,8 @@ target_include_directories(test_challenger_m2_2_harness PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_challenger_m2_2_harness PROPERTIES AUTOMOC ON)
-add_test(NAME "M2-Challenger-2: Empirical stress harness" COMMAND test_challenger_m2_2_harness)
+add_test(NAME test_challenger_m2_2_harness COMMAND test_challenger_m2_2_harness)
+set_tests_properties(test_challenger_m2_2_harness PROPERTIES TIMEOUT 300 LABELS SLOW)
 
 qt_add_executable(test_challenger_m3_1_harness test_challenger_m3_1_harness.cpp)
 target_link_libraries(test_challenger_m3_1_harness PRIVATE
@@ -14555,7 +14757,8 @@ target_include_directories(test_challenger_m3_1_harness PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 set_target_properties(test_challenger_m3_1_harness PROPERTIES AUTOMOC ON)
-add_test(NAME "M3-Challenger: Empirical stress harness" COMMAND test_challenger_m3_1_harness)
+add_test(NAME test_challenger_m3_1_harness COMMAND test_challenger_m3_1_harness)
+set_tests_properties(test_challenger_m3_1_harness PROPERTIES TIMEOUT 300 LABELS SLOW)
 # ---- F15: large-scale mosaic, fusion & quality composite (mosaic-fusion-11) ----
 # Algorithm-layer tests: link sicnu_processing (+GDAL for fixture rasters and
 # OGR CRS oracles) without the full operator/agent chain.
@@ -14919,7 +15122,9 @@ set_target_properties(test_edit_roi_semantics PROPERTIES AUTOMOC ON)
 add_test(NAME test_edit_roi_semantics COMMAND test_edit_roi_semantics)
 set_tests_properties(test_edit_roi_semantics PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  TIMEOUT 300)
+  TIMEOUT 300
+  LABELS SLOW
+)
 
 add_executable(test_edit_index
   test_edit_index.cpp
@@ -14940,7 +15145,9 @@ set_target_properties(test_edit_index PROPERTIES AUTOMOC ON)
 add_test(NAME test_edit_index COMMAND test_edit_index)
 set_tests_properties(test_edit_index PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  TIMEOUT 600)
+  TIMEOUT 600
+  LABELS SLOW
+)
 
 # F11 Phase 4: agent facts surface + persistence/interchange.
 add_executable(test_edit_agent_state
@@ -14991,7 +15198,9 @@ set_target_properties(test_edit_persistence PROPERTIES AUTOMOC ON)
 add_test(NAME test_edit_persistence COMMAND test_edit_persistence)
 set_tests_properties(test_edit_persistence PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  TIMEOUT 300)
+  TIMEOUT 300
+  LABELS SLOW
+)
 
 # F11 Phase 6: offscreen interaction E2E over the composed editing platform.
 add_executable(test_editing_e2e
@@ -15029,7 +15238,9 @@ set_target_properties(test_editing_e2e PROPERTIES AUTOMOC ON)
 add_test(NAME test_editing_e2e COMMAND test_editing_e2e)
 set_tests_properties(test_editing_e2e PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  TIMEOUT 600)
+  TIMEOUT 600
+  LABELS SLOW
+)
 # deployment-packaging-11 (F19): bundle manifest conformance. Drives the
 # canonical verifier (scripts/verify_bundle_manifest.py) as a subprocess
 # against independently synthesized golden bundles — valid /1 and /2, tamper,
@@ -15062,7 +15273,7 @@ if(Python_EXECUTABLE)
       COMMAND "${Python_EXECUTABLE}"
               "${CMAKE_SOURCE_DIR}/tests/fixtures/classroom_batch/conformance.py")
   endif()
-  set_tests_properties(classroom_batch_conformance PROPERTIES TIMEOUT 300)
+  set_tests_properties(classroom_batch_conformance PROPERTIES TIMEOUT 300 LABELS SLOW)
 endif()
 
 # lab platform 12.0: launcher parity fixtures. Executes the POSIX launchers
@@ -15083,7 +15294,7 @@ if(Python_EXECUTABLE)
               "${CMAKE_SOURCE_DIR}/tests/fixtures/launcher_parity/conformance.py"
               "--repo" "${CMAKE_SOURCE_DIR}")
   endif()
-  set_tests_properties(launcher_parity_conformance PROPERTIES TIMEOUT 600)
+  set_tests_properties(launcher_parity_conformance PROPERTIES TIMEOUT 600 LABELS SLOW)
 endif()
 
 # Deployment 11.0 (F19): environment self-check suite. Qt-free (geospatial
@@ -15185,45 +15396,12 @@ sicnu_add_test(test_snapshot_gate_r4)
 target_link_libraries(test_snapshot_gate_r4 PRIVATE sicnu_contracts)
 sicnu_link_jsoncpp(test_snapshot_gate_r4)
 
-# R4 processing-meta track (hardening/r4-processing-meta): at this baseline
-# every executable that links sicnu_agent fails to resolve two symbols that
-# live in the sibling static libs — agent_loop::VerificationReport::aggregate
-# (src/agent_loop) and agent_ops::OpsDriver::apply (src/agent_ops) — because
-# sicnu_agent's own link does not propagate them (upstream repair in flight:
-# PR #1335 "restore master build/CI (review P0) — link graph"). This block
-# resolves them for the affected test targets so the capability/meta/snapshot
-# gates can link and run; DELETE this block once #1335 lands and propagates
-# the link through the sicnu_agent target itself.
-foreach( r4_agent_link_target IN ITEMS
-    capability_knowledge_tool
-    test_algorithm_meta_drift
-    test_capability_completeness
-    test_capability_contract_9
-    test_capability_drift
-    test_capability_knowledge
-    test_capability_surface_parity
-    test_chunk_contract_11
-    test_command_contract_9
-    test_contract_census_11
-    test_contract_cross_surface_11
-    test_contract_determinism_11
-    test_contract_fuzz_agent
-    test_contract_fuzz_data
-    test_contract_fuzz_io
-    test_contract_fuzz_ops
-    test_contract_platform_9
-    test_contract_projection_9
-    test_diagnostics_contract_9
-    test_fault_registry
-    test_harness9_contracts
-    test_scientific_contract_10
-    test_snapshot_drift_12
-    test_snapshot_gate_r4
-    test_spatial_contracts
-    test_trace_contract
-    test_verification_metamorphic_11 )
-  target_link_libraries( ${r4_agent_link_target} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,sicnu_agent_loop> sicnu_agent_ops )
-endforeach()
+# R4 processing-meta track (hardening/r4-processing-meta): #1335 has landed.
+# sicnu_agent's public edge now carries sicnu_agent_loop with WHOLE_ARCHIVE
+# exactly once, together with sicnu_agent_ops (src/agent/CMakeLists.txt). Do
+# not reapply a directory-wide test patch here: it forced the archive even
+# into light lanes that do not consume sicnu_agent and can collide with the
+# repaired central edge on CMake >= 3.24.
 
 # E-16: `origin/master` ships 25 unparseable `data/**/*.json` files, landed by
 # two EVIL MERGES (43dcf19cd truncated-capability-block x19, 4713528ef
@@ -15979,6 +16157,19 @@ sicnu_discover_tests(test_evidence_seam TEST_PREFIX "test_evidence_seam::")
 # ── Undergraduate Lab Cockpit projections (Catch2 + Sicnu::teaching) ──────
 # Qt-free leaf suite: course/timeline/readiness/autonomy/feedback/session.
 function(sicnu_add_teaching_test NAME)
+  cmake_parse_arguments(SAT "" "TEST_PREFIX;TEST_SPEC" "" ${ARGN})
+  if(SAT_UNPARSED_ARGUMENTS OR SAT_KEYWORDS_MISSING_VALUES)
+    message(FATAL_ERROR
+      "sicnu_add_teaching_test(${NAME}): unrecognized or incomplete arguments "
+      "${SAT_UNPARSED_ARGUMENTS} ${SAT_KEYWORDS_MISSING_VALUES}; only TEST_PREFIX and TEST_SPEC are supported")
+  endif()
+  set(_sat_discovery_args "")
+  if(SAT_TEST_PREFIX)
+    list(APPEND _sat_discovery_args TEST_PREFIX "${SAT_TEST_PREFIX}")
+  endif()
+  if(SAT_TEST_SPEC)
+    list(APPEND _sat_discovery_args TEST_SPEC "${SAT_TEST_SPEC}")
+  endif()
   add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
     Catch2::Catch2WithMain
@@ -15995,7 +16186,7 @@ function(sicnu_add_teaching_test NAME)
   set_target_properties(${NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   )
-  sicnu_discover_tests(${NAME})
+  sicnu_discover_tests(${NAME} ${_sat_discovery_args})
 endfunction()
 
 sicnu_add_teaching_test(test_teaching_lab_cockpit)
@@ -17432,7 +17623,9 @@ if(Python_EXECUTABLE)
             "--selftest")
   set_tests_properties(test_i18n_string_audit PROPERTIES
     TIMEOUT 300
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    LABELS SLOW
+  )
 endif()
 
 # Track 17 R4 (WP-F guard): the WP-B zh_CN backfill entries live under moc
@@ -17687,7 +17880,7 @@ set_target_properties(test_r16_E_help_data_integrity PROPERTIES
 add_test(NAME test_r16_E_help_data_integrity
   COMMAND test_r16_E_help_data_integrity
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-set_tests_properties(test_r16_E_help_data_integrity PROPERTIES TIMEOUT 300)
+set_tests_properties(test_r16_E_help_data_integrity PROPERTIES TIMEOUT 300 LABELS SLOW)
 
 # WP3: parsing robustness oracles (deep nesting, BOMs, invalid UTF-8, huge
 # fields, hostile regex input). The deep-nesting terminology case is RED on
@@ -17707,7 +17900,7 @@ set_target_properties(test_r16_E_help_parsing_robustness PROPERTIES
 add_test(NAME test_r16_E_help_parsing_robustness
   COMMAND test_r16_E_help_parsing_robustness
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-set_tests_properties(test_r16_E_help_parsing_robustness PROPERTIES TIMEOUT 300)
+set_tests_properties(test_r16_E_help_parsing_robustness PROPERTIES TIMEOUT 300 LABELS SLOW)
 
 # WP4: search index performance + scoring determinism oracle (fixed synthetic
 # corpus, CJK+EN mixed; generous ceilings, exact measurements printed to
@@ -17734,7 +17927,7 @@ set_target_properties(test_r16_E_help_search_perf PROPERTIES
 add_test(NAME test_r16_E_help_search_perf
   COMMAND test_r16_E_help_search_perf
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-set_tests_properties(test_r16_E_help_search_perf PROPERTIES TIMEOUT 600)
+set_tests_properties(test_r16_E_help_search_perf PROPERTIES TIMEOUT 600 LABELS SLOW)
 
 # WP5: #1465 terminology dedup regression pins.
 add_executable(test_r16_E_help_terminology_regression
@@ -17762,6 +17955,7 @@ if(Python_EXECUTABLE)
             "--repo-root" "${CMAKE_SOURCE_DIR}")
   set_tests_properties(test_r16_E_i18n_translation_freshness PROPERTIES
     TIMEOUT 900
+    LABELS SLOW
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 endif()
 # ── r16-c-t05: student lab session & learning-state hardening (append-only) ─
@@ -19470,7 +19664,9 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
     add_test(NAME test_r26_science_oracles COMMAND test_r26_science_oracles)
     set_tests_properties(test_r26_science_oracles PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-        TIMEOUT 300)
+        TIMEOUT 300
+        LABELS SLOW
+    )
 endif()
 # --- end R26-science oracle registration ---
 
@@ -19497,7 +19693,9 @@ target_include_directories(test_r27_t01_science_quality PRIVATE
 add_test(NAME test_r27_t01_science_quality COMMAND test_r27_t01_science_quality)
 set_tests_properties(test_r27_t01_science_quality PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  TIMEOUT 600)
+  TIMEOUT 600
+  LABELS SLOW
+)
 # ── END R27-T01 ──────────────────────────────────────────────────────────────
 
 # ── BEGIN R28-T01 (zcode-r28-t01) sampling memory + re-publish oracles ───────
@@ -19528,7 +19726,9 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
     add_test(NAME test_r28_t01_science COMMAND test_r28_t01_science)
     set_tests_properties(test_r28_t01_science PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-        TIMEOUT 300)
+        TIMEOUT 300
+        LABELS SLOW
+    )
     # WP02/WP11 sampling memory curve: report-only (VmHWM), SLOW lane.
     add_executable(test_r28_t01_memory_bench test_r28_t01_memory_bench.cpp)
     target_link_libraries(test_r28_t01_memory_bench PRIVATE
@@ -19579,6 +19779,7 @@ target_link_libraries(test_r27_t03_dock_lifecycle PRIVATE
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
+  Qt6::Test
   Sicnu::agent_ops
 )
 target_include_directories(test_r27_t03_dock_lifecycle PRIVATE
@@ -19625,7 +19826,7 @@ sicnu_discover_tests(test_r27_t03_copilot_gate TEST_PREFIX "test_r27_t03_copilot
 add_test(NAME r27_t03_cli_invalid_input
   COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:sicnu_geo_rs_cli>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/r27_t03_cli_invalid_input.cmake)
-set_tests_properties(r27_t03_cli_invalid_input PROPERTIES TIMEOUT 300)
+set_tests_properties(r27_t03_cli_invalid_input PROPERTIES TIMEOUT 300 LABELS SLOW)
 sicnu_set_test_env(r27_t03_cli_invalid_input)
 
 if(Python_EXECUTABLE)
@@ -19805,6 +20006,7 @@ sicnu_add_test(test_r27_t02_worker_lease TIMEOUT 300 RUN_SERIAL TRUE)
 target_compile_definitions(test_r27_t02_worker_lease PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
+add_dependencies(test_r27_t02_worker_lease sicnu_worker)
 # ── END R27-T2 ──
 
 # ── R27-T04 (Qt/QGIS workbench: ROI/spectral/classification safety, STAC
@@ -20208,6 +20410,7 @@ sicnu_link_jsoncpp(test_swarm_fix_processing)
 target_include_directories(test_swarm_fix_processing PRIVATE
   ${CMAKE_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
   ${CMAKE_SOURCE_DIR}/tests
   ${CMAKE_BINARY_DIR}
 )
@@ -20410,6 +20613,7 @@ if(NOT WIN32)
   target_compile_definitions(test_swarm_fix_workflow_cli PRIVATE
     SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
   )
+  add_dependencies(test_swarm_fix_workflow_cli sicnu_geo_rs_cli)
 endif()
 
 # tail modules (planner/scientific_state/faultlab/agent_loop/teaching/…)
@@ -21494,11 +21698,10 @@ add_test(NAME test_pi_p4_real_model
   COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_pi_p4_real_model.py")
 set_tests_properties(test_pi_p4_real_model PROPERTIES TIMEOUT 3600 LABELS LONG_RUN RUN_SERIAL TRUE)
 
-find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_Interpreter_FOUND)
+if(Python_EXECUTABLE)
   add_executable(test_python_process_limits test_python_process_limits.cpp)
   target_link_libraries(test_python_process_limits PRIVATE Catch2::Catch2WithMain sicnu_sdk)
-  file(TO_CMAKE_PATH "${Python3_EXECUTABLE}" _python_mvp_interpreter)
+  file(TO_CMAKE_PATH "${Python_EXECUTABLE}" _python_mvp_interpreter)
   target_compile_definitions(test_python_process_limits PRIVATE SICNU_TEST_PYTHON_EXECUTABLE="${_python_mvp_interpreter}")
   sicnu_discover_tests(test_python_process_limits TIMEOUT 60 TEST_PREFIX "test_python_process_limits::")
 endif()
@@ -21662,8 +21865,8 @@ sicnu_discover_tests(test_r32_t06_selection_context_i18n
 # R31-T02 Pi, managed Python & agent product closure verification tests.
 sicnu_add_test(test_r31_t02_core TEST_PREFIX "r31_t02::")
 target_link_libraries(test_r31_t02_core PRIVATE sicnu_sdk GDAL::GDAL Qt6::Network)
-if(Python3_Interpreter_FOUND)
-  file(TO_CMAKE_PATH "${Python3_EXECUTABLE}" _r31_t02_python_exe)
+if(Python_EXECUTABLE)
+  file(TO_CMAKE_PATH "${Python_EXECUTABLE}" _r31_t02_python_exe)
   target_compile_definitions(test_r31_t02_core PRIVATE SICNU_TEST_PYTHON_EXECUTABLE="${_r31_t02_python_exe}")
 endif()
 
@@ -22542,6 +22745,489 @@ sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300)
 target_link_libraries(test_processing_swarm_w1_34 PRIVATE
   GDAL::GDAL
 )
+
+# Issue sweep 2026-12-08: lightweight static build/CI contract regressions.
+# These suites inspect repository text/config only; linking the full processing
+# stack would waste the shared build host and obscure the contract they guard.
+function(sicnu_add_buildci_static_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE Catch2::Catch2WithMain Qt6::Core)
+  target_compile_definitions(${NAME} PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  sicnu_discover_tests(${NAME})
+endfunction()
+
+foreach(_sicnu_w2b_test IN ITEMS
+    test_buildci_swarm_w2b_07
+    test_buildci_swarm_w2b_08
+    test_buildci_swarm_w2b_09
+    test_buildci_swarm_w2b_10
+    test_buildci_swarm_w2b_11
+    test_buildci_swarm_w2b_12
+    test_buildci_swarm_w2b_14
+    test_buildci_swarm_w2b_15
+    test_buildci_swarm_w2b_16
+    test_buildci_swarm_w2b_17
+    test_buildci_swarm_w2b_18
+    test_buildci_swarm_w2b_19
+    test_buildci_swarm_w2b_20
+    test_buildci_swarm_w2b_21
+    test_buildci_swarm_w2b_22
+    test_buildci_swarm_w2b_23
+    test_buildci_swarm_w2b_24
+    test_buildci_swarm_w2b_25
+    test_buildci_swarm_w2b_26
+    test_buildci_swarm_w2b_27
+    test_buildci_swarm_w2b_28
+    test_buildci_swarm_w2b_29
+    test_buildci_swarm_w2b_30
+    test_buildci_swarm_w2b_31
+    test_buildci_swarm_w2b_32
+    test_buildci_swarm_w2b_33
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w2b_test}.cpp")
+    sicnu_add_buildci_static_test(${_sicnu_w2b_test})
+  endif()
+endforeach()
+
+# Issue sweep 2026-12-08: io-test registration contract case (cluster W3-23).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_tests_swarm_w3_23.cpp")
+  sicnu_add_buildci_static_test(test_tests_swarm_w3_23)
+endif()
+
+# Issue sweep 2026-12-08: longtail/Pi bridge static contract cases.
+foreach(_sicnu_w4_static_test IN ITEMS
+    test_mixed_swarm_w4_01
+    test_data_swarm_w4_02
+    test_longtail_swarm_w4_03
+    test_longtail_swarm_w4_04
+    test_longtail_swarm_w4_05
+    test_longtail_swarm_w4_53
+    test_scripts_swarm_w4_54
+    test_scripts_swarm_w4_55
+    test_scripts_swarm_w4_56
+    test_scripts_swarm_w4_57
+    test_scripts_swarm_w4_58
+    test_scripts_swarm_w4_59
+    test_scripts_swarm_w4_60
+    test_scripts_swarm_w4_61
+    test_scripts_swarm_w4_62
+    test_scripts_swarm_w4_63
+    test_scripts_swarm_w4_64
+    test_scripts_swarm_w4_65
+    test_scripts_swarm_w4_66
+    test_scripts_swarm_w4_67
+    test_scripts_swarm_w4_68
+    test_scripts_swarm_w4_69
+    test_scripts_swarm_w4_70
+    test_scripts_swarm_w4_71
+    test_scripts_swarm_w4_72
+    test_scripts_swarm_w4_73
+    test_scripts_swarm_w4_74
+    test_scripts_swarm_w4_75
+    test_scripts_swarm_w4_76
+    test_scripts_swarm_w4_77
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_static_test}.cpp")
+    sicnu_add_buildci_static_test(${_sicnu_w4_static_test})
+  endif()
+endforeach()
+
+# W4-57 executes the generator binary rather than only scanning its source.
+if(TARGET test_scripts_swarm_w4_57 AND TARGET capability_knowledge_tool)
+  add_dependencies(test_scripts_swarm_w4_57 capability_knowledge_tool)
+endif()
+
+# Issue sweep 2026-12-08: production P3 regression suites. These are
+# registered lazily because swarm agents create the cluster files while the
+# wave is in flight; the full-stack helper matches the existing model targets
+# for the affected agent/app/analysis/operator/processing/workflow units.
+foreach(_sicnu_w4_production_test IN ITEMS
+    test_agent_swarm_w4_06
+    test_agent_swarm_w4_07
+    test_agent_swarm_w4_08
+    test_agent_swarm_w4_09
+    test_agent_swarm_w4_10
+    test_agent_swarm_w4_11
+    test_agent_swarm_w4_12
+    test_agent_swarm_w4_13
+    test_analysis_swarm_w4_14
+    test_app_swarm_w4_15
+    test_app_swarm_w4_16
+    test_app_swarm_w4_17
+    test_app_swarm_w4_18
+    test_app_swarm_w4_19
+    test_app_swarm_w4_20
+    test_app_swarm_w4_21
+    test_app_swarm_w4_22
+    test_mixed_swarm_w4_23
+    test_mixed_swarm_w4_24
+    test_mixed_swarm_w4_25
+    test_data_swarm_w4_26
+    test_data_swarm_w4_27
+    test_data_swarm_w4_28
+    test_experiment_swarm_w4_29
+    test_mixed_swarm_w4_30
+    test_geospatial_swarm_w4_31
+    test_geospatial_swarm_w4_32
+    test_geospatial_swarm_w4_33
+    test_mixed_swarm_w4_34
+    test_operators_swarm_w4_35
+    test_operators_swarm_w4_36
+    test_operators_swarm_w4_37
+    test_mixed_swarm_w4_38
+    test_operators_swarm_w4_39
+    test_mixed_swarm_w4_40
+    test_mixed_swarm_w4_41
+    test_processing_swarm_w4_42
+    test_processing_swarm_w4_43
+    test_processing_swarm_w4_44
+    test_processing_swarm_w4_45
+    test_processing_swarm_w4_46
+    test_processing_swarm_w4_47
+    test_mixed_swarm_w4_48
+    test_mixed_swarm_w4_49
+    test_mixed_swarm_w4_50
+    test_mixed_swarm_w4_51
+    test_mixed_swarm_w4_52
+    test_mixed_swarm_w4_78
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_production_test}.cpp")
+    if(_sicnu_w4_production_test STREQUAL "test_agent_swarm_w4_07")
+      sicnu_add_autonomy_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_geospatial_swarm_w4_32|test_geospatial_swarm_w4_33|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
+      sicnu_add_io_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test MATCHES "^(test_mixed_swarm_w4_23|test_mixed_swarm_w4_24|test_mixed_swarm_w4_38|test_operators_swarm_w4_39|test_mixed_swarm_w4_40|test_processing_swarm_w4_42|test_mixed_swarm_w4_34|test_mixed_swarm_w4_41|test_processing_swarm_w4_43|test_processing_swarm_w4_47|test_mixed_swarm_w4_48|test_mixed_swarm_w4_50|test_mixed_swarm_w4_51)$")
+      sicnu_add_source_contract_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_processing_swarm_w4_44")
+      sicnu_add_w4_44_algorithm_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_78")
+      sicnu_add_qgis_core_contract_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_49")
+      sicnu_add_w4_49_mixed_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
+      sicnu_add_science_contract_test(${_sicnu_w4_production_test})
+    else()
+      sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
+    endif()
+  endif()
+endforeach()
+
+# Issue sweep 2026-12-08: W5 vendored core/gui P3 regression suites. These
+# lanes intentionally avoid the full application/processing monolith; agents
+# own production evidence while the orchestrator owns this narrow link seam.
+foreach(_sicnu_w5_core_test IN ITEMS
+    test_core_swarm_w5_01
+    test_core_swarm_w5_02
+    test_core_swarm_w5_03
+    test_core_swarm_w5_04
+    test_core_swarm_w5_05
+    test_core_swarm_w5_06
+    test_core_swarm_w5_07
+    test_core_swarm_w5_08
+    test_core_swarm_w5_09
+    test_core_swarm_w5_10
+    test_core_swarm_w5_11
+    test_core_swarm_w5_12
+    test_core_swarm_w5_13
+    test_core_swarm_w5_14
+    test_core_swarm_w5_15
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_core_test}.cpp")
+    if(_sicnu_w5_core_test MATCHES "^(test_core_swarm_w5_02|test_core_swarm_w5_12|test_core_swarm_w5_14|test_core_swarm_w5_15)$")
+      sicnu_add_source_contract_test(${_sicnu_w5_core_test})
+    else()
+      sicnu_add_qgis_core_contract_test(${_sicnu_w5_core_test})
+    endif()
+    if(_sicnu_w5_core_test STREQUAL "test_core_swarm_w5_04")
+      target_link_libraries(${_sicnu_w5_core_test} PRIVATE sicnu_core)
+    endif()
+  endif()
+endforeach()
+
+foreach(_sicnu_w5_gui_test IN ITEMS
+    test_gui_swarm_w5_16
+    test_gui_swarm_w5_17
+    test_gui_swarm_w5_18
+    test_gui_swarm_w5_19
+    test_gui_swarm_w5_20
+    test_gui_swarm_w5_21
+    test_gui_swarm_w5_22
+    test_gui_swarm_w5_23
+    test_gui_swarm_w5_24
+    test_gui_swarm_w5_25
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_gui_test}.cpp")
+    if(_sicnu_w5_gui_test MATCHES "^(test_gui_swarm_w5_17|test_gui_swarm_w5_18|test_gui_swarm_w5_19|test_gui_swarm_w5_20|test_gui_swarm_w5_22|test_gui_swarm_w5_23|test_gui_swarm_w5_24|test_gui_swarm_w5_25)$")
+      sicnu_add_source_contract_test(${_sicnu_w5_gui_test})
+    else()
+      sicnu_add_qgis_gui_contract_test(${_sicnu_w5_gui_test})
+    endif()
+  endif()
+endforeach()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_mixed_swarm_w5_26.cpp")
+  sicnu_add_source_contract_test(test_mixed_swarm_w5_26)
+endif()
+
+# Issue sweep 2026-12-08: W6b build-ci/script regression suites. These are
+# intentionally Qt-only source-contract lanes: most findings pin deterministic
+# script/CMake/data text contracts and must not link the application monolith.
+foreach(_sicnu_w6b_index RANGE 1 56)
+  if(_sicnu_w6b_index LESS 10)
+    set(_sicnu_w6b_suffix "0${_sicnu_w6b_index}")
+  else()
+    set(_sicnu_w6b_suffix "${_sicnu_w6b_index}")
+  endif()
+  set(_sicnu_w6b_test "test_buildci_swarm_w6b_${_sicnu_w6b_suffix}")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_test}.cpp")
+    sicnu_add_source_contract_test(${_sicnu_w6b_test})
+  endif()
+  # A few build/root-CMake clusters are classified as mixed, build-ci-tests,
+  # or vendored by the sweep planner even though their regression is still a
+  # Qt-only source contract.
+  foreach(_sicnu_w6b_prefix IN ITEMS test_mixed test_buildcitests test_vendored)
+    set(_sicnu_w6b_alt_test "${_sicnu_w6b_prefix}_swarm_w6b_${_sicnu_w6b_suffix}")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_alt_test}.cpp")
+      sicnu_add_source_contract_test(${_sicnu_w6b_alt_test})
+    endif()
+  endforeach()
+endforeach()
+
+# W4 cluster-specific link augmentations. The lazy registration above uses the
+# broad full-stack helper so agents do not race on central CMake; completed
+# clusters with narrower or extra library requirements are patched here after
+# target creation.
+foreach(_sicnu_w4_agent_json_test IN ITEMS
+    test_agent_swarm_w4_06
+    test_agent_swarm_w4_08
+    test_agent_swarm_w4_10
+    test_agent_swarm_w4_11
+    test_agent_swarm_w4_12
+)
+  if(TARGET ${_sicnu_w4_agent_json_test})
+    sicnu_link_jsoncpp(${_sicnu_w4_agent_json_test})
+  endif()
+endforeach()
+
+if(TARGET test_agent_swarm_w4_06)
+  target_link_libraries(test_agent_swarm_w4_06 PRIVATE
+    Sicnu::dataset
+    Sicnu::experiment
+    SQLite::SQLite3
+  )
+endif()
+
+if(TARGET test_agent_swarm_w4_13)
+  sicnu_link_jsoncpp(test_agent_swarm_w4_13)
+  target_link_libraries(test_agent_swarm_w4_13 PRIVATE sicnu_agentbench)
+endif()
+
+if(TARGET test_analysis_swarm_w4_14)
+  target_link_libraries(test_analysis_swarm_w4_14 PRIVATE
+    qgis_analysis
+    GDAL::GDAL
+  )
+  if(SICNU_HAS_OPENCV)
+    target_compile_definitions(test_analysis_swarm_w4_14 PRIVATE SICNU_HAS_OPENCV=1)
+    target_link_libraries(test_analysis_swarm_w4_14 PRIVATE ${OpenCV_LIBS})
+    target_include_directories(test_analysis_swarm_w4_14 PRIVATE ${OpenCV_INCLUDE_DIRS})
+  endif()
+endif()
+
+if(TARGET test_app_swarm_w4_15)
+  target_link_libraries(test_app_swarm_w4_15 PRIVATE
+    qgis_analysis
+    sicnu_geo_rs_shell
+  )
+  target_include_directories(test_app_swarm_w4_15 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_SOURCE_DIR}/src/sdk
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_15)
+endif()
+
+if(TARGET test_data_swarm_w4_26)
+  target_link_libraries(test_data_swarm_w4_26 PRIVATE SQLite::SQLite3)
+endif()
+
+if(TARGET test_app_swarm_w4_17)
+  target_link_libraries(test_app_swarm_w4_17 PRIVATE Qt6::Core)
+endif()
+
+if(TARGET test_app_swarm_w4_21)
+  target_link_libraries(test_app_swarm_w4_21 PRIVATE Qt6::Core)
+endif()
+
+if(TARGET test_data_swarm_w4_27)
+  target_link_libraries(test_data_swarm_w4_27 PRIVATE Sicnu::data Qt6::Core)
+endif()
+
+if(TARGET test_data_swarm_w4_28)
+  target_link_libraries(test_data_swarm_w4_28 PRIVATE
+    Sicnu::dataset
+    SQLite::SQLite3
+    Qt6::Core
+  )
+endif()
+
+if(TARGET test_app_swarm_w4_16)
+  target_sources(test_app_swarm_w4_16 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
+  )
+  target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_analysis)
+  if(TARGET qgis_app_classify)
+    target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_app_classify)
+  endif()
+  target_include_directories(test_app_swarm_w4_16 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+endif()
+
+if(TARGET test_app_swarm_w4_19)
+  target_link_libraries(test_app_swarm_w4_19 PRIVATE
+    qgis_analysis
+    qgis_app_georef
+    GDAL::GDAL
+  )
+endif()
+
+if(TARGET test_app_swarm_w4_20)
+  target_link_libraries(test_app_swarm_w4_20 PRIVATE
+    qgis_analysis
+    sicnu_geo_rs_shell
+    GDAL::GDAL
+  )
+  target_include_directories(test_app_swarm_w4_20 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_SOURCE_DIR}/src/sdk
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_20)
+endif()
+
+if(TARGET test_app_swarm_w4_22)
+  target_link_libraries(test_app_swarm_w4_22 PRIVATE
+    sicnu_geo_rs_shell
+    sicnu_temporal_timeline
+    GDAL::GDAL
+    Qt6::Concurrent
+  )
+  target_include_directories(test_app_swarm_w4_22 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_22)
+endif()
+
+if(TARGET test_mixed_swarm_w4_52)
+  target_link_libraries(test_mixed_swarm_w4_52 PRIVATE sicnu_verify_adapters)
+  sicnu_link_jsoncpp(test_mixed_swarm_w4_52)
+endif()
+
+if(TARGET test_app_swarm_w4_18)
+  # Compile the narrow editing units directly. Linking the monolithic shell
+  # archive here makes ld.lld crash while decompressing unrelated debug info.
+  target_sources(test_app_swarm_w4_18 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_annotation_controller.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_edit_agent_tool.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_edit_index.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_edit_session.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_roi_semantics.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_snapping_controller.cpp
+  )
+  target_link_libraries(test_app_swarm_w4_18 PRIVATE
+    qgis_analysis
+    GDAL::GDAL
+  )
+  target_include_directories(test_app_swarm_w4_18 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_18)
+endif()
+
+if(TARGET test_geospatial_swarm_w4_31)
+  target_link_libraries(test_geospatial_swarm_w4_31 PRIVATE Sicnu::Geospatial)
+endif()
+
+if(TARGET test_operators_swarm_w4_36)
+  target_link_libraries(test_operators_swarm_w4_36 PRIVATE GDAL::GDAL)
+  sicnu_link_jsoncpp(test_operators_swarm_w4_36)
+endif()
+
+if(TARGET test_processing_swarm_w4_45)
+  target_link_libraries(test_processing_swarm_w4_45 PRIVATE
+    sicnu_core
+    Sicnu::Geospatial
+    GDAL::GDAL
+  )
+  sicnu_link_jsoncpp(test_processing_swarm_w4_45)
+endif()
+
+# Issue sweep 2026-12-08: script gate wiring (clusters W2b-21/W2b-22/W2b-27).
+# These entries are intentionally ctest lanes rather than workflow-only steps:
+# they are deterministic, local, and run in the same build-pinned Python as the
+# other repository contract gates.
+if(Python_EXECUTABLE)
+  add_test(NAME test_curriculum_integrity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_curriculum.py)
+  set_tests_properties(test_curriculum_integrity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_curriculum_integrity)
+
+  add_test(NAME test_lab_registry_integrity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_lab_registry.py)
+  set_tests_properties(test_lab_registry_integrity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_lab_registry_integrity)
+
+
+  add_test(NAME test_launcher_static_parity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_launcher_parity.py --check)
+  set_tests_properties(test_launcher_static_parity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_launcher_static_parity)
+
+  add_test(NAME test_csv_golden_parity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/gen_csv_golden.py --check)
+  set_tests_properties(test_csv_golden_parity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_csv_golden_parity)
+
+  if(TARGET sicnu_geo_rs)
+    add_test(NAME test_mcp_stdio_contract
+      COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_mcp_stdio.py
+              --exe $<TARGET_FILE:sicnu_geo_rs> --timeout 90)
+    set_tests_properties(test_mcp_stdio_contract PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS FAST)
+    sicnu_set_test_env(test_mcp_stdio_contract)
+  endif()
+endif()
+
+# Issue sweep 2026-12-08: determinism-census vocabulary gate (cluster W2b-13).
+sicnu_add_test(test_buildci_swarm_w2b_13)
+target_link_libraries(test_buildci_swarm_w2b_13 PRIVATE sicnu_contracts)
+sicnu_link_jsoncpp(test_buildci_swarm_w2b_13)
+
+
+# Last TEST_INCLUDE_FILES entry: stamp PYTHONHOME / LD_LIBRARY_PATH / QT_IM_MODULE
+# onto every test after Catch PRE_TEST discovery has registered them (#730).
+sicnu_register_test_env_applier()
+
+
+
+# Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
+# configure time for every executable. The test suite embeds no QML, and on the
+# Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
+# depending on DLL search-order pollution, breaking configure. No test imports
+# QML, so skip the scan for every test executable (property must be set before
+# the directory's deferred finalizer runs; this file's end is that point).
+get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
+  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
+  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
+    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+  endif()
+endforeach()
+
 # Outputs management phase-2 (GOAL 05 二期 / WP-A): resources/subscribe +
 # notifications/resources/* — subscription table/cap/merge-window core and
 # the in-process JSON-RPC adapter. Same in-process mcp_server.cpp pattern as

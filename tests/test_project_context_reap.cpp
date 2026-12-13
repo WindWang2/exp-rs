@@ -191,39 +191,33 @@ TEST_CASE( "closeSession reports a leased SessionTemporary it could not reap",
 TEST_CASE( "Destroying a ProjectContext reaps session temporaries",
            "[project_context][reap]" )
 {
+  // The payload directory outlives the context scope. If it were scoped with
+  // the context, QTemporaryDir itself would delete the file and the destructor
+  // reap assertion below could never fail.
+  QTemporaryDir payloadDir;
+  REQUIRE( payloadDir.isValid() );
   QString sessionPath;
   AssetId sessionId;
-  bool sessionFileExistedBeforeDestruction = false;
   {
     QgsProject *project = QgsProject::instance();
     project->clear();
     QgsMapCanvas canvas;
-    QTemporaryDir dir;
     auto context = createContext( canvas, *project );
 
     sessionPath =
-      stageFixture( dir, QStringLiteral( "samples/dem_sample.tif" ),
+      stageFixture( payloadDir, QStringLiteral( "samples/dem_sample.tif" ),
                     QStringLiteral( "session.tif" ) );
-    // The temp dir owns the file; keep it alive past context destruction by
-    // moving it out of the temporary dir's scope.
-    const QString keptPath =
-      QFileInfo( sessionPath ).dir().filePath( QStringLiteral( "kept_session.tif" ) );
-    REQUIRE( QFile::rename( sessionPath, keptPath ) );
-    sessionPath = keptPath;
-
     sessionId =
       registerRasterAsset( context->dataManager(), sessionPath,
                            PersistencePolicy::SessionTemporary );
-    sessionFileExistedBeforeDestruction = QFile::exists( sessionPath );
-    REQUIRE( sessionFileExistedBeforeDestruction );
+    REQUIRE( !sessionId.isNull() );
+    REQUIRE( QFile::exists( sessionPath ) );
 
     // Destroy the context (simulates app close). The destructor reaps.
     context.reset();
   }
   // After destruction the session-temporary file is gone.
-  CHECK( sessionFileExistedBeforeDestruction );
   CHECK_FALSE( QFile::exists( sessionPath ) );
-  QFile::remove( sessionPath ); // tidy in case the assertion above is wrong
   QgsProject::instance()->clear();
 }
 

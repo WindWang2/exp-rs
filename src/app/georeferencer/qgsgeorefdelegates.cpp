@@ -55,9 +55,19 @@ void QgsDmsAndDdDelegate::setModelData( QWidget *editor, QAbstractItemModel *mod
   const QString stringValue = lineEdit->text();
   double value = 0;
   if ( stringValue.contains( ' ' ) )
-    value = dmsToDD( stringValue );
+  {
+    const std::optional<double> parsed = dmsToDD( stringValue );
+    if ( !parsed )
+      return;
+    value = *parsed;
+  }
   else
-    value = stringValue.toDouble();
+  {
+    bool ok = false;
+    value = stringValue.toDouble( &ok );
+    if ( !ok || !std::isfinite( value ) )
+      return;
+  }
 
   model->setData( index, value, Qt::EditRole );
 }
@@ -67,21 +77,45 @@ void QgsDmsAndDdDelegate::updateEditorGeometry( QWidget *editor, const QStyleOpt
   editor->setGeometry( option.rect );
 }
 
-double QgsDmsAndDdDelegate::dmsToDD( const QString &dms ) const
+std::optional<double> QgsDmsAndDdDelegate::dmsToDD( const QString &dms )
 {
-  const QStringList list = dms.split( ' ' );
-  QString tmpStr = list.at( 0 );
-  double res = std::fabs( tmpStr.toDouble() );
+  const QString trimmed = dms.trimmed();
+  if ( trimmed.isEmpty() )
+    return std::nullopt;
 
-  tmpStr = list.value( 1 );
-  if ( !tmpStr.isEmpty() )
-    res += tmpStr.toDouble() / 60;
+  const QStringList list = trimmed.split( QRegularExpression( QStringLiteral( "\\s+" ) ), Qt::SkipEmptyParts );
+  if ( list.isEmpty() || list.size() > 3 )
+    return std::nullopt;
 
-  tmpStr = list.value( 2 );
-  if ( !tmpStr.isEmpty() )
-    res += tmpStr.toDouble() / 3600;
+  auto parsePart = []( QString part, double &value ) {
+    part.replace( ',', '.' );
+    bool ok = false;
+    value = part.toDouble( &ok );
+    return ok && std::isfinite( value );
+  };
 
-  return dms.startsWith( '-' ) ? -res : res;
+  double degrees = 0.0;
+  if ( !parsePart( list.at( 0 ), degrees ) )
+    return std::nullopt;
+  double res = std::fabs( degrees );
+
+  double minutes = 0.0;
+  if ( list.size() > 1 )
+  {
+    if ( !parsePart( list.at( 1 ), minutes ) || minutes < 0.0 || minutes >= 60.0 )
+      return std::nullopt;
+    res += minutes / 60.0;
+  }
+
+  double seconds = 0.0;
+  if ( list.size() > 2 )
+  {
+    if ( !parsePart( list.at( 2 ), seconds ) || seconds < 0.0 || seconds >= 60.0 )
+      return std::nullopt;
+    res += seconds / 3600.0;
+  }
+
+  return trimmed.startsWith( '-' ) ? -res : res;
 }
 
 // ---------------------------- QgsCoordDelegate --------------------------- //

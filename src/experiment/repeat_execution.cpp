@@ -111,6 +111,8 @@ QJsonObject RepeatExecutionClassifier::Verdict::toJson() const
         json.insert( QStringLiteral( "pin_comparison" ), pinComparison );
     if ( !environmentDrift.isEmpty() )
         json.insert( QStringLiteral( "environment_drift" ), environmentDrift );
+    if ( !environmentDriftRunId.isEmpty() )
+        json.insert( QStringLiteral( "environment_drift_run_id" ), environmentDriftRunId );
     QJsonArray reasonArray;
     for ( const QString &reason : reasons )
         reasonArray.append( reason );
@@ -136,6 +138,7 @@ Result<RepeatExecutionClassifier::Verdict> RepeatExecutionClassifier::classify(
             classifierDiag( QStringLiteral( "identity requires an algorithm id" ) ) );
 
     Verdict verdict;
+    bool driftComputed = false;
 
     // Identity twins via the indexed fingerprint column (12.0): the hash IS
     // the identity semantics, so the index lookup is exact, not heuristic.
@@ -177,9 +180,17 @@ Result<RepeatExecutionClassifier::Verdict> RepeatExecutionClassifier::classify(
         const ExperimentRun &recordedRun = recorded.value();
         verdict.matchedRunIds.append( runId );
         // Drift evidence is computed ONCE, against the first matched run.
-        if ( repeatEnvironment && verdict.environmentDrift.isEmpty() )
+        // An empty drift document is a legitimate RESULT (identical
+        // environments), never a "not computed yet" sentinel: keying the
+        // guard on isEmpty() silently re-compared against later twins and
+        // attributed their drift to no run at all.
+        if ( repeatEnvironment && !driftComputed )
+        {
+            driftComputed = true;
             verdict.environmentDrift =
                 environmentDrift( recordedRun.environment(), *repeatEnvironment );
+            verdict.environmentDriftRunId = runId;
+        }
     }
 
     // Every identity twin is unreadable: twins.isNotEmpty means the indexed

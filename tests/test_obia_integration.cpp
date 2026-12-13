@@ -15,17 +15,24 @@
 #include "analysis/segmentation/rs_segment_map.h"
 
 #include <gdal.h>
+#include <cpl_conv.h>
 #include <cpl_error.h>
+#include <ogr_srs_api.h>
 
 #include <QColor>
 #include <QFile>
 #include <QTemporaryDir>
 
-static bool g_gdalInit = ( GDALAllRegister(), true );
-
-static QString createTestRaster( const QString &dir, int w, int h, int nBands )
+static void ensureGdal()
 {
-    QString path = dir + "/test_input.tif";
+    GDALAllRegister();
+}
+
+static QString createTestRaster( const QString &dir, int w, int h, int nBands,
+                                 const QString &fileName = QStringLiteral( "test_input.tif" ) )
+{
+    ensureGdal();
+    QString path = dir + "/" + fileName;
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     if ( !driver )
         return {};
@@ -33,6 +40,16 @@ static QString createTestRaster( const QString &dir, int w, int h, int nBands )
     GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), w, h, nBands, GDT_Float32, nullptr );
     if ( !ds )
         return {};
+
+    const double geoTransform[6] = { 100.0, 2.0, 0.0, 50.0, 0.0, -2.0 };
+    REQUIRE( GDALSetGeoTransform( ds, geoTransform ) == CE_None );
+    OGRSpatialReferenceH srs = OSRNewSpatialReference( nullptr );
+    REQUIRE( OSRImportFromEPSG( srs, 4326 ) == OGRERR_NONE );
+    char *wkt = nullptr;
+    REQUIRE( OSRExportToWkt( srs, &wkt ) == OGRERR_NONE );
+    REQUIRE( GDALSetProjection( ds, wkt ) == CE_None );
+    CPLFree( wkt );
+    OSRDestroySpatialReference( srs );
 
     QVector<float> row( w );
     for ( int b = 0; b < nBands; ++b )
@@ -42,7 +59,7 @@ static QString createTestRaster( const QString &dir, int w, int h, int nBands )
         {
             for ( int c = 0; c < w; ++c )
                 row[c] = ( c < w / 2 ) ? 100.0f : 200.0f;
-            GDALRasterIO( band, GF_Write, 0, r, w, 1, row.data(), w, 1, GDT_Float32, 0, 0 );
+            REQUIRE( GDALRasterIO( band, GF_Write, 0, r, w, 1, row.data(), w, 1, GDT_Float32, 0, 0 ) == CE_None );
         }
     }
 
@@ -59,7 +76,7 @@ static QString createTwoSegmentLabels( const QString &dir, int w, int h )
             labels[r * w + c] = ( c < w / 2 ) ? 1u : 2u;
     }
     RsSegmentMap segMap( labels, w, h );
-    const QString ref = createTestRaster( dir, w, h, 1 );
+    const QString ref = createTestRaster( dir, w, h, 1, QStringLiteral( "labels_ref.tif" ) );
     const QString path = dir + "/labels.tif";
     QString err;
     REQUIRE( segMap.toGeoTIFF( path, ref, &err ) );
@@ -80,12 +97,12 @@ static Json::Value runClassifyPipeline( const QString &inputPath, const QString 
     params["method"] = "normal_bayes";
     params["features"] = "full";
     Json::Value segmentClasses( Json::objectValue );
-    segmentClasses["1"] = 1;
-    segmentClasses["2"] = 2;
+    segmentClasses["1"] = 7;
+    segmentClasses["2"] = 9;
     params["segmentClasses"] = segmentClasses;
     Json::Value colors( Json::objectValue );
-    colors["1"] = "#ff0000";
-    colors["2"] = "#00ff00";
+    colors["7"] = "#ff0000";
+    colors["9"] = "#00ff00";
     params["classColors"] = colors;
 
     return op.run( params, ctx );
@@ -111,7 +128,17 @@ TEST_CASE( "OBIA integration: labels + segmentClasses pipeline", "[obia][integra
     REQUIRE( result["width"].asInt() == w );
     REQUIRE( result["height"].asInt() == h );
     REQUIRE( result["labels"].asString() == labelsPath.toStdString() );
+    REQUIRE( result["features"].asInt() == 6 + 8 * 3 );
     REQUIRE( QFile::exists( outputPath ) );
+
+    // The labels fixture used to overwrite test_input.tif with its 1-band
+    // reference. The classify input must still be the 3-band raster created
+    // above, or the full feature count assertion is meaningless.
+    ensureGdal();
+    GDALDatasetH inputDs = GDALOpen( inputPath.toUtf8().constData(), GA_ReadOnly );
+    REQUIRE( inputDs != nullptr );
+    CHECK( GDALGetRasterCount( inputDs ) == 3 );
+    GDALClose( inputDs );
 }
 
 TEST_CASE( "OBIA integration: output GeoTIFF GDAL validation", "[obia][integration][gdal]" )
@@ -127,12 +154,21 @@ TEST_CASE( "OBIA integration: output GeoTIFF GDAL validation", "[obia][integrati
     const QString outputPath = tempDir.path() + "/obia_classified.tif";
     REQUIRE_NOTHROW( runClassifyPipeline( inputPath, labelsPath, outputPath ) );
 
+    ensureGdal();
     GDALDatasetH ds = GDALOpen( outputPath.toUtf8().constData(), GA_ReadOnly );
     REQUIRE( ds != nullptr );
 
     REQUIRE( GDALGetRasterXSize( ds ) == w );
     REQUIRE( GDALGetRasterYSize( ds ) == h );
     REQUIRE( GDALGetRasterCount( ds ) == 1 );
+
+    double geoTransform[6] = {};
+    REQUIRE( GDALGetGeoTransform( ds, geoTransform ) == CE_None );
+    const double expectedTransform[6] = { 100.0, 2.0, 0.0, 50.0, 0.0, -2.0 };
+    for ( int i = 0; i < 6; ++i )
+        CHECK( geoTransform[i] == expectedTransform[i] );
+    const QString projection = QString::fromUtf8( GDALGetProjectionRef( ds ) );
+    CHECK( projection.contains( QStringLiteral( "4326" ) ) );
 
     GDALRasterBandH band = GDALGetRasterBand( ds, 1 );
     REQUIRE( GDALGetRasterDataType( band ) == GDT_Byte );
@@ -145,10 +181,22 @@ TEST_CASE( "OBIA integration: output GeoTIFF GDAL validation", "[obia][integrati
         REQUIRE( GDALRasterIO( band, GF_Read, 0, r, w, 1, row.data(), w, 1, GDT_Byte, 0, 0 ) == CE_None );
         for ( int c = 0; c < w; ++c )
         {
-            const GByte expected = ( c < w / 2 ) ? 1 : 2;
+            const GByte expected = ( c < w / 2 ) ? 7 : 9;
             REQUIRE( row[c] == expected );
         }
     }
+
+    GDALColorTableH table = GDALGetRasterColorTable( band );
+    const GDALColorEntry *red = GDALGetColorEntry( table, 7 );
+    const GDALColorEntry *green = GDALGetColorEntry( table, 9 );
+    REQUIRE( red != nullptr );
+    REQUIRE( green != nullptr );
+    CHECK( red->c1 == 255 );
+    CHECK( red->c2 == 0 );
+    CHECK( red->c3 == 0 );
+    CHECK( green->c1 == 0 );
+    CHECK( green->c2 == 255 );
+    CHECK( green->c3 == 0 );
 
     GDALClose( ds );
 }
@@ -165,17 +213,30 @@ TEST_CASE( "OBIA classify operator: parameter validation guards", "[obia][operat
     params["training"] = "non_existent_training.shp";
     params["output"] = "output.tif";
 
+    const auto expectInvalidParameter = [&]( const Json::Value &runParams, const char *needle ) {
+        try
+        {
+            op.run( runParams, ctx );
+            FAIL( "parameter guard did not throw" );
+        }
+        catch ( const RSOperatorError &error )
+        {
+            CHECK( error.code() == ErrorCode::InvalidParameter );
+            CHECK( error.message().find( needle ) != std::string::npos );
+        }
+    };
+
     SECTION( "cellSize <= 0" )
     {
         params["cellSize"] = 0;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectInvalidParameter( params, "cellSize" );
     }
 
     SECTION( "smoothKernel <= 0 or even" )
     {
         params["cellSize"] = 16;
         params["smoothKernel"] = 4; // even kernel
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectInvalidParameter( params, "smoothKernel" );
     }
 
     SECTION( "quantizeBins <= 0" )
@@ -183,7 +244,7 @@ TEST_CASE( "OBIA classify operator: parameter validation guards", "[obia][operat
         params["cellSize"] = 16;
         params["smoothKernel"] = 3;
         params["quantizeBins"] = 0;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectInvalidParameter( params, "quantizeBins" );
     }
 }
 

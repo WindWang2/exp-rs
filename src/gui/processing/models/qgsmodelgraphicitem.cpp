@@ -28,6 +28,8 @@
 #include "qgsprocessingparameters.h"
 
 #include <QGraphicsSceneMouseEvent>
+
+#include <algorithm>
 #include <QPainter>
 #include <QString>
 #include <QSvgRenderer>
@@ -80,10 +82,8 @@ QRectF QgsModelDesignerFlatButtonGraphicItem::boundingRect() const
 
 void QgsModelDesignerFlatButtonGraphicItem::hoverEnterEvent( QGraphicsSceneHoverEvent * )
 {
-  if ( view()->tool() && !view()->tool()->allowItemInteraction() )
-    mHoverState = false;
-  else
-    mHoverState = true;
+  QgsModelGraphicsView *modelView = view();
+  mHoverState = !( modelView && modelView->tool() && !modelView->tool()->allowItemInteraction() );
   update();
 }
 
@@ -95,16 +95,15 @@ void QgsModelDesignerFlatButtonGraphicItem::hoverLeaveEvent( QGraphicsSceneHover
 
 void QgsModelDesignerFlatButtonGraphicItem::mousePressEvent( QGraphicsSceneMouseEvent * )
 {
-  if ( view()->tool() && view()->tool()->allowItemInteraction() )
+  QgsModelGraphicsView *modelView = view();
+  if ( modelView && modelView->tool() && modelView->tool()->allowItemInteraction() )
     emit clicked();
 }
 
 void QgsModelDesignerFlatButtonGraphicItem::modelHoverEnterEvent( QgsModelViewMouseEvent * )
 {
-  if ( view()->tool() && !view()->tool()->allowItemInteraction() )
-    mHoverState = false;
-  else
-    mHoverState = true;
+  QgsModelGraphicsView *modelView = view();
+  mHoverState = !( modelView && modelView->tool() && !modelView->tool()->allowItemInteraction() );
   update();
 }
 
@@ -116,7 +115,8 @@ void QgsModelDesignerFlatButtonGraphicItem::modelHoverLeaveEvent( QgsModelViewMo
 
 void QgsModelDesignerFlatButtonGraphicItem::modelPressEvent( QgsModelViewMouseEvent *event )
 {
-  if ( view()->tool() && view()->tool()->allowItemInteraction() && event->button() == Qt::LeftButton )
+  QgsModelGraphicsView *modelView = view();
+  if ( modelView && modelView->tool() && modelView->tool()->allowItemInteraction() && event->button() == Qt::LeftButton )
   {
     QMetaObject::invokeMethod( this, "clicked", Qt::QueuedConnection );
     mHoverState = false;
@@ -133,6 +133,9 @@ void QgsModelDesignerFlatButtonGraphicItem::setPosition( const QPointF &position
 
 QgsModelGraphicsView *QgsModelDesignerFlatButtonGraphicItem::view()
 {
+  if ( !scene() || scene()->views().isEmpty() )
+    return nullptr;
+
   return qobject_cast<QgsModelGraphicsView *>( scene()->views().first() );
 }
 
@@ -262,7 +265,11 @@ bool QgsModelDesignerSocketGraphicItem::isDefaultParameterValue() const
       // Input params
       case Qt::TopEdge:
       {
-        const QgsProcessingParameterDefinitions params = child->algorithm()->parameterDefinitions();
+        QgsProcessingParameterDefinitions params = child->algorithm()->parameterDefinitions();
+        params.erase(
+          std::remove_if( params.begin(), params.end(), []( const QgsProcessingParameterDefinition *param ) { return param->flags() & Qgis::ProcessingParameterFlag::Hidden || param->isDestination(); } ),
+          params.end()
+        );
         const QgsProcessingParameterDefinition *param = params.value( mIndex );
         if ( !param )
           break;

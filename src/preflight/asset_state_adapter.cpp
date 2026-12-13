@@ -9,7 +9,16 @@ SlotFacts projectAssetState( const sicnu::state::RemoteSensingAssetState &state 
     SlotFacts f;
     f.assetId = state.assetId;
     f.kind = sicnu::state::assetKindToString( state.kind );
-    f.modality = sicnu::state::modalityToString( state.sensor.modality );
+    // Evidence-kind honesty (F-S-preflight-01-04): SlotFacts carries values,
+    // not claim kinds, and the rules speak in "declares"/"observed" voice.
+    // Projecting an inferred modality or an assumed radiometric unit as a
+    // plain value fabricates a declaration the asset never made. Only a
+    // Known claim survives the projection; anything weaker stays empty so
+    // the rules degrade to their typed unknowns, per module discipline.
+    const sicnu::state::ClaimRecord modalityClaim =
+        sicnu::state::claimFor( state, "sensor.modality" );
+    if ( modalityClaim.kind == sicnu::state::ClaimKind::Known )
+        f.modality = sicnu::state::modalityToString( state.sensor.modality );
 
     // Geometry.
     f.hasCrs = state.geometry.hasCrs;
@@ -29,7 +38,13 @@ SlotFacts projectAssetState( const sicnu::state::RemoteSensingAssetState &state 
     f.extentMaxY = state.geometry.maxY;
 
     // Radiometric state (normalized unit vocabulary owned by the resolver).
-    f.radiometricUnit = state.radiometric.unit;
+    // Same claim-kind discipline as modality above: the FSM default and the
+    // SAR legacy assumption are Assumed, never declared — projecting them as
+    // fact would let a rule say "the input declares" what nobody declared.
+    const sicnu::state::ClaimRecord unitClaim =
+        sicnu::state::claimFor( state, "radiometric.unit" );
+    if ( unitClaim.kind == sicnu::state::ClaimKind::Known )
+        f.radiometricUnit = state.radiometric.unit;
 
     // Validity / quality.
     f.noDataPolicy = state.validity.noDataPolicy;

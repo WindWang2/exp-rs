@@ -28,6 +28,8 @@
 #include <QStandardItemModel>
 #include <QWidget>
 
+#include <memory>
+
 class EffectItem;
 class QgsPaintEffect;
 class QCheckBox;
@@ -262,6 +264,7 @@ class GUI_EXPORT QgsEffectStackCompactWidget : public QgsPanelWidget
 
   private:
     QgsEffectStack *mStack = nullptr;
+    std::unique_ptr<QgsEffectStack> mOwnedStack;
     QCheckBox *mEnabledCheckBox = nullptr;
     QToolButton *mButton = nullptr;
     QPicture mPreviewPicture;

@@ -289,8 +289,10 @@ QVariantMap QgsPointCloudAttribute::getAttributeMap( const char *data, std::size
   for ( const QgsPointCloudAttribute &attr : attributes )
   {
     const QString attributeName = attr.name();
-    int attributeOffset;
-    attributeCollection.find( attributeName, attributeOffset );
+    int attributeOffset = 0;
+    if ( !attributeCollection.find( attributeName, attributeOffset ) )
+      continue;
+
     switch ( attr.type() )
     {
       case QgsPointCloudAttribute::UChar:

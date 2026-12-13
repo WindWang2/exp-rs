@@ -186,29 +186,54 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptDecoder::decompressBinary(
 
 QByteArray decompressZtdStream( const QByteArray &dataCompressed )
 {
-  // NOTE: this is very primitive implementation because we expect the uncompressed
-  // data will be always less than 10 MB
+  if ( dataCompressed.isEmpty() )
+    return QByteArray();
 
-  const int MAXSIZE = 10000000;
   QByteArray dataUncompressed;
-  dataUncompressed.resize( MAXSIZE );
-
   ZSTD_DStream *strm = ZSTD_createDStream();
-  ZSTD_initDStream( strm );
+  if ( !strm )
+    return QByteArray();
 
-  ZSTD_inBuffer m_inBuf;
-  m_inBuf.src = reinterpret_cast<const void *>( dataCompressed.constData() );
-  m_inBuf.size = dataCompressed.size();
-  m_inBuf.pos = 0;
+  size_t ret = ZSTD_initDStream( strm );
+  if ( ZSTD_isError( ret ) )
+  {
+    ZSTD_freeDStream( strm );
+    return QByteArray();
+  }
 
-  ZSTD_outBuffer outBuf { reinterpret_cast<void *>( dataUncompressed.data() ), MAXSIZE, 0 };
-  const size_t ret = ZSTD_decompressStream( strm, &outBuf, &m_inBuf );
-  Q_ASSERT( !ZSTD_isError( ret ) );
-  Q_ASSERT( outBuf.pos );
-  Q_ASSERT( outBuf.pos < outBuf.size );
+  ZSTD_inBuffer inBuf;
+  inBuf.src = reinterpret_cast<const void *>( dataCompressed.constData() );
+  inBuf.size = static_cast<size_t>( dataCompressed.size() );
+  inBuf.pos = 0;
+
+  constexpr size_t chunkSize = 65536;
+  QByteArray chunk( static_cast<qsizetype>( chunkSize ), Qt::Initialization::Uninitialized );
+  ret = 0;
+  while ( inBuf.pos < inBuf.size )
+  {
+    ZSTD_outBuffer outBuf { reinterpret_cast<void *>( chunk.data() ), chunkSize, 0 };
+    const size_t inputPosBefore = inBuf.pos;
+    ret = ZSTD_decompressStream( strm, &outBuf, &inBuf );
+    if ( ZSTD_isError( ret ) )
+    {
+      ZSTD_freeDStream( strm );
+      return QByteArray();
+    }
+
+    if ( outBuf.pos > 0 )
+      dataUncompressed.append( chunk.constData(), static_cast<qsizetype>( outBuf.pos ) );
+
+    if ( outBuf.pos == 0 && inBuf.pos == inputPosBefore )
+    {
+      ZSTD_freeDStream( strm );
+      return QByteArray();
+    }
+  }
 
   ZSTD_freeDStream( strm );
-  dataUncompressed.resize( outBuf.pos );
+  if ( ret != 0 )
+    return QByteArray(); // truncated final frame
+
   return dataUncompressed;
 }
 

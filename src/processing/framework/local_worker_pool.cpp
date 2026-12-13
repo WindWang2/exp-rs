@@ -61,14 +61,11 @@ LocalWorkerPool::~LocalWorkerPool()
     {
         std::unique_lock<std::mutex> lock( m_mutex );
         m_destroying = true;
-        const bool drained = m_idleChanged.wait_for( lock, m_config.jobTimeout,
-            [ this ]() { return m_activeRuns == 0; } );
-        if ( !drained )
-        {
-            telemetry::ExecutionTelemetry::instance().recordSimple(
-                telemetry::EventKind::WorkerStatus, -1, 0,
-                "worker-pool:destroyed-with-inflight-runs" );
-        }
+        // Never proceed while a run still borrows pool members. runOnWorker
+        // is itself deadline-bounded and drives the terminate/kill escalation,
+        // so this is not an unbounded wait in the intended protocol; timing
+        // out here and destroying anyway would be a use-after-free.
+        m_idleChanged.wait( lock, [ this ]() { return m_activeRuns == 0; } );
     }
     shutdown();
 }
@@ -97,11 +94,22 @@ bool LocalWorkerPool::start( const LocalWorkerPoolConfig &config, QString *error
     {
         auto worker = spawnWorker();
         if ( !worker )
-            break;
+        {
+            // start() reports whether the configured worker program can be
+            // started. With pre-warming requested, silently degrading to a
+            // cold pool violates that contract and hides a broken binary.
+            shutdown();
+            if ( errorOut )
+                *errorOut = QStringLiteral( "worker pool: cannot start configured worker program" );
+            return false;
+        }
         if ( !parkWorker( *worker ) )
         {
             teardownWorker( std::move( worker ) );
-            break;
+            shutdown();
+            if ( errorOut )
+                *errorOut = QStringLiteral( "worker pool: cannot detach pre-warmed worker" );
+            return false;
         }
         {
             std::lock_guard<std::mutex> lock( m_mutex );

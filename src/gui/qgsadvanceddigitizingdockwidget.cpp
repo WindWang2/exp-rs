@@ -92,8 +92,11 @@ QgsAdvancedDigitizingDockWidget::QgsAdvancedDigitizingDockWidget( QgsMapCanvas *
   mMConstraint->setCadConstraintType( Qgis::CadConstraintType::MValue );
   mMConstraint->setMapCanvas( mMapCanvas );
 
-  mLineExtensionConstraint = std::make_unique<CadConstraint>( new QLineEdit(), new QToolButton() );
-  mXyVertexConstraint = std::make_unique<CadConstraint>( new QLineEdit(), new QToolButton() );
+  // These constraint widgets are never shown, but they still need a parent —
+  // CadConstraint only stores raw pointers and does not take ownership, so
+  // parentless widgets leaked for the lifetime of the application.
+  mLineExtensionConstraint = std::make_unique<CadConstraint>( new QLineEdit( this ), new QToolButton( this ) );
+  mXyVertexConstraint = std::make_unique<CadConstraint>( new QLineEdit( this ), new QToolButton( this ) );
   mXyVertexConstraint->setMapCanvas( mMapCanvas );
 
   mBetweenLineConstraint = Qgis::BetweenLineConstraint::NoConstraint;
@@ -533,7 +536,14 @@ QgsAdvancedDigitizingDockWidget::QgsAdvancedDigitizingDockWidget( QgsMapCanvas *
   updateCapacity( true );
   connect( QgsProject::instance(), &QgsProject::snappingConfigChanged, this, [this] { updateCapacity( true ); } );
 
-  connect( QgsProject::instance(), &QgsProject::cleared, this, [this]() { mConstructionGuidesLayer.reset(); } );
+  // Recreate a fresh construction-guides layer when the project is cleared
+  // instead of destroying it: addPoint() and the key handlers dereference
+  // mConstructionGuidesLayer unconditionally, so resetting it to nullptr
+  // crashed the next digitized point or Escape keypress.
+  connect( QgsProject::instance(), &QgsProject::cleared, this, [this]() {
+    mConstructionGuideLine.clear();
+    resetConstructionGuides();
+  } );
   connect( mMapCanvas, &QgsMapCanvas::destinationCrsChanged, this, [this] { updateConstructionGuidesCrs(); } );
 
   disable();
@@ -1229,6 +1239,8 @@ void QgsAdvancedDigitizingDockWidget::lockConstraint( bool activate /* default t
 void QgsAdvancedDigitizingDockWidget::constraintTextEdited( const QString &textValue )
 {
   CadConstraint *constraint = objectToConstraint( sender() );
+  // ANTIGRAVITY: sender() is not always a constraint widget during teardown;
+  // ignore stale signal deliveries instead of dereferencing a null mapping.
   if ( !constraint )
   {
     return;
@@ -1617,7 +1629,10 @@ void QgsAdvancedDigitizingDockWidget::updateUnlockedConstraintValues( const QgsP
 
     // Bearing (azimuth)
     double bearing { std::fmod( xAngle, 360.0 ) };
-    bearing = bearing <= 90.0 ? 90.0 - bearing : ( bearing > 90 ? 270.0 + 180.0 - bearing : 270.0 - bearing );
+    // The outer else branch implies bearing > 90, so the inner ternary's
+    // final fallback was unreachable; the wraparound case is always
+    // 450.0 - bearing.
+    bearing = bearing <= 90.0 ? 90.0 - bearing : 450.0 - bearing;
     const QgsNumericFormatContext context;
     const QString bearingText { QgsProject::instance()->displaySettings()->bearingFormat()->formatDouble( bearing, context ) };
     emit valueBearingChanged( bearingText );
@@ -2658,7 +2673,11 @@ void QgsAdvancedDigitizingDockWidget::updateConstructionGuidesCrs()
 
   if ( !cadEnabled() )
   {
+    // Defer the CRS update until CAD is re-enabled (see enable()); without
+    // this early return the flag was cleared again at the bottom of this very
+    // function and the deferral never happened.
     mDeferredUpdateConstructionGuidesCrs = true;
+    return;
   }
 
   QgsCoordinateTransform transform = QgsCoordinateTransform( mConstructionGuidesLayer->crs(), mMapCanvas->mapSettings().destinationCrs(), QgsProject::instance()->transformContext() );

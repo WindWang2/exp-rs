@@ -125,6 +125,7 @@ TEST_CASE( "blockFolds: grid partition covers every sample once as test",
     // cluster → each fold's test rows share one class.
     for ( const auto &fold : folds )
     {
+        REQUIRE( !fold.testIndices.empty() );
         int cls = fx.y.at<int>( fold.testIndices[0], 0 );
         for ( int idx : fold.testIndices )
             REQUIRE( fx.y.at<int>( idx, 0 ) == cls );

@@ -388,8 +388,9 @@ double incidenceAngleDeg( const OrbitSegment &orbit, double azimuthTime, const G
     const double lon = p.lonDeg * kDegToRad;
     const double sinLat = std::sin( lat );
     const double cosLat = std::cos( lat );
-    const double n = Wgs84::kSemiMajor / std::sqrt( 1.0 - Wgs84::kEcc2 * sinLat * sinLat );
-    double nx = cosLat * std::cos( lon ), ny = cosLat * std::sin( lon ), nz = sinLat;
+    const double nx = cosLat * std::cos( lon );
+    const double ny = cosLat * std::sin( lon );
+    const double nz = sinLat;
     const double losx = sx - px, losy = sy - py, losz = sz - pz;
     const double losNorm = norm( losx, losy, losz );
     if ( !( losNorm > 0.0 ) )

@@ -109,13 +109,13 @@ class RsGeoreferencingSession : public QObject
     }
 
     QString lastPointsPath() const { return mLastPointsPath; }
-    void setLastPointsPath( const QString &path );
+    void setLastPointsPath( const QString &path, const QString &scope );
 
-    void saveWindow( QWidget *w );
-    void restoreWindow( QWidget *w );
+    void saveWindow( QWidget *w, const QString &scope );
+    void restoreWindow( QWidget *w, const QString &scope );
 
     void saveWorkflow( const WorkflowSnapshot &s );
-    WorkflowSnapshot restoreWorkflow();
+    WorkflowSnapshot restoreWorkflow( int mode );
 
     /// WorkflowRuntime mirror for lab.georef.image_to_map (ADR 0028).
     bool enableWorkflowMirror( const std::string &definitionId = "lab.georef.image_to_map" );
@@ -180,6 +180,25 @@ class RsGeoreferencingSession : public QObject
     static std::unique_ptr<QgsGeorefTransform> transformFromSnapshot(
       const RsGeorefWarpSnapshot &snap );
 
+    enum class WarpStartError
+    {
+      None,
+      AlreadyRunning,
+      TransformFailed,
+      SubmissionFailed,
+    };
+
+    struct WarpStartResult
+    {
+      long taskCenterId = -1;
+      WarpStartError error = WarpStartError::None;
+      QString errorMessage;
+    };
+
+    /// Submit warp of \a snap through the warp executor with a typed refusal
+    /// diagnostic. A negative taskCenterId is explained by error/errorMessage.
+    WarpStartResult startWarpTaskDetailed( const RsGeorefWarpSnapshot &snap );
+
     /// Submit warp of \a snap through the warp executor. Returns task id or -1.
     long startWarpTask( const RsGeorefWarpSnapshot &snap );
 
@@ -239,5 +258,4 @@ class RsGeoreferencingSession : public QObject
     // WorkflowRuntime mirror (ADR 0028)
     sicnu::workflow::WorkflowRuntime mWorkflowRuntime;
     std::string mWorkflowSessionId;
-    bool mWorkflowBuiltinsRegistered = false;
 };

@@ -15,8 +15,8 @@
   },
   "grading_rules": "data/labs/grading/sar_processing.rules.json",
   "prerequisite_knowledge": [
-    "lab1_image_enhancement（空间滤波概念）",
-    "lab4_change_detection（光学变化检测，作对照）"
+    "lab01_image_enhancement（空间滤波概念）",
+    "lab04_change_detection（光学变化检测，作对照）"
   ],
   "objective_zh": "主题：sar（受众：遥感导论本科生（已完成实验1、4），约 120 分钟）\n理解 SAR 相干斑的乘性噪声本质与等效视数（ENL）度量，掌握 Lee 滤波的自适应均值-方差估计原理\n掌握 SAR 辐射定标流程（DN → σ0），理解两景影像必须使用同一校准常数才能可比\n掌握 dB 对数比 + Otsu 自动阈值的双时相变化检测方法，能报告检出率与虚警率\n理解同极化配对与严格配准作为变化检测的前置条件\n通过 #785（视角几何）与 #803（多波段 NoData）两个已修复缺陷的复现实验，理解传感器几何与 NoData 语义对 SAR 处理链的正确性意义",
   "principles": [

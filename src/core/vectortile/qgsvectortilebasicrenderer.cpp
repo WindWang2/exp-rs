@@ -126,6 +126,7 @@ void QgsVectorTileBasicRenderer::startRender( QgsRenderContext &context, int til
 {
   Q_UNUSED( context )
   Q_UNUSED( tileRange )
+  mRequiredFields.clear();
   // figure out required fields for different layers
   for ( const QgsVectorTileBasicRendererStyle &layerStyle : std::as_const( mStyles ) )
   {

@@ -100,6 +100,11 @@ class CORE_EXPORT QgsArchive
 
     // used when unzip is performed
     std::unique_ptr<QTemporaryDir> mDir;
+
+    // duplicates the source archive content into this archive's own
+    // temporary directory, so the copy stays valid once the source is
+    // destroyed
+    void copyFilesFrom( const QgsArchive &other );
 };
 
 /**

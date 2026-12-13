@@ -27,8 +27,11 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <future>
 #include <thread>
+
+#include <json/json.h>
 
 using namespace exprs;
 
@@ -853,11 +856,13 @@ TEST_CASE( "loader re-checks entrypoint containment at load time (issue #756)",
         // Simulates the validation→load TOCTOU: the record was validated when
         // liblegal.so was a regular file inside the root; by load time it is
         // a symlink to a library outside.
+        std::error_code removeError;
+        REQUIRE( fs::remove( fs::path( pluginDir + "/liblegal.so" ), removeError ) );
+        REQUIRE_FALSE( static_cast<bool>( removeError ) );
         std::error_code linkError;
         fs::create_symlink( fs::path( root + "/liboutside.so" ),
                             fs::path( pluginDir + "/liblegal.so" ), linkError );
-        if ( linkError )
-            return;
+        REQUIRE_FALSE( static_cast<bool>( linkError ) );
         PluginRecord record = makeRecord( "liblegal.so" );
         PluginLoader loader;
         RecordingSink sink;
@@ -922,11 +927,15 @@ TEST_CASE( "registry load drops the lock across host-process spawn (issue #928)"
     {
     public:
         std::atomic<bool> entered{ false };
+        std::atomic<bool> release{ false };
+        std::atomic<bool> finished{ false };
         bool loadPlugin( const PluginRecord &, HostServicesV1 &, PluginContributionSink &,
                          PluginDiagnosticLog & ) override
         {
             entered.store( true );
-            std::this_thread::sleep_for( std::chrono::milliseconds( 400 ) );
+            while ( !release.load() )
+                std::this_thread::yield();
+            finished.store( true );
             return true;
         }
         bool unloadPlugin( const std::string &, PluginDiagnosticLog & ) override { return true; }
@@ -959,16 +968,23 @@ TEST_CASE( "registry load drops the lock across host-process spawn (issue #928)"
     // Capture every outcome BEFORE loader.join(): a REQUIRE while the
     // thread is joinable unwinds into ~thread() == std::terminate, killing
     // the process and skipping every cleanup guard (issue #1362's contract).
-    // record()/refresh() of a *different* plugin must not wait out the
-    // 400 ms spawn. refresh() rebuilds mRecords (the in-flight load may
-    // then abandon); the bound is the lock-drop proof.
-    const auto t0 = std::chrono::steady_clock::now();
+    // record()/refresh() of a *different* plugin must not wait for the
+    // in-flight load. The gate is deterministic rather than a wall-clock
+    // threshold: the runtime remains blocked until the reads finish, while a
+    // watchdog releases it only to keep a lock-holding regression bounded.
+    std::thread watchdog( [&runtime] {
+        for ( int i = 0; i < 200 && !runtime.release.load(); ++i )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        runtime.release.store( true );
+    } );
     const bool peerFound = registry.record( "org.test.peer-load" ) != nullptr;
     registry.refresh();
     const bool copyOk = registry.copyRecord( "org.test.peer-load", copied );
-    const auto elapsed = std::chrono::steady_clock::now() - t0;
+    const bool loadFinishedBeforePeerReads = runtime.finished.load();
+    runtime.release.store( true );
 
     loader.join();
+    watchdog.join();
     registry.unloadAll();
     registry.setHostProcessRuntime( nullptr );
     registry.setContributionSink( nullptr );
@@ -976,7 +992,7 @@ TEST_CASE( "registry load drops the lock across host-process spawn (issue #928)"
     REQUIRE( entered );
     REQUIRE( peerFound );
     REQUIRE( copyOk );
-    REQUIRE( elapsed < std::chrono::milliseconds( 150 ) );
+    REQUIRE_FALSE( loadFinishedBeforePeerReads );
     REQUIRE( copied.id() == "org.test.peer-load" );
 }
 
@@ -1478,14 +1494,16 @@ TEST_CASE( "snapshot capture is bounded, verified and fail-closed",
         std::error_code linkError;
         fs::create_symlink( fs::path( root + "/src/a.txt" ),
                             fs::path( root + "/src/link.txt" ), linkError );
-        if ( !linkError )
+        if ( linkError )
         {
-            PluginSnapshotBudget budget;
-            const PluginSnapshotResult unsafe = capturePluginSnapshot(
-                root + "/src", root + "/snapshots/unsafe", "org.test.snap", budget );
-            REQUIRE( unsafe.status == PluginSnapshotStatus::Unsafe );
-            fs::remove( root + "/src/link.txt", ec );
+            SKIP( "symlink creation unavailable on this lane: " + linkError.message() );
         }
+        PluginSnapshotBudget budget;
+        const PluginSnapshotResult unsafe = capturePluginSnapshot(
+            root + "/src", root + "/snapshots/unsafe", "org.test.snap", budget );
+        REQUIRE( unsafe.status == PluginSnapshotStatus::Unsafe );
+        REQUIRE_FALSE( fs::exists( root + "/snapshots/unsafe/link.txt", ec ) );
+        fs::remove( root + "/src/link.txt", ec );
     }
     // Markerless snapshot: a dir that never got its completion marker is
     // never trusted — verify refuses without caring about payload content
@@ -2033,7 +2051,7 @@ TEST_CASE( "registry teardown joins an in-flight snapshot capture",
 
     // Make the capture span several file-boundary cancel checks so the
     // job is realistically still in flight when teardown lands.
-    for ( int i = 0; i < 64; ++i )
+    for ( int i = 0; i < 512; ++i )
     {
         std::ofstream f( fixture.targetDir() + "/payload_" + std::to_string( i )
                              + ".bin",
@@ -2041,6 +2059,17 @@ TEST_CASE( "registry teardown joins an in-flight snapshot capture",
         f << std::string( 8192, 'x' );
     }
     REQUIRE( registry.load( fixture.id ) ); // starts the async capture
+    const auto stagingVisible = [&] {
+        for ( const std::string &name : fixture.snapshotRootEntries() )
+            if ( name.find( "~staging-" ) != std::string::npos )
+                return true;
+        return false;
+    };
+    // Do not teardown-before-start: the capture must observably own a
+    // staging tree before unloadAll() is allowed to test cancel+join.
+    REQUIRE( sicnu_test::waitUntil( stagingVisible, 5000, [] {
+        return std::string( "no snapshot staging tree appeared after dev load" );
+    } ) );
     registry.unloadAll();                   // must return: cancel + join
 
     // Whatever raced, no in-flight staging dir may remain afterwards.
@@ -2051,7 +2080,7 @@ TEST_CASE( "registry teardown joins an in-flight snapshot capture",
     // cancels and joins instead of leaking a worker.
     const std::string big = fixture.root + "/big-src";
     std::filesystem::create_directories( big );
-    for ( int i = 0; i < 64; ++i )
+    for ( int i = 0; i < 512; ++i )
     {
         std::ofstream f( big + "/f" + std::to_string( i ) + ".bin",
                          std::ios::binary );
@@ -2061,9 +2090,16 @@ TEST_CASE( "registry teardown joins an in-flight snapshot capture",
         auto job = PluginSnapshotJob::start(
             big, fixture.snapshotRoot + "/last-good-teardown", "teardown",
             PluginSnapshotBudget() );
+        REQUIRE( sicnu_test::waitUntil( stagingVisible, 5000, [] {
+            return std::string( "no snapshot staging tree appeared for the explicit job" );
+        } ) );
         job->cancel();
+        const PluginSnapshotResult outcome = job->result(); // blocks until the worker finishes
+        CHECK( ( outcome.status == PluginSnapshotStatus::Cancelled
+                 || outcome.status == PluginSnapshotStatus::Ok ) );
     } // shared_ptr drop -> dtor cancels + joins; reaching this line is the proof
-    REQUIRE( true );
+    for ( const std::string &name : fixture.snapshotRootEntries() )
+        REQUIRE( name.find( "~staging-" ) == std::string::npos );
 }
 
 TEST_CASE( "configure sweeps orphaned last-good snapshots and refuses symlinks",
@@ -2108,9 +2144,14 @@ TEST_CASE( "configure sweeps orphaned last-good snapshots and refuses symlinks",
         std::ofstream f( ( outside / "keep.txt" ).string(), std::ios::trunc );
         f << "must survive";
     }
+    std::error_code linkError;
     std::filesystem::create_symlink(
         outside, std::filesystem::path( fixture.snapshotRoot )
-                     / "last-good-org.forged" );
+                     / "last-good-org.forged", linkError );
+    if ( linkError )
+    {
+        SKIP( "symlink creation unavailable on this lane: " + linkError.message() );
+    }
     registry.configure( options );
     REQUIRE( std::filesystem::exists( outside / "keep.txt" ) );
     REQUIRE( !std::filesystem::exists(
@@ -2423,26 +2464,30 @@ TEST_CASE( "a rewritten manifest index with a non-integral mtime is a cache miss
     REQUIRE( std::filesystem::exists( indexPath, ec ) );
 
     // Corrupt the cache the way a hostile/broken rewriter would: keep the
-    // "mtime" MEMBER but make its value a string.
-    std::string rewritten;
+    // "mtime" MEMBER but make its value a string. Parse and re-serialize the
+    // index instead of editing text — the corruption itself must be a valid
+    // JSON document, or the scan can pass by taking the generic malformed-
+    // cache path without ever reaching the isInt64 guard under test.
+    Json::Value index;
     {
         std::ifstream input( indexPath );
-        std::string line;
-        while ( std::getline( input, line ) )
+        Json::CharReaderBuilder readerBuilder;
+        std::string errors;
+        REQUIRE( Json::parseFromStream( readerBuilder, input, &index, &errors ) );
+    }
+    bool rewroteMtime = false;
+    for ( const std::string &member : index.getMemberNames() )
+    {
+        if ( index[member].isObject() && index[member].isMember( "mtime" ) )
         {
-            const size_t marker = line.find( "\"mtime\"" );
-            if ( marker != std::string::npos )
-            {
-                const size_t colon = line.find( ':', marker );
-                if ( colon != std::string::npos )
-                    line = line.substr( 0, colon + 1 ) + " \"rewritten\",";
-            }
-            rewritten += line + "\n";
+            index[member]["mtime"] = "rewritten";
+            rewroteMtime = true;
         }
     }
+    REQUIRE( rewroteMtime );
     {
         std::ofstream output( indexPath, std::ios::trunc );
-        output << rewritten;
+        output << Json::StyledWriter().write( index );
     }
 
     PluginDiagnosticLog secondLog;
@@ -2450,6 +2495,15 @@ TEST_CASE( "a rewritten manifest index with a non-integral mtime is a cache miss
     REQUIRE( second.size() == 1 );
     REQUIRE( second[0].manifest.id == "org.exprs.test.hello-plugin" );
     REQUIRE( second[0].state == PluginState::Discovered );
+
+    // The scan's cache rewrite (or preserved original) must itself remain a
+    // parseable document; a text-level corruption regression cannot hide
+    // behind the successful fallback scan.
+    std::ifstream rewrittenInput( indexPath );
+    Json::Value reparsed;
+    Json::CharReaderBuilder reparseBuilder;
+    std::string reparseErrors;
+    REQUIRE( Json::parseFromStream( reparseBuilder, rewrittenInput, &reparsed, &reparseErrors ) );
 }
 
 TEST_CASE( "record() hands out snapshots without registry-side accumulation",

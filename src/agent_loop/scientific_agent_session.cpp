@@ -451,8 +451,13 @@ bool ScientificAgentSession::stagePreflight()
         decision.inputs[ "issues" ] = issues;
         decision.selected[ "action" ] = "refuse";
         decision.reason = "preflight blocked the plan; execution is never attempted";
+        Json::StreamWriterBuilder compact;
+        compact[ "indentation" ] = "";
         for ( const Json::Value &check : mPreflightReport.checks )
-            decision.evidence.push_back( evidence( "preflight", check.asString() ) );
+        {
+            decision.evidence.push_back( evidence(
+                "preflight", check.isString() ? check.asString() : Json::writeString( compact, check ) ) );
+        }
         recordDecision( stages::kPreflight, std::move( decision ) );
         mLastFailureCode = stop_reasons::kPreflightBlocked;
         return refuse( stop_reasons::kPreflightBlocked );

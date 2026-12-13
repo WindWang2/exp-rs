@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
 #include <filesystem>
 #include <vector>
 #include "platform/portable.h"
@@ -786,6 +787,65 @@ std::string ResourceUri::canonical() const
   return raw;
 }
 
+namespace
+{
+
+bool isValidUtf8( const std::string &text )
+{
+  const auto *bytes = reinterpret_cast<const unsigned char *>( text.data() );
+  std::size_t i = 0;
+  while ( i < text.size() )
+  {
+    const unsigned char c = bytes[i];
+    if ( c < 0x80 )
+    {
+      ++i;
+      continue;
+    }
+    std::size_t continuation = 0;
+    std::uint32_t codepoint = 0;
+    std::uint32_t minimum = 0;
+    if ( c >= 0xC2 && c <= 0xDF )
+    {
+      continuation = 1;
+      codepoint = c & 0x1F;
+      minimum = 0x80;
+    }
+    else if ( c >= 0xE0 && c <= 0xEF )
+    {
+      continuation = 2;
+      codepoint = c & 0x0F;
+      minimum = 0x800;
+    }
+    else if ( c >= 0xF0 && c <= 0xF4 )
+    {
+      continuation = 3;
+      codepoint = c & 0x07;
+      minimum = 0x10000;
+    }
+    else
+    {
+      return false;
+    }
+    if ( i + continuation >= text.size() )
+      return false;
+    for ( std::size_t j = 1; j <= continuation; ++j )
+    {
+      const unsigned char next = bytes[i + j];
+      if ( ( next & 0xC0 ) != 0x80 )
+        return false;
+      codepoint = ( codepoint << 6 ) | ( next & 0x3F );
+    }
+    if ( codepoint < minimum || codepoint > 0x10FFFF ||
+         ( codepoint >= 0xD800 && codepoint <= 0xDFFF ) )
+      return false;
+    i += continuation + 1;
+  }
+  return true;
+}
+
+} // namespace
+
 std::string ResourceUri::display() const
 {
   if ( kind == ResourceKind::VsiRemote )
@@ -809,6 +869,8 @@ std::string ResourceUri::display() const
     scheme + "://" + ( userinfo.empty() ? std::string() : redactUserinfo( userinfo ) + "@" ) + host;
   std::string decoded;
   percentDecode( path, decoded );
+  if ( !isValidUtf8( decoded ) )
+    decoded = path; // display never emits invalid UTF-8; keep the escaped form
   out += decoded.empty() ? std::string( "/" ) : decoded;
   if ( !query.empty() )
     out += "?" + redactQuery( query );
@@ -1137,8 +1199,7 @@ std::string ResourceUri::toWindowsLongPath( const std::string &localPath )
   std::replace( out.begin() + 4, out.end(), '/', '\\' );
   return out;
 #else
-  ( void ) localPath;
-  return std::string();
+  return localPath;
 #endif
 }
 

@@ -47,7 +47,10 @@ QgsMapCanvasTracer::QgsMapCanvasTracer( QgsMapCanvas *canvas, QgsMessageBar *mes
   connect( canvas, &QgsMapCanvas::extentsChanged, this, &QgsMapCanvasTracer::invalidateGraph );
   connect( canvas, &QgsMapCanvas::currentLayerChanged, this, &QgsMapCanvasTracer::onCurrentLayerChanged );
   connect( canvas->snappingUtils(), &QgsSnappingUtils::configChanged, this, &QgsMapCanvasTracer::invalidateGraph );
-  connect( canvas, &QObject::destroyed, this, [this]() { mCanvas = nullptr; } );
+  connect( canvas, &QObject::destroyed, this, [this, canvas]() {
+    sTracers->remove( canvas );
+    mCanvas = nullptr;
+  } );
 
   // arbitrarily chosen limit that should allow for fairly fast initialization
   // of the underlying graph structure
@@ -56,7 +59,8 @@ QgsMapCanvasTracer::QgsMapCanvasTracer( QgsMapCanvas *canvas, QgsMessageBar *mes
 
 QgsMapCanvasTracer::~QgsMapCanvasTracer()
 {
-  sTracers->remove( mCanvas );
+  if ( mCanvas )
+    sTracers->remove( mCanvas );
 }
 
 QgsMapCanvasTracer *QgsMapCanvasTracer::tracerForCanvas( QgsMapCanvas *canvas )

@@ -1,5 +1,5 @@
 /***************************************************************************
-   qgsscalevisibilitydialog.cpp
+   qgsgroupwmsdatadialog.cpp
     --------------------------------------
    Date                 : 20.05.2014
    Copyright            : (C) 2014 Denis Rouzaud

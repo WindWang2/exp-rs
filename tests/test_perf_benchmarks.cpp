@@ -594,7 +594,10 @@ TEST_CASE( "Benchmark: recode (streaming candidate)", "[benchmark]" )
         std::vector<uint8_t> labels( static_cast<size_t>( W ) * H );
         uint32_t state = 0x12345678u;
         for ( auto &v : labels )
-            v = static_cast<uint8_t>( lcgFloat( state ) * 8.0f );
+        {
+            state = state * 1103515245u + 12345u;
+            v = static_cast<uint8_t>( ( state >> 8 ) % 8u );
+        }
         REQUIRE( GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Write, 0, 0, W, H,
                                labels.data(), W, H, GDT_Byte, 0, 0 ) == CE_None );
     }

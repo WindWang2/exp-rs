@@ -31,8 +31,13 @@ Qgs3DSymbolRegistry::~Qgs3DSymbolRegistry()
 
 bool Qgs3DSymbolRegistry::addSymbolType( Qgs3DSymbolAbstractMetadata *metadata )
 {
-  if ( !metadata || mMetadata.contains( metadata->type() ) )
+  if ( !metadata )
     return false;
+  if ( mMetadata.contains( metadata->type() ) )
+  {
+    delete metadata;
+    return false;
+  }
 
   mMetadata[metadata->type()] = metadata;
   return true;

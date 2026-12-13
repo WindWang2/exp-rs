@@ -24,7 +24,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <future>
+#include <map>
 #include <system_error>
 #include <string>
 #include <thread>
@@ -102,6 +104,7 @@ TEST_CASE( "StacClient search encodes core filters as GET query params",
   query.bbox = { 10.0, 40.0, 11.0, 41.0 };
   query.datetime = "2026-08-01T00:00:00Z/2026-08-31T23:59:59Z";
   query.collections = { "sentinel-2-l2a" };
+  query.ids = { "a", "b" };
   query.limit = 25;
 
   const StacPage page = client.search( query );
@@ -119,6 +122,7 @@ TEST_CASE( "StacClient search encodes core filters as GET query params",
   CHECK_THAT( requests[0].query, ContainsSubstring( "bbox=10%2C40%2C11%2C41" ) );
   CHECK_THAT( requests[0].query, ContainsSubstring( "datetime=2026-08-01T00" ) );
   CHECK_THAT( requests[0].query, ContainsSubstring( "collections=sentinel-2-l2a" ) );
+  CHECK_THAT( requests[0].query, ContainsSubstring( "ids=a%2Cb" ) );
   CHECK_THAT( requests[0].query, ContainsSubstring( "limit=25" ) );
 }
 
@@ -798,6 +802,10 @@ TEST_CASE( "fetchItemsConcurrent keeps the bound, the order and the isolation",
   // actually happened — with 6+ queued connections a serial server would
   // peak at 1).
   CHECK( server.maxInFlightObserved() >= 2 );
+  // The same gauge is also the upper-bound oracle: an implementation that
+  // starts every request at once would pass all ordering/isolation checks
+  // above but must fail here because eight delayed requests exceed workerCount=4.
+  CHECK( server.maxInFlightObserved() <= 4 );
 }
 
 TEST_CASE( "fetchItemsConcurrent defaults to the serial contract",
@@ -918,9 +926,6 @@ TEST_CASE( "a hostile merge link (string-typed) never aborts the pagination walk
 // budget, Location resolution, method semantics and the byte budget.
 
 #include "geospatial/remote/http_fetch.h"
-
-#include <cstdlib>
-#include <map>
 
 namespace
 {

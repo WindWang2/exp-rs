@@ -6,6 +6,8 @@
 #include <QPointer>
 #include <QSignalSpy>
 
+#include <memory>
+
 #include <qgsmapcanvas.h>
 #include <qgsrasterlayer.h>
 #include <qgsproject.h>
@@ -88,16 +90,16 @@ TEST_CASE("SwipeMapTool layer assignment", "[gui][swipe]") {
     // layers are expected to be invalid here; the contract under test is
     // pointer plumbing, so the invalidity is asserted explicitly instead of
     // being left silently unchecked.
-    auto *layer1 = new QgsRasterLayer(QStringLiteral("data/dem_sample.tif"), QStringLiteral("dem"));
-    auto *layer2 = new QgsRasterLayer(QStringLiteral("data/landsat_sample.tif"), QStringLiteral("landsat"));
+    auto layer1 = std::make_unique<QgsRasterLayer>(QStringLiteral("data/dem_sample.tif"), QStringLiteral("dem"));
+    auto layer2 = std::make_unique<QgsRasterLayer>(QStringLiteral("data/landsat_sample.tif"), QStringLiteral("landsat"));
     CHECK_FALSE(layer1->isValid());
     CHECK_FALSE(layer2->isValid());
 
-    tool.setBaseLayer(layer1);
-    tool.setCompareLayer(layer2);
+    tool.setBaseLayer(layer1.get());
+    tool.setCompareLayer(layer2.get());
 
-    CHECK(tool.baseLayer() == layer1);
-    CHECK(tool.compareLayer() == layer2);
+    CHECK(tool.baseLayer() == layer1.get());
+    CHECK(tool.compareLayer() == layer2.get());
 
     // Null-safe assignment
     tool.setCompareLayer(nullptr);

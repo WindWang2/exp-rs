@@ -188,7 +188,11 @@ void QgsEllipseSymbolLayerWidget::mShapeListWidget_itemSelectionChanged()
 {
   if ( mLayer )
   {
-    mLayer->setShape( static_cast<QgsEllipseSymbolLayer::Shape>( mShapeListWidget->currentItem()->data( Qt::UserRole ).toInt() ) );
+    // currentItem() is nullptr when the selection has been cleared
+    QListWidgetItem *currentItem = mShapeListWidget->currentItem();
+    if ( !currentItem )
+      return;
+    mLayer->setShape( static_cast<QgsEllipseSymbolLayer::Shape>( currentItem->data( Qt::UserRole ).toInt() ) );
     btnChangeColorFill->setEnabled( QgsEllipseSymbolLayer::shapeIsFilled( mLayer->shape() ) );
     emit changed();
   }

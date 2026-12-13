@@ -105,6 +105,17 @@ std::optional<double> sceneLatitudeDeg( const GdalDatasetWrapper &ds )
         OGRSpatialReference dst;
         if ( dst.SetFromUserInput( "EPSG:4326" ) != OGRERR_NONE )
             return std::nullopt;
+        // Pin the traditional GIS axis order (lon/lat) on BOTH references
+        // before creating the transformation — the same discipline as
+        // rs_training_data_extraction.cpp. Leaving the strategy unset means
+        // the output order silently follows the GDAL default (authority-
+        // compliant since GDAL 3, i.e. lat/lon for EPSG:4326) or whatever the
+        // process-global OSR_DEFAULT_AXIS_MAPPING_STRATEGY says; with a
+        // flipped order and a scene longitude below 90 the old x-as-latitude
+        // read even passed the ±90 gate with the LONGITUDE as a plausible
+        // latitude.
+        src.SetAxisMappingStrategy( OAMS_TRADITIONAL_GIS_ORDER );
+        dst.SetAxisMappingStrategy( OAMS_TRADITIONAL_GIS_ORDER );
         OGRCoordinateTransformation *ct = OGRCreateCoordinateTransformation( &src, &dst );
         if ( !ct )
             return std::nullopt;
@@ -116,14 +127,8 @@ std::optional<double> sceneLatitudeDeg( const GdalDatasetWrapper &ds )
         OGRCoordinateTransformation::DestroyCT( ct );
         if ( !ok )
             return std::nullopt;
-        // The projected -> EPSG:4326 transform on this GDAL build emits the
-        // pair in EPSG's own authority order: the FIRST output double is
-        // the LATITUDE, the second the longitude (verified on the UTM 50N
-        // fixture: easting 449,850 / northing 5,000,505 -> 45.02 lat /
-        // 116.37 lon). Reading them the other way passes the longitude in
-        // as the latitude, which the ±90 gate then rejects as a derivation
-        // failure.
-        latitude = x;
+        // Traditional GIS order: x is the longitude, y the latitude.
+        latitude = y;
         if ( !std::isfinite( latitude ) || latitude < -90.0 || latitude > 90.0 )
             return std::nullopt;
     }

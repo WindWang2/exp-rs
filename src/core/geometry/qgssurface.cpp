@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgscurvepolygon.cpp
+                         qgssurface.cpp
                          ---------------------
     begin                : August 2017
     copyright            : (C) 2017 by Martí Angelats i Ribera

@@ -1075,7 +1075,7 @@ QString QgsExpression::formatPreviewString( const QVariant &value, const bool ht
   if ( !geom.isNull() )
   {
     //result is a geometry
-    if ( geom.isNull() )
+    if ( geom.isEmpty() )
       return startToken + tr( "empty geometry" ) + endToken;
     else
       return startToken + tr( "geometry: %1" ).arg( QgsWkbTypes::displayString( geom.constGet()->wkbType() ) ) + endToken;

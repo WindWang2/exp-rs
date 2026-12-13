@@ -63,7 +63,22 @@ SpatialSplitReport SpatialBlockPartitioner::partition( std::span<const SpatialSa
        || !std::isfinite( config.blockHeight )
        || config.blockWidth <= 0.0 || config.blockHeight <= 0.0
        || !std::isfinite( config.bufferDistance ) || config.bufferDistance < 0.0
-       || !std::isfinite( config.trainRatio ) || !std::isfinite( config.valRatio ) )
+       || !std::isfinite( config.trainRatio ) || !std::isfinite( config.valRatio )
+       || !std::isfinite( config.testRatio ) )
+    return report;
+
+  // The block buckets define Test as the remainder after the train and
+  // validation cuts. `testRatio` is therefore not an independent allocation
+  // knob: it is the declared remainder and must agree with the other two
+  // ratios. Accepting a mismatch silently assigns a different test share
+  // than the configuration says (for example 0.6/0.2/0.5 still produced a
+  // 0.2 test remainder). Out-of-range ratios were already clamped into yet
+  // another share, so they fail closed here as malformed configuration.
+  if ( config.trainRatio < 0.0 || config.valRatio < 0.0 || config.testRatio < 0.0
+       || config.trainRatio > 1.0 || config.valRatio > 1.0 || config.testRatio > 1.0 )
+    return report;
+  const double ratioSum = config.trainRatio + config.valRatio + config.testRatio;
+  if ( std::fabs( ratioSum - 1.0 ) > 1e-12 )
     return report;
 
   double xmin = std::numeric_limits<double>::infinity();

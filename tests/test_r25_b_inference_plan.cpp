@@ -165,7 +165,7 @@ TEST_CASE( "plan matches a real engine run on tail-tile geometry (metamorphic)",
   CHECK( plan.gridX == 6 );
   CHECK( plan.gridY == 4 );
   CHECK( plan.tilesPlanned == 24 );
-  CHECK( plan.batchSize >= 1 );
+  REQUIRE( plan.batchSize >= 1 );
   CHECK( plan.batchesEstimated ==
          ( plan.tilesPlanned + plan.batchSize - 1 ) / plan.batchSize );
 
@@ -355,6 +355,7 @@ TEST_CASE( "plan mirrors the engine gates R1 closed: dtype, roles, channels, "
     request.confOverride = 2.5;
     const InferencePlan plan =
       sicnu::operators::runtime::planModelInference( request, planModel() );
+    CHECK( plan.verdict == InferencePlan::Verdict::Refused );
     CHECK( plan.findingCode( "plan.conf_bounds" ) != nullptr );
   }
 
@@ -535,6 +536,7 @@ TEST_CASE( "plan mirrors the run seam per feed: dtype, frame arity, detection "
     request.asDetection = true;
     const InferencePlan plan =
       sicnu::operators::runtime::planModelInference( request, planModel() );
+    CHECK( plan.verdict == InferencePlan::Verdict::Refused );
     CHECK( plan.findingCode( "plan.detection_contract_missing" ) != nullptr );
   }
 }

@@ -36,6 +36,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <set>
 #include <vector>
 
 using namespace sicnu::lab;
@@ -109,12 +110,10 @@ struct RootedProbe final : public FileProbe
   }
   bool readFile( const std::string &relPath, std::string &out, long long budgetBytes ) override
   {
-    std::error_code ec;
-    const auto size = fs::file_size( resolve( relPath ), ec );
-    if ( ec || static_cast<long long>( size ) > budgetBytes )
-      return false;
+    // One open/read path, then enforce the budget on the bytes actually read:
+    // a pre-read file_size() stat would be a separate, raceable truth.
     out = readFileBytes( resolve( relPath ) );
-    return true;
+    return static_cast<long long>( out.size() ) <= budgetBytes;
   }
 };
 
@@ -247,18 +246,26 @@ TEST_CASE( "E2E: pack, grading and pipeline references resolve for every shipped
     readFileBytes( fs::path( root ) / "data/labs/packs/grading_corpus.pack.json" ) );
   REQUIRE( corpus[ "inputs" ].isArray() );
   std::size_t pinned = 0;
+  std::set<std::string> pinnedPaths;
   for ( const Json::Value &input : corpus[ "inputs" ] )
   {
     if ( input[ "provenance" ].asString() != "committed-fixture" )
       continue;
     ++pinned;
-    const fs::path fixture = fs::path( root ) / input[ "path" ].asString();
+    const std::string rel = input[ "path" ].asString();
+    REQUIRE( pinnedPaths.insert( rel ).second );
+    REQUIRE( rel.rfind( "tests/fixtures/lab/", 0 ) == 0 );
+    const fs::path fixture = fs::path( root ) / rel;
     REQUIRE( fs::is_regular_file( fixture ) );
     const std::string digest = sha256Hex( readFileBytes( fixture ) );
-    INFO( "fixture: " << input[ "path" ].asString() );
+    INFO( "fixture: " << rel );
     REQUIRE( digest == input[ "sha256" ].asString() );
   }
-  REQUIRE( pinned >= 8 ); // the closed-form grading corpus is non-trivial
+  // Exact committed-corpus membership: deleting or dropping a pin is a drift
+  // failure rather than something hidden by a lower-bound check.
+  REQUIRE( pinned == 46 );
+  REQUIRE( pinnedPaths.count( "tests/fixtures/lab/reference_corpus.json" ) == 1 );
+  REQUIRE( pinnedPaths.count( "tests/fixtures/lab/wrong_answer_corpus.json" ) == 1 );
 }
 
 TEST_CASE( "E2E: a v3 runtime session gates on a foundry artifact and completes",

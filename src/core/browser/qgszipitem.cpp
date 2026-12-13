@@ -129,7 +129,7 @@ QVector<QgsDataItem *> QgsZipItem::createChildren()
       {
         if ( info.suffix().compare( "dbf"_L1, Qt::CaseInsensitive ) == 0 )
         {
-          if ( mZipFileList.indexOf( fileName.left( fileName.count() - 4 ) + ".shp" ) != -1 )
+          if ( mZipFileList.contains( fileName.left( fileName.count() - 4 ) + ".shp", Qt::CaseInsensitive ) )
             continue;
         }
         if ( info.completeSuffix().compare( "shp.xml"_L1, Qt::CaseInsensitive ) == 0 )

@@ -36,6 +36,16 @@ static QPixmap createTestPixmap(int width, int height, const QColor &color)
     return pixmap;
 }
 
+// initQgis() allocates process-global registries; pair it even when a
+// REQUIRE unwinds the rendering case.
+struct QgisInitGuard
+{
+    QgisInitGuard() { QgsApplication::initQgis(); }
+    ~QgisInitGuard() { QgsApplication::exitQgis(); }
+    QgisInitGuard(const QgisInitGuard &) = delete;
+    QgisInitGuard &operator=(const QgisInitGuard &) = delete;
+};
+
 TEST_CASE("ComparisonWidget initialization", "[comparison]") {
     ensureApp();
 
@@ -137,7 +147,7 @@ TEST_CASE("ComparisonWidget same mode no signal", "[comparison]") {
 
 TEST_CASE("ComparisonDialog renders real raster previews", "[comparison][dialog][render]") {
     ensureApp();
-    QgsApplication::initQgis();
+    const QgisInitGuard qgisInit;
 
     QTemporaryDir dir;
     REQUIRE(dir.isValid());

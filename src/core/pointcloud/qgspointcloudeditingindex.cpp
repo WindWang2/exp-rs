@@ -21,6 +21,7 @@
 #include "qgslazdecoder.h"
 #include "qgspointcloudlayer.h"
 #include "qgspointcloudlayereditutils.h"
+#include "qgslogger.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -208,10 +209,9 @@ bool QgsPointCloudEditingIndex::commitChanges( QString *errorMessage )
 
   if ( !QFile::remove( originalFilename ) )
   {
-    if ( errorMessage )
-      *errorMessage = u"Removal of the old COPC failed!"_s;
-    // TODO: cleanup here as well?
-    return false;
+    // The updated COPC is already in place. Reporting failure here would leave callers
+    // believing no edit was committed, and the stale backup must not invalidate it.
+    QgsDebugError( u"Removal of the old COPC failed: %1"_s.arg( originalFilename ) );
   }
 
   mEditedNodeData.clear();

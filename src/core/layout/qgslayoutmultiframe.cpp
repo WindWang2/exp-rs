@@ -416,7 +416,7 @@ void QgsLayoutMultiFrame::handlePageChange()
 
 void QgsLayoutMultiFrame::removeFrame( int i, const bool removeEmptyPages )
 {
-  if ( i >= mFrameItems.count() )
+  if ( i < 0 || i >= mFrameItems.count() )
   {
     return;
   }

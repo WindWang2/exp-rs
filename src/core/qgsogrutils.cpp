@@ -2543,6 +2543,15 @@ OGRFieldDomainH QgsOgrUtils::convertFieldDomain( const QgsFieldDomain *domain )
         max.get(),
         qgis::down_cast< const QgsRangeFieldDomain * >( domain )->maximumIsInclusive()
       );
+      if ( domainFieldType == OFTString )
+      {
+        // The input fields remain caller-owned. String values produced by
+        // variantToOGRField must therefore be released here.
+        CPLFree( min->String );
+        min->String = nullptr;
+        CPLFree( max->String );
+        max->String = nullptr;
+      }
       break;
     }
 
@@ -2887,9 +2896,9 @@ int QgsOgrUtils::listStyles( GDALDatasetH hDS, const QString &layerName, const Q
   OGR_L_ResetReading( hLayer );
 
   QList<qlonglong> listTimestamp;
-  QMap<int, QString> mapIdToStyleName;
-  QMap<int, QString> mapIdToDescription;
-  QMap<qlonglong, QList<int> > mapTimestampToId;
+  QMap<qint64, QString> mapIdToStyleName;
+  QMap<qint64, QString> mapIdToDescription;
+  QMap<qlonglong, QList<qint64> > mapTimestampToId;
   int numberOfRelatedStyles = 0;
 
   while ( true )
@@ -2902,7 +2911,7 @@ int QgsOgrUtils::listStyles( GDALDatasetH hDS, const QString &layerName, const Q
     QString geometryColumn( QString::fromUtf8( OGR_F_GetFieldAsString( hFeature.get(), OGR_FD_GetFieldIndex( hLayerDefn, "f_geometry_column" ) ) ) );
     QString styleName( QString::fromUtf8( OGR_F_GetFieldAsString( hFeature.get(), OGR_FD_GetFieldIndex( hLayerDefn, "styleName" ) ) ) );
     QString description( QString::fromUtf8( OGR_F_GetFieldAsString( hFeature.get(), OGR_FD_GetFieldIndex( hLayerDefn, "description" ) ) ) );
-    int fid = static_cast<int>( OGR_F_GetFID( hFeature.get() ) );
+    const qint64 fid = static_cast<qint64>( OGR_F_GetFID( hFeature.get() ) );
     if ( tableName == layerName && geometryColumn == geomColumn )
     {
       // Append first all related styles
@@ -2929,10 +2938,10 @@ int QgsOgrUtils::listStyles( GDALDatasetH hDS, const QString &layerName, const Q
   // Sort from most recent to least recent
   for ( int i = listTimestamp.size() - 1; i >= 0; i-- )
   {
-    const QList<int> &listId = mapTimestampToId[listTimestamp[i]];
+    const QList<qint64> &listId = mapTimestampToId[listTimestamp[i]];
     for ( int j = 0; j < listId.size(); j++ )
     {
-      int fid = listId[j];
+      const qint64 fid = listId[j];
       QString id( QString::number( fid ) );
       ids.append( id );
       names.append( mapIdToStyleName[fid] );
@@ -2965,11 +2974,9 @@ bool QgsOgrUtils::styleExists( GDALDatasetH hDS, const QString &layerName, const
   OGR_L_ResetReading( hLayer );
   gdal::ogr_feature_unique_ptr hFeature( OGR_L_GetNextFeature( hLayer ) );
   OGR_L_ResetReading( hLayer );
+  OGR_L_SetAttributeFilter( hLayer, nullptr );
 
-  if ( hFeature )
-    return true;
-
-  return false;
+  return hFeature != nullptr;
 }
 
 QString QgsOgrUtils::getStyleById( GDALDatasetH hDS, const QString &styleId, QString &errCause )
@@ -2983,7 +2990,7 @@ QString QgsOgrUtils::getStyleById( GDALDatasetH hDS, const QString &styleId, QSt
   }
 
   bool ok;
-  int id = styleId.toInt( &ok );
+  const qint64 id = styleId.toLongLong( &ok );
   if ( !ok )
   {
     errCause = QObject::tr( "Invalid style identifier" );
@@ -3018,7 +3025,7 @@ bool QgsOgrUtils::deleteStyleById( GDALDatasetH hDS, const QString &styleId, QSt
   }
   else
   {
-    if ( OGR_L_DeleteFeature( hLayer, styleId.toInt() ) != OGRERR_NONE )
+    if ( OGR_L_DeleteFeature( hLayer, styleId.toLongLong() ) != OGRERR_NONE )
     {
       errCause = QObject::tr( "Error executing the delete query." );
       deleted = false;

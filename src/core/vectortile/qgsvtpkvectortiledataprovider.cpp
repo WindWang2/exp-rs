@@ -81,7 +81,6 @@ QgsVtpkVectorTileDataProvider::QgsVtpkVectorTileDataProvider( const QgsVtpkVecto
 {
   mIsValid = other.mIsValid;
   mCrs = other.mCrs;
-  ;
   mExtent = other.mExtent;
   mMatrixSet = other.mMatrixSet;
   mLayerMetadata = other.mLayerMetadata;
@@ -199,7 +198,11 @@ QgsVectorTileRawData QgsVtpkVectorTileDataProvider::readTile( const QgsTileMatri
   QgsDataSourceUri dsUri;
   dsUri.setEncodedUri( dataSourceUri() );
   QgsVtpkTiles reader( dsUri.param( u"url"_s ) );
-  reader.open();
+  if ( !reader.open() )
+  {
+    QgsDebugError( u"failed to open VTPK file: "_s + dsUri.param( u"url"_s ) );
+    return QgsVectorTileRawData();
+  }
   const QgsVectorTileRawData rawData = loadFromVtpk( reader, id, feedback );
   mShared->storeCachedTileData( rawData );
   return rawData;
@@ -238,7 +241,11 @@ QList<QgsVectorTileRawData> QgsVtpkVectorTileDataProvider::readTiles( const QgsT
       if ( !reader )
       {
         reader = std::make_unique< QgsVtpkTiles >( dsUri.param( u"url"_s ) );
-        reader->open();
+        if ( !reader->open() )
+        {
+          QgsDebugError( u"failed to open VTPK file: "_s + dsUri.param( u"url"_s ) );
+          break;
+        }
       }
       const QgsVectorTileRawData rawData = loadFromVtpk( *reader, id, feedback );
       if ( !rawData.data.isEmpty() && !fetchedTiles.contains( rawData.id ) )
@@ -259,7 +266,8 @@ QString QgsVtpkVectorTileDataProvider::htmlMetadata() const
   QgsDataSourceUri dsUri;
   dsUri.setEncodedUri( dataSourceUri() );
   QgsVtpkTiles reader( dsUri.param( u"url"_s ) );
-  reader.open();
+  if ( !reader.open() )
+    return metadata;
 
   if ( !reader.rootTileMap().isEmpty() )
     metadata += u"<tr><td class=\"highlight\">"_s % tr( "VTPK storage" ) % u"</td><td>"_s % tr( "Indexed VTPK (tilemap is present)" ) % u"</td></tr>\n"_s;

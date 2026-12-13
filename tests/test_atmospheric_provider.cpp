@@ -68,7 +68,8 @@ TEST_CASE( "registry starts with built-ins, sorted, idempotent", "[provider]" )
     REQUIRE( ids.contains( QLatin1String( "dos1" ) ) );
     REQUIRE( ids.contains( QLatin1String( "dos2" ) ) );
     REQUIRE( ids.contains( QLatin1String( "quac" ) ) );
-    CHECK( std::is_sorted( ids.begin(), ids.end() ) );
+    const QStringList expected{ QStringLiteral( "dos1" ), QStringLiteral( "dos2" ), QStringLiteral( "quac" ) };
+    CHECK( ids == expected );
 
     // Idempotent: re-installing keeps a single entry per id.
     ensureBuiltinProviders();

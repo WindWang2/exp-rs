@@ -28,12 +28,14 @@ ProviderResourceProfile PythonProcessingProviderAdapter::resourceProfile() const
 
 void PythonProcessingProviderAdapter::initialize()
 {
-    m_initialized = true;
+    // No out-of-process worker is needed at provider-initialization time;
+    // algorithms are registered as adapters and spawn execution resources on
+    // demand. This hook intentionally remains a no-op.
 }
 
 void PythonProcessingProviderAdapter::discoverAlgorithms( AlgorithmEngine &engine )
 {
-    m_boundEngine = &engine;
+    Q_UNUSED( engine ); // registration below is registry-backed; no engine state is retained
     for ( auto it = m_algorithms.begin(); it != m_algorithms.end(); ++it )
     {
         processing::AtomicAlgorithmRegistry::instance().registerAdapter( it.value() );

@@ -9,6 +9,8 @@
 
 #include <QString>
 
+#include <ogr_srs_api.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -74,6 +76,24 @@ CategoricalEvidence classifyRaster(GDALDatasetH hDS)
 bool isInterpolatingResampling(const std::string &r)
 {
     return r == "bilinear" || r == "cubic" || r == "cubicspline" || r == "lanczos";
+}
+
+/// CRS spellings are not canonical strings: "EPSG:3857" and the reference
+/// raster's WKT can denote the same CRS. Compare through OSR so the override
+/// warning fires only for a real semantic difference.
+bool crsSemanticallySame(const std::string &a, const std::string &b)
+{
+    if (a == b)
+        return true;
+    OGRSpatialReferenceH left = OSRNewSpatialReference(nullptr);
+    OGRSpatialReferenceH right = OSRNewSpatialReference(nullptr);
+    const bool parsed = left && right
+        && OSRSetFromUserInput(left, a.c_str()) == OGRERR_NONE
+        && OSRSetFromUserInput(right, b.c_str()) == OGRERR_NONE;
+    const bool same = parsed && OSRIsSame(left, right) != 0;
+    if (left) OSRDestroySpatialReference(left);
+    if (right) OSRDestroySpatialReference(right);
+    return same;
 }
 
 } // namespace
@@ -195,7 +215,7 @@ Json::Value GdalReprojectOperator::run(const Json::Value& params,
         alignExtent[1] = *std::min_element(cy.begin(), cy.end());
         alignExtent[3] = *std::max_element(cy.begin(), cy.end());
         hasAlignExtent = true;
-        if (!dstCrs.empty() && dstCrs != refCrs) {
+        if (!dstCrs.empty() && !crsSemanticallySame(dstCrs, refCrs)) {
             context.logWarning("`reference` overrides `dstCrs` (" + dstCrs + ") with " + refCrs);
         }
         effectiveDstCrs = refCrs;

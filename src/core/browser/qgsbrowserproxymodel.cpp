@@ -134,7 +134,7 @@ bool QgsBrowserProxyModel::filterAcceptsString( const QString &value ) const
 
 bool QgsBrowserProxyModel::filterAcceptsRow( int sourceRow, const QModelIndex &sourceParent ) const
 {
-  if ( ( mFilter.isEmpty() && !mFilterByLayerType && mHiddenDataItemsKeys.empty() && mShownDataItemsKeys.empty() ) || !mModel )
+  if ( ( mFilter.isEmpty() && mShowLayers && !mFilterByLayerType && mHiddenDataItemsKeys.empty() && mShownDataItemsKeys.empty() ) || !mModel )
     return true;
 
   const QModelIndex sourceIndex = mModel->index( sourceRow, 0, sourceParent );
@@ -161,6 +161,7 @@ bool QgsBrowserProxyModel::showLayers() const
 void QgsBrowserProxyModel::setShowLayers( bool showLayers )
 {
   mShowLayers = showLayers;
+  invalidateFilter();
 }
 
 Qgis::LayerType QgsBrowserProxyModel::layerType() const

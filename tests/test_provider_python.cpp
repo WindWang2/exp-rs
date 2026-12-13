@@ -68,6 +68,31 @@ ModelInfo makeWorkerModel( const QTemporaryDir &dir, const std::string &workerSc
   return model;
 }
 
+/// Restores one environment variable even when a REQUIRE unwinds the case.
+class ScopedEnvVar
+{
+public:
+  ScopedEnvVar( const char *name, const QByteArray &value )
+    : m_name( name )
+    , m_saved( qgetenv( name ) )
+  {
+    qputenv( m_name, value );
+  }
+  ~ScopedEnvVar()
+  {
+    if ( m_saved.isNull() )
+      qunsetenv( m_name );
+    else
+      qputenv( m_name, m_saved );
+  }
+  ScopedEnvVar( const ScopedEnvVar & ) = delete;
+  ScopedEnvVar &operator=( const ScopedEnvVar & ) = delete;
+
+private:
+  const char *m_name;
+  const QByteArray m_saved;
+};
+
 } // namespace
 
 TEST_CASE( "python worker known answer through the registry seam", "[models][python]" )
@@ -566,7 +591,7 @@ TEST_CASE( "a garbage line followed by a crash is a crash-mid-line, not a forfei
   // hard-exits; the restarted worker (which serves the replayed forward)
   // answers like py_worker_fake.py.
   const QString marker = dir.filePath( QStringLiteral( "crash-once.marker" ) );
-  qputenv( "SICNU_GARBAGE_CRASH_ONCE_MARKER", marker.toUtf8() );
+  const ScopedEnvVar markerEnv( "SICNU_GARBAGE_CRASH_ONCE_MARKER", marker.toUtf8() );
 
   const ModelInfo model = makeWorkerModel( dir, script );
   std::string error;
@@ -591,8 +616,6 @@ TEST_CASE( "a garbage line followed by a crash is a crash-mid-line, not a forfei
   // The restarted worker keeps serving: the session survived its crash.
   const auto again = session->inferNamed( inputs, { "sum" } );
   REQUIRE( again.size() == 1 );
-
-  qunsetenv( "SICNU_GARBAGE_CRASH_ONCE_MARKER" );
 }
 
 TEST_CASE( "wire failure classification pins the protocol families",
@@ -641,16 +664,24 @@ TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
     ModelRuntimeRegistry::instance().acquire( model, RequestedDevice::cpu(), &error );
   INFO( "acquire error: " << error );
   REQUIRE( session );
+  // The worker prints ready and then sleeps exactly 6 s; acquisition returns
+  // on the ready line, so the wake lands at most 6 s after this point. The
+  // write-deadline failure below burns part of that window concurrently —
+  // waiting only the REMAINDER rather than a fresh blind 6 s both shortens
+  // the case and anchors the hazard window to the correct t0.
+  const auto workerReadyAt = std::chrono::steady_clock::now();
 
-  // Request A: far larger than the 64 KiB pipe buffer, so waitForBytesWritten
-  // cannot hand it to the OS while the worker sleeps without draining stdin.
-  constexpr int kBigElements = 200000;
+  // Request A: several times larger than even a 1 MiB pipe capacity after
+  // base64 expansion, so waitForBytesWritten cannot hand it to the OS while
+  // the worker sleeps without draining stdin.
+  constexpr int kBigElements = 1000000;
   std::vector<float> big( static_cast<std::size_t>( kBigElements ), 0.0f );
   big.back() = 111.0f; // the worker's known answer for A
   std::vector<NamedTensor> inputA;
   inputA.push_back(
-    NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 200, 1000 }, big.data(),
+    NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1000, 1000 }, big.data(),
                                                big.size() ) } );
+  std::string firstError;
   try
   {
     session->inferNamed( inputA, {} );
@@ -658,10 +689,14 @@ TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
   }
   catch ( const std::exception &e )
   {
-    // The throw itself happens on master too; the assertion that matters is
-    // the fail-closed state checked below.
-    INFO( "request A failed as expected: " << e.what() );
+    firstError = e.what();
+    INFO( "request A failed as expected: " << firstError );
   }
+  // The fail-closed state below is shared with the read-timeout branch. Pin
+  // the message too: without the write-deadline branch the same test used to
+  // pass through "did not answer ... (timed out)" instead.
+  CHECK_THAT( firstError, Catch::Matchers::ContainsSubstring( "stopped accepting requests" ) );
+  CHECK_THAT( firstError, Catch::Matchers::ContainsSubstring( "write deadline" ) );
 
   // Fail-closed parity with the read-side branches (oversized / malformed /
   // read-timeout all stop the worker and mark it dead for good): the session
@@ -669,8 +704,13 @@ TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
   CHECK( session->permanentlyUnavailable() );
 
   // Give the abandoned worker time to wake and answer request A into the
-  // pipe, then prove the stale line can no longer be attributed to request B.
-  std::this_thread::sleep_for( std::chrono::seconds( 6 ) );
+  // pipe, then prove the stale line can no longer be attributed to request
+  // B. Anchored to the ready handshake: the 1.5 s write deadline and the
+  // acquire round-trip already elapsed inside the worker's 6 s sleep, so
+  // only the remainder (plus a margin for scheduling noise) is waited out.
+  const auto workerWakeAt = workerReadyAt + std::chrono::milliseconds( 7000 );
+  while ( std::chrono::steady_clock::now() < workerWakeAt )
+    std::this_thread::sleep_for( std::chrono::milliseconds( 25 ) );
   std::vector<float> small = { 222.0f };
   std::vector<NamedTensor> inputB;
   inputB.push_back(

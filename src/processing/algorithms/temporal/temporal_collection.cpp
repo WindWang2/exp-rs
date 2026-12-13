@@ -24,20 +24,24 @@ namespace
 {
 constexpr int kDescriptorVersion = 1;
 
-// asInt() throws outside int. In-range fractions still truncate toward zero.
-bool truncatedIntIfFits( const Json::Value &value, int *out )
+// asInt() throws outside int. Integral JSON values only: accepting a real
+// 2.5 and truncating it to 2 silently rewrites the descriptor contract.
+bool strictIntIfFits( const Json::Value &value, int *out )
 {
-  if ( value.isInt() )
+  if ( !value.isIntegral() || value.isBool() )
+    return false;
+  if ( value.isUInt64() )
   {
-    *out = value.asInt();
+    const Json::UInt64 number = value.asUInt64();
+    if ( number > static_cast<Json::UInt64>( std::numeric_limits<int>::max() ) )
+      return false;
+    *out = static_cast<int>( number );
     return true;
   }
-  if ( !value.isNumeric() )
+  if ( !value.isInt64() )
     return false;
-  const double number = value.asDouble();
-  if ( !std::isfinite( number ) ||
-       number < static_cast<double>( std::numeric_limits<int>::min() ) ||
-       number > static_cast<double>( std::numeric_limits<int>::max() ) )
+  const Json::Int64 number = value.asInt64();
+  if ( number < std::numeric_limits<int>::min() || number > std::numeric_limits<int>::max() )
     return false;
   *out = static_cast<int>( number );
   return true;
@@ -136,7 +140,7 @@ TemporalSceneRef TemporalSceneRef::fromJson( const Json::Value &v, QString *erro
   auto requireInt = [&]( const char *key, int *out ) {
     if ( !v.isMember( key ) )
       return true;
-    if ( truncatedIntIfFits( v[key], out ) )
+    if ( strictIntIfFits( v[key], out ) )
       return true;
     if ( error )
       *error = QStringLiteral( "scene '%1' must be an integer" ).arg( QLatin1String( key ) );
@@ -183,7 +187,7 @@ TemporalSceneRef TemporalSceneRef::fromJson( const Json::Value &v, QString *erro
     for ( auto it = v["bands"].begin(); it != v["bands"].end(); ++it )
     {
       int band = 0;
-      if ( !truncatedIntIfFits( *it, &band ) )
+      if ( !strictIntIfFits( *it, &band ) )
       {
         if ( error )
           *error = QStringLiteral( "scene 'bands.%1' must be an integer" )
@@ -253,6 +257,7 @@ bool inspectScene( const QString &path, const QString &explicitTime,
                    TemporalSceneRef *out, QString *error )
 {
   ensureGdalInit();
+  out->path = path;
   GdalDatasetWrapper ds;
   if ( !ds.open( path ) )
   {
@@ -261,7 +266,6 @@ bool inspectScene( const QString &path, const QString &explicitTime,
     return false;
   }
 
-  out->path = path;
   out->platform = datasetMetadataItem( ds, "SICNU_SPACECRAFT" );
   out->processingLevel = datasetMetadataItem( ds, "SICNU_PROCESSING_LEVEL" );
 
@@ -348,15 +352,29 @@ bool TemporalSceneRef::parseInline( const Json::Value &entry, int index,
   else if ( entry.isObject() && entry.isMember( "path" ) && entry["path"].isString() )
   {
     path = QString::fromStdString( entry["path"].asString() );
-    if ( entry.isMember( "time" ) && entry["time"].isString() )
-      explicitTime = QString::fromStdString( entry["time"].asString() );
-
-    if ( entry.isMember( "bands" ) && entry["bands"].isObject() )
+    if ( entry.isMember( "time" ) )
     {
+      if ( !entry["time"].isString() )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'time' must be a string" );
+        return false;
+      }
+      explicitTime = QString::fromStdString( entry["time"].asString() );
+    }
+
+    if ( entry.isMember( "bands" ) )
+    {
+      if ( !entry["bands"].isObject() )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'bands' must be an object of role->band" );
+        return false;
+      }
       for ( auto it = entry["bands"].begin(); it != entry["bands"].end(); ++it )
       {
         int band = 0;
-        if ( !truncatedIntIfFits( *it, &band ) )
+        if ( !strictIntIfFits( *it, &band ) )
         {
           if ( error )
             *error = QStringLiteral( "scene 'bands.%1' must be an integer" )
@@ -367,17 +385,27 @@ bool TemporalSceneRef::parseInline( const Json::Value &entry, int index,
       }
     }
 
-    if ( entry.isMember( "quality_band" ) && entry["quality_band"].isNumeric() )
+    if ( entry.isMember( "quality_band" ) )
     {
       int band = 0;
-      if ( truncatedIntIfFits( entry["quality_band"], &band ) )
-        s.qualityBand = band;
+      if ( !strictIntIfFits( entry["quality_band"], &band ) )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'quality_band' must be an integer" );
+        return false;
+      }
+      s.qualityBand = band;
     }
-    if ( entry.isMember( "mask_band" ) && entry["mask_band"].isNumeric() )
+    if ( entry.isMember( "mask_band" ) )
     {
       int band = 0;
-      if ( truncatedIntIfFits( entry["mask_band"], &band ) )
-        s.maskBand = band;
+      if ( !strictIntIfFits( entry["mask_band"], &band ) )
+      {
+        if ( error )
+          *error = QStringLiteral( "scene 'mask_band' must be an integer" );
+        return false;
+      }
+      s.maskBand = band;
     }
     if ( entry.isMember( "asset_id" ) && entry["asset_id"].isString() )
       s.assetId = QString::fromStdString( entry["asset_id"].asString() );
@@ -527,8 +555,12 @@ bool TemporalCollection::fromInlineScenes( const Json::Value &scenesJson,
       for ( auto it = globalBandsJson.begin(); it != globalBandsJson.end(); ++it )
       {
         int band = 0;
-        if ( truncatedIntIfFits( *it, &band ) && band > 0 )
-          s.bandOverrides[QString::fromStdString( it.name() )] = band;
+        if ( strictIntIfFits( *it, &band ) && band > 0 )
+        {
+          const QString role = QString::fromStdString( it.name() );
+          if ( s.bandOverrides.find( role ) == s.bandOverrides.end() )
+            s.bandOverrides[role] = band; // scene-specific declarations win over global defaults
+        }
       }
     }
   }
@@ -639,7 +671,7 @@ bool TemporalCollection::fromJson( const Json::Value &v, TemporalCollection *out
   if ( v.isMember( "version" ) )
   {
     int versionInt = 0;
-    const bool fits = truncatedIntIfFits( v["version"], &versionInt );
+    const bool fits = strictIntIfFits( v["version"], &versionInt );
     if ( !fits || versionInt > kDescriptorVersion )
     {
       if ( error )
@@ -679,6 +711,12 @@ bool TemporalCollection::fromJson( const Json::Value &v, TemporalCollection *out
     bool ok = false;
     c.m_duplicatePolicy = duplicatePolicyFromString(
       QString::fromStdString( v["duplicate_policy"].asString() ), &ok );
+    if ( !ok )
+    {
+      if ( error )
+        *error = QStringLiteral( "'duplicate_policy' must be keep_all or reject" );
+      return false;
+    }
   }
   for ( const Json::Value &sv : v["scenes"] )
   {
@@ -709,7 +747,13 @@ bool TemporalCollection::save( const QString &filePath ) const
   builder["indentation"] = "  ";
   std::unique_ptr<Json::StreamWriter> writer( builder.newStreamWriter() );
   std::ostringstream oss;
-  writer->write( toJson(), &oss );
+  const int jsonWriteStatus = writer->write( toJson(), &oss );
+  if ( jsonWriteStatus != 0 || !oss )
+  {
+    f.close();
+    QFile::remove( filePath );
+    return false;
+  }
   QTextStream ts( &f );
   ts << QString::fromStdString( oss.str() );
   ts.flush(); // surface ENOSPC now, not in the destructor

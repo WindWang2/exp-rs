@@ -242,7 +242,15 @@ ReplayReadinessReport CapsuleReadiness::assess( const CapsuleDocument &doc,
         check.dependency = QStringLiteral( "software_revision" );
         const QString pinned = doc.root().value( QStringLiteral( "software" ) ).toObject()
                                    .value( QStringLiteral( "revision" ) ).toString();
-        if ( !readinessHooks.currentSoftwareRevision )
+        if ( pinned.isEmpty() )
+        {
+            // Absent evidence is UNKNOWN, never a version drift: comparing a
+            // live revision against an empty pin would manufacture a
+            // mismatch the capsule never declared.
+            check.status = ReplayStatus::Unknown;
+            check.detail = QStringLiteral( "capsule pins no software revision" );
+        }
+        else if ( !readinessHooks.currentSoftwareRevision )
         {
             check.status = ReplayStatus::Unknown;
             check.detail = QStringLiteral( "no local software revision hook wired" );

@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 namespace SpectralTable
@@ -326,7 +327,16 @@ bool fromJson( const QJsonObject &json, Table *out, QString *errorMessage )
     t.provenance.sourceOperator = prov[QStringLiteral( "sourceOperator" )].toString();
     t.provenance.sourceInput = prov[QStringLiteral( "sourceInput" )].toString();
     t.provenance.parameters = prov[QStringLiteral( "parameters" )].toString();
-    t.provenance.createdAtMs = static_cast<qint64>( prov[QStringLiteral( "createdAtMs" )].toDouble( 0.0 ) );
+    const QJsonValue createdAtValue = prov[QStringLiteral( "createdAtMs" )];
+    if ( !createdAtValue.isDouble() )
+        return fail( QStringLiteral( "provenance.createdAtMs: missing or not a number" ) );
+    const double createdAtMs = createdAtValue.toDouble();
+    if ( !std::isfinite( createdAtMs ) || createdAtMs < 0.0
+         || std::floor( createdAtMs ) != createdAtMs
+         || static_cast<long double>( createdAtMs )
+                > static_cast<long double>( std::numeric_limits<qint64>::max() ) )
+        return fail( QStringLiteral( "provenance.createdAtMs: must be a finite non-negative integer milliseconds value" ) );
+    t.provenance.createdAtMs = static_cast<qint64>( createdAtMs );
     t.provenance.synthetic = prov[QStringLiteral( "synthetic" )].toBool( false );
     t.provenance.derived = prov[QStringLiteral( "derived" )].toBool( false );
 
@@ -334,6 +344,8 @@ bool fromJson( const QJsonObject &json, Table *out, QString *errorMessage )
     t.citation = json[QStringLiteral( "citation" )].toString();
     t.digestHex = json[QStringLiteral( "digest" )].toString();
 
+    if ( t.digestHex.isEmpty() )
+        return fail( QStringLiteral( "digest: missing (digest-verified payload required)" ) );
     if ( !t.digestHex.isEmpty() )
     {
         const QString computed = digestHex( t.spectra, t.bandCount );
@@ -370,6 +382,15 @@ bool save( const Table &table, const QString &path, QString *errorMessage )
     {
         if ( errorMessage )
             *errorMessage = QStringLiteral( "Short write to %1" ).arg( path );
+        return false;
+    }
+    // QFile buffering can defer ENOSPC until flush/close: surface it before
+    // reporting success, matching the temporal descriptor save contract.
+    if ( !file.flush() || file.error() != QFileDevice::NoError )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Write to %1 failed: %2" )
+                                .arg( path, file.errorString() );
         return false;
     }
     return true;

@@ -58,7 +58,7 @@ class CORE_EXPORT QgsTimeDuration
     /**
      * Returns TRUE if the duration is null, i.e. an empty duration.
      */
-    bool isNull() const { return !years && !months && !days && !hours && !minutes && !seconds; }
+    bool isNull() const { return !years && !months && !weeks && !days && !hours && !minutes && !seconds; }
 
     // TODO c++20 - replace with = default
     bool operator==( const QgsTimeDuration &other ) const

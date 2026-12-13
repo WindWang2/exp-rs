@@ -698,16 +698,33 @@ Json::Value WorkflowRuntime::runStepViaExecutionPlane( const std::string &sessio
       {
         // Verification failed -> rollback committed asset so no invalid
         // layer remains in the catalog (closed-loop insulator).
+        bool rollbackAttempted = false;
+        bool rollbackOk = true;
         if ( !committedAssetId.empty() )
-          rollbackCommittedAsset( dataManager, committedAssetId );
+        {
+          rollbackAttempted = true;
+          rollbackOk = rollbackCommittedAsset( dataManager, committedAssetId );
+        }
         else if ( dataManager && !committedPath.empty() && QFile::exists( QString::fromStdString( committedPath ) ) )
-          QFile::remove( QString::fromStdString( committedPath ) );
+        {
+          rollbackAttempted = true;
+          rollbackOk = QFile::remove( QString::fromStdString( committedPath ) );
+        }
 
         std::string issues;
         for ( const auto &iss : report.issues )
           issues += iss.toStdString() + "; ";
         if ( issues.empty() )
           issues = "Output verification failed for " + committedPath;
+        if ( rollbackAttempted && !rollbackOk )
+        {
+          const QString rollbackDetail = QStringLiteral(
+            "output verification rollback failed; committed output may remain registered/present (assetId=%1, path=%2)" )
+            .arg( QString::fromStdString( committedAssetId ),
+                  QString::fromStdString( committedPath ) );
+          qWarning() << "[workflow]" << rollbackDetail;
+          issues += rollbackDetail.toStdString();
+        }
         throw PlaneTaskFailure( std::string( "Output verification failed: " ) + issues );
       }
     }

@@ -80,29 +80,48 @@ done
 OTB_SOURCE="${OTB_INSTALL_DIR:-/opt/otb}"
 if [ -d "$OTB_SOURCE/bin" ]; then
     echo "=== Bundling OTB from $OTB_SOURCE ==="
-    mkdir -p "$APPDIR/usr/tools/otb"
-    cp -a "$OTB_SOURCE/bin/otbcli_"* "$APPDIR/usr/tools/otb/" 2>/dev/null || true
-    cp -a "$OTB_SOURCE/bin/otbcli" "$APPDIR/usr/tools/otb/" 2>/dev/null || true
-    # Copy OTB libraries
-    mkdir -p "$APPDIR/usr/lib/otb"
-    cp -a "$OTB_SOURCE/lib/"*.so* "$APPDIR/usr/lib/otb/" 2>/dev/null || true
+    # ToolPathManager recognizes a bundle root only through bin/otbcli and
+    # configures applications from lib/otb/applications. Keep the AppImage
+    # layout canonical instead of flattening the launchers into tools/otb.
+    OTB_BUNDLE_DIR="$APPDIR/usr/tools/otb"
+    mkdir -p "$OTB_BUNDLE_DIR/bin" "$OTB_BUNDLE_DIR/lib/otb/applications"
+    cp -a "$OTB_SOURCE/bin/otbcli_"* "$OTB_BUNDLE_DIR/bin/" 2>/dev/null || true
+    cp -a "$OTB_SOURCE/bin/otbcli" "$OTB_BUNDLE_DIR/bin/" 2>/dev/null || true
+    cp -a "$OTB_SOURCE/bin/otbApplicationLauncherCommandLine" "$OTB_BUNDLE_DIR/bin/" 2>/dev/null || true
+    cp -a "$OTB_SOURCE/otbenv.profile" "$OTB_BUNDLE_DIR/" 2>/dev/null || true
+    # Copy OTB runtime libraries and application modules into the bundle root.
+    cp -a "$OTB_SOURCE/lib/"*.so* "$OTB_BUNDLE_DIR/lib/" 2>/dev/null || true
+    if [ -d "$OTB_SOURCE/lib/otb/applications" ]; then
+        cp -a "$OTB_SOURCE/lib/otb/applications/." "$OTB_BUNDLE_DIR/lib/otb/applications/"
+    fi
     # Copy OTB share (applications metadata)
-    mkdir -p "$APPDIR/usr/share/otb"
-    cp -a "$OTB_SOURCE/share/otb/"* "$APPDIR/usr/share/otb/" 2>/dev/null || true
+    mkdir -p "$OTB_BUNDLE_DIR/share/otb"
+    cp -a "$OTB_SOURCE/share/otb/"* "$OTB_BUNDLE_DIR/share/otb/" 2>/dev/null || true
+    # The canonical layout is not optional: without bin/otbcli ToolPathManager
+    # rejects the bundle root, and without application modules the launchers
+    # have nothing to execute.
+    if [ ! -e "$OTB_BUNDLE_DIR/bin/otbcli" ]; then
+        echo "ERROR: OTB bundle is missing bin/otbcli after copying from $OTB_SOURCE." >&2
+        exit 1
+    fi
+    if [ -z "$(find "$OTB_BUNDLE_DIR/lib/otb/applications" -mindepth 1 -print -quit 2>/dev/null)" ]; then
+        echo "ERROR: OTB bundle has no lib/otb/applications modules after copying from $OTB_SOURCE." >&2
+        exit 1
+    fi
     # OTB is declared required above, so an empty copy is a FAILURE, not a
     # success. Every cp is `|| true` (a missing optional subdir must not abort
     # the whole copy), which means the previous unconditional
     # "OTB bundled successfully" was printed even when 0 files landed. Count
     # what actually arrived and refuse to claim success without evidence.
     otb_files=0
-    for _d in "$APPDIR/usr/tools/otb" "$APPDIR/usr/lib/otb" "$APPDIR/usr/share/otb"; do
+    for _d in "$OTB_BUNDLE_DIR/bin" "$OTB_BUNDLE_DIR/lib" "$OTB_BUNDLE_DIR/share/otb"; do
         [ -d "$_d" ] || continue
         _n=$(find "$_d" -type f 2>/dev/null | wc -l)
         otb_files=$((otb_files + _n))
     done
     if [ "$otb_files" -eq 0 ]; then
         echo "ERROR: OTB is required but 0 files were copied from $OTB_SOURCE." >&2
-        echo "  expected: bin/otbcli_* + bin/otbcli, lib/*.so*, share/otb/*" >&2
+        echo "  expected: bin/otbcli_* + bin/otbcli, lib/*.so*, lib/otb/applications/*, share/otb/*" >&2
         exit 1
     fi
     echo "OTB bundled successfully ($otb_files files)"

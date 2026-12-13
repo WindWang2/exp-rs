@@ -3,6 +3,7 @@
 
 #include <processing/qgsprocessingalgorithm.h>
 #include "processing/algorithm_help_catalog.h"
+#include <qgis.h>
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingoutputs.h>
 #include <qgsfeature.h>
@@ -102,10 +103,18 @@ protected:
                 double attrNum = attr.toDouble( &attrOk );
                 if ( attrOk )
                 {
+                    // qgsDoubleNear at its default 4*DBL_EPSILON, mirroring
+                    // the upstream QGIS expression semantics this algorithm is
+                    // ported from (qgsexpressionnodeimpl compareOp<double>).
+                    // The former absolute 1e-9 tolerance was magnitude-blind
+                    // both ways: extracting 0.0 also matched 1e-12 noise, and
+                    // genuinely distinct identifiers closer than 1e-9 collapsed
+                    // into one selection — while never even saving float32
+                    // noise, which exceeds 1e-9 above magnitude ~1.
                     switch ( op )
                     {
-                        case 0: return std::abs( attrNum - targetNum ) < 1e-9;
-                        case 1: return std::abs( attrNum - targetNum ) >= 1e-9;
+                        case 0: return qgsDoubleNear( attrNum, targetNum );
+                        case 1: return !qgsDoubleNear( attrNum, targetNum );
                         case 2: return attrNum > targetNum;
                         case 3: return attrNum >= targetNum;
                         case 4: return attrNum < targetNum;

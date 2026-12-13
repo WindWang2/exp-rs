@@ -89,7 +89,8 @@ QSqlDatabase QgsAuthConfigurationStorageDb::authDatabaseConnection() const
 
     authdb.setDatabaseName( mDatabase );
     authdb.setHostName( mHost );
-    authdb.setPort( mPort );
+    if ( mPort > 0 )
+      authdb.setPort( mPort );
     authdb.setUserName( mUser );
     authdb.setPassword( mPassword );
     authdb.setConnectOptions( mConnectOptions );
@@ -226,8 +227,8 @@ bool QgsAuthConfigurationStorageDb::authDbTransactionQuery( QSqlQuery *query )
 
   if ( ok && !authDatabaseConnection().commit() )
   {
-    setError( tr( "Auth db FAILED to rollback changes" ), Qgis::MessageLevel::Warning );
-    ( void ) authDatabaseConnection().rollback();
+    const bool rollbackOk = authDatabaseConnection().rollback();
+    setError( rollbackOk ? tr( "Auth db FAILED to commit changes; rolled back" ) : tr( "Auth db FAILED to commit changes; rollback also failed" ), Qgis::MessageLevel::Warning );
     return false;
   }
 
@@ -2003,13 +2004,13 @@ bool QgsAuthConfigurationStorageDb::storeMethodConfig( const QgsAuthMethodConfig
     return false;
   }
 
-  if ( methodConfigExists( config.id() ) )
-  {
-    removeMethodConfig( config.id() );
-  }
+  const bool configExists = methodConfigExists( config.id() );
 
   QSqlQuery query( authDatabaseConnection() );
-  query.prepare( u"INSERT INTO %1 (id, name, uri, type, version, config) VALUES (:id, :name, :uri, :type, :version, :config)"_s.arg( quotedQualifiedIdentifier( methodConfigTableName() ) ) );
+  if ( configExists )
+    query.prepare( u"UPDATE %1 SET name = :name, uri = :uri, type = :type, version = :version, config = :config WHERE id = :id"_s.arg( quotedQualifiedIdentifier( methodConfigTableName() ) ) );
+  else
+    query.prepare( u"INSERT INTO %1 (id, name, uri, type, version, config) VALUES (:id, :name, :uri, :type, :version, :config)"_s.arg( quotedQualifiedIdentifier( methodConfigTableName() ) ) );
   query.bindValue( u":id"_s, config.id() );
   query.bindValue( u":name"_s, config.name() );
   query.bindValue( u":uri"_s, config.uri() );

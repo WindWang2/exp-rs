@@ -244,6 +244,76 @@ bool isContainedInDirectory( const QString &artifactPath, const QString &canonic
     );
 }
 
+/// Absolute lexical form of a declared node output. Relative output values
+/// are rooted in the run directory, matching makeRegistryNodeExecutor.
+QString resolveDeclaredOutputForValidation( const QString &runDirectory, const QString &path )
+{
+    const QFileInfo info( path );
+    if ( info.isAbsolute() )
+        return QDir::cleanPath( info.absoluteFilePath() );
+    return QDir::cleanPath( QDir( runDirectory ).absoluteFilePath( path ) );
+}
+
+QString outputCollisionKey( const QString &path )
+{
+#if defined( Q_OS_WIN ) || defined( Q_OS_MACOS )
+    return path.toCaseFolded();
+#else
+    return path;
+#endif
+}
+
+/// Refuse documents whose nodes can publish the same output path. Executor
+/// pre-cleaning otherwise lets parallel nodes delete or overwrite each
+/// other's fresh artifacts while both report success. The output namespace
+/// includes both output spellings because the executor stages/cleans both;
+/// when neither is declared it includes the node-id default.
+bool validateUniqueNodeOutputs( const WorkflowDocument &def, const QString &runDirectory,
+                                QString *error )
+{
+    QHash<QString, QString> ownerByOutput;
+    for ( const NodeFact &node : def.nodes )
+    {
+        QVector<QString> outputs;
+        const QJsonValue output = node.parameters.value( QStringLiteral( "output" ) );
+        const QJsonValue outputPath = node.parameters.value( QStringLiteral( "output_path" ) );
+        const bool hasOutput = output.isString() && !output.toString().isEmpty();
+        const bool hasOutputPath = outputPath.isString() && !outputPath.toString().isEmpty();
+        if ( hasOutput )
+            outputs.append( resolveDeclaredOutputForValidation( runDirectory, output.toString() ) );
+        if ( hasOutputPath )
+            outputs.append( resolveDeclaredOutputForValidation( runDirectory, outputPath.toString() ) );
+        // makeRegistryNodeExecutor backfills `output` with the node-id
+        // default whenever it is absent/empty — even when output_path is
+        // custom — and stages/cleans both spellings. The default therefore
+        // remains part of the node's output namespace.
+        if ( !hasOutput )
+        {
+            outputs.append( resolveDeclaredOutputForValidation(
+                runDirectory, QStringLiteral( "%1.out.tif" ).arg( node.nodeId ) ) );
+        }
+
+        QSet<QString> seenForNode;
+        for ( const QString &path : outputs )
+        {
+            const QString key = outputCollisionKey( path );
+            if ( seenForNode.contains( key ) )
+                continue;
+            seenForNode.insert( key );
+            const auto existing = ownerByOutput.constFind( key );
+            if ( existing != ownerByOutput.constEnd() && existing.value() != node.nodeId )
+            {
+                if ( error )
+                    *error = QStringLiteral( "ir2.duplicate_output: nodes '%1' and '%2' declare the same output path '%3'" )
+                                 .arg( existing.value(), node.nodeId, path );
+                return false;
+            }
+            ownerByOutput.insert( key, node.nodeId );
+        }
+    }
+    return true;
+}
+
 /// Runs @p body on the coordinator's affinity thread when the caller lives on
 /// another one. onNodeFinished (and therefore every run-state mutation it
 /// performs) is delivered to that thread, so a public accessor reading the
@@ -625,6 +695,9 @@ bool PipelineRunCoordinator::startRunOnAffinity( RunState *state, const Workflow
     // a relative runDirectory made the lock path cwd-derived, so two
     // processes resuming from different cwds each "owned" the run.
     const QString absoluteRunDirectory = QDir( runDirectory ).absolutePath();
+    QString duplicateOutputError;
+    if ( !validateUniqueNodeOutputs( runDef, absoluteRunDirectory, &duplicateOutputError ) )
+        return fail( duplicateOutputError );
     auto freshLock = std::make_unique<WorkflowRunLock>(
         WorkflowRunLock::lockPathForRun( absoluteRunDirectory, freshRunId.toStdString() ) );
     {
@@ -740,7 +813,12 @@ void PipelineRunCoordinator::markRemaining( RunState *state, ExecutionState stat
 
 void PipelineRunCoordinator::dispatchReadyNodes( RunState *state )
 {
-    if ( state->finished || state->shuttingDown.load( std::memory_order_relaxed ) )
+    // Cancellation is two-phase: the atomic flag lands first and the
+    // affinity-thread sweep marks existing work afterwards. A completion
+    // callback can run in that window; it must not launch the next frontier.
+    // Phase 2 still owns marking Pending/Ready nodes Cancelled.
+    if ( state->finished || state->shuttingDown.load( std::memory_order_relaxed )
+         || state->cancelRequested.load( std::memory_order_relaxed ) )
         return;
 
     bool anySkipped = false;
@@ -1252,6 +1330,10 @@ bool PipelineRunCoordinator::resumeOnAffinity( RunState *state, const QString &c
     if ( runDirectory.isEmpty() || QDir::isRelativePath( runDirectory ) )
         return fail( QStringLiteral( "checkpoint '%1' records a non-absolute run directory '%2'" )
                          .arg( checkpointFilePath, runDirectory ) );
+    QString duplicateOutputError;
+    if ( !validateUniqueNodeOutputs( resumedDef, QDir( runDirectory ).absolutePath(),
+                                     &duplicateOutputError ) )
+        return fail( duplicateOutputError );
     const QString canonicalRunDir = QDir( runDirectory ).canonicalPath();
 
     // Cross-process resume ownership (#727 parity): the checkpoint's runId is

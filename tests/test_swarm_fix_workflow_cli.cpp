@@ -337,10 +337,10 @@ TEST_CASE( "WFC-3: the data family refuses unknown flags and a trailing value fl
     {
         // The old `i + 1 < size` loop never visited a last-position flag, so
         // this typed refusal was unreachable and the flag vanished.
-        const auto result = runCli( "data cache /nonexistent/source.tif --bytes --json" );
+        const auto result = runCli( "data cache /nonexistent/source.tif --bytes" );
         INFO( result.output );
         CHECK( result.exitCode == 6 );
-        CHECK( result.output.find( "--bytes" ) != std::string::npos );
+        CHECK( result.output.find( "--bytes needs a value" ) != std::string::npos );
     }
     SECTION( "data cache prefetch: a trailing --max-bytes is a typed error" )
     {
@@ -354,10 +354,10 @@ TEST_CASE( "WFC-3: the data family refuses unknown flags and a trailing value fl
         // Grammar: both orders are accepted — `data product <path> plan`
         // (legacy) and the documented `data product plan <path>`.
         const auto result =
-            runCli( "data product /nonexistent/product plan --hash-budget --json" );
+            runCli( "data product /nonexistent/product plan --hash-budget" );
         INFO( result.output );
         CHECK( result.exitCode == 6 );
-        CHECK( result.output.find( "--hash-budget" ) != std::string::npos );
+        CHECK( result.output.find( "--hash-budget needs a value" ) != std::string::npos );
     }
     SECTION( "data product: the documented verb-first order is accepted" )
     {

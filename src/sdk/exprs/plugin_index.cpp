@@ -156,8 +156,6 @@ Json::Value PluginIndex::applyPins( const Json::Value &index,
             plugin["pin"] = "unpinned";
             continue;
         }
-        std::string reason;
-        // Reuse the compatibility reason slot? No — pins get their own key.
         const std::string pinnedVersion = pin->second;
         const std::string available = plugin["version"].asString();
         // Reuse versionSatisfiesRange for the ordering decision: an exact

@@ -78,8 +78,6 @@ class GUI_EXPORT QgsAuthCertInfo : public QWidget, private Ui::QgsAuthCertInfo
 
     void setUpCertDetailsTree();
 
-    void populateTrustBox();
-
     bool populateQcaCertCollection();
 
     bool setQcaCertificate( const QSslCertificate &cert );

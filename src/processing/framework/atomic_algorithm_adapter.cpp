@@ -2,7 +2,9 @@
 #include "atomic_algorithm_adapter.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
+#include <charconv>
 #include <cmath>
+#include <system_error>
 #include <unordered_set>
 
 namespace sicnu::processing {
@@ -27,6 +29,32 @@ DataType uiTypeToDataType( const std::string &uiType )
   if ( uiType == "vector" ) return DataType::Vector;
   if ( uiType == "table" ) return DataType::Table;
   return DataType::String;
+}
+
+/// Canonical scalar default formatting shared by input and output ports.
+/// Integer-looking doubles use the integer spelling; fractional doubles use
+/// shortest-round-trip formatting rather than std::to_string's fixed six
+/// decimals, so the two descriptor surfaces cannot drift apart.
+std::string defaultValueToString( const Json::Value &value )
+{
+  if ( value.isString() )
+    return value.asString();
+  if ( value.isInt64() || value.isUInt64() || value.isInt() || value.isUInt() )
+    return std::to_string( value.asInt64() );
+  if ( value.isBool() )
+    return value.asBool() ? "true" : "false";
+  if ( value.isNumeric() )
+  {
+    const double d = value.asDouble();
+    if ( std::floor( d ) == d )
+      return std::to_string( static_cast<long long>( d ) );
+    char buffer[64];
+    const auto converted = std::to_chars( buffer, buffer + sizeof( buffer ), d );
+    if ( converted.ec == std::errc() )
+      return std::string( buffer, converted.ptr );
+    return std::to_string( d );
+  }
+  return {};
 }
 
 /// Applies schema constraints (minimum/maximum/array/x-rs-contract) shared by
@@ -138,21 +166,7 @@ PortDescriptor buildOutputPort( const std::string &key, const Json::Value &oObj,
     port.fileFormat = parameter["format"].asString();
 
   if ( oObj.isMember( "default" ) )
-  {
-    if ( oObj["default"].isString() ) port.defaultValue = oObj["default"].asString();
-    else if ( oObj["default"].isInt64() || oObj["default"].isUInt64() || oObj["default"].isInt() || oObj["default"].isUInt() )
-      port.defaultValue = std::to_string( oObj["default"].asInt64() );
-    else if ( oObj["default"].isNumeric() )
-    {
-      // Trim trailing zeros to avoid "3.000000" for integer-valued doubles.
-      double d = oObj["default"].asDouble();
-      if ( std::floor( d ) == d )
-        port.defaultValue = std::to_string( static_cast<long long>( d ) );
-      else
-        port.defaultValue = std::to_string( d );
-    }
-    else if ( oObj["default"].isBool() ) port.defaultValue = oObj["default"].asBool() ? "true" : "false";
-  }
+    port.defaultValue = defaultValueToString( oObj["default"] );
 
   applyConstraints( port, oObj );
   return port;
@@ -235,11 +249,13 @@ AlgorithmDescriptor AlgorithmDescriptorBuilder::buildFromRsOperator( const opera
       }
       else if ( pObj.isMember( "format" ) && pObj["format"].isString() )
       {
-        std::string fmt = pObj["format"].asString();
-        if ( fmt == "raster" ) pDesc.type = DataType::Raster;
-        else if ( fmt == "vector" ) pDesc.type = DataType::Vector;
-        else if ( fmt == "table" ) pDesc.type = DataType::Table;
-        else pDesc.type = DataType::String;
+        // Formats are concrete driver extensions as often as semantic words:
+        // tif/img/ntf are rasters and shp/geojson/gml are vectors just as
+        // format="raster"/"vector" is. Keep the declared format on the port
+        // and reuse the single authority in algorithm_descriptor.cpp.
+        const std::string fmt = pObj["format"].asString();
+        pDesc.fileFormat = fmt;
+        pDesc.type = dataTypeFromFileFormat( fmt );
       }
       else if ( pObj.isMember( "type" ) && pObj["type"].isString() )
       {
@@ -271,20 +287,7 @@ AlgorithmDescriptor AlgorithmDescriptorBuilder::buildFromRsOperator( const opera
       }
 
       if ( pObj.isMember( "default" ) )
-      {
-        if ( pObj["default"].isString() ) pDesc.defaultValue = pObj["default"].asString();
-        else if ( pObj["default"].isInt64() || pObj["default"].isUInt64() || pObj["default"].isInt() || pObj["default"].isUInt() )
-          pDesc.defaultValue = std::to_string( pObj["default"].asInt64() );
-        else if ( pObj["default"].isNumeric() )
-        {
-          double d = pObj["default"].asDouble();
-          if ( std::floor( d ) == d )
-            pDesc.defaultValue = std::to_string( static_cast<long long>( d ) );
-          else
-            pDesc.defaultValue = std::to_string( d );
-        }
-        else if ( pObj["default"].isBool() ) pDesc.defaultValue = pObj["default"].asBool() ? "true" : "false";
-      }
+        pDesc.defaultValue = defaultValueToString( pObj["default"] );
 
       applyConstraints( pDesc, pObj );
       desc.inputs.push_back( pDesc );

@@ -157,6 +157,7 @@ class QgsSensorThingsSourceWidget : public QgsProviderSourceWidget, private Ui::
     void validate();
     void retrieveTypes();
     void connectionPropertiesTaskCompleted();
+    void connectionPropertiesTaskTerminated();
 
   private:
     void setCurrentEntityType( Qgis::SensorThingsEntity type );

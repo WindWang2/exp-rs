@@ -70,6 +70,31 @@ DatasetManifest makeManifest( const QString &datasetId, const QString &versionId
     return manifest;
 }
 
+/// RAII close for the raw sqlite handles used in direct DB surgery: a failing
+/// REQUIRE mid-surgery must not leak the handle.
+struct SqliteCloser
+{
+    SqliteCloser() = default;
+    ~SqliteCloser() { if ( db ) sqlite3_close( db ); }
+    SqliteCloser( const SqliteCloser & ) = delete;
+    SqliteCloser &operator=( const SqliteCloser & ) = delete;
+    sqlite3 *db = nullptr;
+};
+
+/// Runs one surgery statement, REQUIREing success and always releasing the
+/// sqlite error-message buffer. A silently-failing surgery would otherwise
+/// leave the database uncorrupted and the assertions below it meaningless.
+void execSurgery( sqlite3 *db, const std::string &sql )
+{
+    char *error = nullptr;
+    const int rc = sqlite3_exec( db, sql.c_str(), nullptr, nullptr, &error );
+    const std::string message = error ? error : std::string();
+    if ( error )
+        sqlite3_free( error );
+    INFO( "sqlite surgery failed: " << message );
+    REQUIRE( rc == SQLITE_OK );
+}
+
 } // namespace
 
 TEST_CASE( "dataset ids round-trip strictly", "[dataset][core]" )
@@ -347,13 +372,11 @@ TEST_CASE( "store refuses writes on a newer schema (forward tolerance)",
     }
     // Simulate a future schema stamp directly.
     {
-        sqlite3 *raw = nullptr;
-        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw,
+        SqliteCloser raw;
+        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw.db,
                                   SQLITE_OPEN_READWRITE, nullptr ) == SQLITE_OK );
-        sqlite3_exec( raw,
-                      "INSERT OR REPLACE INTO ds_meta(key,value) VALUES('schema_version','999')",
-                      nullptr, nullptr, nullptr );
-        sqlite3_close( raw );
+        execSurgery( raw.db,
+                     "INSERT OR REPLACE INTO ds_meta(key,value) VALUES('schema_version','999')" );
     }
     DatasetStore store;
     REQUIRE( store.open( dbPath ) );
@@ -545,14 +568,13 @@ TEST_CASE( "corrupt rows surface as absent/typed failures, never fake data",
     }
     // Direct DB surgery: corrupt the status vocabulary of one version row.
     {
-        sqlite3 *raw = nullptr;
-        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw,
+        SqliteCloser raw;
+        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw.db,
                                   SQLITE_OPEN_READWRITE, nullptr ) == SQLITE_OK );
         const std::string corruptSql =
             "UPDATE dataset_versions SET status='bogus' WHERE id='" +
             versionId.toStdString() + "'";
-        sqlite3_exec( raw, corruptSql.c_str(), nullptr, nullptr, nullptr );
-        sqlite3_close( raw );
+        execSurgery( raw.db, corruptSql );
     }
     DatasetStore store;
     REQUIRE( store.open( dbPath ) );
@@ -833,7 +855,7 @@ TEST_CASE( "keyset sample cursor pages deep versions exactly once and fails "
     }
     REQUIRE( viaCursor.size() == kSamples );
     CHECK( viaCursor.size() == QSet<QString>( viaCursor.cbegin(), viaCursor.cend() ).size() );
-        QVector<QString> viaOffset;
+    QVector<QString> viaOffset;
     qint64 offset = 0;
     while ( true )
     {
@@ -1056,13 +1078,11 @@ TEST_CASE( "QA reports persist as append-only audit evidence",
     // read (fail-closed) while the row stays on disk for inspection.
     {
         store.close();
-        sqlite3 *raw = nullptr;
-        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw,
+        SqliteCloser raw;
+        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw.db,
                                   SQLITE_OPEN_READWRITE, nullptr ) == SQLITE_OK );
-        sqlite3_exec( raw,
-                      "UPDATE qa_reports SET json='{\"schema_version\":99}'",
-                      nullptr, nullptr, nullptr );
-        sqlite3_close( raw );
+        execSurgery( raw.db,
+                     "UPDATE qa_reports SET json='{\"schema_version\":99}'" );
         REQUIRE( store.open( dbPath ) );
     }
     const auto corrupted = store.qaReportsForVersion( versionId );

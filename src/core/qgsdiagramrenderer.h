@@ -81,6 +81,8 @@ class CORE_EXPORT QgsDiagramLayerSettings
       OnLine = 1,
       AboveLine = 1 << 1,
       BelowLine = 1 << 2,
+      // bit 3 (1 << 3) is intentionally unused: these values are serialized
+      // into project files, so the gap must be preserved for compatibility
       MapOrientation = 1 << 4,
     };
     Q_DECLARE_FLAGS( LinePlacementFlags, LinePlacementFlag )

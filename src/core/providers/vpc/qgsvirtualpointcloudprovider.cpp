@@ -472,8 +472,11 @@ void QgsVirtualPointCloudProvider::parseFile()
     }
   }
   mExtent = mPolygonBounds->boundingBox();
-  mAverageSubIndexWidth = subIndexesWidth / mSubLayers.size();
-  mAverageSubIndexHeight = subIndexesHeight / mSubLayers.size();
+  if ( !mSubLayers.isEmpty() )
+  {
+    mAverageSubIndexWidth = subIndexesWidth / mSubLayers.size();
+    mAverageSubIndexHeight = subIndexesHeight / mSubLayers.size();
+  }
   populateAttributeCollection( attributeNames );
 }
 
@@ -613,7 +616,7 @@ QgsPointCloudRenderer *QgsVirtualPointCloudProvider::createRenderer( const QVari
   if ( mRedMax != std::numeric_limits<double>::lowest() && mGreenMax != std::numeric_limits<double>::lowest() && mBlueMax != std::numeric_limits<double>::lowest() )
   {
     auto renderer = std::make_unique< QgsPointCloudRgbRenderer >();
-    const int maxValue = std::max( mBlueMax, std::max( mRedMax, mGreenMax ) );
+    const double maxValue = std::max( mBlueMax, std::max( mRedMax, mGreenMax ) );
 
     if ( maxValue == 0 )
     {

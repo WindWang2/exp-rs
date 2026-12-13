@@ -302,13 +302,7 @@ double QgsScaleComboBox::toDouble( const QString &scaleString, bool *returnOk )
 
   const double denominator = qgsPermissiveToDouble( scaleTxt, ok );
   double scale = !qgsDoubleNear( denominator, 0.0 ) ? 1.0 / denominator : 0.0;
-  if ( ok )
-  {
-    // Create a text version and set that text and rescan
-    // Idea is to get the same rounding.
-    scaleTxt = toString( scale );
-  }
-  else
+  if ( !ok )
   {
     // It is now either X:Y or not valid
     QStringList txtList = scaleTxt.split( ':' );

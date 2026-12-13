@@ -23,10 +23,10 @@
  *
  * Element identity (the part that makes a *readable* diff possible):
  *   - graph snapshot  : a node's identity is (kind, id); an edge's identity
- *                       is (kind, from, to). The `origin` attribute is
- *                       *payload*, so moving a node's evidence file shows as
- *                       a single "changed" line rather than an add+remove
- *                       pair.
+ *                       is (kind, from, to). Non-identity members are
+ *                       payload; moving a node's evidence file or changing
+ *                       one semantic attribute shows as a "changed" line
+ *                       rather than an add+remove pair.
  *   - census snapshot : an entry's identity is `operatorId`.
  ***************************************************************************/
 #pragma once
@@ -47,7 +47,7 @@ struct SnapshotDiffLine
     std::string kind;
     /// Stable identity of the element, e.g. "operator/gdal:clip".
     std::string id;
-    /// For "changed": the attribute that moved ("origin"). Empty otherwise.
+    /// For "changed": the payload field path that moved. Empty otherwise.
     std::string field;
     /// For "changed": the recorded value → the live value.
     std::string before;

@@ -59,12 +59,12 @@ bool QgsMapLayerActionRegistry::removeMapLayerAction( QgsMapLayerAction *action 
 
     //also remove this action from the default layer action map
     QMap<QgsMapLayer *, QgsMapLayerAction *>::iterator defaultIt;
-    for ( defaultIt = mDefaultLayerActionMap.begin(); defaultIt != mDefaultLayerActionMap.end(); ++defaultIt )
+    for ( defaultIt = mDefaultLayerActionMap.begin(); defaultIt != mDefaultLayerActionMap.end(); )
     {
       if ( defaultIt.value() == action )
-      {
-        defaultIt.value() = nullptr;
-      }
+        defaultIt = mDefaultLayerActionMap.erase( defaultIt );
+      else
+        ++defaultIt;
     }
     emit changed();
     return true;

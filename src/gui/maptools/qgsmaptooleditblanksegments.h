@@ -80,11 +80,6 @@ class GUI_EXPORT QgsMapToolEditBlankSegmentsBase : public QgsMapTool
 
   private:
     /**
-     * compute and return current blank segment start and end distance
-     */
-    QPair<double, double> startEndDistance() const;
-
-    /**
      * Update feature attribute based on current edited blank segments
      */
     void updateAttribute();

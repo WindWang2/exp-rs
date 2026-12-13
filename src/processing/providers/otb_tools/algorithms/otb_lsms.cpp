@@ -6,7 +6,7 @@
 
 void OtbLsmsAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
-    addParameter(new QgsProcessingParameterRasterLayer("INPUT", "Input raster"));
+    addParameter(new QgsProcessingParameterRasterLayer("INPUT", "MeanShiftSmoothing output raster"));
     addParameter(new QgsProcessingParameterNumber("SPATIAL_RADIUS", "Spatial radius",
                                                    Qgis::ProcessingNumberParameterType::Integer, 5, false, 1));
     addParameter(new QgsProcessingParameterNumber("RANGE_RADIUS", "Range radius",

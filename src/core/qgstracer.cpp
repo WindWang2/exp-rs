@@ -139,6 +139,9 @@ QgsTracerGraph *makeGraph( const QVector<QgsPolylineXY> &edges )
   const auto constEdges = edges;
   for ( const QgsPolylineXY &line : constEdges )
   {
+    if ( line.isEmpty() )
+      continue;
+
     QgsPointXY p1( line[0] );
     QgsPointXY p2( line[line.count() - 1] );
 
@@ -535,7 +538,11 @@ bool QgsTracer::initGraph()
 
       ++featuresCounted;
       if ( mMaxFeatureCount != 0 && featuresCounted >= mMaxFeatureCount )
+      {
+        if ( renderer )
+          renderer->stopRender( *ctx.get() );
         return false;
+      }
     }
 
     if ( renderer )

@@ -27,6 +27,7 @@
 #include "app/display/qgis_display_manager.h"
 #include "app/panels/data_manager_panel.h"
 #include "data/data_manager.h"
+#include "support/qt_lifecycle.h"
 #include <QThread>
 
 using sicnu::data::AssetId;
@@ -42,6 +43,8 @@ using sicnu::display::DisplayViewId;
 using sicnu::display::DisplayViewSpec;
 using sicnu::display::QgisDisplayManager;
 
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
+
 namespace
 {
 
@@ -53,7 +56,8 @@ void ensureQgisApplication()
   static int argc = 1;
   static char applicationName[] = "test_data_manager_panel";
   static char *argv[] = { applicationName, nullptr };
-  static auto *application = new QgsApplication( argc, argv, true );
+  static auto *application =
+    sicnu::test::qtlifecycle::heapQgsApplication( argc, argv, true );
   ( void ) application;
   QgsApplication::initQgis();
 }
@@ -157,9 +161,27 @@ TEST_CASE( "The panel shows one row per Data Asset, not per Display Layer",
     registerRaster( dataManager, fixturePath( QStringLiteral( "phr_xs.tif" ) ) );
 
   // Two Display Layers present the first asset; a separate asset is also shown.
-  REQUIRE( displayManager.addLayer( viewId, first ) );
-  REQUIRE( displayManager.addLayer( viewId, first ) );
+  const auto firstLayer = displayManager.addLayer( viewId, first );
+  REQUIRE( firstLayer );
+  sicnu::display::AddLayerOptions duplicateOptions;
+  duplicateOptions.allowDuplicate = true;
+  const auto duplicateLayer = displayManager.addLayer( viewId, first, duplicateOptions );
+  REQUIRE( duplicateLayer );
+  CHECK( duplicateLayer.value() != firstLayer.value() );
   REQUIRE( displayManager.addLayer( viewId, second ) );
+
+  const auto viewSnapshot = displayManager.view( viewId );
+  REQUIRE( viewSnapshot.has_value() );
+  int firstAssetLayers = 0;
+  for ( const auto &layerId : viewSnapshot->layerIds() )
+  {
+    const auto layerSnapshot = displayManager.layer( layerId );
+    REQUIRE( layerSnapshot.has_value() );
+    if ( layerSnapshot->assetId() == first )
+      ++firstAssetLayers;
+  }
+  CHECK( viewSnapshot->layerIds().size() == 3 );
+  CHECK( firstAssetLayers == 2 );
 
   sicnu::DataManagerPanel panel( &dataManager );
 

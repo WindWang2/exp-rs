@@ -54,6 +54,7 @@ class VaWorkbenchPanel : public QgsDockWidget
                                CanvasProvider canvasProvider = {},
                                RasterLayerProvider rasterLayerProvider = {},
                                QWidget *parent = nullptr );
+    ~VaWorkbenchPanel() override;
 
   public slots:
     /// Re-runs the three sources for the current raster/bands.

@@ -464,7 +464,7 @@ void QgsRasterTransparencyWidget::pbnImportTransparentPixelValues_clicked()
 
 void QgsRasterTransparencyWidget::pbnRemoveSelectedRow_clicked()
 {
-  if ( 0 < tableTransparency->rowCount() )
+  if ( tableTransparency->currentRow() >= 0 && tableTransparency->currentRow() < tableTransparency->rowCount() )
   {
     tableTransparency->removeRow( tableTransparency->currentRow() );
   }
@@ -788,7 +788,17 @@ void QgsRasterTransparencyWidget::setTransparencyCell( int row, int column, doub
   {
     // value
     QString valueString;
-    switch ( provider->sourceDataType( 1 ) )
+    int band = 1;
+    bool forceDouble = false;
+    if ( mCurrentMode == Mode::RgbBands )
+    {
+      if ( column >= static_cast<int>( RgbBandTableColumns::Red ) && column <= static_cast<int>( RgbBandTableColumns::Blue ) )
+        band = column + 1;
+      else if ( column == static_cast<int>( RgbBandTableColumns::Tolerance ) )
+        forceDouble = true;
+    }
+
+    switch ( forceDouble ? Qgis::DataType::Float64 : provider->sourceDataType( band ) )
     {
       case Qgis::DataType::Float32:
       case Qgis::DataType::Float64:

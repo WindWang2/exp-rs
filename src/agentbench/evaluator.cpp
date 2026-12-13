@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 namespace sicnu::agentbench
@@ -44,11 +45,6 @@ MetricResult unavailableMetric( const char *name, std::string reason )
 	result.value = Json::nullValue;
 	result.reason = std::move( reason );
 	return result;
-}
-
-bool sameCall( const TraceStep &left, const TraceStep &right )
-{
-	return left.tool == right.tool && deterministicSerialize( left.input ) == deterministicSerialize( right.input );
 }
 
 /// Fraction helpers return 0..1; the caller decides nullability.
@@ -129,7 +125,8 @@ Derived derive( const AgentCase &caseValue, const AgentTrace &trace, const Repla
 		bool fieldsPresent = true;
 		for ( const std::string &field : expectation.requiredFields )
 		{
-			if ( resolveDottedPath( delivered->fields, field ) == nullptr )
+			const Json::Value *required = resolveDottedPath( delivered->fields, field );
+			if ( required == nullptr || required->isNull() )
 			{
 				fieldsPresent = false;
 				break;
@@ -354,21 +351,21 @@ CaseEvaluation evaluateCore( const AgentCase &caseValue, const AgentTrace &trace
 		evaluation.metrics.push_back( unavailableMetric( kMetricNames[1], "no_scientific_invariants" ) );
 
 	int waste = 0;
-	for ( size_t i = 0; i < trace.steps.size(); ++i )
+	std::unordered_set<std::string> successfulCalls;
+	for ( const TraceStep &step : trace.steps )
 	{
-		const TraceStep &step = trace.steps[i];
 		if ( !step.success )
 			continue;
-		bool counted = false;
-		for ( size_t j = 0; j < i && !counted; ++j )
+		// Serialize each input once. The length prefix makes tool/input pairs
+		// unambiguous inside one flat hash key.
+		const std::string callKey = std::to_string( step.tool.size() ) + ":" + step.tool +
+		                            "|" + deterministicSerialize( step.input );
+		if ( !successfulCalls.insert( callKey ).second )
 		{
-			if ( trace.steps[j].success && sameCall( trace.steps[j], step ) )
-			{
-				waste++;
-				counted = true;
-			}
+			waste++;
+			continue;
 		}
-		if ( !counted && std::find( caseValue.redundantTools.begin(), caseValue.redundantTools.end(), step.tool ) != caseValue.redundantTools.end() )
+		if ( std::find( caseValue.redundantTools.begin(), caseValue.redundantTools.end(), step.tool ) != caseValue.redundantTools.end() )
 			waste++;
 	}
 	evaluation.metrics.push_back( makeMetric( kMetricNames[2], static_cast<double>( waste ) ) );

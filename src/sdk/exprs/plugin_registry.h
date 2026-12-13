@@ -330,7 +330,7 @@ private:
     std::vector<std::string> mHostProcessLoaded; // pluginIds hosted out-of-process
     std::unique_ptr<PluginLoader> mLoader;
     std::vector<LoadedPlugin> mLoaded; // parallel to nothing; lookup by pluginId
-    std::unique_ptr<HostServicesV1> mServices;
+    std::shared_ptr<HostServicesV1> mServices;
     std::vector<std::string> mDisabledIds; // persisted user index
     /// WP4 (plugin-platform 12.0): pluginIds with a reload() in flight;
     /// track 13.0 shares it with installOrUpgrade and records the OWNING

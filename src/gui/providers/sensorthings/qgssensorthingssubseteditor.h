@@ -20,6 +20,7 @@
 #include "ui_qgssensorthingssubseteditorbase.h"
 
 #include "qgis.h"
+// ANTIGRAVITY: export this private widget interface because the fork links gui consumers across library boundaries.
 #include "qgis_gui.h"
 #include "qgsfields.h"
 #include "qgssubsetstringeditorinterface.h"
@@ -35,6 +36,7 @@ class QgsFieldProxyModel;
 
 ///@cond PRIVATE
 
+// ANTIGRAVITY: GUI_EXPORT is required because the fork instantiates this private editor across the gui library boundary.
 class GUI_EXPORT QgsSensorThingsSubsetEditor : public QgsSubsetStringEditorInterface, private Ui::QgsSensorThingsSubsetEditorBase
 {
     Q_OBJECT

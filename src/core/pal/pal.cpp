@@ -289,7 +289,6 @@ std::unique_ptr<Problem> Pal::extractProblem( const QgsRectangle &extent, const 
         // valid features are added to fFeats
         auto ft = std::make_unique< Feats >();
         ft->feature = featurePart.get();
-        ft->shape = nullptr;
         ft->candidates = std::move( candidates );
         ft->priority = featurePart->calculatePriority();
         features.emplace_back( std::move( ft ) );
@@ -311,8 +310,7 @@ std::unique_ptr<Problem> Pal::extractProblem( const QgsRectangle &extent, const 
           // valid features are added to fFeats
           auto ft = std::make_unique< Feats >();
           ft->feature = featurePart.get();
-          ft->shape = nullptr;
-          ft->candidates = std::move( candidates );
+            ft->candidates = std::move( candidates );
           ft->priority = featurePart->calculatePriority();
           features.emplace_back( std::move( ft ) );
         }
@@ -674,6 +672,8 @@ QList<LabelPosition *> Pal::solveProblem( Problem *prob, QgsRenderContext &conte
   if ( !prob )
     return QList<LabelPosition *>();
 
+  prob->mDisplayAll = displayAll;
+
   std::unique_ptr< QgsScopedRuntimeProfile > calculatingProfile;
   if ( context.flags() & Qgis::RenderContextFlag::RecordProfile )
   {
@@ -832,12 +832,12 @@ void Pal::setRules( const QList<QgsAbstractLabelingEngineRule *> &rules )
 
 int Pal::getMinIt() const
 {
-  return mTabuMaxIt;
+  return mTabuMinIt;
 }
 
 int Pal::getMaxIt() const
 {
-  return mTabuMinIt;
+  return mTabuMaxIt;
 }
 
 bool Pal::showPartialLabels() const

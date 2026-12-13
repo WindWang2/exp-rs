@@ -239,7 +239,7 @@ void QgsTemporalControllerWidget::aboutToShowRangeMenu()
   {
     const QModelIndex index = mMapLayerModel->index( i, 0 );
     QgsMapLayer *currentLayer = mMapLayerModel->data( index, static_cast<int>( QgsMapLayerModel::CustomRole::Layer ) ).value<QgsMapLayer *>();
-    if ( !currentLayer->temporalProperties() || !currentLayer->temporalProperties()->isActive() )
+    if ( !currentLayer || !currentLayer->temporalProperties() || !currentLayer->temporalProperties()->isActive() )
       continue;
 
     const QIcon icon = qvariant_cast<QIcon>( mMapLayerModel->data( index, Qt::DecorationRole ) );

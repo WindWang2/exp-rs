@@ -175,13 +175,22 @@ TEST_CASE( "primaryObject follows the documented priority", "[object_identity]" 
 TEST_CASE( "selectedLayerIds is active-first and duplicate-free", "[object_identity]" )
 {
   QgsRasterLayer layer( QStringLiteral( "/tmp/a.tif" ), QStringLiteral( "A" ) );
+  QgsRasterLayer other( QStringLiteral( "/tmp/b.tif" ), QStringLiteral( "B" ) );
   SelectionContextSnapshot snap;
   REQUIRE( ContextRules::selectedLayerIds( snap ).isEmpty() );
   snap.selectedLayers.append( &layer );
   snap.activeLayer = &layer;
+  const QStringList duplicated = ContextRules::selectedLayerIds( snap );
+  REQUIRE( duplicated.size() == 1 );
+  REQUIRE( duplicated.first() == layer.id() );
+
+  // A distinct active layer is projected first even when it was not already
+  // in the tree selection; the selected layer follows exactly once.
+  snap.activeLayer = &other;
   const QStringList ids = ContextRules::selectedLayerIds( snap );
-  REQUIRE( ids.size() == 1 );
-  REQUIRE( ids.first() == layer.id() );
+  REQUIRE( ids.size() == 2 );
+  CHECK( ids.at( 0 ) == other.id() );
+  CHECK( ids.at( 1 ) == layer.id() );
 }
 
 TEST_CASE( "resolveSelectionAssetTargets reproduces the provenance cascade",

@@ -13,6 +13,8 @@
 #include "spatial_tools/spatial_tool.h"
 #include "workflow_facts.h"
 
+#include <ogr_spatialref.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -624,10 +626,12 @@ void accuracyRules( const std::vector<PreflightInput> &inputs, PreflightOutcome 
 {
   const PreflightInput *classMap = nullptr;
   const PreflightInput *reference = nullptr;
+  int resolvedCount = 0;
   for ( const PreflightInput &input : inputs )
   {
     if ( !input.resolved() )
       continue;
+    ++resolvedCount;
     const std::string name = lowered( input.name );
     if ( name.find( "class" ) != std::string::npos && !classMap )
       classMap = &input;
@@ -639,9 +643,19 @@ void accuracyRules( const std::vector<PreflightInput> &inputs, PreflightOutcome 
   }
   if ( !classMap || !reference )
   {
-    addWarning( outcome, "TRAINING_INVALID",
-                "Could not identify the classified map and reference inputs by name; "
-                "name them 'classified' and 'reference' for domain cross-checks" );
+    // Fewer than two resolved inputs means there is nothing to assess at
+    // all — a hard requirement, not a degraded cross-check. With several
+    // resolved inputs the pair may still be bound explicitly in the plan,
+    // so the unidentifiable names stay an honest warning.
+    if ( resolvedCount < 2 )
+      addBlocker( outcome, error_codes::kInvalidParameter,
+                  "Accuracy assessment needs a classified map and a reference input; "
+                  "name them 'classified' and 'reference'",
+                  "harness.plan", Json::Value() );
+    else
+      addWarning( outcome, "TRAINING_INVALID",
+                  "Could not identify the classified map and reference inputs by name; "
+                  "name them 'classified' and 'reference' for domain cross-checks" );
     return;
   }
   const Json::Value &mapValues = classMap->understanding.get( "class_values", Json::Value() );
@@ -770,28 +784,50 @@ void inferenceRules( const std::vector<PreflightInput> &inputs, PreflightOutcome
   // reports degree-based pixel sizes (9e-5 deg ≈ 10 m) and an unrecognized
   // CRS reports unknown units — neither may be compared against a meter
   // window. Comparing anyway declared every EPSG:4326 scene "finer than the
-  // model's recommended minimum".
+  // model's recommended minimum". The linear unit is therefore resolved
+  // through GDAL (authids and WKT alike) and the pixel size converted to
+  // meters; a CRS that is absent, unparseable, or not projected stays
+  // unverifiable instead of being silently read as meters.
   const GridFacts grid = gridFacts( withModel->understanding );
   const double minRes = manifest.get( "min_resolution_meters", -1.0 ).asDouble();
   const double maxRes = manifest.get( "max_resolution_meters", -1.0 ).asDouble();
-  if ( grid.pixelSizeX > 0 && ( minRes > 0 || maxRes > 0 ) &&
-       isGeographicAuthid( grid.crs ) )
+  const bool windowChecked = grid.pixelSizeX > 0 && ( minRes > 0 || maxRes > 0 );
+  double crsUnitsToMeters = 0.0;
+  if ( windowChecked && !grid.crs.empty() && !isGeographicAuthid( grid.crs ) )
   {
-    addAdvice( outcome, error_codes::kModelIncompatible,
-               "Dataset '" + withModel->name +
-                 "' is in a geographic CRS (degree units); the model resolution "
-                 "window in meters cannot be verified" );
+    OGRSpatialReference srs;
+    if ( srs.SetFromUserInput( grid.crs.c_str() ) == OGRERR_NONE &&
+         srs.IsProjected() )
+    {
+      const double conversion = srs.GetLinearUnits();
+      if ( std::isfinite( conversion ) && conversion > 0.0 )
+        crsUnitsToMeters = conversion;
+    }
+  }
+  if ( windowChecked && crsUnitsToMeters <= 0.0 )
+  {
+    if ( isGeographicAuthid( grid.crs ) )
+      addAdvice( outcome, error_codes::kModelIncompatible,
+                 "Dataset '" + withModel->name +
+                   "' is in a geographic CRS (degree units); the model resolution "
+                   "window in meters cannot be verified" );
+    else
+      addAdvice( outcome, error_codes::kModelIncompatible,
+                 "Dataset '" + withModel->name +
+                   "' has no verifiable meter-unit projected CRS; the model "
+                   "resolution window in meters cannot be verified" );
   }
   else
   {
-    if ( grid.pixelSizeX > 0 && minRes > 0 && grid.pixelSizeX < minRes )
+    const double pixelSizeMeters = grid.pixelSizeX * crsUnitsToMeters;
+    if ( grid.pixelSizeX > 0 && minRes > 0 && pixelSizeMeters < minRes )
       addAdvice( outcome, error_codes::kModelIncompatible,
-                 "Dataset resolution (" + std::to_string( grid.pixelSizeX ) +
+                 "Dataset resolution (" + std::to_string( pixelSizeMeters ) +
                    " m) is finer than the model's recommended minimum (" +
                    std::to_string( minRes ) + " m)" );
-    if ( grid.pixelSizeX > 0 && maxRes > 0 && grid.pixelSizeX > maxRes )
+    if ( grid.pixelSizeX > 0 && maxRes > 0 && pixelSizeMeters > maxRes )
       addAdvice( outcome, error_codes::kModelIncompatible,
-                 "Dataset resolution (" + std::to_string( grid.pixelSizeX ) +
+                 "Dataset resolution (" + std::to_string( pixelSizeMeters ) +
                    " m) is coarser than the model's recommended maximum (" +
                    std::to_string( maxRes ) + " m)" );
   }
@@ -888,6 +924,7 @@ enum class PackKind {
   SarChange,
   SarSingle,
   Classify,
+  Accuracy,
   TemporalSeries,
   Terrain,
   Inference,
@@ -943,7 +980,7 @@ const std::vector<IntentSpec> &intentSpecTable()
     { kIntentShip, PackKind::SharedOnly },
     { kIntentZonal, PackKind::SharedOnly },
     { kIntentClassify, PackKind::Classify },
-    { kIntentAccuracy, PackKind::Classify },
+    { kIntentAccuracy, PackKind::Accuracy },
     { kIntentPhenology, PackKind::TemporalSeries, {}, false, false, 12 },
     { kIntentTemporal, PackKind::TemporalSeries, {}, false, false, 3 },
     { kIntentTerrain, PackKind::Terrain },
@@ -1002,6 +1039,7 @@ std::string packKindLabel( PackKind kind )
     case PackKind::SarChange: return "sar_change";
     case PackKind::SarSingle: return "sar_single";
     case PackKind::Classify: return "classify";
+    case PackKind::Accuracy: return "accuracy";
     case PackKind::TemporalSeries: return "temporal_series";
     case PackKind::Terrain: return "terrain";
     case PackKind::Inference: return "inference";
@@ -1138,6 +1176,19 @@ Json::Value typedIntentDocument( const std::string &intent )
                   "'training' or 'samples'";
     requiredFacts.append( fact );
   }
+  if ( spec->kind == PackKind::Accuracy )
+  {
+    Json::Value mapFact( Json::objectValue );
+    mapFact["fact"] = "classified_map";
+    mapFact["why"] = "accuracy assessment compares a classified map against "
+                     "reference samples; name the map input 'classified'";
+    requiredFacts.append( mapFact );
+    Json::Value refFact( Json::objectValue );
+    refFact["fact"] = "reference_samples";
+    refFact["why"] = "accuracy assessment needs reference samples; name the "
+                     "reference input 'reference'";
+    requiredFacts.append( refFact );
+  }
   if ( spec->kind == PackKind::TemporalSeries )
   {
     Json::Value fact( Json::objectValue );
@@ -1264,7 +1315,7 @@ void terrainRules( const std::vector<PreflightInput> &inputs, PreflightOutcome &
       addWarning( outcome, "CRS_MISMATCH",
                   "Input '" + input.name + "' declares no CRS; terrain products need a "
                   "projected CRS with metric units" );
-    else if ( grid.crs.find( "EPSG:4326" ) != std::string::npos )
+    else if ( isGeographicAuthid( grid.crs ) )
       addWarning( outcome, "CRS_MISMATCH",
                   "Input '" + input.name +
                     "' is in a geographic CRS; slope/aspect need a projected CRS" );
@@ -1324,8 +1375,16 @@ PreflightOutcome runScientificPreflight( const std::string &intent,
                           []( const PreflightInput &i ) { return i.supervised; } ) )
           classifyRules( inputs, outcome );
         landCoverRules( inputs, outcome );
-        if ( intent == kIntentAccuracy )
-          accuracyRules( inputs, outcome );
+        break;
+      case PackKind::Accuracy:
+        // Accuracy assessment compares a classified map against reference
+        // samples — it never trains a classifier, so the classify pack's
+        // mandatory 'training'/'samples' slot demand must not run here (it
+        // blocked every canonical classified+reference pair). Sample-legend
+        // and sample-count checks still apply to reference inputs named
+        // 'training'/'samples'.
+        landCoverRules( inputs, outcome );
+        accuracyRules( inputs, outcome );
         break;
       case PackKind::TemporalSeries:
         temporalSeriesRules( inputs, outcome, spec->minScenes, intent );
@@ -1410,6 +1469,8 @@ PreflightOutcome preflightIntent( const std::string &intent,
       {
         // Gather bounded facts through the inspection tool — the same facts
         // spatial:understand returns, so preflight and grounding agree.
+        std::string rasterInspectError;
+        std::string vectorInspectError;
         if ( auto inspect = SpatialToolRegistry::instance().find( "spatial:raster_inspect" ) )
         {
           Json::Value inspectInput;
@@ -1423,6 +1484,10 @@ PreflightOutcome preflightIntent( const std::string &intent,
             input.understanding["fact_status"]["modality"] =
               input.understanding["modality"].asString() == "unknown" ? "unknown" : "assumed";
           }
+          else
+          {
+            rasterInspectError = result.error;
+          }
         }
         if ( input.understanding.isNull() )
         {
@@ -1435,12 +1500,25 @@ PreflightOutcome preflightIntent( const std::string &intent,
             if ( result.success )
               input.understanding = sicnu::agent::contracts::datasetUnderstandingFromVectorInspect(
                 result.output );
+            else
+              vectorInspectError = result.error;
           }
         }
         if ( input.understanding.isNull() )
-          input.resolutionError = HarnessError::make(
-            error_codes::kDatasetNotFound,
-            "Resolved file is neither raster nor vector: " + resolved->path.toStdString() );
+        {
+          // Both inspections failed: the file may be neither raster nor
+          // vector, but it may just as well be a corrupt or unreadable one —
+          // claiming "neither raster nor vector" would misdiagnose the
+          // failure. Report the inspectors' own errors instead.
+          std::string summary =
+            "Resolved file could not be inspected as raster or vector: " +
+            resolved->path.toStdString();
+          if ( !rasterInspectError.empty() )
+            summary += " (raster inspect: " + rasterInspectError + ")";
+          if ( !vectorInspectError.empty() )
+            summary += " (vector inspect: " + vectorInspectError + ")";
+          input.resolutionError = HarnessError::make( error_codes::kDatasetNotFound, summary );
+        }
       }
       else
       {

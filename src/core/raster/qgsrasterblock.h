@@ -361,10 +361,10 @@ class CORE_EXPORT QgsRasterBlock
         return false;
       }
       // TODO: optimize
-      const int row = static_cast< int >( index ) / mWidth;
-      const int column = index % mWidth;
-      const qgssize byte = static_cast< qgssize >( row ) * mNoDataBitmapWidth + column / 8;
-      const int bit = column % 8;
+      const qgssize row = index / mWidth;
+      const qgssize column = index % mWidth;
+      const qgssize byte = row * mNoDataBitmapWidth + column / 8;
+      const int bit = static_cast< int >( column % 8 );
       const int mask = 0x80 >> bit;
       //int x = mNoDataBitmap[byte] & mask;
       //QgsDebugMsg ( QString("byte = %1 bit = %2 mask = %3 nodata = %4 is nodata = %5").arg(byte).arg(bit).arg(mask, 0, 2 ).arg( x, 0, 2 ).arg( (bool)(x) ) );
@@ -489,10 +489,10 @@ class CORE_EXPORT QgsRasterBlock
           }
         }
         // TODO: optimize
-        const int row = static_cast< int >( index ) / mWidth;
-        const int column = index % mWidth;
-        const qgssize byte = static_cast< qgssize >( row ) * mNoDataBitmapWidth + column / 8;
-        const int bit = column % 8;
+        const qgssize row = index / mWidth;
+        const qgssize column = index % mWidth;
+        const qgssize byte = row * mNoDataBitmapWidth + column / 8;
+        const int bit = static_cast< int >( column % 8 );
         const int nodata = 0x80 >> bit;
         //QgsDebugMsg ( QString("set byte = %1 bit = %2 no data by %3").arg(byte).arg(bit).arg(nodata, 0,2 ) );
         mNoDataBitmap[byte] = mNoDataBitmap[byte] | nodata;
@@ -546,10 +546,10 @@ class CORE_EXPORT QgsRasterBlock
       }
 
       // TODO: optimize
-      const int row = static_cast< int >( index ) / mWidth;
-      const int column = index % mWidth;
-      const qgssize byte = static_cast< qgssize >( row ) * mNoDataBitmapWidth + column / 8;
-      const int bit = column % 8;
+      const qgssize row = index / mWidth;
+      const qgssize column = index % mWidth;
+      const qgssize byte = row * mNoDataBitmapWidth + column / 8;
+      const int bit = static_cast< int >( column % 8 );
       const int nodata = 0x80 >> bit;
       mNoDataBitmap[byte] = mNoDataBitmap[byte] & ~nodata;
     }

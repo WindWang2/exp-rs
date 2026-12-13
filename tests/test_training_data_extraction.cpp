@@ -142,9 +142,11 @@ TEST_CASE(
   {
     const float pix = res.X.at<float>( s, 0 );
     const float row = res.X.at<float>( s, 1 );
-    const int r = static_cast<int>( row );
-    const int c = static_cast<int>( pix ) - r * 16;
-    // Scanline read correctness: band0 (pixel idx) and band1 (row) agree.
+    const int r = static_cast<int>( pix ) / 16;
+    const int c = static_cast<int>( pix ) % 16;
+    // Scanline read correctness: band0 encodes pixel index; band1 is an
+    // independent row oracle rather than the same equation substituted back.
+    REQUIRE( static_cast<int>( row ) == r );
     REQUIRE( static_cast<int>( pix ) == r * 16 + c );
     REQUIRE( c >= 0 );
     REQUIRE( c < 16 );

@@ -74,7 +74,9 @@ QgsDateTimeRange QgsRasterLayerTemporalProperties::calculateTemporalExtent( QgsM
       return mFixedRange;
 
     case Qgis::RasterTemporalMode::TemporalRangeFromDataProvider:
-      return rasterLayer->dataProvider()->temporalCapabilities()->availableTemporalRange();
+      if ( auto *provider = rasterLayer->dataProvider() )
+        return provider->temporalCapabilities()->availableTemporalRange();
+      return QgsDateTimeRange();
 
     case Qgis::RasterTemporalMode::FixedRangePerBand:
     {
@@ -351,9 +353,15 @@ bool QgsRasterLayerTemporalProperties::readXml( const QDomElement &element, cons
 
   setIsActive( temporalNode.attribute( u"enabled"_s, u"0"_s ).toInt() );
 
-  mMode = static_cast< Qgis::RasterTemporalMode >( temporalNode.attribute( u"mode"_s, u"0"_s ).toInt() );
+  const int modeValue = temporalNode.attribute( u"mode"_s, u"0"_s ).toInt();
+  mMode = modeValue >= static_cast<int>( Qgis::RasterTemporalMode::FixedTemporalRange ) && modeValue <= static_cast<int>( Qgis::RasterTemporalMode::FixedDateTime )
+            ? static_cast< Qgis::RasterTemporalMode >( modeValue )
+            : Qgis::RasterTemporalMode::FixedTemporalRange;
   mBandNumber = temporalNode.attribute( u"bandNumber"_s, u"1"_s ).toInt();
-  mIntervalHandlingMethod = static_cast< Qgis::TemporalIntervalMatchMethod >( temporalNode.attribute( u"fetchMode"_s, u"0"_s ).toInt() );
+  const int intervalMethodValue = temporalNode.attribute( u"fetchMode"_s, u"0"_s ).toInt();
+  mIntervalHandlingMethod = intervalMethodValue >= static_cast<int>( Qgis::TemporalIntervalMatchMethod::MatchUsingWholeRange ) && intervalMethodValue <= static_cast<int>( Qgis::TemporalIntervalMatchMethod::FindClosestMatchToEndOfRange )
+                              ? static_cast< Qgis::TemporalIntervalMatchMethod >( intervalMethodValue )
+                              : Qgis::TemporalIntervalMatchMethod::MatchUsingWholeRange;
 
   switch ( mMode )
   {

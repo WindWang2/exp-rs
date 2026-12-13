@@ -102,7 +102,7 @@ template<class T> class QObjectUniquePtr
 
     inline QObjectUniquePtr<T> &operator=( T *p )
     {
-      mPtr.assign( static_cast<QObjectType *>( p ) );
+      reset( p );
       return *this;
     }
 

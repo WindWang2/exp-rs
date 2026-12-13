@@ -521,6 +521,14 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
                   request.softwareRevision.isEmpty() &&
                   !gaps.contains( QStringLiteral( "software_revision" ) ) )
             gaps.append( pin );
+        else if ( pin != QLatin1String( "provider" ) && pin != QLatin1String( "device" ) &&
+                  pin != QLatin1String( "software_revision" ) && !gaps.contains( pin ) )
+        {
+            // A declared pin this runner has no probe for can never be
+            // verified. Name it as a reproducibility gap instead of letting
+            // the unknown requirement evaporate into reproducibilityComplete.
+            gaps.append( pin );
+        }
     }
     result.reproducibilityGaps() = gaps;
     result.setReproducibilityComplete( gaps.isEmpty() );

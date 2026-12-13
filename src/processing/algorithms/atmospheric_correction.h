@@ -16,7 +16,8 @@
  * - DOS1: subtract minimum radiance (atmospheric path radiance estimate)
  * - DOS2: DOS1 + transmittance correction
  * - QUAC: Quick Atmospheric Correction (Bernstein 2008), image-statistics based,
- *         multi-band, outputs approximate surface reflectance in [0, 1].
+ *         multi-band, outputs approximate surface reflectance with negative
+ *         values clamped to 0; bright values above 1 are preserved.
  *
  * Input: raw DN (digital number) pixel values.
  * Output: surface radiance or reflectance.
@@ -115,7 +116,8 @@ namespace AtmosphericCorrection
      * Image-statistics based method (Bernstein et al., 2008). For each band the
      * dark-end (1st percentile) and bright-end (99th percentile) DN are used to
      * estimate per-band gain; the result is scaled so the scene-average bright
-     * reference maps to ~0.5 reflectance and clipped to [0, 1].
+     * reference maps to ~0.5 reflectance. Negative values are clamped to 0,
+     * while values above 1 are preserved rather than hard-clipped.
      *
      * @param dnBands    array of @p bandCount input buffers (each @p pixels floats)
      * @param outBands   array of @p bandCount output buffers (each @p pixels floats)

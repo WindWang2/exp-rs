@@ -228,9 +228,16 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
                           std::vector<long long> &classPixelCounts,
                           const std::function<bool()> &cancelled )
 {
-  if ( kernel < 3 || kernel % 2 == 0 )
+  // [3, 65] odd — the same bound the manifest validator enforces
+  // (model_catalog: "the streaming window memory scales with the kernel
+  // edge"). The runtime re-checks because the pass is a scan of full-width
+  // row bands whose window rows scale with the kernel: an unbounded kernel
+  // arriving past a non-catalog contract path would turn one model setting
+  // into an unbounded memory/time sink. 2*radius rows per band are bounded
+  // by the same 65-edge the window sizing below assumes.
+  if ( kernel < 3 || kernel % 2 == 0 || kernel > 65 )
     throw RSOperatorError( ErrorCode::InvalidParameter,
-                           "morphology kernel must be odd and >= 3, got "
+                           "morphology kernel must be odd and in [3, 65], got "
                              + std::to_string( kernel ) );
   if ( cancelled && cancelled() )
     throw RSOperatorError( ErrorCode::Cancelled, "morphology pass cancelled before the scan" );
@@ -326,6 +333,19 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
   const std::int64_t maxWindowPixels = 8LL * 1024 * 1024;
   int rowsPerBand = std::max( 1, static_cast<int>( maxWindowPixels / std::max( 1, width ) ) );
   rowsPerBand = std::max( rowsPerBand, 2 * halo + 1 );
+  // …but the exactness floor (2*halo+1 rows) breaks the cap for very WIDE
+  // rasters: width × (2*halo+1) floats used to be allocated no matter how
+  // large the product grew — the ~8M bound simply did not hold. Beyond the
+  // budget the honest answer is a typed refusal (a column-striping pass
+  // with kernel-column halo would be the capability-preserving extension;
+  // silently allocating unbounded memory is never one).
+  if ( static_cast<std::int64_t>( width ) * rowsPerBand > maxWindowPixels )
+    throw RSOperatorError(
+      ErrorCode::InvalidInputData,
+      "raster width " + std::to_string( width ) + " with morphology kernel "
+        + std::to_string( kernel ) + " needs a " + std::to_string( rowsPerBand )
+        + "-row window above the streaming budget (" + std::to_string( maxWindowPixels )
+        + " floats); strip the raster or shrink the kernel" );
 
   std::vector<float> window;
   auto morphOp = [ & ]( std::vector<float> &data, int w, int h, int op ) {
@@ -1417,6 +1437,7 @@ TileInferenceStats TileInferenceEngine::run( const std::string &inputPath,
   stats.tileSize = tileSize;
   stats.halo = halo;
   stats.batchSize = batchSize;
+  stats.outputMode = mode; // resolved — the request's Probability may be auto
   stats.tilesPlanned = totalTiles;
   stats.outWidth = rasterW;
   stats.outHeight = rasterH;
@@ -2560,6 +2581,12 @@ TileInferenceStats TileInferenceEngine::run( const std::string &inputPath,
   {
     const CoreTile probeTile = deferredNoData.front();
     deferredNoData.erase( deferredNoData.begin() );
+    // The probe tile was counted as skipped when it deferred; the probe now
+    // FORWARDS it, so the skip accounting rolls back — otherwise the tile is
+    // counted twice (tilesProcessed + tilesSkippedNoData both include it)
+    // and the done+skipped progress numerator passes totalTiles.
+    --skipped;
+    --stats.tilesSkippedNoData;
     const int probeFedW = resizeToInput ? modelW : probeTile.w + 2 * halo;
     const int probeFedH = resizeToInput ? modelH : probeTile.h + 2 * halo;
     batchMats.push_back( cv::Mat( probeFedH, probeFedW, CV_32FC( bandCount ), cv::Scalar( 0.0 ) ) );
@@ -3332,6 +3359,15 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
   };
   std::vector<FeedReader> readers( feeds.size() );
 
+  // The empty-paths refusal must precede the primary open: feed 0's
+  // paths.at(0) below used to run BEFORE the typed check inside the feed
+  // loop, so a pathless first feed died on a raw std::out_of_range instead
+  // of the typed refusal every other feed gets.
+  for ( const NamedRasterFeed &feed : feeds )
+    if ( feed.paths.empty() )
+      throw RSOperatorError( ErrorCode::InvalidParameter,
+                             "feed '" + feed.name + "' provides no raster paths" );
+
   GdalDatasetWrapper primary;
   if ( !primary.open( QString::fromStdString( feeds[0].paths.at( 0 ) ) ) )
     throw RSOperatorError( ErrorCode::GdalError,
@@ -3349,6 +3385,7 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
   const std::string primaryCrs = crsDisplayName( primaryProjection );
   // Declared before the feed loop: grid provenance accumulates per feed.
   TileInferenceStats stats;
+  stats.outputMode = contract.outputMode; // resolved — see the single-input lane
 
   for ( std::size_t f = 0; f < feeds.size(); ++f )
   {
@@ -4688,6 +4725,10 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
       // Whole-raster NoData: one zero probe establishes the output shape.
       const CoreTile probeTile = deferredNoData.front();
       deferredNoData.erase( deferredNoData.begin() );
+      // Same skip-accounting rollback as the single-input lane: the probe
+      // forwards this tile, so it must not stay counted as skipped.
+      --skipped;
+      --stats.tilesSkippedNoData;
       const int probeFedW = probeTile.w + 2 * halo + 2 * pad;
       const int probeFedH = probeTile.h + 2 * halo + 2 * pad;
       for ( std::size_t f = 0; f < feeds.size(); ++f )

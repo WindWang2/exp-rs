@@ -458,6 +458,27 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
         }
         for ( const auto &[fromDomain, count] : gaps )
         {
+            if ( fromDomain.empty() )
+            {
+                // "" = UNKNOWN numeric domain (planning_context.h), not a
+                // gap to bridge: the planner cannot know whether a
+                // calibration is needed at all, and findBridge treats ""
+                // like any concrete domain — an unconstrained-input
+                // calibration operator would silently be inserted to
+                // "fix" a domain nobody measured. Surface the missing fact
+                // as a typed blocking question instead; an unconstrained
+                // bridge is never the honest answer to unknown data.
+                questions.push_back( PlanOpenQuestion{
+                    "", "insufficient_data", true,
+                    std::to_string( count )
+                        + " consumable asset(s) declare no numeric domain, so the planner "
+                          "cannot verify whether the analysis input domain "
+                        + requiredInput + " is satisfied",
+                    "declare the numeric domain (dn/reflectance/radiance/…) for these "
+                    "assets or calibrate them before planning" } );
+                plan.verdict = "feasible_with_gaps";
+                continue;
+            }
             auto bridge = findBridge( provider, context, fromDomain, requiredInput, questions );
             if ( bridge )
             {

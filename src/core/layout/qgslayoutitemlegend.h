@@ -95,11 +95,6 @@ class CORE_EXPORT QgsLegendModel : public QgsLayerTreeModel
      */
     QgsLayoutItemLegend *mLayoutLegend = nullptr;
 
-    /**
-     * Evaluate the expression or symbol expressions of a given layer node.
-     * \since QGIS 3.14
-     */
-    QString evaluateLayerExpressions( QgsLayerTreeLayer *nodeLayer ) const;
 };
 
 #ifndef SIP_RUN
@@ -774,7 +769,6 @@ class CORE_EXPORT QgsLayoutItemLegend : public QgsLayoutItem
     QList< QPointer< QgsLayoutItemMap >> mFilterByMapItems;
 
     bool mLegendFilterByMap = false;
-    bool mLegendFilterByExpression = false;
 
     //! whether to filter out legend elements outside of the atlas feature
     bool mFilterOutAtlas = false;

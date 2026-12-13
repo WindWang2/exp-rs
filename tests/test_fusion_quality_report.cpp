@@ -12,12 +12,21 @@
 
 #include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
 
 #include <cmath>
 #include <cstdio>
+#include <csignal>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#if defined( Q_OS_UNIX )
+#include <sys/resource.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace rs::fusion;
 using Catch::Approx;
@@ -178,9 +187,9 @@ TEST_CASE( "FusionQuality: JSON artifact has fixed schema and round-trips",
 TEST_CASE( "FusionQuality: atomic report write never leaves a truncated file",
            "[processing][mosaic][fusion-quality]" )
 {
-    const QString dir = QDir::tempPath() + QStringLiteral( "/exp_rs_fqr_test" );
-    REQUIRE( QDir().mkpath( dir ) );
-    const std::string path = ( dir + QStringLiteral( "/report.json" ) ).toStdString();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::string path = dir.filePath( QStringLiteral( "report.json" ) ).toStdString();
 
     std::string err;
     REQUIRE( writeTextFileAtomic( path, "{\"a\":1}", &err ) );
@@ -204,4 +213,41 @@ TEST_CASE( "FusionQuality: atomic report write never leaves a truncated file",
     // Unwritable directory fails with a message.
     CHECK_FALSE( writeTextFileAtomic( "/nonexistent-dir-xyz/report.json", "{}", &err ) );
     CHECK_FALSE( err.empty() );
+
+#if defined( Q_OS_UNIX )
+    // Inject a real mid-write failure in a child process: RLIMIT_FSIZE makes
+    // the 5 KiB payload impossible after the stable 16-byte artifact exists.
+    // A truncate+write implementation can return false but still leaves the
+    // target truncated; the atomic contract must preserve the old bytes and
+    // clean the sibling temporary file.
+    const std::string stableBytes( "{\"stable\":true}" );
+    REQUIRE( writeTextFileAtomic( path, stableBytes, &err ) );
+    const pid_t child = fork();
+    REQUIRE( child >= 0 );
+    if ( child == 0 )
+    {
+        // POSIX otherwise kills the writer with SIGXFSZ before the short-write
+        // error path can run; ignore it in the child so this tests cleanup,
+        // not signal disposition.
+        std::signal( SIGXFSZ, SIG_IGN );
+        rlimit limit{};
+        limit.rlim_cur = 1024;
+        limit.rlim_max = 1024;
+        if ( setrlimit( RLIMIT_FSIZE, &limit ) != 0 )
+            _exit( 90 );
+        std::string childError;
+        const bool wrote = writeTextFileAtomic( path, std::string( 5000, 'y' ), &childError );
+        _exit( wrote ? 91 : 0 );
+    }
+    int childStatus = 0;
+    REQUIRE( waitpid( child, &childStatus, 0 ) == child );
+    REQUIRE( WIFEXITED( childStatus ) );
+    CHECK( WEXITSTATUS( childStatus ) == 0 );
+
+    QFile after( QString::fromStdString( path ) );
+    REQUIRE( after.open( QIODevice::ReadOnly ) );
+    CHECK( after.readAll().toStdString() == stableBytes );
+    after.close();
+    CHECK_FALSE( QFile::exists( QString::fromStdString( path + ".tmp" ) ) );
+#endif
 }

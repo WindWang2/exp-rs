@@ -79,11 +79,13 @@ bool QgsAttributeTableView::eventFilter( QObject *object, QEvent *event )
     switch ( event->type() )
     {
       case QEvent::MouseButtonPress:
-        mFeatureSelectionModel->enableSync( false );
+        if ( mFeatureSelectionModel )
+          mFeatureSelectionModel->enableSync( false );
         break;
 
       case QEvent::MouseButtonRelease:
-        mFeatureSelectionModel->enableSync( true );
+        if ( mFeatureSelectionModel )
+          mFeatureSelectionModel->enableSync( true );
         break;
 
       case QEvent::MouseButtonDblClick:

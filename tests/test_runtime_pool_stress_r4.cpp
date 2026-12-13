@@ -16,7 +16,6 @@
 #include <future>
 #include <map>
 #include <mutex>
-#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -69,8 +68,17 @@ struct StressReport
     std::atomic<long long> busy{ 0 };
     std::atomic<long long> reused{ 0 };
     std::atomic<long long> released{ 0 };
+    // Unique-session-id oracle: one id must never back two DISTINCT session
+    // objects — identity reuse legitimately returns the SAME object under
+    // the SAME id, but a recycled/duplicated id is the collision the file
+    // header's "unique session ids" invariant forbids (releaseSession(id)
+    // would then release the wrong session).
+    std::atomic<int> idConflicts{ 0 };
+    // Fairness-slot oracle: live sessions per device must never exceed
+    // kMaxSessionsPerDevice (4) at any sampled instant.
+    std::atomic<int> slotOverflows{ 0 };
     std::mutex idMutex;
-    std::set<std::string> sessionIds;
+    std::map<std::string, const void *> sessionObjectById;
 };
 } // namespace
 
@@ -133,10 +141,21 @@ TEST_CASE( "pool stress: bounded concurrent acquire/release/recycle keeps every 
                              && granted != 1024 )
                             ++localViolations;
                         // Identity reuse means the SAME session id legitimately
-                        // appears in many acquires — uniqueness is asserted per
-                        // instant (budget/ledger invariants), not per acquire.
-                        std::lock_guard<std::mutex> lock( report.idMutex );
-                        report.sessionIds.insert( result.session->sessionId );
+                        // appears in many acquires — but always backed by the
+                        // SAME object. A second object under one id is the
+                        // uniqueness violation the header promises against.
+                        {
+                            std::lock_guard<std::mutex> lock( report.idMutex );
+                            const void *object = result.session.get();
+                            const auto emplaced =
+                                report.sessionObjectById.emplace( result.session->sessionId, object );
+                            if ( !emplaced.second && emplaced.first->second != object )
+                                ++report.idConflicts;
+                        }
+                        // The per-device fairness bound must hold at every
+                        // instant, hence at this sampled one.
+                        if ( pool.liveSessionCount() > 4 )
+                            ++report.slotOverflows;
                     }
                     if ( result.outcome == AcquireOutcome::AcquiredReduced )
                         ++report.reduced;
@@ -186,6 +205,11 @@ TEST_CASE( "pool stress: bounded concurrent acquire/release/recycle keeps every 
 
     // Post-join assertions (repo convention: no Catch2 assertions in workers).
     REQUIRE( report.violations.load() == 0 );
+    // The header's "unique session ids" invariant: no id ever backed two
+    // distinct session objects, and the fairness slot bound (4 live sessions
+    // per device) held at every sampled instant.
+    REQUIRE( report.idConflicts.load() == 0 );
+    REQUIRE( report.slotOverflows.load() == 0 );
     REQUIRE( report.acquired.load() + report.reduced.load() + report.cpuFallback.load()
                  + report.busy.load()
              == static_cast<long long>( kThreads ) * kOpsPerThread );

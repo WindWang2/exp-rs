@@ -46,8 +46,9 @@ Json::Value RsLocalRxOperator::schema() const {
 
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeRasterParam("output", "Local RX score raster path");
-    outputs["mean"] = makeNumberParam("mean", "Mean score over scored pixels", 0.0);
-    outputs["max"] = makeNumberParam("max", "Maximum score", 0.0);
+    outputs["mean"] = makeNumberParam("mean", "Mean score over scored pixels (present when scored=true)", 0.0);
+    outputs["max"] = makeNumberParam("max", "Maximum score (present when scored=true)", 0.0);
+    outputs["scored"] = makeBooleanParam("scored", "Whether any pixel received a valid score", false);
     outputs["scoredPixels"] = makeIntegerParam("scoredPixels", "Pixels with a valid score", 0);
     outputs["unscoredPixels"] = makeIntegerParam("unscoredPixels",
         "Invalid or statistically under-sampled pixels (NaN in the output)", 0);
@@ -327,8 +328,11 @@ Json::Value RsLocalRxOperator::run(const Json::Value& params,
 
     Json::Value result(Json::objectValue);
     result["output"] = outputPath;
-    result["mean"] = scoredPixels > 0 ? sumScores / static_cast<double>(scoredPixels) : 0.0;
-    result["max"] = maxScore;
+    result["scored"] = scoredPixels > 0;
+    if (scoredPixels > 0) {
+        result["mean"] = sumScores / static_cast<double>(scoredPixels);
+        result["max"] = maxScore;
+    }
     result["scoredPixels"] = static_cast<Json::UInt64>(scoredPixels);
     result["unscoredPixels"] = static_cast<Json::UInt64>(unscoredPixels);
     result["covariance"] = covariance;

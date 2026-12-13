@@ -78,8 +78,8 @@ Json::Value projectScope( const std::string &scope, const Json::Value &body,
     const std::string status =
       factStatus.isMember( key ) && factStatus[key].isString() ? factStatus[key].asString()
                                                                : std::string();
-    if ( status == "assumed" )
-      out["fact_status"][key] = "assumed";
+    if ( status == "assumed" || status == "unknown" )
+      out["fact_status"][key] = status;
     else
       out["fact_status"][key] = present ? Json::Value( "observed" ) : Json::Value( "unknown" );
   };
@@ -117,7 +117,8 @@ Json::Value projectScope( const std::string &scope, const Json::Value &body,
     // Raw observed slots + the 2.0 cadence facts (derived here, bounded).
     copy( "acquisition_time" );
     const wfacts::TemporalCadenceFacts cadence = wfacts::temporalCadenceFromUnderstanding( body );
-    out["temporal_facts"] = cadence.toJson( "observed" );
+    if ( cadence.count > 0 || !cadence.unparseable.empty() )
+      out["temporal_facts"] = cadence.toJson( "observed" );
   }
   else if ( scope == probe_scope::kNodata )
   {
@@ -127,7 +128,8 @@ Json::Value projectScope( const std::string &scope, const Json::Value &body,
   {
     copy( "quality_masks" );
     const wfacts::QualityMaskFacts masks = wfacts::qualityMaskFacts( body );
-    out["quality_mask_facts"] = masks.toJson();
+    if ( masks.present || masks.truncated || masks.bandOutOfRange )
+      out["quality_mask_facts"] = masks.toJson();
   }
   else if ( scope == probe_scope::kRadiometric )
   {
@@ -315,6 +317,10 @@ Json::Value probeLimits()
   limits["max_scopes"] = ProbeLimits::kMaxScopes;
   limits["max_scopes_in_facts"] = ProbeLimits::kMaxScopesInFacts;
   limits["logical_byte_budget"] = static_cast<Json::Int64>( ProbeLimits::kLogicalByteBudget );
+  Json::Value scopes( Json::arrayValue );
+  for ( const std::string &scope : probe_scope::allProbeScopes() )
+    scopes.append( scope );
+  limits["scopes"] = scopes;
   return limits;
 }
 
@@ -441,6 +447,18 @@ ProbeOutcome probeDatasetFacts( const ProbeRequest &request )
         for ( const std::string &statusKey : projected[key].getMemberNames() )
           facts["fact_status"][statusKey] = projected[key][statusKey];
         continue;
+      }
+      if ( !facts.isMember( key ) )
+      {
+        int projectedKeys = 0;
+        for ( const std::string &existing : facts.getMemberNames() )
+          if ( existing != "fact_status" && existing != "truncated" )
+            ++projectedKeys;
+        if ( projectedKeys >= ProbeLimits::kMaxScopesInFacts )
+        {
+          facts["truncated"] = true;
+          continue;
+        }
       }
       facts[key] = projected[key];
     }

@@ -554,8 +554,6 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
 
     std::vector<GdalDatasetWrapper> datasets( static_cast<size_t>( inputCount ) );
     std::vector<::rs::mosaic::SceneEntry> scenes( static_cast<size_t>( inputCount ) );
-    std::vector<float> nodataPerScene( static_cast<size_t>( inputCount ),
-                                       std::numeric_limits<float>::quiet_NaN() );
     // Per-band declared NoData (multi-sensor stacks may use different
     // sentinels per band); band 0 of this vector mirrors band 1 for the
     // sampler's band-0 seam/balancing reads.
@@ -582,8 +580,6 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
         const double nd = ds.bandNoDataValue( 1, &hasNd );
         se.hasNodata = hasNd;
         se.nodata = hasNd ? static_cast<float>( nd ) : 0.0f;
-        nodataPerScene[static_cast<size_t>( i )] =
-            hasNd ? static_cast<float>( nd ) : std::numeric_limits<float>::quiet_NaN();
         nodataPerBand[static_cast<size_t>( i )].assign(
             static_cast<size_t>( std::max( 1, se.bandCount ) ),
             std::numeric_limits<float>::quiet_NaN() );
@@ -844,15 +840,11 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
         }
     } outputGuard { &outDs, partPath, true };
 
-    float outNodata = std::numeric_limits<float>::quiet_NaN();
-    for ( int i = 0; i < inputCount; ++i )
-    {
-        if ( !std::isnan( nodataPerScene[static_cast<size_t>( i )] ) )
-        {
-            outNodata = nodataPerScene[static_cast<size_t>( i )];
-            break;
-        }
-    }
+    // The output is Float32 and may blend sensors whose bands use different
+    // finite sentinels. Reusing the first scene's sentinel would condemn valid
+    // same-valued pixels in other bands/scenes; NaN is the one output NoData
+    // value representable by every product band.
+    const float outNodata = std::numeric_limits<float>::quiet_NaN();
     for ( int b = 1; b <= outBands; ++b )
         GDALSetRasterNoDataValue( GDALGetRasterBand( outDs, b ), outNodata );
 

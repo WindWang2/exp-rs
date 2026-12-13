@@ -4,7 +4,8 @@
 //   - seeding 20k runs through the store stays page-bounded;
 //   - reconcileStale over 20k records with NO checkpoint evidence performs a
 //     pure bounded paged scan and REPORTS (never writes) — linear in stored
-//     runs, no memory blow-up, no fabricated closes.
+//     runs, with no fabricated closes. Memory boundedness is not claimed here:
+//     the public API returns one decision per stale run.
 #include <catch2/catch_test_macros.hpp>
 
 #include "experiment/experiment_store.h"
@@ -69,23 +70,31 @@ TEST_CASE( "stale reconciliation over 20k runs is a bounded report-only scan",
     for ( qint64 i = 0; i < kLiveCount; ++i )
         live.insert( QStringLiteral( "live-%1" ).arg( i ) );
 
+    qint64 checkpointLookups = 0;
     QElapsedTimer reconcileTimer;
     reconcileTimer.start();
-    const auto decisions =
-        bridge.reconcileStale( live, []( const QString & ) { return std::nullopt; } );
+    const auto decisions = bridge.reconcileStale(
+        live, [&checkpointLookups]( const QString & ) {
+            ++checkpointLookups;
+            return std::nullopt;
+        } );
     const qint64 reconcileMs = reconcileTimer.elapsed();
 
     // Every stale run is REPORTED (no evidence → never closed); the live set
-    // is untouched; nothing was written during reconciliation.
+    // is untouched; nothing was written during reconciliation. The lookup
+    // count also proves the scan reached every stale row and skipped live rows.
     REQUIRE( qint64( decisions.size() ) == kRunCount - kLiveCount );
+    CHECK( checkpointLookups == kRunCount - kLiveCount );
     for ( const auto &decision : decisions )
         REQUIRE( decision.action == QStringLiteral( "report" ) );
 
-    // Boundedness gates (generous CI-safe bounds on shared hardware):
-    // reconciliation is a paged scan, so it must stay far below the seeding
-    // cost (which pays a transaction per run).
+    // Boundedness gates: reconciliation is a paged scan, so it must stay below
+    // the seeding cost (which pays a transaction per run), with a per-run
+    // ceiling instead of a bare wall-clock minute.
     INFO( "seed_ms=" << seedMs << " reconcile_ms=" << reconcileMs );
-    REQUIRE( reconcileMs < 60000 );
+    REQUIRE( seedMs > 0 );
+    REQUIRE( reconcileMs < seedMs );
+    REQUIRE( reconcileMs < kRunCount ); // < 1 ms per stored run at this scale
 
     // Spot-check honesty: a stale run still reports Running after reconcile.
     const auto untouched = store.runById( QStringLiteral( "scale-run-019999" ) );

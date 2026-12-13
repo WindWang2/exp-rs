@@ -137,7 +137,7 @@ void QgsProcessingTinInputLayersWidget::onCurrentLayerAdded()
   emit changed();
 }
 
-void QgsProcessingTinInputLayersWidget::QgsProcessingTinInputLayersWidget::onLayersRemove()
+void QgsProcessingTinInputLayersWidget::onLayersRemove()
 {
   mInputLayersModel.removeLayer( mTableView->selectionModel()->currentIndex().row() );
 
@@ -172,7 +172,7 @@ QVariant QgsProcessingTinInputLayersModel::data( const QModelIndex &index, int r
   {
     case Qt::DisplayRole:
     {
-      QgsVectorLayer *layer = QgsProject::instance()->mapLayer<QgsVectorLayer *>( mInputLayers.at( index.row() ).source );
+      QgsVectorLayer *layer = mProject ? mProject->mapLayer<QgsVectorLayer *>( mInputLayers.at( index.row() ).source ) : nullptr;
       switch ( index.column() )
       {
         case 0:

@@ -287,6 +287,8 @@ TEST_CASE("OtbSvmClassificationOperator execution", "[otb]") {
 
     Json::Value result = op->run(params, ctx);
     REQUIRE(result["output"].asString() == output.toStdString());
+    REQUIRE(QFile::exists(output));
+    CHECK(QFileInfo(output).size() > 0);
 }
 
 TEST_CASE("OtbComputeImagesStatisticsOperator schema and metadata", "[otb]") {
@@ -335,6 +337,8 @@ TEST_CASE("OtbComputeImagesStatisticsOperator execution", "[otb]") {
 
     Json::Value result = op->run(params, ctx);
     REQUIRE(result["output"].asString() == output.toStdString());
+    REQUIRE(QFile::exists(output));
+    CHECK(QFileInfo(output).size() > 0);
 }
 
 TEST_CASE("OTB operators are registered", "[otb]") {
@@ -414,7 +418,7 @@ TEST_CASE("OtbOperatorBase enforces configurable timeout and preserves partial o
     RSOperatorContext ctx;
     Json::Value params(Json::objectValue);
     params["output"] = outputPath.toStdString();
-    params["timeout_s"] = 1.0; // Clamped to min safe runtime (1000 ms)
+    params["timeout_s"] = 0.01; // Below the 1000 ms floor: proves the floor clamp is applied
 
     bool caughtTimeout = false;
     try {

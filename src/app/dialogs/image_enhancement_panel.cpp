@@ -23,10 +23,6 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QFileInfo>
-#include <QRegularExpression>
-#include <QVector>
-
-#include <cmath>
 
 ImageEnhancementPanel::ImageEnhancementPanel( QWidget *parent )
   : RasterProcessingDialogBase( parent )
@@ -80,6 +76,11 @@ void ImageEnhancementPanel::setupUi()
   m_statusLabel = SicnuUi::makeHintLabel( this, tr( "Ready" ) );
   mainLayout->addWidget( m_statusLabel );
   setupButtonBar( mainLayout );
+  connect( &m_jobHandle, &sicnu::app::GuiJobHandle::taskFailed,
+           this, [this]( const QString &, bool wasCanceled ) {
+             if ( m_statusLabel )
+               m_statusLabel->setText( wasCanceled ? tr( "Canceled" ) : tr( "Failed — see the log panel" ) );
+           } );
 
   connect( m_methodCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ),
            this, &ImageEnhancementPanel::onMethodChanged );
@@ -159,9 +160,12 @@ void ImageEnhancementPanel::setupFilterOptions(QVBoxLayout *layout)
     formLayout->addRow(m_sigmaLabel, m_sigmaSpin);
 
     m_customKernelEdit = new QLineEdit();
-    m_customKernelEdit->setPlaceholderText(tr("e.g., 0 -1 0 -1 5 -1 0 -1 0 (3x3 row-major)"));
-    SicnuDialogHelp::tip( m_customKernelEdit, tr( "Custom kernel: coefficients separated by spaces in row-major order." ) );
-    m_customKernelLabel = new QLabel(tr("Custom Kernel:"));
+    m_customKernelEdit->setEnabled( false );
+    m_customKernelEdit->setPlaceholderText( tr( "Not supported yet — the built-in Laplacian kernel is used" ) );
+    SicnuDialogHelp::tip( m_customKernelEdit, tr(
+      "Custom convolution kernels are not currently implemented by the rs:image_enhancement operator. "
+      "The Laplacian choice always uses its built-in 3×3 kernel; this input is disabled so an unsupported value is never silently ignored." ) );
+    m_customKernelLabel = new QLabel(tr("Custom Kernel (unsupported):"));
     formLayout->addRow(m_customKernelLabel, m_customKernelEdit);
 
     layout->addLayout(formLayout);
@@ -216,10 +220,6 @@ void ImageEnhancementPanel::setupBandRatioOptions(QVBoxLayout *layout)
              this, [updateBandVisibility]( int ) { updateBandVisibility(); } );
     updateBandVisibility();
 
-    // Populate bands when raster layer changes
-    connect(this, &QDialog::finished, this, [this]() {
-        // Cleanup
-    });
 }
 
 void ImageEnhancementPanel::setupSpeckleOptions(QVBoxLayout *layout)
@@ -320,8 +320,6 @@ void ImageEnhancementPanel::onRun()
 
     int method = m_methodCombo->currentIndex();
 
-    m_statusLabel->setText(tr("Processing..."));
-
     // Capture parameters
     int stretchType = m_stretchTypeCombo->currentIndex();
     double clipPercent = m_clipPercentSpin->value();
@@ -329,39 +327,9 @@ void ImageEnhancementPanel::onRun()
     int filterType = m_filterTypeCombo->currentIndex();
     int kernelSize = m_kernelSizeCombo->currentData().toInt();
     double sigma = m_sigmaSpin->value();
-    // swarm-review APP-D-4: the custom kernel line edit used to be a dead
-    // input — onRun never read it, so a user-typed Laplacian kernel was
-    // silently ignored and the built-in 3x3 kernel ran instead. Parse it
-    // here and refuse on malformed input instead of silently substituting.
-    QVector<double> customKernel;
-    if ( filterType == 4 && m_customKernelEdit )
-    {
-        const QString kernelText = m_customKernelEdit->text().trimmed();
-        if ( !kernelText.isEmpty() )
-        {
-            const QStringList tokens = kernelText.split( QRegularExpression( "\\s+" ),
-                                                         Qt::SkipEmptyParts );
-            bool allNumeric = true;
-            for ( const QString &token : tokens )
-            {
-                bool ok = false;
-                const double value = token.toDouble( &ok );
-                if ( !ok || !std::isfinite( value ) )
-                {
-                    allNumeric = false;
-                    break;
-                }
-                customKernel.append( value );
-            }
-            if ( !allNumeric || customKernel.isEmpty() )
-            {
-                QMessageBox::warning( this, dialogTitle(),
-                    tr( "The custom kernel must be a list of numbers separated by spaces "
-                        "(e.g. \"0 -1 0 -1 5 -1 0 -1 0\")." ) );
-                return;
-            }
-        }
-    }
+    // Custom kernels are deliberately not collected: the operator does not
+    // implement that contract yet, and the disabled editor above makes the
+    // limitation explicit instead of accepting a value it would ignore.
     int ratioType = m_ratioTypeCombo->currentIndex();
     int band1 = m_band1Combo->currentData().toInt();
     int band2 = m_band2Combo->currentData().toInt();
@@ -411,15 +379,6 @@ void ImageEnhancementPanel::onRun()
         }
         params["kernelSize"] = kernelSize;
         params["sigma"] = sigma;
-        // swarm-review APP-D-4: forward the parsed custom kernel so the value
-        // the user typed reaches the execution contract (rs:image_enhancement
-        // currently ignores it and applies its built-in Laplacian kernel).
-        if ( !customKernel.isEmpty() )
-        {
-            params["customKernel"] = Json::Value( Json::arrayValue );
-            for ( double value : customKernel )
-                params["customKernel"].append( value );
-        }
         break;
     }
     case 2: {
@@ -456,6 +415,10 @@ void ImageEnhancementPanel::onRun()
         break;
     }
     }
+    // Enter the visible busy state only after every synchronous parameter
+    // rejection branch has passed; otherwise an invalid band selection would
+    // leave the label stuck on Processing even though no job was submitted.
+    m_statusLabel->setText(tr("Processing..."));
     runOperatorTask(QStringLiteral("rs:image_enhancement"), params);
 }
 

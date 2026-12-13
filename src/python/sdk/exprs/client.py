@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 from typing import Any, Dict, List, Optional
 
 EXIT_CODES = {
@@ -68,8 +69,11 @@ class ExprsClient:
         found = shutil.which("sicnu_geo_rs_cli")
         if found:
             return found
-        local = os.path.join(os.path.dirname(__file__), "..", "..", "..",
-                             "sicnu_geo_rs_cli")
+        # Source-tree fallback: exprs/client.py lives in
+        # src/python/sdk/exprs, so four parents reach the repository root;
+        # the development CLI is built in build-dev/, never in src/.
+        local = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..",
+                             "build-dev", "sicnu_geo_rs_cli")
         if os.path.isfile(local) and os.access(local, os.X_OK):
             return os.path.abspath(local)
         raise ExprsError(
@@ -99,6 +103,7 @@ class ExprsClient:
         try:
             completed = subprocess.run(
                 command, capture_output=True, text=True,
+                encoding="utf-8", errors="replace",
                 timeout=effective_timeout, env=env,
             )
         except subprocess.TimeoutExpired as exc:
@@ -128,11 +133,14 @@ class ExprsClient:
 
 
 _default: Optional[ExprsClient] = None
+_default_lock = threading.Lock()
 
 
 def default_client() -> ExprsClient:
-    """Process-wide shared client (lazily constructed)."""
+    """Process-wide shared client (lazily constructed, thread-safe)."""
     global _default
     if _default is None:
-        _default = ExprsClient()
+        with _default_lock:
+            if _default is None:
+                _default = ExprsClient()
     return _default

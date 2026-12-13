@@ -5,6 +5,7 @@
 // into validity. Declarations live in fault_types.h.
 #include "fault_types.h"
 
+#include "fault_fixtures.h"
 #include "fault_registry.h"
 
 #include <json/json.h>
@@ -207,6 +208,13 @@ FaultResult<FaultScenario> loadFaultScenario( const Value &doc )
         return fieldError( "base_fixture.fixture_id '" + scenario.fixtureId +
                            "' must be a lowercase snake identifier" );
     }
+    const std::vector<std::string> &knownFixtureIds = fixtureIds();
+    if ( !std::any_of( knownFixtureIds.begin(), knownFixtureIds.end(),
+                       [ &scenario ]( const std::string &id ) { return id == scenario.fixtureId; } ) )
+    {
+        return makeError<FaultScenario>( "faultlab.fixture_unknown",
+                                         "unknown base fixture '" + scenario.fixtureId + "'" );
+    }
     if ( fixture.isMember( "params" ) )
     {
         if ( !fixture["params"].isObject() )
@@ -381,11 +389,18 @@ FaultResult<FaultScenario> loadFaultScenario( const Value &doc )
             return fieldError( "expectation '" + expectation.id +
                                "' range_hi must be a finite number" );
         }
-        if ( expectation.relation == ExpectationRelation::InRange &&
-             expectation.rangeLo > expectation.rangeHi )
+        if ( expectation.relation == ExpectationRelation::InRange )
         {
-            return fieldError( "in_range expectation for '" + expectation.id +
-                               "' needs range_lo <= range_hi" );
+            if ( !entry.isMember( "range_lo" ) || !entry.isMember( "range_hi" ) )
+            {
+                return fieldError( "in_range expectation for '" + expectation.id +
+                                   "' needs both range_lo and range_hi" );
+            }
+            if ( expectation.rangeLo > expectation.rangeHi )
+            {
+                return fieldError( "in_range expectation for '" + expectation.id +
+                                   "' needs range_lo <= range_hi" );
+            }
         }
         if ( entry.isMember( "text" ) )
         {

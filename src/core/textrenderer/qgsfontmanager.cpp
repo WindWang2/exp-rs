@@ -204,6 +204,12 @@ bool QgsFontManager::tryToDownloadFontFamily( const QString &family, QString &ma
     return true;
 
   locker.changeMode( QgsReadWriteLocker::Write );
+  const auto pendingIt = mPendingFontDownloads.constFind( family );
+  if ( pendingIt != mPendingFontDownloads.constEnd() )
+  {
+    matchedFamily = pendingIt.value();
+    return true;
+  }
   mPendingFontDownloads.insert( family, matchedFamily );
   if ( !mEnableFontDownloads )
   {
@@ -219,14 +225,13 @@ bool QgsFontManager::tryToDownloadFontFamily( const QString &family, QString &ma
 
 void QgsFontManager::enableFontDownloadsForSession()
 {
+  QgsReadWriteLocker locker( mReplacementLock, QgsReadWriteLocker::Write );
   if ( mEnableFontDownloads )
     return;
 
   mEnableFontDownloads = true;
-  QgsReadWriteLocker locker( mReplacementLock, QgsReadWriteLocker::Read );
   if ( !mDeferredFontDownloads.isEmpty() )
   {
-    locker.changeMode( QgsReadWriteLocker::Write );
     for ( auto it = mDeferredFontDownloads.constBegin(); it != mDeferredFontDownloads.constEnd(); ++it )
     {
       downloadAndInstallFont( it.value(), it.key() );
@@ -249,7 +254,7 @@ QgsFontDownloadDetails GoogleFontDetails( const QString &family, const QStringLi
 QgsFontDownloadDetails QgsFontManager::detailsForFontDownload( const QString &family, QString &matchedFamily ) const
 {
   // this list is built using scripts/process_google_fonts.py
-  const thread_local std::vector< QgsFontDownloadDetails > sGoogleFonts {
+  static const std::vector< QgsFontDownloadDetails > sGoogleFonts {
     GoogleFontDetails( u"ABeeZee"_s, { u"ofl/abeezee/ABeeZee-Regular.ttf"_s, u"ofl/abeezee/ABeeZee-Italic.ttf"_s }, u"ofl/abeezee/OFL.txt"_s ),
     GoogleFontDetails( u"ADLaM Display"_s, { u"ofl/adlamdisplay/ADLaMDisplay-Regular.ttf"_s }, u"ofl/adlamdisplay/OFL.txt"_s ),
     GoogleFontDetails( u"Abel"_s, { u"ofl/abel/Abel-Regular.ttf"_s }, u"ofl/abel/OFL.txt"_s ),
@@ -1112,28 +1117,6 @@ QgsFontDownloadDetails QgsFontManager::detailsForFontDownload( const QString &fa
         u"ofl/firasanscondensed/FiraSansCondensed-Black.ttf"_s,
         u"ofl/firasanscondensed/FiraSansCondensed-BlackItalic.ttf"_s },
       u"ofl/firasanscondensed/OFL.txt"_s
-    ),
-    GoogleFontDetails(
-      u"Fira Sans Extra Condensed"_s,
-      { u"ofl/firasansextracondensed/FiraSansExtraCondensed-Thin.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-ThinItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-ExtraLight.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-ExtraLightItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-Light.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-LightItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-Regular.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-Italic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-Medium.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-MediumItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-SemiBold.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-SemiBoldItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-Bold.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-BoldItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-ExtraBold.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-ExtraBoldItalic.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-Black.ttf"_s,
-        u"ofl/firasansextracondensed/FiraSansExtraCondensed-BlackItalic.ttf"_s },
-      u"ofl/firasansextracondensed/OFL.txt"_s
     ),
     GoogleFontDetails(
       u"Fira Sans Extra Condensed"_s,
@@ -3327,7 +3310,11 @@ bool QgsFontManager::installFontsFromData( const QByteArray &data, QString &erro
     return false;
   }
 
-  tempFile.write( data );
+  if ( tempFile.write( data ) != data.size() )
+  {
+    errorMessage = tr( "Could not write font data to a temporary file" );
+    return false;
+  }
   tempFile.close();
 
   QString sourcePath = tempFile.fileName();
@@ -3469,7 +3456,8 @@ bool QgsFontManager::removeUserFont( const QString &path )
   const int id = mUserFontToIdMap.value( path, -1 );
   if ( id != -1 )
     QFontDatabase::removeApplicationFont( id );
-  QFile::remove( path );
+  if ( !QFile::remove( path ) && QFile::exists( path ) )
+    return false;
   mUserFontToIdMap.remove( path );
   mUserFontToFamilyMap.remove( path );
   return true;
@@ -3487,7 +3475,10 @@ QgsFontDownloadTask::QgsFontDownloadTask( const QString &description, const QgsF
 
 bool QgsFontDownloadTask::run()
 {
-  mFeedback = std::make_unique< QgsFeedback >();
+  {
+    const QMutexLocker locker( &mFeedbackMutex );
+    mFeedback = std::make_unique< QgsFeedback >();
+  }
   mResult = true;
 
   for ( const QString &url : mDetails.fontUrls() )
@@ -3542,6 +3533,7 @@ bool QgsFontDownloadTask::run()
 
 void QgsFontDownloadTask::cancel()
 {
+  const QMutexLocker locker( &mFeedbackMutex );
   if ( mFeedback )
     mFeedback->cancel();
   QgsTask::cancel();

@@ -257,8 +257,10 @@ TEST_CASE( "NDVI threshold exemplar study, end to end on the real spine",
     const auto snapshot = snapshotBuilder.build( probeRunId );
     REQUIRE( snapshot.has_value() );
     REQUIRE( snapshot.value().runId() == probeRunId );
+    const auto recordedRun = store.runById( probeRunId );
+    REQUIRE( recordedRun.has_value() );
     REQUIRE( snapshot.value().pins().algorithmId
-             == store.runById( probeRunId )->algorithmId() );
+             == recordedRun->algorithmId() );
     const auto rebuilt = snapshotBuilder.build( probeRunId );
     REQUIRE( rebuilt.has_value() );
     REQUIRE( rebuilt.value().snapshotDigest() == snapshot.value().snapshotDigest() );

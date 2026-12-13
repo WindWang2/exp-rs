@@ -198,6 +198,15 @@ Check checkGradingRules( const QString &rulesDir )
             ++parsed;
     }
     check.extra = evidence;
+    if ( ruleFiles.isEmpty() )
+    {
+        // An empty corpus is NOT a pass: the loop above evaluated zero
+        // rules, and reporting ok/exit-green for a check that checked
+        // nothing is exactly the no-op-pass the self-check exists to catch.
+        check.status = QStringLiteral( "degraded" );
+        check.detail = QStringLiteral( "no *.rules.json files found in %1 — nothing was evaluated" ).arg( dir );
+        return check;
+    }
     check.status = failed ? QStringLiteral( "failed" ) : QStringLiteral( "ok" );
     check.detail = QStringLiteral( "%1/%2 rules files parse" ).arg( parsed ).arg( ruleFiles.size() );
     return check;

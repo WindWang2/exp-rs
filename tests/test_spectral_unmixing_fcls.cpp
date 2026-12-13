@@ -173,14 +173,22 @@ TEST_CASE("PPI endmember extraction recovers pure spectra as a set", "[spectral]
                 return false;
         return true;
     };
+    std::array<bool, 3> seen = { false, false, false };
     for (int e = 0; e < 3; ++e)
     {
         const float *found = endmembers.data() + e * 4;
-        const bool matched = sameSpectrum(found, kEndmembers.data())
-                             || sameSpectrum(found, kEndmembers.data() + 4)
-                             || sameSpectrum(found, kEndmembers.data() + 8);
+        int truthIndex = -1;
+        for (int truth = 0; truth < 3; ++truth)
+            if (sameSpectrum(found, kEndmembers.data() + truth * 4))
+                truthIndex = truth;
         INFO("endmember slot " << e);
-        REQUIRE(matched);
+        REQUIRE(truthIndex >= 0);
+        seen[static_cast<size_t>(truthIndex)] = true;
+    }
+    for (int truth = 0; truth < 3; ++truth)
+    {
+        INFO("missing truth endmember " << truth);
+        REQUIRE(seen[static_cast<size_t>(truth)]);
     }
 }
 
@@ -199,14 +207,22 @@ TEST_CASE("VCA endmember extraction recovers simplex vertices", "[spectral][unmi
                 return false;
         return true;
     };
+    std::array<bool, 3> seen = { false, false, false };
     for (int e = 0; e < 3; ++e)
     {
         const float *found = endmembers.data() + e * 4;
-        const bool matched = sameSpectrum(found, kEndmembers.data())
-                             || sameSpectrum(found, kEndmembers.data() + 4)
-                             || sameSpectrum(found, kEndmembers.data() + 8);
+        int truthIndex = -1;
+        for (int truth = 0; truth < 3; ++truth)
+            if (sameSpectrum(found, kEndmembers.data() + truth * 4))
+                truthIndex = truth;
         INFO("endmember slot " << e);
-        REQUIRE(matched);
+        REQUIRE(truthIndex >= 0);
+        seen[static_cast<size_t>(truthIndex)] = true;
+    }
+    for (int truth = 0; truth < 3; ++truth)
+    {
+        INFO("missing truth endmember " << truth);
+        REQUIRE(seen[static_cast<size_t>(truth)]);
     }
 
     // Degenerate cube (all pixels identical): fewer vertices exist than asked.

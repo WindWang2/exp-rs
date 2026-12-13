@@ -1,6 +1,8 @@
 // chunk_graph.cpp — Multi-input tile DAG runner (see chunk_graph.h).
 #include "chunk_graph.h"
 
+#include "runtime/observability/fault_point.h"
+
 #include <utility>
 
 namespace sicnu::runtime::chunk
@@ -407,40 +409,89 @@ void ChunkGraph::run()
     sinkNode.inputs = { m_sinkInput };
     m_nodes.push_back( std::move( sinkNode ) );
 
+    // A sink replacement can leave an earlier candidate branch disconnected
+    // from the final sink. Launching that branch is never benign: its producer
+    // parks forever when its bounded output queue fills, and join() then never
+    // returns. Compute the live DAG backwards from the materialized sink and
+    // run only reachable nodes; unreachable nodes have no threads and no
+    // consumers, so their dormant queues cannot deadlock the run.
+    std::vector<bool> reachable( m_nodes.size(), false );
+    std::vector<size_t> pending{ m_nodes.size() - 1 };
+    while ( !pending.empty() )
+    {
+        const size_t index = pending.back();
+        pending.pop_back();
+        if ( reachable[index] )
+            continue;
+        reachable[index] = true;
+        for ( const NodeId input : m_nodes[index].inputs )
+            pending.push_back( static_cast<size_t>( input ) );
+    }
+
     // Per-source emission counters (R15-C C12 / F7): sized before any source
-    // thread starts, indexed by the source's position among the Source nodes.
+    // thread starts, indexed by the source's position among the REACHABLE
+    // Source nodes. Abandoned branches contribute neither threads nor progress
+    // denominators.
     int sourceCount = 0;
-    for ( const auto &node : m_nodes )
-        if ( node.kind == Node::Kind::Source )
+    for ( size_t i = 0; i < m_nodes.size(); ++i )
+        if ( reachable[i] && m_nodes[i].kind == Node::Kind::Source )
             ++sourceCount;
     m_perSourceCount = sourceCount;
     m_perSourceTiles.reset( sourceCount > 0 ? new std::atomic<int>[static_cast<size_t>( sourceCount )]()
                                             : nullptr );
 
+    // Same startup-failure contract as ChunkPipeline: std::thread construction
+    // may fail after earlier node threads are already alive. The guard cancels
+    // every queue and joins those threads before the exception leaves run();
+    // the normal path disarms it only after every join has completed.
+    struct ThreadStartupGuard
+    {
+        std::vector<std::thread> &threads;
+        std::function<void()> cancelAll;
+        bool armed = true;
+        ~ThreadStartupGuard()
+        {
+            if ( !armed )
+                return;
+            cancelAll();
+            for ( auto &thread : threads )
+                if ( thread.joinable() )
+                    thread.join();
+        }
+    } startupGuard{ m_threads, [this] { fail( std::exception_ptr() ); } };
+    auto startThread = [this]( auto &&body ) {
+        if ( SICNU_FAULT_POINT( "chunk.graph.threadStart" ) )
+            throw std::runtime_error( "chunk graph: injected thread start failure" );
+        m_threads.emplace_back( std::move( body ) );
+    };
+
     int nextSourceIndex = 0;
     for ( size_t i = 0; i < m_nodes.size(); ++i )
     {
+        if ( !reachable[i] )
+            continue;
         Node &node = m_nodes[i];
         switch ( node.kind )
         {
         case Node::Kind::Source:
             node.sourceIndex = nextSourceIndex++;
-            m_threads.emplace_back( [this, &node] { runSource( node ); } );
+            startThread( [this, &node] { runSource( node ); } );
             break;
         case Node::Kind::Stage:
-            m_threads.emplace_back( [this, &node] { runStage( node ); } );
+            startThread( [this, &node] { runStage( node ); } );
             break;
         case Node::Kind::Join:
-            m_threads.emplace_back( [this, &node] { runJoin( node ); } );
+            startThread( [this, &node] { runJoin( node ); } );
             break;
         case Node::Kind::Sink:
-            m_threads.emplace_back( [this, &node] { runSink( node ); } );
+            startThread( [this, &node] { runSink( node ); } );
             break;
         }
     }
 
     for ( auto &thread : m_threads )
         thread.join();
+    startupGuard.armed = false;
     m_threads.clear();
 
     try

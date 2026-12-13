@@ -130,12 +130,12 @@ void QgsCurveEditorWidget::setHistogramSource( const QgsVectorLayer *layer, cons
     mGatherer->start();
     if ( mGatherer->isRunning() )
     {
-      //stop any currently running task
+      //stop any currently running task. Use a plain thread wait instead of
+      //spinning on processEvents(): pumping events here can deliver a pending
+      //deferred deletion for this very widget, after which the loop touching
+      //mGatherer is a use-after-free.
       mGatherer->stop();
-      while ( mGatherer->isRunning() )
-      {
-        QCoreApplication::processEvents();
-      }
+      mGatherer->wait();
     }
     mGatherer->start();
   }
@@ -280,6 +280,10 @@ void QgsCurveEditorWidget::updateHistogram()
   QList<double> edges = mHistogram->binEdges( bins );
   const QList<int> counts = mHistogram->counts( bins );
 
+  // an empty counts list would dereference the end() iterator below
+  if ( counts.isEmpty() )
+    return;
+
   // scale counts to 0->1
   const double max = *std::max_element( counts.constBegin(), counts.constEnd() );
 
@@ -289,9 +293,11 @@ void QgsCurveEditorWidget::updateHistogram()
     std::transform( edges.begin(), edges.end(), edges.begin(), [this]( double d ) -> double { return ( d - mMinValueRange ) / ( mMaxValueRange - mMinValueRange ); } );
   }
 
-  for ( int bin = 0; bin < bins; ++bin )
+  for ( int bin = 0; bin < bins && bin < counts.size(); ++bin )
   {
-    const double binValue = counts.at( bin ) / max;
+    // an all-zero histogram has max == 0, and 0/0 is NaN rather than a
+    // meaningful bar height
+    const double binValue = max > 0 ? counts.at( bin ) / max : 0.0;
 
     const double upperEdge = edges.at( bin + 1 );
 

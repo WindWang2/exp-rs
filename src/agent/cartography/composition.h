@@ -219,9 +219,11 @@ CompositionResult resolveCompositionScoped( Json::Value &spec, double marginDefa
 /// composition and preflight (hidden items cannot produce false positives),
 /// then anchors/constraints resolve into concrete rects using the spec's
 /// resolved token set spacing.margin_mm as the default. Returns the
-/// composition result JSON. Every downstream reader (compile, preflight,
-/// digest) sees the RESOLVED document, so digests and verdicts stay
-/// identical across surfaces.
+/// composition result JSON. Condition expressions that fail to evaluate are
+/// reported in the result's `condition_errors` array (the content itself is
+/// kept by the v3 condition resolver). Every downstream reader (compile,
+/// preflight, digest) sees the RESOLVED document, so digests and verdicts
+/// stay identical across surfaces.
 Json::Value resolveCompositionPass( Json::Value &spec );
 
 /// The canonical compose-provenance extraction shared by every surface:

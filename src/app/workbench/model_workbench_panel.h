@@ -59,7 +59,6 @@ class ModelWorkbenchPanel : public QgsDockWidget
     QPushButton *m_testInferenceBtn = nullptr;
     QComboBox *m_backendCombo = nullptr;
     QVector<std::string> m_modelNames; ///< filtered row → catalog name
-    class QTimer *m_refreshTimer = nullptr;
 };
 
 } // namespace sicnu::app

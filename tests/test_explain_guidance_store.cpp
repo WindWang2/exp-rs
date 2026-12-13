@@ -127,7 +127,6 @@ TEST_CASE( "invalid files are typed problems and skipped, never partially applie
     "narrativeExtra": 1
   })" );
   dir.write( "bad_json.json", "{ \"schema\": exp.step_guidance.v1 " );
-  dir.write( "bad_token.json", validEntry( "rs:d" ) );
   {
     std::string text = validEntry( "rs:d" );
     text.replace( text.find( "\"TOA\"" ), 5, "\"PLANKTON\"" );

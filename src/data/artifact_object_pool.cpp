@@ -235,6 +235,20 @@ std::optional<PoolObject> ArtifactObjectPool::put( const QString &filePath, bool
     return object;
 }
 
+void ArtifactObjectPool::removeUnrecordedObjects( const QVector<PoolObject> &objects )
+{
+    if ( !m_enabled )
+        return;
+    for ( const PoolObject &object : objects )
+    {
+        if ( object.poolPath.isEmpty() || m_store.latestByPath( object.poolPath ) )
+            continue;
+        const qint64 size = QFileInfo( object.poolPath ).size();
+        if ( QFile::remove( object.poolPath ) && m_cachedTotalBytes >= 0 )
+            m_cachedTotalBytes -= size;
+    }
+}
+
 std::optional<PoolObject> ArtifactObjectPool::objectByDigest( const QString &digestHex )
 {
     if ( !m_enabled || digestHex.isEmpty() )

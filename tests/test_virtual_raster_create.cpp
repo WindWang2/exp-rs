@@ -147,10 +147,15 @@ QString writeByteGrid( const QString &path, const QString &crs )
   if ( !crs.isEmpty() )
   {
     OGRSpatialReferenceH srs = OSRNewSpatialReference( nullptr );
-    OSRSetFromUserInput( srs, crs.toUtf8().constData() );
+    REQUIRE( srs != nullptr );
+    // Every OSR result must be pinned: a silent failure here would write a
+    // CRS-less (or even null-projection) fixture and the VRT band checks
+    // below would probe something other than the declared grid.
+    REQUIRE( OSRSetFromUserInput( srs, crs.toUtf8().constData() ) == OGRERR_NONE );
     char *wkt = nullptr;
-    OSRExportToWkt( srs, &wkt );
-    GDALSetProjection( ds, wkt );
+    REQUIRE( OSRExportToWkt( srs, &wkt ) == OGRERR_NONE );
+    REQUIRE( wkt != nullptr );
+    REQUIRE( GDALSetProjection( ds, wkt ) == CE_None );
     OSRDestroySpatialReference( srs );
     CPLFree( wkt );
   }
@@ -230,6 +235,9 @@ TEST_CASE( "createVirtualRaster records strong dependencies that block input unl
   // Normal unload of an input is now refused.
   const Result<void> refused = manager.unload( manager.planUnload( a ) );
   REQUIRE_FALSE( refused );
+  // first() on an empty diagnostics vector is undefined behaviour — the
+  // emptiness guard the sibling case below already uses must come first.
+  REQUIRE_FALSE( refused.diagnostics().isEmpty() );
   CHECK( refused.diagnostics().first().code ==
          QStringLiteral( "unload.has_dependents" ) );
 }

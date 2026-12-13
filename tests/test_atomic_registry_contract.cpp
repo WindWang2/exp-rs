@@ -35,8 +35,12 @@ TEST_CASE( "Registry exposes unique ids and stable descriptors", "[processing][r
         REQUIRE( ids.insert( d.id ).second ); // unique
 
     // Descriptors are stable across calls (no per-call mutation).
-    const AlgorithmDescriptor first = registry.findAdapter( "rs:change_difference" )->descriptor();
-    const AlgorithmDescriptor second = registry.findAdapter( "rs:change_difference" )->descriptor();
+    const auto changeAdapter1 = registry.findAdapter( "rs:change_difference" );
+    const auto changeAdapter2 = registry.findAdapter( "rs:change_difference" );
+    REQUIRE( changeAdapter1 != nullptr );
+    REQUIRE( changeAdapter2 != nullptr );
+    const AlgorithmDescriptor first = changeAdapter1->descriptor();
+    const AlgorithmDescriptor second = changeAdapter2->descriptor();
     REQUIRE( first.id == second.id );
     REQUIRE( first.outputs.size() == second.outputs.size() );
     REQUIRE( first.agentMetadata.memoryPolicy == second.agentMetadata.memoryPolicy );

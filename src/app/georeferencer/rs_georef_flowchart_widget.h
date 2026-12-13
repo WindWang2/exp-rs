@@ -116,4 +116,5 @@ private:
     QString m_verifyText = tr("No results loaded");
     bool m_hasSource = false;
     bool m_hasOutput = false;
+    bool m_outputLoaded = false;
 };

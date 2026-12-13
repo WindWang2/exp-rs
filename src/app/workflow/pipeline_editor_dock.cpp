@@ -238,6 +238,21 @@ bool PipelineEditorDock::readPipelineDefinitionFile( const QString &filePath,
                                                     Json::Value &rootOut,
                                                     QString *errorOut )
 {
+  // Read budget: a pipeline definition is a small document. The user-opened
+  // path used to be slurped whole, so a multi-hundred-MiB JSON-shaped file
+  // (accidental or planted) went straight into memory before the nesting
+  // guard below ever ran. 16 MiB matches the batch-manifest discipline.
+  constexpr qint64 kMaxPipelineFileBytes = 16 * 1024 * 1024;
+  const qint64 fileSize = QFileInfo( filePath ).size();
+  if ( fileSize > kMaxPipelineFileBytes )
+  {
+    if ( errorOut )
+      *errorOut = QObject::tr( "Cannot open file: %1 exceeds the read budget (%2 MiB)" )
+                    .arg( filePath )
+                    .arg( kMaxPipelineFileBytes / ( 1024 * 1024 ) );
+    return false;
+  }
+
   QFile file( filePath );
   if ( !file.open( QIODevice::ReadOnly ) )
   {

@@ -41,7 +41,7 @@ TEST_CASE( "tiled rasters report low seek cost and their tile shape",
   const std::string target = ( fs::path( dir ) / "tiled.tif" ).string();
   RasterWriter writer = RasterWriter::create(
     target, 512, 512, { RasterBandSpec{} },
-    { "GTiff", { "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256", "COMPRESS=LZW" }, true } );
+    { "GTiff", { "TILED=YES", "BLOCKXSIZE=128", "BLOCKYSIZE=64", "COMPRESS=LZW" }, true } );
   RasterWindow full;
   full.width = 512;
   full.height = 512;
@@ -55,8 +55,8 @@ TEST_CASE( "tiled rasters report low seek cost and their tile shape",
   CHECK( hints.seekCostLow );
   CHECK( hints.compression == "LZW" );
   REQUIRE( hints.preferredChunkShape.size() == 2 );
-  CHECK( hints.preferredChunkShape[0] == 256 ); // slowest (rows) first
-  CHECK( hints.preferredChunkShape[1] == 256 );
+  CHECK( hints.preferredChunkShape[0] == 64 ); // slowest (rows) first
+  CHECK( hints.preferredChunkShape[1] == 128 );
   CHECK( hints.hasEstimatedBytes );
   CHECK( hints.estimatedBytes > 0 );
   // A readable local file carries a content-strength identity token: the
@@ -66,7 +66,7 @@ TEST_CASE( "tiled rasters report low seek cost and their tile shape",
 
   // JSON projection carries the same facts.
   const Json::Value json = hints.toJson();
-  CHECK( json["preferred_chunk_shape"][0].asInt64() == 256 );
+  CHECK( json["preferred_chunk_shape"][0].asInt64() == 64 );
   CHECK( json["identity_strength"].asString() == "content" );
 }
 

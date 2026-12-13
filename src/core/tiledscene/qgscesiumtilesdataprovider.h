@@ -26,7 +26,6 @@
 
 #define SIP_NO_FILE
 
-class QgsAbstractTiledSceneBoundingVolume;
 class QgsCoordinateTransformContext;
 class QgsCesiumTilesDataProviderSharedData;
 

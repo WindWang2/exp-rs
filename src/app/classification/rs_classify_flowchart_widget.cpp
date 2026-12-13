@@ -265,6 +265,11 @@ QFrame *RsClassifyFlowchartWidget::createStepCard( FlowStep step, const QString 
 
 void RsClassifyFlowchartWidget::bindController( RsClassifyWorkflowController *controller )
 {
+  // Rebinding must be a replacement, not an accumulation: the connections are
+  // scoped to this widget, so merely overwriting m_controller left the old
+  // controller driving refreshState/active-step state alongside the new one.
+  if ( m_controller )
+    disconnect( m_controller, nullptr, this, nullptr );
   m_controller = controller;
   if ( !m_controller )
     return;

@@ -137,7 +137,9 @@ QgsPalettedRendererWidget::~QgsPalettedRendererWidget()
   if ( mGatherer )
   {
     mGatherer->stop();
-    mGatherer->wait(); // mGatherer is deleted when wait completes
+    mGatherer->wait();
+    delete mGatherer;
+    mGatherer = nullptr;
   }
 }
 
@@ -484,7 +486,7 @@ void QgsPalettedRendererWidget::bandChanged( int band )
 
   if ( mRasterLayer && mRasterLayer->dataProvider() )
   {
-    mValueDelegate->setDataType( mRasterLayer->dataProvider()->dataType( mBand ) );
+    mValueDelegate->setDataType( mRasterLayer->dataProvider()->dataType( band ) );
   }
 
   bool deleteExisting = false;
@@ -744,13 +746,13 @@ bool QgsPalettedRendererModel::removeRows( int row, int count, const QModelIndex
 bool QgsPalettedRendererModel::insertRows( int row, int count, const QModelIndex & )
 {
   QgsPalettedRasterRenderer::ClassData::const_iterator cIt = mData.constBegin();
-  int currentMaxValue = -std::numeric_limits<int>::max();
+  double currentMaxValue = -std::numeric_limits<double>::max();
   for ( ; cIt != mData.constEnd(); ++cIt )
   {
-    int value = cIt->value;
+    const double value = cIt->value;
     currentMaxValue = std::max( value, currentMaxValue );
   }
-  int nextValue = std::max( 0, currentMaxValue + 1 );
+  double nextValue = std::max( 0.0, currentMaxValue + 1 );
 
   beginInsertRows( QModelIndex(), row, row + count - 1 );
   for ( int i = row; i < row + count; ++i, ++nextValue )
@@ -809,8 +811,10 @@ bool QgsPalettedRendererModel::dropMimeData( const QMimeData *data, Qt::DropActi
   QVector<int> rows;
   while ( !stream.atEnd() )
   {
-    int r;
+    int r = -1;
     stream >> r;
+    if ( r < 0 || r >= mData.count() )
+      return false;
     rows.append( r );
   }
 
@@ -818,7 +822,7 @@ bool QgsPalettedRendererModel::dropMimeData( const QMimeData *data, Qt::DropActi
   for ( int i = 0; i < rows.count(); ++i )
     newData << mData.at( rows.at( i ) );
 
-  if ( row < 0 )
+  if ( row < 0 || row > mData.count() )
     row = mData.count();
 
   beginInsertRows( QModelIndex(), row, row + rows.count() - 1 );

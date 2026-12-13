@@ -106,12 +106,18 @@ Json::Value RsFusionMethodOperator::run(const Json::Value& params,
     fusionParams.redIdx = getInt(params, "redIdx", 0);
     fusionParams.greenIdx = getInt(params, "greenIdx", 1);
     fusionParams.blueIdx = getInt(params, "blueIdx", 2);
-    if (params.isMember("msWeights") && params["msWeights"].isArray()) {
+    if (params.isMember("msWeights") && !params["msWeights"].isNull()) {
+        if (!params["msWeights"].isArray()) {
+            throw RSOperatorError(ErrorCode::TypeMismatch,
+                                  "msWeights must be an array of numbers");
+        }
         for (Json::ArrayIndex i = 0; i < params["msWeights"].size(); ++i) {
-            if (params["msWeights"][i].isNumeric()) {
-                fusionParams.msWeights.append(
-                    static_cast<float>(params["msWeights"][i].asDouble()));
+            if (!params["msWeights"][i].isNumeric()) {
+                throw RSOperatorError(ErrorCode::TypeMismatch,
+                                      "msWeights must be an array of numbers");
             }
+            fusionParams.msWeights.append(
+                static_cast<float>(params["msWeights"][i].asDouble()));
         }
     }
 
@@ -133,11 +139,11 @@ Json::Value RsFusionMethodOperator::run(const Json::Value& params,
     result["method"] = methodName();
 
     GdalDatasetWrapper outDs;
-    if (outDs.open(QString::fromStdString(outputPath))) {
-        result["bands"] = outDs.bandCount();
-    } else {
-        result["bands"] = 0;
+    if (!outDs.open(QString::fromStdString(outputPath))) {
+        throw RSOperatorError(ErrorCode::GdalError,
+                              "Image fusion output cannot be reopened after writing: " + outputPath);
     }
+    result["bands"] = outDs.bandCount();
     return result;
 }
 

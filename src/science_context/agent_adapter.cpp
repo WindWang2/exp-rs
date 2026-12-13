@@ -7,6 +7,7 @@
 #include "recipes/recipe_registry.h"
 #include "scientific_state/asset_state_json.h"
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -180,9 +181,9 @@ Json::Value scientificContext( const Json::Value &argsIn )
     req.constraints.autonomyLevel = safeString( args, "autonomy_level", "L2" );
     req.constraints.offline = safeBool( args, "offline", false );
     if ( args.isMember( "max_bytes" ) && args["max_bytes"].isInt() )
-        req.budget.maxBytes = args["max_bytes"].asInt();
+        req.budget.maxBytes = std::max( 0, args["max_bytes"].asInt() );
     if ( args.isMember( "max_recipes" ) && args["max_recipes"].isInt() )
-        req.budget.maxRecipes = args["max_recipes"].asInt();
+        req.budget.maxRecipes = std::max( 0, args["max_recipes"].asInt() );
     req.useCache = safeBool( args, "use_cache", true );
 
     auto result = sharedBroker().synthesize( req );
@@ -220,8 +221,18 @@ Json::Value scientificCapabilities( const Json::Value &argsIn )
     else if ( args.isMember( "observed_state" ) )
         q.observedState = args["observed_state"];
     q.constraints.autonomyLevel = safeString( args, "autonomy_level", "L2" );
-    q.limit = safeInt( args, "limit", 8 );
+    const int requestedLimit = safeInt( args, "limit", 8 );
+    // Route once without the presentation cap so truncation is measured, not
+    // hard-coded. Positive limits are applied below; non-positive limits keep
+    // routeCapabilities' existing uncapped semantics.
+    q.limit = 0;
     auto routed = routeCapabilities( q );
+    bool capabilitiesTruncated = false;
+    if ( requestedLimit > 0 && static_cast<int>( routed.entries.size() ) > requestedLimit )
+    {
+        routed.entries.resize( static_cast<std::size_t>( requestedLimit ) );
+        capabilitiesTruncated = true;
+    }
     Json::Value out( Json::objectValue );
     out["intent"] = routed.intent;
     out["intent_status"] = routed.intentStatus;
@@ -249,7 +260,7 @@ Json::Value scientificCapabilities( const Json::Value &argsIn )
     for ( const auto &qtext : routed.openQuestions )
         qs.append( qtext );
     out["open_questions"] = qs;
-    out["truncated"] = false;
+    out["truncated"] = capabilitiesTruncated;
     out["counts"] = Json::objectValue;
     out["counts"]["capabilities"] = static_cast<int>( routed.entries.size() );
     Json::Value sources( Json::objectValue );

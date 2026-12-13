@@ -342,7 +342,7 @@ TEST_CASE( "Gradient scaling: partial neighbours keep the one-sided gradient", "
     REQUIRE( slopeOut[1 * W + 1] == Approx( expected ).margin( 0.1f ) );
 }
 
-TEST_CASE( "TerrainAnalysis: rectangular grid 64-bit index safety", "[terrain]" )
+TEST_CASE( "TerrainAnalysis: rectangular grid row-major indexing", "[terrain]" )
 {
     const int W = 50, H = 20;
     std::vector<float> dem( static_cast<size_t>( W ) * H, 100.0f );

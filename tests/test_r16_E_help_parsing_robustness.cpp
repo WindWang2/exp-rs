@@ -58,9 +58,10 @@ loadContent( const QByteArray &bytes, const char *name = "content.json" )
     return HelpContentStore::loadFromDirectory( dir.path() );
 }
 
-/// Bounded-wall-clock guard: the lambda must finish within the budget or the
-/// case fails (a pathological re-parse or regex backtrack shows up as a hang
-/// here rather than a stuck CI job).
+/// Bounded-duration assertion: the lambda is timed after it returns. This is
+/// a regression budget for pathologically slow parsing, not a pre-emptive
+/// hang killer; a truly non-terminating implementation still hangs and is
+/// visible as a stuck test rather than being misreported as a clean pass.
 template <typename F>
 auto withinMs( int budgetMs, F &&fn ) -> decltype( fn() )
 {
@@ -148,7 +149,7 @@ TEST_CASE( "loaders tolerate invalid UTF-8 bytes without crashing",
     // the entry stays loadable with replacement characters.
     const auto result = withinMs( 5000, [&] {
         return loadContent(
-            "[{\"id\":\"concept.bad_utf8\",\"title\":\"\xFF\xFE\x80ab\",\"summary\":\"s\"}]" );
+            "[{\"id\":\"concept.bad_utf8\",\"title\":\"\xFF\xFE\x80" "ab\",\"summary\":\"s\"}]" );
     } );
     CHECK( result.errors.isEmpty() );
     REQUIRE( result.registry.count() == 1 );

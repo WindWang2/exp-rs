@@ -93,6 +93,11 @@ bool HelpRegistry::registerAlias( const QString &aliasId, const QString &targetI
         return fail( QStringLiteral( "alias collides with descriptor: %1" ).arg( aliasId ) );
     if ( m_aliases.contains( aliasId ) )
         return fail( QStringLiteral( "duplicate alias: %1" ).arg( aliasId ) );
+    if ( m_aliases.contains( targetId ) )
+        return fail( QStringLiteral( "alias target must be a descriptor, not another alias: %1" ).arg( targetId ) );
+    for ( auto it = m_aliases.constBegin(); it != m_aliases.constEnd(); ++it )
+        if ( it.value() == aliasId )
+            return fail( QStringLiteral( "alias id is already the target of another alias: %1" ).arg( aliasId ) );
 
     m_aliases.insert( aliasId, targetId );
     m_revision = nextRevision();
@@ -168,8 +173,11 @@ QStringList HelpRegistry::validateReferences() const
         if ( !d.supersededBy.isEmpty() && d.deprecated )
             checkTarget( d.id, d.supersededBy );
     }
-    for ( auto it = m_aliases.constBegin(); it != m_aliases.constEnd(); ++it )
+    for ( auto it = m_aliases.constBegin(); it != m_aliases.constEnd(); ++it ) {
         checkTarget( it.key(), it.value() );
+        if ( m_aliases.contains( it.value() ) )
+            problems << QStringLiteral( "%1: alias target '%2' is itself an alias" ).arg( it.key(), it.value() );
+    }
     problems.sort();
     return problems;
 }

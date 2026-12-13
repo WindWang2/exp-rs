@@ -81,7 +81,12 @@ void MeasureTool::canvasPressEvent( QgsMapMouseEvent *e )
 
     if ( e->button() == Qt::LeftButton )
     {
-        QgsPointXY point = e->mapPoint();
+        // The rubber band carries committed points plus at most one trailing
+        // cursor point. Remove that temporary vertex before committing so it
+        // cannot become a real vertex or reorder the committed polyline.
+        if ( mRubberBand->numberOfVertices() > mPoints.size() )
+            mRubberBand->removeLastPoint( 0, false );
+        const QgsPointXY point = e->mapPoint();
         mPoints.append( point );
         mRubberBand->addPoint( point, true );
     }
@@ -116,6 +121,11 @@ void MeasureTool::canvasReleaseEvent( QgsMapMouseEvent *e )
 
 void MeasureTool::canvasDoubleClickEvent( QgsMapMouseEvent *e )
 {
+    // Qt dispatches a second press before the double-click. That press is
+    // part of the finishing gesture, not a request for another vertex; when
+    // it duplicated the previous committed point, drop it before measuring.
+    if ( mPoints.size() >= 2 && mPoints.constLast() == mPoints.at( mPoints.size() - 2 ) )
+        mPoints.removeLast();
     Q_UNUSED( e );
     finishMeasurement();
 }

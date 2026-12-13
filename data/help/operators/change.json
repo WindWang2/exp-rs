@@ -64,12 +64,12 @@
       },
       {
         "name": "thresholdMethod",
-        "meaning": "阈值策略：manual（手动阈值）、statistical（均值+k·σ）、percentile（百分位）、otsu（自动最大化类间方差）。",
+        "meaning": "阈值策略：manual（手动固定阈值）、statistical（均值+k·σ）、percentile（百分位）、otsu（自动最大化类间方差）。",
         "recommended": "无先验时用 otsu 或 statistical 起步，再按目视/样本微调。"
       },
       {
         "name": "threshold",
-        "meaning": "固定阈值（fixed 模式）。"
+        "meaning": "固定阈值（thresholdMethod=manual 时生效）。"
       },
       {
         "name": "statisticalK",

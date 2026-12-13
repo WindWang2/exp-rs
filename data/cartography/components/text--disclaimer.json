@@ -13,7 +13,7 @@
   },
   "defaults": {
     "font": {
-      "color": "token:colors.text_secondary"
+      "color": "#595959"
     }
   },
   "layout_constraints": {

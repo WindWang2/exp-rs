@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QPointer>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSizePolicy>
@@ -292,27 +293,35 @@ QToolButton *RibbonController::addCommandButton( GroupHost &group,
   // One-way projection: enabled/checked/text follow the registry action
   // (which itself follows the SelectionContext). Disabled buttons explain
   // themselves through the registry's unavailability reason.
-  auto syncFromAction = [btn, action, this ] {
-    btn->setText( action->text() );
-    btn->setIcon( action->icon() );
-    btn->setEnabled( action->isEnabled() );
-    btn->setChecked( action->isChecked() );
+  const QPointer<QToolButton> weakBtn( btn );
+  auto syncFromAction = [weakBtn, action, this] {
+    QToolButton *button = weakBtn;
+    if ( !button )
+      return;
+    button->setText( action->text() );
+    button->setIcon( action->icon() );
+    button->setEnabled( action->isEnabled() );
+    button->setChecked( action->isChecked() );
     QString tip = action->toolTip();
     const QString reason = m_window->commandRegistry()->unavailabilityReason( action->objectName().mid( 4 ) );
     if ( !action->isEnabled() && !reason.isEmpty() )
       tip += QStringLiteral( "\n⚠ %1" ).arg( reason );
-    btn->setToolTip( tip );
-    btn->setStatusTip( tip );
+    button->setToolTip( tip );
+    button->setStatusTip( tip );
     // F20 accessibility: the disabled reason must not live in the tooltip
     // alone — expose it as the button's accessible description too.
-    btn->setAccessibleDescription(
+    button->setAccessibleDescription(
         action->isEnabled() ? QString() : reason );
   };
   syncFromAction();
-  connect( action, &QAction::changed, btn, syncFromAction );
-  connect( btn, &QToolButton::clicked, btn, [action] {
-    if ( action->isEnabled() )
-      action->trigger();
+  // The controller is the lifetime context: using the button as receiver left
+  // these lambdas callable after the controller (or registry action) had gone
+  // away if chrome teardown order changed. QPointer guards the other endpoint.
+  connect( action, &QAction::changed, this, syncFromAction );
+  const QPointer<QAction> weakAction( action );
+  connect( btn, &QToolButton::clicked, this, [weakAction] {
+    if ( weakAction && weakAction->isEnabled() )
+      weakAction->trigger();
   } );
 
   return btn;
@@ -786,6 +795,7 @@ QWidget *RibbonController::createRibbonBar()
   auto *tabGroup = new QButtonGroup( bar );
   tabGroup->setExclusive( true );
 
+  QPushButton *mapTabButton = nullptr;
   auto addTab = [&]( const QString &title, QWidget *page, const QString &tip = QString() ) -> QPushButton * {
     auto *tabBtn = new QPushButton( title, tabRow );
     polishTabButton( tabBtn );
@@ -1010,7 +1020,7 @@ QWidget *RibbonController::createRibbonBar()
     auto look = addGroup( pl, tr( "Appearance" ) );
     addCommandButton( look, QStringLiteral( "layer.properties" ) );
 
-    addTab( tr( "Map" ), pageW, tr( "Map - View Navigation, Layer Management and Identify Tools" ) )->setChecked( true );
+    mapTabButton = addTab( tr( "Map" ), pageW, tr( "Map - View Navigation, Layer Management and Identify Tools" ) );
   }
 
   // ── 数据 ───────────────────────────────────────────────────────────────
@@ -1325,12 +1335,15 @@ QWidget *RibbonController::createRibbonBar()
   root->addWidget( tabRow );
   root->addWidget( stack );
 
-  // Tab order: 0工程 1编辑 2矢量编辑 3地图 …
-  // Default: 地图 — ArcGIS Pro opens on Map
-  constexpr int kMapTab = 3;
-  stack->setCurrentIndex( kMapTab );
-  if ( QAbstractButton *b = tabGroup->button( kMapTab ) )
-    b->setChecked( true );
+  // Default: Map — ArcGIS Pro opens on the map page. Resolve the index from
+  // the button created above rather than coupling this selection to the
+  // insertion order of every other ribbon tab.
+  const int mapTabIndex = mapTabButton ? tabGroup->id( mapTabButton ) : -1;
+  if ( mapTabIndex >= 0 )
+  {
+    stack->setCurrentIndex( mapTabIndex );
+    mapTabButton->setChecked( true );
+  }
 
   wireBandComboSignals();
   syncBandCombos();

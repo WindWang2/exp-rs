@@ -116,6 +116,16 @@ void QgsAttributesFormBaseView::addIndicator( QgsAttributesFormItem *item, QgsAt
 {
   if ( !mIndicators[item].contains( indicator ) )
   {
+    if ( mIndicators.value( item ).isEmpty() )
+    {
+      // The hash is keyed by raw item pointers, but items are destroyed when
+      // the model repopulates. Drop the entry when that happens so no dangling
+      // key can be re-matched by a later item recycled at the same address.
+      // The indicators themselves are owned by their provider, not this hash.
+      connect( item, &QObject::destroyed, this, [this, item] {
+        mIndicators.remove( item );
+      } );
+    }
     mIndicators[item].append( indicator );
     connect( indicator, &QgsAttributesFormTreeViewIndicator::changed, this, [this] {
       update();
@@ -455,7 +465,6 @@ void QgsAttributesFormLayoutView::onItemDoubleClicked( const QModelIndex &index 
       expressionWidgetBox->layout()->setContentsMargins( 0, 0, 0, 0 );
       expressionWidgetBox->layout()->addWidget( expressionWidget );
       expressionWidgetBox->layout()->addWidget( addFieldButton );
-      expressionWidgetBox->layout()->addWidget( editExpressionButton );
       expressionWidgetBox->layout()->addWidget( editExpressionButton );
       layout->addWidget( qmlCodeBox );
       layout->addWidget( qmlCode );

@@ -216,9 +216,12 @@ void QgsElevationMap::applyHillshading( QImage &img, bool multiDirectional, doub
     pixelValues[4] = decodeElevation( elevPtr[colRowToIndex( 0, rowC )] );
     pixelValues[7] = decodeElevation( elevPtr[colRowToIndex( 0, rowD )] );
 
-    pixelValues[2] = decodeElevation( elevPtr[colRowToIndex( 1, rowU )] );
-    pixelValues[5] = decodeElevation( elevPtr[colRowToIndex( 1, rowC )] );
-    pixelValues[8] = decodeElevation( elevPtr[colRowToIndex( 1, rowD )] );
+    // a 1-pixel wide image has no column 1 — clamp like the in-loop colR
+    // logic does instead of reading out of bounds
+    const int col1 = std::min( 1, imgWidth - 1 );
+    pixelValues[2] = decodeElevation( elevPtr[colRowToIndex( col1, rowU )] );
+    pixelValues[5] = decodeElevation( elevPtr[colRowToIndex( col1, rowC )] );
+    pixelValues[8] = decodeElevation( elevPtr[colRowToIndex( col1, rowD )] );
 
 
     for ( int colC = 0; colC < imgWidth; ++colC )

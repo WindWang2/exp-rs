@@ -27,7 +27,6 @@
 #define DEFAULT_SIMPLEFILL_BORDERWIDTH Qgis::DEFAULT_LINE_WIDTH
 #define DEFAULT_SIMPLEFILL_JOINSTYLE Qt::BevelJoin
 
-#define INF 1E20
 
 #include <QPen>
 #include <QBrush>

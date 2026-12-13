@@ -33,37 +33,45 @@ if not "%RC%"=="0" (
   exit /b %RC%
 )
 rem classroom-safety 13.0: the verify pass used to be gated on an exact string
-rem match against one spelling, so an explicit `--out data\samples` (documented
-rem and accepted by the generator) silently skipped verification. Normalize
-rem both spellings to the directory they name before deciding.
+rem match against one spelling, so an explicit quoted --out silently skipped
+rem verification. Strip token quotes, canonicalize the directory and compare
+rem it with the bundle default before deciding; the final message must state
+rem what actually happened.
 set "GEN_OUT="
+set "NEXT_IS_OUT="
 for %%A in (%GEN_ARGS%) do (
-  if "%%A"=="--out" set "NEXT_IS_OUT=1"
+  if "%%~A"=="--out" set "NEXT_IS_OUT=1"
   if defined NEXT_IS_OUT (
-    if not "%%A"=="--out" (
-      set "GEN_OUT=%%A"
+    if not "%%~A"=="--out" (
+      set "GEN_OUT=%%~A"
       set "NEXT_IS_OUT="
     )
   )
-  set "CURRENT=%%A"
+  set "CURRENT=%%~A"
   if defined CURRENT (
-    for /f "tokens=1,2 delims==" %%K in ("%%A") do (
-      if "%%K"=="--out" set "GEN_OUT=%%L"
+    for /f "tokens=1,2 delims==" %%K in ("%%~A") do (
+      if "%%~K"=="--out" set "GEN_OUT=%%~L"
     )
   )
 )
-if not defined GEN_OUT goto :done
-if /i not "%GEN_OUT%"=="data\samples" if /i not "%GEN_OUT%"=="data/samples" goto :done
+if not defined GEN_OUT set "GEN_OUT=data\samples"
+set "GEN_OUT_ABS="
+for %%I in ("%GEN_OUT%") do set "GEN_OUT_ABS=%%~fI"
+if defined GEN_OUT_ABS if "%GEN_OUT_ABS:~-1%"=="\" set "GEN_OUT_ABS=%GEN_OUT_ABS:~0,-1%"
+set "VERIFY_STATUS=not run (output directory is not the bundle default)"
+if not defined GEN_OUT_ABS goto :verify_decided
+if /i not "%GEN_OUT_ABS%"=="%BUNDLE%\data\samples" goto :verify_decided
 echo Verifying generated samples against the manifest ...
-bin\sicnu_generate_samples.exe --verify "--out=data\samples"
+bin\sicnu_generate_samples.exe --verify "--out=%GEN_OUT_ABS%"
 set "RC=%errorlevel%"
 if not "%RC%"=="0" (
   echo VERIFY FAILED ^(exit %RC%^) - the sample directory is not intact.
   call :Pause
   exit /b %RC%
 )
-:done
-echo Done. Sample data is in place and verified.
+set "VERIFY_STATUS=verified"
+:verify_decided
+echo Done. Sample data is in place; verify status: %VERIFY_STATUS%.
 call :Pause
 exit /b %RC%
 

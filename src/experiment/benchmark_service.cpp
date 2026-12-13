@@ -65,8 +65,12 @@ Result<void> BenchmarkService::hydrateFromStore( qint64 definitionLimit, qint64 
             {
                 m_resultIndex.insert( result.resultId(), m_results.size() );
                 m_results.append( result );
+                // The hydration budget counts NEW cache admissions. Rows
+                // already cached are refresh writes only; charging them again
+                // made a repeat hydrate starve later benchmark ids even though
+                // no additional result entered the cache.
+                --remaining;
             }
-            --remaining;
         }
     }
     return ResultT::success();
@@ -159,6 +163,15 @@ Result<BenchmarkResult> BenchmarkService::run( const BenchmarkRunRequest &reques
 
 Result<void> BenchmarkService::recordResult( const BenchmarkResult &result )
 {
+    // The persistent record is authoritative. Publish it BEFORE mutating the
+    // cache: if the store refuses the write, the in-memory view must not
+    // advertise a result that was never persisted.
+    if ( m_store && m_store->isOpen() )
+    {
+        const auto written = m_store->saveBenchmarkResult( result );
+        if ( !written )
+            return written;
+    }
     if ( m_resultIndex.contains( result.resultId() ) )
     {
         m_results[m_resultIndex.value( result.resultId() )] = result;
@@ -168,8 +181,6 @@ Result<void> BenchmarkService::recordResult( const BenchmarkResult &result )
         m_resultIndex.insert( result.resultId(), m_results.size() );
         m_results.append( result );
     }
-    if ( m_store && m_store->isOpen() )
-        return m_store->saveBenchmarkResult( result );
     return Result<void>::success();
 }
 

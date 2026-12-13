@@ -846,8 +846,9 @@ bool QgsAttributeTableModel::setData( const QModelIndex &index, const QVariant &
   if ( !index.isValid() || index.column() >= mFieldCount || role != Qt::EditRole || !mLayer->isEditable() )
     return false;
 
-  mRowStylesMap.remove( mFeat.id() );
-  mConstraintStylesMap.remove( mFeat.id() );
+  const QgsFeatureId fid = rowToId( index.row() );
+  mRowStylesMap.remove( fid );
+  mConstraintStylesMap.remove( fid );
 
   if ( !mLayer->isModified() )
     return false;
@@ -883,6 +884,13 @@ void QgsAttributeTableModel::bulkEditCommandStarted()
 void QgsAttributeTableModel::bulkEditCommandEnded()
 {
   mBulkEditCommandRunning = false;
+  if ( !mLayer || !mLayerCache )
+  {
+    mAttributeValueChanges.clear();
+    mInsertedRowsChanges.clear();
+    return;
+  }
+
   // Full model update if the changed rows are more than half the total rows
   // or if their count is > layer cache size
 
@@ -915,7 +923,7 @@ void QgsAttributeTableModel::bulkEditCommandEnded()
   // Remove added rows on rollback
   if ( mIsCleaningUpAfterRollback )
   {
-    for ( const int fid : std::as_const( mInsertedRowsChanges ) )
+    for ( const QgsFeatureId fid : std::as_const( mInsertedRowsChanges ) )
     {
       const int row( idToRow( fid ) );
       if ( row < 0 )
@@ -931,27 +939,31 @@ void QgsAttributeTableModel::bulkEditCommandEnded()
   {
     // Invalidates the cache (there is no API for doing this directly)
     emit mLayer->dataChanged();
-    emit dataChanged( createIndex( 0, 0 ), createIndex( rowCount() - 1, columnCount() - 1 ) );
+    if ( rowCount() > 0 && columnCount() > 0 )
+      emit dataChanged( index( 0, 0 ), index( rowCount() - 1, columnCount() - 1 ) );
   }
   else
   {
     int minRow = rowCount();
     int minCol = columnCount();
-    int maxRow = 0;
-    int maxCol = 0;
+    int maxRow = -1;
+    int maxCol = -1;
     const auto keys = mAttributeValueChanges.keys();
     for ( const auto &key : keys )
     {
       attributeValueChanged( key.first, key.second, mAttributeValueChanges.value( key ) );
       const int row( idToRow( key.first ) );
       const int col( fieldCol( key.second ) );
+      if ( row < 0 || col < 0 )
+        continue;
       minRow = std::min<int>( row, minRow );
       minCol = std::min<int>( col, minCol );
       maxRow = std::max<int>( row, maxRow );
       maxCol = std::max<int>( col, maxCol );
     }
 
-    emit dataChanged( createIndex( minRow, minCol ), createIndex( maxRow, maxCol ) );
+    if ( maxRow >= 0 && maxCol >= 0 && minRow <= maxRow && minCol <= maxCol )
+      emit dataChanged( index( minRow, minCol ), index( maxRow, maxCol ) );
   }
   mAttributeValueChanges.clear();
 }

@@ -210,6 +210,7 @@ TEST_CASE( "a forged teacher claim cannot escalate under an exam ceiling", "[aut
     forged["routed_tool"] = "harness:execute_plan";
     const Json::Value envelope = labAsk( forged );
     REQUIRE_FALSE( envelope.get( "success", true ).asBool() );
+    REQUIRE( errorCodeOf( envelope ) == error_codes::kTeachingRefusal );
 
     // A credentialed teacher still hits the exam ceiling at the gate.
     Json::Value credentialed( Json::objectValue );

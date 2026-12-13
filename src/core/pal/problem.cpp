@@ -219,12 +219,11 @@ void Problem::init_sol_falp()
 
   if ( mDisplayAll )
   {
-    LabelPosition *retainedLabel = nullptr;
-
     for ( std::size_t i = 0; i < mFeatureCount; i++ ) // forearch hidden feature
     {
       if ( mSol.activeLabelIds[i] == -1 )
       {
+        LabelPosition *retainedLabel = nullptr;
         int nbOverlap = std::numeric_limits<int>::max();
         const int firstCandidateIdForFeature = mFirstCandidateIndexForFeature[i];
         const int totalCandidatesForFeature = mCandidateCountForFeature[i];
@@ -248,9 +247,11 @@ void Problem::init_sol_falp()
             nbOverlap = lp->getNumOverlaps();
           }
         }
-        mSol.activeLabelIds[i] = retainedLabel->getId();
-
-        retainedLabel->insertIntoIndex( mActiveCandidatesIndex, pal );
+        if ( retainedLabel )
+        {
+          mSol.activeLabelIds[i] = retainedLabel->getId();
+          retainedLabel->insertIntoIndex( mActiveCandidatesIndex, pal );
+        }
       }
     }
   }

@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include <QCoreApplication>
+#include <QTemporaryDir>
 
 #include "processing/algorithms/sar/sar_calibration.h"
 #include "processing/algorithms/sar/sar_metadata.h"
@@ -13,10 +14,15 @@
 #include "processing/algorithms/sar/sar_terrain.h"
 #include "processing/algorithms/sar/sar_terrain_geometry.h"
 #include "processing/algorithms/sar/sar_texture.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
+#include "processing/gdal/gdal_multiband_block_stream.h"
 
+#include <array>
 #include <cmath>
 #include <limits>
 #include <vector>
+
+#include <gdal_priv.h>
 
 using Catch::Approx;
 using namespace sicnu::sar;
@@ -313,13 +319,6 @@ TEST_CASE( "Antenna look azimuth derives from flight heading + side, and"
 // the product (test_sar_kernels pins the pure-function value class; the
 // raster kernel must fail closed on the (0°, 90°) physical domain, the
 // same refusal sar_terrain_geometry applies to every incidence angle).
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include "processing/gdal/gdal_multiband_block_stream.h"
-
-#include <QTemporaryDir>
-
-#include <array>
-#include <gdal_priv.h>
 
 namespace
 {

@@ -294,8 +294,25 @@ TEST_CASE( "asset contexts carry typed facts with stale detection", "[harness][c
 
     SECTION( "re-recording the same path replaces the record and unstales it" )
     {
+        // First make the originally recorded observation genuinely stale;
+        // otherwise the final stale=false assertion is vacuous.
+        {
+            QFile file( path );
+            REQUIRE( file.open( QIODevice::Append ) );
+            REQUIRE( file.write( "append", 6 ) == 6 );
+        }
+        bool sawStale = false;
+        for ( const Json::Value &record : ledger.assetContexts() )
+            if ( record["path"].asString() == rasterPath )
+                sawStale = sawStale || record["stale"].asBool();
+        REQUIRE( sawStale );
+
+        QFileInfo changedInfo( path );
+        const QString changedKey = path + QStringLiteral( "|f" ) + QString::number( changedInfo.size() ) +
+                                   QStringLiteral( "|" ) +
+                                   QString::number( changedInfo.lastModified().toMSecsSinceEpoch() );
         summary["band_count"] = 3;
-        ledger.recordAssetContext( path, entity, key, summary );
+        ledger.recordAssetContext( path, entity, changedKey, summary );
         int hits = 0;
         for ( const Json::Value &record : ledger.assetContexts() )
         {

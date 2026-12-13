@@ -188,14 +188,18 @@ TensorBlob TensorBlob::fromMat( const cv::Mat &mat )
     }
     TensorBlob blob;
     blob.dtype = dtype;
-    // 2-D multi-channel Mats carry their channels OUTSIDE size.p ({rows, cols}
-    // only) while total()*elemSize() includes them — the blob would then hold
-    // rows*cols*C values under a {rows, cols} shape and fail isValid() with a
-    // misleading "shape/bytes mismatch". Append the channel axis so the shape
-    // describes the buffer (ND Mat headers already fold channels into the
-    // last dim). The copy order below is HWC-interleaved, which is exactly
-    // what appending C as the innermost axis declares.
-    if ( mat.dims == 2 && mat.channels() > 1 )
+    // Multi-channel Mats carry their channels OUTSIDE size.p (a 2-D Mat's
+    // {rows, cols} — but equally a CV_MAKETYPE(depth, C) ND header, whose
+    // channels() is NOT folded into the last dim) while total()*elemSize()
+    // includes them — the blob would then hold rows*cols*C values under a
+    // channel-less shape and fail isValid() with a misleading "shape/bytes
+    // mismatch" (or worse, validate when the sizes accidentally multiply
+    // out). Append the channel axis whenever the TYPE is multi-channel, for
+    // every dimensionality: the copy order below is channel-innermost
+    // interleaved, which is exactly what appending C as the innermost axis
+    // declares. (ND Mats built by folding channels into an explicit final
+    // dim are single-channel typed, so they correctly skip this branch.)
+    if ( mat.channels() > 1 )
     {
         blob.shape.assign( mat.size.p, mat.size.p + mat.dims );
         blob.shape.push_back( mat.channels() );

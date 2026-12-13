@@ -42,10 +42,10 @@
 
 using namespace Qt::StringLiterals;
 
-QgsRuleBasedRenderer::Rule::Rule( QgsSymbol *symbol, int scaleMinDenom, int scaleMaxDenom, const QString &filterExp, const QString &label, const QString &description, bool elseRule )
+QgsRuleBasedRenderer::Rule::Rule( QgsSymbol *symbol, int maximumScale, int minimumScale, const QString &filterExp, const QString &label, const QString &description, bool elseRule )
   : mSymbol( symbol )
-  , mMaximumScale( scaleMinDenom )
-  , mMinimumScale( scaleMaxDenom )
+  , mMaximumScale( maximumScale )
+  , mMinimumScale( minimumScale )
   , mFilterExp( filterExp )
   , mLabel( label )
   , mDescription( description )
@@ -1371,7 +1371,7 @@ void QgsRuleBasedRenderer::refineRuleCategories( QgsRuleBasedRenderer::Rule *ini
       value = QgsExpression::quotedString( cat.value().toString() );
     const QString filter = u"%1 %2 %3"_s.arg( attr, QgsVariantUtils::isNull( cat.value() ) ? u"IS"_s : u"="_s, value );
     const QString label = !cat.label().isEmpty() ? cat.label() : cat.value().isValid() ? value : QString();
-    initialRule->appendChild( new Rule( cat.symbol()->clone(), 0, 0, filter, label ) );
+    initialRule->appendChild( new Rule( cat.symbol() ? cat.symbol()->clone() : nullptr, 0, 0, filter, label ) );
   }
 }
 
@@ -1401,7 +1401,7 @@ void QgsRuleBasedRenderer::refineRuleRanges( QgsRuleBasedRenderer::Rule *initial
     QString filter = u"%1 %2 %3 AND %1 <= %4"_s.arg( attr, firstRange ? u">="_s : u">"_s, QString::number( rng.lowerValue(), 'f', 4 ), QString::number( rng.upperValue(), 'f', 4 ) );
     firstRange = false;
     QString label = rng.label().isEmpty() ? filter : rng.label();
-    initialRule->appendChild( new Rule( rng.symbol()->clone(), 0, 0, filter, label ) );
+    initialRule->appendChild( new Rule( rng.symbol() ? rng.symbol()->clone() : nullptr, 0, 0, filter, label ) );
   }
 }
 
@@ -1660,6 +1660,8 @@ QgsRuleBasedRenderer *QgsRuleBasedRenderer::convertFromRenderer( const QgsFeatur
   else if ( renderer->type() == "embeddedSymbol"_L1 && layer )
   {
     const QgsEmbeddedSymbolRenderer *embeddedRenderer = dynamic_cast<const QgsEmbeddedSymbolRenderer *>( renderer );
+    if ( !embeddedRenderer )
+      return nullptr;
 
     auto rootrule = std::make_unique< QgsRuleBasedRenderer::Rule >( nullptr );
 
@@ -1683,7 +1685,8 @@ QgsRuleBasedRenderer *QgsRuleBasedRenderer::convertFromRenderer( const QgsFeatur
     auto rule = std::make_unique< QgsRuleBasedRenderer::Rule >( nullptr );
     rule->setFilterExpression( u"ELSE"_s );
     rule->setLabel( QObject::tr( "All other features" ) );
-    rule->setSymbol( embeddedRenderer->defaultSymbol()->clone() );
+    const QgsSymbol *defaultSymbol = embeddedRenderer->defaultSymbol();
+    rule->setSymbol( defaultSymbol ? defaultSymbol->clone() : nullptr );
     rootrule->appendChild( rule.release() );
 
     r = std::make_unique< QgsRuleBasedRenderer >( rootrule.release() );

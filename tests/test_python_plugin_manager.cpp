@@ -34,7 +34,6 @@
 #include <QMenuBar>
 #include <QDir>
 #include <QFileInfo>
-#include <QDir>
 #include <QMap>
 #include <QTemporaryDir>
 

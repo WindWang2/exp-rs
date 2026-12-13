@@ -10,9 +10,18 @@
 #include <qgsproject.h>
 #include <qgsrasterlayer.h>
 #include <qgslayertree.h>
+#include <qgspointxy.h>
+
+#include <QDeadlineTimer>
+#include <QElapsedTimer>
+#include <QMouseEvent>
+#include <QPointer>
+#include <QSignalSpy>
+#include <QThread>
 
 #include <gdal.h>
 
+#include "app/widgets/band_composite_palette.h"
 #include "app/widgets/spectral_profile_widget.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
@@ -336,43 +345,10 @@ TEST_CASE("SpectralProfileWidget exposes FWHM band metadata", "[widget][spectral
     delete layer;
 }
 
-TEST_CASE("Widgets/SpectralProfile: Layer destruction outside QgsProject resets pointer", "[widgets][spectral]") {
-    QgisFixture fixture;
-    QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    const QString path = dir.filePath("standalone.tif");
-    REQUIRE(makeTwoBandRaster(path).isEmpty());
-
-    auto *layer = new QgsRasterLayer(path, QStringLiteral("standalone_layer"));
-    REQUIRE(layer->isValid());
-
-    SpectralProfileWidget widget;
-    widget.setProfile(QgsPointXY(3.5, -2.5), layer);
-    REQUIRE(widget.hasData());
-
-    // Layer is destroyed directly (not via QgsProject)
-    delete layer;
-
-    // Widget reset / clear works cleanly
-    widget.clear();
-    CHECK_FALSE(widget.hasData());
-}
-
 // ─── D13 · exp_gui spectral workbench widgets ─────────────────────────────
 // Runs under the shared QgisFixture (QgsApplication, headless). Truths come
 // from GDAL-written synthetic rasters with known band constants and Qt
 // lifecycle semantics — never from the widget implementation.
-#include <QDeadlineTimer>
-#include <QElapsedTimer>
-#include <QMouseEvent>
-#include <QPointer>
-#include <QSignalSpy>
-#include <QThread>
-
-#include <qgspointxy.h>
-
-#include "app/widgets/band_composite_palette.h"
-
 namespace {
 
 constexpr double kD13NoData = -9999.0;

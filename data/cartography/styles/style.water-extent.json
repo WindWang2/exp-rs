@@ -10,6 +10,16 @@
   "flood"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "optical",
+   "sar"
+  ],
+  "value_domain": {
+   "min": 0,
+   "max": 1
+  }
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,
@@ -20,7 +30,7 @@
      "min": 0,
      "max": 0.5,
      "label": "dry",
-     "color": "token:colors.background"
+     "color": "#00ffffff"
     },
     {
      "min": 0.5,

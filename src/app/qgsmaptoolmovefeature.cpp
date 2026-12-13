@@ -285,6 +285,9 @@ void QgsMapToolMoveFeature::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
         {
           emit messageEmitted( childrenInfoMsg, Qgis::MessageLevel::Info );
         }
+        deleteRubberband();
+        mSnapIndicator->setMatch( QgsPointLocator::Match() );
+        cadDockWidget()->clear();
         break;
     }
 

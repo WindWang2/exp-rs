@@ -1353,6 +1353,15 @@ TEST_CASE( "M8: a declared map frame CRS satisfies the report CRS obligation",
   for ( const auto &issueEntry : report["issues"] )
     REQUIRE( issueEntry["code"].asString() != "MAP_MISSING_CRS_NOTE" );
 
+  // Negative control: the same report document without the frame CRS must
+  // fire the rule (the source note carries no CRS/EPSG wording).
+  spec["map_frames"][0].removeMember( "crs" );
+  const Json::Value missingReport = preflightMapSpec( spec );
+  bool sawMissingCrs = false;
+  for ( const auto &issueEntry : missingReport["issues"] )
+    sawMissingCrs = sawMissingCrs || issueEntry["code"].asString() == "MAP_MISSING_CRS_NOTE";
+  REQUIRE( sawMissingCrs );
+
   // Bad crs shape is structural.
   spec["map_frames"][0]["crs"] = 4326;
   bool flagged = false;
@@ -1810,11 +1819,6 @@ TEST_CASE( "Review: the overlay deadlock fallback merges per-element and the "
   // and the repaired document must pass validateMapSpec (a nested array
   // would be rejected).
   Json::Value spec = makeMapSpec( "review-overlay-merge", Json::Value() );
-  Json::Value full( Json::arrayValue );
-  full.append( 0.0 );
-  full.append( 0.0 );
-  full.append( 420.0 );
-  full.append( 297.0 );
   Json::Value mapA = item( "map-a", 0, 0, 420, 297 );
   mapA["extent"] = [] {
     Json::Value e( Json::arrayValue );

@@ -203,7 +203,6 @@ class GUI_EXPORT QgsAttributeTableView : public QgsTableView
     void recreateActionWidgets();
 
   private:
-    void updateActionImage( QWidget *widget );
     QWidget *createActionWidget( QgsFeatureId fid );
 
     void selectRow( int row, bool anchor );

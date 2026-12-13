@@ -88,6 +88,7 @@ bool QgsMapLayerServerPropertiesWidget::save()
   }
 
   // Metadata URL
+  const QList<QgsMapLayerServerProperties::MetadataUrl> previousMetaUrls = mServerProperties->metadataUrls();
   QList<QgsMapLayerServerProperties::MetadataUrl> metaUrls;
   for ( int row = 0; row < mMetadataUrlModel->rowCount(); row++ )
   {
@@ -97,9 +98,9 @@ bool QgsMapLayerServerPropertiesWidget::save()
     metaUrl.format = mMetadataUrlModel->item( row, 2 )->text();
     metaUrls.append( metaUrl );
 
-    // TODO has not necessary changed
-    hasChanged = true;
   }
+  if ( metaUrls != previousMetaUrls )
+    hasChanged = true;
   mServerProperties->setMetadataUrls( metaUrls );
 
   return hasChanged;
@@ -113,8 +114,11 @@ void QgsMapLayerServerPropertiesWidget::sync()
   // WMS Name as layer short name
   mLayerShortNameLineEdit->setText( mServerProperties->shortName() );
   // WMS Name validator
-  QValidator *shortNameValidator = new QRegularExpressionValidator( QgsApplication::shortNameRegularExpression(), this );
-  mLayerShortNameLineEdit->setValidator( shortNameValidator );
+  if ( !mLayerShortNameLineEdit->validator() )
+  {
+    QValidator *shortNameValidator = new QRegularExpressionValidator( QgsApplication::shortNameRegularExpression(), mLayerShortNameLineEdit );
+    mLayerShortNameLineEdit->setValidator( shortNameValidator );
+  }
 
   //layer title and abstract
   mLayerTitleLineEdit->setText( mServerProperties->title() );

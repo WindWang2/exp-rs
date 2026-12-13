@@ -18,6 +18,8 @@
 #include "qgsadvanceddigitizingdockwidget.h"
 #include "qgsmapcanvas.h"
 
+#include <cmath>
+
 #include <QPainter>
 
 QgsAdvancedDigitizingCanvasItem::QgsAdvancedDigitizingCanvasItem( QgsMapCanvas *canvas, QgsAdvancedDigitizingDockWidget *cadDockWidget )
@@ -328,7 +330,7 @@ void QgsAdvancedDigitizingCanvasItem::paint( QPainter *painter )
     painter->setPen( mLockedPen );
 
     double coordinateExtension = mAdvancedDigitizingDockWidget->softLockX();
-    if ( coordinateExtension != std::numeric_limits<double>::quiet_NaN() )
+    if ( !std::isnan( coordinateExtension ) )
     {
       const QgsPointXY point( coordinateExtension, mapPoly[0].y() );
       const QPointF rotation( std::sin( -canvasRotationRad ), std::cos( -canvasRotationRad ) );
@@ -336,7 +338,7 @@ void QgsAdvancedDigitizingCanvasItem::paint( QPainter *painter )
     }
 
     coordinateExtension = mAdvancedDigitizingDockWidget->softLockY();
-    if ( coordinateExtension != std::numeric_limits<double>::quiet_NaN() )
+    if ( !std::isnan( coordinateExtension ) )
     {
       const QgsPointXY point( mapPoly[0].x(), coordinateExtension );
       const QPointF rotation( std::cos( -canvasRotationRad ), -std::sin( -canvasRotationRad ) );

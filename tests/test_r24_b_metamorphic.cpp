@@ -163,7 +163,9 @@ TEST_CASE( "a valid tail batch survives trailing all-NoData tiles "
             continue;
           }
           const double t = ( x + y ) / 160.0;
-          row[x] = band == 1 ? float( 1.0 - t ) : ( band == 2 ? float( t ) : float( t * 0.5 ) );
+          row[x] = x >= 48
+                       ? ( band == 1 ? 0.2f : ( band == 2 ? 0.1f : 0.7f ) )
+                       : ( band == 1 ? float( 1.0 - t ) : ( band == 2 ? float( t ) : float( t * 0.5 ) ) );
         }
         REQUIRE( ds->GetRasterBand( band )
                      ->RasterIO( GF_Write, 0, y, 97, 1, row.data(), 97, 1, GDT_Float32, 0,
@@ -298,8 +300,9 @@ TEST_CASE( "classification labels are invariant under tile size, feathering "
   const std::vector<std::uint16_t> &reference = outputs["16-0-"];
   REQUIRE( reference.size() == 96u * 64u );
   // Sanity: the reference is not constant (regions really differ).
-  CHECK( *std::min_element( reference.begin(), reference.end() )
-         != *std::max_element( reference.begin(), reference.end() ) );
+  CHECK( std::find( reference.begin(), reference.end(), 0 ) != reference.end() );
+  CHECK( std::find( reference.begin(), reference.end(), 1 ) != reference.end() );
+  CHECK( std::find( reference.begin(), reference.end(), 2 ) != reference.end() );
   for ( const auto &[ key, labels ] : outputs )
   {
     INFO( "variant " << key );

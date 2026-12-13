@@ -131,15 +131,20 @@ TEST_CASE( "pack serde is strict and round-trips", "[verify][packs][E]" )
 
 TEST_CASE( "parsePack bounds hostile JSON depth", "[verify][packs][E]" )
 {
-    // A 20k-deep nesting bomb inside a pack document: the bounded CharReader
+    // A 500-deep nesting bomb inside a pack document: the bounded CharReader
     // refuses it as a typed parse error instead of exhausting the stack.
+    // The payload is well-formed (every '[' is closed), well inside jsoncpp's
+    // default 1000-frame stack — so only the explicit stackLimit = 128 budget
+    // can produce this error. Deleting or raising that budget turns the parse
+    // into a success or a non-depth failure and this case goes red.
     const std::string bomb = "{\"schema\":\"sicnu.verification.pack/1\",\"packId\":\"p\","
-                             "\"specs\":" + std::string( 20000, '[' );
+                             "\"specs\":" + std::string( 500, '[' ) + std::string( 500, ']' ) + "}";
     VerifierPack parsed;
     std::string error;
     std::vector<std::string> validationErrors;
     REQUIRE_FALSE( parsePack( bomb, parsed, error, validationErrors ) );
     REQUIRE( error.find( "invalid JSON" ) != std::string::npos );
+    REQUIRE( error.find( "stackLimit" ) != std::string::npos );
 }
 
 TEST_CASE( "parsePack separates schema rejection from structural rejection",

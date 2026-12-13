@@ -101,6 +101,17 @@ Json::Value RsSegmentStatsOperator::run(const Json::Value& params, RSOperatorCon
         throw RSOperatorError(ErrorCode::InvalidInputData,
                               "Input and labels must have the same dimensions");
     }
+    const auto inputGt = img.geoTransform();
+    const auto labelGt = lab.geoTransform();
+    for (int k = 0; k < 6; ++k) {
+        const double scale = std::max(1.0, std::fabs(inputGt[k]));
+        if (std::fabs(labelGt[k] - inputGt[k]) > 1e-9 * scale)
+            throw RSOperatorError(ErrorCode::InvalidInputData,
+                                  "Input and labels must have the same geotransform");
+    }
+    if (img.projection() != lab.projection())
+        throw RSOperatorError(ErrorCode::InvalidInputData,
+                              "Input and labels must have the same CRS");
 
     const int width = img.width();
     const int height = img.height();

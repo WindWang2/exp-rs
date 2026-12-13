@@ -11,8 +11,9 @@ namespace sicnu::operators::rs {
  * rs:mosaic — mosaic multiple co-registered single-band rasters into one.
  *
  * Inputs must share CRS and roughly compatible pixel size. Band 1 of each
- * input is read as float and merged via streaming window merge (first-valid
- * wins, with CRS/pixel-size/rotation guards and sentinel gap-fill). The
+ * input is read as float and merged via streaming window merge (last-valid
+ * wins: later inputs overwrite earlier valid pixels, with CRS/pixel-size/
+ * rotation guards and sentinel gap-fill). The
  * standalone Mosaic::merge kernel in processing/algorithms/mosaic.cpp is a
  * legacy in-memory reference used by the panel path; the production rs:mosaic
  * operator implements its own tiled window loop.
@@ -29,8 +30,8 @@ public:
     std::string description() const override {
         return "Mosaic multiple rasters (band 1) into a single GeoTIFF covering their union extent.";
     }
-    /// Published with the Platform 11.0 determinism census: FirstWins overlap
-    /// is deterministic in the declared input order; replay byte-identical
+    /// Published with the Platform 11.0 determinism census: last-valid-wins
+    /// overlap is deterministic in the declared input order; replay byte-identical
     /// (test_contract_determinism_11, disjoint-tile order invariance in
     /// test_verification_metamorphic_11).
     std::string determinismGrade() const override { return "bit-exact"; }

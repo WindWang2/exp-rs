@@ -48,8 +48,10 @@ QString geometryTypeLabel( Qgis::GeometryType type )
 
 /// Resolves a target (workspace entity id, asset id, canonical path, or
 /// display name) to a project layer. Null when unresolved.
-QgsMapLayer *resolveLayer( const QString &target )
+QgsMapLayer *resolveLayer( const QString &target, bool *ambiguous = nullptr )
 {
+  if ( ambiguous )
+    *ambiguous = false;
   if ( target.isEmpty() || !QgsProject::instance() )
     return nullptr;
   // 1. Workspace entity id → natural key (layer uuid).
@@ -64,14 +66,26 @@ QgsMapLayer *resolveLayer( const QString &target )
   // 2. Direct layer uuid.
   if ( QgsMapLayer *layer = QgsProject::instance()->mapLayer( target ) )
     return layer;
-  // 3. Display name.
+  // 3. Display name. Names are not unique: collecting all matches prevents
+  // a duplicate display name from silently selecting the first layer.
+  QgsMapLayer *displayMatch = nullptr;
+  int displayMatches = 0;
   for ( auto it = QgsProject::instance()->mapLayers().constBegin();
         it != QgsProject::instance()->mapLayers().constEnd(); ++it )
   {
     if ( it.value() && it.value()->name() == target )
-      return it.value();
+    {
+      displayMatch = it.value();
+      ++displayMatches;
+    }
   }
-  return nullptr;
+  if ( displayMatches > 1 )
+  {
+    if ( ambiguous )
+      *ambiguous = true;
+    return nullptr;
+  }
+  return displayMatch;
 }
 
 /// Resolves a target to a catalog asset snapshot via AgentServices.
@@ -246,11 +260,14 @@ class LayerSummaryTool final : public SpatialTool
             layers.append( l );
           }
           out["layers"] = layers;
+          if ( static_cast<int>( vector->layers.size() ) > 16 )
+            out["layers_truncated"] = true;
         }
         return SpatialToolResult::ok( out );
       }
 
-      if ( QgsMapLayer *layer = resolveLayer( target ) )
+      bool ambiguousLayerName = false;
+      if ( QgsMapLayer *layer = resolveLayer( target, &ambiguousLayerName ) )
       {
         out["resolved"] = "layer";
         out["entity_id"] =
@@ -298,6 +315,9 @@ class LayerSummaryTool final : public SpatialTool
         return SpatialToolResult::ok( out );
       }
 
+      if ( ambiguousLayerName )
+        return SpatialToolResult::failure( "Ambiguous layer display name: " + target.toStdString(),
+                                           "ENTITY_AMBIGUOUS", "validation", false );
       return SpatialToolResult::failure( "Cannot resolve target: " + target.toStdString(),
                                          "NOT_FOUND", "validation", false );
     }

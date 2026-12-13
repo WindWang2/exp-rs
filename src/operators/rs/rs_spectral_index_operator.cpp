@@ -14,13 +14,6 @@
 #include "processing/algorithms/spectral_indices.h"
 #include "processing/algorithms/math_utils.h"
 
-namespace SpectralIndices {
-bool evi(const float *nir, const float *red, const float *blue, float *out, size_t count, bool isScaled);
-bool savi(const float *nir, const float *red, float *out, size_t count, bool isScaled);
-bool msavi(const float *nir, const float *red, float *out, size_t count, bool isScaled);
-bool evi2(const float *nir, const float *red, float *out, size_t count, bool isScaled);
-bool bai(const float *red, const float *nir, float *out, size_t count, bool isScaled);
-}
 #include "processing/algorithms/temporal/temporal_band_roles.h"
 #include "processing/contracts/scientific_contracts.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
@@ -100,6 +93,9 @@ Json::Value RsSpectralIndexOperator::schema() const {
     props["scale"] = makeNumberParam("scale",
         "multiplicative scale that maps stored pixels to unit reflectance, e.g. 0.0001 for Landsat Collection 2 DN");
     props["scale"].removeMember("default");
+    props["offset"] = makeNumberParam("offset",
+        "additive offset in stored-value space; physical = (stored - offset) * scale / unit-reflectance normalization");
+    props["offset"].removeMember("default");
 
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeRasterParam("output", "Output raster path");
@@ -484,7 +480,6 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
     // domain ONCE from a bounded decimated whole-raster probe over the
     // participating bands (#801 — never per tile).
     if (indexNeedsScale && !hasDeclaredScale) {
-        const double probeOffset = readDeclaredOffset(ds, nirBand);
         double observedMaxAbs = 0.0;
         int probeBands[3] = { nirBand, redBand, 0 };
         int probeBandCount = 2;
@@ -530,7 +525,7 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
                         // (stored - offset) — an offset-bearing DN scene
                         // otherwise looks brighter than its reflectance and
                         // the probe picks the wrong domain.
-                        const float vv = v - static_cast<float>(probeOffset);
+                        const float vv = v - static_cast<float>(readDeclaredOffset(ds, probeBands[b]));
                         if (vv > 0.0f)
                             observedMaxAbs = std::max(observedMaxAbs,
                                                       static_cast<double>(vv));
@@ -636,7 +631,13 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
             for (size_t i = 0; i < count; ++i) {
                 if (std::isfinite(buf[i]))
                     buf[i] = normalizeOne(buf[i]);
+                else
+                    buf[i] = std::numeric_limits<float>::quiet_NaN();
             }
+        } else {
+            for (size_t i = 0; i < count; ++i)
+                if (!std::isfinite(buf[i]))
+                    buf[i] = std::numeric_limits<float>::quiet_NaN();
         }
     };
 
@@ -685,11 +686,22 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
     } else if (params.isMember("after") && params["after"].isString()) {
         canonicalParams["postfire"] = params["after"].asString();
     }
+    if (indexName == "DNBR") {
+        // Identity/resume keys must use the bands that will actually be read.
+        // With a separate post-fire raster, omitted postNir/postSwir2 resolve
+        // to the primary NIR/SWIR2 band numbers; recording the raw zero would
+        // make identical requests look different and different requests collide.
+        const bool separatePostfire = canonicalParams.isMember("postfire");
+        canonicalParams["postNir"] = params.isMember("postNir")
+            ? getInt(params, "postNir", separatePostfire ? nirBand : 0)
+            : (separatePostfire ? nirBand : 0);
+        canonicalParams["postSwir2"] = params.isMember("postSwir2")
+            ? getInt(params, "postSwir2", separatePostfire ? swir2Band : 0)
+            : (separatePostfire ? swir2Band : 0);
+    }
     // Tolerant typed reads (R10-A/PR-8): schema_validator accepts numeric
     // strings for Integer ports — a bare asInt() on those throws jsoncpp
     // LogicError through the parameter contract (#1447 pattern).
-    if (params.isMember("postNir")) canonicalParams["postNir"] = getInt(params, "postNir", 0);
-    if (params.isMember("postSwir2")) canonicalParams["postSwir2"] = getInt(params, "postSwir2", 0);
 
     // Input revision token (R29-T02 WP03): the identity chain covers the
     // input PATH + parameters, but not the input's CONTENT — a same-path

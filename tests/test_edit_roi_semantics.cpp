@@ -60,7 +60,10 @@ struct RoiFixture
 
 // 20×20, two Float32 bands, metric geotransform {100000, 10, 0, 3000000, 0, -10}.
 // Band 1 value at (row, col) = 20*row + col, except an optional NoData block
-// (rows 2..4, cols 4..9) set to 255 with nodata=255. Band 2 = 1000 + band1.
+// (rows 2..4, cols 4..9) set to 255 with nodata=255. Band 2 = 1000 + band1,
+// and the same optional fixture gives band 2 a DISJOINT NoData block
+// (rows 5..6, cols 4..9, sentinel 1255) so multi-band statistics must use the
+// exact intersection mask rather than a per-band minimum-count proxy.
 QString makeRoiRaster( const QString &path, bool withNodataBlock )
 {
     ensureGdalInit();
@@ -85,11 +88,20 @@ QString makeRoiRaster( const QString &path, bool withNodataBlock )
             for ( int x = 0; x < 20; ++x )
                 band[static_cast<size_t>( y * 20 + x )] =
                   static_cast<float>( ( b == 0 ? 0 : 1000 ) + y * 20 + x );
-        if ( b == 0 && withNodataBlock )
+        if ( withNodataBlock )
         {
-            for ( int y = 2; y <= 4; ++y )
-                for ( int x = 4; x <= 9; ++x )
-                    band[static_cast<size_t>( y * 20 + x )] = 255.0f;
+            if ( b == 0 )
+            {
+                for ( int y = 2; y <= 4; ++y )
+                    for ( int x = 4; x <= 9; ++x )
+                        band[static_cast<size_t>( y * 20 + x )] = 255.0f;
+            }
+            else
+            {
+                for ( int y = 5; y <= 6; ++y )
+                    for ( int x = 4; x <= 9; ++x )
+                        band[static_cast<size_t>( y * 20 + x )] = 1255.0f;
+            }
         }
         if ( GDALRasterIO( GDALGetRasterBand( ds, b + 1 ), GF_Write, 0, 0, 20, 20,
                            band.data(), 20, 20, GDT_Float32, 0, 0 ) != CE_None )
@@ -99,6 +111,8 @@ QString makeRoiRaster( const QString &path, bool withNodataBlock )
         }
         if ( b == 0 && withNodataBlock )
             GDALSetRasterNoDataValue( GDALGetRasterBand( ds, 1 ), 255.0 );
+        if ( b == 1 && withNodataBlock )
+            GDALSetRasterNoDataValue( GDALGetRasterBand( ds, 2 ), 1255.0 );
     }
     GDALClose( ds );
     return {};
@@ -182,17 +196,24 @@ TEST_CASE( "NoData pixels are excluded from validPixelCount but pixelCount cover
     QgsRasterLayer layer( path, QStringLiteral( "nodata" ), QStringLiteral( "gdal" ) );
     REQUIRE( layer.isValid() );
 
+    // Request BOTH bands explicitly. Band 1 masks rows 2..4 (18 px) and
+    // band 2 masks the disjoint rows 5..6 (12 px), all inside the 42-px ROI:
+    //   exact band-intersection valid count = 42 - 30 = 12
+    // while a per-band minimum proxy would report min(42-18, 42-12) = 24,
+    // so the two implementations are now observably different.
     const RsRoiStatsResult result = RsRoiSemantics::bandStatsPreview(
-      &layer, standardRoi(), layer.crs(), {} );
+      &layer, standardRoi(), layer.crs(), {}, RsRoiSemantics::kDefaultMaxPixels,
+      QVector<int>{ 1, 2 } );
     REQUIRE( result.ok );
-    // Hand-known: the NoData block (rows 2..4 × cols 4..9 = 18 px) sits
-    // inside the 42-px ROI.
     CHECK( result.pixelCount == 42 );
-    CHECK( result.validPixelCount == 42 - 18 );
-    // Band 1 min excludes the 255 sentinel (next value in grid is 20*5+4=104
-    // after the nodata rows... rows 2..4 masked; smallest remaining is 20*5+4).
+    CHECK( result.validPixelCount == 12 );
+    REQUIRE( result.bands.size() == 2 );
+    // Band 1 min excludes the 255 sentinel (smallest remaining is 20*5+4=104).
     CHECK( result.bands[0].min == 104.0 );
     CHECK( result.bands[0].max == 20.0 * 8 + 9 );
+    // Band 2's own 1255 sentinel is excluded from its statistics too.
+    CHECK( result.bands[1].min == 1000.0 + ( 20.0 * 2 + 4 ) );
+    CHECK( result.bands[1].max == 1000.0 + ( 20.0 * 8 + 9 ) );
 }
 
 TEST_CASE( "CRS transform of the ROI is applied and fail-closed",

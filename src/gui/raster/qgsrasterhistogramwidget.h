@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgsrasterrendererwidget.h
+                         qgsrasterhistogramwidget.h
                          ---------------------------
     begin                : July 2012
     copyright            : (C) 2012 by Etienne Tourigny

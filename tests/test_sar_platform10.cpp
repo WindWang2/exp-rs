@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -270,11 +271,58 @@ TEST_CASE( "rs:sar_polsar_decompose refuses detected and undeclared inputs",
     REQUIRE( threw );
 
     // Complex input without any channel declaration → POLARIZATION_MISMATCH.
+    // The band parameters must be ABSENT here: when hhBand/hvBand/vvBand are
+    // given the operator takes the explicit-parameter path and never even
+    // consults the declaration metadata, so the mismatch error cannot fire.
+    // (The previous version of this test also carried a duplicate-band
+    // misconfiguration — hh=vv=1 — and accepted either of two error strings,
+    // so neither path was actually pinned.)
     const QString undeclared = tmp.filePath( "undeclared.tif" );
-    REQUIRE( writeComplex( undeclared, 8, 8, 2, []( int, int, int ) { return cfloat( 1, 0 ); } ) );
-    params["input"] = undeclared.toStdString();
-    params["hvBand"] = 2;
+    // Three valid complex bands remove every band-count/type confound: the
+    // ONLY thing wrong with this input is the absent polarization declaration.
+    REQUIRE( writeComplex( undeclared, 8, 8, 3, []( int, int, int ) { return cfloat( 1, 0 ); } ) );
+    Json::Value undeclaredParams( Json::objectValue );
+    undeclaredParams["input"] = undeclared.toStdString();
+    undeclaredParams["output"] = tmp.filePath( "out2.tif" ).toStdString();
+    undeclaredParams["decomposition"] = "pauli";
     threw = false;
+    try
+    {
+        runOperator( "rs:sar_polsar_decompose", undeclaredParams );
+    }
+    catch ( const RSOperatorError &e )
+    {
+        threw = true;
+        REQUIRE( std::string( e.what() ).find( "POLARIZATION_MISMATCH" )
+                 != std::string::npos );
+    }
+    REQUIRE( threw );
+}
+
+TEST_CASE( "rs:sar_polsar_decompose refuses duplicate explicit channel bands",
+           "[sar][polsar][refusal]" )
+{
+    const AppInit app;
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+
+    // A valid three-band complex input with a proper declaration: the ONLY
+    // defect below is the explicit mapping hh=vv=1. That keeps the duplicate
+    // oracle independent of both the detected-input and undeclared-input
+    // refusal paths.
+    const QString input = tmp.filePath( "fullpol.tif" );
+    REQUIRE( writeComplex( input, 8, 8, 3, []( int, int, int ) { return cfloat( 1, 0 ); } ) );
+    REQUIRE( declareChannels( input, QStringLiteral( "HH;HV;VV" ) ) );
+
+    Json::Value params( Json::objectValue );
+    params["input"] = input.toStdString();
+    params["output"] = tmp.filePath( "duplicate_out.tif" ).toStdString();
+    params["decomposition"] = "pauli";
+    params["hhBand"] = 1;
+    params["hvBand"] = 2;
+    params["vvBand"] = 1;
+
+    bool threw = false;
     try
     {
         runOperator( "rs:sar_polsar_decompose", params );
@@ -282,13 +330,12 @@ TEST_CASE( "rs:sar_polsar_decompose refuses detected and undeclared inputs",
     catch ( const RSOperatorError &e )
     {
         threw = true;
-        // hh=1, hv=2, vv=1 duplicates band 1 → the duplicate check fires.
-        REQUIRE( ( std::string( e.what() ).find( "COMPLEX_BANDS_REQUIRED" )
-                       != std::string::npos
-                   || std::string( e.what() ).find( "POLARIZATION_MISMATCH" )
-                          != std::string::npos ) );
+        const std::string message = e.what();
+        REQUIRE( message.find( "COMPLEX_BANDS_REQUIRED" ) != std::string::npos );
+        REQUIRE( message.find( "mapped twice" ) != std::string::npos );
     }
     REQUIRE( threw );
+    REQUIRE_FALSE( QFile::exists( tmp.filePath( "duplicate_out.tif" ) ) );
 }
 
 // ---------------------------------------------------------------------------

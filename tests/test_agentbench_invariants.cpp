@@ -299,6 +299,12 @@ TEST_CASE( "budget_within consumes replay violations", "[agentbench][invariants]
 	violation.code = "agentbench.budget_exceeded";
 	overBudget.violations.push_back( violation );
 	CHECK( soleResult( evalOne( makeInvariant( "i", InvariantKind::BudgetWithin, params ), baseTrace(), overBudget ) ).passed == false );
+
+	ReplayValidation nonBudget;
+	ReplayViolation unrelated;
+	unrelated.code = "agentbench.step_mismatch";
+	nonBudget.violations.push_back( unrelated );
+	CHECK( soleResult( evalOne( makeInvariant( "i", InvariantKind::BudgetWithin, params ), baseTrace(), nonBudget ) ).passed );
 }
 
 TEST_CASE( "every invariant result echoes id, severity and dimension", "[agentbench][invariants]" )

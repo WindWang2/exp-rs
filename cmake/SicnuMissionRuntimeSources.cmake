@@ -1,6 +1,18 @@
 # Shared mission-runtime source list (#1186 item 21).
 # Included by mission-runtime-gate/CMakeLists.txt and tests/CMakeLists.txt.
 
+if(NOT DEFINED SICNU_MISSION_SRC_ROOT OR "${SICNU_MISSION_SRC_ROOT}" STREQUAL "")
+  message(FATAL_ERROR
+    "SicnuMissionRuntimeSources.cmake requires SICNU_MISSION_SRC_ROOT "
+    "to name the repository source root before inclusion")
+endif()
+get_filename_component(SICNU_MISSION_SRC_ROOT "${SICNU_MISSION_SRC_ROOT}" ABSOLUTE)
+if(NOT EXISTS "${SICNU_MISSION_SRC_ROOT}/src/app/workbench/mission_stage.cpp")
+  message(FATAL_ERROR
+    "SICNU_MISSION_SRC_ROOT does not name the repository source root: "
+    "${SICNU_MISSION_SRC_ROOT}")
+endif()
+
 set(SICNU_MISSION_RUNTIME_SOURCES_FULL
   ${SICNU_MISSION_SRC_ROOT}/src/app/workbench/mission_stage.cpp
   ${SICNU_MISSION_SRC_ROOT}/src/app/workbench/mission_projection.cpp

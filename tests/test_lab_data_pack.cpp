@@ -20,13 +20,20 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <cstdlib>
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -39,6 +46,15 @@ using sicnu::labpack::PackVerifier;
 namespace
 {
 
+int testProcessId()
+{
+#ifdef _WIN32
+  return ::_getpid();
+#else
+  return static_cast<int>( ::getpid() );
+#endif
+}
+
 /// RAII temp directory (Qt-free twin of QTemporaryDir).
 struct TempDir
 {
@@ -47,10 +63,15 @@ struct TempDir
   {
     std::error_code ec;
     const fs::path base = fs::temp_directory_path( ec );
+    static std::atomic<unsigned long> counter{ 0 };
     for ( int attempt = 0; attempt < 64 && path.empty(); ++attempt )
     {
-      const fs::path candidate =
-        base / ( "lab_pack_test_" + std::to_string( ::rand() ) + std::to_string( attempt ) );
+      const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+      const fs::path candidate = base / ( "lab_pack_test_" + std::to_string( testProcessId() ) + "_" +
+                                          std::to_string( stamp ) + "_" +
+                                          std::to_string( counter.fetch_add( 1, std::memory_order_relaxed ) ) +
+                                          "_" + std::to_string( attempt ) );
+      ec.clear();
       if ( fs::create_directories( candidate, ec ) )
         path = candidate;
     }
@@ -90,6 +111,13 @@ void writeFile( const fs::path &root, const std::string &relative, const std::st
   REQUIRE( out.is_open() );
   out.write( bytes.data(), static_cast<std::streamsize>( bytes.size() ) );
   REQUIRE( out.good() );
+}
+
+std::string readFileBytes( const fs::path &path )
+{
+  std::ifstream in( path, std::ios::binary );
+  REQUIRE( in.is_open() );
+  return std::string( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
 }
 
 /// Builds a minimal valid pack JSON string around @p inputEntries.
@@ -370,12 +398,19 @@ TEST_CASE( "lab pack: unicode paths verify and verification never writes",
   const PackLoadResult loaded = PackVerifier::load( dir.path / "u.pack.json" );
   REQUIRE( loaded.ok );
 
-  // Snapshot the directory tree before/after: verify must not write anything.
+  // Snapshot both the entry count and the bytes of the two inputs: verify
+  // must neither create files nor rewrite the pack/fixture in place.
   const std::size_t before = treeEntryCount( dir.path );
+  const fs::path packPath = dir.path / "u.pack.json";
+  const fs::path fixturePath = dir.path / sicnu::labpack::pathFromUtf8( "\xe6\x95\xb0\xe6\x8d\xae/\xe5\xae\x9e\xe9\xaa\x8c.tif" );
+  const std::string packBefore = readFileBytes( packPath );
+  const std::string fixtureBefore = readFileBytes( fixturePath );
   const PackVerification verification = PackVerifier::verify( loaded.pack, dir.path );
   const std::size_t after = treeEntryCount( dir.path );
   REQUIRE( verification.overall == "verified" );
   REQUIRE( before == after );
+  REQUIRE( readFileBytes( packPath ) == packBefore );
+  REQUIRE( readFileBytes( fixturePath ) == fixtureBefore );
 }
 
 TEST_CASE( "lab pack: loadPacksFromDir sorts by name and reports problems",
@@ -569,7 +604,9 @@ TEST_CASE( "pack manifests are in sync with gen_lab_packs.py (zero diff)",
   // only after #1335 revived this target).
   const std::string root = sourceRoot();
   REQUIRE( fs::exists( sicnu::labpack::pathFromUtf8( root + "/scripts/gen_lab_packs.py" ) ) );
-  const std::string sink = "\"${TMPDIR:-/tmp}/lab_pack_gen_check_stdout.txt\"";
+  const TempDir sinkDir;
+  const std::string sinkPath = sicnu::labpack::utf8FromPath( sinkDir.path / "lab_pack_gen_check_stdout.txt" );
+  const std::string sink = "\"" + sinkPath + "\"";
   // Harness-pinned interpreter first (TEST_INFRA.md #730): the CTest env pins
   // PYTHONHOME/PYTHONPATH to the build's Python_EXECUTABLE and exports it as
   // SICNU_PYTHON_EXECUTABLE. Spawning a different python off PATH under that
@@ -590,18 +627,23 @@ TEST_CASE( "pack manifests are in sync with gen_lab_packs.py (zero diff)",
   bool started = false;
   for ( const std::string &python : candidates )
   {
-    const std::string probe = std::string( python ) + " --version > " + sink + " 2>&1";
+    const std::string quotedPython = "\"" + python + "\"";
+    const std::string probe = quotedPython + " --version > " + sink + " 2>&1";
     if ( std::system( probe.c_str() ) == 0 )
     {
       started = true;
       const std::string cmd =
-        "cd \"" + root + "\" && " + python + " scripts/gen_lab_packs.py --check > " + sink + " 2>&1";
+        "cd \"" + root + "\" && " + quotedPython + " scripts/gen_lab_packs.py --check > " + sink + " 2>&1";
       rc = std::system( cmd.c_str() );
       break;
     }
   }
   REQUIRE( started ); // no silent skips: a host without python cannot run this gate
   INFO( "gen_lab_packs --check exit: " << rc );
-  std::system( ( "tail -20 " + sink + " >&2" ).c_str() ); // diagnostics only, never the verdict
+  // Diagnostics only, never the verdict — portable C++ rather than POSIX tail.
+  std::ifstream output( sicnu::labpack::pathFromUtf8( sinkPath ) );
+  const std::string outputText( ( std::istreambuf_iterator<char>( output ) ),
+                                std::istreambuf_iterator<char>() );
+  INFO( "gen_lab_packs output tail: " << outputText.substr( outputText.size() > 2000 ? outputText.size() - 2000 : 0 ) );
   REQUIRE( rc == 0 );
 }

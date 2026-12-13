@@ -60,7 +60,8 @@ QString speckleMethodToString( SpeckleMethod method )
 SpeckleMethod speckleMethodFromString( const QString &token, bool *ok )
 {
   const QString t = token.trimmed().toLower();
-  *ok = true;
+  if ( ok )
+    *ok = true;
   if ( t == QLatin1String( "lee" ) )
     return SpeckleMethod::Lee;
   if ( t == QLatin1String( "enhanced_lee" ) || t == QLatin1String( "enhancedlee" ) )
@@ -75,7 +76,8 @@ SpeckleMethod speckleMethodFromString( const QString &token, bool *ok )
     return SpeckleMethod::RefinedLee;
   if ( t == QLatin1String( "multitemporal" ) )
     return SpeckleMethod::Multitemporal;
-  *ok = false;
+  if ( ok )
+    *ok = false;
   return SpeckleMethod::Lee;
 }
 

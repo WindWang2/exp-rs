@@ -97,7 +97,9 @@ void TemporalProfileWidget::refreshAxes()
 
 void TemporalProfileWidget::rebuildBackground()
 {
-    mBackground = QPixmap( size() );
+    const qreal dpr = devicePixelRatioF();
+    mBackground = QPixmap( size() * dpr );
+    mBackground.setDevicePixelRatio( dpr );
     mBackground.fill( palette().window().color() );
     QPainter painter( &mBackground );
     painter.setRenderHint( QPainter::Antialiasing );
@@ -220,7 +222,7 @@ void TemporalProfileWidget::setScrubberHoverDate( double tDays )
 
 void TemporalProfileWidget::paintEvent( QPaintEvent * )
 {
-    if ( mBackgroundDirty || mBackground.size() != size() )
+    if ( mBackgroundDirty || mBackground.deviceIndependentSize().toSize() != size() )
         rebuildBackground();
     QPainter painter( this );
     painter.drawPixmap( 0, 0, mBackground );

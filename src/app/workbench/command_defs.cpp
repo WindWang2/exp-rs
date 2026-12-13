@@ -16,7 +16,9 @@
 #include "dialogs/extract_band_dialog.h"
 
 #include <qgsmapcanvas.h>
+#include <qgsmaptoolpan.h>
 #include <qgsrasterlayer.h>
+#include "map_tools/measure_tool.h"
 
 #include <functional>
 
@@ -49,6 +51,15 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
 {
     if ( !registry || !window )
         return;
+
+    // Modal tool state is a canvas fact, not a selection-context fact: refresh
+    // projections whenever the canvas switches tools so checkedState stays
+    // visible even when the selection itself did not change.
+    if ( QgsMapCanvas *canvas = window->mapCanvas() )
+    {
+        QObject::connect( canvas, &QgsMapCanvas::mapToolSet, registry,
+                          [registry]( QgsMapTool *, QgsMapTool * ) { registry->refreshAll(); } );
+    }
 
     // ── 工程 Project ──────────────────────────────────────────────────
     {
@@ -228,6 +239,10 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
         // WP07 (R28-T04 A1): map tools are modal — checkable, so the ribbon
         // projects them as toggle buttons mirroring the toolbar group.
         d.checkable = true;
+        d.checkedState = [window]( const SelectionContextSnapshot & ) {
+            QgsMapCanvas *canvas = window->mapCanvas();
+            return canvas && qobject_cast<QgsMapToolPan *>( canvas->mapTool() ) != nullptr;
+        };
         d.handler = [window] { window->panMap(); };
         registry->registerCommand( d );
     }
@@ -245,6 +260,10 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
         d.explain = []( const SelectionContextSnapshot & ) {
             return QObject::tr( "Add a layer first — there is nothing to query on an empty map." );
         };
+        d.checkedState = [window]( const SelectionContextSnapshot & ) {
+            QgsMapCanvas *canvas = window->mapCanvas();
+            return canvas && qobject_cast<CustomIdentifyTool *>( canvas->mapTool() ) != nullptr;
+        };
         d.handler = [window] { window->identifyFeatures(); };
         registry->registerCommand( d );
     }
@@ -253,6 +272,11 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
                 "me_sure_dist", QObject::tr( "Map" ) );
         d.checkable = true; // WP07 (R28-T04 A1)
         d.shortcut = QKeySequence( QStringLiteral( "Ctrl+Shift+D" ) );
+        d.checkedState = [window]( const SelectionContextSnapshot & ) {
+            QgsMapCanvas *canvas = window->mapCanvas();
+            auto *tool = canvas ? qobject_cast<MeasureTool *>( canvas->mapTool() ) : nullptr;
+            return tool && tool->mode() == MeasureTool::Distance;
+        };
         d.handler = [window] { window->measureDistance(); };
         registry->registerCommand( d );
     }
@@ -261,6 +285,11 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
                 "me_sure_are_", QObject::tr( "Map" ) );
         d.checkable = true; // WP07 (R28-T04 A1)
         d.shortcut = QKeySequence( QStringLiteral( "Ctrl+Shift+A" ) );
+        d.checkedState = [window]( const SelectionContextSnapshot & ) {
+            QgsMapCanvas *canvas = window->mapCanvas();
+            auto *tool = canvas ? qobject_cast<MeasureTool *>( canvas->mapTool() ) : nullptr;
+            return tool && tool->mode() == MeasureTool::Area;
+        };
         d.handler = [window] { window->measureArea(); };
         registry->registerCommand( d );
     }
@@ -612,8 +641,9 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
         d.explain = [id = d.id]( const SelectionContextSnapshot &s ) { return ContextRules::unavailabilityReason( s, id ); };
         d.handler = [window] {
             ExtractBandDialog dlg( window );
-            if ( auto *rl = qobject_cast<QgsRasterLayer *>( window->mapCanvas()->currentLayer() ) )
-                dlg.setRasterLayer( rl );
+            if ( QgsMapCanvas *canvas = window->mapCanvas() )
+                if ( auto *rl = qobject_cast<QgsRasterLayer *>( canvas->currentLayer() ) )
+                    dlg.setRasterLayer( rl );
             dlg.exec();
         };
         registry->registerCommand( d );

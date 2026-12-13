@@ -80,7 +80,7 @@ struct SplitConfig
     double bufferDistance = 0.0; ///< spatial_buffer exclusion (CRS units)
     qint64 temporalWindowMs = 0; ///< spatiotemporal_block time window length
     QString regionKey;  ///< leave-one-region-out key field name (documentation)
-    QJsonObject extra;  ///< method-specific extras (validated per method)
+    QJsonObject extra;  ///< reserved; stored for forward compatibility and ignored by this engine
 
     QJsonObject toJson() const;
     static sicnu::data::Result<SplitConfig> fromJson( const QJsonObject &json );

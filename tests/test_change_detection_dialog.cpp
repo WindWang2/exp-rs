@@ -71,6 +71,18 @@ TEST_CASE( "ChangeDetectionDialog buildParams assembles the operator JSON", "[ch
   QgsRasterLayer *after = registerRaster( afterPath, QStringLiteral( "after" ) );
   REQUIRE( before != nullptr );
   REQUIRE( after != nullptr );
+  // RAII: a failing REQUIRE inside any section must not leak the layers into
+  // the project of the next test case.
+  struct ProjectLayerCleanup
+  {
+    QString firstId;
+    QString secondId;
+    ~ProjectLayerCleanup()
+    {
+      QgsProject::instance()->removeMapLayer( firstId );
+      QgsProject::instance()->removeMapLayer( secondId );
+    }
+  } layerCleanup{ before->id(), after->id() };
 
   ChangeDetectionDialog dialog;
   dialog.setRasterLayer( before );
@@ -118,6 +130,13 @@ TEST_CASE( "ChangeDetectionDialog buildParams assembles the operator JSON", "[ch
     const Json::Value params = dialog.buildParams();
     CHECK_FALSE( params.isMember( "makeMask" ) );
     CHECK( params["method"].asString() == "difference" );
+    // The four required operator inputs: a layer-selection or output-path
+    // wiring failure must not pass silently behind the mask/method checks.
+    CHECK( params["before"].asString() == beforePath.toStdString() );
+    CHECK( params["after"].asString() == afterPath.toStdString() );
+    CHECK( params["output"].asString() == dir.filePath( QStringLiteral( "change.tif" ) ).toStdString() );
+    CHECK( params["beforeBand"].asInt() == 1 );
+    CHECK( params["afterBand"].asInt() == 1 );
   }
 
   SECTION( "Mask checkbox surfaces the mask parameters with defaults" )

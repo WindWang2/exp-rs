@@ -94,7 +94,8 @@ QString syntheticProductRaster( const QTemporaryDir &dir, const QString &name )
     GDALRasterBandH b = GDALGetRasterBand( ds, band );
     std::vector<float> line( W, value );
     for ( int row = 0; row < H; ++row )
-      GDALRasterIO( b, GF_Write, 0, row, W, 1, line.data(), W, 1, GDT_Float32, 0, 0 );
+      REQUIRE( GDALRasterIO( b, GF_Write, 0, row, W, 1, line.data(), W, 1, GDT_Float32, 0, 0 )
+               == CE_None );
   }
   GDALClose( ds );
   return path;

@@ -397,7 +397,7 @@ void QgsColorRampShaderWidget::applyColorRamp()
       }
 
       double value = currentItem->data( ValueColumn, Qt::ItemDataRole::EditRole ).toDouble();
-      double position = ( value - min ) / ( max - min );
+      const double position = max == min ? 0.0 : ( value - min ) / ( max - min );
       whileBlocking( static_cast<QgsTreeWidgetItemObject *>( currentItem ) )->setData( ColorColumn, Qt::ItemDataRole::EditRole, ramp->color( position ) );
     }
 

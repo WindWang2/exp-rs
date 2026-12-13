@@ -641,21 +641,23 @@ std::map<std::string, ContractExemption> loadContractExemptions(
             error = "contract_exemptions.json exists but cannot be parsed";
         return out; // absent = no exemptions; malformed = loud error
     }
-    if ( !doc.isObject() || !doc["schema"].isString()
+    if ( !doc.isObject() || !doc.isMember( "schema" ) || !doc["schema"].isString()
          || doc["schema"].asString() != "exp.contract_exemptions.v1" )
     {
         error = "contract_exemptions.json: schema must be exp.contract_exemptions.v1";
         return out;
     }
-    if ( !doc["exemptions"].isArray() )
+    if ( !doc.isMember( "exemptions" ) || !doc["exemptions"].isArray() )
     {
-        error = "contract_exemptions.json: exemptions must be an array";
+        error = "contract_exemptions.json: exemptions array is required";
         return out;
     }
     for ( const Json::Value &entry : doc["exemptions"] )
     {
-        if ( !entry.isObject() || !entry["operatorId"].isString()
-             || !entry["reason"].isString() || !entry["evidence"].isString() )
+        if ( !entry.isObject() || !entry.isMember( "operatorId" )
+             || !entry["operatorId"].isString() || !entry.isMember( "reason" )
+             || !entry["reason"].isString() || !entry.isMember( "evidence" )
+             || !entry["evidence"].isString() )
         {
             error = "contract_exemptions.json: operatorId/reason/evidence must be strings";
             return out;

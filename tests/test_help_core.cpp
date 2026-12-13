@@ -27,6 +27,8 @@
 #include "sicnu_test_time_budget.h"
 #include <catch2/catch_approx.hpp>
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -106,6 +108,38 @@ class StubOperatorSource : public OperatorCatalogSource
         return { op };
     }
 };
+
+/// Locate the production Help Center source from the test binary location.
+/// The core help lane intentionally links QtCore only, so it cannot instantiate
+/// the widget; reading the exact emitted anchor pattern still ties this test to
+/// the production implementation rather than to a locally copied ideal URL.
+QString helpCenterDialogSource()
+{
+  // Catch2WithMain does not create a Qt application object, and
+  // applicationDirPath() is empty (with a Qt warning) without one.
+  if ( !QCoreApplication::instance() )
+  {
+    static int argc = 1;
+    static char appName[] = "test_help_core";
+    static char *argv[] = { appName, nullptr };
+    new QCoreApplication( argc, argv ); // process-lifetime Qt application object
+  }
+  QDir dir( QCoreApplication::applicationDirPath() );
+  for ( int i = 0; i < 8; ++i )
+  {
+    const QString candidate = dir.filePath( QStringLiteral( "src/app/help/help_center_dialog.cpp" ) );
+    if ( QFile::exists( candidate ) )
+    {
+      QFile file( candidate );
+      if ( file.open( QIODevice::ReadOnly ) )
+        return QString::fromUtf8( file.readAll() );
+      return QString();
+    }
+    if ( !dir.cdUp() )
+      break;
+  }
+  return QString();
+}
 
 } // namespace
 
@@ -466,6 +500,14 @@ TEST_CASE( "Diagnostic catalog resolves every family and preserves codes", "[hel
 
 TEST_CASE( "helpid links keep id case through QUrl (path, not host)", "[help][presenter]" )
 {
+  // The production Help Center must emit the path form. This source oracle is
+  // intentionally tied to the emitted anchor pattern: reverting to
+  // helpid://%1 (the case-destroying host form) fails here.
+  const QString source = helpCenterDialogSource();
+  REQUIRE_FALSE( source.isEmpty() );
+  CHECK( source.contains( QStringLiteral( "helpid:/%1" ) ) );
+  CHECK_FALSE( source.contains( QStringLiteral( "helpid://%1" ) ) );
+
   // QUrl lowercases the HOST (RFC 3986); ids must travel in the path.
   const QUrl hostUrl( QStringLiteral( "helpid://command.layer.toggleEditing" ) );
   CHECK( hostUrl.host() == QStringLiteral( "command.layer.toggleediting" ) ); // documents the hazard

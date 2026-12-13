@@ -33,11 +33,6 @@
         "code" : "INVALID_PARAMETER",
         "remedy" : "k \u53d6 5\u201320 \u5e76\u7ed3\u5408\u7814\u7a76\u533a\u590d\u6742\u5ea6\u8c03\u6574",
         "when" : "\u7c7b\u522b\u6570 k \u8bbe\u7f6e\u4e0d\u5408\u7406"
-      },
-      {
-        "code" : "NOT_SUPPORTED",
-        "remedy" : "\u56fa\u5b9a seed \u53c2\u6570\u4fdd\u8bc1\u7ed3\u679c\u53ef\u590d\u73b0",
-        "when" : "\u672a\u56fa\u5b9a\u968f\u673a\u79cd\u5b50\u5bfc\u81f4\u4e24\u6b21\u7ed3\u679c\u4e0d\u540c"
       }
     ],
     "family" : "classification",

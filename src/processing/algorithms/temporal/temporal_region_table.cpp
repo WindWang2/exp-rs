@@ -211,6 +211,13 @@ bool buildRegionGeometry( const RegionRef &region, int regionIndex,
   }
 
   // Polygon: bbox window clamped to the grid, membership by pixel center.
+  if ( region.polygon.size() < 3 )
+  {
+    if ( error )
+      *error = QStringLiteral( "region '%1': polygon needs at least 3 vertices" )
+                 .arg( region.id );
+    return false;
+  }
   double minX = region.polygon.front()[0];
   double maxX = minX;
   double minY = region.polygon.front()[1];
@@ -290,7 +297,8 @@ RegionDateReducer::RegionDateReducer( int regionCount, size_t medianScratchFloat
   m_count.assign( n, 0 );
   m_regionStarts.assign( n + 1, 0 );
   for ( size_t i = 0; i < n; ++i )
-    m_regionStarts[i + 1] = m_regionStarts[i] + regionInsideCounts[i];
+    m_regionStarts[i + 1] = m_regionStarts[i] +
+                            ( i < regionInsideCounts.size() ? regionInsideCounts[i] : 0 );
   m_medianEnabled = medianScratchFloats > 0 &&
                     m_regionStarts[n] <= medianScratchFloats;
   if ( m_medianEnabled )

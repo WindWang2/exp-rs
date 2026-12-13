@@ -66,6 +66,132 @@ QStringList auditedModules()
   };
 }
 
+/// Blank comments and the interiors of string/character literals while
+/// preserving byte positions and newlines. The scanner below is interested in
+/// literal tokens at call sites, not in comment prose or text nested inside a
+/// larger string literal; keeping the quote characters preserves that oracle.
+QString maskCppCommentsAndStringContents( const QString &text )
+{
+  enum class State { Code, LineComment, BlockComment, String, Character, RawString };
+  State state = State::Code;
+  QString rawEnd;
+  QString out = text;
+
+  const auto blank = [&out]( int i ) {
+    if ( out.at( i ) != QLatin1Char( '\n' ) )
+      out[i] = QLatin1Char( ' ' );
+  };
+
+  for ( int i = 0; i < text.size(); ++i )
+  {
+    const QChar c = text.at( i );
+    const QChar next = i + 1 < text.size() ? text.at( i + 1 ) : QChar();
+    switch ( state )
+    {
+      case State::Code:
+        if ( c == QLatin1Char( '/' ) && next == QLatin1Char( '/' ) )
+        {
+          blank( i );
+          blank( i + 1 );
+          ++i;
+          state = State::LineComment;
+        }
+        else if ( c == QLatin1Char( '/' ) && next == QLatin1Char( '*' ) )
+        {
+          blank( i );
+          blank( i + 1 );
+          ++i;
+          state = State::BlockComment;
+        }
+        else if ( c == QLatin1Char( 'R' ) && next == QLatin1Char( '"' ) )
+        {
+          const int openParen = text.indexOf( QLatin1Char( '(' ), i + 2 );
+          if ( openParen > i + 1 && openParen - ( i + 2 ) <= 16 )
+          {
+            const QString delimiter = text.mid( i + 2, openParen - ( i + 2 ) );
+            if ( !delimiter.contains( QLatin1Char( ' ' ) ) &&
+                 !delimiter.contains( QLatin1Char( '\\' ) ) &&
+                 !delimiter.contains( QLatin1Char( ')' ) ) )
+            {
+              rawEnd = QStringLiteral( ")" ) + delimiter + QStringLiteral( "\"" );
+              i = openParen;
+              state = State::RawString;
+            }
+          }
+        }
+        else if ( c == QLatin1Char( '"' ) )
+        {
+          state = State::String;
+        }
+        else if ( c == QLatin1Char( '\'' ) )
+        {
+          state = State::Character;
+        }
+        break;
+
+      case State::LineComment:
+        if ( c == QLatin1Char( '\n' ) )
+          state = State::Code;
+        else
+          blank( i );
+        break;
+
+      case State::BlockComment:
+        if ( c == QLatin1Char( '*' ) && next == QLatin1Char( '/' ) )
+        {
+          blank( i );
+          blank( i + 1 );
+          ++i;
+          state = State::Code;
+        }
+        else
+        {
+          blank( i );
+        }
+        break;
+
+      case State::String:
+      case State::Character:
+      {
+        const QChar quote = state == State::String ? QLatin1Char( '"' ) : QLatin1Char( '\'' );
+        if ( c == QLatin1Char( '\\' ) )
+        {
+          blank( i );
+          if ( i + 1 < text.size() )
+          {
+            blank( i + 1 );
+            ++i;
+          }
+        }
+        else if ( c == quote )
+        {
+          state = State::Code;
+        }
+        else
+        {
+          blank( i );
+        }
+        break;
+      }
+
+      case State::RawString:
+        if ( c == QLatin1Char( ')' ) && text.mid( i, rawEnd.size() ) == rawEnd )
+        {
+          for ( int k = 0; k + 1 < rawEnd.size(); ++k )
+            blank( i + k );
+          i += rawEnd.size() - 1; // leave the closing quote as a literal boundary
+          state = State::Code;
+        }
+        else
+        {
+          blank( i );
+        }
+        break;
+    }
+  }
+  return out;
+}
+
 } // namespace
 
 TEST_CASE( "zh_CN translation file is complete", "[i18n]" )
@@ -199,12 +325,22 @@ TEST_CASE( "audited modules wrap user-visible strings in tr()", "[i18n][sweep]" 
                     "setToolTip|setStatusTip|setPlaceholderText|showMessage|setLabelText|"
                     "setTabText|setWindowTitle)\\s*\\(\\s*\"" ) );
 
+  const QString commentAndNestedStringFixture = QStringLiteral(
+      "// setText(\"hidden\")\n"
+      "int x = 0; // setText(\"hidden\")\n"
+      "/*\nsetText(\"hidden\")\n*/\n"
+      "const char *text = \"setText(\\\"hidden\\\")\";\n" );
+  CHECK_FALSE( unwrapped.match( maskCppCommentsAndStringContents( commentAndNestedStringFixture ) ).hasMatch() );
+  const QString directLiteralFixture = QStringLiteral( "label->setText(\"visible\");\n" );
+  CHECK( unwrapped.match( maskCppCommentsAndStringContents( directLiteralFixture ) ).hasMatch() );
+
   QStringList offenders;
   for ( const QString &relative : auditedModules() )
   {
     const QString text = readSourceTreeFile( relative );
     REQUIRE_FALSE( text.isEmpty() );
-    const QStringList lines = text.split( QLatin1Char( '\n' ) );
+    const QString masked = maskCppCommentsAndStringContents( text );
+    const QStringList lines = masked.split( QLatin1Char( '\n' ) );
     for ( int i = 0; i < lines.size(); ++i )
     {
       const QString line = lines.at( i );

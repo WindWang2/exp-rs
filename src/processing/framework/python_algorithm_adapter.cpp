@@ -1,4 +1,5 @@
 #include "python_algorithm_adapter.h"
+#include "operators/framework/rs_operator_error.h"
 
 #include <stdexcept>
 
@@ -17,7 +18,8 @@ Json::Value PythonAlgorithmAdapter::execute( const Json::Value &params, Progress
   {
     if ( isCancelledFn && isCancelledFn() )
     {
-      throw std::runtime_error( "Cancelled before execution" );
+      throw sicnu::operators::RSOperatorError( sicnu::operators::ErrorCode::Cancelled,
+                                                   "Cancelled before execution" );
     }
     return mExecutor( params, progressCb, std::move( isCancelledFn ) );
   }

@@ -192,7 +192,11 @@ int main( int argc, char *argv[] )
   if ( !logPath.isEmpty() )
   {
     g_log = new QFile( logPath );
-    g_log->open( QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text );
+    if ( !g_log->open( QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text ) )
+    {
+      std::fprintf( stderr, "fake worker: cannot open activity log: %s\n", logPath.toUtf8().constData() );
+      return 3;
+    }
   }
 
   if ( qEnvironmentVariable( "SICNU_FAKE_WORKER_MODE" ) == QLatin1String( "never_connect" ) )
@@ -202,8 +206,12 @@ int main( int argc, char *argv[] )
     if ( !pidFile.isEmpty() )
     {
       QFile f( pidFile );
-      f.open( QIODevice::WriteOnly | QIODevice::Truncate );
-      f.write( QByteArray::number( static_cast<qint64>( ::getpid() ) ) );
+      if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate )
+           || f.write( QByteArray::number( static_cast<qint64>( ::getpid() ) ) ) < 0 )
+      {
+        std::fprintf( stderr, "fake worker: cannot write pid file: %s\n", pidFile.toUtf8().constData() );
+        return 3;
+      }
     }
     logLine( "started-never-connect" );
     QTimer::singleShot( 120000, &app, &QCoreApplication::quit );
@@ -247,8 +255,12 @@ int main( int argc, char *argv[] )
   if ( !pidFile.isEmpty() )
   {
     QFile f( pidFile );
-    f.open( QIODevice::WriteOnly | QIODevice::Truncate );
-    f.write( QByteArray::number( static_cast<qint64>( ::getpid() ) ) );
+    if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate )
+         || f.write( QByteArray::number( static_cast<qint64>( ::getpid() ) ) ) < 0 )
+    {
+      std::fprintf( stderr, "fake worker: cannot write pid file: %s\n", pidFile.toUtf8().constData() );
+      return 3;
+    }
   }
   logLine( "started" );
   socket->connectToServer( socketName );

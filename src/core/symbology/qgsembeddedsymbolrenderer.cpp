@@ -115,9 +115,13 @@ QgsFeatureRenderer *QgsEmbeddedSymbolRenderer::create( QDomElement &element, con
   QgsSymbolMap symbolMap = QgsSymbolLayerUtils::loadSymbols( symbolsElem, context );
 
   if ( !symbolMap.contains( u"0"_s ) )
+  {
+    QgsSymbolLayerUtils::clearSymbolMap( symbolMap );
     return nullptr;
+  }
 
   QgsEmbeddedSymbolRenderer *r = new QgsEmbeddedSymbolRenderer( symbolMap.take( u"0"_s ) );
+  QgsSymbolLayerUtils::clearSymbolMap( symbolMap );
   return r;
 }
 

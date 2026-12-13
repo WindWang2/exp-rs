@@ -140,14 +140,18 @@ class RemoteSourceCache
 
     /// Records @p url as known-good with @p token (call after a successful
     /// validation or a fresh registration).
-    void recordKnownGood( const QString &url, const QString &token );
+    /// Returns false when the bookkeeping store rejects the write/touch.
+    bool recordKnownGood( const QString &url, const QString &token );
 
     /// Last recorded token for @p url, or empty.
     QString recordedToken( const QString &url ) const;
 
     /// True when a validator is configured AND it observes a different token
-    /// than recorded (or the URL vanished). Conservative: without a validator
-    /// nothing is ever stale (no false invalidation offline).
+    /// than recorded. A vanished/unreachable URL yields an empty validator token,
+    /// which this API deliberately treats as unknown rather than stale; hosts that
+    /// need to distinguish disappearance must use a tri-state validator seam.
+    /// Conservative: without a validator nothing is ever stale (no false
+    /// invalidation offline).
     bool isStale( const QString &url );
 
     /// Forgets the recorded state for @p url.

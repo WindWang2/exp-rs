@@ -314,8 +314,10 @@ TEST_CASE( "A committed vector output registers with the vector provider",
   REQUIRE( stableLayer != nullptr );
   CHECK( OGR_L_GetFeatureCount( stableLayer, TRUE ) == 2 );
   CHECK( OGR_L_GetLayerDefn( stableLayer ) != nullptr );
-  CHECK( OGR_F_GetFieldIndex(
-             OGR_L_GetNextFeature( stableLayer ), "class" ) >= 0 );
+  OGRFeatureH feature = OGR_L_GetNextFeature( stableLayer );
+  REQUIRE( feature != nullptr );
+  CHECK( OGR_F_GetFieldIndex( feature, "class" ) >= 0 );
+  OGR_F_Destroy( feature );
   GDALClose( stable );
 }
 
@@ -331,8 +333,10 @@ TEST_CASE( "A committed output defaults to opt-in display (no signal unless aske
   AlgorithmOutputRequest request =
     rasterRequest( dir, QStringLiteral( "samples/dem_sample.tif" ),
                    QStringLiteral( "ndvi_stable.tif" ), /*autoLoad=*/false );
-  // Reset to the type's default to assert the default, not the helper's arg.
-  request.autoLoad = false;
+  // Copy the field from a fresh instance so this case asserts the type's
+  // default rather than a local true/false literal.
+  const AlgorithmOutputRequest typeDefaults;
+  request.autoLoad = typeDefaults.autoLoad;
 
   const CommitResult result = committer.commit( request );
 

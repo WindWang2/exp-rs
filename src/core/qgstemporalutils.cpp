@@ -340,6 +340,8 @@ long long QgsTimeDuration::toSeconds() const
     secs += years * static_cast< long long >( QgsInterval::YEARS );
   if ( months )
     secs += months * static_cast< long long >( QgsInterval::MONTHS );
+  if ( weeks )
+    secs += weeks * 7 * static_cast< long long >( QgsInterval::DAY );
   if ( days )
     secs += days * static_cast< long long >( QgsInterval::DAY );
   if ( hours )

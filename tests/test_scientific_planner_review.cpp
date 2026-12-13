@@ -242,7 +242,7 @@ TEST_CASE( "mutation oracle: degrading domain projection always carries its warn
         ScientificPlan plan;
         plan.planId = "plan-degrade";
         plan.goalId = "goal-degrade";
-        plan.goalKind = "measurement";
+        plan.goalKind = "change";
         plan.rulesRevision = kPlannerRulesRevision;
         plan.modeKind = "agent";
         plan.autonomy = "full";
@@ -262,7 +262,14 @@ TEST_CASE( "mutation oracle: degrading domain projection always carries its warn
         REQUIRE( error.empty() );
         CHECK( doc["nodes"][0]["outputs"][0]["artifact"]["numeric_domain"].asString()
                == std::string( "unknown" ) );
-        CHECK_FALSE( warnings.empty() );
+        bool domainWarned = false;
+        for ( const std::string &warning : warnings )
+        {
+            if ( warning.find( domain ) != std::string::npos
+                 && warning.find( "unknown" ) != std::string::npos )
+                domainWarned = true;
+        }
+        CHECK( domainWarned );
     }
 }
 
@@ -535,8 +542,33 @@ TEST_CASE( "adversarial: zero ready assets yields an honest plan, not a crash or
 
     const PlanningResult result = planScientificWork( goal, context, PlannerProviders{ &provider } );
     const ScientificPlan &plan = *result.primary();
-    // analysis still lawful (its input domain is unconstrained) but it has no
-    // consumable inputs; the publish chain stays visible and typed
+    // Analysis is still lawful (its input domain is unconstrained) but it has
+    // no consumable inputs; the analyze/publish chain stays visible while the
+    // data gap is a typed BLOCKING question rather than just a verdict string.
     CHECK( plan.verdict == "feasible_with_gaps" );
     CHECK( validateScientificPlan( plan ).empty() );
+
+    bool blockingNoAssetQuestion = false;
+    for ( const auto &question : plan.openQuestions )
+    {
+        if ( question.kind == "insufficient_data" && question.blocking
+             && question.detail.find( "no ready raster asset backs this plan" ) != std::string::npos
+             && question.detail.find( "declares no assets" ) != std::string::npos )
+            blockingNoAssetQuestion = true;
+    }
+    CHECK( blockingNoAssetQuestion );
+
+    bool analyzeStep = false;
+    bool publishStep = false;
+    for ( const auto &step : plan.steps )
+    {
+        if ( step.role == "analyze" && step.family == "analysis"
+             && step.operatorId == "rs:mndwi" )
+            analyzeStep = true;
+        if ( step.role == "publish" && step.family == "publication"
+             && step.operatorId == "io:translate" )
+            publishStep = true;
+    }
+    CHECK( analyzeStep );
+    CHECK( publishStep );
 }

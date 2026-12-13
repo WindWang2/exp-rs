@@ -147,16 +147,17 @@ QList<QgsLayerTreeModelLegendNode *> QgsRasterRenderer::createLegendNodes( QgsLa
   int count = 0;
   const int max_count = 1000;
 
-  for ( auto itemIt = rasterItemList.constBegin(); itemIt != rasterItemList.constEnd(); ++itemIt, ++count )
+  for ( auto itemIt = rasterItemList.constBegin(); itemIt != rasterItemList.constEnd(); ++itemIt )
   {
-    nodes << new QgsRasterSymbolLegendNode( nodeLayer, itemIt->second, itemIt->first );
-
     if ( count == max_count )
     {
       const QString label = tr( "following %n item(s) not displayed", nullptr, rasterItemList.size() - max_count );
       nodes << new QgsSimpleLegendNode( nodeLayer, label );
       break;
     }
+
+    nodes << new QgsRasterSymbolLegendNode( nodeLayer, itemIt->second, itemIt->first );
+    ++count;
   }
 
   return nodes;

@@ -277,15 +277,32 @@ TEST_CASE( "run-identity provenance never overwrites the engine sidecar",
         evidence::writeProvenanceSidecarIfAbsent( artifact, identity );
     REQUIRE( written.written );
 
-    // Engine-style sidecar already present: harness stays hands-off.
+    const Json::Value harnessSidecar = parseFile( artifact + ".provenance.json" );
+    CHECK( harnessSidecar["kind"].asString() == "harness_provenance" );
+    CHECK( harnessSidecar["run"]["run_id"].asString() == "run-1" );
+
+    // Replace the harness envelope with the shape the workflow engine itself
+    // writes: derivation provenance, no harness "kind" envelope. The second
+    // write attempt must recognize that this is authoritative provenance and
+    // leave the bytes untouched; merely calling the writer twice would only
+    // test harness-on-harness idempotence.
+    const QString sidecarPath = QString::fromStdString( artifact + ".provenance.json" );
+    REQUIRE( QFile::remove( sidecarPath ) );
+    const QByteArray engineBytes = R"json({"derivation":{"operator":"rs:engine","inputs":["input.tif"],"created_by":"workflow-engine"}})json";
+    {
+        QFile engineSidecar( sidecarPath );
+        REQUIRE( engineSidecar.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+        REQUIRE( engineSidecar.write( engineBytes ) == engineBytes.size() );
+    }
+
     const evidence::SidecarResult second =
         evidence::writeProvenanceSidecarIfAbsent( artifact, identity );
     CHECK_FALSE( second.written );
     CHECK( second.error.empty() );
 
-    const Json::Value sidecar = parseFile( artifact + ".provenance.json" );
-    CHECK( sidecar["kind"].asString() == "harness_provenance" );
-    CHECK( sidecar["run"]["run_id"].asString() == "run-1" );
+    QFile after( sidecarPath );
+    REQUIRE( after.open( QIODevice::ReadOnly ) );
+    CHECK( after.readAll() == engineBytes );
 }
 
 TEST_CASE( "verification evidence sidecar records verdict and quality",
@@ -411,7 +428,8 @@ TEST_CASE( "adversarial-review remediations hold", "[harness][evidence8][review]
         const std::string base = planFingerprint( plan );
 
         plan.cleanup = "keep_outputs";
-        CHECK( planFingerprint( plan ) != base );
+        const std::string afterCleanup = planFingerprint( plan );
+        CHECK( afterCleanup != base );
 
         Json::Value pins( Json::objectValue );
         Json::Value datasets( Json::objectValue );
@@ -420,7 +438,7 @@ TEST_CASE( "adversarial-review remediations hold", "[harness][evidence8][review]
         datasets["primary"] = pin;
         pins["datasets"] = datasets;
         plan.pins = pins;
-        CHECK( planFingerprint( plan ) != base );
+        CHECK( planFingerprint( plan ) != afterCleanup );
     }
 
     SECTION( "verification evidence read-back is run-scoped" )

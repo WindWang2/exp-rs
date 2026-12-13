@@ -143,8 +143,8 @@ TEST_CASE( "landformClasses: evidence gate vs legitimate planes (#2091)",
                                                    params, &classes ) );
         // Interior cells (full 3×3 windows on a tilted plane).
         const std::uint8_t interior = classes[static_cast<size_t>( 2 ) * 6 + 2];
-        REQUIRE( interior != 0 ); // slope 5.71° excludes plains
-        REQUIRE( interior != kNoDataClass );
+        REQUIRE( interior == 3 ); // middle slope: TPI/stdTPI 0, slope > 5°
+        REQUIRE( classes[static_cast<size_t>( 3 ) * 6 + 3] == 3 );
         // Hand check: slope matches the central-difference value.
         const float expected = slopeAt( dem, 6, 6, 2, 2, 10.0f );
         REQUIRE( expected == Approx( 5.7106f ).margin( 1e-3f ) );

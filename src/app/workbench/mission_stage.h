@@ -206,7 +206,7 @@ public:
     MissionOutcome addTask( const MissionTask &task );
     bool hasTask( const QString &taskId ) const;
     const MissionTask *task( const QString &taskId ) const;
-    QVector<MissionTask> tasks() const { return mTasks; }
+    const QVector<MissionTask> &tasks() const { return mTasks; }
     QVector<MissionTask> tasksForStage( MissionStage stage ) const;
 
     /// Fail-closed status transition. Rejects unknown tasks, illegal pairs and

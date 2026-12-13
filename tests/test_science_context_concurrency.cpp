@@ -150,14 +150,15 @@ TEST_CASE( "TC_SCC_02_ConcurrentReadWriteLruSplice", "[science_context][concurre
 TEST_CASE( "TC_SCC_03_AssetStateProviderConcurrentResolve", "[science_context][concurrency][thread_safety]" )
 {
     AssetStateProvider provider;
-    provider.setResolver( []( const std::string &key ) -> PassportResolution {
+    std::atomic<int> resolverRevision{ 1 };
+    provider.setResolver( [&resolverRevision]( const std::string &key ) -> PassportResolution {
         if ( key.find( "missing" ) != std::string::npos )
         {
             return PassportResolution{ std::nullopt, "asset_not_found", "key: " + key };
         }
         RemoteSensingAssetState st;
         st.assetId = key;
-        st.revision = "rev_1";
+        st.revision = "rev_" + std::to_string( resolverRevision.load() );
         st.sensor.modality = sicnu::state::Modality::Optical;
         st.radiometric.unit = "surface_reflectance";
         BandState b1;
@@ -205,11 +206,44 @@ TEST_CASE( "TC_SCC_03_AssetStateProviderConcurrentResolve", "[science_context][c
 
     CHECK( okCount == kThreads * kResolvesPerThread );
 
-    // Invalidation & clear coverage
+    // Invalidation & clear coverage: every cache-erasing entry point must
+    // make the resolver's NEW answer visible, not merely be callable. The
+    // pre-invalidation rev_1 reads prove the entries really were cached.
+    const auto resolveKey = [&provider]( const std::string &key ) {
+        AssetResolveRequest req;
+        req.assetKey = key;
+        return provider.resolve( req );
+    };
+
+    auto cached = resolveKey( "asset_0" );
+    REQUIRE( cached.ok );
+    REQUIRE( cached.summary.revision == "rev_1" );
+    resolverRevision.store( 2 );
     provider.invalidate( "asset_0" );
+    cached = resolveKey( "asset_0" );
+    REQUIRE( cached.ok );
+    REQUIRE( cached.summary.revision == "rev_2" );
+
+    cached = resolveKey( "asset_1" );
+    REQUIRE( cached.ok );
+    REQUIRE( cached.summary.revision == "rev_2" );
+    resolverRevision.store( 3 );
     provider.invalidateAll();
+    cached = resolveKey( "asset_1" );
+    REQUIRE( cached.ok );
+    REQUIRE( cached.summary.revision == "rev_3" );
+
+    resolverRevision.store( 4 );
     provider.clear();
+    cached = resolveKey( "asset_0" );
+    REQUIRE( cached.ok );
+    REQUIRE( cached.summary.revision == "rev_4" );
+
+    resolverRevision.store( 5 );
     provider.clearCache();
+    cached = resolveKey( "asset_1" );
+    REQUIRE( cached.ok );
+    REQUIRE( cached.summary.revision == "rev_5" );
 }
 
 TEST_CASE( "TC_SCC_04_BrokerObservabilityThreadSafety", "[science_context][concurrency][thread_safety]" )

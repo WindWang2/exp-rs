@@ -19,6 +19,11 @@
 #include <mutex>
 #include <string>
 
+namespace sicnu::geo::detail
+{
+bool rangeCacheFilesystemHandlerRegistered();
+}
+
 namespace sicnu::geo::network_policy
 {
 namespace
@@ -84,8 +89,15 @@ class PolicyHandler final : public VSIFilesystemHandler
       ensureGuardedRangeCache();
       const std::string cached = RemoteRangeCache::cachedPath( target );
       VSIFilesystemHandler *rangeCache = VSIFileManager::GetHandler( cached.c_str() );
-      if ( rangeCache == nullptr || rangeCache == this )
+      if ( rangeCache == nullptr || rangeCache == this ||
+           !detail::rangeCacheFilesystemHandlerRegistered() )
+      {
+        CPLError( CE_Failure, CPLE_AppDefined,
+                  "%s: guarded range-cache handler is unavailable; refusing the network read",
+                  mPrefix.c_str() );
+        errno = EACCES;
         return OpenResult{};
+      }
       return rangeCache->Open( cached.c_str(), pszAccess, bSetError, papszOptions );
     }
 

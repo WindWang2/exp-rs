@@ -17,6 +17,7 @@
 
 #include "qgsmeshtracerenderer.h"
 
+#include <iterator>
 #include <memory>
 
 #include "qgslinestring.h"
@@ -376,8 +377,11 @@ void QgsMeshStreamField::addRandomTrace()
   if ( !mValid )
     return;
 
-  int xRandom = 1 + std::rand() / int( ( RAND_MAX + 1u ) / uint( mFieldSize.width() ) );
-  int yRandom = 1 + std::rand() / int( ( RAND_MAX + 1u ) / uint( mFieldSize.height() ) );
+  if ( mFieldSize.width() <= 0 || mFieldSize.height() <= 0 )
+    return;
+
+  const int xRandom = std::rand() % mFieldSize.width();
+  const int yRandom = std::rand() % mFieldSize.height();
   addTrace( QPoint( xRandom, yRandom ) );
 }
 
@@ -687,24 +691,19 @@ void QgsMeshStreamField::simplifyChunkTrace( std::list<QPair<QPoint, FieldData> 
   if ( chunkTrace.size() != 3 )
     return;
 
-  auto ip3 = chunkTrace.begin();
-  auto ip1 = ip3++;
-  auto ip2 = ip3++;
+  auto ip1 = chunkTrace.begin();
+  auto ip2 = std::next( ip1 );
+  auto ip3 = std::next( ip2 );
 
-  while ( ip3 != chunkTrace.end() && ip2 != chunkTrace.end() )
+  const QPoint v1 = ( *ip1 ).first - ( *ip2 ).first;
+  const QPoint v2 = ( *ip2 ).first - ( *ip3 ).first;
+  if ( v1.x() * v2.x() + v1.y() * v2.y() == 0 )
   {
-    QPoint v1 = ( *ip1 ).first - ( *ip2 ).first;
-    QPoint v2 = ( *ip2 ).first - ( *ip3 ).first;
-    if ( v1.x() * v2.x() + v1.y() * v2.y() == 0 )
-    {
-      ( *ip1 ).second.time += ( ( *ip2 ).second.time ) / 2;
-      ( *ip3 ).second.time += ( ( *ip2 ).second.time ) / 2;
-      ( *ip1 ).second.directionX += ( *ip2 ).second.directionX;
-      ( *ip1 ).second.directionY += ( *ip2 ).second.directionY;
-      chunkTrace.erase( ip2 );
-    }
-    ip1 = ip3++;
-    ip2 = ip3++;
+    ( *ip1 ).second.time += ( ( *ip2 ).second.time ) / 2;
+    ( *ip3 ).second.time += ( ( *ip2 ).second.time ) / 2;
+    ( *ip1 ).second.directionX += ( *ip2 ).second.directionX;
+    ( *ip1 ).second.directionY += ( *ip2 ).second.directionY;
+    chunkTrace.erase( ip2 );
   }
 }
 
@@ -719,7 +718,10 @@ QgsMeshStreamlinesField::QgsMeshStreamlinesField(
   const QgsInterpolatedLineColor &vectorColoring
 )
   : QgsMeshStreamField( triangularMesh, datasetVectorValues, scalarActiveFaceFlagValues, layerExtent, magMax, dataIsOnVertices, rendererContext, vectorColoring )
+  , mTriangularMesh( triangularMesh )
   , mMagValues( QgsMeshLayerUtils::calculateMagnitudes( datasetVectorValues ) )
+  , mScalarActiveFaceFlagValues( scalarActiveFaceFlagValues )
+  , mDataType( dataIsOnVertices ? QgsMeshDatasetGroupMetadata::DataOnVertices : QgsMeshDatasetGroupMetadata::DataOnFaces )
 {}
 
 QgsMeshStreamlinesField::QgsMeshStreamlinesField(
@@ -1160,8 +1162,11 @@ void QgsMeshParticleTracesField::addRandomParticles()
 
   for ( int i = 0; i < count; ++i )
   {
-    int xRandom = 1 + std::rand() / int( ( RAND_MAX + 1u ) / uint( mFieldSize.width() ) );
-    int yRandom = 1 + std::rand() / int( ( RAND_MAX + 1u ) / uint( mFieldSize.height() ) );
+    if ( mFieldSize.width() <= 0 || mFieldSize.height() <= 0 )
+      return;
+
+    const int xRandom = std::rand() % mFieldSize.width();
+    const int yRandom = std::rand() % mFieldSize.height();
     double lifeTime = ( std::rand() / ( ( RAND_MAX + 1u ) / mParticlesLifeTime ) );
     addParticle( QPoint( xRandom, yRandom ), lifeTime );
   }
@@ -1401,7 +1406,7 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( QgsM
   if ( ( cache->mDatasetGroupsCount == datasetGroupCount ) && ( cache->mActiveVectorDatasetIndex == datasetIndex ) )
   {
     vectorDatasetValues = cache->mVectorDatasetValues;
-    scalarActiveFaceFlagValues = cache->mScalarActiveFaceFlagValues;
+    scalarActiveFaceFlagValues = cache->mVectorActiveFaceFlagValues;
     magMax = cache->mVectorDatasetMagMaximum;
     vectorDataOnVertices = cache->mVectorDataType == QgsMeshDatasetGroupMetadata::DataOnVertices;
   }

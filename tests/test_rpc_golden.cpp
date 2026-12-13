@@ -12,16 +12,14 @@
 //   4. SHA256 the output and compare against a committed golden hash in
 //      `tests/data/georef/golden/synthetic_rpc_warp.sha256`.
 //
-// First-run capture mode: if the golden file is missing OR empty, the test
-// writes the captured SHA to that path and SUCCEEDs.  This makes the
-// fixture portable — anyone who regenerates the synthetic raster can rerun
-// the test once with a missing golden file to update the hash, then commit.
-// To intentionally force a recapture, delete (or empty) the golden file.
+// The golden hash is a committed oracle: it must exist and match exactly.
+// When an intentional pipeline change alters the output, regenerate the hash
+// out-of-band and commit it with that change; the test itself never rewrites
+// the oracle.
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCryptographicHash>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
@@ -95,43 +93,14 @@ TEST_CASE( "RPC golden: synthetic non-trivial warp matches captured SHA256",
   const QString goldPath =
     QStringLiteral( GEOREF_TEST_DATA_DIR ) + QStringLiteral( "/golden/synthetic_rpc_warp.sha256" );
 
-  // First-run capture mode: write the SHA and pass.
   QFile sha( goldPath );
-  bool hasGolden = sha.exists() && QFileInfo( sha ).size() > 0;
-  if ( !hasGolden )
-  {
-    QDir().mkpath( QFileInfo( goldPath ).absolutePath() );
-    QFile w( goldPath );
-    REQUIRE( w.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
-    w.write( outSha.toLatin1() );
-    w.write( "\n" );
-    w.close();
-    WARN( "Golden SHA missing — captured " << outSha.toStdString() << " into " << goldPath.toStdString() );
-    SUCCEED( "First-run capture: golden SHA file written" );
-    return;
-  }
-
+  REQUIRE( sha.exists() );
+  REQUIRE( QFileInfo( sha ).size() > 0 );
   REQUIRE( sha.open( QIODevice::ReadOnly ) );
   const QString goldSha = QString::fromLatin1( sha.readAll() ).trimmed();
   sha.close();
 
-  if ( outSha == goldSha )
-  {
-    SUCCEED( "SHA256 strict match" );
-    return;
-  }
-
-  // SHA drift: report warning, or fail if REQUIRE_STRICT_RPC_SHA is set.
-  WARN( "SHA drift — output=" << outSha.toStdString()
-        << " golden=" << goldSha.toStdString()
-        << " (regenerate " << goldPath.toStdString() << " if intentional)" );
-
-  if ( qEnvironmentVariableIsSet( "REQUIRE_STRICT_RPC_SHA" ) )
-  {
-    FAIL( "Strict SHA256 mismatch against golden reference: " + outSha.toStdString() );
-  }
-  else
-  {
-    SUCCEED( "SHA drift logged (set REQUIRE_STRICT_RPC_SHA=1 to enforce strict failure)" );
-  }
+  INFO( "output SHA256: " << outSha.toStdString() );
+  INFO( "golden SHA256: " << goldSha.toStdString() );
+  REQUIRE( outSha == goldSha );
 }

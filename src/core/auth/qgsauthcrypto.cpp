@@ -60,7 +60,7 @@ const QString QgsAuthCrypto::decrypt( const QString &pass, const QString &cipher
 
 static QCA::SymmetricKey passwordKey_( const QString &pass, const QCA::InitializationVector &salt )
 {
-  const QCA::SecureArray passarray( QByteArray( pass.toUtf8().constData() ) );
+  const QCA::SecureArray passarray( QByteArray( pass.toUtf8() ) );
   const QCA::SecureArray passhash( QCA::Hash( PASSWORD_HASH_ALGORITHM ).hash( passarray ) );
   return QCA::PBKDF2().makeKey( passhash, salt, KEY_GEN_LENGTH, KEY_GEN_ITERATIONS );
 }
@@ -112,7 +112,7 @@ QString QgsAuthCrypto::encryptdecrypt( const QString &passstr, const QString &ci
 
   const QCA::InitializationVector iv( QCA::hexToArray( cipheriv ) );
 
-  const QCA::SymmetricKey key( QCA::SecureArray( QByteArray( passstr.toUtf8().constData() ) ) );
+  const QCA::SymmetricKey key( QCA::SecureArray( QByteArray( passstr.toUtf8() ) ) );
 
   if ( encrypt )
   {

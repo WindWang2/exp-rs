@@ -238,7 +238,7 @@ bool QgsAggregateMappingModel::setData( const QModelIndex &index, const QVariant
 
 bool QgsAggregateMappingModel::moveUpOrDown( const QModelIndex &index, bool up )
 {
-  if ( !index.isValid() && index.model() == this )
+  if ( !index.isValid() || index.model() != this )
     return false;
 
   // Always swap down
@@ -608,9 +608,9 @@ const QStringList QgsAggregateMappingDelegate::aggregates()
 
         sAggregates.append( function->name() );
       }
-
-      std::sort( sAggregates.begin(), sAggregates.end() );
     }
+
+    std::sort( sAggregates.begin(), sAggregates.end() );
   } );
 
   return sAggregates;

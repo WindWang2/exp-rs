@@ -107,7 +107,13 @@ QJsonObject bandRefToJson( const BandRef &bandRef )
 Result<BandRef> bandRefFromJson( const QJsonObject &json )
 {
   BandRef bandRef;
-  const QString assetText = json.value( kAssetId ).toString();
+  const QJsonValue assetValue = json.value( kAssetId );
+  if ( !assetValue.isString() )
+  {
+    return Result<BandRef>::failure(
+      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "assetId must be a string" ) } );
+  }
+  const QString assetText = assetValue.toString();
   const std::optional<AssetId> asset = AssetId::fromString( assetText );
   if ( !asset )
   {
@@ -118,8 +124,14 @@ Result<BandRef> bandRefFromJson( const QJsonObject &json )
   bandRef.asset = *asset;
   // An absent bandNumber defaults to 1 (the struct default); an explicitly
   // present but invalid value (< 1) is rejected below.
-  bandRef.bandNumber = json.value( kBandNumber ).toInt( 1 );
-  if ( bandRef.bandNumber < 1 )
+  const QJsonValue bandNumberValue = json.value( kBandNumber );
+  if ( !bandNumberValue.isUndefined() && !bandNumberValue.isDouble() )
+  {
+    return Result<BandRef>::failure(
+      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "bandNumber must be a number" ) } );
+  }
+  bandRef.bandNumber = bandNumberValue.toInt( 1 );
+  if ( bandRef.bandNumber < 1 || bandNumberValue.toDouble( 1.0 ) != bandRef.bandNumber )
   {
     return Result<BandRef>::failure(
       { QStringLiteral( "recipe.invalid" ),
@@ -161,7 +173,13 @@ Result<VirtualRasterRecipe> VirtualRasterRecipe::fromJson( const QJsonObject &js
 {
   VirtualRasterRecipe recipe;
 
-  const QJsonArray inputsJson = json.value( kInputs ).toArray();
+  const QJsonValue inputsValue = json.value( kInputs );
+  if ( !inputsValue.isArray() )
+  {
+    return Result<VirtualRasterRecipe>::failure(
+      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "inputs must be an array" ) } );
+  }
+  const QJsonArray inputsJson = inputsValue.toArray();
   if ( inputsJson.isEmpty() )
   {
     return Result<VirtualRasterRecipe>::failure(
@@ -170,15 +188,39 @@ Result<VirtualRasterRecipe> VirtualRasterRecipe::fromJson( const QJsonObject &js
   }
   for ( const QJsonValue &inputValue : inputsJson )
   {
+    if ( !inputValue.isObject() )
+    {
+      return Result<VirtualRasterRecipe>::failure(
+        { QStringLiteral( "recipe.invalid" ), QStringLiteral( "input entries must be objects" ) } );
+    }
     const Result<BandRef> input = bandRefFromJson( inputValue.toObject() );
     if ( !input )
       return Result<VirtualRasterRecipe>::failure( input.diagnostics() );
     recipe.inputs.append( input.value() );
   }
 
-  recipe.targetCrs = json.value( kTargetCrs ).toString();
-  recipe.targetResolutionX = json.value( kTargetResolutionX ).toDouble( 0.0 );
-  recipe.targetResolutionY = json.value( kTargetResolutionY ).toDouble( 0.0 );
+  const QJsonValue targetCrsValue = json.value( kTargetCrs );
+  if ( !targetCrsValue.isUndefined() && !targetCrsValue.isString() )
+  {
+    return Result<VirtualRasterRecipe>::failure(
+      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "targetCrs must be a string" ) } );
+  }
+  recipe.targetCrs = targetCrsValue.toString();
+  const QJsonValue resolutionXValue = json.value( kTargetResolutionX );
+  const QJsonValue resolutionYValue = json.value( kTargetResolutionY );
+  if ( ( !resolutionXValue.isUndefined() && !resolutionXValue.isDouble() )
+       || ( !resolutionYValue.isUndefined() && !resolutionYValue.isDouble() ) )
+  {
+    return Result<VirtualRasterRecipe>::failure(
+      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "target resolutions must be numbers" ) } );
+  }
+  recipe.targetResolutionX = resolutionXValue.toDouble( 0.0 );
+  recipe.targetResolutionY = resolutionYValue.toDouble( 0.0 );
+  if ( recipe.targetResolutionX < 0.0 || recipe.targetResolutionY < 0.0 )
+  {
+    return Result<VirtualRasterRecipe>::failure(
+      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "target resolutions must be non-negative" ) } );
+  }
 
   // Absent enum keys fall back to the struct defaults (mirroring
   // DerivationRecord's leniency for absent scalars); an explicitly present but

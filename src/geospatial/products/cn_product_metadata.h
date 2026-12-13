@@ -1,8 +1,9 @@
 /***************************************************************************
   geospatial/products/cn_product_metadata.h
   Sensor/Product Physics Platform 10.0 — Chinese satellite product metadata
-  (GF-1/2/6 PMS/WFV, GF-7 FWD/BWD, ZY-3 TLC/NAD/FWD/BWD, ZY-1 02C PMS/HRC,
-  HJ-1A/1B CCD, HJ-2A/B CCD).
+  (GF-1/2/6 PMS/WFV, GF-7 FWD/BWD, GF-3 SAR, GF-4 PMI, GF-5 AHSI,
+  ZY-3 TLC/NAD/FWD/BWD, ZY-1 02B/02C/02D/02E adapted cameras, HJ-1A/1B and
+  HJ-2A/B CCD, CBERS-4 MUX/WFI/PAN10).
   ---------------------------
   Begin                : 2026-09
   Copyright            : (C) 2026 SICNU GEO RS
@@ -84,9 +85,10 @@ struct CnProductIdentity
 
 /// Cheap filename/shape-based identification of a CN product path. Never
 /// throws, never opens files. Returns supported=false with a concrete reason
-/// for CN-family paths we deliberately do not adapt (GF-3 SAR, GF-4/5/7,
-/// ZY-1/5-1, CBERS, ...), so callers can refuse diagnosably instead of
-/// falling back to GenericRaster.
+/// for CN-family paths we deliberately do not adapt (for example GF-1B/C/D,
+/// non-FWD/BWD GF-7, non-PMI GF-4, non-AHSI GF-5, ZY-1 IRS/ZY-5, HJ IRS/HSI/AIS
+/// and non-CBERS-4 or non-MUX/WFI/PAN10 CBERS products), so callers can refuse
+/// diagnosably instead of falling back to GenericRaster.
 CnProductIdentity cnIdentifyProduct( const std::string &path );
 
 /// Reads product metadata from a GF-1/2/6, ZY-3 or HJ-1 L1A sidecar XML (or

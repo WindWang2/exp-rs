@@ -108,7 +108,7 @@ QgsRuleBasedLabelingWidget::QgsRuleBasedLabelingWidget( QgsVectorLayer *layer, Q
     mRootRule = new QgsRuleBasedLabeling::Rule( nullptr );
   }
 
-  mModel = new QgsRuleBasedLabelingModel( mRootRule );
+  mModel = new QgsRuleBasedLabelingModel( mRootRule, this );
   viewRules->setModel( mModel );
 
   connect( mModel, &QAbstractItemModel::dataChanged, this, &QgsRuleBasedLabelingWidget::widgetChanged );

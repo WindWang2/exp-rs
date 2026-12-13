@@ -133,7 +133,7 @@ void QgsRendererCategory::setRenderState( bool render )
 
 QString QgsRendererCategory::dump() const
 {
-  return u"%1::%2::%3:%4\n"_s.arg( mValue.toString(), mLabel, mSymbol->dump() ).arg( mRender );
+  return u"%1::%2::%3:%4\n"_s.arg( mValue.toString(), mLabel, mSymbol ? mSymbol->dump() : QString() ).arg( mRender );
 }
 
 void QgsRendererCategory::toSld( QDomDocument &doc, QDomElement &element, QVariantMap props ) const
@@ -1230,7 +1230,7 @@ void QgsCategorizedSymbolRenderer::setSourceColorRamp( QgsColorRamp *ramp )
 void QgsCategorizedSymbolRenderer::updateColorRamp( QgsColorRamp *ramp )
 {
   setSourceColorRamp( ramp );
-  double num = mCategories.count() - 1;
+  const double num = std::max( static_cast< double >( mCategories.count() - 1 ), 1.0 );
   double count = 0;
 
   QgsRandomColorRamp *randomRamp = dynamic_cast<QgsRandomColorRamp *>( ramp );
@@ -1243,8 +1243,9 @@ void QgsCategorizedSymbolRenderer::updateColorRamp( QgsColorRamp *ramp )
 
   for ( const QgsRendererCategory &cat : mCategories )
   {
-    double value = count / num;
-    cat.symbol()->setColor( mSourceColorRamp->color( value ) );
+    const double value = count / num;
+    if ( cat.symbol() )
+      cat.symbol()->setColor( mSourceColorRamp->color( value ) );
     count += 1;
   }
 }

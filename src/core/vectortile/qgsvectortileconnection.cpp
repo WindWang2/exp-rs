@@ -107,47 +107,7 @@ QgsVectorTileProviderConnection::Data QgsVectorTileProviderConnection::decodedUr
 
 QString QgsVectorTileProviderConnection::encodedLayerUri( const QgsVectorTileProviderConnection::Data &conn )
 {
-  // compared to encodedUri() this one also adds type=xyz to the URI
-  QgsDataSourceUri uri;
-
-  const QFileInfo info( conn.url );
-  QString suffix = info.suffix().toLower();
-  if ( suffix.startsWith( "mbtiles"_L1 ) )
-  {
-    uri.setParam( u"type"_s, u"mbtiles"_s );
-  }
-  else
-  {
-    uri.setParam( u"type"_s, u"xyz"_s );
-  }
-
-  uri.setParam( u"url"_s, conn.url );
-  if ( conn.zMin != -1 )
-    uri.setParam( u"zmin"_s, QString::number( conn.zMin ) );
-  if ( conn.zMax != -1 )
-    uri.setParam( u"zmax"_s, QString::number( conn.zMax ) );
-  if ( !conn.authCfg.isEmpty() )
-    uri.setAuthConfigId( conn.authCfg );
-  if ( !conn.username.isEmpty() )
-    uri.setUsername( conn.username );
-  if ( !conn.password.isEmpty() )
-    uri.setPassword( conn.password );
-  if ( !conn.styleUrl.isEmpty() )
-    uri.setParam( u"styleUrl"_s, conn.styleUrl );
-
-  uri.setHttpHeaders( conn.httpHeaders );
-
-  switch ( conn.serviceType )
-  {
-    case Generic:
-      break;
-
-    case ArcgisVectorTileService:
-      uri.setParam( u"serviceType"_s, u"arcgis"_s );
-      break;
-  }
-
-  return uri.encodedUri();
+  return encodedUri( conn );
 }
 
 QStringList QgsVectorTileProviderConnection::connectionList()

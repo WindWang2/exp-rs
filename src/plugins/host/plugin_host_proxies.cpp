@@ -404,6 +404,7 @@ public:
             std::lock_guard<std::mutex> lock( mEntry->mutex );
             session = mEntry->session;
         }
+        mLoadParams = params;
         auto outcome = session
                            ? session->request( kLoadModel, params,
                                                effectiveDeadline( mEntry->quota, 0 ) )
@@ -428,15 +429,42 @@ public:
         // second model of the same framework silently reuses the first.
         mModelSessionId = jsonStringOr( outcome.result.get( "modelSessionId", "" ), "" );
         mLoaded = true;
+        mLoadSession = session;
     }
 
     std::string backendName() const override { return mBackend; }
     std::string deviceName() const override { return mDevice; }
 
+    /// Acquisition state for the factory below: a constructor-time load
+    /// failure must surface as a null runtime, not a zombie proxy.
+    bool isLoaded() const { return mLoaded; }
+
     bool load( const PluginModelRequestV1 &, std::string &loadError ) override
     {
-        loadError = mLoaded ? std::string() : "model runtime failed to load in the worker";
-        return mLoaded;
+        if ( !mLoaded )
+        {
+            loadError = "model runtime failed to load in the worker";
+            return false;
+        }
+        std::shared_ptr<PluginHostProcessSession> session;
+        {
+            std::lock_guard<std::mutex> lock( mEntry->mutex );
+            session = mEntry->session;
+        }
+        if ( !session || !session->isAlive() )
+        {
+            loadError = "host-process worker is not running";
+            return false;
+        }
+        if ( session != mLoadSession )
+        {
+            // The worker was restarted underneath this proxy: its model
+            // cache is empty, so vouching mLoaded=true would be a lie.
+            // Reload is exactly what load() means — do it here.
+            return reloadOnSession( session, loadError );
+        }
+        loadError.clear();
+        return true;
     }
 
     PluginInferenceResultV1 infer( const PluginTensorV1 &input,
@@ -452,6 +480,20 @@ public:
         {
             result.error = "model runtime is not loaded (E4003)";
             return result;
+        }
+        if ( session != mLoadSession )
+        {
+            // Worker restart underneath a cached proxy: the fresh worker's
+            // model cache is empty, so the load must be replayed before any
+            // inference — otherwise every infer fails until the adapter is
+            // discarded (F-S-plugins-03-04).
+            std::string reloadError;
+            if ( !reloadOnSession( session, reloadError ) )
+            {
+                result.error = "model runtime was lost with the worker restart and the "
+                               "reload failed (E4003): " + reloadError;
+                return result;
+            }
         }
         Json::Value params( Json::objectValue );
         params["framework"] = mFramework;
@@ -470,6 +512,19 @@ public:
         params["outputTensorName"] = outputTensorName;
         auto outcome = session->request( kInferModel, params,
                                          effectiveDeadline( mEntry->quota, 0 ) );
+        if ( outcome.status != IpcChannel::Outcome::Status::Ok
+             && outcome.error.code == "E4003" )
+        {
+            // The worker evicted or never received this model despite the
+            // session identity matching (restart raced the snapshot): one
+            // bounded reload-and-retry, never a loop.
+            std::string reloadError;
+            if ( reloadOnSession( session, reloadError ) )
+            {
+                outcome = session->request( kInferModel, params,
+                                            effectiveDeadline( mEntry->quota, 0 ) );
+            }
+        }
         if ( outcome.status != IpcChannel::Outcome::Status::Ok )
         {
             result.error = outcome.error.message;
@@ -509,12 +564,40 @@ public:
     }
 
 private:
+    /// Replays the recorded load request against @p session and adopts the
+    /// fresh handles on success. Used when the worker generation changes
+    /// underneath this proxy (restart) and for the one-shot E4003 recovery.
+    bool reloadOnSession( const std::shared_ptr<PluginHostProcessSession> &session,
+                          std::string &error )
+    {
+        auto outcome = session->request( kLoadModel, mLoadParams,
+                                         effectiveDeadline( mEntry->quota, 0 ) );
+        if ( outcome.status != IpcChannel::Outcome::Status::Ok || !outcome.result.isObject() )
+        {
+            error = outcome.error.message.empty() ? "worker model reload failed"
+                                                  : outcome.error.message;
+            return false;
+        }
+        mBackend = jsonStringOr( outcome.result.get( "backendName", "" ), "" );
+        mDevice = jsonStringOr( outcome.result.get( "deviceName", "" ), "" );
+        mModelSessionId = jsonStringOr( outcome.result.get( "modelSessionId", "" ), "" );
+        mLoadSession = session;
+        mLoaded = true;
+        return true;
+    }
+
     PluginHostSessionEntryPtr mEntry;
     std::string mPluginId;
     std::string mFramework;
     /// Worker-generated handle for THIS model (see ModelRuntimeCache::load).
     /// Empty when an older worker did not return one.
     std::string mModelSessionId;
+    /// The load request as sent at construction: replayed verbatim when the
+    /// worker generation changes (restart recovery).
+    Json::Value mLoadParams;
+    /// The session THIS model was loaded on. A different live session means
+    /// the worker restarted and its model cache is empty.
+    std::shared_ptr<PluginHostProcessSession> mLoadSession;
     std::string mBackend;
     std::string mDevice;
     bool mLoaded = false;
@@ -548,10 +631,18 @@ PluginModelRuntimePtrV1 makeHostProcessModelRuntimeProxy(
     PluginHostSessionEntryPtr entry, std::string pluginId, std::string framework,
     const PluginModelRequestV1 &request, std::string &error )
 {
-    return std::make_unique<HostProcessModelRuntimeProxy>( std::move( entry ),
-                                                           std::move( pluginId ),
-                                                           std::move( framework ), request,
-                                                           error );
+    auto proxy = std::make_unique<HostProcessModelRuntimeProxy>( std::move( entry ),
+                                                                 std::move( pluginId ),
+                                                                 std::move( framework ), request,
+                                                                 error );
+    // A failed worker-side load must not surface as an acquired runtime:
+    // upstream treats non-null as acquisition success, the typed load error
+    // is lost at that boundary, and the first infer fails instead. The
+    // load() override cannot retry (it only reports mLoaded), so a zombie
+    // proxy is useless anyway.
+    if ( !proxy->isLoaded() )
+        return nullptr;
+    return proxy;
 }
 
 } // namespace sicnu::plugins

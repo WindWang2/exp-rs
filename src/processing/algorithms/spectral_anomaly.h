@@ -101,11 +101,6 @@ namespace SpectralAnomaly
      * @return true on success; false for invalid arguments (count == 0,
      *         bands <= 0, null pointers) or a singular covariance
      */
-    /**
-     * Inverts an n x n symmetric matrix m via Gauss-Jordan with partial pivoting.
-     */
-    bool invertMatrix( const std::vector<double> &m, int n, std::vector<double> *inverse );
-
     bool rxDetector( const float *pixels, size_t count, int bands,
                      std::vector<float> *rxValues, QString *errorMessage = nullptr,
                      const float *noDataBands = nullptr,

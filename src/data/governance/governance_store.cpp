@@ -273,6 +273,41 @@ QStringList splitRoles( const QString &joined )
     return out;
 }
 
+// Entity tags are free text, so comma-joining is not a lossless encoding.
+// New rows store a JSON array in tags_json; legacy comma-joined rows are
+// still decoded with the old best-effort splitter for compatibility.
+QString tagsToText( const QStringList &tags )
+{
+    QJsonArray array;
+    for ( const QString &tag : tags )
+    {
+        if ( !tag.isEmpty() )
+            array.append( tag );
+    }
+    return QJsonDocument( array ).toJson( QJsonDocument::Compact );
+}
+
+QStringList tagsFromText( const QString &text )
+{
+    if ( text.isEmpty() )
+        return {};
+    QJsonParseError error{};
+    const QJsonDocument doc = QJsonDocument::fromJson( text.toUtf8(), &error );
+    if ( error.error == QJsonParseError::NoError && doc.isArray() )
+    {
+        QStringList out;
+        const QJsonArray array = doc.array();
+        for ( const QJsonValue &value : array )
+        {
+            const QString tag = value.toString();
+            if ( !tag.isEmpty() )
+                out.append( tag );
+        }
+        return out;
+    }
+    return splitRoles( text );
+}
+
 } // namespace
 
 struct GovernanceStore::Impl
@@ -300,6 +335,13 @@ struct GovernanceStore::Impl
         stepFailed = true;
         lastError = stmt.error();
         qWarning( "governance_store.scan_failed(%s): %s", where, qUtf8Printable( lastError ) );
+    }
+
+    void notePrepareFailed( const char *where ) const
+    {
+        stepFailed = true;
+        lastError = QString::fromUtf8( sqlite3_errmsg( db ) );
+        qWarning( "governance_store.prepare_failed(%s): %s", where, qUtf8Printable( lastError ) );
     }
 
     bool exec( const char *sql ) const
@@ -610,6 +652,8 @@ struct GovernanceStore::Impl
                 if ( al.stepFailed() )
                     stepFailed = true;
             }
+            else
+                notePrepareFailed( "readAsset.aliases" );
             StmtView tg( cached( "SELECT tag FROM tags WHERE entity_kind='asset' AND entity_id=?" ), db );
             if ( tg )
             {
@@ -619,6 +663,8 @@ struct GovernanceStore::Impl
                 if ( tg.stepFailed() )
                     stepFailed = true;
             }
+            else
+                notePrepareFailed( "readAsset.tags" );
         }
         a.createdAtMs = s.i64( 22 );
         a.updatedAtMs = s.i64( 23 );
@@ -670,7 +716,7 @@ struct GovernanceStore::Impl
         r.metrics = textToJson( s.text( 7 ) );
         r.quality = textToJson( s.text( 8 ) );
         r.header.metadata = textToJson( s.text( 9 ) );
-        r.header.tags = splitRoles( s.text( 10 ) );
+        r.header.tags = tagsFromText( s.text( 10 ) );
         r.supersededBy = s.text( 11 );
         r.validationNotes = s.text( 12 );
         r.header.createdAtMs = s.i64( 13 );
@@ -721,7 +767,7 @@ struct GovernanceStore::Impl
         r.definition = textToJson( s.text( 6 ) );
         r.summary = textToJson( s.text( 7 ) );
         r.header.metadata = textToJson( s.text( 8 ) );
-        r.header.tags = splitRoles( s.text( 9 ) );
+        r.header.tags = tagsFromText( s.text( 9 ) );
         r.header.updatedAtMs = s.i64( 10 );
         {
             StmtView o( cached( "SELECT asset_id FROM run_outputs WHERE run_id=?" ) );
@@ -743,7 +789,7 @@ struct GovernanceStore::Impl
         e.header.name = s.text( 1 );
         e.objective = s.text( 2 );
         e.header.metadata = textToJson( s.text( 3 ) );
-        e.header.tags = splitRoles( s.text( 4 ) );
+        e.header.tags = tagsFromText( s.text( 4 ) );
         e.header.createdAtMs = s.i64( 5 );
         e.header.updatedAtMs = s.i64( 6 );
         {
@@ -1240,8 +1286,7 @@ Result<void> GovernanceStore::removeAsset( const QString &assetId, RemoveAssetPo
                 if ( guard.stepFailed() )
                 {
                     m_impl->exec( "ROLLBACK" );
-                    if ( m_impl )
-                        m_impl->stepFailed = true;
+                    m_impl->stepFailed = true;
                     return Result<void>::failure( govDiag(
                         QStringLiteral( "store.guard_failed" ),
                         QStringLiteral( "reference guard step failed: %1" ).arg( guard.error() ) ) );
@@ -1427,7 +1472,7 @@ QVector<GovernedAsset> GovernanceStore::allAssets( qint64 limit ) const
     return out;
 }
 
-QVector<QString> GovernanceStore::assetIds() const
+QVector<QString> GovernanceStore::assetIds( qint64 limit ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     QVector<QString> out;
@@ -1435,9 +1480,12 @@ QVector<QString> GovernanceStore::assetIds() const
         return out;
     std::lock_guard<std::mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
-    Stmt s( m_impl->db, "SELECT asset_id FROM assets" );
+    // SQLite treats a negative LIMIT as unlimited; that is the explicit
+    // full-export/reconciliation mode documented in the header.
+    Stmt s( m_impl->db, "SELECT asset_id FROM assets LIMIT ?" );
     if ( !s )
         return out;
+    s.bind( 1, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
         out.append( s.text( 0 ) );
     m_impl->noteScan( s, "assetIds" ); // R15-B (B07 tail)
@@ -1450,8 +1498,19 @@ qint64 GovernanceStore::assetCount() const
     if ( !m_impl )
         return 0;
     std::lock_guard<std::mutex> lock( m_impl->mutex );
+    m_impl->stepFailed = false;
     Stmt s( m_impl->db, "SELECT COUNT(*) FROM assets" );
-    return s.stepRow() ? s.i64( 0 ) : 0;
+    if ( !s || !s.stepRow() )
+    {
+        // COUNT(*) has no legitimate empty result: both a prepare failure
+        // and a missing row mean the scan is unreadable, not that the store
+        // is empty. Negative one is the failure sentinel; stepFailed()
+        // carries the same signal for callers that already check scans.
+        m_impl->stepFailed = true;
+        m_impl->lastError = s.error();
+        return -1;
+    }
+    return s.i64( 0 );
 }
 
 GovernanceStore::EntityCounts GovernanceStore::entityCounts() const
@@ -1461,6 +1520,7 @@ GovernanceStore::EntityCounts GovernanceStore::entityCounts() const
     if ( !m_impl )
         return counts;
     std::lock_guard<std::mutex> lock( m_impl->mutex );
+    m_impl->stepFailed = false;
     // One row of real totals; the orphan condition mirrors orphanResults().
     Stmt s( m_impl->db,
             "SELECT (SELECT COUNT(*) FROM assets),"
@@ -1473,24 +1533,35 @@ GovernanceStore::EntityCounts GovernanceStore::entityCounts() const
             " (SELECT COUNT(*) FROM results r LEFT JOIN runs ru ON ru.run_id=r.run_id"
             "   WHERE r.run_id<>'' AND (ru.run_id IS NULL OR ru.state IN"
             "   (" GOV_ORPHAN_RUN_STATES ")))" );
-    if ( s.stepRow() )
+    if ( !s || !s.stepRow() )
     {
-        counts.assets = s.i64( 0 );
-        counts.datasets = s.i64( 1 );
-        counts.results = s.i64( 2 );
-        counts.runs = s.i64( 3 );
-        counts.experiments = s.i64( 4 );
-        counts.smartCollections = s.i64( 5 );
-        counts.exports = s.i64( 6 );
-        counts.orphanResults = s.i64( 7 );
+        // The aggregate SELECT must produce exactly one row. Treat prepare,
+        // step and impossible no-row outcomes as an unreadable store rather
+        // than reporting a healthy empty workspace.
+        m_impl->stepFailed = true;
+        m_impl->lastError = s.error();
+        return counts;
     }
+    counts.assets = s.i64( 0 );
+    counts.datasets = s.i64( 1 );
+    counts.results = s.i64( 2 );
+    counts.runs = s.i64( 3 );
+    counts.experiments = s.i64( 4 );
+    counts.smartCollections = s.i64( 5 );
+    counts.exports = s.i64( 6 );
+    counts.orphanResults = s.i64( 7 );
     // #2165: mirror orphanResults()' run-less branch — a result that declares
     // no run is an orphan unless its producer carries an operator anchor. The
     // producer JSON is parsed here because SQLite JSON1 support is not
     // guaranteed across builds.
     {
         Stmt r( m_impl->db, "SELECT producer_json FROM results WHERE run_id=''" );
-        if ( r )
+        if ( !r )
+        {
+            m_impl->stepFailed = true;
+            m_impl->lastError = r.error();
+        }
+        else
         {
             while ( r.stepRow() )
             {
@@ -1608,7 +1679,7 @@ QStringList GovernanceStore::tagsOf( const QString &entityKind, const QString &e
     return out;
 }
 
-QVector<GovernanceStore::TagRow> GovernanceStore::allTags() const
+QVector<GovernanceStore::TagRow> GovernanceStore::allTags( qint64 limit ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     QVector<TagRow> out;
@@ -1616,9 +1687,10 @@ QVector<GovernanceStore::TagRow> GovernanceStore::allTags() const
         return out;
     std::lock_guard<std::mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
-    Stmt s( m_impl->db, "SELECT entity_kind, entity_id, tag FROM tags ORDER BY entity_kind, entity_id, tag" );
+    Stmt s( m_impl->db, "SELECT entity_kind, entity_id, tag FROM tags ORDER BY entity_kind, entity_id, tag LIMIT ?" );
     if ( !s )
         return out;
+    s.bind( 1, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
         out.append( TagRow{ s.text( 0 ), s.text( 1 ), s.text( 2 ) } );
     m_impl->noteScan( s, "allTags" ); // R15-B (B07 tail)
@@ -1887,7 +1959,7 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
         up.bind( 8, jsonToText( result.metrics ) );
         up.bind( 9, jsonToText( result.quality ) );
         up.bind( 10, jsonToText( result.header.metadata ) );
-        up.bind( 11, result.header.tags.join( QLatin1Char( ',' ) ) );
+        up.bind( 11, tagsToText( result.header.tags ) );
         up.bind( 12, result.supersededBy );
         up.bind( 13, result.validationNotes );
         up.bind( 14, now );
@@ -2118,11 +2190,14 @@ QVector<ResultRecord> GovernanceStore::resultsDependingOnAssets( const QStringLi
                                 " FROM results r JOIN result_inputs i ON i.result_id=r.result_id"
                                 " WHERE i.asset_id IN (%1)" ).arg( placeholders.join( QLatin1Char( ',' ) ) ) );
         if ( !s )
-            break;  // connection-level failure (OOM/corruption): the vector
-                    // return type has no error channel, so chunks 0..N-1 are
-                    // reported — a partial answer, narrower but still a
-                    // silent prefix. A Result-returning variant is the
-                    // follow-up fix.
+        {
+            // Connection-level failure (OOM/corruption/schema loss): never
+            // report chunks 0..N-1 as if they were the complete impact set.
+            // The vector return type has no error channel, so fail closed
+            // and expose the failure through stepFailed().
+            m_impl->notePrepareFailed( "resultsDependingOnAssets" );
+            return {};
+        }
         int idx = 1;
         for ( int i = 0; i < count; ++i )
             s.bind( idx++, assetIds.at( base + i ) );
@@ -2139,7 +2214,7 @@ QVector<ResultRecord> GovernanceStore::resultsDependingOnAssets( const QStringLi
     return out;
 }
 
-QVector<ResultRecord> GovernanceStore::orphanResults() const
+QVector<ResultRecord> GovernanceStore::orphanResults( qint64 limit ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     // An orphan result has neither a producing run row nor a registered
@@ -2164,9 +2239,10 @@ QVector<ResultRecord> GovernanceStore::orphanResults() const
             // r.run_id<>'' filter excluded these rows entirely, so health
             // reported zero orphans while dangling provenance existed.
             " OR r.run_id=''"
-            " ORDER BY r.updated_ms DESC" );
+            " ORDER BY r.updated_ms DESC LIMIT ?" );
     if ( !s )
         return out;
+    s.bind( 1, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
     {
         const QString storedRunId = s.text( 6 );
@@ -2214,7 +2290,7 @@ Result<void> GovernanceStore::upsertRun( const RunRecord &run )
         up.bind( 7, jsonToText( run.definition ) );
         up.bind( 8, jsonToText( run.summary ) );
         up.bind( 9, jsonToText( run.header.metadata ) );
-        up.bind( 10, run.header.tags.join( QLatin1Char( ',' ) ) );
+        up.bind( 10, tagsToText( run.header.tags ) );
         up.bind( 11, now );
         if ( !up.step() )
         {
@@ -2370,7 +2446,7 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
         up.bind( 2, experiment.header.name );
         up.bind( 3, experiment.objective );
         up.bind( 4, jsonToText( experiment.header.metadata ) );
-        up.bind( 5, experiment.header.tags.join( QLatin1Char( ',' ) ) );
+        up.bind( 5, tagsToText( experiment.header.tags ) );
         up.bind( 6, now );
         up.bind( 7, now );
         if ( !up.step() )
@@ -2677,7 +2753,7 @@ QVector<QVariantMap> GovernanceStore::lineageDownstream( const QString &assetId,
     return out;
 }
 
-QVector<GovernanceStore::LineageEdge> GovernanceStore::directEdges( const QString &assetId, bool outgoing ) const
+QVector<GovernanceStore::LineageEdge> GovernanceStore::directEdges( const QString &assetId, bool outgoing, qint64 limit ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     QVector<LineageEdge> out;
@@ -2687,12 +2763,13 @@ QVector<GovernanceStore::LineageEdge> GovernanceStore::directEdges( const QStrin
     m_impl->stepFailed = false; // R15-B: per-call scan status
     Stmt s( m_impl->db, outgoing
             ? "SELECT output_asset_id, input_asset_id, input_revision, operator_id, run_id, step_id, fingerprint"
-              " FROM lineage_edges WHERE output_asset_id=?"
+              " FROM lineage_edges WHERE output_asset_id=? LIMIT ?"
             : "SELECT output_asset_id, input_asset_id, input_revision, operator_id, run_id, step_id, fingerprint"
-              " FROM lineage_edges WHERE input_asset_id=?" );
+              " FROM lineage_edges WHERE input_asset_id=? LIMIT ?" );
     if ( !s )
         return out;
     s.bind( 1, assetId );
+    s.bind( 2, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
     {
         LineageEdge e;
@@ -2908,7 +2985,7 @@ Result<void> GovernanceStore::upsertPathMapping( const PathMapping &mapping )
     return Result<void>::success();
 }
 
-QVector<PathMapping> GovernanceStore::pathMappings() const
+QVector<PathMapping> GovernanceStore::pathMappings( qint64 limit ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     QVector<PathMapping> out;
@@ -2916,9 +2993,10 @@ QVector<PathMapping> GovernanceStore::pathMappings() const
         return out;
     std::lock_guard<std::mutex> lock( m_impl->mutex );
     m_impl->stepFailed = false; // R15-B: per-call scan status
-    Stmt s( m_impl->db, "SELECT kind, from_path, to_path FROM path_mappings" );
+    Stmt s( m_impl->db, "SELECT kind, from_path, to_path FROM path_mappings LIMIT ?" );
     if ( !s )
         return out;
+    s.bind( 1, limit > 0 ? limit : -1 );
     while ( s.stepRow() )
         out.append( PathMapping{ s.text( 0 ), s.text( 1 ), s.text( 2 ) } );
     m_impl->noteScan( s, "pathMappings" ); // R15-B (B07 tail)

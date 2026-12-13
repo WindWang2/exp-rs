@@ -5,6 +5,8 @@
 #include <qgsvectorlayer.h>
 #include <QFileInfo>
 
+#include <cmath>
+
 bool InputValidator::validateRasterLayer(QgsRasterLayer *layer, QString &error)
 {
     if (!layer) {
@@ -51,9 +53,21 @@ bool InputValidator::validateOutputPath(const QString &path, QString &error)
         return false;
     }
     QFileInfo fi(path);
+    if (fi.exists() && fi.isDir()) {
+        error = QObject::tr("Output path is a directory: %1").arg(path);
+        return false;
+    }
     QString parentDir = fi.absolutePath();
-    if (!QFileInfo::exists(parentDir)) {
+    const QFileInfo parentInfo(parentDir);
+    if (!parentInfo.exists() || !parentInfo.isDir()) {
         error = QObject::tr("Parent directory does not exist: %1").arg(parentDir);
+        return false;
+    }
+    // The declaration promises a writable output. Parent existence alone is
+    // not sufficient on read-only mounts/directories, and an existing target
+    // may be unwritable even when its parent is writable.
+    if (fi.exists() ? !fi.isWritable() : !parentInfo.isWritable()) {
+        error = QObject::tr("Output path is not writable: %1").arg(path);
         return false;
     }
     return true;

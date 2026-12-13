@@ -2331,6 +2331,14 @@ else()
   endif()
 endif()
 
+# ANTIGRAVITY: the vendored core target compiles vectortile layer/provider
+# sources unconditionally and other core classes reference them. An OFF build
+# therefore cannot be half-supported; reject it explicitly at configure time
+# instead of failing later on missing generated protobuf sources.
+if(NOT WITH_VECTORTILE)
+  message(FATAL_ERROR "ANTIGRAVITY: WITH_VECTORTILE=OFF is unsupported in this vendored build because qgis_core always includes vector-tile sources")
+endif()
+
 if(WITH_VECTORTILE)
   add_definitions(-DWITH_VECTORTILE)
   # Generate cpp+header file from .proto file using "protoc" tool (to support MVT encoding of vector tiles)
@@ -2828,10 +2836,11 @@ if(NOT WITH_INTERNAL_SPATIALINDEX)
   target_link_libraries(qgis_core ${SPATIALINDEX_LIBRARY})
 endif()
 
-if(TARGET Qt6Keychain::Qt6Keychain)
-  target_link_libraries(qgis_core Qt6Keychain::Qt6Keychain)
-  target_compile_definitions(qgis_core PRIVATE "HAVE_QT6KEYCHAIN")
-endif()
+# ANTIGRAVITY: qgsauthmanager includes qt6keychain unconditionally, so the
+# library is a hard dependency of qgis_core. Do not hide a missing dependency
+# behind a target check; fail at configure/link time instead.
+target_link_libraries(qgis_core Qt6Keychain::Qt6Keychain)
+target_compile_definitions(qgis_core PRIVATE "HAVE_QT6KEYCHAIN")
 
 if (WITH_QTPRINTER)
   target_link_libraries(qgis_core ${QT_VERSION_BASE}::PrintSupport)

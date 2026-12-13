@@ -89,7 +89,14 @@ QVariantMap AtmosphericCorrectionAlgorithm::processAlgorithm( const QVariantMap 
     float bias = static_cast<float>( parameterAsDouble( parameters, QStringLiteral( "BIAS" ), context ) );
     float transmittance = static_cast<float>( parameterAsDouble( parameters, QStringLiteral( "TRANSMITTANCE" ), context ) );
 
+    if ( method == AtmosphericCorrection::Dos2
+         && ( !std::isfinite( transmittance ) || transmittance <= 0.0f || transmittance > 1.0f ) )
+        throw QgsProcessingException( QObject::tr( "DOS2 transmittance must be in range (0, 1]" ) );
+
     QgsRasterDataProvider *provider = inputLayer->dataProvider();
+    if ( method != AtmosphericCorrection::Quac && provider->bandCount() > 1 && feedback )
+        feedback->pushWarning( QObject::tr(
+            "Non-QUAC atmospheric correction processes band 1 only; split bands or use QUAC for multi-band correction." ) );
     QgsRectangle extent = inputLayer->extent();
     int nCols = inputLayer->width();
     int nRows = inputLayer->height();
@@ -191,15 +198,10 @@ QVariantMap AtmosphericCorrectionAlgorithm::processAlgorithm( const QVariantMap 
     // This eliminates the previous divergence where the provider used the naive
     // global-min dos1/dos2 kernels.
     {
-        float airmass = 1.0f;
-        if (method == AtmosphericCorrection::Dos2) {
-            if (transmittance <= 0.0f || transmittance > 1.0f)
-                throw QgsProcessingException(QObject::tr("Transmittance must be in range (0, 1]"));
-            // Invert estimateTransmittance to recover airmass: airmass = -ln(T)/0.1
-            airmass = static_cast<float>(-std::log(static_cast<double>(transmittance)) / 0.1);
-            if (!std::isfinite(airmass) || airmass <= 0.0f)
-                airmass = 1.0f;
-        }
+        // DOS1/DOS2 returned through processFileDos above; this streaming
+        // path is the DN-to-radiance branch, so no DOS2 airmass recovery is
+        // needed here (the former branch was unreachable).
+        const float airmass = 1.0f;
         feedback->setProgressText(QObject::tr("Running atmospheric correction (streaming)..."));
         QString error;
         bool ok = AtmosphericCorrection::processFile(

@@ -192,8 +192,6 @@ class QgsOgrProvider final : public QgsVectorDataProvider
     bool _enterUpdateMode( bool implicit = false );
 
   private:
-    unsigned char *getGeometryPointer( OGRFeatureH fet );
-
     static QString createIndexName( QString tableName, QString field );
 
     //! Starts a transaction if possible and return true in that case
@@ -287,9 +285,6 @@ class QgsOgrProvider final : public QgsVectorDataProvider
      * of getFeatureCount().
      */
     bool mUniqueGeometryType = false;
-
-    //! current spatial filter
-    QgsRectangle mFetchRect;
 
     //! String used to define a subset of the layer
     QString mSubsetString;

@@ -111,7 +111,14 @@ void finalizeCovariance( BackgroundStats *stats )
 {
     if ( !stats || stats->count == 0 )
         return;
-    const int bands = static_cast<int>( stats->mean.size() );
+    // Infer the matrix order from the covariance storage itself, and refuse
+    // malformed accumulator state. Deriving it from mean.size() can index
+    // outside a shorter covariance vector when the API is misused.
+    const double root = std::sqrt( static_cast<double>( stats->covariance.size() ) );
+    const int bands = static_cast<int>( root );
+    if ( bands <= 0 || static_cast<size_t>( bands ) * bands != stats->covariance.size()
+         || stats->mean.size() != static_cast<size_t>( bands ) )
+        return;
     // Sample covariance (N-1 denominator), the estimator the Reed–Xiaoli
     // detector is defined on. count==1 leaves the all-zero matrix (the single
     // centered sample is 0), which invertCovariance rejects downstream.

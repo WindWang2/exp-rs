@@ -77,7 +77,7 @@ QgsAttributesFormProperties::QgsAttributesFormProperties( QgsVectorLayer *layer,
   mAvailableWidgetsView->setItemDelegate( new QgsAttributesFormTreeViewItemDelegate( mAvailableWidgetsView ) );
   mAvailableWidgetsView->setStyle( new QgsAttributesFormTreeViewProxyStyle( mAvailableWidgetsView ) );
 
-  mAvailableWidgetsModel = new QgsAttributesAvailableWidgetsModel( mLayer, QgsProject().instance(), this );
+  mAvailableWidgetsModel = new QgsAttributesAvailableWidgetsModel( mLayer, QgsProject::instance(), this );
   mAvailableWidgetsProxyModel = new QgsAttributesFormProxyModel( this );
   mAvailableWidgetsProxyModel->setAttributesFormSourceModel( mAvailableWidgetsModel );
   mAvailableWidgetsProxyModel->setRecursiveFilteringEnabled( true );
@@ -101,7 +101,7 @@ QgsAttributesFormProperties::QgsAttributesFormProperties( QgsVectorLayer *layer,
   mFormLayoutView->setItemDelegate( new QgsAttributesFormTreeViewItemDelegate( mFormLayoutView ) );
   mFormLayoutView->setStyle( new QgsAttributesFormTreeViewProxyStyle( mFormLayoutView ) );
 
-  mFormLayoutModel = new QgsAttributesFormLayoutModel( mLayer, QgsProject().instance(), this );
+  mFormLayoutModel = new QgsAttributesFormLayoutModel( mLayer, QgsProject::instance(), this );
   mFormLayoutProxyModel = new QgsAttributesFormProxyModel( this );
   mFormLayoutProxyModel->setAttributesFormSourceModel( mFormLayoutModel );
   mFormLayoutProxyModel->setRecursiveFilteringEnabled( true );
@@ -929,8 +929,9 @@ void QgsAttributesFormProperties::applyToLayer( QgsVectorLayer *layer )
       config[u"nm-rel"_s] = tabIndexData.relationEditorConfiguration().nmRelationId;
       config[u"force-suppress-popup"_s] = tabIndexData.relationEditorConfiguration().forceSuppressFormPopup;
 
+      // no early exit here: every relation placed in the form layout needs its
+      // legacy widget config written, not just the first one
       editFormConfig.setWidgetConfig( indexId, config );
-      break;
     }
   }
 
@@ -1004,6 +1005,11 @@ void QgsAttributesFormProperties::onContextMenuRequested( QPoint point )
   QPoint globalPos = mAvailableWidgetsView->viewport()->mapToGlobal( point );
 
   const QModelIndex index = mAvailableWidgetsView->indexAt( point );
+  // right-clicking empty space yields an invalid index, and data() on it
+  // would misleadingly evaluate to the first enum value (Field)
+  if ( !index.isValid() )
+    return;
+
   const auto itemType = static_cast< QgsAttributesFormData::AttributesFormItemType >( index.data( QgsAttributesFormModel::ItemTypeRole ).toInt() );
   if ( itemType == QgsAttributesFormData::Field )
   {

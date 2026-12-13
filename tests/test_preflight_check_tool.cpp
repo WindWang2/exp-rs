@@ -31,8 +31,11 @@
 #include "processing/algorithms/temporal/temporal_time.h"
 #include "processing/algorithms/temporal/temporal_workspace.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <vector>
 
 namespace {
 
@@ -249,6 +252,24 @@ QVariantList findingList( const QVariantMap &result )
         .toList();
 }
 
+using FindingTriple = std::tuple<std::string, std::string, std::string>;
+
+/// Comparable (code, subject, severity) multiset for cross-projection parity.
+std::vector<FindingTriple> findingTriples( const QVariantList &rows )
+{
+    std::vector<FindingTriple> out;
+    out.reserve( static_cast<std::size_t>( rows.size() ) );
+    for ( const QVariant &row : rows )
+    {
+        const QVariantMap map = row.toMap();
+        out.emplace_back( map.value( QStringLiteral( "code" ) ).toString().toStdString(),
+                          map.value( QStringLiteral( "subject" ) ).toString().toStdString(),
+                          map.value( QStringLiteral( "severity" ) ).toString().toStdString() );
+    }
+    std::sort( out.begin(), out.end() );
+    return out;
+}
+
 /// Capability directory fixture: a temp dir holding the checkdemo document,
 /// with the harness knowledge pointed at it and reloaded.
 struct CapabilityFixture
@@ -364,6 +385,12 @@ TEST_CASE( "preflight:check: a block survives its own acknowledgement; the three
     REQUIRE( findings.size() == items.size() );
     REQUIRE( findings.size() == judgments.size() );
     REQUIRE( findings.size() > 0 );
+    const std::vector<FindingTriple> reportTriples = findingTriples( findings );
+    REQUIRE( std::find( reportTriples.begin(), reportTriples.end(),
+                        FindingTriple{ "SPF_BAND_ROLE_MISSING", "primary", "block" } )
+             != reportTriples.end() );
+    REQUIRE( findingTriples( items ) == reportTriples );
+    REQUIRE( findingTriples( judgments ) == reportTriples );
 }
 
 TEST_CASE( "preflight:check resolves temporal collections from the workspace "

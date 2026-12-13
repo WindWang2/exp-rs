@@ -28,10 +28,11 @@ QStringList GdalProximityAlgorithm::buildArgs(const QVariantMap &parameters,
     Q_UNUSED(context);
     Q_UNUSED(feedback);
 
+    // Options precede the positional srcfile/dstfile: trailing options are
+    // documented nowhere and a C++-ported GDAL argument parser can treat them
+    // as extra positional arguments (the whole option block used to follow
+    // INPUT/OUTPUT here).
     QStringList args;
-    args << rasterLayerSource(parameters.value("INPUT"));
-
-    args << parameters.value("OUTPUT").toString();
 
     if (parameters.contains("MAX_DISTANCE") && !parameters.value("MAX_DISTANCE").toString().isEmpty()) {
         double maxDist = parameters.value("MAX_DISTANCE").toDouble();
@@ -47,6 +48,10 @@ QStringList GdalProximityAlgorithm::buildArgs(const QVariantMap &parameters,
     if (parameters.contains("EXTRA") && !parameters.value("EXTRA").toString().isEmpty()) {
         args << QProcess::splitCommand(parameters.value("EXTRA").toString());
     }
+
+    args << rasterLayerSource(parameters.value("INPUT"));
+
+    args << parameters.value("OUTPUT").toString();
 
     return args;
 }

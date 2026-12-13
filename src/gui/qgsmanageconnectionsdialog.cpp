@@ -756,14 +756,15 @@ QDomDocument QgsManageConnectionsDialog::saveXyzTilesConnections( const QStringL
 QDomDocument QgsManageConnectionsDialog::saveArcgisConnections( const QStringList &connections )
 {
   QDomDocument doc( u"connections"_s );
-  QDomElement root = doc.createElement( "qgsARCGISFEATURESERVERConnections" );
+  const bool isMapServer = mConnectionType == ArcgisMapServer;
+  QDomElement root = doc.createElement( isMapServer ? u"qgsARCGISMAPSERVERConnections"_s : u"qgsARCGISFEATURESERVERConnections"_s );
   root.setAttribute( u"version"_s, u"1.0"_s );
   doc.appendChild( root );
 
   QMap<QString, QString> namespaceDeclarations;
   for ( const QString &connection : connections )
   {
-    QDomElement el = doc.createElement( u"arcgisfeatureserver"_s );
+    QDomElement el = doc.createElement( isMapServer ? u"arcgismapserver"_s : u"arcgisfeatureserver"_s );
     el.setAttribute( u"name"_s, connection );
     el.setAttribute( u"url"_s, QgsArcGisConnectionSettings::settingsUrl->value( connection ) );
 

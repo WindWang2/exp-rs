@@ -1075,7 +1075,11 @@ remoteItemsFinished:
           ++mLocal->skippedFiles;   // a link document or stray JSON — not an item
           continue;
         }
-        const StacItem item = StacItem::parseFromFile( mLocal->itemFiles[index] );
+        StacItem item = StacItem::parse( document );
+        std::error_code ec;
+        const std::filesystem::path absolute =
+          std::filesystem::weakly_canonical( sicnu::portable::pathFromUtf8( mLocal->itemFiles[index] ), ec );
+        item.sourceHref = ec ? mLocal->itemFiles[index] : sicnu::portable::pathToUtf8( absolute );
         AssetRecord record;
         switch ( recordForItem( *mLocal->resolver, item, query, record ) )
         {

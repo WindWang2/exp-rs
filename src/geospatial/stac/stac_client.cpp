@@ -262,10 +262,32 @@ bool sicnuEnvFlagEnabled( const char *name )
 
 /// The SSRF private-host verdict (delegated to offline::isPrivateHost):
 /// loopback, RFC 1918/CGNAT, link-local, unique-local, metadata, and
-/// IPv4-mapped IPv6 are refused. Non-literal names pass.
+/// IPv4-mapped IPv6 are refused. Non-literal names are resolved; a name
+/// that cannot be resolved fails closed rather than passing the egress gate.
 bool isPrivateOrLocalHost( const std::string &host )
 {
   return offline::isPrivateHost( host );
+}
+
+bool validStacDatetimeEndpoint( const std::string &endpoint )
+{
+  return endpoint == ".." || parseIso8601Instant( endpoint ).ok;
+}
+
+bool validStacDatetimeShape( const std::string &datetime )
+{
+  if ( datetime.empty() )
+    return true;
+  const std::size_t slash = datetime.find( '/' );
+  if ( slash == std::string::npos )
+    return parseIso8601Instant( datetime ).ok;
+  if ( slash != datetime.rfind( '/' ) )
+    return false;
+  const std::string start = datetime.substr( 0, slash );
+  const std::string end = datetime.substr( slash + 1 );
+  if ( start.empty() || end.empty() )
+    return false;
+  return validStacDatetimeEndpoint( start ) && validStacDatetimeEndpoint( end );
 }
 
 } // namespace
@@ -280,6 +302,14 @@ void StacSearchQuery::validate() const
   }
   if ( !intersects.isNull() && !intersects.isObject() )
     throw GeoError( ErrorCode::InvalidArgument, "StacSearchQuery: intersects must be a GeoJSON object" );
+  if ( !validStacDatetimeShape( datetime ) )
+  {
+    Json::Value details;
+    details["datetime"] = datetime;
+    throw GeoError( ErrorCode::InvalidArgument,
+                    "StacSearchQuery: datetime must be one ISO-8601 instant or a start/end interval "
+                    "with ISO-8601 endpoints ('..' for an open end)", details );
+  }
 }
 
 StacClient::StacClient( std::string root, const StacClientOptions &options )
@@ -327,7 +357,7 @@ std::string StacClient::egressPolicyError( const std::string &url )
     return "URL scheme must be http or https";
   }
   if ( !sicnuEnvFlagEnabled( "SICNU_STAC_ALLOW_PRIVATE" ) && isPrivateOrLocalHost( uri.host ) )
-    return "Private / loopback / link-local STAC hosts are blocked "
+    return "Private / loopback / link-local / unresolvable STAC hosts are blocked "
            "(set SICNU_STAC_ALLOW_PRIVATE=1 to allow)";
   return "";
 }

@@ -168,7 +168,7 @@ QVariantMap QgsBasicNumericFormat::configuration( const QgsReadWriteContext & ) 
 
 void QgsBasicNumericFormat::setConfiguration( const QVariantMap &configuration, const QgsReadWriteContext & )
 {
-  mNumberDecimalPlaces = configuration.value( u"decimals"_s, 6 ).toInt();
+  setNumberDecimalPlaces( configuration.value( u"decimals"_s, 6 ).toInt() );
   mShowThousandsSeparator = configuration.value( u"show_thousand_separator"_s, true ).toBool();
   mShowPlusSign = configuration.value( u"show_plus"_s, false ).toBool();
   mShowTrailingZeros = configuration.value( u"show_trailing_zeros"_s, false ).toBool();
@@ -184,7 +184,7 @@ int QgsBasicNumericFormat::numberDecimalPlaces() const
 
 void QgsBasicNumericFormat::setNumberDecimalPlaces( int numberDecimalPlaces )
 {
-  mNumberDecimalPlaces = numberDecimalPlaces;
+  mNumberDecimalPlaces = std::max( 0, numberDecimalPlaces );
 }
 
 bool QgsBasicNumericFormat::showThousandsSeparator() const

@@ -37,7 +37,7 @@ QgsLayoutView *QgsLayoutViewRubberBand::view() const
 
 QgsLayout *QgsLayoutViewRubberBand::layout() const
 {
-  return mView->currentLayout();
+  return mView ? mView->currentLayout() : nullptr;
 }
 
 QRectF QgsLayoutViewRubberBand::updateRect( QPointF start, QPointF position, bool constrainSquare, bool fromCenter )
@@ -137,7 +137,8 @@ QgsLayoutViewRectangularRubberBand::~QgsLayoutViewRectangularRubberBand()
 {
   if ( mRubberBandItem )
   {
-    layout()->removeItem( mRubberBandItem );
+    if ( layout() )
+      layout()->removeItem( mRubberBandItem );
     delete mRubberBandItem;
   }
 }
@@ -202,7 +203,8 @@ QgsLayoutViewEllipticalRubberBand::~QgsLayoutViewEllipticalRubberBand()
 {
   if ( mRubberBandItem )
   {
-    layout()->removeItem( mRubberBandItem );
+    if ( layout() )
+      layout()->removeItem( mRubberBandItem );
     delete mRubberBandItem;
   }
 }
@@ -271,7 +273,8 @@ QgsLayoutViewTriangleRubberBand::~QgsLayoutViewTriangleRubberBand()
 {
   if ( mRubberBandItem )
   {
-    layout()->removeItem( mRubberBandItem );
+    if ( layout() )
+      layout()->removeItem( mRubberBandItem );
     delete mRubberBandItem;
   }
 }

@@ -424,6 +424,11 @@ void QgsLayoutPictureWidget::updateSvgParamGui( bool resetValues )
 
 void QgsLayoutPictureWidget::mFillColorButton_colorChanged( const QColor &color )
 {
+  if ( !mPicture )
+  {
+    return;
+  }
+
   mPicture->beginCommand( tr( "Change Picture Fill Color" ), QgsLayoutItem::UndoPictureFillColor );
   mPicture->setSvgFillColor( color );
   mPicture->endCommand();
@@ -432,6 +437,11 @@ void QgsLayoutPictureWidget::mFillColorButton_colorChanged( const QColor &color 
 
 void QgsLayoutPictureWidget::mStrokeColorButton_colorChanged( const QColor &color )
 {
+  if ( !mPicture )
+  {
+    return;
+  }
+
   mPicture->beginCommand( tr( "Change Picture Stroke Color" ), QgsLayoutItem::UndoPictureStrokeColor );
   mPicture->setSvgStrokeColor( color );
   mPicture->endCommand();
@@ -440,6 +450,11 @@ void QgsLayoutPictureWidget::mStrokeColorButton_colorChanged( const QColor &colo
 
 void QgsLayoutPictureWidget::mStrokeWidthSpinBox_valueChanged( double d )
 {
+  if ( !mPicture )
+  {
+    return;
+  }
+
   mPicture->beginCommand( tr( "Change Picture Stroke Width" ), QgsLayoutItem::UndoPictureStrokeWidth );
   mPicture->setSvgStrokeWidth( d );
   mPicture->endCommand();
@@ -448,6 +463,11 @@ void QgsLayoutPictureWidget::mStrokeWidthSpinBox_valueChanged( double d )
 
 void QgsLayoutPictureWidget::mPictureRotationOffsetSpinBox_valueChanged( double d )
 {
+  if ( !mPicture )
+  {
+    return;
+  }
+
   mPicture->beginCommand( tr( "Change Picture North Offset" ), QgsLayoutItem::UndoPictureNorthOffset );
   mPicture->setNorthOffset( d );
   mPicture->endCommand();
@@ -456,6 +476,11 @@ void QgsLayoutPictureWidget::mPictureRotationOffsetSpinBox_valueChanged( double 
 
 void QgsLayoutPictureWidget::mNorthTypeComboBox_currentIndexChanged( int index )
 {
+  if ( !mPicture )
+  {
+    return;
+  }
+
   mPicture->beginCommand( tr( "Change Picture North Mode" ) );
   mPicture->setNorthMode( static_cast<QgsLayoutItemPicture::NorthMode>( mNorthTypeComboBox->itemData( index ).toInt() ) );
   mPicture->endCommand();
@@ -501,6 +526,11 @@ void QgsLayoutPictureWidget::sourceChanged( const QString &source )
 
 void QgsLayoutPictureWidget::setSvgDynamicParameters( const QMap<QString, QgsProperty> &parameters )
 {
+  if ( !mPicture )
+  {
+    return;
+  }
+
   mPicture->beginCommand( tr( "Set SVG parameters" ) );
   mPicture->setSvgDynamicParameters( parameters );
   mPicture->update();

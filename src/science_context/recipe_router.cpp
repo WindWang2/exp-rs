@@ -74,6 +74,13 @@ void RecipeRouter::setRecipesLocked( std::vector<RecipeDocument> recipes )
                } );
     mSource.mode = RecipeSourceMode::InlineInput;
     mSource.authority = "manual_seed";
+    mSource.registryStatus.clear();
+    mSource.registryProblems = 0;
+    // Manual seeding is not registry authority: leave revision at zero rather
+    // than letting a stale (or locally invented) revision masquerade as one.
+    // loadFromRegistry re-tags this block and assigns the registry digest below.
+    mSource.revision = 0;
+    mRevision = 0;
 }
 
 void RecipeRouter::setRecipes( std::vector<RecipeDocument> recipes )
@@ -88,6 +95,10 @@ void RecipeRouter::clear()
     mRecipes.clear();
     mSource.mode = RecipeSourceMode::None;
     mSource.authority.clear();
+    mSource.registryStatus.clear();
+    mSource.registryProblems = 0;
+    mSource.revision = 0;
+    mRevision = 0;
 }
 
 void RecipeRouter::setRegistryRevision( std::uint64_t revision )
@@ -110,9 +121,11 @@ RecipeSourceInfo RecipeRouter::sourceInfo() const
 
 bool RecipeRouter::loadFromRegistry( sicnu::recipes::ScientificRecipeRegistry &registry )
 {
-    // Registry interaction happens OUTSIDE the router lock: it does file
-    // I/O and its own synchronization, and holding mMutex across it would
-    // serialize unrelated searches against disk latency.
+    // Registry interaction happens OUTSIDE the router lock because it does
+    // file I/O. ScientificRecipeRegistry itself is currently not internally synchronized;
+    // callers (the broker) must serialize registry access.
+    // The N+3 registry reads below are therefore a consistent snapshot only
+    // under that external serialization contract.
     registry.reload();
     const std::string status = registry.status();
     const int problems = static_cast<int>( registry.loadProblems().size() );
@@ -143,8 +156,12 @@ bool RecipeRouter::loadFromRegistry( sicnu::recipes::ScientificRecipeRegistry &r
     setRecipesLocked( std::move( docs ) );
     mSource.mode = RecipeSourceMode::LiveAuthority; // setRecipesLocked re-tagged it
     mSource.authority = "recipes.scientific_recipe_registry";
+    // setRecipesLocked also clears registry provenance for manual seeds; restore
+    // the sync-time status captured above for the live-authority projection.
+    mSource.registryStatus = status;
+    mSource.registryProblems = problems;
     // Digest-derived: covers ids, intents and modalities of the synced set.
-    mSource.revision = fnv1a64( packDigestLocked() );
+    mSource.revision = std::stoull( packDigestLocked(), nullptr, 16 );
     mRevision = mSource.revision;
     return true;
 }

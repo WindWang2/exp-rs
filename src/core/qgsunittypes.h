@@ -261,7 +261,7 @@ class CORE_EXPORT QgsUnitTypes
 
     /**
      * Converts a translated \a string to a temporal unit.
-     * \param string string representing a volume unit
+     * \param string string representing a temporal unit
      * \param ok optional boolean, will be set to TRUE if string was converted successfully
      * \returns the temporal unit
      * \see toString()

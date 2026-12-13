@@ -57,17 +57,48 @@ std::unique_ptr<RSOperator> create( const std::string &id )
 
 std::vector<float> readBand( const QString &path, int band, int &width, int &height )
 {
-    GDALDataset *ds =
-      static_cast<GDALDataset *>( GDALOpen( path.toUtf8().constData(), GA_ReadOnly ) );
-    REQUIRE( ds );
-    width = ds->GetRasterXSize();
-    height = ds->GetRasterYSize();
+    // RAII: a failed REQUIRE must still close the dataset, and the wrapper
+    // performs the null-band/raster-size checks instead of dereferencing
+    // GetRasterBand(band) blind.
+    GdalDatasetWrapper ds;
+    REQUIRE( ds.open( path ) );
+    width = ds.width();
+    height = ds.height();
     std::vector<float> data( static_cast<std::size_t>( width ) * height );
-    REQUIRE( ds->GetRasterBand( band )
-               ->RasterIO( GF_Read, 0, 0, width, height, data.data(), width, height,
-                           GDT_Float32, 0, 0 ) == CE_None );
-    GDALClose( ds );
+    REQUIRE( ds.readBandData( band, data.data(), width, height ) );
     return data;
+}
+
+/// EPSG authority code of a published raster's projection, or an empty
+/// string when the output has no readable EPSG authority. RAII on both the
+/// dataset and the SRS object lifetime (OGRSpatialReference is scoped).
+std::string publishedEpsgCode( const QString &path )
+{
+    GdalDatasetWrapper ds;
+    REQUIRE( ds.open( path ) );
+    const std::string wkt = ds.projection().toStdString();
+    REQUIRE_FALSE( wkt.empty() );
+    OGRSpatialReference srs;
+    REQUIRE( srs.importFromWkt( wkt.c_str() ) == OGRERR_NONE );
+    const char *authority = srs.GetAuthorityName( nullptr );
+    const char *code = srs.GetAuthorityCode( nullptr );
+    REQUIRE( authority != nullptr );
+    REQUIRE( code != nullptr );
+    REQUIRE( std::string( authority ) == "EPSG" );
+    return code;
+}
+
+bool canonicalEpsgDigits( const std::string &text, unsigned long &code )
+{
+    if ( text.rfind( "EPSG:", 0 ) != 0 || text.size() == 5 )
+        return false;
+    for ( std::size_t i = 5; i < text.size(); ++i )
+    {
+        if ( text[i] < '0' || text[i] > '9' )
+            return false;
+    }
+    code = std::stoul( text.substr( 5 ) );
+    return true;
 }
 
 } // namespace
@@ -217,6 +248,15 @@ TEST_CASE( "malformed CRS strings through the warp seam are typed refusals (fuzz
                     .withCrs( QStringLiteral( "EPSG:4326" ) )
                     .writeToDisk( dir.filePath( QStringLiteral( "in.tif" ) ) );
     REQUIRE_FALSE( raster.isEmpty() );
+    // srcCrsOverride is lawful only on a CRS-less input. Feeding the fuzz
+    // through the georeferenced raster above would make every reproject run
+    // fail at the override contradiction gate before the CRS parser — the
+    // exact vacuous lane this fuzz exists to close.
+    auto crslessRaster = sicnu::testing::RsSyntheticRasterBuilder( 4, 4, 1, GDT_Float32 )
+                           .withConstantValue( 1, 1.0f )
+                           .withCrs( QString() )
+                           .writeToDisk( dir.filePath( QStringLiteral( "in_crsless.tif" ) ) );
+    REQUIRE_FALSE( crslessRaster.isEmpty() );
 
     // Deterministic corpus: hand-picked malformations + seeded mutations of
     // a valid WKT1 authority string. Every one must be REFUSED with the
@@ -228,6 +268,7 @@ TEST_CASE( "malformed CRS strings through the warp seam are typed refusals (fuzz
         "NOT_A_CRS", "4326", "EPSG:4 32633", "EPSG:\x01", "urn:ogc:def:crs:", "EPSG:32633 ",
         "+proj=unknown +foo=1", "GEOGCS[", "WKT:garbage",
     };
+    const std::size_t handPickedCount = corpus.size();
     std::mt19937 rng( 20260913 );
     const std::string alphabet = "EPSG:0123456789 abc+/_-[]\"";
     for ( int i = 0; i < 64; ++i )
@@ -243,20 +284,22 @@ TEST_CASE( "malformed CRS strings through the warp seam are typed refusals (fuzz
     auto warp = create( "io:warp" );
     auto reproject = create( "io:reproject" );
     int refused = 0;
+    int handpickedRefused = 0;
     int published = 0;
-    for ( const std::string &crs : corpus )
+    for ( std::size_t corpusIndex = 0; corpusIndex < corpus.size(); ++corpusIndex )
     {
+        const std::string &crs = corpus[corpusIndex];
+        const bool handPicked = corpusIndex < handPickedCount;
         for ( const auto &[operatorId, op, useOverride] :
               std::vector<std::tuple<const char *, RSOperator *, bool>>{
                 { "io:warp", warp.get(), false },
                 { "io:reproject", reproject.get(), true },
               } )
         {
-            ( void )operatorId;
             const QString output = dir.filePath( QStringLiteral( "warp_fuzz_out.tif" ) );
             QFile::remove( output );
             Json::Value params;
-            params["input"] = raster.toStdString();
+            params["input"] = ( useOverride ? crslessRaster : raster ).toStdString();
             params["output"] = output.toStdString();
             params["targetCrs"] = "EPSG:32633";
             if ( useOverride )
@@ -264,39 +307,69 @@ TEST_CASE( "malformed CRS strings through the warp seam are typed refusals (fuzz
             else
                 params["targetCrs"] = crs;
             RSOperatorContext context;
+            bool accepted = false;
             try
             {
                 op->run( params, context );
-                // GDAL is allowed to accept weird-but-parseable strings; a
-                // publish, however, must exist, be readable, and carry a CRS
-                // (review R-B3a).
-                ++published;
-                INFO( "accepted CRS: " << crs );
-                CHECK( QFile::exists( output ) );
-                if ( GDALDatasetH publishedDataset =
-                       GDALOpen( output.toUtf8().constData(), GA_ReadOnly ) )
-                {
-                    CHECK( std::string( GDALGetProjectionRef( publishedDataset ) ).size() > 0 );
-                    GDALClose( publishedDataset );
-                }
-                else
-                {
-                    FAIL( "published output is not readable for CRS: " << crs );
-                }
+                accepted = true;
             }
             catch ( const RSOperatorError & )
             {
                 ++refused;
+                if ( handPicked )
+                    ++handpickedRefused;
+            }
+
+            INFO( operatorId << " CRS: " << crs );
+            if ( handPicked )
+            {
+                // Every entry in the hand-picked prefix is malformed under
+                // the repository CRS contract. Aggregate counts cannot hide
+                // one of these slipping through while another garbage string
+                // is rejected.
+                CHECK_FALSE( accepted );
+                CHECK_FALSE( QFile::exists( output ) );
+                continue;
+            }
+
+            if ( !accepted )
+            {
                 // A refusal must not leave an output behind (atomic publication).
                 CHECK_FALSE( QFile::exists( output ) );
+                continue;
+            }
+
+            // Seeded mutations can occasionally round back to a valid EPSG
+            // spelling. Acceptance is allowed ONLY for that canonical case;
+            // a malformed-but-parseable spelling must never be silently
+            // canonicalized into a publish.
+            ++published;
+            REQUIRE( QFile::exists( output ) );
+            const std::string publishedCode = publishedEpsgCode( output );
+            if ( useOverride )
+            {
+                // The fuzzed CRS declares the source in this lane; the output
+                // must still be the fixed target CRS, never the override.
+                CHECK( publishedCode == "32633" );
+            }
+            else
+            {
+                unsigned long requestedCode = 0;
+                REQUIRE( canonicalEpsgDigits( crs, requestedCode ) );
+                // Authority comparison is numeric: EPSG:00032633 and
+                // EPSG:32633 are the same authority code, while a publish in
+                // any other CRS fails exactly here.
+                CHECK( publishedCode == std::to_string( requestedCode ) );
             }
         }
     }
-    // The gate is live: the corpus must produce refusals (garbage is
-    // rejected) and must not silently publish everything. Two operators
-    // (io:warp targetCrs, io:reproject srcCrsOverride) run the corpus.
-    CHECK( refused > 0 );
-    CHECK( refused + published == 2 * static_cast<int>( corpus.size() ) );
+    // Non-vacuity after the per-entry oracle: both lanes must have rejected
+    // every hand-picked malformed string. The count alone is not the oracle
+    // (the per-entry CHECKs above are); it only proves this lane did not
+    // silently stop exercising the prefix.
+    CHECK( handpickedRefused == 2 * static_cast<int>( handPickedCount ) );
+    CHECK( refused >= handpickedRefused );
+    (void)published; // valid mutations may legitimately publish, but count is not the oracle
 }
 
 TEST_CASE( "qa_mask output carries its declared provenance metadata",

@@ -90,7 +90,7 @@ void createRaster( const QString &path, int W, int H,
     for ( int c = 0; c < W; ++c )
       band[static_cast<size_t>( r * W + c )] = valueFn( r, c );
   GDALRasterBand *rb = ds->GetRasterBand( 1 );
-  rb->RasterIO( GF_Write, 0, 0, W, H, band.data(), W, H, GDT_Float32, 0, 0 );
+  REQUIRE( rb->RasterIO( GF_Write, 0, 0, W, H, band.data(), W, H, GDT_Float32, 0, 0 ) == CE_None );
   if ( setNodata )
     rb->SetNoDataValue( nodata );
   double gt[6] = { 0, 1, 0, static_cast<double>( H ), 0, -1 };

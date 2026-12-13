@@ -65,7 +65,7 @@ def main() -> int:
 
     t = threading.Thread(target=reader, daemon=True)
     t.start()
-    deadline = threading.Event(); t.join(args.timeout)
+    t.join(args.timeout)
 
     ok = False
     if 1 in responses and 2 in responses:
@@ -77,10 +77,16 @@ def main() -> int:
             ok = False
     if not ok:
         print(f"MCP STDIO CHECK FAIL {args.exe}")
-        p.terminate()
-        return 1
+    # Both exits reap the child: terminate alone leaves a zombie, and a child
+    # that ignores SIGTERM must not survive the check either.
     p.terminate()
-    p.wait(10)
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait(10)
+    if not ok:
+        return 1
     print(f"MCP STDIO CHECK PASS {args.exe} (initialize ok, tools/list ok, "
           f"{count} tools)")
     return 0

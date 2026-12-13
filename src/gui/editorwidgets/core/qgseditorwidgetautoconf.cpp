@@ -37,10 +37,10 @@ class FromFactoriesPlugin : public QgsEditorWidgetAutoConfPlugin
       int bestScore = 0;
       QString bestType;
       const QMap<QString, QgsEditorWidgetFactory *> factories = QgsGui::editorWidgetRegistry()->factories();
-      for ( QMap<QString, QgsEditorWidgetFactory *>::const_iterator i = factories.begin(); i != factories.end(); ++i )
+      const int index = vl->fields().lookupField( fieldName );
+      if ( index >= 0 )
       {
-        const int index = vl->fields().lookupField( fieldName );
-        if ( index >= 0 )
+        for ( QMap<QString, QgsEditorWidgetFactory *>::const_iterator i = factories.begin(); i != factories.end(); ++i )
         {
           const int score = i.value()->fieldScore( vl, index );
           if ( score > bestScore )

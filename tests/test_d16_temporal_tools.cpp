@@ -1,4 +1,4 @@
-// tests/test_temporal_agent_tools.cpp — D16 Package H: agent temporal
+// tests/test_d16_temporal_tools.cpp — D16 Package H: agent temporal
 // tools — schema contract, drought z-score screen, anti-hallucination
 // guards. Truth: deterministic synthetic series with hand-placed anomalies.
 #include <catch2/catch_test_macros.hpp>

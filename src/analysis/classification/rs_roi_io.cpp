@@ -4,6 +4,8 @@
 #include "rs_class_def.h"
 #include "rs_roi.h"
 
+#include "platform/durable_sidecar.h"
+
 #include "qgsvectorfilewriter.h"
 #include "qgsvectorlayer.h"
 #include "qgsfeature.h"
@@ -53,19 +55,20 @@ namespace
     root[QStringLiteral( "version" )] = 1;
     root[QStringLiteral( "classes" )] = arr;
 
-    QFile f( sidecarPath( shp ) );
-    if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) ) {
-      qWarning() << "RsRoiIO: sidecar write failed for" << sidecarPath( shp );
-      return false;
-    }
-    // F-S-analysis-04-03: a short write / failed flush truncates the class
-    // definitions; report it instead of letting save() claim success, and do
-    // not leave a partial sidecar behind.
+    // R6: the sidecar write authority (temp + fsync + atomic publish +
+    // .last-good rotation). The old open+truncate QFile write could leave a
+    // torn sidecar on a kill mid-write even after the F-S-analysis-04-03
+    // short-write check, because the truncation of the target happened at
+    // open() — before a single byte of the new generation was durable.
     const QByteArray bytes = QJsonDocument( root ).toJson();
-    if ( f.write( bytes ) != bytes.size() || !f.flush() ) {
-      qWarning() << "RsRoiIO: sidecar write failed for" << sidecarPath( shp );
-      f.close();
-      QFile::remove( sidecarPath( shp ) );
+    const sicnu::platform::sidecar::WriteResult result = sicnu::platform::sidecar::write(
+      { sidecarPath( shp ).toUtf8().constData(),
+        std::string( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ),
+        sicnu::platform::sidecar::kDefaultLastGoodSuffix } );
+    if ( !result ) {
+      qWarning() << "RsRoiIO: sidecar write failed for" << sidecarPath( shp )
+                 << sicnu::platform::sidecar::writeStatusName( result.status )
+                 << result.error.c_str();
       return false;
     }
     return true;
@@ -73,25 +76,51 @@ namespace
 
   bool readSidecar( const QString &shp, RsRoiCollection &col )
   {
-    QFile f( sidecarPath( shp ) );
-    if ( !f.exists() )
+    // R6: resolve main -> .last-good with a typed source, so a torn main
+    // (a kill mid-save used to leave one) recovers from the generation the
+    // last successful write rotated. Missing stays a plain no-op.
+    const sicnu::platform::sidecar::ReadResult read = sicnu::platform::sidecar::read(
+      sidecarPath( shp ).toUtf8().constData(),
+      sicnu::platform::sidecar::kDefaultLastGoodSuffix );
+    using sicnu::platform::sidecar::ReadSource;
+    if ( read.source == ReadSource::Missing )
       return true; // missing sidecar is OK; classes stay empty
-    if ( !f.open( QIODevice::ReadOnly ) ) {
-      qWarning() << "RsRoiIO: sidecar read failed for" << sidecarPath( shp );
+    if ( read.source == ReadSource::Corrupt ) {
+      qWarning() << "RsRoiIO: sidecar unreadable for" << sidecarPath( shp )
+                 << read.error.c_str();
       return false;
     }
     QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson( f.readAll(), &err );
+    const QJsonDocument doc = QJsonDocument::fromJson(
+      QByteArray( read.bytes.data(), static_cast<int>( read.bytes.size() ) ), &err );
     if ( err.error != QJsonParseError::NoError || !doc.isObject() ) {
       qWarning() << "RsRoiIO: sidecar parse error:" << err.errorString();
+      return false;
+    }
+    // Version gate, same fail-closed discipline as the scaler/model
+    // sidecars: v1 is the only format the writer emits; a newer version is
+    // refused instead of fail-open misread.
+    const int version = doc.object().value( QStringLiteral( "version" ) ).toInt( 1 );
+    if ( version != 1 ) {
+      qWarning() << "RsRoiIO: sidecar version" << version << "is not supported";
       return false;
     }
     const QJsonArray arr = doc.object().value( QStringLiteral( "classes" ) ).toArray();
     for ( const auto &v : arr )
     {
       const QJsonObject o = v.toObject();
+      // A missing/non-integral id used to coerce to class 0 through
+      // toInt(), silently re-keying the class definitions. The id is the
+      // sidecar's primary key — refuse the corrupt entry typed.
+      const QJsonValue idVal = o.value( QStringLiteral( "id" ) );
+      const double idD = idVal.toDouble( -1.0 );
+      const int id = static_cast<int>( idD );
+      if ( !idVal.isDouble() || static_cast<double>( id ) != idD ) {
+        qWarning() << "RsRoiIO: sidecar class entry without a valid integer id in" << sidecarPath( shp );
+        return false;
+      }
       col.setClassDef( RsClassDef(
-        o.value( QStringLiteral( "id" ) ).toInt(),
+        id,
         o.value( QStringLiteral( "name" ) ).toString(),
         QColor( o.value( QStringLiteral( "color" ) ).toString() )
       ) );
@@ -181,7 +210,25 @@ bool RsRoiIO::load( const QString &shp, RsRoiCollection &col, const QgsCoordinat
   QgsFeatureIterator it = layer.getFeatures();
   while ( it.nextFeature( feat ) )
   {
-    const int clsId = feat.attribute( QStringLiteral( "cls_id" ) ).toInt();
+    // cls_id is the class membership of every training pixel this ROI
+    // contributes: a missing/non-convertible attribute must not coerce to
+    // class 0 through toInt() — that silently relabels the feature and
+    // poisons every model trained on it. Refuse the load typed instead.
+    const QVariant clsVal = feat.attribute( QStringLiteral( "cls_id" ) );
+    if ( !clsVal.isValid() || clsVal.isNull() || !clsVal.canConvert<int>() )
+    {
+      qWarning() << "RsRoiIO::load: feature" << feat.id()
+                 << "has a missing or non-integer cls_id in" << shp;
+      return false;
+    }
+    bool clsOk = false;
+    const int clsId = clsVal.toInt( &clsOk );
+    if ( !clsOk )
+    {
+      qWarning() << "RsRoiIO::load: feature" << feat.id()
+                 << "cls_id is not convertible to int in" << shp;
+      return false;
+    }
     QgsGeometry geom = feat.geometry();
     if ( doTransform )
     {

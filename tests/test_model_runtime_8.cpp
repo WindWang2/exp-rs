@@ -62,10 +62,27 @@ class RecordingMultiRuntime final : public IModelRuntime
       ( void )outputNames;
       fedRanks.clear();
       fedShapes.clear();
+      fedTemporalMeans.clear();
       for ( const auto &nt : inputs )
       {
         fedRanks.push_back( nt.second.rank() );
         fedShapes.push_back( nt.second.shape );
+        std::vector<double> means;
+        if ( nt.second.rank() == 5 )
+        {
+          // NCTHW row-major: every time slot is one contiguous C×H×W frame.
+          const std::int64_t T = nt.second.shape[1];
+          const std::int64_t frameElements = nt.second.shape[2] * nt.second.shape[3] * nt.second.shape[4];
+          const float *data = nt.second.dataFloat32();
+          for ( std::int64_t t = 0; t < T; ++t )
+          {
+            double sum = 0.0;
+            for ( std::int64_t i = 0; i < frameElements; ++i )
+              sum += data[static_cast<std::size_t>( t * frameElements + i )];
+            means.push_back( frameElements > 0 ? sum / static_cast<double>( frameElements ) : 0.0 );
+          }
+        }
+        fedTemporalMeans.push_back( std::move( means ) );
       }
       const TensorBlob &last = inputs.back().second;
       const std::int64_t B = last.shape[0];
@@ -89,6 +106,7 @@ class RecordingMultiRuntime final : public IModelRuntime
 
     std::vector<int> fedRanks;
     std::vector<std::vector<std::int64_t>> fedShapes;
+    std::vector<std::vector<double>> fedTemporalMeans;
 };
 
 /// Three-class fake for the Labels remap: model class = (x + y) % 3 planes.
@@ -402,6 +420,10 @@ TEST_CASE( "sequence feeds carry an explicit time axis with known answers",
   CHECK( runtime->fedRanks[0] == 5 ); // (B, T, C, H, W) — the explicit time axis
   CHECK( runtime->fedShapes[0] == std::vector<std::int64_t>( { 1, 2, 1, 16, 16 } ) );
   CHECK( runtime->fedRanks[1] == 5 );
+  REQUIRE( runtime->fedTemporalMeans.size() == 2 );
+  REQUIRE( runtime->fedTemporalMeans[0].size() == 2 );
+  CHECK( runtime->fedTemporalMeans[0][0] == Catch::Approx( 1.0 ).margin( 1e-6 ) );
+  CHECK( runtime->fedTemporalMeans[0][1] == Catch::Approx( 10.0 ).margin( 1e-5 ) );
 }
 
 TEST_CASE( "dynamic T is defined by the feed length", "[models][temporal8]" )
@@ -906,6 +928,7 @@ struct OperatorCatalogModel
     explicit OperatorCatalogModel( const QTemporaryDir &dir, const std::string &name,
                                    bool temporalInput = false )
         : m_name( name )
+        , m_priorDirectory( ModelCatalog::instance().directory() )
     {
       const QString modelDir = QStringLiteral( "m8-op-%1" ).arg( QString::fromStdString( name ) );
       QDir( dir.path() ).mkpath( modelDir );
@@ -934,8 +957,13 @@ struct OperatorCatalogModel
       manifest.close();
       ModelCatalog::instance().setDirectory( dir.path().toStdString() );
     }
-    ~OperatorCatalogModel() { ModelCatalog::instance().unregister( m_name ); }
+    ~OperatorCatalogModel()
+    {
+      ModelCatalog::instance().unregister( m_name );
+      ModelCatalog::instance().setDirectory( m_priorDirectory );
+    }
     std::string m_name;
+    std::string m_priorDirectory;
 };
 
 } // namespace

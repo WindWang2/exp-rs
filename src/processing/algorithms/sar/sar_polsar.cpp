@@ -79,7 +79,6 @@ bool finalizeEnsemble( const PolEnsemble3 &ens, PolEnsemble3 *covariance )
         return false;
     const double n = static_cast<double>( ens.samples );
     *covariance = ens;
-    covariance->samples = ens.samples;
     covariance->c11 /= n;
     covariance->c22 /= n;
     covariance->c33 /= n;

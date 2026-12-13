@@ -48,7 +48,8 @@ export const BRIDGE_ERRORS = {
   PAYLOAD_TOO_LARGE: "PAYLOAD_TOO_LARGE",
   /** Explicit stop(); terminal — the bridge is never resurrected. */
   BRIDGE_STOPPED: "BRIDGE_STOPPED",
-  /** Caller aborted via AbortSignal; server-side cancel already fired. */
+  /** Caller aborted via AbortSignal; server-side cancel is fired when the
+   * request was already dispatched (a pre-dispatch abort has no rpc id). */
   ABORTED: "ABORTED",
   /** Dispatch refused: the tool's live schema drifted from the schema this
    * Pi session registered (changed/removed on the current generation).
@@ -656,6 +657,12 @@ export class McpBridge {
     if (this.stopped) {
       return Promise.reject(bridgeFailure("exp-rs MCP bridge was stopped", BRIDGE_ERRORS.BRIDGE_STOPPED, false));
     }
+    // A pre-aborted call has no server-side work to cancel: do not spawn a
+    // generation, reserve an rpc id, or write notifications/cancelled for a
+    // request that was never dispatched.
+    if (signal?.aborted) {
+      return Promise.reject(bridgeFailure("Aborted during exp-rs tool call", BRIDGE_ERRORS.ABORTED, true));
+    }
     if (this.child && !this.exited && !this.starting) {
       return this.sendRequest(this.child, method, params, signal);
     }
@@ -703,9 +710,10 @@ export class McpBridge {
           ),
         );
       }, this.requestTimeoutMs);
-      // Abort must also stop SERVER-side work: fire notifications/cancelled
-      // for this rpc id so the server cancels the task behind the call -
-      // without it an aborted long execution kept burning CPU (#623/#645).
+      // Abort must also stop SERVER-side work once this rpc id was
+      // dispatched: fire notifications/cancelled so the server cancels the
+      // task behind the call - without it an aborted long execution kept
+      // burning CPU (#623/#645).
       const onAbort = () => {
         this.pending.delete(id);
         clearTimeout(timer);
@@ -715,7 +723,11 @@ export class McpBridge {
       };
       if (signal) {
         if (signal.aborted) {
-          onAbort();
+          // Defensive pre-dispatch path (request() normally refuses before
+          // this): there is no server-side rpc id to cancel yet.
+          clearTimeout(timer);
+          cleanup();
+          reject(bridgeFailure("Aborted during exp-rs tool call", BRIDGE_ERRORS.ABORTED, true));
           return;
         }
         signal.addEventListener("abort", onAbort, { once: true });

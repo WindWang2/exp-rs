@@ -86,8 +86,10 @@ Json::Value RsZy3ImportOperator::run(const Json::Value& p, RSOperatorContext& co
     QStringList requested;
     if (explicitBands) {
         for (Json::ArrayIndex i = 0; i < p["bands"].size(); ++i) {
-            if (p["bands"][i].isString())
-                requested << QString::fromStdString(p["bands"][i].asString());
+            if (!p["bands"][i].isString())
+                throw RSOperatorError(ErrorCode::InvalidParameter,
+                                      "bands entries must be band-name strings");
+            requested << QString::fromStdString(p["bands"][i].asString());
         }
     } else {
         requested = plan.bandNames;

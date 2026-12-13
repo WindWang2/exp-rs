@@ -116,8 +116,8 @@ class DimsStubAdapter : public sicnu::processing::AtomicAlgorithmAdapter
     sicnu::processing::AlgorithmDescriptor descriptor() const override { return mDesc; }
 
     Json::Value execute( const Json::Value &params,
-                         sicnu::processing::ProgressCallback progressCb = nullptr,
-                         std::function<bool()> isCancelledFn = nullptr ) override
+                         sicnu::processing::ProgressCallback progressCb,
+                         std::function<bool()> isCancelledFn ) override
     {
         Q_UNUSED( progressCb )
         Q_UNUSED( isCancelledFn )

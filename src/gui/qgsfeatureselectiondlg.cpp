@@ -98,7 +98,7 @@ void QgsFeatureSelectionDlg::showEvent( QShowEvent *event )
     const QSize innerWinSize( mainWindow->width(), mainWindow->height() );
     setMaximumSize( innerWinSize );
     const QSize minSize( scrollAreaWidgetContents->sizeHint() );
-    setMinimumSize( std::min( minSize.width() + margins.width(), innerWinSize.width() ), std::min( minSize.height() + margins.width(), innerWinSize.height() ) );
+    setMinimumSize( std::min( minSize.width() + margins.width(), innerWinSize.width() ), std::min( minSize.height() + margins.height(), innerWinSize.height() ) );
   }
 
   QDialog::showEvent( event );

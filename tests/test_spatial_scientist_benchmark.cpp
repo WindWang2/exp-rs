@@ -159,6 +159,18 @@ GraderResult runTask( const Json::Value &task, Json::Value &evidence )
     if ( !result.success )
       return { false, "select_model failed: " + result.error };
     evidence["candidate_count"] = result.output["total"];
+    const Json::Value &candidates = result.output["candidates"];
+    if ( !candidates.isArray() || candidates.empty() || result.output["total"].asInt() <= 0
+         || result.output["total"].asInt() != static_cast<int>( candidates.size() ) )
+      return { false, "select_model returned no consistent candidate list" };
+    const Json::Value &top = candidates[0];
+    if ( top["candidate"].asString().empty() || !top.get( "compatible", false ).asBool()
+         || top["task"].asString().empty() || top["readiness"].asString().empty() )
+      return { false, "select_model top candidate is empty or incompatible" };
+    const std::string requestedTask = input.get( "task", "" ).asString();
+    if ( requestedTask != "building extraction" && top["task"].asString() != requestedTask )
+      return { false, "select_model top candidate task mismatch: " + top["task"].asString() };
+    evidence["top_model"] = top["candidate"];
     return { true, "" };
   }
 

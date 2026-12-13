@@ -135,8 +135,11 @@ ExpectationResult checkNumber( const ObservableExpectation &expectation,
                           std::to_string( expectation.rangeHi ) + "]";
             break;
         case ExpectationRelation::TruthIs:
-            result.passed = ( faulted->truth == ( expectation.value != 0.0 ) );
-            result.observed = faulted->truth ? 1.0 : 0.0;
+            // Number observables do not carry truth evidence; their truth
+            // member is always the default false, so evaluating truth_is
+            // here makes `truth_is false` pass vacuously on zero evidence.
+            result.passed = false;
+            result.note = "relation not defined for number observables";
             break;
     }
     return result;

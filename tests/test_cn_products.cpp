@@ -74,7 +74,14 @@ void writeStackTiff(const QString &path, const std::vector<std::vector<float>> &
     ensureGdalInit();
     GDALDriverH driver = GDALGetDriverByName("GTiff");
     REQUIRE(driver != nullptr);
-    const int width = static_cast<int>(bands.front().size() == 0 ? 0 : std::sqrt(bands.front().size()));
+    REQUIRE_FALSE(bands.empty());
+    REQUIRE_FALSE(bands.front().empty());
+    const std::size_t pixelCount = bands.front().size();
+    const std::size_t root = static_cast<std::size_t>(std::sqrt(static_cast<double>(pixelCount)));
+    REQUIRE(root != 0);
+    REQUIRE(pixelCount / root == root);
+    REQUIRE(pixelCount % root == 0);
+    const int width = static_cast<int>(root);
     const int height = width;
     std::array<double, 6> gt = {500000, pixelSize, 0, 4400000, 0, -pixelSize};
     GDALDatasetH ds = GDALCreate(driver, path.toUtf8().constData(), width, height,

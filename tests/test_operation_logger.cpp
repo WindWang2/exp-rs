@@ -8,12 +8,41 @@
 
 #include <json/json.h>
 
+#include <gdal.h>
+
+#include <array>
+#include <vector>
+
 #include "operators/framework/rs_operation_logger.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 
 using namespace sicnu::operators;
+
+namespace
+{
+
+void writeFourBandRaster( const QString &path )
+{
+    GDALAllRegister();
+    GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+    REQUIRE( driver != nullptr );
+    GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), 4, 4, 4,
+                                  GDT_Float32, nullptr );
+    REQUIRE( ds != nullptr );
+    std::array<double, 6> gt = { 0.0, 1.0, 0.0, 4.0, 0.0, -1.0 };
+    GDALSetGeoTransform( ds, gt.data() );
+    const std::vector<float> red( 16, 50.0f );
+    const std::vector<float> nir( 16, 100.0f );
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( ds, 3 ), GF_Write, 0, 0, 4, 4,
+                           const_cast<float *>( red.data() ), 4, 4, GDT_Float32, 0, 0 ) == CE_None );
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( ds, 4 ), GF_Write, 0, 0, 4, 4,
+                           const_cast<float *>( nir.data() ), 4, 4, GDT_Float32, 0, 0 ) == CE_None );
+    GDALClose( ds );
+}
+
+} // namespace
 
 TEST_CASE("RSOperationLogger records runs", "[operators][logger]") {
     auto& logger = RSOperationLogger::instance();
@@ -121,7 +150,26 @@ TEST_CASE("RSOperator::execute logs automatically", "[operators][logger]") {
     RSOperatorContext ctx;
 
     SECTION("Success is logged") {
-        // This will fail due to missing input file, but failure is also logged
+        QTemporaryDir tmp;
+        REQUIRE(tmp.isValid());
+        const QString input = tmp.filePath(QStringLiteral("input.tif"));
+        const QString output = tmp.filePath(QStringLiteral("ndvi.tif"));
+        writeFourBandRaster(input);
+
+        Json::Value params(Json::objectValue);
+        params["input"] = input.toStdString();
+        params["output"] = output.toStdString();
+        params["index"] = "NDVI";
+        params["red"] = 3;
+        params["nir"] = 4;
+
+        const Json::Value result = op->execute(params, ctx);
+        CHECK(result["output"].asString() == output.toStdString());
+        REQUIRE(logger.recordCount() == 1);
+        CHECK(logger.records()[0].success == true);
+    }
+
+    SECTION("Failure is logged") {
         Json::Value params(Json::objectValue);
         params["input"] = "nonexistent.tif";
         params["output"] = "out.tif";

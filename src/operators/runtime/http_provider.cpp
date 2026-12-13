@@ -15,6 +15,8 @@
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QMetaObject>
+#include <QObject>
 #include <QThread>
 #include <QUrl>
 
@@ -23,6 +25,7 @@
 #include <cstdint>
 #include <cctype>
 #include <cstdlib>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -95,17 +98,69 @@ class HttpRuntimeSession final : public IModelRuntime
       if ( inputs.empty() )
         throw std::runtime_error( "multi-input inference needs at least one input tensor" );
 
-      // Thread contract kept from the QNetworkAccessManager era (R31-T01
-      // WP18): HTTP inference runs on a thread with a Qt event dispatcher.
-      // httpFetch itself is synchronous and would not hang without one, but
-      // the refusal is the documented, tested contract and callers already
-      // route HTTP models onto a dispatcher thread.
+      // httpFetch is synchronous, but in-process Qt HTTP fixtures/services
+      // still need a thread with an event dispatcher so the fetch helper can
+      // pump socket notifications. JobEngine workers are plain std::threads:
+      // rather than refusing every worker-side forward (the historical
+      // contract claimed routing that did not exist), marshal those calls onto
+      // the session-owned dispatcher thread. Threads that already carry a
+      // dispatcher execute inline.
       if ( !QThread::currentThread()->eventDispatcher() )
-        throw std::runtime_error( "HTTP inference requires a Qt event-dispatcher thread "
-                                  "(this worker thread has none — the request could never "
-                                  "be answered or time out; route the call onto a thread "
-                                  "with an event loop)" );
+      {
+        ensureDispatcherThread();
+        std::vector<NamedTensor> marshalled;
+        std::exception_ptr failure;
+        QMetaObject::invokeMethod(
+          m_dispatcherContext,
+          [ & ] {
+            try
+            {
+              marshalled = performExchange( inputs, outputNames );
+            }
+            catch ( ... )
+            {
+              failure = std::current_exception();
+            }
+          },
+          Qt::BlockingQueuedConnection );
+        if ( failure )
+          std::rethrow_exception( failure );
+        return marshalled;
+      }
+      return performExchange( inputs, outputNames );
+    }
 
+    /// Stop and join the lazily started dispatcher thread before its context
+    /// object dies. No forward can be in flight once the session pool has
+    /// dropped the last reference.
+    ~HttpRuntimeSession() override
+    {
+      if ( m_dispatcherThread )
+      {
+        m_dispatcherThread->quit();
+        m_dispatcherThread->wait();
+        delete m_dispatcherContext;
+        m_dispatcherContext = nullptr;
+      }
+    }
+
+  private:
+    void ensureDispatcherThread()
+    {
+      std::call_once( m_dispatcherOnce, [ this ] {
+        m_dispatcherThread = std::make_unique<QThread>();
+        m_dispatcherThread->setObjectName( QStringLiteral( "sicnu-http-inference" ) );
+        m_dispatcherThread->start();
+        m_dispatcherContext = new QObject;
+        m_dispatcherContext->moveToThread( m_dispatcherThread.get() );
+      } );
+    }
+
+    /// The actual request/response cycle. Must run on a thread with a Qt
+    /// event dispatcher (inline caller or the session dispatcher thread).
+    std::vector<NamedTensor> performExchange( const std::vector<NamedTensor> &inputs,
+                                              const std::vector<std::string> &outputNames )
+    {
       // Offline + private-network egress (OCR-D-001): refuse before any
       // socket opens. Dispatch then goes through geospatial httpFetch so
       // redirects share the same choke point (redirectGuard + DNS pin).
@@ -237,6 +292,7 @@ class HttpRuntimeSession final : public IModelRuntime
       }
     }
 
+  public:
     bool supportsMultiInput() const override { return true; }
 
     /// Historical cv::Mat fast path (bridges through the named surface).
@@ -301,6 +357,11 @@ class HttpRuntimeSession final : public IModelRuntime
     std::string m_digest;
     int m_timeoutMs = 30000;
     qint64 m_maxBodyBytes = 256 * 1024 * 1024;
+    // Lazily started dispatcher thread for callers without a Qt event
+    // dispatcher (JobEngine workers).
+    std::once_flag m_dispatcherOnce;
+    std::unique_ptr<QThread> m_dispatcherThread;
+    QObject *m_dispatcherContext = nullptr; // lives on m_dispatcherThread
     std::atomic<bool> m_cancelRequested{ false };
     std::atomic<std::uint64_t> m_forwards{ 0 };
     std::atomic<std::uint64_t> m_failures{ 0 };
@@ -351,8 +412,13 @@ void registerHttpProvider( ModelRuntimeRegistry &registry )
     QUrl url( QString::fromStdString( model.runtime.provider.url ) );
     if ( url.isValid() && !url.userInfo().isEmpty() )
     {
+      // Strip plaintext credentials from the observable identity, but fold
+      // in an irreversible fingerprint: endpoints differing only in userinfo
+      // are different authorities and must not share one cached session.
+      const QString userinfoFingerprint = QString::number( qHash( url.userInfo() ), 16 );
       url.setUserInfo( QString() );
-      return url.toString().toStdString() + "|t:" + std::to_string( model.runtime.provider.timeoutMs )
+      return url.toString().toStdString() + "|u:" + userinfoFingerprint.toStdString()
+             + "|t:" + std::to_string( model.runtime.provider.timeoutMs )
              + "|b:" + std::to_string( model.runtime.provider.maxBodyMb );
     }
     return model.runtime.provider.url + "|t:" + std::to_string( model.runtime.provider.timeoutMs )

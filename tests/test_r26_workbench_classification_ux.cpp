@@ -435,9 +435,23 @@ TEST_CASE( "ClassificationStudio: dirty close with zero ROIs offers discard, not
     }
   } );
   clickSaveThenDiscard.start();
+  // If Save regresses back into the zero-ROI failure path, the interceptor
+  // would re-click it forever inside the modal loop. Reject the dialog after
+  // a bounded wait so the binary reports this test red instead of hanging.
+  QTimer killSwitch;
+  killSwitch.setSingleShot( true );
+  killSwitch.start( 20000 );
+  QObject::connect( &killSwitch, &QTimer::timeout, [] {
+    for ( QWidget *widget : QApplication::topLevelWidgets() )
+    {
+      if ( auto *dialog = qobject_cast<QDialog *>( widget ) )
+        dialog->reject();
+    }
+  } );
   w.close();
   QCoreApplication::processEvents( QEventLoop::AllEvents, 100 );
   clickSaveThenDiscard.stop();
+  killSwitch.stop();
 
   CHECK_FALSE( w.isVisible() );
 }

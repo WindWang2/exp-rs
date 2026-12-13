@@ -508,7 +508,10 @@ TEST_CASE( "An unchanged input reuses its prepared intermediate; one asset "
     ensureGdalInit();
     GDALDatasetH vrt = GDALOpen( vrtPath.toUtf8().constData(), GA_ReadOnly );
     REQUIRE( vrt != nullptr );
-    CHECK( windowContainsValue( vrt, 10, 10, sourceValue( 10, 10 ), 1 ) );
+    CHECK( readBandValue( vrt, 1, 10, 10, sourceValue( 10, 10 ) ) );
+    CHECK( readBandValue( vrt, 2, 10, 10, replacementValue( 10, 10 ) ) );
+    CHECK( readBandValue( vrt, 1, 4, 16, sourceValue( 4, 16 ) ) );
+    CHECK( readBandValue( vrt, 2, 4, 16, replacementValue( 4, 16 ) ) );
     GDALClose( vrt );
   }
 }

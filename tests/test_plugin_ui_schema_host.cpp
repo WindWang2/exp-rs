@@ -181,6 +181,26 @@ public:
     }
 };
 
+/// The renderer is a process-wide singleton while the sink is stack-owned.
+/// Detach on every exit path; a REQUIRE exception must not leave later tests
+/// invoking virtual methods through a dangling sink pointer.
+class ShellSinkGuard
+{
+public:
+    ShellSinkGuard( PluginUiSchemaRenderer &renderer, UiShellSink &sink )
+        : mRenderer( &renderer )
+    {
+        mRenderer->setShellSink( &sink );
+    }
+    ~ShellSinkGuard() { mRenderer->setShellSink( nullptr ); }
+
+    ShellSinkGuard( const ShellSinkGuard & ) = delete;
+    ShellSinkGuard &operator=( const ShellSinkGuard & ) = delete;
+
+private:
+    PluginUiSchemaRenderer *mRenderer;
+};
+
 } // namespace
 
 TEST_CASE( "declarative schema renders into host-owned widgets", "[uischemahost]" )
@@ -188,7 +208,7 @@ TEST_CASE( "declarative schema renders into host-owned widgets", "[uischemahost]
     AppFixture fixture;
     auto &renderer = *PluginUiSchemaRenderer::instance();
     TestShellSink sink;
-    renderer.setShellSink( &sink );
+    ShellSinkGuard shellSinkGuard( renderer, sink );
 
     auto delegate = std::make_unique<FakeDelegate>();
     FakeDelegate *delegatePtr = delegate.get();
@@ -239,7 +259,6 @@ TEST_CASE( "declarative schema renders into host-owned widgets", "[uischemahost]
     REQUIRE_FALSE( renderer.hasPluginUi( "org.test.ui" ) );
     REQUIRE( sink.settingsPage == nullptr );
     REQUIRE( sink.actions.isEmpty() );
-    renderer.setShellSink( nullptr );
 }
 
 TEST_CASE( "renderer refuses a schema with no attachable surface", "[uischemahost]" )
@@ -247,14 +266,13 @@ TEST_CASE( "renderer refuses a schema with no attachable surface", "[uischemahos
     AppFixture fixture;
     auto &renderer = *PluginUiSchemaRenderer::instance();
     TestShellSink sink;
-    renderer.setShellSink( &sink );
+    ShellSinkGuard shellSinkGuard( renderer, sink );
 
     Json::Value schema( Json::objectValue );
     schema["version"] = 1; // nothing attachable
     QString error;
     REQUIRE_FALSE( renderer.attachPluginSchema( "org.test.empty", schema,
                                                 std::make_unique<FakeDelegate>(), error ) );
-    renderer.setShellSink( nullptr );
 }
 
 TEST_CASE( "renderer refuses unvalidated hostile schemas host-side (issue #1039)",
@@ -263,7 +281,7 @@ TEST_CASE( "renderer refuses unvalidated hostile schemas host-side (issue #1039)
     AppFixture fixture;
     auto &renderer = *PluginUiSchemaRenderer::instance();
     TestShellSink sink;
-    renderer.setShellSink( &sink );
+    ShellSinkGuard shellSinkGuard( renderer, sink );
 
     SECTION( "wrong-typed control fields never reach buildControls" )
     {
@@ -336,7 +354,6 @@ TEST_CASE( "renderer refuses unvalidated hostile schemas host-side (issue #1039)
         REQUIRE_FALSE( renderer.hasPluginUi( "org.test.deep" ) );
     }
 
-    renderer.setShellSink( nullptr );
 }
 
 TEST_CASE( "wrong-typed state values are ignored, never thrown (issue #1039)",
@@ -345,7 +362,7 @@ TEST_CASE( "wrong-typed state values are ignored, never thrown (issue #1039)",
     AppFixture fixture;
     auto &renderer = *PluginUiSchemaRenderer::instance();
     TestShellSink sink;
-    renderer.setShellSink( &sink );
+    ShellSinkGuard shellSinkGuard( renderer, sink );
 
     // Valid schema plus a combo, so the hostile state has real targets.
     Json::Value schema = buildSchema();
@@ -389,7 +406,6 @@ TEST_CASE( "wrong-typed state values are ignored, never thrown (issue #1039)",
     REQUIRE( comboWidget->currentIndex() == 0 );
 
     renderer.releasePluginUi( "org.test.hostile-state" );
-    renderer.setShellSink( nullptr );
 }
 
 TEST_CASE( "repeated attach/re-attach/release is idempotent (dock & menu ownership)",
@@ -398,7 +414,7 @@ TEST_CASE( "repeated attach/re-attach/release is idempotent (dock & menu ownersh
     AppFixture fixture;
     auto &renderer = *PluginUiSchemaRenderer::instance();
     TestShellSink sink;
-    renderer.setShellSink( &sink );
+    ShellSinkGuard shellSinkGuard( renderer, sink );
 
     // Re-attach replaces the previous rendering without leaking the old
     // widgets or stacking menu actions (hot-reload path, WP5 contract).
@@ -445,5 +461,4 @@ TEST_CASE( "repeated attach/re-attach/release is idempotent (dock & menu ownersh
     REQUIRE_FALSE( renderer.hasPluginUi( "org.test.a" ) );
     renderer.releasePluginUi( "org.test.b" );
 
-    renderer.setShellSink( nullptr );
 }

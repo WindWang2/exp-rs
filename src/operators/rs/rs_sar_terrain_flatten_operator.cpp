@@ -201,7 +201,10 @@ Json::Value RsSarTerrainFlattenOperator::run(const Json::Value& params,
     // though the input declared the scene's actual angles.
     double incidenceDeg = 30.0;
     std::string incidenceSource = "default";
-    if (params.isMember("incidenceDeg") && params["incidenceDeg"].isNumeric()) {
+    if (params.isMember("incidenceDeg")) {
+        if (!params["incidenceDeg"].isNumeric())
+            throw RSOperatorError(ErrorCode::InvalidParameter,
+                                  "incidenceDeg must be a finite numeric angle in degrees");
         incidenceDeg = params["incidenceDeg"].asDouble();
         incidenceSource = "parameter";
     } else if (const std::optional<double> declared =
@@ -215,7 +218,10 @@ Json::Value RsSarTerrainFlattenOperator::run(const Json::Value& params,
     }
     double headingDeg = 0.0;
     std::string headingSource = "default";
-    if (params.isMember("headingDeg") && params["headingDeg"].isNumeric()) {
+    if (params.isMember("headingDeg")) {
+        if (!params["headingDeg"].isNumeric())
+            throw RSOperatorError(ErrorCode::InvalidParameter,
+                                  "headingDeg must be a finite numeric angle in degrees");
         headingDeg = params["headingDeg"].asDouble();
         headingSource = "parameter";
     } else if (const std::optional<double> declared =
@@ -248,7 +254,10 @@ Json::Value RsSarTerrainFlattenOperator::run(const Json::Value& params,
     // beats the heading derivation.
     double lookAzimuthDeg = 0.0;
     std::string lookAzimuthSource = "derived_from_heading";
-    if (params.isMember("lookAzimuthDeg") && params["lookAzimuthDeg"].isNumeric()) {
+    if (params.isMember("lookAzimuthDeg")) {
+        if (!params["lookAzimuthDeg"].isNumeric())
+            throw RSOperatorError(ErrorCode::InvalidParameter,
+                                  "lookAzimuthDeg must be a finite numeric angle in degrees");
         lookAzimuthDeg = params["lookAzimuthDeg"].asDouble();
         // Same finite-angle refusal as the legacy spelling below: a NaN azimuth
         // survived fmod, produced NoData gamma0 pixels whose validity mask

@@ -373,6 +373,10 @@ void ChangeDetectionDialog::onRun()
   setRasterLayer( before );
   const Json::Value params = buildParams();
   m_statusLabel->setText( tr( "Running..." ) );
+  // Internal state machine token: the visible text is translated and may be
+  // rewritten with result statistics, so cleanup must never use it as the
+  // authority for whether the run state is still pending.
+  m_statusLabel->setProperty( "rsRunState", QStringLiteral( "running" ) );
   runOperatorTask( QStringLiteral( "rs:change_detection" ), params,
                    [this]( const Json::Value &result ) {
                      if ( !m_statusLabel )
@@ -396,6 +400,7 @@ void ChangeDetectionDialog::onRun()
                        // that already finished.
                        m_statusLabel->setText( tr( "Finished. See the log panel for the output path." ) );
                      }
+                     m_statusLabel->setProperty( "rsRunState", QStringLiteral( "finished" ) );
                    } );
 }
 
@@ -404,6 +409,10 @@ void ChangeDetectionDialog::cleanupRunResources()
   // Runs on EVERY terminal path, and on success AFTER the result callback
   // (which may already have written the change statistics): only lift the
   // "Running..." state, never overwrite a finished message.
-  if ( m_statusLabel && m_statusLabel->text() == tr( "Running..." ) )
+  if ( m_statusLabel
+       && m_statusLabel->property( "rsRunState" ).toString() == QStringLiteral( "running" ) )
+  {
     m_statusLabel->setText( tr( "Run ended — see the log panel." ) );
+    m_statusLabel->setProperty( "rsRunState", QStringLiteral( "ended" ) );
+  }
 }

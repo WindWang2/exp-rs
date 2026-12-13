@@ -51,12 +51,11 @@ TEST_CASE( "R15-C C08: dedup collapses bit-equal overlap-seam duplicates",
 TEST_CASE( "R15-C C08: dedup keeps far-apart boxes whose key fields otherwise match",
            "[models][detect][r15-c]" )
 {
-  // The historical int(lround(x*100)) key wrapped (UB) beyond ~2.1e7 px:
-  // both x values map to the same wrapped key, so the second box was
-  // dropped as a "duplicate" although it is 4 px away. 3.0e7 and 3.0e7+4
-  // are distinct float32 values (ulp = 4 there) and both must survive.
-  std::vector<DetectionBox> boxes = { box( 3.0e7f, 10, 4, 4, 0, 0.9f ),
-                                      box( 3.0e7f + 4.0f, 10, 4, 4, 0, 0.9f ) };
+  // The historical int(lround(x*100.0f)) key wrapped modulo 2^32. These
+  // coordinates are 2^32/100 px apart, so their scaled float values differ
+  // by 2^32 and the old int keys collided; a correct wide key keeps both.
+  std::vector<DetectionBox> boxes = { box( 0.0f, 10, 4, 4, 0, 0.9f ),
+                                      box( 42949672.96f, 10, 4, 4, 0, 0.9f ) };
   dedupDetections( boxes, 0.45 );
   CHECK( boxes.size() == 2 );
 }

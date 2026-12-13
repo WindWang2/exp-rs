@@ -241,9 +241,9 @@ TEST_CASE( "Published claim is backed by a current artifact (D-T05-CHAIN1)",
         // Force the same byte size as the current input by padding via a
         // second write at the identical geometry (the fixture's seed shifts
         // values, not dimensions — GTiff headers match in size here when the
-        // pixel values only differ; verify and skip honestly if the driver
-        // disagrees).
-        if ( QFileInfo( staged ).size() == preservedSize )
+        // pixel values only differ; lock that precondition instead of
+        // silently dropping the ctime regression when a driver changes it).
+        REQUIRE( QFileInfo( staged ).size() == preservedSize );
         {
             REQUIRE( QFile::remove( input ) );
             REQUIRE( QFile::copy( staged, input ) );

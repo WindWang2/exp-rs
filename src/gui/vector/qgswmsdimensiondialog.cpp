@@ -227,7 +227,9 @@ void QgsWmsDimensionDialog::fieldChanged()
 
 void QgsWmsDimensionDialog::defaultDisplayChanged( int index )
 {
-  if ( index == 3 )
+  // compare the stored enum value rather than a magic combo index -- the
+  // positional equality only holds while items are inserted in enum order
+  if ( mDefaultDisplayComboBox->itemData( index ).toInt() == QgsMapLayerServerProperties::WmsDimensionInfo::ReferenceValue )
   {
     mReferenceValueLabel->setEnabled( true );
     mReferenceValueComboBox->setEnabled( true );

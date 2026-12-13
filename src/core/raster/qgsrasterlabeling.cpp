@@ -34,6 +34,8 @@
 
 #include <QString>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 QgsRasterLayerLabelProvider::QgsRasterLayerLabelProvider( QgsRasterLayer *layer )
@@ -105,7 +107,7 @@ void QgsRasterLayerLabelProvider::setResampleMethod( Qgis::RasterResamplingMetho
 
 void QgsRasterLayerLabelProvider::setResampleOver( int pixels )
 {
-  mResampleOver = pixels;
+  mResampleOver = std::max( 1, pixels );
 }
 
 QList<QgsLabelFeature *> QgsRasterLayerLabelProvider::labelFeatures( QgsRenderContext & )
@@ -414,6 +416,7 @@ QDomElement QgsRasterLayerSimpleLabeling::save( QDomDocument &doc, const QgsRead
     elem.appendChild( textFormatElem );
   }
 
+  if ( mNumericFormat )
   {
     QDomElement numericFormatElem = doc.createElement( u"numericFormat"_s );
     mNumericFormat->writeXml( numericFormatElem, doc, context );
@@ -589,7 +592,7 @@ int QgsRasterLayerSimpleLabeling::resampleOver() const
 
 void QgsRasterLayerSimpleLabeling::setResampleOver( int pixels )
 {
-  mResampleOver = pixels;
+  mResampleOver = std::max( 1, pixels );
 }
 
 void QgsRasterLayerSimpleLabeling::setScaleBasedVisibility( bool enabled )

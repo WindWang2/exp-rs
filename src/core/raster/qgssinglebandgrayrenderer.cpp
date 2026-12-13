@@ -80,7 +80,8 @@ QgsRasterRenderer *QgsSingleBandGrayRenderer::create( const QDomElement &elem, Q
   const QDomElement contrastEnhancementElem = elem.firstChildElement( u"contrastEnhancement"_s );
   if ( !contrastEnhancementElem.isNull() )
   {
-    QgsContrastEnhancement *ce = new QgsContrastEnhancement( ( Qgis::DataType ) ( input->dataType( grayBand ) ) );
+    const Qgis::DataType dataType = input && grayBand > 0 ? input->dataType( grayBand ) : Qgis::DataType::UnknownDataType;
+    QgsContrastEnhancement *ce = new QgsContrastEnhancement( dataType );
     ce->readXml( contrastEnhancementElem );
     r->setContrastEnhancement( ce );
   }

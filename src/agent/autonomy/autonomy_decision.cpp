@@ -120,16 +120,30 @@ AutonomyDecision decideAutonomy( const AutonomyPolicy &policy, const AutonomyReq
         if ( override.second.decision == "deny" )
         {
             decision.kind = AutonomyDecisionKind::Deny;
-            decision.reasonCode = override.second.reasonCode.empty()
-                                      ? autonomy_reason_codes::kOverrideDenied
-                                      : override.second.reasonCode;
+            // The reason rides into refusals and the audit log verbatim, so
+            // the engine mirrors the parser's closed-vocabulary rule: a
+            // programmatic override carrying an unknown — or contradictory,
+            // allow-flavoured — reason falls back to the typed deny code
+            // instead of polluting the audit trail.
+            const std::string &reason = override.second.reasonCode;
+            const bool usable = !reason.empty() && isKnownAutonomyReasonCode( reason ) &&
+                                reason != autonomy_reason_codes::kAllowed;
+            decision.reasonCode =
+                usable ? reason : std::string( autonomy_reason_codes::kOverrideDenied );
             return decision;
         }
-        // "allow"
-        decision.kind = AutonomyDecisionKind::Allow;
-        decision.reasonCode = autonomy_reason_codes::kAllowed;
-        decision.verificationRequired = isExecution;
-        return decision;
+        if ( override.second.decision == "allow" )
+        {
+            decision.kind = AutonomyDecisionKind::Allow;
+            decision.reasonCode = autonomy_reason_codes::kAllowed;
+            decision.verificationRequired = isExecution;
+            return decision;
+        }
+        // Anything else is a malformed programmatic override (the JSON
+        // parser restricts decisions to exactly allow/deny): fail closed.
+        // A typo — "alow", "DENY", a trailing space — must never silently
+        // grant what the policy author meant to forbid.
+        return deny( decision, autonomy_reason_codes::kOverrideDenied ), decision;
     }
 
     // 5. Level comparison.

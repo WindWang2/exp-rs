@@ -60,33 +60,28 @@ QString pathKey( const QString &payload )
     return QStringLiteral( "p|" ) + payload;
 }
 
-/// Resolves @p id in @p sealed (oldest→newest) followed by @p tail.
+/// Resolves @p id in @p sealed (oldest→newest) followed by @p tail through
+/// the per-shard id index. Shards/records are never reordered, so the first
+/// indexed hit is the same record the legacy linear scan returned.
 const AssetRecord *locateIn(
     const std::shared_ptr<const QVector<std::shared_ptr<const RecordShard>>> &sealed,
     const std::shared_ptr<const RecordShard> &tail, AssetId id )
 {
+    const QString key = id.toString();
+    auto probe = [ & ]( const RecordShard &shard ) -> const AssetRecord * {
+        catalogScaleCounters().recordVisits.fetch_add( 1, std::memory_order_relaxed );
+        const auto it = shard.byId.constFind( key );
+        return it == shard.byId.constEnd() ? nullptr : &shard.records[ it.value() ];
+    };
     if ( sealed )
     {
         for ( const auto &shard : *sealed )
         {
-            for ( const AssetRecord &record : shard->records )
-            {
-                catalogScaleCounters().recordVisits.fetch_add( 1, std::memory_order_relaxed );
-                if ( record.snapshot.id() == id )
-                    return &record;
-            }
+            if ( const AssetRecord *hit = probe( *shard ) )
+                return hit;
         }
     }
-    if ( tail )
-    {
-        for ( const AssetRecord &record : tail->records )
-        {
-            catalogScaleCounters().recordVisits.fetch_add( 1, std::memory_order_relaxed );
-            if ( record.snapshot.id() == id )
-                return &record;
-        }
-    }
-    return nullptr;
+    return tail ? probe( *tail ) : nullptr;
 }
 
 /// Probes one shard's key index. Returns the owning record of the lowest-index

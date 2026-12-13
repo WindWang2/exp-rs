@@ -1030,14 +1030,15 @@ std::vector<FabricChunkOutcome> executeChunks( const FabricPlan &plan,
 {
     const FabricIntent &intent = plan.intent();
 
+    if ( chunkWindow == 0 || chunkWindow > 4096 )
+        throw GeoError( ErrorCode::InvalidArgument, "chunkWindow must be within [1, 4096]" );
+
     // 11.0: multidim plans execute through the multidim reader (WP D/E).
     if ( !plan.chunkPlan().isEo() && !plan.chunkPlan().multidimDescriptor().path.empty() )
         return executeMultidimChunks( plan, options, chunkWindow, sink, report, cancel );
 
     if ( plan.selectedAssets().empty() )
         throw GeoError( ErrorCode::InvalidArgument, "plan selected no assets" );
-    if ( chunkWindow == 0 || chunkWindow > 4096 )
-        throw GeoError( ErrorCode::InvalidArgument, "chunkWindow must be within [1, 4096]" );
 
     // Assets by id — the chunk hint resolves its time step's world.
     std::map<std::string, AssetRecord> byId;
@@ -1148,6 +1149,8 @@ Json::Value FabricExecutionReport::toJson() const
     json["assetsConsulted"] = static_cast<Json::UInt64>( assetsConsulted );
     json["assetsFailed"] = static_cast<Json::UInt64>( assetsFailed );
     json["chunksExecuted"] = static_cast<Json::UInt64>( chunksExecuted );
+    json["outcomesDropped"] = static_cast<Json::UInt64>( outcomesDropped );
+    json["cancelledRemaining"] = static_cast<Json::UInt64>( cancelledRemaining );
     json["budgetBreached"] = budgetBreached;
     return json;
 }

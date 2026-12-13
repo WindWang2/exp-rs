@@ -368,6 +368,7 @@ bool nnlsNormalEquations( const std::vector<double> &gram, int n,
             // Step toward the candidate until a variable hits zero, then
             // move it back to the active set.
             double alpha = std::numeric_limits<double>::max();
+            int blockingMember = -1;
             for ( int r = 0; r < passiveCount; ++r )
             {
                 const int m = members[static_cast<size_t>( r )];
@@ -378,17 +379,25 @@ bool nnlsNormalEquations( const std::vector<double> &gram, int n,
                         // Degenerate: an already-zero passive member wants to
                         // go negative — deactivate it with a zero step.
                         alpha = 0.0;
+                        blockingMember = m;
                         break;
                     }
                     const double denom =
                         ( *z )[static_cast<size_t>( m )] - zP[static_cast<size_t>( r )];
                     if ( denom > 1e-300 )
-                        alpha = std::min( alpha,
-                                          ( *z )[static_cast<size_t>( m )] / denom );
+                    {
+                        const double step = ( *z )[static_cast<size_t>( m )] / denom;
+                        if ( step < alpha )
+                        {
+                            alpha = step;
+                            blockingMember = m;
+                        }
+                    }
                 }
             }
             if ( alpha == std::numeric_limits<double>::max() )
                 return false; // no feasible step — defensive
+            bool deactivated = false;
             for ( int i = 0; i < n; ++i )
             {
                 if ( !passive[static_cast<size_t>( i )] )
@@ -401,8 +410,22 @@ bool nnlsNormalEquations( const std::vector<double> &gram, int n,
                     ( *z )[static_cast<size_t>( i )] = 0.0;
                     passive[static_cast<size_t>( i )] = false;
                     --passiveCount;
+                    deactivated = true;
                 }
             }
+            // Roundoff can leave the mathematically blocking member a tiny
+            // positive residual above the zero threshold. Deactivate that
+            // member explicitly; without guaranteed progress the inner loop
+            // can repeat the same fractional step forever.
+            if ( !deactivated && blockingMember >= 0 && passive[static_cast<size_t>( blockingMember )] )
+            {
+                ( *z )[static_cast<size_t>( blockingMember )] = 0.0;
+                passive[static_cast<size_t>( blockingMember )] = false;
+                --passiveCount;
+                deactivated = true;
+            }
+            if ( !deactivated )
+                return false; // no numerical progress — fail closed
             if ( passiveCount == 0 )
                 innerProgressed = false;
         }

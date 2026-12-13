@@ -108,9 +108,9 @@ TEST_CASE( "R15-C C11/C12: a reduced admission runs at the recommended capacity"
     // the peak is deterministic: capacity 2 → 4 live tiles, capacity 1 → 3.
     std::atomic<int> inFlight{ 0 };
     std::atomic<int> maxInFlight{ 0 };
-    std::atomic<int> produced{ 0 };
-    std::atomic<int> lastSeenProduced{ -1 };
+    std::atomic<int> kernelCompleted{ 0 };
     std::atomic<bool> firstTile{ true };
+    std::atomic<bool> holdTimedOut{ false };
     std::vector<std::uint64_t> order;
     std::mutex orderMutex;
 
@@ -120,8 +120,9 @@ TEST_CASE( "R15-C C11/C12: a reduced admission runs at the recommended capacity"
         while ( live > prev && !maxInFlight.compare_exchange_weak( prev, live ) )
         {
         }
-        produced.fetch_add( 1, std::memory_order_relaxed );
-        return censusKernel( s );
+        auto values = censusKernel( s );
+        kernelCompleted.fetch_add( 1, std::memory_order_relaxed );
+        return values;
     };
 
     const std::function<void( const TilePayload & )> sink = [&]( const TilePayload &p ) {
@@ -131,21 +132,20 @@ TEST_CASE( "R15-C C11/C12: a reduced admission runs at the recommended capacity"
         }
         if ( firstTile.exchange( false ) )
         {
-            // Hold the stream until the producer cannot run ahead any further.
-            const auto started = std::chrono::steady_clock::now();
-            int quiet = 0;
-            while ( produced.load( std::memory_order_relaxed ) < 4 )
-            {
-                const int now = produced.load( std::memory_order_relaxed );
-                quiet = ( now == lastSeenProduced.load( std::memory_order_relaxed ) ) ? quiet + 1
-                                                                                     : 0;
-                lastSeenProduced.store( now, std::memory_order_relaxed );
-                if ( quiet >= 5 ) // ~500 ms without progress: the producer is parked
-                    break;
-                std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
-                if ( std::chrono::steady_clock::now() - started > std::chrono::seconds( 10 ) )
-                    break;
-            }
+            // Hold the stream until the third kernel has RETURNED. At that
+            // instant the correct capacity-1 shape is deterministically full:
+            // one payload is in this sink, one is queued, and the third is
+            // being pushed behind the full queue. A broken capacity-2 run can
+            // start a fourth kernel instead; it is then exposed by the exact
+            // peak census below. No quiet-period inference is part of the
+            // oracle. The bounded wait only prevents a completely deadlocked
+            // pipeline from hanging the suite.
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
+            while ( kernelCompleted.load( std::memory_order_relaxed ) < 3
+                    && std::chrono::steady_clock::now() < deadline )
+                std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+            if ( kernelCompleted.load( std::memory_order_relaxed ) < 3 )
+                holdTimedOut.store( true, std::memory_order_relaxed );
         }
         inFlight.fetch_sub( 1, std::memory_order_relaxed );
     };
@@ -166,7 +166,8 @@ TEST_CASE( "R15-C C11/C12: a reduced admission runs at the recommended capacity"
     // THE ORACLE: the run executed at the REDUCED capacity (≤3 live tiles).
     // On master the plan was admitted but the pipeline ran at the requested
     // capacity 2 (4 live tiles) — above the run's own budget.
-    CHECK( maxInFlight.load( std::memory_order_relaxed ) <= 3 );
+    REQUIRE_FALSE( holdTimedOut.load( std::memory_order_relaxed ) );
+    CHECK( maxInFlight.load( std::memory_order_relaxed ) == 3 );
 }
 
 TEST_CASE( "R15-C C11: the VRAM ledger refuses an absurd estimate instead of wrapping",

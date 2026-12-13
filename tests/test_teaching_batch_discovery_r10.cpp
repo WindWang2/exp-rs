@@ -122,9 +122,8 @@ int csvSkippedRows( const QString &path, int expectedColumns )
     QFile f( path );
     REQUIRE( f.open( QIODevice::ReadOnly ) );
     QTextStream in( &f );
-    // Skip the BOM the publisher writes as bytes.
-    if ( !in.atEnd() )
-        in.seek( 0 );
+    // QTextStream decodes the publisher's UTF-8 BOM; the header assertion
+    // below is the real contract check (no seek is needed or useful here).
     QString header = in.readLine();
     REQUIRE( header.startsWith( QStringLiteral( "student_id," ) ) );
     const int headerColumns = header.split( QLatin1Char( ',' ) ).size();
@@ -309,6 +308,11 @@ TEST_CASE( "r14e discovery containment: symlinked entries are refused, not follo
     REQUIRE( bobReport.open( QIODevice::WriteOnly ) );
     bobReport.write( "{}" );
     bobReport.close();
+
+#ifdef Q_OS_WIN
+    WARN( "symlink containment behavior is Unix-specific; Windows symlink creation requires elevated privileges" );
+    return;
+#endif
 
     // bob/ is a symlink to a directory outside the submissions root.
     REQUIRE( QFile( outsideBob.path() ).link( tree.submissions.filePath( "bob" ) ) );

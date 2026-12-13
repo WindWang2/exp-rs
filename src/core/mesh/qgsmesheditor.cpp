@@ -1090,6 +1090,8 @@ void QgsMeshLayerUndoCommandRemoveVerticesFillHoles::redo()
     QgsMeshEditor::Edit edit;
     while ( !mVerticesToRemoveIndexes.isEmpty() )
     {
+      // ANTIGRAVITY: retry state is per pass; keeping it inside the loop
+      // prevents stale vertices from being retried indefinitely.
       QList<int> vertexToRetry;
       // try again and again until there is no vertices to remove anymore or nothing is removed.
       for ( const int &vertex : std::as_const( mVerticesToRemoveIndexes ) )

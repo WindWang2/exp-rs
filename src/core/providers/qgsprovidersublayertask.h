@@ -15,8 +15,8 @@
  *                                                                         *
  ***************************************************************************/
 
-#ifndef QGSPROVIDERSUBLAYERTASKTASK_H
-#define QGSPROVIDERSUBLAYERTASKTASK_H
+#ifndef QGSPROVIDERSUBLAYERTASK_H
+#define QGSPROVIDERSUBLAYERTASK_H
 
 #include <memory>
 
@@ -90,4 +90,4 @@ class CORE_EXPORT QgsProviderSublayerTask : public QgsTask
     mutable QReadWriteLock mLock;
 };
 
-#endif // QGSPROVIDERSUBLAYERTASKTASK_H
+#endif // QGSPROVIDERSUBLAYERTASK_H

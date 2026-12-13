@@ -240,18 +240,32 @@ TEST_CASE( "workflow document fuzz: validate/migrate are total and typed",
     // 866 is the pinned pre-fix stack-overflow boundary of the IPC decode
     // entry point on a Debug/MSVC stack; the rest are far beyond any real
     // thread stack. See tests/corpus/README.md (defect D1).
+    int parseRefusals = 0;
+    int validatorRefusals = 0;
+    constexpr int kDepthCases = 6;
     for ( const int depth : { 16, 256, 866, 4096, 65536, 200000 } )
     {
         const std::string bomb = depthBomb( depth );
         bool ok = false;
         const Json::Value value = parseJson( bomb, &ok );
         if ( !ok )
-            continue; // jsoncpp's own stackLimit guard already refused it
+        {
+            // The hardened JSON reader is itself one legitimate typed-refusal
+            // boundary for very deep external input. Count it explicitly so a
+            // harness parser cap cannot silently make the validator leg vacuous.
+            ++parseRefusals;
+            continue;
+        }
         PluginDiagnosticLog diagnostics;
         bool valid = true;
         REQUIRE_NOTHROW( valid = exprs::validateWorkflowDocument( value, diagnostics ) );
         CHECK_FALSE( valid );
+        if ( !valid )
+            ++validatorRefusals;
     }
+    CHECK( parseRefusals > 0 );
+    CHECK( validatorRefusals > 0 );
+    CHECK( parseRefusals + validatorRefusals == kDepthCases );
 
     // --- stamp only fills an absent version ---------------------------------
     {
@@ -839,7 +853,42 @@ TEST_CASE( "plugin index fuzz: applyPins ignores hand-edited entries",
             Json::Value annotated;
             REQUIRE_NOTHROW( annotated = exprs::PluginIndex::applyPins(
                                  mutated, { { "com.example.plugin", "1.2.3" } } ) );
-            (void) annotated;
+
+            if ( mutated.isObject() && mutated["plugins"].isArray()
+                 && annotated.isObject() && annotated["plugins"].isArray() )
+            {
+                const Json::Value &beforePlugins = mutated["plugins"];
+                const Json::Value &afterPlugins = annotated["plugins"];
+                REQUIRE( afterPlugins.size() == beforePlugins.size() );
+                for ( Json::ArrayIndex index = 0; index < beforePlugins.size(); ++index )
+                {
+                    const Json::Value &before = beforePlugins[index];
+                    const Json::Value &after = afterPlugins[index];
+                    const bool wellShaped = before.isObject() && before["id"].isString()
+                                            && before["version"].isString();
+                    if ( !wellShaped )
+                    {
+                        // Hand-edited entries are copied byte-for-byte and never
+                        // gain an annotation merely because mutation produced a
+                        // coincidental string elsewhere in the entry.
+                        INFO( "mutated entry: " << serialize( before ) );
+                        CHECK( after == before );
+                        CHECK( ( !after.isObject() || !after.isMember( "pin" )
+                               || after["pin"].asString().empty() ) );
+                        continue;
+                    }
+                    REQUIRE( before.isObject() );
+                    for ( const std::string &member : before.getMemberNames() )
+                    {
+                        if ( member == "pin" )
+                            continue; // a well-shaped entry's pin is recomputed
+                        INFO( "member: " << member );
+                        CHECK( after[member] == before[member] );
+                    }
+                    CHECK( after["pin"].isString() );
+                    CHECK_FALSE( after["pin"].asString().empty() );
+                }
+            }
         }
     }
 }
@@ -1023,9 +1072,11 @@ TEST_CASE( "manifest file fuzz: loadManifestFromFile is total on hostile files",
     for ( const int depth : { 16, 64, 256, 900, 4096, 65536, 200000 } )
     {
         const std::string bomb = sicnu::fuzz::depthBomb( depth );
-        // Use only the bracketed part of the bomb, so the fixture is a
-        // well-formed JSON value rather than relying on failIfExtra=false.
-        const std::string deepValue = bomb.substr( 5, bomb.size() - 6 );
+        // Build the same depth explicitly instead of slicing magic offsets out
+        // of depthBomb's wrapper object; the bracketed value is well-formed JSON.
+        std::string deepValue( static_cast<std::size_t>( depth ), '[' );
+        deepValue += "1";
+        deepValue.append( static_cast<std::size_t>( depth ), ']' );
         exprs::PluginManifest manifest;
         exprs::PluginDiagnostic error;
         bool ok = true;

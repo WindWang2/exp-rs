@@ -93,7 +93,7 @@ class CORE_EXPORT QgsGeometryCollection : public QgsAbstractGeometry
           {
             if ( !( *g1 ).fuzzyEqual( *g2, epsilon ) )
             {
-              return false;;
+              return false;
             }
           }
         }

@@ -9,6 +9,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThreadPool>
@@ -108,7 +109,8 @@ QJsonObject MetadataPipeline::Summary::toJson() const
                         { QLatin1String( "enriched" ), enriched },
                         { QLatin1String( "skipped" ), skipped },
                         { QLatin1String( "failed" ), failed },
-                        { QLatin1String( "cancelled" ), cancelled } };
+                        { QLatin1String( "cancelled" ), cancelled },
+                        { QLatin1String( "warnings" ), QJsonArray::fromStringList( warnings ) } };
 }
 
 bool MetadataPipeline::start()
@@ -148,6 +150,7 @@ bool MetadataPipeline::start( const Config &config )
 
 void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> work )
 {
+    config.batchSize = qMax( 1, config.batchSize );
     Summary summary;
     summary.scanned = work.size();
 
@@ -155,18 +158,33 @@ void MetadataPipeline::runPass( Config config, QVector<QPair<QString, QString>> 
     auto flush = [ & ]() {
         if ( pending.isEmpty() )
             return;
-        ( void ) m_service.store().upsertAssets( pending );
+        const int count = pending.size();
+        const Result<void> write = m_service.store().upsertAssets( pending );
         pending.clear();
+        if ( write )
+            return;
+        QString detail = QStringLiteral( "unknown store error" );
+        if ( !write.diagnostics().isEmpty() )
+        {
+            const Diagnostic &diagnostic = write.diagnostics().first();
+            detail = QStringLiteral( "%1: %2" ).arg( diagnostic.code, diagnostic.message );
+        }
+        const QString warning = QStringLiteral( "metadata upsert failed for %1 row(s): %2" )
+                                    .arg( count )
+                                    .arg( detail );
+        summary.warnings.append( warning );
+        qWarning( "metadata_pipeline.flush_failed: %s", qUtf8Printable( warning ) );
+        summary.failed += count;
+        // upsertAssets is transactional: none of these rows is durable, so
+        // they must not remain in the verified count merely because their
+        // in-memory stat/fingerprint pass completed.
+        summary.verified = qMax( 0, summary.verified - count );
     };
 
-    const int workerBatches = qMax( 1, config.maxWorkers );
     std::atomic<int> processed{ 0 };
 
-    // Single-threaded pass per by design here keeps GDAL stat+digest order
-    // stable and memory bounded; maxWorkers bounds per-asset GDAL concurrency
-    // through QtConcurrent-style batches below.
-    Q_UNUSED( workerBatches );
-
+    // The pass is deliberately single-threaded: GDAL stat+digest order stays
+    // stable and memory bounded, while the owning thread remains responsive.
     for ( const QPair<QString, QString> &item : work )
     {
         if ( m_cancel.load() )

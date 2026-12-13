@@ -162,6 +162,22 @@ Json::Value schemaBoolean( const std::string &description )
     return v;
 }
 
+Json::Value schemaArray( const std::string &description )
+{
+    Json::Value v( Json::objectValue );
+    v[ "type" ] = "array";
+    v[ "description" ] = description;
+    return v;
+}
+
+Json::Value schemaObject( const std::string &description )
+{
+    Json::Value v( Json::objectValue );
+    v[ "type" ] = "object";
+    v[ "description" ] = description;
+    return v;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -342,9 +358,9 @@ Json::Value MissionContextTool::outputSchema() const
     props[ "revision" ] = schemaInteger( "Timeline revision (bumped per applied mutation)." );
     props[ "last_event_seq" ] = schemaInteger( "Event-log cursor for incremental reads." );
     props[ "timeline_present" ] = schemaBoolean( "Whether the authority carries a timeline." );
-    props[ "counts" ] = schemaString( "Per-kind object counts (layers, results, …)." );
-    props[ "layers" ] = schemaString( "Bounded layer id list." );
-    props[ "results" ] = schemaString( "Bounded result id list." );
+    props[ "counts" ] = schemaObject( "Per-kind object counts (layers, results, …)." );
+    props[ "layers" ] = schemaArray( "Bounded layer id list." );
+    props[ "results" ] = schemaArray( "Bounded result id list." );
     schema[ "properties" ] = props;
     return schema;
 }
@@ -458,13 +474,13 @@ Json::Value MissionTimelineTool::outputSchema() const
     props[ "last_event_seq" ] = schemaInteger( "Event-log cursor." );
     props[ "task_count" ] = schemaInteger( "Total tasks (before truncation)." );
     props[ "task_truncated" ] = schemaBoolean( "Whether max_items hid task rows." );
-    props[ "stages" ] = schemaString( "Per-stage status counts." );
-    props[ "tasks" ] = schemaString( "Task rows in canonical projection order." );
-    props[ "events" ] = schemaString( "Events after since_seq." );
+    props[ "stages" ] = schemaObject( "Per-stage status counts." );
+    props[ "tasks" ] = schemaArray( "Task rows in canonical projection order." );
+    props[ "events" ] = schemaArray( "Events after since_seq." );
     props[ "reconciliation_available" ] =
         schemaBoolean( "Whether a live reference resolver is installed." );
     props[ "reconciliation" ] =
-        schemaString( "Reference health scan (only when a resolver is installed)." );
+        schemaObject( "Reference health scan (only when a resolver is installed)." );
     schema[ "properties" ] = props;
     return schema;
 }
@@ -566,11 +582,11 @@ Json::Value MissionAdvanceTool::outputSchema() const
     Json::Value props( Json::objectValue );
     props[ "applied" ] = schemaBoolean( "Whether the action was applied and persisted." );
     props[ "reason" ] = schemaString( "Machine code (ok, or the rejection code)." );
-    props[ "task" ] = schemaString( "Updated task projection (empty when unknown)." );
+    props[ "task" ] = schemaObject( "Updated task projection (empty when unknown)." );
     props[ "revision" ] = schemaInteger( "Timeline revision after the action." );
     props[ "last_event_seq" ] = schemaInteger( "Event-log cursor after the action." );
     props[ "reconciliation" ] =
-        schemaString( "Reconciliation report (only for action=reconcile)." );
+        schemaObject( "Reconciliation report (only for action=reconcile)." );
     schema[ "properties" ] = props;
     return schema;
 }

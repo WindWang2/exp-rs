@@ -267,11 +267,17 @@ TEST_CASE( "GdalGridProbe reads real GTiff grid facts", "[verify_adapters][grid]
             REQUIRE( dataset != nullptr );
             double geotransform[6] = { 0.0, 10.0, 0.0, 0.0, 0.0, -10.0 };
             GDALSetGeoTransform( dataset, geotransform );
+            // The two bands MUST differ, or "samples band 1" is unprovable:
+            // band 1 is one quarter NoData, band 2 is entirely the sentinel.
+            // Sampling band 2 would answer 1.0, averaging both 0.625 — only
+            // band 1 answers 0.25.
             for ( int bandIndex : { 1, 2 } )
             {
                 GDALRasterBandH band = GDALGetRasterBand( dataset, bandIndex );
                 GDALSetRasterNoDataValue( band, 0.0 );
-                const std::vector<float> data = constantPixels( kEdge, kEdge, 1.0f );
+                const std::vector<float> data = bandIndex == 1
+                                                    ? quarterNodataPixels( kEdge, kEdge, 1.0f, 0.0f )
+                                                    : constantPixels( kEdge, kEdge, 0.0f );
                 REQUIRE( GDALRasterIO( band, GF_Write, 0, 0, kEdge, kEdge,
                                        const_cast<float *>( data.data() ), kEdge, kEdge,
                                        GDT_Float32, 0, 0 ) == CE_None );
@@ -281,7 +287,7 @@ TEST_CASE( "GdalGridProbe reads real GTiff grid facts", "[verify_adapters][grid]
         const std::optional<GridInfo> twoInfo = probe.grid( two );
         REQUIRE( twoInfo.has_value() );
         CHECK( twoInfo->bandCount == 2 );
-        CHECK( twoInfo->nodataFraction == Catch::Approx( 0.0 ) );
+        CHECK( twoInfo->nodataFraction == Catch::Approx( kQuarterNodata ) );
     }
 }
 

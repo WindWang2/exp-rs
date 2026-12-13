@@ -260,7 +260,6 @@ VerificationCheckResult evalStateInvariant( const VerificationCheckSpec &check,
         const std::optional<Json::Value> recorded = context.stateView->state( key );
         const Json::Value &value = expectation["value"];
 
-        observed[key] = Json::Value( Json::objectValue );
         Json::Value entry( Json::objectValue );
         entry["recorded"] = recorded.has_value();
         if ( recorded )
@@ -309,12 +308,28 @@ VerificationCheckResult evalStateInvariant( const VerificationCheckSpec &check,
             }
             else
             {
-                const bool equal = jsonValuesEqual( *recorded, value );
-                const bool holds = op == "eq" ? equal : !equal;
-                if ( !holds )
+                // Equality is defined inside one JSON type family (all
+                // numeric types share the numeric family). Cross-family
+                // pins are not meaningful inequalities: `ne: "5"` would
+                // otherwise pass vacuously against the number 5 forever.
+                const bool compatibleFamily = ( isNumeric( *recorded ) && isNumeric( value ) )
+                                              || recorded->type() == value.type();
+                if ( !compatibleFamily )
                 {
                     status = VerificationStatus::Fail;
-                    blocking = "state key '" + safeText( key ) + "' violates '" + op + "'";
+                    blocking = "pinned expectation value for '" + safeText( key ) +
+                               "' is in a different JSON type family than the recorded state";
+                    pendingCode = kCodeInvalidSpec;
+                }
+                else
+                {
+                    const bool equal = jsonValuesEqual( *recorded, value );
+                    const bool holds = op == "eq" ? equal : !equal;
+                    if ( !holds )
+                    {
+                        status = VerificationStatus::Fail;
+                        blocking = "state key '" + safeText( key ) + "' violates '" + op + "'";
+                    }
                 }
             }
         }
@@ -963,9 +978,14 @@ VerificationCheckResult evalReproducibility( const VerificationCheckSpec &check,
         const std::string expectedDigest = check.params.isMember( "expectedDigest" )
                                                ? check.params["expectedDigest"].asString()
                                                : std::string{};
+        Json::Value actual( Json::objectValue );
+        actual["path"] = *path;
+        actual["available"] = ok && !digest.empty();
+        if ( ok && !digest.empty() )
+            actual["hex"] = digest;
+        observed["digests"]["actual"] = actual;
         if ( ok )
         {
-            observed["actualDigest"] = digest;
             if ( digest != expectedDigest )
                 judge( VerificationStatus::Fail, kCodeDigestMismatch,
                        "digest of '" + safeText( *path ) + "' does not match the pinned expectation" );
@@ -980,10 +1000,20 @@ VerificationCheckResult evalReproducibility( const VerificationCheckSpec &check,
         std::string right;
         const bool leftOk = look( *leftPath, left );
         const bool rightOk = look( *rightPath, right );
+        Json::Value leftEntry( Json::objectValue );
+        leftEntry["path"] = *leftPath;
+        leftEntry["available"] = leftOk && !left.empty();
+        if ( leftOk && !left.empty() )
+            leftEntry["hex"] = left;
+        Json::Value rightEntry( Json::objectValue );
+        rightEntry["path"] = *rightPath;
+        rightEntry["available"] = rightOk && !right.empty();
+        if ( rightOk && !right.empty() )
+            rightEntry["hex"] = right;
+        observed["digests"]["left"] = leftEntry;
+        observed["digests"]["right"] = rightEntry;
         if ( leftOk && rightOk )
         {
-            observed["leftDigest"] = left;
-            observed["rightDigest"] = right;
             if ( left != right )
                 judge( VerificationStatus::Fail, kCodeDigestMismatch,
                        "digests of '" + safeText( *leftPath ) + "' and '" + safeText( *rightPath ) +

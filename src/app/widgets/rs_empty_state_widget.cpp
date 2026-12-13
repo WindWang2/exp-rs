@@ -184,14 +184,15 @@ void RsEmptyStateWidget::setActionText( const QString &actionText )
     if ( m_actionButton )
     {
         m_actionButton->setText( actionText );
-        m_actionButton->setVisible( !actionText.isEmpty() );
+        m_actionButton->setVisible( m_actionVisible && !actionText.isEmpty() );
     }
 }
 
 void RsEmptyStateWidget::setActionVisible( bool visible )
 {
+    m_actionVisible = visible;
     if ( m_actionButton )
-        m_actionButton->setVisible( visible && !m_actionButton->text().isEmpty() );
+        m_actionButton->setVisible( m_actionVisible && !m_actionButton->text().isEmpty() );
 }
 
 QString RsEmptyStateWidget::title() const

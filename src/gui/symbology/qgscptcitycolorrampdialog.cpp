@@ -421,13 +421,23 @@ void QgsCptCityColorRampDialog::updateCopyingInfo( const QMap<QString, QString> 
 {
   QString authorStr = copyingMap.value( u"authors"_s );
   if ( authorStr.length() > 80 )
-    authorStr.replace( authorStr.indexOf( ' ', 80 ), 1, u"\n"_s );
+  {
+    // indexOf() returns -1 when there is no space after position 80; feeding
+    // that into replace() would corrupt the tail of the string.
+    const int authorBreakPos = authorStr.indexOf( ' ', 80 );
+    if ( authorBreakPos != -1 )
+      authorStr.replace( authorBreakPos, 1, u"\n"_s );
+  }
   lblAuthorName->setText( authorStr );
   QString licenseStr = copyingMap.value( u"license/informal"_s );
   if ( copyingMap.contains( u"license/year"_s ) )
     licenseStr += " (" + copyingMap.value( u"license/year"_s ) + ')';
   if ( licenseStr.length() > 80 )
-    licenseStr.replace( licenseStr.indexOf( ' ', 80 ), 1, u"\n"_s );
+  {
+    const int licenseBreakPos = licenseStr.indexOf( ' ', 80 );
+    if ( licenseBreakPos != -1 )
+      licenseStr.replace( licenseBreakPos, 1, u"\n"_s );
+  }
   if ( copyingMap.contains( u"license/url"_s ) )
     licenseStr += "\n[ " + copyingMap.value( u"license/url"_s ) + " ]";
   else
@@ -467,10 +477,10 @@ void QgsCptCityColorRampDialog::showHelp()
     "by installing the \"Color Ramp Manager\" plugin "
     "(you must enable Experimental plugins in the plugin manager).\n\n"
   );
-  QMessageBox *msg = new QMessageBox( this );
-  msg->setWindowTitle( tr( "Download More Cpt-city Gradients" ) );
-  msg->setText( helpText );
-  msg->exec();
+  QMessageBox msg( this );
+  msg.setWindowTitle( tr( "Download More Cpt-city Gradients" ) );
+  msg.setText( helpText );
+  msg.exec();
 }
 
 void QgsCptCityColorRampDialog::updateUi()
@@ -579,7 +589,14 @@ bool QgsCptCityColorRampDialog::eventFilter( QObject *obj, QEvent *event )
 
 bool QgsCptCityColorRampDialog::updateRamp()
 {
-  mListWidget->clear();
+  {
+    // clear() emits itemSelectionChanged() synchronously, and the connected
+    // slot wipes mRamp when the selection becomes empty -- right before this
+    // function reads mRamp.schemeName(). Block the reentrant signal while
+    // rebuilding the list contents.
+    const QSignalBlocker listWidgetBlocker( mListWidget );
+    mListWidget->clear();
+  }
   mListRamps.clear();
   cboVariantName->clear();
   clearCopyingInfo();

@@ -53,7 +53,7 @@ struct AppInit
 };
 
 bool writeScene( const QString &path, const std::vector<float> &values, int width, int height,
-                 bool declareDb = false )
+                 bool declareDb = false, bool declareLinear = false )
 {
     ensureGdalInit();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
@@ -65,6 +65,8 @@ bool writeScene( const QString &path, const std::vector<float> &values, int widt
         return false;
     if ( declareDb )
         GDALSetMetadataItem( ds, sicnu::sar::kDomainKey, "db", nullptr );
+    if ( declareLinear )
+        GDALSetMetadataItem( ds, sicnu::sar::kDomainKey, "linear_power", nullptr );
     if ( GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Write, 0, 0, width, height,
                        const_cast<float *>( values.data() ), width, height, GDT_Float32,
                        0, 0 ) != CE_None )
@@ -318,21 +320,35 @@ TEST_CASE( "rs:sar_temporal_stats refusals and NoData bookkeeping",
         REQUIRE_THROWS_AS( op->run( p, ctx ), RSOperatorError );
     }
 
-    // Mixed declared domains are a typed refusal.
+    // An undeclared scene adopts the declared domain as its fallback.
     {
         const QString dbScene = tmp.filePath( "db.tif" );
         REQUIRE( writeScene( dbScene, std::vector<float>( 16, 1.0f ), 4, 4, true ) );
         Json::Value p( Json::objectValue );
         Json::Value in( Json::arrayValue );
-        in.append( a.toStdString() ); // undeclared → linear fallback
+        in.append( a.toStdString() ); // undeclared → declared db fallback
         in.append( dbScene.toStdString() ); // declared db
         p["inputs"] = in;
         p["output"] = tmp.filePath( "o3.tif" ).toStdString();
-        // undeclared + declared(db) is legal (fallback fills the gap):
-        // this must SUCCEED and resolve to db.
         Json::Value r;
         REQUIRE_NOTHROW( r = op->run( p, ctx ) );
         REQUIRE( r["inputDomainResolved"].asString() == "db" );
+    }
+
+    // Two DIFFERENT declared domains are a typed refusal — no silent mixed
+    // dB/linear statistics.
+    {
+        const QString dbScene = tmp.filePath( "db_mixed.tif" );
+        const QString linearScene = tmp.filePath( "linear_mixed.tif" );
+        REQUIRE( writeScene( dbScene, std::vector<float>( 16, 1.0f ), 4, 4, true ) );
+        REQUIRE( writeScene( linearScene, std::vector<float>( 16, 1.0f ), 4, 4, false, true ) );
+        Json::Value p( Json::objectValue );
+        Json::Value in( Json::arrayValue );
+        in.append( dbScene.toStdString() );
+        in.append( linearScene.toStdString() );
+        p["inputs"] = in;
+        p["output"] = tmp.filePath( "o3_mixed.tif" ).toStdString();
+        REQUIRE_THROWS_AS( op->run( p, ctx ), RSOperatorError );
     }
 
     // Sentinel/invalid pixels drop out of the aggregates: a pixel that is

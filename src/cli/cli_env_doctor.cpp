@@ -9,6 +9,8 @@
 
 #include "cli_env_doctor.h"
 
+#include "cli_commands.h"
+
 #include "geospatial/doctor/env_doctor.h"
 
 #include "exprs/exit_codes.h"
@@ -27,19 +29,13 @@ namespace exprs_ns = exprs;
 
 namespace sicnu::cli
 {
-namespace
-{
-
-void removeFlag( QStringList &args, const QString &name )
-{
-    args.removeAll( name );
-}
-
-} // namespace
-
 int commandEnvDoctor( QStringList args, const CliIO &io )
 {
-    removeFlag( args, QStringLiteral( "--json" ) ); // consumed by main's CliIO wiring
+    // Consume the FULL global-flag surface (--json/--json-lines/--no-color
+    // and friends), not only --json: a user passing `--json-lines` hit the
+    // unknown-argument refusal below even though main's CliIO wiring had
+    // already honored the flag.
+    sicnu::cli::extractGlobalFlags( args );
     if ( !args.isEmpty() )
     {
         const std::string unknown = args.front().toStdString();
@@ -180,7 +176,13 @@ int commandEnvDoctor( QStringList args, const CliIO &io )
     const std::string verdict = report.errorCount > 0   ? "broken"
                                 : report.warningCount > 0 ? "degraded"
                                                         : "healthy";
-    const int exitCode = report.errorCount > 0 || report.warningCount > 0
+    // Semantic alignment: a WARNING-only environment is "degraded" — the
+    // classroom can still run offline — while exit 2 (validation failure)
+    // is reserved for errors. The old expression folded warnings into the
+    // exit code but not into the envelope's ok, so a warning-only run
+    // reported ok=true AND exit 2 — a split no caller could script against
+    // (same convention as `data doctor` and `lab --self-check`).
+    const int exitCode = report.errorCount > 0
                              ? exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure )
                              : 0;
 

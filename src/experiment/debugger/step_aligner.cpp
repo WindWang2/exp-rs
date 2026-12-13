@@ -183,7 +183,6 @@ Result<AlignmentResult> alignImpl( const RunSnapshot &reference,
     QSet<QString> matchedRefIds;
     QSet<QString> matchedStudentIds;
     QHash<QString, QString> refToStudent;
-    QHash<QString, QString> studentToRef;
 
     qint64 comparisons = 0;
 
@@ -264,7 +263,6 @@ Result<AlignmentResult> alignImpl( const RunSnapshot &reference,
         matchedRefIds.insert( refStep.stepId );
         matchedStudentIds.insert( chosen->stepId );
         refToStudent.insert( refStep.stepId, chosen->stepId );
-        studentToRef.insert( chosen->stepId, refStep.stepId );
 
         StepMatch match;
         const QString matchRule = acceptingRule( profile, refStep.operatorId, chosen->operatorId );

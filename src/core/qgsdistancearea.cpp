@@ -501,6 +501,13 @@ double QgsDistanceArea::latitudeGeodesicCrossesAntimeridian( const QgsPointXY &p
 
   if ( mEllipsoid == Qgis::geoNone() )
   {
+    if ( p2x == p1x )
+    {
+      // a segment with no longitude width cannot be interpolated across the
+      // antimeridian — dividing by (p2x - p1x) would produce inf/NaN
+      fractionAlongLine = 0;
+      return p1y;
+    }
     fractionAlongLine = ( 180 - p1x ) / ( p2x - p1x );
     if ( p1.x() >= 180 )
       fractionAlongLine = 1 - fractionAlongLine;

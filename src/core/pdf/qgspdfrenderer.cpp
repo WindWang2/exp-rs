@@ -97,6 +97,9 @@ QRectF QgsPdfRenderer::pageMediaBox( int ) const
 #ifdef HAVE_PDF4QT
 bool QgsPdfRenderer::render( QPainter *painter, const QRectF &rectangle, int pageIndex )
 {
+  if ( !painter || pageIndex < 0 || pageIndex >= pageCount() )
+    return false;
+
   mDocumentContainer->renderer->render( painter, rectangle, pageIndex );
   return true;
 }

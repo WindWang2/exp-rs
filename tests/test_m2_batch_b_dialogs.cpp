@@ -484,9 +484,35 @@ TEST_CASE( "Batch B: CrsPresetDialog search filtering and selectedEpsg", "[batch
 
   SECTION( "Search filter narrows results" )
   {
+    int initialChildren = 0;
+    for ( int t = 0; t < treeWidget->topLevelItemCount(); ++t )
+      initialChildren += treeWidget->topLevelItem( t )->childCount();
+    REQUIRE( initialChildren > 0 );
+
     searchEdit->setText( QStringLiteral( "4326" ) );
-    // Search query executes smoothly
-    CHECK( treeWidget->topLevelItemCount() > 0 );
+    int visibleMatchingChildren = 0;
+    QTreeWidgetItem *epsg4326Item = nullptr;
+    for ( int t = 0; t < treeWidget->topLevelItemCount(); ++t )
+    {
+      QTreeWidgetItem *category = treeWidget->topLevelItem( t );
+      for ( int c = 0; c < category->childCount(); ++c )
+      {
+        QTreeWidgetItem *child = category->child( c );
+        if ( !child->isHidden()
+             && ( child->text( 0 ).contains( QStringLiteral( "4326" ), Qt::CaseInsensitive )
+                  || child->text( 1 ).contains( QStringLiteral( "4326" ), Qt::CaseInsensitive ) ) )
+        {
+          ++visibleMatchingChildren;
+          if ( child->data( 0, Qt::UserRole ).toInt() == 4326 )
+            epsg4326Item = child;
+        }
+      }
+    }
+    CHECK( visibleMatchingChildren > 0 );
+    CHECK( visibleMatchingChildren < initialChildren );
+    REQUIRE( epsg4326Item != nullptr );
+    treeWidget->setCurrentItem( epsg4326Item );
+    CHECK( dialog.selectedEpsg() == 4326 );
   }
 }
 

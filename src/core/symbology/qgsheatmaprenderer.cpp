@@ -47,7 +47,9 @@ QgsHeatmapRenderer::~QgsHeatmapRenderer()
 
 void QgsHeatmapRenderer::initializeValues( QgsRenderContext &context )
 {
-  mValues.resize( context.painter()->device()->width() * context.painter()->device()->height() / ( mRenderQuality * mRenderQuality ) );
+  const qint64 pixelCount = static_cast< qint64 >( context.painter()->device()->width() ) * context.painter()->device()->height();
+  const qint64 qualitySquared = static_cast< qint64 >( mRenderQuality ) * mRenderQuality;
+  mValues.resize( pixelCount / qualitySquared );
   mValues.fill( 0 );
   mCalculatedMaxValue = 0;
   mFeaturesRendered = 0;

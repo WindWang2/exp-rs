@@ -25,6 +25,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#if defined( __linux__ ) || defined( __APPLE__ )
+#include <unistd.h>
+#endif
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -399,7 +402,11 @@ TEST_CASE( "fsync compat: file sync fails closed on an unwritable file",
                                   std::filesystem::perm_options::replace );
     // The durability claim must fail loudly on a file it cannot open for
     // writing — same contract as atomic_fs::fsyncFile's RO-FILE injection.
-    REQUIRE_THROWS_AS( fsyncPathCompat( file, /*directory=*/false ), std::runtime_error );
+    // Root bypasses the mode bits on POSIX (open succeeds despite 0400), so
+    // the throw assertion is environment-dependent there; skip it rather
+    // than going red for the wrong reason.
+    if ( ::geteuid() != 0 ) // the whole case is POSIX-guarded above
+        REQUIRE_THROWS_AS( fsyncPathCompat( file, /*directory=*/false ), std::runtime_error );
     // The best-effort wrapper never throws, whatever the fault.
     REQUIRE_NOTHROW( fsyncPathBestEffort( file, /*directory=*/false ) );
     // Directory sync is best-effort silent on every input.

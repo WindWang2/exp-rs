@@ -378,8 +378,7 @@ TEST_CASE( "GeoParquet write round-trip preserves fields, nulls and geometry",
   CHECK( batch[2].attributes["count"].asInt() == 0 );
   // Geometry: WKT equality after the round-trip (points are the strictest
   // WKT-normalization case).
-  CHECK( batch[0].geometryWkt.find( "10" ) != std::string::npos );
-  CHECK( batch[0].geometryWkt.find( "40" ) != std::string::npos );
+  CHECK( batch[0].geometryWkt.find( "POINT (10 40)" ) != std::string::npos );
 }
 
 TEST_CASE( "GeoParquet write round-trip preserves a projected CRS and polygons",

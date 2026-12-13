@@ -121,7 +121,7 @@ FusionDialog::FusionDialog( QWidget *parent )
   populateRasterLayerCombo( mPanCombo );
   populateRasterLayerCombo( mMsCombo );
 
-  connect( mMsCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ), this, [this]( int idx ) {
+  const auto updateMsBandSelectors = [this]( int idx ) {
     mRedCombo->clear();
     mGreenCombo->clear();
     mBlueCombo->clear();
@@ -160,9 +160,11 @@ FusionDialog::FusionDialog( QWidget *parent )
       if ( mBlueCombo->count() > 2 )
         mBlueCombo->setCurrentIndex( 2 );
     }
-  } );
+  };
+  connect( mMsCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ),
+           this, updateMsBandSelectors );
   if ( mMsCombo->count() > 0 )
-    emit mMsCombo->currentIndexChanged( 0 );
+    updateMsBandSelectors( 0 );
 }
 
 bool FusionDialog::validateInputs()

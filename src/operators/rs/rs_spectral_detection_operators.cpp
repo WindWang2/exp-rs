@@ -678,7 +678,10 @@ Json::Value detectorSchema( const std::string &displayName, const std::string &d
     outputs["output"] = makeRasterParam( "output", "Output raster path" );
 
     Json::Value root = makeRootSchema( displayName, description, props, outputs );
-    root["required"] = makeRequired( { "input", "output" } );
+    std::vector<std::string> required { "input", "output", "target" };
+    if ( withInterference )
+        required.push_back( "interference" );
+    root["required"] = makeRequired( required );
     return root;
 }
 
@@ -829,8 +832,8 @@ Json::Value RsTcimfOperator::metadata() const
     meta["prerequisites"].append( "'interference' (or 'interferenceRef') must resolve to "
                                   "at least one finite, non-zero spectrum per input band." );
     meta["workflowHints"].append( "Feed rs:endmember_extraction or library materials of "
-                                  "the undesired classes as interference; with no "
-                                  "interference the filter is exactly CEM." );
+                                  "the undesired classes as interference; when no "
+                                  "interference is needed, use rs:cem_detection instead." );
     meta["limitations"].append( "Background statistics come from the input scene by default; "
                                 "'background' accepts an independent background raster (spectral "
                                 "statistics only — no spatial co-registration required)." );

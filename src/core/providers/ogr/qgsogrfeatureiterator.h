@@ -94,6 +94,7 @@ class QgsOgrFeatureIterator final : public QgsAbstractFeatureIteratorFromSource<
     QVariant getFeatureAttribute( OGRFeatureH ogrFet, int attindex ) const;
 
     QgsOgrConn *mConn = nullptr;
+    bool mQueryLoggerInstalled = false;
     OGRLayerH mOgrLayer = nullptr;    // when mOgrLayerUnfiltered != null and mOgrLayer != mOgrLayerUnfiltered, this is a SQL layer
     OGRLayerH mOgrLayerOri = nullptr; // only set when there's a mSubsetString. In which case this a regular OGR layer. Potentially == mOgrLayer
 

@@ -242,7 +242,7 @@ CanonicalObjectKey canonicalObjectKey( const std::string &resource )
       continue;
     const std::string remainder = resource.substr( prefix.size() );
     const std::size_t slash = remainder.find( '/' );
-    if ( slash == std::string::npos || slash == 0 || slash + 1 > remainder.size() )
+    if ( slash == std::string::npos || slash == 0 )
       return result; // malformed VSI object path (needs <bucket>/<key>)
     // The same refusals as the scheme branch: VSI object keys carry no
     // userinfo/query/fragment shapes (review R13).
@@ -272,7 +272,7 @@ CanonicalObjectKey canonicalObjectKey( const std::string &resource )
        authority.find( '#' ) != std::string::npos )
     return result; // credential/query/fragment shapes are never object keys
   const std::size_t slash = authority.find( '/' );
-  if ( slash == std::string::npos || slash == 0 || slash + 1 > authority.size() )
+  if ( slash == std::string::npos || slash == 0 )
     return result;
   result.scheme = profile.scheme == "s3a" || profile.scheme == "s3c" ? "s3" : profile.scheme;
   result.provider = profile.provider;

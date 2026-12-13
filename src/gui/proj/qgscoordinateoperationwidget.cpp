@@ -207,7 +207,7 @@ void QgsCoordinateOperationWidget::loadAvailableOperations()
         for ( int k = 0; k < gridMessages.count(); ++k )
           gridMessages[k] = u"<li>%1</li>"_s.arg( gridMessages.at( k ) );
 
-        missingMessage = u"<ul>%1</ul"_s.arg( gridMessages.join( QString() ) );
+        missingMessage = u"<ul>%1</ul>"_s.arg( gridMessages.join( QString() ) );
       }
       else if ( !gridMessages.empty() )
       {

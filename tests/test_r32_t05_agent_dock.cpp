@@ -108,6 +108,7 @@ class HoldingModelServer : public QTcpServer
     int requestCount = 0;
     int connectionCount = 0;
     qint64 receivedBytes = 0;
+    QList<QByteArray> requestBodies;
 
     HoldingModelServer()
     {
@@ -135,6 +136,7 @@ class HoldingModelServer : public QTcpServer
             *handled = true;
             requestSeen = true;
             ++requestCount;
+            requestBodies.append( buffer->mid( headerEnd + 4, length ) );
             stream = socket;
             const QByteArray body = sse( { { QStringLiteral( "role" ), QStringLiteral( "assistant" ) },
                                            { QStringLiteral( "content" ), QStringLiteral( "working" ) } } );
@@ -218,11 +220,29 @@ TEST_CASE( "#2073: a busy lease reports the real cause and never replays the ref
   server.release();
   REQUIRE( until( [&] { return !first.isRunActive(); } ) );
 
+  // A parked-replay regression fires the refused prompt as soon as the lease
+  // frees. Give any such replay a bounded window to reach the server: the
+  // count must stay at one until the user actually retries. The first body
+  // pin doubles as a control proving the capture is not vacuous.
+  REQUIRE( server.requestBodies.size() == 1 );
+  REQUIRE( server.requestBodies.at( 0 ).contains( "first agent keeps the lease busy" ) );
+  QElapsedTimer quiet;
+  quiet.start();
+  while ( server.requestCount == 1 && quiet.elapsed() < 500 )
+  {
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+    QThread::msleep( 1 );
+  }
+  REQUIRE( server.requestCount == 1 );
+
   // After the lease frees, the second dock sends successfully — recovery.
   server.setActiveProfile();
   second.sendPrompt( QStringLiteral( "second agent retry" ) );
   CHECK( second.isRunActive() );
   REQUIRE( until( [&] { return server.requestCount == 2; } ) );
+  REQUIRE( server.requestBodies.size() >= 2 );
+  CHECK( server.requestBodies.at( 1 ).contains( "second agent retry" ) );
+  CHECK_FALSE( server.requestBodies.at( 1 ).contains( "second agent prompt" ) );
   server.release();
   REQUIRE( until( [&] { return !second.isRunActive(); } ) );
 }
@@ -267,12 +287,20 @@ TEST_CASE( "#2075: a project change during streaming is adopted only after the r
   // The shell switches to another project while the run streams.
   DataManager dataB;
   QgsProject::instance()->setFileName( projectB.filePath( QStringLiteral( "项目-b.qgs" ) ) );
+  const auto noticesBeforeSwitch = dock.findChildren<QFrame *>( QStringLiteral( "refusalNotice" ) ).size();
   dock.setContext( &dataB, nullptr );
+  // The mid-stream rebind is refused and deferred rather than silently
+  // overwriting the run identity: the refusal notice is the user-visible
+  // evidence that the adoption is pending until the old run settles. A
+  // regression to an immediate mid-run rebind drops this notice.
+  CHECK( dock.findChildren<QFrame *>( QStringLiteral( "refusalNotice" ) ).size() > noticesBeforeSwitch );
 
-  // The run finishes; the deferred project identity applies afterwards and
-  // the dock leaves the streaming state cleanly (never a stuck input).
+  // The orphaned run settles and the deferred project identity applies
+  // afterwards; the dock leaves the streaming state cleanly (never a stuck
+  // input). The switch itself must not produce further model traffic.
   server.release();
   REQUIRE( until( [&] { return !dock.isRunActive(); } ) );
+  REQUIRE( server.requestCount == 1 );
   auto *input = dock.findChild<QTextEdit *>( QStringLiteral( "agentPromptInput" ) );
   REQUIRE( input );
   CHECK( input->isEnabled() );

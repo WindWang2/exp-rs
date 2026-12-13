@@ -387,21 +387,19 @@ void QgsMeshSpatialIndex::addFace( int faceIndex, const QgsMesh &mesh )
   if ( !ok )
     return;
 
-  const QMutexLocker locker( &d.constData()->mMutex );
+  const QMutexLocker locker( &d->mMutex );
 
   try
   {
-    d.constData()->mRTree->insertData( 0, nullptr, r, faceIndex );
+    d->mRTree->insertData( 0, nullptr, r, faceIndex );
   }
   catch ( Tools::Exception &e )
   {
-    Q_UNUSED( e )
-    QgsDebugError( u"Tools::Exception caught: "_s.arg( e.what().c_str() ) );
+    QgsDebugError( u"Tools::Exception caught: %1"_s.arg( e.what().c_str() ) );
   }
   catch ( const std::exception &e )
   {
-    Q_UNUSED( e )
-    QgsDebugError( u"std::exception caught: "_s.arg( e.what() ) );
+    QgsDebugError( u"std::exception caught: %1"_s.arg( e.what() ) );
   }
   catch ( ... )
   {
@@ -413,7 +411,7 @@ void QgsMeshSpatialIndex::removeFace( int faceIndex, const QgsMesh &mesh )
 {
   if ( mesh.face( faceIndex ).isEmpty() )
     return;
-  const QMutexLocker locker( &d.constData()->mMutex );
+  const QMutexLocker locker( &d->mMutex );
   bool ok = false;
-  d.constData()->mRTree->deleteData( faceToRegion( mesh, faceIndex, ok ), faceIndex );
+  d->mRTree->deleteData( faceToRegion( mesh, faceIndex, ok ), faceIndex );
 }

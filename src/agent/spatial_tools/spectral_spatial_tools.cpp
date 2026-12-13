@@ -241,10 +241,16 @@ namespace exp_agent
     out["wavelengths"] = doubleVector( wavelengthsNm );
     out["reflectance"] = doubleVector( spectrum );
 
-    // Continuum-removed absorption: depth at the spectral minimum relative to
-    // the linear two-endpoint continuum.
+    // Continuum-removed absorption is defined on the wavelength axis. Missing
+    // WAVELENGTH metadata is explicit absence — never a fabricated feature at
+    // wavelength zero or a band-ordinal continuum pretending to be physical.
     const size_t n = spectrum.size();
-    if ( n >= 2 )
+    const bool wavelengthGrid = n >= 2 && wavelengthsNm.size() == n &&
+                                std::all_of( wavelengthsNm.begin(), wavelengthsNm.end(),
+                                             []( double nm ) { return nm > 0.0; } ) &&
+                                wavelengthsNm.back() > wavelengthsNm.front();
+    out["continuum_valid"] = wavelengthGrid;
+    if ( wavelengthGrid )
     {
       size_t minIndex = 0;
       for ( size_t i = 0; i < n; ++i )
@@ -253,14 +259,14 @@ namespace exp_agent
       const double continuum = spectrum.front() +
                                ( spectrum.back() - spectrum.front() ) *
                                  ( wavelengthsNm[minIndex] - wavelengthsNm.front() ) /
-                                 std::max( 1e-9, wavelengthsNm.back() - wavelengthsNm.front() );
+                                 ( wavelengthsNm.back() - wavelengthsNm.front() );
       out["absorption_depth"] = std::max( 0.0, continuum - spectrum[minIndex] );
       out["absorption_wavelength_nm"] = wavelengthsNm[minIndex];
     }
     else
     {
-      out["absorption_depth"] = 0.0;
-      out["absorption_wavelength_nm"] = 0.0;
+      out["absorption_depth"] = Json::Value( Json::nullValue );
+      out["absorption_wavelength_nm"] = Json::Value( Json::nullValue );
     }
 
     out["matched_material"] = Json::Value( "" );

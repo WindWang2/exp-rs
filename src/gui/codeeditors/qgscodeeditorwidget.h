@@ -241,7 +241,6 @@ class GUI_EXPORT QgsCodeEditorWidget : public QgsPanelWidget
   private:
     void clearSearchHighlights();
     void addSearchHighlights();
-    int searchFlags() const;
     bool findText( bool forward, bool findFirst );
     void updateHighlightController();
     void searchMatchCountChanged( int matchCount );

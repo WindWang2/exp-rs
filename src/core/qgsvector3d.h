@@ -202,7 +202,10 @@ class CORE_EXPORT QgsVector3D
     //! Returns the perpendicular point of vector \a vp from [\a v1 - \a v2]
     static QgsVector3D perpendicularPoint( const QgsVector3D &v1, const QgsVector3D &v2, const QgsVector3D &vp ) SIP_HOLDGIL
     {
-      const QgsVector3D d = ( v2 - v1 ) / v2.distance( v1 );
+      const double length = v2.distance( v1 );
+      if ( qgsDoubleNear( length, 0.0 ) )
+        return v2;
+      const QgsVector3D d = ( v2 - v1 ) / length;
       const QgsVector3D v = vp - v2;
       const double t = dotProduct( v, d );
       QgsVector3D P = v2 + ( d * t );

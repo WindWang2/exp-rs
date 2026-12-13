@@ -306,7 +306,7 @@ QRect QgsRangeSlider::selectedRangeRect()
   mStyleOption.sliderPosition = unFlippedSliderPosition( mLowerValue );
   const QRect lowerHandleRect = style()->subControlRect( QStyle::CC_Slider, &mStyleOption, QStyle::SC_SliderHandle, nullptr );
 
-  mStyleOption.activeSubControls = mHoverControl == Upper || mActiveControl == Lower ? QStyle::SC_SliderHandle : QStyle::SC_None;
+  mStyleOption.activeSubControls = mHoverControl == Upper || mActiveControl == Upper ? QStyle::SC_SliderHandle : QStyle::SC_None;
   mStyleOption.sliderPosition = unFlippedSliderPosition( mUpperValue );
   const QRect upperHandleRect = style()->subControlRect( QStyle::CC_Slider, &mStyleOption, QStyle::SC_SliderHandle, nullptr );
 
@@ -540,7 +540,7 @@ void QgsRangeSlider::paintEvent( QPaintEvent * )
   style()->drawComplexControl( QStyle::CC_Slider, &mStyleOption, &painter );
 
   // draw second handle
-  mStyleOption.activeSubControls = mHoverControl == Upper || mActiveControl == Lower ? QStyle::SC_SliderHandle : QStyle::SC_None;
+  mStyleOption.activeSubControls = mHoverControl == Upper || mActiveControl == Upper ? QStyle::SC_SliderHandle : QStyle::SC_None;
   mStyleOption.sliderPosition = unFlippedSliderPosition( mUpperValue );
   if ( mActiveControl == Upper )
     mStyleOption.state |= QStyle::State_Sunken;

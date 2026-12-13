@@ -418,40 +418,42 @@ class TemporalCubeImpl final : public TemporalCube
         // is undefined — observed as read failures, hangs and heap
         // corruption under concurrent readChunk. Serialize the raster I/O
         // and the failure diagnostics; compositing math stays lock-free.
-        std::lock_guard<std::mutex> ioLock( mIoMutex );
-        try
         {
-            values = scene.reader.readWindow( bands, window );
-        }
-        catch ( const std::exception &e )
-        {
-            // #1467: the plane stays NaN (the explicit invalid marker for this
-            // node's pixels), but the failure itself must stay observable —
-            // count it and log the scene once instead of silently vanishing
-            // into a gap.
-            ++mSceneReadFailures;
-            if ( !scene.readFailureLogged )
+            std::lock_guard<std::mutex> ioLock( mIoMutex );
+            try
             {
-                scene.readFailureLogged = true;
-                qWarning().noquote() << QStringLiteral( "TemporalCube: window read failed for "
-                                                       "scene '%1' (failure #%2): %3" )
-                                            .arg( scene.path )
-                                            .arg( mSceneReadFailures )
-                                            .arg( QString::fromUtf8( e.what() ) );
+                values = scene.reader.readWindow( bands, window );
             }
-            return; // typed read failure: this scene contributes no candidates
-        }
-        catch ( ... )
-        {
-            ++mSceneReadFailures;
-            if ( !scene.readFailureLogged )
+            catch ( const std::exception &e )
             {
-                scene.readFailureLogged = true;
-                qWarning().noquote() << QStringLiteral( "TemporalCube: unknown error reading window for scene '%1' (failure #%2)" )
-                                            .arg( scene.path )
-                                            .arg( mSceneReadFailures );
+                // #1467: the plane stays NaN (the explicit invalid marker for this
+                // node's pixels), but the failure itself must stay observable —
+                // count it and log the scene once instead of silently vanishing
+                // into a gap.
+                ++mSceneReadFailures;
+                if ( !scene.readFailureLogged )
+                {
+                    scene.readFailureLogged = true;
+                    qWarning().noquote() << QStringLiteral( "TemporalCube: window read failed for "
+                                                           "scene '%1' (failure #%2): %3" )
+                                                .arg( scene.path )
+                                                .arg( mSceneReadFailures )
+                                                .arg( QString::fromUtf8( e.what() ) );
+                }
+                return; // typed read failure: this scene contributes no candidates
             }
-            return;
+            catch ( ... )
+            {
+                ++mSceneReadFailures;
+                if ( !scene.readFailureLogged )
+                {
+                    scene.readFailureLogged = true;
+                    qWarning().noquote() << QStringLiteral( "TemporalCube: unknown error reading window for scene '%1' (failure #%2)" )
+                                                .arg( scene.path )
+                                                .arg( mSceneReadFailures );
+                }
+                return;
+            }
         }
         const std::size_t pixels = static_cast<std::size_t>( window.width ) * window.height;
         const double *cloud = scene.hasCloud ? values.data() + pixels : nullptr;
@@ -548,9 +550,25 @@ std::shared_ptr<TemporalCubeImpl> TemporalCubeImpl::open( const std::vector<QStr
                                .arg( path, QString::fromUtf8( e.what() ) ) );
         }
         // Canonical metadata (bands, instant) comes from one inspect pass;
-        // the reader handle below is the pixel channel.
-        const sicnu::geo::RasterMetadata meta =
-            sicnu::geo::inspectRaster( path.toStdString() );
+        // the reader handle below is the pixel channel. inspectRaster is
+        // contractually throwing (GeoError); open()'s public contract is a
+        // null result plus typed `why`, so the exception boundary must be
+        // here rather than leaking through TemporalCube::open.
+        sicnu::geo::RasterMetadata meta;
+        try
+        {
+            meta = sicnu::geo::inspectRaster( path.toStdString() );
+        }
+        catch ( const std::exception &e )
+        {
+            return refuse( QStringLiteral( "TemporalCube: cannot inspect scene '%1': %2" )
+                               .arg( path, QString::fromUtf8( e.what() ) ) );
+        }
+        catch ( ... )
+        {
+            return refuse( QStringLiteral( "TemporalCube: cannot inspect scene '%1': unknown error" )
+                               .arg( path ) );
+        }
         if ( meta.width < 1 || meta.height < 1 || meta.bandCount < 1 )
             return refuse( QStringLiteral( "TemporalCube: scene '%1' has an empty raster grid" )
                                .arg( path ) );

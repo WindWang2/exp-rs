@@ -11,7 +11,7 @@
 # ≤12 epochs, ≤512×512, float32 with 8-bit (1/255) value quantization.
 #
 # Usage: python3 scripts/gen_lab_fixtures.py <lab> --out <dir> [--seed 42]
-#   lab: temporal | sar | hyperspectral | all-temporal-themes
+#   lab: temporal | sar | hyperspectral | landcover
 
 import argparse
 import math
@@ -223,7 +223,6 @@ def gen_sar(out_dir, seed):
         for x in range(0, 20):
             b2[y][x] = 0.0
     ds.GetRasterBand(1).WriteArray(np.asarray(b1, dtype=np.float32))
-    ds.GetRasterBand(1).SetNoDataValue(0.0)
     ds.GetRasterBand(2).WriteArray(np.asarray(b2, dtype=np.float32))
     ds.GetRasterBand(2).SetNoDataValue(0.0)
     ds.FlushCache()

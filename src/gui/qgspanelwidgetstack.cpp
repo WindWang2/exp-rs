@@ -173,7 +173,8 @@ void QgsPanelWidgetStack::showPanel( QgsPanelWidget *panel )
 
 void QgsPanelWidgetStack::closePanel( QgsPanelWidget *panel )
 {
-  mTitles.pop();
+  if ( !mTitles.isEmpty() )
+    mTitles.pop();
   mStackedWidget->setCurrentIndex( mStackedWidget->currentIndex() - 1 );
   mStackedWidget->removeWidget( panel );
   if ( panel->autoDelete() )

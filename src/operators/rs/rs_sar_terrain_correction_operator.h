@@ -9,8 +9,8 @@ namespace sicnu::operators::rs {
 
 /**
  * Full DEM terrain correction product: terrain-flattened gamma0
- * (sigma0·cosθ0/cosθi from a co-registered DEM, radar geometry) plus an
- * optional Byte layover/shadow validity mask band and an optional local
+ * (sigma0·sinθi/sinθ0 from a co-registered DEM, radar geometry) plus an
+ * optional Float32 layover/shadow validity mask band carrying 0/1/255 and an optional local
  * incidence angle band. Band layout: band 1 = gamma0; band 2 = mask when
  * enabled; last band = incidence (degrees) when enabled. Writes the
  * Platform-3.0 SAR metadata block so the product re-ingests with correct

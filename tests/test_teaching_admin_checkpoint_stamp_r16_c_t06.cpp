@@ -317,7 +317,9 @@ TEST_CASE( "checkpoint stamp rejects a middle-only content swap (fixed-stride in
       QDir( submissions ).filePath( sid + QStringLiteral( "/a.tif" ) );
 
     constexpr qint64 kTotal = 256 * 1024;
-    constexpr qint64 kMidpoint = 128 * 1024; // strictly between both end windows
+    qint64 probeOffset = -1;
+    SECTION( "fixed-stride midpoint" ) { probeOffset = 128 * 1024; }
+    SECTION( "gap between the head window and first interior sample" ) { probeOffset = 70 * 1024; }
     {
         QFile f( artifact );
         REQUIRE( f.open( QIODevice::WriteOnly ) );
@@ -325,15 +327,15 @@ TEST_CASE( "checkpoint stamp rejects a middle-only content swap (fixed-stride in
         REQUIRE( f.size() == kTotal );
     }
 
-    // Midpoint-keyed grader: probe the byte the tamper is going to touch.
-    auto midGrade = [kMidpoint]( const SubmissionItem &item ) {
+    // Probe-keyed grader: the grade depends on the byte the tamper is going to touch.
+    auto midGrade = [probeOffset]( const SubmissionItem &item ) {
         BatchRowResult row;
         row.studentId = item.studentId;
         row.labId = QStringLiteral( "lab15" );
         row.artifactPath = item.path;
         QFile f( item.path );
         REQUIRE( f.open( QIODevice::ReadOnly ) );
-        REQUIRE( f.seek( kMidpoint ) );
+        REQUIRE( f.seek( probeOffset ) );
         const char probe = f.read( 1 ).at( 0 );
         if ( probe == 'G' )
         {
@@ -372,7 +374,7 @@ TEST_CASE( "checkpoint stamp rejects a middle-only content swap (fixed-stride in
     {
         QFile f( artifact );
         REQUIRE( f.open( QIODevice::ReadWrite ) );
-        REQUIRE( f.seek( kMidpoint ) );
+        REQUIRE( f.seek( probeOffset ) );
         REQUIRE( f.write( QByteArrayLiteral( "M" ) ) == 1 );
         f.flush();
     }

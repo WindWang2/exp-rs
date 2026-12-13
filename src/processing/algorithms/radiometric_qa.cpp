@@ -2,6 +2,7 @@
 // the flag-word contract and propagation semantics.
 #include "radiometric_qa.h"
 
+#include <bit>
 #include <cmath>
 #include <limits>
 
@@ -15,10 +16,10 @@ constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 /// Flag → summary index (bit position); word ≤ bit 8 ⇒ index 0..8.
 size_t flagIndex( uint16_t flag )
 {
-    size_t idx = 0;
-    while ( ( ( flag >> idx ) & 1u ) == 0u )
-        ++idx;
-    return idx;
+    // countr_zero is defined for every input (including FlagNone), so this
+    // helper can never spin forever when a caller violates the single-bit
+    // precondition. Valid callers still receive the bit position 0..15.
+    return static_cast<size_t>( std::countr_zero( static_cast<unsigned int>( flag ) ) );
 }
 } // namespace
 
@@ -33,6 +34,12 @@ double Summary::fraction( uint16_t flag ) const
 void evaluateReflectance( const float *rho, uint16_t *flags, size_t count,
                           float saturationLevel, Summary *summary )
 {
+    if ( !rho || !flags )
+    {
+        if ( summary )
+            *summary = Summary{};
+        return;
+    }
     if ( summary )
         summary->pixels = count;
     for ( size_t i = 0; i < count; ++i )

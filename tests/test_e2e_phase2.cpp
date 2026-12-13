@@ -338,13 +338,20 @@ TEST_CASE("Tier 1 - OBIA: GLCM texture statistics extraction", "[e2e][tier1][obi
     auto stats = RsSegmentFeatures::extract(rasterPath, segMap, {1});
     REQUIRE(stats.contains(1));
 
-    // Checkerboard texture has high contrast and non-zero GLCM features
-    CHECK(stats[1].glcmContrast.size() == 1);
+    // Checkerboard texture has high contrast and non-zero GLCM features.
+    // Numerics, not just signs: GLCM energies/homogeneities are positive for
+    // EVERY input, so "> 0" could never fail. A perfect two-tone checkerboard
+    // has exactly two equiprobable co-occurrence transitions, so the energy
+    // (angular second moment) is 0.5^2 + 0.5^2 = 0.5; a uniform image yields
+    // energy == homogeneity == 1 exactly, so the strict upper bounds kill the
+    // vacuous direction as well.
+    REQUIRE(stats[1].glcmContrast.size() == 1);
+    REQUIRE(stats[1].glcmEnergy.size() == 1);
+    REQUIRE(stats[1].glcmHomogeneity.size() == 1);
     CHECK(stats[1].glcmContrast[0] > 0.0);
-    CHECK(stats[1].glcmEnergy.size() == 1);
-    CHECK(stats[1].glcmEnergy[0] > 0.0);
-    CHECK(stats[1].glcmHomogeneity.size() == 1);
-    CHECK(stats[1].glcmHomogeneity[0] > 0.0);
+    CHECK(stats[1].glcmEnergy[0] == Approx(0.5).margin(0.05));
+    CHECK(stats[1].glcmEnergy[0] < 1.0);
+    CHECK(stats[1].glcmHomogeneity[0] < 1.0);
 }
 
 TEST_CASE("Tier 1 - OBIA: Segment map GeoTIFF export and roundtrip", "[e2e][tier1][obia]") {
@@ -879,7 +886,25 @@ TEST_CASE("Tier 2 - OBIA: Disconnected single-pixel islands & diagonal bridges",
     params.minRegionSize = 1;
 
     RsSegmentMap map = RsSimpleSegmenter::segment(data.data(), W, H, -9999.0f, params);
-    CHECK(!map.isEmpty());
+    REQUIRE(!map.isEmpty());
+
+    // Connectivity semantics, not just non-emptiness: connectedComponents is
+    // documented 8-connected (rs_simple_segmenter.h), so the diagonal pair
+    // (0,0)-(1,1) carrying the SAME value belongs to ONE region, while the
+    // 200-valued island at (7,7) and the 10-valued background are distinct
+    // regions — and every pinned label is nonzero (0 is the nodata label).
+    const quint32 islandA = map.labelAt(0, 0);
+    const quint32 islandB = map.labelAt(1, 1);
+    const quint32 corner = map.labelAt(7, 7);
+    const quint32 background = map.labelAt(4, 4);
+    CHECK(islandA != 0);
+    CHECK(corner != 0);
+    CHECK(background != 0);
+    CHECK(islandA == islandB);      // diagonal bridge merged by 8-connectivity
+    CHECK(corner != islandA);       // distinct intensity, detached island
+    CHECK(corner != background);
+    CHECK(islandA != background);
+    CHECK(map.segmentCount() >= 3); // two islands + background at minimum
 }
 
 // ----------------------------------------------------------------------------
@@ -985,6 +1010,8 @@ TEST_CASE("Tier 2 - Subsystem: Rapid submission and cancellation race", "[e2e][t
     auto &engine = JobEngine::instance();
     engine.setMaxWorkers(2);
 
+    int cancelAccepted = 0;
+    std::vector<std::string> jobIds;
     for (int i = 0; i < 20; ++i) {
         JobRequest req;
         req.title = "race_" + std::to_string(i);
@@ -994,12 +1021,33 @@ TEST_CASE("Tier 2 - Subsystem: Rapid submission and cancellation race", "[e2e][t
             ctx.throwIfCancelled();
             return Json::Value();
         });
-        engine.cancel(jobId);
+        jobIds.push_back(jobId);
+        if (engine.cancel(jobId))
+            ++cancelAccepted;
     }
 
     engine.waitUntilIdleForTests(3000);
+    // Observable outcomes, not just survival: at least one cancellation must
+    // have been accepted (the jobs sleep 5 ms x2 workers, so a 20-job burst
+    // cannot all finish before the cancel calls land), and every job that is
+    // no longer running must reach a terminal state consistent with the race
+    // — Cancelled, or Succeeded when it outran the cancel.
+    CHECK(cancelAccepted > 0);
+    bool sawCancelled = false;
+    int terminalCount = 0;
+    for (const std::string &id : jobIds) {
+        const auto snap = engine.snapshot(id);
+        REQUIRE(snap.has_value());
+        if (snap->state == JobState::Cancelled) {
+            sawCancelled = true;
+            ++terminalCount;
+        } else if (snap->state == JobState::Succeeded || snap->state == JobState::Failed) {
+            ++terminalCount;
+        }
+    }
+    CHECK(terminalCount == 20);
+    CHECK(sawCancelled);
     engine.clearCompleted();
-    SUCCEED("Rapid cancellation race completed without deadlock or crash");
 }
 
 TEST_CASE("Tier 2 - Subsystem: WorkflowRuntime non-existent step error handling", "[e2e][tier2][subsystem]") {

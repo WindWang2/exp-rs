@@ -1504,7 +1504,7 @@ void QgsOgrProviderConnection::deleteRelationship( const QgsWeakRelation &relati
     const QString relationshipName = relationship.name();
 
     char *failureReason = nullptr;
-    if ( !GDALDatasetDeleteRelationship( hDS.get(), relationshipName.toLocal8Bit().constData(), &failureReason ) )
+    if ( !GDALDatasetDeleteRelationship( hDS.get(), relationshipName.toUtf8().constData(), &failureReason ) )
     {
       const QString error( failureReason );
       CPLFree( failureReason );

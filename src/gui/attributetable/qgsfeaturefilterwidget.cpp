@@ -345,18 +345,18 @@ void QgsFeatureFilterWidget::filterExpressionBuilder()
 
 void QgsFeatureFilterWidget::saveAsStoredFilterExpression()
 {
-  QgsDialog *dlg = new QgsDialog( this, Qt::WindowFlags(), QDialogButtonBox::Save | QDialogButtonBox::Cancel );
-  dlg->setWindowTitle( tr( "Save Expression As" ) );
-  QVBoxLayout *layout = dlg->layout();
-  dlg->resize( std::max( 400, this->width() / 2 ), dlg->height() );
+  QgsDialog dlg( this, Qt::WindowFlags(), QDialogButtonBox::Save | QDialogButtonBox::Cancel );
+  dlg.setWindowTitle( tr( "Save Expression As" ) );
+  QVBoxLayout *layout = dlg.layout();
+  dlg.resize( std::max( 400, this->width() / 2 ), dlg.height() );
 
-  QLabel *nameLabel = new QLabel( tr( "Name" ), dlg );
-  QLineEdit *nameEdit = new QLineEdit( dlg );
+  QLabel *nameLabel = new QLabel( tr( "Name" ), &dlg );
+  QLineEdit *nameEdit = new QLineEdit( &dlg );
   layout->addWidget( nameLabel );
   layout->addWidget( nameEdit );
   nameEdit->setFocus();
 
-  if ( dlg->exec() == QDialog::Accepted )
+  if ( dlg.exec() == QDialog::Accepted )
   {
     mLayer->storedExpressionManager()->addStoredExpression( nameEdit->text(), mFilterQuery->text() );
 
@@ -367,15 +367,15 @@ void QgsFeatureFilterWidget::saveAsStoredFilterExpression()
 
 void QgsFeatureFilterWidget::editStoredFilterExpression()
 {
-  QgsDialog *dlg = new QgsDialog( this, Qt::WindowFlags(), QDialogButtonBox::Save | QDialogButtonBox::Cancel );
-  dlg->setWindowTitle( tr( "Edit expression" ) );
-  QVBoxLayout *layout = dlg->layout();
-  dlg->resize( std::max( 400, this->width() / 2 ), dlg->height() );
+  QgsDialog dlg( this, Qt::WindowFlags(), QDialogButtonBox::Save | QDialogButtonBox::Cancel );
+  dlg.setWindowTitle( tr( "Edit expression" ) );
+  QVBoxLayout *layout = dlg.layout();
+  dlg.resize( std::max( 400, this->width() / 2 ), dlg.height() );
 
-  QLabel *nameLabel = new QLabel( tr( "Name" ), dlg );
-  QLineEdit *nameEdit = new QLineEdit( mLayer->storedExpressionManager()->storedExpression( mActionHandleStoreFilterExpression->data().toString() ).name, dlg );
-  QLabel *expressionLabel = new QLabel( tr( "Expression" ), dlg );
-  QgsExpressionLineEdit *expressionEdit = new QgsExpressionLineEdit( dlg );
+  QLabel *nameLabel = new QLabel( tr( "Name" ), &dlg );
+  QLineEdit *nameEdit = new QLineEdit( mLayer->storedExpressionManager()->storedExpression( mActionHandleStoreFilterExpression->data().toString() ).name, &dlg );
+  QLabel *expressionLabel = new QLabel( tr( "Expression" ), &dlg );
+  QgsExpressionLineEdit *expressionEdit = new QgsExpressionLineEdit( &dlg );
   expressionEdit->setExpression( mLayer->storedExpressionManager()->storedExpression( mActionHandleStoreFilterExpression->data().toString() ).expression );
 
   layout->addWidget( nameLabel );
@@ -384,7 +384,7 @@ void QgsFeatureFilterWidget::editStoredFilterExpression()
   layout->addWidget( expressionEdit );
   nameEdit->setFocus();
 
-  if ( dlg->exec() == QDialog::Accepted )
+  if ( dlg.exec() == QDialog::Accepted )
   {
     //update stored expression
     mLayer->storedExpressionManager()->updateStoredExpression( mActionHandleStoreFilterExpression->data().toString(), nameEdit->text(), expressionEdit->expression(), QgsStoredExpression::Category::FilterExpression );

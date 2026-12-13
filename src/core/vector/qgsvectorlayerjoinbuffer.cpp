@@ -123,6 +123,7 @@ bool QgsVectorLayerJoinBuffer::removeJoin( const QString &joinLayerId )
         }
 
         mVectorJoins.removeAt( i );
+        --i;
         res = true;
       }
     }

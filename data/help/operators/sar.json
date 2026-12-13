@@ -2,7 +2,7 @@
   {
     "id": "operator.rs.sar_calibrate",
     "title": "SAR 辐射定标",
-    "summary": "把 SAR 原始 DN 定标为后向散射系数（sigma0/beta0/gamma0）。",
+    "summary": "把 SAR 原始 DN 定标为 sigma0 后向散射系数（linear power 或 dB）。",
     "category": "SAR",
     "keywords": [
       "SAR",

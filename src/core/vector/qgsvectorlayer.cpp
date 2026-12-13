@@ -1400,7 +1400,8 @@ bool QgsVectorLayer::updateFeature( QgsFeature &updatedFeature, bool skipDefault
     QgsAttributes fa = updatedFeature.attributes();
     QgsAttributes ca = currentFeature.attributes();
 
-    for ( int attr = 0; attr < fa.count(); ++attr )
+    const int attributeCount = fa.count() < ca.count() ? fa.count() : ca.count();
+    for ( int attr = 0; attr < attributeCount; ++attr )
     {
       if ( !qgsVariantEqual( fa.at( attr ), ca.at( attr ) ) )
       {
@@ -1922,13 +1923,14 @@ bool QgsVectorLayer::accept( QgsObjectEntityVisitorInterface *visitor, const Qgs
 
     case Qgis::AttributeFormPythonInitCodeSource::File:
     {
-      QFile *inputFile = QgsApplication::networkContentFetcherRegistry()->localFile( mEditFormConfig.initFilePath() );
-      if ( inputFile && inputFile->open( QFile::ReadOnly ) )
+      const QString inputFilePath = QgsApplication::networkContentFetcherRegistry()->localPath( mEditFormConfig.initFilePath() );
+      QFile inputFile( inputFilePath );
+      if ( !inputFilePath.isEmpty() && inputFile.open( QFile::ReadOnly ) )
       {
         // Read it into a string
-        QTextStream inf( inputFile );
+        QTextStream inf( &inputFile );
         initCode = inf.readAll();
-        inputFile->close();
+        inputFile.close();
         initCode = u"# Calling function ’%1’\n# From file %2\n\n"_s.arg( mEditFormConfig.initFunction(), mEditFormConfig.initFilePath() ) + initCode;
       }
       break;
@@ -2187,7 +2189,7 @@ QString QgsVectorLayer::loadDefaultStyle( bool &resultFlag )
       const int relatedStylesCount { listStylesInDatabase( ids, names, descriptions, errorMessage ) };
       Q_ASSERT( ids.count() == names.count() );
       const QString currentStyleName { mStyleManager->currentStyle() };
-      for ( int i = 0; i < relatedStylesCount; ++i )
+      for ( int i = 0; i < relatedStylesCount && i < ids.count() && i < names.count(); ++i )
       {
         if ( names.at( i ) == currentStyleName )
         {
@@ -2334,7 +2336,7 @@ bool QgsVectorLayer::setDataProvider( QString const &provider, const QgsDataProv
     QgsDebugMsgLevel( u"Beautifying layer name %1"_s.arg( name() ), 3 );
 
     // adjust the display name for postgres layers
-    const thread_local QRegularExpression reg( R"lit("[^"]+"\."([^"] + )"( \([^)]+\))?)lit" );
+    const thread_local QRegularExpression reg( R"lit("[^"]+"\."([^"]+)"( \([^)]+\))?)lit" );
     const QRegularExpressionMatch match = reg.match( name() );
     if ( match.hasMatch() )
     {
@@ -6596,7 +6598,8 @@ void QgsVectorLayer::onDirtyTransaction( const QString &sql, const QString &name
   QgsTransaction *tr = dataProvider()->transaction();
   if ( tr && mEditBuffer )
   {
-    qobject_cast<QgsVectorLayerEditPassthrough *>( mEditBuffer )->update( tr, sql, name );
+    if ( QgsVectorLayerEditPassthrough *editPassthrough = qobject_cast<QgsVectorLayerEditPassthrough *>( mEditBuffer ) )
+      editPassthrough->update( tr, sql, name );
   }
 }
 

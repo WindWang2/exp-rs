@@ -41,7 +41,8 @@ QgsProcessingAlgRunnerTask::QgsProcessingAlgRunnerTask( const QgsProcessingAlgor
   try
   {
     mAlgorithm.reset( algorithm->create() );
-    if ( !( mAlgorithm && mAlgorithm->prepare( mParameters, *mOwnedContext, mFeedback ) ) )
+    mAlgorithmPrepared = mAlgorithm && mAlgorithm->prepare( mParameters, *mOwnedContext, mFeedback );
+    if ( !mAlgorithmPrepared )
       cancel();
   }
   catch ( QgsProcessingException &e )
@@ -68,6 +69,7 @@ bool QgsProcessingAlgRunnerTask::run()
   bool ok = false;
   try
   {
+    mAlgorithmRun = true;
     mResults = mAlgorithm->runPrepared( mParameters, *mOwnedContext, mFeedback );
     ok = true;
   }
@@ -82,7 +84,8 @@ bool QgsProcessingAlgRunnerTask::run()
 
 void QgsProcessingAlgRunnerTask::finished( bool result )
 {
-  Q_UNUSED( result )
-  const QVariantMap ppResults = mAlgorithm->postProcess( *mOwnedContext, mFeedback, result );
+  QVariantMap ppResults;
+  if ( mAlgorithm && mAlgorithmRun )
+    ppResults = mAlgorithm->postProcess( *mOwnedContext, mFeedback, result );
   emit executed( result, !ppResults.isEmpty() ? ppResults : mResults );
 }

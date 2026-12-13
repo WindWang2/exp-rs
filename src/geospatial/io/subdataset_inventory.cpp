@@ -16,6 +16,7 @@
 #include <cpl_error.h>
 
 #include <cstdlib>
+#include <map>
 
 namespace sicnu::geo::io
 {
@@ -37,6 +38,34 @@ bool hasRemotePayload( const ResourceUri &uri )
   return uri.isRemote() ||
     ( ( uri.kind == ResourceKind::Subdataset || uri.kind == ResourceKind::VsiVirtual ) &&
       uri.embeddedLocalPath().empty() );
+}
+
+/// Parses the GDAL SUBDATASETS key shape exactly:
+/// "SUBDATASET_<digits>_NAME=" / "_DESC=". atoi-based indexing treats gaps,
+/// reordered keys and malformed suffixes as index zero/one and can attach a
+/// description to the wrong inventory row; malformed keys simply do not count.
+bool parseSubdatasetKey( const std::string &text, const char *suffix, int &index, std::size_t &valueOffset )
+{
+  constexpr std::size_t kPrefixLength = 11; // "SUBDATASET_"
+  if ( text.rfind( "SUBDATASET_", 0 ) != 0 )
+    return false;
+  std::size_t pos = kPrefixLength;
+  long long parsed = 0;
+  bool anyDigit = false;
+  while ( pos < text.size() && text[pos] >= '0' && text[pos] <= '9' )
+  {
+    anyDigit = true;
+    parsed = parsed * 10 + ( text[pos] - '0' );
+    if ( parsed > 2147483647LL )
+      return false;
+    ++pos;
+  }
+  const std::string suffixText = suffix;
+  if ( !anyDigit || text.compare( pos, suffixText.size(), suffixText ) != 0 )
+    return false;
+  index = static_cast<int>( parsed );
+  valueOffset = pos + suffixText.size();
+  return true;
 }
 
 Json::Value entryToJson( const SubdatasetEntry &entry, bool remoteContainer = false )
@@ -130,26 +159,27 @@ SubdatasetInventory inventorySubdatasets( const std::string &source, int maxEntr
   int declared = 0;
   for ( const char *const *item = subdatasets; *item; ++item )
   {
-    if ( std::string( *item ).rfind( "SUBDATASET_", 0 ) == 0
-         && std::string( *item ).find( "_NAME=" ) != std::string::npos )
+    int index = 0;
+    std::size_t valueOffset = 0;
+    if ( parseSubdatasetKey( *item, "_NAME=", index, valueOffset ) )
       ++declared;
   }
 
   int seen = 0;
+  std::map<int, std::size_t> positionsByDeclaredIndex;
   for ( const char *const *item = subdatasets; *item; ++item )
   {
     const std::string text = *item;
-    if ( text.rfind( "SUBDATASET_", 0 ) != 0 )
-      continue;
-    const std::size_t nameAt = text.find( "_NAME=" );
-    if ( nameAt == std::string::npos )
+    int declaredIndex = 0;
+    std::size_t valueOffset = 0;
+    if ( !parseSubdatasetKey( text, "_NAME=", declaredIndex, valueOffset ) )
       continue;
     ++seen;
     if ( seen > maxEntries )
       break;
     SubdatasetEntry entry;
-    entry.index = seen;
-    entry.name = text.substr( nameAt + 6 );
+    entry.index = declaredIndex;
+    entry.name = text.substr( valueOffset );
     // Descriptions ride the sibling "_DESC=" lines (second pass below).
     const ResourceUri uri = ResourceUri::parse( entry.name );
     entry.kind = resourceKindName( uri.kind );
@@ -163,6 +193,7 @@ SubdatasetInventory inventorySubdatasets( const std::string &source, int maxEntr
     entry.remoteSource = remoteContainer || hasRemotePayload( uri );
     if ( !entry.remoteSource )
       entry.embeddedLocalPath = uri.embeddedLocalPath();
+    positionsByDeclaredIndex[declaredIndex] = inventory.entries.size();
     inventory.entries.push_back( entry );
   }
 
@@ -171,14 +202,13 @@ SubdatasetInventory inventorySubdatasets( const std::string &source, int maxEntr
   for ( const char *const *item = subdatasets; *item; ++item )
   {
     const std::string text = *item;
-    if ( text.rfind( "SUBDATASET_", 0 ) != 0 )
+    int declaredIndex = 0;
+    std::size_t valueOffset = 0;
+    if ( !parseSubdatasetKey( text, "_DESC=", declaredIndex, valueOffset ) )
       continue;
-    const std::size_t descAt = text.find( "_DESC=" );
-    if ( descAt == std::string::npos )
-      continue;
-    const int index = std::atoi( text.substr( 11 ).c_str() ); // "SUBDATASET_<n>_DESC=..."
-    if ( index >= 1 && index <= static_cast<int>( inventory.entries.size() ) )
-      inventory.entries[static_cast<std::size_t>( index ) - 1].description = text.substr( descAt + 6 );
+    const auto position = positionsByDeclaredIndex.find( declaredIndex );
+    if ( position != positionsByDeclaredIndex.end() )
+      inventory.entries[position->second].description = text.substr( valueOffset );
   }
 
   inventory.truncated = declared > maxEntries;

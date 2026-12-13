@@ -162,6 +162,33 @@ sicnu::data::AssetId registerRaster( sicnu::data::DataManager &dm, const QString
     return dm.registerSource( request ).assetId;
 }
 
+/// Band-1 pixels plus dimensions of a raster, read through GDAL the way a
+/// downstream consumer would. An empty vector means unreadable or zero-size
+/// — callers must assert dimensions before comparing pixels or two unreadable
+/// files would compare vacuously equal.
+std::vector<float> readFirstBandFloat32( const QString &path, int &outW, int &outH )
+{
+    ::ensureGdalInit();
+    outW = 0;
+    outH = 0;
+    GDALDatasetH ds = GDALOpenEx( path.toUtf8().constData(), GDAL_OF_RASTER,
+                                  nullptr, nullptr, nullptr );
+    if ( !ds )
+        return {};
+    outW = GDALGetRasterXSize( ds );
+    outH = GDALGetRasterYSize( ds );
+    std::vector<float> data;
+    if ( GDALGetRasterCount( ds ) >= 1 && outW > 0 && outH > 0 )
+    {
+        data.resize( static_cast<size_t>( outW ) * static_cast<size_t>( outH ) );
+        if ( GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Read, 0, 0, outW, outH,
+                           data.data(), outW, outH, GDT_Float32, 0, 0 ) != CE_None )
+            data.clear();
+    }
+    GDALClose( ds );
+    return data;
+}
+
 struct CacheE2eFixture
 {
     QTemporaryDir dir;
@@ -592,13 +619,21 @@ TEST_CASE( "In-place {input:x,output:x} and {input:y,output:y} never collide (#7
 
     // Re-submitting the in-place run after the re-registration: x's revision
     // moved, so its fingerprint moved — the run must NOT be served from the
-    // cache under the old identity (the safe direction; whether the operator
-    // itself can re-read its own single-band NDVI output is not a cache
-    // concern).
+    // cache under the old identity. The first in-place run overwrote x with
+    // its single-band NDVI result, which rs:spectral_index cannot re-read as
+    // a two-band input — so the rerun used to fail in practice, satisfying
+    // "not served" for the wrong reason and never exercising the fingerprint
+    // chain (the conditional assertion below was dead). Refresh x with valid
+    // two-band bytes (distinct from the original content so a hit would still
+    // be incorrect) and re-register: completion becomes deterministic and the
+    // cache verdict is genuinely probed.
+    writeTwoBandRaster( xPath, 64, 64, /*valueOffset=*/500.f );
+    REQUIRE( !registerRaster( fx.dataManager, xPath ).isNull() );
     auto rerunX = runPipelineAndWait( makeDef( xPath, xPath ) );
+    REQUIRE( rerunX.size() == 1 );
+    REQUIRE( rerunX["a"].status == sicnu::TaskStatus::Completed );
     REQUIRE( !servedFromCache( rerunX["a"] ) );
-    if ( rerunX["a"].status == sicnu::TaskStatus::Completed )
-        REQUIRE( hasExecutionFingerprint( rerunX["a"] ) );
+    REQUIRE( hasExecutionFingerprint( rerunX["a"] ) );
 }
 
 TEST_CASE( "A cache hit materializes a changed destination and touches nothing else (#726)",
@@ -627,6 +662,17 @@ TEST_CASE( "A cache hit materializes a changed destination and touches nothing e
     REQUIRE( QFile::exists( aPath2 ) );                       // materialized
     REQUIRE( QFile::exists( fx.aPath ) );                     // original kept
     REQUIRE( second["a"].resultPayload["output"].asString() == aPath2.toStdString() );
+    // Materialized with the cached artifact's real content, not an empty or
+    // truncated shell that QFile::exists cannot distinguish: dimensions and
+    // band-1 pixels must match the original artifact exactly.
+    int origW = 0, origH = 0, copyW = 0, copyH = 0;
+    const std::vector<float> original = readFirstBandFloat32( fx.aPath, origW, origH );
+    const std::vector<float> copy = readFirstBandFloat32( aPath2, copyW, copyH );
+    REQUIRE( origW > 0 );
+    REQUIRE( origH > 0 );
+    REQUIRE( copyW == origW );
+    REQUIRE( copyH == origH );
+    REQUIRE( copy == original );
     // The undeclared sentinel file was never touched by the serve.
     REQUIRE( QFileInfo( sentinel ).lastModified() == sentinelMtime );
 }

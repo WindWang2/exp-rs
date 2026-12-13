@@ -93,6 +93,17 @@ std::string provisionCommaLocaleUncached()
     if ( tryLocale( "de_DE.utf8" ) )
         return "de_DE.utf8";
 
+#ifdef _WIN32
+    // Windows-native spellings of a comma-decimal locale: there is no
+    // localedef here, but the UCRT ships German (decimal comma) out of the
+    // box. Without one of these every matrix row degrades to comparing
+    // dot-decimal formatting against itself — the vacuity the gate refuses.
+    for ( const char *name : { "de-DE", "deu_deu", "German_Germany.1252" } )
+        if ( tryLocale( name ) )
+            return name;
+    return {};
+#endif
+
     std::error_code ec;
     std::filesystem::path dir = std::filesystem::temp_directory_path( ec );
     if ( ec )
@@ -150,19 +161,17 @@ std::vector<std::string> sweepLocales( std::string &commaOut )
 }
 
 /// Anti-vacuity gate for the whole binary: without a comma-decimal locale
-/// the strongest rows degrade; make that visible, not silent.
-bool requireCommaLocaleEvidence()
+/// every matrix row compares dot-decimal formatting against itself and the
+/// strongest evidence silently vanishes. That must be a legible hard
+/// failure, never a warning under an all-green run.
+void requireCommaLocaleEvidence()
 {
     const std::string comma = provisionCommaLocale();
-    if ( comma.empty() )
-    {
-        WARN( "host offers no comma-decimal locale (localedef unavailable); "
-              "rows run against the installed sweep only" );
-        return false;
-    }
+    INFO( "host offers no comma-decimal locale (localedef unavailable and no "
+          "native German locale): the matrix rows would prove nothing" );
+    REQUIRE( !comma.empty() );
     REQUIRE( tryLocale( comma.c_str() ) );
     REQUIRE( commaLocaleBites() );
-    return true;
 }
 
 // ---- fixture bodies (fractional values everywhere a double can sneak in) --
@@ -567,14 +576,11 @@ TEST_CASE( "the harness comma-decimal locale actually bites the formatter",
            "[track16][locale][matrix]" )
 {
     // Potency row: if this fails, the host could not enter a comma-decimal
-    // locale and every green row above was weaker than intended.
+    // locale and every green row above was weaker than intended. This is the
+    // dedicated visible failure for that condition — never a warned pass.
     LocaleRestorer restorer;
     const std::string comma = provisionCommaLocale();
-    if ( comma.empty() )
-    {
-        WARN( "no comma-decimal locale provisionable on this host" );
-        return;
-    }
+    REQUIRE_FALSE( comma.empty() );
     REQUIRE( tryLocale( comma.c_str() ) );
     char buffer[64];
     std::snprintf( buffer, sizeof( buffer ), "%.12g", 0.5 );

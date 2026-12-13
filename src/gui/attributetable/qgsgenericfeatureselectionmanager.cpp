@@ -45,8 +45,8 @@ void QgsGenericFeatureSelectionManager::deselect( const QgsFeatureIds &ids )
 
 void QgsGenericFeatureSelectionManager::setSelectedFeatures( const QgsFeatureIds &ids )
 {
-  const QgsFeatureIds selected = mSelectedFeatures - ids;
-  const QgsFeatureIds deselected = ids - mSelectedFeatures;
+  const QgsFeatureIds selected = ids - mSelectedFeatures;
+  const QgsFeatureIds deselected = mSelectedFeatures - ids;
 
   mSelectedFeatures = ids;
   emit selectionChanged( selected, deselected, true );

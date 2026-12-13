@@ -15,6 +15,7 @@ email                : marco.hugentobler at sourcepole dot com
 
 #include "qgsgeometryutils.h"
 
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -237,6 +238,12 @@ bool QgsGeometryUtils::lineCircleIntersection( const QgsPointXY &center, const d
   const double dy = y2 - y1;
 
   const double dr2 = std::pow( dx, 2 ) + std::pow( dy, 2 );
+  if ( qgsDoubleNear( dr2, 0.0 ) )
+  {
+    // the two input points do not define a line
+    return false;
+  }
+
   const double d = x1 * y2 - x2 * y1;
 
   const double disc = std::pow( radius, 2 ) * dr2 - std::pow( d, 2 );
@@ -524,6 +531,12 @@ QgsPoint QgsGeometryUtils::interpolatePointOnArc( const QgsPoint &pt1, const Qgs
   double centerX, centerY, radius;
   circleCenterRadius( pt1, pt2, pt3, radius, centerX, centerY );
 
+  if ( radius <= 0 || !std::isfinite( radius ) )
+  {
+    // degenerate input does not define an arc
+    return pt1;
+  }
+
   const double theta = distance / radius; // angle subtended
   const double anglePt1 = std::atan2( pt1.y() - centerY, pt1.x() - centerX );
   const double anglePt2 = std::atan2( pt2.y() - centerY, pt2.x() - centerX );
@@ -784,6 +797,15 @@ void QgsGeometryUtils::segmentizeArc(
     return;
   }
 
+  if ( radius <= 0 || !std::isfinite( radius ) )
+  {
+    // degenerate input does not define an arc
+    points.append( p1 );
+    points.append( p2 );
+    points.append( p3 );
+    return;
+  }
+
   double increment = tolerance; //one segment per degree
   if ( toleranceType == QgsAbstractGeometry::MaximumDifference )
   {
@@ -791,6 +813,15 @@ void QgsGeometryUtils::segmentizeArc(
     tolerance = std::min( tolerance, radius * 2 );
     const double halfAngle = std::acos( -tolerance / radius + 1 );
     increment = 2 * halfAngle;
+  }
+
+  if ( increment <= 0 || !std::isfinite( increment ) )
+  {
+    // a non-positive or invalid tolerance does not define a segmentation step
+    points.append( p1 );
+    points.append( p2 );
+    points.append( p3 );
+    return;
   }
 
   //angles of pt1, pt2, pt3

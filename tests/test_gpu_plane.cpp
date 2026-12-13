@@ -134,10 +134,19 @@ TEST_CASE( "GPU plane evicts stale model identities", "[gpu_plane]" )
     REQUIRE( pool.usedVramMb( 0 ) == 0 );
 
     auto fresh = pool.acquireSession( makeRequest( "detector", 1024 ) );
+    REQUIRE( fresh.outcome == AcquireOutcome::Acquired );
+    REQUIRE( fresh.session );
+    REQUIRE( fresh.session->model.signature == "sig-1" );
+
     auto freshReq = makeRequest( "detector", 1024 );
     freshReq.model.signature = "sig-2";
     auto freshSession = pool.acquireSession( freshReq );
     REQUIRE( freshSession.outcome == AcquireOutcome::Acquired );
+    REQUIRE( freshSession.session );
+    REQUIRE( freshSession.session->model.signature == "sig-2" );
+    REQUIRE( freshSession.session->sessionId != fresh.session->sessionId );
+    REQUIRE( pool.liveSessionCount() == 2 );
+    REQUIRE( pool.usedVramMb( 0 ) == 2048 );
 }
 
 TEST_CASE( "GPU plane evicts warm sessions under VRAM pressure and bounds resident model count (DEF-RNT-03)", "[gpu_plane]" )

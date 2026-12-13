@@ -142,9 +142,12 @@ TEST_CASE( "interpreter resolution skips an unusable first candidate",
 
     const QString resolved = resolveDefaultPythonInterpreter();
     CHECK( QFileInfo( resolved ).absoluteFilePath() != QFileInfo( fake ).absoluteFilePath() );
-    // Whatever it picked is still one of the two documented outcomes.
-    if ( resolved != QStringLiteral( "python3" ) )
-        CHECK( QFileInfo( resolved ).isFile() );
+    // The host PATH still contains the harness/system interpreter after the
+    // planted stub, so a bare last-resort token is a cache/probe failure here:
+    // the answer must be a verified absolute executable.
+    REQUIRE( resolved != QStringLiteral( "python3" ) );
+    CHECK( QFileInfo( resolved ).isFile() );
+    CHECK( QFileInfo( resolved ).isAbsolute() );
 }
 
 TEST_CASE( "runScript caps captured stdout/stderr and reports the loss",

@@ -31,7 +31,7 @@ TEST_CASE( "AtomicAlgorithmRegistry singleton registers, looks up, and resets ad
   auto customAdapter = std::make_shared<RsOperatorAdapter>( std::move( customOp ) );
 
   registry.registerAdapter( customAdapter );
-  REQUIRE( registry.findAdapter( "rs:spectral_index" ) != nullptr );
+  REQUIRE( registry.findAdapter( "rs:spectral_index" ) == customAdapter );
 
   // Test unregistering
   bool erased = registry.unregisterAdapter( "rs:spectral_index" );

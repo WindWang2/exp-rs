@@ -783,6 +783,19 @@ std::vector<std::string> validateScientificPlan( const ScientificPlan &plan )
                 problems.push_back( "invalid_field: transition domain off contracts vocabulary in "
                                     + step.stepId );
         }
+        // The reader enforces both precondition vocabularies at parse time;
+        // the validator claims the same closed-vocabulary authority, so a
+        // plan built (or mutated) in memory is held to it too.
+        for ( const auto &precondition : step.preconditions )
+        {
+            if ( !isKnownVocabValue( kPreconditionKinds, precondition.kind ) )
+                problems.push_back( "invalid_field: unknown precondition kind " + precondition.kind
+                                    + " in " + step.stepId );
+            if ( !precondition.domain.empty()
+                 && !isKnownContractsNumericDomain( precondition.domain ) )
+                problems.push_back( "invalid_field: unknown precondition domain "
+                                    + precondition.domain + " in " + step.stepId );
+        }
     }
     for ( const auto &question : plan.openQuestions )
     {
@@ -791,16 +804,28 @@ std::vector<std::string> validateScientificPlan( const ScientificPlan &plan )
         if ( question.questionId.empty() )
             problems.push_back( "out_of_bounds: open question without identity" );
     }
-    for ( const auto &alternative : plan.alternatives )
     {
-        if ( alternative.candidateIndex < 0
-             || alternative.candidateIndex >= PlanLimits::kMaxCandidates )
-            problems.push_back( "out_of_bounds: alternative candidate_index out of range" );
+        std::set<std::string> alternativeIds;
+        for ( const auto &alternative : plan.alternatives )
+        {
+            if ( alternative.candidateIndex < 0
+                 || alternative.candidateIndex >= PlanLimits::kMaxCandidates )
+                problems.push_back( "out_of_bounds: alternative candidate_index out of range" );
+            if ( alternative.alternativeId.empty() || alternative.alternativeId.size() > kIdMax )
+                problems.push_back( "out_of_bounds: alternative id empty or over 64 chars" );
+            if ( !alternativeIds.insert( alternative.alternativeId ).second )
+                problems.push_back( "invalid_field: duplicate alternative id "
+                                    + alternative.alternativeId );
+        }
     }
     for ( const auto &risk : plan.risks )
     {
         if ( !isKnownRiskKind( risk.kind ) )
             problems.push_back( "invalid_field: unknown risk kind " + risk.kind );
+        // A risk naming a step must name one that exists — a dangling stepId
+        // attributes the risk to nothing and breaks step-scoped consumers.
+        if ( !risk.stepId.empty() && !stepIds.count( risk.stepId ) )
+            problems.push_back( "invalid_field: risk references unknown step " + risk.stepId );
     }
     const bool hasBlocking =
         std::any_of( plan.openQuestions.begin(), plan.openQuestions.end(),

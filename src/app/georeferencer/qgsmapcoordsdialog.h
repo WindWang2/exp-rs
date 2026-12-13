@@ -92,8 +92,6 @@ class QgsMapCoordsDialog : public QDialog, private Ui::QgsMapCoordsDialogBase
     void pointAdded( const QgsPointXY &sourceCoordinate, const QgsPointXY &destinationCoordinate, const QgsCoordinateReferenceSystem &destinationCrs );
 
   private:
-    double dmsToDD( const QString &dms );
-
     QPushButton *mPointFromCanvasPushButton = nullptr;
 
     //QgsProjectionSelectionWidget *mProjSelect = nullptr;

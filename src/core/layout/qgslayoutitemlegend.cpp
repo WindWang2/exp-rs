@@ -870,8 +870,6 @@ bool QgsLayoutItemLegend::writePropertiesToElement( QDomElement &legendElem, QDo
 
   legendElem.setAttribute( u"symbolAlignment"_s, mSettings.symbolAlignment() );
 
-  legendElem.setAttribute( u"symbolAlignment"_s, mSettings.symbolAlignment() );
-
   legendElem.setAttribute( u"rasterBorder"_s, mSettings.drawRasterStroke() );
   legendElem.setAttribute( u"rasterBorderColor"_s, QgsColorUtils::colorToString( mSettings.rasterStrokeColor() ) );
   legendElem.setAttribute( u"rasterBorderWidth"_s, QString::number( mSettings.rasterStrokeWidth() ) );

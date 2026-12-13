@@ -39,9 +39,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QDirIterator>
 #include <gdal.h>
 #include <gdal_priv.h>
 
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -438,20 +440,13 @@ TEST_CASE( "Challenger M3.2: alreadyPublished Metadata Recovery Defect in Change
     // Mean should be preserved
     CHECK( pubMean == Catch::Approx( freshMean ).epsilon( 1e-5 ) );
 
-    // CHALLENGE POINT:
-    // In src/operators/rs/rs_change_streaming.cpp lines 684-688:
-    //   const double sd = std::stod( s );
-    //   magStats.m2 = sd * sd;
-    //   magStats.validCount = ( sd > 0.0 ) ? 2 : 1;
-    // When stddev() is called on magStats:
-    //   stddev() = sqrt(m2 / validCount) = sqrt(sd^2 / 2) = sd / sqrt(2) !
-    // When variance() is called on magStats:
-    //   variance() = m2 / validCount = sd^2 / 2 !
-    // When min/max are read:
-    //   min = +inf, max = -inf !
-    //
-    // The assertions below test the CONTRACT: telemetry of alreadyPublished MUST
-    // match fresh execution within epsilon. If this fails, it empirically proves the bug!
+    // Regression pin: the streaming change operator once republished
+    // already-published tile statistics with a halved validCount, which
+    // reported stddev/variance at half their true value and min/max as
+    // +inf/-inf. The defect is fixed; the contract below must keep holding:
+    // telemetry of already-published tiles matches fresh execution within
+    // epsilon — a regression here means the republish path lost the real
+    // tile statistics again.
     CHECK( pubStddev == Catch::Approx( freshStddev ).epsilon( 1e-5 ) );
     CHECK( pubVariance == Catch::Approx( freshVariance ).epsilon( 1e-5 ) );
     CHECK( pubMin == Catch::Approx( freshMin ).epsilon( 1e-5 ) );
@@ -711,9 +706,31 @@ TEST_CASE( "Challenger M3.2: OutputCommitter Scratch Lifecycle and Fault Abandon
         CHECK( QFile::exists( stableOut ) );
         CHECK_FALSE( QFile::exists( tempOut ) );
 
+        // Premise: tiles really were computed through the scratch pipeline —
+        // a green sweep assertion below would be vacuous if no tile ever
+        // landed in scratchDir.
+        REQUIRE( res["tiles_computed"].asUInt64() == 4 );
+
         // Scratch tile dir and journal/ckpt should be swept
         CHECK_FALSE( QFile::exists( QString::fromStdString( resumeBase + ".journal" ) ) );
         CHECK_FALSE( QFile::exists( QString::fromStdString( resumeBase + ".ckpt" ) ) );
+
+        // The sweep must cover the scratch tree itself: no .tl tile payloads
+        // left anywhere below scratchDir (the old test never looked there,
+        // so a cleanup regression in the tile tree was invisible).
+        int leftoverTiles = 0;
+        const QDir scratchQDir( QString::fromStdString( scratchDir ) );
+        if ( scratchQDir.exists() )
+        {
+            QDirIterator it( scratchQDir.absolutePath(), QStringList() << QStringLiteral( "*.tl" ),
+                             QDir::Files, QDirIterator::Subdirectories );
+            while ( it.hasNext() )
+            {
+                it.next();
+                ++leftoverTiles;
+            }
+        }
+        CHECK( leftoverTiles == 0 );
 
         // But .published marker should persist for idempotency
         CHECK( QFile::exists( QString::fromStdString( resumeBase + ".published" ) ) );

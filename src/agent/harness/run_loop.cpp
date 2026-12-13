@@ -14,6 +14,8 @@
 #include <QFileInfo>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -42,6 +44,33 @@ Json::Value objectSchema( Json::Value properties, Json::Value required )
 /// `stop.stop` to true — the explicit end of the repair loop.
 constexpr int kMaxDiagnoseAttempts = 5;
 
+template <typename T>
+void evictOldestOther( std::map<std::string, T> &ledger,
+                       std::map<std::string, std::uint64_t> &touches,
+                       const std::string &runId, const size_t maxEntries )
+{
+  while ( ledger.size() > maxEntries && ledger.size() > 1 )
+  {
+    auto victim = ledger.end();
+    std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
+    for ( auto it = ledger.begin(); it != ledger.end(); ++it )
+    {
+      if ( it->first == runId )
+        continue;
+      const std::uint64_t touched = touches[it->first];
+      if ( victim == ledger.end() || touched < oldest )
+      {
+        victim = it;
+        oldest = touched;
+      }
+    }
+    if ( victim == ledger.end() )
+      break;
+    touches.erase( victim->first );
+    ledger.erase( victim );
+  }
+}
+
 int &diagnoseAttempts( const std::string &runId )
 {
   // Same ownership/threading model as the resume ledger in plan_tools.cpp:
@@ -49,19 +78,12 @@ int &diagnoseAttempts( const std::string &runId )
   // loop, copilot UI thread). Bounded by eviction — a pathological stream
   // of distinct run ids cannot grow the map without end.
   static std::map<std::string, int> kLedger;
+  static std::map<std::string, std::uint64_t> kTouches;
+  static std::uint64_t kNextTouch = 0;
   constexpr size_t kMaxTrackedRuns = 256;
-  // swarm-review AG-H-5: touch the target FIRST, then evict — the victim is
-  // any OTHER entry when one exists (insertBoundedKeepingNewest semantics,
-  // mcp_server.h). Evicting before the insert let the target's own entry be
-  // erased first (its key sorted first), silently resetting the budget.
   int &attempts = kLedger[ runId ];
-  while ( kLedger.size() > kMaxTrackedRuns && kLedger.size() > 1 )
-  {
-    auto victim = kLedger.begin();
-    if ( victim->first == runId )
-      ++victim; // the just-touched entry is never the victim
-    kLedger.erase( victim );
-  }
+  kTouches[ runId ] = ++kNextTouch;
+  evictOldestOther( kLedger, kTouches, runId, kMaxTrackedRuns );
   return attempts;
 }
 /// Proposal-set signature of the LAST issued diagnosis per run. A caller
@@ -74,21 +96,12 @@ int &diagnoseAttempts( const std::string &runId )
 std::set<std::string> &seenProposalSignatures( const std::string &runId )
 {
   static std::map<std::string, std::set<std::string>> kSeen;
+  static std::map<std::string, std::uint64_t> kTouches;
+  static std::uint64_t kNextTouch = 0;
   constexpr size_t kMaxTrackedRuns = 256;
-  // swarm-review AG-H-5: touch the target FIRST, then evict any OTHER entry
-  // (insertBoundedKeepingNewest semantics, mcp_server.h) — the old order
-  // evicted begin() before inserting, so a target whose key sorted first
-  // lost its own entry. Eviction is bounded, never a wholesale clear:
-  // clearing would reset EVERY tracked run's budget and let a caller that
-  // spawns throwaway run ids evade the diagnose cap.
   std::set<std::string> &seen = kSeen[ runId ];
-  while ( kSeen.size() > kMaxTrackedRuns && kSeen.size() > 1 )
-  {
-    auto victim = kSeen.begin();
-    if ( victim->first == runId )
-      ++victim; // the just-touched entry is never the victim
-    kSeen.erase( victim );
-  }
+  kTouches[ runId ] = ++kNextTouch;
+  evictOldestOther( kSeen, kTouches, runId, kMaxTrackedRuns );
   return seen;
 }
 
@@ -97,18 +110,12 @@ std::string &lastProposalSignature( const std::string &runId )
   // Same ownership/threading model as diagnoseAttempts: serialized by the
   // driving surfaces, bounded by eviction.
   static std::map<std::string, std::string> kSignatures;
+  static std::map<std::string, std::uint64_t> kTouches;
+  static std::uint64_t kNextTouch = 0;
   constexpr size_t kMaxTrackedRuns = 256;
-  // swarm-review AG-H-5: touch the target FIRST, then evict any OTHER entry
-  // (insertBoundedKeepingNewest semantics, mcp_server.h) — the target's own
-  // entry must never be the eviction victim.
   std::string &signature = kSignatures[ runId ];
-  while ( kSignatures.size() > kMaxTrackedRuns && kSignatures.size() > 1 )
-  {
-    auto victim = kSignatures.begin();
-    if ( victim->first == runId )
-      ++victim; // the just-touched entry is never the victim
-    kSignatures.erase( victim );
-  }
+  kTouches[ runId ] = ++kNextTouch;
+  evictOldestOther( kSignatures, kTouches, runId, kMaxTrackedRuns );
   return signature;
 }
 
@@ -527,11 +534,8 @@ class DiagnoseRunTool final : public SpatialTool
       }
       if ( !deduped.empty() && signature == lastProposalSignature( runId ) )
       {
-        diagnosis["original_intent"] = originalIntentFor( runId );
-        diagnosis["status"] = terminalStatus;
-        diagnosis["failures"] = failures;
-        diagnosis["verification_failures"] = verificationFailures;
-        diagnosis["missing_artifacts"] = missingArtifacts;
+        // original_intent / status / failures / verification_failures /
+        // missing_artifacts were already assigned above.
         diagnosis["repair_proposals"] = deduped;
         diagnosis["bounds"] = bounds;
         Json::Value repeated( Json::objectValue );

@@ -11,6 +11,8 @@
 #include <qgscoordinatereferencesystem.h>
 #include "qgsclipboard.h"
 #include <QAction>
+#include <QCoreApplication>
+#include <QMessageBox>
 #include <QToolBar>
 #include <QMainWindow>
 #include <QStatusBar>
@@ -33,7 +35,7 @@ QgisApp *QgisApp::instance()
 {
   if ( !sInstance )
   {
-    sInstance = new QgisApp();
+    sInstance = new QgisApp( qApp );
   }
   return sInstance;
 }
@@ -286,12 +288,22 @@ bool QgisApp::saveEdits( QgsVectorLayer *layer, bool leaveEditable, bool trigger
 
 void QgisApp::deleteSelected( QgsVectorLayer *layer, QWidget *parent )
 {
-  Q_UNUSED( parent )
   if ( !layer || !layer->isEditable() ) return;
   // Copy by value: deleteFeatures() subtracts the ids from the layer's own
   // selection set.
   const QgsFeatureIds ids = layer->selectedFeatureIds();
   if ( ids.isEmpty() ) return;
+  // Interactive callers must confirm destructive deletion, matching the
+  // upstream QgisApp contract. A headless/programmatic facade (no window at
+  // all) keeps the non-interactive behavior rather than deadlock on a modal.
+  if ( QWidget *dialogParent = parent ? parent : static_cast<QWidget *>( mMainWindow ) )
+  {
+    if ( QMessageBox::question( dialogParent,
+           tr( "Delete %n feature(s) from layer \"%1\"", nullptr, static_cast<int>( ids.size() ) ).arg( layer->name() ),
+           tr( "%n selected feature(s) are about to be deleted. Would you like to continue?", nullptr, static_cast<int>( ids.size() ) ),
+           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel ) != QMessageBox::Yes )
+      return;
+  }
   // One edit command for the whole batch: the attribute table's delete/cut
   // used to call deleteFeatures() bare, so the deletion was not undoable and
   // a provider refusal was indistinguishable from success (#2164). Mirrors
@@ -348,13 +360,33 @@ void QgisApp::pasteFromClipboard( QgsVectorLayer *layer )
 
 bool QgisApp::toggleEditing( QgsVectorLayer *layer, bool allowCancel )
 {
-  Q_UNUSED( allowCancel )
   if ( !layer ) return false;
   SicnuEditLeaseCoordinator *coordinator = editLeaseCoordinator();
   if ( layer->isEditable() )
   {
     if ( layer->isModified() )
     {
+      QMessageBox::StandardButtons buttons = QMessageBox::Save | QMessageBox::Discard;
+      if ( allowCancel )
+        buttons |= QMessageBox::Cancel;
+      const QMessageBox::StandardButton choice = QMessageBox::question(
+        mMainWindow, tr( "Stop Editing" ),
+        tr( "Do you want to save the changes to layer %1?" ).arg( layer->name() ),
+        buttons, QMessageBox::Save );
+      if ( choice == QMessageBox::Cancel )
+        return false;
+      if ( choice == QMessageBox::Discard )
+      {
+        // rollBack may publish sibling display-layer relocations; nothing
+        // below may touch this layer after the lease is released.
+        if ( !layer->rollBack() && mMessageBar )
+          mMessageBar->pushMessage( tr( "Discard Edits" ),
+            tr( "Failed to discard edits on layer '%1'." ).arg( layer->name() ),
+            Qgis::MessageLevel::Critical );
+        if ( coordinator )
+          coordinator->rollbackEditLease( layer );
+        return true;
+      }
       if ( !layer->commitChanges() )
       {
         // R2-P3-5: the shell's toggleEditing() surfaces a refused commit

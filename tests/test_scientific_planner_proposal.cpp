@@ -104,6 +104,19 @@ Json::Value proposalDoc()
     doc["cost"] = cost;
     return doc;
 }
+
+/// Unified rejection oracle: the exact expected code AND membership in the
+/// closed validator vocabulary. Using one helper makes it impossible for a
+/// newly added rejection lane to pin a literal typo outside the contract.
+void checkRejectedWithCode( const ProposalOutcome &outcome, const std::string &expectedCode )
+{
+    INFO( "rejection code: " << outcome.rejection.code );
+    for ( const std::string &reason : outcome.rejection.reasons )
+        UNSCOPED_INFO( "rejection reason: " << reason );
+    CHECK_FALSE( outcome.accepted );
+    CHECK( isKnownProposalRejectionCode( outcome.rejection.code ) );
+    CHECK( outcome.rejection.code == expectedCode );
+}
 } // namespace
 
 TEST_CASE( "a lawful proposal is accepted and re-minted from content",
@@ -134,20 +147,17 @@ TEST_CASE( "schema and structure problems reject with typed codes",
     Json::Value doc = proposalDoc();
     doc["schema_version"] = "9.9";
     auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_schema_invalid" );
+    checkRejectedWithCode( outcome, "planner:proposal_schema_invalid" );
 
     doc = proposalDoc();
     doc["kind"] = "shopping_list";
     outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_schema_invalid" );
+    checkRejectedWithCode( outcome, "planner:proposal_schema_invalid" );
 
     doc = proposalDoc();
     doc["steps"][0]["role"] = "party";
     outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_structure_invalid" );
+    checkRejectedWithCode( outcome, "planner:proposal_structure_invalid" );
 }
 
 TEST_CASE( "goal/mode mismatches reject with typed codes", "[scientific_planner][proposal]" )
@@ -160,14 +170,12 @@ TEST_CASE( "goal/mode mismatches reject with typed codes", "[scientific_planner]
     Json::Value doc = proposalDoc();
     doc["goal_id"] = "some-other-goal";
     auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_goal_mismatch" );
+    checkRejectedWithCode( outcome, "planner:proposal_goal_mismatch" );
 
     doc = proposalDoc();
     doc["mode"]["kind"] = "teaching";
     outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_mode_mismatch" );
+    checkRejectedWithCode( outcome, "planner:proposal_mode_mismatch" );
 }
 
 TEST_CASE( "unknown and forbidden operators reject with typed codes",
@@ -181,14 +189,12 @@ TEST_CASE( "unknown and forbidden operators reject with typed codes",
     Json::Value doc = proposalDoc();
     doc["steps"][0]["operator_id"] = "rs:hallucinated_op";
     auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unknown_operator" );
+    checkRejectedWithCode( outcome, "planner:proposal_unknown_operator" );
 
     ctx.constraints.forbiddenOperators = { "rs:mndwi" };
     doc = proposalDoc();
     outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_forbidden_operator" );
+    checkRejectedWithCode( outcome, "planner:proposal_forbidden_operator" );
 }
 
 TEST_CASE( "determinism requirement and family relabeling reject", "[scientific_planner][proposal]" )
@@ -203,8 +209,7 @@ TEST_CASE( "determinism requirement and family relabeling reject", "[scientific_
     doc["steps"][0]["operator_id"] = "rs:classify";
     doc["steps"][0]["cost_class"] = "medium";
     auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_determinism_violation" );
+    checkRejectedWithCode( outcome, "planner:proposal_determinism_violation" );
 
     // family relabeling: the provider knows the operator under a DIFFERENT family
     PlanningContext plainCtx = context();
@@ -212,8 +217,40 @@ TEST_CASE( "determinism requirement and family relabeling reject", "[scientific_
     otherFamilyProvider.add( "verification", capability( "rs:mndwi", "low", "", "index" ) );
     doc = proposalDoc();
     outcome = validateProposal( doc, goal, plainCtx, PlannerProviders{ &otherFamilyProvider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unknown_operator" );
+    checkRejectedWithCode( outcome, "planner:proposal_unknown_operator" );
+}
+
+TEST_CASE( "allowed-families violation rejects with the dedicated family code",
+           "[scientific_planner][proposal]" )
+{
+    const ScientificGoal goal = changeGoal();
+    PlanningContext ctx = context();
+    ctx.constraints.allowedFamilies = { "analysis" };
+
+    FakeProvider provider;
+    provider.add( "analysis", capability( "rs:mndwi", "low", "", "index" ) );
+    provider.add( "publication", capability( "io:translate", "low", "", "" ) );
+
+    Json::Value doc = proposalDoc();
+    Json::Value publish( Json::objectValue );
+    publish["step_id"] = "step-publish-01";
+    publish["role"] = "publish";
+    publish["operator_id"] = "io:translate";
+    publish["family"] = "publication";
+    publish["cost_class"] = "low";
+    Json::Value publishInputs( Json::arrayValue );
+    Json::Value publishInput( Json::objectValue );
+    publishInput["from_step_id"] = "step-analyze-01";
+    publishInput["as"] = "input";
+    publishInputs.append( publishInput );
+    publish["inputs"] = publishInputs;
+    doc["steps"].append( publish );
+
+    const auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
+    // The operator is provider-known under the step's declared family, so the
+    // validator must reach the allowlist gate — not collapse this into
+    // unknown_operator — and emit the dedicated closed rejection code.
+    checkRejectedWithCode( outcome, "planner:proposal_family_mismatch" );
 }
 
 TEST_CASE( "unknown assets and unmet hard preconditions reject", "[scientific_planner][proposal]" )
@@ -226,8 +263,7 @@ TEST_CASE( "unknown assets and unmet hard preconditions reject", "[scientific_pl
     Json::Value doc = proposalDoc();
     doc["steps"][0]["inputs"][0]["asset_ref"] = "asset-ghost";
     auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unknown_asset" );
+    checkRejectedWithCode( outcome, "planner:proposal_unknown_asset" );
 
     // hard asset_state precondition on a non-ready asset
     PlanningContext offlineCtx = context();
@@ -240,8 +276,7 @@ TEST_CASE( "unknown assets and unmet hard preconditions reject", "[scientific_pl
     preconditions.append( precondition );
     doc["steps"][0]["preconditions"] = preconditions;
     outcome = validateProposal( doc, goal, offlineCtx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unmet_precondition" );
+    checkRejectedWithCode( outcome, "planner:proposal_unmet_precondition" );
 }
 
 TEST_CASE( "transitions contradicting contracts reject", "[scientific_planner][proposal]" )
@@ -260,8 +295,7 @@ TEST_CASE( "transitions contradicting contracts reject", "[scientific_planner][p
     transitions.append( transition );
     doc["steps"][0]["expected_transitions"] = transitions;
     const auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unverified_transition" );
+    checkRejectedWithCode( outcome, "planner:proposal_unverified_transition" );
 }
 
 TEST_CASE( "budget overruns and inconsistent verdicts reject", "[scientific_planner][proposal]" )
@@ -292,8 +326,7 @@ TEST_CASE( "budget overruns and inconsistent verdicts reject", "[scientific_plan
     doc["steps"][0]["inputs"].append( assetInput );
     doc["steps"].append( publish );
     auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_over_budget" );
+    checkRejectedWithCode( outcome, "planner:proposal_over_budget" );
 
     // feasible verdict + blocking question = self-inconsistent
     ctx = context();
@@ -307,8 +340,7 @@ TEST_CASE( "budget overruns and inconsistent verdicts reject", "[scientific_plan
     questions.append( question );
     doc["open_questions"] = questions;
     outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_inconsistent_verdict" );
+    checkRejectedWithCode( outcome, "planner:proposal_inconsistent_verdict" );
 }
 
 TEST_CASE( "a missing provider seam fails closed, never open", "[scientific_planner][proposal]" )
@@ -325,8 +357,8 @@ TEST_CASE( "a missing provider seam fails closed, never open", "[scientific_plan
     }();
     const auto outcome =
         validateProposal( doc, goal, forbidding, PlannerProviders{ nullptr } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unknown_operator" );
+    checkRejectedWithCode( outcome, "planner:proposal_unknown_operator" );
+    REQUIRE_FALSE( outcome.rejection.reasons.empty() );
     CHECK( outcome.rejection.reasons.front().find( "provider seam is not wired" )
            != std::string::npos );
 }
@@ -344,8 +376,8 @@ TEST_CASE( "a provider-known operator without a scientific contract is rejected"
     Json::Value doc = proposalDoc();
     doc["steps"][0]["operator_id"] = "rs:uncontracted_op";
     const auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
-    CHECK_FALSE( outcome.accepted );
-    CHECK( outcome.rejection.code == "planner:proposal_unverified_transition" );
+    checkRejectedWithCode( outcome, "planner:proposal_unverified_transition" );
+    REQUIRE_FALSE( outcome.rejection.reasons.empty() );
     CHECK( outcome.rejection.reasons.front().find( "no scientific contract" )
            != std::string::npos );
 }

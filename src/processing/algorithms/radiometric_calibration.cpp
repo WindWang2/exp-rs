@@ -191,13 +191,13 @@ bool loadLandsatMtl(const QString &mtlPath, const QMap<int, QString> &bandNames,
             v = toDouble(kv.value(QStringLiteral("RADIANCE_ADD")), &bOk);
             if (bOk) c.radianceBias = v;
         }
-        if (gOk || bOk) c.hasRadiance = true; // per-band gate for hasRadiance validation.
+        if (gOk && bOk) c.hasRadiance = true; // both linear coefficients are required; a half-coefficient default is not calibration
         // Reflectance
         tryCandidates(QStringLiteral("REFLECTANCE_MULT_BAND_"), candNumeric, &v, &rmOk);
         if (rmOk) c.reflMult = v;
         tryCandidates(QStringLiteral("REFLECTANCE_ADD_BAND_"), candNumeric, &v, &raOk);
         if (raOk) c.reflAdd = v;
-        if (rmOk || raOk) c.hasReflectance = true;
+        if (rmOk && raOk) c.hasReflectance = true;
         // Thermal constants
         tryCandidates(QStringLiteral("K1_CONSTANT_BAND_"), candNumeric, &v, &k1Ok);
         if (k1Ok) c.k1 = v;
@@ -693,7 +693,7 @@ bool toBrightnessTemperature(const float *dn, float *temperature, size_t count,
             temperature[i] = std::numeric_limits<float>::quiet_NaN();
             continue;
         }
-        temperature[i] = k2 / std::log(k1 / l + 1.0f);
+        temperature[i] = k2 / std::log1p(k1 / l);
     }
     return true;
 }
@@ -1051,8 +1051,8 @@ namespace exp_radiometric
   {
     if ( !buffersValid( radiance, btKelvin, count ) )
       return false;
-    if ( k1 <= 0.0 || k2 <= 0.0 )
-      return false; // sensor thermal constants missing: refuse instead of garbage
+    if ( !( k1 > 0.0 ) || !( k2 > 0.0 ) || !std::isfinite( k1 ) || !std::isfinite( k2 ) )
+      return false; // sensor thermal constants missing/non-finite: refuse instead of garbage
 
     for ( size_t i = 0; i < count; ++i )
     {
@@ -1071,7 +1071,7 @@ namespace exp_radiometric
         btKelvin[i] = noData;
         continue;
       }
-      btKelvin[i] = static_cast<float>( k2 / std::log( k1 / value + 1.0 ) );
+      btKelvin[i] = static_cast<float>( k2 / std::log1p( k1 / value ) );
     }
     return true;
   }

@@ -126,8 +126,6 @@ void QgsModelArrowItem::paint( QPainter *painter, const QStyleOptionGraphicsItem
       break;
   }
 
-  painter->setBrush( color );
-  painter->setRenderHint( QPainter::Antialiasing );
   painter->setBrush( Qt::NoBrush );
 
   // Set the painter back to regular stroke thickness

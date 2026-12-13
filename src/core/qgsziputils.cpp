@@ -15,8 +15,11 @@
 
 #include "qgsziputils.h"
 
+// ANTIGRAVITY: bounded streaming extraction uses a fixed-size chunk buffer.
+#include <array>
 #include <fstream>
 #include <iostream>
+// ANTIGRAVITY: zip-entry size hardening uses explicit numeric limits.
 #include <limits>
 #include <zip.h>
 #include <zlib.h>
@@ -74,22 +77,21 @@ bool QgsZipUtils::unzip( const QString &zipFilename, const QString &dir, QString
     const int count = zip_get_num_entries( z, ZIP_FL_UNCHANGED );
     if ( count != -1 )
     {
-      // #1186: bound entry count + declared uncompressed sizes (zip bombs).
+      // ANTIGRAVITY: bound entry count + declared uncompressed sizes (zip bombs).
       // swarm-review VD-1: these bounds are a product decision, not physics.
       // The previous 256 MiB/entry + 512 MiB/archive caps refused legitimate
       // .qgz projects that embed large attachments (raster/video/font packs):
       // QgsZipUtils::unzip is the only entry point on the .qgz open path
       // (QgsArchive::unzip <- QgsProject::unzip), so a hard refusal there
-      // blocked opening a valid project outright. Each entry is buffered whole
-      // while it is extracted, so the per-entry cap bounds peak RSS and the
-      // total cap bounds the bytes written into the output directory; both are
-      // raised far above any realistic single attachment while staying finite
-      // (a declared size can still only force a bounded allocation / bounded
-      // disk fill, not an unbounded one). A compression-ratio heuristic is
-      // deliberately NOT used instead: sparse rasters and zero-filled masks
-      // legitimately compress by well over 1000:1, so a ratio gate would
-      // reject valid projects while catching nothing that these absolute caps
-      // do not already bound.
+      // blocked opening a valid project outright. Entries are streamed in
+      // bounded chunks, so the per-entry cap bounds bytes written for one
+      // attachment and the total cap bounds the bytes written into the output
+      // directory; both are raised far above realistic single attachments
+      // while staying finite. A compression-ratio heuristic is deliberately
+      // NOT used instead: sparse rasters and zero-filled masks legitimately
+      // compress by well over 1000:1, so a ratio gate would reject valid
+      // projects while catching nothing that these absolute caps do not
+      // already bound.
       constexpr int kMaxZipEntries = 65536;
       constexpr zip_uint64_t kMaxZipEntryBytes = 8ull * 1024ull * 1024ull * 1024ull;
       constexpr zip_uint64_t kMaxZipTotalBytes = 32ull * 1024ull * 1024ull * 1024ull;
@@ -108,7 +110,7 @@ bool QgsZipUtils::unzip( const QString &zipFilename, const QString &dir, QString
       {
         // swarm-review VD-2: zip_stat_index() does NOT zip_stat_init() the
         // caller's struct — on failure it leaves it untouched, so the size
-        // bound check and the new char[len] below would consume stack garbage.
+        // bound check and extraction below would consume stack garbage.
         // A corrupt central directory is exactly the input this hardening is
         // meant to reject, so fail closed instead.
         zip_stat_init( &stat );
@@ -118,14 +120,42 @@ bool QgsZipUtils::unzip( const QString &zipFilename, const QString &dir, QString
           zip_close( z );
           return false;
         }
-        const size_t len = stat.size;
-        if ( len > kMaxZipEntryBytes || totalBytes + len > kMaxZipTotalBytes )
+        // ANTIGRAVITY: enforce the declared-size caps in zip_uint64_t before
+        // any narrowing, then stream the payload in bounded chunks so a large
+        // entry cannot force a same-sized heap allocation.
+        if ( stat.size > kMaxZipEntryBytes || stat.size > kMaxZipTotalBytes - totalBytes )
         {
-          QgsMessageLog::logMessage( QObject::tr( "Zip entry size bound exceeded (entry %1, declared %2 bytes)" ).arg( i ).arg( static_cast<qulonglong>( len ) ) );
+          QgsMessageLog::logMessage( QObject::tr( "Zip entry size bound exceeded (entry %1, declared %2 bytes)" ).arg( i ).arg( static_cast<qulonglong>( stat.size ) ) );
           zip_close( z );
           return false;
         }
-        totalBytes += len;
+        totalBytes += stat.size;
+
+        if ( !stat.name )
+        {
+          QgsMessageLog::logMessage( QObject::tr( "Error reading zip entry %1: missing name" ).arg( i ) );
+          zip_close( z );
+          return false;
+        }
+
+        const QString fileName( stat.name );
+        if ( fileName.endsWith( "/" ) )
+          continue;
+
+        const QFileInfo newFile( QDir( dir ), fileName );
+
+        if ( !QString( QDir::cleanPath( newFile.absolutePath() ) + u"/"_s ).startsWith( QDir( dir ).absolutePath() + u"/"_s ) )
+        {
+          QgsMessageLog::logMessage( QObject::tr( "Skipped file %1 outside of the directory %2" ).arg( newFile.absoluteFilePath(), QDir( dir ).absolutePath() ) );
+          continue;
+        }
+
+        // Create path for a new file if it does not exist.
+        if ( !newFile.absoluteDir().exists() )
+        {
+          if ( !QDir( dir ).mkpath( newFile.absolutePath() ) )
+            QgsMessageLog::logMessage( QObject::tr( "Failed to create a subdirectory %1/%2" ).arg( dir ).arg( fileName ) );
+        }
 
         // swarm-review VD-2: an archive can pass zip_open() and still fail to
         // open an individual entry (e.g. its local header offset is garbage);
@@ -137,55 +167,48 @@ bool QgsZipUtils::unzip( const QString &zipFilename, const QString &dir, QString
           zip_close( z );
           return false;
         }
-        const std::unique_ptr< char[] > buf( new char[len] );
-        // zip_fread returns the number of bytes read; a short read leaves the
-        // rest of the buffer uninitialised. Treat anything but the declared
-        // length as a corrupt entry instead of writing heap garbage.
-        const zip_int64_t bytesRead = zip_fread( file, buf.get(), len );
-        if ( bytesRead != static_cast<zip_int64_t>( len ) )
-        {
-          zip_fclose( file );
-          QgsMessageLog::logMessage( QObject::tr( "Error reading file: '%1' (expected %2 bytes, got %3)" )
-                                     .arg( zip_strerror( z ) )
-                                     .arg( static_cast<qulonglong>( len ) )
-                                     .arg( bytesRead ) );
-          return false;
-        }
-
-        const QString fileName( stat.name );
-        if ( fileName.endsWith( "/" ) )
-        {
-          // Directory entry: no content written, but its handle must close.
-          zip_fclose( file );
-          continue;
-        }
-
-        const QFileInfo newFile( QDir( dir ), fileName );
-
-        if ( !QString( QDir::cleanPath( newFile.absolutePath() ) + u"/"_s ).startsWith( QDir( dir ).absolutePath() + u"/"_s ) )
-        {
-          QgsMessageLog::logMessage( QObject::tr( "Skipped file %1 outside of the directory %2" ).arg( newFile.absoluteFilePath(), QDir( dir ).absolutePath() ) );
-          zip_fclose( file );
-          continue;
-        }
-
-        // Create path for a new file if it does not exist.
-        if ( !newFile.absoluteDir().exists() )
-        {
-          if ( !QDir( dir ).mkpath( newFile.absolutePath() ) )
-            QgsMessageLog::logMessage( QObject::tr( "Failed to create a subdirectory %1/%2" ).arg( dir ).arg( fileName ) );
-        }
 
         QFile outFile( newFile.absoluteFilePath() );
         if ( !outFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
         {
           QgsMessageLog::logMessage( QObject::tr( "Could not write to %1" ).arg( newFile.absoluteFilePath() ) );
+          zip_fclose( file );
+          zip_close( z );
+          return false;
         }
-        else
+
+        std::array<char, 64 * 1024> buffer;
+        zip_uint64_t remaining = stat.size;
+        bool copyOk = true;
+        while ( remaining > 0 )
         {
-          outFile.write( buf.get(), len );
+          const zip_uint64_t bytesToRead = remaining < buffer.size() ? remaining : buffer.size();
+          const zip_int64_t bytesRead = zip_fread( file, buffer.data(), bytesToRead );
+          if ( bytesRead <= 0 || static_cast<zip_uint64_t>( bytesRead ) > bytesToRead )
+          {
+            copyOk = false;
+            break;
+          }
+
+          const qint64 bytesToWrite = static_cast<qint64>( bytesRead );
+          if ( outFile.write( buffer.data(), bytesToWrite ) != bytesToWrite )
+          {
+            copyOk = false;
+            break;
+          }
+          remaining -= static_cast<zip_uint64_t>( bytesRead );
         }
-        zip_fclose( file );
+
+        const int closeResult = zip_fclose( file );
+        if ( !copyOk || closeResult != 0 )
+        {
+          outFile.close();
+          QFile::remove( newFile.absoluteFilePath() );
+          QgsMessageLog::logMessage( QObject::tr( "Error extracting file '%1' from zip archive '%2'" ).arg( fileName, zipFilename ) );
+          zip_close( z );
+          return false;
+        }
+
         files.append( newFile.absoluteFilePath() );
       }
     }
@@ -244,6 +267,7 @@ bool QgsZipUtils::zip( const QString &zipFilename, const QStringList &files, boo
         if ( rc == -1 )
         {
           QgsMessageLog::logMessage( QObject::tr( "Error adding file '%1': %2" ).arg( file, zip_strerror( z ) ) );
+          zip_source_free( src );
           zip_close( z );
           return false;
         }
@@ -372,7 +396,7 @@ bool QgsZipUtils::encodeGzip( const QByteArray &bytesIn, QByteArray &bytesOut )
 
 const QStringList QgsZipUtils::files( const QString &zip )
 {
-  if ( zip.isEmpty() && !QFileInfo::exists( zip ) )
+  if ( zip.isEmpty() || !QFileInfo::exists( zip ) )
   {
     return QStringList();
   }
@@ -391,7 +415,7 @@ const QStringList QgsZipUtils::files( const QString &zip )
 
       for ( int i = 0; i < count; i++ )
       {
-        // zip_stat_index does not initialise the struct on failure; reading
+        // ANTIGRAVITY: zip_stat_index does not initialise the struct on failure; reading
         // stat.name afterwards would read stack garbage.
         zip_stat_init( &stat );
         if ( zip_stat_index( z, i, 0, &stat ) != 0 || !stat.name )
@@ -453,7 +477,8 @@ bool QgsZipUtils::extractFileFromZip( const QString &zipFilename, const QString 
     return false;
   }
 
-  // #1872: st.size above INT_MAX casts negative; do not read if resize did not grow the buffer.
+  // ANTIGRAVITY: #1872 hardening — reject oversized declared entry sizes
+  // before narrowing them to int or resizing the output buffer.
   if ( st.size > static_cast<zip_uint64_t>( std::numeric_limits<int>::max() ) )
   {
     QgsMessageLog::logMessage( QObject::tr( "File '%1' in zip archive '%2' declares an invalid size (%3 bytes)." ).arg( filenameInZip, zipFilename ).arg( static_cast<qulonglong>( st.size ) ) );

@@ -26,11 +26,12 @@ QgsSensorThingsConnectionPropertiesTask::QgsSensorThingsConnectionPropertiesTask
   : QgsTask( tr( "Querying SensorThings connection" ), QgsTask::CanCancel | QgsTask::CancelWithoutPrompt | QgsTask::Silent )
   , mUri( uri )
   , mEntity( entity )
-{}
+{
+  mFeedback = std::make_unique<QgsFeedback>();
+}
 
 bool QgsSensorThingsConnectionPropertiesTask::run()
 {
-  mFeedback = std::make_unique<QgsFeedback>();
   mGeometryTypes = QgsSensorThingsUtils::availableGeometryTypes( mUri, mEntity, mFeedback.get() );
   return !mFeedback->isCanceled();
 }

@@ -67,7 +67,7 @@ void QgsModelViewMouseHandles::selectionChanged()
 
     if ( item->isSelected() )
     {
-      connect( item, &QgsModelComponentGraphicItem::sizePositionChanged, this, &QgsModelViewMouseHandles::selectedItemSizeChanged );
+      connect( item, &QgsModelComponentGraphicItem::sizePositionChanged, this, &QgsModelViewMouseHandles::selectedItemSizeChanged, Qt::UniqueConnection );
     }
     else
     {

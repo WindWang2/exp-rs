@@ -32,6 +32,25 @@ constexpr int kMaxLayers = 200;
 constexpr int kMaxModels = 25;
 constexpr int kMaxRunningTasks = 25;
 constexpr int kMaxWorkflowRuns = 20;
+constexpr int kMaxTemporalCollections = 100;
+constexpr int kMaxBandRoles = 512;
+
+QString encodePersistedNaturalKey( const QString &key )
+{
+  QString out = key;
+  out.replace( QStringLiteral( "%" ), QStringLiteral( "%25" ) );
+  out.replace( QStringLiteral( "|" ), QStringLiteral( "%7C" ) );
+  return out;
+}
+
+QString decodePersistedNaturalKey( const QString &encoded )
+{
+  QString out = encoded;
+  out.replace( QStringLiteral( "%7C" ), QStringLiteral( "|" ) );
+  out.replace( QStringLiteral( "%25" ), QStringLiteral( "%" ) );
+  return out;
+}
+
 QString assetKindLabel( sicnu::data::AssetKind kind )
 {
   using sicnu::data::AssetKind;
@@ -107,7 +126,7 @@ void WorkspaceEntityRegistry::loadPersisted( const QString &kind )
     const int sep = encoded.indexOf( QStringLiteral( "|" ) );
     if ( sep <= 0 )
       continue;
-    const QString key = encoded.left( sep );
+    const QString key = decodePersistedNaturalKey( encoded.left( sep ) );
     const QString id = encoded.mid( sep + 1 );
     if ( mIdByKey.contains( QStringLiteral( "%1\1%2" ).arg( kind, key ) ) )
       continue;
@@ -132,7 +151,7 @@ void WorkspaceEntityRegistry::persist( const QString &kind )
     if ( !it.key().startsWith( prefix ) )
       continue;
     const QString key = it.key().mid( prefix.size() );
-    entries.append( QStringLiteral( "%1|%2" ).arg( key, it.value() ) );
+    entries.append( QStringLiteral( "%1|%2" ).arg( encodePersistedNaturalKey( key ), it.value() ) );
   }
   project->writeEntry( QStringLiteral( "sicnu" ),
                        QStringLiteral( "entityIds/%1" ).arg( kind ), entries );
@@ -161,7 +180,22 @@ QString WorkspaceEntityRegistry::idFor( const QString &kind, const QString &natu
 QString WorkspaceEntityRegistry::naturalKeyFor( const QString &id ) const
 {
   QMutexLocker lock( &mMutex );
-  const QString composite = mKeyById.value( id );
+  QString composite = mKeyById.value( id );
+  if ( composite.isEmpty() )
+  {
+    // Reverse lookups must honor the same lazy persisted-load contract as
+    // idFor. Entity kinds are fixed and hyphen-free; the id shape is kind-N.
+    const QString kind = id.section( QLatin1Char( '-' ), 0, 0 );
+    static const QSet<QString> kinds = {
+      QStringLiteral( "asset" ), QStringLiteral( "layer" ), QStringLiteral( "collection" ),
+      QStringLiteral( "layout" ), QStringLiteral( "chart" )
+    };
+    if ( kinds.contains( kind ) )
+    {
+      const_cast<WorkspaceEntityRegistry *>( this )->loadPersisted( kind );
+      composite = mKeyById.value( id );
+    }
+  }
   const int sep = composite.indexOf( QChar( '\1' ) );
   return sep < 0 ? QString() : composite.mid( sep + 1 );
 }
@@ -271,11 +305,16 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
       a["height"] = raster->height;
       a["band_count"] = raster->bandCount;
       Json::Value roles( Json::arrayValue );
-      for ( const auto &band : raster->bands )
+      const int roleCount = std::min<int>( static_cast<int>( raster->bands.size() ), kMaxBandRoles );
+      for ( int bandIndex = 0; bandIndex < roleCount; ++bandIndex )
+      {
+        const auto &band = raster->bands.at( bandIndex );
         roles.append( band.role == sicnu::data::BandRole::Unknown
                         ? ""
                         : sicnu::data::bandRoleToString( band.role ).toStdString() );
+      }
       a["band_roles"] = roles;
+      a["band_roles_truncated"] = static_cast<int>( raster->bands.size() ) > kMaxBandRoles;
     }
     else if ( const auto *vector = std::get_if<sicnu::data::VectorStructure>( &structure ) )
     {
@@ -288,6 +327,7 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
 
   // --- layers (display state; catalog merge for asset linkage) ----------
   Json::Value layersJson( Json::arrayValue );
+  body["layers_truncated"] = false;
   QSet<QString> visibleLayerIds;
   if ( canvas )
   {
@@ -297,6 +337,10 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
   }
   if ( project )
   {
+    int totalValidLayers = 0;
+    for ( auto it = project->mapLayers().constBegin(); it != project->mapLayers().constEnd(); ++it )
+      if ( it.value() && it.value()->isValid() )
+        ++totalValidLayers;
     int count = 0;
     for ( auto it = project->mapLayers().constBegin();
           it != project->mapLayers().constEnd() && count < kMaxLayers; ++it )
@@ -310,8 +354,9 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
       l["name"] = layer->name().toStdString();
       const bool isRaster = qobject_cast<const QgsRasterLayer *>( layer ) != nullptr;
       l["type"] = isRaster ? "raster" : "vector";
-      l["visible"] = visibleLayerIds.contains( layer->id() ) ||
-                     visibleLayerIds.isEmpty(); // headless: no canvas → all "visible"
+      // Visibility is a display fact. With no canvas there is no display
+      // state to report; treating every project layer as visible fabricates it.
+      l["visible"] = canvas && visibleLayerIds.contains( layer->id() );
       l["is_active"] = layer->name() == activeLayerName ||
                        ( canvas && canvas->currentLayer() == layer );
       if ( auto *vector = qobject_cast<const QgsVectorLayer *>( layer ) )
@@ -328,6 +373,7 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
       }
       layersJson.append( l );
     }
+    body["layers_truncated"] = totalValidLayers > static_cast<int>( layersJson.size() );
   }
   body["layers"] = layersJson;
 
@@ -349,8 +395,12 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
   Json::Value collections( Json::arrayValue );
   if ( dataManager )
   {
-    for ( const auto &record : dataManager->temporalCollections() )
+    const auto collectionRecords = dataManager->temporalCollections();
+    const int collectionLimit = std::min<int>( static_cast<int>( collectionRecords.size() ),
+                                               kMaxTemporalCollections );
+    for ( int i = 0; i < collectionLimit; ++i )
     {
+      const auto &record = collectionRecords.at( i );
       Json::Value c( Json::objectValue );
       c["id"] = entities.idFor( QStringLiteral( "collection" ), record.id.toString() ).toStdString();
       c["collection_id"] = record.id.toString().toStdString();
@@ -358,7 +408,11 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
       c["revision"] = static_cast<Json::Int>( record.revision );
       collections.append( c );
     }
+    body["temporal_collections_truncated"] =
+      static_cast<int>( collectionRecords.size() ) > kMaxTemporalCollections;
   }
+  else
+    body["temporal_collections_truncated"] = false;
   body["temporal_collections"] = collections;
 
   // --- layouts -------------------------------------------------------------

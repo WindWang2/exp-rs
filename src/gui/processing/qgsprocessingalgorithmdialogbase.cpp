@@ -444,6 +444,7 @@ QTabWidget *QgsProcessingAlgorithmDialogBase::tabWidget()
   return mTabWidget;
 }
 
+// ANTIGRAVITY: local UI layout moves the short-help browser into a tab so parameters can use the full width.
 void QgsProcessingAlgorithmDialogBase::moveShortHelpToTab( const QString &title )
 {
   if ( splitter->indexOf( textShortHelp ) < 0 )
@@ -460,6 +461,12 @@ void QgsProcessingAlgorithmDialogBase::moveShortHelpToTab( const QString &title 
     textShortHelp->setHtml( formatHelp( mAlgorithm.get() ) );
     textShortHelp->setWordWrapMode( QTextOption::WrapAtWordBoundaryOrAnywhere );
     mTabWidget->addTab( textShortHelp, title );
+
+    // ANTIGRAVITY: the collapse button is a child of the splitter handle.
+    // Once the help browser leaves the splitter that handle may be destroyed,
+    // so do not retain a dangling button pointer.
+    delete mButtonCollapse;
+    mButtonCollapse = nullptr;
   }
 }
 
@@ -527,6 +534,10 @@ void QgsProcessingAlgorithmDialogBase::openHelp()
 
 void QgsProcessingAlgorithmDialogBase::toggleCollapsed()
 {
+  // ANTIGRAVITY: the collapse button is deleted when help moves into a tab.
+  if ( !mButtonCollapse )
+    return;
+
   if ( mHelpCollapsed )
   {
     splitter->restoreState( mSplitterState );
@@ -543,18 +554,21 @@ void QgsProcessingAlgorithmDialogBase::toggleCollapsed()
 
 void QgsProcessingAlgorithmDialogBase::splitterChanged( int, int )
 {
+  // ANTIGRAVITY: after help moves into a tab there is no second splitter pane or collapse button.
   if ( splitter->count() < 2 )
     return;
 
   if ( splitter->sizes().at( 1 ) == 0 )
   {
     mHelpCollapsed = true;
-    mButtonCollapse->setArrowType( Qt::LeftArrow );
+    if ( mButtonCollapse )
+      mButtonCollapse->setArrowType( Qt::LeftArrow );
   }
   else
   {
     mHelpCollapsed = false;
-    mButtonCollapse->setArrowType( Qt::RightArrow );
+    if ( mButtonCollapse )
+      mButtonCollapse->setArrowType( Qt::RightArrow );
   }
 }
 
@@ -662,7 +676,8 @@ void QgsProcessingAlgorithmDialogBase::pushFormattedMessage( const QString &html
 
 void QgsProcessingAlgorithmDialogBase::pushCommandInfo( const QString &command )
 {
-  txtLog->append( u"<code>%1<code>"_s.arg( formatStringForLog( command.toHtmlEscaped() ) ) );
+  // ANTIGRAVITY: close the code element instead of emitting nested malformed markup.
+  txtLog->append( u"<code>%1</code>"_s.arg( formatStringForLog( command.toHtmlEscaped() ) ) );
   scrollToBottomOfLog();
   processEvents();
 }
@@ -961,7 +976,8 @@ void QgsProcessingAlgorithmDialogBase::setInfo( const QString &message, bool isE
   else if ( isError || isWarning )
     txtLog->append( u"<span style=\"color:%1\">%2</span>"_s.arg( isError ? u"red"_s : u"#b85a20"_s, escapeHtml ? formatStringForLog( message.toHtmlEscaped() ) : formatStringForLog( message ) ) );
   else if ( escapeHtml )
-    txtLog->append( u"<span>%1</span"_s.arg( formatStringForLog( message.toHtmlEscaped() ) ) );
+    // ANTIGRAVITY: close the span element instead of emitting malformed markup.
+    txtLog->append( u"<span>%1</span>"_s.arg( formatStringForLog( message.toHtmlEscaped() ) ) );
   else
     txtLog->append( u"<span>%1</span>"_s.arg( formatStringForLog( message ) ) );
   scrollToBottomOfLog();

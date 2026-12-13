@@ -21,7 +21,7 @@
 
 #include "qgis_core.h"
 
-#include <QMutex>
+#include <QRecursiveMutex>
 
 #define SIP_NO_FILE
 
@@ -32,7 +32,7 @@
 class CORE_EXPORT QgsLocaleNumC
 {
     char *mOldlocale = nullptr;
-    static QMutex sLocaleLock;
+    static QRecursiveMutex sLocaleLock;
 
   public:
     QgsLocaleNumC();

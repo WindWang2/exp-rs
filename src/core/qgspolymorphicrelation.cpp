@@ -181,7 +181,11 @@ QString QgsPolymorphicRelation::id() const
 
 void QgsPolymorphicRelation::generateId()
 {
-  d->mRelationId = u"%1_%2_%3_%4"_s.arg( referencingLayerId(), d->mFieldPairs.at( 0 ).referencingField(), referencedLayerField(), d->mFieldPairs.at( 0 ).referencedField() );
+  if ( !d->mFieldPairs.isEmpty() )
+  {
+    const QgsRelation::FieldPair fieldPair = d->mFieldPairs.at( 0 );
+    d->mRelationId = u"%1_%2_%3_%4"_s.arg( referencingLayerId(), fieldPair.referencingField(), referencedLayerField(), fieldPair.referencedField() );
+  }
   updateRelationStatus();
 }
 
@@ -206,7 +210,7 @@ QgsAttributeList QgsPolymorphicRelation::referencedFields( const QString &layerI
 
   if ( d->mReferencedLayerIds.contains( layerId ) )
   {
-    QgsVectorLayer *vl = static_cast<QgsVectorLayer *>( QgsProject::instance()->mapLayer( layerId ) ); // skip-keyword-check
+    QgsVectorLayer *vl = qobject_cast<QgsVectorLayer *>( QgsProject::instance()->mapLayer( layerId ) );
 
     if ( vl && vl->isValid() )
     {
@@ -273,7 +277,7 @@ void QgsPolymorphicRelation::updateRelationStatus()
     return;
   }
 
-  if ( d->mReferencedLayerExpression.trimmed().isNull() )
+  if ( d->mReferencedLayerExpression.trimmed().isEmpty() )
   {
     QgsDebugMsgLevel( u"Invalid relation: referenced layer expression \"%1\" is missing"_s.arg( d->mReferencedLayerExpression ), 4 );
     d->mValid = false;

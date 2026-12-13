@@ -970,6 +970,26 @@ TEST_CASE( "M2-Challenge-1: Scratch tile sweeping and preservation matrix",
         opts.resumeStateBase = ( dir / "state" / "run1b" ).generic_string();
         opts.cleanupScratchOnSuccess = true;
 
+        // Premise proof: with cleanup disabled the same pipeline DOES drop
+        // .tl payloads under workDir — otherwise the zero-residue assertion
+        // below is vacuous (a default scratch root moved to /tmp would pass
+        // it without ever sweeping anything).
+        {
+            ChunkedRunOptions preOpts = opts;
+            preOpts.cleanupScratchOnSuccess = false;
+            preOpts.resumeStateBase = ( dir / "state" / "run1b_pre" ).generic_string();
+            *kernelCounter = 0;
+            const auto preRes = runChunkedOperator( "test:challenge_sweep_def", Json::Value( Json::objectValue ),
+                                                    ctx, customPart,
+                                                    TileRunDeterminism::BitExact, challengeKernel, sink, preOpts );
+            REQUIRE( preRes.tilesComputed == 48 );
+            std::uint64_t preTiles = 0;
+            for ( const auto &entry : std::filesystem::recursive_directory_iterator( dir ) )
+                if ( entry.is_regular_file() && entry.path().extension() == ".tl" )
+                    ++preTiles;
+            REQUIRE( preTiles > 0 );
+        }
+
         *kernelCounter = 0;
         const auto res = runChunkedOperator( "test:challenge_sweep_def", Json::Value( Json::objectValue ),
                                              ctx, customPart,

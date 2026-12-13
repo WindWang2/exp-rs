@@ -3,7 +3,10 @@
 
 #include <processing/qgsprocessingparameters.h>
 #include <qgsvectorlayer.h>
+#include <qgscoordinatereferencesystem.h>
+#include <qgsrectangle.h>
 
+#include <cmath>
 void GdalGridAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     addInputVectorLayerParameter("INPUT", "Input point vector layer");
@@ -41,7 +44,6 @@ QStringList GdalGridAlgorithm::buildArgs(const QVariantMap &parameters,
                                            QgsProcessingContext &context,
                                            QgsProcessingFeedback *feedback)
 {
-    Q_UNUSED(context);
     Q_UNUSED(feedback);
 
     QStringList args;
@@ -72,10 +74,44 @@ QStringList GdalGridAlgorithm::buildArgs(const QVariantMap &parameters,
 
     bool extentProvided = false;
     if (parameters.contains("EXTENT") && !parameters.value("EXTENT").toString().isEmpty()) {
-        // Parse extent string: "xmin,xmax,ymin,ymax"
-        QString extentStr = parameters.value("EXTENT").toString();
-        QStringList parts = extentStr.split(",");
-        if (parts.size() == 4) {
+        // A QgsProcessingParameterExtent value can carry a CRS suffix; resolve
+        // it through the processing machinery into the input layer's CRS like
+        // gdal_rasterize does. The raw comma split used to forward unchecked
+        // segments to the tool: a malformed extent was silently DROPPED (the
+        // whole dataset was gridded as if no extent was given), and CRS-carrying
+        // values only parsed by accident of atof's prefix tolerance.
+        const QVariant extentValue = parameters.value("EXTENT");
+        QgsVectorLayer *inputLayer = QgsProcessingParameters::parameterAsVectorLayer(
+            parameterDefinition("INPUT"), parameters.value("INPUT"), context);
+        const QgsCoordinateReferenceSystem destCrs =
+            inputLayer ? inputLayer->crs() : QgsCoordinateReferenceSystem();
+        QgsRectangle rect;
+        if (destCrs.isValid()) {
+            rect = QgsProcessingParameters::parameterAsExtent(
+                parameterDefinition("EXTENT"), extentValue, context, destCrs);
+        }
+        if (!rect.isNull() && rect.isFinite()) {
+            args << "-txe" << QString::number(rect.xMinimum(), 'g', 15)
+                 << QString::number(rect.xMaximum(), 'g', 15);
+            args << "-tye" << QString::number(rect.yMinimum(), 'g', 15)
+                 << QString::number(rect.yMaximum(), 'g', 15);
+            extentProvided = true;
+        } else {
+            // No usable target CRS: only a bare numeric extent is acceptable —
+            // refuse a malformed one instead of silently gridding everything.
+            const QStringList parts = extentValue.toString().split(",");
+            bool numeric = parts.size() == 4;
+            if (numeric) {
+                for (const QString &part : parts) {
+                    bool ok = false;
+                    part.trimmed().toDouble(&ok);
+                    if (!ok) { numeric = false; break; }
+                }
+            }
+            if (!numeric)
+                throw QgsProcessingException(
+                    QStringLiteral("EXTENT must be four numbers 'xmin,xmax,ymin,ymax' (got '%1')")
+                        .arg(extentValue.toString()));
             args << "-txe" << parts[0].trimmed() << parts[1].trimmed();
             args << "-tye" << parts[2].trimmed() << parts[3].trimmed();
             extentProvided = true;
@@ -84,13 +120,18 @@ QStringList GdalGridAlgorithm::buildArgs(const QVariantMap &parameters,
 
     if (parameters.contains("PIXEL_SIZE") && !parameters.value("PIXEL_SIZE").toString().isEmpty()) {
         double pixelSize = parameters.value("PIXEL_SIZE").toDouble();
-        if (pixelSize > 0) {
-            if (!extentProvided) {
-                throw QgsProcessingException(
-                    QObject::tr("PIXEL_SIZE requires EXTENT to be specified (-tr needs -txe/-tye)"));
-            }
-            args << "-tr" << QString::number(pixelSize, 'g', 15) << QString::number(pixelSize, 'g', 15);
+        if (!std::isfinite(pixelSize) || pixelSize <= 0.0) {
+            // gdal_grid's implicit raster size is an implementation default,
+            // not a user-declared analysis grid. Refuse it instead of writing
+            // a silently arbitrary-resolution product.
+            throw QgsProcessingException(
+                QObject::tr("PIXEL_SIZE must be a finite value greater than zero"));
         }
+        if (!extentProvided) {
+            throw QgsProcessingException(
+                QObject::tr("PIXEL_SIZE requires EXTENT to be specified (-tr needs -txe/-tye)"));
+        }
+        args << "-tr" << QString::number(pixelSize, 'g', 15) << QString::number(pixelSize, 'g', 15);
     }
 
     args << vectorLayerSource(parameters.value("INPUT"));

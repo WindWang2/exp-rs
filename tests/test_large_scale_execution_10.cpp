@@ -276,12 +276,34 @@ TEST_CASE( "Execution cache hit/miss/self-heal stays correct at thousands of ent
     // Keep the persistent artifact tier OUT of this test (F-B-13): with
     // SICNU_ARTIFACT_CACHE=1 the store would put 3000 junk objects into the
     // developer's real pool and evict entries there.
-    const bool hadPoolEnv = std::getenv( "SICNU_ARTIFACT_CACHE" ) != nullptr;
+    struct PoolEnvRestore
+    {
+        PoolEnvRestore()
+        {
+            const char *current = std::getenv( "SICNU_ARTIFACT_CACHE" );
+            hadValue = current != nullptr;
+            if ( current )
+                value = current;
 #if defined( _WIN32 )
-    _putenv_s( "SICNU_ARTIFACT_CACHE", "" ); // MSVC has no unsetenv
+            _putenv_s( "SICNU_ARTIFACT_CACHE", "" );
 #else
-    unsetenv( "SICNU_ARTIFACT_CACHE" );
+            unsetenv( "SICNU_ARTIFACT_CACHE" );
 #endif
+        }
+        ~PoolEnvRestore()
+        {
+            if ( hadValue )
+            {
+#if defined( _WIN32 )
+                _putenv_s( "SICNU_ARTIFACT_CACHE", value.c_str() );
+#else
+                setenv( "SICNU_ARTIFACT_CACHE", value.c_str(), 1 );
+#endif
+            }
+        }
+        bool hadValue = false;
+        std::string value;
+    } poolEnvRestore;
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     auto &cache = sicnu::data::ExecutionResultCache::instance();

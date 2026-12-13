@@ -43,7 +43,11 @@
 
 #include <utility>
 #ifdef Q_OS_UNIX
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 #ifdef Q_OS_WIN
 #include <filesystem>
@@ -181,12 +185,59 @@ inline bool openFileWithinWorkspace( QFile &file, const QString &path,
                                      const QString &workspaceRoot, QString *detail = nullptr )
 {
     file.setFileName( path );
+#ifdef Q_OS_UNIX
+    // A FIFO inside the workspace otherwise blocks in open() before fstat()
+    // can reject it. Open non-blocking first, prove that the live descriptor
+    // is a regular file, then drop O_NONBLOCK before exposing it through QFile.
+    const QByteArray encodedPath = QFile::encodeName( path );
+    int openFlags = O_RDONLY | O_NONBLOCK;
+#ifdef O_CLOEXEC
+    openFlags |= O_CLOEXEC;
+#endif
+    const int fd = ::open( encodedPath.constData(), openFlags );
+    if ( fd < 0 )
+    {
+        const int openError = errno;
+        if ( detail )
+            *detail = QString::fromLocal8Bit( std::strerror( openError ) );
+        return false;
+    }
+
+    struct stat openedStatus;
+    if ( ::fstat( fd, &openedStatus ) != 0 || !S_ISREG( openedStatus.st_mode ) )
+    {
+        ::close( fd );
+        if ( detail )
+            *detail = QStringLiteral( "Workspace artifact is not a regular file: %1" ).arg( path );
+        return false;
+    }
+
+    const int descriptorFlags = ::fcntl( fd, F_GETFL, 0 );
+    if ( descriptorFlags < 0 || ::fcntl( fd, F_SETFL, descriptorFlags & ~O_NONBLOCK ) < 0 )
+    {
+        const int flagsError = errno;
+        ::close( fd );
+        if ( detail )
+            *detail = QString::fromLocal8Bit( std::strerror( flagsError ) );
+        return false;
+    }
+
+    if ( !file.open( fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle ) )
+    {
+        // AutoCloseHandle transfers ownership as the QFile engine is created,
+        // including on this failure path; QFile releases the descriptor.
+        if ( detail )
+            *detail = file.errorString();
+        return false;
+    }
+#else
     if ( !file.open( QIODevice::ReadOnly ) )
     {
         if ( detail )
             *detail = file.errorString();
         return false;
     }
+#endif
 
     const QString root = canonicalWorkspaceRoot( workspaceRoot );
     QString resolved;

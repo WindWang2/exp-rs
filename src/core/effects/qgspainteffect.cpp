@@ -304,6 +304,7 @@ QgsEffectPainter::~QgsEffectPainter()
 {
   Q_ASSERT( mEffect );
 
-  mEffect->end( mRenderContext );
+  if ( mEffect )
+    mEffect->end( mRenderContext );
   mPainter->restore();
 }

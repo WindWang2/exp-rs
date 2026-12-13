@@ -178,7 +178,7 @@ TEST_CASE( "rs:terrain_solar derives latitude from a projected CRS via WGS84",
     CHECK( run.json["daylightSamples"].asUInt64() == 17 ); // RED on master: 19
     CHECK( run.json["latitudeSource"].asString() == "raster_crs" );
     // Signed-centre truth ≈ 45.00°N (the abs() bug reported ≈ 45.26°).
-    CHECK( run.json["latitude"].asDouble() == Catch::Approx( 45.00 ).epsilon( 0.02 ) );
+    CHECK( run.json["latitude"].asDouble() == Catch::Approx( 45.005 ).margin( 0.05 ) );
 }
 
 TEST_CASE( "rs:terrain_solar fails closed without latitude and without CRS",

@@ -6,6 +6,7 @@
 // before any builder exists.
 #include <catch2/catch_test_macros.hpp>
 
+#include <QByteArray>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -115,6 +116,13 @@ TEST_CASE( "capsule digest is stable under key insertion order", "[capsule][dige
     const QString digestB = capsuleDigest( capsuleDigestBody( minimalPayloadReordered() ) );
     REQUIRE( !digestA.isEmpty() );
     CHECK( digestA == digestB );
+    // Pin the RFC 8785 bytes behind that equality: QJsonObject itself sorts
+    // keys, so A==B alone cannot distinguish canonicalization from the two
+    // fixtures simply being the same in-memory object. This golden digest is
+    // SHA-256 over the exact sorted compact JSON of minimalPayload() with
+    // the digest section removed.
+    CHECK( digestA == QStringLiteral(
+               "e6d1560f96921bb71fcb6133463507af530895def4c4007eada283d41af70ab1" ) );
 }
 
 TEST_CASE( "capsule digest changes when recorded content changes", "[capsule][digest]" )
@@ -163,6 +171,19 @@ TEST_CASE( "canonical bytes are identical for semantically identical documents",
     REQUIRE( a.has_value() );
     REQUIRE( b.has_value() );
     CHECK( a->canonicalBytes() == b->canonicalBytes() );
+    // Equality of the two QJsonObject-backed fixtures is still weak on its
+    // own: QJsonObject already sorts keys in memory. Pin the actual wire
+    // bytes, including sorted key order, compact separators, and the digest
+    // object placed by finalize().
+    const QByteArray expectedCanonical = QByteArrayLiteral(
+        "{\"capabilities\":[],\"capsule_id\":\"capsule-run-1\","
+        "\"created_utc\":\"2026-09-21T00:00:00Z\","
+        "\"digest\":{\"algorithm\":\"sha256-canonical-json\","
+        "\"value\":\"e6d1560f96921bb71fcb6133463507af530895def4c4007eada283d41af70ab1\"},"
+        "\"environment\":{},\"evidence\":{},\"goal\":{\"experiment_id\":\"exp-1\"},"
+        "\"inputs\":[],\"outputs\":[],\"parameters\":{},\"plan\":{},\"provenance\":{},"
+        "\"schema\":{\"id\":\"sicnu.capsule\",\"version\":1},\"software\":{}}" );
+    CHECK( a->canonicalBytes() == expectedCanonical );
     CHECK( a->root().value( QStringLiteral( "digest" ) ).toObject()
                .value( QStringLiteral( "value" ) ).toString()
            == b->root().value( QStringLiteral( "digest" ) ).toObject()
@@ -962,6 +983,7 @@ TEST_CASE( "export refuses a document whose self digest does not verify",
     QTemporaryDir dir;
     auto refused = CapsuleIO::exportCapsule( forged, dir.filePath( QStringLiteral( "c.json" ) ) );
     REQUIRE( !refused.has_value() );
+    REQUIRE( !refused.diagnostics().isEmpty() );
     CHECK( refused.diagnostics().first().code == QLatin1String( "capsule.digest-mismatch" ) );
 }
 

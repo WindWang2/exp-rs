@@ -206,7 +206,7 @@ void QgsOgrSourceSelect::deleteConnection()
     settings.remove( key + "/password" );
     settings.remove( key + "/port" );
     settings.remove( key + "/save" );
-    settings.remove( key + "/autchcfg" );
+    settings.remove( key + "/configid" );
     settings.remove( key );
     cmbConnections->removeItem( cmbConnections->currentIndex() ); // populateConnectionList();
     setConnectionListPosition();

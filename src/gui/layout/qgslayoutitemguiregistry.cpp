@@ -119,7 +119,13 @@ bool QgsLayoutItemGuiRegistry::addItemGroup( const QgsLayoutItemGuiGroup &group 
 
 const QgsLayoutItemGuiGroup &QgsLayoutItemGuiRegistry::itemGroup( const QString &id )
 {
-  return mItemGroups[id];
+  auto it = mItemGroups.constFind( id );
+  if ( it == mItemGroups.constEnd() )
+  {
+    static const QgsLayoutItemGuiGroup sEmptyGroup;
+    return sEmptyGroup;
+  }
+  return it.value();
 }
 
 bool QgsLayoutItemGuiRegistry::removeItemGroup( const QString &id )

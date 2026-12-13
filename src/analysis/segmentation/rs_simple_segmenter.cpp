@@ -161,6 +161,9 @@ RsSegmentMap RsSimpleSegmenter::segmentMultiBand( const float *const *bandData,
         }
         else
         {
+            // Per-band canonical relabel table (see below): pair → dense id.
+            std::unordered_map<uint64_t, int> canonicalIds;
+            int nextCanonicalId = 1;
             for ( size_t i = 0; i < n; ++i )
             {
                 if ( compositeQuantized[i] == 0 || bandData[b][i] == nodata || !std::isfinite( bandData[b][i] ) || curQuant[i] == 0 )
@@ -169,13 +172,28 @@ RsSegmentMap RsSimpleSegmenter::segmentMultiBand( const float *const *bandData,
                 }
                 else
                 {
-                    uint64_t h = static_cast<uint32_t>( compositeQuantized[i] );
-                    // 64-bit hash combiner (SplitMix / Boost hash_combine)
-                    h ^= static_cast<uint32_t>( curQuant[i] ) + 0x9e3779b97f4a7c15ULL + ( h << 6 ) + ( h >> 2 );
-                    int combined = static_cast<int>( h & 0x7FFFFFFF );
-                    if ( combined == 0 )
-                        combined = 1;
-                    compositeQuantized[i] = combined;
+                    // Collision-free canonical relabeling: the previous
+                    // composite value is already a dense per-distinct-
+                    // combination id, so the pair (previousId, currentBin)
+                    // identifies the extended spectral combination exactly.
+                    // Fresh sequential ids per distinct pair preserve the
+                    // equality classes precisely — the former 31-bit hash
+                    // combiner collided spectrally distinct combinations
+                    // into one synthetic bin, fusing them into a single
+                    // connected region.
+                    const uint64_t key = ( static_cast<uint64_t>( static_cast<uint32_t>( compositeQuantized[i] ) ) << 32 )
+                                         | static_cast<uint32_t>( curQuant[i] );
+                    const auto it = canonicalIds.find( key );
+                    if ( it != canonicalIds.end() )
+                    {
+                        compositeQuantized[i] = it->second;
+                    }
+                    else
+                    {
+                        canonicalIds.emplace( key, nextCanonicalId );
+                        compositeQuantized[i] = nextCanonicalId;
+                        ++nextCanonicalId;
+                    }
                 }
             }
         }
@@ -347,9 +365,23 @@ QVector<int> RsSimpleSegmenter::quantize( const float *data, size_t n, int bins,
     for ( size_t i = 0; i < n; ++i )
     {
         if ( isVoid( data[i] ) )
+        {
             result[i] = 0; // nodata / non-finite bin
-        else
-            result[i] = 1 + static_cast<int>( ( data[i] - vmin ) * scale );
+            continue;
+        }
+        // Clamp into [1, bins]: at v == vmax the product is mathematically
+        // bins-1, but float rounding of scale and of the multiply can carry
+        // it slightly past an integer boundary — with large bin counts the
+        // accumulated relative error (~bins·1e-7) reaches a full bin and the
+        // truncation yields a phantom (bins+1)-th bin, and a (vmax-vmin)
+        // overflow to inf makes the whole product NaN/UB. The valid-bin
+        // contract is 1..bins with 0 reserved for void pixels.
+        int bin = 1 + static_cast<int>( ( data[i] - vmin ) * scale );
+        if ( bin < 1 )
+            bin = 1;
+        else if ( bin > bins )
+            bin = bins;
+        result[i] = bin;
     }
     return result;
 }

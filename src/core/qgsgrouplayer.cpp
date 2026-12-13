@@ -391,7 +391,7 @@ QString QgsGroupLayerDataProvider::name() const
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
-  return u"annotation"_s;
+  return u"group"_s;
 }
 
 QString QgsGroupLayerDataProvider::description() const

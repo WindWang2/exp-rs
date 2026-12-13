@@ -157,7 +157,9 @@ class CORE_EXPORT QgsFeedback : public QObject
     std::atomic<bool> mCanceled{false};
 
     std::atomic<double> mProgress{0.0};
-    unsigned long long mProcessedCount = 0;
+    // written from worker threads and read from the main thread, exactly
+    // like mProgress — a plain 64-bit value can be torn on 32-bit platforms
+    std::atomic<unsigned long long> mProcessedCount{0};
 };
 
 

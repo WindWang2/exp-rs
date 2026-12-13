@@ -342,17 +342,10 @@ bool WorkflowCheckpointManager::archiveCompletedRun( const QString &checkpointPa
 namespace
 {
 
-/// True for the states recoverInterruptedRuns reconciles and resubmits.
-/// Only these states make a checkpoint a duplicate-execution hazard worth
-/// electing against its lineage; a terminal checkpoint (e.g. the Canceled
-/// ghost a NORMAL resume swap leaves behind) is inert for recovery and must
-/// stay standalone so it is never quarantined by its original's election.
-bool isRecoveryCandidateState( const std::string &state )
-{
-  return state == "Running" || state == "Planning" || state == "WaitingResource"
-         || state == "Cancelling";
-}
-
+/// Election is about duplicate RESUMABILITY, not only automatic recovery:
+/// even a terminal resume ghost can be manually resumed while its original
+/// still names the same remaining work, so a declared lineage must group
+/// regardless of the ghost payload's state.
 /// Election group of one checkpoint file (Track 13, DECISIONS D5). The group
 /// decides which files may represent the SAME run lineage and therefore which
 /// of them a crash could have left duplicated.
@@ -395,14 +388,11 @@ QString electionGroupFor( const QString &filePath, const QString &legacyGroup, b
   const std::string runId = root["runId"].asString();
   if ( !isValidRunId( runId ) )
     return legacyGroup;
-  const std::string state =
-      root.isMember( "state" ) && root["state"].isString() ? root["state"].asString() : "";
   const bool declaredResume = root.isMember( "resumeOf" ) && root["resumeOf"].isString()
                               && !root["resumeOf"].asString().empty();
-  // A non-recovery-candidate payload cannot be resurrected, so it never needs
-  // an election at all — it groups under its own identity.
-  if ( !state.empty() && !isRecoveryCandidateState( state ) )
-    return QString::fromStdString( runId );
+  // Declared lineage wins even when the ghost is terminal: Failed/Canceled
+  // checkpoints remain manually resumable, so keeping one outside its
+  // original's election would preserve two resumable handles for one lineage.
   if ( declaredResume )
   {
     const std::string resumeOf = root["resumeOf"].asString();

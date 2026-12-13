@@ -601,6 +601,11 @@ RevalidationResult RemoteSourceValidator::revalidate( const RemoteValidatorOptio
     result.decidedBy = "no_comparable_validator";
   }
 
+  // A decisive round supersedes the previous offline/http_error text;
+  // otherwise a Fresh identity would keep reporting the last failure.
+  if ( result.outcome != RevalidationOutcome::Inconclusive )
+    mIdentity.lastError.clear();
+
   // Truthful states: a proven change is Stale (new metadata captured), a
   // proven match is Fresh, and an inconclusive round proves nothing.
   switch ( result.outcome )
@@ -615,8 +620,12 @@ RevalidationResult RemoteSourceValidator::revalidate( const RemoteValidatorOptio
 RemoteSourceValidator RemoteSourceValidator::refresh( const RemoteValidatorOptions &options )
 {
   // Re-arms through probe(): a fresh capture replaces the whole identity.
-  // mRequestUrl (the canonical form) survives via the probe URL itself.
-  const std::string requestUrl = mRequestUrl.empty() ? mIdentity.url : mRequestUrl;
+  // mIdentity.url is the REDACTED display form and must never be put on the
+  // wire. A validator without its canonical request URL cannot refresh.
+  if ( mRequestUrl.empty() )
+    throw GeoError( ErrorCode::InvalidArgument,
+                    "RemoteSourceValidator::refresh: no live request URL; re-probe with the canonical URL" );
+  const std::string requestUrl = mRequestUrl;
   const ResourceUri uri = ResourceUri::parse( requestUrl );
   const std::string target =
     uri.kind == ResourceKind::RemoteHttp ? uri.canonical() : uri.remoteUrl();

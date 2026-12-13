@@ -52,6 +52,8 @@ class WorkspaceGovernanceModel : public QAbstractTableModel
 
     /// Entity id (assetId/resultId/...) of a row, empty when out of range.
     QString entityId( int row ) const;
+    /// Entity family of a row: asset, result, run, dataset (empty when unknown).
+    QString entityKind( int row ) const;
 
   private:
     void resetQuery();

@@ -17,6 +17,9 @@
 
 #include <json/json.h>
 
+#include <cstdint>
+#include <limits>
+
 namespace sicnu::operators::io
 {
 
@@ -392,7 +395,11 @@ Json::Value IoCachePrefetchOperator::run( const Json::Value &params, RSOperatorC
     // throws a raw jsoncpp LogicError on a string/negative/real value; the
     // shared helper type-checks first and refuses with a typed error.
     options.maxBytes = getUInt64( params, "maxBytes", 0 );
-    options.chunkWindow = static_cast<std::size_t>( getInt( params, "chunkWindow", 64 ) );
+    const std::uint64_t chunkWindow = getUInt64( params, "chunkWindow", 64 );
+    if ( chunkWindow > static_cast<std::uint64_t>( std::numeric_limits<std::size_t>::max() ) )
+      throw RSOperatorError( ErrorCode::InvalidParameter,
+                             "Parameter 'chunkWindow' is out of range" );
+    options.chunkWindow = static_cast<std::size_t>( chunkWindow );
     options.mirrorDirectory = getString( params, "mirrorDirectory", "" );
 
     const sicnu::geo::PrefetchReport report = sicnu::geo::prefetchChunks( plan, options, cancel );

@@ -66,25 +66,28 @@ QgsVectorLayerRenderer::QgsVectorLayerRenderer( QgsVectorLayer *layer, QgsRender
   std::unique_ptr< QgsFeatureRenderer > mainRenderer( layer->renderer() ? layer->renderer()->clone() : nullptr );
 
   QgsVectorLayerSelectionProperties *selectionProperties = qobject_cast< QgsVectorLayerSelectionProperties * >( layer->selectionProperties() );
-  switch ( selectionProperties->selectionRenderingMode() )
+  if ( selectionProperties )
   {
-    case Qgis::SelectionRenderingMode::Default:
-      break;
-
-    case Qgis::SelectionRenderingMode::CustomColor:
+    switch ( selectionProperties->selectionRenderingMode() )
     {
-      // overwrite default selection color if layer has a specific selection color set
-      const QColor layerSelectionColor = selectionProperties->selectionColor();
-      if ( layerSelectionColor.isValid() )
-        context.setSelectionColor( layerSelectionColor );
-      break;
-    }
+      case Qgis::SelectionRenderingMode::Default:
+        break;
 
-    case Qgis::SelectionRenderingMode::CustomSymbol:
-    {
-      if ( QgsSymbol *selectionSymbol = qobject_cast< QgsVectorLayerSelectionProperties * >( layer->selectionProperties() )->selectionSymbol() )
-        mSelectionSymbol.reset( selectionSymbol->clone() );
-      break;
+      case Qgis::SelectionRenderingMode::CustomColor:
+      {
+        // overwrite default selection color if layer has a specific selection color set
+        const QColor layerSelectionColor = selectionProperties->selectionColor();
+        if ( layerSelectionColor.isValid() )
+          context.setSelectionColor( layerSelectionColor );
+        break;
+      }
+
+      case Qgis::SelectionRenderingMode::CustomSymbol:
+      {
+        if ( QgsSymbol *selectionSymbol = selectionProperties->selectionSymbol() )
+          mSelectionSymbol.reset( selectionSymbol->clone() );
+        break;
+      }
     }
   }
 
@@ -726,7 +729,6 @@ void QgsVectorLayerRenderer::drawRendererLevels( QgsFeatureRenderer *renderer, Q
   {
     if ( context.renderingStopped() )
     {
-      qDebug( "rendering stop!" );
       stopRenderer( renderer, selRenderer );
       return;
     }

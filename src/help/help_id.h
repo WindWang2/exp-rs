@@ -96,8 +96,8 @@ std::optional<HelpKind> helpKindFromName( const QString &name );
 class HelpId
 {
   public:
-    /// True when @p id matches the grammar: 3+ dot-separated segments, each
-    /// [a-z0-9_]+, first segment a known kind name. Parameter ids additionally
+    /// True when @p id matches the grammar: 2+ dot-separated segments, each
+    /// [A-Za-z0-9_]+, first segment a known kind name. Parameter ids additionally
     /// carry the operator id with ':' replaced by '_'.
     static bool isValid( const QString &id );
 

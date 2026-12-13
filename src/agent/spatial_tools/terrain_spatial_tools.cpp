@@ -200,8 +200,6 @@ SpatialToolResult TerrainProfileTool::execute( const Json::Value &input )
             continue;
         if ( hasNodata && ( z == static_cast<float>( nodataD ) || std::isnan( z ) ) )
             continue;
-        const double mapX = gt[0] + ( fx + 0.5 ) * gt[1] + ( fy + 0.5 ) * gt[2];
-        const double mapY = gt[3] + ( fx + 0.5 ) * gt[4] + ( fy + 0.5 ) * gt[5];
         const double dist = std::hypot( ( fx - x0 ) * cellX, ( fy - y0 ) * cellY );
         Json::Value s( Json::objectValue );
         s["col"] = cx;

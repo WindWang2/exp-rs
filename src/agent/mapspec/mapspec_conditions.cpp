@@ -486,8 +486,8 @@ bool evaluateAst( const ConditionAst &node, const Json::Value &context, std::str
   {
     case ConditionAst::Op::And:
     {
-      // Issue #804: both operands are evaluated even when the first decides
-      // the result, but only DECISION-RELEVANT errors fail the condition —
+      // Issue #804: a clean deciding left operand short-circuits the boolean
+      // result, while errors in any operand that is evaluated remain fatal —
       // a clean false on the left decides the conjunction no matter what the
       // right operand would have reported. Evaluating every error as fatal
       // (the first #804 fix) regressed the only presence-guard idiom the

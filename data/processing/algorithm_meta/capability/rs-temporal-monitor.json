@@ -33,8 +33,18 @@
     [
       {
         "code" : "INVALID_PARAMETER",
-        "remedy" : "\u8865\u5168 window/threshold \u76d1\u6d4b\u53c2\u6570",
-        "when" : "\u76d1\u6d4b\u7a97\u53e3\u6216\u9608\u503c\u914d\u7f6e\u7f3a\u5931"
+        "remedy" : "method \u4f7f\u7528 cusum/ewma/seasonal_mk\uff1bEWMA lambda \u4fdd\u6301 (0,1]",
+        "when" : "method \u975e\u6cd5\uff0c\u6216 EWMA lambda \u4e0d\u5728 (0,1]"
+      },
+      {
+        "code" : "NOT_SUPPORTED",
+        "remedy" : "\u51cf\u5c11\u671f\u6b21\u6216 tile_size\uff0c\u6216\u5728\u786e\u77e5\u5185\u5b58\u9884\u7b97\u65f6\u63d0\u9ad8 max_pairwork",
+        "when" : "seasonal_mk \u7684 scenes\u00b2\u00d7tilePixels \u8d85\u8fc7 max_pairwork"
+      },
+      {
+        "code" : "NOT_SUPPORTED",
+        "remedy" : "\u8865\u5145\u65f6\u5e8f\u671f\u6b21\uff0c\u6216\u628a min_observations \u964d\u5230\u6570\u636e\u53ef\u652f\u6301\u7684\u8303\u56f4\uff08\u5b9e\u73b0\u4e0b\u9650\u4e3a 3\uff09",
+        "when" : "\u8f93\u5165\u671f\u6570\u5c11\u4e8e max(3, min_observations)"
       }
     ],
     "family" : "temporal",

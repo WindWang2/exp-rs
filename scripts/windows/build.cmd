@@ -35,6 +35,14 @@ for %%I in ("%SELF%") do set "SELF_DIR=%%~dpI"
 
 set "SICNU_BUILD_CAP=2"
 if not "%SICNU_BUILD_JOBS_CAP%"=="" set "SICNU_BUILD_CAP=%SICNU_BUILD_JOBS_CAP%"
+echo %SICNU_BUILD_CAP%| findstr /r "^[0-9][0-9]*$" >nul || (
+  echo build.cmd: invalid SICNU_BUILD_JOBS_CAP=%SICNU_BUILD_CAP% - using 2 1>&2
+  set "SICNU_BUILD_CAP=2"
+)
+if "%SICNU_BUILD_CAP%"=="0" (
+  echo build.cmd: invalid SICNU_BUILD_JOBS_CAP=0 - using 2 1>&2
+  set "SICNU_BUILD_CAP=2"
+)
 
 rem Resolve repo root from this script's location (spaces-safe).
 set "SCRIPT_DIR=%~dp0"
@@ -190,10 +198,14 @@ echo doctor: see [missing] rows above 1>&2
 exit /b 1
 
 :cache_line
+set "CV="
 for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$m=Select-String -Path '%BDIR%\CMakeCache.txt' -Pattern '^%~1:[A-Z]*=(.*)$' | Select-Object -Last 1; if($m){$m.Matches[0].Groups[1].Value}"`) do set "CV=%%V"
-if not "%CV%"=="" (
-  if exist "%CV%\*" (echo   [ok] %~1 = %CV%) else (if exist "%CV%" (echo   [ok] %~1 = %CV%) else (echo   [missing] %~1 = %CV% & set "MISSING=1"))
+if "%CV%"=="" (
+  echo   [missing] %~1
+  set "MISSING=1"
+  exit /b 0
 )
+if exist "%CV%\*" (echo   [ok] %~1 = %CV%) else (if exist "%CV%" (echo   [ok] %~1 = %CV%) else (echo   [missing] %~1 = %CV% & set "MISSING=1"))
 exit /b 0
 
 rem ---------------------------------------------------------------------------
@@ -216,12 +228,19 @@ rem ---------------------------------------------------------------------------
 shift
 set "BDIR=%BUILD_DIR_DEFAULT%"
 set "XJOBS="
+set "TARGETS="
 :build_args
 if "%~1"=="--build-dir" (set "BDIR=%~2" & shift & shift & goto :build_args)
 if "%~1"=="--jobs" (set "XJOBS=%~2" & shift & shift & goto :build_args)
+:build_targets
+if "%~1"=="" goto :build_targets_done
+set "TARGETS=%TARGETS% "%~1""
+shift
+goto :build_targets
+:build_targets_done
 call :resolve_jobs "%XJOBS%" || exit /b 2
 set "BUILDCMD=cmake --build "%BDIR%" --parallel %JOBS%"
-if not "%~1"=="" set "BUILDCMD=%BUILDCMD% -- %*"
+if not "%TARGETS%"=="" set "BUILDCMD=%BUILDCMD% --%TARGETS%"
 rem Delegate through a subshell so the command line with targets and spaces
 rem reaches cmake as one argument list.
 call :run_logged build %BUILDCMD%
@@ -332,6 +351,12 @@ exit /b 0
 
 rem ---------------------------------------------------------------------------
 :main
+rem Hermetic maintenance/selftest modes must never probe or mutate the compiler
+rem environment. Dispatch them before _env.cmd/vcvars so they remain usable on
+rem machines with no MSVC toolchain at all.
+if "%~1"=="--print-jobs" goto :mode_print_jobs
+if "%~1"=="--echo-args" goto :mode_echo_args
+if "%~1"=="selftest" goto :cmd_selftest
 call "%~dp0_env.cmd"
 rem MSVC builds need the developer environment (rc.exe, INCLUDE, LIB) before any
 rem configure/build - the same step the landed setup.cmd performs. The guard
@@ -341,9 +366,6 @@ if defined SICNU_VCVARS if not defined SICNU_VCVARS_LOADED (
   if errorlevel 1 (echo build.cmd: vcvars64.bat failed: %SICNU_VCVARS% 1>&2 & exit /b 1)
   set "SICNU_VCVARS_LOADED=1"
 )
-if "%~1"=="--print-jobs" goto :mode_print_jobs
-if "%~1"=="--echo-args" goto :mode_echo_args
-if "%~1"=="selftest" goto :cmd_selftest
 if "%~1"=="doctor" goto :cmd_doctor
 if "%~1"=="configure" goto :cmd_configure
 if "%~1"=="build" goto :cmd_build

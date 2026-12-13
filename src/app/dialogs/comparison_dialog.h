@@ -2,7 +2,6 @@
 #pragma once
 
 #include <QDialog>
-#include <QLabel>
 
 class ComparisonWidget;
 class QComboBox;
@@ -48,8 +47,6 @@ private:
     // result delivered via the finished signal (SwipeMapTool pattern).
     QgsMapRendererParallelJob *m_leftJob = nullptr;
     QgsMapRendererParallelJob *m_rightJob = nullptr;
-    QLabel *m_leftPreview = nullptr;
-    QLabel *m_rightPreview = nullptr;
 
     // Deletion tripwires for the BORROWED project layers baked into the
     // preview jobs' QgsMapSettings (#1389 follow-up): the dialog is modal,

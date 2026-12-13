@@ -8,6 +8,7 @@
 #include "processing/algorithms/resampler.h"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -123,9 +124,14 @@ TEST_CASE("test_resampler - NoData neighbourhood renormalizes over valid weights
     REQUIRE_THAT(mixed, WithinAbs(62.0 / 3.0, 1e-6));
     REQUIRE(mixed != kNoData);
 
-    // Three holes leave only 0.25 of the weight -> forced NoData output
-    // (a 50% valid share is not "below 50%", so two holes still renormalize).
+    // Exactly half valid weight is still at the threshold: two holes leave
+    // values 18 and 23 with equal weights, renormalized to mean 20.5.
     grid[static_cast<size_t>(3) * 10 + 1] = static_cast<float>(kNoData);
+    const double halfValid = Resampler::interpolate(grid.data(), 10, 10, 1.5, 2.5,
+                                                    ResampleMethod::Bilinear, kNoData);
+    REQUIRE_THAT(halfValid, WithinAbs(20.5, 1e-12));
+
+    // Three holes leave only 0.25 of the weight -> forced NoData output.
     grid[static_cast<size_t>(3) * 10 + 2] = static_cast<float>(kNoData);
     const double starved = Resampler::interpolate(grid.data(), 10, 10, 1.5, 2.5,
                                                   ResampleMethod::Bilinear, kNoData);

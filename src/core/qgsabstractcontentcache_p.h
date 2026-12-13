@@ -163,6 +163,11 @@ template<class T> QByteArray QgsAbstractContentCache<T>::getContent( const QStri
     if ( reply->error() != QNetworkReply::NoError )
     {
       QgsMessageLog::logMessage( tr( "%3 request failed [error: %1 - url: %2]" ).arg( reply->errorString(), path, mTypeString ), mTypeString );
+      // The fetch is over, so the path must leave mPendingRemoteUrls —
+      // otherwise every later non-blocking request returns the fetching
+      // placeholder forever without ever starting a new task.
+      QMetaObject::
+        invokeMethod( const_cast< QgsAbstractContentCacheBase * >( qobject_cast< const QgsAbstractContentCacheBase * >( this ) ), "onRemoteContentFetched", Qt::QueuedConnection, Q_ARG( QString, path ), Q_ARG( bool, false ) );
       return;
     }
 

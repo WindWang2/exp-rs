@@ -296,8 +296,9 @@ TEST_CASE( "B13: kill -9 at random points of group publish never leaves a mixed 
     CHECK( readText( tfw ) == m );
   }
   // Leftover staging from killed writers is reclaimable garbage, never a
-  // published member; record how often the kill landed inside a publish.
-  WARN( "kill landed inside an uncommitted/committed publish window " << pendingObserved << "/40 times" );
+  // published member. The fixed kill schedule must hit the publish window at
+  // least once; otherwise the consistency assertions above never executed.
+  REQUIRE( pendingObserved > 0 );
 }
 #endif
 
@@ -969,6 +970,27 @@ extern "C" int getaddrinfo( const char *node, const char *service, const struct 
 {
   using Fn = int ( * )( const char *, const char *, const struct addrinfo *, struct addrinfo ** );
   static Fn real = reinterpret_cast<Fn>( dlsym( RTLD_NEXT, "getaddrinfo" ) );
+  static thread_local bool resolvingReal = false;
+
+  // Never chain into a null or self-resolved symbol. The self-check is not
+  // theoretical: an interposing executable object can be what RTLD_NEXT finds
+  // on unusual link layouts, and blindly recursing here would turn one DNS
+  // query into stack exhaustion. EAI_SYSTEM is a lawful resolver failure for
+  // the test oracle (and far safer than dereferencing null).
+  if ( !real || real == &getaddrinfo || resolvingReal )
+  {
+    if ( res )
+      *res = nullptr;
+    return EAI_SYSTEM;
+  }
+
+  struct ResolutionGuard
+  {
+    bool &active;
+    ResolutionGuard() : active( resolvingReal ) { active = true; }
+    ~ResolutionGuard() { active = false; }
+  } guard;
+
   if ( node && g_rebindActive.load() && std::strcmp( node, kRebindHost ) == 0 )
   {
     const int n = g_rebindCalls.fetch_add( 1 );
@@ -1176,6 +1198,13 @@ TEST_CASE( "R4-03: the engaged policy covers httpFetch, identity, /vsicurl/ and 
   using sicnu::geo::RangeCacheConfig;
   using sicnu::geo::RemoteRangeCache;
   RemoteRangeCache::uninstall();
+  struct NetworkPolicyGuard
+  {
+    ~NetworkPolicyGuard()
+    {
+      sicnu::geo::network_policy::disengageProcessPrivateNetworkBlocking();
+    }
+  } networkPolicyGuard;
   sicnu::geo::network_policy::engageProcessPrivateNetworkBlocking();
   testsupport::HttpRangeServer server( std::vector<unsigned char>( 4096, 0x72 ) );
   server.setEtag( "\"r15b-r403-engaged\"" );

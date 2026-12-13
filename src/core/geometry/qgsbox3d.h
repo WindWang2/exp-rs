@@ -143,9 +143,9 @@ class CORE_EXPORT QgsBox3D
       ( a1 == Py_None || PyFloat_AsDouble( a1 ) != -1.0 || !PyErr_Occurred() ) &&
       ( a2 == Py_None || PyFloat_AsDouble( a2 ) != -1.0 || !PyErr_Occurred() ) &&
       ( a3 == Py_None || PyFloat_AsDouble( a3 ) != -1.0 || !PyErr_Occurred() ) &&
-      ( a4 == Py_None || PyFloat_AsDouble( a3 ) != -1.0 || !PyErr_Occurred() ) &&
-      ( a5 == Py_None || PyFloat_AsDouble( a3 ) != -1.0 || !PyErr_Occurred() ) &&
-      ( a6 == Py_None || PyFloat_AsDouble( a3 ) != -1.0 || !PyErr_Occurred() ) )
+      ( a4 == Py_None || PyFloat_AsDouble( a4 ) != -1.0 || !PyErr_Occurred() ) &&
+      ( a5 == Py_None || PyFloat_AsDouble( a5 ) != -1.0 || !PyErr_Occurred() ) &&
+      ( a6 == Py_None || PyFloat_AsDouble( a6 ) != -1.0 || !PyErr_Occurred() ) )
     {
       double x1 = a0 == Py_None ? std::numeric_limits<double>::quiet_NaN() : PyFloat_AsDouble( a0 );
       double y1 = a1 == Py_None ? std::numeric_limits<double>::quiet_NaN() : PyFloat_AsDouble( a1 );

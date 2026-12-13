@@ -550,7 +550,15 @@ void QgsStyleManagerDialog::setCurrentStyle( QgsStyle *style )
     {
       mImportAction = new QAction( tr( "Import Item(s)…" ), this );
       mImportAction->setIcon( QIcon( QgsApplication::iconPath( "mActionFileOpen.svg" ) ) );
-      mShareMenu->insertAction( mShareMenu->actions().at( mShareMenu->actions().indexOf( mExportAction ) + 1 ), mImportAction );
+      // if mExportAction is missing or the last action of the menu there is no
+      // following action to insert before -- passing nullptr appends instead of
+      // indexing actions() out of bounds
+      QAction *insertBefore = nullptr;
+      const QList<QAction *> shareActions = mShareMenu->actions();
+      const int exportActionIndex = shareActions.indexOf( mExportAction );
+      if ( exportActionIndex >= 0 && exportActionIndex + 1 < shareActions.size() )
+        insertBefore = shareActions.at( exportActionIndex + 1 );
+      mShareMenu->insertAction( insertBefore, mImportAction );
       connect( mImportAction, &QAction::triggered, this, &QgsStyleManagerDialog::importItems );
     }
 
@@ -1765,6 +1773,12 @@ bool QgsStyleManagerDialog::editColorRamp()
     return false;
 
   std::unique_ptr<QgsColorRamp> ramp( mStyle->colorRamp( name ) );
+  if ( !ramp )
+  {
+    // the ramp may have been deleted in the meantime or the style database
+    // may have failed to return it
+    return false;
+  }
 
   if ( ramp->type() == QgsGradientColorRamp::typeString() )
   {
@@ -1845,7 +1859,10 @@ bool QgsStyleManagerDialog::editColorRamp()
   }
   else
   {
-    Q_ASSERT( false && "invalid ramp type" );
+    // unknown ramp type -- in release builds Q_ASSERT is compiled out and the
+    // unedited ramp would be silently re-added as if the edit succeeded
+    QgsDebugError( u"invalid ramp type: %1"_s.arg( ramp->type() ) );
+    return false;
   }
 
   mStyle->addColorRamp( name, ramp.release(), true );

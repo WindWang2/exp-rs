@@ -213,6 +213,22 @@ QString WorkspaceGovernanceModel::entityId( int row ) const
     return QString();
 }
 
+QString WorkspaceGovernanceModel::entityKind( int row ) const
+{
+    if ( row < 0 || row >= m_rows.size() )
+        return QString();
+    const QVariantMap &rowMap = m_rows.at( row );
+    if ( !rowMap.value( QStringLiteral( "asset_id" ) ).toString().isEmpty() )
+        return QStringLiteral( "asset" );
+    if ( !rowMap.value( QStringLiteral( "result_id" ) ).toString().isEmpty() )
+        return QStringLiteral( "result" );
+    if ( !rowMap.value( QStringLiteral( "run_id" ) ).toString().isEmpty() )
+        return QStringLiteral( "run" );
+    if ( !rowMap.value( QStringLiteral( "dataset_id" ) ).toString().isEmpty() )
+        return QStringLiteral( "dataset" );
+    return QString();
+}
+
 // ---------------------------------------------------------------------------
 // WorkspaceBrowserPanel
 // ---------------------------------------------------------------------------
@@ -295,7 +311,8 @@ WorkspaceBrowserPanel::WorkspaceBrowserPanel( QWidget *parent )
     m_refreshCoalescer->setInterval( 300 );
     connect( m_refreshCoalescer, &QTimer::timeout, this, &WorkspaceBrowserPanel::refresh );
 
-    connect( m_search, &QLineEdit::textChanged, this, &WorkspaceBrowserPanel::refresh );
+    connect( m_search, &QLineEdit::textChanged, m_refreshCoalescer,
+             qOverload<>( &QTimer::start ) );
     connect( m_entitySet, &QComboBox::currentIndexChanged, this, &WorkspaceBrowserPanel::refresh );
     connect( m_kind, &QComboBox::currentIndexChanged, this, &WorkspaceBrowserPanel::refresh );
     connect( m_state, &QComboBox::currentIndexChanged, this, &WorkspaceBrowserPanel::refresh );
@@ -313,11 +330,35 @@ WorkspaceBrowserPanel::WorkspaceBrowserPanel( QWidget *parent )
         if ( !m_service || !index.isValid() )
             return;
         const QString id = m_model->entityId( index.row() );
+        const QString kind = m_model->entityKind( index.row() );
         if ( id.isEmpty() )
             return;
-        const std::optional<GovernedAsset> asset = m_service->store().assetById( id );
-        if ( asset && !asset->canonicalSource.isEmpty() )
-            emit openPathRequested( asset->canonicalSource );
+        if ( kind == QLatin1String( "asset" ) )
+        {
+            const std::optional<GovernedAsset> asset = m_service->store().assetById( id );
+            if ( asset && !asset->canonicalSource.isEmpty() )
+                emit openPathRequested( asset->canonicalSource );
+            return;
+        }
+        if ( kind == QLatin1String( "result" ) )
+        {
+            const std::optional<ResultRecord> result = m_service->store().resultById( id );
+            if ( !result )
+                return;
+            QString artifactPath;
+            for ( const ResultArtifact &artifact : result->artifacts )
+            {
+                if ( artifact.role == QLatin1String( "primary" ) && !artifact.path.isEmpty() )
+                {
+                    artifactPath = artifact.path;
+                    break;
+                }
+                if ( artifactPath.isEmpty() && !artifact.path.isEmpty() )
+                    artifactPath = artifact.path;
+            }
+            if ( !artifactPath.isEmpty() )
+                emit openPathRequested( artifactPath );
+        }
     } );
 }
 
@@ -445,27 +486,92 @@ void WorkspaceBrowserPanel::runHealthCheck()
 void WorkspaceBrowserPanel::showDetails( const QModelIndex &index )
 {
     if ( !m_service || !m_service->isStoreOpen() || !index.isValid() )
+    {
+        if ( m_details )
+            m_details->clear();
         return;
+    }
     const QString id = m_model->entityId( index.row() );
-    if ( id.isEmpty() )
+    const QString kind = m_model->entityKind( index.row() );
+    if ( id.isEmpty() || kind.isEmpty() )
+    {
+        m_details->clear();
         return;
-    const std::optional<GovernedAsset> asset = m_service->store().assetById( id );
-    if ( !asset )
-        return;
+    }
+
     QStringList lines;
-    lines << tr( "Asset: %1" ).arg( asset->displayName );
-    lines << tr( "Identity: %1 (revision %2)" ).arg( asset->assetId ).arg( asset->revision );
-    lines << tr( "Locator: %1" ).arg( asset->canonicalSource );
-    lines << tr( "Fingerprint: %1" ).arg( asset->contentFingerprint.isEmpty()
-                                              ? tr( "not computed" ) : asset->contentFingerprint );
-    lines << tr( "Availability: %1 (verified %2)" )
-                 .arg( asset->availability,
-                       asset->verifiedMs ? QDateTime::fromMSecsSinceEpoch( asset->verifiedMs ).toString()
-                                         : tr( "never" ) );
-    const QVector<QVariantMap> upstream = m_service->lineageUpstream( id, 5 );
-    lines << tr( "Upstream (≤5): %1" ).arg( upstream.size() );
-    const QVector<QVariantMap> downstream = m_service->lineageDownstream( id, 5 );
-    lines << tr( "Downstream (≤5): %1" ).arg( downstream.size() );
+    if ( kind == QLatin1String( "asset" ) )
+    {
+        const std::optional<GovernedAsset> asset = m_service->store().assetById( id );
+        if ( !asset )
+        {
+            m_details->clear();
+            return;
+        }
+        lines << tr( "Asset: %1" ).arg( asset->displayName );
+        lines << tr( "Identity: %1 (revision %2)" ).arg( asset->assetId ).arg( asset->revision );
+        lines << tr( "Locator: %1" ).arg( asset->canonicalSource );
+        lines << tr( "Fingerprint: %1" ).arg( asset->contentFingerprint.isEmpty()
+                                                  ? tr( "not computed" ) : asset->contentFingerprint );
+        lines << tr( "Availability: %1 (verified %2)" )
+                     .arg( asset->availability,
+                           asset->verifiedMs ? QDateTime::fromMSecsSinceEpoch( asset->verifiedMs ).toString()
+                                             : tr( "never" ) );
+        const QVector<QVariantMap> upstream = m_service->lineageUpstream( id, 5 );
+        lines << tr( "Upstream (≤5): %1" ).arg( upstream.size() );
+        const QVector<QVariantMap> downstream = m_service->lineageDownstream( id, 5 );
+        lines << tr( "Downstream (≤5): %1" ).arg( downstream.size() );
+    }
+    else if ( kind == QLatin1String( "result" ) )
+    {
+        const std::optional<ResultRecord> result = m_service->store().resultById( id );
+        if ( !result )
+        {
+            m_details->clear();
+            return;
+        }
+        lines << tr( "Result: %1" ).arg( result->header.name );
+        lines << tr( "Identity: %1 (revision %2)" ).arg( result->id.toString() ).arg( result->header.revision );
+        lines << tr( "Type / status: %1 / %2" )
+                     .arg( resultSemanticTypeToString( result->semanticType ),
+                           resultStatusToString( result->status ) );
+        lines << tr( "Inputs: %1" ).arg( result->inputs.size() );
+        lines << tr( "Artifacts: %1" ).arg( result->artifacts.size() );
+        for ( const ResultArtifact &artifact : result->artifacts )
+            lines << tr( "Artifact (%1): %2" ).arg( artifact.role, artifact.path );
+    }
+    else if ( kind == QLatin1String( "run" ) )
+    {
+        const std::optional<RunRecord> run = m_service->store().runById( id );
+        if ( !run )
+        {
+            m_details->clear();
+            return;
+        }
+        lines << tr( "Run: %1" ).arg( run->header.name.isEmpty() ? run->id : run->header.name );
+        lines << tr( "Identity: %1 (revision %2)" ).arg( run->id ).arg( run->header.revision );
+        lines << tr( "Workflow: %1" ).arg( run->workflowId );
+        lines << tr( "State: %1" ).arg( run->state );
+        lines << tr( "Output assets: %1" ).arg( run->outputAssetIds.size() );
+    }
+    else if ( kind == QLatin1String( "dataset" ) )
+    {
+        const std::optional<DatasetRecord> dataset = m_service->store().datasetById( id );
+        if ( !dataset )
+        {
+            m_details->clear();
+            return;
+        }
+        lines << tr( "Dataset: %1" ).arg( dataset->header.name );
+        lines << tr( "Identity: %1 (revision %2)" ).arg( dataset->id.toString() ).arg( dataset->header.revision );
+        lines << tr( "Kind: %1" ).arg( datasetKindToString( dataset->kind ) );
+        lines << tr( "Member assets: %1" ).arg( dataset->memberAssetIds.size() );
+    }
+    else
+    {
+        m_details->clear();
+        return;
+    }
     m_details->setPlainText( lines.join( QLatin1Char( '\n' ) ) );
 }
 

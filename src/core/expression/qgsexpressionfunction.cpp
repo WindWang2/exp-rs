@@ -16,6 +16,7 @@
 
 #include "qgsexpressionfunction.h"
 
+#include <iterator>
 #include <random>
 #include <sqlite3.h>
 
@@ -499,7 +500,8 @@ static QVariant fcnRnd( const QVariantList &values, const QgsExpressionContext *
     generator.seed( seed );
   }
 
-  qint64 randomInteger = min + ( generator() % ( max - min + 1 ) );
+  std::uniform_int_distribution<qint64> distribution( min, max );
+  const qint64 randomInteger = distribution( generator );
   if ( randomInteger > std::numeric_limits<int>::max() || randomInteger < -std::numeric_limits<int>::max() )
     return QVariant( randomInteger );
 
@@ -917,7 +919,7 @@ static QVariant fcnAggregateRelation( const QVariantList &values, const QgsExpre
 
   parameters.filter = relation.getRelatedFeaturesFilter( f );
 
-  const QString cacheKey = u"relagg:%1%:%2:%3:%4:%5:%6"_s.arg( relationId, vl->id(), QString::number( static_cast< int >( aggregate ) ), subExpression, parameters.filter, orderBy );
+  const QString cacheKey = u"relagg:%1:%2:%3:%4:%5:%6"_s.arg( relationId, vl->id(), QString::number( static_cast< int >( aggregate ) ), subExpression, parameters.filter, orderBy );
   if ( context->hasCachedValue( cacheKey ) )
     return context->cachedValue( cacheKey );
 
@@ -1261,7 +1263,7 @@ static QVariant fcnCeil( const QVariantList &values, const QgsExpressionContext 
 static QVariant fcnToBool( const QVariantList &values, const QgsExpressionContext *, QgsExpression *, const QgsExpressionNodeFunction * )
 {
   const QVariant value = values.at( 0 );
-  if ( QgsExpressionUtils::isNull( value.isValid() ) )
+  if ( QgsExpressionUtils::isNull( value ) )
   {
     return QVariant( false );
   }
@@ -1824,12 +1826,12 @@ static QVariant fcnRegexpSubstr( const QVariantList &values, const QgsExpression
 
 static QVariant fcnUuid( const QVariantList &values, const QgsExpressionContext *, QgsExpression *, const QgsExpressionNodeFunction * )
 {
-  QString uuid = QUuid::createUuid().toString();
+  QUuid::StringFormat format = QUuid::StringFormat::WithBraces;
   if ( values.at( 0 ).toString().compare( u"WithoutBraces"_s, Qt::CaseInsensitive ) == 0 )
-    uuid = QUuid::createUuid().toString( QUuid::StringFormat::WithoutBraces );
+    format = QUuid::StringFormat::WithoutBraces;
   else if ( values.at( 0 ).toString().compare( u"Id128"_s, Qt::CaseInsensitive ) == 0 )
-    uuid = QUuid::createUuid().toString( QUuid::StringFormat::Id128 );
-  return uuid;
+    format = QUuid::StringFormat::Id128;
+  return QUuid::createUuid().toString( format );
 }
 
 static QVariant fcnSubstr( const QVariantList &values, const QgsExpressionContext *, QgsExpression *parent, const QgsExpressionNodeFunction * )
@@ -2819,7 +2821,7 @@ static QVariant fcnRPad( const QVariantList &values, const QgsExpressionContext 
   QString string = QgsExpressionUtils::getStringValue( values.at( 0 ), parent );
   int length = QgsExpressionUtils::getNativeIntValue( values.at( 1 ), parent );
   QString fill = QgsExpressionUtils::getStringValue( values.at( 2 ), parent );
-  return string.leftJustified( length, fill.at( 0 ), true );
+  return string.leftJustified( length, fill.isEmpty() ? u' ' : fill.at( 0 ), true );
 }
 
 static QVariant fcnLPad( const QVariantList &values, const QgsExpressionContext *, QgsExpression *parent, const QgsExpressionNodeFunction * )
@@ -2827,7 +2829,7 @@ static QVariant fcnLPad( const QVariantList &values, const QgsExpressionContext 
   QString string = QgsExpressionUtils::getStringValue( values.at( 0 ), parent );
   int length = QgsExpressionUtils::getNativeIntValue( values.at( 1 ), parent );
   QString fill = QgsExpressionUtils::getStringValue( values.at( 2 ), parent );
-  return string.rightJustified( length, fill.at( 0 ), true );
+  return string.rightJustified( length, fill.isEmpty() ? u' ' : fill.at( 0 ), true );
 }
 
 static QVariant fcnFormatString( const QVariantList &values, const QgsExpressionContext *, QgsExpression *parent, const QgsExpressionNodeFunction * )
@@ -3310,7 +3312,6 @@ static QVariant fcnMagneticDeclinationRateOfChange( const QVariantList &values, 
   const QgsMagneticModel model( name, filePath );
   try
   {
-    double declination = 0;
     double Bx = 0;
     double By = 0;
     double Bz = 0;
@@ -3336,7 +3337,6 @@ static QVariant fcnMagneticDeclinationRateOfChange( const QVariantList &values, 
       {
         parent->setEvalErrorString( QObject::tr( "Cannot evaluate magnetic declination rate of change" ) );
       }
-      return declination;
     }
     else
     {
@@ -3379,7 +3379,6 @@ static QVariant fcnMagneticInclinationRateOfChange( const QVariantList &values, 
   const QgsMagneticModel model( name, filePath );
   try
   {
-    double declination = 0;
     double Bx = 0;
     double By = 0;
     double Bz = 0;
@@ -3405,7 +3404,6 @@ static QVariant fcnMagneticInclinationRateOfChange( const QVariantList &values, 
       {
         parent->setEvalErrorString( QObject::tr( "Cannot evaluate magnetic inclination rate of change" ) );
       }
-      return declination;
     }
     else
     {
@@ -6496,6 +6494,8 @@ static QVariant fcnColorRgbF( const QVariantList &values, const QgsExpressionCon
 static QVariant fcnTry( const QVariantList &values, const QgsExpressionContext *context, QgsExpression *parent, const QgsExpressionNodeFunction * )
 {
   QgsExpressionNode *node = QgsExpressionUtils::getNode( values.at( 0 ), parent );
+  if ( !node )
+    return QVariant();
   QVariant value = node->eval( parent, context );
   if ( parent->hasEvalError() )
   {
@@ -6816,20 +6816,10 @@ static QVariant fcnCreateRamp( const QVariantList &values, const QgsExpressionCo
     }
 
     double step = it.key().toDouble();
-    if ( it == map.constBegin() )
-    {
-      if ( step != 0.0 )
-        stops << QgsGradientStop( step, colors.last() );
-    }
-    else if ( it == map.constEnd() )
-    {
-      if ( step != 1.0 )
-        stops << QgsGradientStop( step, colors.last() );
-    }
-    else
-    {
+    const bool isFirst = it == map.constBegin();
+    const bool isLast = std::next( it ) == map.constEnd();
+    if ( ( isFirst && step != 0.0 ) || ( isLast && step != 1.0 ) || ( !isFirst && !isLast ) )
       stops << QgsGradientStop( step, colors.last() );
-    }
   }
   bool discrete = values.at( 1 ).toBool();
 
@@ -10238,7 +10228,6 @@ const QList<QgsExpressionFunction *> &QgsExpression::Functions()
       u"is_attribute_valid"_s,
       QgsExpressionFunction::ParameterList()
         << QgsExpressionFunction::Parameter( u"attribute"_s, false )
-        << QgsExpressionFunction::ParameterList()
         << QgsExpressionFunction::Parameter( u"layer"_s, true )
         << QgsExpressionFunction::Parameter( u"feature"_s, true )
         << QgsExpressionFunction::Parameter( u"strength"_s, true ),
@@ -10444,7 +10433,7 @@ const QList<QgsExpressionFunction *> &QgsExpression::Functions()
          )
       << new QgsStaticExpressionFunction(
            u"raster_attributes"_s,
-           QgsExpressionFunction::ParameterList() << QgsExpressionFunction::Parameter( u"layer"_s ) << QgsExpressionFunction::Parameter( u"band"_s ) << QgsExpressionFunction::Parameter( u"point"_s ),
+           QgsExpressionFunction::ParameterList() << QgsExpressionFunction::Parameter( u"layer"_s ) << QgsExpressionFunction::Parameter( u"band"_s ) << QgsExpressionFunction::Parameter( u"value"_s ),
            fcnRasterAttributes,
            u"Rasters"_s
          )
@@ -10563,13 +10552,13 @@ const QList<QgsExpressionFunction *> &QgsExpression::Functions()
 
 bool QgsExpression::registerFunction( QgsExpressionFunction *function, bool transferOwnership )
 {
-  int fnIdx = functionIndex( function->name() );
+  QMutexLocker locker( &sFunctionsMutex );
+  const int fnIdx = functionIndex( function->name() );
   if ( fnIdx != -1 )
   {
     return false;
   }
 
-  QMutexLocker locker( &sFunctionsMutex );
   sFunctions()->append( function );
   if ( transferOwnership )
     sOwnedFunctions()->append( function );

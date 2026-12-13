@@ -44,15 +44,6 @@ class APP_EXPORT QgsMapToolDeleteRing : public QgsMapToolEdit
   private:
     QgsVectorLayer *vlayer = nullptr;
 
-    //! delete inner ring from the geometry
-    void deleteRing( QgsFeatureId fId, int beforeVertexNr, QgsVectorLayer *vlayer );
-
-    //! Returns the ring number in polygon
-    int ringNumInPolygon( const QgsGeometry &g, int vertexNr );
-
-    //! Returns the ring number in multipolygon and set parNum to index of the part
-    int ringNumInMultiPolygon( const QgsGeometry &g, int vertexNr, int &partNum );
-
     /**
      * Returns the geometry of the ring under the point p and sets fid to the feature id,
      * partNum to the part number in the feature and ringNum to the ring number in the part

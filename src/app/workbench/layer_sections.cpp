@@ -96,14 +96,15 @@ void LayerGeneralSection::populate( const SelectionContextSnapshot &snapshot )
         extra = tr( "<tr><td>Bands</td><td>%1</td></tr>"
                     "<tr><td>Pixel size</td><td>%2 × %3</td></tr>" )
                     .arg( raster->bandCount() )
-                    .arg( raster->width() )
-                    .arg( raster->height() );
+                    .arg( raster->rasterUnitsPerPixelX(), 0, 'g', 6 )
+                    .arg( raster->rasterUnitsPerPixelY(), 0, 'g', 6 );
     }
     else if ( auto *vector = qobject_cast<QgsVectorLayer *>( layer ) )
     {
         extra = tr( "<tr><td>Features</td><td>%1</td></tr>"
                     "<tr><td>Geometry type</td><td>%2</td></tr>" )
-                    .arg( vector->featureCount() )
+                    .arg( vector->featureCount() >= 0 ? QString::number( vector->featureCount() )
+                                                        : tr( "unknown" ) )
                     .arg( escapeCell( QgsWkbTypes::displayString(
                         vector->wkbType() ) ) );
     }
@@ -230,7 +231,8 @@ void VectorStructureSection::populate( const SelectionContextSnapshot &snapshot 
             "%8%9"
             "</table>" )
             .arg( escapeCell( vector->name() ),
-                  QString::number( vector->featureCount() ),
+                  vector->featureCount() >= 0 ? QString::number( vector->featureCount() )
+                                              : tr( "unknown" ),
                   QString::number( vector->selectedFeatureCount() ),
                   escapeCell( QgsWkbTypes::displayString( vector->wkbType() ) ),
                   escapeCell( vector->crs().isValid() ? vector->crs().authid()

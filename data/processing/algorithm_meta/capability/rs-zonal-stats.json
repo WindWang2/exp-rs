@@ -33,8 +33,8 @@
     [
       {
         "code" : "CRS_MISMATCH",
-        "remedy" : "\u4ece min/max/mean/stddev/median \u4e2d\u9009\u62e9",
-        "when" : "\u5206\u533a\u77e2\u91cf\u4e0e\u6805\u683c\u5750\u6807\u7cfb\u4e0d\u4e00\u81f4"
+        "remedy" : "\u4e3a\u77e2\u91cf\u56fe\u5c42\u58f0\u660e\u6b63\u786e CRS\uff0c\u6216\u5148\u7528\u77e2\u91cf\u91cd\u6295\u5f71\u5de5\u5177\u751f\u6210\u5e26 CRS \u8f93\u5165\uff1b\u65e0\u9700 rs:align\uff08\u5b83\u53ea\u5904\u7406\u6805\u683c\uff09",
+        "when" : "\u5206\u533a\u77e2\u91cf\u7f3a\u5c11 CRS\uff0c\u6216\u65e0\u6cd5\u5efa\u7acb\u5230\u503c\u6805\u683c CRS \u7684\u8f6c\u6362"
       },
       {
         "code" : "INVALID_PARAMETER",
@@ -117,7 +117,7 @@
     [
       "Value raster carries a CRS and a north-up geotransform.",
       "Zone features carry geometry; a declared zoneField must exist on every feature.",
-      "\u5206\u533a\u4e0e\u6805\u683c\u9700\u540c\u4e00 CRS\uff1b\u5fc5\u8981\u65f6\u5148 rs:align\u3002"
+      "\u5206\u533a\u77e2\u91cf\u53ef\u4f7f\u7528\u4e0d\u540c CRS\uff1b\u7b97\u5b50\u4f1a\u81ea\u52a8\u91cd\u6295\u5f71\u5230\u503c\u6805\u683c CRS\uff08\u7f3a\u5931 CRS \u4f1a\u62d2\u7edd\uff09\uff0c\u65e0\u9700\u5148\u7528 rs:align\u3002"
     ],
     "schema_version" : 2,
     "summary" : "\u5206\u533a\u7edf\u8ba1\uff1a\u6309\u77e2\u91cf\u5206\u533a\u8ba1\u7b97\u5185\u90e8\u50cf\u5143\u7684 min/max/mean/stddev/median \u4e0e\u6709\u6548\u50cf\u5143\u6570\uff0c\u8f93\u51fa\u533a\u57df\u5c5e\u6027\u8868\u3002",
@@ -140,7 +140,7 @@
   "gpu" : false,
   "id" : "rs:zonal_stats",
   "input" : "raster",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [

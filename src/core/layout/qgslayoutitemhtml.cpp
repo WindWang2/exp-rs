@@ -401,6 +401,8 @@ double QgsLayoutItemHtml::findNearbyPageBreak( double yPos )
 
   //convert yPos to pixels
   const int idealPos = yPos * htmlUnitsToLayoutUnits();
+  if ( idealPos < 0 )
+    return yPos;
 
   //if ideal break pos is past end of page, there's nothing we need to do
   if ( idealPos >= mRenderedPage.height() )

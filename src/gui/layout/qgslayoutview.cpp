@@ -314,6 +314,9 @@ void QgsLayoutView::resizeSelectedItems( QgsLayoutAligner::Resize resize )
 
 void QgsLayoutView::copySelectedItems( QgsLayoutView::ClipboardOperation operation )
 {
+  if ( !currentLayout() )
+    return;
+
   copyItems( currentLayout()->selectedLayoutItems(), operation );
 }
 

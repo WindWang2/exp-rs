@@ -12,6 +12,7 @@
 #include "geospatial/util/sha256.h"
 #include "geospatial/util/time_normalization.h"
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <json/reader.h>
@@ -268,7 +269,13 @@ ManifestVerifyReport verifyDataset( const std::string &mainPath, bool allowMissi
     }
   }
 
-  report.verified = report.issues.empty();
+  // inspect_unavailable is advisory by contract: the digest verdict already
+  // stands on its own when a non-raster container cannot be shape-inspected.
+  // Every other issue is fatal to verification.
+  report.verified = std::none_of( report.issues.begin(), report.issues.end(),
+                                  []( const ManifestIssue &issue ) {
+                                    return issue.code != "inspect_unavailable";
+                                  } );
   return report;
 }
 

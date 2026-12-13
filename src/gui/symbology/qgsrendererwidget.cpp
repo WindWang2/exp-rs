@@ -495,6 +495,8 @@ void QgsDataDefinedValueDialog::init( int propertyKey )
   mDDBtn->init( propertyKey, dd, QgsSymbolLayer::propertyDefinitions(), mLayer );
   mDDBtn->registerExpressionContextGenerator( this );
 
+  // use the first non-null symbol, consistent with the callers which key off
+  // symbolList.at( 0 ) -- the loop must not overwrite with later symbols
   QgsSymbol *initialSymbol = nullptr;
   const auto constMSymbolList = mSymbolList;
   for ( QgsSymbol *symbol : constMSymbolList )
@@ -502,6 +504,7 @@ void QgsDataDefinedValueDialog::init( int propertyKey )
     if ( symbol )
     {
       initialSymbol = symbol;
+      break;
     }
   }
   mSpinBox->setValue( initialSymbol ? value( initialSymbol ) : 0 );

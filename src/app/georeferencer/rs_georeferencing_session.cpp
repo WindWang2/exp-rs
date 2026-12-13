@@ -6,6 +6,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "qgsgeoreftransform.h"
 #include "qgslogger.h"
+#include "qgsproject.h"
 #include "rs_warp_task.h"
 
 #include <QByteArray>
@@ -19,7 +20,11 @@
 namespace
 {
 
-constexpr auto kPrefix = "Georeferencer/";
+QString workflowPrefix( int mode )
+{
+  return mode == 1 ? QStringLiteral( "Georeferencer/ImageToImage/" )
+                   : QStringLiteral( "Georeferencer/ImageToMap/" );
+}
 
 } // namespace
 
@@ -73,24 +78,24 @@ RsGeoreferencingSession::~RsGeoreferencingSession()
   }
 }
 
-void RsGeoreferencingSession::setLastPointsPath( const QString &path )
+void RsGeoreferencingSession::setLastPointsPath( const QString &path, const QString &scope )
 {
   mLastPointsPath = path;
-  QSettings().setValue( QStringLiteral( "%1lastPointsPath" ).arg( QLatin1String( kPrefix ) ), path );
+  QSettings().setValue( QStringLiteral( "%1lastPointsPath" ).arg( workflowPrefix( scope == QLatin1String( "i2i" ) ? 1 : 0 ) ), path );
 }
 
-void RsGeoreferencingSession::saveWindow( QWidget *w )
+void RsGeoreferencingSession::saveWindow( QWidget *w, const QString &scope )
 {
   if ( !w )
     return;
-  QSettings().setValue( QStringLiteral( "%1geometry" ).arg( QLatin1String( kPrefix ) ), w->saveGeometry() );
+  QSettings().setValue( QStringLiteral( "%1geometry" ).arg( workflowPrefix( scope == QLatin1String( "i2i" ) ? 1 : 0 ) ), w->saveGeometry() );
 }
 
-void RsGeoreferencingSession::restoreWindow( QWidget *w )
+void RsGeoreferencingSession::restoreWindow( QWidget *w, const QString &scope )
 {
   if ( !w )
     return;
-  const auto g = QSettings().value( QStringLiteral( "%1geometry" ).arg( QLatin1String( kPrefix ) ) ).toByteArray();
+  const auto g = QSettings().value( QStringLiteral( "%1geometry" ).arg( workflowPrefix( scope == QLatin1String( "i2i" ) ? 1 : 0 ) ) ).toByteArray();
   if ( !g.isEmpty() )
     w->restoreGeometry( g );
 }
@@ -98,37 +103,37 @@ void RsGeoreferencingSession::restoreWindow( QWidget *w )
 void RsGeoreferencingSession::saveWorkflow( const WorkflowSnapshot &snap )
 {
   QSettings s;
-  s.setValue( QStringLiteral( "%1mode" ).arg( QLatin1String( kPrefix ) ), snap.mode );
-  s.setValue( QStringLiteral( "%1transformMethod" ).arg( QLatin1String( kPrefix ) ), snap.transformMethod );
-  s.setValue( QStringLiteral( "%1resamplingMethod" ).arg( QLatin1String( kPrefix ) ), snap.resamplingMethod );
-  s.setValue( QStringLiteral( "%1lastSourcePath" ).arg( QLatin1String( kPrefix ) ), snap.lastSourcePath );
-  s.setValue( QStringLiteral( "%1lastRefPath" ).arg( QLatin1String( kPrefix ) ), snap.lastRefPath );
-  s.setValue( QStringLiteral( "%1lastOutputPath" ).arg( QLatin1String( kPrefix ) ), snap.lastOutputPath );
-  s.setValue( QStringLiteral( "%1lastDemPath" ).arg( QLatin1String( kPrefix ) ), snap.lastDemPath );
-  s.setValue( QStringLiteral( "%1lastPointsPath" ).arg( QLatin1String( kPrefix ) ), snap.lastPointsPath );
-  s.setValue( QStringLiteral( "%1lastDestCrs" ).arg( QLatin1String( kPrefix ) ), snap.lastDestCrsAuthId );
-  s.setValue( QStringLiteral( "%1demZOffset" ).arg( QLatin1String( kPrefix ) ), snap.demZOffset );
-  s.setValue( QStringLiteral( "%1syncZoom" ).arg( QLatin1String( kPrefix ) ), snap.syncZoom );
+  s.setValue( QStringLiteral( "%1mode" ).arg( workflowPrefix( snap.mode ) ), snap.mode );
+  s.setValue( QStringLiteral( "%1transformMethod" ).arg( workflowPrefix( snap.mode ) ), snap.transformMethod );
+  s.setValue( QStringLiteral( "%1resamplingMethod" ).arg( workflowPrefix( snap.mode ) ), snap.resamplingMethod );
+  s.setValue( QStringLiteral( "%1lastSourcePath" ).arg( workflowPrefix( snap.mode ) ), snap.lastSourcePath );
+  s.setValue( QStringLiteral( "%1lastRefPath" ).arg( workflowPrefix( snap.mode ) ), snap.lastRefPath );
+  s.setValue( QStringLiteral( "%1lastOutputPath" ).arg( workflowPrefix( snap.mode ) ), snap.lastOutputPath );
+  s.setValue( QStringLiteral( "%1lastDemPath" ).arg( workflowPrefix( snap.mode ) ), snap.lastDemPath );
+  s.setValue( QStringLiteral( "%1lastPointsPath" ).arg( workflowPrefix( snap.mode ) ), snap.lastPointsPath );
+  s.setValue( QStringLiteral( "%1lastDestCrs" ).arg( workflowPrefix( snap.mode ) ), snap.lastDestCrsAuthId );
+  s.setValue( QStringLiteral( "%1demZOffset" ).arg( workflowPrefix( snap.mode ) ), snap.demZOffset );
+  s.setValue( QStringLiteral( "%1syncZoom" ).arg( workflowPrefix( snap.mode ) ), snap.syncZoom );
   mLastPointsPath = snap.lastPointsPath;
 }
 
-RsGeoreferencingSession::WorkflowSnapshot RsGeoreferencingSession::restoreWorkflow()
+RsGeoreferencingSession::WorkflowSnapshot RsGeoreferencingSession::restoreWorkflow( int mode )
 {
   QSettings s;
   WorkflowSnapshot o;
-  o.mode = s.value( QStringLiteral( "%1mode" ).arg( QLatin1String( kPrefix ) ), 0 ).toInt();
-  o.transformMethod = s.value( QStringLiteral( "%1transformMethod" ).arg( QLatin1String( kPrefix ) ), 0 ).toInt();
-  o.resamplingMethod = s.value( QStringLiteral( "%1resamplingMethod" ).arg( QLatin1String( kPrefix ) ), 0 ).toInt();
-  o.lastSourcePath = s.value( QStringLiteral( "%1lastSourcePath" ).arg( QLatin1String( kPrefix ) ) ).toString();
-  o.lastRefPath = s.value( QStringLiteral( "%1lastRefPath" ).arg( QLatin1String( kPrefix ) ) ).toString();
-  o.lastOutputPath = s.value( QStringLiteral( "%1lastOutputPath" ).arg( QLatin1String( kPrefix ) ) ).toString();
-  o.lastDemPath = s.value( QStringLiteral( "%1lastDemPath" ).arg( QLatin1String( kPrefix ) ) ).toString();
-  o.lastPointsPath = s.value( QStringLiteral( "%1lastPointsPath" ).arg( QLatin1String( kPrefix ) ) ).toString();
-  o.lastDestCrsAuthId = s.value( QStringLiteral( "%1lastDestCrs" ).arg( QLatin1String( kPrefix ) ) ).toString();
-  o.demZOffset = s.value( QStringLiteral( "%1demZOffset" ).arg( QLatin1String( kPrefix ) ), 0.0 ).toDouble();
+  o.mode = s.value( QStringLiteral( "%1mode" ).arg( workflowPrefix( mode ) ), 0 ).toInt();
+  o.transformMethod = s.value( QStringLiteral( "%1transformMethod" ).arg( workflowPrefix( mode ) ), 0 ).toInt();
+  o.resamplingMethod = s.value( QStringLiteral( "%1resamplingMethod" ).arg( workflowPrefix( mode ) ), 0 ).toInt();
+  o.lastSourcePath = s.value( QStringLiteral( "%1lastSourcePath" ).arg( workflowPrefix( mode ) ) ).toString();
+  o.lastRefPath = s.value( QStringLiteral( "%1lastRefPath" ).arg( workflowPrefix( mode ) ) ).toString();
+  o.lastOutputPath = s.value( QStringLiteral( "%1lastOutputPath" ).arg( workflowPrefix( mode ) ) ).toString();
+  o.lastDemPath = s.value( QStringLiteral( "%1lastDemPath" ).arg( workflowPrefix( mode ) ) ).toString();
+  o.lastPointsPath = s.value( QStringLiteral( "%1lastPointsPath" ).arg( workflowPrefix( mode ) ) ).toString();
+  o.lastDestCrsAuthId = s.value( QStringLiteral( "%1lastDestCrs" ).arg( workflowPrefix( mode ) ) ).toString();
+  o.demZOffset = s.value( QStringLiteral( "%1demZOffset" ).arg( workflowPrefix( mode ) ), 0.0 ).toDouble();
   // F-S-app-georeferencer-04-01 (#2164): the documented default is OFF —
   // a first run (no QSettings) must not couple zooms across CRSs.
-  o.syncZoom = s.value( QStringLiteral( "%1syncZoom" ).arg( QLatin1String( kPrefix ) ), false ).toBool();
+  o.syncZoom = s.value( QStringLiteral( "%1syncZoom" ).arg( workflowPrefix( mode ) ), false ).toBool();
   mLastPointsPath = o.lastPointsPath;
   return o;
 }
@@ -323,7 +328,8 @@ RsGeorefFitResult RsGeoreferencingSession::refit()
   // double-fit, per-point source-pixel residuals, and RMS.
   // Pass the session's destination CRS so residuals are computed in the
   // same coordinate space as the actual warp transformation (#408).
-  mLastFit = QgsGeorefTransform::fit( mGcps, mMethod, mSourcePath, mDemPath, mDemZOffset, mDestCrs );
+  mLastFit = QgsGeorefTransform::fit( mGcps, mMethod, mSourcePath, mDemPath, mDemZOffset, mDestCrs, true,
+                           QgsProject::instance()->transformContext() );
   emit fitChanged( mLastFit );
   return mLastFit;
 }
@@ -376,7 +382,8 @@ std::unique_ptr<QgsGeorefTransform> RsGeoreferencingSession::transformFromSnapsh
     QVector<QgsPointXY> src;
     QVector<QgsPointXY> dst;
     bool collectOk = true;
-    QgsGeorefTransform::collectEnabledGcps( snap.gcps, src, dst, snap.destCrs, QgsCoordinateTransformContext(), &collectOk );
+    QgsGeorefTransform::collectEnabledGcps( snap.gcps, src, dst, snap.destCrs,
+                                                QgsProject::instance()->transformContext(), &collectOk );
     if ( !collectOk )
       return nullptr;
 
@@ -397,10 +404,16 @@ std::unique_ptr<QgsGeorefTransform> RsGeoreferencingSession::transformFromSnapsh
   }
 }
 
-long RsGeoreferencingSession::startWarpTask( const RsGeorefWarpSnapshot &snap )
+RsGeoreferencingSession::WarpStartResult RsGeoreferencingSession::startWarpTaskDetailed(
+  const RsGeorefWarpSnapshot &snap )
 {
+  WarpStartResult result;
   if ( mPendingWarpTaskId >= 0 )
-    return -1;
+  {
+    result.error = WarpStartError::AlreadyRunning;
+    result.errorMessage = tr( "A correction task is already running" );
+    return result;
+  }
 
   std::unique_ptr<QgsGeorefTransform> transform;
   try
@@ -410,10 +423,17 @@ long RsGeoreferencingSession::startWarpTask( const RsGeorefWarpSnapshot &snap )
   catch ( const std::exception &e )
   {
     QgsDebugError( QStringLiteral( "startWarpTask failed: %1" ).arg( QString::fromUtf8( e.what() ) ) );
-    return -1;
+    result.error = WarpStartError::TransformFailed;
+    result.errorMessage = tr( "Could not initialize the transformation: %1" )
+                            .arg( QString::fromUtf8( e.what() ) );
+    return result;
   }
   if ( !transform )
-    return -1;
+  {
+    result.error = WarpStartError::TransformFailed;
+    result.errorMessage = tr( "Could not initialize the transformation from the current control points" );
+    return result;
+  }
 
   // RsWarpTask copies the transform.
   auto *task = new RsWarpTask( snap.sourcePath, snap.outputPath, transform.get(),
@@ -485,11 +505,19 @@ long RsGeoreferencingSession::startWarpTask( const RsGeorefWarpSnapshot &snap )
     mPendingWarpTask = nullptr;
     mPendingSnap = RsGeorefWarpSnapshot();
     mPendingWarpTaskId = -1;
-    return -1;
+    result.error = WarpStartError::SubmissionFailed;
+    result.errorMessage = tr( "Task Center submission failed" );
+    return result;
   }
 
   mPendingWarpTaskId = taskId;
-  return taskId;
+  result.taskCenterId = taskId;
+  return result;
+}
+
+long RsGeoreferencingSession::startWarpTask( const RsGeorefWarpSnapshot &snap )
+{
+  return startWarpTaskDetailed( snap ).taskCenterId;
 }
 
 bool RsGeoreferencingSession::cancelWarpTask( long taskCenterId )

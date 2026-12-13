@@ -271,7 +271,7 @@ int QgsImageCache::totalFrameCount( const QString &path, bool blocking )
 
   const QMutexLocker locker( &mMutex );
 
-  auto it = mTotalFrameCounts.find( path );
+  auto it = mTotalFrameCounts.find( file );
   if ( it != mTotalFrameCounts.end() )
     return it.value(); // already prepared
 
@@ -293,7 +293,7 @@ int QgsImageCache::nextFrameDelay( const QString &path, int currentFrame, bool b
 
   const QMutexLocker locker( &mMutex );
 
-  auto it = mImageDelays.find( path );
+  auto it = mImageDelays.find( file );
   if ( it != mImageDelays.end() )
     return it.value().value( currentFrame ); // already prepared
 
@@ -308,9 +308,13 @@ int QgsImageCache::nextFrameDelay( const QString &path, int currentFrame, bool b
 
 void QgsImageCache::prepareAnimation( const QString &path )
 {
+  const QString file = path.trimmed();
+  if ( file.isEmpty() )
+    return;
+
   const QMutexLocker locker( &mMutex );
 
-  auto it = mExtractedAnimationPaths.find( path );
+  auto it = mExtractedAnimationPaths.find( file );
   if ( it != mExtractedAnimationPaths.end() )
     return; // already prepared
 
@@ -318,27 +322,27 @@ void QgsImageCache::prepareAnimation( const QString &path )
   std::unique_ptr< QImageReader > reader;
   std::unique_ptr< QBuffer > buffer;
 
-  if ( !isBase64Data( path ) && QFile::exists( path ) )
+  if ( !isBase64Data( file ) && QFile::exists( file ) )
   {
-    const QString basePart = QFileInfo( path ).baseName();
+    const QString basePart = QFileInfo( file ).baseName();
     int id = 1;
     filePath = mTemporaryDir->filePath( u"%1_%2"_s.arg( basePart ).arg( id ) );
     while ( QFile::exists( filePath ) )
       filePath = mTemporaryDir->filePath( u"%1_%2"_s.arg( basePart ).arg( ++id ) );
 
-    reader = std::make_unique< QImageReader >( path );
+    reader = std::make_unique< QImageReader >( file );
   }
   else
   {
-    QByteArray ba = getContent( path, QByteArray( "broken" ), QByteArray( "fetching" ), false );
+    QByteArray ba = getContent( file, QByteArray( "broken" ), QByteArray( "fetching" ), false );
     if ( ba == "broken" || ba == "fetching" )
     {
       return;
     }
     else
     {
-      const QString path = QUuid::createUuid().toString( QUuid::WithoutBraces );
-      filePath = mTemporaryDir->filePath( path );
+      const QString extractedPath = QUuid::createUuid().toString( QUuid::WithoutBraces );
+      filePath = mTemporaryDir->filePath( extractedPath );
 
       buffer = std::make_unique< QBuffer >( &ba );
       buffer->open( QIODevice::ReadOnly );
@@ -347,7 +351,7 @@ void QgsImageCache::prepareAnimation( const QString &path )
   }
 
   QDir().mkpath( filePath );
-  mExtractedAnimationPaths.insert( path, filePath );
+  mExtractedAnimationPaths.insert( file, filePath );
 
   const QDir frameDirectory( filePath );
   // extract all the frames to separate images
@@ -360,13 +364,13 @@ void QgsImageCache::prepareAnimation( const QString &path )
     if ( frame.isNull() )
       break;
 
-    mImageDelays[path].append( reader->nextImageDelay() );
+    mImageDelays[file].append( reader->nextImageDelay() );
 
     const QString framePath = frameDirectory.filePath( u"frame_%1.png"_s.arg( frameNumber++ ) );
     frame.save( framePath, "PNG" );
   }
 
-  mTotalFrameCounts.insert( path, frameNumber );
+  mTotalFrameCounts.insert( file, frameNumber );
 }
 
 QImage QgsImageCache::renderImage(

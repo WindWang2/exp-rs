@@ -59,7 +59,10 @@ void QgsExpressionHighlighter::addFields( const QStringList &fieldList )
   {
     if ( field.isEmpty() ) // this really happened :)
       continue;
-    rule.pattern = QRegularExpression( "\\b" + field + "\\b" );
+    // field names are literal text, not regex — an unescaped name containing
+    // metacharacters (e.g. "a.b", "x(y") corrupted the pattern and either
+    // failed to match or highlighted the wrong text
+    rule.pattern = QRegularExpression( "\\b" + QRegularExpression::escape( field ) + "\\b" );
     rule.format = columnNameFormat;
     highlightingRules.append( rule );
   }

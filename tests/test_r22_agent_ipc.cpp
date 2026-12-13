@@ -175,4 +175,9 @@ TEST_CASE( "oversized IPC line with unknown id is dropped silently (#1692)",
     fakeWorker.write( ok + '\n' );
     fakeWorker.flush();
     REQUIRE( waitOn( answered ) );
+    REQUIRE( answered.load() == 1 );
+    QEventLoop settle;
+    QTimer::singleShot( 150, &settle, &QEventLoop::quit );
+    settle.exec();
+    CHECK( answered.load() == 1 ); // no late callback belonged to the junk id
 }

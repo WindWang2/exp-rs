@@ -1136,7 +1136,7 @@ QList< QgsLayoutItem * > QgsLayout::addItemsFromXml( const QDomElement &parentEl
     }
 
     // When restoring items on project load saved with QGIS < 3.32, convert HTML-enabled labels into HTML items
-    if ( !position && QgsProjectVersion( 3, 31, 0 ) > mProject->lastSaveVersion() )
+    if ( !position && mProject && QgsProjectVersion( 3, 31, 0 ) > mProject->lastSaveVersion() )
     {
       if ( QgsLayoutItemLabel *label = qobject_cast<QgsLayoutItemLabel *>( item.get() ) )
       {

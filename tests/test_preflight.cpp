@@ -60,6 +60,25 @@ void writeRaster( const QString &path, int width, int height, float value )
     REQUIRE( writeGdalOutput( path, width, height, bands, gt, "EPSG:32648", &err ) );
 }
 
+void setRadiometricState( const QString &path, const char *state )
+{
+    ensureGdalInit();
+    GDALDatasetH ds = GDALOpenEx( path.toUtf8().constData(),
+                                  GDAL_OF_RASTER | GDAL_OF_UPDATE, nullptr, nullptr, nullptr );
+    REQUIRE( ds != nullptr );
+    REQUIRE( GDALSetMetadataItem( ds, "SICNU_RADIOMETRIC_STATE", state, nullptr ) == CE_None );
+    GDALClose( ds );
+}
+
+bool compatHasIssue( const Json::Value &preflight, const char *code )
+{
+    const Json::Value &issues = preflight["compatibility"]["issues"];
+    for ( const auto &issue : issues )
+        if ( issue["code"].asString() == code )
+            return true;
+    return false;
+}
+
 void createVsimemRaster( const char *vsiPath )
 {
     ensureGdalInit();
@@ -141,7 +160,9 @@ TEST_CASE( "preflightAlgorithm reports schema and file blockers", "[processing][
     Json::Value withFiles = params;
     withFiles["before"] = ( tmp.path() + "/missing.tif" ).toStdString();
     const Json::Value preflight2 = preflightAlgorithm( "rs:change_difference", withFiles );
+    REQUIRE( preflight2["valid"].asBool() == false );
     REQUIRE( preflight2["datasets"]["before"]["exists"].asBool() == false );
+    REQUIRE( compatHasIssue( preflight2, "input_not_found" ) );
 }
 
 TEST_CASE( "preflightAdapter checks same-grid and radiometric contracts", "[processing][preflight]" )
@@ -187,12 +208,22 @@ TEST_CASE( "preflightAdapter checks same-grid and radiometric contracts", "[proc
     REQUIRE( preflight["compatibility"]["ok"].asBool() == false );
     REQUIRE( preflight["compatibility"]["issues"][0]["code"].asString() == "grid_mismatch" );
 
-    // Matching grid passes.
+    // Matching grid passes while neither input carries a state declaration.
     Json::Value matched( Json::objectValue );
     matched["a"] = rasterA.toStdString();
     matched["b"] = rasterC.toStdString();
     preflight = preflightAdapter( adapter, matched );
     REQUIRE( preflight["valid"].asBool() == true );
+
+    // Now make the radiometric evidence real. Input a declares a state the
+    // port contract rejects, so the typed mismatch branch — not merely the
+    // happy-path same-grid comparison — is exercised.
+    setRadiometricState( rasterA, "digital_number" );
+    setRadiometricState( rasterC, "surface_reflectance" );
+    preflight = preflightAdapter( adapter, matched );
+    REQUIRE( preflight["valid"].asBool() == false );
+    REQUIRE( preflight["compatibility"]["ok"].asBool() == false );
+    REQUIRE( compatHasIssue( preflight, "radiometric_state_mismatch" ) );
 }
 
 TEST_CASE( "Dynamic estimates reflect actual working sets (QUAC / mosaic)", "[processing][preflight][estimate]" )
@@ -531,16 +562,6 @@ void writeRasterVariant( const QString &path, int width, int height, float value
     GDALClose( ds );
 }
 
-char *esriWktForEpsg32648()
-{
-    OGRSpatialReference srs;
-    REQUIRE( srs.importFromEPSG( 32648 ) == OGRERR_NONE );
-    REQUIRE( srs.morphToESRI() == OGRERR_NONE );
-    char *wkt = nullptr;
-    REQUIRE( srs.exportToWkt( &wkt ) == OGRERR_NONE );
-    return wkt;
-}
-
 char *ogcWktForEpsg32648()
 {
     OGRSpatialReference srs;
@@ -548,15 +569,6 @@ char *ogcWktForEpsg32648()
     char *wkt = nullptr;
     REQUIRE( srs.exportToWkt( &wkt ) == OGRERR_NONE );
     return wkt;
-}
-
-bool compatHasIssue( const Json::Value &preflight, const char *code )
-{
-    const Json::Value &issues = preflight["compatibility"]["issues"];
-    for ( const auto &issue : issues )
-        if ( issue["code"].asString() == code )
-            return true;
-    return false;
 }
 
 } // namespace

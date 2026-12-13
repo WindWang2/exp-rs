@@ -13,7 +13,10 @@
 
 #include <QLineEdit>
 #include <QApplication>
+#include <QListWidget>
+#include <QMenu>
 #include <QSettings>
+#include <QTimer>
 
 using sicnu::app::RsOperatorCatalogPanel;
 
@@ -72,16 +75,32 @@ TEST_CASE( "catalog search narrows to matching ids", "[catalog_ux][workbench10]"
 
 TEST_CASE( "recent list is capped and settings-backed", "[catalog_ux][workbench10]" )
 {
+    // Isolate from the favorites case and any earlier write in this process.
+    QSettings().clear();
+
     RsOperatorCatalogPanel panel;
     for ( int i = 0; i < 20; ++i )
         panel.noteOperatorRun( QStringLiteral( "rs:catalog_probe_%1" ).arg( i ) );
     const QStringList recent = panel.recentOperators();
     CHECK( recent.size() <= 12 );
     CHECK( recent.first() == QStringLiteral( "rs:catalog_probe_19" ) );
+
+    // Write-path proof: noteOperatorRun must persist through QSettings, not
+    // only mutate the in-memory list. A fresh panel — whose constructor has
+    // no access to the first panel — reads back the identical ordered list,
+    // and the raw settings key carries the same content.
+    RsOperatorCatalogPanel rebuilt;
+    CHECK( rebuilt.recentOperators() == recent );
+    CHECK( QSettings().value( QStringLiteral( "workbench/processing/recent" ) ).toStringList()
+           == recent );
+
+    QSettings().clear();
 }
 
 TEST_CASE( "favorites persist through a panel rebuild", "[catalog_ux][workbench10]" )
 {
+    QSettings().clear();
+
     QSettings settings;
     settings.setValue( QStringLiteral( "workbench/processing/favorites" ),
                        QStringList{ QStringLiteral( "rs:spectral_index" ) } );
@@ -90,4 +109,49 @@ TEST_CASE( "favorites persist through a panel rebuild", "[catalog_ux][workbench1
     CHECK( panel.favoriteOperators().contains( QStringLiteral( "rs:spectral_index" ) ) );
 
     settings.clear();
+}
+
+TEST_CASE( "favorite toggling writes settings a rebuilt panel reads back",
+           "[catalog_ux][workbench10]" )
+{
+    QSettings().clear();
+
+    RsOperatorCatalogPanel panel;
+    REQUIRE( panel.favoriteOperators().isEmpty() );
+
+    // Drive the real write path: the list's context menu is the only
+    // caller of the private toggleFavorite, so the Favorite action must be
+    // activated through the menu the way the user does. The single-shot
+    // fires inside the menu's nested exec loop.
+    QListWidget *list = panel.findChild<QListWidget *>( QStringLiteral( "rsOperatorCatalogList" ) );
+    REQUIRE( list != nullptr );
+    QListWidgetItem *target = nullptr;
+    for ( int i = 0; i < list->count(); ++i )
+    {
+        if ( list->item( i )->data( Qt::UserRole ).toString() == QStringLiteral( "rs:spectral_index" ) )
+        {
+            target = list->item( i );
+            break;
+        }
+    }
+    REQUIRE( target != nullptr );
+
+    QTimer::singleShot( 0, [] {
+        auto *menu = qobject_cast<QMenu *>( QApplication::activePopupWidget() );
+        if ( menu && !menu->actions().isEmpty() )
+            menu->actions().first()->trigger();
+    } );
+    emit list->customContextMenuRequested( list->visualItemRect( target ).center() );
+    QCoreApplication::processEvents();
+
+    CHECK( panel.favoriteOperators().contains( QStringLiteral( "rs:spectral_index" ) ) );
+    CHECK( QSettings().value( QStringLiteral( "workbench/processing/favorites" ) ).toStringList()
+               .contains( QStringLiteral( "rs:spectral_index" ) ) );
+
+    // The roundtrip: a panel constructed after the write must read the
+    // favorite back from settings alone.
+    RsOperatorCatalogPanel rebuilt;
+    CHECK( rebuilt.favoriteOperators().contains( QStringLiteral( "rs:spectral_index" ) ) );
+
+    QSettings().clear();
 }

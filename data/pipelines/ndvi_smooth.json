@@ -17,8 +17,8 @@
       "params": {
         "input": "/tmp/sicnu_ndvi.tif",
         "output": "/tmp/sicnu_ndvi_smooth.tif",
-        "ksize": 5,
-        "sigmaX": 1.0
+        "kernelSize": 5,
+        "sigma": 1.0
       }
     }
   ]

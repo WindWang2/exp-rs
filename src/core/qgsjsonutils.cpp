@@ -188,7 +188,7 @@ json QgsJsonExporter::exportFeatureToJsonObject( const QgsFeature &feature, cons
         }
 
         QString name = fields.at( i ).name();
-        if ( mAttributeDisplayName )
+        if ( mAttributeDisplayName && mLayer )
         {
           name = mLayer->attributeDisplayName( i );
         }

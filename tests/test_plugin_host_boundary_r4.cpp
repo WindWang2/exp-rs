@@ -130,6 +130,16 @@ struct BoundaryFixture
 
     void writeManifest( const std::string &entrypoint )
     {
+        // Entrypoints are inserted into JSON text; backslash/quote bytes are
+        // data, not JSON string escapes. The backslash-boundary case depends
+        // on reaching path validation rather than dying in the JSON parser.
+        std::string jsonEntrypoint;
+        for ( const char ch : entrypoint )
+        {
+            if ( ch == '\\' || ch == '"' )
+                jsonEntrypoint.push_back( '\\' );
+            jsonEntrypoint.push_back( ch );
+        }
         std::ofstream manifest( pluginDir + "/plugin.json", std::ios::trunc );
         manifest << R"({
             "manifest_version": 1,
@@ -138,7 +148,7 @@ struct BoundaryFixture
             "version": "1.0.0",
             "api_version": ")" << EXP_RS_PLUGIN_API_VERSION << R"(",
             "abi_version": )" << pluginAbiVersion() << R"(,
-            "entrypoint": ")" << entrypoint << R"(",
+            "entrypoint": ")" << jsonEntrypoint << R"(",
             "entrypoint_kind": "native",
             "capabilities": ["operator"],
             "operators": [{ "id": "test:hello", "display_name": "Test Hello", "group": "test" }]
@@ -191,16 +201,33 @@ TEST_CASE( "backslash separators are ordinary characters, not separators",
 {
     BoundaryFixture fixture;
     // Platform-native decision: on POSIX "sub\\lib.so" is a single weird
-    // filename (missing here), NOT a path with two components. The policy
-    // never re-interprets the other platform's separator.
+    // filename (missing here), NOT a path with two components. Populate the
+    // separator interpretation too: if the policy wrongly split at '\\', this
+    // nested payload would now resolve and the oracle could not tell the two
+    // semantics apart.
+    const std::string nestedDir = fixture.pluginDir + "/sub";
+    std::error_code ec;
+    std::filesystem::create_directories( nestedDir, ec );
+    REQUIRE( !ec );
+    std::filesystem::copy_file( fixture.pluginDir + "/" + kHelloEntrypoint,
+                                nestedDir + "/" + kHelloEntrypoint, ec );
+    REQUIRE( !ec );
+
     fixture.writeManifest( "sub\\libhello_plugin.so" );
     const PluginRecord record = fixture.inspect();
-    REQUIRE( record.state != PluginState::Validated );
-
     std::string resolved;
-    REQUIRE( PathPolicy::checkPayloadInsideRoot( fixture.pluginDir,
-                                                 "sub\\libhello_plugin.so", resolved )
-             == PathPolicyRejection::Missing );
+    const PathPolicyRejection rejection =
+        PathPolicy::checkPayloadInsideRoot( fixture.pluginDir,
+                                            "sub\\libhello_plugin.so", resolved );
+#ifdef _WIN32
+    // Backslash is the native separator there; the nested payload must be the
+    // one inside the root, never a confusion with a POSIX-only odd filename.
+    REQUIRE( rejection == PathPolicyRejection::Accepted );
+    REQUIRE( record.state == PluginState::Validated );
+#else
+    REQUIRE( rejection == PathPolicyRejection::Missing );
+    REQUIRE( record.state != PluginState::Validated );
+#endif
 }
 
 TEST_CASE( "a prefixed directory is a different record, never a wildcard match",

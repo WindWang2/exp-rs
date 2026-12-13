@@ -139,7 +139,6 @@ void QgsLayerTree::writeXml( QDomElement &parentElement, const QgsReadWriteConte
 
   QDomElement customOrderElem = doc.createElement( u"custom-order"_s );
   customOrderElem.setAttribute( u"enabled"_s, mHasCustomLayerOrder ? 1 : 0 );
-  elem.appendChild( customOrderElem );
 
   for ( QgsMapLayer *layer : std::as_const( mCustomLayerOrder ) )
   {

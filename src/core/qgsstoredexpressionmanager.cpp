@@ -124,6 +124,7 @@ bool QgsStoredExpressionManager::writeXml( QDomNode &layerNode ) const
   for ( const QgsStoredExpression &storedExpression : std::as_const( mStoredExpressions ) )
   {
     QDomElement aStoredExpression = layerNode.ownerDocument().createElement( u"storedexpression"_s );
+    aStoredExpression.setAttribute( u"id"_s, storedExpression.id );
     aStoredExpression.setAttribute( u"name"_s, storedExpression.name );
     aStoredExpression.setAttribute( u"expression"_s, storedExpression.expression );
     aStoredExpression.setAttribute( u"tag"_s, storedExpression.tag );
@@ -146,7 +147,11 @@ bool QgsStoredExpressionManager::readXml( const QDomNode &layerNode )
     for ( int i = 0; i < aStoredExpressions.size(); ++i )
     {
       QDomElement aStoredExpression = aStoredExpressions.at( i ).toElement();
-      addStoredExpression( aStoredExpression.attribute( u"name"_s ), aStoredExpression.attribute( u"expression"_s ), QgsStoredExpression::Category( aStoredExpression.attribute( u"tag"_s ).toInt() ) );
+      QgsStoredExpression storedExpression( aStoredExpression.attribute( u"name"_s ), aStoredExpression.attribute( u"expression"_s ), QgsStoredExpression::Category( aStoredExpression.attribute( u"tag"_s ).toInt() ) );
+      const QString id = aStoredExpression.attribute( u"id"_s );
+      if ( !id.isEmpty() )
+        storedExpression.id = id;
+      mStoredExpressions.append( storedExpression );
     }
   }
   return true;

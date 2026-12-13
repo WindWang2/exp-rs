@@ -629,17 +629,17 @@ TEST_CASE( "session journal: every staging failure path removes the claimed stag
   REQUIRE( authority.find( "portable::claimExclusiveUtf8( staged" ) != std::string::npos );
 
   // Every failure path after the claim discards the staged file. Count the
-  // discard branches (the WriteTemp/Durability/Publish fault phases plus
-  // their real counterparts, and the last-good rotation pass): deleting one
-  // fails the count, so the lattice stays pinned rather than a single
-  // representative branch.
+  // discard branches (the claim-failure lambda, the WriteTemp/Durability/
+  // Publish injected-fault phases and their real counterparts): the exact
+  // lattice size is pinned, so deleting a branch — or adding a new failure
+  // path without the same cleanup — fails this contract.
   const std::string discard = "if ( !removeQuiet( staged ) )";
   std::size_t discards = 0;
   for ( std::size_t at = authority.find( discard ); at != std::string::npos;
         at = authority.find( discard, at + 1 ) )
     ++discards;
   INFO( "staged-discard branches: " << discards );
-  REQUIRE( discards >= 6 );
+  REQUIRE( discards == 7 );
 
   // An unremovable temp is typed, never silent — the other half of the
   // "never leaks residue" property the journal lane used to own.

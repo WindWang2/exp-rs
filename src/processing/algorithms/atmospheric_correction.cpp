@@ -608,6 +608,12 @@ bool processFile(const QString &sourcePath, const QString &targetPath,
                  int bandNum, int method, float gain, float bias,
                  float airmass, QString *errorMessage)
 {
+    if (method != Method::DnToRadiance && method != Method::Dos1 && method != Method::Dos2) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("processFile: unsupported method %1").arg(method);
+        return false;
+    }
+
     // Publish through staging (same contract as processFileMultiBand above).
     auto staged = sicnu::processing::makeStagedRasterOutput( targetPath, errorMessage );
     if ( !staged )

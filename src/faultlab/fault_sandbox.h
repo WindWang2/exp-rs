@@ -21,7 +21,6 @@ namespace sicnu::faultlab
 class FaultSandbox
 {
   public:
-  public:
     /// Default-constructed sandbox is inactive with an empty path —
     /// cleanup() is a no-op and verifyNoResidue() reports no residue. It
     /// exists because FaultResult<T> requires a default-constructible value

@@ -10,6 +10,7 @@
 
 #include <QComboBox>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <QDateEdit>
 #include <QDateTime>
@@ -24,6 +25,11 @@
 #include <QTableView>
 #include <QVBoxLayout>
 
+#include <json/json.h>
+
+#include <exception>
+#include <sstream>
+
 namespace sicnu::app
 {
 namespace
@@ -36,14 +42,54 @@ bool parseDescriptor( const QString &descriptor, sicnu::temporal::TemporalCollec
                       QString *error )
 {
     Json::Value root;
-    Json::Reader reader;
-    if ( !reader.parse( descriptor.toStdString(), root ) )
+    Json::CharReaderBuilder reader;
+    reader["collectComments"] = false;
+    reader["stackLimit"] = 64;
+    std::string errors;
+    std::istringstream input( descriptor.toUtf8().toStdString() );
+    try
     {
+        if ( !Json::parseFromStream( reader, input, &root, &errors ) )
+        {
+            if ( error )
+                *error = QString::fromStdString( errors );
+            return false;
+        }
+    }
+    catch ( const std::exception &e )
+    {
+        // jsoncpp throws across the reader on stack-limit violations; convert
+        // that typed failure into the descriptor error this slot displays.
         if ( error )
-            *error = QString::fromStdString( reader.getFormattedErrorMessages() );
+            *error = QString::fromUtf8( e.what() );
         return false;
     }
     return sicnu::temporal::TemporalCollection::fromJson( root, out, error );
+}
+
+bool validTimeRange( const QVector<qint64> &times, const QVector<bool> &valid,
+                     qint64 *minOut, qint64 *maxOut )
+{
+    qint64 min = std::numeric_limits<qint64>::max();
+    qint64 max = std::numeric_limits<qint64>::min();
+    bool any = false;
+    for ( int i = 0; i < times.size(); ++i )
+    {
+        if ( i < valid.size() && !valid[i] )
+            continue;
+        min = qMin( min, times[i] );
+        max = qMax( max, times[i] );
+        any = true;
+    }
+    if ( !any )
+        return false;
+    if ( max == min )
+        max = min + 1;
+    if ( minOut )
+        *minOut = min;
+    if ( maxOut )
+        *maxOut = max;
+    return true;
 }
 
 } // namespace
@@ -95,22 +141,23 @@ void TemporalTimelineBar::paintEvent( QPaintEvent * )
         return;
     }
 
-    qint64 min = std::numeric_limits<qint64>::max();
-    qint64 max = std::numeric_limits<qint64>::min();
-    for ( qint64 t : m_times )
+    qint64 min = 0;
+    qint64 max = 1;
+    const bool haveValidTimes = validTimeRange( m_times, m_valid, &min, &max );
+    if ( !haveValidTimes )
     {
-        min = qMin( min, t );
-        max = qMax( max, t );
+        min = 0;
+        max = 1; // placeholder scale only; no valid marker is positioned on it
+        painter.drawText( QRect( 8, 2, width() - 16, 14 ), Qt::AlignCenter,
+                          tr( "No scenes have acquisition times" ) );
     }
-    if ( max == min )
-        max = min + 1;
 
     // Filter window band (when a filter is active). An open end arrives as 0
     // (no start) or INT64_MAX (no end): clamp the window to the axis FIRST.
     // Feeding INT64_MAX through (endpoint - min) and then casting the huge
     // double to int is UB (the band position became garbage when only a start
     // date was set).
-    if ( m_toMs > m_fromMs )
+    if ( haveValidTimes && m_toMs > m_fromMs )
     {
         const qint64 windowFrom = qBound( min, m_fromMs, max );
         const qint64 windowTo = qBound( min, m_toMs, max );
@@ -127,28 +174,51 @@ void TemporalTimelineBar::paintEvent( QPaintEvent * )
         painter.fillRect( x0, axisY - 10, qMax( 1, x1 - x0 ), 20, band );
     }
 
+    int unknownOrdinal = 0;
+    int unknownCount = 0;
+    for ( int i = 0; i < m_times.size(); ++i )
+        if ( i < m_valid.size() && !m_valid[i] )
+            ++unknownCount;
+    const int gutterY = qMin( height() - 5, axisY + 13 );
     for ( int i = 0; i < m_times.size(); ++i )
     {
-        const int x = 8 + static_cast<int>( ( double )( m_times[i] - min ) / ( max - min ) *
-                                            ( width() - 16 ) );
         const bool known = i < m_valid.size() ? m_valid[i] : true;
-        if ( i == m_selected )
+        int x = 0;
+        int y = axisY;
+        if ( known )
+        {
+            const double ratio = ( static_cast<double>( m_times[i] ) - static_cast<double>( min ) )
+                                 / ( static_cast<double>( max ) - static_cast<double>( min ) );
+            x = 8 + static_cast<int>( ratio * ( width() - 16 ) );
+        }
+        else
+        {
+            // Unknown acquisition date: an index-only gutter, not epoch 0 on
+            // the time axis.
+            x = 10 + unknownOrdinal * 8;
+            if ( x > width() - 10 )
+                x = width() - 10;
+            y = gutterY;
+            ++unknownOrdinal;
+        }
+        if ( i == m_selected && known )
         {
             painter.setBrush( palette().color( QPalette::Highlight ) );
-            painter.drawEllipse( QPointF( x, axisY ), 5, 5 );
+            painter.drawEllipse( QPointF( x, y ), 5, 5 );
             painter.setBrush( Qt::NoBrush );
         }
         else if ( known )
         {
-            painter.drawEllipse( QPointF( x, axisY ), 2, 2 );
+            painter.drawEllipse( QPointF( x, y ), 2, 2 );
         }
         else
         {
-            // Unknown acquisition date: hollow ring, never a fabricated
-            // position among real dates.
-            painter.drawEllipse( QPointF( x, axisY ), 3, 3 );
+            painter.drawEllipse( QPointF( x, y ), 3, 3 );
         }
     }
+    if ( unknownCount > 0 )
+        painter.drawText( QRect( 8, gutterY - 8, width() - 16, 12 ), Qt::AlignRight,
+                          tr( "%1 unknown-date scenes in gutter" ).arg( unknownCount ) );
 }
 
 int TemporalTimelineBar::nearestIndex( int x ) const
@@ -160,22 +230,20 @@ int TemporalTimelineBar::nearestIndex( int x ) const
     // conversion is UB. Snap to the first sample instead of computing.
     if ( width() <= 16 )
         return 0;
-    qint64 min = std::numeric_limits<qint64>::max();
-    qint64 max = std::numeric_limits<qint64>::min();
-    for ( qint64 t : m_times )
-    {
-        min = qMin( min, t );
-        max = qMax( max, t );
-    }
-    if ( max == min )
-        max = min + 1;
-    const qint64 target =
-        min + static_cast<qint64>( ( double )( x - 8 ) / ( width() - 16 ) * ( max - min ) );
-    int best = 0;
-    qint64 bestDistance = std::numeric_limits<qint64>::max();
+    qint64 min = 0;
+    qint64 max = 1;
+    if ( !validTimeRange( m_times, m_valid, &min, &max ) )
+        return -1;
+    const double ratio = static_cast<double>( x - 8 ) / static_cast<double>( width() - 16 );
+    const double target =
+        static_cast<double>( min ) + ratio * ( static_cast<double>( max ) - static_cast<double>( min ) );
+    int best = -1;
+    double bestDistance = std::numeric_limits<double>::max();
     for ( int i = 0; i < m_times.size(); ++i )
     {
-        const qint64 distance = qAbs( m_times[i] - target );
+        if ( i < m_valid.size() && !m_valid[i] )
+            continue; // gutter entries have no temporal position to click
+        const double distance = std::abs( static_cast<double>( m_times[i] ) - target );
         if ( distance < bestDistance )
         {
             bestDistance = distance;
@@ -533,9 +601,9 @@ TemporalContext TemporalWorkbenchPanel::exportTemporalContext() const
     TemporalContext ctx;
     if ( m_collectionCombo )
         ctx.collectionId = m_collectionCombo->currentData().toString();
-    if ( m_fromEdit && m_fromEdit->date().isValid() && m_fromEdit->date().year() > 1970 )
+    if ( m_fromEdit && m_fromEdit->date().isValid() && m_fromEdit->date() > QDate( 1970, 1, 1 ) )
         ctx.startIso = m_fromEdit->date().toString( Qt::ISODate );
-    if ( m_toEdit && m_toEdit->date().isValid() && m_toEdit->date().year() > 1970 )
+    if ( m_toEdit && m_toEdit->date().isValid() && m_toEdit->date() > QDate( 1970, 1, 1 ) )
         ctx.endIso = m_toEdit->date().toString( Qt::ISODate );
 
     // Prefer the selected scene's acquisition identity when the model exposes one.

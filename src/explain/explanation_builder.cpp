@@ -1,6 +1,7 @@
 #include "explain/explanation_builder.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -37,22 +38,20 @@ EvidenceLink guidanceLink( const std::string &operatorId )
 std::string numberToString( double value )
 {
   // Stable text form for port numbers (resolutions, band counts).
-  // The integral round-trip below is only defined for finite values inside
-  // the long long range: port numbers arrive from unvalidated JSON, and
-  // casting NaN/inf/out-of-range doubles to long long is undefined behaviour.
-  const bool integralRepresentable =
-    std::isfinite( value ) &&
-    value >= static_cast<double>( std::numeric_limits<long long>::min() ) &&
-    value < static_cast<double>( std::numeric_limits<long long>::max() );
-  if ( integralRepresentable && value == static_cast<double>( static_cast<long long>( value ) ) )
-  {
-    return std::to_string( static_cast<long long>( value ) );
-  }
-  std::string text = std::to_string( value );
-  text.erase( text.find_last_not_of( '0' ) + 1 );
-  if ( !text.empty() && text.back() == '.' )
-    text.pop_back();
-  return text;
+  // std::to_string is locale-sensitive and fixed-precision; std::to_chars is
+  // locale-independent and uses the shortest round-trip representation, so
+  // sub-5e-7 resolutions do not collapse to "0". Negative zero is one state.
+  if ( value == 0.0 )
+    return "0";
+  if ( std::isnan( value ) )
+    return "nan";
+  if ( std::isinf( value ) )
+    return value < 0.0 ? "-inf" : "inf";
+  char buffer[128];
+  const auto converted = std::to_chars( buffer, buffer + sizeof( buffer ), value );
+  if ( converted.ec == std::errc() )
+    return std::string( buffer, converted.ptr );
+  return "unrepresentable";
 }
 
 // Collect declared values of one aspect across ports; returns false when no
@@ -98,6 +97,14 @@ BuildOutcome StepExplanationBuilder::build( const ExplanationRequest &request ) 
     outcome.failureCode = "invalid_request";
     outcome.failureMessage = "request must carry a known workflowKind/stepKind and non-empty "
                              "workflowId/stepId";
+    return outcome;
+  }
+  const EvidenceLink requestDocumentLink = workflowDocumentLink( request.workflowId, request.stepId );
+  if ( !isValidEvidenceTarget( requestDocumentLink.kind, requestDocumentLink.target ) )
+  {
+    outcome.failureCode = "invalid_request";
+    outcome.failureMessage = "workflowId/stepId do not form a valid workflow evidence target "
+                             "(no whitespace, exactly one '#')";
     return outcome;
   }
 

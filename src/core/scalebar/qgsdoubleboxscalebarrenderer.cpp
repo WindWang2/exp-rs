@@ -126,7 +126,6 @@ void QgsDoubleBoxScaleBarRenderer::draw( QgsRenderContext &context, const QgsSca
     const QRectF segmentRectTop( thisX, barTopPosition, thisWidth, segmentHeight );
     currentSymbol
       ->renderPolygon( QPolygonF() << segmentRectTop.topLeft() << segmentRectTop.topRight() << segmentRectTop.bottomRight() << segmentRectTop.bottomLeft() << segmentRectTop.topLeft(), nullptr, nullptr, context );
-    painter->drawRect( segmentRectTop );
 
     //draw bottom half
     if ( useColor )
@@ -137,7 +136,6 @@ void QgsDoubleBoxScaleBarRenderer::draw( QgsRenderContext &context, const QgsSca
     else //primary symbol
     {
       currentSymbol = fillSymbol1.get();
-      ;
     }
 
     const QRectF segmentRectBottom( thisX, barTopPosition + segmentHeight, thisWidth, segmentHeight );

@@ -83,9 +83,12 @@ class RsToolbarFlowHost : public QWidget
     /// FontChange and ApplicationFontChange.
     int m_lastRowHeight = 0;
 
-    // Drag state
+    // Drag state. m_dragOffset is the pointer position inside the dragged
+    // frame (keeps visual following stable); m_dragPressGlobal distinguishes a
+    // click from a real drag on release.
     Chip *m_dragChip = nullptr;
     QPoint m_dragOffset;
+    QPoint m_dragPressGlobal;
     bool m_dragging = false;
 
     // Resize state

@@ -25,6 +25,12 @@
 #include <string>
 #include <vector>
 
+#if defined( _WIN32 )
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 using namespace sicnu::runtime::chunk;
 using sicnu::runtime::observability::fault::ArmedFault;
 using sicnu::runtime::observability::fault::Mode;
@@ -37,7 +43,13 @@ std::filesystem::path makeTempDir( const std::string &tag )
     std::error_code ec;
     auto base = std::filesystem::temp_directory_path( ec );
     static std::atomic<unsigned> counter{ 0 };
+#if defined( _WIN32 )
+    const int pid = static_cast<int>( _getpid() );
+#else
+    const int pid = static_cast<int>( ::getpid() );
+#endif
     const auto dir = base / ( "sicnu-r27t02-e2e-" + tag + "-"
+                              + std::to_string( pid ) + "-"
                               + std::to_string( counter.fetch_add( 1 ) ) );
     std::filesystem::create_directories( dir, ec );
     return dir;

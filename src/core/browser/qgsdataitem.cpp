@@ -477,6 +477,9 @@ void QgsDataItem::deleteChildItem( QgsDataItem *child )
   QgsDebugMsgLevel( "mName = " + child->mName, 2 );
   const int i = mChildren.indexOf( child );
   Q_ASSERT( i >= 0 );
+  if ( i < 0 )
+    return;
+
   emit beginRemoveItems( this, i, i );
   mChildren.remove( i );
   child->deleteLater();

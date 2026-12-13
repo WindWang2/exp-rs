@@ -15,6 +15,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QImage>
+#include <QPainterPath>
 #include <QString>
 
 #include <cstdint>
@@ -138,11 +139,11 @@ class RsFeatureImportanceWidget : public QWidget
 };
 
 /// BFS spectral flood fill (normalized Euclidean distance in raw band
-/// units, Scale_k == 1) seeded at a pixel; returns the outline of the
-/// connected accepted region as a closed polygon along pixel *edges*
-/// (integer lattice), so every accepted pixel centre is strictly inside
-/// and every rejected centre strictly outside.  Empty polygon when the
-/// seed is out of bounds / the layer is null or invalid.
+/// units, Scale_k == 1) seeded at a pixel. The precise region is available
+/// as an odd-even QPainterPath along pixel *edges* (integer lattice), so
+/// holes stay holes; the legacy QPolygonF projection is only the outer
+/// boundary because QPolygonF cannot represent interior rings. Empty when
+/// the seed is out of bounds / NoData / the layer is null or invalid.
 class RsRoiMagicWandTool : public QObject
 {
     Q_OBJECT
@@ -150,6 +151,15 @@ class RsRoiMagicWandTool : public QObject
     explicit RsRoiMagicWandTool( QObject *parent = nullptr );
     ~RsRoiMagicWandTool() override = default;
 
+    /// Exact accepted-region geometry (outer and inner boundary loops).
+    QPainterPath extractRegionPath( const QPoint &seedPixel,
+                                    const QgsRasterLayer *rasterLayer,
+                                    double spectralTolerance,
+                                    int maxPixels = 50000,
+                                    int connectivity = 8 );
+
+    /// Compatibility projection: outer boundary only. Consumers that need
+    /// the per-pixel interior contract must use extractRegionPath().
     QPolygonF extractRegion( const QPoint &seedPixel,
                              const QgsRasterLayer *rasterLayer,
                              double spectralTolerance,
@@ -243,7 +253,11 @@ class ClassificationStudioWidget : public QWidget
     void runMagicWandAt( const QPoint &seedPixel, double spectralTolerance );
 
   signals:
+    /// Legacy outer-boundary projection (holes cannot be represented in
+    /// QPolygonF). Precise ROI consumers should connect roiPathExtracted.
     void roiExtracted( int classId, const QPolygonF &polygon );
+    /// Exact odd-even region, including interior rings rejected by the wand.
+    void roiPathExtracted( int classId, const QPainterPath &path );
     void classificationRequested( int algoType );
     /// Emitted when a concrete product path is available (path non-empty).
     void classificationProductReady( const QString &path, int algoType );

@@ -1020,7 +1020,7 @@ TEST_CASE( "Resume re-executes a served step only when the operator implementati
         run.setStepPlans( { firstPlan, secondPlan } );
 
         WorkflowCheckpointManager checkpoints;
-        REQUIRE( false == checkpoints.saveCheckpoint( run, checkpointDir.path() ).isEmpty() );
+        REQUIRE( !checkpoints.saveCheckpoint( run, checkpointDir.path() ).isEmpty() );
     };
 
     // Coordinator singletons hold task state between the two scenarios; the
@@ -1150,8 +1150,7 @@ TEST_CASE( "TaskCenter installs the remote identity resolver by default and the 
            "[ep8][cache][identity]" )
 {
     ensureApp();
-    auto &center = TaskCenter::instance(); // constructor installs the default resolver
-    Q_UNUSED( center );
+    TaskCenter::instance(); // constructor installs the default resolver
     const auto resolver = sicnu::data::executionIdentityResolver();
     REQUIRE( resolver != nullptr );
     // Local paths are NOT the remote resolver's business: empty token (the

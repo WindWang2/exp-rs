@@ -20,6 +20,7 @@ Covers, each with a real failure mode when the fix regresses:
 Run: python3 tests/test_r27_t03_python_worker.py
 Wired into ctest; skips loudly without numpy/AF_UNIX like its r23 sibling.
 """
+import itertools
 import json
 import os
 import socket
@@ -104,6 +105,7 @@ class DaemonHarness:
         self.conn = None
         self.buf = b""
         self.host_requests = []  # (method, params) the daemon proxied
+        self._request_ids = itertools.count(1)
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join(
             p for p in sys.path if p and os.path.isdir(p)
@@ -131,7 +133,7 @@ class DaemonHarness:
         return line.decode("utf-8").strip() or None
 
     def request(self, method, params):
-        req = {"jsonrpc": "2.0", "id": int(time.time() * 1000) % 1000000007,
+        req = {"jsonrpc": "2.0", "id": next(self._request_ids),
                "method": method, "params": params}
         self.conn.sendall((json.dumps(req) + "\n").encode("utf-8"))
         deadline = time.time() + 20.0
@@ -273,8 +275,8 @@ class R27T03PythonWorker(unittest.TestCase):
 
         # The daemon unlinked the segment it HAD mounted successfully — the
         # leak of the pre-fix code was exactly this handle surviving.
-        self.assertFalse(os.path.exists(os.path.join("/dev/shm",
-                                                     "r27t03_good_tile")))
+        with self.assertRaises(FileNotFoundError):
+            shared_memory.SharedMemory(name="r27t03_good_tile", create=False)
         pong = self.harness.request("ping", {})
         self.assertEqual(pong["result"]["status"], "pong")
         good.close()

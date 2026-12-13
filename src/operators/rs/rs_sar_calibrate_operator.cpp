@@ -280,6 +280,10 @@ Json::Value RsSarCalibrateOperator::run(const Json::Value& params,
                                "calibrationA must be > 0 (sigma0 = DN²/A²)" );
     }
 
+    if (band < 0) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "band must be 0 (all bands) or a 1-based band index");
+    }
     const int bandCount = band > 0 ? 1 : src.bandCount();
     const int firstBand = band > 0 ? band : 1;
     if (firstBand < 1 || firstBand > src.bandCount()) {

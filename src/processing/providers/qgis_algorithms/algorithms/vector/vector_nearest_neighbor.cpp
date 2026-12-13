@@ -12,7 +12,11 @@
 #include <qgsprocessingfeedback.h>
 #include <qgsspatialindex.h>
 #include <qgswkbtypes.h>
+#include <qgsdistancearea.h>
+#include <algorithm>
 #include <cmath>
+#include <map>
+#include <vector>
 
 const QString VectorNearestNeighborAlgorithm::INPUT = QStringLiteral( "INPUT" );
 const QString VectorNearestNeighborAlgorithm::REFERENCE_LAYER = QStringLiteral( "REFERENCE_LAYER" );
@@ -71,8 +75,8 @@ QVariantMap VectorNearestNeighborAlgorithm::processAlgorithm( const QVariantMap 
     const QString distanceName = uniqueFieldName( QStringLiteral( "distance" ) );
     const QString neighborName = uniqueFieldName( QStringLiteral( "neighbor_id" ) );
     const int distanceIndex = outputFields.count();
-    outputFields.append( QgsField( distanceName, QVariant::Double ) );
-    outputFields.append( QgsField( neighborName, QVariant::LongLong ) );
+    outputFields.append( QgsField( distanceName, QMetaType::Type::Double ) );
+    outputFields.append( QgsField( neighborName, QMetaType::Type::LongLong ) );
 
     QString dest;
     // F-S-processing-14-04 (#2160): the output carries the REFERENCE features'
@@ -86,6 +90,7 @@ QVariantMap VectorNearestNeighborAlgorithm::processAlgorithm( const QVariantMap 
     // Build spatial index and store geometries of reference layer
     QgsSpatialIndex refIndex;
     std::map<QgsFeatureId, QgsGeometry> refGeometries;
+    std::map<QgsFeatureId, QgsPointXY> refCentroids;
     QgsFeatureIterator refIt = refSource->getFeatures();
     QgsFeature refFeat;
     const bool needsTransform = refSource->sourceCrs().isValid() && source->sourceCrs().isValid() &&
@@ -123,8 +128,31 @@ QVariantMap VectorNearestNeighborAlgorithm::processAlgorithm( const QVariantMap 
             }
             refIndex.addFeature( refFeat );
             refGeometries[refFeat.id()] = refFeat.geometry();
+            // Centroids do not change while scanning input features; caching
+            // them avoids recomputing every reference centroid for every input.
+            refCentroids.emplace( refFeat.id(), refFeat.geometry().centroid().asPoint() );
         }
     }
+
+    QgsDistanceArea distanceArea;
+    const bool geographicDistances = source->sourceCrs().isValid() && source->sourceCrs().isGeographic();
+    bool ellipsoidalDistances = false;
+    if ( geographicDistances )
+    {
+        distanceArea.setSourceCrs( source->sourceCrs(), context.transformContext() );
+        ellipsoidalDistances = distanceArea.setEllipsoid( source->sourceCrs().ellipsoidAcronym() );
+        if ( ellipsoidalDistances && feedback )
+            feedback->pushInfo( QObject::tr( "Input CRS is geographic; distances and MAX_DISTANCE are measured in meters on the CRS ellipsoid." ) );
+        else if ( feedback )
+            feedback->pushWarning( QObject::tr( "Input CRS is geographic but no ellipsoid is available; distances are planar degrees." ) );
+    }
+    const auto measureDistance = [&distanceArea, ellipsoidalDistances]( const QgsPointXY &a, const QgsPointXY &b ) {
+        if ( ellipsoidalDistances )
+            return distanceArea.measureLine( a, b );
+        const double dx = a.x() - b.x();
+        const double dy = a.y() - b.y();
+        return std::sqrt( dx * dx + dy * dy );
+    };
 
     QgsFeatureIterator it = source->getFeatures();
     QgsFeature feat;
@@ -147,7 +175,7 @@ QVariantMap VectorNearestNeighborAlgorithm::processAlgorithm( const QVariantMap 
 
         // Use spatial index for candidate search
         QgsRectangle searchRect;
-        if ( maxDistance > 0 )
+        if ( maxDistance > 0 && !ellipsoidalDistances )
         {
             searchRect = QgsRectangle( sourcePoint.x() - maxDistance, sourcePoint.y() - maxDistance,
                                        sourcePoint.x() + maxDistance, sourcePoint.y() + maxDistance );
@@ -170,12 +198,11 @@ QVariantMap VectorNearestNeighborAlgorithm::processAlgorithm( const QVariantMap 
 
         for ( QgsFeatureId fid : candidateIds )
         {
-            const QgsGeometry &refGeom = refGeometries[fid];
-            QgsPointXY refPoint = refGeom.centroid().asPoint();
-
-            double dx = sourcePoint.x() - refPoint.x();
-            double dy = sourcePoint.y() - refPoint.y();
-            double dist = std::sqrt( dx * dx + dy * dy );
+            const auto centroidIt = refCentroids.find( fid );
+            if ( centroidIt == refCentroids.end() )
+                continue;
+            const QgsPointXY refPoint = centroidIt->second;
+            const double dist = measureDistance( sourcePoint, refPoint );
 
             if ( maxDistance > 0 && dist > maxDistance )
                 continue;

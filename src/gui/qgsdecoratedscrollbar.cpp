@@ -133,10 +133,15 @@ void QgsScrollBarHighlightOverlay::drawHighlights( QPainter *painter, int docSta
   if ( docSize <= 0 )
     return;
 
+  // lineHeight() is ceil( mLineHeight ) and mLineHeight defaults to 0 —
+  // dividing docStart by a zero line height below yields inf, and converting
+  // that to int is undefined behavior
+  const double lineHeight = mHighlightController->lineHeight();
+  if ( lineHeight <= 0 )
+    return;
+
   painter->save();
   painter->setClipRect( viewport );
-
-  const double lineHeight = mHighlightController->lineHeight();
 
   for ( const QMap<QRgb, QMap<int, int>> &colors : std::as_const( mHighlightCache ) )
   {

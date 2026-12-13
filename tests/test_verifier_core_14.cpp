@@ -28,6 +28,7 @@
 
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -257,6 +258,11 @@ TEST_CASE( "verifier14: spec digest is stable and sensitive to real changes", "[
     grid.kind = "artifact_shape";
     grid.title = "output grid matches the declared expectation";
     spec.checks.push_back( grid );
+    VerificationCheck histogram;
+    histogram.id = "metrics.histogram";
+    histogram.kind = "numeric_range";
+    histogram.title = "histogram stays inside the declared envelope";
+    spec.checks.push_back( histogram );
 
     const std::string first = specDigest( spec );
     REQUIRE( first.size() == 64 );
@@ -266,6 +272,8 @@ TEST_CASE( "verifier14: spec digest is stable and sensitive to real changes", "[
     sicnu::verification::VerificationSpec reordered;
     reordered.specId = spec.specId;
     reordered.checks = spec.checks;
+    REQUIRE( reordered.checks.size() == 2 );
+    std::swap( reordered.checks[0], reordered.checks[1] );
     REQUIRE( specDigest( reordered ) == first );
 
     // Changing anything meaningful MUST change it — otherwise the digest is
@@ -296,14 +304,17 @@ TEST_CASE( "verifier14: canonical digest delegates to the single sha256 implemen
     REQUIRE( error.empty() );
     REQUIRE( first.size() == 64 );
     REQUIRE( sicnu::verification::canonicalDigestSha256( value, error ) == first );
+    // Known-answer pin: the canonical text is {"band_count":4,"kind":"raster"}
+    // (sorted keys, no whitespace) and this is its true sha256 — a deterministic
+    // non-SHA stub passes the length/self-consistency checks above but dies here.
+    REQUIRE( first == "04373515ca8531d39721f81720ea39b2043c604364ff9d3afa077efaeafa9833" );
 
-    // Known-answer check against the FIPS 180-4 vector for the empty string,
-    // so the borrow at build time can never be silently replaced by a stub.
+    // The empty object canonicalizes to "{}"; pinning sha256("{}") proves the
+    // digest is taken over canonical TEXT (not jsoncpp's writer output) and
+    // that the borrowed implementation really is SHA-256.
     Json::Value nothing{ Json::objectValue };
     const std::string nothingDigest = sicnu::verification::canonicalDigestSha256( nothing, error );
     REQUIRE( error.empty() );
-    // canonical form of an empty object is "{}"; this pins that the digest is
-    // taken over canonical TEXT and not over jsoncpp's default writer output.
-    REQUIRE( nothingDigest.size() == 64 );
+    REQUIRE( nothingDigest == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" );
     REQUIRE( sicnu::verification::canonicalDigestSha256( Json::Value{ Json::objectValue }, error ) == nothingDigest );
 }

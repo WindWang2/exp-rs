@@ -50,8 +50,10 @@ float matchedFilterScore( const float *x, const TargetModel &model,
                           const std::vector<double> &mean, int bands,
                           std::vector<double> *scratch )
 {
-    if ( !x || !scratch || scratch->size() < static_cast<size_t>( bands ) )
+    if ( !x || !scratch )
         return std::numeric_limits<float>::quiet_NaN();
+    if ( scratch->size() < static_cast<size_t>( bands ) )
+        scratch->resize( static_cast<size_t>( bands ) );
     double *centered = scratch->data();
     for ( int b = 0; b < bands; ++b )
     {
@@ -70,8 +72,10 @@ float aceScore( const float *x, const TargetModel &model,
                 const std::vector<double> &invCov, int bands,
                 std::vector<double> *scratch )
 {
-    if ( !x || !scratch || scratch->size() < static_cast<size_t>( bands ) )
+    if ( !x || !scratch )
         return std::numeric_limits<float>::quiet_NaN();
+    if ( scratch->size() < static_cast<size_t>( bands ) )
+        scratch->resize( static_cast<size_t>( bands ) );
     double *centered = scratch->data();
     for ( int b = 0; b < bands; ++b )
     {

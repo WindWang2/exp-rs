@@ -117,7 +117,15 @@ bool QgsLayoutHtmlWidget::setNewItem( QgsLayoutItem *item )
 
   mHtml = qobject_cast<QgsLayoutItemHtml *>( multiFrame );
   mFrame = frame;
-  mItemPropertiesWidget->setItem( frame );
+  if ( !mItemPropertiesWidget )
+  {
+    mItemPropertiesWidget = new QgsLayoutItemPropertiesWidget( this, frame );
+    mainLayout->addWidget( mItemPropertiesWidget );
+  }
+  else
+  {
+    mItemPropertiesWidget->setItem( frame );
+  }
 
   if ( mHtml )
   {

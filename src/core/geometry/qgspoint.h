@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgspointv2.h
+                         qgspoint.h
                          --------------
     begin                : September 2014
     copyright            : (C) 2014 by Marco Hugentobler

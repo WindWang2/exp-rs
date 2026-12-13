@@ -104,7 +104,11 @@ void QgsFieldExpressionWidget::setLeftHandButtonStyle( bool isLeft )
   if ( isLeft )
   {
     QLayoutItem *item = layout->takeAt( 1 );
-    layout->insertWidget( 0, item->widget() );
+    if ( item && item->widget() )
+    {
+      layout->insertWidget( 0, item->widget() );
+      delete item;
+    }
   }
   else
     layout->addWidget( mCombo );

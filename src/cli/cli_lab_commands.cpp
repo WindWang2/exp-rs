@@ -325,6 +325,15 @@ int commandLab( QStringList arguments, const CliIO &io )
         }
     }
 
+    // --report-out only arms the --report export: without --report the base
+    // path is silently dropped and the user believes a report was written
+    // where none exists. Refuse the combination as a usage error.
+    if ( !reportOutBase.isEmpty() && !reportMode )
+    {
+        return labError( io, "lab: --report-out requires --report",
+                         kValidationFailureLab, "--report-out" );
+    }
+
     // ---- lab --self-check: offline classroom diagnostics -------------------
     if ( selfCheckMode )
     {
@@ -339,7 +348,7 @@ int commandLab( QStringList arguments, const CliIO &io )
         const int exitCode =
           ok ? exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok )
              : exprs_ns::exitCodeValue( exprs_ns::ExitCode::GenericError );
-        if ( io.json )
+        if ( io.json || io.jsonLines )
         {
             Json::Value envelopeData;
             envelopeData["self_check"] = document;
@@ -458,7 +467,7 @@ int commandLab( QStringList arguments, const CliIO &io )
         io.finish( exitCode == exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ),
                    "lab", envelopeData, exitCode, {},
                    summary.usageError
-                     ? "cannot read submissions directory: " + batchDir.toStdString()
+                     ? summary.usageMessage.toStdString()
                      : std::string() );
         return exitCode;
     }
@@ -471,19 +480,11 @@ int commandLab( QStringList arguments, const CliIO &io )
       QDateTime::currentDateTimeUtc().toString( Qt::ISODateWithMs );
     const Json::Value document = result.toJson( generatedUtc );
 
-    if ( io.json )
-    {
-        Json::Value envelopeData;
-        envelopeData["lab"] = document;
-        io.finish( result.graded && result.verdict == QLatin1String( "pass" ), "lab",
-                   envelopeData, exitCodeFor( result ), {},
-                   result.graded ? std::string() : result.error.toStdString() );
-    }
-    else
-    {
-        std::cout << Json::writeString( prettyWriter(), document ) << "\n";
-    }
-
+    // --out is written BEFORE the terminal envelope: the old order emitted
+    // io.finish first, so a failed/truncated report write produced a second
+    // contradictory error output after the success envelope. A partial file
+    // is deleted — a truncated transcript must not survive behind any exit
+    // code.
     if ( !outPath.isEmpty() )
     {
         QFile out( outPath );
@@ -504,9 +505,23 @@ int commandLab( QStringList arguments, const CliIO &io )
         out.close();   // QFileDevice::close() returns void in Qt6 — flush() above is the check
         if ( !flushed )
         {
+            QFile::remove( outPath );
             return labError( io, "lab: cannot write report file: " + outPath.toStdString(),
                              kInvalidInputLab, outPath.toStdString() );
         }
+    }
+
+    if ( io.json || io.jsonLines )
+    {
+        Json::Value envelopeData;
+        envelopeData["lab"] = document;
+        io.finish( result.graded && result.verdict == QLatin1String( "pass" ), "lab",
+                   envelopeData, exitCodeFor( result ), {},
+                   result.graded ? std::string() : result.error.toStdString() );
+    }
+    else
+    {
+        std::cout << Json::writeString( prettyWriter(), document ) << "\n";
     }
 
     if ( !result.graded )

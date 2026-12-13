@@ -625,8 +625,12 @@ void PercentClipSelector::addValue( float v )
 void PercentClipSelector::finalize( size_t validCount, float pct )
 {
     // Same rank arithmetic as percentClipStretch, float truncation included.
+    // Clamp before the float-to-size_t conversion: negative, >100 and NaN
+    // percentages otherwise escape the endpoint algebra through undefined or
+    // implementation-defined conversions (the full-frame path clamps to [0,50]).
+    const float pctClamped = std::isfinite( pct ) ? std::clamp( pct, 0.0f, 50.0f ) : 0.0f;
     const size_t clipCount =
-        static_cast<size_t>( static_cast<float>( validCount ) * pct / 100.0f );
+        static_cast<size_t>( static_cast<float>( validCount ) * pctClamped / 100.0f );
     if ( validCount == 0 || m_degenerate )
     {
         m_endpoints = { m_minVal, m_maxVal };

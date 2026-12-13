@@ -88,19 +88,6 @@ std::string itemJsonFor( const std::string &id, const std::string &datetime, dou
   return Json::writeString( Json::StreamWriterBuilder(), item );
 }
 
-Json::Value parseFile( const std::string &path )
-{
-  std::ifstream in( path, std::ios::binary );
-  std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-  Json::Value parsed;
-  Json::CharReaderBuilder builder;
-  std::string errors;
-  const bool ok =
-    builder.newCharReader()->parse( text.data(), text.data() + text.size(), &parsed, &errors );
-  REQUIRE( ok );
-  return parsed;
-}
-
 /// Builds a STAC tree of two scenes and returns the tree root.
 std::string sceneTree( const char *name )
 {
@@ -271,15 +258,19 @@ TEST_CASE( "io:cache_prefetch refuses to masquerade without the range cache",
   REQUIRE_THROWS_AS( op->run( params, context ), RSOperatorError );
 
   // With the cache installed, local assets report as cache-hits (they pull
-  // no origin bytes) and the plan rides along for inspection.
-  sicnu::geo::RemoteRangeCache::install( {} );
+  // no origin bytes) and the plan rides along for inspection. RAII restores
+  // the uninstalled state even when an assertion unwinds the case.
+  struct CacheInstallGuard
+  {
+    CacheInstallGuard() { sicnu::geo::RemoteRangeCache::install( {} ); }
+    ~CacheInstallGuard() { sicnu::geo::RemoteRangeCache::uninstall(); }
+  } guard;
   const Json::Value result = op->run( params, context );
   // No chunkShape declared: defaults (256×256) cover the whole grid once
   // per time step → exactly 2 chunks.
   CHECK( result["chunks"].size() == 2 );
   CHECK( result["cacheHits"].asUInt64() == 2 );
   CHECK( result["plan"]["cost"]["scenes"].asUInt64() == 2 );
-  sicnu::geo::RemoteRangeCache::uninstall();
 }
 
 TEST_CASE( "io fabric operators honor workflow cancellation (#1455)",

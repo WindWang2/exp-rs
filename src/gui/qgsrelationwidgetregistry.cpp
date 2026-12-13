@@ -49,7 +49,7 @@ void QgsRelationWidgetRegistry::removeRelationWidget( const QString &widgetType 
   if ( widgetType == mDefaultWidgetType )
     return;
 
-  mRelationWidgetFactories.remove( widgetType );
+  delete mRelationWidgetFactories.take( widgetType );
 }
 
 QStringList QgsRelationWidgetRegistry::relationWidgetNames() const

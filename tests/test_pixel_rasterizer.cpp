@@ -38,12 +38,12 @@ TEST_CASE( "Rasterizer: 10x10 polygon yields ~100 pixels", "[classify][rasterize
     bool ok = false;
     auto indices = RsPixelRasterizer::rasterize( geom, gt, 100, 100, &ok );
 
-    // GDAL edge-inclusion rules vary slightly; allow 81..121 tolerance.
-    REQUIRE( indices.size() >= 81 );
-    REQUIRE( indices.size() <= 121 );
-    // The pixel at row 90, col 0 (top-left corner of the burned region in
-    // pixel space) should be present in the result.
+    // The aligned 10x10 pixel-space polygon covers exactly 100 pixels.
+    REQUIRE( indices.size() == 100 );
     REQUIRE( indices.contains( quint64( 90 ) * 100 + 0 ) );
+    REQUIRE( indices.contains( quint64( 99 ) * 100 + 9 ) );
+    REQUIRE_FALSE( indices.contains( quint64( 89 ) * 100 + 0 ) );
+    REQUIRE_FALSE( indices.contains( quint64( 99 ) * 100 + 10 ) );
     // Happy path is exact coverage, reported as such (#1056).
     REQUIRE( ok );
 }

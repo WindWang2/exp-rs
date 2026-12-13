@@ -58,7 +58,7 @@ const std::vector<std::string>& cloudConfidences() {
 int resolveQaBand(GdalDatasetWrapper& ds, bool hasExplicit, int explicitBand,
                   int bandCount)
 {
-    if (hasExplicit)
+    if (hasExplicit && explicitBand != 0)
         return explicitBand;
     for (int b = 1; b <= bandCount; ++b) {
         const QString roleId = ds.bandMetadataItem(b, "SICNU_BAND_ROLE");
@@ -192,9 +192,11 @@ Json::Value RsQaMaskOperator::schema() const {
     outputs["totalPixels"] = makeIntegerParam("totalPixels", "Evaluated pixel count", 0);
     outputs["maskedPercent"] = makeNumberParam("maskedPercent", "Masked pixel percentage", 0.0);
     outputs["cloudConfidence"] = makeStringParam("cloudConfidence", "Applied cloud-confidence mode", "");
-    outputs["sclClassHistogram"] = makeStringParam(
-        "sclClassHistogram",
-        "sentinel2_scl only: class -> readable-sample count (QA quality summary)", "");
+    outputs["sclClassHistogram"] = Json::Value(Json::objectValue);
+    outputs["sclClassHistogram"]["name"] = "sclClassHistogram";
+    outputs["sclClassHistogram"]["type"] = "object";
+    outputs["sclClassHistogram"]["description"] =
+        "sentinel2_scl only: class -> readable-sample count object (QA quality summary)";
 
     Json::Value root = makeRootSchema(displayName(), description(), props, outputs);
     root["required"] = makeRequired({"input", "output"});

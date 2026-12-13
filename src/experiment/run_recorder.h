@@ -127,7 +127,15 @@ class ExperimentRunRecorder
     /// with no executionRef at all are still listed — an unlinked run is
     /// exactly the case a crash leaves behind. READ-ONLY: the caller decides
     /// and calls markFailed/markCancelled explicitly.
+    ///
+    /// The legacy QVector return cannot represent a scan failure: it remains
+    /// for display-oriented source compatibility and returns an empty vector
+    /// when the store scan errors. Decision/evidence paths must use the typed
+    /// detailed form so a failed page walk can never masquerade as a complete
+    /// crash-truth report.
     QVector<StaleRun> reconcileStaleRuns( const QSet<QString> &liveExecutionRefs ) const;
+    Result<QVector<StaleRun>> reconcileStaleRunsDetailed(
+        const QSet<QString> &liveExecutionRefs ) const;
 
   private:
     Result<ExperimentRun> loadRun( const QString &runId ) const;

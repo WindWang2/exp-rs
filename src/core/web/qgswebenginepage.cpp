@@ -1,5 +1,5 @@
 /***************************************************************************
-                          qgswebenginepage.h
+                          qgswebenginepage.cpp
                              -------------------
     begin                : December 2023
     copyright            : (C) 2023 by Nyall Dawson
@@ -20,6 +20,7 @@
 
 #include <QEventLoop>
 #include <QSizeF>
+#include <QTimer>
 #include <QWebEnginePage>
 
 #include "moc_qgswebenginepage.cpp"
@@ -55,7 +56,7 @@ bool QgsWebEnginePage::setContent( const QByteArray &data, const QString &mimeTy
   {
     QEventLoop loop;
     bool finished = false;
-    bool result = true;
+    bool result = false;
     connect( mPage.get(), &QWebEnginePage::loadFinished, &loop, [&loop, &finished, &result]( bool ok ) {
       finished = true;
       result = ok;
@@ -64,6 +65,8 @@ bool QgsWebEnginePage::setContent( const QByteArray &data, const QString &mimeTy
     mPage->setContent( data, mimeType, baseUrl );
     if ( !finished )
     {
+      // Never wait indefinitely: a missing WebEngine callback must not hang the caller.
+      QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
       loop.exec( QEventLoop::ExcludeUserInputEvents );
     }
     if ( result )
@@ -84,7 +87,7 @@ bool QgsWebEnginePage::setHtml( const QString &html, const QUrl &baseUrl, bool b
   {
     QEventLoop loop;
     bool finished = false;
-    bool result = true;
+    bool result = false;
     connect( mPage.get(), &QWebEnginePage::loadFinished, &loop, [&loop, &finished, &result]( bool ok ) {
       finished = true;
       result = ok;
@@ -93,6 +96,8 @@ bool QgsWebEnginePage::setHtml( const QString &html, const QUrl &baseUrl, bool b
     mPage->setHtml( html, baseUrl );
     if ( !finished )
     {
+      // Never wait indefinitely: a missing WebEngine callback must not hang the caller.
+      QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
       loop.exec( QEventLoop::ExcludeUserInputEvents );
     }
     if ( result )
@@ -114,7 +119,7 @@ bool QgsWebEnginePage::setUrl( const QUrl &url, bool blocking )
   {
     QEventLoop loop;
     bool finished = false;
-    bool result = true;
+    bool result = false;
     connect( mPage.get(), &QWebEnginePage::loadFinished, &loop, [&loop, &finished, &result]( bool ok ) {
       finished = true;
       result = ok;
@@ -123,6 +128,8 @@ bool QgsWebEnginePage::setUrl( const QUrl &url, bool blocking )
     mPage->setUrl( url );
     if ( !finished )
     {
+      // Never wait indefinitely: a missing WebEngine callback must not hang the caller.
+      QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
       loop.exec( QEventLoop::ExcludeUserInputEvents );
     }
     if ( result )
@@ -154,6 +161,8 @@ QSize QgsWebEnginePage::documentSize() const
   } );
   if ( !finished )
   {
+    // Never wait indefinitely: a missing WebEngine callback must not hang the caller.
+    QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
     loop.exec( QEventLoop::ExcludeUserInputEvents );
   }
 
@@ -178,6 +187,8 @@ void QgsWebEnginePage::handlePostBlockingLoadOperations()
   } );
   if ( !finished )
   {
+    // Never wait indefinitely: a missing WebEngine callback must not hang the caller.
+    QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
     loop.exec( QEventLoop::ExcludeUserInputEvents );
   }
 
@@ -216,6 +227,8 @@ bool QgsWebEnginePage::render( QPainter *painter, const QRectF &painterRect )
 
   if ( !finished )
   {
+    // Never wait indefinitely: a missing WebEngine callback must not hang the caller.
+    QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
     loop.exec( QEventLoop::ExcludeUserInputEvents );
   }
 

@@ -204,9 +204,19 @@ def identifier_parts(plugin_id: str) -> dict[str, str]:
     }
 
 
+def native_library_name(target: str) -> str:
+    if sys.platform.startswith(("win", "cygwin", "msys")):
+        suffix = ".dll"
+    elif sys.platform == "darwin":
+        suffix = ".dylib"
+    else:
+        suffix = ".so"
+    return f"lib{target}{suffix}"
+
+
 def build_manifest(kind: str, parts: dict[str, str], description: str) -> dict:
     template = TEMPLATES[kind]
-    entrypoint = f"lib{parts['target']}.so" if template["entrypoint_kind"] == "native" else None
+    entrypoint = native_library_name(parts["target"]) if template["entrypoint_kind"] == "native" else None
     manifest = {
         "manifest_version": 1,
         "id": parts["id"],

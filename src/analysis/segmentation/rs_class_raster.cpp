@@ -158,7 +158,14 @@ RsClassRasterResult RsClassRaster::paint(
         return result;
     }
 
-    const QString tempPath = outputPath + QStringLiteral( ".tmp~%1" ).arg( reinterpret_cast<quintptr>( &segMap ) );
+    // Unique staging path from atomic_fs (pid + counter + random entropy):
+    // the previous ".tmp~<address-of-segMap>" discriminator was process-local,
+    // so two PROCESSES painting the same output concurrently picked the same
+    // staging name and interleaved row writes into one corrupt GeoTIFF that
+    // passed the fsync gate. GDALCreate refuses an existing target, hence the
+    // reserved (non-pre-created) variant.
+    const QString tempPath = QString::fromStdString(
+      sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath.toStdString() ) );
 
     char **papszOptions = nullptr;
     papszOptions = CSLSetNameValue( papszOptions, "COMPRESS", "LZW" );
@@ -276,7 +283,15 @@ RsClassRasterResult RsClassRaster::paint(
         }
     }
 
-    GDALClose( dstDs );
+    // GDALClose is the final flush: a deferred write failure (disk full,
+    // quota) surfaces HERE, not at the per-row RasterIO. Discarding the
+    // CPLErr published a truncated GeoTIFF as ok=true.
+    if ( GDALClose( dstDs ) != CE_None )
+    {
+        removeIncompleteOutput( tempPath );
+        result.errorMessage = QStringLiteral( "Cannot finalize output: GDALClose failed" );
+        return result;
+    }
 
     // #1178: publish via atomic_fs (ReplaceFileW / MoveFileExW on Windows) —
     // never delete-then-rename (that strips an unlocked previous output when
@@ -434,8 +449,21 @@ RsClassRasterResult RsClassRaster::polygonize(
     }
 
     OGRFieldDefnH field = OGR_Fld_Create( fieldName.toUtf8().constData(), OFTInteger );
-    OGR_L_CreateField( layer, field, TRUE );
+    const OGRErr fieldErr = OGR_L_CreateField( layer, field, TRUE );
     OGR_Fld_Destroy( field );
+
+    if ( fieldErr != OGRERR_NONE )
+    {
+        // Without the class field GDALPolygonize would write to a
+        // nonexistent field index 0: polygons with NO class attribution
+        // silently exported as success.
+        GDALClose( vecDs );
+        GDALClose( maskDs );
+        GDALClose( rasterDs );
+        removeShapefileWithSidecars( tempVectorPath );
+        result.errorMessage = QStringLiteral( "polygonize: CreateField '%1' failed" ).arg( fieldName );
+        return result;
+    }
 
     const int fieldIndex = 0;
     // 8-connected polygonization: the segmenter labels objects as

@@ -39,6 +39,8 @@
 #include "qgsthreadingutils.h"
 #include "qgsvirtualpointcloudprovider.h"
 
+#include <algorithm>
+
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QString>
@@ -100,6 +102,9 @@ QgsPointCloudLayerRenderer::QgsPointCloudLayerRenderer( QgsPointCloudLayer *laye
 
 bool QgsPointCloudLayerRenderer::render()
 {
+  if ( !mRenderer )
+    return false;
+
   QgsScopedThreadName threadName( u"render:%1"_s.arg( mLayerName ) );
 
   std::unique_ptr< QgsScopedRuntimeProfile > profile;
@@ -806,7 +811,9 @@ QVector<QgsPointCloudNodeId> QgsPointCloudLayerRenderer::traverseTree( const Qgs
     return nodes;
 
   const QgsDoubleRange nodeZRange( nodeExtent.zMinimum(), nodeExtent.zMaximum() );
-  const QgsDoubleRange adjustedNodeZRange = QgsDoubleRange( nodeZRange.lower() + mZOffset, nodeZRange.upper() + mZOffset );
+  const double scaledZMinimum = nodeZRange.lower() * mZScale + mZOffset;
+  const double scaledZMaximum = nodeZRange.upper() * mZScale + mZOffset;
+  const QgsDoubleRange adjustedNodeZRange = QgsDoubleRange( std::min( scaledZMinimum, scaledZMaximum ), std::max( scaledZMinimum, scaledZMaximum ) );
   if ( !context.zRange().isInfinite() && !context.zRange().overlaps( adjustedNodeZRange ) )
     return nodes;
 

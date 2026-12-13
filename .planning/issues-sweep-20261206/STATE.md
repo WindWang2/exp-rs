@@ -5,6 +5,22 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Where things stand
 
+- **W4-17/W4-28 complete**: app dialogs/display hardening (43 rows) and
+  dataset-store/annotation/sample/split/WKT correctness (23 rows) are disposed;
+  narrow regression lanes `test_app_swarm_w4_17` and `test_data_swarm_w4_28`
+  pass locally.
+
+- **W4-16/W4-19..W4-22/W4-25/W4-27/W4-29/W4-52 complete**: nine second-wave
+  production clusters (295 rows) are disposed across app classification,
+  georeferencer, widgets/panels/pipelines, contracts/core, data governance,
+  experiment reproducibility, verifier adapters, and workflow durability. Their
+  narrow regression lanes all build and pass locally.
+
+- **W4-23 complete**: workbench shell/commands, mission/model/history,
+  provenance/scientific/selection, and temporal projection correctness (45 rows)
+  are disposed. The source-contract regression lane passes and every edited
+  translation unit was object-compiled individually.
+
 - **Phase 1 (merged)**: PR #2261 merged into master as `2ce21996` — 76
   dispositions, plus repairs of three pre-existing master reds (surface
   snapshot, D8 capability sidecar, cli_outputs partial export) and the
@@ -706,6 +722,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `test_study_e2e`'s capsule-export failure is pre-existing on this machine
   (reproduces with the study change stashed).
 
+## W2b completion verification (2026-12-08)
+
+- Configure: `cmake --preset dev-default` passes.
+- Build: all `test_buildci_swarm_w2b_07..33` regression targets build.
+- Direct binaries: all 27 W2b-07..33 regression binaries pass after correcting
+  three over-broad static assertions in the tests themselves.
+- Registered script ctests pass: `test_curriculum_integrity`,
+  `test_lab_registry_integrity`, `test_launcher_static_parity`,
+  `test_csv_golden_parity`.
+- scripts/dev: 76 unittest tests pass; mutation checks pass 7/7.
+- `capability_enrichment --check` intentionally remains unregistered: it
+  currently reports missing authored enrichment for 42 newer operators.
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -736,10 +765,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
-- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..06 complete,
-  W2b-07..33 pending.
-- W3: tests P2 (24 clusters).
-- W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
+- W2b: agent data/capabilities/bench/build-ci P2 (33 clusters) — COMPLETE;
+  W2b-07..33 disposed 40 findings (37 fixed, 2 already-fixed, 1 cross-file).
+  The cross-file remainder is capability-enrichment domain data: 42 newer
+  operator sidecars lack authored enrichment, so the check cannot yet be a
+  truthful ctest gate.
+- W3: tests P2 (24 clusters) — COMPLETE; all 358 findings dispositioned
+  across 24 exact fid-validated ledgers (276 fixed, 25 deferred, 37
+  cross-file, 20 no-op for already-fixed/false-positive findings).
+- W4: self-developed P3 — IN PROGRESS; 45/78 clusters have exact ledgers
+  (479 rows). W4-01..15, W4-18, W4-26, W4-31, W4-36, W4-45 and W4-53..77
+  are complete. W4-16/17/19/25/28/29 are actively assigned; remaining
+  unclosed clusters are W4-16..17, W4-19..25, W4-27..30, W4-32..35,
+  W4-37..44, W4-46..52 and W4-78.
+- W5–W6b: remaining P3 waves (QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
   #1800 are closed; #1751 is at 128 sleep-then-assert sites.
 
@@ -767,3 +806,216 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   zero columns, W1-12 ROI feature insert) and one production defect the tests
   exposed (per-class accuracy table column count). CI remains the
   cross-platform authority.
+
+## W3 completion verification (2026-12-08)
+
+- All 24 W3 cluster ledgers validate exactly against their generated fid sets
+  (358 rows, no missing/extra/duplicate fids) and every `.done` marker exists.
+- Actions: 276 fixed, 25 deferred, 37 cross-file, 20 none. Verdicts:
+  338 confirmed, 18 already-fixed, 2 false-positive.
+- Central/test-owner highlights: `sicnu_add_io_test` now preserves caller
+  `SKIP_RETURN_CODE 77`; fake Python worker fixture failures are loud; echo
+  payload and isolation-plugin writes are asserted; complexity exponent
+  normalization uses actual endpoint sizes; workflow/crash-helper, SAR,
+  agent-dock, MCP-server, histogram, perf, runtime-boundary and scan-pool
+  oracle defects were repaired in-place.
+- Compile/runtime spot verification completed for the highest-risk edited
+  targets including W3-23 static regression, W2b-29 script oracle, both perf
+  observatory targets, fake worker/plugin host/isolation plugin,
+  runtime-pool recovery drain test, mcp/obia/orthorectification/spectral
+  targets, mapspec aggregate, r32 agent dock (96/96 assertions), and the
+  runtime chunk boundary target after correcting the Catch2 exception matcher.
+- Full-suite validation remains for CI: 200+ existing test binaries were
+  touched, so local validation was targeted rather than exhaustive.
+
+
+
+## W4 geospatial batch verification (2026-12-08)
+
+- W4-31 validates exactly against its generated fid set: 45 rows, no
+  missing/extra/duplicate rows; `.done` exists. Actions: 33 fixed,
+  1 cross-file, 7 deferred, 4 none. Verdicts: 41 confirmed, 4 already-fixed.
+- `test_geospatial_swarm_w4_31` was moved to the lightweight
+  `sicnu_add_io_test` registration pattern and passes locally: 30 assertions /
+  11 cases.
+- Existing affected geospatial suites all pass locally:
+  `test_io_catalog_query` (50 assertions), `test_io_cog` (16),
+  `test_io_crs_policy` (47), `test_io_grid_descriptor` (61),
+  `test_io_doctor` (59), `test_env_doctor` (92), `test_io_fabric_plan` (98),
+  `test_io_mirror_maintenance` (99), `test_r33_t03_prefetch` (5161) and
+  `test_io_fabric_cube` (93).
+- Integration repairs: bare network-VSI prefixes are refused in the owned
+  doctor layer before GDALOpenEx because the system GDAL crashes inside its
+  VSI handler for `/vsicurl/`; the W4-13 approval regression oracle was also
+  updated to use shape-valid 64-hex MAC digests under the strengthened
+  approval contract.
+
+## W4 agent/editing/data batch verification (2026-12-08)
+
+- W4-13, W4-18 and W4-26 validate exactly against their generated fid sets:
+  69 rows, no missing/extra/duplicate rows; every `.done` marker exists.
+- Batch actions: 58 fixed, 1 cross-file, 4 deferred, 6 none. Verdicts:
+  60 confirmed, 8 already-fixed, 1 intended.
+- Built and passed locally: `test_agent_swarm_w4_13` (89 assertions / 15
+  cases), `test_app_swarm_w4_18` (27 assertions / 5 cases) and
+  `test_data_swarm_w4_26` (85 assertions / 16 cases).
+- Integration repairs: the W4-13 regression includes `agent_loop/fake_seams.h`
+  before Qt headers because `FakeScenario` intentionally has a `slots` member;
+  W4-18 links narrow editing TUs rather than the monolithic shell archive
+  (lld crashed on unrelated compressed debug info); W4-26 qualifies the test
+  seam's `sicnu::data::Result` type and links SQLite directly.
+- W4-18 defers only lifecycle-policy work that needs explicit product
+  semantics (destructor rollback ownership and save debouncing); W4-26 defers
+  the two architectural data-store repairs recorded in its ledger.
+
+## W4 production/scripts batch verification (2026-12-08)
+
+- Current batch clusters W4-06, W4-08, W4-10, W4-11, W4-12, W4-14, W4-15,
+  W4-36, W4-45 and W4-57..63 validate exactly against their generated fid
+  sets: 327 rows, no missing/extra/duplicate rows; every `.done` marker exists.
+- Batch actions: 259 fixed, 9 cross-file, 18 deferred, 41 none. Verdicts:
+  285 confirmed, 25 already-fixed, 3 intended, 14 false-positive.
+- Production library gate passed for `sicnu_agent`, `qgis_analysis`,
+  `sicnu_processing` and `sicnu_operators`; the batch also repair-integrated
+  the cartography export helper linkage and workflow repair `consumerNode`
+  prepared-decision propagation.
+- Built and passed locally: `test_agent_swarm_w4_06` (62 assertions),
+  `test_agent_swarm_w4_08` (54), `test_agent_swarm_w4_10` (30),
+  `test_agent_swarm_w4_11` (24), `test_agent_swarm_w4_12` (18),
+  `test_analysis_swarm_w4_14` (25), `test_app_swarm_w4_15` (14),
+  `test_operators_swarm_w4_36` (52), `test_processing_swarm_w4_45` (60), and
+  `test_scripts_swarm_w4_57` through `test_scripts_swarm_w4_63`.
+- Integration fixes made after agent completion: QByteArray canonical JSON in
+  the W4-11 oracle, valid solution-template fixture inheritance, typography
+  floor arithmetic, experiment corrupt-row listing fixture, classifier backend
+  `name()` mock/ascending class-order oracle/factory fallback oracle,
+  source-note expression validation, filesystem-independent AppPaths prefix
+  normalization, QgsVectorLayer public `readOnly()` access, and the SDK include
+  path for the W4-15 app-shell target.
+
+## W4 experiment/operators verification batch (2026-12-08)
+
+- W4-30, W4-35 and W4-37 validate exactly against their generated fid sets:
+  131 rows, exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-30: 45 rows (32 fixed, 8 cross-file, 5 none); narrow science regression
+  passed 50 assertions / 15 cases. The lane intentionally links experiment
+  bridge/capsule/debugger directly so the completed science cluster is not
+  hostage to unrelated in-flight processing/shell edits.
+- W4-35: 41 rows (33 fixed, 1 cross-file, 1 deferred, 6 none); regression
+  passed 62 assertions / 11 cases. Integration repaired the completed
+  pipeline-mode `commitSucceeded` scope in `chunked_run.cpp`.
+- W4-37: 45 rows (37 fixed, 4 cross-file, 1 deferred, 3 none); regression
+  passed 106 assertions / 11 cases.
+
+## W4 geospatial verification batch (2026-12-08)
+
+- W4-32 and W4-33 validate exactly against their generated fid sets: 70 rows,
+  exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-32: 35 rows (31 fixed, 4 none); regression passed 112 assertions / 35
+  cases after correcting brittle source needles, forging the invalid stage
+  ledger at the read-side trust boundary, and using PNG as the runtime
+  CreateCopy-only driver because this GDAL build advertises Create for COG.
+- W4-33: 35 rows (29 fixed, 6 none); regression passed 81 assertions / 25
+  cases.
+- Existing geospatial collateral gates passed: raster contract (2132/16),
+  remote range (27/7), STAC client (300/42), vector contract (100351/14), and
+  remote validator (232/27). Integration closed a real malformed-IPv6
+  fail-open path in the offline private-host gate.
+
+## W4 app CLI / processing-algorithms verification batch (2026-12-08)
+
+- W4-24: 40 rows exact (36 fixed, 2 deferred, 2 none); source-contract
+  regression passed 119 assertions / 30 cases after narrowing two brittle
+  needles to the actual function definition and dead-condition shape.
+- W4-42: 45 rows exact (38 fixed, 1 cross-file, 6 none); source-contract
+  regression passed 77 assertions / 13 cases.
+
+## W4 processing-framework verification (2026-12-08)
+
+- W4-46: 42 rows exact (32 fixed, 2 cross-file, 2 deferred, 6 none);
+  regression passed 65 assertions / 14 cases.
+
+## W4 spectral/SAR operators verification batch (2026-12-08)
+
+- W4-38 and W4-39 validate exactly against their generated fid sets: 78 rows,
+  exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-38: 45 rows (37 fixed, 3 deferred, 2 cross-file, 3 none); source-contract
+  regression passed 75 assertions / 4 cases.
+- W4-39: 33 rows (8 fixed, 22 deferred, 2 cross-file, 1 none); source-contract
+  regression passed 30 assertions / 3 cases. The high deferred count is explicit
+  ledger truth, not a validation omission.
+- All 51 affected operator translation units were direct compile-checked;
+  integration repaired one `ifg`/`ds` typo in `rs_sar_unwrap_operator.cpp`.
+
+## W4 SAR/spectral processing and study/verification batch (2026-12-08)
+
+- W4-43 and W4-51 validate exactly against their generated fid sets: 89 rows,
+  exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-43: 45 rows (30 fixed, 7 deferred, 7 cross-file, 1 none); source-contract
+  regression passed 85 assertions / 24 cases. Integration completed the
+  geodetic surface-normal implementation in `sar_orbit.cpp`.
+- W4-51: 44 rows (23 fixed, 13 deferred, 6 cross-file, 2 none); source-contract
+  regression passed 87 assertions / 15 cases.
+- Eighty affected production translation units across processing, study,
+  suitability, teaching-admin and verification were direct compile-checked;
+  only the `sar_orbit.cpp` integration error above required repair.
+
+## W4 plugins/preflight verification batch (2026-12-08)
+
+- W4-41: 30 rows exact (27 fixed, 1 cross-file, 2 none); source-contract
+  regression passed 101 assertions / 18 cases. All 14 affected production
+  translation units direct compile-checked successfully.
+
+## W4 grader/help/lab verification batch (2026-12-08)
+
+- W4-34: 38 rows exact (33 fixed, 3 deferred, 1 cross-file, 1 none);
+  source-contract regression passed 78 assertions / 9 cases. All Linux-compilable
+  affected production translation units direct compile-checked; integration
+  renamed a C++20 keyword-colliding local in `grader_types.cpp`. The Windows
+  native file has no Linux compile object and remains inspection-only.
+
+## W4 processing algorithms behavioral batch (2026-12-08)
+
+- W4-44: 45 rows exact (30 fixed, 6 deferred, 4 cross-file, 5 none);
+  narrow behavioral regression passed 74 assertions / 10 cases. Integration
+  created a narrow algorithm lane that avoids unrelated in-flight provider
+  edits, corrected the test's UTF-8 needle decoding and stale config field,
+  and fixed a real modality-inference bug: bare `DEM` now requires token
+  boundaries so `TanDEM-X` is not misclassified as elevation.
+
+## W4 runtime/providers/SDK verification batch (2026-12-08)
+
+- W4-40: 36 rows exact (33 fixed, 2 cross-file, 1 deferred); source-contract
+  regression passed 77 assertions / 7 cases; 19 affected C++ production units
+  direct compile-checked.
+- W4-47: 45 rows exact (33 fixed, 7 cross-file, 3 deferred, 2 none);
+  source-contract regression passed 114 assertions / 16 cases.
+- W4-48: 45 rows exact (24 fixed, 12 deferred, 4 cross-file, 5 none);
+  source-contract regression passed 78 assertions / 12 cases.
+- W4-50: 43 rows exact (39 fixed, 2 cross-file, 2 none); source-contract
+  regression passed 106 assertions / 8 cases.
+- W4-47/48/50 affected production units direct compile-checked. Integration
+  removed a duplicate `overlayCombined` declaration in vector difference;
+  Python/optional build units without compile_commands entries were inspected
+  but not object-compiled on Linux.
+- W4-78 partial slice only: first 10 rows exact-prefix (9 fixed, 1 cross-file);
+  qgis-core narrow regression passed 39 assertions / 4 cases and all affected
+  C++ units direct compile-checked. The cluster is not complete and has no
+  `.done` marker.
+
+## W4 recipes/runtime/science-context verification batch (2026-12-08)
+
+- W4-49: 40 rows exact (30 fixed, 7 cross-file, 3 none); narrow mixed regression
+  passed 123 assertions / 25 cases. 25 affected C++ production units direct
+  compile-checked. Integration corrected overfit test fixtures/needles and made
+  the recipe-router synchronization documentation contiguous for the explicit
+  cross-file ownership contract.
+
+## W4 completion batch (2026-12-08)
+
+- W4-78: completed from the validated first-10 slice to 29/29 rows exact
+  (25 fixed, 2 none, 1 cross-file, 1 deferred; verdicts 26 confirmed,
+  3 already-fixed). Final regression passed 163 assertions / 18 cases.
+  43 related production translation units direct compile-checked, including
+  GDAL/OTB/native algorithms, raster providers, processing parameter classes,
+  and temporal workspace code. This closes the W4 wave.

@@ -13,6 +13,7 @@
 // - All virtual function override scenarios
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
@@ -20,6 +21,7 @@
 #include <QApplication>
 #include <QSignalSpy>
 #include <QLabel>
+#include <QTest>
 
 #include "qgsgcplist.h"
 #include "qgsgcplistwidget.h"
@@ -279,9 +281,10 @@ TEST_CASE( "RsGeorefParamsPanel: transformMethodChanged signal",
   QSignalSpy spy( &panel, &RsGeorefParamsPanel::transformMethodChanged );
   REQUIRE( spy.isValid() );
 
-  // The signal should be emitted when transform method changes
-  // This requires setting up the panel with actual controls
-  // For now, verify the signal exists and is connectable
+  panel.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::ThinPlateSpline );
+  REQUIRE( spy.count() == 1 );
+  panel.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::ThinPlateSpline );
+  CHECK( spy.count() == 1 );
 }
 
 TEST_CASE( "RsGeorefParamsPanel: destCrsChanged signal",
@@ -291,6 +294,8 @@ TEST_CASE( "RsGeorefParamsPanel: destCrsChanged signal",
   RsGeorefParamsPanel panel;
   QSignalSpy spy( &panel, &RsGeorefParamsPanel::destCrsChanged );
   REQUIRE( spy.isValid() );
+  panel.setDestCrs( QgsCoordinateReferenceSystem( QStringLiteral( "EPSG:4326" ) ) );
+  REQUIRE( spy.count() == 1 );
 }
 
 TEST_CASE( "RsGeorefParamsPanel: demZOffsetChanged signal",
@@ -300,6 +305,10 @@ TEST_CASE( "RsGeorefParamsPanel: demZOffsetChanged signal",
   RsGeorefParamsPanel panel;
   QSignalSpy spy( &panel, &RsGeorefParamsPanel::demZOffsetChanged );
   REQUIRE( spy.isValid() );
+  panel.setDemZOffset( 7.25 );
+  REQUIRE( spy.count() == 1 );
+  panel.setDemZOffset( 7.25 );
+  CHECK( spy.count() == 1 );
 }
 
 TEST_CASE( "RsGeorefParamsPanel: outputPathChanged signal",
@@ -309,6 +318,8 @@ TEST_CASE( "RsGeorefParamsPanel: outputPathChanged signal",
   RsGeorefParamsPanel panel;
   QSignalSpy spy( &panel, &RsGeorefParamsPanel::outputPathChanged );
   REQUIRE( spy.isValid() );
+  panel.setOutputPath( QStringLiteral( "/tmp/georef-output.tif" ) );
+  REQUIRE( spy.count() == 1 );
 }
 
 // ============================================================================
@@ -374,6 +385,13 @@ TEST_CASE( "QgsGCPListWidget: keyPressEvent handles Delete key",
 
   QSignalSpy spy( &widget, &QgsGCPListWidget::deleteRowsRequested );
   REQUIRE( spy.isValid() );
+  widget.selectionModel()->select( widget.model()->index( 0, 0 ),
+                                   QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows );
+  QTest::keyClick( &widget, Qt::Key_Delete );
+  REQUIRE( spy.count() == 1 );
+  const QList<QVariant> arguments = spy.takeFirst();
+  REQUIRE( !arguments.isEmpty() );
+  CHECK( arguments.first().toList().first().toInt() == 0 );
 }
 
 TEST_CASE( "QgsGCPListWidget: setGcpsSource updates model",
@@ -408,8 +426,15 @@ TEST_CASE( "QgsGCPListWidget: pointEnabled signal emission",
   RsGeoreferencingSession session;
   widget.setGcpsSource( &session );
 
+  const QgsGcpPoint pair( QgsPointXY( 10, 20 ), QgsPointXY( 100, 200 ),
+                          QgsCoordinateReferenceSystem(), true );
+  session.addGcp( pair );
   QSignalSpy spy( &widget, &QgsGCPListWidget::pointEnabled );
   REQUIRE( spy.isValid() );
+  REQUIRE( widget.model()->setData( widget.model()->index( 0, 0 ), Qt::Unchecked, Qt::CheckStateRole ) );
+  REQUIRE( spy.count() == 1 );
+  CHECK( spy.first().at( 0 ).toInt() == 0 );
+  CHECK( spy.first().at( 1 ).toBool() == false );
 }
 
 TEST_CASE( "QgsGCPListWidget: pointTypeChanged signal emission",
@@ -420,8 +445,14 @@ TEST_CASE( "QgsGCPListWidget: pointTypeChanged signal emission",
   RsGeoreferencingSession session;
   widget.setGcpsSource( &session );
 
+  const QgsGcpPoint pair( QgsPointXY( 10, 20 ), QgsPointXY( 100, 200 ),
+                          QgsCoordinateReferenceSystem(), true );
+  session.addGcp( pair );
   QSignalSpy spy( &widget, &QgsGCPListWidget::pointTypeChanged );
   REQUIRE( spy.isValid() );
+  REQUIRE( widget.model()->setData( widget.model()->index( 0, 13 ), QStringLiteral( "check" ), Qt::EditRole ) );
+  REQUIRE( spy.count() == 1 );
+  CHECK( spy.first().at( 0 ).toInt() == 0 );
 }
 
 TEST_CASE( "QgsGCPListWidget: deleteRowsRequested signal emission",
@@ -432,8 +463,16 @@ TEST_CASE( "QgsGCPListWidget: deleteRowsRequested signal emission",
   RsGeoreferencingSession session;
   widget.setGcpsSource( &session );
 
+  const QgsGcpPoint pair( QgsPointXY( 10, 20 ), QgsPointXY( 100, 200 ),
+                          QgsCoordinateReferenceSystem(), true );
+  session.addGcp( pair );
   QSignalSpy spy( &widget, &QgsGCPListWidget::deleteRowsRequested );
   REQUIRE( spy.isValid() );
+  widget.selectionModel()->select( widget.model()->index( 0, 0 ),
+                                   QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows );
+  QTest::keyClick( &widget, Qt::Key_Delete );
+  REQUIRE( spy.count() == 1 );
+  CHECK( spy.first().first().toList().first().toInt() == 0 );
 }
 
 // ============================================================================
@@ -497,15 +536,58 @@ TEST_CASE( "Hook integration: GCP list changes trigger recompute",
 
   auto *panel = w.findChild<RsGeorefParamsPanel *>();
   REQUIRE( panel != nullptr );
-
-  // The session's gcpsChanged signal drives refit → fitChanged
-  // When GCPs change, the fit should be recomputed
-  // This is tested indirectly through signal emissions
-
-  // Verify initial state - panel exists and has a valid transform method
   auto method = panel->transformMethod();
   REQUIRE( ( method == QgsGcpTransformerInterface::TransformMethod::Linear ||
              method == QgsGcpTransformerInterface::TransformMethod::PolynomialOrder1 ) );
+
+  RsGeoreferencingSession *session = w.georefSessionForTest();
+  REQUIRE( session != nullptr );
+  session->setTransformMethod( QgsGcpTransformerInterface::TransformMethod::Linear );
+
+  int gcpsChangedCount = 0;
+  int fitChangedCount = 0;
+  RsGeorefFitResult lastFit;
+  QObject::connect( session, &RsGeoreferencingSession::gcpsChanged,
+                    session, [&gcpsChangedCount]() { ++gcpsChangedCount; } );
+  QObject::connect( session, &RsGeoreferencingSession::fitChanged,
+                    session, [&fitChangedCount, &lastFit]( const RsGeorefFitResult &fit ) {
+                      ++fitChangedCount;
+                      lastFit = fit;
+                    } );
+
+  const auto mkGcp = []( const QgsPointXY &source, const QgsPointXY &destination ) {
+    return QgsGcpPoint( source, destination, QgsCoordinateReferenceSystem(), true );
+  };
+  session->addGcp( mkGcp( QgsPointXY( 0, 0 ), QgsPointXY( 10, 20 ) ) );
+  session->addGcp( mkGcp( QgsPointXY( 4, 0 ), QgsPointXY( 18, 20 ) ) );
+  session->addGcp( mkGcp( QgsPointXY( 0, 3 ), QgsPointXY( 10, 26 ) ) );
+  session->addGcp( mkGcp( QgsPointXY( 4, 3 ), QgsPointXY( 18, 27 ) ) );
+
+  REQUIRE( gcpsChangedCount == 4 );
+  REQUIRE( fitChangedCount == 4 );
+  REQUIRE( session->gcps().size() == 4 );
+  REQUIRE( session->isFitReady() );
+  REQUIRE( lastFit.ready );
+  REQUIRE( lastFit.enabledGcpCount == 4 );
+  REQUIRE( lastFit.residuals.size() == 4 );
+  const double initialRms = lastFit.rms;
+  REQUIRE( initialRms > 0.0 );
+
+  // Moving the fourth destination onto the exact affine solution must refit:
+  // the nonzero four-point RMS collapses rather than keeping the stale fit.
+  session->setGcpDestination( 3, QgsPointXY( 18, 26 ) );
+  REQUIRE( gcpsChangedCount == 5 );
+  REQUIRE( fitChangedCount == 5 );
+  REQUIRE( lastFit.ready );
+  CHECK( lastFit.rms == Catch::Approx( 0.0 ).margin( 1e-9 ) );
+  CHECK( lastFit.rms < initialRms );
+
+  session->removeGcpAt( 3 );
+  REQUIRE( gcpsChangedCount == 6 );
+  REQUIRE( fitChangedCount == 6 );
+  CHECK( session->gcps().size() == 3 );
+  CHECK( lastFit.enabledGcpCount == 3 );
+  CHECK( lastFit.residuals.size() == 3 );
 }
 
 // ============================================================================

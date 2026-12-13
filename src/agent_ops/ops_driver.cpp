@@ -86,6 +86,9 @@ Json::Value scanRestartHazards(const std::string &directory, ResumeReconciler &r
     std::size_t scanned = 0;
     for (; it != end && scanned < kMaxScanned; it.increment(ec))
     {
+        // Count every directory increment toward the bounded scan, not only
+        // journal-shaped files: non-json entries are hostile workload too.
+        ++scanned;
         // is_regular_file() is the THROWING overload by default: a stat
         // failure on a DT_UNKNOWN or unreadable entry would escape the typed
         // wire contract as std::filesystem_error. Use the error_code overload
@@ -94,7 +97,6 @@ Json::Value scanRestartHazards(const std::string &directory, ResumeReconciler &r
         std::error_code fileEc;
         if (ec || !it->is_regular_file(fileEc) || it->path().extension() != ".json")
             continue;
-        ++scanned;
         const std::string stem = it->path().stem().string();
         auto recon = reconciler.reconcileFile(directory, stem);
         if (recon.ok && !recon.resumable && recon.duplicateSubmitRisk)

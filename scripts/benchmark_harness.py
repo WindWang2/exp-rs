@@ -259,8 +259,6 @@ def _poll(client: McpClient, execution_id: str, timeout_s: float) -> dict:
         peak = max(peak, client.peak_rss_bytes())
         if status in TERMINAL:
             return {"status": status, "peak_rss_bytes": peak, "payload": payload}
-        if status == "cancelling":
-            continue
         time.sleep(0.05)
     return {"status": "timeout", "peak_rss_bytes": peak, "payload": last}
 
@@ -416,47 +414,50 @@ def main() -> int:
         return 2
 
     workdir = tempfile.mkdtemp(prefix="exp-rs-bench-")
-    operator_workloads, pipeline = build_workloads(
-        workdir, args.size[0], args.size[1], args.bands)
-
-    records = []
-    client = McpClient(args.binary, cwd=workdir)
     try:
-        client.initialize()
-        for name, operator_id, params in operator_workloads:
-            for r in range(args.repeat):
-                outcome = run_operator_workload(client, operator_id, params,
-                                                args.timeout)
-                outcome.update({"name": name, "operator": operator_id, "repeat": r})
-                records.append(outcome)
-                print("%-16s r%d: %-9s %.3fs  peak=%s" % (
-                    name, r, outcome["status"], outcome.get("elapsed_s", 0.0),
-                    _fmt_mb(outcome.get("peak_rss_bytes"))))
-        outcome = run_pipeline_workload(client, pipeline, args.timeout)
-        outcome.update({"name": "pipeline_mask_majority", "operator": "run_workflow",
-                        "repeat": 0})
-        records.append(outcome)
-        print("%-16s r0: %-9s %.3fs  peak=%s" % (
-            "pipeline", outcome["status"], outcome.get("elapsed_s", 0.0),
-            _fmt_mb(outcome.get("peak_rss_bytes"))))
+        operator_workloads, pipeline = build_workloads(
+            workdir, args.size[0], args.size[1], args.bands)
+
+        records = []
+        client = McpClient(args.binary, cwd=workdir)
+        try:
+            client.initialize()
+            for name, operator_id, params in operator_workloads:
+                for r in range(args.repeat):
+                    outcome = run_operator_workload(client, operator_id, params,
+                                                    args.timeout)
+                    outcome.update({"name": name, "operator": operator_id, "repeat": r})
+                    records.append(outcome)
+                    print("%-16s r%d: %-9s %.3fs  peak=%s" % (
+                        name, r, outcome["status"], outcome.get("elapsed_s", 0.0),
+                        _fmt_mb(outcome.get("peak_rss_bytes"))))
+            outcome = run_pipeline_workload(client, pipeline, args.timeout)
+            outcome.update({"name": "pipeline_mask_majority", "operator": "run_workflow",
+                            "repeat": 0})
+            records.append(outcome)
+            print("%-16s r0: %-9s %.3fs  peak=%s" % (
+                "pipeline", outcome["status"], outcome.get("elapsed_s", 0.0),
+                _fmt_mb(outcome.get("peak_rss_bytes"))))
+        finally:
+            client.close()
+
+        baseline = {
+            "schema_version": 1,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "host": host_metadata(),
+            "binary": os.path.abspath(args.binary),
+            "raster": {"width": args.size[0], "height": args.size[1],
+                       "bands": args.bands},
+            "workloads": records,
+        }
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(baseline, f, indent=2)
+        print("baseline written: %s" % args.out)
+
+        failed = [r for r in records if r.get("status") != "completed"]
+        return 1 if failed else 0
     finally:
-        client.close()
-
-    baseline = {
-        "schema_version": 1,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "host": host_metadata(),
-        "binary": os.path.abspath(args.binary),
-        "raster": {"width": args.size[0], "height": args.size[1],
-                   "bands": args.bands},
-        "workloads": records,
-    }
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(baseline, f, indent=2)
-    print("baseline written: %s" % args.out)
-
-    failed = [r for r in records if r.get("status") != "completed"]
-    return 1 if failed else 0
+        shutil.rmtree(workdir, ignore_errors=True)
 
 
 def _fmt_mb(rss_bytes) -> str:

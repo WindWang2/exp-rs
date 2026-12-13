@@ -1340,7 +1340,9 @@ void QgsTextRenderer::drawBackground( QgsRenderContext &context, const QgsTextRe
       context.setPainter( &shapep );
 
       std::unique_ptr< QgsFillSymbol > renderedSymbol;
-      renderedSymbol.reset( background.fillSymbol()->clone() );
+      renderedSymbol.reset( background.fillSymbol() ? background.fillSymbol()->clone() : nullptr );
+      if ( !renderedSymbol )
+        break;
       renderedSymbol->setOpacity( renderedSymbol->opacity() * background.opacity() );
 
       const QgsFeature f = context.expressionContext().feature();
@@ -2153,8 +2155,6 @@ void QgsTextRenderer::drawTextInternalHorizontal(
         referenceScaleOverride.emplace( QgsScopedRenderContextReferenceScaleOverride( context, -1.0 ) );
       }
 
-      referenceScaleOverride.reset();
-
       // now render the actual text
       if ( context.rasterizedRenderingPolicy() != Qgis::RasterizedRenderingPolicy::ForceVector )
       {
@@ -2564,7 +2564,7 @@ void QgsTextRenderer::drawTextInternalVertical(
       QFontMetricsF fragmentMetrics( fragmentFont );
 
       const double letterSpacing = fragmentFont.letterSpacing() / fontScale;
-      const double labelHeight = fragmentMetrics.ascent() / fontScale + ( fragmentMetrics.ascent() / fontScale + letterSpacing ) * ( line.length() - 1 );
+      const double labelHeight = line.isEmpty() ? 0 : fragmentMetrics.ascent() / fontScale + ( fragmentMetrics.ascent() / fontScale + letterSpacing ) * ( line.length() - 1 );
 
       Component subComponent;
       subComponent.block = QgsTextBlock( fragment );

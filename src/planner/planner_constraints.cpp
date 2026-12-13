@@ -34,15 +34,52 @@ bool isLawfulCandidate( const PlanningContext &context, const PlannerCapability 
            && satisfiesFamilyAllowlist( context, capability.family );
 }
 
+namespace {
+
+/// The THREE budget verdicts, evaluated once — applyResourceBudget and
+/// budgetExceeded used to restate the same three predicates in parallel
+/// (twice here, a third time in the proposal validator's own wording), so
+/// any budget-semantics fix had to be made in triplicate or the surfaces
+/// drifted. One authority now answers; the consumers only decide what to
+/// DO with the answer.
+struct BudgetVerdict
+{
+    int maxSteps = 0;
+    long long maxRamMb = 0;
+    std::string maxCostClass;
+    bool stepsExceeded = false;
+    bool ramExceeded = false;
+    bool costClassExceeded = false;
+};
+
+BudgetVerdict evaluateResourceBudget( const PlanningContext &context, const ScientificPlan &plan )
+{
+    BudgetVerdict verdict;
+    verdict.maxSteps = context.resourceBudget.maxSteps > 0
+                           ? context.resourceBudget.maxSteps
+                           : ( context.constraints.maxSteps > 0 ? context.constraints.maxSteps : 0 );
+    verdict.maxRamMb = context.resourceBudget.maxEstimatedRamMb;
+    verdict.maxCostClass = context.resourceBudget.maxCostClass;
+    verdict.stepsExceeded =
+        verdict.maxSteps > 0 && static_cast<int>( plan.steps.size() ) > verdict.maxSteps;
+    verdict.ramExceeded =
+        verdict.maxRamMb > 0 && plan.cost.totalEstimatedRamMb > verdict.maxRamMb;
+    verdict.costClassExceeded =
+        !verdict.maxCostClass.empty()
+        && costClassRank( plan.cost.aggregateCostClass ) > costClassRank( verdict.maxCostClass );
+    return verdict;
+}
+
+} // namespace
+
 void applyResourceBudget( const PlanningContext &context, ScientificPlan &plan )
 {
     const int stepCount = static_cast<int>( plan.steps.size() );
-    const int maxSteps = context.resourceBudget.maxSteps > 0
-                             ? context.resourceBudget.maxSteps
-                             : ( context.constraints.maxSteps > 0 ? context.constraints.maxSteps : 0 );
-    const long long maxRam = context.resourceBudget.maxEstimatedRamMb;
+    const BudgetVerdict budget = evaluateResourceBudget( context, plan );
+    const int maxSteps = budget.maxSteps;
+    const long long maxRam = budget.maxRamMb;
 
-    if ( maxSteps > 0 && stepCount > maxSteps )
+    if ( budget.stepsExceeded )
     {
         plan.risks.push_back(
             PlanRisk{ "resource_over_budget",
@@ -56,7 +93,7 @@ void applyResourceBudget( const PlanningContext &context, ScientificPlan &plan )
                 "explicitly",
             "raise the budget or accept the over-budget plan" } );
     }
-    if ( maxRam > 0 && plan.cost.totalEstimatedRamMb > maxRam )
+    if ( budget.ramExceeded )
     {
         plan.risks.push_back(
             PlanRisk{ "resource_over_budget",
@@ -70,9 +107,7 @@ void applyResourceBudget( const PlanningContext &context, ScientificPlan &plan )
                 "accepted explicitly",
             "raise the budget or choose a lighter candidate" } );
     }
-    if ( !context.resourceBudget.maxCostClass.empty()
-         && costClassRank( plan.cost.aggregateCostClass )
-                > costClassRank( context.resourceBudget.maxCostClass ) )
+    if ( budget.costClassExceeded )
     {
         plan.risks.push_back(
             PlanRisk{ "resource_over_budget",
@@ -100,20 +135,8 @@ void applyResourceBudget( const PlanningContext &context, ScientificPlan &plan )
 
 bool budgetExceeded( const PlanningContext &context, const ScientificPlan &plan )
 {
-    const int stepCount = static_cast<int>( plan.steps.size() );
-    const int maxSteps = context.resourceBudget.maxSteps > 0
-                             ? context.resourceBudget.maxSteps
-                             : ( context.constraints.maxSteps > 0 ? context.constraints.maxSteps : 0 );
-    if ( maxSteps > 0 && stepCount > maxSteps )
-        return true;
-    if ( context.resourceBudget.maxEstimatedRamMb > 0
-         && plan.cost.totalEstimatedRamMb > context.resourceBudget.maxEstimatedRamMb )
-        return true;
-    if ( !context.resourceBudget.maxCostClass.empty()
-         && costClassRank( plan.cost.aggregateCostClass )
-                > costClassRank( context.resourceBudget.maxCostClass ) )
-        return true;
-    return false;
+    const BudgetVerdict budget = evaluateResourceBudget( context, plan );
+    return budget.stepsExceeded || budget.ramExceeded || budget.costClassExceeded;
 }
 
 } // namespace sicnu::planner

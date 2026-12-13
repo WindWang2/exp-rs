@@ -31,13 +31,14 @@ bool writeRawFloat32( const QString &path, const float *values, size_t count )
     return written == bytes;
 }
 
-bool readRawFloat32( const QString &path, std::vector<float> &out )
+bool readRawFloat32( const QString &path, size_t expectedCount, std::vector<float> &out )
 {
     QFile file( path );
     if ( !file.open( QIODevice::ReadOnly ) )
         return false;
     const qint64 bytes = file.size();
-    if ( bytes <= 0 || bytes % static_cast<qint64>( sizeof( float ) ) != 0 )
+    const quint64 expectedBytes = static_cast<quint64>( expectedCount ) * sizeof( float );
+    if ( bytes <= 0 || static_cast<quint64>( bytes ) != expectedBytes )
         return false;
     out.resize( static_cast<size_t>( bytes / static_cast<qint64>( sizeof( float ) ) ) );
     return file.read( reinterpret_cast<char *>( out.data() ), bytes ) == bytes;
@@ -229,7 +230,7 @@ UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest 
 
     // --- Output validation ----------------------------------------------
     std::vector<float> raw;
-    if ( !readRawFloat32( outputPath, raw ) || raw.size() != n )
+    if ( !readRawFloat32( outputPath, n, raw ) || raw.size() != n )
         return fail( UnwrapProviderStatus::InvalidOutput,
                      QStringLiteral( "UNWRAP_PROVIDER_INVALID_OUTPUT" ),
                      QStringLiteral( "provider output is missing or not a %1x%2 Float32 "

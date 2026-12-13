@@ -78,8 +78,12 @@ QgsRasterLayerProfileGenerator::QgsRasterLayerProfileGenerator( QgsRasterLayer *
   , mRasterUnitsPerPixelY( layer->rasterUnitsPerPixelY() )
   , mStepDistance( request.stepDistance() )
 {
-  mRasterProvider.reset( layer->dataProvider()->clone() );
-  mRasterProvider->moveToThread( nullptr );
+  if ( QgsRasterDataProvider *provider = layer->dataProvider() )
+  {
+    mRasterProvider.reset( provider->clone() );
+    if ( mRasterProvider )
+      mRasterProvider->moveToThread( nullptr );
+  }
 
   mSymbology = qgis::down_cast< QgsRasterLayerElevationProperties * >( layer->elevationProperties() )->profileSymbology();
   mElevationLimit = qgis::down_cast< QgsRasterLayerElevationProperties * >( layer->elevationProperties() )->elevationLimit();
@@ -106,7 +110,7 @@ QgsRasterLayerProfileGenerator::~QgsRasterLayerProfileGenerator() = default;
 
 bool QgsRasterLayerProfileGenerator::generateProfile( const QgsProfileGenerationContext &context )
 {
-  if ( !mProfileCurve || mFeedback->isCanceled() )
+  if ( !mProfileCurve || !mRasterProvider || mFeedback->isCanceled() )
     return false;
 
   QgsScopedAssignObjectToCurrentThread assignProviderToCurrentThread( mRasterProvider.get() );

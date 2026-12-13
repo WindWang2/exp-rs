@@ -26,6 +26,7 @@
 #include "preflight/report.h"
 #include "preflight/rules.h"
 
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -312,29 +313,131 @@ TEST_CASE( "golden: model family mismatch is blocked", "[preflight][golden]" )
 TEST_CASE( "golden: every scenario replays byte-identically (full-matrix determinism)",
            "[preflight][golden]" )
 {
-    // Rebuild the entire world from scratch and confirm every report byte
-    // matches the first pass — including providers and rule registration.
+    // Every semantic cell above is rerun twice in one world and once in two
+    // independently constructed worlds. The byte/digest equality therefore
+    // covers rule registration, provider state and each scenario fixture —
+    // not just the two easiest happy/unknown-operator paths.
     struct Snapshot
     {
         std::string bytes;
         std::string digest;
     };
-    const auto capture = []( PreflightReport r ) {
+    const auto capture = []( const PreflightReport &r ) {
         return Snapshot{ canonicalReportJson( r ), reportDigest( r ) };
     };
+    struct Scenario
+    {
+        std::string name;
+        std::function<PreflightReport( World & )> run;
+    };
 
-    World first;
-    first.facts.set( "scene-a", baseScene() );
-    const Snapshot clean1 = capture( first.run() );
-    const Snapshot unknown1 = capture( first.run( "rs:not_a_real_operator" ) );
+    const std::vector<Scenario> scenarios{
+        { "clean", []( World &w ) {
+             w.facts.set( "scene-a", baseScene() );
+             return w.run();
+         } },
+        { "radiometric-warn", []( World &w ) {
+             SlotFacts toa = baseScene();
+             toa.radiometricUnit = "toa";
+             w.facts.set( "scene-a", toa );
+             return w.run();
+         } },
+        { "missing-nir", []( World &w ) {
+             SlotFacts single = baseScene();
+             single.bands.erase( single.bands.begin() + 1 );
+             w.facts.set( "scene-a", single );
+             return w.run();
+         } },
+        { "crs-mismatch", []( World &w ) {
+             SlotFacts b = baseScene();
+             b.assetRef = "scene-b";
+             b.assetId = "asset-b";
+             b.crsAuthid = "EPSG:4326";
+             w.facts.set( "scene-a", baseScene() );
+             w.facts.set( "scene-b", b );
+             return w.run( "rs:demo_ndvi",
+                           { { "primary", "scene-a" }, { "secondary", "scene-b" } } );
+         } },
+        { "coarse-resolution", []( World &w ) {
+             SlotFacts coarse = baseScene();
+             coarse.assetRef = "scene-b";
+             coarse.assetId = "asset-b";
+             coarse.pixelSizeX = 200.0;
+             coarse.pixelSizeY = 200.0;
+             w.facts.set( "scene-a", baseScene() );
+             w.facts.set( "scene-b", coarse );
+             return w.run( "rs:demo_ndvi",
+                           { { "primary", "scene-a" }, { "secondary", "scene-b" } } );
+         } },
+        { "unknown-operator", []( World &w ) {
+             w.facts.set( "scene-a", baseScene() );
+             return w.run( "rs:not_a_real_operator" );
+         } },
+        { "unavailable-mirror", []( World &w ) {
+             w.facts.set( "scene-a", baseScene() );
+             w.capability.markUnavailable( "mirror directory missing" );
+             return w.run();
+         } },
+        { "unresolvable-facts", []( World &w ) {
+             w.facts.setUnknown( "scene-a", "no passport" );
+             return w.run();
+         } },
+        { "temporal-shortfall", []( World &w ) {
+             SlotFacts series = baseScene();
+             series.temporalSceneCount = 2;
+             w.facts.set( "scene-a", series );
+             Json::Value entry = ndviEntry();
+             Json::Value temporal( Json::objectValue );
+             temporal["min_scenes"] = 6;
+             entry["temporal"] = temporal;
+             w.capability.setEntry( "rs:demo_ndvi", entry );
+             return w.run();
+         } },
+        { "train-eval-leakage", []( World &w ) {
+             w.facts.set( "scene-a", baseScene() );
+             return w.run( "rs:demo_ndvi",
+                           { { "training", "scene-a" }, { "eval", "scene-a" } } );
+         } },
+        { "model-family-mismatch", []( World &w ) {
+             Json::Value entry = ndviEntry();
+             Json::Value model( Json::objectValue );
+             Json::Value families( Json::arrayValue );
+             families.append( "segmentation" );
+             model["families"] = families;
+             entry["model_compatibility"] = model;
+             w.capability.setEntry( "rs:demo_ndvi", entry );
 
-    World second;
-    second.facts.set( "scene-a", baseScene() );
-    const Snapshot clean2 = capture( second.run() );
-    const Snapshot unknown2 = capture( second.run( "rs:not_a_real_operator" ) );
+             w.facts.set( "scene-a", baseScene() );
+             SlotFacts manifest = baseScene();
+             manifest.assetRef = "model-x";
+             manifest.assetId = "asset-model-x";
+             manifest.kind = "model";
+             manifest.hasModelManifest = true;
+             manifest.modelKind = "detector";
+             w.facts.set( "model-x", manifest );
+             return w.run( "rs:demo_ndvi",
+                           { { "primary", "scene-a" }, { "model", "model-x" } } );
+         } },
+    };
+    REQUIRE( scenarios.size() == 11 );
 
-    REQUIRE( clean1.bytes == clean2.bytes );
-    REQUIRE( clean1.digest == clean2.digest );
-    REQUIRE( unknown1.bytes == unknown2.bytes );
-    REQUIRE( unknown1.digest == unknown2.digest );
+    for ( const Scenario &scenario : scenarios )
+    {
+        INFO( "scenario: " << scenario.name );
+
+        World sameWorld;
+        const Snapshot same1 = capture( scenario.run( sameWorld ) );
+        const Snapshot same2 = capture( scenario.run( sameWorld ) );
+        REQUIRE( same1.bytes == same2.bytes );
+        REQUIRE( same1.digest == same2.digest );
+
+        World independentA;
+        World independentB;
+        const Snapshot independent1 = capture( scenario.run( independentA ) );
+        const Snapshot independent2 = capture( scenario.run( independentB ) );
+        REQUIRE( independent1.bytes == independent2.bytes );
+        REQUIRE( independent1.digest == independent2.digest );
+        REQUIRE( independent1.bytes == same1.bytes );
+        REQUIRE( independent1.digest == same1.digest );
+    }
 }

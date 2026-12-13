@@ -575,5 +575,10 @@ TEST_CASE("every projected inputSchema survives the jsoncpp <-> QJsonDocument ro
         std::string errors;
         REQUIRE(reader->parse(once.c_str(), once.c_str() + once.size(), &back, &errors));
         REQUIRE(Json::writeString(builder, back) == once);
+
+        const QByteArray qtWire = doc.toJson(QJsonDocument::Compact);
+        Json::Value qtBack;
+        REQUIRE(reader->parse(qtWire.constData(), qtWire.constData() + qtWire.size(), &qtBack, &errors));
+        REQUIRE(Json::writeString(builder, qtBack) == once);
     }
 }

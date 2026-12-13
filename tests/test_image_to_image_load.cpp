@@ -60,6 +60,19 @@ TEST_CASE( "Image-to-Image: invalid path returns false and leaves canvas untouch
            "[georef][i2i]" )
 {
   ensureApp();
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+  const QString refPath = makeSimpleRaster( tmp.path(), "ref.tif" );
+
   QgsGeoreferencerMainWindow w( nullptr );
+  REQUIRE( w.loadReferenceRaster( refPath ) );
+  auto *refCanvas = w.findChild<QgsMapCanvas *>( "rsRefCanvas" );
+  REQUIRE( refCanvas );
+  const int beforeCount = refCanvas->layerCount();
+  const QList<QgsMapLayer *> beforeLayers = refCanvas->layers();
+  REQUIRE( beforeCount == 1 );
+
   REQUIRE_FALSE( w.loadReferenceRaster( "/does/not/exist.tif" ) );
+  CHECK( refCanvas->layerCount() == beforeCount );
+  CHECK( refCanvas->layers() == beforeLayers );
 }

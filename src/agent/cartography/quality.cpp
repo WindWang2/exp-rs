@@ -177,9 +177,13 @@ bool repairTextOverflow( Json::Value &item, double pageW, double pageH,
   if ( neededW <= maxW + 1e-9 && neededH <= ( pageH - 2 * margin ) + 1e-9 )
   {
     double x = item["rect_mm"][0].asDouble();
-    const double y = item["rect_mm"][1].asDouble();
+    double y = item["rect_mm"][1].asDouble();
     if ( x + neededW > pageW - margin )
       x = std::max( margin, pageW - margin - neededW );
+    // Same contract vertically: growing the height must not push the box
+    // bottom past the sheet margin — slide up exactly like the x shift.
+    if ( y + neededH > pageH - margin )
+      y = std::max( margin, pageH - margin - neededH );
     item["rect_mm"] = rect( x, y, neededW, neededH );
     return true;
   }
@@ -246,10 +250,13 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
   struct IssueSink
   {
     std::vector<Json::Value> &store;
+    int dropped = 0;
     void push_back( const Json::Value &value )
     {
       if ( static_cast<int>( store.size() ) < kMaxIssues )
         store.push_back( value );
+      else
+        ++dropped;
     }
     int size() const
     {
@@ -684,7 +691,14 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
       {
         const int entries = item["max_entries"].asInt();
         const double lineH = tokenNumber( tokens, "furniture.legend_line_height_mm", 4.5 );
-        const double requiredH = 8.0 + entries * lineH;
+        // Column-aware: entries spread across N columns need entries/N rows
+        // of height, otherwise the grow_legend/columns repair can never
+        // clear the rule it just applied.
+        const int columns = item.isMember( "columns" ) && item["columns"].isInt()
+                              ? std::max( 1, item["columns"].asInt() )
+                              : 1;
+        const int rows = static_cast<int>( std::ceil( static_cast<double>( entries ) / columns ) );
+        const double requiredH = 8.0 + rows * lineH;
         if ( item["rect_mm"][3].asDouble() + 0.5 < requiredH )
           issues.push_back( issue( "MAP_LEGEND_DENSITY", "warning",
                                    id + ": legend may need ~" +
@@ -1352,8 +1366,10 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
       // A left-anchored map with a wide right band is legitimate
       // cartography: fire only on a content block that hugs one edge so
       // hard the empty band dominates the sheet (>= 35% of the page width
-      // AND > 3x the opposite margin).
-      if ( smaller <= 1e-6 || larger <= 12.0 || larger <= 3.0 * smaller ||
+      // AND > 3x the opposite margin). Edge-flush content is exactly the
+      // extreme case this rule exists for — skip only when BOTH sides are
+      // ~zero (a full-bleed block), never because `smaller` hit zero.
+      if ( larger <= 1e-6 || larger <= 12.0 || larger <= 3.0 * smaller ||
            larger <= 0.35 * pageWidth )
         continue;
       const double delta = ( larger - smaller ) / 2.0 * ( right > left ? 1.0 : -1.0 );
@@ -1386,16 +1402,6 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
     }
   }
 
-  if ( static_cast<int>( issueStore.size() ) >= kMaxIssues )
-  {
-    // The notice bypasses the sink: a truncated list that says nothing about
-    // being truncated would hide the very fact that findings were dropped.
-    issueStore.push_back( issue( "MAPSPEC_ISSUES_TRUNCATED", "warning",
-                                 "issue list truncated at " + std::to_string( kMaxIssues ) +
-                                   " entries — fix the reported findings and re-run",
-                                 false, "", nullptr ) );
-  }
-
   int errorCount = 0;
   int warningCount = 0;
   int repairableCount = 0;
@@ -1420,6 +1426,14 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
   for ( const auto &i : issues )
     issuesArr.append( i );
   body["issues"] = issuesArr;
+  // The truncation signal lives OUTSIDE the array: appending a notice issue
+  // used to push the list to 501 entries (past the advertised cap) and even
+  // fired when exactly 500 findings meant nothing was dropped.
+  if ( issues.dropped > 0 )
+  {
+    body["issues_truncated"] = true;
+    body["issues_dropped"] = issues.dropped;
+  }
   body["error_count"] = errorCount;
   body["warning_count"] = warningCount;
   return makeEnvelope( "map_quality_report", body );
@@ -1506,8 +1520,20 @@ namespace {
 int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
 {
   int applied = 0;
-  const double pageW = spec["page"]["width_mm"].asDouble();
-  const double pageH = spec["page"]["height_mm"].asDouble();
+  // Defensive reads: spec["page"] on a page-less document would INSERT a
+  // null page member into the caller's spec (jsoncpp auto-vivification) and
+  // then auto-vivify width_mm/height_mm under it. Repairs run on invalid
+  // input too (the report may predate validation), so they must not mutate
+  // the document merely by measuring it.
+  const Json::Value pageObj = spec.get( "page", Json::Value( Json::objectValue ) );
+  const double pageW =
+    pageObj.isObject() && pageObj.get( "width_mm", 0.0 ).isNumeric()
+      ? pageObj["width_mm"].asDouble()
+      : 0.0;
+  const double pageH =
+    pageObj.isObject() && pageObj.get( "height_mm", 0.0 ).isNumeric()
+      ? pageObj["height_mm"].asDouble()
+      : 0.0;
   const std::string mapRef = mainMapRef( spec );
 
   // R18-D: the rect/margin RULES judge each item against its own sheet
@@ -1542,14 +1568,37 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
     const std::string code = item.get( "code", "" ).asString();
     const Json::Value &action = item.get( "suggested_action", Json::Value() );
 
+    // Placeholder text follows the document's own script: scanning the
+    // existing text content for 3-byte UTF-8 leads (CJK/fullwidth ranges)
+    // keeps an English document free of Chinese furniture placeholders and
+    // vice versa. There is no language field in MapSpec; the document's own
+    // text is the only honest signal.
+    const auto documentUsesCjk = [ &spec ]() {
+      for ( const char *collection : { "titles", "labels", "source_notes", "annotations",
+                                       "legends" } )
+        if ( spec.isMember( collection ) && spec[collection].isArray() )
+          for ( const auto &entry : spec[collection] )
+          {
+            if ( !entry.isObject() )
+              continue;
+            for ( const char *key : { "text", "title" } )
+              if ( entry.isMember( key ) && entry[key].isString() )
+                for ( const unsigned char byte : entry[key].asString() )
+                  if ( byte >= 0xE0 )
+                    return true;
+          }
+      return false;
+    };
+    const bool cjkDocument = documentUsesCjk();
+
     // Production 11.0: the five furniture-adding repairs, shared by the
     // MAP_MISSING_* rules and the template-governance rule.
-    const auto addFurniture = [ &spec, &mapRef, pageW, pageH ]( const char *which ) {
+    const auto addFurniture = [ &spec, &mapRef, pageW, pageH, cjkDocument ]( const char *which ) {
       if ( std::string( which ) == "title" )
       {
         Json::Value title( Json::objectValue );
         title["semantic_role"] = "title.main";
-        title["text"] = "地图标题";
+        title["text"] = cjkDocument ? "地图标题" : "Map Title";
         title["rect_mm"] = rect( 12, 6, 200, 14 );
         title["font"] = Json::Value( Json::objectValue );
         title["font"]["size_pt"] = 18;
@@ -1560,7 +1609,7 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
       {
         Json::Value legend( Json::objectValue );
         legend["semantic_role"] = "legend.primary";
-        legend["title"] = "图例";
+        legend["title"] = cjkDocument ? "图例" : "Legend";
         legend["rect_mm"] = rect( pageW - 80, 30, 66, 80 );
         if ( !mapRef.empty() )
           legend["map_ref"] = mapRef;
@@ -1621,7 +1670,8 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
       {
         Json::Value note( Json::objectValue );
         note["semantic_role"] = "source.primary";
-        note["text"] = "数据来源: SICNU GEO RS / exp-rs";
+        note["text"] = cjkDocument ? "数据来源: SICNU GEO RS / exp-rs"
+                                             : "Data source: SICNU GEO RS / exp-rs";
         note["rect_mm"] = rect( pageW - 130, pageH - 16, 116, 8 );
         note["font"] = Json::Value( Json::objectValue );
         note["font"]["size_pt"] = 7;
@@ -1872,26 +1922,37 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
                             : 0;
       const Json::Value tokens = resolveTokenSet( spec );
       const double lineH = tokenNumber( tokens, "furniture.legend_line_height_mm", 4.5 );
-      const double requiredH = 8.0 + entries * lineH;
+      // Column-aware, matching the preflight rule: entries spread across
+      // the declared columns need ceil(entries/columns) rows of height.
+      const int currentColumns =
+        foundItem.isMember( "columns" ) && foundItem["columns"].isInt()
+          ? std::max( 1, foundItem["columns"].asInt() )
+          : 1;
+      const double requiredH =
+        8.0 + std::ceil( static_cast<double>( entries ) / currentColumns ) * lineH;
+      const double singleColumnH = 8.0 + entries * lineH;
       const double currentH = foundItem["rect_mm"][3].asDouble();
       // Same margin contract as MAP_MARGIN_VIOLATION, so growing here can
       // never fight the margin repair on the next pass.
       const double margin = declaredMargin( spec ) > 0 ? declaredMargin( spec ) : 12.0;
       const double y = foundItem["rect_mm"][1].asDouble();
       const auto [ densitySheetW, densitySheetH ] = itemSheet( foundItem );
-      if ( y + requiredH <= densitySheetH - margin )
+      if ( requiredH > currentH + 0.5 && y + requiredH <= densitySheetH - margin )
       {
         foundItem["rect_mm"][3] = requiredH; // grow downward inside the margin
         ++applied;
       }
-      else if ( currentH > 1.0 )
+      else if ( requiredH > currentH + 0.5 && currentH > 1.0 )
       {
         // Page-bound: spread entries across columns instead (capped —
         // legends needing more than 6 columns stay reported for the agent).
-        const int columns = static_cast<int>( std::ceil( requiredH / std::max( 1.0, currentH ) ) );
-        if ( columns > 1 && columns <= 6 )
+        const int targetColumns =
+          static_cast<int>( std::ceil( singleColumnH / std::max( 1.0, currentH ) ) );
+        // A legend that already carries the target column count must not
+        // count the no-op write as applied — that looped forever.
+        if ( targetColumns > 1 && targetColumns <= 6 && currentColumns < targetColumns )
         {
-          foundItem["columns"] = columns;
+          foundItem["columns"] = targetColumns;
           ++applied;
         }
       }
@@ -1998,22 +2059,14 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
       // map frames counted as obstacles (they are what the item must leave).
       const std::string id = item.get( "item_id", "" ).asString();
       ItemRef found = findItemMutable( spec, id );
+      // Only page-0 charts are movable here — but an EXPLICIT page:0 is the
+      // same sheet as an absent page member, so membership is the wrong test.
       if ( !found.item || !found.item->isMember( "rect_mm" ) ||
-           found.item->isMember( "page" ) ) // page-scoped charts: page-0 only
+           itemPage( *found.item ) != 0 )
         continue;
-      const int appliedBefore = applied;
       Json::Value &foundItem = *found.item;
       const double w = foundItem["rect_mm"][2].asDouble();
       const double h = foundItem["rect_mm"][3].asDouble();
-      // Frames the item currently covers (for the declaration fallback).
-      std::vector<std::string> overlappedFrameIds;
-      for ( const auto &frame : spec.isMember( "map_frames" ) && spec["map_frames"].isArray()
-                                  ? spec["map_frames"]
-                                  : Json::Value( Json::arrayValue ) )
-        if ( frame.isObject() && frame.isMember( "id" ) && frame.isMember( "rect_mm" ) &&
-             frame["rect_mm"].isArray() && frame["rect_mm"].size() == 4 &&
-             rectsIntersect( foundItem["rect_mm"], frame["rect_mm"] ) )
-          overlappedFrameIds.push_back( frame["id"].asString() );
       const double m = 6.0;
       // Bounded grid sweep (deterministic): bottom rows first — charts
       // belong below the map — then upwards. 8×8 candidate positions cap
@@ -2064,32 +2117,11 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
           break;
         }
       }
-      // Deadlock fallback: when no free slot exists (dense map sheets that
-      // were DESIGNED with chart overlays), convert the implicit coverage
-      // into an explicit declaration instead of pretending it away. The
-      // re-preflight sees overlay_on and the rule clears — declared, never
-      // silent.
-      if ( applied == appliedBefore && !overlappedFrameIds.empty() )
-      {
-        Json::Value overlays( Json::arrayValue );
-        std::set<std::string> declaredSeen;
-        const Json::Value &declared = foundItem.get( "overlay_on", Json::Value() );
-        if ( declared.isString() && !declared.asString().empty() )
-        {
-          overlays.append( declared );
-          declaredSeen.insert( declared.asString() );
-        }
-        else if ( declared.isArray() )
-          for ( const auto &frameId : declared )
-            if ( frameId.isString() && !frameId.asString().empty() &&
-                 declaredSeen.insert( frameId.asString() ).second )
-              overlays.append( frameId ); // per-element merge, never nest the array
-        for ( const auto &frameId : overlappedFrameIds )
-          if ( declaredSeen.insert( frameId ).second )
-            overlays.append( frameId );
-        foundItem["overlay_on"] = overlays;
-        ++applied;
-      }
+      // No deadlock fallback: when no free slot exists the finding stays
+      // reported. Auto-writing overlay_on here used to launder a real
+      // occlusion into a declared overlay, letting the quality gate pass on
+      // a semantic rewrite the author never chose — declaring coverage is
+      // the author's call (the finding text names that option).
     }
     else if ( code == "MAP_UNKNOWN_COMPONENT" )
     {

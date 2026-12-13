@@ -133,6 +133,18 @@ std::string defaultString( const Json::Value &object, const char *key, const cha
   return fallback;
 }
 
+/// Type-confusion guard: readWorkflowIr promises never to throw, but
+/// jsoncpp asString() raises Json::LogicError on array/object values. A
+/// present non-string member therefore reads as empty here — the closed
+/// vocabulary/structure checks below still reject the document with typed
+/// INVALID_PLAN errors instead of exceptions.
+std::string stringOrEmpty( const Json::Value &object, const char *key )
+{
+  if ( !object.isObject() || !object.isMember( key ) || !object[key].isString() )
+    return {};
+  return object[key].asString();
+}
+
 // asInt64() throws when a numeric value does not fit in int64.
 // isInt64() is the only safe guard. An in-range fraction is not isInt64();
 // it truncates toward zero. INT64_MAX is not exactly representable as a
@@ -189,6 +201,7 @@ Json::Value irLimits()
   limits["max_document_inputs"] = IrLimits::kMaxDocumentInputs;
   limits["max_id_chars"] = static_cast<Json::Int>( IrLimits::kMaxIdChars );
   limits["max_text_chars"] = static_cast<Json::Int>( IrLimits::kMaxTextChars );
+  limits["max_crs_chars"] = static_cast<Json::Int>( IrLimits::kMaxCrsChars );
   return limits;
 }
 
@@ -198,6 +211,8 @@ Json::Value IrRepairRecord::toJson() const
   doc["rule_id"] = ruleId;
   doc["issue_code"] = issueCode;
   doc["inserted_node"] = insertedNode;
+  if ( !consumerNode.empty() )
+    doc["consumer_node"] = consumerNode;
   doc["risk"] = risk;
   doc["facts_used"] = factsUsed;
   doc["params"] = params;
@@ -291,7 +306,8 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
     error = HarnessError::make( error_codes::kInvalidPlan, "Workflow IR must be a JSON object" );
     return false;
   }
-  const std::string kind = doc.get( "kind", kWorkflowIrKind ).asString();
+  const std::string kind = doc.isMember( "kind" ) ? stringOrEmpty( doc, "kind" )
+                                                  : std::string( kWorkflowIrKind );
   if ( kind != kWorkflowIrKind )
   {
     Json::Value details( Json::objectValue );
@@ -301,7 +317,9 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
                                 details );
     return false;
   }
-  const std::string version = doc.get( "schema_version", kWorkflowIrSchemaVersion ).asString();
+  const std::string version = doc.isMember( "schema_version" )
+                                ? stringOrEmpty( doc, "schema_version" )
+                                : std::string( kWorkflowIrSchemaVersion );
   if ( version != kWorkflowIrSchemaVersion )
   {
     Json::Value details( Json::objectValue );
@@ -315,9 +333,9 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
   ir = WorkflowIr{};
   ir.schemaVersion = kWorkflowIrSchemaVersion;
   ir.raw = doc;
-  ir.irId = doc.get( "ir_id", "" ).asString();
-  ir.goal = doc.get( "goal", "" ).asString();
-  ir.intent = doc.get( "intent", "" ).asString();
+  ir.irId = stringOrEmpty( doc, "ir_id" );
+  ir.goal = stringOrEmpty( doc, "goal" );
+  ir.intent = stringOrEmpty( doc, "intent" );
   if ( !isKnownIntent( ir.intent ) )
   {
     Json::Value details( Json::objectValue );
@@ -417,7 +435,7 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
       return false;
     }
     IrNode parsed;
-    parsed.id = node.get( "id", "" ).asString();
+    parsed.id = stringOrEmpty( node, "id" );
     if ( parsed.id.empty() || parsed.id.size() > IrLimits::kMaxIdChars )
     {
       error = HarnessError::make( error_codes::kInvalidPlan,
@@ -487,9 +505,9 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
           return false;
         }
         IrNodeInput parsedEdge;
-        parsedEdge.node = edge.get( "node", "" ).asString();
+        parsedEdge.node = stringOrEmpty( edge, "node" );
         parsedEdge.output = defaultString( edge, "output", "output" );
-        parsedEdge.input = edge.get( "input", "" ).asString();
+        parsedEdge.input = stringOrEmpty( edge, "input" );
         parsedEdge.as = defaultString( edge, "as", "input" );
         // Two edges feeding one port silently drop one data flow — reject at
         // read time (review A-15).
@@ -599,7 +617,7 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
                                   where + " determinism must be bit_exact|tolerance|stochastic" );
       return false;
     }
-    parsed.semanticOutput = node.get( "semantic_output", "" ).asString();
+    parsed.semanticOutput = stringOrEmpty( node, "semantic_output" );
     if ( parsed.semanticOutput.size() > IrLimits::kMaxTextChars )
     {
       error = HarnessError::make( error_codes::kInvalidPlan,
@@ -637,15 +655,15 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
       parsed.name = output["name"].asString();
       parsed.node = output["node"].asString();
       parsed.port = defaultString( output, "port", "output" );
-      parsed.kind = output.get( "kind", "" ).asString();
+      parsed.kind = stringOrEmpty( output, "kind" );
       if ( !parsed.kind.empty() && !isKnownArtifactKind( parsed.kind ) )
       {
         error = HarnessError::make( error_codes::kInvalidPlan,
                                     "declared output '" + parsed.name + "' has unknown kind" );
         return false;
       }
-      parsed.path = output.get( "path", "" ).asString();
-      parsed.semantic = output.get( "semantic", "" ).asString();
+      parsed.path = stringOrEmpty( output, "path" );
+      parsed.semantic = stringOrEmpty( output, "semantic" );
       ir.outputs.push_back( std::move( parsed ) );
     }
   }
@@ -657,7 +675,34 @@ bool readWorkflowIr( const Json::Value &doc, WorkflowIr &ir, HarnessError &error
       error = HarnessError::make( error_codes::kInvalidPlan, "expectations must be an object" );
       return false;
     }
-    ir.expectations = doc["expectations"];
+    // Known expectation keys carry closed value types; a mistyped value
+    // (e.g. "max_ram_mb": "4096") must be a typed read error here, not a
+    // Json::LogicError in downstream analysis — the reader never throws.
+    const Json::Value &exp = doc["expectations"];
+    const struct
+    {
+        const char *key;
+        bool ( Json::Value::*typeCheck )() const;
+        const char *typeName;
+    } kExpectationTypes[] = {
+      { "max_ram_mb", &Json::Value::isNumeric, "a number" },
+      { "output_dir", &Json::Value::isString, "a string" },
+      { "deterministic", &Json::Value::isBool, "a boolean" },
+      { "temporal", &Json::Value::isObject, "an object" },
+    };
+    for ( const auto &spec : kExpectationTypes )
+    {
+      if ( exp.isMember( spec.key ) && !( exp[spec.key].*spec.typeCheck )() )
+      {
+        Json::Value details( Json::objectValue );
+        details["key"] = spec.key;
+        error = HarnessError::make( error_codes::kInvalidPlan,
+                                    std::string( "expectations." ) + spec.key + " must be " + spec.typeName,
+                                    details );
+        return false;
+      }
+    }
+    ir.expectations = exp;
   }
 
   normalizeWorkflowIr( ir );

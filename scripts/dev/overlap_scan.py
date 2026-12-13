@@ -83,11 +83,27 @@ def _worktree_changes(repo: Path) -> list[dict]:
         if not path or not Path(path).exists():
             continue
         files = set()
-        status = run_git(Path(path), ["status", "--porcelain"])
+        status = run_git(Path(path), ["status", "--porcelain=v1", "-z"])
         if status.returncode == 0:
-            for ln in status.stdout.splitlines():
-                if len(ln) > 3:
-                    files.add(ln[3:].strip().strip('"'))
+            # NUL-separated porcelain is the only machine-safe shape: in the
+            # human format a rename is the single string "old -> new", while
+            # -z emits the new path and then the old path as separate NUL
+            # fields. Record both so a plan touching either side is detected.
+            fields = status.stdout.split("\0")
+            at = 0
+            while at < len(fields):
+                record = fields[at]
+                at += 1
+                if not record:
+                    continue
+                if len(record) <= 3:
+                    continue
+                xy = record[:2]
+                files.add(record[3:])
+                if "R" in xy or "C" in xy:
+                    if at < len(fields) and fields[at]:
+                        files.add(fields[at])
+                    at += 1
         staged = run_git(Path(path), ["diff", "--name-only", "HEAD"])
         if staged.returncode == 0:
             for ln in staged.stdout.splitlines():

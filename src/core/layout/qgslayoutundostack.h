@@ -157,4 +157,4 @@ class CORE_EXPORT QgsLayoutUndoStack : public QObject
 #endif
 };
 
-#endif // QGSLAYOUTUNDOCOMMAND_H
+#endif // QGSLAYOUTUNDOSTACK_H

@@ -696,7 +696,7 @@ Json::Value ResolutionFacts::toJson() const
   factStatus["crs_unit"] = crsUnit.empty() ? "unknown" : "derived";
   factStatus["resolution_class"] =
     resolutionClass == resolution_class::kUnknown ? "unknown" : "derived";
-  factStatus["extent"] = extentPresent ? ( extentValid ? "observed" : "observed" ) : "unknown";
+  factStatus["extent"] = extentPresent && extentValid ? "observed" : "unknown";
   json["fact_status"] = factStatus;
   return json;
 }
@@ -776,7 +776,9 @@ Json::Value QualityMaskFacts::toJson() const
   json["bands"] = bandsJson;
 
   Json::Value factStatus( Json::objectValue );
-  factStatus["present"] = "observed";
+  // Without a valid mask entry nothing was actually observed about
+  // masking: report unknown rather than "observed to have no masks".
+  factStatus["present"] = present ? "observed" : "unknown";
   factStatus["roles"] = count > 0 ? "observed" : "unknown";
   factStatus["bands"] = bands.empty() ? "unknown" : "observed";
   json["fact_status"] = factStatus;

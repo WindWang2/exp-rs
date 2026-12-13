@@ -126,9 +126,9 @@ Q_GLOBAL_STATIC_WITH_ARGS(
       WkbEntry( "PolyhedralSurfaceZM"_L1, false, Qgis::WkbType::MultiPolygonZM, Qgis::WkbType::PolyhedralSurfaceZM, Qgis::WkbType::PolyhedralSurface, Qgis::GeometryType::Polygon, true, true ) },
     //TIN
     { Qgis::WkbType::TIN, WkbEntry( "TIN"_L1, false, Qgis::WkbType::MultiPolygon, Qgis::WkbType::TIN, Qgis::WkbType::TIN, Qgis::GeometryType::Polygon, false, false ) },
-    { Qgis::WkbType::TINZ, WkbEntry( "TINZ"_L1, false, Qgis::WkbType::MultiPolygonZ, Qgis::WkbType::TIN, Qgis::WkbType::TINZ, Qgis::GeometryType::Polygon, true, false ) },
-    { Qgis::WkbType::TINM, WkbEntry( "TINM"_L1, false, Qgis::WkbType::MultiPolygonM, Qgis::WkbType::TIN, Qgis::WkbType::TINM, Qgis::GeometryType::Polygon, false, true ) },
-    { Qgis::WkbType::TINZM, WkbEntry( "TINZM"_L1, false, Qgis::WkbType::MultiPolygonZM, Qgis::WkbType::TIN, Qgis::WkbType::TINZM, Qgis::GeometryType::Polygon, true, true ) },
+    { Qgis::WkbType::TINZ, WkbEntry( "TINZ"_L1, false, Qgis::WkbType::MultiPolygonZ, Qgis::WkbType::TINZ, Qgis::WkbType::TIN, Qgis::GeometryType::Polygon, true, false ) },
+    { Qgis::WkbType::TINM, WkbEntry( "TINM"_L1, false, Qgis::WkbType::MultiPolygonM, Qgis::WkbType::TINM, Qgis::WkbType::TIN, Qgis::GeometryType::Polygon, false, true ) },
+    { Qgis::WkbType::TINZM, WkbEntry( "TINZM"_L1, false, Qgis::WkbType::MultiPolygonZM, Qgis::WkbType::TINZM, Qgis::WkbType::TIN, Qgis::GeometryType::Polygon, true, true ) },
     //multipoint
     { Qgis::WkbType::MultiPoint, WkbEntry( "MultiPoint"_L1, true, Qgis::WkbType::MultiPoint, Qgis::WkbType::Point, Qgis::WkbType::MultiPoint, Qgis::GeometryType::Point, false, false ) },
     { Qgis::WkbType::MultiPointZ, WkbEntry( "MultiPointZ"_L1, true, Qgis::WkbType::MultiPointZ, Qgis::WkbType::PointZ, Qgis::WkbType::MultiPoint, Qgis::GeometryType::Point, true, false ) },

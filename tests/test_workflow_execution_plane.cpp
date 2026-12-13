@@ -57,6 +57,10 @@ void wireFallback()
     });
 }
 
+// Set by FastAddOperator::run — publication is race-free because both the
+// plane path (joins the task before returning) and the sync path (inline)
+// establish happens-before with the caller of runStep.
+std::thread::id g_fastAddThreadId;
 // Fast operator for ExecutionPlane success path
 class FastAddOperator : public RSOperator
 {
@@ -81,6 +85,7 @@ public:
     (void)ctx;
     if (!params.isMember("a") || !params.isMember("b"))
       throw RSOperatorError(ErrorCode::MissingRequiredParameter, "need a b");
+    g_fastAddThreadId = std::this_thread::get_id();
     Json::Value r(Json::objectValue);
     r["result"] = params["a"].asDouble() + params["b"].asDouble();
     return r;
@@ -246,8 +251,18 @@ TEST_CASE("WorkflowRuntime via ExecutionPlane submits and completes", "[workflow
   auto snap = rt.state(sid);
   REQUIRE(snap.completedStepIds.size() == 1);
   REQUIRE(snap.artifacts.count("result") == 1);
-  // Artifact should be the stringified result
-  REQUIRE((snap.artifacts.at("result") == "5" || snap.artifacts.at("result").find("5") != std::string::npos));
+  // Artifact should be the stringified result. The old assertion accepted
+  // any string CONTAINING "5" ("15", "0.5000", "garbage5") — a wrong value
+  // serialized anywhere near a 5 stayed green. Parse the artifact back and
+  // compare numerically instead: exact about the contract (the stringified
+  // result), robust to jsoncpp's formatting of a whole-valued double.
+  Json::Value artifactParsed;
+  {
+    Json::Reader artifactReader;
+    REQUIRE(artifactReader.parse(snap.artifacts.at("result"), artifactParsed));
+  }
+  REQUIRE(artifactParsed.isNumeric());
+  REQUIRE(artifactParsed.asDouble() == 5.0);
 }
 
 TEST_CASE("WorkflowRuntime via ExecutionPlane is cancellable (Fake slow operator)", "[workflow][execution_plane][cancel]")
@@ -351,6 +366,12 @@ TEST_CASE("WorkflowRuntime fallback to sync when ExecutionPlane disabled", "[wor
   rt.setParams(sid, "run", p);
   Json::Value r = rt.runStep(sid, "run");
   REQUIRE(r["result"].asDouble() == 30.0);
+  // The numeric result cannot distinguish the two execution paths — a plane
+  // dispatch computes the same sum. The contract of a DISABLED plane is the
+  // synchronous inline path (WorkflowRuntime::runStepSync), which executes
+  // the operator on the calling thread; a dispatched plane task would run it
+  // on a JobEngine worker thread.
+  REQUIRE(g_fastAddThreadId == std::this_thread::get_id());
 }
 
 TEST_CASE("Plane task failure never falls back to sync re-execution (#614)", "[workflow][execution_plane][fallback]")
@@ -396,20 +417,39 @@ TEST_CASE("Plane task failure never falls back to sync re-execution (#614)", "[w
 TEST_CASE("workflowDefinitionFromJson rejects out-of-range enums (#614)", "[workflow][definition]")
 {
   ensureOps();
-  Json::Value defJson(Json::objectValue);
-  defJson["id"] = "wf:bad_enum";
-  defJson["host"] = 99;
-  Json::Value steps(Json::arrayValue);
-  Json::Value s(Json::objectValue);
-  s["id"] = "s1";
-  s["operatorId"] = "test:fast_add_plane";
-  s["kind"] = 42;
-  steps.append(s);
-  defJson["steps"] = steps;
-  WorkflowDefinition def;
-  std::string err;
-  REQUIRE_FALSE(workflowDefinitionFromJson(defJson, def, err));
-  REQUIRE((err.find("host") != std::string::npos || err.find("kind") != std::string::npos));
+  // Each out-of-range enum is pinned by its own document: with both invalid
+  // in one document and an OR assertion, whichever field production validates
+  // first short-circuits the other — the second gate was never executed.
+  {
+    Json::Value defJson(Json::objectValue);
+    defJson["id"] = "wf:bad_enum_host";
+    defJson["host"] = 99;
+    Json::Value steps(Json::arrayValue);
+    Json::Value s(Json::objectValue);
+    s["id"] = "s1";
+    s["operatorId"] = "test:fast_add_plane";
+    steps.append(s);
+    defJson["steps"] = steps;
+    WorkflowDefinition def;
+    std::string err;
+    REQUIRE_FALSE(workflowDefinitionFromJson(defJson, def, err));
+    REQUIRE(err.find("host") != std::string::npos);
+  }
+  {
+    Json::Value defJson(Json::objectValue);
+    defJson["id"] = "wf:bad_enum_kind";
+    Json::Value steps(Json::arrayValue);
+    Json::Value s(Json::objectValue);
+    s["id"] = "s1";
+    s["operatorId"] = "test:fast_add_plane";
+    s["kind"] = 42;
+    steps.append(s);
+    defJson["steps"] = steps;
+    WorkflowDefinition def;
+    std::string err;
+    REQUIRE_FALSE(workflowDefinitionFromJson(defJson, def, err));
+    REQUIRE(err.find("kind") != std::string::npos);
+  }
 }
 
 TEST_CASE("workflowDefinitionFromJson survives wrong-typed meta.ui (issue #1038)",

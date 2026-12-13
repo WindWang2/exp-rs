@@ -1,5 +1,5 @@
 /***************************************************************************
-                              qgshtmlannotation.h
+                              qgshtmlannotation.cpp
                               ------------------------
   begin                : February 26, 2010
   copyright            : (C) 2010 by Marco Hugentobler

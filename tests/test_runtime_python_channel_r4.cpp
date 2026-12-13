@@ -42,6 +42,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -155,8 +157,7 @@ TEST_CASE( "Worker exit-code classification follows the historical clean-exit ax
             crashed.store( true );
         } );
         QObject::connect( &worker, &PythonWorkerProcess::workerFinished,
-                          [ &, &observedExit = observedExit ]( int exitCode,
-                                                               QProcess::ExitStatus ) {
+                          [ & ]( int exitCode, QProcess::ExitStatus ) {
                               if ( exitCode == item.exitCode )
                               {
                                   observedExit = exitCode;
@@ -323,15 +324,21 @@ TEST_CASE( "acquireWorker waits bounded and returns nullptr on timeout (#1462)",
     // client, so nothing is acquirable below.
     (void) pool.initialize( kSleeperInterpreter, QString() );
 
+    constexpr int kBudgetMs = 150;
     const auto started = std::chrono::steady_clock::now();
-    WorkerNode *node = pool.acquireWorker( 150 );
+    WorkerNode *node = pool.acquireWorker( kBudgetMs );
     const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                std::chrono::steady_clock::now() - started )
                                .count();
     REQUIRE( node == nullptr );
-    // The bound is the caller's budget, not the old ~1000 ms floor: allow
-    // generous slack for a loaded host but reject the fixed 1 s spin.
-    CHECK( elapsedMs < 900 );
+    // Both bounds are couched in the caller's budget, not a free-floating
+    // wall-clock number: the acquire must actually WAIT the budget (the
+    // worker scan loops until the deadline — an immediate-nullptr regression
+    // is not "bounded waiting") and it must stop near it — the budget plus
+    // slack for the 20 ms scan granularity and a loaded host stays well
+    // below the old fixed ~1000 ms spin this regression guards against.
+    CHECK( elapsedMs >= kBudgetMs - 20 );
+    CHECK( elapsedMs < kBudgetMs + 500 );
     pool.shutdown();
 }
 
@@ -675,8 +682,36 @@ TEST_CASE( "acquireWorker is safe under concurrent worker loss and restart cycle
 
     REQUIRE( pool.initialize( "/bin/sh", script ) );
 
+    // Availability requires a CONNECTED client on the node's server; the
+    // shell workers never speak the protocol, so without a harness client
+    // every acquire below timed out and the case exercised nothing but the
+    // nullptr path. Attach one fake client per node exactly like the other
+    // pool cases do — the servers are already listening when initialize()
+    // returns.
+    const qint64 poolPid = QCoreApplication::applicationPid();
+    QLocalSocket fakeWorker1;
+    QLocalSocket fakeWorker2;
+    fakeWorker1.connectToServer( QStringLiteral( "sicnu_pool_%1_1" ).arg( poolPid ) );
+    fakeWorker2.connectToServer( QStringLiteral( "sicnu_pool_%1_2" ).arg( poolPid ) );
+    REQUIRE( fakeWorker1.waitForConnected( 5000 ) );
+    REQUIRE( fakeWorker2.waitForConnected( 5000 ) );
+
+    // Force the server-side accepts (they fire in this thread's event loop)
+    // and prove the lane is acquirable while the first worker generation is
+    // alive — the race window below then starts with ready nodes instead of
+    // depending on incidental pumping.
+    {
+        WorkerNode *probe = nullptr;
+        REQUIRE( waitUntil( [&] { return ( probe = pool.acquireWorker( 50 ) ) != nullptr; }, 5'000 ) );
+        pool.releaseWorker( probe );
+    }
+
     std::atomic<bool> stop{ false };
     std::atomic<int> acquireAttempts{ 0 };
+    std::atomic<int> servedCount{ 0 };
+    std::atomic<int> doubleHoldings{ 0 };
+    std::mutex heldMutex;
+    std::set<WorkerNode *> heldNodes;
     constexpr int kThreads = 4;
     std::vector<std::thread> threads;
 
@@ -689,6 +724,18 @@ TEST_CASE( "acquireWorker is safe under concurrent worker loss and restart cycle
                 WorkerNode *node = pool.acquireWorker( 20 );
                 if ( node )
                 {
+                    servedCount.fetch_add( 1, std::memory_order_relaxed );
+                    // Double-handout oracle: the pool marks a node busy under
+                    // m_nodesMutex before handing it out, so no two threads
+                    // may hold the same node at once. Insert AFTER acquire
+                    // (the node is already busy for everyone else) and erase
+                    // BEFORE release (it is still busy until then), so any
+                    // overlap witnessed in the set is a genuine violation.
+                    {
+                        std::lock_guard<std::mutex> heldLock( heldMutex );
+                        if ( !heldNodes.insert( node ).second )
+                            doubleHoldings.fetch_add( 1, std::memory_order_relaxed );
+                    }
                     if ( node->worker )
                     {
                         (void)node->worker->isRunning();
@@ -696,6 +743,10 @@ TEST_CASE( "acquireWorker is safe under concurrent worker loss and restart cycle
                     if ( node->server )
                     {
                         (void)node->server->hasClient();
+                    }
+                    {
+                        std::lock_guard<std::mutex> heldLock( heldMutex );
+                        heldNodes.erase( node );
                     }
                     pool.releaseWorker( node );
                 }
@@ -718,6 +769,14 @@ TEST_CASE( "acquireWorker is safe under concurrent worker loss and restart cycle
     }
 
     CHECK( acquireAttempts.load() > 0 );
+    // The fake clients make the nodes acquirable until the first crash
+    // cycle (~1 s in): a lane that never served one acquire tested nothing
+    // about concurrent handout safety at all.
+    REQUIRE( servedCount.load() > 0 );
+    CHECK( doubleHoldings.load() == 0 );
     CHECK( crashCount.load() > 0 );
+    // The auto-heal machinery really restarted workers inside the window —
+    // the shell workers exit after ~1 s and the first backoff is 500 ms.
+    CHECK( restartCount.load() > 0 );
     pool.shutdown();
 }

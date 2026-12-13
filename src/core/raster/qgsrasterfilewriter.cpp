@@ -143,11 +143,17 @@ Qgis::RasterFileWriterResult QgsRasterFileWriter::writeRaster(
 
   // Remove pre-existing overview files to avoid using those with new raster
   QFile pyramidFile( mOutputUrl + ( mTiledMode ? ".vrt.ovr" : ".ovr" ) );
-  if ( pyramidFile.exists() )
-    pyramidFile.remove();
+  if ( pyramidFile.exists() && !pyramidFile.remove() )
+  {
+    QgsDebugError( u"Cannot remove pre-existing overview file %1"_s.arg( pyramidFile.fileName() ) );
+    return Qgis::RasterFileWriterResult::CreateDatasourceError;
+  }
   pyramidFile.setFileName( mOutputUrl + ( mTiledMode ? ".vrt.rrd" : ".rrd" ) );
-  if ( pyramidFile.exists() )
-    pyramidFile.remove();
+  if ( pyramidFile.exists() && !pyramidFile.remove() )
+  {
+    QgsDebugError( u"Cannot remove pre-existing overview file %1"_s.arg( pyramidFile.fileName() ) );
+    return Qgis::RasterFileWriterResult::CreateDatasourceError;
+  }
 
   if ( mMode == Qgis::RasterExportType::RenderedImage )
   {
@@ -418,7 +424,6 @@ Qgis::RasterFileWriterResult QgsRasterFileWriter::writeDataRaster(
 )
 {
   Q_UNUSED( pipe )
-  Q_UNUSED( destHasNoDataValueList )
   QgsDebugMsgLevel( u"Entered"_s, 4 );
 
   const QgsRasterInterface *iface = iter->input();
@@ -472,7 +477,10 @@ Qgis::RasterFileWriterResult QgsRasterFileWriter::writeDataRaster(
         if ( mTiledMode )
         {
           const QString vrtFilePath( mOutputUrl + '/' + vrtFileName() );
-          writeVRT( vrtFilePath );
+          if ( !writeVRT( vrtFilePath ) )
+          {
+            return Qgis::RasterFileWriterResult::WriteError;
+          }
           if ( mBuildPyramidsFlag == Qgis::RasterBuildPyramidOption::Yes )
           {
             if ( !buildPyramids( vrtFilePath ) )
@@ -765,7 +773,8 @@ Qgis::RasterFileWriterResult QgsRasterFileWriter::writeImageRaster(
     destProvider.reset();
 
     const QString vrtFilePath( mOutputUrl + '/' + vrtFileName() );
-    writeVRT( vrtFilePath );
+    if ( !writeVRT( vrtFilePath ) )
+      return Qgis::RasterFileWriterResult::WriteError;
     if ( mBuildPyramidsFlag == Qgis::RasterBuildPyramidOption::Yes )
     {
       if ( !buildPyramids( vrtFilePath ) )

@@ -671,4 +671,8 @@ void QgsVectorLayerUndoPassthroughCommandChangeAttributes::redo()
       emit mBuffer->attributeValueChanged( mFid, it.key(), it.value() );
     }
   }
+  else
+  {
+    setError();
+  }
 }

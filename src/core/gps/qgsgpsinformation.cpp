@@ -52,7 +52,7 @@ bool QgsGpsInformation::isValid() const
             || status == 'D'
             || bestFix == Qgis::GpsFixStatus::Fix2D
             || bestFix == Qgis::GpsFixStatus::Fix3D
-            || ( qualityIndicator != Qgis::GpsQualityIndicator::Invalid ) ) // good - D=Differential for UM98x
+            || ( qualityIndicator != Qgis::GpsQualityIndicator::Invalid && qualityIndicator != Qgis::GpsQualityIndicator::Unknown ) ) // good - D=Differential for UM98x
   {
     valid = true;
   }

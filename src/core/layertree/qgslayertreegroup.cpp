@@ -129,6 +129,9 @@ QgsLayerTreeCustomNode *QgsLayerTreeGroup::insertCustomNode( int index, const QS
 
 QgsLayerTreeCustomNode *QgsLayerTreeGroup::insertCustomNode( int index, QgsLayerTreeCustomNode *node SIP_TRANSFER )
 {
+  if ( !node )
+    return nullptr;
+
   if ( node->nodeId().trimmed().isEmpty() )
   {
     // SIP_TRANSFER hands ownership to this call; a rejected node must not leak.
@@ -236,6 +239,9 @@ void QgsLayerTreeGroup::removeLayer( QgsMapLayer *layer )
 
 void QgsLayerTreeGroup::removeCustomNode( QgsLayerTreeCustomNode *customNode )
 {
+  if ( !customNode )
+    return;
+
   for ( QgsLayerTreeNode *child : std::as_const( mChildren ) )
   {
     if ( QgsLayerTree::isCustomNode( child ) )
@@ -798,7 +804,7 @@ void QgsLayerTreeGroup::makeOrphan()
 {
   QgsLayerTreeNode::makeOrphan();
   // Reconnect internal signals
-  connect( this, &QgsLayerTreeNode::visibilityChanged, this, &QgsLayerTreeGroup::nodeVisibilityChanged );
+  init();
 }
 
 void QgsLayerTreeGroup::updateGroupLayers()

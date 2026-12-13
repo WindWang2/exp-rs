@@ -7,25 +7,25 @@
   ],
   "description": "Latitude/longitude graticule over the map frame.",
   "parameters": {
-    "interval_deg": 1.0
+    "interval": 1.0
   },
   "variants": [
     {
       "id": "degree-1",
       "parameters": {
-        "interval_deg": 1.0
+        "interval": 1.0
       }
     },
     {
       "id": "degree-05",
       "parameters": {
-        "interval_deg": 0.5
+        "interval": 0.5
       }
     },
     {
       "id": "degree-01",
       "parameters": {
-        "interval_deg": 0.1
+        "interval": 0.1
       }
     }
   ],

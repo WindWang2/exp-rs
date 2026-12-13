@@ -20,6 +20,7 @@
 #include <charconv>
 #include <cmath>
 #include <map>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -388,6 +389,15 @@ std::vector<std::string> RecipeCatalog::loadProblems() const
 
 Json::Value RecipeCatalog::listRecipes() const
 {
+  // Same lazy-load contract as recipe()/instantiateRecipe(): a direct list
+  // call must not silently describe an unloaded catalog as an empty one.
+  if ( !loaded() )
+  {
+    static std::mutex firstLoadMutex;
+    std::lock_guard<std::mutex> lock( firstLoadMutex );
+    if ( !loaded() )
+      const_cast<RecipeCatalog *>( this )->reload();
+  }
   Json::Value summaries( Json::arrayValue );
   std::vector<std::string> ids = mRecipes.getMemberNames();
   std::sort( ids.begin(), ids.end() );

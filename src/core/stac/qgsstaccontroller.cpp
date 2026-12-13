@@ -324,7 +324,7 @@ std::unique_ptr<QgsStacCatalog> QgsStacController::openLocalCatalog( const QStri
   const bool ok = file.open( QIODevice::ReadOnly );
   if ( !ok )
   {
-    QgsDebugError( u"Could not open file: "_s.arg( fileName ) );
+    QgsDebugError( u"Could not open file: %1"_s.arg( fileName ) );
     return nullptr;
   }
 
@@ -341,7 +341,7 @@ std::unique_ptr<QgsStacCollection> QgsStacController::openLocalCollection( const
   const bool ok = file.open( QIODevice::ReadOnly );
   if ( !ok )
   {
-    QgsDebugError( u"Could not open file: "_s.arg( fileName ) );
+    QgsDebugError( u"Could not open file: %1"_s.arg( fileName ) );
     return nullptr;
   }
 
@@ -357,7 +357,7 @@ std::unique_ptr<QgsStacItem> QgsStacController::openLocalItem( const QString &fi
   const bool ok = file.open( QIODevice::ReadOnly );
   if ( !ok )
   {
-    QgsDebugError( u"Could not open file: "_s.arg( fileName ) );
+    QgsDebugError( u"Could not open file: %1"_s.arg( fileName ) );
     return nullptr;
   }
 

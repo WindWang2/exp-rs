@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -457,6 +458,17 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
         probeNames.push_back(probe.name);
     }
 
+    struct ProbeCleanup
+    {
+        AgentToolCatalog &catalog;
+        const std::vector<std::string> &names;
+        ~ProbeCleanup()
+        {
+            for (const std::string &name : names)
+                catalog.unregisterCustomTool(name);
+        }
+    } probeCleanup{ catalog, probeNames };
+
     const std::vector<SurfaceTool> scaled = collectSurfaceTools();
     REQUIRE(scaled.size() == baseCount + kProbes);
 
@@ -466,7 +478,9 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
     int seen = 0;
     int cursor = 0;
     int pages = 0;
-    while (pages < 50)
+    constexpr int kPageLimit = 500;
+    constexpr int kMaxPages = 50;
+    for (; pages < kMaxPages; ++pages)
     {
         s.request(QVariantMap{
             { QStringLiteral("jsonrpc"), QStringLiteral("2.0") },
@@ -474,7 +488,7 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
             { QStringLiteral("method"), QStringLiteral("tools/list") },
             { QStringLiteral("params"), QVariantMap{
                                              { QStringLiteral("includeSchemas"), false },
-                                             { QStringLiteral("limit"), 500 },
+                                             { QStringLiteral("limit"), kPageLimit },
                                              { QStringLiteral("cursor"), cursor } } } });
         REQUIRE(s.lastErrorCode == 0);
         const QVariantMap result = s.lastResponseResult;
@@ -482,13 +496,16 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
         seen += result.value(QStringLiteral("tools")).toList().size();
         const QVariant next = result.value(QStringLiteral("nextCursor"));
         if (!next.isValid() || next.toInt() < 0)
+        {
+            ++pages; // count the terminal page as a page too
             break;
+        }
         cursor = next.toInt();
-        ++pages;
     }
     REQUIRE(total == static_cast<int>(baseCount) + kProbes);
     REQUIRE(seen == total);
-    REQUIRE(pages <= 50); // bounded pagination: ceil((base+2000)/500)
+    REQUIRE(pages == (total + kPageLimit - 1) / kPageLimit);
+    REQUIRE(pages <= kMaxPages); // bounded pagination: ceil((base+2000)/500)
 
     // Lookup of the last probe resolves through findSurfaceTool.
     REQUIRE(findSurfaceTool(probeNames.back()).has_value());
@@ -601,8 +618,18 @@ TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools"
     probe.inputSchema["type"] = "object";
     AgentToolCatalog::instance().registerCustomTool(probe);
 
-    const bool hiddenFromProjection = !findSurfaceTool("view:parity_probe").has_value();
-    const bool listedName = [&](const QString &tool) {
+    struct Visibility
+    {
+        bool projection = false;
+        bool metaList = false;
+        bool search = false;
+        bool protocolList = false;
+    };
+
+    const auto surfaceVisibility = [&]() {
+        Visibility v;
+        v.projection = !findSurfaceTool("view:parity_probe").has_value();
+
         s.request(QVariantMap{
             { QStringLiteral("jsonrpc"), QStringLiteral("2.0") },
             { QStringLiteral("id"), 300 },
@@ -611,11 +638,9 @@ TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools"
                 { QStringLiteral("name"), QStringLiteral("list_tools") },
                 { QStringLiteral("arguments"), QVariantMap{} } } } });
         for (const auto &entry : s.lastResponseResult.value(QStringLiteral("tools")).toList())
-            if (entry.toMap().value(QStringLiteral("name")).toString() == tool)
-                return true;
-        return false;
-    }("view:parity_probe");
-    const bool searchedName = [&](const QString &needle) {
+            if (entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("view:parity_probe"))
+                v.metaList = true;
+
         s.request(QVariantMap{
             { QStringLiteral("jsonrpc"), QStringLiteral("2.0") },
             { QStringLiteral("id"), 301 },
@@ -623,14 +648,11 @@ TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools"
             { QStringLiteral("params"), QVariantMap{
                 { QStringLiteral("name"), QStringLiteral("search_tools") },
                 { QStringLiteral("arguments"), QVariantMap{
-                    { QStringLiteral("query"), needle } } } } } });
+                    { QStringLiteral("query"), QStringLiteral("parity_probe") } } } } } });
         for (const auto &entry : s.lastResponseResult.value(QStringLiteral("tools")).toList())
-            if (entry.toMap().value(QStringLiteral("name")).toString() == needle)
-                return true;
-        return false;
-    }("parity_probe");
+            if (entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("parity_probe"))
+                v.search = true;
 
-    const bool protocolListed = [&] {
         s.request(QVariantMap{
             { QStringLiteral("jsonrpc"), QStringLiteral("2.0") },
             { QStringLiteral("id"), 302 },
@@ -638,29 +660,53 @@ TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools"
             { QStringLiteral("params"), QVariantMap{} } });
         for (const auto &entry : s.lastResponseResult.value(QStringLiteral("tools")).toList())
             if (entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("view:parity_probe"))
-                return true;
-        return false;
-    }();
+                v.protocolList = true;
+        return v;
+    };
 
-    const bool viewGetStateRegistered =
-        registry.findTool("view:get_state").has_value();
-    if (!viewGetStateRegistered)
+    // Force BOTH states of the shared headless rule instead of depending on
+    // whichever interaction tools happen to be registered in this process.
+    const std::optional<sicnu::agent::InteractionToolDefinition> originalViewState =
+        registry.findTool("view:get_state");
+    struct ViewStateRestore
     {
-        // Headless rule active: the unbacked GUI-only entry is hidden from
-        // every discovery surface alike.
-        REQUIRE(hiddenFromProjection);
-        REQUIRE_FALSE(listedName);
-        REQUIRE_FALSE(searchedName);
-        REQUIRE_FALSE(protocolListed);
+        sicnu::agent::InteractionToolRegistry &registry;
+        std::optional<sicnu::agent::InteractionToolDefinition> original;
+        ~ViewStateRestore()
+        {
+            registry.unregisterTool("view:get_state");
+            if (original)
+                registry.registerTool(*original);
+        }
+    } restore{ registry, originalViewState };
+
+    registry.unregisterTool("view:get_state");
+    const Visibility hidden = surfaceVisibility();
+    CHECK(hidden.projection);
+    CHECK_FALSE(hidden.metaList);
+    CHECK_FALSE(hidden.search);
+    CHECK_FALSE(hidden.protocolList);
+
+    if (originalViewState)
+    {
+        registry.registerTool(*originalViewState);
     }
     else
     {
-        // Rule inactive (a real GUI probe exists): visible everywhere.
-        REQUIRE(hiddenFromProjection == false);
-        REQUIRE(listedName);
-        REQUIRE(searchedName);
-        REQUIRE(protocolListed);
+        sicnu::agent::InteractionToolDefinition viewState;
+        viewState.name = "view:get_state";
+        viewState.displayName = "View State";
+        viewState.category = "view";
+        viewState.description = "parity probe activation";
+        viewState.inputSchema = Json::Value(Json::objectValue);
+        viewState.handler = [](const Json::Value &) { return Json::Value(Json::objectValue); };
+        registry.registerTool(viewState);
     }
+    const Visibility visible = surfaceVisibility();
+    CHECK_FALSE(visible.projection);
+    CHECK(visible.metaList);
+    CHECK(visible.search);
+    CHECK(visible.protocolList);
 
     AgentToolCatalog::instance().unregisterCustomTool("view:parity_probe");
     REQUIRE_FALSE(findSurfaceTool("view:parity_probe").has_value());

@@ -48,9 +48,10 @@ namespace SpectralWavelength
     bool normalizeToNm( double value, const std::string &units, float *outNm );
 
     /// Build a grid from per-band (value, units) pairs as they come from GDAL
-    /// band metadata, plus optional per-band FWHM values (same unit rule,
-    /// paired with @p fwhmUnits per band). Wavelengths are required on every
-    /// band — a partial grid is a typed refusal, never a silent subset.
+    /// band metadata, plus optional per-band FWHM (value, units) pairs in
+    /// @p fwhm (empty = absent; otherwise one pair per band, same unit rule).
+    /// Wavelengths are required on every band — a partial grid is a typed
+    /// refusal, never a silent subset.
     Status gridFromBandValues( const std::vector<std::pair<double, std::string>> &wavelengths,
                                const std::vector<std::pair<double, std::string>> &fwhm,
                                Grid *out );

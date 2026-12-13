@@ -3,8 +3,6 @@
 #include <QObject>
 #include "core/interfaces/sicnu_plugin_interface.h"
 
-class QgsProcessingToolboxTreeView;
-
 class ProcessingPlugin : public QObject, public SicnuPluginInterface
 {
     Q_OBJECT
@@ -24,7 +22,4 @@ public:
 
     QWidget *createWidget(QWidget *parent) override;
     QList<QAction*> menuActions() override;
-
-private:
-    QgsProcessingToolboxTreeView *m_toolboxView = nullptr;
 };

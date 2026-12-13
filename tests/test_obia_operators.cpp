@@ -352,7 +352,16 @@ TEST_CASE( "rs:obia_segment validates engine parameters", "[obia][operator][segm
         params["output"] = ( tmp.path() + "/o.tif" ).toStdString();
         params["engine"] = "otb";
         params["spatialRadius"] = 0;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        try
+        {
+            op.run( params, ctx );
+            FAIL( "spatialRadius guard did not throw" );
+        }
+        catch ( const RSOperatorError &error )
+        {
+            CHECK( error.code() == ErrorCode::InvalidParameter );
+            CHECK( error.message().find( "spatialRadius" ) != std::string::npos );
+        }
     }
 }
 
@@ -676,19 +685,32 @@ TEST_CASE( "rs:obia_classify validates the training contract", "[obia][operator]
 
     RsObiaClassifyOperator op;
     RSOperatorContext ctx;
+    const auto expectContractError = [&]( const Json::Value &params, ErrorCode code,
+                                          const std::string &needle ) {
+        try
+        {
+            op.run( params, ctx );
+            FAIL( "training-contract guard did not throw" );
+        }
+        catch ( const RSOperatorError &error )
+        {
+            CHECK( error.code() == code );
+            CHECK( error.message().find( needle ) != std::string::npos );
+        }
+    };
 
     SECTION( "both training sources" )
     {
         Json::Value params = classifyParams( input, labels, tmp.path() + "/o.tif" );
         params["training"] = ( tmp.path() + "/train.gpkg" ).toStdString();
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectContractError( params, ErrorCode::InvalidParameter, "exactly one training source" );
     }
     SECTION( "neither training source" )
     {
         Json::Value params( Json::objectValue );
         params["input"] = input.toStdString();
         params["output"] = ( tmp.path() + "/o.tif" ).toStdString();
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectContractError( params, ErrorCode::InvalidParameter, "exactly one training source" );
     }
     SECTION( "segmentClasses without labels" )
     {
@@ -698,7 +720,7 @@ TEST_CASE( "rs:obia_classify validates the training contract", "[obia][operator]
         Json::Value segmentClasses( Json::objectValue );
         segmentClasses["1"] = 1;
         params["segmentClasses"] = segmentClasses;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectContractError( params, ErrorCode::InvalidParameter, "requires `labels`" );
     }
     SECTION( "unknown segment ids fail closed" )
     {
@@ -708,9 +730,10 @@ TEST_CASE( "rs:obia_classify validates the training contract", "[obia][operator]
         params["output"] = ( tmp.path() + "/o.tif" ).toStdString();
         Json::Value segmentClasses( Json::objectValue );
         segmentClasses["1"] = 1;
-        segmentClasses["999"] = 2;
+        segmentClasses["2"] = 2;
+        segmentClasses["999"] = 1;
         params["segmentClasses"] = segmentClasses;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectContractError( params, ErrorCode::InvalidInputData, "not present in the labels raster" );
     }
     SECTION( "single class rejected" )
     {
@@ -722,7 +745,7 @@ TEST_CASE( "rs:obia_classify validates the training contract", "[obia][operator]
         segmentClasses["1"] = 1;
         segmentClasses["2"] = 1; // same class
         params["segmentClasses"] = segmentClasses;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectContractError( params, ErrorCode::InvalidInputData, "at least 2 distinct classes" );
     }
     SECTION( "featureSelection rejected for features=mean" )
     {
@@ -730,7 +753,7 @@ TEST_CASE( "rs:obia_classify validates the training contract", "[obia][operator]
         Json::Value selection( Json::objectValue );
         selection["mean"] = true;
         params["featureSelection"] = selection;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectContractError( params, ErrorCode::InvalidParameter, "features=full only" );
     }
 }
 

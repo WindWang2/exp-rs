@@ -103,7 +103,7 @@ QVariant QgsNetworkLoggerRequestGroup::data( int role ) const
       // ?? adding <br/> instead of \n after (very long) url seems to break url up
       // COMPLETE, Status: 200 - text/xml; charset=utf-8 - 2334 bytes - 657 milliseconds
       return u"%1<br/>%2 - Status: %3 - %4 - %5 bytes - %6 msec - %7 replies"_s
-        .arg( mUrl.url(), statusToString( mStatus ), QString::number( mHttpStatus ), mContentType, bytes, mStatus == Status::Pending ? QString::number( mTimer.elapsed() / 1000 ) : QString::number( mTotalTime ), QString::number( mReplies ) );
+        .arg( mUrl.url(), statusToString( mStatus ), QString::number( mHttpStatus ), mContentType, bytes, mStatus == Status::Pending ? QString::number( mTimer.elapsed() ) : QString::number( mTotalTime ), QString::number( mReplies ) );
     }
 
     case static_cast<int>( Qgis::DevToolsNodeRole::Status ):
@@ -161,7 +161,7 @@ QList<QAction *> QgsNetworkLoggerRequestGroup::actions( QObject *parent )
   res << openUrlAction;
 
   QAction *copyUrlAction = new QAction( QObject::tr( "Copy URL" ), parent );
-  QObject::connect( copyUrlAction, &QAction::triggered, openUrlAction, [this] { QApplication::clipboard()->setText( mUrl.url() ); } );
+  QObject::connect( copyUrlAction, &QAction::triggered, copyUrlAction, [this] { QApplication::clipboard()->setText( mUrl.url() ); } );
   res << copyUrlAction;
 
   QAction *copyAsCurlAction = new QAction( QObject::tr( "Copy As cURL" ), parent );
@@ -211,7 +211,7 @@ QList<QAction *> QgsNetworkLoggerRequestGroup::actions( QObject *parent )
   res << copyAsCurlAction;
 
   QAction *copyJsonAction = new QAction( QObject::tr( "Copy as JSON" ), parent );
-  QObject::connect( copyJsonAction, &QAction::triggered, openUrlAction, [this] {
+  QObject::connect( copyJsonAction, &QAction::triggered, copyJsonAction, [this] {
     const QVariant value = toVariant();
     const QString json = QString::fromStdString( QgsJsonUtils::jsonFromVariant( value ).dump( 2 ) );
     QApplication::clipboard()->setText( json );

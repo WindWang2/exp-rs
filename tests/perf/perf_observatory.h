@@ -40,6 +40,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -257,6 +258,15 @@ inline IoSample readIoCounters()
     return s;
 #elif defined( __linux__ )
     std::ifstream f( "/proc/self/io" );
+    if ( !f.is_open() )
+    {
+        s.reason = "no /proc/self/io";
+        return s;
+    }
+    bool haveReadBytes = false;
+    bool haveWriteBytes = false;
+    bool haveReadOps = false;
+    bool haveWriteOps = false;
     std::string line;
     while ( std::getline( f, line ) )
     {
@@ -267,15 +277,39 @@ inline IoSample readIoCounters()
             return -1;
         };
         if ( const long long v = value( "read_bytes" ); v >= 0 )
+        {
             s.readBytes = v;
+            haveReadBytes = true;
+        }
         else if ( const long long v = value( "write_bytes" ); v >= 0 )
+        {
             s.writeBytes = v;
+            haveWriteBytes = true;
+        }
         else if ( const long long v = value( "syscr" ); v >= 0 )
+        {
             s.readOps = v;
+            haveReadOps = true;
+        }
         else if ( const long long v = value( "syscw" ); v >= 0 )
+        {
             s.writeOps = v;
+            haveWriteOps = true;
+        }
     }
-    s.available = true;
+    if ( haveReadBytes && haveWriteBytes && haveReadOps && haveWriteOps )
+    {
+        s.available = true;
+        s.reason = nullptr;
+    }
+    else
+    {
+        s.readBytes = 0;
+        s.writeBytes = 0;
+        s.readOps = 0;
+        s.writeOps = 0;
+        s.reason = "missing counters";
+    }
     return s;
 #else
     s.reason = "no process IO counter on this platform";
@@ -290,7 +324,16 @@ inline IoSample readIoCounters()
 class PeakRssTracker
 {
   public:
-    void start() { m_run.store( true ); m_thread = std::thread( &PeakRssTracker::poll, this ); }
+    void start()
+    {
+        // Restarting is valid after stop() joined the previous thread, but a
+        // second start while one is already running must not overwrite the
+        // joinable std::thread (that assignment calls std::terminate()).
+        if ( m_thread.joinable() )
+            return;
+        m_run.store( true );
+        m_thread = std::thread( &PeakRssTracker::poll, this );
+    }
     unsigned stop()
     {
         m_run.store( false );
@@ -477,16 +520,25 @@ struct ComplexityPoint
     }
 };
 
-/// Empirical base-2 exponent `log2(t(n2) / t(n1))` for a doubling of n.
+/// Empirical base-2 exponent `log2(t(n2) / t(n1)) / log2(n2 / n1)`.
 /// 1.0 means linear cost, 2.0 quadratic, 0.5 sub-linear. Negative results are
 /// clamped to 0 — noise can only over-report, and a negative exponent is
 /// reported as sub-linear rather than an error.
-inline double complexityExponent( double ms1, double ms2 )
+inline double complexityExponent( int n1, double ms1, int n2, double ms2 )
 {
-    if ( ms1 <= 0.0 || ms2 <= 0.0 )
+    if ( n1 <= 0 || n2 <= n1 || ms1 <= 0.0 || ms2 <= 0.0 )
         return 0.0;
     const double ratio = ms2 / ms1;
-    return std::max( 0.0, std::log2( ratio ) );
+    const double scaleRatio = static_cast<double>( n2 ) / static_cast<double>( n1 );
+    return std::max( 0.0, std::log2( ratio ) / std::log2( scaleRatio ) );
+}
+
+/// Compatibility form for the common two-point doubling ladder. New call
+/// sites should pass both sizes explicitly so non-doubling ladders cannot be
+/// mis-labelled as doublings.
+inline double complexityExponent( double ms1, double ms2 )
+{
+    return complexityExponent( 1, ms1, 2, ms2 );
 }
 
 inline Json::Value complexityToJson( const std::vector<ComplexityPoint> &points )
@@ -497,7 +549,8 @@ inline Json::Value complexityToJson( const std::vector<ComplexityPoint> &points 
         arr.append( p.toJson() );
     o["points"] = arr;
     o["exponent"] = points.size() >= 2
-                        ? complexityExponent( points.front().ms, points.back().ms )
+                        ? complexityExponent( points.front().n, points.front().ms,
+                                              points.back().n, points.back().ms )
                         : Json::Value::null;
     const double e = o["exponent"].asDouble();
     // Always present, including for a single point and for a clamped/0
@@ -586,14 +639,13 @@ inline std::string outputDir()
     const char *out = std::getenv( "SICNU_OBS_OUT" );
     if ( out && *out )
         return std::string( out );
-    const char *tmp = std::getenv( "TMPDIR" );
-    if ( !tmp || !*tmp )
-        tmp = std::getenv( "TEMP" );
-    if ( !tmp || !*tmp )
-        tmp = std::getenv( "TMP" );
-    if ( !tmp || !*tmp )
-        tmp = ".";
-    return std::string( tmp ) + "/sicnu-perf-observatory";
+    std::error_code ec;
+    const std::filesystem::path temp = std::filesystem::temp_directory_path( ec );
+    if ( ec )
+        FAIL( "cannot resolve a system temporary directory for perf observatory: " << ec.message() );
+    if ( temp.empty() )
+        FAIL( "cannot resolve a system temporary directory for perf observatory: empty path" );
+    return ( temp / "sicnu-perf-observatory" ).generic_string();
 }
 
 //------------------------------------------------------------------------------
@@ -680,17 +732,22 @@ inline void writeRecord( const std::string &outDir, const std::string &workload,
     // std::filesystem, not std::system: a shell per record costs a process each
     // time and makes the destination path parseable as shell syntax (a quote, a
     // `%`, or a delayed-expansion `!` in a Windows temp path breaks out of the
-    // quoting). Best effort here; a failure surfaces as an open failure below.
+    // quoting). Directory creation is fail-closed: losing the record silently
+    // would leave every performance gate green with no evidence artifact.
     std::error_code ec;
     std::filesystem::create_directories( dir, ec );
+    if ( ec )
+        FAIL( "cannot create observatory record directory: " << dir << ": " << ec.message() );
     const std::string path = dir + "/" + workload + ".json";
     std::ofstream f( path, std::ios::binary | std::ios::trunc );
     if ( !f )
-        return;
+        FAIL( "cannot write observatory record: " << path );
     Json::StreamWriterBuilder builder;
     builder["indentation"] = "  ";
     f << Json::writeString( builder, root );
     f << "\n";
+    if ( !f )
+        FAIL( "cannot write observatory record: " << path );
 }
 
 /// Convenience: run a workload through measure() and write one record.

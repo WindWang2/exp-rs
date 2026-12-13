@@ -422,6 +422,11 @@ bool PluginHostProcessRuntime::respawn( const std::string &pluginId,
     // The bounds traveled TO the fresh worker with plugin.load; cap the
     // host's own channel per direction only now (see loadPlugin).
     session->applyQuotaFrameCaps();
+    // Generation continuity: the fresh session reads constant 1 without
+    // this, making the generation diagnostic useless for telling restarts
+    // apart. entry.mutex is held here, so the predecessor read is race-free.
+    if ( entry.session )
+        session->inheritGeneration( entry.session->generation() );
     // Publish under the SAME entry.mutex held above: readers get a
     // happens-before edge on the swapped-in session.
     entry.session = session;
@@ -478,6 +483,15 @@ bool PluginHostProcessRuntime::unloadPlugin( const std::string &pluginId,
         if ( mRetiredGroups.size() >= 64 )
             mRetiredGroups.erase( mRetiredGroups.begin() );
         mRetiredGroups[ pluginId ] = session->processGroupState();
+    }
+    // The restart-exhaustion diagnostic promises "unload/reload resets it".
+    // A deliberate unload IS the administrative reset point: without this the
+    // reloaded plugin stayed bound by the budget its pre-unload crashes
+    // exhausted, contradicting the contract the diagnostic states.
+    {
+        std::lock_guard<std::mutex> restartLock( mRestartMutex );
+        mRestartCount = 0;
+        mRestartWindowArmed = false;
     }
     return shutdownOk;
 }

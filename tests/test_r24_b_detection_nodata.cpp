@@ -268,7 +268,7 @@ TEST_CASE( "detection lane leaves sentinel-free rasters untouched (control)",
   // regression guard against over-eager sentinel guessing, e.g. treating 0
   // as an implicit sentinel).
   const QString input = dir.filePath( QStringLiteral( "plain_input.tif" ) );
-  REQUIRE( writeNodataRaster( input, 200.0f, 200.0f, false ) );
+  REQUIRE( writeNodataRaster( input, 200.0f, 0.0f, false ) );
 
   const QString output = dir.filePath( QStringLiteral( "plain_out.gpkg" ) );
   ModelExecutionRequest request;
@@ -280,5 +280,7 @@ TEST_CASE( "detection lane leaves sentinel-free rasters untouched (control)",
   REQUIRE_NOTHROW( sicnu::operators::runtime::runModelInference( request, context ) );
 
   REQUIRE( guard.capturedCount() > 0 );
-  CHECK( guard.capturedMean() == Catch::Approx( 200.0 ).margin( 0.5 ) );
+  // Legal zero pixels are data here: they must survive instead of being
+  // guessed as sentinel, so the captured mean remains the half-200/half-0 mean.
+  CHECK( guard.capturedMean() == Catch::Approx( 100.0 ).margin( 0.5 ) );
 }

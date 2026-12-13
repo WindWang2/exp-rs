@@ -315,7 +315,7 @@ class GUI_EXPORT QgsProcessingAlgorithmDialogBase : public QDialog, public QgsPr
      */
     QTabWidget *tabWidget();
 
-    //! Give the parameter form the full width by moving its existing help browser into a tab.
+    //! ANTIGRAVITY: give the parameter form the full width by moving its existing help browser into a tab.
     void moveShortHelpToTab( const QString &title );
 
     /**

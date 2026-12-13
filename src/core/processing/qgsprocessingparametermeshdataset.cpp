@@ -31,7 +31,7 @@ QgsProcessingParameterMeshDatasetGroups::QgsProcessingParameterMeshDatasetGroups
 
 QgsProcessingParameterDefinition *QgsProcessingParameterMeshDatasetGroups::clone() const
 {
-  return new QgsProcessingParameterMeshDatasetGroups( name(), description(), mMeshLayerParameterName, mSupportedDataType );
+  return new QgsProcessingParameterMeshDatasetGroups( *this );
 }
 
 QString QgsProcessingParameterMeshDatasetGroups::type() const
@@ -190,7 +190,7 @@ QgsProcessingParameterMeshDatasetTime::QgsProcessingParameterMeshDatasetTime( co
 
 QgsProcessingParameterDefinition *QgsProcessingParameterMeshDatasetTime::clone() const
 {
-  return new QgsProcessingParameterMeshDatasetTime( name(), description(), mMeshLayerParameterName, mDatasetGroupParameterName );
+  return new QgsProcessingParameterMeshDatasetTime( *this );
 }
 
 QString QgsProcessingParameterMeshDatasetTime::type() const
@@ -240,7 +240,7 @@ QString QgsProcessingParameterMeshDatasetTime::asPythonString( QgsProcessing::Py
   {
     case QgsProcessing::PythonOutputType::PythonQgsProcessingAlgorithmSubclass:
     {
-      QString code = u"QgsProcessingParameterMeshDatasetTime('%1', '%2'"_s.arg( name(), description() );
+      QString code = u"QgsProcessingParameterMeshDatasetTime('%1', %2"_s.arg( name(), QgsProcessingUtils::stringToPythonLiteral( description() ) );
       if ( !mMeshLayerParameterName.isEmpty() )
         code += u", meshLayerParameterName=%1"_s.arg( QgsProcessingUtils::stringToPythonLiteral( mMeshLayerParameterName ) );
 
@@ -263,7 +263,7 @@ QStringList QgsProcessingParameterMeshDatasetTime::dependsOnOtherParameters() co
     otherParameters << mMeshLayerParameterName;
 
   if ( !mDatasetGroupParameterName.isEmpty() )
-    otherParameters << mMeshLayerParameterName << mDatasetGroupParameterName;
+    otherParameters << mDatasetGroupParameterName;
 
   return otherParameters;
 }
@@ -307,7 +307,7 @@ QString QgsProcessingParameterMeshDatasetTime::valueAsTimeType( const QVariant &
 
 QgsMeshDatasetIndex QgsProcessingParameterMeshDatasetTime::timeValueAsDatasetIndex( const QVariant &value )
 {
-  if ( !valueIsAcceptable( value, false ) || valueAsTimeType( value ) != "dataset-time-step"_L1 )
+  if ( valueAsTimeType( value ) != "dataset-time-step"_L1 )
     return QgsMeshDatasetIndex( -1, -1 );
 
   const QVariantList list = value.toMap().value( u"value"_s ).toList();
@@ -323,7 +323,7 @@ QDateTime QgsProcessingParameterMeshDatasetTime::timeValueAsDefinedDateTime( con
     return dateTime;
   }
 
-  if ( !valueIsAcceptable( value, false ) && valueAsTimeType( value ) != "defined-date-time"_L1 )
+  if ( valueAsTimeType( value ) != "defined-date-time"_L1 )
     return QDateTime();
 
   return value.toMap().value( u"value"_s ).toDateTime();
@@ -359,7 +359,7 @@ bool QgsProcessingParameterMeshDatasetTime::valueIsAcceptable( const QVariant &i
     if ( value.userType() != QMetaType::Type::QVariantList )
       return false;
     const QVariantList list = value.toList();
-    if ( value.toList().count() != 2 )
+    if ( list.count() != 2 )
       return false;
     if ( list.at( 0 ).userType() != QMetaType::Type::Int || list.at( 1 ).userType() != QMetaType::Type::Int )
       return false;

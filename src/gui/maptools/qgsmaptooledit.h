@@ -89,7 +89,7 @@ class GUI_EXPORT QgsMapToolEdit : public QgsMapTool
     QgsRubberBand *createRubberBand( Qgis::GeometryType geometryType = Qgis::GeometryType::Line, bool alternativeBand = false ) SIP_FACTORY;
 
     //! Returns the current vector layer of the map canvas or 0
-    QgsVectorLayer *currentVectorLayer();
+    QgsVectorLayer *currentVectorLayer() const;
 
     //! Result of addTopologicalPoints
     enum TopologicalResult

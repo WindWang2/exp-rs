@@ -456,13 +456,15 @@ QByteArray QgsCopcPointCloudIndex::readRange( uint64_t offset, uint64_t length )
   {
     QMutexLocker locker( &mFileMutex );
 
-    QByteArray buffer( length, Qt::Initialization::Uninitialized );
-    mCopcFile.seekg( offset );
-    mCopcFile.read( buffer.data(), length );
-    if ( mCopcFile.eof() )
-      QgsDebugError( u"Read past end of file (path %1 offset %2 length %3)"_s.arg( mUri ).arg( offset ).arg( length ) );
-    if ( !mCopcFile )
-      QgsDebugError( u"Error reading %1"_s.arg( mUri ) );
+    QByteArray buffer( static_cast<qsizetype>( length ), Qt::Initialization::Uninitialized );
+    mCopcFile.clear();
+    mCopcFile.seekg( static_cast<std::streamoff>( offset ) );
+    mCopcFile.read( buffer.data(), static_cast<std::streamsize>( length ) );
+    if ( mCopcFile.gcount() != static_cast<std::streamsize>( length ) )
+    {
+      QgsDebugError( u"Error reading %1 (offset %2 length %3)"_s.arg( mUri ).arg( offset ).arg( length ) );
+      return QByteArray();
+    }
     return buffer;
   }
   else

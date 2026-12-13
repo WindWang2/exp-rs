@@ -102,6 +102,9 @@ void QgsDxfPaintEngine::drawPolygon( const QPointF *points, int pointCount, Poly
 
 void QgsDxfPaintEngine::drawPath( const QPainterPath &path )
 {
+  if ( !mDxf || !mPaintDevice )
+    return;
+
   const int pathLength = path.elementCount();
   for ( int i = 0; i < pathLength; ++i )
   {

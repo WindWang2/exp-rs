@@ -3,11 +3,13 @@
 #include "tools/tool_path_manager.h"
 
 #include <processing/qgsprocessingparameters.h>
+#include <processing/qgsprocessingoutputs.h>
 #include <qgsexception.h>
 #include <qgsrasterlayer.h>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QProcess>
+#include <QRegularExpression>
 
 void OtbPixelInfoAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
@@ -18,6 +20,7 @@ void OtbPixelInfoAlgorithm::initAlgorithm(const QVariantMap &configuration)
                                                   Qgis::ProcessingNumberParameterType::Integer, 0, false, 0));
     addParameter(new QgsProcessingParameterNumber("Y", "Y coordinate (pixel row)",
                                                   Qgis::ProcessingNumberParameterType::Integer, 0, false, 0));
+    addOutput(new QgsProcessingOutputString("OUTPUT", "Pixel spectral value(s)"));
 }
 
 QStringList OtbPixelInfoAlgorithm::buildArgs(const QVariantMap &parameters,
@@ -123,7 +126,31 @@ QVariantMap OtbPixelInfoAlgorithm::processAlgorithm(const QVariantMap &parameter
                 .arg(proc.exitCode())
                 .arg(QString::fromUtf8(allOutput).trimmed()));
 
+    const QString outputText = QString::fromUtf8(allOutput);
+    static const QRegularExpression valueLine(
+        QStringLiteral("(?:^|\\n)\\s*value\\s*:\\s*([^\\r\\n]+)"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString pixelValues = valueLine.match(outputText).captured(1).trimmed();
+    if (pixelValues.isEmpty()) {
+        // Some OTB builds print only the computed output parameter. Accept a
+        // final whitespace-separated numeric line as that bare form, but never
+        // fabricate success text when neither representation is present.
+        const QStringList lines = outputText.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        if (!lines.isEmpty()) {
+            const QString candidate = lines.constLast().trimmed();
+            static const QRegularExpression bareNumericList(
+                QStringLiteral("^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+                               "(?:\\s+[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)*$"));
+            if (bareNumericList.match(candidate).hasMatch())
+                pixelValues = candidate;
+        }
+    }
+    if (pixelValues.isEmpty()) {
+        throw QgsProcessingException(
+            QObject::tr("OTB PixelValue completed but no pixel value was present in its output"));
+    }
+
     QVariantMap results;
-    results["OUTPUT"] = QObject::tr("Pixel info retrieved successfully");
+    results["OUTPUT"] = pixelValues;
     return results;
 }

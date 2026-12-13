@@ -51,8 +51,12 @@ TEST_CASE( "TemporalSceneModel filters by date window", "[temporal][scene-model]
 
   model.setDateFilter( QDate( 2024, 2, 1 ), QDate( 2024, 12, 31 ) );
   CHECK( model.totalScenes() == 2 );
-  CHECK( model.sceneAtRow( 0 )->path == QStringLiteral( "s2.tif" ) );
-  CHECK( model.sceneAtRow( 1 )->path == QStringLiteral( "s3.tif" ) );
+  const auto *firstFiltered = model.sceneAtRow( 0 );
+  const auto *secondFiltered = model.sceneAtRow( 1 );
+  REQUIRE( firstFiltered != nullptr );
+  REQUIRE( secondFiltered != nullptr );
+  CHECK( firstFiltered->path == QStringLiteral( "s2.tif" ) );
+  CHECK( secondFiltered->path == QStringLiteral( "s3.tif" ) );
 
   model.setDateFilter( QDate(), QDate() );
   CHECK( model.totalScenes() == 4 );
@@ -83,7 +87,9 @@ TEST_CASE( "TemporalSceneModel pages large collections", "[temporal][scene-model
   model.setPage( 499 );
   CHECK( model.page() == 499 );
   CHECK( model.rowCount() == 100000 - 499 * sicnu::app::TemporalSceneModel::kPageSize );
-  CHECK( model.sceneAtRow( 0 )->path == QStringLiteral( "s99800.tif" ) );
+  const auto *lastPageFirst = model.sceneAtRow( 0 );
+  REQUIRE( lastPageFirst != nullptr );
+  CHECK( lastPageFirst->path == QStringLiteral( "s99800.tif" ) );
 
   // Out-of-range pages clamp instead of corrupting state.
   model.setPage( 99999 );
@@ -104,6 +110,8 @@ TEST_CASE( "TemporalSceneModel renders QA and unknown values truthfully",
   QVector<sicnu::temporal::TemporalSceneRef> scenes;
   scenes.append( makeScene( QStringLiteral( "clear.tif" ), 2024, 5, 1, 12.4 ) );
   scenes.append( makeScene( QStringLiteral( "cloudy.tif" ), 2024, 5, 2, 85.0 ) );
+  scenes[0].qualityBand = 2;
+  scenes[1].maskBand = 3;
   sicnu::temporal::TemporalSceneRef unreported;
   unreported.path = QStringLiteral( "noreport.tif" );
   unreported.time = sicnu::temporal::parseAcquisitionTime( QStringLiteral( "2024-05-03" ) );
@@ -113,7 +121,20 @@ TEST_CASE( "TemporalSceneModel renders QA and unknown values truthfully",
   const QVariant cloud0 = model.data( model.index( 0, sicnu::app::TemporalSceneModel::Cloud ),
                                       Qt::DisplayRole );
   CHECK( cloud0.toString() == QStringLiteral( "12%" ) );
+  const QVariant cloud1 = model.data( model.index( 1, sicnu::app::TemporalSceneModel::Cloud ),
+                                      Qt::DisplayRole );
+  CHECK( cloud1.toString() == QStringLiteral( "85%" ) );
   const QVariant cloudNone =
     model.data( model.index( 2, sicnu::app::TemporalSceneModel::Cloud ), Qt::DisplayRole );
   CHECK( cloudNone.toString() == QStringLiteral( "Not reported" ) );
+
+  const QVariant quality = model.data( model.index( 0, sicnu::app::TemporalSceneModel::Bands ),
+                                       Qt::DisplayRole );
+  const QVariant mask = model.data( model.index( 1, sicnu::app::TemporalSceneModel::Bands ),
+                                    Qt::DisplayRole );
+  const QVariant noQa = model.data( model.index( 2, sicnu::app::TemporalSceneModel::Bands ),
+                                    Qt::DisplayRole );
+  CHECK( quality.toString() == QStringLiteral( "Quality Band (2)" ) );
+  CHECK( mask.toString() == QStringLiteral( "QA Mask (3)" ) );
+  CHECK( noQa.toString() == QStringLiteral( "—" ) );
 }

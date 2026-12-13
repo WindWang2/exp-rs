@@ -431,6 +431,11 @@ bool QgsGeoPackageRasterLayerItem::executeDeleteLayer( QString &errCause )
   QgsProviderMetadata *md { QgsProviderRegistry::instance()->providerMetadata( u"ogr"_s ) };
   std::unique_ptr<QgsGeoPackageProviderConnection> conn( static_cast<QgsGeoPackageProviderConnection *>( md->createConnection( collection()->path(), QVariantMap() ) ) );
   const QString tableName = name();
+  if ( !conn )
+  {
+    errCause = QObject::tr( "There was an error deleting '%1' on '%2'!" ).arg( tableName, collection()->path() );
+    return false;
+  }
   if ( conn->tableExists( QString(), tableName ) )
   {
     try

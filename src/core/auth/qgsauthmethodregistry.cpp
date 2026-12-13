@@ -43,13 +43,15 @@ using namespace Qt::StringLiterals;
 #include "qgsauthplanetarycomputermethod.h"
 #endif
 
-#include <QString>
 #include <QDir>
 #include <QLibrary>
 #include <QRegularExpression>
 
+#include <atomic>
+#include <memory>
 
-static QgsAuthMethodRegistry *sInstance = nullptr;
+
+static std::atomic<QgsAuthMethodRegistry *> sInstance { nullptr };
 
 
 QgsAuthMethodRegistry *QgsAuthMethodRegistry::instance( const QString &pluginPath )
@@ -60,7 +62,7 @@ QgsAuthMethodRegistry *QgsAuthMethodRegistry::instance( const QString &pluginPat
     const QMutexLocker locker( &sMutex );
     if ( !sInstance )
     {
-      sInstance = new QgsAuthMethodRegistry( pluginPath );
+      sInstance.store( new QgsAuthMethodRegistry( pluginPath ), std::memory_order_release );
     }
   }
   return sInstance;
@@ -204,8 +206,8 @@ typedef void cleanupAuthMethod_t();
 QgsAuthMethodRegistry::~QgsAuthMethodRegistry()
 {
   clean();
-  if ( sInstance == this )
-    sInstance = nullptr;
+  if ( sInstance.load( std::memory_order_acquire ) == this )
+    sInstance.store( nullptr, std::memory_order_release );
 };
 
 void QgsAuthMethodRegistry::clean()
@@ -320,6 +322,12 @@ QgsAuthMethod *QgsAuthMethodRegistry::createAuthMethod( const QString &authMetho
   }
 
   return metadata->createAuthMethod();
+}
+
+QWidget *QgsAuthMethodRegistry::editWidget( const QString &authMethodKey, QWidget *parent )
+{
+  std::unique_ptr<QgsAuthMethod> method( createAuthMethod( authMethodKey ) );
+  return method ? method->editWidget( parent ) : nullptr;
 }
 
 QStringList QgsAuthMethodRegistry::authMethodList() const

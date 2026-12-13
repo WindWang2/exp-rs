@@ -124,6 +124,18 @@ TEST_CASE( "scenario2_temporal_change_mission_roundtrip", "[d18][mission][e2e]" 
   CHECK( restored.selection.resultIds.contains( change.id ) );
   CHECK( restored.metadata.value( QStringLiteral( "artifact_paths" ) ).toObject()
            .value( change.id ).toString() == QLatin1String( "/tmp/e2e/change.tif" ) );
+
+  const QJsonObject summary = sicnu::app::missionSummaryJson( restored );
+  const QJsonObject temporal = summary.value( QStringLiteral( "active_temporal_context" ) ).toObject();
+  CHECK( temporal.value( QStringLiteral( "collection_id" ) ).toString()
+         == QLatin1String( "col-ts" ) );
+  CHECK( temporal.value( QStringLiteral( "start_iso" ) ).toString()
+         == QLatin1String( "2020-01-01" ) );
+  CHECK( temporal.value( QStringLiteral( "end_iso" ) ).toString()
+         == QLatin1String( "2024-12-31" ) );
+  const QJsonArray recentResults = summary.value( QStringLiteral( "recent_results" ) ).toArray();
+  REQUIRE( recentResults.size() == 1 );
+  CHECK( recentResults.first().toObject().value( QStringLiteral( "id" ) ).toString() == change.id );
 }
 
 TEST_CASE( "scenario3b_pipeline_run_coordinator_identity", "[d18][mission][e2e]" )
@@ -141,9 +153,17 @@ TEST_CASE( "scenario3b_pipeline_run_coordinator_identity", "[d18][mission][e2e]"
   WorkbenchObjectRef runRef{ ObjectKind::WorkflowRun, QStringLiteral( "ir2-run-wf-run-0" ),
                              QStringLiteral( "IR2 run ok" ) };
   sicnu::app::publishMissionObject( ctx, runRef );
-  REQUIRE( ctx.activeWorkflow.runner == QLatin1String( "pipeline_run_coordinator" ) );
-  REQUIRE( ctx.workflowRuns.size() == 1 );
-  REQUIRE( ctx.workflowRuns.front().kind == ObjectKind::WorkflowRun );
+
+  // The publish path is observable after the authoritative mission round-trip:
+  // the run ref survives with the runner identity it was published under.
+  MissionContext restored;
+  QString err;
+  REQUIRE( sicnu::app::missionContextFromJson( sicnu::app::missionContextToJson( ctx ), restored, &err ) );
+  REQUIRE( err.isEmpty() );
+  REQUIRE( restored.activeWorkflow.runner == QLatin1String( "pipeline_run_coordinator" ) );
+  REQUIRE( restored.workflowRuns.size() == 1 );
+  REQUIRE( restored.workflowRuns.front() == runRef );
+  CHECK( restored.selection.workflowRunIds.contains( runRef.id ) );
 }
 
 

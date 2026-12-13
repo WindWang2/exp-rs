@@ -219,6 +219,7 @@ class GUI_EXPORT QgsMetadataWidget : public QWidget, private Ui::QgsMetadataWidg
     void syncFromCategoriesTabToKeywordsTab();
 
     Mode mMode = LayerMetadata;
+    bool mProjectMetadataTabsRemoved = false;
 
     QStringList mDefaultCategories;
     QgsMapLayer *mLayer = nullptr;

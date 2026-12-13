@@ -35,8 +35,6 @@ public:
 private:
     QString m_providerId;
     QString m_providerName;
-    bool m_initialized = false;
-    AlgorithmEngine *m_boundEngine = nullptr;
     QMap<QString, processing::AtomicAlgorithmAdapterPtr> m_algorithms;
 };
 

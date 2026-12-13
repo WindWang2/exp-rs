@@ -22,6 +22,8 @@
 #include <cpl_conv.h>
 #include <sqlite3.h>
 
+#include <optional>
+
 #include "data/data_asset.h"
 #include "data/data_manager.h"
 #include "data/governance/governance_types.h"
@@ -334,6 +336,9 @@ TEST_CASE( "Unknown workspace sections and fields are skipped, not fatal",
   REQUIRE( created.operator bool() );
   std::unique_ptr<sicnu::app::ProjectContext> context = created.take();
   REQUIRE( context->openWorkspaceStore( projectPath ) );
+  REQUIRE_FALSE( context->workspaceService()
+                     .createDataset( QStringLiteral( "forward-ds" ), DatasetKind::Training )
+                     .isNull() );
 
   sicnu::app::DataProjectSerializer serializer;
   bool writeSucceeded = false;
@@ -364,11 +369,18 @@ TEST_CASE( "Unknown workspace sections and fields are skipped, not fatal",
   out.write( doc.toByteArray( 2 ) );
   out.close();
 
+  std::optional<sicnu::data::Result<void>> readResult;
   QObject::connect( project, &QgsProject::readProject, &signalReceiver,
                     [&]( const QDomDocument &document ) {
-                      static_cast<void>( serializer.read( document, *project, *context ) );
+                      readResult = serializer.read( document, *project, *context );
                     } );
   REQUIRE( project->read( projectPath ) );
+  REQUIRE( readResult.has_value() );
+  REQUIRE( readResult->operator bool() );
+  for ( const sicnu::data::Diagnostic &diagnostic : readResult->diagnostics() )
+      REQUIRE( diagnostic.severity != sicnu::data::DiagnosticSeverity::Error );
+  REQUIRE( context->workspaceService().datasets().size() == 1 );
+  REQUIRE( context->workspaceService().datasets().first().header.name == QStringLiteral( "forward-ds" ) );
 
   context->workspaceService().closeStore();
 }

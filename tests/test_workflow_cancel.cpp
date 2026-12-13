@@ -332,10 +332,16 @@ TEST_CASE( "cancelRun reaches a running step and lands Canceled with the prefix 
     REQUIRE( firstRuns->load() == 1 );
     REQUIRE( secondRuns->load() == 1 ); // the cancel threw exactly once
 
-    // Terminal Canceled releases the run lock: nobody owns it anymore.
-    REQUIRE( WorkflowRunLock::probeOwner( WorkflowRunLock::lockPathForRun(
-                 fx.scratch.path(), snapshot->runId() ) ).state
-             == WorkflowRunLock::OwnerProbe::State::NoHolder );
+    // Terminal Canceled releases the run lock — but only once finalize has
+    // persisted: observing the terminal state and probing in the next
+    // instruction races the asynchronous finalize, so a LiveOwner probe here
+    // was a flake, not a product bug. Bounded-wait for the release instead.
+    REQUIRE( eventually( [&] {
+        return WorkflowRunLock::probeOwner( WorkflowRunLock::lockPathForRun(
+                                                fx.scratch.path(), snapshot->runId() ) )
+                   .state
+               == WorkflowRunLock::OwnerProbe::State::NoHolder;
+    } ) );
 }
 
 TEST_CASE( "a rejected empty lineage refuses resume and never escalates Failed to Completed",

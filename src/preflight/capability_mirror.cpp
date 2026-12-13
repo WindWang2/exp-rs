@@ -275,16 +275,35 @@ int CapabilityMirrorProjection::loadDirectory( const std::string &directory )
     std::error_code ec;
     if ( !std::filesystem::is_directory( directory, ec ) )
     {
-        loadFailed_ = true;
         problems_.push_back( directory + ": mirror directory missing or unreadable" );
         return 0;
     }
     std::vector<std::filesystem::path> files;
-    for ( const auto &item : std::filesystem::directory_iterator( directory, ec ) )
+    // #1463 parity (F-S-preflight-01-05): never the range-for form. A failed
+    // directory_iterator constructor yields the end iterator — zero files,
+    // no error — and the range-for increment is the THROWING operator++, so
+    // a mid-listing failure escaped as an exception instead of a typed
+    // problem. Iterate explicitly with error codes both ways.
+    std::filesystem::directory_iterator it( directory, ec );
+    if ( ec )
     {
+        problems_.push_back( directory + ": mirror directory cannot be listed: " + ec.message() );
+        return 0;
+    }
+    const std::filesystem::directory_iterator end;
+    while ( it != end )
+    {
+        const std::filesystem::path path = it->path();
         std::error_code fileEc;
-        if ( item.is_regular_file( fileEc ) && item.path().extension() == ".json" )
-            files.push_back( item.path() );
+        if ( it->is_regular_file( fileEc ) && path.extension() == ".json" )
+            files.push_back( path );
+        it.increment( ec );
+        if ( ec )
+        {
+            problems_.push_back( directory + ": mirror directory listing failed partway: " +
+                                 ec.message() );
+            break;
+        }
     }
     std::sort( files.begin(), files.end() ); // deterministic load order
     int loaded = 0;

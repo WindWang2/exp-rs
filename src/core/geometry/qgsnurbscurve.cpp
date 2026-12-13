@@ -781,7 +781,6 @@ bool QgsNurbsCurve::fromWkb( QgsConstWkbPtr &wkb )
   if ( !QgsWkbTypes::isNurbsType( type ) )
     return false;
 
-  mWkbType = type;
   const bool is3D = QgsWkbTypes::hasZ( type );
   const bool isMeasure = QgsWkbTypes::hasM( type );
 
@@ -793,7 +792,7 @@ bool QgsNurbsCurve::fromWkb( QgsConstWkbPtr &wkb )
   if ( degree < 1 || degree > static_cast<quint32>( std::numeric_limits<int>::max() ) )
     return false;
 
-  mDegree = static_cast<int>( degree );
+  const int parsedDegree = static_cast<int>( degree );
 
   // Read number of control points (4 bytes uint32)
   quint32 numControlPoints;
@@ -811,10 +810,10 @@ bool QgsNurbsCurve::fromWkb( QgsConstWkbPtr &wkb )
   if ( numControlPoints > static_cast<quint32>( wkb.remaining() / minBytesPerPoint + 1 ) )
     return false;
 
-  mControlPoints.clear();
-  mWeights.clear();
-  mControlPoints.reserve( numControlPoints );
-  mWeights.reserve( numControlPoints );
+  QVector<QgsPoint> parsedControlPoints;
+  QVector<double> parsedWeights;
+  parsedControlPoints.reserve( numControlPoints );
+  parsedWeights.reserve( numControlPoints );
 
   // Read control points
   for ( quint32 i = 0; i < numControlPoints; ++i )
@@ -859,8 +858,8 @@ bool QgsNurbsCurve::fromWkb( QgsConstWkbPtr &wkb )
     else
       point = QgsPoint( x, y );
 
-    mControlPoints.append( point );
-    mWeights.append( weight );
+    parsedControlPoints.append( point );
+    parsedWeights.append( weight );
   }
 
   // Read number of knots (4 bytes uint32)
@@ -876,17 +875,22 @@ bool QgsNurbsCurve::fromWkb( QgsConstWkbPtr &wkb )
   if ( numKnots * sizeof( double ) > static_cast<quint32>( wkb.remaining() ) )
     return false;
 
-  mKnots.clear();
-  mKnots.reserve( numKnots );
+  QVector<double> parsedKnots;
+  parsedKnots.reserve( numKnots );
 
   // Read knot values (8 bytes double each)
   for ( quint32 i = 0; i < numKnots; ++i )
   {
     double knot;
     wkb >> knot;
-    mKnots.append( knot );
+    parsedKnots.append( knot );
   }
 
+  mWkbType = type;
+  mDegree = parsedDegree;
+  mControlPoints = parsedControlPoints;
+  mWeights = parsedWeights;
+  mKnots = parsedKnots;
   return true;
 }
 

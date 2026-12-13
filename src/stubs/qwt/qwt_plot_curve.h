@@ -1,6 +1,7 @@
 #pragma once
 // QwtPlotCurve - minimal implementation with data storage
 #include "qwt_global.h"
+#include "qwt_plot.h"
 #include <QObject>
 #include <QPen>
 #include <QVector>
@@ -15,7 +16,7 @@ public:
     QwtPlotItem() = default;
     ~QwtPlotItem() override = default;
 
-    void attach(QwtPlot *plot) { setParent(reinterpret_cast<QObject*>(plot)); }
+    void attach(QwtPlot *plot) { setParent(static_cast<QObject*>(plot)); }
     void detach() { setParent(nullptr); }
     void setTitle(const QString &title) { m_title = title; }
     void setZ(double z) { m_z = z; }

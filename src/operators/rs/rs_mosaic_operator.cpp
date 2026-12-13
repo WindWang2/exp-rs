@@ -5,6 +5,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "processing/framework/resource_estimation.h"
+#include "data/raster_grid_compat.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include "geospatial/util/atomic_fs.h"
@@ -13,7 +14,6 @@
 #include <QString>
 
 #include <gdal.h>
-#include <ogr_spatialref.h>
 
 #include <algorithm>
 #include <array>
@@ -30,19 +30,6 @@ namespace sicnu::operators::rs {
 using namespace params;
 
 namespace {
-
-bool isSameCrs( const QString &wktA, const QString &wktB )
-{
-    if ( wktA.trimmed() == wktB.trimmed() )
-        return true;
-    OGRSpatialReference srsA, srsB;
-    if ( srsA.importFromWkt( wktA.toUtf8().constData() ) == OGRERR_NONE &&
-         srsB.importFromWkt( wktB.toUtf8().constData() ) == OGRERR_NONE )
-    {
-        return srsA.IsSame( &srsB ) != 0;
-    }
-    return false;
-}
 
 constexpr int kTileSize = 512;
 
@@ -127,28 +114,12 @@ Json::Value RsMosaicOperator::executionEstimate() const
 
 Json::Value RsMosaicOperator::estimateExecution(const Json::Value& params) const
 {
-    // Input-dependent estimate: probes inputs to confirm readiness, returning
-    // the bounded tile working set.
+    // The mosaic window loop is bounded by the fixed tile geometry; input
+    // openness does not change the estimate, so probing every candidate here
+    // would be pure admission-time I/O. run() performs the real open/type
+    // validation exactly once.
     if (!params.isObject() || !params.isMember("inputs") || !params["inputs"].isArray()
         || params["inputs"].empty())
-        return executionEstimate();
-
-    ensureGdalInit();
-    bool anyOpened = false;
-
-    for (const auto& item : params["inputs"])
-    {
-        if (!item.isString())
-            continue;
-        GdalDatasetWrapper ds;
-        if (ds.open(QString::fromStdString(item.asString())))
-        {
-            anyOpened = true;
-            break;
-        }
-    }
-
-    if (!anyOpened)
         return executionEstimate();
 
     Json::Value est(Json::objectValue);
@@ -231,7 +202,7 @@ Json::Value RsMosaicOperator::run(const Json::Value& params, RSOperatorContext& 
 
     // CRS consistency
     for (int i = 1; i < inputCount; ++i) {
-        if (!isSameCrs(metaList[static_cast<size_t>(i)].projection, metaList[0].projection)) {
+        if (!sicnu::data::isSameCrs(metaList[static_cast<size_t>(i)].projection, metaList[0].projection)) {
             throw RSOperatorError(ErrorCode::InvalidInputData,
                                   "CRS mismatch between " + metaList[0].path + " and " + metaList[static_cast<size_t>(i)].path);
         }

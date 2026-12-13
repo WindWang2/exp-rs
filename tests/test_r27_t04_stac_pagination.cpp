@@ -197,6 +197,9 @@ TEST_CASE( "selectCogHref refuses deep nesting instead of throwing (R1 S2 regres
 
   // 70-deep nesting (past the pinned stackLimit=64): typed refusal, no
   // jsoncpp throw out of the Qt slot — the #1793 vector for catalog data.
+  // The top level still carries a valid COG href. That makes "parse rejected"
+  // distinguishable from "parse succeeded": if the depth bound is removed,
+  // selection returns the href and this assertion goes red.
   QVariantMap deep;
   deep.insert( QStringLiteral( "leaf" ), 1 );
   for ( int i = 0; i < 70; ++i )
@@ -205,5 +208,12 @@ TEST_CASE( "selectCogHref refuses deep nesting instead of throwing (R1 S2 regres
     wrap.insert( QStringLiteral( "n" ), deep );
     deep = wrap;
   }
-  CHECK( StacClient::selectCogHref( QJsonObject::fromVariantMap( deep ) ).isEmpty() );
+  QVariantMap asset;
+  asset.insert( QStringLiteral( "href" ), QStringLiteral( "https://8.8.8.8/a.tif" ) );
+  QVariantMap assets;
+  assets.insert( QStringLiteral( "cog" ), asset );
+  QVariantMap item;
+  item.insert( QStringLiteral( "assets" ), assets );
+  item.insert( QStringLiteral( "n" ), deep );
+  CHECK( StacClient::selectCogHref( QJsonObject::fromVariantMap( item ) ).isEmpty() );
 }

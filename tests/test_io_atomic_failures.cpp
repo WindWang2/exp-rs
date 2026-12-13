@@ -205,6 +205,7 @@ TEST_CASE( "group publish consumes the main-file backup set on success",
   std::vector<sicnu::geo::VectorFeature> batch;
   REQUIRE( reader.nextBatch( batch, 10 ) );
   REQUIRE( batch.size() == 1 );
+  CHECK( batch[0].attributes["name"].asString() == "second" );
 }
 
 TEST_CASE( "a failed group publish restores the previous main file and"

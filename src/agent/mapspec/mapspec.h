@@ -55,7 +55,7 @@ namespace sicnu::agent::mapspec {
 //       is optional.
 //   5 — cartography platform 8.0: output declarations + typed data bindings.
 //       The envelope may carry an `output` block
-//       ({formats?: ["png"|"pdf"], dpi?: 72..1200, dir?: string}) declaring
+//       ({formats?: ["png"|"pdf"|"svg"], dpi?: 72..1200, dir?: string}) declaring
 //       the delivery surface of the document: it is validated and surfaced
 //       through cartography:compose / harness map confirmation, but
 //       compilation never auto-exports (export stays an explicit governed

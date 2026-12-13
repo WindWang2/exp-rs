@@ -147,7 +147,7 @@ QWidget *QgsAdvancedDigitizingCirclesIntersectionTool::createWidget()
   layout->addWidget( label, 7, 0 );
 
   mCircle2Distance = new QgsDoubleSpinBox( toolWidget );
-  mCircle1Distance->setToolTip( tr( "Distance" ) );
+  mCircle2Distance->setToolTip( tr( "Distance" ) );
   mCircle2Distance->setMinimum( 0 );
   mCircle2Distance->setMaximum( std::numeric_limits<double>::max() );
   mCircle2Distance->setDecimals( mCadDockWidget->constraintX()->precision() );

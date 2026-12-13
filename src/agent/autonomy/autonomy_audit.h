@@ -13,7 +13,8 @@
 //
 // Contract:
 //   * bounded — kMaxRecords entries, FIFO eviction (memory has an upper
-//     bound no matter how long a session runs);
+//     bound no matter how long a session runs); eviction is disclosed in
+//     the JSON document (evicted / oldest_sequence), never silent;
 //   * deterministic — sequence numbers start at 1 per process and are never
 //     reused after eviction; the JSON carries NO wall-clock, so replaying an
 //     identical request sequence yields byte-identical output;
@@ -71,7 +72,11 @@ class AutonomyAuditLog
     /// Oldest-first snapshot (bounded).
     std::vector<AutonomyAuditRecord> records() const;
 
-    /// Deterministic wire document: {schema, count, records[]}.
+    /// Deterministic wire document: {schema, count, evicted,
+    /// oldest_sequence, records[]}. `evicted` counts records dropped to
+    /// FIFO eviction since the last clear() and `oldest_sequence` is the
+    /// lowest retained sequence (0 when empty), so truncation is an
+    /// explicit fact rather than an inference from `count`.
     Json::Value toJson() const;
 
     std::size_t size() const;
@@ -83,6 +88,7 @@ class AutonomyAuditLog
     mutable std::mutex mMutex;
     std::vector<AutonomyAuditRecord> mRecords;
     std::uint64_t mNextSequence = 1;
+    std::uint64_t mEvictedCount = 0;
 };
 
 } // namespace sicnu::agent::autonomy

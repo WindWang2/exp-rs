@@ -374,9 +374,16 @@ ModelHardwareCapabilities ModelHardwareCapabilities::detect()
   if ( !freeCsv.isEmpty() )
   {
     const QStringList parts = freeCsv.split( ',' );
-    caps.deviceFreeVramMb.resize( parts.size(), -1 );
-    caps.deviceNames.resize( parts.size() );
-    caps.deviceTotalVramMb.resize( parts.size(), 0 );
+    // Grow-only resize: a CSV SHORTER than the probed inventory must not
+    // shrink the vectors — the plain resize used to truncate away the
+    // NVML-probed totals/names of every tail device (the bounds-checked CSV
+    // loop below only writes the listed indexes, so nothing was restored).
+    if ( static_cast<std::size_t>( parts.size() ) > caps.deviceFreeVramMb.size() )
+    {
+      caps.deviceFreeVramMb.resize( parts.size(), -1 );
+      caps.deviceNames.resize( parts.size() );
+      caps.deviceTotalVramMb.resize( parts.size(), 0 );
+    }
     for ( int i = 0; i < parts.size() && i < caps.deviceFreeVramMb.size(); ++i )
     {
       bool ok = false;
@@ -1622,10 +1629,13 @@ ModelRuntimePtr ModelRuntimeRegistry::acquireWithFallback( const ModelInfo &mode
     }
     else
     {
-      // The attempt reached the registry: device resolution and load run
-      // inside acquire() and every failure lands in detail (per-candidate —
-      // provider traits differ, so the next candidate may still execute).
-      attempt.deviceResolved = true;
+      // Device resolution runs INSIDE acquire(): marking the attempt
+      // device-resolved before the call claimed a fact the code had not yet
+      // established (and never established at all when the load failed),
+      // so the selection report read as factually successful resolution
+      // even for a candidate that died in device admission. The flag is now
+      // only set once the session exists — the one state that proves the
+      // device was resolved.
       ModelInfo candidate = model;
       candidate.framework = framework;
       std::string attemptError;
@@ -1636,6 +1646,7 @@ ModelRuntimePtr ModelRuntimeRegistry::acquireWithFallback( const ModelInfo &mode
         session = acquire( candidate, &attemptError, cancelPredicate );
       if ( session )
       {
+        attempt.deviceResolved = true;
         attempt.loaded = true;
         out.attempts.push_back( std::move( attempt ) );
         out.resolvedFramework = framework;
@@ -1858,8 +1869,17 @@ std::string ModelRuntimeRegistry::unavailableReason( const std::string &framewor
 
 ModelHardwareCapabilities ModelRuntimeRegistry::hardware() const
 {
-  std::lock_guard<std::mutex> lock( m_mutex );
-  return m_hardwareOverride ? *m_hardwareOverride : ModelHardwareCapabilities::detect();
+  {
+    std::lock_guard<std::mutex> lock( m_mutex );
+    if ( m_hardwareOverride )
+      return *m_hardwareOverride;
+  }
+  // detect() runs OUTSIDE the registry mutex: it enters OpenCV CUDA / NVML
+  // probing — library code the registry does not control — and any probe
+  // path that re-entered the registry (a provider hook, a future override
+  // query) would deadlock the non-recursive mutex. Detection is a pure
+  // function of the machine, so nothing here needs the lock.
+  return ModelHardwareCapabilities::detect();
 }
 
 void ModelRuntimeRegistry::setHardwareForTest( const std::optional<ModelHardwareCapabilities> &capabilities )

@@ -197,11 +197,21 @@ std::function<std::string( const std::string &path )> makeRemoteInputIdentityRes
         {
             return {}; // inconclusive: no identity this submission (fail closed)
         }
-        if ( result.outcome == RevalidationOutcome::Unchanged )
+        const bool strongUnchangedProof =
+          result.outcome == RevalidationOutcome::Unchanged &&
+          ( result.decidedBy == "etag_strong_equal" ||
+            ( result.decidedBy == "etag_304" && entry.etag.rfind( "W/", 0 ) != 0 ) );
+        if ( strongUnchangedProof )
         {
             std::lock_guard<std::mutex> lock( cache.mutex );
             cache.store( url, entry.etag ); // refresh lastChecked
             return entry.etag;
+        }
+        if ( result.outcome == RevalidationOutcome::Unchanged )
+        {
+            // Weak ETag / Last-Modified equality is not byte identity proof:
+            // keep the observation out of the session identity cache.
+            return {};
         }
         if ( result.outcome == RevalidationOutcome::Changed )
         {

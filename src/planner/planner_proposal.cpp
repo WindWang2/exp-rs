@@ -6,6 +6,7 @@
 #include "planner/sha256_util.h"
 
 #include <algorithm>
+#include <optional>
 
 namespace sicnu::planner {
 
@@ -110,12 +111,18 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
                 break;
             }
             bool known = false;
+            // capabilitiesForFamily returns BY VALUE: the matched fact must
+            // be copied out — a pointer into the temporary dangles the
+            // moment the range-for completes.
+            std::optional<PlannerCapability> matchedCapability;
             for ( const auto &capability :
                   providers.capability->capabilitiesForFamily( step.family ) )
             {
                 if ( capability.operatorId == step.operatorId )
                 {
                     known = capability.family == step.family;
+                    if ( known )
+                        matchedCapability = capability;
                     if ( known && !satisfiesDeterminismRequirement( context, capability ) )
                     {
                         rejection.code = kDeterminismCode;
@@ -134,6 +141,28 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
                 rejection.reasons.push_back( "step " + step.stepId + " names operator "
                                              + step.operatorId + " unknown to the provider in family "
                                              + step.family );
+                break;
+            }
+            // The step self-reports deterministic/costClass: a proposal may
+            // not contradict the provider facts it was validated against, or
+            // the accepted plan's cost accounting and determinism claims
+            // describe operator behavior the runtime cannot deliver.
+            if ( matchedCapability && step.costClass != matchedCapability->costClass )
+            {
+                rejection.code = kStructureCode;
+                rejection.reasons.push_back( "step " + step.stepId + " declares cost class "
+                                             + step.costClass + " but the provider fact for "
+                                             + step.operatorId + " is "
+                                             + matchedCapability->costClass );
+                break;
+            }
+            if ( matchedCapability && step.deterministic != matchedCapability->deterministic )
+            {
+                rejection.code = kStructureCode;
+                rejection.reasons.push_back(
+                    "step " + step.stepId + " declares deterministic="
+                        + ( step.deterministic ? std::string( "true" ) : std::string( "false" ) )
+                        + " but the provider fact for " + step.operatorId + " says otherwise" );
                 break;
             }
             if ( !satisfiesFamilyAllowlist( context, step.family ) )

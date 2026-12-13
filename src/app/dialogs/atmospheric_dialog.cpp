@@ -250,6 +250,9 @@ void AtmosphericDialog::onMethodChanged( int index )
 
 void AtmosphericDialog::onRun()
 {
+  if ( !m_rasterLayer || !m_rasterLayer->isValid() )
+    return;
+
   const int bandNum = m_bandCombo->currentData().toInt();
   const QString method = m_methodCombo->currentData().toString();
   Json::Value params( Json::objectValue );

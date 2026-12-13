@@ -194,12 +194,12 @@ TEST_CASE( "scale: 25 submissions grade through the REAL grader seam",
       submissions, "ndvi_basics", dir.filePath( "grades.csv" ), realGrade, options );
     REQUIRE( summary.total == 25 );
     REQUIRE( summary.isolated == 0 );
-    int gradedOrUnverifiable = 0;
+    REQUIRE( summary.graded == 25 );
+    int gradedRows = 0;
     for ( const auto &row : summary.rows )
-        if ( row.verdict == QLatin1String( "pass" ) || row.verdict == QLatin1String( "fail" )
-             || row.verdict == QLatin1String( "unverifiable" ) )
-            ++gradedOrUnverifiable;
-    REQUIRE( gradedOrUnverifiable == 25 );
+        if ( row.verdict == QLatin1String( "pass" ) || row.verdict == QLatin1String( "fail" ) )
+            ++gradedRows;
+    REQUIRE( gradedRows == 25 );
 }
 
 TEST_CASE( "scale: cancel at row K keeps the CSV prefix complete",

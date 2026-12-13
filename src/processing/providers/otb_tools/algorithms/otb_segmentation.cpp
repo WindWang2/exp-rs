@@ -136,11 +136,11 @@ QStringList OtbSegmentationAlgorithm::buildArgs(const QVariantMap &parameters,
 
     if (!vectorOutput.isEmpty())
     {
+        // The mutual-exclusion guard above threw when BOTH outputs were
+        // requested, so labelOutput is empty here: passing -mode.raster.out
+        // alongside -mode vector is unreachable (and an OTB choice-group
+        // misuse — the raster branch parameters belong to -mode raster).
         args << "-mode" << "vector" << "-mode.vector.out" << vectorOutput;
-        if (!labelOutput.isEmpty())
-        {
-            args << "-mode.raster.out" << labelOutput;
-        }
     }
     else if (!labelOutput.isEmpty())
     {

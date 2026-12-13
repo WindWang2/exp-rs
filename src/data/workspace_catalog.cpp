@@ -146,7 +146,11 @@ struct WorkspaceCatalog::Impl
             Stmt existing( db,
                            QStringLiteral( "SELECT value FROM catalog_meta WHERE key='schema_version'" ) );
             if ( existing && existing.stepRow() )
-                return true; // existing stamp is authoritative, never rewritten
+            {
+                bool numeric = false;
+                existing.text( 0 ).toInt( &numeric );
+                return numeric; // existing stamp is authoritative only when readable
+            }
         }
         // INSERT OR IGNORE: two concurrent first-opens can both observe "no
         // stamp" and both reach this INSERT. The PK loser must NOT fail
@@ -218,13 +222,25 @@ bool WorkspaceCatalog::open( const QString &dbPath, QString *errorOut )
     // Forward-compat guard like the ArtifactStore.
     {
         Stmt v( m_impl->db, "SELECT value FROM catalog_meta WHERE key='schema_version'" );
-        if ( v && v.stepRow() && v.text( 0 ).toInt() > 1 )
+        if ( v && v.stepRow() )
         {
-            if ( errorOut )
-                *errorOut = QStringLiteral( "catalog schema %1 is newer than supported" )
-                                .arg( v.text( 0 ) );
-            close();
-            return false;
+            bool numeric = false;
+            const int version = v.text( 0 ).toInt( &numeric );
+            if ( !numeric )
+            {
+                if ( errorOut )
+                    *errorOut = QStringLiteral( "catalog schema version unreadable" );
+                close();
+                return false;
+            }
+            if ( version > 1 )
+            {
+                if ( errorOut )
+                    *errorOut = QStringLiteral( "catalog schema %1 is newer than supported" )
+                                    .arg( v.text( 0 ) );
+                close();
+                return false;
+            }
         }
         // A failed schema probe must not fall through to createSchema():
         // the version is UNKNOWN, and writing an older schema into a

@@ -259,7 +259,9 @@ QString WorkflowCrashInjector::checkpointStateOnDisk( const std::string &runId )
 int WorkflowCrashInjector::tmpResidueCount() const
 {
     return QDir( m_dir )
-        .entryList( QStringList{ QStringLiteral( "checkpoint_*.json.tmp.*" ) }, QDir::Files )
+        .entryList( QStringList{ QStringLiteral( "checkpoint_*.json.tmp.*" ),
+                                 QStringLiteral( "checkpoint_*.tmp.json" ) },
+                    QDir::Files )
         .size();
 }
 

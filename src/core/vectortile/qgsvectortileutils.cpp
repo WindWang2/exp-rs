@@ -38,6 +38,7 @@
 #include <QJsonDocument>
 #include <QPolygon>
 #include <QString>
+#include <QRandomGenerator>
 #include <QUrlQuery>
 
 using namespace Qt::StringLiterals;
@@ -60,8 +61,8 @@ void QgsVectorTileUtils::updateUriSources( QString &uri, bool forceUpdate )
         urlKey.append( QString( "_%1" ).arg( i ) );
         nameKey.append( QString( "_%1" ).arg( i ) );
       }
-      uri.append( QString( "&%1=%2" ).arg( nameKey, it.key() ) );
-      uri.append( QString( "&%1=%2" ).arg( urlKey, it.value() ) );
+      uri.append( QString( "&%1=%2" ).arg( nameKey, QString::fromLatin1( QUrl::toPercentEncoding( it.key() ) ) ) );
+      uri.append( QString( "&%1=%2" ).arg( urlKey, QString::fromLatin1( QUrl::toPercentEncoding( it.value() ) ) ) );
     }
   }
 }
@@ -134,7 +135,7 @@ QMap<QString, QString> QgsVectorTileUtils::parseStyleSourceUrl( const QString &s
         {
           // take a random one from the list
           // we might want to save the alternatives for a fallback later
-          QString tile = tiles[rand() % tiles.count()].toString();
+          QString tile = tiles[QRandomGenerator::system()->bounded( tiles.count() )].toString();
           QUrl tileUrl( tile );
           if ( tileUrl.isRelative() )
           {
@@ -251,7 +252,11 @@ QgsVectorLayer *QgsVectorTileUtils::makeVectorLayerForTile( QgsVectorTileLayer *
 {
   QgsVectorTileMVTDecoder decoder( mvt->tileMatrixSet() );
   const QgsVectorTileRawData rawTile = mvt->getRawTile( tileID );
-  decoder.decode( rawTile );
+  if ( !decoder.decode( rawTile ) )
+  {
+    QgsDebugError( u"Could not decode vector tile %1"_s.arg( tileID.toString() ) );
+    return new QgsVectorLayer( u"GeometryCollection"_s, layerName, u"memory"_s );
+  }
   QSet<QString> fieldNames = qgis::listToSet( decoder.layerFieldNames( layerName ) );
   fieldNames << u"_geom_type"_s;
   QMap<QString, QgsFields> perLayerFields;
@@ -266,6 +271,11 @@ QgsVectorLayer *QgsVectorTileUtils::makeVectorLayerForTile( QgsVectorTileLayer *
     QgsGeometry g = featuresList[i].geometry();
     QgsGeometryCollection *gc = new QgsGeometryCollection;
     const QgsAbstractGeometry *gg = g.constGet();
+    if ( !gg )
+    {
+      delete gc;
+      continue;
+    }
     if ( const QgsGeometryCollection *ggc = qgsgeometry_cast<const QgsGeometryCollection *>( gg ) )
     {
       for ( int k = 0; k < ggc->numGeometries(); ++k )
@@ -436,7 +446,7 @@ void QgsVectorTileUtils::loadSprites( const QVariantMap &styleDefinition, QgsMap
             break;
         }
 
-        if ( !context.spriteDefinitions().isEmpty() )
+        if ( !context.spriteDefinitions( spritesIterator.key() ).isEmpty() )
           break;
       }
 

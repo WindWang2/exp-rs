@@ -17,11 +17,48 @@
 
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <vector>
 
 using namespace exprs;
 
 namespace {
 const exprs_test::UserRootRedirect kUserRootRedirected;
+
+#ifdef _WIN32
+const char *kEchoArgvJson = "[\"cmd.exe\", \"/c\", \"echo\", \"ECHOED:${text}\"]";
+#else
+const char *kEchoArgvJson = "[\"/bin/echo\", \"-n\", \"ECHOED:${text}\"]";
+#endif
+
+/// Shell tokens for the writer fixture. Windows cmd parses the raw command
+/// line (not argv), so the redirection/separator operators must stay in
+/// their own unquoted token positions; POSIX sh receives one -c script.
+std::vector<std::string> writerArgv( const std::string &bytes, bool fail )
+{
+#ifdef _WIN32
+    std::vector<std::string> argv{ "cmd.exe", "/c", "echo", bytes + ">", "${output}" };
+    if ( fail )
+    {
+        argv.push_back( "&" );
+        argv.push_back( "exit" );
+        argv.push_back( "1" );
+    }
+    return argv;
+#else
+    std::string command = "printf '" + bytes + "' > \"${output}\"";
+    if ( fail )
+        command += "; exit 1";
+    return { "/bin/sh", "-c", command };
+#endif
+}
+
+std::string trimTrailingNewlines( std::string text )
+{
+    while ( !text.empty() && ( text.back() == '\n' || text.back() == '\r' ) )
+        text.pop_back();
+    return text;
+}
 
 std::string makeExternalPlugin( const std::string &root, const std::string &suffix = {} )
 {
@@ -48,7 +85,7 @@ std::string makeExternalPlugin( const std::string &root, const std::string &suff
             "group": "test",
             "inputs": [{ "name": "text", "type": "string", "required": true }],
             "outputs": [],
-            "external": { "argv": ["/bin/echo", "-n", "ECHOED:${text}"], "timeout_seconds": 30 }
+            "external": { "argv": )" << kEchoArgvJson << R"(, "timeout_seconds": 30 }
         }],
         "agent_tools": [{
             "id": ")" << operatorId + "_noop" << R"(",
@@ -92,7 +129,8 @@ TEST_CASE( "runtime host installs manifest contributions and executes them", "[p
     params["text"] = "hello";
     const Json::Value result = adapter->execute( params, nullptr, nullptr );
     REQUIRE( result.get( "success", false ).asBool() );
-    REQUIRE( result.get( "stdout", "" ).asString() == "ECHOED:hello" );
+    // POSIX echo -n has no newline; cmd.exe echo terminates with CRLF.
+    REQUIRE( trimTrailingNewlines( result.get( "stdout", "" ).asString() ) == "ECHOED:hello" );
 
     // Manifest-only external tool missing a parameter fails closed.
     Json::Value emptyParams( Json::objectValue );
@@ -106,7 +144,7 @@ TEST_CASE( "external tool operator publishes declared outputs transactionally", 
     declaration.id = "test:writer";
     declaration.displayName = "Writer";
     declaration.hasExternalTool = true;
-    declaration.external.argv = { "/bin/sh", "-c", "printf 'data' > ${output}" };
+    declaration.external.argv = writerArgv( "data", false );
     declaration.external.timeoutSeconds = 30;
     exprs::ManifestPort output;
     output.name = "output";
@@ -129,18 +167,21 @@ TEST_CASE( "external tool operator publishes declared outputs transactionally", 
     std::ifstream check( params["output"].asString() );
     std::string content( ( std::istreambuf_iterator<char>( check ) ),
                          std::istreambuf_iterator<char>() );
-    REQUIRE( content == "data" );
+    REQUIRE( trimTrailingNewlines( content ) == "data" );
 
     SECTION( "failing tools leave no published output" )
     {
         Json::Value failParams;
         failParams["output"] = scratch.path + "/fail.txt";
-        declaration.external.argv = { "/bin/sh", "-c", "exit 1" };
+        // The tool DOES write its staged output before failing. If the
+        // exited-cleanly gate is lost, publish would move these bytes to the
+        // final path and this section must fail.
+        declaration.external.argv = writerArgv( "partial", true );
         sicnu::plugins::ExternalToolOperator failing( "test:writer", declaration, scratch.path );
         REQUIRE_THROWS_AS( failing.run( failParams, context ),
                            sicnu::operators::RSOperatorError );
-        std::ifstream missing( failParams["output"].asString() );
-        REQUIRE_FALSE( missing.good() );
+        std::error_code ec;
+        REQUIRE_FALSE( std::filesystem::exists( failParams["output"].asString(), ec ) );
     }
 }
 

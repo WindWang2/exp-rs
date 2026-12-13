@@ -15,7 +15,7 @@
 #ifndef QGSPROJECTSTYLESETTINGS_H
 #define QGSPROJECTSTYLESETTINGS_H
 
-#include <memory.h>
+#include <memory>
 
 #include "qgis_core.h"
 #include "qgis_sip.h"

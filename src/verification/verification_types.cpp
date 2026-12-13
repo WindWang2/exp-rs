@@ -183,6 +183,11 @@ bool Budget::fromJson( const Json::Value &json, Budget &out, std::string &error 
             return false;
         }
         loaded.maxDepth = maxDepthMember->asInt();
+        if ( loaded.maxDepth < 0 )
+        {
+            error = "member 'max_depth' must be non-negative";
+            return false;
+        }
     }
 
     // Falls back to the struct's own defaults, so a partially-spelled budget

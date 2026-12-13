@@ -514,12 +514,24 @@ StudyReport buildStudyReport( experiment::ExperimentStore &store,
         }();
         if ( !row.runId.isEmpty() )
             row.errorSummary = errorEvidence.value( row.runId );
-        // Output path from the run's recorded parameter ("output") — the
-        // runner-assigned stable location.
-        if ( point )
+        // Output path from the recorded run artifact (role=output). The
+        // sampler's point parameters do not carry the runner-injected output
+        // key back, so reading them here made the column permanently empty.
+        if ( !row.runId.isEmpty() )
         {
-            row.outputAssetPath = point->parameters.value( QStringLiteral( "output" ) )
-                                      .toString();
+            const auto run = store.runById( row.runId );
+            if ( run )
+            {
+                for ( const experiment::ExperimentRun::Artifact &artifact :
+                      run.value().artifacts() )
+                {
+                    if ( artifact.role == QStringLiteral( "output" ) )
+                    {
+                        row.outputAssetPath = artifact.path;
+                        break;
+                    }
+                }
+            }
         }
         report.runTable.append( row );
     }
@@ -572,14 +584,31 @@ StudyReport buildStudyReport( experiment::ExperimentStore &store,
                           formatValue( first.dimensionValue ), formatValue( last.mean ),
                           formatValue( last.dimensionValue ) );
         else
+        {
+            bool constant = true;
+            for ( const CurvePoint &point : curve.points )
+            {
+                if ( point.mean != first.mean )
+                {
+                    constant = false;
+                    break;
+                }
+            }
             triple.observation =
-                QStringLiteral( "%1 varies non-monotonically between %2 and %3 across %4 = "
-                                "%5 … %6 on the reference slice" )
-                    .arg( curve.metricName,
-                          formatValue( std::min( first.mean, last.mean ) ),
-                          formatValue( std::max( first.mean, last.mean ) ),
-                          curve.parameterPath, formatValue( first.dimensionValue ),
-                          formatValue( last.dimensionValue ) );
+                constant
+                    ? QStringLiteral( "%1 remains constant at %2 across %3 = %4 … %5 on the "
+                                      "reference slice" )
+                          .arg( curve.metricName, formatValue( first.mean ),
+                                curve.parameterPath, formatValue( first.dimensionValue ),
+                                formatValue( last.dimensionValue ) )
+                    : QStringLiteral( "%1 varies non-monotonically between %2 and %3 across %4 = "
+                                      "%5 … %6 on the reference slice" )
+                          .arg( curve.metricName,
+                                formatValue( std::min( first.mean, last.mean ) ),
+                                formatValue( std::max( first.mean, last.mean ) ),
+                                curve.parameterPath, formatValue( first.dimensionValue ),
+                                formatValue( last.dimensionValue ) );
+        }
         report.narrative.append( triple );
     }
 
@@ -668,8 +697,10 @@ Result<QVector<SpatialDifferenceSummary>> summarizeStudyOutputs(
             }
         }
     }
-    if ( baselineOutput.isEmpty() )
+    if ( baselineOutput.isEmpty() && spec.strategy == SamplingStrategy::LatinHypercube )
     {
+        // Only LHS has no guaranteed reference cell; grid/OAT either find the
+        // median reference output above or fail closed below.
         for ( const StudyPoint &point : points )
         {
             const auto recorded = hasRecordedOutput( point );

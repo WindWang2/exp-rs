@@ -72,7 +72,8 @@
         "ENABLE_TESTS": "OFF",
         "ENABLE_LTO": "ON",
         "SICNU_ENABLE_PACKAGING": "ON",
-        "SICNU_BUNDLE_PYTHON": "ON"
+        "SICNU_BUNDLE_PYTHON": "ON",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE": "ON"
       }
     }
   ],

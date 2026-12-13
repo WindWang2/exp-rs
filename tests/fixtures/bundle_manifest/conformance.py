@@ -317,10 +317,13 @@ def scenario_exec_bit(script, work):
 def scenario_ps_lane(script, work):
     """Mirror the identical expectations through scripts/bundle_manifest.ps1
     Test-Bundle. Skipped (not-executed) where pwsh is absent."""
-    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(script))))
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(script)))
     ps1 = os.path.join(repo, "scripts", "bundle_manifest.ps1")
     pwsh = shutil.which("pwsh") or shutil.which("powershell")
-    if not pwsh or not os.path.isfile(ps1):
+    if not os.path.isfile(ps1):
+        check("PS lane: bundle_manifest.ps1 exists", False, ps1)
+        return
+    if not pwsh:
         print("  not-executed: PS verify lane (pwsh unavailable on this host)")
         return
     root = os.path.join(work, "ps-tampered")

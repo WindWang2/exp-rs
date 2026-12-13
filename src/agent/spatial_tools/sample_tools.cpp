@@ -293,6 +293,10 @@ class SampleFeaturesTool final : public SpatialTool
       where["type"] = "string";
       where["description"] = "Optional OGR attribute filter, e.g. \"class = 'water'\"";
       props["where"] = where;
+      Json::Value bbox( Json::objectValue );
+      bbox["type"] = "array";
+      bbox["description"] = "Optional spatial filter [minx, miny, maxx, maxy] in the layer CRS";
+      props["bbox"] = bbox;
       schema["properties"] = props;
       Json::Value required( Json::arrayValue );
       required.append( "path" );
@@ -336,6 +340,17 @@ class SampleFeaturesTool final : public SpatialTool
         if ( layer->SetAttributeFilter( input["where"].asString().c_str() ) != OGRERR_NONE )
           return SpatialToolResult::failure( "Invalid attribute filter", "INVALID_PARAMETER",
                                              "validation" );
+      }
+      if ( input.isMember( "bbox" ) )
+      {
+        const Json::Value &bbox = input["bbox"];
+        if ( !bbox.isArray() || bbox.size() != 4 || !bbox[0].isNumeric() || !bbox[1].isNumeric() ||
+             !bbox[2].isNumeric() || !bbox[3].isNumeric() || !( bbox[0].asDouble() < bbox[2].asDouble() ) ||
+             !( bbox[1].asDouble() < bbox[3].asDouble() ) )
+          return SpatialToolResult::failure( "bbox must be [minx, miny, maxx, maxy] with min < max",
+                                             "INVALID_PARAMETER", "validation", false );
+        layer->SetSpatialFilterRect( bbox[0].asDouble(), bbox[1].asDouble(), bbox[2].asDouble(),
+                                     bbox[3].asDouble() );
       }
 
       // Field selection (capped).

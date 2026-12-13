@@ -127,6 +127,8 @@ const QgsNurbsCurve *QgsNurbsUtils::findNurbsCurveForVertex( const QgsAbstractGe
     {
       const QgsCurve *curve = compound->curveAt( i );
       const int curveVertexCount = curve->numPoints();
+      if ( curveVertexCount == 0 )
+        continue;
 
       // Check if vertex is in this curve (accounting for shared endpoints)
       const int adjustedCount = ( i == compound->nCurves() - 1 ) ? curveVertexCount : curveVertexCount - 1;

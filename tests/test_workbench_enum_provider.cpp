@@ -159,16 +159,23 @@ TEST_CASE( "applyEnumSourceAnnotations: shell-boundary schema annotation",
     Json::Value asset( Json::objectValue );
     asset["x-ui-type"] = "asset";
     asset["x-ui-enum-source"] = "custom"; // already annotated — respected
+    // An UNANNOTATED asset port: without it the asset -> "assets" assignment
+    // branch is never exercised (the pre-annotated fixture above takes the
+    // respect-existing path), and dropping that branch would go unnoticed.
+    Json::Value assetPlain( Json::objectValue );
+    assetPlain["x-ui-type"] = "asset";
     Json::Value raster( Json::objectValue );
     raster["x-ui-type"] = "raster"; // stays on the push channel
     props["model"] = model;
     props["asset"] = asset;
+    props["assetplain"] = assetPlain;
     props["raster"] = raster;
     schema["properties"] = props;
 
     const Json::Value out = sicnu::app::applyEnumSourceAnnotations( schema );
     CHECK( out["properties"]["model"]["x-ui-enum-source"].asString() == "models" );
     CHECK( out["properties"]["asset"]["x-ui-enum-source"].asString() == "custom" );
+    CHECK( out["properties"]["assetplain"]["x-ui-enum-source"].asString() == "assets" );
     CHECK_FALSE( out["properties"]["raster"].isMember( "x-ui-enum-source" ) );
   }
 

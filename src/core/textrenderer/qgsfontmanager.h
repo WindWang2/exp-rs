@@ -22,6 +22,7 @@
 #include "qgstaskmanager.h"
 
 #include <QMap>
+#include <QMutex>
 #include <QObject>
 #include <QReadWriteLock>
 #include <QSet>
@@ -109,6 +110,7 @@ class CORE_EXPORT QgsFontDownloadTask : public QgsTask
 
   private:
     QgsFontDownloadDetails mDetails;
+    QMutex mFeedbackMutex;
     std::unique_ptr< QgsFeedback > mFeedback;
     bool mResult = false;
     QString mErrorMessage;

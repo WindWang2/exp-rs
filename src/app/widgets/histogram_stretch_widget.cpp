@@ -274,12 +274,14 @@ void HistogramStretchWidget::onChannelChanged( int index )
     if ( index < 0 || m_updating )
         return;
     auto mode = static_cast<HistogramWidget::ChannelMode>( m_channelCombo->itemData( index ).toInt() );
+    // A different channel owns a different physical range: clear the manual
+    // flag BEFORE setChannelMode(), because an all-cached histogram emits
+    // bandDataReady synchronously from inside that call.
+    m_spinsTouched = false;
     m_histogram->setChannelMode( mode );
     m_bandCombo->setEnabled( mode == HistogramWidget::ChannelMode::SingleBand );
-    // A different channel owns a different physical range: the previous
-    // channel's manual cutoffs no longer describe it, so the async scan's
-    // next landing is allowed to re-anchor the spinboxes.
-    m_spinsTouched = false;
+    if ( !m_updating && hasValidRasterLayer() )
+        updateMinMaxFromLayer();
 }
 
 void HistogramStretchWidget::onBandChanged( int index )

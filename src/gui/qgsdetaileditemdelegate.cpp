@@ -266,13 +266,6 @@ int QgsDetailedItemDelegate::height( const QStyleOptionViewItem &option, const Q
   myHeight += ( myList.count() + 1 ) * ( myDetailMetrics.height() - verticalSpacing() );
   //we don't word wrap the category so its easy to measure
   myHeight += myCategoryMetrics.height() + verticalSpacing();
-#if 0
-  // if category should be wrapped use this code
-  myList = wordWrap( data.category(),
-                     myCategoryMetrics,
-                     option.rect.width() - ( mpCheckBox->width() + horizontalSpacing() ) );
-  myHeight += ( myList.count() + 1 ) * ( myCategoryMetrics.height() - verticalSpacing() );
-#endif
   return myHeight;
 }
 
@@ -294,7 +287,6 @@ QFont QgsDetailedItemDelegate::titleFont( const QStyleOptionViewItem &option ) c
 {
   QFont myTitleFont = detailFont( option );
   myTitleFont.setBold( true );
-  myTitleFont.setPointSize( myTitleFont.pointSize() );
   return myTitleFont;
 }
 

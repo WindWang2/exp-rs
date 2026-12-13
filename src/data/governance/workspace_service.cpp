@@ -114,8 +114,6 @@ WorkspaceService::~WorkspaceService()
 bool WorkspaceService::openStore( const QString &dbPath, QString *errorOut )
 {
     m_lastIntegrityOkMs = -1;
-    if ( m_store.isOpen() && m_store.meta( QStringLiteral( "db_path" ) ) != dbPath )
-        m_store.close();  // path change: never bleed governed state across projects
     const bool pathChanged = dbPath != m_storePath;
     if ( pathChanged )
         clearCachedDocument(); // a cached document belongs to ITS project only
@@ -431,8 +429,20 @@ void WorkspaceService::onAssetRemoved( const AssetId &id )
     // Catalog removal only — never touches payload bytes. The DataManager is
     // the authority and has already decided the asset is gone; mirror that
     // decision with the explicit cascade policy (12.0 removeAsset guard).
-    ( void ) m_store.removeAsset( id.toString(),
-                                  GovernanceStore::RemoveAssetPolicy::Cascade );
+    const Result<void> removed = m_store.removeAsset( id.toString(),
+                                                      GovernanceStore::RemoveAssetPolicy::Cascade );
+    if ( !removed )
+    {
+        const QString detail = removed.diagnostics().isEmpty()
+                                   ? QStringLiteral( "unknown store error" )
+                                   : removed.diagnostics().first().message;
+        qWarning( "workspace_service.asset_remove_failed(%s): %s",
+                  qUtf8Printable( id.toString() ), qUtf8Printable( detail ) );
+        audit( QStringLiteral( "workspace" ), QStringLiteral( "asset.remove_failed" ),
+               QStringLiteral( "asset" ), id.toString(),
+               QJsonObject{ { QLatin1String( "error" ), detail } } );
+        return;
+    }
     emit entityChanged( QStringLiteral( "asset" ), id.toString() );
 }
 
@@ -773,7 +783,19 @@ void WorkspaceService::recordRun( const RunRecord &run )
         if ( effective.header.tags.isEmpty() )
             effective.header.tags = existing->header.tags;
     }
-    ( void ) m_store.upsertRun( effective );
+    const Result<void> written = m_store.upsertRun( effective );
+    if ( !written )
+    {
+        const QString detail = written.diagnostics().isEmpty()
+                                   ? QStringLiteral( "unknown store error" )
+                                   : written.diagnostics().first().message;
+        qWarning( "workspace_service.record_run_failed(%s): %s",
+                  qUtf8Printable( run.id ), qUtf8Printable( detail ) );
+        audit( QStringLiteral( "workspace" ), QStringLiteral( "run.record_failed" ),
+               QStringLiteral( "run" ), run.id,
+               QJsonObject{ { QLatin1String( "error" ), detail } } );
+        return;
+    }
     emit entityChanged( QStringLiteral( "run" ), run.id );
 }
 
@@ -966,7 +988,7 @@ QVariantMap WorkspaceService::producerOf( const QString &assetId ) const
 {
     QVariantMap out;
     out.insert( QStringLiteral( "assetId" ), assetId );
-    const QVector<GovernanceStore::LineageEdge> edges = m_store.directEdges( assetId, true );
+    const QVector<GovernanceStore::LineageEdge> edges = m_store.directEdges( assetId, true, 1 );
     if ( !edges.isEmpty() )
     {
         const GovernanceStore::LineageEdge &edge = edges.first();
@@ -1228,12 +1250,6 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
                                             DiagnosticSeverity::Warning } );
     }
 
-    auto skipUnknown = [ & ]( const QString &section ) {
-        diagnostics.append( Diagnostic{ QStringLiteral( "workspace.unknown_section" ),
-                                        QStringLiteral( "skipped unknown workspace section '%1'" ).arg( section ),
-                                        DiagnosticSeverity::Warning } );
-    };
-
     // Datasets.
     for ( const auto &v : root.value( QLatin1String( "datasets" ) ).toArray() )
     {
@@ -1419,7 +1435,6 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
             ++failedTags;
     }
 
-    Q_UNUSED( skipUnknown );
     {
         const qint64 failedTotal = failedDatasets + failedResults + failedRuns + failedExperiments
                                    + failedSmart + failedExports + failedMappings + failedTags;

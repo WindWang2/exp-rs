@@ -17,6 +17,8 @@
 
 #include "qgsmeshutils.h"
 
+#include <cmath>
+#include <limits>
 #include <memory>
 
 #include "qgsgeometry.h"
@@ -45,8 +47,17 @@ QgsRasterBlock *QgsMeshUtils::exportRasterBlock(
   if ( !datasetIndex.isValid() )
     return nullptr;
 
-  const int widthPixel = static_cast<int>( extent.width() / mapUnitsPerPixel );
-  const int heightPixel = static_cast<int>( extent.height() / mapUnitsPerPixel );
+  if ( !std::isfinite( mapUnitsPerPixel ) || mapUnitsPerPixel <= 0 )
+    return nullptr;
+
+  const double width = extent.width() / mapUnitsPerPixel;
+  const double height = extent.height() / mapUnitsPerPixel;
+  if ( !std::isfinite( width ) || !std::isfinite( height ) || width <= 0 || height <= 0
+       || width > std::numeric_limits<int>::max() || height > std::numeric_limits<int>::max() )
+    return nullptr;
+
+  const int widthPixel = static_cast<int>( width );
+  const int heightPixel = static_cast<int>( height );
 
   const QgsPointXY center = extent.center();
   const QgsMapToPixel mapToPixel( mapUnitsPerPixel, center.x(), center.y(), widthPixel, heightPixel, 0 );
@@ -88,8 +99,17 @@ QgsRasterBlock *QgsMeshUtils::exportRasterBlock(
   QgsRasterBlockFeedback *feedback
 )
 {
-  const int widthPixel = static_cast<int>( extent.width() / mapUnitsPerPixel );
-  const int heightPixel = static_cast<int>( extent.height() / mapUnitsPerPixel );
+  if ( !std::isfinite( mapUnitsPerPixel ) || mapUnitsPerPixel <= 0 )
+    return nullptr;
+
+  const double width = extent.width() / mapUnitsPerPixel;
+  const double height = extent.height() / mapUnitsPerPixel;
+  if ( !std::isfinite( width ) || !std::isfinite( height ) || width <= 0 || height <= 0
+       || width > std::numeric_limits<int>::max() || height > std::numeric_limits<int>::max() )
+    return nullptr;
+
+  const int widthPixel = static_cast<int>( width );
+  const int heightPixel = static_cast<int>( height );
 
   const QgsPointXY center = extent.center();
   const QgsMapToPixel mapToPixel( mapUnitsPerPixel, center.x(), center.y(), widthPixel, heightPixel, 0 );
@@ -187,6 +207,8 @@ QSet<int> QgsMeshUtils::nativeVerticesFromTriangles( const QList<int> &triangleI
   QSet<int> uniqueVertices;
   for ( int triangleIndex : triangleIndexes )
   {
+    if ( triangleIndex < 0 || triangleIndex >= triangles.size() )
+      continue;
     const QgsMeshFace triangle = triangles[triangleIndex];
     for ( int i : triangle )
     {
@@ -201,6 +223,8 @@ QSet<int> QgsMeshUtils::nativeVerticesFromEdges( const QList<int> &edgesIndexes,
   QSet<int> uniqueVertices;
   for ( int edgeIndex : edgesIndexes )
   {
+    if ( edgeIndex < 0 || edgeIndex >= edges.size() )
+      continue;
     const QgsMeshEdge edge = edges[edgeIndex];
     uniqueVertices.insert( edge.first );
     uniqueVertices.insert( edge.second );

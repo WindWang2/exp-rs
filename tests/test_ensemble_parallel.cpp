@@ -502,12 +502,15 @@ TEST_CASE( "8 concurrent ensemble runs conserve the VRAM ledger and leave no res
     CHECK_FALSE( QFile::exists( output + QStringLiteral( ".tmp~" ) ) );
   }
 
-  // Ledger conservation: every session reservation returned (CPU fake
-  // runtimes reserve nothing; the invariant is "nothing leaked").
-  ModelRuntimeRegistry::instance().releaseAll();
-  const auto devices = ModelRuntimeRegistry::instance().deviceReport();
-  for ( const auto &device : devices )
+  // Ledger conservation while the sessions are still cached — reading the
+  // ledger AFTER releaseAll() was tautological because releaseAll itself
+  // returns every reservation. Any reservation leaked by the run must already
+  // be visible here. releaseAll then remains teardown, not the thing that
+  // makes the oracle true.
+  const auto devicesBeforeRelease = ModelRuntimeRegistry::instance().deviceReport();
+  for ( const auto &device : devicesBeforeRelease )
     CHECK( device.reservedMb == 0 );
+  ModelRuntimeRegistry::instance().releaseAll();
 
   // Zero staged residue across the whole output directory.
   const QStringList residue =
@@ -525,7 +528,10 @@ TEST_CASE( "one member failure stops the run with zero residue",
   // Member B waits until member A has COMPLETED its forward pass, then
   // throws: the sibling's staged artifacts therefore certainly existed, so
   // the zero-residue assertion proves cleanup (not "never created").
-  std::atomic<int> aForwards{ 0 };
+  // Providers live in the process-wide registry beyond this frame; captured
+  // state must therefore have static lifetime rather than dangling as a
+  // TEST_CASE stack object.
+  static std::atomic<int> aForwards{ 0 };
   ModelRuntimeRegistry::instance().registerProvider(
     "failfw-b",
     [ &aForwards ]( const ModelInfo &model, const ModelHardwareCapabilities &,
@@ -620,8 +626,10 @@ TEST_CASE( "mid-run cancellation leaves zero residue",
   // 64x64 with 16px tiles: 16 tiles per member. Member A signals on its FIRST
   // forward pass; the main thread then cancels — so the abort provably lands
   // INSIDE a running member (its next tile boundary), not at worker entry.
-  std::atomic<int> forwards{ 0 };
-  std::atomic<bool> cancelFlag{ false };
+  // Static lifetime: the process-wide provider registry can retain these
+  // lambdas after the TEST_CASE frame returns.
+  static std::atomic<int> forwards{ 0 };
+  static std::atomic<bool> cancelFlag{ false };
 
   RSOperatorContext context;
   context.setCancelFlag( &cancelFlag );

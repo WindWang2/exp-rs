@@ -26,11 +26,7 @@ namespace
   // Shared QApplication — Qt does not permit two instances per process.
   QApplication *ensureApp()
   {
-    if ( !QCoreApplication::instance() )
-    {
-      return sicnu::test::qtlifecycle::heapQApplication( fake_argc, fake_argv );
-    }
-    return static_cast<QApplication *>( QCoreApplication::instance() );
+    return sicnu::test::qtlifecycle::heapQApplication( fake_argc, fake_argv );
   }
 }
 

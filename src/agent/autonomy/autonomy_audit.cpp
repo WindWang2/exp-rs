@@ -31,7 +31,10 @@ void AutonomyAuditLog::record( const AutonomyRequest &request, const AutonomyPol
     entry.sequence = mNextSequence++;
     mRecords.push_back( std::move( entry ) );
     while ( mRecords.size() > kMaxRecords )
+    {
         mRecords.erase( mRecords.begin() );
+        ++mEvictedCount;
+    }
 }
 
 std::vector<AutonomyAuditRecord> AutonomyAuditLog::records() const
@@ -46,6 +49,16 @@ Json::Value AutonomyAuditLog::toJson() const
     Json::Value doc( Json::objectValue );
     doc[ "schema" ] = kAutonomyDecisionSchema;
     doc[ "count" ] = static_cast<Json::UInt64>( mRecords.size() );
+    // Truncation is an explicit fact, not an inference from count: an
+    // auditor must be able to tell "these are all the decisions" apart
+    // from "only the tail survived" without knowing the cap. evicted is
+    // the number of records dropped to FIFO eviction since the last
+    // clear(); oldest_sequence is the lowest retained sequence number
+    // (0 when the log is empty — sequences start at 1).
+    doc[ "evicted" ] = static_cast<Json::UInt64>( mEvictedCount );
+    doc[ "oldest_sequence" ] = mRecords.empty()
+                                   ? Json::UInt64( 0 )
+                                   : static_cast<Json::UInt64>( mRecords.front().sequence );
     Json::Value entries( Json::arrayValue );
     for ( const AutonomyAuditRecord &entry : mRecords )
         entries.append( entry.toJson() );
@@ -64,6 +77,7 @@ void AutonomyAuditLog::clear()
     const std::lock_guard<std::mutex> guard( mMutex );
     mRecords.clear();
     mNextSequence = 1;
+    mEvictedCount = 0;
 }
 
 Json::Value AutonomyAuditRecord::toJson() const

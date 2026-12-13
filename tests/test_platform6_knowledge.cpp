@@ -130,17 +130,35 @@ TEST_CASE( "MapSpec items validate the children grammar (C)", "[platform6][mapsp
   spec["legends"].append( legend );
   CHECK( validateMapSpec( spec ).empty() );
 
-  Json::Value bad = makeMapSpec( "children-check-bad", Json::Value() );
-  Json::Value legend2( Json::objectValue );
-  legend2["id"] = "legend-1";
-  legend2["rect_mm"] = rect;
+  // Exercise the two independent child rules one defect at a time: the
+  // no-nesting rule and the required-is-boolean rule must each fire alone.
+  Json::Value nested = makeMapSpec( "children-check-nested", Json::Value() );
+  Json::Value nestedLegend( Json::objectValue );
+  nestedLegend["id"] = "legend-1";
+  nestedLegend["rect_mm"] = rect;
+  Json::Value nestedChild( Json::objectValue );
+  nestedChild["role"] = "classes";
+  nestedChild["children"] = Json::Value( Json::arrayValue );
+  nestedLegend["children"].append( nestedChild );
+  nested["legends"].append( nestedLegend );
+  bool sawNested = false;
+  for ( const std::string &problem : validateMapSpec( nested ) )
+    sawNested = sawNested || problem.find( "must not nest children" ) != std::string::npos;
+  CHECK( sawNested );
+
+  Json::Value badRequired = makeMapSpec( "children-check-required", Json::Value() );
+  Json::Value requiredLegend( Json::objectValue );
+  requiredLegend["id"] = "legend-1";
+  requiredLegend["rect_mm"] = rect;
   Json::Value badChild( Json::objectValue );
   badChild["required"] = "yes"; // must be boolean
   badChild["role"] = "classes";
-  badChild["children"] = Json::Value( Json::arrayValue ); // nesting forbidden
-  legend2["children"].append( badChild );
-  bad["legends"].append( legend2 );
-  CHECK_FALSE( validateMapSpec( bad ).empty() );
+  requiredLegend["children"].append( badChild );
+  badRequired["legends"].append( requiredLegend );
+  bool sawRequired = false;
+  for ( const std::string &problem : validateMapSpec( badRequired ) )
+    sawRequired = sawRequired || problem.find( "required must be a boolean" ) != std::string::npos;
+  CHECK( sawRequired );
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +233,7 @@ TEST_CASE( "Faceted template search explains matches and ranks facet-complete fi
   registry.setDirectory(
     QString::fromStdString( std::string( SICNU_CARTOGRAPHY_DATA_DIR ) ) );
   registry.reload();
+  REQUIRE_FALSE( registry.templates().empty() );
   for ( const auto &tmpl : registry.templates() )
   {
     const auto problems = validateTemplateFacets( tmpl );

@@ -21,6 +21,7 @@
 
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using sicnu::testing::BoundedRandom;
@@ -121,7 +122,6 @@ TEST_CASE( "condition AST fuzz: validation is total and bounds are enforced",
             const std::string expr = generateExpr( random );
             std::vector<std::string> problems;
             REQUIRE_NOTHROW( sicnu::agent::mapspec::validateConditionSyntax( expr, &problems ) );
-            REQUIRE_NOTHROW( sicnu::agent::mapspec::conditionPaths( expr ) );
 
             // A path-only probe is total as well.
             std::set<std::string> paths;
@@ -176,6 +176,38 @@ TEST_CASE( "condition AST fuzz: valid expressions evaluate truthfully against "
     }
 }
 
+TEST_CASE( "condition AST: known answers evaluate to the pinned boolean",
+           "[contract][condition]" )
+{
+    Json::Value context( Json::objectValue );
+    context["count"] = 2;
+    context["name"] = "a";
+    context["bindings"]["x"] = true;
+    context["params"]["y"] = 3;
+
+    const std::vector<std::pair<std::string, bool>> truthTable = {
+        { "count > 1", true },
+        { "count < 2", false },
+        { "count >= 2 and name == \"a\"", true },
+        { "count < 2 or name == \"a\"", true },
+        { "name != \"a\"", false },
+        { "has(params.y)", true },
+        { "has(params.z)", false },
+        { "has(params.z) or params.y == 3", true },
+        { "true and has(bindings.x)", true },
+        { "false or false", false },
+    };
+    for ( const auto &[expr, expected] : truthTable )
+    {
+        INFO( "expr: " << expr );
+        bool value = !expected;
+        std::string error;
+        REQUIRE( sicnu::agent::mapspec::evaluateCondition( expr, context, &value, &error ) );
+        INFO( "error: " << error );
+        CHECK( value == expected );
+    }
+}
+
 TEST_CASE( "condition AST: invalid syntax never evaluates", "[contract][condition]" )
 {
     const std::vector<std::string> invalid = {
@@ -188,21 +220,22 @@ TEST_CASE( "condition AST: invalid syntax never evaluates", "[contract][conditio
     };
     for ( const std::string &expr : invalid )
     {
+        INFO( "expr: " << expr );
         std::vector<std::string> problems;
-        if ( sicnu::agent::mapspec::validateConditionSyntax( expr, &problems ) )
-        {
-            // If the grammar accepts it, evaluation must still be total and
-            // typed — never throw.
-            Json::Value context{ Json::objectValue };
-            bool value = false;
-            std::string error;
-            REQUIRE_NOTHROW(
-                sicnu::agent::mapspec::evaluateCondition( expr, context, &value, &error ) );
-        }
-        else
-        {
-            REQUIRE_FALSE( problems.empty() ); // truthful: reasons are reported
-        }
+        CHECK_FALSE( sicnu::agent::mapspec::validateConditionSyntax( expr, &problems ) );
+        CHECK_FALSE( problems.empty() ); // truthful: reasons are reported
+
+        // Invalid syntax must never reach a successful evaluation, independent
+        // of validation. Evaluation still has to be total and typed.
+        Json::Value context{ Json::objectValue };
+        bool value = true;
+        bool evaluated = true;
+        std::string error;
+        REQUIRE_NOTHROW(
+            evaluated = sicnu::agent::mapspec::evaluateCondition( expr, context, &value, &error ) );
+        CHECK_FALSE( evaluated );
+        CHECK_FALSE( error.empty() );
+        CHECK_FALSE( value );
     }
 }
 

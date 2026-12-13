@@ -30,6 +30,12 @@ Qgs25DRendererWidget::Qgs25DRendererWidget( QgsVectorLayer *layer, QgsStyle *sty
   : QgsRendererWidget( layer, style )
 
 {
+  // The early return paths below never call setupUi(), so the Ui member
+  // pointers would stay indeterminate. Null the ones read in apply() so that
+  // its null check is well-defined.
+  mHeightWidget = nullptr;
+  mAngleWidget = nullptr;
+
   if ( !layer )
     return;
 

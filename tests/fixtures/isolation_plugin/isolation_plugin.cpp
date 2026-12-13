@@ -27,6 +27,7 @@
 #include <fstream>
 #include <json/json.h>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -401,6 +402,9 @@ public:
         {
             std::ofstream out( path, std::ios::trunc );
             out << "id,value\n1,10\n2,20\n";
+            out.close();
+            if ( !out )
+                throw std::runtime_error( "isolation plugin failed to write iso-store payload: " + path );
         }
         reference["path"] = path;
         reference["metadata"] = inspect( uri );

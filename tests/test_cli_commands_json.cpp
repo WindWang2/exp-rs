@@ -31,7 +31,14 @@ struct RunResult
 
 RunResult runCli( const std::string &args )
 {
+    // stderr discard spelling is shell-dependent: popen uses /bin/sh on
+    // POSIX (2>/dev/null) and cmd.exe on Windows (2>NUL) — the POSIX spelling
+    // under cmd.exe would swallow the merge of stderr into the parsed output.
+#if defined( _WIN32 )
+    std::string command = std::string( SICNU_TEST_CLI ) + " " + args + " 2>NUL";
+#else
     std::string command = std::string( SICNU_TEST_CLI ) + " " + args + " 2>/dev/null";
+#endif
     FILE *pipe = ::popen( command.c_str(), "r" );
     REQUIRE( pipe != nullptr );
     char buffer[4096];

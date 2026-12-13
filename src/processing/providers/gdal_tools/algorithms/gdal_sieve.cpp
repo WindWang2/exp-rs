@@ -30,13 +30,16 @@ QStringList GdalSieveAlgorithm::buildArgs(const QVariantMap &parameters,
     int threshold = parameters.value("THRESHOLD", 2).toInt();
     args << "-st" << QString::number(threshold);
 
-    args << rasterLayerSource(parameters.value("INPUT"));
-
-    args << parameters.value("OUTPUT").toString();
-
+    // Options precede the positional srcfile/dstfile: trailing options are
+    // documented nowhere and a C++-ported GDAL argument parser can treat them
+    // as extra positional arguments.
     if (parameters.contains("EXTRA") && !parameters.value("EXTRA").toString().isEmpty()) {
         args << QProcess::splitCommand(parameters.value("EXTRA").toString());
     }
+
+    args << rasterLayerSource(parameters.value("INPUT"));
+
+    args << parameters.value("OUTPUT").toString();
 
     return args;
 }

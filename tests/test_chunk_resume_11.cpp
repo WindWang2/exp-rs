@@ -99,7 +99,15 @@ struct CrashChildRunner
         const char *out = std::getenv( "SICNU_TEST_OUTPUT" );
         if ( !root || !state || !out )
             std::_Exit( 64 );
+        // Validate strictly: atoi() folds malformed input to 0/garbage and the
+        // crash would then fire at the wrong tile (or never), surfacing as a
+        // misleading downstream assertion instead of a bad-harness-input error.
+        const std::string crashAfterStr( crashAfter );
+        if ( crashAfterStr.find_first_not_of( "0123456789" ) != std::string::npos )
+            std::_Exit( 65 );
         const int k = std::atoi( crashAfter );
+        if ( k <= 0 )
+            std::_Exit( 65 );
 
         TileRunSpec spec = childSpec();
         ResumableTileRun::Config cfg;
@@ -617,9 +625,9 @@ TEST_CASE( "REAL process crash: committed tiles survive a hard kill (R2)",
     // exit code (70 = killed after k committed tiles).
     const std::string setVars =
 #if defined( _WIN32 )
-        "set SICNU_TEST_CRASH_AFTER=7&& set SICNU_TEST_SCRATCH_ROOT=" + scratchRoot +
-        "&& set SICNU_TEST_STATE_BASE=" + statePath + "&& set SICNU_TEST_OUTPUT=" +
-        childOut + "&& \"" + exe + "\"";
+        "set SICNU_TEST_CRASH_AFTER=7&& set SICNU_TEST_SCRATCH_ROOT=\"" + scratchRoot +
+        "\"&& set SICNU_TEST_STATE_BASE=\"" + statePath + "\"&& set SICNU_TEST_OUTPUT=\"" +
+        childOut + "\"&& \"" + exe + "\"";
 #else
         "SICNU_TEST_CRASH_AFTER=7 SICNU_TEST_SCRATCH_ROOT='" + scratchRoot +
         "' SICNU_TEST_STATE_BASE='" + statePath + "' SICNU_TEST_OUTPUT='" + childOut +

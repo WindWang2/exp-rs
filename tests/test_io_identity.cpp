@@ -90,6 +90,7 @@ TEST_CASE( "ISO-8601 instants normalize across mixed offsets",
   REQUIRE( plus2.hadOffset );
   REQUIRE( utc.epochNanos == plus2.epochNanos );
   REQUIRE( utc.epochNanos == minus5.epochNanos );
+  REQUIRE( utc.epochNanos == compact.epochNanos );
   REQUIRE( utc.epochNanos == hoursOnly.epochNanos );
   // A genuinely different instant must not collapse into the same value.
   const InstantParse other = parseIso8601Instant( "2021-09-03T18:42:12+0430" );

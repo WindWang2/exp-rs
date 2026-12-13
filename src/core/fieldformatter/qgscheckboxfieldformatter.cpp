@@ -52,7 +52,9 @@ QString QgsCheckBoxFieldFormatter::representValue( QgsVectorLayer *layer, int fi
   bool boolValue = false;
   QString textValue = QgsApplication::nullRepresentation();
 
-  const QMetaType::Type fieldType = layer->fields().at( fieldIndex ).type();
+  const QMetaType::Type fieldType = fieldIndex >= 0 && fieldIndex < layer->fields().count()
+                                    ? layer->fields().at( fieldIndex ).type()
+                                    : QMetaType::Type::UnknownType;
   if ( fieldType == QMetaType::Type::Bool )
   {
     if ( !isNull )

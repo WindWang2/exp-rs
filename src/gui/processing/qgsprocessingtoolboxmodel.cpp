@@ -26,6 +26,7 @@
 
 #include <QMimeData>
 #include <QPalette>
+// ANTIGRAVITY: local tooltip fallback strips simple HTML markup before truncation.
 #include <QRegularExpression>
 #include <QString>
 
@@ -50,7 +51,9 @@ QgsProcessingToolboxModelNode::~QgsProcessingToolboxModelNode()
 
 QgsProcessingToolboxModelNode *QgsProcessingToolboxModelNode::takeChild( QgsProcessingToolboxModelNode *node )
 {
-  return mChildren.takeAt( mChildren.indexOf( node ) );
+  // ANTIGRAVITY: a missing child yields nullptr rather than takeAt(-1) undefined behavior.
+  const int index = mChildren.indexOf( node );
+  return index >= 0 ? mChildren.takeAt( index ) : nullptr;
 }
 
 QgsProcessingToolboxModelGroupNode *QgsProcessingToolboxModelNode::getChildGroupNode( const QString &groupId )
@@ -184,11 +187,12 @@ void QgsProcessingToolboxModel::rebuild()
   }
 
 
-  if ( mRegistry && QgsApplication::processingRegistry() )
+  if ( mRegistry )
   {
     auto groupNode = std::make_unique<QgsProcessingToolboxModelParameterGroupNode>();
 
-    QList<QgsProcessingParameterType *> available = QgsApplication::processingRegistry()->parameterTypes();
+    // ANTIGRAVITY: enumerate parameter types from the model's explicit registry, not the global application registry.
+    QList<QgsProcessingParameterType *> available = mRegistry->parameterTypes();
 
     std::sort( available.begin(), available.end(), []( const QgsProcessingParameterType *a, const QgsProcessingParameterType *b ) -> bool {
       return QString::localeAwareCompare( a->name(), b->name() ) < 0;
@@ -401,13 +405,14 @@ void QgsProcessingToolboxModel::addProvider( QgsProcessingProvider *provider )
 
 bool QgsProcessingToolboxModel::isTopLevelProvider( const QString &providerId )
 {
+  // ANTIGRAVITY: the fork's built-in qgis_algorithms/gdal_tools/otb_tools providers are top-level toolbox entries.
   return providerId == "qgis"_L1 || providerId == "native"_L1 || providerId == "3d"_L1 || providerId == "pdal"_L1
       || providerId == "qgis_algorithms"_L1 || providerId == "gdal_tools"_L1 || providerId == "otb_tools"_L1;
 }
 
 QString QgsProcessingToolboxModel::toolTipForAlgorithm( const QgsProcessingAlgorithm *algorithm )
 {
-  // Prefer shortDescription; fall back to a truncated plain shortHelpString so
+  // ANTIGRAVITY: prefer shortDescription; fall back to a truncated plain shortHelpString so
   // toolbox hover always shows useful tool intro text when help is available.
   QString summary = algorithm->shortDescription();
   if ( summary.isEmpty() )

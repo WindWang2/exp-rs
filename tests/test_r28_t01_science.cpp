@@ -869,8 +869,7 @@ TEST_CASE( "R28-T01 supervised classification: rerun, existing output and reload
       const uint8_t v = map1[static_cast<size_t>( r ) * 32 + c];
       saw2 = saw2 || v == 2;
       saw7 = saw7 || v == 7;
-      if ( v != 0 )
-        CHECK( v == ( c < 16 ? 2 : 7 ) );
+      CHECK( v == ( c < 16 ? 2 : 7 ) );
     }
   REQUIRE( saw2 );
   REQUIRE( saw7 );

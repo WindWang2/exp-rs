@@ -17,18 +17,11 @@ namespace
 
 QString readSource( const QString &relativePath )
 {
-  const QStringList candidates = {
-    QStringLiteral( "%1/%2" ).arg( QStringLiteral( CMAKE_SOURCE_DIR ), relativePath ),
-    QStringLiteral( "../%1" ).arg( relativePath ),
-    QStringLiteral( "../../%1" ).arg( relativePath ),
-    relativePath,
-  };
-  for ( const QString &path : candidates )
-  {
-    QFile f( path );
-    if ( f.open( QIODevice::ReadOnly | QIODevice::Text ) )
-      return QString::fromUtf8( f.readAll() );
-  }
+  // CMAKE_SOURCE_DIR is the compile-time authority; do not guess sibling
+  // build-tree layouts (which made the oracle depend on where it was run).
+  QFile f( QStringLiteral( "%1/%2" ).arg( QStringLiteral( CMAKE_SOURCE_DIR ), relativePath ) );
+  if ( f.open( QIODevice::ReadOnly | QIODevice::Text ) )
+    return QString::fromUtf8( f.readAll() );
   return {};
 }
 
@@ -117,7 +110,13 @@ TEST_CASE( "r22 W9-contract: toolbox dialog close accepted once cancel is armed"
   // R1-1 companion: the executor must refuse to run with a nulled feedback
   // guard (dialog closed after arming, before dispatch).
   const int exec = dialog.indexOf( QStringLiteral( "Dialog closed before execution started" ) );
-  CHECK( exec >= 0 );
+  REQUIRE( exec >= 0 );
+  const int submit = dialog.lastIndexOf( QStringLiteral( "mJobHandle.submitJob" ), exec );
+  const int runPrepared = dialog.indexOf( QStringLiteral( "runPrepared(" ), exec );
+  CHECK( submit >= 0 );
+  CHECK( exec > submit );
+  CHECK( dialog.mid( exec - 220, 300 ).contains( QStringLiteral( "throw" ) ) );
+  CHECK( runPrepared > exec );
   // R2-2: Esc / button-box Close bypass closeEvent (QDialog::done() deletes
   // a WA_DeleteOnClose dialog without a close event) — reject() must share
   // the same gate.

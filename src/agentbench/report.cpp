@@ -111,6 +111,19 @@ ReportResult writeReport( const CaseEvaluation &evaluation, const std::string &o
 		return result;
 	}
 
+	// baseName is a file NAME, not a path fragment: separators, dot segments
+	// and absolute paths must never escape the caller-selected outputDir.
+	const std::filesystem::path baseNamePath( baseName );
+	if ( baseName.empty() || baseName == "." || baseName == ".." ||
+	     baseNamePath.filename().string() != baseName )
+	{
+		Json::Value details{Json::objectValue};
+		details["base_name"] = baseName;
+		details["reason"] = "base name must not contain path separators or dot segments";
+		result.error = makeError( error_codes::kReportWriteFailed, "report could not be written", std::move( details ) );
+		return result;
+	}
+
 	const std::filesystem::path jsonPath = directory / ( baseName + ".json" );
 	const std::filesystem::path markdownPath = directory / ( baseName + ".md" );
 

@@ -219,9 +219,9 @@ using AssetStructure =
 
 /// True when a replacement source is structurally compatible with the current
 /// asset — same kind and the same essential shape (raster: driver, dimensions,
-/// band count; vector: layer count and per-layer shape). Relocation validates
-/// this before mutating the catalog, so a moved source cannot silently swap in
-/// an incompatible dataset under an existing Asset ID.
+/// CRS and per-band type/role; vector: layer count and per-layer schema shape).
+/// Relocation validates this before mutating the catalog, so a moved source
+/// cannot silently swap in an incompatible dataset under an existing Asset ID.
 inline bool structuresCompatible( const AssetStructure &current,
                                   const AssetStructure &replacement )
 {
@@ -242,20 +242,44 @@ inline bool structuresCompatible( const AssetStructure &current,
   if ( const auto *currentRaster = std::get_if<RasterStructure>( &current ) )
   {
     const auto *replacementRaster = std::get_if<RasterStructure>( &replacement );
-    return replacementRaster &&
-           currentRaster->driverName == replacementRaster->driverName &&
-           currentRaster->width == replacementRaster->width &&
-           currentRaster->height == replacementRaster->height &&
-           currentRaster->bandCount == replacementRaster->bandCount;
+    if ( !replacementRaster ||
+         currentRaster->driverName != replacementRaster->driverName ||
+         currentRaster->width != replacementRaster->width ||
+         currentRaster->height != replacementRaster->height ||
+         currentRaster->bandCount != replacementRaster->bandCount ||
+         currentRaster->crsWkt != replacementRaster->crsWkt ||
+         currentRaster->bands.size() != replacementRaster->bands.size() )
+      return false;
+    for ( int i = 0; i < currentRaster->bands.size(); ++i )
+    {
+      const RasterBandStructure &currentBand = currentRaster->bands.at( i );
+      const RasterBandStructure &replacementBand = replacementRaster->bands.at( i );
+      if ( currentBand.number != replacementBand.number ||
+           currentBand.dataType != replacementBand.dataType ||
+           currentBand.role != replacementBand.role )
+        return false;
+    }
+    return true;
   }
 
   if ( const auto *currentVector = std::get_if<VectorStructure>( &current ) )
   {
     const auto *replacementVector = std::get_if<VectorStructure>( &replacement );
-    return replacementVector &&
-           currentVector->driverName == replacementVector->driverName &&
-           currentVector->layerCount == replacementVector->layerCount &&
-           currentVector->layers == replacementVector->layers;
+    if ( !replacementVector ||
+         currentVector->driverName != replacementVector->driverName ||
+         currentVector->layerCount != replacementVector->layerCount ||
+         currentVector->layers.size() != replacementVector->layers.size() )
+      return false;
+    for ( int i = 0; i < currentVector->layers.size(); ++i )
+    {
+      const VectorLayerStructure &currentLayer = currentVector->layers.at( i );
+      const VectorLayerStructure &replacementLayer = replacementVector->layers.at( i );
+      if ( currentLayer.name != replacementLayer.name ||
+           currentLayer.geometryType != replacementLayer.geometryType ||
+           currentLayer.crsWkt != replacementLayer.crsWkt )
+        return false;
+    }
+    return true;
   }
 
   // A remote map relocates compatibly when the service family and the declared

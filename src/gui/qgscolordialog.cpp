@@ -106,10 +106,10 @@ QColor QgsColorDialog::getColor( const QColor &initialColor, QWidget *parent, co
       result = dialog->color();
     }
 
-    if ( !parent )
-    {
-      delete dialog;
-    }
+    // The dialog is modal and no longer needed once exec() returns. Deleting
+    // it only when parent is null leaked every parented instance into the
+    // parent's child list for the parent's whole lifetime.
+    delete dialog;
     return result;
   }
 }

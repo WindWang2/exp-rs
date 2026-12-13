@@ -453,7 +453,6 @@ class CORE_EXPORT QgsRasterFileWriter
     QString mOutputProviderKey = u"gdal"_s;
     QString mOutputFormat = u"GTiff"_s;
     QStringList mCreationOptions;
-    QgsCoordinateReferenceSystem mOutputCRS;
 
     //! False: Write one file, TRUE: create a directory and add the files numbered
     bool mTiledMode = false;

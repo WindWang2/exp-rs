@@ -89,10 +89,6 @@ bool featureBandFromJson( const Json::Value &v, int index, FeatureBand *out, QSt
   }
   if ( v.isMember( "role" ) && v["role"].isString() )
     out->semanticRole = QString::fromStdString( v["role"].asString() );
-  if ( !out->semanticRole.isEmpty() && out->semanticRole == out->id )
-  {
-    // id defaults to role; keep both consistent without duplicating data.
-  }
   if ( v.isMember( "unit" ) && v["unit"].isString() )
     out->unit = QString::fromStdString( v["unit"].asString() );
   if ( v.isMember( "scale" ) && v["scale"].isNumeric() )
@@ -163,6 +159,20 @@ Json::Value FeatureCubeContract::toJson() const
 bool FeatureCubeContract::fromJson( const Json::Value &v, FeatureCubeContract *out,
                                     QString *error )
 {
+  if ( !out )
+  {
+    if ( error )
+      *error = QStringLiteral( "feature cube contract output is null" );
+    return false;
+  }
+
+  // Parsing is transactional: callers often reuse a contract object in a
+  // retry loop, and a partially populated output is indistinguishable from a
+  // valid sparse contract. Reset first, build in a temporary, and publish only
+  // after every field and band has been validated.
+  *out = FeatureCubeContract();
+  FeatureCubeContract parsedContract;
+
   // R10-A/PR-10: asInt() on a string throws Json::LogicError and on a real
   // silently truncates (1.9 → v1). Require an integer version through the
   // error channel — never an exception, never a truncated accept.
@@ -174,13 +184,20 @@ bool FeatureCubeContract::fromJson( const Json::Value &v, FeatureCubeContract *o
                                "(must be the integer 1)" );
     return false;
   }
-  out->bands.clear();
   if ( v.isMember( "feature_id" ) && v["feature_id"].isString() )
-    out->featureId = QString::fromStdString( v["feature_id"].asString() );
+    parsedContract.featureId = QString::fromStdString( v["feature_id"].asString() );
   if ( v.isMember( "generator" ) && v["generator"].isString() )
-    out->generator = QString::fromStdString( v["generator"].asString() );
-  if ( v.isMember( "normalization" ) && v["normalization"].isObject() )
-    out->normalization = v["normalization"];
+    parsedContract.generator = QString::fromStdString( v["generator"].asString() );
+  if ( v.isMember( "normalization" ) )
+  {
+    if ( !v["normalization"].isObject() )
+    {
+      if ( error )
+        *error = QStringLiteral( "feature cube contract 'normalization' must be an object" );
+      return false;
+    }
+    parsedContract.normalization = v["normalization"];
+  }
   if ( !v.isMember( "bands" ) || !v["bands"].isArray() || v["bands"].empty() )
   {
     if ( error )
@@ -201,9 +218,10 @@ bool FeatureCubeContract::fromJson( const Json::Value &v, FeatureCubeContract *o
       return false;
     }
     ids << band.id;
-    out->bands.push_back( band );
+    parsedContract.bands.push_back( band );
     ++index;
   }
+  *out = parsedContract;
   return true;
 }
 
@@ -216,9 +234,19 @@ bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &c
   const QString json = QString::fromStdString(
     Json::writeString( Json::StreamWriterBuilder(), contract.toJson() ) );
 
+  // GDALSetMetadataItem reports failure through its CPLErr return. Treat every
+  // item write as part of the public write contract instead of inferring
+  // success from the absence of a crash or assuming the driver persisted the
+  // key.
+  const auto setMetadataItem = []( GDALMajorObjectH object, const char *key,
+                                   const QByteArray &value ) {
+    return GDALSetMetadataItem( object, key, value.constData(), nullptr ) == CE_None;
+  };
+
   if ( json.size() <= kMaxDatasetItemChars )
   {
-    GDALSetMetadataItem( ds, kCubeKey, json.toUtf8().constData(), nullptr );
+    if ( !setMetadataItem( ds, kCubeKey, json.toUtf8() ) )
+      return false;
   }
   else if ( !sidecarPath.isEmpty() )
   {
@@ -226,11 +254,16 @@ bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &c
       return false;
     Json::Value stub( Json::objectValue );
     stub["version"] = 1;
-    stub["sidecar"] = sidecarPath.toStdString();
+    // Store only the conventional filename, not the writer's absolute path:
+    // a raster and its sidecar must survive being moved together to another
+    // directory. The reader resolves the name relative to the raster and
+    // still refuses anything outside the adjacent conventional names.
+    stub["sidecar"] = QFileInfo( sidecarPath ).fileName().toStdString();
     stub["band_count"] = static_cast<Json::ArrayIndex>( contract.bands.size() );
     const QString stubJson = QString::fromStdString(
       Json::writeString( Json::StreamWriterBuilder(), stub ) );
-    GDALSetMetadataItem( ds, kCubeKey, stubJson.toUtf8().constData(), nullptr );
+    if ( !setMetadataItem( ds, kCubeKey, stubJson.toUtf8() ) )
+      return false;
   }
   else
   {
@@ -242,25 +275,39 @@ bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &c
   // features), which rejected any band above the feature count
   // (R1-processing-P2-23).
   const int rasterBandCount = GDALGetRasterCount( ds );
+  bool wroteAllBandItems = true;
   for ( const FeatureBand &b : contract.bands )
   {
     if ( b.band < 1 || b.band > rasterBandCount )
       continue;
     GDALRasterBandH band = GDALGetRasterBand( ds, b.band );
     if ( !band )
+    {
+      wroteAllBandItems = false;
       continue;
-    GDALSetMetadataItem( band, kBandIdKey, b.id.toUtf8().constData(), nullptr );
-    if ( !b.semanticRole.isEmpty() )
-      GDALSetMetadataItem( band, kBandRoleKey, b.semanticRole.toUtf8().constData(), nullptr );
-    if ( !b.unit.isEmpty() )
-      GDALSetMetadataItem( band, kBandUnitKey, b.unit.toUtf8().constData(), nullptr );
+    }
+    if ( !setMetadataItem( band, kBandIdKey, b.id.toUtf8() ) )
+      wroteAllBandItems = false;
+    if ( !b.semanticRole.isEmpty()
+         && !setMetadataItem( band, kBandRoleKey, b.semanticRole.toUtf8() ) )
+      wroteAllBandItems = false;
+    if ( !b.unit.isEmpty()
+         && !setMetadataItem( band, kBandUnitKey, b.unit.toUtf8() ) )
+      wroteAllBandItems = false;
   }
-  return true;
+  return wroteAllBandItems;
 }
 
 bool readFeatureCubeMetadata( const QString &rasterPath, FeatureCubeContract *out,
                               QString *error )
 {
+  if ( !out )
+  {
+    if ( error )
+      *error = QStringLiteral( "feature cube contract output is null" );
+    return false;
+  }
+
   GdalDatasetWrapper ds;
   if ( !ds.open( rasterPath ) )
   {
@@ -268,66 +315,52 @@ bool readFeatureCubeMetadata( const QString &rasterPath, FeatureCubeContract *ou
       *error = QStringLiteral( "cannot open raster %1" ).arg( rasterPath );
     return false;
   }
-  const char *raw = GDALGetMetadataItem( static_cast<GDALDatasetH>( ds.dataset() ), kCubeKey, nullptr );
-  if ( !raw )
-    return false;
-  const QString payload = QString::fromUtf8( raw );
 
-  const QByteArray utf8 = payload.toUtf8();
-  Json::Value parsed;
+  constexpr qint64 kMaxSidecarBytes = 4LL * 1024 * 1024;
+  const QFileInfo rasterInfo( rasterPath );
+  // Adjacent conventional names: `<raster>.features.json` (writers append
+  // the suffix to the output path) and `<stem>.features.json` (the
+  // feature-cube suites' fixture uses the stem).
+  const QStringList allowedNames{
+    rasterInfo.fileName() + QStringLiteral( ".features.json" ),
+    rasterInfo.completeBaseName() + QStringLiteral( ".features.json" ) };
+  const QString rasterDirCanonical =
+    QFileInfo( rasterInfo.canonicalFilePath() ).absolutePath();
+  const auto isAdjacentConventionalSidecar = [&]( const QFileInfo &info ) {
+    const QString canonical = info.canonicalFilePath();
+    return !canonical.isEmpty()
+           && QFileInfo( canonical ).absolutePath() == rasterDirCanonical
+           && allowedNames.contains( QFileInfo( canonical ).fileName() );
+  };
+  const auto conventionalSidecarPaths = [&]() {
+    QStringList candidates{
+      rasterInfo.absoluteFilePath() + QStringLiteral( ".features.json" ),
+      rasterInfo.absoluteDir().filePath(
+        rasterInfo.completeBaseName() + QStringLiteral( ".features.json" ) ) };
+    candidates.removeDuplicates();
+    return candidates;
+  };
+
   Json::CharReaderBuilder builder;
-  std::string errs;
-  std::istringstream stream( utf8.toStdString() );
-  if ( !Json::parseFromStream( builder, stream, &parsed, &errs ) )
-  {
-    if ( error )
-      *error = QStringLiteral( "invalid feature cube metadata: %1" )
-                 .arg( QString::fromStdString( errs ) );
-    return false;
-  }
-  // Sidecar indirection. The path comes from the raster being inspected, so
-  // it is untrusted input: accept only the conventional
-  // `<raster>.features.json` (absolute, or relative to the raster's
-  // directory) and bound the read (F-S-processing-features-01-01 /
-  // R1-processing-P2-29).
-  if ( parsed.isObject() && parsed.isMember( "sidecar" ) && parsed["sidecar"].isString() )
-  {
-    constexpr qint64 kMaxSidecarBytes = 4LL * 1024 * 1024;
-    const QString declared = QString::fromStdString( parsed["sidecar"].asString() );
-    const QFileInfo rasterInfo( rasterPath );
-    const QString resolved =
-      QFileInfo( declared ).isAbsolute()
-        ? QFileInfo( declared ).absoluteFilePath()
-        : QFileInfo( rasterInfo.absoluteDir(), declared ).absoluteFilePath();
-    // Adjacent conventional names: `<raster>.features.json` (writers append
-    // the suffix to the output path) and `<stem>.features.json` (the
-    // feature-cube suites' fixture uses the stem). Anything outside the
-    // raster's canonical directory, or with another name, is refused.
-    const QStringList allowedNames{
-      rasterInfo.fileName() + QStringLiteral( ".features.json" ),
-      rasterInfo.completeBaseName() + QStringLiteral( ".features.json" ) };
-    const QFileInfo resolvedInfo( resolved );
-    const QString resolvedCanonical = resolvedInfo.canonicalFilePath();
-    const QString rasterDirCanonical =
-      QFileInfo( rasterInfo.canonicalFilePath() ).absolutePath();
-    const bool adjacent =
-      !resolvedCanonical.isEmpty()
-      && QFileInfo( resolvedCanonical ).absolutePath() == rasterDirCanonical;
-    const bool nameOk = allowedNames.contains( QFileInfo( resolvedCanonical ).fileName() );
-    if ( !resolvedInfo.isFile() || !adjacent || !nameOk
-         || resolvedInfo.size() > kMaxSidecarBytes )
+  const auto parseJson = [&]( const QByteArray &bytes, Json::Value *target,
+                              const QString &label ) {
+    std::string parseErrors;
+    std::istringstream stream( bytes.toStdString() );
+    if ( !Json::parseFromStream( builder, stream, target, &parseErrors ) )
     {
       if ( error )
-        *error = QStringLiteral( "feature cube sidecar is not an adjacent conventional "
-                                 "sidecar or exceeds the size bound: %1" )
-                   .arg( resolved );
+        *error = QStringLiteral( "invalid %1: %2" )
+                   .arg( label, QString::fromStdString( parseErrors ) );
       return false;
     }
-    QFile f( resolved );
+    return true;
+  };
+  const auto readSidecar = [&]( const QString &path, Json::Value *target ) {
+    QFile f( path );
     if ( !f.open( QIODevice::ReadOnly ) )
     {
       if ( error )
-        *error = QStringLiteral( "feature cube sidecar unreadable: %1" ).arg( resolved );
+        *error = QStringLiteral( "feature cube sidecar unreadable: %1" ).arg( path );
       return false;
     }
     const QByteArray sidecarBytes = f.read( kMaxSidecarBytes + 1 );
@@ -335,18 +368,101 @@ bool readFeatureCubeMetadata( const QString &rasterPath, FeatureCubeContract *ou
     {
       if ( error )
         *error = QStringLiteral( "feature cube sidecar exceeds the size bound: %1" )
-                   .arg( resolved );
+                   .arg( path );
       return false;
     }
-    std::istringstream sidecarStream( sidecarBytes.toStdString() );
-    if ( !Json::parseFromStream( builder, sidecarStream, &parsed, &errs ) )
-    {
-      if ( error )
-        *error = QStringLiteral( "invalid feature cube sidecar: %1" )
-                   .arg( QString::fromStdString( errs ) );
+    return parseJson( sidecarBytes, target, QStringLiteral( "feature cube sidecar" ) );
+  };
+
+  Json::Value parsed;
+  bool haveContractJson = false;
+  const char *raw = GDALGetMetadataItem( static_cast<GDALDatasetH>( ds.dataset() ), kCubeKey, nullptr );
+  if ( raw )
+  {
+    if ( !parseJson( QByteArray( raw ), &parsed, QStringLiteral( "feature cube metadata" ) ) )
       return false;
-    }
+    haveContractJson = true;
   }
+  else
+  {
+    // Writers can spill the contract to the conventional adjacent sidecar.
+    // Reading must mirror that persistence contract even when the dataset has
+    // no SICNU_FEATURE_CUBE item at all (for example after a driver dropped or
+    // refused dataset-level metadata). Only fixed adjacent names are probed;
+    // no path is taken from the raster or its metadata here.
+    const QStringList candidates = conventionalSidecarPaths();
+    for ( const QString &candidate : candidates )
+    {
+      const QFileInfo sidecarInfo( candidate );
+      if ( !sidecarInfo.isFile() )
+        continue;
+      if ( !isAdjacentConventionalSidecar( sidecarInfo )
+           || sidecarInfo.size() > kMaxSidecarBytes )
+      {
+        if ( error )
+          *error = QStringLiteral( "feature cube sidecar is not an adjacent conventional "
+                                   "sidecar or exceeds the size bound: %1" )
+                     .arg( candidate );
+        return false;
+      }
+      if ( !readSidecar( sidecarInfo.absoluteFilePath(), &parsed ) )
+        return false;
+      haveContractJson = true;
+      break;
+    }
+    if ( !haveContractJson )
+      return false;
+  }
+
+  // Sidecar indirection. The path comes from the raster being inspected, so
+  // it is untrusted input: accept only the conventional adjacent names and
+  // bound the read (F-S-processing-features-01-01 / R1-processing-P2-29).
+  if ( parsed.isObject() && parsed.isMember( "sidecar" ) && parsed["sidecar"].isString() )
+  {
+    const QString declared = QString::fromStdString( parsed["sidecar"].asString() );
+    const QString resolved =
+      QFileInfo( declared ).isAbsolute()
+        ? QFileInfo( declared ).absoluteFilePath()
+        : QFileInfo( rasterInfo.absoluteDir(), declared ).absoluteFilePath();
+    const QFileInfo resolvedInfo( resolved );
+    QString sidecarToRead;
+    if ( resolvedInfo.isFile() && resolvedInfo.isReadable()
+         && isAdjacentConventionalSidecar( resolvedInfo )
+         && resolvedInfo.size() <= kMaxSidecarBytes )
+    {
+      sidecarToRead = resolvedInfo.absoluteFilePath();
+    }
+    else
+    {
+      // The stub may carry a path captured before the raster was moved, or a
+      // relative name whose target is missing. Fall back to the fixed
+      // conventional adjacent names rather than losing the contract; those
+      // names are trusted by construction and still receive the same
+      // canonical-adjacency/readability/size checks.
+      for ( const QString &candidate : conventionalSidecarPaths() )
+      {
+        const QFileInfo candidateInfo( candidate );
+        if ( candidateInfo.isFile() && candidateInfo.isReadable()
+             && isAdjacentConventionalSidecar( candidateInfo )
+             && candidateInfo.size() <= kMaxSidecarBytes )
+        {
+          sidecarToRead = candidateInfo.absoluteFilePath();
+          break;
+        }
+      }
+      if ( sidecarToRead.isEmpty() )
+      {
+        if ( error )
+          *error = QStringLiteral( "feature cube sidecar is not an adjacent conventional "
+                                   "sidecar or exceeds the size bound: %1" )
+                     .arg( resolved );
+        return false;
+      }
+    }
+    if ( !readSidecar( sidecarToRead, &parsed ) )
+      return false;
+  }
+
   return FeatureCubeContract::fromJson( parsed, out, error );
 }
 

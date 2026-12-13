@@ -17,7 +17,8 @@ namespace
 
 /// Builds the WMS/WMTS GetCapabilities URL (KVP form) from a service base URL.
 /// The base may already carry a query string; append rather than clobber.
-QString getCapabilitiesUrl( const QString &baseUrl, data::RemoteMapService service )
+QString getCapabilitiesUrl( const QString &baseUrl, data::RemoteMapService service,
+                            const QString &wmsVersion = QStringLiteral( "1.3.0" ) )
 {
   QUrl url( baseUrl );
   QUrlQuery query( url );
@@ -31,7 +32,7 @@ QString getCapabilitiesUrl( const QString &baseUrl, data::RemoteMapService servi
   query.addQueryItem( QStringLiteral( "VERSION" ),
                       service == data::RemoteMapService::Wmts
                           ? QStringLiteral( "1.0.0" )
-                          : QStringLiteral( "1.3.0" ) );
+                          : wmsVersion );
   url.setQuery( query );
   return url.toString();
 }
@@ -131,10 +132,20 @@ QgisNetworkProbe::probe( data::RemoteMapService service,
       return outcome;
     }
     // 200: parse the capabilities body. WMS and WMTS use distinct parsers.
-    const data::RemoteMapStructure structure =
+    data::RemoteMapStructure structure =
         service == data::RemoteMapService::Wmts
             ? parseWmtsCapabilities( response->body )
             : parseWmsCapabilities( response->body );
+    if ( !structure.valid && service == data::RemoteMapService::Wms )
+    {
+      // Some legacy servers reject the 1.3.0 probe with a 200-encoded
+      // ServiceException even though they fully support 1.1.1 (which the
+      // parser handles). Negotiate once before declaring the service malformed.
+      const std::optional<CapabilitiesResponse> legacyResponse =
+          m_fetcher->fetch( getCapabilitiesUrl( url, service, QStringLiteral( "1.1.1" ) ), authConfigId );
+      if ( legacyResponse && legacyResponse->httpStatus == 200 )
+        structure = parseWmsCapabilities( legacyResponse->body );
+    }
     if ( !structure.valid )
     {
       // 200 OK but not a capabilities document (e.g. an error page): the

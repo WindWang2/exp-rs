@@ -339,8 +339,9 @@ TEST_CASE( "resume surfaces replaced and moved sources, not silent skips",
     }();
     second.verifyFacts();
     const auto resummary = second.summary();
-    for ( std::size_t i = 0; i < resummary.items.size(); ++i )
-        REQUIRE( resummary.items[i].message == messagesAfterFirst[static_cast<int>( i )] );
+    REQUIRE( resummary.items.size() == static_cast<std::size_t>( messagesAfterFirst.size() ) );
+    for ( int i = 0; i < messagesAfterFirst.size(); ++i )
+        REQUIRE( resummary.items[static_cast<std::size_t>( i )].message == messagesAfterFirst[i] );
 }
 
 TEST_CASE( "duplicate source in one batch dedups through the catalog",

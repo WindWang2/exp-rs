@@ -169,30 +169,35 @@ Crs Crs::fromAuthid( const std::string &authid )
 
   OGRSpatialReferenceH handle = OSRNewSpatialReference( nullptr );
   OGRErr error = OGRERR_FAILURE;
-  const bool epsgSpelled = authid.size() > 5 && authid.compare( 0, 5, "EPSG:" ) == 0;
+  const bool epsgaSpelled = authid.size() >= 6 && EQUALN( authid.c_str(), "EPSGA:", 6 );
+  const bool epsgSpelled = !epsgaSpelled && authid.size() >= 5 && EQUALN( authid.c_str(), "EPSG:", 5 );
   // swarm-review: a malformed EPSG code must be refused HERE. PROJ itself
   // stops at the first non-digit, so OSRSetFromUserInput silently resolves
   // "EPSG:3857-" / "EPSG:3857x" / "EPSG:3857 " / "EPSG:3857.0" to EPSG:3857
   // (verified against the runtime PROJ) — routing the spelling through the
-  // generic path would accept it anyway. Digits only, or a typed refusal.
-  if ( epsgSpelled && !isNumericOnly( authid.substr( 5 ) ) )
+  // generic path would accept it anyway. GDAL's authority spellings are
+  // case-insensitive and include the axis-aware EPSGA: form. Digits only, or
+  // a typed refusal.
+  const std::size_t codeOffset = epsgaSpelled ? 6 : 5;
+  if ( ( epsgSpelled || epsgaSpelled ) && !isNumericOnly( authid.substr( codeOffset ) ) )
   {
     OSRDestroySpatialReference( handle );
     throw GeoError( ErrorCode::InvalidCrs, "Malformed EPSG authority id: " + authid, details );
   }
-  if ( epsgSpelled )
+  if ( epsgSpelled || epsgaSpelled )
   {
     // strtol with a range check: an out-of-int code is malformed, not a
     // silent atoi truncation (same defect class as the trailing-character
     // truncation above).
     errno = 0;
-    const long code = std::strtol( authid.c_str() + 5, nullptr, 10 );
+    const long code = std::strtol( authid.c_str() + codeOffset, nullptr, 10 );
     if ( errno == ERANGE || code <= 0 || code > std::numeric_limits<int>::max() )
     {
       OSRDestroySpatialReference( handle );
       throw GeoError( ErrorCode::InvalidCrs, "Cannot resolve CRS authority id: " + authid, details );
     }
-    error = OSRImportFromEPSG( handle, static_cast<int>( code ) );
+    error = epsgaSpelled ? OSRImportFromEPSGA( handle, static_cast<int>( code ) )
+                       : OSRImportFromEPSG( handle, static_cast<int>( code ) );
   }
   else
   {
@@ -372,6 +377,7 @@ CrsTransform::CrsTransform( CrsTransform &&other ) noexcept
   : mForward( std::exchange( other.mForward, nullptr ) )
   , mInverse( std::exchange( other.mInverse, nullptr ) )
   , mDiagnostics( std::move( other.mDiagnostics ) )
+  , mTargetGeographic( std::exchange( other.mTargetGeographic, false ) )
 {
 }
 
@@ -386,6 +392,7 @@ CrsTransform &CrsTransform::operator=( CrsTransform &&other ) noexcept
     mForward = std::exchange( other.mForward, nullptr );
     mInverse = std::exchange( other.mInverse, nullptr );
     mDiagnostics = std::move( other.mDiagnostics );
+    mTargetGeographic = std::exchange( other.mTargetGeographic, false );
   }
   return *this;
 }
@@ -415,10 +422,46 @@ CrsTransform CrsTransform::create( const Crs &source, const Crs &target, AxisOrd
   if ( targetEpoch > 0.0 )
     OSRSetCoordinateEpoch( targetHandle, targetEpoch );
 
-  OGRCoordinateTransformationH forward = OCTNewCoordinateTransformation( sourceHandle, targetHandle );
+  OGRCoordinateTransformationH forward = nullptr;
   OGRCoordinateTransformationH inverse = nullptr;
-  if ( forward )
-    inverse = OCTNewCoordinateTransformation( targetHandle, sourceHandle );
+  bool exactProbeAttempted = false;
+  bool ballparkFallbackUsed = false;
+
+  // PROJ does not report its ballpark decision as a CPL error string. Probe
+  // with ballpark operations disallowed first; when that refusal disappears
+  // under GDAL's default policy, the successful pipeline is the ballpark one.
+  CPLErrorReset();
+  OGRCoordinateTransformationOptionsH exactOptions = OCTNewCoordinateTransformationOptions();
+  if ( exactOptions )
+  {
+    exactProbeAttempted = OCTCoordinateTransformationOptionsSetBallparkAllowed( exactOptions, 0 ) != 0;
+    if ( exactProbeAttempted )
+    {
+      forward = OCTNewCoordinateTransformationEx( sourceHandle, targetHandle, exactOptions );
+      if ( forward )
+        inverse = OCTNewCoordinateTransformationEx( targetHandle, sourceHandle, exactOptions );
+    }
+    OCTDestroyCoordinateTransformationOptions( exactOptions );
+  }
+
+  if ( exactProbeAttempted && ( !forward || !inverse ) )
+  {
+    if ( forward )
+      OCTDestroyCoordinateTransformation( forward );
+    if ( inverse )
+      OCTDestroyCoordinateTransformation( inverse );
+    forward = nullptr;
+    inverse = nullptr;
+    ballparkFallbackUsed = true;
+  }
+
+  if ( !forward )
+  {
+    CPLErrorReset();
+    forward = OCTNewCoordinateTransformation( sourceHandle, targetHandle );
+    if ( forward )
+      inverse = OCTNewCoordinateTransformation( targetHandle, sourceHandle );
+  }
   OSRDestroySpatialReference( sourceHandle );
   OSRDestroySpatialReference( targetHandle );
 
@@ -443,10 +486,8 @@ CrsTransform CrsTransform::create( const Crs &source, const Crs &target, AxisOrd
   diagnostics.sourceAuthid = source.authid();
   diagnostics.targetAuthid = target.authid();
   diagnostics.workingOrder = workingOrder;
-  // PROJ surfaces "ballpark" / caution through CPL messages at creation time.
   const std::string caution = lastCplError();
-  diagnostics.ballpark = caution.find( "Ballpark" ) != std::string::npos
-                          || caution.find( "ballpark" ) != std::string::npos;
+  diagnostics.ballpark = ballparkFallbackUsed;
   diagnostics.cautionNotes = caution;
 
   CrsTransform result( forward, std::move( diagnostics ) );

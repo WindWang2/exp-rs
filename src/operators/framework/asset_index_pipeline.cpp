@@ -3,6 +3,7 @@
  ***************************************************************************/
 #include "asset_index_pipeline.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QJsonObject>
 
@@ -143,7 +144,16 @@ sicnu::CommitResult runSpectralIndexFromAsset( const AssetRef &input,
   // is no Task Center task in the synchronous path, so taskReference carries a
   // run id derived from the completion timestamp.
   derivation.taskReference = completedAt.toString( QStringLiteral( "spectral_index-yyyyMMddHHmmsszzz" ) );
-  derivation.softwareVersion = QStringLiteral( "SICNU GEO RS 1.0" );
+  // Provenance must follow the application revision actually producing the
+  // bytes. GUI and CLI set QCoreApplication::applicationVersion() at startup;
+  // the name/version pair avoids baking one product revision into historical
+  // derivation records forever.
+  const QString applicationName = QCoreApplication::applicationName();
+  const QString applicationVersion = QCoreApplication::applicationVersion();
+  derivation.softwareVersion = applicationName.isEmpty()
+      ? ( applicationVersion.isEmpty() ? QStringLiteral( "unknown" ) : applicationVersion )
+      : ( applicationVersion.isEmpty() ? applicationName
+                                       : applicationName + QStringLiteral( " " ) + applicationVersion );
   derivation.completedAtUtc = completedAt;
 
   AlgorithmOutputRequest commitRequest;

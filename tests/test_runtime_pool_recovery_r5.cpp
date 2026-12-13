@@ -39,8 +39,10 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
+#include <QLocalSocket>
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -50,6 +52,7 @@
 #include <csignal>
 #include <filesystem>
 #include <thread>
+#include <vector>
 
 using namespace sicnu::python::isolated;
 
@@ -66,6 +69,20 @@ struct FixtureEnv
 
     explicit FixtureEnv( const char *mode = nullptr, const char *stderrMarker = nullptr )
     {
+        // Capture the prior state of every variable this fixture overrides:
+        // the destructor must restore it, otherwise each case leaks variables
+        // that point INTO THE DELETED temporary directory and silently
+        // redirect any later worker spawn in this process.
+        for ( const char *name : { "SICNU_FAKE_WORKER_PIDFILE", "SICNU_FAKE_WORKER_LOG",
+                                   "SICNU_FAKE_WORKER_MODE", "SICNU_FAKE_WORKER_STDERR" } )
+        {
+            PriorEnv prior;
+            prior.name = QByteArray( name );
+            prior.wasSet = qEnvironmentVariableIsSet( name );
+            prior.value = qgetenv( name );
+            m_priors.push_back( prior );
+        }
+
         logPath = dir.filePath( QStringLiteral( "worker.log" ) );
         qputenv( "SICNU_FAKE_WORKER_PIDFILE", dir.filePath( QStringLiteral( "worker.pid" ) ).toUtf8() );
         qputenv( "SICNU_FAKE_WORKER_LOG", logPath.toUtf8() );
@@ -78,6 +95,26 @@ struct FixtureEnv
         else
             qunsetenv( "SICNU_FAKE_WORKER_STDERR" );
     }
+
+    ~FixtureEnv()
+    {
+        for ( const PriorEnv &prior : m_priors )
+        {
+            if ( prior.wasSet )
+                qputenv( prior.name.constData(), prior.value );
+            else
+                qunsetenv( prior.name.constData() );
+        }
+    }
+
+private:
+    struct PriorEnv
+    {
+        QByteArray name;
+        bool wasSet = false;
+        QByteArray value;
+    };
+    std::vector<PriorEnv> m_priors;
 };
 
 bool waitOn( std::atomic<bool> &flag, int timeoutMs = 45'000 )
@@ -665,6 +702,54 @@ TEST_CASE( "Retiring a node answers requests recovered by EARLIER cycles (pre-co
     CHECK( pool.poolHealth().active == 0 ); // retired on the sixth loss
     CHECK( pool.poolHealth().totalRestarts == 5 );
     pool.shutdown();
+}
+
+TEST_CASE( "drainBufferedResponses dispatches a complete answer already EOFed on the wire",
+           "[runtime][python][pool][r5]" )
+{
+    // Unit-level oracle for the branch the process-level race case cannot
+    // force: the response bytes are written and the peer EOFs BEFORE the
+    // server event loop is allowed to run, so the only path that can answer
+    // the in-flight request is drainBufferedResponses().
+    PythonIpcServer server;
+    const QString socketName = QStringLiteral( "r5-drain-%1" ).arg( QCoreApplication::applicationPid() );
+    REQUIRE( server.listen( socketName ) );
+
+    QLocalSocket client;
+    client.connectToServer( socketName );
+    QEventLoop connectLoop;
+    QTimer connectDeadline;
+    connectDeadline.setSingleShot( true );
+    QObject::connect( &server, &PythonIpcServer::clientConnected, &connectLoop, &QEventLoop::quit );
+    QObject::connect( &connectDeadline, &QTimer::timeout, &connectLoop, &QEventLoop::quit );
+    connectDeadline.start( 5'000 );
+    connectLoop.exec();
+    REQUIRE( server.hasClient() );
+
+    Probe probe;
+    const int requestId = server.sendRequest(
+        QStringLiteral( "test.drain" ), QJsonObject(),
+        [ &probe ]( const QJsonObject &payload, bool err ) { probe.record( payload, err ); },
+        /*retriesLeft=*/0 );
+    REQUIRE( requestId >= 0 );
+
+    QJsonObject response;
+    response[QStringLiteral( "jsonrpc" )] = QStringLiteral( "2.0" );
+    response[QStringLiteral( "id" )] = requestId;
+    response[QStringLiteral( "result" )] = QJsonObject{ { QStringLiteral( "ok" ), true } };
+    client.write( QJsonDocument( response ).toJson( QJsonDocument::Compact ) + '\n' );
+    client.flush();
+    if ( client.bytesToWrite() > 0 )
+        REQUIRE( client.waitForBytesWritten( 1'000 ) );
+    client.abort();
+
+    // No event-loop turn here: a normal readyRead delivery cannot have won
+    // the race. The drain itself must pull and dispatch the completed line.
+    server.drainBufferedResponses();
+    CHECK( probe.answered.load() );
+    CHECK( !probe.isError.load() );
+    CHECK( probe.result.value( QStringLiteral( "ok" ) ).toBool() );
+    CHECK( server.inFlightCount() == 0 );
 }
 
 TEST_CASE( "An answer that races its own socket abort still reaches the caller",

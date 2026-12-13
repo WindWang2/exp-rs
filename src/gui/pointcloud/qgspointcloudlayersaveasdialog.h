@@ -182,9 +182,7 @@ class GUI_EXPORT QgsPointCloudLayerSaveAsDialog : public QDialog, private Ui::Qg
     QgsCoordinateReferenceSystem mSelectedCrs;
 
     QgsRectangle mLayerExtent;
-    QgsCoordinateReferenceSystem mLayerCrs;
     QgsPointCloudLayer *mLayer = nullptr;
-    QgsMapCanvas *mMapCanvas = nullptr;
     QgsVectorFileWriter::ActionOnExistingFile mActionOnExistingFile = QgsVectorFileWriter::CreateOrOverwriteFile;
     QString mDefaultOutputLayerNameFromInputLayerName;
     QString mLastUsedFilename;

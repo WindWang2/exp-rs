@@ -287,4 +287,4 @@ class CORE_EXPORT QgsPointCloudDataProvider : public QgsDataProvider
     );
 };
 
-#endif // QGSMESHDATAPROVIDER_H
+#endif // QGSPOINTCLOUDDATAPROVIDER_H

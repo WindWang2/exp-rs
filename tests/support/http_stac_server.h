@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -82,6 +83,13 @@ class HttpStacServer
     void handleConnection( SocketHandle client );
     void beginInFlight();   ///< increment + peak update (handler start)
     void endInFlight();     ///< decrement (handler end)
+    void reapFinishedHandlers(); ///< join/erase completed side handlers
+
+    struct HandlerSlot
+    {
+      std::shared_ptr<std::atomic<bool>> done;
+      std::thread thread;
+    };
 
     SocketHandle mListener = kInvalidSocket;
     int mPort = 0;
@@ -97,7 +105,7 @@ class HttpStacServer
     std::atomic<int> mMaxInFlight{ 0 };
     std::mutex mHandlerMutex;
     std::set<SocketHandle> mInFlightSockets;
-    std::vector<std::thread> mHandlers;
+    std::vector<HandlerSlot> mHandlers;
 };
 
 } // namespace sicnu::geo::testsupport

@@ -353,8 +353,16 @@ MetadataPatchReport applyMetadataPatch( const std::string &path, const std::vect
   for ( std::size_t i = 0; i < patches.size(); ++i )
   {
     const MetadataPatch &patch = patches[i];
+    GDALRasterBand *verifyBand = patch.band > 0 ? verify->GetRasterBand( patch.band ) : nullptr;
+    if ( patch.band > 0 && !verifyBand )
+    {
+      GDALClose( verify );
+      Json::Value details;
+      details["band"] = patch.band;
+      throw GeoError( ErrorCode::WriteFailed, "patch: band vanished before read-back verification", details );
+    }
     const std::string actual = patch.band > 0
-                                 ? readBackBandField( verify->GetRasterBand( patch.band ), patch.field )
+                                 ? readBackBandField( verifyBand, patch.field )
                                  : readBackDatasetField( verify, patch.field );
     // Numeric round-trips compare as doubles (formatting may differ, and
     // %.17g prints NaN/Inf as "nan"/"inf" — the old character-set filter

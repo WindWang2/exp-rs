@@ -334,7 +334,7 @@ void QgsTextBufferSettings::readXml( const QDomElement &elem )
 
   // fix for buffer being keyed off of just its size in the past (<2.0)
   const QVariant drawBuffer = textBufferElem.attribute( u"bufferDraw"_s );
-  if ( drawBuffer.isValid() )
+  if ( textBufferElem.hasAttribute( u"bufferDraw"_s ) )
   {
     d->enabled = drawBuffer.toBool();
     d->size = bufSize;

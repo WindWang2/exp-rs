@@ -382,6 +382,15 @@ EnvironmentPinProvider &environmentPinProvider()
   static EnvironmentPinProvider provider;
   return provider;
 }
+
+bool cacheFlagEnabled( const QByteArray &value )
+{
+  if ( value.isEmpty() )
+    return false;
+  const QString s = QString::fromUtf8( value ).trimmed().toLower();
+  return s == QLatin1String( "1" ) || s == QLatin1String( "true" )
+         || s == QLatin1String( "yes" ) || s == QLatin1String( "on" );
+}
 } // namespace
 
 void setExecutionEnvironmentPinProvider( EnvironmentPinProvider provider )
@@ -417,11 +426,7 @@ bool executionCacheEnabledFromEnv()
   // Same flag vocabulary as envFlagEnabled (src/agent/env_flag.h), kept local
   // so the data layer does not depend on the agent module.
   const QByteArray v = qgetenv( "SICNU_EXECUTION_CACHE" );
-  if ( v.isEmpty() )
-    return false;
-  const QString s = QString::fromUtf8( v ).trimmed().toLower();
-  return s == QLatin1String( "1" ) || s == QLatin1String( "true" )
-         || s == QLatin1String( "yes" ) || s == QLatin1String( "on" );
+  return cacheFlagEnabled( v );
 }
 
 void ExecutionResultCache::setEnabled( bool on )
@@ -582,6 +587,11 @@ bool declaredOutputStillValid( const ExecutionResultCache::CachedExecution &exec
   }
   if ( execution.producedArtifacts.isEmpty() )
     return false;
+  for ( const QString &artifact : execution.producedArtifacts )
+  {
+    if ( !execution.artifactSizes.contains( artifact ) && !QFileInfo( artifact ).isFile() )
+      return false;
+  }
   // The declared output is either a produced artifact (validated above) or a
   // grouping convention the producing run never wrote (grouped composites);
   // requiring its existence would invalidate every grouped entry.
@@ -762,15 +772,20 @@ void ExecutionResultCache::storeExecution( const ExecutionFingerprint &fp,
       }
       pooledExecution.objects.append( *object );
     }
+    bool recorded = false;
     if ( complete && !pooledExecution.objects.isEmpty() )
     {
-      m_persistent->recordExecution( fp.toHex(), pooledExecution );
-      const qint64 cap = qEnvironmentVariableIntValue( "SICNU_ARTIFACT_CACHE_MAX_GB" );
-      m_persistent->evictToBytes( ( cap > 0 ? cap : 8 ) * ( 1024LL << 30 ) );
+      recorded = m_persistent->recordExecution( fp.toHex(), pooledExecution );
+      if ( recorded )
+      {
+        const qint64 cap = qEnvironmentVariableIntValue( "SICNU_ARTIFACT_CACHE_MAX_GB" );
+        m_persistent->evictToBytes( ( cap > 0 ? cap : 8 ) * ( 1024LL << 30 ) );
+      }
     }
-    else
+    if ( !recorded )
     {
       m_persistent->forgetExecution( fp.toHex() );
+      m_persistent->removeUnrecordedObjects( pooledExecution.objects );
     }
   }
 }
@@ -780,8 +795,7 @@ void ExecutionResultCache::ensurePersistentTierLocked()
   if ( m_persistentInitTried )
     return;
   m_persistentInitTried = true;
-  const char *env = std::getenv( "SICNU_ARTIFACT_CACHE" );
-  const bool enabled = env && ( env[0] == '1' || env[0] == 't' || env[0] == 'T' );
+  const bool enabled = cacheFlagEnabled( qgetenv( "SICNU_ARTIFACT_CACHE" ) );
   if ( !enabled )
     return;
   // Path value: read as UTF-8 (getenv hands back ANSI code page bytes on
@@ -841,11 +855,10 @@ void ExecutionResultCache::storeOutputPath( const ExecutionFingerprint &fp,
   // validation as storeExecution()-recorded results (a wrapper-stored entry
   // must not bypass the replaced-file check).
   const QFileInfo info( outputPath );
-  if ( info.isFile() )
-  {
-    execution.artifactSizes.insert( outputPath, info.size() );
-    execution.artifactMsecs.insert( outputPath, info.lastModified().toMSecsSinceEpoch() );
-  }
+  if ( !info.isFile() )
+    return;
+  execution.artifactSizes.insert( outputPath, info.size() );
+  execution.artifactMsecs.insert( outputPath, info.lastModified().toMSecsSinceEpoch() );
   storeExecution( fp, execution );
 }
 

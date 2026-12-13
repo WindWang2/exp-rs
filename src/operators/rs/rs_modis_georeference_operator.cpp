@@ -89,6 +89,9 @@ Json::Value RsModisGeoreferenceOperator::run(const Json::Value& p, RSOperatorCon
     const std::string inputPath = requireString(p, "input");
     const std::string outputPath = requireString(p, "output");
     // Allow explicit empty string to mean sinusoidal-only.
+    if (p.isMember("dstCrs") && !p["dstCrs"].isNull() && !p["dstCrs"].isString()) {
+        throw RSOperatorError(ErrorCode::TypeMismatch, "dstCrs must be a string");
+    }
     const std::string dstCrs =
         p.isMember("dstCrs") && p["dstCrs"].isString() ? p["dstCrs"].asString()
                                                        : std::string("EPSG:4326");

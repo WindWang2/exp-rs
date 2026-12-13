@@ -643,8 +643,8 @@ void QgsAttributesAvailableWidgetsModel::populate()
   itemOtherWidgets->addChild( std::move( itemText ) );
 
   QgsAttributesFormData::AttributeFormItemData itemSpacerData = QgsAttributesFormData::AttributeFormItemData();
-  itemTextData.setShowLabel( false );
-  auto itemSpacer = std::make_unique< QgsAttributesFormItem >( QgsAttributesFormData::SpacerWidget, u"Spacer Widget"_s, tr( "Spacer Widget" ) );
+  itemSpacerData.setShowLabel( false );
+  auto itemSpacer = std::make_unique< QgsAttributesFormItem >( QgsAttributesFormData::SpacerWidget, itemSpacerData, u"Spacer Widget"_s, tr( "Spacer Widget" ) );
   itemSpacer->setIcon( QgsApplication::getThemeIcon( u"/mEditorWidgetSpacer.svg"_s ) );
   itemOtherWidgets->addChild( std::move( itemSpacer ) );
 

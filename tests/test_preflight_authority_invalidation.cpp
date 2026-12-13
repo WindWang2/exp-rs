@@ -466,6 +466,11 @@ TEST_CASE( "invalidateAllAssets covers every key invalidateAsset would",
             passportFromJson( scenePassportJson( "scene-a", "EPSG:32650", 10.0,
                                                  "surface_reflectance" ),
                               L.ok );
+        // Prime the broker and prove the cache is warm before the seam;
+        // otherwise the post-invalidation cacheHit=false assertions are true
+        // even when invalidation is a no-op.
+        REQUIRE_FALSE( L.synthesize().cacheHit );
+        REQUIRE( L.synthesize().cacheHit );
         L.authority.passports["scene-a"] =
             passportFromJson( scenePassportJson( "scene-a", "EPSG:32650", 10.0,
                                                  "thermal_radiance" ),
@@ -818,16 +823,30 @@ TEST_CASE( "broker and preflight project the SAME authority consistently",
     REQUIRE( synth.bundle.assets.size() == 1 );
     const PreflightReport report = L.evaluate();
 
-    // Both projections name the same identity for the same key.
+    // Both projections name the same identity for the same key. The pass
+    // case carries no findings, so identity is proven through a real
+    // violation below: the finding's affectedInputs must be the same asset
+    // string the broker bundle resolved, not merely "some rule ran".
     CHECK( synth.bundle.assets.front().assetId == "scene-a" );
-    bool preflightSeesIdentity = false;
-    for ( const auto &e : report.evaluated )
-    {
-        ( void ) e;
-        preflightSeesIdentity = true;
-    }
-    CHECK( preflightSeesIdentity );
+    REQUIRE_FALSE( report.evaluated.empty() );
     CHECK( trace( report, "preflight.band_role" )->outcome == "pass" );
+
+    // Mutate the passport into a policy violation and invalidate. The
+    // preflight finding must name exactly the broker-resolved identity.
+    L.authority.passports["scene-a"] =
+        passportFromJson( scenePassportJson( "scene-a", "EPSG:32650", 10.0,
+                                             "digital_number" ),
+                          L.ok );
+    REQUIRE( L.ok );
+    L.broker.invalidateAsset( "scene-a" );
+    const PreflightReport violation = L.evaluate();
+    const std::vector<const PreflightFinding *> mismatches =
+        findings( violation, "SPF_RADIOMETRIC_STATE_MISMATCH" );
+    REQUIRE( mismatches.size() == 1 );
+    REQUIRE( mismatches.front()->affectedInputs.size() == 1 );
+    CHECK( mismatches.front()->affectedInputs.front() ==
+           synth.bundle.assets.front().assetId );
+    CHECK( mismatches.front()->affectedInputs.front() == "scene-a" );
 
     // After invalidation both projections move together.
     L.authority.passports.clear();

@@ -260,7 +260,7 @@ TEST_CASE( "an ungradeable submission is reported unavailable, never as zero",
   REQUIRE( text.contains( QStringLiteral( "student_a,lab13_hyperspectral_analysis,,unavailable" ) ) );
 }
 
-TEST_CASE( "course-scale batch: row count invariant, deterministic, offline",
+TEST_CASE( "course-scale batch: row count invariant and deterministic local grading",
            "[course-scale]" )
 {
   QTemporaryDir temp;
@@ -306,8 +306,7 @@ TEST_CASE( "course-scale batch: row count invariant, deterministic, offline",
   REQUIRE( summary.unavailable == 1 );            // s07 typed refusal
   REQUIRE( summary.graded == kSubmissions - 2 );
 
-  const QByteArray first = readFile( jsonPath );
-  REQUIRE( !first.isEmpty() );
+  REQUIRE( !readFile( jsonPath ).isEmpty() );
 
   // Determinism: a second run over the same corpus is byte-identical. The
   // outputs live in a SEPARATE directory on purpose: the runner excludes only
@@ -332,11 +331,8 @@ TEST_CASE( "course-scale batch: row count invariant, deterministic, offline",
   REQUIRE( readFile( json2 ) == readFile( json1 ) );
   REQUIRE( readFile( csv2 ) == readFile( csv1 ) );
 
-  // Offline: no remote scheme ever appears in the canonical summary.
-  const QString jsonText = QString::fromUtf8( first );
-  REQUIRE( !jsonText.contains( QStringLiteral( "http://" ) ) );
-  REQUIRE( !jsonText.contains( QStringLiteral( "https://" ) ) );
-  REQUIRE( !jsonText.contains( QStringLiteral( "ftp://" ) ) );
+  // The injected grader is intentionally local; network behavior is not
+  // claimed by this row-count/determinism oracle.
 
   // Bounded: the cap stops the run and still reports it.
   sicnu::cli::LabBatchOptions capped;

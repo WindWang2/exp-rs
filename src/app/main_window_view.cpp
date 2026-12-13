@@ -87,6 +87,25 @@ void QgisDesktopWindow::openGeoreferencer()
 
 namespace
 {
+/// Both georeference windows hand their correction product to the same main
+/// view load path and differ only in the sender instance.
+void connectCorrectionResultLoad( QgsGeorefShellWindow *source, QgisDesktopWindow *window )
+{
+    if ( !source || !window )
+        return;
+    QObject::connect( source, &QgsGeorefShellWindow::requestLoadToMainMap,
+                      window, [window]( const QString &path ) {
+        if ( path.isEmpty() )
+            return;
+        if ( window->loadDataLayer( path ) )
+            window->statusBar()->showMessage(
+                QObject::tr( "Loaded the correction result into the main view: %1" ).arg( path ), 5000 );
+        else
+            window->statusBar()->showMessage(
+                QObject::tr( "Failed to load the correction result into the main view: %1" ).arg( path ), 6000 );
+    } );
+}
+
 /// Register a session map as a secondary Display View (no dual bridges).
 bool bindSessionSecondaryView( sicnu::app::ProjectContext *ctx,
                                RsSessionMapWorkspace *session,
@@ -124,17 +143,7 @@ void QgisDesktopWindow::openGeorefImageToImage()
         m_georefI2I->setAttribute( Qt::WA_DeleteOnClose, false );
         m_georefI2I->setWindowTitle( tr( "Image Registration · Image 2 Image" ) );
 
-        connect( m_georefI2I, &QgsGeorefShellWindow::requestLoadToMainMap,
-                 this, [this]( const QString &path ) {
-                     if ( path.isEmpty() )
-                         return;
-                     if ( loadDataLayer( path ) )
-                         statusBar()->showMessage(
-                             tr( "Loaded the correction result into the main view: %1" ).arg( path ), 5000 );
-                     else
-                         statusBar()->showMessage(
-                             tr( "Failed to load the correction result into the main view: %1" ).arg( path ), 6000 );
-                 } );
+        connectCorrectionResultLoad( m_georefI2I, this );
 
         if ( m_projectContext )
         {
@@ -159,17 +168,7 @@ void QgisDesktopWindow::openGeorefImageToMap()
         m_georefI2M->setAttribute( Qt::WA_DeleteOnClose, false );
         m_georefI2M->setWindowTitle( tr( "Image Registration · Image 2 Map" ) );
 
-        connect( m_georefI2M, &QgsGeorefShellWindow::requestLoadToMainMap,
-                 this, [this]( const QString &path ) {
-                     if ( path.isEmpty() )
-                         return;
-                     if ( loadDataLayer( path ) )
-                         statusBar()->showMessage(
-                             tr( "Loaded the correction result into the main view: %1" ).arg( path ), 5000 );
-                     else
-                         statusBar()->showMessage(
-                             tr( "Failed to load the correction result into the main view: %1" ).arg( path ), 6000 );
-                 } );
+        connectCorrectionResultLoad( m_georefI2M, this );
 
         if ( m_projectContext )
         {
@@ -508,17 +507,29 @@ sicnu::app::WorkbenchObjectRef QgisDesktopWindow::publishStudioResultToMission(
     if ( m_selectionContext && !ref.isNull() )
         m_selectionContext->notifyGovernanceSelection( QStringList{ ref.id } );
 
-    if ( loadDataLayer( path ) )
+    QgsMapLayer *loadedLayer = nullptr;
+    bool loaded = false;
+    if ( m_activeViewHost )
+    {
+        const auto opened = m_activeViewHost->openPath( path );
+        loaded = static_cast<bool>( opened );
+        if ( opened )
+            loadedLayer = m_activeViewHost->mapLayer( opened.value() );
+    }
+
+    if ( loaded )
     {
         statusBar()->showMessage(
             tr( "Published to mission and loaded: %1" ).arg( name ), 5000 );
-        // Best-effort: if the active layer is the one we just loaded, record Layer ref.
-        if ( m_mapCanvas && m_mapCanvas->currentLayer() )
+        // Record the layer that this open actually resolved, not whichever
+        // layer happened to be active in the canvas. If the display-layer id
+        // cannot be resolved the Result ref above still stands on its own.
+        if ( loadedLayer )
         {
             sicnu::app::WorkbenchObjectRef layerRef;
             layerRef.kind = sicnu::app::ObjectKind::Layer;
-            layerRef.id = m_mapCanvas->currentLayer()->id();
-            layerRef.displayName = m_mapCanvas->currentLayer()->name();
+            layerRef.id = loadedLayer->id();
+            layerRef.displayName = loadedLayer->name();
             sicnu::app::publishMissionLayer( m_mission, layerRef );
         }
     }

@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <algorithm>
 #include <limits>
 
 using namespace sicnu::teaching_admin;
@@ -97,14 +98,19 @@ QJsonObject processRubric( double dimensionWeight, double totalPoints, const QJs
 TEST_CASE( "lab rules reject a negative weight that keeps the sum positive",
            "[teaching_admin][rubric][r16_c_t06]" )
 {
-    // -20 + 120 sums to 100: aggregate-only checks pass, but a negative
-    // deduction weight is nonsense arithmetic in the grader.
+    // The partner is itself legal (40), so only the negative member can trip
+    // the rule. Aggregate-only arithmetic would pass the positive sum.
     const ValidationResult r = validateLabRules( labRules( QJsonArray{
         assertion( QStringLiteral( "a1" ), -20.0 ),
-        assertion( QStringLiteral( "a2" ), 120.0 ),
+        assertion( QStringLiteral( "a2" ), 40.0 ),
     } ) );
     REQUIRE_FALSE( r.ok );
     CHECK( hasIssue( r, QStringLiteral( "malformed_grading_rule" ) ) );
+    const auto issue = std::find_if( r.issues.begin(), r.issues.end(), []( const auto &i ) {
+        return i.code == QLatin1String( "malformed_grading_rule" );
+    } );
+    REQUIRE( issue != r.issues.end() );
+    CHECK( issue->path.contains( QLatin1String( "assertions[0]" ) ) );
 }
 
 TEST_CASE( "lab rules reject a non-finite weight sum (overflow)",

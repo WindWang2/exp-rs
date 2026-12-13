@@ -223,8 +223,10 @@ QgsSimpleLineSymbolLayerWidget::QgsSimpleLineSymbolLayerWidget( QgsVectorLayer *
   connect( mPatternOffsetUnitWidget, &QgsUnitSelectionWidget::changed, this, &QgsSimpleLineSymbolLayerWidget::patternOffsetUnitChanged );
   connect( mCheckAlignDash, &QCheckBox::toggled, this, [this] {
     mCheckDashCorners->setEnabled( mCheckAlignDash->isChecked() );
-    if ( !mCheckAlignDash->isChecked() )
-      mCheckDashCorners->setChecked( false );
+    // note: the corner tweak setting is deliberately NOT cleared when align
+    // dash is unchecked -- the renderer ignores it without aligned dashes
+    // anyway, and force-unchecking would permanently discard the user's
+    // tweak setting on a mere round-trip of the align checkbox
 
     if ( mLayer )
     {
@@ -436,7 +438,10 @@ void QgsSimpleLineSymbolLayerWidget::setSymbolLayer( QgsSymbolLayer *layer )
 
   whileBlocking( mCheckAlignDash )->setChecked( mLayer->alignDashPattern() );
   mCheckDashCorners->setEnabled( mLayer->alignDashPattern() );
-  whileBlocking( mCheckDashCorners )->setChecked( mLayer->tweakDashPatternOnCorners() && mLayer->alignDashPattern() );
+  // show the layer's actual tweak setting -- masking it with alignDashPattern()
+  // here would misrepresent the stored state and, combined with the forced
+  // unchecking on toggle, lose the setting
+  whileBlocking( mCheckDashCorners )->setChecked( mLayer->tweakDashPatternOnCorners() );
 
   updatePatternIcon();
 
@@ -1898,6 +1903,9 @@ void QgsShapeburstFillSymbolLayerWidget::mRadioUseWholeShape_toggled( bool value
   if ( mLayer )
   {
     mLayer->setUseWholeShape( value );
+    // match setSymbolLayer(): the max distance spinbox is meaningless for
+    // whole-shape mode and must be disabled alongside the unit widget
+    mSpinMaxDistance->setEnabled( !value );
     mDistanceUnitWidget->setEnabled( !value );
     emit changed();
   }
@@ -4176,13 +4184,15 @@ void QgsRasterMarkerSymbolLayerWidget::imageSourceChanged( const QString &text )
   emit changed();
 }
 
-void QgsRasterMarkerSymbolLayerWidget::updatePreviewImage()
+///@cond PRIVATE
+// Shared implementation of the checkered raster image preview used by the
+// raster marker, raster fill and raster line symbol layer widgets (previously
+// triplicated, so preview tweaks had to be kept in sync at three places).
+static void updateRasterImagePreviewLabel( QLabel *label, const QImage &image, double opacity )
 {
-  bool fitsInCache = false;
-  const QImage image = QgsApplication::imageCache()->pathAsImage( mLayer->path(), QSize( 150, 150 ), true, 1.0, fitsInCache );
   if ( image.isNull() )
   {
-    mLabelImagePreview->setPixmap( QPixmap() );
+    label->setPixmap( QPixmap() );
     return;
   }
 
@@ -4191,22 +4201,32 @@ void QgsRasterMarkerSymbolLayerWidget::updatePreviewImage()
   const QRect imageRect( ( 150 - image.width() ) / 2.0, ( 150 - image.height() ) / 2.0, image.width(), image.height() );
   QPainter p;
   p.begin( &previewImage );
-  //draw a checkerboard background
-  uchar pixDataRGB[] = { 150, 150, 150, 150, 100, 100, 100, 150, 100, 100, 100, 150, 150, 150, 150, 150 };
+  //draw a checkerboard background -- the pixel data has static storage
+  //duration and is 32-bit aligned, so the non-owning QImage wrapper is safe
+  //no matter how long copies of it live
+  alignas( 4 ) static const uchar pixDataRGB[] = { 150, 150, 150, 150, 100, 100, 100, 150, 100, 100, 100, 150, 150, 150, 150, 150 };
   const QImage img( pixDataRGB, 2, 2, 8, QImage::Format_ARGB32 );
   const QPixmap pix = QPixmap::fromImage( img.scaled( 8, 8 ) );
   QBrush checkerBrush;
   checkerBrush.setTexture( pix );
   p.fillRect( imageRect, checkerBrush );
 
-  if ( mLayer->opacity() < 1.0 )
+  if ( opacity < 1.0 )
   {
-    p.setOpacity( mLayer->opacity() );
+    p.setOpacity( opacity );
   }
 
   p.drawImage( imageRect.left(), imageRect.top(), image );
   p.end();
-  mLabelImagePreview->setPixmap( QPixmap::fromImage( previewImage ) );
+  label->setPixmap( QPixmap::fromImage( previewImage ) );
+}
+///@endcond
+
+void QgsRasterMarkerSymbolLayerWidget::updatePreviewImage()
+{
+  bool fitsInCache = false;
+  const QImage image = QgsApplication::imageCache()->pathAsImage( mLayer->path(), QSize( 150, 150 ), true, 1.0, fitsInCache );
+  updateRasterImagePreviewLabel( mLabelImagePreview, image, mLayer->opacity() );
 }
 
 void QgsRasterMarkerSymbolLayerWidget::setWidth()
@@ -4826,33 +4846,7 @@ void QgsRasterFillSymbolLayerWidget::updatePreviewImage()
 {
   bool fitsInCache = false;
   const QImage image = QgsApplication::imageCache()->pathAsImage( mLayer->imageFilePath(), QSize( 150, 150 ), true, 1.0, fitsInCache );
-  if ( image.isNull() )
-  {
-    mLabelImagePreview->setPixmap( QPixmap() );
-    return;
-  }
-
-  QImage previewImage( 150, 150, QImage::Format_ARGB32 );
-  previewImage.fill( Qt::transparent );
-  const QRect imageRect( ( 150 - image.width() ) / 2.0, ( 150 - image.height() ) / 2.0, image.width(), image.height() );
-  QPainter p;
-  p.begin( &previewImage );
-  //draw a checkerboard background
-  uchar pixDataRGB[] = { 150, 150, 150, 150, 100, 100, 100, 150, 100, 100, 100, 150, 150, 150, 150, 150 };
-  const QImage img( pixDataRGB, 2, 2, 8, QImage::Format_ARGB32 );
-  const QPixmap pix = QPixmap::fromImage( img.scaled( 8, 8 ) );
-  QBrush checkerBrush;
-  checkerBrush.setTexture( pix );
-  p.fillRect( imageRect, checkerBrush );
-
-  if ( mLayer->opacity() < 1.0 )
-  {
-    p.setOpacity( mLayer->opacity() );
-  }
-
-  p.drawImage( imageRect.left(), imageRect.top(), image );
-  p.end();
-  mLabelImagePreview->setPixmap( QPixmap::fromImage( previewImage ) );
+  updateRasterImagePreviewLabel( mLabelImagePreview, image, mLayer->opacity() );
 }
 
 //
@@ -4994,33 +4988,7 @@ void QgsRasterLineSymbolLayerWidget::updatePreviewImage()
 {
   bool fitsInCache = false;
   const QImage image = QgsApplication::imageCache()->pathAsImage( mLayer->path(), QSize( 150, 150 ), true, 1.0, fitsInCache );
-  if ( image.isNull() )
-  {
-    mLabelImagePreview->setPixmap( QPixmap() );
-    return;
-  }
-
-  QImage previewImage( 150, 150, QImage::Format_ARGB32 );
-  previewImage.fill( Qt::transparent );
-  const QRect imageRect( ( 150 - image.width() ) / 2.0, ( 150 - image.height() ) / 2.0, image.width(), image.height() );
-  QPainter p;
-  p.begin( &previewImage );
-  //draw a checkerboard background
-  uchar pixDataRGB[] = { 150, 150, 150, 150, 100, 100, 100, 150, 100, 100, 100, 150, 150, 150, 150, 150 };
-  const QImage img( pixDataRGB, 2, 2, 8, QImage::Format_ARGB32 );
-  const QPixmap pix = QPixmap::fromImage( img.scaled( 8, 8 ) );
-  QBrush checkerBrush;
-  checkerBrush.setTexture( pix );
-  p.fillRect( imageRect, checkerBrush );
-
-  if ( mLayer->opacity() < 1.0 )
-  {
-    p.setOpacity( mLayer->opacity() );
-  }
-
-  p.drawImage( imageRect.left(), imageRect.top(), image );
-  p.end();
-  mLabelImagePreview->setPixmap( QPixmap::fromImage( previewImage ) );
+  updateRasterImagePreviewLabel( mLabelImagePreview, image, mLayer->opacity() );
 }
 
 
@@ -5056,6 +5024,11 @@ QgsGeometryGeneratorSymbolLayerWidget::QgsGeometryGeneratorSymbolLayerWidget( Qg
 
 void QgsGeometryGeneratorSymbolLayerWidget::setSymbolLayer( QgsSymbolLayer *l )
 {
+  // match the other widgets in this file: never static_cast a layer of the
+  // wrong type
+  if ( !l || l->layerType() != "GeometryGenerator"_L1 )
+    return;
+
   mBlockSignals++;
   mLayer = static_cast<QgsGeometryGeneratorSymbolLayer *>( l );
   modificationExpressionSelector->setExpression( mLayer->geometryExpression() );

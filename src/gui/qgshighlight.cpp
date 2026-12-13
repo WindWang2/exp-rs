@@ -262,7 +262,6 @@ void QgsHighlight::paintPolygon( QPainter *p, const QgsPolygonXY &polygon )
     QPolygonF ring;
     ring.reserve( sourceRing.size() + 1 );
 
-    QPointF lastVertex;
     for ( const auto &sourceVertex : sourceRing )
     {
       //adding point only if it is more than a pixel apart from the previous one
@@ -271,7 +270,6 @@ void QgsHighlight::paintPolygon( QPainter *p, const QgsPolygonXY &polygon )
       {
         ring.push_back( curVertex );
       }
-      lastVertex = curVertex;
     }
 
     ring.push_back( ring.at( 0 ) );

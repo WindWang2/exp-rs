@@ -366,7 +366,9 @@
    "expect": {
     "kind": "tool_registered",
     "tool": "spatial:layer_summary",
-    "schema_keys": []
+    "schema_keys": [
+     "target"
+    ]
    }
   },
   {
@@ -376,7 +378,9 @@
    "expect": {
     "kind": "tool_registered",
     "tool": "spatial:raster_inspect",
-    "schema_keys": []
+    "schema_keys": [
+     "path"
+    ]
    }
   },
   {
@@ -1227,6 +1231,9 @@
         39,
         117,
         40
+       ],
+       "layers": [
+        "bench-layer"
        ]
       }
      ],
@@ -1291,7 +1298,13 @@
       }
      ],
      "labels": [],
-     "layers": [],
+     "layers": [
+      {
+       "id": "bench-layer",
+       "name": "Bench reference layer",
+       "type": "raster"
+      }
+     ],
      "symbols": [],
      "charts": [],
      "colorbars": [],
@@ -2044,7 +2057,9 @@
    "expect": {
     "kind": "map_preflight",
     "passed": true,
-    "expected_codes": [],
+    "expected_codes": [
+     "MAP_EMPTY_MAP"
+    ],
     "min_score": 60
    },
    "payload": {
@@ -2065,12 +2080,6 @@
         24,
         190,
         160
-       ],
-       "extent": [
-        116,
-        39,
-        117,
-        40
        ]
       }
      ],

@@ -33,6 +33,12 @@ QgsVectorLayerTemporalPropertiesWidget::QgsVectorLayerTemporalPropertiesWidget( 
   Q_ASSERT( mLayer );
   setupUi( this );
 
+  if ( !mLayer )
+  {
+    setEnabled( false );
+    return;
+  }
+
   mModeComboBox->addItem( tr( "Fixed Time Range" ), static_cast<int>( Qgis::VectorTemporalMode::FixedTemporalRange ) );
   mModeComboBox->addItem( tr( "Single Field with Date/Time" ), static_cast<int>( Qgis::VectorTemporalMode::FeatureDateTimeInstantFromField ) );
   mModeComboBox->addItem( tr( "Separate Fields for Start and End Date/Time" ), static_cast<int>( Qgis::VectorTemporalMode::FeatureDateTimeStartAndEndFromFields ) );
@@ -118,7 +124,11 @@ QgsVectorLayerTemporalPropertiesWidget::QgsVectorLayerTemporalPropertiesWidget( 
 
 void QgsVectorLayerTemporalPropertiesWidget::saveTemporalProperties()
 {
+  if ( !mLayer )
+    return;
   QgsVectorLayerTemporalProperties *properties = qobject_cast<QgsVectorLayerTemporalProperties *>( mLayer->temporalProperties() );
+  if ( !properties )
+    return;
 
   properties->setIsActive( mTemporalGroupBox->isChecked() );
   properties->setMode( static_cast<Qgis::VectorTemporalMode>( mModeComboBox->currentData().toInt() ) );
@@ -168,7 +178,11 @@ QgsExpressionContext QgsVectorLayerTemporalPropertiesWidget::createExpressionCon
 
 void QgsVectorLayerTemporalPropertiesWidget::syncToLayer()
 {
+  if ( !mLayer )
+    return;
   const QgsVectorLayerTemporalProperties *properties = qobject_cast<QgsVectorLayerTemporalProperties *>( mLayer->temporalProperties() );
+  if ( !properties )
+    return;
   mTemporalGroupBox->setChecked( properties->isActive() );
 
   mModeComboBox->setCurrentIndex( mModeComboBox->findData( static_cast<int>( properties->mode() ) ) );

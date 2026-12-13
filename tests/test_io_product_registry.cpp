@@ -50,8 +50,6 @@ std::string landsatMtl( const std::string &productId, int bandCount )
   mtl += "    COLLECTION_CATEGORY = \"L2SP\"\n";
   for ( int band = 1; band <= bandCount; ++band )
   {
-    char name[32];
-    std::snprintf( name, sizeof( name ), "B%02d", band == 4 ? 4 : band );
     mtl += std::string( "    FILE_NAME_BAND_" ) + std::to_string( band ) + " = \"" + productId + "_" +
            ( band == 4 ? "B4" : ( "B" + std::to_string( band ) ) ) + ".TIF\"\n";
   }
@@ -146,7 +144,10 @@ TEST_CASE( "an unknown Landsat collection number is UnsupportedVersion, not gues
 {
   const std::string root = scratch( "landsat_v99" );
   std::string mtl = landsatMtl( "LC08_L2SP_042034_20260601_99_T1", 1 );
-  mtl.replace( mtl.find( "COLLECTION_NUMBER = \"02\"" ), 24, "COLLECTION_NUMBER = \"99\"" );
+  const std::string collectionNeedle = "COLLECTION_NUMBER = \"02\"";
+  const std::size_t collectionPos = mtl.find( collectionNeedle );
+  REQUIRE( collectionPos != std::string::npos );
+  mtl.replace( collectionPos, collectionNeedle.size(), "COLLECTION_NUMBER = \"99\"" );
   writeText( root + "/LC08_L2SP_042034_20260601_99_T1_MTL.txt", mtl );
 
   const ProductAssets assets = ProductAdapterRegistry::instance().describe( root );
@@ -331,5 +332,3 @@ TEST_CASE( "completeness verdict names are stable", "[io][products][registry]" )
   CHECK( std::string( productCompletenessName( ProductCompleteness::Invalid ) ) == "invalid" );
   CHECK( std::string( productCompletenessName( ProductCompleteness::UnsupportedVersion ) ) == "unsupported_version" );
 }
-
-#include "geospatial/raster/raster_writer.h"

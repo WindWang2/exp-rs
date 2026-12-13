@@ -1534,7 +1534,7 @@ void QgsCodeEditor::callTip()
     // don't go before the start of the line.
     if ( shift )
     {
-      int ctmin = static_cast<int>( SendScintilla( SCI_POSITIONFROMLINE, SendScintilla( SCI_LINEFROMPOSITION, ct ) ) );
+      int ctmin = static_cast<int>( SendScintilla( SCI_POSITIONFROMLINE, SendScintilla( SCI_LINEFROMPOSITION, lastWordStart ) ) );
       if ( lastWordStart - shift < ctmin )
         lastWordStart = ctmin;
     }

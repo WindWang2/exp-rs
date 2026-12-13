@@ -385,7 +385,7 @@ int QgsSettingsIntegerSpinBoxWrapper::valueFromWidget() const
   {
     QgsDebugError( QString( "editor is not set, returning a non-existing value" ) );
   }
-  return std::numeric_limits<int>::quiet_NaN();
+  return 0;
 }
 
 

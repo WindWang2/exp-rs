@@ -365,6 +365,9 @@ void QgsPointCloudClassifiedRendererModel::deleteRows( QList<int> rows )
 
 void QgsPointCloudClassifiedRendererModel::removeAllRows()
 {
+  if ( mCategories.isEmpty() )
+    return;
+
   beginRemoveRows( QModelIndex(), 0, mCategories.size() - 1 );
   mCategories.clear();
   endRemoveRows();
@@ -769,7 +772,7 @@ void QgsPointCloudClassifiedRendererWidget::updateCategoriesPercentages()
   const bool statsExact = stats.sampledPointsCount() == mLayer->pointCount();
   for ( const QgsPointCloudCategory &category : currentCategories )
   {
-    if ( classes.contains( category.value() ) || statsExact )
+    if ( pointCount > 0 && ( classes.contains( category.value() ) || statsExact ) )
       percentages.insert( category.value(), ( double ) classes.value( category.value() ) / pointCount * 100 );
   }
   mModel->updateCategoriesPercentages( percentages );

@@ -148,15 +148,17 @@ long GuiJobHandle::submitTask( const QString &algorithmId,
       [this]( const sicnu::AlgorithmTaskInfo &info ) { onTaskUpdated( info ); } );
 }
 
-// Deliberately TaskCenter::instance(), matching the raster dialogs' original
-// predicate: every current caller runs against the process center (R2-5).
+bool GuiJobHandle::cancelInFlight() const
+{
+  if ( m_taskId < 0 )
+    return false;
+  const sicnu::AlgorithmTaskInfo info = m_taskCenter->getTaskInfo( m_taskId );
+  return info.taskId == m_taskId && info.status == sicnu::TaskStatus::Cancelling;
+}
+
 bool jobCancelInFlight( const GuiJobHandle &handle )
 {
-  const long taskId = handle.taskId();
-  if ( taskId < 0 )
-    return false;
-  const sicnu::AlgorithmTaskInfo info = sicnu::TaskCenter::instance().getTaskInfo( taskId );
-  return info.taskId == taskId && info.status == sicnu::TaskStatus::Cancelling;
+  return handle.cancelInFlight();
 }
 
 void GuiJobHandle::cancel()

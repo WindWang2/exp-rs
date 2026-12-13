@@ -118,7 +118,8 @@ TEST_CASE( "manifest external-tool numeric fields are int-domain gated",
         Json::CharReaderBuilder builder;
         std::unique_ptr< Json::CharReader > reader( builder.newCharReader() );
         std::string parseError;
-        reader->parse( doc.data(), doc.data() + doc.size(), &json, &parseError );
+        REQUIRE( reader->parse( doc.data(), doc.data() + doc.size(), &json, &parseError ) );
+        REQUIRE( parseError.empty() );
         exprs::ManifestExternalTool tool;
         return exprs::ManifestExternalTool::fromJson( json, tool, error );
     };

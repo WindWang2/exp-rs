@@ -23,6 +23,31 @@ std::string escapeTableCell( const std::string &text )
   }
   return out;
 }
+
+/// A valid CommonMark inline code span even when the payload itself contains
+/// backticks: the delimiter must be one backtick longer than the longest run
+/// inside the payload. Backslashes do NOT escape backticks inside code spans.
+std::string markdownCodeSpan( const std::string &value )
+{
+  const std::string escaped = escapeTableCell( value );
+  std::size_t longestRun = 0;
+  std::size_t run = 0;
+  for ( const char c : escaped )
+  {
+    if ( c == '`' )
+    {
+      ++run;
+      longestRun = std::max( longestRun, run );
+    }
+    else
+    {
+      run = 0;
+    }
+  }
+  const std::string ticks( longestRun + 1, '`' );
+  const bool pad = !escaped.empty() && ( escaped.front() == '`' || escaped.back() == '`' );
+  return ticks + ( pad ? " " : "" ) + escaped + ( pad ? " " : "" ) + ticks;
+}
 } // namespace
 
 Json::Value AgentToolCallExporter::exportOpenAiToolDefinitions( const std::vector<AlgorithmDescriptor> &descriptors )
@@ -59,7 +84,7 @@ std::string AgentToolCallExporter::exportSystemPromptCatalog( const std::vector<
     if ( !desc.agentMetadata.purpose.empty() )
       cleanDesc += " (" + desc.agentMetadata.purpose + ")";
 
-    ss << "| `" << escapeTableCell( desc.id ) << "` | " << escapeTableCell( desc.displayName )
+    ss << "| " << markdownCodeSpan( desc.id ) << " | " << escapeTableCell( desc.displayName )
        << " | " << escapeTableCell( desc.group )
        << " | " << escapeTableCell( cleanDesc ) << " | " << escapeTableCell( reqStr ) << " |\n";
   }

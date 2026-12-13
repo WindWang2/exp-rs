@@ -304,7 +304,16 @@ QVector<RequirementFact> requirementFacts( const SelectionContextSnapshot &s, co
     else if ( commandId.startsWith( QLatin1String( "raster." ) )
               || commandId.startsWith( QLatin1String( "rs." ) ) )
     {
-        rasterRequirements();
+        // These commands open the workflow surface; input selection is
+        // validated there and availability is session-controller based.
+        static const QSet<QString> workflowSurfaceCommands = {
+            QStringLiteral( "rs.bandMath" ), QStringLiteral( "rs.spectralIndex" ),
+            QStringLiteral( "rs.pca" ), QStringLiteral( "rs.mosaic" ),
+            QStringLiteral( "rs.changeDetection" ), QStringLiteral( "rs.atmospheric" ),
+            QStringLiteral( "rs.terrain" ), QStringLiteral( "rs.fusion" ),
+        };
+        if ( !workflowSurfaceCommands.contains( commandId ) )
+            rasterRequirements();
     }
     else if ( commandId.startsWith( QLatin1String( "sar." ) ) )
     {
@@ -798,10 +807,36 @@ SelectionContextSnapshot SelectionContext::computeSnapshot() const
         }
     }
 
+    // Type/temporal/health facts use the same authoritative union command
+    // handlers use (active layer first, then tree selection). The canvas
+    // current layer is often programmatically selected without becoming a
+    // tree selection; hiding its raster/temporal/broken facts made command
+    // availability contradict the layer those commands would act on.
+    if ( snap.activeLayer )
+    {
+        QgsMapLayer *active = snap.activeLayer;
+        if ( !active->isValid()
+             || ( active->dataProvider() && !active->dataProvider()->isValid() ) )
+            snap.hasBroken = true;
+        if ( qobject_cast<QgsRasterLayer *>( active ) )
+        {
+            snap.hasRaster = true;
+            if ( auto *raster = qobject_cast<QgsRasterLayer *>( active );
+                 raster && raster->temporalProperties()->isActive() )
+                snap.hasTemporal = true;
+        }
+        if ( qobject_cast<QgsVectorLayer *>( active ) )
+            snap.hasVector = true;
+    }
+
     // SAR predicate: override wins, else the conservative product-token probe.
+    // Probe active+tree without duplicates rather than tree selection alone.
     if ( !snap.hasSar )
     {
-        for ( QgsMapLayer *layer : snap.selectedLayers )
+        QList<QgsMapLayer *> sarCandidates = snap.selectedLayers;
+        if ( snap.activeLayer && !sarCandidates.contains( snap.activeLayer ) )
+            sarCandidates.prepend( snap.activeLayer );
+        for ( QgsMapLayer *layer : sarCandidates )
         {
             const bool sar = m_sarPredicate ? m_sarPredicate( layer ) : sourceMentionsSar( layer );
             if ( sar )

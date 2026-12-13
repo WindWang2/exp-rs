@@ -245,7 +245,17 @@ inline bool frameMatchesOpShape( const Json::Value &frame, std::string &error )
     {
         if ( !requireStringIfPresent( "jobId" ) )
             return false;
-        return requireStringIfPresent( "message" );
+        if ( !requireStringIfPresent( "message" ) )
+            return false;
+        if ( op == "result" )
+        {
+            if ( !frame.isMember( "payload" ) || !frame["payload"].isObject() )
+            {
+                error = "result frame requires an object 'payload'";
+                return false;
+            }
+        }
+        return true;
     }
     if ( op == "ack" )
         return requireStringIfPresent( "kind" );

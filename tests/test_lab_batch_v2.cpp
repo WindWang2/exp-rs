@@ -278,10 +278,16 @@ TEST_CASE( "batch v2: HTML summary renders every row and escapes user text",
 {
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
-    // A student id carrying HTML metacharacters must never inject markup
-    // (& and quotes are legal in Windows file names; escaped on rendering).
+    // A student id carrying HTML metacharacters must never inject markup.
+#ifdef Q_OS_WIN
+    const QString hostileName = QStringLiteral( "a&b!.tif" );
+    const QString escapedName = QStringLiteral( "a&amp;b!.tif" );
+#else
+    const QString hostileName = QStringLiteral( "a<&>\"b!.tif" );
+    const QString escapedName = QStringLiteral( "a&lt;&amp;&gt;&quot;b!.tif" );
+#endif
     const QString path = makeSubmissions( dir, {
-        { "a&b!.tif", QByteArray( "work" ) },
+        { hostileName, QByteArray( "work" ) },
     } );
 
     LabBatchOptions options;
@@ -294,8 +300,8 @@ TEST_CASE( "batch v2: HTML summary renders every row and escapes user text",
     QFile html( options.htmlPath );
     REQUIRE( html.open( QIODevice::ReadOnly ) );
     const QString text = QString::fromUtf8( html.readAll() );
-    REQUIRE( text.contains( QLatin1String( "a&amp;b!.tif" ) ) );
-    REQUIRE( !text.contains( QLatin1String( "<td>a&b!.tif</td>" ) ) );
+    REQUIRE( text.contains( QLatin1String( "<td>" ) + escapedName + QLatin1String( "</td>" ) ) );
+    REQUIRE( !text.contains( QLatin1String( "<td>" ) + hostileName + QLatin1String( "</td>" ) ) );
     REQUIRE( text.contains( QLatin1String( "<td>88.0</td>" ) ) );
 }
 
@@ -304,7 +310,15 @@ TEST_CASE( "batch v2: summary targets are excluded from discovery",
 {
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
-    const QString path = makeSubmissions( dir, { { "alice.tif", QByteArray( "work" ) } } );
+    const QString path = makeSubmissions( dir, {
+        { "alice.tif", QByteArray( "work" ) },
+        // Stale outputs from a previous run exist BEFORE discovery. Without
+        // this seeding the target names are only created after discovery, so
+        // deleting the exclusion logic would leave total==1 and the test green.
+        { "summary.json", QByteArray( "{}" ) },
+        { "summary.html", QByteArray( "<html/>" ) },
+        { "grades.csv", QByteArray( "student,score\n" ) },
+    } );
 
     LabBatchOptions options;
     // Summary targets INSIDE the submissions dir must not be graded.

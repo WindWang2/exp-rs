@@ -28,10 +28,11 @@ TEST_CASE( "Feather: weights of both sides always sum to one",
 {
     for ( int d = -40; d <= 40; ++d )
     {
-        const double s = featherWeight( static_cast<double>( d ), 16 );
-        CHECK( ( s + ( 1.0 - s ) ) == Approx( 1.0 ) );
-        CHECK( s >= 0.0 );
-        CHECK( s <= 1.0 );
+        const double nearA = featherWeight( static_cast<double>( d ), 16 );
+        const double nearB = featherWeight( static_cast<double>( -d ), 16 );
+        CHECK( nearA + nearB == Approx( 1.0 ) );
+        CHECK( nearA >= 0.0 );
+        CHECK( nearA <= 1.0 );
     }
 }
 

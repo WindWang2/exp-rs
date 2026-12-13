@@ -198,8 +198,6 @@ class CORE_EXPORT QgsFieldModel : public QAbstractItemModel
     bool mAllowExpression = false;
     bool mAllowEmpty = false;
 
-  private:
-    void fetchFeature();
 };
 
 #endif // QGSFIELDMODEL_H

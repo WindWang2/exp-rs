@@ -4,6 +4,9 @@
 
 #include <QApplication>
 #include <QTimer>
+#include <QEventLoop>
+#include <QThread>
+#include <QElapsedTimer>
 #include <app/widgets/progress_dialog.h>
 
 // Helper to ensure single QApplication instance
@@ -119,15 +122,82 @@ TEST_CASE("ProgressDialog elapsed time", "[gui][progress]") {
 TEST_CASE("ProgressDialog auto-close on 100%", "[gui][progress]") {
     ensureApp();
 
-    ProgressDialog dialog;
-
     SECTION("Auto-close enabled by default") {
+        ProgressDialog dialog;
         CHECK(dialog.autoClose() == true);
     }
 
     SECTION("Can disable auto-close") {
+        ProgressDialog dialog;
         dialog.setAutoClose(false);
         CHECK(dialog.autoClose() == false);
+    }
+
+    SECTION("Reaching maximum accepts the dialog once the close delay elapses") {
+        ProgressDialog dialog;
+        dialog.setRange(0, 100);
+        int finishedCount = 0;
+        int finishedResult = -1;
+        QObject::connect(&dialog, &QDialog::finished, [&](int result) {
+            ++finishedCount;
+            finishedResult = result;
+        });
+
+        dialog.setValue(100);
+        // The accept is armed through a 500 ms single-shot: it must not have
+        // fired synchronously inside setValue (or observers could never
+        // render the completed state), but it must land once pumped.
+        QCoreApplication::processEvents();
+        CHECK(finishedCount == 0);
+
+        const qint64 waitMs = sicnu::testsupport::wallClockBudgetMs(500) + 1000;
+        QElapsedTimer timer;
+        timer.start();
+        while (finishedCount == 0 && timer.elapsed() < waitMs) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            QThread::msleep(5);
+        }
+        CHECK(finishedCount == 1);
+        CHECK(finishedResult == static_cast<int>(QDialog::Accepted));
+        CHECK(dialog.result() == QDialog::Accepted);
+    }
+
+    SECTION("autoClose(false) never finishes at maximum") {
+        ProgressDialog dialog;
+        dialog.setRange(0, 100);
+        dialog.setAutoClose(false);
+        int finishedCount = 0;
+        QObject::connect(&dialog, &QDialog::finished, [&](int) { ++finishedCount; });
+
+        dialog.setValue(100);
+        // Pump well past the armed delay: nothing may fire.
+        const qint64 waitMs = sicnu::testsupport::wallClockBudgetMs(500) + 1000;
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < waitMs) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            QThread::msleep(5);
+        }
+        CHECK(finishedCount == 0);
+        CHECK(dialog.result() == 0);
+    }
+
+    SECTION("reaching maximum below the cap stays open") {
+        // Control: a completion ratio below maximum must not arm anything.
+        ProgressDialog dialog;
+        dialog.setRange(0, 100);
+        int finishedCount = 0;
+        QObject::connect(&dialog, &QDialog::finished, [&](int) { ++finishedCount; });
+
+        dialog.setValue(99);
+        const qint64 waitMs = sicnu::testsupport::wallClockBudgetMs(500) + 500;
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < waitMs) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            QThread::msleep(5);
+        }
+        CHECK(finishedCount == 0);
     }
 }
 

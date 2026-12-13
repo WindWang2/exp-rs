@@ -63,8 +63,14 @@ bool PythonWorkerProcess::startWorker( const QString &socketName, const QString 
   }
   if ( pythonExec.isEmpty() )
   {
-    // Search for available python executable (/usr/bin/python3, python3, python)
+    // Search for available python executable. On Windows python3 commonly
+    // resolves to the Microsoft Store alias while python.exe is the real
+    // interpreter; prefer the platform-native spelling there.
+#ifdef Q_OS_WIN
+    const QStringList execCandidates = { QStringLiteral( "python.exe" ), QStringLiteral( "python" ), QStringLiteral( "python3" ) };
+#else
     const QStringList execCandidates = { QStringLiteral( "/usr/bin/python3" ), QStringLiteral( "python3" ), QStringLiteral( "python" ), QStringLiteral( "python.exe" ) };
+#endif
     for ( const QString &cand : execCandidates )
     {
       if ( QFileInfo::exists( cand ) || !QStandardPaths::findExecutable( cand ).isEmpty() )

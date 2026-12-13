@@ -55,7 +55,8 @@ void QgsLegendRenderer::setProxyModel( QgsLayerTreeFilterProxyModel *model )
     return;
 
   mProxyModel.reset( model );
-  mProxyModel->setLayerTreeModel( mLegendModel );
+  if ( mProxyModel )
+    mProxyModel->setLayerTreeModel( mLegendModel );
 }
 
 QgsLegendRenderer::~QgsLegendRenderer() = default;

@@ -76,9 +76,11 @@ TEST_CASE( "Cubic Bézier midpoint matches the analytical coordinate", "[d17][wo
 
     // Near-horizontal short edges clamp the control offset to 30 px.
     const QPainterPath shortPath = PipelineConnectionItem::calculateBezierSpline( QPointF( 0, 0 ), QPointF( 20, 0 ) );
-    const QPointF shortMid = shortPath.pointAtPercent( 0.5 );
-    REQUIRE_THAT( shortMid.x(), Catch::Matchers::WithinAbs( 10.0, 0.5 ) );
-    REQUIRE_THAT( shortMid.y(), Catch::Matchers::WithinAbs( 0.0, 0.5 ) );
+    REQUIRE( shortPath.elementCount() == 4 );
+    REQUIRE_THAT( shortPath.elementAt( 1 ).x, Catch::Matchers::WithinAbs( 30.0, 1e-6 ) );
+    REQUIRE_THAT( shortPath.elementAt( 2 ).x, Catch::Matchers::WithinAbs( -10.0, 1e-6 ) );
+    const QPointF shortQuarter = shortPath.pointAtPercent( 0.25 );
+    REQUIRE_THAT( shortQuarter.x(), Catch::Matchers::WithinAbs( 11.5625, 0.5 ) );
 }
 
 TEST_CASE( "Zoom clamps to [0.2, 3.0] on both sides", "[d17][workflow][ui]" )

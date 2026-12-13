@@ -7,7 +7,7 @@
 void OtbBandMathAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     addParameter(new QgsProcessingParameterRasterLayer("INPUT", "Input raster (multi-band)"));
-    addParameter(new QgsProcessingParameterString("EXPRESSION", "Mathematical expression (e.g., (b1-b2)/(b1+b2))", QVariant(), false, false));
+    addParameter(new QgsProcessingParameterString("EXPRESSION", "Mathematical expression (e.g., (im1b1-im1b2)/(im1b1+im1b2))", QVariant(), false, false));
     addParameter(new QgsProcessingParameterRasterDestination("OUTPUT", "Output raster"));
 }
 

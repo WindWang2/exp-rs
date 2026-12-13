@@ -62,7 +62,7 @@ int main()
     CHECK_RED( found && rowStatus == "indeterminate" );   // base says "fail"
     CHECK_RED( p.overallStatus == "indeterminate" );      // base says "fail"
 
-    std::cout << ( failures > 0 ? "RED-CONFIRMED: all restored assertions fail on base (the lost fixes are really missing)\n"
-                                : "NO-RED: base already behaves as restored\n" );
+    std::cout << ( failures == 0 ? "RED-CONFIRMED: all restored assertions fail on base (the lost fixes are really missing)\n"
+                                 : "NO-RED: base already behaves as restored\n" );
     return failures == 0 ? 0 : 1;  // 0 when every restored assertion fails on this tree (RED)
 }

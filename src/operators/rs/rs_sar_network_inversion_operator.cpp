@@ -194,6 +194,10 @@ Json::Value RsSarNetworkInversionOperator::run( const Json::Value &params,
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "pairs[" + std::to_string( i )
                                        + "] epoch indices must be >= 0" );
+        if ( master >= kMaxEpochs || slave >= kMaxEpochs )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "pairs[" + std::to_string( i )
+                                       + "] epoch indices must be < " + std::to_string( kMaxEpochs ) );
         problem.pairMasterEpoch.push_back( master );
         problem.pairSlaveEpoch.push_back( slave );
         problem.pairTemporalYears.push_back( 0.0 ); // filled below (QA field)

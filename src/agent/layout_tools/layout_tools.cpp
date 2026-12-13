@@ -9,6 +9,7 @@
 #include <qgslayoutitemlabel.h>
 #include <qgslayoutitemlegend.h>
 #include <qgslayoutitemmap.h>
+#include <qgslayoutitempicture.h>
 #include <qgslayoutitemscalebar.h>
 #include <qgslayoutpagecollection.h>
 #include <qgslayoutitempage.h>
@@ -999,7 +1000,16 @@ class LayoutPreflightTool final : public SpatialTool
       for ( QgsLayoutItem *item : items )
       {
         const QString id = item->id().toLower();
-        if ( id.contains( QStringLiteral( "north" ) ) || id.contains( QStringLiteral( "arrow" ) ) )
+        bool isNorth = id.contains( QStringLiteral( "north" ) ) || id.contains( QStringLiteral( "arrow" ) );
+        // The canonical north-arrow identity (LayoutService::itemTypeToString)
+        // is a picture synced to a linked map whose resource path points at a
+        // north-arrow SVG — API-created arrows keep the default item id, so
+        // the id-substring test alone false-negatives them.
+        if ( !isNorth )
+          if ( auto *picture = qobject_cast<QgsLayoutItemPicture *>( item ) )
+            isNorth = picture->linkedMap() &&
+                      picture->picturePath().contains( QStringLiteral( "north_arrows" ) );
+        if ( isNorth )
           northCandidates.append( item );
       }
 
@@ -1134,12 +1144,22 @@ class LayoutPreflightTool final : public SpatialTool
       }
 
       // --- Extreme export size (same hard cap as layout:export) -----------
+      // The guard must agree with LayoutService::exportLayout: export sizes
+      // the LARGEST page (multi-page layouts cannot slip past) and counts
+      // RGBA x2 (pixel buffer + one encoder copy). The first-page-only RGBA
+      // x1 estimate used to pass layouts the export itself then rejected.
       if ( firstPage && ( format == "png" || format == "jpg" ) )
       {
         constexpr qint64 kMaxExportBytes = 4LL * 1024 * 1024 * 1024;
-        const double pxW = firstPage->rect().width() / 25.4 * dpi;
-        const double pxH = firstPage->rect().height() / 25.4 * dpi;
-        const qint64 bytes = static_cast<qint64>( pxW ) * static_cast<qint64>( pxH ) * 4;
+        double maxW = 0.0, maxH = 0.0;
+        for ( const QgsLayoutItemPage *page : layout->pageCollection()->pages() )
+        {
+          maxW = std::max( maxW, page->pageSize().width() );
+          maxH = std::max( maxH, page->pageSize().height() );
+        }
+        const double pxW = maxW / 25.4 * dpi;
+        const double pxH = maxH / 25.4 * dpi;
+        const qint64 bytes = static_cast<qint64>( pxW ) * static_cast<qint64>( pxH ) * 4 * 2;
         if ( bytes > kMaxExportBytes )
           addIssue( "extreme_export_size", "error", QString(),
                     "Raster export at " + std::to_string( static_cast<int>( dpi ) )

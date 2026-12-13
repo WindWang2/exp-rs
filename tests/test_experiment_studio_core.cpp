@@ -18,13 +18,16 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <regex>
 #include <string>
 
 using namespace sicnu::experiment_studio;
@@ -464,6 +467,10 @@ TEST_CASE( "experiment_studio csv export neutralizes formula cells",
     row.insert( QStringLiteral( "output_asset_path" ),
                 QStringLiteral( "@SUM(1+1)" ) );
     table[0] = row;
+    QJsonObject paddedRow = table.at( 1 ).toObject();
+    paddedRow.insert( QStringLiteral( "error_summary" ),
+                      QStringLiteral( "  +SUM(1+1)" ) );
+    table[1] = paddedRow;
     report.insert( QStringLiteral( "run_table" ), table );
 
     const QString csv = studyRunTableToCsv( report );
@@ -471,6 +478,20 @@ TEST_CASE( "experiment_studio csv export neutralizes formula cells",
     CHECK( !csv.contains( QStringLiteral( ",=" ) ) );
     CHECK( !csv.contains( QStringLiteral( ",@" ) ) );
     CHECK( csv.contains( QStringLiteral( "'=cmd" ) ) );
+    CHECK( csv.contains( QStringLiteral( "'@SUM" ) ) );
+
+    // Cell-exact assertions: merely quoting the cell (or missing the
+    // leading-whitespace trim) is not neutralization. These inputs contain
+    // no commas, so a simple split is faithful to the emitted row shape.
+    const QStringList lines = csv.split( QLatin1Char( '\n' ), Qt::SkipEmptyParts );
+    REQUIRE( lines.size() >= 3 );
+    const QStringList firstCells = lines.at( 1 ).split( QLatin1Char( ',' ) );
+    REQUIRE( firstCells.size() == 7 );
+    CHECK( firstCells.at( 5 ) == QStringLiteral( "'=cmd|'/c calc'!A0" ) );
+    CHECK( firstCells.at( 6 ) == QStringLiteral( "'@SUM(1+1)" ) );
+    const QStringList paddedCells = lines.at( 2 ).split( QLatin1Char( ',' ) );
+    REQUIRE( paddedCells.size() == 7 );
+    CHECK( paddedCells.at( 5 ) == QStringLiteral( "'  +SUM(1+1)" ) );
 }
 
 TEST_CASE( "studio dock: only the synthetic demo builder may stamp synthetic documents",
@@ -492,21 +513,46 @@ TEST_CASE( "studio dock: only the synthetic demo builder may stamp synthetic doc
                               std::istreambuf_iterator<char>() );
     // The note stamp is pinned for the same reason: "not derived from
     // recorded runs" on real analyzer output is the dishonesty this gate
-    // exists for, with or without the boolean beside it.
-    const std::string stamp = "insert( QStringLiteral( \"synthetic\" ), true )";
-    const std::string noteStamp = "QStringLiteral( \"synthetic_note\" )";
-    int sites = 0;
-    for ( std::size_t at = source.find( stamp ); at != std::string::npos;
-          at = source.find( stamp, at + 1 ) )
-        ++sites;
-    int noteSites = 0;
-    for ( std::size_t at = source.find( noteStamp ); at != std::string::npos;
-          at = source.find( noteStamp, at + 1 ) )
-        ++noteSites;
-    INFO( "synthetic stamp sites in experiment_studio_dock.cpp: " << sites );
-    INFO( "synthetic_note stamp sites: " << noteSites );
-    REQUIRE( sites == 1 );
-    REQUIRE( noteSites == 1 );
+    // exists for, with or without the boolean beside it. Scan write syntax,
+    // not one exact physical spelling: reformatting the insert or moving it
+    // into a single helper must still be counted, while mere reads of the
+    // marker (for example the spatial comparator's mode check) must not.
+    const std::regex stampPattern(
+        R"((?:\binsert\s*\(\s*QStringLiteral\s*\(\s*"synthetic"\s*\)\s*,\s*true\s*\)|\[\s*QStringLiteral\s*\(\s*"synthetic"\s*\)\s*\]\s*=\s*true\b|\[\s*"synthetic"\s*\]\s*=\s*true\b))" );
+    const std::regex noteStampPattern(
+        R"((?:\binsert\s*\(\s*QStringLiteral\s*\(\s*"synthetic_note"\s*\)|\[\s*QStringLiteral\s*\(\s*"synthetic_note"\s*\)\s*\]\s*=|\[\s*"synthetic_note"\s*\]\s*=))" );
+    const auto countMatches = []( const std::string &text, const std::regex &pattern ) {
+        int count = 0;
+        const std::sregex_iterator end;
+        for ( std::sregex_iterator it( text.begin(), text.end(), pattern ); it != end; ++it )
+            ++count;
+        return count;
+    };
+    // Counting alone is still too weak: a single write moved from the demo
+    // scaffold into the live export path would keep the count at one. Pin
+    // ownership structurally — the write may occur inside the demo builder's
+    // function body and nowhere else in the dock translation unit.
+    const std::string demoSignature =
+        "void ExperimentStudioDock::applySyntheticRunMatrix()";
+    const std::size_t demoBegin = source.find( demoSignature );
+    REQUIRE( demoBegin != std::string::npos );
+    const std::string nextSignature =
+        "void ExperimentStudioDock::refreshMatrixPageControls()";
+    const std::size_t demoEnd = source.find( nextSignature, demoBegin + demoSignature.size() );
+    REQUIRE( demoEnd != std::string::npos );
+    const std::string demoBody = source.substr( demoBegin, demoEnd - demoBegin );
+    const std::string outsideDemo = source.substr( 0, demoBegin ) + source.substr( demoEnd );
+
+    const int demoSites = countMatches( demoBody, stampPattern );
+    const int outsideSites = countMatches( outsideDemo, stampPattern );
+    const int demoNoteSites = countMatches( demoBody, noteStampPattern );
+    const int outsideNoteSites = countMatches( outsideDemo, noteStampPattern );
+    INFO( "synthetic stamp sites inside/outside demo builder: " << demoSites << "/" << outsideSites );
+    INFO( "synthetic_note stamp sites inside/outside demo builder: " << demoNoteSites << "/" << outsideNoteSites );
+    REQUIRE( demoSites == 1 );
+    REQUIRE( outsideSites == 0 );
+    REQUIRE( demoNoteSites == 1 );
+    REQUIRE( outsideNoteSites == 0 );
 }
 
 TEST_CASE( "synthetic provenance survives export round-trip; live VMs never carry the marker",

@@ -72,6 +72,8 @@
 #include "qgswebview.h"
 #include "qgswmsdimensiondialog.h"
 
+// ANTIGRAVITY: local statistics/selection UI additions use these Qt widgets
+// and layout classes directly.
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -456,7 +458,11 @@ QgsVectorLayerProperties::QgsVectorLayerProperties( QgsMapCanvas *canvas, QgsMes
   // General info group (fast metadata)
   QGroupBox *generalGroup = new QGroupBox( tr( "General Information" ), mOptsPage_Statistics );
   QFormLayout *generalLayout = new QFormLayout( generalGroup );
-  generalLayout->addRow( tr( "Feature Count:" ), new QLabel( QString::number( mLayer->featureCount() ), generalGroup ) );
+  // featureCount() can trigger a full scan on some providers (e.g. GeoJSON),
+  // so honor the lazy-populated design of this page and fill it in
+  // populateStatistics() instead of the constructor
+  mFeatureCountLabel = new QLabel( tr( "Not computed yet" ), generalGroup );
+  generalLayout->addRow( tr( "Feature Count:" ), mFeatureCountLabel );
   generalLayout->addRow( tr( "Geometry Type:" ), new QLabel( QgsWkbTypes::displayString( mLayer->wkbType() ), generalGroup ) );
   generalLayout->addRow( tr( "CRS:" ), new QLabel( mLayer->crs().authid() + " — " + mLayer->crs().description(), generalGroup ) );
   const bool hasSpatialIndex = mLayer->dataProvider() && ( mLayer->dataProvider()->capabilities() & Qgis::VectorProviderCapability::CreateSpatialIndex );
@@ -794,8 +800,10 @@ void QgsVectorLayerProperties::apply()
 
   if ( mLayer->renderer() )
   {
-    QgsRendererPropertiesDialog *dlg = static_cast<QgsRendererPropertiesDialog *>( widgetStackRenderers->currentWidget() );
-    dlg->apply();
+    // qobject_cast is safe against a null or unexpected current widget,
+    // static_cast is not
+    if ( QgsRendererPropertiesDialog *dlg = qobject_cast<QgsRendererPropertiesDialog *>( widgetStackRenderers->currentWidget() ) )
+      dlg->apply();
   }
 
   //apply diagram settings
@@ -1677,6 +1685,9 @@ void QgsVectorLayerProperties::populateStatistics()
 
   mStatisticsFilled = true;
 
+  if ( mFeatureCountLabel )
+    mFeatureCountLabel->setText( QString::number( mLayer->featureCount() ) );
+
   // Populate geometry statistics
   if ( mGeomStatsGroup )
   {
@@ -1724,8 +1735,13 @@ void QgsVectorLayerProperties::populateStatistics()
       const QgsField &field = fields.at( i );
       if ( field.isNumeric() )
       {
-        const QVariant minVal = mLayer->dataProvider()->minimumValue( i );
-        const QVariant maxVal = mLayer->dataProvider()->maximumValue( i );
+        // ANTIGRAVITY: these indexes enumerate mLayer->fields(), so use the
+        // layer-level aggregate dispatch. Calling provider minimum/maximum
+        // directly returns blank values for joined, expression and edited
+        // fields whose indexes do not exist in provider storage.
+        QVariant minVal;
+        QVariant maxVal;
+        mLayer->minimumAndMaximumValue( i, minVal, maxVal );
         QFormLayout *fieldLayout = new QFormLayout();
         fieldLayout->addRow( tr( "Min:" ), new QLabel( minVal.toString(), mAttrStatsGroup ) );
         fieldLayout->addRow( tr( "Max:" ), new QLabel( maxVal.toString(), mAttrStatsGroup ) );

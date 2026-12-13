@@ -15,8 +15,8 @@ namespace sicnu::operators::schema {
  *
  * @param title       Human-readable title.
  * @param description Operator description.
- * @param params      Array of parameter schema objects.
- * @param outputs     Array of output schema objects.
+ * @param params      Object map of parameter schema objects (JSON-Schema properties).
+ * @param outputs     Object map of output schema objects.
  */
 Json::Value makeRootSchema(const std::string& title,
                            const std::string& description,

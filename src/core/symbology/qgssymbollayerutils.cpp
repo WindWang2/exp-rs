@@ -102,10 +102,10 @@ int QgsSymbolLayerUtils::decodeSldAlpha( const QString &str )
   bool ok;
   double alpha = str.toDouble( &ok );
   if ( !ok || alpha > 1 )
-    alpha = 255;
+    alpha = 1;
   else if ( alpha < 0 )
     alpha = 0;
-  return alpha * 255;
+  return static_cast< int >( alpha * 255 );
 }
 
 QString QgsSymbolLayerUtils::encodeSldFontStyle( QFont::Style style )
@@ -2130,7 +2130,8 @@ bool QgsSymbolLayerUtils::convertPolygonSymbolizerToPointMarker( QDomElement &el
       map[u"size"_s] = QString::number( 6 );
       map[u"angle"_s] = QString::number( 0 );
       map[u"offset"_s] = encodePoint( QPointF( 0, 0 ) );
-      layers.append( QgsApplication::symbolLayerRegistry()->createSymbolLayer( u"SimpleMarker"_s, map ).release() );
+      if ( std::unique_ptr< QgsSymbolLayer > layer = QgsApplication::symbolLayerRegistry()->createSymbolLayer( u"SimpleMarker"_s, map ) )
+        layers.append( layer.release() );
     }
   }
 
@@ -2310,7 +2311,8 @@ bool QgsSymbolLayerUtils::convertPolygonSymbolizerToPointMarker( QDomElement &el
           map[u"angle"_s] = QString::number( angle );
         if ( !offset.isNull() )
           map[u"offset"_s] = encodePoint( offset );
-        layers.append( QgsApplication::symbolLayerRegistry()->createSymbolLayer( u"SvgMarker"_s, map ).release() );
+        if ( std::unique_ptr< QgsSymbolLayer > layer = QgsApplication::symbolLayerRegistry()->createSymbolLayer( u"SvgMarker"_s, map ) )
+          layers.append( layer.release() );
       }
       else if ( format == "ttf"_L1 )
       {
@@ -2324,7 +2326,8 @@ bool QgsSymbolLayerUtils::convertPolygonSymbolizerToPointMarker( QDomElement &el
           map[u"angle"_s] = QString::number( angle );
         if ( !offset.isNull() )
           map[u"offset"_s] = encodePoint( offset );
-        layers.append( QgsApplication::symbolLayerRegistry()->createSymbolLayer( u"FontMarker"_s, map ).release() );
+        if ( std::unique_ptr< QgsSymbolLayer > layer = QgsApplication::symbolLayerRegistry()->createSymbolLayer( u"FontMarker"_s, map ) )
+          layers.append( layer.release() );
       }
     }
   }
@@ -3474,7 +3477,7 @@ QgsSymbolMap QgsSymbolLayerUtils::loadSymbols( QDomElement &element, const QgsRe
 
   for ( QMap<QString, QgsSymbol *>::iterator it = symbols.begin(); it != symbols.end(); ++it )
   {
-    if ( it.key()[0] != '@' )
+    if ( !it.key().startsWith( '@' ) )
       continue;
 
     // add to array (for deletion)

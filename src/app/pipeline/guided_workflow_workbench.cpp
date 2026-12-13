@@ -83,6 +83,8 @@ bool GuidedWorkflowWidget::setUnderlyingWorkflow( const sicnu::workflow::Workflo
     }
     m_workflow = def;
     rebuildCardsFromWorkflow();
+    if ( m_uiBuilt && m_viewMode == ViewMode::TopologyCanvas && m_canvas )
+        m_canvas->loadWorkflow( m_workflow );
     return true;
 }
 
@@ -147,7 +149,10 @@ void GuidedWorkflowWidget::setViewMode( ViewMode mode )
     // m_workflow before any subsequent loadWorkflow would discard them.
     if ( m_uiBuilt && m_viewMode == ViewMode::TopologyCanvas
          && mode != ViewMode::TopologyCanvas && m_canvas )
+    {
         m_workflow = m_canvas->exportWorkflow();
+        rebuildCardsFromWorkflow();
+    }
     m_viewMode = mode;
     if ( !m_uiBuilt )
         return; // headless use: state flip only, widgets built lazily

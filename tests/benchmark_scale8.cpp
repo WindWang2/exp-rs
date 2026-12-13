@@ -333,7 +333,13 @@ int main( int argc, char **argv )
 #endif
         << "\",\n";
     out << "  \"cpu_cores\": " << std::max( 1u, std::thread::hardware_concurrency() ) << ",\n";
-    out << "  \"build\": \"release\",\n";
+    out << "  \"build\": \"" <<
+#if defined( NDEBUG )
+        "release"
+#else
+        "debug"
+#endif
+        << "\",\n";
     out << "  \"tier\": \"" << ( quickTier ? "quick" : "full" ) << "\",\n";
     out << "  \"dataset_rows\": " << datasetRows << ",\n";
     out << "  \"note\": \"wall-clock evidence only — not a gate\",\n";

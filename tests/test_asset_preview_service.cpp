@@ -50,6 +50,7 @@ QString makeGradientRaster( const QString &path, int w = 64, int h = 48 )
     REQUIRE( driver != nullptr );
     GDALDataset *ds = driver->Create( path.toUtf8().constData(), w, h, 3, GDT_Byte, nullptr );
     REQUIRE( ds != nullptr );
+    REQUIRE( w <= 4096 ); // row below is a fixed 4096-byte stack buffer
     double gt[6] = { 0.0, 1.0, 0.0, static_cast<double>( h ), 0.0, -1.0 };
     ds->SetGeoTransform( gt );
     for ( int band = 1; band <= 3; ++band )
@@ -227,19 +228,22 @@ TEST_CASE( "Vector preview renders through QGIS and refuses the cap",
     REQUIRE( dir.isValid() );
     const QString csv = makePointCsv( dir.filePath( "points.csv" ) );
 
+    REQUIRE( GetGDALDriverManager()->GetDriverByName( "CSV" ) != nullptr );
     const PreviewRender render = renderVectorPreview( csv, QSize( 64, 64 ) );
-    if ( render.status == PreviewRender::Status::Ready )
+    REQUIRE( render.status == PreviewRender::Status::Ready );
+    REQUIRE_FALSE( render.image.isNull() );
+    REQUIRE( render.image.size() == QSize( 64, 64 ) );
+    int nonWhitePixels = 0;
+    for ( int y = 0; y < render.image.height(); ++y )
     {
-        REQUIRE_FALSE( render.image.isNull() );
-        REQUIRE( render.image.size() == QSize( 64, 64 ) );
+        for ( int x = 0; x < render.image.width(); ++x )
+        {
+            const QRgb pixel = render.image.pixel( x, y );
+            if ( qRed( pixel ) < 250 || qGreen( pixel ) < 250 || qBlue( pixel ) < 250 )
+                ++nonWhitePixels;
+        }
     }
-    else
-    {
-        // The CSV driver may be absent in a minimal GDAL build — a typed
-        // failure with a reason is the contract, never a crash.
-        REQUIRE( render.status == PreviewRender::Status::Failed );
-        REQUIRE_FALSE( render.error.isEmpty() );
-    }
+    CHECK( nonWhitePixels > 0 );
 
     // Cap refusal is typed Unsupported with the limit named.
     const PreviewRender capped = renderVectorPreview( csv, QSize( 64, 64 ), 10 );
@@ -352,7 +356,20 @@ TEST_CASE( "Service drops canceled requests and dead receivers", "[wb8][preview]
                                 [&]( const AssetPreviewService::Result & ) { ++deadCalls; } );
         doomed->deleteLater();
         QCoreApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
-        drainEvents();
+
+        // Do not treat "nothing happened within 300 ms" as proof of the
+        // dead-receiver gate. The worker may still be rendering in that
+        // case. Pending removal happens inside onComputed() BEFORE the
+        // receiver-liveness gate, so reaching zero proves the delivery
+        // decision was actually exercised.
+        QElapsedTimer wait;
+        wait.start();
+        while ( service.pendingRequests() != 0 && !wait.hasExpired( 5000 ) )
+        {
+            QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+            QThread::msleep( 1 );
+        }
+        REQUIRE( service.pendingRequests() == 0 );
         REQUIRE( deadCalls == 0 );
     }
 }

@@ -610,13 +610,51 @@ TEST_CASE( "AgentCopilotDockWidget clear cancels stale completion callbacks", "[
                                       Q_ARG( QJsonObject, makeToolCallEnvelope( QStringLiteral( "stub:sleepy_clear" ) ) ) ) );
   approveOperation( dock );
 
-  QTimer::singleShot( 100, &dock, [&] {
-    REQUIRE( QMetaObject::invokeMethod( &dock, "onClearClicked" ) );
-  } );
+  long taskId = -1;
+  for ( int i = 0; i < 200 && taskId < 0; ++i )
+  {
+    QCoreApplication::processEvents();
+    const auto tasks = sicnu::TaskCenter::instance().allTasks();
+    for ( const auto &info : tasks )
+    {
+      if ( info.algorithmId == QStringLiteral( "stub:sleepy_clear" ) && info.taskId > taskId )
+        taskId = info.taskId;
+    }
+    if ( taskId < 0 )
+      std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  }
+  REQUIRE( taskId > 0 );
 
-  QEventLoop loop;
-  QTimer::singleShot( 1200, &loop, &QEventLoop::quit );
-  loop.exec();
+  REQUIRE( QMetaObject::invokeMethod( &dock, "onClearClicked" ) );
+
+  sicnu::AlgorithmTaskInfo finalInfo;
+  for ( int i = 0; i < 200; ++i )
+  {
+    finalInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
+    if ( sicnu::isTerminalStatus( finalInfo.status ) )
+      break;
+    QCoreApplication::processEvents();
+    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  }
+  CHECK( finalInfo.status == sicnu::TaskStatus::Canceled );
+
+  QElapsedTimer idleDeadline;
+  idleDeadline.start();
+  while ( dock.isRunActive() && idleDeadline.elapsed() < 5000 )
+  {
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  }
+  REQUIRE_FALSE( dock.isRunActive() );
+  QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+  // The cards removed above are deleted through deleteLater(); bare
+  // processEvents() iterations do not flush DeferredDelete here, so the
+  // assertions below would measure event-loop luck instead of the clear
+  // contract. Flush deletions explicitly before counting children.
+  QCoreApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
+  CHECK( dock.findChildren<QWidget *>( QStringLiteral( "toolCallCard" ) ).isEmpty() );
+  CHECK( dock.findChild<QPushButton *>( QStringLiteral( "agentShowResult" ) ) == nullptr );
+  CHECK( dataMgr.assets().isEmpty() );
 }
 
 TEST_CASE( "Copilot tool follow-ups preserve the OpenAI wire contract across reasoning rounds",
@@ -1077,16 +1115,16 @@ TEST_CASE( "AgentCopilotDockWidget inspector state reflects run lifecycle", "[ag
   approveOperation( dock );
 
   // Eventually the inspector should report a terminal stage.
-  bool terminal = false;
+  QString finalSummary;
   REQUIRE( sicnu_test::waitUntil(
     [&]() {
       QCoreApplication::processEvents();
-      const QString summary = dock.runInspectorSummary();
-      terminal = summary.contains( QStringLiteral( "stage=Completed" ) ) || summary.contains( QStringLiteral( "stage=Failed" ) );
-      return terminal;
+      finalSummary = dock.runInspectorSummary();
+      return finalSummary.contains( QStringLiteral( "stage=Completed" ) );
     },
-    10000, [] { return "run inspector reports a terminal stage"; } ) );
-  CHECK( terminal );
+    10000, [] { return "run inspector reports Completed"; } ) );
+  INFO( "inspector: " << finalSummary.toStdString() );
+  CHECK_FALSE( finalSummary.contains( QStringLiteral( "error=" ) ) );
 }
 
 // #1395 (agent-harness-r4 review #10): LlmStreamingClient reports every

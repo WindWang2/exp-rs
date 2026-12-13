@@ -39,6 +39,7 @@
 #include <QDomElement>
 #include <QPolygonF>
 #include <QString>
+#include <QMutex>
 #include <QThread>
 
 using namespace Qt::StringLiterals;
@@ -651,6 +652,9 @@ void QgsFeatureRenderer::convertSymbolRotation( QgsSymbol *symbol, const QString
 
 void QgsFeatureRenderer::initPropertyDefinitions()
 {
+  static QMutex mutex;
+  const QMutexLocker locker( &mutex );
+
   if ( !sPropertyDefinitions.isEmpty() )
     return;
 

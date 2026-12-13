@@ -23,10 +23,14 @@
 #include "agent/harness/capability_knowledge.h"
 #include "agent/harness/harness_error.h"
 #include "agent/harness/harness_verification.h"
+#include "agent/harness/intent_vocabulary.h"
+#include "agent/harness/plan_tools.h"
 #include "agent/spatial_tools/spatial_tool.h"
 #include "agent/harness/recipe_catalog.h"
 #include "agent/harness/scientific_preflight.h"
 #include "agent/contracts/spatial_contracts.h"
+
+#include "workflow/workflow_run.h"
 
 #include <operators/framework/rs_operator.h>
 #include <operators/framework/rs_operator_registry.h>
@@ -48,8 +52,11 @@ using sicnu::operators::RSOperatorRegistry;
 
 namespace {
 
-/// The closed intent vocabulary of agent_plan.cpp, pinned here so adding an
-/// intent without capability-knowledge coverage fails this suite.
+/// Pinned mirror of the closed intent vocabulary (intent_vocabulary.h). The
+/// coverage loops below iterate the LIVE vocabulary — a newly added intent
+/// without capability knowledge fails this suite immediately — while the
+/// mirror equality pin guards the opposite drift direction (an intent
+/// silently dropped or re-spelled in the production list).
 const std::vector<std::string> kAllIntents = {
   "ndvi", "change", "sar_change", "classify", "phenology",
   "evi", "savi", "ndre", "ndwi", "mndwi", "ndsi", "nbr", "dnbr", "ndbi", "bsi",
@@ -57,6 +64,15 @@ const std::vector<std::string> kAllIntents = {
   "temporal", "terrain", "accuracy", "qa", "preprocess", "inference",
   "zonal",
 };
+
+/// The live closed intent vocabulary as a vector of strings.
+std::vector<std::string> liveIntentVocabulary()
+{
+  std::vector<std::string> out;
+  for ( const char *intent : sicnu::agent::harness::kIntentVocabulary )
+    out.emplace_back( intent );
+  return out;
+}
 
 } // namespace
 
@@ -300,8 +316,36 @@ TEST_CASE( "every plan intent is served by at least one capability entry",
   knowledge.setDirectory( std::string( CMAKE_SOURCE_DIR ) + "/data/agent/capabilities" );
   knowledge.reload();
 
+  // The coverage floor iterates the LIVE vocabulary: adding an intent to
+  // intent_vocabulary.h without serving capability knowledge turns this
+  // suite red the same day, with no hand-copied list update needed.
+  const std::vector<std::string> liveVocabulary = liveIntentVocabulary();
+
+  // Drift guard in the opposite direction: the pinned mirror must neither
+  // lose nor gain entries against the production vocabulary (set equality —
+  // order is pinned separately by the mirrors that reference it).
+  {
+    const std::set<std::string> pinned( kAllIntents.begin(), kAllIntents.end() );
+    const std::set<std::string> live( liveVocabulary.begin(), liveVocabulary.end() );
+    INFO( "pinned-minus-live: " << [&] {
+      std::string joined;
+      for ( const std::string &intent : pinned )
+        if ( !live.count( intent ) )
+          joined += intent + "; ";
+      return joined;
+    }() );
+    INFO( "live-minus-pinned: " << [&] {
+      std::string joined;
+      for ( const std::string &intent : live )
+        if ( !pinned.count( intent ) )
+          joined += intent + "; ";
+      return joined;
+    }() );
+    REQUIRE( pinned == live );
+  }
+
   std::vector<std::string> unserved;
-  for ( const std::string &intent : kAllIntents )
+  for ( const std::string &intent : liveVocabulary )
   {
     if ( knowledge.operatorsForIntent( intent ).empty() )
       unserved.push_back( intent );
@@ -497,7 +541,7 @@ TEST_CASE( "intent requirements agree with the capability knowledge layer",
     "ndvi", "evi", "savi", "ndre", "ndwi", "mndwi", "ndsi", "nbr", "dnbr", "ndbi", "bsi",
   };
 
-  for ( const std::string &intent : kAllIntents )
+  for ( const std::string &intent : liveIntentVocabulary() )
   {
     INFO( "intent: " << intent );
     REQUIRE( isKnownIntent( intent ) );
@@ -585,18 +629,13 @@ TEST_CASE( "intent requirements agree with the capability knowledge layer",
 TEST_CASE( "knowledge-driven uncertainty expectation stays warning-class",
            "[harness][capability][regression]" )
 {
-  using sicnu::agent::harness::VerificationExpectations;
-  using sicnu::agent::harness::verifyArtifact;
-  using sicnu::agent::harness::Verdict;
-
   CapabilityKnowledge &knowledge = CapabilityKnowledge::instance();
   knowledge.setDirectory( std::string( CMAKE_SOURCE_DIR ) + "/data/agent/capabilities" );
   knowledge.reload(); // loaded BEFORE derivation — order must not matter
 
-  // Derive expectations for a change plan through the production path
-  // (plan_tools::deriveExpectations is file-local; exercise the contract via
-  // harness:run_status's building block: knowledge checks -> expectations ->
-  // verifyArtifact on an output WITHOUT an uncertainty sidecar).
+  // The plan feeds harness:run_status's document builder below, whose
+  // file-local deriveExpectations performs the knowledge -> expectations
+  // derivation this regression pin exists to cover.
   Json::Value plan;
   plan["intent"] = "change";
   // Harness 8.0: plans must carry steps to be readable (the 7.0 form of this
@@ -612,7 +651,10 @@ TEST_CASE( "knowledge-driven uncertainty expectation stays warning-class",
   sicnu::agent::harness::HarnessError error;
   REQUIRE( sicnu::agent::harness::readAgentPlan( plan, parsed, error ) );
 
-  // Reproduce the derivation the run path uses by querying the same layer.
+  // Premise check (not the wiring under test): the knowledge layer must
+  // actually declare the uncertainty check for change-serving operators,
+  // so a red below means "the derivation wiring broke", not "the knowledge
+  // entry lost its declaration".
   bool wantsUncertainty = false;
   for ( const std::string &operatorId :
         CapabilityKnowledge::instance().operatorsForIntent( "change" ) )
@@ -653,25 +695,48 @@ TEST_CASE( "knowledge-driven uncertainty expectation stays warning-class",
       ds->GetRasterBand( 1 )->RasterIO( GF_Write, 0, y, 4, 1, row, 4, 1, GDT_Float32, 0, 0 );
     GDALClose( ds );
   }
-  VerificationExpectations expectations;
-  expectations.requireUncertainty = true; // what the knowledge layer demands
-  const auto artifact = verifyArtifact( out, expectations );
-  INFO( "checks: " << [&] {
-    std::string joined;
-    for ( const auto &check : artifact.checks )
-      joined += check.check + ( check.passed ? "=pass " : "=FAIL ");
-    return joined;
-  }() );
-  REQUIRE( artifact.verdict == Verdict::PassWithWarnings );
+  // Exercise the REAL run-path wiring instead of a hand-built expectation:
+  // harness:run_status's document builder derives expectations through
+  // plan_tools::deriveExpectations — knowledge checks -> requireUncertainty ->
+  // verifyArtifact — so a regression in that derivation turns this test red
+  // even though the test itself never touches VerificationExpectations.
+  auto run = std::make_shared<sicnu::workflow::WorkflowRun>();
+  REQUIRE( run->setRunId( "run-cap-drift-uncertainty" ) );
+  sicnu::workflow::StepPlan step;
+  step.stepId = "diff";
+  step.operatorId = "rs:change_difference";
+  step.status = "Completed";
+  step.outputLayerPath = out;
+  run->setStepPlans( { step } );
+  run->forceSetState( sicnu::workflow::WorkflowRunState::Completed );
+
+  // persistEvidence=false: strictly read-only observation; no sidecars are
+  // written, so the uncertainty check faces a genuinely sidecar-less raster.
+  const Json::Value doc =
+    sicnu::agent::harness::runResultDocument( run, &parsed, false );
+  INFO( "run document: " << doc.toStyledString() );
+
+  // Link 1 (knowledge -> expectations): the derivation must have translated
+  // the family contract's "uncertainty" check into a hard expectation, and
+  // the run document echoes the derived expectations verbatim.
+  REQUIRE( doc["verification"]["expectations"]["require_uncertainty"].asBool() );
+
+  // Link 2 (expectations -> verdict): the missing sidecar degrades the run
+  // to PASS_WITH_WARNINGS — never FAIL and never a silent pass.
+  REQUIRE( doc["verification"]["verdict"].asString() == "PASS_WITH_WARNINGS" );
+  REQUIRE( doc["status"].asString() == "completed" );
+
+  // Non-vacuous: the warning-class uncertainty check itself must be present
+  // on the artifact, failed, and never error-class.
   bool foundUncertaintyCheck = false;
-  for ( const auto &check : artifact.checks )
-    if ( check.check == "uncertainty_present" )
-    {
-      foundUncertaintyCheck = true;
-      REQUIRE_FALSE( check.passed );
-      REQUIRE( check.severity == "warning" ); // advisory, never error-class
-    }
-  // Non-vacuous: the check must actually have been emitted (review P3).
+  for ( const Json::Value &artifact : doc["verification"]["artifacts"] )
+    for ( const Json::Value &check : artifact["checks"] )
+      if ( check["check"].asString() == "uncertainty_present" )
+      {
+        foundUncertaintyCheck = true;
+        REQUIRE_FALSE( check["passed"].asBool() );
+        REQUIRE( check["severity"].asString() == "warning" ); // advisory, never error-class
+      }
   REQUIRE( foundUncertaintyCheck );
 }
 

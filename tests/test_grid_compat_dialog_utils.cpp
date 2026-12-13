@@ -120,6 +120,7 @@ TEST_CASE( "ResolutionWidget mode selection and preflight validation", "[resolut
   SECTION( "Fixed resolution mode validation" )
   {
     widget.setMode( ResolutionWidget::Mode::FixedResolution );
+    CHECK( widget.mode() == ResolutionWidget::Mode::FixedResolution );
     widget.setTargetResolution( 30.0 );
     CHECK( widget.targetResolutionX() == 30.0 );
     CHECK( widget.targetResolutionY() == 30.0 );
@@ -130,10 +131,20 @@ TEST_CASE( "ResolutionWidget mode selection and preflight validation", "[resolut
   SECTION( "Scale factor mode validation" )
   {
     widget.setMode( ResolutionWidget::Mode::ScaleFactor );
+    CHECK( widget.mode() == ResolutionWidget::Mode::ScaleFactor );
     widget.setScaleFactor( 0.5 );
     CHECK( widget.scaleFactor() == 0.5 );
     QString err;
     CHECK( widget.isValid( &err ) );
+  }
+
+  SECTION( "Reference layer mode rejects an empty selection" )
+  {
+    widget.setMode( ResolutionWidget::Mode::ReferenceLayer );
+    CHECK( widget.mode() == ResolutionWidget::Mode::ReferenceLayer );
+    QString err;
+    CHECK_FALSE( widget.isValid( &err ) );
+    CHECK_FALSE( err.isEmpty() );
   }
 }
 

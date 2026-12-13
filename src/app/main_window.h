@@ -825,6 +825,11 @@ private:
     // and the one-editor-per-asset contract is inert (the second view then
     // "acquires" successfully and commits always fail with no_edit_lease).
     std::map<QString, sicnu::data::AssetLease> m_editLeases;
+    // Prior read-only flags of sibling Display Layers, keyed first by Asset
+    // id and then by QGIS layer id. Only layers this lease actually changed
+    // are restored when the lease ends; a layer already read-only before the
+    // session stays read-only.
+    std::map<QString, std::map<QString, bool>> m_editLeasePriorReadOnly;
 
     // F-05/F-06 (ui-backend-state-parity-r4): session epoch for the async
     // landing policy. Bumped at every story boundary (open/new project,

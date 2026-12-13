@@ -36,6 +36,9 @@ QList<QgsSourceSelectProvider *> QgsSourceSelectProviderRegistry::providers()
 
 void QgsSourceSelectProviderRegistry::addProvider( QgsSourceSelectProvider *provider )
 {
+  if ( !provider )
+    return;
+
   mProviders.append( provider );
   std::sort( mProviders.begin(), mProviders.end(), []( const QgsSourceSelectProvider *first, const QgsSourceSelectProvider *second ) -> bool { return first->ordering() < second->ordering(); } );
 

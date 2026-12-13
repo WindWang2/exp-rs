@@ -251,6 +251,9 @@ Json::Value RsSarTemporalStatsOperator::run( const Json::Value &params, RSOperat
                 "Scenes declare mixed SICNU_SAR_DOMAIN values - pass inputDomain "
                 "explicitly only when the mixed declarations are wrong" );
         inputIsDb = anyDeclared && allDb;
+        if ( !anyDeclared )
+            context.logWarning( "No declared SICNU_SAR_DOMAIN on the input scenes and no explicit "
+                                "inputDomain parameter; assuming linear power." );
     }
 
     // Per-scene declared sentinels (compared in float space, #444): a
@@ -288,12 +291,17 @@ Json::Value RsSarTemporalStatsOperator::run( const Json::Value &params, RSOperat
 
     const int totalTiles = stream.tileCount();
     int tileIndex = 0;
-    const bool ok = stream.forEach( [&]( const GdalBlockStream::Tile &tile, const float * ) {
+    const bool ok = stream.forEach( [&]( const GdalBlockStream::Tile &tile, const float *firstTile ) {
         context.throwIfCancelled();
         const size_t tileN = static_cast<size_t>( tile.width ) * tile.height;
         for ( size_t s = 0; s < nScenes; ++s )
         {
             tiles[s].resize( tileN );
+            if ( s == 0 )
+            {
+                std::copy_n( firstTile, tileN, tiles[s].begin() );
+                continue;
+            }
             if ( !scenes[s]->readBandWindow( band, tile.xOffset, tile.yOffset,
                                              tile.width, tile.height, tiles[s].data() ) )
                 return false;
@@ -322,7 +330,7 @@ Json::Value RsSarTemporalStatsOperator::run( const Json::Value &params, RSOperat
             for ( int b = 0; b < kProductBands; ++b )
             {
                 float value = kNaN;
-                if ( b == 10 )
+                if ( b == kProductBands - 1 )
                     value = static_cast<float>( stats.validCount );
                 else if ( enough )
                 {
@@ -399,15 +407,20 @@ Json::Value RsSarTemporalStatsOperator::run( const Json::Value &params, RSOperat
     {
         std::vector<QString> dateStrings( nScenes );
         bool explicitDates = false;
-        if ( params.isMember( "dates" ) && params["dates"].isArray()
-             && params["dates"].size() == static_cast<Json::ArrayIndex>( nScenes ) )
+        if ( params.isMember( "dates" ) )
         {
+            if ( !params["dates"].isArray()
+                 || params["dates"].size() != static_cast<Json::ArrayIndex>( nScenes ) )
+                throw RSOperatorError( ErrorCode::InvalidParameter,
+                                       "dates must be an array with one entry per scene" );
             for ( Json::ArrayIndex i = 0; i < params["dates"].size(); ++i )
-                if ( params["dates"][i].isString() )
-                {
-                    dateStrings[i] = QString::fromStdString( params["dates"][i].asString() );
-                    explicitDates = true;
-                }
+            {
+                if ( !params["dates"][i].isString() )
+                    throw RSOperatorError( ErrorCode::InvalidParameter,
+                                           "dates entries must be strings" );
+                dateStrings[i] = QString::fromStdString( params["dates"][i].asString() );
+                explicitDates = true;
+            }
         }
         bool allResolved = true;
         std::vector<double> epoch( nScenes, 0.0 );

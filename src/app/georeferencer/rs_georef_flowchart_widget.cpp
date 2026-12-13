@@ -270,7 +270,7 @@ void RsGeorefFlowchartWidget::bindSession( RsGeoreferencingSession *session )
            this, [this]( long, bool success, const QString &, const QString &outPath ) {
              if ( success && !outPath.isEmpty() )
              {
-               setOutputInfo( outPath, true );
+               setOutputInfo( outPath, false );
              }
              refreshState();
            } );
@@ -292,6 +292,9 @@ void RsGeorefFlowchartWidget::setSourceRasterInfo( const QString &sourcePath, in
                                                    int height, int bands )
 {
   m_hasSource = !sourcePath.isEmpty();
+  m_hasOutput = false;
+  m_outputLoaded = false;
+  m_verifyText = tr( "No results loaded" );
   if ( m_hasSource )
   {
     QFileInfo fi( sourcePath );
@@ -357,10 +360,15 @@ void RsGeorefFlowchartWidget::setWarpConfigInfo( const QString &destCrs, const Q
   if ( pixelSize > 0.0 )
     parts.append( QStringLiteral( "%1 m" ).arg( pixelSize ) );
 
-  if ( !parts.isEmpty() )
-    m_warpConfigText = parts.join( QStringLiteral( " / " ) );
-  else
-    m_warpConfigText = tr( "Parameters not configured" );
+  const QString newText = !parts.isEmpty() ? parts.join( QStringLiteral( " / " ) )
+                                           : tr( "Parameters not configured" );
+  if ( newText != m_warpConfigText )
+  {
+    m_hasOutput = false;
+    m_outputLoaded = false;
+    m_verifyText = tr( "No results loaded" );
+  }
+  m_warpConfigText = newText;
   refreshState();
 }
 
@@ -378,6 +386,7 @@ void RsGeorefFlowchartWidget::setWarpExecutionInfo( bool isRunning, const QStrin
 void RsGeorefFlowchartWidget::setOutputInfo( const QString &outputPath, bool isLoaded )
 {
   m_hasOutput = !outputPath.isEmpty();
+  m_outputLoaded = m_hasOutput && isLoaded;
   if ( m_hasOutput )
   {
     QFileInfo fi( outputPath );
@@ -477,10 +486,21 @@ void RsGeorefFlowchartWidget::refreshState()
   const int idx6 = static_cast<int>( FlowStep::VerifyResult );
   if ( idx6 < m_cards.size() )
   {
-    m_cards[idx6].isComplete = m_hasOutput;
+    m_cards[idx6].isComplete = m_outputLoaded;
     m_cards[idx6].metricLabel->setText( m_verifyText );
     updateCardStyle( m_cards[idx6] );
   }
+
+  FlowStep inferred = FlowStep::VerifyResult;
+  if ( !m_hasSource )
+    inferred = FlowStep::LoadSource;
+  else if ( totalGcps == 0 )
+    inferred = FlowStep::CollectGcps;
+  else if ( !fitReady )
+    inferred = FlowStep::CheckResiduals;
+  else if ( !m_hasOutput )
+    inferred = FlowStep::ExecuteWarp;
+  setActiveStep( inferred );
 
   updateOverallProgress();
 }

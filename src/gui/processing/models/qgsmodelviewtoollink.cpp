@@ -334,4 +334,4 @@ void QgsModelViewToolLink::setFromSocket( QgsModelDesignerSocketGraphicItem *soc
       break;
     }
   }
-};
+}

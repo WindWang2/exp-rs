@@ -80,7 +80,7 @@ void QgsTessellator::addExtrusionWallQuad( const QVector3D &pt1, const QVector3D
   }
   else
   {
-    // consider y and z as the texture coowallsTextureRotationrdinates
+    // consider y and z as the texture coordinates
     u0 = -pt1.y();
     v0 = pt1.z() + height;
 

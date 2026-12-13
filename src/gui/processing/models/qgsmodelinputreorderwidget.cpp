@@ -60,11 +60,18 @@ QgsModelInputReorderWidget::QgsModelInputReorderWidget( QWidget *parent )
 void QgsModelInputReorderWidget::setModel( QgsProcessingModelAlgorithm *model )
 {
   mModel = model;
-  mParameters = mModel->orderedParameters();
   mItemModel->clear();
+  if ( !mModel )
+  {
+    mParameters.clear();
+    return;
+  }
+
+  mParameters = mModel->orderedParameters();
   for ( const QgsProcessingModelParameter &param : std::as_const( mParameters ) )
   {
-    QStandardItem *item = new QStandardItem( mModel->parameterDefinition( param.parameterName() )->description() );
+    const QgsProcessingParameterDefinition *definition = mModel->parameterDefinition( param.parameterName() );
+    QStandardItem *item = new QStandardItem( definition ? definition->description() : param.description() );
     item->setData( param.parameterName() );
     item->setFlags( Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled );
     mItemModel->appendRow( item );

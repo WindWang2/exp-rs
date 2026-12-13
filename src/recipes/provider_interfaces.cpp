@@ -93,14 +93,16 @@ void collectIds( const fs::path &dir, std::vector<std::string> &ids )
   std::error_code ec;
   if ( dir.empty() || !fs::is_directory( dir, ec ) )
     return;
-  for ( const auto &entry : fs::directory_iterator( dir, ec ) )
+  // Error-code walk (#1463): range-for only catches construction failures;
+  // an increment/type-probe error would escape the scan as filesystem_error.
+  // Per-file failure degrades to a skipped sidecar, never aborts the scan.
+  for ( fs::directory_iterator it( dir, ec ), end; !ec && it != end; it.increment( ec ) )
   {
-    if ( ec )
-      return;
-    if ( !entry.is_regular_file() || entry.path().extension() != ".json" )
+    std::error_code entryEc;
+    if ( !it->is_regular_file( entryEc ) || entryEc || it->path().extension() != ".json" )
       continue;
     std::string text;
-    if ( readCapped( entry.path(), kMaxSidecarBytes, text ) != CappedRead::Ok )
+    if ( readCapped( it->path(), kMaxSidecarBytes, text ) != CappedRead::Ok )
       continue;
 
     Json::Value doc;

@@ -194,7 +194,6 @@ QgsTextDocument QgsTextDocument::fromHtml( const QStringList &lines )
                 {
                   // Apply overrides from previous fragment
                   newFormat.overrideWith( *previousFormat );
-                  splitFragment.setCharacterFormat( newFormat );
                 }
                 splitFragment.setCharacterFormat( newFormat );
 

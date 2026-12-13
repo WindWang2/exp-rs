@@ -12,7 +12,7 @@ operators are inert metadata (import-safe).
 from __future__ import annotations
 
 import functools
-import sys
+import inspect
 from typing import Any, Callable, Dict, List, Optional
 
 OPERATORS: Dict[str, Dict[str, Any]] = {}
@@ -80,6 +80,12 @@ def operator(
             # operators under whichever plugin published last).
             "module": func.__module__,
         }
+        existing = OPERATORS.get(id)
+        if existing is not None and existing.get("module") != declaration["module"]:
+            raise ValueError(
+                f"operator id '{id}' is already declared by module "
+                f"{existing.get('module')!r}; refusing cross-module overwrite"
+            )
         OPERATORS[id] = {**declaration, "function": func}
 
         @functools.wraps(func)
@@ -114,8 +120,9 @@ def publish_to_iface(iface: Any, group_suffix: str = "", module: Optional[str] =
     if module is None:
         # Default to the immediate caller's module: publish_to_iface sits in
         # this SDK module, so frame 1 is the plugin calling it.
-        frame = sys._getframe(1)
-        module = frame.f_globals.get("__name__")
+        frame = inspect.currentframe()
+        caller = frame.f_back if frame is not None else None
+        module = caller.f_globals.get("__name__") if caller is not None else None
     module_prefix = module + "." if module else ""
     published = 0
     for operator_id, declaration in OPERATORS.items():

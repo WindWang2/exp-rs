@@ -447,12 +447,49 @@ void writeJournalFile( const std::string &journalPath, const std::string &mainTa
                     "atomic fs journal write did not complete (stream error): " + journalPath );
 
   fsyncFile( journalPath );
+  // The journal's directory entry must survive the same crash as the file
+  // contents; otherwise a power loss can leave the rollback record absent
+  // even though its bytes were fsynced. Best-effort like publish renames:
+  // filesystems that refuse directory fsync still keep the file-content
+  // correctness gate above.
+  sicnu::portable::syncDirectoryBestEffortUtf8( journalPath );
 }
 
 bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
 {
   try
   {
+    // A journal is a handful of path records; anything remotely large is
+    // hostile or unrelated data. Refuse it before allocation instead of
+    // reading an unbounded .blk-like blob into memory — and KEEP it for
+    // operator inspection because it may be the only rollback evidence.
+    constexpr std::uintmax_t kMaxJournalBytes = 4ull * 1024 * 1024;
+    std::error_code sizeEc;
+    const std::uintmax_t journalBytes =
+      fs::file_size( sicnu::portable::nativeFilePathFromUtf8( journalPath ), sizeEc );
+    if ( sizeEc )
+    {
+      // A concurrent recovery may have consumed the journal after the
+      // existence probe: that is still the historical quiet miss. Any other
+      // stat failure is loud and preserves the rollback evidence.
+      std::error_code existsEc;
+      if ( !fs::exists( sicnu::portable::nativeFilePathFromUtf8( journalPath ), existsEc ) )
+        return false;
+      Json::Value details;
+      details["journal"] = journalPath;
+      throw GeoError( ErrorCode::IoError,
+                      "atomic fs journal is unreadable; journal kept for manual recovery", details );
+    }
+    if ( journalBytes > kMaxJournalBytes )
+    {
+      Json::Value details;
+      details["journal"] = journalPath;
+      details["size_bytes"] = static_cast<Json::UInt64>( journalBytes );
+      details["max_bytes"] = static_cast<Json::UInt64>( kMaxJournalBytes );
+      throw GeoError( ErrorCode::IoError,
+                      "atomic fs journal exceeds the recovery size bound; journal kept",
+                      details );
+    }
     std::ifstream file( sicnu::portable::nativeFilePathFromUtf8( journalPath ), std::ios::binary );
     if ( !file )
       return false;
@@ -581,10 +618,19 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
     removeFileQuiet( journalPath );
     return true;
   }
-  catch ( const std::exception & )
+  catch ( const GeoError & )
   {
-    removeFileQuiet( journalPath );
-    return false;
+    throw;
+  }
+  catch ( const std::exception &error )
+  {
+    // A recovery exception must never destroy the rollback record it was
+    // trying to interpret. Keep the journal and make the failure loud.
+    Json::Value details;
+    details["journal"] = journalPath;
+    details["error"] = error.what();
+    throw GeoError( ErrorCode::IoError,
+                    "atomic fs journal recovery failed; journal kept for manual recovery", details );
   }
 }
 

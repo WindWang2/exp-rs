@@ -139,10 +139,10 @@ void QgsSymbolLevelsWidget::apply()
   for ( const QgsLegendSymbolItem &legendSymbol : std::as_const( mLegendSymbols ) )
   {
     QgsSymbol *sym = legendSymbol.symbol();
-    for ( int layer = 0; layer < sym->symbolLayerCount(); layer++ )
-    {
-      mRenderer->setLegendSymbolItem( legendSymbol.ruleKey(), sym->clone() );
-    }
+    // the cloned symbol does not depend on the symbol layer index -- setting
+    // it once per legend symbol is enough (the loop was a copy-paste remnant
+    // which also skipped zero-layer symbols entirely)
+    mRenderer->setLegendSymbolItem( legendSymbol.ruleKey(), sym->clone() );
   }
 
   mRenderer->setUsingSymbolLevels( usingLevels() );

@@ -43,6 +43,7 @@ void QgsSelectiveMaskingSourceSet::setSources( const QVector<QgsSelectiveMaskSou
 void QgsSelectiveMaskingSourceSet::append( const QgsSelectiveMaskSource &source )
 {
   mSources.append( source );
+  mIsValid = true;
 }
 
 QDomElement QgsSelectiveMaskingSourceSet::writeXml( QDomDocument &document, const QgsReadWriteContext & ) const

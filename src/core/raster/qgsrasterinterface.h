@@ -32,6 +32,7 @@
 
 #include <QCoreApplication>
 #include <QImage>
+#include <QMutex>
 #include <QString>
 
 using namespace Qt::StringLiterals;
@@ -525,6 +526,9 @@ class CORE_EXPORT QgsRasterInterface
   protected:
     // QgsRasterInterface used as input
     QgsRasterInterface *mInput = nullptr;
+
+    //! Mutex protecting the cached statistics list.
+    mutable QMutex mStatisticsMutex;
 
     //! \brief List  of cached statistics, all bands mixed
     QList<QgsRasterBandStats> mStatistics;

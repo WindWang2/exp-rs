@@ -37,9 +37,11 @@ class QGIS_ANALYSIS_EXPORT RsSimpleSegmenter
                                  const std::function<bool()> &isCanceled = {},
                                  const std::function<void(float)> &onProgress = {} );
 
-    /// Segment a multi-band image by first computing a scalar
-    /// (mean of selected bands) then running single-band segmentation.
-    /// Progress covers the whole call (mean + single-band, scaled to [0, 1]).
+    /// Segment a multi-band image by quantizing each band independently and
+    /// merging the per-band bins into one collision-free canonical
+    /// combination id per pixel (equal ids <=> equal bin in every band),
+    /// then running connected-component labeling on the composite.
+    /// Progress covers the whole call (scaled to [0, 1]).
     static RsSegmentMap segmentMultiBand( const float *const *bandData,
                                           int nBands, int width, int height,
                                           float nodata, const Params &params,

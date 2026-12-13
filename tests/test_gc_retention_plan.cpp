@@ -181,8 +181,12 @@ TEST_CASE( "governance cleanup: dry-run equals execution and reachability is "
     CHECK( store.assetById( QStringLiteral( "raw" ) ).has_value() );
     CHECK( store.assetById( QStringLiteral( "inter" ) ).has_value() );
     CHECK( store.assetById( QStringLiteral( "final" ) ).has_value() );
-    CHECK( store.datasetById( dataset.id.toString() )->memberAssetIds.size() == 1 );
-    CHECK( store.runById( QStringLiteral( "fixture-run" ) )->outputAssetIds.size() == 1 );
+    const auto datasetRecord = store.datasetById( dataset.id.toString() );
+    REQUIRE( datasetRecord.has_value() );
+    CHECK( datasetRecord->memberAssetIds.size() == 1 );
+    const auto runRecord = store.runById( QStringLiteral( "fixture-run" ) );
+    REQUIRE( runRecord.has_value() );
+    CHECK( runRecord->outputAssetIds.size() == 1 );
     service.closeStore();
 }
 

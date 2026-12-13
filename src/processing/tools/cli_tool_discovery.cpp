@@ -185,12 +185,19 @@ QSet<QString> handcraftedOtbApplicationNames()
         QStringLiteral( "ImageClassifier" ),
         QStringLiteral( "KMeansClassification" ),
         QStringLiteral( "LocalStatisticExtraction" ),
-        QStringLiteral( "LSMS" ),
+        // These are the OTB application names as the otbcli_* executables are
+        // actually called: the handcrafted wrappers are OtbLsmsAlgorithm
+        // (applicationName LSMSSegmentation) and OtbPixelInfoAlgorithm
+        // (applicationName PixelValue). The former entries "LSMS"/"PixelInfo"
+        // matched no executable, so otbcli_LSMSSegmentation/otbcli_PixelValue
+        // were auto-discovered and registered a second time alongside the
+        // handcrafted algorithms.
+        QStringLiteral( "LSMSSegmentation" ),
         QStringLiteral( "MeanShiftSmoothing" ),
         QStringLiteral( "MultiResolutionPyramid" ),
         QStringLiteral( "MultivariateAlterationDetector" ),
         QStringLiteral( "OrthoRectification" ),
-        QStringLiteral( "PixelInfo" ),
+        QStringLiteral( "PixelValue" ),
         QStringLiteral( "RadiometricIndices" ),
         QStringLiteral( "ReadImageInfo" ),
         QStringLiteral( "Rescale" ),
@@ -247,7 +254,10 @@ QStringList discoverOtbApplicationNames()
     const QSet<QString> customCommands = customToolCommands();
     for ( const QString &fileName : uniqueSorted( found ) )
     {
-        const QRegularExpressionMatch match = pattern.match( fileName );
+        QString normalizedFileName = fileName;
+        if ( normalizedFileName.endsWith( QStringLiteral( ".exe" ), Qt::CaseInsensitive ) )
+            normalizedFileName.chop( 4 );
+        const QRegularExpressionMatch match = pattern.match( normalizedFileName );
         if ( !match.hasMatch() )
             continue;
 
@@ -284,6 +294,8 @@ QStringList discoverGdalToolNames()
         QString baseName = toolName;
         if ( baseName.endsWith( QStringLiteral( ".py" ), Qt::CaseInsensitive ) )
             baseName.chop( 3 );
+        if ( baseName.endsWith( QStringLiteral( ".exe" ), Qt::CaseInsensitive ) )
+            baseName.chop( 4 );
 
         if ( isExcludedGdalTool( toolName ) || isExcludedGdalTool( baseName )
              || skip.contains( toolName ) || skip.contains( baseName ) )

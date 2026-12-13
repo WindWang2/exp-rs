@@ -7,6 +7,8 @@
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QImage>
+#include <QPixmap>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
@@ -22,8 +24,14 @@
 #include "widgets/rs_empty_state_widget.h"
 #include "dialogs/preferences_dialog.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "support/qsettings_redirect.h"
 
 namespace {
+
+// Binary-wide process-isolated QSettings root. The preferences stress case
+// deliberately clears settings; without this redirect that clear would erase
+// the developer's real user config and parallel case processes would share it.
+exprs_test::QSettingsUserRootRedirect settingsRedirect;
 
 void initTestEnv()
 {
@@ -262,6 +270,27 @@ TEST_CASE( "Empirical: RsToolbarFlowHost separator line rendering in dark and li
     CHECK_FALSE( darkPixmap.isNull() );
     CHECK( darkPixmap.width() == host.width() );
     CHECK( darkPixmap.height() == host.height() );
+
+    // The separator is visual behavior, not merely a non-crashing render:
+    // scan the row boundary for the exact QPalette::Mid ink in each mode.
+    // Child chips cover most of the boundary, but the host margins/spacing
+    // expose enough pixels for this oracle.
+    const auto separatorHitCount = [ &host ]( const QPixmap &pixmap, const QColor &ink ) {
+        const QImage image = pixmap.toImage().convertToFormat( QImage::Format_ARGB32 );
+        const int y = host.height() / 2; // two equal rows; paintEvent draws at rowHeight()
+        int hits = 0;
+        for ( int x = 0; x < image.width(); ++x )
+            if ( image.pixelColor( x, y ) == ink )
+                ++hits;
+        return hits;
+    };
+    const QColor lightInk( 226, 230, 235 );
+    const QColor darkInk( 52, 59, 70 );
+    INFO( "light separator hits: " << separatorHitCount( lightPixmap, lightInk ) );
+    INFO( "dark separator hits: " << separatorHitCount( darkPixmap, darkInk ) );
+    CHECK( separatorHitCount( lightPixmap, lightInk ) >= 1 );
+    CHECK( separatorHitCount( darkPixmap, darkInk ) >= 1 );
+    CHECK( lightInk != darkInk );
 }
 
 

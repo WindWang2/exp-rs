@@ -14,6 +14,7 @@
 #include "workflow/workflow_types.h"
 
 #include <QCoreApplication>
+#include <initializer_list>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -111,6 +112,28 @@ WorkflowDefinition makeTwoStep()
   b.kind = StepKind::Review;
   d.steps = {a, b};
   return d;
+}
+
+struct ExpectedStep
+{
+  const char *id;
+  const char *title;
+  StepKind kind;
+};
+
+void requireStepsInOrder( const WorkflowDefinition &definition,
+                          std::initializer_list<ExpectedStep> expected )
+{
+  REQUIRE( definition.steps.size() == expected.size() );
+  size_t i = 0;
+  for ( const ExpectedStep &step : expected )
+  {
+    INFO( "step index " << i );
+    REQUIRE( definition.steps[i].id == step.id );
+    REQUIRE( definition.steps[i].title == step.title );
+    REQUIRE( definition.steps[i].kind == step.kind );
+    ++i;
+  }
 }
 
 } // namespace
@@ -269,28 +292,15 @@ TEST_CASE( "Builtin lab.classify.supervised has 7 steps in order", "[workflow]" 
   REQUIRE( d->title == "监督分类" );
   REQUIRE( d->steps.size() == 7 );
 
-  const std::vector<std::string> expectedIds = {
-    "classes", "samples", "evaluate", "train", "accuracy", "post", "export"
-  };
-  const std::vector<std::string> expectedTitles = {
-    "分类体系", "样本", "样本评价", "训练-分类", "精度评定", "后处理", "输出"
-  };
-  const std::vector<StepKind> expectedKinds = {
-    StepKind::Interactive,
-    StepKind::Interactive,
-    StepKind::Review,
-    StepKind::Operator,
-    StepKind::Review,
-    StepKind::Interactive,
-    StepKind::Review,
-  };
-
-  for ( size_t i = 0; i < expectedIds.size(); ++i )
-  {
-    REQUIRE( d->steps[i].id == expectedIds[i] );
-    REQUIRE( d->steps[i].title == expectedTitles[i] );
-    REQUIRE( d->steps[i].kind == expectedKinds[i] );
-  }
+  requireStepsInOrder( *d, {
+    { "classes", "分类体系", StepKind::Interactive },
+    { "samples", "样本", StepKind::Interactive },
+    { "evaluate", "样本评价", StepKind::Review },
+    { "train", "训练-分类", StepKind::Operator },
+    { "accuracy", "精度评定", StepKind::Review },
+    { "post", "后处理", StepKind::Interactive },
+    { "export", "输出", StepKind::Review },
+  } );
 
   REQUIRE( d->steps[3].operatorId == "rs:supervised_classification" );
   REQUIRE( d->steps[3].artifactOnSuccess == "classified_output" );
@@ -320,27 +330,14 @@ TEST_CASE( "Builtin lab.georef.image_to_map has 6 steps in order", "[workflow]" 
   REQUIRE( d->title == "几何校正（影像到地图）" );
   REQUIRE( d->steps.size() == 6 );
 
-  const std::vector<std::string> expectedIds = {
-    "open_image", "gcp", "transform", "residual", "warp", "load_result"
-  };
-  const std::vector<std::string> expectedTitles = {
-    "打开影像", "控制点", "变换模型", "残差检查", "重采样写出", "加载结果"
-  };
-  const std::vector<StepKind> expectedKinds = {
-    StepKind::Interactive,
-    StepKind::Interactive,
-    StepKind::Interactive,
-    StepKind::Review,
-    StepKind::Interactive,
-    StepKind::Review,
-  };
-
-  for ( size_t i = 0; i < expectedIds.size(); ++i )
-  {
-    REQUIRE( d->steps[i].id == expectedIds[i] );
-    REQUIRE( d->steps[i].title == expectedTitles[i] );
-    REQUIRE( d->steps[i].kind == expectedKinds[i] );
-  }
+  requireStepsInOrder( *d, {
+    { "open_image", "打开影像", StepKind::Interactive },
+    { "gcp", "控制点", StepKind::Interactive },
+    { "transform", "变换模型", StepKind::Interactive },
+    { "residual", "残差检查", StepKind::Review },
+    { "warp", "重采样写出", StepKind::Interactive },
+    { "load_result", "加载结果", StepKind::Review },
+  } );
 
   // Soft gates on pure session artifacts.
   REQUIRE_FALSE( d->steps[1].gates.empty() );
@@ -377,26 +374,13 @@ TEST_CASE( "Builtin lab.obia has 5 steps in order", "[workflow]" )
   REQUIRE( d->title == "面向对象分类 (OBIA)" );
   REQUIRE( d->steps.size() == 5 );
 
-  const std::vector<std::string> expectedIds = {
-    "open_image", "segment", "label", "classify", "export"
-  };
-  const std::vector<std::string> expectedTitles = {
-    "打开影像", "分割", "对象标注", "对象分类", "导出 / 精度 / 上主图"
-  };
-  const std::vector<StepKind> expectedKinds = {
-    StepKind::Interactive,
-    StepKind::Operator,
-    StepKind::Interactive,
-    StepKind::Operator,
-    StepKind::Review,
-  };
-
-  for ( size_t i = 0; i < expectedIds.size(); ++i )
-  {
-    REQUIRE( d->steps[i].id == expectedIds[i] );
-    REQUIRE( d->steps[i].title == expectedTitles[i] );
-    REQUIRE( d->steps[i].kind == expectedKinds[i] );
-  }
+  requireStepsInOrder( *d, {
+    { "open_image", "打开影像", StepKind::Interactive },
+    { "segment", "分割", StepKind::Operator },
+    { "label", "对象标注", StepKind::Interactive },
+    { "classify", "对象分类", StepKind::Operator },
+    { "export", "导出 / 精度 / 上主图", StepKind::Review },
+  } );
 
   REQUIRE( d->steps[1].operatorId == "rs:obia_segment" );
   REQUIRE( d->steps[1].artifactOnSuccess == "segment_map" );

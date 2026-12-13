@@ -256,12 +256,15 @@ TEST_CASE( "requirement order is deterministic: severity desc, code asc, subject
 // C. Capability provider
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "fake provider serves candidates per requirement kind", "[repair][provider]" )
+TEST_CASE( "json provider serves candidates per requirement kind", "[repair][provider]" )
 {
-  FakeProvider provider;
-  provider.add( "grid_align", gridCapability( "rs:resample", "light" ) );
-  provider.add( "grid_align", gridCapability( "rs:align", "medium" ) );
+  std::map<std::string, Json::Value> families;
+  families["grid_align"].append( gridCapability( "rs:resample", "light" ) );
+  families["grid_align"].append( gridCapability( "rs:align", "medium" ) );
 
+  JsonRepairCapabilityProvider provider;
+  RepairError error;
+  REQUIRE( JsonRepairCapabilityProvider::build( families, provider, error ) );
   REQUIRE( provider.knowsRequirementKind( "grid_align" ) );
   auto caps = provider.capabilitiesForRequirement( "grid_align" );
   REQUIRE( caps.size() == 2 );

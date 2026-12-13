@@ -31,6 +31,10 @@ LabRunRecorder::LabRunRecorder( workflow::WorkflowRunCoordinator &coordinator, Q
     : QObject( parent )
     , m_coordinator( coordinator )
 {
+    // D5 default is recording ON. Keep the default out of enable() so an
+    // explicit setRecordingEnabled(false) is a persistent opt-out rather
+    // than a preference the next binding silently resets.
+    m_enabled = true;
     // Shutdown safety: queued terminal events must still land while the
     // store is open — the app's event loop may not pump again after quit.
     if ( QCoreApplication::instance() )
@@ -63,12 +67,18 @@ bool LabRunRecorder::enable( const QString &experimentDbPath, const QString &exp
                          .arg( m_experimentDbPath );
         return false;
     }
+    const bool hadBinding = m_bridge != nullptr && m_store.isOpen()
+                            && !m_bridge->targetExperiment().isEmpty();
+    const auto rollbackInitialBinding = [ this, hadBinding ]() {
+        if ( !hadBinding )
+        {
+            m_bridge.reset();
+            m_store.close();
+        }
+    };
+
     if ( !m_store.isOpen() && !m_store.open( experimentDbPath, error ) )
         return false;
-    m_experimentDbPath = experimentDbPath;
-
-    if ( !m_bridge )
-        m_bridge = std::make_unique<ExperimentRunBridge>( m_store );
 
     if ( datasetDbPath.isEmpty() )
     {
@@ -76,12 +86,26 @@ bool LabRunRecorder::enable( const QString &experimentDbPath, const QString &exp
         // stale store from an earlier call.
         m_datasetStore.reset();
     }
+    else if ( m_datasetStore && m_datasetStore->storePath() != datasetDbPath )
+    {
+        if ( error )
+            *error = QStringLiteral( "lab recorder already bound to dataset db %1" )
+                         .arg( m_datasetStore->storePath() );
+        return false;
+    }
     else if ( !m_datasetStore )
     {
-        m_datasetStore = std::make_unique<sicnu::dataset::DatasetStore>();
-        if ( !m_datasetStore->open( datasetDbPath, error ) )
-            m_datasetStore.reset();
+        auto datasetStore = std::make_unique<sicnu::dataset::DatasetStore>();
+        if ( !datasetStore->open( datasetDbPath, error ) )
+        {
+            rollbackInitialBinding();
+            return false;
+        }
+        m_datasetStore = std::move( datasetStore );
     }
+
+    if ( !m_bridge )
+        m_bridge = std::make_unique<ExperimentRunBridge>( m_store );
     m_bridge->setDatasetStore( m_datasetStore.get() );
 
     const auto ensured = m_bridge->ensureExperiment( experimentId, experimentName, objective );
@@ -91,9 +115,11 @@ bool LabRunRecorder::enable( const QString &experimentDbPath, const QString &exp
             *error = ensured.diagnostics().isEmpty()
                          ? QStringLiteral( "failed without a diagnostic" )
                          : ensured.diagnostics().first().message;
+        rollbackInitialBinding();
         return false;
     }
     m_bridge->setTargetExperiment( experimentId );
+    m_experimentDbPath = experimentDbPath;
 
     if ( !m_connected )
     {
@@ -101,8 +127,6 @@ bool LabRunRecorder::enable( const QString &experimentDbPath, const QString &exp
                  &LabRunRecorder::onRunStateChanged, Qt::QueuedConnection );
         m_connected = true;
     }
-    m_enabled = true;
-
     // Non-terminal records whose execution is provably dead get their
     // truthful close (same policy as the monitor's enable-time reconcile);
     // executions owned by any live process are never touched.
@@ -126,7 +150,7 @@ bool LabRunRecorder::enable( const QString &experimentDbPath, const QString &exp
 
 bool LabRunRecorder::isBound() const
 {
-    return m_bridge != nullptr && m_store.isOpen();
+    return m_bridge != nullptr && m_store.isOpen() && !m_bridge->targetExperiment().isEmpty();
 }
 
 void LabRunRecorder::setRecordingEnabled( bool enabled )

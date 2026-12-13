@@ -126,7 +126,7 @@ void QgsObjectCustomProperties::writeXml( QDomNode &parentNode, QDomDocument &do
 {
   //remove already existing <customproperties> tags
   const QDomNodeList propertyList = parentNode.toElement().elementsByTagName( u"customproperties"_s );
-  for ( int i = 0; i < propertyList.size(); ++i )
+  for ( int i = propertyList.size() - 1; i >= 0; --i )
   {
     parentNode.removeChild( propertyList.at( i ) );
   }

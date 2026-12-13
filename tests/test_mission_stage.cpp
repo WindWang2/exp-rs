@@ -12,7 +12,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QPointer>
 #include <QString>
 #include <QStringList>
 
@@ -353,20 +352,14 @@ TEST_CASE( "mission timeline json round-trips and fails closed", "[mission][stag
     REQUIRE_FALSE( bogus.fromJson( badStatus, &error ) );
 }
 
-TEST_CASE( "the timeline keeps ids, never live pointers, across host destruction",
+TEST_CASE( "reconcile marks a vanished reference stale",
            "[mission][stage]" )
 {
-    // A stand-in for a QgsMapLayer-like host: the timeline must survive its
-    // destruction because nothing holds a pointer to it.
-    QPointer<QObject> host = new QObject;
     const QString hostId = QStringLiteral( "layer-owned" );
 
     MissionTimeline timeline;
     REQUIRE( timeline.addTask( makeTask( QStringLiteral( "t1" ), MissionStage::Analyze,
                                          { hostId } ) ).applied );
-
-    delete host;
-    REQUIRE( host.isNull() );
 
     MissionRefResolver resolver = []( const QString & ) {
         return MissionRefStatus{ false, QStringLiteral( "deleted_layer" ) };

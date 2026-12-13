@@ -100,6 +100,7 @@ class GUI_EXPORT QgsScreenHelper : public QObject
 
     QRect mAvailableGeometry;
     QMetaObject::Connection mAvailableGeometryChangedConnection;
+    QMetaObject::Connection mScreenChangedConnection;
 };
 
 

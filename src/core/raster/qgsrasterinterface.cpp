@@ -19,6 +19,7 @@
 
 #include <limits>
 #include <typeinfo>
+#include <utility>
 
 #include "qgslogger.h"
 #include "qgsrasterbandstats.h"
@@ -101,14 +102,18 @@ void QgsRasterInterface::initStatistics( QgsRasterBandStats &statistics, int ban
 bool QgsRasterInterface::hasStatistics( int bandNo, Qgis::RasterBandStatistics stats, const QgsRectangle &extent, int sampleSize )
 {
   QgsDebugMsgLevel( u"theBandNo = %1 stats = %2 sampleSize = %3"_s.arg( bandNo ).arg( static_cast<int>( stats ) ).arg( sampleSize ), 4 );
-  if ( mStatistics.isEmpty() )
-    return false;
+  QList<QgsRasterBandStats> cachedStatistics;
+  {
+    const QMutexLocker locker( &mStatisticsMutex );
+    if ( mStatistics.isEmpty() )
+      return false;
+    cachedStatistics = mStatistics;
+  }
 
   QgsRasterBandStats myRasterBandStats;
   initStatistics( myRasterBandStats, bandNo, stats, extent, sampleSize );
 
-  const auto constMStatistics = mStatistics;
-  for ( const QgsRasterBandStats &stats : constMStatistics )
+  for ( const QgsRasterBandStats &stats : cachedStatistics )
   {
     if ( stats.contains( myRasterBandStats ) )
     {
@@ -128,8 +133,12 @@ QgsRasterBandStats QgsRasterInterface::bandStatistics( int bandNo, Qgis::RasterB
   QgsRasterBandStats myRasterBandStats;
   initStatistics( myRasterBandStats, bandNo, stats, extent, sampleSize );
 
-  const auto constMStatistics = mStatistics;
-  for ( const QgsRasterBandStats &stats : constMStatistics )
+  QList<QgsRasterBandStats> cachedStatistics;
+  {
+    const QMutexLocker locker( &mStatisticsMutex );
+    cachedStatistics = mStatistics;
+  }
+  for ( const QgsRasterBandStats &stats : cachedStatistics )
   {
     if ( stats.contains( myRasterBandStats ) )
     {
@@ -228,14 +237,16 @@ QgsRasterBandStats QgsRasterInterface::bandStatistics( int bandNo, Qgis::RasterB
   }
 
   myRasterBandStats.range = myRasterBandStats.maximumValue - myRasterBandStats.minimumValue;
-  myRasterBandStats.mean = myRasterBandStats.sum / myRasterBandStats.elementCount;
+  if ( myRasterBandStats.elementCount > 0 )
+    myRasterBandStats.mean = myRasterBandStats.sum / myRasterBandStats.elementCount;
 
   myRasterBandStats.sumOfSquares = mySumOfSquares; // OK with single pass?
 
   // stdDev may differ  from GDAL stats, because GDAL is using naive single pass
   // algorithm which is more error prone (because of rounding errors)
   // Divide result by sample size - 1 and get square root to get stdev
-  myRasterBandStats.stdDev = std::sqrt( mySumOfSquares / ( static_cast< double >( myRasterBandStats.elementCount ) - 1 ) );
+  if ( myRasterBandStats.elementCount > 1 )
+    myRasterBandStats.stdDev = std::sqrt( mySumOfSquares / ( static_cast< double >( myRasterBandStats.elementCount ) - 1 ) );
 
   QgsDebugMsgLevel( u"************ STATS **************"_s, 4 );
   QgsDebugMsgLevel( u"MIN %1"_s.arg( myRasterBandStats.minimumValue ), 4 );
@@ -245,7 +256,18 @@ QgsRasterBandStats QgsRasterInterface::bandStatistics( int bandNo, Qgis::RasterB
   QgsDebugMsgLevel( u"STDDEV %1"_s.arg( myRasterBandStats.stdDev ), 4 );
 
   myRasterBandStats.statsGathered = Qgis::RasterBandStatistic::All;
-  mStatistics.append( myRasterBandStats );
+  {
+    const QMutexLocker locker( &mStatisticsMutex );
+    for ( const QgsRasterBandStats &stats : std::as_const( mStatistics ) )
+    {
+      if ( stats.contains( myRasterBandStats ) )
+      {
+        QgsDebugMsgLevel( u"Using concurrently cached statistics."_s, 4 );
+        return stats;
+      }
+    }
+    mStatistics.append( myRasterBandStats );
+  }
 
   return myRasterBandStats;
 }

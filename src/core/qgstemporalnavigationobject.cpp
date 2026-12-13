@@ -184,14 +184,9 @@ void QgsTemporalNavigationObject::setTemporalExtents( const QgsDateTimeRange &te
   switch ( mNavigationMode )
   {
     case Qgis::TemporalNavigationMode::Animated:
-    {
-      const long long currentFrameNumber = mCurrentFrameNumber;
-
-      // Force to emit signal if the current frame number doesn't change
-      if ( currentFrameNumber == mCurrentFrameNumber && !mBlockUpdateTemporalRangeSignal )
+      if ( !mBlockUpdateTemporalRangeSignal )
         emit updateTemporalRange( dateTimeRangeForFrameNumber( mCurrentFrameNumber ) );
       break;
-    }
     case Qgis::TemporalNavigationMode::FixedRange:
       if ( !mBlockUpdateTemporalRangeSignal )
         emit updateTemporalRange( mTemporalExtents );

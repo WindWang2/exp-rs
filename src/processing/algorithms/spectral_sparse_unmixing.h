@@ -65,7 +65,7 @@ namespace SpectralSparseUnmixing
         std::vector<double> etUnit;     ///< E^T 1 (n) — sum-to-one penalty RHS
         int bands = 0;
         int nEndmembers = 0;
-        double lipschitz = 0.0;         ///< power-iteration estimate of lambda_max(G)
+        double lipschitz = 0.0;         ///< operator infinity-norm upper bound on lambda_max(G)
     };
 
     /**

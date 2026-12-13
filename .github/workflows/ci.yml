@@ -31,6 +31,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scripts-dev-oracles:
+    name: Scripts/Dev Oracle Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run scripts/dev unit tests
+        run: python3 -m unittest discover -s scripts/dev/tests -t scripts/dev
+
+      - name: Run mutation-proof checks
+        run: python3 scripts/dev/tests/mutation_checks.py
+
   # =========================================================================
   # Tier 1 — Fast Required Build & Contract Verification
   # =========================================================================
@@ -294,8 +308,10 @@ jobs:
           df -h /
 
       - name: Configure CMake with Sanitizers
-        # Python_EXECUTABLE: see the Tier 1 configure note (numpy lives on the
-        # system python, not the hostedtoolcache one FindPython picks up).
+        # Python_EXECUTABLE: pin the numpy-capable system interpreter for the
+        # general test harness (the bundled runtime is intentionally minimal).
+        # The managed-Python product lane below prepares its own offline runtime
+        # and runs the sanitizer-instrumented binary directly, mirroring Tier 1.
         # Keep line-table debug info without full Debug variable records: the
         # complete test population retains ASan/UBSan coverage and usable
         # stacks, while avoiding the 42 GiB output that exhausts the runner.
@@ -309,16 +325,16 @@ jobs:
 
       - name: Execute Sanitizer CTest Suite (ASan + UBSan)
         env:
-          LSAN_OPTIONS: "detect_leaks=1"
-          # Leak detection stays enabled: suppressing it hid real ownership bugs.
+          # Leak detection is deliberately OFF in this lane: the CTest harness
+          # forces detect_leaks=0 because QGIS/Qt/GDAL process-lifetime singletons
+          # are reported as leaks. Do not export detect_leaks=1 here — the per-test
+          # ENVIRONMENT_MODIFICATION wins anyway and the old comment lied about
+          # the effective coverage. ASan/UBSan heap and UB checks remain enabled.
           # detect_odr_violation=0: sicnu_data is a STATIC library linked into
-          # several shared libs (sicnu_processing, sicnu_operators, ...), so
-          # moc-generated staticMetaObjects for its classes legitimately exist
-          # in multiple .so files. ASan's ODR checker treats that as a violation
-          # and aborts every test binary; the duplication is benign (each .so
-          # uses its own copy consistently) and the sanitizer tier exists for
-          # heap/UB detection, so ODR detection is disabled.
-          ASAN_OPTIONS: "halt_on_error=1:detect_leaks=1:detect_odr_violation=0"
+          # several shared libs, so ASan's ODR checker aborts on benign moc
+          # duplication (heap/UB detection is unaffected).
+          LSAN_OPTIONS: "detect_leaks=0"
+          ASAN_OPTIONS: "halt_on_error=1:detect_leaks=0:detect_odr_violation=0"
           QT_QPA_PLATFORM: offscreen
           SICNU_MODELS_DIR: ${{ github.workspace }}/models
           # Tier 1 already fails golden SHA drift. Without this, tier 2
@@ -327,14 +343,33 @@ jobs:
         # Even two-way FAST ran within two minutes of the 360-minute runner
         # limit (run 45291316010). Use three FAST slots, honor CTest RUN_SERIAL,
         # and leave slow benchmarks the whole runner.
-        # LONG_RUN remains the dedicated session documented in TEST_INFRA.md.
-        # --timeout 1800: the default for cases without their own TIMEOUT,
-        # so a hung case fails with its output (see the Tier 1 note).
+        # LONG_RUN suites run only on demand: no CI lane selects them (every
+        # lane here excludes the label) and TEST_INFRA.md documents no such
+        # session. The LONG_RUN registrations are test_mlops9_scale[longrun],
+        # test_python_agent_gui_delivery and test_pi_p4_real_model; run them
+        # manually with `ctest --test-dir build -L LONG_RUN -j1` when a
+        # full-scale session is needed.
+        # --timeout 1800 remains the default for cases without their own
+        # TIMEOUT, so a hung case fails with its output.
         run: |
           status=0
           ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN|tier=platform" -j3 --output-on-failure --timeout 1800 || status=1
           ctest --test-dir build-sanitizer -L SLOW -LE LONG_RUN -j1 --output-on-failure --timeout 1800 || status=1
           exit "$status"
+
+      # The CTest harness intentionally pins SICNU_PYTHON_EXECUTABLE to the
+      # numpy-capable system interpreter for the general suite. The managed
+      # Python product contract instead requires the staged offline bundle, so
+      # run that sanitizer-instrumented binary directly with the same explicit
+      # override used by Tier 1; otherwise its real dependency cases only SKIP.
+      - name: Verify managed Python agent execution offline (sanitizers)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          SICNU_TEST_PYTHON_ENV_ROOT: ${{ runner.temp }}/sicnu-python-agent-environments
+          SICNU_PYTHON_EXECUTABLE: ${{ github.workspace }}/build-sanitizer/python-runtime/libexec/sicnu-geo-rs/python/bin/python3
+        run: |
+          python3 scripts/prepare_python_runtime.py --destination build-sanitizer/python-runtime --cache-dir /tmp/sicnu-python-vendor-cache
+          build-sanitizer/test_python_agent_mvp --reporter compact
 
   # =========================================================================
   # Tier 3 — Cross-Platform Verification (Windows & macOS)
@@ -362,7 +397,6 @@ jobs:
         shell: pwsh
         run: |
           Get-PSDrive C | Select-Object Used,Free
-          foreach ($p in @("C:\Android", "C:\Program Files\dotnet", "C:\Program Files (x86)\Android", "$env:AGENT_TOOLSDIRECTORY\..\..")) { if (Test-Path $p) { echo "keep $p" } }
           # Aggressive but safe on GH runners: drop large preinstalled SDKs.
           if (Test-Path "C:\Android") { Remove-Item -Recurse -Force "C:\Android" }
           if (Test-Path "C:\Program Files\dotnet") { Remove-Item -Recurse -Force "C:\Program Files\dotnet" }
@@ -438,7 +472,6 @@ jobs:
         shell: pwsh
         run: |
           Get-PSDrive C | Select-Object Used,Free
-          foreach ($p in @("C:\Android", "C:\Program Files\dotnet", "C:\Program Files (x86)\Android", "$env:AGENT_TOOLSDIRECTORY\..\..")) { if (Test-Path $p) { echo "keep $p" } }
           if (Test-Path "C:\Android") { Remove-Item -Recurse -Force "C:\Android" }
           if (Test-Path "C:\Program Files\dotnet") { Remove-Item -Recurse -Force "C:\Program Files\dotnet" }
           $haskell = Get-ChildItem "C:\ghcup" -ErrorAction SilentlyContinue; if ($haskell) { Remove-Item -Recurse -Force "C:\ghcup" }
@@ -494,7 +527,7 @@ jobs:
         # FindPkgConfig).
         shell: pwsh
         run: |
-          choco install -y --no-progress pkgconfiglite winflexbison
+          choco install -y --no-progress pkgconfiglite winflexbison3
           # #1683: tags are mutable — clone by tag but fail closed unless HEAD
           # is the pinned commit, so a moved/deleted tag cannot silently swap
           # the source that gets compiled into the dependency closure.
@@ -519,9 +552,9 @@ jobs:
 
       - name: Configure CMake for Windows MSVC
         run: |
-          # winflexbison (via Chocolatey) provides win_bison.exe/win_flex.exe;
+          # winflexbison3 (via Chocolatey) provides win_bison.exe/win_flex.exe;
           # src/core .yy/.ll grammars require bison >= 3.0.
-          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison3\tools"
           $env:PATH = "$bisonDir;$env:PATH"
           cmake -B build-win -S . `
             -DCMAKE_BUILD_TYPE=Release `
@@ -671,7 +704,7 @@ jobs:
         # dependency of qgis_core (see the tier3 note).
         shell: pwsh
         run: |
-          choco install -y --no-progress pkgconfiglite winflexbison
+          choco install -y --no-progress pkgconfiglite winflexbison3
           git clone --depth 1 --branch v2.3.10 https://github.com/KDE/qca.git C:\deps\qca-src
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if ((git -C C:\deps\qca-src rev-parse HEAD) -ne "df5171e3c4baf346581f15af5a040e61b166a332") { throw "qca v2.3.10 pin mismatch" }
@@ -693,7 +726,7 @@ jobs:
 
       - name: Configure CMake for Windows MSVC (tests on)
         run: |
-          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison3\tools"
           $env:PATH = "$bisonDir;$env:PATH"
           cmake -B build-win -S . `
             -DCMAKE_BUILD_TYPE=Release `
@@ -714,7 +747,7 @@ jobs:
         # subset (-j2 cap), runs ctest -L tier=platform serially.
         shell: pwsh
         run: |
-          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison3\tools"
           $env:PATH = "$bisonDir;$env:PATH"
           pwsh scripts/ci/run_test_tier.ps1 -BuildDir build-win -Config Release
           if ($LASTEXITCODE -ne 0) { throw "windows-test-tier lane failed (exit $LASTEXITCODE)" }

@@ -28,6 +28,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <string>
 #include <thread>
 
 #include <cpl_conv.h>
@@ -407,10 +408,13 @@ TEST_CASE( "timeout preserves cooperative cancellation and a late successful res
   } ) );
 
   std::atomic<int> commits{ 0 };
-  auto countingCommitter = []( std::atomic<int> *counter ) {
-    return [counter]( const sicnu::AlgorithmTaskInfo &, std::string &path, std::string &, std::string & ) {
+  QTemporaryDir commitDir;
+  REQUIRE( commitDir.isValid() );
+  const QString commitPath = commitDir.filePath( QStringLiteral( "committed-once.tif" ) );
+  auto countingCommitter = [commitPath]( std::atomic<int> *counter ) {
+    return [counter, commitPath]( const sicnu::AlgorithmTaskInfo &, std::string &path, std::string &, std::string & ) {
       ++( *counter );
-      path = "/tmp/committed-once.tif";
+      path = commitPath.toStdString();
       return true;
     };
   }( &commits );
@@ -970,10 +974,10 @@ TEST_CASE( "awaitResult affinity starvation returns a structured error, never th
   bridge.moveToThread( &worker );
 
   std::atomic<int> commits{ 0 };
-  auto committer = [&commits]( const sicnu::AlgorithmTaskInfo &, std::string &path,
-                               std::string &, std::string & ) -> bool {
+  auto committer = [&commits, &dir]( const sicnu::AlgorithmTaskInfo &, std::string &path,
+                                     std::string &, std::string & ) -> bool {
     ++commits;
-    path = "/tmp/should_never_commit.tif";
+    path = dir.filePath( QStringLiteral( "should_never_commit.tif" ) ).toStdString();
     return true;
   };
   std::atomic<int> rollbackCalls{ 0 };
@@ -1003,6 +1007,10 @@ TEST_CASE( "awaitResult affinity starvation returns a structured error, never th
   CHECK_FALSE( payload.isMember( "output" ) );
   REQUIRE( commits.load() == 0 );
   REQUIRE( rollbackCalls.load() == 0 );
+  // The structured error is specifically the 5 s affinity-delivery timeout:
+  // an implementation that gives up immediately must fail too, not only one
+  // that hangs past the outer await budget.
+  REQUIRE( elapsedMs >= 4000 );
   // #1699 scaled. NOTE: at ASan's 4x this exceeds the case's own structural
   // timeout, so the sanitizer lane runs it vacuously — Release enforces the
   // base 8000ms (see the commit-delivery timeout REQUIREs above).

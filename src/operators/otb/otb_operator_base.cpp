@@ -7,6 +7,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
+#include "geospatial/util/resource_uri.h"
 #include "processing/tools/tool_path_manager.h"
 
 #include <QDir>
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 #if defined(Q_OS_UNIX)
 #include <signal.h>
@@ -25,6 +27,27 @@
 #endif
 
 namespace sicnu::operators::otb {
+
+namespace {
+
+/// Command lines are diagnostic text, not an execution identity: render every
+/// argument through the credential-redacted resource display form before it
+/// reaches the operation log.
+QString redactedCommandLine(const QString& program, const QStringList& args) {
+    const auto redact = [](const QString& value) {
+        return QString::fromStdString(
+            sicnu::geo::ResourceUri::parse(value.toStdString()).display());
+    };
+
+    QStringList displayArgs;
+    displayArgs.reserve(args.size() + 1);
+    displayArgs << redact(program);
+    for (const QString& arg : args)
+        displayArgs << redact(arg);
+    return displayArgs.join(QLatin1Char(' '));
+}
+
+} // anonymous namespace
 
 Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& context) {
     validateCommonParams(params);
@@ -58,7 +81,7 @@ Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& c
     }
 
     context.logInfo("Executing OTB application: otbcli_" + appName.toStdString());
-    context.logInfo("Command: " + (program + " " + args.join(' ')).toStdString());
+    context.logInfo("Command: " + redactedCommandLine(program, args).toStdString());
 
     if (!runOtbProcess(program, args, context, params)) {
         throw RSOperatorError(ErrorCode::OtbError,
@@ -97,7 +120,26 @@ Json::Value OtbOperatorBase::buildSchema(const std::string& title,
                                          const Json::Value& outputs,
                                          const std::vector<std::string>& required) const {
     using namespace schema;
-    Json::Value root = makeRootSchema(title, description, params, outputs);
+
+    Json::Value schemaParams = params;
+    const auto addTimeoutParam = [&schemaParams](const char* name, const char* timeoutDescription) {
+        if (schemaParams.isMember(name))
+            return;
+        Json::Value param(Json::objectValue);
+        param["name"] = name;
+        param["type"] = "number";
+        param["description"] = timeoutDescription;
+        param["required"] = false;
+        schemaParams[name] = param;
+    };
+    addTimeoutParam("max_runtime_s",
+                    "Optional maximum OTB runtime in seconds; takes precedence over timeout_s and timeout. Finite values are clamped to [1, 604800].");
+    addTimeoutParam("timeout_s",
+                    "Optional OTB runtime timeout in seconds, used when max_runtime_s is absent. Finite values are clamped to [1, 604800].");
+    addTimeoutParam("timeout",
+                    "Optional legacy alias for the OTB runtime timeout in seconds. Finite values are clamped to [1, 604800].");
+
+    Json::Value root = makeRootSchema(title, description, schemaParams, outputs);
 
     std::vector<std::string> req = required;
     if (std::find(req.begin(), req.end(), "output") == req.end()) {
@@ -115,6 +157,45 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
 #if defined(Q_OS_UNIX)
     proc.setChildProcessModifier([] { ::setpgid(0, 0); });
 #endif
+
+    // 1 h default — OTB composites/mosaics can be long.
+    // F09: Configurable timeout via operator parameters (timeout_s / max_runtime_s / timeout)
+    // or SICNU_OTB_MAX_RUNTIME_S env var, bounded by a safe global ceiling and floor.
+    qint64 maxRuntimeMs = 60 * 60 * 1000;
+    const qint64 overrideSeconds = qEnvironmentVariableIntValue("SICNU_OTB_MAX_RUNTIME_S");
+    if (overrideSeconds > 0)
+        maxRuntimeMs = overrideSeconds * 1000;
+
+    constexpr qint64 kMinSafeRuntimeMs = 1000;                // 1s minimum
+    constexpr qint64 kMaxSafeRuntimeMs = 86400 * 7 * 1000LL;  // 7 days safety cap
+
+    if (params.isObject()) {
+        const char* timeoutKey = nullptr;
+        if (params.isMember("max_runtime_s") && params["max_runtime_s"].isNumeric()) {
+            timeoutKey = "max_runtime_s";
+        } else if (params.isMember("timeout_s") && params["timeout_s"].isNumeric()) {
+            timeoutKey = "timeout_s";
+        } else if (params.isMember("timeout") && params["timeout"].isNumeric()) {
+            timeoutKey = "timeout";
+        }
+
+        if (timeoutKey != nullptr) {
+            const double timeoutSeconds = params[timeoutKey].asDouble();
+            if (!std::isfinite(timeoutSeconds)) {
+                throw RSOperatorError(ErrorCode::InvalidParameter,
+                                      std::string("OTB timeout parameter '") + timeoutKey + "' must be finite");
+            }
+
+            // Clamp in seconds before converting to milliseconds. Converting a
+            // huge or non-finite double directly to qint64 is undefined behavior.
+            constexpr double kMinTimeoutSeconds = static_cast<double>(kMinSafeRuntimeMs) / 1000.0;
+            constexpr double kMaxTimeoutSeconds = static_cast<double>(kMaxSafeRuntimeMs) / 1000.0;
+            const double boundedSeconds = std::clamp(timeoutSeconds, kMinTimeoutSeconds, kMaxTimeoutSeconds);
+            maxRuntimeMs = static_cast<qint64>(boundedSeconds * 1000.0);
+        }
+    }
+
+    maxRuntimeMs = std::clamp(maxRuntimeMs, kMinSafeRuntimeMs, kMaxSafeRuntimeMs);
 
     proc.start(program, args);
 
@@ -187,27 +268,6 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
     };
     QElapsedTimer watchdog;
     watchdog.start();
-    // 1 h default — OTB composites/mosaics can be long.
-    // F09: Configurable timeout via operator parameters (timeout_s / max_runtime_s / timeout)
-    // or SICNU_OTB_MAX_RUNTIME_S env var, bounded by a safe global ceiling and floor.
-    qint64 maxRuntimeMs = 60 * 60 * 1000;
-    const qint64 overrideSeconds = qEnvironmentVariableIntValue("SICNU_OTB_MAX_RUNTIME_S");
-    if (overrideSeconds > 0)
-        maxRuntimeMs = overrideSeconds * 1000;
-
-    if (params.isObject()) {
-        if (params.isMember("max_runtime_s") && params["max_runtime_s"].isNumeric()) {
-            maxRuntimeMs = static_cast<qint64>(params["max_runtime_s"].asDouble() * 1000.0);
-        } else if (params.isMember("timeout_s") && params["timeout_s"].isNumeric()) {
-            maxRuntimeMs = static_cast<qint64>(params["timeout_s"].asDouble() * 1000.0);
-        } else if (params.isMember("timeout") && params["timeout"].isNumeric()) {
-            maxRuntimeMs = static_cast<qint64>(params["timeout"].asDouble() * 1000.0);
-        }
-    }
-
-    constexpr qint64 kMinSafeRuntimeMs = 1000;                // 1s minimum
-    constexpr qint64 kMaxSafeRuntimeMs = 86400 * 7 * 1000LL;  // 7 days safety cap
-    maxRuntimeMs = std::clamp(maxRuntimeMs, kMinSafeRuntimeMs, kMaxSafeRuntimeMs);
 
     try {
     while (proc.state() == QProcess::Running) {
@@ -337,7 +397,8 @@ bool OtbOperatorBase::parseProgress(const QString& line, double& progress) const
 
     // Look for a number immediately followed by '%' at the start of the line.
     int i = 0;
-    while (i < trimmed.size() && std::isspace(trimmed[i].toLatin1())) ++i;
+    while (i < trimmed.size() &&
+           std::isspace(static_cast<unsigned char>(trimmed[i].toLatin1()))) ++i;
 
     int start = i;
     while (i < trimmed.size() && (trimmed[i].isDigit() || trimmed[i] == '.')) ++i;

@@ -69,6 +69,9 @@ void QgsColorWidgetWrapper::initWidget( QWidget *editor )
     mColorButton = editor->findChild<QgsColorButton *>();
   }
 
+  if ( !mColorButton )
+    return;
+
   mColorButton->setShowNull( true );
   connect( mColorButton, &QgsColorButton::colorChanged, this, static_cast<void ( QgsEditorWidgetWrapper::* )()>( &QgsEditorWidgetWrapper::emitValueChanged ) );
 }

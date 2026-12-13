@@ -14,8 +14,10 @@ BUILD_DIR="${1:-/tmp/exprs-sdk-check/build}"
 PREFIX="${2:-/tmp/exprs-sdk-check/prefix}"
 PARALLEL="${EXP_RS_EXAMPLE_PARALLEL:-2}"
 
+REPO_BUILD_DIR="${REPO_BUILD:-${REPO_ROOT}/build}"
+
 echo "== installing ExpRS SDK into ${PREFIX}"
-cmake --install "${REPO_BUILD:-${REPO_ROOT}/build}" --prefix "${PREFIX}" >/dev/null
+cmake --install "${REPO_BUILD_DIR}" --prefix "${PREFIX}" >/dev/null
 
 EXAMPLES=(
   cpp-operator-demo
@@ -37,10 +39,24 @@ done
 echo "== validating example manifests"
 CLI="${PREFIX}/bin/sicnu_geo_rs_cli"
 if [ ! -x "${CLI}" ]; then
-  echo "  (installed CLI not present; skipping CLI validation)"
-  exit 0
+  for candidate in \
+      "${REPO_BUILD_DIR}/bin/sicnu_geo_rs_cli" \
+      "${REPO_BUILD_DIR}/sicnu_geo_rs_cli"; do
+    if [ -x "${candidate}" ]; then
+      CLI="${candidate}"
+      break
+    fi
+  done
 fi
-SICNU_PLUGIN_PATH="${REPO_ROOT}/examples/plugins" "${CLI}" plugin validate \
-  "${REPO_ROOT}/examples/plugins/cpp-operator-demo" --json
+if [ ! -x "${CLI}" ]; then
+  echo "build-examples: sicnu_geo_rs_cli not found in ${PREFIX}/bin or ${REPO_BUILD_DIR}" >&2
+  exit 1
+fi
 
-echo "== all examples built against the installed SDK"
+for example in "${EXAMPLES[@]}"; do
+  echo "== validating example manifest: ${example}"
+  SICNU_PLUGIN_PATH="${REPO_ROOT}/examples/plugins" "${CLI}" plugin validate \
+    "${REPO_ROOT}/examples/plugins/${example}" --json
+done
+
+echo "== all examples built and validated against the installed SDK"

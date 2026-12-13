@@ -226,7 +226,7 @@ QVariantMap QgsXyzVectorTileDataProviderMetadata::decodeUri( const QString &uri 
   QVariantMap uriComponents;
   uriComponents.insert( u"type"_s, u"xyz"_s );
 
-  if ( uriComponents[u"type"_s] == "mbtiles"_L1 || ( uriComponents[u"type"_s] == "xyz"_L1 && !dsUri.param( u"url"_s ).startsWith( "http"_L1 ) ) )
+  if ( !dsUri.param( u"url"_s ).startsWith( "http"_L1 ) )
   {
     uriComponents.insert( u"path"_s, dsUri.param( u"url"_s ) );
   }

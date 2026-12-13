@@ -8,6 +8,7 @@
 //     ("virtual_raster.cancelled") and leaves the previous generation and
 //     its dependencies untouched;
 //   * a late cancel observed between inputs stops further warps.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDateTime>
@@ -143,19 +144,23 @@ TEST_CASE( "VRT warp preparation reports staged progress",
   REQUIRE( !events.empty() );
   bool sawGrid = false;
   bool sawInput = false;
+  double lastFraction = -1.0;
   for ( const auto &[fraction, message] : events )
   {
-    // The staged fractions and the warp's own GDAL per-input 0→1 callbacks
-    // interleave, so global monotonicity does NOT hold; every reported
-    // fraction must still be a legal progress value.
+    // The provider rescales every inner GDAL callback into one staged
+    // 0.05→0.90 sequence; a restart or regression is a contract break.
     CHECK( fraction >= 0.0 );
     CHECK( fraction <= 1.0 );
+    CHECK( fraction >= lastFraction - 1e-9 );
+    lastFraction = fraction;
     if ( message.find( "target grid planned" ) != std::string::npos )
       sawGrid = true;
     if ( message.find( "warped input" ) != std::string::npos
          || message.find( "reusing prepared" ) != std::string::npos )
       sawInput = true;
   }
+  CHECK( events.front().first == Catch::Approx( 0.05 ) );
+  CHECK( events.back().first == Catch::Approx( 0.90 ) );
   CHECK( sawGrid );
   CHECK( sawInput );
 }
@@ -276,11 +281,10 @@ TEST_CASE( "A late cancel between inputs stops further warps",
   REQUIRE( !created );
   bool typedCancelled = false;
   for ( const Diagnostic &d : created.diagnostics() )
-    if ( d.code == QLatin1String( "virtual_raster.cancelled" )
-         || d.code == QLatin1String( "virtual_raster.warp_failed" ) )
+    if ( d.code == QLatin1String( "virtual_raster.cancelled" ) )
       typedCancelled = true;
   CHECK( typedCancelled );
-  // Small race tolerance: the first input may complete its tiny warp before
-  // the callback fires, but the SECOND input must never have started.
-  CHECK( warpStarts <= 1 );
+  // The first completion callback is where the flag flips; the boundary
+  // check must stop exactly there and never start the second input.
+  CHECK( warpStarts == 1 );
 }

@@ -12,9 +12,12 @@ QString modeOrDefault( const QString &mode )
 {
   if ( mode == QLatin1String( "expert" ) )
     return QStringLiteral( "expert" );
-  // Empty or anything else → wizard (default).
+  // Empty or absent → wizard (default).
   if ( mode.isEmpty() || mode == QLatin1String( "wizard" ) )
     return QStringLiteral( "wizard" );
+  // Any other value is passed through verbatim so a mode written by a newer
+  // version round-trips a load/save cycle; consumers normalize anything that
+  // is not exactly "expert" to wizard on load.
   return mode;
 }
 } // namespace
@@ -49,8 +52,12 @@ bool RsClassificationProject::save( const QString &path,
   QFile f( path );
   if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
     return false;
-  f.write( QJsonDocument( root ).toJson( QJsonDocument::Indented ) );
-  return true;
+  const QByteArray bytes = QJsonDocument( root ).toJson( QJsonDocument::Indented );
+  const qint64 written = f.write( bytes );
+  f.close();
+  // A short or failed write (disk full, io error) must not be reported as a
+  // successful save — the truncated project file would lose the session.
+  return written == bytes.size() && f.error() == QFile::NoError;
 }
 
 bool RsClassificationProject::load( const QString &path,
@@ -72,7 +79,14 @@ bool RsClassificationProject::load( const QString &path,
 
   const QJsonObject root = doc.object();
 
-  data.version = root.value( QStringLiteral( "version" ) ).toInt( kCurrentVersion );
+  // Version gate, consistent with the model sidecar loader: only the known
+  // format version is accepted. A newer (or corrupt) version is refused
+  // instead of fail-open misreading fields whose semantics may have changed.
+  // A missing key keeps the legacy default so earliest-generation files load.
+  const int version = root.value( QStringLiteral( "version" ) ).toInt( kCurrentVersion );
+  if ( version != kCurrentVersion )
+    return false;
+  data.version = version;
   data.workflowStep = root.value( QStringLiteral( "workflowStep" ) ).toInt( 0 );
   data.workflowMode = root.value( QStringLiteral( "workflowMode" ) ).toString();
   if ( data.workflowMode.isEmpty() )

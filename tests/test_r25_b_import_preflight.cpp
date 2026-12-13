@@ -260,10 +260,15 @@ TEST_CASE( "import preflight flags container subdatasets as a user decision",
     // subdatasets (a driver that collapses a single-variable netCDF cannot
     // exercise the user-choice verdict) — SKIP the whole case otherwise
     // instead of converting non-exercise into a pass.
-    if ( report.subdatasetCount <= 0 )
+    GDALDatasetH probe = GDALOpen( path.toStdString().c_str(), GA_ReadOnly );
+    REQUIRE( probe != nullptr );
+    CSLConstList subdatasetMetadata = GDALGetMetadata( probe, "SUBDATASETS" );
+    GDALClose( probe );
+    if ( subdatasetMetadata == nullptr || subdatasetMetadata[0] == nullptr )
     {
-        SKIP( "netCDF driver present but does not expose subdatasets for this file" );
+        SKIP( "netCDF driver present but exposes no SUBDATASETS metadata for this fixture" );
     }
+    REQUIRE( report.subdatasetCount > 0 );
     CHECK( report.verdict == ImportPreflightVerdict::NeedsUserChoice );
     REQUIRE( report.finding( QStringLiteral( "import.container_subdatasets" ) ) != nullptr );
     CHECK_FALSE( report.finding( QStringLiteral( "import.container_subdatasets" ) )->remediation.isEmpty() );
@@ -340,6 +345,11 @@ TEST_CASE( "import preflight JSON carries exact byte sizes (qint64, no double tr
   CHECK( static_cast<quint64>( sizeValue.toDouble() ) == report.identitySizeBytes );
   CHECK( static_cast<quint64>( identity.value( QStringLiteral( "hashed_bytes" ) ).toDouble() )
          == report.identityHashedBytes );
+
+  ImportPreflightReport direct;
+  direct.identitySizeBytes = 9007199254740993ull;
+  const QByteArray directText = QJsonDocument( direct.toJson() ).toJson( QJsonDocument::Compact );
+  CHECK( directText.contains( QByteArrayLiteral( "9007199254740993" ) ) );
 }
 
 TEST_CASE( "import preflight does not refuse a directory product root",
@@ -375,8 +385,7 @@ TEST_CASE( "import preflight does not refuse a directory product root",
   // measurements degrade the verdict, never fabricate completeness) — and a
   // partial product is still NOT a refusal: registration proceeds through
   // the collection path with the gaps reported.
-  CHECK( ( report.completeness == QStringLiteral( "complete" )
-           || report.completeness == QStringLiteral( "partial_readable" ) ) );
+  REQUIRE( report.completeness == QStringLiteral( "complete" ) );
   REQUIRE( report.finding( QStringLiteral( "import.directory_product_root" ) ) != nullptr );
   CHECK_FALSE( report.finding( QStringLiteral( "import.directory_product_root" ) )->remediation.isEmpty() );
 }

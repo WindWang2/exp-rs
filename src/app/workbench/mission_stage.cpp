@@ -7,8 +7,9 @@
  *   1. Illegal transitions never mutate and never bump the revision.
  *   2. A task may only enter Running with a run authority id recorded, so
  *      GUI / MCP / Pi can never disagree about *which* run is executing.
- *   3. Retry / resume always go through Pending and always bump `attempts`,
- *      keeping the retry lineage (`retryOf`) intact.
+ *   3. Retry / resume always go through Pending and never bump `attempts`;
+ *      only the later Pending -> Running handoff counts an attempt, with
+ *      the retry lineage (`retryOf`) intact.
  *   4. Reconciliation resolves each referenced id exactly once, so cost is
  *      O(distinct refs) and not O(tasks x refs).
  ***************************************************************************/
@@ -21,6 +22,8 @@
 #include <QStringView>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <utility>
 
 namespace sicnu::app
@@ -51,11 +54,31 @@ QStringList stringListFromJson( const QJsonValue &value )
     return out;
 }
 
-qint64 intFromJson( const QJsonValue &value, qint64 fallback = 0 )
+std::optional<qint64> strictIntFromJson( const QJsonValue &value )
 {
-    if ( value.isDouble() )
-        return static_cast<qint64>( value.toDouble() );
-    return fallback;
+    if ( !value.isDouble() )
+        return std::nullopt;
+    const double number = value.toDouble();
+    constexpr double kInt64Min = -9223372036854775808.0;
+    constexpr double kInt64MaxExclusive = 9223372036854775808.0;
+    if ( !std::isfinite( number ) || number < kInt64Min || number >= kInt64MaxExclusive
+         || std::trunc( number ) != number )
+        return std::nullopt;
+    return static_cast<qint64>( number );
+}
+
+bool nonNegativeIntFromJson( const QJsonValue &value, quint64 &out )
+{
+    if ( value.isUndefined() )
+    {
+        out = 0;
+        return true;
+    }
+    const std::optional<qint64> parsed = strictIntFromJson( value );
+    if ( !parsed || *parsed < 0 )
+        return false;
+    out = static_cast<quint64>( *parsed );
+    return true;
 }
 } // namespace
 
@@ -622,7 +645,11 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         t.capabilityId = to.value( QStringLiteral( "capability_id" ) ).toString();
         t.inputRefIds = stringListFromJson( to.value( QStringLiteral( "inputs" ) ) );
         t.outputRefIds = stringListFromJson( to.value( QStringLiteral( "outputs" ) ) );
-        t.attempts = static_cast<int>( intFromJson( to.value( QStringLiteral( "attempts" ) ) ) );
+        quint64 attempts = 0;
+        if ( !nonNegativeIntFromJson( to.value( QStringLiteral( "attempts" ) ), attempts )
+             || attempts > static_cast<quint64>( std::numeric_limits<int>::max() ) )
+            return fail( QStringLiteral( "invalid_attempts" ) );
+        t.attempts = static_cast<int>( attempts );
         t.startedIso = to.value( QStringLiteral( "started_iso" ) ).toString();
         t.endedIso = to.value( QStringLiteral( "ended_iso" ) ).toString();
         t.errorCode = to.value( QStringLiteral( "error_code" ) ).toString();
@@ -655,7 +682,8 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         const QJsonObject eo = ev.toObject();
 
         MissionEvent e;
-        e.seq = static_cast<quint64>( intFromJson( eo.value( QStringLiteral( "seq" ) ) ) );
+        if ( !nonNegativeIntFromJson( eo.value( QStringLiteral( "seq" ) ), e.seq ) )
+            return fail( QStringLiteral( "invalid_event_seq" ) );
         // eventsSince() answers with a binary search over strictly ascending
         // seqs; a hand-edited or truncated-then-rebuilt log must never load
         // into a shape that silently breaks that contract.
@@ -674,16 +702,27 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         decoded.appendEventLocked( std::move( e ) );
     }
 
-    decoded.mEventsTruncated =
+    const bool fileEventsTruncated =
         obj.value( QStringLiteral( "events_truncated" ) ).toBool( false );
-    decoded.mFirstRetainedSeq = static_cast<quint64>( intFromJson(
-        obj.value( QStringLiteral( "first_event_seq" ) ) ) );
-    if ( decoded.mFirstRetainedSeq < 1 )
-        decoded.mFirstRetainedSeq = 1;
-    decoded.mRevision = static_cast<quint64>(
-        intFromJson( obj.value( QStringLiteral( "revision" ) ) ) );
-    decoded.mSeq = static_cast<quint64>(
-        intFromJson( obj.value( QStringLiteral( "last_event_seq" ) ) ) );
+    quint64 fileFirstRetainedSeq = 1;
+    if ( !nonNegativeIntFromJson( obj.value( QStringLiteral( "first_event_seq" ) ),
+                                  fileFirstRetainedSeq ) )
+        return fail( QStringLiteral( "invalid_first_event_seq" ) );
+    if ( !nonNegativeIntFromJson( obj.value( QStringLiteral( "revision" ) ), decoded.mRevision ) )
+        return fail( QStringLiteral( "invalid_revision" ) );
+    if ( !nonNegativeIntFromJson( obj.value( QStringLiteral( "last_event_seq" ) ), decoded.mSeq ) )
+        return fail( QStringLiteral( "invalid_last_event_seq" ) );
+    // Truncation is a fact of the retained bytes, not a claim the file can
+    // overwrite. Loading through appendEventLocked() may itself have dropped
+    // old events; OR that with the persisted marker and derive the cursor
+    // from the first event actually retained whenever events exist.
+    decoded.mEventsTruncated = decoded.mEventsTruncated || fileEventsTruncated;
+    if ( !decoded.mEvents.isEmpty() )
+        decoded.mFirstRetainedSeq = decoded.mEventsTruncated ? decoded.mEvents.first().seq : 1;
+    else
+        decoded.mFirstRetainedSeq = decoded.mEventsTruncated
+                                        ? std::max<quint64>( 1, fileFirstRetainedSeq )
+                                        : 1;
     // Backfill from the log itself: a short or tampered last_event_seq must
     // never make the next mutation mint a DUPLICATE seq — that would break
     // eventsSince() for every incremental consumer (GUI model, agent cursor).
@@ -716,8 +755,10 @@ MissionReconciliation reconcileMission( const MissionTimeline &timeline,
             distinct.insert( id );
     }
 
+    QStringList orderedDistinct = distinct.values();
+    orderedDistinct.sort();
     QSet<QString> dead;
-    for ( const QString &id : distinct )
+    for ( const QString &id : orderedDistinct )
     {
         if ( id.trimmed().isEmpty() )
             continue;

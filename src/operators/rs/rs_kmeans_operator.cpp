@@ -218,10 +218,10 @@ Json::Value RsKmeansOperator::run(const Json::Value& params, RSOperatorContext& 
 
     if (useReservoir)
     {
-        const size_t k = static_cast<size_t>(maxSamples);
+        const size_t reservoirCapacity = static_cast<size_t>(maxSamples);
         std::vector<std::vector<float>> reservoir(static_cast<size_t>(nFeat),
-                                                  std::vector<float>(k, 0.0f));
-        sampleIdx.resize(k);
+                                                  std::vector<float>(reservoirCapacity, 0.0f));
+        sampleIdx.resize(reservoirCapacity);
         // Reservoir replace draws use the portable fixed-algorithm index
         // (#1685): std::uniform_int_distribution's algorithm is
         // implementation-defined, so the sampled pixel subset — and with it
@@ -257,7 +257,7 @@ Json::Value RsKmeansOperator::run(const Json::Value& params, RSOperatorContext& 
                     if (!isPixelValid(pFeat))
                         continue;
 
-                    if (seen < k)
+                    if (seen < reservoirCapacity)
                     {
                         sampleIdx[seen] = seen;
                         for (int i = 0; i < nFeat; ++i)
@@ -267,7 +267,7 @@ Json::Value RsKmeansOperator::run(const Json::Value& params, RSOperatorContext& 
                     {
                         // Reservoir replace: j = uniform(0, seen); if j < k replace.
                         const size_t j = r22portable::uniformIndex( rng, seen + 1 );
-                        if (j < k)
+                        if (j < reservoirCapacity)
                         {
                             sampleIdx[j] = seen;
                             for (int i = 0; i < nFeat; ++i)
@@ -278,7 +278,7 @@ Json::Value RsKmeansOperator::run(const Json::Value& params, RSOperatorContext& 
                 }
             }
         }
-        if (seen < k)
+        if (seen < reservoirCapacity)
         {
             sampleIdx.resize(seen);
             for (int i = 0; i < nFeat; ++i)
@@ -288,6 +288,12 @@ Json::Value RsKmeansOperator::run(const Json::Value& params, RSOperatorContext& 
     }
     else
     {
+        if (nPix > static_cast<size_t>(std::numeric_limits<int>::max())) {
+            throw RSOperatorError(
+                ErrorCode::InvalidInputData,
+                "maxSamples=0 requires a full in-memory sample index; raster exceeds "
+                "2^31-1 pixels. Set a positive maxSamples to use bounded reservoir sampling.");
+        }
         std::vector<std::vector<float>> fullData(static_cast<size_t>(nFeat));
         for (int i = 0; i < nFeat; ++i) {
             fullData[static_cast<size_t>(i)].resize(nPix);

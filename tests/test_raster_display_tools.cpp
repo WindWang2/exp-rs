@@ -565,7 +565,7 @@ TEST_CASE( "RasterDisplayTools - Execution via InteractionToolRegistry and Dispa
   QgsProject::instance()->removeMapLayer( layer );
 }
 
-TEST_CASE( "RasterDisplayTools - Zero-band raster gracefully fails resetDisplay", "[agent][raster][zero_band]" )
+TEST_CASE( "RasterDisplayTools - unknown layer gracefully fails resetDisplay", "[agent][raster][reset_display]" )
 {
   RasterTestFixture fixture;
   RasterDisplayService service;

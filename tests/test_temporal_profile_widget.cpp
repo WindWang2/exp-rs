@@ -105,16 +105,23 @@ TEST_CASE( "Hovering near a raw observation emits its exact coordinates",
     for ( int i = 0; i < 23; ++i )
     {
         t.push_back( 16.0 * i );
-        raw.push_back( 0.5f );
+        raw.push_back( static_cast<float>( 0.5 + 0.01 * i ) );
     }
     profile.setRawObservations( t, raw );
 
     double hoveredDays = -1.0;
     float hoveredValue = 0.0f;
+    double firstHoveredDays = -1.0;
+    float firstHoveredValue = 0.0f;
     int hoverCount = 0;
     QObject::connect( &profile, &TemporalProfileWidget::sampleHovered,
                       [&]( double days, float value )
                       {
+                          if ( hoverCount == 0 )
+                          {
+                              firstHoveredDays = days;
+                              firstHoveredValue = value;
+                          }
                           hoveredDays = days;
                           hoveredValue = value;
                           ++hoverCount;
@@ -137,6 +144,9 @@ TEST_CASE( "Hovering near a raw observation emits its exact coordinates",
         if ( t[i] == hoveredDays && raw[i] == hoveredValue )
             matched = true;
     REQUIRE( matched );
+    REQUIRE( firstHoveredDays != hoveredDays );
+    REQUIRE( firstHoveredValue != hoveredValue );
+    REQUIRE( hoveredDays > firstHoveredDays ); // the sweep moves forward through samples
 }
 
 TEST_CASE( "Hover-only scrubbing keeps the render fast (double-buffer proxy)",

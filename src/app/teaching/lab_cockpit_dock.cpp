@@ -337,9 +337,12 @@ void LabCockpitDock::exportCapsule()
 
 Json::Value LabCockpitDock::loadJsonFile( const QString &path ) const
 {
+  static constexpr qint64 kMaxJsonDocumentBytes = 16 * 1024 * 1024;
   QFile f( path );
   if ( !f.open( QIODevice::ReadOnly ) ) return Json::Value();
-  const QByteArray bytes = f.readAll();
+  if ( f.size() > kMaxJsonDocumentBytes ) return Json::Value();
+  const QByteArray bytes = f.read( kMaxJsonDocumentBytes + 1 );
+  if ( bytes.size() > kMaxJsonDocumentBytes ) return Json::Value();
   Json::Value root;
   Json::CharReaderBuilder b;
   // #1607 discipline (R20-05): a hand-editable persisted document — pin the
@@ -520,9 +523,10 @@ void LabCockpitDock::openLab( const QString &moduleId, const QString &labId )
   if ( timeline.steps.empty() ) {
     const Json::Value registry =
       loadJsonFile( QDir( data ).filePath( QStringLiteral( "labs/lab-registry.json" ) ) );
-    const Json::Value &canonical = registry["canonical"];
-    if ( canonical.isObject() && canonical.isMember( labId.toStdString() ) ) {
-      const Json::Value &entry = canonical[labId.toStdString()];
+    if ( registry.isObject() && registry.isMember( "canonical" )
+         && registry["canonical"].isObject()
+         && registry["canonical"].isMember( labId.toStdString() ) ) {
+      const Json::Value &entry = registry["canonical"][labId.toStdString()];
       if ( entry.isObject() && entry.isMember( "source" ) && entry["source"].isString() ) {
         // Registry source paths are repo-relative ("data/labs/..."): resolve
         // under the data root exactly like grading rule refs do.

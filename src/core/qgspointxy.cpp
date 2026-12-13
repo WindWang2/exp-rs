@@ -104,8 +104,8 @@ double QgsPointXY::sqrDistToSegment( double x1, double y1, double x2, double y2,
   nx = y2 - y1;
   ny = -( x2 - x1 );
 
-  double t;
-  t = ( mX * ny - mY * nx - x1 * ny + y1 * nx ) / ( ( x2 - x1 ) * ny - ( y2 - y1 ) * nx );
+  const double denominator = ( x2 - x1 ) * ny - ( y2 - y1 ) * nx;
+  const double t = denominator == 0.0 ? 0.0 : ( mX * ny - mY * nx - x1 * ny + y1 * nx ) / denominator;
 
   if ( t < 0.0 )
   {

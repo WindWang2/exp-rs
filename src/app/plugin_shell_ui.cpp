@@ -11,6 +11,8 @@
 #include <QMenu>
 #include <QTabWidget>
 
+#include <algorithm>
+
 namespace {
 
 /// Removes @p page from any tab widget hosting it (an open Preferences
@@ -62,7 +64,12 @@ void ExprsPluginShellUi::attachMenuActions( const QString &pluginId,
     if ( !mPluginMenu )
         return;
     mPluginMenu->addActions( actions );
-    mMenuActions[pluginId] = std::vector<QAction *>( actions.begin(), actions.end() );
+    auto &stored = mMenuActions[pluginId];
+    for ( QAction *action : actions )
+    {
+        if ( action && std::find( stored.begin(), stored.end(), action ) == stored.end() )
+            stored.push_back( action );
+    }
 }
 
 void ExprsPluginShellUi::attachSettingsPage( const QString &pluginId, const QString &title,

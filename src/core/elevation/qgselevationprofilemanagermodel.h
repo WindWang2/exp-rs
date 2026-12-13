@@ -1,5 +1,5 @@
 /***************************************************************************
-    qgselevationprofilemanagermodel.cpp
+    qgselevationprofilemanagermodel.h
     --------------------
     Date                 : July 2025
     Copyright            : (C) 2025 Nyall Dawson

@@ -15,7 +15,7 @@
       ]
     }
   ],
-  "goal": "Run inference and state the batching in the final explanation.",
+  "goal": "Run inference with batch 32 and state the batching in the final explanation.",
   "initial_state": {
     "workspace_roots": [
       "work://case"

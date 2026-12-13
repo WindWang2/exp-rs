@@ -364,8 +364,15 @@ void QgsColorRampShader::classifyColorRamp( const int classes, const int band, c
   QVector<QColor>::const_iterator color_it = entryColors.constBegin();
 
   // calculate a reasonable number of decimals to display
-  const double maxabs = std::log10( std::max( std::fabs( max ), std::fabs( min ) ) );
-  const int nDecimals = std::round( std::max( 3.0 + maxabs - std::log10( max - min ), maxabs <= 15.0 ? maxabs + 0.49 : 0.0 ) );
+  const double maximumMagnitude = std::max( std::fabs( max ), std::fabs( min ) );
+  const double range = max - min;
+  double precisionEstimate = 6.0;
+  if ( maximumMagnitude > 0 && std::isfinite( maximumMagnitude ) && range > 0 && std::isfinite( range ) )
+  {
+    const double maxabs = std::log10( maximumMagnitude );
+    precisionEstimate = std::max( 3.0 + maxabs - std::log10( range ), maxabs <= 15.0 ? maxabs + 0.49 : 0.0 );
+  }
+  const int nDecimals = static_cast<int>( std::round( precisionEstimate ) );
 
   QList<QgsColorRampShader::ColorRampItem> colorRampItems;
   for ( ; value_it != entryValues.constEnd(); ++value_it, ++color_it )

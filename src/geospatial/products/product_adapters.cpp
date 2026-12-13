@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <utility>
@@ -49,6 +50,12 @@ std::string upperAscii( std::string text )
   std::transform( text.begin(), text.end(), text.begin(),
                   [] ( unsigned char c ) { return static_cast<char>( std::toupper( c ) ); } );
   return text;
+}
+
+std::string baseNameOf( const std::string &path )
+{
+  const std::size_t slash = path.find_last_of( "/\\" );
+  return slash == std::string::npos ? path : path.substr( slash + 1 );
 }
 
 namespace fs = std::filesystem;
@@ -158,9 +165,10 @@ ProductMetadata readLandsatMtl( const std::string &path )
     if ( timeIt != values.end() )
       product.acquisitionTime += "T" + timeIt->second;
   }
-  product.hasCloudCover = values.count( "CLOUD_COVER" ) > 0;
+  const auto cloud = mtlDouble( values, "CLOUD_COVER" );
+  product.hasCloudCover = cloud.second && std::isfinite( cloud.first );
   if ( product.hasCloudCover )
-    product.cloudCover = mtlDouble( values, "CLOUD_COVER" ).first;
+    product.cloudCover = cloud.first;
   product.modality = "optical";
   product.radiometricState = "digital_number";
   if ( values.count( "MAP_PROJECTION" ) )
@@ -209,20 +217,57 @@ ProductMetadata readLandsatMtl( const std::string &path )
 
 struct XmlScan
 {
-  std::map<std::string, std::string> values; // lowercased tag → first char data
-  std::vector<std::string> listValues;       // repeated tags (polarizations) in order
+  std::map<std::string, std::string> values;                 // watched pattern → first text
+  std::map<std::string, std::vector<std::string>> allValues; // watched pattern → every text, in document order
   std::vector<std::string> watched;
-  std::string current;
+  std::vector<std::string> pathStack;
   std::ostringstream buffer;
 };
+
+std::vector<std::string> splitPattern( const std::string &pattern )
+{
+  std::vector<std::string> parts;
+  std::size_t start = 0;
+  while ( start <= pattern.size() )
+  {
+    const std::size_t at = pattern.find( "::", start );
+    parts.push_back( pattern.substr( start, at == std::string::npos ? std::string::npos : at - start ) );
+    if ( at == std::string::npos )
+      break;
+    start = at + 2;
+  }
+  return parts;
+}
+
+std::string lowerXmlName( const char *name )
+{
+  std::string lower;
+  for ( const char *p = name; p && *p; ++p )
+    lower.push_back( static_cast<char>( std::tolower( static_cast<unsigned char>( *p ) ) ) );
+  return lower;
+}
+
+/// A watched pattern is either a leaf name (one segment) or a contiguous
+/// path suffix ("safe:instrument::safe:familyname"). This keeps nested ESA
+/// container structures distinct instead of mixing every same-named leaf.
+bool xmlPatternMatches( const std::string &pattern, const std::vector<std::string> &pathStack )
+{
+  const std::vector<std::string> parts = splitPattern( pattern );
+  if ( parts.empty() || pathStack.size() < parts.size() )
+    return false;
+  const std::size_t offset = pathStack.size() - parts.size();
+  for ( std::size_t i = 0; i < parts.size(); ++i )
+  {
+    if ( pathStack[offset + i] != parts[i] )
+      return false;
+  }
+  return true;
+}
 
 void xmlStart( void *user, const XML_Char *element, const XML_Char ** )
 {
   auto *scan = static_cast<XmlScan *>( user );
-  std::string lower;
-  for ( const char *p = element; p && *p; ++p )
-    lower.push_back( static_cast<char>( std::tolower( static_cast<unsigned char>( *p ) ) ) );
-  scan->current = lower;
+  scan->pathStack.push_back( lowerXmlName( element ) );
   scan->buffer.str( std::string() );
   scan->buffer.clear();
 }
@@ -231,17 +276,21 @@ void xmlEnd( void *user, const XML_Char * )
 {
   auto *scan = static_cast<XmlScan *>( user );
   const std::string text = trim( scan->buffer.str() );
-  if ( !scan->current.empty() && !text.empty() )
+  if ( !text.empty() )
   {
-    if ( std::find( scan->watched.begin(), scan->watched.end(), scan->current ) != scan->watched.end() )
+    for ( const std::string &pattern : scan->watched )
     {
-      if ( !scan->values.count( scan->current ) )
-        scan->values[scan->current] = text;
-      else
-        scan->listValues.push_back( text );
+      if ( !xmlPatternMatches( pattern, scan->pathStack ) )
+        continue;
+      if ( !scan->values.count( pattern ) )
+        scan->values[pattern] = text;
+      scan->allValues[pattern].push_back( text );
     }
   }
-  scan->current.clear();
+  if ( !scan->pathStack.empty() )
+    scan->pathStack.pop_back();
+  scan->buffer.str( std::string() );
+  scan->buffer.clear();
 }
 
 void xmlChars( void *user, const XML_Char *data, int length )
@@ -279,6 +328,12 @@ std::string scanValue( const XmlScan &scan, const char *tag )
 {
   const auto it = scan.values.find( tag );
   return it == scan.values.end() ? std::string() : it->second;
+}
+
+std::vector<std::string> scanValues( const XmlScan &scan, const char *tag )
+{
+  const auto it = scan.allValues.find( tag );
+  return it == scan.allValues.end() ? std::vector<std::string>() : it->second;
 }
 
 /// The `.SAFE` directory component, skipping a trailing `manifest.safe`.
@@ -360,12 +415,9 @@ ProductMetadata readSentinel2( const std::string &path )
     throw GeoError( ErrorCode::UnsupportedProduct,
                     "Sentinel-2 adapter requires the .SAFE directory or its MTD_MSIL*.xml" );
   }
-  if ( upper.find( "S2A_" ) != std::string::npos )
-    product.platform = "SENTINEL-2A";
-  else if ( upper.find( "S2B_" ) != std::string::npos )
-    product.platform = "SENTINEL-2B";
-  else if ( upper.find( "S2C_" ) != std::string::npos )
-    product.platform = "SENTINEL-2C";
+  const std::string safeComponent = sentinelSafeComponent( upper );
+  if ( sentinelMissionToken( safeComponent, '2' ) && safeComponent.size() >= 3 )
+    product.platform = std::string( "SENTINEL-2" ) + safeComponent[2];
 
   const bool isL2A = upper.find( "MSIL2A" ) != std::string::npos || upper.find( "_L2A_" ) != std::string::npos
                       || upper.find( "MTD_MSIL2A" ) != std::string::npos;
@@ -453,23 +505,34 @@ ProductMetadata readSentinel1( const std::string &path )
     manifestPath = std::string( u8.begin(), u8.end() );
   }
   const XmlScan scan = scanXml( manifestPath,
-                                { "safe:platform", "safe:familyname", "s1sarl1:mission_pol_id",
-                                  "s1sarl1:polarisation", "safe:pass", "s1sarl1:instrumentmode",
+                                { "safe:platform::safe:familyname", "safe:platform::safe:number",
+                                  "safe:instrument::safe:familyname", "safe:name",
+                                  "s1sarl1:instrumentmode", "s1sarl1:instrumentmode::s1sarl1:mode",
                                   "s1sarl1:producttype", "safe:starttime", "safe:stoptime",
-                                  "orbitdirection", "s1sarl1:orbitdirection" } );
+                                  "orbitdirection", "s1sarl1:orbitdirection", "safe:pass",
+                                  "s1sarl1:polarisation", "s1sarl1:transmitterreceiverpolarisation" } );
 
   ProductMetadata product;
-  product.platform = scanValue( scan, "safe:platform" );
+  const std::string platformFamily = scanValue( scan, "safe:platform::safe:familyname" );
+  const std::string platformNumber = scanValue( scan, "safe:platform::safe:number" );
+  if ( upperAscii( platformFamily ) == "SENTINEL-1" && !platformNumber.empty() )
+    product.platform = upperAscii( platformFamily ) + upperAscii( platformNumber );
+  else if ( !platformFamily.empty() && upperAscii( platformFamily ) != "SAR" )
+    product.platform = platformFamily;
+  if ( product.platform.empty() )
+    product.platform = scanValue( scan, "safe:name" );
   if ( product.platform.empty() )
   {
-    const std::string upper = upperAscii( path );
-    if ( upper.find( "S1A_" ) != std::string::npos )
-      product.platform = "SENTINEL-1A";
-    else if ( upper.find( "S1B_" ) != std::string::npos )
-      product.platform = "SENTINEL-1B";
+    const std::string safeName = sentinelSafeComponent( upperAscii( path ) );
+    if ( sentinelMissionToken( safeName, '1' ) && safeName.size() >= 3 )
+      product.platform = std::string( "SENTINEL-1" ) + safeName[2];
   }
-  product.sensor = scanValue( scan, "safe:familyname" ).empty() ? "SAR" : scanValue( scan, "safe:familyname" );
-  product.instrumentMode = scanValue( scan, "s1sarl1:instrumentmode" );
+  product.sensor = scanValue( scan, "safe:instrument::safe:familyname" );
+  if ( product.sensor.empty() )
+    product.sensor = upperAscii( platformFamily ) == "SAR" ? platformFamily : "SAR";
+  product.instrumentMode = scanValue( scan, "s1sarl1:instrumentmode::s1sarl1:mode" );
+  if ( product.instrumentMode.empty() )
+    product.instrumentMode = scanValue( scan, "s1sarl1:instrumentmode" );
   product.processingLevel = scanValue( scan, "s1sarl1:producttype" );
   product.acquisitionTime = scanValue( scan, "safe:starttime" );
   product.orbitDirection = upperAscii( scanValue( scan, "s1sarl1:orbitdirection" ) );
@@ -478,16 +541,17 @@ ProductMetadata readSentinel1( const std::string &path )
   if ( product.orbitDirection.empty() )
     product.orbitDirection = upperAscii( scanValue( scan, "safe:pass" ) );
 
-  // Polarizations: the first occurrence lands in values, repeats in
-  // listValues; collect both in declaration order.
-  std::vector<std::string> candidates;
-  candidates.push_back( scanValue( scan, "s1sarl1:polarisation" ) );
-  for ( const std::string &value : scan.listValues )
-    candidates.push_back( value );
-  for ( const std::string &value : candidates )
+  // Polarizations are tag-scoped: real ESA manifests repeat
+  // transmitterReceiverPolarisation, while simplified/older sidecars use
+  // polarisation. Values from unrelated watched tags can never enter here.
+  std::vector<std::string> candidates = scanValues( scan, "s1sarl1:transmitterreceiverpolarisation" );
+  const std::vector<std::string> legacy = scanValues( scan, "s1sarl1:polarisation" );
+  candidates.insert( candidates.end(), legacy.begin(), legacy.end() );
+  for ( const std::string &rawValue : candidates )
   {
-    if ( !value.empty() && value.size() <= 4
-         && ( value.find( 'H' ) != std::string::npos || value.find( 'V' ) != std::string::npos ) )
+    const std::string value = upperAscii( rawValue );
+    if ( ( value == "VV" || value == "VH" || value == "HH" || value == "HV" )
+         && std::find( product.polarizations.begin(), product.polarizations.end(), value ) == product.polarizations.end() )
       product.polarizations.push_back( value );
   }
   product.modality = "sar";
@@ -500,16 +564,18 @@ ProductMetadata readModis( const std::string &path )
   // MODIS HDF containers: structure comes from GDAL subdatasets; the adapter
   // carries the well-known sinusoidal/level facts only when declared.
   ProductMetadata product;
-  product.modality = "optical";
-  product.sensor = "MODIS";
-  const std::string upper = upperAscii( path );
-  // MOD/MYD prefixes identify the satellite (Terra/Aqua); the processing
-  // level is NOT declared by the file name and stays absent unless a real
-  // sidecar declares it.
-  if ( upper.find( "MYD" ) != std::string::npos )
-    product.platform = "AQUA";
-  else if ( upper.find( "MOD" ) != std::string::npos )
-    product.platform = "TERRA";
+  const std::string base = upperAscii( baseNameOf( path ) );
+  // Only a basename anchored in the MOD/MYD mission convention may carry
+  // MODIS semantics. Arbitrary HDF/H5 containers stay semantically absent;
+  // an ancestor directory named MOD* must not fabricate a platform either.
+  const bool myd = base.rfind( "MYD", 0 ) == 0;
+  const bool mod = !myd && base.rfind( "MOD", 0 ) == 0;
+  if ( mod || myd )
+  {
+    product.modality = "optical";
+    product.sensor = "MODIS";
+    product.platform = myd ? "AQUA" : "TERRA";
+  }
   return product;
 }
 
@@ -661,8 +727,8 @@ ProductKind detectProductKind( const std::string &path )
     return ProductKind::Sentinel2Safe;
   if ( sentinelMissionToken( safeName, '1' ) )
     return ProductKind::Sentinel1Safe;
-  if ( upper.find( "HDF" ) != std::string::npos || upper.find( "MOD0" ) != std::string::npos
-       || upper.find( "MYD0" ) != std::string::npos )
+  const std::string baseName = upperAscii( baseNameOf( path ) );
+  if ( baseName.rfind( "MOD", 0 ) == 0 || baseName.rfind( "MYD", 0 ) == 0 )
     return ProductKind::ModisContainer;
 
   // Chinese L1A families (ADR 0157) — claimed before the generic fallback.

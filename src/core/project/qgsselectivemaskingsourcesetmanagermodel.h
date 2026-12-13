@@ -1,5 +1,5 @@
 /***************************************************************************
-    qgsselectivemaskingsourcesetmanagermodel.cpp
+    qgsselectivemaskingsourcesetmanagermodel.h
     --------------------
     Date                 : January 2026
     Copyright            : (C) 2026 Nyall Dawson

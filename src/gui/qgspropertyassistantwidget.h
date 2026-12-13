@@ -178,9 +178,14 @@ class QgsAssistantPreviewItemDelegate : public QItemDelegate
       : mModel( model )
     {}
 
-    QSize sizeHint( const QStyleOptionViewItem & /*option*/, const QModelIndex &index ) const override
+    QSize sizeHint( const QStyleOptionViewItem &option, const QModelIndex &index ) const override
     {
-      QSize size = mModel->item( index.row() )->icon().actualSize( QSize( 512, 512 ) );
+      if ( !mModel || !index.isValid() )
+        return QItemDelegate::sizeHint( option, index );
+      const QStandardItem *item = mModel->item( index.row(), index.column() );
+      if ( !item )
+        return QItemDelegate::sizeHint( option, index );
+      QSize size = item->icon().actualSize( QSize( 512, 512 ) );
       size.rheight() += 6;
       return size;
     }

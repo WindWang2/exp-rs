@@ -283,6 +283,14 @@ Json::Value seriesDefinitionToRows( const Json::Value &definition,
                 addProblem( problems, "row extent must be [xmin, ymin, xmax, ymax] numbers" );
                 return Json::Value( Json::nullValue );
             }
+            // Match the vector-row and MapSpec extent contracts: degenerate or
+            // non-finite boxes are typed row problems, not downstream validation failures.
+            if ( !( extent[0].asDouble() < extent[2].asDouble() ) ||
+                 !( extent[1].asDouble() < extent[3].asDouble() ) )
+            {
+                addProblem( problems, "row extent must satisfy xmin < xmax and ymin < ymax" );
+                return Json::Value( Json::nullValue );
+            }
             row["extent"] = extent;
         }
         if ( entry.isMember( "crs" ) && entry["crs"].isString() )

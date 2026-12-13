@@ -359,7 +359,7 @@ class CORE_EXPORT QgsFeatureIterator
     /**
      * Returns the status of expression compilation for filter expression requests.
      */
-    QgsAbstractFeatureIterator::CompileStatus compileStatus() const { return mIter->compileStatus(); }
+    QgsAbstractFeatureIterator::CompileStatus compileStatus() const { return mIter ? mIter->compileStatus() : QgsAbstractFeatureIterator::CompileStatus::NoCompilation; }
 
     /**
      * Indicator if there was an error when sending the compiled query to the server.
@@ -367,7 +367,7 @@ class CORE_EXPORT QgsFeatureIterator
      *
      * \since QGIS 3.2
      */
-    bool compileFailed() const { return mIter->compileFailed(); }
+    bool compileFailed() const { return mIter && mIter->compileFailed(); }
 
     friend bool operator==( const QgsFeatureIterator &fi1, const QgsFeatureIterator &fi2 ) SIP_SKIP;
     friend bool operator!=( const QgsFeatureIterator &fi1, const QgsFeatureIterator &fi2 ) SIP_SKIP;

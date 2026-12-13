@@ -39,12 +39,12 @@ QVariantMap VectorDifferenceAlgorithm::processAlgorithm( const QVariantMap &para
 
     QString dest;
     std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, OUTPUT, context, dest,
-        source->fields(), source->wkbType(), source->sourceCrs() ) );
+        source->fields(), QgsWkbTypes::promoteNonPointTypesToMulti( source->wkbType() ), source->sourceCrs() ) );
     if ( !sink )
         throw QgsProcessingException( invalidSinkError( parameters, OUTPUT ) );
 
-    // Combine all overlay geometries into a single geometry
-    QgsGeometry overlayCombined;
+    // Combine all overlay geometries into a single geometry after optional
+    // reprojection; the union object is declared once the inputs are known.
     QgsFeatureIterator overlayIt = overlaySource->getFeatures();
     QgsFeature overlayFeat;
     // One-sided CRS: the transform would silently be skipped and the overlay
@@ -60,6 +60,7 @@ QVariantMap VectorDifferenceAlgorithm::processAlgorithm( const QVariantMap &para
         ct = QgsCoordinateTransform( overlaySource->sourceCrs(), source->sourceCrs(), context.transformContext() );
     }
 
+    QVector<QgsGeometry> overlayGeometries;
     while ( overlayIt.nextFeature( overlayFeat ) )
     {
         if ( feedback->isCanceled() )
@@ -75,23 +76,27 @@ QVariantMap VectorDifferenceAlgorithm::processAlgorithm( const QVariantMap &para
                 }
                 catch ( const QgsCsException & )
                 {
-                    // swarm-review PROC-F-3: a swallowed transform failure let the
-                    // geometry keep its SOURCE CRS and silently corrupt every
-                    // downstream spatial computation. Report and skip the feature
-                    // (same policy as vector_extract_by_location).
                     if ( feedback )
                         feedback->reportError( QObject::tr( "Failed to transform feature %1 geometry" ).arg( overlayFeat.id() ) );
                     continue;
                 }
             }
-            if ( overlayCombined.isNull() )
-                overlayCombined = g;
-            else
-                overlayCombined = overlayCombined.combine( g );
+            overlayGeometries.append( g );
         }
     }
 
-    if ( overlayCombined.isNull() )
+    QgsGeometry overlayCombined;
+    if ( !overlayGeometries.isEmpty() )
+    {
+        // GEOS union is failure-prone only when invoked repeatedly on large
+        // intermediates; one unary union also exposes lastError() so failures
+        // cannot masquerade as a legitimate empty overlay.
+        overlayCombined = QgsGeometry::unaryUnion( overlayGeometries );
+        if ( overlayCombined.isEmpty() && !overlayCombined.lastError().isEmpty() )
+            throw QgsProcessingException( QObject::tr( "Overlay union failed: %1" ).arg( overlayCombined.lastError() ) );
+    }
+
+    if ( overlayCombined.isEmpty() )
     {
         // No overlay geometry, pass all input features through
         QgsFeatureIterator it = source->getFeatures();
@@ -120,17 +125,22 @@ QVariantMap VectorDifferenceAlgorithm::processAlgorithm( const QVariantMap &para
         if ( total > 0 )
             feedback->setProgress( 100.0 * current / total );
 
+        QgsFeature outputFeat = feat;
         if ( feat.hasGeometry() )
         {
             QgsGeometry diff = feat.geometry().difference( overlayCombined );
-            if ( !diff.isEmpty() )
-            {
-                QgsFeature outputFeat = feat;
-                outputFeat.setGeometry( diff );
-                if ( !sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ) )
-                    throw QgsProcessingException( writeFeatureError( sink.get(), parameters, QString() ) );
-            }
+            if ( diff.isNull() )
+                throw QgsProcessingException( QObject::tr( "Difference failed for feature %1: %2" )
+                                                  .arg( feat.id() )
+                                                  .arg( diff.lastError() ) );
+            if ( diff.isEmpty() )
+                continue;
+            outputFeat.setGeometry( diff );
         }
+        // Geometry-less input rows are unaffected by geometric subtraction;
+        // dropping them is attribute loss, so pass them through unchanged.
+        if ( !sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ) )
+            throw QgsProcessingException( writeFeatureError( sink.get(), parameters, QString() ) );
     }
 
     return QVariantMap{{OUTPUT, dest}};

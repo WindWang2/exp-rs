@@ -368,7 +368,7 @@ Json::Value RsTopographicCorrectionOperator::run( const Json::Value &params, RSO
                 }
             }
             ++tileIndex;
-            context.reportProgress( 0.45 * tileIndex / totalTiles,
+            context.reportProgress( 0.45 * static_cast<double>( tileIndex ) / totalTiles,
                                     "Accumulating illumination regression" );
             return true;
         } );
@@ -401,7 +401,11 @@ Json::Value RsTopographicCorrectionOperator::run( const Json::Value &params, RSO
                                 GDT_Float32, ds.geoTransform(), ds.projection() );
     if ( !output.isOpen() )
         throw RSOperatorError( ErrorCode::FileNotWritable, "Failed to create output raster: " + outputPath );
-    output.setNoDataValue( std::numeric_limits<double>::quiet_NaN() );
+    if ( !output.setNoDataValue( std::numeric_limits<double>::quiet_NaN() ) )
+    {
+        output.abandon();
+        throw RSOperatorError( ErrorCode::GdalError, "Failed to declare output NoData metadata" );
+    }
 
     std::vector<float> outTile( tilePixels );
     {
@@ -429,7 +433,8 @@ Json::Value RsTopographicCorrectionOperator::run( const Json::Value &params, RSO
                     return false;
             }
             ++tileIndex;
-            context.reportProgress( 0.45 + 0.5 * tileIndex / totalTiles, "Applying correction" );
+            context.reportProgress( 0.45 + 0.5 * static_cast<double>( tileIndex ) / totalTiles,
+                                    "Applying correction" );
             return true;
         } );
         if ( !ok )

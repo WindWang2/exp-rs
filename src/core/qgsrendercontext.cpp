@@ -683,7 +683,6 @@ double QgsRenderContext::convertFromPainterUnits( double size, Qgis::RenderUnit 
       if ( mMapToPixel.isValid() )
       {
         const double mup = mapToPixel().mapUnitsPerPixel();
-        ;
         if ( mup > 0 )
         {
           conversionFactor = mup / 1.0;

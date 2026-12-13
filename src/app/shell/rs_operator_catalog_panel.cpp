@@ -169,7 +169,7 @@ void RsOperatorCatalogPanel::applyFilter()
                 if ( entry.id == recentId )
                 {
                     auto *item = new QListWidgetItem(
-                        QStringLiteral( "[最近] %1 — %2" ).arg( entry.displayName, entry.id ),
+                        tr( "[Recent] %1 — %2" ).arg( entry.displayName, entry.id ),
                         m_list );
                     item->setData( Qt::UserRole, entry.id );
                     item->setToolTip( entry.description );

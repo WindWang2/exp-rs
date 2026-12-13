@@ -376,7 +376,7 @@ void QgsLayoutItemPolyline::setStartSvgMarkerPath( const QString &path )
   {
     //calculate mArrowHeadHeight from svg file and mArrowHeadWidth
     const QRect viewBox = r.viewBox();
-    mStartArrowHeadHeight = mArrowHeadWidth / viewBox.width() * viewBox.height();
+    mStartArrowHeadHeight = viewBox.width() > 0 ? mArrowHeadWidth / viewBox.width() * viewBox.height() : 0;
   }
   updateBoundingRect();
 }
@@ -393,7 +393,7 @@ void QgsLayoutItemPolyline::setEndSvgMarkerPath( const QString &path )
   {
     //calculate mArrowHeadHeight from svg file and mArrowHeadWidth
     const QRect viewBox = r.viewBox();
-    mEndArrowHeadHeight = mArrowHeadWidth / viewBox.width() * viewBox.height();
+    mEndArrowHeadHeight = viewBox.width() > 0 ? mArrowHeadWidth / viewBox.width() * viewBox.height() : 0;
   }
   updateBoundingRect();
 }

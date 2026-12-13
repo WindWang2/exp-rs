@@ -30,6 +30,10 @@ public:
   /// Returns the current active task ID, or -1 if none.
   long taskId() const { return m_taskId; }
 
+  /// True while this handle's task sits in the cooperative cancel-in-progress
+  /// state on the same TaskCenter the handle was injected with.
+  bool cancelInFlight() const;
+
   /// Submits a JobRequest via TaskCenter and sets up tracking callbacks.
   /// Returns submitted task ID (> 0) on success, or -1 if busy or rejected.
   long submitJob( const sicnu::jobs::JobRequest &req,

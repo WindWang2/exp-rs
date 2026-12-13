@@ -36,7 +36,8 @@ terminology. The contract:
   glossary terms through the pre-existing code path. No consumer re-implements glossary
   loading, and help content JSON does not duplicate glossary definitions.
 - **Embedding follows the help content pattern**: the glossary ships inside
-  `data/help/help_content.qrc` (as `:/help/terms/rs_glossary.json`), keeping `sicnu_help`
+  `data/help/help_content.qrc` under the resource alias `:/terms/rs_glossary.json`
+  (not beneath the `:/help` knowledge-page namespace), keeping `sicnu_help`
   free of filesystem/app-layer dependencies (layer guard respected: Qt Core + jsoncpp).
 - **Translation consistency is by construction**: UI strings use English source text;
   the `.ts` supplies Chinese. Because the translation layer's zh values for RS terms are

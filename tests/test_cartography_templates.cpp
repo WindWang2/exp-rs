@@ -313,7 +313,15 @@ TEST_CASE( "Catalog index drift: generated index matches the committed file",
   const Json::Value committed = readJson( path );
 
   if ( qEnvironmentVariableIsSet( "SICNU_CARTOGRAPHY_REGENERATE_INDEX" ) )
+  {
+    // Regeneration mode: write the fresh index and stop here. Comparing the
+    // pre-write snapshot against the generated document would go red exactly
+    // once for every intentional regeneration — the mode must be a clean
+    // no-op write, never a self-inflicted failure.
     writeJson( path, generated );
+    WARN( "SICNU_CARTOGRAPHY_REGENERATE_INDEX set: index.json rewritten, drift comparison skipped" );
+    return;
+  }
 
   REQUIRE( !committed.isNull() );
   CHECK( committed.toStyledString() == generated.toStyledString() );

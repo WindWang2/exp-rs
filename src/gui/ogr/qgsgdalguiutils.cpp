@@ -30,6 +30,17 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+QString escapeConnectionInfoValue( const QString &value )
+{
+  QString escaped = value;
+  escaped.replace( '\\', "\\\\"_L1 );
+  escaped.replace( '\'', "\\'"_L1 );
+  return escaped;
+}
+} // namespace
+
 QString QgsGdalGuiUtils::createDatabaseURI(
   const QString &connectionType, const QString &host, const QString &database, QString port, const QString &configId, QString username, QString password, bool expandAuthConfig
 )
@@ -184,22 +195,22 @@ QString QgsGdalGuiUtils::createDatabaseURI(
   }
   else if ( connectionType == "PostgreSQL"_L1 )
   {
-    uri = "PG:dbname='" + database + '\'';
+    uri = "PG:dbname='" + escapeConnectionInfoValue( database ) + '\'';
 
     if ( !host.isEmpty() )
     {
-      uri += u" host='%1'"_s.arg( host );
+      uri += u" host='%1'"_s.arg( escapeConnectionInfoValue( host ) );
 
       if ( !port.isEmpty() )
-        uri += u" port='%1'"_s.arg( port );
+        uri += u" port='%1'"_s.arg( escapeConnectionInfoValue( port ) );
     }
 
     if ( !username.isEmpty() )
     {
-      uri += u" user='%1'"_s.arg( username );
+      uri += u" user='%1'"_s.arg( escapeConnectionInfoValue( username ) );
 
       if ( !password.isEmpty() )
-        uri += u" password='%1'"_s.arg( password );
+        uri += u" password='%1'"_s.arg( escapeConnectionInfoValue( password ) );
     }
 
     uri += ' ';

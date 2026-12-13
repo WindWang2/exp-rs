@@ -4,19 +4,33 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QFileInfo>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QGraphicsSceneMouseEvent>
 #include <QUndoStack>
 #include <algorithm>
 #include <memory>
+#include <vector>
+
+#if defined( Q_OS_UNIX )
+#include <unistd.h>
+#endif
+
+#include <gdal.h>
+
 #include "app/workflow/pipeline_canvas_widget.h"
 #include "app/workflow/pipeline_scene.h"
 #include "app/workflow/pipeline_node_item.h"
 #include "app/workflow/pipeline_port_item.h"
 #include "app/workflow/pipeline_connection_item.h"
 #include "shell/workflow_session_controller.h"
+#include "shell/task_panel_host.h"
 #include "workflow_definition.h"
 #include "data/data_manager.h"
+#include "processing/framework/task_center.h"
 #include "app/workflow/preset_catalog_widget.h"
 #include "app/workflow/pipeline_editor_dock.h"
 #include "operators/framework/rs_operator_registry.h"
@@ -36,6 +50,67 @@ static QApplication *ensureApp()
   }
   return qApp;
 }
+
+namespace
+{
+
+struct TaskCenterGuard
+{
+  sicnu::TaskCenter &center = sicnu::TaskCenter::instance();
+  TaskCenterGuard() { center.shutdownForTests(); }
+  ~TaskCenterGuard()
+  {
+    center.shutdownForTests();
+    center.resetResourceProfileLimits();
+  }
+
+  void holdDispatch()
+  {
+    center.setRssSampler( [] { return 2u; } );
+    center.setMemoryLimitMb( 1 );
+  }
+};
+
+struct PermissionRestoreGuard
+{
+  QString path;
+  QFileDevice::Permissions permissions;
+  ~PermissionRestoreGuard() { QFile::setPermissions( path, permissions ); }
+};
+
+/// Writes a minimal structurally valid GeoTIFF; output-commit validation
+/// opens the dataset with GDAL, so a plain-text placeholder cannot drive it.
+QString writeTinyRaster( const QString &path )
+{
+  GDALAllRegister();
+  GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+  REQUIRE( driver != nullptr );
+  GDALDatasetH dataset = GDALCreate( driver, path.toUtf8().constData(), 1, 1, 1,
+                                     GDT_Float32, nullptr );
+  REQUIRE( dataset != nullptr );
+  float pixel = 1.0f;
+  REQUIRE( GDALRasterIO( GDALGetRasterBand( dataset, 1 ), GF_Write, 0, 0, 1, 1,
+                         &pixel, 1, 1, GDT_Float32, 0, 0 ) == CE_None );
+  GDALClose( dataset );
+  return path;
+}
+
+sicnu::data::AssetId registerDeletableTaskTemporary( sicnu::data::DataManager &manager,
+                                                     const QString &path )
+{
+  sicnu::data::SourceDescriptor source;
+  source.providerKey = QStringLiteral( "gdal" );
+  source.canonicalSource = path;
+  sicnu::data::RegisterRequest request;
+  request.source = source;
+  request.persistence = sicnu::data::PersistencePolicy::TaskTemporary;
+  request.additionalCapabilities = sicnu::data::AssetCapability::DeletableSource;
+  const sicnu::data::RegisterResult result = manager.registerSource( request );
+  REQUIRE( !result.assetId.isNull() );
+  return result.assetId;
+}
+
+} // namespace
 
 TEST_CASE( "PipelineScene handles nodes and spatial positions", "[workflow][ui]" )
 {
@@ -274,11 +349,33 @@ TEST_CASE( "PipelineScene preserves port addToMap toggle in WorkflowDefinition J
 TEST_CASE( "WorkflowSessionController integrates DataManager TaskTemporary assets and port display", "[workflow][catalog]" )
 {
   ensureApp();
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  TaskCenterGuard taskGuard;
+  taskGuard.holdDispatch();
 
   sicnu::data::DataManager dataManager;
   WorkflowSessionController controller;
   controller.setDataManager( &dataManager );
   REQUIRE( controller.dataManager() == &dataManager );
+
+  // The controller must forward the real task-temporary sweep: one idle
+  // asset is reaped while the leased one is explicitly skipped.
+  const QString idlePath = writeTinyRaster( dir.filePath( QStringLiteral( "idle.tif" ) ) );
+  const QString leasedPath = writeTinyRaster( dir.filePath( QStringLiteral( "leased.tif" ) ) );
+  const auto idleId = registerDeletableTaskTemporary( dataManager, idlePath );
+  const auto leasedId = registerDeletableTaskTemporary( dataManager, leasedPath );
+  auto lease = dataManager
+                 .acquire( sicnu::data::AssetRef{ leasedId, sicnu::data::AssetRevision::initial() },
+                           sicnu::data::AssetUse{ sicnu::data::LeaseKind::Task, QStringLiteral( "downstream" ) } )
+                 .take();
+  REQUIRE( lease.isValid() );
+  const auto reapResult = controller.reapTaskTemporaries();
+  REQUIRE( reapResult.reapedCount == 1 );
+  REQUIRE( reapResult.skippedLeased.size() == 1 );
+  REQUIRE( reapResult.skippedLeased.first() == leasedId );
+  REQUIRE_FALSE( dataManager.asset( idleId ).has_value() );
+  REQUIRE( dataManager.asset( leasedId ).has_value() );
 
   PipelineCanvasWidget canvas;
   controller.bindCanvas( &canvas );
@@ -288,12 +385,18 @@ TEST_CASE( "WorkflowSessionController integrates DataManager TaskTemporary asset
   wf.title = "Catalog Test";
 
   StepDef s1;
-  s1.id = "step_1";
+  s1.id = "step1";
   s1.title = "Step 1";
+  s1.artifactOnSuccess = "output";
   s1.uiMeta.portAddToMap["output"] = true;
   wf.steps.push_back( s1 );
 
   canvas.loadWorkflowDefinition( wf );
+  auto *node = canvas.pipelineScene()->findNode( QStringLiteral( "step1" ) );
+  REQUIRE( node != nullptr );
+  auto *outPort = node->findOutputPort( QStringLiteral( "output" ) );
+  REQUIRE( outPort != nullptr );
+  REQUIRE( outPort->addToMap() );
 
   bool loadRequested = false;
   QString loadedPath;
@@ -302,9 +405,25 @@ TEST_CASE( "WorkflowSessionController integrates DataManager TaskTemporary asset
     loadedPath = path;
   } );
 
-  // Sweep task temporaries (initially empty)
-  auto reapResult = controller.reapTaskTemporaries();
-  REQUIRE( reapResult.reapedCount == 0 );
+  // Drive the controller's real TaskCenter completion path with dispatch
+  // held: the terminal record is delivered through the same signal wiring as
+  // production, but no worker races the deterministic completion.
+  auto panel = std::make_unique<TaskPanelHost>();
+  controller.bindPanel( panel.get() );
+  REQUIRE_FALSE( controller.openBareOperator( QStringLiteral( "rs:radiometric_calibration" ) ).isEmpty() );
+  controller.onRunClicked();
+  REQUIRE( controller.isRunInFlight() );
+  const long taskId = controller.pendingTaskId();
+  REQUIRE( taskId >= 0 );
+
+  const QString outputPath = writeTinyRaster( dir.filePath( QStringLiteral( "output.tif" ) ) );
+  Json::Value result( Json::objectValue );
+  result["output"] = outputPath.toStdString();
+  sicnu::TaskCenter::instance().markTaskCompleted( taskId, {}, result );
+  QApplication::processEvents();
+
+  REQUIRE( loadRequested );
+  REQUIRE( loadedPath == outputPath );
 }
 
 TEST_CASE( "PresetCatalogWidget provides built-in remote sensing workflow recipes", "[workflow][presets]" )
@@ -358,7 +477,14 @@ TEST_CASE( "PresetCatalogWidget provides built-in remote sensing workflow recipe
     selectedDef = def;
   } );
 
-  emit widget.presetSelected( presets[0].definition );
+  auto *list = widget.findChild<QListWidget *>();
+  auto *loadButton = widget.findChild<QPushButton *>();
+  REQUIRE( list != nullptr );
+  REQUIRE( loadButton != nullptr );
+  REQUIRE( list->count() > 0 );
+  list->setCurrentRow( 0 );
+  REQUIRE( loadButton->isEnabled() );
+  loadButton->click();
   REQUIRE( signalEmitted == true );
   REQUIRE( selectedDef.id == presets[0].definition.id );
 }
@@ -647,16 +773,19 @@ TEST_CASE( "PresetCatalogWidget search filters presets by keyword", "[workflow][
   PresetCatalogWidget catalog;
   REQUIRE( catalog.visiblePresetCount() >= 4 );
 
+  auto *search = catalog.findChild<QLineEdit *>();
+  REQUIRE( search != nullptr );
+
   // Filter by "NDVI"
-  catalog.findChild<QLineEdit *>()->setText( "NDVI" );
+  search->setText( "NDVI" );
   REQUIRE( catalog.visiblePresetCount() == 1 );
 
   // Filter by non-existent query
-  catalog.findChild<QLineEdit *>()->setText( "NonExistentPreset12345" );
+  search->setText( "NonExistentPreset12345" );
   REQUIRE( catalog.visiblePresetCount() == 0 );
 
   // Clear query resets full list
-  catalog.findChild<QLineEdit *>()->clear();
+  search->clear();
   REQUIRE( catalog.visiblePresetCount() >= 4 );
 }
 
@@ -856,23 +985,10 @@ TEST_CASE( "Challenger M2: PipelineEditorDock writePipelineDefinitionFile error 
     CHECK( error.contains( QStringLiteral( "Target is a directory" ) ) );
   }
 
-  // Error Path 3: Read-only parent directory (cannot create temporary file)
-  {
-    const QString roDirPath = tempDir.filePath( QStringLiteral( "ro_dir" ) );
-    QDir().mkdir( roDirPath );
-    QFile::setPermissions( roDirPath, QFileDevice::ReadOwner | QFileDevice::ExeOwner );
+  // Error Path 3 lives in its own case below: the POSIX permission probe must
+  // be skipped as a whole when root can write through the mode bits.
 
-    const QString roTarget = QDir( roDirPath ).filePath( QStringLiteral( "blocked.json" ) );
-    QString error;
-    CHECK_FALSE( PipelineEditorDock::writePipelineDefinitionFile( roTarget, root, &error ) );
-    CHECK_FALSE( error.isEmpty() );
-    CHECK( error.contains( QStringLiteral( "Cannot create temporary file" ) ) );
-
-    // Restore permissions for cleanup
-    QFile::setPermissions( roDirPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner );
-  }
-
-  // Error Path 4: Target collision with directory (rename fails)
+  // Error Path 4: Target collision with directory (pre-commit refusal)
   {
     const QString conflictBase = tempDir.filePath( QStringLiteral( "conflict_test" ) );
     QDir().mkdir( conflictBase );
@@ -889,10 +1005,42 @@ TEST_CASE( "Challenger M2: PipelineEditorDock writePipelineDefinitionFile error 
     CHECK_FALSE( PipelineEditorDock::writePipelineDefinitionFile( subDirTarget, root, &error ) );
     CHECK( error.contains( QStringLiteral( "Target is a directory" ) ) );
 
-    // Verify no temporary files leaked into conflictBase
+    // This is the pre-commit refusal path: staging never starts, so no temp
+    // file may appear. A genuine publish-failure injection needs a production
+    // commit hook; do not mislabel this directory precheck as that coverage.
     const QStringList leakedTemps = QDir( conflictBase ).entryList( QStringList() << QStringLiteral( "*.tmp" ), QDir::Files );
     CHECK( leakedTemps.isEmpty() );
   }
+}
+
+TEST_CASE( "PipelineEditorDock read-only parent failure restores permissions", "[workflow][pipeline][save][error_paths][issue1487]" )
+{
+#ifdef Q_OS_UNIX
+  if ( ::geteuid() == 0 )
+    SKIP( "running as root: directory permission bits are not enforced" );
+
+  ensureApp();
+  QTemporaryDir tempDir;
+  REQUIRE( tempDir.isValid() );
+
+  Json::Value root;
+  root["id"] = "test_pipe";
+  root["title"] = "Test";
+
+  const QString roDirPath = tempDir.filePath( QStringLiteral( "ro_dir" ) );
+  REQUIRE( QDir().mkdir( roDirPath ) );
+  const QFileDevice::Permissions originalPermissions = QFileInfo( roDirPath ).permissions();
+  REQUIRE( QFile::setPermissions( roDirPath, QFileDevice::ReadOwner | QFileDevice::ExeOwner ) );
+  PermissionRestoreGuard restore{ roDirPath, originalPermissions };
+
+  const QString roTarget = QDir( roDirPath ).filePath( QStringLiteral( "blocked.json" ) );
+  QString error;
+  CHECK_FALSE( PipelineEditorDock::writePipelineDefinitionFile( roTarget, root, &error ) );
+  CHECK_FALSE( error.isEmpty() );
+  CHECK( error.contains( QStringLiteral( "Cannot create temporary file" ) ) );
+#else
+  SKIP( "POSIX directory permission bits are the semantic under test" );
+#endif
 }
 
 TEST_CASE( "PipelineEditorDock preserves symlink target and file permissions", "[workflow][ui][durability][issue1487]" )
@@ -917,10 +1065,14 @@ TEST_CASE( "PipelineEditorDock preserves symlink target and file permissions", "
   const QFile::Permissions customPerms = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup;
   QFile::setPermissions( realFile, customPerms );
 
-  // Create symlink
-  REQUIRE( QFile::link( realFile, symlinkFile ) );
+  // Create symlink. Windows may refuse without a developer-mode/token
+  // privilege, and some filesystems expose no symlink primitive at all; the
+  // symlink-preservation contract is untestable there rather than failed.
+  if ( !QFile::link( realFile, symlinkFile ) )
+    SKIP( "symlinks unavailable on this filesystem or process token" );
   QFileInfo linkInfo( symlinkFile );
-  REQUIRE( linkInfo.isSymLink() );
+  if ( !linkInfo.isSymLink() )
+    SKIP( "link creation did not produce a real symlink on this filesystem" );
 
   // 2. Overwrite via symlink: must update realFile and leave symlink intact
   root["title"] = "Updated Title Through Symlink";

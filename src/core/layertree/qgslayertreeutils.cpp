@@ -367,7 +367,7 @@ QStringList QgsLayerTreeUtils::invisibleLayerList( QgsLayerTreeNode *node )
     const auto constChildren = QgsLayerTree::toGroup( node )->children();
     for ( QgsLayerTreeNode *child : constChildren )
     {
-      if ( child->itemVisibilityChecked() == Qt::Unchecked )
+      if ( !child->itemVisibilityChecked() )
       {
         list << invisibleLayerList( child );
       }

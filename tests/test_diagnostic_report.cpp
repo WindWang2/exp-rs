@@ -30,8 +30,12 @@ TEST_CASE( "diagnostic report: full envelope encodes every field", "[diag]" )
     REQUIRE( json.find( "\"job\":\"job-9\"" ) != std::string::npos );
     REQUIRE( json.find( "\"recoverability\":\"manual\"" ) != std::string::npos );
     REQUIRE( json.find( "\"suggested_action\":\"check stable path" ) != std::string::npos );
-    REQUIRE( json.find( "\"cause_chain\":[\"workflow:ndvi-run\"" ) != std::string::npos );
-    REQUIRE( json.find( "\"artifacts\":" ) != std::string::npos );
+    // The serializer is deterministic (no spaces, declaration order), so the
+    // exact substrings pin the FULL ordered content of both arrays — a
+    // dropped, duplicated, reordered or tampered entry fails here, which the
+    // pre-strengthening key-presence probe ("\"artifacts\":") never could.
+    REQUIRE( json.find( "\"cause_chain\":[\"workflow:ndvi-run\",\"task:42\",\"operator:rs:ndvi\",\"rename failed: target locked\"]" ) != std::string::npos );
+    REQUIRE( json.find( "\"artifacts\":[\"checkpoint_run-01.json\",\"scratch.tif.new\"]" ) != std::string::npos );
     // One line, no raw newlines even with multi-entry chains.
     REQUIRE( json.find( '\n' ) == std::string::npos );
 }

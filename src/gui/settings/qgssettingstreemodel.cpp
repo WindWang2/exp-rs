@@ -276,7 +276,7 @@ int QgsSettingsTreeModel::columnCount( const QModelIndex &parent ) const
 
 QVariant QgsSettingsTreeModel::data( const QModelIndex &index, int role ) const
 {
-  if ( !index.isValid() || index.column() > columnCount( index ) )
+  if ( !index.isValid() || index.column() >= columnCount( index ) )
     return QVariant();
 
   QgsSettingsTreeModelNodeData *node = index2node( index );

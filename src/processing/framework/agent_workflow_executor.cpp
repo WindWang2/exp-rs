@@ -14,6 +14,7 @@
 
 #include <QMetaObject>
 #include <QString>
+#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <unordered_map>
@@ -221,8 +222,6 @@ data::DataManager* AgentWorkflowExecutor::dataManager() const
 
 Json::Value AgentWorkflowExecutor::executeAgentPlan( const Json::Value &planJson, ProgressCallback progressCb )
 {
-  Q_UNUSED( progressCb );
-
   sicnu::workflow::WorkflowDefinition def;
   const std::string parseError = preparePlanDefinition( planJson, def );
   if ( !parseError.empty() )
@@ -235,7 +234,56 @@ Json::Value AgentWorkflowExecutor::executeAgentPlan( const Json::Value &planJson
   if ( pipelineId < 0 )
     return makePlanErrorResult( static_cast<int>( def.steps.size() ), -1, "TaskCenter rejected the agent plan pipeline." );
 
-  const auto pipeInfo = TaskCenter::instance().waitForPipeline( pipelineId, std::chrono::minutes( 60 ) );
+  auto &taskCenter = TaskCenter::instance();
+  const auto hardDeadline = std::chrono::steady_clock::now() + std::chrono::minutes( 60 );
+  int lastReportedPercent = -1;
+  const auto reportPipelineProgress = [&]( const PipelineExecutionInfo &info ) {
+    if ( !progressCb || info.stepToTaskId.isEmpty() )
+      return;
+    double completionUnits = 0.0;
+    int completedSteps = 0;
+    for ( auto it = info.stepToTaskId.constBegin(); it != info.stepToTaskId.constEnd(); ++it )
+    {
+      const auto task = taskCenter.getTaskInfo( it.value() );
+      if ( task.status == TaskStatus::Completed )
+      {
+        completionUnits += 1.0;
+        ++completedSteps;
+      }
+      else if ( task.status == TaskStatus::Running )
+      {
+        completionUnits += std::clamp( task.progressPercentage, 0.0, 1.0 );
+      }
+    }
+    const int percent = static_cast<int>( std::clamp(
+      completionUnits * 100.0 / static_cast<double>( info.stepToTaskId.size() ), 0.0, 100.0 ) );
+    if ( percent != lastReportedPercent )
+    {
+      lastReportedPercent = percent;
+      progressCb( percent, "pipeline " + std::to_string( completedSteps ) + "/"
+                            + std::to_string( info.stepToTaskId.size() ) + " steps complete" );
+    }
+  };
+  if ( progressCb )
+    progressCb( 0, "pipeline submitted" );
+
+  PipelineExecutionInfo pipeInfo;
+  for ( ;; )
+  {
+    const auto now = std::chrono::steady_clock::now();
+    if ( now >= hardDeadline )
+    {
+      pipeInfo = taskCenter.getPipelineInfo( pipelineId );
+      break;
+    }
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>( hardDeadline - now );
+    const auto slice = std::min( remaining, std::chrono::milliseconds( 250 ) );
+    pipeInfo = taskCenter.waitForPipeline( pipelineId, slice, std::chrono::milliseconds( 25 ) );
+    reportPipelineProgress( pipeInfo );
+    if ( pipeInfo.isCompleted || pipeInfo.isFailed || pipeInfo.pipelineId < 0 )
+      break;
+  }
+  reportPipelineProgress( pipeInfo );
   if ( pipeInfo.pipelineId < 0 )
     return makePlanErrorResult( static_cast<int>( def.steps.size() ), pipelineId, "TaskCenter pipeline execution failed" );
   // waitForPipeline returns the LAST snapshot on timeout, which is neither

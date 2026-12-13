@@ -10,6 +10,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -145,9 +146,13 @@ TEST_CASE( "rs:matched_filter / rs:ace E2E: planted target dominates", "[spectra
       auto op = RSOperatorRegistry::instance().create( opName );
       REQUIRE( op != nullptr );
 
+      QString outputName = QString::fromStdString( std::string( opName ) );
+      outputName.replace( QLatin1Char( ':' ), QLatin1Char( '_' ) );
+      const QString outputPath = dir.filePath( outputName + QStringLiteral( ".tif" ) );
+
       Json::Value params( Json::objectValue );
       params["input"] = dir.filePath( "scene.tif" ).toStdString();
-      params["output"] = QString::fromStdString( std::string( opName ) + ".tif" ).toStdString();
+      params["output"] = outputPath.toStdString();
       Json::Value t( Json::arrayValue );
       t.append( target[0] );
       t.append( target[1] );
@@ -158,6 +163,7 @@ TEST_CASE( "rs:matched_filter / rs:ace E2E: planted target dominates", "[spectra
       Json::Value result;
       REQUIRE_NOTHROW( result = op->run( params, context ) );
       REQUIRE( result["output"].isString() );
+      REQUIRE( QFile::exists( outputPath ) );
 
       GdalDatasetWrapper outDs;
       REQUIRE( outDs.open( QString::fromStdString( result["output"].asString() ) ) );

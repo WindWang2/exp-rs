@@ -71,6 +71,14 @@ QJsonObject loadBundleJson( const QString &bundleDir, const QString &name, bool 
     return QJsonDocument::fromJson( file.readAll() ).object();
 }
 
+/// Records a hard export failure in the typed errors channel while keeping
+/// the legacy warnings superset intact for existing CLI/MCP consumers.
+void appendExportFailure( ReproductionBundleReport &report, const QString &message )
+{
+    report.errors.append( message );
+    report.warnings.append( message );
+}
+
 /// Stream-hash a local regular file in 1 MiB chunks (matching verifyBundleChecksums).
 QString hashFileSha256( const QString &path, QString *errorOut )
 {
@@ -294,6 +302,7 @@ QJsonObject ReproductionBundleReport::toJson() const
     json.insert( QStringLiteral( "ok" ), ok );
     json.insert( QStringLiteral( "bundle_path" ), bundlePath );
     json.insert( QStringLiteral( "file_count" ), fileCount );
+    json.insert( QStringLiteral( "errors" ), QJsonArray::fromStringList( errors ) );
     json.insert( QStringLiteral( "payload_file_count" ), payloadFileCount );
     json.insert( QStringLiteral( "copied_bytes" ), copiedBytes );
     json.insert( QStringLiteral( "degraded_to_reference" ), degradedToReference );
@@ -354,7 +363,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     const auto runRecord = m_experimentStore.runById( runId );
     if ( !runRecord )
     {
-        report.warnings.append( QStringLiteral( "run %1 not found" ).arg( runId ) );
+        appendExportFailure( report, QStringLiteral( "run %1 not found" ).arg( runId ) );
         return report;
     }
     const ExperimentRun &run = *runRecord;
@@ -362,15 +371,15 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     ReproductionBundleOptions::Mode effectiveMode = options.mode;
     if ( effectiveMode == ReproductionBundleOptions::Mode::Portable && options.portableMaxBytes < 0 )
     {
-        report.warnings.append(
-            QStringLiteral( "portableMaxBytes (%1) must be non-negative" ).arg( options.portableMaxBytes ) );
+        appendExportFailure(
+            report, QStringLiteral( "portableMaxBytes (%1) must be non-negative" ).arg( options.portableMaxBytes ) );
         return report;
     }
 
     QDir dir( options.outputDir );
     if ( !dir.mkpath( QStringLiteral( "." ) ) )
     {
-        report.warnings.append( QStringLiteral( "cannot create %1" ).arg( options.outputDir ) );
+        appendExportFailure( report, QStringLiteral( "cannot create %1" ).arg( options.outputDir ) );
         return report;
     }
     report.bundlePath = dir.absolutePath();
@@ -381,7 +390,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         const QByteArray content = QJsonDocument( json ).toJson( QJsonDocument::Indented );
         if ( !writeFileWithChecksum( dir.filePath( name ), content, &error, &checksums, name ) )
         {
-            report.warnings.append( error );
+            appendExportFailure( report, error );
             return false;
         }
         ++report.fileCount;
@@ -552,6 +561,18 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         edges.append( item );
     }
     provenance.insert( QStringLiteral( "run_edges" ), edges );
+    // Preserve truncation truth flags: otherwise provenance.json can look
+    // like a complete graph when it is only a prefix of the lineage feeds.
+    const bool experimentSourceTruncated = graph.experimentSourceTruncated();
+    const bool datasetSourceIncomplete = graph.datasetSourceIncomplete();
+    provenance.insert( QStringLiteral( "experiment_source_truncated" ), experimentSourceTruncated );
+    provenance.insert( QStringLiteral( "dataset_source_incomplete" ), datasetSourceIncomplete );
+    if ( experimentSourceTruncated )
+        report.warnings.append(
+            QStringLiteral( "experiment lineage feed was truncated; provenance.json is a prefix" ) );
+    if ( datasetSourceIncomplete )
+        report.warnings.append(
+            QStringLiteral( "dataset lineage feed is incomplete; provenance.json may omit ancestry" ) );
     if ( !writeJson( QStringLiteral( "provenance.json" ), provenance ) )
         return report;
 
@@ -711,7 +732,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     if ( !writeFileWithChecksum( dir.filePath( QStringLiteral( "README.md" ) ),
                                  readme.toUtf8(), &error, &checksums, QStringLiteral( "README.md" ) ) )
     {
-        report.warnings.append( error );
+        appendExportFailure( report, error );
         return report;
     }
     ++report.fileCount;
@@ -723,7 +744,10 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     manifest.insert( QStringLiteral( "mode" ), effectiveMode == ReproductionBundleOptions::Mode::Portable
                                                     ? QStringLiteral( "portable" )
                                                     : QStringLiteral( "reference" ) );
-    manifest.insert( QStringLiteral( "file_count" ), report.fileCount );
+    // file_count is the total number of files materialized in the bundle
+    // directory. At this point report.fileCount excludes manifest.json and
+    // checksums.txt, which are written below.
+    manifest.insert( QStringLiteral( "file_count" ), report.fileCount + 2 );
     if ( effectiveMode == ReproductionBundleOptions::Mode::Portable )
     {
         manifest.insert( QStringLiteral( "portable_max_bytes" ), options.portableMaxBytes );
@@ -750,16 +774,18 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
               "" } );
         if ( !checksumResult )
         {
-            report.warnings.append(
-                QStringLiteral( "cannot write checksums.txt atomically: %1" )
-                                 .arg( QString::fromUtf8( checksumResult.error.c_str() ) ) );
+            appendExportFailure(
+                report, QStringLiteral( "cannot write checksums.txt atomically: %1" )
+                            .arg( QString::fromUtf8( checksumResult.error.c_str() ) ) );
             report.ok = false;
             return report;
         }
     }
     ++report.fileCount;
 
-    report.ok = report.warnings.isEmpty();
+    // Reaching this point means the integrity root was published. Lawful
+    // evidence degradation is disclosed in warnings; hard failures use errors.
+    report.ok = report.errors.isEmpty();
     return report;
 }
 
@@ -953,9 +979,10 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
             loadBundleJson( bundleDir, QStringLiteral( "environment.json" ), &envOk );
         if ( runRecord && envOk )
         {
+            const RunEnvironment recordedRedacted = runRecord->environment().redacted();
             environmentIdentical =
-                environmentJson == runRecord->environment().toJson() &&
-                runRecord->environment() == RunEnvironment::captureCurrent();
+                environmentJson == recordedRedacted.toJson() &&
+                recordedRedacted == RunEnvironment::captureCurrent().redacted();
             validation.reasons.append( environmentIdentical
                                            ? QStringLiteral( "environment identical to this machine"
                                                              " and the recording run" )

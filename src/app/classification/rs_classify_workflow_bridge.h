@@ -57,5 +57,4 @@ class RsClassifyWorkflowBridge : public QObject
   private:
     sicnu::workflow::WorkflowRuntime m_runtime;
     std::string m_sessionId;
-    bool m_builtinsRegistered = false;
 };

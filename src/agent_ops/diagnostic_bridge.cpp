@@ -42,7 +42,7 @@ std::optional<OpDiagnostic> DiagnosticBridge::diagnose(const DiagnosticInputs &i
         d.confidence = 0.9;
         d.sources["verifier"]["missing_output"] = true;
     }
-    else if (inputs.indeterminateVerifier)
+    else if (inputs.indeterminateVerifier && !hasTypedCode(d.rootCauseCode))
     {
         d.rootCauseCode = "VERIFIER_INDETERMINATE";
         d.code = "ops.verify.INDETERMINATE";

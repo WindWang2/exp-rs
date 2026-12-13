@@ -193,8 +193,10 @@ TEST_CASE( "SicnuPythonApi routes layer addition through ActiveViewHost and Data
   const QString addedName = SicnuPythonApi::instance().addRasterLayer(demPath);
   REQUIRE_FALSE(addedName.isEmpty());
 
-  // Verify Data Asset was registered in DataManager
-  CHECK(context->dataManager().assets().size() == 1);
+  // Verify Data Asset was registered in DataManager. REQUIRE, not CHECK:
+  // .first() on an empty QList is UB, so a failed size assertion must abort
+  // the case before the id() dereference.
+  REQUIRE(context->dataManager().assets().size() == 1);
   const auto assetId = context->dataManager().assets().first().id();
   CHECK(context->dataManager().leaseCount(assetId) == 1);
 

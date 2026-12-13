@@ -159,6 +159,7 @@ TEST_CASE( "#1743 legal A+B join stays tuple-aligned after the guard",
     const auto join = graph.addJoin( { a, b },
                                      []( std::vector<TilePayload> &&tiles )
                                      {
+                                         REQUIRE( tiles[0].spec.index == tiles[1].spec.index );
                                          TilePayload out = makePayload( tiles[0].spec, 0.f );
                                          for ( size_t i = 0; i < out.pixels->size(); ++i )
                                              ( *out.pixels )[i] = ( *tiles[0].pixels )[i]
@@ -170,6 +171,7 @@ TEST_CASE( "#1743 legal A+B join stays tuple-aligned after the guard",
                    [&seenIndexes]( TilePayload &&tile )
                    {
                        seenIndexes.push_back( tile.spec.index );
+                       CHECK( tile.pixels->front() == 11.0f ); // 1 + 10 for the same tile index
                        return true;
                    } );
     graph.run();

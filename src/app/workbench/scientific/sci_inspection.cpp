@@ -198,12 +198,19 @@ sicnu::data::Result<ScientificInspection> inspectionFromJson( const QJsonDocumen
       codecError( QStringLiteral( "sci.codec.timestamp" ),
                   QStringLiteral( "generated_at_utc 不是可解析的 ISO 时间戳" ) ) );
 
-  const QJsonObject targetJson = root.value( QLatin1String( "target" ) ).toObject();
-  if ( !targetJson.contains( QLatin1String( "kind" ) )
-       || !targetJson.contains( QLatin1String( "id" ) ) )
+  const QJsonValue targetValue = root.value( QLatin1String( "target" ) );
+  if ( !targetValue.isObject() )
     return sicnu::data::Result<ScientificInspection>::failure(
       codecError( QStringLiteral( "sci.codec.target" ),
-                  QStringLiteral( "target 缺少 kind/id" ) ) );
+                  QStringLiteral( "target 必须是对象" ) ) );
+  const QJsonObject targetJson = targetValue.toObject();
+  if ( !targetJson.value( QLatin1String( "kind" ) ).isString()
+       || !targetJson.value( QLatin1String( "id" ) ).isString()
+       || targetJson.value( QLatin1String( "kind" ) ).toString().isEmpty()
+       || targetJson.value( QLatin1String( "id" ) ).toString().isEmpty() )
+    return sicnu::data::Result<ScientificInspection>::failure(
+      codecError( QStringLiteral( "sci.codec.target" ),
+                  QStringLiteral( "target 缺少字符串 kind/id" ) ) );
 
   const QJsonValue sectionsValue = root.value( QLatin1String( "sections" ) );
   if ( !sectionsValue.isArray() )
@@ -236,7 +243,13 @@ sicnu::data::Result<ScientificInspection> inspectionFromJson( const QJsonDocumen
     section.truncated = sectionJson.value( QLatin1String( "truncated" ) ).toBool();
     section.truncationNote = sectionJson.value( QLatin1String( "truncation_note" ) ).toString();
 
-    const QJsonArray factsJson = sectionJson.value( QLatin1String( "facts" ) ).toArray();
+    const QJsonValue factsValue = sectionJson.value( QLatin1String( "facts" ) );
+    if ( !factsValue.isArray() )
+      return sicnu::data::Result<ScientificInspection>::failure(
+        codecError( QStringLiteral( "sci.codec.facts" ),
+                    QStringLiteral( "section %1 的 facts 必须是数组" )
+                      .arg( section.id ) ) );
+    const QJsonArray factsJson = factsValue.toArray();
     for ( const QJsonValue &factValue : factsJson )
     {
       const QJsonObject factJson = factValue.toObject();
@@ -258,7 +271,13 @@ sicnu::data::Result<ScientificInspection> inspectionFromJson( const QJsonDocumen
       section.facts.push_back( fact );
     }
 
-    const QJsonArray findingsJson = sectionJson.value( QLatin1String( "findings" ) ).toArray();
+    const QJsonValue findingsValue = sectionJson.value( QLatin1String( "findings" ) );
+    if ( !findingsValue.isArray() )
+      return sicnu::data::Result<ScientificInspection>::failure(
+        codecError( QStringLiteral( "sci.codec.findings" ),
+                    QStringLiteral( "section %1 的 findings 必须是数组" )
+                      .arg( section.id ) ) );
+    const QJsonArray findingsJson = findingsValue.toArray();
     for ( const QJsonValue &findingValue : findingsJson )
     {
       const QJsonObject findingJson = findingValue.toObject();

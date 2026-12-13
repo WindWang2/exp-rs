@@ -7,6 +7,7 @@
 
 #include <QCryptographicHash>
 #include <QJsonArray>
+#include <cmath>
 #include <QSet>
 #include <QRegularExpression>
 
@@ -25,6 +26,28 @@ Diagnostic malformedSnapshot( const QString &detail )
     return { QLatin1String( kCodeMalformedSnapshot ),
              QStringLiteral( "snapshot document rejected: %1" ).arg( detail ),
              DiagnosticSeverity::Error };
+}
+
+/// Byte counts are integer evidence. Qt JSON carries numbers as double, so
+/// deserialization must reject non-finite, fractional, or exactly
+/// unrepresentable magnitudes before conversion instead of invoking the
+/// undefined double→qint64 cast.
+bool readSnapshotByteCount( const QJsonValue &value, qint64 &out )
+{
+    if ( value.isUndefined() || value.isNull() )
+    {
+        out = -1;
+        return true;
+    }
+    if ( !value.isDouble() )
+        return false;
+    const double number = value.toDouble();
+    constexpr double kMaxExactJsonInteger = 9007199254740991.0; // 2^53 - 1
+    if ( !std::isfinite( number ) || std::floor( number ) != number || number < -1.0
+         || number > kMaxExactJsonInteger )
+        return false;
+    out = static_cast<qint64>( number );
+    return true;
 }
 
 QJsonObject stepToJson( const StepSnapshot &step )
@@ -134,8 +157,10 @@ Result<StepSnapshot> StepSnapshot::fromJson( const QJsonObject &json )
         step.dependencies.append( dep.toString() );
     step.outputDigest = json.value( QLatin1String( "output_digest" ) ).toString();
     step.digestMode = json.value( QLatin1String( "digest_mode" ) ).toString();
-    step.outputSizeBytes = static_cast<qint64>(
-        json.value( QLatin1String( "output_size_bytes" ) ).toDouble( -1 ) );
+    if ( !readSnapshotByteCount( json.value( QLatin1String( "output_size_bytes" ) ),
+                                 step.outputSizeBytes ) )
+        return Result<StepSnapshot>::failure(
+            malformedSnapshot( QStringLiteral( "output_size_bytes is not an integer byte count" ) ) );
     step.errorMessage = json.value( QLatin1String( "error_message" ) ).toString();
 
     if ( step.stepId.isEmpty() )
@@ -165,7 +190,9 @@ Result<ArtifactSnapshot> ArtifactSnapshot::fromJson( const QJsonObject &json )
     artifact.artifactId = json.value( QLatin1String( "artifact_id" ) ).toString();
     artifact.digest = json.value( QLatin1String( "digest" ) ).toString();
     artifact.digestMode = json.value( QLatin1String( "digest_mode" ) ).toString();
-    artifact.sizeBytes = static_cast<qint64>( json.value( QLatin1String( "size_bytes" ) ).toDouble( -1 ) );
+    if ( !readSnapshotByteCount( json.value( QLatin1String( "size_bytes" ) ), artifact.sizeBytes ) )
+        return Result<ArtifactSnapshot>::failure(
+            malformedSnapshot( QStringLiteral( "size_bytes is not an integer byte count" ) ) );
     artifact.rootInput = json.value( QLatin1String( "root_input" ) ).toBool( false );
     artifact.producerStepId = json.value( QLatin1String( "producer_step_id" ) ).toString();
     if ( artifact.artifactId.isEmpty() )
@@ -388,8 +415,9 @@ QJsonObject RunSnapshot::identityDocument() const
 
 QString RunSnapshot::snapshotDigest() const
 {
-    QJsonObject identity = identityDocument();
-    identity.insert( QLatin1String( "run_id" ), m_runId );
+    // One identity truth: the digest covers exactly identityDocument(),
+    // whose public contract deliberately excludes the run id.
+    const QJsonObject identity = identityDocument();
     const QByteArray canonical = sicnu::data::canonicalizeJsonRfc8785( identity );
     return QString::fromLatin1(
         QCryptographicHash::hash( canonical, QCryptographicHash::Sha256 ).toHex() );

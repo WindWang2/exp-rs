@@ -109,8 +109,32 @@ TEST_CASE( "cartography:repair reports an applied/still_reported ledger",
 {
     Json::Value params( Json::objectValue );
     Json::Value spec = frameSpec( "repair-op-map" );
-    // A title far off the page gives the repair pass something honest to do.
-    appendMapSpecItem( spec, "titles", Json::Value() );
+    // A title genuinely off the 297x210 page gives the repair pass something
+    // honest to do (a rect-less title never trips MAP_OFF_PAGE, so a no-op
+    // repair pass used to pass this test).
+    Json::Value title( Json::objectValue );
+    title["text"] = "Repair me";
+    Json::Value offPageRect( Json::arrayValue );
+    offPageRect.append( 500 );
+    offPageRect.append( 400 );
+    offPageRect.append( 60 );
+    offPageRect.append( 12 );
+    title["rect_mm"] = offPageRect;
+    const std::string titleId = appendMapSpecItem( spec, "titles", title );
+    REQUIRE( titleId == "title-1" );
+
+    // Premise: preflight must actually report the off-page title before the
+    // repair — otherwise the assertions below prove nothing.
+    Json::Value preflightParams( Json::objectValue );
+    preflightParams["mapspec"] = spec;
+    const Json::Value before = runOperator( "cartography:preflight", preflightParams );
+    bool reportedBefore = false;
+    for ( const Json::Value &issue : before["issues"] )
+        if ( issue["code"].asString() == "MAP_OFF_PAGE" &&
+             issue["item_id"].asString() == titleId )
+            reportedBefore = true;
+    REQUIRE( reportedBefore );
+
     params["mapspec"] = spec;
     const Json::Value out = runOperator( "cartography:repair", params );
     // Tool-identical contract: bounded loop with per-pass ledger.
@@ -120,6 +144,27 @@ TEST_CASE( "cartography:repair reports an applied/still_reported ledger",
     CHECK( out.isMember( "quality" ) );
     CHECK( out["mapspec"].isObject() );
     CHECK( out["iterations"].asInt() >= 0 );
+
+    // The repair must have acted, not just looped: at least one repair
+    // applied, and the ledger attributes an "applied" outcome to this
+    // title's MAP_OFF_PAGE finding.
+    CHECK( out["repairs_applied"].asInt() >= 1 );
+    bool ledgerApplied = false;
+    for ( const Json::Value &record : out["repair_ledger"] )
+        if ( record["outcome"].asString() == "applied" &&
+             record["item_id"].asString() == titleId &&
+             record["code"].asString() == "MAP_OFF_PAGE" )
+            ledgerApplied = true;
+    CHECK( ledgerApplied );
+
+    // And the repaired document must no longer report the same finding —
+    // the repair moved the rect, it did not just count itself.
+    Json::Value afterParams( Json::objectValue );
+    afterParams["mapspec"] = out["mapspec"];
+    const Json::Value after = runOperator( "cartography:preflight", afterParams );
+    for ( const Json::Value &issue : after["issues"] )
+        CHECK_FALSE( ( issue["code"].asString() == "MAP_OFF_PAGE" &&
+                     issue["item_id"].asString() == titleId ) );
 }
 
 TEST_CASE( "cartography:compose compiles a layout and names it",
@@ -148,6 +193,7 @@ TEST_CASE( "cartography:export refuses unknown layouts and delivers evidence",
         params["layout"] = "no-such-layout-10";
         params["format"] = "png";
         QTemporaryDir dir;
+        REQUIRE( dir.isValid() );
         params["directory"] = dir.path().toStdString();
         bool typed = false;
         try
@@ -157,8 +203,15 @@ TEST_CASE( "cartography:export refuses unknown layouts and delivers evidence",
         catch ( const sicnu::operators::RSOperatorError &e )
         {
             typed = e.code() != sicnu::operators::ErrorCode::Success;
+            // The typed failure must be the unknown-layout refusal itself,
+            // not any non-Success code an unrelated breakage could raise.
+            CHECK( e.code() == sicnu::operators::ErrorCode::InvalidInputData );
         }
         CHECK( typed );
+        // "Never a partial file" is only proven by inspecting the delivery
+        // directory: an implementation that wrote a file before throwing
+        // would leave it behind.
+        CHECK( QDir( dir.path() ).entryList( QDir::Files | QDir::NoDotAndDotDot ).isEmpty() );
     }
 
     // Known layout (composed above) → atomic export with digest + "output".

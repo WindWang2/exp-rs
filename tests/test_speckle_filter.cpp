@@ -3,6 +3,7 @@
 #include "processing/algorithms/image_enhancement.h"
 #include <vector>
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 using namespace Catch;
@@ -101,11 +102,13 @@ TEST_CASE("Lee filter preserves edges", "[speckle]") {
 }
 
 TEST_CASE("Lee filter with zero noise variance returns input", "[speckle]") {
-    std::vector<float> input(100, 75.0f);
+    std::vector<float> input(100);
+    for (int i = 0; i < 100; ++i)
+        input[i] = 50.0f + 0.5f * static_cast<float>(i % 17);
     std::vector<float> output(100, 0.0f);
     ImageEnhancement::leeFilter(input.data(), output.data(), 10, 10, 5, 0.0f);
     for (int i = 0; i < 100; i++) {
-        REQUIRE(output[i] == Approx(75.0f).margin(0.1f));
+        REQUIRE(output[i] == Approx(input[i]).margin(1e-4f));
     }
 }
 
@@ -145,21 +148,35 @@ TEST_CASE("Frost filter reduces noise", "[speckle]") {
 }
 
 TEST_CASE("Frost filter damping factor controls smoothing", "[speckle]") {
-    // Higher damping = more smoothing
+    // In the implemented Frost weight exp(-damping * distance * CV^2), a
+    // larger damping suppresses neighbours more strongly and therefore keeps
+    // the output closer to the input (sharper), not smoother.
     std::vector<float> input(100);
-    for (int i = 0; i < 100; i++)
-        input[i] = 100.0f + ((i % 3) - 1) * 20.0f;
+    for (int y = 0; y < 10; ++y)
+        for (int x = 0; x < 10; ++x)
+            input[y * 10 + x] = (x < 5) ? 60.0f : 140.0f;
     std::vector<float> output1(100, 0.0f);
     std::vector<float> output2(100, 0.0f);
     ImageEnhancement::frostFilter(input.data(), output1.data(), 10, 10, 5, 1.0f);
     ImageEnhancement::frostFilter(input.data(), output2.data(), 10, 10, 5, 4.0f);
-    // Higher damping should produce smoother (less variable) output
-    float var1 = 0, var2 = 0;
-    for (int i = 0; i < 100; i++) {
-        var1 += (output1[i] - 100.0f) * (output1[i] - 100.0f);
-        var2 += (output2[i] - 100.0f) * (output2[i] - 100.0f);
+
+    int differing = 0;
+    double deviation1 = 0.0, deviation2 = 0.0;
+    for (int y = 2; y < 8; ++y)
+    {
+        for (int x = 2; x < 8; ++x)
+        {
+            const int i = y * 10 + x;
+            if (output1[i] != output2[i])
+                ++differing;
+            deviation1 += std::abs(output1[i] - input[i]);
+            deviation2 += std::abs(output2[i] - input[i]);
+        }
     }
-    REQUIRE(var2 <= var1 + 1.0f);
+    REQUIRE(differing > 0);
+    REQUIRE(deviation2 < deviation1 * 0.9);
+    REQUIRE(std::abs(output2[5 * 10 + 5] - output2[5 * 10 + 4])
+            > std::abs(output1[5 * 10 + 5] - output1[5 * 10 + 4]) + 2.0f);
 }
 
 TEST_CASE("Frost filter output is finite", "[speckle]") {
@@ -270,35 +287,55 @@ TEST_CASE("Speckle filters handle small image", "[speckle]") {
     REQUIRE(std::isfinite(output[4]));
 }
 
-TEST_CASE("Speckle filters with kernel size 3", "[speckle]") {
-    std::vector<float> input(100, 50.0f);
-    std::vector<float> output(100, 0.0f);
+TEST_CASE("Speckle filter kernel size changes the impulse footprint", "[speckle]") {
+    const int W = 15, H = 15, center = 7 * W + 7;
+    std::vector<float> input(W * H, 75.0f);
+    input[center] = 200.0f;
 
-    ImageEnhancement::leeFilter(input.data(), output.data(), 10, 10, 3, 1.0f);
-    REQUIRE(output[55] == Approx(50.0f).margin(0.1f));
+    auto differingCells = [](const std::vector<float> &a, const std::vector<float> &b) {
+        int count = 0;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (std::abs(a[i] - b[i]) > 1e-4f)
+                ++count;
+        return count;
+    };
 
-    ImageEnhancement::frostFilter(input.data(), output.data(), 10, 10, 3, 2.0f);
-    REQUIRE(output[55] == Approx(50.0f).margin(0.5f));
+    std::vector<float> out3(W * H, 0.0f), out7(W * H, 0.0f);
 
-    ImageEnhancement::kuanFilter(input.data(), output.data(), 10, 10, 3, 1.0f);
-    REQUIRE(output[55] == Approx(50.0f).margin(0.1f));
+    ImageEnhancement::leeFilter(input.data(), out3.data(), W, H, 3, 1.0f);
+    ImageEnhancement::leeFilter(input.data(), out7.data(), W, H, 7, 1.0f);
+    CHECK(out3[center] == Approx((8.0f * 75.0f + 200.0f) / 9.0f).margin(0.1f));
+    CHECK(out7[center] == Approx((48.0f * 75.0f + 200.0f) / 49.0f).margin(0.1f));
+    CHECK(differingCells(out3, out7) >= 8);
 
-    ImageEnhancement::gammaMapFilter(input.data(), output.data(), 10, 10, 3, 1.0f);
-    REQUIRE(output[55] == Approx(50.0f).margin(0.5f));
+    ImageEnhancement::kuanFilter(input.data(), out3.data(), W, H, 3, 1.0f);
+    ImageEnhancement::kuanFilter(input.data(), out7.data(), W, H, 7, 1.0f);
+    CHECK(differingCells(out3, out7) >= 8);
+
+    ImageEnhancement::gammaMapFilter(input.data(), out3.data(), W, H, 3, 1.0f);
+    ImageEnhancement::gammaMapFilter(input.data(), out7.data(), W, H, 7, 1.0f);
+    CHECK(differingCells(out3, out7) >= 8);
+
+    ImageEnhancement::frostFilter(input.data(), out3.data(), W, H, 3, 2.0f);
+    ImageEnhancement::frostFilter(input.data(), out7.data(), W, H, 7, 2.0f);
+    CHECK(differingCells(out3, out7) >= 8);
 }
 
-TEST_CASE("Speckle filters with kernel size 7", "[speckle]") {
-    std::vector<float> input(225, 75.0f);
-    std::vector<float> output(225, 0.0f);
+TEST_CASE("Enhanced Lee filter kernel size changes the impulse footprint", "[speckle]") {
+    const int W = 15, H = 15, center = 7 * W + 7;
+    std::vector<float> input(W * H, 75.0f);
+    input[center] = 200.0f;
+    std::vector<float> out3(W * H, 0.0f), out7(W * H, 0.0f);
 
-    ImageEnhancement::leeFilter(input.data(), output.data(), 15, 15, 7, 1.0f);
-    REQUIRE(output[112] == Approx(75.0f).margin(0.1f));
+    ImageEnhancement::enhancedLeeFilter(input.data(), out3.data(), W, H, 3, 1.0f, 1.0f);
+    ImageEnhancement::enhancedLeeFilter(input.data(), out7.data(), W, H, 7, 1.0f, 1.0f);
 
-    ImageEnhancement::enhancedLeeFilter(input.data(), output.data(), 15, 15, 7, 1.0f, 1.0f);
-    REQUIRE(output[112] == Approx(75.0f).margin(0.1f));
-
-    ImageEnhancement::frostFilter(input.data(), output.data(), 15, 15, 7, 2.0f);
-    REQUIRE(output[112] == Approx(75.0f).margin(0.5f));
+    int differing = 0;
+    for (size_t i = 0; i < out3.size(); ++i)
+        if (std::abs(out3[i] - out7[i]) > 1e-4f)
+            ++differing;
+    CHECK(differing >= 8);
+    CHECK(std::abs(out3[center] - out7[center]) > 1e-4f);
 }
 
 TEST_CASE("Enhanced Lee filter: uniform region, point target, and texture", "[speckle][enhanced_lee]") {

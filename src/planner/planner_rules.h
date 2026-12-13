@@ -19,20 +19,6 @@ namespace sicnu::planner {
 /// Revision of the rule table below; travels in every ScientificPlan.
 inline constexpr const char *kPlannerRulesRevision = "planner-rules/1";
 
-/// One staged slot of the goal-kind spine.
-struct RuleStage
-{
-    const char *role;     ///< kStepRoles member
-    const char *family;   ///< kFamilySlots member
-    bool required;        ///< true = stage must resolve or the plan gets a
-                          ///< blocking question; false = conditional gate the
-                          ///< core inserts only when its condition fires
-};
-
-/// Ordered stage spine for @p goalKind. Unknown kind → empty list (core
-/// treats that as infeasible; the goal reader already rejects unknown kinds).
-const std::vector<RuleStage> &ruleStagesForGoalKind( const std::string &goalKind );
-
 /// Analysis output domains a goal kind accepts (contracts numeric-domain
 /// members). The core narrows provider analysis candidates to these; an
 /// empty list for the kind means any lawful candidate.

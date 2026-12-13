@@ -154,11 +154,15 @@ TEST_CASE("stack: unknown ids throw; scene cap refuses; cancellation reports",
     REQUIRE(capped.reason == QStringLiteral("cap_exhausted"));
 
     std::atomic_bool cancel{false};
-    const auto sol =
-        StackRegistrator::solveTranslations({"A", "B", "C", "D", "E", "F", "G", "H", "I", "J",
-                                             "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T"},
-                                            {obs("A", "B")}, {}, &cancel);
-    REQUIRE(sol.status == RegistrationStatus::Success); // small system, cancel not hit
+    const std::vector<QString> many = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J",
+                                       "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T"};
+    const auto sol = StackRegistrator::solveTranslations(many, {obs("A", "B")}, {}, &cancel);
+    REQUIRE(sol.status == RegistrationStatus::Success); // control: flag down
+
+    cancel.store(true);
+    const auto cancelled = StackRegistrator::solveTranslations(many, {obs("A", "B")}, {}, &cancel);
+    REQUIRE(cancelled.status == RegistrationStatus::Refused);
+    REQUIRE(cancelled.reason == QStringLiteral("cancelled"));
 }
 
 TEST_CASE("stack: isolated reference refuses instead of reporting empty success (#2098)",

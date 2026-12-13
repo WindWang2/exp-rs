@@ -125,7 +125,7 @@ QString QgsSingleSymbolRenderer::dump() const
 
 QgsSingleSymbolRenderer *QgsSingleSymbolRenderer::clone() const
 {
-  QgsSingleSymbolRenderer *r = new QgsSingleSymbolRenderer( mSymbol->clone() );
+  QgsSingleSymbolRenderer *r = new QgsSingleSymbolRenderer( mSymbol ? mSymbol->clone() : nullptr );
   r->setDataDefinedSizeLegend( mDataDefinedSizeLegend ? new QgsDataDefinedSizeLegend( *mDataDefinedSizeLegend ) : nullptr );
   copyRendererData( r );
   return r;
@@ -325,7 +325,7 @@ QDomElement QgsSingleSymbolRenderer::save( QDomDocument &doc, const QgsReadWrite
 
 QgsLegendSymbolList QgsSingleSymbolRenderer::legendSymbolItems() const
 {
-  if ( mDataDefinedSizeLegend && mSymbol->type() == Qgis::SymbolType::Marker )
+  if ( mDataDefinedSizeLegend && mSymbol && mSymbol->type() == Qgis::SymbolType::Marker )
   {
     const QgsMarkerSymbol *symbol = static_cast<const QgsMarkerSymbol *>( mSymbol.get() );
     const QgsProperty sizeDD( symbol->dataDefinedSize() );

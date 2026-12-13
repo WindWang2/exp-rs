@@ -560,7 +560,7 @@ int main( int argc, char **argv )
     for ( int y = 0; y < kHeight; ++y )
         for ( int x = 0; x < kWidth; ++x )
             shifted[static_cast<size_t>( y ) * kWidth + x] = static_cast<uint8_t>(
-              hsiZoneCells()[static_cast<size_t>( y ) * kWidth + ( x + 43 ) % kWidth] - 1 );
+              hsiZones[static_cast<size_t>( y ) * kWidth + ( x + 43 ) % kWidth] - 1 );
     write( writeByteRaster( outDir.filePath( "hsi_labels_wrong_shifted.tif" ), shifted ),
            "hsi_labels_wrong_shifted.tif" );
 

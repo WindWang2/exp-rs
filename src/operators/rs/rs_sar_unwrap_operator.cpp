@@ -24,6 +24,7 @@
 
 #include <gdal.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -345,6 +346,18 @@ Json::Value RsSarUnwrapOperator::run( const Json::Value &params, RSOperatorConte
             throw RSOperatorError( ErrorCode::InvalidInputData,
                                    "DIMENSION_MISMATCH: quality raster must match the "
                                    "interferogram grid" );
+        const auto qgt = qds.geoTransform();
+        const auto igt = ds.geoTransform();
+        for ( int k = 0; k < 6; ++k )
+        {
+            const double scale = std::max( 1.0, std::fabs( igt[k] ) );
+            if ( std::fabs( qgt[k] - igt[k] ) > 1e-9 * scale )
+                throw RSOperatorError( ErrorCode::InvalidInputData,
+                                       "GRID_MISMATCH: quality raster geotransform differs from the interferogram" );
+        }
+        if ( qds.projection() != ds.projection() )
+            throw RSOperatorError( ErrorCode::InvalidInputData,
+                                   "GRID_MISMATCH: quality raster CRS differs from the interferogram" );
         if ( qualityBand < 1 || qualityBand > qds.bandCount() )
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "qualityBand out of range" );

@@ -19,6 +19,27 @@
 
 using namespace exprs;
 
+namespace
+{
+std::vector<std::string> benignArgv()
+{
+#ifdef _WIN32
+    return { "cmd.exe", "/c", "exit", "0" };
+#else
+    return { "/bin/echo", "hello" };
+#endif
+}
+
+std::vector<std::string> envProbeArgv()
+{
+#ifdef _WIN32
+    return { "cmd.exe", "/c", "echo", "%R22_PROBE%" };
+#else
+    return { "/bin/sh", "-c", "printf '%s' \"$R22_PROBE\"" };
+#endif
+}
+} // namespace
+
 TEST_CASE( "environment keys carrying '=' splice-refuse before spawn (#1690)",
            "[sdk][external][security][r22]" )
 {
@@ -34,7 +55,7 @@ TEST_CASE( "environment keys carrying '=' splice-refuse before spawn (#1690)",
     for ( const std::string &key : spliceKeys )
     {
         ExternalProcessRequest request;
-        request.argv = { "/bin/echo", "hello" };
+        request.argv = benignArgv();
         request.timeoutSeconds = 30;
         request.environment = Json::Value( Json::objectValue );
         request.environment[key] = "v";
@@ -55,7 +76,7 @@ TEST_CASE( "empty and NUL-bearing environment keys are refused (#1690)",
     for ( const std::string &key : badKeys )
     {
         ExternalProcessRequest request;
-        request.argv = { "/bin/echo", "hello" };
+        request.argv = benignArgv();
         request.timeoutSeconds = 30;
         request.environment = Json::Value( Json::objectValue );
         request.environment[key] = "v";
@@ -72,7 +93,7 @@ TEST_CASE( "well-formed environment keys still reach the child (#1690 control)",
            "[sdk][external][r22]" )
 {
     ExternalProcessRequest request;
-    request.argv = { "/bin/sh", "-c", "printf '%s' \"$R22_PROBE\"" };
+    request.argv = envProbeArgv();
     request.timeoutSeconds = 30;
     request.environment = Json::Value( Json::objectValue );
     request.environment["R22_PROBE"] = "benign";
@@ -81,7 +102,7 @@ TEST_CASE( "well-formed environment keys still reach the child (#1690 control)",
     const auto result = ExternalProcess::run( request );
     REQUIRE( result.started );
     REQUIRE( result.exitedCleanly() );
-    REQUIRE( result.stdOut == "benign" );
+    REQUIRE( result.stdOut.rfind( "benign", 0 ) == 0 );
 }
 
 TEST_CASE( "manifest env keys are validated at parse time (#1690)",

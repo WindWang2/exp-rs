@@ -21,7 +21,11 @@ function makeCounter() {
 }
 
 function spawnCount(counterPath) {
-  return readFileSync(counterPath, "utf8").trim().split("\n").filter(Boolean).length;
+  try {
+    return readFileSync(counterPath, "utf8").trim().split("\n").filter(Boolean).length;
+  } catch {
+    return 0; // no generation has appended its spawn mark yet
+  }
 }
 
 function makeBridge(counterPath) {
@@ -176,15 +180,19 @@ testSpawn("a desynced (unterminated >32MiB) stream is killed, not left as a zomb
 testSpawn("a healthy initialize does not leave the 30s startup deadline armed (F-PI-2)", async () => {
   const counter = makeCounter();
   const bridge = makeBridge(counter);
+  const activeTimerHandles = () => new Set(
+    process
+      ._getActiveHandles()
+      .filter((handle) => ["Timeout", "Immediate"].includes(handle?.constructor?.name)),
+  );
   try {
+    // Compare handle identity across the request instead of census-zeroing the
+    // whole process: a prior test's SIGKILL escalation may legitimately still
+    // be waiting for its child exit when this case starts.
+    const baseline = activeTimerHandles();
     await bridge.request("tools/call", {});
-    // process.getActiveResourcesInfo reports what keeps the event loop
-    // busy; a leaked setTimeout shows up as "Timeout". The request timeout
-    // for the settled call must also be gone — only idle handles remain.
-    const leak = process
-      .getActiveResourcesInfo()
-      .filter((r) => r === "Timeout" || r === "Immediate");
-    assert.equal(leak.length, 0, `timer handles leaked after init: ${leak.length}`);
+    const leaked = [...activeTimerHandles()].filter((handle) => !baseline.has(handle));
+    assert.equal(leaked.length, 0, `timer handles leaked after init: ${leaked.length}`);
   } finally {
     bridge.stop();
   }
@@ -305,14 +313,18 @@ testSpawn("a pre-aborted signal rejects without a server round-trip for the call
       () => bridge.request("tools/call", {}, controller.signal),
       /Aborted/,
     );
-    // The pre-aborted path fires onAbort synchronously once the lazy
-    // respawn's recursive request() sees signal.aborted: exactly ONE
-    // notifications/cancelled for the reserved rpc id (#645 "harmless
-    // server-side") - an upper-bound assert here would miss a double-notify
-    // regression (review P2).
-    const cancellations = await waitForCancellations(notifyLog, 1);
-    assert.equal(cancellations, 1);
+    // The call was never dispatched: it must not even spawn a generation,
+    // much less reserve an rpc id and cancel that undispatched id.
+    assert.equal(spawnCount(counter), 0);
+
+    // Ordering oracle instead of a sleep: any erroneous cancellation written
+    // before this normal call is appended synchronously before the call's
+    // reply can come back. After the reply, zero is deterministic.
     assert.equal((await bridge.request("tools/call", {}))?.content?.[0]?.text, "ok");
+    const cancellations = readNotifyLog(notifyLog).filter(
+      (n) => n.method === "notifications/cancelled",
+    );
+    assert.equal(cancellations.length, 0);
   } finally {
     bridge.stop();
   }

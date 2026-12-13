@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QVector>
 
 #include <qgsapplication.h>
 
@@ -191,8 +192,9 @@ TEST_CASE( "Bounded rendering: cap + truthful truncation sentinel",
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     sicnu::data::DataManager manager;
+    QVector<sicnu::data::AssetId> assetIds;
     for ( int i = 0; i < 5; ++i )
-        registerAsset( manager, makeTinyRaster( dir.filePath( QStringLiteral( "r%1.tif" ).arg( i ) ) ) );
+        assetIds.append( registerAsset( manager, makeTinyRaster( dir.filePath( QStringLiteral( "r%1.tif" ).arg( i ) ) ) ) );
 
     DataManagerPanel panel( &manager );
     panel.setStandaloneRowCap( 3 );
@@ -220,11 +222,22 @@ TEST_CASE( "Bounded rendering: cap + truthful truncation sentinel",
     }
     REQUIRE( sawSentinel );
 
-    // Selection preservation: select the 5th asset (beyond the cap) — a
-    // refresh keeps the catalog honest; selecting a rendered asset keeps it.
+    // Selection preservation: select the 5th asset, page it out of the
+    // rendered window, then restore the wide window. The remembered selection
+    // must survive both rebuilds instead of silently dropping with the page.
     panel.setStandaloneRowCap( 20000 );
     panel.refresh();
     REQUIRE( panel.rowCount() == 5 );
+    panel.selectAsset( assetIds.at( 4 ) );
+    REQUIRE( panel.selectedAssetId().toString() == assetIds.at( 4 ).toString() );
+
+    panel.setStandaloneRowCap( 3 );
+    panel.refresh();
+    REQUIRE( panel.rowCount() == 3 );
+    panel.setStandaloneRowCap( 20000 );
+    panel.refresh();
+    REQUIRE( panel.rowCount() == 5 );
+    CHECK( panel.selectedAssetId().toString() == assetIds.at( 4 ).toString() );
 }
 
 TEST_CASE( "Huge collections populate their children lazily on expand",

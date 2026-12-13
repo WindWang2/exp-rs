@@ -70,6 +70,15 @@ BandFacts bandFacts( const Json::Value &understanding )
   auto inWindow = []( double wavelengthNm, double low, double high ) {
     return wavelengthNm >= low && wavelengthNm <= high;
   };
+  const auto countExplicitRole = [ &facts ]( const std::string &role ) {
+    ++facts.roleCounts[role];
+    // swir1/swir2 are narrower spellings of the aggregate SWIR demand; count
+    // both the precise role and the aggregate once for this band.
+    if ( role == "swir1" || role == "swir2" )
+      ++facts.roleCounts["swir"];
+    if ( role == "rededge" )
+      ++facts.roleCounts["red_edge"];
+  };
   if ( understanding.isMember( "bands" ) && understanding["bands"].isArray() )
   {
     for ( const auto &band : understanding["bands"] )
@@ -81,30 +90,63 @@ BandFacts bandFacts( const Json::Value &understanding )
       const std::string role =
         roleValue.isString() ? lowered( roleValue.asString() ) : std::string();
       if ( !role.empty() )
+      {
         facts.roles.push_back( role );
+        countExplicitRole( role );
+      }
       double wavelengthNm = -1;
       window( band, wavelengthNm );
       const bool isNirRole = role == "nir";
       const bool isRedRole = role == "red";
-      if ( isNirRole || inWindow( wavelengthNm, 750.0, 1100.0 ) )
+      const bool isGreenRole = role == "green";
+      const bool isBlueRole = role == "blue";
+      const bool isSwirRole = role == "swir" || role == "swir1" || role == "swir2";
+      const bool isRedEdgeRole = role == "red_edge" || role == "rededge";
+      const bool nirWindow = inWindow( wavelengthNm, 750.0, 1100.0 );
+      const bool redWindow = wavelengthNm >= 600.0 && wavelengthNm < 700.0;
+      const bool greenWindow = inWindow( wavelengthNm, 500.0, 600.0 );
+      const bool blueWindow = inWindow( wavelengthNm, 430.0, 520.0 );
+      const bool swirWindow = inWindow( wavelengthNm, 1550.0, 1750.0 ) ||
+                              inWindow( wavelengthNm, 2080.0, 2350.0 );
+      const bool redEdgeWindow = inWindow( wavelengthNm, 700.0, 745.0 );
+      if ( isNirRole || nirWindow )
       {
         facts.hasNir = true;
         facts.nirByWavelength = isNirRole ? facts.nirByWavelength : true;
+        if ( !isNirRole )
+          ++facts.roleCounts["nir"];
       }
-      if ( isRedRole || ( wavelengthNm >= 600.0 && wavelengthNm < 700.0 ) )
+      if ( isRedRole || redWindow )
       {
         facts.hasRed = true;
         facts.redByWavelength = isRedRole ? facts.redByWavelength : true;
+        if ( !isRedRole )
+          ++facts.roleCounts["red"];
       }
-      if ( role == "green" || inWindow( wavelengthNm, 500.0, 600.0 ) )
+      if ( isGreenRole || greenWindow )
+      {
         facts.hasGreen = true;
-      if ( role == "blue" || inWindow( wavelengthNm, 430.0, 520.0 ) )
+        if ( !isGreenRole )
+          ++facts.roleCounts["green"];
+      }
+      if ( isBlueRole || blueWindow )
+      {
         facts.hasBlue = true;
-      if ( role == "swir" || role == "swir1" || role == "swir2" ||
-           inWindow( wavelengthNm, 1550.0, 1750.0 ) || inWindow( wavelengthNm, 2080.0, 2350.0 ) )
+        if ( !isBlueRole )
+          ++facts.roleCounts["blue"];
+      }
+      if ( isSwirRole || swirWindow )
+      {
         facts.hasSwir = true;
-      if ( role == "red_edge" || role == "rededge" || inWindow( wavelengthNm, 700.0, 745.0 ) )
+        if ( !isSwirRole )
+          ++facts.roleCounts["swir"];
+      }
+      if ( isRedEdgeRole || redEdgeWindow )
+      {
         facts.hasRedEdge = true;
+        if ( !isRedEdgeRole )
+          ++facts.roleCounts["red_edge"];
+      }
     }
   }
   else if ( understanding.isMember( "band_roles" ) && understanding["band_roles"].isArray() )
@@ -118,6 +160,7 @@ BandFacts bandFacts( const Json::Value &understanding )
       if ( !r.empty() )
       {
         facts.roles.push_back( r );
+        countExplicitRole( r );
         if ( r == "nir" )
           facts.hasNir = true;
         if ( r == "red" )

@@ -109,7 +109,7 @@ int QgisEvent = QEvent::User + 1;
 
       ReadConfiguration = 1 << 1,   //!< Can read an authentication configuration
       UpdateConfiguration = 1 << 2, //!< Can update an authentication configuration
-      DeleteConfiguration = 1 << 3, //!< Can deleet an authentication configuration
+      DeleteConfiguration = 1 << 3, //!< Can delete an authentication configuration
       CreateConfiguration = 1 << 4, //!< Can create a new authentication configuration
 
       ReadCertificateIdentity = 1 << 5,   //!< Can read a certificate identity
@@ -354,7 +354,7 @@ int QgisEvent = QEvent::User + 1;
       CurvePolygonZM = 3010,       //!< CurvePolygonZM
       MultiCurveZM = 3011,         //!< MultiCurveZM
       MultiSurfaceZM = 3012,       //!< MultiSurfaceZM
-      PolyhedralSurfaceZM = 3015,  //!< PolyhedralSurfaceM
+      PolyhedralSurfaceZM = 3015,  //!< PolyhedralSurfaceZM
       TINZM = 3016,                //!< TINZM
       TriangleZM = 3017,           //!< TriangleZM
       NurbsCurveZM = 3021,         //!< NurbsCurveZM \since QGIS 4.0
@@ -5964,7 +5964,7 @@ int QgisEvent = QEvent::User + 1;
       Available,             //!< Tile is available within the matrix
       NotAvailable,          //!< Tile is not available within the matrix, e.g. there is no content for the tile
       AvailableNoChildren,   //!< Tile is available within the matrix, and is known to have no children (ie no higher zoom level tiles exist covering this tile's region)
-      UseLowerZoomLevelTile, //!< Tile is not available at the requested zoom level, it should be replaced by a tile from a lower zoom level instead182
+      UseLowerZoomLevelTile, //!< Tile is not available at the requested zoom level, it should be replaced by a tile from a lower zoom level instead
     };
     Q_ENUM( TileAvailability )
 
@@ -6842,7 +6842,7 @@ Q_DECLARE_METATYPE( QTimeZone )
  * \note not available in Python bindings
  */
 // based on Boojum's code from http://stackoverflow.com/questions/3556687/prevent-firing-signals-in-qt
-template<class Object> class QgsSignalBlocker SIP_SKIP SIP_SKIP // clazy:exclude=rule-of-three
+template<class Object> class QgsSignalBlocker SIP_SKIP // clazy:exclude=rule-of-three
 {
   public:
     /**
@@ -6877,7 +6877,7 @@ template<class Object> class QgsSignalBlocker SIP_SKIP SIP_SKIP // clazy:exclude
  * \note not available in Python bindings
  */
 // based on Boojum's code from http://stackoverflow.com/questions/3556687/prevent-firing-signals-in-qt
-template<class Object> inline QgsSignalBlocker<Object> whileBlocking( Object *object ) SIP_SKIP SIP_SKIP
+template<class Object> inline QgsSignalBlocker<Object> whileBlocking( Object *object ) SIP_SKIP
 {
   return QgsSignalBlocker<Object>( object );
 }
@@ -6898,7 +6898,14 @@ inline QString qgsDoubleToString( double a, int precision = 17 )
     if ( precision < 0 )
     {
       const double roundFactor = std::pow( 10, -precision );
-      str = QString::number( static_cast< long long >( std::round( a / roundFactor ) * roundFactor ) );
+      const double rounded = std::round( a / roundFactor ) * roundFactor;
+      // Casting a double outside the representable long long range (or a
+      // non-finite value) to long long is undefined behavior; fall back to
+      // fixed-point formatting in that case.
+      if ( std::isfinite( rounded ) && std::fabs( rounded ) < 9.0e18 )
+        str = QString::number( static_cast< long long >( rounded ) );
+      else
+        str = QString::number( rounded, 'f', 0 );
     }
     else
     {

@@ -23,8 +23,8 @@ void VectorBufferAlgorithm::initAlgorithm( const QVariantMap & )
     addParameter( new QgsProcessingParameterFeatureSource( INPUT, QObject::tr( "Input layer" ),
         QList<int>() << static_cast<int>( Qgis::ProcessingSourceType::VectorAnyGeometry ) ) );
 
-    addParameter( new QgsProcessingParameterNumber( DISTANCE, QObject::tr( "Distance" ),
-        Qgis::ProcessingNumberParameterType::Double, 100.0, false ) );
+    addParameter( new QgsProcessingParameterDistance( DISTANCE, QObject::tr( "Distance" ),
+        100.0, INPUT, false ) );
 
     QStringList capStyles;
     capStyles << QObject::tr( "Round" ) << QObject::tr( "Flat" ) << QObject::tr( "Square" );
@@ -57,6 +57,8 @@ QVariantMap VectorBufferAlgorithm::processAlgorithm( const QVariantMap &paramete
     QgsFeature feat;
     long long total = source->featureCount();
     long long current = 0;
+    long long noGeometryCount = 0;
+    long long emptyBufferCount = 0;
 
     while ( it.nextFeature( feat ) )
     {
@@ -67,20 +69,40 @@ QVariantMap VectorBufferAlgorithm::processAlgorithm( const QVariantMap &paramete
         if ( total > 0 )
             feedback->setProgress( 100.0 * current / total );
 
-        if ( feat.hasGeometry() )
+        if ( !feat.hasGeometry() )
         {
-            Qgis::EndCapStyle endCap = Qgis::EndCapStyle::Round;
-            if ( capStyle == 1 )
-                endCap = Qgis::EndCapStyle::Flat;
-            else if ( capStyle == 2 )
-                endCap = Qgis::EndCapStyle::Square;
-
-            QgsFeature outputFeat = feat;
-            outputFeat.setGeometry( feat.geometry().buffer( distance, segments, endCap, Qgis::JoinStyle::Round, 2.0 ) );
-            if ( !sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ) )
-                throw QgsProcessingException( writeFeatureError( sink.get(), parameters, QString() ) );
+            ++noGeometryCount;
+            continue;
         }
+
+        Qgis::EndCapStyle endCap = Qgis::EndCapStyle::Round;
+        if ( capStyle == 1 )
+            endCap = Qgis::EndCapStyle::Flat;
+        else if ( capStyle == 2 )
+            endCap = Qgis::EndCapStyle::Square;
+
+        QgsFeature outputFeat = feat;
+        const QgsGeometry buffered = feat.geometry().buffer( distance, segments, endCap, Qgis::JoinStyle::Round, 2.0 );
+        if ( buffered.isNull() )
+            throw QgsProcessingException( QObject::tr( "Buffer operation failed for feature %1: %2" )
+                                              .arg( feat.id() )
+                                              .arg( buffered.lastError() ) );
+        if ( buffered.isEmpty() )
+        {
+            // A large negative polygon buffer can legitimately collapse to
+            // empty; count it instead of silently dropping the feature.
+            ++emptyBufferCount;
+            continue;
+        }
+        outputFeat.setGeometry( buffered );
+        if ( !sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ) )
+            throw QgsProcessingException( writeFeatureError( sink.get(), parameters, QString() ) );
     }
+
+    if ( noGeometryCount > 0 )
+        feedback->pushWarning( QObject::tr( "%1 input feature(s) had no geometry and were skipped" ).arg( noGeometryCount ) );
+    if ( emptyBufferCount > 0 )
+        feedback->pushWarning( QObject::tr( "%1 buffer operation(s) collapsed to empty geometry and were skipped" ).arg( emptyBufferCount ) );
 
     return QVariantMap{{OUTPUT, dest}};
 }

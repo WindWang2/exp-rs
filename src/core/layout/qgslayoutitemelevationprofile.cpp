@@ -707,7 +707,10 @@ void QgsLayoutItemElevationProfile::paint( QPainter *painter, const QStyleOption
     mDrawing = true;
     QPaintDevice *paintDevice = painter->device();
     if ( !paintDevice )
+    {
+      mDrawing = false;
       return;
+    }
 
     QSizeF layoutSize = mLayout->convertToLayoutUnits( sizeWithUnits() );
 

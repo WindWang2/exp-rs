@@ -17,6 +17,7 @@ constexpr qreal kPortInset = 12.0;
 PipelineNodeItem::PipelineNodeItem( const QString &nodeId, const QString &displayName, QGraphicsItem *parent )
     : QGraphicsObject( parent )
     , m_nodeId( nodeId )
+    , m_displayName( displayName.isEmpty() ? nodeId : displayName )
 {
     setFlags( ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges );
     setCacheMode( DeviceCoordinateCache );
@@ -88,7 +89,7 @@ void PipelineNodeItem::paint( QPainter *painter, const QStyleOptionGraphicsItem 
     painter->setPen( Qt::black );
     const QFontMetrics metrics( painter->font() );
     painter->drawText( QRectF( 12, 4, kWidth - 24, 18 ), Qt::AlignVCenter,
-                       metrics.elidedText( m_nodeId, Qt::ElideRight, static_cast<int>( kWidth - 26 ) ) );
+                       metrics.elidedText( m_displayName, Qt::ElideRight, static_cast<int>( kWidth - 26 ) ) );
 }
 
 QVariant PipelineNodeItem::itemChange( GraphicsItemChange change, const QVariant &value )

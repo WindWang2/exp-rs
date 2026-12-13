@@ -59,10 +59,15 @@ IF(DRACO_FOUND)
 
   set(draco_version_file
         "${DRACO_INCLUDE_DIR}/draco/core/draco_version.h")
-    file(STRINGS "${draco_version_file}" draco_version REGEX "kDracoVersion")
-    # An empty STRINGS result (missing header, or a version macro this regex
-    # does not match) makes list(GET) a hard configure error even though the
-    # library itself was found.
+    # file(STRINGS) is itself a hard configure error when the header is
+    # missing outright, and an empty STRINGS result (a version macro this
+    # regex does not match) makes list(GET) a hard configure error — either
+    # way the library was already found, so version parsing must never abort.
+    if(EXISTS "${draco_version_file}")
+      file(STRINGS "${draco_version_file}" draco_version REGEX "kDracoVersion")
+    else()
+      set(draco_version "")
+    endif()
     if(NOT draco_version)
       set(DRACO_VERSION "unknown")
     else()

@@ -130,7 +130,7 @@ QgsNewDatabaseTableNameWidget::QgsNewDatabaseTableNameWidget( QgsBrowserGuiModel
           {
             mIsFilePath = FILESYSTEM_BASED_DATAITEM_PROVIDERS.contains( collectionItem->providerKey() );
             // Data items for filesystem based items are in the form gpkg://path/to/file.gpkg
-            mSchemaName = mIsFilePath ? collectionItem->path().remove( QRegularExpression( u"^[A-z]+:/"_s ) ) : collectionItem->name(); // it may be cleared
+            mSchemaName = mIsFilePath ? collectionItem->path().remove( QRegularExpression( u"^[A-Za-z]+:/"_s ) ) : collectionItem->name(); // it may be cleared
             mConnectionName = mIsFilePath ? collectionItem->name() : collectionItem->parent()->name();
             if ( oldSchema != mSchemaName )
             {
@@ -324,9 +324,9 @@ QStringList QgsNewDatabaseTableNameWidget::tableNames()
               {
                 tableNames = mTableNamesCache.value( cacheKey );
               }
-              else if ( conn && static_cast<QgsAbstractDatabaseProviderConnection *>( conn ) )
+              else if ( QgsAbstractDatabaseProviderConnection *dbConn = dynamic_cast<QgsAbstractDatabaseProviderConnection *>( conn ) )
               {
-                const auto tables { static_cast<QgsAbstractDatabaseProviderConnection *>( conn )->tables( dataItem->name() ) };
+                const auto tables { dbConn->tables( dataItem->name() ) };
                 for ( const auto &tp : tables )
                 {
                   tableNames.push_back( tp.tableName() );

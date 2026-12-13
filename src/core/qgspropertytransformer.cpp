@@ -825,6 +825,9 @@ QVector<double> QgsCurveTransform::y( const QVector<double> &x ) const
   ++pointIt;
   QgsPointXY nextControlPoint = *pointIt;
 
+  if ( x.isEmpty() )
+    return result;
+
   int xIndex = 0;
   double currentX = x.at( xIndex );
   // safety check
@@ -832,6 +835,8 @@ QVector<double> QgsCurveTransform::y( const QVector<double> &x ) const
   {
     result << std::clamp( currentControlPoint.y(), 0.0, 1.0 );
     xIndex++;
+    if ( xIndex == x.count() )
+      return result;
     currentX = x.at( xIndex );
   }
 

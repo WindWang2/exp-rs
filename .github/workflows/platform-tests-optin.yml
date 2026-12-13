@@ -94,7 +94,7 @@ jobs:
         # Label-driven (goal-01 R1): executes exactly the tier=platform
         # membership, with the optional input regex as a further filter.
         run: |
-          args=(--test-dir build-mac -L tier=platform -j 1 --timeout 600 --output-on-failure)
+          args=(--test-dir build-mac -L tier=platform -j 1 --timeout 600 --output-on-failure --no-tests=error)
           if [ -n "${{ inputs.test_regex }}" ]; then
             args+=(-R "${{ inputs.test_regex }}")
           fi

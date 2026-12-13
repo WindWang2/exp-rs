@@ -268,7 +268,7 @@ class SchemaFormBuilder : public QWidget
     /// 4.0: recursive collection/writing helpers shared by values()/setValues().
     void collectFields( const QVector<Field> &fields, const QStringList &required,
                         Json::Value &out ) const;
-    void applyFields( const QVector<Field> &fields, const Json::Value &params );
+    void applyFields( QVector<Field> &fields, const Json::Value &params );
     void applyParameterHelp( Field &field, const QString &label );
     static FieldGroup classifyGroup( const QString &name, const Json::Value &prop );
     static FieldKind classifyKind( const QString &name, const Json::Value &prop, int depth );
@@ -282,7 +282,9 @@ class SchemaFormBuilder : public QWidget
     /// 4.0: repopulate dynamic-enum combos from the provider (selection kept).
     void refreshEnumSources();
     QString readFieldValue( const Field &field ) const;
-    void writeFieldValue( Field &field, const Json::Value &value );
+    /// Applies one JSON value; false means the value type/content was rejected
+    /// and the editor (and userTouched state) must remain unchanged.
+    bool writeFieldValue( Field &field, const Json::Value &value );
     /// Milestone H: re-evaluate x-ui-visible-when dependencies; hidden fields
     /// are excluded from values()/validate() until their condition holds.
     void updateConditionalVisibility();
@@ -296,6 +298,9 @@ class SchemaFormBuilder : public QWidget
     QWidget *buildArrayItemRow( Field &field, int index );
     void appendArrayItem( Field &field, bool emitChange );
     void removeArrayItem( Field &field, int index );
+    /// Rebase every path in one object-array item subtree after row insertion
+    /// or removal; validation and inline marks use positional dotted paths.
+    static void rebaseFieldPaths( QVector<Field> &fields, const QString &basePath );
     void updateArrayBoundsUi( Field &field );
     void clearArrayItems( Field &field );
     // Signal suppression for setValues (recursive over nested children).

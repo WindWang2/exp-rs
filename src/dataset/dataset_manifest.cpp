@@ -170,6 +170,7 @@ std::optional<SourceAssetRef> decodeSourceAsset( const QJsonObject &json, QStrin
         *error = QStringLiteral( "source asset entry without a valid asset_id" );
         return std::nullopt;
     }
+    ref.assetId = QUuid::fromString( ref.assetId ).toString( QUuid::WithoutBraces );
     if ( !strictNonNegativeInteger( json, QStringLiteral( "revision" ), &ref.revision, error ) )
         return std::nullopt;
     ref.role = json.value( QStringLiteral( "role" ) ).toString();
@@ -199,11 +200,12 @@ std::optional<DatasetEntry> decodeEntry( const QJsonObject &json, QString *error
         *error = QStringLiteral( "entry kind must be 'asset' or 'sample', got '%1'" ).arg( entry.kind );
         return std::nullopt;
     }
-    if ( entry.refId.isEmpty() )
+    if ( !isValidIdText( entry.refId ) )
     {
-        *error = QStringLiteral( "entry without ref_id" );
+        *error = QStringLiteral( "entry '%1' without a valid ref_id" ).arg( entry.kind );
         return std::nullopt;
     }
+    entry.refId = QUuid::fromString( entry.refId ).toString( QUuid::WithoutBraces );
     if ( !strictNonNegativeInteger( json, QStringLiteral( "revision" ), &entry.revision, error ) )
         return std::nullopt;
     entry.role = json.value( QStringLiteral( "role" ) ).toString();
@@ -321,15 +323,21 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
             DiagnosticSeverity::Error,
         } );
     }
-    if ( !schemaVersionValue.isDouble() || std::floor( schemaVersionValue.toDouble() ) != schemaVersionValue.toDouble() )
+    const double schemaVersionRaw = schemaVersionValue.toDouble();
+    // Same representability boundary as strictNonNegativeInteger: casting a
+    // double outside [0,2^63) to qint64 is undefined behavior before the
+    // version comparison ever runs.
+    if ( !schemaVersionValue.isDouble() || !std::isfinite( schemaVersionRaw ) ||
+         std::floor( schemaVersionRaw ) != schemaVersionRaw ||
+         schemaVersionRaw < 0.0 || schemaVersionRaw >= 9223372036854775808.0 )
     {
         return Result::failure( Diagnostic{
             QStringLiteral( "dataset.manifest_version" ),
-            QStringLiteral( "manifest schema_version must be an integer" ),
+            QStringLiteral( "manifest schema_version must be an integer >= 0 in qint64 range" ),
             DiagnosticSeverity::Error,
         } );
     }
-    const qint64 schemaVersion = static_cast<qint64>( schemaVersionValue.toDouble() );
+    const qint64 schemaVersion = static_cast<qint64>( schemaVersionRaw );
     if ( schemaVersion != kDatasetManifestSerializationVersion )
     {
         return Result::failure( Diagnostic{
@@ -475,6 +483,14 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
                 DiagnosticSeverity::Error,
             } );
         }
+        if ( manifest.m_labelSchema.version == 0 )
+        {
+            return Result::failure( Diagnostic{
+                QStringLiteral( "dataset.manifest_invalid" ),
+                QStringLiteral( "label_schema present without a schema version >= 1" ),
+                DiagnosticSeverity::Error,
+            } );
+        }
     }
 
     QJsonObject spatial;
@@ -482,12 +498,49 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
         return manifestTypeFailure( manifestError );
     if ( !spatial.isEmpty() )
     {
-        if ( !strictFiniteDouble( spatial, QStringLiteral( "min_x" ), &manifest.m_spatialExtent.minimumX, &manifestError ) ||
-             !strictFiniteDouble( spatial, QStringLiteral( "min_y" ), &manifest.m_spatialExtent.minimumY, &manifestError ) ||
-             !strictFiniteDouble( spatial, QStringLiteral( "max_x" ), &manifest.m_spatialExtent.maximumX, &manifestError ) ||
-             !strictFiniteDouble( spatial, QStringLiteral( "max_y" ), &manifest.m_spatialExtent.maximumY, &manifestError ) )
-            return manifestTypeFailure( manifestError );
-        manifest.m_spatialExtent.valid = true;
+        // Forward-compatible unknown keys are ignored, but once any extent
+        // coordinate is present the rectangle must be complete and ordered;
+        // otherwise a half-written extent would round-trip as a valid box
+        // around fabricated zero coordinates.
+        const QStringList coordinateKeys{
+            QStringLiteral( "min_x" ), QStringLiteral( "min_y" ),
+            QStringLiteral( "max_x" ), QStringLiteral( "max_y" )
+        };
+        bool anyCoordinate = false;
+        QStringList missingCoordinates;
+        for ( const QString &key : coordinateKeys )
+        {
+            anyCoordinate = anyCoordinate || spatial.contains( key );
+            if ( !spatial.contains( key ) )
+                missingCoordinates.append( key );
+        }
+        if ( anyCoordinate )
+        {
+            if ( !missingCoordinates.isEmpty() )
+            {
+                return Result::failure( Diagnostic{
+                    QStringLiteral( "dataset.manifest_invalid" ),
+                    QStringLiteral( "spatial_extent is incomplete (missing %1)" )
+                        .arg( missingCoordinates.join( QLatin1String( ", " ) ) ),
+                    DiagnosticSeverity::Error,
+                } );
+            }
+            if ( !strictFiniteDouble( spatial, QStringLiteral( "min_x" ), &manifest.m_spatialExtent.minimumX, &manifestError ) ||
+                 !strictFiniteDouble( spatial, QStringLiteral( "min_y" ), &manifest.m_spatialExtent.minimumY, &manifestError ) ||
+                 !strictFiniteDouble( spatial, QStringLiteral( "max_x" ), &manifest.m_spatialExtent.maximumX, &manifestError ) ||
+                 !strictFiniteDouble( spatial, QStringLiteral( "max_y" ), &manifest.m_spatialExtent.maximumY, &manifestError ) )
+                return manifestTypeFailure( manifestError );
+            if ( manifest.m_spatialExtent.minimumX > manifest.m_spatialExtent.maximumX ||
+                 manifest.m_spatialExtent.minimumY > manifest.m_spatialExtent.maximumY )
+            {
+                return Result::failure( Diagnostic{
+                    QStringLiteral( "dataset.manifest_invalid" ),
+                    QStringLiteral( "spatial_extent minima must not exceed maxima" ),
+                    DiagnosticSeverity::Error,
+                } );
+            }
+            manifest.m_spatialExtent.valid = true;
+        }
     }
 
     QJsonObject temporal;
@@ -495,25 +548,65 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
         return manifestTypeFailure( manifestError );
     if ( !temporal.isEmpty() )
     {
-        manifest.m_temporalExtent.startUtc =
-            QDateTime::fromString( temporal.value( QStringLiteral( "start_utc" ) ).toString(), Qt::ISODateWithMs );
-        manifest.m_temporalExtent.endUtc =
-            QDateTime::fromString( temporal.value( QStringLiteral( "end_utc" ) ).toString(), Qt::ISODateWithMs );
-        manifest.m_temporalExtent.valid =
-            manifest.m_temporalExtent.startUtc.isValid() && manifest.m_temporalExtent.endUtc.isValid();
-        if ( !manifest.m_temporalExtent.valid )
+        const bool hasStart = temporal.contains( QStringLiteral( "start_utc" ) );
+        const bool hasEnd = temporal.contains( QStringLiteral( "end_utc" ) );
+        if ( hasStart || hasEnd )
         {
-            return Result::failure( Diagnostic{
-                QStringLiteral( "dataset.manifest_invalid" ),
-                QStringLiteral( "temporal_extent present but not parseable" ),
-                DiagnosticSeverity::Error,
-            } );
+            if ( !hasStart || !hasEnd )
+            {
+                return Result::failure( Diagnostic{
+                    QStringLiteral( "dataset.manifest_invalid" ),
+                    QStringLiteral( "temporal_extent requires both start_utc and end_utc" ),
+                    DiagnosticSeverity::Error,
+                } );
+            }
+            QString startText;
+            QString endText;
+            if ( !strictString( temporal, QStringLiteral( "start_utc" ), &startText, &manifestError ) ||
+                 !strictString( temporal, QStringLiteral( "end_utc" ), &endText, &manifestError ) )
+                return manifestTypeFailure( manifestError );
+            manifest.m_temporalExtent.startUtc =
+                QDateTime::fromString( startText, Qt::ISODateWithMs );
+            manifest.m_temporalExtent.endUtc =
+                QDateTime::fromString( endText, Qt::ISODateWithMs );
+            manifest.m_temporalExtent.valid =
+                manifest.m_temporalExtent.startUtc.isValid() && manifest.m_temporalExtent.endUtc.isValid();
+            if ( !manifest.m_temporalExtent.valid )
+            {
+                return Result::failure( Diagnostic{
+                    QStringLiteral( "dataset.manifest_invalid" ),
+                    QStringLiteral( "temporal_extent present but not parseable" ),
+                    DiagnosticSeverity::Error,
+                } );
+            }
+            if ( manifest.m_temporalExtent.startUtc > manifest.m_temporalExtent.endUtc )
+            {
+                return Result::failure( Diagnostic{
+                    QStringLiteral( "dataset.manifest_invalid" ),
+                    QStringLiteral( "temporal_extent start_utc must not be after end_utc" ),
+                    DiagnosticSeverity::Error,
+                } );
+            }
         }
     }
 
     if ( !strictStringArray( json, QStringLiteral( "split_manifests" ), &manifest.m_splitManifestIds, &manifestError ) ||
          !strictStringArray( json, QStringLiteral( "tags" ), &manifest.m_tags, &manifestError ) )
         return manifestTypeFailure( manifestError );
+    for ( qsizetype i = 0; i < manifest.m_splitManifestIds.size(); ++i )
+    {
+        const QString splitId = manifest.m_splitManifestIds.at( i );
+        if ( !isValidIdText( splitId ) )
+        {
+            return Result::failure( Diagnostic{
+                QStringLiteral( "dataset.manifest_invalid" ),
+                QStringLiteral( "split_manifests entry '%1' is not a valid id" ).arg( splitId ),
+                DiagnosticSeverity::Error,
+            } );
+        }
+        manifest.m_splitManifestIds[i] =
+            QUuid::fromString( splitId ).toString( QUuid::WithoutBraces );
+    }
     manifest.m_license = json.value( QStringLiteral( "license" ) ).toString();
     manifest.m_citation = json.value( QStringLiteral( "citation" ) ).toString();
     if ( !strictObject( json, QStringLiteral( "provenance" ), &manifest.m_provenance, &manifestError ) ||

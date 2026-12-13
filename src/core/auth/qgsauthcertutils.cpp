@@ -644,16 +644,10 @@ QString QgsAuthCertUtils::getCertDistinguishedName( const QSslCertificate &qcert
   if ( QgsApplication::authManager()->isDisabled() )
     return QString();
 
-  if ( acert.isNull() )
-  {
-    QCA::ConvertResult res;
-    const QCA::Certificate acert( QCA::Certificate::fromPEM( qcert.toPem(), &res, u"qca-ossl"_s ) );
-    if ( res != QCA::ConvertGood || acert.isNull() )
-    {
-      QgsDebugError( u"Certificate could not be converted to QCA cert"_s );
-      return QString();
-    }
-  }
+  const QCA::Certificate convertedCert = acert.isNull() ? qtCertToQcaCert( qcert ) : QCA::Certificate();
+  const QCA::Certificate *effectiveCert = acert.isNull() ? &convertedCert : &acert;
+  if ( effectiveCert->isNull() )
+    return QString();
   //  E=testcert@boundlessgeo.com,
   //  CN=Boundless Test Root CA,
   //  OU=Certificate Authority,
@@ -662,7 +656,7 @@ QString QgsAuthCertUtils::getCertDistinguishedName( const QSslCertificate &qcert
   //  ST=Washington\, DC,
   //  C=US
   QStringList dirname;
-  QgsAuthCertUtils::appendDirSegment_( dirname, u"E"_s, issuer ? acert.issuerInfo().value( QCA::Email ) : acert.subjectInfo().value( QCA::Email ) );
+  QgsAuthCertUtils::appendDirSegment_( dirname, u"E"_s, issuer ? effectiveCert->issuerInfo().value( QCA::Email ) : effectiveCert->subjectInfo().value( QCA::Email ) );
   QgsAuthCertUtils::appendDirSegment_( dirname, u"CN"_s, issuer ? SSL_ISSUER_INFO( qcert, QSslCertificate::CommonName ) : SSL_SUBJECT_INFO( qcert, QSslCertificate::CommonName ) );
   QgsAuthCertUtils::appendDirSegment_( dirname, u"OU"_s, issuer ? SSL_ISSUER_INFO( qcert, QSslCertificate::OrganizationalUnitName ) : SSL_SUBJECT_INFO( qcert, QSslCertificate::OrganizationalUnitName ) );
   QgsAuthCertUtils::appendDirSegment_( dirname, u"O"_s, issuer ? SSL_ISSUER_INFO( qcert, QSslCertificate::Organization ) : SSL_SUBJECT_INFO( qcert, QSslCertificate::Organization ) );

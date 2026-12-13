@@ -177,8 +177,10 @@ install( FILES
   COMPONENT sdk
 )
 
-# Shared schemas shipped with the SDK.
-install( DIRECTORY ${CMAKE_SOURCE_DIR}/docs/schemas/
+# Shared schemas shipped with the SDK. The canonical machine-readable schema
+# pack lives in data/schemas; docs/schemas currently contains prose only, so
+# installing it would produce an empty share/exp-rs/schemas directory.
+install( DIRECTORY ${CMAKE_SOURCE_DIR}/data/schemas/
   DESTINATION share/exp-rs/schemas
   COMPONENT sdk
   FILES_MATCHING PATTERN "*.json"

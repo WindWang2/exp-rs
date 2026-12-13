@@ -2,6 +2,7 @@
 #include "band_math_algorithm.h"
 
 #include "../../../../algorithms/band_math.h"
+#include "../../../../algorithms/band_math_simd.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
@@ -89,18 +90,19 @@ QVariantMap BandMathAlgorithm::processAlgorithm( const QVariantMap &parameters,
     // Read REFERENCED bands only into BandData map (b1, b2, ...): a 13-band
     // 50k x 50k stack materialized ~130 GB when the expression touches two
     // bands. Mirror of the raster_calculator filter (#631; P1-26).
-    const std::vector<int> referenced = BandMath::referencedBands( expression );
+    QString compileError;
+    int compileErrorColumn = 0;
+    std::vector<int> referenced;
+    if ( !BandMath::BandMathBytecode::compile( expression, compileError, compileErrorColumn, &referenced ) )
+        throw QgsProcessingException( QObject::tr( "Failed to parse expression at column %1: %2" )
+                                          .arg( compileErrorColumn ).arg( compileError ) );
     const QSet<int> wanted( referenced.begin(), referenced.end() );
     BandMath::BandData bandData;
     size_t totalPixels = static_cast<size_t>( nCols ) * static_cast<size_t>( nRows );
     int bandIndex = 1;
     int loadedBands = 0;
-    for ( QgsRasterLayer *rl : rasterLayers )
-        if ( rl->dataProvider() )
-            loadedBands += rl->dataProvider()->bandCount();
     if ( !wanted.isEmpty() )
         totalBands = std::min( totalBands, static_cast<int>( wanted.size() ) );
-    (void)loadedBands;
 
     for ( QgsRasterLayer *rl : rasterLayers )
     {
@@ -131,7 +133,8 @@ QVariantMap BandMathAlgorithm::processAlgorithm( const QVariantMap &parameters,
                     bandVec[i] = static_cast<float>( block->value( i ) );
             }
 
-            feedback->setProgress( 40.0 * bandIndex / totalBands );
+            ++loadedBands;
+            feedback->setProgress( 40.0 * loadedBands / totalBands );
             bandIndex++;
         }
     }

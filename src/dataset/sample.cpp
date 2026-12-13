@@ -59,9 +59,10 @@ QVector<PixelWindow> gridWindows( qint64 rasterWidth, qint64 rasterHeight,
     if ( rasterWidth <= 0 || rasterHeight <= 0 || windowWidth <= 0 || windowHeight <= 0 ||
          strideX <= 0 || strideY <= 0 )
         return windows;
-    // Guard against absurd enumerations (a bad stride must not hang the
-    // process); callers needing more tiles than this are misconfigured.
-    constexpr qint64 kMaxWindows = 10000000;
+    // The enumeration is total by contract. Batch consumers (notably
+    // PatchGenerator) are responsible for rejecting over-budget grids BEFORE
+    // calling this allocation-oriented enumerator; silently truncating here
+    // would fabricate a valid-looking partial grid.
     // Saturating steps (R33-T03): `y += strideY` at an extreme extent is
     // signed overflow (UB) once the running origin passes max-stride; the
     // loop exits one window past the last in-bounds origin instead.
@@ -74,8 +75,6 @@ QVector<PixelWindow> gridWindows( qint64 rasterWidth, qint64 rasterHeight,
                                                                         : x + strideX ) )
         {
             windows.append( PixelWindow{ x, y, windowWidth, windowHeight } );
-            if ( windows.size() >= kMaxWindows )
-                return windows;
         }
     }
     return windows;
@@ -347,7 +346,7 @@ sicnu::data::Result<SamplePayload> decodePayload( SampleKind kind, const QJsonOb
                                                     DiagnosticSeverity::Error } );
             patch.noDataMode = *noData;
             patch.noDataThreshold = json.value( QStringLiteral( "nodata_threshold" ) ).toDouble();
-            patch.validFraction = json.value( QStringLiteral( "valid_fraction" ) ).toDouble();
+            patch.validFraction = json.value( QStringLiteral( "valid_fraction" ) ).toDouble( -1.0 );
             patch.validityFlag = json.value( QStringLiteral( "validity_flag" ) ).toBool( true );
             patch.generatorConfigHash =
                 json.value( QStringLiteral( "generator_config_hash" ) ).toString();
@@ -406,7 +405,7 @@ sicnu::data::Result<SamplePayload> decodePayload( SampleKind kind, const QJsonOb
                 observation.revision =
                     quint64( qMax<qint64>( 0, item.value( QStringLiteral( "revision" ) ).toInteger() ) );
                 observation.missing = item.value( QStringLiteral( "missing" ) ).toBool( false );
-                observation.quality = item.value( QStringLiteral( "quality" ) ).toDouble();
+                observation.quality = item.value( QStringLiteral( "quality" ) ).toDouble( -1.0 );
                 temporal.observations.append( observation );
             }
             if ( temporal.observations.isEmpty() )
@@ -446,6 +445,20 @@ sicnu::data::Result<SamplePayload> decodePayload( SampleKind kind, const QJsonOb
     return Result::failure( Diagnostic{ QStringLiteral( "dataset.sample_invalid" ),
                                         QStringLiteral( "unknown sample kind" ),
                                         DiagnosticSeverity::Error } );
+}
+
+bool decodeOptionalTimeUtc( const QJsonObject &json, const QString &key, QDateTime &out )
+{
+    const QJsonValue value = json.value( key );
+    if ( value.isUndefined() )
+        return true;
+    if ( !value.isString() )
+        return false;
+    const QString text = value.toString();
+    if ( text.trimmed().isEmpty() )
+        return true;
+    out = QDateTime::fromString( text, Qt::ISODateWithMs );
+    return out.isValid();
 }
 
 } // namespace
@@ -544,12 +557,14 @@ sicnu::data::Result<SampleRecord> SampleRecord::fromJson( const QJsonObject &jso
     sample.m_kind = *kind;
     sample.m_groupId = json.value( QStringLiteral( "group_id" ) ).toString();
     sample.m_weight = json.value( QStringLiteral( "weight" ) ).toDouble( 1.0 );
-    sample.m_timeUtc = QDateTime::fromString(
-        json.value( QStringLiteral( "time_utc" ) ).toString(), Qt::ISODateWithMs );
-    sample.m_validFromUtc = QDateTime::fromString(
-        json.value( QStringLiteral( "valid_from_utc" ) ).toString(), Qt::ISODateWithMs );
-    sample.m_validUntilUtc = QDateTime::fromString(
-        json.value( QStringLiteral( "valid_until_utc" ) ).toString(), Qt::ISODateWithMs );
+    if ( !decodeOptionalTimeUtc( json, QStringLiteral( "time_utc" ), sample.m_timeUtc ) ||
+         !decodeOptionalTimeUtc( json, QStringLiteral( "valid_from_utc" ), sample.m_validFromUtc ) ||
+         !decodeOptionalTimeUtc( json, QStringLiteral( "valid_until_utc" ), sample.m_validUntilUtc ) )
+    {
+        return Result::failure( Diagnostic{ QStringLiteral( "dataset.sample_invalid" ),
+                                            QStringLiteral( "sample time fields must be valid ISO-8601 timestamps when present" ),
+                                            DiagnosticSeverity::Error } );
+    }
     sample.m_crs = json.value( QStringLiteral( "crs" ) ).toString();
     sample.m_quality = json.value( QStringLiteral( "quality" ) ).toDouble( -1.0 );
     for ( const auto &value : json.value( QStringLiteral( "source_assets" ) ).toArray() )

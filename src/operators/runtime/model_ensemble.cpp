@@ -931,6 +931,27 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
             + "' — scene-classification fusion requires one shared vocabulary "
               "(names and order); a silent remap would relabel the product" );
     }
+    // The ensemble manifest's own output.classes is the product vocabulary
+    // the plan gate (9b) enforces non-empty — but the combination runs over
+    // the MEMBER vocabularies, so a contradicting ensemble declaration used
+    // to pass the plan and then be silently ignored at run time. The two
+    // surfaces now enforce the same contract: the ensemble declares exactly
+    // the shared member vocabulary, never a diverging one.
+    if ( ensembleModel.output.classes.empty() )
+      throw RSOperatorError(
+        ErrorCode::InvalidInputData,
+        "ensemble model '" + ensembleModel.name
+          + "' declares no output.classes — the scene-classification product "
+            "vocabulary is a manifest contract (the plan gate refuses the same "
+            "shape); copy the shared member vocabulary into the ensemble manifest" );
+    if ( ensembleModel.output.classes != vocabulary )
+      throw RSOperatorError(
+        ErrorCode::InvalidInputData,
+        "ensemble model '" + ensembleModel.name
+          + "' declares an output.classes vocabulary that contradicts its members' "
+            "shared vocabulary — the combination is defined over the member "
+            "vocabulary, so the ensemble declaration would be silently ignored; "
+            "make the two agree" );
     const int classCount = static_cast<int>( vocabulary.size() );
 
     runMembersBounded(
@@ -1155,14 +1176,19 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
       throw RSOperatorError( ErrorCode::InvalidInputData,
                              "postprocess.mask_threshold is meaningless with labels output "
                                "(argmax never thresholds) — remove one of the two" );
-    if ( !ensembleModel.postprocess.classMapping.empty()
-         || !ensembleModel.postprocess.morphology.empty() )
-      throw RSOperatorError( ErrorCode::InvalidInputData,
-                             "model '" + ensembleModel.name
-                               + "' is an ensemble: class remapping and morphology are "
-                                 "single-model product knobs — the ensemble publishes the "
-                                 "combination's product" );
   }
+  // The class-mapping/morphology refusal is a WHOLE-LANE contract, not a
+  // derived-mode one: the ensemble raster path never executes either knob
+  // in ANY mode (probability stack included), so accepting the declaration
+  // under Probability or a weighted_vote combination was a silent no-op —
+  // the exact "silently ignored knob" shape the derived branch refused.
+  if ( !ensembleModel.postprocess.classMapping.empty()
+       || !ensembleModel.postprocess.morphology.empty() )
+    throw RSOperatorError( ErrorCode::InvalidInputData,
+                           "model '" + ensembleModel.name
+                             + "' is an ensemble: class remapping and morphology are "
+                               "single-model product knobs — the ensemble publishes the "
+                               "combination's product" );
 
   // swarm-review OPS-RT-4: class vocabulary equivalence across members. The
   // scene and detection lanes refuse a disagreement (classId indexes the

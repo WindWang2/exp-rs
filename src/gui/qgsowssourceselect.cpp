@@ -412,7 +412,10 @@ void QgsOWSSourceSelect::mChangeCRSButton_clicked()
   }
 
   if ( !mySelector->exec() )
+  {
+    delete mySelector;
     return;
+  }
 
   mSelectedCRS = mySelector->crs().authid();
   mSpatialExtentBox->setOutputCrs( mySelector->crs() );

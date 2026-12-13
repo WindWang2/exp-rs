@@ -174,7 +174,9 @@ test("truncateTail keeps the tail and announces the cut (never a silent drop)", 
     marked.includes("777 characters truncated, tail kept"),
     `marker must announce the dropped count, got: ${marked.slice(0, 80)}`,
   );
-  // Tail kept: the result ENDS with the original tail, capped at the budget.
+  // Tail kept: the payload after the marker is exactly the original tail,
+  // capped at the budget — a homogeneous string must not weaken this oracle.
   assert.ok(marked.length <= MAX_RESULT_CHARS + 80);
-  assert.ok(long.endsWith(marked.slice(marked.indexOf("…]\n") + 3).slice(0, 50)));
+  const markerEnd = marked.indexOf("…]\n") + 3;
+  assert.equal(marked.slice(markerEnd), long.slice(long.length - MAX_RESULT_CHARS));
 });

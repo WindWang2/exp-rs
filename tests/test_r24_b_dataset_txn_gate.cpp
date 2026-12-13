@@ -315,15 +315,17 @@ TEST_CASE( "addSamples vs commitVersion: samples never land in a committed "
             ++commitOnly;
             CHECK( samplesOut.code == QLatin1String( "dataset.not_draft" ) );
             CHECK( storeA.sampleCount( versionId ) == 0 );
-            CHECK( storeA.versionById( versionId )->status()
-                   == DatasetVersionStatus::Committed );
+            { const auto versionSnapshot = storeA.versionById( versionId );
+            REQUIRE( versionSnapshot.has_value() );
+            CHECK( versionSnapshot->status() == DatasetVersionStatus::Committed ); }
         }
         else if ( commitOut.ok && samplesOut.ok )
         {
             ++bothOk;
             CHECK( storeA.sampleCount( versionId ) == 1 );
-            CHECK( storeA.versionById( versionId )->status()
-                   == DatasetVersionStatus::Committed );
+            { const auto versionSnapshot = storeA.versionById( versionId );
+            REQUIRE( versionSnapshot.has_value() );
+            CHECK( versionSnapshot->status() == DatasetVersionStatus::Committed ); }
         }
         else
         {

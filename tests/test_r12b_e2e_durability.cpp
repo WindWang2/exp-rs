@@ -67,8 +67,11 @@ std::string makeScratchDir( const std::string &subdirName )
 void createDummyFile( const std::string &path, std::size_t sizeBytes, unsigned char fill = 0xAA )
 {
     std::ofstream out( path, std::ios::binary );
+    REQUIRE( out.good() );
     std::vector<char> buffer( sizeBytes, static_cast<char>( fill ) );
     out.write( buffer.data(), static_cast<std::streamsize>( buffer.size() ) );
+    out.flush();
+    REQUIRE( out.good() );
 }
 
 } // namespace
@@ -194,11 +197,14 @@ TEST_CASE( "Tier 1 - Area 2.4: RemoteSourceValidator options blockPrivateNetwork
     sicnu::geo::RemoteValidatorOptions opts;
     opts.blockPrivateNetworks = true;
 
-    // Local loopback or cloud metadata IPs must be rejected by isPrivateHost check.
-    CHECK( sicnu::geo::offline::isPrivateHost( "http://127.0.0.1:8000/metadata" ) );
-    CHECK( sicnu::geo::offline::isPrivateHost( "http://169.254.169.254/latest/meta-data/" ) );
-    CHECK( sicnu::geo::offline::isPrivateHost( "http://metadata.google.internal/computeMetadata" ) );
-    CHECK( sicnu::geo::offline::isPrivateHost( "http://localhost:3000/api" ) );
+    // The option must reach the real validator entry point: private loopback,
+    // RFC1918/link-local and metadata hosts are refused before any fetch.
+    CHECK_THROWS_AS( sicnu::geo::RemoteSourceValidator::probe( "http://127.0.0.1:8000/metadata", opts ),
+                     sicnu::geo::GeoError );
+    CHECK_THROWS_AS( sicnu::geo::RemoteSourceValidator::probe( "http://169.254.169.254/latest/meta-data/", opts ),
+                     sicnu::geo::GeoError );
+    CHECK_THROWS_AS( sicnu::geo::RemoteSourceValidator::probe( "http://localhost:3000/api", opts ),
+                     sicnu::geo::GeoError );
 }
 
 TEST_CASE( "Tier 1 - Area 2.5: Host authority percent-decode before private host check (B03)",
@@ -285,8 +291,13 @@ TEST_CASE( "Tier 1 - Area 4.1: CatalogQuery bbox and temporal parameter validati
     q.bbox = { -120.0, 35.0, -119.0, 36.0 };
     q.temporalStartUtc = "2026-01-01T00:00:00Z";
 
-    CHECK( q.bbox.size() == 4 );
-    CHECK( q.temporalStartUtc == "2026-01-01T00:00:00Z" );
+    REQUIRE_NOTHROW( q.validate() );
+    sicnu::geo::CatalogQuery badBBox = q;
+    badBBox.bbox = { 10.0, 5.0, -10.0, 4.0 };
+    CHECK_THROWS_AS( badBBox.validate(), sicnu::geo::GeoError );
+    sicnu::geo::CatalogQuery badTime = q;
+    badTime.temporalStartUtc = "not-an-instant";
+    CHECK_THROWS_AS( badTime.validate(), sicnu::geo::GeoError );
 }
 
 TEST_CASE( "Tier 1 - Area 4.2: Cooperative cancellation token for catalog crawls (B05)",
@@ -422,6 +433,24 @@ TEST_CASE( "Tier 1 - Area 5.4: Multi-file group publish with sidecars first, mai
     CHECK( sicnu::geo::atomic_fs::fileExists( targetShp ) );
     CHECK( sicnu::geo::atomic_fs::fileExists( targetShx ) );
     CHECK( sicnu::geo::atomic_fs::fileExists( targetDbf ) );
+
+    // Failure injection: make the second companion target (.dbf) a directory.
+    // The publish must stop before the main-file generation becomes visible
+    // and roll back the first companion instead of leaving a half group.
+    const std::string scratch2 = makeScratchDir( "atomic_group_failure" );
+    const std::string staged2Shp = ( fs::path( scratch2 ) / "staged.shp" ).string();
+    const std::string staged2Shx = ( fs::path( scratch2 ) / "staged.shx" ).string();
+    const std::string staged2Dbf = ( fs::path( scratch2 ) / "staged.dbf" ).string();
+    const std::string target2Shp = ( fs::path( scratch2 ) / "final.shp" ).string();
+    const std::string target2Shx = ( fs::path( scratch2 ) / "final.shx" ).string();
+    const std::string target2Dbf = ( fs::path( scratch2 ) / "final.dbf" ).string();
+    createDummyFile( staged2Shp, 100, 0x01 );
+    createDummyFile( staged2Shx, 50, 0x02 );
+    createDummyFile( staged2Dbf, 200, 0x03 );
+    REQUIRE( fs::create_directory( target2Dbf ) );
+    CHECK_THROWS( sicnu::geo::atomic_fs::publishStagedGroup( staged2Shp, target2Shp ) );
+    CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( target2Shp ) );
+    CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( target2Shx ) );
 }
 
 TEST_CASE( "Tier 1 - Area 5.5: Durable fsyncFile verification (B06)",
@@ -509,8 +538,8 @@ TEST_CASE( "Tier 1 - Area 6.4: ArtifactStore open, registration and version mono
     const QString payloadPath = dir.filePath( "payload.tif" );
     {
         QFile f( payloadPath );
-        f.open( QIODevice::WriteOnly );
-        f.write( "DATA", 4 );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        REQUIRE( f.write( "DATA", 4  ) > 0 );
         f.close();
     }
 
@@ -566,9 +595,9 @@ TEST_CASE( "Tier 1 - Area 7.1: verifyBundleChecksums happy path (B08)",
     {
         const QString filePath = dir.filePath( name );
         QFile f( filePath );
-        f.open( QIODevice::WriteOnly );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
         const QByteArray content = name.toUtf8() + " payload\n";
-        f.write( content );
+        REQUIRE( f.write( content  ) > 0 );
         f.close();
 
         const QString digest = QString::fromUtf8(
@@ -578,8 +607,8 @@ TEST_CASE( "Tier 1 - Area 7.1: verifyBundleChecksums happy path (B08)",
 
     // Write checksums.txt
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( lines.join( "\n" ).toUtf8() + "\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( lines.join( "\n" ).toUtf8() + "\n"  ) > 0 );
     cfile.close();
 
     QStringList reasons;
@@ -597,15 +626,15 @@ TEST_CASE( "Tier 1 - Area 7.2: Bundle checksums path traversal rejection (B08-Bu
     for ( const char *req : sicnu::experiment::kRequiredBundleMembers )
     {
         QFile f( dir.filePath( req ) );
-        f.open( QIODevice::WriteOnly );
-        f.write( "{}" );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        REQUIRE( f.write( "{}"  ) > 0 );
         f.close();
     }
 
     // Write malicious checksums.txt attempting relative traversal escape
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ../outside.txt\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ../outside.txt\n"  ) > 0 );
     cfile.close();
 
     QStringList reasons;
@@ -621,8 +650,8 @@ TEST_CASE( "Tier 1 - Area 7.3: Bundle checksums Windows drive letter traversal r
     const QString bundleDir = dir.path();
 
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  C:/Windows/system32.dll\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  C:/Windows/system32.dll\n"  ) > 0 );
     cfile.close();
 
     QStringList reasons;
@@ -637,8 +666,8 @@ TEST_CASE( "Tier 1 - Area 7.4: Bundle checksums UNC network share traversal reje
     const QString bundleDir = dir.path();
 
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  \\\\server\\share\\evil.txt\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  \\\\server\\share\\evil.txt\n"  ) > 0 );
     cfile.close();
 
     QStringList reasons;
@@ -654,11 +683,11 @@ TEST_CASE( "Tier 1 - Area 7.5: Bundle missing required members detection (B08)",
 
     // Checksums file only lists optional file, omitting required manifest.json
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  optional.txt\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  optional.txt\n"  ) > 0 );
     cfile.close();
     QFile f( dir.filePath( "optional.txt" ) );
-    f.open( QIODevice::WriteOnly );
+    REQUIRE( f.open( QIODevice::WriteOnly ) );
     f.close();
 
     QStringList reasons;
@@ -804,10 +833,11 @@ TEST_CASE( "Tier 1 - Area 9.3: SHA-256 canonical digest authority (B11-Canonical
         QCryptographicHash::hash( canonicalBytes, QCryptographicHash::Sha256 ).toHex() );
 
     CHECK( sha256Hex.length() == 64 );
-    // Deterministic golden check
-    const QString repeatHex = QString::fromUtf8(
-        QCryptographicHash::hash( canonicalBytes, QCryptographicHash::Sha256 ).toHex() );
-    CHECK( sha256Hex == repeatHex );
+    // Golden RFC 8785 bytes and externally computed SHA-256 authority vector.
+    CHECK( canonicalBytes == QByteArrayLiteral(
+        "{\"operator\":\"virtual_raster_merge\",\"sources\":[\"s1.tif\",\"s2.tif\"],\"version\":\"2.0\"}" ) );
+    CHECK( sha256Hex == QStringLiteral(
+        "7db04af05bc73f2b076daeec3a9f353aee31b07304594925cc26f8f76394d4f7" ) );
 }
 
 TEST_CASE( "Tier 1 - Area 9.4: artifactContentDigest streaming file hash (B08-BundleChunkedHash)",
@@ -818,8 +848,8 @@ TEST_CASE( "Tier 1 - Area 9.4: artifactContentDigest streaming file hash (B08-Bu
     const QByteArray payload = "RemoteSensingDataStream2026";
     {
         QFile f( filePath );
-        f.open( QIODevice::WriteOnly );
-        f.write( payload );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        REQUIRE( f.write( payload  ) > 0 );
         f.close();
     }
 
@@ -910,8 +940,12 @@ TEST_CASE( "Tier 2 - Area 4: Catalog boundary queries on empty datasets",
 TEST_CASE( "Tier 2 - Area 5: Atomic publishing with non-existent directories and collisions",
            "[r12b][e2e][tier2][b06][atomic]" )
 {
-    // Writing atomic file to invalid directory must throw GeoError
-    const std::string invalidTarget = "/non_existent_mount_dir_12345/sub/file.tif";
+    // Writing into a directory that is known-missing inside this test's own
+    // temporary root must throw GeoError (no dependence on host mount layout).
+    QTemporaryDir missingRoot;
+    REQUIRE( missingRoot.isValid() );
+    const std::string invalidTarget =
+        ( fs::path( missingRoot.path().toStdString() ) / "missing" / "file.tif" ).string();
     CHECK_THROWS(
         sicnu::geo::atomic_fs::writeFileAtomic( invalidTarget, []( const std::string &staged ) {
             createDummyFile( staged, 10 );
@@ -937,8 +971,10 @@ TEST_CASE( "Tier 2 - Area 6: SQLite transaction abort and trigger rejection",
     const char *triggerSql =
         "CREATE TRIGGER abort_audit BEFORE INSERT ON audit_log "
         "BEGIN SELECT RAISE(ABORT, 'injected audit abort'); END;";
-    sqlite3_exec( raw, triggerSql, nullptr, nullptr, &err );
-    sqlite3_free( err );
+    const int triggerRc = sqlite3_exec( raw, triggerSql, nullptr, nullptr, &err );
+    if ( err )
+        sqlite3_free( err );
+    REQUIRE( triggerRc == SQLITE_OK );
     sqlite3_close( raw );
 
     // Appending audit must fail gracefully and not corrupt store
@@ -955,12 +991,12 @@ TEST_CASE( "Tier 2 - Area 7: Reproduction bundle malformed checksums lines",
 
     // Line with invalid 32-char MD5 instead of 64-char SHA256
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( "d41d8cd98f00b204e9800998ecf8427e  manifest.json\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( "d41d8cd98f00b204e9800998ecf8427e  manifest.json\n"  ) > 0 );
     cfile.close();
 
     QFile f( dir.filePath( "manifest.json" ) );
-    f.open( QIODevice::WriteOnly );
+    REQUIRE( f.open( QIODevice::WriteOnly ) );
     f.close();
 
     QStringList reasons;
@@ -1123,9 +1159,9 @@ TEST_CASE( "Tier 3 - Interaction 6: Reproduction Bundle Export + Checksum Genera
 
     // Generate simulated 100KB payload
     QFile f( dataFile );
-    f.open( QIODevice::WriteOnly );
+    REQUIRE( f.open( QIODevice::WriteOnly ) );
     const QByteArray chunk( 1024, 'X' );
-    for ( int i = 0; i < 100; ++i ) f.write( chunk );
+    for ( int i = 0; i < 100; ++i ) REQUIRE( f.write( chunk ) == chunk.size() );
     f.close();
 
     // Calculate streaming digest via artifactContentDigest
@@ -1139,8 +1175,8 @@ TEST_CASE( "Tier 3 - Interaction 6: Reproduction Bundle Export + Checksum Genera
     for ( const char *req : sicnu::experiment::kRequiredBundleMembers )
     {
         QFile rf( dir.filePath( req ) );
-        rf.open( QIODevice::WriteOnly );
-        rf.write( "{}" );
+        REQUIRE( rf.open( QIODevice::WriteOnly ) );
+        REQUIRE( rf.write( "{}"  ) > 0 );
         rf.close();
         const QString d = QString::fromUtf8(
             QCryptographicHash::hash( "{}", QCryptographicHash::Sha256 ).toHex() );
@@ -1149,8 +1185,8 @@ TEST_CASE( "Tier 3 - Interaction 6: Reproduction Bundle Export + Checksum Genera
     lines.append( QStringLiteral( "%1  large_raster.dat" ).arg( streamDigest ) );
 
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( lines.join( "\n" ).toUtf8() + "\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( lines.join( "\n" ).toUtf8() + "\n"  ) > 0 );
     cfile.close();
 
     QStringList reasons;
@@ -1255,8 +1291,8 @@ TEST_CASE( "Tier 4 - Scenario 3: Portable Reproduction Bundle Package, Transport
 
     auto writeJson = [&]( const QString &name, const QJsonObject &obj ) {
         QFile f( dir.filePath( name ) );
-        f.open( QIODevice::WriteOnly );
-        f.write( sicnu::data::canonicalizeJsonRfc8785( obj ) );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        REQUIRE( f.write( sicnu::data::canonicalizeJsonRfc8785( obj )  ) > 0 );
         f.close();
     };
 
@@ -1269,15 +1305,15 @@ TEST_CASE( "Tier 4 - Scenario 3: Portable Reproduction Bundle Package, Transport
     for ( const char *member : sicnu::experiment::kRequiredBundleMembers )
     {
         QFile f( dir.filePath( member ) );
-        f.open( QIODevice::ReadOnly );
+        REQUIRE( f.open( QIODevice::ReadOnly ) );
         const QString digest = QString::fromUtf8(
             QCryptographicHash::hash( f.readAll(), QCryptographicHash::Sha256 ).toHex() );
         lines.append( QStringLiteral( "%1  %2" ).arg( digest, member ) );
     }
 
     QFile cfile( dir.filePath( "checksums.txt" ) );
-    cfile.open( QIODevice::WriteOnly );
-    cfile.write( lines.join( "\n" ).toUtf8() + "\n" );
+    REQUIRE( cfile.open( QIODevice::WriteOnly ) );
+    REQUIRE( cfile.write( lines.join( "\n" ).toUtf8() + "\n"  ) > 0 );
     cfile.close();
 
     // 3. Independent verification gate
@@ -1288,8 +1324,8 @@ TEST_CASE( "Tier 4 - Scenario 3: Portable Reproduction Bundle Package, Transport
 
     // 4. Tamper detection: modifying 1 byte in manifest must fail verification
     QFile f( dir.filePath( "manifest.json" ) );
-    f.open( QIODevice::Append );
-    f.write( " " );
+    REQUIRE( f.open( QIODevice::Append ) );
+    REQUIRE( f.write( " "  ) > 0 );
     f.close();
 
     QStringList failReasons;
@@ -1362,7 +1398,7 @@ TEST_CASE( "Tier 4 - Scenario 5: Corrupt Database Fail-Fast Detection & Audit Lo
         QFile f( dbPath );
         REQUIRE( f.open( QIODevice::ReadWrite ) );
         f.seek( 100 ); // past the SQLite file header
-        f.write( QByteArray( 512, '\xFF' ) );
+        REQUIRE( f.write( QByteArray( 512, '\xFF' )  ) > 0 );
         f.close();
     }
 

@@ -44,6 +44,9 @@ void QgsMapLayerRefreshSettingsWidget::setLayer( QgsMapLayer *layer )
 
 void QgsMapLayerRefreshSettingsWidget::saveToLayer()
 {
+  if ( !mLayer )
+    return;
+
   mLayer->setAutoRefreshInterval( static_cast<int>( mRefreshLayerIntervalSpinBox->value() * 1000.0 ) );
   if ( !mEnabledGroupBox->isChecked() )
   {

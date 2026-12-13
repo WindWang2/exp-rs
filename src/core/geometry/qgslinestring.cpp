@@ -109,28 +109,26 @@ QgsLineString::QgsLineString( const QVector<double> &x, const QVector<double> &y
   {
     mY = y.mid( 0, pointCount );
   }
-  if ( !z.isEmpty() && z.count() >= pointCount )
+  if ( !z.isEmpty() )
   {
     mWkbType = is25DType ? Qgis::WkbType::LineString25D : Qgis::WkbType::LineStringZ;
-    if ( z.size() == pointCount )
+    const int zCount = static_cast<int>( std::min<qsizetype>( pointCount, z.size() ) );
+    mZ = z.mid( 0, zCount );
+    mZ.resize( pointCount );
+    for ( int i = zCount; i < pointCount; ++i )
     {
-      mZ = z;
-    }
-    else
-    {
-      mZ = z.mid( 0, pointCount );
+      mZ[i] = std::numeric_limits<double>::quiet_NaN();
     }
   }
-  if ( !m.isEmpty() && m.count() >= pointCount )
+  if ( !m.isEmpty() )
   {
     mWkbType = QgsWkbTypes::addM( mWkbType );
-    if ( m.size() == pointCount )
+    const int mCount = static_cast<int>( std::min<qsizetype>( pointCount, m.size() ) );
+    mM = m.mid( 0, mCount );
+    mM.resize( pointCount );
+    for ( int i = mCount; i < pointCount; ++i )
     {
-      mM = m;
-    }
-    else
-    {
-      mM = m.mid( 0, pointCount );
+      mM[i] = std::numeric_limits<double>::quiet_NaN();
     }
   }
 }
@@ -1839,19 +1837,35 @@ void QgsLineString::extend( double startDistance, double endDistance )
   // start of line
   if ( extendStart )
   {
-    const double currentLen = std::sqrt( std::pow( mX.at( 0 ) - mX.at( 1 ), 2 ) + std::pow( mY.at( 0 ) - mY.at( 1 ), 2 ) );
-    const double newLen = currentLen + startDistance;
-    mX[0] = mX.at( 1 ) + ( mX.at( 0 ) - mX.at( 1 ) ) / currentLen * newLen;
-    mY[0] = mY.at( 1 ) + ( mY.at( 0 ) - mY.at( 1 ) ) / currentLen * newLen;
+    int segmentEnd = 1;
+    while ( segmentEnd < mX.size() && qgsDoubleNear( mX.at( 0 ), mX.at( segmentEnd ) ) && qgsDoubleNear( mY.at( 0 ), mY.at( segmentEnd ) ) )
+    {
+      ++segmentEnd;
+    }
+    if ( segmentEnd < mX.size() )
+    {
+      const double currentLen = std::sqrt( std::pow( mX.at( 0 ) - mX.at( segmentEnd ), 2 ) + std::pow( mY.at( 0 ) - mY.at( segmentEnd ), 2 ) );
+      const double newLen = currentLen + startDistance;
+      mX[0] = mX.at( segmentEnd ) + ( mX.at( 0 ) - mX.at( segmentEnd ) ) / currentLen * newLen;
+      mY[0] = mY.at( segmentEnd ) + ( mY.at( 0 ) - mY.at( segmentEnd ) ) / currentLen * newLen;
+    }
   }
   // end of line
   if ( extendEnd )
   {
     const int last = mX.size() - 1;
-    const double currentLen = std::sqrt( std::pow( mX.at( last ) - mX.at( last - 1 ), 2 ) + std::pow( mY.at( last ) - mY.at( last - 1 ), 2 ) );
-    const double newLen = currentLen + endDistance;
-    mX[last] = mX.at( last - 1 ) + ( mX.at( last ) - mX.at( last - 1 ) ) / currentLen * newLen;
-    mY[last] = mY.at( last - 1 ) + ( mY.at( last ) - mY.at( last - 1 ) ) / currentLen * newLen;
+    int segmentStart = last - 1;
+    while ( segmentStart >= 0 && qgsDoubleNear( mX.at( last ), mX.at( segmentStart ) ) && qgsDoubleNear( mY.at( last ), mY.at( segmentStart ) ) )
+    {
+      --segmentStart;
+    }
+    if ( segmentStart >= 0 )
+    {
+      const double currentLen = std::sqrt( std::pow( mX.at( last ) - mX.at( segmentStart ), 2 ) + std::pow( mY.at( last ) - mY.at( segmentStart ), 2 ) );
+      const double newLen = currentLen + endDistance;
+      mX[last] = mX.at( segmentStart ) + ( mX.at( last ) - mX.at( segmentStart ) ) / currentLen * newLen;
+      mY[last] = mY.at( segmentStart ) + ( mY.at( last ) - mY.at( segmentStart ) ) / currentLen * newLen;
+    }
   }
 
   if ( extendStart || extendEnd )

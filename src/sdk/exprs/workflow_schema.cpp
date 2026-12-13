@@ -30,6 +30,12 @@ bool isValidStepKind( const std::string &kind )
 
 int workflowSchemaVersion( const Json::Value &document, PluginDiagnosticLog &diagnostics )
 {
+    if ( !document.isObject() )
+    {
+        addError( diagnostics, PluginDiagnosticCode::ManifestInvalidJson,
+                  "workflow document root must be an object", "" );
+        return 0;
+    }
     if ( !document.isMember( "schema_version" ) )
         return 1;
     const Json::Value &version = document["schema_version"];

@@ -1193,6 +1193,7 @@ class CORE_EXPORT QgsProcessingParameterTypeNumber : public QgsProcessingParamet
              << QgsProcessingParameterString::typeName()
              << QgsProcessingParameterNumber::typeName()
              << QgsProcessingParameterDistance::typeName()
+             << QgsProcessingParameterArea::typeName()
              << QgsProcessingParameterVolume::typeName()
              << QgsProcessingParameterDuration::typeName()
              << QgsProcessingParameterScale::typeName();
@@ -1403,7 +1404,7 @@ class CORE_EXPORT QgsProcessingParameterTypeBand : public QgsProcessingParameter
  * \brief A feature sink parameter for Processing algorithms.
  *
  * \ingroup core
- * \note No Python bindings available. Get your copy from QgsApplication.processingRegistry().parameterType('band')
+ * \note No Python bindings available. Get your copy from QgsApplication.processingRegistry().parameterType('sink')
  * \since QGIS 3.2
  */
 class CORE_EXPORT QgsProcessingParameterTypeFeatureSink : public QgsProcessingParameterTypeDestination

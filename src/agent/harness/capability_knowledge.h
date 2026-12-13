@@ -54,7 +54,9 @@
 //
 
 #include <json/json.h>
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -88,7 +90,7 @@ class CapabilityKnowledge {
     /// over the sorted id set and each raw entry). Empty before any load.
     std::string contentDigest() const;
 
-    bool loaded() const { return mLoaded; }
+    bool loaded() const { return mLoaded.load( std::memory_order_acquire ); }
 
     /// Problems recorded while loading (invalid entries were skipped).
     std::vector<std::string> loadProblems() const;
@@ -148,7 +150,8 @@ class CapabilityKnowledge {
                              const Json::Value &variantParams ) const;
 
     std::string mDirectory;
-    bool mLoaded = false;
+    std::atomic<bool> mLoaded{false};
+    std::mutex mReloadMutex;                  ///< serializes first-load/reload publication
     Json::Value mEntries{Json::objectValue};    ///< operator id -> raw entry
     Json::Value mFamilyDefaults{Json::objectValue}; ///< family -> raw entry
     std::vector<std::string> mOrder;            ///< entry ids in load order

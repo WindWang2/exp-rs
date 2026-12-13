@@ -194,6 +194,9 @@ TEST_CASE( "benchmark coverage record names every skip reason and sums to"
     request.truths.append( truthRow( QStringLiteral( "u1" ), QString() ) );
     // Truth class on the protocol ignore list.
     request.truths.append( truthRow( QStringLiteral( "ig1" ), QStringLiteral( "water" ) ) );
+    // A scored-eligible truth row whose prediction names a class outside the
+    // truth vocabulary exercises the unknown-predicted-label branch.
+    request.truths.append( truthRow( QStringLiteral( "x1" ), QStringLiteral( "land" ) ) );
     request.predictions.append(
         predictionRow( QStringLiteral( "m1" ), QStringLiteral( "land" ) ) );
     // Prediction with no truth row at all.
@@ -207,6 +210,9 @@ TEST_CASE( "benchmark coverage record names every skip reason and sums to"
     // Truth class on the protocol ignore list → skipped by ignore labels.
     request.predictions.append(
         predictionRow( QStringLiteral( "ig1" ), QStringLiteral( "land" ) ) );
+    // Predicted class absent from every truth label → unknown predicted label.
+    request.predictions.append(
+        predictionRow( QStringLiteral( "x1" ), QStringLiteral( "forest" ) ) );
 
     const auto result = BenchmarkRunner::run( request );
     REQUIRE( result.has_value() );
@@ -215,19 +221,19 @@ TEST_CASE( "benchmark coverage record names every skip reason and sums to"
     const QJsonObject coverage =
         result->rawMetrics().value( QStringLiteral( "coverage" ) ).toObject();
     REQUIRE_FALSE( coverage.isEmpty() );
-    CHECK( coverage.value( QStringLiteral( "truth_rows" ) ).toInteger() == 4 );
-    CHECK( coverage.value( QStringLiteral( "prediction_rows" ) ).toInteger() == 5 );
+    CHECK( coverage.value( QStringLiteral( "truth_rows" ) ).toInteger() == 5 );
+    CHECK( coverage.value( QStringLiteral( "prediction_rows" ) ).toInteger() == 6 );
     CHECK( coverage.value( QStringLiteral( "matched_samples" ) ).toInteger() == 1 );
     CHECK( coverage.value( QStringLiteral( "predictions_without_truth_row" ) ).toInteger() ==
            1 );
     CHECK( coverage.value( QStringLiteral( "predictions_with_unknown_truth_label" ) )
                .toInteger() == 1 );
     CHECK( coverage.value( QStringLiteral( "predictions_with_unknown_predicted_label" ) )
-               .toInteger() == 0 );
+               .toInteger() == 1 );
     CHECK( coverage.value( QStringLiteral( "predictions_abstained" ) ).toInteger() == 1 );
     CHECK( coverage.value( QStringLiteral( "predictions_skipped_by_ignore_labels" ) )
                .toInteger() == 1 );
-    CHECK( coverage.value( QStringLiteral( "unmatched_truth_rows" ) ).toInteger() == 3 );
+    CHECK( coverage.value( QStringLiteral( "unmatched_truth_rows" ) ).toInteger() == 4 );
 
     // One correct prediction and one abstention: the ignored/missing-label
     // rows stay excluded, while abstention still costs headline accuracy.

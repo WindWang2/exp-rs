@@ -90,15 +90,15 @@ TEST_CASE( "Plan: priority drives composite order, not input order",
            "[processing][mosaic][plan]" )
 {
     std::vector<SceneEntry> scenes;
-    scenes.push_back( northUpScene( "low.tif", 0.0, 0.0, 10, 10, 1.0, /*priority=*/1 ) );
     scenes.push_back( northUpScene( "high.tif", 0.0, 0.0, 10, 10, 1.0, /*priority=*/5 ) );
+    scenes.push_back( northUpScene( "low.tif", 0.0, 0.0, 10, 10, 1.0, /*priority=*/1 ) );
 
     MosaicPlanner::Options opt;
     const auto plan = MosaicPlanner::build( scenes, opt );
     REQUIRE( plan.has_value() );
     REQUIRE( plan->compositeOrder.size() == 2 );
-    CHECK( plan->compositeOrder[0] == 0 ); // painted first (below)
-    CHECK( plan->compositeOrder[1] == 1 ); // painted last (on top)
+    CHECK( plan->compositeOrder[0] == 1 ); // low priority painted first (below)
+    CHECK( plan->compositeOrder[1] == 0 ); // high priority painted last (on top)
     CHECK( plan->overlaps.size() == 1 );
     CHECK( plan->overlaps[0].pixels == 100 );
 }
@@ -182,8 +182,11 @@ TEST_CASE( "Plan: mixed CRS is diagnosed with transformed footprint envelope",
     REQUIRE( env.has_value() );
     CHECK( ( *env )[0] == Approx( 0.0 ).margin( 1e-4 ) ); // minX ~ lon 0
     CHECK( ( *env )[2] == Approx( 0.0 ).margin( 1e-4 ) ); // maxX ~ lon 0
-    CHECK( ( *env )[1] == Approx( 0.0 ).margin( 1e-4 ) );
-    CHECK( ( *env )[3] > 0.0 );
+    CHECK( ( *env )[1] < ( *env )[3] );
+    // Ten metres at the equator is about 9.04e-5 degrees of latitude. Pin
+    // the envelope span rather than the sign of the y=0 projection roundoff.
+    CHECK( ( *env )[3] - ( *env )[1]
+           == Approx( 10.0 / 110574.0 ).margin( 2e-6 ) );
     CHECK( plan->diagnostics.warnings[0].find( "reproject" ) != std::string::npos );
 }
 

@@ -187,6 +187,11 @@ bool pathInsideRoot( const std::string &path, const std::string &root )
 			return false;
 		return path[legacy.size()] == '/';
 	}
+	// The filesystem root contains every absolute path. The generic boundary
+	// check below looks for a separator immediately after the root prefix,
+	// which cannot work when that prefix itself is the separator.
+	if ( normalizedRoot == "/" )
+		return !normalizedPath.empty() && normalizedPath[0] == '/';
 	if ( normalizedPath == normalizedRoot )
 		return true;
 	if ( normalizedPath.size() <= normalizedRoot.size()

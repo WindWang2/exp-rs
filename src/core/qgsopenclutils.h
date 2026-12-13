@@ -266,7 +266,7 @@ class CORE_EXPORT QgsOpenClUtils
         T &operator*()
         {
           // cppcheck-suppress returnTempReference
-          return &mMem[0];
+          return mMem[0];
         }
 
         T *release()

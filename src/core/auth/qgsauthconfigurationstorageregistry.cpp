@@ -64,7 +64,9 @@ bool QgsAuthConfigurationStorageRegistry::addStorage( QgsAuthConfigurationStorag
   // Forward storageChanged signal from storage to the registry
   connect( storage, &QgsAuthConfigurationStorage::storageChanged, this, &QgsAuthConfigurationStorageRegistry::storageChanged );
 
-  emit storageAdded( storage->id() );
+  const QString storageId = storage->id();
+  locker.unlock();
+  emit storageAdded( storageId );
 
   return true;
 }
@@ -80,6 +82,7 @@ bool QgsAuthConfigurationStorageRegistry::removeStorage( const QString &id )
     if ( ( *it )->id() == id )
     {
       mStorages.erase( it );
+      locker.unlock();
       emit storageRemoved( id );
       return true;
     }

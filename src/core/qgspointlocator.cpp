@@ -597,12 +597,14 @@ static QgsPointLocator::MatchList _geometrySegmentsInRect( QgsGeometry *geom, co
 
   _CohenSutherland cs( rect );
 
-  int pointIndex = 0;
+  int pointIndex = 1;
   for ( auto part = straightGeom.const_parts_begin(); part != straightGeom.const_parts_end(); ++part )
   {
     // Checking for invalid linestrings
     // A linestring should/(must?) have at least two points.
     const QgsCurve *curve = qgsgeometry_cast<const QgsCurve *>( *part );
+    if ( !curve )
+      continue;
     Q_ASSERT( !curve->hasCurvedSegments() );
     if ( curve->numPoints() < 2 )
       continue;

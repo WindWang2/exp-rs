@@ -207,9 +207,12 @@ template<class T> void QgsProjectStoredObjectManagerModel<T>::objectAboutToBeAdd
 template<class T> void QgsProjectStoredObjectManagerModel<T>::objectAboutToBeRemovedInternal( const QString &name )
 {
   T *l = mObjectManager->objectByName( name );
-  int row = mObjectManager->objects().indexOf( l ) + ( mAllowEmpty ? 1 : 0 );
-  if ( row >= 0 )
-    beginRemoveRows( QModelIndex(), row, row );
+  const int objectRow = mObjectManager->objects().indexOf( l );
+  if ( objectRow < 0 )
+    return;
+
+  const int row = objectRow + ( mAllowEmpty ? 1 : 0 );
+  beginRemoveRows( QModelIndex(), row, row );
 }
 
 template<class T> void QgsProjectStoredObjectManagerModel<T>::objectAddedInternal( const QString & )

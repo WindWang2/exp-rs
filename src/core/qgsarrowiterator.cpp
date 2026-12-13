@@ -131,11 +131,8 @@ void QgsArrowSchema::setGeometryColumnIndex( int geometryColumnIndex )
 
 QgsArrowArray::QgsArrowArray( QgsArrowArray &&other )
 {
-  if ( mArray.release )
-  {
-    ArrowArrayRelease( &mArray );
-  }
-
+  // mArray is value-initialised (struct ArrowArray mArray {}) on construction,
+  // so unlike the move assignment operator there is nothing to release here.
   ArrowArrayMove( other.array(), &mArray );
 }
 

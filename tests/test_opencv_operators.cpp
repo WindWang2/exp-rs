@@ -308,20 +308,26 @@ TEST_CASE("OpenCv operator cancellation", "[opencv]") {
     auto op = std::make_unique<OpenCvGaussianBlurOperator>();
     std::atomic<bool> cancelFlag{false};
 
+    // Catch2 assertions are not thread-safe: record the outcome in the worker
+    // and assert it on the test thread after join.
+    std::atomic<int> outcome{0}; // 1 completed, 2 cancelled, 3 other RS error, 4 foreign exception
     std::thread runner([&]() {
         RSOperatorContext ctx;
         ctx.setCancelFlag(&cancelFlag);
         try {
             op->run(makeParams(input, output), ctx);
-            FAIL("Expected cancellation");
+            outcome.store(1);
         } catch (const RSOperatorError& e) {
-            REQUIRE(e.code() == ErrorCode::Cancelled);
+            outcome.store(e.code() == ErrorCode::Cancelled ? 2 : 3);
+        } catch (...) {
+            outcome.store(4);
         }
     });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     cancelFlag.store(true);
     runner.join();
+    REQUIRE(outcome.load() == 2);
 }
 
 TEST_CASE("OpenCvMeanBlurOperator is registered and runs", "[opencv]") {

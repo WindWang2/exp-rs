@@ -49,9 +49,10 @@ std::vector<float> readBand( const QString &path, int band, int &width, int &hei
   width = ds->GetRasterXSize();
   height = ds->GetRasterYSize();
   std::vector<float> data( static_cast<std::size_t>( width ) * height );
-  REQUIRE( ds->GetRasterBand( band )
-             ->RasterIO( GF_Read, 0, 0, width, height, data.data(), width, height,
-                         GDT_Float32, 0, 0 ) == CE_None );
+  GDALRasterBand *rasterBand = ds->GetRasterBand( band );
+  REQUIRE( rasterBand != nullptr );
+  REQUIRE( rasterBand->RasterIO( GF_Read, 0, 0, width, height, data.data(), width, height,
+                                 GDT_Float32, 0, 0 ) == CE_None );
   GDALClose( ds );
   return data;
 }
@@ -107,6 +108,7 @@ class ThreeClassStepRuntime final : public IModelRuntime
                                          const std::vector<std::string> &outputNames ) override
     {
       ( void )outputNames;
+      REQUIRE_FALSE( inputs.empty() );
       const cv::Mat mat = inputs.front().second.toMat();
       return { NamedTensor{ std::string(), TensorBlob::fromMat( infer( mat ) ) } };
     }

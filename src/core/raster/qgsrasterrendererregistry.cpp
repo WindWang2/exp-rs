@@ -216,17 +216,17 @@ QgsRasterRenderer *QgsRasterRendererRegistry::defaultRendererForDrawingStyle( Qg
       const QgsSettings s;
 
       int redBand = s.value( u"/Raster/defaultRedBand"_s, 1 ).toInt();
-      if ( redBand < 0 || redBand > provider->bandCount() )
+      if ( redBand <= 0 || redBand > provider->bandCount() )
       {
         redBand = -1;
       }
       int greenBand = s.value( u"/Raster/defaultGreenBand"_s, 2 ).toInt();
-      if ( greenBand < 0 || greenBand > provider->bandCount() )
+      if ( greenBand <= 0 || greenBand > provider->bandCount() )
       {
         greenBand = -1;
       }
       int blueBand = s.value( u"/Raster/defaultBlueBand"_s, 3 ).toInt();
-      if ( blueBand < 0 || blueBand > provider->bandCount() )
+      if ( blueBand <= 0 || blueBand > provider->bandCount() )
       {
         blueBand = -1;
       }

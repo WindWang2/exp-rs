@@ -19,6 +19,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -31,6 +33,22 @@ SICNU_OFFLINE_GUARD()
 
 namespace
 {
+class CplConfigGuard
+{
+  public:
+    CplConfigGuard( const char *key, const char *value ) : mKey( key )
+    {
+      const char *old = CPLGetConfigOption( key, nullptr );
+      if ( old )
+        mOld = old;
+      CPLSetConfigOption( key, value );
+    }
+    ~CplConfigGuard() { CPLSetConfigOption( mKey.c_str(), mOld ? mOld->c_str() : nullptr ); }
+  private:
+    std::string mKey;
+    std::optional<std::string> mOld;
+};
+
 std::string scratch( const std::string &name )
 {
   const fs::path dir = fs::temp_directory_path() / "sicnu_io_test_remote" / name;
@@ -58,6 +76,7 @@ std::vector<unsigned char> buildTiff( const std::string &path )
     writer.finalize();
   }
   std::ifstream in( path, std::ios::binary );
+  REQUIRE( in.is_open() );
   return std::vector<unsigned char>( ( std::istreambuf_iterator<char>( in ) ),
                                      std::istreambuf_iterator<char>() );
 }
@@ -93,10 +112,10 @@ TEST_CASE( "a /vsicurl/ window read stays bounded — never a full download",
   // sidecar from the fixture server (which answers 200 for any path) and
   // swamp the byte accounting. Remote PAM is exactly the kind of surprise
   // the bounded-download gate exists to catch.
-  CPLSetConfigOption( "GDAL_PAM_ENABLED", "NO" );
+  CplConfigGuard pamGuard( "GDAL_PAM_ENABLED", "NO" );
   // Bound the vsicurl chunk granularity the same way the production remote
   // defaults do: one window read must not drag multi-megabyte chunks.
-  CPLSetConfigOption( "GDAL_HTTP_CHUNK_SIZE", "16" );
+  CplConfigGuard chunkGuard( "GDAL_HTTP_CHUNK_SIZE", "16" );
 
   RasterReader reader = RasterReader::open( "/vsicurl/" + server.url() );
   REQUIRE( reader.isOpen() );

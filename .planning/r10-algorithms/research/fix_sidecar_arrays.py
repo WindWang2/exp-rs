@@ -337,6 +337,7 @@ def patch_sidecars(array_params, dry_run):
             missing.append(f"{op_id}: parameters section not found")
             continue
 
+        patches = []
         for name, kind in to_patch.items():
             name_line_idx = None
             for i in range(span[0], span[1]):
@@ -349,10 +350,22 @@ def patch_sidecars(array_params, dry_run):
 
             indent = len(lines[name_line_idx]) - len(lines[name_line_idx].lstrip())
             row_indent = " " * indent
-            # opening brace of the row object (jsoncpp: a lone '{' line above)
+            # opening brace of the row object (jsoncpp: a lone '{' line above);
+            # stop at the parameters array so malformed text cannot wrap around
+            # to unrelated braces at the end of the file.
             open_idx = name_line_idx
-            while not lines[open_idx].strip().startswith("{"):
+            while open_idx > span[0] and not lines[open_idx].strip().startswith("{"):
                 open_idx -= 1
+            if open_idx <= span[0] or not lines[open_idx].strip().startswith("{"):
+                missing.append(f"{op_id}.{name}: row opening brace not found")
+                continue
+            patches.append((name_line_idx, open_idx, row_indent, kind))
+
+        # Insertions lengthen the parameters array, so the original span cannot
+        # be reused while patching. Patch bottom-up instead: lines inserted in a
+        # lower row do not move the precomputed positions of rows above it.
+        for name_line_idx, open_idx, row_indent, kind in sorted(
+                patches, key=lambda patch: patch[0], reverse=True):
             # alphabetical order inside the row: array < default/enum <
             # item_type < name — insert item_type right before "name", then
             # array right after the opening brace.

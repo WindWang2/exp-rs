@@ -826,9 +826,11 @@ void QgsDiagramProperties::mFindMaximumValueButton_clicked()
     QgsExpressionContext context;
     context
       << QgsExpressionContextUtils::globalScope()
-      << QgsExpressionContextUtils::projectScope( QgsProject::instance() )
-      << QgsExpressionContextUtils::mapSettingsScope( mMapCanvas->mapSettings() )
-      << QgsExpressionContextUtils::layerScope( mLayer );
+      << QgsExpressionContextUtils::projectScope( QgsProject::instance() );
+    // the canvas is optional for this widget
+    if ( mMapCanvas )
+      context << QgsExpressionContextUtils::mapSettingsScope( mMapCanvas->mapSettings() );
+    context << QgsExpressionContextUtils::layerScope( mLayer );
 
     exp.prepare( &context );
     if ( !exp.hasEvalError() )

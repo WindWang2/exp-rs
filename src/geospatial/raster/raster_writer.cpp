@@ -102,13 +102,18 @@ RasterWriter RasterWriter::create( const std::string &targetPath, int width, int
     details["driver"] = options.driver;
     throw GeoError( ErrorCode::DriverMissing, "Raster driver not available: " + options.driver, details );
   }
-  // Refuse read-only-only drivers early (e.g. opening a COG for write).
-  if ( !GDALGetMetadataItem( driver, GDAL_DCAP_CREATE, nullptr )
-       && !GDALGetMetadataItem( driver, GDAL_DCAP_CREATECOPY, nullptr ) )
+  // The atomic writer calls GDALCreate directly. CreateCopy-only drivers
+  // (notably COG) cannot satisfy that transaction and are rejected up front,
+  // while read-only-only drivers are rejected for the same reason.
+  if ( !GDALGetMetadataItem( driver, GDAL_DCAP_CREATE, nullptr ) )
   {
     Json::Value details;
     details["driver"] = options.driver;
-    throw GeoError( ErrorCode::Unsupported, "Driver cannot create datasets: " + options.driver, details );
+    details["capability"] = GDALGetMetadataItem( driver, GDAL_DCAP_CREATECOPY, nullptr )
+                              ? "CreateCopy-only"
+                              : "no create capability";
+    throw GeoError( ErrorCode::Unsupported, "Driver cannot be used by RasterWriter::create: " + options.driver,
+                    details );
   }
 
   std::vector<const char *> creationOptions;
@@ -320,7 +325,7 @@ void RasterWriter::writeWindow( int band1Based, const RasterWindow &window, cons
       for ( std::size_t i = 0; i < count; ++i )
       {
         const double value = values[i];
-        if ( std::isnan( value ) || value < low || value > high )
+        if ( std::isnan( value ) || value < low || value > high || std::trunc( value ) != value )
         {
           Json::Value details;
           details["band"] = band1Based;
@@ -328,8 +333,8 @@ void RasterWriter::writeWindow( int band1Based, const RasterWindow &window, cons
           details["value"] = value;
           details["dtype"] = GDALGetDataTypeName( dtype );
           throw GeoError( ErrorCode::FidelityLoss,
-                          "writeWindow: value not representable in the band's integer dtype "
-                          "(stored pixels are never silently clamped)",
+                          "writeWindow: value not exactly representable in the band's integer dtype "
+                          "(stored pixels are never silently clamped or truncated)",
                           details );
         }
       }

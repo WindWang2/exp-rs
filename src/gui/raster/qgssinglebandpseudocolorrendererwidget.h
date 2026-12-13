@@ -97,7 +97,6 @@ class GUI_EXPORT QgsSingleBandPseudoColorRendererWidget : public QgsRasterRender
     double lineEditValue( const QLineEdit *lineEdit ) const;
 
     QgsRasterMinMaxWidget *mMinMaxWidget = nullptr;
-    int mMinMaxOrigin = 0;
 
     void minMaxModified();
 

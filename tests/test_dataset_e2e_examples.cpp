@@ -273,6 +273,12 @@ TEST_CASE( "Example B — SAR pair change detection chain", "[e2e][sar]" )
 
     // Pair semantics: pre/post members share an event group (leakage-visible).
     QVector<SplitInput> inputs = inputsFromStore( scenario );
+    // The pair indexing below (i even → i+1 counterpart) is only sound for an
+    // even sample count: with an odd count the last sample is orphaned AND
+    // inputs[i + 1] walks out of bounds. Pin the invariant so a fixture change
+    // fails loudly here instead of indexing past the end.
+    REQUIRE( inputs.size() % 2 == 0 );
+    REQUIRE( inputs.size() >= 2 );
     for ( int i = 0; i + 1 < inputs.size(); i += 2 )
     {
         inputs[i].eventGroup = QStringLiteral( "event-%1" ).arg( i / 2 );

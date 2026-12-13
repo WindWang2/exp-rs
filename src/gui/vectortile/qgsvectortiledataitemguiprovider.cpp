@@ -25,6 +25,7 @@
 
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QPointer>
 
 #include "moc_qgsvectortiledataitemguiprovider.cpp"
 
@@ -35,21 +36,38 @@ void QgsVectorTileDataItemGuiProvider::populateContextMenu( QgsDataItem *item, Q
   if ( QgsVectorTileLayerItem *layerItem = qobject_cast<QgsVectorTileLayerItem *>( item ) )
   {
     const QList<QgsVectorTileLayerItem *> vtConnectionItems = QgsDataItem::filteredItems<QgsVectorTileLayerItem>( selection );
+    QList<QPointer<QgsVectorTileLayerItem>> vtConnectionItemPointers;
+    vtConnectionItemPointers.reserve( vtConnectionItems.size() );
+    for ( QgsVectorTileLayerItem *connectionItem : vtConnectionItems )
+      vtConnectionItemPointers.append( QPointer<QgsVectorTileLayerItem>( connectionItem ) );
 
     if ( vtConnectionItems.size() == 1 )
     {
       QAction *actionEdit = new QAction( tr( "Edit Connection…" ), menu );
-      connect( actionEdit, &QAction::triggered, this, [layerItem] { editConnection( layerItem ); } );
+      connect( actionEdit, &QAction::triggered, this, [item = QPointer<QgsVectorTileLayerItem>( layerItem )] {
+        if ( item )
+          editConnection( item.data() );
+      } );
       menu->addAction( actionEdit );
 
       QAction *actionDuplicate = new QAction( tr( "Duplicate Connection" ), menu );
-      connect( actionDuplicate, &QAction::triggered, this, [layerItem] { duplicateConnection( layerItem ); } );
+      connect( actionDuplicate, &QAction::triggered, this, [item = QPointer<QgsVectorTileLayerItem>( layerItem )] {
+        if ( item )
+          duplicateConnection( item.data() );
+      } );
       menu->addAction( actionDuplicate );
     }
 
     QAction *actionDelete = new QAction( vtConnectionItems.size() > 1 ? tr( "Remove Connections…" ) : tr( "Remove Connection…" ), menu );
-    connect( actionDelete, &QAction::triggered, this, [vtConnectionItems, context] {
-      QgsDataItemGuiProviderUtils::deleteConnections( vtConnectionItems, []( const QString &connectionName ) { QgsVectorTileProviderConnection::deleteConnection( connectionName ); }, context );
+    connect( actionDelete, &QAction::triggered, this, [vtConnectionItemPointers, context] {
+      QList<QgsVectorTileLayerItem *> liveItems;
+      for ( const QPointer<QgsVectorTileLayerItem> &item : vtConnectionItemPointers )
+      {
+        if ( item )
+          liveItems.append( item.data() );
+      }
+      if ( !liveItems.isEmpty() )
+        QgsDataItemGuiProviderUtils::deleteConnections( liveItems, []( const QString &connectionName ) { QgsVectorTileProviderConnection::deleteConnection( connectionName ); }, context );
     } );
     menu->addAction( actionDelete );
   }
@@ -57,11 +75,17 @@ void QgsVectorTileDataItemGuiProvider::populateContextMenu( QgsDataItem *item, Q
   if ( QgsVectorTileRootItem *rootItem = qobject_cast<QgsVectorTileRootItem *>( item ) )
   {
     QAction *actionNew = new QAction( tr( "New Generic Connection…" ), menu );
-    connect( actionNew, &QAction::triggered, this, [rootItem] { newConnection( rootItem ); } );
+    connect( actionNew, &QAction::triggered, this, [item = QPointer<QgsVectorTileRootItem>( rootItem )] {
+      if ( item )
+        newConnection( item.data() );
+    } );
     menu->addAction( actionNew );
 
     QAction *actionNewArcGISConnection = new QAction( tr( "New ArcGIS Vector Tile Service Connection…" ), menu );
-    connect( actionNewArcGISConnection, &QAction::triggered, this, [rootItem] { newArcGISConnection( rootItem ); } );
+    connect( actionNewArcGISConnection, &QAction::triggered, this, [item = QPointer<QgsVectorTileRootItem>( rootItem )] {
+      if ( item )
+        newArcGISConnection( item.data() );
+    } );
     menu->addAction( actionNewArcGISConnection );
 
     menu->addSeparator();
@@ -71,7 +95,10 @@ void QgsVectorTileDataItemGuiProvider::populateContextMenu( QgsDataItem *item, Q
     menu->addAction( actionSaveXyzTilesServers );
 
     QAction *actionLoadXyzTilesServers = new QAction( tr( "Load Connections…" ), menu );
-    connect( actionLoadXyzTilesServers, &QAction::triggered, this, [rootItem] { loadXyzTilesServers( rootItem ); } );
+    connect( actionLoadXyzTilesServers, &QAction::triggered, this, [item = QPointer<QgsVectorTileRootItem>( rootItem )] {
+      if ( item )
+        loadXyzTilesServers( item.data() );
+    } );
     menu->addAction( actionLoadXyzTilesServers );
   }
 }

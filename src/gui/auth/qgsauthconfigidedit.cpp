@@ -122,6 +122,6 @@ void QgsAuthConfigIdEdit::leAuthCfg_textChanged( const QString &txt )
 
 bool QgsAuthConfigIdEdit::isAlphaNumeric( const QString &authcfg )
 {
-  const thread_local QRegularExpression alphaNumericRegExp( "([a-z]|[A-Z]|[0-9]){7}" );
-  return authcfg.indexOf( alphaNumericRegExp ) != -1;
+  const thread_local QRegularExpression alphaNumericRegExp( "\\A[A-Za-z0-9]{7}\\z" );
+  return alphaNumericRegExp.match( authcfg ).hasMatch();
 }

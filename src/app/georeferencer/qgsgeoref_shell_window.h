@@ -205,7 +205,6 @@ class QgsGeorefShellWindow : public QMainWindow
     void zoomNextBoth();
 
   protected:
-    void emitStructuredLog( const QgsImageWarper::WarpResult &r );
     QgsGeorefDataPoint *findDataPoint( const QgsPointXY &p, QgsGcpPoint::PointType type );
     void cancelWarpTask( int taskId );
     void loadWarpOutputToProject( const QString &path );
@@ -218,10 +217,10 @@ class QgsGeorefShellWindow : public QMainWindow
     void updateApplyEnabled();
     /// Keep Add-GCP tools armed on both canvases (no shared QAction on tools).
     void rearmAddPointTools();
-    /// Convert canvas map pick into the raster layer's CRS. Fails closed
-    /// (#1005): when the canvas/layer pair or either CRS is invalid, or the
-    /// transform throws, returns std::nullopt instead of the untransformed
-    /// canvas coordinate — callers must not commit a silently wrong GCP.
+    /// Convert canvas map pick into the raster layer's CRS. An invalid layer
+    /// CRS means an unreferenced raster in pixel space and is passed through;
+    /// otherwise fails closed (#1005) when the canvas CRS is invalid or the
+    /// transform throws, never surfacing a failed transform as a layer point.
     /// Delegates to rsGeorefTransformPickBetweenCrs().
     std::optional<QgsPointXY> mapPickToLayerCrs( QgsMapCanvas *canvas, QgsRasterLayer *layer,
                                                  const QgsPointXY &canvasMapPt ) const;

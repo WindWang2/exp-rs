@@ -111,7 +111,7 @@ void QgsTextDiagram::renderDiagram( const QgsFeature &feature, QgsRenderContext 
     }
     else //vertical
     {
-      textPositions.push_back( QPointF( baseX + w / 2.0, baseY + h / nCategories * i + w / nCategories / 2.0 ) );
+      textPositions.push_back( QPointF( baseX + w / 2.0, baseY + h / nCategories * i + h / nCategories / 2.0 ) );
     }
   }
 

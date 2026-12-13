@@ -12,7 +12,9 @@ std::string capabilityForMutate(const std::string &mutateKind)
         mutateKind == ops_mutate::kCleanup || mutateKind == ops_mutate::kModelOut ||
         mutateKind == ops_mutate::kRepair)
         return kAutonomousExecution;
-    return kReadOnlyQuery;
+    // Unknown mutate kinds are potentially mutating new verbs. Fail closed to
+    // the strongest capability instead of silently degrading them to read-only.
+    return kAutonomousExecution;
 }
 
 OpsAutonomyVerdict gateMutatingOp(const sicnu::agent::autonomy::AutonomyPolicy &policy,

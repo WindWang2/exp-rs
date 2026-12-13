@@ -74,9 +74,7 @@ class GUI_EXPORT QgsLayoutViewToolSelect : public QgsLayoutViewTool
     //! Start position for mouse press
     QPoint mMousePressStartPos;
 
-    //! Start of rubber band creation
-    QPointF mRubberBandStartPos;
-
+    // ANTIGRAVITY: upstream's unused mRubberBandStartPos member is intentionally omitted.
     QPointer<QgsLayoutMouseHandles> mMouseHandles; //owned by scene
 
     //! Search tolerance in millimeters for selecting items

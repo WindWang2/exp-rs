@@ -41,6 +41,7 @@
 
 #ifdef Q_OS_UNIX
 #include <signal.h>
+#include <fcntl.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -152,13 +153,36 @@ int runSpawnHelperJob( const Json::Value &params, const std::string &jobId,
         // premise). Ignores SIGTERM and never touches the cancel flag —
         // only a group SIGKILL can reap it (the property under test).
         ::signal( SIGTERM, SIG_IGN );
-        FILE *f = pidFile.empty() ? nullptr : std::fopen( pidFile.c_str(), "w" );
-        if ( f )
+        // Async-signal-safe discipline in the post-fork child of a
+        // MULTITHREADED worker: stdio (fopen/fprintf/fclose) and the C++
+        // threading runtime can inherit locks another thread held at
+        // fork() time, so the child could deadlock before recording its
+        // pid — silently defeating the containment probe. Raw POSIX calls
+        // only, with the pid digits formatted by hand (no locale-aware
+        // stdio formatting).
+        if ( !pidFile.empty() )
         {
-            std::fprintf( f, "%d", static_cast<int>( ::getpid() ) );
-            std::fclose( f );
+            const int fd = ::open( pidFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644 );
+            if ( fd >= 0 )
+            {
+                char digits[16];
+                int len = 0;
+                int pid = static_cast<int>( ::getpid() );
+                char reverse[16];
+                int rlen = 0;
+                do
+                {
+                    reverse[rlen++] = static_cast<char>( '0' + ( pid % 10 ) );
+                    pid /= 10;
+                } while ( pid > 0 && rlen < static_cast<int>( sizeof( reverse ) ) );
+                while ( rlen > 0 )
+                    digits[len++] = reverse[--rlen];
+                ssize_t ignored = ::write( fd, digits, static_cast<size_t>( len ) );
+                (void)ignored;
+                ::close( fd );
+            }
         }
-        std::this_thread::sleep_for( std::chrono::seconds( 300 ) );
+        ::sleep( 300 );
         _exit( 0 );
     }
     if ( helper < 0 )

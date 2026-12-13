@@ -83,6 +83,8 @@ class CORE_EXPORT QgsProcessingAlgRunnerTask : public QgsTask
     QgsProcessingFeedback *mFeedback = nullptr;
     std::unique_ptr< QgsProcessingFeedback > mOwnedFeedback;
     std::unique_ptr< QgsProcessingAlgorithm > mAlgorithm;
+    bool mAlgorithmPrepared = false;
+    bool mAlgorithmRun = false;
 };
 
 #endif // QGSPROCESSINGALGRUNNERTASK_H

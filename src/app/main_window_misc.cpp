@@ -381,7 +381,7 @@ QMenu *QgisDesktopWindow::createPopupMenu()
         if ( !act->property( "fixed_title" ).toBool() )
         {
             const QString base = act->text().trimmed();
-            if ( !base.isEmpty() && !base.endsWith( tr( "Panels" ) ) )
+            if ( !base.isEmpty() && !base.endsWith( tr( "Panel" ) ) )
                 act->setText( tr( "%1 Panel" ).arg( base ) );
             act->setProperty( "fixed_title", true );
         }

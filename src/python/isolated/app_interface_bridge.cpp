@@ -369,6 +369,8 @@ QMenu *AppInterfaceBridge::parentMenu() const
 
 void AppInterfaceBridge::bindIpcServer( PythonIpcServer *ipcServer )
 {
+  if ( m_ipcServer )
+    disconnect( m_ipcServer, &PythonIpcServer::messageReceived, this, &AppInterfaceBridge::handleIpcMessage );
   m_ipcServer = ipcServer;
   if ( m_ipcServer )
   {
@@ -529,7 +531,14 @@ void AppInterfaceBridge::handleIpcMessage( const QJsonObject &message )
     return;
 
   QString method = message[QStringLiteral( "method" )].toString();
-  int msgId = message.value( QStringLiteral( "id" ) ).toInt( 0 );
+  const QJsonValue idValue = message.value( QStringLiteral( "id" ) );
+  if ( !idValue.isUndefined() && !idValue.isNull()
+       && ( !idValue.isDouble() || idValue.toDouble() != static_cast<double>( idValue.toInt() ) ) )
+  {
+    qWarning() << "AppInterfaceBridge: dropping IPC method with non-integer id" << method;
+    return;
+  }
+  int msgId = idValue.toInt( 0 );
   QJsonObject params = message[QStringLiteral( "params" )].toObject();
 
   if ( method == QStringLiteral( "ui.add_plugin_menu" ) )
@@ -552,6 +561,12 @@ void AppInterfaceBridge::handleIpcMessage( const QJsonObject &message )
       return;
     }
 
+    if ( QAction *existing = m_registeredActions.value( callbackId, nullptr ) )
+    {
+      m_parentMenu->removeAction( existing );
+      existing->deleteLater();
+      m_registeredActions.remove( callbackId );
+    }
     auto *action = new QAction( actionTitle, this );
     m_registeredActions[callbackId] = action;
     m_parentMenu->addAction( action );

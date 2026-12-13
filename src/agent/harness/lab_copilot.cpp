@@ -45,6 +45,11 @@ bool jsonIntIfFits( const Json::Value &value, int &out )
   return true;
 }
 
+std::string jsonStringOrEmpty( const Json::Value &value )
+{
+  return value.isString() ? value.asString() : std::string();
+}
+
 constexpr const char *kRefusalReasonZh =
   "教学辅导模式不会替你完成实验或给出成绩：我可以帮你诊断结果为什么异常、提示下一步、讲解概念。";
 constexpr const char *kRefusalAlternativeZh =
@@ -333,7 +338,7 @@ Json::Value buildTroubleshootAnswer( Json::Value &result, const LabObservation &
     if ( !entry.isNull() )
     {
       result["glossary_terms"] = Json::Value( Json::arrayValue );
-      result["glossary_terms"].append( entry["zh"].asString() );
+      result["glossary_terms"].append( jsonStringOrEmpty( entry["zh"] ) );
     }
   }
   return result;
@@ -358,19 +363,24 @@ Json::Value buildHintAnswer( Json::Value &result, const std::string &role,
     return result;
   }
 
-  const std::string title = anchor.step.get( "title_zh", "" ).asString();
-  const std::string description = anchor.step.get( "description_zh", "" ).asString();
+  const std::string title = jsonStringOrEmpty( anchor.step.get( "title_zh", Json::Value() ) );
+  const std::string description =
+    jsonStringOrEmpty( anchor.step.get( "description_zh", Json::Value() ) );
   std::string note = anchor.step.isMember( "teaching_note" )
-                       ? anchor.step["teaching_note"].asString()
+                       ? jsonStringOrEmpty( anchor.step["teaching_note"] )
                        : std::string();
   if ( note.empty() && anchor.step.isMember( "completion_hint" ) )
-    note = anchor.step["completion_hint"].asString();
+    note = jsonStringOrEmpty( anchor.step["completion_hint"] );
 
-  std::string answer = "你正在做第 " + std::to_string( anchor.step.get( "number", 0 ).asInt() ) +
+  const int stepNumber = anchor.step.get( "number", 0 ).isInt()
+                           ? anchor.step.get( "number", 0 ).asInt()
+                           : 0;
+  std::string answer = "你正在做第 " + std::to_string( stepNumber ) +
                        " 步「" + title + "」。";
   if ( !description.empty() )
     answer += "这一步要做的是：" + description;
-  if ( anchor.step.isMember( "operator_id" ) )
+  if ( anchor.step.isMember( "operator_id" ) &&
+       anchor.step["operator_id"].isString() )
   {
     const std::string operatorId = anchor.step["operator_id"].asString();
     answer += " 用到的算子是 " + operatorId;
@@ -379,7 +389,7 @@ Json::Value buildHintAnswer( Json::Value &result, const std::string &role,
     {
       answer += "，参数只需要填：";
       for ( const Json::Value &name : paramNames )
-        answer += name.asString() + "、";
+        answer += jsonStringOrEmpty( name ) + "、";
       answer.erase( answer.size() - 3 ); // drop the trailing 、
       answer += "。具体取值建议你自己从数据检查面板读出来。";
     }
@@ -422,11 +432,12 @@ Json::Value buildConceptAnswer( Json::Value &result, const std::string &message 
       "术语库中没有收录「" + termText + "」。请确认术语写法，或查看帮助面板的搜索。";
     return result;
   }
-  result["answer_zh"] = "「" + entry.get( "zh", "" ).asString() + "」（" +
-                        entry.get( "en", "" ).asString() + "）：" +
-                        entry.get( "definition_zh", "" ).asString();
+  const std::string zh = jsonStringOrEmpty( entry.get( "zh", Json::Value() ) );
+  result["answer_zh"] = "「" + zh + "」（" +
+                        jsonStringOrEmpty( entry.get( "en", Json::Value() ) ) + "）：" +
+                        jsonStringOrEmpty( entry.get( "definition_zh", Json::Value() ) );
   result["glossary_terms"] = Json::Value( Json::arrayValue );
-  result["glossary_terms"].append( entry.get( "zh", "" ).asString() );
+  result["glossary_terms"].append( zh );
   if ( entry.isMember( "related" ) && entry["related"].isArray() )
     result["related_terms"] = entry["related"];
   return result;

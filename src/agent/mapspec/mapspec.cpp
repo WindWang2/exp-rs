@@ -710,8 +710,9 @@ std::vector<std::string> validateMapSpec( const Json::Value &spec )
           for ( const auto &format : output["formats"] )
           {
             if ( !format.isString() ||
-                 ( format.asString() != "png" && format.asString() != "pdf" ) )
-              problems.push_back( "output.formats entries must be \"png\" or \"pdf\"" );
+                 ( format.asString() != "png" && format.asString() != "pdf" &&
+                   format.asString() != "svg" ) )
+              problems.push_back( "output.formats entries must be \"png\", \"pdf\", or \"svg\"" );
           }
         }
       }
@@ -878,8 +879,9 @@ std::vector<std::string> validateMapSpec( const Json::Value &spec )
       // Collection-specific required fields.
       if ( std::string( info->name ) == "titles" && !item.isMember( "text" ) )
         problems.push_back( id + ": title needs 'text'" );
-      if ( std::string( info->name ) == "source_notes" && !item.isMember( "text" ) )
-        problems.push_back( id + ": source note needs 'text'" );
+      if ( std::string( info->name ) == "source_notes" && !item.isMember( "text" ) &&
+             !item.isMember( "expression" ) )
+        problems.push_back( id + ": source note needs 'text' or 'expression'" );
       // R18-D: text furniture 'text' is label text — a numeric declaration
       // (the natural way to write a year or a code) used to pass validation
       // and then die inside LayoutService's label setter, whose exception
@@ -1229,14 +1231,21 @@ std::vector<std::string> validateMapSpec( const Json::Value &spec )
                                 "' does not resolve" );
         }
         if ( kind == "align" &&
-             ( !constraint.isMember( "edge" ) || !constraint["edge"].isString() ) )
+             ( !constraint.isMember( "edge" ) || !constraint["edge"].isString() ||
+               ( constraint["edge"].asString() != "top" && constraint["edge"].asString() != "bottom" &&
+                 constraint["edge"].asString() != "left" && constraint["edge"].asString() != "right" ) ) )
           problems.push_back( cid + ": align constraint needs edge (top|bottom|left|right)" );
         if ( kind == "stack" &&
-             ( !constraint.isMember( "direction" ) || !constraint["direction"].isString() ) )
+             ( !constraint.isMember( "direction" ) || !constraint["direction"].isString() ||
+               ( constraint["direction"].asString() != "below" && constraint["direction"].asString() != "above" &&
+                 constraint["direction"].asString() != "left_of" &&
+                 constraint["direction"].asString() != "right_of" ) ) )
           problems.push_back( cid + ": stack constraint needs direction "
                                        "(below|above|left_of|right_of)" );
         if ( kind == "distribute" &&
-             ( !constraint.isMember( "direction" ) || !constraint["direction"].isString() ) )
+             ( !constraint.isMember( "direction" ) || !constraint["direction"].isString() ||
+               ( constraint["direction"].asString() != "horizontal" &&
+                 constraint["direction"].asString() != "vertical" ) ) )
           problems.push_back( cid + ": distribute constraint needs direction "
                                        "(horizontal|vertical)" );
       }
@@ -1821,10 +1830,11 @@ Json::Value resolveMapSpecConditions( Json::Value &spec, const Json::Value &cont
             remapped.append( item );
             continue;
           }
+          const std::string itemId = item.isMember( "id" ) && item["id"].isString()
+                                       ? item["id"].asString()
+                                       : std::string();
           const int oldPage = item["page"].asInt();
-          if ( removedIds.count( item.isMember( "id" ) && item["id"].isString()
-                                   ? item["id"].asString()
-                                   : std::string() ) )
+          if ( removedIds.count( itemId ) )
             continue;
           if ( oldPage > 0 && remap.count( oldPage ) )
           {
@@ -1836,11 +1846,51 @@ Json::Value resolveMapSpecConditions( Json::Value &spec, const Json::Value &cont
           {
             remapped.append( item );
           }
-          // oldPage > 0 without a remap target: the page was pruned; drop the item.
+          else if ( oldPage > 0 && !itemId.empty() )
+          {
+            // oldPage > 0 without a remap target: the page was pruned; drop
+            // the item and remember the id so dependent constraints prune too.
+            removedIds.insert( itemId );
+          }
         }
         spec[collection] = remapped;
       }
     }
+  }
+
+  // Constraints are document-level objects, but their item references are not:
+  // when conditional/page pruning removed a target, keeping the constraint
+  // would make the resolved document fail validation instead of reflecting the
+  // pruning decision. Drop only constraints that reference a removed id;
+  // unrelated constraints (including document-level frame references) survive.
+  if ( !removedIds.empty() && spec.isMember( "constraints" ) && spec["constraints"].isArray() )
+  {
+    Json::Value keptConstraints( Json::arrayValue );
+    for ( const auto &constraint : spec["constraints"] )
+    {
+      bool referencesRemoved = false;
+      if ( constraint.isObject() )
+      {
+        if ( constraint.isMember( "items" ) && constraint["items"].isArray() )
+        {
+          for ( const auto &reference : constraint["items"] )
+          {
+            if ( reference.isString() && removedIds.count( reference.asString() ) )
+            {
+              referencesRemoved = true;
+              break;
+            }
+          }
+        }
+        if ( !referencesRemoved && constraint.isMember( "text_ref" ) &&
+             constraint["text_ref"].isString() &&
+             removedIds.count( constraint["text_ref"].asString() ) )
+          referencesRemoved = true;
+      }
+      if ( !referencesRemoved )
+        keptConstraints.append( constraint );
+    }
+    spec["constraints"] = keptConstraints;
   }
 
   // The context is consumed: clear it so repeated compiles stay deterministic

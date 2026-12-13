@@ -59,13 +59,20 @@ TEST_CASE( "an available grader report keeps summary_zh as the overall reason",
     const auto p = LabFeedbackProjection::fromReports( "lab02_spectral_analysis",
                                                        Json::Value( Json::nullValue ), grader );
 
+    // Same pointer + REQUIRE structure as the unavailable-report case: a
+    // missing grader.overall row must fail the test instead of letting the
+    // assertions evaporate inside the id-match branch.
+    const FeedbackCheckRow *grow = nullptr;
     for ( const auto &r : p.rows )
     {
         if ( r.id == "grader.overall" )
         {
-            CHECK( r.status == "pass" );
-            CHECK( r.countsAsPass );
-            CHECK( r.reasonZh == "All criteria met" );
+            grow = &r;
+            break;
         }
     }
+    REQUIRE( grow );
+    CHECK( grow->status == "pass" );
+    CHECK( grow->countsAsPass );
+    CHECK( grow->reasonZh == "All criteria met" );
 }

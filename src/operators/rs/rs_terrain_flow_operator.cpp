@@ -315,8 +315,15 @@ Json::Value RsTerrainFlowOperator::run( const Json::Value &params, RSOperatorCon
                                        "pour_points entries must be 'col,row' pairs, got '" + token + "'" );
             try
             {
-                const int col = std::stoi( token.substr( 0, comma ) );
-                const int row = std::stoi( token.substr( comma + 1 ) );
+                const std::string colToken = token.substr( 0, comma );
+                const std::string rowToken = token.substr( comma + 1 );
+                size_t usedCol = 0;
+                size_t usedRow = 0;
+                const int col = std::stoi( colToken, &usedCol );
+                const int row = std::stoi( rowToken, &usedRow );
+                if ( usedCol != colToken.size() || usedRow != rowToken.size() )
+                    throw RSOperatorError( ErrorCode::InvalidParameter,
+                                           "pour_points entries must be integer 'col,row' pairs, got '" + token + "'" );
                 pourPoints.emplace_back( col, row );
             }
             catch ( const std::exception & )
@@ -527,8 +534,12 @@ Json::Value RsTerrainFlowOperator::run( const Json::Value &params, RSOperatorCon
                              ds.geoTransform(), ds.projection() );
     if ( !out.isOpen() )
         throw RSOperatorError( ErrorCode::FileNotWritable, "Failed to create output raster: " + outputPath );
-    out.setNoDataValue( hasNodata ? static_cast<double>( nodata )
-                                  : std::numeric_limits<double>::quiet_NaN() );
+    if ( !out.setNoDataValue( hasNodata ? static_cast<double>( nodata )
+                                        : std::numeric_limits<double>::quiet_NaN() ) )
+    {
+        out.abandon();
+        throw RSOperatorError( ErrorCode::GdalError, "Failed to declare output NoData metadata" );
+    }
     const GdalBlockStream::Tile fullTile{ 0, 0, width, height, 0, width, height, 0, 1 };
     const bool wrote = accumulationProduct
                            ? out.writeTileRaw( 1, fullTile, productDataF64.data(), GDT_Float64 )

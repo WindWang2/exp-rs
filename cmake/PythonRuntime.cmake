@@ -16,7 +16,7 @@ if(SICNU_BUNDLE_PYTHON)
   get_filename_component(_sicnu_python_stage "${SICNU_PYTHON_RUNTIME_STAGE}"
     ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
   execute_process(
-    COMMAND "${Python_EXECUTABLE}" "${_sicnu_python_prepare}"
+    COMMAND "${Python_EXECUTABLE}" -I -B "${_sicnu_python_prepare}"
             --verify-stage "${_sicnu_python_stage}"
     RESULT_VARIABLE _sicnu_python_valid
     OUTPUT_VARIABLE _sicnu_python_check_output
@@ -33,7 +33,7 @@ if(SICNU_BUNDLE_PYTHON)
   # Bracket arguments preserve configured Windows paths as literal values.
   set(_sicnu_python_install_check [=[
     execute_process(
-      COMMAND [==[@Python_EXECUTABLE@]==] [==[@_sicnu_python_prepare@]==]
+      COMMAND [==[@Python_EXECUTABLE@]==] -I -B [==[@_sicnu_python_prepare@]==]
               --verify-stage [==[@_sicnu_python_stage@]==]
       RESULT_VARIABLE _python_valid
       OUTPUT_VARIABLE _python_output ERROR_VARIABLE _python_error)

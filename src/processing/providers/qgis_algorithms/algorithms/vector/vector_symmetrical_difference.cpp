@@ -45,7 +45,13 @@ QVariantMap VectorSymmetricalDifferenceAlgorithm::processAlgorithm( const QVaria
         const QgsField f = overlayFields.at( i );
         QString name = f.name();
         if ( outFields.lookupField( name ) >= 0 )
-            name = QStringLiteral( "overlay_" ) + name;
+        {
+            const QString base = QStringLiteral( "overlay_" ) + name;
+            name = base;
+            int suffix = 2;
+            while ( outFields.lookupField( name ) >= 0 )
+                name = QStringLiteral( "%1_%2" ).arg( base ).arg( suffix++ );
+        }
         outFields.append( QgsField( name, f.type(), f.typeName(), f.length(), f.precision() ) );
         overlayFieldMap.append( outFields.count() - 1 );
     }

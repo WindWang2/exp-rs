@@ -309,7 +309,7 @@ void LogPanel::logMessage(const QString &message, const QString &tag, Qgis::Mess
                                  "<span style='color:%2;font-weight:bold'>%3</span> "
                                  "<span style='color:#aaa'>%4:</span> "
                                  "<span style='color:%5'>%6</span>")
-                      .arg(timestamp, color.name(), prefix, tag, color.name(), message.toHtmlEscaped());
+                      .arg(timestamp, color.name(), prefix, tag.toHtmlEscaped(), color.name(), message.toHtmlEscaped());
 
     retained.records.append(record);
 

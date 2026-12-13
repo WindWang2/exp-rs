@@ -172,14 +172,30 @@
               "description": "Assertion ids that must fail on the faulted artifact (existing OutputVerifier assertion kinds only; no new kinds)."
             }
           },
-          "anyOf": [
+          "allOf": [
             {
-              "required": ["must_fail_assertions"]
+              "anyOf": [
+                {
+                  "required": ["rules_ref"]
+                },
+                {
+                  "not": {
+                    "required": ["must_fail_assertions"]
+                  }
+                }
+              ]
             },
             {
-              "not": {
-                "required": ["rules_ref"]
-              }
+              "anyOf": [
+                {
+                  "required": ["must_fail_assertions"]
+                },
+                {
+                  "not": {
+                    "required": ["rules_ref"]
+                  }
+                }
+              ]
             }
           ],
           "description": "Artifact-level verifier declaration. A rules_ref without at least one must_fail assertion (and vice versa) is the accepted-but-inert shape #1464/#1613 refuse: the loader rejects both, and the schema now says so."

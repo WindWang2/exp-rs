@@ -259,12 +259,31 @@ QStringList QgsBookmarkManager::groups() const
 
 void QgsBookmarkManager::renameGroup( const QString &oldName, const QString &newName )
 {
+  if ( oldName == newName )
+    return;
+
+  bool renamed = false;
   for ( int i = 0; i < mBookmarks.count(); ++i )
   {
     if ( mBookmarks.at( i ).group() == oldName )
     {
       mBookmarks[i].setGroup( newName );
       emit bookmarkChanged( mBookmarks.at( i ).id() );
+      renamed = true;
+    }
+  }
+
+  if ( renamed )
+  {
+    // every bookmark of the group was moved out, so the old name no longer
+    // exists and the new one has at least one member; keep mGroups in sync
+    // with the add/remove bookkeeping or groups() goes stale
+    mGroups.removeOne( oldName );
+    if ( !mGroups.contains( newName ) )
+      mGroups << newName;
+    if ( mProject )
+    {
+      mProject->setDirty( true );
     }
   }
 }
@@ -328,8 +347,10 @@ bool QgsBookmarkManager::readXml( const QDomElement &element, const QDomDocument
     return result;
   }
 
-  //restore each
-  QDomNodeList bookmarkNodes = element.elementsByTagName( u"Bookmark"_s );
+  //restore each — search the bookmarks element when one was found, so stray
+  //"Bookmark" tags elsewhere in the document are not picked up; fall back to
+  //the passed element for legacy-less callers passing loose content
+  QDomNodeList bookmarkNodes = ( bookmarksElem.isNull() ? element : bookmarksElem ).elementsByTagName( u"Bookmark"_s );
   for ( int i = 0; i < bookmarkNodes.size(); ++i )
   {
     QgsBookmark b = QgsBookmark::fromXml( bookmarkNodes.at( i ).toElement(), doc );
@@ -359,10 +380,19 @@ bool QgsBookmarkManager::moveBookmark( const QString &id, QgsBookmarkManager *de
   if ( b.id().isEmpty() )
     return false;
 
-  removeBookmark( id );
+  if ( destination == this )
+    return true;
+
+  // add to the destination BEFORE removing from the source: if the insertion
+  // fails (e.g. a duplicate id) the bookmark must not be lost from both
+  // managers
   bool ok = false;
   destination->addBookmark( b, &ok );
-  return ok;
+  if ( !ok )
+    return false;
+
+  removeBookmark( id );
+  return true;
 }
 
 bool QgsBookmarkManager::exportToFile( const QString &path, const QList<const QgsBookmarkManager *> &managers, const QString &group )

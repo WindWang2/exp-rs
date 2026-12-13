@@ -78,17 +78,22 @@ const std::vector<std::string> kFrameFragments = {
 
 std::string fuzzJsonInput( BoundedRandom &random )
 {
+    std::string out;
     if ( random.chance( 0.5 ) )
     {
         // Stitch directed frame fragments — hits protocol shapes fast.
-        std::string out;
         const int parts = 1 + random.below( 5 );
         for ( int i = 0; i < parts && out.size() < kMaxInputBytes; ++i )
             out += random.pick( kFrameFragments );
-        return out;
     }
-    return random.mutate( R"({"v":1,"op":"result","jobId":"job-7","payload":{}})",
-                          12 );
+    else
+    {
+        out = random.mutate( R"({"v":1,"op":"result","jobId":"job-7","payload":{}})",
+                             12 );
+    }
+    if ( out.size() > kMaxInputBytes )
+        out.resize( kMaxInputBytes );
+    return out;
 }
 
 Json::Value parseJsonOr( const std::string &text, bool *ok )
@@ -178,7 +183,9 @@ TEST_CASE( "plugin manifest fuzz: fromJson is total and never half-succeeds",
         BoundedRandom random( seed );
         for ( int i = 0; i < kIterationsPerSeed; ++i )
         {
-            const std::string input = random.mutate( baseline, 10 );
+            std::string input = random.mutate( baseline, 10 );
+            if ( input.size() > kMaxInputBytes )
+                input.resize( kMaxInputBytes );
             REQUIRE( input.size() <= kMaxInputBytes );
             bool jsonOk = false;
             const Json::Value json = parseJsonOr( input, &jsonOk );
@@ -229,7 +236,9 @@ TEST_CASE( "split config fuzz: fromJson/validate are total and truthful",
         BoundedRandom random( seed );
         for ( int i = 0; i < kIterationsPerSeed; ++i )
         {
-            const std::string input = random.mutate( baselineJson, 8 );
+            std::string input = random.mutate( baselineJson, 8 );
+            if ( input.size() > kMaxInputBytes )
+                input.resize( kMaxInputBytes );
             REQUIRE( input.size() <= kMaxInputBytes );
             // Qt-JSON parse (the config reader's own document family).
             QJsonParseError parseError;

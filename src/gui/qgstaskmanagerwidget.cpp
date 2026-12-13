@@ -654,7 +654,9 @@ void QgsTaskManagerStatusBarWidget::overallProgressChanged( double progress )
     mProgressBar->setMaximum( 0 );
   else if ( mProgressBar->maximum() == 0 )
     mProgressBar->setMaximum( 100 );
-  setToolTip( QgsTaskManagerModel::createTooltip( mManager->activeTasks().at( 0 ), QgsTaskManagerModel::ToolTipDescription ) );
+  const QList<QgsTask *> activeTasks = mManager->activeTasks();
+  if ( !activeTasks.isEmpty() )
+    setToolTip( QgsTaskManagerModel::createTooltip( activeTasks.constFirst(), QgsTaskManagerModel::ToolTipDescription ) );
 }
 
 void QgsTaskManagerStatusBarWidget::countActiveTasksChanged( int count )

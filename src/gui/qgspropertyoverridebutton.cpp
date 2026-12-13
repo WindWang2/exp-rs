@@ -33,6 +33,8 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QRegularExpression>
+
+#include <memory>
 #include <QString>
 
 #include "moc_qgspropertyoverridebutton.cpp"
@@ -280,7 +282,7 @@ void QgsPropertyOverrideButton::mouseReleaseEvent( QMouseEvent *event )
   }
 
   // pass to default behavior
-  QToolButton::mousePressEvent( event );
+  QToolButton::mouseReleaseEvent( event );
 }
 
 void QgsPropertyOverrideButton::setToProperty( const QgsProperty &property )
@@ -617,7 +619,7 @@ void QgsPropertyOverrideButton::menuActionTriggered( QAction *action )
   {
     if ( action->isEnabled() )
     {
-      if ( mFieldName != action->text() )
+      if ( mFieldName != action->data().toString() )
       {
         mFieldName = action->data().toString();
       }
@@ -724,7 +726,7 @@ void QgsPropertyOverrideButton::showAssistant()
   else
   {
     // Show the dialog version if not in a panel
-    QDialog *dlg = new QDialog( this );
+    std::unique_ptr<QDialog> dlg = std::make_unique<QDialog>( this );
     QString key = u"/UI/paneldialog/%1"_s.arg( widget->panelTitle() );
     QgsSettings settings;
     dlg->restoreGeometry( settings.value( key ).toByteArray() );
@@ -732,8 +734,8 @@ void QgsPropertyOverrideButton::showAssistant()
     dlg->setLayout( new QVBoxLayout() );
     dlg->layout()->addWidget( widget );
     QDialogButtonBox *buttonBox = new QDialogButtonBox( QDialogButtonBox::Cancel | QDialogButtonBox::Help | QDialogButtonBox::Ok );
-    connect( buttonBox, &QDialogButtonBox::accepted, dlg, &QDialog::accept );
-    connect( buttonBox, &QDialogButtonBox::rejected, dlg, &QDialog::reject );
+    connect( buttonBox, &QDialogButtonBox::accepted, dlg.get(), &QDialog::accept );
+    connect( buttonBox, &QDialogButtonBox::rejected, dlg.get(), &QDialog::reject );
     connect( buttonBox, &QDialogButtonBox::helpRequested, this, &QgsPropertyOverrideButton::showHelp );
     dlg->layout()->addWidget( buttonBox );
 

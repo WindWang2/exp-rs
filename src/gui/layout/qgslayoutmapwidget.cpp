@@ -553,12 +553,13 @@ void QgsLayoutMapWidget::aboutToShowBookmarkMenu()
 
   QStringList groupKeys = groupMenus.keys();
   groupKeys.sort( Qt::CaseInsensitive );
-  for ( int i = 0; i < groupKeys.count(); ++i )
+  QAction *firstUngroupedAction = mBookmarkMenu->actions().value( 0 );
+  for ( const QString &groupKey : groupKeys )
   {
-    if ( mBookmarkMenu->actions().value( i ) )
-      mBookmarkMenu->insertMenu( mBookmarkMenu->actions().at( i ), groupMenus.value( groupKeys.at( i ) ) );
+    if ( firstUngroupedAction )
+      mBookmarkMenu->insertMenu( firstUngroupedAction, groupMenus.value( groupKey ) );
     else
-      mBookmarkMenu->addMenu( groupMenus.value( groupKeys.at( i ) ) );
+      mBookmarkMenu->addMenu( groupMenus.value( groupKey ) );
   }
 }
 
@@ -1376,7 +1377,7 @@ void QgsLayoutMapWidget::mGridDownButton_clicked()
   }
 
   const int row = mGridListWidget->row( item );
-  if ( mGridListWidget->count() <= row )
+  if ( mGridListWidget->count() - 1 <= row )
   {
     return;
   }
@@ -1557,7 +1558,7 @@ void QgsLayoutMapWidget::mOverviewDownButton_clicked()
   }
 
   const int row = mOverviewListWidget->row( item );
-  if ( mOverviewListWidget->count() <= row )
+  if ( mOverviewListWidget->count() - 1 <= row )
   {
     return;
   }
@@ -1589,7 +1590,7 @@ QgsLayoutItemMapOverview *QgsLayoutMapWidget::currentOverview()
 void QgsLayoutMapWidget::mOverviewListWidget_currentItemChanged( QListWidgetItem *current, QListWidgetItem *previous )
 {
   Q_UNUSED( previous )
-  if ( !current )
+  if ( !current || !mMapItem )
   {
     mOverviewCheckBox->setEnabled( false );
     return;

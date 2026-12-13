@@ -175,6 +175,9 @@ TEST_CASE( "attribution: short side segments report Untestable, never a guess",
   options.harmonics = 2;
   const BreakAttributionResult result =
     attributeSeasonalTrendBreaks( fit, y, t, options );
+  REQUIRE( result.breaks.size() == fit.breaks.size() );
+  REQUIRE_FALSE( result.breaks.empty() );
+  CAPTURE( result.breaks.size() );
   for ( const auto &b : result.breaks )
   {
     CAPTURE( b.index, static_cast<int>( b.kind ) );

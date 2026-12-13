@@ -31,7 +31,9 @@ namespace sicnu::experiment
 inline constexpr int kEvidenceSchemaVersion = 1;
 
 /// Which evidence dimensions a run carries, per dimension — the honest
-/// answer to "can this run be cited/replayed/compared?".
+/// answer to "can this run be cited/replayed/compared?". The identity
+/// dimension deliberately requires at least one content-addressable
+/// dataset/model pin rather than every optional pin.
 struct EvidenceCompleteness
 {
     struct Dimension

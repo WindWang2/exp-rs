@@ -35,6 +35,7 @@ public:
 protected:
     QString toolName() const override { return QStringLiteral("spectral_index"); }
     QString dialogTitle() const override { return tr("Spectral Indices"); }
+    bool validateInputs() override;
     void onRun() override;
 
 private slots:
@@ -75,4 +76,10 @@ private:
     QLabel *m_greenLabel = nullptr;
     QLabel *m_blueLabel = nullptr;
     QLabel *m_swirLabel = nullptr;
+
+    /// Revision observed when the current asset's band mapping was built (0 = none).
+    quint64 m_inputAssetRevision = 0;
+    /// Plain rasters outside the two documented positional layouts must not
+    /// silently inherit the Landsat-5/7 mapping.
+    bool m_requireExplicitBandSelection = false;
 };

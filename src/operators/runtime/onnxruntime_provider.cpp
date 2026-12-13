@@ -71,7 +71,7 @@ TensorBlob tensorFromOrtValue( Ort::Value &value, const std::string &name )
   const auto ortShape = info.GetShape();
   TensorDType dtype = TensorDType::Float32;
   if ( !dTypeForOrtElemType( info.GetElementType(), &dtype ) )
-    throw std::runtime_error( "output '" + name + "' has an dtype this runtime refuses to "
+    throw std::runtime_error( "output '" + name + "' has a dtype this runtime refuses to "
                               "bit-cast (element type " +
                               std::to_string( static_cast<int>( info.GetElementType() ) ) + ")" );
   TensorBlob blob;
@@ -237,7 +237,18 @@ class OnnxRuntimeSession final : public IModelRuntime
     // --- Historical cv::Mat surface (raster engines' fast path) -------------
     cv::Mat infer( const cv::Mat &nchwBlob ) override
     {
-      return inferMatMulti( { NamedBlob{ std::string(), nchwBlob } } ).at( 0 );
+      // Request EXACTLY the first output head: routing through inferMatMulti
+      // asked ORT for EVERY graph output and rank-4-converted each one, so a
+      // multi-head graph whose auxiliary heads are not rank-4 failed the
+      // whole forward even though this surface only ever reads head 0 (the
+      // same real-lane failure the named-output overload below was built to
+      // avoid). The empty-name fallback below would recurse into this very
+      // method, so a graph with no outputs at all keeps the legacy path
+      // (which fails typed on the empty output list instead).
+      const std::vector<std::string> heads = outputTensorNames();
+      if ( heads.empty() )
+        return inferMatMulti( { NamedBlob{ std::string(), nchwBlob } } ).at( 0 );
+      return infer( nchwBlob, heads.front() );
     }
 
     /// Named-head selection for the cv::Mat path: requests EXACTLY the named

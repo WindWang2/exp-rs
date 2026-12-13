@@ -140,7 +140,7 @@ class CORE_EXPORT QgsTiledSceneLayerRenderer : public QgsMapLayerRenderer
         QPolygonF coordinates;
         float z;
         QPair< int, int > textureId { -1, -1 };
-        float textureCoords[6];
+        float textureCoords[6] { 0, 0, 0, 0, 0, 0 };
     };
 
     QVector< PrimitiveData > mPrimitiveData;

@@ -95,6 +95,10 @@ struct ReproductionBundleReport
     int payloadFileCount = 0;
     qint64 copiedBytes = 0;
     bool degradedToReference = false;
+    /// Hard export failures. Nonempty implies ok=false and no complete
+    /// integrity root was published. Warnings remain the consumer-facing
+    /// superset for backward compatibility.
+    QStringList errors;
     QStringList warnings;
     QJsonObject toJson() const;
 };

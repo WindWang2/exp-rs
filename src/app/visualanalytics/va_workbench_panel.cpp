@@ -214,8 +214,10 @@ void VaWorkbenchPanel::buildUi()
     connect( &m_scatterSource, &VaDataSource::ready, this,
              [this]( const VaData &data ) {
                  m_lastScatter = data;
-                 m_displayedScatter = data;
-                 m_scatterChart->setData( data );
+                 m_displayedScatter = m_hasFilter
+                   ? filterScatterByXRange( data, m_filterMin, m_filterMax )
+                   : data;
+                 m_scatterChart->setData( m_displayedScatter );
              } );
     connect( &m_scatterSource, &VaDataSource::failed, m_scatterChart,
              [this]( const QString &message ) { m_scatterChart->setError( message ); } );
@@ -229,6 +231,8 @@ void VaWorkbenchPanel::buildUi()
                  const int bandCount = data.series.xs.size();
                  if ( bandCount > 0 && m_bandA->count() != bandCount )
                  {
+                     const int previousA = m_bandA->currentData().isValid() ? m_bandA->currentData().toInt() : -1;
+                     const int previousB = m_bandB->currentData().isValid() ? m_bandB->currentData().toInt() : -1;
                      QSignalBlocker blockA( m_bandA );
                      QSignalBlocker blockB( m_bandB );
                      m_bandA->clear();
@@ -238,8 +242,10 @@ void VaWorkbenchPanel::buildUi()
                          m_bandA->addItem( QString::number( b ), b );
                          m_bandB->addItem( QString::number( b ), b );
                      }
-                     m_bandA->setCurrentIndex( std::min( 0, bandCount - 1 ) );
-                     m_bandB->setCurrentIndex( std::min( 1, bandCount - 1 ) );
+                     const int idxA = m_bandA->findData( previousA );
+                     const int idxB = m_bandB->findData( previousB );
+                     m_bandA->setCurrentIndex( idxA >= 0 ? idxA : 0 );
+                     m_bandB->setCurrentIndex( idxB >= 0 ? idxB : std::min( 1, bandCount - 1 ) );
                  }
              } );
     connect( &m_profileSource, &VaDataSource::failed, m_profileChart,
@@ -337,7 +343,11 @@ void VaWorkbenchPanel::showPickMarker( int index )
     }
     if ( m_markerCanvas != canvas )
     {
-        m_pickMarker = nullptr; // old marker died with its old canvas
+        // The marker is a scene item, not a canvas-owned QObject. Another
+        // canvas may still be alive, so remove the stale item explicitly.
+        if ( m_markerCanvas && m_pickMarker )
+            delete m_pickMarker;
+        m_pickMarker = nullptr;
         m_markerCanvas = canvas;
     }
     if ( !m_pickMarker )
@@ -348,6 +358,13 @@ void VaWorkbenchPanel::showPickMarker( int index )
     }
     m_pickMarker->setCenter( canvasPoint );
     m_pickMarker->show();
+}
+
+VaWorkbenchPanel::~VaWorkbenchPanel()
+{
+    if ( m_markerCanvas && m_pickMarker )
+        delete m_pickMarker;
+    m_pickMarker = nullptr;
 }
 
 void VaWorkbenchPanel::onViewCursorMoved( const QString &viewId, double x, double y,
@@ -370,6 +387,12 @@ void VaWorkbenchPanel::refreshCharts()
     const QString path = m_provider ? m_provider() : QString();
     if ( path.isEmpty() )
     {
+        m_histogramSource.cancel();
+        m_scatterSource.cancel();
+        m_profileSource.cancel();
+        m_probe.cancel();
+        m_lastScatter = VaData{};
+        m_displayedScatter = VaData{};
         m_statusLabel->setText( tr( "The current selection has no raster layer." ) );
         m_histogramChart->clear();
         m_scatterChart->clear();
@@ -386,7 +409,11 @@ void VaWorkbenchPanel::requestProfile()
 {
     const QString path = m_provider ? m_provider() : QString();
     if ( path.isEmpty() )
+    {
+        m_profileSource.cancel();
+        m_profileChart->clear();
         return;
+    }
     m_profileChart->setLoading();
     m_profileSource.request(
         [pathUtf8 = path.toUtf8()]( const std::function<bool()> &stale ) {
@@ -450,7 +477,11 @@ void VaWorkbenchPanel::requestHistogram()
 {
     const QString path = m_provider ? m_provider() : QString();
     if ( path.isEmpty() )
+    {
+        m_histogramSource.cancel();
+        m_histogramChart->clear();
         return;
+    }
     const int band = m_bandA->currentData().isValid() ? m_bandA->currentData().toInt() : 1;
     m_histogramChart->setLoading();
     m_histogramSource.request(
@@ -526,7 +557,13 @@ void VaWorkbenchPanel::requestScatter()
 {
     const QString path = m_provider ? m_provider() : QString();
     if ( path.isEmpty() )
+    {
+        m_scatterSource.cancel();
+        m_lastScatter = VaData{};
+        m_displayedScatter = VaData{};
+        m_scatterChart->clear();
         return;
+    }
     const int bandA = m_bandA->currentData().isValid() ? m_bandA->currentData().toInt() : 1;
     const int bandB = m_bandB->currentData().isValid() ? m_bandB->currentData().toInt() : 1;
     m_scatterChart->setLoading();
@@ -546,7 +583,8 @@ void VaWorkbenchPanel::requestScatter()
             scatter.xLabel = QObject::tr( "Band %1" ).arg( bandA );
             scatter.yLabel = QObject::tr( "Band %1" ).arg( bandB );
             const qint64 total = static_cast<qint64>( tw ) * th;
-            const int stride = std::max( 1, static_cast<int>( total / kMaxScatterPoints ) );
+            const qint64 stride = std::max<qint64>(
+                1, ( total + kMaxScatterPoints - 1 ) / kMaxScatterPoints );
             for ( qint64 i = 0; i < total; i += stride )
             {
                 const double a = values.at( static_cast<size_t>( i ) );
@@ -568,7 +606,7 @@ void VaWorkbenchPanel::requestScatter()
                 scatter.ys.append( bScaled );
                 scatter.groups.append( -1 );
             }
-            scatter.truncated = total > static_cast<qint64>( kMaxScatterPoints );
+            scatter.truncated = stride > 1;
             if ( scatter.xs.isEmpty() )
                 throw std::runtime_error( "no valid pixel pairs (all NoData or empty)" );
             if ( meta.hasGeotransform )

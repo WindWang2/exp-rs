@@ -361,8 +361,6 @@ class GUI_EXPORT QgsAttributeForm : public QWidget
 
   private slots:
     void onAttributeChanged( const QVariant &value, const QVariantList &additionalFieldValues );
-    void onAttributeAdded( int idx );
-    void onAttributeDeleted( int idx );
     void onRelatedFeaturesChanged();
     void onUpdatedFields();
     void onConstraintStatusChanged( const QString &constraint, const QString &description, const QString &err, QgsEditorWidgetWrapper::ConstraintResult result );

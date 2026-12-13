@@ -290,6 +290,9 @@ bool QgsLayoutAttributeTableColumnModelBase::removeRows( int row, int count, con
 {
   Q_UNUSED( parent )
 
+  if ( count <= 0 || row < 0 || row >= columns().length() )
+    return false;
+
   const int maxRow = std::min<int>( row + count - 1, columns().length() - 1 );
   beginRemoveRows( QModelIndex(), row, maxRow );
   //move backwards through rows, removing each corresponding QgsComposerTableColumn
@@ -567,7 +570,7 @@ QWidget *QgsLayoutColumnWidthDelegate::createEditor( QWidget *parent, const QSty
 
 void QgsLayoutColumnWidthDelegate::setEditorData( QWidget *editor, const QModelIndex &index ) const
 {
-  const int value = index.model()->data( index, Qt::EditRole ).toInt();
+  const double value = index.model()->data( index, Qt::EditRole ).toDouble();
 
   QgsDoubleSpinBox *spinBox = static_cast<QgsDoubleSpinBox *>( editor );
   spinBox->setValue( value );
@@ -577,7 +580,7 @@ void QgsLayoutColumnWidthDelegate::setModelData( QWidget *editor, QAbstractItemM
 {
   QgsDoubleSpinBox *spinBox = static_cast<QgsDoubleSpinBox *>( editor );
   spinBox->interpretText();
-  const int value = spinBox->value();
+  const double value = spinBox->value();
 
   model->setData( index, value, Qt::EditRole );
 }

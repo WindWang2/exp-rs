@@ -53,7 +53,7 @@ Json::Value RsSarTerrainCorrectionOperator::schema() const {
     Json::Value props(Json::objectValue);
     props["input"] = makeRasterParam("input", "Input sigma0 raster (linear power). Legacy undeclared rasters are processed under the documented sigma0/linear assumption; DN or beta0 legacy content produces a wrong gamma0 (calibrate first, rs:sar_calibrate)");
     props["input"]["x-rs-contract"] = makeSarInputContract();
-    props["output"] = makeOutputParam("output", "Output terrain correction raster (Float32 + optional Byte mask)", "tif");
+    props["output"] = makeOutputParam("output", "Output terrain correction raster (Float32; optional 0/1/255 mask band)", "tif");
     props["band"] = makeIntegerParam("band", "1-based input band", 1);
     props["dem"] = makeRasterParam("dem", "Co-registered DEM covering the exact same grid (radar geometry)");
     props["dem"]["x-rs-contract"] = makeDemInputContract();
@@ -285,7 +285,7 @@ Json::Value RsSarTerrainCorrectionOperator::run(const Json::Value& params,
     options.writeIncidenceBand = flagIncidence;
     options.demUnitScale = demUnitScale;
 
-    // Kernel band layout: band 1 = gamma0; band 2 = Byte mask when enabled;
+    // Kernel band layout: band 1 = gamma0; band 2 = Float32 mask (0/1/255) when enabled;
     // last band = local incidence (degrees) when enabled.
     const int outBands = 1 + (flagMask ? 1 : 0) + (flagIncidence ? 1 : 0);
     const int maskBand = flagMask ? 2 : 0;
@@ -323,10 +323,12 @@ Json::Value RsSarTerrainCorrectionOperator::run(const Json::Value& params,
     // with the artifact).
     dst.setMetadataItem("SICNU_RADIOMETRIC_STATE", "gamma0");
     if ( stateCheck == sicnu::sar::SarStateCheck::OkUndeclared )
+    {
         dst.setMetadataItem("SICNU_SAR_STATE_ASSUMED", "sigma0_legacy_undeclared");
         // #1165: numeric-domain assumption provenance (see terrain_flatten).
         if ( sicnu::sar::readDomain( src ).isEmpty() )
             dst.setMetadataItem("SICNU_SAR_DOMAIN_ASSUMED", "linear_power");
+    }
     // Propagate the resolved scene geometry (chainability with
     // rs:sar_terrain_masks); default-sourced guesses are NOT stamped —
     // including the 90° look azimuth the default heading derives (R25-A
@@ -351,7 +353,7 @@ Json::Value RsSarTerrainCorrectionOperator::run(const Json::Value& params,
 
     std::string layout = "band 1: gamma0 (Float32)";
     if (maskBand > 0) {
-        layout += "; band 2: validity mask (Byte: 1=valid, 0=layover/shadow, 255=nodata)";
+        layout += "; band 2: validity mask (Float32-valued: 1=valid, 0=layover/shadow, 255=nodata)";
     }
     if (incidenceBand > 0) {
         layout += "; band " + std::to_string(incidenceBand) +

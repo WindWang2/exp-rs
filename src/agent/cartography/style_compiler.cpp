@@ -34,8 +34,11 @@
 
 #include <QColor>
 #include <QFont>
+#include <QPainter>
 
 #include <functional>
+#include <initializer_list>
+#include <map>
 
 namespace sicnu::agent::cartography {
 
@@ -678,6 +681,26 @@ bool applyVectorBlock( QgsVectorLayer *vector, const Json::Value &vectorBlock,
   // Shared vector surface: opacity, blend, scale visibility, labels.
   if ( vectorBlock.isMember( "opacity" ) && vectorBlock["opacity"].isNumeric() )
     vector->setOpacity( vectorBlock["opacity"].asDouble() );
+  // blend_mode is validated as normal|multiply|screen|overlay|darken|lighten
+  // and maps directly onto the QPainter composition modes QgsMapLayer
+  // exposes — validated-but-unapplied would silently render normal.
+  if ( vectorBlock.isMember( "blend_mode" ) && vectorBlock["blend_mode"].isString() )
+  {
+    static const std::map<std::string, QPainter::CompositionMode> kBlendModes = {
+      { "normal", QPainter::CompositionMode_SourceOver },
+      { "multiply", QPainter::CompositionMode_Multiply },
+      { "screen", QPainter::CompositionMode_Screen },
+      { "overlay", QPainter::CompositionMode_Overlay },
+      { "darken", QPainter::CompositionMode_Darken },
+      { "lighten", QPainter::CompositionMode_Lighten },
+    };
+    const auto blendIt = kBlendModes.find( vectorBlock["blend_mode"].asString() );
+    if ( blendIt != kBlendModes.end() )
+    {
+      vector->setBlendMode( blendIt->second );
+      applied << QStringLiteral( "vector.blend_mode" );
+    }
+  }
   applyScaleVisibility( vector, vectorBlock.get( "scaledenominator", Json::Value() ) );
   applyLabels( vector, vectorBlock.get( "labels", Json::Value() ), tokenSet, applied, problems );
   vector->triggerRepaint();
@@ -814,15 +837,40 @@ bool applyStyleSpecToLayer( QgsMapLayer *layer, const Json::Value &styleSpecIn, 
       "applied renderer is single-axis (bivariate ships as contract-gated "
       "knowledge only)" );
 
+  // Validated-but-unmapped declarations are reported, never silent: the
+  // schema accepts these keys but this platform version cannot apply them
+  // to a renderer/labeling object.
+  const auto reportUnapplied = [ &problems ]( const Json::Value &block, const char *blockName,
+                                              std::initializer_list<const char *> keys ) {
+    if ( !block.isObject() )
+      return;
+    for ( const char *key : keys )
+      if ( block.isMember( key ) )
+        problems << QStringLiteral( "%1.%2 declared but not applied in this platform version" )
+                      .arg( QString::fromLatin1( blockName ), QString::fromLatin1( key ) );
+  };
+  reportUnapplied( styleSpec.isMember( "raster" ) ? styleSpec["raster"] : Json::Value(),
+                   "raster", { "gamma", "resampling" } );
+  if ( styleSpec.isMember( "vector" ) && styleSpec["vector"].isObject() &&
+       styleSpec["vector"].isMember( "labels" ) && styleSpec["vector"]["labels"].isObject() )
+    reportUnapplied( styleSpec["vector"]["labels"], "labels",
+                     { "priority", "scale_min", "scale_max" } );
+
   bool appliedAny = false;
   if ( styleSpec.isMember( "raster" ) && styleSpec["raster"].isObject() )
   {
     if ( auto *raster = qobject_cast<QgsRasterLayer *>( layer ) )
     {
-      if ( styleSpec["raster"].isMember( "opacity" ) && styleSpec["raster"]["opacity"].isNumeric() )
-        raster->setOpacity( styleSpec["raster"]["opacity"].asDouble() );
       const bool rasterApplied =
         applyRasterBlock( raster, styleSpec["raster"], tokenSet, applied, problems );
+      // The documented contract is success-path-only mutation: opacity,
+      // nodata and scale visibility are layer writes that must NOT survive
+      // a renderer failure — the layer would end up half-styled with the
+      // report claiming failure. All three writes are gated on the renderer
+      // install having succeeded.
+      if ( rasterApplied && styleSpec["raster"].isMember( "opacity" ) &&
+           styleSpec["raster"]["opacity"].isNumeric() )
+        raster->setOpacity( styleSpec["raster"]["opacity"].asDouble() );
       // Platform 8.0: the declared nodata surface reaches the renderer only
       // after the renderer itself was installed (nodata shading lives on
       // QgsRasterRenderer; provider ranges survive renderer replacement but
@@ -835,7 +883,7 @@ bool applyStyleSpecToLayer( QgsMapLayer *layer, const Json::Value &styleSpecIn, 
       // Platform 9.0: raster scale-dependent visibility — the same
       // QgsMapLayer scale contract the vector `scaledenominator` uses,
       // declared on the raster block as `scale_ranges: {min?, max?}`.
-      if ( styleSpec["raster"].isMember( "scale_ranges" ) &&
+      if ( rasterApplied && styleSpec["raster"].isMember( "scale_ranges" ) &&
            styleSpec["raster"]["scale_ranges"].isObject() )
         applyScaleVisibility( raster, styleSpec["raster"]["scale_ranges"] );
     }

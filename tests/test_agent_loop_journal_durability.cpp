@@ -172,7 +172,7 @@ TEST_CASE( "a failed publish leaves the previous journal untouched",
 
 #if !defined( _WIN32 )
     if ( ::geteuid() == 0 )
-        return; // root ignores mode bits: the injection below would not fire
+        SKIP( "running as root: directory permission bits are not enforced" );
     // Inject the staging failure at the filesystem: a read-only journal
     // directory cannot take a new temp file, so save must fail loudly and
     // the published document must survive untouched (no half-clobbered

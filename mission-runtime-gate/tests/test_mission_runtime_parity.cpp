@@ -201,13 +201,35 @@ TEST_CASE( "the mission family is wired into every surface", "[mission][parity]"
 
     // 6. The new sources are registered in the target that compiles them —
     // and NOT in the other one (duplicate definitions across the executable
-    // and the DLL are a Windows link hazard). The checks name the source on a
-    // line that also names the workbench directory, so a comment that merely
-    // mentions the file cannot satisfy them.
+    // and the DLL are a Windows link hazard). Match one complete source-list
+    // token per CMake line after stripping comments. In particular, the prose
+    // in src/app/CMakeLists.txt explains why mission_stage.cpp is absent and
+    // must not count as compiling it.
     const auto compiledInto = []( const QString &cmake, const QString &source ) {
-        const QRegularExpression re(
-            QStringLiteral( "workbench/%1|spatial_tools/%1" ).arg( source ) );
-        return re.match( readRepoFile( cmake ).simplified() ).hasMatch();
+        const QString text = readRepoFile( cmake );
+        const QStringList lines = text.split( QLatin1Char( '\n' ) );
+        const QStringList relativePaths = {
+            QStringLiteral( "workbench/%1" ).arg( source ),
+            QStringLiteral( "../app/workbench/%1" ).arg( source ),
+            QStringLiteral( "spatial_tools/%1" ).arg( source ),
+        };
+        for ( QString line : lines )
+        {
+            const int commentAt = line.indexOf( QLatin1Char( '#' ) );
+            if ( commentAt >= 0 )
+                line.truncate( commentAt );
+            const QStringList tokens =
+                line.split( QRegularExpression( QStringLiteral( "\\s+" ) ), Qt::SkipEmptyParts );
+            for ( QString token : tokens )
+            {
+                if ( token.endsWith( QLatin1Char( ';' ) )
+                     && token != QStringLiteral( ";" ) )
+                    token.chop( 1 );
+                if ( relativePaths.contains( token ) )
+                    return true;
+            }
+        }
+        return false;
     };
     // sicnu_agent owns the QGIS-free value model + tools.
     for ( const QString &source : { QStringLiteral( "mission_tools.cpp" ),

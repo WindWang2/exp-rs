@@ -187,8 +187,8 @@ TEST_CASE( "R30-T02 E2E A: real two-input add through the service chain",
   CHECK( result.rasterStats.tilesProcessed + result.rasterStats.tilesSkippedNoData
          == plan.tilesPlanned );
 
-  // REOPEN the product: 2-class stack, CRS/transform preserved, left half
-  // sums to 5 (2+3), NoData half stays NoData (A4: NoData wins).
+  // REOPEN the product: single-band sum, CRS/transform preserved, left half
+  // is exactly 5 (2+3), NoData half stays NoData (A4: NoData wins).
   int w = 0, h = 0;
   {
     GDALDataset *ds = static_cast<GDALDataset *>( GDALOpen( out.toUtf8().constData(), GA_ReadOnly ) );
@@ -214,12 +214,12 @@ TEST_CASE( "R30-T02 E2E A: real two-input add through the service chain",
     for ( int col = 0; col < w; ++col )
     {
       const float v = band0[static_cast<std::size_t>( row ) * w + col];
-      if( col < 20 )
+      if ( col < 20 )
       {
-        // Feathered probability of class 0 for a constant (0.5, 0.5) output:
-        // the add model emits ONE channel; the class stack is [Y, ?] — the
-        // product's first band tracks Y directly. Valid pixels carry finite
-        // predictions.
+        // Constant inputs make the feather-normalized value unique at every
+        // valid pixel: lost input feed or incorrect weight normalization
+        // cannot hide behind a merely finite prediction.
+        CHECK( v == Catch::Approx( 5.0f ).margin( 1e-4 ) );
         if ( std::isfinite( v ) )
           ++validPx;
       }

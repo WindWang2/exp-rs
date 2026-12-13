@@ -115,6 +115,9 @@ QgsMapThemeCollection::MapThemeRecord QgsMapThemeCollection::createThemeFromCurr
 
 bool QgsMapThemeCollection::findRecordForLayer( QgsMapLayer *layer, const QgsMapThemeCollection::MapThemeRecord &rec, QgsMapThemeCollection::MapThemeLayerRecord &layerRec )
 {
+  if ( !layer )
+    return false;
+
   for ( const QgsMapThemeCollection::MapThemeLayerRecord &lr : std::as_const( rec.mLayerRecords ) )
   {
     if ( lr.layer() == layer )
@@ -236,6 +239,9 @@ QList<QgsMapLayer *> QgsMapThemeCollection::masterLayerOrder() const
 
 QList<QgsMapLayer *> QgsMapThemeCollection::masterVisibleLayers() const
 {
+  if ( !mProject )
+    return QList< QgsMapLayer * >();
+
   const QList< QgsMapLayer *> allLayers = masterLayerOrder();
   const QList< QgsMapLayer * > visibleLayers = mProject->layerTreeRoot()->checkedLayers();
 
@@ -540,7 +546,7 @@ void QgsMapThemeCollection::layerStyleRenamed( const QString &oldName, const QSt
 
 void QgsMapThemeCollection::MapThemeRecord::removeLayerRecord( QgsMapLayer *layer )
 {
-  for ( int i = 0; i < mLayerRecords.length(); ++i )
+  for ( int i = mLayerRecords.length() - 1; i >= 0; --i )
   {
     if ( mLayerRecords.at( i ).layer() == layer )
       mLayerRecords.removeAt( i );

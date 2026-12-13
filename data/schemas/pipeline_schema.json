@@ -53,23 +53,23 @@
           },
           "operator": {
             "type": "string",
-            "description": "Registered RSOperator identifier, e.g. rs:spectral_index."
+            "description": "Registered RSOperator identifier, e.g. rs:spectral_index. This is the only operator key read by the legacy --pipeline runner."
           },
           "operatorId": {
             "type": "string",
-            "description": "Alias for operator identifier."
+            "description": "Workspace/agent workflow-loader alias for operator. The legacy --pipeline runner does not read this key; use operator there."
           },
           "name": {
             "type": "string",
-            "description": "Alias for operator identifier."
+            "description": "Workspace/agent workflow-loader alias for operator. The legacy --pipeline runner does not read this key; use operator there."
           },
           "params": {
             "type": "object",
-            "description": "Operator-specific parameters."
+            "description": "Operator-specific parameters. This is the only parameter object read by the legacy --pipeline runner."
           },
           "arguments": {
             "type": "object",
-            "description": "Alias for params."
+            "description": "Workspace/agent workflow-loader alias for params. The legacy --pipeline runner does not read this key; use params there or the step silently runs with defaults."
           },
           "artifactOnSuccess": {
             "type": "string",
@@ -84,8 +84,12 @@
             "items": {
               "type": "object",
               "properties": {
-                "require": { "type": "string" },
-                "hint": { "type": "string" }
+                "require": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -94,13 +98,36 @@
             "items": {
               "type": "object",
               "properties": {
-                "fromStepId": { "type": "string" },
-                "fromPort": { "type": "string" },
-                "toPort": { "type": "string" }
+                "fromStepId": {
+                  "type": "string"
+                },
+                "fromPort": {
+                  "type": "string"
+                },
+                "toPort": {
+                  "type": "string"
+                }
               }
             }
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "operator"
+            ]
+          },
+          {
+            "required": [
+              "operatorId"
+            ]
+          },
+          {
+            "required": [
+              "name"
+            ]
+          }
+        ]
       }
     }
   }

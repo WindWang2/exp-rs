@@ -141,13 +141,7 @@ class ToolManifestTool final : public SpatialTool
       auto tools = catalog.listTools();
       std::sort( tools.begin(), tools.end(),
                  []( const auto &a, const auto &b ) { return a.name < b.name; } );
-      Json::Value items( Json::arrayValue );
-      for ( const auto &tool : tools )
-      {
-        Json::Value entry( Json::objectValue );
-        entry["tool_id"] = tool.name;
-        items.append( std::move( entry ) );
-      }
+      // The bounded manifest list below is the single pagination input.
       int limit = 50;
       if ( input.isMember( "limit" ) && input["limit"].isNumeric() )
       {

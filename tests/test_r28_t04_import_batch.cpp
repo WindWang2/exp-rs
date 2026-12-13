@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 
 #include "app/dialogs/import_batch_dialog.h"
@@ -63,7 +64,10 @@ void waitForPrimaryAction( sicnu::app::ImportBatchDialog &dialog )
     QElapsedTimer timeout;
     timeout.start();
     while ( !dialog.importButton()->isEnabled() && timeout.elapsed() < 5000 )
-        QCoreApplication::processEvents();
+    {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 5 );
+        QThread::msleep( 1 );
+    }
     REQUIRE( dialog.importButton()->isEnabled() );
 }
 

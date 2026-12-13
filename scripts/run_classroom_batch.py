@@ -20,10 +20,11 @@
 #   <out-prefix>.csv  student_id,lab_id,score,verdict,status,exit_code,
 #                     artifact_path,top_deduction,message (UTF-8 BOM, CRLF,
 #                     Excel-friendly — same convention as LabBatchRunner)
-#   <out-prefix>.json deterministic `sicnu.classroom.batch/1` summary: counts
-#                     plus rows sorted by student_id. Byte-stable across two
-#                     runs on identical inputs: no wall clock, no durations
-#                     (opt into both with --stamp / --include-timings).
+#   <out-prefix>.json deterministic `sicnu.classroom.batch/1` summary: counts,
+#                     opt-in extension exclusions (`skipped_files`) plus rows
+#                     sorted by student_id. Byte-stable across two runs on
+#                     identical inputs: no wall clock, no durations (opt into
+#                     both with --stamp / --include-timings).
 #
 # Exit codes: 0 every submission graded (verdicts may still be "fail");
 #             1 at least one timeout/error/crash row or the cap hit;
@@ -150,7 +151,21 @@ def run_one(args):
             out, err = proc.communicate(timeout=ctx["timeout"])
         except subprocess.TimeoutExpired:
             kill_process_group(proc)
-            out, err = proc.communicate()
+            try:
+                out, err = proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                # An escaped grandchild can hold stdout/stderr open after the
+                # process-group kill. Do not let pipe EOF starvation hang the
+                # whole batch: abandon the partial streams, close our ends,
+                # and reap the already-killed worker as a separate operation.
+                for stream in (proc.stdout, proc.stderr):
+                    if stream is not None:
+                        stream.close()
+                out, err = b"", b""
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
             row["status"] = "timeout"
             row["message"] = "killed after %ss wall time" % ctx["timeout"]
             return row, time.monotonic() - start
@@ -239,26 +254,45 @@ def read_transcript(path, row):
     return {"verdict": verdict, "score": score, "top_deduction": top}
 
 
-def discover_submissions(submissions_dir, out_prefix, pattern):
-    """Sorted submission files. Skips hidden files, subdirectories, previous
-    report targets and anything that is not a regular file."""
+def parse_skip_extensions(value):
+    """Normalize a comma-separated opt-in extension exclusion list."""
+    extensions = set()
+    for item in (value or "").split(","):
+        ext = item.strip().lower()
+        if not ext:
+            continue
+        extensions.add(ext if ext.startswith(".") else "." + ext)
+    return extensions
+
+
+def discover_submissions(submissions_dir, out_prefix, pattern, skip_extensions=None):
+    """Sorted submission files plus explicitly extension-skipped names.
+
+    Hidden files, subdirectories, previous report targets and non-files are
+    never submissions. Data extensions such as .csv/.json are graded by
+    default; they are excluded only when the caller opts in through
+    --skip-extensions, and those excluded names are returned for the JSON
+    summary instead of disappearing silently."""
     skip_names = set()
     if out_prefix:
         base = os.path.basename(out_prefix)
         skip_names.update({base + ".csv", base + ".json"})
+    skip_extensions = skip_extensions or set()
     found = []
+    skipped_files = []
     for name in sorted(os.listdir(submissions_dir)):
         path = os.path.join(submissions_dir, name)
         if name.startswith(".") or name in skip_names:
             continue
-        if os.path.splitext(name)[1].lower() in (".csv", ".json"):
+        if os.path.splitext(name)[1].lower() in skip_extensions:
+            skipped_files.append(name)
             continue
         if not os.path.isfile(path):
             continue
         if pattern and not _fnmatch(name, pattern):
             continue
         found.append((os.path.splitext(name)[0], path))
-    return found
+    return found, skipped_files
 
 
 def _fnmatch(name, pattern):
@@ -293,7 +327,7 @@ def write_csv(path, rows):
     atomic_write(path, "﻿" + buffer.getvalue())
 
 
-def build_summary(rows, lab, total, args):
+def build_summary(rows, lab, total, args, skipped_files):
     counts = {"pass": 0, "fail": 0, "timeout": 0, "error": 0, "crash": 0}
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
@@ -305,6 +339,7 @@ def build_summary(rows, lab, total, args):
         "graded": counts["pass"] + counts["fail"],
         "counts": counts,
         "capped": max(0, total - len(rows)),
+        "skipped_files": list(skipped_files),
         "timeout_seconds": args.timeout,
         "jobs": args.jobs,
         "rows": [
@@ -372,6 +407,9 @@ def main(argv=None):
                         help="cap the number of graded submissions")
     parser.add_argument("--pattern", default="*",
                         help="submission filename glob (default *)")
+    parser.add_argument("--skip-extensions", default="",
+                        help="comma-separated filename extensions to exclude "
+                             "(for example .csv,.json; default: none)")
     parser.add_argument("--offline", action="store_true",
                         help="pass --offline and set SICNU_OFFLINE=1")
     parser.add_argument("--env", action="append", default=[],
@@ -422,8 +460,9 @@ def main(argv=None):
     CLI_PATH = args.cli  # keep the module-level copies absolute as well
     LAB_ID = args.lab
 
-    submissions = discover_submissions(args.submissions, args.out_prefix,
-                                       args.pattern)
+    submissions, skipped_files = discover_submissions(
+        args.submissions, args.out_prefix, args.pattern,
+        parse_skip_extensions(args.skip_extensions))
     if not submissions:
         eprint("no submissions found in %s (pattern %r)" % (args.submissions,
                                                             args.pattern))
@@ -481,7 +520,7 @@ def main(argv=None):
         counts[row["status"]] = counts.get(row["status"], 0) + 1
 
     write_csv(args.out_prefix + ".csv", rows)
-    summary = build_summary(rows, args.lab, total_found, args)
+    summary = build_summary(rows, args.lab, total_found, args, skipped_files)
     atomic_write(args.out_prefix + ".json",
                  json.dumps(summary, ensure_ascii=False, indent=2,
                             sort_keys=True) + "\n")

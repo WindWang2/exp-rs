@@ -866,10 +866,9 @@ class ModisAdapter final : public ProductAdapter
 
     bool accepts( const std::string &path ) const override
     {
-      const std::string upper = upperOf( path );
-      if ( upper.find( ".HDF" ) != std::string::npos || upper.find( ".H5" ) != std::string::npos ||
-           upper.find( ".HE5" ) != std::string::npos )
-        return true;
+      // MODIS identity is the basename-anchored MOD/MYD product naming
+      // convention. Arbitrary HDF/H5/HE5 containers are not MODIS products;
+      // claiming them here would hide them from the honest generic adapter.
       const std::string base = upperOf( baseNameOf( path ) );
       return base.rfind( "MOD", 0 ) == 0 || base.rfind( "MYD", 0 ) == 0;
     }

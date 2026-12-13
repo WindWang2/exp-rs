@@ -42,6 +42,28 @@ using namespace sicnu::workflow;
 namespace
 {
 
+struct EnvVarGuard
+{
+    explicit EnvVarGuard( const char *name ) : key( name )
+    {
+        if ( const char *current = std::getenv( name ) )
+        {
+            existed = true;
+            value = current;
+        }
+    }
+    ~EnvVarGuard()
+    {
+        if ( existed )
+            portableSetenv( key, value.c_str() );
+        else
+            portableUnsetenv( key );
+    }
+    const char *key;
+    bool existed = false;
+    std::string value;
+};
+
 Json::Value payloadWithPorts()
 {
     Json::Value payload( Json::objectValue );
@@ -79,6 +101,7 @@ TEST_CASE( "#1776 env expansion is allow-listed and secret-shaped names never ex
     portableSetenv( "SICNU_R27T05_PROBE", "/lab/data" );
     portableSetenv( "R27T05_SECRET_PROBE", "hunter2" );
     portableSetenv( "SICNU_R27T05_TOKEN", "hunter2" );
+    EnvVarGuard homeGuard( "HOME" );
     portableSetenv( "HOME", "/home/kevin" );
 
     const auto identity = []( const PlaceholderRef & ) -> std::string { return std::string(); };

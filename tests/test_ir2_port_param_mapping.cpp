@@ -13,6 +13,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QHash>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -611,6 +612,9 @@ TEST_CASE( "Registry executor confinement resolves symlinks inside the run direc
     if ( !registry.hasOperator( "test:ir2_writes_artifact" ) )
         registry.registerOperator(
             "test:ir2_writes_artifact", [] { return std::make_unique<WritingOperator>(); } );
+    const auto unregister = qScopeGuard( [&registry] {
+        registry.unregisterOperator( "test:ir2_writes_artifact" );
+    } );
 
     const NodeExecutor executor = makeRegistryNodeExecutor();
     QTemporaryDir anchor;
@@ -626,7 +630,10 @@ TEST_CASE( "Registry executor confinement resolves symlinks inside the run direc
                                        QStringLiteral( "sub" ) ) ).toStdString() ),
                                      linkEc );
     if ( linkEc )
-        return; // unprivileged symlink host: nothing to pin here
+    {
+        WARN( "symlink creation unavailable; confinement branch not exercised: " << linkEc.message() );
+        return;
+    }
 
     const QString smuggled = QDir( outsideDir ).filePath( QStringLiteral( "evil.out.tif" ) );
     QFile::remove( smuggled );
@@ -664,6 +671,5 @@ TEST_CASE( "Registry executor confinement resolves symlinks inside the run direc
         REQUIRE( QFile::exists( QDir( realRun ).filePath( QStringLiteral( "symrun.out.tif" ) ) ) );
     }
 
-    registry.unregisterOperator( "test:ir2_writes_artifact" );
 }
 #endif

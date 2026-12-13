@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -208,6 +209,50 @@ StepPlan makePlan( const std::string &stepId, const std::string &status,
     return plan;
 }
 
+bool dirHasEntry( const QString &path, const QStringList &patterns )
+{
+    return !QDir( path ).entryList( patterns, QDir::Files ).isEmpty();
+}
+
+bool waitForDirEntry( const QString &path, const QStringList &patterns, int timeoutMs )
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( timeoutMs );
+    while ( std::chrono::steady_clock::now() < deadline )
+    {
+        if ( dirHasEntry( path, patterns ) )
+            return true;
+        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+    }
+    return dirHasEntry( path, patterns );
+}
+
+/// Samples the read-only coordinator queries continuously until @p finished
+/// reports that the artificially delayed checkpoint operation is over. Unlike
+/// the former one-shot 80 ms sleep, this has no single vulnerable timing
+/// window: any mutex inversion inside the delayed operation is observed by
+/// one of the samples no matter when the worker is scheduled.
+void requireCoordinatorQueriesResponsive( WorkflowRunCoordinator &coordinator,
+                                          const std::function<bool()> &finished )
+{
+    int samples = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( 2000 );
+    while ( !finished() && std::chrono::steady_clock::now() < deadline )
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        (void)coordinator.runs();
+        (void)coordinator.runForPipeline( -1 );
+        (void)coordinator.explainDump();
+        const auto queryMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - t0 )
+                                 .count();
+        REQUIRE( queryMs < 100 );
+        ++samples;
+        std::this_thread::yield();
+    }
+    REQUIRE( samples > 0 );
+    REQUIRE( finished() );
+}
+
 } // namespace
 
 TEST_CASE( "tracked pipeline persists checkpoints and completes (#697)", "[workflow][coordinator]" )
@@ -247,11 +292,19 @@ TEST_CASE( "tracked pipeline persists checkpoints and completes (#697)", "[workf
     REQUIRE( first->status == "Completed" );
     REQUIRE( first->outputLayerPath == "/tmp/coord_ok_first.tif" );
 
-    // The checkpoint of a COMPLETED run is removed after the GC sweep (the
-    // committed outputs live on as assets; the run is done).
-    const QString checkpointPath = fx.checkpointDir.path() + QDir::separator()
-                                   + QString::fromStdString( snapshot->runId() ) + ".json";
-    REQUIRE_FALSE( QFile::exists( checkpointPath ) );
+    // The checkpoint of a COMPLETED run is archived after the GC sweep (the
+    // committed outputs live on as assets; the run is done). The archive is
+    // written by the asynchronous persistence drain, so wait for the durable
+    // filesystem transition rather than racing the in-memory terminal state.
+    const QString fileName = QStringLiteral( "checkpoint_%1.json" )
+                                 .arg( QString::fromStdString( snapshot->runId() ) );
+    const QString checkpointPath = fx.checkpointDir.filePath( fileName );
+    const QString archivedPath = fx.checkpointDir.filePath( QStringLiteral( "history/" ) + fileName );
+    REQUIRE( sicnu_test::waitUntil( [&] {
+        return !QFile::exists( checkpointPath ) && QFile::exists( archivedPath );
+    }, 10000, [&] {
+        return ( checkpointPath + QStringLiteral( " or " ) + archivedPath ).toStdString();
+    } ) );
 }
 
 TEST_CASE( "interrupted run recovers at startup and resumes remaining steps (#697/#668)",
@@ -1183,17 +1236,15 @@ TEST_CASE( "delayed checkpoint save does not block runForPipeline of another run
     REQUIRE( sicnu_test::waitUntil(
         [&started] { return started.load(); },
         500, [] { return "persist thread started"; } ) );
-    // First persist sleeps 400ms AFTER dropping m_mutex. Sample during that
-    // window: pre-fix, runs()/runForPipeline waited out the save.
-    std::this_thread::sleep_for( std::chrono::milliseconds( 80 ) );
-    const auto t0 = std::chrono::steady_clock::now();
-    (void)fx.coordinator.runs();
-    (void)fx.coordinator.runForPipeline( -1 );
-    (void)fx.coordinator.explainDump();
-    const auto queryMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                             std::chrono::steady_clock::now() - t0 )
-                             .count();
-    REQUIRE( queryMs < 100 );
+    // First persist sleeps 400ms AFTER dropping m_mutex. The run lock is the
+    // last externally visible step before that persist begins; from there,
+    // sample continuously until the delayed checkpoint appears instead of
+    // betting on one fixed 80 ms sleep landing inside the window.
+    REQUIRE( waitForDirEntry( fx.checkpointDir.path(),
+                              QStringList{ QStringLiteral( "checkpoint_*.lock" ) }, 10000 ) );
+    requireCoordinatorQueriesResponsive( fx.coordinator, [&] {
+        return dirHasEntry( fx.checkpointDir.path(), QStringList{ QStringLiteral( "checkpoint_*.json" ) } );
+    } );
     persistThread.join();
 }
 
@@ -1231,16 +1282,14 @@ TEST_CASE( "delayed checkpoint load does not block runs() of another run (#944)"
     REQUIRE( sicnu_test::waitUntil(
         [&started] { return started.load(); },
         500, [] { return "resume thread started"; } ) );
-    // Resume sleeps 400ms BEFORE loadCheckpoint with no m_mutex held.
-    std::this_thread::sleep_for( std::chrono::milliseconds( 80 ) );
-    const auto t0 = std::chrono::steady_clock::now();
-    (void)fx.coordinator.runs();
-    (void)fx.coordinator.runForPipeline( -1 );
-    (void)fx.coordinator.explainDump();
-    const auto queryMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                             std::chrono::steady_clock::now() - t0 )
-                             .count();
-    REQUIRE( queryMs < 100 );
+    // Resume sleeps 400ms BEFORE loadCheckpoint with no m_mutex held. The
+    // known run-lock file marks entry into that window; sample continuously
+    // until the delayed resume finishes rather than assuming an 80 ms sleep
+    // lands inside it on every scheduler.
+    const QString lockPath = WorkflowRunLock::lockPathForRun( fx.checkpointDir.path(), prefix + "_run" );
+    REQUIRE( waitForDirEntry( QFileInfo( lockPath ).absolutePath(),
+                              QStringList{ QFileInfo( lockPath ).fileName() }, 10000 ) );
+    requireCoordinatorQueriesResponsive( fx.coordinator, [&] { return resumeDone.load(); } );
     resumeThread.join();
     REQUIRE( resumeDone.load() );
     INFO( resumeErr.toStdString() );

@@ -65,8 +65,10 @@ Loader corpusLoader()
 
 const SuiteDoc &suite()
 {
-	static const SuiteDoc parsed = parseSuite( readFile( kCorpusRoot / "suite.json" ) ).parsed.value();
-	return parsed;
+	static const SuiteParse parsed = parseSuite( readFile( kCorpusRoot / "suite.json" ) );
+	REQUIRE( parsed.error.code.empty() );
+	REQUIRE( parsed.parsed.has_value() );
+	return *parsed.parsed;
 }
 
 std::vector<std::filesystem::path> caseFiles()
@@ -104,8 +106,11 @@ TEST_CASE( "pack size and family coverage meet the track floor", "[agentbench][c
 	std::map<std::string, int> families;
 	for ( const auto &file : caseFiles() )
 	{
-		const AgentCase parsed = parseCase( readFile( file ) ).parsed.value();
-		families[taskFamilyToString( parsed.family )]++;
+		CAPTURE( file.filename().string() );
+		const CaseParse parsed = parseCase( readFile( file ) );
+		INFO( parsed.error.code << " " << deterministicSerialize( parsed.error.details ) );
+		REQUIRE( parsed.parsed.has_value() );
+		families[taskFamilyToString( parsed.parsed->family )]++;
 	}
 	for ( const char *family : { "optical", "classification", "change", "temporal", "model", "map_delivery" } )
 	{

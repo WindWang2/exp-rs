@@ -22,6 +22,14 @@ QString clampText( const QString &text )
     return sicnu::help::truncateSummary( text, VaSelectionHub::kMaxTextChars );
 }
 
+QString clampCrsWkt( const QString &text )
+{
+    // CRS WKT is authority data, not a display summary. Real projected CRS
+    // strings routinely exceed the 256-character text cap; keep enough room
+    // for full WKT2 while retaining a memory/amplification bound.
+    return sicnu::help::truncateSummary( text, 16384 );
+}
+
 bool finite( double v )
 {
     return !std::isnan( v ) && !std::isinf( v );
@@ -42,7 +50,7 @@ VaSelectionSubject VaSelectionHub::clampSubject( VaSelectionSubject subject )
     subject.viewId = clampText( subject.viewId );
     subject.layerId = clampText( subject.layerId );
     subject.assetId = clampText( subject.assetId );
-    subject.crsWkt = clampText( subject.crsWkt );
+    subject.crsWkt = clampCrsWkt( subject.crsWkt );
     subject.chartId = clampText( subject.chartId );
     return subject;
 }
@@ -58,12 +66,28 @@ bool VaSelectionHub::isValidSubject( const VaSelectionSubject &subject )
     switch ( subject.kind )
     {
         case VaSelectionKind::ViewRegion:
+            if ( subject.x1 < subject.x0 || subject.y1 < subject.y0 )
+                return false;
+            break;
         case VaSelectionKind::ChartRange:
-            if ( subject.x1 < subject.x0 )
+            if ( subject.chartId.isEmpty() || subject.x1 < subject.x0 )
                 return false;
             break;
         case VaSelectionKind::Pixel:
-            if ( subject.row < 0 || subject.column < 0 )
+            if ( subject.layerId.isEmpty() || subject.row < 0 || subject.column < 0 )
+                return false;
+            break;
+        case VaSelectionKind::Layer:
+            if ( subject.layerId.isEmpty() )
+                return false;
+            break;
+        case VaSelectionKind::Feature:
+            if ( subject.layerId.isEmpty() || subject.featureId < 0 )
+                return false;
+            break;
+        case VaSelectionKind::ChartPoint:
+        case VaSelectionKind::ChartCategory:
+            if ( subject.chartId.isEmpty() || subject.index < 0 )
                 return false;
             break;
         default:

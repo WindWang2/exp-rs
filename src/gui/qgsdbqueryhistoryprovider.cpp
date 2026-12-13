@@ -116,6 +116,11 @@ class DatabaseQueryRootNode : public DatabaseQueryHistoryNode
 
     void setEntry( const QgsHistoryEntry &entry )
     {
+      // the new entry must be stored before building child nodes — the node
+      // constructors read mEntry, so without this assignment every update
+      // left the panel showing the original stale entry
+      mEntry = entry;
+
       if ( !mConnectionNode )
       {
         mConnectionNode = new DatabaseQueryValueNode( mEntry, mProvider, QObject::tr( "Connection: %1" ).arg( entry.entry.value( u"connection"_s ).toString() ) );

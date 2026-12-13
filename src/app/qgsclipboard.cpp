@@ -225,22 +225,12 @@ void QgsClipboard::generateClipboardText( QString &textContent, QString &htmlCon
               value = variant.toString();
           }
 
-          if ( value.contains( '\n' ) || value.contains( '\t' ) )
-            textFields += '"' + value.replace( '"', "\"\""_L1 ) + '\"';
+          QString textValue = value;
+          if ( textValue.contains( '\n' ) || textValue.contains( '\t' ) )
+            textFields += '"' + textValue.replace( '"', "\"\""_L1 ) + '\"';
           else
           {
-            textFields += value;
-          }
-          if ( useJSONFromVariant )
-          {
-            value = QString::fromStdString( QgsJsonUtils::jsonFromVariant( variant ).dump() );
-          }
-          else
-          {
-            if ( QgsVariantUtils::isNull( variant ) && variant.isValid() )
-              value = "";
-            else
-              value = variant.toString();
+            textFields += textValue;
           }
           value.replace( '\n', "<br>"_L1 ).replace( '\t', "&emsp;"_L1 );
           htmlFields += u"<td>%1</td>"_s.arg( value );
@@ -511,15 +501,22 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
 {
   QgsFeatureList featureList = copyOf( fields );
 
-  QgisApp::instance()->askUserForDatumTransform( crs(), destCRS );
-  const QgsCoordinateTransform ct = QgsCoordinateTransform( crs(), destCRS, QgsProject::instance() );
-
-  QgsDebugMsgLevel( u"transforming clipboard."_s, 2 );
-  for ( QgsFeatureList::iterator iter = featureList.begin(); iter != featureList.end(); ++iter )
+  // System clipboard text has no CRS metadata. Once an external clipboard
+  // change invalidates mCRS, its WKT coordinates must be interpreted in the
+  // destination CRS rather than reprojected through a stale source CRS.
+  const bool unknownSourceCrs = mUseSystemClipboard && !mCRS.isValid();
+  if ( !unknownSourceCrs )
   {
-    QgsGeometry g = iter->geometry();
-    g.transform( ct );
-    iter->setGeometry( g );
+    QgisApp::instance()->askUserForDatumTransform( crs(), destCRS );
+    const QgsCoordinateTransform ct = QgsCoordinateTransform( crs(), destCRS, QgsProject::instance() );
+
+    QgsDebugMsgLevel( u"transforming clipboard."_s, 2 );
+    for ( QgsFeatureList::iterator iter = featureList.begin(); iter != featureList.end(); ++iter )
+    {
+      QgsGeometry g = iter->geometry();
+      g.transform( ct );
+      iter->setGeometry( g );
+    }
   }
 
   return featureList;
@@ -704,5 +701,6 @@ void QgsClipboard::systemClipboardChanged()
   }
 
   mUseSystemClipboard = true;
+  mCRS = QgsCoordinateReferenceSystem();
   emit changed();
 }

@@ -399,7 +399,10 @@ void QgsProcessingMeshDatasetTimeWidgetWrapper::setDatasetGroupIndexesWrapperVal
   QVariant datasetGroupsVariant = wrapper->parameterValue();
 
   if ( !datasetGroupsVariant.isValid() || datasetGroupsVariant.userType() != QMetaType::Type::QVariantList )
+  {
     mWidget->setDatasetGroupIndexes( QList<int>() );
+    return;
+  }
 
   QVariantList datasetGroupsListVariant = datasetGroupsVariant.toList();
 
@@ -813,7 +816,7 @@ QgsProcessingMeshDatasetTimeParameterDefinitionWidget::QgsProcessingMeshDatasetT
     int currentIndex = mParentDatasetComboBox->findData( datasetTimeDef->datasetGroupParameterName() );
     if ( currentIndex != -1 )
       mParentDatasetComboBox->setCurrentIndex( currentIndex );
-    else if ( !datasetTimeDef->meshLayerParameterName().isEmpty() )
+    else if ( !datasetTimeDef->datasetGroupParameterName().isEmpty() )
     {
       // if no layer parameter candidates found, we just add the existing one as a placeholder
       mParentDatasetComboBox->addItem( datasetTimeDef->datasetGroupParameterName(), datasetTimeDef->datasetGroupParameterName() );

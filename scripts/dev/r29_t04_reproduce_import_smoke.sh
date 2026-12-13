@@ -21,28 +21,42 @@ if [ ! -x "$CLI" ]; then
 fi
 rc=0
 
-# 1) Verb validation: missing --bundle must refuse with kInvalidInput (2).
+expect_invalid_input() {
+  local label="$1"
+  local code="$2"
+  local output="$3"
+  if [ "$code" -eq 6 ]; then
+    return 0
+  fi
+  echo "$label: expected kInvalidInput (6), got exit $code" >&2
+  if [ -n "$output" ]; then
+    printf '%s\n' "$output" | tail -n 8 | sed 's/^/  /' >&2
+  fi
+  return 1
+}
+
+# 1) Verb validation: missing --bundle must refuse with kInvalidInput (6).
 out=$("$CLI" reproduce import --experiment-db "$WORK/x.db" --dataset-db "$WORK/d.db" --experiment e1 2>&1)
 code=$?
 echo "[1] missing --bundle → exit $code"
-[ $code -gt 0 ] && [ $code -ne 126 ] && [ $code -ne 127 ] || rc=1
+expect_invalid_input "[1] missing --bundle" "$code" "$out" || rc=1
 
 # 2) Missing --experiment must refuse.
 out=$("$CLI" reproduce import --experiment-db "$WORK/x.db" --dataset-db "$WORK/d.db" --bundle "$WORK/b" 2>&1)
 code=$?
 echo "[2] missing --experiment → exit $code"
-[ $code -gt 0 ] && [ $code -ne 126 ] && [ $code -ne 127 ] || rc=1
+expect_invalid_input "[2] missing --experiment" "$code" "$out" || rc=1
 
 # 3) Unknown flag must be refused (Track 14 WP-E leftover gate).
 out=$("$CLI" reproduce import --experiment-db "$WORK/x.db" --dataset-db "$WORK/d.db" --bundle "$WORK/b" --experiment e1 --bogus-flag 2>&1)
 code=$?
 echo "[3] unknown flag → exit $code"
-[ $code -gt 0 ] && [ $code -ne 126 ] && [ $code -ne 127 ] || rc=1
+expect_invalid_input "[3] unknown flag" "$code" "$out" || rc=1
 
 # 4) Unknown subcommand still refuses.
 out=$("$CLI" reproduce teleport 2>&1)
 code=$?
 echo "[4] unknown subcommand → exit $code"
-[ $code -gt 0 ] && [ $code -ne 126 ] && [ $code -ne 127 ] || rc=1
+expect_invalid_input "[4] unknown subcommand" "$code" "$out" || rc=1
 
 exit $rc

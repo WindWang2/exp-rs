@@ -172,7 +172,7 @@ bool QgsSensorManager::readXml( const QDomElement &element, const QDomDocument &
     sensorsElem = element.firstChildElement( u"Sensors"_s );
   }
 
-  QDomNodeList sensorNodes = element.elementsByTagName( u"Sensor"_s );
+  QDomNodeList sensorNodes = sensorsElem.elementsByTagName( u"Sensor"_s );
   for ( int i = 0; i < sensorNodes.size(); ++i )
   {
     const QDomElement sensorElement = sensorNodes.at( i ).toElement();

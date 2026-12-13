@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgssfcgalGeometry.cpp
+                         qgssfcgalgeometry.cpp
                          ----------------
     begin                : May 2025
     copyright            : (C) 2025 by Oslandia
@@ -169,6 +169,7 @@ QString QgsSfcgalGeometry::geometryType() const
       default:
         sfcgal::errorHandler()->addText( u"Type '%1' is unknown."_s.arg( mPrimType ) );
     }
+    THROW_ON_ERROR( &errorMsg );
   }
   else
 #endif
@@ -456,7 +457,9 @@ QgsPoint QgsSfcgalGeometry::centroid() const
   sfcgal::errorHandler()->clearText( &errorMsg );
 
   sfcgal::shared_geom geom = workingGeom();
-  return QgsSfcgalEngine::centroid( geom.get(), &errorMsg );
+  const QgsPoint result = QgsSfcgalEngine::centroid( geom.get(), &errorMsg );
+  THROW_ON_ERROR( &errorMsg );
+  return result;
 }
 
 bool QgsSfcgalGeometry::isEmpty() const

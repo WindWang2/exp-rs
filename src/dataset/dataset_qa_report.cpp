@@ -103,9 +103,18 @@ sicnu::data::Result<DatasetQaReport> DatasetQaReport::fromJson( const QJsonObjec
     report.setSplitManifestId(
         json.value( QStringLiteral( "split_manifest_id" ) ).toString() );
 
-    const QJsonArray categories = json.value( QStringLiteral( "categories" ) ).toArray();
+    auto invalid = []( const QString &message ) {
+        return Result::failure( Diagnostic{
+            QStringLiteral( "dataset.qa_invalid" ), message, DiagnosticSeverity::Error } );
+    };
+    const QJsonValue categoriesValue = json.value( QStringLiteral( "categories" ) );
+    if ( !categoriesValue.isUndefined() && !categoriesValue.isArray() )
+        return invalid( QStringLiteral( "QA report categories must be an array" ) );
+    const QJsonArray categories = categoriesValue.toArray();
     for ( const auto &value : categories )
     {
+        if ( !value.isObject() )
+            return invalid( QStringLiteral( "QA category entries must be objects" ) );
         const QJsonObject obj = value.toObject();
         DatasetQaCategory category;
         category.name = obj.value( QStringLiteral( "name" ) ).toString();
@@ -125,9 +134,19 @@ sicnu::data::Result<DatasetQaReport> DatasetQaReport::fromJson( const QJsonObjec
         category.verdict = *verdict;
         category.summary = obj.value( QStringLiteral( "summary" ) ).toString();
         category.evidence = obj.value( QStringLiteral( "evidence" ) ).toObject();
-        for ( const auto &diagValue :
-              obj.value( QStringLiteral( "diagnostics" ) ).toArray() )
+        const QJsonValue diagnosticsValue = obj.value( QStringLiteral( "diagnostics" ) );
+        if ( !diagnosticsValue.isUndefined() && !diagnosticsValue.isArray() )
         {
+            return invalid( QStringLiteral( "QA category %1 diagnostics must be an array" )
+                                .arg( category.name ) );
+        }
+        for ( const auto &diagValue : diagnosticsValue.toArray() )
+        {
+            if ( !diagValue.isObject() )
+            {
+                return invalid( QStringLiteral( "QA category %1 diagnostic entries must be objects" )
+                                    .arg( category.name ) );
+            }
             const QJsonObject diagObj = diagValue.toObject();
             Diagnostic diag;
             diag.code = diagObj.value( QStringLiteral( "code" ) ).toString();
@@ -138,8 +157,13 @@ sicnu::data::Result<DatasetQaReport> DatasetQaReport::fromJson( const QJsonObjec
                 diag.severity = DiagnosticSeverity::Error;
             else if ( severity == QStringLiteral( "warning" ) )
                 diag.severity = DiagnosticSeverity::Warning;
-            else
+            else if ( severity == QStringLiteral( "info" ) )
                 diag.severity = DiagnosticSeverity::Info;
+            else
+            {
+                return invalid( QStringLiteral( "QA category %1 diagnostic carries unknown severity '%2'" )
+                                    .arg( category.name, severity ) );
+            }
             category.diagnostics.append( diag );
         }
         report.categories().append( category );

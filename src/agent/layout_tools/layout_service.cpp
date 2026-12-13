@@ -706,11 +706,19 @@ bool LayoutService::applyItemPropertiesValues( QgsLayoutItem *item, const Json::
 
   // Mutators return whether the value was actually applied; failures (bad
   // arity, unresolvable references) land in *ignored instead of *applied.
+  // Successfully handled keys are tracked internally whether or not the
+  // caller asked for the `applied` out-list — the "unhandled keys" receipt
+  // below must never depend on which optional out-parameters were passed.
+  QSet<QString> handledKeys;
   const auto setProp = [&]( const std::string &key, const std::function<bool()> &mutator ) {
     if ( !props.isMember( key ) )
       return;
-    if ( mutator() && applied )
-      applied->append( QString::fromStdString( key ) );
+    if ( mutator() )
+    {
+      handledKeys.insert( QString::fromStdString( key ) );
+      if ( applied )
+        applied->append( QString::fromStdString( key ) );
+    }
   };
 
   // --- common properties: identical setters + undo ids as the GUI panel ---
@@ -942,6 +950,17 @@ bool LayoutService::applyItemPropertiesValues( QgsLayoutItem *item, const Json::
     setProp( "scale", [&]() {
       if ( !props["scale"].isNumeric() || !std::isfinite( props["scale"].asDouble() ) || props["scale"].asDouble() <= 0 )
         return false;
+      // QgsLayoutItemMap::setScale() silently early-returns when the map has
+      // no valid extent yet (it returns void, so the caller cannot tell) —
+      // the receipt would claim "applied" while the scale never changed.
+      const QgsRectangle currentExtent = map->extent();
+      if ( !currentExtent.isFinite() || currentExtent.isEmpty() ||
+           currentExtent.width() <= 0.0 || currentExtent.height() <= 0.0 )
+      {
+        if ( ignored )
+          ignored->append( QStringLiteral( "scale: map has no valid extent yet" ) );
+        return false;
+      }
       undoStack->beginCommand( item, QStringLiteral( "Change Map Scale" ) );
       map->setScale( props["scale"].asDouble() );
       undoStack->endCommand();
@@ -1217,18 +1236,24 @@ bool LayoutService::applyItemPropertiesValues( QgsLayoutItem *item, const Json::
                                   "text", "font_size", "bold", "italic", "color", "map_rotation", "scale", "extent",
                                   "layers", "title", "linked_map", "style", "unit_label", "units_per_segment",
                                   "unit", "path", "north_mode" };
-  const QSet<QString> handledSet = applied ? QSet<QString>( applied->cbegin(), applied->cend() ) : QSet<QString>();
   for ( const std::string &key : members )
   {
     const QString qKey = QString::fromStdString( key );
-    if ( handledSet.contains( qKey ) )
+    if ( handledKeys.contains( qKey ) )
       continue;
     if ( ignored )
     {
+      // Dedup against mutator-emitted messages ("key (reason)" / "key: reason"):
+      // a raw startsWith() match treats keys that are prefixes of each other
+      // as duplicates, silently dropping the second key's diagnostic.
       bool alreadyIgnored = false;
       for ( const QString &ig : *ignored )
       {
-        if ( ig.startsWith( qKey ) )
+        if ( ig == qKey ||
+             ( ig.startsWith( qKey ) && ig.size() > qKey.size() &&
+               ( ig.at( qKey.size() ) == QLatin1Char( ' ' ) ||
+                 ig.at( qKey.size() ) == QLatin1Char( ':' ) ||
+                 ig.at( qKey.size() ) == QLatin1Char( '(' ) ) ) )
         {
           alreadyIgnored = true;
           break;

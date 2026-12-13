@@ -61,16 +61,20 @@ void matchMeanStd(const float* src, int count, double refMean, double refStd, fl
 {
     double mean = 0.0, m2 = 0.0;
     int n = 0;
-    for (int i = 0; i < count; ++i) { // Welford
+    for (int i = 0; i < count; ++i) { // Welford over finite samples only
+        if (!std::isfinite(src[i]))
+            continue;
         ++n;
         const double delta = src[i] - mean;
         mean += delta / n;
         m2 += delta * (src[i] - mean);
     }
-    const double stdDev = std::sqrt(m2 / std::max(1, n - 1));
+    const double stdDev = n > 1 ? std::sqrt(m2 / static_cast<double>(n - 1)) : 0.0;
     const double gain = refStd > kEpsilon ? refStd / std::max(stdDev, kEpsilon) : 1.0;
     for (int i = 0; i < count; ++i)
-        dst[i] = static_cast<float>(gain * (src[i] - mean) + refMean);
+        dst[i] = std::isfinite(src[i])
+                     ? static_cast<float>(gain * (src[i] - mean) + refMean)
+                     : std::numeric_limits<float>::quiet_NaN();
 }
 
 /// Basic statistics helper: mean and (sample) std.
@@ -79,21 +83,28 @@ void meanAndStd(const float* data, int count, double& mean, double& stdDev)
     double m = 0.0, m2 = 0.0;
     int n = 0;
     for (int i = 0; i < count; ++i) {
+        if (!std::isfinite(data[i]))
+            continue; // one NaN/Inf pixel must not poison the whole image statistics
         ++n;
         const double delta = data[i] - m;
         m += delta / n;
         m2 += delta * (data[i] - m);
     }
-    mean = m;
-    stdDev = std::sqrt(m2 / std::max(1, n - 1));
+    mean = n > 0 ? m : 0.0;
+    stdDev = n > 1 ? std::sqrt(m2 / static_cast<double>(n - 1)) : 0.0;
 }
 
 double covariance(const float* a, const float* b, int count, double meanA, double meanB)
 {
     double cov = 0.0;
-    for (int i = 0; i < count; ++i)
+    int n = 0;
+    for (int i = 0; i < count; ++i) {
+        if (!std::isfinite(a[i]) || !std::isfinite(b[i]))
+            continue;
         cov += (static_cast<double>(a[i]) - meanA) * (static_cast<double>(b[i]) - meanB);
-    return cov / std::max(1, count - 1);
+        ++n;
+    }
+    return n > 1 ? cov / static_cast<double>(n - 1) : 0.0;
 }
 
 bool runGramSchmidt(const std::vector<const float*>& msUp, int count,

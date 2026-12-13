@@ -21,17 +21,13 @@
 #include "operators/framework/rs_operator_registry.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 
+#include "support/process_scratch.h"
+
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
 
-#ifdef _WIN32
-#include "exprs/msvc_posix_shim.h"
-#include <cstdlib>
-#else
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 using namespace exprs;
 
@@ -39,18 +35,9 @@ namespace {
 
 void mkdirs( const std::string &path )
 {
-    std::string current;
-    size_t start = 0;
-    while ( start <= path.size() )
-    {
-        const size_t next = path.find( '/', start );
-        current = path.substr( 0, next == std::string::npos ? path.size() : next );
-        if ( !current.empty() )
-            ::mkdir( current.c_str(), 0755 );
-        if ( next == std::string::npos )
-            break;
-        start = next + 1;
-    }
+    std::error_code ec;
+    std::filesystem::create_directories( path, ec );
+    REQUIRE( !ec );
 }
 
 struct StubDataProvider : exprs::IPluginDataProviderV1
@@ -204,8 +191,7 @@ TEST_CASE( "a manifest operator cannot shadow a builtin operator id (R14-C FIX-6
     const std::string opId = "test:r14c_manifest_shadow";
     BuiltinGuard builtin( opId );
 
-    const std::string root = "/tmp/exprs_test_r14c_shadow";
-    ::system( ( "rm -rf " + root ).c_str() );
+    const std::string root = sicnu_test::processScratchDir( "exprs_test_r14c", "shadow" );
     makeShadowPlugin( root, "-manifest", opId );
 
     exprs::PluginRegistryOptions options;

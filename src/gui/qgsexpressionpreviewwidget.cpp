@@ -269,6 +269,12 @@ void QgsExpressionPreviewWidget::setCustomChoice( int )
   mCustomButtonPrev->setEnabled( mCustomComboBox->currentIndex() > 0 && mCustomComboBox->count() > 0 );
   mCustomButtonNext->setEnabled( mCustomComboBox->currentIndex() < ( mCustomComboBox->count() - 1 ) && mCustomComboBox->count() > 0 );
 
+  // mCustomPreviewGeneratorFunction is only installed through
+  // setCustomPreviewGenerator() — invoking an empty std::function here threw
+  // std::bad_function_call when the combo was triggered without one
+  if ( !mCustomPreviewGeneratorFunction )
+    return;
+
   mExpressionContext = mCustomPreviewGeneratorFunction( selectedValue );
 
   refreshPreview();

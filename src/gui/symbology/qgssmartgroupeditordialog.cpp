@@ -131,8 +131,13 @@ void QgsSmartGroupEditorDialog::addCondition()
 
 void QgsSmartGroupEditorDialog::removeCondition( int id )
 {
-  // hide the remove button of the last condition when 2nd last is removed
-  if ( mConditionMap.count() == 2 )
+  QgsSmartGroupCondition *cond = mConditionMap.take( id );
+  delete cond;
+
+  // hide the remove button of the last remaining condition. Note this must
+  // run after the removal -- hiding buttons on the condition being deleted is
+  // pointless.
+  if ( mConditionMap.count() == 1 )
   {
     const auto constMConditionMap = mConditionMap;
     for ( QgsSmartGroupCondition *condition : constMConditionMap )
@@ -140,9 +145,6 @@ void QgsSmartGroupEditorDialog::removeCondition( int id )
       condition->hideRemoveButton( true );
     }
   }
-
-  QgsSmartGroupCondition *cond = mConditionMap.take( id );
-  delete cond;
 }
 
 QgsSmartConditionMap QgsSmartGroupEditorDialog::conditionMap()

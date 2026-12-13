@@ -7,6 +7,7 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <limits>
 

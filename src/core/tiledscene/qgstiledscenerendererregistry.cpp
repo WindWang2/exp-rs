@@ -38,8 +38,14 @@ QgsTiledSceneRendererRegistry::~QgsTiledSceneRendererRegistry()
 
 bool QgsTiledSceneRendererRegistry::addRenderer( QgsTiledSceneRendererAbstractMetadata *metadata )
 {
-  if ( !metadata || mRenderers.contains( metadata->name() ) )
+  if ( !metadata )
     return false;
+
+  if ( mRenderers.contains( metadata->name() ) )
+  {
+    delete metadata;
+    return false;
+  }
 
   mRenderers[metadata->name()] = metadata;
   mRenderersOrder << metadata->name();

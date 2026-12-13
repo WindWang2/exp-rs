@@ -15,10 +15,13 @@
 #include "qgsmapcoordsdialog.h"
 
 #include <memory>
+#include <optional>
+#include <cmath>
 
 #include "qgis.h"
 #include "qgsapplication.h"
 #include "qgsgeorefdatapoint.h"
+#include "qgsgeorefdelegates.h"
 #include "qgsgeorefvalidators.h"
 #include "qgsgui.h"
 #include "qgsmapcanvas.h"
@@ -27,6 +30,7 @@
 #include "qgssettings.h"
 #include "qgssnappingutils.h"
 
+#include <QMessageBox>
 #include <QPushButton>
 #include <QString>
 #include <QValidator>
@@ -101,9 +105,15 @@ QgsMapCoordsDialog::~QgsMapCoordsDialog()
 
 void QgsMapCoordsDialog::updateOK()
 {
-  const bool enable = ( leXCoord->text().size() != 0 && leYCoord->text().size() != 0 );
+  auto acceptable = []( const QLineEdit *edit ) {
+    if ( !edit || edit->text().isEmpty() || !edit->validator() )
+      return false;
+    QString text = edit->text();
+    int pos = 0;
+    return edit->validator()->validate( text, pos ) == QValidator::Acceptable;
+  };
   QPushButton *okPushButton = buttonBox->button( QDialogButtonBox::Ok );
-  okPushButton->setEnabled( enable );
+  okPushButton->setEnabled( acceptable( leXCoord ) && acceptable( leYCoord ) );
 }
 
 void QgsMapCoordsDialog::setPrevTool()
@@ -113,16 +123,24 @@ void QgsMapCoordsDialog::setPrevTool()
 
 void QgsMapCoordsDialog::buttonBox_accepted()
 {
-  bool ok;
-  double x = leXCoord->text().toDouble( &ok );
-  if ( !ok )
-    x = dmsToDD( leXCoord->text() );
+  auto parseCoordinate = []( const QString &text ) -> std::optional<double> {
+    bool ok = false;
+    const double dd = text.toDouble( &ok );
+    if ( ok && std::isfinite( dd ) )
+      return dd;
+    return QgsDmsAndDdDelegate::dmsToDD( text );
+  };
+  const std::optional<double> x = parseCoordinate( leXCoord->text() );
+  const std::optional<double> y = parseCoordinate( leYCoord->text() );
+  if ( !x || !y )
+  {
+    QMessageBox::warning( this, tr( "Invalid Coordinates" ),
+                          tr( "Enter complete numeric or DMS coordinates before accepting." ) );
+    updateOK();
+    return;
+  }
 
-  double y = leYCoord->text().toDouble( &ok );
-  if ( !ok )
-    y = dmsToDD( leYCoord->text() );
-
-  emit pointAdded( mNewlyAddedPoint->sourcePoint(), QgsPointXY( x, y ), mProjectionSelector->crs().isValid() ? mProjectionSelector->crs() : mRasterCrs );
+  emit pointAdded( mNewlyAddedPoint->sourcePoint(), QgsPointXY( *x, *y ), mProjectionSelector->crs().isValid() ? mProjectionSelector->crs() : mRasterCrs );
   close();
 }
 
@@ -141,11 +159,15 @@ void QgsMapCoordsDialog::maybeSetXY( const QgsPointXY &xy, Qt::MouseButton butto
     mNewlyAddedPoint->setDestinationPoint( mapCoordPoint );
   }
 
-  // only restore window if it was minimized
-  if ( parentWidget()->windowState().testFlag( Qt::WindowMinimized ) )
-    parentWidget()->showNormal();
-  parentWidget()->activateWindow();
-  parentWidget()->raise();
+  // only restore window if it was minimized; the dialog can also be used
+  // without a parent in tests/standalone flows.
+  if ( QWidget *parent = parentWidget() )
+  {
+    if ( parent->windowState().testFlag( Qt::WindowMinimized ) )
+      parent->showNormal();
+    parent->activateWindow();
+    parent->raise();
+  }
 
   // set CRS to match canvas' point coordinates
   mProjectionSelector->setCrs( mQgisCanvas->mapSettings().destinationCrs() );
@@ -187,25 +209,6 @@ void QgsMapCoordsDialog::setToolEmitPoint( bool isEnable )
   }
 }
 
-double QgsMapCoordsDialog::dmsToDD( const QString &dms )
-{
-  const QStringList list = dms.split( ' ' );
-  QString tmpStr = list.at( 0 );
-  double res = std::fabs( tmpStr.toDouble() );
-
-  tmpStr = list.value( 1 );
-  if ( !tmpStr.isEmpty() )
-    res += tmpStr.toDouble() / 60;
-
-  tmpStr = list.value( 2 );
-  if ( !tmpStr.isEmpty() )
-    res += tmpStr.toDouble() / 3600;
-
-  if ( dms.startsWith( '-' ) )
-    return -res;
-  else
-    return res;
-}
 
 void QgsMapCoordsDialog::updateSourceCoordinates( const QgsPointXY &sourceCoordinates )
 {

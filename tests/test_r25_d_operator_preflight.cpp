@@ -92,24 +92,33 @@ TEST_CASE( "WorkflowSessionController wires the preflight line at both tool surf
   // — one knowledge source, no per-site re-derivation. The block spans from
   // the function definition to the NEXT function definition (the call sits
   // after showTool, so a boundary at the next showTool would exclude it).
-  const auto blockContains = [&source]( const QString &anchor, const QString &needle ) {
-    const int pos = source.indexOf( anchor );
+  const auto wiredCallCount = [&source]( const QString &anchor ) {
+    const qsizetype pos = source.indexOf( anchor );
     if ( pos < 0 )
-      return false;
+      return 0;
     QRegularExpression nextFunction( QStringLiteral(
       R"(\n[A-Za-z_][A-Za-z0-9_:<>&* \t]*WorkflowSessionController::)" ) );
-    const int end = pos + 4000;
     const auto match = nextFunction.match( source, pos + anchor.size() );
-    const int blockEnd = ( match.hasMatch() && match.capturedStart() < end )
-                           ? match.capturedStart()
-                           : std::min<qsizetype>( end, source.size() );
-    return source.mid( pos, blockEnd - pos ).contains( needle );
+    const qsizetype blockEnd = match.hasMatch() ? match.capturedStart() : source.size();
+    const QString block = source.mid( pos, blockEnd - pos );
+    static const QRegularExpression estimateCall( QStringLiteral(
+      R"(setEstimate\s*\(\s*(?:sicnu::app::)?operatorPreflightSummary\s*\()" ) );
+    int count = 0;
+    auto it = estimateCall.globalMatch( block );
+    while ( it.hasNext() )
+    {
+      it.next();
+      ++count;
+    }
+    return count;
   };
 
-  // openTool site
-  CHECK( blockContains( QStringLiteral( "QString WorkflowSessionController::openTool" ),
-                        QStringLiteral( "operatorPreflightSummary" ) ) );
-  // selectStep site
-  CHECK( blockContains( QStringLiteral( "void WorkflowSessionController::selectStep" ),
-                        QStringLiteral( "operatorPreflightSummary" ) ) );
+  const QString openAnchor = QStringLiteral( "QString WorkflowSessionController::openTool" );
+  const QString selectAnchor = QStringLiteral( "void WorkflowSessionController::selectStep" );
+  REQUIRE( source.contains( openAnchor ) );
+  REQUIRE( source.contains( selectAnchor ) );
+  // The exact panel-wiring expression must appear inside each surface; a
+  // comment or an unconnected operatorPreflightSummary mention is not enough.
+  CHECK( wiredCallCount( openAnchor ) >= 1 );
+  CHECK( wiredCallCount( selectAnchor ) >= 1 );
 }

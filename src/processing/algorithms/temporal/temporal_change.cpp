@@ -52,14 +52,15 @@ bool fitSegment( const std::vector<float> &y, const std::vector<double> &tDays,
   std::vector<double> &ata = scratch.ata;
   std::vector<double> &atb = scratch.atb;
   double design[kMaxTerms];
-  const int terms = 2 + 2 * harmonics;
+  const int harmonicsClamped = std::clamp( harmonics, 1, 3 );
+  const int terms = 2 + 2 * harmonicsClamped;
   int valid = 0;
   for ( int i = a; i < b; ++i )
   {
     const double w = weights[i];
     if ( w <= 0.0 )
       continue;
-    const int m = harmonicTrendDesignRow( tDays[i], harmonics, design );
+    const int m = harmonicTrendDesignRow( tDays[i], harmonicsClamped, design );
     for ( int r = 0; r < m; ++r )
     {
       atb[static_cast<size_t>( r )] += w * design[r] * y[i];
@@ -93,7 +94,7 @@ bool fitSegment( const std::vector<float> &y, const std::vector<double> &tDays,
     const double w = weights[i];
     if ( w <= 0.0 )
       continue;
-    const int m = harmonicTrendDesignRow( tDays[i], harmonics, design );
+    const int m = harmonicTrendDesignRow( tDays[i], harmonicsClamped, design );
     double v = 0.0;
     for ( int r = 0; r < m; ++r )
       v += coef[static_cast<size_t>( r )] * design[r];

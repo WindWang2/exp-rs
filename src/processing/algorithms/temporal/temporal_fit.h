@@ -32,7 +32,7 @@ std::vector<float> savitzkyGolay( const std::vector<float> &y, int window,
 /// Whittaker smoother: minimize Σ w_i (y_i − z_i)² + λ Σ (Δ²z)².
 /// Pentadiagonal banded solve, O(T). Weights default to 1 for finite samples
 /// and 0 for NaN (when @a w empty). λ > 0; λ → 0 interpolates the input,
-/// huge λ approaches a straight-line fit. Tolerance-grade (documented 1e-5).
+/// huge λ approaches a straight-line fit. Tolerance-grade (documented 1e-4).
 std::vector<float> whittakerSmooth( const std::vector<float> &y,
                                     const std::vector<float> &w, double lambda );
 

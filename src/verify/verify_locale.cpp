@@ -6,6 +6,7 @@
 #include <locale.h>
 #else
 #include <clocale>
+#include <mutex>
 #if defined( __APPLE__ )
 #include <xlocale.h>
 #endif
@@ -40,12 +41,19 @@ ClassicNumericLocale::~ClassicNumericLocale()
 ClassicNumericLocale::ClassicNumericLocale()
 {
     // uselocale() is per-thread POSIX locale switching: the process-global
-    // locale and other threads are untouched. The classic locale is created
-    // once per process (thread-safe static init) and never freed — it lives
-    // as long as the canonical-text contract does.
-    static locale_t sClassic = newlocale( LC_NUMERIC_MASK, "C", static_cast<locale_t>( nullptr ) );
-    if ( sClassic )
-        mPreviousLocale = uselocale( sClassic );
+    // locale and other threads are untouched. Cache a successful classic
+    // locale object process-lifetime, but do not cache a transient
+    // newlocale failure forever — resource pressure may clear before a
+    // later digest pass.
+    static std::mutex sClassicMutex;
+    static locale_t sClassic = nullptr;
+    {
+        std::lock_guard<std::mutex> lock( sClassicMutex );
+        if ( !sClassic )
+            sClassic = newlocale( LC_NUMERIC_MASK, "C", static_cast<locale_t>( nullptr ) );
+        if ( sClassic )
+            mPreviousLocale = uselocale( sClassic );
+    }
 }
 
 ClassicNumericLocale::~ClassicNumericLocale()

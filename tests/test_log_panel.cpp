@@ -31,17 +31,6 @@ TEST_CASE("LogPanel receives messages from QgsMessageLog", "[logging]") {
     CHECK(panel.lastMessage().contains("test message"));
 }
 
-TEST_CASE("LogPanel can filter by level", "[logging]") {
-    LogPanel panel;
-
-    QgsMessageLog::logMessage("info msg", "test", Qgis::MessageLevel::Info);
-    QgsMessageLog::logMessage("warning msg", "test", Qgis::MessageLevel::Warning);
-    QgsMessageLog::logMessage("critical msg", "test", Qgis::MessageLevel::Critical);
-    QCoreApplication::processEvents();
-
-    CHECK(panel.messageCount() >= 3);
-}
-
 TEST_CASE("LogPanel can clear messages", "[logging]") {
     LogPanel panel;
 

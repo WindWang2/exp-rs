@@ -145,7 +145,7 @@ DescriptorValidationReport AlgorithmDescriptorValidator::validateDescriptor( con
   }
 
   // 4. Temporal consistency
-  const bool isTemporalTask = ( tf == "temporal" || desc.id.find( "temporal" ) != std::string::npos );
+  const bool isTemporalTask = ( toLower( tf ) == "temporal" || desc.id.find( "temporal" ) != std::string::npos );
   if ( isTemporalTask )
   {
     bool hasTemporalInput = false;

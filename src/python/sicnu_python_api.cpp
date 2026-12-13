@@ -76,26 +76,24 @@ int SicnuPythonApi::layerCount() const
 
 QString SicnuPythonApi::addRasterLayer(const QString &path, const QString &name)
 {
-    Q_UNUSED(name);
     // Data/Display seam (ADR 0009/0010/0015/0043): ActiveViewHost only.
     if (!m_activeViewHost || path.isEmpty())
         return QString();
-    const auto res = m_activeViewHost->openRasterPath(path);
+    const auto res = m_activeViewHost->openRasterPath(path, name);
     if (!res)
         return QString();
-    return QFileInfo(path).baseName();
+    return name.isEmpty() ? QFileInfo(path).baseName() : name;
 }
 
 QString SicnuPythonApi::addVectorLayer(const QString &path, const QString &name)
 {
-    Q_UNUSED(name);
     // Data/Display seam (ADR 0009/0010/0015/0043): ActiveViewHost only.
     if (!m_activeViewHost || path.isEmpty())
         return QString();
-    const auto res = m_activeViewHost->openVectorPath(path);
+    const auto res = m_activeViewHost->openVectorPath(path, name);
     if (!res)
         return QString();
-    return QFileInfo(path).baseName();
+    return name.isEmpty() ? QFileInfo(path).baseName() : name;
 }
 
 bool SicnuPythonApi::removeLayer(const QString &layerName)
@@ -218,14 +216,25 @@ bool SicnuPythonApi::runAlgorithm(const QString &algorithmId, const QVariantMap 
     const QgsProcessingAlgorithm *alg = QgsApplication::processingRegistry()->algorithmById(algorithmId);
     if (!alg) return false;
 
-    std::unique_ptr<QgsProcessingAlgorithm> algo(alg->create());
-    QgsProcessingContext context;
-    context.setProject(QgsProject::instance());
-    QgsProcessingFeedback feedback;
+    try {
+        std::unique_ptr<QgsProcessingAlgorithm> algo(alg->create());
+        if (!algo)
+            return false;
+        QgsProcessingContext context;
+        context.setProject(QgsProject::instance());
+        QgsProcessingFeedback feedback;
 
-    bool ok = false;
-    algo->run(parameters, context, &feedback, &ok);
-    return ok;
+        bool ok = false;
+        algo->run(parameters, context, &feedback, &ok);
+        return ok;
+    } catch (const std::exception &) {
+        // Q_INVOKABLE is entered through the CPython C API. A C++ exception
+        // crossing those frames is undefined/terminate-prone; report ordinary
+        // algorithm failure instead.
+        return false;
+    } catch (...) {
+        return false;
+    }
 }
 
 // ---- Map Canvas (routed through ActiveViewHost, ADR 0043) ----

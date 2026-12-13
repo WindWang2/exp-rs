@@ -1,6 +1,7 @@
 // src/repair_planner/repair_sha256.cpp
 #include "repair_sha256.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace sicnu::repair {

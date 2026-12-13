@@ -7,6 +7,7 @@
 
 #include "processing/algorithms/gcp_manager.h"
 
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <cmath>
@@ -234,12 +235,22 @@ TEST_CASE("test_gcp_manager - CSV round trip preserves every field", "[gcp][d14]
         transformed.emplace_back(pt.targetX + 0.3, pt.targetY + 0.4);
     mgr.updateResiduals(transformed);
 
+    // RFC-4180 escaping is part of the format contract: an id containing a
+    // comma and embedded quotes must survive instead of exploding the row
+    // into extra columns.
+    const QString quotedId = QStringLiteral( "P,6 \"quoted\"" );
+    REQUIRE(mgr.addPoint(makePoint(quotedId, 11.0, 12.0, 13.0, 14.0)));
+
     REQUIRE(mgr.saveToCsv(path));
+    QFile rawCsv(path);
+    REQUIRE(rawCsv.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString csvText = QString::fromUtf8(rawCsv.readAll());
+    CHECK(csvText.contains(QStringLiteral("\"P,6 \"\"quoted\"\"\"")));
 
     GcpManager loaded;
     REQUIRE(loaded.loadFromCsv(path));
-    REQUIRE(loaded.size() == 5);
-    REQUIRE(loaded.activeCount() == 4);
+    REQUIRE(loaded.size() == 6);
+    REQUIRE(loaded.activeCount() == 5);
 
     const auto original = mgr.allPoints();
     const auto restored = loaded.allPoints();
@@ -253,7 +264,24 @@ TEST_CASE("test_gcp_manager - CSV round trip preserves every field", "[gcp][d14]
         REQUIRE_THAT(restored[i].residualY, WithinAbs(original[i].residualY, 1e-12));
         REQUIRE(restored[i].enabled == original[i].enabled);
     }
-    // Malformed rows are skipped instead of aborting the load.
+    // Malformed rows are skipped instead of aborting the load: a row with too
+    // few fields and a row with non-numeric coordinates must not take the one
+    // valid row down with them.
+    const QString mixedPath = dir.filePath("mixed.csv");
+    QFile mixed(mixedPath);
+    REQUIRE(mixed.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+    const QByteArray mixedBytes =
+        "id,source_x,source_y,target_x,target_y,residual_x,residual_y,residual_total,enabled\n"
+        "too-short,1,2\n"
+        "not-numeric,no,2,3,4,0,0,0,1\n"
+        "valid-row,1,2,3,4,0,0,0,1\n";
+    REQUIRE(mixed.write(mixedBytes) == mixedBytes.size());
+    mixed.close();
+    GcpManager malformed;
+    REQUIRE(malformed.loadFromCsv(mixedPath));
+    REQUIRE(malformed.size() == 1);
+    CHECK(malformed.allPoints().front().id == QStringLiteral("valid-row"));
+
     REQUIRE_FALSE(loaded.loadFromCsv(path + ".does-not-exist"));
 }
 

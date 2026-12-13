@@ -214,7 +214,7 @@ class CORE_EXPORT QgsStringStatisticalSummary
     QString mMax;
     int mMinLength;
     int mMaxLength;
-    long mSumLengths;
+    qint64 mSumLengths;
     double mMeanLength;
     QString mMinority;
     QString mMajority;

@@ -179,6 +179,37 @@ std::size_t emitUnresolvedSlotUnknowns( RuleResult &result, const RuleFacts &fac
     return unknownCount;
 }
 
+/// Human/evidence identifier for the CRS actually compared. Authids are
+/// short and canonical; WKT-only CRSs get a whitespace-normalized, bounded
+/// rendering so a mismatch never prints "( vs )" for the empty authids.
+std::string crsDisplayId( const SlotFacts &f )
+{
+    if ( !f.crsAuthid.empty() )
+        return f.crsAuthid;
+    std::string normalized;
+    normalized.reserve( f.crsWkt.size() );
+    bool pendingSpace = false;
+    for ( const char c : f.crsWkt )
+    {
+        if ( c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v' )
+        {
+            pendingSpace = !normalized.empty();
+            continue;
+        }
+        if ( pendingSpace )
+        {
+            normalized += ' ';
+            pendingSpace = false;
+        }
+        normalized += c;
+    }
+    if ( normalized.empty() )
+        return "(unnamed CRS)";
+    if ( normalized.size() > 80 )
+        normalized = normalized.substr( 0, 77 ) + "...";
+    return "wkt:" + normalized;
+}
+
 int countRole( const SlotFacts &facts, const std::string &role )
 {
     int count = 0;
@@ -268,7 +299,10 @@ RuleResult bandRoleEvaluate( const PreflightRequest &request, const RuleFacts &f
     if ( !entryReadable( facts.capability, gateDetail ) )
     {
         result.detail = gateDetail;
-        result.outcome = "pass";
+        // The entry is unreadable, so this rule never evaluated anything:
+        // "pass" would fabricate a verdict. operator_known owns the typed
+        // mirror-outage finding; the trace here says skipped, not pass.
+        result.outcome = "skipped";
         return result;
     }
     const Json::Value &roles = facts.capability.entry["band_roles"];
@@ -397,15 +431,23 @@ RuleResult pairCrsEvaluate( const PreflightRequest &request, const RuleFacts &fa
             }
             if ( equal )
                 continue;
+            // The comparison may have run on WKT because one or both authids
+            // are empty; quoting crsAuthid here printed "( vs )" — evidence
+            // must name the identifiers actually compared.
+            const std::string idA = crsDisplayId( *a.facts );
+            const std::string idB = crsDisplayId( *b.facts );
             auto f = pairFinding(
                 PreflightSeverity::Block, "observed",
-                "The pair mixes coordinate systems (" + a.facts->crsAuthid + " vs " +
-                    b.facts->crsAuthid +
+                "The pair mixes coordinate systems (" + idA + " vs " + idB +
                     "); comparing or fusing them would produce a silently wrong product.",
-                "identical CRS across the pair", a.facts->crsAuthid + " vs " + b.facts->crsAuthid,
+                "identical CRS across the pair", idA + " vs " + idB,
                 "SPF_CRS_MISMATCH" );
-            f.evidence["crs_a"] = a.facts->crsAuthid;
-            f.evidence["crs_b"] = b.facts->crsAuthid;
+            f.evidence["crs_a"] = idA;
+            f.evidence["crs_b"] = idB;
+            if ( !a.facts->crsAuthid.empty() )
+                f.evidence["crs_a_authid"] = a.facts->crsAuthid;
+            if ( !b.facts->crsAuthid.empty() )
+                f.evidence["crs_b_authid"] = b.facts->crsAuthid;
             result.findings.push_back( std::move( f ) );
         }
     }
@@ -504,7 +546,10 @@ RuleResult radiometricStateEvaluate( const PreflightRequest &request, const Rule
     if ( !entryReadable( facts.capability, gateDetail ) )
     {
         result.detail = gateDetail;
-        result.outcome = "pass";
+        // The entry is unreadable, so this rule never evaluated anything:
+        // "pass" would fabricate a verdict. operator_known owns the typed
+        // mirror-outage finding; the trace here says skipped, not pass.
+        result.outcome = "skipped";
         return result;
     }
     const Json::Value &radiometric = facts.capability.entry["radiometric"];
@@ -578,7 +623,10 @@ RuleResult modalityEvaluate( const PreflightRequest &request, const RuleFacts &f
     if ( !entryReadable( facts.capability, gateDetail ) )
     {
         result.detail = gateDetail;
-        result.outcome = "pass";
+        // The entry is unreadable, so this rule never evaluated anything:
+        // "pass" would fabricate a verdict. operator_known owns the typed
+        // mirror-outage finding; the trace here says skipped, not pass.
+        result.outcome = "skipped";
         return result;
     }
     const Json::Value &modalities = facts.capability.entry["modality"];
@@ -640,7 +688,20 @@ RuleResult qualityMaskEvaluate( const PreflightRequest &request, const RuleFacts
         const RuleFacts::Slot *slot = raster.slot;
         const SlotFacts &f = *raster.facts;
         if ( !f.hasCloudCover )
+        {
+            // SAR is cloud-immune: the fact this rule judges is meaningless
+            // there, so its absence is not an unknown. Every other modality —
+            // including an undeclared one, which cannot prove cloud
+            // irrelevance — degrades to the typed unknown module discipline
+            // requires; a missing fact is never a silent pass.
+            if ( f.modality == "sar" )
+                continue;
+            result.findings.push_back( unknownFinding( "SPF_QUALITY_UNKNOWN", "quality",
+                                                       slot->slot,
+                                                       "cloud cover undeclared" ) );
+            ++unknownCount;
             continue;
+        }
         if ( !std::isfinite( f.cloudCoverPercent ) )
         {
             // The provider claims cloud evidence the value cannot back.
@@ -684,7 +745,10 @@ RuleResult temporalEvaluate( const PreflightRequest &request, const RuleFacts &f
     if ( !entryReadable( facts.capability, gateDetail ) )
     {
         result.detail = gateDetail;
-        result.outcome = "pass";
+        // The entry is unreadable, so this rule never evaluated anything:
+        // "pass" would fabricate a verdict. operator_known owns the typed
+        // mirror-outage finding; the trace here says skipped, not pass.
+        result.outcome = "skipped";
         return result;
     }
     const Json::Value &temporal = facts.capability.entry["temporal"];
@@ -860,85 +924,142 @@ RuleResult temporalEvaluate( const PreflightRequest &request, const RuleFacts &f
 RuleResult leakageEvaluate( const PreflightRequest &request, const RuleFacts &facts )
 {
     RuleResult result;
-    const RuleFacts::Slot *training = nullptr;
-    const RuleFacts::Slot *evaluation = nullptr;
+    // F-S-preflight-01-06: slot selection is a cartesian product, not a
+    // last-write-wins scan. Training-side names cover the train* family,
+    // eval-side names the eval*/valid*/test*/holdout* families — a second
+    // training slot must never silently drop out of the check.
+    auto lowercase = []( std::string text ) {
+        for ( char &c : text )
+            if ( c >= 'A' && c <= 'Z' )
+                c = static_cast<char>( c - 'A' + 'a' );
+        return text;
+    };
+    auto startsWith = []( const std::string &text, const std::string &prefix ) {
+        return text.size() >= prefix.size() && text.compare( 0, prefix.size(), prefix ) == 0;
+    };
+    std::vector<const RuleFacts::Slot *> trainingSlots;
+    std::vector<const RuleFacts::Slot *> evalSlots;
     for ( const auto &slot : facts.slots )
     {
-        if ( slot.slot == "training" )
-            training = &slot;
-        else if ( slot.slot == "eval" || slot.slot == "validation" )
-            evaluation = &slot;
+        const std::string name = lowercase( slot.slot );
+        if ( startsWith( name, "train" ) )
+            trainingSlots.push_back( &slot );
+        else if ( startsWith( name, "eval" ) || startsWith( name, "valid" ) ||
+                  startsWith( name, "test" ) || startsWith( name, "holdout" ) )
+            evalSlots.push_back( &slot );
     }
-    if ( !training || !evaluation )
+    if ( trainingSlots.empty() || evalSlots.empty() )
     {
         result.detail = "no train/eval pair in the request";
         result.outcome = "pass";
-        return result;
-    }
-    if ( training->facts.status != FactStatus::Available ||
-         evaluation->facts.status != FactStatus::Available )
-    {
-        result.findings.push_back( unknownFinding(
-            "SPF_LEAKAGE_UNKNOWN", "ml", training->slot + " + " + evaluation->slot,
-            "cannot verify split identity without resolved facts" ) );
-        result.outcome = "insufficient_facts";
         return result;
     }
 
     auto identity = []( const RuleFacts::Slot &slot ) {
         return slot.facts.facts.assetId.empty() ? slot.assetRef : slot.facts.facts.assetId;
     };
-    const std::string trainId = identity( *training );
-    const std::string evalId = identity( *evaluation );
-    const bool sameAsset = !trainId.empty() && trainId == evalId;
-    // A leak in either direction counts: eval derived from training, or
-    // training manufactured from the eval source. The finding must say which
-    // direction actually holds — teaching surfaces quote it verbatim.
-    bool evalFromTrain = false;
-    bool trainFromEval = false;
-    if ( !sameAsset && !trainId.empty() )
-    {
-        for ( const auto &origin : evaluation->facts.facts.derivedFromAssetIds )
-            if ( origin == trainId )
-                evalFromTrain = true;
-    }
-    if ( !sameAsset && !evalId.empty() )
-    {
-        for ( const auto &origin : training->facts.facts.derivedFromAssetIds )
-            if ( origin == evalId )
-                trainFromEval = true;
-    }
-    const bool derivedReuse = evalFromTrain || trainFromEval;
-    if ( !sameAsset && !derivedReuse )
-    {
-        result.detail = "training and eval are disjoint";
-        result.outcome = "pass";
-        return result;
-    }
 
-    const std::string human = sameAsset
-                                ? "Training and eval resolve to the same asset; accuracy "
-                                  "metrics would be silently optimistic."
-                                : trainFromEval
-                                    ? "The training input was derived from the eval source; "
-                                      "accuracy metrics would be silently optimistic."
-                                    : "The eval input was derived from the training asset; "
-                                      "accuracy metrics would be silently optimistic.";
-    auto finding = makeFinding(
-        "SPF_TRAIN_EVAL_LEAKAGE", PreflightSeverity::Block, "ml",
-        training->slot + " + " + evaluation->slot, derivedReuse ? "derived" : "observed", human,
-        "disjoint training and eval sources",
-        derivedReuse ? ( trainFromEval ? std::string( "training derived from " ) + evalId
-                                       : std::string( "eval derived from " ) + trainId )
-                     : "identity " + trainId );
-    finding.affectedInputs = { training->assetRef, evaluation->assetRef };
-    finding.evidence["training"] = trainId;
-    finding.evidence["eval"] = evalId;
-    finding.evidence["relation"] =
-        sameAsset ? "identical" : ( trainFromEval ? "training_derived_from_eval"
-                                                  : "eval_derived_from_training" );
-    result.findings.push_back( std::move( finding ) );
-    result.outcome = "finding";
+    // Bounded transitive closure over the request-local derivation graph:
+    // edges are the declared derivedFromAssetIds of every resolved slot in
+    // this request. One-hop-only checking missed eval <- intermediate <-
+    // training chains; the closure walks them with hard caps so a cyclic or
+    // fabricated graph cannot unbound the scan.
+    constexpr std::size_t kMaxClosureNodes = 64;
+    auto reachesAncestor = [&]( const RuleFacts::Slot &from, const std::string &targetId ) {
+        if ( targetId.empty() )
+            return false;
+        std::vector<std::string> pending = from.facts.facts.derivedFromAssetIds;
+        std::vector<std::string> visited;
+        while ( !pending.empty() && visited.size() < kMaxClosureNodes )
+        {
+            const std::string current = pending.back();
+            pending.pop_back();
+            if ( current.empty() )
+                continue;
+            if ( current == targetId )
+                return true;
+            bool seen = false;
+            for ( const auto &v : visited )
+                if ( v == current )
+                    seen = true;
+            if ( seen )
+                continue;
+            visited.push_back( current );
+            // Expand through any request slot whose identity IS this
+            // intermediate asset — the only transitive edges preflight can
+            // verify without re-reading the provenance authority.
+            for ( const auto &slot : facts.slots )
+            {
+                if ( slot.facts.status != FactStatus::Available )
+                    continue;
+                if ( identity( slot ) == current )
+                {
+                    for ( const auto &parent : slot.facts.facts.derivedFromAssetIds )
+                        pending.push_back( parent );
+                }
+            }
+        }
+        return false;
+    };
+
+    std::size_t unknownCount = 0;
+    bool unresolvedReported = false;
+    for ( const RuleFacts::Slot *training : trainingSlots )
+    {
+        for ( const RuleFacts::Slot *evaluation : evalSlots )
+        {
+            if ( training->facts.status != FactStatus::Available ||
+                 evaluation->facts.status != FactStatus::Available )
+            {
+                if ( !unresolvedReported )
+                {
+                    result.findings.push_back( unknownFinding(
+                        "SPF_LEAKAGE_UNKNOWN", "ml", training->slot + " + " + evaluation->slot,
+                        "cannot verify split identity without resolved facts" ) );
+                    ++unknownCount;
+                    unresolvedReported = true;
+                }
+                continue;
+            }
+            const std::string trainId = identity( *training );
+            const std::string evalId = identity( *evaluation );
+            const bool sameAsset = !trainId.empty() && trainId == evalId;
+            // A leak in either direction counts: eval derived (transitively)
+            // from training, or training manufactured from the eval source.
+            const bool evalFromTrain = !sameAsset && reachesAncestor( *evaluation, trainId );
+            const bool trainFromEval = !sameAsset && !evalFromTrain &&
+                                       reachesAncestor( *training, evalId );
+            const bool derivedReuse = evalFromTrain || trainFromEval;
+            if ( !sameAsset && !derivedReuse )
+                continue;
+
+            const std::string human = sameAsset
+                                        ? "Training and eval resolve to the same asset; accuracy "
+                                          "metrics would be silently optimistic."
+                                        : trainFromEval
+                                            ? "The training input was derived from the eval source; "
+                                              "accuracy metrics would be silently optimistic."
+                                            : "The eval input was derived from the training asset; "
+                                              "accuracy metrics would be silently optimistic.";
+            auto finding = makeFinding(
+                "SPF_TRAIN_EVAL_LEAKAGE", PreflightSeverity::Block, "ml",
+                training->slot + " + " + evaluation->slot, derivedReuse ? "derived" : "observed",
+                human, "disjoint training and eval sources",
+                derivedReuse ? ( trainFromEval ? std::string( "training derived from " ) + evalId
+                                               : std::string( "eval derived from " ) + trainId )
+                             : "identity " + trainId );
+            finding.affectedInputs = { training->assetRef, evaluation->assetRef };
+            finding.evidence["training"] = trainId;
+            finding.evidence["eval"] = evalId;
+            finding.evidence["relation"] =
+                sameAsset ? "identical" : ( trainFromEval ? "training_derived_from_eval"
+                                                          : "eval_derived_from_training" );
+            result.findings.push_back( std::move( finding ) );
+        }
+    }
+    result.outcome = outcomeFor( result.findings, unknownCount );
+    if ( result.outcome == "pass" )
+        result.detail = "training and eval are disjoint";
     return result;
 }
 
@@ -951,7 +1072,10 @@ RuleResult modelCompatEvaluate( const PreflightRequest &request, const RuleFacts
     if ( !entryReadable( facts.capability, gateDetail ) )
     {
         result.detail = gateDetail;
-        result.outcome = "pass";
+        // The entry is unreadable, so this rule never evaluated anything:
+        // "pass" would fabricate a verdict. operator_known owns the typed
+        // mirror-outage finding; the trace here says skipped, not pass.
+        result.outcome = "skipped";
         return result;
     }
     const Json::Value &model = facts.capability.entry["model_compatibility"];
@@ -1099,7 +1223,9 @@ PreflightRulePtr makeModalityRule()
 
 PreflightRulePtr makeQualityMaskRule()
 {
-    return std::make_unique<Rule>( rule_id::QualityMask, 1, &qualityMaskEvaluate );
+    // Revision 2: undeclared cloud cover degrades to SPF_QUALITY_UNKNOWN
+    // instead of silently passing.
+    return std::make_unique<Rule>( rule_id::QualityMask, 2, &qualityMaskEvaluate );
 }
 
 PreflightRulePtr makeTemporalRule()
@@ -1110,7 +1236,9 @@ PreflightRulePtr makeTemporalRule()
 
 PreflightRulePtr makeLeakageRule()
 {
-    return std::make_unique<Rule>( rule_id::Leakage, 1, &leakageEvaluate );
+    // Revision 2: cartesian over every train*/eval* slot pair plus a bounded
+    // transitive derivation closure (was: literal-name pair, one hop only).
+    return std::make_unique<Rule>( rule_id::Leakage, 2, &leakageEvaluate );
 }
 
 PreflightRulePtr makeModelCompatRule()

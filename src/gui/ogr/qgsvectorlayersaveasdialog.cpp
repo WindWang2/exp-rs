@@ -317,7 +317,7 @@ QList<QPair<QLabel *, QWidget *>> QgsVectorLayerSaveAsDialog::createControls( co
 void QgsVectorLayerSaveAsDialog::accept()
 {
 #if GDAL_VERSION_NUM >= GDAL_COMPUTE_VERSION( 3, 9, 0 )
-  if ( format() == "OpenFileGDB"_L1 )
+  if ( mLayer && format() == "OpenFileGDB"_L1 )
   {
     // The OpenFileGDB driver supports 64-bit integer fields starting with GDAL 3.9,
     // if selecting the TARGET_ARCGIS_VERSION=ARCGIS_PRO_3_2_OR_LATER option
@@ -347,7 +347,7 @@ void QgsVectorLayerSaveAsDialog::accept()
       }
     }
   }
-  else if ( format() == "FileGDB"_L1 )
+  else if ( mLayer && format() == "FileGDB"_L1 )
   {
     // The FileGDB driver based on the ESRI SDK doesn't support 64-bit integers
     const QgsAttributeList attributesSelected = selectedAttributes();
@@ -445,7 +445,7 @@ void QgsVectorLayerSaveAsDialog::accept()
     }
   }
 
-  if ( mActionOnExistingFile == QgsVectorFileWriter::AppendToLayerNoNewFields )
+  if ( mLayer && mActionOnExistingFile == QgsVectorFileWriter::AppendToLayerNoNewFields )
   {
     if ( QgsVectorFileWriter::areThereNewFieldsToCreate( fileName(), layerName(), mLayer, selectedAttributes() ) )
     {
@@ -602,7 +602,7 @@ void QgsVectorLayerSaveAsDialog::mFormatComboBox_currentIndexChanged( int idx )
       }
       else
       {
-        exportAsValue = mFieldsState[fieldName].second;
+        exportAsValue = mFieldsState.value( fieldName ).second;
       }
 
       mFieldsState[fieldName] = { exportField, exportAsValue };
@@ -640,7 +640,7 @@ void QgsVectorLayerSaveAsDialog::mFormatComboBox_currentIndexChanged( int idx )
         Qt::ItemFlags flags = mLayer->providerType() != "oracle"_L1 || !fld.typeName().contains( "SDO_GEOMETRY"_L1 ) ? Qt::ItemIsEnabled : Qt::NoItemFlags;
         QTableWidgetItem *item = nullptr;
         const QString fieldName = fld.name();
-        const bool exportField = mFieldsState.contains( fieldName ) ? mFieldsState[fieldName].first : selectAllFields;
+        const bool exportField = mFieldsState.contains( fieldName ) ? mFieldsState.value( fieldName ).first : selectAllFields;
         item = new QTableWidgetItem( fieldName );
         item->setFlags( flags | Qt::ItemIsUserCheckable );
         item->setCheckState( ( exportField ) ? Qt::Checked : Qt::Unchecked );
@@ -664,9 +664,9 @@ void QgsVectorLayerSaveAsDialog::mFormatComboBox_currentIndexChanged( int idx )
           {
             item = new QTableWidgetItem( tr( "Use %1" ).arg( factory->name() ) );
             bool exportAsValue;
-            if ( mFieldsState.contains( fieldName ) && mFieldsState[fieldName].second.has_value() )
+            if ( mFieldsState.contains( fieldName ) && mFieldsState.value( fieldName ).second.has_value() )
             {
-              exportAsValue = mFieldsState[fieldName].second.value();
+              exportAsValue = mFieldsState.value( fieldName ).second.value();
             }
             else
             {

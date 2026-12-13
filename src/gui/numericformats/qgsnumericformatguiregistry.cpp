@@ -94,6 +94,11 @@ QgsNumericFormatGuiRegistry::~QgsNumericFormatGuiRegistry()
 
 void QgsNumericFormatGuiRegistry::addFormatConfigurationWidgetFactory( const QString &id, QgsNumericFormatConfigurationWidgetFactory *factory )
 {
+  QgsNumericFormatConfigurationWidgetFactory *previousFactory = mFormatConfigurationWidgetFactories.value( id );
+  if ( previousFactory == factory )
+    return;
+
+  delete previousFactory;
   mFormatConfigurationWidgetFactories.insert( id, factory );
 }
 

@@ -134,9 +134,16 @@ QString runExecutionFingerprint( const RunExecutionIdentity &identity )
 
 QString runResultFingerprint( const QStringList &artifactDigests, const QJsonObject &metrics )
 {
+    // Result identity is a property of the output SET: the recording order
+    // of the artifact list is an accident of the producer, not part of what
+    // was produced. Canonicalize the digest sequence the same way
+    // comparison's digestSet does, or two runs with identical outputs
+    // recorded in different orders hash to different "result identities".
+    QStringList canonicalDigests = artifactDigests;
+    std::sort( canonicalDigests.begin(), canonicalDigests.end() );
     QJsonObject json;
     json.insert( QStringLiteral( "artifact_digests" ),
-                 QJsonArray::fromStringList( artifactDigests ) );
+                 QJsonArray::fromStringList( canonicalDigests ) );
     json.insert( QStringLiteral( "metrics" ), metrics );
     return hashCanonical( json );
 }
@@ -780,9 +787,14 @@ Result<PromotionRecord> PromotionRecord::fromJson( const QJsonObject &json )
     record.decidedBy = json.value( QStringLiteral( "decided_by" ) ).toString();
     record.decidedAtUtc = QDateTime::fromString(
         json.value( QStringLiteral( "decided_at_utc" ) ).toString(), Qt::ISODateWithMs );
-    const QJsonObject criteria = json.value( QStringLiteral( "criteria" ) ).toObject();
-    if ( !criteria.isEmpty() )
+    // Canonicalize whenever the key holds an object — including an EMPTY
+    // one. Testing !criteria.isEmpty() dropped "{}" to the empty string on
+    // read-back, so a record whose criteria evaluated to an empty object
+    // silently lost its criteria on the first round-trip and equality
+    // (operator== compares criteriaJson) reported a phantom conflict.
+    if ( json.value( QStringLiteral( "criteria" ) ).isObject() )
     {
+        const QJsonObject criteria = json.value( QStringLiteral( "criteria" ) ).toObject();
         // CANONICAL form (Compact) — equality of stored records compares
         // this string; formatting drift must never fake a conflict.
         record.criteriaJson = QString::fromUtf8(

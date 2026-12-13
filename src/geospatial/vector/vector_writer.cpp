@@ -16,6 +16,8 @@
 #include <ogr_geometry.h>
 #include <ogr_srs_api.h>
 
+#include <cmath>
+#include <limits>
 #include <map>
 #include <utility>
 #include <cstring>
@@ -211,6 +213,13 @@ VectorWriter VectorWriter::create( const std::string &targetPath, const std::str
     layerSrs = srsClone;
   }
 
+  std::vector<const char *> layerCreationOptions;
+  if ( !options.layerCreationOptions.empty() )
+  {
+    layerCreationOptions.push_back( options.layerCreationOptions.c_str() );
+    layerCreationOptions.push_back( nullptr );
+  }
+
   // From the moment the raw dataset exists until the VectorWriter object
   // below takes ownership, EVERY failure path must close the handle AND
   // discard the staged group — fieldTypeFromName() throws between the old
@@ -219,7 +228,8 @@ VectorWriter VectorWriter::create( const std::string &targetPath, const std::str
   try
   {
     OGRLayerH layer =
-      GDALDatasetCreateLayer( handle, layerName.c_str(), layerSrs, geometryType, nullptr );
+      GDALDatasetCreateLayer( handle, layerName.c_str(), layerSrs, geometryType,
+                              layerCreationOptions.empty() ? nullptr : layerCreationOptions.data() );
     OSRDestroySpatialReference( srsClone );
     srsClone = nullptr;
     if ( !layer )
@@ -235,11 +245,24 @@ VectorWriter VectorWriter::create( const std::string &targetPath, const std::str
         OGR_Fld_SetWidth( fieldDefn, spec.width );
       if ( spec.precision > 0 )
         OGR_Fld_SetPrecision( fieldDefn, spec.precision );
-      const OGRErr error = OGR_L_CreateField( layer, fieldDefn, 1 );
+      const OGRFieldType requestedType = OGR_Fld_GetType( fieldDefn );
+      const OGRErr error = OGR_L_CreateField( layer, fieldDefn, 0 );
       OGR_Fld_Destroy( fieldDefn );
       if ( error != OGRERR_NONE )
         throw GeoError( ErrorCode::WriteFailed,
                         "VectorWriter::create: field creation failed for " + spec.name );
+      OGRFeatureDefnH layerDefn = OGR_L_GetLayerDefn( layer );
+      const int createdIndex = layerDefn ? OGR_FD_GetFieldIndex( layerDefn, spec.name.c_str() ) : -1;
+      OGRFieldDefnH createdDefn =
+        createdIndex >= 0 ? OGR_FD_GetFieldDefn( layerDefn, createdIndex ) : nullptr;
+      if ( createdDefn == nullptr || OGR_Fld_GetType( createdDefn ) != requestedType )
+      {
+        Json::Value details;
+        details["field"] = spec.name;
+        details["requested_type"] = spec.typeName;
+        throw GeoError( ErrorCode::FidelityLoss,
+                        "VectorWriter::create: driver did not preserve the requested field type", details );
+      }
     }
 
     // Batch the feature stream in one transaction: drivers with transaction
@@ -335,46 +358,122 @@ void VectorWriter::writeFeature( const Json::Value &attributes, const std::strin
         {
           OGR_F_SetFieldNull( feature, index );
         }
-        else if ( value.isInt64() )
+        else
         {
-          OGR_F_SetFieldInteger64( feature, index, value.asInt64() );
-        }
-        else if ( value.isDouble() )
-        {
-          OGR_F_SetFieldDouble( feature, index, value.asDouble() );
-        }
-        else if ( value.isString() )
-        {
-          // Date/Time/DateTime fields carry their canonical string form in
-          // JSON (the reader's lossless-enough view); parse back into the
-          // TYPED OGR field. A string that does not parse is a typed
-          // refusal — never a silently-zero date (#2120/#2121 track).
           const OGRFieldType fieldType =
             OGR_Fld_GetType( OGR_F_GetFieldDefnRef( feature, index ) );
-          if ( fieldType == OFTDate || fieldType == OFTTime || fieldType == OFTDateTime )
+          const auto conversionError = [ & ]( const char *reason ) -> void {
+            Json::Value details;
+            details["field"] = key;
+            details["reason"] = reason;
+            throw GeoError( ErrorCode::InvalidArgument,
+                            "writeFeature: attribute value does not fit the target field type", details );
+          };
+
+          if ( value.isBool() )
           {
-            OGRField parsed;
-            std::memset( &parsed, 0, sizeof( parsed ) );
-            if ( OGRParseDate( value.asString().c_str(), &parsed, 0 ) == 0 )
+            conversionError( "boolean value supplied for a typed OGR field" );
+          }
+          else if ( value.isIntegral() )
+          {
+            std::int64_t integer = 0;
+            if ( !value.isInt64() )
+              conversionError( "unsigned integer exceeds the signed 64-bit OGR range" );
+            integer = value.asInt64();
+            if ( fieldType == OFTInteger )
             {
-              Json::Value details;
-              details["field"] = key;
-              details["value_prefix"] = value.asString().substr( 0, 40 );
-              throw GeoError( ErrorCode::InvalidArgument,
-                              "writeFeature: value does not parse as a date/time", details );
+              if ( integer < std::numeric_limits<int>::min() || integer > std::numeric_limits<int>::max() )
+                conversionError( "integer overflows a 32-bit Integer field" );
+              OGR_F_SetFieldInteger( feature, index, static_cast<int>( integer ) );
             }
-            OGR_F_SetFieldRaw( feature, index, &parsed );
+            else if ( fieldType == OFTInteger64 )
+            {
+              OGR_F_SetFieldInteger64( feature, index, integer );
+            }
+            else if ( fieldType == OFTReal )
+            {
+              // Doubles represent every integer exactly only through 2^53.
+              // Refuse the silent precision loss instead of letting the OGR
+              // conversion invent nearby integer values.
+              constexpr std::int64_t maxExactlyRepresentable = 9007199254740991LL; // 2^53 - 1
+              if ( integer < -maxExactlyRepresentable || integer > maxExactlyRepresentable )
+                conversionError( "integer loses precision when stored in a Real field" );
+              OGR_F_SetFieldDouble( feature, index, static_cast<double>( integer ) );
+            }
+            else
+            {
+              conversionError( "numeric value supplied for a non-numeric field" );
+            }
+          }
+          else if ( value.isDouble() )
+          {
+            const double number = value.asDouble();
+            if ( !std::isfinite( number ) )
+              conversionError( "NaN or infinity cannot be represented in an OGR field" );
+            if ( fieldType == OFTReal )
+            {
+              OGR_F_SetFieldDouble( feature, index, number );
+            }
+            else if ( fieldType == OFTInteger || fieldType == OFTInteger64 )
+            {
+              if ( std::trunc( number ) != number )
+                conversionError( "fractional value would be truncated by an integer field" );
+              if ( fieldType == OFTInteger )
+              {
+                if ( number < static_cast<double>( std::numeric_limits<int>::min() ) ||
+                     number > static_cast<double>( std::numeric_limits<int>::max() ) )
+                  conversionError( "real value overflows a 32-bit Integer field" );
+                OGR_F_SetFieldInteger( feature, index, static_cast<int>( number ) );
+              }
+              else
+              {
+                // 2^63 is exactly representable as a double and is the
+                // exclusive upper bound; -2^63 is representable and valid.
+                if ( number < -9223372036854775808.0 || number >= 9223372036854775808.0 )
+                  conversionError( "real value overflows a 64-bit Integer field" );
+                OGR_F_SetFieldInteger64( feature, index, static_cast<std::int64_t>( number ) );
+              }
+            }
+            else
+            {
+              conversionError( "numeric value supplied for a non-numeric field" );
+            }
+          }
+          else if ( value.isString() )
+          {
+            // Date/Time/DateTime fields carry their canonical string form in
+            // JSON (the reader's lossless-enough view); parse back into the
+            // TYPED OGR field. A string that does not parse is a typed
+            // refusal — never a silently-zero date (#2120/#2121 track).
+            if ( fieldType == OFTDate || fieldType == OFTTime || fieldType == OFTDateTime )
+            {
+              OGRField parsed;
+              std::memset( &parsed, 0, sizeof( parsed ) );
+              if ( OGRParseDate( value.asString().c_str(), &parsed, 0 ) == 0 )
+              {
+                Json::Value details;
+                details["field"] = key;
+                details["value_prefix"] = value.asString().substr( 0, 40 );
+                throw GeoError( ErrorCode::InvalidArgument,
+                                "writeFeature: value does not parse as a date/time", details );
+              }
+              OGR_F_SetFieldRaw( feature, index, &parsed );
+            }
+            else if ( fieldType == OFTString )
+            {
+              OGR_F_SetFieldString( feature, index, value.asString().c_str() );
+            }
+            else
+            {
+              conversionError( "string value supplied for a typed non-string field" );
+            }
           }
           else
           {
-            OGR_F_SetFieldString( feature, index, value.asString().c_str() );
+            Json::Value details;
+            details["field"] = key;
+            throw GeoError( ErrorCode::InvalidArgument, "writeFeature: unsupported attribute value type", details );
           }
-        }
-        else
-        {
-          Json::Value details;
-          details["field"] = key;
-          throw GeoError( ErrorCode::InvalidArgument, "writeFeature: unsupported attribute value type", details );
         }
       }
     }

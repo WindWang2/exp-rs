@@ -452,6 +452,18 @@ CheckResult runRelationalCheck( const VerificationCheck &check, const Verificati
             break;
     }
 
+    if ( ( kind == RelationKind::ProductEquals || kind == RelationKind::SumEquals )
+         && !numericFinite( combination ) )
+    {
+        result.evidence.details["combination_non_finite"] = true;
+        finishResult( result, CheckStatus::Fail, failure_codes::kNumericNotFinite,
+                      titleScopedMessage( check,
+                                          leftText + " and " + rightText +
+                                              " overflow their combination, so the relation has no "
+                                              "finite truth value" ) );
+        return result;
+    }
+
     double observedSide = combination;
     double expectedSide = pin;
     switch ( kind )

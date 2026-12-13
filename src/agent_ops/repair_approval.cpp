@@ -214,9 +214,17 @@ std::string canonicalBinding(const Json::Value &tokenDoc)
 std::string approvalMac(const Json::Value &tokenDoc, const std::string &secretHex)
 {
     const std::array<unsigned char, 32> mac = hmacSha256(secretHex, canonicalBinding(tokenDoc));
-    std::string hex = hexHalf(std::vector<unsigned char>(mac.begin(), mac.end()));
-    hex.resize(16);
-    return hex;
+    return hexHalf(std::vector<unsigned char>(mac.begin(), mac.end()));
+}
+
+bool constantTimeEqual(const std::string &left, const std::string &right)
+{
+    if (left.size() != right.size())
+        return false;
+    unsigned char different = 0;
+    for (std::size_t i = 0; i < left.size(); ++i)
+        different |= static_cast<unsigned char>(left[i]) ^ static_cast<unsigned char>(right[i]);
+    return different == 0;
 }
 
 bool isHex(const std::string &text, std::size_t expectChars)
@@ -294,7 +302,7 @@ const char *validateRepairApprovalTokenShape(const Json::Value &tokenDoc)
         !tokenDoc["findings_digest"].isString() || !tokenDoc["coordinator_id"].isInt64() ||
         !tokenDoc["issued_at_ms"].isInt64() || !tokenDoc["expires_at_ms"].isInt64() ||
         !tokenDoc["nonce"].isString() || !tokenDoc["digest"].isString() ||
-        !isHex(tokenDoc["digest"].asString(), 16) || !isHex(tokenDoc["nonce"].asString(), 16))
+        !isHex(tokenDoc["digest"].asString(), 64) || !isHex(tokenDoc["nonce"].asString(), 16))
         return approval_check::kMalformed;
     const long long issued = tokenDoc["issued_at_ms"].asInt64();
     const long long expires = tokenDoc["expires_at_ms"].asInt64();
@@ -314,7 +322,7 @@ const char *verifyRepairApprovalToken(const Json::Value &tokenDoc,
     if (std::string(shape) != approval_check::kOk)
         return shape;
 
-    if (tokenDoc["digest"].asString() != approvalMac(tokenDoc, secretHex))
+    if (!constantTimeEqual(tokenDoc["digest"].asString(), approvalMac(tokenDoc, secretHex)))
         return approval_check::kTampered;
 
     if (tokenDoc["findings_digest"].asString() != findingsDigest)

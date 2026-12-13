@@ -28,6 +28,43 @@
 #include <QMouseEvent>
 
 #include <algorithm>
+#include <cstddef>
+
+namespace
+{
+
+constexpr int columnIndex( QgsGCPListModel::Column column )
+{
+  return static_cast<int>( column );
+}
+
+struct GcpColumnWidth
+{
+  QgsGCPListModel::Column column;
+  int width;
+};
+
+// Keep widths in the same order as QgsGCPListModel::Column. The static_assert
+// in the constructor makes a future column insertion fail loudly instead of
+// silently falling back to positional integer drift.
+constexpr GcpColumnWidth kGcpColumnWidths[] = {
+  { QgsGCPListModel::Column::Enabled, 36 },
+  { QgsGCPListModel::Column::ID, 32 },
+  { QgsGCPListModel::Column::SourceMapX, 90 },
+  { QgsGCPListModel::Column::SourceMapY, 90 },
+  { QgsGCPListModel::Column::SourceCol, 70 },
+  { QgsGCPListModel::Column::SourceRow, 70 },
+  { QgsGCPListModel::Column::DestMapX, 90 },
+  { QgsGCPListModel::Column::DestMapY, 90 },
+  { QgsGCPListModel::Column::DestCol, 70 },
+  { QgsGCPListModel::Column::DestRow, 70 },
+  { QgsGCPListModel::Column::ResidualDx, 72 },
+  { QgsGCPListModel::Column::ResidualDy, 72 },
+  { QgsGCPListModel::Column::TotalResidual, 72 },
+  { QgsGCPListModel::Column::PointType, 80 },
+};
+
+} // namespace
 
 QgsGCPListWidget::QgsGCPListWidget( QWidget *parent )
   : QTableView( parent )
@@ -54,13 +91,12 @@ QgsGCPListWidget::QgsGCPListWidget( QWidget *parent )
   setFont( mono );
   horizontalHeader()->setFont( QFont( QStringLiteral( "IBM Plex Sans" ), 9, QFont::DemiBold ) );
 
-  // 启用 # X源 Y源 列源 行源 X参 Y参 列参 行参 ΔX ΔY RMS 类型
-  const int widths[] = { 36, 32, 90, 90, 70, 70, 90, 90, 70, 70, 72, 72, 72, 80 };
-  for ( int c = 0; c < static_cast<int>( sizeof( widths ) / sizeof( widths[0] ) ); ++c )
-    setColumnWidth( c, widths[c] );
+  static_assert( sizeof( kGcpColumnWidths ) / sizeof( kGcpColumnWidths[0] )
+                 == static_cast<std::size_t>( QgsGCPListModel::Column::LastColumn ) );
+  for ( const GcpColumnWidth &columnWidth : kGcpColumnWidths )
+    setColumnWidth( columnIndex( columnWidth.column ), columnWidth.width );
 
-  // PointType is last data column (index 13)
-  setItemDelegateForColumn( 13, new RsGcpTypeDelegate( this ) );
+  setItemDelegateForColumn( columnIndex( QgsGCPListModel::Column::PointType ), new RsGcpTypeDelegate( this ) );
 
   connect( mModel, &QAbstractItemModel::dataChanged,
            this, &QgsGCPListWidget::onModelDataChanged );
@@ -107,14 +143,16 @@ void QgsGCPListWidget::onModelDataChanged( const QModelIndex &topLeft, const QMo
     return;
 
   const int col = topLeft.column();
-  if ( col == 0 && ( roles.isEmpty() || roles.contains( Qt::CheckStateRole ) ) )
+  if ( col == columnIndex( QgsGCPListModel::Column::Enabled )
+       && ( roles.isEmpty() || roles.contains( Qt::CheckStateRole ) ) )
   {
-    const bool enabled = mModel->data( mModel->index( row, 0 ), Qt::CheckStateRole ).toInt() == Qt::Checked;
+    const bool enabled = mModel->data( mModel->index( row, columnIndex( QgsGCPListModel::Column::Enabled ) ), Qt::CheckStateRole ).toInt() == Qt::Checked;
     emit pointEnabled( row, enabled );
   }
-  else if ( col == 13 && ( roles.isEmpty() || roles.contains( Qt::EditRole ) || roles.contains( Qt::DisplayRole ) ) )
+  else if ( col == columnIndex( QgsGCPListModel::Column::PointType )
+            && ( roles.isEmpty() || roles.contains( Qt::EditRole ) || roles.contains( Qt::DisplayRole ) ) )
   {
-    emit pointTypeChanged( row, mModel->data( mModel->index( row, 13 ), Qt::DisplayRole ).toString() );
+    emit pointTypeChanged( row, mModel->data( mModel->index( row, columnIndex( QgsGCPListModel::Column::PointType ) ), Qt::DisplayRole ).toString() );
   }
 }
 
@@ -145,7 +183,10 @@ void QgsGCPListWidget::mouseDoubleClickEvent( QMouseEvent *event )
   {
     // ID / residual cols → locate both canvases.
     const int col = idx.column();
-    if ( col == 1 || col == 10 || col == 11 || col == 12 )
+    if ( col == columnIndex( QgsGCPListModel::Column::ID )
+         || col == columnIndex( QgsGCPListModel::Column::ResidualDx )
+         || col == columnIndex( QgsGCPListModel::Column::ResidualDy )
+         || col == columnIndex( QgsGCPListModel::Column::TotalResidual ) )
     {
       emit zoomToBothRequested( idx.row() );
       return;
@@ -180,7 +221,7 @@ void QgsGCPListWidget::contextMenuEvent( QContextMenuEvent *event )
 
   const bool rowValid = row >= 0 && row < mModel->rowCount();
   const bool enabled = rowValid
-                         && mModel->data( mModel->index( row, 0 ), Qt::CheckStateRole ).toInt() == Qt::Checked;
+                         && mModel->data( mModel->index( row, columnIndex( QgsGCPListModel::Column::Enabled ) ), Qt::CheckStateRole ).toInt() == Qt::Checked;
   auto *toggle = menu.addAction( rowValid && enabled ? tr( "Disable" ) : tr( "Enable" ) );
   auto *editSrc = menu.addAction( tr( "Edit Source Coordinates..." ) );
   auto *editDst = menu.addAction( tr( "Edit Target Coordinates..." ) );
@@ -202,19 +243,19 @@ void QgsGCPListWidget::contextMenuEvent( QContextMenuEvent *event )
     emit zoomToBothRequested( row );
   else if ( chosen == toggle && rowValid )
   {
-    mModel->setData( mModel->index( row, 0 ),
+    mModel->setData( mModel->index( row, columnIndex( QgsGCPListModel::Column::Enabled ) ),
                      enabled ? Qt::Unchecked : Qt::Checked,
                      Qt::CheckStateRole );
   }
   else if ( chosen == editSrc )
   {
-    const QModelIndex editIdx = mModel->index( row, 2 ); // SourceMapX
+    const QModelIndex editIdx = mModel->index( row, columnIndex( QgsGCPListModel::Column::SourceMapX ) );
     setCurrentIndex( editIdx );
     edit( editIdx );
   }
   else if ( chosen == editDst )
   {
-    const QModelIndex editIdx = mModel->index( row, 6 ); // DestMapX
+    const QModelIndex editIdx = mModel->index( row, columnIndex( QgsGCPListModel::Column::DestMapX ) );
     setCurrentIndex( editIdx );
     edit( editIdx );
   }

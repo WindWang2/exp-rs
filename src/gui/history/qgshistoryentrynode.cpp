@@ -15,6 +15,8 @@
  ***************************************************************************/
 #include "qgshistoryentrynode.h"
 
+#include <algorithm>
+
 //
 // QgsHistoryEntryNode
 //
@@ -78,6 +80,7 @@ void QgsHistoryEntryGroup::insertChild( int index, QgsHistoryEntryNode *child )
   Q_ASSERT( !child->mParent );
   child->mParent = this;
 
+  index = std::clamp( index, 0, static_cast<int>( mChildren.size() ) );
   mChildren.insert( mChildren.begin() + index, std::unique_ptr<QgsHistoryEntryNode>( child ) );
 }
 

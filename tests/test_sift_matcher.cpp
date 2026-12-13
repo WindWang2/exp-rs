@@ -4,7 +4,7 @@
 #include <QTemporaryDir>
 
 #include <cmath>
-#include <cstdlib>
+#include <random>
 #include <vector>
 
 #include <gdal_priv.h>
@@ -29,7 +29,12 @@ QString makeRandomRaster( const QString &dir, const QString &name, int w, int h,
   double gt[6] = { 0.0, 1.0, 0.0, double( h ), 0.0, -1.0 };
   ds->SetGeoTransform( gt );
 
-  std::srand( static_cast<unsigned>( seed ) );
+  // Fixture noise must be local and deterministic: std::rand()/std::srand()
+  // are process-global and make this fixture depend on unrelated tests or
+  // library calls in the same binary. Keep the exact [-30,+29] distribution
+  // of the old `rand() % 60 - 30` noise term.
+  std::mt19937 rng( static_cast<std::mt19937::result_type>( seed ) );
+  std::uniform_int_distribution<int> noise( -30, 29 );
   std::vector<uint8_t> row( w );
   for ( int y = 0; y < h; ++y )
   {
@@ -40,7 +45,7 @@ QString makeRandomRaster( const QString &dir, const QString &name, int w, int h,
       v += 40.0 * std::sin( 0.05 * x + 0.07 * y );
       v += 30.0 * std::sin( 0.13 * x - 0.11 * y );
       v += 20.0 * std::cos( 0.31 * x + 0.27 * y );
-      v += ( std::rand() % 60 ) - 30;
+      v += noise( rng );
       row[x] = uint8_t( std::clamp( int( v ), 0, 255 ) );
     }
     ds->GetRasterBand( 1 )->RasterIO(

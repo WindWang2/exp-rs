@@ -1,5 +1,6 @@
 #include "rs_operator_registry.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace sicnu::operators {
@@ -84,6 +85,7 @@ std::vector<std::string> RSOperatorRegistry::operatorNames() const {
     for (const auto& pair : m_factories) {
         names.push_back(pair.first);
     }
+    std::sort(names.begin(), names.end());
     return names;
 }
 
@@ -103,6 +105,8 @@ Json::Value RSOperatorRegistry::listSchemas() const
             factories.emplace_back(pair.first, pair.second);
         }
     }
+    std::sort(factories.begin(), factories.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
     Json::Value array(Json::arrayValue);
     for (const auto& pair : factories) {
         auto op = pair.second();

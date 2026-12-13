@@ -55,9 +55,6 @@ class QgsCopcProvider : public QgsPointCloudDataProvider
 
   private:
     QgsPointCloudIndex mIndex;
-
-    QgsRectangle mExtent;
-    QgsCoordinateReferenceSystem mCrs;
 };
 
 class QgsCopcProviderMetadata : public QgsProviderMetadata

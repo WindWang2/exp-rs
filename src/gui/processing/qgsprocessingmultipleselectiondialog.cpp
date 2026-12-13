@@ -630,7 +630,11 @@ void QgsProcessingMultipleInputPanelWidget::dropEvent( QDropEvent *event )
 
 void QgsProcessingMultipleInputPanelWidget::populateFromProject( QgsProject *project )
 {
-  connect( project, &QgsProject::layerRemoved, this, [&]( const QString &layerId ) {
+  if ( !project )
+    return;
+
+  QObject::disconnect( mLayerRemovedConnection );
+  mLayerRemovedConnection = connect( project, &QgsProject::layerRemoved, this, [&]( const QString &layerId ) {
     for ( int i = 0; i < mModel->rowCount(); ++i )
     {
       const QStandardItem *item = mModel->item( i );

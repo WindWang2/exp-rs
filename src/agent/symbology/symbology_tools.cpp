@@ -115,6 +115,13 @@ Json::Value rendererSummary( QgsMapLayer *layer )
   return summary;
 }
 
+bool isKnownRampName( const QString &rampName )
+{
+  const QString lower = rampName.toLower();
+  return lower == QLatin1String( "spectral" ) || lower == QLatin1String( "heat" ) ||
+         lower == QLatin1String( "blue" ) || lower == QLatin1String( "sequential" );
+}
+
 std::pair<QColor, QColor> rampPair( const QString &rampName )
 {
   static const std::map<QString, std::pair<QColor, QColor>> kRamps = {
@@ -275,6 +282,10 @@ class ApplyCategoricalTool final : public SpatialTool
       const QString rampName = input.isMember( "palette" ) && input["palette"].isString()
                                  ? QString::fromStdString( input["palette"].asString() )
                                  : QStringLiteral( "spectral" );
+      if ( !isKnownRampName( rampName ) )
+        return SpatialToolResult::failure( "unknown palette '" + rampName.toStdString() +
+                                             "' (spectral|heat|blue|sequential)",
+                                           "INVALID_PARAMETER", "validation" );
       int maxCategories = kMaxCategories;
       if ( input.isMember( "max_categories" ) && input["max_categories"].isInt() )
         maxCategories = std::clamp( input["max_categories"].asInt(), 2, kMaxCategories );
@@ -359,6 +370,7 @@ class ApplyCategoricalTool final : public SpatialTool
 
       Json::Value out( Json::objectValue );
       out["applied"] = true;
+      out["palette"] = rampName.toLower().toStdString();
       out["categories"] = static_cast<Json::Int>( categories.size() );
       out["truncated"] = values.size() >= static_cast<size_t>( maxCategories );
       out["renderer"] = rendererSummary( vector );
@@ -441,6 +453,10 @@ class ApplyGraduatedTool final : public SpatialTool
       const QString rampName = input.isMember( "palette" ) && input["palette"].isString()
                                  ? QString::fromStdString( input["palette"].asString() )
                                  : QStringLiteral( "spectral" );
+      if ( !isKnownRampName( rampName ) )
+        return SpatialToolResult::failure( "unknown palette '" + rampName.toStdString() +
+                                             "' (spectral|heat|blue|sequential)",
+                                           "INVALID_PARAMETER", "validation" );
 
       // Bounded min/max scan.
       double minValue = std::numeric_limits<double>::infinity();
@@ -487,7 +503,8 @@ class ApplyGraduatedTool final : public SpatialTool
           return refuseNonSpatial( vector, "Graduated symbology" );
         }
         symbol->setColor( ramp->color( static_cast<double>( i ) / ( classCount - 1 ) ) );
-        ranges.append( QgsRendererRange( lower, upper, symbol, QString::number( i + 1 ) ) );
+        ranges.append( QgsRendererRange( lower, upper, symbol,
+                                         QStringLiteral( "%1–%2" ).arg( lower ).arg( upper ) ) );
       }
       delete ramp;
       auto *renderer = new QgsGraduatedSymbolRenderer( field, ranges );
@@ -525,6 +542,7 @@ class ApplyGraduatedTool final : public SpatialTool
 
       Json::Value out( Json::objectValue );
       out["applied"] = true;
+      out["palette"] = rampName.toLower().toStdString();
       out["classes"] = classCount;
       Json::Value range( Json::objectValue );
       range["min"] = minValue;
@@ -615,7 +633,7 @@ class ApplyRasterRampTool final : public SpatialTool
       double maxValue = input.isMember( "max" ) && input["max"].isNumeric() ? input["max"].asDouble()
                                                                             : 0.0;
       const bool explicitRange = input.isMember( "min" ) && input.isMember( "max" );
-      if ( input.isMember( "min" ) && !input.isMember( "max" ) )
+      if ( input.isMember( "min" ) != input.isMember( "max" ) )
         return SpatialToolResult::failure( "min and max must be provided together",
                                            "INVALID_PARAMETER", "validation" );
       if ( !explicitRange )
@@ -642,6 +660,10 @@ class ApplyRasterRampTool final : public SpatialTool
       const QString rampName = input.isMember( "palette" ) && input["palette"].isString()
                                  ? QString::fromStdString( input["palette"].asString() )
                                  : QStringLiteral( "heat" );
+      if ( !isKnownRampName( rampName ) )
+        return SpatialToolResult::failure( "unknown palette '" + rampName.toStdString() +
+                                             "' (spectral|heat|blue|sequential)",
+                                           "INVALID_PARAMETER", "validation" );
       QgsColorRamp *ramp = makeRamp( rampName );
       const int rampStops = ramp->count();
       auto *colorRampShader = new QgsColorRampShader( minValue, maxValue, ramp );
@@ -690,6 +712,7 @@ class ApplyRasterRampTool final : public SpatialTool
 
       Json::Value out( Json::objectValue );
       out["applied"] = true;
+      out["palette"] = rampName.toLower().toStdString();
       out["band"] = band;
       Json::Value range( Json::objectValue );
       range["min"] = minValue;

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <set>
@@ -252,18 +253,18 @@ Json::Value RsZonalStatsOperator::run( const Json::Value &params, RSOperatorCont
     size_t medianBudgetLeft = kMedianValueBudget;
     std::uint64_t windowsTouched = 0;
     std::vector<float> mask, valueWindow;
-    const int windowsX = ( width + kWindowDim - 1 ) / kWindowDim;
-    const int windowsY = ( height + kWindowDim - 1 ) / kWindowDim;
-    const int totalWindows = windowsX * windowsY;
-    int windowIndex = 0;
-    for ( int wy = 0; wy < windowsY; ++wy )
+    const std::int64_t windowsX = ( static_cast<std::int64_t>( width ) + kWindowDim - 1 ) / kWindowDim;
+    const std::int64_t windowsY = ( static_cast<std::int64_t>( height ) + kWindowDim - 1 ) / kWindowDim;
+    const std::int64_t totalWindows = windowsX * windowsY;
+    std::int64_t windowIndex = 0;
+    for ( std::int64_t wy = 0; wy < windowsY; ++wy )
     {
-        for ( int wx = 0; wx < windowsX; ++wx )
+        for ( std::int64_t wx = 0; wx < windowsX; ++wx )
         {
             context.throwIfCancelled();
             ++windowIndex;
-            const int xOff = wx * kWindowDim;
-            const int yOff = wy * kWindowDim;
+            const int xOff = static_cast<int>( wx * kWindowDim );
+            const int yOff = static_cast<int>( wy * kWindowDim );
             const int winW = std::min( kWindowDim, width - xOff );
             const int winH = std::min( kWindowDim, height - yOff );
             const size_t winN = static_cast<size_t>( winW ) * winH;

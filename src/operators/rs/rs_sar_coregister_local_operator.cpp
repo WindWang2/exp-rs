@@ -22,6 +22,7 @@
 #include <gdal.h>
 
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -182,9 +183,9 @@ Json::Value RsSarCoregisterLocalOperator::run( const Json::Value &params,
     const int width = master.width();
     const int height = master.height();
     const uint64_t wh = static_cast<uint64_t>( width ) * height;
-    // Three complex planes materialize (master + slave for the NCC, the
-    // warp destination): 3 × 16 B/px — the honest plane budget.
-    const uint64_t planeBytes = 48ULL * wh;
+    // Three complex<float> planes materialize (master + slave for the NCC,
+    // the warp destination): 3 × 8 B/px — the honest plane budget.
+    const uint64_t planeBytes = sizeof(std::complex<float>) * 3ULL * wh;
     if ( planeBytes > kPlaneBudgetBytes )
         throw RSOperatorError(
             ErrorCode::InvalidInputData,

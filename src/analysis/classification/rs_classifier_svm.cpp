@@ -84,31 +84,45 @@ bool RsClassifierSvm::fit( const cv::Mat &X, const cv::Mat &y )
       binary.at<int>( i, 0 ) = ( y.at<int>( i, 0 ) == positive ) ? 1 : -1;
 
     cv::Ptr<cv::ml::SVM> ovr = createRbfSvm();
-    if ( !ovr->train( X, cv::ml::ROW_SAMPLE, binary ) )
+    try
     {
+      if ( !ovr->train( X, cv::ml::ROW_SAMPLE, binary ) )
+      {
+        mOvrModels.clear();
+        mOvrSigns.clear();
+        return false;
+      }
+
+      // Sign calibration: evaluate RAW_OUTPUT on training positives; the sign
+      // that makes the majority positive-decision > 0 is stored.
+      cv::Mat raw;
+      ovr->predict( X, raw, cv::ml::StatModel::RAW_OUTPUT );
+      int positives = 0;
+      int seen = 0;
+      for ( int i = 0; i < y.rows; ++i )
+      {
+        if ( binary.at<int>( i, 0 ) == 1 )
+        {
+          ++seen;
+          if ( raw.at<float>( i, 0 ) > 0.0f )
+            ++positives;
+        }
+      }
+      const int sign = ( positives * 2 >= seen ) ? 1 : -1;
+      mOvrModels.append( ovr );
+      mOvrSigns.append( sign );
+    }
+    catch ( const cv::Exception &e )
+    {
+      // fit() is a typed bool contract: a cv::Exception escaping the OvR
+      // loop would skip every error path upstream (decisionScores already
+      // catches the same way). Drop the partial ensemble — a fit that
+      // failed must not leave a subset of the OvR models behind.
+      qWarning() << "SvmBackend::fit — OvR OpenCV error:" << e.what();
       mOvrModels.clear();
       mOvrSigns.clear();
       return false;
     }
-
-    // Sign calibration: evaluate RAW_OUTPUT on training positives; the sign
-    // that makes the majority positive-decision > 0 is stored.
-    cv::Mat raw;
-    ovr->predict( X, raw, cv::ml::StatModel::RAW_OUTPUT );
-    int positives = 0;
-    int seen = 0;
-    for ( int i = 0; i < y.rows; ++i )
-    {
-      if ( binary.at<int>( i, 0 ) == 1 )
-      {
-        ++seen;
-        if ( raw.at<float>( i, 0 ) > 0.0f )
-          ++positives;
-      }
-    }
-    const int sign = ( positives * 2 >= seen ) ? 1 : -1;
-    mOvrModels.append( ovr );
-    mOvrSigns.append( sign );
   }
   return true;
 }

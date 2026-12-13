@@ -7,16 +7,23 @@
 
 #include <algorithm>
 
+#include <QString>
+
 namespace sicnu::agent::harness::explain {
 
 namespace {
 
 std::string clampZh( const std::string &text, Json::Value &truncatedKeys, const char *key )
 {
-  if ( static_cast<int>( text.size() ) <= ExplainLimits::kMaxTextChars )
+  // kMaxTextChars is a CHARACTER budget (workflow_explain.h: "counted"):
+  // zh-CN text is three bytes per character in UTF-8, so byte-counting
+  // clamped ~85 characters in and substr() could cut inside a multi-byte
+  // sequence, emitting invalid UTF-8. Truncate as Unicode characters.
+  const QString qtext = QString::fromStdString( text );
+  if ( qtext.size() <= ExplainLimits::kMaxTextChars )
     return text;
   truncatedKeys.append( key );
-  return text.substr( 0, ExplainLimits::kMaxTextChars );
+  return qtext.left( ExplainLimits::kMaxTextChars ).toStdString();
 }
 
 /// Cause ordering: run failures first, then errors, then warnings-as-causes
@@ -130,10 +137,10 @@ Json::Value explainDecisionChain( const ExplainRequest &request )
     //    (the analysis already echoes the consumed facts there).
     for ( const IrIssue &issue : request.analysis->issues )
     {
-      if ( issue.severity != "error" && issue.severity != "warning" )
+      // Only errors become causes: warnings are advisory and never explain
+      // outcomes (a single filter — the severity vocabulary is error/warning).
+      if ( issue.severity != "error" )
         continue;
-      if ( issue.severity == "warning" )
-        continue; // warnings are advisory; errors and refusals explain outcomes
       Json::Value cause( Json::objectValue );
       cause["kind"] = "check_failed";
       cause["code"] = issue.code;
@@ -225,8 +232,17 @@ Json::Value explainDecisionChain( const ExplainRequest &request )
   // Summary: one zh-CN line, honest about what dominates.
   std::string summary;
   if ( !request.runErrorCode.empty() )
-    summary = "运行失败：" + zhTemplateForCode( request.runErrorCode ) +
-              "。以下按因果顺序列出导致该结果的事实、契约与决策。";
+  {
+    // Codes without a zh template must not collapse into "运行失败：。" —
+    // the cause entries fall back to the code itself, and so does the summary.
+    const std::string zh = zhTemplateForCode( request.runErrorCode );
+    if ( zh.empty() )
+      summary = "运行失败（" + request.runErrorCode +
+                "）：以下按因果顺序列出导致该结果的事实、契约与决策。";
+    else
+      summary = "运行失败：" + zh +
+                "。以下按因果顺序列出导致该结果的事实、契约与决策。";
+  }
   else if ( request.analysis && request.analysis->blocked() )
     summary = "编译被阻断：存在无法自动修复的契约冲突，请先处理下方错误项。";
   else if ( request.analysis && request.analysis->verdict == "fixable" )
@@ -240,11 +256,24 @@ Json::Value explainDecisionChain( const ExplainRequest &request )
   // declared bound, measured and reported, and callers can page causes).
   // Measured over the ONE canonical serializer (#1387) so the byte count is
   // the document's canonical size, compiler-independent.
-  const int serializedBytes =
-    static_cast<int>( sicnu::data::canonicalizeJsonRfc8785( out ).size() );
+  // The accounting fields are part of the measured document: measuring
+  // before writing serialized_bytes/over_budget under-reported every
+  // document by those fields' bytes and could miss the crossing entirely.
+  // The digit count settles within a few passes, and once over_budget is
+  // written the document can only grow — the loop cannot oscillate.
+  int serializedBytes = 0;
+  for ( int pass = 0; pass < 5; ++pass )
+  {
+    out["serialized_bytes"] = serializedBytes;
+    const int measured =
+      static_cast<int>( sicnu::data::canonicalizeJsonRfc8785( out ).size() );
+    if ( measured == serializedBytes )
+      break;
+    serializedBytes = measured;
+    if ( measured > ExplainLimits::kMaxTextBytes )
+      out["over_budget"] = true;
+  }
   out["serialized_bytes"] = serializedBytes;
-  if ( serializedBytes > ExplainLimits::kMaxTextBytes )
-    out["over_budget"] = true;
   return out;
 }
 

@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "verify/projections.h"
@@ -112,26 +113,59 @@ TEST_CASE( "renderAgent exposes the blocking list and suggested actions",
 TEST_CASE( "suggestedAction is total over the closed vocabulary and conservative beyond",
            "[verify][render][F]" )
 {
-    // Every declared code maps to a non-empty, code-class-consistent action.
+    // The vocabulary is append-only (verify_error_codes.h): a code added there
+    // must be added here too. The enumeration below is the FULL closed
+    // vocabulary — 13 hard-failure codes plus 7 indeterminate causes — so a
+    // mapping that degenerates into the escalation fallback, or a missing
+    // capability refinement, turns this case red.
+    //
+    // Capability-restoration refinements carry exact per-code actions.
+    const std::vector<std::pair<std::string, std::string>> capabilityActions = {
+        { kCodeProviderMissing, "attach_provider_then_reverify" },
+        { kCodeArtifactUnreadable, "restore_artifact_access_then_reverify" },
+        { kCodeArtifactMissing, "produce_missing_output_then_reverify" },
+        { kCodeMetricMissing, "record_metric_then_reverify" },
+        { kCodeMetricNotFinite, "recompute_nonfinite_observation_then_reverify" },
+        { kCodeProvenanceMissing, "repair_provenance_document_then_reverify" },
+        { kCodeDigestUnavailable, "recompute_digest_then_reverify" },
+        { kCodeEmptyInput, "supply_nonempty_input_then_reverify" },
+    };
+    for ( const std::pair<std::string, std::string> &pin : capabilityActions )
+    {
+        UNSCOPED_INFO( "capability code: " << pin.first );
+        REQUIRE( isVerifierCode( pin.first ) );
+        REQUIRE( suggestedAction( pin.first ) == pin.second );
+    }
+
+    // Every other declared hard-failure code is a genuine repair action —
+    // never the escalation fallback reserved for unknown codes.
     for ( const std::string &code :
-          { std::string( kCodeInvalidSpec ),       std::string( kCodeStateViolated ),
-            std::string( kCodeArtifactMissing ),   std::string( kCodeArtifactTooSmall ),
+          { std::string( kCodeInvalidSpec ),       std::string( kCodeDuplicateCheckId ),
+            std::string( kCodeStateViolated ),     std::string( kCodeArtifactTooSmall ),
             std::string( kCodeTypeMismatch ),      std::string( kCodeGridMismatch ),
             std::string( kCodeSchemaMismatch ),    std::string( kCodeMetricOutOfRange ),
             std::string( kCodeRelationViolated ),  std::string( kCodeProvenanceIncomplete ),
-            std::string( kCodeDigestMismatch ),    std::string( kCodeCrossOutputInconsistent ),
-            std::string( kCodeProviderMissing ),   std::string( kCodeArtifactUnreadable ),
+            std::string( kCodeDigestMismatch ),    std::string( kCodeCrossOutputInconsistent ) } )
+    {
+        UNSCOPED_INFO( "failure code: " << code );
+        REQUIRE( isVerifierCode( code ) );
+        REQUIRE_FALSE( isIndeterminateCode( code ) );
+        REQUIRE( suggestedAction( code ) == "repair_output_then_reverify" );
+    }
+
+    // Indeterminate causes never degrade into a bare retry or an escalation:
+    // every one of them is capability-pinned above.
+    for ( const std::string &code :
+          { std::string( kCodeProviderMissing ),   std::string( kCodeArtifactUnreadable ),
             std::string( kCodeMetricMissing ),     std::string( kCodeMetricNotFinite ),
             std::string( kCodeProvenanceMissing ), std::string( kCodeDigestUnavailable ),
             std::string( kCodeEmptyInput ) } )
     {
-        const std::string action = suggestedAction( code );
-        REQUIRE_FALSE( action.empty() );
-        if ( isIndeterminateCode( code ) )
-            REQUIRE( action.find( "reverify" ) != std::string::npos );
+        UNSCOPED_INFO( "indeterminate code: " << code );
+        REQUIRE( isIndeterminateCode( code ) );
+        REQUIRE( suggestedAction( code ).find( "reverify" ) != std::string::npos );
     }
-    // A violated contract is never advised into a mere retry.
-    REQUIRE( suggestedAction( kCodeArtifactMissing ) == "produce_missing_output_then_reverify" );
+
     // Unknown and empty codes escalate — never a routine repair suggestion.
     REQUIRE( suggestedAction( "" ) == "escalate_unverifiable" );
     REQUIRE( suggestedAction( "verify:e_from_the_future" ) == "escalate_unverifiable" );

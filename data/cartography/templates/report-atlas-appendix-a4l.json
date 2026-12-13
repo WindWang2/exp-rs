@@ -91,12 +91,12 @@
    "component": "chart/sparkline"
   },
   {
-   "role": "provenance.block",
+   "role": "source.provenance",
    "accepts": "source_notes",
    "rect_mm": [
     12,
     184,
-    273,
+    170,
     10
    ],
    "content": {
@@ -131,7 +131,7 @@
    }
   },
   {
-   "role": "north.primary",
+   "role": "north_arrow.primary",
    "accepts": "north_arrows",
    "rect_mm": [
     122,

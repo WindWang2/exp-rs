@@ -128,6 +128,16 @@ void QgsGraduatedHistogramWidget::mouseRelease( double value )
     //into the middle of a different range. Doing so causes overlap
     //of the ranges
 
+    //findClosestRange() leaves closestRangeIndex at 0 untouched when the
+    //renderer has fewer than two ranges (its loop never runs); the +1
+    //indexing below relies on the pixel distance guard to exclude that
+    //case, so validate the upper bound explicitly instead.
+    if ( closestRangeIndex < 0 || closestRangeIndex + 1 >= mRenderer->ranges().size() )
+    {
+      refresh();
+      return;
+    }
+
     //new value needs to be within range covered by closestRangeIndex or
     //closestRangeIndex + 1
     if ( value <= mRenderer->ranges().at( closestRangeIndex ).lowerValue() || value >= mRenderer->ranges().at( closestRangeIndex + 1 ).upperValue() )

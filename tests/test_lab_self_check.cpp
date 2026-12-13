@@ -16,12 +16,14 @@
 
 #include "data/offline_mode.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QThread>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -107,7 +109,17 @@ TEST_CASE( "self-check is deterministic (no wall clock in the document)",
     options.packRoot = sourceRoot();
     bool ok = false;
     const Json::Value first = runLabSelfCheck( options, &ok );
+    // Cross at least one wall-clock second before the second run. If a
+    // seconds-resolution timestamp is ever added to the document, byte
+    // equality now fails instead of accidentally passing inside one second.
+    const qint64 secondBefore = QDateTime::currentSecsSinceEpoch();
+    while ( QDateTime::currentSecsSinceEpoch() == secondBefore )
+        QThread::msleep( 5 );
     const Json::Value second = runLabSelfCheck( options, &ok );
+    REQUIRE( first.isMember( "checks" ) );
+    REQUIRE( first["checks"].isArray() );
+    REQUIRE( first["checks"].size() > 0 );
+    REQUIRE( first.isMember( "overall" ) );
     REQUIRE( documentToString( first ) == documentToString( second ) );
 }
 
@@ -146,8 +158,6 @@ TEST_CASE( "self-check flips to failed when a committed fixture is corrupted",
 
     // The full corpus must be present in the shadow for honest verification:
     // copy the remaining committed fixtures untouched.
-    QDir( sourceRoot() + "/tests/fixtures/lab" )
-      .entryList( QStringList() << "*.tif" << "*.json", QDir::Files );
     for ( const QFileInfo &entry :
           QDir( sourceRoot() + "/tests/fixtures/lab" )
             .entryInfoList( QStringList() << "*.tif" << "*.json", QDir::Files ) )
@@ -187,10 +197,17 @@ TEST_CASE( "self-check offline gate check mirrors the process gate",
     options.rulesDir = sourceRoot() + "/data/labs/grading";
 #endif
 
+    const bool wasEnabled = sicnu::data::offline::enabled();
+    struct OfflineRestore
+    {
+        bool old;
+        ~OfflineRestore() { sicnu::data::offline::setEnabled( old ); }
+    } restore{ wasEnabled };
     sicnu::data::offline::setEnabled( true );
+    REQUIRE( sicnu::data::offline::isRemoteTarget( QStringLiteral( "/vsicurl/https://example.invalid/a.tif" ) ) );
+    REQUIRE( !sicnu::data::offline::refusalMessage( QStringLiteral( "/vsicurl/https://example.invalid/a.tif" ) ).isEmpty() );
     bool ok = false;
     const Json::Value document = runLabSelfCheck( options, &ok );
-    sicnu::data::offline::setEnabled( false );
 
     bool sawGate = false;
     for ( const auto &check : document["checks"] )

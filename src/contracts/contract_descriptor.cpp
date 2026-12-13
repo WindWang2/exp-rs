@@ -50,8 +50,12 @@ bool parseParam( const std::string &key, const Json::Value &p,
     if ( p.isMember( "minimum" ) || p.isMember( "maximum" ) )
     {
         out.hasRange = true;
-        out.minimum = p.get( "minimum", 0.0 ).asDouble();
-        out.maximum = p.get( "maximum", 0.0 ).asDouble();
+        out.hasMinimum = p.isMember( "minimum" );
+        out.hasMaximum = p.isMember( "maximum" );
+        if ( out.hasMinimum )
+            out.minimum = p["minimum"].asDouble();
+        if ( out.hasMaximum )
+            out.maximum = p["maximum"].asDouble();
     }
     return true;
 }
@@ -85,8 +89,10 @@ Json::Value paramToJson( const ContractParam &p )
     }
     if ( p.hasRange )
     {
-        o["minimum"] = p.minimum;
-        o["maximum"] = p.maximum;
+        if ( p.hasMinimum )
+            o["minimum"] = p.minimum;
+        if ( p.hasMaximum )
+            o["maximum"] = p.maximum;
     }
     return o;
 }
@@ -110,8 +116,12 @@ void paramFromJson( const Json::Value &p, ContractParam &out )
     if ( p.isMember( "minimum" ) || p.isMember( "maximum" ) )
     {
         out.hasRange = true;
-        out.minimum = p.get( "minimum", 0.0 ).asDouble();
-        out.maximum = p.get( "maximum", 0.0 ).asDouble();
+        out.hasMinimum = p.isMember( "minimum" );
+        out.hasMaximum = p.isMember( "maximum" );
+        if ( out.hasMinimum )
+            out.minimum = p["minimum"].asDouble();
+        if ( out.hasMaximum )
+            out.maximum = p["maximum"].asDouble();
     }
 }
 

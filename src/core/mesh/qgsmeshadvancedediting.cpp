@@ -110,7 +110,7 @@ void QgsMeshEditRefineFaces::createNewVerticesAndRefinedFaces( QgsMeshEditor *me
   int startingGlobalFaceIndex = mesh.faceCount();
 
   auto canBeRefined = [&]( int fi ) -> bool {
-    if ( fi < 0 || fi > mesh.faceCount() )
+    if ( fi < 0 || fi >= mesh.faceCount() )
       return false;
     int fs = mesh.face( fi ).size();
     return fs == 3 || fs == 4;
@@ -119,6 +119,12 @@ void QgsMeshEditRefineFaces::createNewVerticesAndRefinedFaces( QgsMeshEditor *me
   for ( const int faceIndex : std::as_const( mInputFaces ) )
   {
     FaceRefinement refinement;
+
+    if ( faceIndex < 0 || faceIndex >= mesh.faceCount() )
+    {
+      facesToRefine.remove( faceIndex );
+      continue;
+    }
 
     const QgsMeshFace &face = mesh.face( faceIndex );
     int faceSize = face.size();
@@ -590,13 +596,14 @@ bool QgsMeshEditRefineFaces::createNewBorderFaces( QgsMeshEditor *meshEditor, co
         mFacesNeighborhoodToAdd[newFaceChangesIndex][newFacePositionInFace] = otherNewFaceIndex;
       }
 
-      // ... and look for vertexToFace
-      for ( int positionInFace = 0; positionInFace < faceSize; ++positionInFace )
-      {
-        int vertexIndex = face.at( positionInFace );
-        if ( topology.firstFaceLinked( vertexIndex ) == faceIndex )
-          mVerticesToFaceChanges.append( { vertexIndex, faceIndex, borderFace.edgeFace.at( positionInFace ) } );
-      }
+    }
+
+    // ... and look for vertexToFace
+    for ( int positionInFace = 0; positionInFace < faceSize; ++positionInFace )
+    {
+      int vertexIndex = face.at( positionInFace );
+      if ( topology.firstFaceLinked( vertexIndex ) == faceIndex )
+        mVerticesToFaceChanges.append( { vertexIndex, faceIndex, borderFace.edgeFace.at( positionInFace ) } );
     }
   }
 

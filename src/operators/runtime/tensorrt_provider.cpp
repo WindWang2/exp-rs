@@ -146,7 +146,12 @@ class TensorRtRuntime final : public IModelRuntime
     std::string backendName() const override { return "tensorrt"; }
     std::string deviceName() const override
     {
-      return m_cudaIndex > 0 ? "cuda:" + std::to_string( m_cudaIndex ) : "cuda";
+      // TensorRT always binds a CONCRETE device index (cudaSetDevice pins it
+      // at load and again per forward), so the report names that index —
+      // the bare "cuda" token is the UNRESOLVED request spelling the other
+      // providers only use before binding, and two sessions on cuda:0/cuda:1
+      // must never read as the same device class by accident.
+      return "cuda:" + std::to_string( m_cudaIndex );
     }
     std::string artifactPath() const override { return mArtifact; }
 
@@ -255,17 +260,31 @@ class TensorRtRuntime final : public IModelRuntime
                                  "static output shapes are required" );
       const std::size_t outputBytes = static_cast<std::size_t>( outputElems ) * sizeof( float );
 
-      void *deviceInput = nullptr;
-      void *deviceOutput = nullptr;
-      if ( cudaMalloc( &deviceInput, inputElems * sizeof( float ) ) != cudaSuccess )
+      // RAII device-memory ownership: the plain cudaFree pair at the bottom
+      // never ran when the output cv::Mat allocation (or anything else in
+      // the readback path) threw — leaking both device buffers per failed
+      // forward. The guard frees on EVERY exit, exception or not.
+      struct CudaFreeGuard
+      {
+        void *ptr = nullptr;
+        ~CudaFreeGuard()
+        {
+          if ( ptr )
+            cudaFree( ptr );
+        }
+        CudaFreeGuard( const CudaFreeGuard & ) = delete;
+        CudaFreeGuard &operator=( const CudaFreeGuard & ) = delete;
+      };
+      CudaFreeGuard inputGuard;
+      CudaFreeGuard outputGuard;
+      if ( cudaMalloc( &inputGuard.ptr, inputElems * sizeof( float ) ) != cudaSuccess )
         throw RSOperatorError( ErrorCode::ComputationError,
                                "TensorRT cudaMalloc failed (input binding)" );
-      if ( cudaMalloc( &deviceOutput, outputBytes ) != cudaSuccess )
-      {
-        cudaFree( deviceInput );
+      if ( cudaMalloc( &outputGuard.ptr, outputBytes ) != cudaSuccess )
         throw RSOperatorError( ErrorCode::ComputationError,
                                "TensorRT cudaMalloc failed (output binding)" );
-      }
+      void *deviceInput = inputGuard.ptr;
+      void *deviceOutput = outputGuard.ptr;
       const bool copied = cudaMemcpyAsync( deviceInput, nchwBlob.ptr<const float>(),
                                            inputElems * sizeof( float ), cudaMemcpyHostToDevice,
                                            mStream )
@@ -299,8 +318,9 @@ class TensorRtRuntime final : public IModelRuntime
           cudaMemcpy( out.ptr<float>(), deviceOutput, outputBytes, cudaMemcpyDeviceToHost );
         ok = readback == cudaSuccess;
       }
-      cudaFree( deviceInput );
-      cudaFree( deviceOutput );
+      // The guards free both device buffers here — on the success AND the
+      // failure path, including the exception exits between allocate and
+      // readback that the historical manual pair never reached.
       if ( !ok )
       {
         m_failures.fetch_add( 1, std::memory_order_relaxed );

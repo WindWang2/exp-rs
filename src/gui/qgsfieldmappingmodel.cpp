@@ -302,7 +302,7 @@ QgsFieldConstraints::Constraints QgsFieldMappingModel::fieldConstraints( const Q
 
 bool QgsFieldMappingModel::moveUpOrDown( const QModelIndex &index, bool up )
 {
-  if ( !index.isValid() && index.model() == this )
+  if ( !index.isValid() || index.model() != this )
     return false;
 
   // Always swap down
@@ -472,7 +472,7 @@ QString QgsFieldMappingModel::qgsFieldToTypeName( const QgsField &field ) const
   // no exact type name matches, try to match metatype as a fallback
   for ( const QgsVectorDataProvider::NativeType &type : mNativeTypes )
   {
-    if ( type.mType == field.type() && type.mSubType == field.subType() )
+    if ( type.mType == field.type() )
     {
       return type.mTypeName;
     }

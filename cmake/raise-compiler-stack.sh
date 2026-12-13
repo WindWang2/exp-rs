@@ -2,25 +2,55 @@
 # GCC 16.2.1 on this toolchain intermittently dies with "internal compiler
 # error: segfault" on Qt/QGIS template-heavy TUs. Two contributing factors:
 # front-end recursion depth (raise the soft stack limit) and the initial
-# stack offset, which shifts with the inherited environment size — builds
+# stack offset, which shifts with inherited environment size — builds
 # launched from wrapper environments (IDEs, AppImages) carry kilobytes of
 # extra variables that push borderline compiles over. The launcher therefore
-# (a) raises the limit, (b) execs the compiler with a trimmed environment,
-# and (c) retries — the crash is per-process random, so a few rolls make
-# the residual probability negligible. Deterministic compile errors fail
-# identically on every attempt and still surface on the last one.
+# (a) raises the limit, (b) removes only known desktop/session noise while
+# preserving compiler, linker, search-path and ccache configuration, and
+# (c) retries only stderr that names a transient ICE/killed-worker shape.
+# Deterministic compile errors are printed once and returned immediately.
 ulimit -s 262144 2>/dev/null || ulimit -s unlimited 2>/dev/null || true
+
+log=$(mktemp "${TMPDIR:-/tmp}/raise-compiler-stack.XXXXXX") || {
+    echo "raise-compiler-stack: cannot allocate stderr log" >&2
+    exit 1
+}
+trap 'rm -f "$log"' 0
+
+run_trimmed() {
+    env \
+        -u APPIMAGE -u APPDIR -u ARGV0 -u OWD \
+        -u CLION_IDE -u JETBRAINS_IDE -u VSCODE_IPC_HOOK -u VSCODE_PID \
+        -u ELECTRON_RUN_AS_NODE \
+        -u DBUS_SESSION_BUS_ADDRESS -u DBUS_STARTER_ADDRESS \
+        -u DBUS_STARTER_BUS_TYPE -u SESSION_MANAGER \
+        -u DESKTOP_SESSION -u GNOME_DESKTOP_SESSION_ID -u KDE_FULL_SESSION \
+        -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY \
+        -u XDG_CURRENT_DESKTOP -u XDG_SESSION_DESKTOP -u XDG_SESSION_TYPE \
+        -u XDG_MENU_PREFIX -u GTK_MODULES -u LS_COLORS \
+        "$@"
+}
 
 attempt=0
 max=12
 status=0
 while [ "$attempt" -lt "$max" ]; do
-    if env -i PATH="$PATH" HOME="${HOME:-/root}" TERM="${TERM:-dumb}" \
-         LANG="${LANG:-C.UTF-8}" LC_ALL="${LC_ALL:-C.UTF-8}" TMPDIR="${TMPDIR:-/tmp}" "$@"; then
+    run_trimmed "$@" 2>"$log"
+    status=$?
+    if [ "$status" -eq 0 ]; then
         exit 0
-    else
-        status=$?
     fi
+
+    if ! grep -Eiq 'internal compiler error|Killed signal' "$log"; then
+        cat "$log" >&2
+        exit "$status"
+    fi
+
+    cat "$log" >&2
     attempt=$((attempt + 1))
+    if [ "$attempt" -lt "$max" ]; then
+        printf '%s\n' \
+            "raise-compiler-stack: transient compiler crash; retry $attempt/$((max - 1))" >&2
+    fi
 done
 exit $status

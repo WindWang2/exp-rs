@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 
 #include <atomic>
+#include <chrono>
 #include <thread>
 
 using namespace sicnu::operators;
@@ -92,10 +93,14 @@ class TestCancelOperator : public RSOperator {
 public:
     std::string name() const override { return "test:cancel"; }
 
+    std::atomic<bool>* started = nullptr;
+
     Json::Value run(const Json::Value&, RSOperatorContext& context) override {
         for (int i = 0; i < 100; ++i) {
             context.throwIfCancelled();
             context.reportProgress(i / 100.0);
+            if (started)
+                started->store(true, std::memory_order_release);
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
         return Json::Value(Json::objectValue);
@@ -218,20 +223,28 @@ TEST_CASE("RSOperator cancellation works from another thread", "[rsoperator]") {
     TestCancelOperator op;
     RSOperatorContext ctx;
     std::atomic<bool> cancelFlag{false};
+    std::atomic<bool> started{false};
+    std::atomic<int> observedCode{static_cast<int>(ErrorCode::Success)};
     ctx.setCancelFlag(&cancelFlag);
+    op.started = &started;
 
     std::thread runner([&]() {
         try {
             op.run(Json::Value(Json::objectValue), ctx);
-            FAIL("Expected cancellation");
         } catch (const RSOperatorError& e) {
-            REQUIRE(e.code() == ErrorCode::Cancelled);
+            observedCode.store(static_cast<int>(e.code()), std::memory_order_release);
+        } catch (...) {
+            observedCode.store(-1, std::memory_order_release);
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    for (int waited = 0; waited < 1000 && !started.load(std::memory_order_acquire); ++waited)
+        std::this_thread::yield();
+    REQUIRE(started.load(std::memory_order_acquire));
     cancelFlag.store(true);
     runner.join();
+    REQUIRE(observedCode.load(std::memory_order_acquire)
+            == static_cast<int>(ErrorCode::Cancelled));
 }
 
 TEST_CASE("RSOperatorContext tempPath generates unique paths", "[rsoperator]") {

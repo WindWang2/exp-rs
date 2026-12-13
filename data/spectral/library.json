@@ -1,5 +1,4 @@
 {
-  "$schema": "library.schema.json",
   "format": "sicnu-spectral-library",
   "version": 2,
   "id": "rs-studio.builtin-spectral-library.v1",

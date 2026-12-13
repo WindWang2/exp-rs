@@ -47,7 +47,7 @@
     "land_cover": ["#009e73", "#e69f00", "#d55e00", "#0072b2", "#cc79a7", "#f0e442", "#56b4e9", "#999999"],
     "sequential": ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c", "#08306b"],
     "sequential_green": ["#f7fcf5", "#e5f5e0", "#c7e9c0", "#a1d99b", "#74c476", "#41ab5d", "#238b45", "#006d2c", "#00441b"],
-    "diverging": ["#67001f", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7", "#d1e5f0", "#92c5de", "#4393c3", "#2166ac"],
+    "diverging": ["#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7", "#d1e5f0", "#92c5de", "#4393c3", "#2166ac"],
     "uncertainty": ["#fefefe", "#e0ecf4", "#a6bddb", "#7b8aa3", "#762a83"]
   },
   "furniture": {

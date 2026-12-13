@@ -91,7 +91,7 @@ class QgsGCPCanvasItem final : public QgsMapCanvasItem
     QPen mResidualPen;
 
     void drawResidualArrow( QPainter *p );
-    double residualToScreenFactor() const;
+    QPointF residualToScreenDisplacement() const;
 };
 
 #endif // QGSGCPCANVASITEM_H

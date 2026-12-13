@@ -29,6 +29,7 @@
 #include "operators/framework/rs_schema.h"
 
 #include "geospatial/util/atomic_fs.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
 #include "platform/portable.h"
 
 #include <QFile>
@@ -46,6 +47,15 @@
 namespace sicnu::operators::rs {
 
 using namespace params;
+
+namespace obia {
+// Implemented in rs_obia_common.cpp. The header is outside this cluster's
+// ownership, so the two owned consumers declare the internal seam locally.
+QMap<quint32, int> parseInteractiveSegmentClasses(const Json::Value& segmentClasses,
+                                                  const QSet<quint32>& knownSegIds,
+                                                  const QSet<quint32>* eligible,
+                                                  const std::string& unknownScope);
+} // namespace obia
 using obia::hasObjectParam;
 using obia::objectParam;
 using obia::intKey;
@@ -307,7 +317,7 @@ Json::Value RsObiaHierarchyOperator::run(const Json::Value& params, RSOperatorCo
     // Hyperparameters default to the factory struct (single source of truth).
     const RsClassifierBackendParams hyperparams = obia::classifierHyperParams(params);
 
-    GDALAllRegister();
+    ensureGdalInit();
     OGRRegisterAll();
 
     RsObjectHierarchy hierarchy;
@@ -381,25 +391,10 @@ Json::Value RsObiaHierarchyOperator::run(const Json::Value& params, RSOperatorCo
         context.reportProgress(0.65, "Training labels");
         QMap<quint32, int> trainLabels;
         if (hasSegmentClasses) {
-            const Json::Value segmentClasses = objectParam(params, "segmentClasses");
-            QSet<quint32> knownSegIds = hierarchy.level(classifyLevel).uniqueLabels();
-            int unknownIds = 0;
-            for (auto it = segmentClasses.begin(); it != segmentClasses.end(); ++it) {
-                const quint32 segId = static_cast<quint32>(
-                    intKey(it.key().asString(), "segmentClasses"));
-                const int classId = it->asInt();
-                if (classId <= 0)
-                    continue;
-                if (!knownSegIds.contains(segId)) {
-                    ++unknownIds;
-                    continue;
-                }
-                trainLabels.insert(segId, classId);
-            }
-            if (unknownIds > 0)
-                throw RSOperatorError(ErrorCode::InvalidInputData,
-                                      "segmentClasses references " + std::to_string(unknownIds) +
-                                      " segment ids not present at classifyLevel");
+            const QSet<quint32> knownSegIds = hierarchy.level(classifyLevel).uniqueLabels();
+            trainLabels = obia::parseInteractiveSegmentClasses(
+                objectParam(params, "segmentClasses"), knownSegIds, nullptr,
+                "at classifyLevel");
         } else {
             QString roiErr;
             // ADR 0060: canonical ROI-majority labeling (was the local

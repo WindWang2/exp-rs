@@ -20,7 +20,9 @@
 #include <gdal.h>
 #include <ogr_spatialref.h>
 
-#include <cmath>#include <string>
+#include <cmath>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include "operators/framework/rs_operator.h"

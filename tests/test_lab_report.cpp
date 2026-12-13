@@ -514,12 +514,24 @@ TEST_CASE( "lab_report: grade seam: recorded requires a grading ref; unavailable
     LabGradeEmbedding recorded;
     recorded.status = QStringLiteral( "recorded" );
     recorded.inlineResult = QJsonObject{ { QStringLiteral( "score" ), 88.5 } };
-    // No gradingRef → the document must be refused.
+    // No gradingRef → an otherwise valid document must be refused. Build the
+    // real document first: a schema+grade-only stub is rejected for missing
+    // header/runs/etc before validation ever reaches the gradingRef rule.
     const QJsonObject withoutRef = recorded.toJson();
-    QJsonObject document;
-    document.insert( QStringLiteral( "schema" ), QString::fromUtf8( kLabReportSchemaId ) );
+    ReportFixture fx;
+    LabReportRequest request = fx.baseRequest();
+    request.operationTrail.append( operationRecord( QStringLiteral( "rs:spectral_index" ),
+                                                    fx.started.addSecs( 5 ), 120.0, true ) );
+    LabReportBuilder builder( fx.experiments, &fx.datasets );
+    const auto built = builder.build( request );
+    REQUIRE( built.has_value() );
+    QJsonObject document = built.value();
+    REQUIRE( LabReportBuilder::validate( document ).has_value() );
     document.insert( QStringLiteral( "grade" ), withoutRef );
-    CHECK_FALSE( LabReportBuilder::validate( document ).has_value() );
+    const auto invalid = LabReportBuilder::validate( document );
+    CHECK_FALSE( invalid.has_value() );
+    REQUIRE( !invalid.diagnostics().isEmpty() );
+    CHECK( invalid.diagnostics().first().message.contains( QStringLiteral( "gradingRef" ) ) );
 
     recorded.gradingRef = QStringLiteral( "grading/run-lab-1" );
     const QJsonObject withRef = recorded.toJson();

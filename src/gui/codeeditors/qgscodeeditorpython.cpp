@@ -35,6 +35,7 @@
 #include <QString>
 #include <QTextStream>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QWidget>
 #include <Qsci/qscilexerpython.h>
 
@@ -723,7 +724,9 @@ void QgsCodeEditorPython::showApiDocumentation( const QString &text )
   {
     const QString qtVersion = QString( qVersion() ).split( '.' ).mid( 0, 2 ).join( '.' );
     QString baseUrl = QString( "https://doc.qt.io/qt-%1" ).arg( qtVersion );
-    QDesktopServices::openUrl( QUrl( u"%1/%2.html"_s.arg( baseUrl, searchText.toLower() ) ) );
+    QUrl url( baseUrl );
+    url.setPath( u"/%1.html"_s.arg( searchText.toLower() ) );
+    QDesktopServices::openUrl( url );
     return;
   }
   const QString qgisVersion = QString( Qgis::version() ).split( '.' ).mid( 0, 2 ).join( '.' );
@@ -733,7 +736,11 @@ void QgsCodeEditorPython::showApiDocumentation( const QString &text )
   }
   else
   {
-    QDesktopServices::openUrl( QUrl( u"https://qgis.org/pyqgis/%1/search.html?q=%2"_s.arg( qgisVersion, searchText ) ) );
+    QUrl url( u"https://qgis.org/pyqgis/%1/search.html"_s.arg( qgisVersion ) );
+    QUrlQuery query;
+    query.addQueryItem( u"q"_s, searchText );
+    url.setQuery( query );
+    QDesktopServices::openUrl( url );
   }
 }
 

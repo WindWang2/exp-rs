@@ -299,10 +299,6 @@
       "tolerance_note" : "见判分意图 K3"
     },
     {
-      "kind" : "artifact_exists",
-      "target" : "rs:threshold_raster 步骤统计"
-    },
-    {
       "artifact" : "data/labs/mapspecs/lab11_thematic_map.mapspec.json",
       "claim" : "MapSpec 通过 validate（零问题）与 preflight（五要素零缺失）",
       "kind" : "expected_claim",

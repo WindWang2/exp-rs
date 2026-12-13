@@ -56,10 +56,14 @@ TEST_CASE("AppPaths::samplesDataDir resolves bundled lab datasets", "[paths][sam
   QString path = AppPaths::samplesDataDir();
   if ( path.isEmpty() )
   {
-    SKIP( "samplesDataDir() correctly returned empty — no sample dir on disk" );
+    WARN( "samplesDataDir() correctly returned empty — no sample dir on disk" );
+    SUCCEED( "resolve-or-empty contract reached the documented empty branch" );
     return;
   }
   REQUIRE( QFileInfo( path ).isAbsolute() );
+  const QDir samples( path );
+  REQUIRE( samples.exists() );
+  REQUIRE_FALSE( samples.entryList( QDir::NoDotAndDotDot | QDir::AllEntries ).isEmpty() );
 }
 
 TEST_CASE("main.cpp does not use hardcoded paths", "[paths]") {

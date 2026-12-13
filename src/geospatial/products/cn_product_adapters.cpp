@@ -55,6 +55,34 @@ bool isDirectoryLocal( const std::string &path )
   return std::filesystem::is_directory( sicnu::portable::pathFromUtf8( path ), ec );
 }
 
+/// Bounded UTF-8 directory listing shared by accept/enumerate. The cap is a
+/// hard bound even when directory iteration itself is cheap.
+std::vector<std::string> listCnDirectoryBounded( const std::string &path, int maxEntries )
+{
+  std::vector<std::string> entries;
+  std::error_code ec;
+  for ( std::filesystem::directory_iterator it( sicnu::portable::pathFromUtf8( path ), ec ), end;
+        !ec && it != end && static_cast<int>( entries.size() ) < maxEntries; it.increment( ec ) )
+  {
+    const std::u8string u8 = it->path().generic_u8string();
+    entries.emplace_back( reinterpret_cast<const char *>( u8.data() ), u8.size() );
+  }
+  return entries;
+}
+
+bool plausibleCnProductEntry( const std::string &entry )
+{
+  const std::string lower = baseNameOf( entry );
+  const std::size_t dot = lower.rfind( '.' );
+  if ( dot == std::string::npos )
+    return false;
+  std::string ext = lower.substr( dot );
+  std::transform( ext.begin(), ext.end(), ext.begin(), [] ( unsigned char c ) {
+    return static_cast<char>( std::tolower( c ) );
+  } );
+  return ext == ".xml" || ext == ".tif" || ext == ".tiff" || ext == ".rpb";
+}
+
 std::string parentOfLocal( const std::string &path )
 {
   const std::size_t slash = path.find_last_of( "/\\" );
@@ -78,12 +106,8 @@ ProductAssets enumerateCnProduct( const std::string &path, ProductKind kind,
   {
     // Product directory: the family name lives on the sidecar/image files.
     // Bounded listing; the first matching name claims the directory.
-    std::error_code ec;
-    for ( std::filesystem::directory_iterator it( sicnu::portable::pathFromUtf8( path ), ec ), end;
-          !ec && it != end; it.increment( ec ) )
+    for ( const std::string &entry : listCnDirectoryBounded( path, 512 ) )
     {
-      const std::u8string u8 = it->path().generic_u8string();
-      const std::string entry( reinterpret_cast<const char *>( u8.data() ), u8.size() );
       const CnProductIdentity entryIdentity = cnIdentifyProduct( entry );
       if ( entryIdentity.supported && entryIdentity.kindName == familyPattern )
       {
@@ -145,18 +169,8 @@ ProductAssets enumerateCnProduct( const std::string &path, ProductKind kind,
     // Hyperspectral packages are only adapted TIFF-backed so far (ADR 0159
     // D-11): say so instead of implying an HDF5 product is merely missing a
     // TIFF sibling.
-    const CnBandRoleTable noteTable = [&] {
-      try
-      {
-        return cnBandRoleTable( sensorKey );
-      }
-      catch ( const GeoError & )
-      {
-        return CnBandRoleTable{};
-      }
-    }();
     result.missingConstituents.push_back(
-      noteTable.hasBandAxis
+      table.hasBandAxis
         ? "measurement raster (TIFF-backed hyperspectral packages only; "
           "HDF5-backed distributions are a declared follow-up)"
         : "measurement TIFF beside the sidecar" );
@@ -295,14 +309,14 @@ class CnAdapter final : public ProductAdapter
         return true;
       if ( !isDirectoryLocal( path ) )
         return false;
-      std::error_code ec;
-      int visited = 0;
-      for ( std::filesystem::directory_iterator it( sicnu::portable::pathFromUtf8( path ), ec ), end;
-            !ec && it != end && visited < 512; it.increment( ec ) )
+      // Cheap accept probe: only a small bounded prefix and only entries
+      // that can be a sidecar/measurement/RPC product member. Detection must
+      // never amount to eight adapters each scanning a large directory.
+      constexpr int kAcceptProbeEntries = 64;
+      for ( const std::string &entry : listCnDirectoryBounded( path, kAcceptProbeEntries ) )
       {
-        ++visited;
-        const std::u8string u8 = it->path().generic_u8string();
-        const std::string entry( reinterpret_cast<const char *>( u8.data() ), u8.size() );
+        if ( !plausibleCnProductEntry( entry ) )
+          continue;
         const CnProductIdentity entryIdentity = cnIdentifyProduct( entry );
         if ( entryIdentity.supported && entryIdentity.kindName == mId )
           return true;

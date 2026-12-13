@@ -5,6 +5,7 @@
 #include "../dataset/label_schema.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace sicnu::experiment
 {
@@ -176,7 +177,7 @@ void flattenMetrics( const QJsonObject &object, const QString &prefix,
                      QHash<QString, double> &scalars,
                      QHash<QString, QHash<QPair<QString, QString>, double>> &perClass,
                      QHash<QString, QHash<QString, qint64>> &perClassSupport,
-                     QStringList *arrayPaths )
+                     QStringList *arrayPaths, QStringList *invalidSupportPaths )
 {
     for ( auto it = object.constBegin(); it != object.constEnd(); ++it )
     {
@@ -217,7 +218,22 @@ void flattenMetrics( const QJsonObject &object, const QString &prefix,
                         if ( mit.value().isDouble() )
                         {
                             if ( mit.key() == QLatin1String( "support" ) )
-                                perClassSupport[key][cit.key()] = qint64( mit.value().toDouble() );
+                            {
+                                // JSON supports are integer counts. Truncating
+                                // a fractional value, accepting a negative one,
+                                // or casting an out-of-range double corrupts the
+                                // support gate (and the out-of-range cast is
+                                // undefined). Invalid support is unknown (-1)
+                                // and is disclosed by the caller as a note.
+                                const double support = mit.value().toDouble();
+                                constexpr double kExactIntegerLimit = 9007199254740992.0; // 2^53
+                                if ( std::isfinite( support ) && std::floor( support ) == support &&
+                                     support >= 0.0 && support < kExactIntegerLimit )
+                                    perClassSupport[key][cit.key()] = qint64( support );
+                                else if ( invalidSupportPaths )
+                                    invalidSupportPaths->append( key + QLatin1String( "::" ) +
+                                                                 cit.key() + QLatin1String( "::support" ) );
+                            }
                             else
                                 perClass[key][qMakePair( cit.key(), mit.key() )] =
                                     mit.value().toDouble();
@@ -228,7 +244,7 @@ void flattenMetrics( const QJsonObject &object, const QString &prefix,
             else
             {
                 flattenMetrics( child, key, scalars, perClass, perClassSupport,
-                                arrayPaths );
+                                arrayPaths, invalidSupportPaths );
             }
         }
     }
@@ -259,8 +275,12 @@ PairedRunSummary pairedRunComparison( const MetricRecord &a, const MetricRecord 
     QHash<QString, QHash<QString, qint64>> supportB;
     QStringList arrayPathsA;
     QStringList arrayPathsB;
-    flattenMetrics( a.metrics, QString(), scalarsA, perClassA, supportA, &arrayPathsA );
-    flattenMetrics( b.metrics, QString(), scalarsB, perClassB, supportB, &arrayPathsB );
+    QStringList invalidSupportA;
+    QStringList invalidSupportB;
+    flattenMetrics( a.metrics, QString(), scalarsA, perClassA, supportA, &arrayPathsA,
+                    &invalidSupportA );
+    flattenMetrics( b.metrics, QString(), scalarsB, perClassB, supportB, &arrayPathsB,
+                    &invalidSupportB );
 
     // Scalar leaves present in both documents.
     QStringList scalarNames;
@@ -375,6 +395,21 @@ PairedRunSummary pairedRunComparison( const MetricRecord &a, const MetricRecord 
                             " never paired)" )
                 .arg( arrayPaths.at( i ) ) );
     }
+
+    QStringList invalidSupports = invalidSupportA + invalidSupportB;
+    invalidSupports.sort();
+    invalidSupports.erase( std::unique( invalidSupports.begin(), invalidSupports.end() ),
+                           invalidSupports.end() );
+    for ( int i = 0; i < invalidSupports.size() && i < kMaxMismatchNotes; ++i )
+    {
+        summary.notes.append(
+            QStringLiteral( "invalid_support:%1 (support must be an integer in [0,2^53);"
+                            " treated as unknown)" )
+                .arg( invalidSupports.at( i ) ) );
+    }
+    if ( invalidSupports.size() > kMaxMismatchNotes )
+        summary.notes.append( QStringLiteral( "invalid_support_count:%1" )
+                                  .arg( invalidSupports.size() ) );
 
     if ( !summary.protocolsCompatible || !summary.schemasCompatible )
         summary.notes.append( QStringLiteral(

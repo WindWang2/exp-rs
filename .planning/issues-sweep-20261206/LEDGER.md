@@ -23,7 +23,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1931 | agent | 119 (24/95) | 24 | 17 | 6 | 0 | 95 |
 | #1933 | analysis | 23 (5/18) | 5 | 0 | 4 | 0 | 18 |
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
-| #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
+| #1935 | build-ci-tests | 28 (8/20) | 8 | 7 | 1 | 0 | 20 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
 | #1937 | core | 939 (273/666) | 273 | 271 | 2 | 0 | 666 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
@@ -36,7 +36,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1947 | python | 31 (8/23) | 8 | 2 | 3 | 3 | 23 |
 | #1951 | scripts | 35 (3/32) | 3 | 1 | 2 | 0 | 32 |
 | #1952 | sdk | 23 (4/19) | 4 | 0 | 3 | 1 | 19 |
-| #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
+| #1954 | tests | 485 (85/400) | 82 | 66 | 12 | 2 | 403 |
 | #2159 | operators | 201 (79/122) | 67 | 62 | 1 | 4 | 134 |
 | #2160 | processing | 202 (84/118) | 66 | 56 | 1 | 9 | 136 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
@@ -48,14 +48,52 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2167 | sdk | 76 (18/58) | 18 | 16 | 1 | 1 | 58 |
 | #2168 | workflow | 85 (19/66) | 19 | 15 | 3 | 1 | 66 |
 | #2169 | longtail | 91 (11/80) | 11 | 10 | 0 | 1 | 80 |
-| #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
-| #2171 | build-ci | 233 (86/147) | 54 | 38 | 2 | 14 | 179 |
+| #2170 | tests | 878 (273/605) | 276 | 210 | 6 | 23 | 602 |
+| #2171 | build-ci | 233 (86/147) | 86 | 68 | 3 | 14 | 147 |
 | #2172 | vendored | 29 (5/24) | 5 | 3 | 0 | 2 | 24 |
-| **total** | | **5478** | **1015** | **843** | **105** | **57** | **4463** |
+| **total** | | **5478** | **1373** | **1119** | **123** | **82** | **4105** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
 cluster briefs described in `STATE.md` of the sweep scratch directory.
+
+## W3 tests-P2 wave summary (2026-12-08)
+
+Canonical per-finding rows are the 24 exact JSONL ledgers
+`.planning/issues-sweep-20261206/ledgers/W3-01.jsonl` through `W3-24.jsonl`.
+Totals: 358 dispositions; 338 confirmed, 18 already-fixed, 2 false-positive;
+276 fixed, 25 deferred, 37 cross-file, 20 no-op. Issue split: #1954 82 rows
+(66 fixed/12 already-fixed/2 deferred/2 cross-file) and #2170 276 rows
+(210 fixed/6 already-fixed/23 deferred/35 cross-file/2 false-positive no-op).
+Cross-file rows deliberately identify production-owned follow-ups rather than
+adding deliberate red tests.
+
+## W4 self-P3 production/scripts batch summary (2026-12-08)
+
+Canonical per-finding rows are the exact JSONL ledgers for W4-06, W4-08,
+W4-10, W4-11, W4-12, W4-14, W4-15, W4-36, W4-45 and W4-57..63 under
+`.planning/issues-sweep-20261206/ledgers/`. This batch disposes 327 findings:
+285 confirmed, 25 already-fixed, 3 intended and 14 false-positive; actions are
+259 fixed, 9 cross-file, 18 deferred and 41 no-op. The local compile/runtime
+gate and the integration repairs are recorded in `STATE.md` under “W4
+production/scripts batch verification”.
+
+## W4 geospatial batch summary (2026-12-08)
+
+Canonical per-finding rows are the exact JSONL ledger for W4-31 under
+`.planning/issues-sweep-20261206/ledgers/`. This batch disposes 45 findings:
+41 confirmed and 4 already-fixed; actions are 33 fixed, 1 cross-file,
+7 deferred and 4 no-op. The local compile/runtime gate and integration repairs
+are recorded in `STATE.md` under “W4 geospatial batch verification”.
+
+## W4 agent/editing/data batch summary (2026-12-08)
+
+Canonical per-finding rows are the exact JSONL ledgers for W4-13, W4-18 and
+W4-26 under `.planning/issues-sweep-20261206/ledgers/`. This batch disposes
+69 findings: 60 confirmed, 8 already-fixed and 1 intended; actions are 58
+fixed, 1 cross-file, 4 deferred and 6 no-op. The local compile/runtime gate
+and integration repairs are recorded in `STATE.md` under “W4 agent/editing/data
+batch verification”.
 
 ## Dispositions in this PR
 
@@ -1077,6 +1115,47 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-sdk-P2-03` | #1952 | P2 | already-fixed | none | — | The destructor already shuts the live instance down and then deletes it while the library is still mapped (unload()/take() clear mLoaded first, so no double delete). The cited leak is gone. |
 | `R1-sdk-P2-04` | #1952 | P2 | already-fixed | none | — | The cited line numbers are gone: the optional boolean fields are read through type-checked accessors that attribute an error to the field. The manifest suite is green. |
 
+| `F-O-tools-packaging-02-01` | #2171 | P2 | confirmed | fixed | `verification env converts MSYS data paths for native PROJ [F-O-tools-packaging-02-01]` | env.sh now converts MSYS drive-letter paths to native Windows form before exporting PROJ_DATA/PROJ_LIB and GDAL_DATA, while leaving non-drive paths unchanged; GDAL_DATA remains conditional on the gdal share directory. |
+| `F-O-ci-workflows-01-01` | #2171 | P2 | confirmed | fixed | `sanitizer workflow tells the truth about leak detection` | Following the existing harness decision that QGIS/Qt/GDAL process-lifetime singletons make LSan unusable without a maintained suppressions list, the workflow now consistently exports/reports detect_leaks=0 instead of falsely claiming leak coverage. Re-enabling LSan should be a separate suppressions-file design. |
+| `F-O-ci-workflows-01-02` | #2171 | P2 | confirmed | fixed | `sanitizer lane prepares and uses the pinned managed Python runtime` | Tier 2 now runs the sanitizer-instrumented test_python_agent_mvp binary directly after staging the pinned offline runtime, mirroring the proven Tier 1 pattern. The general ctest harness keeps the numpy-capable system interpreter; the direct managed-Python lane gets SICNU_TEST_PYTHON_ENV_ROOT and SICNU_PYTHON_EXECUTABLE pointing inside the bundle, so its real dependency cases execute instead of skipping. |
+| `R1-build-ci-tests-P2-04` | #1935 | P2 | confirmed | fixed | `OTB Boost headers are resolved against the runtime ABI` | The OTB block now uses the version-aware sicnu_boost resolver: system/runtime Boost version determines the matching header tree, refs/boost is only a candidate, and the reported Boost_VERSION follows the resolved runtime instead of a hardcoded literal. |
+| `R1-build-ci-tests-P2-05` | #1935 | P2 | confirmed | fixed | `explicit OTB builds fail closed when vendored trees are absent` | Missing or incomplete optional itk_ref/otb_ref trees are now configure-time fatal errors for the explicit SICNU_BUILD_OTB=ON contract, with the remedy to provision the trees or turn the option off. |
+| `R1-build-ci-tests-P2-06` | #1935 | P2 | confirmed | fixed | `OTB GDAL discovery cannot force a NOTFOUND dependency to FOUND` | GDAL legacy variables are derived or searched first; the explicit OTB configure now fails if either is missing and only then sets the non-forced GDAL_* variables for the OTB subproject. |
+| `R1-build-ci-tests-P2-07` | #1935 | P2 | confirmed | fixed | `test registration remains inside the CMake 3.20 language floor` | The registration shim now reads the cache entry through get_property(CACHE ... PROPERTY VALUE), which is compatible with the declared CMake 3.20 floor; the offending $CACHE{} expansion is gone. |
+| `R1-build-ci-tests-P2-02` | #1935 | P2 | confirmed | fixed | `MSVC GDAL fallback preserves the discovered library path` | The MSVC fallback now writes a quoted CMake list containing the discovered GDAL library followed by odbc32/odbccp32, preserving the full path while still linking the system ODBC dependencies. |
+| `R1-build-ci-tests-P2-01` | #1935 | P2 | already-fixed | none | `GEOS fallback searches the reported link directories` | Already fixed at HEAD: cmake/FindGEOS.cmake:153-156 comments the old GEOS_LIB_DIRECTORIES defect and searches GEOS_LINK_DIRECTORIES plus GEOS_LINK_DIRECTORIES/lib. This cluster adds a regression pin. |
+| `R1-build-ci-tests-P2-03` | #1935 | P2 | confirmed | fixed | `GEOS imported target is idempotent across repeated find_package calls` | GEOS::geos_c creation is now guarded with NOT TARGET, matching the GDAL fallback guard; FindGDAL already had the equivalent protection, so the four-module pattern no longer applies there. |
+| `R1-build-ci-tests-P2-08` | #1935 | P2 | confirmed | fixed | `vendored dependency configure refuses missing source trees` | The vendored build now validates all three optional source trees before creating ExternalProject targets or mutating cache state, and fails configure with an explicit SICNU_VENDOR_GDAL=OFF/provisioning remedy. The vendored *_DIR hints are now directory-scoped rather than FORCE-cached, so they cannot poison a later system configure. |
+| `F-O-data-contracts-03-01` | #2171 | P2 | confirmed | fixed | `determinism census grades stay inside the frozen vocabulary` | The two bad snapshot literals were already corrected upstream in f381d7ee21, but the missing vocabulary gate remained. The new census-level regression rejects invalid schema/runtime/sidecar grade spellings before they can reach the schema stamp. |
+| `F-O-tools-packaging-01-01` | #2171 | P2 | confirmed | fixed | `AppImage stages OTB in its canonical bundle layout [F-O-tools-packaging-01-01]` | The AppImage now stages launchers under usr/tools/otb/bin, runtime libraries under usr/tools/otb/lib and application modules under usr/tools/otb/lib/otb/applications, matching the canonical bundle root expected by ToolPathManager. It also carries otbApplicationLauncherCommandLine/otbenv.profile when present and counts files in the new layout. |
+| `F-O-tools-packaging-01-02` | #2171 | P2 | confirmed | fixed | `sample bundle normalizes quoted out paths before verify [F-O-tools-packaging-01-02]` | The parser now strips quotes from both split and equals-form tokens, canonicalizes GEN_OUT to an absolute path, trims a trailing slash and compares it with the bundle default before verifying that actual path. The final message now reports whether verification ran or was skipped for a non-default output. The current generator CLI itself rejects the separated --out spelling, but the quoted equals-form false-success path was real. |
+| `F-O-scripts-01-03` | #2171 | P2 | confirmed | fixed | `audit_i18n_strings: single-word UI literals are hard_en [F-O-scripts-01-03]` | looks_like_text required a space for ASCII literals, so a bare Export label was ignored; it now requires a letter and rejects only lower-case identifier/resource-key shapes, with a selftest. |
+| `F-O-scripts-02-01` | #2171 | P2 | confirmed | fixed | `perf observatory compare: one-sided workloads fail the gate [F-O-scripts-02-01]` | cmd_compare treated only_in as informational; it now exits 1 when either structural deltas or one-sided workloads exist, and the module contract says the workload set is gated. |
+| `F-O-scripts-02-02` | #2171 | P2 | confirmed | fixed | `perf observatory validate: damaged or truncated collections fail [F-O-scripts-02-02]` | load_dir now returns records plus skipped damage, validate turns each skipped file into a problem, and --expect defaults to the 13-record catalog floor; merge/compare/report were updated for the new return shape. |
+| `F-O-scripts-02-03` | #2171 | P2 | confirmed | fixed | `perf observatory verify: O6 baselines before all runs [F-O-scripts-02-03]` | The O6 baseline now precedes run-a, the dead pollution variable and unused snapshot are gone, and the extra cleanliness ctest run must itself succeed before O6 can pass. |
+| `F-O-scripts-01-04` | #2171 | P2 | confirmed | fixed | `incremental offline bundle rebuilds around verified samples [F-O-scripts-01-04]` | Rather than relying on the impossible post-scan distinction between reused and stale bytes, incremental mode now verifies data/samples up front and selectively removes every other payload entry before assembly, with symlink guards around data/. The sample reuse decision is carried in samples_reusable; all other content is regenerated or recopied, so stale files cannot enter the new manifest. |
+| `F-O-scripts-01-02` | #2171 | P2 | confirmed | fixed | `OTB build defaults to the shared-host parallel cap [F-O-scripts-01-02]` | The build now defaults to two jobs, validates CMAKE_BUILD_PARALLEL_LEVEL and refuses values above the default cap of 2 unless SICNU_BUILD_JOBS_CAP explicitly raises that ceiling. It invokes cmake --build --parallel so the configured generator is honored. |
+| `F-O-scripts-01-05` | #2171 | P2 | confirmed | cross-file | `repository script gates are wired into ctest` | Registered the gates that are currently truthful: curriculum, lab registry, launcher parity, CSV parity (separate cluster), and the MCP stdio contract. capability_enrichment --check is intentionally not registered yet because execution shows 42 newer operator sidecars lack authored enrichment and several existing entries drifted; authoring that domain data is cross-file work outside this scripts cluster. Registering it now would create a permanently red lane rather than a gate. |
+| `F-O-scripts-01-01` | #2171 | P2 | confirmed | fixed | `static launcher parity gate is wired and --check is honored` | The static launcher parity parser is now registered as test_launcher_static_parity; --check is the failing gate mode while a bare run reports findings non-fatally. |
+| `F-O-scripts-02-05` | #2171 | P2 | confirmed | fixed | `reproduce import smoke: validation refuses crashes as passes [F-O-scripts-02-05]` | The smoke now requires exactly exit 6 for these malformed invocations; InvalidInput is 6 in src/sdk/exprs/exit_codes.h, not 2 as the review suggestion said. Failures print the captured output tail. |
+| `F-O-scripts-02-04` | #2171 | P2 | confirmed | fixed | `resource guard: unlimited -j forms are clamped [F-O-scripts-02-04]` | clamp_value now treats zero and negative values as unlimited and rewrites them to the cap; bare -j is rewritten without consuming a nonnumeric next token, and signed attached values are recognized. |
+| `F-O-scripts-04-01` | #2171 | P2 | confirmed | fixed | `mutation checks: empty filter matches never report success [F-O-scripts-04-01]` | The driver now validates its argv, returns 2 when the filter selects no mutation, tracks pattern-drift skips outside results, reports them explicitly, and returns nonzero when any selected mutation was not executed. |
+| `F-O-scripts-03-03` | #2171 | P2 | confirmed | fixed | `exprs_new_plugin: native entrypoint suffix follows the scaffold platform [F-O-scripts-03-03]` | Added native_library_name(), which selects .dll, .dylib or .so from sys.platform, and build_manifest now uses it for every native template kind. |
+| `F-O-scripts-03-04` | #2171 | P2 | confirmed | fixed | `CSV golden generator parity is wired into ctest` | Registered test_csv_golden_parity using the build-pinned Python interpreter and the read-only --check mode. |
+| `F-O-scripts-05-03` | #2171 | P2 | confirmed | fixed | `legacy ninja build passes the parallel cap explicitly [F-O-scripts-05-03]` | The helper now passes -j2 to ninja explicitly and no longer sets the ineffective CMAKE_BUILD_PARALLEL_LEVEL. CTEST_PARALLEL_LEVEL remains because it is still inherited by ctest when a ninja target invokes the test runner. |
+| `F-O-scripts-03-02` | #2171 | P2 | confirmed | fixed | `run_clang_tidy_changed: header-only diffs keep lintable compile commands [F-O-scripts-03-02]` | The raw diff is now split before filtering, compile-database filter/database preparation failures exit 2, and changed headers receive synthetic compile entries cloned from the nearest matching implementation TU before clang-tidy is invoked. The final invocation uses the combined implementation+header list. |
+| `F-O-scripts-06-01` | #2171 | P2 | confirmed | fixed | `verification ladder resume validates every item identity [F-O-scripts-06-01]` | Every kind now has a fail-closed identity: binary stat+SHA for test/bench/asan-test, target artifact stat sets plus CMakeCache and git SHA for target, and git SHA plus generated ctest registration content for ctest. Old or unverifiable state is not resumed, git SHA probing is anchored at the repo root, and resumed passes are reported separately so a wholly resumed run is not new executed evidence. |
+| `F-O-scripts-06-02` | #2171 | P2 | confirmed | fixed | `verification ladder defaults build jobs to the shared cap [F-O-scripts-06-02]` | The unpinned default is now min(2, cpus), while CMAKE_BUILD_PARALLEL_LEVEL remains an explicit pin and --build-jobs remains the documented opt-in for larger hosts. Usage/help text now states that contract. |
+| `F-O-scripts-05-01` | #2171 | P2 | confirmed | fixed | `build.cmd: build targets are accumulated after option parsing [F-O-scripts-05-01]` | cmd_build now initializes TARGETS, consumes the remaining positional arguments one at a time after the option loop, and appends only that accumulated quoted list after --. |
+| `F-O-scripts-05-02` | #2171 | P2 | confirmed | fixed | `build.cmd: doctor cache lookups reset and report missing values [F-O-scripts-05-02]` | cache_line now clears CV before the PowerShell lookup and treats an empty result as a [missing] row with MISSING=1 instead of falling through or inheriting the prior key. |
+| `F-O-build-tests-registration-01-02` | #2171 | P2 | confirmed | fixed | `Catch discovered benchmarks carry RUN_SERIAL as test properties` | The affected registrations now pass RUN_SERIAL TRUE through sicnu_add_test/sicnu_discover_tests, and the ineffective target-level properties are gone. |
+| `F-O-build-tests-registration-03-01` | #2171 | P2 | confirmed | fixed | `environment and QML finalisers are the last registration step` | The environment applier now runs as the final TEST_INCLUDE_FILES registration step after every Catch discovery in the file. |
+| `F-O-build-tests-registration-03-02` | #2171 | P2 | confirmed | fixed | `environment and QML finalisers are the last registration step` | The QML scan exemption loop was moved with the environment applier to the true end of tests/CMakeLists.txt, after all executable targets have been created. |
+| `F-O-build-tests-registration-03-03` | #2171 | P2 | already-fixed | none | `—` | Already fixed at HEAD: sicnu_discover_tests(test_classification_intelligence_scale TIMEOUT 600 RUN_SERIAL TRUE) is a well-formed property table and the configure-time parity guard also rejects odd tables. |
+| `F-O-build-tests-registration-04-01` | #2171 | P2 | confirmed | fixed | `teaching registration forwards discovery arguments` | sicnu_add_teaching_test now parses and forwards TEST_PREFIX/TEST_SPEC and fails configure on unrecognized or incomplete extra arguments instead of silently dropping them. |
+| `F-O-build-tests-registration-04-02` | #2171 | P2 | confirmed | fixed | `tests use the harness-pinned Python interpreter` | The second Python3 discovery is removed; test_python_process_limits and test_r31_t02_core now compile in the same Python_EXECUTABLE the harness pins. |
+| `F-O-scripts-04-03` | #2171 | P2 | confirmed | fixed | `scripts/dev oracle and mutation tests run in CI` | Added a small scripts-dev-oracles ubuntu job with a 10-minute timeout running both documented commands; it uses only the checkout and system Python and caches nothing. |
+
 ## Plain issues
 
 - #1682 — verified fixed at HEAD: Windows (`ci.yml:526/540/569`) and macOS
@@ -1092,3 +1171,38 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
   remaining sites need per-site judgement (survival / negative waits keep a
   bounded fixed window) and stay tracked on the issue.
 
+- W4-17 — 43/43 rows exact; 34 fixed, 2 deferred, 4 cross-file, 3 none; regression passed (75 assertions / 20 cases).
+- W4-28 — 23/23 rows exact; 22 fixed, 1 cross-file; regression passed (157 assertions / 19 cases).
+
+- W4-16 — 36/36 rows exact; regression passed (30 assertions / 6 cases).
+- W4-19 — 43/43 rows exact; regression passed (35 assertions / 6 cases).
+- W4-20 — 28/28 rows exact; regression passed (92 assertions / 6 cases).
+- W4-21 — 44/44 rows exact; regression passed (124 assertions / 39 cases).
+- W4-22 — 32/32 rows exact; regression passed (146 assertions / 25 cases).
+- W4-25 — 17/17 rows exact; regression passed (158 assertions / 17 cases).
+- W4-27 — 35/35 rows exact; regression passed (18 assertions / 3 cases).
+- W4-29 — 39/39 rows exact; regression passed (149 assertions / 22 cases).
+- W4-52 — 21/21 rows exact; regression passed (33 assertions / 8 cases).
+- W4-23 — 45/45 rows exact; source-contract regression passed (107 assertions / 12 cases); edited workbench translation units object-compiled successfully.
+- W4-30 — 45/45 rows exact; regression passed (50 assertions / 15 cases).
+- W4-35 — 41/41 rows exact; regression passed (62 assertions / 11 cases).
+- W4-37 — 45/45 rows exact; regression passed (106 assertions / 11 cases).
+- W4-32 — 35/35 rows exact; regression passed (112 assertions / 35 cases).
+- W4-33 — 35/35 rows exact; regression passed (81 assertions / 25 cases).
+- W4-24 — 40/40 rows exact; regression passed (119 assertions / 30 cases).
+- W4-42 — 45/45 rows exact; regression passed (77 assertions / 13 cases).
+- W4-46 — 42/42 rows exact; regression passed (65 assertions / 14 cases).
+- W4-38 — 45/45 rows exact; regression passed (75 assertions / 4 cases).
+- W4-39 — 33/33 rows exact; regression passed (30 assertions / 3 cases).
+- W4-43 — 45/45 rows exact; regression passed (85 assertions / 24 cases).
+- W4-51 — 44/44 rows exact; regression passed (87 assertions / 15 cases).
+- W4-41 — 30/30 rows exact; regression passed (101 assertions / 18 cases).
+- W4-34 — 38/38 rows exact; regression passed (78 assertions / 9 cases).
+- W4-44 — 45/45 rows exact; behavioral regression passed (74 assertions / 10 cases).
+- W4-40 — 36/36 rows exact; regression passed (77 assertions / 7 cases).
+- W4-47 — 45/45 rows exact; regression passed (114 assertions / 16 cases).
+- W4-48 — 45/45 rows exact; regression passed (78 assertions / 12 cases).
+- W4-50 — 43/43 rows exact; regression passed (106 assertions / 8 cases).
+- W4-78 — partial first 10/29 rows integrated; regression passed (39 assertions / 4 cases); cluster remains open.
+- W4-49 — 40/40 rows exact; regression passed (123 assertions / 25 cases).
+- W4-78 — 29/29 rows exact; regression passed (163 assertions / 18 cases). W4 complete.

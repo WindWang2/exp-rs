@@ -53,8 +53,14 @@ TEST_CASE( "Shortlist is deterministic: same query, byte-identical page",
 TEST_CASE( "Every inclusion carries provenance; unexplained items never ship",
            "[tool_shortlist]" )
 {
+  // Self-sufficient warm-up (see the capability-intent case below): without
+  // it a single-case ctest process sees cold singletons, items stays empty
+  // and the loop below passes vacuously over zero iterations.
+  loadHarnessKnowledge();
+
   const Json::Value page = toolShortlist( "ndvi", Json::Value(), Json::Value(), 24 );
   REQUIRE( page.isMember( "items" ) );
+  REQUIRE( !page["items"].empty() );
   for ( const Json::Value &item : page["items"] )
   {
     CHECK( item.isMember( "why_included" ) );
@@ -69,6 +75,7 @@ TEST_CASE( "Every inclusion carries provenance; unexplained items never ship",
 TEST_CASE( "The rendered page respects the hard byte budget with visible truncation",
            "[tool_shortlist]" )
 {
+  loadHarnessKnowledge();
   const Json::Value page =
     toolShortlist( "e", Json::Value(), Json::Value(), kShortlistMaxLimit );
   CHECK( page["budget_bytes"].asInt64() == static_cast<Json::Int64>( kShortlistBudgetBytes ) );
@@ -78,8 +85,8 @@ TEST_CASE( "The rendered page respects the hard byte budget with visible truncat
          8u );
   CHECK( rendered( page ).size() <=
          static_cast<size_t>( kShortlistBudgetBytes ) + 8u );
-  if ( page["truncated"].asBool() )
-    CHECK( page["total_unfiltered"].asInt() > static_cast<int>( page["items"].size() ) );
+  REQUIRE( page["truncated"].asBool() );
+  CHECK( page["total_unfiltered"].asInt() > static_cast<int>( page["items"].size() ) );
 }
 
 TEST_CASE( "Capability operators serving an intent outrank loose description matches",
@@ -137,6 +144,8 @@ TEST_CASE( "The knowledge budget report measures every bounded surface", "[tool_
   {
     CHECK( surface["measured_bytes"].asInt64() >= 0 );
     CHECK( surface["budget_bytes"].asInt64() > 0 );
+    CHECK( surface["measured_bytes"].asInt64() <= surface["budget_bytes"].asInt64() );
+    CHECK( surface["within_budget"].asBool() );
     if ( surface["surface"].asString() == "capability_manifest_page" )
       sawManifest = true;
     if ( surface["surface"].asString() == "error_catalog" )
@@ -144,5 +153,5 @@ TEST_CASE( "The knowledge budget report measures every bounded surface", "[tool_
   }
   CHECK( sawManifest );
   CHECK( sawErrorCatalog );
-  CHECK( report.isMember( "all_within_budget" ) );
+  CHECK( report["all_within_budget"].asBool() );
 }

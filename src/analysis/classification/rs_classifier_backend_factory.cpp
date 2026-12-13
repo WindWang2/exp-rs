@@ -23,7 +23,10 @@ std::unique_ptr<RsClassifierBackend> RsClassifierBackendFactory::create(
   const QString m = methodName.trimmed().toLower();
   if ( m.contains( QStringLiteral( "mlp" ) ) || m.contains( QStringLiteral( "ann" ) ) || m.contains( QStringLiteral( "neural" ) ) )
     return std::make_unique<RsMlpBackend>( params.mlpHiddenLayerSize, params.mlpMaxIter );
-  if ( m.contains( QStringLiteral( "rf" ) ) || m.contains( QStringLiteral( "forest" ) ) || m.contains( QStringLiteral( "rtrees" ) ) )
+  // "rf" is the canonical operator token and must match exactly: as a bare
+  // two-letter substring it would also fire inside unrelated method names
+  // (e.g. a foreign "mrf"/"crf" label) and misroute them to RandomForest.
+  if ( m == QLatin1String( "rf" ) || m.contains( QStringLiteral( "forest" ) ) || m.contains( QStringLiteral( "rtrees" ) ) )
     return std::make_unique<RsRandomForestBackend>(
       params.rfNumTrees, params.rfMaxDepth, params.rfMinSampleCount );
   if ( m.contains( QStringLiteral( "bayes" ) ) )

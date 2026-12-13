@@ -102,6 +102,8 @@ void QgsProviderConnectionComboBox::setConnection( const QString &connection )
 
 QString QgsProviderConnectionComboBox::currentConnection() const
 {
+  if ( !mSortModel )
+    return QString();
   const QModelIndex proxyIndex = mSortModel->index( currentIndex(), 0 );
   if ( !proxyIndex.isValid() )
   {
@@ -113,6 +115,8 @@ QString QgsProviderConnectionComboBox::currentConnection() const
 
 QString QgsProviderConnectionComboBox::currentConnectionUri() const
 {
+  if ( !mSortModel )
+    return QString();
   const QModelIndex proxyIndex = mSortModel->index( currentIndex(), 0 );
   if ( !proxyIndex.isValid() )
   {

@@ -29,6 +29,7 @@
 #include <sqlite3.h>
 
 #include <stdexcept>
+#include <string>
 
 using namespace sicnu::dataset;
 
@@ -267,6 +268,28 @@ TEST_CASE( "leakage reports are append-only and keyed by manifest", "[dataset][s
     const auto reports = seeded.store.leakageReportsForSplit( seeded.manifestId );
     CHECK( reports.size() == 1 );
 
+    // Different audit content is a NEW row, not a replacement: run a broader
+    // real audit over the same evidence, save it, and keep both reports in
+    // insertion order with latest-wins pointing at the second one.
+    LeakageAuditConfig broaderConfig = config;
+    broaderConfig.checks = QStringList{ QStringLiteral( "exact_duplicate" ),
+                                        QStringLiteral( "same_temporal_group_crossing" ) };
+    const auto broaderReport = LeakageAuditor::audit( manifest->datasetVersionId(),
+                                                      seeded.manifestId, samples, broaderConfig );
+    REQUIRE( broaderReport.has_value() );
+    REQUIRE( broaderReport->auditedChecks().contains(
+        QStringLiteral( "same_temporal_group_crossing" ) ) );
+    REQUIRE( broaderReport->auditedChecks() != report->auditedChecks() );
+    REQUIRE( seeded.store.saveLeakageReport( broaderReport.value() ).has_value() );
+
+    const auto history = seeded.store.leakageReportsForSplit( seeded.manifestId );
+    REQUIRE( history.size() == 2 );
+    CHECK( history.at( 0 ).summary() == report->summary() );
+    CHECK( history.at( 1 ).summary() == broaderReport->summary() );
+    const auto latestBroader = seeded.store.latestLeakageReport( seeded.manifestId );
+    REQUIRE( latestBroader.has_value() );
+    CHECK( latestBroader->summary() == broaderReport->summary() );
+
     // A report cannot attach to a manifest that is not stored.
     LeakageReport orphan;
     orphan.setSplitManifestId( QStringLiteral( "missing-manifest" ) );
@@ -356,6 +379,34 @@ TEST_CASE( "dataset: tools expose bounded, truthful projections",
     diffArgs.insert( QStringLiteral( "to" ), QStringLiteral( "00000000-0000-4000-8000-000000000000" ) );
     REQUIRE_THROWS_AS( handleDataPlatformTool( QStringLiteral( "dataset:diff" ), diffArgs ),
                        std::runtime_error );
+
+    // Cross-dataset versions are rejected before any entry-level comparison.
+    // The production surface currently flattens the typed diagnostic into its
+    // human message, so pin the observable mismatch text here.
+    const auto otherDatasetId = DatasetId::generate();
+    REQUIRE( seeded.store.createDataset( otherDatasetId, QStringLiteral( "other" ) ).has_value() );
+    DatasetManifest otherManifest;
+    const auto otherVersionId = DatasetVersionId::generate();
+    otherManifest.setDatasetId( otherDatasetId.toString() );
+    otherManifest.setVersionId( otherVersionId.toString() );
+    otherManifest.setName( QStringLiteral( "other" ) );
+    otherManifest.setCreatedAtUtc( QDateTime::fromString(
+        QStringLiteral( "2026-09-09T00:00:00.000Z" ), Qt::ISODateWithMs ) );
+    const auto otherDraft = seeded.store.createDraftVersion( otherManifest );
+    REQUIRE( otherDraft.has_value() );
+    REQUIRE( seeded.store.stageVersion( otherVersionId ).has_value() );
+    REQUIRE( seeded.store.commitVersion( otherVersionId ).has_value() );
+
+    diffArgs.insert( QStringLiteral( "to" ), otherVersionId.toString() );
+    try
+    {
+        (void)handleDataPlatformTool( QStringLiteral( "dataset:diff" ), diffArgs );
+        FAIL( "cross-dataset dataset:diff unexpectedly succeeded" );
+    }
+    catch ( const std::runtime_error &error )
+    {
+        CHECK( std::string( error.what() ).find( "cannot diff manifests" ) != std::string::npos );
+    }
 }
 
 TEST_CASE( "experiment: tools inspect and compare runs", "[agent][mcp][data_platform]" )

@@ -228,6 +228,9 @@ QHash<int, QByteArray> QgsLocatorModel::roleNames() const
 
 void QgsLocatorModel::addResult( const QgsLocatorResult &result )
 {
+  if ( !result.filter )
+    return;
+
   mDeferredClearTimer.stop();
   if ( mDeferredClear )
   {

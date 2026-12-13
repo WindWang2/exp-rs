@@ -270,6 +270,9 @@ void QgsFeaturePickerModelBase::updateCompleter()
   QgsFeatureExpressionValuesGatherer *gatherer = qobject_cast<QgsFeatureExpressionValuesGatherer *>( sender() );
   if ( gatherer->wasCanceled() )
   {
+    // beginUpdate above must be paired even when the job was dropped,
+    // otherwise listeners keep waiting for an endUpdate() which never comes
+    emit endUpdate();
     delete gatherer;
     return;
   }
@@ -287,10 +290,16 @@ void QgsFeaturePickerModelBase::updateCompleter()
   {
     if ( !entries.isEmpty() )
     {
-      mEntries.replace( mExtraValueIndex, entries.at( 0 ) );
-      emit dataChanged( index( mExtraValueIndex, 0, QModelIndex() ), index( mExtraValueIndex, 0, QModelIndex() ) );
+      // mExtraValueIndex can be -1 here — a null value in a model without
+      // null representation never gets an entry — and replace() on it is an
+      // out-of-bounds write
+      if ( mExtraValueIndex >= 0 && mExtraValueIndex < mEntries.count() )
+      {
+        mEntries.replace( mExtraValueIndex, entries.at( 0 ) );
+        emit dataChanged( index( mExtraValueIndex, 0, QModelIndex() ), index( mExtraValueIndex, 0, QModelIndex() ) );
+        setExtraValueDoesNotExist( false );
+      }
       mShouldReloadCurrentFeature = false;
-      setExtraValueDoesNotExist( false );
     }
     else
     {
@@ -388,9 +397,15 @@ void QgsFeaturePickerModelBase::updateCompleter()
 
     if ( currentEntryInNewList == -1 )
     {
-      beginInsertRows( QModelIndex(), firstRow, entries.size() + 1 );
-      mEntries += entries;
-      endInsertRows();
+      if ( !entries.isEmpty() )
+      {
+        // rows firstRow .. firstRow + count - 1 are added — the upper bound
+        // used to be entries.size() + 1 regardless of firstRow, overcounting
+        // the insertion by one or two rows
+        beginInsertRows( QModelIndex(), firstRow, firstRow + entries.size() - 1 );
+        mEntries += entries;
+        endInsertRows();
+      }
 
       // if all entries have been cleaned (firstRow == 0)
       // and there is a value in entries, prefer this value over NULL
@@ -607,7 +622,6 @@ QgsConditionalStyle QgsFeaturePickerModelBase::featureStyle( const QgsFeature &f
     return QgsConditionalStyle();
 
   QgsVectorLayer *layer = mSourceLayer;
-  const QgsFeatureId fid = feature.id();
   mExpressionContext.setFeature( feature );
 
   auto styles = QgsConditionalStyle::matchingConditionalStyles( layer->conditionalStyles()->rowStyles(), QVariant(), mExpressionContext );
@@ -624,7 +638,6 @@ QgsConditionalStyle QgsFeaturePickerModelBase::featureStyle( const QgsFeature &f
 
   QgsConditionalStyle style;
   style = QgsConditionalStyle::compressStyles( styles );
-  mEntryStylesMap.insert( fid, style );
 
   return style;
 }

@@ -212,9 +212,10 @@ QSet<QString> QgsSqliteUtils::uniqueFields( sqlite3 *connection, const QString &
   return uniqueFieldsResults;
 }
 
-long long QgsSqliteUtils::nextSequenceValue( sqlite3 *connection, const QString &tableName, QString errorMessage )
+long long QgsSqliteUtils::nextSequenceValue( sqlite3 *connection, const QString &tableName, QString &errorMessage )
 {
   long long result { -1 };
+  errorMessage.clear();
   sqlite3_database_unique_ptr dsPtr;
 
   // this is MESSY -- this function does not have ownership of connection, so this is a HACK:
@@ -225,14 +226,24 @@ long long QgsSqliteUtils::nextSequenceValue( sqlite3 *connection, const QString 
 
   int resultCode = 0;
   sqlite3_statement_unique_ptr stmt { dsPtr.prepare( u"SELECT seq FROM sqlite_sequence WHERE name = %1"_s.arg( quotedTableName ), resultCode ) };
-  if ( resultCode == SQLITE_OK && stmt.step() )
+  if ( resultCode == SQLITE_OK )
   {
-    result = sqlite3_column_int64( stmt.get(), 0 );
-    // Try to create the sequence in case this is an empty layer
-    if ( sqlite3_column_count( stmt.get() ) == 0 )
+    const int stepResult = stmt.step();
+    if ( stepResult == SQLITE_ROW )
     {
-      dsPtr.exec( u"INSERT INTO sqlite_sequence (name, seq) VALUES (%1, 1)"_s.arg( quotedTableName ), errorMessage );
-      if ( errorMessage.isEmpty() )
+      result = sqlite3_column_int64( stmt.get(), 0 );
+      if ( dsPtr.exec( u"UPDATE sqlite_sequence SET seq = %1 WHERE name = %2"_s.arg( QString::number( ++result ), quotedTableName ), errorMessage ) != SQLITE_OK )
+      {
+        errorMessage = QObject::tr( "Error retrieving default value for %1" ).arg( tableName );
+        result = -1;
+      }
+    }
+    else if ( stepResult == SQLITE_DONE )
+    {
+      // sqlite_sequence has no row for a table which has not inserted an
+      // AUTOINCREMENT value yet. columnCount() is the number of result
+      // columns (always one here), not the number of matching rows.
+      if ( dsPtr.exec( u"INSERT INTO sqlite_sequence (name, seq) VALUES (%1, 1)"_s.arg( quotedTableName ), errorMessage ) == SQLITE_OK )
       {
         result = 1;
       }
@@ -241,14 +252,14 @@ long long QgsSqliteUtils::nextSequenceValue( sqlite3 *connection, const QString 
         errorMessage = QObject::tr( "Error retrieving default value for %1" ).arg( tableName );
       }
     }
-    else // increment
+    else
     {
-      if ( dsPtr.exec( u"UPDATE sqlite_sequence SET seq = %1 WHERE name = %2"_s.arg( QString::number( ++result ), quotedTableName ), errorMessage ) != SQLITE_OK )
-      {
-        errorMessage = QObject::tr( "Error retrieving default value for %1" ).arg( tableName );
-        result = -1;
-      }
+      errorMessage = QObject::tr( "Error retrieving default value for %1" ).arg( tableName );
     }
+  }
+  else
+  {
+    errorMessage = QObject::tr( "Error retrieving default value for %1" ).arg( tableName );
   }
 
   // INTENTIONAL HACK -- see above

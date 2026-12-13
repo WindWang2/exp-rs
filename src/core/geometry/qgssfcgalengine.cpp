@@ -895,7 +895,7 @@ sfcgal::shared_geom QgsSfcgalEngine::offsetCurve( const sfcgal::geometry *geom, 
 sfcgal::shared_geom QgsSfcgalEngine::buffer2D( const sfcgal::geometry *geom, double radius, int segments, Qgis::JoinStyle joinStyle, QString *errorMsg )
 {
   if ( joinStyle != Qgis::JoinStyle::Round )
-    qWarning() << ( u"Buffer not implemented for %1! Defaulting to round join."_s );
+    qWarning() << ( u"Buffer not implemented for %1! Defaulting to round join."_s.arg( static_cast<int>( joinStyle ) ) );
 
   return offsetCurve( geom, radius, segments, joinStyle, errorMsg );
 }

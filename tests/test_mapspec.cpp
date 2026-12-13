@@ -471,7 +471,8 @@ TEST_CASE( "Cartography preflight scores known-broken maps", "[cartography][pref
   CHECK( goodReport["passed"].asBool() );
   CHECK( goodReport["quality_score"].asInt() >= 60 ); // missing furniture warnings tolerated
 
-  // No map frame at all → error + score 0.
+  // No map frame at all → a fatal error, while the documented furniture
+  // heuristic still contributes its intentional 40-point floor.
   Json::Value emptySpec = makeMapSpec( "quality-empty", Json::Value() );
   const Json::Value emptyReport = sicnu::agent::cartography::preflightMapSpec( emptySpec );
   CHECK_FALSE( emptyReport["passed"].asBool() );

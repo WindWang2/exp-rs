@@ -216,8 +216,8 @@ protected:
     // Meta discovery tools default to compact (#643): agents list names +
     // descriptions and pull a candidate's schema via get_tool_schema. The
     // PROTOCOL tools/list (consumed by bridges, which need every
-    // inputSchema to register tools) is a separate surface and stays
-    // full-schema.
+    // inputSchema to register tools) is compact by default too; bridges pass
+    // includeSchemas=true when they need embedded schemas.
     QVariantMap handleListTools(const QString &category = QString(), bool compact = true,
                                 int limit = 0, int cursor = 0);
     QVariantMap handleSearchTools(const QString &query, const QString &group = QString(),
@@ -264,7 +264,7 @@ protected:
 
     /// Surface-11 large-result handle (meta tool `artifact_read`): bounded
     /// slice of a file artifact — offset/length clamped to kMaxArtifactChunk,
-    /// sha256 digest, nextOffset cursor, workspace-sandbox enforced.
+    /// sha256 digest, next_offset cursor, workspace-sandbox enforced.
     QVariantMap handleArtifactRead(const QVariantMap &arguments);
 
     // Outputs management track (GOAL 05 / WP-B): MCP resources/* for

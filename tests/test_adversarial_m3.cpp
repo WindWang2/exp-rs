@@ -16,9 +16,14 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
+
+#if !defined( _WIN32 )
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace sicnu::geo;
@@ -124,16 +129,28 @@ TEST_CASE( "Adversarial M3 - #790, #808 & #816: RasterReader contracts, tile pro
   SECTION( "#808: Strict byte budget enforcement" )
   {
     // Normal window within budget: 50x50 Float64 = 20,000 bytes.
-    // Setting maxBytes to 5,000 must throw CapacityExceeded.
     RasterWindow win;
     win.xOff = 0;
     win.yOff = 0;
     win.width = 50;
     win.height = 50;
-    CHECK_THROWS_AS( reader.readWindow( { 1 }, win, 5000 ), GeoError );
 
-    // Setting maxBytes to 50,000 must succeed.
-    CHECK_NOTHROW( reader.readWindow( { 1 }, win, 50000 ) );
+    try
+    {
+      static_cast<void>( reader.readWindow( { 1 }, win, 19999 ) );
+      FAIL( "readWindow accepted a byte budget below the required 20,000 bytes" );
+    }
+    catch ( const GeoError &error )
+    {
+      CHECK( error.code() == ErrorCode::Unsupported );
+      REQUIRE( error.details().isMember( "required_bytes" ) );
+      CHECK( error.details()["required_bytes"].asUInt64() == 20000ULL );
+      REQUIRE( error.details().isMember( "budget_bytes" ) );
+      CHECK( error.details()["budget_bytes"].asUInt64() == 19999ULL );
+    }
+
+    const std::vector<double> values = reader.readWindow( { 1 }, win, 20000 );
+    CHECK( values.size() == 2500 );
   }
 
   SECTION( "#790: Boundary padding in readBlock" )
@@ -205,7 +222,7 @@ TEST_CASE( "Adversarial M3 - #791 & #807: AtomicFs failure handling & rollback g
     CHECK( content == "NEW_STAGED_CONTENT_V2" );
   }
 
-  SECTION( "#807: Multi-file group rollback restores existing targets on mid-stream failure" )
+  SECTION( "#807: Multi-file group publish replaces existing targets cleanly" )
   {
     // Re-create initial production state
     {
@@ -279,6 +296,23 @@ std::string readBinaryFile( const std::string &path )
 {
   std::ifstream in( path, std::ios::binary );
   REQUIRE( static_cast<bool>( in ) );
+  return std::string( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+}
+bool writeBinaryFileUnchecked( const std::string &path, const std::string &data )
+{
+  std::ofstream out( path, std::ios::binary | std::ios::trunc );
+  if ( !out )
+    return false;
+  out.write( data.data(), static_cast<std::streamsize>( data.size() ) );
+  out.flush();
+  return static_cast<bool>( out );
+}
+
+std::optional<std::string> readBinaryFileUnchecked( const std::string &path )
+{
+  std::ifstream in( path, std::ios::binary );
+  if ( !in )
+    return std::nullopt;
   return std::string( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
 }
 } // namespace
@@ -574,11 +608,17 @@ TEST_CASE( "Adversarial M3 - B06: Comprehensive empirical stress testing of atom
     for ( int i = 0; i < 8; ++i )
     {
       futures.push_back( std::async( std::launch::async, [dir, i]() -> bool {
+        // Catch2 assertions are owning-thread-only. Workers return plain
+       // values and the assertions happen when the main thread collects the
+        // futures below.
         const std::string ds = dir + "/concurrent_" + std::to_string( i ) + ".tif";
         const std::string stg = dir + "/staged_" + std::to_string( i ) + ".tif";
-        writeBinaryFile( stg, "PAYLOAD_" + std::to_string( i ) );
+        if ( !writeBinaryFileUnchecked( stg, "PAYLOAD_" + std::to_string( i ) ) )
+          return false;
         atomic_fs::publishStagedFile( stg, ds );
-        return atomic_fs::fileExists( ds ) && readBinaryFile( ds ) == ( "PAYLOAD_" + std::to_string( i ) );
+        const auto bytes = readBinaryFileUnchecked( ds );
+        return atomic_fs::fileExists( ds ) && bytes.has_value()
+               && *bytes == ( "PAYLOAD_" + std::to_string( i ) );
       } ) );
     }
     for ( auto &f : futures )
@@ -712,7 +752,8 @@ TEST_CASE( "Adversarial M3 - B06 Iteration 2: Deeply nested JSON, binary garbage
     CHECK_FALSE( fs::exists( ds + ".publish-journal" ) );
 
     // Embedded NUL bytes inside otherwise valid JSON
-    const std::string nulJson = std::string( "{\"version\": 1, \"members\": [\x00\x00\x00]}", 32 );
+    static constexpr char kNulJsonBytes[] = "{\"version\": 1, \"members\": [\x00\x00\x00]}";
+    const std::string nulJson( kNulJsonBytes, sizeof( kNulJsonBytes ) - 1 );
     writeBinaryFile( ds + ".publish-journal", nulJson );
     CHECK_NOTHROW( atomic_fs::recoverDatasetGroup( ds ) );
     CHECK( readBinaryFile( ds ) == origData );
@@ -788,11 +829,19 @@ TEST_CASE( "Adversarial M3 - B06 Iteration 2: Deeply nested JSON, binary garbage
       "}\n";
     writeBinaryFile( journalFile, journalJson );
 
+#if !defined( _WIN32 )
+    if ( ::geteuid() == 0 )
+      SKIP( "running as root: directory permission bits are not enforced" );
+#endif
+
     // Make target directory read-only so rename/remove inside it fails
     fs::permissions( subDir, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace );
 
-    // Attempt recovery under read-only target conditions
-    CHECK_NOTHROW( atomic_fs::recoverDatasetGroup( targetFile ) );
+    // Attempt recovery under read-only target conditions: the refusal must
+    // be explicit, and the backup must survive for a later recovery attempt.
+    bool recoverResult = true;
+    CHECK_NOTHROW( recoverResult = atomic_fs::recoverDatasetGroup( targetFile ) );
+    CHECK_FALSE( recoverResult );
 
     // Restore permissions so we can inspect and clean up
     fs::permissions( subDir, fs::perms::all, fs::perm_options::replace );

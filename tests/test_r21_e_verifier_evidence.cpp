@@ -18,6 +18,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QTemporaryDir>
+
 #include <QDir>
 #include <QFile>
 #include <QString>
@@ -112,14 +114,14 @@ TEST_CASE( "verifier evidence: indeterminate never reads as pass",
     // fs probe can see the file exists; the grid probe cannot answer. The
     // authority's fail-closed lattice must surface that as evidence, never as
     // a pass — and never silently absent.
-    const std::string path = [] {
-        const QString tmp = QDir::temp().absoluteFilePath( "r21e_corrupt_raster.tif" );
-        QFile file( tmp );
-        file.open( QIODevice::WriteOnly );
-        file.write( "this is not a raster, not even close" );
-        file.close();
-        return tmp.toStdString();
-    }();
+    QTemporaryDir temp;
+    REQUIRE( temp.isValid() );
+    const QString tmp = temp.filePath( QStringLiteral( "corrupt.tif" ) );
+    QFile file( tmp );
+    REQUIRE( file.open( QIODevice::WriteOnly ) );
+    REQUIRE( file.write( "this is not a raster, not even close" ) > 0 );
+    file.close();
+    const std::string path = tmp.toStdString();
 
     OutputVerifier::LabGradeOptions options;
     options.rulesDir = QString::fromLatin1( CMAKE_SOURCE_DIR "/data/labs/grading" );

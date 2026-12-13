@@ -40,7 +40,12 @@ def classFactory(iface):
 
         def initGui(self):
             published = exprs.publish_to_iface(self._iface)
-            self._iface.messageBar() if hasattr(self._iface, "messageBar") else None
+            if hasattr(self._iface, "messageBar"):
+                self._iface.messageBar().pushMessage(
+                    "Python operator demo",
+                    f"Published {published} operator(s)",
+                    level="info",
+                )
 
         def unload(self):
             pass

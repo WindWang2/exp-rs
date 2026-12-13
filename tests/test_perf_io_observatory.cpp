@@ -206,12 +206,12 @@ TEST_CASE( "obs io windowed scan cost scales linearly with raster area",
         large = sicnu::testing::perf::measure(
             [&]( Sample & ) { (void) windowedScan( p2, kTile, tiles2 ); } );
     }
-    std::ranges::sort( pairs, {}, []( const auto &pair ) {
-        return sicnu::testing::perf::complexityExponent( pair.first.wallMs, pair.second.wallMs );
+    std::ranges::sort( pairs, {}, [w1, w2]( const auto &pair ) {
+        return sicnu::testing::perf::complexityExponent( w1 * w1, pair.first.wallMs, w2 * w1, pair.second.wallMs );
     } );
     const auto &[s1, s2] = pairs[pairs.size() / 2];
 
-    const double exponent = sicnu::testing::perf::complexityExponent( s1.wallMs, s2.wallMs );
+    const double exponent = sicnu::testing::perf::complexityExponent( w1 * w1, s1.wallMs, w2 * w1, s2.wallMs );
     const Json::Value complexity =
         sicnu::testing::perf::complexityToJson( { { w1 * w1, s1.wallMs }, { w2 * w1, s2.wallMs } } );
 
@@ -239,7 +239,6 @@ TEST_CASE( "obs io full read materializes the raster, windowed scan does not",
     writeSyntheticRaster( path, side, side, 0x9E3779B9u );
 
     double fullChecksum = 0.0;
-    Json::Value fullExtra( Json::objectValue );
     const Sample full = sicnu::testing::perf::measure( [&]( Sample &sample ) {
         RasterReader reader = RasterReader::open( path );
         const std::vector<double> values =
@@ -250,7 +249,6 @@ TEST_CASE( "obs io full read materializes the raster, windowed scan does not",
         sample.counts.rowsMaterialized = side;
         sample.counts.filesWritten = 1;
         sample.extra["pixels"] = static_cast<Json::Int64>( side ) * side;
-        fullExtra = sample.extra;
     } );
 
     int tiles = 0;
@@ -290,8 +288,6 @@ TEST_CASE( "obs io full read materializes the raster, windowed scan does not",
     // contrast that matters is the ALLOCATION, which is exact and is stated in
     // the structural block above — one raster-sized buffer versus one
     // tile-sized buffer. The RSS numbers stay in the record for trend reading.
-    (void) windowed.peakRssDeltaMb();
-    (void) full.peakRssDeltaMb();
 }
 
 TEST_CASE( "obs io writer roundtrip is value-equivalent", "[perf_observatory][io][write]" )

@@ -22,6 +22,7 @@
 #include <gdal.h>
 #include <gdal_priv.h>
 
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>

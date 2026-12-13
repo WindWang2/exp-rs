@@ -4,7 +4,7 @@
  "id": "solution.soil.baresoil-map",
  "version": 1,
  "title": "Bare soil exposure mapping",
- "description": "BSI continuous exposure map with the soil template.",
+ "description": "BSI continuous exposure map with a generic continuous-result template.",
  "tasks": [
   "soil"
  ],
@@ -20,10 +20,16 @@
    "kind": "raster",
    "required": true,
    "description": "Reflectance product (Blue, Red, NIR, SWIR)."
+  },
+  {
+   "name": "qa",
+   "kind": "raster",
+   "required": false,
+   "description": "Optional QA/cloud mask used to screen pixels."
   }
  ],
  "analysis_recipe": "harness.optical_bsi",
- "map_template": "soil-moisture-a4l",
+ "map_template": "remote-sensing-result-a4l",
  "style_spec": {
   "primary": "style.bare-soil"
  },

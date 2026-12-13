@@ -2,7 +2,11 @@
 // Convergence 11.0, WP-D).
 //
 // One place that owns the execution budget triple (RAM / scratch /
-// write-in-flight) and the objects that enforce it:
+// write-in-flight) and the objects that enforce it. This header does NOT
+// claim the production chunked-run path is already wired through it: the
+// adoption kit currently performs RAM planning separately, while scratch,
+// write-gate, RSS throttling, and pool enforcement are library capabilities
+// awaiting explicit host composition:
 //
 //   - RAM admission runs through chunk::planTileMemory, whose model is an
 //     UPPER BOUND since 11.0 (F-A-13 closed) — admitOrRefuse() turns the
@@ -11,8 +15,9 @@
 //   - scratch bytes flow through an owned ScratchRegistry (budgeted leases,
 //     typed ScratchBudgetExceeded);
 //   - in-flight WRITE bytes flow through an owned BoundedWriteGate (writer
-//     backpressure — 10.0 library capability, now wired by construction
-//     instead of caller discipline);
+//     backpressure — currently a library capability; production wiring through
+//     chunked_run/ChunkPipeline is still pending, so hosts that need enforced
+//     write admission must explicitly compose this object);
 //   - dynamic RSS watermark sampling and throttling;
 //   - dynamic TileMemoryPool for reusable tile float buffers.
 //

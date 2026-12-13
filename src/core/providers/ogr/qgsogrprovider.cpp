@@ -1346,22 +1346,6 @@ QgsFeatureIterator QgsOgrProvider::getFeatures( const QgsFeatureRequest &request
   return QgsFeatureIterator( new QgsOgrFeatureIterator( static_cast<QgsOgrFeatureSource *>( featureSource() ), true, request, mTransaction ) );
 }
 
-unsigned char *QgsOgrProvider::getGeometryPointer( OGRFeatureH fet )
-{
-  OGRGeometryH geom = OGR_F_GetGeometryRef( fet );
-  unsigned char *gPtr = nullptr;
-
-  if ( !geom )
-    return nullptr;
-
-  // get the wkb representation
-  gPtr = new unsigned char[OGR_G_WkbSize( geom )];
-
-  OGR_G_ExportToWkb( geom, ( OGRwkbByteOrder ) QgsApplication::endian(), gPtr );
-  return gPtr;
-}
-
-
 QgsRectangle QgsOgrProvider::extent() const
 {
   QgsDebugMsgLevel( u"QgsOgrProvider::extent()"_s, 3 );
@@ -1886,7 +1870,9 @@ bool QgsOgrProvider::addFeaturePrivate( QgsFeature &f, Flags flags, QgsFeatureId
     // Skip fields that have no provider origin
     if ( qgisFields.exists( qgisAttributeId ) && qgisFields.fieldOrigin( qgisAttributeId ) != Qgis::FieldOrigin::Provider )
     {
-      qgisAttributeId++;
+      // The loop increment would otherwise consume an OGR field index even
+      // though this QGIS-only field has no corresponding OGR field.
+      --ogrAttributeId;
       continue;
     }
 
@@ -1924,7 +1910,7 @@ bool QgsOgrProvider::addFeaturePrivate( QgsFeature &f, Flags flags, QgsFeatureId
 #ifdef OGRNullMarker
       OGR_F_SetFieldNull( feature.get(), ogrAttributeId );
 #else
-      OGR_F_UnsetField( feature.get(), ogrAttId );
+      OGR_F_UnsetField( feature.get(), ogrAttributeId );
 #endif
     }
     else
@@ -3909,7 +3895,9 @@ QStringList QgsOgrProvider::uniqueStringsMatching( int index, const QString &sub
     sql += " ILIKE '%";
   else
     sql += " LIKE '%";
-  sql += textEncoding()->fromUnicode( substring ) + "%'";
+  QString escapedSubstring = substring;
+  escapedSubstring.replace( '\'', u"''"_s );
+  sql += textEncoding()->fromUnicode( escapedSubstring ) + "%'";
 
   if ( !mSubsetString.isEmpty() )
   {

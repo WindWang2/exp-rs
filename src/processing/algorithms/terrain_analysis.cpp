@@ -837,12 +837,8 @@ bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, i
             return false;
         for ( size_t i = 0; i < n; ++i )
         {
-            if ( !valid[i] )
-                continue;
-            if ( shade[i] == nodata )
-                valid[i] = 0; // a direction without evidence voids the mean
-            else
-                out[i] += shade[i] / 8.0f;
+            if ( valid[i] )
+                out[i] += shade[i] / 8.0f; // evidence was evaluated independently of nodata
         }
     }
     for ( size_t i = 0; i < n; ++i )

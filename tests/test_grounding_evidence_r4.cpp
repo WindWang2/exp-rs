@@ -38,6 +38,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace sicnu::agent::harness;
@@ -88,6 +89,24 @@ StepPlan silentStep( const std::string &id, const std::string &output )
     step.resultPayload["crs"] = "EPSG:32650";
     return step;
 }
+
+/// ContextLedger has no public removal API. Re-writing the probe key with a
+/// null document makes the process-wide cache semantically empty for that
+/// key even when a REQUIRE aborts the test body early.
+class UnderstandingCacheCleanup
+{
+  public:
+    explicit UnderstandingCacheCleanup( QString key ) : mKey( std::move( key ) ) {}
+    ~UnderstandingCacheCleanup()
+    {
+        ContextLedger::instance().cacheUnderstanding( mKey, Json::Value() );
+    }
+    UnderstandingCacheCleanup( const UnderstandingCacheCleanup & ) = delete;
+    UnderstandingCacheCleanup &operator=( const UnderstandingCacheCleanup & ) = delete;
+
+  private:
+    QString mKey;
+};
 
 } // namespace
 
@@ -399,11 +418,13 @@ TEST_CASE( "the probe answers from the pre-seeded cache table with "
     body["size"] = size;
     body["band_count"] = 4;
     const QString key = understandingCacheKeyFor( raster, 0 );
+    const UnderstandingCacheCleanup cacheCleanup( key );
     ContextLedger::instance().cacheUnderstanding( key, body );
 
     ProbeRequest request;
     request.ref = raster.toStdString();
-    request.scopes = { probe_scope::kIdentity, probe_scope::kGrid, probe_scope::kBands };
+    request.scopes = { probe_scope::kIdentity, probe_scope::kGrid, probe_scope::kBands,
+                       probe_scope::kCrs };
     const ProbeOutcome outcome = probeDatasetFacts( request );
     REQUIRE( outcome.ok );
     CHECK( outcome.source == "cache" ); // answered from the table, no I/O
@@ -411,12 +432,25 @@ TEST_CASE( "the probe answers from the pre-seeded cache table with "
     CHECK( outcome.facts["driver"].asString() == "GTiff" );
     CHECK( outcome.facts["size"]["width"].asInt() == 512 );
     CHECK( outcome.facts["band_count"].asInt() == 4 );
-    // A scope the body cannot answer stays unknown — no fabrication.
+    // A requested scope the body cannot answer stays unknown — no fabrication.
     const Json::Value &facts = outcome.facts;
-    if ( facts.isMember( "crs_authid" ) )
-        CHECK( facts["crs_authid"].isNull() );
-    if ( facts["fact_status"].isMember( "crs_authid" ) )
-        CHECK( facts["fact_status"]["crs_authid"].asString() == "unknown" );
+    CHECK_FALSE( facts.isMember( "crs" ) );
+    CHECK_FALSE( facts.isMember( "crs_authid" ) );
+    CHECK( facts["fact_status"]["crs"].asString() == "unknown" );
+    CHECK( facts["fact_status"]["crs_authid"].asString() == "unknown" );
+
+    // Positive control on the same cache row: an observed CRS is projected and
+    // normalized to observed, so the negative assertions above cannot pass by
+    // unconditionally reporting every CRS fact as unknown.
+    body["crs"] = "EPSG:32650";
+    body["crs_authid"] = "EPSG:32650";
+    ContextLedger::instance().cacheUnderstanding( key, body );
+    const ProbeOutcome withCrs = probeDatasetFacts( request );
+    REQUIRE( withCrs.ok );
+    CHECK( withCrs.facts["crs"].asString() == "EPSG:32650" );
+    CHECK( withCrs.facts["crs_authid"].asString() == "EPSG:32650" );
+    CHECK( withCrs.facts["fact_status"]["crs"].asString() == "observed" );
+    CHECK( withCrs.facts["fact_status"]["crs_authid"].asString() == "observed" );
 }
 
 TEST_CASE( "the model probe refuses empty and unknown ids typed and never "

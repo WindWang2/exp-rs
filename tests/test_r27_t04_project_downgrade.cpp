@@ -23,6 +23,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QSettings>
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QTemporaryDir>

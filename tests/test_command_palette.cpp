@@ -81,11 +81,14 @@ TEST_CASE( "Palette: query filters by title prefix, keyword and id",
 {
   ensureApp();
   sicnu::app::CommandRegistry registry;
-  REQUIRE( registry.registerCommand( def( "project.open", QStringLiteral( "打开工程" ) ) ) );
+  REQUIRE( registry.registerCommand( def( "project.open", QStringLiteral( "Open Project" ) ) ) );
   REQUIRE( registry.registerCommand( def( "rs.bandMath", QStringLiteral( "波段数学" ),
                                           QStringList{ QStringLiteral( "band math" ),
                                                        QStringLiteral( "bandmath" ) } ) ) );
   REQUIRE( registry.registerCommand( def( "map.zoomIn", QStringLiteral( "放大" ) ) ) );
+  REQUIRE( registry.registerCommand( def( "zz.keywordmatch", QStringLiteral( "关键词命中" ),
+                                          QStringList{ QStringLiteral( "open workspace" ) } ) ) );
+  REQUIRE( registry.registerCommand( def( "zz.reopen", QStringLiteral( "编号命中" ) ) ) );
 
   sicnu::app::CommandPalette palette( &registry );
   palette.openPalette();
@@ -97,6 +100,13 @@ TEST_CASE( "Palette: query filters by title prefix, keyword and id",
   QTest::keyClicks( input, QStringLiteral( "band" ) );
   REQUIRE( QTest::qWaitFor( [&]() { return list->count() == 1; }, 5000 ) );
   REQUIRE( list->item( 0 )->data( Qt::UserRole ).toString() == QLatin1String( "rs.bandMath" ) );
+
+  input->clear();
+  QTest::keyClicks( input, QStringLiteral( "open" ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return list->count() == 3; }, 5000 ) );
+  REQUIRE( list->item( 0 )->data( Qt::UserRole ).toString() == QLatin1String( "project.open" ) );
+  REQUIRE( list->item( 1 )->data( Qt::UserRole ).toString() == QLatin1String( "zz.keywordmatch" ) );
+  REQUIRE( list->item( 2 )->data( Qt::UserRole ).toString() == QLatin1String( "zz.reopen" ) );
 
   input->clear();
   QTest::keyClicks( input, QStringLiteral( "project." ) );

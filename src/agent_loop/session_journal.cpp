@@ -393,6 +393,9 @@ std::optional< SessionJournal > SessionJournal::load( const std::string &directo
     // document (root → entries → entry → payload/decision are shallow).
     Json::CharReaderBuilder builder;
     builder[ "stackLimit" ] = 128;
+    builder[ "failIfExtra" ] = true;
+    builder[ "rejectDupKeys" ] = true;
+    builder[ "allowComments" ] = false;
     Json::Value doc;
     std::string parseError;
     const std::unique_ptr< Json::CharReader > reader( builder.newCharReader() );

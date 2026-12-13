@@ -397,7 +397,10 @@ StretchResult<BandStats> QgsBandStatsSource::stats( void *layerToken, int band )
     QgsRectangle(), 250000 );
   out.min = minMax.minimumValue;
   out.max = minMax.maximumValue;
-  out.hasMinMax = ( out.max > out.min ) || std::isfinite( out.min );
+  if ( !std::isfinite( out.min ) || !std::isfinite( out.max ) )
+    return StretchResult<BandStats>::fail( StretchErrorCode::StatsUnavailable,
+                                           "band min/max unavailable" );
+  out.hasMinMax = true;
 
   const QgsRasterBandStats moments = provider->bandStatistics(
     band, Qgis::RasterBandStatistic::Mean | Qgis::RasterBandStatistic::StdDev,
@@ -405,13 +408,6 @@ StretchResult<BandStats> QgsBandStatsSource::stats( void *layerToken, int band )
   out.mean = moments.mean;
   out.stdDev = moments.stdDev;
   out.hasMeanStd = std::isfinite( out.mean ) && std::isfinite( out.stdDev );
-
-  if ( !( out.max > out.min ) )
-  {
-    out.min = 0.0;
-    out.max = 255.0;
-    out.hasMinMax = true;
-  }
 
   return StretchResult<BandStats>::ok( out );
 }

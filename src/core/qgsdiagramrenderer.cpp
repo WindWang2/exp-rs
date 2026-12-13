@@ -340,6 +340,12 @@ void QgsDiagramSettings::readXml( const QDomElement &elem, const QgsReadWriteCon
   {
     const QDomElement axisSymbolElem = axisSymbolNodes.at( 0 ).toElement().firstChildElement();
     mAxisLineSymbol = QgsSymbolLayerUtils::loadSymbol<QgsLineSymbol>( axisSymbolElem, context );
+    if ( !mAxisLineSymbol )
+    {
+      // a corrupt axisSymbol element must not poison the settings with a
+      // null symbol — writeXml() passes it straight to saveSymbol()
+      mAxisLineSymbol = std::make_unique< QgsLineSymbol >();
+    }
   }
   else
   {
@@ -499,10 +505,15 @@ void QgsDiagramSettings::writeXml( QDomElement &rendererElem, QDomDocument &doc,
   }
 
   categoryElem.setAttribute( u"showAxis"_s, mShowAxis ? u"1"_s : u"0"_s );
-  QDomElement axisSymbolElem = doc.createElement( u"axisSymbol"_s );
-  const QDomElement symbolElem = QgsSymbolLayerUtils::saveSymbol( QString(), mAxisLineSymbol.get(), doc, context );
-  axisSymbolElem.appendChild( symbolElem );
-  categoryElem.appendChild( axisSymbolElem );
+  if ( mAxisLineSymbol )
+  {
+    // setAxisLineSymbol( nullptr ) is legal, and saveSymbol() dereferences
+    // its argument unconditionally
+    QDomElement axisSymbolElem = doc.createElement( u"axisSymbol"_s );
+    const QDomElement symbolElem = QgsSymbolLayerUtils::saveSymbol( QString(), mAxisLineSymbol.get(), doc, context );
+    axisSymbolElem.appendChild( symbolElem );
+    categoryElem.appendChild( axisSymbolElem );
+  }
 
   if ( mPaintEffect && !QgsPaintEffectRegistry::isDefaultStack( mPaintEffect.get() ) )
     mPaintEffect->saveProperties( doc, categoryElem );
@@ -1223,7 +1234,10 @@ QList< QgsLayerTreeModelLegendNode * > QgsDiagramSettings::legendItems( QgsLayer
   for ( int i = 0; i < categoryLabels.size(); ++i )
   {
     QPixmap pix( 16, 16 );
-    pix.fill( categoryColors[i] );
+    // old-format projects load colors and categories from independent
+    // attribute lists, so the sizes can diverge; index defensively instead
+    // of walking past the end of categoryColors
+    pix.fill( categoryColors.value( i ) );
     list << new QgsSimpleLegendNode( nodeLayer, categoryLabels[i], QIcon( pix ), nullptr, u"diagram_%1"_s.arg( QString::number( i ) ) );
   }
   return list;

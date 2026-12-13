@@ -33,6 +33,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <limits>
 
 namespace {
 
@@ -225,9 +226,46 @@ float readPixel( const QString &path, int band, int x, int y )
   if ( !ds )
     return 0.0f;
   float value = 0.0f;
-  ds->GetRasterBand( band )->RasterIO( GF_Read, x, y, 1, 1, &value, 1, 1, GDT_Float32, 0, 0 );
+  GDALRasterBand *rb = ds->GetRasterBand( band );
+  if ( rb ) // out-of-range band numbers yield nullptr; dereferencing one is UB
+    rb->RasterIO( GF_Read, x, y, 1, 1, &value, 1, 1, GDT_Float32, 0, 0 );
   GDALClose( ds );
   return value;
+}
+
+/// Reads every pixel of every band into a flat vector (NaN preserved).
+std::vector<float> readAllPixels( const QString &path, int bands, int width, int height )
+{
+  std::vector<float> values;
+  GDALDataset *ds = GDALDataset::Open( path.toUtf8().constData(), GA_ReadOnly );
+  if ( !ds )
+    return values;
+  values.reserve( static_cast<std::size_t>( bands ) * width * height );
+  for ( int b = 1; b <= bands; ++b )
+  {
+    std::vector<float> band( static_cast<std::size_t>( width ) * height, 0.0f );
+    GDALRasterBand *rb = ds->GetRasterBand( b );
+    if ( rb )
+      rb->RasterIO( GF_Read, 0, 0, width, height, band.data(), width, height,
+                    GDT_Float32, 0, 0 );
+    values.insert( values.end(), band.begin(), band.end() );
+  }
+  GDALClose( ds );
+  return values;
+}
+
+bool sameValues( const std::vector<float> &a, const std::vector<float> &b )
+{
+  if ( a.size() != b.size() )
+    return false;
+  for ( std::size_t i = 0; i < a.size(); ++i )
+  {
+    if ( std::isnan( a[i] ) != std::isnan( b[i] ) )
+      return false;
+    if ( !std::isnan( a[i] ) && a[i] != b[i] )
+      return false;
+  }
+  return true;
 }
 
 int rasterBandCount( const QString &path )
@@ -547,7 +585,7 @@ TEST_CASE( "ensemble derived output modes collapse the combined mean",
 
   SECTION( "mask: multi-channel threshold is the argmax!=background rule" )
   {
-    registerEnsemble( "der-mask", "2.0" );
+    registerEnsemble( "der-mask", "5.0" );
     const QString output = dir.filePath( QStringLiteral( "mask.tif" ) );
     ModelExecutionRequest request;
     request.inputPath = input.toStdString();
@@ -577,9 +615,9 @@ TEST_CASE( "ensemble derived output modes collapse the combined mean",
       request.outputMode = RasterOutputMode::Mask;
       REQUIRE_NOTHROW( sicnu::operators::runtime::runModelInference( request, maskContext ) );
     };
-    // 1.25 >= 1.0 → 1; 1.25 < 1.5 → 0.
-    runMask( "1.0", dir.filePath( QStringLiteral( "mask_low.tif" ) ) );
-    runMask( "1.5", dir.filePath( QStringLiteral( "mask_high.tif" ) ) );
+    // Exactly at the combined mean is inside the mask (>=); slightly above is outside.
+    runMask( "1.25", dir.filePath( QStringLiteral( "mask_low.tif" ) ) );
+    runMask( "1.3", dir.filePath( QStringLiteral( "mask_high.tif" ) ) );
     CHECK( readPixel( dir.filePath( QStringLiteral( "mask_low.tif" ) ), 1, 4, 4 ) == 1.0f );
     CHECK( readPixel( dir.filePath( QStringLiteral( "mask_high.tif" ) ), 1, 4, 4 ) == 0.0f );
   }
@@ -693,21 +731,16 @@ TEST_CASE( "staging compression is byte-evidenced and value-preserving",
   // Structural evidence: the compressed stage is materially smaller.
   CHECK( deflateInfo.size() < noneInfo.size() );
 
-  // Value-preserving: every pixel identical between the two products.
+  // Value-preserving: really every pixel, not the former stride-7 ~2.4%
+  // sample — compression corruption at an unsampled coordinate would have
+  // been invisible to the old oracle.
   constexpr int kBands = 4;
   constexpr int kSize = 64;
-  for ( int b = 1; b <= kBands; ++b )
-  {
-    for ( int y = 0; y < kSize; y += 7 )
-    {
-      for ( int x = 0; x < kSize; x += 7 )
-      {
-        const float deflateValue = readPixel( deflateOut, b, x, y );
-        const float noneValue = readPixel( noneOut, b, x, y );
-        CHECK( deflateValue == noneValue );
-      }
-    }
-  }
+  const std::vector<float> deflatePixels = readAllPixels( deflateOut, kBands, kSize, kSize );
+  const std::vector<float> nonePixels = readAllPixels( noneOut, kBands, kSize, kSize );
+  REQUIRE( deflatePixels.size() == static_cast<std::size_t>( kBands ) * kSize * kSize );
+  REQUIRE( nonePixels.size() == deflatePixels.size() );
+  CHECK( sameValues( deflatePixels, nonePixels ) );
   // Spot-check the combined mean: members scale the ramp ×2 and ×0.5. The
   // builder's ramp value is the FLAT band index / (pixels - 1), so pixel
   // (3,0) of a 64×64 band carries 3/4095.

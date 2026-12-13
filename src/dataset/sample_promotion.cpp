@@ -566,6 +566,7 @@ sicnu::data::Result<QString> SamplePromoter::promoteTemporal(
 
     TemporalSample payload;
     QString sharedGroup;
+    bool sharedGroupSeen = false;
     for ( const auto &member : members )
     {
         TemporalObservation observation;
@@ -579,26 +580,40 @@ sicnu::data::Result<QString> SamplePromoter::promoteTemporal(
         if ( member.missing )
             continue;
         const auto memberId = SampleId::fromString( member.memberSampleId );
-        if ( !memberId || !m_store->sampleById( version, memberId.value() ) )
+        if ( !memberId )
+            return failAs<QString>( QStringLiteral( "dataset.sample_not_found" ),
+                                    QStringLiteral( "temporal member %1 is not in the version" )
+                                        .arg( member.memberSampleId ) );
+        // One lookup, checked once: re-reading the row and dereferencing the
+        // optional unchecked was UB if the sample vanished between the two
+        // reads (F-S-dataset-04-08).
+        const auto memberRecord = m_store->sampleById( version, memberId.value() );
+        if ( !memberRecord )
             return failAs<QString>( QStringLiteral( "dataset.sample_not_found" ),
                                     QStringLiteral( "temporal member %1 is not in the version" )
                                         .arg( member.memberSampleId ) );
         // The temporal sample's leakage group is the members' shared group;
         // conflicting groups would make the group key arbitrary (first-wins
         // hides the conflict), so they are refused with the conflict named.
-        const auto memberRecord = m_store->sampleById( version, memberId.value() );
+        // Empty member groups are UNGROUPED members: they neither adopt nor
+        // reset the shared key, so member order never decides the outcome
+        // (F-S-dataset-04-11).
         const QString memberGroup = memberRecord->groupId();
-        if ( sharedGroup.isEmpty() )
+        if ( !memberGroup.isEmpty() )
         {
-            sharedGroup = memberGroup;
-        }
-        else if ( memberGroup != sharedGroup )
-        {
-            return failAs<QString>(
-                QStringLiteral( "dataset.promotion_group_conflict" ),
-                QStringLiteral( "temporal members disagree on leakage group: '%1' vs '%2'"
-                                " (member %3)" )
-                    .arg( sharedGroup, memberGroup, member.memberSampleId ) );
+            if ( !sharedGroupSeen )
+            {
+                sharedGroup = memberGroup;
+                sharedGroupSeen = true;
+            }
+            else if ( memberGroup != sharedGroup )
+            {
+                return failAs<QString>(
+                    QStringLiteral( "dataset.promotion_group_conflict" ),
+                    QStringLiteral( "temporal members disagree on leakage group: '%1' vs '%2'"
+                                    " (member %3)" )
+                        .arg( sharedGroup, memberGroup, member.memberSampleId ) );
+            }
         }
     }
     payload.targetTimeUtc = targetTimeUtc;

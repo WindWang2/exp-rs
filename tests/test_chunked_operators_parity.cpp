@@ -21,6 +21,7 @@
 #include <gdal.h>
 #include <gdal_priv.h>
 
+#include <set>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -602,13 +603,36 @@ TEST_CASE( "Chunked Operator Parity: Pipeline vs Resumable Execution Modes",
         params["output"] = resOut.toStdString();
         params["executionMode"] = "resumable";
         RSOperatorContext ctxRes;
-        op->run( params, ctxRes );
+        const Json::Value resumableResult = op->run( params, ctxRes );
 
         // Run pipeline
         params["output"] = pipOut.toStdString();
         params["executionMode"] = "pipeline";
         RSOperatorContext ctxPip;
-        op->run( params, ctxPip );
+        const Json::Value pipelineResult = op->run( params, ctxPip );
+
+        // The mode parameter must actually engage distinct machinery: a
+        // resumable execution carries resume bookkeeping (tile accounting /
+        // publication state) that a pipeline execution does not. If both
+        // modes were silently ignored the two result documents would be
+        // member-for-member identical and this probe goes red even though
+        // the rasters compare equal.
+        std::set<std::string> resKeys, pipKeys;
+        for ( const std::string &k : resumableResult.getMemberNames() )
+            resKeys.insert( k );
+        for ( const std::string &k : pipelineResult.getMemberNames() )
+            pipKeys.insert( k );
+        std::vector<std::string> resumableOnly;
+        for ( const std::string &k : resKeys )
+            if ( !pipKeys.count( k ) )
+                resumableOnly.push_back( k );
+        INFO( "resumable-only keys: " << [&] {
+            std::string j;
+            for ( const auto &k : resumableOnly )
+                j += k + "; ";
+            return j;
+        }() );
+        CHECK( !resumableOnly.empty() );
 
         const auto report = sicnu::testing::compareRastersBitExact(
             resOut.toStdString(), pipOut.toStdString() );

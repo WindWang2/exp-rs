@@ -26,7 +26,7 @@ TEST_CASE("Band ratio with zero denominator", "[enhancement]") {
     ImageEnhancement::bandRatio(band1.data(), band2.data(), output.data(), 3);
 
     REQUIRE(output[0] == Approx(2.0f));
-    REQUIRE(std::isfinite(output[1]) == false);  // x/0 -> NaN
+    REQUIRE(std::isnan(output[1]));  // safeDiv contract: x/0 -> NaN, never Inf
     REQUIRE(output[2] == Approx(2.0f));
 }
 

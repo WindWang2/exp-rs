@@ -213,6 +213,27 @@ TEST_CASE( "A subset selection imports only the checked band groups",
   // Only the two checked bands were imported; the unchecked two are absent.
   CHECK( collection->childAssetIds.size() == 2 );
   CHECK( manager.assets().size() == 2 );
+
+  // Identity, not just cardinality: the imported children must be exactly
+  // the CHECKED bands (B2, B3). Counting alone cannot tell {B2,B3} from
+  // {B4,B5} — an inverted checkbox mapping imports the same count.
+  QStringList importedFiles;
+  for ( const auto &childId : collection->childAssetIds )
+  {
+    const std::optional<AssetSnapshot> snapshot = manager.asset( childId );
+    REQUIRE( snapshot.has_value() );
+    importedFiles << QFileInfo( snapshot->source().canonicalSource ).fileName();
+  }
+  importedFiles.sort();
+  CHECK( importedFiles == QStringList{ QStringLiteral( "LC08_L1TP_TEST_B2.TIF" ),
+                                       QStringLiteral( "LC08_L1TP_TEST_B3.TIF" ) } );
+  for ( const auto &childId : collection->childAssetIds )
+  {
+    const std::optional<AssetSnapshot> snapshot = manager.asset( childId );
+    REQUIRE( snapshot.has_value() );
+    CHECK_FALSE( snapshot->source().canonicalSource.contains( QStringLiteral( "_B4.TIF" ) ) );
+    CHECK_FALSE( snapshot->source().canonicalSource.contains( QStringLiteral( "_B5.TIF" ) ) );
+  }
 }
 
 TEST_CASE( "Unchecking every band refuses the commit and registers nothing",

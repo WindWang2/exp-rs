@@ -1070,9 +1070,6 @@ class CORE_EXPORT QgsLayoutItemMap : public QgsLayoutItem, public QgsTemporalRan
     //! True if cached map image must be recreated
     bool mCacheInvalidated = true;
 
-    //! \brief Number of layers when cache was created
-    int mNumCachedLayers;
-
     // Set to true if in state of drawing. Concurrent requests to draw method are returned if set to true
     bool mDrawing = false;
 

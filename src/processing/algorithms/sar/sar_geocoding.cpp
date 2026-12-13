@@ -175,7 +175,9 @@ bool geocodeGroundCell( const SarSceneContract &contract,
         // facet is tilted at or past grazing).
         const double sinTheta0 = std::sin( out->incidenceDeg * kDegToRad );
         const double sinThetaL = std::sin( out->localIncidenceDeg * kDegToRad );
-        if ( sinThetaL > 0.0 && sinTheta0 > 0.0 )
+        if ( out->localIncidenceDeg > 0.0 && out->localIncidenceDeg < 90.0
+             && out->incidenceDeg > 0.0 && out->incidenceDeg < 90.0
+             && sinThetaL > 0.0 && sinTheta0 > 0.0 )
             out->rtcFactor = sinThetaL / sinTheta0;
     }
 

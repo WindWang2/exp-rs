@@ -10,6 +10,8 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <catch2/catch_approx.hpp>
+
+#include "qgscoordinatereferencesystem.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -148,8 +150,11 @@ TEST_CASE( "rs:temporal_smooth E2E: dated stack to smoothed bands, reproducible"
     REQUIRE( out.width() == 2 );
     REQUIRE( out.height() == 1 );
     bool hasNoData = false;
-    out.bandNoDataValue( 1, &hasNoData );
+    const double noData = out.bandNoDataValue( 1, &hasNoData );
     CHECK( hasNoData );
+    CHECK( noData == Catch::Approx( -9999.0 ) );
+    CHECK( QgsCoordinateReferenceSystem::fromWkt( out.projection() ).authid()
+           == QStringLiteral( "EPSG:32648" ) );
     const std::array<double, 6> gt = out.geoTransform();
     CHECK( gt[0] == Catch::Approx( 500000.0 ) );
     CHECK( gt[1] == Catch::Approx( 30.0 ) );

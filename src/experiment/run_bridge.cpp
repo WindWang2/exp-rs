@@ -408,18 +408,7 @@ Result<QString> ExperimentRunBridge::handleExecutionEvent( const ExecutionEvent 
         // Bound the in-process map: a bridge that records hundreds of
         // thousands of executions in one process does not need its oldest
         // warm entries (they fall back to the store's cold-path scan).
-        if ( m_runIdByExecution.size() >= kMaxLiveRefs )
-        {
-            // Evict half (hash iteration order) instead of clear-all — avoids
-            // an O(n) cold re-warm storm on the next ~10k events.
-            int remaining = m_runIdByExecution.size() / 2;
-            for ( auto it = m_runIdByExecution.begin();
-                  it != m_runIdByExecution.end() && remaining > 0; )
-            {
-                it = m_runIdByExecution.erase( it );
-                --remaining;
-            }
-        }
+        evictHalfWhenOver( m_runIdByExecution, kMaxLiveRefs );
         m_runIdByExecution.insert( event.executionRef, started.value() );
         m_pinsByExecution.remove( event.executionRef );
         return started;
@@ -532,8 +521,23 @@ QVector<ExperimentRunBridge::StaleDecision> ExperimentRunBridge::reconcileStale(
 {
     QMutexLocker lock( &m_mutex );
     QVector<StaleDecision> decisions;
-    const auto stale = m_recorder.reconcileStaleRuns( liveExecutionRefs );
-    for ( const auto &item : stale )
+    const auto staleScan = m_recorder.reconcileStaleRunsDetailed( liveExecutionRefs );
+    if ( !staleScan )
+    {
+        // A partial page walk is not a crash-truth report. The legacy
+        // QVector API had to drop the error and could silently omit every
+        // stale run after the failed page; disclose the blind spot instead.
+        StaleDecision scanFailure;
+        scanFailure.action = QStringLiteral( "report" );
+        scanFailure.scanFailed = true;
+        scanFailure.detail = QStringLiteral( "stale run scan failed: %1" )
+                                 .arg( staleScan.diagnostics().isEmpty()
+                                       ? QStringLiteral( "unknown store error" )
+                                       : staleScan.diagnostics().first().message );
+        decisions.append( scanFailure );
+        return decisions;
+    }
+    for ( const auto &item : staleScan.value() )
     {
         StaleDecision decision;
         decision.runId = item.runId;
@@ -613,8 +617,26 @@ QVector<ExperimentRunBridge::StaleDecision> ExperimentRunBridge::reconcileStale(
         }
         else
         {
-            // Running/Ready/... on disk: the previous owner died before any
-            // recovery pass — still resumable, never auto-closed.
+            // Checkpoint states form a closed vocabulary too. Recognized
+            // non-terminal states mean the previous owner died before
+            // recovery, so the experiment record may be marked Interrupted
+            // (still resumable). Anything outside the vocabulary is unknown
+            // evidence: report it and write nothing, exactly like the event
+            // path's never-guess rule.
+            static const QStringList kNonTerminalCheckpointStates{
+                QStringLiteral( "Created" ),   QStringLiteral( "Planning" ),
+                QStringLiteral( "Ready" ),     QStringLiteral( "Running" ),
+                QStringLiteral( "WaitingResource" ), QStringLiteral( "Cancelling" ),
+            };
+            if ( !kNonTerminalCheckpointStates.contains( evidence->state ) )
+            {
+                decision.action = QStringLiteral( "report" );
+                decision.detail = QStringLiteral( "unknown checkpoint state '%1'; left untouched" )
+                                      .arg( evidence->state );
+                decisions.append( decision );
+                continue;
+            }
+
             decision.action = QStringLiteral( "interrupted" );
             decision.detail = QStringLiteral( "checkpoint state %1 is non-terminal; left "
                                               "resumable" )

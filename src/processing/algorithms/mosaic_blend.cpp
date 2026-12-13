@@ -104,6 +104,18 @@ bool blendMultibandWindow( const std::vector<float> &a, const std::vector<float>
 {
     if ( !out || width <= 0 || height <= 0 || levels < 1 )
         return false;
+    // A pyramid cannot usefully refine past the level where both dimensions
+    // have collapsed to one sample. Reject larger requests instead of letting
+    // an unbounded caller-controlled level count allocate redundant pyramids.
+    int maxLevels = 1;
+    for ( int lw = width, lh = height; lw > 1 || lh > 1; )
+    {
+        lw = ( lw + 1 ) / 2;
+        lh = ( lh + 1 ) / 2;
+        ++maxLevels;
+    }
+    if ( levels > maxLevels )
+        return false;
     if ( a.size() != b.size() || wB.size() != a.size() ||
          a.size() != static_cast<size_t>( width ) * height )
         return false;

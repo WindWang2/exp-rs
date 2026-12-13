@@ -173,6 +173,13 @@ TEST_CASE( "r18e T103c: a tampered ledger never survives as completion truth",
   const auto refused = LabCompletionLedger::loadVerified( ledgerPath.string() );
   CHECK_FALSE( refused.ok );
 
+  // Restore a CLEAN legal ledger at the same path before testing demotion;
+  // otherwise the loader would still be rejecting the forgery and the
+  // session-drift branch below would never execute.
+  LabCompletionLedger clean = ledger;
+  clean.ok = true;
+  REQUIRE( clean.saveToFile( ledgerPath.string() ) );
+
   // A session that moved on (re-validated fail over the same artifact)
   // demotes the stale completion entry instead of keeping it.
   const auto artifact = dir / "lab12.tif";

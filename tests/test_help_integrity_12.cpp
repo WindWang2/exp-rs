@@ -99,6 +99,30 @@ QString contentDir()
     return QString::fromStdString( sourceRoot() + "/data/help" );
 }
 
+/// Extract the workbench ids registered by the production shell wiring. This
+/// is deliberately the same source-of-truth style as CommandRefScanner: a
+/// newly registered ExternalWindowWorkbench must automatically join this
+/// gate instead of waiting for a hand-copied list to be updated.
+QStringList scanRegisteredWorkbenchIds()
+{
+    const QString path = QString::fromStdString( sourceRoot() + "/src/app/main_window_workbench.cpp" );
+    QFile file( path );
+    if ( !file.open( QIODevice::ReadOnly ) )
+        return {};
+    const std::string source = file.readAll().toStdString();
+
+    QStringList ids;
+    const std::regex externalPattern(
+        R"cpp(new\s+sicnu::app::ExternalWindowWorkbench\s*\(\s*QStringLiteral\(\s*"([^"]+)")cpp" );
+    for ( std::sregex_iterator it( source.begin(), source.end(), externalPattern ), end; it != end; ++it )
+        ids << QString::fromStdString( ( *it )[1].str() );
+    if ( source.find( "new sicnu::app::MapWorkbench" ) != std::string::npos )
+        ids << QStringLiteral( "map" );
+    ids.removeDuplicates();
+    ids.sort();
+    return ids;
+}
+
 /// Families the consumer is actually able to resolve. This mirrors
 /// DiagnosticFamily in src/help/help_id.h. It is duplicated HERE on purpose:
 /// the gate must fail when the producer ships a family the consumer does not
@@ -405,11 +429,13 @@ TEST_CASE( "every shipped help file parses as an array of uniquely-identified en
             if ( id.startsWith( QStringLiteral( "command." ) ) )
                 ++totalCommandEntries;
 
-            const QString key = rel + QLatin1Char( '\x1f' ) + id;
-            if ( seenIds.contains( key ) )
-                problems << QStringLiteral( "%1 declares id '%2' twice" )
+            // Help ids form one global namespace. Keying by file+id would let
+            // the same topic slip into two corpus files and leave registry
+            // precedence to iteration order.
+            if ( seenIds.contains( id ) )
+                problems << QStringLiteral( "%1 declares duplicate global help id '%2'" )
                                 .arg( rel, id );
-            seenIds.insert( key );
+            seenIds.insert( id );
         }
     }
 
@@ -431,24 +457,16 @@ TEST_CASE( "every shipped help file parses as an array of uniquely-identified en
 // R10-B B7: F1 context help must resolve for every registered workbench.
 // main_window_workbench.cpp maps bench id -> "workbench.<id with - as _>"
 // and hands it to HelpSystemController; a bench whose topic is absent shows
-// "Topic not found". The id list is duplicated HERE on purpose (same
-// discipline as consumerFamilies): the gate must go red when a bench is
-// registered without a shipped topic, and reading the ids from the app
-// source would require linking the shell. Keep in sync with the
-// ExternalWindowWorkbench registrations in main_window_workbench.cpp.
+// "Topic not found". The gate scans the shell registration source for the
+// authoritative ExternalWindowWorkbench ids, so registering a new bench
+// automatically creates a help-topic obligation here.
 TEST_CASE( "every registered workbench id resolves to a shipped help topic",
            "[helpintegrity12][r10b][workbench]" )
 {
-    const QStringList benchIds = {
-        QStringLiteral( "classify" ),
-        QStringLiteral( "georef-i2i" ),
-        QStringLiteral( "georef-i2m" ),
-        QStringLiteral( "georef-dual" ),
-        QStringLiteral( "classify-studio" ),
-        QStringLiteral( "obia" ),
-        QStringLiteral( "layout" ),
-        QStringLiteral( "map" ),
-    };
+    const QStringList benchIds = scanRegisteredWorkbenchIds();
+    REQUIRE_FALSE( benchIds.isEmpty() );
+    REQUIRE( benchIds.contains( QStringLiteral( "map" ) ) );
+    REQUIRE( benchIds.contains( QStringLiteral( "classify" ) ) );
 
     const auto result = sicnu::help::HelpContentStore::loadFromDirectory( contentDir() );
     REQUIRE( result.errors.isEmpty() );

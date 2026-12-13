@@ -71,9 +71,18 @@ class QGIS_ANALYSIS_EXPORT RsSpatialCrossValidation
     struct AuditReport
     {
       QVector<FoldAudit> folds;
-      /// True when every fold has minTrainTestDistance > 0 (no coincident
-      /// train/test points) and no group overlap. Coincident points are the
-      /// classic spatial-leak signature this audit exists to catch.
+      /// True only when at least one audit dimension (coordinates or group
+      /// ids) was actually supplied to evaluate(). Without it the per-fold
+      /// defaults (infinite distance, zero overlap) would make
+      /// spatiallyClean() a vacuous — and false — "no leakage" claim.
+      bool audited = false;
+      /// True when the run was audited AND every fold has
+      /// minTrainTestDistance > 0 (no coincident train/test points) and no
+      /// group overlap. Coincident points are the classic spatial-leak
+      /// signature this audit exists to catch. An audit dimension that was
+      /// not supplied is vacuously satisfied in the dimensions it cannot
+      /// measure; a run with NEITHER coordinates nor group ids is never
+      /// clean because nothing was measured at all.
       bool spatiallyClean() const;
       /// Smallest per-fold minimum distance (infinity when no folds).
       double overallMinDistance() const;

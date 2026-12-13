@@ -231,12 +231,14 @@ bool convertBackscatterRaster( const GdalDatasetWrapper &src, int band,
         out[idx] = finishValue( result, options.outputDomain );
       }
     }
-    return dst.writeTile( 1, tile, out.data() );
+    return dst.writeTile( band, tile, out.data() );
   } );
   if ( ok )
   {
     writeSarOutputMetadata( dst, to, sarDomainToString( options.outputDomain ),
-                            polarizations, sensor, theta0, headingDeg );
+                            polarizations, sensor,
+                            useRasterIncidence ? std::numeric_limits<double>::quiet_NaN() : theta0,
+                            headingDeg );
   }
   return ok;
 }

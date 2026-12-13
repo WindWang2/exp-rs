@@ -76,6 +76,10 @@ bool QgsCopyFileTask::run()
     if ( len == -1 )
     {
       mErrorString = tr( "Fail reading from '%1'" ).arg( mSource );
+      // do not leave a half-written copy behind: it is indistinguishable
+      // from a complete one once the task reports its error elsewhere
+      fileDestination.close();
+      fileDestination.remove();
       return false;
     }
 
@@ -86,6 +90,8 @@ bool QgsCopyFileTask::run()
     if ( fileDestination.write( data.data(), len ) != len )
     {
       mErrorString = tr( "Fail writing to '%1'" ).arg( mDestination );
+      fileDestination.close();
+      fileDestination.remove();
       return false;
     }
 

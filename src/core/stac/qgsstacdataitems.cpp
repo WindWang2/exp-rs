@@ -146,6 +146,9 @@ QgsStacItemItem::QgsStacItemItem( QgsDataItem *parent, const QString &name, cons
 QVector<QgsDataItem *> QgsStacItemItem::createChildren()
 {
   QgsStacController *controller = stacController();
+  if ( !controller )
+    return { new QgsErrorItem( this, tr( "STAC controller is unavailable" ), path() + u"/error"_s ) };
+
   QString error;
   setStacItem( controller->fetchStacObject<QgsStacItem>( mPath, &error ) );
 
@@ -185,7 +188,8 @@ QgsMimeDataUtils::UriList QgsStacItemItem::mimeUris() const
   if ( !mStacItem )
     return uris;
 
-  const QString authcfg = stacController()->authCfg();
+  QgsStacController *controller = stacController();
+  const QString authcfg = controller ? controller->authCfg() : QString();
 
   const QMap<QString, QgsStacAsset> assets = mStacItem->assets();
   for ( auto it = assets.constBegin(); it != assets.constEnd(); ++it )
@@ -242,6 +246,13 @@ QgsStacItem *QgsStacItemItem::stacItem() const
 void QgsStacItemItem::itemRequestFinished( int requestId, QString error )
 {
   QgsStacController *controller = stacController();
+  if ( !controller )
+  {
+    mIconName = u"/mIconDelete.svg"_s;
+    mName = error.isEmpty() ? tr( "STAC controller is unavailable" ) : error;
+    return;
+  }
+
   std::unique_ptr< QgsStacItem > object = controller->takeStacObject< QgsStacItem >( requestId );
   setStacItem( std::move( object ) );
   if ( mStacItem )
@@ -330,7 +341,11 @@ void QgsStacCatalogItem::childrenCreated()
 {
   QgsDataItem::childrenCreated();
 
-  connect( stacController(), &QgsStacController::finishedStacObjectRequest, this, &QgsStacCatalogItem::onControllerFinished, Qt::UniqueConnection );
+  QgsStacController *controller = stacController();
+  if ( !controller )
+    return;
+
+  connect( controller, &QgsStacController::finishedStacObjectRequest, this, &QgsStacCatalogItem::onControllerFinished, Qt::UniqueConnection );
 
   for ( QgsDataItem *child : std::as_const( mChildren ) )
   {
@@ -339,7 +354,7 @@ void QgsStacCatalogItem::childrenCreated()
       if ( item->state() != Qgis::BrowserItemState::NotPopulated )
         continue;
 
-      const int requestId = stacController()->fetchStacObjectAsync( item->path() );
+      const int requestId = controller->fetchStacObjectAsync( item->path() );
       item->setProperty( "requestId", requestId );
     }
   }
@@ -365,6 +380,9 @@ void QgsStacCatalogItem::onControllerFinished( int requestId, const QString &err
 QVector<QgsDataItem *> QgsStacCatalogItem::createChildren()
 {
   QgsStacController *controller = stacController();
+  if ( !controller )
+    return { new QgsErrorItem( this, tr( "STAC controller is unavailable" ), path() + u"/error"_s ) };
+
   QString error;
   setStacCatalog( controller->fetchStacObject< QgsStacCatalog >( mPath, &error ) );
 
@@ -578,6 +596,9 @@ void QgsStacCatalogItem::fetchMoreChildren()
   QgsStacFetchMoreItem *moreItem = fetchMoreItem();
 
   QgsStacController *c = stacController();
+  if ( !c )
+    return;
+
   std::unique_ptr< QgsStacItemCollection > ic( c->fetchItemCollection( mFetchMoreUrl ) );
   if ( ic )
   {

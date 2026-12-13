@@ -20,8 +20,6 @@
 
 #include "ui_qgsvectortileconnectiondialog.h"
 
-#include "qgssettingsentryenumflag.h"
-
 #include <QDialog>
 
 #define SIP_NO_FILE
@@ -30,15 +28,6 @@ class QgsVectorTileConnectionDialog : public QDialog, public Ui::QgsVectorTileCo
 {
     Q_OBJECT
   public:
-    enum class LoadingMode : int
-    {
-      Url,
-      Style
-    };
-    Q_ENUM( LoadingMode )
-
-    static const QgsSettingsEntryEnumFlag<QgsVectorTileConnectionDialog::LoadingMode> *settingsLastLoadingMode;
-
     explicit QgsVectorTileConnectionDialog( QWidget *parent = nullptr );
 
     void setConnection( const QString &name, const QString &uri );

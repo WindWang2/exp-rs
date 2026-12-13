@@ -445,8 +445,6 @@ QgsAttributeTableDialog::QgsAttributeTableDialog(
     }
 
     editingToggled();
-    // Close and delete if the layer has been destroyed
-    connect( mLayer, &QObject::destroyed, this, &QWidget::close );
   }
   else
   {
@@ -477,7 +475,8 @@ void QgsAttributeTableDialog::updateTitle()
   else
     mRunFieldCalc->setText( tr( "Update Filtered" ) );
 
-  bool canDeleteFeatures = mLayer->dataProvider()->capabilities() & Qgis::VectorProviderCapability::DeleteFeatures;
+  const bool canDeleteFeatures = mLayer->dataProvider()
+    && ( mLayer->dataProvider()->capabilities() & Qgis::VectorProviderCapability::DeleteFeatures );
   bool enabled = mLayer->selectedFeatureCount() > 0;
   mRunFieldCalcSelected->setEnabled( enabled );
   mActionDeleteSelected->setEnabled( canDeleteFeatures && mLayer->isEditable() && enabled );
@@ -967,7 +966,9 @@ void QgsAttributeTableDialog::editingToggled()
   }
   mActionToggleEditing->blockSignals( false );
 
-  const auto caps = mLayer->dataProvider()->capabilities();
+  const auto caps = mLayer->dataProvider()
+    ? mLayer->dataProvider()->capabilities()
+    : Qgis::VectorProviderCapabilities();
   const bool canChangeAttributes = caps & Qgis::VectorProviderCapability::ChangeAttributeValues;
   const bool canDeleteFeatures = caps & Qgis::VectorProviderCapability::DeleteFeatures;
   const bool canAddAttributes = caps & Qgis::VectorProviderCapability::AddAttributes;

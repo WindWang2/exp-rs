@@ -623,23 +623,31 @@ InferencePlan planModelInference( const ModelExecutionRequest &request, const Mo
       }
     }
   }
-  else if ( inspectInputRaster(
-              plan, request.inputPath, {}, request.bands, 1,
-              model.input.dtype.empty() ? std::string() : model.input.dtype,
-              std::string( "input" ), plan.inputs.emplace_back() ) )
-  {
-    primaryWidth = plan.inputs.front().width;
-    primaryHeight = plan.inputs.front().height;
-    fedChannels = plan.inputs.front().fedBands;
-    if ( fedChannels > CV_CN_MAX )
-      addFinding( plan, "plan.channels_over_limit", "error",
-                  "input selection carries " + std::to_string( fedChannels )
-                    + " bands but cv::Mat supports at most " + std::to_string( CV_CN_MAX ),
-                  "declare input.bands to select a subset" );
-  }
   else
   {
-    gridsOk = false;
+    // Inspect into a LOCAL first: emplacing the entry before the inspection
+    // left a fully-defaulted pseudo input (empty path, zero geometry) in
+    // plan.inputs — and serialized into the plan document — whenever the
+    // raster failed to open.
+    InferencePlanInput singleInput;
+    if ( inspectInputRaster( plan, request.inputPath, {}, request.bands, 1,
+                             model.input.dtype.empty() ? std::string() : model.input.dtype,
+                             std::string( "input" ), singleInput ) )
+    {
+      plan.inputs.push_back( singleInput );
+      primaryWidth = plan.inputs.front().width;
+      primaryHeight = plan.inputs.front().height;
+      fedChannels = plan.inputs.front().fedBands;
+      if ( fedChannels > CV_CN_MAX )
+        addFinding( plan, "plan.channels_over_limit", "error",
+                    "input selection carries " + std::to_string( fedChannels )
+                      + " bands but cv::Mat supports at most " + std::to_string( CV_CN_MAX ),
+                    "declare input.bands to select a subset" );
+    }
+    else
+    {
+      gridsOk = false;
+    }
   }
 
   // --- gate 9: single-input contracts the run seam enforces -----------------

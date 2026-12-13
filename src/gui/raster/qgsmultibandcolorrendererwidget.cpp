@@ -122,11 +122,11 @@ void QgsMultiBandColorRendererWidget::setMapCanvas( QgsMapCanvas *canvas )
 void QgsMultiBandColorRendererWidget::createValidators()
 {
   mRedMinLineEdit->setValidator( new QgsDoubleValidator( mRedMinLineEdit ) );
-  mRedMaxLineEdit->setValidator( new QgsDoubleValidator( mRedMinLineEdit ) );
+  mRedMaxLineEdit->setValidator( new QgsDoubleValidator( mRedMaxLineEdit ) );
   mGreenMinLineEdit->setValidator( new QgsDoubleValidator( mGreenMinLineEdit ) );
-  mGreenMaxLineEdit->setValidator( new QgsDoubleValidator( mGreenMinLineEdit ) );
+  mGreenMaxLineEdit->setValidator( new QgsDoubleValidator( mGreenMaxLineEdit ) );
   mBlueMinLineEdit->setValidator( new QgsDoubleValidator( mBlueMinLineEdit ) );
-  mBlueMaxLineEdit->setValidator( new QgsDoubleValidator( mBlueMinLineEdit ) );
+  mBlueMaxLineEdit->setValidator( new QgsDoubleValidator( mBlueMaxLineEdit ) );
 }
 
 void QgsMultiBandColorRendererWidget::setCustomMinMaxValues( QgsMultiBandColorRenderer *r, const QgsRasterDataProvider *provider, int redBand, int greenBand, int blueBand )

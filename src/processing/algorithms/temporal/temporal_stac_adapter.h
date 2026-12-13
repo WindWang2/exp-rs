@@ -11,8 +11,8 @@
 //
 // Ingestion is pure: it consumes ALREADY-FETCHED JSON (a search response
 // document from a file, an HTTP response, or a fixture), so it runs
-// headless and is testable without network. Bbox / datetime / collection /
-// limit / property filtering is applied client-side over the parsed items,
+// headless and is testable without network. Bbox / datetime / limit /
+// property filtering is applied client-side over the parsed items,
 // which also covers offline (saved) search results.
 #pragma once
 
@@ -46,7 +46,7 @@ struct StacItem
     /// unclaimed; the spatiotemporal contracts layer interprets them.
     QString modality;          ///< "optical" | "sar" | "dem" ("" = unknown)
     QString sensor;            ///< finest instrument attribute (e.g. sar:instrument_mode)
-    QStringList polarizations; ///< sar:polarizations, normalized upper case
+    QStringList polarizations; ///< sar:polarizations, canonical normalized vocabulary
     double gsd = 0.0;          ///< eo:gsd (nominal resolution, meters); 0 = unreported
     /// Footprint bounds extracted from geometry (hasGeometry = false when the
     /// item carries no geometry; bbox filters then keep the item).
@@ -60,7 +60,7 @@ struct StacItem
 };
 
 /// Parse one STAC item (a Feature object). Returns false + @a error when the
-/// item lacks a usable raster asset href or a datetime.
+/// item lacks a usable raster asset href or carries a missing/unparseable datetime.
 /// @param assetKey when non-empty, select exactly this asset key instead of
 ///        the scored analysis-band preference (a missing key refuses).
 bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error,
@@ -70,7 +70,7 @@ bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error,
 ///   bbox       — "minx,miny,maxx,maxy"; items whose footprint does not
 ///                intersect are dropped (items without geometry are kept).
 ///   datetime   — ISO start/end range "start/end" (either side may be empty),
-///                or a single instant (exact match on the date part).
+///                or a single instant (exact instant match; a bare date matches that whole UTC day).
 ///   limit      — maximum item count (<= 0 = no limit).
 ///   propertyFilter — "key=value" (string equality on properties, e.g.
 ///                    "eo:cloud_cover" is compared numerically when both
@@ -91,7 +91,7 @@ bool temporalCollectionFromStacItems( const QVector<StacItem> &items,
 /// Convenience: parse a full STAC search-response document ({features:[...]}
 /// or a bare FeatureCollection) and build the collection in one call.
 /// Returns false + @a error when the document has no features or fewer than
-/// two usable scenes remain after filtering.
+/// two usable scenes remain after malformed/unusable items are skipped.
 bool temporalCollectionFromStacSearch( const Json::Value &searchResponse,
                                        const QString &name, TemporalCollection *out,
                                        QString *error, QStringList *warnings = nullptr,

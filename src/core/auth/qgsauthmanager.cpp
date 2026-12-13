@@ -873,7 +873,9 @@ bool QgsAuthManager::resetMasterPassword( const QString &newpass, const QString 
   {
     // backup database of failed attempt, for inspection
     QString errdbbackup( dbbackup );
-    errdbbackup.replace( ".db"_L1, "_ERROR.db"_L1 );
+    const int extensionPos = errdbbackup.lastIndexOf( ".db"_L1 );
+    if ( extensionPos >= 0 )
+      errdbbackup.replace( extensionPos, 3, "_ERROR.db"_L1 );
     QFile::rename( sqliteDatabasePath(), errdbbackup );
     QgsDebugError( u"Master password reset FAILED: backed up failed db at %1"_s.arg( errdbbackup ) );
     // reinstate previous database and password
@@ -1336,7 +1338,7 @@ bool QgsAuthManager::storeAuthenticationConfig( QgsAuthMethodConfig &config, boo
     {
       const char *err = QT_TR_NOOP( "Store config: FAILED because pre-defined config ID %1 is not unique" );
       QgsDebugError( err );
-      emit messageLog( tr( err ), authManTag(), Qgis::MessageLevel::Warning );
+      emit messageLog( tr( err ).arg( uid ), authManTag(), Qgis::MessageLevel::Warning );
       return false;
     }
     locker.unlock();
@@ -1344,7 +1346,7 @@ bool QgsAuthManager::storeAuthenticationConfig( QgsAuthMethodConfig &config, boo
     {
       const char *err = QT_TR_NOOP( "Store config: FAILED because pre-defined config ID %1 could not be removed" );
       QgsDebugError( err );
-      emit messageLog( tr( err ), authManTag(), Qgis::MessageLevel::Warning );
+      emit messageLog( tr( err ).arg( uid ), authManTag(), Qgis::MessageLevel::Warning );
       return false;
     }
     locker.relock();
@@ -1789,7 +1791,9 @@ bool QgsAuthManager::backupAuthenticationDatabase( QString *backuppath )
   // duplicate current db file to 'qgis-auth_YYYY-MM-DD-HHMMSS.db' backup
   QString datestamp( QDateTime::currentDateTime().toString( u"yyyy-MM-dd-hhmmss"_s ) );
   QString dbbackup( sqliteDatabasePath() );
-  dbbackup.replace( ".db"_L1, u"_%1.db"_s.arg( datestamp ) );
+  const int extensionPos = dbbackup.lastIndexOf( ".db"_L1 );
+  if ( extensionPos >= 0 )
+    dbbackup.replace( extensionPos, 3, u"_%1.db"_s.arg( datestamp ) );
 
   if ( !QFile::copy( sqliteDatabasePath(), dbbackup ) )
   {

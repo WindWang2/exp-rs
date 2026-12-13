@@ -56,7 +56,12 @@ void QgsVertexMarker::setFillColor( const QColor &color )
 
 void QgsVertexMarker::setPenWidth( int width )
 {
+  if ( mPenWidth == width )
+    return;
+
+  prepareGeometryChange();
   mPenWidth = width;
+  update();
 }
 
 void QgsVertexMarker::paint( QPainter *p )

@@ -91,7 +91,7 @@ void QgsMeshDatasetGroupTreeWidget::removeDataset()
   const QString datasetGroupName = meshGroupItem->defaultName();
   if ( mMeshLayer->removeDatasets( datasetGroupName ) )
   {
-    QMessageBox::warning( this, tr( "Remove mesh datasets" ), tr( "Dataset Group removed from mesh." ) );
+    QMessageBox::information( this, tr( "Remove mesh datasets" ), tr( "Dataset Group removed from mesh." ) );
     emit datasetGroupsChanged();
   }
   else

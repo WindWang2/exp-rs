@@ -13,15 +13,16 @@ PiecewiseLinearEnhancement::PiecewiseLinearEnhancement( Qgis::DataType dataType,
   : QgsContrastEnhancementFunction( dataType, minimumValue, maximumValue )
   , m_points( std::move( points ) )
 {
-  std::sort( m_points.begin(), m_points.end(),
-             []( const ControlPoint &a, const ControlPoint &b ) { return a.x < b.x; } );
-
-  // Drop non-finite points
+  // Drop non-finite points BEFORE ordering them: a NaN x does not participate
+  // in a strict-weak ordering, so sorting first would be undefined behavior.
   m_points.erase( std::remove_if( m_points.begin(), m_points.end(),
                                   []( const ControlPoint &p ) {
                                     return !std::isfinite( p.x ) || !std::isfinite( p.y );
                                   } ),
                   m_points.end() );
+
+  std::sort( m_points.begin(), m_points.end(),
+             []( const ControlPoint &a, const ControlPoint &b ) { return a.x < b.x; } );
 
   // Ensure at least a 2-point identity-like curve if empty after filter
   if ( m_points.size() < 2 )

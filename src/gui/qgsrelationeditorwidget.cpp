@@ -595,6 +595,7 @@ void QgsRelationEditorWidget::unsetMapTool()
   mapCanvas->unsetMapTool( mMapToolDigitize );
 
   disconnect( mMapToolDigitize, &QgsMapToolDigitizeFeature::digitizingCompleted, this, &QgsRelationEditorWidget::onDigitizingCompleted );
+  disconnect( mMapToolDigitize, &QgsMapToolDigitizeFeature::digitizingCanceled, this, &QgsRelationEditorWidget::onDigitizingCanceled );
 }
 
 QgsFeatureIds QgsRelationEditorWidget::selectedChildFeatureIds() const

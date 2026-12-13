@@ -86,26 +86,71 @@ GEN_STUB = """#!/bin/sh
 # Records each invocation into $GEN_STUB_LOG, creates the requested dir on
 # generate calls, and applies $GEN_STUB_GEN_RC / $GEN_STUB_VERIFY_RC.
 log="${GEN_STUB_LOG}"
-echo "$*" >> "$log"
+{
+  printf 'argc=%s\\n' "$#"
+  for a in "$@"; do
+    printf 'arg=%s\\n' "$a"
+  done
+  printf 'end\\n'
+} >> "$log"
 out=
 prev=
+is_verify=0
 for arg in "$@"; do
+  [ "$arg" = "--verify" ] && is_verify=1
   if [ -n "$prev" ]; then out=$arg; prev=; continue; fi
   case "$arg" in
     --out=*) out=${arg#--out=} ;;
     --out) prev=1 ;;
   esac
 done
-case "$*" in
-  *--verify*)
-    [ -n "${GEN_STUB_VERIFY_RC}" ] && exit "${GEN_STUB_VERIFY_RC}"
-    exit 0
-    ;;
-esac
+if [ "$is_verify" = 1 ]; then
+  [ -n "${GEN_STUB_VERIFY_RC}" ] && exit "${GEN_STUB_VERIFY_RC}"
+  exit 0
+fi
 [ -n "${GEN_STUB_GEN_RC}" ] && exit "${GEN_STUB_GEN_RC}"
 [ -n "$out" ] && mkdir -p "$out"
 exit 0
 """
+
+
+def read_gen_stub_calls(log_path):
+    """Parse GEN_STUB's structural argv log (fixture paths never contain newlines)."""
+    calls = []
+    current = None
+    expected_argc = None
+    malformed = False
+    try:
+        with open(log_path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        if line.startswith("argc="):
+            if current is not None:
+                malformed = True
+                break
+            current = []
+            try:
+                expected_argc = int(line[len("argc="):])
+            except ValueError:
+                malformed = True
+                break
+        elif line.startswith("arg=") and current is not None:
+            current.append(line[len("arg="):])
+        elif line == "end" and current is not None:
+            if len(current) != expected_argc:
+                malformed = True
+                break
+            calls.append(current)
+            current = None
+            expected_argc = None
+        else:
+            malformed = True
+            break
+    if malformed or current is not None:
+        return []
+    return calls
 
 
 def scenario_gen_samples(repo, gen_bin):
@@ -135,13 +180,15 @@ def scenario_gen_samples(repo, gen_bin):
             env=dict(env, GEN_STUB_LOG=log),
             capture_output=True, text=True,
         )
-        calls = open(log).read().splitlines() if os.path.exists(log) else []
+        calls = read_gen_stub_calls(log)
         check(proc.returncode == 0, "two-token --out exits 0 (got %d)"
               % proc.returncode)
-        check(any(c == "--out=%s" % target for c in calls),
-              "two-token form rejoined to --out=<dir>")
-        check(calls and calls[-1] == "--verify --out=%s" % target,
-              "forced verify targets the custom --out")
+        check(len(calls) == 2, "generate + forced verify were both recorded")
+        if len(calls) == 2:
+            check(calls[0] == ["--out=%s" % target],
+                  "generate receives exactly one rejoined --out token")
+            check(calls[1] == ["--verify", "--out=%s" % target],
+                  "forced verify is exactly --verify plus one --out token")
 
     # (c) verify drift exit (4) propagates.
     with tempfile.TemporaryDirectory(prefix="lp_gen3_") as root:
@@ -216,7 +263,28 @@ sys.exit(int(os.environ.get("CLI_STUB_RC", "0")))
 """
 
 
-def make_bundle(root, cli_body=None):
+def controlled_env(**overrides):
+    """Minimal runtime environment for GRADE_ALL probes.
+
+    The contract under test includes defaulting/overwriting SICNU_*,
+    QT_QPA_PLATFORM, PROJ_DATA and GDAL_DATA. Inheriting the caller's whole
+    environment would make those assertions depend on unrelated CI exports.
+    Keep only process/runtime essentials, then apply explicit per-case inputs.
+    """
+    env = {}
+    for key in (
+        "PATH", "HOME", "TMPDIR", "TEMP", "TMP",
+        "SYSTEMROOT", "WINDIR", "COMSPEC",
+        "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+        "LANG", "LC_ALL", "LC_CTYPE",
+    ):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    env.update(overrides)
+    return env
+
+
+def make_bundle(root, repo, cli_body=None):
     bundle = os.path.join(root, "bundle")
     os.makedirs(os.path.join(bundle, "bin"), exist_ok=True)
     os.makedirs(os.path.join(bundle, "data", "labs", "grading"), exist_ok=True)
@@ -224,19 +292,16 @@ def make_bundle(root, cli_body=None):
     os.makedirs(os.path.join(bundle, "data", "runtime", "gdal"), exist_ok=True)
     write_stub(os.path.join(bundle, "bin", "sicnu_geo_rs_cli"),
                cli_body or CLI_STUB)
-    shutil.copy(os.path.join(root_marker_repo, "packaging", "bundle",
+    shutil.copy(os.path.join(repo, "packaging", "bundle",
                              "GRADE_ALL.sh"),
                 os.path.join(bundle, "GRADE_ALL.sh"))
     return bundle
 
 
-root_marker_repo = None  # set by main()
-
-
 def scenario_grade_all(repo):
     print("scenario 2: GRADE_ALL.sh contract (stub CLI)")
     with tempfile.TemporaryDirectory(prefix="lp_grade_") as root:
-        bundle = make_bundle(root)
+        bundle = make_bundle(root, repo)
         script = os.path.join(bundle, "GRADE_ALL.sh")
         subs = os.path.join(root, "subm 2024")
         os.makedirs(subs, exist_ok=True)
@@ -245,7 +310,7 @@ def scenario_grade_all(repo):
         # (a) happy path: args, defaults, env, rc passthrough.
         proc = subprocess.run(
             [script, subs], capture_output=True, text=True,
-            env=dict(os.environ, CLI_STUB_REC=rec, CLI_STUB_RC="0"),
+            env=controlled_env(CLI_STUB_REC=rec, CLI_STUB_RC="0"),
         )
         check(proc.returncode == 0, "stub rc 0 → wrapper 0 (got %d)"
               % proc.returncode)
@@ -261,6 +326,9 @@ def scenario_grade_all(repo):
         check(doc["PROJ_DATA"] == os.path.join(bundle, "data", "runtime",
                                                "proj"),
               "PROJ_DATA wired into the bundle")
+        check(doc["GDAL_DATA"] == os.path.join(bundle, "data", "runtime",
+                                               "gdal"),
+              "GDAL_DATA wired into the bundle")
         check(doc["QT_QPA_PLATFORM"] == "offscreen", "offscreen default")
 
         # (b) explicit lab + csv + SICNU_BATCH_FLAGS, rc 1 passthrough.
@@ -268,8 +336,8 @@ def scenario_grade_all(repo):
         proc = subprocess.run(
             [script, subs, "terrain_slope", csv2], capture_output=True,
             text=True,
-            env=dict(os.environ, CLI_STUB_REC=rec, CLI_STUB_RC="1",
-                     SICNU_BATCH_FLAGS="--json --html"),
+            env=controlled_env(CLI_STUB_REC=rec, CLI_STUB_RC="1",
+                               SICNU_BATCH_FLAGS="--json --html"),
         )
         check(proc.returncode == 1, "stub rc 1 → wrapper 1 (got %d)"
               % proc.returncode)
@@ -281,17 +349,17 @@ def scenario_grade_all(repo):
 
         # (c) usage errors: no args → 2, missing submissions dir → 2.
         proc = subprocess.run([script], capture_output=True, text=True,
-                              env=dict(os.environ))
+                              env=controlled_env())
         check(proc.returncode == 2, "no args → 2 (got %d)" % proc.returncode)
         proc = subprocess.run([script, os.path.join(root, "nope")],
                               capture_output=True, text=True,
-                              env=dict(os.environ))
+                              env=controlled_env())
         check(proc.returncode == 2, "missing submissions dir → 2")
 
         # (d) missing binary → 1.
         os.remove(os.path.join(bundle, "bin", "sicnu_geo_rs_cli"))
         proc = subprocess.run([script, subs], capture_output=True, text=True,
-                              env=dict(os.environ))
+                              env=controlled_env())
         check(proc.returncode == 1, "missing CLI → 1 (got %d)"
               % proc.returncode)
 
@@ -300,10 +368,9 @@ def scenario_grade_all(repo):
 # VERIFY.sh
 # --------------------------------------------------------------------------
 
-def synthesize_bundle(root):
+def synthesize_bundle(root, repo):
     """Minimal valid /1 bundle: one payload file + full manifest."""
-    tools = os.path.join(root_marker_repo, "scripts",
-                         "verify_bundle_manifest.py")
+    tools = os.path.join(repo, "scripts", "verify_bundle_manifest.py")
     payload_rel = "data/samples/landsat_sample.tif"
     payload_abs = os.path.join(root, payload_rel)
     os.makedirs(os.path.dirname(payload_abs), exist_ok=True)
@@ -315,8 +382,7 @@ def synthesize_bundle(root):
     shutil.copy(tools, os.path.join(root, "tools", "verify_bundle_manifest.py"))
     # VERIFY.sh is copied in by the scenario after synthesis; hash the exact
     # bytes it will have so the manifest covers it (an unlisted file fails).
-    verify_src = os.path.join(root_marker_repo, "packaging", "bundle",
-                              "VERIFY.sh")
+    verify_src = os.path.join(repo, "packaging", "bundle", "VERIFY.sh")
     verify_bytes = open(verify_src, "rb").read()
     tool_abs = os.path.join(root, "tools", "verify_bundle_manifest.py")
     tool_bytes = open(tool_abs, "rb").read()
@@ -342,10 +408,9 @@ def synthesize_bundle(root):
 
 def scenario_verify(repo):
     print("scenario 3: VERIFY.sh exit-code propagation")
-    script_src = os.path.join(root_marker_repo, "packaging", "bundle",
-                              "VERIFY.sh")
+    script_src = os.path.join(repo, "packaging", "bundle", "VERIFY.sh")
     with tempfile.TemporaryDirectory(prefix="lp_verify_") as root:
-        synthesize_bundle(root)
+        synthesize_bundle(root, repo)
         # VERIFY.sh takes its own directory as the bundle root, so the check
         # runs against a shipped copy inside the synthesized bundle.
         script = os.path.join(root, "VERIFY.sh")
@@ -370,7 +435,6 @@ def scenario_verify(repo):
 
 
 def main():
-    global root_marker_repo
     argv = sys.argv[1:]
     gen_bin = None
     if "--gen-bin" in argv:
@@ -382,7 +446,6 @@ def main():
         i = argv.index("--repo")
         repo = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
-    root_marker_repo = repo
     scenario_gen_samples(repo, gen_bin)
     scenario_grade_all(repo)
     scenario_verify(repo)

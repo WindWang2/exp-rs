@@ -1513,19 +1513,22 @@ bool QgsRasterLayer::setSubsetString( const QString &subset )
   if ( res )
   {
     setExtent( mDataProvider->extent() );
-    QList<double> minValues;
-    QList<double> maxValues;
-    const QgsRasterMinMaxOrigin &minMaxOrigin = renderer()->minMaxOrigin();
-    for ( const int bandIdx : renderer()->usesBands() )
+    if ( QgsRasterRenderer *rasterRenderer = renderer() )
     {
-      double min;
-      double max;
+      QList<double> minValues;
+      QList<double> maxValues;
+      const QgsRasterMinMaxOrigin &minMaxOrigin = rasterRenderer->minMaxOrigin();
+      for ( const int bandIdx : rasterRenderer->usesBands() )
+      {
+        double min;
+        double max;
 
-      computeMinMax( bandIdx, minMaxOrigin, minMaxOrigin.limits(), extent(), static_cast<int>( QgsRasterLayer::SAMPLE_SIZE ), min, max );
-      minValues.append( min );
-      maxValues.append( max );
+        computeMinMax( bandIdx, minMaxOrigin, minMaxOrigin.limits(), extent(), static_cast<int>( QgsRasterLayer::SAMPLE_SIZE ), min, max );
+        minValues.append( min );
+        maxValues.append( max );
+      }
+      rasterRenderer->refresh( extent(), minValues, maxValues, true );
     }
-    renderer()->refresh( extent(), minValues, maxValues, true );
     emit subsetStringChanged();
   }
 

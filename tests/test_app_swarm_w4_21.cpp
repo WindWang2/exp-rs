@@ -1,0 +1,252 @@
+// W4-21 regression contracts for the app/shell/teaching/vertextool/visual-analytics P3 sweep.
+//
+// These are deterministic source-contract checks. The lazy swarm registration
+// links a broad test archive but deliberately does NOT link the monolithic app
+// shell archive; no symbol from src/app/shell (or the other shell-only UI
+// objects) is referenced here. This file therefore needs no CMake or link-line
+// augmentation.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <QFile>
+#include <QString>
+
+#include <initializer_list>
+
+namespace
+{
+
+QByteArray sourceFile( const char *relativePath )
+{
+    const QString path = QString::fromUtf8( CMAKE_SOURCE_DIR ) + QLatin1Char( '/' )
+                         + QString::fromUtf8( relativePath );
+    QFile file( path );
+    REQUIRE( file.open( QIODevice::ReadOnly ) );
+    return file.readAll();
+}
+
+void requireSourceContains( const char *path, std::initializer_list<const char *> needles )
+{
+    const QByteArray source = sourceFile( path );
+    for ( const char *needle : needles )
+    {
+        INFO( path );
+        INFO( needle );
+        REQUIRE( source.contains( needle ) );
+    }
+}
+
+} // namespace
+
+TEST_CASE( "gui job cancel-in-flight uses the injected task center [R1-app-P3-84]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/gui_job_adapter.h", { "cancelInFlight" } );
+    requireSourceContains( "src/app/shell/gui_job_adapter.cpp", { "cancelInFlight", "m_taskCenter" } );
+}
+
+TEST_CASE( "ribbon default map tab is resolved from its button id [R1-app-P3-86]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/ribbon_controller.cpp", { "mapTabButton", "tabGroup->id( mapTabButton )" } );
+}
+
+TEST_CASE( "ribbon command projection is scoped to controller lifetime [R1-app-P3-87]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/ribbon_controller.cpp", { "QPointer", "connect( action, &QAction::changed, this, syncFromAction )" } );
+}
+
+TEST_CASE( "job panel active filter uses task status semantics [F-S-app-shell-01-01]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/rs_job_panel.cpp", { "TaskStatus", "Dispatching", "passesFilter" } );
+}
+
+TEST_CASE( "job output collection does not harvest echoed inputs [F-S-app-shell-01-03]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/rs_job_panel.cpp", { "looksLikePathKey", "collectStringPaths" } );
+}
+
+TEST_CASE( "job path helpers have bounded recursive collection [R1-app-P3-88]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/rs_job_panel.cpp", { "collectStringPaths", "depth" } );
+}
+
+TEST_CASE( "operator catalog recent badge is translatable [R1-app-P3-90]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/rs_operator_catalog_panel.cpp", { "tr(", "recent" } );
+}
+
+TEST_CASE( "schema object-array rows rebase paths after removal [F-S-app-shell-02-02]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/schema_form_builder.cpp", { "rebase", "remove" } );
+}
+
+TEST_CASE( "schema dynamic enum applies the declared default [F-S-app-shell-02-03]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/schema_form_builder.cpp", { "defaultValue", "enum" } );
+}
+
+TEST_CASE( "schema numeric setValues rejects unparsable strings [F-S-app-shell-02-04]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/schema_form_builder.cpp", { "toDouble", "ok" } );
+}
+
+TEST_CASE( "schema setValues mutation uses a mutable field traversal [R1-app-P3-91]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/schema_form_builder.cpp", { "applyFields", "Json::Value &" } );
+}
+
+TEST_CASE( "schema input-name heuristic requires a token boundary [R1-app-P3-92]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/schema_form_builder.cpp", { "input", "_" } );
+}
+
+TEST_CASE( "schema async checks use the reviewed UI marshal handoff [R1-app-P3-93]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/schema_form_builder.cpp", { "marshalTo" } );
+}
+
+TEST_CASE( "view link invalid CRS fails closed and counted [F-S-app-shell-03-04]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/view_link_controller.cpp", { "QgsCoordinateTransform", "return" } );
+}
+
+TEST_CASE( "viewport history restores previous extents step by step", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/view_link_controller.h", { "previous viewport", "restorePreviousViewport" } );
+}
+
+TEST_CASE( "asset enum truncation emits the sentinel only when more assets exist [F-S-app-shell-03-03]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/workbench_enum_provider.cpp", { "sourceHasMore", "capChoices" } );
+}
+
+TEST_CASE( "workflow session mirrors structured artifact ports [F-S-app-shell-03-02]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/workflow_session_controller.cpp", { "stepId + \".\" + it.name()", "markStepComplete" } );
+}
+
+TEST_CASE( "workflow diagnostic help topic follows the visible job [F-S-app-shell-03-05]", "[w4-21][shell]" )
+{
+    requireSourceContains( "src/app/shell/workflow_session_controller.cpp",
+                           { "panelShowsThisJob ? m_panel.data() : nullptr", "setProperty( \"helpId\", {} )" } );
+}
+
+TEST_CASE( "guided lab manual actions match step kind [F-S-app-teaching-01-02]", "[w4-21][teaching]" )
+{
+    requireSourceContains( "src/app/teaching/guided_lab_workspace.cpp",
+                           { "Manual evidence is empty", "manualEvidenceStep", "m_submitHumanBtn->setEnabled" } );
+}
+
+TEST_CASE( "lab cockpit refuses a non-object lab registry [F-S-app-teaching-01-01]", "[w4-21][teaching]" )
+{
+    requireSourceContains( "src/app/teaching/lab_cockpit_dock.cpp", { "registry.isObject()", "canonical" } );
+}
+
+TEST_CASE( "lab cockpit JSON reads are bounded [F-S-app-teaching-01-03]", "[w4-21][teaching]" )
+{
+    requireSourceContains( "src/app/teaching/lab_cockpit_dock.cpp", { "kMaxJsonDocumentBytes", "16 * 1024 * 1024" } );
+}
+
+TEST_CASE( "teaching admin batch reaper construction cannot terminate [F-S-app-teaching-admin-01-01]", "[w4-21][teaching-admin]" )
+{
+    requireSourceContains( "src/app/teaching_admin/teaching_admin_dock.cpp",
+                           { "make_shared<std::thread>", "catch ( ... )", "worker->join" } );
+}
+
+TEST_CASE( "teaching admin feedback carries the preflight digest [F-S-app-teaching-admin-01-02]", "[w4-21][teaching-admin]" )
+{
+    requireSourceContains( "src/app/teaching_admin/teaching_admin_dock.cpp",
+                           { "m_lastFeedbackConfigDigest = report.ok ? report.canonicalDigest() : QString();" } );
+}
+
+TEST_CASE( "teaching admin discovery cancellation is not a failure [F-S-app-teaching-admin-01-03]", "[w4-21][teaching-admin]" )
+{
+    requireSourceContains( "src/app/teaching_admin/teaching_admin_dock.cpp",
+                           { "BatchDiscoveryCancelled", "cancelled (nothing graded" } );
+}
+
+TEST_CASE( "locked feature selection rejects out-of-range vertex indexes [R1-app-P3-97]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgslockedfeature.cpp",
+                           { "vertexNr < 0 || vertexNr >= mVertexMap.count()" } );
+}
+
+TEST_CASE( "vertex editor weight lookup tolerates empty geometry [R1-app-P3-100]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertexeditor.cpp",
+                           { "!mLockedFeature->geometry()", "!geom", "return -1.0" } );
+}
+
+TEST_CASE( "vertex editor feature updates do not duplicate selection connections [R1-app-P3-98]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertexeditor.cpp", { "Qt::UniqueConnection" } );
+}
+
+TEST_CASE( "vertex editor coordinate commit reports move success [R1-app-P3-99]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertexeditor.cpp",
+                           { "const bool moved", "destroyEditCommand", "return moved" } );
+}
+
+TEST_CASE( "endpoint CAD points use map coordinates [F-S-app-vertextool-02-04]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertextool.cpp",
+                           { "toMapCoordinates( mMouseAtEndpoint->layer, pt0 )", "<< map_v0 << map_v0" } );
+}
+
+TEST_CASE( "vertex presence checks do not treat origin as absence [F-S-app-vertextool-02-05]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertextool.cpp", { "vertexIdFromVertexNr" } );
+}
+
+TEST_CASE( "edge-center clipping rejects degenerate intersections [F-S-app-vertextool-02-06]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertextool.cpp", { "polyline.count() != 2", "return false" } );
+}
+
+TEST_CASE( "vertex tool destruction cleans geometry validations [R1-app-P3-101]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertextool.cpp",
+                           { "QgsVertexTool::~QgsVertexTool", "mValidations.clear" } );
+}
+
+TEST_CASE( "vertex origin is a valid endpoint position [R1-app-P3-102]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertextool.cpp", { "vertexIdFromVertexNr" } );
+}
+
+TEST_CASE( "selection hub preserves CRS authority and validates required fields [F-S-app-visualanalytics-01-08]", "[w4-21][visualanalytics]" )
+{
+    requireSourceContains( "src/app/visualanalytics/va_selection_hub.cpp",
+                           { "clampCrsWkt", "16384", "subject.y1 < subject.y0", "subject.featureId < 0" } );
+}
+
+TEST_CASE( "scatter payload cap uses ceiling stride [F-S-app-visualanalytics-01-04]", "[w4-21][visualanalytics]" )
+{
+    requireSourceContains( "src/app/visualanalytics/va_workbench_panel.cpp",
+                           { "kMaxScatterPoints - 1", "scatter.truncated = stride > 1" } );
+}
+
+TEST_CASE( "profile load preserves valid band selections [F-S-app-visualanalytics-01-05]", "[w4-21][visualanalytics]" )
+{
+    requireSourceContains( "src/app/visualanalytics/va_workbench_panel.cpp",
+                           { "previousA", "findData( previousB )" } );
+}
+
+TEST_CASE( "clearing raster selection cancels visual analytics work [F-S-app-visualanalytics-01-06]", "[w4-21][visualanalytics]" )
+{
+    requireSourceContains( "src/app/visualanalytics/va_workbench_panel.cpp",
+                           { "m_histogramSource.cancel", "m_scatterSource.cancel", "m_profileSource.cancel", "m_probe.cancel" } );
+}
+
+TEST_CASE( "visual analytics pick marker is removed on canvas switch and destruction [F-S-app-visualanalytics-01-07]", "[w4-21][visualanalytics]" )
+{
+    requireSourceContains( "src/app/visualanalytics/va_workbench_panel.cpp",
+                           { "~VaWorkbenchPanel", "delete m_pickMarker" } );
+    requireSourceContains( "src/app/visualanalytics/va_workbench_panel.h", { "~VaWorkbenchPanel() override" } );
+}
+
+TEST_CASE( "scatter filter survives replacement payloads [R1-app-P3-104]", "[w4-21][visualanalytics]" )
+{
+    requireSourceContains( "src/app/visualanalytics/va_workbench_panel.cpp",
+                           { "m_hasFilter", "filterScatterByXRange( data, m_filterMin, m_filterMax )" } );
+}

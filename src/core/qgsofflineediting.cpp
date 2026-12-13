@@ -685,6 +685,7 @@ void QgsOfflineEditing::convertToOfflineLayer( QgsVectorLayer *layer, sqlite3 *d
       }
       if ( counter == 10000 )
       {
+        CSLDestroy( options );
         showWarning( tr( "Cannot make FID-name for GPKG " ) );
         return;
       }
@@ -1074,9 +1075,15 @@ void QgsOfflineEditing::applyAttributeValueChanges( QgsVectorLayer *offlineLayer
   for ( int i = 0; i < values.size(); i++ )
   {
     const QgsFeatureId fid = remoteFid( db, layerId, values.at( i ).fid, remoteLayer );
-    QgsDebugMsgLevel( u"Offline changeAttributeValue %1 = %2"_s.arg( attrLookup[values.at( i ).attr] ).arg( values.at( i ).value ), 4 );
+    const int remoteAttributeIndex = attrLookup.value( values.at( i ).attr, -1 );
+    if ( remoteAttributeIndex == -1 )
+    {
+      QgsDebugError( u"Skipping offline attribute value change for unmapped attribute %1"_s.arg( values.at( i ).attr ) );
+      continue;
+    }
 
-    const int remoteAttributeIndex = attrLookup[values.at( i ).attr];
+    QgsDebugMsgLevel( u"Offline changeAttributeValue %1 = %2"_s.arg( remoteAttributeIndex ).arg( values.at( i ).value ), 4 );
+
     QVariant attr = values.at( i ).value;
     if ( remoteLayer->fields().at( remoteAttributeIndex ).type() == QMetaType::Type::QStringList )
     {
@@ -1297,8 +1304,10 @@ int QgsOfflineEditing::sqlExec( sqlite3 *db, const QString &sql )
   const int rc = sqlite3_exec( db, sql.toUtf8(), nullptr, nullptr, &errmsg );
   if ( rc != SQLITE_OK )
   {
-    showWarning( errmsg );
+    showWarning( errmsg ? QString::fromUtf8( errmsg ) : QString::fromUtf8( sqlite3_errmsg( db ) ) );
   }
+  if ( errmsg )
+    sqlite3_free( errmsg );
   return rc;
 }
 

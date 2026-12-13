@@ -29,6 +29,31 @@ namespace sicnu::agent
 namespace
 {
 
+/// Workspace names and paths are untrusted data inside an instruction-bearing
+/// prompt. Keep each value single-line and bounded so a hostile layer/asset
+/// name cannot inject fake prompt structure or consume the context budget.
+QString promptData( const QString &value )
+{
+  QString out;
+  out.reserve( std::min<qsizetype>( value.size(), 160 ) );
+  for ( const QChar ch : value )
+  {
+    if ( out.size() >= 160 )
+      break;
+    out += ch.isPrint() && ch != QChar( '\t' ) ? ch : QChar( ' ' );
+  }
+  return out;
+}
+
+QStringList promptDataList( const QStringList &values )
+{
+  QStringList out;
+  out.reserve( values.size() );
+  for ( const QString &value : values )
+    out << promptData( value );
+  return out;
+}
+
 /// Stringify at the JSON / prompt boundary; unset or unrecognized kinds become "Unknown".
 QString assetKindToString( const std::optional<data::AssetKind> &kind )
 {
@@ -246,7 +271,7 @@ QString WorkspaceSnapshot::toSystemPromptHeader() const
     prompt += QStringLiteral( "Loaded Data Assets:\n" );
     for ( const auto &asset : assets )
     {
-      prompt += QString( "- Asset '%1' (%2) [%3]" ).arg( asset.id, asset.displayName, assetKindToString( asset.kind ) );
+      prompt += QString( "- Asset '%1' (%2) [%3]" ).arg( promptData( asset.id ), promptData( asset.displayName ), assetKindToString( asset.kind ) );
 
       if ( asset.bandCount > 0 )
       {
@@ -272,7 +297,7 @@ QString WorkspaceSnapshot::toSystemPromptHeader() const
 
       if ( !asset.path.isEmpty() )
       {
-        prompt += QString( ", Path: %1" ).arg( asset.path );
+        prompt += QString( ", Path: %1" ).arg( promptData( asset.path ) );
       }
       prompt += QStringLiteral( "\n" );
     }
@@ -286,7 +311,7 @@ QString WorkspaceSnapshot::toSystemPromptHeader() const
     if ( !mapView.extentStr.isEmpty() )
       prompt += QString( "- Extent: %1\n" ).arg( mapView.extentStr );
     if ( !mapView.activeLayerName.isEmpty() )
-      prompt += QString( "- Selected Layer: %1\n" ).arg( mapView.activeLayerName );
+      prompt += QString( "- Selected Layer: %1\n" ).arg( promptData( mapView.activeLayerName ) );
     if ( displayRevision > 0 )
       prompt += QString( "- Display Revision: %1\n" ).arg( displayRevision );
     if ( mapView.activeRaster.valid )
@@ -331,18 +356,18 @@ QString WorkspaceSnapshot::toSystemPromptHeader() const
     for ( const auto &collection : temporalCollections )
     {
       prompt += QString( "  - '%1' [%2] revision %3: %4 scene(s), %5 bound" )
-                  .arg( collection.name, collection.id )
+                  .arg( promptData( collection.name ), promptData( collection.id ) )
                   .arg( collection.revision )
                   .arg( collection.sceneCount )
                   .arg( collection.scenesBound );
       if ( !collection.timeStart.isEmpty() )
         prompt += QString( ", %1 … %2" ).arg( collection.timeStart, collection.timeEnd );
       if ( !collection.platforms.isEmpty() )
-        prompt += QString( ", platform: %1" ).arg( collection.platforms.join( "/" ) );
+        prompt += QString( ", platform: %1" ).arg( promptDataList( collection.platforms ).join( "/" ) );
       if ( !collection.modalities.isEmpty() && collection.modalities != QStringList{ QStringLiteral( "unknown" ) } )
-        prompt += QString( ", modality: %1" ).arg( collection.modalities.join( "/" ) );
+        prompt += QString( ", modality: %1" ).arg( promptDataList( collection.modalities ).join( "/" ) );
       if ( !collection.sensors.isEmpty() )
-        prompt += QString( ", sensor: %1" ).arg( collection.sensors.join( "/" ) );
+        prompt += QString( ", sensor: %1" ).arg( promptDataList( collection.sensors ).join( "/" ) );
       prompt += QLatin1Char( '\n' );
     }
   }

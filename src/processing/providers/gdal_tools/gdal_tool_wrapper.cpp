@@ -3,6 +3,7 @@
 #include "tools/tool_path_manager.h"
 
 #include "core/sicnu_logging.h"
+#include "geospatial/util/atomic_fs.h"
 #include <qgsapplication.h>
 #include <qgsexception.h>
 #include <qgsmessagelog.h>
@@ -13,8 +14,10 @@
 #include <processing/qgsprocessingparameters.h>
 
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QTextStream>
 
 namespace
 {
@@ -75,7 +78,8 @@ QVariantMap resolveDestinationParameters( const QgsProcessingAlgorithm *algorith
 bool runGdalToolWithError( const QString &program, const QStringList &args,
                            QgsProcessingFeedback *feedback,
                            QByteArray *capturedStdout,
-                           QString *errorMessage )
+                           QString *errorMessage,
+                           bool *outputWasTruncated = nullptr )
 {
     QString cmdLine = joinCommandLine( program, args );
     if (feedback) feedback->pushInfo(QObject::tr("Running: %1").arg(cmdLine));
@@ -85,7 +89,20 @@ bool runGdalToolWithError( const QString &program, const QStringList &args,
     proc.setProcessChannelMode(QProcess::MergedChannels);
     QByteArray localOutput;
     QByteArray &allOutput = capturedStdout ? *capturedStdout : localOutput;
-    const qsizetype outputStart = allOutput.size();
+    QByteArray invocationOutput;
+    constexpr qsizetype kMaxDiagnosticBytes = 1024 * 1024;
+    bool outputTruncated = false;
+    const auto appendBounded = [kMaxDiagnosticBytes, &outputTruncated, &allOutput]( QByteArray &buffer, const QByteArray &chunk ) {
+        if ( chunk.isEmpty() )
+            return;
+        buffer.append( chunk );
+        if ( buffer.size() > kMaxDiagnosticBytes )
+        {
+            buffer.remove( 0, buffer.size() - kMaxDiagnosticBytes );
+            if ( &buffer == &allOutput )
+                outputTruncated = true;
+        }
+    };
     proc.start(program, args);
 
     if (!proc.waitForStarted(5000)) {
@@ -125,7 +142,8 @@ bool runGdalToolWithError( const QString &program, const QStringList &args,
         proc.waitForReadyRead(100);
         QByteArray output = proc.readAllStandardOutput();
         if (!output.isEmpty()) {
-            allOutput.append(output);
+            appendBounded(allOutput, output);
+            appendBounded(invocationOutput, output);
             QString msg = QString::fromUtf8(output);
             if (feedback) feedback->pushInfo(msg);
             SICNU_LOG_INFO( SicnuLogTags::GDAL, msg );
@@ -133,7 +151,8 @@ bool runGdalToolWithError( const QString &program, const QStringList &args,
     }
 
     QByteArray remaining = proc.readAllStandardOutput();
-    allOutput.append(remaining);
+    appendBounded(allOutput, remaining);
+    appendBounded(invocationOutput, remaining);
 
     if (proc.exitStatus() == QProcess::CrashExit) {
         const QString err = QObject::tr("Tool crashed (killed by signal).");
@@ -147,14 +166,16 @@ bool runGdalToolWithError( const QString &program, const QStringList &args,
         QString err = QObject::tr("Tool failed with exit code %1: %2")
             .arg(proc.exitCode())
             // Earlier chunks were already drained for progress feedback;
-            // use this invocation's whole output, not just its final chunk.
-            .arg(QString::fromUtf8(allOutput.constData() + outputStart, allOutput.size() - outputStart));
+            // use this invocation's bounded tail, not just its final chunk.
+            .arg(QString::fromUtf8(invocationOutput));
         if (feedback) feedback->reportError(err);
         SICNU_LOG_WARN( SicnuLogTags::GDAL, err );
         if (errorMessage) *errorMessage = err;
         return false;
     }
 
+    if ( outputWasTruncated )
+        *outputWasTruncated = outputTruncated;
     return true;
 }
 } // namespace
@@ -183,10 +204,66 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
         throw QgsProcessingException(err);
     }
 
+    // Write file-producing tools beside their final destination first. A
+    // cancel/timeout/crash then leaves only a uniquely named staged artifact
+    // (which we remove), never a truncated target or a destroyed previous
+    // result. The staged name preserves the target extension because several
+    // GDAL tools infer the driver from it.
+    struct StagedDestination
+    {
+        QString target;
+        QString staged;
+    };
+    QList<StagedDestination> stagedDestinations;
+    for ( const QgsProcessingParameterDefinition *param : parameterDefinitions() )
+    {
+        if ( !param || !resolvedParameters.contains( param->name() ) )
+            continue;
+        const QString type = param->type();
+        if ( type == QgsProcessingParameterFolderDestination::typeName() )
+            continue;
+        if ( type != QgsProcessingParameterRasterDestination::typeName()
+             && type != QgsProcessingParameterVectorDestination::typeName()
+             && type != QgsProcessingParameterFeatureSink::typeName()
+             && type != QgsProcessingParameterFileDestination::typeName() )
+            continue;
+
+        const QString target = resolvedParameters.value( param->name() ).toString();
+        if ( target.isEmpty() || target.startsWith( QStringLiteral( "/vsi" ) )
+             || target.contains( QStringLiteral( "://" ) ) )
+            continue;
+        // Vector outputs without an extension may be dataset directories;
+        // directory staging is a different contract and is left to callers.
+        if ( type != QgsProcessingParameterRasterDestination::typeName()
+             && QFileInfo( target ).completeSuffix().isEmpty() )
+            continue;
+
+        const QString staged = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor( target.toStdString() ) );
+        bool substituted = false;
+        for ( QString &arg : args )
+        {
+            if ( arg.contains( target ) )
+            {
+                arg.replace( target, staged );
+                substituted = true;
+            }
+        }
+        if ( substituted )
+            stagedDestinations.append( { target, staged } );
+    }
+
+    const auto discardStagedDestinations = [&stagedDestinations]() {
+        for ( const StagedDestination &staged : stagedDestinations )
+            sicnu::geo::atomic_fs::discardStaged( staged.staged.toStdString() );
+    };
+
     SICNU_LOG_INFO( SicnuLogTags::GDAL, QString( "Executing GDAL tool: %1" ).arg( toolName() ) );
     QByteArray capturedStdout;
     QString toolError;
-    if (!runGdalToolWithError(program, args, feedback, &capturedStdout, &toolError)) {
+    bool capturedOutputTruncated = false;
+    if (!runGdalToolWithError(program, args, feedback, &capturedStdout, &toolError, &capturedOutputTruncated)) {
+        discardStagedDestinations();
         // Carry the runner's diagnostic on the exception so GUI/CLI/Agent can
         // recover the failure reason (exit code + tool output, crash, timeout)
         // without digging through the log; matches GenericCliAlgorithm (#1569).
@@ -195,6 +272,47 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
             : QObject::tr("GDAL tool '%1' failed: %2").arg(toolName()).arg(toolError);
         SICNU_LOG_ERROR( SicnuLogTags::GDAL, err );
         throw QgsProcessingException(err);
+    }
+
+    if ( capturedOutputTruncated )
+    {
+        discardStagedDestinations();
+        const QString err = QObject::tr(
+            "GDAL tool output exceeded the 1 MiB bounded diagnostic/stdout buffer; refusing to publish a truncated result" );
+        if ( feedback )
+            feedback->reportError( err );
+        SICNU_LOG_ERROR( SicnuLogTags::GDAL, err );
+        throw QgsProcessingException( err );
+    }
+
+    for ( const StagedDestination &staged : stagedDestinations )
+    {
+        if ( !QFileInfo::exists( staged.staged ) )
+        {
+            discardStagedDestinations();
+            const QString err = QObject::tr(
+                "Tool reported success but staged output file is missing: %1" ).arg( staged.staged );
+            if ( feedback )
+                feedback->reportError( err );
+            SICNU_LOG_ERROR( SicnuLogTags::GDAL, err );
+            throw QgsProcessingException( err );
+        }
+    }
+    try
+    {
+        for ( const StagedDestination &staged : stagedDestinations )
+            sicnu::geo::atomic_fs::publishStagedGroup(
+                staged.staged.toStdString(), staged.target.toStdString() );
+    }
+    catch ( const std::exception &e )
+    {
+        discardStagedDestinations();
+        const QString err = QObject::tr( "Could not publish GDAL output atomically: %1" )
+                                .arg( QString::fromUtf8( e.what() ) );
+        if ( feedback )
+            feedback->reportError( err );
+        SICNU_LOG_ERROR( SicnuLogTags::GDAL, err );
+        throw QgsProcessingException( err );
     }
 
     SICNU_LOG_SUCCESS( SicnuLogTags::GDAL, QString( "GDAL tool '%1' completed successfully" ).arg( toolName() ) );
@@ -214,26 +332,44 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
             const QString outPath = resolvedParameters.value( param->name() ).toString();
             if ( !outPath.isEmpty() && type == QgsProcessingParameterFileDestination::typeName() )
             {
-                if ( !capturedStdout.isEmpty() )
+                bool producedThroughStagedToolOutput = false;
+                for ( const StagedDestination &staged : stagedDestinations )
                 {
-                    // ALWAYS (re)write: the old exists-guard skipped the write
-                    // when the target already existed, so gdalinfo/ogrinfo
-                    // "succeeded" while the caller read the PREVIOUS result.
-                    // A short write or failed close drops the partial file and
-                    // fails the missing-output check below (#1043 contract).
-                    QFile file( outPath );
-                    bool written = false;
-                    if ( file.open( QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate ) )
+                    if ( staged.target == outPath )
                     {
-                        QTextStream stream( &file );
-                        stream << QString::fromUtf8( capturedStdout );
-                        stream.flush();
-                        written = ( stream.status() == QTextStream::Ok )
-                                  && ( file.error() == QFileDevice::NoError );
-                        file.close();
+                        producedThroughStagedToolOutput = true;
+                        break;
                     }
-                    if ( !written && QFileInfo::exists( outPath ) )
-                        QFile::remove( outPath );
+                }
+                if ( !producedThroughStagedToolOutput && !capturedStdout.isEmpty() )
+                {
+                    // stdout-capturing tools (gdalinfo/ogrinfo) publish through
+                    // the same atomic contract as tool-created outputs: a short
+                    // write or close failure discards the staged file and keeps
+                    // the previous result intact.
+                    try
+                    {
+                        sicnu::geo::atomic_fs::writeFileAtomic(
+                            outPath.toStdString(),
+                            [&capturedStdout]( const std::string &stagedPath ) {
+                                QFile file( QString::fromStdString( stagedPath ) );
+                                if ( !file.open( QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate ) )
+                                    throw QgsProcessingException(
+                                        QObject::tr( "Cannot write staged output file" ) );
+                                QTextStream stream( &file );
+                                stream << QString::fromUtf8( capturedStdout );
+                                stream.flush();
+                                if ( stream.status() != QTextStream::Ok )
+                                    throw QgsProcessingException(
+                                        QObject::tr( "Failed while writing staged output file" ) );
+                            } );
+                    }
+                    catch ( const std::exception &e )
+                    {
+                        throw QgsProcessingException(
+                            QObject::tr( "Could not write output file atomically: %1" )
+                                .arg( QString::fromUtf8( e.what() ) ) );
+                    }
                 }
                 else if ( QFileInfo::exists( outPath ) )
                 {

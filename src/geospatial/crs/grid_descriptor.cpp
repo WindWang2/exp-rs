@@ -88,12 +88,6 @@ GridDescriptor GridDescriptor::fromMetadata( const RasterMetadata &metadata )
     descriptor.kind = GridKind::Unknown;
   }
 
-  // RPC/GCP placement outranks a degenerate affine classification.
-  if ( metadata.hasRpc && !hasAffine )
-    descriptor.kind = GridKind::RpcBased;
-  else if ( metadata.hasGcps && !hasAffine && descriptor.kind == GridKind::Unknown )
-    descriptor.kind = GridKind::GcpBased;
-
   return descriptor;
 }
 
@@ -110,7 +104,9 @@ CrsPoint GridDescriptor::worldToPixel( const CrsPoint &world ) const
 {
   const std::array<double, 6> &gt = geotransform;
   const double determinant = gt[1] * gt[5] - gt[2] * gt[4];
-  if ( std::fabs( determinant ) < kEpsilon )
+  const double xTermScale = std::max( std::fabs( gt[1] ), std::fabs( gt[2] ) );
+  const double yTermScale = std::max( std::fabs( gt[4] ), std::fabs( gt[5] ) );
+  if ( std::fabs( determinant ) <= kEpsilon * xTermScale * yTermScale )
     throw GeoError( ErrorCode::TransformFailed,
                     "worldToPixel: singular affine (degenerate pixel size)" );
   const double dx = world.x - gt[0];
@@ -186,14 +182,21 @@ GridDescriptor::MatchResult GridDescriptor::matchesReference( const GridDescript
 
   // Pixel size and rotation terms are STRUCTURAL: they define the grid
   // itself, so a relative mismatch is a hard fail regardless of tolerance —
-  // a resampled or re-rotated raster is never the same reference grid.
+  // a resampled or re-rotated raster is never the same reference grid. The
+  // reference scale is the pixel-step vector that owns each coefficient;
+  // flooring it at 1.0 would turn the test into a huge absolute tolerance
+  // for sub-degree or sub-millimetre pixels.
+  const double columnStepScale = std::hypot( b[1], b[4] );
+  const double rowStepScale = std::hypot( b[2], b[5] );
   for ( const int i : { 1, 2, 4, 5 } )
   {
-    const double scale = std::max( std::fabs( b[i] ), 1.0 );
-    if ( std::fabs( a[i] - b[i] ) / scale > 1e-6 )
+    const double scale = ( i == 1 || i == 4 ) ? columnStepScale : rowStepScale;
+    const double deviation = std::fabs( a[i] - b[i] );
+    const bool mismatch = scale == 0.0 ? deviation != 0.0 : deviation / scale > 1e-6;
+    if ( mismatch )
     {
       result.note = "pixel size or rotation differs (structural)";
-      result.maxDeviation = std::fabs( a[i] - b[i] );
+      result.maxDeviation = deviation;
       return result;
     }
   }
@@ -214,8 +217,7 @@ ResamplingCategory resamplingCategoryFor( const RasterMetadata &metadata )
       band.hasColorTable || band.colorInterpretation == "Palette";
     const bool classification =
       band.role == "QA" || band.role == "SceneClassification" || band.role == "Classification";
-    const bool categoricalByte = band.dtype == "Byte" && ( palette || classification );
-    if ( palette || classification || categoricalByte )
+    if ( palette || classification )
       return ResamplingCategory::Categorical;
   }
   return ResamplingCategory::Continuous;

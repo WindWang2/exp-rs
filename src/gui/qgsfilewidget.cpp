@@ -490,7 +490,7 @@ QString QgsFileWidget::toUrl( const QString &path ) const
 
   if ( isMultiFiles( path ) )
   {
-    return u"<a>%1</a>"_s.arg( path );
+    return u"<a>%1</a>"_s.arg( path.toHtmlEscaped() );
   }
 
   QString urlStr = relativePath( path, false );
@@ -504,12 +504,12 @@ QString QgsFileWidget::toUrl( const QString &path ) const
   QString pathStr = url.toString();
   if ( mFullUrl )
   {
-    rep = u"<a href=\"%1\">%2</a>"_s.arg( pathStr, path );
+    rep = u"<a href=\"%1\">%2</a>"_s.arg( pathStr.toHtmlEscaped(), path.toHtmlEscaped() );
   }
   else
   {
     QString fileName = QFileInfo( urlStr ).fileName();
-    rep = u"<a href=\"%1\">%2</a>"_s.arg( pathStr, fileName );
+    rep = u"<a href=\"%1\">%2</a>"_s.arg( pathStr.toHtmlEscaped(), fileName.toHtmlEscaped() );
   }
 
   return rep;

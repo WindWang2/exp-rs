@@ -33,6 +33,10 @@
 #include <thread>
 #include <vector>
 
+#if !defined( _WIN32 )
+#include <unistd.h>
+#endif
+
 using namespace sicnu::agent::harness;
 
 namespace {
@@ -62,12 +66,19 @@ QString plantRawFile( const QDir &dir, const std::string &id, const QByteArray &
 }
 
 /// RAII store-directory override (tests must never touch the real profile).
+/// With @p nested the store lives in a "store" subdirectory of the temporary
+/// directory, so a test can assert that NOTHING escapes into the parent.
 struct StoreDir
 {
     QTemporaryDir dir;
-    StoreDir() { HarnessSessionStore::instance().setDirectory( dir.path() ); }
+    QString target;
+    explicit StoreDir( bool nested = false )
+        : target( nested ? dir.filePath( QStringLiteral( "store" ) ) : dir.path() )
+    {
+        HarnessSessionStore::instance().setDirectory( target );
+    }
     ~StoreDir() { HarnessSessionStore::instance().setDirectory( QString() ); }
-    QDir qdir() const { return QDir( dir.path() ); }
+    QDir qdir() const { return QDir( target ); }
 };
 
 } // namespace
@@ -189,6 +200,13 @@ TEST_CASE( "a foreign oversized document is refused without buffering and a "
 TEST_CASE( "an unwritable store fails typed and the previous checkpoint "
            "survives byte-identical", "[harness][recovery-r4][io]" )
 {
+#if !defined( _WIN32 )
+    // Root bypasses directory permission bits: the "unwritable" store would
+    // still accept the write and this case would fail for the wrong reason.
+    if ( ::geteuid() == 0 )
+        SKIP( "running as root: directory permission bits are not enforced" );
+#endif
+
     StoreDir store;
     auto &instance = HarnessSessionStore::instance();
 
@@ -230,12 +248,11 @@ TEST_CASE( "an unwritable store fails typed and the previous checkpoint "
 TEST_CASE( "hostile session ids are refused on save/load/delete and no file "
            "escapes the store directory", "[harness][recovery-r4][ids]" )
 {
-    StoreDir store;
+    // Nested store: containment is proven against the PARENT directory at
+    // the end — enumerating only the store itself could never see an escape.
+    StoreDir store( true );
     auto &instance = HarnessSessionStore::instance();
 
-    // ".." is charset-legal but cannot escape: the id is interpolated
-    // BETWEEN the prefix and ".json", so it stays a single filename inside
-    // the store — pinned here as the documented safe case.
     for ( const char *hostile : { "../../escaped", "a/b", "c:\\windows",
                                   "semi;colon", "space id", "" } )
     {
@@ -248,6 +265,26 @@ TEST_CASE( "hostile session ids are refused on save/load/delete and no file "
         CHECK_FALSE( instance.deleteSession( hostile ) );
     }
 
+    // Pure-dot ids are charset-legal yet cannot escape either: the id is
+    // interpolated BETWEEN the "harness_session_" prefix and ".json", so it
+    // stays a single filename inside the store. Pin the contract: each one
+    // is either refused outright or lands in exactly its one checkpoint
+    // file inside the store — never at a parent or sibling path.
+    for ( const char *dotId : { ".", "..", "..." } )
+    {
+        INFO( "dot id: " << dotId );
+        HarnessSessionState state = stateAt( dotId, "intent" );
+        HarnessError error;
+        const QString path = instance.saveSession( state, error );
+        if ( !path.isEmpty() )
+        {
+            const QString expected = store.qdir().filePath(
+                QStringLiteral( "harness_session_%1.json" ).arg( QString::fromUtf8( dotId ) ) );
+            CHECK( path == expected );
+            CHECK( QFile::exists( expected ) );
+        }
+    }
+
     // A 129-character id is over the bound; 128 is not.
     const std::string longId( 129, 'a' );
     HarnessError error;
@@ -255,10 +292,16 @@ TEST_CASE( "hostile session ids are refused on save/load/delete and no file "
     const std::string maxId( 128, 'b' );
     CHECK_FALSE( instance.saveSession( stateAt( maxId, "intent" ), error ).isEmpty() );
 
-    // Nothing landed outside the store directory.
+    // Nothing but harness_session_*.json landed inside the store directory.
     const QStringList entries = store.qdir().entryList( QDir::Files );
     for ( const QString &entry : entries )
         CHECK( entry.startsWith( "harness_session_" ) );
+
+    // And nothing escaped the store: the parent directory must contain ONLY
+    // the store subdirectory itself — no siblings, no dot-dot artifacts.
+    const QStringList parentEntries =
+        QDir( store.dir.path() ).entryList( QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot );
+    CHECK( parentEntries == QStringList{ QStringLiteral( "store" ) } );
 }
 
 // — injection 10/11: resume rewinds stale facts; decisions survive —————————

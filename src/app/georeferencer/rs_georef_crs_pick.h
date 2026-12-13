@@ -17,9 +17,11 @@
  * Transform a canvas map pick into the layer CRS.
  *
  * Returns the identical point when both CRS are equal (mathematically exact
- * identity), the transformed point for a valid differing pair, and
- * std::nullopt when either CRS is invalid or the transform throws — never
- * the untransformed input (issue #1005).
+ * identity) or when layerCrs is invalid (an unreferenced raster displayed in
+ * pixel space), the transformed point for a valid differing pair, and
+ * std::nullopt when layerCrs is valid but canvasCrs is invalid or the
+ * transform throws — never the untransformed input on a transform failure
+ * (issue #1005).
  */
 std::optional<QgsPointXY> rsGeorefTransformPickBetweenCrs(
   const QgsCoordinateReferenceSystem &canvasCrs, const QgsCoordinateReferenceSystem &layerCrs,

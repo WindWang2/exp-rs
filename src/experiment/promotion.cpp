@@ -195,6 +195,14 @@ Result<PromotionEvaluation> PromotionEvaluator::evaluate(
     if ( !record.has_value() )
         evaluation.missingEvidence.append( QStringLiteral( "metrics" ) );
 
+    // A request carrying NO criteria evaluates zero rules — and all_of over
+    // an empty range is vacuously true, so a flawless run could be approved
+    // on the strength of no evidence rule at all (the same vacuous-truth
+    // hazard R35-T04 closed for wrong-typed criteria). "No rule" is not a
+    // passing rule: name it as the explicit gap it is.
+    if ( request.criteria.isEmpty() )
+        evaluation.missingEvidence.append( QStringLiteral( "no_criteria" ) );
+
     for ( const PromotionCriterion &criterion : request.criteria )
     {
         PromotionEvaluation::CriterionResult result;

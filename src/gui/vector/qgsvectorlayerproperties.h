@@ -30,6 +30,7 @@
 #include <QStandardItemModel>
 
 class QgsMapLayer;
+class QLabel;
 
 class QgsAttributeActionDialog;
 class QgsVectorLayer;
@@ -232,6 +233,7 @@ class GUI_EXPORT QgsVectorLayerProperties : public QgsLayerPropertiesDialog, pri
     QWidget *mOptsPage_Statistics = nullptr;
     QGroupBox *mGeomStatsGroup = nullptr;
     QGroupBox *mAttrStatsGroup = nullptr;
+    QLabel *mFeatureCountLabel = nullptr;
     bool mStatisticsFilled = false;
     void populateStatistics();
 

@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QTimer>
 #include <qgsapplication.h>
@@ -34,6 +35,48 @@ static void pumpLoop( int ms )
     QTimer::singleShot( ms, &loop, &QEventLoop::quit );
     loop.exec();
 }
+
+/// The bundled first-party plugin library next to the test binary. Explicit
+/// loadPlugin() (rather than a directory scan) keeps this lifecycle test
+/// independent of the legacy native allowlist policy.
+static QString bundledPluginPath( const QString &module )
+{
+#if defined( _WIN32 )
+    const QString fileName = module + QStringLiteral( ".dll" );
+#elif defined( __APPLE__ )
+    const QString fileName = QStringLiteral( "lib" ) + module + QStringLiteral( ".dylib" );
+#else
+    const QString fileName = QStringLiteral( "lib" ) + module + QStringLiteral( ".so" );
+#endif
+    return QCoreApplication::applicationDirPath() + QStringLiteral( "/plugins/" ) + fileName;
+}
+
+/// Worker pool nodes are reference-counted by busy state, not owned by the
+/// test. Return the node on every exit path, including a REQUIRE exception
+/// before the success-path release statement.
+struct WorkerNodeReleaseGuard
+{
+    sicnu::python::isolated::PythonWorkerProcessPool *pool = nullptr;
+    sicnu::python::isolated::WorkerNode *node = nullptr;
+
+    WorkerNodeReleaseGuard( sicnu::python::isolated::PythonWorkerProcessPool *pool,
+                            sicnu::python::isolated::WorkerNode *node )
+        : pool( pool )
+        , node( node )
+    {
+    }
+    ~WorkerNodeReleaseGuard() { release(); }
+
+    WorkerNodeReleaseGuard( const WorkerNodeReleaseGuard & ) = delete;
+    WorkerNodeReleaseGuard &operator=( const WorkerNodeReleaseGuard & ) = delete;
+
+    void release()
+    {
+        if ( pool && node )
+            pool->releaseWorker( node );
+        node = nullptr;
+    }
+};
 
 int main( int argc, char *argv[] )
 {
@@ -99,6 +142,7 @@ TEST_CASE( "PluginHost loads plugins headlessly without GUI widgets", "[core][pl
         QTimer::singleShot( 100, &waitLoop, &QEventLoop::quit );
         waitLoop.exec();
     }
+    WorkerNodeReleaseGuard nodeRelease( pythonHost->pool(), node );
     REQUIRE( node != nullptr );
     REQUIRE( node->server != nullptr );
 
@@ -126,7 +170,7 @@ TEST_CASE( "PluginHost loads plugins headlessly without GUI widgets", "[core][pl
              .value( QStringLiteral( "echo" ) ).toObject()
              .value( QStringLiteral( "value" ) ).toInt() == 7 );
 
-    pythonHost->pool()->releaseWorker( node );
+    nodeRelease.release();
 
     host.unloadAll();
     CHECK_FALSE( host.isPluginLoaded( QStringLiteral( "Sample Python Plugin" ) ) );
@@ -177,10 +221,24 @@ TEST_CASE( "PluginHost Reload Cycle Object Cleanup", "[core][plugin_host][cleanu
 {
     PluginHost host;
     const int initialChildren = host.children().count();
+    const QString pluginPath = bundledPluginPath( QStringLiteral( "processing_plugin" ) );
+    INFO( "first-party plugin path: " << pluginPath.toStdString() );
+    REQUIRE( QFileInfo::exists( pluginPath ) );
 
-    // Verify unloadAll returns children count to initial baseline
-    host.unloadAll();
-    CHECK( host.children().count() == initialChildren );
-    CHECK( host.loadedPlugins().isEmpty() );
+    // Two load/unload rounds: the first proves loader objects are really
+    // parented below the host while loaded, the second proves that unloading
+    // returns QObject ownership to the same baseline after a reload cycle
+    // rather than merely observing an always-empty host.
+    for ( int cycle = 0; cycle < 2; ++cycle )
+    {
+        INFO( "reload cycle: " << cycle );
+        REQUIRE( host.loadPlugin( pluginPath ) );
+        REQUIRE( host.loadedPlugins().size() == 1 );
+        CHECK( host.children().count() > initialChildren );
+
+        host.unloadAll();
+        CHECK( host.children().count() == initialChildren );
+        CHECK( host.loadedPlugins().isEmpty() );
+    }
 }
 

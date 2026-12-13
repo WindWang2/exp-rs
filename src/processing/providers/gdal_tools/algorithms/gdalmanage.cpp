@@ -12,6 +12,8 @@ void GdalManageAlgorithm::initAlgorithm(const QVariantMap &configuration)
     actions << "identify" << "copy" << "rename" << "delete";
     addParameter(new QgsProcessingParameterEnum("ACTION", "Action to perform", actions, false, 0));
     addParameter(new QgsProcessingParameterString("NEWNAME", "New dataset name / destination path (for copy/rename)", QString(), false, true));
+    addParameter(new QgsProcessingParameterBoolean(
+        "CONFIRM_DESTRUCTIVE", "Confirm destructive rename/delete of the input dataset", false));
 }
 
 QStringList GdalManageAlgorithm::buildArgs(const QVariantMap &parameters,
@@ -27,6 +29,11 @@ QStringList GdalManageAlgorithm::buildArgs(const QVariantMap &parameters,
     actions << "identify" << "copy" << "rename" << "delete";
     int actionIndex = parameters.value("ACTION").toInt();
     QString action = actions.value(actionIndex, "identify");
+    if ((action == "rename" || action == "delete")
+        && !parameters.value("CONFIRM_DESTRUCTIVE", false).toBool()) {
+        throw QgsProcessingException(
+            QObject::tr("Action '%1' modifies or deletes the input dataset; set CONFIRM_DESTRUCTIVE=true to proceed").arg(action));
+    }
     args << action;
 
     args << rasterLayerSource(parameters.value("INPUT"));

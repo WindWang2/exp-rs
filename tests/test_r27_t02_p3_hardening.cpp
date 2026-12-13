@@ -104,7 +104,7 @@ TEST_CASE( "#1803 RIO-11 governance audit: single authority, bounded retention",
         if ( sqlite3_prepare_v2( handle, sql, -1, &stmt, nullptr ) == SQLITE_OK
              && sqlite3_step( stmt ) == SQLITE_ROW )
             n = sqlite3_column_int64( stmt, 0 );
-            sqlite3_finalize( stmt );
+        sqlite3_finalize( stmt );
         return n;
     };
     (void)errMsg;
@@ -139,8 +139,7 @@ TEST_CASE( "#1803 RIO-12 CRS user input never reaches network or filesystem",
     catch ( const sicnu::geo::GeoError &e )
     {
         const std::string what = e.what();
-        sawNetworkFlag = what.find( "ALLOW_NETWORK_ACCESS" ) != std::string::npos
-                         || what.find( "network" ) != std::string::npos;
+        sawNetworkFlag = what.find( "ALLOW_NETWORK_ACCESS" ) != std::string::npos;
     }
     try
     {
@@ -150,8 +149,7 @@ TEST_CASE( "#1803 RIO-12 CRS user input never reaches network or filesystem",
     catch ( const sicnu::geo::GeoError &e )
     {
         const std::string what = e.what();
-        sawFileFlag = what.find( "ALLOW_FILE_ACCESS" ) != std::string::npos
-                      || what.find( "file" ) != std::string::npos;
+        sawFileFlag = what.find( "ALLOW_FILE_ACCESS" ) != std::string::npos;
     }
     // On GDAL < 3.9 the pre-scan path refuses with the policy wording in
     // our own message; on >= 3.9 GDAL's flag-named error rides along in

@@ -700,7 +700,24 @@ bool SolutionRegistry::registerSolution( Json::Value doc, QString *error )
   }
   QMutexLocker lock( &mMutex );
   ensureLoadedLocked();
-  mSolutions.insert( QString::fromStdString( doc["id"].asString() ), std::move( doc ) );
+  // Inheritance is part of the document semantics: the disk-load path
+  // resolves `extends` before insertion, and a runtime registration must
+  // follow the same rule or a template relying on inherited fields reads
+  // back with different (unmerged) content. The parent must already be
+  // registered — forward references cannot resolve here.
+  QMap<QString, Json::Value> byId = mSolutions;
+  byId.insert( QString::fromStdString( doc["id"].asString() ), doc );
+  QStringList inheritanceProblems;
+  const Json::Value resolved = resolveSolutionInheritance( doc, byId, &inheritanceProblems );
+  if ( resolved.isNull() )
+  {
+    if ( error )
+      *error = inheritanceProblems.isEmpty()
+                 ? QStringLiteral( "inheritance resolution failed" )
+                 : inheritanceProblems.front();
+    return false;
+  }
+  mSolutions.insert( QString::fromStdString( doc["id"].asString() ), resolved );
   return true;
 }
 

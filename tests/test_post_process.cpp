@@ -182,6 +182,27 @@ TEST_CASE( "PostProcess: saveLabelRaster dtype escalation + no-palette", "[class
     GDALClose( ds );
   }
 
+  SECTION( "negative labels without large positives → Int32 and exact values" )
+  {
+    // Independent negative-branch oracle: pairing -1 with 70000 would let a
+    // writer that ignored minV<0 escalate for the large positive alone, while
+    // silently Byte-clamping every purely negative class map.
+    cv::Mat labels( 1, 2, CV_32S );
+    labels.at<int>( 0, 0 ) = 0;
+    labels.at<int>( 0, 1 ) = -1;
+
+    GDALDatasetH ds = nullptr;
+    const GDALDataType dt = writeAndReopen( tmp.path() + "/negative-i32.tif", labels,
+                                            std::numeric_limits<double>::quiet_NaN(), ds );
+    CHECK( dt == GDT_Int32 );
+    std::vector<int> px( 2 );
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Read, 0, 0, 2, 1,
+                           px.data(), 2, 1, GDT_Int32, 0, 0 ) == CE_None );
+    CHECK( px[0] == 0 );
+    CHECK( px[1] == -1 );
+    GDALClose( ds );
+  }
+
   SECTION( "NaN nodataValue → no NoData marker" )
   {
     cv::Mat labels( 1, 1, CV_32S, cv::Scalar( 7 ) );

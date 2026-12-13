@@ -367,7 +367,8 @@ class CORE_EXPORT QgsSnappingConfig
         {
           delete ils;
         }
-        PyErr_SetString( PyExc_StopIteration, "" );
+        PyErr_SetString( PyExc_RuntimeError, "Unable to convert individual layer snapping settings" );
+        return nullptr;
       }
       Py_DECREF( vlobj );
       Py_DECREF( ilsobj );

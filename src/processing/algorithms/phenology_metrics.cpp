@@ -568,23 +568,28 @@ std::vector<PhenologyMetrics> PhenologyExtractor::extractMultiCycle(
     results.reserve( peaks.size() );
     for ( std::size_t p = 0; p < peaks.size(); ++p )
     {
-        // Segment: from the nearest valley left of the peak (or the start)
-        // to the nearest valley right of it (or the end). Neighbor selected
-        // peaks bound the search so segments never overlap.
+        // Segment: from the deepest valley left of the peak (or the start)
+        // to the deepest valley right of it (or the end), as documented.
+        // Neighbor selected peaks bound the search so segments never overlap.
         const std::size_t leftBound =
             p == 0 ? 0 : peaks[p - 1];
         const std::size_t rightBound =
             p + 1 == peaks.size() ? n - 1 : peaks[p + 1];
         std::size_t segBegin = 0;
+        float leftValley = std::numeric_limits<float>::infinity();
         for ( std::size_t i = leftBound + 1; i < peaks[p]; ++i )
-            if ( isMin( i ) )
-                segBegin = i;
-        std::size_t segEnd = n - 1;
-        for ( std::size_t i = peaks[p] + 1; i < rightBound; ++i )
-            if ( isMin( i ) )
+            if ( isMin( i ) && ySorted[i] < leftValley )
             {
+                leftValley = ySorted[i];
+                segBegin = i;
+            }
+        std::size_t segEnd = n - 1;
+        float rightValley = std::numeric_limits<float>::infinity();
+        for ( std::size_t i = peaks[p] + 1; i < rightBound; ++i )
+            if ( isMin( i ) && ySorted[i] < rightValley )
+            {
+                rightValley = ySorted[i];
                 segEnd = i;
-                break; // first valley after the peak delimits this season
             }
 
         std::vector<float> segY( ySorted.begin() + segBegin, ySorted.begin() + segEnd + 1 );

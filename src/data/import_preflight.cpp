@@ -120,8 +120,10 @@ void fillFromRasterMetadata( ImportPreflightReport &report, const geo::RasterMet
     }
 }
 
-void appendRasterQualityFindings( ImportPreflightReport &report )
+void appendRasterQualityFindings( ImportPreflightReport &report, bool rasterFactsObserved )
 {
+    if ( !rasterFactsObserved )
+        return;
     if ( report.resourceKind == ImportPreflightResourceKind::Raster ||
          report.resourceKind == ImportPreflightResourceKind::Product )
     {
@@ -459,7 +461,7 @@ static ImportPreflightReport inspectSubdatasetMember( const QString &path,
                                     "subdataset_names list" ) );
     }
 
-    appendRasterQualityFindings( report );
+    appendRasterQualityFindings( report, true );
     report.verdict = hasErrorFinding( report ) ? ImportPreflightVerdict::Refused
                                                : ImportPreflightVerdict::Importable;
     return report;
@@ -572,9 +574,9 @@ ImportPreflightReport ImportPreflight::inspect( const QString &path, const DataM
     // GenericRaster fallback accepts every openable raster by design (the
     // documented first-match specificity rule), so it never creates an
     // ambiguity — only two competing PRODUCT families do.
-    // adaptersAccepting() evaluates accepts() on every adapter — bounded and
-    // read-only, but the CN adapters directory-scan, so the loop stops at the
-    // SECOND specific claim: one match cannot be an ambiguity.
+    // adaptersAccepting() has already evaluated accepts() on every adapter,
+    // so counting the full candidate vector adds no I/O and keeps the
+    // diagnostic's claim count exact.
     int specificCandidates = 0;
     QString firstSpecific;
     for ( const geo::ProductAdapter *candidate : candidates )
@@ -584,8 +586,6 @@ ImportPreflightReport ImportPreflight::inspect( const QString &path, const DataM
             ++specificCandidates;
             if ( firstSpecific.isEmpty() )
                 firstSpecific = QString::fromStdString( candidate->id() );
-            else
-                break;
         }
     }
     if ( specificCandidates > 1 )
@@ -642,10 +642,12 @@ ImportPreflightReport ImportPreflight::inspect( const QString &path, const DataM
 
     // --- canonical metadata (one read-only GDAL open per kind) --------------
     bool opened = false;
+    bool rasterFactsObserved = false;
     try
     {
         const geo::RasterMetadata metadata = geo::inspectRaster( stdPath );
         opened = true;
+        rasterFactsObserved = true;
         report.resourceKind = recognizedAsProduct ? ImportPreflightResourceKind::Product
                                                   : ImportPreflightResourceKind::Raster;
         fillFromRasterMetadata( report, metadata );
@@ -738,7 +740,7 @@ ImportPreflightReport ImportPreflight::inspect( const QString &path, const DataM
             report.resourceKind = ImportPreflightResourceKind::Product;
     }
 
-    appendRasterQualityFindings( report );
+    appendRasterQualityFindings( report, rasterFactsObserved );
 
     if ( hasErrorFinding( report ) )
         report.verdict = ImportPreflightVerdict::Refused;

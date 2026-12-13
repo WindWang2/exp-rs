@@ -499,6 +499,7 @@ Json::Value MirrorReport::toJson() const
   json["skippedBudget"] = static_cast<Json::UInt64>( skippedBudget );
   json["skippedCancel"] = static_cast<Json::UInt64>( skippedCancel );
   json["failed"] = static_cast<Json::UInt64>( failed );
+  json["outcomesDropped"] = static_cast<Json::UInt64>( outcomesDropped );
   json["budgetStopped"] = budgetStopped;
   json["cancelled"] = cancelled;
   return json;
@@ -1057,6 +1058,8 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
   const std::string &mirrorDirectory = options.mirrorDirectory;
   if ( mirrorDirectory.empty() )
     throw GeoError( ErrorCode::InvalidArgument, "mirror needs a directory" );
+  if ( options.blockSize <= 0 || options.blockSize % 16 != 0 )
+    throw GeoError( ErrorCode::InvalidArgument, "mirror blockSize must be positive and divisible by 16" );
   VSIMkdir( mirrorDirectory.c_str(), 0755 );   // exists-or-exists-quietly
   VSIMkdir( ( mirrorDirectory + "/" + kMirrorChunkDir ).c_str(), 0755 );
   VSIStatBufL statBuffer;
@@ -1195,6 +1198,7 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
     // Real file bytes stay report-only (bytesWritten).
     if ( logicalWritten >= budget && budget > 0 )
     {
+      report.skippedBudget += total - begin;
       report.budgetStopped = true;
       break;
     }
@@ -1438,7 +1442,10 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
         chunk["timeUtc"] = request.timeUtc;
         // 11.0 integrity checksum: replay can demand a payload proof before
         // serving (size checks are cheap; this is the strong form).
-        chunk["sha256"] = fileSha256Hex( target );
+        const std::string digest = fileSha256Hex( target );
+        if ( digest.empty() )
+          throw GeoError( ErrorCode::IoError, "mirror: cannot hash committed chunk " + target );
+        chunk["sha256"] = digest;
         // v2 means a checksum-mandatory chunk was actually committed.
         // (Residual, accepted: a manifest stripped of index, version stamp,
         // every chunkKey AND every sha256 is byte-indistinguishable from a
@@ -1449,6 +1456,7 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
         // 12.0 materialization stamp (additive): prune's age basis. Entries
         // written before 12.0 lack it and simply never age-expire.
         chunk["writtenUtc"] = nowIso8601Utc();
+        manifest["index"][indexKey]["writtenUtc"] = chunk["writtenUtc"];
         if ( manifestEntries >= kMaxMirrorManifestEntries )
           throw GeoError( ErrorCode::ResourceExhausted,
                           "mirror manifest reached its entry ceiling (" +
@@ -1565,6 +1573,9 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
                                const MirrorPruneOptions &options )
 {
   MirrorPruneReport report;
+  VSIStatBufL directoryStat;
+  if ( VSIStatL( mirrorDirectory.c_str(), &directoryStat ) != 0 )
+    return report;
   MirrorWriterLock lock( mirrorDirectory );
   if ( !lock.held() )
     throw GeoError( ErrorCode::PermissionDenied,

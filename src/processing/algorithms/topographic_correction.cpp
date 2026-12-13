@@ -102,7 +102,8 @@ bool OlsRegression::fit( double *a, double *b ) const
     const double n = static_cast<double>( m_count );
     const double meanX = m_sx / n;
     const double meanY = m_sy / n;
-    // Centered (numerically stable) slope: Σ(x−x̄)(y−ȳ) / Σ(x−x̄)².
+    // Algebraically centered slope from raw sums: Σxy−n x̄ȳ over Σx²−n x̄².
+    // This is centering in formula only; catastrophic cancellation is possible.
     const double sxx = m_sxx - n * meanX * meanX;
     if ( !( sxx > 0.0 ) )
         return false;

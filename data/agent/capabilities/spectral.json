@@ -40,7 +40,7 @@
         "band_roles": { "red_edge": 1, "nir": 1 }
       },
       {
-        "when": { "param": "index", "values": ["NDWI", "NDWI_MCFEETERS"] },
+        "when": { "param": "index", "values": ["NDWI"] },
         "intents": ["ndwi", "water", "flood"],
         "band_roles": { "green": 1, "nir": 1 }
       },

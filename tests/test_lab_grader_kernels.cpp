@@ -709,7 +709,13 @@ TEST_CASE( "kernels honour the byte budget (tiles) and type budget errors",
     REQUIRE( dir.isValid() );
     const QString zonesPath = dir.filePath( "zones.tif" );
     writeByteRaster( zonesPath, threeStripeZones() );
-    std::vector<float> values( static_cast<size_t>( kSize ) * kSize, 0.5f );
+    // A y-varying ramp makes tiling correctness observable: dropping or
+    // repeating a tile changes the zone mean instead of leaving the same
+    // constant value no matter which rows were read.
+    std::vector<float> values( static_cast<size_t>( kSize ) * kSize );
+    for ( int y = 0; y < kSize; ++y )
+        for ( int x = 0; x < kSize; ++x )
+            values[static_cast<size_t>( y ) * kSize + x] = static_cast<float>( y );
     const QString artifact = dir.filePath( "series.tif" );
     writeFloatRaster( artifact, { values } );
 
@@ -719,8 +725,9 @@ TEST_CASE( "kernels honour the byte budget (tiles) and type budget errors",
     params["stat"] = "mean";
     Json::Value bound;
     bound["zone"] = 1;
-    bound["min"] = 0.4;
-    bound["max"] = 0.6;
+    // Rows 0..9 in zone 1 have exact mean 4.5.
+    bound["min"] = 4.4;
+    bound["max"] = 4.6;
     params["bounds"].append( bound );
 
     // A tiny-but-valid budget forces many tiles: same answer (determinism
@@ -929,8 +936,9 @@ TEST_CASE( "file_check containment: sibling-prefix and symlink escapes are refus
           std::filesystem::path( outsideSecret.toStdString() ),
           std::filesystem::path( link.toStdString() ), linkEc );
         if ( linkEc )
-            return; // unprivileged symlink host: the case above still ran
+            WARN( "symlink creation unavailable; symlink escape branch not exercised: " << linkEc.message() );
     }
+    if ( QFile::exists( link ) )
     {
         const LabKernelOutcome outcome = probeSecret( "link.txt", "sym" );
         REQUIRE_FALSE( outcome.passed );

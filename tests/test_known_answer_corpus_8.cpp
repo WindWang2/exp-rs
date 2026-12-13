@@ -55,6 +55,16 @@ using Catch::Matchers::WithinAbs;
 
 namespace
 {
+struct CslOptionsGuard
+{
+    ~CslOptionsGuard()
+    {
+        if ( list )
+            CSLDestroy( list );
+    }
+    char **list = nullptr;
+};
+
 /// Writes W×H Float32 with pixel value = 10·row + col (exact in float32 for
 /// this magnitude range). When @p tiled, uses fixed BLOCKXSIZE×BLOCKYSIZE
 /// geometry and stamps NoData = -9999 so block padding has a known answer.
@@ -64,18 +74,16 @@ QString writeGridRaster( const QString &path, int width, int height,
     GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     REQUIRE( driver != nullptr );
-    char **options = nullptr;
+    CslOptionsGuard optionsGuard;
     if ( blockW > 0 && blockH > 0 )
     {
-        options = CSLSetNameValue( options, "TILED", "YES" );
-        options = CSLSetNameValue( options, "BLOCKXSIZE", QString::number( blockW ).toUtf8().constData() );
-        options = CSLSetNameValue( options, "BLOCKYSIZE", QString::number( blockH ).toUtf8().constData() );
+        optionsGuard.list = CSLSetNameValue( optionsGuard.list, "TILED", "YES" );
+        optionsGuard.list = CSLSetNameValue( optionsGuard.list, "BLOCKXSIZE", QString::number( blockW ).toUtf8().constData() );
+        optionsGuard.list = CSLSetNameValue( optionsGuard.list, "BLOCKYSIZE", QString::number( blockH ).toUtf8().constData() );
     }
     GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), width, height, 1,
-                                  GDT_Float32, options );
+                                  GDT_Float32, optionsGuard.list );
     REQUIRE( ds != nullptr );
-    if ( options )
-        CSLDestroy( options );
     double gt[6] = { 0.0, 1.0, 0.0, static_cast<double>( height ), 0.0, -1.0 };
     GDALSetGeoTransform( ds, gt );
     GDALRasterBandH band = GDALGetRasterBand( ds, 1 );

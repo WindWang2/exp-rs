@@ -451,7 +451,7 @@ void QgsAuthConfigUriEdit::removeAuthCfgFromUri()
 
   // trim any leftover spaces or & from ends
   mDataUri = mDataUri.remove( startindex, rmvlen ).trimmed();
-  if ( mDataUri.at( 0 ) == QChar( '&' ) )
+  if ( mDataUri.startsWith( QChar( '&' ) ) )
     mDataUri = mDataUri.remove( 0, 1 );
 
   // trim any & from

@@ -220,8 +220,6 @@ TEST_CASE( "APP-D-2: populateRasterLayerCombo stores layer ids and resolves them
   QgsProject::instance()->removeMapLayer( staleId );
   CHECK( rasterLayerFromComboData( combo.itemData( idx ) ) == nullptr );
   CHECK( currentRasterLayerFromCombo( &combo ) == nullptr );
-
-  QgsProject::instance()->removeMapLayer( staleId );
 }
 
 // ---------------------------------------------------------------------------

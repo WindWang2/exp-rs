@@ -1017,7 +1017,6 @@ bool QgsLayoutItemMap::readPropertiesFromElement( const QDomElement &itemElem, c
   }
 
   mDrawing = false;
-  mNumCachedLayers = 0;
   mCacheInvalidated = true;
 
   //overviews

@@ -83,9 +83,10 @@ void QgsSvgSelectorLoader::run()
 void QgsSvgSelectorLoader::stop()
 {
   mCanceled = true;
-  while ( isRunning() )
-  {
-  }
+  // wait() blocks just like the spin loop did, but without burning a CPU core;
+  // the loader threads only read the filesystem and never depend on this
+  // thread's event loop, so this cannot deadlock
+  wait();
 }
 
 void QgsSvgSelectorLoader::loadPath( const QString &path )
@@ -198,9 +199,10 @@ void QgsSvgGroupLoader::run()
 void QgsSvgGroupLoader::stop()
 {
   mCanceled = true;
-  while ( isRunning() )
-  {
-  }
+  // wait() blocks just like the spin loop did, but without burning a CPU core;
+  // the loader threads only read the filesystem and never depend on this
+  // thread's event loop, so this cannot deadlock
+  wait();
 }
 
 void QgsSvgGroupLoader::loadGroup( const QString &parentPath )
@@ -288,6 +290,9 @@ QPixmap QgsSvgSelectorListModel::createPreview( const QString &entry ) const
 
 QVariant QgsSvgSelectorListModel::data( const QModelIndex &index, int role ) const
 {
+  if ( !index.isValid() || index.row() < 0 || index.row() >= mSvgFiles.count() )
+    return QVariant();
+
   QString entry = mSvgFiles.at( index.row() );
 
   if ( role == Qt::DecorationRole ) // icon

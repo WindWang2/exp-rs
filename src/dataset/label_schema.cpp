@@ -319,9 +319,9 @@ sicnu::data::Result<QStringList> LabelMapping::covers( const LabelSchema &from )
         // training targets; they are allowed to be unmapped.
         if ( labelClass.isBackground() || labelClass.isIgnore() || labelClass.isUnknown() )
             continue;
-        // Leaf classes must be mapped; mapping every leaf covers the tree.
-        if ( !from.descendantsOf( labelClass.code() ).isEmpty() )
-            continue;
+        // The public contract is totality over every class code, not just
+        // leaves: internal categories are valid labels and must recode
+        // explicitly unless they carry one of the semantic opt-out flags.
         if ( !map( labelClass.code() ).has_value() )
             unmapped.append( labelClass.code() );
     }
@@ -390,6 +390,33 @@ sicnu::data::Result<LabelMapping> LabelMapping::fromJson( const QJsonObject &jso
                                                 DiagnosticSeverity::Error } );
         }
         mapping.m_rules.append( rule );
+    }
+    QHash<QString, int> ruleCounts;
+    for ( const LabelMappingRule &rule : mapping.m_rules )
+        ++ruleCounts[rule.fromCode];
+    QStringList conflicts;
+    QSet<QString> reported;
+    for ( const LabelMappingRule &rule : mapping.m_rules )
+    {
+        if ( ruleCounts.value( rule.fromCode ) <= 1 || reported.contains( rule.fromCode ) )
+            continue;
+        reported.insert( rule.fromCode );
+        QStringList targets;
+        for ( const LabelMappingRule &candidate : mapping.m_rules )
+        {
+            if ( candidate.fromCode == rule.fromCode )
+                targets.append( candidate.toCode );
+        }
+        conflicts.append( QStringLiteral( "%1 -> [%2]" )
+                              .arg( rule.fromCode, targets.join( QLatin1String( ", " ) ) ) );
+    }
+    if ( !conflicts.isEmpty() )
+    {
+        return Result::failure( Diagnostic{
+            QStringLiteral( "dataset.label_mapping_invalid" ),
+            QStringLiteral( "duplicate mapping rules for from code(s): %1" )
+                .arg( conflicts.join( QLatin1String( "; " ) ) ),
+            DiagnosticSeverity::Error } );
     }
     return Result::success( mapping );
 }

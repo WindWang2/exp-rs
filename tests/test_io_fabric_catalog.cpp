@@ -179,6 +179,7 @@ TEST_CASE( "in-memory backend applies the full filter vocabulary with honest pag
 
   // Pagination: limit 1 with continuation walks the whole set honestly.
   CatalogQuery all;
+  all.limit = 1;
   CatalogContinuation continuation;
   std::vector<std::string> seen;
   while ( true )
@@ -191,6 +192,7 @@ TEST_CASE( "in-memory backend applies the full filter vocabulary with honest pag
     continuation = page.next;
   }
   REQUIRE( seen.size() == 3 );
+  CHECK( seen == std::vector<std::string>{ "a", "b", "c" } );
   // CatalogQuery.limit=1 keeps pages at one record.
   CatalogQuery limited;
   limited.limit = 1;
@@ -355,9 +357,14 @@ TEST_CASE( "the remote backend reuses the STAC client and refuses offline by typ
   server.setRoute( "/search", { 200, "application/geo+json", pageBody } );
 
   // Offline: the remote backend refuses at OPEN (never a network attempt).
-  offline::setEnabled( true );
-  REQUIRE_THROWS_AS( openCatalogService( server.url() ), GeoError );
-  offline::setEnabled( false );
+  {
+    struct OfflineGuard
+    {
+      OfflineGuard() { offline::setEnabled( true ); }
+      ~OfflineGuard() { offline::setEnabled( false ); }
+    } offlineGuard;
+    REQUIRE_THROWS_AS( openCatalogService( server.url() ), GeoError );
+  }
 
   const CatalogService service = openCatalogService( server.url() );
   CHECK( service.info().kind == CatalogBackendKind::RemoteStacApi );

@@ -2,6 +2,7 @@
 #include "raster_resample.h"
 
 #include <memory>
+#include <limits>
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingoutputs.h>
 #include <processing/qgsprocessingcontext.h>
@@ -9,6 +10,7 @@
 #include <qgsrasterlayer.h>
 #include <qgsrasterdataprovider.h>
 #include <qgsrasterblock.h>
+#include <qgsrasterinterface.h>
 #include <qgsrasterpipe.h>
 #include <qgsrasterprojector.h>
 #include <qgsrasterfilewriter.h>
@@ -18,7 +20,7 @@ void RasterResampleAlgorithm::initAlgorithm( const QVariantMap & )
 {
     addParameter( new QgsProcessingParameterRasterLayer( QStringLiteral( "INPUT" ), QObject::tr( "Input layer" ) ) );
     addParameter( new QgsProcessingParameterNumber( QStringLiteral( "RESAMPLE_FACTOR" ), QObject::tr( "Resample factor" ),
-        Qgis::ProcessingNumberParameterType::Double, 2.0, false, 0.1 ) );
+        Qgis::ProcessingNumberParameterType::Double, 2.0, false, 0.1, 10.0 ) );
     addParameter( new QgsProcessingParameterRasterDestination( QStringLiteral( "OUTPUT" ), QObject::tr( "Resampled raster" ) ) );
 }
 
@@ -39,8 +41,16 @@ QVariantMap RasterResampleAlgorithm::processAlgorithm( const QVariantMap &parame
     QgsRasterDataProvider *provider = layer->dataProvider();
     QgsRectangle extent = layer->extent();
 
-    int newCols = static_cast<int>( layer->width() * factor );
-    int newRows = static_cast<int>( layer->height() * factor );
+    const double newColsDouble = static_cast<double>( layer->width() ) * factor;
+    const double newRowsDouble = static_cast<double>( layer->height() ) * factor;
+    constexpr double kMaxOutputPixels = 512.0 * 1024.0 * 1024.0;
+    if ( newColsDouble > std::numeric_limits<int>::max()
+         || newRowsDouble > std::numeric_limits<int>::max()
+         || newColsDouble * newRowsDouble > kMaxOutputPixels )
+        throw QgsProcessingException( QObject::tr( "Resample dimensions are too large" ) );
+
+    const int newCols = static_cast<int>( newColsDouble );
+    const int newRows = static_cast<int>( newRowsDouble );
 
     if ( newCols <= 0 || newRows <= 0 )
         throw QgsProcessingException( QObject::tr( "Invalid resample dimensions" ) );
@@ -58,7 +68,15 @@ QVariantMap RasterResampleAlgorithm::processAlgorithm( const QVariantMap &parame
     projector->setCrs( layer->crs(), layer->crs() );
     pipe->insert( 2, projector );
 
-    Qgis::RasterFileWriterResult err = writer.writeRaster( pipe.get(), newCols, newRows, extent, layer->crs(), context.transformContext() );
+    QgsRasterBlockFeedback rasterFeedback;
+    if ( feedback )
+    {
+        QObject::connect( feedback, &QgsFeedback::canceled,
+                          &rasterFeedback, &QgsFeedback::cancel, Qt::DirectConnection );
+        QObject::connect( &rasterFeedback, &QgsFeedback::progressChanged,
+                          feedback, &QgsFeedback::setProgress, Qt::DirectConnection );
+    }
+    Qgis::RasterFileWriterResult err = writer.writeRaster( pipe.get(), newCols, newRows, extent, layer->crs(), context.transformContext(), &rasterFeedback );
 
     if ( err != Qgis::RasterFileWriterResult::Success )
         throw QgsProcessingException( QObject::tr( "Error writing resampled raster" ) );

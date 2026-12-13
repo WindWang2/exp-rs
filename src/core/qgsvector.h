@@ -184,7 +184,7 @@ class CORE_EXPORT QgsVector
 
     /**
      * Returns the 2D cross product of this vector and another vector \a v. (This is sometimes
-     * referred to as a "perpendicular dot product", and equals x1 * y1 - y1 * x2).
+     * referred to as a "perpendicular dot product", and equals x1 * y2 - y1 * x2).
      *
      * \since QGIS 3.2
      */

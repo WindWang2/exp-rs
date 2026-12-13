@@ -200,7 +200,9 @@ void QgsLayoutScaleBarWidget::setMasterLayout( QgsMasterLayoutInterface *masterL
 
 QgsExpressionContext QgsLayoutScaleBarWidget::createExpressionContext() const
 {
-  QgsExpressionContext context = mScalebar->createExpressionContext();
+  QgsExpressionContext context;
+  if ( mScalebar )
+    context = mScalebar->createExpressionContext();
   QgsExpressionContextScope *scaleScope = new QgsExpressionContextScope( u"scalebar_text"_s );
   scaleScope->addVariable( QgsExpressionContextScope::StaticVariable( u"scale_value"_s, 0, true, false ) );
   context.appendScope( scaleScope );
@@ -820,6 +822,11 @@ void QgsLayoutScaleBarWidget::segmentSizeRadioChanged( QAbstractButton *radio )
 
 void QgsLayoutScaleBarWidget::mapChanged( QgsLayoutItem *item )
 {
+  if ( !mScalebar )
+  {
+    return;
+  }
+
   QgsLayoutItemMap *map = qobject_cast<QgsLayoutItemMap *>( item );
   if ( !map )
   {

@@ -29,10 +29,12 @@
  *
  * Wraps GDAL's RPC transformer (`GDALCreateRPCTransformerV2`).  The RPC
  * coefficients are read from the source raster's `RPC` metadata domain
- * (RPC00B convention) rather than fitted from user GCPs; the GCP vectors
- * passed to `updateParametersFromGcps()` are ignored at v1 (Phase 11.4) and
- * exist only for API symmetry with the other transformers.  A future
- * extension may use them to refine the RPC fit.
+ * (RPC00B convention) rather than fitted from user GCPs.  The GCP vectors
+ * passed to `updateParametersFromGcps()` are optional: with
+ * `setRpcOptions(..., useRefine=true)` and at least 3 usable GCP pairs they
+ * contribute a median output translation (linear-bias refinement, Task
+ * 11.5.5) applied as a post-shift to the RPC prediction; without them the
+ * transformer is the pure RPC model.
  *
  * When a DEM path is supplied via `setDemPath()` the GDAL transformer is
  * configured with `RPC_DEM` + `RPC_DEMINTERPOLATION=bilinear` so the

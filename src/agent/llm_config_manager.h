@@ -27,7 +27,8 @@ struct LlmProviderProfile
   bool operator==( const LlmProviderProfile &other ) const
   {
     return id == other.id && name == other.name && baseUrl == other.baseUrl &&
-           apiKey == other.apiKey && modelName == other.modelName;
+           apiKey == other.apiKey && modelName == other.modelName &&
+           temperature == other.temperature && stream == other.stream;
   }
 };
 

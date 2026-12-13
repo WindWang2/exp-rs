@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -103,20 +104,20 @@ Json::Value parseJsonFile( const std::filesystem::path &path, std::string *error
         if ( error ) *error = "cannot open " + path.string();
         return {};
     }
-    constexpr std::size_t kMaxBytes = 2 * 1024 * 1024;
+    constexpr std::size_t kMaxBytes = 4 * 1024 * 1024;
     std::string bytes;
     bytes.resize( kMaxBytes + 1 );
     in.read( bytes.data(), static_cast<std::streamsize>( bytes.size() ) );
     const std::streamsize got = in.gcount();
     if ( got < 0 || static_cast<std::size_t>( got ) > kMaxBytes )
     {
-        if ( error ) *error = "curriculum document exceeds the 2 MiB bound";
+        if ( error ) *error = "curriculum document exceeds the 4 MiB bound";
         return {};
     }
     bytes.resize( static_cast<std::size_t>( got ) );
     Json::Value root;
     std::string errs;
-    if ( !sicnu::jsonio::parseBounded( bytes, root, &errs, 64, kMaxBytes ) )
+    if ( !sicnu::jsonio::parseBounded( bytes, root, &errs, 128, kMaxBytes ) )
     {
         if ( error ) *error = errs;
         return {};

@@ -18,7 +18,7 @@ def quote(v):
             v[k] = quote(v[k])
         return v
     elif isinstance(v, list):
-        return map(quote, v)
+        return [quote(item) for item in v]
 
     elif isinstance(v, str):
         return v.replace('"', '\\"').replace("\n", "\\n")

@@ -3,6 +3,7 @@
 #include "processing/algorithms/image_enhancement.h"
 #include <vector>
 #include <cmath>
+#include <limits>
 
 using namespace Catch;
 

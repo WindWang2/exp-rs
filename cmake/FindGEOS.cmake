@@ -176,10 +176,12 @@ if(NOT GEOS_FOUND)
   
   IF (GEOS_FOUND)
   
-     add_library(GEOS::geos_c UNKNOWN IMPORTED)
-     target_link_libraries(GEOS::geos_c INTERFACE ${GEOS_LIBRARY})
-     target_include_directories(GEOS::geos_c INTERFACE ${GEOS_INCLUDE_DIR})
-     set_target_properties(GEOS::geos_c PROPERTIES IMPORTED_LOCATION ${GEOS_LIBRARY})
+     IF (NOT TARGET GEOS::geos_c)
+        add_library(GEOS::geos_c UNKNOWN IMPORTED)
+        target_link_libraries(GEOS::geos_c INTERFACE ${GEOS_LIBRARY})
+        target_include_directories(GEOS::geos_c INTERFACE ${GEOS_INCLUDE_DIR})
+        set_target_properties(GEOS::geos_c PROPERTIES IMPORTED_LOCATION ${GEOS_LIBRARY})
+     ENDIF (NOT TARGET GEOS::geos_c)
 
      IF (NOT GEOS_FIND_QUIETLY)
         MESSAGE(STATUS "Found GEOS: ${GEOS_LIBRARY} (${GEOS_VERSION})")

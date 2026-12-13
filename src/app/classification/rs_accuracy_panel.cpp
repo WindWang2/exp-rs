@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <QObject>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -23,6 +24,16 @@ namespace
 QString fmt3( double v )
 {
   return QString::number( v, 'f', 3 );
+}
+
+// The confusion table is quadratic in the class count. A corrupt model
+// sidecar can otherwise turn a tiny JSON file into hundreds of millions of
+// QTableWidgetItems and exhaust memory before the user sees a diagnostic.
+constexpr int kMaxAccuracyClasses = 256;
+
+QString defaultEmptyHint()
+{
+  return QObject::tr( "After full-image classification (with validation / holdout accuracy), shows OA, Kappa and the confusion matrix here." );
 }
 
 // #1563: class names are free-form user input (rs_class_table_widget.cpp
@@ -60,12 +71,9 @@ RsAccuracyPanel::RsAccuracyPanel( QWidget *parent )
   SicnuDialogHelp::tip( this, SicnuDialogHelp::shortForTool(
                          QStringLiteral( "accuracy" ), tr( "Accuracy Assessment" ) ) );
 
-  mEmptyHint = new QLabel(
-    tr( "After full-image classification (with validation / holdout accuracy), shows OA, Kappa and the confusion matrix here." ),
-    this );
+  mEmptyHint = new QLabel( defaultEmptyHint(), this );
   mEmptyHint->setObjectName( QStringLiteral( "rsAccuracyEmptyHint" ) );
   mEmptyHint->setWordWrap( true );
-  mEmptyHint->setObjectName( QStringLiteral( "rsEmptyHint" ) );
   SicnuDialogHelp::tip( mEmptyHint, tr(
     "Overall accuracy OA, Kappa, confusion matrix (rows = truth, columns = prediction), producer's / user's accuracy and F1.")  );
   layout->addWidget( mEmptyHint );
@@ -124,9 +132,30 @@ RsAccuracyPanel::RsAccuracyPanel( QWidget *parent )
 void RsAccuracyPanel::setResult( const RsAccuracyAssessment::Result &r,
                                  const QHash<int, QString> &classNames )
 {
+  if ( r.classIds.size() > kMaxAccuracyClasses )
+  {
+    SICNU_LOG_WARN( SicnuLogTags::Classification,
+                    QStringLiteral( "Accuracy panel rejected %1 classes (maximum %2)" )
+                      .arg( r.classIds.size() )
+                      .arg( kMaxAccuracyClasses ) );
+    mResult = RsAccuracyAssessment::Result{};
+    mNames.clear();
+    mHasResult = false;
+    if ( mEmptyHint )
+    {
+      mEmptyHint->setText( tr( "Accuracy result rejected: %1 classes exceed the %2-class safety limit. The source metadata is corrupt or unsupported." )
+                             .arg( r.classIds.size() )
+                             .arg( kMaxAccuracyClasses ) );
+    }
+    rebuildTables();
+    return;
+  }
+
   mResult = r;
   mNames = classNames;
   mHasResult = !r.classIds.isEmpty();
+  if ( mEmptyHint )
+    mEmptyHint->setText( defaultEmptyHint() );
   rebuildTables();
 
   if ( mHasResult )
@@ -144,6 +173,8 @@ void RsAccuracyPanel::clear()
   mResult = RsAccuracyAssessment::Result{};
   mNames.clear();
   mHasResult = false;
+  if ( mEmptyHint )
+    mEmptyHint->setText( defaultEmptyHint() );
   rebuildTables();
 }
 

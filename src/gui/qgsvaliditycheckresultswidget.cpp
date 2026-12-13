@@ -40,7 +40,8 @@ QgsValidityCheckResultsModel::QgsValidityCheckResultsModel( const QList<QgsValid
 
 QModelIndex QgsValidityCheckResultsModel::index( int row, int column, const QModelIndex &parent ) const
 {
-  Q_UNUSED( parent )
+  if ( parent.isValid() || row < 0 || column < 0 || row >= mResults.count() || column >= 1 )
+    return QModelIndex();
   return createIndex( row, column );
 }
 
@@ -52,14 +53,12 @@ QModelIndex QgsValidityCheckResultsModel::parent( const QModelIndex &child ) con
 
 int QgsValidityCheckResultsModel::rowCount( const QModelIndex &parent ) const
 {
-  Q_UNUSED( parent )
-  return mResults.count();
+  return parent.isValid() ? 0 : mResults.count();
 }
 
 int QgsValidityCheckResultsModel::columnCount( const QModelIndex &parent ) const
 {
-  Q_UNUSED( parent )
-  return 1;
+  return parent.isValid() ? 0 : 1;
 }
 
 QVariant QgsValidityCheckResultsModel::data( const QModelIndex &index, int role ) const

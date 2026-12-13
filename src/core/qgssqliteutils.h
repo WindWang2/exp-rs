@@ -214,7 +214,7 @@ class CORE_EXPORT QgsSqliteUtils
      * \note not available in Python bindings
      * \since QGIS 3.14
      */
-    static long long nextSequenceValue( sqlite3 *connection, const QString &tableName, QString errorMessage ) SIP_SKIP;
+    static long long nextSequenceValue( sqlite3 *connection, const QString &tableName, QString &errorMessage ) SIP_SKIP;
 };
 
 #endif // QGSSQLITEUTILS_H

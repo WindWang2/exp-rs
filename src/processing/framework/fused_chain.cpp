@@ -274,6 +274,24 @@ FusedChainPlan planFusedChain( const sicnu::workflow::WorkflowDefinition &def )
     if ( !sicnu::workflow::topologicalSortSteps( def, ordered, sortError ) )
         return plan;
 
+    const auto tryStartHead = [&def, &plan]( const std::string &stepId,
+                                             const sicnu::workflow::StepDef &step,
+                                             const FusedStage &stage ) -> bool {
+        // Head candidate: its raster input must be a literal path.
+        const std::string input = rasterInputOf( step.params );
+        if ( input.empty() || isPlaceholder( input ) )
+            return false;
+        // Fan-out on the head's output splits the chain immediately — a
+        // single consumer is required even to start.
+        if ( consumerCountOf( def, stepId ) > 1 )
+            return false;
+        plan.stepIds.push_back( stepId );
+        plan.inputPath = input;
+        plan.stages.push_back( stage );
+        plan.stageParams.push_back( step.params );
+        return true;
+    };
+
     for ( const auto &stepId : ordered )
     {
         const sicnu::workflow::StepDef *step = findStep( def, stepId );
@@ -287,18 +305,7 @@ FusedChainPlan planFusedChain( const sicnu::workflow::WorkflowDefinition &def )
         // Start or extend a chain ending at the previous fused candidate.
         if ( plan.stepIds.empty() )
         {
-            // Head candidate: its raster input must be a literal path.
-            const std::string input = rasterInputOf( step->params );
-            if ( input.empty() || isPlaceholder( input ) )
-                continue;
-            // Fan-out on the head's output splits the chain immediately — a
-            // single consumer is required even to start.
-            if ( consumerCountOf( def, stepId ) > 1 )
-                continue;
-            plan.stepIds.push_back( stepId );
-            plan.inputPath = input;
-            plan.stages.push_back( *stage );
-            plan.stageParams.push_back( step->params );
+            tryStartHead( stepId, *step, *stage );
             continue;
         }
 
@@ -315,6 +322,7 @@ FusedChainPlan planFusedChain( const sicnu::workflow::WorkflowDefinition &def )
             if ( plan.stepIds.size() >= 2 )
                 return plan;
             plan = FusedChainPlan{};
+            tryStartHead( stepId, *step, *stage );
             continue;
         }
         // Extend: this step must consume ONLY the previous chain tail.
@@ -326,6 +334,7 @@ FusedChainPlan planFusedChain( const sicnu::workflow::WorkflowDefinition &def )
             if ( plan.stepIds.size() >= 2 )
                 return plan;
             plan = FusedChainPlan{};
+            tryStartHead( stepId, *step, *stage );
             continue;
         }
         // The tail must ALSO not fan out beyond this consumer.
@@ -334,13 +343,12 @@ FusedChainPlan planFusedChain( const sicnu::workflow::WorkflowDefinition &def )
             if ( plan.stepIds.size() >= 2 )
                 return plan;
             plan = FusedChainPlan{};
+            tryStartHead( stepId, *step, *stage );
             continue;
         }
         plan.stepIds.push_back( stepId );
         plan.stages.push_back( *stage );
         plan.stageParams.push_back( step->params );
-        if ( plan.stepIds.size() >= 2 )
-            break; // one chain per submission pass (representative scope)
     }
 
     if ( plan.stepIds.size() < 2 )

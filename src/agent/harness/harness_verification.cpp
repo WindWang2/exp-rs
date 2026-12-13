@@ -165,24 +165,17 @@ ArtifactVerification verifyArtifact( const std::string &path,
         const bool nonEmpty = !expectations.requireNonEmpty || count > 0;
         addCheck( result.checks, "non_empty", nonEmpty, error_codes::kOutputInvalid,
                   "info", details );
-        if ( const char *authid = layer->GetSpatialRef()
-                                    ? layer->GetSpatialRef()->GetAuthorityName( nullptr )
-                                    : nullptr )
+        const OGRSpatialReference *srs = layer->GetSpatialRef();
+        addCheck( result.checks, "crs_present", srs != nullptr, error_codes::kOutputInvalid );
+        if ( srs && !expectations.crs.empty() )
         {
-          addCheck( result.checks, "crs_present", true, "" );
-          if ( !expectations.crs.empty() )
-          {
-            const std::string found = std::string( authid ) + ":" +
-                                      ( layer->GetSpatialRef()->GetAuthorityCode( nullptr )
-                                          ? layer->GetSpatialRef()->GetAuthorityCode( nullptr )
-                                          : "" );
-            addCheck( result.checks, "crs_matches", found == expectations.crs,
-                      error_codes::kCrsMismatch );
-          }
-        }
-        else
-        {
-          addCheck( result.checks, "crs_present", false, error_codes::kOutputInvalid );
+          const char *authorityName = srs->GetAuthorityName( nullptr );
+          const char *authorityCode = srs->GetAuthorityCode( nullptr );
+          const std::string found = authorityName && authorityCode
+                                      ? std::string( authorityName ) + ":" + authorityCode
+                                      : std::string();
+          addCheck( result.checks, "crs_matches", found == expectations.crs,
+                    error_codes::kCrsMismatch );
         }
       }
     }
@@ -228,7 +221,6 @@ ArtifactVerification verifyArtifact( const std::string &path,
       addCheck( result.checks, "crs_present", crsPresent, error_codes::kOutputInvalid );
       if ( crsPresent && !expectations.crs.empty() )
       {
-        char *wkt = nullptr;
         std::string projection = proj;
         OGRSpatialReference srs;
         srs.importFromWkt( projection.c_str() );
@@ -340,7 +332,10 @@ ArtifactVerification verifyArtifact( const std::string &path,
             ++total;
             if ( std::isfinite( value ) )
               ++finite;
-            if ( hasNoData && std::fabs( value - static_cast<float>( noData ) ) < 1e-6 )
+            const bool isNoDataValue = hasNoData &&
+              ( std::isnan( noData ) ? std::isnan( value )
+                                    : std::fabs( value - static_cast<float>( noData ) ) < 1e-6 );
+            if ( isNoDataValue )
               ++nodata;
             if ( !uniqueOverflow )
             {
@@ -386,6 +381,22 @@ ArtifactVerification verifyArtifact( const std::string &path,
             details["declared"] = expectations.classValues;
             addCheck( result.checks, "class_values", false, error_codes::kOutputInvalid,
                       "error", details );
+          }
+          else if ( classDomainDeclared && uniqueOverflow )
+          {
+            // More distinct values than the bounded probe means the output is
+            // almost certainly continuous-valued rather than a class raster.
+            // Do not silently skip the declared domain: report an honest
+            // warning instead of either a false pass or no evidence at all.
+            VerificationCheck check;
+            check.check = "class_values";
+            check.passed = false;
+            check.severity = "warning";
+            check.code = error_codes::kOutputInvalid;
+            check.details["reason"] =
+              "class-domain verification exceeded the bounded unique-value probe";
+            check.details["unique_probe_bound"] = kMaxClassProbeUnique;
+            result.checks.push_back( std::move( check ) );
           }
           else if ( classDomainDeclared && !uniqueOverflow )
           {

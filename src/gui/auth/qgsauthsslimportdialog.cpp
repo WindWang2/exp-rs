@@ -317,22 +317,6 @@ void QgsAuthSslImportDialog::sslErrors( const QList<QSslError> &errors )
     socketStateChanged( mSocket->state() );
 }
 
-void QgsAuthSslImportDialog::showCertificateInfo()
-{
-  QList<QSslCertificate> peerchain( mSocket->peerCertificateChain() );
-
-  if ( !peerchain.isEmpty() )
-  {
-    const QSslCertificate cert = peerchain.takeFirst();
-    if ( !cert.isNull() )
-    {
-      QgsAuthCertInfoDialog *info = new QgsAuthCertInfoDialog( cert, false, this, peerchain );
-      info->exec();
-      info->deleteLater();
-    }
-  }
-}
-
 void QgsAuthSslImportDialog::widgetReadyToSaveChanged( bool cansave )
 {
   saveButton()->setEnabled( cansave );

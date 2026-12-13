@@ -33,6 +33,8 @@ bool parseUInt( const QString &text, int start, int len, int *out )
     if ( start + len > text.size() )
         return false;
     const QString part = text.mid( start, len );
+    if ( part.isEmpty() || !part.at( 0 ).isDigit() )
+        return false;
     bool ok = false;
     const int v = part.toInt( &ok );
     if ( !ok )

@@ -182,51 +182,86 @@ LabResult<LabSession> LabSessionStore::create( const LabRuntimePlan &plan, const
     return LabResult<LabSession>::failure( std::move( diags ) );
   }
 
-  long long next = 1;
   const std::string dir = m_rootDir + "/" + meta.labId;
   std::error_code ec;
-  if ( std::filesystem::exists( dir, ec ) )
+  std::filesystem::create_directories( sicnu::portable::pathFromUtf8( dir ), ec );
+  if ( ec )
   {
-    // An existing path that is not a readable directory (a regular file
-    // dropped where the lab directory belongs) makes the numbering scan
-    // unusable — refuse rather than silently reusing sequence 1 and letting
-    // save() clobber an existing session.
+    return LabResult<LabSession>::failure(
+      { LabDiag{ "lab.session.io", "cannot create store directory '" + dir + "': " + ec.message() } } );
+  }
+  std::error_code typeEc;
+  if ( !std::filesystem::is_directory( sicnu::portable::pathFromUtf8( dir ), typeEc ) || typeEc )
+  {
+    return LabResult<LabSession>::failure(
+      { LabDiag{ "lab.session.io", "store path '" + dir + "' is not a readable directory" } } );
+  }
+
+  // Sequence allocation is an atomic filesystem claim, not scan-then-use.
+  // `.session.json` files and unretired `.claim` placeholders both reserve a
+  // sequence; the winner retries on the ordinary lost-race NameExists case.
+  for ( int attempt = 0; attempt < 32; ++attempt )
+  {
+    long long next = 1;
     std::filesystem::directory_iterator it( dir, ec );
     if ( ec )
     {
       return LabResult<LabSession>::failure(
-        { LabDiag{ "lab.session.io",
-                   "cannot scan store directory '" + dir + "': " + ec.message() } } );
+        { LabDiag{ "lab.session.io", "cannot scan store directory '" + dir + "': " + ec.message() } } );
     }
-    for ( const std::filesystem::directory_entry &entry : it )
+    const std::filesystem::directory_iterator end;
+    while ( it != end )
     {
-      const std::string name = sicnu::portable::pathToUtf8( entry.path().filename() );
+      const std::string name = sicnu::portable::pathToUtf8( it->path().filename() );
       const std::string prefix = meta.studentId + "-";
-      const std::string suffix = ".session.json";
-      if ( name.size() <= prefix.size() + suffix.size() ||
-           name.compare( 0, prefix.size(), prefix ) != 0 ||
-           name.compare( name.size() - suffix.size(), suffix.size(), suffix ) != 0 )
-        continue;
-      const std::string digits = name.substr( prefix.size(), name.size() - prefix.size() - suffix.size() );
-      if ( digits.empty() ||
-           digits.find_first_not_of( "0123456789" ) != std::string::npos )
-        continue;
-      // The read path (sessionPathFromId) caps seq at 18 digits; anything
-      // longer cannot be a legal session, and strtoll-saturating it would
-      // overflow the +1 below. Skip such files outright.
-      if ( digits.size() > 18 )
-        continue;
-      const long long value = std::strtoll( digits.c_str(), nullptr, 10 );
-      if ( value > 0 && value >= next )
-        next = value + 1;
+      std::string suffix = ".session.json";
+      std::string comparable = name;
+      if ( comparable.size() > 6 && comparable.compare( comparable.size() - 6, 6, ".claim" ) == 0 )
+        comparable.resize( comparable.size() - 6 );
+      if ( comparable.size() > prefix.size() + suffix.size() &&
+           comparable.compare( 0, prefix.size(), prefix ) == 0 &&
+           comparable.compare( comparable.size() - suffix.size(), suffix.size(), suffix ) == 0 )
+      {
+        const std::string digits = comparable.substr( prefix.size(), comparable.size() - prefix.size() - suffix.size() );
+        if ( !digits.empty() && digits.size() <= 18 &&
+             digits.find_first_not_of( "0123456789" ) == std::string::npos )
+        {
+          const long long value = std::strtoll( digits.c_str(), nullptr, 10 );
+          if ( value > 0 && value >= next )
+            next = value + 1;
+        }
+      }
+      it.increment( ec );
+      if ( ec )
+      {
+        return LabResult<LabSession>::failure(
+          { LabDiag{ "lab.session.io", "cannot scan store directory '" + dir + "': " + ec.message() } } );
+      }
+    }
+
+    auto started = startSession( plan, meta, next );
+    if ( !started.ok )
+      return started;
+    std::vector<LabDiag> pathDiags;
+    const std::string finalPath = sessionPath( started.value.sessionId, pathDiags );
+    if ( !pathDiags.empty() )
+      return LabResult<LabSession>::failure( std::move( pathDiags ) );
+    sicnu::portable::ClaimFailure failure = sicnu::portable::ClaimFailure::Other;
+    std::uint64_t osError = 0;
+    if ( sicnu::portable::claimExclusiveUtf8( finalPath + ".claim", &failure, &osError ) )
+    {
+      started.value.labSpecFingerprint = specFingerprint;
+      return LabResult<LabSession>::success( std::move( started.value ) );
+    }
+    if ( failure != sicnu::portable::ClaimFailure::NameExists )
+    {
+      return LabResult<LabSession>::failure(
+        { LabDiag{ "lab.session.io", "cannot claim session sequence in '" + dir + "' (os error " +
+                                       std::to_string( osError ) + ")" } } );
     }
   }
-
-  auto started = startSession( plan, meta, next );
-  if ( !started.ok )
-    return started;
-  started.value.labSpecFingerprint = specFingerprint;
-  return LabResult<LabSession>::success( std::move( started.value ) );
+  return LabResult<LabSession>::failure(
+    { LabDiag{ "lab.session.io", "cannot allocate a unique session sequence after retries" } } );
 }
 
 LabResult<> LabSessionStore::save( const LabSession &session )
@@ -255,6 +290,8 @@ LabResult<> LabSessionStore::save( const LabSession &session )
     sicnu::platform::sidecar::write( { finalPath, bytes, "" } );
   if ( !result )
     return LabResult<>::failure( { LabDiag{ "lab.session.io", result.error } } );
+  std::error_code removeEc;
+  std::filesystem::remove( sicnu::portable::pathFromUtf8( finalPath + ".claim" ), removeEc );
   return LabResult<>::success();
 }
 
@@ -304,35 +341,66 @@ LabSessionStore::Listing LabSessionStore::listSessions() const
 {
   Listing listing;
   std::error_code ec;
-  if ( !std::filesystem::exists( m_rootDir, ec ) )
+  const bool rootExists = std::filesystem::exists( m_rootDir, ec );
+  if ( ec )
+  {
+    listing.warnings.push_back( LabDiag{ "lab.session.io", "cannot inspect store root '" + m_rootDir +
+                                                            "': " + ec.message() } );
+    return listing;
+  }
+  if ( !rootExists )
     return listing;
   std::vector<std::filesystem::path> files;
-  for ( const std::filesystem::directory_entry &labDir :
-        std::filesystem::directory_iterator( m_rootDir, ec ) )
+  std::filesystem::directory_iterator outer( m_rootDir, ec );
+  if ( ec )
   {
-    if ( ec )
-      break;
-    if ( !labDir.is_directory() )
-      continue;
-    // An unopenable lab directory skips with a warning — the Listing
-    // contract is "unreadable entries are skipped, not fatal". Sharing the
-    // outer error code here used to break the WHOLE scan, so one unreadable
-    // directory silently dropped every later student's sessions.
-    std::error_code innerEc;
-    for ( const std::filesystem::directory_entry &entry :
-          std::filesystem::directory_iterator( labDir.path(), innerEc ) )
+    listing.warnings.push_back( LabDiag{ "lab.session.io", "cannot scan store root '" + m_rootDir +
+                                                            "': " + ec.message() } );
+    return listing;
+  }
+  const std::filesystem::directory_iterator outerEnd;
+  while ( outer != outerEnd )
+  {
+    const std::filesystem::directory_entry &labDir = *outer;
+    if ( labDir.is_directory() )
     {
+      std::error_code innerEc;
+      std::filesystem::directory_iterator inner( labDir.path(), innerEc );
       if ( innerEc )
-        break;
-      if ( entry.is_regular_file() && entry.path().extension() == ".json" &&
-           sicnu::portable::pathToUtf8( entry.path().filename() ).ends_with( ".session.json" ) )
-        files.push_back( entry.path() );
+      {
+        listing.warnings.push_back( LabDiag{
+          "lab.session.io", "cannot scan store directory '" +
+                              sicnu::portable::pathToUtf8( labDir.path() ) + "': " +
+                              innerEc.message() } );
+      }
+      else
+      {
+        const std::filesystem::directory_iterator innerEnd;
+        while ( inner != innerEnd )
+        {
+          const std::filesystem::directory_entry &entry = *inner;
+          if ( entry.is_regular_file() && entry.path().extension() == ".json" &&
+               sicnu::portable::pathToUtf8( entry.path().filename() ).ends_with( ".session.json" ) )
+            files.push_back( entry.path() );
+          inner.increment( innerEc );
+          if ( innerEc )
+          {
+            listing.warnings.push_back( LabDiag{
+              "lab.session.io", "cannot scan store directory '" +
+                                  sicnu::portable::pathToUtf8( labDir.path() ) + "': " +
+                                  innerEc.message() } );
+            break;
+          }
+        }
+      }
     }
-    if ( innerEc )
-      listing.warnings.push_back( LabDiag{
-        "lab.session.io", "cannot scan store directory '" +
-                            sicnu::portable::pathToUtf8( labDir.path() ) + "': " +
-                            innerEc.message() } );
+    outer.increment( ec );
+    if ( ec )
+    {
+      listing.warnings.push_back( LabDiag{ "lab.session.io", "cannot scan store root '" + m_rootDir +
+                                                              "': " + ec.message() } );
+      break;
+    }
   }
 
   for ( const std::filesystem::path &file : files )

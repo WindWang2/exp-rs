@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgssinglebandgrayrendererwidget.h
+                         qgssinglebandgrayrendererwidget.cpp
                          ---------------------------------
     begin                : March 2012
     copyright            : (C) 2012 by Marco Hugentobler

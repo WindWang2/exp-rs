@@ -411,7 +411,7 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptPointCloudIndex::nodeData( QgsPointClo
     else if ( mDataType == "zstandard"_L1 )
     {
       const QString filename = u"%1/ept-data/%2.zst"_s.arg( mUrlDirectoryPart, n.toString() );
-      block = QgsEptDecoder::decompressZStandard( filename, attributes(), request.attributes(), scale(), offset(), filterExpression, filterRect );
+      block = QgsEptDecoder::decompressZStandard( filename, attributes(), requestAttributes, scale(), offset(), filterExpression, filterRect );
     }
     else if ( mDataType == "laszip"_L1 )
     {

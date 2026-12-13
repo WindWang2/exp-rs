@@ -362,7 +362,12 @@ Json::Value RsMajorityFilterOperator::run(const Json::Value& params, RSOperatorC
     // Preserve sidecar JSON metadata if present
     QHash<int, RsClassDef> classDefs;
     if (RsPostProcess::loadClassMetaData(QString::fromStdString(inputPath), classDefs) && !classDefs.isEmpty()) {
-        RsPostProcess::saveClassMetaData(QString::fromStdString(outputPath), classDefs);
+        QString sidecarError;
+        if (!RsPostProcess::saveClassMetaData(QString::fromStdString(outputPath), classDefs, &sidecarError)) {
+            context.logWarning("Failed to write class metadata sidecar for " + outputPath + ": "
+                               + (sidecarError.isEmpty() ? std::string("unknown write error")
+                                                         : sidecarError.toStdString()));
+        }
     }
 
     context.reportProgress(1.0, "Majority filter complete");

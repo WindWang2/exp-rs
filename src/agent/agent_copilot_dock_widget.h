@@ -66,7 +66,8 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     bool stopForProjectChange( int timeoutMs = 30000 );
 
     /// Human-readable summary of the current/last agent run inspector state.
-    /// Exposed for tests; returns an empty string when no run has started.
+    /// Exposed for tests; before the first run the run/stage fields use "-"
+    /// placeholders so diagnostics keep a stable key=value shape.
     QString runInspectorSummary() const;
     QJsonArray messageHistory() const;
 
@@ -230,7 +231,6 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     /// arguments, missing name, oversized) — surfaced per run so a silently
     /// dropped call is visible in the inspector (#1395).
     int m_refusedToolCallCount = 0;
-    int m_runRepairAttempts = 0;
     QDateTime m_runStartTime;
 
     /// Tool-call id → card widget for in-place result updates (P1-U3).

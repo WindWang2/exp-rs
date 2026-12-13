@@ -209,6 +209,11 @@ class QgsCoordinateReferenceSystemPrivate : public QSharedData
       // proj object doesn't exist yet, so we need to create
       locker.changeMode( QgsReadWriteLocker::Write );
 
+      // Another thread may have created the object while the lock was upgraded.
+      const QMap< PJ_CONTEXT *, PJ * >::const_iterator writeIt = mProjObjects.constFind( context );
+      if ( writeIt != mProjObjects.constEnd() )
+        return writeIt.value();
+
       PJ *res = proj_clone( context, mPj.get() );
       mProjObjects.insert( context, res );
       return res;

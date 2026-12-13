@@ -89,10 +89,11 @@ void QgsProcessingProviderAdapter::discoverAlgorithms( AlgorithmEngine &engine )
   // additionally re-resolves the live algorithm per run — see
   // provider_algorithm_adapter.cpp.) Installed once; the registry is the
   // connection context, so the hook dies with it.
-  static bool s_removalHookInstalled = false;
-  if ( !s_removalHookInstalled )
-  {
-    s_removalHookInstalled = true;
+  // Function-local static initialization is the C++11 thread-safe once
+  // primitive. The old plain bool check-then-set raced when discovery ran on
+  // two threads and could install duplicate removal hooks (double unregister
+  // scans) or, worse, publish the flag before connect() completed.
+  static const bool s_removalHookInstalled = [registry]() {
     QObject::connect( registry, &QgsProcessingRegistry::providerRemoved,
                       registry, []( const QString &removedProviderId ) {
         const QString prefix = removedProviderId + QLatin1Char( ':' );
@@ -103,7 +104,9 @@ void QgsProcessingProviderAdapter::discoverAlgorithms( AlgorithmEngine &engine )
             adapters.unregisterAdapter( desc.id );
         }
       } );
-  }
+    return true;
+  }();
+  Q_UNUSED( s_removalHookInstalled );
 }
 
 } // namespace sicnu

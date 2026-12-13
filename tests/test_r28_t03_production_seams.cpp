@@ -35,9 +35,12 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "workflow/workflow_run_coordinator.h"
 
+#if defined( __GLIBC__ )
 #include <execinfo.h>
+#endif
 #include <QCoreApplication>
 #include <QFile>
+#include <QScopeGuard>
 #include <QFileInfo>
 #include <QTextStream>
 #include <QTemporaryDir>
@@ -49,6 +52,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -156,10 +160,9 @@ std::string writeSceneRaster( const QString &path, bool withNir )
     // CRESDA L1A sidecar (same stem, .xml beside the tif) — the real import
     // chain parses it for product metadata; the identity tokens mirror the
     // filename's GF-1 WFV family.
-    QFile xml( path );
-    xml.setFileName( path.left( path.lastIndexOf( QLatin1Char( '.' ) ) ) +
-                     QStringLiteral( ".xml" ) );
-    if ( xml.open( QIODevice::WriteOnly | QIODevice::Text ) )
+    QFile xml( path.left( path.lastIndexOf( QLatin1Char( '.' ) ) ) +
+               QStringLiteral( ".xml" ) );
+    REQUIRE( xml.open( QIODevice::WriteOnly | QIODevice::Text ) );
     {
         QTextStream out( &xml );
         out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MetaInfo>\n";
@@ -230,9 +233,11 @@ TEST_CASE( "production seams run a real NDVI chain end to end",
     catch ( const std::exception &e )
     {
         fprintf( stderr, "RUN-EXC [%s]\n", e.what() );
+#if defined( __GLIBC__ )
         void *frames[32];
         const int n = backtrace( frames, 32 );
         backtrace_symbols_fd( frames, n, 2 );
+#endif
         throw;
     }
 
@@ -276,16 +281,27 @@ TEST_CASE( "a scene without NIR blocks preflight and the session refuses to exec
     catch ( const std::exception &e )
     {
         fprintf( stderr, "RUN-EXC [%s]\n", e.what() );
+#if defined( __GLIBC__ )
         void *frames[32];
         const int n = backtrace( frames, 32 );
         backtrace_symbols_fd( frames, n, 2 );
+#endif
         throw;
     }
 
     INFO( "terminal=" << result.terminalState << " stop=" << result.stopReason );
-    // The real rule pack blocks the missing-NIR scene; the session must not
-    // deliver success nor execute the plan.
+    // The real rule pack blocks the missing-NIR scene at preflight. Pin the
+    // typed stop: an execution-stage failure must not be able to masquerade
+    // as this contract merely because the session is unsuccessful.
     REQUIRE_FALSE( result.ok );
+    REQUIRE( result.terminalState == terminal_states::kRefused );
+    REQUIRE( result.stopReason == stop_reasons::kPreflightBlocked );
+    REQUIRE( result.summary.stopReason == stop_reasons::kPreflightBlocked );
+    bool enteredExecute = false;
+    for ( const std::string &stage : result.summary.stages )
+        enteredExecute = enteredExecute || stage == stages::kExecute;
+    CHECK_FALSE( enteredExecute );
+    CHECK( result.summary.artifacts.empty() );
     REQUIRE_FALSE( result.summary.verificationVerdict == "PASS" );
 }
 
@@ -325,7 +341,14 @@ TEST_CASE( "a missing capability authority fails the bundle closed",
     // Restore the fixture's authority afterwards — the shared fixture state
     // (registry etc.) must stay intact for the other cases.
     const QByteArray original = qgetenv( "SICNU_CAPABILITIES_DIR" );
+    const bool hadOriginal = qEnvironmentVariableIsSet( "SICNU_CAPABILITIES_DIR" );
     qputenv( "SICNU_CAPABILITIES_DIR", "/nonexistent-r28-t03-capabilities" );
+    const auto restoreCapabilities = qScopeGuard( [original, hadOriginal] {
+        if ( hadOriginal )
+            qputenv( "SICNU_CAPABILITIES_DIR", original );
+        else
+            qunsetenv( "SICNU_CAPABILITIES_DIR" );
+    } );
 
     std::unique_ptr< sicnu::agent::HarnessPlanner > planner;
     std::string error;
@@ -423,10 +446,10 @@ TEST_CASE( "executor cancel reaches the engine and reports a cancelled outcome",
 
     // A real slow RSOperator honoring the cancellation flag (the plan
     // validator resolves operator ids through RSOperatorRegistry).
-    std::atomic< int > slicesDone{ 0 };
+    auto slicesDone = std::make_shared<std::atomic< int >>( 0 );
     sicnu::operators::RSOperatorRegistry::instance().registerOperator(
         "r28t03:slow",
-        [ &slicesDone ]() -> std::unique_ptr< sicnu::operators::RSOperator > {
+        [ slicesDone ]() -> std::unique_ptr< sicnu::operators::RSOperator > {
             class SlowOperator : public sicnu::operators::RSOperator
             {
               public:
@@ -455,9 +478,12 @@ TEST_CASE( "executor cancel reaches the engine and reports a cancelled outcome",
                 std::atomic< int > *mSlices;
             };
             auto op = std::make_unique< SlowOperator >();
-            op->mSlices = &slicesDone;
+            op->mSlices = slicesDone.get();
             return op;
         } );
+    const auto unregisterSlow = qScopeGuard( [] {
+        sicnu::operators::RSOperatorRegistry::instance().unregisterOperator( "r28t03:slow" );
+    } );
 
     sicnu::agent::ProductionSeamBundle bundle = sicnu::agent::makeProductionSeamBundle();
     REQUIRE( bundle.executor != nullptr );

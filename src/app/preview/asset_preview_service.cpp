@@ -254,6 +254,12 @@ PreviewRender renderVectorPreview( const QString &path, const QSize &targetSize,
   }
 
   const long long count = layer.featureCount();
+  if ( count < 0 )
+  {
+    out.status = PreviewRender::Status::Unsupported;
+    out.error = QObject::tr("The provider cannot determine the feature count; preview rendering is refused to keep the UI responsive" );
+    return out;
+  }
   if ( count > maxFeatures )
   {
     out.status = PreviewRender::Status::Unsupported;

@@ -172,7 +172,7 @@ std::shared_ptr<QgsMeshMemoryDataset> QgsMeshCalcUtils::createMemoryDataset( con
   {
     ds->values.resize( mMeshLayer->dataProvider()->vertexCount() );
     ds->active.resize( mMeshLayer->dataProvider()->faceCount() );
-    memset( ds->active.data(), 1, static_cast<size_t>( ds->active.size() ) * sizeof( int ) );
+    ds->active.fill( 1 );
   }
   else
   {
@@ -622,7 +622,7 @@ void QgsMeshCalcUtils::expand( QgsMeshMemoryDatasetGroup &group1, const QgsMeshM
 }
 
 
-std::shared_ptr<QgsMeshMemoryDataset> QgsMeshCalcUtils::canditateDataset( QgsMeshMemoryDatasetGroup &group, int datasetIndex ) const
+std::shared_ptr<QgsMeshMemoryDataset> QgsMeshCalcUtils::candidateDataset( QgsMeshMemoryDatasetGroup &group, int datasetIndex ) const
 {
   Q_ASSERT( isValid() );
 
@@ -677,7 +677,7 @@ void QgsMeshCalcUtils::func1( QgsMeshMemoryDatasetGroup &group, std::function<do
 
   for ( int time_index = 0; time_index < group.datasetCount(); ++time_index )
   {
-    const std::shared_ptr<QgsMeshMemoryDataset> output = canditateDataset( group, time_index );
+    const std::shared_ptr<QgsMeshMemoryDataset> output = candidateDataset( group, time_index );
 
     for ( int n = 0; n < output->values.size(); ++n )
     {
@@ -703,7 +703,7 @@ void QgsMeshCalcUtils::func2( QgsMeshMemoryDatasetGroup &group1, const QgsMeshMe
 
   for ( int time_index = 0; time_index < datasetCount( group1, group2 ); ++time_index )
   {
-    const std::shared_ptr<QgsMeshMemoryDataset> o1 = canditateDataset( group1, time_index );
+    const std::shared_ptr<QgsMeshMemoryDataset> o1 = candidateDataset( group1, time_index );
     const std::shared_ptr<const QgsMeshMemoryDataset> o2 = constCandidateDataset( group2, time_index );
 
     for ( int n = 0; n < o2->values.size(); ++n )
@@ -736,7 +736,7 @@ void QgsMeshCalcUtils::funcAggr( QgsMeshMemoryDatasetGroup &group1, std::functio
       QVector< double > vals;
       for ( int datasetIndex = 0; datasetIndex < group1.datasetCount(); ++datasetIndex )
       {
-        const std::shared_ptr<QgsMeshMemoryDataset> o1 = canditateDataset( group1, datasetIndex );
+        const std::shared_ptr<QgsMeshMemoryDataset> o1 = candidateDataset( group1, datasetIndex );
 
         const double val1 = o1->values[n].scalar();
         // ideally we should take only values from cells that are active.
@@ -776,7 +776,7 @@ void QgsMeshCalcUtils::funcAggr( QgsMeshMemoryDatasetGroup &group1, std::functio
       QVector< double > vals;
       for ( int datasetIndex = 0; datasetIndex < group1.datasetCount(); ++datasetIndex )
       {
-        const std::shared_ptr<QgsMeshMemoryDataset> o1 = canditateDataset( group1, datasetIndex );
+        const std::shared_ptr<QgsMeshMemoryDataset> o1 = candidateDataset( group1, datasetIndex );
         const double val1 = o1->values[n].scalar();
         if ( !std::isnan( val1 ) )
         {
@@ -840,7 +840,7 @@ void QgsMeshCalcUtils::addIf( QgsMeshMemoryDatasetGroup &trueGroup, const QgsMes
 
   for ( int time_index = 0; time_index < trueGroup.datasetCount(); ++time_index )
   {
-    const std::shared_ptr<QgsMeshMemoryDataset> true_o = canditateDataset( trueGroup, time_index );
+    const std::shared_ptr<QgsMeshMemoryDataset> true_o = candidateDataset( trueGroup, time_index );
     const std::shared_ptr<const QgsMeshMemoryDataset> false_o = constCandidateDataset( falseGroup, time_index );
     const std::shared_ptr<const QgsMeshMemoryDataset> condition_o = constCandidateDataset( condition, time_index );
     for ( int n = 0; n < true_o->values.size(); ++n )
@@ -875,7 +875,7 @@ void QgsMeshCalcUtils::activate( QgsMeshMemoryDatasetGroup &group ) const
   {
     for ( int datasetIndex = 0; datasetIndex < group.datasetCount(); ++datasetIndex )
     {
-      const std::shared_ptr<QgsMeshMemoryDataset> o1 = canditateDataset( group, datasetIndex );
+      const std::shared_ptr<QgsMeshMemoryDataset> o1 = candidateDataset( group, datasetIndex );
       Q_ASSERT( group.dataType() == QgsMeshDatasetGroupMetadata::DataOnVertices );
       activate( o1 );
     }

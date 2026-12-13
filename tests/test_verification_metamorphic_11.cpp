@@ -139,6 +139,7 @@ TEST_CASE( "M1: NDVI is scale-invariant on a seeded random field", "[metamorphic
         CHECK( a[i] == Catch::Approx( b[i] ).margin( 1e-6 ) );
 
     // Sensitivity control: the pair must not be trivially constant.
+    REQUIRE_FALSE( a.empty() );
     float minV = a[0], maxV = a[0];
     for ( float v : a )
     {

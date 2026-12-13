@@ -89,6 +89,13 @@ std::vector<std::string> validateSpec( const VerificationSpec &spec );
 /// applies, including the vacuous-check refusal). Engine backstop for
 /// checks that reach evaluation without a full-spec validation. @returns an
 /// empty vector when the params are well-formed for @p check.kind.
+///
+/// Tolerance contract: `tolerance` is ABSOLUTE slack and is valid only
+/// where the comparison consumes it — metric.range endpoint slack and the
+/// relational equality-family operators eq/ne/approx/sum_is. Ordering
+/// relations (lt/le/gt/ge) and cross.output.consistency perform exact
+/// comparisons, so carrying a tolerance there is an invalid spec rather
+/// than an accepted no-op.
 std::vector<std::string> validateCheckParams( const VerificationCheckSpec &check );
 
 /// Canonical spec document (schema marker + sorted keys + 12-significant-
@@ -173,6 +180,9 @@ struct VerificationReport
 /// statuses; empty input stays Indeterminate (kCodeEmptyInput documents the
 /// cause on the report level via an indeterminate count of zero — callers
 /// that need the code on a check surface should synthesize a check).
+/// Direct report assembly is an embedder-facing library seam: current
+/// production wiring reaches reports through evaluate() in the teaching lab
+/// evidence composer, not through a workflow/task batch-summary producer.
 VerificationReport buildReport( const std::string &specId, const std::string &scope,
                                 const std::string &specDigest,
                                 std::vector<VerificationCheckResult> checks );

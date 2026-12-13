@@ -103,8 +103,12 @@ TEST_CASE( "pi tool names are unique under the documented mapping rule", "[missi
     REQUIRE( names.size() == missionSurfaceIds( MissionSurface::AgentTool ).size() );
     REQUIRE( missionDuplicatePiToolNames().isEmpty() );
 
-    // Two distinct tool ids that both contain ':' must not collapse onto one
-    // Pi name ("mission:context" vs "mission.context").
+    // Two distinct tool ids whose spellings differ only by ':' vs '.'
+    // necessarily collapse onto one Pi name ("mission:context" vs
+    // "mission.context"). This control documents why Pi-name uniqueness is a
+    // separate gate from raw surface-id uniqueness; injecting it into the
+    // duplicate-Pi detector requires a projection overload that does not yet
+    // exist.
     const QVector<MissionSurfaceEntry> collapsing = {
         { QStringLiteral( "mission:context" ), MissionSurface::AgentTool, QStringLiteral( "a" ) },
         { QStringLiteral( "mission.context" ), MissionSurface::AgentTool, QStringLiteral( "b" ) },

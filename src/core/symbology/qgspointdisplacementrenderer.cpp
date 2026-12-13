@@ -333,7 +333,13 @@ void QgsPointDisplacementRenderer::calculateSymbolAndLabelPositions(
       while ( pointsRemaining > 0 )
       {
         const double radiusCurrentRing = std::max( firstRingRadius + ( ringNumber - 1 ) * symbolDiagonal + ringNumber * circleAdditionPainterUnits, 0.0 );
-        const int maxPointsCurrentRing = std::max( std::floor( 2 * M_PI * radiusCurrentRing / symbolDiagonal ), 1.0 );
+        int maxPointsCurrentRing = pointsRemaining;
+        if ( symbolDiagonal > 0.0 && std::isfinite( symbolDiagonal ) )
+        {
+          const double pointsFittingCurrentRing = 2 * M_PI * radiusCurrentRing / symbolDiagonal;
+          if ( pointsFittingCurrentRing < pointsRemaining )
+            maxPointsCurrentRing = std::max( static_cast< int >( std::floor( pointsFittingCurrentRing ) ), 1 );
+        }
         const int actualPointsCurrentRing = std::min( maxPointsCurrentRing, pointsRemaining );
 
         const double angleStep = 2 * M_PI / actualPointsCurrentRing;

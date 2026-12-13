@@ -105,7 +105,7 @@ QVariantMap QgsVtpkTiles::metadata() const
 
   //Read the compressed file
   zip_file *file = zip_fopen( mZip, name, 0 );
-  if ( zip_fread( file, buf.get(), len ) != -1 )
+  if ( zip_fread( file, buf.get(), len ) == static_cast<zip_int64_t>( len ) )
   {
     buf[len] = '\0';
     std::string jsonString( buf.get() );
@@ -142,7 +142,7 @@ QVariantMap QgsVtpkTiles::styleDefinition() const
   QVariantMap style;
   //Read the compressed file
   zip_file *file = zip_fopen( mZip, name, 0 );
-  if ( zip_fread( file, buf.get(), len ) != -1 )
+  if ( zip_fread( file, buf.get(), len ) == static_cast<zip_int64_t>( len ) )
   {
     buf[len] = '\0';
     std::string jsonString( buf.get() );
@@ -183,7 +183,7 @@ QVariantMap QgsVtpkTiles::spriteDefinition() const
     QVariantMap definition;
     //Read the compressed file
     zip_file *file = zip_fopen( mZip, name, 0 );
-    if ( zip_fread( file, buf.get(), len ) != -1 )
+    if ( zip_fread( file, buf.get(), len ) == static_cast<zip_int64_t>( len ) )
     {
       buf[len] = '\0';
       std::string jsonString( buf.get() );
@@ -227,7 +227,7 @@ QImage QgsVtpkTiles::spriteImage() const
     QImage result;
     //Read the compressed file
     zip_file *file = zip_fopen( mZip, name, 0 );
-    if ( zip_fread( file, buf.get(), len ) != -1 )
+    if ( zip_fread( file, buf.get(), len ) == static_cast<zip_int64_t>( len ) )
     {
       buf[len] = '\0';
 
@@ -265,7 +265,7 @@ QgsLayerMetadata QgsVtpkTiles::layerMetadata() const
   QgsLayerMetadata metadata;
   //Read the compressed file
   zip_file *file = zip_fopen( mZip, name, 0 );
-  if ( zip_fread( file, buf.data(), len ) != -1 )
+  if ( zip_fread( file, buf.data(), len ) == static_cast<zip_int64_t>( len ) )
   {
     zip_fclose( file );
     file = nullptr;
@@ -367,7 +367,7 @@ QVariantMap QgsVtpkTiles::rootTileMap() const
     return mRootTileMap;
   }
 
-  if ( zip_fread( file, buf.get(), len ) != -1 )
+  if ( zip_fread( file, buf.get(), len ) == static_cast<zip_int64_t>( len ) )
   {
     buf[len] = '\0';
     std::string jsonString( buf.get() );
@@ -468,7 +468,7 @@ QByteArray QgsVtpkTiles::tileData( int z, int x, int y )
 
     //Read the compressed file
     zip_file *file = zip_fopen( mZip, fileName.toLocal8Bit().constData(), 0 );
-    if ( zip_fread( file, buf.get(), len ) != -1 )
+    if ( zip_fread( file, buf.get(), len ) == static_cast<zip_int64_t>( len ) )
     {
       unsigned long long indexValue;
       memcpy( &indexValue, buf.get() + tileIndexOffset, 8 );

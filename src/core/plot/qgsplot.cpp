@@ -17,6 +17,8 @@
 
 #include "qgsplot.h"
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 
 #include "qgsapplication.h"
@@ -37,6 +39,16 @@
 #include <QString>
 
 using namespace Qt::StringLiterals;
+
+static void normalizeAxisRange( double &minimum, double &maximum )
+{
+  if ( minimum != maximum || !std::isfinite( minimum ) || !std::isfinite( maximum ) )
+    return;
+
+  const double padding = std::max( 0.5, std::abs( minimum ) * 0.005 );
+  minimum -= padding;
+  maximum += padding;
+}
 
 QgsPropertiesDefinition QgsPlot::sPropertyDefinitions;
 
@@ -497,6 +509,8 @@ void Qgs2DXyPlot::render( QgsRenderContext &context, QgsPlotRenderContext &plotC
   double minorIntervalY = mYAxis.gridIntervalMinor();
   double labelIntervalY = mYAxis.labelInterval();
   applyDataDefinedProperties( context, minX, maxX, minY, maxY, majorIntervalX, minorIntervalX, labelIntervalX, majorIntervalY, minorIntervalY, labelIntervalY );
+  normalizeAxisRange( minX, maxX );
+  normalizeAxisRange( minY, maxY );
 
   QgsPlotAxis *xAxis = nullptr;
   QgsPlotAxis *yAxis = nullptr;
@@ -516,10 +530,10 @@ void Qgs2DXyPlot::render( QgsRenderContext &context, QgsPlotRenderContext &plotC
     yAxis = &mYAxis;
   }
 
-  const double firstMinorXGrid = std::ceil( minX / minorIntervalX ) * minorIntervalX;
-  const double firstMajorXGrid = std::ceil( minX / majorIntervalX ) * majorIntervalX;
-  const double firstMinorYGrid = std::ceil( minY / minorIntervalY ) * minorIntervalY;
-  const double firstMajorYGrid = std::ceil( minY / majorIntervalY ) * majorIntervalY;
+  const double firstMinorXGrid = minorIntervalX > 0 ? std::ceil( minX / minorIntervalX ) * minorIntervalX : 0;
+  const double firstMajorXGrid = majorIntervalX > 0 ? std::ceil( minX / majorIntervalX ) * majorIntervalX : 0;
+  const double firstMinorYGrid = minorIntervalY > 0 ? std::ceil( minY / minorIntervalY ) * minorIntervalY : 0;
+  const double firstMajorYGrid = majorIntervalY > 0 ? std::ceil( minY / majorIntervalY ) * majorIntervalY : 0;
   const double firstXLabel = labelIntervalX > 0 ? std::ceil( minX / labelIntervalX ) * labelIntervalX : 0;
   const double firstYLabel = labelIntervalY > 0 ? std::ceil( minY / labelIntervalY ) * labelIntervalY : 0;
 
@@ -549,7 +563,7 @@ void Qgs2DXyPlot::render( QgsRenderContext &context, QgsPlotRenderContext &plotC
         int objectNumber = 0;
         for ( double currentY = firstYLabel;; currentY += labelIntervalY, ++objectNumber )
         {
-          const bool hasMoreLabels = objectNumber + 1 < MAX_OBJECTS && ( currentY + labelIntervalY <= maxY && !qgsDoubleNear( currentY + labelIntervalY, maxY, yTolerance ) );
+          const bool hasMoreLabels = objectNumber + 1 < MAX_OBJECTS && ( currentY + labelIntervalY <= maxY || qgsDoubleNear( currentY + labelIntervalY, maxY, yTolerance ) );
           plotScope->addVariable( QgsExpressionContextScope::StaticVariable( u"plot_axis_value"_s, currentY, true ) );
           QString text = yAxis->numericFormat()->formatDouble( currentY, numericContext );
           switch ( yAxis->labelSuffixPlacement() )
@@ -626,7 +640,7 @@ void Qgs2DXyPlot::render( QgsRenderContext &context, QgsPlotRenderContext &plotC
       plotScope->addVariable( QgsExpressionContextScope::StaticVariable( u"plot_axis"_s, u"x"_s, true ) );
       double nextMajorXGrid = firstMajorXGrid;
       int objectNumber = 0;
-      for ( double currentX = firstMinorXGrid; objectNumber < MAX_OBJECTS && ( currentX <= maxX && !qgsDoubleNear( currentX, maxX, xTolerance ) ); currentX += minorIntervalX, ++objectNumber )
+      for ( double currentX = firstMinorXGrid; minorIntervalX > 0 && objectNumber < MAX_OBJECTS && ( currentX <= maxX && !qgsDoubleNear( currentX, maxX, xTolerance ) ); currentX += minorIntervalX, ++objectNumber )
       {
         bool isMinor = true;
         if ( qgsDoubleNear( currentX, nextMajorXGrid, xTolerance ) )
@@ -657,7 +671,7 @@ void Qgs2DXyPlot::render( QgsRenderContext &context, QgsPlotRenderContext &plotC
       plotScope->addVariable( QgsExpressionContextScope::StaticVariable( u"plot_axis"_s, u"y"_s, true ) );
       double nextMajorYGrid = firstMajorYGrid;
       int objectNumber = 0;
-      for ( double currentY = firstMinorYGrid; objectNumber < MAX_OBJECTS && ( currentY <= maxY && !qgsDoubleNear( currentY, maxY, yTolerance ) ); currentY += minorIntervalY, ++objectNumber )
+      for ( double currentY = firstMinorYGrid; minorIntervalY > 0 && objectNumber < MAX_OBJECTS && ( currentY <= maxY && !qgsDoubleNear( currentY, maxY, yTolerance ) ); currentY += minorIntervalY, ++objectNumber )
       {
         bool isMinor = true;
         if ( qgsDoubleNear( currentY, nextMajorYGrid, yTolerance ) )
@@ -884,6 +898,8 @@ QRectF Qgs2DXyPlot::interiorPlotArea( QgsRenderContext &context, QgsPlotRenderCo
   double minorIntervalY = mYAxis.gridIntervalMinor();
   double labelIntervalY = mYAxis.labelInterval();
   applyDataDefinedProperties( context, minX, maxX, minY, maxY, majorIntervalX, minorIntervalX, labelIntervalX, majorIntervalY, minorIntervalY, labelIntervalY );
+  normalizeAxisRange( minX, maxX );
+  normalizeAxisRange( minY, maxY );
 
   const QgsPlotAxis *xAxis = mFlipAxes ? &mYAxis : &mXAxis;
   const QgsPlotAxis *yAxis = mFlipAxes ? &mXAxis : &mYAxis;
@@ -899,7 +915,7 @@ QRectF Qgs2DXyPlot::interiorPlotArea( QgsRenderContext &context, QgsPlotRenderCo
   QgsExpressionContextScope *plotScope = new QgsExpressionContextScope( u"plot"_s );
   const QgsExpressionContextScopePopper scopePopper( context.expressionContext(), plotScope );
 
-  const double firstMinorYGrid = std::ceil( minY / minorIntervalY ) * minorIntervalY;
+  const double firstMinorYGrid = minorIntervalY > 0 ? std::ceil( minY / minorIntervalY ) * minorIntervalY : 0;
   const double firstXLabel = labelIntervalX > 0 ? std::ceil( minX / labelIntervalX ) * labelIntervalX : 0;
 
   const QString xAxisSuffix = xAxis->labelSuffix();
@@ -909,7 +925,7 @@ QRectF Qgs2DXyPlot::interiorPlotArea( QgsRenderContext &context, QgsPlotRenderCo
   QgsNumericFormatContext numericContext;
 
   const double xTolerance = minorIntervalX / 100000;
-  const double yTolerance = minorIntervalX / 100000;
+  const double yTolerance = minorIntervalY / 100000;
 
   constexpr int MAX_LABELS = 1000;
 
@@ -975,7 +991,7 @@ QRectF Qgs2DXyPlot::interiorPlotArea( QgsRenderContext &context, QgsPlotRenderCo
   switch ( yAxis->type() )
   {
     case Qgis::PlotAxisType::Interval:
-      for ( double currentY = firstMinorYGrid;; currentY += minorIntervalY, labelNumber++ )
+      for ( double currentY = firstMinorYGrid; minorIntervalY > 0; currentY += minorIntervalY, labelNumber++ )
       {
         const bool hasMoreLabels = labelNumber + 1 < MAX_LABELS && ( currentY + minorIntervalY <= maxY || qgsDoubleNear( currentY + minorIntervalY, maxY, yTolerance ) );
         plotScope->addVariable( QgsExpressionContextScope::StaticVariable( u"plot_axis_value"_s, currentY, true ) );
@@ -1062,10 +1078,15 @@ void Qgs2DXyPlot::calculateOptimisedIntervals( QgsRenderContext &context, QgsPlo
     [&]( double axisMinimum, double axisMaximum, const std::function< double( double ) > &sizeForLabel, double availableSize, double idealSizePercent, double sizeTolerancePercent, double &labelInterval, double &majorInterval, double &minorInterval ) {
       auto roundBase10 = []( double value ) -> double { return std::pow( 10, std::floor( std::log10( value ) ) ); };
 
+      if ( availableSize <= 0 || !( axisMaximum > axisMinimum ) || !std::isfinite( axisMaximum - axisMinimum ) )
+        return;
+
       // if the current interval is good enough, don't change it!
       double totalSize = 0;
-      int initialLabelCount = 0;
+      int initialLabelCount = MAX_LABELS;
+      if ( labelInterval > 0 && std::isfinite( labelInterval ) )
       {
+        initialLabelCount = 0;
         const double firstLabelPos = std::ceil( axisMinimum / labelInterval ) * labelInterval;
 
         for ( double currentPos = firstLabelPos; initialLabelCount <= MAX_LABELS && currentPos <= axisMaximum; currentPos += labelInterval, ++initialLabelCount )
@@ -1078,7 +1099,7 @@ void Qgs2DXyPlot::calculateOptimisedIntervals( QgsRenderContext &context, QgsPlo
       if ( initialLabelCount >= MAX_LABELS || ( totalSize / availableSize < ( idealSizePercent - sizeTolerancePercent ) ) || ( totalSize / availableSize > ( idealSizePercent + sizeTolerancePercent ) ) )
       {
         // we start with trying to fit 30 labels in and then raise the interval till we're happy
-        int numberLabelsInitial = std::floor( availableSize / 30 );
+        const int numberLabelsInitial = std::max( 1, static_cast<int>( std::floor( availableSize / 30 ) ) );
 
         double labelIntervalTest = ( axisMaximum - axisMinimum ) / numberLabelsInitial;
         double baseValue = roundBase10( labelIntervalTest );
@@ -1140,6 +1161,8 @@ void Qgs2DXyPlot::calculateOptimisedIntervals( QgsRenderContext &context, QgsPlo
   double minorIntervalY = mYAxis.gridIntervalMinor();
   double labelIntervalY = mYAxis.labelInterval();
   applyDataDefinedProperties( context, minX, maxX, minY, maxY, majorIntervalX, minorIntervalX, labelIntervalX, majorIntervalY, minorIntervalY, labelIntervalY );
+  normalizeAxisRange( minX, maxX );
+  normalizeAxisRange( minY, maxY );
 
   {
     const double availableSize = mFlipAxes ? mSize.height() - topMargin - bottomMargin : mSize.width() - leftMargin - rightMargin;

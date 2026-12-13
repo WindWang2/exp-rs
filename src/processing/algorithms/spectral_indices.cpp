@@ -17,9 +17,10 @@ namespace SpectralIndices
 namespace {
 inline bool isSentinelSample(float v)
 {
-    // Same undeclared negative-DN sentinel net the shared normalized-
-    // difference kernel applies (math_utils.h owns the ceiling; #1687) —
-    // one constant, one policy, no per-file drift.
+    // Undeclared negative-DN sentinel net used by the additive-constant
+    // indices in this file. MathUtils::normalizedDifference itself is
+    // intentionally sentinel-blind (#1687): declared NoData must already
+    // have been resolved to NaN by the caller.
     return !std::isfinite(v) || v <= MathUtils::kUndeclaredSentinelCeiling;
 }
 

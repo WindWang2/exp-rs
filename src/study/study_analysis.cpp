@@ -76,6 +76,8 @@ QString trendLabel( const QVector<CurvePoint> &points )
         return QStringLiteral( "insufficient-data" );
     bool increasing = true;
     bool decreasing = true;
+    bool strictlyIncreased = false;
+    bool strictlyDecreased = false;
     for ( int i = 1; i < points.size(); ++i )
     {
         const double previous = points.at( i - 1 ).mean;
@@ -84,10 +86,16 @@ QString trendLabel( const QVector<CurvePoint> &points )
             increasing = false;
         if ( current > previous )
             decreasing = false;
+        if ( current > previous )
+            strictlyIncreased = true;
+        if ( current < previous )
+            strictlyDecreased = true;
     }
-    if ( increasing )
+    // Non-strict monotonicity is true in both directions on a constant
+    // curve; only a strict step may justify a rise/fall label.
+    if ( increasing && strictlyIncreased )
         return QStringLiteral( "increasing" );
-    if ( decreasing )
+    if ( decreasing && strictlyDecreased )
         return QStringLiteral( "decreasing" );
     return QStringLiteral( "non-monotone" );
 }

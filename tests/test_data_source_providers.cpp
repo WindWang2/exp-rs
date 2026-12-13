@@ -459,19 +459,37 @@ TEST_CASE( "Provider results carry no renderer state or credentials",
 TEST_CASE( "Providers resolve only structural metadata, not statistics",
            "[data_source_providers]" )
 {
+  // Resolve a private copy inside an otherwise empty directory: computing
+  // band statistics on a read-only GeoTIFF dirties GDAL's persistent auxiliary
+  // metadata, which is serialized as <name>.aux.xml when the dataset closes.
+  // The sidecar's ABSENCE after resolve is therefore hard evidence that no
+  // GetStatistics/GetHistogram ever ran — something the diagnostics scan below
+  // can never prove on its own (it iterates an empty list on success).
+  QTemporaryDir scratch;
+  REQUIRE( scratch.isValid() );
+  const QString copy = scratch.filePath( QStringLiteral( "stats_probe.tif" ) );
+  REQUIRE( QFile::copy( fixturePath( QStringLiteral( "samples/dem_sample.tif" ) ), copy ) );
+
   const GdalRasterSourceProvider provider;
-  const auto resolved = provider.resolve(
-    gdalDescriptor( fixturePath( QStringLiteral( "samples/dem_sample.tif" ) ) ) );
+  const auto resolved = provider.resolve( gdalDescriptor( copy ) );
   REQUIRE( resolved );
 
-  // Structural resolution must not emit diagnostics about expensive metadata
-  // (histograms/percentiles). The resolve either succeeds cleanly or reports an
-  // open error — never a statistics-computation message.
+  // Structural resolution succeeds cleanly: no diagnostics at all. (Pinning
+  // emptiness is what makes the negative scan below non-vacuous.)
+  CHECK( resolved.diagnostics().isEmpty() );
   for ( const auto &diagnostic : resolved.diagnostics() )
   {
     CHECK_FALSE( diagnostic.code.contains( QStringLiteral( "statistic" ) ) );
     CHECK_FALSE( diagnostic.code.contains( QStringLiteral( "histogram" ) ) );
   }
+
+  // No PAM sidecar may appear next to the copy.
+  CHECK_FALSE( QFile::exists( copy + QStringLiteral( ".aux.xml" ) ) );
+
+  // And the resolved structure carries shape/identity only.
+  const auto *structure = std::get_if<RasterStructure>( &resolved.value().structure );
+  REQUIRE( structure != nullptr );
+  CHECK( structure->bandCount >= 1 );
 }
 
 TEST_CASE( "Raster structure surfaces semantic band roles from product metadata",

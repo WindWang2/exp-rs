@@ -608,7 +608,7 @@ class CORE_EXPORT QgsLabelFeature
 
     /**
      * Sets an alternate label \a size to be used when a label rotation angle is between 45 to 135
-     * and 235 to 313 degrees and the text rotation mode is set to rotation-based.
+     * and 235 to 315 degrees and the text rotation mode is set to rotation-based.
      * \since QGIS 3.10
      */
     void setRotatedSize( QSizeF size ) { mRotatedSize = size; }

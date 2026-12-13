@@ -383,6 +383,12 @@ TEST_CASE( "Mixed Python/C++ pipeline end-to-end", "[cli][pipeline_runner][pytho
     CHECK( result.steps[0].success == true );
     CHECK( result.steps[1].success == true );
 
+    // The echo fixture is only useful if the pipeline result exposes both the
+    // substituted parameters and the worker's echoed payload; pinning them
+    // keeps a dropped params/result mapping from passing silently.
+    CHECK( result.steps[0].params["value"].asInt() == 7 );
+    CHECK( result.steps[0].result["result"]["echo"]["value"].asInt() == 7 );
+
     // Progress/log callbacks captured the plugin load and the step messages.
     CHECK( progressCount > 0 );
     const auto hasLog = [&logMessages](const std::string &needle) {
@@ -468,10 +474,24 @@ TEST_CASE( "Degenerate and empty pipelines complete immediately in TaskCenter wi
 
 
 
+// Env hygiene for the containment test below: a failing REQUIRE previously
+// leaked SICNU_PIPELINE_WORKSPACE into later tests in the same process.
+namespace {
+struct WorkspaceEnvGuard
+{
+    ~WorkspaceEnvGuard()
+    {
+        qunsetenv("SICNU_PIPELINE_WORKSPACE");
+        qunsetenv("W1_SECRET_OUT");
+    }
+};
+} // namespace
+
 // Restored regression (formerly tests/test_w1_regression.cpp #313, deleted
 // with the legacy W-suites): pipeline paths must stay inside
 // SICNU_PIPELINE_WORKSPACE after placeholder expansion.
 TEST_CASE("CLI workspace containment enforced post-expansion", "[cli][pipeline][workspace][313]") {
+    const WorkspaceEnvGuard workspaceEnvGuard;
     QTemporaryDir ws;
     REQUIRE(ws.isValid());
     qputenv("SICNU_PIPELINE_WORKSPACE", ws.path().toUtf8());
@@ -503,19 +523,6 @@ TEST_CASE("CLI workspace containment enforced post-expansion", "[cli][pipeline][
     qunsetenv("SICNU_PIPELINE_WORKSPACE");
     qunsetenv("W1_SECRET_OUT");
 }
-
-// Env hygiene for the containment test above: a failing REQUIRE previously
-// leaked SICNU_PIPELINE_WORKSPACE into later tests in the same process.
-namespace {
-struct WorkspaceEnvGuard
-{
-    ~WorkspaceEnvGuard()
-    {
-        qunsetenv("SICNU_PIPELINE_WORKSPACE");
-        qunsetenv("W1_SECRET_OUT");
-    }
-};
-} // namespace
 
 // ---------------------------------------------------------------------------
 // Review P1-4: the CLI used to carry its own drifted sandbox copy with no

@@ -26,12 +26,13 @@ QgsProviderConnectionModel::QgsProviderConnectionModel( const QString &provider,
   , mProvider( provider )
   , mMetadata( QgsProviderRegistry::instance()->providerMetadata( provider ) )
 {
-  Q_ASSERT( mMetadata );
+  if ( mMetadata )
+  {
+    connect( mMetadata, &QgsProviderMetadata::connectionCreated, this, &QgsProviderConnectionModel::addConnection );
+    connect( mMetadata, &QgsProviderMetadata::connectionDeleted, this, &QgsProviderConnectionModel::removeConnection );
 
-  connect( mMetadata, &QgsProviderMetadata::connectionCreated, this, &QgsProviderConnectionModel::addConnection );
-  connect( mMetadata, &QgsProviderMetadata::connectionDeleted, this, &QgsProviderConnectionModel::removeConnection );
-
-  mConnections = mMetadata->connections().keys();
+    mConnections = mMetadata->connections().keys();
+  }
 }
 
 void QgsProviderConnectionModel::setAllowEmptyConnection( bool allowEmpty )

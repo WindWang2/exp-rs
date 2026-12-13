@@ -318,7 +318,7 @@ void QgsGeometryPaintEngine::drawPolygon( const QPoint *points, int pointCount, 
 
 void QgsGeometryPaintEngine::drawPolygon( const QPointF *points, int pointCount, QPaintEngine::PolygonDrawMode mode )
 {
-  if ( mUsePathStroker )
+  if ( mUsePathStroker && mode == PolygonDrawMode::PolylineMode )
   {
     // if stroking we have no choice but to go via the QPainterPath route
     if ( pointCount > 0 )

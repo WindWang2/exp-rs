@@ -22,8 +22,12 @@
 #include "geospatial/metadata/canonical_metadata.h"
 
 #include <atomic>
+#include <cctype>
+#include <cmath>
 #include <cstring>
 #include <sstream>
+
+#include <QString>
 
 namespace sicnu::operators::io
 {
@@ -59,7 +63,7 @@ ErrorCode mapGeoCode( sicnu::geo::ErrorCode code )
     case G::CorruptData: return ErrorCode::InvalidInputData;
     case G::NetworkError: return ErrorCode::GdalError;
     case G::Timeout: return ErrorCode::ExternalProcessTimeout;
-    case G::ResourceExhausted: return ErrorCode::OutOfRange;
+    case G::ResourceExhausted: return ErrorCode::ResourceBudgetExceeded;
     case G::Incompatible: return ErrorCode::InvalidInputData;
   }
   return ErrorCode::Unknown;
@@ -122,26 +126,38 @@ Json::Value arrayParam( const std::string &name, const std::string &description,
 /// here would let jsoncpp throw LogicError through the parameter contract.
 /// Every other shape/type fails typed; an empty result never silently means
 /// "no bounds" (callers decide absence via isMember).
+bool parseFiniteDoubleToken( const std::string &text, double &out )
+{
+  // QString::toDouble is locale-independent and requires the whole trimmed
+  // token to be numeric. Reject non-finite values explicitly: nan/inf are
+  // numeric spellings, not valid geospatial extent ordinates.
+  const QString token = QString::fromStdString( text ).trimmed();
+  if ( token.isEmpty() )
+    return false;
+  bool ok = false;
+  out = token.toDouble( &ok );
+  return ok && std::isfinite( out );
+}
+
 std::vector<double> parseBounds( const Json::Value &v, const char *paramName )
 {
   std::vector<double> out;
   auto pushItem = [&]( const Json::Value &item ) -> bool {
     if ( item.isNumeric() )
     {
-      out.push_back( item.asDouble() );
+      const double value = item.asDouble();
+      if ( !std::isfinite( value ) )
+        return false;
+      out.push_back( value );
       return true;
     }
-    if ( item.isString() && !item.asString().empty() )
+    if ( item.isString() )
     {
-      try
-      {
-        out.push_back( std::stod( item.asString() ) );
-        return true;
-      }
-      catch ( const std::exception & )
-      {
+      double value = 0.0;
+      if ( !parseFiniteDoubleToken( item.asString(), value ) )
         return false;
-      }
+      out.push_back( value );
+      return true;
     }
     return false;
   };
@@ -177,16 +193,12 @@ std::vector<double> parseBounds( const Json::Value &v, const char *paramName )
                                " string form must be \"minX,minY,maxX,maxY\"" );
     for ( const std::string &part : parts )
     {
-      try
-      {
-        out.push_back( std::stod( part ) );
-      }
-      catch ( const std::exception & )
-      {
+      double value = 0.0;
+      if ( !parseFiniteDoubleToken( part, value ) )
         throw RSOperatorError( ErrorCode::InvalidParameter,
                                std::string( paramName ) +
-                                 " string entries must be numbers (got \"" + part + "\")" );
-      }
+                                 " string entries must be finite numbers (got \"" + part + "\")" );
+      out.push_back( value );
     }
     return out;
   }
@@ -201,6 +213,30 @@ std::vector<std::string> creationOptionsFrom( const Json::Value &params )
   for ( const std::string &option : params::getStringArray( params, "creationOptions" ) )
     options.push_back( option );
   return options;
+}
+
+bool creationOptionsContainKey( const std::vector<std::string> &options, const std::string &key )
+{
+  const auto uppercaseKey = []( std::string text ) {
+    for ( char &ch : text )
+      ch = static_cast<char>( std::toupper( static_cast<unsigned char>( ch ) ) );
+    return text;
+  };
+  const std::string wanted = uppercaseKey( key );
+  for ( const std::string &option : options )
+  {
+    const std::string optionKey = uppercaseKey( option.substr( 0, option.find( '=' ) ) );
+    if ( optionKey == wanted )
+      return true;
+  }
+  return false;
+}
+
+void appendCreationOptionDefault( std::vector<std::string> &options, const std::string &option )
+{
+  const std::string key = option.substr( 0, option.find( '=' ) );
+  if ( !creationOptionsContainKey( options, key ) )
+    options.push_back( option );
 }
 
 std::vector<int> bandsFrom( const Json::Value &params )
@@ -379,8 +415,8 @@ Json::Value IoWarpOperator::run( const Json::Value &params, RSOperatorContext &c
       options.targetBounds = parseBounds( params["bounds"], "bounds" );
     options.targetAlignedPixels = params::getBool( params, "targetAlignedPixels", false ) ? "YES" : "NO";
     options.creationOptions = creationOptionsFrom( params );
-    options.creationOptions.emplace_back( "COMPRESS=LZW" );
-    options.creationOptions.emplace_back( "TILED=YES" );
+    appendCreationOptionDefault( options.creationOptions, "COMPRESS=LZW" );
+    appendCreationOptionDefault( options.creationOptions, "TILED=YES" );
 
     ContextProgress progress( context );
     const sicnu::geo::io::CheckedPath target =
@@ -732,12 +768,69 @@ Json::Value IoBuildOverviewsOperator::run( const Json::Value &params, RSOperator
         levels.push_back( level );
     }
     ContextProgress progress( context );
-    const std::string input = sicnu::geo::io::checkSourcePath( params::requireString( params, "input" ) ).openPath();
+    // In-place derived-data mutation is still a WRITE. Use the write-side
+    // guard (remote/read-only projection refusal), even though the input must
+    // additionally already exist for GDALOpenEx(UPDATE) inside the kernel.
+    const std::string input = sicnu::geo::io::checkTargetPath( params::requireString( params, "input" ) ).openPath();
+
+    // A finalize manifest binds the pre-overview bytes. Validate the fields we
+    // must copy BEFORE mutating the dataset; otherwise a malformed sidecar
+    // would permanently strand the mutated bytes under the stale digest.
+    Json::Value manifest;
+    bool manifestPresent = false;
+    try
+    {
+      manifest = sicnu::geo::io::readFinalizeManifest( input );
+      manifestPresent = true;
+      (void)manifest["producer"].asString();
+      (void)manifest["driver"].asString();
+      (void)manifest["shape"]["width"].asInt();
+      (void)manifest["shape"]["height"].asInt();
+      (void)manifest["shape"]["band_count"].asInt();
+      (void)manifest["shape"]["dtype"].asString();
+      (void)manifest["crs"].asString();
+      for ( const Json::Value &option : manifest["creation_options"] )
+        (void)option.asString();
+    }
+    catch ( const sicnu::geo::GeoError &error )
+    {
+      if ( error.code() != sicnu::geo::ErrorCode::NotFound )
+        throw RSOperatorError( ErrorCode::InvalidInputData,
+                               "a finalize manifest exists but cannot be read; refusing to build overviews "
+                               "in place because its digest continuity could not be maintained" );
+    }
+    catch ( const std::exception & )
+    {
+      throw RSOperatorError( ErrorCode::InvalidInputData,
+                             "a finalize manifest exists but is malformed; refusing to build overviews "
+                             "in place because its digest continuity could not be maintained" );
+    }
+
     const int built = sicnu::geo::buildOverviews( input, levels,
                                                   params::getString( params, "resampling", "GAUSS" ), &progress );
+    bool manifestUpdated = false;
+    if ( manifestPresent )
+    {
+      sicnu::geo::io::FinalizeManifestFields fields;
+      fields.producer = manifest["producer"].asString();
+      fields.driver = manifest["driver"].asString();
+      fields.width = manifest["shape"]["width"].asInt();
+      fields.height = manifest["shape"]["height"].asInt();
+      fields.bandCount = manifest["shape"]["band_count"].asInt();
+      fields.dtype = manifest["shape"]["dtype"].asString();
+      fields.crsAuthid = manifest["crs"].asString();
+      for ( const Json::Value &option : manifest["creation_options"] )
+        fields.creationOptions.push_back( option.asString() );
+      sicnu::geo::io::writeFinalizeManifest(
+        input, sicnu::geo::io::buildFinalizeManifest( input, fields ) );
+      manifestUpdated = true;
+    }
     Json::Value result;
     result["input"] = input;
     result["levels_built"] = built;
+    result["manifest_updated"] = manifestUpdated;
+    if ( !manifestUpdated )
+      result["manifest_status"] = "absent";
     context.reportProgressForced( 1.0, "overviews complete" );
     return result;
   } );

@@ -582,6 +582,11 @@ void QgisDesktopWindow::openChangeDetectionDialog()
     }
     ChangeDetectionDialog dialog(this);
     dialog.populateLayers();
+    // ChangeDetectionDialog keeps its result summary open instead of
+    // auto-accepting; the base dialog emits the completed output exactly once
+    // for the shell to display.
+    QObject::connect(&dialog, &RasterProcessingDialogBase::resultReadyForDisplay,
+                     this, &QgisDesktopWindow::loadRasterLayer);
     if (dialog.exec() == QDialog::Accepted) {
         QString outPath = dialog.outputPath();
         if (!outPath.isEmpty() && QFile::exists(outPath))

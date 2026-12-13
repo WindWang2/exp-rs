@@ -121,10 +121,11 @@ void QgsProcessingBatchAlgorithmDialogBase::executeNext()
   if ( !( algorithm()->flags() & Qgis::ProcessingAlgorithmFlag::NoThreading ) )
   {
     QgsProcessingAlgRunnerTask *task = new QgsProcessingAlgRunnerTask( algorithm(), mCurrentParameters, *mTaskContext, mBatchFeedback.get(), QgsTask::CanCancel | QgsTask::Hidden );
+    // ANTIGRAVITY: retain the runner while it is in flight so its owned context can be used safely.
     m_currentRunnerTask = task;
     if ( task->algorithmCanceled() )
     {
-      // Nobody took ownership of the task, so release it before continuing.
+      // ANTIGRAVITY: nobody took ownership of the task, so release it before continuing.
       delete task;
       m_currentRunnerTask = nullptr;
       onTaskComplete( false, {} );
@@ -163,7 +164,7 @@ void QgsProcessingBatchAlgorithmDialogBase::onTaskComplete( bool ok, const QVari
 
     mResults.append( QVariantMap( { { u"parameters"_s, mCurrentParameters }, { u"results"_s, results } } ) );
 
-    // #628: the runner task executes in an OWNED context (the #482
+    // ANTIGRAVITY: the runner task executes in an OWNED context (the #482/#628
     // dangling-context fix); result layers live there, not in mTaskContext -
     // handling results against the caller's context found zero layers and
     // silently loaded nothing.
@@ -172,13 +173,14 @@ void QgsProcessingBatchAlgorithmDialogBase::onTaskComplete( bool ok, const QVari
     else
       handleAlgorithmResults( algorithm(), *mTaskContext, mBatchFeedback.get(), mCurrentParameters );
     m_currentRunnerTask = nullptr;
-    // must not start the next step from within the task completion signal (fix #53806)
+    // ANTIGRAVITY: do not start the next step from within the task completion signal (fix #53806).
     QMetaObject::invokeMethod( this, &QgsProcessingBatchAlgorithmDialogBase::executeNext, Qt::QueuedConnection );
   }
   else if ( mBatchFeedback->isCanceled() )
   {
     setInfo( tr( "Algorithm %1 canceled…" ).arg( algorithm()->displayName() ), false, false );
     pushInfo( tr( "Execution canceled after %1 seconds" ).arg( mCurrentStepTimer.elapsed() / 1000.0, 2 ) );
+    // ANTIGRAVITY: the task manager owns and may delete the runner, so clear the raw pointer on cancellation.
     m_currentRunnerTask = nullptr;
     allTasksComplete( true );
   }
@@ -189,8 +191,9 @@ void QgsProcessingBatchAlgorithmDialogBase::onTaskComplete( bool ok, const QVari
     reportError( tr( "Execution failed after %1 seconds" ).arg( mCurrentStepTimer.elapsed() / 1000.0, 2 ), false );
 
     mErrors.append( QVariantMap( { { u"parameters"_s, mCurrentParameters }, { u"errors"_s, taskErrors } } ) );
+    // ANTIGRAVITY: the task manager owns and may delete the runner, so clear the raw pointer on failure.
     m_currentRunnerTask = nullptr;
-    // must not start the next step from within the task completion signal (fix #53806)
+    // ANTIGRAVITY: do not start the next step from within the task completion signal (fix #53806).
     QMetaObject::invokeMethod( this, &QgsProcessingBatchAlgorithmDialogBase::executeNext, Qt::QueuedConnection );
   }
 }

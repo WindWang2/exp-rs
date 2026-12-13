@@ -335,18 +335,24 @@ void QgsWeakRelation::writeXml( const QgsVectorLayer *layer, WeakRelationType ty
       {
         case Referencing:
           // if the layer is the referencing one, we save the referenced layer info
-          relationElement.setAttribute( u"layerId"_s, relation.referencedLayer()->id() );
-          relationElement.setAttribute( u"layerName"_s, relation.referencedLayer()->name() );
-          relationElement.setAttribute( u"dataSource"_s, resolver.writePath( relation.referencedLayer()->publicSource() ) );
-          relationElement.setAttribute( u"providerKey"_s, relation.referencedLayer()->providerType() );
+          relationElement.setAttribute( u"layerId"_s, relation.referencedLayerId() );
+          if ( QgsVectorLayer *referencedLayer = relation.referencedLayer() )
+          {
+            relationElement.setAttribute( u"layerName"_s, referencedLayer->name() );
+            relationElement.setAttribute( u"dataSource"_s, resolver.writePath( referencedLayer->publicSource() ) );
+            relationElement.setAttribute( u"providerKey"_s, referencedLayer->providerType() );
+          }
           break;
 
         case Referenced:
           // if the layer is the referenced one, we save the referencing layer info
-          relationElement.setAttribute( u"layerId"_s, relation.referencingLayer()->id() );
-          relationElement.setAttribute( u"layerName"_s, relation.referencingLayer()->name() );
-          relationElement.setAttribute( u"dataSource"_s, resolver.writePath( relation.referencingLayer()->publicSource() ) );
-          relationElement.setAttribute( u"providerKey"_s, relation.referencingLayer()->providerType() );
+          relationElement.setAttribute( u"layerId"_s, relation.referencingLayerId() );
+          if ( QgsVectorLayer *referencingLayer = relation.referencingLayer() )
+          {
+            relationElement.setAttribute( u"layerName"_s, referencingLayer->name() );
+            relationElement.setAttribute( u"dataSource"_s, resolver.writePath( referencingLayer->publicSource() ) );
+            relationElement.setAttribute( u"providerKey"_s, referencingLayer->providerType() );
+          }
           break;
       }
     }

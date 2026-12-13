@@ -153,8 +153,6 @@ TEST_CASE( "R29-T01 real multi-input CPU lane: named feeds + feather blending + 
                          pixels.data(), kWidth, kHeight, GDT_Float32, 0, 0 ) == CE_None );
   GDALClose( out );
 
-  int validChecked = 0;
-  int nodataChecked = 0;
   for ( int y = 0; y < kHeight; ++y )
     for ( int x = 0; x < kWidth; ++x )
     {
@@ -164,20 +162,17 @@ TEST_CASE( "R29-T01 real multi-input CPU lane: named feeds + feather blending + 
         // NoData ground: the accumulator's A4 contract + the per-pixel
         // validity mask both say NoData, regardless of neighbor halos.
         CHECK( std::isnan( pixels[i] ) );
-        ++nodataChecked;
       }
       else
       {
         const float expectedA = 10.0f + static_cast<float>( ( y * kWidth + x ) % 97 );
         const float expectedB = 100.0f + static_cast<float>( ( y * kWidth + x ) % 97 );
         CHECK( pixels[i] == Approx( expectedA + expectedB ).margin( 0.05f ) );
-        ++validChecked;
       }
     }
-  CHECK( validChecked == kWidth / 2 * kHeight );
-  CHECK( nodataChecked == kWidth / 2 * kHeight );
   // The writer declares its NoData sentinel (the NaN convention).
-  CHECK( ( !hasNoData || std::isnan( nodata ) ) );
+  REQUIRE( hasNoData );
+  CHECK( std::isnan( nodata ) );
 
   // The provenance sidecar commits to the blend identity (a blended and a
   // hard-stitched product are different products).

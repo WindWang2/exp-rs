@@ -64,8 +64,8 @@ PointSet::PointSet( int nbPoints, double *x, double *y )
 PointSet::PointSet( double aX, double aY )
   : type( GEOS_POINT )
   , xmin( aX )
-  , xmax( aY )
-  , ymin( aX )
+  , xmax( aX )
+  , ymin( aY )
   , ymax( aY )
 {
   nbPoints = 1;

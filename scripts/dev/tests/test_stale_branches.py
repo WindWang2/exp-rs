@@ -77,7 +77,13 @@ class StaleBranchTest(unittest.TestCase):
                        commit_message="chore: keep me")
             git(fx.repo, "push", "origin", "feature/keep")
             before = set(git(fx.repo, "branch", "-r").stdout.split())
-            run_tool("stale_branches.py", [], cwd=fx.repo)
+            proc = run_tool("stale_branches.py", ["--json"], cwd=fx.repo)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            # A crashing or stubbed tool must not pass merely because it also
+            # failed to act. Require real report evidence for the fixture
+            # branch before comparing the remote-branch sets.
+            self.assertIn("origin/feature/keep", classifications(data))
             after = set(git(fx.repo, "branch", "-r").stdout.split())
             self.assertEqual(before, after)
 

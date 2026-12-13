@@ -22,6 +22,9 @@
 #include "qgsmessagelog.h"
 #include "qgsziputils.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QString>
 #include <QSaveFile>
 
@@ -40,19 +43,54 @@ QgsArchive::QgsArchive()
 {}
 
 QgsArchive::QgsArchive( const QgsArchive &other )
-  : mFiles( other.mFiles )
-  , mDir( new QTemporaryDir() )
-{}
+  : mDir( new QTemporaryDir() )
+{
+  copyFilesFrom( other );
+}
 
 QgsArchive &QgsArchive::operator=( const QgsArchive &other )
 {
   if ( this != &other )
   {
-    mFiles = other.mFiles;
+    mFiles.clear();
     mDir = std::make_unique<QTemporaryDir>();
+    copyFilesFrom( other );
   }
 
   return *this;
+}
+
+void QgsArchive::copyFilesFrom( const QgsArchive &other )
+{
+  // Files inside the source archive's temporary directory are deleted when
+  // that directory is destroyed, so a shallow copy of the file list would
+  // leave this archive holding dangling paths once the source archive is
+  // gone. Duplicate those files into this archive's own temporary directory
+  // (preserving the relative layout). Files living outside the temporary
+  // directory are referenced rather than owned by both archives and are
+  // copied by reference only.
+  const QString sourceDirPath = other.mDir->path();
+  for ( const QString &file : other.mFiles )
+  {
+    if ( !sourceDirPath.isEmpty() && file.startsWith( sourceDirPath + QLatin1Char( '/' ) ) )
+    {
+      const QString relativePath = QDir( sourceDirPath ).relativeFilePath( file );
+      const QString destinationPath = mDir->filePath( relativePath );
+      QDir().mkpath( QFileInfo( destinationPath ).absolutePath() );
+      if ( QFile::copy( file, destinationPath ) )
+      {
+        mFiles.append( destinationPath );
+      }
+      else
+      {
+        QgsMessageLog::logMessage( QObject::tr( "Unable to copy archive file '%1'" ).arg( file ), u"QgsArchive"_s );
+      }
+    }
+    else
+    {
+      mFiles.append( file );
+    }
+  }
 }
 
 QString QgsArchive::dir() const

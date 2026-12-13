@@ -53,15 +53,60 @@ struct Element
 {
     std::string kind;  // node kind / "edge" / "entry"
     std::string id;    // human-facing identity (readable, not the \x1f key)
-    std::string origin; // payload we track for "changed"
+    /// Flattened payload members (identity members omitted), field path ->
+    /// canonical scalar/array rendering. Comparing only `origin` would miss
+    /// every semantic attribute the snapshots exist to gate.
+    std::map<std::string, std::string> fields;
 };
+
+std::string canonicalJsonInline( const Json::Value &value )
+{
+    Json::StreamWriterBuilder b;
+    b["indentation"] = "";
+    return Json::writeString( b, value );
+}
+
+void flattenJsonValue( const Json::Value &value, const std::string &path,
+                       std::map<std::string, std::string> &out )
+{
+    if ( value.isObject() && !value.empty() )
+    {
+        std::vector<std::string> names = value.getMemberNames();
+        std::sort( names.begin(), names.end() );
+        for ( const std::string &name : names )
+            flattenJsonValue( value[name], path.empty() ? name : path + "." + name,
+                              out );
+        return;
+    }
+    // Arrays are ordered payloads; render them as one canonical value rather
+    // than pretending numeric positions are stable semantic field names.
+    out[path] = canonicalJsonInline( value );
+}
+
+std::map<std::string, std::string> payloadFields(
+    const Json::Value &value, const std::set<std::string> &identityMembers )
+{
+    std::map<std::string, std::string> out;
+    if ( !value.isObject() )
+        return out;
+    std::vector<std::string> names = value.getMemberNames();
+    std::sort( names.begin(), names.end() );
+    for ( const std::string &name : names )
+    {
+        if ( identityMembers.count( name ) )
+            continue;
+        flattenJsonValue( value[name], name, out );
+    }
+    return out;
+}
 
 /// Index a list under an identity function. First occurrence wins, so a
 /// duplicate id cannot silently overwrite a real element (duplicate nodes are
 /// already a graph finding, reported elsewhere).
 template <typename KeyFn, typename KindFn, typename IdFn>
-std::map<std::string, Element> indexElements( const Json::Value &list, KeyFn keyFn,
-                                              KindFn kindFn, IdFn idFn )
+std::map<std::string, Element> indexElements(
+    const Json::Value &list, KeyFn keyFn, KindFn kindFn, IdFn idFn,
+    const std::set<std::string> &identityMembers )
 {
     std::map<std::string, Element> out;
     for ( const auto &v : list )
@@ -69,7 +114,7 @@ std::map<std::string, Element> indexElements( const Json::Value &list, KeyFn key
         Element el;
         el.kind = kindFn( v );
         el.id = idFn( v );
-        el.origin = stringOr( v, "origin" );
+        el.fields = payloadFields( v, identityMembers );
         out.emplace( keyFn( v ), el );
     }
     return out;
@@ -97,12 +142,33 @@ void diffElementSets( const std::map<std::string, Element> &recorded,
             out.lines.push_back( line );
             continue;
         }
-        if ( kv.second.origin != it->second.origin )
+        std::set<std::string> fieldNames;
+        for ( const auto &[field, value] : kv.second.fields )
         {
+            ( void )value;
+            fieldNames.insert( field );
+        }
+        for ( const auto &[field, value] : it->second.fields )
+        {
+            ( void )value;
+            fieldNames.insert( field );
+        }
+        for ( const std::string &field : fieldNames )
+        {
+            const auto beforeIt = kv.second.fields.find( field );
+            const auto afterIt = it->second.fields.find( field );
+            const std::string before =
+                beforeIt == kv.second.fields.end() ? std::string( "<absent>" )
+                                                   : beforeIt->second;
+            const std::string after =
+                afterIt == it->second.fields.end() ? std::string( "<absent>" )
+                                                   : afterIt->second;
+            if ( before == after )
+                continue;
             SnapshotDiffLine line; line.change = "changed";
             line.kind = kv.second.kind; line.id = kv.second.id;
-            line.field = "origin";
-            line.before = kv.second.origin; line.after = it->second.origin;
+            line.field = field;
+            line.before = before; line.after = after;
             out.lines.push_back( line );
         }
     }
@@ -124,30 +190,32 @@ bool diffGraph( const Json::Value &recorded, const Json::Value &live,
          || !live.isMember( "nodes" ) || !live.isMember( "edges" ) )
         return false;
 
+    static const std::set<std::string> nodeIdentity = { "id", "kind" };
     auto recNodes = indexElements(
         recorded["nodes"], nodeKey,
         []( const Json::Value &n ) { return stringOr( n, "kind" ); },
-        nodeIdColumn );
+        nodeIdColumn, nodeIdentity );
     auto liveNodes = indexElements(
         live["nodes"], nodeKey,
         []( const Json::Value &n ) { return stringOr( n, "kind" ); },
-        nodeIdColumn );
+        nodeIdColumn, nodeIdentity );
     diffElementSets( recNodes, liveNodes, out );
 
+    static const std::set<std::string> edgeIdentity = { "kind", "from", "to" };
     auto recEdges = indexElements(
         recorded["edges"], edgeKey,
         []( const Json::Value & ) { return std::string( "edge" ); },
         []( const Json::Value &e ) {
             return stringOr( e, "kind" ) + " " + stringOr( e, "from" ) + " -> "
                    + stringOr( e, "to" );
-        } );
+        }, edgeIdentity );
     auto liveEdges = indexElements(
         live["edges"], edgeKey,
         []( const Json::Value & ) { return std::string( "edge" ); },
         []( const Json::Value &e ) {
             return stringOr( e, "kind" ) + " " + stringOr( e, "from" ) + " -> "
                    + stringOr( e, "to" );
-        } );
+        }, edgeIdentity );
     diffElementSets( recEdges, liveEdges, out );
 
     return true;
@@ -163,8 +231,9 @@ bool diffCensus( const Json::Value &recorded, const Json::Value &live,
     auto kj = []( const Json::Value & ) { return std::string( "entry" ); };
     auto ij = []( const Json::Value &e ) { return stringOr( e, "operatorId" ); };
 
-    auto rec = indexElements( recorded["entries"], mk, kj, ij );
-    auto liv = indexElements( live["entries"], mk, kj, ij );
+    static const std::set<std::string> entryIdentity = { "operatorId" };
+    auto rec = indexElements( recorded["entries"], mk, kj, ij, entryIdentity );
+    auto liv = indexElements( live["entries"], mk, kj, ij, entryIdentity );
     diffElementSets( rec, liv, out );
     return true;
 }

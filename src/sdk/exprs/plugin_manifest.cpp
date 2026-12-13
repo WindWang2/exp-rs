@@ -6,6 +6,8 @@
 #include "platform/portable.h"
 
 #include <cctype>
+#include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -933,6 +935,18 @@ bool loadManifestFromFile( const std::string &manifestPath, PluginManifest &out,
 {
     error = PluginDiagnostic{};
     error.file = manifestPath;
+    // The whole document is untrusted input. Bound it before streaming into
+    // memory; stackLimit alone only constrains nesting, not bad_alloc-size
+    // payloads planted in a plugin directory.
+    std::error_code sizeError;
+    const std::uintmax_t manifestBytes =
+        std::filesystem::file_size( sicnu::portable::pathFromUtf8( manifestPath ), sizeError );
+    if ( sizeError || manifestBytes > 1024 * 1024 )
+    {
+        error.code = PluginDiagnosticCode::ManifestUnreadable;
+        error.message = "manifest file is unreadable or exceeds 1 MiB";
+        return false;
+    }
     std::ifstream input( sicnu::portable::pathFromUtf8( manifestPath ) );
     if ( !input )
     {
@@ -940,9 +954,19 @@ bool loadManifestFromFile( const std::string &manifestPath, PluginManifest &out,
         error.message = "cannot open manifest file";
         return false;
     }
-    std::stringstream buffer;
-    buffer << input.rdbuf();
-    const std::string document = buffer.str();
+    std::string document;
+    char chunk[8192];
+    while ( input && document.size() <= 1024 * 1024 )
+    {
+        input.read( chunk, sizeof( chunk ) );
+        document.append( chunk, static_cast<size_t>( input.gcount() ) );
+    }
+    if ( input.bad() || document.size() > 1024 * 1024 )
+    {
+        error.code = PluginDiagnosticCode::ManifestUnreadable;
+        error.message = "manifest file is unreadable or exceeds 1 MiB";
+        return false;
+    }
     Json::Value root;
     // The manifest is file content from a plugin package: untrusted. The
     // legacy Json::Reader cannot bound its own recursion (a ~40 KB manifest

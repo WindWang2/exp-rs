@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <map>
 #include <memory>
 #include <sstream>
 
@@ -136,6 +137,43 @@ std::vector<std::string> assetPaths( const Json::Value &recipe )
   return out;
 }
 
+/// Sorted string multiset used for order-insensitive preflight arrays.
+std::vector<std::string> stringMultiset( const Json::Value &array )
+{
+  std::vector<std::string> out;
+  if ( array.isArray() )
+    for ( const auto &value : array )
+      out.push_back( value.isString() ? value.asString() : serializeRecipe( value ) );
+  std::sort( out.begin(), out.end() );
+  return out;
+}
+
+/// depends_on normalized to target stage indexes. Stage ids themselves are
+/// intentionally ignored by equivalence, but dependency topology is semantic.
+std::vector<int> dependencyIndexes( const Json::Value &stages, Json::ArrayIndex stageIndex )
+{
+  std::vector<int> out;
+  if ( !stages.isArray() || stageIndex >= stages.size() || !stages[stageIndex].isObject() ||
+       !stages[stageIndex]["depends_on"].isArray() )
+    return out;
+  std::map<std::string, int> indexById;
+  for ( Json::ArrayIndex i = 0; i < stages.size(); ++i )
+    if ( stages[i].isObject() && stages[i]["id"].isString() )
+      indexById[stages[i]["id"].asString()] = static_cast<int>( i );
+  for ( const auto &dep : stages[stageIndex]["depends_on"] )
+  {
+    if ( !dep.isString() )
+    {
+      out.push_back( -2 );
+      continue;
+    }
+    const auto it = indexById.find( dep.asString() );
+    out.push_back( it == indexById.end() ? -1 : it->second );
+  }
+  std::sort( out.begin(), out.end() );
+  return out;
+}
+
 /// hook → "kind|target|ref" tokens, sorted (multiset compare).
 std::vector<std::string> hookKeys( const Json::Value &stage )
 {
@@ -224,9 +262,17 @@ bool recipesEquivalent( const Json::Value &a, const Json::Value &b,
       check( x["boundary"] == y["boundary"], where + " boundary differs" );
     if ( x["kind"].asString() == stage_kinds::kReflection )
       check( x["prompt"] == y["prompt"], where + " reflection prompt differs" );
+    check( dependencyIndexes( sa, i ) == dependencyIndexes( sb, i ),
+           where + " depends_on topology differs" );
     check( hookKeys( x ) == hookKeys( y ), where + " verifier hooks differ" );
   }
   check( hookKeys( a ) == hookKeys( b ), "lab-scoped verifier hooks differ" );
+  check( stringMultiset( a["preflight"]["required_operators"] ) ==
+           stringMultiset( b["preflight"]["required_operators"] ),
+         "preflight.required_operators differs" );
+  check( stringMultiset( a["preflight"]["required_assets"] ) ==
+           stringMultiset( b["preflight"]["required_assets"] ),
+         "preflight.required_assets differs" );
 
   // Evidence: grading refs + artifact paths + claims (order-insensitive).
   const Json::Value &ea = a["evidence"];

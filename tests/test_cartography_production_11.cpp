@@ -844,9 +844,15 @@ TEST_CASE( "produce atlas mode delivers per-feature pages with a verifiable mani
         CHECK( page["extent"].isObject() );
         CHECK( page["extent"]["crs"].asString() == "EPSG:4326" );
         CHECK( page["feature_id"].isString() );
+        // The oracle must not std::stoll an unchecked string: a non-numeric
+        // feature_id would throw out of the test with no named finding.
+        bool fidNumeric = false;
+        const long long fidValue =
+          QString::fromStdString( page["feature_id"].asString() ).toLongLong( &fidNumeric );
+        INFO( "manifest feature_id is not a numeric string: " << page["feature_id"].asString() );
+        REQUIRE( fidNumeric );
         const long long rank =
-          coverage->getFeature( static_cast<QgsFeatureId>( std::stoll(
-                                  page["feature_id"].asString() ) ) )
+          coverage->getFeature( static_cast<QgsFeatureId>( fidValue ) )
             .attribute( "rank" )
             .toLongLong();
         CHECK( rank > previousRank );
@@ -1290,7 +1296,10 @@ TEST_CASE( "engine and agent tool are byte-identical; TaskCenter surface honors 
     REQUIRE( !operatorImage.isNull() );
     CHECK( operatorImage.width() == 841 );  // 297 mm @ 72 dpi
     CHECK( operatorImage.height() == 595 ); // 210 mm @ 72 dpi
-    if ( qEnvironmentVariableIsSet( "SICNU_CP11_THREAD_PARITY" ) )
+    // Value-checked like SICNU_CP11_RENDER above: the opt-in is =1, so a
+    // host exporting SICNU_CP11_THREAD_PARITY=0 (an explicit opt-out) does
+    // not accidentally enable the strict assertions.
+    if ( qgetenv( "SICNU_CP11_THREAD_PARITY" ) == QByteArrayLiteral( "1" ) )
     {
       // Strict host (worker-thread QGIS render parity): bytes AND ink.
       CHECK( operatorSha == engineSha );
@@ -1590,13 +1599,30 @@ TEST_CASE( "vector series source refuses bad definitions with problems",
     CHECK( unknownLayer.isNull() );
     REQUIRE( !problems.empty() );
 
+    // The bad-filter case must actually REACH the filter parse: with an
+    // unresolvable layer the planner refuses before ever looking at the
+    // filter, so the problems list is non-empty for the wrong reason.
     problems.clear();
+    auto *seriesPoints = new QgsVectorLayer(
+      QStringLiteral( "Point?crs=EPSG:4326&field=rank:integer" ),
+      QStringLiteral( "cp11-series-points" ), QStringLiteral( "memory" ) );
+    const QString seriesPointsId = QgsProject::instance()->addMapLayer( seriesPoints )->id();
+    struct SeriesCleanup
+    {
+        QString id;
+        ~SeriesCleanup() { QgsProject::instance()->removeMapLayer( id ); }
+    } seriesCleanup{ seriesPointsId };
     const Json::Value notVector = planSeries(
       frameSpec( "series-vector-y" ),
-      parse( R"({ "type": "vector", "layer": "no-such-layer", "filter": "(((" })" ),
+      parse( R"({ "type": "vector", "layer": "cp11-series-points", "filter": "(((" })" ),
       &problems );
     CHECK( notVector.isNull() );
-    CHECK( !problems.empty() );
+    REQUIRE( !problems.empty() );
+    bool filterRejected = false;
+    for ( const std::string &problem : problems )
+        if ( problem.find( "filter expression rejected" ) != std::string::npos )
+            filterRejected = true;
+    CHECK( filterRejected );
 }
 
 TEST_CASE( "whitespace repair converges (frames excluded from measurement)",

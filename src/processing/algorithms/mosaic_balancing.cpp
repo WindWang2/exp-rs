@@ -345,7 +345,7 @@ bool RadiometricBalancer::balance( const MosaicPlan &plan, OverlapSampler &sampl
 
                 double g = 0, b0 = 0;
                 if ( static_cast<int64_t>( acc.n ) < options.minOverlapPixels || !acc.solve( &g, &b0 ) )
-                    continue; // unusable overlap for this band: leave identity, 0 support
+                    continue; // unusable overlap for this band: identity fit, 0 support (scene-level support gate below decides rejection)
                 // Robust seed: least-median-of-squares survives clustered
                 // contamination (e.g. cloud blocks) that tilts the plain LSQ.
                 lmsSeed( sample, &g, &b0 );

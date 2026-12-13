@@ -169,7 +169,7 @@ struct ConstraintRuntime
     double weight = 1.0;                ///< 0..1000 (soft only)
     int index = 0;                      ///< canonical declaration index
     int rank = 0;                       ///< canonical order position (set by sortCanonical)
-    bool decided = false;               ///< first hard application recorded?
+    bool decided = false;               ///< first successful application recorded?
     bool anchorDecided = false;         ///< anchor_wins decision recorded?
     bool rejected = false;              ///< soft: reverted by a higher-ranked constraint
     bool rejectedDecided = false;       ///< first rejection recorded?
@@ -314,6 +314,26 @@ class Solver
           : 0;
       const auto it = mPageHeights.find( page );
       return it != mPageHeights.end() ? it->second : mPageH;
+    }
+
+    /// Right edge (max x) of the page `item` is declared on.
+    double pageWidthFor( const Json::Value *item ) const
+    {
+      const int page =
+        item && ( *item ).isObject() && ( *item ).isMember( "page" ) &&
+            ( *item )["page"].isInt()
+          ? ( *item )["page"].asInt()
+          : 0;
+      const auto it = mPageWidths.find( page );
+      return it != mPageWidths.end() ? it->second : mPageW;
+    }
+
+    /// True when the whole rect stays on the page declared by `item`.
+    bool rectWithinPage( const Json::Value *item, const Rect &rect ) const
+    {
+      return rect.x >= -kEps && rect.y >= -kEps &&
+             rect.x + rect.w <= pageWidthFor( item ) + kEps &&
+             rect.y + rect.h <= pageBottomFor( item ) + kEps;
     }
 };
 
@@ -850,7 +870,16 @@ Apply Solver::computeTargets( const ConstraintRuntime &c, std::vector<TargetWrit
         target.y = leader.y;
       }
       if ( !sameRect( rect, target ) )
+      {
+        if ( !rectWithinPage( c.items[i], target ) )
+        {
+          if ( failReason )
+            *failReason = "page_overflow: stack would place '" + c.itemIds[i] +
+                          "' outside its page";
+          return Apply::Failed;
+        }
         push( c.items[i], target );
+      }
       previous = target;
     }
     return targets.empty() ? Apply::Satisfied : Apply::Applied;
@@ -973,6 +1002,13 @@ Apply Solver::computeTargets( const ConstraintRuntime &c, std::vector<TargetWrit
     }
     if ( sameRect( follower, result ) )
       return Apply::Satisfied;
+    if ( !rectWithinPage( c.items[1], result ) )
+    {
+      if ( failReason )
+        *failReason = "page_overflow: " + kind + " would place '" + c.itemIds[1] +
+                      "' outside its page";
+      return Apply::Failed;
+    }
     push( c.items[1], result );
     return Apply::Applied;
   }
@@ -1665,6 +1701,11 @@ void Solver::searchCores()
 
 void Solver::applySofts()
 {
+  // A non-converged hard phase has already rolled the document back to its
+  // pre-solve geometry (#864). Soft writes on top of that snapshot would
+  // silently invalidate the rollback while the report still claims it.
+  if ( !mConverged )
+    return;
   // SOFT phase: canonical-order greedy application. A soft application that
   // would break any hard constraint or any higher-ranked (earlier) soft
   // constraint is REVERTED and reported — rank, not luck, decides which
@@ -1757,9 +1798,17 @@ void Solver::applySofts()
         continue;
       }
       anyWritten = true;
-      decide( c, "applied",
-              "applied in canonical order (priority " + std::to_string( c.priority ) + ", weight " +
-                std::to_string( c.weight ) + ")" );
+      // Match the hard-phase ledger contract: the first successful write is
+      // the decision. Multi-pass materialization (notably fit_content whose
+      // min-size clamp changes the wrap width) may write again, but duplicate
+      // entries only consume the bounded ledger without adding evidence.
+      if ( !c.decided )
+      {
+        c.decided = true;
+        decide( c, "applied",
+                "applied in canonical order (priority " + std::to_string( c.priority ) + ", weight " +
+                  std::to_string( c.weight ) + ")" );
+      }
     }
     if ( !anyWritten )
       return; // fixpoint: no soft constraint can move further
@@ -2027,14 +2076,22 @@ CompositionResult resolveCompositionScoped( Json::Value &spec, double marginDefa
 
 Json::Value resolveCompositionPass( Json::Value &spec )
 {
+  std::vector<std::string> conditionErrors;
   if ( spec.isObject() && spec.isMember( "condition_context" ) )
   {
-    std::vector<std::string> conditionErrors;
     sicnu::agent::mapspec::resolveMapSpecConditions( spec, spec["condition_context"],
                                                      &conditionErrors );
   }
   const double marginDefault = tokenNumber( resolveTokenSet( spec ), "spacing.margin_mm", 12.0 );
-  return resolveComposition( spec, marginDefault ).toJson();
+  Json::Value out = resolveComposition( spec, marginDefault ).toJson();
+  if ( !conditionErrors.empty() )
+  {
+    Json::Value errors( Json::arrayValue );
+    for ( const std::string &error : conditionErrors )
+      errors.append( error );
+    out["condition_errors"] = errors;
+  }
+  return out;
 }
 
 Json::Value composeProvenance( const Json::Value &spec )

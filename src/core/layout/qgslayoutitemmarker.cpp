@@ -226,10 +226,7 @@ bool QgsLayoutItemMarker::readPropertiesFromElement( const QDomElement &element,
   }
 
   //picture rotation
-  if ( !qgsDoubleNear( element.attribute( u"arrowRotation"_s, u"0"_s ).toDouble(), 0.0 ) )
-  {
-    mNorthArrowRotation = element.attribute( u"arrowRotation"_s, u"0"_s ).toDouble();
-  }
+  mNorthArrowRotation = element.attribute( u"arrowRotation"_s, u"0"_s ).toDouble();
 
   //rotation map
   mNorthArrowHandler->setNorthMode( static_cast< QgsLayoutNorthArrowHandler::NorthMode >( element.attribute( u"northMode"_s, u"0"_s ).toInt() ) );

@@ -23,6 +23,7 @@
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -131,6 +132,15 @@ TEST_CASE( "lab --report exports json/md/html with runs and no secret leakage",
     // The recorded truth is present...
     REQUIRE( json.contains( QLatin1String( "run-lab-1" ) ) );
     REQUIRE( json.contains( QLatin1String( "rs:spectral_index" ) ) );
+    const QJsonObject document = QJsonDocument::fromJson( json.toUtf8() ).object();
+    const QJsonObject env = document.value( QLatin1String( "environment" ) ).toObject();
+    const QJsonObject envVars = env.value( QLatin1String( "envVariables" ) ).toObject();
+    REQUIRE( envVars.value( QLatin1String( "SICNU_LAB_E2E_TOKEN" ) ).toString()
+             == QLatin1String( "***" ) );
+    const QJsonArray runs = document.value( QLatin1String( "runs" ) ).toArray();
+    REQUIRE( runs.size() == 1 );
+    REQUIRE( runs.at( 0 ).toObject().value( QLatin1String( "parameters" ) )
+               .toObject().value( QLatin1String( "index" ) ).toString() == QLatin1String( "ndvi" ) );
     // ...and the planted secret survives in NONE of the renderings.
     REQUIRE( !json.contains( QLatin1String( "super-secret-classroom-token" ) ) );
     REQUIRE( !markdown.contains( QLatin1String( "super-secret-classroom-token" ) ) );

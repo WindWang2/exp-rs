@@ -528,8 +528,16 @@ TEST_CASE( "Canonical text and digests are numeric-locale invariants",
     // covers C/POSIX everywhere and comma-decimal locales where installed).
     struct LocaleRestorer
     {
-        std::string saved = setlocale( LC_NUMERIC, nullptr );
+        LocaleRestorer()
+        {
+            // A setlocale query may return nullptr; constructing a std::string
+            // from it is undefined behaviour. "C" always exists, so it is the
+            // safe fallback restoration target.
+            const char *current = setlocale( LC_NUMERIC, nullptr );
+            saved = current ? current : "C";
+        }
         ~LocaleRestorer() { setlocale( LC_NUMERIC, saved.c_str() ); }
+        std::string saved;
     } restorer;
 
     const char *locales[] = { "C",    "C.utf8",  "POSIX",       "c",            "posix",

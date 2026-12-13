@@ -684,7 +684,8 @@ bool SensorProfile::fromJson( const QJsonObject &json, SensorProfile *out, QStri
         band.name = b.value( QStringLiteral( "name" ) ).toString();
         band.wavelengthNm = static_cast<float>( b.value( QStringLiteral( "wavelengthNm" ) ).toDouble() );
         band.fwhmNm = static_cast<float>( b.value( QStringLiteral( "fwhmNm" ) ).toDouble() );
-        if ( band.name.isEmpty() || !( band.wavelengthNm > 0.0f ) || !( band.fwhmNm > 0.0f ) )
+        if ( band.name.isEmpty() || !( band.wavelengthNm > 0.0f ) || !std::isfinite( band.wavelengthNm )
+             || !( band.fwhmNm > 0.0f ) || !std::isfinite( band.fwhmNm ) )
         {
             if ( errorMessage )
                 *errorMessage = QStringLiteral( "Sensor profile '%1' has an invalid band '%2'" )

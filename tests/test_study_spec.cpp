@@ -232,7 +232,7 @@ TEST_CASE( "ParameterStudySpec validation refusals are typed", "[study][spec]" )
     SECTION( "seeds beyond JSON number fidelity are refused" )
     {
         auto spec = validSpec();
-        spec.budget.seed = ( Q_UINT64_C( 1 ) << 53 ); // 2^53 — would not roundtrip
+        spec.budget.seed = ( Q_UINT64_C( 1 ) << 53 ) + 1; // first integer not exactly representable as a JSON double
         REQUIRE( hasCode( spec.validate(), QStringLiteral( "study.spec_invalid_budget" ) ) );
     }
 }

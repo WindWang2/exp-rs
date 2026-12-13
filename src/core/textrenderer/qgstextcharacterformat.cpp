@@ -100,7 +100,7 @@ void QgsTextCharacterFormat::overrideWith( const QgsTextCharacterFormat &other )
     mFontWeight = other.mFontWeight;
   if ( mStyleName.isEmpty() && !other.mStyleName.isEmpty() )
     mStyleName = other.mStyleName;
-  if ( mHasVerticalAlignSet && other.hasVerticalAlignmentSet() )
+  if ( !mHasVerticalAlignSet && other.hasVerticalAlignmentSet() )
   {
     mVerticalAlign = other.mVerticalAlign;
     mHasVerticalAlignSet = true;
@@ -211,7 +211,12 @@ void QgsTextCharacterFormat::updateFontForFormat( QFont &font, const QgsRenderCo
     font.setPixelSize( scaleFactor * context.convertToPainterUnits( mFontPointSize, Qgis::RenderUnit::Points ) );
 
   if ( mFontPercentageSize != -1 )
-    font.setPixelSize( font.pixelSize() * mFontPercentageSize );
+  {
+    if ( font.pixelSize() > 0 )
+      font.setPixelSize( font.pixelSize() * mFontPercentageSize );
+    else if ( font.pointSizeF() > 0 )
+      font.setPointSizeF( font.pointSizeF() * mFontPercentageSize );
+  }
 
   if ( mItalic != QgsTextCharacterFormat::BooleanValue::NotSet )
     font.setItalic( mItalic == QgsTextCharacterFormat::BooleanValue::SetTrue );

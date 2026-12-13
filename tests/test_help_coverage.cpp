@@ -276,16 +276,31 @@ TEST_CASE( "Help content carries no machine paths or credential-shaped text", "[
 {
     composed();
     for ( const HelpDescriptor *d : globalHelpRegistry().all() ) {
-        QStringList texts{ d->id, d->title, d->summary, d->category };
-        texts << d->keywords << d->relatedIds << d->docRefs;
+        QStringList texts{ d->id, d->title, d->summary, d->category, d->supersededBy };
+        texts << d->keywords << d->relatedIds << d->diagnosticIds << d->docRefs;
+        if ( d->command.has_value() ) {
+            texts << d->command->purpose << d->command->suggestedNextAction;
+            texts << d->command->prerequisites;
+        }
+        if ( d->parameter.has_value() ) {
+            texts << d->parameter->unit << d->parameter->meaning << d->parameter->recommended;
+            texts << d->parameter->tradeOff << d->parameter->performanceNote;
+            texts << d->parameter->warnings << d->parameter->dependsOn;
+        }
+        if ( d->guidance.has_value() ) {
+            texts << d->guidance->headline << d->guidance->body << d->guidance->helpTopicId;
+            texts << d->guidance->actionCommandIds;
+        }
         if ( d->diagnostic.has_value() ) {
+            texts << d->diagnostic->originFamily << d->diagnostic->originCode;
             texts << d->diagnostic->whatHappened << d->diagnostic->whyItMatters;
             texts << d->diagnostic->remediation << d->diagnostic->technicalNote;
         }
         if ( d->algorithm.has_value() ) {
+            texts << d->algorithm->whatItDoes << d->algorithm->whenToUse << d->algorithm->unitsDomain;
             texts << d->algorithm->inputs << d->algorithm->outputs;
             texts << d->algorithm->assumptions << d->algorithm->limitations;
-            texts << d->algorithm->failureModes;
+            texts << d->algorithm->failureModes << d->algorithm->keyParameters << d->algorithm->relatedTools;
         }
         for ( const QString &text : texts ) {
             INFO( "descriptor: " << d->id.toStdString() );

@@ -294,7 +294,6 @@ class GUI_EXPORT QgsRangeSlider : public QWidget
     bool updateHoverControl( const QPoint &pos );
     bool newHoverControl( const QPoint &pos );
     QRect selectedRangeRect();
-    void drawFocusRect();
 
     int mLowerValue = 0;
     int mUpperValue = 0;

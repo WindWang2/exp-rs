@@ -32,7 +32,9 @@ bool fitsInt64( double value )
 /// ceil division with overflow-refusing count product.
 std::int64_t chunkCount( std::int64_t size, std::int64_t chunk )
 {
-  return ( size + chunk - 1 ) / chunk;
+  if ( size < 0 || chunk <= 0 )
+    throw GeoError( ErrorCode::InvalidArgument, "chunk dimensions must satisfy size >= 0 and chunk > 0" );
+  return size / chunk + ( size % chunk != 0 ? 1 : 0 );
 }
 
 std::uint64_t multiplyCounts( const std::vector<CubeChunkDim> &dims )
@@ -270,7 +272,7 @@ CubeChunkPlan CubeChunkPlan::forVirtualCube( const VirtualCube &cube, const Cube
   }
   plan.mInstants = instants;
   plan.mAssetIdByTime = assetIdByTime;
-  plan.mTimeSliced = !slice.timeStartUtc.empty() || !slice.timeEndUtc.empty();
+  plan.mTimeSliced = instants.size() != cube.assets().size();
   plan.mSpatialSliced = slice.hasSpatialSlice;
   plan.mBandSliced = !slice.bandRoles.empty() || !slice.bandIndices.empty();
   // #2117: keep the slice's full-grid origin — chunk extents are mapped back
@@ -589,8 +591,11 @@ std::vector<CubeChunkRequest> CubeChunkPlan::materializeChunks( std::uint64_t be
     double cells = 1.0;
     for ( const std::int64_t size : dimSizes )
       cells *= static_cast<double>( size );
+    const double estimated = cells * mBytesPerCell;
     request.estimatedBytes = mBytesPerCell > 0.0
-                               ? static_cast<std::uint64_t>( cells * mBytesPerCell )
+                               ? ( estimated >= static_cast<double>( std::numeric_limits<std::uint64_t>::max() )
+                                     ? std::numeric_limits<std::uint64_t>::max()
+                                     : static_cast<std::uint64_t>( estimated ) )
                                : 0;
     chunks.push_back( std::move( request ) );
   }

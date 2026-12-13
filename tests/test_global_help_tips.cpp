@@ -69,10 +69,11 @@ TEST_CASE( "HelpCatalog: second-round entries resolve", "[help]" )
 TEST_CASE( "HelpCatalog: unknown toolId falls back to title", "[help]" )
 {
   // An unknown id should not crash; htmlForTool falls back to the provided title.
-  REQUIRE( false == SicnuDialogHelp::htmlForTool(
-                       QStringLiteral( "definitely_not_a_real_toolid" ),
-                       QStringLiteral( "Fallback" ) )
-                     .isEmpty() );
+  const QString html = SicnuDialogHelp::htmlForTool(
+    QStringLiteral( "definitely_not_a_real_toolid" ),
+    QStringLiteral( "Fallback" ) );
+  REQUIRE_FALSE( html.isEmpty() );
+  REQUIRE( html.contains( QStringLiteral( "Fallback" ) ) );
 }
 
 // ---------------------------------------------------------------------------

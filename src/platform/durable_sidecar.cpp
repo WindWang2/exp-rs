@@ -211,13 +211,18 @@ ReadOutcome readWholeFile( const std::string &path, std::size_t maxBytes, std::s
   // the status query itself fails (denied traversal, broken chain), so
   // testing !exists alone would swallow the error and report Missing —
   // fail-open ("fresh state") for an existing-but-unstatable sidecar.
-  static_cast< void >( std::filesystem::exists( fsPath, ec ) );
+  // The result is REUSED for the existence test: the historical second
+  // exists() call used the throwing overload — a stat failure surfacing
+  // between the two queries (or a race on a volatile path) threw
+  // filesystem_error straight out of the read authority whose contract is
+  // "failure is always typed".
+  const bool present = std::filesystem::exists( fsPath, ec );
   if ( ec )
   {
     error = "stat failed: " + ec.message();
     return ReadOutcome::Unreadable;
   }
-  if ( !std::filesystem::exists( fsPath ) )
+  if ( !present )
     return ReadOutcome::Missing;
 
   std::string statError;

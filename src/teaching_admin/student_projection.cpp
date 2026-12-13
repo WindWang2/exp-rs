@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <functional>
 
 namespace sicnu::teaching_admin {
 
@@ -96,10 +97,37 @@ ValidationResult assertNoAnswerLeak( const QJsonObject &studentView, const QJson
     const QString blob =
       QString::fromUtf8( QJsonDocument( studentView ).toJson( QJsonDocument::Compact ) );
 
-    // Teacher-only keys must not exist anywhere in the view.
+    // Teacher-only keys must not exist anywhere in the view. A top-level
+    // contains() is not the boundary: a forbidden key nested inside a retained
+    // object is just as visible to the student.
+    const std::function<bool( const QJsonValue &, const QString & )> hasKeyRecursive =
+        [&]( const QJsonValue &value, const QString &key ) -> bool {
+        if ( value.isObject() )
+        {
+            const QJsonObject object = value.toObject();
+            if ( object.contains( key ) )
+                return true;
+            for ( auto it = object.begin(); it != object.end(); ++it )
+            {
+                if ( hasKeyRecursive( it.value(), key ) )
+                    return true;
+            }
+            return false;
+        }
+        if ( value.isArray() )
+        {
+            const QJsonArray array = value.toArray();
+            for ( const QJsonValue &entry : array )
+            {
+                if ( hasKeyRecursive( entry, key ) )
+                    return true;
+            }
+        }
+        return false;
+    };
     for ( const char *forbidden : { "grading_ref", "expected_results" } )
     {
-        if ( studentView.contains( QString::fromLatin1( forbidden ) ) )
+        if ( hasKeyRecursive( studentView, QString::fromLatin1( forbidden ) ) )
             r.addError( QStringLiteral( "teacher_only_field" ), QString::fromLatin1( forbidden ),
                         QStringLiteral( "teacher-only field must not appear in the student view" ) );
     }

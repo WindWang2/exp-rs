@@ -10,6 +10,8 @@
 #include <QFile>
 #include <QString>
 
+#include <cmath>
+
 namespace sicnu::operators::otb {
 
 namespace {
@@ -31,7 +33,8 @@ Json::Value OtbSvmClassificationOperator::schema() const {
     props["stats"]["required"] = false;
     props["kernel"] = makeEnumParam("kernel", "SVM kernel type", s_kernels, "linear");
     props["C"] = makeNumberParam("C", "SVM cost parameter C", 1.0);
-    setRange(props["C"], 0.0, 1e12);
+    props["C"]["exclusiveMinimum"] = 0.0;
+    props["C"]["maximum"] = 1e12;
     props["output"] = makeOutputParam("output", "Output model file path (.txt or .xml)", "txt");
 
     Json::Value outputs(Json::objectValue);
@@ -83,6 +86,10 @@ QStringList OtbSvmClassificationOperator::buildOtbArgs(const Json::Value& params
                               "Training vector not found: " + vectorPath);
     }
     const double C = getDouble(params, "C", 1.0);
+    if (!std::isfinite(C) || C <= 0.0 || C > 1e12) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "Parameter 'C' must be finite and within (0, 1e12]");
+    }
     const std::string outputPath = requireString(params, "output");
 
     QStringList args;
@@ -101,7 +108,7 @@ QStringList OtbSvmClassificationOperator::buildOtbArgs(const Json::Value& params
 
     args << "-classifier" << QStringLiteral("libsvm");
     args << "-classifier.libsvm.k" << QString::fromStdString(kernel);
-    args << "-classifier.libsvm.c" << QString::number(C, 'f', 4);
+    args << "-classifier.libsvm.c" << QString::number(C, 'g', 12);
     args << "-io.out" << QString::fromStdString(outputPath);
 
     return args;

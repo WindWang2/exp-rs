@@ -5,11 +5,15 @@
 #include "exprs/plugin_capabilities.h"
 #include "exprs/plugin_diagnostics.h"
 #include "exprs/plugin_quotas.h"
+#include "exprs/path_policy.h"
 
 #include <json/json.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <string>
+#include <vector>
 
 using namespace exprs;
 
@@ -20,6 +24,71 @@ namespace {
 std::string anchorPath( const char *leaf )
 {
     return ( std::filesystem::temp_directory_path() / leaf ).generic_string();
+}
+
+void writeEnvironment( const char *name, const char *value )
+{
+#ifdef _WIN32
+    if ( value )
+        ::_putenv_s( name, value );
+    else
+    {
+        // MSVC documents FOO= through _putenv as the removal form.
+        const std::string removal = std::string( name ) + "=";
+        ::_putenv( removal.c_str() );
+    }
+#else
+    if ( value )
+        ::setenv( name, value, 1 );
+    else
+        ::unsetenv( name );
+#endif
+}
+
+/// Restores one process environment variable even when a REQUIRE aborts the
+/// test body. fromEnvironment() is process-global input; leaking a dirty
+/// value would poison every following case in this binary.
+class ScopedEnvVar
+{
+public:
+    explicit ScopedEnvVar( const char *name )
+        : mName( name )
+    {
+        if ( const char *current = std::getenv( name ) )
+        {
+            mHadValue = true;
+            mOldValue = current;
+        }
+    }
+    ~ScopedEnvVar()
+    {
+        writeEnvironment( mName.c_str(), mHadValue ? mOldValue.c_str() : nullptr );
+    }
+
+    ScopedEnvVar( const ScopedEnvVar & ) = delete;
+    ScopedEnvVar &operator=( const ScopedEnvVar & ) = delete;
+
+    void set( const char *value ) { writeEnvironment( mName.c_str(), value ); }
+
+private:
+    std::string mName;
+    bool mHadValue = false;
+    std::string mOldValue;
+};
+
+PluginQuota quotaWithEnvironment( const char *name, const char *value )
+{
+    ScopedEnvVar guard( name );
+    guard.set( value );
+    return PluginQuota::fromEnvironment();
+}
+
+bool hasParentTraversalComponent( const std::string &path )
+{
+    for ( const std::filesystem::path &component : std::filesystem::path( path ) )
+        if ( component == ".." )
+            return true;
+    return false;
 }
 } // namespace
 
@@ -46,14 +115,40 @@ TEST_CASE( "path placeholders expand to canonical roots", "[plugin][capabilities
     fs["write"].append( "${temp}/out" );
     Json::Value access( Json::objectValue );
     access["filesystem"] = fs;
-    const auto result =
-        parsePluginAccess( access, anchorPath( "cap-p/my-plugin" ), anchorPath( "cap-ws" ), anchorPath( "cap-t" ) );
+    const std::string pluginRoot = anchorPath( "cap-p/my-plugin" );
+    const std::string workspaceRoot = anchorPath( "cap-ws" );
+    const std::string tempRoot = anchorPath( "cap-t" );
+    const auto result = parsePluginAccess( access, pluginRoot, workspaceRoot, tempRoot );
     REQUIRE( result.ok() );
-    REQUIRE( result.capabilities.fsReadRoots.size() == 2 );
-    // Canonical form is lower-cased drive, forward slashes on Windows.
+
+    const std::vector<std::string> expectedReadRoots{
+        PathPolicy::canonical( workspaceRoot + "/inputs" ),
+        PathPolicy::canonical( pluginRoot + "/data" ),
+    };
+    const std::vector<std::string> expectedWriteRoots{
+        PathPolicy::canonical( tempRoot + "/out" ),
+    };
+    REQUIRE( expectedReadRoots.size() == 2 );
+    REQUIRE( expectedWriteRoots.size() == 1 );
+    for ( const std::string &root : expectedReadRoots )
+        REQUIRE_FALSE( root.empty() );
+    for ( const std::string &root : expectedWriteRoots )
+        REQUIRE_FALSE( root.empty() );
+
+    // Exact placement, not a substring either/or: swapping ${workspace} and
+    // ${plugin} must change the ordered root list and fail this assertion.
+    REQUIRE( result.capabilities.fsReadRoots == expectedReadRoots );
+    REQUIRE( result.capabilities.fsWriteRoots == expectedWriteRoots );
     for ( const std::string &root : result.capabilities.fsReadRoots )
-        REQUIRE( ( root.find( "ws" ) != std::string::npos || root.find( "plugin" ) != std::string::npos ) );
-    REQUIRE( result.capabilities.fsWriteRoots.size() == 1 );
+    {
+        REQUIRE( PathPolicy::isAbsolute( root ) );
+        REQUIRE_FALSE( hasParentTraversalComponent( root ) );
+    }
+    for ( const std::string &root : result.capabilities.fsWriteRoots )
+    {
+        REQUIRE( PathPolicy::isAbsolute( root ) );
+        REQUIRE_FALSE( hasParentTraversalComponent( root ) );
+    }
 }
 
 TEST_CASE( "${workspace} without a configured workspace fails closed", "[plugin][capabilities]" )
@@ -241,13 +336,70 @@ TEST_CASE( "quota junk values produce warnings, not refusals", "[plugin][quotas]
 
 TEST_CASE( "quota environment defaults parse", "[plugin][quotas]" )
 {
-    // fromEnvironment must never exceed sane bounds even with junk env.
+    // Valid overrides must be observed first; otherwise an implementation
+    // that ignored the environment entirely would pass every junk fallback
+    // assertion below vacuously.
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_CONCURRENCY", "7" ).maxRequestConcurrency == 7 );
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_DEADLINE_MS", "5000" ).requestDeadlineMs == 5000 );
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_RESPONSE_BYTES", "2048" ).maxResponseBytes == 2048 );
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_REQUEST_BYTES", "2048" ).maxRequestBytes == 2048 );
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_MEMORY_BYTES", "4096" ).workerMemoryBytes == 4096 );
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_CPU_PERCENT", "37" ).workerCpuRatePercent == 37 );
+    REQUIRE( quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_CHILD_PROCESSES", "3" ).maxChildProcesses == 3 );
+
+    // Dirty values are loud fallbacks to the compiled-in safe defaults. The
+    // zero row is included only for variables whose contract disallows zero;
+    // memory/cpu/child-process quotas deliberately use zero as a legal
+    // "uncapped/platform default" value.
+    const PluginQuota defaults;
+    for ( const char *dirty : { "abc", "-1", "0", "65" } )
+    {
+        const PluginQuota quota = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_CONCURRENCY", dirty );
+        REQUIRE( quota.maxRequestConcurrency == defaults.maxRequestConcurrency );
+    }
+    for ( const char *dirty : { "abc", "-1", "0", "86400001" } )
+    {
+        const PluginQuota quota = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_DEADLINE_MS", dirty );
+        REQUIRE( quota.requestDeadlineMs == defaults.requestDeadlineMs );
+    }
+    for ( const char *dirty : { "abc", "-1", "0", "68719476737" } ) // 64 GiB + 1
+    {
+        const PluginQuota response = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_RESPONSE_BYTES", dirty );
+        REQUIRE( response.maxResponseBytes == defaults.maxResponseBytes );
+        const PluginQuota request = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_REQUEST_BYTES", dirty );
+        REQUIRE( request.maxRequestBytes == defaults.maxRequestBytes );
+    }
+    for ( const char *dirty : { "abc", "-1", "4611686018427387905" } ) // (1 << 62) + 1
+    {
+        const PluginQuota quota = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_MEMORY_BYTES", dirty );
+        REQUIRE( quota.workerMemoryBytes == defaults.workerMemoryBytes );
+    }
+    for ( const char *dirty : { "abc", "-1", "101" } )
+    {
+        const PluginQuota quota = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_CPU_PERCENT", dirty );
+        REQUIRE( quota.workerCpuRatePercent == defaults.workerCpuRatePercent );
+    }
+    for ( const char *dirty : { "abc", "-1", "257" } )
+    {
+        const PluginQuota quota = quotaWithEnvironment( "SICNU_PLUGIN_QUOTA_CHILD_PROCESSES", dirty );
+        REQUIRE( quota.maxChildProcesses == defaults.maxChildProcesses );
+    }
+
+    // Even after the dirty sweep, the live environment is restored and a
+    // fresh parse remains inside the documented envelope.
     const PluginQuota quota = PluginQuota::fromEnvironment();
-    REQUIRE( quota.maxRequestConcurrency > 0 );
-    REQUIRE( quota.requestDeadlineMs > 0 );
-    REQUIRE( quota.maxResponseBytes > 0 );
+    REQUIRE( quota.maxRequestConcurrency >= 1 );
+    REQUIRE( quota.maxRequestConcurrency <= 64 );
+    REQUIRE( quota.requestDeadlineMs >= 1000 );
+    REQUIRE( quota.maxResponseBytes >= 1024 );
+    REQUIRE( quota.maxResponseBytes <= 1024L * 1024L * 1024L );
+    REQUIRE( quota.maxRequestBytes >= 1024 );
+    REQUIRE( quota.maxRequestBytes <= 1024L * 1024L * 1024L );
+    REQUIRE( quota.workerMemoryBytes >= 0 );
     REQUIRE( quota.workerCpuRatePercent >= 0 );
     REQUIRE( quota.workerCpuRatePercent <= 100 );
+    REQUIRE( quota.maxChildProcesses >= 0 );
+    REQUIRE( quota.maxChildProcesses <= 256 );
 }
 
 TEST_CASE( "protocol 1.2 request-bytes quota parses, clamps and round-trips",
@@ -285,6 +437,7 @@ TEST_CASE( "protocol 1.2 request-bytes quota parses, clamps and round-trips",
     std::vector<std::string> warned;
     refused.parseManifest( junk, warned );
     REQUIRE( warned.size() == 1 );
+    REQUIRE( refused.maxRequestBytes == 32L * 1024L * 1024L );
 }
 
 TEST_CASE( "capability enforcement matrix is present and honest", "[plugin][capabilities][p12]" )

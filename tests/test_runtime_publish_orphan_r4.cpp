@@ -25,6 +25,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <future>
 #include <thread>
@@ -65,7 +66,7 @@ void publishNew( ProductPublishGuard &guard, Fixture &fixture, const QByteArray 
     Json::Value document;
     Json::CharReaderBuilder builder;
     std::string parseErrors;
-    Json::CharReader *reader = builder.newCharReader();
+    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
     REQUIRE( reader->parse( provText.data(), provText.data() + provText.size(), &document,
                             &parseErrors ) );
     std::string sidecarError;
@@ -254,7 +255,7 @@ TEST_CASE( "Window-B adoption restores the last PUBLISHED pair and the next publ
     Json::CharReaderBuilder builder;
     std::string errors;
     {
-        Json::CharReader *reader( builder.newCharReader() );
+        const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
         REQUIRE( reader->parse( sidecar.data(), sidecar.data() + sidecar.size(), &document,
                                 &errors ) );
     }

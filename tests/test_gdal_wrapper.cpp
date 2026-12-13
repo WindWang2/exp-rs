@@ -265,12 +265,16 @@ TEST_CASE("GdalDatasetWrapper reads band no-data value", "[gdal][wrapper]")
 TEST_CASE("GdalDatasetWrapper reads single pixel value", "[gdal][wrapper]")
 {
     GdalDatasetWrapper ds;
-    ds.open(testPhrPath());
+    REQUIRE(ds.open(testPhrPath()));
 
-    float val = 0.0f;
-    bool ok = ds.readPixel(1, 0, 0, &val); // band 1, x=0, y=0
-    REQUIRE(ok);
-    // Just verify the API works; value depends on actual raster content
+    // phrXsPath() writes row * 256 + column, so a nonzero off-diagonal pixel
+    // catches x/y transposition instead of merely proving that RasterIO
+    // returned success.
+    float val = -1.0f;
+    REQUIRE(ds.readPixel(1, 3, 2, &val)); // band 1, x=3, y=2
+    REQUIRE_THAT(val, Catch::Matchers::WithinAbs(515.0, 1e-4));
+    REQUIRE(ds.readPixel(1, 2, 3, &val));
+    REQUIRE_THAT(val, Catch::Matchers::WithinAbs(770.0, 1e-4));
 }
 
 // --- RAII / move semantics ---

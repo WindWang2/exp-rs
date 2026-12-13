@@ -451,7 +451,6 @@ bool QgsMeshEditForceByLine::buildForcedElements()
             else
               break;
 
-            leftFace = intersectionFaceIndex;
           }
 
           mCurrentPointPosition = intersectionPoint;

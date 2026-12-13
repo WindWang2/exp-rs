@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <vector>
 
 #ifdef _WIN32
@@ -45,6 +46,8 @@ size_t peakRssKb()
 
 double medianOf( std::vector<double> &v )
 {
+    if ( v.empty() )
+        return std::numeric_limits<double>::quiet_NaN();
     for ( size_t i = 1; i < v.size(); ++i )
         for ( size_t j = i; j > 0 && v[j - 1] > v[j]; --j )
             std::swap( v[j - 1], v[j] );

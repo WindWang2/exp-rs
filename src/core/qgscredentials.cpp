@@ -42,7 +42,12 @@ QgsCredentials *QgsCredentials::instance()
   if ( sInstance )
     return sInstance;
 
-  return new QgsCredentialsNone();
+  // the fallback used to be a fresh `new QgsCredentialsNone()` on EVERY call,
+  // leaking one object per access; a function-local static is initialized
+  // once (thread-safe since C++11) and deliberately never destroyed, because
+  // credentials are handed out for the remaining process lifetime
+  static QgsCredentialsNone *sFallbackInstance = new QgsCredentialsNone();
+  return sFallbackInstance;
 }
 
 bool QgsCredentials::get( const QString &realm, QString &username, QString &password, const QString &message, bool requestCredentials )

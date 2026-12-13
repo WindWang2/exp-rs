@@ -1,21 +1,8 @@
 // rs_hierarchy_class_consolidator.cpp — OBIA Multi-scale class consistency consolidation.
 #include "rs_hierarchy_class_consolidator.h"
+#include "rs_majority_vote.h"
 
-template <typename T>
-static int selectWinningClass( const QMap<int, T> &votes )
-{
-  int winningClass = -1;
-  T maxVotes = static_cast<T>( -1 );
-  for ( auto it = votes.constBegin(); it != votes.constEnd(); ++it )
-  {
-    if ( it.value() > maxVotes )
-    {
-      maxVotes = it.value();
-      winningClass = it.key();
-    }
-  }
-  return winningClass;
-}
+#include <QHash>
 
 QMap<int, QMap<quint32, int>> RsHierarchyClassConsolidator::consolidate(
   const RsObjectHierarchy &hierarchy,
@@ -42,7 +29,7 @@ QMap<int, QMap<quint32, int>> RsHierarchyClassConsolidator::consolidate(
         if ( children.isEmpty() )
           continue;
 
-        QMap<int, int> classVotes;
+        QHash<int, int> classVotes;
         for ( quint32 childId : children )
         {
           if ( result[lvl].contains( childId ) )
@@ -52,10 +39,13 @@ QMap<int, QMap<quint32, int>> RsHierarchyClassConsolidator::consolidate(
           }
         }
 
-        int winningClass = selectWinningClass( classVotes );
-        if ( winningClass != -1 )
+        // ADR 0060: the tie-break kernel has a single implementation.
+        // majorityKeyWithTieBreak applies the same rule the local kernel
+        // did (most votes, ties → smaller id); the empty-votes case is
+        // guarded explicitly because the shared kernel yields 0 there.
+        if ( !classVotes.isEmpty() )
         {
-          result[coarseLvl][coarseId] = winningClass;
+          result[coarseLvl][coarseId] = majorityKeyWithTieBreak( classVotes );
         }
       }
     }
@@ -98,21 +88,23 @@ QMap<int, QMap<quint32, int>> RsHierarchyClassConsolidator::consolidate(
         if ( children.isEmpty() )
           continue;
 
-        QMap<int, double> classWeights;
+        // Pixel-count weights are integral (RsSegmentMap::pixelCount is int),
+        // so the shared kernel applies unchanged: the double accumulation
+        // only ever held integer-valued doubles, and a parent object's total
+        // pixel count already lives inside the system's int invariant.
+        QHash<int, int> classWeights;
         for ( quint32 childId : children )
         {
           if ( result[lvl].contains( childId ) )
           {
             int cId = result[lvl][childId];
-            double weight = static_cast<double>( fineMap.pixelCount( childId ) );
-            classWeights[cId] += weight;
+            classWeights[cId] += fineMap.pixelCount( childId );
           }
         }
 
-        int winningClass = selectWinningClass( classWeights );
-        if ( winningClass != -1 )
+        if ( !classWeights.isEmpty() )
         {
-          result[coarseLvl][coarseId] = winningClass;
+          result[coarseLvl][coarseId] = majorityKeyWithTieBreak( classWeights );
         }
       }
     }

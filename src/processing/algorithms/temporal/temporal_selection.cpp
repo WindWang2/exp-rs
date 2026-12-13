@@ -526,11 +526,18 @@ CandidateFit runCandidate( const std::vector<float> &y,
   const SeasonalTrendBreaksResult res = fitSeasonalTrendBreaks(
       y, tDays, harmonics, maxBreaks, options.minSegment, options.minImprovement,
       options.robust );
-  fit.fittable = std::isfinite( res.rmse ) && res.validCount >= 2 + 2 * harmonics;
+  int fittedValidCount = 0;
+  for ( const float fittedValue : res.fitted )
+    if ( std::isfinite( fittedValue ) )
+      ++fittedValidCount;
+  fit.fittable = std::isfinite( res.rmse ) && fittedValidCount >= 2 + 2 * harmonics;
   if ( fit.fittable )
   {
-    fit.rss = res.rmse * res.rmse * static_cast<double>( res.validCount );
-    fit.validCount = res.validCount;
+    // res.rmse is normalized over fittedValidCount, not res.validCount:
+    // unfittable segments leave NaN holes. Using the larger input count here
+    // would treat those holes as zero-residual samples and bias AICc/BIC.
+    fit.rss = res.rmse * res.rmse * static_cast<double>( fittedValidCount );
+    fit.validCount = fittedValidCount;
     fit.segments = static_cast<int>( res.segments.size() );
     for ( const auto &seg : res.segments )
     {
@@ -677,7 +684,7 @@ ModelSelectionResult selectSeasonalTrendModel(
         score.paramCount =
           fit.segments * ( 2 + 2 * k ) + std::max( 0, fit.segments - 1 ) + 1;
         score.score =
-          score.fittable ? scoreFromRss( fit.rss, validTotal, score.paramCount,
+          score.fittable ? scoreFromRss( fit.rss, fit.validCount, score.paramCount,
                                          opts.penalty )
                          : kNanD;
         // Only NaN disqualifies: a perfect fit legitimately scores -inf

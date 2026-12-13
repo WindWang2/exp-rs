@@ -295,7 +295,7 @@ bool QgsTiledSceneLayerRenderer::renderTiles( QgsTiledSceneRenderContext &contex
         break;
 
       case PrimitiveType::Triangle:
-        if ( needsTextures )
+        if ( needsTextures && data.textureId.first >= 0 )
         {
           context.setTextureImage( mTextures.value( data.textureId ) );
           context.setTextureCoordinates( data.textureCoords[0], data.textureCoords[1], data.textureCoords[2], data.textureCoords[3], data.textureCoords[4], data.textureCoords[5] );
@@ -661,7 +661,14 @@ void QgsTiledSceneLayerRenderer::renderTrianglePrimitive(
           QgsGltfUtils::extractTextureCoordinates( model, texIt->second, texturePointX, texturePointY );
         }
 
-        textureId = qMakePair( mCurrentModelId, pbr.baseColorTexture.index );
+        if ( texturePointX.size() == x.size() && texturePointY.size() == x.size() )
+        {
+          textureId = qMakePair( mCurrentModelId, pbr.baseColorTexture.index );
+        }
+        else
+        {
+          textureImage = QImage();
+        }
       }
     }
     else if ( qgsDoubleNear( pbr.baseColorFactor[3], 0 ) )

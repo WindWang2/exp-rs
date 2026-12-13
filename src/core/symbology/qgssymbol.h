@@ -699,7 +699,7 @@ class CORE_EXPORT QgsSymbol
      * Sets \a flags for the symbol.
      *
      * \see flags()
-     * \since QGIS 3.320
+     * \since QGIS 3.20
      */
     void setFlags( Qgis::SymbolFlags flags ) { mSymbolFlags = flags; }
 

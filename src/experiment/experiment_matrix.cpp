@@ -30,6 +30,12 @@ Diagnostic matrixError( const QString &code, const QString &message )
     return Diagnostic{ code, message, DiagnosticSeverity::Error };
 }
 
+bool isCorruptRunRead( const QVector<Diagnostic> &diagnostics )
+{
+    return !diagnostics.isEmpty() &&
+           diagnostics.constFirst().code == QLatin1String( "experiment.run_corrupt" );
+}
+
 QString roleKeyFor( AxisRole role )
 {
     switch ( role )
@@ -453,6 +459,10 @@ Result<MatrixAggregate> MatrixAggregator::aggregate(
         bool anyFailed = false;
         // metric name → collected values
         QHash<QString, QVector<double>> samples;
+        // Read each ledger edge once: the first pass needs terminal evidence
+        // and metrics, the status pass below needs the lifecycle state. Keeping
+        // one authoritative read avoids both double I/O and drift between passes.
+        QHash<QString, RunStatus> runStatuses;
 
         for ( const QString &runId : cellAggregate.runIds )
         {
@@ -461,14 +471,11 @@ Result<MatrixAggregate> MatrixAggregator::aggregate(
             {
                 // A corrupt row is evidence the ledger vouches for — refusing
                 // beats aggregating over a silently missing run (#1333 item 11).
-                const auto &diagnostics = run.diagnostics();
-                const bool corrupt = !diagnostics.isEmpty() &&
-                                     diagnostics.constFirst().code ==
-                                         QLatin1String( "experiment.run_corrupt" );
-                if ( corrupt )
-                    return Result<MatrixAggregate>::failure( diagnostics );
+                if ( isCorruptRunRead( run.diagnostics() ) )
+                    return Result<MatrixAggregate>::failure( run.diagnostics() );
                 continue; // dangling ledger edge: counted as neither recorded nor failed
             }
+            runStatuses.insert( runId, run->status() );
             if ( run->status() == RunStatus::Completed )
             {
                 anyRecorded = true;
@@ -513,21 +520,13 @@ Result<MatrixAggregate> MatrixAggregator::aggregate(
         bool anyInFlight = false;
         for ( const QString &runId : cellAggregate.runIds )
         {
-            const auto run = m_store->runRecordById( runId );
-            if ( !run )
-            {
-                const auto &diagnostics = run.diagnostics();
-                const bool corrupt = !diagnostics.isEmpty() &&
-                                     diagnostics.constFirst().code ==
-                                         QLatin1String( "experiment.run_corrupt" );
-                if ( corrupt )
-                    return Result<MatrixAggregate>::failure( diagnostics );
-                continue;
-            }
-            if ( run->status() == RunStatus::Created ||
-                 run->status() == RunStatus::Running ||
-                 run->status() == RunStatus::Interrupted ||
-                 run->status() == RunStatus::Cancelling )
+            const auto statusIt = runStatuses.constFind( runId );
+            if ( statusIt == runStatuses.constEnd() )
+                continue; // absent/dangling edge; corrupt rows were refused above
+            if ( statusIt.value() == RunStatus::Created ||
+                 statusIt.value() == RunStatus::Running ||
+                 statusIt.value() == RunStatus::Interrupted ||
+                 statusIt.value() == RunStatus::Cancelling )
                 anyInFlight = true;
         }
         cellAggregate.status =

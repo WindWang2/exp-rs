@@ -173,7 +173,8 @@ void fetchCheckedLayers( const QgsLayerTreeNode *node, QList<QgsMapLayer *> &lay
     {
       if ( QgsGroupLayer *groupLayer = group->groupLayer() )
       {
-        layers << groupLayer;
+        if ( group->isVisible() )
+          layers << groupLayer;
         continue;
       }
     }

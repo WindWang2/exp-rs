@@ -139,7 +139,7 @@ double QgsLayoutGuide::layoutPosition() const
 
 void QgsLayoutGuide::setLayoutPosition( double position )
 {
-  if ( !mLayout )
+  if ( !mLayout || !mPage )
     return;
 
   double p = 0;
@@ -403,8 +403,14 @@ void QgsLayoutGuideCollection::addGuide( QgsLayoutGuide *guide )
   if ( !mBlockUndoCommands )
     mLayout->undoStack()->endCommand();
 
-  QModelIndex index = createIndex( mGuides.length() - 1, 0 );
-  connect( guide, &QgsLayoutGuide::positionChanged, this, [this, index] { emit dataChanged( index, index ); } );
+  connect( guide, &QgsLayoutGuide::positionChanged, this, [this, guide] {
+    const int row = mGuides.indexOf( guide );
+    if ( row >= 0 )
+    {
+      const QModelIndex currentIndex = index( row, 0 );
+      emit dataChanged( currentIndex, currentIndex );
+    }
+  } );
 }
 
 void QgsLayoutGuideCollection::removeGuide( QgsLayoutGuide *guide )
@@ -578,7 +584,11 @@ bool QgsLayoutGuideCollection::readXml( const QDomElement &e, const QDomDocument
     double pos = element.attribute( u"position"_s, u"0"_s ).toDouble();
     Qgis::LayoutUnit unit = QgsUnitTypes::decodeLayoutUnit( element.attribute( u"units"_s ) );
     int page = element.attribute( u"page"_s, u"0"_s ).toInt();
-    auto guide = std::make_unique<QgsLayoutGuide>( orientation, QgsLayoutMeasurement( pos, unit ), mPageCollection->page( page ) );
+    QgsLayoutItemPage *pageItem = mPageCollection->page( page );
+    if ( !pageItem )
+      continue;
+
+    auto guide = std::make_unique<QgsLayoutGuide>( orientation, QgsLayoutMeasurement( pos, unit ), pageItem );
     guide->update();
     addGuide( guide.release() );
   }

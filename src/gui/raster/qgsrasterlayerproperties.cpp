@@ -52,6 +52,8 @@
 #include "qgsprovidersourcewidget.h"
 #include "qgsprovidersourcewidgetproviderregistry.h"
 #include "qgsrasterattributetablewidget.h"
+// ANTIGRAVITY: local raster-properties additions use direct band-statistics
+// and form-layout helpers.
 #include "qgsrasterbandstats.h"
 #include "qgsrastercontourrendererwidget.h"
 #include "qgsrasterdataprovider.h"
@@ -418,9 +420,16 @@ QgsRasterLayerProperties::QgsRasterLayerProperties( QgsMapLayer *lyr, QgsMapCanv
 #endif
   }
 
-  // create histogram widget — skipped: QgsRasterHistogramWidget construction produces
-  // a corrupted object (likely due to QwtPlot stub vtable issues). Histogram tab will be empty.
+  // ANTIGRAVITY: creating QgsRasterHistogramWidget currently produces a
+  // corrupted object because of the QwtPlot stub/vtable workaround. Keep the
+  // widget null, and disable/hide the dead Histogram page instead of
+  // presenting an empty enabled tab.
   mHistogramWidget = nullptr;
+  if ( mOptsPage_Histogram )
+  {
+    mOptsPage_Histogram->hide();
+    mOptsPage_Histogram->setEnabled( false );
+  }
 
   // Add Spectral Information tab
   if ( provider )

@@ -328,7 +328,8 @@ QgsGeometry QgsOgcUtils::geometryFromGMLLineString( const QDomElement &geometryE
   const bool hasZ { !std::isnan( lineCoordinates.first().z() ) };
 
   char e = static_cast<char>( htonl( 1 ) != 1 );
-  const int size = 1 + 2 * static_cast<int>( sizeof( int ) + lineCoordinates.size() ) * ( hasZ ? 3 : 2 ) * static_cast<int>( sizeof( double ) );
+  const int size = 1 + 2 * static_cast<int>( sizeof( int ) )
+                   + static_cast<int>( lineCoordinates.size() ) * ( hasZ ? 3 : 2 ) * static_cast<int>( sizeof( double ) );
 
   const Qgis::WkbType type { hasZ ? Qgis::WkbType::LineStringZ : Qgis::WkbType::LineString };
   unsigned char *wkb = new unsigned char[size];
@@ -3573,9 +3574,10 @@ QgsExpressionNodeBinaryOperator *QgsOgcUtilsExpressionFromFilter::nodeBinaryOper
     return nullptr;
   }
 
-  const std::unique_ptr<QgsExpressionNode> leftOp( expr->clone() );
+  bool hasRightOperand = false;
   for ( operandElem = operandElem.nextSiblingElement(); !operandElem.isNull(); operandElem = operandElem.nextSiblingElement() )
   {
+    hasRightOperand = true;
     std::unique_ptr<QgsExpressionNode> opRight( nodeFromOgcFilter( operandElem ) );
     if ( !opRight )
     {
@@ -3661,7 +3663,7 @@ QgsExpressionNodeBinaryOperator *QgsOgcUtilsExpressionFromFilter::nodeBinaryOper
     expr = std::make_unique<QgsExpressionNodeBinaryOperator>( static_cast< QgsExpressionNodeBinaryOperator::BinaryOperator >( op ), expr.release(), opRight.release() );
   }
 
-  if ( expr == leftOp )
+  if ( !hasRightOperand )
   {
     mErrorMessage = QObject::tr( "only one operand for '%1' binary operator" ).arg( element.tagName() );
     return nullptr;
@@ -3763,7 +3765,7 @@ QgsExpressionNode *QgsOgcUtilsExpressionFromFilter::nodeLiteralFromOgcFilter( co
         {
           propertyNameElement = element.nextSiblingElement( mPropertyName );
         }
-        if ( !propertyNameElement.isNull() || propertyNameElement.tagName() == mPropertyName )
+        if ( !propertyNameElement.isNull() && propertyNameElement.tagName() == mPropertyName )
         {
           const int fieldIndex = mLayer->fields().indexOf( propertyNameElement.firstChild().nodeValue() );
           if ( fieldIndex != -1 )

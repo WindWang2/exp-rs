@@ -235,6 +235,7 @@ TEST_CASE( "#2123 retry that fails again keeps the run Failed with no stale succ
                         },
                         10000 ) );
     pipe = center.getPipelineInfo( pipelineId );
+    CHECK( pipe.stepToTaskId.value( "s1" ) == retried );
     CHECK( pipe.stepStatuses.value( "s1" ) == sicnu::TaskStatus::Failed );
     CHECK( pipe.isFailed );
 

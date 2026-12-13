@@ -1,6 +1,7 @@
 #include "pipeline_scene.h"
 #include "workflow_definition.h"
 
+#include <QDebug>
 #include <QGraphicsSceneMouseEvent>
 #include <QPainter>
 #include <QVarLengthArray>
@@ -173,13 +174,14 @@ PipelineConnectionItem *PipelineScene::addConnection( const QString &fromStepId,
   if ( !srcNode || !dstNode )
     return nullptr;
 
+  // No silent port fallback: wiring a connection onto the FIRST output or
+  // the catch-all "input" when the document names a port the node does not
+  // have quietly redraws the user's graph into a different pipeline (and the
+  // export then serializes the rewired version as if nothing happened). An
+  // unknown port refuses the connection; the load path counts and reports
+  // the refusal instead.
   auto *srcPort = srcNode->findOutputPort( fromPort );
-  if ( !srcPort )
-    srcPort = srcNode->outputPorts().empty() ? nullptr : srcNode->outputPorts().front();
-
   auto *dstPort = dstNode->findInputPort( toPort );
-  if ( !dstPort )
-    dstPort = dstNode->findInputPort( "input" );
 
   if ( !srcPort || !dstPort )
     return nullptr;
@@ -278,19 +280,36 @@ void PipelineScene::loadWorkflowDefinition( const WorkflowDefinition &def )
     }
   }
 
+  int droppedConnections = 0;
   for ( const auto &stepDef : def.steps )
   {
     for ( const auto &conn : stepDef.inputs )
     {
       if ( !conn.fromStepId.empty() )
       {
-        addConnection( QString::fromStdString( conn.fromStepId ),
+        auto *created = addConnection( QString::fromStdString( conn.fromStepId ),
                        QString::fromStdString( conn.fromPort ),
                        QString::fromStdString( stepDef.id ),
                        QString::fromStdString( conn.toPort ) );
+        if ( !created )
+        {
+          // A refused connection (dangling step, self-loop, unknown port)
+          // must be VISIBLE: the canvas used to drop it silently, so the
+          // exported document no longer matched the file the user opened.
+          ++droppedConnections;
+          qWarning() << "PipelineScene: dropped connection" << QString::fromStdString( conn.fromStepId )
+                     << QString::fromStdString( conn.fromPort ) << "->"
+                     << QString::fromStdString( stepDef.id )
+                     << QString::fromStdString( conn.toPort )
+                     << "(dangling, self-loop or unknown port)";
+        }
       }
     }
   }
+  if ( droppedConnections > 0 )
+    qWarning() << "PipelineScene: load dropped" << droppedConnections
+               << "connection(s) — the canvas does NOT match the document; "
+                  "run Check (workflow:preflight) for the typed issue list";
 
   mBulkUpdating = false;
   emit workflowChanged();
@@ -380,6 +399,11 @@ void PipelineScene::onPortDragStarted( PipelinePortItem *port, const QPointF &sc
 {
   if ( !port || !port->isOutput() )
     return;
+
+  // A second drag starting while one is still in flight used to overwrite
+  // mTempConnection outright — the orphaned temp item leaked on the scene
+  // (and kept dangling port pointers alive). Cancel the in-flight drag first.
+  cancelTempConnection();
 
   mDragSourcePort = port;
   mTempConnection = new PipelineConnectionItem( port );

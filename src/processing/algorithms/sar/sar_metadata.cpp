@@ -18,7 +18,7 @@ namespace sicnu::sar
 
 bool isSarRadiometricState( const QString &state )
 {
-  const QString s = state.toLower();
+  const QString s = state.trimmed().toLower();
   // "digital_number" is the optical vocabulary token on the shared
   // SICNU_RADIOMETRIC_STATE key — not a SAR calibration state.
   return s == QLatin1String( "sigma0" ) || s == QLatin1String( "gamma0" ) ||
@@ -411,7 +411,7 @@ bool parseCalibrationLut( const QString &path, int expectedRows, std::vector<dou
 
 QString readDomain( const GdalDatasetWrapper &ds )
 {
-  const QString d = datasetMeta( ds, kDomainKey ).toLower();
+  const QString d = datasetMeta( ds, kDomainKey ).trimmed().toLower();
   if ( d == QLatin1String( "db" ) || d == QLatin1String( "decibels" ) )
     return QStringLiteral( "db" );
   if ( d == QLatin1String( "linear_power" ) || d == QLatin1String( "linear" ) )

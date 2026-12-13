@@ -131,8 +131,8 @@ void QgsRasterBandComboBox::setLayer( QgsMapLayer *layer )
 
   blockSignals( false );
   const int newBand = currentBand();
-  //if ( newBand != oldBand )
-  //  emit bandChanged( newBand );
+  if ( newBand != oldBand )
+    emit bandChanged( newBand );
   mPrevBand = newBand;
 }
 

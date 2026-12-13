@@ -8,6 +8,8 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <cstdint>
+#include <span>
 #include <vector>
 
 #include "processing/algorithms/confusion_matrix.h"

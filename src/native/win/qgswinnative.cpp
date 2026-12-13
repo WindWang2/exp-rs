@@ -213,9 +213,6 @@ bool QgsWinNativeEventFilter::nativeEventFilter( const QByteArray &eventType, vo
     if ( deviceType == DBT_DEVTYP_VOLUME )
     {
       const DEV_BROADCAST_VOLUME *broadcastVolume = reinterpret_cast<const DEV_BROADCAST_VOLUME *>( pWindowsMessage->lParam );
-      if ( !broadcastVolume )
-        return false;
-
       // Seen in qfilesystemwatcher_win.cpp from Qt:
       // WM_DEVICECHANGE/DBT_DEVTYP_VOLUME messages are sent to all toplevel windows. Compare a hash value to ensure
       // it is handled only once.

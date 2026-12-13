@@ -51,8 +51,9 @@ std::string scratchDir( const char *name )
 std::uint64_t peakRssBytes()
 {
 #if defined( __linux__ )
-  struct rusage usage;
-  getrusage( RUSAGE_SELF, &usage );
+  struct rusage usage{};
+  if ( getrusage( RUSAGE_SELF, &usage ) != 0 )
+    return 0;
   return static_cast<std::uint64_t>( usage.ru_maxrss ) * 1024ull;
 #elif defined( _WIN32 )
   PROCESS_MEMORY_COUNTERS counters;
@@ -206,7 +207,8 @@ TEST_CASE( "planning over a 100k-record catalog adds O(selected) memory, not O(c
     // measured against the pre-catalog baseline — a real O(catalog) copy
     // retained by the plan lands tens of MiB in this delta, the bounded
     // plan a few KiB of selector + scaffolding.
-    const std::uint64_t retainedDelta = retainedAfterPlan - retainedBaseline;
+    const std::uint64_t retainedDelta = retainedAfterPlan > retainedBaseline
+      ? retainedAfterPlan - retainedBaseline : 0;
     INFO( "retained " << retainedDelta << " bytes; peak RSS delta "
                       << ( afterPlan - beforePlan )
                       << " bytes (quarantine-inflated churn)" );
@@ -295,7 +297,16 @@ TEST_CASE( "cancellation is typed at every fabric entry point",
   // Virtual cube window reads honor the same token.
   const VirtualCube cube =
     VirtualCube::build( { records.front() }, fixedGrid( 64.0 ), OverlapPolicy::FirstWins, {} );
-  REQUIRE_THROWS_AS( cube.readWindow( 0, 0, 16, 16, {}, cancel ), GeoError );
+  bool windowCancelled = false;
+  try
+  {
+    static_cast<void>( cube.readWindow( 0, 0, 16, 16, {}, cancel ) );
+  }
+  catch ( const GeoError &error )
+  {
+    windowCancelled = error.code() == ErrorCode::Cancelled;
+  }
+  CHECK( windowCancelled );
 }
 
 TEST_CASE( "large logical windows cost O(window) memory, never O(cube)",

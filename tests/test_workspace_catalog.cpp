@@ -88,11 +88,13 @@ TEST_CASE( "WorkspaceCatalog round-trips assets with aliases and tags",
     REQUIRE_FALSE( catalog.byPath( QStringLiteral( "/nope.tif" ) ) );
 
     // Upsert updates in place; alias replacement drops stale spellings.
+    const QString staleAlias = asset.aliases.first();
     asset.state = QStringLiteral( "Missing" );
     asset.aliases.clear();
     REQUIRE( catalog.upsertAsset( asset ) );
     REQUIRE( catalog.byId( asset.assetId )->state == QStringLiteral( "Missing" ) );
-    REQUIRE_FALSE( catalog.byPath( asset.aliases.isEmpty() ? QString() : QString( "z" ) ) );
+    REQUIRE_FALSE( catalog.byPath( staleAlias ) );
+    REQUIRE( catalog.byPath( asset.canonicalSource ) );
     REQUIRE( catalog.count() == 1 );
 
     REQUIRE( catalog.removeAsset( asset.assetId ) );

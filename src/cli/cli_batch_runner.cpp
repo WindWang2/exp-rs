@@ -10,6 +10,7 @@
 #include "processing/framework/atomic_algorithm_registry.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <fstream>
 #include <map>
@@ -23,6 +24,30 @@ namespace sicnu::cli::batch {
 namespace {
 
 using sicnu::agent::tool_catalog::redaction::redactText;
+
+/// Read budget for batch input documents (manifest / params_file): batch
+/// manifests are small operator invocation lists. The token file in the
+/// same unit already caps at 1 MiB; 16 MiB matches the recipe-registry
+/// discipline — anything larger is slurped whole no more.
+constexpr std::uintmax_t kMaxBatchDocumentBytes = 16u * 1024u * 1024u;
+
+/// Shortest round-trip double formatting: std::to_string(double) hard-codes
+/// six decimals, so a threshold of 5e-7 interpolated as "0.000000" and large
+/// values carried a trailing ".000000" — silently different numbers after
+/// ${var} substitution.
+std::string formatDoubleShortest( double value )
+{
+    char buffer[64];
+    const auto result = std::to_chars( buffer, buffer + sizeof( buffer ), value );
+    if ( result.ec == std::errc() )
+        return std::string( buffer, result.ptr );
+    // Fallback (implementation without fp to_chars): 17 significant digits
+    // round-trip, trailing zeros trimmed.
+    std::ostringstream stream;
+    stream.precision( 17 );
+    stream << value;
+    return stream.str();
+}
 
 namespace {
 /// Single redaction boundary: every TaskRecord::error passes through here so
@@ -256,7 +281,7 @@ bool parseManifestDocument( const Json::Value &document, Json::Value &normalized
             else if ( value.isInt64() )
                 variables[key] = std::to_string( value.asInt64() );
             else if ( value.isNumeric() )
-                variables[key] = std::to_string( value.asDouble() );
+                variables[key] = formatDoubleShortest( value.asDouble() );
             else if ( value.isBool() )
                 variables[key] = value.asBool() ? "true" : "false";
             else
@@ -304,6 +329,17 @@ bool parseManifestDocument( const Json::Value &document, Json::Value &normalized
 
 bool loadManifestFile( const std::string &path, Json::Value &normalized, std::string *error )
 {
+    // Stat before slurping: the whole file is buffered for parsing, so an
+    // oversized document must be refused typed instead of ending in OOM.
+    std::error_code sizeError;
+    const std::uintmax_t fileSize =
+        std::filesystem::file_size( sicnu::portable::pathFromUtf8( path ), sizeError );
+    if ( !sizeError && fileSize > kMaxBatchDocumentBytes )
+    {
+        if ( error )
+            *error = "manifest exceeds the 16 MiB read budget: " + path;
+        return false;
+    }
     std::ifstream input( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
     if ( !input )
     {
@@ -454,6 +490,22 @@ Outcome runManifest( const Json::Value &normalized, const Options &options,
                     stop = true;
                 continue;
             }
+            // Same read budget as the manifest itself: the params document
+            // is slurped whole, so cap it before opening rather than after.
+            std::error_code paramsSizeError;
+            const std::uintmax_t paramsSize =
+                std::filesystem::file_size( resolved, paramsSizeError );
+            if ( !paramsSizeError && paramsSize > kMaxBatchDocumentBytes )
+            {
+                record.status = "failed";
+                record.exitCode = 6; // InvalidInput
+                setError( record, "params_file exceeds the 16 MiB read budget: "
+                                  + task["params_file"].asString() );
+                outcome.records.push_back( record );
+                if ( failFast )
+                    stop = true;
+                continue;
+            }
             std::ifstream in( resolved, std::ios::binary );
             if ( !in )
             {
@@ -530,7 +582,24 @@ Outcome runManifest( const Json::Value &normalized, const Options &options,
                                             "[" + record.id + "] " + message );
                 },
                 [&callbacks]() { return callbacks.isCancelled ? callbacks.isCancelled() : false; } );
-            if ( result.isObject() && result.get( "success", true ).asBool() == false )
+            // Envelope discipline: the adapter contract is a JSON OBJECT.
+            // A non-object result (array/scalar/null) says nothing at all —
+            // the old fold counted it as "ok" and the batch exited 0 over a
+            // task that never reported. Likewise a non-boolean "success"
+            // member is a malformed envelope, not a silent pass.
+            if ( !result.isObject() )
+            {
+                record.status = "failed";
+                record.exitCode = 3; // ExecutionFailure
+                setError( record, "adapter returned a non-object result envelope" );
+            }
+            else if ( result.isMember( "success" ) && !result["success"].isBool() )
+            {
+                record.status = "failed";
+                record.exitCode = 3; // ExecutionFailure
+                setError( record, "adapter envelope 'success' is not a boolean" );
+            }
+            else if ( result.get( "success", true ).asBool() == false )
             {
                 // The adapter SAID it failed: book the failure even when the
                 // envelope carries no "error" member — requiring it folded

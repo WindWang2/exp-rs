@@ -1032,7 +1032,7 @@ void QgsLayoutLegendWidget::mAddToolButton_clicked()
   {
     visibleLayers = mLegend->linkedMap()->layersToRender();
   }
-  if ( visibleLayers.isEmpty() )
+  if ( visibleLayers.isEmpty() && mMapCanvas )
   {
     // just use current canvas layers as visible layers
     visibleLayers = mMapCanvas->layers( true );
@@ -1503,7 +1503,7 @@ void QgsLayoutLegendWidget::updateFilterLegendByAtlasButton()
 {
   if ( QgsLayoutAtlas *atlas = layoutAtlas() )
   {
-    mFilterLegendByAtlasCheckBox->setEnabled( atlas->enabled() && mLegend->layout()->reportContext().layer() && mLegend->layout()->reportContext().layer()->geometryType() == Qgis::GeometryType::Polygon );
+    mFilterLegendByAtlasCheckBox->setEnabled( atlas->enabled() && mLegend && mLegend->layout() && mLegend->layout()->reportContext().layer() && mLegend->layout()->reportContext().layer()->geometryType() == Qgis::GeometryType::Polygon );
   }
 }
 

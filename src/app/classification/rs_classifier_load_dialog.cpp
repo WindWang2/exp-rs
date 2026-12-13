@@ -5,6 +5,7 @@
 #include "dialogs/dialog_utils.h"
 
 #include <QButtonGroup>
+#include <QColor>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -14,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QPalette>
 #include <QRadioButton>
 #include <QVBoxLayout>
 
@@ -49,6 +51,15 @@ RsClassifierLoadDialog::RsClassifierLoadDialog( QWidget *parent )
   pathRow->addWidget( mPathEdit, 1 );
   pathRow->addWidget( browse );
   qobject_cast<QVBoxLayout *>( sec->layout() )->addLayout( pathRow );
+  auto *errorLabel = new QLabel( sec );
+  errorLabel->setObjectName( QStringLiteral( "classifierLoadPathError" ) );
+  errorLabel->setWordWrap( true );
+  errorLabel->setVisible( false );
+  QPalette errorPalette = errorLabel->palette();
+  errorPalette.setColor( QPalette::WindowText, QColor( QStringLiteral( "#B42318" ) ) );
+  errorLabel->setPalette( errorPalette );
+  qobject_cast<QVBoxLayout *>( sec->layout() )->addWidget( errorLabel );
+  connect( mPathEdit, &QLineEdit::textChanged, errorLabel, &QWidget::hide );
   layout->addWidget( sec );
 
   SicnuDialogHelp::applyDialogChrome( this, QStringLiteral( "classifier_load" ) );
@@ -92,8 +103,22 @@ void RsClassifierLoadDialog::onAccept()
   mKind = mRbSvm && mRbSvm->isChecked()
             ? BackendKind::SvmRbf
             : BackendKind::NormalBayes;
-  const QString p = modelPath();
-  if ( p.isEmpty() || !QFileInfo::exists( p ) )
+  const QString p = modelPath().trimmed();
+  QString error;
+  if ( p.isEmpty() )
+    error = tr( "Choose a classifier model file before running OK." );
+  else if ( !QFileInfo::exists( p ) )
+    error = tr( "The classifier model file does not exist: %1" ).arg( p );
+  if ( !error.isEmpty() )
+  {
+    if ( auto *label = findChild<QLabel *>( QStringLiteral( "classifierLoadPathError" ) ) )
+    {
+      label->setText( error );
+      label->setVisible( true );
+    }
+    if ( mPathEdit )
+      mPathEdit->setFocus();
     return;
+  }
   accept();
 }

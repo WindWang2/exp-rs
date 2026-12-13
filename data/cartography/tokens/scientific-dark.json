@@ -66,6 +66,17 @@
     "height_px": 320
   },
   "variants": {
+    "screen": {
+      "typography": {
+        "styles": {
+          "title": { "size_pt": 22 },
+          "source_note": { "size_pt": 9 },
+          "chart": { "size_pt": 11 }
+        }
+      },
+      "lines": { "frame_mm": 0.8 },
+      "chart": { "font_pt": 11, "width_px": 640, "height_px": 400 }
+    },
     "print": {
       "colors": {
         "background": "#ffffff",

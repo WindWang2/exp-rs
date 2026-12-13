@@ -351,6 +351,12 @@ QString WorkflowRunCoordinator::checkpointDirectoryLocked() const
 
 QString WorkflowRunCoordinator::checkpointPathLocked( const std::string &runId ) const
 {
+    // runId is caller-controlled on several read-only/resume surfaces and is
+    // concatenated into a checkpoint filename. Enforce the persisted-id
+    // grammar here too, so a dot/dot-slash shaped id can never select a path
+    // outside the checkpoint directory.
+    if ( !isValidRunId( runId ) )
+        return QString();
     return checkpointDirectoryLocked() + QDir::separator()
            + QStringLiteral( "checkpoint_%1.json" ).arg( QString::fromStdString( runId ) );
 }
@@ -455,7 +461,7 @@ void WorkflowRunCoordinator::drainRunNotifications()
 
 WorkflowRunCoordinator::PersistRequest
 WorkflowRunCoordinator::capturePersistLocked( const std::shared_ptr<WorkflowRun> &run,
-                                              bool sweepAndArchive )
+                                              bool terminalPersist )
 {
     PersistRequest request;
     if ( !run )
@@ -465,7 +471,7 @@ WorkflowRunCoordinator::capturePersistLocked( const std::shared_ptr<WorkflowRun>
     request.directory = checkpointDirectoryLocked();
     request.seq = m_nextPersistSeq++;
     m_latestPersistSeq[request.runId] = request.seq;
-    request.sweepAndArchive = sweepAndArchive;
+    request.terminalPersist = terminalPersist;
     return request;
 }
 
@@ -509,17 +515,23 @@ void WorkflowRunCoordinator::persistRun( PersistRequest request )
     }
     // Best-effort persistence: a failed save never aborts the pipeline — the
     // run keeps executing; recovery then treats it as Interrupted (the state
-    // on disk simply lags). Finalize still writes even when superseded so
-    // ArtifactGC / archive see a terminal checkpoint. The one fail-closed
+    // on disk simply lags). A terminal persist still writes even when
+    // superseded: ownership release must never depend on a later duplicate
+    // whose failure can land after the release check. The one fail-closed
     // exception (#1448 / #1450) is the TERMINAL save below.
     bool durable = true; // a superseded skip is covered by the newer capture
-    if ( !superseded || request.sweepAndArchive )
+    if ( !superseded || request.terminalPersist )
     {
         const QString saved = m_checkpoints.saveCheckpoint( *request.run, request.directory );
         durable = !saved.isEmpty();
-        if ( durable )
+        // Only a durable TERMINAL checkpoint can satisfy a prior terminal-save
+        // retention. A later best-effort non-terminal duplicate that happens
+        // to write successfully does not repair the missing terminal verdict;
+        // clearing the retention here would reopen exactly the ownership
+        // handover race the retention is meant to close.
+        if ( durable && isTerminalRunState( request.run->state() ) )
             noteTerminalSaveOutcome( request.runId, true );
-        else if ( isTerminalRunState( request.run->state() ) )
+        else if ( !durable && isTerminalRunState( request.run->state() ) )
         {
             // #1448 / #1450: the run is terminal in memory but the save
             // failed, so the checkpoint on disk still shows a non-terminal
@@ -540,7 +552,7 @@ void WorkflowRunCoordinator::persistRun( PersistRequest request )
     // holds the stale non-terminal state, and archiving it would move the
     // run's only recovery record out of the checkpoint directory (every
     // later load skips history — an unrecoverable run).
-    if ( request.sweepAndArchive && durable
+    if ( request.terminalPersist && durable
          && request.run->state() == WorkflowRunState::Completed )
     {
         ArtifactGC gc;
@@ -927,7 +939,7 @@ void WorkflowRunCoordinator::foldTaskSnapshot( const AlgorithmTaskInfo &info, bo
     {
         finalizeRunLocked( info.pipelineId, *run ); // exactly once per run
         finalizePersist = capturePersistLocked(
-            run, run->state() == WorkflowRunState::Completed );
+            run, true );
         persistFinalize = true;
         finalizedRunId = run->runId();
     }
@@ -986,7 +998,7 @@ void WorkflowRunCoordinator::finalizeRunLocked( long, WorkflowRun &run )
     queueRunStateNotificationLocked( run, 0, QDateTime::currentMSecsSinceEpoch() );
     // Checkpoint IO, ArtifactGC and archive run AFTER m_mutex drops via
     // persistRun (issue #931). The caller captures a PersistRequest with
-    // sweepAndArchive when this run completed.
+    // terminalPersist when this run reaches its terminal state.
     // The run lock is deliberately NOT released here: the terminal state
     // above is in-memory only until the caller's persistRun lands. Releasing
     // the flock inside this (m_mutex-held) roll-up lets a concurrent
@@ -1094,6 +1106,12 @@ long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *e
     // Declared before the guards below so notifications can re-enter without
     // holding m_mutex or the per-run resuming guard (#860).
     const auto drain = qScopeGuard( [this] { drainRunNotifications(); } );
+    if ( !isValidRunId( runId ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "Invalid run id" );
+        return -1;
+    }
     {
         std::lock_guard<std::mutex> lock( m_mutex );
         if ( m_resuming.count( runId ) > 0 )
@@ -1144,9 +1162,12 @@ long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *e
             // the ownership handover, then re-evaluate at the state wall.
             // A genuinely live run — or a holder in another process — still
             // refuses immediately (no wait, no behavior change).
-            const QString ownPid = QString::number( QCoreApplication::applicationPid() );
+            // finalizeInFlight is the ownership authority: it checks this
+            // process's own lock map and terminal run state. The pid string
+            // inside the lock file is only diagnostic text (and its write is
+            // best-effort), so an empty/unreadable pid must not hide the
+            // in-process finalize window or skip this bounded wait.
             if ( acquired == WorkflowRunLock::TryResult::HeldByLiveOwner
-                 && ( heldByPid.isEmpty() || heldByPid == ownPid )
                  && finalizeInFlight( runId ) )
             {
                 const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + 10000;
@@ -1166,8 +1187,7 @@ long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *e
             // The lock file and its PID may already have disappeared between
             // tryAcquire and the local ownership check. Recheck once without
             // waiting on a still-active run.
-            if ( acquired == WorkflowRunLock::TryResult::HeldByLiveOwner
-                 && ( heldByPid.isEmpty() || heldByPid == ownPid ) )
+            if ( acquired == WorkflowRunLock::TryResult::HeldByLiveOwner )
                 acquired = runLock->tryAcquire( &heldByPid );
         }
         if ( acquired != WorkflowRunLock::TryResult::Acquired )
@@ -1459,7 +1479,7 @@ long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *e
                 run->forceSetState( target );
             queueRunStateNotificationLocked( *run, 0, QDateTime::currentMSecsSinceEpoch() );
             donePersist = capturePersistLocked(
-                run, run->state() == WorkflowRunState::Completed );
+                run, true );
         }
         TerminalHandoutGuard handout( m_inFlightTerminalHandouts, m_persistCv, m_persistCvMutex );
         persistRun( std::move( donePersist ) );
@@ -1595,7 +1615,7 @@ long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *e
                 finalizeRunLocked( pipelineId, *run );
                 swapFinalized = true;
                 swapPersist = capturePersistLocked(
-                    run, run->state() == WorkflowRunState::Completed );
+                    run, true );
             }
         }
     }
@@ -1691,7 +1711,7 @@ bool WorkflowRunCoordinator::cancelRun( long pipelineId )
                     run->forceSetState( target );
                 queueRunStateNotificationLocked( *run, 0, QDateTime::currentMSecsSinceEpoch() );
                 finalizePersist = capturePersistLocked(
-                    run, run->state() == WorkflowRunState::Completed );
+                    run, true );
                 didFinalize = true;
             }
         }
@@ -1722,6 +1742,8 @@ std::shared_ptr<WorkflowRun> WorkflowRunCoordinator::runForPipeline( long pipeli
 
 long WorkflowRunCoordinator::pipelineIdForRun( const std::string &runId ) const
 {
+    if ( !isValidRunId( runId ) )
+        return -1;
     std::lock_guard<std::mutex> lock( m_mutex );
     const auto it = m_pipelineByRunId.find( runId );
     if ( it != m_pipelineByRunId.end() )
@@ -1740,6 +1762,8 @@ long WorkflowRunCoordinator::pipelineIdForRun( const std::string &runId ) const
 
 std::shared_ptr<WorkflowRun> WorkflowRunCoordinator::runForRunIdReadOnly( const std::string &runId )
 {
+    if ( !isValidRunId( runId ) )
+        return nullptr;
     // In-memory first: a run this process tracks (live or terminal) is the
     // freshest truth and needs no filesystem access.
     {

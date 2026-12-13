@@ -67,7 +67,7 @@ bool isHex64( const std::string &text )
         return false;
     for ( const char c : text )
     {
-        const bool hex = ( c >= '0' && c <= '9' ) || ( c >= 'a' && c <= 'f' ) || ( c >= 'A' && c <= 'F' );
+        const bool hex = ( c >= '0' && c <= '9' ) || ( c >= 'a' && c <= 'f' );
         if ( !hex )
             return false;
     }
@@ -307,10 +307,14 @@ void validateRelational( const Json::Value &params, const std::string &where,
         {
             errors.push_back( at( where, "relation 'right' must be a metric key or numeric literal" ) );
         }
-        if ( relation.isMember( "tolerance" ) &&
-             ( !isReal( relation["tolerance"] ) || !std::isfinite( relation["tolerance"].asDouble() ) ||
-               relation["tolerance"].asDouble() < 0.0 ) )
-            errors.push_back( at( where, "'tolerance' must be a non-negative finite number" ) );
+        if ( relation.isMember( "tolerance" ) )
+        {
+            if ( op == "lt" || op == "le" || op == "gt" || op == "ge" )
+                errors.push_back( at( where, "ordering relation '" + op + "' must not carry a tolerance" ) );
+            else if ( !isReal( relation["tolerance"] ) || !std::isfinite( relation["tolerance"].asDouble() ) ||
+                      relation["tolerance"].asDouble() < 0.0 )
+                errors.push_back( at( where, "'tolerance' must be a non-negative finite number" ) );
+        }
     }
 }
 
@@ -373,7 +377,7 @@ void validateReproducibility( const Json::Value &params, const std::string &wher
     }
     if ( !hasExpected || !isString( params["expectedDigest"] ) ||
          !isHex64( params["expectedDigest"].asString() ) )
-        errors.push_back( at( where, "'expectedDigest' must be a 64-char hex sha256" ) );
+        errors.push_back( at( where, "'expectedDigest' must be a lowercase 64-char hex sha256" ) );
 }
 
 void validateCrossOutput( const Json::Value &params, const std::string &where,
@@ -417,14 +421,11 @@ void validateCrossOutput( const Json::Value &params, const std::string &where,
         else
             errors.push_back( at( where, "'bandCount' must be a positive integer" ) );
     }
-    // Accepted and type-checked but intentionally inert: every current
-    // cross-output constraint is an exact comparison. Tolerance stays
-    // reserved (Slice-A shape compatibility) — it is NOT a constraint and
-    // never influences a verdict.
-    if ( params.isMember( "tolerance" ) &&
-         ( !isReal( params["tolerance"] ) || !std::isfinite( params["tolerance"].asDouble() ) ||
-           params["tolerance"].asDouble() < 0.0 ) )
-        errors.push_back( at( where, "'tolerance' must be a non-negative finite number" ) );
+    // Every current cross-output constraint is an exact comparison. A
+    // tolerance cannot influence the verdict, so carrying one is invalid —
+    // never an accepted no-op that reads as slack.
+    if ( params.isMember( "tolerance" ) )
+        errors.push_back( at( where, "'tolerance' is not defined for exact cross-output comparisons" ) );
     if ( constraints == 0 )
         errors.push_back( at( where, "vacuous check: pin sameGrid/sameCrs/bandCount" ) );
 }

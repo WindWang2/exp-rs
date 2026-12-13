@@ -306,7 +306,10 @@ QgsUserColorScheme::QgsUserColorScheme( const QString &filename )
     {
       line = in.readLine();
     }
-    if ( !in.atEnd() )
+    // judge by the line itself, not atEnd(): when the "Name:" line is the
+    // last line of the file reading it already hits the end, and the name
+    // would silently fall back to the filename
+    if ( line.startsWith( "Name:"_L1 ) )
     {
       const thread_local QRegularExpression rx( "Name:\\s*(\\S.*)$" );
       const QRegularExpressionMatch match = rx.match( line );

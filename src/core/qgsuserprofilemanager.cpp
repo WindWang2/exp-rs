@@ -287,10 +287,13 @@ void QgsUserProfileManager::loadUserProfile( const QString &name )
   arguments.removeFirst();
   arguments << u"--profile"_s << name;
   QgsDebugMsgLevel( u"Starting instance from %1 with %2"_s.arg( path ).arg( arguments.join( " " ) ), 2 );
-  QProcess::startDetached( path, arguments, QDir::toNativeSeparators( QCoreApplication::applicationDirPath() ) );
+  if ( !QProcess::startDetached( path, arguments, QDir::toNativeSeparators( QCoreApplication::applicationDirPath() ) ) )
+  {
+    QgsDebugError( u"Could not start user profile '%1' from %2"_s.arg( name, path ) );
+  }
 #else
   Q_UNUSED( name )
-  Q_ASSERT( "Starting the user profile is not supported on the platform" );
+  Q_ASSERT( false && "Starting the user profile is not supported on the platform" );
 #endif //QT_CONFIG(process)
 }
 

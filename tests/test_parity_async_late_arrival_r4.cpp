@@ -126,6 +126,10 @@ class StacHttpStub : public QTcpServer
         while ( QTcpSocket *socket = nextPendingConnection() )
         {
           connect( socket, &QTcpSocket::disconnected, socket, &QTcpSocket::deleteLater );
+          connect( socket, &QTcpSocket::disconnected, this, [this, socket] {
+            m_requests.remove( socket );
+            m_order.removeAll( socket );
+          } );
           connect( socket, &QTcpSocket::readyRead, this, [this, socket] {
             m_requests[socket].append( socket->readAll() );
             if ( !m_requests[socket].contains( "\r\n\r\n" ) )

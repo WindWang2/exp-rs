@@ -277,9 +277,9 @@ class GUI_EXPORT QgsFilterLineEdit : public QLineEdit
     {
         bool hasStateStored = false;
         QString text;
-        int selectionStart;
-        int selectionLength;
-        int cursorPosition;
+        int selectionStart = -1;
+        int selectionLength = 0;
+        int cursorPosition = 0;
     };
 
     QIcon mClearIcon;

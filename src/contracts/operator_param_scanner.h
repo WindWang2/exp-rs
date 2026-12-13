@@ -51,6 +51,8 @@ class OperatorParamScanner
 {
   public:
     /// @param sourceRoot repository root; scans <root>/src/operators/**.cpp
+    /// plus the first-party cartography adapter directory
+    /// <root>/src/agent/cartography/**.cpp
     explicit OperatorParamScanner( std::string sourceRoot,
                                    size_t maxFileBytes = 2u * 1024u * 1024u );
 

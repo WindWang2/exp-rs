@@ -70,7 +70,7 @@ bool maskBandTypeSupported( const GdalDatasetWrapper &ds, int band )
 /// Landsat QA_RADSAT), so a bare 'qa' role is NOT trusted as a cloud mask —
 /// only QA_PIXEL-shaped names get the Landsat bit kernel, and SCL is detected
 /// by role or name. Anything else must be passed explicitly as mask_band
-/// (0/1 validity semantics; use rs:qa_mask to derive one from product QA).
+/// (non-zero = masked, zero = valid; use rs:qa_mask to derive one from product QA).
 int resolveMaskBand( const GdalDatasetWrapper &ds, int explicitBand, QString *kind,
                      bool *unsupportedType )
 {
@@ -402,7 +402,7 @@ TemporalPreflightReport runPreflight( const TemporalCollection &collection,
     // radiometric state (scenes with no declaration are tolerated but the
     // mix is surfaced — the scale all-or-none gate below is the hard stop)
     SceneRadiometry &rad = report.radiometry[i];
-    rad.radiometricState = SatelliteProducts::readRadiometricState( s.path );
+    rad.radiometricState = datasetMetadataItem( ds, SatelliteProducts::kRadiometricStateKey );
     if ( !rad.radiometricState.isEmpty() )
     {
       if ( !anyState )

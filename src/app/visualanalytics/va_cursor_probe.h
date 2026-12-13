@@ -22,6 +22,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 class QgsPointXY;
 class QgsRasterLayer;
@@ -89,6 +90,12 @@ class VaCursorProbe : public QObject
 
     void startPending();
 
+    /// Cross-thread completion gate. The pool worker holds this shared state,
+    /// so the gate itself outlives the probe; the probe pointer is only used
+    /// while the gate proves destruction has not begun.
+    struct CompletionState;
+
+    std::shared_ptr<CompletionState> m_completionState;
     RasterProvider m_provider;
     std::atomic<quint64> m_generation { 0 };
     std::atomic<bool> m_busy { false };

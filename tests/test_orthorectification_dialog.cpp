@@ -141,10 +141,10 @@ class GatedRasterServer : public QObject
     explicit GatedRasterServer( QByteArray payload )
     {
       m_worker.start();
-      auto *relay = new QObject;
-      relay->moveToThread( &m_worker );
-      connect( &m_worker, &QThread::finished, relay, &QObject::deleteLater );
-      QMetaObject::invokeMethod( relay, [this, relay, payload]() {
+      m_relay = new QObject;
+      m_relay->moveToThread( &m_worker );
+      QMetaObject::invokeMethod( m_relay, [this, payload]() {
+          QObject *relay = m_relay;
           auto *server = new QTcpServer( relay );
           QObject::connect( server, &QTcpServer::newConnection, server,
                             [this, server, payload]() {
@@ -164,6 +164,16 @@ class GatedRasterServer : public QObject
     ~GatedRasterServer() override
     {
       releaseResponses();
+      if ( m_relay )
+      {
+        // deleteLater on QThread::finished is never serviced once that
+        // thread's event loop has exited; destroy the relay inside its own
+        // live event loop instead, then stop the thread.
+        QMetaObject::invokeMethod( m_relay, [this]() {
+          delete m_relay;
+          m_relay = nullptr;
+        }, Qt::BlockingQueuedConnection );
+      }
       m_worker.quit();
       m_worker.wait();
     }
@@ -254,6 +264,7 @@ class GatedRasterServer : public QObject
     }
 
     QThread m_worker;
+    QObject *m_relay = nullptr;
     std::atomic<quint16> m_port{ 0 };
     std::atomic<bool> m_holdResponses{ false };
     std::atomic<bool> m_waitingForRelease{ false };
@@ -357,13 +368,19 @@ TEST_CASE( "OrthorectificationDialog rapid layer switches keep only the freshest
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     const QString raster = dir.filePath( QStringLiteral( "local.tif" ) );
+    const QString rpcRaster = dir.filePath( QStringLiteral( "rpc.tif" ) );
     std::vector<std::vector<float>> bands( 1, std::vector<float>( 4, 100.0f ) );
     std::array<double, 6> gt = { 0, 1, 0, 0, 0, -1 };
     QString err;
     REQUIRE( writeGdalOutput( raster, 2, 2, bands, gt, QStringLiteral( "EPSG:32650" ), &err ) );
+    REQUIRE( writeGdalOutput( rpcRaster, 2, 2, bands, gt, QStringLiteral( "EPSG:32650" ), &err ) );
+    GDALDatasetH rpcDs = GDALOpen( rpcRaster.toUtf8().constData(), GA_Update );
+    REQUIRE( rpcDs != nullptr );
+    REQUIRE( GDALSetMetadataItem( rpcDs, "RPC_HEIGHT_OFFSET", "0", "RPC" ) == CE_None );
+    GDALClose( rpcDs );
 
     QgsRasterLayer first( raster, QStringLiteral( "first" ) );
-    QgsRasterLayer second( raster, QStringLiteral( "second" ) );
+    QgsRasterLayer second( rpcRaster, QStringLiteral( "second" ) );
 
     OrthorectificationDialog dialog;
     dialog.setRasterLayer( &first );
@@ -374,11 +391,10 @@ TEST_CASE( "OrthorectificationDialog rapid layer switches keep only the freshest
         return !text.isEmpty()
                && !text.contains( QStringLiteral( "Checking" ), Qt::CaseInsensitive );
     }, 5000 ) );
-    // Exactly one verdict applied — the freshest generation's. A stale
-    // overwrite would still read "neither…", so also pin no double-write:
-    // the generation guard means only one queued delivery exists.
+    // The freshest input carries RPC metadata while the superseded input does
+    // not. A stale overwrite therefore cannot coincidentally match this verdict.
     CHECK( modelStatusLabelText( dialog )
-             .contains( QStringLiteral( "neither RPC metadata nor GCPs" ) ) );
+             .contains( QStringLiteral( "carries RPC metadata" ) ) );
 }
 
 TEST_CASE( "OrthorectificationDialog survives teardown while a probe is in flight (F7)",

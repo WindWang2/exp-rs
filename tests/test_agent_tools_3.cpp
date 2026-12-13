@@ -119,8 +119,11 @@ TEST_CASE( "Capability ranking returns bounded candidates with reasons", "[agent
   }() );
   REQUIRE( result.success );
   CHECK( result.output["candidates"].isArray() );
+  REQUIRE_FALSE( result.output["candidates"].empty() );
   CHECK( result.output["candidates"].size() <= 5 );
-  CHECK( result.output["total"].asInt() >= result.output["candidates"].size() );
+  CHECK( result.output["total"].asInt() == result.output["candidates"].size() );
+  CHECK( result.output["candidates"][0].isMember( "score" ) );
+  CHECK( result.output["candidates"][0].isMember( "reasons" ) );
   CHECK( result.output["context"].isObject() );
 
   // Every candidate conforms to the CapabilityCandidate contract.
@@ -160,6 +163,8 @@ TEST_CASE( "Model selection surfaces ranked candidates", "[agent3][models]" )
   }() );
   REQUIRE( result.success );
   CHECK( result.output["candidates"].isArray() );
+  REQUIRE_FALSE( result.output["candidates"].empty() );
+  CHECK( result.output["candidates"][0].isMember( "score" ) );
   for ( const auto &candidate : result.output["candidates"] )
   {
     CHECK( candidate["kind"].asString() == "model" );

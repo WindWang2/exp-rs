@@ -126,14 +126,14 @@ TEST_CASE( "Scale: mid-stream sampler failure surfaces a clean error",
     CHECK( err.find( "read failure" ) != std::string::npos );
 }
 
-TEST_CASE( "Scale: opt-in real-raster E2E stays green when enabled",
+TEST_CASE( "Scale: opt-in synthetic scale bound stays green when enabled",
            "[processing][mosaic][scale][.e2e-heavy]" )
 {
     // opt-in via EXP_MOSAIC_SCALE_E2E=1; skipped (not failed) otherwise.
     const char *env = std::getenv( "EXP_MOSAIC_SCALE_E2E" );
     if ( !env || std::string( env ) != "1" )
     {
-        WARN( "EXP_MOSAIC_SCALE_E2E=1 not set; real-raster scale E2E skipped "
+        WARN( "EXP_MOSAIC_SCALE_E2E=1 not set; synthetic scale-bound check skipped "
               "(bounded logical gate covers the oracle)" );
         return;
     }

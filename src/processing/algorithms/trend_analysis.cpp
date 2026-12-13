@@ -119,10 +119,15 @@ MannKendallResult mannKendallImpl( const std::vector<double> &ts,
                                   ( ts[j] - ts[i] ) );
     if ( slopes.empty() )
     {
-        r.senSlope = std::numeric_limits<double>::quiet_NaN();
-        r.intercept = std::numeric_limits<double>::quiet_NaN();
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        r.senSlope = nan;
+        r.intercept = nan;
+        r.tau = nan;
+        r.tauVariance = nan;
+        r.zScore = nan;
+        r.pValue = nan;
         r.valid = false;
-        return r; // no time-ordered pair: slope undefined
+        return r; // no time-ordered pair: the whole statistic is undefined
     }
     std::sort( slopes.begin(), slopes.end() );
     const std::size_t m = slopes.size();

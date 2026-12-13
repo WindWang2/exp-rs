@@ -256,12 +256,16 @@ std::string httpCacheIdentityKey( const ResourceUri &uri )
   return out;
 }
 
-std::string resourceKey( const std::string &requestUrl )
+std::string resourceKey( const std::string &requestUrl, const std::string &credentialContext = std::string() )
 {
   const ResourceUri uri = ResourceUri::parse( requestUrl );
-  if ( uri.kind == ResourceKind::RemoteHttp )
-    return httpCacheIdentityKey( uri );
-  return uri.remoteUrl();
+  std::string key = uri.kind == ResourceKind::RemoteHttp ? httpCacheIdentityKey( uri ) : uri.remoteUrl();
+  // The credential context is a fingerprint, never a secret. HTTP entries
+  // carry it exactly like object entries so a changed principal can never
+  // inherit another principal's bytes (range_cache.h's per-entry contract).
+  if ( !credentialContext.empty() )
+    key += "|" + credentialContext;
+  return key;
 }
 
 /// 11.0 object-entry key (D-1102): canonical VSI spelling + the creating
@@ -458,7 +462,8 @@ class CacheStore
     /// Probes the origin for a fresh identity and creates the entry.
     /// Returns nullptr when the origin is unreachable/unknown (folded —
     /// the caller reports through CPLError).
-    std::shared_ptr<ResourceEntry> probeNewEntry( const std::string &requestUrl,
+    std::shared_ptr<ResourceEntry> probeNewEntry( const std::string &key,
+                                                  const std::string &requestUrl,
                                                   const RemoteValidatorOptions &options )
     {
       revalidations.fetch_add( 1 );
@@ -493,7 +498,7 @@ class CacheStore
         errno = ENOENT;
         return nullptr;
       }
-      return getOrCreateResource( resourceKey( requestUrl ), requestUrl, identity );
+      return getOrCreateResource( key, requestUrl, identity );
     }
 
     /// Refreshes a probed identity, dropping cached blocks when the origin's
@@ -1496,7 +1501,8 @@ class RangeCacheHandle final : public VSIVirtualHandle
       VSIVirtualHandle *underlying = fallbackHandle();
       if ( underlying == nullptr )
         return false;
-      underlying->Seek( 0, SEEK_END );
+      if ( underlying->Seek( 0, SEEK_END ) != 0 )
+        return false;
       mSize = underlying->Tell();
       mSizeKnown = true;
       underlying->Seek( 0, SEEK_SET );
@@ -1626,9 +1632,16 @@ class RangeCacheHandle final : public VSIVirtualHandle
       // Fetch from the block boundary so cached blocks stay aligned with
       // their index (a mid-block fetch would serve shifted bytes forever).
       const std::uint64_t fetchStart = ( position / blockSize ) * blockSize;
+      const std::uint64_t runAvailable = mSize - fetchStart;
+      const std::uint64_t remainingInResource = mSize - position;
+      const std::uint64_t desiredEnd =
+        static_cast<std::uint64_t>( length ) >= remainingInResource
+          ? mSize
+          : position + static_cast<std::uint64_t>( length );
       const std::uint64_t fetchEnd = std::min<std::uint64_t>(
-        mSize,
-        std::min<std::uint64_t>( fetchStart + config.maxSingleFetchBytes, position + length ) );
+        desiredEnd,
+        fetchStart + std::min<std::uint64_t>( config.maxSingleFetchBytes, runAvailable ) );
+      const std::uint64_t fallbackBytes = fetchEnd > position ? fetchEnd - position : 0;
 
       // 12.0 fetch-cancel veto: a cancelled resource starts no new origin
       // fetch — the reader degrades to the direct fallback (the correctness
@@ -1641,7 +1654,7 @@ class RangeCacheHandle final : public VSIVirtualHandle
         // no lock spans a transfer; fetchInProgress was never set here, so no
         // waiter depends on this owner).
         fetchLock.unlock();
-        return fallbackRead( destination, position, fetchEnd - position );
+        return fallbackRead( destination, position, fallbackBytes );
       }
 
       mEntry->fetchInProgress = true;
@@ -1710,7 +1723,7 @@ class RangeCacheHandle final : public VSIVirtualHandle
       {
         // Failure fallback: the cache is never a correctness gate — read the
         // same bytes straight through /vsicurl/.
-        return fallbackRead( destination, position, fetchEnd - position );
+        return fallbackRead( destination, position, fallbackBytes );
       }
       // Generation may have moved while the mutex was released.
       if ( mGeneration != cache.entryGeneration( mEntry ) )
@@ -1728,10 +1741,10 @@ class RangeCacheHandle final : public VSIVirtualHandle
       if ( cache.fetchCancelled( mEntry ) )
       {
         cache.cancelledFetches.fetch_add( 1 );
-        return fallbackRead( destination, position, fetchEnd - position );
+        return fallbackRead( destination, position, fallbackBytes );
       }
       if ( bytes.empty() )
-        return fallbackRead( destination, position, fetchEnd - position );
+        return fallbackRead( destination, position, fallbackBytes );
       cache.coalescedFetches.fetch_add( 1 );
       cache.bytesFetched.fetch_add( bytes.size() );
 
@@ -1750,7 +1763,7 @@ class RangeCacheHandle final : public VSIVirtualHandle
       // caller's Read() reports the exact count truthfully.
       const std::size_t offsetInRun = static_cast<std::size_t>( position - fetchStart );
       if ( offsetInRun >= bytes.size() )
-        return fallbackRead( destination, position, fetchEnd - position );
+        return fallbackRead( destination, position, fallbackBytes );
       const std::size_t usable =
         static_cast<std::size_t>( std::min<std::uint64_t>( bytes.size() - offsetInRun, length ) );
       std::memcpy( destination, bytes.data() + offsetInRun, usable );
@@ -1998,10 +2011,9 @@ class RangeCacheFilesystemHandler final : public VSIFilesystemHandler
       const bool vsiObject = !vsiPath.empty();
 
       CacheStore &cache = store();
-      const std::string credentialContext = vsiObject ? currentRangeCacheCredentialContext()
-                                                      : std::string();
+      const std::string credentialContext = currentRangeCacheCredentialContext();
       const std::string key =
-        vsiObject ? objectResourceKey( vsiPath, credentialContext ) : resourceKey( requestUrl );
+        vsiObject ? objectResourceKey( vsiPath, credentialContext ) : resourceKey( requestUrl, credentialContext );
 
       // One config snapshot per open, taken under the store lock (P1
       // remediation discipline): updateConfig() swaps the config under the
@@ -2048,7 +2060,7 @@ class RangeCacheFilesystemHandler final : public VSIFilesystemHandler
         {
           try
           {
-            entry = cache.probeNewEntry( requestUrl, validatorOptions( config ) );
+            entry = cache.probeNewEntry( key, requestUrl, validatorOptions( config ) );
           }
           catch ( const GeoError &error )
           {
@@ -2090,10 +2102,9 @@ class RangeCacheFilesystemHandler final : public VSIFilesystemHandler
       if ( !underlyingUrl( pszFilename, requestUrl, reason, &vsiPath ) )
         return -1;
       const bool vsiObject = !vsiPath.empty();
-      const std::string credentialContext = vsiObject ? currentRangeCacheCredentialContext()
-                                                      : std::string();
+      const std::string credentialContext = currentRangeCacheCredentialContext();
       const std::string key = vsiObject ? objectResourceKey( vsiPath, credentialContext )
-                                        : resourceKey( requestUrl );
+                                        : resourceKey( requestUrl, credentialContext );
       CacheStore &cache = store();
       // Config and entry size under the store lock (P1 remediation
       // discipline): updateConfig() / updateEntrySize() write these fields
@@ -2186,7 +2197,11 @@ class RangeCacheFilesystemHandler final : public VSIFilesystemHandler
           errno = ENOENT;
           return -1;
         }
-        underlying->Seek( 0, SEEK_END );
+        if ( underlying->Seek( 0, SEEK_END ) != 0 )
+        {
+          errno = ENOENT;
+          return -1;
+        }
         sizeBytes = underlying->Tell();
         cache.updateEntrySize( entry, sizeBytes );
       }
@@ -2212,6 +2227,24 @@ RangeCacheFilesystemHandler *&cachedHandler()
   return s_handler;
 }
 }
+
+namespace detail
+{
+
+/// Internal registration oracle for the process network policy. installed()
+/// is lifecycle state; this checks that VSIFileManager really resolves the
+/// prefix to the physical guarded handler rather than falling back to the
+/// local filesystem handler.
+bool rangeCacheFilesystemHandlerRegistered()
+{
+  RangeCacheFilesystemHandler *handler = cachedHandler();
+  if ( handler == nullptr )
+    return false;
+  const std::string probe = std::string( kRangeCachePrefix ) + "registration-probe";
+  return VSIFileManager::GetHandler( probe.c_str() ) == handler;
+}
+
+} // namespace detail
 
 const char *rangeCacheStalePolicyName( RangeCacheStalePolicy policy )
 {
@@ -2291,6 +2324,9 @@ void RemoteRangeCache::install( const RangeCacheConfig &config )
 {
   if ( config.blockSize == 0 || config.maxCacheBytes == 0 )
     throw GeoError( ErrorCode::InvalidArgument, "RemoteRangeCache: blockSize and budget must be positive" );
+  if ( config.maxSingleFetchBytes < config.blockSize )
+    throw GeoError( ErrorCode::InvalidArgument,
+                    "RemoteRangeCache: maxSingleFetchBytes must be at least blockSize" );
   {
     std::lock_guard<std::mutex> lock( g_storeLifecycleMutex );
     if ( !g_store )
@@ -2353,6 +2389,7 @@ void RemoteRangeCache::clearEntries()
   std::lock_guard<std::mutex> lock( g_storeLifecycleMutex );
   if ( g_store )
     g_store->dropAll();
+  RangeDiskBlockStore::clear();
 }
 
 void RemoteRangeCache::invalidateResource( const std::string &url )
@@ -2375,7 +2412,9 @@ void RemoteRangeCache::invalidateResource( const std::string &url )
       g_store->invalidate( objectResourceKey( vsiPath, std::string() ) );
     return;
   }
-  g_store->invalidate( resourceKey( requestUrl ) );
+  g_store->invalidate( resourceKey( requestUrl, currentRangeCacheCredentialContext() ) );
+  if ( !currentRangeCacheCredentialContext().empty() )
+    g_store->invalidate( resourceKey( requestUrl ) );
 }
 
 void RemoteRangeCache::cancelFetches( const std::string &url )
@@ -2396,7 +2435,9 @@ void RemoteRangeCache::cancelFetches( const std::string &url )
       g_store->setFetchCancelled( objectResourceKey( vsiPath, std::string() ), true );
     return;
   }
-  g_store->setFetchCancelled( resourceKey( requestUrl ), true );
+  g_store->setFetchCancelled( resourceKey( requestUrl, currentRangeCacheCredentialContext() ), true );
+  if ( !currentRangeCacheCredentialContext().empty() )
+    g_store->setFetchCancelled( resourceKey( requestUrl ), true );
 }
 
 void RemoteRangeCache::resumeFetches( const std::string &url )
@@ -2417,7 +2458,9 @@ void RemoteRangeCache::resumeFetches( const std::string &url )
       g_store->setFetchCancelled( objectResourceKey( vsiPath, std::string() ), false );
     return;
   }
-  g_store->setFetchCancelled( resourceKey( requestUrl ), false );
+  g_store->setFetchCancelled( resourceKey( requestUrl, currentRangeCacheCredentialContext() ), false );
+  if ( !currentRangeCacheCredentialContext().empty() )
+    g_store->setFetchCancelled( resourceKey( requestUrl ), false );
 }
 
 Json::Value RemoteRangeCache::telemetryJson()

@@ -447,7 +447,12 @@ ModelExecutionResult runModelInference( const ModelExecutionRequest &request,
       counts.append( static_cast<Json::Int64>( pixels ) );
     payload["classPixelCounts"] = counts;
     // Names index the counts only when no remap reorders the product domain.
-    if ( request.outputMode == RasterOutputMode::Labels && !model.output.classes.empty()
+    // The gate reads the RESOLVED mode (rasterStats.outputMode), not the raw
+    // request: the request default (Probability) is the auto token the
+    // contract resolver falls back to the manifest's output.format, so a
+    // manifest-defaulted labels run used to execute as Labels yet publish
+    // its class domain nameless.
+    if ( result.rasterStats.outputMode == RasterOutputMode::Labels && !model.output.classes.empty()
          && model.postprocess.classMapping.empty() )
     {
       Json::Value names( Json::arrayValue );

@@ -144,11 +144,12 @@ def main():
         print("  %s: NOT EXECUTED — static only" % target)
 
     if findings:
-        print("check_launcher_parity: FAILED (%d finding(s))" % len(findings))
+        print("check_launcher_parity: %s (%d finding(s))"
+              % ("FAILED" if args.check else "findings reported", len(findings)))
         for where, line, reason in findings:
             loc = "%s:%d" % (where, line) if line else where
             print("  %s: %s" % (loc, reason))
-        return 1
+        return 1 if args.check else 0
 
     print("check_launcher_parity: ok")
     return 0

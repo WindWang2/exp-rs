@@ -194,6 +194,7 @@ bool QgsMapLayerStyleManager::setOverrideStyle( const QString &styleDef )
   if ( mOverriddenOriginalStyle )
     return false; // cannot override the style more than once!
 
+  bool styleApplied = false;
   mLayer->blockSignals( true );
   if ( mStyles.contains( styleDef ) )
   {
@@ -202,6 +203,7 @@ bool QgsMapLayerStyleManager::setOverrideStyle( const QString &styleDef )
 
     // apply style name
     mStyles[styleDef].writeToLayer( mLayer );
+    styleApplied = true;
   }
   else if ( styleDef.startsWith( '<' ) )
   {
@@ -211,10 +213,11 @@ bool QgsMapLayerStyleManager::setOverrideStyle( const QString &styleDef )
     // apply style XML
     const QgsMapLayerStyle overrideStyle( styleDef );
     overrideStyle.writeToLayer( mLayer );
+    styleApplied = true;
   }
   mLayer->blockSignals( false );
 
-  return true;
+  return styleApplied;
 }
 
 bool QgsMapLayerStyleManager::restoreOverrideStyle()
@@ -242,7 +245,17 @@ void QgsMapLayerStyleManager::copyStylesFrom( QgsMapLayerStyleManager *other )
 
   for ( const QString &styleName : styleNames )
   {
+    const QgsMapLayerStyle style = other->style( styleName );
     mStyles.remove( styleName );
-    addStyle( styleName, other->style( styleName ) );
+    if ( styleName == mCurrentStyle )
+    {
+      style.writeToLayer( mLayer );
+      mStyles.insert( styleName, QgsMapLayerStyle() );
+      mLayer->triggerRepaint();
+    }
+    else
+    {
+      addStyle( styleName, style );
+    }
   }
 }

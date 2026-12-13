@@ -81,6 +81,11 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
         const QString key = snapshot.source().providerKey + QLatin1Char( '|' ) + snapshot.source().canonicalSource;
         if ( keyCounts.value( key ) > 1 )
         {
+            if ( report.diagnostics.size() >= options.maxDiagnostics )
+            {
+                report.truncated = true;
+                break;
+            }
             report.diagnostics.append( makeDiag(
                 DiagnosticKind::DuplicateAsset, DiagnosticSeverity::Info, QStringLiteral( "asset.duplicate_source" ),
                 QStringLiteral( "asset" ), snapshot.id().toString(),

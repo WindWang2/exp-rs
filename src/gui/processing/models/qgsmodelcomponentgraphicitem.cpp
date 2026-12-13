@@ -16,6 +16,7 @@
 #include "qgsmodelcomponentgraphicitem.h"
 
 #include "qgsapplication.h"
+#include "qgsprocessingalgorithm.h"
 #include "qgsmessagelog.h"
 #include "qgsmodelgraphicitem.h"
 #include "qgsmodelgraphicsscene.h"
@@ -32,6 +33,8 @@
 #include "qgsprocessingparameters.h"
 
 #include <QApplication>
+
+#include <algorithm>
 #include <QGraphicsSceneHoverEvent>
 #include <QMenu>
 #include <QMessageBox>
@@ -46,6 +49,19 @@
 using namespace Qt::StringLiterals;
 
 ///@cond NOT_STABLE
+
+namespace
+{
+QgsProcessingParameterDefinitions visibleInputParameterDefinitions( const QgsProcessingAlgorithm *algorithm )
+{
+  QgsProcessingParameterDefinitions params = algorithm->parameterDefinitions();
+  params.erase(
+    std::remove_if( params.begin(), params.end(), []( const QgsProcessingParameterDefinition *param ) { return param->flags() & Qgis::ProcessingParameterFlag::Hidden || param->isDestination(); } ),
+    params.end()
+  );
+  return params;
+}
+} // namespace
 
 QgsModelComponentGraphicItem::QgsModelComponentGraphicItem( QgsProcessingModelComponent *component, QgsProcessingModelAlgorithm *model, QGraphicsItem *parent )
   : QGraphicsObject( parent )
@@ -1123,11 +1139,7 @@ int QgsModelChildAlgorithmGraphicItem::linkPointCount( Qt::Edge edge ) const
         return child->algorithm()->outputDefinitions().size();
       case Qt::TopEdge:
       {
-        QgsProcessingParameterDefinitions params = child->algorithm()->parameterDefinitions();
-        params.erase(
-          std::remove_if( params.begin(), params.end(), []( const QgsProcessingParameterDefinition *param ) { return param->flags() & Qgis::ProcessingParameterFlag::Hidden || param->isDestination(); } ),
-          params.end()
-        );
+        const QgsProcessingParameterDefinitions params = visibleInputParameterDefinitions( child->algorithm() );
         return params.size();
       }
 
@@ -1160,7 +1172,7 @@ QColor QgsModelComponentGraphicItem::linkColor( Qt::Edge edge, int index ) const
       }
       case Qt::TopEdge:
       {
-        QgsProcessingParameterDefinitions params = child->algorithm()->parameterDefinitions();
+        const QgsProcessingParameterDefinitions params = visibleInputParameterDefinitions( child->algorithm() );
 
         if ( index >= 0 && index < params.size() )
         {
@@ -1207,11 +1219,7 @@ QString QgsModelChildAlgorithmGraphicItem::linkPointText( Qt::Edge edge, int ind
 
       case Qt::TopEdge:
       {
-        QgsProcessingParameterDefinitions params = child->algorithm()->parameterDefinitions();
-        params.erase(
-          std::remove_if( params.begin(), params.end(), []( const QgsProcessingParameterDefinition *param ) { return param->flags() & Qgis::ProcessingParameterFlag::Hidden || param->isDestination(); } ),
-          params.end()
-        );
+        const QgsProcessingParameterDefinitions params = visibleInputParameterDefinitions( child->algorithm() );
 
         if ( index >= params.length() )
         {
@@ -1349,7 +1357,7 @@ void QgsModelChildAlgorithmGraphicItem::activateAlgorithm()
         QObject::tr( "Could not activate algorithm" ),
         QObject::tr(
           "The selected algorithm depends on other currently non-active algorithms.\n"
-          "Activate them them before trying to activate it.."
+          "Activate them before trying to activate it."
         )
       );
     }
@@ -1556,7 +1564,15 @@ void QgsModelGroupBoxGraphicItem::editComponent()
 {
   if ( const QgsProcessingModelGroupBox *box = dynamic_cast<const QgsProcessingModelGroupBox *>( component() ) )
   {
-    QgsModelGroupBoxDefinitionDialog dlg( *box, this->scene()->views().at( 0 ) );
+    QWidget *parentWidget = nullptr;
+    if ( QGraphicsScene *itemScene = this->scene() )
+    {
+      const QList<QGraphicsView *> views = itemScene->views();
+      if ( !views.isEmpty() )
+        parentWidget = views.first();
+    }
+
+    QgsModelGroupBoxDefinitionDialog dlg( *box, parentWidget );
 
     if ( dlg.exec() )
     {

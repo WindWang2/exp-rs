@@ -9,6 +9,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "geospatial/metadata/canonical_metadata.h"
+#include "geospatial/cog/cog_validator.h"
 #include "geospatial/io/finalize_manifest.h"
 #include "geospatial/io/stage_ledger.h"
 #include "geospatial/io/vector_interchange.h"
@@ -184,7 +185,10 @@ TEST_CASE( "io:make_cog validates and io:doctor reports findings", "[io][operato
     params["input"] = raster;
     params["output"] = ( fs::path( dir ) / "cog.tif" ).string();
     const Json::Value result = op->execute( params, context );
-    CHECK( result["output"].asString().find( "cog.tif" ) != std::string::npos );
+    const std::string output = result["output"].asString();
+    CHECK( output.find( "cog.tif" ) != std::string::npos );
+    CHECK( sicnu::geo::atomic_fs::fileExists( output ) );
+    CHECK( sicnu::geo::validateCog( output ).isCog );
   }
 
   {
@@ -196,7 +200,15 @@ TEST_CASE( "io:make_cog validates and io:doctor reports findings", "[io][operato
     const Json::Value report = op->execute( params, context );
     CHECK( report["kind"].asString() == "doctor_report" );
     CHECK( report["readable"].asBool() );
-    CHECK( report["findings"].isArray() );
+    REQUIRE( report["findings"].isArray() );
+    bool sawRawStorage = false;
+    for ( const Json::Value &finding : report["findings"] )
+    {
+      if ( finding["check"].asString() == "compression" &&
+           finding["severity"].asString() == "info" )
+        sawRawStorage = true;
+    }
+    CHECK( sawRawStorage );
   }
 }
 
@@ -221,13 +233,22 @@ TEST_CASE( "io:vector_convert converts GeoJSON to GeoPackage", "[io][operators][
 TEST_CASE( "io: operators declare memory policy and determinism grades", "[io][operators][contract]" )
 {
   auto &registry = sicnu::operators::RSOperatorRegistry::instance();
-  for ( const char *id : { "io:translate", "io:warp", "io:reproject", "io:clip", "io:convert_format",
-                           "io:build_overviews", "io:make_cog", "io:vector_convert", "io:inspect", "io:doctor" } )
+  const std::vector<std::pair<const char *, const char *>> expected = {
+    { "io:translate", "bit-exact" }, { "io:warp", "tolerance" },
+    { "io:reproject", "tolerance" }, { "io:clip", "bit-exact" },
+    { "io:convert_format", "bit-exact" }, { "io:build_overviews", "tolerance" },
+    { "io:make_cog", "bit-exact" }, { "io:vector_convert", "bit-exact" },
+    { "io:inspect", "bit-exact" }, { "io:doctor", "bit-exact" },
+    { "io:subdatasets", "bit-exact" }, { "io:metadata_patch", "bit-exact" },
+    { "io:verify_dataset", "bit-exact" },
+  };
+  for ( const auto &[id, grade] : expected )
   {
     auto op = registry.create( std::string( id ) );
     REQUIRE( op );
     CHECK_FALSE( op->schema().isNull() );
-    CHECK( ( op->determinismGrade() == "bit-exact" || op->determinismGrade() == "tolerance" ) );
+    CHECK( op->memoryPolicy() == sicnu::operators::RSOperatorMemoryPolicy::Streaming );
+    CHECK( op->determinismGrade() == grade );
   }
 }
 

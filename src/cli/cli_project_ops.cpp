@@ -289,7 +289,16 @@ int sicnu::cli::runProjectGovernanceCommand( const QString &sub, QStringList arg
             return io.finish( false, "project.lineage", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
                               {}, "pass --asset=ID" );
         const QString direction = argValue( args, "--direction", QStringLiteral( "upstream" ) );
-        const int depth = argValue( args, "--depth", QStringLiteral( "25" ) ).toInt();
+        if ( direction != QLatin1String( "upstream" ) && direction != QLatin1String( "downstream" ) )
+            return io.finish( false, "project.lineage", {},
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                              {}, "--direction must be upstream|downstream" );
+        bool depthOk = false;
+        const int depth = argValue( args, "--depth", QStringLiteral( "25" ) ).toInt( &depthOk );
+        if ( !depthOk )
+            return io.finish( false, "project.lineage", {},
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                              {}, "--depth expects an integer" );
         const QVector<QVariantMap> nodes = direction == QLatin1String( "downstream" )
                                                ? workspace.lineageDownstream( assetId, depth )
                                                : workspace.lineageUpstream( assetId, depth );
@@ -318,6 +327,13 @@ int sicnu::cli::runProjectGovernanceCommand( const QString &sub, QStringList arg
             options.mode = sicnu::workspace::ReproBundleOptions::Mode::ReferenceOnly;
         else if ( mode == QLatin1String( "portable" ) )
             options.mode = sicnu::workspace::ReproBundleOptions::Mode::Portable;
+        else if ( mode != QLatin1String( "metadata_only" ) )
+            // An unrecognized mode used to fall through to MetadataOnly
+            // silently — the exported bundle then contradicted the mode the
+            // operator asked for.
+            return io.finish( false, "project.export-manifest", {},
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                              {}, "--mode must be metadata_only|reference_only|portable" );
         if ( options.outputDir.isEmpty() )
             return io.finish( false, "project.export-manifest", {},
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
@@ -360,7 +376,12 @@ int sicnu::cli::runProjectGovernanceCommand( const QString &sub, QStringList arg
 
     if ( sub == QLatin1String( "audit" ) )
     {
-        const int limit = argValue( args, "--limit", QStringLiteral( "100" ) ).toInt();
+        bool limitOk = false;
+        const int limit = argValue( args, "--limit", QStringLiteral( "100" ) ).toInt( &limitOk );
+        if ( !limitOk )
+            return io.finish( false, "project.audit", {},
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                              {}, "--limit expects an integer" );
         Json::Value data( Json::objectValue );
         Json::Value entries( Json::arrayValue );
         for ( const auto &entry : workspace.auditTail( limit ) )

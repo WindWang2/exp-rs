@@ -641,7 +641,10 @@ void QgsAttributeTableFilterModel::generateListOfVisibleFeatures()
 
   const QString canvasFilter = QgsMapCanvasUtils::filterForLayer( mCanvas, layer() );
   if ( canvasFilter == "FALSE"_L1 )
+  {
+    renderer->stopRender( renderContext );
     return;
+  }
   if ( !canvasFilter.isEmpty() )
     r.setFilterExpression( canvasFilter );
 
@@ -671,10 +674,7 @@ void QgsAttributeTableFilterModel::generateListOfVisibleFeatures()
 
   features.close();
 
-  if ( renderer->capabilities() & QgsFeatureRenderer::ScaleDependent )
-  {
-    renderer->stopRender( renderContext );
-  }
+  renderer->stopRender( renderContext );
 }
 
 QgsFeatureId QgsAttributeTableFilterModel::rowToId( const QModelIndex &row )

@@ -43,6 +43,7 @@ namespace
       int width = 0;
       int height = 0;
       std::vector<float> samples; // band-sequential planes
+      std::vector<uint8_t> valid; // per-pixel: no band is NoData/non-finite
   };
 
   RasterPlane readLayerPlanes( const QgsRasterLayer *layer )
@@ -74,6 +75,7 @@ namespace
     try
     {
       plane.samples.resize( sampleCount );
+      plane.valid.assign( pixels, 1 );
     }
     catch ( const std::bad_alloc & )
     {
@@ -92,7 +94,14 @@ namespace
       const size_t offset = static_cast<size_t>( b ) * plane.width * plane.height;
       for ( int y = 0; y < plane.height; ++y )
         for ( int x = 0; x < plane.width; ++x )
-          plane.samples[offset + static_cast<size_t>( y ) * plane.width + x] = static_cast<float>( block->value( y, x ) );
+        {
+          const size_t pixel = static_cast<size_t>( y ) * plane.width + x;
+          bool isNoData = false;
+          const double value = block->valueAndNoData( y, x, isNoData );
+          plane.samples[offset + pixel] = static_cast<float>( value );
+          if ( isNoData || !std::isfinite( value ) )
+            plane.valid[pixel] = 0;
+        }
     }
     return plane;
   }
@@ -204,6 +213,109 @@ namespace
   }
 } // namespace
 
+namespace
+{
+  struct RegionMask
+  {
+      int width = 0;
+      int height = 0;
+      std::vector<uint8_t> mask;
+  };
+
+  RegionMask floodFillMask( const QPoint &seedPixel,
+                            const QgsRasterLayer *rasterLayer,
+                            double spectralTolerance,
+                            int maxPixels,
+                            int connectivity )
+  {
+    RegionMask region;
+    const RasterPlane plane = readLayerPlanes( rasterLayer );
+    if ( plane.samples.empty() || plane.valid.empty() )
+      return region;
+    const int w = plane.width, h = plane.height;
+    const size_t planeSize = static_cast<size_t>( w ) * h;
+    if ( planeSize == 0 || plane.samples.size() % planeSize != 0 )
+      return region;
+    const int bands = std::max( 1, static_cast<int>( plane.samples.size() / planeSize ) );
+    if ( seedPixel.x() < 0 || seedPixel.x() >= w || seedPixel.y() < 0 || seedPixel.y() >= h )
+      return region;
+    if ( maxPixels <= 0 || ( connectivity != 4 && connectivity != 8 ) )
+      return region;
+
+    const size_t seedIdx = static_cast<size_t>( seedPixel.y() ) * w + seedPixel.x();
+    if ( seedIdx >= plane.valid.size() || !plane.valid[seedIdx] )
+      return region; // NoData is evidence-free: never seed or grow through it
+
+    std::vector<float> seed( bands );
+    for ( int b = 0; b < bands; ++b )
+      seed[b] = plane.samples[static_cast<size_t>( b ) * planeSize + seedIdx];
+
+    const double tol2 = spectralTolerance * spectralTolerance;
+    region.width = w;
+    region.height = h;
+    region.mask.assign( planeSize, 0 );
+    std::vector<uint8_t> visited( planeSize, 0 );
+    std::queue<std::pair<int, int>> queue;
+    visited[seedIdx] = 1;
+    queue.push( { seedPixel.x(), seedPixel.y() } );
+    int accepted = 0;
+
+    while ( !queue.empty() && accepted < maxPixels )
+    {
+      const auto [cx, cy] = queue.front();
+      queue.pop();
+      const auto idx = static_cast<size_t>( cy ) * w + cx;
+      region.mask[idx] = 1;
+      ++accepted;
+
+      static constexpr int kDx8[] = { 1, -1, 0, 0, 1, 1, -1, -1 };
+      static constexpr int kDy8[] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+      const int neighbors = ( connectivity == 4 ) ? 4 : 8;
+      for ( int n = 0; n < neighbors; ++n )
+      {
+        const int nx = cx + kDx8[n], ny = cy + kDy8[n];
+        if ( nx < 0 || nx >= w || ny < 0 || ny >= h )
+          continue;
+        const size_t nIdx = static_cast<size_t>( ny ) * w + nx;
+        if ( visited[nIdx] || nIdx >= plane.valid.size() || !plane.valid[nIdx] )
+          continue;
+        double dist2 = 0.0;
+        for ( int b = 0; b < bands; ++b )
+        {
+          const double d = static_cast<double>( plane.samples[static_cast<size_t>( b ) * planeSize + nIdx] ) - seed[b];
+          dist2 += d * d;
+        }
+        dist2 /= bands;
+        if ( dist2 <= tol2 )
+        {
+          visited[nIdx] = 1;
+          queue.push( { nx, ny } );
+        }
+      }
+    }
+    return region;
+  }
+} // namespace
+
+QPainterPath RsRoiMagicWandTool::extractRegionPath( const QPoint &seedPixel,
+                                                    const QgsRasterLayer *rasterLayer,
+                                                    double spectralTolerance,
+                                                    int maxPixels,
+                                                    int connectivity )
+{
+  const RegionMask region = floodFillMask( seedPixel, rasterLayer, spectralTolerance,
+                                           maxPixels, connectivity );
+  const std::vector<QPolygonF> loops = maskOutlines( region.mask, region.width, region.height );
+  QPainterPath path;
+  for ( const QPolygonF &loop : loops )
+    if ( loop.size() >= 4 )
+      path.addPolygon( loop );
+  // Every boundary loop toggles interior state. Interior rings therefore
+  // remain outside the ROI instead of being flattened into the outer ring.
+  path.setFillRule( Qt::OddEvenFill );
+  return path;
+}
+
 QPolygonF RsRoiMagicWandTool::extractRegion( const QPoint &seedPixel,
                                              const QgsRasterLayer *rasterLayer,
                                              double spectralTolerance,
@@ -211,65 +323,9 @@ QPolygonF RsRoiMagicWandTool::extractRegion( const QPoint &seedPixel,
                                              int connectivity )
 {
   QPolygonF polygon;
-  const RasterPlane plane = readLayerPlanes( rasterLayer );
-  if ( plane.samples.empty() )
-    return polygon;
-  const int w = plane.width, h = plane.height;
-  const int bands = std::max( 1, static_cast<int>( plane.samples.size() ) / ( w * h ) );
-  if ( seedPixel.x() < 0 || seedPixel.x() >= w || seedPixel.y() < 0 || seedPixel.y() >= h )
-    return polygon;
-  if ( maxPixels <= 0 || ( connectivity != 4 && connectivity != 8 ) )
-    return polygon;
-
-  const size_t planeSize = static_cast<size_t>( w ) * h;
-  std::vector<float> seed( bands );
-  for ( int b = 0; b < bands; ++b )
-    seed[b] = plane.samples[static_cast<size_t>( b ) * planeSize + static_cast<size_t>( seedPixel.y() ) * w + seedPixel.x()];
-
-  const double tol2 = spectralTolerance * spectralTolerance;
-  std::vector<uint8_t> mask( planeSize, 0 );
-  std::vector<uint8_t> visited( planeSize, 0 );
-  std::queue<std::pair<int, int>> queue;
-  const auto seedIdx = static_cast<size_t>( seedPixel.y() ) * w + seedPixel.x();
-  visited[seedIdx] = 1;
-  queue.push( { seedPixel.x(), seedPixel.y() } );
-  int accepted = 0;
-
-  while ( !queue.empty() && accepted < maxPixels )
-  {
-    const auto [cx, cy] = queue.front();
-    queue.pop();
-    const auto idx = static_cast<size_t>( cy ) * w + cx;
-    mask[idx] = 1;
-    ++accepted;
-
-    static constexpr int kDx8[] = { 1, -1, 0, 0, 1, 1, -1, -1 };
-    static constexpr int kDy8[] = { 0, 0, 1, -1, 1, -1, 1, -1 };
-    const int neighbors = ( connectivity == 4 ) ? 4 : 8;
-    for ( int n = 0; n < neighbors; ++n )
-    {
-      const int nx = cx + kDx8[n], ny = cy + kDy8[n];
-      if ( nx < 0 || nx >= w || ny < 0 || ny >= h )
-        continue;
-      const size_t nIdx = static_cast<size_t>( ny ) * w + nx;
-      if ( visited[nIdx] )
-        continue;
-      double dist2 = 0.0;
-      for ( int b = 0; b < bands; ++b )
-      {
-        const double d = static_cast<double>( plane.samples[static_cast<size_t>( b ) * planeSize + nIdx] ) - seed[b];
-        dist2 += d * d;
-      }
-      dist2 /= bands;
-      if ( dist2 <= tol2 )
-      {
-        visited[nIdx] = 1;
-        queue.push( { nx, ny } );
-      }
-    }
-  }
-
-  const std::vector<QPolygonF> loops = maskOutlines( mask, w, h );
+  const RegionMask region = floodFillMask( seedPixel, rasterLayer, spectralTolerance,
+                                           maxPixels, connectivity );
+  const std::vector<QPolygonF> loops = maskOutlines( region.mask, region.width, region.height );
   if ( !loops.empty() )
     polygon = loops.front();
   return polygon;
@@ -320,18 +376,45 @@ void FeatureScatterWidget::setData( std::span<const float> xFeatures,
   mY.assign( yFeatures.begin(), yFeatures.begin() + n );
   mLabels.assign( labels.begin(), labels.begin() + std::min<size_t>( labels.size(), n ) );
 
-  if ( !mX.empty() )
+  // Ranges derive only from finite samples. A leading NaN/Inf must not
+  // poison minmax and collapse every valid point into bin zero.
+  bool haveFinite = false;
+  float xMin = 0.0f, xMax = 1.0f, yMin = 0.0f, yMax = 1.0f;
+  for ( size_t i = 0; i < mX.size(); ++i )
   {
-    const auto [minItX, maxItX] = std::minmax_element( mX.begin(), mX.end() );
-    const auto [minItY, maxItY] = std::minmax_element( mY.begin(), mY.end() );
-    mXMin = *minItX;
-    mXMax = *maxItX;
-    mYMin = *minItY;
-    mYMax = *maxItY;
+    if ( !std::isfinite( mX[i] ) || !std::isfinite( mY[i] ) )
+      continue;
+    if ( !haveFinite )
+    {
+      xMin = xMax = mX[i];
+      yMin = yMax = mY[i];
+      haveFinite = true;
+    }
+    else
+    {
+      xMin = std::min( xMin, mX[i] );
+      xMax = std::max( xMax, mX[i] );
+      yMin = std::min( yMin, mY[i] );
+      yMax = std::max( yMax, mY[i] );
+    }
+  }
+  if ( haveFinite )
+  {
+    mXMin = xMin;
+    mXMax = xMax;
+    mYMin = yMin;
+    mYMax = yMax;
     if ( mXMax <= mXMin )
       mXMax = mXMin + 1.0f;
     if ( mYMax <= mYMin )
       mYMax = mYMin + 1.0f;
+  }
+  else
+  {
+    mXMin = 0.0f;
+    mXMax = 1.0f;
+    mYMin = 0.0f;
+    mYMax = 1.0f;
   }
   ( void ) xLabel; // axis labels are drawn by the host's chrome, not the thumbnail
   ( void ) yLabel;
@@ -725,6 +808,12 @@ ClassificationStudioWidget::ClassificationStudioWidget( QWidget *parent )
              if ( index >= 0 )
                emit classificationRequested( mAlgoCombo->itemData( index ).toInt() );
            } );
+  connect( mClassTable, &QTableWidget::currentCellChanged, this,
+           [this]( int currentRow, int, int, int ) {
+             if ( currentRow >= 0 )
+               if ( const QTableWidgetItem *idItem = mClassTable->item( currentRow, 0 ) )
+                 mCurrentClassId = idItem->text().toInt();
+           } );
 }
 
 void ClassificationStudioWidget::setConfidenceSummary( double meanConfidence )
@@ -787,11 +876,22 @@ void ClassificationStudioWidget::setClassPalette( const std::vector<int> &classI
 
 void ClassificationStudioWidget::runMagicWandAt( const QPoint &seedPixel, double spectralTolerance )
 {
-  if ( mLayer.isNull() )
+  if ( mLayer.isNull() || !mClassTable || mClassTable->currentRow() < 0 )
     return;
+  const QTableWidgetItem *idItem = mClassTable->item( mClassTable->currentRow(), 0 );
+  if ( !idItem )
+    return;
+  mCurrentClassId = idItem->text().toInt();
   const QPolygonF polygon = mWand->extractRegion( seedPixel, mLayer, spectralTolerance );
-  if ( !polygon.isEmpty() )
-    emit roiExtracted( mCurrentClassId, polygon );
+  if ( polygon.isEmpty() )
+    return;
+  emit roiExtracted( mCurrentClassId, polygon );
+  if ( receivers( SIGNAL( roiPathExtracted( int, QPainterPath ) ) ) > 0 )
+  {
+    const QPainterPath exact = mWand->extractRegionPath( seedPixel, mLayer, spectralTolerance );
+    if ( !exact.isEmpty() )
+      emit roiPathExtracted( mCurrentClassId, exact );
+  }
 }
 
 } // namespace rs::app

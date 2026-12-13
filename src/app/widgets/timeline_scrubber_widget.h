@@ -56,8 +56,12 @@ class TimelineScrubberWidget : public QWidget
     void mousePressEvent( QMouseEvent *event ) override;
     void mouseMoveEvent( QMouseEvent *event ) override;
 
-  private:
+    /// Timer pulse, protected so deterministic regression tests can drive the
+    /// playback state machine without waiting on wall-clock timers.
     void onTick();
+
+  private:
+    void commitCurrentIndex( int index, bool resetAccumulator );
     int indexAtX( int x ) const;
     int tickX( int index ) const;
 

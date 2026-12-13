@@ -10,8 +10,10 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <regex>
 #include <set>
+#include <utility>
 
 namespace sicnu::contracts {
 
@@ -56,29 +58,23 @@ std::string readFile( const std::string &path )
 std::string callArgIdentifier( std::string_view body, const char *callName,
                                int index )
 {
-    const size_t pos = body.find( callName );
-    if ( pos == std::string_view::npos )
+    // A bare substring search accepts quoted examples, comments and longer
+    // identifiers that merely contain the helper name. The scanner is
+    // interested only in the first real call token, literal/comment-aware
+    // and with an identifier boundary on the prefix side.
+    const std::string reCall =
+        "\\b" + std::string( callName ) + R"re(\s*\()re";
+    const auto matches =
+        findMatchesWithPos( body, { 0, body.size() }, reCall );
+    if ( matches.empty() )
         return {};
-    const size_t openParen = body.find( '(', pos );
-    if ( openParen == std::string_view::npos )
+    const size_t pos = matches.front().pos;
+    const size_t openParen = pos + matches.front().whole.size() - 1;
+    if ( openParen >= body.size() || body[openParen] != '(' )
         return {};
-    int depth = 0;
-    size_t close = openParen;
-    for ( size_t i = openParen; i < body.size(); ++i )
-    {
-        if ( body[i] == '(' )
-            ++depth;
-        else if ( body[i] == ')' )
-        {
-            --depth;
-            if ( depth == 0 )
-            {
-                close = i;
-                break;
-            }
-        }
-    }
-    const Span argsSpan{ openParen + 1, close };
+    const Span argsSpan = matchParen( body, openParen );
+    if ( !argsSpan.valid() )
+        return {};
     const auto args = splitArgs( body, argsSpan );
     if ( static_cast<int>( args.size() ) < index )
         return {};
@@ -424,25 +420,86 @@ const HelperDef *resolveHelper( const GlobalHelpers &global,
     return nullptr;
 }
 
+/// Manual-schema declared-key extraction: schemas built without
+/// makeRootSchema commonly declare `props["key"]` (or nested
+/// `props["key"]["type"]`) and then assign `schema["properties"] = props`.
+/// Direct `schema["properties"]["key"]` writes are recognized too. Returns
+/// true when at least one top-level property key is identified.
+bool extractManualPropertiesFrom( std::string_view body,
+                                  std::set<std::string> &out )
+{
+    bool found = false;
+
+    // Direct properties-object writes, independent of the root variable's
+    // spelling (`schema["properties"]["key"]`, `root["properties"]["key"]`).
+    static const std::string reDirect =
+        R"re(\b[A-Za-z_]\w*\s*\[\s*"properties"\s*\]\s*\[\s*"([^"]+)"\s*\])re";
+    for ( const auto &k : findMatches( body, { 0, body.size() }, reDirect ) )
+    {
+        out.insert( k );
+        found = true;
+    }
+
+    // `<root>["properties"] = props;` — then collect first-level writes on
+    // the assigned object. Both `props["k"] = …` and nested
+    // `props["k"]["type"] = …` declare the outer key.
+    static const std::regex reAssign(
+        R"re(\b[A-Za-z_]\w*\s*\[\s*"properties"\s*\]\s*=\s*([A-Za-z_]\w*)\s*;)re" );
+    const std::string text( body );
+    std::set<std::string> propertyObjects;
+    for ( auto it = std::sregex_iterator( text.begin(), text.end(), reAssign );
+          it != std::sregex_iterator(); ++it )
+    {
+        if ( insideLiteralOrComment( body, static_cast<size_t>( it->position() ) ) )
+            continue;
+        propertyObjects.insert( ( *it )[1].str() );
+    }
+    for ( const std::string &props : propertyObjects )
+    {
+        const std::string reFlat =
+            "\\b" + props + R"re(\s*\[\s*"([^"]+)"\s*\]\s*=(?!=))re";
+        for ( const auto &k : findMatches( body, { 0, body.size() }, reFlat ) )
+        {
+            out.insert( k );
+            found = true;
+        }
+        const std::string reNested =
+            "\\b" + props + R"re(\s*\[\s*"([^"]+)"\s*\]\s*\[)re";
+        for ( const auto &k : findMatches( body, { 0, body.size() }, reNested ) )
+        {
+            out.insert( k );
+            found = true;
+        }
+    }
+    return found;
+}
+
 /// Declared-key extraction for one schema-building body: the container
 /// passed as makeRootSchema's 3rd argument plus root["properties"]["k"]
-/// additions. Returns false when no makeRootSchema container is found.
+/// additions, or the equivalent manual `properties` object shape used by
+/// the cartography adapters. Returns false when no schema container shape is
+/// identified.
 bool extractDeclaredFrom( std::string_view body,
                           std::set<std::string> &out )
 {
+    bool identified = false;
     const std::string container =
         callArgIdentifier( body, "makeRootSchema", 3 );
-    if ( container.empty() )
-        return false;
-    const std::string reDecl =
-        "\\b" + container + R"re(\s*\[\s*"([^"]+)"\s*\](?:\s*\[\s*"type"\s*\])?\s*=(?!=))re";
-    for ( const auto &k : findMatches( body, { 0, body.size() }, reDecl ) )
-        out.insert( k );
-    const std::string reProps = "\\b" + container +
-        R"re(\s*\[\s*"properties"\s*\]\s*\[\s*"([^"]+)"\s*\])re";
-    for ( const auto &k : findMatches( body, { 0, body.size() }, reProps ) )
-        out.insert( k );
-    return true;
+    if ( !container.empty() )
+    {
+        const std::string reDecl =
+            "\\b" + container + R"re(\s*\[\s*"([^"]+)"\s*\](?:\s*\[\s*"type"\s*\])?\s*=(?!=))re";
+        for ( const auto &k : findMatches( body, { 0, body.size() }, reDecl ) )
+            out.insert( k );
+        const std::string reProps = "\\b" + container +
+            R"re(\s*\[\s*"properties"\s*\]\s*\[\s*"([^"]+)"\s*\])re";
+        for ( const auto &k : findMatches( body, { 0, body.size() }, reProps ) )
+            out.insert( k );
+        identified = true;
+    }
+    if ( extractManualPropertiesFrom( body, out ) )
+        identified = true;
+    return identified;
 }
 
 /// Spectral reference seam on the DECLARED side: a
@@ -494,23 +551,31 @@ bool collectDeclaredKeys( const FileUnit &unit, const GlobalHelpers &global,
 {
     const std::string container =
         callArgIdentifier( body, "makeRootSchema", 3 );
-    if ( container.empty() )
+    bool identified = !container.empty();
+    if ( !container.empty() )
+    {
+        const std::string reDecl =
+            "\\b" + container + R"re(\s*\[\s*"([^"]+)"\s*\](?:\s*\[\s*"type"\s*\])?\s*=(?!=))re";
+        for ( const auto &k : findMatches( body, { 0, body.size() }, reDecl ) )
+            out.insert( k );
+        const std::string reProps = "\\b" + container +
+            R"re(\s*\[\s*"properties"\s*\]\s*\[\s*"([^"]+)"\s*\])re";
+        for ( const auto &k : findMatches( body, { 0, body.size() }, reProps ) )
+            out.insert( k );
+    }
+    if ( extractManualPropertiesFrom( body, out ) )
+        identified = true;
+    if ( !identified )
         return false;
-    const std::string reDecl =
-        "\\b" + container + R"re(\s*\[\s*"([^"]+)"\s*\](?:\s*\[\s*"type"\s*\])?\s*=(?!=))re";
-    for ( const auto &k : findMatches( body, { 0, body.size() }, reDecl ) )
-        out.insert( k );
-    const std::string reProps = "\\b" + container +
-        R"re(\s*\[\s*"properties"\s*\]\s*\[\s*"([^"]+)"\s*\])re";
-    for ( const auto &k : findMatches( body, { 0, body.size() }, reProps ) )
-        out.insert( k );
 
     // Spectral reference seam: loop-merged props (invisible above).
     seamSchemaKeys( unit, global, body, out );
 
     // Helpers receiving the container (e.g. addCommonProps(props)): their
     // bodies declare parameters through the helper's own parameter name.
-    if ( depth <= 0 )
+    // Manual properties-object schemas have no makeRootSchema container, so
+    // there is no container-shaped helper call to follow.
+    if ( depth <= 0 || container.empty() )
         return true;
     const std::string reCall =
         "\\b([A-Za-z_]\\w*)\\s*\\(\\s*" + container + "\\s*[,)]";
@@ -711,6 +776,45 @@ void extractOperator( const FileUnit &unit,
     }
 }
 
+/// Finds the body span of `class <className> ... { ... }` for classes whose
+/// methods are defined inline (the cartography adapter shape). Returns an
+/// invalid span when no code-position declaration is found.
+Span findInlineClassBody( std::string_view src, const std::string &className )
+{
+    const std::string pattern =
+        "\\bclass\\s+(?:[A-Za-z_]\\w*\\s+)*" + className +
+        R"re((?:\s+final)?\s*(?::\s*[^{;]+)?\{)re";
+    const std::regex re( pattern );
+    const std::string text( src );
+    for ( auto it = std::sregex_iterator( text.begin(), text.end(), re );
+          it != std::sregex_iterator(); ++it )
+    {
+        if ( insideLiteralOrComment( src, static_cast<size_t>( it->position() ) ) )
+            continue;
+        const std::string whole = it->str();
+        const size_t openInMatch = whole.find( '{' );
+        if ( openInMatch == std::string::npos )
+            continue;
+        return matchBrace( src, static_cast<size_t>( it->position() ) + openInMatch );
+    }
+    return {};
+}
+
+/// Finds an unqualified method definition inside an inline class body and
+/// converts its class-relative span back into source coordinates.
+Span findInlineMethodBody( std::string_view src, const Span &classBody,
+                           const std::string &method )
+{
+    if ( !classBody.valid() )
+        return {};
+    const std::string_view classText =
+        src.substr( classBody.begin, classBody.end - classBody.begin );
+    const Span local = findFunctionBody( classText, method );
+    if ( !local.valid() )
+        return {};
+    return { classBody.begin + local.begin, classBody.begin + local.end };
+}
+
 /// Builds the per-file index over one source buffer.
 FileUnit indexUnit( std::string_view src, const std::string &path )
 {
@@ -718,14 +822,43 @@ FileUnit indexUnit( std::string_view src, const std::string &path )
     unit.path = path;
     unit.src = std::string( src );
 
-    // Registrations.
+    // Registrations. The tree uses two shapes:
+    //   REGISTER_RS_OPERATOR( ClassName, "prefix:id" )
+    //   add( "prefix:id", [] { return std::make_unique<ClassName>(); } )
+    // The latter is how the cartography adapters register, and it also
+    // appears beside the macro in rs_operators_init.cpp — exact (class,id)
+    // duplicates are therefore collapsed after collection.
     static const std::regex re(
         R"re(REGISTER_RS_OPERATOR\s*\(\s*([A-Za-z_]\w*)\s*,\s*"([^"]+)")re" );
     for ( auto it = std::sregex_iterator( unit.src.begin(), unit.src.end(),
                                           re );
           it != std::sregex_iterator(); ++it )
+    {
+        if ( insideLiteralOrComment( unit.src, static_cast<size_t>( it->position() ) ) )
+            continue;
         unit.registrations.push_back(
             { ( *it )[1].str(), ( *it )[2].str() } );
+    }
+    static const std::regex addRe(
+        R"re(\badd\(\s*"([^"]+)"\s*,\s*\[\s*\]\s*\{\s*return\s+std::make_unique<\s*([A-Za-z_]\w*)\s*>\s*\(\s*\))re" );
+    for ( auto it = std::sregex_iterator( unit.src.begin(), unit.src.end(),
+                                          addRe );
+          it != std::sregex_iterator(); ++it )
+    {
+        if ( insideLiteralOrComment( unit.src, static_cast<size_t>( it->position() ) ) )
+            continue;
+        unit.registrations.push_back(
+            { ( *it )[2].str(), ( *it )[1].str() } );
+    }
+    {
+        std::set<std::pair<std::string, std::string>> seenRegistrations;
+        auto end = std::remove_if(
+            unit.registrations.begin(), unit.registrations.end(),
+            [ &seenRegistrations ]( const auto &registration ) {
+                return !seenRegistrations.insert( registration ).second;
+            } );
+        unit.registrations.erase( end, unit.registrations.end() );
+    }
 
     // Classes defining schema()/run() bodies in this file.
     static const std::string reMethod =
@@ -739,6 +872,23 @@ FileUnit indexUnit( std::string_view src, const std::string &path )
         FileUnit::ClassBodies bodies;
         bodies.schema = findFunctionBody( src, cls + "::schema" );
         bodies.run = findFunctionBody( src, cls + "::run" );
+        if ( bodies.schema.valid() || bodies.run.valid() )
+            unit.classes[cls] = bodies;
+    }
+
+    // Registered classes may instead define schema()/run() inline in the
+    // class body (cartography_operators.cpp). Index those only for classes
+    // that a registration actually names; scanning every class would make
+    // unrelated local classes part of the helper/body search space.
+    for ( const auto &[cls, id] : unit.registrations )
+    {
+        (void)id;
+        if ( unit.classes.count( cls ) )
+            continue;
+        const Span classBody = findInlineClassBody( src, cls );
+        FileUnit::ClassBodies bodies;
+        bodies.schema = findInlineMethodBody( src, classBody, "schema" );
+        bodies.run = findInlineMethodBody( src, classBody, "run" );
         if ( bodies.schema.valid() || bodies.run.valid() )
             unit.classes[cls] = bodies;
     }
@@ -825,10 +975,24 @@ std::vector<OperatorScanResult> OperatorParamScanner::scanAll() const
 {
     std::vector<OperatorScanResult> out;
     std::vector<FileUnit> units;
-    const std::string opsDir =
-        ( std::filesystem::path( m_sourceRoot ) / "src" / "operators" )
-            .string();
-    for ( const auto &file : collectCppFiles( opsDir ) )
+    const std::vector<std::string> scanDirs = {
+        ( std::filesystem::path( m_sourceRoot ) / "src" / "operators" ).string(),
+        // The cartography:* RSOperator adapters live with their agent-engine
+        // implementation rather than under src/operators. They are still
+        // first-party registry operators, so excluding this root removed
+        // their operator nodes, parameter scans and capability edges.
+        ( std::filesystem::path( m_sourceRoot ) / "src" / "agent" /
+          "cartography" ).string(),
+    };
+    std::vector<std::string> files;
+    for ( const std::string &dir : scanDirs )
+    {
+        std::vector<std::string> dirFiles = collectCppFiles( dir );
+        files.insert( files.end(), dirFiles.begin(), dirFiles.end() );
+    }
+    std::sort( files.begin(), files.end() );
+    files.erase( std::unique( files.begin(), files.end() ), files.end() );
+    for ( const auto &file : files )
     {
         std::error_code ec;
         const auto size = std::filesystem::file_size( file, ec );

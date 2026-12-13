@@ -83,6 +83,8 @@ QString resolveLayerRef( const std::string &ref )
 QgsLayoutItem *compileItem( QgsPrintLayout *layout, const QString &type, const std::string &itemId,
                             Json::Value props, QString *error )
 {
+  if ( error )
+    error->clear();
   props["name"] = itemId;
   return LayoutService::instance().addItem( layout, type, props, error );
 }
@@ -213,9 +215,9 @@ void applyTokenFontFamily( QgsLayoutItem *item, const Json::Value &tokens )
 /// compileItem + token font family for the label-backed collections.
 QgsLayoutItem *compileTextItem( QgsPrintLayout *layout, const QString &type,
                                 const std::string &itemId, Json::Value props,
-                                const Json::Value &tokens )
+                                const Json::Value &tokens, QString *error )
 {
-  QgsLayoutItem *item = compileItem( layout, type, itemId, props, nullptr );
+  QgsLayoutItem *item = compileItem( layout, type, itemId, props, error );
   applyTokenFontFamily( item, tokens );
   return item;
 }
@@ -532,6 +534,23 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
     return spec.get( collection, Json::Value( Json::arrayValue ) );
   };
   QString itemError;
+  // LayoutService::addItem has a nullable contract. A declared item that
+  // cannot materialize is a compile failure (with no half-built layout left
+  // registered), never a successful composition missing one piece of furniture.
+  const auto requireCompiledItem = [ & ]( QgsLayoutItem *item, const char *type,
+                                          const std::string &id ) -> bool {
+    if ( item )
+      return true;
+    if ( error )
+    {
+      const QString cause = itemError.isEmpty() ? QStringLiteral( "item creation failed" )
+                                                : itemError;
+      *error = QStringLiteral( "%1 '%2': %3" )
+                 .arg( QString::fromLatin1( type ), QString::fromStdString( id ), cause );
+    }
+    LayoutService::instance().deleteLayout( QString::fromStdString( spec["layout_name"].asString() ) );
+    return false;
+  };
 
   // CARTO-5: frame/inset layer refs may name a project/workspace layer OR a
   // declarative layers[] entry in the spec itself (the MAP_LAYER_UNREFERENCED
@@ -866,9 +885,11 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
               labelProps["font_size"] = locator["label_size_pt"];
             else
               applyTokenTextStyle( labelProps, locator, tokens, "caption", 8.0 );
-            if ( QgsLayoutItem *caption = compileTextItem( layout, "label", id + "-locator-label",
-                                                           labelProps, tokens ) )
-              placeWithParentPage( caption, inset );
+            QgsLayoutItem *caption = compileTextItem( layout, "label", id + "-locator-label",
+                                                       labelProps, tokens, &itemError );
+            if ( !requireCompiledItem( caption, "label", id + "-locator-label" ) )
+              return nullptr;
+            placeWithParentPage( caption, inset );
           }
 
           // Platform 8.0 connector graphics: a QGIS-native polyline from the
@@ -1116,7 +1137,10 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       return nullptr;
     }
     applyTokenTextStyle( props, title, tokens, "title", 18.0 );
-    compileTextItem( layout, "title", title["id"].asString(), props, tokens );
+    if ( !requireCompiledItem(
+           compileTextItem( layout, "title", title["id"].asString(), props, tokens, &itemError ),
+           "title", title["id"].asString() ) )
+      return nullptr;
   }
   for ( const auto &label : itemsOf( "labels" ) )
   {
@@ -1128,14 +1152,25 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       return nullptr;
     }
     applyTokenTextStyle( props, label, tokens, "body", 9.0 );
-    compileTextItem( layout, "label", label["id"].asString(), props, tokens );
+    if ( !requireCompiledItem(
+           compileTextItem( layout, "label", label["id"].asString(), props, tokens, &itemError ),
+           "label", label["id"].asString() ) )
+      return nullptr;
   }
   for ( const auto &note : itemsOf( "source_notes" ) )
   {
     Json::Value props = rectToProps( note["rect_mm"] );
     props["text"] = note.get( "text", "" );
+    if ( !textWithExpression( note, props ) )
+    {
+      LayoutService::instance().deleteLayout( QString::fromStdString( spec["layout_name"].asString() ) );
+      return nullptr;
+    }
     applyTokenTextStyle( props, note, tokens, "source_note", 7.0 );
-    compileTextItem( layout, "label", note["id"].asString(), props, tokens );
+    if ( !requireCompiledItem(
+           compileTextItem( layout, "label", note["id"].asString(), props, tokens, &itemError ),
+           "source_note", note["id"].asString() ) )
+      return nullptr;
   }
   for ( const auto &annotation : itemsOf( "annotations" ) )
   {
@@ -1143,8 +1178,16 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       continue; // extracted placeholder for a non-mappable QGIS item — leave it
     Json::Value props = rectToProps( annotation["rect_mm"] );
     props["text"] = annotation.get( "text", "" );
+    if ( !textWithExpression( annotation, props ) )
+    {
+      LayoutService::instance().deleteLayout( QString::fromStdString( spec["layout_name"].asString() ) );
+      return nullptr;
+    }
     applyTokenTextStyle( props, annotation, tokens, "annotation", 8.0 );
-    compileTextItem( layout, "label", annotation["id"].asString(), props, tokens );
+    if ( !requireCompiledItem(
+           compileTextItem( layout, "label", annotation["id"].asString(), props, tokens, &itemError ),
+           "annotation", annotation["id"].asString() ) )
+      return nullptr;
 
     // Production 11.0: map-anchored callout. Declaring `map_ref` (a map
     // frame) + `anchor` ([x, y] map coordinates) ties the annotation to
@@ -1273,7 +1316,9 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       props["title"] = legend["title"];
     if ( legend.isMember( "map_ref" ) )
       props["linked_map"] = legend["map_ref"];
-    QgsLayoutItem *item = compileItem( layout, "legend", legend["id"].asString(), props, nullptr );
+    QgsLayoutItem *item = compileItem( layout, "legend", legend["id"].asString(), props, &itemError );
+    if ( !requireCompiledItem( item, "legend", legend["id"].asString() ) )
+      return nullptr;
     // Explicit column counts take the legend out of auto-update mode (the
     // agent owns the entries from that point on) — QGIS semantics.
     if ( auto *legendItem = qobject_cast<QgsLayoutItemLegend *>( item ) )
@@ -1316,7 +1361,9 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       swatchProps["width"] = 4.0;
       swatchProps["height"] = 4.0;
       QgsLayoutItem *swatch = compileItem( layout, "shape", legend["id"].asString() + "-nodata-swatch",
-                                           swatchProps, nullptr );
+                                           swatchProps, &itemError );
+      if ( !requireCompiledItem( swatch, "shape", legend["id"].asString() + "-nodata-swatch" ) )
+        return nullptr;
       if ( auto *swatchShape = qobject_cast<QgsLayoutItemShape *>( swatch ) )
       {
         QVariantMap swatchSymbol;
@@ -1338,10 +1385,12 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       nodataLabelProps["height"] = 4.0;
       nodataLabelProps["text"] = nodataLabel;
       applyTokenTextStyle( nodataLabelProps, legend, tokens, "caption", 6.0 );
-      if ( QgsLayoutItem *swatchLabel =
-             compileTextItem( layout, "label", legend["id"].asString() + "-nodata-label",
-                              nodataLabelProps, tokens ) )
-        placeWithParentPage( swatchLabel, legend );
+      QgsLayoutItem *swatchLabel =
+        compileTextItem( layout, "label", legend["id"].asString() + "-nodata-label",
+                         nodataLabelProps, tokens, &itemError );
+      if ( !requireCompiledItem( swatchLabel, "label", legend["id"].asString() + "-nodata-label" ) )
+        return nullptr;
+      placeWithParentPage( swatchLabel, legend );
     }
   }
   for ( const auto &scaleBar : itemsOf( "scale_bars" ) )
@@ -1364,7 +1413,10 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       props["units_per_segment"] = scaleBar["units_per_segment"];
     if ( scaleBar.isMember( "map_ref" ) )
       props["linked_map"] = scaleBar["map_ref"];
-    compileItem( layout, "scalebar", scaleBar["id"].asString(), props, nullptr );
+    if ( !requireCompiledItem(
+           compileItem( layout, "scalebar", scaleBar["id"].asString(), props, &itemError ),
+           "scalebar", scaleBar["id"].asString() ) )
+      return nullptr;
   }
   for ( const auto &arrow : itemsOf( "north_arrows" ) )
   {
@@ -1375,7 +1427,10 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       props["north_mode"] = arrow["north_mode"];
     if ( arrow.isMember( "map_ref" ) )
       props["linked_map"] = arrow["map_ref"];
-    compileItem( layout, "northarrow", arrow["id"].asString(), props, nullptr );
+    if ( !requireCompiledItem(
+           compileItem( layout, "northarrow", arrow["id"].asString(), props, &itemError ),
+           "northarrow", arrow["id"].asString() ) )
+      return nullptr;
   }
 
   // --- charts ---------------------------------------------------------------
@@ -1461,19 +1516,24 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
         : "inline";
     if ( mode == "vector_expression" )
     {
-      QgsLayoutItem *item = compileItem( layout, "chart", chartItem["id"].asString(), props, nullptr );
-      if ( item )
+      QgsLayoutItem *item = compileItem( layout, "chart", chartItem["id"].asString(), props, &itemError );
+      if ( !requireCompiledItem( item, "chart", chartItem["id"].asString() ) )
+        return nullptr;
+      auto *nativeChart = qobject_cast<QgsLayoutItemChart *>( item );
+      if ( nativeChart && !sicnu::agent::cartography::bindNativeChart( nativeChart, chart, &chartError ) )
       {
-        auto *nativeChart = qobject_cast<QgsLayoutItemChart *>( item );
-        if ( nativeChart && !sicnu::agent::cartography::bindNativeChart( nativeChart, chart, &chartError ) )
-        {
-          // Fall through to the inline path so a bad binding never kills the
-          // whole composition; the placeholder documents the failure.
-          props["text_placeholder"] = chartError.toStdString();
-          QgsLayoutItem *fallback =
-            compileItem( layout, "picture", chartItem["id"].asString() + "-placeholder", props, nullptr );
-          Q_UNUSED( fallback );
-        }
+        // A vector-expression binding has no inline data to fall back to.
+        // Remove the unbound native chart and leave the same visible error
+        // label the inline-render failure path uses, so the failure is
+        // inspectable instead of becoming an empty picture/chart artifact.
+        LayoutService::instance().removeItem(
+          layout, QString::fromStdString( chartItem["id"].asString() ), nullptr );
+        Json::Value textProps = props;
+        textProps["text"] = "[chart error: " + chartError.toStdString() + "]";
+        if ( !requireCompiledItem(
+               compileItem( layout, "label", chartItem["id"].asString(), textProps, &itemError ),
+               "label", chartItem["id"].asString() ) )
+          return nullptr;
       }
     }
     else
@@ -1488,13 +1548,19 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       if ( sicnu::agent::cartography::renderChartToFile( chart, chartPath, &chartError ) )
       {
         props["path"] = chartPath.toStdString();
-        compileItem( layout, "picture", chartItem["id"].asString(), props, nullptr );
+        if ( !requireCompiledItem(
+               compileItem( layout, "picture", chartItem["id"].asString(), props, &itemError ),
+               "chart", chartItem["id"].asString() ) )
+          return nullptr;
       }
       else
       {
         Json::Value textProps = rectToProps( chartItem["rect_mm"] );
         textProps["text"] = "[chart error: " + chartError.toStdString() + "]";
-        compileItem( layout, "label", chartItem["id"].asString(), textProps, nullptr );
+        if ( !requireCompiledItem(
+               compileItem( layout, "label", chartItem["id"].asString(), textProps, &itemError ),
+               "label", chartItem["id"].asString() ) )
+          return nullptr;
       }
     }
   }
@@ -1549,7 +1615,10 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
         props["height"] = heightMm;
       }
       props["path"] = path.toStdString();
-      compileItem( layout, "picture", colorbar["id"].asString(), props, nullptr );
+      if ( !requireCompiledItem(
+             compileItem( layout, "picture", colorbar["id"].asString(), props, &itemError ),
+             "colorbar", colorbar["id"].asString() ) )
+        return nullptr;
     }
     else
     {
@@ -1559,7 +1628,10 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       // joins them so the failure is visible in the delivered product.
       Json::Value textProps = rectToProps( colorbar["rect_mm"] );
       textProps["text"] = "[colorbar error: " + chartError.toStdString() + "]";
-      compileItem( layout, "label", colorbar["id"].asString(), textProps, nullptr );
+      if ( !requireCompiledItem(
+             compileItem( layout, "label", colorbar["id"].asString(), textProps, &itemError ),
+             "label", colorbar["id"].asString() ) )
+        return nullptr;
     }
   }
 
@@ -1597,9 +1669,11 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
       props["height"] = 4.0;
       props["text"] = caption;
       applyTokenTextStyle( props, item, tokens, "caption", 6.0 );
-      if ( QgsLayoutItem *captionItem = compileTextItem(
-             layout, "label", item["id"].asString() + "-continuation", props, tokens ) )
-        placeWithParentPage( captionItem, item );
+      QgsLayoutItem *captionItem = compileTextItem(
+        layout, "label", item["id"].asString() + "-continuation", props, tokens, &itemError );
+      if ( !requireCompiledItem( captionItem, "label", item["id"].asString() + "-continuation" ) )
+        return nullptr;
+      placeWithParentPage( captionItem, item );
     }
   }
 

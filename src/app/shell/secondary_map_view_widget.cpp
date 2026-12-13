@@ -88,7 +88,18 @@ SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   setActiveHighlight( false );
 }
 
-SecondaryMapViewWidget::~SecondaryMapViewWidget() = default;
+SecondaryMapViewWidget::~SecondaryMapViewWidget()
+{
+  // QObject children are destroyed only after C++ members. If the layer tree
+  // model were left for QObject teardown, m_layerTree (a member unique_ptr)
+  // would already be gone and the model would hold a dangling root. Destroy
+  // the view first so neither it nor its proxy can observe the model
+  // disappearing, then destroy the model while the tree is still alive.
+  delete m_layerTreeView;
+  m_layerTreeView = nullptr;
+  delete m_layerTreeModel;
+  m_layerTreeModel = nullptr;
+}
 
 sicnu::display::DisplayViewSpec SecondaryMapViewWidget::viewSpec() const
 {

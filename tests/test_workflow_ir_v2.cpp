@@ -324,13 +324,13 @@ TEST_CASE( "migrateFromV1 fails closed on malformed V1 documents", "[d17][workfl
     {
         const QJsonObject v1 = loadGoldenJson( QStringLiteral( "invalid_v1_document.json" ) );
         auto result = WorkflowIR::migrateFromV1( v1 );
-        // The lift itself succeeds structurally (id mapping is syntax-level);
-        // the ghost reference becomes a semantic failure.
-        QString error;
-        if ( result.isSuccess() )
-            REQUIRE_FALSE( WorkflowIR::validateSemantics( result.value(), &error ) );
-        else
-            REQUIRE( !result.error().isEmpty() );
+        // Production fails CLOSED at migration time (workflow_ir_v2.cpp:
+        // "Wiring referencing ghost nodes fails closed" — the lift does NOT
+        // succeed structurally). The previous either-branch assertion
+        // accepted success and failure alike, so both the contract and its
+        // own comment being wrong stayed green.
+        REQUIRE_FALSE( result.isSuccess() );
+        REQUIRE( result.error().contains( QStringLiteral( "ghost" ) ) );
     }
     SECTION( "empty object" )
     {
@@ -423,11 +423,16 @@ TEST_CASE( "2.1 originNodeId is additive-optional and round-trips", "[d17][workf
                   .contains( QLatin1String( "originNodeId" ) ) );
 }
 
-TEST_CASE( "Unknown top-level and metadata keys survive the round-trip", "[d17][workflow][ir]" )
+TEST_CASE( "Unknown metadata keys survive the round-trip; unknown top-level keys do not",
+           "[d17][workflow][ir]" )
 {
     // The sanctioned extension channel: metadata/parameters objects pass
     // through verbatim, so forward-extension payloads are never silently
-    // dropped by a parser that does not understand them yet.
+    // dropped by a parser that does not understand them yet. (The title used
+    // to promise top-level round-tripping too, but the body never inserted
+    // any top-level key — and WorkflowDocument has no field that could carry
+    // one, so top-level unknowns are dropped by design; the version gate is
+    // the fail-closed mechanism for documents a build does not understand.)
     const QJsonObject base = loadGoldenJson( QStringLiteral( "minimal_single_node_v2.json" ) );
     auto parsed = WorkflowIR::fromJson( base );
     REQUIRE( parsed.isSuccess() );
@@ -447,4 +452,14 @@ TEST_CASE( "Unknown top-level and metadata keys survive the round-trip", "[d17][
                  .value( QLatin1String( "k" ) )
                  .toString()
              == QStringLiteral( "v" ) );
+
+    // Pin the top-level contract explicitly: an unknown top-level key parses
+    // without error but does not survive serialization — metadata is the
+    // only forward-extension channel.
+    QJsonObject withUnknown = WorkflowIR::toJson( def );
+    withUnknown.insert( QStringLiteral( "x-top-level-unknown" ), 42 );
+    const auto reparsedUnknown = WorkflowIR::fromJson( withUnknown );
+    REQUIRE( reparsedUnknown.isSuccess() );
+    REQUIRE( !WorkflowIR::toJson( reparsedUnknown.value() )
+                  .contains( QLatin1String( "x-top-level-unknown" ) ) );
 }

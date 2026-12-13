@@ -23,6 +23,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QStringList>
 #include <QStyle>
 #include <QVBoxLayout>
 #include <QVariant>
@@ -452,14 +453,31 @@ QString rasterGridCompatibilityMessage( const QString &rasterA,
   if ( report.compatible() )
     return QString();
 
-  QString message;
+  QStringList blockingMessages;
+  QStringList advisoryMessages;
   const auto issues = report.issues;
-  for ( int i = 0; i < issues.size(); ++i )
+  for ( const auto &issue : issues )
   {
-    if ( i == 0 )
-      message = issues[i].message;
-    else if ( issues[i].blocking || i == 1 )
-      message += QLatin1Char( '\n' ) + issues[i].message;
+    if ( issue.blocking )
+      blockingMessages.append( issue.message );
+    else
+      advisoryMessages.append( issue.message );
   }
-  return message;
+
+  // A blocking grid defect is the actionable cause of the validation failure;
+  // never let an incidental non-blocking warning ahead of it in report order
+  // become the headline. Keep every blocking detail, then surface one
+  // representative advisory and an explicit count for any remaining ones so
+  // lower-priority hints are not silently swallowed either.
+  QStringList messageParts = blockingMessages;
+  if ( !advisoryMessages.isEmpty() )
+  {
+    messageParts.append( advisoryMessages.constFirst() );
+    if ( advisoryMessages.size() > 1 )
+    {
+      messageParts.append( QObject::tr( "... and %1 additional non-blocking grid warning(s)." )
+                             .arg( advisoryMessages.size() - 1 ) );
+    }
+  }
+  return messageParts.join( QLatin1Char( '\n' ) );
 }

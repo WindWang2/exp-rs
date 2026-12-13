@@ -136,7 +136,9 @@ Json::Value renameDuplicateStepIds( Json::Value &plan, const std::string &suffix
     const std::string id = step.get( "id", "" ).asString();
     if ( !id.empty() && !seen.insert( id ).second )
     {
-      const std::string renamed = id + suffix;
+      std::string renamed = id + suffix;
+      for ( int collision = 2; seen.count( renamed ); ++collision )
+        renamed = id + suffix + "_" + std::to_string( collision );
       mutableStep["id"] = renamed;
       actions.append( "renamed duplicate step '" + id + "' -> '" + renamed + "'" );
     }
@@ -433,6 +435,8 @@ HarnessError validatePlanIdentity( const AgentPlan &plan )
       long long pinRevision = 0;
       if ( fitsTruncatedInt64( pin["revision"], pinRevision ) )
         matches = slotResolved->revision == pinRevision;
+      else
+        matches = false;
     }
     if ( !matches )
     {
@@ -1470,7 +1474,7 @@ Json::Value confirmMapOutput( const AgentPlan &plan, const Json::Value &stepsDoc
 Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRun> &run,
                                const AgentPlan *plan, bool persistEvidence )
 {
-  const bool runResultDocumentPersistEvidence = persistEvidence;
+  // persistEvidence is the single authority for this document build.
   Json::Value doc( Json::objectValue );
   doc["run_id"] = run->runId();
   doc["state"] = sicnu::workflow::workflowRunStateToString( run->state() );
@@ -1533,7 +1537,6 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
     // same run reuse the persisted record — polls are stable, read-only and
     // can never re-flip a verdict (adversarial review P1/P2).
     const Json::Value runIdentity = runIdentityFor( run, plan );
-    const bool persistEvidence = runResultDocumentPersistEvidence;
 
     std::vector<ArtifactVerification> verifications;
     Json::Value artifacts( Json::arrayValue );
@@ -1607,15 +1610,13 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
       // 1. Uncertainty: operator-declared facts only; a method that produces
       //    no uncertainty yields no sidecar and no fabrication. Written
       //    BEFORE verification so the presence check reflects this run.
-      evidence::UncertaintyHarvest harvest;
+      evidence::UncertaintyHarvest harvest =
+        evidence::harvestUncertainty( run->stepPlans(), path );
       evidence::SidecarResult uncertaintyWritten;
       evidence::SidecarResult provenanceWritten;
       evidence::SidecarResult verificationWritten;
       if ( persistEvidence )
-      {
-        harvest = evidence::harvestUncertainty( run->stepPlans(), path );
         uncertaintyWritten = evidence::writeUncertaintySidecar( path, harvest );
-      }
 
       // 2. Verify. The run-identity provenance sidecar is deliberately NOT
       //    written yet (adversarial review): `provenance_present` must
@@ -1680,11 +1681,14 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
           QFileInfo::exists( QString::fromStdString( path + ".provenance.json" ) ) )
           ? Json::Value( path + ".provenance.json" )
           : Json::Value();
-      if ( harvest.declared )
+      const bool uncertaintyExists =
+        QFileInfo::exists( QString::fromStdString( path + ".uncertainty.json" ) );
+      evidenceEntry["uncertainty_declared"] = harvest.declared || uncertaintyExists;
+      if ( harvest.declared || uncertaintyExists )
         evidenceEntry["uncertainty_sidecar"] =
-          uncertaintyWritten.written ? Json::Value( uncertaintyWritten.path ) : Json::Value();
-      else
-        evidenceEntry["uncertainty_declared"] = false;
+          uncertaintyWritten.written ? Json::Value( uncertaintyWritten.path )
+          : uncertaintyExists          ? Json::Value( path + ".uncertainty.json" )
+                                       : Json::Value();
       evidenceArtifacts.append( evidenceEntry );
 
       verifications.push_back( artifact );
@@ -1762,7 +1766,7 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
     // Harness 7.0 (Area E): the binding's verification status follows the
     // run. Harness 8.0: observation surfaces (harness:explain) must not
     // mutate the ledger, so the rebind happens on the persisting path only.
-    if ( runResultDocumentPersistEvidence )
+    if ( persistEvidence )
     {
       ContextLedger::instance().recordPlanBinding(
         run->runId(), plan ? plan->planId : "", plan ? plan->goal : "",
@@ -1814,7 +1818,7 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
     // harness:explain passes persistEvidence=false. The failed branch used
     // to rewrite the plan binding and the run summary anyway, so a read-only
     // observation replaced the original plan identity with the explain view.
-    if ( runResultDocumentPersistEvidence )
+    if ( persistEvidence )
     {
       ContextLedger::instance().recordPlanBinding(
         run->runId(), plan ? plan->planId : "", plan ? plan->goal : "",

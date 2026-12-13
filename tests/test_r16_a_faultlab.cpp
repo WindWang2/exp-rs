@@ -32,12 +32,25 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 using namespace sicnu::faultlab;
 
 namespace
 {
+
+int currentProcessId()
+{
+#ifdef _WIN32
+    return ::_getpid();
+#else
+    return ::getpid();
+#endif
+}
 
 /// Minimal valid scenario document (same shape as test_faultlab.cpp's
 /// helper; kept local so this file stays independently runnable).
@@ -426,7 +439,7 @@ TEST_CASE( "r16-a faultlab: same seed replays to identical digests with no sandb
     // A PRIVATE sandbox root makes the residue assertion deterministic: no
     // other test or process can leave directories in here.
     std::filesystem::path root = std::filesystem::temp_directory_path() /
-        ( "r16a-faultlab-residue-" + std::to_string( ::getpid() ) );
+        ( "r16a-faultlab-residue-" + std::to_string( currentProcessId() ) );
     std::filesystem::create_directories( root );
 
     FaultRunOptions options;

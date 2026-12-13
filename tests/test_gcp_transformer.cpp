@@ -4,6 +4,9 @@
 
 #include "qgsgcptransformer.h"
 #include "qgspointxy.h"
+#include "qgsgcppoint.h"
+#include "qgscoordinatereferencesystem.h"
+#include "qgscoordinatetransformcontext.h"
 
 #include <QVector>
 #include <cmath>
@@ -315,10 +318,6 @@ TEST_CASE( "GCP transformer: returns false / nullptr on singular GCP inputs with
     CHECK_FALSE( proj.updateParametersFromGcps( collinearSrc, collinearDst ) );
     CHECK( QgsGcpTransformerInterface::createFromParameters( TM::Projective, collinearSrc, collinearDst ) == nullptr );
 }
-
-#include "qgsgcppoint.h"
-#include "qgscoordinatereferencesystem.h"
-#include "qgscoordinatetransformcontext.h"
 
 TEST_CASE( "GcpPoint: transformedDestinationPoint surfaces ok status", "[georef][gcp]" ) {
     QgsCoordinateReferenceSystem wgs84( "EPSG:4326" );

@@ -191,7 +191,7 @@ TEST_CASE("plan11: dry-run reports budget-capped digests explicitly",
     }
 }
 
-TEST_CASE("plan11: a cancelled dry run is a typed refusal, not a partial report",
+TEST_CASE("plan11: a pre-cancelled dry run is a typed refusal, not a partial report",
           "[plan11][dryrun][cancel]")
 {
     ensureApp();
@@ -213,6 +213,42 @@ TEST_CASE("plan11: a cancelled dry run is a typed refusal, not a partial report"
         REQUIRE(error.code() == sicnu::operators::ErrorCode::Cancelled);
     }
     REQUIRE(threw);
+}
+
+TEST_CASE("plan11: cancelling mid-dry-run stops the remaining constituents",
+          "[plan11][dryrun][cancel]")
+{
+    ensureApp();
+    qunsetenv("SICNU_DATA_DIR");
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString image = writeGf1Product(tmp.path());
+
+    // Flip the flag on the SECOND per-constituent progress tick: the sidecar
+    // hash has completed by then, so the refusal proves cancellation is
+    // re-checked between files rather than only once at the entry gate (an
+    // entry-only check would let the run finish and threw would stay false).
+    std::atomic<bool> cancelled{false};
+    std::atomic<int> progressTicks{0};
+    sicnu::operators::RSOperatorContext context;
+    context.setCancelFlag(&cancelled);
+    context.setProgressCallback([&](double, const std::string &) {
+        if (++progressTicks >= 2)
+            cancelled = true;
+    });
+
+    bool threw = false;
+    try {
+        (void)sicnu::operators::rs::dryRunCnProductImport(image.toStdString(), nullptr,
+                                                          268435456, &context);
+    } catch (const sicnu::operators::RSOperatorError &error) {
+        threw = true;
+        REQUIRE(error.code() == sicnu::operators::ErrorCode::Cancelled);
+    }
+    REQUIRE(threw);
+    // Exactly two ticks: the flip happens on the image inspection tick and
+    // no further constituent is ever entered.
+    CHECK(progressTicks == 2);
 }
 
 TEST_CASE("plan11: cancelling mid-stack leaves no half-product on disk",

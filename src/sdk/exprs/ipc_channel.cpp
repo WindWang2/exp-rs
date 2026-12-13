@@ -205,6 +205,17 @@ IpcChannel::Outcome IpcChannel::request( const std::string &method, const Json::
         return outcome;
     }
 
+    // The decoder refuses scalar request params as a protocol error. Check
+    // the same contract locally BEFORE writing a frame: one malformed call
+    // must fail this request typed, not poison the whole peer channel.
+    if ( !params.isNull() && !params.isObject() )
+    {
+        outcome.status = Outcome::Status::ProtocolError;
+        outcome.error.code = "E6002";
+        outcome.error.message = "request params must be an object or null (E6002)";
+        return outcome;
+    }
+
     long long id;
     {
         std::lock_guard<std::mutex> lock( mMutex );
@@ -296,6 +307,24 @@ IpcChannel::Outcome IpcChannel::request( const std::string &method, const Json::
                     throw;
                 }
                 lock.lock();
+                // The predicate ran with the mutex released; a response may
+                // have arrived in that window. Re-find and consume it before
+                // cancellation/deadline ordering so a completed request is
+                // never discarded as a Timeout/Cancelled race artifact.
+                it = mPending.find( id );
+                if ( it == mPending.end() )
+                {
+                    outcome.status = Outcome::Status::ChannelClosed;
+                    outcome.error.code = "E6005";
+                    outcome.error.message = "channel closed while the request was in flight";
+                    break;
+                }
+                if ( it->second.done )
+                {
+                    outcome = it->second.outcome;
+                    mPending.erase( it );
+                    break;
+                }
                 if ( stop )
                 {
                     cancelled = true;

@@ -70,8 +70,6 @@ bool VramLedger::tryReserve( int deviceIndex, int vramMb, const std::string &hol
   Entry &entry = m_devices[deviceIndex];
   if ( vramMb <= 0 )
     return true; // unknown estimate: nothing to account, admission granted
-  if ( entry.capacityMb <= 0 )
-    return true; // unenforced capacity: tracked below, never refused
   // Re-reserving the same holder REPLACES its previous reservation (idempotent
   // acquire paths): drop the old amount BEFORE the capacity check so a
   // same-holder upgrade is judged against the effectively-free VRAM.
@@ -82,6 +80,12 @@ bool VramLedger::tryReserve( int deviceIndex, int vramMb, const std::string &hol
     entry.reservedMb -= previousMb;
     entry.holders.erase( existing );
   }
+  // Capacity 0 = unenforced: admission is never refused, but the reservation
+  // is STILL TRACKED below — the header contract ("reservations are still
+  // tracked and reported") and deviceReport()/snapshot() depend on it. The
+  // historical early return here admitted without accounting, so unenforced
+  // devices under-reported their occupancy to zero no matter how many
+  // sessions they carried.
   // R15-C C11 (F2): the capacity check runs in 64-bit so an absurd estimate
   // (a manifest may declare estimated_vram_mb = 2147483647 — the catalog
   // clamps negatives to 0 but lets INT_MAX through) cannot wrap the int sum
@@ -90,7 +94,7 @@ bool VramLedger::tryReserve( int deviceIndex, int vramMb, const std::string &hol
   // overflow used to be UB; now it is a typed refusal with honest numbers.
   const std::int64_t projected =
     static_cast<std::int64_t>( entry.reservedMb ) + static_cast<std::int64_t>( vramMb );
-  if ( projected > static_cast<std::int64_t>( entry.capacityMb ) )
+  if ( entry.capacityMb > 0 && projected > static_cast<std::int64_t>( entry.capacityMb ) )
   {
     // Restore the previous reservation — a refused upgrade must not lose it.
     // R15-C C11 (F3): restore ONLY when there WAS one; a refused first-time

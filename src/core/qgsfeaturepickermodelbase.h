@@ -428,7 +428,6 @@ class CORE_EXPORT QgsFeaturePickerModelBase : public QAbstractItemModel SIP_ABST
     QgsFeature mParentFormFeature;
 
     mutable QgsExpressionContext mExpressionContext;
-    mutable QMap< QgsFeatureId, QgsConditionalStyle > mEntryStylesMap;
 
     QgsFeatureExpressionValuesGatherer *mGatherer = nullptr;
     bool mFetchGeometry = true;

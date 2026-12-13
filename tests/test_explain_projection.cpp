@@ -162,6 +162,19 @@ TEST_CASE( "unknown nodes and missing operators are typed refusals",
   std::vector<ProjectionProblem> problems;
   CHECK( !projectWorkflowDocument( document, "ghost", problems ).has_value() );
   CHECK( hasProblem( problems, "node_unknown" ) );
+
+  // A node whose operator identity is missing is not a hard projection
+  // refusal, but it must surface as a typed problem instead of becoming an
+  // unexplained empty operatorId downstream.
+  WorkflowDocument missingOperator = document;
+  REQUIRE( !missingOperator.nodes.empty() );
+  missingOperator.nodes.front().operatorId.clear();
+  problems.clear();
+  const std::optional<ExplanationRequest> projected =
+      projectWorkflowDocument( missingOperator, "n1", problems );
+  REQUIRE( projected.has_value() );
+  CHECK( projected->operatorId.empty() );
+  CHECK( hasProblem( problems, "operator_missing" ) );
 }
 
 TEST_CASE( "state tokens outside the shared vocabulary degrade to not-declared",

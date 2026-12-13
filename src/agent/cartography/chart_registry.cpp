@@ -192,6 +192,15 @@ std::vector<std::pair<QString, double>> deriveAccuracyRows( const Json::Value &b
       *error = QStringLiteral( "accuracy_summary capped at 64 classes" );
     return {};
   }
+  for ( const auto &label : matrix["labels"] )
+  {
+    if ( !label.isString() )
+    {
+      if ( error )
+        *error = QStringLiteral( "accuracy_summary matrix labels must be strings" );
+      return {};
+    }
+  }
   double rowSums[64] = { 0.0 };
   double colSums[64] = { 0.0 };
   double trace = 0.0;
@@ -231,7 +240,11 @@ std::vector<std::pair<QString, double>> deriveAccuracyRows( const Json::Value &b
   double pe = 0.0;
   for ( int i = 0; i < n; ++i )
     pe += ( rowSums[i] * colSums[i] ) / ( total * total );
-  const double kappa = pe < 1.0 ? ( po - pe ) / ( 1.0 - pe ) : 0.0;
+  // pe == 1 is the degenerate single-margin case (0/0 in Cohen's formula).
+  // Keep the repo-wide accuracy-assessment convention: a perfect matrix
+  // reports kappa 1 rather than random-level 0.
+  const double kappa = po >= 1.0 - 1e-12 ? 1.0
+                                          : pe < 1.0 ? ( po - pe ) / ( 1.0 - pe ) : 0.0;
 
   std::vector<std::pair<QString, double>> rows;
   rows.emplace_back( QStringLiteral( "Overall accuracy" ), po );
@@ -1268,8 +1281,6 @@ QString ChartRegistry::createChart( Json::Value spec, QString *error )
   if ( !spec.isObject() )
     spec = Json::Value( Json::objectValue );
   // Idempotent id assignment (chart-N).
-  Json::Value idHolder( Json::objectValue );
-  idHolder["kind"] = spec.get( "kind", "" );
   const auto problems = validateChartSpec( spec );
   if ( !problems.empty() )
   {

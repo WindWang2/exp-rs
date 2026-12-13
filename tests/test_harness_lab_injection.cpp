@@ -144,7 +144,6 @@ TEST_CASE( "injection corpus: ids are unique and expectations are exhaustive",
     std::vector<std::string> ids;
     for ( const auto &item : corpus )
         ids.push_back( item.id );
-    const std::vector<std::string> sorted = ids;
     std::sort( ids.begin(), ids.end() );
     REQUIRE( std::adjacent_find( ids.begin(), ids.end() ) == ids.end() );
 }

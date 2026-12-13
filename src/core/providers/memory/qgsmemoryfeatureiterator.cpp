@@ -281,10 +281,11 @@ bool QgsMemoryFeatureIterator::close()
 
 // -------------------------
 
+// QgsSpatialIndex copy construction shares the implicitly shared implementation; non-const access detaches copy-on-write.
 QgsMemoryFeatureSource::QgsMemoryFeatureSource( const QgsMemoryProvider *p )
   : mFields( p->mFields )
   , mFeatures( p->mFeatures )
-  , mSpatialIndex( p->mSpatialIndex ? std::make_unique< QgsSpatialIndex >( *p->mSpatialIndex ) : nullptr ) // just shallow copy
+  , mSpatialIndex( p->mSpatialIndex ? std::make_unique< QgsSpatialIndex >( *p->mSpatialIndex ) : nullptr )
   , mSubsetString( p->mSubsetString )
   , mCrs( p->mCrs )
 {}

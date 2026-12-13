@@ -30,6 +30,20 @@ struct WorkspaceCommand
   std::function<bool()> undo; ///< Restores the previous state.
 };
 
+/// Detailed outcome of one undo()/redo() replay: Empty — the source stack
+/// held nothing; Applied — every callback succeeded and the transaction
+/// moved to the opposite stack; Failed — at least one callback failed, the
+/// transaction was partially replayed and has been DISCARDED (it is neither
+/// undoable nor redoable). The distinction matters because the two failure
+/// shapes need opposite user guidance: "nothing to undo" is benign, a lost
+/// transaction is data-loss-adjacent and must never read as benign.
+enum class WorkspaceReplayResult
+{
+  Empty,
+  Applied,
+  Failed,
+};
+
 class WorkspaceCommandStack
 {
   public:
@@ -47,8 +61,12 @@ class WorkspaceCommandStack
     /// dropped, partial effects are rolled back best-effort).
     bool commit( const QString &transactionId, QString *error = nullptr );
 
+    /// True when the replay applied cleanly. Use undoDetailed()/redoDetailed()
+    /// to tell an empty stack apart from a failed (and discarded) replay.
     bool undo();
     bool redo();
+    WorkspaceReplayResult undoDetailed();
+    WorkspaceReplayResult redoDetailed();
 
     Json::Value history( int limit = 20 ) const;
     void clear();
@@ -60,6 +78,7 @@ class WorkspaceCommandStack
     {
       QString label;
       std::vector<WorkspaceCommand> commands;
+      int order = 0; ///< mint order of the transaction id; FIFO eviction key while open
     };
 
     mutable QMutex mMutex;

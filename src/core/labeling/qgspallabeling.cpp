@@ -391,7 +391,6 @@ Q_NOWARN_DEPRECATED_POP
 
 Q_NOWARN_DEPRECATED_PUSH // because of deprecated members
   QgsPalLayerSettings::QgsPalLayerSettings( const QgsPalLayerSettings &s )
-  : mDataDefinedProperties( s.mDataDefinedProperties )
 {
   *this = s;
 }
@@ -703,7 +702,7 @@ void QgsPalLayerSettings::stopRender( QgsRenderContext &context )
 
 bool QgsPalLayerSettings::containsAdvancedEffects() const
 {
-  return mFormat.containsAdvancedEffects() || mCallout->containsAdvancedEffects();
+  return mFormat.containsAdvancedEffects() || ( mCallout && mCallout->containsAdvancedEffects() );
 }
 
 QgsPalLayerSettings::~QgsPalLayerSettings()
@@ -740,7 +739,7 @@ void QgsPalLayerSettings::setRotationUnit( Qgis::AngleUnit angleUnit )
   mRotationUnit = angleUnit;
 }
 
-QString updateDataDefinedString( const QString &value )
+static QString updateDataDefinedString( const QString &value )
 {
   // TODO: update or remove this when project settings for labeling are migrated to better XML layout
   QString newValue = value;
@@ -2476,7 +2475,6 @@ QgsGeometry QgsPalLayerSettings::evaluateLabelGeometry( const QgsFeature &featur
   }
 
   const QgsVectorSimplifyMethod &simplifyMethod = context.vectorSimplifyMethod();
-  std::unique_ptr<QgsGeometry> scopedClonedGeom;
   if ( allowSimplify && simplifyMethod.simplifyHints() != Qgis::VectorRenderingSimplificationFlags( Qgis::VectorRenderingSimplificationFlag::NoSimplification ) && simplifyMethod.forceLocalOptimization() )
   {
     unsigned int simplifyHints = simplifyMethod.simplifyHints() | QgsMapToPixelSimplifier::SimplifyEnvelope;
@@ -3523,7 +3521,6 @@ std::unique_ptr<QgsLabelFeature> QgsPalLayerSettings::registerObstacleFeature( c
 
   // simplify?
   const QgsVectorSimplifyMethod &simplifyMethod = context.vectorSimplifyMethod();
-  std::unique_ptr<QgsGeometry> scopedClonedGeom;
   if ( simplifyMethod.simplifyHints() != Qgis::VectorRenderingSimplificationFlags( Qgis::VectorRenderingSimplificationFlag::NoSimplification ) && simplifyMethod.forceLocalOptimization() )
   {
     int simplifyHints = simplifyMethod.simplifyHints() | QgsMapToPixelSimplifier::SimplifyEnvelope;
@@ -3533,7 +3530,6 @@ std::unique_ptr<QgsLabelFeature> QgsPalLayerSettings::registerObstacleFeature( c
   }
 
   geos::unique_ptr geos_geom_clone;
-  std::unique_ptr<QgsGeometry> scopedPreparedGeom;
 
   if ( QgsPalLabeling::geometryRequiresPreparation( geom, context, ct, extentGeom, mLineSettings.mergeLines() ) )
   {
@@ -4170,7 +4166,7 @@ void QgsPalLayerSettings::parseShapeBackground( QgsRenderContext &context )
   double shapeOpacity = background.opacity() * 100;
   if ( dataDefinedValEval( DDOpacity, QgsPalLayerSettings::Property::ShapeOpacity, exprVal, context.expressionContext(), shapeOpacity ) )
   {
-    shapeOpacity = 100.0 * exprVal.toDouble();
+    shapeOpacity = exprVal.toDouble();
   }
 
   drawShape = ( drawShape && shapeOpacity > 0 ); // size is not taken into account (could be)
@@ -4603,7 +4599,7 @@ QgsGeometry QgsPalLabeling::prepareGeometry( const QgsGeometry &geometry, QgsRen
     QgsPointXY center = context.mapExtent().center();
     if ( geom.rotate( m2p.mapRotation(), center ) != Qgis::GeometryOperationResult::Success )
     {
-      QgsDebugError( u"Error rotating geometry"_s.arg( geom.asWkt() ) );
+      QgsDebugError( u"Error rotating geometry %1"_s.arg( geom.asWkt() ) );
       return QgsGeometry();
     }
   }

@@ -4,8 +4,10 @@
 #include <gdal.h>
 #include <gdal_priv.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -21,7 +23,8 @@ struct RasterBitCompareReport
 
 /**
  * Compares two rasters bit-exactly: grid size, band count, per-band data
- * type, geotransform, per-band nodata declaration, and raw pixel bytes.
+ * type, geotransform, projection/CRS, per-band nodata declaration, and raw
+ * pixel bytes.
  *
  * Descriptive metadata (creation options, compressor, timestamps) is
  * deliberately ignored: per ADR 0124 the serial, single-threaded result is
@@ -82,6 +85,15 @@ inline RasterBitCompareReport compareRastersBitExact( const std::string &pathA,
                          + std::to_string( gtA[i] ) + " vs " + std::to_string( gtB[i] ) );
     }
 
+    const char *projectionRefA = GDALGetProjectionRef( dsA );
+    const char *projectionRefB = GDALGetProjectionRef( dsB );
+    const std::string projectionA = projectionRefA ? projectionRefA : "";
+    const std::string projectionB = projectionRefB ? projectionRefB : "";
+    if ( projectionA != projectionB )
+        return fail( "projection mismatch: " + projectionA + " vs " + projectionB );
+
+    if ( hA == 0 || static_cast<size_t>( wA ) > std::numeric_limits<size_t>::max() / static_cast<size_t>( hA ) )
+        return fail( "raster dimensions overflow size_t" );
     const size_t nPixels = static_cast<size_t>( wA ) * static_cast<size_t>( hA );
     for ( int b = 1; b <= nBandsA; ++b )
     {
@@ -102,6 +114,8 @@ inline RasterBitCompareReport compareRastersBitExact( const std::string &pathA,
             return fail( "band " + std::to_string( b ) + " nodata mismatch" );
 
         const size_t sampleBytes = GDALGetDataTypeSizeBytes( dtA );
+        if ( sampleBytes == 0 || nPixels > std::numeric_limits<size_t>::max() / sampleBytes )
+            return fail( "band " + std::to_string( b ) + ": byte count overflows size_t" );
         const size_t bufBytes = nPixels * sampleBytes;
         std::vector<unsigned char> bufA( bufBytes );
         std::vector<unsigned char> bufB( bufBytes );

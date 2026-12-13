@@ -53,8 +53,8 @@ public:
     /// major), "~X.Y.Z" (same minor), ">=X.Y.Z", "=X.Y.Z", "X.Y.Z" (exact)
     /// and a bare plugin id (any version). Satisfied constraints record an
     /// info diagnostic; unsatisfied ones record a typed DependencyUnresolved
-    /// WARNING — install still proceeds (install order is the user's
-    /// business; the load-time gate remains the enforcement point).
+    /// WARNING — install still proceeds. This probe is advisory only: no
+    /// load-time dependency gate exists in the current registry contract.
     /// Returns the number of unsatisfied constraints.
     static int reportDependencyStatus( const PluginManifest &manifest,
                                        PluginDiagnosticLog &log );

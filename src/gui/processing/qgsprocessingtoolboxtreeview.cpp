@@ -42,6 +42,7 @@ void QgsProcessingToolboxTreeView::setRegistry( QgsProcessingRegistry *registry,
 
 void QgsProcessingToolboxTreeView::setToolboxProxyModel( QgsProcessingToolboxProxyModel *model )
 {
+  // ANTIGRAVITY: reject null/self replacement before dereferencing or deleting the live model.
   if ( !model || model == mModel )
     return;
   mToolboxModel = model->toolboxModel();

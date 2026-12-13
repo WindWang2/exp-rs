@@ -9,9 +9,11 @@
 #include "session_state.h"
 #include "sha256.h"
 
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
+#include <system_error>
 
 namespace sicnu::lab
 {
@@ -47,19 +49,19 @@ bool matchesIdPattern( const std::string &s )
 
 bool matchesOperatorId( const std::string &s )
 {
-  // ^[a-z]+:[a-z0-9_]+$
+  // ^[a-z][a-z0-9_]*:[a-z0-9_]+$ — real provider families include digits and
+  // underscores (gdal_tools:, otb_tools:, qgis_algorithms:).
   const std::size_t colon = s.find( ':' );
-  if ( colon == std::string::npos || colon == 0 || colon + 1 == s.size() )
+  if ( colon == std::string::npos || colon == 0 || colon + 1 == s.size() ||
+       s.find( ':', colon + 1 ) != std::string::npos || s[0] < 'a' || s[0] > 'z' )
     return false;
   for ( std::size_t i = 0; i < s.size(); ++i )
   {
-    const char ch = s[i];
     if ( i == colon )
       continue;
-    const bool lower = ch >= 'a' && ch <= 'z';
-    const bool digit = ch >= '0' && ch <= '9';
-    const bool before = i < colon ? lower : ( lower || digit || ch == '_' );
-    if ( !before )
+    const char ch = s[i];
+    const bool ok = ( ch >= 'a' && ch <= 'z' ) || ( ch >= '0' && ch <= '9' ) || ch == '_';
+    if ( !ok )
       return false;
   }
   return true;
@@ -67,7 +69,7 @@ bool matchesOperatorId( const std::string &s )
 
 bool matchesAllowedTool( const std::string &s )
 {
-  // ^[a-z]+:[a-z0-9_*]+$ — exact id, or trailing '*' prefix wildcard.
+  // ^[a-z][a-z0-9_]*:[a-z0-9_*]+$ — exact id, or trailing '*' prefix wildcard.
   if ( s.empty() )
     return false;
   const std::string body = s.back() == '*' ? s.substr( 0, s.size() - 1 ) : s;
@@ -125,8 +127,19 @@ std::string scalarToString( const Json::Value &v, bool &ok )
       return std::to_string( v.asUInt64() );
     case Json::realValue:
     {
+      const double value = v.asDouble();
+      if ( !std::isfinite( value ) )
+      {
+        ok = false;
+        return {};
+      }
+      char buffer[64];
+      const auto converted = std::to_chars( buffer, buffer + sizeof( buffer ), value );
+      if ( converted.ec == std::errc() )
+        return std::string( buffer, converted.ptr );
       std::ostringstream out;
-      out << v.asDouble();
+      out.precision( 17 );
+      out << value;
       return out.str();
     }
     case Json::booleanValue:
@@ -675,7 +688,7 @@ class Parser
             const Json::Value &id = node[ "operator_id" ];
             if ( !id.isString() || !matchesOperatorId( id.asString() ) )
             {
-              add( "lab.runtime.field", locator + ".operator_id: must match ^[a-z]+:[a-z0-9_]+$" );
+              add( "lab.runtime.field", locator + ".operator_id: must match ^[a-z][a-z0-9_]*:[a-z0-9_]+$" );
               return;
             }
             check.operatorId = id.asString();
@@ -692,7 +705,7 @@ class Parser
             {
               if ( !id.isString() || !matchesOperatorId( id.asString() ) )
               {
-                add( "lab.runtime.field", locator + ".operator_id_any: entries must match ^[a-z]+:[a-z0-9_]+$" );
+                add( "lab.runtime.field", locator + ".operator_id_any: entries must match ^[a-z][a-z0-9_]*:[a-z0-9_]+$" );
                 return;
               }
               check.operatorIdAny.push_back( id.asString() );

@@ -186,7 +186,8 @@ void QgsHttpExternalStorageFetchedContent::onFetched()
 
 void QgsHttpExternalStorageFetchedContent::cancel()
 {
-  mFetchedContent->cancel();
+  if ( mFetchedContent )
+    mFetchedContent->cancel();
 }
 
 

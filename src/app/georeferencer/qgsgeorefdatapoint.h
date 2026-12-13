@@ -28,6 +28,8 @@
 #include <QObject>
 #include <QPointF>
 
+#include <optional>
+
 class QgsMapCanvas;
 class QgsCoordinateTransformContext;
 class QgsGCPCanvasItem;
@@ -86,7 +88,9 @@ class QgsGeorefDataPoint : public QObject
     void updateMarkers();
 
     /// Destination position in the dest canvas CRS (for markers / zoom).
-    QgsPointXY destinationDisplayPoint() const;
+    /// Returns nullopt when a required CRS transformation fails; callers must
+    /// fail closed rather than display the untransformed coordinate.
+    std::optional<QgsPointXY> destinationDisplayPoint() const;
 
     QgsGCPCanvasItem *sourceItem() const { return mGCPSourceItem; }
     QgsGCPCanvasItem *destinationItem() const { return mGCPDestinationItem; }

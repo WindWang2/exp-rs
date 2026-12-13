@@ -8,6 +8,8 @@
 #include <QPainter>
 #include <QPointF>
 
+#include <algorithm>
+
 #include "qgsgcpcanvasitem.h"
 #include "qgsmapcanvas.h"
 #include "qgspointxy.h"
@@ -74,23 +76,48 @@ TEST_CASE( "GCPCanvasItem: paints SRC crosshair (blue) at given position", "[geo
   REQUIRE( inkHits >= 5 );
 }
 
-TEST_CASE( "GCPCanvasItem: disabled marker does not crash", "[georef][canvas]" )
+TEST_CASE( "GCPCanvasItem: disabled marker is visibly attenuated", "[georef][canvas]" )
 {
   ensureApp();
   QgsMapCanvas canvas;
   canvas.resize( 400, 400 );
+  canvas.mapSettings().setOutputSize( QSize( 400, 400 ) );
   canvas.setExtent( QgsRectangle( 0, 0, 100, 100 ) );
 
-  QgsGCPCanvasItem *item = new QgsGCPCanvasItem( &canvas, 0, QgsPointXY( 50, 50 ), true );
+  QgsGCPCanvasItem *item = new QgsGCPCanvasItem( &canvas, -1, QgsPointXY( 50, 50 ), true );
+  REQUIRE( canvas.scene() );
+  canvas.scene()->setSceneRect( 0, 0, 400, 400 );
+
+  // Disabled GCPs remain visible as ghosts but are excluded from the fit.
+  // Measure blue-channel dominance around the crosshair in enabled and
+  // disabled renders. This catches both extremes: silently dropping the
+  // marker and painting it at full strength.
+  const auto renderBlueInkScore = [ & ] {
+    QImage img( 400, 400, QImage::Format_ARGB32 );
+    img.fill( Qt::white );
+    QPainter painter( &img );
+    canvas.scene()->render( &painter, QRectF( 0, 0, 400, 400 ), QRectF( 0, 0, 400, 400 ) );
+    painter.end();
+    double score = 0.0;
+    for ( int y = 176; y <= 224; ++y )
+    {
+      for ( int x = 176; x <= 224; ++x )
+      {
+        const QRgb p = img.pixel( x, y );
+        score += std::max( 0, qBlue( p ) - std::max( qRed( p ), qGreen( p ) ) );
+      }
+    }
+    return score;
+  };
+
+  item->setEnabled( true );
+  const double enabledScore = renderBlueInkScore();
   item->setEnabled( false );
+  const double disabledScore = renderBlueInkScore();
 
-  QImage img( 400, 400, QImage::Format_ARGB32 );
-  img.fill( Qt::white );
-  QPainter painter( &img );
-  canvas.render( &painter );
-  painter.end();
-
-  // The point of this test is that the disabled draw doesn't crash.
-  // Lenient assertion just to give Catch2 something to report.
-  REQUIRE( img.width() == 400 );
+  INFO( "enabled blue ink score: " << enabledScore );
+  INFO( "disabled blue ink score: " << disabledScore );
+  REQUIRE( enabledScore > 1000.0 );
+  CHECK( disabledScore > enabledScore * 0.15 );
+  CHECK( disabledScore < enabledScore * 0.75 );
 }

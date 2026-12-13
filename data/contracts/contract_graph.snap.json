@@ -2236,121 +2236,121 @@
     {
       "from" : "layer.saveEdits",
       "kind" : "empty_state_cta",
-      "origin" : "command_defs.cpp:176",
+      "origin" : "command_defs.cpp",
       "to" : "layer.saveEdits"
     },
     {
       "from" : "layer.toggleEditing",
       "kind" : "empty_state_cta",
-      "origin" : "command_defs.cpp:164",
+      "origin" : "command_defs.cpp",
       "to" : "layer.toggleEditing"
     },
     {
       "from" : "project.importLayer",
       "kind" : "empty_state_cta",
-      "origin" : "command_defs.cpp:86",
+      "origin" : "command_defs.cpp",
       "to" : "project.importLayer"
     },
     {
       "from" : "rs.spectralIndex",
       "kind" : "empty_state_cta",
-      "origin" : "command_defs.cpp:544",
+      "origin" : "command_defs.cpp",
       "to" : "rs.spectralIndex"
     },
     {
       "from" : "workbench.processingHistory",
       "kind" : "empty_state_cta",
-      "origin" : "command_defs.cpp:294",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.processingHistory"
     },
     {
       "from" : "workbench.temporal",
       "kind" : "empty_state_cta",
-      "origin" : "command_defs.cpp:302",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.temporal"
     },
     {
       "from" : "align_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:360",
+      "origin" : "scientific_preflight.cpp",
       "to" : "align_to_reference"
     },
     {
       "from" : "calibrate_consistently",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:428",
+      "origin" : "scientific_preflight.cpp",
       "to" : "calibrate_consistently"
     },
     {
       "from" : "check_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:575",
+      "origin" : "scientific_preflight.cpp",
       "to" : "check_collection"
     },
     {
       "from" : "check_dataset",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:287",
+      "origin" : "scientific_preflight.cpp",
       "to" : "check_dataset"
     },
     {
       "from" : "check_training",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:478",
+      "origin" : "scientific_preflight.cpp",
       "to" : "check_training"
     },
     {
       "from" : "harness.plan",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:383",
+      "origin" : "scientific_preflight.cpp",
       "to" : "harness.plan"
     },
     {
       "from" : "harness.preflight",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:178",
+      "origin" : "scientific_preflight.cpp",
       "to" : "harness.preflight"
     },
     {
       "from" : "inspect_bands",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:306",
+      "origin" : "scientific_preflight.cpp",
       "to" : "inspect_bands"
     },
     {
       "from" : "normalize_radiometry",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:377",
+      "origin" : "scientific_preflight.cpp",
       "to" : "normalize_radiometry"
     },
     {
       "from" : "reproject_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:351",
+      "origin" : "scientific_preflight.cpp",
       "to" : "reproject_to_reference"
     },
     {
       "from" : "select_matching_polarization",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:423",
+      "origin" : "scientific_preflight.cpp",
       "to" : "select_matching_polarization"
     },
     {
       "from" : "select_model",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:692",
+      "origin" : "scientific_preflight.cpp",
       "to" : "select_model"
     },
     {
       "from" : "spatial.understand",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:171",
+      "origin" : "scientific_preflight.cpp",
       "to" : "spatial.understand"
     },
     {
       "from" : "temporal.preflight_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:553",
+      "origin" : "scientific_preflight.cpp",
       "to" : "temporal.preflight_collection"
     },
     {
@@ -3400,61 +3400,61 @@
     {
       "from" : "app.commandPalette",
       "kind" : "surface_lookup",
-      "origin" : "main_window_workbench.cpp:432",
+      "origin" : "main_window_workbench.cpp",
       "to" : "app.commandPalette"
     },
     {
       "from" : "mission.timeline.show",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:825",
+      "origin" : "command_defs.cpp",
       "to" : "mission.timeline.show"
     },
     {
       "from" : "workbench.cartography",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:334",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.cartography"
     },
     {
       "from" : "workbench.datasetExperiment",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:310",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.datasetExperiment"
     },
     {
       "from" : "workbench.experimentExplorationStudio",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:319",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.experimentExplorationStudio"
     },
     {
       "from" : "workbench.model",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:326",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.model"
     },
     {
       "from" : "workbench.operatorCatalog",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:350",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.operatorCatalog"
     },
     {
       "from" : "workbench.processingHistory",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:294",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.processingHistory"
     },
     {
       "from" : "workbench.temporal",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:302",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.temporal"
     },
     {
       "from" : "workbench.visualAnalytics",
       "kind" : "surface_lookup",
-      "origin" : "command_defs.cpp:343",
+      "origin" : "command_defs.cpp",
       "to" : "workbench.visualAnalytics"
     }
   ],
@@ -4818,412 +4818,412 @@
     {
       "id" : "app.commandPalette",
       "kind" : "command",
-      "origin" : "main_window_workbench.cpp:432"
+      "origin" : "main_window_workbench.cpp"
     },
     {
       "id" : "cartography.compose",
       "kind" : "command",
-      "origin" : "command_defs.cpp:363"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "cartography.export",
       "kind" : "command",
-      "origin" : "command_defs.cpp:408"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "cartography.preflight",
       "kind" : "command",
-      "origin" : "command_defs.cpp:378"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "cartography.repair",
       "kind" : "command",
-      "origin" : "command_defs.cpp:393"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.addRaster",
       "kind" : "command",
-      "origin" : "command_defs.cpp:124"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.addVector",
       "kind" : "command",
-      "origin" : "command_defs.cpp:130"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.attributeTable",
       "kind" : "command",
-      "origin" : "command_defs.cpp:191"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.newVector",
       "kind" : "command",
-      "origin" : "command_defs.cpp:184"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.properties",
       "kind" : "command",
-      "origin" : "command_defs.cpp:136"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.remove",
       "kind" : "command",
-      "origin" : "command_defs.cpp:145"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.saveEdits",
       "kind" : "command",
-      "origin" : "command_defs.cpp:176"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.toggleEditing",
       "kind" : "command",
-      "origin" : "command_defs.cpp:164"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "layer.zoomTo",
       "kind" : "command",
-      "origin" : "command_defs.cpp:155"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.compareLayers",
       "kind" : "command",
-      "origin" : "command_defs.cpp:275"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.identify",
       "kind" : "command",
-      "origin" : "command_defs.cpp:235"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.measureArea",
       "kind" : "command",
-      "origin" : "command_defs.cpp:260"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.measureDistance",
       "kind" : "command",
-      "origin" : "command_defs.cpp:252"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.pan",
       "kind" : "command",
-      "origin" : "command_defs.cpp:223"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.refresh",
       "kind" : "command",
-      "origin" : "command_defs.cpp:268"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.swipe",
       "kind" : "command",
-      "origin" : "command_defs.cpp:282"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.zoomFull",
       "kind" : "command",
-      "origin" : "command_defs.cpp:216"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.zoomIn",
       "kind" : "command",
-      "origin" : "command_defs.cpp:202"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "map.zoomOut",
       "kind" : "command",
-      "origin" : "command_defs.cpp:209"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "mission.task.resume",
       "kind" : "command",
-      "origin" : "command_defs.cpp:843"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "mission.task.retry",
       "kind" : "command",
-      "origin" : "command_defs.cpp:832"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "mission.timeline.show",
       "kind" : "command",
-      "origin" : "command_defs.cpp:825"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.exit",
       "kind" : "command",
-      "origin" : "command_defs.cpp:114"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.importLayer",
       "kind" : "command",
-      "origin" : "command_defs.cpp:86"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.new",
       "kind" : "command",
-      "origin" : "command_defs.cpp:55"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.newLayout",
       "kind" : "command",
-      "origin" : "command_defs.cpp:100"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.open",
       "kind" : "command",
-      "origin" : "command_defs.cpp:63"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.save",
       "kind" : "command",
-      "origin" : "command_defs.cpp:71"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.saveAs",
       "kind" : "command",
-      "origin" : "command_defs.cpp:79"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "project.stacBrowse",
       "kind" : "command",
-      "origin" : "command_defs.cpp:93"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.applyMask",
       "kind" : "command",
-      "origin" : "command_defs.cpp:570"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.atmospheric",
       "kind" : "command",
-      "origin" : "command_defs.cpp:564"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.bandMath",
       "kind" : "command",
-      "origin" : "command_defs.cpp:541"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.bandRatio",
       "kind" : "command",
-      "origin" : "command_defs.cpp:555"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.changeDetection",
       "kind" : "command",
-      "origin" : "command_defs.cpp:561"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.contrastStretch",
       "kind" : "command",
-      "origin" : "command_defs.cpp:547"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.extractBands",
       "kind" : "command",
-      "origin" : "command_defs.cpp:608"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.fusion",
       "kind" : "command",
-      "origin" : "command_defs.cpp:582"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.mosaic",
       "kind" : "command",
-      "origin" : "command_defs.cpp:558"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.ortho",
       "kind" : "command",
-      "origin" : "command_defs.cpp:576"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.pca",
       "kind" : "command",
-      "origin" : "command_defs.cpp:553"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.qaMask",
       "kind" : "command",
-      "origin" : "command_defs.cpp:567"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.radiometric",
       "kind" : "command",
-      "origin" : "command_defs.cpp:573"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.spatialFilter",
       "kind" : "command",
-      "origin" : "command_defs.cpp:550"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.speckle",
       "kind" : "command",
-      "origin" : "command_defs.cpp:591"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.spectralIndex",
       "kind" : "command",
-      "origin" : "command_defs.cpp:544"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.temporal",
       "kind" : "command",
-      "origin" : "command_defs.cpp:585"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "rs.terrain",
       "kind" : "command",
-      "origin" : "command_defs.cpp:579"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "teaching.adminConsole.show",
       "kind" : "command",
-      "origin" : "command_defs.cpp:866"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "teaching.labCockpit.show",
       "kind" : "command",
-      "origin" : "command_defs.cpp:857"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkCenter",
       "kind" : "command",
-      "origin" : "command_defs.cpp:692"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkCursor",
       "kind" : "command",
-      "origin" : "command_defs.cpp:728"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkGroupStatus",
       "kind" : "command",
-      "origin" : "command_defs.cpp:781"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkScale",
       "kind" : "command",
-      "origin" : "command_defs.cpp:710"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkUndo",
       "kind" : "command",
-      "origin" : "command_defs.cpp:764"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkUnlinkAll",
       "kind" : "command",
-      "origin" : "command_defs.cpp:803"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "view.linkVisibility",
       "kind" : "command",
-      "origin" : "command_defs.cpp:746"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.cartography",
       "kind" : "command",
-      "origin" : "command_defs.cpp:334"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.classify",
       "kind" : "command",
-      "origin" : "command_defs.cpp:425"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.classifyStudio",
       "kind" : "command",
-      "origin" : "command_defs.cpp:476"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.datasetExperiment",
       "kind" : "command",
-      "origin" : "command_defs.cpp:310"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.experimentExplorationStudio",
       "kind" : "command",
-      "origin" : "command_defs.cpp:319"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.georefDual",
       "kind" : "command",
-      "origin" : "command_defs.cpp:464"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.georefI2I",
       "kind" : "command",
-      "origin" : "command_defs.cpp:440"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.georefI2M",
       "kind" : "command",
-      "origin" : "command_defs.cpp:452"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.ir2Pipeline",
       "kind" : "command",
-      "origin" : "command_defs.cpp:488"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.model",
       "kind" : "command",
-      "origin" : "command_defs.cpp:326"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.obia",
       "kind" : "command",
-      "origin" : "command_defs.cpp:495"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.operatorCatalog",
       "kind" : "command",
-      "origin" : "command_defs.cpp:350"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.processingHistory",
       "kind" : "command",
-      "origin" : "command_defs.cpp:294"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.temporal",
       "kind" : "command",
-      "origin" : "command_defs.cpp:302"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workbench.visualAnalytics",
       "kind" : "command",
-      "origin" : "command_defs.cpp:343"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workflow.new",
       "kind" : "command",
-      "origin" : "command_defs.cpp:628"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workflow.open",
       "kind" : "command",
-      "origin" : "command_defs.cpp:642"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workflow.run",
       "kind" : "command",
-      "origin" : "command_defs.cpp:666"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workflow.save",
       "kind" : "command",
-      "origin" : "command_defs.cpp:656"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "workflow.stop",
       "kind" : "command",
-      "origin" : "command_defs.cpp:676"
+      "origin" : "command_defs.cpp"
     },
     {
       "id" : "diagnostic.dataset.label.conflict",
@@ -11300,72 +11300,72 @@
     {
       "id" : "align_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:360"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "calibrate_consistently",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:428"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "check_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:575"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "check_dataset",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:287"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "check_training",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:478"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "harness.plan",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:383"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "harness.preflight",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:178"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "inspect_bands",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:306"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "normalize_radiometry",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:377"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "reproject_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:351"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "select_matching_polarization",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:423"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "select_model",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:692"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "spatial.understand",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:171"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "id" : "temporal.preflight_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:553"
+      "origin" : "scientific_preflight.cpp"
     },
     {
       "attributes" : 

@@ -15,6 +15,7 @@
 #include "geospatial/convert/raster_convert.h"
 
 #include "geospatial/cog/cog_validator.h"
+#include "geospatial/crs/crs_policy.h"
 #include "geospatial/crs/grid_descriptor.h"
 #include "geospatial/gdal_guard.h"
 #include "geospatial/metadata/canonical_metadata.h"
@@ -41,6 +42,23 @@
 
 namespace sicnu::geo
 {
+namespace
+{
+void validateWarpCrsText( const std::string &text, const char *role )
+{
+  if ( text.empty() )
+    throw GeoError( ErrorCode::InvalidCrs, std::string( "warpRaster: empty " ) + role );
+  const bool epsga = text.size() >= 6 && EQUALN( text.c_str(), "EPSGA:", 6 );
+  const bool epsg = !epsga && text.size() >= 5 && EQUALN( text.c_str(), "EPSG:", 5 );
+  // Authority spellings intentionally use the strict authority parser: PROJ
+  // otherwise canonicalizes trailing punctuation/whitespace silently.
+  if ( epsg || epsga )
+    ( void )Crs::fromAuthid( text );
+  else
+    ( void )Crs::fromUserInput( text );
+}
+} // namespace
+
 namespace
 {
 
@@ -256,6 +274,10 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
                           "warpRaster: input raster carries no CRS; refusing to guess "
                           "(declare sourceCrsOverride to take responsibility for the source CRS)" );
   }
+
+  validateWarpCrsText( options.targetCrs, "target CRS" );
+  if ( !options.sourceCrsOverride.empty() )
+    validateWarpCrsText( options.sourceCrsOverride, "source CRS override" );
 
   std::vector<std::string> args;
   if ( !options.sourceCrsOverride.empty() )

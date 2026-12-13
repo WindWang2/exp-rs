@@ -54,6 +54,8 @@
 
 #include <json/json.h>
 
+#include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -157,7 +159,8 @@ class CapabilityCatalog {
     std::string defaultDirectory() const;
 
     std::string mDirectory;
-    bool mLoaded = false;
+    std::atomic<bool> mLoaded{false};
+    std::mutex mReloadMutex;                    ///< serializes first-load/reload publication
     Json::Value mEntries{Json::objectValue};  ///< operator id -> raw sidecar
     std::vector<std::string> mOrder;          ///< sorted ids
     std::vector<std::string> mLoadProblems;

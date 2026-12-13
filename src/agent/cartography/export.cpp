@@ -54,7 +54,7 @@ QString reserveExportPath( const QString &fileTemplate )
 
 /// Label families declared across the layout (bounded, deduped) paired with
 /// the family QGIS actually resolved — a mismatch is a substitution.
-QStringList fontSubstitutionDiagnostics( QgsPrintLayout *layout )
+QStringList fontSubstitutionDiagnosticsImpl( QgsPrintLayout *layout )
 {
   QStringList diagnostics;
   QSet<QString> reported;
@@ -138,6 +138,12 @@ Json::Value featureExtentJson( const QgsFeature &feature, const QgsVectorLayer *
 }
 
 } // namespace
+
+/// Shared layout font scan with external linkage for the produce pipeline.
+QStringList fontSubstitutionDiagnostics( QgsPrintLayout *layout )
+{
+  return fontSubstitutionDiagnosticsImpl( layout );
+}
 
 QString sanitizeFileStem( const QString &raw, const QString &fallback )
 {
@@ -719,12 +725,17 @@ Json::Value mapExportResultToJson( const MapExportResult &result )
   out["ok"] = result.ok;
   if ( !result.error.isEmpty() )
     out["error"] = result.error.toStdString();
+  out["cancelled"] = result.cancelled;
   if ( result.ok )
   {
     out["path"] = result.path;
     out["sha256"] = result.sha256;
     out["bytes"] = static_cast<Json::Int64>( result.bytes );
   }
+  Json::Value pagePaths( Json::arrayValue );
+  for ( const std::string &pagePath : result.pagePaths )
+    pagePaths.append( pagePath );
+  out["page_paths"] = pagePaths;
   Json::Value diagnostics( Json::arrayValue );
   for ( const QString &diagnostic : result.fontDiagnostics )
     diagnostics.append( diagnostic.toStdString() );

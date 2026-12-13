@@ -94,14 +94,23 @@ bool buildFilter( const float *target, int bands,
             *errorMessage = QStringLiteral( "invalid buildFilter arguments" );
         return false;
     }
+    double targetNorm2 = 0.0;
     for ( int b = 0; b < bands; ++b )
     {
-        if ( !std::isfinite( static_cast<double>( target[b] ) ) )
+        const double v = static_cast<double>( target[b] );
+        if ( !std::isfinite( v ) )
         {
             if ( errorMessage )
                 *errorMessage = QStringLiteral( "target spectrum has non-finite values" );
             return false;
         }
+        targetNorm2 += v * v;
+    }
+    if ( !( targetNorm2 > 0.0 ) )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "target spectrum is the zero spectrum" );
+        return false;
     }
 
     // Structural validation of every interference spectrum before any linear

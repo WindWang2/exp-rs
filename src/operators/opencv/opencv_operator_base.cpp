@@ -9,6 +9,8 @@
 #include "operators/framework/rs_schema.h"
 #include "processing/gdal/gdal_multiband_block_stream.h"
 
+#include "geospatial/util/atomic_fs.h"
+
 #include <QString>
 
 #include <algorithm>
@@ -89,11 +91,24 @@ Json::Value OpenCvOperatorBase::run(const Json::Value& params, RSOperatorContext
                                "Finished band " + std::to_string(i + 1));
     }
 
-    context.logInfo("Writing output: " + outputPath);
+    context.logInfo("Writing output: " + outputPath + " (staged)");
+    // Never write or delete the caller's final path before the complete raster
+    // exists. GDAL creators need a non-pre-created staged name; publish is the
+    // atomic rename after fsync, so a pre-existing product survives failures.
+    const std::string stagedPath = sicnu::geo::atomic_fs::reservedStagedPathFor(outputPath);
     std::string writeError;
-    if (!writeMatsToRaster(outputPath, bands, inputPath, &writeError)) {
+    if (!writeMatsToRaster(stagedPath, bands, inputPath, &writeError)) {
+        sicnu::geo::atomic_fs::discardStaged(stagedPath);
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to write output raster: " + writeError);
+    }
+    try {
+        sicnu::geo::atomic_fs::fsyncFile(stagedPath);
+        sicnu::geo::atomic_fs::publishStagedFile(stagedPath, outputPath);
+    } catch (const sicnu::geo::GeoError &error) {
+        sicnu::geo::atomic_fs::discardStaged(stagedPath);
+        throw RSOperatorError(ErrorCode::FileNotWritable,
+                              std::string("Failed to publish output raster: ") + error.what());
     }
 
     context.reportProgress(1.0, "Complete");
@@ -130,7 +145,11 @@ Json::Value OpenCvOperatorBase::runStreaming(const std::string& inputPath,
 
     context.logInfo("Streaming raster tiles: " + inputPath);
 
-    GdalStreamingOutput out(QString::fromStdString(outputPath), width, height,
+    // Same staged-publication contract as the full-frame path: partial tiles
+    // and abandon() cleanup only ever touch the staging name, never a product
+    // already present at outputPath.
+    const std::string stagedPath = sicnu::geo::atomic_fs::reservedStagedPathFor(outputPath);
+    GdalStreamingOutput out(QString::fromStdString(stagedPath), width, height,
                             bandCount, GDT_Float32, ds.geoTransform(), ds.projection());
     if (!out.isOpen()) {
         throw RSOperatorError(ErrorCode::FileNotWritable,
@@ -232,11 +251,20 @@ Json::Value OpenCvOperatorBase::runStreaming(const std::string& inputPath,
                                "Finished band " + std::to_string(band));
     }
 
-    context.logInfo("Writing output: " + outputPath);
+    context.logInfo("Writing output: " + outputPath + " (staged)");
     QString writeError;
     if (!out.closeWithError(&writeError)) {
+        sicnu::geo::atomic_fs::discardStaged(stagedPath);
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to write output raster: " + writeError.toStdString());
+    }
+    try {
+        sicnu::geo::atomic_fs::fsyncFile(stagedPath);
+        sicnu::geo::atomic_fs::publishStagedFile(stagedPath, outputPath);
+    } catch (const sicnu::geo::GeoError &error) {
+        sicnu::geo::atomic_fs::discardStaged(stagedPath);
+        throw RSOperatorError(ErrorCode::FileNotWritable,
+                              std::string("Failed to publish output raster: ") + error.what());
     }
 
     context.reportProgress(1.0, "Complete");

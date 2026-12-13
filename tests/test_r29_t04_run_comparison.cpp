@@ -6,7 +6,9 @@
 // metrics stay visible one-sided; support is never turned into a zero or a
 // winner. Cross-page selection is keyed by run id and re-resolves after a
 // rebuild. Real ExperimentStore + real panel, offscreen.
+#include <QJsonArray>
 #include <QJsonObject>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <qgsapplication.h>
@@ -98,10 +100,22 @@ QString seedStore( const QTemporaryDir &dir, QString *experimentIdOut )
     const QJsonObject metricsA = QJsonObject{
         { QStringLiteral( "accuracy" ), 0.8 },
         { QStringLiteral( "only_a" ), 1.0 },
+        { QStringLiteral( "per_class" ), QJsonObject{
+          { QStringLiteral( "water" ), QJsonObject{
+            { QStringLiteral( "iou" ), 0.70 },
+            { QStringLiteral( "support" ), 12 },
+          } },
+        } },
     };
     const QJsonObject metricsB = QJsonObject{
         { QStringLiteral( "accuracy" ), 0.9 },
         { QStringLiteral( "only_b" ), 2.0 },
+        { QStringLiteral( "per_class" ), QJsonObject{
+          { QStringLiteral( "water" ), QJsonObject{
+            { QStringLiteral( "iou" ), 0.80 },
+            { QStringLiteral( "support" ), 8 },
+          } },
+        } },
     };
     // A/B share the protocol (same dataset version, split, threshold); C
     // differs on dataset version + split + threshold.
@@ -168,14 +182,49 @@ TEST_CASE( "D3: comparison verdict comes from the protocol authority",
 
     const QString report = detail->toPlainText();
     INFO( report.toStdString() );
-    CHECK( report.contains( QStringLiteral( "protocol_compatibility" ) ) );
-    CHECK( report.contains( QStringLiteral( "\"comparable\": true" ) ) );
-    // Paired deltas with their denominators, from the authority.
-    CHECK( report.contains( QStringLiteral( "paired_summary" ) ) );
-    CHECK( report.contains( QStringLiteral( "accuracy" ) ) );
-    // One-sided metrics stay visible, never differenced.
-    CHECK( report.contains( QStringLiteral( "only_a" ) ) );
-    CHECK( report.contains( QStringLiteral( "only_b" ) ) );
+    const QJsonObject reportObj = QJsonDocument::fromJson( report.toUtf8() ).object();
+    REQUIRE( reportObj.value( QStringLiteral( "protocol_compatibility" ) ).isObject() );
+    CHECK( reportObj.value( QStringLiteral( "comparable" ) ).toBool() );
+    CHECK_FALSE( reportObj.contains( QStringLiteral( "winner" ) ) );
+    CHECK_FALSE( reportObj.contains( QStringLiteral( "rank" ) ) );
+
+    const QJsonObject paired = reportObj.value( QStringLiteral( "paired_summary" ) ).toObject();
+    const QJsonArray deltas = paired.value( QStringLiteral( "deltas" ) ).toArray();
+    QJsonObject accuracyDelta;
+    QJsonObject waterDelta;
+    for ( const QJsonValue &value : deltas )
+    {
+        const QJsonObject delta = value.toObject();
+        if ( delta.value( QStringLiteral( "metric" ) ).toString() == QStringLiteral( "accuracy" ) )
+            accuracyDelta = delta;
+        if ( delta.value( QStringLiteral( "metric" ) ).toString()
+             == QStringLiteral( "per_class::water::iou" ) )
+            waterDelta = delta;
+    }
+    CHECK( accuracyDelta.value( QStringLiteral( "a" ) ).toDouble() == 0.8 );
+    CHECK( accuracyDelta.value( QStringLiteral( "b" ) ).toDouble() == 0.9 );
+    CHECK( accuracyDelta.value( QStringLiteral( "delta" ) ).toDouble() == Catch::Approx( 0.1 ) );
+    CHECK( waterDelta.value( QStringLiteral( "support_a" ) ).toInt() == 12 );
+    CHECK( waterDelta.value( QStringLiteral( "support_b" ) ).toInt() == 8 );
+    CHECK( waterDelta.value( QStringLiteral( "insufficient_support" ) ).toBool() );
+
+    // One-sided metrics stay visible as one-sided lists, never differenced.
+    const auto onlyList = []( const QJsonValue &value ) {
+        QStringList out;
+        for ( const QJsonValue &entry : value.toArray() )
+            out << entry.toString();
+        return out;
+    };
+    CHECK( onlyList( reportObj.value( QStringLiteral( "only_in_a" ) ) )
+           == QStringList{ QStringLiteral( "only_a" ) } );
+    CHECK( onlyList( reportObj.value( QStringLiteral( "only_in_b" ) ) )
+           == QStringList{ QStringLiteral( "only_b" ) } );
+    for ( const QJsonValue &value : deltas )
+    {
+        const QString metric = value.toObject().value( QStringLiteral( "metric" ) ).toString();
+        CHECK_FALSE( metric == QStringLiteral( "only_a" ) );
+        CHECK_FALSE( metric == QStringLiteral( "only_b" ) );
+    }
 
     // Different protocol (different dataset version + iou threshold): the
     // authority explains WHY, deltas are not comparable evidence.

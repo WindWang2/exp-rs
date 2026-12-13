@@ -220,9 +220,17 @@ TEST_CASE( "matrix: GeoPackage → GeoJSON → GeoPackage preserves attributes a
       const auto restoredOpen = restoredWkt.find( '(' );
       REQUIRE( originOpen != std::string::npos );
       REQUIRE( restoredOpen != std::string::npos );
-      const double originX = std::stod( originWkt.substr( originOpen + 1 ) );
-      const double restoredX = std::stod( restoredWkt.substr( restoredOpen + 1 ) );
-      CHECK( originX == Approx( restoredX ).margin( 1e-6 ) );
+      const auto ordinates = []( const std::string &wkt, std::size_t open ) {
+        const std::string body = wkt.substr( open + 1 );
+        const std::size_t split = body.find( ' ' );
+        REQUIRE( split != std::string::npos );
+        return std::pair<double, double>{ std::stod( body.substr( 0, split ) ), std::stod( body.substr( split + 1 ) ) };
+      };
+      const auto originXY = ordinates( originWkt, originOpen );
+      const auto restoredXY = ordinates( restoredWkt, restoredOpen );
+      CHECK( originXY.first == Approx( restoredXY.first ).margin( 1e-6 ) );
+      CHECK( originXY.second == Approx( restoredXY.second ).margin( 1e-6 ) );
+      CHECK( restoredBatch[i].attributes["zone"].asString() == originBatch[i].attributes["zone"].asString() );
     }
     originBatch.clear();
     restoredBatch.clear();

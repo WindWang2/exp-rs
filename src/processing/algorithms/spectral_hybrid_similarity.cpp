@@ -130,6 +130,8 @@ bool similarity( const float *t, const float *r, size_t bands, float nodata,
     result->sidNats = sid;
     if ( !std::isfinite( sam ) || !std::isfinite( sid ) )
     {
+        result->samRadians = std::numeric_limits<double>::quiet_NaN();
+        result->sidNats = std::numeric_limits<double>::quiet_NaN();
         result->hybrid = std::numeric_limits<double>::quiet_NaN();
         result->defined = false;
         return true;

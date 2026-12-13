@@ -37,6 +37,7 @@
 
 #include <json/json.h>
 
+#include <algorithm>
 #include <limits>
 #include <string>
 #include <vector>

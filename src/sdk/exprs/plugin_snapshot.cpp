@@ -58,8 +58,11 @@ bool pidAlive( long pid )
         // Access denied = the process EXISTS but belongs to a higher
         // privilege level — it is alive, not collectible residue.
         return ::GetLastError() == ERROR_ACCESS_DENIED;
+    DWORD exitCode = 0;
+    const bool alive = ::GetExitCodeProcess( handle, &exitCode )
+                       && exitCode == STILL_ACTIVE;
     ::CloseHandle( handle );
-    return true;
+    return alive;
 #else
     if ( ::kill( static_cast<pid_t>( pid ), 0 ) == 0 )
         return true;
@@ -257,12 +260,19 @@ PluginSnapshotResult capturePluginSnapshot(
     // same-dest capture; its destructor's join would block for a whole
     // bounded walk otherwise.
     const std::shared_ptr<std::mutex> destLock = destLockFor( destDir );
+    const auto lockDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 30 );
     while ( !destLock->try_lock() )
     {
         if ( cancel && cancel() )
         {
             result.status = PluginSnapshotStatus::Cancelled;
             result.message = "cancelled while waiting for the destination lock";
+            return result;
+        }
+        if ( std::chrono::steady_clock::now() >= lockDeadline )
+        {
+            result.status = PluginSnapshotStatus::IoError;
+            result.message = "timed out waiting for the destination snapshot lock";
             return result;
         }
         std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
@@ -563,6 +573,16 @@ bool restorePluginSnapshot( const std::string &snapshotDir,
     std::error_code ec;
     const fs::path source = sicnu::portable::pathFromUtf8( snapshotDir );
     const fs::path target = sicnu::portable::pathFromUtf8( pluginDir );
+    // The restore target itself must be a real directory. directory_iterator
+    // follows a symlink silently, so without this latch a re-pointed plugin
+    // directory link would make rollback clear and overwrite an unrelated tree.
+    const fs::file_status targetStatus = fsn::symlink_status( target, ec );
+    if ( ec || targetStatus.type() != fs::file_type::directory )
+    {
+        error = ec ? "cannot inspect plugin directory for rollback: " + ec.message()
+                   : "plugin directory for rollback is not a real directory (symlink refused)";
+        return false;
+    }
     // Replace the payload: remove the target's entries, copy back. Files
     // present in the target but absent from the snapshot are REMOVED (the
     // new version may have added files).

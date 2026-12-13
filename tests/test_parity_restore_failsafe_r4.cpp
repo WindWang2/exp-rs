@@ -254,11 +254,21 @@ TEST_CASE( "TB-1: toolbar flow host mirrors visibility without touching actions"
   host.applyVisibility( { { &leftBar, true }, { &rightBar, false } } );
   QApplication::processEvents();
 
-  // Visible-relative-to-host reflects the want-map...
+  // Visible-relative-to-host reflects the want-map while the QAction check
+  // states remain the user's action state — applyVisibility must not write them.
   CHECK( leftBar.isVisibleTo( &host ) );
   CHECK_FALSE( rightBar.isVisibleTo( &host ) );
-  Q_UNUSED( leftToggle );
-  Q_UNUSED( rightToggle );
+  CHECK( leftToggle->isChecked() );
+  CHECK( rightToggle->isChecked() );
+
+  // The converse direction is hands-off too: showing a toolbar must not check
+  // an unchecked toggle action.
+  rightToggle->setChecked( false );
+  host.applyVisibility( { { &leftBar, true }, { &rightBar, true } } );
+  QApplication::processEvents();
+  CHECK( rightBar.isVisibleTo( &host ) );
+  CHECK( leftToggle->isChecked() );
+  CHECK_FALSE( rightToggle->isChecked() );
 }
 
 // ===========================================================================

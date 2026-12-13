@@ -112,7 +112,10 @@ void QgsMapToolSplitParts::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
     const bool topologicalEditing = QgsProject::instance()->topologicalEditing();
     vlayer->beginEditCommand( tr( "Parts split" ) );
     const Qgis::GeometryOperationResult returnCode = vlayer->splitParts( pointsZM(), topologicalEditing );
-    vlayer->endEditCommand();
+    if ( returnCode == Qgis::GeometryOperationResult::Success )
+      vlayer->endEditCommand();
+    else
+      vlayer->destroyEditCommand();
     if ( returnCode == Qgis::GeometryOperationResult::NothingHappened )
     {
       QgisApp::instance()

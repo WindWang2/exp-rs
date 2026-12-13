@@ -15,6 +15,8 @@
 
 #include "app/workbench/selection_context.h"
 
+#include <memory>
+
 namespace
 {
 
@@ -39,6 +41,19 @@ QgsVectorLayer *memoryLayer()
                                       QStringLiteral( "points" ), QStringLiteral( "memory" ) );
     return layer;
 }
+
+struct VectorLayerDeleter
+{
+    void operator()( QgsVectorLayer *layer ) const
+    {
+        if ( !layer )
+            return;
+        if ( layer->isEditable() )
+            layer->rollBack();
+        delete layer;
+    }
+};
+using VectorLayerPtr = std::unique_ptr<QgsVectorLayer, VectorLayerDeleter>;
 
 } // namespace
 
@@ -73,10 +88,10 @@ TEST_CASE( "suggestedNextAction follows the implemented priority", "[wb8][contex
              == QLatin1String( "rs.spectralIndex" ) );
 
     // 3. Vector selected and editable → start editing (needs a real layer).
-    QgsVectorLayer *layer = memoryLayer();
+    VectorLayerPtr layer( memoryLayer() );
     REQUIRE( layer->isValid() );
     SelectionContextSnapshot vector;
-    vector.selectedLayers.append( layer );
+    vector.selectedLayers.append( layer.get() );
     REQUIRE( ContextRules::suggestedNextAction( vector ).commandId
              == QLatin1String( "layer.toggleEditing" ) );
 
@@ -96,21 +111,18 @@ TEST_CASE( "suggestedNextAction follows the implemented priority", "[wb8][contex
              == QLatin1String( "workbench.processingHistory" ) );
 
     // 6. Priority: editing beats raster when both hold.
-    QgsVectorLayer *editLayer = memoryLayer();
-    editLayer->startEditing();
+    VectorLayerPtr editLayer( memoryLayer() );
+    REQUIRE( editLayer->startEditing() );
     SelectionContextSnapshot both;
     both.hasRaster = true;
-    both.selectedLayers.append( editLayer );
-    both.activeLayer = editLayer;
+    both.selectedLayers.append( editLayer.get() );
+    both.activeLayer = editLayer.get();
     both.activeEditable = true;
     REQUIRE( ContextRules::suggestedNextAction( both ).commandId
              == QLatin1String( "layer.saveEdits" ) );
 
     // Suggestions always name text for the UI.
     REQUIRE_FALSE( ContextRules::suggestedNextAction( raster ).text.isEmpty() );
-
-    delete layer;
-    delete editLayer;
 }
 
 TEST_CASE( "SelectionContext picks up the injected in-flight predicate",

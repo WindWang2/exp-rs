@@ -8,6 +8,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
+#include <limits>
+
 namespace sicnu::agent::spatial_tools {
 
 namespace {
@@ -25,7 +27,12 @@ QJsonValue toJsonQt(const Json::Value& value, int depth = 0)
     case Json::intValue:
         return static_cast<qint64>(value.asInt64());
     case Json::uintValue:
-        return static_cast<qint64>(value.asUInt64());
+    {
+        const Json::UInt64 integer = value.asUInt64();
+        if ( integer <= static_cast<Json::UInt64>( std::numeric_limits<qint64>::max() ) )
+            return static_cast<qint64>( integer );
+        return static_cast<double>( integer );
+    }
     case Json::realValue:
         return value.asDouble();
     case Json::stringValue:

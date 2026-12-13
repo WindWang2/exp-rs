@@ -28,8 +28,6 @@
 
 namespace
 {
-    QgsApplication *app = nullptr;
-
     /// Writes a small Float32 GeoTiff whose every pixel carries @p red/@p nir
     /// (plus a blue band), with WAVELENGTH metadata (blue 490 / red 660 /
     /// nir 850 nm).
@@ -83,7 +81,6 @@ int main( int argc, char *argv[] )
 {
     QgsApplication application( argc, argv, false );
     QgsApplication::initQgis();
-    app = &application;
     const int result = Catch::Session().run( argc, argv );
     QgsProject::instance()->clear();
     QgsApplication::exitQgis();
@@ -273,10 +270,9 @@ TEST_CASE("Agent spectral inspect extracts spectrum, absorption and library matc
     REQUIRE( res.output["absorption_wavelength_nm"].asDouble() == 660.0 );
     REQUIRE( res.output["absorption_depth"].asDouble() > 0.2 );
     REQUIRE( res.output["matched_material"].asString() == "soil" );
-    // SAM angle vs the soil reference is acos(0.69/(|q||r|)) ≈ 0.394 rad
-    // (22.6°), so the linear confidence 1 - deg/28.648 lands ≈ 0.21.
-    REQUIRE( res.output["confidence"].asDouble() > 0.15 );
-    REQUIRE( res.output["confidence"].asDouble() < 0.35 );
+    // SAM angle vs the soil reference is acos(0.69/(|q||r|)) ≈ 0.352823 rad
+    // (20.215°), so the linear confidence 1 - deg/28.64789 lands ≈ 0.294357.
+    REQUIRE( res.output["confidence"].asDouble() == Catch::Approx( 0.294357 ).margin( 0.01 ) );
 }
 
 TEST_CASE("Agent tools validate their parameter schemas", "[agent][spectral_tools]")

@@ -843,7 +843,9 @@ void QgsOptionsDialogBase::optionsStackedWidget_WidgetRemoved( int index )
   }
   else if ( mOptTreeModel )
   {
-    mOptTreeModel->removeRow( index );
+    const QModelIndex sourceIndex = mTreeProxyModel->pageNumberToSourceIndex( index );
+    if ( sourceIndex.isValid() )
+      mOptTreeModel->removeRow( sourceIndex.row(), sourceIndex.parent() );
   }
 
   QList<QPair<QgsOptionsDialogHighlightWidget *, int>>::iterator it = mRegisteredSearchWidgets.begin();

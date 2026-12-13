@@ -7,66 +7,66 @@
 #include <processing/providers/gdal_tools/provider.h>
 #include <processing/providers/otb_tools/provider.h>
 
+#include <QHash>
 #include <QSet>
 
-TEST_CASE("All algorithms have non-empty group", "[processing][organization]") {
+#include <utility>
+
+namespace
+{
+struct LoadedProviders
+{
+    LoadedProviders()
+    {
+        qgisProvider.load();
+        gdalProvider.load();
+        otbProvider.load();
+    }
+
     QgisAlgorithmsProvider qgisProvider;
-    qgisProvider.load();
     GdalToolsProvider gdalProvider;
-    gdalProvider.load();
     OtbToolsProvider otbProvider;
-    otbProvider.load();
+};
 
-    auto checkProvider = [](QgsProcessingProvider *provider, const QString &providerName) {
-        for (const auto *alg : provider->algorithms()) {
-            INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
-            CHECK_FALSE(alg->group().isEmpty());
-        }
+template <typename Fn>
+void forEachAlgorithm( LoadedProviders &providers, Fn &&fn )
+{
+    const std::pair<QgsProcessingProvider *, const char *> entries[] = {
+        { &providers.qgisProvider, "qgis" },
+        { &providers.gdalProvider, "gdal" },
+        { &providers.otbProvider, "otb" },
     };
+    for ( const auto &[provider, name] : entries )
+        for ( const auto *alg : provider->algorithms() )
+            fn( provider, QString::fromLatin1( name ), alg );
+}
+} // namespace
 
-    checkProvider(&qgisProvider, "qgis");
-    checkProvider(&gdalProvider, "gdal");
-    checkProvider(&otbProvider, "otb");
+TEST_CASE("All algorithms have non-empty group", "[processing][organization]") {
+    LoadedProviders providers;
+
+    forEachAlgorithm(providers, [](QgsProcessingProvider *, const QString &providerName, const QgsProcessingAlgorithm *alg) {
+        INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
+        CHECK_FALSE(alg->group().isEmpty());
+    });
 }
 
 TEST_CASE("All algorithms have non-empty groupId", "[processing][organization]") {
-    QgisAlgorithmsProvider qgisProvider;
-    qgisProvider.load();
-    GdalToolsProvider gdalProvider;
-    gdalProvider.load();
-    OtbToolsProvider otbProvider;
-    otbProvider.load();
+    LoadedProviders providers;
 
-    auto checkProvider = [](QgsProcessingProvider *provider, const QString &providerName) {
-        for (const auto *alg : provider->algorithms()) {
-            INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
-            CHECK_FALSE(alg->groupId().isEmpty());
-        }
-    };
-
-    checkProvider(&qgisProvider, "qgis");
-    checkProvider(&gdalProvider, "gdal");
-    checkProvider(&otbProvider, "otb");
+    forEachAlgorithm(providers, [](QgsProcessingProvider *, const QString &providerName, const QgsProcessingAlgorithm *alg) {
+        INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
+        CHECK_FALSE(alg->groupId().isEmpty());
+    });
 }
 
 TEST_CASE("All algorithms have tags for search", "[processing][organization]") {
-    QgisAlgorithmsProvider qgisProvider;
-    qgisProvider.load();
-    GdalToolsProvider gdalProvider;
-    gdalProvider.load();
-    OtbToolsProvider otbProvider;
-    otbProvider.load();
+    LoadedProviders providers;
 
-    auto checkProvider = [](QgsProcessingProvider *provider, const QString &providerName) {
-        for (const auto *alg : provider->algorithms()) {
-            INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
-            CHECK_FALSE(alg->tags().isEmpty());
-        }
-    };
-
-    checkProvider(&qgisProvider, "qgis");
-    checkProvider(&gdalProvider, "gdal");
-    checkProvider(&otbProvider, "otb");
+    forEachAlgorithm(providers, [](QgsProcessingProvider *, const QString &providerName, const QgsProcessingAlgorithm *alg) {
+        INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
+        CHECK_FALSE(alg->tags().isEmpty());
+    });
 }
 
 TEST_CASE("Algorithm groups are consistent within provider", "[processing][organization]") {
@@ -125,47 +125,33 @@ TEST_CASE("OTB algorithms have valid displayName", "[processing][smoke]") {
 }
 
 TEST_CASE("All algorithms have unique IDs within provider", "[processing][smoke]") {
-    QgisAlgorithmsProvider qgisProvider;
-    qgisProvider.load();
-    GdalToolsProvider gdalProvider;
-    gdalProvider.load();
-    OtbToolsProvider otbProvider;
-    otbProvider.load();
+    LoadedProviders providers;
 
-    auto checkProvider = [](QgsProcessingProvider *provider, const QString &providerName) {
-        QSet<QString> ids;
-        for (const auto *alg : provider->algorithms()) {
-            INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
-            CHECK_FALSE(ids.contains(alg->id()));
-            ids.insert(alg->id());
-        }
-    };
-
-    checkProvider(&qgisProvider, "qgis");
-    checkProvider(&gdalProvider, "gdal");
-    checkProvider(&otbProvider, "otb");
+    QHash<QgsProcessingProvider *, QSet<QString>> idsByProvider;
+    forEachAlgorithm(providers, [&idsByProvider](QgsProcessingProvider *provider, const QString &providerName, const QgsProcessingAlgorithm *alg) {
+        INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
+        CHECK_FALSE(idsByProvider[provider].contains(alg->id()));
+        idsByProvider[provider].insert(alg->id());
+    });
+    CHECK(idsByProvider.size() == 3);
 }
 
 TEST_CASE("All algorithms have valid flags", "[processing][smoke]") {
-    QgisAlgorithmsProvider qgisProvider;
-    qgisProvider.load();
-    GdalToolsProvider gdalProvider;
-    gdalProvider.load();
-    OtbToolsProvider otbProvider;
-    otbProvider.load();
+    LoadedProviders providers;
 
-    auto checkProvider = [](QgsProcessingProvider *provider, const QString &providerName) {
-        int count = 0;
-        for (const auto *alg : provider->algorithms()) {
-            INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
-            auto flags = alg->flags();
-            Q_UNUSED(flags);
-            count++;
-        }
-        CHECK(count > 0);
-    };
-
-    checkProvider(&qgisProvider, "qgis");
-    checkProvider(&gdalProvider, "gdal");
-    checkProvider(&otbProvider, "otb");
+    int count = 0;
+    forEachAlgorithm(providers, [&count](QgsProcessingProvider *, const QString &providerName, const QgsProcessingAlgorithm *alg) {
+        INFO("Algorithm: " << providerName.toStdString() << ":" << alg->id().toStdString());
+        const auto flags = alg->flags();
+        constexpr int validMask = ( 1 << 1 ) | ( 1 << 2 ) | ( 1 << 3 ) | ( 1 << 4 )
+                                | ( 1 << 5 ) | ( 1 << 6 ) | ( 1 << 7 ) | ( 1 << 8 )
+                                | ( 1 << 9 ) | ( 1 << 10 ) | ( 1 << 11 ) | ( 1 << 12 )
+                                | ( 1 << 13 ) | ( 1 << 14 ) | ( 1 << 15 );
+        const int bits = static_cast<int>( flags );
+        INFO( "flags: " << bits );
+        CHECK( ( bits & ~validMask ) == 0 );
+        CHECK( ( bits & validMask ) != 0 );
+        count++;
+    });
+    CHECK(count > 0);
 }

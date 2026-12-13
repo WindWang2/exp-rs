@@ -170,7 +170,10 @@ bool RSOperationLogger::exportToFile(const std::string& filePath, std::string* e
 void RSOperationLogger::clear() {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_entries.clear();
-    m_nextHandle = 0;
+    // Do not reset the handle epoch: a run that began before clear() may still
+    // finish afterwards, and reusing handle 0 would attach its result to a
+    // later, unrelated run. clear() empties the journal; it must not recycle
+    // identities.
 }
 
 size_t RSOperationLogger::recordCount() const {

@@ -1327,7 +1327,10 @@ void QgsRuleBasedRendererModel::updateRule( const QModelIndex &parent, int row )
 
 void QgsRuleBasedRendererModel::updateRule( const QModelIndex &idx )
 {
-  emit dataChanged( index( 0, 0, idx ), index( rowCount( idx ) - 1, columnCount( idx ) - 1, idx ) );
+  // with no child rules, rowCount() - 1 is -1 and the dataChanged() emission
+  // would span an invalid negative index
+  if ( rowCount( idx ) > 0 )
+    emit dataChanged( index( 0, 0, idx ), index( rowCount( idx ) - 1, columnCount( idx ) - 1, idx ) );
 
   for ( int i = 0; i < rowCount( idx ); i++ )
   {

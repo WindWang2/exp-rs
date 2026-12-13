@@ -118,6 +118,14 @@ class BytecodeEmitter
 public:
     uint16_t allocReg()
     {
+        // Register ids are uint16_t and the register-file SIZE is also stored
+        // in uint16_t, so id 65535 would require the unrepresentable count
+        // 65536. Refuse one allocation early instead of wrapping the count or
+        // the next id back to zero.
+        if (m_nextReg == std::numeric_limits<uint16_t>::max()) {
+            m_registerOverflow = true;
+            return 0;
+        }
         uint16_t r = m_nextReg++;
         m_maxRegs = std::max(m_maxRegs, m_nextReg);
         return r;
@@ -157,12 +165,14 @@ public:
     }
 
     uint16_t maxRegs() const { return m_maxRegs; }
+    bool registerOverflow() const { return m_registerOverflow; }
     const std::vector<BytecodeInstruction> &instructions() const { return m_instructions; }
 
 private:
     std::vector<BytecodeInstruction> m_instructions;
     uint16_t m_nextReg = 0;
     uint16_t m_maxRegs = 0;
+    bool m_registerOverflow = false;
 };
 
 // --- AST Node Hierarchy ---
@@ -687,6 +697,17 @@ struct Token
     int column = 1;
 };
 
+// The lexer grammar is ASCII-only. QString::toStdString() yields UTF-8 bytes;
+// passing a byte with the high bit set directly to std::isdigit/isalpha/etc.
+// is undefined when plain char is signed, so use explicit ASCII predicates.
+inline bool isAsciiDigit(char c) { return c >= '0' && c <= '9'; }
+inline bool isAsciiAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+inline bool isAsciiAlnum(char c) { return isAsciiAlpha(c) || isAsciiDigit(c); }
+inline bool isAsciiSpace(char c)
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
+}
+
 class Lexer
 {
 public:
@@ -735,7 +756,7 @@ public:
         }
 
         // Band reference: bN / BN
-        if ((c == 'b' || c == 'B') && m_pos + 1 < m_src.size() && std::isdigit(m_src[m_pos + 1])) {
+        if ((c == 'b' || c == 'B') && m_pos + 1 < m_src.size() && isAsciiDigit(m_src[m_pos + 1])) {
             size_t start = m_pos++;
             m_col++;
             // Accumulate in 64-bit with a digit cap (#613): int accumulation
@@ -743,7 +764,7 @@ public:
             long long band = 0;
             int digits = 0;
             bool overflow = false;
-            while (m_pos < m_src.size() && std::isdigit(m_src[m_pos])) {
+            while (m_pos < m_src.size() && isAsciiDigit(m_src[m_pos])) {
                 if (++digits > 9 || band > ( std::numeric_limits<int>::max() - ( m_src[m_pos] - '0' ) ) / 10 )
                     overflow = true;
                 else
@@ -762,13 +783,13 @@ public:
         }
 
         // Number literal (supports integers, decimals, scientific notation 1e-4)
-        if (std::isdigit(c) || (c == '.' && m_pos + 1 < m_src.size() && std::isdigit(m_src[m_pos + 1]))) {
+        if (isAsciiDigit(c) || (c == '.' && m_pos + 1 < m_src.size() && isAsciiDigit(m_src[m_pos + 1]))) {
             size_t start = m_pos;
             bool hasDot = false;
             bool hasExp = false;
             while (m_pos < m_src.size()) {
                 char ch = m_src[m_pos];
-                if (std::isdigit(ch)) { advance(); continue; }
+                if (isAsciiDigit(ch)) { advance(); continue; }
                 if (ch == '.' && !hasDot && !hasExp) { hasDot = true; advance(); continue; }
                 if ((ch == 'e' || ch == 'E') && !hasExp && m_pos > start) {
                     hasExp = true;
@@ -796,9 +817,9 @@ public:
         }
 
         // Identifier (function name / macro name / namespace)
-        if (std::isalpha(c) || c == '_') {
+        if (isAsciiAlpha(c) || c == '_') {
             size_t start = m_pos;
-            while (m_pos < m_src.size() && (std::isalnum(m_src[m_pos]) || m_src[m_pos] == '_' || m_src[m_pos] == ':')) {
+            while (m_pos < m_src.size() && (isAsciiAlnum(m_src[m_pos]) || m_src[m_pos] == '_' || m_src[m_pos] == ':')) {
                 advance();
             }
             std::string text = m_src.substr(start, m_pos - start);
@@ -831,7 +852,7 @@ private:
 
     void skipWhitespace()
     {
-        while (m_pos < m_src.size() && std::isspace(m_src[m_pos])) {
+        while (m_pos < m_src.size() && isAsciiSpace(m_src[m_pos])) {
             advance();
         }
     }

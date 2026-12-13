@@ -882,7 +882,7 @@ QJsonObject QgsSymbolLegendNode::exportSymbolToJson( const QgsLegendSettings &se
 
   int opacity = 255;
   if ( QgsMapLayer *layer = layerNode()->layer() )
-    opacity = ( 255 * layer->opacity() );
+    opacity = static_cast<int>( std::round( 255 * layer->opacity() ) );
 
   if ( opacity != 255 )
   {
@@ -1362,7 +1362,8 @@ QSizeF QgsWmsLegendNode::drawSymbol( const QgsLegendSettings &settings, ItemCont
 
   const QImage image = getLegendGraphic( settings.synchronousLegendRequests() );
 
-  double px2mm = 1000. / image.dotsPerMeterX();
+  const int imageDotsPerMeterX = image.dotsPerMeterX();
+  const double px2mm = imageDotsPerMeterX > 0 ? 1000. / imageDotsPerMeterX : 25.4 / 96.0;
   double mmWidth = image.width() * px2mm;
   double mmHeight = image.height() * px2mm;
 
@@ -1431,7 +1432,7 @@ QImage QgsWmsLegendNode::renderMessage( const QString &msg ) const
 
 void QgsWmsLegendNode::getLegendGraphicProgress( qint64 cur, qint64 tot )
 {
-  const QString msg = tot > 0 ? tr( "Downloading: %1% (%2)" ).arg( static_cast< int >( std::round( 100 * cur / tot ) ) ).arg( QgsFileUtils::representFileSize( tot ) )
+  const QString msg = tot > 0 ? tr( "Downloading: %1% (%2)" ).arg( static_cast< int >( std::round( 100.0 * static_cast< double >( cur ) / static_cast< double >( tot ) ) ) ).arg( QgsFileUtils::representFileSize( tot ) )
                               : tr( "Downloading: %1" ).arg( QgsFileUtils::representFileSize( cur ) );
   mImage = renderMessage( msg );
   emit dataChanged();

@@ -56,6 +56,15 @@
 namespace sicnu::operators::rs {
 
 using namespace params;
+
+namespace obia {
+// Implemented in rs_obia_common.cpp. The header is outside this cluster's
+// ownership, so the two owned consumers declare the internal seam locally.
+QMap<quint32, int> parseInteractiveSegmentClasses(const Json::Value& segmentClasses,
+                                                  const QSet<quint32>& knownSegIds,
+                                                  const QSet<quint32>* eligible,
+                                                  const std::string& unknownScope);
+} // namespace obia
 using namespace segutil;
 using obia::objectParam;
 using obia::hasObjectParam;
@@ -501,31 +510,18 @@ Json::Value RsObiaClassifyOperator::run(const Json::Value& params, RSOperatorCon
     context.reportProgress(0.6, hasSegmentClasses ? "Loading interactive labels"
                                                   : "Labeling segments from training polygons");
     QMap<quint32, int> trainLabels;
+    // Segments excluded from the feature matrix (#682 incomplete spectra) are
+    // outside both training and prediction, regardless of the training-label
+    // source. Build the set once so interactive labels follow the same rule
+    // as ROI-majority labels.
+    QSet<quint32> featured;
+    featured.reserve(segmentIds.size());
+    for (quint32 sid : segmentIds)
+        featured.insert(sid);
     if (hasSegmentClasses) {
-        const Json::Value segmentClasses = objectParam(params, "segmentClasses");
-        int unknownIds = 0;
-        for (auto it = segmentClasses.begin(); it != segmentClasses.end(); ++it) {
-            const quint32 segId = static_cast<quint32>(
-                intKey(it.key().asString(), "segmentClasses"));
-            // API misuse: asInt() on a string/number-with-fraction throws
-            // Json::LogicError out of the operator. Refuse the malformed
-            // mapping with a typed parameter error instead (#1944).
-            if (!it->isInt())
-                throw RSOperatorError(ErrorCode::InvalidParameter,
-                                      "segmentClasses values must be integer class ids");
-            const int classId = it->asInt();
-            if (classId <= 0)
-                continue;
-            if (!knownSegIds.contains(segId)) {
-                ++unknownIds;
-                continue;
-            }
-            trainLabels.insert(segId, classId);
-        }
-        if (unknownIds > 0)
-            throw RSOperatorError(ErrorCode::InvalidInputData,
-                                  "segmentClasses references " + std::to_string(unknownIds) +
-                                  " segment ids not present in the labels raster");
+        trainLabels = obia::parseInteractiveSegmentClasses(
+            objectParam(params, "segmentClasses"), knownSegIds, &featured,
+            "in the labels raster");
     } else {
         QString roiErr;
         const QMap<quint32, int> segLabelMap = RsRoiLabeler::labelByMajority(
@@ -538,10 +534,6 @@ Json::Value RsObiaClassifyOperator::run(const Json::Value& params, RSOperatorCon
         // Mean-model completeness: labeled segments missing from the feature
         // matrix (deficient spectrum) are dropped from training — the rows
         // must match the prediction set (#682).
-        QSet<quint32> featured;
-        featured.reserve(segmentIds.size());
-        for (quint32 sid : segmentIds)
-            featured.insert(sid);
         for (auto it = segLabelMap.constBegin(); it != segLabelMap.constEnd(); ++it) {
             if (it.key() == 0 || it.value() <= 0)
                 continue;
@@ -620,7 +612,7 @@ Json::Value RsObiaClassifyOperator::run(const Json::Value& params, RSOperatorCon
     // the old segutil remapped ids contiguously — same value in grid mode).
     result["segments"] = segMap.segmentCount();
     result["labeledSegments"] = static_cast<int>(trainLabels.size());
-    result["trainSamples"] = static_cast<int>(trainLabels.size());
+    result["trainSamples"] = cls.labeledCount;
     result["classes"] = static_cast<int>(classHist.size());
     result["features"] = allFeatures.cols;
     result["width"] = width;

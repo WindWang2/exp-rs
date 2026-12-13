@@ -26,6 +26,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace sicnu::app
 {
 namespace
@@ -295,6 +297,9 @@ void ProcessingHistoryPanel::refreshNow()
             entry.progress = run->progress() * 100.0;
             const QString created = QString::fromStdString( run->createdAt() );
             entry.started = QDateTime::fromString( created, Qt::ISODate );
+            const QString updated = QString::fromStdString( run->updatedAt() );
+            if ( !entry.running )
+                entry.ended = QDateTime::fromString( updated, Qt::ISODate );
             QString errorMessage = QString::fromStdString( run->errorMessage() );
             if ( !errorMessage.isEmpty() )
                 entry.stateText += QStringLiteral( " — %1" ).arg( errorMessage );
@@ -311,7 +316,7 @@ void ProcessingHistoryPanel::refreshNow()
     }
 
     m_model->setEntries( entries );
-    m_statusLabel->setText( tr( "%1 rows in total (projected in this session; cap %2, truncated %3)." )
+    m_statusLabel->setText( tr( "%1 rows match the current filters (session projection cap %2, currently truncated %3)." )
                                 .arg( m_model->rowCount() )
                                 .arg( ProcessingHistoryModel::kMaxRows )
                                 .arg( m_model->droppedCount() ) );

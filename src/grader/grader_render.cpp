@@ -23,6 +23,24 @@ const Dimension *findDimension( const GradingRubric &rubric, const std::string &
     return nullptr;
 }
 
+std::string studentSafeExplanation( const CriterionOutcome &criterion, const Criterion *declared )
+{
+    const std::string label = declared && !declared->title.empty() ? declared->title : criterion.criterionId;
+    switch ( criterion.status ) {
+    case OutcomeStatus::Earned:
+        return "Criterion '" + label + "' was fully earned.";
+    case OutcomeStatus::Partial:
+        return "Criterion '" + label + "' was partially earned.";
+    case OutcomeStatus::NotEarned:
+        return "Criterion '" + label + "' was not earned.";
+    case OutcomeStatus::Indeterminate:
+        return "Criterion '" + label + "' cannot be judged from the submitted evidence yet.";
+    case OutcomeStatus::Capped:
+        return "Criterion '" + label + "' was affected by a hard constraint.";
+    }
+    return "Criterion '" + label + "' was evaluated.";
+}
+
 Json::Value subjectJson( const EvidenceSubject &subject )
 {
     Json::Value json{ Json::objectValue };
@@ -69,20 +87,23 @@ Json::Value renderStudentFeedback( const GradeReport &report, const GradingRubri
         for ( const auto &criterion : dimension.criteria ) {
             Json::Value c{ Json::objectValue };
             c["criterionId"] = criterion.criterionId;
-            if ( rubric ) {
-                if ( const Criterion *declared = findCriterion( *rubric, criterion.criterionId ) )
-                    c["title"] = declared->title;
-            }
+            const Criterion *declared = rubric ? findCriterion( *rubric, criterion.criterionId ) : nullptr;
+            if ( declared )
+                c["title"] = declared->title;
             c["maxPoints"] = criterion.maxPoints;
             c["earned"] = criterion.earned;
             c["status"] = outcomeStatusSpelling( criterion.status );
-            c["explanation"] = criterion.explanation;
+            // Student feedback is whitelisted by construction: matcher
+            // explanations are teacher diagnostics and may name golden states,
+            // concept ids or misconception ids. The student receives only the
+            // declared title/criterion id plus the status-shaped sentence;
+            // actionable detail belongs in the explicitly student-authored hint.
+            c["explanation"] = studentSafeExplanation( criterion, declared );
             // Student hints join ONLY for criteria that did not earn full
             // points — a hint on an earned criterion is noise.
             if ( rubric && criterion.status != OutcomeStatus::Earned ) {
-                if ( const Criterion *declared = findCriterion( *rubric, criterion.criterionId ) )
-                    if ( !declared->studentHint.empty() )
-                        c["studentHint"] = declared->studentHint;
+                if ( declared && !declared->studentHint.empty() )
+                    c["studentHint"] = declared->studentHint;
             }
             criteria.append( c );
         }

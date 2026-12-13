@@ -105,7 +105,7 @@ void QgsGeoPackageProviderConnection::dropRasterTable( const QString &schema, co
   {
     QgsMessageLog::logMessage( u"Schema is not supported by GPKG, ignoring"_s, u"OGR"_s, Qgis::MessageLevel::Info );
   }
-  executeGdalSqlPrivate( u"DROP TABLE %1"_s.arg( name ) );
+  executeGdalSqlPrivate( u"DROP TABLE %1"_s.arg( QgsSqliteUtils::quotedIdentifier( name ) ) );
 }
 
 void QgsGeoPackageProviderConnection::renameTablePrivate( const QString &schema, const QString &name, const QString &newName ) const

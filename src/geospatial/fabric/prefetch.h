@@ -55,8 +55,9 @@ struct PrefetchOptions
 struct PrefetchChunkOutcome
 {
     std::uint64_t index = 0;
-    /// "warmed" | "cache-hit" | "mirror-hit" | "skipped-budget" |
-    /// "skipped-cancelled" | "failed"
+    /// "warmed" | "cache-hit" | "mirror-hit" | "skipped-budget" | "failed";
+    /// cancellation is counted in PrefetchReport::skippedCancel rather than
+    /// materialized as per-chunk outcomes.
     std::string status;
     std::uint64_t bytesPulled = 0;   ///< origin bytes this chunk fetched
     std::string errorText;           ///< when failed

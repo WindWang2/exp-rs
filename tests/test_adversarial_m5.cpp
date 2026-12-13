@@ -33,6 +33,14 @@ using namespace sicnu::jobs;
 
 namespace
 {
+std::atomic<int> g_dataManagerAffinityWarnings{0};
+
+void dataManagerAffinityMessageHandler( QtMsgType, const QMessageLogContext &, const QString &message )
+{
+    if ( message.contains( QStringLiteral( "DataManager: live-container reader called from thread" ) ) )
+        g_dataManagerAffinityWarnings.fetch_add( 1 );
+}
+
 int fake_argc = 1;
 char fake_argv0[] = "test_adversarial_m5";
 char *fake_argv[] = { fake_argv0, nullptr };
@@ -290,9 +298,28 @@ TEST_CASE( "Adversarial M5 - #800: DataManager const accessor thread affinity",
     CHECK_FALSE( dm.temporalCollection( sicnu::data::CollectionId::generate() ).has_value() );
     CHECK( dm.temporalCollections().isEmpty() );
 
-    // Worker thread detection
+    // Worker-thread behavior is part of the contract: snapshot readers are
+    // worker-safe, while live-container lease readers emit the loud affinity
+    // warning. Install a message handler so the warning itself is the oracle;
+    // merely comparing thread pointers would pass even if every accessor
+    // affinity check were deleted.
+    g_dataManagerAffinityWarnings.store( 0 );
+    QtMessageHandler previousHandler = qInstallMessageHandler( dataManagerAffinityMessageHandler );
     auto fut = std::async( std::launch::async, [&dm]() {
-        return QThread::currentThread() != dm.thread();
+        struct Result {
+            bool workerThread = false;
+            int leaseCount = -1;
+            bool snapshotReadEmpty = false;
+        } result;
+        result.workerThread = QThread::currentThread() != dm.thread();
+        result.snapshotReadEmpty = dm.assets().isEmpty(); // snapshot reader: no warning
+        result.leaseCount = dm.leaseCount( sicnu::data::AssetId::generate() ); // live-container reader: warn once
+        return result;
     } );
-    CHECK( fut.get() );
+    const auto workerResult = fut.get();
+    qInstallMessageHandler( previousHandler );
+    CHECK( workerResult.workerThread );
+    CHECK( workerResult.snapshotReadEmpty );
+    CHECK( workerResult.leaseCount == 0 );
+    CHECK( g_dataManagerAffinityWarnings.load() == 1 );
 }

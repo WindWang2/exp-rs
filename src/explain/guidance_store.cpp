@@ -350,6 +350,7 @@ std::unique_ptr<GuidanceStore> GuidanceStore::loadFromDirectory(
   if ( !std::filesystem::exists( directory, ec ) || !std::filesystem::is_directory( directory, ec ) )
   {
     problems.push_back( { directory, "directory_missing", "guidance directory does not exist" } );
+    store->problems_ = problems;
     return store;
   }
 
@@ -363,6 +364,7 @@ std::unique_ptr<GuidanceStore> GuidanceStore::loadFromDirectory(
   {
     problems.push_back( { directory, "directory_unlistable",
                           "cannot list guidance directory: " + ec.message() } );
+    store->problems_ = problems;
     return store;
   }
   const std::filesystem::directory_iterator end;

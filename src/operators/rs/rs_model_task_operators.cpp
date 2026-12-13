@@ -106,11 +106,17 @@ void fillCommonRequest( ModelExecutionRequest &request, const Json::Value &param
 
 /// The shared streaming estimate: the tiled working set from the resolved
 /// contract (same math as rs:infer, which the service executes identically).
-Json::Value commonEstimate( const Json::Value &params )
+Json::Value commonEstimate( const Json::Value &params, const std::string &inputKey = "input",
+                            const std::string &secondaryInputKey = std::string() )
 {
-    const std::string inputPath = params.isObject() && params.isMember( "input" )
-                                    ? params["input"].asString()
+    const std::string inputPath = params.isObject() && params.isMember( inputKey ) && params[inputKey].isString()
+                                    ? params[inputKey].asString()
                                     : std::string();
+    const std::string secondaryInputPath =
+      !secondaryInputKey.empty() && params.isObject() && params.isMember( secondaryInputKey )
+          && params[secondaryInputKey].isString()
+        ? params[secondaryInputKey].asString()
+        : std::string();
     const std::string modelReference = params.isObject() && params.isMember( "model" )
                                          ? params["model"].asString()
                                          : std::string();
@@ -122,6 +128,12 @@ Json::Value commonEstimate( const Json::Value &params )
     GdalDatasetWrapper ds;
     if ( !inputPath.empty() && ds.open( QString::fromStdString( inputPath ) ) )
       bands = static_cast<std::uint64_t>( ds.bandCount() );
+    if ( !secondaryInputPath.empty() )
+    {
+      GdalDatasetWrapper dsB;
+      if ( dsB.open( QString::fromStdString( secondaryInputPath ) ) )
+        bands = std::max<std::uint64_t>( bands, static_cast<std::uint64_t>( dsB.bandCount() ) );
+    }
     const std::uint64_t edge = static_cast<std::uint64_t>( tile + 2 * halo );
     std::uint64_t fedW = edge;
     std::uint64_t fedH = edge;
@@ -148,7 +160,8 @@ Json::Value commonEstimate( const Json::Value &params )
       declaredOutChannels = model.output.tensorNames.size();
     if ( model.output.uncertainty == "entropy" || model.output.uncertainty == "margin" )
       declaredOutChannels += 1;
-    const std::uint64_t perTileSets = batch * ( 4 + declaredOutChannels );
+    const std::uint64_t inputSetCount = secondaryInputKey.empty() ? 1ULL : 2ULL;
+    const std::uint64_t perTileSets = batch * ( 3 + inputSetCount + declaredOutChannels );
     Json::Value est = sicnu::processing::makeStreamingEstimate( fedW, fedH, bands, 4, perTileSets,
                                                                 /*matrixBytes*/ 0,
                                                                 /*fixedOverhead*/ modelRamBytes
@@ -541,7 +554,7 @@ Json::Value RsChangeOperator::executionEstimate() const
 
 Json::Value RsChangeOperator::estimateExecution( const Json::Value &params ) const
 {
-    return commonEstimate( params );
+    return commonEstimate( params, "inputA", "inputB" );
 }
 
 Json::Value RsChangeOperator::run( const Json::Value &params, RSOperatorContext &context )

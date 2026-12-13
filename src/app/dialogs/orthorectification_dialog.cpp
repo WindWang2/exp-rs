@@ -77,7 +77,7 @@ void OrthorectificationDialog::setupUi()
   m_targetCrsEdit->lineEdit()->setObjectName( QStringLiteral( "orthoTargetCrsEdit" ) );
   m_targetCrsEdit->setCrsString( QStringLiteral( "EPSG:4326" ) );
   SicnuDialogHelp::tip( m_targetCrsEdit, tr(
-    "Target CRS (e.g. EPSG:4326, EPSG:32650). Left empty, the CRS carried by the RPC / GCPs is used.")  );
+    "Target CRS (e.g. EPSG:4326, EPSG:32650). The default is EPSG:4326; clear the field to use the CRS carried by the RPC / GCPs.")  );
   form->addRow( tr( "Target CRS" ), m_targetCrsEdit );
 
   m_demEdit = new QLineEdit( paramGroup );
@@ -111,11 +111,15 @@ void OrthorectificationDialog::setupUi()
 
   m_heightSpin = new QDoubleSpinBox( paramGroup );
   m_heightSpin->setObjectName( QStringLiteral( "orthoHeightSpin" ) );
-  m_heightSpin->setRange( -10000.0, 100000.0 );
+  // -10001 is outside the formerly advertised elevation range, making it a
+  // true sentinel rather than a valid elevation the user might need.
+  m_heightSpin->setRange( -10001.0, 100000.0 );
   m_heightSpin->setDecimals( 2 );
-  m_heightSpin->setValue( 0.0 );
+  // The minimum is the explicit None sentinel so an ordinary numeric value —
+  // including sea-level 0 m — is distinguishable from "do not pass height".
   m_heightSpin->setSpecialValueText( tr( "None" ) );
-  SicnuDialogHelp::tip( m_heightSpin, tr( "Constant elevation (m) when no DEM is available." ) );
+  m_heightSpin->setValue( m_heightSpin->minimum() );
+  SicnuDialogHelp::tip( m_heightSpin, tr( "Constant elevation (m) when no DEM is available; None omits the parameter, while 0 means sea level." ) );
   form->addRow( tr( "Constant Elevation" ), m_heightSpin );
 
   m_nodataCheck = new QCheckBox( tr( "Specify NoData value" ), paramGroup );
@@ -223,7 +227,7 @@ Json::Value OrthorectificationDialog::buildParams() const
   if ( m_resolutionSpin->value() > 0.0 )
     params["targetResolution"] = m_resolutionSpin->value();
 
-  if ( m_heightSpin->value() != 0.0 )
+  if ( m_heightSpin->value() != m_heightSpin->minimum() )
     params["height"] = m_heightSpin->value();
 
   if ( m_nodataCheck->isChecked() )

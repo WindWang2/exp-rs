@@ -456,7 +456,7 @@ bool QgsRasterBandFixedTemporalRangeModel::setData( const QModelIndex &index, co
   if ( !index.isValid() )
     return false;
 
-  if ( index.row() > mBandCount || index.row() < 0 )
+  if ( index.row() >= mBandCount || index.row() < 0 )
     return false;
 
   const int band = index.row() + 1;

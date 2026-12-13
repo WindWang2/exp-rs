@@ -25,7 +25,10 @@ Json::Value parseJson( const std::string &text )
   Json::CharReaderBuilder b;
   std::string errs;
   std::istringstream s( text );
-  Json::parseFromStream( b, s, &out, &errs );
+  const bool ok = Json::parseFromStream( b, s, &out, &errs );
+  INFO( errs );
+  REQUIRE( ok );
+  REQUIRE( errs.empty() );
   return out;
 }
 

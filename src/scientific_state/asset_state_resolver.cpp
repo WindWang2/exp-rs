@@ -15,6 +15,7 @@
 #include <charconv>
 #include <functional>
 #include <map>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -272,20 +273,49 @@ struct NormalizeRadiometric
     }
 };
 
+/// Shortest round-trip decimal spelling (no std::to_string 6-digit rounding).
+std::string canonicalDoubleText( double value )
+{
+    if ( std::isnan( value ) )
+        return "nan";
+    char buffer[128];
+    const std::to_chars_result rendered = std::to_chars( buffer, buffer + sizeof( buffer ), value );
+    if ( rendered.ec == std::errc() )
+        return std::string( buffer, rendered.ptr );
+    return std::string();
+}
+
+bool isNaNToken( const std::string &raw )
+{
+    const std::string lowered = toLowerAscii( trimAscii( raw ) );
+    return lowered == "nan" || lowered == "+nan" || lowered == "-nan" ||
+           lowered.rfind( "nan(", 0 ) == 0;
+}
+
 /// NoData declarations merge on a canonical numeric text form so that "0"
-/// and "0.0" agree; unparsable declarations fail with a typed note code.
+/// and "0.0" agree; NaN is a lawful GDAL declaration and is canonicalized as
+/// "nan" rather than mistaken for an invalid declaration. Unparsable
+/// declarations fail with a typed note code.
 struct NormalizeNoData
 {
     std::optional<std::string> operator()( const RawObservation &observation,
                                            std::string &failCode ) const
     {
+        if ( isNaNToken( observation.value ) )
+            return std::string( "nan" );
         double value = 0.0;
         if ( !parseDouble( observation.value, value ) )
         {
             failCode = "validity.nodata_invalid";
             return std::nullopt;
         }
-        return std::to_string( value );
+        const std::string canonical = canonicalDoubleText( value );
+        if ( canonical.empty() )
+        {
+            failCode = "validity.nodata_invalid";
+            return std::nullopt;
+        }
+        return canonical;
     }
 };
 
@@ -601,7 +631,7 @@ bool normalizeWavelengthNm( const std::string &rawValue, const std::string &unit
     if ( normalizedUnits.empty() || normalizedUnits == "nm" )
     {
         outNm = value;
-        return true;
+        return std::isfinite( outNm ) && outNm > 0.0;
     }
     const bool isMicrometer = normalizedUnits == "um" || normalizedUnits == "µm" ||
                               normalizedUnits == "micrometer" || normalizedUnits == "micrometers" ||
@@ -609,7 +639,7 @@ bool normalizeWavelengthNm( const std::string &rawValue, const std::string &unit
     if ( isMicrometer )
     {
         outNm = value * 1000.0;
-        return true;
+        return std::isfinite( outNm ) && outNm > 0.0;
     }
     unknownUnits = true;
     return false;
@@ -1103,6 +1133,14 @@ void resolveBands( RemoteSensingAssetState &state, const StateResolutionInput &i
                 {
                     if ( profileBand.index != band.index || !profileBand.hasWavelengthNm )
                         continue;
+                    if ( !std::isfinite( profileBand.wavelengthNm ) ||
+                         profileBand.wavelengthNm <= 0.0 )
+                    {
+                        addUnknown( state, pathPrefix + ".wavelength_nm" );
+                        addNote( state, "wavelength.invalid", pathPrefix + ".wavelength_nm",
+                                 "sensor profile wavelength is non-positive or non-finite" );
+                        break;
+                    }
                     band.hasWavelengthNm = true;
                     band.wavelengthNm = profileBand.wavelengthNm;
                     ClaimRecord claim;
@@ -1127,7 +1165,7 @@ void resolveBands( RemoteSensingAssetState &state, const StateResolutionInput &i
         }
         if ( catalogBand && catalogBand->hasNoData )
             noDataObservations.push_back(
-                { std::to_string( catalogBand->noDataValue ), "catalog:structure" } );
+                { canonicalDoubleText( catalogBand->noDataValue ), "catalog:structure" } );
         if ( !noDataObservations.empty() )
         {
             const MergedValue noData =
@@ -1143,10 +1181,12 @@ void resolveBands( RemoteSensingAssetState &state, const StateResolutionInput &i
             else if ( noData.present )
             {
                 double parsed = 0.0;
-                if ( parseDouble( noData.value, parsed ) )
+                const bool declaredNaN = noData.value == "nan";
+                if ( parseDouble( noData.value, parsed ) || declaredNaN )
                 {
                     band.hasNoData = true;
-                    band.noDataValue = parsed;
+                    band.noDataValue =
+                        declaredNaN ? std::numeric_limits<double>::quiet_NaN() : parsed;
                     appendClaim( state, pathPrefix + ".no_data", noData );
                 }
                 else
@@ -1346,7 +1386,7 @@ void resolveValidity( RemoteSensingAssetState &state, const StateResolutionInput
         if ( !cloud.empty() )
         {
             double value = 0.0;
-            if ( parseDouble( cloud.front().value, value ) )
+            if ( parseDouble( cloud.front().value, value ) && value >= 0.0 && value <= 100.0 )
             {
                 state.validity.hasCloudCover = true;
                 state.validity.cloudCoverPercent = value;
@@ -1361,7 +1401,8 @@ void resolveValidity( RemoteSensingAssetState &state, const StateResolutionInput
             {
                 addUnknown( state, "validity.cloud_cover" );
                 addNote( state, "validity.cloud_cover_invalid", "validity.cloud_cover",
-                         "unparsable CLOUDCOVER '" + cloud.front().value + "'" );
+                         "CLOUDCOVER '" + cloud.front().value +
+                             "' is unparsable or outside [0,100]" );
             }
         }
     }
@@ -1656,8 +1697,17 @@ ResolveOutcome resolveAssetState( const StateResolutionInput &input )
         state.modelDerived.present = true;
         state.modelDerived.modelKind = sidecar.modelKind;
         state.modelDerived.labels = sidecar.labels;
-        state.modelDerived.hasAccuracy = sidecar.hasAccuracy;
-        state.modelDerived.accuracy = sidecar.accuracy;
+        const bool accuracyValid = !sidecar.hasAccuracy ||
+                                   ( std::isfinite( sidecar.accuracy ) && sidecar.accuracy >= 0.0 &&
+                                     sidecar.accuracy <= 1.0 );
+        state.modelDerived.hasAccuracy = sidecar.hasAccuracy && accuracyValid;
+        state.modelDerived.accuracy = accuracyValid ? sidecar.accuracy : 0.0;
+        if ( sidecar.hasAccuracy && !accuracyValid )
+        {
+            addUnknown( state, "model_derived.accuracy" );
+            addNote( state, "model_derived.accuracy_invalid", "model_derived.accuracy",
+                     "overallAccuracy is outside the [0,1] proportion domain; not projected" );
+        }
         state.modelDerived.sidecarPath = sidecar.sidecarPath;
         state.modelDerived.featureSchema = sidecar.featureSchema;
 

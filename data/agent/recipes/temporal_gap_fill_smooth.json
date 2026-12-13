@@ -12,7 +12,7 @@
     "landsat-9",
     "modis"
   ],
-  "description": "Temporal gap filling followed by Savitzky-Golay smoothing; standard series preprocessing.",
+  "description": "Run temporal gap filling and Savitzky-Golay smoothing as independent preprocessing products over the same series.",
   "slots": [
     {
       "name": "collection",
@@ -47,6 +47,12 @@
   ],
   "outputs": [
     {
+      "name": "filled",
+      "from_step": "gap_fill",
+      "port": "output",
+      "kind": "raster"
+    },
+    {
       "name": "smoothed",
       "from_step": "smooth",
       "port": "output",
@@ -65,6 +71,10 @@
     "rs:temporal_smooth"
   ],
   "expected_artifacts": [
+    {
+      "name": "filled",
+      "kind": "raster"
+    },
     {
       "name": "smoothed",
       "kind": "raster"

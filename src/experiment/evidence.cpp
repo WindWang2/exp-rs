@@ -134,7 +134,10 @@ Result<QJsonObject> EvidenceProjector::summarize( const Input &input )
         return d;
     };
 
-    // Identity: a citable run pins WHAT it was (dataset/split/model/seed).
+    // Identity: at least one content-addressable pin for WHAT ran. Split,
+    // seed and model details remain visible in the identity projection, but
+    // some legitimate algorithms have no model artifact; requiring every
+    // optional pin would make those runs permanently incomplete.
     {
         const bool hasIdentity =
             !run.datasetVersionId().isEmpty() || !run.modelDigest().isEmpty();
@@ -177,6 +180,22 @@ Result<QJsonObject> EvidenceProjector::summarize( const Input &input )
         completeness.dimensions.append( dimension(
             QStringLiteral( "metrics" ), false,
             QStringLiteral( "no metric record persisted for this run" ) ) );
+    }
+    // Protocol: the evaluation contract is a separate dimension from the
+    // metrics payload. A run can carry a metric document yet still be
+    // non-citable when the protocol that produced it is absent.
+    // EvaluationProtocol::toJson() unconditionally serializes every member,
+    // so a byte-level emptiness test can never fire; the honest question is
+    // whether the recorded protocol satisfies the contract's own authority
+    // (validate(): dataset/split pins, controlled subset, sane thresholds).
+    // A hand-assembled record with a default-constructed protocol carries no
+    // evaluation contract at all.
+    {
+        const bool hasProtocol = input.metricRecord.has_value() &&
+                                 static_cast<bool>( input.metricRecord->protocol.validate() );
+        completeness.dimensions.append( dimension(
+            QStringLiteral( "protocol" ), hasProtocol,
+            QStringLiteral( "no valid evaluation protocol recorded" ) ) );
     }
     // Steps: workflow evidence, when the execution plane reported it.
     if ( const auto stepsEvidence = workflowEvidence( run ) )

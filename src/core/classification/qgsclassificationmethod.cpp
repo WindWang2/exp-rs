@@ -205,7 +205,7 @@ void QgsClassificationMethod::setParameterValues( const QVariantMap &values )
   {
     if ( !parameterDefinition( it.key() ) )
     {
-      QgsMessageLog::logMessage( name(), QObject::tr( "Parameter %1 does not exist in the method" ).arg( it.key() ) );
+      QgsMessageLog::logMessage( QObject::tr( "Parameter %1 does not exist in the method" ).arg( it.key() ), name() );
     }
   }
 }

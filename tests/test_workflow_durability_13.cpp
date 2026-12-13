@@ -273,7 +273,7 @@ TEST_CASE( "A crash-leftover resume ghost elects against its original",
     REQUIRE( recovered.front()->attempt() == 2 );
 }
 
-TEST_CASE( "A finalized resume ghost is inert and never elected against its original",
+TEST_CASE( "A finalized resume ghost is quarantined through declared lineage",
            "[workflow][durability][election]" )
 {
     QTemporaryDir dir;
@@ -281,7 +281,8 @@ TEST_CASE( "A finalized resume ghost is inert and never elected against its orig
 
     // The NORMAL resume swap leaves the ghost's terminal (Canceled)
     // checkpoint behind after deleting the file mid-lock. It cannot be
-    // resurrected, so it must not drag the original into an election.
+    // resurrected, but declared lineage still groups it with the original so
+    // exactly one resumable handle survives.
     const QString original = saveRunningRun( dir.path(), "run-live", /*attempt=*/2 );
     REQUIRE( !original.isEmpty() );
     auto ghost = WorkflowRun::createFromDefinition( testDefinition( "wf-live" ),
@@ -297,12 +298,13 @@ TEST_CASE( "A finalized resume ghost is inert and never elected against its orig
     setMtime( original, now.addSecs( -60 ) );
     setMtime( ghostPath, now );
 
-    REQUIRE( WorkflowCheckpointManager().electCheckpoints( dir.path() ) == 0 );
+    REQUIRE( WorkflowCheckpointManager().electCheckpoints( dir.path() ) == 1 );
     REQUIRE( QFile::exists( original ) );
-    REQUIRE( QFile::exists( ghostPath ) );
+    REQUIRE_FALSE( QFile::exists( ghostPath ) );
+    REQUIRE( QFile::exists( ghostPath + QStringLiteral( ".orphaned" ) ) );
 
     // The original is still the one recovery resumes; the terminal ghost is
-    // skipped, not resurrected.
+    // quarantined, not resurrected.
     const auto recovered = WorkflowCheckpointManager().recoverInterruptedRuns( dir.path() );
     REQUIRE( recovered.size() == 1 );
     REQUIRE( recovered.front()->runId() == "run-live" );

@@ -2,6 +2,7 @@
 #include "raster_clip.h"
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingoutputs.h>
@@ -37,11 +38,24 @@ QVariantMap RasterClipAlgorithm::processAlgorithm( const QVariantMap &parameters
     feedback->setProgressText( QObject::tr( "Clipping raster..." ) );
 
     QgsRasterDataProvider *provider = layer->dataProvider();
-    double pixelX = layer->rasterUnitsPerPixelX();
-    double pixelY = layer->rasterUnitsPerPixelY();
+    // rasterUnitsPerPixelX/Y() collapse to 0 for a degenerate (empty-extent)
+    // layer: the division then yields inf/NaN and std::lround of a non-finite
+    // double is undefined behavior, so validate before dividing.
+    const double pixelX = layer->rasterUnitsPerPixelX();
+    const double pixelY = layer->rasterUnitsPerPixelY();
+    if ( !( pixelX > 0.0 ) || !( pixelY > 0.0 )
+         || !std::isfinite( pixelX ) || !std::isfinite( pixelY ) )
+        throw QgsProcessingException( QObject::tr( "Input raster has a degenerate pixel size" ) );
 
-    int nCols = static_cast<int>( std::lround( extent.width() / pixelX ) );  // floor truncated up to 1 px (#631 P1-28)
-    int nRows = static_cast<int>( std::lround( extent.height() / pixelY ) );
+    const double nColsDouble = extent.width() / pixelX;
+    const double nRowsDouble = extent.height() / pixelY;
+    if ( !std::isfinite( nColsDouble ) || !std::isfinite( nRowsDouble )
+         || nColsDouble > std::numeric_limits<int>::max()
+         || nRowsDouble > std::numeric_limits<int>::max() )
+        throw QgsProcessingException( QObject::tr( "Clipped output dimensions are too large" ) );
+
+    int nCols = static_cast<int>( std::lround( nColsDouble ) );  // floor truncated up to 1 px (#631 P1-28)
+    int nRows = static_cast<int>( std::lround( nRowsDouble ) );
 
     if ( nCols <= 0 || nRows <= 0 )
         throw QgsProcessingException( QObject::tr( "Invalid extent for clipping" ) );

@@ -860,7 +860,7 @@
 			{
 				"requires_map_frame" : false
 			},
-			"description" : "Photo/panel image frame for report pages (scene thumbnail, field photo).",
+			"description" : "Placeholder metadata for a photo/panel image frame (scene thumbnail, field photo); the composing layer must materialize a picture item.",
 			"id" : "publication/panel-image",
 			"semantic_roles" : 
 			[
@@ -2122,9 +2122,14 @@
 					"kind" : "raster",
 					"name" : "primary",
 					"required" : true
+				},
+				{
+					"kind" : "raster",
+					"name" : "qa",
+					"required" : false
 				}
 			],
-			"map_template" : "soil-moisture-a4l",
+			"map_template" : "remote-sensing-result-a4l",
 			"modalities" : 
 			[
 				"optical"
@@ -2736,7 +2741,7 @@
 	"templates" : 
 	[
 		{
-			"description" : "Accuracy assessment page: map, confusion matrix, metric cards and legend.",
+			"description" : "Accuracy assessment page: map, confusion matrix and legend.",
 			"facets" : 
 			{
 				"medium" : "a4",
@@ -3904,10 +3909,10 @@
 				"table.features",
 				"chart.topn",
 				"trend.sparkline",
-				"provenance.block",
+				"source.provenance",
 				"legend.context",
 				"scalebar.primary",
-				"north.primary"
+				"north_arrow.primary"
 			],
 			"style" : 
 			{
@@ -3944,15 +3949,15 @@
 				"title.main",
 				"legend.primary",
 				"scalebar.primary",
-				"north.primary",
+				"north_arrow.primary",
 				"source.main",
 				"chart.distribution",
 				"table.summary",
 				"metrics.accuracy",
 				"trend.sparkline",
 				"notes.methodology",
-				"notes.uncertainty",
-				"provenance.block"
+				"source.uncertainty",
+				"source.provenance"
 			],
 			"style" : 
 			{
@@ -4192,7 +4197,7 @@
 			]
 		},
 		{
-			"description" : "SAR backscatter (dB) continuous map with dB colorbar and histogram.",
+			"description" : "SAR backscatter (dB) continuous map with legend and histogram.",
 			"extends" : "sar-backscatter-a4l",
 			"facets" : 
 			{
@@ -4212,13 +4217,13 @@
 			"product_type" : "sar",
 			"slot_roles" : 
 			[
-				"chart.distribution",
 				"map.main",
 				"title.main",
 				"legend.primary",
 				"scalebar.primary",
 				"north_arrow.primary",
-				"source.primary"
+				"source.primary",
+				"chart.distribution"
 			],
 			"style" : 
 			{
@@ -4804,7 +4809,7 @@
 			]
 		},
 		{
-			"description" : "Vegetation index (NDVI/EVI) continuous map with sequential colorbar and profile chart.",
+			"description" : "Vegetation index (NDVI/EVI) continuous map with legend and profile chart.",
 			"facets" : 
 			{
 				"medium" : "a4",

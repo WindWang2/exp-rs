@@ -209,10 +209,20 @@ void VirtualRasterGenerationLease::release()
         providers::sweepStaleWarpIntermediates( control.vrtPath, live.fileNames, staleTokens );
 }
 
+namespace
+{
+QString retentionPathKey( const QString &vrtPath )
+{
+    const QFileInfo info( vrtPath );
+    const QString canonical = info.canonicalFilePath();
+    return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
+}
+} // namespace
+
 VirtualRasterGenerationLease acquireVirtualRasterGenerationLease( const QString &vrtPath )
 {
     const QFileInfo info( vrtPath );
-    const QString absolute = info.absoluteFilePath();
+    const QString absolute = retentionPathKey( vrtPath );
     const VrtIntermediateReferences references = scanVrtIntermediates( absolute );
     if ( references.generationTokens.isEmpty() )
         return VirtualRasterGenerationLease{};   // non-warp VRT: nothing to retain
@@ -265,7 +275,7 @@ int virtualRasterGenerationLeaseCount( const QString &vrtPath )
 {
     RetentionRegistry &reg = registry();
     QMutexLocker lock( &reg.mutex );
-    const auto pathIt = reg.counts.constFind( QFileInfo( vrtPath ).absoluteFilePath() );
+    const auto pathIt = reg.counts.constFind( retentionPathKey( vrtPath ) );
     if ( pathIt == reg.counts.constEnd() )
         return 0;
     int total = 0;
@@ -278,7 +288,7 @@ bool virtualRasterGenerationRetained( const QString &vrtPath, const QString &gen
 {
     RetentionRegistry &reg = registry();
     QMutexLocker lock( &reg.mutex );
-    const auto pathIt = reg.counts.constFind( QFileInfo( vrtPath ).absoluteFilePath() );
+    const auto pathIt = reg.counts.constFind( retentionPathKey( vrtPath ) );
     if ( pathIt == reg.counts.constEnd() )
         return false;
     return pathIt->value( generationToken, 0 ) > 0;
@@ -290,7 +300,7 @@ void removeUnretainedVirtualRasterIntermediate( const QString &vrtPath,
 {
     RetentionRegistry &reg = registry();
     QMutexLocker lock( &reg.mutex );
-    const auto pathIt = reg.counts.constFind( QFileInfo( vrtPath ).absoluteFilePath() );
+    const auto pathIt = reg.counts.constFind( retentionPathKey( vrtPath ) );
     if ( pathIt == reg.counts.constEnd() || pathIt->value( generationToken, 0 ) == 0 )
         QFile::remove( filePath );
 }

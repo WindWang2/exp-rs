@@ -110,11 +110,11 @@ void QgsLabelingWidget::adaptToLayer()
   whileBlocking( mLabelModeComboBox )->setCurrentIndex( -1 );
 
   // pick the right mode of the layer
-  if ( mLayer->labelsEnabled() && mLayer->labeling()->type() == "rule-based"_L1 )
+  if ( mLayer->labelsEnabled() && mLayer->labeling() && mLayer->labeling()->type() == "rule-based"_L1 )
   {
     mLabelModeComboBox->setCurrentIndex( mLabelModeComboBox->findData( ModeRuleBased ) );
   }
-  else if ( mLayer->labelsEnabled() && mLayer->labeling()->type() == "simple"_L1 )
+  else if ( mLayer->labelsEnabled() && mLayer->labeling() && mLayer->labeling()->type() == "simple"_L1 )
   {
     const QgsPalLayerSettings lyr = mLayer->labeling()->settings();
 

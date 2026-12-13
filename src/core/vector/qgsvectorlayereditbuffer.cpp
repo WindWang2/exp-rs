@@ -522,17 +522,18 @@ void QgsVectorLayerEditBuffer::handleAttributeAdded( int index, const QgsField &
     featureIt->setAttributes( attrs );
     QgsFields fields;
     const QgsFields oldFields = featureIt->fields();
+    const int addedFieldOriginIndex = mAddedAttributes.indexOf( field );
     for ( int i = 0; i < oldFields.size(); i++ )
     {
       if ( i == index )
       {
-        fields.append( field, L->fields().fieldOrigin( L->fields().indexFromName( field.name() ) ) );
+        fields.append( field, Qgis::FieldOrigin::Edit, addedFieldOriginIndex );
       }
-      fields.append( oldFields.at( i ), oldFields.fieldOrigin( i ) );
+      fields.append( oldFields.at( i ), oldFields.fieldOrigin( i ), oldFields.fieldOriginIndex( i ) );
     }
     if ( index == oldFields.size() )
     {
-      fields.append( field, L->fields().fieldOrigin( L->fields().indexFromName( field.name() ) ) );
+      fields.append( field, Qgis::FieldOrigin::Edit, addedFieldOriginIndex );
     }
     featureIt->setFields( fields, false );
   }

@@ -104,11 +104,7 @@ Json::Value GdalClipOperator::run(const Json::Value& params,
     const std::string inputPath = requireString(params, "input");
     const std::string outputPath = requireString(params, "output");
     const std::string cutline = getString(params, "cutline", "");
-    const bool cropToCutline = params.isMember("cropToCutline")
-                                   ? (params["cropToCutline"].isBool()
-                                          ? params["cropToCutline"].asBool()
-                                          : true)
-                                   : true;
+    const bool cropToCutline = getBool(params, "cropToCutline", true);
     const std::string resampling = getEnum(params, "resampling", resamplingNames(), "nearest");
     const bool hasNodata = hasNumber(params, "nodata");
     const double nodata = hasNodata ? getDouble(params, "nodata", 0.0) : 0.0;

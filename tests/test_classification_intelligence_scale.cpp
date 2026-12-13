@@ -105,6 +105,11 @@ TEST_CASE( "Scale: isotonic calibration on 100k scores stays monotone and "
   RsCalibrationModel model;
   REQUIRE( RsProbabilityCalibrator::fitIsotonic( scores, n, { 1, 2 },
                                                  labels, model ) );
+  // Guard the oracle itself: indexing isotonicX[0] on a class with no valid
+  // binning would be undefined — the bin must exist before it is measured.
+  REQUIRE( !model.isotonicX.empty() );
+  REQUIRE( !model.isotonicX[0].empty() );
+  REQUIRE( !model.isotonicY.empty() );
   // Knot count is bounded by the number of pooled blocks — never exceeds N.
   REQUIRE( model.isotonicX[0].size() <= static_cast<size_t>( n ) );
   REQUIRE( model.isotonicY[0].size() == model.isotonicX[0].size() );
@@ -112,7 +117,7 @@ TEST_CASE( "Scale: isotonic calibration on 100k scores stays monotone and "
   std::vector<float> probs;
   REQUIRE( RsProbabilityCalibrator::apply( model, scores, n, probs ) );
   REQUIRE( probs.size() == static_cast<size_t>( n ) * 2 );
-  // Monotonicity per class on an ascending score probe + row normalisation.
+  // Monotonicity per class on an ascending score probe.
   for ( int i = 1; i < n; ++i )
   {
     if ( scores[static_cast<size_t>( 2 * i )] > scores[static_cast<size_t>( 2 * ( i - 1 ) )] )
@@ -121,6 +126,21 @@ TEST_CASE( "Scale: isotonic calibration on 100k scores stays monotone and "
                probs[static_cast<size_t>( 2 * ( i - 1 ) )] - 1e-6f );
     }
   }
+  // Row normalisation, the property the case name pins: every probability
+  // row must be a distribution — non-negative, at most one, summing to one.
+  int sampled = 0;
+  for ( int i = 0; i < n; i += 7 )
+  {
+    const float p1 = probs[static_cast<size_t>( 2 * i )];
+    const float p2 = probs[static_cast<size_t>( 2 * i + 1 )];
+    REQUIRE( p1 >= 0.0f );
+    REQUIRE( p2 >= 0.0f );
+    REQUIRE( p1 <= 1.0f );
+    REQUIRE( p2 <= 1.0f );
+    REQUIRE( p1 + p2 == Catch::Approx( 1.0f ).margin( 1e-5f ) );
+    ++sampled;
+  }
+  REQUIRE( sampled > 0 );
 }
 
 TEST_CASE( "Scale: uncertainty measures on 100k probability rows",

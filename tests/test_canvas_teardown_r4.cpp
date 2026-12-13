@@ -33,7 +33,13 @@ namespace
   {
     // Heap-owned: deleted by the shared TeardownListener in ordered teardown
     // (support/qt_lifecycle.h). Never a value static — see retirement design.
-    return sicnu::test::qtlifecycle::heapQApplication( fake_argc, fake_argv );
+    // The app must be a real QgsApplication, not a plain QApplication: these
+    // cases exercise QGIS canvas/CRS classes, and the teardown contract under
+    // test (QgsApplication::exitQgis cache invalidation while the thread-local
+    // PROJ context lives) only binds when the application object itself is the
+    // QGIS one — a plain QApplication would let the whole suite pass without
+    // ever exercising the QGIS exit sequence.
+    return sicnu::test::qtlifecycle::heapQgsApplication( fake_argc, fake_argv, /*guiEnabled=*/true );
   }
 }
 

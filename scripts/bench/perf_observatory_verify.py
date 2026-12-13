@@ -277,6 +277,9 @@ def main(argv=None) -> int:
     try:
         run_a = os.path.join(workdir, "run-a")
         run_b = os.path.join(workdir, "run-b")
+        # O6's baseline must precede every checked run; taking it just before
+        # the final cleanliness probe would absorb pollution left by runs 1/2.
+        before = git_status(TRACK_PATHS)
 
         # ---- O1 ----------------------------------------------------------- #
         ok_a, log_a = run_ctest(build, run_a, args.jobs)
@@ -337,22 +340,19 @@ def main(argv=None) -> int:
                    % ("" if not offenders else " — " + ", ".join(offenders[:4])))
 
         # ---- O6 ----------------------------------------------------------- #
-        pollution = git_status(TRACK_PATHS)
         # A clean worktree has nothing to report at all; a dirty one always has
         # at least this track's own deliverables, so the check is that a RUN
         # does not add anything beyond what the tree already contained.
-        snapshot = os.path.join(workdir, "status-before.txt")
-        before = git_status(TRACK_PATHS)
-        with open(snapshot, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(before))
-        after_run = run_ctest(build, os.path.join(workdir, "run-c"), args.jobs)[1]
+        ok_c, log_c = run_ctest(build, os.path.join(workdir, "run-c"), args.jobs)
         after = git_status(TRACK_PATHS)
         added = [ln for ln in after if ln not in before]
-        del after_run
-        report.add(not added,
+        problems = []
+        if not ok_c:
+            problems.append("cleanliness run failed: %s" % log_c)
+        problems.extend(added[:4])
+        report.add(not added and ok_c,
                    "O6", "a run writes nothing into the repository%s"
-                   % ("" if not added else " — " + "; ".join(added[:4])))
-        del pollution
+                   % ("" if not problems else " — " + "; ".join(problems[:4])))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 

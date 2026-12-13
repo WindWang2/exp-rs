@@ -79,6 +79,7 @@ TEST_CASE( "corpus: CRS_MISMATCH resolves to a curated, actionable page",
     DiagnosticCatalog catalog( globalHelpRegistry() );
     const HelpDescriptor d = catalog.resolve( DiagnosticFamily::Harness, "CRS_MISMATCH" );
 
+    REQUIRE( d.diagnostic.has_value() ); // operator-> on a disengaged optional is UB
     CHECK_FALSE( d.diagnostic->technicalNote.contains( QStringLiteral( "fallback" ) ) );
     CHECK( d.diagnostic->severity == sicnu::data::DiagnosticSeverity::Error );
     CHECK_FALSE( d.diagnostic->whatHappened.isEmpty() );
@@ -186,6 +187,7 @@ TEST_CASE( "corpus: MODEL_NOT_READY has curated guidance for the offline case",
     composed();
     DiagnosticCatalog catalog( globalHelpRegistry() );
     const HelpDescriptor d = catalog.resolve( DiagnosticFamily::Harness, "MODEL_NOT_READY" );
+    REQUIRE( d.diagnostic.has_value() ); // operator-> on a disengaged optional is UB
     CHECK_FALSE( d.diagnostic->technicalNote.contains( QStringLiteral( "fallback" ) ) );
     REQUIRE_FALSE( d.diagnostic->remediation.isEmpty() );
     checkNoLeak( QStringList{ d.title, d.summary } << d.diagnostic->remediation,

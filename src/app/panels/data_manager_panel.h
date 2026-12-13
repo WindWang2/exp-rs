@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -236,7 +237,10 @@ class DataManagerPanel : public QDockWidget
     bool m_indexBuilt = false; ///< first refresh builds the index once
     int m_standaloneRowCap = kDefaultStandaloneRowCap;
     int m_standalonePage = 0;
-    QString m_lastSelectedAssetId;
+    QSet<QString> m_lastSelectedAssetIds;
+    /// Collections already rendered once; their expansion state is user-owned
+    /// after the first render instead of being forced open on every rebuild.
+    QSet<QString> m_seenCollections;
     /// True while refresh() rebuilds the tree — selection changes fired by
     /// the rebuild itself must not overwrite the remembered identity.
     bool m_inRefresh = false;

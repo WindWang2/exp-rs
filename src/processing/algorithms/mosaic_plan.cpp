@@ -32,16 +32,30 @@ struct Rect
     double minX = 0, minY = 0, maxX = 0, maxY = 0;
 };
 
-// Axis-aligned footprint in the scene's own CRS (pixel-corner convention,
-// consistent with rs_mosaic_operator).
+// Axis-aligned bounds of the scene footprint in the scene's own CRS
+// (pixel-corner convention, consistent with rs_mosaic_operator). Rotation
+// terms gt[1]/gt[2]/gt[4]/gt[5] all contribute, so evaluate all four pixel
+// corners rather than only the origin and the axis-aligned opposite corner.
 Rect sceneRect( const SceneEntry& s )
 {
     const auto &gt = s.geoTransform;
+    const double cornersX[4] = {
+        gt[0],
+        gt[0] + s.width * gt[1],
+        gt[0] + s.height * gt[2],
+        gt[0] + s.width * gt[1] + s.height * gt[2],
+    };
+    const double cornersY[4] = {
+        gt[3],
+        gt[3] + s.width * gt[4],
+        gt[3] + s.height * gt[5],
+        gt[3] + s.width * gt[4] + s.height * gt[5],
+    };
     Rect r;
-    r.minX = std::min( gt[0], gt[0] + s.width * gt[1] );
-    r.maxX = std::max( gt[0], gt[0] + s.width * gt[1] );
-    r.minY = std::min( gt[3], gt[3] + s.height * gt[5] );
-    r.maxY = std::max( gt[3], gt[3] + s.height * gt[5] );
+    r.minX = std::min( { cornersX[0], cornersX[1], cornersX[2], cornersX[3] } );
+    r.maxX = std::max( { cornersX[0], cornersX[1], cornersX[2], cornersX[3] } );
+    r.minY = std::min( { cornersY[0], cornersY[1], cornersY[2], cornersY[3] } );
+    r.maxY = std::max( { cornersY[0], cornersY[1], cornersY[2], cornersY[3] } );
     return r;
 }
 
@@ -93,9 +107,11 @@ MosaicPlanner::footprintEnvelope( const SceneEntry &scene, const std::string &ta
         return std::nullopt;
 
     const Rect r = sceneRect( scene );
-    const double xs[4] = { r.minX, r.maxX, r.minX, r.maxX };
-    const double ys[4] = { r.minY, r.minY, r.maxY, r.maxY };
-    if ( !ct->Transform( 4, const_cast<double*>( xs ), const_cast<double*>( ys ) ) )
+    // OGR Transform writes in place; keep mutable buffers rather than
+    // const_cast-ing const arrays (writing through those casts is undefined).
+    double xs[4] = { r.minX, r.maxX, r.minX, r.maxX };
+    double ys[4] = { r.minY, r.minY, r.maxY, r.maxY };
+    if ( !ct->Transform( 4, xs, ys ) )
     {
         OGRCoordinateTransformation::DestroyCT( ct );
         return std::nullopt;

@@ -8,6 +8,8 @@
 #include <QJsonArray>
 #include <QSet>
 
+#include <cmath>
+
 namespace sicnu::dataset
 {
 
@@ -183,6 +185,32 @@ QString FeatureSet::schemaDigest( bool excludeMetadata ) const
         QCryptographicHash::hash( canonical, QCryptographicHash::Sha256 ).toHex() );
 }
 
+namespace
+{
+
+/// Deterministic text form of a custom join key. QJsonValue::toString only
+/// accepts JSON strings; integer-like numeric ids otherwise collapse to ""
+/// and every row becomes missing. Integral doubles use exact qint64 text;
+/// non-integral doubles use 17 significant digits, enough for a double
+/// round-trip and stable across platforms.
+QString featureKeyText( const QJsonValue &value )
+{
+    if ( value.isString() )
+        return value.toString();
+    if ( value.isDouble() )
+    {
+        const double raw = value.toDouble();
+        constexpr double kInt64Min = -9223372036854775808.0;
+        constexpr double kInt64ExclusiveMax = 9223372036854775808.0;
+        if ( std::floor( raw ) == raw && raw >= kInt64Min && raw < kInt64ExclusiveMax )
+            return QString::number( value.toInteger() );
+        return QString::number( raw, 'g', 17 );
+    }
+    return QString();
+}
+
+} // namespace
+
 FeatureJoinResult joinFeaturesBySampleId( const FeatureSet &featureSet,
                                           const QVector<FeatureRow> &rows,
                                           const QStringList &expectedSampleIds,
@@ -224,7 +252,7 @@ FeatureJoinResult joinFeaturesBySampleId( const FeatureSet &featureSet,
         const FeatureRow &row = rows.at( i );
         const QString key = featureSet.sampleKey() == QLatin1String( "sample_id" )
                                 ? row.sampleId
-                                : row.values.value( featureSet.sampleKey() ).toString();
+                                : featureKeyText( row.values.value( featureSet.sampleKey() ) );
         if ( !key.isEmpty() )
             index[key].append( i );
     }

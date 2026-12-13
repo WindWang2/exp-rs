@@ -649,7 +649,9 @@ TEST_CASE( "DAT-7: concurrent registrations of one logical key take distinct ver
     CHECK( recordA.version != recordB.version );
     CHECK( recordA.version + recordB.version == 3 ); // versions 1 and 2
     CHECK( storeA.versionsByLogicalKey( QStringLiteral( "concurrent/key" ) ).size() == 2 );
-    CHECK( storeB.latestByLogicalKey( QStringLiteral( "concurrent/key" ) )->version == 2 );
+    const auto latest = storeB.latestByLogicalKey( QStringLiteral( "concurrent/key" ) );
+    REQUIRE( latest.has_value() );
+    CHECK( latest->version == 2 );
 }
 
 TEST_CASE( "DAT-7: artifact-store member calls on a closed store stay clean",

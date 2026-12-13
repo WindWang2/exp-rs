@@ -8,7 +8,10 @@ lives here — ``run()`` hands the document to the headless core.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, Optional
+
+_PORT_REFERENCE = re.compile(r"^\$[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
 
 from .client import ExprsClient, ExprsError, default_client
 
@@ -45,7 +48,7 @@ class Workflow:
         step: Dict[str, Any] = {"id": step_id, "operator": operator_id, "params": {}}
         inputs = []
         for key, value in params.items():
-            if isinstance(value, str) and value.startswith("$"):
+            if isinstance(value, str) and _PORT_REFERENCE.fullmatch(value):
                 inputs.append({"port": key, "source": value})
             else:
                 step["params"][key] = value
@@ -76,7 +79,13 @@ class Workflow:
             path = handle.name
         try:
             envelope = client.invoke(["workflow", "validate", path])
-            return envelope["data"] or {"valid": True}
+            if not isinstance(envelope.get("data"), dict) or "valid" not in envelope["data"]:
+                raise ExprsError(
+                    "workflow validation returned no structured verdict",
+                    exit_code=1,
+                    data=envelope.get("data"),
+                )
+            return envelope["data"]
         finally:
             os.unlink(path)
 
@@ -101,4 +110,10 @@ class Workflow:
 
 def validate_workflow_file(path: str, client: Optional[ExprsClient] = None) -> Dict[str, Any]:
     envelope = (client or default_client()).invoke(["workflow", "validate", path])
-    return envelope["data"] or {}
+    if not isinstance(envelope.get("data"), dict) or "valid" not in envelope["data"]:
+        raise ExprsError(
+            "workflow validation returned no structured verdict",
+            exit_code=1,
+            data=envelope.get("data"),
+        )
+    return envelope["data"]

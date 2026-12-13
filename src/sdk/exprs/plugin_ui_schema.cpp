@@ -124,10 +124,9 @@ bool validateControl( const Json::Value &control, const PluginUiSchemaLimits &li
             fail( errors, path, "controls array exceeds the per-page cap" );
             return false;
         }
-        std::set<std::string> childIds;
         bool ok = true;
         for ( const Json::Value &child : children )
-            ok = validateControl( child, limits, depth + 1, childIds, errors,
+            ok = validateControl( child, limits, depth + 1, ids, errors,
                                   path + "/" + id.asString() )
                  && ok;
         return ok;
@@ -398,6 +397,7 @@ PluginUiSchemaParseResult validatePluginUiSchema( const Json::Value &schema,
             result.normalized = Json::Value();
             return result;
         }
+        std::set<std::string> pageIds;
         for ( const Json::Value &page : pages )
         {
             if ( !page.isObject() )
@@ -410,6 +410,12 @@ PluginUiSchemaParseResult validatePluginUiSchema( const Json::Value &schema,
             if ( !boundedString( id, limits.maxStringLength ) || !validId( id.asString() ) )
             {
                 fail( errors, surface, "page id must be a bounded identifier" );
+                result.normalized = Json::Value();
+                return result;
+            }
+            if ( !pageIds.insert( id.asString() ).second )
+            {
+                fail( errors, surface, "duplicate page id '" + id.asString() + "'" );
                 result.normalized = Json::Value();
                 return result;
             }

@@ -81,11 +81,19 @@ def rel(path):
 
 
 def lab_documents():
-    """(name, doc) for every lab document in data/labs (non-recursive)."""
+    """(name, doc) for every lab document in data/labs (non-recursive).
+
+    An unreadable or unparseable file yields None as the doc; main() reports
+    it as a named violation, so one corrupt document cannot crash the gate
+    into a traceback (and strip --json consumers of any output).
+    """
     out = []
     for name in sorted(os.listdir(LABS)):
         if name.endswith(".lab.json") or name.endswith(".labspec.json"):
-            out.append((name, load_json(os.path.join(LABS, name))))
+            try:
+                out.append((name, load_json(os.path.join(LABS, name))))
+            except (ValueError, OSError):
+                out.append((name, None))
     return out
 
 
@@ -94,6 +102,8 @@ def check_loader_contract(v):
         if not name.endswith(".lab.json"):
             continue  # *.labspec.json is the D3 authoring format; check 7 covers it
         where = "data/labs/" + name
+        if doc is None:
+            continue  # corrupt file — reported centrally in main()
         if not isinstance(doc, dict):
             v.add(where, "root must be an object")
             continue
@@ -221,6 +231,8 @@ def check_legacy_vocabulary(v, registry, documents):
     for name, doc in documents:
         if not name.endswith(".labspec.json"):
             continue
+        if not isinstance(doc, dict):
+            continue  # corrupt/non-object file — corruption is reported centrally
         stem = name[: -len(".labspec.json")]
         lab_id = doc.get("id")
         if stem in out_of_scope:
@@ -298,10 +310,23 @@ def main():
     if not os.path.isfile(REGISTRY):
         print("check_lab_registry: missing %s" % rel(REGISTRY))
         return 1
-    registry = load_json(REGISTRY)
+    try:
+        registry = load_json(REGISTRY)
+    except (ValueError, OSError) as exc:
+        reason = "%s is not valid JSON (%s)" % (rel(REGISTRY), exc)
+        if args.json:
+            print(json.dumps({"ok": False,
+                              "violations": [{"where": rel(REGISTRY), "reason": reason}]},
+                             ensure_ascii=False, indent=2))
+        else:
+            print("check_lab_registry: " + reason)
+        return 1
 
     v = Violations()
     documents = lab_documents()
+    for name, doc in documents:
+        if doc is None:
+            v.add("data/labs/" + name, "file is not valid JSON")
     doc_ids = {doc.get("id") for _, doc in documents if isinstance(doc, dict)}
     canonical_ids = {doc.get("id") for name, doc in documents
                      if isinstance(doc, dict) and name.endswith(".lab.json")}

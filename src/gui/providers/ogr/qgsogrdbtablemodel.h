@@ -37,9 +37,6 @@ class QgsOgrDbTableModel : public QgsAbstractDbTableModel
     int defaultSearchColumn() const override;
     bool searchableColumn( int column ) const override;
 
-    //! Sets the geometry type for the table
-    void setGeometryTypesForTable( const QString &table, const QString &attribute, const QString &type );
-
     //! Adds entry for one database table to the model
     void addTableEntry( Qgis::BrowserLayerType layerType, const QString &tableName, const QString &uri, const QString &geometryColName, const QString &geometryType, const QString &sql );
 
@@ -65,11 +62,6 @@ class QgsOgrDbTableModel : public QgsAbstractDbTableModel
     int mTableCount = 0;
     QString mPath;
     QStringList mColumns;
-
-    QIcon iconForType( Qgis::WkbType type ) const;
-    QString displayStringForType( Qgis::WkbType type ) const;
-    //! Returns qgis wkbtype from database typename
-    Qgis::WkbType qgisTypeFromDbType( const QString &dbType ) const;
 };
 
 ///@endcond

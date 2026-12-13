@@ -16,12 +16,19 @@ set "PATH=%BUILD%;%SICNU_QT_DIR%\bin;%SICNU_QCA_DIR%\bin;%SICNU_KEYCHAIN_DIR%\bi
 cd /d "%SICNU_REPO_ROOT%"
 
 echo === [1/3] sample data ===
-rem Skip only when the foundry manifest proves the sample set is complete.
-if exist "data\samples\manifest.json" (
-  echo     data\samples present - skipping.
+rem Skip only when the foundry manifest verifies every recorded sample file.
+if not exist "%GEN%" ( echo ERROR: %GEN% missing - run setup.cmd first & exit /b 1 )
+if not exist "data\samples\manifest.json" goto :generate_samples
+echo     data\samples manifest found - verifying completeness.
+"%GEN%" --verify "--out=data\samples"
+set "RC=%errorlevel%"
+if "%RC%"=="0" (
+  echo     data\samples verified - skipping generation.
   goto :pipeline
 )
-if not exist "%GEN%" ( echo ERROR: %GEN% missing - run setup.cmd first & exit /b 1 )
+echo     sample verification reported drift/missing files ^(exit %RC%^) - regenerating.
+
+:generate_samples
 "%GEN%" --out=data\samples
 set "RC=%errorlevel%"
 if not "%RC%"=="0" exit /b %RC%

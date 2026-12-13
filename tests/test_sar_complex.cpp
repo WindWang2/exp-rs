@@ -53,7 +53,12 @@ constexpr int kHeight = 4;
 constexpr float kSentinel = -1.0f;
 
 /// Writes a two-band CFloat32 fixture: band1 pixel (x,y) = (x + 0.5, y),
-/// band2 = (x, y + 0.5); band1 pixel (1,1) is the sentinel pair.
+/// band2 = (x, y + 0.5); band1 pixel (1,1) is the sentinel pair. Band1 also
+/// carries the mixed-component probes (0,2) = (sentinel, 1) and
+/// (2,0) = (1, sentinel): the contract invalidates a sample only when BOTH
+/// components equal the declared NoData, so these must survive the stream
+/// as their exact finite values — a real-part-only (or imag-part-only)
+/// NoData implementation is a regression these pixels expose.
 bool writeComplexFixture( const QString &path, bool declareSentinel )
 {
     ensureGdalInit();
@@ -83,6 +88,11 @@ bool writeComplexFixture( const QString &path, bool declareSentinel )
                 else
                     values[static_cast<size_t>( y ) * kWidth + x] = { re, im };
             }
+        }
+        if ( b == 1 && declareSentinel )
+        {
+            values[static_cast<size_t>( 2 ) * kWidth + 0] = { kSentinel, 1.0f };
+            values[static_cast<size_t>( 0 ) * kWidth + 2] = { 1.0f, kSentinel };
         }
         if ( GDALRasterIO( band, GF_Write, 0, 0, kWidth, kHeight, values.data(), kWidth,
                            kHeight, GDT_CFloat32, 0, 0 ) != CE_None )
@@ -231,6 +241,19 @@ TEST_CASE( "complex tile stream — values, halo, invalid normalization", "[sar]
                         REQUIRE( std::isnan( b1.real() ) );
                         REQUIRE( std::isnan( b1.imag() ) );
                     }
+                    else if ( gx == 0 && gy == 2 )
+                    {
+                        // Mixed probe: ONLY the real component is sentinel —
+                        // the sample is valid by contract and must survive.
+                        REQUIRE( b1.real() == Approx( kSentinel ) );
+                        REQUIRE( b1.imag() == Approx( 1.0f ) );
+                    }
+                    else if ( gx == 2 && gy == 0 )
+                    {
+                        // Mixed probe: ONLY the imag component is sentinel.
+                        REQUIRE( b1.real() == Approx( 1.0f ) );
+                        REQUIRE( b1.imag() == Approx( kSentinel ) );
+                    }
                     else
                     {
                         REQUIRE( b1.real() == Approx( static_cast<float>( gx ) + 0.5f ) );
@@ -320,6 +343,22 @@ TEST_CASE( "complex tile stream — multi-tile with halo matches the raster exac
                     // whole sample is normalized to (NaN, NaN).
                     REQUIRE( std::isnan( b1.real() ) );
                     REQUIRE( std::isnan( b1.imag() ) );
+                    continue;
+                }
+                if ( gx == 0 && gy == 2 )
+                {
+                    // Mixed probe: ONLY the real component is sentinel — the
+                    // sample is valid by contract (BOTH must equal NoData)
+                    // and must read back exactly.
+                    REQUIRE( b1.real() == Approx( kSentinel ) );
+                    REQUIRE( b1.imag() == Approx( 1.0f ) );
+                    continue;
+                }
+                if ( gx == 2 && gy == 0 )
+                {
+                    // Mixed probe: ONLY the imag component is sentinel.
+                    REQUIRE( b1.real() == Approx( 1.0f ) );
+                    REQUIRE( b1.imag() == Approx( kSentinel ) );
                     continue;
                 }
                 REQUIRE( b1.real() == Approx( static_cast<float>( gx ) + 0.5f ) );

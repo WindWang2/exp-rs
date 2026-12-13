@@ -19,17 +19,20 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 
+#include <gdal_alg.h>
+#include <cpl_string.h>
+
 #include <cmath>
+#include <optional>
 
 using Catch::Approx;
 
 CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
-namespace
-{
-
 /// Records warp submissions/cancels and completes tasks on demand by emitting
 /// taskUpdated — the same seam the production TaskCenter adapter uses.
+// Q_OBJECT/moc requires a linkage-visible class; it must not live in an
+// anonymous namespace.
 class FakeWarpExecutor : public QObject
 {
   Q_OBJECT
@@ -117,6 +120,9 @@ class FakeWarpExecutor : public QObject
     }
 };
 
+namespace
+{
+
 struct WarpFinishedRecord
 {
   int count = 0;
@@ -174,6 +180,51 @@ QVector<QgsGcpPoint> gcpSet( const QVector<QgsPointXY> &src,
   for ( int i = 0; i < src.size(); ++i )
     gcps.append( mkGcp( src.at( i ), dst.at( i ) ) );
   return gcps;
+}
+
+/// Independent GDAL authority for the RPC+DEM truth used to build the
+/// terrain-corrected GCP fixture. This deliberately does not call
+/// QgsRpcGcpTransformer: the point of the oracle is that the session really
+/// passes the DEM option into GDAL, not that both sides share one omission.
+std::optional<QgsPointXY> gdalRpcPixelToGround( const QString &rpcPath,
+                                                const QString &demPath,
+                                                const QgsPointXY &pixel )
+{
+  GDALDataset *ds = static_cast<GDALDataset *>( GDALOpen( rpcPath.toUtf8().constData(), GA_ReadOnly ) );
+  if ( !ds )
+    return std::nullopt;
+  CSLConstList metadata = ds->GetMetadata( "RPC" );
+  GDALRPCInfoV2 rpc;
+  if ( !metadata || !GDALExtractRPCInfoV2( metadata, &rpc ) )
+  {
+    GDALClose( ds );
+    return std::nullopt;
+  }
+
+  char **options = nullptr;
+  if ( !demPath.isEmpty() )
+  {
+    options = CSLSetNameValue( options, "RPC_DEM", demPath.toUtf8().constData() );
+    options = CSLSetNameValue( options, "RPC_DEMINTERPOLATION", "bilinear" );
+  }
+  void *arg = GDALCreateRPCTransformerV2( &rpc, FALSE, 0.1, options );
+  CSLDestroy( options );
+  if ( !arg )
+  {
+    GDALClose( ds );
+    return std::nullopt;
+  }
+
+  double x = pixel.x();
+  double y = pixel.y();
+  double z = 0.0;
+  int success = 0;
+  const bool ok = GDALRPCTransform( arg, FALSE, 1, &x, &y, &z, &success ) && success;
+  GDALDestroyRPCTransformer( arg );
+  GDALClose( ds );
+  if ( !ok )
+    return std::nullopt;
+  return QgsPointXY( x, y );
 }
 
 } // namespace
@@ -431,6 +482,10 @@ TEST_CASE( "GeoreferencingSession: appendGcps bulk-appends and refits",
   session.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::Linear );
   REQUIRE( session.gcps().isEmpty() );
 
+  int fitChangedCount = 0;
+  QObject::connect( &session, &RsGeoreferencingSession::fitChanged,
+                    &session, [&fitChangedCount]( const RsGeorefFitResult & ) { ++fitChangedCount; } );
+
   QVector<QgsGcpPoint> pairs;
   pairs.append( mkGcp( QgsPointXY( 1, 2 ), QgsPointXY( 10, 20 ) ) );
   pairs.append( mkGcp( QgsPointXY( 3, 4 ), QgsPointXY( 30, 40 ) ) );
@@ -439,10 +494,16 @@ TEST_CASE( "GeoreferencingSession: appendGcps bulk-appends and refits",
   REQUIRE( session.gcps().size() == 2 );
   REQUIRE( session.gcps().at( 0 ).sourcePoint() == QgsPointXY( 1, 2 ) );
   REQUIRE( session.gcps().at( 1 ).destinationPoint() == QgsPointXY( 30, 40 ) );
+  REQUIRE( fitChangedCount == 1 );
+  REQUIRE( session.isFitReady() );
+  REQUIRE( session.lastFit().enabledGcpCount == 2 );
 
-  // Second accept appends, does not replace.
+  // Second accept appends, does not replace, and the published fit is the
+  // four-point fit rather than the stale two-point result.
   session.appendGcps( pairs );
   REQUIRE( session.gcps().size() == 4 );
+  REQUIRE( fitChangedCount == 2 );
+  REQUIRE( session.lastFit().enabledGcpCount == 4 );
 }
 
 TEST_CASE( "GeoreferencingSession: granular GCP mutations emit and refit",
@@ -593,8 +654,20 @@ TEST_CASE( "GeoreferencingSession: warp submit/cancel through injected executor"
     REQUIRE( rec.count == 1 );
     REQUIRE( rec.taskCenterId == id );
     REQUIRE_FALSE( rec.success );
+    REQUIRE( rec.errorMessage == QStringLiteral( "boom" ) );
     REQUIRE( rec.outputPath == QStringLiteral( "/tmp/out.tif" ) );
     REQUIRE( session.pendingWarpTaskId() == -1 );
+
+    // With neither an executor error string nor a task-result error string,
+    // the terminal signal must still carry the stable fallback instead of an
+    // empty diagnostic.
+    const long id2 = session.startWarpTask( *snap );
+    REQUIRE( id2 >= 0 );
+    executor->completeTask( id2, sicnu::TaskStatus::Failed );
+    REQUIRE( rec.count == 2 );
+    REQUIRE( rec.taskCenterId == id2 );
+    REQUIRE_FALSE( rec.success );
+    REQUIRE( rec.errorMessage == QStringLiteral( "Warp failed" ) );
   }
 
   SECTION( "cancel routes through the executor and emits warpFinished" )
@@ -668,37 +741,66 @@ TEST_CASE( "GeoreferencingSession: RPC refinement + DEM injection branch",
 {
   QTemporaryDir tmp;
   REQUIRE( tmp.isValid() );
-  const QString rpcPath = makeSyntheticRpcRaster( tmp.path() );
+  const QString rpcPath = makeSyntheticRpcRasterRealistic( tmp.path() );
   REQUIRE_FALSE( rpcPath.isEmpty() );
   const QString demPath = makeSyntheticDem( tmp.path() );
   REQUIRE_FALSE( demPath.isEmpty() );
 
-  RsGeoreferencingSession session;
-  session.setSourceRasterPath( rpcPath );
-  session.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::RpcPhysical );
-  session.setDemPath( demPath );
-  session.setDemZOffset( 0.0 );
+  // Build terrain-corrected GCP destinations with GDAL directly. The realistic
+  // fixture couples both image axes to height and the synthetic DEM slopes
+  // across the footprint, so the terrain correction is spatially variable: a
+  // constant lon/lat refinement bias cannot absorb it. The old identity-RPC
+  // fixture used one constant bias and therefore could not tell whether the
+  // session injected the DEM at all.
+  const QVector<QgsPointXY> pixels {
+    QgsPointXY( 32, 32 ), QgsPointXY( 64, 192 ), QgsPointXY( 128, 128 ),
+    QgsPointXY( 192, 64 ), QgsPointXY( 224, 224 ) };
+  QVector<QgsPointXY> ground;
+  ground.reserve( pixels.size() );
+  for ( const QgsPointXY &pixel : pixels )
+  {
+    const auto point = gdalRpcPixelToGround( rpcPath, demPath, pixel );
+    INFO( "RPC pixel " << pixel.x() << "," << pixel.y() );
+    REQUIRE( point.has_value() );
+    // Add a small constant survey bias so the GCP-refinement diagnostic has
+    // something to remove; the DEM's spatially varying height term remains
+    // the part a constant bias cannot counterfeit.
+    ground.append( QgsPointXY( point->x() + 0.0002, point->y() - 0.00015 ) );
+  }
+  const QVector<QgsGcpPoint> gcps = gcpSet( pixels, ground );
 
-  // Same biased-GCP fixture as test_rpc_gcp_refine: center (32,32)→(116,39),
-  // all GCPs biased by (+0.01°, +0.005°) so refinement has something to fix.
-  session.setGcps( gcpSet(
-    { { 16, 16 }, { 32, 32 }, { 48, 48 } },
-    { { 116.0 - 0.0005 + 0.01, 39.0 - 0.0005 + 0.005 },
-      { 116.0 + 0.01, 39.0 + 0.005 },
-      { 116.0 + 0.0005 + 0.01, 39.0 + 0.0005 + 0.005 } } ) );
+  RsGeoreferencingSession withDemSession;
+  withDemSession.setSourceRasterPath( rpcPath );
+  withDemSession.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::RpcPhysical );
+  withDemSession.setDemPath( demPath );
+  withDemSession.setDemZOffset( 0.0 );
+  withDemSession.setGcps( gcps );
+  const auto withDem = withDemSession.refit();
+  REQUIRE( withDem.ready );
+  REQUIRE( withDem.minimumGcpCount == 0 ); // RpcPhysical has no hard minimum
 
-  const auto fit = session.refit();
-  REQUIRE( fit.ready );
-  REQUIRE( fit.minimumGcpCount == 0 ); // RpcPhysical has no hard minimum
+  RsGeoreferencingSession noDemSession;
+  noDemSession.setSourceRasterPath( rpcPath );
+  noDemSession.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::RpcPhysical );
+  noDemSession.setDemPath( QString() );
+  noDemSession.setDemZOffset( 0.0 );
+  noDemSession.setGcps( gcps );
+  const auto noDem = noDemSession.refit();
+  REQUIRE( noDem.ready );
 
-  // Two-phase RPC fit: the unrefined diagnostic RMS is recorded and the
-  // refined fit improves on it (constant GCP bias is corrected).
-  REQUIRE( fit.refinementRmsBefore >= 0.0 );
-  REQUIRE( fit.rms >= 0.0 );
-  REQUIRE( fit.rms < fit.refinementRmsBefore );
+  INFO( "with-DEM RMS " << withDem.rms << ", no-DEM RMS " << noDem.rms );
+  REQUIRE( withDem.refinementRmsBefore >= 0.0 );
+  REQUIRE( withDem.rms >= 0.0 );
+  REQUIRE( withDem.rms < withDem.refinementRmsBefore );
+  // Exact terrain-corrected GCPs are reproduced almost exactly when the DEM
+  // is really passed through. Without it, even after median constant-bias
+  // refinement the spatially varying height term leaves multi-pixel error.
+  CHECK( withDem.rms < 0.5 );
+  CHECK( noDem.rms > 2.0 );
+  CHECK( noDem.rms > withDem.rms + 2.0 );
 
-  REQUIRE( fit.residuals.size() == 3 );
-  for ( const QPointF &r : fit.residuals )
+  REQUIRE( withDem.residuals.size() == pixels.size() );
+  for ( const QPointF &r : withDem.residuals )
     REQUIRE( rsGeorefResidualIsValid( r ) );
 }
 
@@ -819,8 +921,6 @@ TEST_CASE( "Georeferencer/Session: Destructor cancels running warp and cleans up
   REQUIRE( fake.cancelCalls.size() == 1 );
 }
 
-#include "test_georeferencing_session.moc"
-
 TEST_CASE( "GeoreferencingSession: configuration sync never dirties a fresh session",
            "[georef][session][dirty][1052]" )
 {
@@ -866,3 +966,5 @@ TEST_CASE( "GeoreferencingSession: config setters only dirty on an actual change
   session.setSourceRasterPath( QStringLiteral( "/tmp/other.tif" ) );
   CHECK( session.isDirty() );
 }
+
+#include "test_georeferencing_session.moc"

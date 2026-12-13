@@ -581,15 +581,15 @@ QString layoutVirtualRasterXml( const VirtualRasterRecipe &recipe,
   }
 
   bool anyWarp = false;
-  if ( !effectiveTargetCrs.isEmpty() )
-  {
-    for ( const VirtualRasterSourceInput &input : layoutInputs )
-      if ( inputNeedsWarp( input.structure, effectiveTargetCrs ) )
-      {
-        anyWarp = true;
-        break;
-      }
-  }
+  // Rotation/shear detection must not be gated on a non-empty target CRS: an
+  // axis-aligned SrcRect/DstRect cannot express that grid even when every CRS
+  // is absent. inputNeedsWarp checks the affine coefficients before CRS use.
+  for ( const VirtualRasterSourceInput &input : layoutInputs )
+    if ( inputNeedsWarp( input.structure, effectiveTargetCrs ) )
+    {
+      anyWarp = true;
+      break;
+    }
 
   VirtualRasterPinnedGrid pinnedGrid;
   const VirtualRasterPinnedGrid *pinned = nullptr;

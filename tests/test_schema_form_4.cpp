@@ -28,14 +28,24 @@
 #include <sstream>
 
 #include "shell/schema_form_builder.h"
+#include "support/qt_lifecycle.h"
+
+#include <atomic>
+
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 namespace {
 
 QApplication &testApp()
 {
-    static int argc = 0;
-    static QApplication app( argc, nullptr );
-    return app;
+    // QApplication's constructor contract requires a real argc/argv pair;
+    // argc=0 + nullptr is invalid input, and a value-static app is destroyed
+    // after Qt/QGIS process statics. The shared lifecycle listener owns the
+    // ordered heap teardown for this binary.
+    static int argc = 1;
+    static char name[] = "test_schema_form_4";
+    static char *argv[] = { name, nullptr };
+    return *sicnu::test::qtlifecycle::heapQApplication( argc, argv );
 }
 
 Json::Value parseSchema( const std::string &text )
@@ -489,6 +499,21 @@ TEST_CASE( "Async check marks are dropped when the form dies mid-flight",
 
     QThreadPool pool;
     pool.setMaxThreadCount( 1 );
+
+    // Occupy the single pool thread so the path check is guaranteed to still
+    // be QUEUED when the form dies. Without this interlock the job can race
+    // ahead of the destructor and the test exercises no post-destruction
+    // delivery path at all.
+    std::atomic<bool> blockerStarted{ false };
+    std::atomic<bool> releaseBlocker{ false };
+    pool.start( [&] {
+        blockerStarted.store( true );
+        while ( !releaseBlocker.load() )
+            QThread::msleep( 1 );
+    } );
+    REQUIRE( waitUntil( [&] { return blockerStarted.load(); } ) );
+
+    QComboBox *orphanedInput = nullptr;
     {
         SchemaFormBuilder form;
         form.setCheckPool( &pool );
@@ -497,15 +522,26 @@ TEST_CASE( "Async check marks are dropped when the form dies mid-flight",
         REQUIRE( input != nullptr );
         input->setCurrentText( QStringLiteral( "/definitely/missing/path.tif" ) );
         form.runAsyncChecksNow();
-        // Destroy while the job may be queued/running — the result must be
-        // dropped, never delivered into a dead widget (ASan/valgrind would
-        // catch a UAF here).
+
+        // Keep the target widget alive past the form. A correct delivery is
+        // receiver-scoped to the dead form and must be dropped; a broken
+        // qApp/global delivery that only checks the target QPointer would
+        // still write this observable property. This turns the old
+        // REQUIRE(true) crash smoke test into a real post-mortem oracle.
+        orphanedInput = input;
+        orphanedInput->setParent( nullptr );
+        // Destroy while the job is definitely queued behind the blocker.
     }
-    // Drain the pool and pump deliveries; nothing should crash.
-    pool.waitForDone( 5000 );
+
+    releaseBlocker.store( true );
+    REQUIRE( pool.waitForDone( 5000 ) );
     for ( int i = 0; i < 20; ++i )
         QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
-    REQUIRE( true );
+
+    REQUIRE( orphanedInput != nullptr );
+    CHECK( !orphanedInput->property( "check_path_exists" ).isValid() );
+    CHECK( !orphanedInput->toolTip().contains( QStringLiteral( "Path does not exist" ) ) );
+    delete orphanedInput;
 }
 
 TEST_CASE( "Conditional visibility composes with nesting",

@@ -23,6 +23,7 @@
 #include <QStyleOptionViewItem>
 #include <QClipboard>
 #include "qgsrendererwidget.h"
+#include "qgspropertyoverridebutton.h"
 #include "qgsmarkersymbol.h"
 #include "qgssymbolselectordialog.h"
 #include "qgsstyle.h"
@@ -173,7 +174,30 @@ TEST_CASE( "Data-defined dialogs tolerate selected rules without symbols", "[gui
   marker->setDataDefinedSize( QgsProperty::fromExpression( "2+3" ) );
   QgsDataDefinedSizeDialog size( { nullptr, marker.get() }, nullptr );
   QgsDataDefinedRotationDialog rotation( { nullptr, marker.get() }, nullptr );
+
+  // Construction must neither drop the seeded size expression nor invent a
+  // rotation override — the exact expression string, not mere isActive(),
+  // or an implementation that rewrote it to another expression would pass.
   CHECK( marker->dataDefinedSize().isActive() );
+  CHECK( marker->dataDefinedSize().expressionString() == QStringLiteral( "2+3" ) );
+  CHECK_FALSE( marker->dataDefinedAngle().isActive() );
+
+  // Drive the apply path: writing a new property through the size dialog's
+  // override button must land on dataDefinedSize (and only there).
+  REQUIRE( size.mDDBtn != nullptr );
+  size.mDDBtn->setToProperty( QgsProperty::fromExpression( "4+5" ) );
+  size.dataDefinedChanged();
+  CHECK( marker->dataDefinedSize().expressionString() == QStringLiteral( "4+5" ) );
+  CHECK_FALSE( marker->dataDefinedAngle().isActive() );
+
+  // The rotation dialog writes its OWN property: cross-wiring the two
+  // dialogs must not masquerade as a successful apply.
+  REQUIRE( rotation.mDDBtn != nullptr );
+  rotation.mDDBtn->setToProperty( QgsProperty::fromExpression( "45" ) );
+  rotation.dataDefinedChanged();
+  CHECK( marker->dataDefinedAngle().isActive() );
+  CHECK( marker->dataDefinedAngle().expressionString() == QStringLiteral( "45" ) );
+  CHECK( marker->dataDefinedSize().expressionString() == QStringLiteral( "4+5" ) );
 }
 
 TEST_CASE( "Symbol layer slots tolerate an empty selection", "[gui_safety]" )

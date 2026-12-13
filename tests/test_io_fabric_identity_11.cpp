@@ -245,8 +245,9 @@ TEST_CASE( "range cache wraps object-store paths and separates cache entries per
     VSILFILE *handle = VSIFOpenL( cached.c_str(), "rb" );
     REQUIRE( handle != nullptr );
     std::vector<unsigned char> buffer( 64 );
-    VSIFReadL( buffer.data(), 1, buffer.size(), handle );
+    const size_t bytesRead = VSIFReadL( buffer.data(), 1, buffer.size(), handle );
     VSIFCloseL( handle );
+    REQUIRE( bytesRead == buffer.size() );
     const Json::Value after = RemoteRangeCache::telemetryJson();
     // Principal B fetched its OWN bytes (a fresh miss, not A's blocks):
     CHECK( after["bytes_fetched"].asUInt64() > before["bytes_fetched"].asUInt64() );

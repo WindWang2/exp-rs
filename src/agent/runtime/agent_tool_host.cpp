@@ -289,7 +289,9 @@ QString schemaError( const Json::Value &value, const Json::Value &schema, int de
        || ( type == "string" && !value.isString() ) || ( type == "boolean" && !value.isBool() )
        || ( type == "number" && !value.isNumeric() )
        || ( type == "integer" && !( value.isIntegral() || ( value.isDouble() && std::isfinite( value.asDouble() )
-                                                           && std::floor( value.asDouble() ) == value.asDouble() ) ) ) )
+                                                           && std::floor( value.asDouble() ) == value.asDouble()
+                                                           && value.asDouble() <= 9007199254740991.0
+                                                           && value.asDouble() >= -9007199254740991.0 ) ) ) )
     return QStringLiteral( "argument type does not match the registered schema" );
   if ( value.isNumeric() )
   {

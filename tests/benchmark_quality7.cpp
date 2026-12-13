@@ -6,9 +6,9 @@
 // Measures (median of 7 repeats, fixed iteration counts):
 //   * trace_id_generate       — TraceIdGenerator::next()
 //   * trace_ndjson_encode     — encodeNdjson() of a representative event
-//   * trace_emit_disabled     — hot path with no sink installed (must be
-//                               ~one atomic load; hard ceiling asserted in
-//                               tests, measured here as evidence)
+//   * trace_emit_disabled     — hot path with no sink installed (expected to
+//                               be ~one atomic load; measured here as
+//                               regression evidence)
 //   * trace_emit_ring         — emit into an installed ring sink
 //   * fault_probe_disarmed    — SICNU_FAULT_POINT with nothing armed
 //   * job_dispatch_roundtrip  — JobEngine submit→terminal for an instant job

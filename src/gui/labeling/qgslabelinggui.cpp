@@ -93,11 +93,13 @@ void QgsLabelingGui::updateCalloutWidget( QgsCallout *callout )
     return;
   }
 
-  if ( mCalloutStackedWidget->currentWidget() != pageDummy )
+  if ( QWidget *oldWidget = mCalloutStackedWidget->currentWidget(); oldWidget && oldWidget != pageDummy )
   {
-    // stop updating from the original widget
-    if ( QgsCalloutWidget *pew = qobject_cast<QgsCalloutWidget *>( mCalloutStackedWidget->currentWidget() ) )
+    // stop updating from the original widget, and remove it from the stack
+    if ( QgsCalloutWidget *pew = qobject_cast<QgsCalloutWidget *>( oldWidget ) )
       disconnect( pew, &QgsCalloutWidget::changed, this, &QgsLabelingGui::updatePreview );
+    mCalloutStackedWidget->removeWidget( oldWidget );
+    oldWidget->deleteLater();
   }
 
   QgsCalloutRegistry *registry = QgsApplication::calloutRegistry();
@@ -147,7 +149,6 @@ void QgsLabelingGui::showObstacleSettings()
 
   auto applySettings = [this, widget] {
     mObstacleSettings = widget->settings();
-    const QgsPropertyCollection obstacleDataDefinedProperties = widget->dataDefinedProperties();
     widget->updateDataDefinedProperties( mDataDefinedProperties );
     emit widgetChanged();
   };
@@ -200,7 +201,6 @@ void QgsLabelingGui::showLineAnchorSettings()
     mLineSettings.setAnchorType( widgetSettings.anchorType() );
     mLineSettings.setAnchorClipping( widgetSettings.anchorClipping() );
     mLineSettings.setAnchorTextPoint( widgetSettings.anchorTextPoint() );
-    const QgsPropertyCollection obstacleDataDefinedProperties = widget->dataDefinedProperties();
     widget->updateDataDefinedProperties( mDataDefinedProperties );
     emit widgetChanged();
   };
@@ -244,7 +244,6 @@ void QgsLabelingGui::showDuplicateSettings()
 
   auto applySettings = [this, widget] {
     mThinningSettings = widget->settings();
-    const QgsPropertyCollection obstacleDataDefinedProperties = widget->dataDefinedProperties();
     widget->updateDataDefinedProperties( mDataDefinedProperties );
     emit widgetChanged();
   };

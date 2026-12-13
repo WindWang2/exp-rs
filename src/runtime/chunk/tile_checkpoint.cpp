@@ -36,6 +36,7 @@ struct TileCheckpointFile
 #pragma pack( pop )
 
 constexpr char kMagic[8] = { 'S', 'I', 'C', 'N', 'U', 'T', 'C', '1' };
+constexpr std::uint32_t kMaxScratchRunIdBytes = 4096;
 
 std::uint64_t payloadDigestOf( const TileCheckpoint &checkpoint )
 {
@@ -67,6 +68,11 @@ std::uint64_t tileCheckpointHash( const void *data, std::size_t size )
 
 bool TileCheckpointWriter::save( const std::string &path, const TileCheckpoint &checkpoint )
 {
+    // load() refuses run ids above this bounded framing cap. Saving a larger
+    // id would manufacture a checkpoint that reports success yet can never
+    // resume, so the writer enforces the same cap at the boundary.
+    if ( checkpoint.scratchRunId.size() > kMaxScratchRunIdBytes )
+        return false;
     TileCheckpointFile file{};
     std::memcpy( file.magic, kMagic, sizeof( kMagic ) );
     file.formatVersion = kTileCheckpointFormatVersion;
@@ -113,7 +119,7 @@ std::optional<TileCheckpoint> TileCheckpointWriter::load(
         return std::nullopt;
     if ( file.headerSize != sizeof( TileCheckpointFile ) )
         return std::nullopt;
-    if ( file.runIdBytes > 4096 )
+    if ( file.runIdBytes > kMaxScratchRunIdBytes )
         return std::nullopt;
     {
         const std::uint64_t stored = file.fileDigest;

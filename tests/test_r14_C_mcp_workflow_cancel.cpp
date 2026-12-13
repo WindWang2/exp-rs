@@ -30,15 +30,6 @@
 #include <QDir>
 #include <QFile>
 
-// The MCP sandbox is default-deny (unset SICNU_MCP_WORKSPACE = process CWD);
-// this binary's fixtures live in QTemporaryDir, so opt into the widest root
-// exactly like test_mcp_server does.
-static const bool kFixtureWorkspaceInstalled = [] {
-    if ( qEnvironmentVariableIsEmpty( "SICNU_MCP_WORKSPACE" ) )
-        qputenv( "SICNU_MCP_WORKSPACE", QDir::rootPath().toUtf8() );
-    return true;
-}();
-
 namespace {
 
 /// Recording double (CountingServer pattern from test_surface_protocol_r4):
@@ -176,6 +167,24 @@ void registerR14CFixtures()
 /// Session-scoped checkpoint family guard (CheckpointEnvGuard pattern from
 /// test_mcp_server): run_workflow persists checkpoints + run locks, so they
 /// must never land in the developer's real ~/.rs_studio/checkpoints.
+/// The MCP sandbox is default-deny (unset SICNU_MCP_WORKSPACE = process CWD)
+/// and this binary's fixtures live in temporary roots. Widening must be
+/// test-scoped: a static initializer used to flip the process-wide root and
+/// never restore it, leaking the fixture policy into every later case.
+struct WorkspaceEnvGuard
+{
+    const QByteArray saved = qgetenv( "SICNU_MCP_WORKSPACE" );
+    const bool had = qEnvironmentVariableIsSet( "SICNU_MCP_WORKSPACE" );
+    WorkspaceEnvGuard() { REQUIRE( qputenv( "SICNU_MCP_WORKSPACE", QDir::rootPath().toUtf8() ) ); }
+    ~WorkspaceEnvGuard()
+    {
+        if ( had )
+            qputenv( "SICNU_MCP_WORKSPACE", saved );
+        else
+            qunsetenv( "SICNU_MCP_WORKSPACE" );
+    }
+};
+
 struct CheckpointDirGuard
 {
     QTemporaryDir dir;
@@ -235,6 +244,7 @@ TEST_CASE( "notifications/cancelled stops a run_workflow pipeline server-side (R
            "[agent][mcp][workflow][r14_C]" )
 {
     registerR14CFixtures();
+    WorkspaceEnvGuard workspaceGuard;
     CheckpointDirGuard checkpointGuard;
     RecordingServer server;
     server.initialize( 1 );
@@ -308,6 +318,7 @@ TEST_CASE( "a get_workflow_status poll never arms pipeline cancellation (R14-C F
            "[agent][mcp][workflow][r14_C]" )
 {
     registerR14CFixtures();
+    WorkspaceEnvGuard workspaceGuard;
     CheckpointDirGuard checkpointGuard;
     RecordingServer server;
     server.initialize( 1 );

@@ -468,6 +468,22 @@ TEST_CASE( "A zero-band raster yields a null band handle (AG-C-3/AG-C-4 precondi
     CHECK( ds->GetRasterCount() == 0 );
     CHECK( ds->GetRasterBand( 1 ) == nullptr );
     GDALClose( ds );
+
+    // A hand-written zero-band VRT is openable as a raster while carrying no
+    // band nodes, so the real tool receives exactly the null GetRasterBand(1)
+    // handle whose guard this regression owns. The result must be typed
+    // failure, never a crash or a success envelope.
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString vrt = dir.filePath( QStringLiteral( "zero_band.vrt" ) );
+    REQUIRE( writeText( vrt,
+        "<VRTDataset rasterXSize=\"4\" rasterYSize=\"4\"></VRTDataset>\n" ) );
+    const auto assessed = callTool( "spatial:assess_result",
+                                    params( { { "target", vrt.toStdString() } } ) );
+    CHECK_FALSE( assessed.success );
+    CHECK( assessed.errorCode == "IO_ERROR" );
+    CHECK( assessed.errorCategory == "io" );
+    CHECK( assessed.error.find( "No band 1" ) != std::string::npos );
 }
 
 // ---------------------------------------------------------------------------

@@ -50,7 +50,7 @@ QgsField QgsEditorWidgetWrapper::field() const
 
 QVariant QgsEditorWidgetWrapper::defaultValue() const
 {
-  mDefaultValue = layer()->dataProvider()->defaultValueClause( mFieldIdx );
+  mDefaultValue = layer()->dataProvider()->defaultValueClause( layer()->fields().fieldOriginIndex( mFieldIdx ) );
 
   return mDefaultValue;
 }

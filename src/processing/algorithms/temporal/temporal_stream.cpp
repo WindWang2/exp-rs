@@ -255,21 +255,22 @@ bool TemporalTileReader::normalizeAndMask( int sceneIndex, int band, int x, int 
   }
   else if ( rad.maskKind == QLatin1String( "landsat_qa_pixel" ) )
   {
-    // Float read -> QA word (non-finite becomes fill bit 0 -> masked) ->
-    // shared QA_PIXEL kernel. QA values fit float's exact integer range.
+    // Float read -> QA word. Non-finite/out-of-range samples become the
+    // FILL bit (bit 0 set) — never zero, which would mean "no QA flags" and
+    // let an unreadable/invalid mask sample pass as clear.
     for ( size_t i = 0; i < pixels; ++i )
     {
       const float v = m_maskFloat[i];
       m_qaU16[i] = std::isfinite( v ) && v >= 0.0f && v < 65536.0f
                        ? static_cast<std::uint16_t>( static_cast<int>( v ) )
-                       : 0;
+                       : static_cast<std::uint16_t>( 1u << 0 );
     }
     QaMask::landsatQaMask( m_qaU16.data(), m_maskBytes.data(), pixels,
                            temporal_mask_defaults::kLandsatFlags );
   }
   else if ( rad.maskKind == QLatin1String( "explicit" ) )
   {
-    // User-designated validity mask band: any non-zero (or non-finite) masks.
+    // User-designated mask band: non-zero (or non-finite) = masked; zero = valid.
     for ( size_t i = 0; i < pixels; ++i )
       m_maskBytes[i] = ( !std::isfinite( m_maskFloat[i] ) || m_maskFloat[i] != 0.0f ) ? 1 : 0;
   }
@@ -378,7 +379,7 @@ bool TemporalTileReader::readSceneBandPixel( int sceneIndex, int band, int x, in
       }
       else if ( rad.maskKind == QLatin1String( "landsat_qa_pixel" ) )
       {
-        std::uint16_t qa = 0; // non-finite -> 0 (fill bit set) -> masked
+        std::uint16_t qa = static_cast<std::uint16_t>( 1u << 0 ); // invalid -> fill bit -> masked
         if ( std::isfinite( maskSample ) && maskSample >= 0.0f && maskSample < 65536.0f )
           qa = static_cast<std::uint16_t>( static_cast<int>( maskSample ) );
         QaMask::landsatQaMask( &qa, &flag, 1, temporal_mask_defaults::kLandsatFlags );

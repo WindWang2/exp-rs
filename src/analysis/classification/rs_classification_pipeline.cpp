@@ -458,6 +458,18 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
       result.errorMessage = ex.errorMessage;
       switch ( ex.error )
       {
+        case RsTrainingDataResult::Error::RasterOpenFailed:
+          result.error = RsClassificationPipelineResult::Error::RasterOpenFailed;
+          break;
+        case RsTrainingDataResult::Error::InvalidBand:
+          result.error = RsClassificationPipelineResult::Error::InvalidBand;
+          break;
+        case RsTrainingDataResult::Error::RasterReadFailed:
+          result.error = RsClassificationPipelineResult::Error::RasterReadFailed;
+          break;
+        case RsTrainingDataResult::Error::InsufficientSamples:
+          result.error = RsClassificationPipelineResult::Error::InsufficientSamples;
+          break;
         case RsTrainingDataResult::Error::VectorOpenFailed:
           result.error = RsClassificationPipelineResult::Error::VectorOpenFailed;
           break;
@@ -641,23 +653,33 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
 
       if ( config.backend->needsLabelRemap() )
       {
-        // K-Means: cluster IDs are remapped to true class IDs.
-        yt.reserve( config.testY.rows );
-        yp.reserve( config.testY.rows );
-        for ( int i = 0; i < config.testY.rows; ++i )
+        if ( kmeansRemap.isEmpty() )
         {
-          yt.append( config.testY.at<int>( i, 0 ) );
-          const int rawPred = pred.at<int>( i, 0 );
-          // swarm-review EXP-6: an unmapped cluster falls back to the
-          // configured unclassified sentinel, exactly like the Apply path
-          // below. The old hard-coded 0 fabricated a class-0 prediction
-          // whenever 0 was a real training class, inflating OA/kappa with
-          // samples the model never actually classified.
-          const int mappedPred = kmeansRemap.isEmpty()
-                                   ? rawPred
-                                   : kmeansRemap.value( rawPred,
-                                                        config.ignoreOptions.unclassifiedValue );
-          yp.append( mappedPred );
+          // No cluster->class mapping exists (predict-only without a
+          // sidecar clusterRemap, or the Hungarian assignment never ran):
+          // the raw 1..K cluster ids are arbitrary labels, so scoring them
+          // against true class ids would report a meaningless accuracy.
+          // Leave yt empty so no fabricated metrics are published.
+          qWarning() << "Accuracy assessment skipped: no cluster-to-class remap available";
+        }
+        else
+        {
+          // K-Means: cluster IDs are remapped to true class IDs.
+          yt.reserve( config.testY.rows );
+          yp.reserve( config.testY.rows );
+          for ( int i = 0; i < config.testY.rows; ++i )
+          {
+            yt.append( config.testY.at<int>( i, 0 ) );
+            const int rawPred = pred.at<int>( i, 0 );
+            // swarm-review EXP-6: an unmapped cluster falls back to the
+            // configured unclassified sentinel, exactly like the Apply path
+            // below. The old hard-coded 0 fabricated a class-0 prediction
+            // whenever 0 was a real training class, inflating OA/kappa with
+            // samples the model never actually classified.
+            const int mappedPred = kmeansRemap.value( rawPred,
+                                                      config.ignoreOptions.unclassifiedValue );
+            yp.append( mappedPred );
+          }
         }
       }
       else

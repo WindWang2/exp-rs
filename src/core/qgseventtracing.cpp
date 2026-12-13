@@ -15,6 +15,8 @@
 
 #include "qgseventtracing.h"
 
+#include <atomic>
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QString>
@@ -34,8 +36,9 @@ struct TraceItem
     QString id;
 };
 
-//! Whether we are tracing right now
-static bool sIsTracing = false;
+//! Whether we are tracing right now — read and written from arbitrary
+//! threads, so it must be atomic (addEvent() is documented thread-safe)
+static std::atomic<bool> sIsTracing = false;
 //! High-precision timer to measure the elapsed time
 Q_GLOBAL_STATIC( QElapsedTimer, sTracingTimer )
 //! Buffer of captured events in the current tracing session
@@ -65,7 +68,7 @@ bool QgsEventTracing::stopTracing()
 
   sIsTracing = false;
   sTracingTimer()->invalidate();
-  return false;
+  return true;
 }
 
 bool QgsEventTracing::isTracingEnabled()

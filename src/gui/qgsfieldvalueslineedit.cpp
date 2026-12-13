@@ -136,7 +136,14 @@ void QgsFieldValuesLineEdit::gathererThreadFinished()
 void QgsFieldValuesLineEdit::updateCompleter( const QStringList &values )
 {
   mUpdateRequested = false;
-  completer()->setModel( new QStringListModel( values ) );
+  if ( QStringListModel *model = qobject_cast<QStringListModel *>( completer()->model() ) )
+  {
+    model->setStringList( values );
+  }
+  else
+  {
+    completer()->setModel( new QStringListModel( values, completer() ) );
+  }
   completer()->complete();
 }
 

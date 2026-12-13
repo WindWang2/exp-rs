@@ -68,7 +68,8 @@ class WorkbenchEnumProvider : public QObject, public SchemaEnumProvider
                                 const Json::Value &currentValues ) override;
 
   private:
-    static QVector<Choice> capChoices( QVector<Choice> choices, const QString &sourceId );
+    static QVector<Choice> capChoices( QVector<Choice> choices, const QString &sourceId,
+                                       bool sourceHasMore = false );
 
     QStringList m_rasterIds;
     QStringList m_rasterNames;

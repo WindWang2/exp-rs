@@ -363,7 +363,6 @@ void QgsBlockingNetworkRequest::replyFinished()
         QgsDebugMsgLevel( u"Request redirected."_s, 2 );
 
         const QUrl &toUrl = redirect.toUrl();
-        mReply->request();
         if ( toUrl == mReply->url() )
         {
           mErrorMessage = tr( "Redirect loop detected: %1" ).arg( toUrl.toString() );

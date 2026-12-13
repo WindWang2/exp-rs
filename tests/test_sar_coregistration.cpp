@@ -196,17 +196,24 @@ TEST_CASE( "Unconfident patches degrade to the global model instead of "
     REQUIRE( unconfident >= 4 ); // the 2×2 center lattice covers the flat square
     REQUIRE( field.confidentPatches > 0 );
 
-    // Offset at the flat square falls back to the global (0, −1).
+    // Offset at the flat square falls back to the global content shift.
+    // slave(y)=master(y−1) in this fixture, so the NCC displacement is
+    // dy=+1 (the warp samples the slave at y+dy to reconstruct the master).
     double dx = 0.0;
     double dy = 0.0;
     offsetAtPixel( field, 128.0, 128.0, &dx, &dy );
     REQUIRE( dx == Approx( field.global.dx ).margin( 1e-12 ) );
     REQUIRE( dy == Approx( field.global.dy ).margin( 1e-12 ) );
+    REQUIRE( dx == Approx( 0.0 ).margin( 0.25 ) );
+    REQUIRE( dy == Approx( 1.0 ).margin( 0.25 ) );
 
     std::vector<std::complex<float>> warped( static_cast<size_t>( kW ) * kH );
     warpComplexByOffsetField( slave.data(), kW, kH, field, warped.data() );
-    const std::complex<float> w = warped[static_cast<size_t>( 128 ) * kW + 128];
-    REQUIRE( w.real() == Approx( master[static_cast<size_t>( 128 ) * kW + 128].real() )
+    // Sample outside the constant square (but inside the same lattice cell
+    // whose upper-left nodes cover it): a constant-master comparison at the
+    // square center would pass even for a wrong global shift.
+    const std::complex<float> w = warped[static_cast<size_t>( 164 ) * kW + 164];
+    REQUIRE( w.real() == Approx( master[static_cast<size_t>( 164 ) * kW + 164].real() )
                  .margin( 0.35 ) );
 }
 

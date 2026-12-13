@@ -206,7 +206,7 @@ bool QgsGmlSchema::xsdFeatureClass( const QDomElement &element, const QString &t
       else
       {
         // TODO: get type from referenced element
-        QgsDebugError( u"field %1.%2 is referencing %3 - not supported"_s.arg( typeName, fieldName ) );
+        QgsDebugError( u"field %1.%2 is referencing %3 - not supported"_s.arg( typeName, fieldName, ref ) );
       }
       continue;
     }

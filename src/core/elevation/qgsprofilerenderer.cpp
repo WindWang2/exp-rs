@@ -81,7 +81,7 @@ void QgsProfilePlotRenderer::startGeneration()
     mJobs.emplace_back( std::move( job ) );
   }
 
-  connect( &mFutureWatcher, &QFutureWatcher<void>::finished, this, &QgsProfilePlotRenderer::onGeneratingFinished );
+  connect( &mFutureWatcher, &QFutureWatcher<void>::finished, this, &QgsProfilePlotRenderer::onGeneratingFinished, Qt::UniqueConnection );
 
   mFuture = QtConcurrent::map( mJobs, generateProfileStatic );
   mFutureWatcher.setFuture( mFuture );
@@ -245,6 +245,7 @@ bool QgsProfilePlotRenderer::replaceSourceInternal( QgsAbstractProfileSource *so
     {
       job->mutex.lock();
       res = true;
+      QgsAbstractProfileGenerator *oldGenerator = job->generator;
       if ( clearPreviousResults || job->generator->type() != generator->type() )
       {
         job->results.reset();
@@ -257,14 +258,16 @@ bool QgsProfilePlotRenderer::replaceSourceInternal( QgsAbstractProfileSource *so
       job->generator = generator.get();
       job->mutex.unlock();
 
-      for ( auto it = mGenerators.begin(); it != mGenerators.end(); )
+      for ( auto it = mGenerators.begin(); it != mGenerators.end(); ++it )
       {
-        if ( ( *it )->sourceId() == sourceId )
-          it = mGenerators.erase( it );
-        else
-          it++;
+        if ( it->get() == oldGenerator )
+        {
+          mGenerators.erase( it );
+          break;
+        }
       }
       mGenerators.emplace_back( std::move( generator ) );
+      break;
     }
   }
   return res;
@@ -277,7 +280,7 @@ void QgsProfilePlotRenderer::regenerateInvalidatedResults()
 
   mStatus = Generating;
 
-  connect( &mFutureWatcher, &QFutureWatcher<void>::finished, this, &QgsProfilePlotRenderer::onGeneratingFinished );
+  connect( &mFutureWatcher, &QFutureWatcher<void>::finished, this, &QgsProfilePlotRenderer::onGeneratingFinished, Qt::UniqueConnection );
 
   mFuture = QtConcurrent::map( mJobs, generateProfileStatic );
   mFutureWatcher.setFuture( mFuture );
@@ -323,9 +326,14 @@ QImage QgsProfilePlotRenderer::renderToImage( int width, int height, double dist
 
 QTransform QgsProfilePlotRenderer::computeRenderTransform( double width, double height, double distanceMin, double distanceMax, double zMin, double zMax )
 {
+  const double distanceSpan = distanceMax - distanceMin;
+  const double zSpan = zMax - zMin;
+  if ( qgsDoubleNear( distanceSpan, 0.0 ) || qgsDoubleNear( zSpan, 0.0 ) )
+    return QTransform();
+
   QTransform transform;
   transform.translate( 0, height );
-  transform.scale( width / ( distanceMax - distanceMin ), -height / ( zMax - zMin ) );
+  transform.scale( width / distanceSpan, -height / zSpan );
   transform.translate( -distanceMin, -zMin );
 
   return transform;

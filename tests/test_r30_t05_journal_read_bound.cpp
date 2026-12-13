@@ -70,18 +70,18 @@ TEST_CASE( "journal load accepts a document at the byte cap", "[agent_loop][r30t
 {
     const std::string dir = uniqueTempDir( "cap" );
     const std::string sessionId = "sess-cap";
-    // A journal whose payload is exactly one filler byte long round-trips:
-    // the legal shape stays loadable after the bounded-read change.
-    SessionJournal journal( sessionId );
-    Json::Value payload;
-    payload["filler"] = "f";
-    REQUIRE( journal.append( "stage_enter", stages::kPlanRequest, payload, 1 ) );
-    REQUIRE( journal.save( dir, nullptr ) );
+    // Exercise the legal side of the exact 64 MiB boundary, not merely a
+    // small document: an off-by-one in a >= comparison must go red here.
+    const fs::path path = fs::path( dir ) / "sess-cap.json";
+    writeFile( path, journalDocumentOfBytes( sessionId, SessionJournal::kJournalWriteCapBytes ) );
+    REQUIRE( fs::file_size( path ) == SessionJournal::kJournalWriteCapBytes );
     std::string error;
     const auto loaded = SessionJournal::load( dir, sessionId, &error );
     REQUIRE( loaded.has_value() );
     REQUIRE( error.empty() );
     REQUIRE( loaded->entries().size() == 1 );
+    REQUIRE( loaded->entries()[0].payload["filler"].asString().size()
+             > SessionJournal::kJournalWriteCapBytes - 512u );
 }
 
 TEST_CASE( "journal load refuses a document beyond the byte cap with a typed error",

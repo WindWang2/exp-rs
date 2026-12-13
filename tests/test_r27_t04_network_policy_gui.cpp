@@ -12,6 +12,7 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QScopeGuard>
 #include <QtTest>
 
 #include <cpl_vsi.h>
@@ -43,6 +44,9 @@ TEST_CASE( "Engaged policy refuses raw /vsicurl/ loopback opens (#1765)",
 
   // Exactly what src/app/main.cpp runs at startup now.
   sicnu::geo::network_policy::engageProcessPrivateNetworkBlocking();
+  const auto policyCleanup = qScopeGuard( [] {
+    sicnu::geo::network_policy::disengageProcessPrivateNetworkBlocking();
+  } );
   REQUIRE( sicnu::geo::network_policy::processPrivateNetworkBlockingEngaged() );
 
   // A loopback host is refused by the host check before any connect —

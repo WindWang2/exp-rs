@@ -404,7 +404,7 @@ QModelIndex QgsRuntimeProfiler::parent( const QModelIndex &child ) const
 
 QVariant QgsRuntimeProfiler::data( const QModelIndex &index, int role ) const
 {
-  if ( !index.isValid() || index.column() > 2 )
+  if ( !index.isValid() || index.column() >= columnCount( index.parent() ) )
     return QVariant();
 
   QgsRuntimeProfilerNode *node = index2node( index );

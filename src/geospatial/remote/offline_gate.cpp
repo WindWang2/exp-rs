@@ -588,6 +588,8 @@ bool isPrivateHost( const std::string &hostOrUrl )
     unsigned char v6[16] = {};
     if ( parseIpv6( host, v6 ) )
         return isPrivateIpv6( v6 );
+    if ( lowered.find( ':' ) != std::string::npos )
+        return true;
 
     // Unparsed hostname: resolve so a name that only exists as a private
     // address is blocked (DEF-GEO-01). Resolution failure fails CLOSED —

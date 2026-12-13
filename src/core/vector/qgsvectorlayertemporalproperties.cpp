@@ -57,7 +57,7 @@ bool QgsVectorLayerTemporalProperties::isVisibleInTemporalRange( const QgsDateTi
 QgsDateTimeRange QgsVectorLayerTemporalProperties::calculateTemporalExtent( QgsMapLayer *layer ) const
 {
   QgsVectorLayer *vectorLayer = qobject_cast<QgsVectorLayer *>( layer );
-  if ( !layer )
+  if ( !vectorLayer )
     return QgsDateTimeRange();
 
   switch ( mMode )

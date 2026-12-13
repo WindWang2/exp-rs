@@ -134,7 +134,19 @@ int runExportHelpDocs( const QString &dirPath )
             std::cerr << "Cannot write: " << page.first << std::endl;
             return 1;
         }
-        out.write( page.second.toUtf8() );
+        // A short write (full disk, quota) used to exit 0 with a truncated
+        // reference page on disk — the export must fail loudly.
+        const QByteArray payload = page.second.toUtf8();
+        if ( out.write( payload ) != payload.size() ) {
+            std::cerr << "Short write: " << page.first << std::endl;
+            return 1;
+        }
+        out.close();
+        if ( out.error() != QFileDevice::NoError ) {
+            std::cerr << "Write failed: " << page.first << " — "
+                      << out.errorString().toStdString() << std::endl;
+            return 1;
+        }
         std::cout << "wrote " << page.first << std::endl;
     }
     return 0;

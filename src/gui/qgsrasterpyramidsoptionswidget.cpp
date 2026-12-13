@@ -90,7 +90,6 @@ void QgsRasterPyramidsOptionsWidget::updateUi()
   {
     QList<int> overviewList;
     overviewList << 2 << 4 << 8 << 16 << 32 << 64;
-    mOverviewCheckBoxes.clear();
     const auto constOverviewList = overviewList;
     for ( const int i : constOverviewList )
     {
