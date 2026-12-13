@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
 #include <json/writer.h>
 
@@ -18,6 +19,55 @@ Json::Value stringArray( std::initializer_list<const char *> values )
   for ( const char *v : values )
     arr.append( v );
   return arr;
+}
+
+// #2303: the raster-inspect producer carries GDAL metadata verbatim, so a
+// per-band wavelength arrives as a string in its declared unit. The adapter
+// is the semantic boundary where that string becomes typed numeric evidence.
+// Strict full-string parse: trailing junk or empty input is not a number.
+bool parseWavelengthValue( const std::string &text, double &out )
+{
+  const std::string trimmed = [&]()
+  {
+    std::string t = text;
+    const auto first = t.find_first_not_of( " \t" );
+    if ( first == std::string::npos )
+      return std::string();
+    const auto last = t.find_last_not_of( " \t" );
+    return t.substr( first, last - first + 1 );
+  }();
+  if ( trimmed.empty() )
+    return false;
+  char *end = nullptr;
+  out = std::strtod( trimmed.c_str(), &end );
+  return end == trimmed.c_str() + trimmed.size() && std::isfinite( out ) && out > 0.0;
+}
+
+// Unit normalization identical to canonical_metadata.cpp's table: an
+// UNRECOGNIZED unit returns false so the caller leaves the value unset —
+// absence stays absence instead of a guessed magnitude.
+bool wavelengthUnitFactorNmAdapter( const std::string &unitIn, double &factorNm )
+{
+  factorNm = 1.0;
+  std::string unit = unitIn;
+  std::transform( unit.begin(), unit.end(), unit.begin(),
+                  []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
+  const auto isMicron = []( const std::string &u )
+  { return u == "µm" || u == "μm" || u == "um" || u == "micron" || u == "microns"
+           || u == "micrometer" || u == "micrometers"; };
+  if ( unit.empty() || unit == "nm" || unit == "nanometer" || unit == "nanometers" )
+    factorNm = 1.0;
+  else if ( isMicron( unit ) )
+    factorNm = 1000.0;
+  else if ( unit == "mm" || unit == "millimeter" || unit == "millimeters" )
+    factorNm = 1e6;
+  else if ( unit == "cm" || unit == "centimeter" || unit == "centimeters" )
+    factorNm = 1e7;
+  else if ( unit == "m" || unit == "meter" || unit == "meters" )
+    factorNm = 1e9;
+  else
+    return false;
+  return true;
 }
 
 } // namespace
@@ -135,6 +185,63 @@ Json::Value datasetUnderstandingFromRasterInspect( const Json::Value &rasterInsp
   }
   body["band_roles"] = bandRoles;
   body["band_count"] = static_cast<Json::Int>( bandRoles.size() );
+
+  // #2303: per-band wavelength evidence. The producer writes GDAL metadata
+  // verbatim (strings); every downstream reader (band_facts, the c6/c7
+  // wavelength windows, band-scope probes) only accepts numerics, so the
+  // string form never reached them and role-less spectral data was falsely
+  // reported as kBandRoleUnresolved. Normalize once here — values in nm,
+  // units pinned to "nm" so the readers' own unit conversion is a no-op —
+  // and mirror the typed wavelengths_nm slot declared in workflow_ir.
+  if ( rasterInspect.isMember( "bands" ) && rasterInspect["bands"].isArray() )
+  {
+    Json::Value bands( Json::arrayValue );
+    Json::Value wavelengthsNm( Json::arrayValue );
+    for ( const auto &band : rasterInspect["bands"] )
+    {
+      if ( !band.isObject() )
+        continue;
+      Json::Value entry( Json::objectValue );
+      entry["index"] = band.get( "index", static_cast<int>( bands.size() ) );
+      const Json::Value role = band.get( "role", Json::Value() );
+      if ( role.isString() && !role.asString().empty() )
+        entry["role"] = role;
+      const Json::Value wavelength = band.get( "wavelength", Json::Value() );
+      double value = 0.0;
+      double factorNm = 1.0;
+      bool parseable = false;
+      if ( wavelength.isNumeric() )
+      {
+        value = wavelength.asDouble();
+        parseable = std::isfinite( value ) && value > 0.0;
+      }
+      else if ( wavelength.isString() )
+      {
+        parseable = parseWavelengthValue( wavelength.asString(), value );
+      }
+      if ( parseable )
+      {
+        const Json::Value units = band.get( "wavelengthUnits", Json::Value() );
+        const bool unitKnown =
+          !units.isString() || wavelengthUnitFactorNmAdapter( units.asString(), factorNm );
+        if ( unitKnown )
+        {
+          const double nm = value * factorNm;
+          entry["wavelength"] = nm;
+          entry["wavelengthUnits"] = "nm";
+          Json::Value center( Json::objectValue );
+          center["band"] = entry["index"];
+          center["center"] = nm;
+          wavelengthsNm.append( center );
+        }
+      }
+      bands.append( entry );
+    }
+    if ( !bands.empty() )
+      body["bands"] = bands;
+    if ( !wavelengthsNm.empty() )
+      body["wavelengths_nm"] = wavelengthsNm;
+  }
 
   // Harness 8.0 typed context 2.0: each product fact gets its own typed slot.
   // The 7.0 builder folded all SICNU_* keys into "radiometric_state" — the

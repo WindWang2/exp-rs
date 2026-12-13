@@ -203,6 +203,13 @@ TeachingAdminDock::~TeachingAdminDock()
                 m_batchThread.join();
         }
     }
+    // The verify/drift ops have no cooperative cancel, so a destruction
+    // mid-op joins them here — worst case bounded by their subprocess
+    // timeout, never a detached thread touching a dead `this` (#2289).
+    if ( m_verifyThread.joinable() )
+        m_verifyThread.join();
+    if ( m_driftThread.joinable() )
+        m_driftThread.join();
     std::lock_guard<std::mutex> lock( m_retiredMutex );
     for ( auto &r : m_retiredThreads )
     {
@@ -305,6 +312,7 @@ TeachingAdminDock::TeachingAdminDock( QWidget *parent )
         driftBtn->setToolTip( tr( "Reuses the pack foundry contract: exit 0 = in sync, DRIFT lines are listed." ) );
         connect( driftBtn, &QPushButton::clicked, this, &TeachingAdminDock::onCheckPackDrift );
         lay->addWidget( driftBtn );
+        m_driftButton = driftBtn;
         lay->addStretch( 1 );
         m_tabs->addTab( page, tr( "Data Packs" ) );
     }
@@ -333,6 +341,7 @@ TeachingAdminDock::TeachingAdminDock( QWidget *parent )
         auto *btn = new QPushButton( tr( "Verify Bundle Manifest" ) );
         connect( btn, &QPushButton::clicked, this, &TeachingAdminDock::onVerifyBundle );
         lay->addWidget( btn );
+        m_verifyButton = btn;
         lay->addWidget( new QLabel(
             tr( "Build uses scripts/build_offline_bundle.sh via structured adapter (not reimplemented)." ) ) );
         lay->addStretch( 1 );
@@ -525,9 +534,70 @@ void TeachingAdminDock::onInventoryPacks()
 
 void TeachingAdminDock::onCheckPackDrift()
 {
-    const auto check = sicnu::teaching_admin::checkLabPackDrift( repoRoot() );
-    appendLog( tr( "foundry drift: %1" ).arg( check.summary ) );
-    appendLog( QString::fromUtf8( QJsonDocument( check.toJson() ).toJson( QJsonDocument::Compact ) ) );
+    // #2289: checkLabPackDrift spawns a python subprocess and waits up to
+    // 120 s for it — on the GUI thread that froze the whole window. Same
+    // worker shape as onRunBatch: disable the affordance, do the blocking
+    // work off-thread behind an exception barrier, post the outcome back.
+    if ( m_driftThread.joinable() )
+    {
+        appendLog( tr( "pack drift check already running" ) );
+        return;
+    }
+    if ( m_driftButton )
+        m_driftButton->setEnabled( false );
+    const QString root = repoRoot();
+    try
+    {
+        m_driftThread = std::thread( [this, root]() {
+            // Exception barrier: a throw leaving a std::thread function is
+            // std::terminate — the GUI must survive a failed check.
+            try
+            {
+                const auto check = sicnu::teaching_admin::checkLabPackDrift( root );
+                QMetaObject::invokeMethod(
+                  this, [this, check]() { finishDriftOnUiThread( check.toJson() ); },
+                  Qt::QueuedConnection );
+            }
+            catch ( const std::exception &e )
+            {
+                const QString why = QString::fromUtf8( e.what() );
+                QMetaObject::invokeMethod(
+                  this, [this, why]() { failDriftOnUiThread( why ); }, Qt::QueuedConnection );
+            }
+            catch ( ... )
+            {
+                QMetaObject::invokeMethod(
+                  this, [this]() { failDriftOnUiThread( QStringLiteral( "unknown error" ) ); },
+                  Qt::QueuedConnection );
+            }
+        } );
+    }
+    catch ( ... )
+    {
+        // Spawn barrier: a throwing std::thread constructor (resource
+        // exhaustion) must re-arm the button — no worker exists to post the
+        // completion that would re-enable it.
+        if ( m_driftButton )
+            m_driftButton->setEnabled( true );
+        appendLog( tr( "pack drift check failed to start (thread spawn failed)" ) );
+    }
+}
+
+void TeachingAdminDock::finishDriftOnUiThread( const QJsonObject &result )
+{
+    retireThreadOnUiThread( m_driftThread );
+    if ( m_driftButton )
+        m_driftButton->setEnabled( true );
+    appendLog( tr( "foundry drift: %1" ).arg( result.value( QStringLiteral( "summary" ) ).toString() ) );
+    appendLog( QString::fromUtf8( QJsonDocument( result ).toJson( QJsonDocument::Compact ) ) );
+}
+
+void TeachingAdminDock::failDriftOnUiThread( const QString &why )
+{
+    retireThreadOnUiThread( m_driftThread );
+    if ( m_driftButton )
+        m_driftButton->setEnabled( true );
+    appendLog( tr( "pack drift check failed: %1" ).arg( why ) );
 }
 
 void TeachingAdminDock::onRunPreflight()
@@ -566,8 +636,95 @@ void TeachingAdminDock::onRunPreflight()
 
 void TeachingAdminDock::onVerifyBundle()
 {
-    const auto r = sicnu::teaching_admin::verifyOfflineBundle( repoRoot(), m_bundleDirEdit->text() );
-    appendLog( QString::fromUtf8( QJsonDocument( r.toJson() ).toJson( QJsonDocument::Compact ) ) );
+    // #2289: same GUI-thread freeze as the drift check — verifyOfflineBundle
+    // additionally probes python interpreter candidates in its default
+    // argument (worst case ~52 s on Windows before the script even starts).
+    if ( m_verifyThread.joinable() )
+    {
+        appendLog( tr( "verify already running" ) );
+        return;
+    }
+    if ( m_verifyButton )
+        m_verifyButton->setEnabled( false );
+    // Widget reads stay on the GUI thread; only the blocking call moves.
+    const QString root = repoRoot();
+    const QString bundleDir = m_bundleDirEdit->text();
+    try
+    {
+        m_verifyThread = std::thread( [this, root, bundleDir]() {
+            try
+            {
+                const auto r = sicnu::teaching_admin::verifyOfflineBundle( root, bundleDir );
+                QMetaObject::invokeMethod(
+                  this, [this, r]() { finishVerifyOnUiThread( r.toJson() ); },
+                  Qt::QueuedConnection );
+            }
+            catch ( const std::exception &e )
+            {
+                const QString why = QString::fromUtf8( e.what() );
+                QMetaObject::invokeMethod(
+                  this, [this, why]() { failVerifyOnUiThread( why ); }, Qt::QueuedConnection );
+            }
+            catch ( ... )
+            {
+                QMetaObject::invokeMethod(
+                  this, [this]() { failVerifyOnUiThread( QStringLiteral( "unknown error" ) ); },
+                  Qt::QueuedConnection );
+            }
+        } );
+    }
+    catch ( ... )
+    {
+        if ( m_verifyButton )
+            m_verifyButton->setEnabled( true );
+        appendLog( tr( "verify failed to start (thread spawn failed)" ) );
+    }
+}
+
+void TeachingAdminDock::finishVerifyOnUiThread( const QJsonObject &result )
+{
+    retireThreadOnUiThread( m_verifyThread );
+    if ( m_verifyButton )
+        m_verifyButton->setEnabled( true );
+    appendLog( QString::fromUtf8( QJsonDocument( result ).toJson( QJsonDocument::Compact ) ) );
+}
+
+void TeachingAdminDock::failVerifyOnUiThread( const QString &why )
+{
+    retireThreadOnUiThread( m_verifyThread );
+    if ( m_verifyButton )
+        m_verifyButton->setEnabled( true );
+    appendLog( tr( "verify failed: %1" ).arg( why ) );
+}
+
+void TeachingAdminDock::retireThreadOnUiThread( std::thread &slot )
+{
+    if ( !slot.joinable() )
+        return;
+    std::lock_guard<std::mutex> lock( m_retiredMutex );
+    pruneRetiredThreadsLocked();
+    auto done = std::make_shared<std::atomic<bool>>( false );
+    auto worker = std::make_shared<std::thread>( std::move( slot ) );
+    try
+    {
+        // The worker object must never be owned directly by a lambda whose
+        // destruction can follow a failed std::thread construction: that
+        // would destroy a joinable thread and terminate the process.
+        std::thread reaper( [worker, done]() {
+            if ( worker->joinable() )
+                worker->join();
+            done->store( true, std::memory_order_release );
+        } );
+        m_retiredThreads.push_back( { std::move( reaper ), done } );
+    }
+    catch ( ... )
+    {
+        // The worker is already at its completion callback; joining it here
+        // is bounded and safer than risking terminate in the reaper path.
+        if ( worker->joinable() )
+            worker->join();
+        done->store( true, std::memory_order_release );
+    }
 }
 
 void TeachingAdminDock::onRunBatch()

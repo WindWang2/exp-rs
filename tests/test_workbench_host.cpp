@@ -114,6 +114,36 @@ TEST_CASE( "WorkbenchHost: activation switches, deactivates and signals", "[work
   REQUIRE( host.activeWorkbenchId() == "classify" );
 }
 
+TEST_CASE( "WorkbenchHost: same-id re-activation re-invokes the idempotent opener (#2304)",
+           "[workbench][contract]" )
+{
+  // #2304: an external session window closed via its own [X] is only hidden
+  // (WA_DeleteOnClose=false) and the close never reaches the host, so the
+  // id == m_activeId fast path must not silently dead-end the command.
+  // Every bench opener is an idempotent show/raise, so re-invoking it is
+  // exactly the reopen path. No deactivate and no re-emission though: the
+  // active bench did not change.
+  ensureApp();
+  sicnu::app::WorkbenchHost host;
+  int activations = 0;
+  FakeBench bench( "classify", &activations );
+  REQUIRE( host.registerWorkbench( &bench ) );
+
+  int emissions = 0;
+  QObject::connect( &host, &sicnu::app::WorkbenchHost::activeWorkbenchChanged,
+                    [&]( const QString &, const QString & ) { ++emissions; } );
+
+  REQUIRE( host.activate( "classify" ) );
+  REQUIRE( activations == 1 );
+  REQUIRE( emissions == 1 );
+
+  REQUIRE( host.activate( "classify" ) ); // same id — user re-clicks the command
+  REQUIRE( activations == 2 );            // opener re-invoked: hidden window re-shows
+  REQUIRE( emissions == 1 );              // no spurious change emission
+  REQUIRE( bench.isActive() );
+  REQUIRE( host.activeWorkbenchId() == "classify" );
+}
+
 TEST_CASE( "WorkbenchHost: dirty query and close semantics", "[workbench][contract]" )
 {
   ensureApp();

@@ -8,6 +8,7 @@
 #include <json/json.h>
 
 #include "agent/cartography/cartography_tools.h"
+#include "agent/cartography/composition.h"
 #include "agent/cartography/design_tokens.h"
 #include "agent/mapspec/mapspec.h"
 #include "agent/spatial_tools/spatial_tool.h"
@@ -602,4 +603,69 @@ TEST_CASE( "repair tool clamps max_iterations (1..10)", "[cartography][quality][
   REQUIRE( highResult.success );
   INFO( "a non-converging repair must stop at the clamped ceiling of 10" );
   CHECK( highResult.output["iterations"].asInt() <= 10 );
+}
+
+// ── #2302: mistyped mapspec input must meet validation, not the solver ─────
+
+TEST_CASE( "Preflight diagnoses a string width_mm instead of failing generically (#2302)",
+           "[cartography][quality][mistype]" )
+{
+  // LLMs frequently emit numbers as strings. The preflight contract is to
+  // turn a broken spec into a structured MAPSPEC_INVALID report — never a
+  // thrown exception or a generic dispatch error.
+  Json::Value spec = fullSpec( "mistype-page" );
+  spec["page"]["width_mm"] = "297"; // string, not number
+
+  Json::Value report;
+  REQUIRE_NOTHROW( report = preflightMapSpec( spec ) );
+  CHECK( hasCode( report, "MAPSPEC_INVALID" ) );
+}
+
+TEST_CASE( "Composition solver tolerates a numeric constraint edge (#2302)",
+           "[cartography][quality][mistype]" )
+{
+  Json::Value spec = fullSpec( "mistype-constraint-edge" );
+  Json::Value constraint( Json::objectValue );
+  constraint["kind"] = "align";
+  constraint["edge"] = 5; // numeric, not string
+  Json::Value items( Json::arrayValue );
+  items.append( "title-1" );
+  items.append( "legend-1" );
+  constraint["items"] = items;
+  spec["constraints"].append( constraint );
+
+  REQUIRE_NOTHROW( resolveCompositionPass( spec ) );
+}
+
+TEST_CASE( "Composition solver tolerates a numeric anchor edge (#2302)",
+           "[cartography][quality][mistype]" )
+{
+  Json::Value spec = fullSpec( "mistype-anchor-edge" );
+  Json::Value anchored( Json::objectValue );
+  anchored["id"] = "anchored-note";
+  anchored["text"] = "anchored";
+  anchored["anchor"]["edge"] = 5; // numeric, not string
+  anchored["anchor"]["margin_mm"] = 4.0;
+  spec["annotations"].append( anchored );
+
+  REQUIRE_NOTHROW( resolveCompositionPass( spec ) );
+}
+
+TEST_CASE( "Preflight validates before solving so mistypes cannot reach the solver (#2302)",
+           "[cartography][quality][mistype]" )
+{
+  // The ordering contract: validation runs first, so a spec with BOTH a
+  // solver-breaking mistype and a validation problem reports the validation
+  // problem instead of throwing inside resolveComposition.
+  Json::Value spec = fullSpec( "mistype-validate-first" );
+  spec["page"]["height_mm"] = "210"; // validation-catchable mistype
+  Json::Value anchored( Json::objectValue );
+  anchored["id"] = "evil-note";
+  anchored["text"] = "x";
+  anchored["anchor"]["edge"] = 42; // would throw inside the solver if reached
+  spec["annotations"].append( anchored );
+
+  Json::Value report;
+  REQUIRE_NOTHROW( report = preflightMapSpec( spec ) );
+  CHECK( hasCode( report, "MAPSPEC_INVALID" ) );
 }

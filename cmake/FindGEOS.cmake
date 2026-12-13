@@ -121,7 +121,8 @@ if(NOT GEOS_FOUND)
           ## remove prefix -L because we need the pure directory for LINK_DIRECTORIES
   
           IF (GEOS_LINK_DIRECTORIES_WITH_PREFIX)
-            STRING(REGEX REPLACE "[-][L]" "" GEOS_LINK_DIRECTORIES ${GEOS_LINK_DIRECTORIES_WITH_PREFIX} )
+            SET(GEOS_LINK_DIRECTORIES ${GEOS_LINK_DIRECTORIES_WITH_PREFIX})
+            LIST(TRANSFORM GEOS_LINK_DIRECTORIES REPLACE "^[-][L]" "")
           ENDIF (GEOS_LINK_DIRECTORIES_WITH_PREFIX)
   
           ### XXX - mloskot: geos-config --libs does not return -lgeos_c, so set it manually
@@ -138,7 +139,8 @@ if(NOT GEOS_FOUND)
           ## remove prefix -l because we need the pure name
   
           IF (GEOS_LIB_NAME_WITH_PREFIX)
-            STRING(REGEX REPLACE "[-][l]" "" GEOS_LIB_NAME ${GEOS_LIB_NAME_WITH_PREFIX} )
+            SET(GEOS_LIB_NAME ${GEOS_LIB_NAME_WITH_PREFIX})
+            LIST(TRANSFORM GEOS_LIB_NAME REPLACE "^[-][l]" "")
           ENDIF (GEOS_LIB_NAME_WITH_PREFIX)
           #MESSAGE("DBG  GEOS_LIB_NAME=${GEOS_LIB_NAME}")
   

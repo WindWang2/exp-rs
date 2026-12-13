@@ -282,10 +282,12 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
   // pages[].furniture chart clone cannot evade MAP_CHART_OVER_MAP by living
   // only in the compile working copy.
   mapspec::expandMasterFurniture( spec );
-  const Json::Value tokens = resolveTokenSet( spec );
-  const CompositionResult solvedResult = resolveComposition(
-    spec, tokenNumber( tokens, "spacing.margin_mm", 12.0 ) );
-
+  // #2302: validation gates solving. The solver is defensively typed today,
+  // but it is consumer of last resort — a structurally broken spec must be
+  // diagnosed by validateMapSpec BEFORE any solving runs, both because the
+  // solver mutates its working copy (validation must judge the input, not
+  // the post-solve mutation) and because no future unguarded read may ever
+  // turn an LLM mistype into a throw escaping the tool boundary.
   const auto specProblems = mapspec::validateMapSpec( spec );
   if ( !specProblems.empty() )
   {
@@ -301,6 +303,10 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
     body["checks"] = Json::Value( Json::arrayValue );
     return makeEnvelope( "map_quality_report", body );
   }
+
+  const Json::Value tokens = resolveTokenSet( spec );
+  const CompositionResult solvedResult = resolveComposition(
+    spec, tokenNumber( tokens, "spacing.margin_mm", 12.0 ) );
 
   const double pageW = spec["page"]["width_mm"].asDouble();
   const double pageH = spec["page"]["height_mm"].asDouble();
