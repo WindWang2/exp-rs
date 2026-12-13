@@ -11,6 +11,8 @@
 #include <json/json.h>
 
 #include <cstddef>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -60,6 +62,48 @@ inline bool parseBounded( std::string_view bytes, Json::Value &out, std::string 
   return true;
 }
 
+// Reads at most maxBytes of a file into out. A missing or unreadable file
+// and an oversized file are both typed failures, never exceptions. The cap
+// is what makes parseBounded's byte bound meaningful for on-disk input:
+// without it a multi-gigabyte file is slurped into memory before the parse
+// cap can refuse it.
+inline bool readFileBounded( const std::string &path, std::string &out, std::string *error,
+                             std::size_t maxBytes = 256 * 1024 )
+{
+  std::ifstream input( path, std::ios::binary );
+  if ( !input )
+  {
+    if ( error )
+      *error = "cannot open " + path;
+    return false;
+  }
+  input.seekg( 0, std::ios::end );
+  const std::streamoff size = input.tellg();
+  if ( size < 0 )
+  {
+    if ( error )
+      *error = "cannot stat " + path;
+    return false;
+  }
+  if ( static_cast<std::size_t>( size ) > maxBytes )
+  {
+    if ( error )
+      *error = path + " exceeds the " + std::to_string( maxBytes ) + "-byte bound";
+    return false;
+  }
+  input.seekg( 0, std::ios::beg );
+  std::ostringstream buffer;
+  buffer << input.rdbuf();
+  if ( !input.good() && !input.eof() )
+  {
+    if ( error )
+      *error = "cannot read " + path;
+    return false;
+  }
+  out = buffer.str();
+  return true;
+}
+
 inline bool copyString( const Json::Value &value, std::string &out )
 {
   if ( !value.isString() )
@@ -76,6 +120,57 @@ inline bool copyInt( const Json::Value &value, int &out )
     return false;
   out = value.asInt();
   return true;
+}
+
+inline bool copyBool( const Json::Value &value, bool &out )
+{
+  if ( !value.isBool() )
+    return false;
+  out = value.asBool();
+  return true;
+}
+
+inline bool copyDouble( const Json::Value &value, double &out )
+{
+  if ( !value.isNumeric() )
+    return false;
+  out = value.asDouble();
+  return true;
+}
+
+// Member-level fallback getters: a missing key AND a wrong-typed key both
+// yield the fallback, so `object.get(k, d).asXxx()` — which only covers the
+// missing case and throws on a wrong type — never needs to be written.
+inline std::string stringOr( const Json::Value &object, const char *key, std::string fallback = {} )
+{
+  if ( !object.isObject() || !object.isMember( key ) )
+    return fallback;
+  const Json::Value &member = object[key];
+  return member.isString() ? member.asString() : fallback;
+}
+
+inline int intOr( const Json::Value &object, const char *key, int fallback = 0 )
+{
+  if ( !object.isObject() || !object.isMember( key ) )
+    return fallback;
+  int out = 0;
+  return copyInt( object[key], out ) ? out : fallback;
+}
+
+inline bool boolOr( const Json::Value &object, const char *key, bool fallback = false )
+{
+  if ( !object.isObject() || !object.isMember( key ) )
+    return fallback;
+  bool out = false;
+  return copyBool( object[key], out ) ? out : fallback;
+}
+
+inline double doubleOr( const Json::Value &object, const char *key, double fallback = 0.0 )
+{
+  if ( !object.isObject() || !object.isMember( key ) )
+    return fallback;
+  double out = 0.0;
+  return copyDouble( object[key], out ) ? out : fallback;
 }
 
 } // namespace sicnu::jsonio

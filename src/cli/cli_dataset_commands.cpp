@@ -1,6 +1,7 @@
 // cli_dataset_commands.cpp — dataset/experiment/reproduce CLI groups.
 #include "cli_dataset_commands.h"
 
+#include "agent/harness/jsonio.h"
 #include "cli_commands.h"
 #include "exprs/exit_codes.h"
 
@@ -215,10 +216,12 @@ Json::Value toJsonValue( const QJsonObject &json )
     // Bridge QJson → jsoncpp by re-parsing the serialized text: both sides
     // are plain JSON documents, and the CLI envelope is jsoncpp-native.
     Json::Value parsed;
-    Json::Reader reader;
-    reader.parse( QString::fromUtf8( QJsonDocument( json ).toJson( QJsonDocument::Compact ) )
-                      .toStdString(),
-                  parsed );
+    // The input here is a QJsonDocument round-trip, so the text is always
+    // well-formed — but the deprecated Json::Reader must not survive
+    // anywhere (#2315 acceptance: zero legacy readers in src/).
+    sicnu::jsonio::parseBounded(
+        QString::fromUtf8( QJsonDocument( json ).toJson( QJsonDocument::Compact ) ).toStdString(),
+        parsed, nullptr );
     return parsed;
 }
 
