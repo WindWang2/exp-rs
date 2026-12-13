@@ -52,7 +52,31 @@
         70.0
       ],
       "content": {
-        "title": "剖面"
+        "title": "剖面",
+        "chart": {
+          "kind": "line",
+          "binding": {
+            "mode": "inline",
+            "data": [
+              {
+                "label": "1月",
+                "value": 0.31
+              },
+              {
+                "label": "4月",
+                "value": 0.55
+              },
+              {
+                "label": "7月",
+                "value": 0.78
+              },
+              {
+                "label": "10月",
+                "value": 0.44
+              }
+            ]
+          }
+        }
       }
     },
     {

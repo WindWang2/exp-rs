@@ -1673,13 +1673,23 @@ TEST_CASE( "M6: overlay_on declares intent — dangling refs flagged, declared "
 TEST_CASE( "M8: page-scoped charts keep the finding with a still_reported ledger",
            "[platform9][qa][ledger][still-reported]" )
 {
-  // The chart repair deliberately skips page-scoped items (page-0 page
-  // geometry only): the ledger must say still_reported, never claim applied.
+  // The chart repair deliberately skips items on pages >= 1 (only page-0
+  // geometry is known to the slot search): the ledger must say
+  // still_reported, never claim applied.
   Json::Value spec = makeMapSpec( "m8-ledger-still", Json::Value() );
   spec["map_frames"].append( item( "map-1", 12, 24, 190, 140 ) );
+  // Second declared sheet with its own frame so the overlap finding fires
+  // on page 1 (the rule is sheet-aware: only same-page frames count).
+  Json::Value extraPage( Json::objectValue );
+  extraPage["width_mm"] = 297.0;
+  extraPage["height_mm"] = 210.0;
+  spec["pages"].append( extraPage );
+  Json::Value frame2 = item( "map-2", 12, 24, 190, 140 );
+  frame2["page"] = 1;
+  spec["map_frames"].append( frame2 );
   Json::Value chart( Json::objectValue );
   chart["id"] = "chart-1";
-  chart["page"] = 0; // explicitly declared: the repair skips it on purpose
+  chart["page"] = 1; // second sheet: outside the repair's geometry horizon
   chart["rect_mm"] = [] {
     Json::Value r( Json::arrayValue );
     r.append( 40.0 );
@@ -1707,6 +1717,47 @@ TEST_CASE( "M8: page-scoped charts keep the finding with a still_reported ledger
       stillReported = true;
     }
   REQUIRE( stillReported );
+}
+
+TEST_CASE( "M8b: an explicit page:0 chart IS repaired — same sheet as no page member",
+           "[platform9][qa][ledger][still-reported]" )
+{
+  // Sweep semantics pin: page:0 declared explicitly is geometrically the
+  // same sheet as an absent page member, so the repair must not skip it.
+  // (The pre-sweep membership test stranded these charts inside the map
+  // frame with a still_reported outcome the geometry did not justify.)
+  Json::Value spec = makeMapSpec( "m8-ledger-page0", Json::Value() );
+  spec["map_frames"].append( item( "map-1", 12, 24, 190, 140 ) );
+  Json::Value chart( Json::objectValue );
+  chart["id"] = "chart-1";
+  chart["page"] = 0;
+  chart["rect_mm"] = [] {
+    Json::Value r( Json::arrayValue );
+    r.append( 40.0 );
+    r.append( 60.0 );
+    r.append( 80.0 );
+    r.append( 60.0 );
+    return r;
+  }();
+  Json::Value chartSpec( Json::objectValue );
+  chartSpec["kind"] = "bar";
+  Json::Value binding( Json::objectValue );
+  binding["mode"] = "inline";
+  chartSpec["binding"] = binding;
+  chart["chart"] = chartSpec;
+  spec["charts"].append( chart );
+
+  const Json::Value report = preflightMapSpec( spec );
+  Json::Value ledger;
+  repairMapSpecWithLedger( spec, report, &ledger );
+  bool applied = false;
+  for ( const auto &entry : ledger )
+    if ( entry["code"].asString() == "MAP_CHART_OVER_MAP" )
+    {
+      CHECK( entry["outcome"].asString() == "applied" );
+      applied = true;
+    }
+  REQUIRE( applied );
 }
 
 TEST_CASE( "M9: validation edges — non-string expression, oversized furniture, "
@@ -1809,15 +1860,15 @@ TEST_CASE( "Review: #864 rollback also restores the page field and the "
   REQUIRE( spec["titles"][1]["page_break_applied_by"].asString() == "pb-t" );
 }
 
-TEST_CASE( "Review: the overlay deadlock fallback merges per-element and the "
-           "declared document re-validates",
+TEST_CASE( "Review: the overlay deadlock never auto-declares coverage (#2336)",
            "[platform9][charts][overlay][fallback]" )
 {
-  // Two full-page frames: no free slot can exist, so the repair must fall
-  // back to declaring. map-a is pre-declared (string); map-b overlaps
-  // undeclared. The merged overlay_on must be ["map-a", "map-b"] — flat,
-  // and the repaired document must pass validateMapSpec (a nested array
-  // would be rejected).
+  // Two full-page frames: no free slot can exist. The pre-sweep repair used
+  // to "fall back" to merging the undeclared frame into overlay_on — a
+  // semantic rewrite that laundered a real occlusion into a declared
+  // overlay the author never chose. The sweep removed that fallback on
+  // purpose: declaring coverage is the author's call (the finding text
+  // names the option). This test pins the honesty contract.
   Json::Value spec = makeMapSpec( "review-overlay-merge", Json::Value() );
   Json::Value mapA = item( "map-a", 0, 0, 420, 297 );
   mapA["extent"] = [] {
@@ -1861,12 +1912,28 @@ TEST_CASE( "Review: the overlay deadlock fallback merges per-element and the "
 
   Json::Value ledger;
   repairMapSpecWithLedger( spec, report, &ledger );
+  // The author's original declaration survives untouched — as the declared
+  // string, not rewritten, merged, or re-typed by the repair.
   const Json::Value &overlays = spec["charts"][0]["overlay_on"];
-  REQUIRE( overlays.isArray() );
-  REQUIRE( overlays.size() == 2 );
-  CHECK( overlays[0].asString() == "map-a" );
-  CHECK( overlays[1].asString() == "map-b" );
-  // The declared document re-validates cleanly (no nested-array rejection).
+  REQUIRE( overlays.isString() );
+  CHECK( overlays.asString() == "map-a" );
+  // The map-b occlusion is never laundered into a declaration: it stays
+  // reported, and the ledger cannot claim an applied repair.
+  bool stillReported = false;
+  for ( const auto &entry : ledger )
+    if ( entry["code"].asString() == "MAP_CHART_OVER_MAP" )
+    {
+      CHECK( entry["outcome"].asString() == "still_reported" );
+      stillReported = true;
+    }
+  REQUIRE( stillReported );
+  const Json::Value after = preflightMapSpec( spec );
+  bool stillFlagged = false;
+  for ( const auto &issueEntry : after["issues"] )
+    stillFlagged = stillFlagged || issueEntry["code"].asString() == "MAP_CHART_OVER_MAP";
+  REQUIRE( stillFlagged );
+  // The document itself was never structurally broken — validation is clean
+  // throughout (the occlusion is a quality finding, not a schema problem).
   REQUIRE( validateMapSpec( spec ).empty() );
 }
 
