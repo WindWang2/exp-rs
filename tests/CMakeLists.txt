@@ -4060,6 +4060,18 @@ sicnu_add_test(test_spatial_tools)
 # Type-fuzz gate for every SpatialToolRegistry entry (#2315 acceptance).
 sicnu_add_test(test_tool_type_fuzz)
 
+# #2316 layer-guard regressions need the app shell (the tools live in src/app).
+add_executable(test_maptool_layer_guard test_maptool_layer_guard.cpp)
+target_link_libraries(test_maptool_layer_guard PRIVATE
+  Catch2::Catch2WithMain Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test
+  qgis_core qgis_gui sicnu_ui_language sicnu_geo_rs_shell
+  sicnu_agent sicnu_data sicnu_processing
+  $<LINK_LIBRARY:WHOLE_ARCHIVE,sicnu_agent_loop> Sicnu::agent_ops)
+target_include_directories(test_maptool_layer_guard PRIVATE
+  ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/app ${CMAKE_BINARY_DIR})
+sicnu_link_jsoncpp(test_maptool_layer_guard)
+sicnu_discover_tests(test_maptool_layer_guard RUN_SERIAL TRUE TIMEOUT 120 TEST_PREFIX "layerguard::")
+
 # Startup-loader hostile-document regression (#2315 acceptance).
 sicnu_add_test(test_startup_loaders)
 
