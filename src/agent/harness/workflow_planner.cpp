@@ -64,7 +64,7 @@ bool collectionUnderstandingForRef( const std::string &ref, Json::Value &underst
   const QByteArray bytes = file.read( 256 * 1024 );
   file.close();
   Json::Value doc;
-  // #2270: legacy Json::Reader recurses without a depth bound. A 256 KiB
+  // #2270: legacy jsoncpp reader recurses without a depth bound. A 256 KiB
   // file of only '[' stack-overflows the process.
   const char *data = bytes.constData();
   const std::string_view view( data ? data : "", data ? static_cast<size_t>( bytes.size() ) : 0 );
@@ -127,7 +127,7 @@ std::string pathOfFacts( const Json::Value &facts )
 {
   if ( !facts.isObject() )
     return {};
-  return facts.get( "path", "" ).asString();
+  return sicnu::jsonio::stringOr( facts, "path" );
 }
 
 // asInt64() throws when a numeric value does not fit in int64.
@@ -156,8 +156,12 @@ bool fitsTruncatedInt64( const Json::Value &value, long long &out )
 /// [{step, port, to_port}].
 bool planStepToIrNode( const Json::Value &step, IrNode &node, HarnessError &error )
 {
-  node.id = step.get( "id", "" ).asString();
-  node.operatorId = step.get( "operator_id", step.get( "operatorId", "" ) ).asString();
+  // #2315: plan documents are caller-influenced — wrong-typed fields
+  // degrade to empty and fail typed below instead of throwing LogicError.
+  node.id = sicnu::jsonio::stringOr( step, "id" );
+  node.operatorId = sicnu::jsonio::stringOr( step, "operator_id" );
+  if ( node.operatorId.empty() )
+    node.operatorId = sicnu::jsonio::stringOr( step, "operatorId" );
   if ( node.id.empty() || node.operatorId.empty() )
   {
     error = HarnessError::make( error_codes::kInvalidPlan,
@@ -172,9 +176,9 @@ bool planStepToIrNode( const Json::Value &step, IrNode &node, HarnessError &erro
     for ( const Json::Value &edge : step["inputs"] )
     {
       IrNodeInput parsed;
-      parsed.node = edge.get( "step", "" ).asString();
-      parsed.output = edge.get( "port", "output" ).asString();
-      parsed.as = edge.get( "to_port", "input" ).asString();
+      parsed.node = sicnu::jsonio::stringOr( edge, "step" );
+      parsed.output = sicnu::jsonio::stringOr( edge, "port", "output" );
+      parsed.as = sicnu::jsonio::stringOr( edge, "to_port", "input" );
       if ( parsed.node.empty() )
       {
         error = HarnessError::make( error_codes::kInvalidPlan,
@@ -184,10 +188,10 @@ bool planStepToIrNode( const Json::Value &step, IrNode &node, HarnessError &erro
       node.inputs.push_back( parsed );
     }
   }
-  node.verification = step.get( "verification", "" ).asString();
+  node.verification = sicnu::jsonio::stringOr( step, "verification" );
   if ( step.isMember( "resource_estimate_mb" ) && step["resource_estimate_mb"].isNumeric() )
     fitsTruncatedInt64( step["resource_estimate_mb"], node.resourceEstimateMb );
-  node.semanticOutput = step.get( "role", "" ).asString(); // plan roles project to semantics
+  node.semanticOutput = sicnu::jsonio::stringOr( step, "role" ); // plan roles project to semantics
   node.source = "agent";
   return true;
 }
@@ -204,15 +208,15 @@ bool planToWorkflowIr( const Json::Value &planDoc, WorkflowIr &ir, HarnessError 
   ir.raw = planDoc;
   ir.goal = plan.goal;
   ir.intent = plan.intent;
-  ir.irId = planDoc.get( "plan_id", "" ).asString();
+  ir.irId = sicnu::jsonio::stringOr( planDoc, "plan_id" );
 
   for ( const Json::Value &input : plan.inputs )
   {
     if ( !input.isObject() )
       continue;
     IrInputSlot slot;
-    slot.name = input.get( "name", "" ).asString();
-    slot.reference = input.get( "ref", "" ).asString();
+    slot.name = sicnu::jsonio::stringOr( input, "name" );
+    slot.reference = sicnu::jsonio::stringOr( input, "ref" );
     if ( slot.name.empty() || slot.reference.empty() )
     {
       error = HarnessError::make( error_codes::kInvalidPlan,
@@ -235,10 +239,10 @@ bool planToWorkflowIr( const Json::Value &planDoc, WorkflowIr &ir, HarnessError 
     if ( !output.isObject() )
       continue;
     IrOutputDecl decl;
-    decl.name = output.get( "name", "" ).asString();
-    decl.node = output.get( "from_step", "" ).asString();
-    decl.port = output.get( "port", "output" ).asString();
-    decl.kind = output.get( "kind", "" ).asString();
+    decl.name = sicnu::jsonio::stringOr( output, "name" );
+    decl.node = sicnu::jsonio::stringOr( output, "from_step" );
+    decl.port = sicnu::jsonio::stringOr( output, "port", "output" );
+    decl.kind = sicnu::jsonio::stringOr( output, "kind" );
     if ( decl.name.empty() || decl.node.empty() )
       continue;
     ir.outputs.push_back( std::move( decl ) );
@@ -311,7 +315,7 @@ bool lowerIrToAgentPlan( const WorkflowIr &ir, const Json::Value &resolvedSlotPa
     return false;
   }
 
-  const std::string outputDir = ir.expectations.get( "output_dir", "" ).asString();
+  const std::string outputDir = sicnu::jsonio::stringOr( ir.expectations, "output_dir" );
 
   plan = AgentPlan{};
   plan.planId = ir.irId;
@@ -581,7 +585,8 @@ CompiledWorkflow compileWorkflow( const CompileWorkflowRequest &request, Harness
       {
         if ( !limitation.isString() )
           continue;
-        if ( seen.insert( limitation.asString() ).second && limitations.size() < 8 )
+        if ( limitation.isString() && seen.insert( limitation.asString() ).second &&
+             limitations.size() < 8 )
           limitations.append( limitation.asString() );
       }
     }
@@ -693,7 +698,8 @@ Json::Value ledgerModelContracts()
   {
     if ( !entry.isObject() || !entry.isMember( "model_id" ) )
       continue;
-    map[ entry["model_id"].asString() ] = entry.get( "contract", Json::Value() );
+    if ( entry["model_id"].isString() )
+      map[ entry["model_id"].asString() ] = entry.get( "contract", Json::Value() );
   }
   return map;
 }
@@ -771,10 +777,11 @@ class CompileWorkflowTool final : public SpatialTool
                                            error_codes::kInvalidParameter, "validation" );
       CompileWorkflowRequest request;
       request.irDoc = input.get( "ir", Json::Value() );
-      request.recipeId = input.get( "recipe_id", "" ).asString();
+      // #2315: wrong-typed scalars degrade to absent -> typed refusal below.
+      request.recipeId = sicnu::jsonio::stringOr( input, "recipe_id" );
       request.recipeBindings = input.get( "recipe_bindings", Json::Value( Json::objectValue ) );
       request.inputFacts = input.get( "input_facts", Json::Value( Json::objectValue ) );
-      request.applyRepairs = input.get( "apply_repairs", true ).asBool();
+      request.applyRepairs = sicnu::jsonio::boolOr( input, "apply_repairs", true );
 
       // Fail fast when the caller provided neither IR nor recipe.
       if ( !request.irDoc.isObject() && request.recipeId.empty() )
@@ -811,14 +818,14 @@ class CompileWorkflowTool final : public SpatialTool
         const Json::Value recipes = RecipeCatalog::instance().listRecipes();
         for ( const Json::Value &recipe : recipes )
         {
-          if ( recipe.isObject() && recipe.get( "recipe_id", "" ).asString() == request.recipeId &&
+          if ( recipe.isObject() && sicnu::jsonio::stringOr( recipe, "recipe_id" ) == request.recipeId &&
                recipe.isMember( "slots" ) && recipe["slots"].isArray() )
           {
             for ( const Json::Value &slot : recipe["slots"] )
             {
               const std::string name = slot.isString()
                                            ? slot.asString()
-                                           : slot.get( "name", "" ).asString();
+                                           : sicnu::jsonio::stringOr( slot, "name" );
               if ( name.empty() )
                 continue;
               Json::Value entry( Json::objectValue );

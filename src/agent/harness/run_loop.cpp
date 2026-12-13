@@ -1,6 +1,8 @@
 // src/agent/harness/run_loop.cpp
 #include "run_loop.h"
 
+#include "jsonio.h"
+
 #include "agent_plan.h"
 #include "evidence.h"
 #include "harness_actions.h"
@@ -126,7 +128,7 @@ Json::Value originalIntentFor( const std::string &runId )
 {
   for ( const Json::Value &binding : ContextLedger::instance().planBindings() )
   {
-    if ( binding.isObject() && binding.get( "run_id", "" ).asString() == runId )
+    if ( binding.isObject() && sicnu::jsonio::stringOr( binding, "run_id" ) == runId )
     {
       Json::Value intent( Json::objectValue );
       intent["goal"] = binding.get( "goal", "" ).asString();
@@ -275,7 +277,8 @@ class DiagnoseRunTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string runId = input.get( "run_id", "" ).asString();
+      // #2315: wrong-typed run_id reads as absent -> typed refusal.
+      const std::string runId = sicnu::jsonio::stringOr( input, "run_id" );
       if ( runId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'run_id'",
                                            error_codes::kInvalidParameter, "validation" );

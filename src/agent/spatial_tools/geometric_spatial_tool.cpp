@@ -149,7 +149,25 @@ SpatialToolResult GeometricSpatialTool::execute(const Json::Value& input)
     const QJsonValue converted = toJsonQt(input);
     const QJsonObject params = converted.isObject() ? converted.toObject() : QJsonObject();
     const QJsonObject envelope = tool.execute(params);
-    return SpatialToolResult::ok(toJsonCpp(envelope));
+    Json::Value out = toJsonCpp(envelope);
+    // #2315: the inner tool answers input-validation failures (missing or
+    // wrong-typed action, unknown action) with success=false and NO evidence
+    // payload. Reporting those as SpatialToolResult::ok hid validation
+    // failures behind a success envelope — the typed-refusal contract
+    // violation. Domain refusals (registration status/reason evidence) keep
+    // the deliberate in-data envelope because failure() cannot carry it.
+    const bool envelopeFailed = out.isObject() && out.isMember( "success" ) &&
+                                out["success"].isBool() && !out["success"].asBool();
+    const bool hasEvidence = out.isObject() && out.isMember( "data" ) &&
+                             out["data"].isObject() && !out["data"].empty();
+    if ( envelopeFailed && !hasEvidence )
+    {
+        const std::string message = out.isObject() && out["diagnostic_message"].isString()
+                                        ? out["diagnostic_message"].asString()
+                                        : "geometric registration input validation failed";
+        return SpatialToolResult::failure( message, "INVALID_PARAMETER", "validation" );
+    }
+    return SpatialToolResult::ok(std::move(out));
 }
 
 } // namespace sicnu::agent::spatial_tools

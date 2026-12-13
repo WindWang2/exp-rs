@@ -1,7 +1,7 @@
 #pragma once
 
 // Header-only bounded JSON reader (#2315). Untrusted documents must not go
-// through the legacy Json::Reader or an unpinned CharReaderBuilder: jsoncpp
+// through the legacy jsoncpp reader API or an unpinned CharReaderBuilder: jsoncpp
 // recurses on nesting and throws Json::Exception past stackLimit, which
 // becomes std::terminate on a GUI slot or a startup constructor.
 //

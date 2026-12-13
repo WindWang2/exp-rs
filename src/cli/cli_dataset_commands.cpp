@@ -217,7 +217,7 @@ Json::Value toJsonValue( const QJsonObject &json )
     // are plain JSON documents, and the CLI envelope is jsoncpp-native.
     Json::Value parsed;
     // The input here is a QJsonDocument round-trip, so the text is always
-    // well-formed — but the deprecated Json::Reader must not survive
+    // well-formed — but the deprecated reader API must not survive
     // anywhere (#2315 acceptance: zero legacy readers in src/).
     sicnu::jsonio::parseBounded(
         QString::fromUtf8( QJsonDocument( json ).toJson( QJsonDocument::Compact ) ).toStdString(),

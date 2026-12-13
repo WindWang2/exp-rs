@@ -199,7 +199,11 @@ Json::Value RasterInspectTool::outputSchema() const
 
 SpatialToolResult RasterInspectTool::execute( const Json::Value &input )
 {
-  const std::string path = input.isMember( "path" ) ? input["path"].asString() : std::string();
+  // #2315: isMember does not imply isString — an object/array path used to
+  // throw LogicError out of execute().
+  const std::string path = input.isMember( "path" ) && input["path"].isString()
+                               ? input["path"].asString()
+                               : std::string();
   if ( path.empty() )
     return SpatialToolResult::failure( "Missing required parameter: path" );
 
@@ -213,7 +217,7 @@ SpatialToolResult RasterInspectTool::execute( const Json::Value &input )
   if ( !ds )
     return SpatialToolResult::failure( "GDAL could not open raster: " + path, "gdal_open_failed", "io", false );
 
-  const bool withStats = input.isMember( "stats" ) && input["stats"].asBool();
+  const bool withStats = input.isMember( "stats" ) && input["stats"].isBool() && input["stats"].asBool();
 
   Json::Value out( Json::objectValue );
   out["path"] = path;

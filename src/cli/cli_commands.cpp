@@ -173,7 +173,7 @@ bool jsonBoolOr( const Json::Value &value, const char *key, bool fallback = fals
 namespace {
 
 // Workflow/pipeline documents are user-supplied files: the legacy
-// Json::Reader here recursed without a depth bound (a file of '[' bytes
+// The deprecated reader API recursed without a depth bound (a file of '[' bytes
 // overflowed the stack), and the unbounded slurp read the whole file before
 // any cap could refuse it. 8 MiB matches the harness workflow cap (#2270).
 Json::Value parseJsonFile( const std::string &path, std::string &error )

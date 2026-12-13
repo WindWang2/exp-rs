@@ -1357,7 +1357,7 @@ class ListStylesTool final : public SpatialTool
     }
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string semantics = input.get( "semantics", "" ).asString();
+      const std::string semantics = sicnu::jsonio::stringOr( input, "semantics" );
       Json::Value items( Json::arrayValue );
       for ( const auto &style : StyleRegistry::instance().styles() )
       {
@@ -1696,8 +1696,9 @@ class DiffTemplatesTool final : public SpatialTool
     }
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const QString beforeId = QString::fromStdString( input.get( "before", "" ).asString() );
-      const QString afterId = QString::fromStdString( input.get( "after", "" ).asString() );
+      // #2315: wrong-typed ids read as empty -> typed refusal below.
+      const QString beforeId = QString::fromStdString( sicnu::jsonio::stringOr( input, "before" ) );
+      const QString afterId = QString::fromStdString( sicnu::jsonio::stringOr( input, "after" ) );
       if ( beforeId.isEmpty() || afterId.isEmpty() )
         return SpatialToolResult::failure( "before and after must be non-empty template ids",
                                            "INVALID_PARAMETER", "validation" );

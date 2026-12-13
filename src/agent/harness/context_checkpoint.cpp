@@ -631,7 +631,8 @@ class WorkflowSessionTool final : public SpatialTool
         return SpatialToolResult::ok( std::move( out ) );
       }
 
-      const std::string sessionId = input.get( "session_id", "" ).asString();
+      // #2315: wrong-typed session_id reads as absent -> typed refusal.
+      const std::string sessionId = sicnu::jsonio::stringOr( input, "session_id" );
       if ( sessionId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'session_id'",
                                            error_codes::kInvalidParameter, "validation" );
