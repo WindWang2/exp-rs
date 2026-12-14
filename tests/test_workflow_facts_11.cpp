@@ -322,11 +322,14 @@ TEST_CASE( "resolution: anisotropy, malformed extent, and absent pixel size", "[
 
 TEST_CASE( "quality masks: roles normalize, foreign roles and bad band indices flag", "[facts11][masks]" )
 {
+  // X-AG-06-F03 (#2317): band indices are 1-based (GDAL-native, producer and
+  // all consumers agree). band_count 3 → valid range [1,3]; the last band
+  // must NOT flag — QA layers are conventionally the final band.
   Json::Value doc = parse( R"({
     "band_count": 3,
     "quality_masks": [
-      {"band": 0, "role": "cloud"},
-      {"band": 1, "role": "QA"},
+      {"band": 1, "role": "cloud"},
+      {"band": 3, "role": "QA"},
       {"band": 2, "role": "nir"},
       {"band": 7, "role": "cloud_mask"}
     ]
@@ -335,8 +338,28 @@ TEST_CASE( "quality masks: roles normalize, foreign roles and bad band indices f
   REQUIRE( facts.present );
   REQUIRE( facts.count == 3 );
   REQUIRE( facts.roles == std::vector<std::string>( { "cloud", "qa", "cloud_mask" } ) );
-  REQUIRE( facts.bandOutOfRange ); // band 7 >= band_count 3
+  REQUIRE( facts.bandOutOfRange ); // band 7 > band_count 3
   REQUIRE_FALSE( facts.truncated );
+}
+
+TEST_CASE( "quality masks: last band in range, zero and negative flag (1-based, X-AG-06-F03)",
+           "[facts11][masks]" )
+{
+  // The regression shape: a QA mask on the final band used to flag
+  // band_out_of_range under the 0-based check — exactly the bands preflight
+  // cares about most.
+  const wfacts::QualityMaskFacts lastBand = wfacts::qualityMaskFacts( parse( R"({
+    "band_count": 4,
+    "quality_masks": [ {"band": 4, "role": "cloud"} ]
+  })" ) );
+  REQUIRE( lastBand.present );
+  REQUIRE_FALSE( lastBand.bandOutOfRange );
+
+  const wfacts::QualityMaskFacts zeroBand = wfacts::qualityMaskFacts( parse( R"({
+    "band_count": 4,
+    "quality_masks": [ {"band": 0, "role": "cloud"} ]
+  })" ) );
+  REQUIRE( zeroBand.bandOutOfRange );
 }
 
 TEST_CASE( "quality masks: absent stays absent with unknown status", "[facts11][masks]" )
@@ -354,14 +377,20 @@ TEST_CASE( "mask role vocabulary stays pinned to the understanding producer", "[
   // with its own (producer-side) mask-role list; every role it classifies as
   // a mask must also be recognized by the harness predicate — a one-sided
   // vocabulary would silently strand mask bands outside the fact model.
+  // X-AG-06-F02/F03 (#2317): the vocabulary is now literally ONE function
+  // (contracts::isMaskRole — the old harness-side copy is deleted), so this
+  // pin can never drift again; scene_classification joined the vocabulary
+  // (SCL is mask-derivation evidence, not spectral content). Indices are
+  // 1-based, matching the producer.
   Json::Value inspect;
   inspect["path"] = "fake.tif";
   int index = 0;
   for ( const char *role : { "mask", "qa", "quality", "cloud", "cloud_mask",
-                             "cloud_and_shadow", "cloud_shadow", "snow", "validity" } )
+                             "cloud_and_shadow", "cloud_shadow", "snow", "validity",
+                             "scene_classification" } )
   {
     Json::Value band;
-    band["index"] = index++;
+    band["index"] = ++index;
     band["role"] = role;
     inspect["bands"].append( band );
   }
@@ -371,7 +400,7 @@ TEST_CASE( "mask role vocabulary stays pinned to the understanding producer", "[
   const wfacts::QualityMaskFacts facts = wfacts::qualityMaskFacts( understanding );
   REQUIRE( facts.count == index );
   for ( const std::string &role : facts.roles )
-    REQUIRE( wfacts::isMaskRoleName( role ) );
+    REQUIRE( sicnu::agent::contracts::isMaskRole( role ) );
 }
 
 // ---------------------------------------------------------------------------
@@ -518,6 +547,6 @@ TEST_CASE( "closed vocabularies reject typos", "[facts11][vocab]" )
   REQUIRE( wfacts::model_task::isKnownModelTask( wfacts::model_task::kChangeDetection ) );
   REQUIRE( wfacts::model_task::isKnownModelTask( wfacts::model_task::kOther ) );
   REQUIRE_FALSE( wfacts::model_task::isKnownModelTask( "detect" ) );
-  REQUIRE( wfacts::isMaskRoleName( "Cloud_Shadow" ) );
-  REQUIRE_FALSE( wfacts::isMaskRoleName( "nir" ) );
+  REQUIRE( sicnu::agent::contracts::isMaskRole( "Cloud_Shadow" ) );
+  REQUIRE_FALSE( sicnu::agent::contracts::isMaskRole( "nir" ) );
 }
