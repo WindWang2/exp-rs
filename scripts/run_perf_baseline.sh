@@ -19,7 +19,7 @@ BIN=""
 for cand in \
     "${REPO_ROOT}/build/tests/test_perf_benchmarks" \
     "${REPO_ROOT}/build-wt/tests/test_perf_benchmarks" \
-    "${REPO_ROOT}/build-dev/tests/test_perf_benchmarks" \
+    "${REPO_ROOT}/.build/linux-dev/tests/test_perf_benchmarks" \
     "${REPO_ROOT}/build-ci-fast/tests/test_perf_benchmarks"; do
     if [[ -x "${cand}" ]]; then BIN="${cand}"; break; fi
 done

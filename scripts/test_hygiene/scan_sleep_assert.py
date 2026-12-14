@@ -49,7 +49,7 @@ ANY_ASSERT_PATTERN = re.compile(
 QTRY_PATTERN = re.compile(r"\bQTRY_[A-Z_]+\s*\(")
 QWAITSFOR_PATTERN = re.compile(r"\bqWaitFor\s*\(")
 
-EXCLUDED_DIR_PARTS = {"build-dev", "build-lab", "build-ci-fast", "build-ci-full",
+EXCLUDED_DIR_PARTS = {".build", "build-dev", "build-lab", "build-ci-fast", "build-ci-full",
                       "build-sanitizer", "build-release", ".git", ".scratch",
                       ".workbuddy", ".planning", "node_modules"}
 SCANNED_SUFFIXES = {".cpp", ".h", ".hpp", ".cc", ".cxx"}

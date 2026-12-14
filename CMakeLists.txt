@@ -1,4 +1,21 @@
 cmake_minimum_required(VERSION 3.20)
+
+# Optional ccache launcher — must be decided before project() enables the
+# languages. Non-forcing: when the user or CI already pinned a launcher
+# (e.g. -DCMAKE_CXX_COMPILER_LAUNCHER=...), their choice wins; when ccache is
+# absent we fall back to plain compiler invocation silently. On GCC >= 16 the
+# raise-compiler-stack.sh block further below prepends itself in front of
+# whatever launcher is set here, yielding the correct chain
+# (stack wrapper outermost, ccache innermost next to the real compiler).
+if(NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT CMAKE_C_COMPILER_LAUNCHER)
+  find_program(SICNU_CCACHE_EXECUTABLE NAMES ccache)
+  if(SICNU_CCACHE_EXECUTABLE)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${SICNU_CCACHE_EXECUTABLE}")
+    set(CMAKE_C_COMPILER_LAUNCHER "${SICNU_CCACHE_EXECUTABLE}")
+    message(STATUS "ccache found (${SICNU_CCACHE_EXECUTABLE}) — enabled as C/C++ compiler launcher")
+  endif()
+endif()
+
 project(sicnu_geo VERSION 1.0 LANGUAGES CXX C)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -731,6 +748,18 @@ if(NOT TARGET jsoncpp)
     set(JSONCPP_LIBRARIES jsoncpp_static)
   endif()
 endif()
+if(NOT TARGET jsoncpp AND NOT JSONCPP_LIBRARIES)
+  # pkg-config-only distributions (e.g. Arch Linux's jsoncpp package ships no
+  # CMake package config at all): fall back to plain header/library search.
+  # find_path returns the directory CONTAINING json/json.h — /usr/include on
+  # Arch, /usr/include/jsoncpp on Ubuntu — which is exactly what consumers
+  # need on their include path either way.
+  find_path(JSONCPP_INCLUDE_DIRS NAMES json/json.h)
+  find_library(JSONCPP_LIBRARIES NAMES jsoncpp)
+  if(JSONCPP_INCLUDE_DIRS AND JSONCPP_LIBRARIES)
+    message(STATUS "jsoncpp found via find_path/find_library fallback (pkg-config-only distro)")
+  endif()
+endif()
 if(TARGET jsoncpp AND NOT JSONCPP_LIBRARIES)
   set(JSONCPP_LIBRARIES jsoncpp)
 endif()
@@ -1117,4 +1146,16 @@ include(PiRuntime)
 # CPack must see the complete install rules, including translations/Python/Pi.
 if(SICNU_ENABLE_PACKAGING)
   include(Bundle)
+endif()
+
+# Mirror compile_commands.json into the source root for clangd: the file is
+# only written at generate time, so on any given configure this copies the
+# previous generate's output (self-healing on every reconfigure). Plain copy,
+# never a symlink — Windows checkouts cannot rely on symlink privileges.
+if(EXISTS "${CMAKE_BINARY_DIR}/compile_commands.json"
+   AND NOT CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_BINARY_DIR}/compile_commands.json"
+            "${CMAKE_SOURCE_DIR}/compile_commands.json")
 endif()

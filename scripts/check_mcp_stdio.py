@@ -17,7 +17,7 @@ import threading
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--exe", default="build-dev/sicnu_geo_rs")
+    ap.add_argument("--exe", default=".build/linux-dev/sicnu_geo_rs")
     ap.add_argument("--timeout", type=int, default=90)
     args = ap.parse_args()
 

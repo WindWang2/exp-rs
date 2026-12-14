@@ -15,13 +15,13 @@
 #      - the corrupt submission is isolated as an "error" row
 #      - peak RSS(batch) <= peak RSS(single) * 1.25 (streaming bound)
 #
-# usage: scripts/offline_smoke.sh [--build-dir build-dev] [--out <dir>]
+# usage: scripts/offline_smoke.sh [--build-dir .build/linux-dev] [--out <dir>]
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 
-build_dir="$repo_root/build-dev"
+build_dir="$repo_root/.build/linux-dev"
 out_root="$repo_root/dist/smoke"
 while [ $# -gt 0 ]; do
   case "$1" in

@@ -4,10 +4,12 @@ __pycache__/
 .pytest_cache/
 
 # Build trees (all out-of-source variants)
+.build/
 build/
 build-*/
 cmake-build/
 cmake-build*/
+out/
 Testing/
 # CMake may emit this under a build tree; do not ignore a root copy if tracked intentionally
 **/CTestCustom.cmake
@@ -19,6 +21,7 @@ Testing/
 symbology-style.db
 *.aux.xml
 compile_commands.json
+CMakeUserPresets.json
 
 # Compiler artifacts must never return to the tree (PR #831 leaked ~5 MB of
 # MSVC .obj/.pdb to the repo root). Wavefront OBJ models, if ever needed,

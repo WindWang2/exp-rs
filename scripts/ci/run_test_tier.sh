@@ -5,7 +5,7 @@
 # build cap (#GOAL Build resources); ctest runs -j1 per #1751/#2234.
 #
 # Usage:
-#   scripts/ci/run_test_tier.sh --build-dir build-dev [--targets "a b c"] [--list]
+#   scripts/ci/run_test_tier.sh --build-dir .build/linux-dev [--targets "a b c"] [--list]
 set -euo pipefail
 
 BUILD_DIR=""

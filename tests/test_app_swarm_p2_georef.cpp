@@ -28,11 +28,11 @@ TEST_CASE( "F-S-app-georeferencer-04-01: first-run sync zoom defaults OFF",
 
     // And the settings restore path with no stored value (first run).
     RsGeoreferencingSession session;
-    CHECK( session.restoreWorkflow().syncZoom == false );
+    CHECK( session.restoreWorkflow( 0 ).syncZoom == false );
 
     // An explicitly stored ON value still wins.
-    QSettings().setValue( QStringLiteral( "Georeferencer/syncZoom" ), true );
-    CHECK( session.restoreWorkflow().syncZoom == true );
+    QSettings().setValue( QStringLiteral( "Georeferencer/ImageToMap/syncZoom" ), true );
+    CHECK( session.restoreWorkflow( 0 ).syncZoom == true );
 
     QSettings::setDefaultFormat( QSettings::NativeFormat );
 }

@@ -182,7 +182,7 @@ def main() -> int:
     parser.add_argument("--language", required=True, choices=("en", "zh_CN"))
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--real", action="store_true", help="drive the real model endpoint")
-    parser.add_argument("--build-dir", type=Path, default=Path("build-dev"))
+    parser.add_argument("--build-dir", type=Path, default=Path(".build/linux-dev"))
     parser.add_argument("--bin", dest="binary", default=None, help="explicit test binary path")
     parser.add_argument(
         "--evidence-dir", type=Path, default=None,

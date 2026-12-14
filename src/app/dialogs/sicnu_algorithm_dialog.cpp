@@ -244,8 +244,12 @@ void SicnuAlgorithmDialog::buildParameterWidgets()
   QWidget *w = parentWidget();
   while ( w && !canvas )
   {
-    if ( auto *window = qobject_cast<QgisDesktopWindow *>( w ) )
-      canvas = window->mapCanvas();
+    // inherits() + static_cast rather than qobject_cast: identical runtime
+    // semantics, but the qobject_cast machinery references
+    // QgisDesktopWindow::staticMetaObject — a link dependency on the app
+    // shell that standalone dialog-test targets cannot satisfy.
+    if ( w->inherits( "QgisDesktopWindow" ) )
+      canvas = static_cast<QgisDesktopWindow *>( w )->mapCanvas();
     w = w->parentWidget();
   }
   if ( !canvas )

@@ -1,3 +1,11 @@
+# Default: normalize text files to LF in the repository; platform-specific
+# script endings pinned below. More specific patterns later in this file
+# (vendored -text trees, CRLF scripts, LF-pinned generated references) win
+# over these blanket rules.
+* text=auto eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+
 # Vendored libraries — exclude from language statistics
 itk_ref/ linguist-vendored
 otb_ref/ linguist-vendored

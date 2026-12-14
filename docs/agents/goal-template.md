@@ -81,8 +81,8 @@ mode=review-only  write-access=<目录清单>  src-access=read-only
   `.planning/<slug>/EVIDENCE.md`. Every capability claim maps to a local command + exit
   code, or is explicitly marked not-executed.
 - **Branching**: `master` is read-only. Create worktree + branch before the first edit.
-- **Build entry**: configure via `CMakePresets.json` presets (development preset
-  `build-dev`); record the configure exit code once in EVIDENCE.md. `build.cmd` /
+- **Build entry**: configure via `CMakePresets.json` presets (canonical development preset
+  `linux-dev` / `win-dev`, output in `.build/<preset>`); record the configure exit code once in EVIDENCE.md. `build.cmd` /
   `configure_*.cmd` at repo root carry stale absolute paths from past tracks — do not
   follow them (defect D-028).
 - **Build resources (hard)**: `CMAKE_BUILD_PARALLEL_LEVEL=2`, `CTEST_PARALLEL_LEVEL=1`;

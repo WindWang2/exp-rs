@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <catch2/catch_test_macros.hpp>
 #include <opencv2/core.hpp>
+#include <cstring>
 
 #include <set>
 
@@ -16,16 +17,18 @@ TEST_CASE( "RsMlpBackend: Factory creation and prediction probabilities",
   REQUIRE( !backend->isFitted() );
 
   // Create dummy training dataset (4 samples, 2 features, 2 classes: 1 and 2)
-  cv::Mat trainX = ( cv::Mat_<float>( 4, 2 ) << 1.0, 1.0,
-                     1.1, 0.9,
-                     5.0, 5.0,
-                     5.2, 4.8 );
-  cv::Mat trainY = ( cv::Mat_<int>( 4, 1 ) << 1, 1, 2, 2 );
+  cv::Mat trainX( 4, 2, CV_32F );
+  { const float vals[] = { 1.0, 1.0, 1.1, 0.9, 5.0, 5.0, 5.2, 4.8 };
+    std::memcpy( trainX.data, vals, sizeof( vals ) ); }
+  cv::Mat trainY( 4, 1, CV_32S );
+  { const int vals[] = { 1, 1, 2, 2 };
+    std::memcpy( trainY.data, vals, sizeof( vals ) ); }
 
   const bool fitOk = backend->fit( trainX, trainY );
 
-  cv::Mat predX = ( cv::Mat_<float>( 2, 2 ) << 1.05, 0.95,
-                    5.1, 4.9 );
+  cv::Mat predX( 2, 2, CV_32F );
+  { const float vals[] = { 1.05, 0.95, 5.1, 4.9 };
+    std::memcpy( predX.data, vals, sizeof( vals ) ); }
 
   if ( !fitOk )
   {
@@ -131,13 +134,12 @@ TEST_CASE( "RsMlpBackend: single-class classOrder stays strictly ascending and r
   auto backend = RsClassifierBackendFactory::create( "MLP" );
   REQUIRE( backend != nullptr );
 
-  cv::Mat trainX = ( cv::Mat_<float>( 6, 2 ) << 0.1, 0.1,
-                     0.2, 0.15,
-                     0.12, 0.05,
-                     0.3, 0.2,
-                     0.25, 0.25,
-                     0.18, 0.22 );
-  cv::Mat trainY = ( cv::Mat_<int>( 6, 1 ) << 7, 7, 7, 7, 7, 7 );
+  cv::Mat trainX( 6, 2, CV_32F );
+  { const float vals[] = { 0.1, 0.1, 0.2, 0.15, 0.12, 0.05, 0.3, 0.2, 0.25, 0.25, 0.18, 0.22 };
+    std::memcpy( trainX.data, vals, sizeof( vals ) ); }
+  cv::Mat trainY( 6, 1, CV_32S );
+  { const int vals[] = { 7, 7, 7, 7, 7, 7 };
+    std::memcpy( trainY.data, vals, sizeof( vals ) ); }
 
   if ( !backend->fit( trainX, trainY ) )
   {
