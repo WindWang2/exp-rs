@@ -6,6 +6,7 @@
 #include <json/json.h>
 
 #include "agent/contracts/spatial_contracts.h"
+#include "agent/harness/band_facts.h"
 
 using namespace sicnu::agent::contracts;
 
@@ -128,6 +129,51 @@ TEST_CASE( "DatasetUnderstanding normalizes string wavelengths into numeric nm e
   REQUIRE( doc["wavelengths_nm"].size() == 2 );
   CHECK( doc["wavelengths_nm"][0]["center"].asDouble() == Catch::Approx( 665.0 ) );
   CHECK( doc["wavelengths_nm"][1]["center"].asDouble() == Catch::Approx( 842.0 ) );
+}
+
+TEST_CASE( "X-AG-06-F01 acceptance: role-less spectral bands resolve roles end-to-end "
+           "from wavelength evidence (#2303/#2317)",
+           "[agent][contracts][wavelength]" )
+{
+  // The external spectral dataset case: bands carry wavelength evidence but
+  // NO role annotations. The full chain — producer string metadata → adapter
+  // normalization → band_facts wavelength windows — must resolve the roles,
+  // or index workflows (ndvi needs red+nir) refuse a perfectly good dataset.
+  Json::Value inspect = sampleRasterInspect();
+  Json::Value bands( Json::arrayValue );
+  auto addBand = [&bands]( int index, const char *wavelength, const char *units ) {
+    Json::Value band( Json::objectValue );
+    band["index"] = index;
+    band["wavelength"] = wavelength;   // string form, as GDAL reports it
+    band["wavelengthUnits"] = units;
+    bands.append( band );
+  };
+  addBand( 1, "485", "nm" );    // blue window 430-520
+  addBand( 2, "560", "nm" );    // green window 500-600
+  addBand( 3, "665", "nm" );    // red window 600-700
+  addBand( 4, "0.842", "um" );  // nir window 750-1100 (842 nm)
+  addBand( 5, "1.650", "um" );  // swir window 1550-1750 (1650 nm)
+  inspect["bands"] = bands;
+
+  const Json::Value doc = datasetUnderstandingFromRasterInspect( inspect );
+  REQUIRE( validateDatasetUnderstanding( doc ).empty() );
+
+  const sicnu::agent::harness::facts::BandFacts facts =
+    sicnu::agent::harness::facts::bandFacts( doc );
+  CHECK( facts.bandCount == 5 );
+  CHECK( facts.hasBlue );
+  CHECK( facts.hasGreen );
+  CHECK( facts.hasRed );
+  CHECK( facts.hasNir );
+  CHECK( facts.hasSwir );
+  // No explicit roles anywhere — every resolution is wavelength-derived.
+  CHECK( facts.redByWavelength );
+  CHECK( facts.nirByWavelength );
+  CHECK( facts.roles.empty() );
+  // Role counts feed the feasibility arithmetic (swir aggregate included).
+  CHECK( facts.roleCounts.at( "nir" ) == 1 );
+  CHECK( facts.roleCounts.at( "red" ) == 1 );
+  CHECK( facts.roleCounts.at( "swir" ) == 1 );
 }
 
 TEST_CASE( "DatasetUnderstanding keeps product facts in separate typed slots "
