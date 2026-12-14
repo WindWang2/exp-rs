@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "agent/contracts/spatial_contracts.h"
+#include "agent/harness/band_facts.h"
 #include "agent/harness/workflow_facts.h"
 
 using namespace sicnu::agent::harness;
@@ -549,4 +550,82 @@ TEST_CASE( "closed vocabularies reject typos", "[facts11][vocab]" )
   REQUIRE_FALSE( wfacts::model_task::isKnownModelTask( "detect" ) );
   REQUIRE( sicnu::agent::contracts::isMaskRole( "Cloud_Shadow" ) );
   REQUIRE_FALSE( sicnu::agent::contracts::isMaskRole( "nir" ) );
+}
+
+TEST_CASE( "band_facts: merged wavelengths_nm array fills gaps in per-band evidence",
+           "[facts11][wavelength]" )
+{
+  // Hand-written documents may carry only the merged wavelengths_nm array —
+  // the facts layer derives the same wavelength evidence as the per-band
+  // spelling instead of reporting the scene spectrally unknown.
+  Json::Value doc( Json::objectValue );
+  Json::Value merged( Json::arrayValue );
+  Json::Value c1( Json::objectValue );
+  c1["band"] = 1;
+  c1["center"] = 665.0;
+  Json::Value c2( Json::objectValue );
+  c2["band"] = 2;
+  c2["center"] = 842.0;
+  merged.append( c1 );
+  merged.append( c2 );
+  doc["wavelengths_nm"] = merged;
+
+  const sicnu::agent::harness::facts::BandFacts parsed = sicnu::agent::harness::facts::bandFacts( doc );
+  REQUIRE( parsed.centersNm.size() == 2 );
+  CHECK( parsed.centersNm[0] == 665.0 );
+  CHECK( parsed.centersNm[1] == 842.0 );
+  CHECK( parsed.hasRed );
+  CHECK( parsed.hasNir );
+  CHECK( parsed.wavelengthRoleCounts.at( "nir" ) == 1 );
+  CHECK( parsed.wavelengthRoleCounts.at( "red" ) == 1 );
+}
+
+TEST_CASE( "band_facts: centers stay position-indexed across wavelength gaps",
+           "[facts11][wavelength]" )
+{
+  // Regression pin for the c7 pairing misalignment: a band without
+  // wavelength evidence must keep its slot (0.0) instead of compressing
+  // every later center one position left.
+  Json::Value doc( Json::objectValue );
+  Json::Value bands( Json::arrayValue );
+  Json::Value b1( Json::objectValue );
+  b1["index"] = 1;
+  b1["wavelength"] = 490.0;
+  Json::Value b2( Json::objectValue );
+  b2["index"] = 2; // no wavelength evidence
+  Json::Value b3( Json::objectValue );
+  b3["index"] = 3;
+  b3["wavelength"] = 842.0;
+  bands.append( b1 );
+  bands.append( b2 );
+  bands.append( b3 );
+  doc["bands"] = bands;
+
+  const sicnu::agent::harness::facts::BandFacts parsed = sicnu::agent::harness::facts::bandFacts( doc );
+  REQUIRE( parsed.centersNm.size() == 3 );
+  CHECK( parsed.centersNm[0] == 490.0 );
+  CHECK( parsed.centersNm[1] == 0.0 );
+  CHECK( parsed.centersNm[2] == 842.0 );
+  // The third band's nir evidence must not collapse onto the second slot.
+  CHECK( parsed.wavelengthRoleCounts.at( "nir" ) == 1 );
+  CHECK( parsed.wavelengthRoleCounts.count( "blue" ) == 1 );
+}
+
+TEST_CASE( "band_facts: overlapping windows count once per band per role",
+           "[facts11][wavelength]" )
+{
+  // swir1 and the swir aggregate share a window edge — a single swir1 band
+  // counts once toward each, never double.
+  Json::Value doc( Json::objectValue );
+  Json::Value bands( Json::arrayValue );
+  Json::Value b1( Json::objectValue );
+  b1["index"] = 1;
+  b1["wavelength"] = 1600.0;
+  bands.append( b1 );
+  doc["bands"] = bands;
+
+  const sicnu::agent::harness::facts::BandFacts parsed = sicnu::agent::harness::facts::bandFacts( doc );
+  CHECK( parsed.wavelengthRoleCounts.at( "swir" ) == 1 );
+  CHECK( parsed.wavelengthRoleCounts.at( "swir1" ) == 1 );
+  CHECK( parsed.wavelengthRoleCounts.count( "swir2" ) == 0 );
 }
