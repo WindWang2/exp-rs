@@ -51,6 +51,11 @@
           "data_kind" : "raster",
           "name" : "labels",
           "required" : true
+        },
+        {
+          "data_kind" : "table",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -75,11 +80,6 @@
           "name" : "bands",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },

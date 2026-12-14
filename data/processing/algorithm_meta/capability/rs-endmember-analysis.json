@@ -96,7 +96,7 @@
         {
           "name" : "output",
           "required" : true,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "array" : true,

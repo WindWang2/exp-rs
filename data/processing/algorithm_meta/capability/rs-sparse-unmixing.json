@@ -59,7 +59,17 @@
       [
         {
           "data_kind" : "raster",
+          "name" : "errorOut",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
           "name" : "input",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
           "required" : true
         }
       ],
@@ -107,7 +117,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "collinearAngleDegrees",
           "required" : false,
           "type" : "numeric"
@@ -125,12 +135,7 @@
           "type" : "string"
         },
         {
-          "name" : "errorOut",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "default" : "0.010000",
+          "default" : "0.01",
           "name" : "lambda",
           "required" : false,
           "type" : "numeric"
@@ -154,18 +159,13 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "default" : "0",
           "name" : "sumToOnePenalty",
           "required" : false,
           "type" : "numeric"
         },
         {
-          "default" : "0.000000",
+          "default" : "1e-08",
           "name" : "tolerance",
           "required" : false,
           "type" : "numeric"

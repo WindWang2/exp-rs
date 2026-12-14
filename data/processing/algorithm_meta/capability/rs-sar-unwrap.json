@@ -51,8 +51,13 @@
         },
         {
           "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
           "name" : "qualityInput",
-          "required" : false
+          "required" : true
         }
       ],
       "outputs" : 
@@ -76,11 +81,6 @@
           "name" : "band",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "builtin",

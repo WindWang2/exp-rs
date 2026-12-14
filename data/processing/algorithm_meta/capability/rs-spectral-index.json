@@ -55,6 +55,11 @@
         },
         {
           "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
           "name" : "postfire",
           "required" : false
         }
@@ -134,9 +139,9 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
+          "name" : "offset",
+          "required" : false,
+          "type" : "numeric"
         },
         {
           "default" : "3",

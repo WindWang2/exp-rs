@@ -46,6 +46,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -76,25 +81,8 @@
           "type" : "integer"
         },
         {
-          "default" : "0",
-          "name" : "bias",
-          "required" : false,
-          "type" : "numeric"
-        },
-        {
-          "default" : "1",
-          "name" : "gain",
-          "required" : false,
-          "type" : "numeric"
-        },
-        {
           "name" : "metadata_path",
           "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
           "type" : "string"
         }
       ]

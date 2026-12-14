@@ -49,7 +49,17 @@
       [
         {
           "data_kind" : "raster",
+          "name" : "errorOut",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
           "name" : "input",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
           "required" : true
         }
       ],
@@ -94,11 +104,6 @@
           "type" : "string"
         },
         {
-          "name" : "errorOut",
-          "required" : false,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "libraryMaterials",
@@ -120,11 +125,6 @@
           "name" : "method",
           "required" : false,
           "type" : "enum"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },

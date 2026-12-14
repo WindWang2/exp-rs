@@ -46,6 +46,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -53,6 +58,11 @@
         {
           "data_kind" : "integer",
           "name" : "bands",
+          "required" : true
+        },
+        {
+          "data_kind" : "string",
+          "name" : "mode",
           "required" : true
         },
         {
@@ -98,11 +108,6 @@
           "name" : "numeratorBand",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "1",

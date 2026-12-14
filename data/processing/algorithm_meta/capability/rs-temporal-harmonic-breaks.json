@@ -40,7 +40,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -152,7 +159,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.100000",
+          "default" : "0.1",
           "name" : "minImprovement",
           "required" : false,
           "type" : "numeric"
@@ -168,11 +175,6 @@
           "name" : "minSegmentDays",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "0",
@@ -234,7 +236,7 @@
   "description" : "Joint seasonal-trend change segmentation: each segment models a linear trend PLUS seasonal harmonics (sin/cos of 2*PI*k*t/365.25), and breaks are detected as trend changes of the seasonality-adjusted residual, greedily, while each split lowers the residual RSS by more than minImprovement and both sides keep the minimum segment length. Greedy BFAST/CCDC-inspired method - NOT the full BFAST (no iterative season/trend alternation) or CCDC (no L1 / per-segment model selection). Outputs per pixel: break count, per-break calendar day offsets and fitted-level jump magnitudes, first/last segment slopes, overall RMSE/R2; with a declared disturbance direction, the first onset day and its recovery length (days; negative when never recovered).",
   "display_name" : "Temporal Harmonic Breaks (Joint Seasonal-Trend Change)",
   "id" : "rs:temporal_harmonic_breaks",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

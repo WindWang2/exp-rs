@@ -57,6 +57,31 @@
           "required" : false
         },
         {
+          "data_kind" : "raster",
+          "name" : "outputClass",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "outputCoarse",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "outputFine",
+          "required" : false
+        },
+        {
+          "data_kind" : "table",
+          "name" : "outputParents",
+          "required" : false
+        },
+        {
+          "data_kind" : "table",
+          "name" : "outputUncertainty",
+          "required" : false
+        },
+        {
           "data_kind" : "vector",
           "name" : "training",
           "required" : false
@@ -144,31 +169,6 @@
           "type" : "integer"
         },
         {
-          "name" : "outputClass",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "outputCoarse",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "outputFine",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "outputParents",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "outputUncertainty",
-          "required" : false,
-          "type" : "string"
-        },
-        {
           "name" : "parents",
           "required" : false,
           "type" : "string"
@@ -209,13 +209,13 @@
           "type" : "integer"
         },
         {
-          "default" : "0.100000",
+          "default" : "0.1",
           "name" : "threshold",
           "required" : false,
           "type" : "numeric"
         },
         {
-          "default" : "0.010000",
+          "default" : "0.01",
           "name" : "watershedThreshold",
           "required" : false,
           "type" : "numeric"

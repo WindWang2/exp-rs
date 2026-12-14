@@ -43,6 +43,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -57,7 +62,7 @@
       "parameters" : 
       [
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "alpha",
           "required" : false,
           "type" : "numeric"
@@ -67,11 +72,6 @@
           "name" : "band",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "5",

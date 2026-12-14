@@ -54,7 +54,14 @@
     "family" : "raster_spatial",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -136,11 +143,6 @@
           "type" : "enum"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "name" : "reference",
           "required" : true,
           "type" : "string"
@@ -208,7 +210,7 @@
   "description" : "Cross-modal (optical-SAR) image registration with refusal semantics: match, fit, warp into the reference frame, and report CE90/residual-field quality. Refusals write nothing; low-confidence outputs are flagged.",
   "display_name" : "Image Registration",
   "id" : "rs:register_images",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

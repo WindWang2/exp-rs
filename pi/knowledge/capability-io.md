@@ -10,8 +10,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 输入：output（raster）
 - 输出：bandCount（integer）、completeness（string）、output（raster）、productId（string）、sensorKey（string）
-- 参数：apply_calibration（boolean）、bands（string）、input（string）、output（string）
+- 参数：apply_calibration（boolean）、bands（string[]）、input（string）
 - 前置条件：Product directory with CRESDA sidecar XML and TIFF (offline)；离线可用：仅解析产品自带文件；传感器画像来自 data/products/sensor_profiles。
 - 局限：离线导入：需要产品目录内含 CRESDA sidecar XML 与 TIFF；可识别家族以自动识别列表为准（GF-1/2/6/7、ZY-3、ZY-1 02C、HJ-1/2 CCD），未识别家族按导入计划失败路径处理。
 - 适用地物：任意地物
@@ -30,8 +31,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 输入：output（raster）
 - 输出：bandCount（integer）、output（raster）、productId（string）
-- 参数：apply_calibration（boolean）、bands（string）、input（string）、output（string）
+- 参数：apply_calibration（boolean）、bands（string[]）、input（string）
 - 前置条件：Product directory with CRESDA sidecar XML and TIFF (offline)；离线可用：仅解析产品自带文件；大部分批次需另查发布定标表做 TOA 转换。
 - 局限：离线导入：需要产品目录内含 CRESDA sidecar XML 与 TIFF；覆盖 GF-1/2/6 PMS/WFV 与 GF-7 FWD/BWD 的 L1A 产品包。；定标为可选步骤：apply_calibration=true 且 sidecar 声明系数时才执行 DN→辐亮度；否则仅标记 SICNU_* 定标/太阳几何元数据。
 - 适用地物：任意地物
@@ -49,8 +51,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 输入：output（raster）
 - 输出：bandCount（integer）、output（raster）、productId（string）
-- 参数：apply_calibration（boolean）、bands（string）、input（string）、output（string）
+- 参数：apply_calibration（boolean）、bands（string[]）、input（string）
 - 前置条件：Product directory with CRESDA sidecar XML and TIFF (offline)
 - 局限：覆盖 HJ-1A/1B CCD 与 HJ-2A/B CCD 的 L1A 产品；波段角色固定映射 B1–B4，非 CCD 传感器不在本算子范围。
 - 适用地物：植被、水体、灾区
@@ -68,8 +71,9 @@ Landsat 数据导入：读取 Landsat 系列（5/7/8/9）产品包，自动解�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、thermal
+- 输入：output（raster）
 - 输出：bandCount（integer）、output（raster）、productId（string）
-- 参数：bands（string）、input（string）、output（string）
+- 参数：bands（string[]）、input（string）
 - 前置条件：Scene directory with *_MTL.txt and band GeoTIFFs
 - 局限：覆盖 Landsat 5/7/8/9 产品包：自动解析元数据完成定标、角度与 QA 波段组织；非 Landsat 系列不在本算子范围。；导入后角色化堆栈（如 B2–B5）可直接接 rs:spectral_index；定标系数与角度以产品元数据声明为准。
 - 适用地物：任意地物
@@ -87,8 +91,9 @@ MODIS 地理参考处理：把 Sinusoidal/Integerized 网格的 MODIS 数据重�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、thermal
+- 输入：output（raster）
 - 输出：dstCrs（string）、output（raster）、tileH（integer）、tileV（integer）
-- 参数：dstCrs（string）、input（string）、output（string）、resampling（enum）、tileH（integer）、tileV（integer）
+- 参数：dstCrs（string）、input（string）、resampling（enum）、tileH（integer）、tileV（integer）
 - 前置条件：Filename containing hXXvYY, or explicit tileH/tileV parameters
 - 局限：仅处理 Sinusoidal / Integerized 网格的 MODIS 产品：输出对齐到用户目标网格，几何对齐质量受源分辨率与目标网格匹配度限制。
 - 适用地物：任意地物（MODIS）
@@ -105,8 +110,9 @@ MODIS 数据导入：读取 MODIS HDF 产品（MOD13Q1 等），完成重投影�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、thermal
+- 输入：output（raster）
 - 输出：bandCount（integer）、output（raster）、productId（string）、tileH（integer）、tileV（integer）
-- 参数：bands（string）、input（string）、output（string）
+- 参数：bands（string[]）、input（string）
 - 前置条件：GDAL with HDF4 and/or HDF5 for NASA .hdf; GeoTIFF exports always work
 - 局限：读取 MODIS HDF 产品（MOD13Q1 等）：完成重投影与 scale/offset 定标缩放，输出为缩放后的物理值栅格；未覆盖的产品族按导入失败路径处理。
 - 适用地物：植被、地表温度、积雪
@@ -124,8 +130,9 @@ Sentinel-2 数据导入：解析 SAFE/JP2 产品包，输出多波段反射率�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 输入：output（raster）
 - 输出：bandCount（integer）、output（raster）、productId（string）
-- 参数：bands（string）、input（string）、output（string）、resolution（enum）
+- 参数：bands（string[]）、input（string）、resolution（enum）
 - 前置条件：Unzipped .SAFE tree with GRANULE/IMG_DATA rasters
 - 局限：解析 SAFE/JP2 结构的 Sentinel-2 产品包：输出保留 10/20/60 m 多分辨率组织并附 SCL 掩膜；非 SAFE/JP2 结构按导入失败路径处理。
 - 适用地物：任意地物
@@ -143,8 +150,9 @@ Sentinel-2 数据导入：解析 SAFE/JP2 产品包，输出多波段反射率�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 输入：output（raster）
 - 输出：bandCount（integer）、output（raster）、productId（string）
-- 参数：apply_calibration（boolean）、bands（string）、input（string）、output（string）
+- 参数：apply_calibration（boolean）、bands（string[]）、input（string）
 - 前置条件：Product directory with CRESDA sidecar XML and TIFF (offline)
 - 局限：读取 ZY-3 TLC/NAD/FWD/BWD 的 L1A 产品：全色/多光谱按声明波段清单自动区分并映射角色；非 ZY-3 产品不在本算子范围。
 - 适用地物：任意地物

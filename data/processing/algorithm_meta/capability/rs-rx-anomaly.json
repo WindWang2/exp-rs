@@ -44,6 +44,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -65,14 +70,7 @@
           "required" : true
         }
       ],
-      "parameters" : 
-      [
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        }
-      ]
+      "parameters" : []
     },
     "limitations" : 
     [

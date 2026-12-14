@@ -31,7 +31,7 @@
     [
       {
         "code" : "INVALID_PARAMETER",
-        "remedy" : "\u6309\u76ee\u6807\u5b54\u6d1e\u5c3a\u5bf8\u8c03\u6574\u9762\u79ef\u9608\u503c",
+        "remedy" : "\u5b9e\u73b0\u65e0\u6761\u4ef6\u586b\u5145\u6240\u6709\u95ed\u5408\u5b54\u6d1e\uff08\u65e0\u9762\u79ef\u9608\u503c\u65cb\u94ae\uff09\uff1b\u82e5\u9700\u4fdd\u7559\u5927\u5b54\u6d1e\uff0c\u5148\u4ee5\u63a9\u819c\u628a\u5b83\u4eec\u6392\u9664\u5728\u8f93\u5165\u4e4b\u5916",
         "when" : "\u6700\u5927\u5b54\u6d1e\u9762\u79ef\u9650\u5236\u8fc7\u5c0f"
       }
     ],
@@ -43,6 +43,11 @@
         {
           "data_kind" : "raster",
           "name" : "input",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
           "required" : true
         }
       ],
@@ -73,11 +78,6 @@
           "name" : "connectivity",
           "required" : false,
           "type" : "enum"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },

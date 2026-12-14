@@ -50,6 +50,11 @@
           "data_kind" : "raster",
           "name" : "before",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -79,7 +84,7 @@
       "parameters" : 
       [
         {
-          "default" : "0.000100",
+          "default" : "1e-04",
           "name" : "convThreshold",
           "required" : false,
           "type" : "numeric"
@@ -89,11 +94,6 @@
           "name" : "maxIterations",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },

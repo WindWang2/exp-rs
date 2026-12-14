@@ -46,7 +46,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -110,11 +117,6 @@
           "type" : "enum"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "scenes",
@@ -161,7 +163,7 @@
   "description" : "Spectral index time series: computes NDVI/EVI/SAVI/NDWI/NDBI/MNDWI/NBR/NDRE/NDSI/NDTI for every date of a temporal collection using the single-scene spectral-index kernels, output as one stacked raster (one band per date) with per-band acquisition metadata.",
   "display_name" : "Temporal Index Series",
   "id" : "rs:temporal_index_series",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

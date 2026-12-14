@@ -47,7 +47,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -114,7 +121,7 @@
           "type" : "string"
         },
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "crossingFraction",
           "required" : false,
           "type" : "numeric"
@@ -142,19 +149,19 @@
           "type" : "integer"
         },
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "maxGapFraction",
           "required" : false,
           "type" : "numeric"
         },
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "minCoverage",
           "required" : false,
           "type" : "numeric"
         },
         {
-          "default" : "0.250000",
+          "default" : "0.25",
           "name" : "minPeakFraction",
           "required" : false,
           "type" : "numeric"
@@ -164,11 +171,6 @@
           "name" : "minValidPerSeason",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "array" : true,
@@ -220,7 +222,7 @@
   "description" : "Phenology 2.0 with automatic cycle candidates: per pixel, cycle windows are proposed from the pixel's own seasonal component (peaks of the seasonalDecompose climatology, at most maxCyclesPerYear per year, merged by minimum span), wrapped windows count toward the HARVEST year (year of the window end), and every window is quality-gated - sample count, coverage, largest-gap fraction, amplitude share. Refused windows carry no metrics (no low-sample guessing). Outputs per cycle index the median-of-seasons SOS/POS/EOS/LOS/amplitude plus a valid flag, the cycle count (cropping-system indicator), and the refusal count.",
   "display_name" : "Temporal Phenology Multi (Auto Cycles + Quality Flags)",
   "id" : "rs:temporal_phenology_multi",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

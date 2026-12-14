@@ -46,7 +46,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -139,11 +146,6 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "scenes",
@@ -196,7 +198,7 @@
   "description" : "Per-pixel anomaly of a target date against a baseline date range of the same collection: z-score or difference from the baseline mean. Two streaming passes (baseline accumulation, target scoring); degenerate baselines (stddev 0, too few observations) yield NoData instead of silent numbers.",
   "display_name" : "Temporal Anomaly",
   "id" : "rs:temporal_anomaly",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

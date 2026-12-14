@@ -46,6 +46,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -101,11 +106,6 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "default" : "32",
           "name" : "quantizeBins",
           "required" : false,
@@ -130,7 +130,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.100000",
+          "default" : "0.1",
           "name" : "threshold",
           "required" : false,
           "type" : "numeric"

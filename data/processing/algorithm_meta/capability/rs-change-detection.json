@@ -78,6 +78,11 @@
             "surface_reflectance"
           ],
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -155,6 +160,17 @@
           "type" : "integer"
         },
         {
+          "default" : "resumable",
+          "enum" : 
+          [
+            "resumable",
+            "pipeline"
+          ],
+          "name" : "chunkedMode",
+          "required" : false,
+          "type" : "enum"
+        },
+        {
           "default" : "none",
           "enum" : 
           [
@@ -202,15 +218,20 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "default" : "90",
           "name" : "percentile",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "resumeStateBase",
+          "required" : false,
+          "type" : "string"
+        },
+        {
+          "name" : "scratchRoot",
+          "required" : false,
+          "type" : "string"
         },
         {
           "default" : "2",
@@ -219,7 +240,7 @@
           "type" : "numeric"
         },
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "threshold",
           "required" : false,
           "type" : "numeric"

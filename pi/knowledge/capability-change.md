@@ -10,9 +10,10 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：inputA（raster）、inputB（raster）
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
+- 输入：inputA（raster）、inputB（raster）、output（raster）
 - 输出：backend（string）、device（string）、height（integer）、model（string）、outBands（integer）、output（raster）、tileSize（integer）、tiles（integer）、width（integer）
-- 参数：bandsA（integer）、bandsB（integer）、batchCap（integer）、device（string）、model（string）、output（string）
+- 参数：bandsA（integer[]）、bandsB（integer[]）、batchCap（integer）、device（string）、model（string）
 - 前置条件：两个时相按位置喂入（A=inputs[0]，B=inputs[1]）且必须已配准：首个 feed 为网格权威，未配准输入被类型化拒绝，不做隐式扭曲。；推理模型必须已就绪：模型清单需声明输入契约与输出类别，模型缺失或未加载时以类型化错误拒绝。
 - 局限：输出为变化概率堆栈，类别语义来自清单输出类；输入时相的辐射一致性由上游算子负责，本算子执行模型推理与网格校验。
 - 适用地物：城镇建成区、植被覆盖区、水体
@@ -34,9 +35,9 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、output（string）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、chunkedMode（enum）、resumeStateBase（string）、scratchRoot（string）
 - 前置条件：Before and after rasters must be co-registered and same size (grid compatibility is preflighted).；两期影像同网格、同波段集。
 - 局限：输出是连续变化强度（变化向量模长）而非二值掩膜：需与 rs:threshold_raster 链接才能得到变化掩膜。；方向角输出为弧度制，4 象限扇区分类依赖所选波段对的符号约定；模长对两时相辐射定标差异敏感，建议先完成辐射归一化。
 - 适用地物：城市、农田、森林
@@ -55,9 +56,9 @@ CVA 角度变体：在变化强度之外输出变化方向角，区分变化类�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：height（integer）、method（string）、mode（string）、output（raster）、width（integer）
-- 参数：afterBand1（integer）、afterBand2（integer）、beforeBand1（integer）、beforeBand2（integer）、mode（enum）、output（string）
+- 参数：afterBand1（integer）、afterBand2（integer）、beforeBand1（integer）、beforeBand2（integer）、mode（enum）
 - 前置条件：Before and after rasters must be co-registered with identical dimensions.
 - 局限：方向角在低变化强度处不稳定：变化向量模长接近 0 时方向无意义，角度/扇区平面应与 rs:change_cva 的模长输出联合解读。；原子变化度量输出：需与 rs:threshold_raster 链接才能得到变化掩膜。
 - 适用地物：农田、森林
@@ -75,9 +76,9 @@ CVA 角度变体：在变化强度之外输出变化方向角，区分变化类�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：changedArea（numeric）、changedAreaUnit（string）、changedPercent（numeric）、changedPixels（integer）、mean（numeric）、method（string）、output（raster）、stddev（numeric）、thresholdUsed（numeric）、totalPixels（integer）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、cleanup（enum）、cleanupIterations（integer）、makeMask（boolean）、method（enum）、minAreaPixels（integer）、output（string）、percentile（numeric）、statisticalK（numeric）、threshold（numeric）、thresholdMethod（enum）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、chunkedMode（enum）、cleanup（enum）、cleanupIterations（integer）、makeMask（boolean）、method（enum）、minAreaPixels（integer）、percentile（numeric）、resumeStateBase（string）、scratchRoot（string）、statisticalK（numeric）、threshold（numeric）、thresholdMethod（enum）
 - 前置条件：Before and after rasters must be co-registered and same size (grid compatibility is preflighted).；两期影像须同模态、同网格、可比辐射量纲。
 - 局限：ratio outputs after/before (NaN where before is <= 0); cva and mad stream over 256x256 tiles in O(tile*bands + bands^2) memory (mad is multi-pass); makeMask writes a UInt8 0/1 mask with manual/Otsu/percentile/statistical thresholds and optional morphological cleanup.
 - 适用地物：城市、农田、森林、水体
@@ -97,9 +98,9 @@ CVA 角度变体：在变化强度之外输出变化方向角，区分变化类�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、output（string）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、chunkedMode（enum）、resumeStateBase（string）、scratchRoot（string）
 - 前置条件：Before and after rasters must be co-registered and same size (grid compatibility is preflighted).；两期影像须配准到同一网格；辐射量纲需一致。
 - 局限：对两期辐射定标差异与整体亮度偏移敏感：要求输入已经辐射归一化，适合同传感器、同处理级别的可比影像对。
 - 适用地物：植被、水体、城市
@@ -118,9 +119,9 @@ IR-MAD 迭代加权 MAD：在 MAD 基础上迭代降权不变像元，收敛出�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：convThreshold（numeric）、maxIterations（integer）、output（string）
+- 参数：convThreshold（numeric）、maxIterations（integer）
 - 前置条件：Before and after rasters must have equal band count and dimensions.
 - 局限：IR-MAD 假设两期影像的大部分区域未变化：大面积真实变化会污染不变像元降权估计，使变化概率失真；收敛失败时结果不可靠需人工复核。
 - 适用地物：城市、森林
@@ -138,9 +139,9 @@ IR-MAD 迭代加权 MAD：在 MAD 基础上迭代降权不变像元，收敛出�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、epsilon（numeric）、output（string）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、epsilon（numeric）
 - 前置条件：Before and after rasters must be co-registered and same size.
 - 局限：输入必须非负（对数定义域）：零值按 eps 平滑处理，因此接近零的区域对数值噪声敏感；输出经 log 压缩动态范围，阈值选取与差值法不可混用。
 - 适用地物：植被、土壤
@@ -159,9 +160,9 @@ MAD 变化检测（多元变化检测）：对两期多波段做典型相关变�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、output（string）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、chunkedMode（enum）、resumeStateBase（string）、scratchRoot（string）
 - 前置条件：Before and after rasters must be co-registered and same size (grid compatibility is preflighted).
 - 局限：典型相关变换假设两期近似线性相关；输出为连续 MAD 统计量，需与 rs:threshold_raster 链接才能得到变化掩膜。
 - 适用地物：城市、农田
@@ -181,9 +182,9 @@ MAD 变化检测（多元变化检测）：对两期多波段做典型相关变�
 - 模态：optical
 - 波段角色要求：nir×1、swir×1
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、output（string）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、chunkedMode（enum）、resumeStateBase（string）、scratchRoot（string）
 - 前置条件：Before and after rasters must be co-registered and same size (grid compatibility is preflighted).
 - 局限：(a-b)/(a+b) 形式压制公共乘性因子，但对加性偏移（大气/光照整体抬升）仍敏感；分母接近 0（a≈-b）的区域不稳定。
 - 适用地物：植被、水体
@@ -202,9 +203,9 @@ MAD 变化检测（多元变化检测）：对两期多波段做典型相关变�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、output（string）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、chunkedMode（enum）、resumeStateBase（string）、scratchRoot（string）
 - 前置条件：Before and after rasters must be co-registered and same size (grid compatibility is preflighted).
 - 局限：对比值型（乘性）变化稳健，但后一期接近 0 的区域比值发散（以 eps 平滑），且对加性辐射偏移敏感。
 - 适用地物：植被、裸土
@@ -222,9 +223,8 @@ MAD 变化检测（多元变化检测）：对两期多波段做典型相关变�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：after（raster）、before（raster）
+- 输入：after（raster）、before（raster）、output（raster）
 - 输出：mean（numeric）、method（string）、output（raster）、stddev（numeric）
-- 参数：output（string）
 - 前置条件：Before and after rasters must have equal band count and dimensions.
 - 局限：以光谱向量夹角度量形态变化，对亮度差异不敏感；要求两期波段数一致且已配准（类型化拒绝），低信噪比波段会拉偏光谱角。
 - 适用地物：矿物、植被
@@ -241,9 +241,9 @@ MAD 变化检测（多元变化检测）：对两期多波段做典型相关变�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：after（raster）、before（raster）
-- 输出：cellAreaBasis（string）、cellAreaM2（numeric）、changedAreaKm2（numeric）、changedPercent（numeric）、changedPixels（integer）、classCount（integer）、fromAreasKm2（string）、fromTotals（string）、netChange（string）、output（raster）、toAreasKm2（string）、toTotals（string）、totalPixels（integer）、transitionMatrix（string）、unchangedPixels（integer）
-- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、class_count（integer）、class_labels（string）、output（string）
+- 输入：after（raster）、before（raster）、output（raster）
+- 输出：cellAreaBasis（string）、cellAreaM2（numeric）、changedAreaKm2（numeric）、changedPercent（numeric）、changedPixels（integer）、classCount（integer）、fromAreasKm2（numeric[]）、fromTotals（integer[]）、netChange（integer[]）、output（raster）、toAreasKm2（numeric[]）、toTotals（integer[]）、totalPixels（integer）、transitionMatrix（any[]）、unchangedPixels（integer）
+- 参数：afterBand（integer）、band（integer）、beforeBand（integer）、class_count（integer）、class_labels（string[]）
 - 前置条件：Both inputs are thematic rasters with a shared class coding; before/after grids must be aligned (grid compatibility is preflighted).；两期分类图须同一分类体系与网格。
 - 局限：Change-type codes are UInt16: class_count must be <= 255 so before * classCount + after fits; auto class_count derives from the maximum observed class + 1.
 - 适用地物：城市、农田、森林

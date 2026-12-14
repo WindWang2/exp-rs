@@ -61,6 +61,16 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "qualityOut",
+          "required" : false
         }
       ],
       "outputs" : 
@@ -84,6 +94,11 @@
           "data_kind" : "raster",
           "file_format" : "tif",
           "name" : "output",
+          "required" : true
+        },
+        {
+          "data_kind" : "boolean",
+          "name" : "scored",
           "required" : true
         },
         {
@@ -117,7 +132,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.001000",
+          "default" : "0.001",
           "name" : "loading",
           "required" : false,
           "type" : "numeric"
@@ -133,16 +148,6 @@
           "name" : "outerWindow",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
-          "name" : "qualityOut",
-          "required" : false,
-          "type" : "string"
         }
       ]
     },
