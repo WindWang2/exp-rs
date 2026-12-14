@@ -116,6 +116,8 @@ PortDescriptor buildOutputPort( const std::string &key, const Json::Value &oObj,
   const bool fileDestination = pathString && parameter.isObject()
     && parameter["SicnuFileRole"].isString() && parameter["SicnuFileRole"].asString() == "output";
   port.producesFile = isFileOutput || legacyFileOutput || fileDestination;
+  if ( oObj.isMember( "SicnuFileRole" ) && oObj["SicnuFileRole"].isString() )
+    port.fileRole = oObj["SicnuFileRole"].asString();
 
   // Semantic ui-type hints ("raster"/"vector"/"table") win.
   if ( oObj.isMember( "x-ui-type" ) && oObj["x-ui-type"].isString() )
@@ -292,6 +294,9 @@ AlgorithmDescriptor AlgorithmDescriptorBuilder::buildFromRsOperator( const opera
 
       if ( pObj.isMember( "default" ) )
         pDesc.defaultValue = defaultValueToString( pObj["default"] );
+
+      if ( pObj.isMember( "SicnuFileRole" ) && pObj["SicnuFileRole"].isString() )
+        pDesc.fileRole = pObj["SicnuFileRole"].asString();
 
       applyConstraints( pDesc, pObj );
       desc.inputs.push_back( pDesc );

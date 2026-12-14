@@ -50,6 +50,10 @@ struct PortDescriptor
 
   /// True only for a declared file artifact, never for a value/report output.
   bool producesFile = false;
+  /// The schema's SicnuFileRole marker ("input"/"output"), empty when absent.
+  /// An "output"-roled parameter is a file DESTINATION — even when its format
+  /// types it as raster data, it is never an input data port.
+  std::string fileRole;
   /// Concrete output file format for produced files ("tif", "csv", "shp",
   /// "json", ...). May be empty when the format is unspecified or the port is
   /// not a produced file; producesFile is the discriminator.
