@@ -800,6 +800,7 @@ TEST_CASE( "kernel validation refuses zero-constraint vacuous declarations",
 
     // series_separation: empty bounds and no separations — zero constraints.
     Json::Value seriesParams;
+    seriesParams["zones"]["path"] = "z.tif";
     seriesParams["x"] = Json::Value( Json::arrayValue );
     seriesParams["x"].append( 1.0 );
     seriesParams["x"].append( 2.0 );

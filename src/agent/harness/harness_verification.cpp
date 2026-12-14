@@ -364,9 +364,17 @@ ArtifactVerification verifyArtifact( const std::string &path,
               ++nodata;
             if ( !uniqueOverflow )
             {
+              // Saturation IS overflow (#2319): the probe grid caps at
+              // kMaxProbeSamples^2 samples, which equals kMaxClassProbeUnique,
+              // so a strict-greater trigger can never fire — the overflow
+              // branch was dead code and continuous rasters fell through to
+              // hard error comparison instead of the honest indeterminate.
+              // A probe that reaches its ceiling cannot distinguish a
+              // complete enumeration from a truncated one: that is exactly
+              // the lattice's partial-evidence state.
               if ( static_cast<int>( unique.size() ) < kMaxClassProbeUnique )
                 unique.insert( value );
-              else
+              if ( static_cast<int>( unique.size() ) >= kMaxClassProbeUnique )
                 uniqueOverflow = true;
             }
           }
