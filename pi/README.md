@@ -90,7 +90,7 @@ it works unchanged; `src/agent/mcp_server.cpp` needs no revision switch.
 |---|---|---|
 | `EXP_RS_MCP_BIN` | auto-detect (`build/sicnu_geo_rs`, `build-dev/…`) | Binary launched with `--mcp` |
 | `EXP_RS_MCP_ARGS` | — | Extra CLI args for the server |
-| `EXP_RS_TOOL_CATEGORIES` | `meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission` | Tool prefixes to bridge (case-insensitive). Opt-in families beyond the default: `scientific` (durable scientific agent sessions — `scientific:agent_session` / `scientific:context` / `scientific:capabilities`), and direct algorithm tools `rs,gdal,gdal_tools,otb_tools,qgis_algorithms,opencv,view,raster` (matching the MCP allow-list prefixes). `exprs_status` reports what the current session bridged plus how to opt in. |
+| `EXP_RS_TOOL_CATEGORIES` | `meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission,asset` | Tool prefixes to bridge (case-insensitive). Opt-in families beyond the default: `scientific` (durable scientific agent sessions — `scientific:agent_session` / `scientific:context` / `scientific:capabilities`), and direct algorithm tools `rs,gdal,gdal_tools,otb_tools,qgis_algorithms,opencv,view,raster` (matching the MCP allow-list prefixes). `exprs_status` reports what the current session bridged plus how to opt in. |
 | `SICNU_MCP_WORKSPACE` | Pi's working directory | Sandbox root for server file access (default-deny: unset → the directory Pi runs in, or `~/.exp-rs/workspace` when that is `/` or `$HOME`; set `/` to widen deliberately) |
 | `SICNU_MODELS_DIR` | `<repo>/models` | Model manifest catalog root |
 
