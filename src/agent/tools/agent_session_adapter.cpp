@@ -1123,8 +1123,17 @@ HarnessVerifier::verify( const sicnu::agent_loop::PlanDraft &plan,
                 entry.verdict = "PASS_WITH_WARNINGS";
                 break;
             case Verdict::Fail:
-            default:
                 entry.verdict = "FAIL";
+                break;
+            case Verdict::Indeterminate:
+                entry.verdict = "INDETERMINATE";
+                break;
+            default:
+                // Result lattice (#2319): a verdict outside the known
+                // vocabulary is never silent failure OR silent success —
+                // it is the indeterminate sentinel, which the downstream
+                // aggregate already fails closed to.
+                entry.verdict = "INDETERMINATE";
                 break;
         }
         for ( const auto &check : artifact.checks )

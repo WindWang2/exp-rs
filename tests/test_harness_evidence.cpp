@@ -579,3 +579,70 @@ TEST_CASE( "a failed-run observation does not rewrite the plan binding",
     }
     REQUIRE( sawFail );
 }
+
+TEST_CASE( "class-domain probe overflow surfaces INDETERMINATE, never a false pass",
+           "[harness][evidence][lattice][2319]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    // More distinct values than the bounded probe (4096) means the declared
+    // class domain cannot be evaluated — partial evidence is the lattice's
+    // Indeterminate state, not PASS_WITH_WARNINGS comfort (#2319 X-AG-04-F01).
+    GDALAllRegister();
+    GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
+    REQUIRE( driver != nullptr );
+    const QString path = dir.filePath( QStringLiteral( "continuous.tif" ) );
+    GDALDataset *ds = driver->Create( path.toUtf8().constData(), 100, 100, 1, GDT_Float32, nullptr );
+    REQUIRE( ds != nullptr );
+    double geoTransform[6] = { 500000.0, 30.0, 0.0, 5000000.0, 0.0, -30.0 };
+    ds->SetGeoTransform( geoTransform );
+    OGRSpatialReference srs;
+    REQUIRE( srs.importFromEPSG( 32650 ) == OGRERR_NONE );
+    char *wkt = nullptr;
+    srs.exportToWkt( &wkt );
+    ds->SetProjection( wkt );
+    CPLFree( wkt );
+    std::vector<float> values( 100u * 100u );
+    for ( int y = 0; y < 100; ++y )
+        for ( int x = 0; x < 100; ++x )
+            values[static_cast<size_t>( y ) * 100 + x] = static_cast<float>( y * 100 + x );
+    REQUIRE( ds->GetRasterBand( 1 )->RasterIO( GF_Write, 0, 0, 100, 100, values.data(),
+                                               100, 100, GDT_Float32, 0, 0 ) == CE_None );
+    GDALClose( ds );
+    VerificationExpectations expectations;
+    expectations.kind = "raster";
+    expectations.classValues = Json::Value( Json::arrayValue );
+    expectations.classValues.append( 1.0 );
+    expectations.classValues.append( 2.0 );
+    const ArtifactVerification verified = verifyArtifact( path.toStdString(), expectations );
+    REQUIRE( verified.verdict == Verdict::Indeterminate );
+    bool sawIndeterminateClassCheck = false;
+    for ( const VerificationCheck &check : verified.checks )
+        if ( check.check == "class_values" && !check.passed && check.severity == "indeterminate" )
+            sawIndeterminateClassCheck = true;
+    CHECK( sawIndeterminateClassCheck );
+}
+
+TEST_CASE( "aggregateVerdict honours the shared result lattice",
+           "[harness][evidence][lattice][2319]" )
+{
+    // Empty evidence is never a vacuous PASS.
+    CHECK( aggregateVerdict( {} ) == Verdict::Indeterminate );
+    const auto artifactWith = []( Verdict verdict ) {
+        ArtifactVerification artifact;
+        artifact.verdict = verdict;
+        return artifact;
+    };
+    // Failure dominates every other state.
+    CHECK( aggregateVerdict( { artifactWith( Verdict::Pass ), artifactWith( Verdict::Indeterminate ),
+                               artifactWith( Verdict::Fail ) } ) == Verdict::Fail );
+    // Indeterminate outranks pass-family outcomes — partial evidence surfaces.
+    CHECK( aggregateVerdict( { artifactWith( Verdict::Pass ),
+                               artifactWith( Verdict::Indeterminate ) } ) == Verdict::Indeterminate );
+    CHECK( aggregateVerdict( { artifactWith( Verdict::PassWithWarnings ),
+                               artifactWith( Verdict::Indeterminate ) } ) == Verdict::Indeterminate );
+    // Warning tier survives only when nothing worse is present.
+    CHECK( aggregateVerdict( { artifactWith( Verdict::Pass ),
+                               artifactWith( Verdict::PassWithWarnings ) } ) == Verdict::PassWithWarnings );
+    CHECK( aggregateVerdict( { artifactWith( Verdict::Pass ) } ) == Verdict::Pass );
+}

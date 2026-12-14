@@ -772,6 +772,57 @@ TEST_CASE( "kernel params validation rejects ambiguous usage",
     REQUIRE( !validateLabKernelParams( "zone_stats", zoneParams, &error ) );
 }
 
+TEST_CASE( "kernel validation refuses zero-constraint vacuous declarations",
+           "[lab_grader_kernels][params][negative][lattice][2319]" )
+{
+    // The result-lattice rule (#2319 X-AG-04-F02): a kernel whose constraint
+    // list is empty evaluates NOTHING, so accepting it would be vacuous truth
+    // read downstream as success. The validator must refuse with a typed
+    // usage error instead.
+    QString error;
+
+    // zone_stats stat=mean with an EMPTY bounds array — the array type is
+    // correct but it declares zero constraints.
+    Json::Value zoneParams;
+    zoneParams["zones"]["path"] = "z.tif";
+    zoneParams["bounds"] = Json::Value( Json::arrayValue );
+    REQUIRE( !validateLabKernelParams( "zone_stats", zoneParams, &error ) );
+    INFO( error.toStdString() );
+    CHECK( error.contains( QStringLiteral( "vacuously" ) ) );
+
+    // One real bound is a declaration with teeth and must still validate.
+    Json::Value bound;
+    bound["zone"] = 1;
+    bound["min"] = 0.0;
+    bound["max"] = 10.0;
+    zoneParams["bounds"].append( bound );
+    REQUIRE( validateLabKernelParams( "zone_stats", zoneParams, &error ) );
+
+    // series_separation: empty bounds and no separations — zero constraints.
+    Json::Value seriesParams;
+    seriesParams["zones"]["path"] = "z.tif";
+    seriesParams["x"] = Json::Value( Json::arrayValue );
+    seriesParams["x"].append( 1.0 );
+    seriesParams["x"].append( 2.0 );
+    seriesParams["bounds"] = Json::Value( Json::arrayValue );
+    REQUIRE( !validateLabKernelParams( "series_separation", seriesParams, &error ) );
+    INFO( error.toStdString() );
+    CHECK( error.contains( QStringLiteral( "vacuously" ) ) );
+
+    // Empty separations array alone is equally vacuous.
+    seriesParams.removeMember( "bounds" );
+    seriesParams["separations"] = Json::Value( Json::arrayValue );
+    REQUIRE( !validateLabKernelParams( "series_separation", seriesParams, &error ) );
+
+    // A real separation entry validates — the refusal must not overreach.
+    Json::Value separation;
+    separation["zone"] = 2;
+    separation["below_zone"] = 1;
+    separation["min_delta"] = 0.5;
+    seriesParams["separations"].append( separation );
+    REQUIRE( validateLabKernelParams( "series_separation", seriesParams, &error ) );
+}
+
 TEST_CASE( "file_check: PNG page geometry and MapSpec validation",
            "[lab_grader_kernels][file_check]" )
 {

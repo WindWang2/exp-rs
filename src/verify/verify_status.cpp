@@ -1,6 +1,8 @@
 // src/verify/verify_status.cpp — status lattice (fail-closed aggregation)
 #include "verify_status.h"
 
+#include "verification/result_lattice.h"
+
 namespace sicnu::verify
 {
 
@@ -34,19 +36,38 @@ const char *statusToString( VerificationStatus status )
 
 VerificationStatus aggregateStatus( const std::vector<VerificationStatus> &statuses )
 {
-    // Fail dominates; otherwise Indeterminate dominates; an EMPTY input is
-    // Indeterminate — "nothing verified" must never aggregate to pass.
-    if ( statuses.empty() )
-        return VerificationStatus::Indeterminate;
-    bool anyIndeterminate = false;
+    // Algebra delegated to the shared result lattice (#2319): fail dominates,
+    // otherwise indeterminate dominates, an EMPTY input is indeterminate —
+    // "nothing verified" must never aggregate to pass. VerificationStatus is
+    // this module's wire-stable spelling of the same three states; the enum
+    // stays because reports persist it, the AGGREGATION is what converges.
+    std::vector<verification::LatticeVerdict> latticeInputs;
+    latticeInputs.reserve( statuses.size() );
     for ( const VerificationStatus status : statuses )
     {
-        if ( status == VerificationStatus::Fail )
-            return VerificationStatus::Fail;
-        if ( status == VerificationStatus::Indeterminate )
-            anyIndeterminate = true;
+        switch ( status )
+        {
+        case VerificationStatus::Pass:
+            latticeInputs.push_back( verification::LatticeVerdict::Pass );
+            break;
+        case VerificationStatus::Fail:
+            latticeInputs.push_back( verification::LatticeVerdict::Fail );
+            break;
+        case VerificationStatus::Indeterminate:
+            latticeInputs.push_back( verification::LatticeVerdict::Indeterminate );
+            break;
+        }
     }
-    return anyIndeterminate ? VerificationStatus::Indeterminate : VerificationStatus::Pass;
+    switch ( verification::latticeCombine( latticeInputs.begin(), latticeInputs.end() ) )
+    {
+    case verification::LatticeVerdict::Fail:
+        return VerificationStatus::Fail;
+    case verification::LatticeVerdict::Indeterminate:
+        return VerificationStatus::Indeterminate;
+    case verification::LatticeVerdict::Pass:
+        return VerificationStatus::Pass;
+    }
+    return VerificationStatus::Indeterminate;
 }
 
 } // namespace sicnu::verify

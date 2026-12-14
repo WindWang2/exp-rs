@@ -22,10 +22,14 @@ enum class Verdict {
   Pass,
   PassWithWarnings,
   Fail,
+  /// The fourth lattice state (#2319): the evidence needed for a verdict
+  /// was absent, partial, or unreadable — vacuous truth is not success and
+  /// partial evidence is not failure. Wire: "INDETERMINATE".
+  Indeterminate,
 };
 
 std::string verdictToString( Verdict verdict );
-const char *verdictToStringWire( Verdict verdict ); ///< "PASS" | "PASS_WITH_WARNINGS" | "FAIL"
+const char *verdictToStringWire( Verdict verdict ); ///< "PASS" | "PASS_WITH_WARNINGS" | "FAIL" | "INDETERMINATE"
 
 /// Expectations a caller can pin for one artifact. Everything is optional;
 /// undeclared expectations fall back to the structural defaults.
@@ -77,8 +81,9 @@ struct ArtifactVerification {
 ArtifactVerification verifyArtifact( const std::string &path,
                                      const VerificationExpectations &expectations );
 
-/// Aggregates artifact verdicts: any FAIL → FAIL; any warning →
-/// PASS_WITH_WARNINGS; else PASS.
+/// Aggregates artifact verdicts on the shared result lattice (#2319):
+/// empty list or any INDETERMINATE (without a FAIL) → INDETERMINATE;
+/// any FAIL → FAIL; any warning → PASS_WITH_WARNINGS; else PASS.
 Verdict aggregateVerdict( const std::vector<ArtifactVerification> &artifacts );
 
 /// Harness 8.0: appends a post-verification check (evidence-write outcomes)

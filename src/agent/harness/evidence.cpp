@@ -376,6 +376,8 @@ EvidenceInspection inspectVerificationFields( const Json::Value &doc,
     artifact.verdict = Verdict::PassWithWarnings;
   else if ( verdict == "FAIL" )
     artifact.verdict = Verdict::Fail;
+  else if ( verdict == "INDETERMINATE" )
+    artifact.verdict = Verdict::Indeterminate;
   else
   {
     inspection.state = EvidenceState::Corrupt;

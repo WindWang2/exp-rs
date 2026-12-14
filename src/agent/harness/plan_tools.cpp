@@ -1752,8 +1752,12 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
       if ( !unmapped.empty() )
       {
         verificationDoc["declared_outputs_missing"] = std::move( unmapped );
-        if ( overall == Verdict::Pass )
-          overall = Verdict::PassWithWarnings;
+        // Result-lattice semantics (#2319): a declared output with no
+        // verification evidence is not a warning-tier blemish on an otherwise
+        // verified run — part of the contract is simply unevaluated, which is
+        // the lattice's Indeterminate state. FAIL still dominates.
+        if ( overall == Verdict::Pass || overall == Verdict::PassWithWarnings )
+          overall = Verdict::Indeterminate;
       }
     }
     verificationDoc["artifacts"] = artifacts;
