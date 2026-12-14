@@ -8,6 +8,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include "sicnu_icons.h"
 
 namespace sicnu::workflow::gui {
 
@@ -239,10 +240,10 @@ void PipelineCanvasWidget::contextMenuEvent( QContextMenuEvent *event )
   if ( node )
   {
     QString stepId = node->stepId();
-    QAction *runUpToAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "media-playback-start" ), QIcon( QStringLiteral( ":/icons/media-playback-start" ) ) ), tr( "Run up to node '%1'" ).arg( node->title() ) );
-    QAction *viewLogsAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "text-x-generic" ), QIcon( QStringLiteral( ":/icons/text-x-generic" ) ) ), tr( "View Live Execution Log" ) );
+    QAction *runUpToAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "media-playback-start" ), QIcon( SicnuIcons::kTaskRun ) ), tr( "Run up to node '%1'" ).arg( node->title() ) );
+    QAction *viewLogsAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "text-x-generic" ), QIcon( SicnuIcons::kLogViewer ) ), tr( "View Live Execution Log" ) );
     menu.addSeparator();
-    QAction *deleteNodeAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "edit-delete" ), QIcon( QStringLiteral( ":/icons/edit-delete" ) ) ), tr( "Delete Node" ) );
+    QAction *deleteNodeAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "edit-delete" ), QIcon( SicnuIcons::kErSe ) ), tr( "Delete Node" ) );
 
     QAction *selectedAct = menu.exec( event->globalPos() );
     if ( selectedAct == runUpToAct )
@@ -260,7 +261,7 @@ void PipelineCanvasWidget::contextMenuEvent( QContextMenuEvent *event )
   }
   else if ( conn )
   {
-    QAction *deleteConnAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "edit-delete" ), QIcon( QStringLiteral( ":/icons/edit-delete" ) ) ), tr( "Delete Link" ) );
+    QAction *deleteConnAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "edit-delete" ), QIcon( SicnuIcons::kErSe ) ), tr( "Delete Link" ) );
     QAction *selectedAct = menu.exec( event->globalPos() );
     if ( selectedAct == deleteConnAct )
     {
@@ -269,8 +270,8 @@ void PipelineCanvasWidget::contextMenuEvent( QContextMenuEvent *event )
   }
   else
   {
-    QAction *zoomFitAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "zoom-fit-best" ), QIcon( QStringLiteral( ":/icons/zoom-fit-best" ) ) ), tr( "Fit in Window" ) );
-    QAction *resetZoomAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "zoom-original" ), QIcon( QStringLiteral( ":/icons/zoom-original" ) ) ), tr( "100% View" ) );
+    QAction *zoomFitAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "zoom-fit-best" ), QIcon( SicnuIcons::kFullExtent ) ), tr( "Fit in Window" ) );
+    QAction *resetZoomAct = menu.addAction( QIcon::fromTheme( QStringLiteral( "zoom-original" ), QIcon( SicnuIcons::kRefreshView ) ), tr( "100% View" ) );
 
     QAction *selectedAct = menu.exec( event->globalPos() );
     if ( selectedAct == zoomFitAct )

@@ -90,6 +90,7 @@ namespace
 #include "qgstaskmanager.h"
 #include "rs_georef_task_list.h"
 #include "rs_warp_task.h"
+#include "sicnu_icons.h"
 
 namespace
 {
@@ -484,13 +485,13 @@ QMenu *QgsGeorefShellWindow::createFileMenu()
 {
   auto *fileMenu = menuBar()->addMenu( tr( "&File" ) );
   mOpenSourceFileAction = fileMenu->addAction(
-    QIcon( QStringLiteral( ":/icons/o_en" ) ),
+    QIcon( SicnuIcons::kOEn ),
     tr( "Open Source Image from File..." ),
     this, &QgsGeorefShellWindow::openSourceRaster );
   tipAction( mOpenSourceFileAction, tr(
     "Opens the source image to correct (SRC / Warp) from a file. Shown on the source canvas; the path is used to write the warp.")  );
   mOpenSourceLayerAction = fileMenu->addAction(
-    QIcon( QStringLiteral( ":/icons/r_ster" ) ),
+    QIcon( SicnuIcons::kRSter ),
     tr( "Open Source Image from Project Layer..." ),
     this, &QgsGeorefShellWindow::openSourceFromProjectLayer );
   tipAction( mOpenSourceLayerAction, tr(
@@ -542,7 +543,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
 
   QActionGroup *group = mapToolActionGroup();
 
-  mPanAction = bar->addAction( QIcon( QStringLiteral( ":/icons/p_n" ) ), tr( "Pan" ) );
+  mPanAction = bar->addAction( QIcon( SicnuIcons::kPN ), tr( "Pan" ) );
   mPanAction->setObjectName( objectNamePrefix + QStringLiteral( "PanAction" ) );
   mPanAction->setCheckable( true );
   mPanAction->setShortcut( QKeySequence( Qt::Key_Space ) );
@@ -552,7 +553,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
   group->addAction( mPanAction );
   addAction( mPanAction );
 
-  mZoomInAction = bar->addAction( QIcon( QStringLiteral( ":/icons/zoo_in" ) ), tr( "Zoom In" ) );
+  mZoomInAction = bar->addAction( QIcon( SicnuIcons::kZooIn ), tr( "Zoom In" ) );
   mZoomInAction->setObjectName( objectNamePrefix + QStringLiteral( "ZoomInAction" ) );
   mZoomInAction->setCheckable( true );
   mZoomInAction->setShortcut( QKeySequence::ZoomIn );
@@ -562,7 +563,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
   group->addAction( mZoomInAction );
   addAction( mZoomInAction );
 
-  mZoomOutAction = bar->addAction( QIcon( QStringLiteral( ":/icons/zoo_out" ) ), tr( "Zoom Out" ) );
+  mZoomOutAction = bar->addAction( QIcon( SicnuIcons::kZooOut ), tr( "Zoom Out" ) );
   mZoomOutAction->setObjectName( objectNamePrefix + QStringLiteral( "ZoomOutAction" ) );
   mZoomOutAction->setCheckable( true );
   mZoomOutAction->setShortcut( QKeySequence::ZoomOut );
@@ -575,7 +576,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
   bar->addSeparator();
 
   mFitSrcAction = bar->addAction(
-    QIcon( QStringLiteral( ":/icons/full_extent" ) ), tr( "Fit Source" ),
+    QIcon( SicnuIcons::kFullExtent ), tr( "Fit Source" ),
     this, &QgsGeorefShellWindow::fitSourceExtent );
   mFitSrcAction->setObjectName( objectNamePrefix + QStringLiteral( "FitSrcAction" ) );
   mFitSrcAction->setShortcut( QKeySequence( QStringLiteral( "F" ) ) );
@@ -588,7 +589,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
                                 ? tr( "Fit Reference" )
                                 : tr( "Fit Map" );
   mFitDstAction = bar->addAction(
-    QIcon( QStringLiteral( ":/icons/full_extent" ) ), fitDstLabel,
+    QIcon( SicnuIcons::kFullExtent ), fitDstLabel,
     this, &QgsGeorefShellWindow::fitDestExtent );
   mFitDstAction->setObjectName( objectNamePrefix + QStringLiteral( "FitDstAction" ) );
   mFitDstAction->setShortcut( QKeySequence( QStringLiteral( "Shift+F" ) ) );
@@ -598,7 +599,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
   addAction( mFitDstAction );
 
   mFitBothAction = bar->addAction(
-    QIcon( QStringLiteral( ":/icons/full_extent" ) ), tr( "Fit Both" ),
+    QIcon( SicnuIcons::kFullExtent ), tr( "Fit Both" ),
     this, &QgsGeorefShellWindow::fitBothExtents );
   mFitBothAction->setObjectName( objectNamePrefix + QStringLiteral( "FitBothAction" ) );
   mFitBothAction->setShortcut( QKeySequence( QStringLiteral( "Ctrl+Shift+F" ) ) );
@@ -610,7 +611,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
   bar->addSeparator();
 
   mZoomPrevAction = bar->addAction(
-    QIcon( QStringLiteral( ":/icons/refresh_view" ) ), tr( "Previous Extent" ),
+    QIcon( SicnuIcons::kRefreshView ), tr( "Previous Extent" ),
     this, &QgsGeorefShellWindow::zoomPreviousBoth );
   mZoomPrevAction->setObjectName( objectNamePrefix + QStringLiteral( "ZoomPrevAction" ) );
   mZoomPrevAction->setShortcut( QKeySequence( QStringLiteral( "Alt+Left" ) ) );
@@ -620,7 +621,7 @@ void QgsGeorefShellWindow::addCanvasNavigationActions( QToolBar *bar, const QStr
   addAction( mZoomPrevAction );
 
   mZoomNextAction = bar->addAction(
-    QIcon( QStringLiteral( ":/icons/refresh_view" ) ), tr( "Next Extent" ),
+    QIcon( SicnuIcons::kRefreshView ), tr( "Next Extent" ),
     this, &QgsGeorefShellWindow::zoomNextBoth );
   mZoomNextAction->setObjectName( objectNamePrefix + QStringLiteral( "ZoomNextAction" ) );
   mZoomNextAction->setShortcut( QKeySequence( QStringLiteral( "Alt+Right" ) ) );
@@ -635,10 +636,10 @@ void QgsGeorefShellWindow::addGcpEditActions( QToolBar *bar, const QString &obje
   if ( !bar )
     return;
 
-  const QIcon ic( QStringLiteral( ":/icons/r_ster_calc" ) );
-  const QIcon icSelect( QStringLiteral( ":/icons/select" ) );
-  const QIcon icMove( QStringLiteral( ":/icons/mActionMoveFeature" ) );
-  const QIcon icDel( QStringLiteral( ":/icons/mActionDeleteSelectedFeatures" ) );
+  const QIcon ic( SicnuIcons::kRSterCLc );
+  const QIcon icSelect( SicnuIcons::kSelect );
+  const QIcon icMove( SicnuIcons::kMActionMoveFeature );
+  const QIcon icDel( SicnuIcons::kMActionDeleteSelectedFeatures );
   tipWidget( bar, tr( "Registration toolbar: navigation, add / move / delete GCPs, import/export control points, run correction." ) );
 
   mAddPointAction = bar->addAction( icSelect.isNull() ? ic : icSelect, tr( "Add Control Point" ) );
@@ -676,10 +677,10 @@ void QgsGeorefShellWindow::addGcpEditActions( QToolBar *bar, const QString &obje
   group->addAction( mMovePointAction );
   group->addAction( mDeletePointAction );
 
-  mLoadGcpAction = bar->addAction( QIcon( QStringLiteral( ":/icons/o_en" ) ), tr( "Load Control Points" ),
+  mLoadGcpAction = bar->addAction( QIcon( SicnuIcons::kOEn ), tr( "Load Control Points" ),
                                    this, &QgsGeorefShellWindow::loadPoints );
   tipAction( mLoadGcpAction, tr( "Load control points from a .points / .gcp file." ) );
-  mSaveGcpAction = bar->addAction( QIcon( QStringLiteral( ":/icons/s_ve" ) ), tr( "Export Control Points" ),
+  mSaveGcpAction = bar->addAction( QIcon( SicnuIcons::kSVe ), tr( "Export Control Points" ),
                                    this, &QgsGeorefShellWindow::savePoints );
   tipAction( mSaveGcpAction, tr( "Exports control points as a .points file." ) );
 }
@@ -694,7 +695,7 @@ void QgsGeorefShellWindow::addApplyAction( QToolBar *bar, const QString &objectN
   bar->addWidget( spacer );
 
   mApplyAction = bar->addAction(
-    QIcon( QStringLiteral( ":/icons/quick_run" ) ),
+    QIcon( SicnuIcons::kQuickRun ),
     tr( "Run" ), this, &QgsGeorefShellWindow::applyTransform );
   mApplyAction->setObjectName( objectName );
   tipAction( mApplyAction, tr(

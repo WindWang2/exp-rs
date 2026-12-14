@@ -14,6 +14,7 @@
 #include <QWidget>
 
 #include <functional>
+#include "sicnu_icons.h"
 
 namespace sicnu::app
 {
@@ -27,7 +28,7 @@ class MapWorkbench : public QObject, public IWorkbench
 
     QString id() const override { return QStringLiteral( "map" ); }
     QString title() const override { return tr( "Map Workspace" ); }
-    QIcon icon() const override { return QIcon( QStringLiteral( ":/icons/r_ster" ) ); }
+    QIcon icon() const override { return QIcon( SicnuIcons::kRSter ); }
     QWidget *primaryWidget() override { return m_canvasStack.data(); }
     void activate() override;
     bool isActive() const override { return m_active; }

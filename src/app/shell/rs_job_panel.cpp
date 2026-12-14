@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <sstream>
 #include <vector>
+#include "sicnu_icons.h"
 
 namespace {
 
@@ -224,13 +225,13 @@ void RsJobPanel::setupUi()
   m_cancelBtn = new QPushButton( tr( "Stop" ), mainWidget );
   m_cancelBtn->setObjectName( QStringLiteral( "rsJobCancelBtn" ) );
   SicnuUi::styleActionButton( *m_cancelBtn, SicnuUi::ActionTone::Danger,
-                              QIcon( QStringLiteral( ":/icons/task_cancel" ) ) );
+                              QIcon( SicnuIcons::kTaskCancel ) );
   m_cancelBtn->setToolTip( tr( "Cancel Queued or Running Tasks" ) );
   m_cancelBtn->setEnabled( false );
   m_loadBtn = new QPushButton( tr( "Load to Main View" ), mainWidget );
   m_loadBtn->setObjectName( QStringLiteral( "rsJobLoadBtn" ) );
   SicnuUi::styleActionButton( *m_loadBtn, SicnuUi::ActionTone::Primary,
-                              QIcon( QStringLiteral( ":/icons/l_yer_st_ck" ) ) );
+                              QIcon( SicnuIcons::kLYerStCk ) );
   m_loadBtn->setToolTip( tr( "Load the selected task's output paths into the main program layers" ) );
   m_loadBtn->setEnabled( false );
   m_clearFinishedBtn = new QPushButton( tr( "Clear Finished" ), mainWidget );

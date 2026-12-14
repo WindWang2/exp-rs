@@ -73,6 +73,7 @@
 #ifdef SICNU_EMBED_PYTHON
 #include "python/sicnu_python_console.h"
 #include "widgets/python_script_editor.h"
+#include "sicnu_icons.h"
 #endif
 
 void QgisDesktopWindow::setupDockWidgets()
@@ -86,7 +87,7 @@ void QgisDesktopWindow::setupDockWidgets()
     QWidget *layersContainer = new QWidget(m_layersDock);
     auto *layersLayout = SicnuUi::makePanelLayout( layersContainer );
     auto *layerActions = SicnuUi::makeControlRow();
-    auto *addLayer = SicnuUi::makePanelToolButton( layersContainer, QIcon( QStringLiteral( ":/icons/i_ort" ) ),
+    auto *addLayer = SicnuUi::makePanelToolButton( layersContainer, QIcon( SicnuIcons::kIOrt ),
                                                   tr( "Add Layer..." ) );
     auto *expandLayers = SicnuUi::makePanelToolButton( layersContainer, QgsApplication::getThemeIcon( QStringLiteral( "/mActionExpandTree.svg" ) ),
                                                       tr( "Expand all layers" ) );
@@ -173,7 +174,7 @@ void QgisDesktopWindow::setupDockWidgets()
     runAlgorithm->setObjectName( QStringLiteral( "rsToolboxRun" ) );
     runAlgorithm->setToolTip( tr( "Open Algorithm" ) );
     SicnuUi::styleActionButton( *runAlgorithm, SicnuUi::ActionTone::Primary,
-                                QIcon( QStringLiteral( ":/icons/quick_run" ) ) );
+                                QIcon( SicnuIcons::kQuickRun ) );
     toolboxLayout->addLayout( SicnuUi::makeFieldActionRow( searchEdit, runAlgorithm ) );
 
     m_toolboxView = new QgsProcessingToolboxTreeView( toolboxContainer,

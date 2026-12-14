@@ -20,6 +20,7 @@
 #include <QPointer>
 #include <QUndoCommand>
 #include <QUndoStack>
+#include "sicnu_icons.h"
 
 namespace sicnu::workflow::gui {
 namespace
@@ -105,34 +106,34 @@ void PipelineEditorDock::createToolBar()
   mToolBar->setObjectName( QStringLiteral( "rsPipelineToolBar" ) );
   mToolBar->setIconSize( QSize( 16, 16 ) );
 
-  auto *newAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "document-new" ), QIcon( QStringLiteral( ":/icons/document-new" ) ) ), tr( "New" ) );
+  auto *newAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "document-new" ), QIcon( SicnuIcons::kFileNew ) ), tr( "New" ) );
   newAct->setToolTip( tr( "New Workflow" ) );
   connect( newAct, &QAction::triggered, this, &PipelineEditorDock::onNewClicked );
 
-  auto *openAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "document-open" ), QIcon( QStringLiteral( ":/icons/document-open" ) ) ), tr( "Open" ) );
+  auto *openAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "document-open" ), QIcon( SicnuIcons::kFileOpen ) ), tr( "Open" ) );
   openAct->setToolTip( tr( "Open Workflow (.json) — or via the command palette workflow.open" ) );
   connect( openAct, &QAction::triggered, this, &PipelineEditorDock::onOpenClicked );
 
-  auto *saveAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "document-save" ), QIcon( QStringLiteral( ":/icons/document-save" ) ) ), tr( "Save" ) );
+  auto *saveAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "document-save" ), QIcon( SicnuIcons::kSVe ) ), tr( "Save" ) );
   saveAct->setToolTip( tr( "Save Workflow (.json)" ) );
   connect( saveAct, &QAction::triggered, this, &PipelineEditorDock::onSaveClicked );
 
   QAction *undoAct = m_undoStack->createUndoAction( this, tr( "Undo" ) );
   undoAct->setObjectName( QStringLiteral( "rsPipelineUndoAction" ) );
-  undoAct->setIcon( QIcon::fromTheme( QStringLiteral( "edit-undo" ), QIcon( QStringLiteral( ":/icons/undo" ) ) ) );
+  undoAct->setIcon( QIcon::fromTheme( QStringLiteral( "edit-undo" ), QIcon( SicnuIcons::kUndo ) ) );
   mToolBar->addAction( undoAct );
   QAction *redoAct = m_undoStack->createRedoAction( this, tr( "Redo" ) );
   redoAct->setObjectName( QStringLiteral( "rsPipelineRedoAction" ) );
-  redoAct->setIcon( QIcon::fromTheme( QStringLiteral( "edit-redo" ), QIcon( QStringLiteral( ":/icons/redo" ) ) ) );
+  redoAct->setIcon( QIcon::fromTheme( QStringLiteral( "edit-redo" ), QIcon( SicnuIcons::kRedo ) ) );
   mToolBar->addAction( redoAct );
 
   mToolBar->addSeparator();
 
-  auto *runAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "media-playback-start" ), QIcon( QStringLiteral( ":/icons/media-playback-start" ) ) ), tr( "Run Full Pipeline" ) );
+  auto *runAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "media-playback-start" ), QIcon( SicnuIcons::kTaskRun ) ), tr( "Run Full Pipeline" ) );
   runAct->setToolTip( tr( "Run Full Pipeline (scheduled in topological order)" ) );
   connect( runAct, &QAction::triggered, this, &PipelineEditorDock::onRunFullClicked );
 
-  auto *stopAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "media-playback-stop" ), QIcon( QStringLiteral( ":/icons/media-playback-stop" ) ) ), tr( "Stop" ) );
+  auto *stopAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "media-playback-stop" ), QIcon( SicnuIcons::kTaskCancel ) ), tr( "Stop" ) );
   stopAct->setToolTip( tr( "Stop the running pipeline task" ) );
   connect( stopAct, &QAction::triggered, this, &PipelineEditorDock::onStopClicked );
 
@@ -140,28 +141,28 @@ void PipelineEditorDock::createToolBar()
   // workflow:preflight engine agents use validates the canvas DAG; issues
   // scoped to a step light that node's error badge, and every finding stays
   // listed with its repair suggestion.
-  auto *preflightAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "to_ology_check" ), QIcon( QStringLiteral( ":/icons/to_ology_check" ) ) ), tr( "Check" ) );
+  auto *preflightAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "to_ology_check" ), QIcon( SicnuIcons::kToOlogyCheck ) ), tr( "Check" ) );
   preflightAct->setToolTip( tr( "Check workflow structure (loops / unknown operators / missing parameters / output conflicts); errors map to node badges" ) );
   preflightAct->setObjectName( QStringLiteral( "rsPipelinePreflightAction" ) );
   connect( preflightAct, &QAction::triggered, this, &PipelineEditorDock::runPreflightProjection );
 
   mToolBar->addSeparator();
 
-  auto *zoomFitAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "zoom-fit-best" ), QIcon( QStringLiteral( ":/icons/zoom-fit-best" ) ) ), tr( "Fit in Window" ) );
+  auto *zoomFitAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "zoom-fit-best" ), QIcon( SicnuIcons::kFullExtent ) ), tr( "Fit in Window" ) );
   zoomFitAct->setToolTip( tr( "Fit the window to show all nodes" ) );
   connect( zoomFitAct, &QAction::triggered, mCanvasWidget, &PipelineCanvasWidget::zoomToFit );
 
-  auto *zoomResetAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "zoom-original" ), QIcon( QStringLiteral( ":/icons/zoom-original" ) ) ), tr( "100% View" ) );
+  auto *zoomResetAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "zoom-original" ), QIcon( SicnuIcons::kRefreshView ) ), tr( "100% View" ) );
   zoomResetAct->setToolTip( tr( "Reset to 100% Scale" ) );
   connect( zoomResetAct, &QAction::triggered, mCanvasWidget, &PipelineCanvasWidget::resetZoom );
 
-  auto *deleteAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "edit-delete" ), QIcon( QStringLiteral( ":/icons/edit-delete" ) ) ), tr( "Delete Selected" ) );
+  auto *deleteAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "edit-delete" ), QIcon( SicnuIcons::kErSe ) ), tr( "Delete Selected" ) );
   deleteAct->setToolTip( tr( "Delete selected nodes or links (Delete)" ) );
   connect( deleteAct, &QAction::triggered, mCanvasWidget, &PipelineCanvasWidget::deleteSelected );
 
   mToolBar->addSeparator();
 
-  auto *presetAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "bookmarks" ), QIcon( QStringLiteral( ":/icons/bookmarks" ) ) ), tr( "Preset Templates" ) );
+  auto *presetAct = mToolBar->addAction( QIcon::fromTheme( QStringLiteral( "bookmarks" ), QIcon( SicnuIcons::kBookRk ) ), tr( "Preset Templates" ) );
   presetAct->setToolTip( tr( "Expand the preset template library" ) );
   connect( presetAct, &QAction::triggered, this, &PipelineEditorDock::onTogglePresetCatalog );
 }
