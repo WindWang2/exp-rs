@@ -395,8 +395,11 @@ bool validateLabKernelParams( const QString &kind, const Json::Value &params, QS
                  && stat != QLatin1String( "fisher" ) )
                 return fail( QStringLiteral( "zone_stats stat must be mean|enl|fisher" ) );
             if ( stat == QLatin1String( "mean" )
-                 && ( !params.isMember( "bounds" ) || !params["bounds"].isArray() ) )
-                return fail( QStringLiteral( "zone_stats stat=mean requires a bounds array" ) );
+                 && ( !params.isMember( "bounds" ) || !params["bounds"].isArray()
+                      || params["bounds"].empty() ) )
+                return fail( QStringLiteral(
+                  "zone_stats stat=mean requires a non-empty bounds array — an empty array "
+                  "declares zero constraints and would pass vacuously (#2319)" ) );
             if ( params.isMember( "bounds" ) )
             {
                 for ( const Json::Value &bound : params["bounds"] )
@@ -452,9 +455,15 @@ bool validateLabKernelParams( const QString &kind, const Json::Value &params, QS
             for ( const Json::Value &v : params["x"] )
                 if ( !v.isNumeric() )
                     return fail( QStringLiteral( "series_separation x entries must be numbers" ) );
-            if ( !params.isMember( "bounds" ) && !params.isMember( "separations" ) )
+            const bool hasUsableBounds = params.isMember( "bounds" )
+                                         && params["bounds"].isArray() && !params["bounds"].empty();
+            const bool hasUsableSeparations = params.isMember( "separations" )
+                                              && params["separations"].isArray()
+                                              && !params["separations"].empty();
+            if ( !hasUsableBounds && !hasUsableSeparations )
                 return fail( QStringLiteral(
-                  "series_separation requires bounds and/or separations" ) );
+                  "series_separation requires non-empty bounds and/or separations — an empty "
+                  "array declares zero constraints and would pass vacuously (#2319)" ) );
         }
         return true;
     }
