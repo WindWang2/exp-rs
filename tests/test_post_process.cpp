@@ -9,13 +9,16 @@
 #include <gdal_priv.h>
 
 #include <opencv2/core.hpp>
+#include <cstring>
 
 #include <limits>
 #include <vector>
 
 TEST_CASE( "PostProcess: recode maps ids", "[classify][post]" )
 {
-  cv::Mat src = ( cv::Mat_<int>( 2, 2 ) << 1, 1, 2, 2 );
+  cv::Mat src( 2, 2, CV_32S );
+  { const int vals[] = { 1, 1, 2, 2 };
+    std::memcpy( src.data, vals, sizeof( vals ) ); }
   cv::Mat dst;
   QMap<int, int> m;
   m[1] = 10;
@@ -67,12 +70,9 @@ TEST_CASE( "PostProcess: sieve does not let label 0 (NoData) win the border vote
   {
     // Class-2 speck (area 4 < threshold 5) borders 0:6 vs 1:3; only the
     // valid class 1 may win.
-    cv::Mat src = ( cv::Mat_<int>( 5, 5 ) <<
-                    2, 2, 2, 0, 0,
-                    2, 0, 1, 1, 1,
-                    0, 0, 1, 1, 1,
-                    0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0 );
+    cv::Mat src( 5, 5, CV_32S );
+  { const int vals[] = { 2, 2, 2, 0, 0, 2, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    std::memcpy( src.data, vals, sizeof( vals ) ); }
     cv::Mat dst;
     REQUIRE( RsPostProcess::sieve( src, dst, 5, 8, nullptr ) );
     CHECK( dst.at<int>( 0, 0 ) == 1 );
@@ -92,10 +92,9 @@ TEST_CASE( "PostProcess: sieve does not let label 0 (NoData) win the border vote
     // Lone class-2 pixel whose 8 neighbors are exactly four NoData (0) and
     // four class-1 pixels: equal counts, so the old smaller-id rule
     // deterministically picked 0 whichever way the map iterated.
-    cv::Mat src = ( cv::Mat_<int>( 3, 3 ) <<
-                    0, 1, 0,
-                    1, 2, 1,
-                    0, 1, 0 );
+    cv::Mat src( 3, 3, CV_32S );
+  { const int vals[] = { 0, 1, 0, 1, 2, 1, 0, 1, 0 };
+    std::memcpy( src.data, vals, sizeof( vals ) ); }
     cv::Mat dst;
     REQUIRE( RsPostProcess::sieve( src, dst, 2, 8, nullptr ) );
     CHECK( dst.at<int>( 1, 1 ) == 1 );

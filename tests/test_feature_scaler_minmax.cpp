@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <opencv2/core.hpp>
+#include <cstring>
 #include <QJsonObject>
 
 #include "rs_feature_scaler.h"
@@ -9,9 +10,9 @@
 TEST_CASE( "FeatureScaler: MinMax normalization and serialization",
            "[obia][scaler][minmax]" )
 {
-  cv::Mat trainX = ( cv::Mat_<float>( 3, 2 ) << 10.0, 100.0,
-                     20.0, 200.0,
-                     30.0, 300.0 );
+  cv::Mat trainX( 3, 2, CV_32F );
+  { const float vals[] = { 10.0, 100.0, 20.0, 200.0, 30.0, 300.0 };
+    std::memcpy( trainX.data, vals, sizeof( vals ) ); }
 
   RsFeatureScaler scaler;
   bool ok = scaler.fit( trainX, RsFeatureScaler::Method::MinMax );

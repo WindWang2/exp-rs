@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <opencv2/core.hpp>
+#include <cstring>
 
 #include <limits>
 
@@ -68,13 +69,9 @@ TEST_CASE( "KMeans: 3 Gaussians, centres within tolerance of true means",
 TEST_CASE( "KMeans: predict returns empty matrix on feature dimension mismatch (#405)",
            "[classify][backend]" )
 {
-  cv::Mat trainX = ( cv::Mat_<float>( 6, 2 ) <<
-    1.0f, 1.0f,
-    1.1f, 0.9f,
-    5.0f, 5.0f,
-    5.1f, 4.9f,
-    9.0f, 9.0f,
-    8.9f, 9.1f );
+  cv::Mat trainX( 6, 2, CV_32F );
+  { const float vals[] = { 1.0f, 1.0f, 1.1f, 0.9f, 5.0f, 5.0f, 5.1f, 4.9f, 9.0f, 9.0f, 8.9f, 9.1f };
+    std::memcpy( trainX.data, vals, sizeof( vals ) ); }
 
   RsClassifierKMeans clf( 3 );
   REQUIRE( clf.fit( trainX, cv::Mat() ) );

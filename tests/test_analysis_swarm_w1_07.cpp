@@ -21,6 +21,7 @@
 #include <gdal_priv.h>
 
 #include <opencv2/core.hpp>
+#include <cstring>
 
 #include "analysis/classification/rs_classifier_backend.h"
 #include "analysis/classification/rs_cross_validation.h"
@@ -246,10 +247,9 @@ TEST_CASE( "RsPostProcess: the declared NoData sentinel neither votes nor is rew
 {
   SECTION( "majorityFilter: 255 dominates the window but cannot win" )
   {
-    cv::Mat src = ( cv::Mat_<int>( 3, 3 ) <<
-                     255, 255, 255,
-                     255, 2,   255,
-                     255, 255, 255 );
+    cv::Mat src( 3, 3, CV_32S );
+  { const int vals[] = { 255, 255, 255, 255, 2, 255, 255, 255, 255 };
+    std::memcpy( src.data, vals, sizeof( vals ) ); }
     cv::Mat dst;
     REQUIRE( RsPostProcess::majorityFilter( src, dst, 3, nullptr, nullptr, 255.0 ) );
     CHECK( dst.at<int>( 1, 1 ) == 2 );
@@ -257,10 +257,9 @@ TEST_CASE( "RsPostProcess: the declared NoData sentinel neither votes nor is rew
 
   SECTION( "sieve: a small declared-NoData component survives" )
   {
-    cv::Mat src = ( cv::Mat_<int>( 3, 3 ) <<
-                     1, 1, 1,
-                     1, 255, 1,
-                     1, 1, 1 );
+    cv::Mat src( 3, 3, CV_32S );
+  { const int vals[] = { 1, 1, 1, 1, 255, 1, 1, 1, 1 };
+    std::memcpy( src.data, vals, sizeof( vals ) ); }
     cv::Mat dst;
     REQUIRE( RsPostProcess::sieve( src, dst, 2, 4, nullptr, nullptr, 255.0 ) );
     CHECK( dst.at<int>( 1, 1 ) == 255 );
