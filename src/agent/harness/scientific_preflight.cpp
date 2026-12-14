@@ -227,7 +227,7 @@ bool isMaskOnlyInput( const PreflightInput &input )
     return false;
   return std::all_of( facts.roles.begin(), facts.roles.end(),
                       []( const std::string &role )
-                      { return wfacts::isMaskRoleName( role ); } );
+                      { return sicnu::agent::contracts::isMaskRole( role ); } );
 }
 
 /// Window description for blocker messages.

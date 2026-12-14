@@ -168,12 +168,6 @@ ResolutionFacts spatialResolutionFacts( const Json::Value &understanding );
 // Quality mask facts.
 // ---------------------------------------------------------------------------
 
-/// True when `role` is a mask/quality band role (SICNU_BAND_ROLE mask
-/// vocabulary). The canonical harness-side predicate — consumers must use
-/// this, not private copies (spatial_contracts keeps its own copy as the
-/// producer side; a unit test pins the two vocabularies together).
-bool isMaskRoleName( const std::string &role );
-
 struct QualityMaskFacts
 {
     bool present = false;

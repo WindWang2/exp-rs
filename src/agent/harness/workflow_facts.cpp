@@ -1,6 +1,8 @@
 // src/agent/harness/workflow_facts.cpp
 #include "workflow_facts.h"
 
+#include "agent/contracts/spatial_contracts.h"
+
 #include <QDate>
 #include <QDateTime>
 #include <QRegularExpression>
@@ -705,18 +707,6 @@ Json::Value ResolutionFacts::toJson() const
 // Quality masks
 // ---------------------------------------------------------------------------
 
-bool isMaskRoleName( const std::string &role )
-{
-  static const char *kMaskRoles[] = {
-    "mask", "qa", "quality", "cloud", "cloud_mask", "cloud_and_shadow", "cloud_shadow",
-    "snow", "validity",
-  };
-  const std::string loweredRole = lowered( role );
-  for ( const char *known : kMaskRoles )
-    if ( loweredRole == known )
-      return true;
-  return false;
-}
 
 QualityMaskFacts qualityMaskFacts( const Json::Value &understanding )
 {
@@ -736,7 +726,7 @@ QualityMaskFacts qualityMaskFacts( const Json::Value &understanding )
     if ( !entry.isObject() )
       continue;
     const std::string role = entry.get( "role", "" ).asString();
-    if ( role.empty() || !isMaskRoleName( role ) )
+    if ( role.empty() || !sicnu::agent::contracts::isMaskRole( role ) )
       continue;
     ++out.count;
     out.roles.push_back( lowered( role ) );
@@ -750,7 +740,12 @@ QualityMaskFacts qualityMaskFacts( const Json::Value &understanding )
       else
       {
         out.bands.push_back( band );
-        if ( bandCount > 0 && ( band < 0 || band >= bandCount ) )
+        // X-AG-06-F03 (#2317): band indices are 1-based end-to-end — the
+        // inspect producer loops GDAL bands 1..bandCount, style_spec and
+        // output_verifier agree, and nothing in the repo converts. The
+        // 0-based check flagged the LAST band as out-of-range exactly when
+        // it carried the QA layer (QA bands are conventionally final).
+        if ( bandCount > 0 && ( band < 1 || band > bandCount ) )
           out.bandOutOfRange = true;
       }
     }

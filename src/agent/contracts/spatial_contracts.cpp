@@ -3,6 +3,7 @@
 #include "agent/harness/harness_actions.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -106,22 +107,29 @@ std::string checkEnvelope( const Json::Value &doc, const std::string &expectedKi
 // DatasetUnderstanding
 // ---------------------------------------------------------------------------
 
-namespace {
-
 /// Harness 8.0 (typed context 2.0): band roles that carry quality/mask
 /// semantics rather than spectral content. Roles are the SICNU_BAND_ROLE
 /// vocabulary written by the import/qa operators (e.g. rs:qa_mask).
+/// X-AG-06-F02 (#2317): THE single mask-role vocabulary — workflow_facts used
+/// to carry a second copy differing only in case handling; both readers now
+/// share this one, case-insensitively (the producers write lowercase by
+/// convention, so the only behavioral delta is robustness).
 bool isMaskRole( const std::string &role )
 {
+  // scene_classification included (X-AG-06-F02): an SCL layer is not spectral
+  // content — it is mask-derivation evidence (sicnu::data::BandRole canonical
+  // vocabulary agrees), and preflight masking decisions depend on seeing it.
   static const char *kMaskRoles[] = { "mask", "qa", "quality", "cloud", "cloud_mask",
-                                      "cloud_and_shadow", "cloud_shadow", "snow", "validity" };
+                                      "cloud_and_shadow", "cloud_shadow", "snow", "validity",
+                                      "scene_classification" };
+  std::string loweredRole = role;
+  for ( char &c : loweredRole )
+    c = static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
   for ( const char *maskRole : kMaskRoles )
-    if ( role == maskRole )
+    if ( loweredRole == maskRole )
       return true;
   return false;
 }
-
-} // namespace
 
 
 // Harness 9.0 (typed context 3.0): per-slot fact status — "known" (declared

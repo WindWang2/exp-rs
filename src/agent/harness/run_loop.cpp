@@ -439,9 +439,18 @@ class DiagnoseRunTool final : public SpatialTool
       if ( run->state() == sicnu::workflow::WorkflowRunState::Failed )
       {
         const std::string message = run->errorMessage() ;
-        const HarnessError normalized = normalizeLegacyError( "EXECUTION_FAILED", message );
-        if ( normalized.code == error_codes::kTransientFailure ||
-             message.find( "timed out" ) != std::string::npos )
+        // AG-06-F01 (#2317): normalizeLegacyError with the legacy code pinned
+        // to EXECUTION_FAILED can never yield kTransientFailure — the first
+        // disjunct was dead, and only a literal "timed out" reached the
+        // proposal. Workflow runs carry error text, not typed codes, so the
+        // honest transient evidence at this layer is marker sniffing: the
+        // typed code string wherever an inner layer surfaces it verbatim,
+        // plus the timeout spellings.
+        const bool transientEvidence =
+          message.find( error_codes::kTransientFailure ) != std::string::npos ||
+          message.find( "timed out" ) != std::string::npos ||
+          message.find( "timeout" ) != std::string::npos;
+        if ( transientEvidence )
         {
           proposals.append( makeProposal(
             "retry_transient", "Resume the run (only steps without valid outputs re-run)",

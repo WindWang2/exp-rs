@@ -40,6 +40,11 @@ std::string checkEnvelope( const Json::Value &doc, const std::string &expectedKi
 /// Adapts a spatial:raster_inspect output object into a DatasetUnderstanding
 /// document (envelope included). Extracts the planning-relevant summary:
 /// size, pixel size, CRS, band roles, nodata, radiometric state, stats flag.
+/// THE single mask-role vocabulary (X-AG-06-F02, #2317): true when a band
+/// role carries quality/mask semantics rather than spectral content.
+/// Case-insensitive; producers write lowercase by convention.
+bool isMaskRole( const std::string &role );
+
 Json::Value datasetUnderstandingFromRasterInspect( const Json::Value &rasterInspect );
 
 /// Adapts a spatial:vector_inspect output object into a DatasetUnderstanding.
