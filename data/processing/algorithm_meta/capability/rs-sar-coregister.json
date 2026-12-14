@@ -51,11 +51,6 @@
         },
         {
           "data_kind" : "raster",
-          "name" : "output",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
           "name" : "slave",
           "required" : true
         }
@@ -92,6 +87,11 @@
           "name" : "minPeakRatio",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : false,
+          "type" : "raster"
         },
         {
           "default" : "16",

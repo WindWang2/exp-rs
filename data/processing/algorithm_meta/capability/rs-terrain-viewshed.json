@@ -57,11 +57,6 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -112,6 +107,11 @@
           "name" : "observers",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "viewshed",

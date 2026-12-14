@@ -42,11 +42,6 @@
       [
         {
           "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
           "name" : "reference",
           "required" : false
         }
@@ -99,6 +94,11 @@
           "name" : "generator",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

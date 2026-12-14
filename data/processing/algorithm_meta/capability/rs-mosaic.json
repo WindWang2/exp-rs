@@ -43,14 +43,7 @@
     "family" : "raster_spatial",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -83,6 +76,11 @@
           "name" : "inputs",
           "required" : true,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

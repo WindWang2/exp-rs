@@ -53,11 +53,6 @@
           "required" : true
         },
         {
-          "data_kind" : "table",
-          "name" : "output",
-          "required" : true
-        },
-        {
           "data_kind" : "vector",
           "name" : "vector",
           "required" : true
@@ -91,6 +86,11 @@
           "name" : "median",
           "required" : false,
           "type" : "boolean"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "table"
         },
         {
           "name" : "zoneField",

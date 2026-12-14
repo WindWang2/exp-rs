@@ -41,14 +41,7 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "table",
-          "name" : "output",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -112,6 +105,11 @@
           "name" : "input",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "table"
         },
         {
           "array" : true,

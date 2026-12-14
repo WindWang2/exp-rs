@@ -29,7 +29,14 @@
       "side_effects" : false,
       "stochastic" : false
     },
-    "failure_modes" : [],
+    "failure_modes" : 
+    [
+      {
+        "code" : "CRS_MISMATCH",
+        "remedy" : "\u5148\u91cd\u6295\u5f71\u5230\u7c73\u5236\u6295\u5f71\u5750\u6807\u7cfb",
+        "when" : "\u8f93\u5165\u4e3a\u5730\u7406\u5750\u6807\u7cfb\u5bfc\u81f4\u8ddd\u79bb\u5355\u4f4d\u4e3a\u5ea6"
+      }
+    ],
     "family" : "raster_spatial",
     "io" : 
     {
@@ -38,11 +45,6 @@
         {
           "data_kind" : "raster",
           "name" : "input",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
           "required" : true
         }
       ],
@@ -73,6 +75,11 @@
           "name" : "connectivity",
           "required" : false,
           "type" : "enum"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

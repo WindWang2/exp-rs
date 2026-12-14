@@ -42,18 +42,8 @@
       [
         {
           "data_kind" : "raster",
-          "name" : "errorOut",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
           "name" : "input",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : false
         }
       ],
       "outputs" : 
@@ -79,6 +69,16 @@
           "name" : "components",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "errorOut",
+          "required" : false,
+          "type" : "raster"
+        },
+        {
+          "name" : "output",
+          "required" : false,
+          "type" : "raster"
         },
         {
           "name" : "spectrumOut",

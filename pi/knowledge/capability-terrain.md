@@ -10,9 +10,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：height（integer）、output（raster）、product（string）、width（integer）
-- 参数：cellSize（numeric）、nodata（numeric）、product（enum）、sunAzimuth（numeric）、sunElevation（numeric）、zFactor（numeric）
+- 参数：cellSize（numeric）、nodata（numeric）、output（raster）、product（enum）、sunAzimuth（numeric）、sunElevation（numeric）、zFactor（numeric）
 - 前置条件：建议使用投影坐标系（米制）的 DEM。
 - 局限：地形因子精度由 DEM 分辨率与质量决定：平坦区坡度/坡向对 DEM 噪声敏感；山体阴影是可视化产品，不用于定量辐射校正。；地理坐标系 DEM 会自动按中心纬度把度单位像素换算为米制长度；结果仍建议使用米制投影 DEM 校核。
 - 适用地物：山地、丘陵、河谷
@@ -29,9 +29,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：maxAccumulation（numeric）、output（raster）、product（string）
-- 参数：include_segments（enum）、nodata（numeric）、pour_points（string）、product（enum）、threshold（numeric）
+- 参数：include_segments（enum）、nodata（numeric）、output（raster）、pour_points（string）、product（enum）、threshold（numeric）
 - 前置条件：Projected DEM recommended; routing is cell-based (orthogonal 1, diagonal sqrt(2)).
 - 局限：stream_network/directions run on the filled surface of this run; D∞ accumulation uses the single steepest-facet receiver (no fraction splitting, documented follow-up).；Full-frame memory: the DEM and two working frames are resident; the estimate states the linear bound.
 - 适用地物：流域、河谷、山地
@@ -50,9 +50,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）、product（string）
-- 参数：flat_radius（numeric）、flat_slope_deg（numeric）、flat_thresh_deg（numeric）、inner_radius（numeric）、nodata（numeric）、outer_radius（numeric）、product（enum）、radii（string）、search_radius（numeric）
+- 参数：flat_radius（numeric）、flat_slope_deg（numeric）、flat_thresh_deg（numeric）、inner_radius（numeric）、nodata（numeric）、outer_radius（numeric）、output（raster）、product（enum）、radii（string）、search_radius（numeric）
 - 前置条件：Projected (metric) DEM recommended; radii are in cells.
 - 局限：Full-frame memory: peak ≈ 24 + 8·scales bytes/cell (integral images + retained per-scale TPI); capped by SICNU_TERRAIN_MAX_CELLS.；Square TPI windows; geomorphon uses nearest-cell line-of-sight scans.；Full-frame memory (≈ 12 bytes/cell per scale pass); capped by SICNU_TERRAIN_MAX_CELLS.
 - 适用地物：山地、丘陵、河谷
@@ -71,9 +71,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：latitude（numeric）、latitudeSource（string）、output（raster）、product（string）
-- 参数：day_of_year（numeric）、end_hour（numeric）、latitude（numeric）、nodata（numeric）、product（enum）、start_hour（numeric）、step_hours（numeric）、sun_track（string）
+- 参数：day_of_year（numeric）、end_hour（numeric）、latitude（numeric）、nodata（numeric）、output（raster）、product（enum）、start_hour（numeric）、step_hours（numeric）、sun_track（string）
 - 前置条件：Projected (metric) DEM recommended; cell size comes from the geotransform.
 - 局限：Full-frame memory (~16 bytes/cell for shadow duration); capped by SICNU_TERRAIN_MAX_CELLS.；No curvature/refraction on shadows (v1); quantized 1° azimuth sectors.；Track length capped at 1024 samples.
 - 适用地物：山地、河谷、建筑场地
@@ -92,9 +92,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）、product（string）
-- 参数：curvature（enum）、nodata（numeric）、observer（string）、observer_height（numeric）、observers（string）、product（enum）、radius（numeric）、refraction_k（numeric）、target_height（numeric）
+- 参数：curvature（enum）、nodata（numeric）、observer（string）、observer_height（numeric）、observers（string）、output（raster）、product（enum）、radius（numeric）、refraction_k（numeric）、target_height（numeric）
 - 前置条件：Projected (metric) DEM recommended; curvature correction refuses geographic CRS.
 - 局限：Full-frame memory (~22 bytes/cell); capped by SICNU_TERRAIN_MAX_CELLS (2^28 cells default).；Permissive R3 merge may slightly overestimate visibility on convex ridgelines.；Observers on NoData are refused; rays stop at NoData cells.
 - 适用地物：山地、城市周边、河谷

@@ -10,9 +10,9 @@ SAR 后向散射状态转换：在已定标强度数据上于 sigma0/gamma0/beta
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：incidenceRaster（raster）、input（raster）、output（raster）
+- 输入：incidenceRaster（raster）、input（raster）
 - 输出：bands（integer）、calibration（string）、domain（string）、output（raster）
-- 参数：band（integer）、fromCalibration（enum）、incidenceDeg（numeric）、inputDomain（enum）、outputDomain（enum）、polarizations（string）、sensor（string）、toCalibration（enum）
+- 参数：band（integer）、fromCalibration（enum）、incidenceDeg（numeric）、inputDomain（enum）、output（raster）、outputDomain（enum）、polarizations（string）、sensor（string）、toCalibration（enum）
 - 前置条件：输入必须是已定标强度数据（声明 sigma0/gamma0/beta0 辐射状态与线性功率/dB 量纲）：DN 与 SLC 复数据不在本算子范围（类型化拒绝）。
 - 局限：beta0 needs the incidence angle from geometry: set incidenceDeg > 0 or provide incidenceRaster.；DN input is unsupported; calibrate first with rs:sar_calibrate.；inputDomain=db cannot be combined with a calibration-state conversion; convert the numeric domain in a separate step.
 - 适用地物：任意地物（SAR）
@@ -30,9 +30,9 @@ SAR 辐射定标：把 SAR L1 数据的 DN 转换为定标后向散射系数（s
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、calibration（string）、domain（string）、output（raster）
-- 参数：band（integer）、calibrationA（numeric）、calibrationLut（string）、incidenceDeg（numeric）、noiseLinear（numeric）、outputDomain（enum）、polarizations（string）、sensor（string）
+- 参数：band（integer）、calibrationA（numeric）、calibrationLut（string）、incidenceDeg（numeric）、noiseLinear（numeric）、output（raster）、outputDomain（enum）、polarizations（string）、sensor（string）
 - 前置条件：SAR amplitude/DN raster; the calibration constant A must match the product convention (Sentinel-1 GRD: per-beam constant from the annotation, simplified here to one constant per run), or a per-row calibration LUT sidecar (one constant per input row).
 - 局限：LUT calibration reads a per-row sidecar (one constant per input row, no interpolation); annotation-XML LUTs are not parsed and a missing LUT is a typed refusal, never a constant-A fallback.；LUT-based calibration (per-block/per-pixel annotation LUTs) is not applied; use a constant A or pre-calibrated input.
 - 适用地物：任意地物（SAR）
@@ -51,9 +51,9 @@ SAR 双时相变化检测：比较两景配准 SAR 影像的后向散射幅度�
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
 - 模态：sar
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：inputA（raster）、inputB（raster）、output（raster）
+- 输入：inputA（raster）、inputB（raster）
 - 输出：changedPercent（numeric）、changedPixels（integer）、evaluatedPixels（integer）、magnitudeDomain（string）、output（raster）、thresholdUsed（numeric）
-- 参数：bandA（integer）、bandB（integer）、cleanup（enum）、cleanupIterations（integer）、inputDomain（enum）、minAreaPixels（integer）、percentile（numeric）、polarizations（string）、sensor（string）、statisticalK（numeric）、threshold（numeric）、thresholdMethod（enum）
+- 参数：bandA（integer）、bandB（integer）、cleanup（enum）、cleanupIterations（integer）、inputDomain（enum）、minAreaPixels（integer）、output（raster）、percentile（numeric）、polarizations（string）、sensor（string）、statisticalK（numeric）、threshold（numeric）、thresholdMethod（enum）
 - 前置条件：两期 SAR 影像须同极化、同网格；建议先 rs:sar_speckle 滤波。
 - 局限：Incoherent change only — no coherent/interferometric phase analysis.；Scenes must share CRS, pixel size, origin and extent; no hidden resampling is applied.；If either input declares SICNU_SAR_DOMAIN=db and inputDomain is left at linear_power, the operator refuses (pass inputDomain=db to convert, or convert first).
 - 适用地物：水体、农田、建成区（SAR）
@@ -72,9 +72,9 @@ SAR 配准精化：对同网格复 SLC 对做幅度域 patch 归一化互相关�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：master（raster）、output（raster）、slave（raster）
+- 输入：master（raster）、slave（raster）
 - 输出：dx（string）、dy（string）、output（raster）
-- 参数：masterBand（numeric）、minPeakRatio（numeric）、patchSize（numeric）、patchStride（numeric）、reportOnly（numeric）、searchRadius（numeric）、slaveBand（numeric）
+- 参数：masterBand（numeric）、minPeakRatio（numeric）、output（raster）、patchSize（numeric）、patchStride（numeric）、reportOnly（numeric）、searchRadius（numeric）、slaveBand（numeric）
 - 前置条件：Two complex (CFloat32) SLC rasters on the same grid; granular misalignment within the search radius.；两景复 SLC 必须已粗配准到同一网格，残余偏移在 searchRadius 内。
 - 局限：Global translation model only — no affine/polynomial warp, no DEM-based or range-Doppler coregistration.；Full planes are materialized behind a 4 GiB budget (MEMORY_BUDGET_EXCEEDED beyond).；仅全局平移模型——不含仿射/多项式/DEM 配准；整平面材料化受 4 GiB 预算约束。
 - 适用地物：任意地物（SAR）
@@ -92,9 +92,9 @@ SAR 局部配准：在同网格复 SLC 对上估计 patch NCC 偏移场（抛物
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：master（raster）、offsetFieldOutput（raster）、output（raster）、slave（raster）
+- 输入：master（raster）、slave（raster）
 - 输出：offsetFieldOutput（raster）、output（raster）
-- 参数：masterBand（numeric）、medianRadius（numeric）、minPeakRatio（numeric）、patchSize（numeric）、patchStride（numeric）、searchRadius（numeric）、slaveBand（numeric）
+- 参数：masterBand（numeric）、medianRadius（numeric）、minPeakRatio（numeric）、offsetFieldOutput（raster）、output（raster）、patchSize（numeric）、patchStride（numeric）、searchRadius（numeric）、slaveBand（numeric）
 - 前置条件：Same-grid complex SLC pair (rs:sar_coregister preflight semantics apply).
 - 局限：Translation-field model: no affine/polynomial warp and no DEM-based refinement; strong range ramps need a lattice finer than the ramp scale.；Both planes are materialized behind a 2 GiB gate (MEMORY_BUDGET_EXCEEDED beyond — use a smaller AOI).
 - 适用地物：InSAR 试验区
@@ -115,9 +115,9 @@ InSAR 形变：把解缠相位按 d_los = −λ·φ/(4π) 转换为视线向形�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：discontinuityRatio（string）、output（raster）
-- 参数：band（numeric）、warnThreshold（numeric）、wavelengthUm（numeric）
+- 参数：band（numeric）、output（raster）、warnThreshold（numeric）、wavelengthUm（numeric）
 - 前置条件：Unwrapped phase (rs:sar_unwrap or an external provider); declared or explicit radar wavelength.；输入必须是解缠相位；雷达波长通过 wavelengthUm 参数或场景 SICNU_SAR_WAVELENGTH_UM 声明。
 - 局限：Sign convention: positive d_los = motion TOWARD the sensor.；Cannot reliably distinguish wrapped from unwrapped input; the Itoh discontinuity ratio is reported for the caller to judge.；算子无法从数据可靠区分缠绕/解缠——Itoh 不连续率仅供参考告警，判定权在调用方。
 - 适用地物：城市（SAR）、农田、矿区
@@ -135,9 +135,9 @@ InSAR 形变：把解缠相位按 d_los = −λ·φ/(4π) 转换为视线向形�
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
 - 波段角色要求：vh×1、vv×1
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：feature（string）、output（raster）
-- 参数：domain（enum）、feature（enum）、vh_band（integer）、vv_band（integer）
+- 参数：domain（enum）、feature（enum）、output（raster）、vh_band（integer）、vv_band（integer）
 - 前置条件：Input should be radiometrically calibrated backscatter (rs:sar_calibrate).
 - 局限：rvi is the dual-pol Sentinel-1 approximation 4VH/(VV+VH), NOT the quad-pol RVI (needs a second cross-pol channel this platform does not model).；Nonpositive linear-power values are outside the SAR domain and yield NaN, never clamped.
 - 适用地物：农田、植被（SAR）
@@ -154,9 +154,9 @@ SAR 地理编码（Range-Doppler 正射校正）：把 SAR 影像从斜距/地�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：dem（raster）、input（raster）、output（raster）
+- 输入：dem（raster）、input（raster）
 - 输出：output（raster）
-- 参数：band（numeric）、resampling（enum）
+- 参数：band（numeric）、output（raster）、resampling（enum）
 - 前置条件：The SAR scene must declare the orbit contract (SICNU_SAR_ORBIT_STATES, SICNU_SAR_AZIMUTH_START_UTC, SICNU_SAR_PRF, SICNU_SAR_RANGE_WINDOW, SICNU_SAR_RANGE_RATE) - missing declarations are typed refusals, never approximations.；Calibrate first: rs:sar_calibrate -> rs:sar_geocode. The input must declare SICNU_SAR_CALIBRATION=sigma0 (a legacy undeclared scene is accepted under the documented sigma0 assumption; gamma0/beta0/DN/derived declarations are typed refusals).；DEM carries a CRS and a north-up geotransform; the DEM defines the output grid.；Calibrate first: rs:sar_calibrate -> rs:sar_geocode.；需要覆盖研究区的 DEM；与光学联合分析时统一到同一 CRS。
 - 局限：gamma0 applies the per-pixel radiometric-terrain factor sin(thetaL)/sin(theta0) (Ulander 1996, Small 2011 eq. 5) from REAL geometry - distinct from the constant-geometry plane-fit model of rs:sar_terrain_flatten.；The product is mixed: band 1 sigma0 backscatter, band 2 gamma0, bands 3-5 geometry. The dataset-level token names the radiometric input state (sigma0); SICNU_SAR_GEOCODE_BAND_STATES spells out every band.；Rotated DEM grids are refused (terrain-family north-up contract).；No antenna pattern or fading-noise correction is applied.
 - 适用地物：任意地物（SAR）
@@ -175,9 +175,9 @@ InSAR 干涉图：对同网格配准的复 SLC 对生成 s1·conj(s2) 干涉复�
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：coherenceOutput（raster）、master（raster）、output（raster）、slave（raster）
+- 输入：master（raster）、slave（raster）
 - 输出：coherence（string）、output（raster）
-- 参数：coherenceWindow（numeric）、flattenRamp（enum）、masterBand（numeric）、slaveBand（numeric）
+- 参数：coherenceOutput（raster）、coherenceWindow（numeric）、flattenRamp（enum）、masterBand（numeric）、output（raster）、slaveBand（numeric）
 - 前置条件：Co-registered complex (CFloat32) SLC pair on the SAME grid (CRS, resolution, origin, extent); use rs:sar_coregister first when the scenes are misaligned.；主/从景必须为 CFloat32 复 SLC 且位于同一网格（CRS/分辨率/原点/范围一致）。
 - 局限：Same-grid contract — no hidden resampling.；flattenRamp is a low-order polynomial approximation of the flat-earth phase, not DEM/orbit-based topographic removal.；flattenRamp 是低阶多项式平地近似，不是基于 DEM/轨道的地形相位去除。；不包含大气校正、PSI/SBAS 时序分析——超出基础链的请求不属于本算子能力。
 - 适用地物：任意地物（SAR）
@@ -195,9 +195,8 @@ InSAR 网络反演：小基线线性反演，从连通成对网络的逐对解�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：displacementOutput（raster）、rmsOutput（raster）、velocityOutput（raster）
 - 输出：displacementOutput（raster）、rmsOutput（raster）、velocityOutput（raster）
-- 参数：displacementInputs（string[]）、epochTemporalYears（numeric[]）、maskStrategy（enum）、maxPatterns（integer）、pairWeights（numeric[]）、pairs（any[]）
+- 参数：displacementInputs（string[]）、displacementOutput（raster）、epochTemporalYears（numeric[]）、maskStrategy（enum）、maxPatterns（integer）、pairWeights（numeric[]）、pairs（any[]）、rmsOutput（raster）、velocityOutput（raster）
 - 前置条件：Connected pair network (rs:sar_pair_network) and per-pair unwrapped displacement rasters on one grid.
 - 局限：LINEAR small-baseline model: atmospheric phase stays in the epoch displacements — NOT PSI (no PS selection, no APS separation).；Bounded scale: 64 pairs (pattern-mask bound), 200 epochs, 128 missing-data patterns (typed refusals beyond).
 - 适用地物：城市/矿区/滑坡等形变监测区
@@ -240,9 +239,9 @@ InSAR 相位滤波：对复干涉图做 Goldstein-Werner 空间自适应滤波�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：alpha（numeric）、band（numeric）、window（numeric）
+- 参数：alpha（numeric）、band（numeric）、output（raster）、window（numeric）
 - 前置条件：Complex interferogram from rs:sar_interferogram.；输入应为 rs:sar_interferogram 输出的复干涉图。
 - 局限：Spatial Goldstein-Werner form; the output is a UNIT phasor (magnitude information is deliberately dropped — the filter is defined on phase).；输出为单位相量（模长被有意归一）——滤波定义在相位上，幅度信息不保留。
 - 适用地物：任意地物（SAR）
@@ -259,9 +258,9 @@ InSAR 相位滤波：对复干涉图做 Goldstein-Werner 空间自适应滤波�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（string）、output（raster）
-- 参数：assumeReciprocity（numeric）、decomposition（enum）、hhBand（numeric）、hvBand（numeric）、vhBand（numeric）、vvBand（numeric）、windowSize（numeric）
+- 参数：assumeReciprocity（numeric）、decomposition（enum）、hhBand（numeric）、hvBand（numeric）、output（raster）、vhBand（numeric）、vvBand（numeric）、windowSize（numeric）
 - 前置条件：Complex CFloat32 HH/HV/VV (reciprocal) channels from a full-pol SLC product; calibrated scattering amplitudes.；必须为 CFloat32 复 HH/HV/VV 全极化通道；dual-pol/detected 输入被拒绝（POLARIZATION_MISMATCH）。
 - 局限：Dual-pol detected inputs are refused — no quad-pol approximation from dual-pol data.；Single-look ensembles are rank 1: H is identically 0 and anisotropy is NaN — use windowSize > 1 for H/A/alpha.；Freeman-Durden/Yamaguchi powers may clamp negative residuals to 0 (documented SPAN break near the noise floor).；Cost is O(windowSize^2) per pixel: windowSize=101 is a deliberately expensive ensemble — use the smallest window that decorrelates the speckle.；单视集合秩为 1：H 恒为 0、anisotropy 为 NaN——用 windowSize>1 的窗口平均获得有效 H/A/α，代价是有效分辨率下降。；Freeman-Durden/Yamaguchi 负残差被钳制为 0（噪声底附近 SPAN 不严格守恒）。
 - 适用地物：农田、森林、城市（SAR）
@@ -280,9 +279,9 @@ SAR 双通道或多时相比值运算：突出散射机制差异，常用于水�
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
 - 波段角色要求：vh×1、vv×1
-- 输入：inputA（raster）、inputB（raster）、output（raster）
+- 输入：inputA（raster）、inputB（raster）
 - 输出：bands（integer）、output（raster）、outputType（string）、radiometricState（string）
-- 参数：bandA（integer）、bandB（integer）、inputDomain（enum）、outputType（enum）、polarizations（string）、sensor（string）
+- 参数：bandA（integer）、bandB（integer）、inputDomain（enum）、output（raster）、outputType（enum）、polarizations（string）、sensor（string）
 - 前置条件：输入必须为同网格、同辐射状态（如均为 sigma0）的已定标强度数据；支持双通道或多时相栈。
 - 局限：Scenes must share CRS, pixel size, origin and extent; no hidden resampling is applied.；Both inputs must declare the same recognized radiometric state (or nothing); a sigma0/gamma0 mix or a derived input is a typed refusal.；The output is a derived pair metric (SICNU_RADIOMETRIC_STATE=sar_pair_metric), not a backscatter calibration; rs:sar_calibrate and rs:sar_backscatter refuse it.；If either input declares SICNU_SAR_DOMAIN=db and inputDomain is left at linear_power, the operator refuses (pass inputDomain=db to convert, or convert first).；Nonpositive power becomes NoData (NaN) for the log-domain outputs; B == 0 is NoData for ratio.
 - 适用地物：水体、植被（SAR）
@@ -299,9 +298,9 @@ InSAR 地形相位剔除：用两景轨道的逐像素严格距离差几何，�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：dem（raster）、interferogram（raster）、output（raster）、topoPhaseOutput（raster）
+- 输入：dem（raster）、interferogram（raster）
 - 输出：output（raster）、topoPhaseOutput（raster）
-- 参数：band（numeric）、demBand（numeric）、masterOrbitStates（string）、slaveOrbitStates（string）、wavelengthUm（numeric）
+- 参数：band（numeric）、demBand（numeric）、masterOrbitStates（string）、output（raster）、slaveOrbitStates（string）、topoPhaseOutput（raster）、wavelengthUm（numeric）
 - 前置条件：Complex interferogram; DEM above the WGS84 ellipsoid in the interferogram CRS; both scene orbit state vectors; radar wavelength.
 - 局限：North-up axis-aligned grids only; DEM must share the interferogram CRS and cover it (warp/clip otherwise).；Height sensitivity degenerates near zero B⊥ — the removal is exact for the given DEM, but pairs without perpendicular baseline carry no height signal to remove.
 - 适用地物：起伏地形的形变监测区
@@ -322,9 +321,9 @@ SAR 斑点噪声抑制：提供 Refine-Lee 等自适应滤波，保持边缘的�
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
 - 模态：sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、kernelSize（integer）、method（string）、output（raster）
-- 参数：band（integer）、companionScenes（string[]）、dampingFactor（numeric）、deviationK（numeric）、kernelSize（integer）、looks（integer）、method（enum）、noiseVariance（numeric）、polarizations（string）、sensor（string）
+- 参数：band（integer）、companionScenes（string[]）、dampingFactor（numeric）、deviationK（numeric）、kernelSize（integer）、looks（integer）、method（enum）、noiseVariance（numeric）、output（raster）、polarizations（string）、sensor（string）
 - 前置条件：SAR intensity raster; calibrate first (rs:sar_calibrate) so filter statistics operate on physically scaled data.
 - 局限：The multitemporal gate rejects companion pixels deviating from the reference by more than k · localStd (deviationK); gated-out pixels fall back to the temporal mean of the accepted scenes.；All filters assume intensity (power) data, not amplitude or dB.
 - 适用地物：任意地物（SAR）
@@ -342,9 +341,8 @@ SAR 时序事件定年：对多期定标 SAR 影像按像元检测相对中位�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：output（raster）
 - 输出：dates（string）、output（raster）
-- 参数：band（numeric）、changeThresholdDb（numeric）、dates（string[]）、inputDomain（enum）、inputs（string[]）、minValid（numeric）
+- 参数：band（numeric）、changeThresholdDb（numeric）、dates（string[]）、inputDomain（enum）、inputs（string[]）、minValid（numeric）、output（raster）
 - 前置条件：Scenes co-registered on an identical grid; acquisition dates via the dates parameter or per-scene SICNU_SAR_ACQUISITION_UTC metadata (missing dates are refused — no index-only products).；Calibrate scenes first (rs:sar_calibrate).；每景必须有获取日期（dates 参数或 SICNU_SAR_ACQUISITION_UTC 元数据，严格递增）——缺日期类型化拒绝，不产出无语义索引。
 - 局限：Incoherent amplitude analysis only — no interferometric phase.；Dates must be UTC ISO 8601 and strictly ascending.；Pixels under minValid observations are NaN everywhere except valid_count.；非相干幅度分析；不规则间隔是常态（所有时间量按实际天数偏移）。
 - 适用地物：农田、水体（SAR）
@@ -362,9 +360,8 @@ SAR 时序统计：对多期定标后 SAR 影像按像元统计均值/方差/分
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：output（raster）
 - 输出：output（raster）
-- 参数：band（numeric）、changeThresholdDb（numeric）、dates（string[]）、inputDomain（enum）、inputs（string[]）、minValid（numeric）
+- 参数：band（numeric）、changeThresholdDb（numeric）、dates（string[]）、inputDomain（enum）、inputs（string[]）、minValid（numeric）、output（raster）
 - 前置条件：Scenes must be co-registered on an identical grid (no hidden resampling).；Calibrate scenes first (rs:sar_calibrate): statistics of raw DN are not physical.；所有输入须定标并配准到同一网格。
 - 局限：Incoherent analysis only — no interferometric coherence.；Radiometric normalization between scenes (incidence/season) is the caller's responsibility.；Valid samples are finite and strictly positive; nonpositive power is NoData.
 - 适用地物：农田、水体（SAR）
@@ -383,9 +380,9 @@ SAR 地形校正：消除坡度坡向对后向散射的几何畸变（叠掩/阴
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：dem（raster）、input（raster）、output（raster）
+- 输入：dem（raster）、input（raster）
 - 输出：bands（integer）、calibration（string）、incidenceBand（integer）、layout（string）、maskBand（integer）、output（raster）
-- 参数：band（integer）、demUnit（enum）、flagIncidence（boolean）、flagMask（boolean）、headingDeg（numeric）、incidenceDeg（numeric）、lookAzimuthDeg（numeric）、lookDirection（enum）、polarizations（string）、sensor（string）
+- 参数：band（integer）、demUnit（enum）、flagIncidence（boolean）、flagMask（boolean）、headingDeg（numeric）、incidenceDeg（numeric）、lookAzimuthDeg（numeric）、lookDirection（enum）、output（raster）、polarizations（string）、sensor（string）
 - 前置条件：sigma0 raster (linear power) and a DEM on the exact same grid (radar geometry for GRD products), plus the scene incidence angle and platform heading.；需要 DEM；建议在 rs:sar_geocode 之后执行。
 - 局限：Plane-fit RTC model, NOT range-Doppler terrain correction.；The DEM must be co-registered with the input in radar geometry; no resampling is performed.；Facets with a local incidence angle >= 85° are masked as layover/shadow.；The output includes the layover/shadow validity mask and the local incidence angle band (both optional via flagMask/flagIncidence).
 - 适用地物：山地（SAR）
@@ -403,9 +400,9 @@ SAR 地形辐射平坦化（Gamma Flat / terrain flattening）：以实际散射
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：dem（raster）、input（raster）、output（raster）
+- 输入：dem（raster）、input（raster）
 - 输出：bands（integer）、calibration（string）、demUnit（string）、headingDeg（numeric）、incidenceDeg（numeric）、layout（string）、lookAzimuthDeg（numeric）、maskBand（integer）、output（raster）
-- 参数：band（integer）、demUnit（enum）、headingDeg（numeric）、incidenceDeg（numeric）、lookAzimuthDeg（numeric）、lookDirection（enum）、polarizations（string）、sensor（string）
+- 参数：band（integer）、demUnit（enum）、headingDeg（numeric）、incidenceDeg（numeric）、lookAzimuthDeg（numeric）、lookDirection（enum）、output（raster）、polarizations（string）、sensor（string）
 - 前置条件：sigma0 raster (linear power) and a DEM on the exact same grid (radar geometry for GRD products), plus the scene incidence angle and the antenna look azimuth (headingDeg + lookDirection, or an explicit lookAzimuthDeg).；需要 DEM；在定标（rs:sar_calibrate）之后执行。
 - 局限：Plane-fit RTC model, NOT range-Doppler terrain correction.；The DEM must be co-registered with the input in radar geometry; no resampling is performed.；Facets with a local incidence angle >= 85° are masked as layover/shadow.；Always writes two bands (gamma0 + validity mask). rs:sar_terrain_correction is the 3-band product (gamma0 + mask + local incidence).
 - 适用地物：山地植被（SAR）
@@ -422,9 +419,9 @@ SAR 地形掩膜生成：基于 DEM 与雷达几何把像元标记为叠掩/阴�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：dem（raster）、output（raster）
+- 输入：dem（raster）
 - 输出：output（raster）、product（string）
-- 参数：heading（numeric）、incidence（numeric）、lookAzimuth（numeric）、lookAzimuthDeg（numeric）、lookDirection（enum）、look_azimuth（numeric）、product（enum）
+- 参数：heading（numeric）、incidence（numeric）、lookAzimuth（numeric）、lookAzimuthDeg（numeric）、lookDirection（enum）、look_azimuth（numeric）、output（raster）、product（enum）
 - 前置条件：DEM on any grid; the DEM defines the geometry, no co-registered SAR input is required.
 - 局限：Constant-geometry approximation: per-scene incidence/heading, not per-pixel orbit geometry.；The radiometric terrain factor cos(theta_i)/cos(theta_l) is exposed via the kernel for providers, not written by this operator (use rs:sar_terrain_flatten for normalized backscatter).
 - 适用地物：山地（SAR）
@@ -441,9 +438,9 @@ SAR 纹理特征提取：基于 GLCM 等计算方差/对比度/熵等纹理量�
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
 - 模态：sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、measures（string）、output（raster）
-- 参数：band（integer）、directionDeg（enum）、displacement（integer）、measures（string[]）、polarizations（string）、quantLevels（integer）、sensor（string）、windowSize（integer）
+- 参数：band（integer）、directionDeg（enum）、displacement（integer）、measures（string[]）、output（raster）、polarizations（string）、quantLevels（integer）、sensor（string）、windowSize（integer）
 - 前置条件：Calibrated SAR intensity raster (rs:sar_calibrate first) so window statistics operate on physically scaled data.；Each window is quantized to quantLevels equal-width bins spanning the window's [min, max].
 - 局限：Windows containing NoData produce NaN in every measure.；Quantization is equal-width per window, so measures are not directly comparable across windows with different dynamic ranges.
 - 适用地物：城市、农田、森林（SAR）
@@ -461,9 +458,9 @@ InSAR 相位解缠：内建参考实现（质量引导洪泛、确定性），�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar
-- 输入：input（raster）、output（raster）、qualityInput（raster）
+- 输入：input（raster）、qualityInput（raster）
 - 输出：output（raster）、unwrappedPixels（string）
-- 参数：band（numeric）、provider（string）、providerArgs（string[]）、providerBin（string）、providerTimeoutSec（numeric）、qualityBand（numeric）
+- 参数：band（numeric）、output（raster）、provider（string）、providerArgs（string[]）、providerBin（string）、providerTimeoutSec（numeric）、qualityBand（numeric）
 - 前置条件：Complex interferogram (ideally filtered via rs:sar_phase_filter); optional coherence raster for quality guidance.；输入应为滤波后的复干涉图（rs:sar_phase_filter）；可选相干性栅格引导种子顺序。
 - 局限：Single-scale plane unwrapping: 2 GiB plane budget (MEMORY_BUDGET_EXCEEDED beyond; use a smaller AOI).；Dense residue fields yield wrong 2π branches — no branch-cut/MCF global optimization is claimed.；参考实现不感知残差点、不做全局最优（非 SNAPHU/MCF 语义）；残差密集场会产生错误 2π 分支。；单尺度整平面解缠，2 GiB 预算（超出拒绝 MEMORY_BUDGET_EXCEEDED）——用更小 AOI 或外部 provider。
 - 适用地物：任意地物（SAR）

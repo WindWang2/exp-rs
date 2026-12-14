@@ -39,14 +39,7 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -121,6 +114,11 @@
           "name" : "input",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "array" : true,

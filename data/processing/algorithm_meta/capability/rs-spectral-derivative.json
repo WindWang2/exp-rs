@@ -46,11 +46,6 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -79,6 +74,11 @@
           "name" : "order",
           "required" : true,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "array" : true,

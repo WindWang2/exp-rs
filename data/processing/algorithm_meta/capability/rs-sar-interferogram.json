@@ -47,17 +47,7 @@
       [
         {
           "data_kind" : "raster",
-          "name" : "coherenceOutput",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
           "name" : "master",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
           "required" : true
         },
         {
@@ -83,6 +73,11 @@
       "parameters" : 
       [
         {
+          "name" : "coherenceOutput",
+          "required" : false,
+          "type" : "raster"
+        },
+        {
           "default" : "5",
           "name" : "coherenceWindow",
           "required" : false,
@@ -105,6 +100,11 @@
           "name" : "masterBand",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "1",

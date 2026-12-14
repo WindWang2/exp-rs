@@ -47,14 +47,7 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -171,6 +164,11 @@
           "name" : "minValidPerSeason",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "array" : true,

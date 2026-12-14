@@ -44,11 +44,6 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : false
         }
       ],
       "outputs" : 
@@ -66,6 +61,11 @@
           "name" : "map",
           "required" : false,
           "type" : "json"
+        },
+        {
+          "name" : "output",
+          "required" : false,
+          "type" : "raster"
         },
         {
           "name" : "recode",

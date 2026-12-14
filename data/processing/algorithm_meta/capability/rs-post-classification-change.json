@@ -56,11 +56,6 @@
           "data_kind" : "raster",
           "name" : "before",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -185,6 +180,11 @@
           "name" : "class_labels",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

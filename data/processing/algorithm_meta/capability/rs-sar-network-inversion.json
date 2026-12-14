@@ -54,24 +54,7 @@
     "family" : "sar",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "raster",
-          "name" : "displacementOutput",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "rmsOutput",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "velocityOutput",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -101,6 +84,11 @@
           "name" : "displacementInputs",
           "required" : true,
           "type" : "string"
+        },
+        {
+          "name" : "displacementOutput",
+          "required" : false,
+          "type" : "raster"
         },
         {
           "array" : true,
@@ -138,6 +126,16 @@
           "name" : "pairs",
           "required" : true,
           "type" : "any"
+        },
+        {
+          "name" : "rmsOutput",
+          "required" : false,
+          "type" : "raster"
+        },
+        {
+          "name" : "velocityOutput",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

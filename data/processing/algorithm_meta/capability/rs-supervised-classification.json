@@ -54,11 +54,6 @@
           "required" : true
         },
         {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
           "data_kind" : "vector",
           "name" : "training",
           "required" : false
@@ -169,6 +164,11 @@
           "name" : "modelOut",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "name" : "probabilityOutput",
