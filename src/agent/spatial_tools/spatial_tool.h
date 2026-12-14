@@ -102,6 +102,18 @@ class SpatialTool {
     virtual Json::Value outputSchema() const = 0;
 
     /// Executes the tool. Must be thread-safe and must not block for long.
+    ///
+    /// Process-level state contract (#2320): tools execute on threads the
+    /// caller does not control, so ANY function-static or namespace-scope
+    /// mutable state a tool touches must SELF-LOCK — mutex-protected, with
+    /// value semantics across the critical section (never hand out
+    /// references into locked containers; check-then-act pairs stay inside
+    /// one lock). Correctness must never depend on the incidental
+    /// serialization of the driving surface (MCP stdio loop, copilot UI
+    /// thread). Reference implementations: the repair ledger in
+    /// harness/plan_tools.cpp, the RunLedger family in harness/run_loop.cpp.
+    /// Review checklist: a new `static` in harness code without a mutex is
+    /// a defect by definition.
     virtual SpatialToolResult execute( const Json::Value &input ) = 0;
 };
 

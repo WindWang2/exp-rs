@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <optional>
 #include <set>
@@ -73,20 +74,55 @@ void evictOldestOther( std::map<std::string, T> &ledger,
   }
 }
 
-int &diagnoseAttempts( const std::string &runId )
+// Invariant (#2320, same contract as the repair ledger in plan_tools.cpp):
+// harness process-level state must SELF-LOCK — correctness never depends on
+// the (currently serialized) tool-execution surfaces. All three ledgers in
+// this file share ledgerMutex(); every access below is value-semantics, so
+// no reference into a map ever escapes the critical section. The eviction
+// policy is unchanged: bounded at kMaxTrackedRuns, oldest-touched-other
+// first — a pathological stream of distinct run ids cannot grow the maps
+// without end.
+std::mutex &ledgerMutex()
 {
-  // Same ownership/threading model as the resume ledger in plan_tools.cpp:
-  // tool execution is serialized by the surfaces that drive it (MCP stdio
-  // loop, copilot UI thread). Bounded by eviction — a pathological stream
-  // of distinct run ids cannot grow the map without end.
-  static std::map<std::string, int> kLedger;
-  static std::map<std::string, std::uint64_t> kTouches;
-  static std::uint64_t kNextTouch = 0;
-  constexpr size_t kMaxTrackedRuns = 256;
-  int &attempts = kLedger[ runId ];
-  kTouches[ runId ] = ++kNextTouch;
-  evictOldestOther( kLedger, kTouches, runId, kMaxTrackedRuns );
-  return attempts;
+  static std::mutex mutex;
+  return mutex;
+}
+
+constexpr size_t kMaxTrackedRuns = 256;
+
+template <typename T>
+struct RunLedger
+{
+  std::map<std::string, T> entries;
+  std::map<std::string, std::uint64_t> touches;
+  std::uint64_t nextTouch = 0;
+
+  // Caller must hold ledgerMutex().
+  T &entry( const std::string &runId )
+  {
+    T &e = entries[ runId ];
+    touches[ runId ] = ++nextTouch;
+    evictOldestOther( entries, touches, runId, kMaxTrackedRuns );
+    return e;
+  }
+};
+
+RunLedger<int> &diagnoseLedger()
+{
+  static RunLedger<int> ledger;
+  return ledger;
+}
+
+int diagnoseAttemptsFor( const std::string &runId )
+{
+  std::lock_guard<std::mutex> lock( ledgerMutex() );
+  return diagnoseLedger().entry( runId );
+}
+
+void setDiagnoseAttempts( const std::string &runId, const int value )
+{
+  std::lock_guard<std::mutex> lock( ledgerMutex() );
+  diagnoseLedger().entry( runId ) = value;
 }
 /// Proposal-set signature of the LAST issued diagnosis per run. A caller
 /// that re-invokes diagnose WITHOUT changing anything gets a typed
@@ -95,30 +131,48 @@ int &diagnoseAttempts( const std::string &runId )
 /// Distinct proposal-set signatures already seen per run (bounded FIFO
 /// like the ledgers above) — the honest source for the
 /// `distinct_proposal_sets` loop-guard telemetry.
-std::set<std::string> &seenProposalSignatures( const std::string &runId )
+RunLedger<std::set<std::string>> &seenLedger()
 {
-  static std::map<std::string, std::set<std::string>> kSeen;
-  static std::map<std::string, std::uint64_t> kTouches;
-  static std::uint64_t kNextTouch = 0;
-  constexpr size_t kMaxTrackedRuns = 256;
-  std::set<std::string> &seen = kSeen[ runId ];
-  kTouches[ runId ] = ++kNextTouch;
-  evictOldestOther( kSeen, kTouches, runId, kMaxTrackedRuns );
-  return seen;
+  static RunLedger<std::set<std::string>> ledger;
+  return ledger;
 }
 
-std::string &lastProposalSignature( const std::string &runId )
+size_t seenProposalSignatureCount( const std::string &runId )
 {
-  // Same ownership/threading model as diagnoseAttempts: serialized by the
-  // driving surfaces, bounded by eviction.
-  static std::map<std::string, std::string> kSignatures;
-  static std::map<std::string, std::uint64_t> kTouches;
-  static std::uint64_t kNextTouch = 0;
-  constexpr size_t kMaxTrackedRuns = 256;
-  std::string &signature = kSignatures[ runId ];
-  kTouches[ runId ] = ++kNextTouch;
-  evictOldestOther( kSignatures, kTouches, runId, kMaxTrackedRuns );
-  return signature;
+  std::lock_guard<std::mutex> lock( ledgerMutex() );
+  return seenLedger().entry( runId ).size();
+}
+
+// Inserts the signature only while the per-run set is below capDistinct
+// (an adversarial caller must not grow the bounded ledger by varying the
+// plan document) and returns the resulting distinct count — the check-then-
+// act pair stays inside one critical section.
+size_t insertProposalSignatureCapped( const std::string &runId, const std::string &signature,
+                                      const size_t capDistinct )
+{
+  std::lock_guard<std::mutex> lock( ledgerMutex() );
+  std::set<std::string> &seen = seenLedger().entry( runId );
+  if ( seen.size() < capDistinct )
+    seen.insert( signature );
+  return seen.size();
+}
+
+RunLedger<std::string> &signatureLedger()
+{
+  static RunLedger<std::string> ledger;
+  return ledger;
+}
+
+bool lastProposalSignatureEquals( const std::string &runId, const std::string &signature )
+{
+  std::lock_guard<std::mutex> lock( ledgerMutex() );
+  return signatureLedger().entry( runId ) == signature;
+}
+
+void setLastProposalSignature( const std::string &runId, const std::string &signature )
+{
+  std::lock_guard<std::mutex> lock( ledgerMutex() );
+  signatureLedger().entry( runId ) = signature;
 }
 
 /// The original scientific intent for the run, from the authoritative plan
@@ -420,7 +474,7 @@ class DiagnoseRunTool final : public SpatialTool
       }
 
       // --- diagnose budget --------------------------------------------------
-      const int attempts = diagnoseAttempts( runId );
+      const int attempts = diagnoseAttemptsFor( runId );
       Json::Value bounds( Json::objectValue );
       bounds["diagnose_attempts"] = attempts;
       bounds["attempt_limit"] = kMaxDiagnoseAttempts;
@@ -428,7 +482,7 @@ class DiagnoseRunTool final : public SpatialTool
       // proposal sets this run has seen, so a caller can tell "same repair
       // twice" from "new failure shape".
       bounds["distinct_proposal_sets"] =
-          static_cast<Json::Int>( seenProposalSignatures( runId ).size() );
+          static_cast<Json::Int>( seenProposalSignatureCount( runId ) );
 
       Json::Value stop( Json::objectValue );
       stop["stop"] = false;
@@ -544,7 +598,7 @@ class DiagnoseRunTool final : public SpatialTool
         signature += proposal.get( "kind", "" ).asString() + "|" + actionId + "|" +
                      proposal.get( "target_step", "" ).asString() + ";";
       }
-      if ( !deduped.empty() && signature == lastProposalSignature( runId ) )
+      if ( !deduped.empty() && lastProposalSignatureEquals( runId, signature ) )
       {
         // original_intent / status / failures / verification_failures /
         // missing_artifacts were already assigned above.
@@ -567,13 +621,11 @@ class DiagnoseRunTool final : public SpatialTool
       // by varying the plan document.
       if ( attempts < kMaxDiagnoseAttempts )
       {
-        std::set<std::string> &seen = seenProposalSignatures( runId );
         constexpr size_t kMaxDistinctSignaturesPerRun = 16;
-        if ( seen.size() < kMaxDistinctSignaturesPerRun )
-            seen.insert( signature );
-        bounds["distinct_proposal_sets"] = static_cast<Json::Int>( seen.size() );
+        bounds["distinct_proposal_sets"] = static_cast<Json::Int>(
+            insertProposalSignatureCapped( runId, signature, kMaxDistinctSignaturesPerRun ) );
       }
-      lastProposalSignature( runId ) = signature;
+      setLastProposalSignature( runId, signature );
 
       if ( attempts >= kMaxDiagnoseAttempts && !deduped.empty() )
       {
@@ -595,7 +647,7 @@ class DiagnoseRunTool final : public SpatialTool
       else
       {
         diagnosis["repair_proposals"] = deduped;
-        diagnoseAttempts( runId ) = attempts + 1;
+        setDiagnoseAttempts( runId, attempts + 1 );
         bounds["diagnose_attempts"] = attempts + 1;
       }
       diagnosis["bounds"] = bounds;

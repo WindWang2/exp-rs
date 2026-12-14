@@ -12796,6 +12796,8 @@ target_compile_definitions(benchmark_contract9 PRIVATE
 # tool registry and the authoritative workbench command definitions.
 sicnu_add_test(test_harness9_contracts)
 sicnu_link_jsoncpp(test_harness9_contracts)
+sicnu_add_test(test_harness_loop_termination)
+sicnu_link_jsoncpp(test_harness_loop_termination)
 
 
 
