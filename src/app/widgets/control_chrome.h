@@ -9,6 +9,7 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
+#include "sicnu_icons.h"
 
 namespace SicnuUi
 {
@@ -48,7 +49,7 @@ inline QPushButton *makeBrowseButton( QWidget *parent, const QString &label )
 {
   auto *button = new QPushButton( label, parent );
   button->setAutoDefault( false );
-  styleActionButton( *button, ActionTone::Secondary, QIcon( QStringLiteral( ":/icons/o_en" ) ) );
+  styleActionButton( *button, ActionTone::Secondary, QIcon( SicnuIcons::kOEn ) );
   return button;
 }
 

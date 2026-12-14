@@ -38,6 +38,7 @@
 #include "qgsfeedback.h"
 #include "qgsrasterchangecoords.h"
 #include "qgsrectangle.h"
+#include "sicnu_icons.h"
 
 QgsGeoreferencerMainWindow::QgsGeoreferencerMainWindow( QgisInterface *iface, QWidget *parent )
   : QgsGeorefShellWindow( iface, parent )
@@ -159,7 +160,7 @@ void QgsGeoreferencerMainWindow::setupToolbars()
   mToolBar->addSeparator();
 
   mSyncZoomAction = mToolBar->addAction(
-    QIcon( QStringLiteral( ":/icons/r_ster_calc" ) ), tr( "Sync Zoom" ) );
+    QIcon( SicnuIcons::kRSterCLc ), tr( "Sync Zoom" ) );
   mSyncZoomAction->setObjectName( QStringLiteral( "rsGeorefSyncZoomAction" ) );
   mSyncZoomAction->setToolTip( tr(
     "Sync zoom (off by default): enable only when both sides share a CRS and similar extents.\n"
@@ -168,7 +169,7 @@ void QgsGeoreferencerMainWindow::setupToolbars()
   mSyncZoomAction->setWhatsThis( mSyncZoomAction->toolTip() );
 
   mSiftAction = mToolBar->addAction(
-    QIcon( QStringLiteral( ":/icons/r_ster_calc" ) ),
+    QIcon( SicnuIcons::kRSterCLc ),
     tr( "SIFT Auto Matching" ),
     this, &QgsGeoreferencerMainWindow::runSiftMatch );
   mSiftAction->setObjectName( QStringLiteral( "rsGeorefSiftAction" ) );
@@ -179,7 +180,7 @@ void QgsGeoreferencerMainWindow::setupToolbars()
   mSiftAction->setWhatsThis( mSiftAction->toolTip() );
 
   mTemplateMatchAction = mToolBar->addAction(
-    QIcon( QStringLiteral( ":/icons/select" ) ),
+    QIcon( SicnuIcons::kSelect ),
     tr( "Template Matching" ),
     this, &QgsGeoreferencerMainWindow::runTemplateMatch );
   mTemplateMatchAction->setObjectName( QStringLiteral( "rsGeorefTemplateMatchAction" ) );

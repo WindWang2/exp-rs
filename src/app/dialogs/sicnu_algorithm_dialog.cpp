@@ -49,6 +49,7 @@
 #include "providers/gdal_tools/gdal_tool_wrapper.h"
 #include "providers/otb_tools/otb_tool_wrapper.h"
 #include "providers/generic_cli/generic_cli_algorithm.h"
+#include "sicnu_icons.h"
 
 
 namespace
@@ -185,10 +186,10 @@ SicnuProcessingRunState::~SicnuProcessingRunState() = default;
 SicnuAlgorithmDialog::SicnuAlgorithmDialog( QWidget *parent )
   : QgsProcessingAlgorithmDialogBase( parent )
 {
-  runButton()->setIcon( QIcon( QStringLiteral( ":/icons/quick_run" ) ) );
+  runButton()->setIcon( QIcon( SicnuIcons::kQuickRun ) );
   SicnuUi::markPrimary( runButton() );
   SicnuUi::styleActionButton( *cancelButton(), SicnuUi::ActionTone::Danger,
-                              QIcon( QStringLiteral( ":/icons/task_cancel" ) ) );
+                              QIcon( SicnuIcons::kTaskCancel ) );
   for ( QPushButton *button : { changeParametersButton(), buttonBox()->button( QDialogButtonBox::Close ) } )
     SicnuUi::markSecondary( button );
   SicnuUi::adaptToolButtonBox( buttonBox() );

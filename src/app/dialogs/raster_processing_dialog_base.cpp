@@ -30,6 +30,7 @@
 #include <raster/qgsrasterlayer.h>
 #include <qgsmessagelog.h>
 #include <qgis.h>
+#include "sicnu_icons.h"
 
 namespace {
 // Same contract as AsyncGdalRunner::errorMarker() for structured failure returns.
@@ -213,7 +214,7 @@ void RasterProcessingDialogBase::setupButtonBar( QVBoxLayout *layout )
   m_helpButton = m_buttonBox->addButton( tr( "Help" ), QDialogButtonBox::HelpRole );
   m_helpButton->setObjectName( QStringLiteral( "rsDialogHelpButton" ) );
   SicnuUi::markSecondary( m_helpButton );
-  m_helpButton->setIcon( QIcon( QStringLiteral( ":/icons/hel_" ) ) );
+  m_helpButton->setIcon( QIcon( SicnuIcons::kHel ) );
   SicnuDialogHelp::tip( m_helpButton, tr( "View the documentation and usage tips for this feature." ) );
 
   // Reset button (ResetRole): the shared base implementation clears only
@@ -222,21 +223,21 @@ void RasterProcessingDialogBase::setupButtonBar( QVBoxLayout *layout )
   m_resetButton = m_buttonBox->addButton( tr( "Reset" ), QDialogButtonBox::ResetRole );
   m_resetButton->setObjectName( QStringLiteral( "rsDialogResetButton" ) );
   SicnuUi::markSecondary( m_resetButton );
-  m_resetButton->setIcon( QIcon( QStringLiteral( ":/icons/refresh_view" ) ) );
+  m_resetButton->setIcon( QIcon( SicnuIcons::kRefreshView ) );
   SicnuDialogHelp::tip( m_resetButton, tr( "Clears the output path. Algorithm parameters are left unchanged." ) );
 
   // Cancel button (RejectRole)
   m_cancelButton = m_buttonBox->addButton( tr( "Cancel" ), QDialogButtonBox::RejectRole );
   m_cancelButton->setObjectName( QStringLiteral( "rsDialogCancelBtn" ) );
   SicnuUi::markSecondary( m_cancelButton );
-  m_cancelButton->setIcon( QIcon( QStringLiteral( ":/icons/task_cancel" ) ) );
+  m_cancelButton->setIcon( QIcon( SicnuIcons::kTaskCancel ) );
   SicnuDialogHelp::tip( m_cancelButton, tr( "Cancels the task while running; otherwise closes the dialog." ) );
 
   // Run button (AcceptRole)
   m_runButton = m_buttonBox->addButton( tr( "Run" ), QDialogButtonBox::AcceptRole );
   m_runButton->setObjectName( QStringLiteral( "rsPrimaryButton" ) );
   SicnuUi::markPrimary( m_runButton );
-  m_runButton->setIcon( QIcon( QStringLiteral( ":/icons/task_run" ) ) );
+  m_runButton->setIcon( QIcon( SicnuIcons::kTaskRun ) );
   SicnuDialogHelp::tip( m_runButton, tr( "Validates the inputs and starts processing. Do not close the dialog while running." ) );
 
   // Connect signals

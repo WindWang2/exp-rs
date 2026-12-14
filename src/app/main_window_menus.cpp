@@ -33,6 +33,7 @@
 #include <qgsmapcanvas.h>
 
 #include <qgsrasterlayer.h>
+#include "sicnu_icons.h"
 
 
 namespace {
@@ -92,7 +93,7 @@ void QgisDesktopWindow::setupMenu()
     QLabel *logo = new QLabel;
     logo->setObjectName("rsBrandLogo");
     {
-        const QIcon ic(QStringLiteral(":/icons/app_icon"));
+        const QIcon ic(SicnuIcons::kAppIcon);
         if (!ic.isNull())
             logo->setPixmap(ic.pixmap(22, 22));
         else

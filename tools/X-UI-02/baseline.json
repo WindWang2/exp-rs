@@ -1,0 +1,81 @@
+{
+ "_comment": "X-UI-02 baseline (#2321) \u2014 count-pinned debt ledger for theme/scaling bypasses. Counts must match exactly: growth means a NEW bypass crept in (fix it or explicitly accept debt); shrinkage means debt was repaid (UPDATE the baseline in the same commit). Generated 2026-12-14 from the sweep-era census.",
+ "files": {
+  "src/agent/layout_tools/layout_service.cpp": {
+   "fixed_font": 3,
+   "stylesheet_font": 0
+  },
+  "src/app/classification/rs_accuracy_panel.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/app/classification/rs_classify_flowchart_widget.cpp": {
+   "fixed_font": 0,
+   "stylesheet_font": 5
+  },
+  "src/app/georeferencer/qgsresidualplotitem.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/app/georeferencer/rs_georef_flowchart_widget.cpp": {
+   "fixed_font": 0,
+   "stylesheet_font": 5
+  },
+  "src/app/qgspointrotationitem.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/app/widgets/python_script_editor.cpp": {
+   "fixed_font": 2,
+   "stylesheet_font": 0
+  },
+  "src/core/layout/qgslayoutitemchart.cpp": {
+   "fixed_font": 2,
+   "stylesheet_font": 0
+  },
+  "src/core/layout/qgslayoutitemelevationprofile.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/core/layout/qgslayoutitemmap.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/core/symbology/qgscptcityarchive.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/gui/codeeditors/qgscodeeditor.cpp": {
+   "fixed_font": 2,
+   "stylesheet_font": 0
+  },
+  "src/gui/layout/qgslayoutreportsectionlabel.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/gui/processing/models/qgsmodelcomponentgraphicitem.cpp": {
+   "fixed_font": 3,
+   "stylesheet_font": 0
+  },
+  "src/gui/qgsfilterlineedit.cpp": {
+   "fixed_font": 0,
+   "stylesheet_font": 1
+  },
+  "src/gui/qgsfontbutton.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/gui/qgsstyleitemslistwidget.cpp": {
+   "fixed_font": 2,
+   "stylesheet_font": 0
+  },
+  "src/gui/qgstextformatwidget.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  },
+  "src/gui/symbology/qgsstylemanagerdialog.cpp": {
+   "fixed_font": 1,
+   "stylesheet_font": 0
+  }
+ }
+}

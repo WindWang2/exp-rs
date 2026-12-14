@@ -87,6 +87,7 @@
 #include "processing/providers/generic_cli/provider.h"
 #include "processing/tools/tool_path_manager.h"
 #include "runtime/observability/trace.h"
+#include "sicnu_icons.h"
 
 // Python embedding (disabled — Python runtime removed, pybind11 console deferred)
 // #include "python/qgis_python.h"
@@ -186,7 +187,7 @@ int main(int argc, char *argv[])
     initShellResources();
     // Application / window icon (resources/icons/app_icon.svg via icons.qrc)
     {
-        const QIcon appIcon(QStringLiteral(":/icons/app_icon"));
+        const QIcon appIcon(SicnuIcons::kAppIcon);
         if (!appIcon.isNull())
             app->setWindowIcon(appIcon);
     }

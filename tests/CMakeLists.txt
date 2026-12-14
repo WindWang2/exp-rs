@@ -12799,6 +12799,19 @@ sicnu_link_jsoncpp(test_harness9_contracts)
 sicnu_add_test(test_harness_loop_termination)
 sicnu_link_jsoncpp(test_harness_loop_termination)
 
+# #2321 icon resource smoke — deliberately light: the qrc compiles into the
+# test binary itself (AUTORCC), NOT through the shell static lib, so the
+# smoke exercises the resource file exactly as shipped and links in seconds.
+qt_add_executable(test_icon_resources test_icon_resources.cpp
+  ${CMAKE_SOURCE_DIR}/docs/design/ui/svg-icons/icons.qrc)
+target_link_libraries(test_icon_resources PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets)
+target_include_directories(test_icon_resources PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
+sicnu_discover_tests(test_icon_resources TEST_PREFIX "test_icon_resources::")
+
 
 
 # ── Unified Help System 6.0 ────────────────────────────────────────────────
@@ -17760,6 +17773,16 @@ if(Python_EXECUTABLE)
     COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_test_registration.py
             --tests-dir ${CMAKE_SOURCE_DIR}/tests)
   set_tests_properties(test_registration_census PROPERTIES TIMEOUT 60)
+  # #2321 X-UI-01/X-UI-02: icon resource consistency + theme/scaling bypass
+  # drift gates. Static text scans — no build tree needed, seconds to run.
+  add_test(NAME test_xui01_icons_consistency
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/X-UI-01/check_icons_consistency.py)
+  set_tests_properties(test_xui01_icons_consistency PROPERTIES TIMEOUT 60)
+  sicnu_set_test_env(test_xui01_icons_consistency)
+  add_test(NAME test_xui02_theme_scaling_bypass
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/X-UI-02/check_theme_scaling_bypass.py)
+  set_tests_properties(test_xui02_theme_scaling_bypass PROPERTIES TIMEOUT 60)
+  sicnu_set_test_env(test_xui02_theme_scaling_bypass)
   sicnu_set_test_env(test_registration_census)
 endif()
 # ===========================================================================
