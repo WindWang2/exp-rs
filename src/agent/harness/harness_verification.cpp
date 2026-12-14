@@ -1,6 +1,8 @@
 // src/agent/harness/harness_verification.cpp
 #include "harness_verification.h"
 
+#include "verification/result_lattice.h"
+
 #include <gdal_priv.h>
 #include <ogrsf_frmts.h>
 
@@ -48,19 +50,38 @@ bool uncertaintySidecarExists( const std::string &path )
 
 Verdict verdictFromChecks( const std::vector<VerificationCheck> &checks )
 {
+  // Roll-up converged on the shared result lattice (#2319):
+  //   empty check list            -> Indeterminate (vacuous truth is not success)
+  //   any failed error check      -> Fail (failure dominates)
+  //   any failed indeterminate    -> Indeterminate (partial evidence surfaces)
+  //   any failed warning          -> PassWithWarnings
+  //   else                        -> Pass
+  // The lattice algebra itself lives in verification/result_lattice.h; the
+  // severity-to-lattice mapping below is this module's side of the contract.
   bool anyError = false;
   bool anyWarning = false;
+  bool anyIndeterminate = false;
   for ( const VerificationCheck &check : checks )
   {
     if ( check.passed )
       continue;
     if ( check.severity == "error" )
       anyError = true;
-    else
+    else if ( check.severity == "indeterminate" )
+      anyIndeterminate = true;
+    else if ( check.severity == "warning" || check.severity == "info" )
       anyWarning = true;
+    else
+      // Lattice rule 3 (#2319): a severity outside the closed vocabulary —
+      // typo or future drift — is unknown evidence, never a silent warning.
+      anyIndeterminate = true;
   }
+  if ( checks.empty() )
+    return Verdict::Indeterminate;
   if ( anyError )
     return Verdict::Fail;
+  if ( anyIndeterminate )
+    return Verdict::Indeterminate;
   return anyWarning ? Verdict::PassWithWarnings : Verdict::Pass;
 }
 
@@ -87,8 +108,10 @@ std::string verdictToString( Verdict verdict )
       return "pass_with_warnings";
     case Verdict::Fail:
       return "fail";
+    case Verdict::Indeterminate:
+      return "indeterminate";
   }
-  return "fail";
+  return "indeterminate";
 }
 
 const char *verdictToStringWire( Verdict verdict )
@@ -101,8 +124,10 @@ const char *verdictToStringWire( Verdict verdict )
       return "PASS_WITH_WARNINGS";
     case Verdict::Fail:
       return "FAIL";
+    case Verdict::Indeterminate:
+      return "INDETERMINATE";
   }
-  return "FAIL";
+  return "INDETERMINATE";
 }
 
 Json::Value ArtifactVerification::toJson() const
@@ -386,12 +411,14 @@ ArtifactVerification verifyArtifact( const std::string &path,
           {
             // More distinct values than the bounded probe means the output is
             // almost certainly continuous-valued rather than a class raster.
-            // Do not silently skip the declared domain: report an honest
-            // warning instead of either a false pass or no evidence at all.
+            // Do not silently skip the declared domain — and do not call it a
+            // warning either: the evidence needed for a verdict is absent, so
+            // this is the lattice's Indeterminate state (#2319), surfaced as
+            // the "indeterminate" severity that verdictFromChecks rolls up.
             VerificationCheck check;
             check.check = "class_values";
             check.passed = false;
-            check.severity = "warning";
+            check.severity = "indeterminate";
             check.code = error_codes::kOutputInvalid;
             check.details["reason"] =
               "class-domain verification exceeded the bounded unique-value probe";
@@ -461,17 +488,41 @@ ArtifactVerification verifyArtifact( const std::string &path,
 
 Verdict aggregateVerdict( const std::vector<ArtifactVerification> &artifacts )
 {
-  bool anyFail = false;
+  // Roll-up converged on the shared result lattice (#2319). The lattice owns
+  // the Fail/Indeterminate backbone — empty artifact list included: a run
+  // that verified nothing is Indeterminate, never a vacuous Pass. The
+  // warning tier is this module's own refinement, applied after the lattice
+  // has spoken: a PassWithWarnings artifact is a pass-tier lattice input.
+  using sicnu::verification::LatticeVerdict;
+  using sicnu::verification::latticeCombine;
+  std::vector<LatticeVerdict> latticeInputs;
+  latticeInputs.reserve( artifacts.size() );
   bool anyWarning = false;
   for ( const ArtifactVerification &artifact : artifacts )
   {
-    if ( artifact.verdict == Verdict::Fail )
-      anyFail = true;
-    else if ( artifact.verdict == Verdict::PassWithWarnings )
-      anyWarning = true;
+    switch ( artifact.verdict )
+    {
+      case Verdict::Fail:
+        latticeInputs.push_back( LatticeVerdict::Fail );
+        break;
+      case Verdict::Indeterminate:
+        latticeInputs.push_back( LatticeVerdict::Indeterminate );
+        break;
+      case Verdict::PassWithWarnings:
+        anyWarning = true;
+        latticeInputs.push_back( LatticeVerdict::Pass );
+        break;
+      case Verdict::Pass:
+        latticeInputs.push_back( LatticeVerdict::Pass );
+        break;
+    }
   }
-  if ( anyFail )
+  const LatticeVerdict combined =
+    latticeCombine( latticeInputs.begin(), latticeInputs.end() );
+  if ( combined == LatticeVerdict::Fail )
     return Verdict::Fail;
+  if ( combined == LatticeVerdict::Indeterminate )
+    return Verdict::Indeterminate;
   return anyWarning ? Verdict::PassWithWarnings : Verdict::Pass;
 }
 
