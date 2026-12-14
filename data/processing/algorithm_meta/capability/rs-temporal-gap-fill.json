@@ -45,14 +45,7 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -165,6 +158,11 @@
           "name" : "method",
           "required" : false,
           "type" : "enum"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "name" : "provenance_output",

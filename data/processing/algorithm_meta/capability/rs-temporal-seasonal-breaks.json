@@ -47,14 +47,7 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : 
-      [
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        }
-      ],
+      "inputs" : [],
       "outputs" : 
       [
         {
@@ -194,6 +187,11 @@
           "name" : "minSegmentDays",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "false",

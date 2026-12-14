@@ -45,11 +45,6 @@
           "modality" : "sar",
           "name" : "input",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -106,6 +101,11 @@
           "name" : "noiseLinear",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "linear_power",

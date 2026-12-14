@@ -63,16 +63,6 @@
         },
         {
           "data_kind" : "raster",
-          "name" : "offsetFieldOutput",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
           "name" : "slave",
           "required" : true
         }
@@ -111,6 +101,16 @@
           "name" : "minPeakRatio",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "offsetFieldOutput",
+          "required" : false,
+          "type" : "raster"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "64",

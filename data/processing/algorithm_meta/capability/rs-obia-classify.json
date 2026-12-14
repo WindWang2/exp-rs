@@ -58,16 +58,6 @@
           "required" : false
         },
         {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "table",
-          "name" : "outputUncertainty",
-          "required" : false
-        },
-        {
           "data_kind" : "vector",
           "name" : "training",
           "required" : false
@@ -181,6 +171,16 @@
           "name" : "mlpMaxIter",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
+        },
+        {
+          "name" : "outputUncertainty",
+          "required" : false,
+          "type" : "table"
         },
         {
           "default" : "64",

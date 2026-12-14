@@ -57,11 +57,6 @@
           "data_kind" : "raster",
           "name" : "mask",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -106,6 +101,11 @@
           "name" : "no_data",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

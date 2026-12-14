@@ -61,16 +61,6 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "qualityOut",
-          "required" : false
         }
       ],
       "outputs" : 
@@ -148,6 +138,16 @@
           "name" : "outerWindow",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
+        },
+        {
+          "name" : "qualityOut",
+          "required" : false,
+          "type" : "raster"
         }
       ]
     },

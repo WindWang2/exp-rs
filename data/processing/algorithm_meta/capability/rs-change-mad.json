@@ -71,11 +71,6 @@
             "surface_reflectance"
           ],
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -132,6 +127,11 @@
           "name" : "chunkedMode",
           "required" : false,
           "type" : "enum"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "name" : "resumeStateBase",

@@ -56,11 +56,6 @@
         },
         {
           "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
           "grid_relation" : "same-grid",
           "modality" : "sar",
           "name" : "sar",
@@ -103,6 +98,11 @@
           "name" : "grid_tolerance",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "256",

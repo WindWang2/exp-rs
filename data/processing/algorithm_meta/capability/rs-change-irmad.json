@@ -50,11 +50,6 @@
           "data_kind" : "raster",
           "name" : "before",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -94,6 +89,11 @@
           "name" : "maxIterations",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         }
       ]
     },

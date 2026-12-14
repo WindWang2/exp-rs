@@ -1182,7 +1182,16 @@ TEST_CASE( "D8 array semantics: sidecar parameter rows carry the schema's array 
                      !row["array"].asBool() )
                   FAIL( id + ": parameter '" + key +
                         "' is an array in schema() but the sidecar row flattens it" );
-                if ( !row.isMember( "item_type" ) || !row["item_type"].isString() )
+                // item_type is required only when the schema's items are
+                // scalar-typed — nested arrays/objects have no DataType
+                // spelling and degrade honestly to an absent item_type (the
+                // knowledge-drift gate's polymorphic-array rule agrees).
+                const bool scalarItems = !prop.isMember( "items" ) ||
+                  !prop["items"].isObject() ||
+                  ( prop["items"].isMember( "type" ) && prop["items"]["type"].isString() &&
+                    prop["items"]["type"].asString() != "array" &&
+                    prop["items"]["type"].asString() != "object" );
+                if ( scalarItems && ( !row.isMember( "item_type" ) || !row["item_type"].isString() ) )
                   FAIL( id + ": array parameter '" + key + "' lacks item_type" );
             }
             else if ( row.isMember( "array" ) && row["array"].isBool() &&

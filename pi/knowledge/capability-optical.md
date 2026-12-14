@@ -11,9 +11,9 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
 - 波段角色要求：mask×1
-- 输入：input（raster）、mask（raster）、output（raster）
+- 输入：input（raster）、mask（raster）
 - 输出：aligned（boolean）、maskedPercent（numeric）、maskedPixels（integer）、output（raster）、totalPixels（integer）
-- 参数：align_mask（boolean）、no_data（numeric）
+- 参数：align_mask（boolean）、no_data（numeric）、output（raster）
 - 前置条件：Input and mask share a CRS (same-CRS grid differences are auto-aligned).；Input bands must define a NoData value, or `no_data` must be provided for bands without one.；掩膜与目标影像须同一网格（可用 rs:align 最近邻重采样对齐）。
 - 局限：Grid alignment uses nearest-neighbor sampling (appropriate for integer masks); CRS mismatches are not auto-corrected.
 - 适用地物：任意地物
@@ -32,9 +32,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：band（integer）、method（string）、output（raster）
-- 参数：airmass（numeric）、band（integer）、bias（numeric）、gain（numeric）、metadata_path（string）、method（enum）
+- 参数：airmass（numeric）、band（integer）、bias（numeric）、gain（numeric）、metadata_path（string）、method（enum）、output（raster）
 - 前置条件：按 method 选择前置条件：dos1 适用于含可信暗像元（深水体、阴影）的 DN/TOA 场景；dos2 运行于 TOA 反射率空间（#610，需产品元数据带反射率系数）；quac 无需定标文件但输入应为多波段光学影像。sensor-calibration 路径先执行 rs:dn_to_radiance。
 - 局限：Gain/bias are resolved from product metadata (MTL/MTD) when omitted; explicit values always win.
 - 适用地物：植被、水体、城市、土壤
@@ -54,9 +54,9 @@ DOS1 暗像元大气校正：假设场景内存在零反射暗像元，估计大
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：band（integer）、method（string）、output（raster）
-- 参数：band（integer）、metadata_path（string）
+- 参数：band（integer）、metadata_path（string）、output（raster）
 - 前置条件：场景内必须存在零反射暗像元（深水体、地形阴影等）：路径辐射估计直接来自暗像元 DN，缺少可信暗目标时估计有偏。
 - 局限：单景全局暗像元估计：假设整景大气条件均匀，不建模地形效应与邻域效应；这是 DOS1 方法的固有适用范围。
 - 适用地物：植被、土壤、水体
@@ -73,9 +73,9 @@ DOS2 经验大气校正（DOS + 透射率）：运行于 TOA 反射率空间（#
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：band（integer）、method（string）、output（raster）
-- 参数：airmass（numeric）、band（integer）、metadata_path（string）
+- 参数：airmass（numeric）、band（integer）、metadata_path（string）、output（raster）
 - 前置条件：输入必须位于 TOA 反射率空间（#610）：DN 域场景需先经 rs:dn_to_radiance 与反射率定标，产品元数据需携带反射率尺度系数。
 - 局限：在 DOS 暗像元基础上加入太阳天顶角透射率项，仍属经验校正：不含气溶胶类型反演、邻域效应与地形辐射校正。
 - 适用地物：植被、土壤、水体
@@ -94,8 +94,9 @@ QUAC 快速大气校正：从影像自身统计自动估计平均地表反射率
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：band（integer）、method（string）、output（raster）
+- 参数：output（raster）
 - 前置条件：输入为多波段光学影像即可运行：QUAC 从影像自身统计估计平均地表反射率与大气参数，不读取传感器定标文件。
 - 局限：精度为经验近似级（零配置的代价）：参数由场景统计估计、无辐射传输模型约束，估计质量依赖场景内地物光谱多样性。
 - 适用地物：植被、土壤、城市
@@ -112,9 +113,9 @@ QUAC 快速大气校正：从影像自身统计自动估计平均地表反射率
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bandCount（integer）、output（raster）
-- 参数：f_geo（any）、f_vol（any）、ref_relative_azimuth（numeric）、ref_view_zenith（numeric）、sun_azimuth（numeric）、sun_zenith（numeric）、view_azimuth（numeric）、view_zenith（numeric）
+- 参数：f_geo（any）、f_vol（any）、output（raster）、ref_relative_azimuth（numeric）、ref_view_zenith（numeric）、sun_azimuth（numeric）、sun_zenith（numeric）、view_azimuth（numeric）、view_zenith（numeric）
 - 前置条件：Sun and view angles via parameters or SICNU_SUN_* / SICNU_VIEW_* dataset metadata — a missing angle is a typed refusal (use rs:solar_geometry to stamp sun angles).；Per-band kernel weights (f_vol, f_geo); the normalization denominator must stay positive.
 - 局限：Single-scene weights cannot be fitted from the scene itself; for angle-less two-date leveling use the BrdfNormalization::PairStatistics::fitCFactor API (mean-preserving c = mean(ref)/mean(target)).；Non-finite pixels pass through as NaN NoData.
 - 适用地物：植被、农田、林地
@@ -134,9 +135,9 @@ QUAC 快速大气校正：从影像自身统计自动估计平均地表反射率
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：clipPercent（numeric）、method（enum）、piecewisePoints（string[]）、stddevK（numeric）
+- 参数：clipPercent（numeric）、method（enum）、output（raster）、piecewisePoints（string[]）、stddevK（numeric）
 - 前置条件：输入为待增强栅格；按方法给参：percent_clip→clipPercent（默认 2%），stddev→stddevK（默认 2），piecewise→piecewisePoints（≥2 个数值 [in,out] 点对，否则类型化拒绝）。
 - 局限：统计量（min-max/百分位/σ/直方图）按波段、以两遍流式计算，声明 NoData 像元同时从统计与输出中掩除。；显示级增强：不改变定量语义，下游定量分析链不要以拉伸后的影像为输入。
 - 适用地物：任意地物
@@ -154,9 +155,9 @@ QUAC 快速大气校正：从影像自身统计自动估计平均地表反射率
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、thermal
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：band（integer）、method（string）、output（raster）
-- 参数：band（integer）、bias（numeric）、gain（numeric）、metadata_path（string）
+- 参数：band（integer）、bias（numeric）、gain（numeric）、metadata_path（string）、output（raster）
 - 前置条件：需要传感器辐射定标参数（增益/偏置）：缺定标元数据的产品需先补齐定标链，或改用不依赖定标文件的经验校正族（quac）。
 - 局限：输出为 TOA 辐亮度：仅完成传感器级定标、未做大气校正；地表反射率反演需接 DOS1/DOS2/QUAC 等经验链。
 - 适用地物：任意地物
@@ -175,9 +176,9 @@ Brovey 全色锐化：按波段比例加权融合，计算快、色彩保持好�
 - 确定性：逐位一致（bit_exact）
 - 模态：multimodal、optical
 - 波段角色要求：blue×1、green×1、red×1
-- 输入：ms（raster）、output（raster）、pan（raster）
+- 输入：ms（raster）、pan（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、panWeight（numeric）、redIdx（integer）
+- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、output（raster）、panWeight（numeric）、redIdx（integer）
 - 前置条件：Pan and MS rasters must be co-registered.
 - 局限：按波段比例加权注入全色细节：计算快、色彩保持好，但存在光谱失真，适合快速出图而非定量分析。
 - 适用地物：城市、农田
@@ -195,9 +196,9 @@ Gram-Schmidt 全色锐化：以正交化方法保持光谱信息，光谱保真�
 - 确定性：逐位一致（bit_exact）
 - 模态：multimodal、optical
 - 波段角色要求：blue×1、green×1、red×1
-- 输入：ms（raster）、output（raster）、pan（raster）
+- 输入：ms（raster）、pan（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、panWeight（numeric）、redIdx（integer）
+- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、output（raster）、panWeight（numeric）、redIdx（integer）
 - 前置条件：Pan and MS rasters must be co-registered.
 - 局限：以 Gram-Schmidt 正交化模拟全色波段，光谱保真度高于 Brovey/IHS，是定量用途的推荐融合方法，但仍非无失真融合。
 - 适用地物：城市、海岸带、农田
@@ -215,9 +216,9 @@ IHS 全色锐化：RGB→IHS 变换后以全色替换亮度分量，色彩鲜艳
 - 确定性：逐位一致（bit_exact）
 - 模态：multimodal、optical
 - 波段角色要求：blue×1、green×1、red×1
-- 输入：ms（raster）、output（raster）、pan（raster）
+- 输入：ms（raster）、pan（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、panWeight（numeric）、redIdx（integer）
+- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、output（raster）、panWeight（numeric）、redIdx（integer）
 - 前置条件：Pan and MS rasters must be co-registered.
 - 局限：RGB→IHS 后以全色替换亮度分量：色彩鲜艳但光谱失真较大，仅推荐显示用途，不用于定量反演。
 - 适用地物：城市
@@ -234,9 +235,9 @@ IHS 全色锐化：RGB→IHS 变换后以全色替换亮度分量，色彩鲜艳
 
 - 确定性：逐位一致（bit_exact）
 - 模态：multimodal、optical
-- 输入：ms（raster）、output（raster）、pan（raster）
+- 输入：ms（raster）、pan（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、panWeight（numeric）、redIdx（integer）
+- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、output（raster）、panWeight（numeric）、redIdx（integer）
 - 前置条件：Pan and MS rasters must be co-registered.
 - 局限：线性加权注入全色细节：参数可控、行为可预期；融合强度参数同时决定细节注入量与光谱改变量。
 - 适用地物：农田、城市
@@ -253,9 +254,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：multimodal、optical
-- 输入：ms（raster）、output（raster）、pan（raster）
+- 输入：ms（raster）、pan（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、panWeight（numeric）、redIdx（integer）
+- 参数：blueIdx（integer）、greenIdx（integer）、msWeights（numeric[]）、output（raster）、panWeight（numeric）、redIdx（integer）
 - 前置条件：Pan and MS rasters must be co-registered.
 - 局限：以第一主成分承载空间结构并被全色替换：适合波段较多的多光谱数据；主成分方向随场景统计变化，跨场景行为不完全一致。
 - 适用地物：城市、矿区
@@ -273,9 +274,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、output（raster）
-- 参数：band1（integer）、band2（integer）、band3（integer）、clipPercent（numeric）、damping（numeric）、filterType（enum）、kernelSize（integer）、method（enum）、noiseVariance（numeric）、sigma（numeric）、speckleType（enum）、stddevK（numeric）、stretchType（enum）、transform（enum）
+- 参数：band1（integer）、band2（integer）、band3（integer）、clipPercent（numeric）、damping（numeric）、filterType（enum）、kernelSize（integer）、method（enum）、noiseVariance（numeric）、output（raster）、sigma（numeric）、speckleType（enum）、stddevK（numeric）、stretchType（enum）、transform（enum）
 - 前置条件：先选 method 再给参：只有所选方法（stretch / filter / ratio_ihs transform / SAR speckle 族）的参数会被读取，其余忽略。
 - 局限：瓦片流式 O(tile) 内存，输出规模不受栅格大小限制；直方图类 stretch 会先做一次逐波段统计遍历再写出。
 - 适用地物：任意地物
@@ -293,9 +294,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：multimodal、optical
-- 输入：ms（raster）、output（raster）、pan（raster）
+- 输入：ms（raster）、pan（raster）
 - 输出：bands（integer）、method（string）、output（raster）、qualityPassed（boolean）、qualityReport（string）
-- 参数：blueIdx（integer）、greenIdx（integer）、method（enum）、msWeights（numeric[]）、panWeight（numeric）、qualityReport（string）、redIdx（integer）
+- 参数：blueIdx（integer）、greenIdx（integer）、method（enum）、msWeights（numeric[]）、output（raster）、panWeight（numeric）、qualityReport（string）、redIdx（integer）
 - 前置条件：Pan and MS rasters must be co-registered.；全色与多光谱输入必须同 CRS 且同原点；像元尺寸可不同，MS 会按 pan 网格重采样。不要为融合先把 pan 重采样到 MS 分辨率（ADR 0098）。
 - 局限：IHS requires exactly 3 MS bands mapped to R/G/B.
 - 适用地物：城市、农田、海岸带
@@ -313,9 +314,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：cloudConfidence（string）、maskClasses（string）、maskedPercent（numeric）、maskedPixels（integer）、output（raster）、sclClassHistogram（json）、source（string）、totalPixels（integer）
-- 参数：bits（integer）、cloud_confidence（enum）、mask（enum）、qa_band（integer）、source（enum）
+- 参数：bits（integer）、cloud_confidence（enum）、mask（enum）、output（raster）、qa_band（integer）、source（enum）
 - 前置条件：Input must carry a QA band (Landsat QA_PIXEL or Sentinel-2 SCL) or an explicit qa_band.
 - 局限：Sentinel-2 cloud shadow interpretation uses the SCL class only (no probability thresholds).
 - 适用地物：任意地物
@@ -334,9 +335,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、thermal
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bandCount（integer）、output（raster）、unit（string）
-- 参数：bands（integer[]）、metadata_path（string）、unit（enum）
+- 参数：bands（integer[]）、metadata_path（string）、output（raster）、unit（enum）
 - 前置条件：需要传感器定标参数（增益/偏置；TOA 反射率还需太阳角度与距离因子）：参数缺失时以类型化错误拒绝，不臆测定标系数。
 - 局限：Coefficients are read from MTL/MTD metadata; provide metadata_path for stacked rasters without embedded coefficients.；Brightness temperature requires thermal-band K1/K2 constants.
 - 适用地物：任意地物
@@ -354,9 +355,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：cloud_mask（raster）、input（raster）、output（raster）
+- 输入：cloud_mask（raster）、input（raster）
 - 输出：bandCount（integer）、output（raster）
-- 参数：mask_flag（enum）、qa_radsat_band（integer）、qa_radsat_bits（string）、saturation_level（numeric）
+- 参数：mask_flag（enum）、output（raster）、qa_radsat_band（integer）、qa_radsat_bits（string）、saturation_level（numeric）
 - 前置条件：The cloud mask must share the input grid (CRS, geotransform, size); mismatched grids are refused, never resampled.
 - 局限：Flags describe the delivered values, not the sensor's full quality model; pair with QaMask on QA_PIXEL/SCL for the complete classification.；A QA_RADSAT band given via qa_radsat_band also receives its own reflectance-domain flag band; consumers should ignore the flag band of the QA band itself.
 - 适用地物：含云/雪/饱和场景的质检
@@ -401,9 +402,9 @@ PCA 全色锐化：对多光谱做主成分变换后以全色替换第一主成�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：dem（raster）、input（raster）、output（raster）
+- 输入：dem（raster）、input（raster）
 - 输出：bandCount（integer）、height（integer）、method（string）、output（raster）、width（integer）
-- 参数：method（enum）、solar_azimuth（numeric）、solar_zenith（numeric）
+- 参数：method（enum）、output（raster）、solar_azimuth（numeric）、solar_zenith（numeric）
 - 前置条件：DEM must be on the same grid as the input (CRS, geotransform, size) — mismatched grids are refused, never resampled.；Solar zenith/azimuth of the scene must be supplied explicitly (import metadata does not carry them yet).；DEM 与影像须覆盖同一区域且波段含太阳角度信息；推荐先 rs:align 统一网格。
 - 局限：Self-shadowed pixels (cos_i <= 0, or cos_i + c <= 0 for the C model) and Minnaert-domain violations become NaN NoData.；The empirical C factor requires a usable radiance~illumination regression (|b| >= 1e-6, >= 2 valid pairs); otherwise the operator refuses with a typed error instead of passing data through.；c_correction is also the SCS+C form (Soenen et al. 2005) when c is estimated from the same radiance~illumination regression, as done here.
 - 适用地物：山地植被、林地、梯田

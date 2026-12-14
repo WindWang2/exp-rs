@@ -54,11 +54,6 @@
         },
         {
           "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
           "name" : "pan",
           "required" : true
         }
@@ -102,6 +97,11 @@
           "name" : "msWeights",
           "required" : false,
           "type" : "numeric"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "0.5",

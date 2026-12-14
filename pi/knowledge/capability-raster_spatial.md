@@ -10,9 +10,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）、reference（raster）
+- 输入：input（raster）、reference（raster）
 - 输出：alreadyAligned（boolean）、height（integer）、output（raster）、width（integer）
-- 参数：categorical（boolean）、resampling（enum）、warpMemoryLimitBytes（numeric）
+- 参数：categorical（boolean）、output（raster）、resampling（enum）、warpMemoryLimitBytes（numeric）
 - 前置条件：作为网格修复器，建议在任何多输入栅格运算前执行。
 - 局限：Rotated or flipped reference grids are refused; no hidden resampling of the reference itself.
 - 适用地物：任意地物
@@ -30,9 +30,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、connectivity（enum）
+- 参数：band（integer）、connectivity（enum）、output（raster）
 - 前置条件：输入应为二值化栅格（非 0 为前景，0/NoData 为背景）：连续值场先经 rs:threshold_raster 二值化。
 - 局限：FullRaster 内存契约（非流式）：标签图与斑块属性驻留内存，超大栅格需预算内存。；两遍 union-find 标记，斑块编号按栅格行序紧凑输出且 0 号保留为背景/NoData；编号顺序依扫描次序，不作为跨输入的稳定斑块标识。
 - 适用地物：水体、建筑、烧迹地
@@ -49,9 +49,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、connectivity（enum）
+- 参数：band（integer）、connectivity（enum）、output（raster）
 - 前置条件：输入为类别图或二值掩膜：只有与图边界不接触的闭合背景连通域被视为孔洞；开放凹陷不属于孔洞。
 - 局限：FullRaster 内存契约（非流式）：孔洞判定需整图连通域结构；与栅格边界接触的背景区域永不填充。；填充值取周边类别（按邻接类别判定），报告 filledPixels 供质检；不修复与边界连通的缺失区域。
 - 适用地物：任意地物
@@ -68,9 +68,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、stat（enum）、tile_size（integer）、window（integer）
+- 参数：band（integer）、output（raster）、stat（enum）、tile_size（integer）、window（integer）
 - 前置条件：输入为连续场或类别栅格并给定邻域窗口；NoData 邻居自动排除，不参与统计也不产生 NoData 结果（除非窗口内全为 NoData）。
 - 局限：边缘采用复制（replicate）邻域策略（primitives/window.h）；stddev 为总体（population）约定，与样本方差口径不可混比。
 - 适用地物：任意地物
@@ -87,9 +87,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、extremum（enum）、tile_size（integer）、window（integer）
+- 参数：band（integer）、extremum（enum）、output（raster）、tile_size（integer）、window（integer）
 - 前置条件：输入为连续场栅格并给定窗口；窗口内 NoData 邻居不参与极值比较，NoData 中心像元不产出极值标记。
 - 局限：流式 halo 瓦片上做窗口 max/min 测试，边缘采用复制策略；窗口越大越容易把平缓高地把成噪声极值，参数应与目标尺度匹配。
 - 适用地物：地形、温度场
@@ -106,9 +106,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：kernel（integer）
+- 参数：kernel（integer）、output（raster）
 - 前置条件：Input raster must be a single-band integer classification raster.
 - 局限：窗口越大平滑越强，细小斑块可能被多数类吞并：分类后处理需在去噪与保全最小图斑之间权衡；仅对类别/整型栅格有意义。
 - 适用地物：任意地物
@@ -125,9 +125,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、connectivity（enum）、iterations（integer）、op（enum）
+- 参数：band（integer）、connectivity（enum）、iterations（integer）、op（enum）、output（raster）
 - 前置条件：输入为二值掩膜（0/1/255 约定）或灰度栅格，并给定结构元；NoData 像元受保护不参与运算。
 - 局限：共享 primitives/morphology 内核，边缘为文档化的复制策略；FullRaster 内存契约（非流式），超大栅格需预算内存。
 - 适用地物：任意地物
@@ -144,9 +144,8 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：output（raster）
 - 输出：height（integer）、inputCount（integer）、output（raster）、width（integer）
-- 参数：inputs（string[]）
+- 参数：inputs（string[]）、output（raster）
 - 前置条件：输入为影像路径列表：各影像需带地理参考且 CRS/网格一致；镶嵌仅按输入顺序合成重叠区，不做几何配准、匀色、羽化或接缝线处理。
 - 局限：仅处理各输入的第 1 波段；多波段数据需先按波段拆分或改用支持多波段的流程。；要求所有输入 CRS 一致。
 - 适用地物：任意地物
@@ -164,13 +163,15 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、connectivity（enum）
+- 参数：band（integer）、connectivity（enum）、output（raster）
 - 前置条件：距离计算要求米制投影坐标系。
 - 局限：输出为欧氏距离栅格（源网格单位）：不含代价距离/障碍距离语义；目标要素之外的全场景均产距离值，分析时需按研究区裁剪。
 - 适用地物：河流、道路、居民点
 - 适用场景：河流缓冲分析、城市设施可达性
+- 失败模式：
+  - `CRS_MISMATCH` — 输入为地理坐标系导致距离单位为度。处置：先重投影到米制投影坐标系
 - 教学概念：欧氏距离、缓冲区
 - 适用课程：GIS 原理
 - 典型练习：生成距最近河流距离图并按 500m 阈值划定缓冲带。
@@ -181,9 +182,8 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：output（raster）
 - 输出：bandCount（integer）、height（integer）、inputCount（integer）、output（raster）、rejectedInputs（integer[]）、seamCount（integer）、width（integer）
-- 参数：balancing（json）、bandCount（integer）、blending（json）、inputs（string[]）、method（enum）、overviews（integer[]）、provenance（boolean）、qualityWeights（json）、reportOutput（string）、seamline（json）
+- 参数：balancing（json）、bandCount（integer）、blending（json）、inputs（string[]）、method（enum）、output（raster）、overviews（integer[]）、provenance（boolean）、qualityWeights（json）、reportOutput（string）、seamline（json）
 - 前置条件：输入影像需带地理参考且 CRS/网格可对齐：辐射均衡与接缝线生成在合成阶段完成，几何配准需在上游完成。
 - 局限：输出为分块原子化 GeoTIFF 并附金字塔与质量报告：分块布局与接缝线走向由实现决定，重跑在相同输入下保持一致，但接缝位置不应被下游硬编码依赖。
 - 适用地物：大区域底图生产、省级/国家级镶嵌制图
@@ -204,9 +204,9 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：vector
-- 输入：input（raster）、output（raster）、vector（vector）
+- 输入：input（raster）、vector（vector）
 - 输出：output（raster）
-- 参数：allTouched（boolean）、field（string）、layer（string）、value（numeric）
+- 参数：allTouched（boolean）、field（string）、layer（string）、output（raster）、value（numeric）
 - 前置条件：Reference raster carries a CRS and a north-up geotransform.；Vector features carry geometry; zone/attribute fields are numeric when used as burn values.；需要指定与目标输出一致的参考网格。
 - 局限：Overlapping geometries: last feature wins (input order).；Unburned pixels are NaN (declared NoData) — not zero.；The feature set is byte-budgeted (256 MiB); subset larger vectors first.
 - 适用地物：行政区划、地块、道路
@@ -224,9 +224,9 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：map（json）、recode（json）、recode_map（string）
+- 参数：map（json）、output（raster）、recode（json）、recode_map（string）
 - 前置条件：Input raster must be a single-band integer classification raster.
 - 局限：仅替换类别编码、不改几何与投影：映射表未覆盖的旧值保留原值；合并/二值化/重排序均通过映射表表达。
 - 适用地物：任意地物
@@ -243,9 +243,8 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
-- 输入：output（raster）
 - 输出：ce90Px（numeric）、coverageRatio（numeric）、inlierCount（integer）、inlierRmsePx（numeric）、output（raster）、outputGridDecimated（boolean）、outputHeight（integer）、outputWidth（integer）、reason（string）、rmsePx（numeric）、status（string）
-- 参数：maxDim（integer）、metric（enum）、reference（string）、reportPath（string）、resampling（enum）、source（string）
+- 参数：maxDim（integer）、metric（enum）、output（raster）、reference（string）、reportPath（string）、resampling（enum）、source（string）
 - 前置条件：Source and reference rasters readable by GDAL
 - 局限：拒配时 fail-closed 不写输出：宁缺毋滥；低置信配准结果会标记待审，不声称达到标称精度。；配准精度报告（CE90/残差场）基于匹配点拟合，不等于全图逐像元几何精度。
 - 适用地物：光学-SAR 跨模态叠合区
@@ -266,9 +265,9 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：height（integer）、output（raster）、resolutionX（numeric）、resolutionY（numeric）、width（integer）
-- 参数：categorical（boolean）、resampling（enum）、resolution（numeric）、warpMemoryLimitBytes（numeric）
+- 参数：categorical（boolean）、output（raster）、resampling（enum）、resolution（numeric）、warpMemoryLimitBytes（numeric）
 - 前置条件：按数据类型选择插值方法：类别图/掩膜必须用最近邻以保持类别编码，连续场可选双线性或立方卷积。
 - 局限：Keeps the input CRS and derived extent; use rs:align to hit an exact reference grid.
 - 适用地物：任意地物
@@ -286,9 +285,9 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：output（raster）
-- 参数：band（integer）、connectivity（enum）、min_area_pixels（integer）
+- 参数：band（integer）、connectivity（enum）、min_area_pixels（integer）、output（raster）
 - 前置条件：输入为二值掩膜/类别图并给定最小斑块像元数阈值：小于阈值的连通斑块被移除以压制椒盐噪声。
 - 局限：筛除不区分噪声与真实小目标：阈值过大时真实小斑块一并被移除；连通性约定（4/8 邻接）决定斑块判定结果。
 - 适用地物：任意地物
@@ -326,9 +325,9 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：maskedPercent（numeric）、maskedPixels（integer）、output（raster）、thresholdUsed（numeric）、totalPixels（integer）
-- 参数：cleanup（enum）、cleanupIterations（integer）、minAreaPixels（integer）、percentile（numeric）、statisticalK（numeric）、threshold（numeric）、thresholdMethod（enum）
+- 参数：cleanup（enum）、cleanupIterations（integer）、minAreaPixels（integer）、output（raster）、percentile（numeric）、statisticalK（numeric）、threshold（numeric）、thresholdMethod（enum）
 - 前置条件：Input must be a single-band raster (e.g. a change magnitude from rs:change_difference / rs:change_cva).
 - 局限：Multi-band input uses band 1 only.
 - 适用地物：植被、水体、温度场
@@ -345,9 +344,9 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）、output（table）、vector（vector）
+- 输入：input（raster）、vector（vector）
 - 输出：output（table）
-- 参数：bands（integer[]）、layer（string）、median（boolean）、zoneField（string）
+- 参数：bands（integer[]）、layer（string）、median（boolean）、output（table）、zoneField（string）
 - 前置条件：Value raster carries a CRS and a north-up geotransform.；Zone features carry geometry; a declared zoneField must exist on every feature.；分区矢量可使用不同 CRS；算子会自动重投影到值栅格 CRS（缺失 CRS 会拒绝），无需先用 rs:align。
 - 局限：Overlapping zones: last feature wins (input order), matching rs:rasterize.；Median is budgeted (shared 16M-value collection); zones beyond it are flagged while their other statistics stay exact.；stddev is the population statistic (divided by N).
 - 适用地物：行政区、流域、地块

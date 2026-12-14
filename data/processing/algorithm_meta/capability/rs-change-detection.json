@@ -78,11 +78,6 @@
             "surface_reflectance"
           ],
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
         }
       ],
       "outputs" : 
@@ -216,6 +211,11 @@
           "name" : "minAreaPixels",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "90",

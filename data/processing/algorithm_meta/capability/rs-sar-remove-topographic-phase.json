@@ -65,16 +65,6 @@
           "data_kind" : "raster",
           "name" : "interferogram",
           "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "topoPhaseOutput",
-          "required" : false
         }
       ],
       "outputs" : 
@@ -112,9 +102,19 @@
           "type" : "string"
         },
         {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
+        },
+        {
           "name" : "slaveOrbitStates",
           "required" : true,
           "type" : "string"
+        },
+        {
+          "name" : "topoPhaseOutput",
+          "required" : false,
+          "type" : "raster"
         },
         {
           "default" : "0",

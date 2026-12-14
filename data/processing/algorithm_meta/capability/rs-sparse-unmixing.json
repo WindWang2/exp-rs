@@ -59,17 +59,7 @@
       [
         {
           "data_kind" : "raster",
-          "name" : "errorOut",
-          "required" : false
-        },
-        {
-          "data_kind" : "raster",
           "name" : "input",
-          "required" : true
-        },
-        {
-          "data_kind" : "raster",
-          "name" : "output",
           "required" : true
         }
       ],
@@ -135,6 +125,11 @@
           "type" : "string"
         },
         {
+          "name" : "errorOut",
+          "required" : false,
+          "type" : "raster"
+        },
+        {
           "default" : "0.01",
           "name" : "lambda",
           "required" : false,
@@ -157,6 +152,11 @@
           "name" : "maxIterations",
           "required" : false,
           "type" : "integer"
+        },
+        {
+          "name" : "output",
+          "required" : true,
+          "type" : "raster"
         },
         {
           "default" : "0",

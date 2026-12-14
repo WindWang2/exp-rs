@@ -506,8 +506,15 @@ Json::Value deriveCapabilityBlock( const sicnu::processing::AlgorithmDescriptor 
     const std::string kind = dataTypeKind( port.type );
     const std::string contractKind =
       port.rsContract.isMember( "dataKind" ) ? lowered( port.rsContract[ "dataKind" ].asString() ) : std::string();
-    if ( isDataKindType( kind ) || isDataKindType( contractKind ) ||
-         ( port.isArray && port.itemType == DataType::Raster ) )
+    // A file-DESTINATION parameter (SicnuFileRole "output") is where results
+    // go, never an input data port — even when its concrete format types it
+    // as raster data (the sweep-era format extension typing otherwise pulls
+    // every tif output path into io.inputs, where the wiring check demands
+    // the impossible: an edge feeding the output).
+    const bool outputDestination = port.fileRole == "output";
+    if ( !outputDestination &&
+         ( isDataKindType( kind ) || isDataKindType( contractKind ) ||
+           ( port.isArray && port.itemType == DataType::Raster ) ) )
     {
       inputs.append( ioRow( "input", port ) );
       if ( port.rsContract.isMember( "gridRelation" ) &&

@@ -10,9 +10,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：backend（string）、device（string）、model（string）、output（string）、predicted_class（string）、predicted_index（integer）
-- 参数：bands（integer[]）、batchCap（integer）、device（string）、model（string）、tta（enum）
+- 参数：bands（integer[]）、batchCap（integer）、device（string）、model（string）、output（raster）、tta（enum）
 - 前置条件：分类模型必须已就绪：模型清单声明输入契约与类别集合，模型缺失或未加载时以类型化错误拒绝。；输入影像窗口不超过 chip 上限 2048×2048 像素。
 - 局限：单次前向推理输出场景级预测（类别平面经空间均值池化），不是逐像素分割图；概率分布质量取决于模型训练域与输入影像的匹配程度。
 - 适用地物：地物分类制图区
@@ -32,9 +32,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：backend（string）、classes（string[]）、detections（integer）、device（string）、model（string）、output（raster）、rawDetections（integer）、tileSize（integer）、tiles（integer）
-- 参数：bands（integer[]）、batchCap（integer）、conf（numeric）、device（string）、model（string）、nms_iou（numeric）、tta（enum）
+- 参数：bands（integer[]）、batchCap（integer）、conf（numeric）、device（string）、model（string）、nms_iou（numeric）、output（raster）、tta（enum）
 - 前置条件：需要已部署的检测模型与匹配的输入规格。
 - 局限：检测模型必须已就绪（清单声明输入契约与类别），缺失时类型化拒绝；conf∈[0,1]、nms_iou∈(0,1] 越界即拒绝。；输出为目标框/类别/置信度预测，不是实例分割；小目标与密集排布目标的召回取决于模型训练域与输入分辨率匹配。
 - 适用地物：船舶、车辆、人工目标
@@ -52,9 +52,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：backend（string）、device（string）、embedding_dim（integer）、mean_vector（string）、model（string）、outBands（integer）、output（raster）、tileSize（integer）、tiles（integer）
-- 参数：aggregate（enum）、bands（integer[]）、batchCap（integer）、device（string）、model（string）、tta（enum）
+- 参数：aggregate（enum）、bands（integer[]）、batchCap（integer）、device（string）、model（string）、output（raster）、tta（enum）
 - 前置条件：需要嵌入模型；输出为非显示用特征数据。
 - 局限：嵌入模型必须已就绪（清单声明输入契约），缺失时类型化拒绝；嵌入语义由预训练模型决定，不同模型/版本的嵌入空间不可直接混比。
 - 适用地物：任意地物
@@ -71,9 +71,9 @@
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
 - 模态：optical、sar、multimodal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、method（string）、output（raster）、stats（string[]）
-- 参数：inverse（boolean）、method（enum）
+- 参数：inverse（boolean）、method（enum）、output（raster）
 - 前置条件：Input raster (feature cube recommended); inverse=true requires a cube whose contract carries normalization stats.
 - 局限：NoData-aware: declared NoData sentinels and non-finite pixels are excluded from the fit and left unchanged.；Constant bands (std<=0 or zero range) are skipped with a warning.；robust approximates the 0.5/99.5 percentile range from a 512-bin histogram, not exact percentiles.
 - 适用地物：任意地物
@@ -91,9 +91,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal、dem
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、output（raster）、selected（string[]）
-- 参数：complement（boolean）、ids（string[]）、indices（integer[]）、roles（string[]）
+- 参数：complement（boolean）、ids（string[]）、indices（integer[]）、output（raster）、roles（string[]）
 - 前置条件：Input raster; ids and roles resolve against the cube contract (plain rasters expose synthetic ids band_1..N).
 - 局限：Band selection only — pixels are copied without resampling, reprojection or value changes.；The normalization section of the contract is dropped (stored stats no longer match the subset).
 - 适用地物：任意地物
@@ -111,9 +111,9 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal、dem
 - 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
-- 输入：output（raster）、reference（raster）
+- 输入：reference（raster）
 - 输出：bands（integer）、features（string[]）、modalities（string[]）、output（raster）
-- 参数：feature_id（string）、features（json[]）、generator（string）
+- 参数：feature_id（string）、features（json[]）、generator（string）、output（raster）
 - 前置条件：All inputs co-registered on a common grid (identical dimensions and CRS); align against the reference with gdal:reproject first. Grid mismatches are errors, not resampled.；所有输入图层须同一网格与范围（ADR 0098）。
 - 局限：No hidden resampling: dimension or CRS mismatches fail the run.；The cube contract is stored as dataset metadata; oversized contracts spill to a '<file>.features.json' sidecar.
 - 适用地物：任意地物
@@ -131,9 +131,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal、temporal
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：backend（string）、device（string）、height（integer）、model（string）、outBands（integer）、output（raster）、tileSize（integer）、tiles（integer）、width（integer）
-- 参数：bands（integer[]）、batchCap（integer）、blend（enum）、device（string）、model（string）、named_inputs（json[]）、tta（enum）
+- 参数：bands（integer[]）、batchCap（integer）、blend（enum）、device（string）、model（string）、named_inputs（json[]）、output（raster）、tta（enum）
 - 前置条件：Model must be loadable by cv::dnn::readNetFromONNX.；需要平台模型库中的已注册模型。
 - 局限：推理模型必须已就绪（平台模型库清单声明输入/输出契约），缺失时类型化拒绝；输出形态由模型类型决定（分割类别图 / 场景分类 / 目标列表），模型库之外的模型不在本算子范围。
 - 适用地物：任意地物
@@ -152,9 +152,9 @@ K-Means 非监督分类：按光谱聚类自动划分地物类别，无需训练
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：k（integer）、output（raster）、samplesUsed（integer）
-- 参数：algorithm（enum）、bands（integer[]）、k（integer）、maxSamples（integer）、scale（boolean）
+- 参数：algorithm（enum）、bands（integer[]）、k（integer）、maxSamples（integer）、output（raster）、scale（boolean）
 - 前置条件：需给定聚类数 k 与输入波段集：输入应为反射率域多波段影像；算法可选 kmeans / isodata。；无监督方法没有类别语义：输出类别 ID 需用户对照影像/样区自行命名。
 - 局限：输出类别 ID 为 1..k；大栅格会对质心拟合做子采样，结果受初始中心影响（实现采用确定性的偶数行播种），跨参数与跨版本的类别编号不可直接对比。
 - 适用地物：任意地物
@@ -172,9 +172,9 @@ K-Means 非监督分类：按光谱聚类自动划分地物类别，无需训练
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
-- 输入：input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：backend（string）、device（string）、height（integer）、model（string）、outBands（integer）、output（raster）、tileSize（integer）、tiles（integer）、width（integer）
-- 参数：bands（integer[]）、batchCap（integer）、device（string）、model（string）、tta（enum）
+- 参数：bands（integer[]）、batchCap（integer）、device（string）、model（string）、output（raster）、tta（enum）
 - 前置条件：回归模型必须已就绪：清单声明输入契约与输出通道，模型缺失或未加载时类型化拒绝。；首个 feed 为网格权威：多输入按位置喂入且必须已配准，未配准输入被类型化拒绝。
 - 局限：输出为连续值波段（无 argmax、无类别堆栈）：值语义遵循模型契约，模型训练域决定外推可靠性。
 - 适用地物：连续变量制图区（生物量、叶面积指数、PM 浓度等）
@@ -194,9 +194,9 @@ K-Means 非监督分类：按光谱聚类自动划分地物类别，无需训练
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：angleOut（raster）、input（raster）、output（raster）
+- 输入：input（raster）
 - 输出：bands（integer）、classes（integer）、output（raster）
-- 参数：bands（integer[]）、libraryMaterials（string[]）、libraryPath（string）、metric（enum）、refs（string[]）、refsRef（string）
+- 参数：angleOut（raster）、bands（integer[]）、libraryMaterials（string[]）、libraryPath（string）、metric（enum）、output（raster）、refs（string[]）、refsRef（string）
 - 前置条件：Reference spectra must use the same band order and units as the input raster.
 - 局限：SID requires non-negative reflectance-like spectra (a zero or negative band invalidates the pair).；Bands without a declared NoData are matched on non-finite values only (NaN-only policy): a -9999 sample in an undeclared band is treated as data, not a void. This deliberately differs from rs:spectral_similarity's family fallback (-9999 voids when no band declares a sentinel) — declare NoData explicitly to unify both paths.
 - 适用地物：矿物、植被、目标光谱
@@ -213,9 +213,9 @@ K-Means 非监督分类：按光谱聚类自动划分地物类别，无需训练
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
-- 输入：input（raster）、output（raster）、training（vector）
+- 输入：input（raster）、training（vector）
 - 输出：classes（integer）、imbalanceWarnings（string）、kappa（numeric）、meanConfidence（numeric）、mode（string）、output（raster）、overallAccuracy（numeric）、perClassMetrics（string）、trainSamples（integer）、trainSamplesByClass（string）、uncertaintyOutput（string）
-- 参数：bands（integer[]）、classField（string）、maxSamplesPerClass（integer）、method（enum）、modelIn（string）、modelOut（string）、probabilityOutput（string）、rejectThreshold（numeric）、scale（boolean）、seed（integer）、testSplit（numeric）、uncertaintyMeasure（enum）、uncertaintyOutput（string）
+- 参数：bands（integer[]）、classField（string）、maxSamplesPerClass（integer）、method（enum）、modelIn（string）、modelOut（string）、output（raster）、probabilityOutput（string）、rejectThreshold（numeric）、scale（boolean）、seed（integer）、testSplit（numeric）、uncertaintyMeasure（enum）、uncertaintyOutput（string）
 - 前置条件：Train mode: training polygons must overlap the raster；Predict-only: modelIn must match method and band set；需要标注训练数据；输入特征建议先统一网格与量纲。
 - 局限：分类质量取决于训练样本的代表性与质量（随机森林/SVM 按 model 参数选择）：算子输出精度报告但不纠正样本偏差；类别集合由训练样本决定。
 - 适用地物：农田、森林、城市、水体
