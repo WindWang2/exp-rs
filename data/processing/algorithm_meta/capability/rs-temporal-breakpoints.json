@@ -41,7 +41,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -149,7 +156,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.100000",
+          "default" : "0.1",
           "name" : "minImprovement",
           "required" : false,
           "type" : "numeric"
@@ -159,11 +166,6 @@
           "name" : "minSegmentDays",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "true",
@@ -219,7 +221,7 @@
   "description" : "Per-pixel piecewise-linear trend segmentation with break detection (BSFAST-lite): the series (real acquisition day offsets) is split greedily where an additional OLS segment reduces the residual sum of squares the most, while the relative RSS reduction exceeds minImprovement and both sides keep the minimum segment sample count (derived from minSegmentDays and the collection time span). Outputs the break count, break dates (day offsets from the first acquisition), one per-day slope per segment and the overall RMSE.",
   "display_name" : "Temporal Breakpoints",
   "id" : "rs:temporal_breakpoints",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

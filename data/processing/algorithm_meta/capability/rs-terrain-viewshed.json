@@ -57,6 +57,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -98,7 +103,7 @@
           "type" : "string"
         },
         {
-          "default" : "1.700000",
+          "default" : "1.7",
           "name" : "observer_height",
           "required" : false,
           "type" : "numeric"
@@ -106,11 +111,6 @@
         {
           "name" : "observers",
           "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
           "type" : "string"
         },
         {
@@ -131,7 +131,7 @@
           "type" : "numeric"
         },
         {
-          "default" : "0.130000",
+          "default" : "0.13",
           "name" : "refraction_k",
           "required" : false,
           "type" : "numeric"

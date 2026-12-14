@@ -193,6 +193,15 @@ class ListTemplatesTool final : public SpatialTool
       keyword["type"] = "string";
       keyword["description"] = "Substring over id and description";
       props["keyword"] = keyword;
+      // X-AG-01: execute() has always paged on these — declare them.
+      Json::Value limit( Json::objectValue );
+      limit["type"] = "integer";
+      limit["description"] = "Page size (1..50).";
+      props["limit"] = limit;
+      Json::Value offset( Json::objectValue );
+      offset["type"] = "integer";
+      offset["description"] = "Page offset into the filtered catalog.";
+      props["offset"] = offset;
       schema["properties"] = props;
       return schema;
     }

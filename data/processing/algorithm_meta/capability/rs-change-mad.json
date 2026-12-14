@@ -71,6 +71,11 @@
             "surface_reflectance"
           ],
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -118,8 +123,24 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
+          "default" : "resumable",
+          "enum" : 
+          [
+            "resumable",
+            "pipeline"
+          ],
+          "name" : "chunkedMode",
+          "required" : false,
+          "type" : "enum"
+        },
+        {
+          "name" : "resumeStateBase",
+          "required" : false,
+          "type" : "string"
+        },
+        {
+          "name" : "scratchRoot",
+          "required" : false,
           "type" : "string"
         }
       ]

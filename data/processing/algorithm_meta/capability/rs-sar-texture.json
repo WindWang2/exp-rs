@@ -52,6 +52,11 @@
           "modality" : "sar",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -105,11 +110,6 @@
           "item_type" : "string",
           "name" : "measures",
           "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
           "type" : "string"
         },
         {

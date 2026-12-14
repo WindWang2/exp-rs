@@ -23,8 +23,8 @@
     "determinism" : 
     {
       "grade" : "bit_exact",
-      "large_raster_safe" : true,
-      "memory_policy" : "streaming",
+      "large_raster_safe" : false,
+      "memory_policy" : "full_raster",
       "side_effects" : false,
       "stochastic" : false
     },
@@ -44,6 +44,11 @@
         {
           "data_kind" : "raster",
           "name" : "input",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
           "required" : true
         }
       ],
@@ -131,11 +136,6 @@
           "name" : "noiseVariance",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "1",

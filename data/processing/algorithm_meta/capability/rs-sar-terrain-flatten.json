@@ -52,6 +52,11 @@
           "modality" : "sar",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -157,11 +162,6 @@
           "type" : "enum"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "name" : "polarizations",
           "required" : false,
           "type" : "string"
@@ -206,7 +206,7 @@
       "exercise" : "\u5bf9\u5c71\u533a Sentinel-1 \u6267\u884c terrain flattening \u5e76\u8bc4\u4f30\u5761\u9762gamma0\u7684\u7a33\u5b9a\u6027\u3002"
     }
   },
-  "description" : "Radiometric terrain flattening: sigma0 to gamma0 (sigma0\u00b7cos\u03b80/cos\u03b8i) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).",
+  "description" : "Radiometric terrain flattening: sigma0 to gamma0 (sigma0\u00b7sin\u03b8i/sin\u03b80) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).",
   "display_name" : "SAR Terrain Flattening",
   "id" : "rs:sar_terrain_flatten",
   "input" : "raster",

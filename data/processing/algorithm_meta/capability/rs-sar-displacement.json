@@ -45,6 +45,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -70,12 +75,7 @@
           "type" : "numeric"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
-          "default" : "0.020000",
+          "default" : "0.02",
           "name" : "warnThreshold",
           "required" : false,
           "type" : "numeric"

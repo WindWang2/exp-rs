@@ -42,8 +42,18 @@
       [
         {
           "data_kind" : "raster",
+          "name" : "errorOut",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : false
         }
       ],
       "outputs" : 
@@ -71,29 +81,19 @@
           "type" : "integer"
         },
         {
-          "name" : "errorOut",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : false,
-          "type" : "string"
-        },
-        {
           "name" : "spectrumOut",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "name" : "spectrumRef",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "name" : "transform",
           "required" : true,
-          "type" : "string"
+          "type" : "json"
         }
       ]
     },

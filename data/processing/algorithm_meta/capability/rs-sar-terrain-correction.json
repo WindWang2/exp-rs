@@ -52,6 +52,11 @@
           "modality" : "sar",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -152,11 +157,6 @@
           "name" : "lookDirection",
           "required" : false,
           "type" : "enum"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "name" : "polarizations",

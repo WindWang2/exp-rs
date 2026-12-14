@@ -10,9 +10,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：background（raster）、input（raster）
+- 输入：background（raster）、input（raster）、output（raster）
 - 输出：output（raster）
-- 参数：libraryMaterials（string）、libraryPath（string）、output（string）、target（string）、targetRef（string）
+- 参数：libraryMaterials（string[]）、libraryPath（string）、target（string[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.
 - 局限：Pixels with degenerate whitened norm (no variance along any direction) score NaN.
 - 适用地物：矿物、人工目标
@@ -29,9 +29,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：background（raster）、input（raster）
+- 输入：background（raster）、input（raster）、output（raster）
 - 输出：output（raster）
-- 参数：libraryMaterials（string）、libraryPath（string）、loading（numeric）、output（string）、target（string）、targetRef（string）
+- 参数：libraryMaterials（string[]）、libraryPath（string）、loading（numeric）、target（string[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.；At least 2*B+2 valid background pixels (B+1 when 'loading' > 0) — under-sampled scenes are refused.
 - 局限：Background statistics come from the input scene by default; 'background' accepts an independent background raster (spectral statistics only — no spatial co-registration required).
 - 适用地物：人工目标、自然背景
@@ -49,9 +49,8 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：bands（integer）、output（raster）
-- 参数：output（string）
 - 前置条件：Input should be reflectance (0..1); DN values give meaningless ratios.
 - 局限：输出是相对吸收深度（连续统归一化），不是反射率：只用于吸收特征位置/形状比对，不能回代辐射反演。；凸包拟合对参与波段范围敏感：拟合区间端点选取不当时吸收深度失真。
 - 适用地物：矿物、植被
@@ -69,8 +68,8 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 输入：input（raster）
-- 输出：endmembers（string）、indices（string）
-- 参数：endmembersOut（string）、nEndmembers（integer）、projections（integer）
+- 输出：endmembers（string[]）、indices（string[]）
+- 参数：endmembersOut（json）、nEndmembers（integer）、projections（integer）
 - 前置条件：场景必须包含以纯像元形式存在的端元：PPI 抽取的是数据云角点光谱，端元未以纯像元出现时只能得到混合估计。
 - 局限：PPI finds pixels at the data hull; it assumes endmembers are present as pure pixels in the scene.
 - 适用地物：矿物、植被、土壤
@@ -87,9 +86,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
-- 输出：covariance（string）、max（numeric）、mean（numeric）、output（raster）、scoredPixels（integer）、unscoredPixels（integer）
-- 参数：covariance（enum）、innerWindow（integer）、loading（numeric）、minSamples（integer）、outerWindow（integer）、output（string）、qualityOut（string）
+- 输入：input（raster）、output（raster）、qualityOut（raster）
+- 输出：covariance（string）、max（numeric）、mean（numeric）、output（raster）、scored（boolean）、scoredPixels（integer）、unscoredPixels（integer）
+- 参数：covariance（enum）、innerWindow（integer）、loading（numeric）、minSamples（integer）、outerWindow（integer）
 - 前置条件：需给定内窗口（guard window）与外窗口尺寸；有效背景样本不足的像元输出 NaN（计入 unscoredPixels），绝不硬评分。；波段数很高时建议 covariance=diagonal（全协方差在窗口样本量下不稳定）。
 - 局限：Pixels whose window has fewer valid background samples than the minimum stay NaN (reported in unscoredPixels), never faked.；Raster edges use clamped (shrunken) windows; no replicated border pixels enter the statistics.
 - 适用地物：港口、机场等背景相对均质的区域、背景与目标尺度差异明显的城区
@@ -110,9 +109,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：background（raster）、input（raster）
+- 输入：background（raster）、input（raster）、output（raster）
 - 输出：output（raster）
-- 参数：libraryMaterials（string）、libraryPath（string）、output（string）、target（string）、targetRef（string）
+- 参数：libraryMaterials（string[]）、libraryPath（string）、target（string[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.
 - 局限：Background statistics come from the input scene by default; 'background' accepts an independent background raster (spectral statistics only — no spatial co-registration required).
 - 适用地物：矿物、植被胁迫目标
@@ -129,9 +128,9 @@ MNF 最小噪声分离变换：按信噪比排序的正交变换，先白化噪�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：numComponents（integer）、output（raster）
-- 参数：numComponents（integer）、output（string）、transformOut（string）
+- 参数：numComponents（integer）、transformOut（json）
 - 前置条件：Input should be calibrated reflectance/radiance; wavelength metadata is not required for MNF itself.
 - 局限：A numerically singular noise covariance (e.g. constant bands, too few valid pixels) is a typed refusal, not a degraded fit.
 - 适用地物：任意地物（高光谱）
@@ -148,9 +147,9 @@ MNF 最小噪声分离变换：按信噪比排序的正交变换，先白化噪�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：output（raster）
-- 参数：interference（string）、interferenceRef（string）、libraryMaterials（string）、libraryPath（string）、output（string）、target（string）、targetRef（string）
+- 参数：interference（string[]）、interferenceRef（string）、libraryMaterials（string[]）、libraryPath（string）、target（string[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.；'interference' (or 'interferenceRef') must resolve to at least one finite, non-zero spectrum per input band, linearly independent of the others.
 - 局限：A target that lies (numerically) inside the undesired subspace is refused — no filter can suppress the interference and keep the target at the same time.
 - 适用地物：人工目标、自然背景
@@ -169,9 +168,8 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：max（numeric）、mean（numeric）、output（raster）
-- 参数：output（string）
 - 前置条件：输入应为定标后的反射率/辐亮度多波段影像：RX 以全场景为背景统计，场景污染（云/大面积异常）会抬高虚警。
 - 局限：Global RX uses the whole scene as background; for local background use a windowed variant.
 - 适用地物：任意异常目标
@@ -188,9 +186,9 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：bands（integer）、output（raster）
-- 参数：output（string）、sourceWavelengths（numeric）、wavelengths（numeric）
+- 参数：sourceWavelengths（numeric[]）、wavelengths（numeric[]）
 - 前置条件：Input bands carry WAVELENGTH metadata (product-stacked) or sourceWavelengths is provided.
 - 局限：Linear interpolation between band centers; target wavelengths outside the source range yield NaN.
 - 适用地物：任意地物（高光谱）
@@ -207,9 +205,9 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：output（raster）
-- 参数：beta（numeric）、method（enum）、output（string）、radius（integer）、sigmaRange（numeric）
+- 参数：beta（numeric）、method（enum）、radius（integer）、sigmaRange（numeric）
 - 前置条件：Input must be a single-band score raster.
 - 局限：The bilateral method is O(pixels * (2r+1)^2) with no interior cancellation point, like the mean; radius is bounded to [0, 128].
 - 适用地物：人工目标
@@ -227,9 +225,9 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：errorOut（raster）、input（raster）、output（raster）
 - 输出：endmembers（integer）、meanError（numeric）、output（raster）
-- 参数：bands（integer）、endmembers（string）、endmembersRef（string）、errorOut（string）、libraryMaterials（string）、libraryPath（string）、method（enum）、output（string）
+- 参数：bands（integer[]）、endmembers（string[]）、endmembersRef（string）、libraryMaterials（string[]）、libraryPath（string）、method（enum）
 - 前置条件：Endmembers must use the same band order and units as the input raster.；需要端元光谱（rs:endmember_extraction 或外部库）。
 - 局限：Abundances are least-squares estimates clipped to [0,1] and renormalized to unit sum (approximate fully constrained unmixing).
 - 适用地物：矿物、稀疏植被、城市混合区
@@ -247,9 +245,9 @@ RX 异常检测（Reed-Xiaoli）：以背景统计检测与局部背景显著不
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：background（raster）、input（raster）
+- 输入：background（raster）、input（raster）、output（raster）
 - 输出：output（raster）
-- 参数：interference（string）、interferenceRef（string）、libraryMaterials（string）、libraryPath（string）、loading（numeric）、output（string）、target（string）、targetRef（string）
+- 参数：interference（string[]）、interferenceRef（string）、libraryMaterials（string[]）、libraryPath（string）、loading（numeric）、target（string[]）、targetRef（string）
 - 前置条件：'target' must have one finite value per input band.；At least 2*B+2 valid background pixels (B+1 when 'loading' > 0) — under-sampled scenes are refused.；'interference' (or 'interferenceRef') must resolve to at least one finite, non-zero spectrum per input band.
 - 局限：Background statistics come from the input scene by default; 'background' accepts an independent background raster (spectral statistics only — no spatial co-registration required).；Interference spectra must be linearly independent under the background metric; a target inside the interference span is refused.
 - 适用地物：人工目标、自然背景

@@ -45,6 +45,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -83,11 +88,6 @@
           "name" : "categorical",
           "required" : false,
           "type" : "boolean"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "bilinear",

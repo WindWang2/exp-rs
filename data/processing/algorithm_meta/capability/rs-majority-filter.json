@@ -44,6 +44,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : false
         }
       ],
       "outputs" : 
@@ -62,11 +67,6 @@
           "name" : "kernel",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : false,
-          "type" : "string"
         }
       ]
     },

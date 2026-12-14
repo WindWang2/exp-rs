@@ -45,6 +45,11 @@
           "modality" : "sar",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -127,15 +132,10 @@
           "type" : "enum"
         },
         {
-          "default" : "0.250000",
+          "default" : "0.25",
           "name" : "noiseVariance",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "name" : "polarizations",

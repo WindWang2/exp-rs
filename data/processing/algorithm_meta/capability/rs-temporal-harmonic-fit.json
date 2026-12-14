@@ -40,7 +40,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -120,7 +127,7 @@
           "type" : "enum"
         },
         {
-          "default" : "0.950000",
+          "default" : "0.95",
           "name" : "ci_level",
           "required" : false,
           "type" : "numeric"
@@ -163,11 +170,6 @@
           "name" : "minObservations",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "false",
@@ -229,7 +231,7 @@
   "description" : "Per-pixel harmonic regression (annual + sub-annual Fourier terms) across a multi-date collection: y(t) = a0 + \u03a3_k [ a_k\u00b7sin(2\u03c0kt/365.25) + b_k\u00b7cos(2\u03c0kt/365.25) ] with t in real acquisition days since the collection reference epoch. Solved in closed form (weighted least squares) with optional IRLS outlier damping. Outputs one fitted band per acquisition date plus RMSE and R\u00b2; optionally the raw coefficients. Pixels with fewer than minObservations valid samples stay NoData.",
   "display_name" : "Temporal Harmonic Fit",
   "id" : "rs:temporal_harmonic_fit",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

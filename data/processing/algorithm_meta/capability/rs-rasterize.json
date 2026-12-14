@@ -53,6 +53,11 @@
           "required" : true
         },
         {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        },
+        {
           "data_kind" : "vector",
           "name" : "vector",
           "required" : true
@@ -83,11 +88,6 @@
         {
           "name" : "layer",
           "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
           "type" : "string"
         },
         {

@@ -40,7 +40,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -168,11 +175,6 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "provenance",
@@ -244,7 +246,7 @@
   "description" : "Quality-aware smoothing (Savitzky\u2013Golay, Whittaker or moving average) of a per-pixel time series across a multi-date collection. NaN samples are treated as absent; one output band per scene date, same order, so the result stays stackable with acquisition metadata.",
   "display_name" : "Temporal Smoothing",
   "id" : "rs:temporal_smooth",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

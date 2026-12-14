@@ -584,6 +584,7 @@
   "grid_fixer" : "rs:align",
   "requires_shared_grid" : 
   [
+    "rs:change",
     "rs:change_cva",
     "rs:change_cva_angle",
     "rs:change_detection",
@@ -594,10 +595,15 @@
     "rs:change_normalized_difference",
     "rs:change_ratio",
     "rs:change_sam",
+    "rs:feature_stack",
     "rs:sar_change",
+    "rs:sar_interferogram",
     "rs:sar_terrain_correction",
     "rs:sar_terrain_flatten",
-    "rs:temporal_sar_fusion"
+    "rs:segment_stats",
+    "rs:temporal_composite",
+    "rs:temporal_sar_fusion",
+    "rs:topographic_correction"
   ],
   "schema_version" : 1
 }

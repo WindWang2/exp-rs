@@ -45,7 +45,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -160,11 +167,6 @@
           "type" : "enum"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "name" : "provenance_output",
           "required" : false,
           "type" : "string"
@@ -217,7 +219,7 @@
   "description" : "Time-aware interpolation of missing (masked/NaN) samples in a per-pixel time series: linear in acquisition days or nearest valid neighbour, never bridging gaps wider than max_gap_days and never extrapolating past the ends of the series. Valid samples copy through unchanged; a final filled_count band documents how many samples were synthesised per pixel.",
   "display_name" : "Temporal Gap Fill",
   "id" : "rs:temporal_gap_fill",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

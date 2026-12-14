@@ -21,7 +21,7 @@
  *   EXP_RS_MCP_BIN        binary to launch (default: auto-detect build dir)
  *   EXP_RS_MCP_ARGS       extra CLI args appended to --mcp
  *   EXP_RS_TOOL_CATEGORIES comma-separated tool prefixes to bridge
- *                         (default: "meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission"; e.g. add "rs,gdal,otb")
+ *                         (default: "meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission,asset"; e.g. add "rs,gdal,otb")
  *   SICNU_MCP_WORKSPACE   passed through; sandbox root for server file access.
  *                         Unset = the directory Pi runs in (the server
  *                         inherits Pi's CWD and sandboxes to it).

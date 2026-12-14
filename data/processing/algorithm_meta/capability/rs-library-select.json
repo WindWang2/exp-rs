@@ -58,7 +58,7 @@
         {
           "name" : "libraryPath",
           "required" : true,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "array" : true,
@@ -68,7 +68,7 @@
           "type" : "string"
         },
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "nearDuplicateAngleDeg",
           "required" : false,
           "type" : "numeric"
@@ -76,7 +76,7 @@
         {
           "name" : "output",
           "required" : true,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "name" : "sensor",

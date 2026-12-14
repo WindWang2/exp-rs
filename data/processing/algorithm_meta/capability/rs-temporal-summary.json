@@ -39,7 +39,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -116,11 +123,6 @@
           "type" : "string"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "scenes",
@@ -167,7 +169,7 @@
   "description" : "Per-pixel temporal statistics over a multi-date collection: count, valid_count, mean, min, max, stddev (Welford) and optional exact median. Values follow the shared temporal validity contract (NoData/NaN/QA-cloud masked samples are excluded).",
   "display_name" : "Temporal Summary",
   "id" : "rs:temporal_summary",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

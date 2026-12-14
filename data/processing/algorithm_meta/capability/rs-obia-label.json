@@ -51,6 +51,11 @@
           "required" : true
         },
         {
+          "data_kind" : "table",
+          "name" : "output",
+          "required" : true
+        },
+        {
           "data_kind" : "vector",
           "name" : "training",
           "required" : true
@@ -83,11 +88,6 @@
           "name" : "minLabelPixels",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },

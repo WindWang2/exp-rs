@@ -45,7 +45,14 @@
     "family" : "io",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -84,11 +91,6 @@
           "name" : "input",
           "required" : true,
           "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },
@@ -125,7 +127,7 @@
   "description" : "Import a Huanjing (HJ-1A/1B or HJ-2A/B) CCD L1A product into a multi-band GeoTIFF with band roles, sun geometry and declared calibration metadata.",
   "display_name" : "Huanjing CCD Product Import",
   "id" : "rs:hj_import",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

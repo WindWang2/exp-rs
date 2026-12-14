@@ -44,6 +44,11 @@
           "data_kind" : "raster",
           "name" : "dem",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -102,11 +107,6 @@
           "name" : "look_azimuth",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "layover_shadow_mask",

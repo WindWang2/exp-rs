@@ -44,6 +44,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -69,14 +74,9 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "name" : "transformOut",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         }
       ]
     },

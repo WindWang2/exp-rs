@@ -54,6 +54,11 @@
         },
         {
           "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
           "name" : "pan",
           "required" : true
         }
@@ -99,12 +104,7 @@
           "type" : "numeric"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "panWeight",
           "required" : false,
           "type" : "numeric"

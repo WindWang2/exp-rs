@@ -10,9 +10,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：expression（string）、height（integer）、output（raster）、width（integer）
-- 参数：expression（string）、output（string）
+- 参数：expression（string）
 - 前置条件：输入必须为多波段栅格；表达式中的波段引用为 1-based（b1, b2, ...），空表达式与越界引用在执行前即被类型化错误拒绝。
 - 局限：Expression uses 1-based band references (b1, b2, ...).
 - 适用地物：任意地物
@@ -30,9 +30,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）
-- 输出：bands（integer）、output（raster）
-- 参数：blueBand（integer）、denominatorBand（integer）、greenBand（integer）、mode（enum）、numeratorBand（integer）、output（string）、redBand（integer）
+- 输入：input（raster）、output（raster）
+- 输出：bands（integer）、mode（string）、output（raster）
+- 参数：blueBand（integer）、denominatorBand（integer）、greenBand（integer）、mode（enum）、numeratorBand（integer）、redBand（integer）
 - 前置条件：ratio 模式要求分子/分母波段号不同（相同即类型化拒绝）；ihs 模式需 1-based R/G/B 波段号（默认 1/2/3）。
 - 局限：IHS masks NoData/sentinel pixels to NaN in all components.
 - 适用地物：植被、矿物、水体
@@ -50,7 +50,7 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 输出：inputRows（integer）、output（json）、outputRows（integer）
-- 参数：angleMatrix（boolean）、endmembersRef（string）、mergeAngleDegrees（numeric）、output（string）、ppiCounts（integer）、requireFullCoverage（boolean）、sensor（string）
+- 参数：angleMatrix（boolean）、endmembersRef（string）、mergeAngleDegrees（numeric）、output（json）、ppiCounts（integer[]）、requireFullCoverage（boolean）、sensor（string）
 - 前置条件：Input must be an exp-rs:spectral-table with finite, non-zero endmember rows.
 - 局限：Reduction caps at 512 input rows; the angle matrix embed caps at 64 rows (payload bound).；Projection reflects the reduced NATIVE-space set; angles change under resampling by design.
 - 适用地物：矿物蚀变带、植被-土壤-水体混合区
@@ -72,9 +72,9 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：blue×1、nir×1、red×1
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：blue（integer）、nir（integer）、output（string）、red（integer）、scale（numeric）
+- 参数：blue（integer）、nir（integer）、red（integer）、scale（numeric）
 - 前置条件：输入需含 NIR/Red/Blue 三波段：可由 SICNU_BAND_ROLE 解析或显式 1-based 波段号指定（默认 4/3/1）。；DN 域产品必须声明乘性 scale（如 Landsat Collection 2 的 0.0001）使常量工作在反射率域：显式 scale 参数 > 产品元数据印记 > 文档化量级回退。
 - 局限：Band numbers are resolved from SICNU_BAND_ROLE when omitted.
 - 适用地物：森林、密集农田
@@ -92,9 +92,9 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、thermal、dem
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：bands（integer）、output（raster）
-- 参数：bands（integer）、output（string）
+- 参数：bands（integer[]）
 - 前置条件：bands 数组为 1-based 波段号，数组顺序即输出顺序；越界选择在处理开始前类型化拒绝。
 - 局限：纯波段拷贝/重排：不改像元值与地理参考，输出波段属性随数组顺序重排。
 - 适用地物：任意地物
@@ -112,7 +112,7 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 输出：entries（integer）、output（json）
-- 参数：libraryPath（string）、materials（string）、nearDuplicateAngleDeg（numeric）、output（string）、sensor（string）、wavelengthMax（numeric）、wavelengthMin（numeric）
+- 参数：libraryPath（json）、materials（string[]）、nearDuplicateAngleDeg（numeric）、output（json）、sensor（string）、wavelengthMax（numeric）、wavelengthMin（numeric）
 - 前置条件：The source library must pass strict validation (loadValidated); sensor projection needs entries with wavelength grids.
 - 局限：Near-duplicate detection reports pairs below the SAM threshold; it never removes entries by itself.
 - 适用地物：矿物/材料样区
@@ -130,9 +130,9 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：green×1、swir×1
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：green（integer）、output（string）、swir（integer）
+- 参数：green（integer）、swir（integer）
 - 前置条件：输入需含 Green 与 SWIR 波段：可由 SICNU_BAND_ROLE 解析或显式 1-based 波段号指定（默认 2/5）。
 - 局限：Band numbers are resolved from SICNU_BAND_ROLE when omitted.
 - 适用地物：水体、城市水体、湿地
@@ -150,9 +150,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：errorOut（raster）、input（raster）、output（raster）
 - 输出：output（raster）、spectrumOut（json）
-- 参数：components（integer）、errorOut（string）、output（string）、spectrumOut（string）、spectrumRef（string）、transform（string）
+- 参数：components（integer[]）、spectrumOut（json）、spectrumRef（json）、transform（json）
 - 前置条件：Requires the transform artifact written by rs:mnf (transformOut); the model is digest-verified on load.
 - 局限：Component subsets are a documented approximation: the dropped components' contribution is reported via errorOut / reconstructionError, never silently ignored.
 - 适用地物：任意光学场景
@@ -170,9 +170,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：nir×1、swir×1
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：nir（integer）、output（string）、swir（integer）
+- 参数：nir（integer）、swir（integer）
 - 前置条件：输入需含 SWIR 与 NIR 波段：可由 SICNU_BAND_ROLE 解析或显式 1-based 波段号指定（默认 5/4）。
 - 局限：Band numbers are resolved from SICNU_BAND_ROLE when omitted.
 - 适用地物：城市、不透水面
@@ -191,9 +191,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：nir×1、red×1
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：nir（integer）、output（string）、red（integer）
+- 参数：nir（integer）、red（integer）
 - 前置条件：输入需含 NIR 与 Red 波段：可由 SICNU_BAND_ROLE 解析或显式 1-based 波段号指定（默认 4/3）；建议在大气校正后计算。
 - 局限：Band numbers are resolved from SICNU_BAND_ROLE when omitted.
 - 适用地物：植被、农田、林地、草地
@@ -213,9 +213,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：green×1、nir×1
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：green（integer）、nir（integer）、output（string）
+- 参数：green（integer）、nir（integer）
 - 前置条件：输入需含 Green 与 NIR 波段：可由 SICNU_BAND_ROLE 解析或显式 1-based 波段号指定（默认 2/4）。
 - 局限：Band numbers are resolved from SICNU_BAND_ROLE when omitted.
 - 适用地物：水体、湿地、河流、湖泊
@@ -233,9 +233,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：numComponents（integer）、output（raster）
-- 参数：numComponents（integer）、output（string）
+- 参数：numComponents（integer）
 - 前置条件：输入为波段数 ≥2 的多波段影像，建议同量纲（反射率域）输入：混合量纲会使方差最大波段主导第一成分。；输出主成分按方差贡献降序排列，应结合各成分方差贡献选择保留数。
 - 局限：载荷与成分由场景统计决定：跨场景/跨时相的主成分不可直接比较，语义解释必须结合当景方差贡献。
 - 适用地物：任意地物
@@ -254,9 +254,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：nir×1、red×1
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：nir（integer）、output（string）、red（integer）、scale（numeric）
+- 参数：nir（integer）、red（integer）、scale（numeric）
 - 前置条件：输入需含 NIR 与 Red 波段（默认 4/3，可由 SICNU_BAND_ROLE 解析或显式指定）；L = 0.5 常量按反射率域工作，DN 域产品需声明乘性 scale。
 - 局限：Band numbers are resolved from SICNU_BAND_ROLE when omitted.
 - 适用地物：干旱半干旱植被、稀疏草地、裸土混合区
@@ -274,9 +274,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：errorOut（raster）、input（raster）、output（raster）
 - 输出：atoms（integer）、convergedFraction（numeric）、lambda（numeric）、meanError（numeric）、meanIterations（numeric）、output（raster）
-- 参数：bands（integer）、collinearAngleDegrees（numeric）、endmembers（string）、endmembersRef（string）、errorOut（string）、lambda（numeric）、libraryMaterials（string）、libraryPath（string）、maxIterations（integer）、output（string）、sumToOnePenalty（numeric）、tolerance（numeric）
+- 参数：bands（integer[]）、collinearAngleDegrees（numeric）、endmembers（string[]）、endmembersRef（string）、lambda（numeric）、libraryMaterials（string[]）、libraryPath（string）、maxIterations（integer）、sumToOnePenalty（numeric）、tolerance（numeric）
 - 前置条件：Atoms must use the same band order and units as the input raster.
 - 局限：Sum-to-one is a penalty (like the FCLS solver), not a hard constraint; report mean |sum-1| via sumToOnePenalty QA if needed.；Near-duplicate atoms (below collinearAngleDegrees) refuse: an L1 split across near-identical atoms is not interpretable.
 - 适用地物：矿物丰度制图区、植被-土壤-不透水面混合区
@@ -297,9 +297,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：bands（integer）、output（raster）
-- 参数：bands（integer）、excludeRanges（json）、output（string）、wavelengthMax（numeric）、wavelengthMin（numeric）
+- 参数：bands（integer[]）、excludeRanges（json[]）、wavelengthMax（numeric）、wavelengthMin（numeric）
 - 前置条件：wavelengthMin/Max and excludeRanges need WAVELENGTH band metadata; the explicit 'bands' mode does not.
 - 局限：Band selection renumbers bands; wavelength metadata of kept bands is preserved and normalized to nm.
 - 适用地物：任意光学场景
@@ -316,9 +316,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）
 - 输出：bandsOut（integer）、order（integer）、output（raster）
-- 参数：order（integer）、output（string）、wavelengths（numeric）
+- 参数：order（integer）、wavelengths（numeric[]）
 - 前置条件：Bands must carry WAVELENGTH metadata (nm) or an explicit 'wavelengths' parameter; the axis must be strictly ascending in band order.
 - 局限：Output band count shrinks by the derivative order (B−1 / B−2); output band b carries the midpoint wavelength of its input pair.；NaN pixels propagate to every output derivative that touches them; declared NoData sentinels are NaN-ized per band before differencing and therefore propagate identically.
 - 适用地物：植被、矿物、水体
@@ -335,9 +335,9 @@ MNF 逆变换：由 MNF 分量重建原始波段空间，支持噪声分量置�
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）、postfire（raster）
+- 输入：input（raster）、output（raster）、postfire（raster）
 - 输出：height（integer）、index（string）、output（raster）、width（integer）
-- 参数：blue（integer）、green（integer）、index（enum）、nir（integer）、output（string）、red（integer）、rededge（integer）、scale（numeric）、swir（integer）、swir2（integer）
+- 参数：blue（integer）、green（integer）、index（enum）、nir（integer）、offset（numeric）、red（integer）、rededge（integer）、scale（numeric）、swir（integer）、swir2（integer）
 - 前置条件：Input raster must have sufficient bands for the selected index.；建议输入经大气校正的地表反射率数据。
 - 局限：Band numbers are 1-based and must exist in the input raster. When a band parameter is omitted, it is resolved from the input's SICNU_BAND_ROLE product metadata (semantic band roles) instead of the positional default.；EVI and SAVI constants assume unit reflectance [0,1]. When the input carries SICNU_NUMERIC_SCALE (stamped by rs:landsat_import / rs:sentinel2_import for verbatim DN-scale Level-2 stacks), or when params.scale is a finite multiplicative scale (e.g. 0.0001 for Landsat Collection 2 DN), the participating bands are mapped to unit reflectance for the computation; an explicit scale param wins over the metadata stamp. Ratio indices are scale-invariant and inputs are never rescaled on disk.；SICNU_NUMERIC_OFFSET (Sentinel-2 L2A baseline >= 04.00 BOA_ADD_OFFSET = -1000, Landsat C2 REFLECTANCE_ADD = -0.2) is honoured for EVERY index: scale cancels in ratio indices but a non-zero offset does not, so bands are un-offset (physical = (stored - offset)/scale) before the formula. An explicit offset param (stored-value space) wins over the stamp; a dNBR postfire raster uses its own declared offset.；MSAVI, EVI2 and BAI are unit-reflectance-anchored like EVI/SAVI; without declared scale metadata they fall back to the same documented magnitude heuristic (grid-and-radiometric-policy §2), which can misfire on all-dark DN scenes — declare the scale for honest results.
 - 适用地物：植被、水体、建筑、裸土
@@ -357,9 +357,9 @@ SID-SAM 混合光谱相似度：把光谱角（形状）与信息散度（分布
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
-- 输入：input（raster）
+- 输入：input（raster）、output（raster）、scoreOut（raster）
 - 输出：form（string）、infiniteScores（integer）、meanScore（numeric）、output（raster）、refs（integer）
-- 参数：bands（integer）、form（enum）、libraryMaterials（string）、libraryPath（string）、output（string）、refs（string）、refsRef（string）、scoreOut（string）
+- 参数：bands（integer[]）、form（enum）、libraryMaterials（string[]）、libraryPath（string）、refs（string[]）、refsRef（string）
 - 前置条件：References must be reflectance-like (non-negative) on the same band grid as the input.
 - 局限：Spectra with negative bands or zero norm are unlabelled (NaN score), never forced into a class.；Pixels whose spectrum carries a declared NoData sentinel are unlabelled; the first declared finite sentinel on the used bands is honoured (-9999 when none is declared).
 - 适用地物：矿物/植被光谱匹配区

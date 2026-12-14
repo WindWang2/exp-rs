@@ -51,6 +51,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -137,11 +142,6 @@
         },
         {
           "name" : "model",
-          "required" : true,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
           "required" : true,
           "type" : "string"
         },

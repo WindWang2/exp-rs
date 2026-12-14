@@ -38,7 +38,14 @@
     "family" : "io",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -69,11 +76,6 @@
         },
         {
           "name" : "input",
-          "required" : true,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
           "required" : true,
           "type" : "string"
         }
@@ -114,7 +116,7 @@
   "description" : "Import a Landsat scene (MTL + bands) into a multi-band GeoTIFF.",
   "display_name" : "Landsat Product Import",
   "id" : "rs:landsat_import",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

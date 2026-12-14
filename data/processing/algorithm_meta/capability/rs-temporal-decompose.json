@@ -41,7 +41,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -126,11 +133,6 @@
           "type" : "string"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "scenes",
@@ -191,7 +193,7 @@
   "description" : "Additive seasonal-trend decomposition of a per-pixel time series: a Whittaker-smoothed trend, a day-of-year climatology seasonal component (circularly smoothed over seasonal_window_days) and a remainder, computed on real acquisition day offsets. Bands are grouped per requested component, one band per scene date.",
   "display_name" : "Temporal Decomposition",
   "id" : "rs:temporal_decompose",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

@@ -44,6 +44,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -64,11 +69,6 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "default" : "mean",
           "enum" : 
           [
@@ -82,6 +82,12 @@
           "name" : "stat",
           "required" : false,
           "type" : "enum"
+        },
+        {
+          "default" : "256",
+          "name" : "tile_size",
+          "required" : false,
+          "type" : "integer"
         },
         {
           "default" : "3",

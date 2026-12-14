@@ -46,7 +46,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -129,11 +136,6 @@
           "type" : "enum"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "default" : "all",
           "enum" : 
           [
@@ -214,7 +216,7 @@
   "description" : "Temporal composites (best-pixel, mean or median) over a multi-date collection, optionally grouped by month / quarter / season / year / custom period. Every output carries a valid-observation-count band and the chosen observation's quality score.",
   "display_name" : "Best Pixel Composite",
   "id" : "rs:temporal_composite",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

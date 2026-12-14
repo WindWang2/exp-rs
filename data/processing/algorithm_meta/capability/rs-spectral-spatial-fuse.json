@@ -49,6 +49,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -63,7 +68,7 @@
       "parameters" : 
       [
         {
-          "default" : "0.500000",
+          "default" : "0.5",
           "name" : "beta",
           "required" : false,
           "type" : "numeric"
@@ -78,11 +83,6 @@
           "name" : "method",
           "required" : false,
           "type" : "enum"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "1",

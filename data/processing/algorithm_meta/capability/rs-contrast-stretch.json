@@ -45,6 +45,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -52,6 +57,11 @@
         {
           "data_kind" : "integer",
           "name" : "bands",
+          "required" : true
+        },
+        {
+          "data_kind" : "string",
+          "name" : "method",
           "required" : true
         },
         {
@@ -84,13 +94,8 @@
           "type" : "enum"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
-          "item_type" : "numeric",
+          "item_type" : "string",
           "name" : "piecewisePoints",
           "required" : false,
           "type" : "string"

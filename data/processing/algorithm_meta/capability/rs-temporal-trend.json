@@ -41,7 +41,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -107,11 +114,6 @@
           "type" : "string"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "provenance",
@@ -166,7 +168,7 @@
   "description" : "Per-pixel linear trend (ordinary least squares) across a multi-date collection using real acquisition time intervals (days since the collection reference epoch). Outputs slope, intercept, R\u00b2, valid observation count and RMSE; the regression accumulates online (numerically stable, O(tile) memory independent of date count).",
   "display_name" : "Temporal Linear Trend",
   "id" : "rs:temporal_trend",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

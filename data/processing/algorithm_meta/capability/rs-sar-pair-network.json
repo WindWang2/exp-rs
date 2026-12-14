@@ -93,7 +93,7 @@
         {
           "name" : "outputFile",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "default" : "0",

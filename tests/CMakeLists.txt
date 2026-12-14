@@ -5515,6 +5515,20 @@ sicnu_add_test(test_fault_injection TIMEOUT 300 RUN_SERIAL TRUE)
 endif()
 # #706: the python-bindings smoke test existed but was registered nowhere —
 # it silently never ran in any lane. Guarded on the bindings target existing.
+# X-AG-01 schema drift gate (#2317): per-tool inputSchema property keys vs
+# the input keys execute() actually reads, scanned mechanically over
+# src/agent. Pure-repo scan — no build artifacts needed beyond python3.
+set(_sicnu_py_schema_drift ${Python_EXECUTABLE})
+if(NOT _sicnu_py_schema_drift)
+    set(_sicnu_py_schema_drift python3)
+endif()
+add_test(
+    NAME schema_drift_scan
+    COMMAND ${_sicnu_py_schema_drift} ${CMAKE_SOURCE_DIR}/tools/schema_drift/scan_schema_drift.py
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(schema_drift_scan PROPERTIES TIMEOUT 120)
+sicnu_set_test_env(schema_drift_scan)
+
 if(TARGET _sicnu_operators AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test_python_bindings.py)
     set(_sicnu_py ${Python_EXECUTABLE})
     if(NOT _sicnu_py)
@@ -22338,6 +22352,20 @@ set_target_properties(test_operators_swarm_p2_model_catalog PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_operators_swarm_p2_model_catalog TEST_PREFIX "test_operators_swarm_p2_model_catalog::")
+
+add_executable(test_knowledge_schema_drift test_knowledge_schema_drift.cpp)
+target_link_libraries(test_knowledge_schema_drift PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_knowledge_schema_drift)
+target_include_directories(test_knowledge_schema_drift PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_knowledge_schema_drift PRIVATE SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sicnu_discover_tests(test_knowledge_schema_drift TEST_PREFIX "knowledge_drift::")
 
 add_executable(test_operators_swarm_p2_schema test_operators_swarm_p2_schema.cpp)
 target_link_libraries(test_operators_swarm_p2_schema PRIVATE

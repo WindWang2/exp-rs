@@ -56,6 +56,11 @@
           "data_kind" : "raster",
           "name" : "before",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -91,17 +96,23 @@
           "required" : true
         },
         {
-          "data_kind" : "string",
+          "array" : true,
+          "data_kind" : "numeric",
+          "item_type" : "numeric",
           "name" : "fromAreasKm2",
           "required" : true
         },
         {
-          "data_kind" : "string",
+          "array" : true,
+          "data_kind" : "integer",
+          "item_type" : "integer",
           "name" : "fromTotals",
           "required" : true
         },
         {
-          "data_kind" : "string",
+          "array" : true,
+          "data_kind" : "integer",
+          "item_type" : "integer",
           "name" : "netChange",
           "required" : true
         },
@@ -112,12 +123,16 @@
           "required" : true
         },
         {
-          "data_kind" : "string",
+          "array" : true,
+          "data_kind" : "numeric",
+          "item_type" : "numeric",
           "name" : "toAreasKm2",
           "required" : true
         },
         {
-          "data_kind" : "string",
+          "array" : true,
+          "data_kind" : "integer",
+          "item_type" : "integer",
           "name" : "toTotals",
           "required" : true
         },
@@ -127,7 +142,8 @@
           "required" : true
         },
         {
-          "data_kind" : "string",
+          "array" : true,
+          "data_kind" : "any",
           "name" : "transitionMatrix",
           "required" : true
         },
@@ -168,11 +184,6 @@
           "item_type" : "string",
           "name" : "class_labels",
           "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
           "type" : "string"
         }
       ]

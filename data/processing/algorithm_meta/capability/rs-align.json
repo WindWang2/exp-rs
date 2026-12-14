@@ -52,6 +52,11 @@
         },
         {
           "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
           "grid_relation" : "defines-target-grid",
           "modality" : "raster",
           "name" : "reference",
@@ -89,11 +94,6 @@
           "name" : "categorical",
           "required" : false,
           "type" : "boolean"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "near",

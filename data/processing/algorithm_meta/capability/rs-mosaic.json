@@ -43,7 +43,14 @@
     "family" : "raster_spatial",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -74,11 +81,6 @@
           "array" : true,
           "item_type" : "string",
           "name" : "inputs",
-          "required" : true,
-          "type" : "string"
-        },
-        {
-          "name" : "output",
           "required" : true,
           "type" : "string"
         }
@@ -120,7 +122,7 @@
   "description" : "Mosaic multiple rasters (band 1) into a single GeoTIFF covering their union extent.",
   "display_name" : "Raster Mosaic",
   "id" : "rs:mosaic",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

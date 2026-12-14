@@ -41,7 +41,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -84,7 +91,7 @@
       "parameters" : 
       [
         {
-          "default" : "0.050000",
+          "default" : "0.05",
           "name" : "alpha",
           "required" : false,
           "type" : "numeric"
@@ -144,11 +151,6 @@
           "type" : "string"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
-        },
-        {
           "array" : true,
           "item_type" : "string",
           "name" : "provenance",
@@ -204,7 +206,7 @@
   "description" : "Per-pixel non-parametric monotonic trend across a multi-date collection: Sen's median slope (median of all pairwise day slopes \u2014 robust to outliers) with the tie-corrected Mann-Kendall test (continuity-corrected z, two-sided p-value). Uses the real acquisition day offsets. Outputs slope, intercept, z, p_value and the valid observation count; undefined results are NaN, never zero.",
   "display_name" : "Temporal Sen Trend",
   "id" : "rs:temporal_sen_trend",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

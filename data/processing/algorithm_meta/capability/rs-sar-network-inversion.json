@@ -54,7 +54,24 @@
     "family" : "sar",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "displacementOutput",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "rmsOutput",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "velocityOutput",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -83,11 +100,6 @@
           "item_type" : "string",
           "name" : "displacementInputs",
           "required" : true,
-          "type" : "string"
-        },
-        {
-          "name" : "displacementOutput",
-          "required" : false,
           "type" : "string"
         },
         {
@@ -123,20 +135,9 @@
         },
         {
           "array" : true,
-          "item_type" : "string",
           "name" : "pairs",
           "required" : true,
-          "type" : "string"
-        },
-        {
-          "name" : "rmsOutput",
-          "required" : false,
-          "type" : "string"
-        },
-        {
-          "name" : "velocityOutput",
-          "required" : true,
-          "type" : "string"
+          "type" : "any"
         }
       ]
     },
@@ -178,7 +179,7 @@
   "display_name" : "InSAR Network Inversion",
   "gpu" : false,
   "id" : "rs:sar_network_inversion",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

@@ -56,6 +56,11 @@
           "modality" : "sar",
           "name" : "inputB",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -106,11 +111,6 @@
           "name" : "inputDomain",
           "required" : false,
           "type" : "enum"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "log_ratio",

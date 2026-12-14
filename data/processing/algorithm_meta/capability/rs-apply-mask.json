@@ -39,7 +39,7 @@
       },
       {
         "code" : "INVALID_PARAMETER",
-        "remedy" : "\u786e\u8ba4 mask_value \u53c2\u6570\u4e0e\u63a9\u819c\u6805\u683c\u7684\u5b9e\u9645\u7f16\u7801\u4e00\u81f4",
+        "remedy" : "\u63a9\u819c\u8bed\u4e49\u56fa\u5b9a\uff1aband 1 \u4e2d\u6b63\u503c\u50cf\u7d20\u89c6\u4e3a\u63a9\u819c\uff08\u65e0 mask_value \u65cb\u94ae\uff09\uff1b\u786e\u8ba4\u63a9\u819c\u6805\u683c\u6309\u8be5\u7ea6\u5b9a\u7f16\u7801\uff0c\u5fc5\u8981\u65f6\u5148\u7528 rs:band_math \u91cd\u7f16\u7801",
         "when" : "\u63a9\u819c\u503c\u57df\u4e0e\u671f\u671b\u63a9\u819c\u503c\u4e0d\u5339\u914d"
       }
     ],
@@ -56,6 +56,11 @@
         {
           "data_kind" : "raster",
           "name" : "mask",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
           "required" : true
         }
       ],
@@ -101,11 +106,6 @@
           "name" : "no_data",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },

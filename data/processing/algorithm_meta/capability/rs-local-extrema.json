@@ -45,6 +45,11 @@
           "data_kind" : "raster",
           "name" : "input",
           "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
         }
       ],
       "outputs" : 
@@ -65,9 +70,21 @@
           "type" : "integer"
         },
         {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
+          "default" : "max",
+          "enum" : 
+          [
+            "max",
+            "min"
+          ],
+          "name" : "extremum",
+          "required" : false,
+          "type" : "enum"
+        },
+        {
+          "default" : "256",
+          "name" : "tile_size",
+          "required" : false,
+          "type" : "integer"
         },
         {
           "default" : "3",

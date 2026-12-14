@@ -50,7 +50,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -106,7 +113,7 @@
           "type" : "string"
         },
         {
-          "default" : "0.300000",
+          "default" : "0.3",
           "name" : "lambda",
           "required" : false,
           "type" : "numeric"
@@ -134,11 +141,6 @@
           "name" : "min_observations",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "array" : true,
@@ -190,7 +192,7 @@
   "display_name" : "Temporal Monitor",
   "gpu" : false,
   "id" : "rs:temporal_monitor",
-  "input" : "",
+  "input" : "raster",
   "notes" : "CUSUM/EWMA standardize against the full-series per-pixel statistics (retrospective monitoring). Seasonal MK uses calendar-month seasons with the tie-corrected variance.",
   "output" : "raster",
   "schema_version" : 2,

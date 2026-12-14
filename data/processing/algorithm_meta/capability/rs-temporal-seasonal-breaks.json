@@ -47,7 +47,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -85,7 +92,7 @@
       "parameters" : 
       [
         {
-          "default" : "0.050000",
+          "default" : "0.05",
           "name" : "alpha",
           "required" : false,
           "type" : "numeric"
@@ -132,7 +139,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.950000",
+          "default" : "0.95",
           "name" : "ci_level",
           "required" : false,
           "type" : "numeric"
@@ -177,7 +184,7 @@
           "type" : "integer"
         },
         {
-          "default" : "0.100000",
+          "default" : "0.1",
           "name" : "minImprovement",
           "required" : false,
           "type" : "numeric"
@@ -187,11 +194,6 @@
           "name" : "minSegmentDays",
           "required" : false,
           "type" : "numeric"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "default" : "false",
@@ -249,7 +251,7 @@
   "description" : "Seasonal-component break detection with trend/seasonal attribution: segments each pixel with the shared joint harmonic+trend kernel, then tests every break with nested weighted-LS F comparisons \u2014 did the seasonal basis (harmonic sin/cos amplitude/phase) change beyond the trend change? Per break: attribution kind, day offset, fitted-level jump, seasonal coefficient shift, harmonic-1 amplitude/phase change, F statistic and p-value. BFAST-inspired seasonal-change testing - NOT full BFAST (no iterative alternation) and NOT CCDC (no L1 / online model update). Optional per-break bootstrap confidence intervals on the level jump (seeded, deterministic; refused - never fabricated - when too many refits fail).",
   "display_name" : "Temporal Seasonal Breaks (Attribution + CI)",
   "id" : "rs:temporal_seasonal_breaks",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

@@ -44,7 +44,17 @@
       [
         {
           "data_kind" : "raster",
+          "name" : "angleOut",
+          "required" : false
+        },
+        {
+          "data_kind" : "raster",
           "name" : "input",
+          "required" : true
+        },
+        {
+          "data_kind" : "raster",
+          "name" : "output",
           "required" : true
         }
       ],
@@ -69,11 +79,6 @@
       ],
       "parameters" : 
       [
-        {
-          "name" : "angleOut",
-          "required" : false,
-          "type" : "string"
-        },
         {
           "array" : true,
           "item_type" : "integer",
@@ -103,11 +108,6 @@
           "name" : "metric",
           "required" : false,
           "type" : "enum"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "array" : true,

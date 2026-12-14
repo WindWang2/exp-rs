@@ -45,7 +45,14 @@
     "family" : "io",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -88,11 +95,6 @@
           "name" : "input",
           "required" : true,
           "type" : "string"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         }
       ]
     },
@@ -130,7 +132,7 @@
   "description" : "Import a MODIS HDF/GeoTIFF product into a multi-band GeoTIFF (with sinusoidal tile georeference when h/v known).",
   "display_name" : "MODIS Product Import",
   "id" : "rs:modis_import",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

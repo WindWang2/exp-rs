@@ -45,7 +45,14 @@
     "family" : "temporal",
     "io" : 
     {
-      "inputs" : [],
+      "inputs" : 
+      [
+        {
+          "data_kind" : "raster",
+          "name" : "output",
+          "required" : true
+        }
+      ],
       "outputs" : 
       [
         {
@@ -127,7 +134,7 @@
           "type" : "string"
         },
         {
-          "default" : "0.200000",
+          "default" : "0.2",
           "name" : "crossingFraction",
           "required" : false,
           "type" : "numeric"
@@ -159,11 +166,6 @@
           "name" : "minValidPerSeason",
           "required" : false,
           "type" : "integer"
-        },
-        {
-          "name" : "output",
-          "required" : true,
-          "type" : "string"
         },
         {
           "array" : true,
@@ -245,7 +247,7 @@
   "description" : "Seasonal phenology metrics per pixel from a vegetation-index time series: start/peak/end of season (SOS/POS/EOS, day-of-year), season length (LOS, days), amplitude, base level, the small integral of the index over the season, and limb dynamics (WP4): green-up and senescence rates (mean slope between the 20% and 80% amplitude crossings, index units/day on the real day axis) plus the 50% midpoint day-of-year per limb \u2014 NoData when a crossing is not sampled inside the limb. Threshold method: SOS/EOS are the first/last crossings of base + crossingFraction\u00b7amplitude inside the season window [seasonStartDoy, seasonEndDoy] (a window that wraps the year end is supported). Metrics are computed once per pixel over the whole series for the requested season window; pixels with fewer than minValidPerSeason valid in-season samples stay NoData. cycles=2 adds a second cycle window (double cropping): the complement of the first window or an explicit [season2StartDoy, season2EndDoy], reporting c2_<metric> bands plus a cycle_count band; per-year cycle metrics are the rs:temporal_region_features surface.",
   "display_name" : "Temporal Phenology Metrics",
   "id" : "rs:temporal_phenology",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "schema_version" : 2,
   "tags" : 

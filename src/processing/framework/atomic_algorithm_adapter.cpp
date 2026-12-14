@@ -19,6 +19,10 @@ DataType typeStringToDataType( const std::string &tStr )
   if ( tStr == "integer" ) return DataType::Integer;
   if ( tStr == "boolean" ) return DataType::Boolean;
   if ( tStr == "object" ) return DataType::Json;
+  // X-AG-06: nested array items (e.g. sar_network_inversion's [master,slave]
+  // epoch pairs) degraded silently to String, teaching agents to pass string
+  // arrays. Any is the honest degradation — the enum cannot express nesting.
+  if ( tStr == "array" ) return DataType::Any;
   return DataType::String;
 }
 
