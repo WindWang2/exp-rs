@@ -285,6 +285,9 @@ TEST_CASE( "migrateFromV1 lifts the ADR 0149 document with defaulted facts", "[d
     REQUIRE( importNode->outputPorts[0].radiometricState == QStringLiteral( "DN" ) );
     REQUIRE( importNode->outputPorts[0].crs == QStringLiteral( "EPSG:32649" ) );
     REQUIRE( importNode->outputPorts[0].bandCount == 4 );
+    // X-AG-06-F04: the real understanding vocabulary drives the lift —
+    // pixel_size array + band_count on the import node.
+    REQUIRE( importNode->outputPorts[0].resolutionX == 10.0 );
     // canvasPosition was absent in V1: deterministic grid layout.
     REQUIRE( importNode->canvasPosition == QPointF( 0.0, 0.0 ) );
 
@@ -292,6 +295,10 @@ TEST_CASE( "migrateFromV1 lifts the ADR 0149 document with defaulted facts", "[d
     REQUIRE( ndvi != nullptr );
     REQUIRE( ndvi->inputPorts[0].radiometricState == QStringLiteral( "DN" ) );
     REQUIRE( ndvi->outputPorts[0].radiometricState == QStringLiteral( "Index" ) );
+    // The legacy fixture-only spellings remain readable as a fallback
+    // (resolution_m / scalar bands), never the primary vocabulary.
+    REQUIRE( ndvi->outputPorts[0].bandCount == 1 );
+    REQUIRE( ndvi->outputPorts[0].resolutionX == 10.0 );
     REQUIRE( ndvi->canvasPosition == QPointF( 280.0, 0.0 ) );
 
     REQUIRE( def.edges[0].sourceNodeId == QStringLiteral( "v1_import" ) );

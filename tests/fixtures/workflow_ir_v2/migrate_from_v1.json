@@ -30,8 +30,8 @@
             "kind": "raster",
             "crs": "EPSG:32649",
             "numeric_domain": "dn",
-            "resolution_m": 10.0,
-            "bands": 4
+            "pixel_size": [10.0, 10.0],
+                        "band_count": 4
           }
         }
       ]
