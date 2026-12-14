@@ -90,10 +90,15 @@ void appendOperator( std::ostringstream &out, const std::string &id )
         if ( !rendered.empty() )
           rendered += "、";
         rendered += row[ "name" ].asString();
+        // X-AG-06: the array flag is part of the contract — a scalar type
+        // rendering taught agents to pass scalars where the implementation
+        // reads arrays (bands, scenes, libraryMaterials …).
+        const bool isArray = row[ "array" ].isBool() && row[ "array" ].asBool();
+        const std::string suffix = isArray ? "[]" : "";
         if ( row[ "data_kind" ].isString() )
-          rendered += "（" + row[ "data_kind" ].asString() + "）";
+          rendered += "（" + row[ "data_kind" ].asString() + suffix + "）";
         else if ( row[ "type" ].isString() )
-          rendered += "（" + row[ "type" ].asString() + "）";
+          rendered += "（" + row[ "type" ].asString() + suffix + "）";
       }
       if ( !rendered.empty() )
         sink << "- " << label << "：" << rendered << "\n";
