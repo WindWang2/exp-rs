@@ -597,6 +597,26 @@ TEST_CASE("Registry-only families dispatch through tools/call", "[surface_parity
     }
 }
 
+
+/// tools/call responses arrive inside the MCP content envelope —
+/// { content: [ { type: "text", text: "<tool-result json>" } ] }. The
+/// envelope normalization landed after this oracle was written and is the
+/// first layer of the #2341 drift: read the inner document, not the
+/// envelope surface.
+QVariantList toolCallResultTools(const QVariantMap &result)
+{
+    for (const auto &block : result.value(QStringLiteral("content")).toList())
+    {
+        const QString text = block.toMap().value(QStringLiteral("text")).toString();
+        if (text.isEmpty())
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8());
+        if (doc.isObject())
+            return doc.object().value(QStringLiteral("tools")).toArray().toVariantList();
+    }
+    return {};
+}
+
 TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools",
           "[surface_parity]")
 {
@@ -637,7 +657,7 @@ TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools"
             { QStringLiteral("params"), QVariantMap{
                 { QStringLiteral("name"), QStringLiteral("list_tools") },
                 { QStringLiteral("arguments"), QVariantMap{} } } } });
-        for (const auto &entry : s.lastResponseResult.value(QStringLiteral("tools")).toList())
+        for (const auto &entry : toolCallResultTools(s.lastResponseResult))
             if (entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("view:parity_probe"))
                 v.metaList = true;
 
@@ -649,8 +669,8 @@ TEST_CASE("GUI-hide rule agrees across tools/list, list_tools, and search_tools"
                 { QStringLiteral("name"), QStringLiteral("search_tools") },
                 { QStringLiteral("arguments"), QVariantMap{
                     { QStringLiteral("query"), QStringLiteral("parity_probe") } } } } } });
-        for (const auto &entry : s.lastResponseResult.value(QStringLiteral("tools")).toList())
-            if (entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("parity_probe"))
+        for (const auto &entry : toolCallResultTools(s.lastResponseResult))
+            if (entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("view:parity_probe"))
                 v.search = true;
 
         s.request(QVariantMap{
