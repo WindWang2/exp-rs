@@ -201,6 +201,15 @@ Json::Value datasetUnderstandingFromRasterInspect( const Json::Value &rasterInsp
   // reported as kBandRoleUnresolved. Normalize once here — values in nm,
   // units pinned to "nm" so the readers' own unit conversion is a no-op —
   // and mirror the typed wavelengths_nm slot declared in workflow_ir.
+  //
+  // Shape canon (post-#2317 convergence): the per-band entries are the
+  // CANONICAL spelling — band_facts extracts every wavelength fact from
+  // them, and no other layer parses either shape. wavelengths_nm is a
+  // derived projection kept because the fact-merge machinery tracks
+  // per-key provenance at key granularity (its presence is what lets the
+  // c7 declared-vs-observed severity distinction work); removing it would
+  // degrade incompatible-wavelength findings from fail to warn. Consumers
+  // must never parse wavelengths_nm content directly — extend BandFacts.
   if ( rasterInspect.isMember( "bands" ) && rasterInspect["bands"].isArray() )
   {
     Json::Value bands( Json::arrayValue );
