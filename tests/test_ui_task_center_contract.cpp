@@ -16,8 +16,12 @@
 #include <processing/qgsprocessingcontext.h>
 
 #include <chrono>
+#include <map>
 #include <memory>
 #include <thread>
+
+#include <QDirIterator>
+#include <QRegularExpression>
 
 namespace {
 
@@ -322,4 +326,107 @@ TEST_CASE( "Thin-client guardrail: no inline raster kernels in dialogs",
   REQUIRE_FALSE( batch.isEmpty() );
   REQUIRE( batch.contains( QStringLiteral( "RSOperatorRegistry::instance().create" ) ) );
   REQUIRE_FALSE( batch.contains( QStringLiteral( "adapter->execute" ) ) );
+}
+
+// ---------------------------------------------------------------------------
+// GUI-thread GDAL-open freeze (#2318)
+// ---------------------------------------------------------------------------
+// The thin-client guard above pins escape hatches in 21 enumerated dialogs,
+// but nothing stopped NEW dialogs/widgets from opening datasets directly on
+// the GUI thread. Textual scanning cannot tell a GUI-thread open from a
+// sanctioned RsScanPool-worker open (histogram/cross-section/spectral-profile
+// open their own handles inside pool lambdas — that shape is fine), so this
+// gate freezes the exact per-file hit counts of the audited 2026-12-08 swarm
+// baseline instead: ANY added open anywhere in src/app — GUI thread or not —
+// fails review until a human re-audits thread affinity and re-pins the count.
+// Reduction is equally loud: a shrunk count means the baseline entry is stale
+// and must be re-pinned (debt reduction is landed by updating the map, never
+// silently). The 14 known P2 sites of the swarm issue are embedded in these
+// counts (e.g. temporal_analysis_dialog=3, stac_browser_dialog=1,
+// band_role_combo=1); sites whose shape is not textual GDAL-open (nested
+// processEvents, fsync write paths, OGR GetExtent force scans) are outside
+// this scan's resolution and stay tracked by the issue itself.
+TEST_CASE( "GUI-thread GDAL-open freeze: per-file counts pinned to the audited baseline",
+           "[task_center][contract][thin-client]" )
+{
+  static const std::map<QString, int> baseline = {
+    { QStringLiteral( "src/app/classification/qgsclassificationmainwindow.cpp" ), 2 },
+    { QStringLiteral( "src/app/classification/rs_post_process_task.cpp" ), 1 },
+    { QStringLiteral( "src/app/classification/rs_roi_tool_magicwand.cpp" ), 1 },
+    { QStringLiteral( "src/app/classification/rs_roi_tool_sam_prompt.cpp" ), 1 },
+    { QStringLiteral( "src/app/dialogs/atmospheric_dialog.cpp" ), 1 },
+    { QStringLiteral( "src/app/dialogs/dialog_utils.cpp" ), 2 },
+    { QStringLiteral( "src/app/dialogs/orthorectification_dialog.cpp" ), 1 },
+    { QStringLiteral( "src/app/dialogs/spectral_index_dialog.cpp" ), 1 },
+    { QStringLiteral( "src/app/dialogs/stac_browser_dialog.cpp" ), 1 },
+    { QStringLiteral( "src/app/dialogs/temporal_analysis_dialog.cpp" ), 3 },
+    { QStringLiteral( "src/app/editing/rs_roi_semantics.cpp" ), 1 },
+    { QStringLiteral( "src/app/georeferencer/qgsimagewarper.cpp" ), 3 },
+    { QStringLiteral( "src/app/georeferencer/qgsrasterchangecoords.cpp" ), 1 },
+    { QStringLiteral( "src/app/georeferencer/rs_sift_matcher.cpp" ), 1 },
+    { QStringLiteral( "src/app/georeferencer/rs_template_matcher.cpp" ), 2 },
+    { QStringLiteral( "src/app/map_tools/rs_roi_spectrum_tool.cpp" ), 1 },
+    { QStringLiteral( "src/app/obia/rs_obia_main_window.cpp" ), 1 },
+    { QStringLiteral( "src/app/widgets/band_role_combo.cpp" ), 1 },
+    { QStringLiteral( "src/app/widgets/cross_section_widget.cpp" ), 1 },
+    { QStringLiteral( "src/app/widgets/histogram_widget.cpp" ), 1 },
+    { QStringLiteral( "src/app/widgets/roi_statistics_widget.cpp" ), 1 },
+    { QStringLiteral( "src/app/widgets/spectral_profile_widget.cpp" ), 3 },
+    { QStringLiteral( "src/app/workbench/classification_studio_widget.cpp" ), 1 },
+  };
+
+  static const QRegularExpression pattern(
+      QStringLiteral( "GDALOpen(?:Shared|Ex)?\\s*\\(|GdalDatasetWrapper|\\w*[Pp]rovider\\w*\\s*->\\s*block\\s*\\(" ) );
+
+  const QString appRoot = QStringLiteral( "%1/src/app" ).arg( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  std::map<QString, int> current;
+  QDirIterator it( appRoot, QStringList{ QStringLiteral( "*.cpp" ), QStringLiteral( "*.h" ), QStringLiteral( "*.hpp" ) },
+                   QDir::Files, QDirIterator::Subdirectories );
+  while ( it.hasNext() )
+  {
+    const QString path = it.next();
+    QFile f( path );
+    if ( !f.open( QIODevice::ReadOnly | QIODevice::Text ) )
+      continue;
+    const QString text = QString::fromUtf8( f.readAll() );
+    int count = 0;
+    auto matchIt = pattern.globalMatch( text );
+    while ( matchIt.hasNext() )
+    {
+      matchIt.next();
+      ++count;
+    }
+    if ( count > 0 )
+    {
+      const QString rel = QStringLiteral( "src/app/" ) + QDir( appRoot ).relativeFilePath( path );
+      current[rel] = count;
+    }
+  }
+
+  for ( const auto &[path, count] : current )
+  {
+    const auto baseIt = baseline.find( path );
+    if ( baseIt == baseline.end() )
+    {
+      UNSCOPED_INFO( "NEW direct GDAL-open site outside the baseline: " << path.toStdString()
+                     << " (" << count << " hits) — audit GUI-thread affinity, then pin or remove" );
+      FAIL( "GUI-thread GDAL-open freeze violated: new site " << path.toStdString() );
+    }
+    if ( baseIt->second != count )
+    {
+      UNSCOPED_INFO( "Hit count drifted in " << path.toStdString() << ": baseline " << baseIt->second
+                     << " vs current " << count );
+      FAIL( "GUI-thread GDAL-open count drifted in " << path.toStdString()
+            << " — re-audit thread affinity and re-pin the baseline count" );
+    }
+  }
+  for ( const auto &[path, count] : baseline )
+  {
+    if ( !current.count( path ) )
+    {
+      UNSCOPED_INFO( "Baseline entry fully cleaned: " << path.toStdString()
+                     << " — remove the entry to close the debt" );
+      FAIL( "stale GUI-thread GDAL-open baseline entry: " << path.toStdString() );
+    }
+  }
 }

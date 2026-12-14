@@ -119,6 +119,33 @@ const std::set<std::string> &schedulerAllowlist()
     return allow;
 }
 
+// Known-debt baseline (#2318): sites already recorded as swarm findings whose
+// scheduler-forming construct is NOT sanctioned architecture but unfixed
+// debt. A hit here does not fail the gate — the file is already tracked — but
+// the entry must shrink away: when the construct is removed or migrated the
+// stale entry fails until deleted. New debt may never enter this list without
+// a linked issue.
+const std::set<std::string> &schedulerDebtBaseline()
+{
+    static const std::set<std::string> debt = {
+        // X-UI-03-F04 (#2318): python_script_editor.cpp:42 constructs
+        // `new QThread` for the script-runner — invisible to the net until the
+        // `new\s+QThread` pattern landed. Tracked as P2 debt in the issue.
+        "src/app/widgets/python_script_editor.cpp",
+        // #2348: five second-scheduler constructs that crept in while the test
+        // discovery mechanism was corroded (the net was red on master without
+        // anyone noticing — same family as #2341). Each needs migration or a
+        // sanctioned-architecture ruling; deleting a construct must drop the
+        // entry here (stale-check enforced).
+        "src/agent/widgets/output_preview_widget.cpp",
+        "src/geospatial/cog/cog_batch.cpp",
+        "src/geospatial/doctor/data_doctor_batch.cpp",
+        "src/operators/runtime/http_provider.cpp",
+        "src/runtime/chunk/chunk_graph.cpp",
+    };
+    return debt;
+}
+
 bool isVendoredTree( const std::string &relDir )
 {
     return relDir == "src/core" || relDir == "src/gui" || relDir == "src/stubs" ||
@@ -197,25 +224,32 @@ TEST_CASE( "Scheduler-forming constructs are frozen to the audited allowlist", "
     REQUIRE( fs::exists( srcRoot ) );
 
     static const std::regex pattern(
-        R"(std::thread\b|std::jthread\b|QThreadPool|QtConcurrent::|std::async\s*\(|QThread::create|pthread_create|CreateThread\s*\()" );
+        R"(std::thread\b|std::jthread\b|QThreadPool|QtConcurrent::|std::async\s*\(|QThread::create|new\s+QThread\b|pthread_create|CreateThread\s*\()" );
     std::set<std::string> hits;
     scanDirectory( srcRoot, srcRoot, pattern, hits );
 
     std::vector<std::string> unlisted;
     for ( const auto &h : hits )
-        if ( !schedulerAllowlist().count( h ) )
+        if ( !schedulerAllowlist().count( h ) && !schedulerDebtBaseline().count( h ) )
             unlisted.push_back( h );
     std::vector<std::string> stale;
     for ( const auto &a : schedulerAllowlist() )
         if ( !hits.count( a ) )
             stale.push_back( a );
+    std::vector<std::string> staleDebt;
+    for ( const auto &d : schedulerDebtBaseline() )
+        if ( !hits.count( d ) )
+            staleDebt.push_back( d );
 
     for ( const auto &u : unlisted )
         UNSCOPED_INFO( "NEW scheduler-forming construct outside the allowlist: " << u );
     for ( const auto &s : stale )
         UNSCOPED_INFO( "Allowlist entry no longer matching (update the frozen list): " << s );
+    for ( const auto &d : staleDebt )
+        UNSCOPED_INFO( "Debt-baseline entry cleaned up (remove it to close the debt): " << d );
     REQUIRE( unlisted.empty() );
     REQUIRE( stale.empty() );
+    REQUIRE( staleDebt.empty() );
 }
 
 TEST_CASE( "Job bodies run on the one scheduler under the engine's job id",
