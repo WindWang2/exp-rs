@@ -21,11 +21,11 @@ mtime, so a lock left behind by a REBOOT still ages out — a monotonic stamp
 resets at boot and would read as a negative age forever (PSB-3).
 
 Usage:
-    python scripts/dev/resource_guard.py --lock-dir build-dev -- \\\\
-        cmake --build build-dev --parallel 8
-    python scripts/dev/resource_guard.py --lock-dir build-dev --wait 900 -- \\\\
-        ctest --test-dir build-dev -j1 --output-on-failure
-    python scripts/dev/resource_guard.py --lock-dir build-dev --status
+    python scripts/dev/resource_guard.py --lock-dir .build/linux-dev -- \\\\
+        cmake --build .build/linux-dev --parallel 8
+    python scripts/dev/resource_guard.py --lock-dir .build/linux-dev --wait 900 -- \\\\
+        ctest --test-dir .build/linux-dev -j1 --output-on-failure
+    python scripts/dev/resource_guard.py --lock-dir .build/linux-dev --status
 
 Exit codes: the payload's own code on success, 75 busy (lock held, not
 acquired), 2 usage refusal, 1 internal error.

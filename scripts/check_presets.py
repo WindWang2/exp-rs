@@ -2,14 +2,19 @@
 """check_presets.py — CMakePresets.json hygiene assertions (WP2, ds41-build-portability).
 
 Asserts, without running a configure:
-  * schema basics (version 3, cmake minimum, names unique);
+  * schema basics (version 6, cmake minimum, names unique);
+  * inheritance chains resolve (inherits) before any field is asserted;
   * every build/test preset references an existing configure preset;
   * build presets pin a job count within the project's parallel cap
     (default 1, cap 2 — ADR 0147 / D7 resource discipline);
   * test presets pin -j1 and QT_QPA_PLATFORM=offscreen;
   * a dev, a CI and an offline-lab profile exist and are distinguishable;
   * no preset hardwires an absolute path in binaryDir (must be ${sourceDir}-relative)
-    so the file is usable from a fresh clone on any machine.
+    so the file is usable from a fresh clone on any machine;
+  * all binaryDirs live under the unified ${sourceDir}/.build/<presetName>
+    layout (multi-worktree ccache sharing, no scattered build-* trees);
+  * the canonical cross-platform dev pair (linux-dev / win-dev) exists with
+    host-system conditions.
 
 Exit 0 iff every assertion holds; each check prints ok/FAIL with its evidence.
 """
@@ -42,35 +47,74 @@ def main() -> int:
 
     print(f"check_presets: {path}")
 
-    check(data.get("version") == 3, "presets version is 3", str(data.get("version")))
+    check(data.get("version") == 6, "presets version is 6", str(data.get("version")))
     cmr = data.get("cmakeMinimumRequired", {})
     check(bool(cmr.get("major")), "cmakeMinimumRequired declared", str(cmr))
 
     conf = data.get("configurePresets", [])
     names = [p.get("name") for p in conf]
     check(len(names) == len(set(names)), "configure preset names unique", str(names))
-    check(all(p.get("binaryDir") for p in conf), "every configure preset has binaryDir")
+
+    # Resolve inheritance chains: child presets inherit fields they do not
+    # override, exactly like CMake does. Macros ${presetName} in inherited
+    # fields expand to the FINAL preset's name, so binaryDir uniqueness must
+    # be judged on the expanded result, not the raw template string.
+    by_name = {p.get("name"): p for p in conf}
+
+    def resolve(preset):
+        merged = {}
+        chain = []
+
+        def walk(p):
+            for parent in p.get("inherits", []) if isinstance(p.get("inherits"), list) else ([p["inherits"]] if p.get("inherits") else []):
+                if parent in by_name and parent not in chain:
+                    chain.append(parent)
+                    walk(by_name[parent])
+            for key, value in p.items():
+                if key == "inherits":
+                    continue
+                if key == "cacheVariables" and isinstance(value, dict):
+                    merged.setdefault("cacheVariables", {}).update(value)
+                else:
+                    merged[key] = value
+
+        walk(preset)
+        return merged
+
+    resolved = [resolve(p) for p in conf]
+    visible = [p for p in resolved if not p.get("hidden")]
+
+    def expanded_binary_dir(p):
+        return str(p.get("binaryDir", "")).replace("${presetName}", str(p.get("name")))
+    check(all(p.get("binaryDir") for p in visible), "every visible configure preset resolves a binaryDir")
     check(
-        all(p.get("description") or p.get("displayName") for p in conf),
-        "every configure preset is described",
+        all(p.get("description") or p.get("displayName") for p in visible),
+        "every visible configure preset is described",
     )
     check(
-        all(str(p.get("binaryDir", "")).startswith("${sourceDir}") for p in conf),
-        "binaryDir is ${sourceDir}-relative (no absolute paths)",
+        all(str(p.get("binaryDir", "")).startswith("${sourceDir}/.build/") for p in visible),
+        "binaryDir lives under the unified ${sourceDir}/.build/ layout",
+        str([p.get("binaryDir") for p in visible]),
+    )
+    canonical = [p for p in conf if p.get("name") in ("linux-dev", "win-dev")]
+    check(len(canonical) == 2, "canonical linux-dev/win-dev pair exists")
+    check(
+        all(p.get("condition") for p in canonical),
+        "linux-dev/win-dev carry host-system conditions",
     )
     # Two configure presets sharing a binaryDir silently clobber each other's
     # CMakeCache (the second configure rewrites the first's generator/flags),
     # so uniqueness is asserted, not just presence.
-    bdirs = [p.get("binaryDir") for p in conf]
-    check(len(bdirs) == len(set(bdirs)), "configure preset binaryDirs unique",
+    bdirs = [expanded_binary_dir(p) for p in visible]
+    check(len(bdirs) == len(set(bdirs)), "configure preset binaryDirs unique after ${presetName} expansion",
           str(bdirs))
 
     # profile coverage: a dev lane, a CI lane, an offline/lab lane
-    lab = [p for p in conf if str(p.get("cacheVariables", {}).get("SICNU_LAB_PROFILE")) == "ON"]
+    lab = [p for p in resolved if str(p.get("cacheVariables", {}).get("SICNU_LAB_PROFILE")) == "ON"]
     check(len(lab) >= 1, "an offline/lab profile preset exists (SICNU_LAB_PROFILE=ON)")
-    dev = [p for p in conf if str(p.get("cacheVariables", {}).get("CMAKE_BUILD_TYPE")) == "Debug"]
+    dev = [p for p in resolved if str(p.get("cacheVariables", {}).get("CMAKE_BUILD_TYPE")) == "Debug"]
     check(len(dev) >= 1, "a Debug dev profile exists")
-    rel = [p for p in conf if str(p.get("cacheVariables", {}).get("CMAKE_BUILD_TYPE")) == "Release"]
+    rel = [p for p in resolved if str(p.get("cacheVariables", {}).get("CMAKE_BUILD_TYPE")) == "Release"]
     check(len(rel) >= 1, "a Release CI profile exists")
 
     builds = data.get("buildPresets", [])

@@ -1,27 +1,67 @@
 {
-  "version": 3,
+  "version": 6,
   "cmakeMinimumRequired": {
     "major": 3,
-    "minor": 21,
+    "minor": 25,
     "patch": 0
   },
   "configurePresets": [
     {
-      "name": "dev-default",
-      "displayName": "Developer Default Debug",
-      "description": "Standard debug build with tests enabled",
-      "binaryDir": "${sourceDir}/build-dev",
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/.build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "linux-dev",
+      "inherits": "base",
+      "displayName": "Linux Developer Debug",
+      "description": "Canonical Linux dev build: Debug with size-reduced (-g1) debug info, tests enabled. All build output stays inside the worktree at .build/linux-dev so ccache shares hits across sibling git worktrees.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS_DEBUG": "-g1",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g1",
         "ENABLE_TESTS": "ON",
         "ENABLE_LOCAL_BUILD_SHORTCUTS": "ON"
       }
     },
     {
+      "name": "win-dev",
+      "inherits": "base",
+      "displayName": "Windows Developer Debug",
+      "description": "Canonical Windows dev build: Debug with embedded (/Z7) debug info so ccache stays effective. Use scripts/build.ps1, which imports the MSVC environment before invoking this preset. Static linking; BUILD_SHARED_LIBS stays at the project default.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_POLICY_DEFAULT_CMP0141": "NEW",
+        "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded",
+        "ENABLE_TESTS": "ON",
+        "ENABLE_LOCAL_BUILD_SHORTCUTS": "ON"
+      }
+    },
+    {
+      "name": "dev-default",
+      "inherits": "linux-dev",
+      "displayName": "Developer Default Debug (compat)",
+      "description": "Backward-compatible alias of linux-dev kept for existing scripts and muscle memory; new work should use linux-dev directly. Configuring both produces two duplicate build trees — pick one."
+    },
+    {
       "name": "offline-lab",
+      "inherits": "base",
       "displayName": "Offline Teaching-Lab Profile",
       "description": "Teaching-lab profile (cmake/SicnuLabProfile.cmake): no vendored OTB/ITK, no ONNX provider, no vendored GDAL, no embedded Python, no pybind11 fetch, no verification suite. Configures and builds with zero network egress; the shipped operator set is unchanged.",
-      "binaryDir": "${sourceDir}/build-lab",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "SICNU_LAB_PROFILE": "ON",
@@ -30,9 +70,9 @@
     },
     {
       "name": "ci-fast",
+      "inherits": "base",
       "displayName": "CI Fast Required Lane",
       "description": "Fast release build for pull request verification",
-      "binaryDir": "${sourceDir}/build-ci-fast",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "ENABLE_TESTS": "ON",
@@ -41,9 +81,9 @@
     },
     {
       "name": "ci-full",
+      "inherits": "base",
       "displayName": "CI Full Linux Integration Lane",
       "description": "Full Linux integration build with OTB and Python worker support",
-      "binaryDir": "${sourceDir}/build-ci-full",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "ENABLE_TESTS": "ON",
@@ -53,9 +93,9 @@
     },
     {
       "name": "sanitizer-debug",
+      "inherits": "base",
       "displayName": "Sanitizer Instrumented Build",
       "description": "Debug build with ASan and UBSan enabled",
-      "binaryDir": "${sourceDir}/build-sanitizer",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "ENABLE_TESTS": "ON",
@@ -64,9 +104,9 @@
     },
     {
       "name": "release-package",
+      "inherits": "base",
       "displayName": "Release Package Build",
-      "description": "Release archives with LTO and pinned Python 3.12; prepare build-release/python-runtime before configuring",
-      "binaryDir": "${sourceDir}/build-release",
+      "description": "Release archives with LTO and pinned Python 3.12; prepare .build/release-package/python-runtime before configuring",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "ENABLE_TESTS": "OFF",
@@ -79,9 +119,19 @@
   ],
   "buildPresets": [
     {
+      "name": "linux-dev",
+      "configurePreset": "linux-dev",
+      "jobs": 2
+    },
+    {
+      "name": "win-dev",
+      "configurePreset": "win-dev",
+      "jobs": 2
+    },
+    {
       "name": "dev-default",
       "configurePreset": "dev-default",
-      "jobs": 1
+      "jobs": 2
     },
     {
       "name": "offline-lab",
@@ -113,6 +163,28 @@
     }
   ],
   "testPresets": [
+    {
+      "name": "linux-dev",
+      "configurePreset": "linux-dev",
+      "environment": {
+        "QT_QPA_PLATFORM": "offscreen",
+        "CTEST_PARALLEL_LEVEL": "1"
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-dev",
+      "configurePreset": "win-dev",
+      "environment": {
+        "CTEST_PARALLEL_LEVEL": "1",
+        "QT_QPA_PLATFORM": "offscreen"
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
     {
       "name": "dev-default",
       "configurePreset": "dev-default",

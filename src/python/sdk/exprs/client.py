@@ -71,11 +71,13 @@ class ExprsClient:
             return found
         # Source-tree fallback: exprs/client.py lives in
         # src/python/sdk/exprs, so four parents reach the repository root;
-        # the development CLI is built in build-dev/, never in src/.
-        local = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..",
-                             "build-dev", "sicnu_geo_rs_cli")
-        if os.path.isfile(local) and os.access(local, os.X_OK):
-            return os.path.abspath(local)
+        # the development CLI is built in .build/linux-dev/ (legacy:
+        # build-dev/), never in src/.
+        for build_dir in (os.path.join(".build", "linux-dev"), "build-dev"):
+            local = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..",
+                                 build_dir, "sicnu_geo_rs_cli")
+            if os.path.isfile(local) and os.access(local, os.X_OK):
+                return os.path.abspath(local)
         raise ExprsError(
             "cannot locate the exp-rs CLI; set SICNU_EXPRS_CLI to the "
             "sicnu_geo_rs_cli binary path"

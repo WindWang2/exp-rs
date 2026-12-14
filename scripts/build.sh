@@ -367,7 +367,7 @@ cmd_selftest() {
 # doctor — dependency report from an existing configured tree (WP1 companion)
 # ---------------------------------------------------------------------------
 cmd_doctor() {
-    local build_dir="$repo_root/build-dev"
+    local build_dir="$repo_root/.build/linux-dev"
     while [ $# -gt 0 ]; do
         case "$1" in
             --build-dir) build_dir=$2; shift 2 ;;
@@ -407,7 +407,7 @@ cmd_doctor() {
 # configure / build / test / smoke
 # ---------------------------------------------------------------------------
 cmd_configure() {
-    local build_dir="$repo_root/build-dev"
+    local build_dir="$repo_root/.build/linux-dev"
     local preset="" build_type="Debug" base_cache="" extra=()
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -447,7 +447,7 @@ cmd_configure() {
 }
 
 cmd_build() {
-    local build_dir="$repo_root/build-dev"
+    local build_dir="$repo_root/.build/linux-dev"
     local jobs=""
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -476,7 +476,7 @@ cmd_build() {
 }
 
 cmd_test() {
-    local build_dir="$repo_root/build-dev"
+    local build_dir="$repo_root/.build/linux-dev"
     local regex=""
     while [ $# -gt 0 ]; do
         case "$1" in

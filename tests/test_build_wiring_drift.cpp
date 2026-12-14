@@ -124,7 +124,8 @@ bool is_under( const fs::path &child, const fs::path &dir )
 bool is_excluded_dir( const std::string &name )
 {
     return name == ".git" || name == "CMakeFiles" || name == "Testing" ||
-           name == "build" || name.rfind( "build-", 0 ) == 0; // build, build-dev, ...
+           name == ".build" || name == "build" ||
+           name.rfind( "build-", 0 ) == 0; // .build/<preset>, build, legacy build-dev, ...
 }
 
 std::vector<fs::path> collect_build_scripts( const fs::path &root )

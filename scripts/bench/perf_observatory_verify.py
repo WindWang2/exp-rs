@@ -267,7 +267,7 @@ def main(argv=None) -> int:
 
     build = args.build
     if build is None:
-        build = "build-obs" if os.path.isdir(os.path.join(ROOT, "build-obs")) else "build-dev"
+        build = ".build/linux-dev" if os.path.isdir(os.path.join(ROOT, ".build/linux-dev")) else ("build-obs" if os.path.isdir(os.path.join(ROOT, "build-obs")) else "build-dev")
     if not os.path.isdir(os.path.join(ROOT, build)):
         print("FAIL O0   build directory %r not found under %s" % (build, ROOT))
         return 2

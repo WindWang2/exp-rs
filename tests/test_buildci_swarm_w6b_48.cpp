@@ -20,15 +20,15 @@ TEST_CASE( "install deps prints the capped CMake preset build path [F-O-scripts-
   const QString script = QString::fromUtf8( file.readAll() );
   REQUIRE_FALSE( script.isEmpty() );
 
-  CHECK( script.contains( QStringLiteral( "echo \"  cmake --preset dev-default\"" ) ) );
-  CHECK( script.contains( QStringLiteral( "echo \"  cmake --build --preset dev-default\"" ) ) );
-  CHECK( script.contains( QStringLiteral( "echo \"  ./build-dev/sicnu_geo_rs\"" ) ) );
+  CHECK( script.contains( QStringLiteral( "echo \"  cmake --preset linux-dev\"" ) ) );
+  CHECK( script.contains( QStringLiteral( "echo \"  cmake --build --preset linux-dev\"" ) ) );
+  CHECK( script.contains( QStringLiteral( "echo \"  ./.build/linux-dev/sicnu_geo_rs\"" ) ) );
   CHECK_FALSE( script.contains( QStringLiteral( "make -j\\$(nproc)" ) ) );
   CHECK_FALSE( script.contains( QStringLiteral( "mkdir build && cd build" ) ) );
 
-  const int configurePos = script.indexOf( QStringLiteral( "cmake --preset dev-default" ) );
-  const int buildPos = script.indexOf( QStringLiteral( "cmake --build --preset dev-default" ) );
-  const int launchPos = script.indexOf( QStringLiteral( "./build-dev/sicnu_geo_rs" ) );
+  const int configurePos = script.indexOf( QStringLiteral( "cmake --preset linux-dev" ) );
+  const int buildPos = script.indexOf( QStringLiteral( "cmake --build --preset linux-dev" ) );
+  const int launchPos = script.indexOf( QStringLiteral( "./.build/linux-dev/sicnu_geo_rs" ) );
   REQUIRE( configurePos >= 0 );
   CHECK( buildPos > configurePos );
   CHECK( launchPos > buildPos );
