@@ -53,6 +53,8 @@ class AutonomyStatusTool final : public SpatialTool
       // Authority-bearing fields (role / domain / session policy) are
       // deliberately OMITTED — same rule as the lab tools: the composing
       // model is never invited to claim them. The host injects them.
+      // schema-drift-exempt: role, domain, autonomy — host-injected
+      // authority fields, deliberately not invited by the schema.
       return objectSchema( Json::Value( Json::objectValue ), Json::Value() );
     }
 
