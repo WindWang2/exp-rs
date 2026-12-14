@@ -82,6 +82,12 @@ const FactKeySpec kFactKeys[] = {
   { "dates", "array" },
   { "feature_count", "number" },
   { "geometry_type", "string" },
+  // source_kind (raster/vector/collection) is a FACT consumed by preflight
+  // input typing — dropping it in merges silently blinded raster/vector
+  // discrimination mid-chain. Envelope bookkeeping (path/driver) stays out
+  // by design; source_kind does not inherit through operators because
+  // kind-changing transforms (rasterize) would otherwise propagate a lie.
+  { "source_kind", "string" },
 };
 
 std::string typeOfJson( const Json::Value &value )

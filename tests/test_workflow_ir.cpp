@@ -253,7 +253,7 @@ TEST_CASE( "Artifact fact merge keeps observed over declared and records conflic
   })" );
   Json::Value observed = parse( R"({
     "kind": "raster", "numeric_domain": "surface_reflectance",
-    "crs": "EPSG:32650", "envelope_note": "ignored"
+    "crs": "EPSG:32650", "source_kind": "raster", "envelope_note": "ignored"
   })" );
   Json::Value status;
   Json::Value conflicts;
@@ -264,6 +264,10 @@ TEST_CASE( "Artifact fact merge keeps observed over declared and records conflic
   CHECK( status["numeric_domain"].asString() == "observed" );
   CHECK( status["sensor"].asString() == "declared" );
   CHECK( status["crs"].asString() == "observed" );
+  // source_kind is a fact (preflight input typing consumes it), not envelope
+  // bookkeeping — the merge must keep it. path/driver stay dropped by design.
+  CHECK( merged["source_kind"].asString() == "raster" );
+  CHECK( status["source_kind"].asString() == "observed" );
   REQUIRE( conflicts.size() == 1 );
   CHECK( conflicts[0]["key"].asString() == "numeric_domain" );
   // Non-fact keys from the understanding document never leak into the merge.

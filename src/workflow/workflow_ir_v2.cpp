@@ -121,6 +121,15 @@ QString radiometricStateFromV1Domain( const QJsonObject &artifact )
     return QStringLiteral( "None" );
 }
 
+double v1PixelSize( const QJsonValue &pixelSize )
+{
+    // The understanding vocabulary carries pixel_size as a [x, y] array;
+    // scalar spellings appear in hand-written documents.
+    if ( pixelSize.isArray() && !pixelSize.toArray().isEmpty() )
+        return pixelSize.toArray().first().toDouble();
+    return pixelSize.toDouble();
+}
+
 PortFact v1Port( const QString &name, const QJsonObject &artifact )
 {
     PortFact port;
@@ -130,9 +139,25 @@ PortFact v1Port( const QString &name, const QJsonObject &artifact )
     if ( port.crs.isEmpty() )
         port.crs = QStringLiteral( "*" );
     port.radiometricState = radiometricStateFromV1Domain( artifact );
-    port.resolutionX = artifact.value( QLatin1String( "resolution_m" ) ).toDouble();
-    port.resolutionY = port.resolutionX;
-    port.bandCount = artifact.value( QLatin1String( "bands" ) ).toInt();
+    // X-AG-06-F04: the real artifact-fact vocabulary is the understanding
+    // spelling — pixel_size/band_count — which raster_inspect and the
+    // understanding adapters write. resolution_m/scalar-bands was a
+    // fixture-only vocabulary no producer ever emitted (the closed fact
+    // registry rejects both keys outright); read it as a legacy fallback
+    // only, never as the primary spelling.
+    double resolution = v1PixelSize( artifact.value( QLatin1String( "pixel_size" ) ) );
+    if ( resolution <= 0.0 )
+        resolution = artifact.value( QLatin1String( "resolution_m" ) ).toDouble();
+    port.resolutionX = resolution;
+    port.resolutionY = resolution;
+    int bandCount = artifact.value( QLatin1String( "band_count" ) ).toInt();
+    if ( bandCount <= 0 )
+    {
+        const QJsonValue bands = artifact.value( QLatin1String( "bands" ) );
+        bandCount = bands.isArray() ? static_cast<int>( bands.toArray().size() )
+                                    : bands.toInt();
+    }
+    port.bandCount = bandCount;
     port.isRequired = false;
     return port;
 }
