@@ -1961,6 +1961,7 @@ const QList<DataPlatformToolDef> &dataPlatformToolDefs()
             { "region", "string", "Comma-separated regions", false },
             { "modality", "string", "Comma-separated modalities", false },
             { "year", "integer", "Filter year", false },
+            { "split_manifest_id", "string", "Split manifest id whose assignments populate split_role (required for split_role filtering to match anything)", false },
             { "split_role", "string", "Comma-separated split roles", false },
             { "quality", "string", "Comma-separated quality buckets", false },
             { "pseudo", "boolean", "Filter pseudo/weak/model-assisted labels", false },

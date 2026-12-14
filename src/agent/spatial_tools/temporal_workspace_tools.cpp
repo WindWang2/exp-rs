@@ -326,6 +326,18 @@ Json::Value TemporalRegisterCollectionTool::inputSchema() const
   scenes["type"] = "array";
   scenes["description"] = "Scene entries: path strings or {path, time?, bands?, mask_band?, quality_band?}";
   props["scenes"] = scenes;
+  // X-AG-01: execute() has always read these collection-wide companions —
+  // the schema simply never said so.
+  Json::Value times( Json::objectValue );
+  times["type"] = "array";
+  times["description"] = "Optional collection-wide time axis (ISO strings), one per scene, "
+                         "applied to entries that carry no per-scene time.";
+  props["times"] = times;
+  Json::Value bands( Json::objectValue );
+  bands["type"] = "array";
+  bands["description"] = "Optional collection-wide band index list applied to entries "
+                         "that carry no per-scene bands.";
+  props["bands"] = bands;
   Json::Value name( Json::objectValue );
   name["type"] = "string";
   props["name"] = name;

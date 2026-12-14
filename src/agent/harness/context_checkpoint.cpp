@@ -600,6 +600,32 @@ class WorkflowSessionTool final : public SpatialTool
       facts["description"] = "(save) slot facts documents — file identities are derived "
                              "for staleness checking.";
       props["input_facts"] = facts;
+      // X-AG-01: the save action has always read these checkpoint-state
+      // fields — the schema simply never said so.
+      Json::Value goal( Json::objectValue );
+      goal["type"] = "string";
+      goal["description"] = "(save) session goal text.";
+      props["goal"] = goal;
+      Json::Value intent( Json::objectValue );
+      intent["type"] = "string";
+      intent["description"] = "(save) current intent text.";
+      props["intent"] = intent;
+      Json::Value repairs( Json::objectValue );
+      repairs["type"] = "array";
+      repairs["description"] = "(save) repair records accumulated so far.";
+      props["repairs"] = repairs;
+      Json::Value refusals( Json::objectValue );
+      refusals["type"] = "array";
+      refusals["description"] = "(save) refusal records accumulated so far.";
+      props["refusals"] = refusals;
+      Json::Value decisions( Json::objectValue );
+      decisions["type"] = "array";
+      decisions["description"] = "(save) decision records accumulated so far.";
+      props["decisions"] = decisions;
+      Json::Value failedAttempts( Json::objectValue );
+      failedAttempts["type"] = "array";
+      failedAttempts["description"] = "(save) failed attempt records accumulated so far.";
+      props["failed_attempts"] = failedAttempts;
       Json::Value required( Json::arrayValue );
       required.append( "action" );
       return objectSchema( std::move( props ), std::move( required ) );
