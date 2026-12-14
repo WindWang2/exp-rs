@@ -28,6 +28,13 @@ struct BandFacts {
   /// Count of distinct bands satisfying each explicit/wavelength-derived
   /// role (swir1/swir2 also count toward the aggregate "swir" role).
   std::map<std::string, int> roleCounts;
+  /// Count of bands whose center wavelength falls inside each role window,
+  /// independent of explicit role annotations (pure wavelength evidence).
+  std::map<std::string, int> wavelengthRoleCounts;
+  /// Center wavelength (nm) per band position — 0 when unknown. Position-
+  /// indexed so pairing with band_roles array order stays aligned even when
+  /// some bands lack wavelength evidence.
+  std::vector<double> centersNm;
   bool hasNir = false;
   bool hasRed = false;
   bool hasGreen = false;
@@ -40,6 +47,20 @@ struct BandFacts {
 };
 
 BandFacts bandFacts( const Json::Value &understanding );
+
+/// The one wavelength-window table (nm, inclusive bounds) shared by every
+/// consumer of spectral-role evidence — 700-745 nm is red-edge territory,
+/// swir1/swir2 are narrower spellings of the aggregate swir window.
+struct WavelengthWindow {
+  const char *role;
+  double lowNm;
+  double highNm;
+};
+const std::vector<WavelengthWindow> &wavelengthWindows();
+
+/// Window bounds (nm) for a role, or false when the role carries no
+/// physical window (mask roles, QA layers, thematic classes).
+bool wavelengthWindowForRole( const std::string &role, double &lowNm, double &highNm );
 
 struct GridFacts {
   std::string crs;

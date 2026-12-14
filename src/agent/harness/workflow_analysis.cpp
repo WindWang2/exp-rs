@@ -58,21 +58,6 @@ bool isContinuousFamily( const std::string &family )
 /// Roles with a canonical wavelength window (nm) — the same physical windows
 /// band_facts.cpp uses for role inference, factored once here for the
 /// declared-role-vs-wavelength contradiction check.
-struct RoleWindow
-{
-    const char *role;
-    double low;
-    double high;
-};
-
-const RoleWindow kRoleWindows[] = {
-  { "coastal", 400.0, 460.0 },  { "blue", 430.0, 520.0 },   { "green", 500.0, 600.0 },
-  { "red", 600.0, 700.0 },      { "red_edge", 700.0, 745.0 },
-  { "rededge", 700.0, 745.0 },  { "nir", 750.0, 1100.0 },
-  { "swir", 1550.0, 1750.0 },   { "swir1", 1550.0, 1750.0 },
-  { "swir2", 2080.0, 2350.0 },
-};
-
 Json::Value emptyObject() { return Json::Value( Json::objectValue ); }
 
 /// Unwraps a DatasetUnderstanding document: the grounding tools return the
@@ -133,82 +118,23 @@ std::string domainStatus( const Json::Value &factStatus )
   return factStatus.get( "numeric_domain", "" ).asString();
 }
 
-/// Number of occurrences of `role` in the merged band_roles array.
-int countRole( const Json::Value &facts, const std::string &role )
+/// Explicit-role occurrence count — the facts layer already parsed the
+/// band arrays; consumers count the extracted roles, never re-parse JSON.
+int countRole( const facts::BandFacts &bandFacts, const std::string &role )
 {
   int count = 0;
-  if ( facts.isMember( "band_roles" ) && facts["band_roles"].isArray() )
-  {
-    for ( const Json::Value &entry : facts["band_roles"] )
-    {
-      if ( !entry.isString() )
-        continue;
-      if ( lowered( entry.asString() ) == role )
-        ++count;
-    }
-  }
+  for ( const std::string &bandRole : bandFacts.roles )
+    if ( bandRole == role )
+      ++count;
   return count;
 }
 
-/// Center wavelengths (nm) per band from the typed wavelengths_nm fact.
-std::vector<double> wavelengthCenters( const Json::Value &facts )
+/// True when any band's center wavelength lands inside the role's physical
+/// window — pure wavelength evidence, independent of explicit annotations.
+bool roleSatisfiedByWavelength( const facts::BandFacts &bandFacts, const std::string &role )
 {
-  std::vector<double> centers;
-  if ( facts.isMember( "wavelengths_nm" ) && facts["wavelengths_nm"].isArray() )
-  {
-    for ( const Json::Value &entry : facts["wavelengths_nm"] )
-    {
-      if ( entry.isObject() && entry.isMember( "center" ) && entry["center"].isNumeric() )
-        centers.push_back( entry["center"].asDouble() );
-      else if ( entry.isNumeric() )
-        centers.push_back( entry.asDouble() );
-    }
-  }
-  return centers;
-}
-
-/// Wavelength centers of the bands whose role string matches `role`.
-std::vector<double> wavelengthCentersForRole( const Json::Value &facts, const std::string &role )
-{
-  std::vector<double> centers;
-  const Json::Value bands = facts.isMember( "bands" ) && facts["bands"].isArray()
-                              ? facts["bands"]
-                              : Json::Value();
-  if ( bands.isNull() )
-    return centers;
-  for ( const Json::Value &band : bands )
-  {
-    if ( !band.isObject() )
-      continue;
-    const std::string bandRole = lowered( band.get( "role", "" ).asString() );
-    if ( bandRole != role )
-      continue;
-    if ( band.isMember( "wavelength" ) && band["wavelength"].isNumeric() )
-    {
-      double nm = band["wavelength"].asDouble();
-      const std::string units = lowered( band.get( "wavelengthUnits", "nm" ).asString() );
-      if ( units == "µm" || units == "um" )
-        nm *= 1000.0;
-      centers.push_back( nm );
-    }
-  }
-  return centers;
-}
-
-bool roleSatisfiedByWavelength( const Json::Value &facts, const std::string &role )
-{
-  for ( const RoleWindow &window : kRoleWindows )
-  {
-    if ( role != window.role )
-      continue;
-    for ( double center : wavelengthCenters( facts ) )
-      if ( center >= window.low && center <= window.high )
-        return true;
-    for ( double center : wavelengthCentersForRole( facts, role ) )
-      if ( center >= window.low && center <= window.high )
-        return true;
-  }
-  return false;
+  const auto it = bandFacts.wavelengthRoleCounts.find( role );
+  return it != bandFacts.wavelengthRoleCounts.end() && it->second > 0;
 }
 
 bool isGeographicCrs( const Json::Value &facts )
@@ -396,17 +322,14 @@ std::string deriveNumericDomain( const Json::Value &facts )
 
 Json::Value wavelengthWindowForRole( const std::string &role )
 {
-  for ( const RoleWindow &window : kRoleWindows )
-  {
-    if ( role == window.role )
-    {
-      Json::Value range( Json::arrayValue );
-      range.append( window.low );
-      range.append( window.high );
-      return range;
-    }
-  }
-  return Json::Value( Json::arrayValue );
+  double lowNm = 0.0;
+  double highNm = 0.0;
+  if ( !facts::wavelengthWindowForRole( role, lowNm, highNm ) )
+    return Json::Value( Json::arrayValue );
+  Json::Value range( Json::arrayValue );
+  range.append( lowNm );
+  range.append( highNm );
+  return range;
 }
 
 Json::Value IrIssue::toJson() const
@@ -1052,10 +975,14 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
       // block below — band_roles demands may be distributed across the
       // node's input ports (multi-input operators).
 
-      // c7: declared role vs wavelength window.
+      // c7: declared role vs wavelength window. The facts layer's centers
+      // are position-indexed — a band without wavelength evidence keeps its
+      // slot (0.0) instead of shifting every later pairing one position
+      // left, which is what the old compressed-centers vector silently did.
       {
         bool checked = false;
-        const std::vector<double> centers = wavelengthCenters( edgeFacts );
+        const facts::BandFacts edgeBandFacts = bandFacts( edgeFacts );
+        const std::vector<double> &centers = edgeBandFacts.centersNm;
         if ( !centers.empty() && edgeFacts.isMember( "band_roles" ) &&
              edgeFacts["band_roles"].isArray() )
         {
@@ -1065,15 +992,15 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
             if ( roleValue.isString() )
             {
               const std::string role = lowered( roleValue.asString() );
-              for ( const RoleWindow &window : kRoleWindows )
+              double windowLow = 0.0;
+              double windowHigh = 0.0;
+              if ( facts::wavelengthWindowForRole( role, windowLow, windowHigh ) )
               {
-                if ( role != window.role )
-                  continue;
                 checked = true;
-                if ( index < static_cast<int>( centers.size() ) )
+                if ( index < static_cast<int>( centers.size() ) && centers[index] > 0.0 )
                 {
                   const double center = centers[ index ];
-                  if ( center < window.low || center > window.high )
+                  if ( center < windowLow || center > windowHigh )
                   {
                     Json::Value details = emptyObject();
                     details["role"] = role;
@@ -1345,9 +1272,10 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
           int bandCount = 0;
           for ( const Json::Value &sibling : siblingFacts )
           {
-            bandCount += bandFacts( sibling ).bandCount;
+            const facts::BandFacts siblingFacts = bandFacts( sibling );
+            bandCount += siblingFacts.bandCount;
             for ( const std::string &role : entry["band_roles"].getMemberNames() )
-              presentByRole[ role ] += countRole( sibling, role );
+              presentByRole[ role ] += countRole( siblingFacts, role );
           }
           for ( const std::string &role : entry["band_roles"].getMemberNames() )
           {
@@ -1359,7 +1287,7 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
             {
               for ( const Json::Value &sibling : siblingFacts )
               {
-                if ( roleSatisfiedByWavelength( sibling, role ) )
+                if ( roleSatisfiedByWavelength( bandFacts( sibling ), role ) )
                 {
                   present = 1;
                   break;
@@ -1659,13 +1587,15 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
         if ( contract.isMember( "input_band_roles" ) && contract["input_band_roles"].isObject() &&
             primaryFacts.isObject() && !primaryFacts.empty() )
         {
+          const facts::BandFacts primaryBandFacts = bandFacts( primaryFacts );
           for ( const std::string &role : contract["input_band_roles"].getMemberNames() )
           {
             const int minimum = contract["input_band_roles"][ role ].asInt();
+            const int explicitCount = countRole( primaryBandFacts, role );
             const int present =
-              countRole( primaryFacts, role ) > 0
-                ? countRole( primaryFacts, role )
-                : ( roleSatisfiedByWavelength( primaryFacts, role ) ? 1 : 0 );
+              explicitCount > 0
+                ? explicitCount
+                : ( roleSatisfiedByWavelength( primaryBandFacts, role ) ? 1 : 0 );
             checked = true;
             if ( present < minimum )
             {
