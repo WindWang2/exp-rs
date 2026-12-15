@@ -189,6 +189,26 @@ TEST_CASE( "dataset capabilities answer per dataset, not per format",
     const ResolvedCapabilities after = resolveDatasetCapabilities( path );
     CHECK( hasCapability( after.caps, DataCapability::Overviews ) );
   }
+
+  SECTION( "profile streaming declarations bound dataset-shaped raster capabilities" )
+  {
+    const ResolvedCapabilities caps = resolveDatasetCapabilities(
+      CMAKE_SOURCE_DIR "/tests/fixtures/lab/carto_export_reference.png" );
+    CHECK( caps.profileId == "PNG-JPEG" );
+    CHECK( hasCapability( caps.caps, DataCapability::Read ) );
+    CHECK( !hasCapability( caps.caps, DataCapability::Streaming ) );
+    CHECK( !hasCapability( caps.caps, DataCapability::WindowRead ) );
+    CHECK( !hasCapability( caps.caps, DataCapability::BlockRead ) );
+    REQUIRE( caps.notes.isMember( "profile_filtered_capabilities" ) );
+    const Json::Value filtered = caps.notes["profile_filtered_capabilities"];
+    for ( const char *name : { "streaming", "window_read", "block_read" } )
+    {
+      bool seen = false;
+      for ( const Json::Value &entry : filtered )
+        seen = seen || entry.asString() == name;
+      CHECK( seen );
+    }
+  }
 }
 
 TEST_CASE( "capability names form the stable JSON surface", "[io][probe][capabilities]" )

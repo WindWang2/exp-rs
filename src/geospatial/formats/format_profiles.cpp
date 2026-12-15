@@ -444,8 +444,9 @@ ResolvedCapabilities resolveDatasetCapabilities( const std::string &path )
   QuietCplErrors quiet;
   const std::string gdalPath = uri.gdalOpenTarget();
   const FormatRegistry &registry = FormatRegistry::instance();
-  if ( const FormatProfile *profile = registry.profileForPath( gdalPath ) )
-    resolved.profileId = profile->id;
+  const FormatProfile *matchedProfile = registry.profileForPath( gdalPath );
+  if ( matchedProfile != nullptr )
+    resolved.profileId = matchedProfile->id;
   GDALDatasetH dataset =
     GDALOpenEx( gdalPath.c_str(), GDAL_OF_RASTER | GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr );
   if ( dataset == nullptr )
@@ -572,6 +573,42 @@ ResolvedCapabilities resolveDatasetCapabilities( const std::string &path )
     resolved.caps |= DataCapability::Read | DataCapability::Multidim | DataCapability::Streaming;
     if ( resolved.remote )
       resolved.caps |= DataCapability::RemoteRange;
+  }
+
+  if ( matchedProfile != nullptr )
+  {
+    // Dataset evidence is necessary but not sufficient: the certified
+    // profile's broad declarations bound what this layer may advertise
+    // (F-S-geospatial-05-09 / #2162). Dataset-specific facts (NoData,
+    // overviews, CRS, …) stay untouched; only access-shaped capabilities
+    // have a profile declaration to AND with.
+    DataCapability profileAllowed = DataCapability::None;
+    if ( matchedProfile->supportsRead )
+      profileAllowed |= DataCapability::Read;
+    if ( matchedProfile->supportsWrite )
+      profileAllowed |= DataCapability::Write | DataCapability::Update;
+    if ( matchedProfile->supportsStreaming )
+      profileAllowed |= DataCapability::Streaming | DataCapability::WindowRead |
+                        DataCapability::BlockRead;
+    if ( matchedProfile->remoteCapable )
+      profileAllowed |= DataCapability::RemoteRange;
+
+    const DataCapability profileGoverned =
+      DataCapability::Read | DataCapability::Write | DataCapability::Update |
+      DataCapability::Streaming | DataCapability::WindowRead | DataCapability::BlockRead |
+      DataCapability::RemoteRange;
+    const std::uint64_t current = static_cast<std::uint64_t>( resolved.caps );
+    const std::uint64_t governed = static_cast<std::uint64_t>( profileGoverned );
+    const std::uint64_t allowed = static_cast<std::uint64_t>( profileAllowed );
+    const std::uint64_t filtered = current & governed & ~allowed;
+    if ( filtered != 0 )
+    {
+      resolved.caps = static_cast<DataCapability>( current & ~filtered );
+      Json::Value filteredNames( Json::arrayValue );
+      for ( const std::string &name : capabilityNames( static_cast<DataCapability>( filtered ) ) )
+        filteredNames.append( name );
+      resolved.notes["profile_filtered_capabilities"] = filteredNames;
+    }
   }
 
   if ( resolved.profileId.empty() )
