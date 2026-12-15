@@ -14,6 +14,8 @@
 #include "support/exprs_test_env.h"
 #include <fstream>
 #include <iostream>
+#include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,7 @@ struct RunResult
 {
     int exitCode = -1;
     std::string output;
+    std::string stderrOutput;
 };
 
 RunResult runCli( const std::string &args )
@@ -57,6 +60,41 @@ RunResult runCli( const std::string &args )
 RunResult runCliLoopback( const std::string &args )
 {
     return runCli( args + " --allow-private-network" );
+}
+
+RunResult runCliWithStderr( const std::string &args )
+{
+    const std::filesystem::path stderrPath =
+        std::filesystem::temp_directory_path()
+        / ( "sicnu_cli_json_stderr_" + std::to_string( std::random_device{}() ) + ".log" );
+    std::string command =
+        std::string( SICNU_TEST_CLI ) + " " + args + " 2>\"" + stderrPath.string() + "\"";
+    FILE *pipe = ::popen( command.c_str(), "r" );
+    REQUIRE( pipe != nullptr );
+    char buffer[4096];
+    size_t read = 0;
+    RunResult result;
+    while ( ( read = fread( buffer, 1, sizeof( buffer ), pipe ) ) > 0 )
+        result.output.append( buffer, read );
+    const int status = ::pclose( pipe );
+    result.exitCode = WIFEXITED( status ) ? WEXITSTATUS( status ) : -1;
+    {
+        std::ifstream errStream( stderrPath, std::ios::binary );
+        if ( errStream.is_open() )
+        {
+            std::ostringstream oss;
+            oss << errStream.rdbuf();
+            result.stderrOutput = oss.str();
+        }
+    }
+    std::error_code ec;
+    std::filesystem::remove( stderrPath, ec );
+    return result;
+}
+
+RunResult runCliLoopbackWithStderr( const std::string &args )
+{
+    return runCliWithStderr( args + " --allow-private-network" );
 }
 
 Json::Value parseEnvelope( const std::string &text )
@@ -158,7 +196,7 @@ TEST_CASE( "data identity reports a redacted, provable remote identity",
     // the output — this is the redaction contract, made falsifiable.
     const std::string secret = "srv1signature9f2cSECRETvalue";
     const std::string signedUrl = server.url() + "?X-Goog-Signature=" + secret;
-    const auto result = runCliLoopback( "data identity --json " + signedUrl );
+    const auto result = runCliLoopbackWithStderr( "data identity --json " + signedUrl );
     REQUIRE( result.exitCode == 0 );
     const Json::Value envelope = parseEnvelope( result.output );
     REQUIRE( envelope.get( "ok", false ).asBool() );
@@ -168,8 +206,9 @@ TEST_CASE( "data identity reports a redacted, provable remote identity",
     CHECK( identity.get( "state", "" ).asString() == "fresh" );
     CHECK( envelope["data"]["token_provable"].asBool() );
     // The query string is stripped from the identity basis — the token stays
-    // provable AND the secret is absent from every output byte.
+    // provable AND the secret is absent from every emitted byte (stdout + stderr).
     CHECK( result.output.find( secret ) == std::string::npos );
+    CHECK( result.stderrOutput.find( secret ) == std::string::npos );
 }
 
 TEST_CASE( "data identity folds offline origins into an honest state",
