@@ -375,6 +375,27 @@ protected:
     }
 };
 
+class MockOtbInputOutOperator final : public OtbOperatorBase {
+public:
+    std::string name() const override { return "otb:mock_input_out"; }
+    std::string group() const override { return "otb-test"; }
+    std::string description() const override { return "Mock OTB operator whose input value ends in .out"; }
+    Json::Value schema() const override {
+        Json::Value props(Json::objectValue);
+        props["input"] = schema::makeStringParam("input", "Input path");
+        props["output"] = schema::makeOutputParam("output", "Output path");
+        return buildSchema("Mock Input Out", description(), props, Json::Value(), {"input", "output"});
+    }
+protected:
+    QString otbApplicationName() const override { return QStringLiteral("MockInputOut"); }
+    QStringList buildOtbArgs(const Json::Value& params, RSOperatorContext&) const override {
+        QStringList args;
+        args << QStringLiteral("-in") << QString::fromStdString(params["input"].asString());
+        args << QStringLiteral("-io.out") << QString::fromStdString(params["output"].asString());
+        return args;
+    }
+};
+
 struct OtbPathPin {
     explicit OtbPathPin(const QString& path) {
         ToolPathManager::instance().setOtbPath(path);
@@ -486,6 +507,56 @@ TEST_CASE("OtbOperatorBase terminates process group and preserves partial output
     }
 
     CHECK(caughtCancel);
+    CHECK_FALSE(QFile::exists(outputPath));
+    CHECK(QFile::exists(partialPath));
+}
+
+TEST_CASE("OtbOperatorBase output scan treats .out input values as data", "[otb][cleanup]") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const QString scriptPath = tempDir.path() + QDir::separator() + QStringLiteral("otbcli_MockInputOut");
+    {
+        QFile script(scriptPath);
+        REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream out(&script);
+        out << "#!/bin/sh\n";
+        out << "OUT=\"\"\n";
+        out << "while [ $# -gt 0 ]; do\n";
+        out << "  if [ \"$1\" = \"-io.out\" ]; then OUT=\"$2\"; shift 2; else shift; fi\n";
+        out << "done\n";
+        out << "echo 'partial content before failure' > \"$OUT\"\n";
+        out << "exit 7\n";
+        script.close();
+    }
+    QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner |
+                                      QFileDevice::ReadUser | QFileDevice::WriteUser | QFileDevice::ExeUser);
+
+    const QString inputPath = tempDir.path() + QDir::separator() + QStringLiteral("input.out");
+    {
+        QFile input(inputPath);
+        REQUIRE(input.open(QIODevice::WriteOnly));
+    }
+
+    const OtbPathPin pathPin(tempDir.path());
+    const QString outputPath = tempDir.path() + QDir::separator() + QStringLiteral("statistics.xml");
+    const QString partialPath = outputPath + QStringLiteral(".partial");
+
+    MockOtbInputOutOperator op;
+    RSOperatorContext ctx;
+    Json::Value params(Json::objectValue);
+    params["input"] = inputPath.toStdString();
+    params["output"] = outputPath.toStdString();
+
+    bool caughtFailure = false;
+    try {
+        op.run(params, ctx);
+    } catch (const RSOperatorError& e) {
+        caughtFailure = true;
+        CHECK(e.code() == ErrorCode::OtbError);
+    }
+
+    CHECK(caughtFailure);
     CHECK_FALSE(QFile::exists(outputPath));
     CHECK(QFile::exists(partialPath));
 }

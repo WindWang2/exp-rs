@@ -47,6 +47,25 @@ QString redactedCommandLine(const QString& program, const QStringList& args) {
     return displayArgs.join(QLatin1Char(' '));
 }
 
+/// True when @p arg is an OTB output parameter NAME (`-out` or a dotted
+/// `*.out` flag), never merely a value that happens to end in `.out`.
+/// `-name=value` carries its value inline; the separated `-name value` form
+/// is resolved by the caller from the next argument.
+bool parseOtbOutputParameter(const QString& arg, QString* inlineValue) {
+    if (!arg.startsWith(QLatin1Char('-')))
+        return false;
+    QString name = arg.mid(1);
+    const int equals = name.indexOf(QLatin1Char('='));
+    if (equals >= 0) {
+        if (inlineValue)
+            *inlineValue = name.mid(equals + 1);
+        name = name.left(equals);
+    } else if (inlineValue) {
+        inlineValue->clear();
+    }
+    return name == QLatin1String("out") || name.endsWith(QLatin1String(".out"));
+}
+
 } // anonymous namespace
 
 Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& context) {
@@ -212,16 +231,23 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
     // swarm-review OPS-RT-3: the parameter is not always spelled "-out" —
     // Segmentation writes "-mode.vector.out"/"-mode.raster.out" and
     // TrainImagesClassifier "-io.out", so the literal "-out" scan missed them
-    // and left truncated products behind on cancel/failure. Match the literal
-    // "-out" OR any dotted parameter name ending in ".out" (the next argument
-    // is the product path in every OTB output parameter).
+    // and left truncated products behind on cancel/failure. Match output
+    // parameter NAMES only: an input value such as `/tmp/scene.out` is data,
+    // not a flag, and must not redirect cleanup at the following argument
+    // (R1-operators-P2-03 / #1944).
     // F09: Partial outputs are preserved under a .partial extension for
     // diagnostics and forensics rather than discarded, but never exposed as
     // a valid product.
     QString outputPath;
-    for (int i = 0; i + 1 < args.size(); ++i) {
-        const QString &flag = args.at(i);
-        if (flag == QLatin1String("-out") || flag.endsWith(QLatin1String(".out"))) {
+    for (int i = 0; i < args.size(); ++i) {
+        QString inlineValue;
+        if (!parseOtbOutputParameter(args.at(i), &inlineValue))
+            continue;
+        if (args.at(i).contains(QLatin1Char('='))) {
+            outputPath = inlineValue;
+            break;
+        }
+        if (i + 1 < args.size()) {
             outputPath = args.at(i + 1);
             break;
         }
