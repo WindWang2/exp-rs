@@ -4788,7 +4788,12 @@ int QgsProcessingParameterMultipleLayers::minimumNumberInputs() const
 
 void QgsProcessingParameterMultipleLayers::setMinimumNumberInputs( int minimumNumberInputs )
 {
-  if ( mMinimumNumberInputs >= 1 || !( flags() & Qgis::ProcessingParameterFlag::Optional ) )
+  // The constraint applies to the REQUESTED value: required parameters must
+  // keep a positive minimum, while optional parameters may explicitly accept
+  // zero inputs. Testing the previously stored member both ignored the first
+  // setter call on optional parameters and allowed required parameters to be
+  // reset to zero (R1-processing-P2-02 / #1946).
+  if ( minimumNumberInputs >= 1 || ( flags() & Qgis::ProcessingParameterFlag::Optional ) )
     mMinimumNumberInputs = minimumNumberInputs;
 }
 

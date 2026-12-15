@@ -92,6 +92,36 @@ TEST_CASE( "W4-78 mesh dataset parameters clone and validate honestly", "[proces
   stepType.insert( QStringLiteral( "type" ), QStringLiteral( "dataset-time-step" ) );
   stepType.insert( QStringLiteral( "value" ), datasetIndex );
   CHECK( QgsProcessingParameterMeshDatasetTime::timeValueAsDatasetIndex( stepType ) == QgsMeshDatasetIndex( 1, 2 ) );
+
+  QgsProcessingContext context;
+  CHECK( timeParameter.valueAsPythonString( stepType, context ).contains( QStringLiteral( "'value': [1,2]" ) ) );
+
+  QVariantList malformedIndex;
+  malformedIndex << 1;
+  QVariantMap malformedStep;
+  malformedStep.insert( QStringLiteral( "type" ), QStringLiteral( "dataset-time-step" ) );
+  malformedStep.insert( QStringLiteral( "value" ), malformedIndex );
+  CHECK_FALSE( timeParameter.checkValueIsAcceptable( malformedStep ) );
+  CHECK( timeParameter.valueAsPythonString( malformedStep, context ) == QStringLiteral( "{'type': ''}" ) );
+}
+
+TEST_CASE( "W4-78 multilayer minimum input guard uses the requested value", "[processing][w4-78]" )
+{
+  QgsProcessingParameterMultipleLayers optionalLayers(
+    QStringLiteral( "optional" ), QStringLiteral( "Optional layers" ),
+    Qgis::ProcessingSourceType::VectorAnyGeometry, QVariant(), true );
+  optionalLayers.setMinimumNumberInputs( 2 );
+  CHECK( optionalLayers.minimumNumberInputs() == 2 );
+  optionalLayers.setMinimumNumberInputs( 0 );
+  CHECK( optionalLayers.minimumNumberInputs() == 0 );
+
+  QgsProcessingParameterMultipleLayers requiredLayers(
+    QStringLiteral( "required" ), QStringLiteral( "Required layers" ),
+    Qgis::ProcessingSourceType::VectorAnyGeometry, QVariant(), false );
+  requiredLayers.setMinimumNumberInputs( 2 );
+  CHECK( requiredLayers.minimumNumberInputs() == 2 );
+  requiredLayers.setMinimumNumberInputs( 0 );
+  CHECK( requiredLayers.minimumNumberInputs() == 2 );
 }
 
 TEST_CASE( "W4-78 feature source accepts a wrapped vector layer", "[processing][w4-78]" )
