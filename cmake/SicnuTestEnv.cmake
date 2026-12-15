@@ -281,6 +281,22 @@ function(_sicnu_write_ctest_custom pythonhome pythonpath qt_plugins pathsep pyth
       "set(ENV{QT_PLUGIN_PATH} \"${_qt_esc}\")\n")
   endif()
 
+  if(UNIX)
+    # OpenCV DNN backend enumeration probes Vulkan by dlopening the runtime
+    # (#2359): on hosts with a proprietary nvidia ICD the probe spins up driver
+    # worker threads whose exit-time destructors dereference null — tests died
+    # SIGSEGV at exit AFTER passing every assertion, converting green suites
+    # red across the census. Nothing in src/ or tests/ selects a Vulkan target
+    # (census: zero references), so hide the runtime — the documented knob
+    # pointed at a nonexistent library makes the probe fail fast. This rides
+    # the ctest-process environment (inherited by every test child) because
+    # the per-test ENVIRONMENT_MODIFICATION applier never reaches PRE_TEST
+    # discovered cases.
+    string(APPEND _out
+      "\n"
+      "set(ENV{OPENCV_VULKAN_RUNTIME} \"/nonexistent\")\n")
+  endif()
+
   file(WRITE "${CMAKE_BINARY_DIR}/CTestCustom.cmake" "${_out}")
 endfunction()
 
