@@ -367,11 +367,12 @@ Json::Value recipeSearch( const Json::Value &argsIn )
         arr.append( o );
     }
     out["hits"] = arr;
-    out["total"] = static_cast<int>( hits.hits.size() );
+    out["total"] = hits.totalMatched;
     out["registry_revision"] = Json::UInt64( hits.registryRevision );
-    out["truncated"] = false;
+    out["truncated"] = hits.truncated;
     out["counts"] = Json::objectValue;
     out["counts"]["hits"] = static_cast<int>( hits.hits.size() );
+    out["counts"]["total"] = hits.totalMatched;
     out["sources"] = Json::objectValue;
     out["sources"]["recipes"] = recipeSourceInfoToJson( sharedBroker().recipes().sourceInfo() );
     // Never auto-execute.

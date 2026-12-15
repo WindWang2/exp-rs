@@ -1217,3 +1217,51 @@ TEST_CASE( "RecipeRouter stays consistent under concurrent search and replacemen
     CHECK( searches.load() == kReaders * kRounds );
     CHECK_FALSE( sawCorruptCount.load() );
 }
+
+TEST_CASE( "recipeSearch reports untruncated total and truncated flag honestly [SP-07-F03]",
+           "[science_context]" )
+{
+    auto broker = std::make_unique<ScienceContextBroker>();
+    std::vector<RecipeDocument> docs;
+    for ( int i = 0; i < 4; ++i )
+    {
+        RecipeDocument d;
+        d.recipeId = "r.ndvi." + std::to_string( i );
+        d.title = "NDVI Recipe " + std::to_string( i );
+        d.intent = "ndvi";
+        d.modality = "optical";
+        docs.push_back( std::move( d ) );
+    }
+    broker->recipes().setRecipes( std::move( docs ) );
+    agent_adapter::setSharedBrokerForTest( broker.get() );
+
+    // Truncated page: limit < total matched
+    {
+        Json::Value args( Json::objectValue );
+        args["intent"] = "ndvi";
+        args["modality"] = "optical";
+        args["limit"] = 2;
+        const Json::Value out = agent_adapter::recipeSearch( args );
+        CHECK( out["hits"].size() == 2 );
+        CHECK( out["total"].asInt() == 4 );
+        CHECK( out["truncated"].asBool() == true );
+        CHECK( out["counts"]["hits"].asInt() == 2 );
+        CHECK( out["counts"]["total"].asInt() == 4 );
+    }
+
+    // Untruncated page: limit >= total matched
+    {
+        Json::Value args( Json::objectValue );
+        args["intent"] = "ndvi";
+        args["modality"] = "optical";
+        args["limit"] = 4;
+        const Json::Value out = agent_adapter::recipeSearch( args );
+        CHECK( out["hits"].size() == 4 );
+        CHECK( out["total"].asInt() == 4 );
+        CHECK( out["truncated"].asBool() == false );
+        CHECK( out["counts"]["hits"].asInt() == 4 );
+        CHECK( out["counts"]["total"].asInt() == 4 );
+    }
+
+    agent_adapter::setSharedBrokerForTest( nullptr );
+}

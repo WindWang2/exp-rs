@@ -60,6 +60,8 @@ struct RecipeRouterResult
 {
     std::vector<RecipeEntry> hits;
     std::uint64_t registryRevision = 0;
+    int totalMatched = 0;
+    bool truncated = false;
 };
 
 class RecipeRouter

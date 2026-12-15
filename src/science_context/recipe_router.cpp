@@ -362,6 +362,8 @@ RecipeRouterResult RecipeRouter::search( const RecipeQuery &query ) const
         limit = 5;
     if ( limit > 32 )
         limit = 32;
+    result.totalMatched = static_cast<int>( scored.size() );
+    result.truncated = scored.size() > static_cast<std::size_t>( limit );
     for ( int i = 0; i < static_cast<int>( scored.size() ) && i < limit; ++i )
         result.hits.push_back( scored[static_cast<std::size_t>( i )].entry );
     return result;
