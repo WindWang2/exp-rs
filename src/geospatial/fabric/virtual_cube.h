@@ -222,9 +222,10 @@ class VirtualCube
     /// Reads one grid-pixel window. Window must be inside the grid extent
     /// (GeoError(InvalidArgument) otherwise — clamp explicitly if wanted).
     /// Each intersecting indexed asset is mapped to source pixels and read;
-    /// NoData fills uncovered cells. Cross-CRS assets are per-asset failures
-    /// (Unsupported recorded in provenance) unless the grid was derived from
-    /// them. Memory is O(window) — never O(cube).
+    /// NoData fills uncovered cells. Bbox-less assets are per-asset failures
+    /// because their coverage cannot be proven without a speculative open;
+    /// cross-CRS assets are per-asset failures unless the grid was derived
+    /// from them. Memory is O(window) — never O(cube).
     VirtualCubeWindowResult readWindow( int xOff, int yOff, int width, int height,
                                         const VirtualCubeReadOptions &options = {},
                                         const CancelToken &cancel = {} ) const;

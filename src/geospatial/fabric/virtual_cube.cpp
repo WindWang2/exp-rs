@@ -665,10 +665,20 @@ VirtualCubeWindowResult VirtualCube::readWindow( int xOff, int yOff, int width, 
     provenance.targetMaxX = targetMaxX;
     provenance.targetMaxY = targetMaxY;
 
-    // Intersection test on the record's declared bbox (index facts).
-    if ( !entry.record.hasBbox || entry.record.maxX <= targetMinX ||
-         entry.record.minX >= targetMaxX || entry.record.maxY <= targetMinY ||
-         entry.record.minY >= targetMaxY )
+    // Intersection test on the record's declared bbox (index facts). A
+    // bbox-less asset is not proof of either coverage or non-coverage;
+    // silently dropping it would leave an unexplained hole, so surface it
+    // as a typed per-asset failure instead of opening it speculatively
+    // (F-S-geospatial-05-06 / #2162).
+    if ( !entry.record.hasBbox )
+    {
+      provenance.failed = true;
+      provenance.errorText = "asset declares no bbox/coverage; cannot prove window intersection";
+      result.provenance.push_back( std::move( provenance ) );
+      continue;
+    }
+    if ( entry.record.maxX <= targetMinX || entry.record.minX >= targetMaxX ||
+         entry.record.maxY <= targetMinY || entry.record.minY >= targetMaxY )
     {
       // Declared bbox never intersects the window: the asset is NOT
       // consulted (nothing opened, nothing read) and earns no provenance.
