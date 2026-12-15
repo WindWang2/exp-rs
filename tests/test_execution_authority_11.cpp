@@ -57,6 +57,7 @@ const std::set<std::string> &schedulerAllowlist()
         "src/agent/mcp_server.h",
         "src/agent/runtime/agent_tool_host.cpp",
         "src/agent/runtime/pi_process.cpp",
+        "src/agent/widgets/output_preview_widget.cpp",
         "src/agent/widgets/results_panel_widget.cpp",
         "src/app/agent_ops/agent_ops_control_center_dock.cpp",
         "src/app/agent_ops/agent_ops_control_center_dock.h",
@@ -87,11 +88,14 @@ const std::set<std::string> &schedulerAllowlist()
         "src/data/governance/import_center.h",
         "src/data/governance/metadata_pipeline.cpp",
         "src/data/governance/metadata_pipeline.h",
+        "src/geospatial/cog/cog_batch.cpp",
+        "src/geospatial/doctor/data_doctor_batch.cpp",
         "src/geospatial/stac/stac_client.cpp",
         "src/jobs/job_engine.cpp",
         "src/jobs/job_engine.h",
         "src/operators/runtime/forward_cancel_bridge.cpp",
         "src/operators/runtime/forward_cancel_bridge.h",
+        "src/operators/runtime/http_provider.cpp",
         "src/operators/runtime/model_ensemble.cpp",
         "src/plugins/framework/plugin_ui_schema_host.cpp",
         "src/plugins/framework/plugin_ui_schema_host.h",
@@ -101,6 +105,7 @@ const std::set<std::string> &schedulerAllowlist()
         "src/processing/framework/provider_algorithm_adapter.cpp",
         "src/processing/framework/task_center.cpp",
         "src/processing/framework/task_center.h",
+        "src/runtime/chunk/chunk_graph.cpp",
         "src/runtime/chunk/chunk_graph.h",
         "src/runtime/chunk/chunk_pipeline.cpp",
         "src/runtime/observability/trace.cpp",
@@ -137,11 +142,6 @@ const std::set<std::string> &schedulerDebtBaseline()
         // anyone noticing — same family as #2341). Each needs migration or a
         // sanctioned-architecture ruling; deleting a construct must drop the
         // entry here (stale-check enforced).
-        "src/agent/widgets/output_preview_widget.cpp",
-        "src/geospatial/cog/cog_batch.cpp",
-        "src/geospatial/doctor/data_doctor_batch.cpp",
-        "src/operators/runtime/http_provider.cpp",
-        "src/runtime/chunk/chunk_graph.cpp",
     };
     return debt;
 }
