@@ -29,6 +29,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -115,6 +116,78 @@ TEST_CASE( "curriculum valid", "[teaching_admin][curriculum]" )
     QSet<QString> packs{ QStringLiteral( "lab15_data_inspection" ) };
     const auto r = validateCurriculum( minimalCurriculum(), labs, packs );
     REQUIRE( r.ok );
+}
+
+TEST_CASE( "curriculum rejects wrong-typed prerequisite and data-pack arrays",
+           "[teaching_admin][curriculum]" )
+{
+    QSet<QString> labs{ QStringLiteral( "lab15_data_inspection" ) };
+    QSet<QString> packs{ QStringLiteral( "lab15_data_inspection" ) };
+
+    const auto invalidTypeCount = []( const ValidationResult &r ) {
+        int count = 0;
+        for ( const auto &issue : r.issues )
+            if ( issue.code == QLatin1String( "invalid_type" ) )
+                ++count;
+        return count;
+    };
+    const auto editFirstModule = []( QJsonObject manifest,
+                                     const std::function<void( QJsonObject & )> &edit ) {
+        QJsonArray modules = manifest.value( QStringLiteral( "modules" ) ).toArray();
+        QJsonObject module = modules.at( 0 ).toObject();
+        edit( module );
+        modules.replace( 0, module );
+        manifest.insert( QStringLiteral( "modules" ), modules );
+        return manifest;
+    };
+
+    SECTION( "prerequisite_modules object is not an empty array" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            module.insert( QStringLiteral( "prerequisite_modules" ), QJsonObject{} );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric prerequisite entries are not empty strings" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            module.insert( QStringLiteral( "prerequisite_modules" ), QJsonArray{ 1 } );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "required_data_packs object is not an empty array" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            QJsonArray moduleLabs = module.value( QStringLiteral( "labs" ) ).toArray();
+            QJsonObject lab = moduleLabs.at( 0 ).toObject();
+            lab.insert( QStringLiteral( "required_data_packs" ), QJsonObject{} );
+            moduleLabs.replace( 0, lab );
+            module.insert( QStringLiteral( "labs" ), moduleLabs );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric pack entries are not empty strings" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            QJsonArray moduleLabs = module.value( QStringLiteral( "labs" ) ).toArray();
+            QJsonObject lab = moduleLabs.at( 0 ).toObject();
+            lab.insert( QStringLiteral( "required_data_packs" ), QJsonArray{ 1 } );
+            moduleLabs.replace( 0, lab );
+            module.insert( QStringLiteral( "labs" ), moduleLabs );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
 }
 
 TEST_CASE( "curriculum cycle detected", "[teaching_admin][curriculum]" )
