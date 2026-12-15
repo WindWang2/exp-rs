@@ -44,6 +44,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QSettings>
+#include <QThread>
 #include <QVBoxLayout>
 
 #include "providers/gdal_tools/gdal_tool_wrapper.h"
@@ -54,6 +55,18 @@
 
 namespace
 {
+
+std::shared_ptr<QgsProcessingFeedback> makeThreadSafeFeedback( QgsProcessingFeedback *raw )
+{
+  return std::shared_ptr<QgsProcessingFeedback>( raw, []( QgsProcessingFeedback *fb ) {
+    if ( !fb )
+      return;
+    if ( QThread::currentThread() == fb->thread() )
+      delete fb;
+    else
+      fb->deleteLater();
+  } );
+}
 
 QString outputPathFromVariant( const QVariant &value )
 {
@@ -203,6 +216,12 @@ SicnuAlgorithmDialog::SicnuAlgorithmDialog( QWidget *parent )
 
 SicnuAlgorithmDialog::~SicnuAlgorithmDialog()
 {
+  // UI-06-F02 (#2339): mark the run state closed and release only the dialog's
+  // handle on mFeedback. If a worker is already inside runPrepared(), its
+  // state->feedback shared_ptr keeps QgsProcessingFeedback alive until return,
+  // avoiding a raw-pointer UAF on parent destruction or close-gate races.
+  if ( mRunState )
+    mRunState->dialogClosed.store( true, std::memory_order_release );
   if ( mJobHandle.isRunning() )
   {
     mJobHandle.cancel();
@@ -214,8 +233,8 @@ SicnuAlgorithmDialog::~SicnuAlgorithmDialog()
     if ( wrapper && !wrapper->parent() )
       delete wrapper;
   }
-  delete mFeedback;
-  mFeedback = nullptr;
+  mRunState.reset();
+  mFeedback.reset();
 }
 
 // ---------------------------------------------------------------------------
@@ -567,9 +586,8 @@ void SicnuAlgorithmDialog::runAlgorithm()
     return;
   }
 
-  delete mFeedback;
-  mFeedback = createFeedback();
-  QgsProcessingFeedback *feedback = mFeedback;
+  mFeedback = makeThreadSafeFeedback( createFeedback() );
+  QgsProcessingFeedback *feedback = mFeedback.get();
 
   applyContextOverrides( &mContext );
   // Result layer loading is handled by the TaskCenter autoLoad path (see
@@ -634,8 +652,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
   {
     feedback->reportError( tr( "Failed to create algorithm instance." ) );
     resetGui();
-    delete mFeedback;
-    mFeedback = nullptr;
+    mFeedback.reset();
     return;
   }
 
@@ -645,8 +662,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
     {
       feedback->reportError( tr( "Algorithm prepare() failed." ) );
       resetGui();
-      delete mFeedback;
-      mFeedback = nullptr;
+      mFeedback.reset();
       mRunState.reset();
       return;
     }
@@ -655,8 +671,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
   {
     feedback->reportError( e.what() );
     resetGui();
-    delete mFeedback;
-    mFeedback = nullptr;
+    mFeedback.reset();
     mRunState.reset();
     return;
   }
@@ -669,6 +684,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
   // different interpretation rules than validation used.
   state->context = std::make_unique<QgsProcessingContext>();
   state->context->copyThreadSafeSettings( mContext );
+  state->feedback = mFeedback;
   mRunState = state;
 
   sicnu::jobs::JobRequest req;
@@ -677,34 +693,33 @@ void SicnuAlgorithmDialog::runAlgorithm()
   req.source = "toolbox";
 
   const bool autoLoad = !mLoadResultsCheck || mLoadResultsCheck->isChecked();
-  QPointer<QgsProcessingFeedback> feedbackGuard(feedback);
 
   const long taskId = mJobHandle.submitJob(
     req,
-    [state, feedbackGuard]( const sicnu::jobs::JobRequest &,
-                            sicnu::operators::RSOperatorContext &ctx ) mutable {
+    [state]( const sicnu::jobs::JobRequest &,
+             sicnu::operators::RSOperatorContext &ctx ) mutable {
       ctx.logInfo( "Running QgsProcessingAlgorithm (runPrepared)" );
-      if ( feedbackGuard && feedbackGuard->isCanceled() )
+      if ( state->feedback && state->feedback->isCanceled() )
       {
         throw sicnu::operators::RSOperatorError(
           sicnu::operators::ErrorCode::Cancelled, "Cancelled" );
       }
       ctx.throwIfCancelled();
 
-      state->workerStarted = true;
+      state->workerStarted.store( true, std::memory_order_release );
 
-      // The feedback's owner (the dialog) may be gone if it closed after
-      // arming the cancel but before dispatch — running without it would
-      // hand runPrepared a dangling/null receiver. Treat as cancelled.
-      if ( !feedbackGuard )
+      // The dialog may be gone if it closed after arming cancel and before
+      // dispatch — treat as cancelled rather than starting work for a gone
+      // dialog. If the dialog is destroyed after this check, state->feedback
+      // co-owns the QgsProcessingFeedback across threads (UI-06-F02 / #2339).
+      if ( state->dialogClosed.load( std::memory_order_acquire ) || !state->feedback )
         throw sicnu::operators::RSOperatorError(
           sicnu::operators::ErrorCode::Cancelled,
           "Dialog closed before execution started" );
 
       try
       {
-        // QPointer auto-nulls if dialog destroyed; pass raw pointer safely.
-        QgsProcessingFeedback *fb = feedbackGuard.data();
+        QgsProcessingFeedback *fb = state->feedback.get();
         state->results = state->algorithm->runPrepared(
           state->parameters, *state->context, fb );
       }
@@ -714,7 +729,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
           sicnu::operators::ErrorCode::QgisProcessingError, e.what().toStdString() );
       }
 
-      if ( ( feedbackGuard && feedbackGuard->isCanceled() ) || ctx.isCancelled() )
+      if ( ( state->feedback && state->feedback->isCanceled() ) || ctx.isCancelled() )
       {
         throw sicnu::operators::RSOperatorError(
           sicnu::operators::ErrorCode::Cancelled, "Cancelled" );
@@ -722,9 +737,9 @@ void SicnuAlgorithmDialog::runAlgorithm()
 
       return ProcessingJobAdapter::resultsToJson( state->results );
     },
-    [feedbackGuard]() mutable {
-      if ( feedbackGuard )
-        feedbackGuard->cancel();
+    [state]() mutable {
+      if ( state->feedback )
+        state->feedback->cancel();
     },
     autoLoad,
     [this]( const QString &, const Json::Value & ) {
@@ -735,7 +750,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
         try
         {
           const QVariantMap pp = mRunState->algorithm->postProcess(
-            mContext, mFeedback, successful );
+            mContext, mFeedback.get(), successful );
           results = !pp.isEmpty() ? pp : mRunState->results;
         }
         catch ( const QgsProcessingException &e )
@@ -761,7 +776,7 @@ void SicnuAlgorithmDialog::runAlgorithm()
         try
         {
           const QVariantMap pp = mRunState->algorithm->postProcess(
-            mContext, mFeedback, successful );
+            mContext, mFeedback.get(), successful );
           if ( !pp.isEmpty() )
             results = pp;
         }
@@ -803,7 +818,7 @@ void SicnuAlgorithmDialog::algExecuted( bool successful, const QVariantMap &resu
   // unsupported-type warnings and missing-file errors in the log without
   // re-loading layers (TaskCenter autoLoad owns display, P0-L2).
   if ( mFeedback && algorithm() )
-    reportResultDestinations( algorithm(), results, mContext, mFeedback );
+    reportResultDestinations( algorithm(), results, mContext, mFeedback.get() );
 
   // Ensure failures always surface an error even when the worker produced no
   // explicit message — the thin postProcess path can otherwise leave the log silent.
@@ -811,13 +826,12 @@ void SicnuAlgorithmDialog::algExecuted( bool successful, const QVariantMap &resu
     mFeedback->reportError( tr( "Algorithm execution failed. See log for details." ) );
 
   if ( mFeedback )
-    finished( successful, results, mContext, mFeedback );
+    finished( successful, results, mContext, mFeedback.get() );
 
   QgsProcessingAlgorithmDialogBase::algExecuted( successful, results );
 
   resetGui();
-  delete mFeedback;
-  mFeedback = nullptr;
+  mFeedback.reset();
 }
 
 // ---------------------------------------------------------------------------

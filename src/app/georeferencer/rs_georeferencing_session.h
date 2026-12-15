@@ -5,10 +5,7 @@
 // executor seam (ADR 0020 decision 3); production delegates to Task Center.
 #pragma once
 
-#include <QSemaphore>
 #include <QObject>
-
-#include <atomic>
 #include <QString>
 #include <QVector>
 
@@ -220,16 +217,6 @@ class RsGeoreferencingSession : public QObject
   private:
     void syncWorkflowGcps();
 
-    /// Warp executor liveness state (#1050). Lives behind a shared_ptr because
-    /// the JobEngine worker can still be inside the job after the session is
-    /// destroyed (bounded-wait timeout leaks the task on purpose): the guard
-    /// must then write shared state, never freed session members.
-    struct WarpExecutorState
-    {
-      std::atomic<bool> active{ false };
-      QSemaphore done{ 0 };
-    };
-
     bool mDirty = false;
     int mConfigurationSync = 0;
     QString mLastPointsPath;
@@ -245,14 +232,10 @@ class RsGeoreferencingSession : public QObject
     CustomWarpExecutor mCustomExecutor;
 
     long mPendingWarpTaskId = -1;
-    RsWarpTask *mPendingWarpTask = nullptr; // deleteLater on terminal
-    /// Shared liveness state for the in-flight warp job (#1050): true while
-    /// the JobEngine worker is inside mPendingWarpTask->run(); the destructor
-    /// bounded-waits on it instead of hard-deleting (#626). Released when the
-    /// executor leaves the job (#650): the destructor blocks on this instead
-    /// of a 500x10 ms GUI-thread spin.
-    std::shared_ptr<WarpExecutorState> mWarpExecutorState =
-      std::make_shared<WarpExecutorState>();
+    /// Co-owned with the JobEngine executor closure and cancel hook (UI-09-F02 / #2339):
+    /// keeps the RsWarpTask alive across the worker pick-before-active-store window
+    /// even if the session is destroyed while a warp job is queued or in flight.
+    std::shared_ptr<RsWarpTask> mPendingWarpTask;
     RsGeorefWarpSnapshot mPendingSnap;
 
     // WorkflowRuntime mirror (ADR 0028)
