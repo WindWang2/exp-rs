@@ -271,7 +271,11 @@ class DatasetStore
     /// not have a parent; revision n>1 must continue the stored n-1 record
     /// (`dataset.annotation_chain_broken` otherwise).
     sicnu::data::Result<void> addAnnotation( const AnnotationRecord &annotation );
-    std::optional<AnnotationRecord> annotationTip( const QString &annotationId ) const;
+    /// Current revision of one annotation chain. A missing chain and a
+    /// corrupt/unreadable row both yield nullopt; pass @p scanError to
+    /// distinguish store/parse failure from legitimate absence.
+    std::optional<AnnotationRecord> annotationTip( const QString &annotationId,
+                                                   QString *scanError = nullptr ) const;
     /// Full revision history, revision 1 first.
     QVector<AnnotationRecord> annotationHistory( const QString &annotationId,
         QString *scanError = nullptr ) const;
