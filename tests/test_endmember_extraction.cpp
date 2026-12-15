@@ -8,6 +8,7 @@
 #include <json/json.h>
 
 #include <array>
+#include <limits>
 #include <set>
 #include <vector>
 
@@ -103,6 +104,36 @@ TEST_CASE("PPI guards invalid arguments", "[endmember][kernel]")
                                                       &result, &err));
     CHECK_FALSE(EndmemberExtraction::pixelPurityIndex(pixels.data(), 8, 3, 3, 8,
                                                       &result, &err));
+}
+
+TEST_CASE("PPI refuses zero-variance constant images", "[endmember][kernel]")
+{
+    // Constant multi-band image (including values like 0.3f that suffer float/double
+    // mean-rounding drift if variance were tested against mean alone).
+    std::vector<float> constantPixels(10 * 3, 0.3f);
+    EndmemberExtraction::EndmemberResult result;
+    QString err;
+    CHECK_FALSE(EndmemberExtraction::pixelPurityIndex(constantPixels.data(), 10, 3, 3, 64,
+                                                      &result, &err));
+    CHECK_FALSE(err.isEmpty());
+
+    // Single valid pixel plus NaNs also has zero variance and must be refused.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> oneValid = { 0.5f, 0.2f, 0.1f, nan, nan, nan, nan, nan, nan };
+    err.clear();
+    CHECK_FALSE(EndmemberExtraction::pixelPurityIndex(oneValid.data(), 3, 3, 1, 64,
+                                                      &result, &err));
+    CHECK_FALSE(err.isEmpty());
+
+    // At least one varying band is sufficient to proceed.
+    std::vector<float> oneBandVaries = {
+        0.5f, 0.2f, 0.0f,
+        0.5f, 0.2f, 1.0f,
+        0.5f, 0.2f, 0.5f,
+    };
+    err.clear();
+    CHECK(EndmemberExtraction::pixelPurityIndex(oneBandVaries.data(), 3, 3, 2, 64,
+                                                &result, &err));
 }
 
 TEST_CASE("rs:endmember_extraction returns endmember spectra in JSON", "[operators][rs][endmember]")

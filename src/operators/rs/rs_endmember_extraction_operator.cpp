@@ -226,6 +226,8 @@ Json::Value RsEndmemberExtractionOperator::run(const Json::Value& params,
 
     context.reportProgress(0.1, "PPI pass 1/3: mean");
     std::vector<double> mean(B, 0.0);
+    std::vector<float> bandMin(B, 0.0f);
+    std::vector<float> bandMax(B, 0.0f);
     uint64_t validPixelCount = 0;
     streamTiles([&](const float *tile, size_t n, size_t) {
         for (size_t p = 0; p < n; ++p)
@@ -234,13 +236,40 @@ Json::Value RsEndmemberExtractionOperator::run(const Json::Value& params,
             if (!isPixelValid(spec))
                 continue;
             for (size_t b = 0; b < B; ++b)
-                mean[b] += spec[b];
+            {
+                const float v = spec[b];
+                mean[b] += v;
+                if (validPixelCount == 0)
+                {
+                    bandMin[b] = v;
+                    bandMax[b] = v;
+                }
+                else
+                {
+                    if (v < bandMin[b])
+                        bandMin[b] = v;
+                    if (v > bandMax[b])
+                        bandMax[b] = v;
+                }
+            }
             ++validPixelCount;
         }
         return true;
     });
     if (validPixelCount == 0)
         throw RSOperatorError(ErrorCode::InvalidInputData, "No valid pixels found in raster");
+    bool hasVariance = false;
+    for (size_t b = 0; b < B; ++b)
+    {
+        if (bandMax[b] > bandMin[b])
+        {
+            hasVariance = true;
+            break;
+        }
+    }
+    if (!hasVariance)
+        throw RSOperatorError(ErrorCode::InvalidInputData,
+                              "Zero-variance input: cannot extract endmembers");
     for (size_t b = 0; b < B; ++b)
         mean[b] /= static_cast<double>(validPixelCount);
 
