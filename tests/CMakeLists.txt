@@ -9,6 +9,9 @@ option(SICNU_TOLERANT_TEST_DISCOVERY
   "Turn a crashing Catch2 test discovery into one failing test instead of a CTest abort" ON)
 if(SICNU_TOLERANT_TEST_DISCOVERY)
   get_property(SICNU_CATCH_ADD_TESTS_UPSTREAM CACHE _CATCH_DISCOVER_TESTS_SCRIPT PROPERTY VALUE)
+  # Consumed by the wrapper's post-pass (#2361): the fragment sicnu_configure_test_harness_env
+  # writes at this fixed path carries the shared test-env mods for the birth stamp.
+  set(SICNU_TEST_ENV_MODS_FILE "${CMAKE_BINARY_DIR}/SicnuTestEnvMods.cmake")
   configure_file(
     "${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake"
     "${CMAKE_BINARY_DIR}/cmake/SicnuCatchAddTests.cmake"
@@ -23297,23 +23300,11 @@ sicnu_link_jsoncpp(test_buildci_swarm_w2b_13)
 
 # Last TEST_INCLUDE_FILES entry: stamp PYTHONHOME / LD_LIBRARY_PATH / QT_IM_MODULE
 # onto every test after Catch PRE_TEST discovery has registered them (#730).
-sicnu_register_test_env_applier()
+# The test-env applier was retired here (#2361): include-time stamping cannot
+# reach PRE_TEST-discovered cases; the shared mods now stamp at birth inside
+# the discovery wrapper's post-pass.
 
 
-
-# Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
-# configure time for every executable. The test suite embeds no QML, and on the
-# Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
-# depending on DLL search-order pollution, breaking configure. No test imports
-# QML, so skip the scan for every test executable (property must be set before
-# the directory's deferred finalizer runs; this file's end is that point).
-get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
-  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
-  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
-    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-  endif()
-endforeach()
 
 # Outputs management phase-2 (GOAL 05 二期 / WP-A): resources/subscribe +
 # notifications/resources/* — subscription table/cap/merge-window core and
@@ -23412,6 +23403,20 @@ target_include_directories(test_results_panel_preview_dnd PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)
+
+# Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
+# configure time for every executable. The test suite embeds no QML, and on the
+# Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
+# depending on DLL search-order pollution, breaking configure. No test imports
+# QML, so skip the scan for every test executable (property must be set before
+# the directory's deferred finalizer runs; this file's end is that point).
+get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
+  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
+  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
+    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+  endif()
+endforeach()
 
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever

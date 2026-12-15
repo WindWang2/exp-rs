@@ -126,5 +126,65 @@ function(catch_discover_tests_impl)
     endforeach()
   endif()
   cmake_language(EVAL CODE "${_forward})")
+
+  # Birth-stamp the shared test-env mods onto every discovered case (#2361).
+  # The retired post-hoc applier never reached PRE_TEST-discovered cases
+  # (include-time enumeration reads an empty TESTS directory property and
+  # cross-include set_property(TEST) errors out), and the flat PROPERTIES
+  # key/value channel cannot carry a multi-value ENVIRONMENT_MODIFICATION
+  # without corrupting the pair alignment — so after upstream generates the
+  # per-test file we append a correctly serialized stamp: one bracket-quoted
+  # argument carrying the semicolon-joined mod list, iterated over the
+  # upstream-generated TEST_LIST variable. The stamp OVERWRITES the property,
+  # which is safe because the fragment already carries the LSAN pin when
+  # sanitizers are on; a caller-supplied ENVIRONMENT_MODIFICATION in the
+  # flat properties would be replaced, so the fragment is the single source
+  # of truth for discovery-time env.
+  if(EXISTS "@SICNU_TEST_ENV_MODS_FILE@")
+    set(_ctest_file "")
+    set(_test_list "")
+    set(_next_is_file FALSE)
+    set(_next_is_list FALSE)
+    foreach(_arg IN LISTS ARGN)
+      if(_next_is_file)
+        if(NOT _ctest_file AND NOT "${_arg}" STREQUAL "")
+          set(_ctest_file "${_arg}")
+        endif()
+        set(_next_is_file FALSE)
+      elseif(_next_is_list)
+        if(NOT _test_list AND NOT "${_arg}" STREQUAL "")
+          set(_test_list "${_arg}")
+        endif()
+        set(_next_is_list FALSE)
+      elseif("${_arg}" STREQUAL "CTEST_FILE")
+        set(_next_is_file TRUE)
+      elseif("${_arg}" STREQUAL "TEST_LIST")
+        set(_next_is_list TRUE)
+      endif()
+    endforeach()
+    if(_ctest_file AND _test_list AND EXISTS "${_ctest_file}")
+      include("@SICNU_TEST_ENV_MODS_FILE@")
+      if(SICNU_TEST_ENV_MODS_AT_BIRTH)
+        set(_joined "")
+        foreach(_m IN LISTS SICNU_TEST_ENV_MODS_AT_BIRTH)
+          if(_joined STREQUAL "")
+            set(_joined "${_m}")
+          else()
+            string(APPEND _joined ";${_m}")
+          endif()
+        endforeach()
+        set(_eq "=")
+        string(FIND "${_joined}" "]${_eq}]" _closing)
+        while(NOT _closing EQUAL -1)
+          string(APPEND _eq "=")
+          string(FIND "${_joined}" "]${_eq}]" _closing)
+        endwhile()
+        file(APPEND "${_ctest_file}"
+          "\nforeach(_sicnu_env_test IN LISTS ${_test_list})\n"
+          "  set_tests_properties(\"\${_sicnu_env_test}\" PROPERTIES ENVIRONMENT_MODIFICATION [${_eq}[${_joined}]${_eq}])\n"
+          "endforeach()\n")
+      endif()
+    endif()
+  endif()
 endfunction()
 cmake_policy(POP)
