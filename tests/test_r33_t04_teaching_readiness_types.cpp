@@ -61,6 +61,45 @@ Json::Value availabilityOk()
   })" );
 }
 
+Json::Value oneLabManifest()
+{
+    return parse( R"({
+    "schema": "sicnu.curriculum/1",
+    "id": "course_continue",
+    "title_zh": "继续学习",
+    "modules": [
+      { "id": "m01", "index": 1, "title_zh": "基础", "summary_zh": "s",
+        "learning_outcomes": [], "prerequisite_modules": [],
+        "estimated_effort_minutes": 30, "optional": false,
+        "labs": [
+          { "lab_id": "lab01", "role": "core", "estimated_effort_minutes": 20,
+            "required_data_packs": [] }
+        ] }
+    ]
+  })" );
+}
+
+Json::Value oneLabAvailability()
+{
+    return parse( R"({
+    "schema": "sicnu.curriculum.availability/1",
+    "modules": [
+      { "module_id": "m01", "labs": [
+        { "lab_id": "lab01", "resolvable": "labspec", "operators": [], "data_packs": [] }
+      ] }
+    ]
+  })" );
+}
+
+Json::Value emptyProgress()
+{
+    Json::Value p( Json::objectValue );
+    p["schema"] = "sicnu.curriculum.progress.summary/1";
+    p["overall_percent"] = 0;
+    p["completed_lab_ids"] = Json::Value( Json::arrayValue );
+    return p;
+}
+
 const ReadinessItem *findItem( const LabReadiness &r, const std::string &id )
 {
     for ( const auto &it : r.items )
@@ -144,6 +183,42 @@ TEST_CASE( "LabReadiness passport ok shapes: true/false/missing/null/string each
         // And neither shape may register the pass item.
         CHECK_FALSE( findItem( r1, "passport.ok" ) );
         CHECK_FALSE( findItem( r2, "passport.ok" ) );
+    }
+}
+
+TEST_CASE( "CourseHomeViewModel never continues into an unknown-coverage lab",
+           "[teaching][r33t04]" )
+{
+    SECTION( "missing availability evidence means no continue target" )
+    {
+        const Json::Value missingAvailability;
+        const auto vm = CourseHomeViewModel::fromDocuments( oneLabManifest(), emptyProgress(),
+                                                            missingAvailability );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        REQUIRE( vm.modules[0].labs.size() == 1 );
+        CHECK( vm.modules[0].labs[0].status == LabUiStatus::Unknown );
+        CHECK( vm.continueLabId.empty() );
+        CHECK( vm.continueModuleId.empty() );
+    }
+
+    SECTION( "a coverage gap inside the availability report is also not continuable" )
+    {
+        const auto vm = CourseHomeViewModel::fromDocuments( oneLabManifest(), emptyProgress(),
+                                                            availabilityOk() );
+        REQUIRE( vm.ok );
+        CHECK( vm.modules[0].labs[0].status == LabUiStatus::Unknown );
+        CHECK( vm.continueLabId.empty() );
+    }
+
+    SECTION( "a ready lab remains the continue target" )
+    {
+        const auto vm = CourseHomeViewModel::fromDocuments( oneLabManifest(), emptyProgress(),
+                                                            oneLabAvailability() );
+        REQUIRE( vm.ok );
+        CHECK( vm.modules[0].labs[0].status == LabUiStatus::Ready );
+        CHECK( vm.continueLabId == "lab01" );
+        CHECK( vm.continueModuleId == "m01" );
     }
 }
 
