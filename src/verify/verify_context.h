@@ -18,6 +18,7 @@
 
 #include <json/json.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -42,6 +43,10 @@ struct GridInfo
     int height = 0;
     int bandCount = 0;
     std::string crs;
+    /// GDAL affine geotransform when the probe can prove one. Absent means
+    /// un-georeferenced or unknown, never an implicit identity transform.
+    bool hasGeotransform = false;
+    std::array<double, 6> geotransform = { 0, 1, 0, 0, 0, 1 };
     double nodataFraction = 0.0;
     double finiteFraction = 0.0;
     // #1600 (R20-05): the fractions above are computed over the probe's

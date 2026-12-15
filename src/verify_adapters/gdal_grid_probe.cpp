@@ -62,6 +62,8 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
     // WKT text varies across GDAL/PROJ versions and would destabilize every
     // report digest that carried it; an authority-less CRS projects "".
     info.crs = metadata.crs.valid ? metadata.crs.authid : std::string{};
+    info.hasGeotransform = metadata.hasGeotransform;
+    info.geotransform = metadata.geotransform;
 
     if ( metadata.width <= 0 || metadata.height <= 0 || metadata.bandCount <= 0 )
     {
