@@ -90,7 +90,7 @@ namespace
 #include "qgstaskmanager.h"
 #include "rs_georef_task_list.h"
 #include "rs_warp_task.h"
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 namespace
 {

@@ -30,7 +30,7 @@
 #include <raster/qgsrasterlayer.h>
 #include <qgsmessagelog.h>
 #include <qgis.h>
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 namespace {
 // Same contract as AsyncGdalRunner::errorMarker() for structured failure returns.

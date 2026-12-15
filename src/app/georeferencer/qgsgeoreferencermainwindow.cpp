@@ -38,7 +38,7 @@
 #include "qgsfeedback.h"
 #include "qgsrasterchangecoords.h"
 #include "qgsrectangle.h"
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 QgsGeoreferencerMainWindow::QgsGeoreferencerMainWindow( QgisInterface *iface, QWidget *parent )
   : QgsGeorefShellWindow( iface, parent )

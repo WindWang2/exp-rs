@@ -73,7 +73,7 @@
 #ifdef SICNU_EMBED_PYTHON
 #include "python/sicnu_python_console.h"
 #include "widgets/python_script_editor.h"
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 #endif
 
 void QgisDesktopWindow::setupDockWidgets()
