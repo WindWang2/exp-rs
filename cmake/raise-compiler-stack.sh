@@ -11,6 +11,24 @@
 # Deterministic compile errors are printed once and returned immediately.
 ulimit -s 262144 2>/dev/null || ulimit -s unlimited 2>/dev/null || true
 
+# Cross-worktree cache sharing (#2353): preprocessed output embeds absolute
+# paths in its line markers, so the same translation unit hashes differently
+# per checkout and ccache never hits across worktrees. ccache's base_dir
+# rewriting normalises those paths relative to the tree root, making hashes
+# tree-independent. The root is derived from the build CWD layout
+# (<tree>/.build/<preset>); non-matching layouts and an explicit operator
+# CCACHE_BASEDIR are left untouched.
+case ${CCACHE_BASEDIR:+set} in
+    set) ;;
+    *)
+        case $PWD in
+            */.build/*)
+                export CCACHE_BASEDIR=${PWD%/.build/*}
+                ;;
+        esac
+        ;;
+esac
+
 log=$(mktemp "${TMPDIR:-/tmp}/raise-compiler-stack.XXXXXX") || {
     echo "raise-compiler-stack: cannot allocate stderr log" >&2
     exit 1
