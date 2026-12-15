@@ -366,3 +366,37 @@ TEST_CASE( "access-pattern prefetch skips chunks the mirror already holds",
   CHECK( report.bytesPulled == 0 );
   CHECK( server.requestCount() == requestsBefore );
 }
+
+TEST_CASE( "access-pattern prefetch cancellation accounting spans later assets",
+           "[io][fabric][locality][cancel]" )
+{
+  const std::string dir = scratchDir( "cancel_assets" );
+  const std::vector<unsigned char> payload = buildTiff( dir + "/scene.tif" );
+  testsupport::HttpRangeServer server1( payload, testsupport::ServerBehavior::Normal );
+  testsupport::HttpRangeServer server2( payload, testsupport::ServerBehavior::Normal );
+  REQUIRE( server1.port() > 0 );
+  REQUIRE( server2.port() > 0 );
+  server1.setEtag( "\"cancel-asset-1\"" );
+  server2.setEtag( "\"cancel-asset-2\"" );
+
+  CacheGuard cacheGuard;
+  AssetRecord first = sceneRecord( server1.url() );
+  first.id = "cancel-scene-1";
+  AssetRecord second = sceneRecord( server2.url() );
+  second.id = "cancel-scene-2";
+  VirtualCubeBuildOptions options;
+  options.probeLimit = 2;
+  const VirtualCube cube = VirtualCube::build( { first, second }, VirtualCubeGrid{},
+                                               OverlapPolicy::FirstWins, {}, options );
+  REQUIRE( cube.assetCount() == 2 );
+
+  CancelToken cancel;
+  cancel.cancel();
+  const std::vector<AccessWindow> pattern = { { 0, 0, 32, 32 } };
+  const PrefetchLocalityReport report = prefetchAccessPattern( cube, pattern, {}, cancel );
+  CHECK( report.mergedReads == 2 );
+  CHECK( report.skippedCancel == 2 );
+  CHECK( report.warmed == 0 );
+  CHECK( report.cacheHits == 0 );
+  CHECK( report.failed == 0 );
+}
