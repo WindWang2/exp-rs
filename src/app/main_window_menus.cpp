@@ -33,7 +33,7 @@
 #include <qgsmapcanvas.h>
 
 #include <qgsrasterlayer.h>
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 
 namespace {

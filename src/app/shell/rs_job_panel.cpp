@@ -41,7 +41,7 @@
 #include <algorithm>
 #include <sstream>
 #include <vector>
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 namespace {
 

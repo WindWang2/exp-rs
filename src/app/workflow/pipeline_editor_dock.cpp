@@ -20,7 +20,7 @@
 #include <QPointer>
 #include <QUndoCommand>
 #include <QUndoStack>
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 namespace sicnu::workflow::gui {
 namespace

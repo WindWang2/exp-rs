@@ -49,7 +49,7 @@
 #include "providers/gdal_tools/gdal_tool_wrapper.h"
 #include "providers/otb_tools/otb_tool_wrapper.h"
 #include "providers/generic_cli/generic_cli_algorithm.h"
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 
 namespace

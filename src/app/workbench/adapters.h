@@ -14,7 +14,7 @@
 #include <QWidget>
 
 #include <functional>
-#include "sicnu_icons.h"
+#include "app/sicnu_icons.h"
 
 namespace sicnu::app
 {
