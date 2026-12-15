@@ -70,6 +70,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
   add_dependencies(Catch2WithMain sicnu_test_crash_report)
 endif()
 
+# Offscreen modal-hang watchdog (#2355): answers stuck modal prompts the way a
+# test always would (Discard on the unsaved-changes box, reject elsewhere)
+# instead of letting a nested exec() block the whole census forever. Unlike
+# the crash reporter it needs Qt6::Widgets symbols, so it cannot ride the
+# Catch2WithMain interface — light contract tests never link Widgets. Qt-heavy
+# flavors (sicnu_add_test) pick the objects up explicitly.
+add_library(sicnu_test_modal_watchdog OBJECT
+  support/modal_watchdog.cpp)
+target_include_directories(sicnu_test_modal_watchdog PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(sicnu_test_modal_watchdog PRIVATE Catch2::Catch2 Qt6::Core Qt6::Gui Qt6::Widgets)
+set_target_properties(sicnu_test_modal_watchdog PROPERTIES
+  CXX_STANDARD 20
+  CXX_STANDARD_REQUIRED ON
+  CXX_EXTENSIONS OFF
+  AUTOMOC OFF
+)
+
 # Wrapper around catch_discover_tests that injects LSAN_OPTIONS when sanitizers
 # are enabled, suppressing known singleton leaks (QgsExpression functions,
 # QgsNumericFormatRegistry, Nvidia EGL driver). Callers may pass extra
@@ -121,6 +138,16 @@ function(sicnu_discover_tests NAME)
   # explicit label always wins.
   if(NOT "LABELS" IN_LIST SDT_UNPARSED_ARGUMENTS)
     list(APPEND _discovery_props "LABELS" "${SICNU_DEFAULT_TEST_LABEL}")
+  endif()
+  # Hang stopgap (#2355): a registration without an explicit TIMEOUT gets
+  # ctest's default, which is no timeout at all — one stuck modal exec() in an
+  # offscreen GUI test then blocks the entire serial census for hours. 300 s
+  # is the documented SLOW floor and the median of explicit registrations;
+  # the census showed every SLOW/LONG_RUN registration already carries its
+  # own value, so the default only lands on FAST-tier cases whose budget is
+  # seconds. A test that legitimately needs longer must say so.
+  if(NOT "TIMEOUT" IN_LIST SDT_UNPARSED_ARGUMENTS)
+    list(APPEND _discovery_props "TIMEOUT" "300")
   endif()
   if(SDT_UNPARSED_ARGUMENTS)
     # Remaining args are a flat list of key/value test properties
@@ -583,25 +610,14 @@ add_dependencies(test_sample_fixtures sicnu_generate_samples)
 set_target_properties(test_sample_fixtures PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
-# Discover through the same properties sicnu_discover_tests applies (GDAL
-# needs DL_PATHS in conda lanes, #730; sanitizer lanes need LSAN leak
-# suppression), plus a TEST_PREFIX so `ctest -R sample_fixtures` selects the
-# suite: Catch discovery names entries after the English TEST_CASE titles.
-set(_sf_discovery_props "")
-if(ENABLE_SANITIZERS)
-  list(APPEND _sf_discovery_props "ENVIRONMENT_MODIFICATION" "LSAN_OPTIONS=set:detect_leaks=0")
-endif()
-set(_sf_dl_paths "")
-if(SICNU_TEST_DL_PATHS)
-  set(_sf_dl_paths DL_PATHS ${SICNU_TEST_DL_PATHS})
-endif()
-catch_discover_tests(test_sample_fixtures
-  DISCOVERY_MODE PRE_TEST
+# TEST_PREFIX so `ctest -R sample_fixtures` selects the suite: Catch
+# discovery names entries after the English TEST_CASE titles. Everything
+# else (LSAN suppression, DL_PATHS, tier label, hang-stopgap TIMEOUT) is the
+# wrapper's standard injection — the previous raw catch_discover_tests call
+# duplicated all of it by hand and silently missed every later addition.
+sicnu_discover_tests(test_sample_fixtures
   TEST_PREFIX "sample_fixtures: "
-  ${_sf_dl_paths}
-  # Tier label (R6 WP-E): this call bypasses sicnu_discover_tests, so the
-  # FAST default is not injected — label explicitly.
-  PROPERTIES ${_sf_discovery_props} LABELS FAST
+  LABELS FAST
 )
 
 
@@ -23373,3 +23389,28 @@ target_include_directories(test_results_panel_preview_dnd PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)
+
+# Modal-watchdog injection sweep (#2355): every test executable that links both
+# Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever
+# registration flavor it used — several heavy shell tests (the worst offenders)
+# register with raw add_executable and never pass through sicnu_add_test. Doing
+# this as one sweep at the end of the file covers every flavor uniformly,
+# including future registrations. Targets linking Widgets only transitively are
+# out of scope: the objects need direct Catch2+Widgets symbols.
+if(TARGET sicnu_test_modal_watchdog)
+  get_property(_sicnu_modal_sweep_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(_sicnu_modal_target IN LISTS _sicnu_modal_sweep_targets)
+    get_target_property(_sicnu_modal_type ${_sicnu_modal_target} TYPE)
+    if(NOT _sicnu_modal_type STREQUAL "EXECUTABLE")
+      continue()
+    endif()
+    get_target_property(_sicnu_modal_libs ${_sicnu_modal_target} LINK_LIBRARIES)
+    if(NOT _sicnu_modal_libs)
+      continue()
+    endif()
+    if(_sicnu_modal_libs MATCHES "Qt6::Widgets" AND _sicnu_modal_libs MATCHES "Catch2")
+      target_sources(${_sicnu_modal_target} PRIVATE $<TARGET_OBJECTS:sicnu_test_modal_watchdog>)
+      add_dependencies(${_sicnu_modal_target} sicnu_test_modal_watchdog)
+    endif()
+  endforeach()
+endif()
