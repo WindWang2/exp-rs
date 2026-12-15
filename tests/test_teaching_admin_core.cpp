@@ -193,6 +193,73 @@ TEST_CASE( "labspec unknown operator and invalid param", "[teaching_admin][labsp
     REQUIRE( codes.contains( QStringLiteral( "unknown_field" ) ) );
 }
 
+TEST_CASE( "labspec rejects wrong-typed operator and step arrays",
+           "[teaching_admin][labspec]" )
+{
+    const auto baseSpec = [] {
+        return QJsonObject{
+            { QStringLiteral( "schema" ), QStringLiteral( "sicnu.labspec.v1" ) },
+            { QStringLiteral( "id" ), QStringLiteral( "demo_lab" ) },
+        };
+    };
+    const auto invalidTypeCount = []( const ValidationResult &r ) {
+        int count = 0;
+        for ( const auto &issue : r.issues )
+            if ( issue.code == QLatin1String( "invalid_type" ) )
+                ++count;
+        return count;
+    };
+    const QSet<QString> ops{ QStringLiteral( "rs:ndvi" ) };
+
+    SECTION( "operators object is not an empty array" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "operators" ), QJsonObject{} );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric operator entries are not silently ignored" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "operators" ), QJsonArray{ 1 } );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "steps object is not an empty array" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "steps" ), QJsonObject{} );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric step entries are not empty step objects" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "steps" ), QJsonArray{ 1 } );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "well-typed arrays keep existing validation behavior" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "operators" ), QJsonArray{ QStringLiteral( "rs:ndvi" ) } );
+        spec.insert( QStringLiteral( "steps" ),
+                     QJsonArray{ QJsonObject{
+                         { QStringLiteral( "operator_id" ), QStringLiteral( "rs:ndvi" ) } } } );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK( r.ok );
+        CHECK( invalidTypeCount( r ) == 0 );
+    }
+}
+
 TEST_CASE( "malformed grading rule and weight mismatch", "[teaching_admin][rubric]" )
 {
     QJsonObject badRules{
