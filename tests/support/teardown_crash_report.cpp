@@ -9,6 +9,7 @@
 #include <signal.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
 
@@ -328,12 +329,47 @@ namespace sicnu::test::crashreport
       }
       if ( child < 0 )
         return;
+      // Bounded wait (#2355): addr2line parses the whole image before it
+      // prints anything, and the images here are not small — a dev-build
+      // qgis_core with debug info is 233 MB and costs ~16 s, qgis_gui ~8 s.
+      // An unbounded waitpid turned every crash into minutes of serial
+      // symbolization, and a symbolizer that runs away turned it into a
+      // census-blocking hang that looked like a frozen test. Kill the child
+      // when it outlives its budget; the addresses above stay in the log.
+      timespec budget = {};
+      clock_gettime( CLOCK_MONOTONIC, &budget );
+      budget.tv_sec += 8;
       int status = 0;
-      while ( waitpid( child, &status, 0 ) < 0 )
+      bool resolved = false;
+      for ( ;; )
       {
-        if ( errno != EINTR )
+        const pid_t reaped = waitpid( child, &status, WNOHANG );
+        if ( reaped == child )
+        {
+          resolved = true;
+          break;
+        }
+        if ( reaped < 0 && errno != EINTR )
           return;
+        timespec now = {};
+        clock_gettime( CLOCK_MONOTONIC, &now );
+        if ( now.tv_sec > budget.tv_sec
+             || ( now.tv_sec == budget.tv_sec && now.tv_nsec >= budget.tv_nsec ) )
+        {
+          kill( child, SIGKILL );
+          while ( waitpid( child, &status, 0 ) < 0 )
+          {
+            if ( errno != EINTR )
+              break;
+          }
+          Line().text( "[test-crash]   (symbolization exceeded its time budget; the addresses above are unresolved)" ).emit();
+          return;
+        }
+        const timespec pause = { 0, 10 * 1000 * 1000 };
+        nanosleep( &pause, nullptr );
       }
+      if ( !resolved )
+        return;
       if ( WIFEXITED( status ) && WEXITSTATUS( status ) == 127 )
         Line().text( "[test-crash]   (addr2line could not run; the addresses above are unresolved)" ).emit();
     }
@@ -470,9 +506,24 @@ namespace sicnu::test::crashreport
       line.emit();
     }
 
-    // addr2line works on one image at a time.
+    // addr2line works on one image at a time. The total walk is bounded
+    // (#2355): a deep crash spans several 100-200 MB dev-build images, and at
+    // roughly 65 ms per megabyte of debug info the serial walk otherwise
+    // outlives the test time budget it was meant to diagnose.
+    timespec walkBudget = {};
+    clock_gettime( CLOCK_MONOTONIC, &walkBudget );
+    walkBudget.tv_sec += 20;
+    bool walkTruncated = false;
     for ( int first = 0; first < count; ++first )
     {
+      timespec now = {};
+      clock_gettime( CLOCK_MONOTONIC, &now );
+      if ( now.tv_sec > walkBudget.tv_sec
+           || ( now.tv_sec == walkBudget.tv_sec && now.tv_nsec >= walkBudget.tv_nsec ) )
+      {
+        walkTruncated = true;
+        break;
+      }
       const char *image = placed[first].image;
       if ( image == nullptr )
         continue;
@@ -493,6 +544,8 @@ namespace sicnu::test::crashreport
       line.emit();
       printSymbols( image, group, size );
     }
+    if ( walkTruncated )
+      Line().text( "[test-crash] (symbolization budget exhausted; remaining images unresolved)" ).emit();
   }
 
   void install()
