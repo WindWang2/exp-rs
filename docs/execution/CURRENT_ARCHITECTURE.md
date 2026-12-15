@@ -48,6 +48,11 @@ RSOperator::run(params, RSOperatorContext)
 2. **job 内流式 runner**：ChunkPipeline/ChunkGraph per-node 线程（生命周期=run() 调用）。
 3. **IO/辅助线程**：trace 后台写、worker/插件进程 stdin 读、GUI 预览池、governance 导入池、pipeline_run_coordinator 进度聚合——均不做 job 调度决策。
 
+### 4.0 #2348 裁决记录（2026-12-15）
+
+- **chunk_graph.cpp**：本属第 2 类（per-node 流式 runner，与 chunk_pipeline 同族同约）——文档早已列名但测试 allowlist 漏收，纯账目归位。
+- **http_provider.cpp 的 `std::thread fetcher`**：判为第 3 类 IO 见证线程而非调度器——单次调用域、零排队语义，存在的唯一理由是让调用线程的 Qt 事件派发器在阻塞式 curl 期间持续泵事件（进程内测试 HTTP 服务器由同一派发器服务，阻塞即饿死）。迁移进 JobEngine 语义不变但绕远，审计豁免成立。
+
 ### 4.1 R4 收口轮新增的 allowlist 条目（2026-09-26，+15 审计记录）
 
 R3 波次合并（#1325/#1326/#1331/#1332 及 STAC/光谱剖面/任务中心 watchlog）

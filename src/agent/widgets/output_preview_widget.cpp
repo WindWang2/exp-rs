@@ -10,6 +10,7 @@
 #include <QVBoxLayout>
 
 #include <QFutureWatcher>
+#include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -33,6 +34,22 @@ std::mutex &gdalMutex()
 {
     static std::mutex mutex;
     return mutex;
+}
+
+// Bounded thumbnail worker pool (#2348): the sanctioned pattern for UI-side
+// read-only scans (same shape as spectral_profile_widget's samplingPool,
+// architecture doc §4 "GUI 预览池") — never QThreadPool::globalInstance(),
+// which one multi-GB raster read can saturate at the expense of canvas
+// rendering. maxThreadCount 1 matches the gdalMutex serialization above:
+// thumbnails are rare and bounded.
+QThreadPool &thumbnailPool()
+{
+    static struct Pool
+    {
+        QThreadPool pool;
+        Pool() { pool.setMaxThreadCount( 1 ); }
+    } instance;
+    return instance.pool;
 }
 
 QString lowerSuffix( const std::string &path )
@@ -203,7 +220,7 @@ void OutputPreviewWidget::setRecord( sicnu::outputs::OutputRecord record )
                      else
                          applyThumbnail( image );
                  } );
-        watcher->setFuture( QtConcurrent::run(
+        watcher->setFuture( QtConcurrent::run( &thumbnailPool(),
             [path]() { return renderRasterThumbnail( path, kThumbnailMaxEdge ); } ) );
         return;
     }
