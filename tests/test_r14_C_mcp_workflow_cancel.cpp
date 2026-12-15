@@ -12,6 +12,7 @@
 // rpc-id bookkeeping path is exercised — calling handleRunWorkflow directly
 // would skip the registration seam this regression pins.
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QVariantMap>
@@ -275,32 +276,31 @@ TEST_CASE( "notifications/cancelled stops a run_workflow pipeline server-side (R
 
     // Drain the coordinator's terminal persist before teardown (the pipeline
     // status flips before the fold's terminal checkpoint is durable).
-    bool durableCanceled = false;
-    for ( int attempt = 0; attempt < 1200 && !durableCanceled; ++attempt )
-    {
-        const QStringList families = { QString(), QStringLiteral( "history" ) };
-        for ( const QString &family : families )
-        {
-            const QDir dir( checkpointGuard.dir.filePath( family ) );
-            for ( const QString &entry :
-                  dir.entryList( QStringList{ QStringLiteral( "checkpoint_*.json" ) }, QDir::Files ) )
+    CHECK( sicnu_test::waitUntil(
+        [&] {
+            const QStringList families = { QString(), QStringLiteral( "history" ) };
+            for ( const QString &family : families )
             {
-                QFile f( dir.filePath( entry ) );
-                if ( !f.open( QIODevice::ReadOnly ) )
-                    continue;
-                const QJsonDocument doc = QJsonDocument::fromJson( f.readAll() );
-                f.close();
-                if ( doc.object().value( QStringLiteral( "workflowId" ) ).toString()
-                         == QStringLiteral( "r14_c_cancel_probe" )
-                     && doc.object().value( QStringLiteral( "state" ) ).toString()
-                            == QStringLiteral( "Canceled" ) )
-                    durableCanceled = true;
+                const QDir dir( checkpointGuard.dir.filePath( family ) );
+                for ( const QString &entry :
+                      dir.entryList( QStringList{ QStringLiteral( "checkpoint_*.json" ) }, QDir::Files ) )
+                {
+                    QFile f( dir.filePath( entry ) );
+                    if ( !f.open( QIODevice::ReadOnly ) )
+                        continue;
+                    const QJsonDocument doc = QJsonDocument::fromJson( f.readAll() );
+                    f.close();
+                    if ( doc.object().value( QStringLiteral( "workflowId" ) ).toString()
+                             == QStringLiteral( "r14_c_cancel_probe" )
+                         && doc.object().value( QStringLiteral( "state" ) ).toString()
+                                == QStringLiteral( "Canceled" ) )
+                        return true;
+                }
             }
-        }
-        if ( !durableCanceled )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
-    CHECK( durableCanceled );
+            return false;
+        },
+        6000,
+        [] { return "durable Canceled checkpoint written for r14_c_cancel_probe"; } ) );
 
     // The cancel notification itself never answered anything (it is a
     // notification), and a later ping proves the loop is still healthy.

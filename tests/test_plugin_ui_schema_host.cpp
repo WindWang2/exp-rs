@@ -247,12 +247,7 @@ TEST_CASE( "declarative schema renders into host-owned widgets", "[uischemahost]
     REQUIRE( delegatePtr->lastEvent["eventType"].asString() == "clicked" );
 
     // The plugin's state patch lands back on the HOST-owned widget.
-    for ( int i = 0; i < 100 && lineEdit->text() != "clicked-response"; ++i )
-    {
-        QApplication::processEvents();
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    }
-    REQUIRE( lineEdit->text() == "clicked-response" );
+    REQUIRE( QTest::qWaitFor( [&]() { return lineEdit->text() == "clicked-response"; }, 5000 ) );
 
     // Release detaches and deletes; no widget survives its plugin.
     renderer.releasePluginUi( "org.test.ui" );

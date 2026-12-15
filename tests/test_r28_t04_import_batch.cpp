@@ -7,6 +7,7 @@
 // ImportBatchDialog drives the EXISTING session (check → proceed →
 // journal) read-only: this suite pins the presentation contracts.
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 
 #include <QApplication>
 #include <QDialog>
@@ -61,14 +62,11 @@ QString writeRaster( const QTemporaryDir &dir, const QString &name )
 
 void waitForPrimaryAction( sicnu::app::ImportBatchDialog &dialog )
 {
-    QElapsedTimer timeout;
-    timeout.start();
-    while ( !dialog.importButton()->isEnabled() && timeout.elapsed() < 5000 )
-    {
-        QCoreApplication::processEvents( QEventLoop::AllEvents, 5 );
-        QThread::msleep( 1 );
-    }
-    REQUIRE( dialog.importButton()->isEnabled() );
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return dialog.importButton()->isEnabled(); },
+        5000,
+        [] { return "ImportBatchDialog primary button enabled"; },
+        [] { QCoreApplication::processEvents( QEventLoop::AllEvents, 5 ); } ) );
 }
 
 void showAndCheck( sicnu::app::ImportBatchDialog &dialog )

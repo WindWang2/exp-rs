@@ -6,6 +6,7 @@
 // Every wait is a bounded spin; every fixture is generated into a
 // QTemporaryDir.
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -362,14 +363,11 @@ TEST_CASE( "Service drops canceled requests and dead receivers", "[wb8][preview]
         // case. Pending removal happens inside onComputed() BEFORE the
         // receiver-liveness gate, so reaching zero proves the delivery
         // decision was actually exercised.
-        QElapsedTimer wait;
-        wait.start();
-        while ( service.pendingRequests() != 0 && !wait.hasExpired( 5000 ) )
-        {
-            QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
-            QThread::msleep( 1 );
-        }
-        REQUIRE( service.pendingRequests() == 0 );
+        REQUIRE( sicnu_test::waitUntil(
+            [&] { return service.pendingRequests() == 0; },
+            5000,
+            [] { return "pending preview requests drained"; },
+            [] { QCoreApplication::processEvents( QEventLoop::AllEvents, 10 ); } ) );
         REQUIRE( deadCalls == 0 );
     }
 }

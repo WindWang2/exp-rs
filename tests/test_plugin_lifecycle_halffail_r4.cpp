@@ -21,6 +21,7 @@
 // missing" cannot be injected as a mid-load failure. Adding one would be new
 // functionality — outside this hardening track's iron law.
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 
 #include "exprs/plugin_discovery.h"
 #include "exprs/plugin_loader.h"
@@ -278,11 +279,10 @@ TEST_CASE( "positive control: the broken fixture loads healthy in ok mode",
     // snapshotRootEntries() is empty-by-iteration on a MISSING root, so the
     // success path must prove the root actually gets created (bounded wait
     // for the async last-good capture).
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
-    while ( fixture.snapshotRootEntries().empty()
-            && std::chrono::steady_clock::now() < deadline )
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    REQUIRE( !fixture.snapshotRootEntries().empty() );
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return !fixture.snapshotRootEntries().empty(); },
+        10000,
+        [] { return "last-good snapshot root populated"; } ) );
 }
 
 TEST_CASE( "dlopen failure leaves the registry exactly as before the attempt",

@@ -888,11 +888,9 @@ TEST_CASE( "Digitizing tools gate on geometry type and expose reasons (R16-D T07
       QStringLiteral( "wms" ) );
     QgsProject::instance()->addMapLayer( raster );
     fx.window.mapCanvas()->setCurrentLayer( raster );
-    QTest::qWait( 20 );
     QAction *node = fx.window.editingAction( QStringLiteral( "mActionVertexTool" ) );
     REQUIRE( node != nullptr );
-    CHECK_FALSE( node->isEnabled() );
-    CHECK_FALSE( reasonOf( node ).isEmpty() );
+    CHECK( QTest::qWaitFor( [&]() { return !node->isEnabled() && !reasonOf( node ).isEmpty(); }, 5000 ) );
     CHECK( node->toolTip().contains( reasonOf( node ) ) );
   }
 
@@ -1093,10 +1091,11 @@ TEST_CASE( "Editing projection tracks the canvas current layer, not the tree sel
   CHECK( snap.activeEditable );
   CHECK_FALSE( snap.activeModified );
 
-  QTest::qWait( 30 ); // let the changed() projection reach the registry
-  CHECK( fx.window.commandRegistry()
-             ->unavailabilityReason( QStringLiteral( "layer.saveEdits" ) )
-             .isEmpty() );
+  CHECK( QTest::qWaitFor( [&]() {
+    return fx.window.commandRegistry()
+        ->unavailabilityReason( QStringLiteral( "layer.saveEdits" ) )
+        .isEmpty();
+  }, 5000 ) );
 
   layer->rollBack();
   purgeProjectLayers();
@@ -1123,10 +1122,8 @@ TEST_CASE( "Task lifecycle events refresh the in-flight facts (R18-D)",
     QStringLiteral( "test:r18d_inflight" ), QVariantMap{}, /*autoLoad=*/false );
   REQUIRE( task > 0 );
   sicnu::TaskCenter::instance().markTaskRunning( task );
-  QTest::qWait( 250 ); // debounce; no canvas/selection event is touched
-
-  CHECK( fx.window.selectionContext()->snapshot().hasInFlightTask );
-  CHECK( fx.window.workbenchState()->facts().taskInFlight );
+  CHECK( QTest::qWaitFor( [&]() { return fx.window.selectionContext()->snapshot().hasInFlightTask; }, 5000 ) );
+  CHECK( QTest::qWaitFor( [&]() { return fx.window.workbenchState()->facts().taskInFlight; }, 5000 ) );
 
   sicnu::TaskCenter::instance().markTaskCompleted( task );
   CHECK( QTest::qWaitFor( [&]() { return !( fx.window.selectionContext()->snapshot().hasInFlightTask ); }, 5000 ) );
@@ -1155,11 +1152,10 @@ TEST_CASE( "Editing started outside the shell still refreshes the editing UI (R1
   // dead clicks on digitizing tools that cannot work, and a toggle action
   // that reads unchecked while a session runs.
   REQUIRE( layer->startEditing() );
-  QTest::qWait( 200 );
 
   QAction *node = fx.window.editingAction( QStringLiteral( "mActionVertexTool" ) );
   REQUIRE( node != nullptr );
-  CHECK( node->isEnabled() );
+  CHECK( QTest::qWaitFor( [&]() { return node->isEnabled(); }, 5000 ) );
   // Command registry actions carry the cmd_<id> objectName.
   QAction *toggle =
     fx.window.findChild<QAction *>( QStringLiteral( "cmd_layer.toggleEditing" ) );
@@ -1223,9 +1219,7 @@ TEST_CASE( "Layer switch during a deferred relocation does not crash (R16-D T07 
   // newLayer(null) != currentVl -> confirmSaveEdits.
   QVERIFY( QMetaObject::invokeMethod( &fx.window, "onLayerTreeClicked",
                                       Q_ARG( QModelIndex, QModelIndex() ) ) );
-  QTest::qWait( 50 );
-
-  CHECK( doomed.isNull() ); // relocated under the session end
+  CHECK( QTest::qWaitFor( [&]() { return doomed.isNull(); }, 5000 ) ); // relocated under the session end
   // The Display Layer identity survives with a fresh, non-editing layer.
   QgsVectorLayer *replacement = findAssetVectorLayer( assetId );
   REQUIRE( replacement != nullptr );

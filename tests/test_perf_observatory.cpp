@@ -20,6 +20,7 @@
 // directory; nothing writes to the repository or the user's data directories.
 #include <catch2/catch_test_macros.hpp>
 #include <QtTest/QTest>
+#include "support/bounded_wait.h"
 
 #include "data/data_asset.h"
 #include "data/data_manager.h"
@@ -727,22 +728,17 @@ TEST_CASE( "obs taskcenter DAG gates children on parents and completes in order"
         }
 
         engine.waitUntilIdleForTests();
-        bool allTerminal = false;
-        for ( int attempt = 0; attempt < 4000 && !allTerminal; ++attempt )
-        {
-            allTerminal = true;
-            for ( const long id : taskIds )
-            {
-                if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
+        REQUIRE( sicnu_test::waitUntil(
+            [&] {
+                for ( const long id : taskIds )
                 {
-                    allTerminal = false;
-                    break;
+                    if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
+                        return false;
                 }
-            }
-            if ( !allTerminal )
-                std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-        }
-        REQUIRE( allTerminal );
+                return true;
+            },
+            20000,
+            [] { return "all chained observatory tasks reached terminal status"; } ) );
 
         // Ordering evidence: each child's start must be at or after its
         // parent's end. Recorded as a count of violations (0 expected).

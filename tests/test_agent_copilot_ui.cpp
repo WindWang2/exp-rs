@@ -611,41 +611,38 @@ TEST_CASE( "AgentCopilotDockWidget clear cancels stale completion callbacks", "[
   approveOperation( dock );
 
   long taskId = -1;
-  for ( int i = 0; i < 200 && taskId < 0; ++i )
-  {
-    QCoreApplication::processEvents();
-    const auto tasks = sicnu::TaskCenter::instance().allTasks();
-    for ( const auto &info : tasks )
-    {
-      if ( info.algorithmId == QStringLiteral( "stub:sleepy_clear" ) && info.taskId > taskId )
-        taskId = info.taskId;
-    }
-    if ( taskId < 0 )
-      std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
-  REQUIRE( taskId > 0 );
+  REQUIRE( sicnu_test::waitUntil(
+      [&] {
+        const auto tasks = sicnu::TaskCenter::instance().allTasks();
+        for ( const auto &info : tasks )
+        {
+          if ( info.algorithmId == QStringLiteral( "stub:sleepy_clear" ) && info.taskId > taskId )
+            taskId = info.taskId;
+        }
+        return taskId > 0;
+      },
+      5000,
+      [] { return "stub:sleepy_clear task submitted"; },
+      [] { QCoreApplication::processEvents(); } ) );
 
   REQUIRE( QMetaObject::invokeMethod( &dock, "onClearClicked" ) );
 
   sicnu::AlgorithmTaskInfo finalInfo;
-  for ( int i = 0; i < 200; ++i )
-  {
-    finalInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
-    if ( sicnu::isTerminalStatus( finalInfo.status ) )
-      break;
-    QCoreApplication::processEvents();
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+      [&] {
+        finalInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
+        return sicnu::isTerminalStatus( finalInfo.status );
+      },
+      5000,
+      [] { return "stub:sleepy_clear task reached terminal status"; },
+      [] { QCoreApplication::processEvents(); } ) );
   CHECK( finalInfo.status == sicnu::TaskStatus::Canceled );
 
-  QElapsedTimer idleDeadline;
-  idleDeadline.start();
-  while ( dock.isRunActive() && idleDeadline.elapsed() < 5000 )
-  {
-    QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
-  REQUIRE_FALSE( dock.isRunActive() );
+  REQUIRE( sicnu_test::waitUntil(
+      [&] { return !dock.isRunActive(); },
+      5000,
+      [] { return "copilot dock idle after clear"; },
+      [] { QCoreApplication::processEvents( QEventLoop::AllEvents, 10 ); } ) );
   QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
   // The cards removed above are deleted through deleteLater(); bare
   // processEvents() iterations do not flush DeferredDelete here, so the
