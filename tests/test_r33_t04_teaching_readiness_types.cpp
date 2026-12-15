@@ -200,3 +200,48 @@ TEST_CASE( "CourseHomeViewModel clamps the percent hint in the double domain bef
         CHECK( vm.overallPercent == 0 );
     }
 }
+
+TEST_CASE( "CourseHomeViewModel rejects fractional and out-of-range integer fields",
+           "[teaching][r33t04]" )
+{
+    Json::Value progress( Json::objectValue );
+    progress["schema"] = "sicnu.curriculum.progress.summary/1";
+    progress["overall_percent"] = 0;
+    progress["completed_lab_ids"] = Json::Value( Json::arrayValue );
+
+    SECTION( "fractional index and effort fall back instead of narrowing" )
+    {
+        Json::Value manifest = labLessManifest();
+        manifest["modules"][0]["index"] = 1.5;
+        manifest["modules"][0]["estimated_effort_minutes"] = 30.5;
+        const auto vm = CourseHomeViewModel::fromDocuments( manifest, progress, availabilityOk() );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        CHECK( vm.modules[0].index == 0 );
+        CHECK( vm.modules[0].estimatedMinutes == 0 );
+    }
+
+    SECTION( "out-of-range numeric values fall back instead of clamping" )
+    {
+        Json::Value manifest = labLessManifest();
+        manifest["modules"][0]["index"] = -1e300;
+        manifest["modules"][0]["estimated_effort_minutes"] = 1e300;
+        const auto vm = CourseHomeViewModel::fromDocuments( manifest, progress, availabilityOk() );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        CHECK( vm.modules[0].index == 0 );
+        CHECK( vm.modules[0].estimatedMinutes == 0 );
+    }
+
+    SECTION( "integral numeric values remain accepted" )
+    {
+        Json::Value manifest = labLessManifest();
+        manifest["modules"][0]["index"] = 2.0;
+        manifest["modules"][0]["estimated_effort_minutes"] = 45.0;
+        const auto vm = CourseHomeViewModel::fromDocuments( manifest, progress, availabilityOk() );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        CHECK( vm.modules[0].index == 2 );
+        CHECK( vm.modules[0].estimatedMinutes == 45 );
+    }
+}
