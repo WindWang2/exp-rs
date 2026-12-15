@@ -23,8 +23,12 @@ TEST_CASE( "test environment injection fails closed before CMake 3.22 [F-O-build
   CHECK( text.contains( QStringLiteral( "if(CMAKE_VERSION VERSION_LESS 3.22)" ) ) );
   CHECK( text.contains( QStringLiteral( "message(FATAL_ERROR" ) ) );
   CHECK( text.contains( QStringLiteral( "injection uses ENVIRONMENT_MODIFICATION" ) ) );
-  CHECK( text.count( QStringLiteral( "_sicnu_require_test_env_cmake_version()" ) ) == 3 );
+  CHECK( text.count( QStringLiteral( "_sicnu_require_test_env_cmake_version()" ) ) == 2 );
   CHECK( text.contains( QStringLiteral( "function(sicnu_configure_test_harness_env)\n  _sicnu_require_test_env_cmake_version()" ) ) );
   CHECK( text.contains( QStringLiteral( "function(sicnu_set_test_env test_name)\n  _sicnu_require_test_env_cmake_version()" ) ) );
-  CHECK( text.contains( QStringLiteral( "function(sicnu_register_test_env_applier)\n  _sicnu_require_test_env_cmake_version()" ) ) );
+  // #2361: the post-hoc applier is retired (include-time stamping cannot reach
+  // PRE_TEST-discovered cases). The contract it served now binds at birth:
+  // the harness writes the mods fragment the discovery wrapper re-reads.
+  CHECK( text.contains( QStringLiteral( "SicnuTestEnvMods.cmake" ) ) );
+  CHECK( text.contains( QStringLiteral( "SICNU_TEST_ENV_MODS_AT_BIRTH" ) ) );
 }

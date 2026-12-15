@@ -36,16 +36,30 @@ TEST_CASE( "Catch discovered benchmarks carry RUN_SERIAL as test properties", "[
   CHECK( text.contains( QStringLiteral( "sicnu_discover_tests(test_workflow_resume_provenance RUN_SERIAL TRUE)" ) ) );
 }
 
-TEST_CASE( "environment and QML finalisers are the last registration step", "[buildci][w2b_32][registration]" )
+TEST_CASE( "environment stamping is structural and the target-scan finaliser stays last", "[buildci][w2b_32][registration]" )
 {
   const QString text = cmakeText();
   REQUIRE_FALSE( text.isEmpty() );
-  const int envPos = text.indexOf( QStringLiteral( "sicnu_register_test_env_applier()" ) );
+  // #2361: the ordering contract this test used to pin (the env applier had to
+  // be registered after every test) is retired with the applier itself —
+  // include-time stamping provably never reached PRE_TEST-discovered cases.
+  // The replacement is structural: mods stamp each case at birth inside the
+  // discovery wrapper, so a registration added anywhere in this file cannot
+  // escape stamping. Pin the structural pieces; the target-scan finaliser
+  // (modal watchdog injection, #2355) keeps its own last-position contract.
+  CHECK_FALSE( text.contains( QStringLiteral( "sicnu_register_test_env_applier()" ) ) );
+  CHECK( text.contains( QStringLiteral( "SICNU_TEST_ENV_MODS_FILE" ) ) );
+  // Both finaliser sweeps (QML-scan suppression + modal watchdog) must sit
+  // after the last registration or late targets escape them — the four
+  // registrations that used to land after the QML sweep are exactly how this
+  // class of bug looks (#2361 sweep-ordering family).
   const int qmlPos = text.indexOf( QStringLiteral( "get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)" ) );
-  REQUIRE( envPos >= 0 );
-  REQUIRE( qmlPos > envPos );
-  CHECK( text.indexOf( QStringLiteral( "sicnu_add_test(" ), envPos ) < 0 );
-  CHECK( text.indexOf( QStringLiteral( "sicnu_discover_tests(" ), envPos ) < 0 );
+  const int modalPos = text.indexOf( QStringLiteral( "get_property(_sicnu_modal_sweep_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)" ) );
+  REQUIRE( qmlPos >= 0 );
+  REQUIRE( modalPos > qmlPos );
+  CHECK( text.indexOf( QStringLiteral( "sicnu_add_test(" ), qmlPos ) < 0 );
+  CHECK( text.indexOf( QStringLiteral( "sicnu_discover_tests(" ), qmlPos ) < 0 );
+  CHECK( text.indexOf( QStringLiteral( "add_executable(" ), qmlPos ) < 0 );
 }
 
 TEST_CASE( "teaching registration forwards discovery arguments", "[buildci][w2b_32][registration]" )
