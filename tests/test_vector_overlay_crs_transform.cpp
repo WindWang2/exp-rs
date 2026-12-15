@@ -367,6 +367,77 @@ TEST_CASE("VectorMergeAlgorithm refuses unwritable features instead of dropping 
     CHECK(outLayer->featureCount() == 2);
 }
 
+TEST_CASE("VectorMergeAlgorithm unions input fields and promotes type conflicts",
+          "[processing][vector][merge]") {
+    std::unique_ptr<QgsVectorLayer> firstLayer(new QgsVectorLayer(
+        "Point?crs=EPSG:4326&field=shared:integer&field=a:string", "merge_fields_first", "memory"));
+    REQUIRE(firstLayer->isValid());
+    QgsFeature first(firstLayer->fields());
+    first.setAttribute("shared", 42);
+    first.setAttribute("a", "alpha");
+    first.setGeometry(QgsGeometry::fromWkt("POINT(0 0)"));
+    QgsFeatureList firstList{first};
+    REQUIRE(firstLayer->dataProvider()->addFeatures(firstList));
+
+    std::unique_ptr<QgsVectorLayer> secondLayer(new QgsVectorLayer(
+        "Point?crs=EPSG:4326&field=shared:string&field=b:integer", "merge_fields_second", "memory"));
+    REQUIRE(secondLayer->isValid());
+    QgsFeature second(secondLayer->fields());
+    second.setAttribute("shared", "beta");
+    second.setAttribute("b", 7);
+    second.setGeometry(QgsGeometry::fromWkt("POINT(1 1)"));
+    QgsFeatureList secondList{second};
+    REQUIRE(secondLayer->dataProvider()->addFeatures(secondList));
+
+    RunnableAlg<VectorMergeAlgorithm> proto;
+    std::unique_ptr<QgsProcessingAlgorithm> alg(proto.create());
+
+    QgsProcessingContext context;
+    QgsProcessingFeedback feedback;
+    QVariantMap params;
+    QVariantList mapLayers = {
+        QVariant::fromValue(static_cast<QgsMapLayer *>(firstLayer.get())),
+        QVariant::fromValue(static_cast<QgsMapLayer *>(secondLayer.get()))
+    };
+    params[QStringLiteral("INPUT_LAYERS")] = mapLayers;
+    params[QStringLiteral("OUTPUT")] = QStringLiteral("memory:");
+
+    bool ok = false;
+    QVariantMap res;
+    runProcessingAlgorithm(*alg, params, context, &feedback, res, ok);
+    REQUIRE(ok);
+    auto *outLayer = qobject_cast<QgsVectorLayer *>(context.getMapLayer(res[QStringLiteral("OUTPUT")].toString()));
+    REQUIRE(outLayer != nullptr);
+    REQUIRE(outLayer->featureCount() == 2);
+
+    CHECK(outLayer->fields().count() == 3);
+    const int sharedIdx = outLayer->fields().lookupField(QStringLiteral("shared"));
+    const int aIdx = outLayer->fields().lookupField(QStringLiteral("a"));
+    const int bIdx = outLayer->fields().lookupField(QStringLiteral("b"));
+    REQUIRE(sharedIdx >= 0);
+    REQUIRE(aIdx >= 0);
+    REQUIRE(bIdx >= 0);
+    CHECK(outLayer->fields().at(sharedIdx).type() == QMetaType::Type::QString);
+
+    bool sawFirst = false;
+    bool sawSecond = false;
+    QgsFeatureIterator it = outLayer->getFeatures();
+    QgsFeature out;
+    while (it.nextFeature(out)) {
+        if (out.attribute(sharedIdx).toString() == QStringLiteral("42")) {
+            sawFirst = true;
+            CHECK(out.attribute(aIdx).toString() == QStringLiteral("alpha"));
+            CHECK(out.attribute(bIdx).isNull());
+        } else if (out.attribute(sharedIdx).toString() == QStringLiteral("beta")) {
+            sawSecond = true;
+            CHECK(out.attribute(aIdx).isNull());
+            CHECK(out.attribute(bIdx).toInt() == 7);
+        }
+    }
+    CHECK(sawFirst);
+    CHECK(sawSecond);
+}
+
 TEST_CASE("VectorDissolveAlgorithm keeps every group and the union area (#1056)",
           "[processing][vector][dissolve]") {
     // Two adjacent squares share the edge x=1; dissolving by the group field
