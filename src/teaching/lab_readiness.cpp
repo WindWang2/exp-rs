@@ -138,16 +138,22 @@ LabReadiness LabReadiness::aggregate( const std::string &labId,
     pushItem( r.items, "inspector.missing", "inspector", "unknown",
               "检查器事实未注入", "inspector.missing", false );
     sawUnknown = true;
-  } else if ( inspectorFacts.isMember( "blocking" ) && inspectorFacts["blocking"].isBool()
-              && inspectorFacts["blocking"].asBool() ) {
+  } else if ( inspectorFacts.isMember( "blocking" ) && !inspectorFacts["blocking"].isBool() ) {
+    pushItem( r.items, "inspector.blocking_type", "inspector", "unknown",
+              "检查器阻断标记类型未知", "inspector.blocking", false );
+    sawUnknown = true;
+  } else if ( inspectorFacts.isMember( "warnings" ) && !inspectorFacts["warnings"].isArray() ) {
+    pushItem( r.items, "inspector.warnings_type", "inspector", "unknown",
+              "检查器警告列表类型未知", "inspector.warnings", false );
+    sawUnknown = true;
+  } else if ( inspectorFacts.isMember( "blocking" ) && inspectorFacts["blocking"].asBool() ) {
     pushItem( r.items, "inspector.block", "inspector", "block",
               strOf( inspectorFacts, "reason_zh" ).empty()
                 ? "检查器阻断"
                 : strOf( inspectorFacts, "reason_zh" ),
               "inspector", false );
     sawBlock = true;
-  } else if ( inspectorFacts.isMember( "warnings" ) && inspectorFacts["warnings"].isArray()
-              && !inspectorFacts["warnings"].empty() ) {
+  } else if ( inspectorFacts.isMember( "warnings" ) && !inspectorFacts["warnings"].empty() ) {
     pushItem( r.items, "inspector.warn", "inspector", "warn",
               "检查器有警告", "inspector", true );
     sawWarn = true;
@@ -156,7 +162,15 @@ LabReadiness LabReadiness::aggregate( const std::string &labId,
   }
 
   if ( scientificFlags.isObject() ) {
-    if ( boolOf( scientificFlags, "conflict", false ) ) {
+    if ( scientificFlags.isMember( "conflict" ) && !scientificFlags["conflict"].isBool() ) {
+      pushItem( r.items, "sci.conflict_type", "scientific", "unknown",
+                "科学冲突标记类型未知", "scientific.conflict", false );
+      sawUnknown = true;
+    } else if ( scientificFlags.isMember( "unknown" ) && !scientificFlags["unknown"].isBool() ) {
+      pushItem( r.items, "sci.unknown_type", "scientific", "unknown",
+                "科学未知标记类型未知", "scientific.unknown", false );
+      sawUnknown = true;
+    } else if ( boolOf( scientificFlags, "conflict", false ) ) {
       pushItem( r.items, "sci.conflict", "scientific", "block",
                 strOf( scientificFlags, "reason_zh" ).empty()
                   ? "科学合同冲突"
@@ -170,6 +184,12 @@ LabReadiness LabReadiness::aggregate( const std::string &labId,
     } else {
       pushItem( r.items, "sci.ok", "scientific", "info", "无科学冲突", "scientific", true );
     }
+  } else if ( !scientificFlags.isNull() ) {
+    // Scientific flags are optional when absent (null), but a present scalar or
+    // array is malformed evidence, not a clean pass.
+    pushItem( r.items, "sci.input_type", "scientific", "unknown",
+              "科学标记事实类型未知", "scientific.input", false );
+    sawUnknown = true;
   }
 
   if ( offlineMode ) {
