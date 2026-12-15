@@ -251,30 +251,41 @@ PackInventory inventoryPacks( const QString &packsDir, const QString &repoRoot, 
                     // Canonical口径 (git bytes), matching the pins the
                     // foundry committed — a CRLF checkout must not drift.
                     canonicalSize = canonicalFileSize( abs );
-                    sum += canonicalSize > 0 ? canonicalSize : 0;
-                    // Digest verification (strength follows the tier, as in
-                    // the pack authority): declared sha256 on a committed
-                    // fixture is a hard check, elsewhere an informative
-                    // warning. The leaf parser already pinned the declared
-                    // digest to 64 LOWERCASE hex chars, so the comparison is
-                    // exact-case.
-                    if ( !in.sha256.empty() )
+                    if ( canonicalSize < 0 )
                     {
-                        const QString declaredSha = QString::fromStdString( in.sha256 );
-                        const QString actual = canonicalFileSha256( abs );
-                        if ( actual != declaredSha )
+                        allPresent = false;
+                        e.issues.push_back(
+                          { QStringLiteral( "input_unreadable" ), at,
+                            QStringLiteral( "input file exists but cannot be read: " ) + rel,
+                            committed ? QStringLiteral( "error" ) : QStringLiteral( "warning" ) } );
+                    }
+                    else
+                    {
+                        sum += canonicalSize;
+                        // Digest verification (strength follows the tier, as in
+                        // the pack authority): declared sha256 on a committed
+                        // fixture is a hard check, elsewhere an informative
+                        // warning. The leaf parser already pinned the declared
+                        // digest to 64 LOWERCASE hex chars, so the comparison is
+                        // exact-case.
+                        if ( !in.sha256.empty() )
                         {
-                            // Strength follows the tier (leaf policy): only
-                            // a committed fixture's digest pins availability;
-                            // elsewhere the mismatch stays an informative
-                            // warning so admin and agent agree on the verdict.
-                            if ( committed )
-                                digestsOk = false;
-                            e.issues.push_back(
-                              { QStringLiteral( "digest_mismatch" ), at,
-                                QStringLiteral( "sha256 mismatch: declared %1, computed %2" )
-                                  .arg( declaredSha, actual ),
-                                committed ? QStringLiteral( "error" ) : QStringLiteral( "warning" ) } );
+                            const QString declaredSha = QString::fromStdString( in.sha256 );
+                            const QString actual = canonicalFileSha256( abs );
+                            if ( actual != declaredSha )
+                            {
+                                // Strength follows the tier (leaf policy): only
+                                // a committed fixture's digest pins availability;
+                                // elsewhere the mismatch stays an informative
+                                // warning so admin and agent agree on the verdict.
+                                if ( committed )
+                                    digestsOk = false;
+                                e.issues.push_back(
+                                  { QStringLiteral( "digest_mismatch" ), at,
+                                    QStringLiteral( "sha256 mismatch: declared %1, computed %2" )
+                                      .arg( declaredSha, actual ),
+                                    committed ? QStringLiteral( "error" ) : QStringLiteral( "warning" ) } );
+                            }
                         }
                     }
                 }
