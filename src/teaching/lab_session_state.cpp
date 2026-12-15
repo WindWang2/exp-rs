@@ -240,6 +240,7 @@ LabSessionState LabSessionState::deserialize( const std::string &bytes )
   // defends tampering on these documents) — a nesting bomb must fail closed
   // as a parse issue, never escape as an unhandled Json::RuntimeError.
   b["stackLimit"] = 256;
+  b["failIfExtra"] = true;
   std::string errs;
   std::istringstream stream( bytes );
   try

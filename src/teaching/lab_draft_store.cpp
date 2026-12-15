@@ -49,6 +49,7 @@ LabDraftStoreState loadLabDrafts( const std::string &path, std::size_t maxBytes 
     Json::Value doc;
     Json::CharReaderBuilder reader;
     reader["stackLimit"] = 64;
+    reader["failIfExtra"] = true;
     std::string errors;
     std::istringstream input( read.bytes );
     try
