@@ -148,6 +148,48 @@ TEST_CASE( "plans are inspectable, costed, and honestly empty when nothing match
   REQUIRE_THROWS_AS( planFabric( both ), GeoError );   // two sources
 }
 
+TEST_CASE( "window plans estimate remote calls from asset intersections",
+           "[io][fabric][plan][cost]" )
+{
+  auto intersecting = sceneRecord( "intersecting", "/virtual/intersecting.tif",
+                                   "2024-01-01T00:00:00Z", 1.0 );
+  auto inside = sceneRecord( "inside", "/virtual/inside.tif", "2024-01-01T00:00:00Z", 1.0 );
+  inside.minX = 8.0;
+  inside.minY = 20.0;
+  inside.maxX = 12.0;
+  inside.maxY = 28.0;
+  auto right = sceneRecord( "right", "/virtual/right.tif", "2024-01-01T00:00:00Z", 1.0 );
+  right.minX = 16.0;
+  right.maxX = 32.0;
+  auto below = sceneRecord( "below", "/virtual/below.tif", "2024-01-01T00:00:00Z", 1.0 );
+  below.maxY = 16.0;
+  auto noBbox = sceneRecord( "no-bbox", "/virtual/no-bbox.tif", "2024-01-01T00:00:00Z", 1.0 );
+  noBbox.hasBbox = false;
+
+  FabricIntent intent;
+  intent.records = { intersecting, inside, right, below, noBbox };
+  intent.sceneBudget = 8;
+  intent.grid.explicitGrid = true;
+  intent.grid.crs.valid = true;
+  intent.grid.crs.authid = "EPSG:4326";
+  intent.grid.scaleX = 1.0;
+  intent.grid.scaleY = 1.0;
+  intent.grid.minX = 0.0;
+  intent.grid.minY = 0.0;
+  intent.grid.maxX = 32.0;
+  intent.grid.maxY = 32.0;
+  intent.chunkShape = { 1, 16, 16, 1 };
+  intent.hasWindow = true;
+  intent.windowX = 0;
+  intent.windowY = 0;
+  intent.windowW = 16;
+  intent.windowH = 16;
+
+  const FabricPlan plan = planFabric( intent );
+  CHECK( plan.cost().scenes == 5 );
+  CHECK( plan.cost().estimatedRemoteCalls == 2 );
+}
+
 TEST_CASE( "top-K selection honors the quality policy over a larger match set",
            "[io][fabric][plan][selection]" )
 {
