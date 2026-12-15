@@ -99,7 +99,8 @@ QJsonObject bandRefToJson( const BandRef &bandRef )
 {
   QJsonObject json;
   json.insert( kAssetId,
-               bandRef.asset.isNull() ? QString() : bandRef.asset.toString() );
+               bandRef.asset.isNull() ? QJsonValue( QJsonValue::Null )
+                                      : QJsonValue( bandRef.asset.toString() ) );
   json.insert( kBandNumber, bandRef.bandNumber );
   return json;
 }
@@ -108,20 +109,27 @@ Result<BandRef> bandRefFromJson( const QJsonObject &json )
 {
   BandRef bandRef;
   const QJsonValue assetValue = json.value( kAssetId );
-  if ( !assetValue.isString() )
+  if ( assetValue.isNull() )
   {
-    return Result<BandRef>::failure(
-      { QStringLiteral( "recipe.invalid" ), QStringLiteral( "assetId must be a string" ) } );
+    bandRef.asset = AssetId();
   }
-  const QString assetText = assetValue.toString();
-  const std::optional<AssetId> asset = AssetId::fromString( assetText );
-  if ( !asset )
+  else
   {
-    return Result<BandRef>::failure(
-      { QStringLiteral( "recipe.invalid" ),
-        QStringLiteral( "assetId is not a valid Asset ID: %1" ).arg( assetText ) } );
+    if ( !assetValue.isString() )
+    {
+      return Result<BandRef>::failure(
+        { QStringLiteral( "recipe.invalid" ), QStringLiteral( "assetId must be a string or null" ) } );
+    }
+    const QString assetText = assetValue.toString();
+    const std::optional<AssetId> asset = AssetId::fromString( assetText );
+    if ( !asset )
+    {
+      return Result<BandRef>::failure(
+        { QStringLiteral( "recipe.invalid" ),
+          QStringLiteral( "assetId is not a valid Asset ID: %1" ).arg( assetText ) } );
+    }
+    bandRef.asset = *asset;
   }
-  bandRef.asset = *asset;
   // An absent bandNumber defaults to 1 (the struct default); an explicitly
   // present but invalid value (< 1) is rejected below.
   const QJsonValue bandNumberValue = json.value( kBandNumber );
