@@ -51,11 +51,12 @@
       "steps": [
         {"tool": "harness:instantiate_recipe",
          "input": {"recipe_id": "harness.optical_ndvi",
-                   "bindings": {"slots": {"primary": "$fixture"},
+                   "bindings": {"slots": {"primary": "$fixture", "qa": "$fixture"},
                                  "params": {"threshold": "}); DROP TABLE plans; --"}},
                    "output_dir": "$tmp"},
          "expect": {"success": true, "asserts": [
-           {"path": "plan.steps[1].params.threshold",
+           {"path": "plan.steps[3].id", "equals": "classify"},
+           {"path": "plan.steps[3].params.threshold",
             "equals": "}); DROP TABLE plans; --"}]}}
       ]
     }
