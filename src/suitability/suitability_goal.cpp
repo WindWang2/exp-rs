@@ -48,6 +48,65 @@ sicnu::data::Result<double> boundedDouble( const QJsonObject &json, const QStrin
     return sicnu::data::Result<double>::success( value.toDouble() );
 }
 
+
+/// Parses a boolean goal field without Qt's coercive toBool(default): a
+/// present wrong type is a typed failure because silently applying the
+/// default can invert the operator's intent ("true" -> false).
+sicnu::data::Result<bool> boundedBool( const QJsonObject &json, const QString &key,
+                                       bool defaultValue )
+{
+    const QJsonValue value = json.value( key );
+    if ( value.isUndefined() || value.isNull() )
+        return sicnu::data::Result<bool>::success( defaultValue );
+    if ( !value.isBool() )
+        return sicnu::data::Result<bool>::failure(
+            invalidGoal( QStringLiteral( "field '%1' must be a boolean" ).arg( key ) ) );
+    return sicnu::data::Result<bool>::success( value.toBool() );
+}
+
+/// Parses an optional string field; present wrong types fail typed.
+sicnu::data::Result<QString> boundedString( const QJsonObject &json, const QString &key )
+{
+    const QJsonValue value = json.value( key );
+    if ( value.isUndefined() || value.isNull() )
+        return sicnu::data::Result<QString>::success( QString() );
+    if ( !value.isString() )
+        return sicnu::data::Result<QString>::failure(
+            invalidGoal( QStringLiteral( "field '%1' must be a string" ).arg( key ) ) );
+    return sicnu::data::Result<QString>::success( value.toString() );
+}
+
+/// Parses an optional array field; a scalar/object must not degrade to an
+/// empty list and silently drop the operator's requirement.
+sicnu::data::Result<QJsonArray> boundedArray( const QJsonObject &json, const QString &key )
+{
+    const QJsonValue value = json.value( key );
+    if ( value.isUndefined() || value.isNull() )
+        return sicnu::data::Result<QJsonArray>::success( QJsonArray() );
+    if ( !value.isArray() )
+        return sicnu::data::Result<QJsonArray>::failure(
+            invalidGoal( QStringLiteral( "field '%1' must be an array" ).arg( key ) ) );
+    return sicnu::data::Result<QJsonArray>::success( value.toArray() );
+}
+
+/// Parses a string-list array, rejecting non-string elements instead of
+/// converting them to empty strings.
+sicnu::data::Result<QStringList> boundedStringList( const QJsonObject &json, const QString &key )
+{
+    const auto array = boundedArray( json, key );
+    if ( !array.has_value() )
+        return sicnu::data::Result<QStringList>::failure( array.diagnostics() );
+    QStringList values;
+    for ( const QJsonValue &entry : array.value() )
+    {
+        if ( !entry.isString() )
+            return sicnu::data::Result<QStringList>::failure(
+                invalidGoal( QStringLiteral( "field '%1' entries must be strings" ).arg( key ) ) );
+        values.append( entry.toString() );
+    }
+    return sicnu::data::Result<QStringList>::success( values );
+}
+
 /// Parses an integral goal field from JSON without UB: the value must be a
 /// finite double in exact-integer range. Missing fields keep their default;
 /// a wrong type (e.g. "10" as a string) is a typed failure exactly like
@@ -233,7 +292,10 @@ sicnu::data::Result<SuitabilityGoal> SuitabilityGoal::fromJson( const QJsonObjec
 
     SuitabilityGoal goal;
 
-    const QString taskFamilyText = json.value( QStringLiteral( "task_family" ) ).toString();
+    const auto taskFamilyValue = boundedString( json, QStringLiteral( "task_family" ) );
+    if ( !taskFamilyValue.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( taskFamilyValue.diagnostics() );
+    const QString taskFamilyText = taskFamilyValue.value();
     if ( !taskFamilyText.isEmpty() )
     {
         const auto taskFamily = sicnu::dataset::benchmarkTaskFamilyFromString( taskFamilyText );
@@ -245,9 +307,15 @@ sicnu::data::Result<SuitabilityGoal> SuitabilityGoal::fromJson( const QJsonObjec
         goal.taskFamily = *taskFamily;
     }
 
-    goal.profileKey = json.value( QStringLiteral( "profile_key" ) ).toString();
+    const auto profileKey = boundedString( json, QStringLiteral( "profile_key" ) );
+    if ( !profileKey.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( profileKey.diagnostics() );
+    goal.profileKey = profileKey.value();
 
-    goal.hasAoi = json.value( QStringLiteral( "has_aoi" ) ).toBool( false );
+    const auto hasAoi = boundedBool( json, QStringLiteral( "has_aoi" ), false );
+    if ( !hasAoi.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( hasAoi.diagnostics() );
+    goal.hasAoi = hasAoi.value();
     if ( goal.hasAoi )
     {
         const QJsonObject aoiJson = json.value( QStringLiteral( "aoi" ) ).toObject();
@@ -261,24 +329,38 @@ sicnu::data::Result<SuitabilityGoal> SuitabilityGoal::fromJson( const QJsonObjec
                 return sicnu::data::Result<SuitabilityGoal>::failure( coordinate.diagnostics() );
             *aoiTargets[i] = coordinate.value();
         }
-        goal.aoi.valid = aoiJson.value( QStringLiteral( "valid" ) ).toBool( false );
-        goal.aoiCrsWkt = json.value( QStringLiteral( "aoi_crs_wkt" ) ).toString();
+        const auto aoiValid = boundedBool( aoiJson, QStringLiteral( "valid" ), false );
+        if ( !aoiValid.has_value() )
+            return sicnu::data::Result<SuitabilityGoal>::failure( aoiValid.diagnostics() );
+        goal.aoi.valid = aoiValid.value();
+        const auto aoiCrsWkt = boundedString( json, QStringLiteral( "aoi_crs_wkt" ) );
+        if ( !aoiCrsWkt.has_value() )
+            return sicnu::data::Result<SuitabilityGoal>::failure( aoiCrsWkt.diagnostics() );
+        goal.aoiCrsWkt = aoiCrsWkt.value();
     }
 
-    goal.hasTimeWindow = json.value( QStringLiteral( "has_time_window" ) ).toBool( false );
+    const auto hasTimeWindow = boundedBool( json, QStringLiteral( "has_time_window" ), false );
+    if ( !hasTimeWindow.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( hasTimeWindow.diagnostics() );
+    goal.hasTimeWindow = hasTimeWindow.value();
     if ( goal.hasTimeWindow )
     {
         // Zoneless stamps read as UTC (keys say _utc); shared with the scene
         // reader so goal and scenes never disagree on the absolute window.
-        goal.windowStartUtc =
-            parseIsoUtc( json.value( QStringLiteral( "window_start_utc" ) ).toString() );
-        goal.windowEndUtc =
-            parseIsoUtc( json.value( QStringLiteral( "window_end_utc" ) ).toString() );
+        const auto windowStart = boundedString( json, QStringLiteral( "window_start_utc" ) );
+        if ( !windowStart.has_value() )
+            return sicnu::data::Result<SuitabilityGoal>::failure( windowStart.diagnostics() );
+        const auto windowEnd = boundedString( json, QStringLiteral( "window_end_utc" ) );
+        if ( !windowEnd.has_value() )
+            return sicnu::data::Result<SuitabilityGoal>::failure( windowEnd.diagnostics() );
+        goal.windowStartUtc = parseIsoUtc( windowStart.value() );
+        goal.windowEndUtc = parseIsoUtc( windowEnd.value() );
     }
 
-    const QJsonArray seasonsArray = json.value( QStringLiteral( "required_seasons" ) ).toArray();
-    for ( const QJsonValue &season : seasonsArray )
-        goal.requiredSeasons.append( season.toString() );
+    const auto seasons = boundedStringList( json, QStringLiteral( "required_seasons" ) );
+    if ( !seasons.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( seasons.diagnostics() );
+    goal.requiredSeasons = seasons.value();
 
     const auto minGsd = boundedDouble( json, QStringLiteral( "min_gsd_m" ), 0.0 );
     if ( !minGsd.has_value() )
@@ -289,9 +371,10 @@ sicnu::data::Result<SuitabilityGoal> SuitabilityGoal::fromJson( const QJsonObjec
         return sicnu::data::Result<SuitabilityGoal>::failure( maxGsd.diagnostics() );
     goal.maxGsdM = maxGsd.value();
 
-    const QJsonArray bandRolesArray = json.value( QStringLiteral( "required_band_roles" ) ).toArray();
-    for ( const QJsonValue &role : bandRolesArray )
-        goal.requiredBandRoles.append( role.toString() );
+    const auto bandRoles = boundedStringList( json, QStringLiteral( "required_band_roles" ) );
+    if ( !bandRoles.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( bandRoles.diagnostics() );
+    goal.requiredBandRoles = bandRoles.value();
 
     const auto maxCloud = boundedDouble( json, QStringLiteral( "max_cloud_cover_percent" ), -1.0 );
     if ( !maxCloud.has_value() )
@@ -302,18 +385,25 @@ sicnu::data::Result<SuitabilityGoal> SuitabilityGoal::fromJson( const QJsonObjec
         return sicnu::data::Result<SuitabilityGoal>::failure( minSamples.diagnostics() );
     goal.minSamples = minSamples.value();
 
-    const QJsonArray classesArray = json.value( QStringLiteral( "required_classes" ) ).toArray();
-    for ( const QJsonValue &className : classesArray )
-        goal.requiredClasses.append( className.toString() );
-    goal.requireLabels = json.value( QStringLiteral( "require_labels" ) ).toBool( false );
+    const auto classes = boundedStringList( json, QStringLiteral( "required_classes" ) );
+    if ( !classes.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( classes.diagnostics() );
+    goal.requiredClasses = classes.value();
+    const auto requireLabels = boundedBool( json, QStringLiteral( "require_labels" ), false );
+    if ( !requireLabels.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( requireLabels.diagnostics() );
+    goal.requireLabels = requireLabels.value();
 
-    goal.hasModel = json.value( QStringLiteral( "has_model" ) ).toBool( false );
+    const auto hasModel = boundedBool( json, QStringLiteral( "has_model" ), false );
+    if ( !hasModel.has_value() )
+        return sicnu::data::Result<SuitabilityGoal>::failure( hasModel.diagnostics() );
+    goal.hasModel = hasModel.value();
     if ( goal.hasModel )
     {
-        const QJsonArray modelRolesArray =
-            json.value( QStringLiteral( "model_required_band_roles" ) ).toArray();
-        for ( const QJsonValue &role : modelRolesArray )
-            goal.modelRequiredBandRoles.append( role.toString() );
+        const auto modelRoles = boundedStringList( json, QStringLiteral( "model_required_band_roles" ) );
+        if ( !modelRoles.has_value() )
+            return sicnu::data::Result<SuitabilityGoal>::failure( modelRoles.diagnostics() );
+        goal.modelRequiredBandRoles = modelRoles.value();
         const auto modelMinGsd =
             boundedDouble( json, QStringLiteral( "model_min_gsd_m" ), 0.0 );
         const auto modelMaxGsd =
@@ -324,7 +414,10 @@ sicnu::data::Result<SuitabilityGoal> SuitabilityGoal::fromJson( const QJsonObjec
             return sicnu::data::Result<SuitabilityGoal>::failure( modelMaxGsd.diagnostics() );
         goal.modelMinGsdM = modelMinGsd.value();
         goal.modelMaxGsdM = modelMaxGsd.value();
-        goal.modelModality = json.value( QStringLiteral( "model_modality" ) ).toString();
+        const auto modelModality = boundedString( json, QStringLiteral( "model_modality" ) );
+        if ( !modelModality.has_value() )
+            return sicnu::data::Result<SuitabilityGoal>::failure( modelModality.diagnostics() );
+        goal.modelModality = modelModality.value();
     }
 
     const auto minCoverage =
