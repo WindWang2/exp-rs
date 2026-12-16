@@ -3,8 +3,10 @@
 // Pure data: this suite never imports the SDK and runs without a prepared stage.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { CheckpointError, CHECKPOINT_SCHEMA, CHECKPOINT_PI_VERSION } from "../checkpoint.mjs";
 import { migrateCheckpoint, MigrateError } from "../checkpoint_migrate.mjs";
+import { PI_VERSION } from "../controlled-session.mjs";
 
 // The host's admission policy, mirroring conversation_checkpoint_store:
 // pinned → full restore; legacy → history-only; higher → typed refusal.
@@ -161,6 +163,16 @@ test("migration cost stays bounded for the largest admitted snapshot", () => {
   migrateCheckpoint(legacy, options());
   const milliseconds = Number(process.hrtime.bigint() - start) / 1e6;
   assert.ok(milliseconds < 5000, `Migration took ${milliseconds}ms, budget is 5000ms`);
+});
+
+test("pinned Pi version has one source of truth", () => {
+  assert.equal(CHECKPOINT_PI_VERSION, PI_VERSION);
+  const version = readFileSync(new URL("../version.mjs", import.meta.url), "utf8");
+  const checkpoint = readFileSync(new URL("../checkpoint.mjs", import.meta.url), "utf8");
+  const controlled = readFileSync(new URL("../controlled-session.mjs", import.meta.url), "utf8");
+  assert.match(version, /export const PI_VERSION = "\d+\.\d+\.\d+"/);
+  assert.doesNotMatch(checkpoint, /CHECKPOINT_PI_VERSION = "\d/);
+  assert.doesNotMatch(controlled, /export const PI_VERSION = "\d/);
 });
 // Note: a valid legacy snapshot always ends with a completed assistant turn
 // carrying display text (the legacy validator enforces completion), so the

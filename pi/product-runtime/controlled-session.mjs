@@ -5,8 +5,9 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { BlockList, isIP } from "node:net";
 import { restoreCheckpoint } from "./checkpoint.mjs";
+import { PI_VERSION } from "./version.mjs";
 
-export const PI_VERSION = "1.8.0";
+export { PI_VERSION };
 export const EXCLUDED_TOOLS = Object.freeze([
   "mcp__*", "codemode", "tool_search", "read", "bash", "powershell",
   "edit", "write", "grep", "find", "ls",
