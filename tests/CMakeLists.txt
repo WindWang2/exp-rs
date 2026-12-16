@@ -1770,6 +1770,7 @@ sicnu_discover_tests(test_mcp_resources TEST_PREFIX "test_mcp_resources::")
 add_executable(test_output_retention
   test_output_retention.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
   ${CMAKE_SOURCE_DIR}/src/data/governance/retention_records.cpp
 )
@@ -1784,6 +1785,30 @@ target_include_directories(test_output_retention PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_output_retention TEST_PREFIX "test_output_retention::")
+
+# Outputs management phase-3 (GOAL 05 三期 / WP-C): the production archive/
+# restore actions — atomic move + batch rollback, lineage protection,
+# metadata-first budget refusals, sicnu.output-archive/1 ledger round trip,
+# export-manifest-compatible cold manifest, restore traversal guard, and
+# the archived overlay (lineage + reverse index keep answering). Qt Core
+# for QTemporaryDir only; the action core stays Qt-free.
+add_executable(test_output_retention_archive
+  test_output_retention_archive.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_output_retention_archive PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_retention_archive PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_retention_archive TEST_PREFIX "test_output_retention_archive::")
 
 # Outputs management track (GOAL 05 / WP-E): the Generated Outputs
 # preferences page persists its three keys and stays configuration-only.
@@ -1833,6 +1858,31 @@ target_include_directories(test_results_panel PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_results_panel TEST_PREFIX "test_results_panel::" TIMEOUT 300)
+
+# Outputs management phase-3 (GOAL 05 三期 / WP-D): the DownloadCenterTab
+# widget contract — history recording, sicnu.download-history/1 persistence
+# round trip with the ≤ 500 rolling cap, and the open/rerun/copy-manifest
+# row actions (offscreen; the store is redirected via SICNU_DOWNLOAD_HISTORY).
+qt_add_executable(test_download_center
+  test_download_center.cpp
+)
+target_link_libraries(test_download_center PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+)
+target_include_directories(test_download_center PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_download_center PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_download_center TEST_PREFIX "test_download_center::" TIMEOUT 300)
 target_link_libraries(test_theme_selector_parity PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -10127,6 +10177,24 @@ set_tests_properties(cli_outputs_split PROPERTIES
   TIMEOUT 600
 )
 sicnu_set_test_env(cli_outputs_split)
+
+# Outputs management phase-3 (GOAL 05 三期 / WP-C): `outputs archive` /
+# `outputs restore` e2e over the REAL CLI binary against the same governed
+# fixture (containment refusal, dry-run, applied archive + cold verify +
+# archived projection, restore back to the original path).
+add_test(
+  NAME cli_outputs_archive
+  COMMAND ${_sicnu_py_cli_outputs}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_archive.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_archive PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  LABELS SLOW
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_outputs_archive)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
@@ -23454,6 +23522,41 @@ target_include_directories(test_mcp_resources_subscribe PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_resources_subscribe TEST_PREFIX "test_mcp_resources_subscribe::")
+
+# Outputs management phase-3 (GOAL 05 三期 / WP-B): subscription session-key
+# isolation — dual instances generate distinct stdio-<pid>-<seq> keys and
+# never cross-notify, one session's unsubscribe/drop leaves the other
+# intact, the 64-cap is per session. Same compile recipe as
+# test_mcp_resources_subscribe (the McpServer adapter TU compiled in).
+add_executable(test_mcp_resources_sessions test_mcp_resources_sessions.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_resources_sessions PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  Sicnu::agent_ops
+  GDAL::GDAL
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_resources_sessions PRIVATE sicnu_operators)
+endif()
+if(TARGET jsoncpp)
+  target_link_libraries(test_mcp_resources_sessions PRIVATE jsoncpp)
+endif()
+target_include_directories(test_mcp_resources_sessions PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_resources_sessions TEST_PREFIX "test_mcp_resources_sessions::")
 
 # Outputs management phase-2 (GOAL 05 二期 / WP-B): persistent reverse index
 # (sicnu.output-index/1) over OutputCatalog — O(1) execution lookup,

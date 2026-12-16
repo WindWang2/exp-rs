@@ -75,3 +75,60 @@ Unattended mode: every taken decision lives here (options considered → default
 ### D-4-3 · Sensitive path display
 
 - Dest paths are user-chosen local paths; the widget displays them verbatim (truncated in the middle for narrow columns) but never logs them to global logs; copy-manifest copies only the manifest path string. The adversarial review checks this surface (subagent #2 duty).
+
+## Phase 2 (implementation)
+
+### D-2-2 · Session-key seam shape
+
+- The key is generated per McpServer instance at construction
+  (`stdio-<pid>-<seq>`, process-wide counter → dual instances can never
+  collide — adversarial-review target), exposed read-only via
+  `resourcesSessionId()`, rebindable via `setResourcesSessionId()` (the
+  multi-session transport seam), and `dropResourcesSession()` drops the
+  CURRENT key's rows (destructor calls it). The subscribe/unsubscribe
+  branches address the current key only. The Qt-free table needed NO
+  change — it was already session-keyed; the fix was production using the
+  constant `"stdio"`.
+
+## Phase 3 (implementation)
+
+### D-3-4 · Archive core stays Qt-free (std::filesystem + jsoncpp)
+
+- `output_retention.cpp` gains the production actions in the same idiom as
+  `output_export.cpp` (std::filesystem + `platform/portable.h` + jsoncpp +
+  the export hashing helpers) — no Qt dependency added; `test_output_
+  retention_archive` links only Catch2 + Qt6::Core (QTemporaryDir) +
+  jsoncpp.
+- Budget checks are METADATA-first: >500 files or >2 GiB refuse before any
+  file is touched, so oversized batches cost zero disk effects.
+- Batch atomicity: one `rollback` lambda per action (archive: move-back +
+  best-effort removal of dirs CREATED by the batch — deepest first,
+  never anything that pre-existed; restore: move-back). The ledger is
+  loaded BEFORE any move (malformed ledger fails closed), and saved AFTER
+  the moves — a ledger save failure rolls the moves back (a moved file
+  without a ledger row would be unreachable for restore).
+- Rollback trigger for the unit test: a pre-created regular file blocking
+  the second target's parent directory makes the mid-batch
+  create_directories/rename fail deterministically (same failure class as
+  a cross-volume rename, same rollback path).
+
+### D-3-5 · Cold manifest = export-manifest vocabulary
+
+- The archive batch writes `manifest.json` (sicnu.output-manifest/1) into
+  the cold dir, so the EXISTING `outputs verify <cold-dir>` command checks
+  archived bytes unchanged — no second manifest format. Restore rewrites
+  the manifest without the restored entries (recomputing per-file sha256
+  from the remaining cold files) so verify keeps describing reality.
+
+## Phase 4 (implementation)
+
+### D-4-4 · Store path + test override
+
+- The history store is `QStandardPaths::AppLocalDataLocation +
+  download-history.json`; `SICNU_DOWNLOAD_HISTORY` overrides it so
+  offscreen tests never pollute a developer's real history (the widget
+  itself needs no services — the test constructs it directly).
+- Re-run is a REQUEST, not an implementation: the widget emits
+  `rerunRequested(assetIds, dest)`; the dock resolves ids against the live
+  stores and drives the panel's existing async export path — there is no
+  second export implementation to drift.

@@ -26,3 +26,11 @@ Verified all four phase-2 OUT_OF_SCOPE items against code (bridge drop at mcp_br
 Format: `| ID | Sev | Where | Finding | Status (open/fixed/justified) |`
 
 (pending — appended when reviews land)
+
+## Main-agent inline findings (pre-existing, recorded)
+
+| ID | Sev | Where | Finding | Status |
+| --- | --- | --- | --- | --- |
+| M-1 | P3 | pi/test/scientific_workflow_compiler_11.test.mjs | `capability-temporal.md` exceeds the knowledge-page budget (34883 bytes) — fails on PRISTINE origin/master (verified in the main checkout). Knowledge-page drift, untouched by this track. | justified (out of scope; recorded in PR_BODY out-of-scope note) |
+| M-2 | P3 | pi/test/r29_t03_status_tool.test.mjs | Two registration-list assertions stale since phase 2 (subscription tools register unconditionally but the tests pinned the pre-phase-2 list) — verified failing on pristine master. Fixed in this track (2-line expected-list update) because the file contracts this track's status-tool surface. | fixed |
+| M-3 | P2 | GCC 12 ICE on qgsvirtualpointcloudprovider.cpp (transient) | First full-build pass hit an internal compiler error (segfault) on an UNTOUCHED qgis_core TU; clean retry compiled it (02:48). No code action. | closed (transient; no repo defect) |

@@ -129,21 +129,43 @@ GOAL 05 二期 WP-A):
   JSON-RPC and wires the DataManager lifecycle signals. Tests:
   `ctest -R test_mcp_resources_subscribe`.
 
-### Pi delivery caveat (recorded)
+### Pi delivery (phase-3: real-time push, fallback poll)
 
-`pi/mcp_bridge.ts` (owned by track 03 / open PRs #2262/#2263) drops
-inbound server notifications — it has no server→client dispatch. Until the
-bridge forwards `notifications/resources/*`, the shell delivers
-subscription events as a bounded `resources/list` diff poll (2 s while ≥ 1
-subscription exists), converting each delta into a Pi session message
-(`customType: "exp-rs.outputs.updated"`, payload `{uri, kind, executionId,
-assetId}`). The poller self-stops on bridge failure and never respawns a
-dead server by itself; it re-arms on the next `exprs_subscribe_outputs`.
+`pi/mcp_bridge.ts` now FORWARDS inbound server notifications: frames with
+a `method` and no `id` route into an `onNotification` handler through a
+bounded FIFO queue (≤ 256 entries; overflow drops the OLDEST frame and
+counts it in `droppedNotifications` — a storm never wedges the read
+loop). The bridge captures the server's capabilities at initialize, so
+`pushCapable` (`resources.subscribe === true`) selects the shell's
+delivery mode per generation:
+
+- **push** — `notifications/resources/updated` payloads convert directly
+  into Pi session messages (`customType: "exp-rs.outputs.updated"`,
+  payload `{uri, kind, executionId, assetId}`); a
+  `notifications/resources/list_changed` triggers ONE `resources/list`
+  re-list + diff (the coalescing window stays server-side, 250 ms). No
+  poll timer runs. Unknown `kind` values are ignored + counted, never
+  fatal. After a crash respawn the shell re-issues every active
+  subscription on the new generation (subscriptions are per-server-process
+  state).
+- **fallback-polling** — a legacy server without the capability keeps the
+  phase-2 bounded `resources/list` diff poll (2 s while ≥ 1 subscription
+  exists, self-stopping on bridge failure); `exprs_status` reports
+  `outputs push: fallback-polling` (push mode reports
+  `outputs push: push` with the forwarding counters).
+
+Subscription session keys (phase-3 WP B): the server keys subscriptions
+under the per-connection session id (`stdio-<pid>-<seq>` per instance; a
+multi-session transport rebinds via `setResourcesSessionId()`), so dual
+instances never collide and connection teardown
+(`dropResourcesSession`) is scoped to its own session. Tests:
+`ctest -R test_mcp_resources_sessions` (isolation) and
+`node --test pi/test/r43_push_forward.test.mjs
+pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs`
+(push, fallback, backpressure).
 
 ## Out of scope (recorded)
 
-- Real-time push into Pi requires `mcp_bridge.ts` to forward inbound
-  `notifications/resources/*` — see the caveat above (track 03).
-- Multi-session/network transports for subscriptions (the table is
-  transport-ready; only the stdio session exists).
+- Multi-session/network transports for subscriptions (the session-key
+  seam exists; only the stdio session exists).
 - Export encryption (no crypto primitive in-repo; GOAL default 6).

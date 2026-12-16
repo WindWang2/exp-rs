@@ -68,19 +68,49 @@ Pre-existing / recorded:
 
 ## Phase 2 — WP B: session isolation
 
-(appended during Phase 2)
+Implementation: per-connection session key `stdio-<pid>-<seq>` (file-scope counter; constructor-generated), `resourcesSessionId()` / `setResourcesSessionId()` / `dropResourcesSession()` seams (mcp_server.{h,cpp}); subscribe/unsubscribe branches address the current key; destructor drops its own session. `tests/test_mcp_resources_sessions.cpp` + CMake target (McpServer TU compiled in, same recipe as test_mcp_resources_subscribe).
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Gate B | `ctest -R test_mcp_resources_sessions -j1` | 100% passed (dual-instance distinct keys + no cross-notify; one session's unsubscribe/drop leaves the other intact; 64-cap per session; Qt-free table facts) |
+| regression | `ctest -R test_mcp_resources_subscribe` (recompiles mcp_server.cpp) | passed (in the 10/10 theme+subscribe run) |
 
 ## Phase 3 — WP C: archive & restore
 
-(appended during Phase 3)
+Implementation: `output_retention.{h,cpp}` gains the production actions (Qt-free: std::filesystem + jsoncpp + output_export hashing) — `archiveOutputs` (metadata-first budget ≤ 500 files / ≤ 2 GiB, duplicate-target guard, lineage protection, per-file atomic rename, whole-batch rollback incl. created-dir cleanup, cold manifest in `sicnu.output-manifest/1` vocabulary → `outputs verify <cold-dir>` works, ledger `sicnu.output-archive/1` saved atomically), `restoreOutputs` (resolve-before-move, traversal guard, manifest rewrite, ledger rows removed, same rollback), `applyArchiveOverlay`, ledger load/save. CLI: `outputs archive|restore` subcommands with the ADR 0211 mapping (`archiveFailure`: budget/referenced/invalid-path → E-2, invalid-state/unknown-asset → E-6, io/ledger → E-3); `cli_commands.cpp` untouched. `outputs list` applies the ledger overlay (D-0-4).
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Gate C unit | `ctest -R test_output_retention_archive -j1` | 100% passed (move+ledger+manifest, mid-batch rollback via deterministic EISDIR trigger, referenced refusal + --force, metadata-first budget refusals, restore + manifest rewrite, traversal refusal, overlay keeps lineage/index answering, dry-run purity) |
+| Gate C e2e | `ctest -R cli_outputs_archive -j1` | 100% passed (usage ×5, containment refusal E-2, dry-run, applied archive + cold verify + archived projection, restore + projection cleared) |
+| cross-volume | manual replay with cold dir on /tmp (tmpfs) vs build tree | typed E-3 rollback, originals intact (EXDEV — exactly the GOAL default-2 contract) |
 
 ## Phase 4 — WP D: download center
 
-(appended during Phase 4)
+Implementation: `DownloadCenterWidget` (`src/agent/widgets/download_center_widget.{h,cpp}`; history rows time/dest/files/size/status, open/rerun/copy-manifest actions, `sicnu.download-history/1` persistence rolling ≤ 500 via QSaveFile, `SICNU_DOWNLOAD_HISTORY` store override for offscreen tests); results panel emits `exportRecorded` on the success/partial path (records captured per launch); dock adds the `DownloadCenterTab` tab (`tr("Downloads")`), wires `exportRecorded → recordExport` and `rerunRequested → resolve ids via AgentServices + startExportToDirectory` (no second export implementation).
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Gate D ctest | `ctest -R test_download_center -j1` | 100% passed (history fields, persistence round trip + rolling cap 500, open/rerun/copy signals incl. clipboard payload, out-of-range refusals) |
+| Gate D rg | `rg -n 'DownloadCenterTab' src/agent/agent_copilot_dock_widget.cpp` | 1 |
 
 ## Phase 5 — regression + docs + i18n
 
-(appended during Phase 5)
+| Check | Command | Result |
+| --- | --- | --- |
+| Gate 5 ctest | `ctest -R 'cli_outputs_fixture_setup\|test_output_catalog\|test_asset_output_tools\|test_mcp_resources\|test_results_panel\|cli_outputs\|test_output_retention\|test_download_center\|test_mcp_resources_sessions' -j1` | 100% passed out of 80 |
+| Gate 5 pi | `node --test pi/test/resources_subscribe_bridge.test.mjs` | exit 0 |
+| Pi full suite | `node --test $(ls pi/test/*.test.mjs \|\| grep -v scientific_workflow_compiler_11)` | 122 pass / 0 fail (the excluded file fails on pristine master — M-1) |
+| Gate 6 i18n | `python scripts/check_translation_freshness.py --repo-root .` | PASS (unfinished=0<=0, new messages=0) — required translating 264+2 pending entries incl. ~253 master-drift strings (the gate FAILS on pristine master, verified) |
+| Gate 6 tokens | `ctest -R test_theme_selector_parity -j1` | passed (10/10 run incl. test_mcp_resources_subscribe) |
+
+Build evidence: `cmake --preset linux-dev` configure exit 0 (36 s); full build GREEN via a keep-going retry loop — the host toolchain (GCC 16.2.1 snapshot + binutils 2.47) throws TRANSIENT cc1plus/ld segfaults on large TUs (~1 per 150–300 steps; every retry of a failed step succeeded; one segfault had corrupted `libqgis_core.so` mid-write → detected via readelf, deleted, relinked). All 7 real defects found by the build were in this track's code and were fixed (missing include ×2, QStringLiteral on a constant, Q_UNUSED in a Qt-free TU, scope of the session-key counter, private qEnvironmentVariableSet API, missing output_export.cpp in a test target, missing ledger overlay wiring in `outputs list`).
+
+`git status --porcelain` (phase 2-4 commit content): appended below after the commits.
+
+
+
+
 
 ## Phase 6 — cross-review
 
