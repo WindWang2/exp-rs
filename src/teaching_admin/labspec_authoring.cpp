@@ -113,7 +113,12 @@ ValidationResult validateLabSpec( const QJsonObject &spec, const QSet<QString> &
     };
 
     const QJsonValue opsVal = spec.value( QStringLiteral( "operators" ) );
-    if ( opsVal.isArray() )
+    if ( spec.contains( QStringLiteral( "operators" ) ) && !opsVal.isArray() )
+    {
+        r.addError( QStringLiteral( "invalid_type" ), QStringLiteral( "operators" ),
+                    QStringLiteral( "operators must be an array" ) );
+    }
+    else if ( opsVal.isArray() )
     {
         const QJsonArray ops = opsVal.toArray();
         for ( int i = 0; i < ops.size(); ++i )
@@ -124,12 +129,28 @@ ValidationResult validateLabSpec( const QJsonObject &spec, const QSet<QString> &
             else if ( v.isObject() )
                 checkOpId( v.toObject().value( QStringLiteral( "id" ) ).toString(),
                            QStringLiteral( "operators[%1].id" ).arg( i ) );
+            else
+                r.addError( QStringLiteral( "invalid_type" ),
+                            QStringLiteral( "operators[%1]" ).arg( i ),
+                            QStringLiteral( "operator entry must be a string or object" ) );
         }
     }
 
-    const QJsonArray steps = spec.value( QStringLiteral( "steps" ) ).toArray();
+    const QJsonValue stepsVal = spec.value( QStringLiteral( "steps" ) );
+    if ( spec.contains( QStringLiteral( "steps" ) ) && !stepsVal.isArray() )
+    {
+        r.addError( QStringLiteral( "invalid_type" ), QStringLiteral( "steps" ),
+                    QStringLiteral( "steps must be an array" ) );
+    }
+    const QJsonArray steps = stepsVal.toArray();
     for ( int i = 0; i < steps.size(); ++i )
     {
+        if ( !steps.at( i ).isObject() )
+        {
+            r.addError( QStringLiteral( "invalid_type" ), QStringLiteral( "steps[%1]" ).arg( i ),
+                        QStringLiteral( "step entry must be an object" ) );
+            continue;
+        }
         const QJsonObject step = steps.at( i ).toObject();
         const QString path = QStringLiteral( "steps[%1]" ).arg( i );
         const QString opId = step.value( QStringLiteral( "operator_id" ) ).toString(
