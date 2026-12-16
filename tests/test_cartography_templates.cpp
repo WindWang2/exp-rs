@@ -277,7 +277,7 @@ TEST_CASE( "Acceptance intent: before/after change page with transition legend",
   bool hasUncertaintyNote = false;
   for ( const auto &note : spec["source_notes"] )
     hasUncertaintyNote = hasUncertaintyNote ||
-                         note["semantic_role"].asString() == "note.uncertainty" ||
+                         note["semantic_role"].asString() == "source.uncertainty" ||
                          note["id"].asString().find( "uncertainty" ) != std::string::npos;
   CHECK( hasUncertaintyNote );
 }
