@@ -35,18 +35,34 @@ inline Json::Value substituteToken( const std::string &value, const Json::Value 
   return Json::Value( value );
 }
 
+inline Json::Value substituteValue( const Json::Value &value, const Json::Value &slotPaths,
+                                    const Json::Value &outputPaths, const Json::Value &paramBindings )
+{
+  if ( value.isString() )
+    return substituteToken( value.asString(), slotPaths, outputPaths, paramBindings );
+  if ( value.isArray() )
+  {
+    Json::Value out( Json::arrayValue );
+    for ( const Json::Value &entry : value )
+      out.append( substituteValue( entry, slotPaths, outputPaths, paramBindings ) );
+    return out;
+  }
+  if ( value.isObject() )
+  {
+    Json::Value out( Json::objectValue );
+    for ( const std::string &key : value.getMemberNames() )
+      out[key] = substituteValue( value[key], slotPaths, outputPaths, paramBindings );
+    return out;
+  }
+  return value;
+}
+
 inline Json::Value substituteParams( const Json::Value &params, const Json::Value &slotPaths,
                                      const Json::Value &outputPaths, const Json::Value &paramBindings )
 {
   Json::Value out( Json::objectValue );
   for ( const std::string &key : params.getMemberNames() )
-  {
-    const Json::Value &value = params[key];
-    if ( value.isString() )
-      out[key] = substituteToken( value.asString(), slotPaths, outputPaths, paramBindings );
-    else
-      out[key] = value;
-  }
+    out[key] = substituteValue( params[key], slotPaths, outputPaths, paramBindings );
   return out;
 }
 

@@ -150,3 +150,43 @@ TEST_CASE( "terrain alias presets keep dynamically rerouted outputs", "[agent][r
     CHECK( outputs[0]["kind"].asString() == "raster" );
   }
 }
+
+TEST_CASE( "fused flood recipe unions water masks through band math", "[agent][recipes][flood]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["sar_scene"] = "/tmp/sar.tif";
+  bindings["slots"]["optical_scene"] = "/tmp/optical.tif";
+
+  HarnessError error;
+  const Json::Value plan = catalog.instantiateRecipe( "harness.sar_optical_fused_flood", bindings, error );
+  INFO( error.summary );
+  REQUIRE_FALSE( plan.empty() );
+
+  Json::Value stack;
+  Json::Value fuse;
+  for ( const Json::Value &step : plan["steps"] )
+  {
+    if ( step["id"].asString() == "stack" )
+      stack = step;
+    if ( step["id"].asString() == "fuse" )
+      fuse = step;
+  }
+  INFO( plan["steps"].toStyledString() );
+  REQUIRE_FALSE( stack.empty() );
+  REQUIRE_FALSE( fuse.empty() );
+  CHECK( stack["operator_id"].asString() == "rs:feature_stack" );
+  CHECK( fuse["operator_id"].asString() == "rs:band_math" );
+  CHECK( fuse["params"]["expression"].asString() == "std::max(b1, b2)" );
+  CHECK( fuse["params"]["input"].asString().find( "$outputs." ) == std::string::npos );
+
+  const Json::Value features = stack["params"]["features"];
+  REQUIRE( features.isArray() );
+  REQUIRE( features.size() == 2 );
+  CHECK( features[0]["input"].asString().find( "$outputs." ) == std::string::npos );
+  CHECK( features[1]["input"].asString().find( "$outputs." ) == std::string::npos );
+}
