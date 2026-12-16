@@ -18,8 +18,8 @@
   "per_scene_product": {
     "format": "GeoTIFF",
     "dtype": "float32",
-    "bit_scaling": "反射率量化到 1/255 步长（8-bit-scaled float32）",
-    "value_range": [0.0, 1.0],
+    "bit_scaling": "反射率量化到 1/255 步长（8-bit-scaled float32），SID 正谱下限 max(x, 1/255)",
+    "value_range": [0.00392156862745098, 1.0],
     "no_data": null,
     "bands": {
       "count": 10,
@@ -50,9 +50,9 @@
   ],
   "acceptance_criteria": [
     "影像与分区码图网格完全一致",
-    "全部波段值 ∈ [0,1] 且无 NaN/Inf（SID 要求正谱）",
+    "全部波段值 ∈ [1/255,1] 且无 NaN/Inf（SID 要求正谱）",
     "纯水区（x<40）NIR 波段（≥800nm）均值 ≤ 0.01；纯植区红边斜率（700→750nm）均值 ≥ 0.15；纯土区反射率随波长单调上升（逐波段均值不降）",
-    "过渡带纯度：x=44 列的 750nm 均值介于水体与植被纯区同波段均值之间（混合存在）"
+    "过渡带纯度：x=90 列的 750nm 均值介于水体与植被纯区同波段均值之间（混合存在）"
   ],
   "consumer_chain": [
     "rs:mnf",

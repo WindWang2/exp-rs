@@ -96,16 +96,34 @@ TEST_CASE( "help key parameters match operator schemas", "[buildci][w2b_02][help
   CHECK_FALSE( terrain.contains( QStringLiteral( "scs+c" ) ) );
 }
 
-TEST_CASE( "labs carry steps and match their fixtures", "[buildci][w2b_02][labs]" )
+TEST_CASE( "labs follow the stepless contract and match their fixtures", "[buildci][w2b_02][labs]" )
 {
   const QJsonObject lab12 = loadJson( QStringLiteral( "data/labs/lab12_sar_processing.lab.json" ) );
-  CHECK( lab12.value( QStringLiteral( "steps" ) ).toArray().size() == 6 );
+  CHECK( lab12.value( QStringLiteral( "spec_version" ) ).toInt() == 2 );
+  CHECK_FALSE( lab12.contains( QStringLiteral( "steps" ) ) );
 
   const QJsonObject lab10 = loadJson( QStringLiteral( "data/labs/data-specs/lab10_hyperspectral_analysis.json" ) );
   const QJsonObject grid = lab10.value( QStringLiteral( "grid" ) ).toObject();
   CHECK( grid.value( QStringLiteral( "width" ) ).toInt() == 256 );
   CHECK( grid.value( QStringLiteral( "height" ) ).toInt() == 256 );
-  CHECK( readFile( QStringLiteral( "data/labs/data-specs/lab10_hyperspectral_analysis.json" ) ).contains( QStringLiteral( "[0,86)" ) ) );
+  const QString lab10Text = readFile( QStringLiteral( "data/labs/data-specs/lab10_hyperspectral_analysis.json" ) );
+  CHECK( lab10Text.contains( QStringLiteral( "[0,86)" ) ) );
+  CHECK( lab10Text.contains( QStringLiteral( "x=90" ) ) );
+  CHECK( lab10Text.contains( QStringLiteral( "max(x, 1/255)" ) ) );
+
+  const QString hsiGenerator = readFile( QStringLiteral( "scripts/gen_lab_fixtures.py" ) );
+  CHECK( hsiGenerator.contains( QStringLiteral( "HSI_WIDTH, HSI_HEIGHT = 256, 256" ) ) );
+  CHECK( hsiGenerator.contains( QStringLiteral( "if x < 86:" ) ) );
+  CHECK( hsiGenerator.contains( QStringLiteral( "a = (x - 86) / 8.0" ) ) );
+  CHECK( hsiGenerator.contains( QStringLiteral( "if x < 171:" ) ) );
+  CHECK( hsiGenerator.contains( QStringLiteral( "a = (x - 171) / 8.0" ) ) );
+  CHECK( hsiGenerator.contains( QStringLiteral( "quantize8_positive(v + rng.normal() * 0.004)" ) ) );
+  CHECK_FALSE( hsiGenerator.contains( QStringLiteral( "-PIXEL * 2" ) ) );
+
+  const QString hsiPack = readFile( QStringLiteral( "data/labs/packs/hyperspectral_analysis.pack.json" ) );
+  CHECK( hsiPack.contains( QStringLiteral( "256x256" ) ) );
+  CHECK( hsiPack.contains( QStringLiteral( "[1/255,1]" ) ) );
+  CHECK_FALSE( hsiPack.contains( QStringLiteral( "128x128" ) ) );
 
   const QJsonObject sarRules = loadJson( QStringLiteral( "data/labs/grading/sar_processing.rules.json" ) );
   bool sarGrid = false;
