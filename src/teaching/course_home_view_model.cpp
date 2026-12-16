@@ -19,16 +19,15 @@ int intOf( const Json::Value &v, const char *key, int fallback = 0 )
 {
   if ( !v.isObject() || !v.isMember( key ) ) return fallback;
   if ( v[key].isInt() ) return v[key].asInt();
-  // #2315 UI-18-F02: static_cast<int>(1e300) is UB. Clamp in the double
-  // domain first, same as the #1953 overall_percent fix below.
+  // Integer manifest fields have no meaningful fractional or out-of-range
+  // representation; treat those shapes as absent rather than narrowing them.
   if ( v[key].isNumeric() )
   {
     const double raw = v[key].asDouble();
-    if ( !std::isfinite( raw ) ) return fallback;
-    if ( raw <= static_cast<double>( std::numeric_limits<int>::min() ) )
-      return std::numeric_limits<int>::min();
-    if ( raw >= static_cast<double>( std::numeric_limits<int>::max() ) )
-      return std::numeric_limits<int>::max();
+    if ( !std::isfinite( raw ) || std::trunc( raw ) != raw ||
+         raw < static_cast<double>( std::numeric_limits<int>::min() ) ||
+         raw > static_cast<double>( std::numeric_limits<int>::max() ) )
+      return fallback;
     return static_cast<int>( raw );
   }
   return fallback;
