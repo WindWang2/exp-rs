@@ -380,6 +380,22 @@ TEST_CASE( "terrain and zonal capabilities describe automatic CRS handling [F-O-
   }
   CHECK( automaticReprojection );
   CHECK( failureHas( zonal, QStringLiteral( "CRS_MISMATCH" ), QStringLiteral( "缺少 CRS" ) ) );
+
+  bool invalidParameterHonest = false;
+  for ( const QJsonValue &value : arrayMember( zonal, QStringLiteral( "failure_modes" ) ) )
+  {
+    const QJsonObject failure = value.toObject();
+    if ( failure.value( QStringLiteral( "code" ) ).toString() != QStringLiteral( "INVALID_PARAMETER" ) )
+      continue;
+    const QString when = failure.value( QStringLiteral( "when" ) ).toString();
+    const QString remedy = failure.value( QStringLiteral( "remedy" ) ).toString();
+    invalidParameterHonest = when.contains( QStringLiteral( "bands" ) )
+                             && remedy.contains( QStringLiteral( "count/min/max/mean/stddev" ) )
+                             && remedy.contains( QStringLiteral( "median" ) )
+                             && !remedy.contains( QStringLiteral( "sum" ) )
+                             && !when.contains( QStringLiteral( "统计量名称" ) );
+  }
+  CHECK( invalidParameterHonest );
 }
 
 TEST_CASE( "table and json outputs are published in algorithm catalogs [F-O-data-processing-algorithm-meta-05-06/F-O-data-processing-algorithm-meta-06-01]",
