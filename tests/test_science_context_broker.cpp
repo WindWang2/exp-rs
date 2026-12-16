@@ -424,6 +424,34 @@ TEST_CASE( "tool parity scientific:context and capabilities", "[science_context]
     agent_adapter::setSharedBrokerForTest( nullptr );
 }
 
+TEST_CASE( "recipe search reports total matches and truncation truthfully", "[science_context]" )
+{
+    ScienceContextBroker broker;
+    std::vector<RecipeDocument> docs;
+    for ( int i = 0; i < 7; ++i )
+    {
+        RecipeDocument d;
+        d.recipeId = "lab.ndvi_" + std::to_string( i );
+        d.title = "NDVI " + std::to_string( i );
+        d.intent = "ndvi";
+        d.modality = "optical";
+        d.keywords = { "ndvi" };
+        d.stageCount = 2;
+        docs.push_back( d );
+    }
+    broker.recipes().setRecipes( docs );
+    agent_adapter::setSharedBrokerForTest( &broker );
+
+    Json::Value args( Json::objectValue );
+    args["intent"] = "ndvi";
+    args["limit"] = 2;
+    const Json::Value out = agent_adapter::recipeSearch( args );
+    REQUIRE( out["hits"].size() == 2 );
+    REQUIRE( out["total"].asInt() == 7 );
+    REQUIRE( out["truncated"].asBool() );
+    agent_adapter::setSharedBrokerForTest( nullptr );
+}
+
 TEST_CASE( "non-ASCII path hint redaction", "[science_context]" )
 {
     auto state = makeOptical( "cn", "surface_reflectance", { "red", "nir" } );

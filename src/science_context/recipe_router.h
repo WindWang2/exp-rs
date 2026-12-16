@@ -59,6 +59,7 @@ struct RecipeQuery
 struct RecipeRouterResult
 {
     std::vector<RecipeEntry> hits;
+    int totalMatches = 0; ///< matches before the presentation limit
     std::uint64_t registryRevision = 0;
 };
 
