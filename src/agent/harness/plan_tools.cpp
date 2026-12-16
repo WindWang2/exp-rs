@@ -1450,7 +1450,20 @@ Json::Value confirmMapOutput( const AgentPlan &plan, const Json::Value &stepsDoc
     confirmation["repair_passes"] = repairs;
     const bool passed = checked.success && checked.output.isObject() &&
                         checked.output.get( "passed", false ).asBool();
-    confirmation["verdict"] = passed ? verdictToStringWire( Verdict::Pass ) : verdictFail;
+    if ( passed && fromStep.empty() )
+    {
+      // The map QA can pass without knowing which workflow step produced the
+      // map input, but the documented provenance check was then not verified.
+      // Surface that partial evidence explicitly instead of a silent PASS.
+      confirmation["verdict"] = verdictToStringWire( Verdict::PassWithWarnings );
+      confirmation["warnings"] = Json::Value( Json::arrayValue );
+      confirmation["warnings"].append(
+        "map_output from_step unresolved; map-producing step completion was not verified" );
+    }
+    else
+    {
+      confirmation["verdict"] = passed ? verdictToStringWire( Verdict::Pass ) : verdictFail;
+    }
     if ( checked.output.isObject() && checked.output.isMember( "quality_score" ) )
       confirmation["quality_score"] = checked.output["quality_score"];
     return confirmation;
