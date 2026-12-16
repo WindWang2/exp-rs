@@ -1670,10 +1670,17 @@ bool WorkflowRunCoordinator::cancelRun( long pipelineId )
             return false;
         run = it->second;
     }
-    run->transitionTo( WorkflowRunState::Cancelling );
+    const bool enteredCancelling = run->transitionTo( WorkflowRunState::Cancelling );
     PersistRequest cancelPersist;
     {
         std::lock_guard<std::mutex> lock( m_mutex );
+        if ( enteredCancelling )
+        {
+            // Cancelling is a real observable state, not merely an internal
+            // waypoint to Canceled: observers must see the transition even
+            // when the terminal task callback arrives later.
+            queueRunStateNotificationLocked( *run, 0, 0 );
+        }
         cancelPersist = capturePersistLocked( run );
     }
     persistRun( std::move( cancelPersist ) );
