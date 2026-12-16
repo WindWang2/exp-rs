@@ -222,6 +222,35 @@ Json::Value RsTemporalIndexSeriesOperator::run( const Json::Value &params, RSOpe
     if ( bandA[s] <= 0 || bandB[s] <= 0 || ( roles.c && bandC[s] <= 0 ) )
       throw RSOperatorError( ErrorCode::InvalidInputData,
                              "cannot resolve index bands for scene " + std::to_string( s ) );
+
+    // Participating roles must not collapse onto one physical band through
+    // metadata/cross/positional fallback. NDTI on a raster with only SWIR2
+    // otherwise evaluates (x-x)/(x+x) as a constant zero success. Two
+    // explicitly pinned equal bands remain the caller's documented choice,
+    // matching rs:spectral_index; every fallback-involved collision is refused.
+    const sicnu::temporal::TemporalSceneRef &scene = prepared.collection.scenes().at( s );
+    const auto explicitRole = [&scene]( const char *role ) {
+      return scene.bandOverrides.find( QLatin1String( role ) ) != scene.bandOverrides.end();
+    };
+    const auto rejectCollapsed = [&]( const char *roleX, int bandX, bool explicitX,
+                                      const char *roleY, int bandY, bool explicitY ) {
+      if ( bandX != bandY || ( explicitX && explicitY ) )
+        return;
+      throw RSOperatorError(
+        ErrorCode::InvalidParameter,
+        std::string( "Band roles '" ) + roleX + "' and '" + roleY +
+          "' both resolved to band " + std::to_string( bandX ) + " for scene " +
+          std::to_string( s ) + "; " + index + " needs independent participating roles" );
+    };
+    rejectCollapsed( roles.a, bandA[s], explicitRole( roles.a ),
+                     roles.b, bandB[s], explicitRole( roles.b ) );
+    if ( roles.c )
+    {
+      rejectCollapsed( roles.a, bandA[s], explicitRole( roles.a ),
+                       roles.c, bandC[s], explicitRole( roles.c ) );
+      rejectCollapsed( roles.b, bandB[s], explicitRole( roles.b ),
+                       roles.c, bandC[s], explicitRole( roles.c ) );
+    }
     anyFallback = anyFallback || fa || fb || fc;
   }
   if ( anyFallback )
