@@ -10093,6 +10093,7 @@ add_test(
           $<TARGET_FILE:sicnu_geo_rs_cli>
 )
 set_tests_properties(cli_data_doctor PROPERTIES
+  LABELS SLOW
   TIMEOUT 600
 )
 sicnu_set_test_env(cli_data_doctor)
@@ -10108,6 +10109,7 @@ add_test(
 )
 set_tests_properties(cli_outputs_split PROPERTIES
   FIXTURES_REQUIRED cli_outputs_fixture
+  LABELS SLOW
   TIMEOUT 600
 )
 sicnu_set_test_env(cli_outputs_split)
