@@ -165,6 +165,7 @@ void FusionQualityAccumulator::addWindow( const float *x, const float *y, int w,
     if ( !x || !y || w <= 0 || h <= 0 )
         return;
     const size_t n = static_cast<size_t>( w ) * h;
+    int64_t validPairs = 0;
     for ( size_t i = 0; i < n; ++i )
     {
         const double xv = x[i];
@@ -179,8 +180,11 @@ void FusionQualityAccumulator::addWindow( const float *x, const float *y, int w,
             band_.mse += ( xv - yv ) * ( xv - yv );
             band_.maxY = std::max( band_.maxY, std::abs( yv ) );
             ++band_.n;
+            ++validPairs;
         }
     }
+    if ( validPairs == 0 )
+        return;
     // Q over non-overlapping 8×8 blocks of this window. The window-local
     // dynamic range drives the C1/C2 stabilizers (identical to the in-memory
     // path when the whole image is fed as one window).
