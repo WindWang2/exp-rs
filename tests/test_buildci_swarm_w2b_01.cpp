@@ -257,3 +257,54 @@ TEST_CASE( "detection recipe verification matches its vector artifact", "[buildc
   const QJsonObject params = detect.value( QStringLiteral( "params" ) ).toObject();
   CHECK_FALSE( params.contains( QStringLiteral( "verification" ) ) );
 }
+
+TEST_CASE( "solution input contracts mirror their recipe slots", "[buildci][w2b_01][solutions]" )
+{
+  const QDir recipeDir( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "data/agent/recipes" ) ) );
+  QHash<QString, QJsonObject> recipes;
+  for ( const QString &fileName : recipeDir.entryList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name ) )
+  {
+    const QJsonObject recipe = loadJson( QStringLiteral( "data/agent/recipes/%1" ).arg( fileName ) );
+    const QString id = recipe.value( QStringLiteral( "recipe_id" ) ).toString();
+    if ( id.isEmpty() )
+      continue;
+    recipes.insert( id, recipe );
+    for ( const QJsonValue &alias : recipe.value( QStringLiteral( "aliases" ) ).toArray() )
+      recipes.insert( alias.toString(), recipe );
+  }
+
+  const QDir solutionDir( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "data/agent/solutions" ) ) );
+  const QStringList files = solutionDir.entryList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE_FALSE( files.isEmpty() );
+  for ( const QString &fileName : files )
+  {
+    const QJsonObject solution = loadJson( QStringLiteral( "data/agent/solutions/%1" ).arg( fileName ) );
+    const QString recipeId = solution.value( QStringLiteral( "analysis_recipe" ) ).toString();
+    INFO( fileName.toStdString() );
+    REQUIRE( recipes.contains( recipeId ) );
+    const QJsonObject recipe = recipes.value( recipeId );
+
+    QHash<QString, QJsonObject> slotByName;
+    for ( const QJsonValue &value : recipe.value( QStringLiteral( "slots" ) ).toArray() )
+    {
+      const QJsonObject slot = value.toObject();
+      slotByName.insert( slot.value( QStringLiteral( "name" ) ).toString(), slot );
+    }
+    QSet<QString> contractNames;
+    for ( const QJsonValue &value : solution.value( QStringLiteral( "input_contracts" ) ).toArray() )
+    {
+      const QJsonObject contract = value.toObject();
+      const QString name = contract.value( QStringLiteral( "name" ) ).toString();
+      contractNames.insert( name );
+      INFO( name.toStdString() );
+      REQUIRE( slotByName.contains( name ) );
+      CHECK( contract.value( QStringLiteral( "required" ) ).toBool() ==
+             slotByName.value( name ).value( QStringLiteral( "required" ) ).toBool( true ) );
+    }
+    for ( auto it = slotByName.constBegin(); it != slotByName.constEnd(); ++it )
+    {
+      INFO( it.key().toStdString() );
+      CHECK( contractNames.contains( it.key() ) );
+    }
+  }
+}

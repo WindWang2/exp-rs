@@ -39,6 +39,12 @@
    "kind": "raster",
    "required": false,
    "description": "Optional DEM for radiometric terrain flattening."
+  },
+  {
+   "name": "aoi",
+   "kind": "vector",
+   "required": false,
+   "description": "Optional AOI/coverage layer context (atlas series)."
   }
  ],
  "analysis_recipe": "harness.sar_flood",
