@@ -10,7 +10,7 @@
 - 队列统计原始输出：见 BASELINE §5.3（近 7 天 500 条全部 queued；completed 样本 Pi 42/42 failure、Python 18/18 success、p50 564–933min）
 - `python3 -c "import yaml"` → PyYAML 6.0.5 可用（gate 2 可执行）
 - pwsh：系统缺失；用户态 7.7.1 `/tmp/pwsh-install/pwsh/pwsh` 实测 `pwsh-ok 7.7.1`
-- configure：`cmake --preset linux-dev` 进行中，退出码待补
+- configure：`cmake --preset linux-dev` 复跑（幂等缓存命中）→ **exit 0**（/tmp/reconf.log 尾部 "Generating done"）；初次 configure 于会话前段完成（构建依赖它的存在性为证）
 
 ## OUT_OF_SCOPE
 
