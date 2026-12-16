@@ -348,6 +348,42 @@ TEST_CASE( "census scanner recovers a synthetic registration tree",
     fs::remove_all( root );
 }
 
+TEST_CASE( "unknown scanned runtime literal never masquerades as bit exact",
+           "[census11][scanner]" )
+{
+    const fs::path root = fs::temp_directory_path() / "sicnu-census-unknown-runtime-test";
+    fs::remove_all( root );
+    fs::create_directories( root / "src" / "demo" );
+    {
+        std::ofstream h( root / "src" / "demo" / "unknown_ops.h", std::ios::binary );
+        h << "#pragma once\n"
+          << "#include \"operators/framework/rs_operator.h\"\n"
+          << "class DemoUnknown final : public sicnu::operators::RSOperator {\n"
+          << "public:\n"
+          << "    std::string name() const override { return \"io:demo_unknown\"; }\n"
+          << "    sicnu::operators::RSOperatorDeterminism determinism() const override\n"
+          << "    { return sicnu::operators::RSOperatorDeterminism::Sometimes; }\n"
+          << "};\n";
+    }
+    {
+        std::ofstream c( root / "src" / "demo" / "unknown_ops_init.cpp", std::ios::binary );
+        c << "#include \"unknown_ops.h\"\n"
+          << "#include \"operators/framework/rs_operator_registry.h\"\n"
+          << "REGISTER_RS_OPERATOR( DemoUnknown, \"io:demo_unknown\" )\n";
+    }
+
+    const auto census = buildDeterminismCensus( root.string() );
+    REQUIRE( census.entries.size() == 1 );
+    const auto &entry = census.entries.front();
+    REQUIRE( entry.operatorId == "io:demo_unknown" );
+    REQUIRE( entry.source.runtimeOverride );
+    REQUIRE( entry.source.runtimeLiteral == "Sometimes" );
+    CHECK( entry.runtimeGrade.empty() );
+    CHECK( entry.source.note.find( "unknown runtime determinism literal" )
+           != std::string::npos );
+    fs::remove_all( root );
+}
+
 TEST_CASE( "committed census snapshot byte-matches a fresh generation",
            "[census11][snapshot]" )
 {

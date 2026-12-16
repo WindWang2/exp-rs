@@ -61,7 +61,8 @@ struct DeterminismCensusEntry
     std::string prefix;             /// "rs:", "gdal:", "io:", "otb:", "opencv:", "cartography:"
     std::string schemaGrade;        /// literal recovered from the class source ("" = none)
     std::string runtimeGrade;       /// "bit_exact"/"tolerance" from scanned determinism()
-                                    /// literal, or the framework default when not overridden
+                                    /// literal, "" when the literal is outside the closed
+                                    /// vocabulary, or the framework default when not overridden
     std::string sidecarGrade;       /// capability.determinism.grade ("" = no sidecar/field)
     std::string sidecarStochastic;  /// "true"/"false" ("" = absent)
     bool hasScientificContract = false;

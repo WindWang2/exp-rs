@@ -720,6 +720,7 @@ std::map<std::string, ContractExemption> loadContractExemptions(
         if ( !out.emplace( e.operatorId, e ).second )
         {
             error = "contract_exemptions.json: duplicate operatorId " + e.operatorId;
+            out.clear(); // a rejected file contributes no partial exemption set
             return out;
         }
     }
@@ -759,7 +760,22 @@ DeterminismCensus buildDeterminismCensus( const std::string &sourceRoot )
         // Runtime grade: the scanned literal, or the framework default
         // (RSOperator::determinism() == BitExact, rs_operator.h L170).
         if ( info.runtimeOverride )
-            e.runtimeGrade = info.runtimeLiteral == "Tolerance" ? "tolerance" : "bit_exact";
+        {
+            if ( info.runtimeLiteral == "Tolerance" )
+                e.runtimeGrade = "tolerance";
+            else if ( info.runtimeLiteral == "BitExact" )
+                e.runtimeGrade = "bit_exact";
+            else
+            {
+                // A scanned literal outside the closed runtime vocabulary is
+                // unknown evidence, never bit-exact proof.
+                e.runtimeGrade.clear();
+                if ( !e.source.note.empty() )
+                    e.source.note += " ";
+                e.source.note += "unknown runtime determinism literal '" +
+                                 info.runtimeLiteral + "'";
+            }
+        }
         else
             e.runtimeGrade = "bit_exact"; // framework default
 
