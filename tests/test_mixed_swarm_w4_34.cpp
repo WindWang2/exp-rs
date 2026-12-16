@@ -84,13 +84,14 @@ TEST_CASE( "grader sequencing distinguishes proven inversion and student feedbac
     } );
 }
 
-TEST_CASE( "expression stubs report unavailable validation honestly [w4-34]",
+TEST_CASE( "expression line edits validate for real while builder stubs stay conservative [w4-34]",
            "[mixed][w4_34][gui]" )
 {
     const std::string cpp = readRepoText( "src/gui/antigravity_codeeditor_stubs.cpp" );
     requireAll( cpp, {
-        "Expression validation is unavailable in this trimmed build",
-        "isExpressionValid( const QString & ) { return false; }",
+        "QgsExpression expression( expressionStr );",
+        "expression.prepare( &context );",
+        "return !expression.hasParserError();",
         "isExpressionValid() { return false; }",
         "parserError() const { return true; }",
     } );

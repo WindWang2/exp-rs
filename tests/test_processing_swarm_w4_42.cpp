@@ -113,6 +113,8 @@ TEST_CASE( "W4-42 linalg histogram and calibration edge cases fail closed", "[w4
   requireSourceContract( "src/processing/algorithms/primitives/dense_linalg.cpp",
     { "m.size() != static_cast<size_t>( n ) * n" } );
   requireSourceContract( "src/processing/algorithms/primitives/raster_histogram.cpp",
+    { "nearestRankPosition" } );
+  requireSourceContract( "src/processing/algorithms/primitives/percentile.h",
     { "nearestRankPosition", "8.0 * std::numeric_limits<double>::epsilon()" } );
   requireSourceContract( "src/processing/algorithms/radiometric_calibration.cpp",
     { "gOk && bOk", "rmOk && raOk", "std::log1p", "!std::isfinite( k1 )" } );
