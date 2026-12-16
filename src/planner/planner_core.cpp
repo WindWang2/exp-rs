@@ -369,12 +369,15 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
     std::set<std::string> crsSet;
     std::set<double> resolutionSet;
     std::vector<std::string> unknownCrsRefs;
+    std::vector<std::string> unknownResolutionRefs;
     std::size_t consumableCount = 0;
     for ( const auto &view : assets )
     {
         if ( !view.consumable )
             continue;
         ++consumableCount;
+        if ( view.facts->resolutionM < 0 )
+            unknownResolutionRefs.push_back( view.facts->ref );
         if ( view.facts->crs.empty() )
         {
             // "" = unknown (planning_context.h). An unknown CRS must not
@@ -403,6 +406,22 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
                 + refsJoined + "): grid alignment with the other consumable assets cannot be "
                   "verified, so the planner cannot claim a shared grid",
             "declare the CRS for these assets or pre-align them before planning" } );
+        plan.verdict = "feasible_with_gaps";
+    }
+    if ( consumableCount > 1 && !unknownResolutionRefs.empty() )
+    {
+        std::string refsJoined;
+        for ( std::size_t i = 0; i < unknownResolutionRefs.size() && i < 4; ++i )
+            refsJoined += ( i ? ", " : "" ) + unknownResolutionRefs[i];
+        if ( unknownResolutionRefs.size() > 4 )
+            refsJoined += ", …";
+        questions.push_back( PlanOpenQuestion{
+            "", "insufficient_data", true,
+            std::to_string( unknownResolutionRefs.size() ) +
+                " consumable asset(s) declare no usable resolution ("
+                + refsJoined + "): grid alignment with the other consumable assets cannot be "
+                  "verified, so the planner cannot claim a shared grid",
+            "declare the ground resolution for these assets or pre-align them before planning" } );
         plan.verdict = "feasible_with_gaps";
     }
     std::string alignmentStepId;

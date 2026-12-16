@@ -235,6 +235,30 @@ TEST_CASE( "grid mismatch inserts the alignment stage", "[scientific_planner][co
           == "import:rs:mosaic->preprocess:rs:align->analyze:rs:mndwi->publish:io:translate" );
 }
 
+TEST_CASE( "unknown consumable resolution raises a typed grid-verification question",
+           "[scientific_planner][core]" )
+{
+    ScientificGoal goal = changeGoal();
+    goal.acceptanceCriteria.clear();
+    PlanningContext context = twoAssetContext();
+    context.assets[0].resolutionM = -1.0;
+    FakeProvider provider = fullChangeProvider();
+
+    const PlanningResult result = planScientificWork( goal, context, PlannerProviders{ &provider } );
+    REQUIRE( result.candidates.size() == 1 );
+    const ScientificPlan &plan = *result.primary();
+    CHECK( plan.verdict == "feasible_with_gaps" );
+    bool found = false;
+    for ( const auto &question : plan.openQuestions )
+    {
+        if ( question.kind == "insufficient_data" && question.blocking
+             && question.detail.find( "asset-a" ) != std::string::npos
+             && question.detail.find( "resolution" ) != std::string::npos )
+            found = true;
+    }
+    CHECK( found );
+}
+
 TEST_CASE( "non-ready assets become blocking typed questions", "[scientific_planner][core]" )
 {
     ScientificGoal goal = changeGoal();
