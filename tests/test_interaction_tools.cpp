@@ -146,6 +146,9 @@ TEST_CASE( "InteractionToolRegistry discovery and schema export", "[agent][inter
     customTool.category = "custom";
     customTool.description = "Test custom tool";
     customTool.inputSchema = Json::Value( Json::objectValue );
+    customTool.inputSchema["type"] = "object";
+    customTool.inputSchema["properties"]["token"]["type"] = "string";
+    customTool.inputSchema["required"].append( "token" );
     customTool.handler = []( const Json::Value & ) {
       Json::Value res( Json::objectValue );
       res["status"] = "success";
@@ -156,7 +159,13 @@ TEST_CASE( "InteractionToolRegistry discovery and schema export", "[agent][inter
     registry.registerTool( customTool );
     REQUIRE( registry.hasTool( "custom:ping" ) );
 
-    const Json::Value execRes = registry.execute( "custom:ping", Json::Value() );
+    const Json::Value missingRes = registry.execute( "custom:ping", Json::Value( Json::objectValue ) );
+    REQUIRE( missingRes["status"].asString() == "error" );
+    REQUIRE( missingRes["errorMessage"].asString().find( "Missing required parameter: token" ) != std::string::npos );
+
+    Json::Value validParams( Json::objectValue );
+    validParams["token"] = "ok";
+    const Json::Value execRes = registry.execute( "custom:ping", validParams );
     REQUIRE( execRes["status"].asString() == "success" );
     REQUIRE( execRes["pong"].asBool() == true );
 
