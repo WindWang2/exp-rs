@@ -398,6 +398,28 @@ TEST_CASE( "terrain and zonal capabilities describe automatic CRS handling [F-O-
   CHECK( invalidParameterHonest );
 }
 
+TEST_CASE( "segment stats capability reports only implemented statistics", "[buildci][w6b_02][data]" )
+{
+  const QJsonObject segmentStats = capability( QStringLiteral( "rs-segment-stats" ) );
+  const QString summary = segmentStats.value( QStringLiteral( "summary" ) ).toString();
+  CHECK( summary.contains( QStringLiteral( "面积" ) ) );
+  CHECK( summary.contains( QStringLiteral( "均值" ) ) );
+  CHECK_FALSE( summary.contains( QStringLiteral( "方差" ) ) );
+  CHECK_FALSE( summary.contains( QStringLiteral( "占比" ) ) );
+
+  const QString limitations = stringList( arrayMember( segmentStats, QStringLiteral( "limitations" ) ) ).join( QLatin1Char( ' ' ) );
+  CHECK( limitations.contains( QStringLiteral( "area_pixels" ) ) );
+  CHECK( limitations.contains( QStringLiteral( "mean_b" ) ) );
+  CHECK_FALSE( limitations.contains( QStringLiteral( "方差" ) ) );
+  CHECK_FALSE( limitations.contains( QStringLiteral( "占比" ) ) );
+
+  const QJsonObject teaching = segmentStats.value( QStringLiteral( "teaching_use" ) ).toObject();
+  CHECK_FALSE( teaching.value( QStringLiteral( "exercise" ) ).toString().contains( QStringLiteral( "方差" ) ) );
+  const QString scenes = stringList( segmentStats.value( QStringLiteral( "applicability" ) ).toObject()
+                                       .value( QStringLiteral( "scenes" ) ).toArray() ).join( QLatin1Char( ' ' ) );
+  CHECK_FALSE( scenes.contains( QStringLiteral( "异质性诊断" ) ) );
+}
+
 TEST_CASE( "table and json outputs are published in algorithm catalogs [F-O-data-processing-algorithm-meta-05-06/F-O-data-processing-algorithm-meta-06-01]",
            "[buildci][w6b_02][data]" )
 {
