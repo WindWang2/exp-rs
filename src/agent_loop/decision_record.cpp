@@ -102,8 +102,12 @@ std::optional< DecisionRecord > DecisionRecord::fromJson( const Json::Value &doc
         if ( record.inputs.isMember( field ) && !record.inputs[ field ].isString() )
             return fail( std::string( "decision record: inputs." ) + field + " must be a string" );
 
-    if ( !doc.isMember( "selected" ) || !doc[ "selected" ].isObject() || doc[ "selected" ].empty() )
-        return fail( "decision record: selected must be a non-empty object" );
+    // The selected object is required, but its inner fields are versioned
+    // optional evidence. Older compatible records may carry an empty object;
+    // rejecting that shape breaks journal compatibility without making any
+    // present-day decision safer.
+    if ( !doc.isMember( "selected" ) || !doc[ "selected" ].isObject() )
+        return fail( "decision record: selected must be an object" );
     record.selected = doc[ "selected" ];
     for ( const char *field : { "action", "plan_id" } )
         if ( record.selected.isMember( field ) && !record.selected[ field ].isString() )
