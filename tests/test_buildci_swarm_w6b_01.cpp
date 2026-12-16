@@ -586,6 +586,35 @@ TEST_CASE( "w6b01 template descriptions do not promise absent furniture", "[w6b0
   CHECK( report.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "landscape" ) ) );
 }
 
+TEST_CASE( "w6b01 recommended components do not duplicate explicit slot components", "[w6b01][templates][recommendations]" )
+{
+  const QDir dir( repoPath( "data/cartography/templates" ) );
+  const QFileInfoList files = dir.entryInfoList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( !files.isEmpty() );
+  for ( const QFileInfo &file : files )
+  {
+    const QString relative = QStringLiteral( "data/cartography/templates/" ) + file.fileName();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject tmpl = objectAt( readJson( relativeUtf8.constData() ) );
+    REQUIRE( !tmpl.isEmpty() );
+    QSet<QString> slotComponents;
+    for ( const QJsonValue &value : arrayValue( tmpl, QStringLiteral( "slots" ) ) )
+    {
+      const QString component = value.toObject().value( QStringLiteral( "component" ) ).toString();
+      if ( !component.isEmpty() )
+        slotComponents.insert( component );
+    }
+    for ( const QJsonValue &value : arrayValue( tmpl, QStringLiteral( "recommended_components" ) ) )
+    {
+      const QString id = value.isString()
+                           ? value.toString()
+                           : value.toObject().value( QStringLiteral( "id" ) ).toString();
+      INFO( file.fileName().toStdString() + " recommends " + id.toStdString() );
+      CHECK( !slotComponents.contains( id ) );
+    }
+  }
+}
+
 TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01][index]" )
 {
   const QJsonObject index = objectAt( readJson( "data/cartography/index.json" ) );

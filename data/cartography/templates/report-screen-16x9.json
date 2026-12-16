@@ -76,7 +76,6 @@
   }
  ],
  "recommended_components": [
-  "north-arrow/minimal",
-  "chart/metric-card"
+  "north-arrow/minimal"
  ]
 }
