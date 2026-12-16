@@ -649,6 +649,32 @@ TEST_CASE( "temporal_index_series EVI probe ignores undeclared negative fills (#
     REQUIRE( std::isnan( seriesBand[3] ) );
 }
 
+TEST_CASE( "temporal_index_series refuses participating roles collapsed onto one band",
+           "[temporal][operators][index]" )
+{
+    ensureApp();
+    Fixture fx;
+    // Band 2 is declared SWIR2 and no SWIR1 exists. The resolver's
+    // swir1→swir2 cross-fallback makes both NDTI operands the same band;
+    // running would produce a constant zero index while reporting success.
+    TestScene s = makeTestScene( fx.filePath( "ndti_collapsed.tif" ),
+                                 QStringLiteral( "2025-04-01" ), { 0.2f, 0.2f } );
+    s.width = 2;
+    s.height = 1;
+    s.extraBands = { { 0.4f, 0.4f } };
+    s.extraRoles = { QByteArrayLiteral( "swir2" ) };
+    REQUIRE( writeTestScene( s ) );
+
+    Json::Value params( Json::objectValue );
+    Json::Value scenes( Json::arrayValue );
+    scenes.append( fx.filePath( "ndti_collapsed.tif" ).toStdString() );
+    params["scenes"] = scenes;
+    params["index"] = "NDTI";
+    params["output"] = fx.filePath( QStringLiteral( "ndti_collapsed_out.tif" ) ).toStdString();
+    REQUIRE_THROWS_AS( runOp( "rs:temporal_index_series", params ), RSOperatorError );
+    CHECK( !QFile::exists( fx.filePath( QStringLiteral( "ndti_collapsed_out.tif" ) ) ) );
+}
+
 TEST_CASE( "temporal_index_series keeps acquisition metadata per band", "[temporal][operators][index]" )
 {
     ensureApp();
