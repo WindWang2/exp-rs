@@ -176,6 +176,15 @@ TEST_CASE( "phenology profile is selectable only with the temporal prediction fa
     REQUIRE( !refused.has_value() );
     REQUIRE( refused.diagnostics().first().code == QStringLiteral( "suitability.profile_unknown" ) );
 
+    // Every built-in profile is family-scoped, not only phenology: a valid
+    // segmentation key must not silently redefine a classification goal.
+    SuitabilityGoal wrongFamily;
+    wrongFamily.taskFamily = BenchmarkTaskFamily::Classification;
+    wrongFamily.profileKey = QStringLiteral( "segmentation" );
+    const auto mismatched = resolveRequirements( wrongFamily );
+    REQUIRE( !mismatched.has_value() );
+    REQUIRE( mismatched.diagnostics().first().code == QStringLiteral( "suitability.profile_unknown" ) );
+
     // An unknown key fails typed under every family (regression lock).
     SuitabilityGoal unknown;
     unknown.profileKey = QStringLiteral( "nope" );
