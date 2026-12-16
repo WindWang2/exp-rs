@@ -231,7 +231,28 @@ TEST_CASE( "settings tree data rejects the one-past-end column [R1-gui-P3-360]",
   contains( source( "src/gui/settings/qgssettingstreemodel.cpp" ), "index.column() >= columnCount( index )" );
 }
 
-TEST_CASE( "STAC details link opening uses a unique connection [R1-gui-P3-361]", "[gui][w5-23][stac]" )
+TEST_CASE( "STAC details dialog receives authcfg before content [UI-20-F04]", "[gui][w5-23][stac]" )
 {
-  contains( source( "src/gui/stac/qgsstacobjectdetailsdialog.cpp" ), "Qt::UniqueConnection" );
+  const std::string cpp = source( "src/gui/stac/qgsstacdataitemguiprovider.cpp" );
+  const size_t authPos = cpp.find( "d.setAuthcfg( authcfg );" );
+  const size_t contentPos = cpp.find( "d.setContentFromStacObject" );
+  REQUIRE( authPos != std::string::npos );
+  REQUIRE( contentPos != std::string::npos );
+  // thumbnailHtmlContent reads mAuthcfg while building the <img> URI —
+  // credentials attached after setContent* never reach authenticated thumbnails.
+  CHECK( authPos < contentPos );
+}
+
+TEST_CASE( "STAC details link opening is connected once in the constructor [R1-gui-P3-361]", "[gui][w5-23][stac]" )
+{
+  // The connect moved into the constructor (exactly-once per instance); the
+  // contract is that setContent* never re-connects the link handler.
+  const std::string cpp = source( "src/gui/stac/qgsstacobjectdetailsdialog.cpp" );
+  contains( cpp, "QgsStacObjectDetailsDialog::QgsStacObjectDetailsDialog( QWidget *parent )" );
+  const size_t ctorEnd = cpp.find( "\n}\n", cpp.find( "QgsStacObjectDetailsDialog::QgsStacObjectDetailsDialog" ) );
+  const size_t connectPos = cpp.find( "&QgsWebView::linkClicked" );
+  REQUIRE( connectPos != std::string::npos );
+  REQUIRE( ctorEnd != std::string::npos );
+  CHECK( connectPos < ctorEnd );
+  CHECK( cpp.find( "&QgsWebView::linkClicked", connectPos + 1 ) == std::string::npos );
 }
