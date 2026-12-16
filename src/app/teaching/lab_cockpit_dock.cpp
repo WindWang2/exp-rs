@@ -1,4 +1,5 @@
 #include "lab_cockpit_dock.h"
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include "course_home_page.h"
@@ -132,9 +133,14 @@ void LabCockpitDock::wireSignals()
   } );
   connect( m_workspace, &GuidedLabWorkspace::humanEvidenceSubmitted, this,
            [this]( const QString &stepId, const QString &text ) {
-             m_session.evidenceRefs.push_back( ( "human:" + stepId + ":" + QString::number( text.size() ) )
-                                                 .toStdString() );
-             saveSession();
+             const std::string ref =
+               ( "human:" + stepId + ":" + QString::number( text.size() ) ).toStdString();
+             if ( std::find( m_session.evidenceRefs.begin(), m_session.evidenceRefs.end(), ref )
+                  == m_session.evidenceRefs.end() )
+             {
+               m_session.evidenceRefs.push_back( ref );
+               saveSession();
+             }
            } );
   connect( m_workspace, &GuidedLabWorkspace::validateRequested, this, [this]() {
     // Real wiring: the same OutputVerifier engines `lab --grade` wraps,
