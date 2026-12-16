@@ -1159,9 +1159,14 @@
 					"required" : true
 				},
 				{
+					"kind" : "raster",
+					"name" : "dem",
+					"required" : false
+				},
+				{
 					"kind" : "vector",
 					"name" : "aoi",
-					"required" : true
+					"required" : false
 				}
 			],
 			"map_template" : "atlas-series-a4l",
@@ -1277,6 +1282,11 @@
 					"kind" : "raster",
 					"name" : "dem",
 					"required" : false
+				},
+				{
+					"kind" : "vector",
+					"name" : "aoi",
+					"required" : false
 				}
 			],
 			"map_template" : "water-flood-a4l",
@@ -1315,6 +1325,11 @@
 				{
 					"kind" : "raster",
 					"name" : "dem",
+					"required" : false
+				},
+				{
+					"kind" : "vector",
+					"name" : "aoi",
 					"required" : false
 				}
 			],
@@ -2297,6 +2312,11 @@
 					"kind" : "raster",
 					"name" : "primary",
 					"required" : true
+				},
+				{
+					"kind" : "raster",
+					"name" : "qa",
+					"required" : false
 				}
 			],
 			"map_template" : "urban-building-a4l",
@@ -2356,6 +2376,11 @@
 					"kind" : "raster",
 					"name" : "primary",
 					"required" : true
+				},
+				{
+					"kind" : "raster",
+					"name" : "qa",
+					"required" : false
 				}
 			],
 			"map_template" : "vegetation-index-a4l",
@@ -2385,6 +2410,11 @@
 					"kind" : "raster",
 					"name" : "primary",
 					"required" : true
+				},
+				{
+					"kind" : "raster",
+					"name" : "qa",
+					"required" : false
 				}
 			],
 			"map_template" : "inset-locator-a4l",
@@ -3649,10 +3679,10 @@
 			"product_type" : "operational",
 			"slot_roles" : 
 			[
-				"label.status",
 				"map.main",
 				"title.main",
 				"legend.primary",
+				"label.status",
 				"scalebar.primary",
 				"north_arrow.primary",
 				"source.primary"
