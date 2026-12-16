@@ -28,10 +28,9 @@
       "params": {
         "input": "$primary.path",
         "model": "$params.model_id",
-        "output": "$outputs.detections",
-        "verification": "vector"
+        "output": "$outputs.detections"
       },
-      "verification": "raster"
+      "verification": "vector"
     }
   ],
   "outputs": [
@@ -39,7 +38,8 @@
       "name": "detections",
       "from_step": "detect",
       "port": "output",
-      "kind": "vector"
+      "kind": "vector",
+      "file_format": "gpkg"
     }
   ],
   "verification": {
