@@ -125,6 +125,33 @@ QString writeAsciiGrid( const QString &path )
 }
 } // namespace
 
+TEST_CASE( "I2I accepts a legitimate source pick at the raster origin", "[georef][dual][gcp]" )
+{
+  QgsGeoreferencerMainWindow w( nullptr, nullptr );
+  QTemporaryDir rasters;
+  REQUIRE( rasters.isValid() );
+  const QString warpPath = writeAsciiGrid( rasters.filePath( QStringLiteral( "warp.asc" ) ) );
+  const QString basePath = writeAsciiGrid( rasters.filePath( QStringLiteral( "base.asc" ) ) );
+  REQUIRE( w.loadSourceRaster( warpPath ) );
+  REQUIRE( w.loadReferenceRaster( basePath ) );
+
+  // (0,0) is a valid source coordinate on CRS-less rasters anchored at the
+  // origin. The pending-pick state, not the coordinate value, is what tells a
+  // real source click apart from an uninitialized/default point.
+  w.pickSourceForTest( QgsPointXY( 0, 0 ) );
+  REQUIRE( w.hasPendingSourceForTest() );
+  w.pickDestForTest( QgsPointXY( 100, 200 ) );
+
+  REQUIRE( w.gcpCountForTest() == 1 );
+  auto *table = w.findChild<QgsGCPListWidget *>( QStringLiteral( "rsGcpTable" ) );
+  REQUIRE( table != nullptr );
+  REQUIRE( table->model() != nullptr );
+  CHECK( table->model()->data( table->model()->index( 0, 2 ), Qt::EditRole ).toDouble() == 0.0 );
+  CHECK( table->model()->data( table->model()->index( 0, 3 ), Qt::EditRole ).toDouble() == 0.0 );
+  CHECK( table->model()->data( table->model()->index( 0, 6 ), Qt::EditRole ).toDouble() == 100.0 );
+  CHECK( table->model()->data( table->model()->index( 0, 7 ), Qt::EditRole ).toDouble() == 200.0 );
+}
+
 TEST_CASE( "I2I dual-canvas GCP pick arms both tools and appends pair", "[georef][dual][gcp]" )
 {
   QgsGeoreferencerMainWindow w( nullptr, nullptr );
