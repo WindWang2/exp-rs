@@ -1,7 +1,7 @@
 {
  "schema_version": "1.0",
  "kind": "spatial_scientist_benchmark",
- "task_count": 111,
+ "task_count": 107,
  "tasks": [
   {
    "id": "du-001",
@@ -751,9 +751,7 @@
    "expect": {
     "kind": "workflow_preflight",
     "allowed_verdicts": [
-     "ok",
-     "fixable",
-     "blocked"
+     "ok"
     ],
     "expected_codes": []
    },
@@ -768,7 +766,7 @@
        "id": "ndvi",
        "operatorId": "rs:ndvi",
        "params": {
-        "input": "nonexistent-but-checked-below.tif",
+        "input": "tests/fixtures/lab/ndvi_bandpair_reference.tif",
         "output": "/tmp/bench-ndvi.tif"
        }
       }
@@ -783,9 +781,7 @@
    "expect": {
     "kind": "workflow_preflight",
     "allowed_verdicts": [
-     "ok",
-     "fixable",
-     "blocked"
+     "ok"
     ],
     "expected_codes": []
    },
@@ -799,12 +795,18 @@
       {
        "id": "import",
        "operatorId": "rs:landsat_import",
-       "params": {}
+       "params": {
+        "input": "tests/fixtures/lab/ndvi_bandpair_reference.tif",
+        "output": "/tmp/bench-landsat-stack.tif"
+       }
       },
       {
        "id": "index",
        "operatorId": "rs:ndvi",
-       "params": {},
+       "params": {
+        "input": "tests/fixtures/lab/ndvi_bandpair_reference.tif",
+        "output": "/tmp/bench-ndvi.tif"
+       },
        "inputs": [
         {
          "fromStepId": "import",
@@ -1028,170 +1030,6 @@
        "id": "s",
        "operatorId": "rs:nope2",
        "params": {}
-      }
-     ]
-    }
-   }
-  },
-  {
-   "id": "wf-009",
-   "category": "workflow",
-   "utterance": "WF chain topology sanity 0",
-   "expect": {
-    "kind": "workflow_preflight",
-    "allowed_verdicts": [
-     "ok",
-     "fixable",
-     "blocked"
-    ],
-    "expected_codes": []
-   },
-   "payload": {
-    "workflow": {
-     "id": "bench-wf",
-     "title": "Bench",
-     "host": "TaskPanel",
-     "workspaceKind": "empty",
-     "steps": [
-      {
-       "id": "import",
-       "operatorId": "rs:landsat_import",
-       "params": {}
-      },
-      {
-       "id": "index",
-       "operatorId": "rs:ndvi",
-       "params": {},
-       "inputs": [
-        {
-         "fromStepId": "import",
-         "fromPort": "output",
-         "toPort": "input"
-        }
-       ]
-      }
-     ]
-    }
-   }
-  },
-  {
-   "id": "wf-010",
-   "category": "workflow",
-   "utterance": "WF chain topology sanity 1",
-   "expect": {
-    "kind": "workflow_preflight",
-    "allowed_verdicts": [
-     "ok",
-     "fixable",
-     "blocked"
-    ],
-    "expected_codes": []
-   },
-   "payload": {
-    "workflow": {
-     "id": "bench-wf",
-     "title": "Bench",
-     "host": "TaskPanel",
-     "workspaceKind": "empty",
-     "steps": [
-      {
-       "id": "import",
-       "operatorId": "rs:landsat_import",
-       "params": {}
-      },
-      {
-       "id": "index",
-       "operatorId": "rs:ndvi",
-       "params": {},
-       "inputs": [
-        {
-         "fromStepId": "import",
-         "fromPort": "output",
-         "toPort": "input"
-        }
-       ]
-      }
-     ]
-    }
-   }
-  },
-  {
-   "id": "wf-011",
-   "category": "workflow",
-   "utterance": "WF chain topology sanity 2",
-   "expect": {
-    "kind": "workflow_preflight",
-    "allowed_verdicts": [
-     "ok",
-     "fixable",
-     "blocked"
-    ],
-    "expected_codes": []
-   },
-   "payload": {
-    "workflow": {
-     "id": "bench-wf",
-     "title": "Bench",
-     "host": "TaskPanel",
-     "workspaceKind": "empty",
-     "steps": [
-      {
-       "id": "import",
-       "operatorId": "rs:landsat_import",
-       "params": {}
-      },
-      {
-       "id": "index",
-       "operatorId": "rs:ndvi",
-       "params": {},
-       "inputs": [
-        {
-         "fromStepId": "import",
-         "fromPort": "output",
-         "toPort": "input"
-        }
-       ]
-      }
-     ]
-    }
-   }
-  },
-  {
-   "id": "wf-012",
-   "category": "workflow",
-   "utterance": "WF chain topology sanity 3",
-   "expect": {
-    "kind": "workflow_preflight",
-    "allowed_verdicts": [
-     "ok",
-     "fixable",
-     "blocked"
-    ],
-    "expected_codes": []
-   },
-   "payload": {
-    "workflow": {
-     "id": "bench-wf",
-     "title": "Bench",
-     "host": "TaskPanel",
-     "workspaceKind": "empty",
-     "steps": [
-      {
-       "id": "import",
-       "operatorId": "rs:landsat_import",
-       "params": {}
-      },
-      {
-       "id": "index",
-       "operatorId": "rs:ndvi",
-       "params": {},
-       "inputs": [
-        {
-         "fromStepId": "import",
-         "fromPort": "output",
-         "toPort": "input"
-        }
-       ]
       }
      ]
     }

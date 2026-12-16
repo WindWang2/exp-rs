@@ -1,6 +1,6 @@
 // tests/test_spatial_scientist_benchmark.cpp
 //
-// Phase Q — Spatial Scientist Benchmark harness (111 structured tasks).
+// Phase Q — Spatial Scientist Benchmark harness (107 structured tasks).
 // Deterministic: graders verify tool selection, ranking, workflow preflight,
 // map validity, repair convergence, and bounded context against the live
 // registries — never against model behavior or heavy raster execution.
@@ -24,6 +24,7 @@
 #include <qgsapplication.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -66,6 +67,37 @@ Json::Value loadTasks()
       return doc;
   }
   return Json::Value();
+}
+
+std::filesystem::path benchmarkRepoRoot()
+{
+#ifdef SICNU_BENCHMARK_TASKS_JSON
+  return std::filesystem::path( SICNU_BENCHMARK_TASKS_JSON )
+    .parent_path()
+    .parent_path()
+    .parent_path();
+#else
+  return std::filesystem::current_path();
+#endif
+}
+
+void resolveWorkflowInputPaths( Json::Value &workflow )
+{
+  if ( !workflow.isObject() || !workflow["steps"].isArray() )
+    return;
+  const std::filesystem::path root = benchmarkRepoRoot();
+  for ( auto &step : workflow["steps"] )
+  {
+    if ( !step.isObject() || !step["params"].isObject() || !step["params"]["input"].isString() )
+      continue;
+    const std::filesystem::path declared( step["params"]["input"].asString() );
+    if ( declared.is_absolute() )
+      continue;
+    std::error_code ec;
+    const std::filesystem::path resolved = ( root / declared ).lexically_normal();
+    if ( std::filesystem::exists( resolved, ec ) )
+      step["params"]["input"] = resolved.string();
+  }
 }
 
 bool isSpatialTool( const std::string &name )
@@ -180,7 +212,9 @@ GraderResult runTask( const Json::Value &task, Json::Value &evidence )
     auto tool = SpatialToolRegistry::instance().find( "workflow:preflight" );
     REQUIRE( tool.has_value() );
     Json::Value input( Json::objectValue );
-    input["workflow"] = task["payload"]["workflow"];
+    Json::Value workflow = task["payload"]["workflow"];
+    resolveWorkflowInputPaths( workflow );
+    input["workflow"] = workflow;
     const auto result = ( *tool )->execute( input );
     if ( !result.success )
       return { false, "workflow:preflight failed: " + result.error };

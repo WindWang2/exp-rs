@@ -326,6 +326,44 @@ TEST_CASE( "w6b01 benchmark cartography and interaction tasks are discriminating
                          QStringLiteral( "target" ) ) );
   CHECK( arrayHasString( ia003.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
                          QStringLiteral( "path" ) ) );
+
+  const QJsonObject wf001 = taskById( bench, QStringLiteral( "wf-001" ) );
+  const QJsonObject wf002 = taskById( bench, QStringLiteral( "wf-002" ) );
+  REQUIRE( !wf001.isEmpty() );
+  REQUIRE( !wf002.isEmpty() );
+  for ( const QJsonObject &task : { wf001, wf002 } )
+  {
+    const QJsonObject expect = task.value( QStringLiteral( "expect" ) ).toObject();
+    const QJsonArray verdicts = arrayValue( expect, QStringLiteral( "allowed_verdicts" ) );
+    REQUIRE( verdicts.size() == 1 );
+    CHECK( verdicts.at( 0 ).toString() == QStringLiteral( "ok" ) );
+    const QJsonArray steps = task.value( QStringLiteral( "payload" ) ).toObject()
+      .value( QStringLiteral( "workflow" ) ).toObject()
+      .value( QStringLiteral( "steps" ) ).toArray();
+    REQUIRE( !steps.isEmpty() );
+    CHECK( steps.at( 0 ).toObject().value( QStringLiteral( "params" ) ).toObject()
+             .value( QStringLiteral( "input" ) ).toString() == QStringLiteral( "tests/fixtures/lab/ndvi_bandpair_reference.tif" ) );
+  }
+
+  for ( const char *duplicateId : { "wf-009", "wf-010", "wf-011", "wf-012" } )
+    CHECK( taskById( bench, QString::fromLatin1( duplicateId ) ).isEmpty() );
+
+  QSet<QString> workflowSignatures;
+  int workflowTaskCount = 0;
+  for ( const QJsonValue &value : arrayValue( bench, QStringLiteral( "tasks" ) ) )
+  {
+    const QJsonObject task = value.toObject();
+    if ( task.value( QStringLiteral( "category" ) ).toString() != QStringLiteral( "workflow" ) )
+      continue;
+    ++workflowTaskCount;
+    const QString signature = QString::fromUtf8( QJsonDocument( task.value( QStringLiteral( "expect" ) ).toObject() ).toJson( QJsonDocument::Compact ) ) +
+                              QStringLiteral( "|" ) +
+                              QString::fromUtf8( QJsonDocument( task.value( QStringLiteral( "payload" ) ).toObject() ).toJson( QJsonDocument::Compact ) );
+    INFO( task.value( QStringLiteral( "id" ) ).toString().toStdString() );
+    CHECK( !workflowSignatures.contains( signature ) );
+    workflowSignatures.insert( signature );
+  }
+  CHECK( workflowTaskCount == 8 );
 }
 
 TEST_CASE( "w6b01 component defaults use consumed fields and honest descriptions", "[w6b01][components]" )
