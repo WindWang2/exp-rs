@@ -458,6 +458,37 @@ TEST_CASE( "sidecar int field boundaries are enforced exactly at int range",
     REQUIRE( error.code == StateErrorCode::InvalidField );
 }
 
+TEST_CASE( "sidecar class and feature arrays refuse unbounded entry counts",
+           "[scientific_state][slice_a]" )
+{
+    ModelSidecarFacts facts;
+    AssetStateError error;
+
+    std::string classes = R"JSON({ "version": 2, "method": "rf", "classes": [)JSON";
+    for ( int i = 0; i < 4097; ++i )
+    {
+        if ( i != 0 )
+            classes += ",";
+        classes += "{\"id\":" + std::to_string( i ) + "}";
+    }
+    classes += "] }";
+    REQUIRE( !parseClassifierSidecarJson( classes, "/m.meta.json", facts, error ) );
+    CHECK( error.code == StateErrorCode::InvalidField );
+    CHECK( error.message.find( "classes" ) != std::string::npos );
+
+    std::string features = R"JSON({ "version": 2, "method": "rf", "featureSchema": { "features": [)JSON";
+    for ( int i = 0; i < 4097; ++i )
+    {
+        if ( i != 0 )
+            features += ",";
+        features += "{\"name\":\"f" + std::to_string( i ) + "\"}";
+    }
+    features += "] } }";
+    REQUIRE( !parseClassifierSidecarJson( features, "/m.meta.json", facts, error ) );
+    CHECK( error.code == StateErrorCode::InvalidField );
+    CHECK( error.message.find( "featureSchema.features" ) != std::string::npos );
+}
+
 TEST_CASE( "diff unchanged_fields outside uint64 range is refused with a typed error",
            "[scientific_state][slice_a]" )
 {

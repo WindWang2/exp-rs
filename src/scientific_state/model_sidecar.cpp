@@ -29,6 +29,8 @@ namespace sicnu::state
 namespace
 {
 
+constexpr std::size_t kMaxSidecarEntries = 4096;
+
 bool fail( AssetStateError &error, StateErrorCode code, const std::string &message )
 {
     error.code = code;
@@ -93,6 +95,10 @@ bool parseClassifierSidecarJson( const std::string &text, const std::string &sid
         if ( !classes.isArray() )
             return fail( error, StateErrorCode::InvalidField,
                          "sidecar field 'classes' must be an array" );
+        if ( classes.size() > kMaxSidecarEntries )
+            return fail( error, StateErrorCode::InvalidField,
+                         "sidecar field 'classes' exceeds the maximum of " +
+                             std::to_string( kMaxSidecarEntries ) );
         for ( const Json::Value &entry : classes )
         {
             // Same isInt() gate as 'version' above: asInt() throws on
@@ -147,6 +153,10 @@ bool parseClassifierSidecarJson( const std::string &text, const std::string &sid
             if ( !features.isArray() )
                 return fail( error, StateErrorCode::InvalidField,
                              "sidecar field 'featureSchema.features' must be an array" );
+            if ( features.size() > kMaxSidecarEntries )
+                return fail( error, StateErrorCode::InvalidField,
+                             "sidecar field 'featureSchema.features' exceeds the maximum of " +
+                                 std::to_string( kMaxSidecarEntries ) );
             std::string summary;
             for ( const Json::Value &entry : features )
             {
