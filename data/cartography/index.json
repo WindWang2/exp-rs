@@ -2880,6 +2880,7 @@
 			"suitable_tasks" : 
 			[
 				"fire",
+				"burn",
 				"burned-area"
 			]
 		},
@@ -3382,6 +3383,7 @@
 			"suitable_tasks" : 
 			[
 				"land-cover",
+				"landcover",
 				"land-use"
 			]
 		},
@@ -3423,6 +3425,7 @@
 			"suitable_tasks" : 
 			[
 				"land-cover",
+				"landcover",
 				"land-use"
 			]
 		},
@@ -3539,6 +3542,7 @@
 			"suitable_tasks" : 
 			[
 				"uncertainty",
+				"model",
 				"quality"
 			]
 		},
@@ -3579,7 +3583,8 @@
 			"suitable_tasks" : 
 			[
 				"multi-panel",
-				"comparison"
+				"comparison",
+				"preprocessing"
 			]
 		},
 		{
@@ -3618,7 +3623,8 @@
 			"suitable_tasks" : 
 			[
 				"multi-panel",
-				"comparison"
+				"comparison",
+				"preprocessing"
 			]
 		},
 		{
@@ -4469,6 +4475,7 @@
 			[
 				"sar",
 				"ship",
+				"maritime",
 				"detection"
 			]
 		},
@@ -4713,6 +4720,7 @@
 			"suitable_tasks" : 
 			[
 				"time-series",
+				"temporal",
 				"phenology"
 			]
 		},
@@ -4757,6 +4765,7 @@
 			"suitable_tasks" : 
 			[
 				"time-series",
+				"temporal",
 				"phenology"
 			]
 		},

@@ -1299,6 +1299,14 @@ Json::Value searchTemplates( const Json::Value &templates, const TemplateQuery &
           for ( const auto &task : facets["tasks"] )
             if ( task.isString() && task.asString() == query.task )
               matched = true;
+        // Facets are the deliberately coarse closed taxonomy. `suitable_tasks`
+        // is the template-authored detailed vocabulary used by solutions;
+        // exact matches there are task hits too, without widening the closed
+        // facet vocabulary to every domain-specific noun.
+        if ( !matched && tmpl.isMember( "suitable_tasks" ) && tmpl["suitable_tasks"].isArray() )
+          for ( const auto &task : tmpl["suitable_tasks"] )
+            if ( task.isString() && task.asString() == query.task )
+              matched = true;
         if ( !matched )
           continue;
         ++score;

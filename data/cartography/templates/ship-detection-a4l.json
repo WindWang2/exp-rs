@@ -116,6 +116,7 @@
   "suitable_tasks": [
     "sar",
     "ship",
+    "maritime",
     "detection"
   ],
   "product_type": "detection",
