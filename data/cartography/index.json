@@ -2271,7 +2271,7 @@
 				"uncertainty",
 				"model"
 			],
-			"title" : "Model uncertainty visualization",
+			"title" : "RX anomaly detection map",
 			"version" : 1
 		},
 		{
@@ -2732,14 +2732,13 @@
 		},
 		{
 			"applies_to" : "raster",
-			"description" : "Model confidence 0-1 on the uncertainty ramp; low confidence darkens.",
+			"description" : "Min-max normalized anomaly score 0-1 on the uncertainty ramp; stronger anomalies darken.",
 			"id" : "style.uncertainty-confidence",
 			"renderer" : "singleband_pseudocolor",
 			"semantics" : 
 			[
 				"uncertainty",
-				"confidence",
-				"model"
+				"anomaly"
 			],
 			"version" : 1
 		},
@@ -3505,14 +3504,14 @@
 			]
 		},
 		{
-			"description" : "Model uncertainty map with uncertainty palette colorbar and accuracy metric cards.",
+			"description" : "RX anomaly proxy map with uncertainty palette colorbar.",
 			"facets" : 
 			{
 				"medium" : "a4",
 				"purpose" : "analysis",
 				"tasks" : 
 				[
-					"accuracy"
+					"uncertainty"
 				]
 			},
 			"id" : "model-uncertainty-a4l",
@@ -3530,8 +3529,7 @@
 				"colorbar.uncertainty",
 				"scalebar.primary",
 				"north_arrow.primary",
-				"source.primary",
-				"chart.metrics"
+				"source.primary"
 			],
 			"style" : 
 			{

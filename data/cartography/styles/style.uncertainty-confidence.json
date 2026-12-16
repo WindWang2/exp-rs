@@ -3,12 +3,11 @@
  "kind": "style_spec",
  "id": "style.uncertainty-confidence",
  "version": 1,
- "description": "Model confidence 0-1 on the uncertainty ramp; low confidence darkens.",
+ "description": "Min-max normalized anomaly score 0-1 on the uncertainty ramp; stronger anomalies darken.",
  "token_set_ref": "scientific-light",
  "semantics": [
   "uncertainty",
-  "confidence",
-  "model"
+  "anomaly"
  ],
  "applies_to": "raster",
  "applicability": {

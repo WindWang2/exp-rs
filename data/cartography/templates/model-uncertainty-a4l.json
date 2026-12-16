@@ -1,8 +1,8 @@
 {
   "id": "model-uncertainty-a4l",
   "version": 1,
-  "facets": {"tasks": ["accuracy"], "medium": "a4", "purpose": "analysis"},
-  "description": "Model uncertainty map with uncertainty palette colorbar and accuracy metric cards.",
+  "facets": {"tasks": ["uncertainty"], "medium": "a4", "purpose": "analysis"},
+  "description": "RX anomaly proxy map with uncertainty palette colorbar.",
   "page": {
     "width_mm": 297,
     "height_mm": 210
@@ -89,39 +89,6 @@
         177.0,
         8
       ]
-    },
-    {
-      "role": "chart.metrics",
-      "accepts": "charts",
-      "rect_mm": [
-        215.0,
-        130.0,
-        70.0,
-        44.0
-      ],
-      "content": {
-        "chart": {
-          "kind": "metric",
-          "binding": {
-            "mode": "inline",
-            "data": [
-              {
-                "label": "OA",
-                "value": 0.91
-              },
-              {
-                "label": "Kappa",
-                "value": 0.87
-              },
-              {
-                "label": "F1",
-                "value": 0.89
-              }
-            ]
-          }
-        },
-        "title": "置信度"
-      }
     }
   ],
   "suitable_tasks": [
