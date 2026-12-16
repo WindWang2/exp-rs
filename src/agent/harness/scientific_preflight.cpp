@@ -549,7 +549,16 @@ void temporalSeriesRules( const std::vector<PreflightInput> &inputs,
                   "be verified" );
     return;
   }
-  if ( minScenes > 0 && sceneCount > 0 && sceneCount < minScenes )
+  if ( minScenes > 0 && sceneCount <= 0 )
+  {
+    // Dates can still verify ordering, but they do not prove collection
+    // cardinality. Partial evidence must not pass the minimum-scene
+    // dimension silently.
+    addWarning( outcome, "TIME_ORDER_INVALID",
+                "Temporal collection facts for '" + intentLabel +
+                  "' have scene_count missing; minimum-scene requirement not verified" );
+  }
+  else if ( minScenes > 0 && sceneCount < minScenes )
     addBlocker( outcome, error_codes::kInvalidParameter,
                 "'" + intentLabel + "' needs >= " + std::to_string( minScenes ) +
                   " scenes; collection provides " + std::to_string( sceneCount ),
