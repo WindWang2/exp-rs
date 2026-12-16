@@ -184,9 +184,12 @@ LabReadiness LabReadiness::aggregate( const std::string &labId,
     } else {
       pushItem( r.items, "sci.ok", "scientific", "info", "无科学冲突", "scientific", true );
     }
-  } else if ( !scientificFlags.isNull() ) {
-    // Scientific flags are optional when absent (null), but a present scalar or
-    // array is malformed evidence, not a clean pass.
+  } else if ( scientificFlags.isNull() ) {
+    pushItem( r.items, "sci.missing", "scientific", "unknown",
+              "科学标记事实未注入", "scientific.missing", false );
+    sawUnknown = true;
+  } else {
+    // A present scalar or array is malformed evidence, not a clean pass.
     pushItem( r.items, "sci.input_type", "scientific", "unknown",
               "科学标记事实类型未知", "scientific.input", false );
     sawUnknown = true;
