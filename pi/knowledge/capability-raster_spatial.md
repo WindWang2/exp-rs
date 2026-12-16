@@ -353,7 +353,7 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离（像�
 - 适用场景：行政区指标统计、地块产量评价
 - 失败模式：
   - `CRS_MISMATCH` — 分区矢量缺少 CRS，或无法建立到值栅格 CRS 的转换。处置：为矢量图层声明正确 CRS，或先用矢量重投影工具生成带 CRS 输入；无需 rs:align（它只处理栅格）
-  - `INVALID_PARAMETER` — 统计量名称不在支持列表。处置：统计量集合固定（mean/sum/min/max/count，median 为布尔开关），无统计量名称参数；检查 bands/zoneField 等实参类型
+  - `INVALID_PARAMETER` — bands 不是 1-based 整数数组、波段越界，或 zoneField/bands/median 等实参类型错误。处置：统计量集合固定为 count/min/max/mean/stddev，median 为布尔开关；无统计量名称参数。把 bands 改为 1-based 整数数组并检查 zoneField/median 类型
 - 教学概念：分区统计、区域均值
 - 适用课程：GIS 原理
 - 典型练习：按乡镇统计 NDVI 均值并生成长势排名表。
