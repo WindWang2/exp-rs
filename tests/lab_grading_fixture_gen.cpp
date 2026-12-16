@@ -8,7 +8,8 @@
 // the osgeo-free regeneration path (the python generator stays for hosts
 // with GDAL bindings; the committed tifs are the products).
 //
-// Scenes (all 256x256, EPSG:4326, origin 102.5/30.5, pixel 0.001):
+// Scenes (all 256x256; temporal/HSI use EPSG:4326 origin 102.5/30.5 pixel 0.001,
+// while SAR masks use the EPSG:32648 projected product grid):
 //   temporal  zones 1..4: evergreen NDVI 0.75 | water -0.10 | cropland
 //             0.15 + 0.65*exp(-0.5*((DOY-200)/75)^2) at the mid-month
 //             acquisition dates | disturbance = cropland curve for epochs
@@ -109,7 +110,9 @@ double quantise( double ndvi )
     return std::round( ndvi / kQuantum ) * kQuantum;
 }
 
-bool writeByteRaster( const QString &path, const std::vector<uint8_t> &cells )
+bool writeByteRasterOnGrid( const QString &path, const std::vector<uint8_t> &cells,
+                            double originX, double pixelWidth,
+                            double originY, double pixelHeight, int epsg )
 {
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     if ( !driver )
@@ -118,14 +121,14 @@ bool writeByteRaster( const QString &path, const std::vector<uint8_t> &cells )
                                        1, GDT_Byte, nullptr );
     if ( !dataset )
         return false;
-    double geotransform[6] = { 102.5, 0.001, 0.0, 30.5, 0.0, -0.001 };
+    double geotransform[6] = { originX, pixelWidth, 0.0, originY, 0.0, -pixelHeight };
     GDALSetGeoTransform( dataset, geotransform );
     OGRSpatialReferenceH srs = OSRNewSpatialReference( nullptr );
-    if ( !srs || OSRImportFromEPSG( srs, 4326 ) != OGRERR_NONE )
+    if ( !srs || OSRImportFromEPSG( srs, epsg ) != OGRERR_NONE )
     {
         std::fprintf( stderr,
-                      "ERROR: cannot set EPSG:4326 (PROJ database missing? set "
-                      "GDAL_DATA/PROJ_LIB)\n" );
+                      "ERROR: cannot set EPSG:%d (PROJ database missing? set "
+                      "GDAL_DATA/PROJ_LIB)\n", epsg );
         if ( srs )
             OSRDestroySpatialReference( srs );
         GDALClose( dataset );
@@ -146,6 +149,16 @@ bool writeByteRaster( const QString &path, const std::vector<uint8_t> &cells )
     }
     GDALClose( dataset );
     return true;
+}
+
+bool writeByteRaster( const QString &path, const std::vector<uint8_t> &cells )
+{
+    return writeByteRasterOnGrid( path, cells, 102.5, 0.001, 30.5, 0.001, 4326 );
+}
+
+bool writeSarByteRaster( const QString &path, const std::vector<uint8_t> &cells )
+{
+    return writeByteRasterOnGrid( path, cells, 500000.0, 10.0, 3300000.0, 10.0, 32648 );
 }
 
 bool writeFloatSeries( const QString &path,
@@ -549,20 +562,20 @@ int main( int argc, char **argv )
            "temporal_wrong_zones_swapped.tif" );
 
     // sar change detection
-    write( writeByteRaster( outDir.filePath( "sar_change_groundtruth.tif" ),
-                            changeTruthCells( 128, 128 ) ),
+    write( writeSarByteRaster( outDir.filePath( "sar_change_groundtruth.tif" ),
+                               changeTruthCells( 128, 128 ) ),
            "sar_change_groundtruth.tif" );
     const auto truthCells = changeTruthCells( 128, 128 );
-    write( writeByteRaster( outDir.filePath( "sar_change_reference.tif" ), truthCells ),
+    write( writeSarByteRaster( outDir.filePath( "sar_change_reference.tif" ), truthCells ),
            "sar_change_reference.tif" );
-    write( writeByteRaster( outDir.filePath( "sar_change_wrong_inverted.tif" ),
-                            invertedCells( truthCells ) ),
+    write( writeSarByteRaster( outDir.filePath( "sar_change_wrong_inverted.tif" ),
+                               invertedCells( truthCells ) ),
            "sar_change_wrong_inverted.tif" );
     std::vector<uint8_t> allMarked( truthCells.size(), 1 );
-    write( writeByteRaster( outDir.filePath( "sar_change_wrong_allmarked.tif" ), allMarked ),
+    write( writeSarByteRaster( outDir.filePath( "sar_change_wrong_allmarked.tif" ), allMarked ),
            "sar_change_wrong_allmarked.tif" );
-    write( writeByteRaster( outDir.filePath( "sar_change_wrong_shifted.tif" ),
-                            changeTruthCells( 158, 128 ) ),
+    write( writeSarByteRaster( outDir.filePath( "sar_change_wrong_shifted.tif" ),
+                               changeTruthCells( 158, 128 ) ),
            "sar_change_wrong_shifted.tif" );
 
     // hyperspectral SAM labels
