@@ -52,7 +52,7 @@
         {
           "data_kind" : "raster",
           "name" : "qualityInput",
-          "required" : true
+          "required" : false
         }
       ],
       "outputs" : 

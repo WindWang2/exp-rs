@@ -140,7 +140,7 @@
   "gpu" : false,
   "id" : "rs:zonal_stats",
   "input" : "raster",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [

@@ -238,6 +238,8 @@ std::string AlgorithmMetaStore::idToFileName( const std::string &id )
 
 std::string AlgorithmMetaStore::primaryDataKind( const std::vector<PortDescriptor> &ports )
 {
+    // Raster/vector remain primary even when JSON diagnostics precede the
+    // spatial artifact in the output list.
     for ( const auto &port : ports )
     {
         const std::string kind = dataTypeToString( port.type );
@@ -245,6 +247,14 @@ std::string AlgorithmMetaStore::primaryDataKind( const std::vector<PortDescripto
             return "raster";
         if ( kind == "Vector" )
             return "vector";
+    }
+    for ( const auto &port : ports )
+    {
+        const std::string kind = dataTypeToString( port.type );
+        if ( kind == "Table" )
+            return "table";
+        if ( kind == "Json" )
+            return "json";
     }
     return "";
 }

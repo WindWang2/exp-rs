@@ -245,7 +245,7 @@
   "display_name" : "Temporal Region Features (ML Table)",
   "id" : "rs:temporal_region_features",
   "input" : "",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [

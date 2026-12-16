@@ -446,8 +446,9 @@ Json::Value RsClassifyOperator::schema() const
     Json::Value props( Json::objectValue );
     addCommonProps( props );
     props["output"]["description"] = "Output JSON artifact path (.json)";
+    props["output"]["format"] = "json";
     Json::Value outputs( Json::objectValue );
-    outputs["output"] = makeStringParam( "output", "Classification artifact path (.json)", "" );
+    outputs["output"] = makeOutputParam( "output", "Classification artifact path (.json)", "json" );
     outputs["predicted_class"] = makeStringParam( "predicted_class", "Winner class name", "" );
     outputs["predicted_index"] = makeIntegerParam( "predicted_index", "Winner class index", 0 );
     outputs["backend"] = makeStringParam( "backend", "Inference backend", "" );

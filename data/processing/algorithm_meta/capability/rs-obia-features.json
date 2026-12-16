@@ -127,7 +127,7 @@
   "display_name" : "OBIA Object Features",
   "id" : "rs:obia_features",
   "input" : "raster",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [

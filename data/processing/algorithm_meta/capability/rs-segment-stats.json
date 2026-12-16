@@ -117,7 +117,7 @@
   "display_name" : "Segment Statistics",
   "id" : "rs:segment_stats",
   "input" : "raster",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [

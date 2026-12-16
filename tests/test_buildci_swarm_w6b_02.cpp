@@ -383,6 +383,20 @@ TEST_CASE( "table and json outputs are published in algorithm catalogs [F-O-data
 
   const QJsonObject classify = loadJsonObject( QStringLiteral( "data/processing/algorithm_meta/rs-classify.json" ) );
   CHECK( classify.value( QStringLiteral( "output" ) ).toString() == QStringLiteral( "json" ) );
+  const QJsonObject classifyCapabilityFile = loadJsonObject( QStringLiteral( "data/processing/algorithm_meta/capability/rs-classify.json" ) );
+  const QJsonArray classifyOutputs = classifyCapabilityFile.value( QStringLiteral( "capability" ) ).toObject()
+                                       .value( QStringLiteral( "io" ) ).toObject()
+                                       .value( QStringLiteral( "outputs" ) ).toArray();
+  QJsonObject classifyOutput;
+  for ( const QJsonValue &value : classifyOutputs )
+  {
+    const QJsonObject row = value.toObject();
+    if ( row.value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "output" ) )
+      classifyOutput = row;
+  }
+  REQUIRE_FALSE( classifyOutput.isEmpty() );
+  CHECK( classifyOutput.value( QStringLiteral( "data_kind" ) ).toString() == QStringLiteral( "json" ) );
+  CHECK( classifyOutput.value( QStringLiteral( "file_format" ) ).toString() == QStringLiteral( "json" ) );
 }
 
 TEST_CASE( "HJ-1 CCD uses published spectral ranges [F-O-data-products-01-03]",

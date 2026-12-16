@@ -1,7 +1,7 @@
 {
   "id" : "rs:endmember_analysis",
   "input" : "",
-  "output" : "",
+  "output" : "json",
   "tags" : 
   [
     "spectral",
