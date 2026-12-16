@@ -806,6 +806,7 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
       return {};
     }
     const Json::Value &stepParams = preset.get( "step_params", Json::Value() );
+    std::map<std::string, Json::Value> presetProducedOutputs;
     Json::Value steps( Json::arrayValue );
     for ( Json::Value step : recipe.get( "steps", Json::Value( Json::arrayValue ) ) )
     {
@@ -814,7 +815,26 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
       {
         Json::Value params = step.get( "params", Json::Value( Json::objectValue ) );
         for ( const std::string &key : stepParams[stepId].getMemberNames() )
+        {
           params[key] = stepParams[stepId][key];
+          const Json::Value &value = stepParams[stepId][key];
+          if ( loweredKey( key ) == "output" && value.isString() &&
+               value.asString().rfind( "$outputs.", 0 ) == 0 )
+          {
+            const std::string outputName = value.asString().substr( 9 );
+            for ( const Json::Value &declared :
+                  recipe.get( "outputs", Json::Value( Json::arrayValue ) ) )
+            {
+              if ( declared.get( "from_step", "" ).asString() != stepId ||
+                   declared.get( "port", "output" ).asString() != "output" )
+                continue;
+              Json::Value produced = declared;
+              produced["name"] = outputName;
+              presetProducedOutputs[outputName] = produced;
+              break;
+            }
+          }
+        }
         step["params"] = params;
       }
       const Json::Value skippedStepParams =
@@ -847,9 +867,28 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
       for ( const Json::Value &outputName : preset["keep_outputs"] )
         keep.insert( outputName.asString() );
       Json::Value outputs( Json::arrayValue );
+      std::set<std::string> included;
       for ( const Json::Value &output : recipe.get( "outputs", Json::Value( Json::arrayValue ) ) )
-        if ( keep.count( output.get( "name", "" ).asString() ) )
-          outputs.append( output );
+      {
+        const std::string name = output.get( "name", "" ).asString();
+        if ( !keep.count( name ) )
+          continue;
+        outputs.append( output );
+        included.insert( name );
+      }
+      // A preset may reroute a step's output parameter to a product name that
+      // is intentionally absent from the canonical static outputs (terrain
+      // product twins). keep_outputs refers to the preset-produced name, not
+      // merely to the static document; materialize it with the producing
+      // step's declared output contract instead of dropping the deliverable.
+      for ( const std::string &name : keep )
+      {
+        if ( included.count( name ) )
+          continue;
+        const auto produced = presetProducedOutputs.find( name );
+        if ( produced != presetProducedOutputs.end() )
+          outputs.append( produced->second );
+      }
       effective["outputs"] = outputs;
     }
   }
