@@ -244,6 +244,16 @@ TEST_CASE( "OTB HaralickTexture: -parameters.xrad/yrad and -channel (#296)", "[o
     REQUIRE( !args.contains( "-parameters.radius" ) );
 }
 
+TEST_CASE( "OTB MorphologicalOperations declares the channel it consumes", "[otb][morphology]" )
+{
+    OtbBinaryMorphologicalAlgorithm algo;
+    algo.initAlgorithm();
+    QStringList names;
+    for ( const QgsProcessingParameterDefinition *param : algo.parameterDefinitions() )
+        names << param->name();
+    REQUIRE( names.contains( QStringLiteral( "CHANNEL" ) ) );
+}
+
 TEST_CASE( "OTB MorphologicalOperations: -structype ball and -channel (#296)", "[otb][morphology]" )
 {
     TestableOtbBinaryMorphological binAlgo;

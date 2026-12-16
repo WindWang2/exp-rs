@@ -9,6 +9,10 @@ void OtbBinaryMorphologicalAlgorithm::initAlgorithm(const QVariantMap &configura
     addParameter(new QgsProcessingParameterRasterLayer("INPUT", "Input raster (binary)"));
     addParameter(new QgsProcessingParameterNumber("RADIUS", "Structuring element radius",
                                                    Qgis::ProcessingNumberParameterType::Integer, 3, false, 1));
+    // buildArgs forwards -channel; declare it so GUI/CLI callers can actually
+    // choose the band instead of the value being silently fixed to 1.
+    addParameter(new QgsProcessingParameterNumber("CHANNEL", "Selected channel",
+                                                   Qgis::ProcessingNumberParameterType::Integer, 1, false, 1));
 
     QStringList operators;
     operators << "dilate" << "erode" << "opening" << "closing";
