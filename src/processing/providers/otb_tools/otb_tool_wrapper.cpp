@@ -204,6 +204,13 @@ bool OtbToolWrapper::runOtbApplication(const QString &program, const QStringList
     QElapsedTimer watchdog;
     watchdog.start();
     const qint64 timeoutMs = 60 * 60 * 1000; // OTB composites can be long
+    QByteArray capturedOutput;
+    const auto appendBounded = []( QByteArray &buffer, const QByteArray &chunk ) {
+        buffer.append( chunk );
+        constexpr int kMaxDiagnosticsBytes = 1024 * 1024;
+        if ( buffer.size() > kMaxDiagnosticsBytes )
+            buffer.remove( 0, buffer.size() - kMaxDiagnosticsBytes );
+    };
     while (proc.state() == QProcess::Running) {
         if (feedback && feedback->isCanceled()) {
             proc.terminate();
@@ -224,12 +231,15 @@ bool OtbToolWrapper::runOtbApplication(const QString &program, const QStringList
         }
         proc.waitForReadyRead(100);
         QByteArray output = proc.readAllStandardOutput();
+        appendBounded( capturedOutput, output );
         if (!output.isEmpty()) {
             QString msg = QString::fromUtf8(output);
             if (feedback) feedback->pushInfo(msg);
             SICNU_LOG_INFO( SicnuLogTags::OTB, msg );
         }
     }
+
+    appendBounded( capturedOutput, proc.readAllStandardOutput() );
 
     if (proc.exitStatus() == QProcess::CrashExit) {
         const QString err = QObject::tr("OTB application crashed (killed by signal).");
@@ -241,7 +251,7 @@ bool OtbToolWrapper::runOtbApplication(const QString &program, const QStringList
     if (proc.exitCode() != 0) {
         QString err = QObject::tr("OTB application failed with exit code %1: %2")
             .arg(proc.exitCode())
-            .arg(QString::fromUtf8(proc.readAllStandardOutput()));
+            .arg(QString::fromUtf8(capturedOutput).trimmed().right(512));
         if (feedback) feedback->reportError(err);
         SICNU_LOG_WARN( SicnuLogTags::OTB, err );
         return false;
