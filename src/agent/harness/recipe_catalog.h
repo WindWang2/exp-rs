@@ -10,7 +10,8 @@
 // is three tokens and two step gates:
 //   "$<slot>.path"        — bound slot's resolved path/reference
 //   "$outputs.<name>"     — derived output path for a declared output
-//   "$params.<key>"       — a caller binding under bindings.params
+//   "$params.<key>"       — a caller binding under bindings.params, substituted
+//                           with its JSON type preserved (number/bool/array/object)
 //   "when_slot": "name"   — step included only when that slot is bound
 //   "when_slots": [names] — step included only when ALL named slots are
 //                           bound (fusion branches)

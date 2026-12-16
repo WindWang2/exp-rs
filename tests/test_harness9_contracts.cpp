@@ -330,18 +330,21 @@ TEST_CASE( "numeric parameter bindings open when_param gates (#867)",
     "steps": [
       { "id": "threshold", "operator_id": "op.threshold",
         "params": { "input": "$primary.path", "mode": "manual",
-                    "threshold": "$params.threshold" },
+                    "threshold": "$params.threshold",
+                    "enabled": "$params.enabled", "qa_bits": "$params.qa_bits" },
         "params_when_skipped": { "input": "$primary.path", "mode": "statistical" },
         "when_param": "threshold" }
     ]
   })JSON";
 
-  // A bound numeric threshold opens the gate AND substitutes faithfully —
-  // the pre-9.0 behavior silently degraded to the statistical fallback and,
-  // when substituted, leaked a 17-digit binary expansion.
+  // A bound numeric threshold opens the gate AND reaches the plan as a JSON
+  // number; stringifying it makes typed operator readers reject the parameter.
   Json::Value bindings( Json::objectValue );
   bindings["slots"]["primary"] = dataDir.filePath( QStringLiteral( "input.tif" ) ).toStdString();
   bindings["params"]["threshold"] = 0.4;
+  bindings["params"]["enabled"] = true;
+  bindings["params"]["qa_bits"].append( 1 );
+  bindings["params"]["qa_bits"].append( 3 );
   bindings["output_dir"] = dir.path().toStdString();
   HarnessError error;
   const Json::Value plan = instantiate( dir, recipeJson, bindings, error );
@@ -349,7 +352,14 @@ TEST_CASE( "numeric parameter bindings open when_param gates (#867)",
   const Json::Value byId = stepsById( plan );
   REQUIRE( byId.isMember( "threshold" ) );
   CHECK( byId["threshold"]["params"]["mode"].asString() == "manual" );
-  CHECK( byId["threshold"]["params"]["threshold"].asString() == "0.4" );
+  CHECK( byId["threshold"]["params"]["threshold"].isDouble() );
+  CHECK( byId["threshold"]["params"]["threshold"].asDouble() == 0.4 );
+  CHECK( byId["threshold"]["params"]["enabled"].isBool() );
+  CHECK( byId["threshold"]["params"]["enabled"].asBool() );
+  REQUIRE( byId["threshold"]["params"]["qa_bits"].isArray() );
+  REQUIRE( byId["threshold"]["params"]["qa_bits"].size() == 2 );
+  CHECK( byId["threshold"]["params"]["qa_bits"][0].asInt() == 1 );
+  CHECK( byId["threshold"]["params"]["qa_bits"][1].asInt() == 3 );
   CHECK( !plan.isMember( "degradations" ) );
 
   // A bound zero threshold is a bound VALUE (manual thresholding at 0), not
@@ -361,7 +371,8 @@ TEST_CASE( "numeric parameter bindings open when_param gates (#867)",
   REQUIRE( zeroError.code.empty() );
   const Json::Value zeroById = stepsById( zeroPlan );
   REQUIRE( zeroById.isMember( "threshold" ) );
-  CHECK( zeroById["threshold"]["params"]["threshold"].asString() == "0" );
+  CHECK( zeroById["threshold"]["params"]["threshold"].isInt() );
+  CHECK( zeroById["threshold"]["params"]["threshold"].asInt() == 0 );
 
   // Bool semantics are unchanged: explicit false closes the gate into the
   // fallback template; true keeps the normal one.
