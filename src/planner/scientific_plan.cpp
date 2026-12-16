@@ -527,6 +527,13 @@ bool scientificPlanFromJson( const Json::Value &doc, ScientificPlan &out, std::s
                 error = json_util::error( "invalid_field", "verdict_reasons must be an array" );
             return false;
         }
+        if ( static_cast<int>( doc["verdict_reasons"].size() ) > PlanLimits::kMaxVerdictReasons )
+        {
+            error = json_util::error( "out_of_bounds",
+                                      "verdict_reasons over " +
+                                          std::to_string( PlanLimits::kMaxVerdictReasons ) );
+            return false;
+        }
     }
 
     if ( !doc.isMember( "steps" ) || !doc["steps"].isArray() )
@@ -627,6 +634,13 @@ bool scientificPlanFromJson( const Json::Value &doc, ScientificPlan &out, std::s
             error = json_util::error( "invalid_field", "open_questions must be an array" );
             return false;
         }
+        if ( static_cast<int>( doc["open_questions"].size() ) > PlanLimits::kMaxOpenQuestions )
+        {
+            error = json_util::error( "out_of_bounds",
+                                      "open_questions over " +
+                                          std::to_string( PlanLimits::kMaxOpenQuestions ) );
+            return false;
+        }
         for ( const auto &entry : doc["open_questions"] )
         {
             if ( !entry.isObject() )
@@ -704,6 +718,12 @@ bool scientificPlanFromJson( const Json::Value &doc, ScientificPlan &out, std::s
             error = json_util::error( "invalid_field", "risks must be an array" );
             return false;
         }
+        if ( static_cast<int>( doc["risks"].size() ) > PlanLimits::kMaxRisks )
+        {
+            error = json_util::error( "out_of_bounds",
+                                      "risks over " + std::to_string( PlanLimits::kMaxRisks ) );
+            return false;
+        }
         for ( const auto &entry : doc["risks"] )
         {
             if ( !entry.isObject() )
@@ -750,6 +770,12 @@ std::vector<std::string> validateScientificPlan( const ScientificPlan &plan )
         problems.push_back( "invalid_field: unknown mode policy" );
     if ( int( plan.steps.size() ) > PlanLimits::kMaxSteps )
         problems.push_back( "out_of_bounds: too many steps" );
+    if ( int( plan.verdictReasons.size() ) > PlanLimits::kMaxVerdictReasons )
+        problems.push_back( "out_of_bounds: too many verdict reasons" );
+    if ( int( plan.openQuestions.size() ) > PlanLimits::kMaxOpenQuestions )
+        problems.push_back( "out_of_bounds: too many open questions" );
+    if ( int( plan.risks.size() ) > PlanLimits::kMaxRisks )
+        problems.push_back( "out_of_bounds: too many risks" );
 
     std::set<std::string> stepIds;
     for ( const auto &step : plan.steps )

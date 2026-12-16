@@ -375,3 +375,38 @@ TEST_CASE( "calibration transitions preserve an unknown source domain", "[scient
         CHECK_FALSE( scientificPlanFromJson( bad, parsed, error ) );
     }
 }
+
+TEST_CASE( "plan arrays reject unbounded verdict, question and risk counts",
+           "[scientific_planner][schema]" )
+{
+    Json::Value doc = scientificPlanToJson( samplePlan() );
+    ScientificPlan parsed;
+    std::string error;
+
+    Json::Value reasonsDoc = doc;
+    for ( int i = 0; i < 65; ++i )
+        reasonsDoc["verdict_reasons"].append( "reason " + std::to_string( i ) );
+    CHECK_FALSE( scientificPlanFromJson( reasonsDoc, parsed, error ) );
+    CHECK( error.rfind( "out_of_bounds", 0 ) == 0 );
+    CHECK( error.find( "verdict_reasons" ) != std::string::npos );
+
+    Json::Value questionsDoc = doc;
+    for ( int i = 0; i < 65; ++i )
+    {
+        Json::Value question = doc["open_questions"][0];
+        question["question_id"] = "q-extra-" + std::to_string( i );
+        questionsDoc["open_questions"].append( question );
+    }
+    error.clear();
+    CHECK_FALSE( scientificPlanFromJson( questionsDoc, parsed, error ) );
+    CHECK( error.rfind( "out_of_bounds", 0 ) == 0 );
+    CHECK( error.find( "open_questions" ) != std::string::npos );
+
+    Json::Value risksDoc = doc;
+    for ( int i = 0; i < 65; ++i )
+        risksDoc["risks"].append( doc["risks"][0] );
+    error.clear();
+    CHECK_FALSE( scientificPlanFromJson( risksDoc, parsed, error ) );
+    CHECK( error.rfind( "out_of_bounds", 0 ) == 0 );
+    CHECK( error.find( "risks" ) != std::string::npos );
+}
