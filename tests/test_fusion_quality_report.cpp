@@ -163,6 +163,23 @@ TEST_CASE( "FusionQuality: Q index is sensitive to structural change",
     CHECK( report.qIndex < 0.999 );
 }
 
+TEST_CASE( "FusionQuality: identical constant bands have neutral contrast",
+           "[processing][mosaic][fusion-quality]" )
+{
+    const std::vector<float> constant( 64, 300.0f );
+
+    FusionQualityAccumulator acc;
+    acc.beginBand();
+    acc.addWindow( constant.data(), constant.data(), 8, 8 );
+    acc.endBand();
+
+    const auto report = acc.finalize( 1, 8, 8, 1.0 );
+    CHECK( report.stdRatio[0] == Approx( 1.0 ).margin( 1e-9 ) );
+    CHECK( report.meanRatio[0] == Approx( 1.0 ).margin( 1e-9 ) );
+    CHECK( report.passed );
+    CHECK( report.violations.empty() );
+}
+
 TEST_CASE( "FusionQuality: streaming Q skips windows with no valid pixels",
            "[processing][mosaic][fusion-quality]" )
 {

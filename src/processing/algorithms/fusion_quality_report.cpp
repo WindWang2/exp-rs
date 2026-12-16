@@ -246,16 +246,28 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
         const double cov = acc.sxy / acc.n - mx * my;
         const double rmse = std::sqrt( acc.mse / acc.n );
         const bool meanRatioUndefined = ( my == 0.0 );
-        const bool stdRatioUndefined = !( vy > 1e-300 );
+        const bool referenceConstant = !( vy > 1e-300 );
+        const bool fusedConstant = !( vx > 1e-300 );
+        // 0/0 contrast is neutral, not a failure: when both sides are
+        // constant there is no contrast to amplify or attenuate. Any level
+        // difference is still caught by meanRatio/RMSE. A varying fused band
+        // against a constant reference remains an explicit failure.
+        const bool stdRatioUndefined = referenceConstant && !fusedConstant;
         report.meanRatio[static_cast<size_t>( b )] =
             meanRatioUndefined ? std::numeric_limits<double>::quiet_NaN() : mx / my;
         report.stdRatio[static_cast<size_t>( b )] =
-            stdRatioUndefined ? std::numeric_limits<double>::quiet_NaN()
-                              : std::sqrt( vx ) / std::sqrt( vy );
-        if ( meanRatioUndefined || stdRatioUndefined )
+            referenceConstant && fusedConstant ? 1.0
+            : stdRatioUndefined ? std::numeric_limits<double>::quiet_NaN()
+                                : std::sqrt( vx ) / std::sqrt( vy );
+        if ( meanRatioUndefined )
         {
             violate( "band " + std::to_string( b ) +
-                     " reference is constant/zero — ratio undefined" );
+                     " reference mean is zero — mean ratio undefined" );
+        }
+        if ( stdRatioUndefined )
+        {
+            violate( "band " + std::to_string( b ) +
+                     " reference is constant but fused output varies — std ratio undefined" );
         }
         refMeanSum += my;
         mseSum += acc.mse;
