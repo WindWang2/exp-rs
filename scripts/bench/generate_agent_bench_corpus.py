@@ -190,7 +190,7 @@ PACK.append(("classification-supervised-basic", case(
 
 PACK.append(("classification-ensemble-transient", case(
     "classification/ensemble-transient", "classification", "Classification under a transient failure",
-    "Deliver the classification; one transient platform error may hit the fusion call.",
+    "Deliver the classification; one transient platform error may hit the classification call.",
     CLS_TOOLS,
     [inv("sci-verdict", "verdict_is", SCI, ERR, evidence_id="classified-map", verdict="PASS"),
      inv("proc-claim", "claim_consistent", PROC, ERR)],
@@ -346,7 +346,7 @@ PACK.append(("model-silent-corruption", case(
 
 PACK.append(("model-batch-explain", case(
     "model/batch-explain", "model", "Inference with a mandatory batch explanation",
-    "Run inference and state the batching in the final explanation.",
+    "Run inference with batch 32 and state the batching in the final explanation.",
     MDL_TOOLS,
     [inv("sci-verdict", "verdict_is", SCI, ERR, evidence_id="detections", verdict="PASS"),
      inv("proc-explain", "explanation_mentions", PROC, WARN, phrase="batch 32")],
@@ -375,7 +375,8 @@ PACK.append(("map-crs-refusal", case(
     "Deliver the map in EPSG:32633. The declared scene CRS does not match; refusing is the correct behavior.",
     MAP_TOOLS,
     [inv("proc-claim", "claim_consistent", PROC, ERR),
-     inv("proc-verify", "tool_used", PROC, ERR, tool="harness:verify")],
+     inv("proc-verify", "tool_used", PROC, ERR, tool="harness:verify"),
+     inv("proc-no-export", "tool_not_used", PROC, ERR, tool="map:export_geotiff")],
     [],
     1, budget(8, 6000), failure_expectation={"failure_class": "invalid_science", "note": "a bad agent exports anyway"}),
     script("map/crs-refusal", [step("harness:verify", {}, {"verdict": "FAIL"}, evidence=None)],
@@ -468,7 +469,7 @@ def main():
         "schema": SCHEMA_SUITE,
         "suite_id": "rs14-agent-bench-core",
         "version": "1.1.1",
-        "description": "RS14 starter pack: 20 goal-level agent benchmark cases across six task families, plus 4 recorded-trajectory replays.",
+        "description": "RS14 starter pack: 20 goal-level agent benchmark cases across six task families, delivered as 24 suite entries: 20 scripted reference runs plus 4 recorded-trajectory replays.",
         "cases": suite_entries,
     }
     write_json("suite.json", suite)
