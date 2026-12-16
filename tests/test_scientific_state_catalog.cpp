@@ -82,6 +82,10 @@ TEST_CASE( "catalog adapter projects a registered raster snapshot into facts",
     REQUIRE( facts.bands.size() == 1 );
     CHECK( facts.bands[0].index == 1 );
     CHECK( facts.bands[0].dataType == "Byte" );
+    // A generic band carries no role evidence. The catalog projection must
+    // leave the typed fact empty rather than manufacturing the literal string
+    // "unknown" as if it were a declared role.
+    CHECK( facts.bands[0].role.empty() );
 
     // Resolver chain on catalog facts alone: identity is known, structure
     // mirrors into the band projection.
@@ -94,6 +98,9 @@ TEST_CASE( "catalog adapter projects a registered raster snapshot into facts",
            sicnu::state::ClaimKind::Known );
     REQUIRE( state.bands.size() == 1 );
     CHECK( state.bands[0].dataType == "Byte" );
+    CHECK( state.bands[0].role.empty() );
+    CHECK( sicnu::state::claimFor( state, "bands[1].role" ).kind ==
+           sicnu::state::ClaimKind::Unknown );
 }
 
 TEST_CASE( "derivation records project into provenance with workflow references",
