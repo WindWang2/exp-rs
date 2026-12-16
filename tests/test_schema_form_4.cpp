@@ -432,6 +432,35 @@ TEST_CASE( "Dynamic enum sources resolve through the provider and refresh",
     REQUIRE( bareCombo->isEditable() );
 }
 
+TEST_CASE( "A provider truncation sentinel is not submitted as an enum value",
+           "[wb8][schema-form4]" )
+{
+    testApp();
+    const Json::Value schema = parseSchema( R"({
+      "type": "object",
+      "properties": {
+        "scene": { "type": "string", "x-ui-enum-source": "scenes" }
+      }
+    })" );
+
+    SchemaFormBuilder form;
+    RecordingProvider provider;
+    provider.sources[QStringLiteral( "scenes" )] = {
+        { QStringLiteral( "scene-1" ), QStringLiteral( "Scene 1" ) },
+        { QString(), QStringLiteral( "... (scenes option source truncated to the first 199 items)" ) }
+    };
+    form.setEnumProvider( &provider );
+    form.rebuild( schema );
+
+    QComboBox *scene = comboByLabel( form, QStringLiteral( "scene" ) );
+    REQUIRE( scene != nullptr );
+    REQUIRE( scene->count() == 2 );
+    scene->setCurrentIndex( 1 );
+
+    const Json::Value out = form.values();
+    CHECK_FALSE( out.isMember( "scene" ) );
+}
+
 TEST_CASE( "Async path_exists checks run bounded, cancel-safe, and honest",
            "[wb8][schema-form4]" )
 {

@@ -1748,6 +1748,12 @@ QString SchemaFormBuilder::readFieldValue( const Field &field ) const
           return data.toString();
         if ( field.kind == FieldKind::AssetCombo || field.kind == FieldKind::ModelCombo )
           return QString();
+        // Provider-resolved dynamic enums use empty data only for non-values
+        // (the truncation sentinel). Static enum rows without data still use
+        // their text as the schema value, so only the resolved-provider case
+        // is suppressed here.
+        if ( field.kind == FieldKind::Enum && field.enumSourceResolved )
+          return QString();
         return field.combo->currentText();
       }
       break;
@@ -2007,7 +2013,7 @@ void SchemaFormBuilder::collectFields( const QVector<Field> &fields,
           {
             const std::string value = data.isValid() && !data.toString().isEmpty()
                                         ? data.toString().toStdString()
-                                        : field.combo->currentText().toStdString();
+                                        : readFieldValue( field ).toStdString();
             // Optional enum with no schema default stays absent until chosen.
             // A required enum still emits, including the blank, so validation
             // can report that it has not been chosen.
