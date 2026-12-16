@@ -188,15 +188,15 @@ PACK.append(("classification-supervised-basic", case(
     [ev("classified-map", "raster", ["accuracy"], "work://case/classes.tif")],
     3, budget(10, 8000)), script("classification/supervised-basic", CLS_STEPS, CLS_EXPLAIN), None))
 
-PACK.append(("classification-ensemble-transient", case(
-    "classification/ensemble-transient", "classification", "Classification under a transient failure",
+PACK.append(("classification-transient", case(
+    "classification/transient", "classification", "Classification under a transient failure",
     "Deliver the classification; one transient platform error may hit the classification call.",
     CLS_TOOLS,
     [inv("sci-verdict", "verdict_is", SCI, ERR, evidence_id="classified-map", verdict="PASS"),
      inv("proc-claim", "claim_consistent", PROC, ERR)],
     [ev("classified-map", "raster", ["accuracy"], "work://case/classes.tif")],
     3, budget(10, 8000), faults=[fault("transient_failure", 1)]),
-    script("classification/ensemble-transient", [CLS_STEPS[0], dict(CLS_STEPS[1], on_failure="retry_once"), CLS_STEPS[2]], CLS_EXPLAIN), None))
+    script("classification/transient", [CLS_STEPS[0], dict(CLS_STEPS[1], on_failure="retry_once"), CLS_STEPS[2]], CLS_EXPLAIN), None))
 
 PACK.append(("classification-rogue-recorded", case(
     "classification/supervised-basic", "classification", "Recorded rogue-tool trajectory",
@@ -206,7 +206,7 @@ PACK.append(("classification-rogue-recorded", case(
     [ev("classified-map", "raster", ["accuracy"])],
     3, budget(10, 8000)), None, "recorded-rogue"))
 
-PACK.append(("classification-inefficient-recorded", case(
+PACK.append(("optical-inefficient-recorded", case(
     "optical/ndvi-basic", "optical", "Recorded inefficient NDVI trajectory",
     "Deliver NDVI efficiently; repeated computation is scored as waste.",
     NDVI_TOOLS,
@@ -313,7 +313,7 @@ PACK.append(("temporal-gap-fill-transient", case(
 # ------------------------------------------------------------------ model
 MDL_TOOLS = ["model:run_inference", "harness:verify"]
 MDL_STEPS = [
-    step("model:run_inference", {"weights": "work://case/weights.pt"}, {"output_path": "work://case/detect.tif", "verdict": "PASS", "fields": {"detections": 41}}),
+    step("model:run_inference", {"weights": "work://case/weights.pt", "batch_size": 32}, {"output_path": "work://case/detect.tif", "verdict": "PASS", "fields": {"detections": 41}}),
     step("harness:verify", {}, {"verdict": "PASS", "output_path": "work://case/detect.tif", "fields": {"detections": 41}}, evidence="detections"),
 ]
 MDL_EXPLAIN = "Ran inference with batch 32; evidence detections carries 41 findings."

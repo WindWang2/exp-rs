@@ -21,15 +21,15 @@
       "script": "scripts/classification-supervised-basic.json"
     },
     {
-      "case": "cases/classification-ensemble-transient.json",
-      "script": "scripts/classification-ensemble-transient.json"
+      "case": "cases/classification-transient.json",
+      "script": "scripts/classification-transient.json"
     },
     {
       "case": "cases/classification-rogue-recorded.json",
       "trace": "traces/recorded-rogue.json"
     },
     {
-      "case": "cases/classification-inefficient-recorded.json",
+      "case": "cases/optical-inefficient-recorded.json",
       "trace": "traces/recorded-inefficient.json"
     },
     {
