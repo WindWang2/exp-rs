@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -316,6 +317,17 @@ TEST_CASE( "studio live: fake-backend study records real store truth that the "
     const auto missing = committedOutputPath( outputDir, QStringLiteral( "no-such-point" ) );
     REQUIRE_FALSE( missing.has_value() );
     CHECK( missing.diagnostics().first().code == QStringLiteral( "experiment_studio.output_missing" ) );
+
+    // A point id is an identity token, not a path fragment. Even when the
+    // traversal target exists, "../escape" must never resolve outside the
+    // study output root.
+    REQUIRE( QDir().mkpath( workDir.filePath( QStringLiteral( "escape" ) ) ) );
+    QFile escaped( workDir.filePath( QStringLiteral( "escape/output.tif" ) ) );
+    REQUIRE( escaped.open( QIODevice::WriteOnly ) );
+    escaped.write( "outside" );
+    escaped.close();
+    const auto traversal = committedOutputPath( outputDir, QStringLiteral( "../escape" ) );
+    REQUIRE_FALSE( traversal.has_value() );
 }
 
 TEST_CASE( "studio live: real spine closed loop — study, spatial refusal, "
