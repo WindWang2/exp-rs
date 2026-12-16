@@ -294,6 +294,23 @@ TEST_CASE( "cartography template listing stays compact and budgeted",
   CHECK( Json::writeString( builder, result.output ).size() < 20000 );
 }
 
+TEST_CASE( "tool shortlist lazily loads capability metadata",
+           "[harness][shortlist]" )
+{
+  SpatialToolRegistry::instance().registerBuiltinTools();
+  auto tool = SpatialToolRegistry::instance().find( "harness:tool_shortlist" );
+  REQUIRE( tool.has_value() );
+  Json::Value input( Json::objectValue );
+  input["families"] = Json::Value( Json::arrayValue );
+  input["families"].append( "spectral_index" );
+  const SpatialToolResult result = ( *tool )->execute( input );
+  REQUIRE( result.success );
+  REQUIRE( result.output["items"].isArray() );
+  CHECK( result.output["total_unfiltered"].asInt() > 0 );
+  CHECK_FALSE( result.output["items"].empty() );
+  CHECK( result.output["items"][0].isMember( "why_included" ) );
+}
+
 TEST_CASE( "eval corpus cases pass against the live tool surface",
            "[harness][corpus]" )
 {
