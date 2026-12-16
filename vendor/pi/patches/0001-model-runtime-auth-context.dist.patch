@@ -1,6 +1,6 @@
 --- a/dist/core/model-runtime.js
 +++ b/dist/core/model-runtime.js
-@@ -65,7 +65,7 @@
+@@ -66,7 +66,7 @@
      providerAvailabilitySeq = new Map();
      availabilityError;
      credentialOperations = new Map();
@@ -9,7 +9,7 @@
          this.credentials = credentials;
          this.config = config;
          this.modelsPath = modelsPath;
-@@ -73,7 +73,7 @@
+@@ -74,7 +74,7 @@
          this.defaultBuiltins = new Map(providers.map((provider) => [provider.id, provider]));
          for (const [providerId, provider] of this.defaultBuiltins)
              this.builtins.set(providerId, provider);
@@ -18,7 +18,7 @@
          this.rebuildProviders();
      }
      static async create(options = {}) {
-@@ -94,7 +94,7 @@
+@@ -98,7 +98,7 @@
              }
              return withRemoteCatalog(provider, options.catalogBaseUrl, builtinModelDataGeneratedAt);
          });
@@ -27,14 +27,14 @@
          runtime.configureRadiusProviders();
          runtime.rebuildProviders();
          const refreshFromNetwork = runtime.modelNetworkEnabled && options.allowModelNetwork === true;
-@@ -775,4 +775,4 @@
+@@ -779,4 +779,4 @@
          return model && !isVirtualModel(model) ? model : undefined;
      }
  }
 -//# sourceMappingURL=model-runtime.js.map
-\ No newline at end of file
+\ 文件末尾没有换行符
 +// Source map omitted for the audited exp-rs AuthContext patch.
-\ No newline at end of file
+\ 文件末尾没有换行符
 --- a/dist/core/model-runtime.d.ts
 +++ b/dist/core/model-runtime.d.ts
 @@ -1,9 +1,11 @@
@@ -55,6 +55,6 @@
      getPhysicalModel(providerId: string, modelId: string): Model<Api> | undefined;
  }
 -//# sourceMappingURL=model-runtime.d.ts.map
-\ No newline at end of file
+\ 文件末尾没有换行符
 +// Source map omitted for the audited exp-rs AuthContext patch.
-\ No newline at end of file
+\ 文件末尾没有换行符

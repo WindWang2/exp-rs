@@ -34,10 +34,79 @@
 
 git status --porcelain（Phase 0 commit 前）：见下方首 commit 记录。
 
-## Phase 1（WP-A）
+## Phase 1（WP-A，2026-12-16）
 
-（进行中，证据随做随记）
+| 命令 | 结果 |
+| --- | --- |
+| `git apply --check`（1.8.0 source patch → v1.10.0 `model-runtime.ts`） | exit 0（块 #2-#5 偏移 1/1/1/4 行，无 fuzz）；应用后 `patched_source_sha256 = ceb8653d…` |
+| manifest replacements @1.10.0 dist | 7 锚点全部恰一次；js `after_sha256 = c1a71ad7…`；d.ts before/after 不变（字节级相同） |
+| 新 `dist.patch` 生成 + `git -c core.autocrlf=false apply` 闭合验证 | pristine→patched 字节一致（cmp 双 TRUE）；`dist_patch_sha256 = eebdd68b…` |
+| `vendor/pi/pi-1.10.0-runtime.lock.json` + package.json 1.10.0 + 锁重生成 | `load_locks()` 校验 OK；7 recipe 文件；pi_version=1.10.0 |
+| `npm install --package-lock-only --ignore-scripts`（沙箱 env -i） | exit 0（41s）；lockfileVersion 3；validate_npm_lock 通过 |
+| `python scripts/prepare_pi_runtime.py --destination build-logs/pi-stage-1.10.0 --cache-dir build-logs/pi-vendor-cache`（在线） | exit 0，46s（"Prepared Pi 1.10.0 / Node 24.22.3"） |
+| 同缓存 `--offline --node-archive <zip>` 重建 `pi-stage-1.10.0-offline` | exit 0，7.5s；在线/离线 receipt **16,265 文件逐字节一致**；patched_files = model-runtime.js/.d.ts |
+| `prepare_pi_product.py --destination … --sdk-stage …` | exit 0（五文件 receipt：checkpoint/controlled-session/main/protocol/version） |
+| `prepare_pi_product.py --verify-install <合并前缀>` | exit 0："Complete installed Pi SDK and product wrapper integrity passed" |
+| Node/SDK 全套件（stage node 24.22.3，`SICNU_TEST_PI_NODE_MODULES` + `SICNU_TEST_PI_PRODUCT_PREFIX=/tmp/pi-installed-110`） | **tests 68 / pass 68 / fail 0 / skipped 0**（/tmp/pi110-nodesuite-3.log；套件 exit 0） |
+| AuthContext red（`/tmp/pi110-unpatched/node_modules`，npm ci 121 包，model-runtime.js=pristine `e1fda34a…`） | `node --test auth-context.test.mjs` → **exit 1**（诱饵 ambient 凭据被授权 = 未补丁行为复现） |
+| AuthContext green（补丁 stage） | 同测试 → **exit 0** |
+| Python 打包测试 `python -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | **25/25 OK**（exit 0） |
+| 闭包/license 盘点 | 121 包全部有 license 字段；pi-* 全部恰 1.10.0（8 包：六直接 + pi-telemetry 传递新增 + pi-tui）；pi-telemetry MIT |
+
+### Phase 1 发现并修复的 master 既有缺陷（#2403 副作用，2026-12-16 01:40 合入）
+
+#2403"centralize pinned version"把 `PI_VERSION` 收敛进 `pi/product-runtime/version.mjs`，但漏了四处耦合：
+
+1. **P1 级（产品启动断裂）**：`scripts/prepare_pi_product.py` `PRODUCT_FILES` 未加 `version.mjs` → 真实产品 staging 缺文件，wrapper 启动即 `ERR_MODULE_NOT_FOUND`。复现链：main.mjs → controlled-session.mjs:8 `import "./version.mjs"`。
+2. **P1 级（同族）**：`pi/product-runtime/main.mjs:54` `loadInstallation()` 的 `expected` 四文件清单 + `product.files.length !== expected.length` 校验 → 五文件 receipt 会被拒为 INSTALLATION_INVALID。
+3. **P2 级（测试红）**：`protocol.test.mjs:38/:69` 两处夹具拷贝列表缺 `version.mjs` → "installed private entry exits when the host disconnects during SDK initialization" 在**纯净 master 上即失败**（/tmp/pi-master-protocol 纯净树复现 exit 1 ≠ 0）。
+4. `checkpoint-protocol.test.mjs:254` 夹具列表同步（同族，预防性）。
+
+修复（全部在本 track 写范围或最小耦合）：PRODUCT_FILES + main.mjs expected + 三处测试列表加 `version.mjs`；修复后 `--verify-install` exit 0、套件 68/68。
+
+### Phase 1 资源记录
+
+prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间隔 RSS 采样在其时长内无采样点，如实记为 not-measured（单进程 npm ci，RSS 峰值未测）。CMake 构建的资源日志在 Phase 4 记录。宿主 load 触发线（RSS>70% 或 load>1.5×cores）在 Phase 4 用 uptime/ps 测量。
+
+## OUT_OF_SCOPE
+
+- O1（P1，随 Phase 1 修复关闭）：见上文 #2403 缺陷节——其中 prepare_pi_product.py 与 main.mjs 的修复属字面写范围之外的强耦合最小同步（同 1.8.0 track D-005 先例），已在 PR_BODY「Write-scope 声明」列出。
+- O2（信息性）：origin/master 在本 track 期间持续被 devin/* 批量合并推进（#2542…#2545+），rebase 触点随 runbook 第 4 步处理。
 
 ## OUT_OF_SCOPE
 
 （Phase 0 暂无；延续上波 O1-O4 登记惯例）
+
+### Phase 1 commit 前的 git status --porcelain（完整）
+
+```text
+ M .planning/pi-sdk-1-10-and-fixture-sync/DECISIONS.md
+ M .planning/pi-sdk-1-10-and-fixture-sync/EVIDENCE.md
+ M pi/product-runtime/README.md
+ M pi/product-runtime/checkpoint.mjs
+ M pi/product-runtime/controlled-session.mjs
+ M pi/product-runtime/main.mjs
+ M pi/product-runtime/protocol.mjs
+ M pi/product-runtime/test/breaking-changes-1-8.test.mjs
+ M pi/product-runtime/test/checkpoint-migrate.test.mjs
+ M pi/product-runtime/test/checkpoint-protocol.test.mjs
+ M pi/product-runtime/test/checkpoint-redaction.test.mjs
+ M pi/product-runtime/test/protocol.test.mjs
+ M pi/product-runtime/version.mjs
+ M scripts/prepare_pi_product.py
+ M scripts/prepare_pi_runtime.py
+ M src/agent/runtime/conversation_checkpoint_store.cpp
+ M src/agent/runtime/pi_conversation_runtime.cpp
+ M src/agent/runtime/pi_process.cpp
+ M tests/test_conversation_checkpoint_store.cpp
+ M tests/test_pi_process.cpp
+ M tests/test_pi_runtime_packaging.py
+ M tests/test_r31_t02_gui.cpp
+ M vendor/pi/package-lock.json
+ M vendor/pi/package.json
+ M vendor/pi/patches/0001-model-runtime-auth-context.dist.patch
+ M vendor/pi/patches/README.md
+ M vendor/pi/patches/manifest.json
+ D vendor/pi/pi-1.8.0-runtime.lock.json
+?? vendor/pi/pi-1.10.0-runtime.lock.json
+```

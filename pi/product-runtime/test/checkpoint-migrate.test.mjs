@@ -118,7 +118,7 @@ test("pinned version is a full restore and is never migrated", () => {
 });
 
 test("newer versions refuse as checkpoint-newer-than-runtime", () => {
-  for (const version of ["1.8.1", "1.9.0", "2.0.0"]) {
+  for (const version of ["1.10.1", "1.11.0", "2.0.0"]) {
     const legacy = legacyBaseline();
     legacy.piVersion = version;
     migrateCode(() => migrateCheckpoint(legacy, options()), "checkpoint-newer-than-runtime");
@@ -126,7 +126,7 @@ test("newer versions refuse as checkpoint-newer-than-runtime", () => {
 });
 
 test("other versions refuse as checkpoint-unsupported-version", () => {
-  for (const version of ["1.7.1", "1.5.1", "1.4.0", "0.9.9", "not-a-version", ""]) {
+  for (const version of ["1.8.1", "1.9.0", "1.7.1", "1.5.1", "1.4.0", "0.9.9", "not-a-version", ""]) {
     const legacy = legacyBaseline();
     legacy.piVersion = version;
     migrateCode(() => migrateCheckpoint(legacy, options()), "checkpoint-unsupported-version");

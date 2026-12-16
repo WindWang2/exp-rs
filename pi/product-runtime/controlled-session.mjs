@@ -117,7 +117,7 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
   const { sdk, ai } = await loadSdk(nodeModules);
   const sessionManager = checkpoint === undefined ? sdk.SessionManager.inMemory(cwd)
     : restoreCheckpoint(sdk.SessionManager, checkpoint, { ...checkpointBindings, currentOwnedCwd: cwd });
-  // pi.appendUsage() (1.8.0) records usage the session's messages do not
+  // pi.appendUsage() (SDK 1.8+ API) records usage the session's messages do not
   // carry, such as a subagent's. The wrapper only observes it: the integer
   // usage fields reach the host observer, while kind/provider/model/note
   // never leave this assembly layer.
@@ -185,7 +185,7 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
     excludeTools: [...EXCLUDED_TOOLS],
     customTools,
   });
-  // 1.8.0 reports models.json/settings problems as diagnostics instead of
+  // Since 1.8 the SDK reports models.json/settings problems as diagnostics instead of
   // failing silently (createAgentSessionServices diagnostics; SettingsManager
   // drainErrors). The controlled envelope tolerates none: the fixed in-memory
   // settings set must assemble cleanly, and models.json is never read here

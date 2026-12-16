@@ -55,3 +55,15 @@ devDependency 升 1.10.0 后，`r41_c_e2e_pi_1_8` / `r41_c_session_dir` 的 `ins
 ## D-013 · AuthContext 补丁重定位策略
 
 BASELINE §6：dist 7 锚点在 1.10.0 恰好一次（d.ts 字节级相同）→ replacements 文本保持不变；`model-runtime.js` 更新 `before_sha256` 并重算 `after_sha256`；`model-runtime.d.ts` 哈希零改动；source patch 需在 1.10.0 源上验证（源文件已变化）→ 可干净应用则仅更新两个 source 哈希，否则重新推导同语义 patch。manifest 的 upstream 块（version/commit/tarball/integrity）全量更新。red/green 在 1.10.0 上重做（未补丁闭包红 / 补丁闭包绿）。
+
+## D-014 · Completion gate 1 第二命令对 version.mjs 布局的适配
+
+GOAL gate 1 第二命令期望 `controlled-session.mjs`/`checkpoint.mjs`/`pi_process.cpp` 内 ≥4 个 `1.10.0` 字面量；但 master #2403 已把三处字面量收敛进 `version.mjs`（single source），checkpoint/controlled-session 经 import 取值，不再含字面量。满足字面 ≥4 需拆散既有 single-source 设计（更大 churn、劣化工程）→ 取等效证据：`rg -n '1\.10\.0' pi/product-runtime/version.mjs src/agent/runtime/pi_process.cpp` = 3 字面量 + `rg -n 'CHECKPOINT_PI_VERSION = PI_VERSION' pi/product-runtime/checkpoint.mjs` + controlled-session 的 re-export wiring = 四处置全部解析到 1.10.0 的可验证锚点。gate 1 第一命令（`1\.8\.0` 清零）按字面满足。已同步：version.mjs=1.10.0、pi_process.cpp:265/:557=1.10.0、store/runtime 准入两档=1.10.0/1.8.0。
+
+## D-015 · #2403 既有缺陷的修复与写范围声明
+
+Phase 1 发现 #2403 在 master 上留下产品启动断裂（PRODUCT_FILES 缺 version.mjs + main.mjs expected 清单 + 两处测试夹具）。不修复则本 track 的任何完整升级都无法通过套件/安装验证（"升级不完整不得出 PR"更高约束）。处置：全部修复（四处 + prepare_pi_product.py 一处）；prepare_pi_product.py 与 main.mjs 属字面写范围外的强耦合最小同步，逻辑零改动，在 PR_BODY「Write-scope 声明」列出。checkpoint_migrate.test.mjs 期望表随两档移动更新（pinned 由 CHECKPOINT_PI_VERSION 动态取得，列表字面量 1.8.1/1.9.0 → newer 组与 unsupported 组重排）。
+
+## D-016 · CMakePiRuntime 产品 stage 布局事实
+
+`SICNU_TEST_PI_PRODUCT_PREFIX` 期望"SDK+产品合并前缀"（读 share/pi-runtime.json + libexec/.../pi-product/main.mjs）。Node relocated e2e 用 `/tmp/pi-installed-110`（SDK stage 拷贝 + 产品 stage 叠加，`--verify-install` 通过）；生产安装由 CMake PiProduct 组件从同一脚本产出，语义一致。
