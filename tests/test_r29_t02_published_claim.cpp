@@ -38,6 +38,7 @@
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/rs/rs_change_detection_operator.h"
+#include "operators/rs/rs_change_primitives.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
@@ -107,6 +108,30 @@ void writeOneBandRaster( const QString &path, float value )
     double gt[6] = { 0, 1, 0, static_cast<double>( kHeight ), 0, -1 };
     ds->SetGeoTransform( gt );
     GDALClose( ds );
+}
+
+
+RunOutcome runPrimitiveChangeDifference( const QString &before, const QString &after,
+                                         const QString &output, const QString &workDir )
+{
+    sicnu::operators::rs::RsChangeDifferenceOperator op;
+    Json::Value params( Json::objectValue );
+    params["before"] = before.toStdString();
+    params["after"] = after.toStdString();
+    params["output"] = output.toStdString();
+
+    sicnu::operators::RSOperatorContext ctx( workDir.toStdString() );
+    RunOutcome outcome;
+    try
+    {
+        outcome.result = op.run( params, ctx );
+        outcome.ok = true;
+    }
+    catch ( const std::exception &e )
+    {
+        CAPTURE( e.what() );
+    }
+    return outcome;
 }
 
 RunOutcome runChangeDifference( const QString &before, const QString &after,
@@ -451,6 +476,37 @@ TEST_CASE( "Change-detection cache identity follows same-path input replacement"
 
     writeOneBandRaster( before, 105.0f );
     const RunOutcome replaced = runChangeDifference( before, after, output, workDir );
+    REQUIRE( replaced.ok );
+    REQUIRE_FALSE( replaced.result["already_published"].asBool() );
+    REQUIRE( readOutputPixel( output, 0, 0 ) == Catch::Approx( 5.0f ).margin( 1e-6 ) );
+}
+
+
+TEST_CASE( "Atomic change primitive cache identity follows same-path input replacement",
+           "[r29][t02][published-claim][change]" )
+{
+    QTemporaryDir dir;
+    const QString before = dir.filePath( "primitive-before.tif" );
+    const QString after = dir.filePath( "primitive-after.tif" );
+    const QString output = dir.filePath( "primitive-change.tif" );
+    const QString workDir = dir.filePath( "primitive-change-scratch" );
+    writeOneBandRaster( before, 100.0f );
+    writeOneBandRaster( after, 110.0f );
+
+    {
+        const RunOutcome first = runPrimitiveChangeDifference( before, after, output, workDir );
+        REQUIRE( first.ok );
+        REQUIRE_FALSE( first.result["already_published"].asBool() );
+        REQUIRE( readOutputPixel( output, 0, 0 ) == Catch::Approx( 10.0f ).margin( 1e-6 ) );
+    }
+    {
+        const RunOutcome second = runPrimitiveChangeDifference( before, after, output, workDir );
+        REQUIRE( second.ok );
+        REQUIRE( second.result["already_published"].asBool() );
+    }
+
+    writeOneBandRaster( before, 105.0f );
+    const RunOutcome replaced = runPrimitiveChangeDifference( before, after, output, workDir );
     REQUIRE( replaced.ok );
     REQUIRE_FALSE( replaced.result["already_published"].asBool() );
     REQUIRE( readOutputPixel( output, 0, 0 ) == Catch::Approx( 5.0f ).margin( 1e-6 ) );
