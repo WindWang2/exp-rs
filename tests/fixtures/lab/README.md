@@ -1,11 +1,16 @@
 # Lab grading fixtures (D4)
 
-Deterministic, closed-form scenes for the lab auto-grading corpus. Regenerate with:
+Deterministic, closed-form scenes for the lab auto-grading corpus. The classic D4 GeoTIFFs regenerate with:
 
     python3 tests/fixtures/lab/generate_fixtures.py   # requires python3-osgeo (GDAL)
 
-Bytes are reproducible (no compression, no timestamps, no RNG). Scene algebra lives in the
-generator docstring; the graded expectations live in the matching
+The labspec temporal/SAR/hyperspectral/cartographic fixtures regenerate with the osgeo-free C++ tool:
+
+    cmake --build --preset linux-dev --target lab_grading_fixture_gen
+    .build/linux-dev/tests/lab_grading_fixture_gen tests/fixtures/lab
+
+Bytes are reproducible for a fixed GDAL build (no timestamps, no RNG). Scene algebra lives in the
+generator docstrings; the graded expectations live in the matching
 `data/labs/grading/<lab_id>.rules.json` (each rule carries its derivation).
 
 ## References (must score 100)

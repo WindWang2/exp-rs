@@ -321,7 +321,7 @@ def main():
     if corpus:
         packs["grading_corpus"] = base_pack(
             "grading_corpus", corpus,
-            "fixtures regenerate via tests/fixtures/lab/generate_fixtures.py (osgeo host)",
+            "classic fixtures regenerate via tests/fixtures/lab/generate_fixtures.py; labspec fixtures via lab_grading_fixture_gen",
         )
 
     os.makedirs(PACKS_DIR, exist_ok=True)
