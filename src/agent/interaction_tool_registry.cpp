@@ -6,6 +6,7 @@
 #include "data/data_asset.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/framework/json_params_converter.h"
+#include "spatial_tools/spatial_tool.h"
 
 #include <qgsproject.h>
 #include <qgscoordinatereferencesystem.h>
@@ -604,6 +605,16 @@ Json::Value InteractionToolRegistry::execute( const std::string &name, const Jso
     Json::Value errorResult( Json::objectValue );
     errorResult["status"] = "error";
     errorResult["errorMessage"] = "Interaction tool has no handler configured: " + name;
+    return errorResult;
+  }
+
+  const std::string validationError =
+    spatial_tools::validateAgainstRequired( parameters, toolOpt->inputSchema );
+  if ( !validationError.empty() )
+  {
+    Json::Value errorResult( Json::objectValue );
+    errorResult["status"] = "error";
+    errorResult["errorMessage"] = validationError;
     return errorResult;
   }
 
