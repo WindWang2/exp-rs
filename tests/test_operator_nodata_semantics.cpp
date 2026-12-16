@@ -481,6 +481,7 @@ TEST_CASE( "segment statistics retain UInt32 IDs beyond float and signed integer
     const QString labels = dir.filePath( "labels.tif" );
     GDALDatasetH ds = GDALCreate( GDALGetDriverByName( "GTiff" ), labels.toUtf8().constData(), 3, 1, 1, GDT_UInt32, nullptr );
     REQUIRE( ds != nullptr );
+    setGrid( ds, 1 );
     uint32_t ids[3] = { 16777216u, 16777217u, 4000000001u };
     REQUIRE( GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Write, 0, 0, 3, 1, ids, 3, 1, GDT_UInt32, 0, 0 ) == CE_None );
     GDALClose( ds );
