@@ -9133,6 +9133,7 @@ target_sources(test_labspec PRIVATE
 )
 
 sicnu_add_qgis_gui_contract_test(test_stac_item_list_model)
+sicnu_add_qgis_gui_contract_test(test_stac_object_details_dialog)
 
 # STAC Client tests
 add_executable(test_stac_client
