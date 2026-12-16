@@ -51,7 +51,7 @@ git status --porcelain（Phase 0 commit 前）：见下方首 commit 记录。
 | AuthContext red（`/tmp/pi110-unpatched/node_modules`，npm ci 121 包，model-runtime.js=pristine `e1fda34a…`） | `node --test auth-context.test.mjs` → **exit 1**（诱饵 ambient 凭据被授权 = 未补丁行为复现） |
 | AuthContext green（补丁 stage） | 同测试 → **exit 0** |
 | Python 打包测试 `python -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | **25/25 OK**（exit 0） |
-| 闭包/license 盘点 | 121 包全部有 license 字段；pi-* 全部恰 1.10.0（8 包：六直接 + pi-telemetry 传递新增 + pi-tui）；pi-telemetry MIT |
+| 闭包/license 盘点 | 121 包全部有 license 字段；pi-* 全部恰 1.10.0（8 包：六直接 + pi-telemetry 传递新增 + pi-tui）；pi-telemetry MIT。命令+退出码（#3 复核补记，排除 lock 根条目）：`python3 -I -c "import json;locks=json.load(open('vendor/pi/package-lock.json'))['packages'];pkgs={k:v for k,v in locks.items() if k};print(len(pkgs),sum(1 for p in pkgs.values() if not p.get('license')),sum(1 for k in pkgs if '@earendil-works/' in k))"` → `121 0 8`（exit 0，实跑验证） |
 
 ### Phase 1 发现并修复的 master 既有缺陷（#2403 副作用，2026-12-16 01:40 合入）
 
@@ -72,10 +72,6 @@ prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间
 
 - O1（P1，随 Phase 1 修复关闭）：见上文 #2403 缺陷节——其中 prepare_pi_product.py 与 main.mjs 的修复属字面写范围之外的强耦合最小同步（同 1.8.0 track D-005 先例），已在 PR_BODY「Write-scope 声明」列出。
 - O2（信息性）：origin/master 在本 track 期间持续被 devin/* 批量合并推进（#2542…#2545+），rebase 触点随 runbook 第 4 步处理。
-
-## OUT_OF_SCOPE
-
-（Phase 0 暂无；延续上波 O1-O4 登记惯例）
 
 ### Phase 1 commit 前的 git status --porcelain（完整）
 
@@ -123,6 +119,7 @@ prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间
 | `pi/package.json` devDependency | 1.10.0 精确；lock 同步（`npm install --ignore-scripts` exit 0，121 包） |
 | `r42_c_pending_namespace.test.mjs`（真实 1.10.0 loader） | 4/4 pass（resolve 逐出 / reject 逐出 / 同名替换 / `exprs_` vs `exprs__` 命名契约可执行断言 / 扩展接线源断言） |
 | `npm test`（pi/，`--test-concurrency=1`） | **tests 123 / pass 113 / fail 0 / skipped 10 / exit 0**（/tmp/pi110-npmtest-2.log）；skip = r40/r41 冻结记录 + e2e 依赖 surface_mcp_host（构建中） |
+| no_drift 独立命令（gate 7 补记）：`SICNU_TEST_PI_NODE=<stage node> SICNU_TEST_PI_NODE_MODULES=$PWD/pi/node_modules <stage node> --test pi/test/no_drift.test.mjs` | **tests 4 / pass 4 / fail 0 / skipped 0 / exit 0**（runbook 第 7 步前实跑；共享桥 no-second-implementation、F-PI-1/F-PI-2 行为锚、32 MiB 行护栏全绿） |
 | 纯净 master 对照（`git archive origin/master` 树） | `r29_t03_status_tool` 2 失败 + knowledge budget 1 失败在 master 即红 → D-017 修复（期望表 + 48 KiB guard） |
 | pending namespace 实现缺陷修复 | fake host/≤1.9 CLI 下 rejected promise 无人消费 → 扩展侧常驻 catch（D-018） |
 
@@ -136,6 +133,7 @@ prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间
 | --- | --- |
 | 构建 | configure exit 0（linux-dev preset，45s 生成）；`cmake --build --target tests/{surface_mcp_host,test_pi_process,test_pi_conversation_runtime,test_python_agent_gui_delivery}` 首轮 gui_delivery 因 stale build.ninja（D-021 全匹配文本）编译失败 → REGEN 后 `SICNU_PI_SDK_VERSION=\"1.10.0\"` 入 build.ninja、重编 exit 0；store 级四目标 exit 0；资源监控 build-logs/build-monitor.log（60s 间隔，load 峰 16.8/24 阈值内，RSS 峰 1.9GB/62GB，另两 epic 共享宿主） |
 | gate 4 驱动 | `python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1` → **exit 0**；report `sdk.pi_version=1.10.0`、status=passed；raw evidence `pi_version=1.10.0`、oracle 全 true、metrics backend=pi/cost unpriced |
+| 真实供应商模型（StepFun 等） | **not-executed**——P4 真实模型验收按方案 §9 另列、归后续执行 track，不在本升级声明范围内（与台账 1.10.0 节口径一致；gate 4 全部模型交互走本地 loopback fixture） |
 | gate 4 直接跑（驱动外复核） | 干净二进制 3 连绿（141 断言/次，exit 0） |
 | gate 5 Node | 干净（还原插桩后）复跑 `node --test --test-concurrency=1 pi/product-runtime/test/*.test.mjs`（stage node 24.22.3 + SICNU_TEST_PI_NODE_MODULES + PRODUCT_PREFIX）→ **68/68，0 fail 0 skip**（在线 stage；离线 stage 此前亦 68/68） |
 | gate 5 ctest | `ctest -R 'pi_process::\|pi_conversation::\|conversation_store::' -j1`（SICNU_TEST_PI_NODE 指向 stage node）→ **100% passed out of 35**；`ctest -R 'r31_t02_gui::'` → **100% passed out of 2** |
@@ -160,3 +158,34 @@ prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间
  M tests/test_r31_t02_core.cpp
  M tests/test_r31_t02_gui.cpp
 ```
+
+## Phase 6/7（复核落账，2026-12-17）
+
+| 项 | 结果 |
+| --- | --- |
+| 子代理 #2（对抗审查） | 四维度 **PASS，无 P0/P1/P2**；4 项 P3 全部 justified（REVIEW_LOG 行 2 含逐条理由与源码行号） |
+| 子代理 #3（Standards/Spec） | **PASS，无 P0-P2**；6 项 P3：5 项当轮修复（no_drift 独立命令实跑 4/4 exit 0 补入、闭包盘点命令实跑 `121 0 8` exit 0 补入、OUT_OF_SCOPE 去重、StepFun not-executed 显式行、D-010 勘误）、1 项随落账闭合 |
+| Gate 9 复核 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` → **0**（另加宽口径 grep P0/P1 未处置 = 0） |
+| Gate 10 复核 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` → **0** |
+
+## Phase 8（runbook 第 5-8 步，2026-12-17）
+
+存在性断言（goal-template.md 两命令，正式跑；输出空 = 通过）：
+
+```text
+=== ASSERTION 1 ===  （skill 路径存在性）→ 无 MISSING 行，通过
+=== ASSERTION 2 ===  （docs/agents、review/、.planning 引用存在性）→ 无 MISSING 行，通过
+```
+
+Phase 8 终提交前的 git status --porcelain（完整）：
+
+```text
+ M .planning/pi-sdk-1-10-and-fixture-sync/DECISIONS.md
+ M .planning/pi-sdk-1-10-and-fixture-sync/EVIDENCE.md
+ M .planning/pi-sdk-1-10-and-fixture-sync/REVIEW_LOG.md
+ M CHANGELOG.md
+?? .planning/pi-sdk-1-10-and-fixture-sync/PR_BODY.md
+```
+
+分支状态：5 提交在 origin/master（6835566406）之上（`f8308f6a7a`…`cc70663f5b`）；push/PR 结果见下（runbook 第 7/8 步执行后追加）。
+

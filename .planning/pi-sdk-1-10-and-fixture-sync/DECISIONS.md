@@ -44,6 +44,8 @@ GOAL"Build entry"指名 development preset `build-dev`；仓库 Linux 开发 pre
 
 单一来源 = `pi/product-runtime/controlled-session.mjs:9` 的 `PI_VERSION` 导出行。Python 驱动（`scripts/pi_p4_acceptance.py`）运行时正则读取该行；C++ 夹具（`tests/test_python_agent_gui_delivery.cpp`）经 CMake `execute_process` 读同一行注入编译定义 `SICNU_PI_SDK_VERSION`。"二选一"取两者并用（GOAL 括号内本就分别指定两侧机制）；读取失败一律硬失败（无回退默认值）。
 
+> **勘误（#3 审查 P3-4，2026-12-17）**：实现落点为 GOAL 括号允许的"或仓库内单一常量文件"——实际读取 `pi/product-runtime/version.mjs:3`（#2403 引入的单一定义点；`controlled-session.mjs` 是 re-export 消费方，正则钉到它会把间接层写死进驱动/CMake）。机制描述（正则 + CMake 注入 + 硬失败）与本段一致；PR_BODY 与 EVIDENCE 的表述按实际落点书写。
+
 ## D-011 · r41 测试处置
 
 devDependency 升 1.10.0 后，`r41_c_e2e_pi_1_8` / `r41_c_session_dir` 的 `installedVersion === "1.8.0"` 门变 false → 诚实 skip。保留文件为 1.8.0 冻结回归记录（r40→r41 先例 D-007 of 1.8.0 track）；1.10.0 的隔离 e2e 由 r42_c_e2e_pi_1_10 承担。
