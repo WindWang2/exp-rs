@@ -281,6 +281,20 @@ void RsClassTableWidget::onItemChanged( QTableWidgetItem *item )
   const QColor color = colorItem->background().color();
   const QString newName = item->text();
 
+  if ( newName.trimmed().isEmpty() )
+  {
+    // Class names are persisted into sidecars/CSV/renderers; whitespace is a
+    // rejected edit, not a real rename. Restore the authoritative collection
+    // name without re-entering itemChanged.
+    if ( mRois )
+    {
+      mTable->blockSignals( true );
+      item->setText( mRois->classDef( classId ).name() );
+      mTable->blockSignals( false );
+    }
+    return;
+  }
+
   if ( mRois )
   {
     mRois->setClassDef( RsClassDef( classId, newName, color ) );
