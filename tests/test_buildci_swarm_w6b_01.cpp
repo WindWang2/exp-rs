@@ -836,6 +836,8 @@ TEST_CASE( "w6b01 template descriptions do not promise absent furniture", "[w6b0
       CHECK( hasUncertainty );
     if ( description.contains( QStringLiteral( "class-area chart" ) ) )
       CHECK( hasClassAreaChart );
+    if ( description.contains( QStringLiteral( "class chart" ) ) )
+      CHECK( hasClassAreaChart );
     if ( description.contains( QStringLiteral( "colorbar" ) ) )
       CHECK( hasColorbar );
     if ( description.contains( QStringLiteral( "metric cards" ) ) )

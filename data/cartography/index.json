@@ -2844,7 +2844,7 @@
 			]
 		},
 		{
-			"description" : "Burned-area product with severity colorbar and class chart.",
+			"description" : "Burned-area product with severity colorbar and legend.",
 			"facets" : 
 			{
 				"medium" : "a4",
@@ -3234,7 +3234,7 @@
 			]
 		},
 		{
-			"description" : "Forest cover / change map with sequential-green colorbar and class chart.",
+			"description" : "Forest cover / change map with sequential-green colorbar and legend.",
 			"facets" : 
 			{
 				"medium" : "a4",
@@ -4770,7 +4770,7 @@
 			]
 		},
 		{
-			"description" : "Urban / building footprint density map with class chart.",
+			"description" : "Urban / building footprint density map with density chart.",
 			"facets" : 
 			{
 				"medium" : "a4",
