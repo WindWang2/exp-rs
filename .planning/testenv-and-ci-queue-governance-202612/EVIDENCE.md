@@ -128,3 +128,9 @@ origin/master 已推进至 28d13f2ff8（#2538）。构建（22:54 启动）正�
 - 存在性断言（goal-template §6 两条命令逐字执行）：**均无输出 = 通过**（skills 引用与 docs/planning/review 引用全部存在）
 - rebase 后终扫：g1a concurrency=3、g1b cancel-in-progress=4、g1c 两 runtime 含 paths、g2 yaml ok、g7 grep=0、g8 grep=0；五脚本+文档全在；工作树 clean
 - gate 3/4/5/6 的证据均在 rebase 前采集；rebase 不改写本 track 任何交付文件（diff 零重叠已证），证据有效性不受 rebase 影响
+
+## 收尾（runbook 第 7/8 步）
+
+- `git push -u origin zcode/testenv-and-ci-queue-governance-202612` → **exit 0**（new branch，无 force、无 hook 阻断）
+- `gh pr create` 首次 GraphQL EOF（瞬态，GOAL 预警类）→ 同命令重试 1 次成功：**PR #2566** https://github.com/WindWang2/exp-rs/pull/2566
+- 不 merge、不等待 checks。worktree 保留至 merge。
