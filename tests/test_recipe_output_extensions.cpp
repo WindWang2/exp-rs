@@ -125,6 +125,41 @@ TEST_CASE( "supervised alias presets apply to gated fallback templates", "[agent
   }
 }
 
+TEST_CASE( "canonical supervised classification fallback uses the operator default method", "[agent][recipes][presets]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/features.tif";
+  bindings["slots"]["training"] = "/tmp/training.gpkg";
+
+  HarnessError error;
+  const Json::Value plan = catalog.instantiateRecipe( "harness.classify_supervised", bindings, error );
+  INFO( error.summary );
+  REQUIRE_FALSE( plan.empty() );
+  const Json::Value steps = plan["steps"];
+  REQUIRE( steps.isArray() );
+  REQUIRE( steps.size() >= 1 );
+  INFO( steps[0]["params"].toStyledString() );
+  CHECK( steps[0]["params"]["method"].asString() == "svm" );
+
+  Json::Value splitBindings = bindings;
+  splitBindings["params"]["test_split"] = 0.2;
+  HarnessError splitError;
+  const Json::Value splitPlan = catalog.instantiateRecipe( "harness.classify_supervised", splitBindings, splitError );
+  INFO( splitError.summary );
+  REQUIRE_FALSE( splitPlan.empty() );
+  const Json::Value splitSteps = splitPlan["steps"];
+  REQUIRE( splitSteps.isArray() );
+  REQUIRE( splitSteps.size() >= 1 );
+  INFO( splitSteps[0]["params"].toStyledString() );
+  CHECK( splitSteps[0]["params"]["method"].asString() == "svm" );
+  CHECK( splitSteps[0]["params"]["testSplit"].asDouble() == 0.2 );
+}
+
 TEST_CASE( "terrain alias presets keep dynamically rerouted outputs", "[agent][recipes][presets]" )
 {
   RecipeCatalog &catalog = RecipeCatalog::instance();

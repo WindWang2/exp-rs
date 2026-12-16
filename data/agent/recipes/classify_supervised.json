@@ -35,7 +35,7 @@
         "input": "$primary.path",
         "training": "$training.path",
         "output": "$outputs.classification",
-        "method": "$params.method",
+        "method": "svm",
         "testSplit": "$params.test_split"
       },
       "verification": "raster",
@@ -44,7 +44,7 @@
         "input": "$primary.path",
         "training": "$training.path",
         "output": "$outputs.classification",
-        "method": "$params.method"
+        "method": "svm"
       }
     },
     {
