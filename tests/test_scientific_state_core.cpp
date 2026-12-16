@@ -410,6 +410,29 @@ TEST_CASE( "passport arrays over the structural cap are refused, not truncated",
     REQUIRE( decoded.claims.empty() );
 }
 
+TEST_CASE( "duplicate claim paths are typed corruption, not arbitrary survivors",
+           "[scientific_state][slice_a]" )
+{
+    Json::Value doc( Json::objectValue );
+    doc["schema"] = kAssetStateSchemaId;
+    Json::Value claims( Json::arrayValue );
+    Json::Value known( Json::objectValue );
+    known["path"] = "sensor.modality";
+    known["kind"] = "known";
+    claims.append( known );
+    Json::Value unknown( Json::objectValue );
+    unknown["path"] = "sensor.modality";
+    unknown["kind"] = "unknown";
+    claims.append( unknown );
+    doc["claims"] = claims;
+
+    RemoteSensingAssetState decoded;
+    AssetStateError error;
+    REQUIRE( !assetStateFromJson( doc, decoded, error ) );
+    REQUIRE( error.code == StateErrorCode::InvalidField );
+    REQUIRE( error.message.find( "duplicate" ) != std::string::npos );
+}
+
 TEST_CASE( "sidecar integral fields outside int range are refused with a typed error",
            "[scientific_state][slice_a]" )
 {
