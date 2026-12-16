@@ -120,6 +120,16 @@ class ExecutionPlaneSubmission : public StudySubmission
         }
         if ( QFileInfo( temporary ).absoluteFilePath() == QFileInfo( m_outputTarget ).absoluteFilePath() )
         {
+            // Operators that write directly to the runner-assigned target have
+            // no temporary/stable pair to rename, but "same path" is not proof
+            // of publication. A success result without the file is a failed
+            // commit, not a successful run with a missing artifact.
+            const QFileInfo directOutput( m_outputTarget );
+            if ( !directOutput.exists() || !directOutput.isFile() )
+            {
+                outCommitError = "study.commit_output_missing";
+                return false;
+            }
             outCommittedPath = m_outputTarget.toStdString();
             return true;
         }

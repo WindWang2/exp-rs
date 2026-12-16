@@ -327,3 +327,68 @@ TEST_CASE( "NDVI threshold exemplar study, end to end on the real spine",
         REQUIRE( sawCell );
     }
 }
+
+namespace
+{
+class MissingOutputAdapter final : public sicnu::processing::AtomicAlgorithmAdapter
+{
+  public:
+    explicit MissingOutputAdapter( std::string id ) : mId( std::move( id ) ) {}
+
+    std::string algorithmId() const override { return mId; }
+
+    sicnu::processing::AlgorithmDescriptor descriptor() const override
+    {
+        sicnu::processing::AlgorithmDescriptor descriptor;
+        descriptor.id = mId;
+        descriptor.displayName = mId;
+        sicnu::processing::PortDescriptor output;
+        output.name = "output";
+        output.type = sicnu::processing::DataType::Raster;
+        output.producesFile = true;
+        output.fileRole = "output";
+        output.fileFormat = "tif";
+        descriptor.outputs.push_back( output );
+        return descriptor;
+    }
+
+    Json::Value execute( const Json::Value &, sicnu::processing::ProgressCallback,
+                         std::function<bool()> ) override
+    {
+        // Reports success but deliberately never materializes its declared
+        // output: the commit plane must not turn that into study success.
+        return Json::Value( Json::objectValue );
+    }
+
+  private:
+    std::string mId;
+};
+} // namespace
+
+TEST_CASE( "study execution refuses a same-path success whose output was never written",
+           "[study][execution][commit]" )
+{
+    ensureCoreApp();
+    wireRegistryFallback();
+
+    const std::string algorithmId = "test:study_missing_output";
+    auto adapter = std::make_shared<MissingOutputAdapter>( algorithmId );
+    sicnu::processing::AtomicAlgorithmRegistry::instance().registerAdapter( adapter );
+
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString target = dir.filePath( QStringLiteral( "output.tif" ) );
+    QJsonObject parameters;
+    parameters.insert( QStringLiteral( "output" ), target );
+
+    ExecutionPlaneStudyBackend backend;
+    auto submission = backend.submit( QString::fromStdString( algorithmId ), parameters,
+                                      QStringLiteral( "study-missing-output-test" ),
+                                      std::chrono::milliseconds( 5000 ) );
+    REQUIRE( submission.has_value() );
+    const StudyExecutionOutcome outcome = submission.value()->wait( std::chrono::milliseconds( 10000 ) );
+    sicnu::processing::AtomicAlgorithmRegistry::instance().unregisterAdapter( algorithmId );
+
+    CHECK( outcome.status == StudyExecutionOutcome::Status::Failed );
+    CHECK_FALSE( QFile::exists( target ) );
+}
