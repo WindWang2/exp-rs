@@ -186,8 +186,8 @@ TEST_CASE( "pack digests are stable across double runs and pinned", "[agentbench
 	CHECK( first.report->digest == second.report->digest );
 
 	// Version pin: bump suite.json's version consciously when these change.
-	CHECK( suite().version == "1.1.0" );
-	CHECK( fnv1a64( first.report->packDigest ) == 0xf459d43b4bff977ull ); // rs14 pack v1.1.0 — R6 id convergence (registered operator vocabulary)
+	CHECK( suite().version == "1.1.1" );
+	CHECK( fnv1a64( first.report->packDigest ) == 0x9428846e1d3f0771ull ); // rs14 pack v1.1.1 — 20+4 suite metadata convergence
 	for ( const SuiteCaseResult &entry : first.report->cases )
 	{
 		if ( entry.caseId == "optical/ndvi-basic" && entry.sourceKind == "script" )
