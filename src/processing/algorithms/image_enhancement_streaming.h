@@ -212,6 +212,8 @@ class PercentClipSelector
     void finalize( size_t validCount, float pct );
 
     bool needsRefinement() const { return m_needsRefinement; }
+    /// Number of refinement samples currently buffered across endpoint bins.
+    size_t collectedCount() const { return m_valsLo.size() + m_valsHi.size(); }
     /// Refinement pass: keep values falling in the two selected bins.
     void collectValue( float v );
     /// Endpoints after finalize() (and the refinement pass when needed).
@@ -231,6 +233,8 @@ class PercentClipSelector
     std::vector<uint64_t> m_hist;
     bool m_degenerate = true;
     bool m_needsRefinement = false;
+    bool m_collectLo = false;
+    bool m_collectHi = false;
     size_t m_loRank = 0;
     size_t m_hiRank = 0;
     int m_binLo = -1;

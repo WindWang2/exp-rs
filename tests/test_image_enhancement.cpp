@@ -347,6 +347,53 @@ TEST_CASE( "PercentClipSelector reproduces sorted-array endpoints", "[enhancemen
     REQUIRE( ep.hi == Approx( sorted[hi] ) );
 }
 
+TEST_CASE( "PercentClipSelector enforces kRefineCap before collecting dense endpoint bins",
+           "[enhancement][streaming][memory]" )
+{
+    // Both endpoint bins exceed kRefineCap: skip refinement entirely (zero samples buffered).
+    {
+        IES::PercentClipSelector selector;
+        selector.beginHistogram( 0.0f, 100.0f );
+        const size_t denseCount = IES::PercentClipSelector::kRefineCap + 1;
+        for ( size_t i = 0; i < denseCount; ++i )
+            selector.addValue( 0.0f );
+        for ( size_t i = 0; i < denseCount; ++i )
+            selector.addValue( 100.0f );
+        selector.finalize( denseCount * 2, 2.0f );
+        REQUIRE_FALSE( selector.needsRefinement() );
+        selector.collectValue( 0.0f );
+        selector.collectValue( 100.0f );
+        REQUIRE( selector.collectedCount() == 0 );
+        const IES::PercentileEndpoints ep = selector.endpoints();
+        CHECK( ep.lo == Approx( 0.0f ) );
+        CHECK( ep.hi == Approx( 100.0f ).margin( 100.0f / IES::PercentClipSelector::kBins ) );
+    }
+
+    // Only lo bin exceeds kRefineCap while hi bin stays within budget:
+    // lo falls back to bin lower edge without buffering, hi refines exactly.
+    {
+        IES::PercentClipSelector selector;
+        selector.beginHistogram( 0.0f, 100.0f );
+        const size_t denseLo = IES::PercentClipSelector::kRefineCap + 100;
+        for ( size_t i = 0; i < denseLo; ++i )
+            selector.addValue( 0.0f );
+        const std::vector<float> hiTail = { 99.9990f, 99.9992f, 99.9994f, 99.9996f, 99.9998f, 100.0f };
+        // Place hiTail at the top so 0% clip (pct=0) selects lo=0 and hi=last element (100.0f).
+        for ( float v : hiTail )
+            selector.addValue( v );
+        selector.finalize( denseLo + hiTail.size(), 0.0f );
+        REQUIRE( selector.needsRefinement() );
+        for ( int i = 0; i < 64; ++i )
+            selector.collectValue( 0.0f );
+        for ( float v : hiTail )
+            selector.collectValue( v );
+        REQUIRE( selector.collectedCount() == hiTail.size() );
+        const IES::PercentileEndpoints ep = selector.endpoints();
+        CHECK( ep.lo == Approx( 0.0f ) );
+        CHECK( ep.hi == Approx( 100.0f ) );
+    }
+}
+
 TEST_CASE( "Streaming stretch keeps an all-nodata band at the sentinel", "[enhancement][streaming][nodata]" )
 {
     ensureGdalInit();

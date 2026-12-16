@@ -601,6 +601,8 @@ void PercentClipSelector::beginHistogram( float minVal, float maxVal )
     m_hist.assign( static_cast<size_t>( kBins ), 0 );
     m_degenerate = !( m_step > 0.0 );
     m_needsRefinement = false;
+    m_collectLo = false;
+    m_collectHi = false;
     m_binLo = -1;
     m_binHi = -1;
     m_cumLo = 0;
@@ -672,7 +674,13 @@ void PercentClipSelector::finalize( size_t validCount, float pct )
     }
     m_loRank = lo;
     m_hiRank = hi;
-    m_needsRefinement = true;
+    // Enforce kRefineCap up front using the histogram bin counts so dense
+    // endpoint bins never trigger unbounded allocations during refinement.
+    m_collectLo = m_hist[static_cast<size_t>( m_binLo )] <= kRefineCap;
+    m_collectHi = ( m_binHi != m_binLo ) && ( m_hist[static_cast<size_t>( m_binHi )] <= kRefineCap );
+    m_needsRefinement = m_collectLo || m_collectHi;
+    if ( !m_needsRefinement )
+        m_endpoints = { binLowEdge( m_binLo ), binLowEdge( m_binHi ) };
 }
 
 void PercentClipSelector::collectValue( float v )
@@ -680,9 +688,9 @@ void PercentClipSelector::collectValue( float v )
     if ( !m_needsRefinement )
         return;
     const int bin = binOf( v );
-    if ( bin == m_binLo )
+    if ( m_collectLo && bin == m_binLo && m_valsLo.size() < kRefineCap )
         m_valsLo.push_back( v );
-    if ( bin == m_binHi && bin != m_binLo )
+    if ( m_collectHi && bin == m_binHi && m_valsHi.size() < kRefineCap )
         m_valsHi.push_back( v );
 }
 
@@ -708,10 +716,24 @@ PercentileEndpoints PercentClipSelector::endpoints() const
     }
     else
     {
-        std::vector<float> loVals = m_valsLo;
-        std::vector<float> hiVals = m_valsHi;
-        out.lo = nthOf( loVals, m_loRank - m_cumLo, binLowEdge( m_binLo ) );
-        out.hi = nthOf( hiVals, m_hiRank - m_cumHi, binLowEdge( m_binHi ) );
+        if ( m_collectLo )
+        {
+            std::vector<float> loVals = m_valsLo;
+            out.lo = nthOf( loVals, m_loRank - m_cumLo, binLowEdge( m_binLo ) );
+        }
+        else
+        {
+            out.lo = binLowEdge( m_binLo );
+        }
+        if ( m_collectHi )
+        {
+            std::vector<float> hiVals = m_valsHi;
+            out.hi = nthOf( hiVals, m_hiRank - m_cumHi, binLowEdge( m_binHi ) );
+        }
+        else
+        {
+            out.hi = binLowEdge( m_binHi );
+        }
     }
     return out;
 }
