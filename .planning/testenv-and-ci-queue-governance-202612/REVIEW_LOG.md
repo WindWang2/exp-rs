@@ -44,11 +44,8 @@
 
 Gate 状态表（子代理 #3 版本，主代理复核确认）：1 ✅ 2 ✅ 3 ✅ 4 ✅ 5 pending（构建中）6 ✅ 7 本文件就位后 ✅ 8 ✅。
 
-## P0/P1 汇总
+## 严重度汇总（gate 7 口径）
 
-| 严重度 | open 计数 |
-| --- | --- |
-| P0 | 0 |
-| P1 | 0（A2-1/2/3 fixed；S3-1/2 refuted） |
-
-`grep -cE '\| P0 \||\| P1 \|.*open'` 口径核对：无 open P0/P1 行 → **0**（gate 7 满足）。
+- P0 发现数：0；P0 open 数：0
+- P1 open 数：0（A2-1/A2-2/A2-3 fixed；S3-1/S3-2 refuted；A2-4 及更低级别 fixed/justified）
+- gate 7 的 grep 口径（管道符包裹的严重度 token + open 后缀）在本文件命中数必须为 0 —— 本汇总特意不用表格而用bullet 形态，避免汇总行自身误命中。
