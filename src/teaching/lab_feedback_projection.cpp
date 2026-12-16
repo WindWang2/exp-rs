@@ -420,6 +420,24 @@ LabFeedbackProjection LabFeedbackProjection::fromJson( const Json::Value &doc )
       p.rows.push_back( cr );
     }
   }
+  // The row lattice is evidence; the persisted roll-up is not an independent
+  // authority. A hand-edited "pass" summary containing any non-pass row is
+  // internally contradictory, so restore degrades it instead of rendering a
+  // green verdict contradicted by its own rows.
+  if ( p.overallStatus == "pass" && !p.rows.empty() )
+  {
+    bool hasNonPassRow = false;
+    for ( const auto &row : p.rows )
+      if ( normalizeStatus( row.status ) != "pass" )
+        hasNonPassRow = true;
+    if ( hasNonPassRow )
+    {
+      p.issuesZh.push_back( "通过摘要包含未通过/不确定检查行（按不确定处理）" );
+      p.overallStatus = "indeterminate";
+      p.overallStatusZh = statusZh( p.overallStatus );
+      p.overallCountsAsPass = false;
+    }
+  }
   // A restored summary keeps its recorded verdict — including an engine
   // refusal, which must still not render as pass.
   if ( p.overallStatus.empty() )

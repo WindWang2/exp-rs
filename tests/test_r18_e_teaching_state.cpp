@@ -358,3 +358,26 @@ TEST_CASE( "r18e T102f: a hand-written pass summary with zero rows is not a pass
   CHECK( !restored.overallCountsAsPass );
   CHECK( !restored.issuesZh.empty() );
 }
+
+TEST_CASE( "r18e T102g: a restored pass summary cannot contain a non-pass row",
+           "[teaching][feedback][restore][r18_e]" )
+{
+  Json::Value doc = parse( R"({
+    "schema": "sicnu.teaching.lab_feedback/1",
+    "lab_id": "lab12",
+    "overall_status": "pass",
+    "overall_status_zh": "通过",
+    "overall_counts_as_pass": true,
+    "rows": [
+      { "id": "verifier.overall", "layer": "verifier", "status": "pass",
+        "status_zh": "通过", "counts_as_pass": true },
+      { "id": "grader.crs_match", "layer": "grader", "status": "fail",
+        "status_zh": "未通过", "counts_as_pass": false }
+    ]
+  })" );
+  const auto restored = LabFeedbackProjection::fromJson( doc );
+  REQUIRE( restored.ok );
+  CHECK( restored.overallStatus != "pass" );
+  CHECK( !restored.overallCountsAsPass );
+  CHECK( !restored.issuesZh.empty() );
+}
