@@ -61,3 +61,7 @@ SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0   
 - 二次运行（23:11:17）：三行 `verified:` + **`unchanged`**，**exit 0** —— gate 4 满足
 - sh 变体对照：`bash scripts/ci/prepare_managed_env.sh --root build-managed` → 同样 `unchanged` exit 0（双体一致性证据）
 - 幂等机制：`--verify-stage` 新鲜度感知（receipt vs 当前 pin）；无一字节重写、无网络访问（二次运行秒级完成）
+
+## Phase 2-4 提交节奏注记
+
+构建 (`cmake --build --preset linux-dev` 于 22:54 启动) 为后台长任务；load 峰值 ~17（>1.5×8=12 核阈值但 RSS 保持 50-55% < 70%，未触发 -j1 降级）。flake_watch 两家族×10轮证据待构建完成后补齐；gate 5 当前状态 pending。
