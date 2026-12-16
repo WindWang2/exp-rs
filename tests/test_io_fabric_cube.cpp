@@ -165,6 +165,37 @@ TEST_CASE( "a virtual cube answers windows from scene assets with exact values a
   CHECK( corner.values[0] == double( 10 * 100 + 8 ) );   // world x 40 → local x 8
 }
 
+TEST_CASE( "a bbox-less asset is a typed no-coverage provenance failure",
+           "[io][fabric][cube][coverage]" )
+{
+  const std::string dir = scratchDir( "bboxless" );
+  const std::string scene = writeScene( dir, { "unindexed", 0.0, 0.0, 1.0,
+                                               [] ( int, int ) { return 7.0; } } );
+
+  VirtualCubeGrid grid;
+  grid.explicitGrid = true;
+  grid.crs.valid = true;
+  grid.crs.authid = "EPSG:4326";
+  grid.scaleX = 1.0;
+  grid.scaleY = 1.0;
+  grid.minX = 0.0;
+  grid.minY = 0.0;
+  grid.maxX = 32.0;
+  grid.maxY = 32.0;
+
+  AssetRecord unindexed = recordFor( "unindexed", scene, 0.0, 0.0, 32.0, 32.0 );
+  unindexed.hasBbox = false;
+  const VirtualCube cube = VirtualCube::build( { unindexed }, grid, OverlapPolicy::FirstWins, {} );
+
+  const VirtualCubeWindowResult window = cube.readWindow( 0, 0, 8, 8 );
+  REQUIRE( window.provenance.size() == 1 );
+  CHECK( window.provenance[0].assetId == "unindexed" );
+  CHECK( window.provenance[0].failed );
+  CHECK( !window.provenance[0].contributed );
+  CHECK( window.provenance[0].errorText.find( "declares no bbox/coverage" ) !=
+         std::string::npos );
+}
+
 TEST_CASE( "a rotated asset fails provenance while a north-up neighbour is still read",
            "[io][fabric][cube][rotated]" )
 {
