@@ -48,7 +48,8 @@ Json::Value RsSarUnwrapOperator::schema() const {
     props["output"] = makeOutputParam( "output", "Output unwrapped phase raster path", "tif" );
     props["band"] = makeNumberParam( "band", "1-based complex interferogram band", 1.0 );
     props["qualityInput"] = makeRasterParam( "qualityInput",
-                                             "Optional coherence raster guiding the unwrap" );
+                                             "Optional coherence raster guiding the unwrap",
+                                             false );
     props["qualityBand"] = makeNumberParam( "qualityBand", "1-based quality band", 1.0 );
     props["provider"] = makeStringParam( "provider",
                                          "Unwrap provider: \"builtin\" (the deterministic "

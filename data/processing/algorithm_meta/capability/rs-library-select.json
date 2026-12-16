@@ -130,7 +130,7 @@
   "display_name" : "Library Select",
   "id" : "rs:library_select",
   "input" : "",
-  "output" : "",
+  "output" : "json",
   "schema_version" : 2,
   "tags" : 
   [

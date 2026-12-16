@@ -125,7 +125,7 @@
   "display_name" : "OBIA ROI Labeling",
   "id" : "rs:obia_label",
   "input" : "raster",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [

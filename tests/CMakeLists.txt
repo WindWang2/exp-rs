@@ -661,6 +661,29 @@ target_include_directories(test_algorithm_meta_coverage PRIVATE ${CMAKE_BINARY_D
 set_target_properties(test_algorithm_meta_coverage PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 sicnu_discover_tests(test_algorithm_meta_coverage TEST_PREFIX "test_algorithm_meta_coverage::")
 
+# Narrow production-code lane for the catalog data-kind projection; section GC
+# keeps unrelated AlgorithmMetaStore I/O helpers out of the binary.
+add_executable(test_algorithm_meta_primary_kind
+  test_algorithm_meta_primary_kind.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/algorithm_meta_store.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/algorithm_descriptor.cpp
+)
+target_link_libraries(test_algorithm_meta_primary_kind PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+)
+sicnu_link_jsoncpp(test_algorithm_meta_primary_kind)
+target_include_directories(test_algorithm_meta_primary_kind PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_algorithm_meta_primary_kind PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(UNIX AND NOT APPLE)
+  target_compile_options(test_algorithm_meta_primary_kind PRIVATE -ffunction-sections -fdata-sections)
+  target_link_options(test_algorithm_meta_primary_kind PRIVATE -Wl,--gc-sections)
+endif()
+sicnu_discover_tests(test_algorithm_meta_primary_kind TEST_PREFIX "test_algorithm_meta_primary_kind::")
+
 # Track 02 WP D — STAC COG badge + remote range validation (local HTTP fixture).
 sicnu_add_dialog_test(test_stac_cog_validation
   ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp

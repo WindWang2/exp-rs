@@ -154,7 +154,7 @@
   "display_name" : "Endmember Analysis",
   "id" : "rs:endmember_analysis",
   "input" : "",
-  "output" : "",
+  "output" : "json",
   "schema_version" : 2,
   "tags" : 
   [

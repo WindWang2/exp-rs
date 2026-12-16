@@ -2,7 +2,7 @@
   "gpu" : false,
   "id" : "rs:zonal_stats",
   "input" : "raster",
-  "output" : "",
+  "output" : "table",
   "tags" : 
   [
     "raster-vector",

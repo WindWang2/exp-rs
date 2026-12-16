@@ -219,7 +219,7 @@
   "display_name" : "Temporal Extract Region Series (Batch Multi-ROI)",
   "id" : "rs:temporal_extract_regions",
   "input" : "",
-  "output" : "",
+  "output" : "table",
   "schema_version" : 2,
   "tags" : 
   [
