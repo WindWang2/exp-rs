@@ -284,11 +284,12 @@ CourseHomeViewModel CourseHomeViewModel::fromDocuments( const Json::Value &manif
     }
   }
 
-  // Continue entry: first non-completed lab that is Ready (or Unknown if no avail).
+  // Continue entry: first non-completed lab whose readiness is actionable.
+  // Unknown is evidence-missing, not a safe recommendation (F-S-teaching-01-05
+  // / #2169).
   for ( const auto &mc : vm.modules ) {
     for ( const auto &lc : mc.labs ) {
-      if ( lc.status == LabUiStatus::Completed ) continue;
-      if ( lc.status == LabUiStatus::Unavailable ) continue;
+      if ( lc.status != LabUiStatus::Ready && lc.status != LabUiStatus::InProgress ) continue;
       vm.continueLabId = lc.labId;
       vm.continueModuleId = lc.moduleId;
       break;
