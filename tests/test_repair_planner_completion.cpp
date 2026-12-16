@@ -830,6 +830,32 @@ TEST_CASE( "teaching view withholds every executable value, recursively",
   CHECK( jsonToString( markedTeaching ).find( "TOPSECRET-XYZZY" ) == std::string::npos );
 }
 
+TEST_CASE( "teaching view refuses executable-key stripping beyond its depth budget",
+           "[repair][view]" )
+{
+  // The stripping walk is recursive over document-controlled JSON. A deeply
+  // nested non-executable payload must degrade to a typed refusal, not stack
+  // recursion inside a never-crash projection surface.
+  Json::Value planDoc( Json::objectValue );
+  planDoc["kind"] = "repair_plan";
+  planDoc["schema_version"] = "1.0";
+  Json::Value nested( Json::objectValue );
+  nested["leaf"] = "safe evidence";
+  for ( int depth = 0; depth < 80; ++depth )
+  {
+    Json::Value parent( Json::objectValue );
+    parent["evidence"] = nested;
+    nested = parent;
+  }
+  planDoc["details"] = nested;
+
+  RepairError error;
+  Json::Value teaching;
+  CHECK( !teachingRepairView( planDoc, teaching, error ) );
+  CHECK( error.code == "invalid_document" );
+  CHECK( error.message.find( "depth" ) != std::string::npos );
+}
+
 TEST_CASE( "agent view keeps the full contract and marks planning-only",
            "[repair][view]" )
 {
