@@ -566,6 +566,37 @@ TEST_CASE( "cancellation before any submission leaves zero runs and a typed reas
     REQUIRE( summary.runIds.isEmpty() );
 }
 
+TEST_CASE( "per-point output directory failure aborts and drains in-flight runs",
+           "[study][runner][fault]" )
+{
+    Fixture fix;
+    auto spec = specFor( 2, 2 );
+    const auto points = sampleStudyPoints( spec ).value();
+    REQUIRE( points.size() == 2 );
+    // The second point's directory name already exists as a FILE, so the
+    // runner cannot create "<output>/<pointId>" for it. The first point is
+    // already in flight when that happens because maxInFlight is 2.
+    REQUIRE( QDir().mkpath( fix.outputDir() ) );
+    QFile blocker( QDir( fix.outputDir() ).filePath( points.at( 1 ).pointId ) );
+    REQUIRE( blocker.open( QIODevice::WriteOnly ) );
+    blocker.write( "not a directory" );
+    blocker.close();
+
+    StudyRunner runner( fix.store, fix.ledger, fix.backend );
+    std::atomic<bool> cancel{ false };
+    const auto result = runner.run( spec, cancel, fix.outputDir() );
+    REQUIRE( result.has_value() );
+    const auto &summary = result.value();
+    REQUIRE( summary.stoppedReason == QStringLiteral( "aborted:study.output_dir_invalid" ) );
+    REQUIRE( summary.runIds.size() == 1 );
+    REQUIRE( summary.cancelledCount == 1 );
+    REQUIRE( summary.terminalCount() == 1 );
+
+    const auto run = fix.store.runById( summary.runIds.constFirst() );
+    REQUIRE( run.has_value() );
+    REQUIRE( run.value().status() == sicnu::experiment::RunStatus::Cancelled );
+}
+
 TEST_CASE( "a lineage link refusal during submit-refusal recording aborts the study",
            "[study][runner][fault]" )
 {
