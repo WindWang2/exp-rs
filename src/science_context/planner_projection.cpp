@@ -58,6 +58,24 @@ PlanningContext projectPlanningContext( const ScientificContextBundle &bundle )
             break;
         }
     }
+    // No capability evidence at all because the intent itself could not be
+    // resolved is not a vacuous success: the planner must ask before any
+    // execution-shaped draft can proceed.
+    if ( bundle.capabilities.empty() )
+    {
+        for ( const auto &question : bundle.openQuestions )
+        {
+            if ( question.rfind( "intent_", 0 ) == 0 )
+            {
+                if ( !blocked )
+                {
+                    blocked = true;
+                    reason = question;
+                }
+                break;
+            }
+        }
+    }
     // Impossibility is not monotone across capability candidates: one operator
     // being impossible does not block the goal while another candidate is
     // direct or prep. Blocking requires every candidate to be unusable.
