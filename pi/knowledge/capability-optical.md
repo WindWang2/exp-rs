@@ -137,7 +137,7 @@ QUAC 快速大气校正：从影像自身统计自动估计平均地表反射率
 - 模态：optical、sar、thermal、dem
 - 输入：input（raster）
 - 输出：bands（integer）、method（string）、output（raster）
-- 参数：clipPercent（numeric）、method（enum）、output（raster）、piecewisePoints（string[]）、stddevK（numeric）
+- 参数：clipPercent（numeric）、method（enum）、output（raster）、piecewisePoints（any[]）、stddevK（numeric）
 - 前置条件：输入为待增强栅格；按方法给参：percent_clip→clipPercent（默认 2%），stddev→stddevK（默认 2），piecewise→piecewisePoints（≥2 个数值 [in,out] 点对，否则类型化拒绝）。
 - 局限：统计量（min-max/百分位/σ/直方图）按波段、以两遍流式计算，声明 NoData 像元同时从统计与输出中掩除。；显示级增强：不改变定量语义，下游定量分析链不要以拉伸后的影像为输入。
 - 适用地物：任意地物

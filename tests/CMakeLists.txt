@@ -1366,7 +1366,18 @@ sicnu_add_test(test_workflow_dispatch_placeholders RUN_SERIAL TRUE)
 sicnu_add_test(test_atomic_algorithm_adapter)
 sicnu_add_test(test_atomic_algorithm_registry)
 sicnu_add_test(test_descriptor_outputs)
-sicnu_add_test(test_schema_validator)
+add_executable(test_schema_validator
+  test_schema_validator.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/schema_validator.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/algorithm_descriptor.cpp
+)
+target_link_libraries(test_schema_validator PRIVATE Catch2::Catch2WithMain)
+sicnu_link_jsoncpp(test_schema_validator)
+target_include_directories(test_schema_validator PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_schema_validator TEST_PREFIX "test_schema_validator::")
 sicnu_add_test(test_preflight TEST_PREFIX "test_preflight::")
 sicnu_add_test(test_agent_golden_workflow)
 sicnu_add_test(test_atomic_registry_contract)
@@ -22723,8 +22734,8 @@ sicnu_add_test(test_buildci_swarm_w2b_02)
 sicnu_link_jsoncpp(test_buildci_swarm_w2b_02)
 
 # Issue sweep 2026-12-07: capability and sensor profile data (cluster W2b-03).
-sicnu_add_test(test_buildci_swarm_w2b_03)
-sicnu_link_jsoncpp(test_buildci_swarm_w2b_03)
+# JSON/source-contract cases only; keep this lane off the full qgis monolith.
+sicnu_add_source_contract_test(test_buildci_swarm_w2b_03)
 
 # Issue sweep 2026-12-07: model manifest data (cluster W2b-04).
 sicnu_add_test(test_buildci_swarm_w2b_04)

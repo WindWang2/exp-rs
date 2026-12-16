@@ -5453,11 +5453,30 @@
           "piecewisePoints" : 
           {
             "description" : "Piecewise control points [[in, out], ...] in [-oo, +oo]",
-            "items" : 
+            "items" :
             {
-              "type" : "string"
+              "items" :
+              {
+                "type" : "number"
+              },
+              "maxItems" : 2,
+              "minItems" : 2,
+              "type" : "array"
             },
-            "type" : "array"
+            "type" : "array",
+            "x-rs-contract" :
+            {
+              "itemSchema" :
+              {
+                "items" :
+                {
+                  "type" : "number"
+                },
+                "maxItems" : 2,
+                "minItems" : 2,
+                "type" : "array"
+              }
+            }
           },
           "stddevK" : 
           {

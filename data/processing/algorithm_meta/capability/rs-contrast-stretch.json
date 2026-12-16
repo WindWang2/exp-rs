@@ -95,10 +95,19 @@
         },
         {
           "array" : true,
-          "item_type" : "string",
+          "item_schema" :
+          {
+            "items" :
+            {
+              "type" : "number"
+            },
+            "maxItems" : 2,
+            "minItems" : 2,
+            "type" : "array"
+          },
           "name" : "piecewisePoints",
           "required" : false,
-          "type" : "string"
+          "type" : "any"
         },
         {
           "default" : "2",

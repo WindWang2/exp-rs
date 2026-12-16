@@ -395,6 +395,8 @@ Json::Value ioRow( const std::string &kind, const sicnu::processing::PortDescrip
       row[ "array" ] = true;
       if ( port.itemType != sicnu::processing::DataType::Any )
         row[ "item_type" ] = dataTypeKind( port.itemType );
+      if ( port.rsContract.isMember( "itemSchema" ) )
+        row[ "item_schema" ] = port.rsContract[ "itemSchema" ];
     }
     if ( !port.defaultValue.empty() )
       row[ "default" ] = port.defaultValue;

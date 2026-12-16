@@ -251,10 +251,19 @@ Json::Value RsContrastStretchOperator::schema() const {
     props["stddevK"] = makeNumberParam("stddevK", "StdDev: stretch to mean +/- K * sigma", 2.0);
     setRange(props["clipPercent"], 0.0, 50.0);
     setRange(props["stddevK"], 0.0, 100.0);
-    Json::Value points(Json::objectValue);
-    points["name"] = "piecewisePoints";
-    points["type"] = "array";
-    points["description"] = "Piecewise control points [[in, out], ...] in [-oo, +oo]";
+    Json::Value numberItem(Json::objectValue);
+    numberItem["type"] = "number";
+    Json::Value pairItem(Json::objectValue);
+    pairItem["type"] = "array";
+    pairItem["items"] = numberItem;
+    pairItem["minItems"] = 2;
+    pairItem["maxItems"] = 2;
+    Json::Value points = makeArrayParam("piecewisePoints",
+                                        "Piecewise control points [[in, out], ...] in [-oo, +oo]",
+                                        pairItem, 2);
+    // The descriptor surface cannot spell nested arrays; keep the exact JSON
+    // Schema pair shape here so capability rows can publish it losslessly.
+    points["x-rs-contract"]["itemSchema"] = pairItem;
     props["piecewisePoints"] = points;
 
     Json::Value outputs(Json::objectValue);
