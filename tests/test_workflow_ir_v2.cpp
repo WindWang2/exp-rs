@@ -339,6 +339,18 @@ TEST_CASE( "migrateFromV1 fails closed on malformed V1 documents", "[d17][workfl
         REQUIRE_FALSE( result.isSuccess() );
         REQUIRE( result.error().contains( QStringLiteral( "ghost" ) ) );
     }
+    SECTION( "wrong-typed node params are malformed, not dropped" )
+    {
+        QJsonObject v1 = loadGoldenJson( QStringLiteral( "migrate_from_v1.json" ) );
+        QJsonArray nodes = v1[QStringLiteral( "nodes" )].toArray();
+        QJsonObject node = nodes[0].toObject();
+        node[QStringLiteral( "params" )] = QStringLiteral( "sensor=GF-1" );
+        nodes[0] = node;
+        v1[QStringLiteral( "nodes" )] = nodes;
+        const auto result = WorkflowIR::migrateFromV1( v1 );
+        REQUIRE_FALSE( result.isSuccess() );
+        REQUIRE( result.error().contains( QStringLiteral( "params" ) ) );
+    }
     SECTION( "empty object" )
     {
         REQUIRE_FALSE( WorkflowIR::migrateFromV1( QJsonObject{} ).isSuccess() );
