@@ -138,7 +138,7 @@
     },
     {
       "claim": "Otsu 阈值 ∈ [-0.05, 0.5] 且 masked 比例自洽",
-      "artifact": "rs:threshold_raster 步骤统计",
+      "artifact": "data/labs/_tmp/out/lab11/threshold_stats.json",
       "tolerance_note": "见判分意图 K3"
     },
     {
