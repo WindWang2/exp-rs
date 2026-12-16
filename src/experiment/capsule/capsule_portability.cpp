@@ -2,6 +2,9 @@
 #include "capsule_portability.h"
 
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonValue>
+#include <QRegularExpression>
 #include <QStringList>
 
 namespace sicnu::experiment::capsule
@@ -57,6 +60,51 @@ bool isPortableRef( const QString &ref )
 {
     return ref.startsWith( QLatin1String( "workspace:" ) )
            || ref.startsWith( QLatin1String( "external:" ) );
+}
+
+
+namespace
+{
+
+bool looksMachineLocalAbsolutePath( const QString &value )
+{
+    if ( value.startsWith( QLatin1Char( '/' ) ) )
+        return true;
+    if ( value.startsWith( QLatin1String( "\\\\" ) ) )
+        return true;
+    static const QRegularExpression drivePattern{ QStringLiteral( "^[A-Za-z]:[\\\\/]" ) };
+    return drivePattern.match( value ).hasMatch();
+}
+
+QJsonValue portableJsonValueRef( const QJsonValue &value, const QString &workspaceRoot );
+
+QJsonArray portableJsonArrayRefs( const QJsonArray &array, const QString &workspaceRoot )
+{
+    QJsonArray out;
+    for ( const QJsonValue &item : array )
+        out.append( portableJsonValueRef( item, workspaceRoot ) );
+    return out;
+}
+
+QJsonValue portableJsonValueRef( const QJsonValue &value, const QString &workspaceRoot )
+{
+    if ( value.isObject() )
+        return portableJsonObjectRefs( value.toObject(), workspaceRoot );
+    if ( value.isArray() )
+        return portableJsonArrayRefs( value.toArray(), workspaceRoot );
+    if ( value.isString() && looksMachineLocalAbsolutePath( value.toString() ) )
+        return toPortableRef( value.toString(), workspaceRoot );
+    return value;
+}
+
+} // namespace
+
+QJsonObject portableJsonObjectRefs( const QJsonObject &object, const QString &workspaceRoot )
+{
+    QJsonObject out;
+    for ( auto it = object.constBegin(); it != object.constEnd(); ++it )
+        out.insert( it.key(), portableJsonValueRef( it.value(), workspaceRoot ) );
+    return out;
 }
 
 } // namespace sicnu::experiment::capsule

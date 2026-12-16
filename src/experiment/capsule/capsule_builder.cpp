@@ -219,7 +219,8 @@ Result<CapsuleDocument> CapsuleBuilder::build( const QString &runId,
     // Parameters through the same secret-key pass the bundle uses (#789):
     // a credential-shaped parameter key must not leak into the capsule.
     payload.insert( QStringLiteral( "parameters" ),
-                    RunEnvironment::redactSecretKeys( run.parameters() ) );
+                    portableJsonObjectRefs( RunEnvironment::redactSecretKeys( run.parameters() ),
+                                            workspaceRoot ) );
 
     // Plan: what was executed. The definition digest pins the exact plan
     // snapshot ONLY when a hook supplies it.
