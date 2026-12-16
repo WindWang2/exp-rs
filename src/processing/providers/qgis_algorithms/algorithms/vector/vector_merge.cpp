@@ -49,9 +49,50 @@ QVariantMap VectorMergeAlgorithm::processAlgorithm( const QVariantMap &parameter
     if ( layers.isEmpty() )
         throw QgsProcessingException( QObject::tr( "No valid input layers found" ) );
 
-    // Use the first layer to set up the sink
+    // Build the union of input fields. Same-name fields keep one output
+    // column; conflicting types promote that column to string rather than
+    // silently dropping later layers' attributes or writing unconverted
+    // values into the first layer's type (F-S-processing-14-09 / #2160).
+    QgsFields outputFields;
+    for ( QgsVectorLayer *vl : layers )
+    {
+        for ( const QgsField &sourceField : vl->fields() )
+        {
+            bool found = false;
+            for ( QgsField &destField : outputFields )
+            {
+                if ( destField.name().compare( sourceField.name(), Qt::CaseInsensitive ) != 0 )
+                    continue;
+
+                found = true;
+                if ( destField.type() != sourceField.type() )
+                {
+                    feedback->pushWarning( QObject::tr(
+                        "%1 field in layer %2 has different data type than the destination layer (%3 instead of %4). "
+                        "%1 field will be converted to string type." )
+                        .arg( sourceField.name(), vl->name(), sourceField.typeName(), destField.typeName() ) );
+                    destField.setType( QMetaType::Type::QString );
+                    destField.setSubType( QMetaType::Type::UnknownType );
+                    destField.setLength( 0 );
+                    destField.setPrecision( 0 );
+                }
+                else if ( destField.type() == QMetaType::Type::QString && destField.length() < sourceField.length() )
+                {
+                    destField.setLength( sourceField.length() );
+                }
+                else if ( destField.type() == QMetaType::Type::Double && destField.precision() < sourceField.precision() )
+                {
+                    destField.setPrecision( sourceField.precision() );
+                }
+                break;
+            }
+            if ( !found )
+                outputFields.append( sourceField );
+        }
+    }
+
+    // Use the first layer to set up the sink geometry/CRS.
     QString dest;
-    QgsFields outputFields = layers.first()->fields();
     const Qgis::WkbType sinkWkbType = layers.first()->wkbType();
     const Qgis::GeometryType sinkGeometryClass = QgsWkbTypes::geometryType( sinkWkbType );
     std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, OUTPUT, context, dest,
@@ -125,12 +166,17 @@ QVariantMap VectorMergeAlgorithm::processAlgorithm( const QVariantMap &parameter
             }
             outFeat.setGeometry( g );
             const QgsAttributes inAttrs = feat.attributes();
-            for ( int i = 0; i < inFields.count() && i < inAttrs.count(); ++i )
+            QgsAttributes outAttrs;
+            outAttrs.reserve( outputFields.count() );
+            for ( const QgsField &destField : outputFields )
             {
-                int outIdx = outputFields.indexOf( inFields.at( i ).name() );
-                if ( outIdx >= 0 )
-                    outFeat.setAttribute( outIdx, inAttrs.at( i ) );
+                const int sourceIndex = inFields.lookupField( destField.name() );
+                QVariant value;
+                if ( sourceIndex >= 0 && sourceIndex < inAttrs.count() )
+                    value = inAttrs.at( sourceIndex );
+                outAttrs.append( value );
             }
+            outFeat.setAttributes( outAttrs );
             // #1043: the sink is typed from the FIRST layer — a feature whose
             // geometry CLASS differs (point vs polygon vs line) cannot be
             // stored there. Memory sinks accept anything and report success,
