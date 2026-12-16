@@ -5,6 +5,8 @@
 #include "stac/qgsstacasset.h"
 
 #include <QApplication>
+#include <QFile>
+#include <QTemporaryDir>
 
 namespace
 {
@@ -25,8 +27,15 @@ QApplication *ensureApp()
 TEST_CASE( "STAC object details dialog can display an asset", "[stac][details]" )
 {
     ensureApp();
-    QgsStacAsset asset( QStringLiteral( "https://example.test/thumb.png" ),
-                        QStringLiteral( "thumb" ), QString(),
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString href = dir.filePath( QStringLiteral( "thumb.png" ) );
+    QFile file( href );
+    REQUIRE( file.open( QIODevice::WriteOnly ) );
+    file.write( QByteArray::fromBase64( "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" ) );
+    file.close();
+
+    QgsStacAsset asset( href, QStringLiteral( "thumb" ), QString(),
                         QStringLiteral( "image/png" ), { QStringLiteral( "thumbnail" ) } );
 
     QgsStacObjectDetailsDialog dialog;
@@ -34,5 +43,26 @@ TEST_CASE( "STAC object details dialog can display an asset", "[stac][details]" 
 
     auto *webView = dialog.findChild<QgsWebView *>( QStringLiteral( "mWebView" ) );
     REQUIRE( webView != nullptr );
-    CHECK( webView->toHtml().contains( QStringLiteral( "https://example.test/thumb.png" ) ) );
+    CHECK( webView->toHtml().count( QStringLiteral( "<img" ) ) == 1 );
+}
+
+TEST_CASE( "STAC thumbnail href cannot inject markup", "[stac][details]" )
+{
+    ensureApp();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString href = dir.path() + QStringLiteral( "/thumb.png\"><h1>injected<x x=\"" );
+    QFile file( href );
+    REQUIRE( file.open( QIODevice::WriteOnly ) );
+    file.write( QByteArray::fromBase64( "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" ) );
+    file.close();
+
+    QgsStacAsset asset( href, QStringLiteral( "thumb" ), QString(),
+                        QStringLiteral( "image/png" ), { QStringLiteral( "thumbnail" ) } );
+    QgsStacObjectDetailsDialog dialog;
+    dialog.setContentFromStacAsset( QStringLiteral( "thumbnail" ), &asset );
+
+    auto *webView = dialog.findChild<QgsWebView *>( QStringLiteral( "mWebView" ) );
+    REQUIRE( webView != nullptr );
+    CHECK_FALSE( webView->toHtml().contains( QStringLiteral( ">injected<" ) ) );
 }
