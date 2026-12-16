@@ -144,8 +144,15 @@ Result<StudyRunRow> StudyRunRow::fromJson( const QJsonObject &json )
     }
     else
     {
-        // Legacy documents: the double form (lossless below 2^53).
-        row.seed = static_cast<quint64>( json.value( QStringLiteral( "seed" ) ).toDouble() );
+        // Legacy documents: the double form (lossless below 2^53). A negative
+        // double cannot name an unsigned seed; casting it would wrap near
+        // 2^64 and silently replay a different experiment.
+        const double legacySeed = json.value( QStringLiteral( "seed" ) ).toDouble();
+        if ( legacySeed < 0.0 )
+            return Result<StudyRunRow>::failure( exportError(
+                QStringLiteral( "study.report_invalid_row" ),
+                QStringLiteral( "report row legacy seed must not be negative" ) ) );
+        row.seed = static_cast<quint64>( legacySeed );
     }
     row.metrics = json.value( QStringLiteral( "metrics" ) ).toObject();
     row.errorSummary = json.value( QStringLiteral( "error_summary" ) ).toString();
