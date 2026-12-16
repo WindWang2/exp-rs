@@ -158,10 +158,14 @@ TEST_CASE( "temporal coverage falls back to the facts temporal extent", "[suitab
     facts.temporalStartUtc = utcTime( QStringLiteral( "2023-06-01T00:00:00Z" ) );
     facts.temporalEndUtc = utcTime( QStringLiteral( "2024-08-31T00:00:00Z" ) );
 
-    // No scene times, but the dataset range intersects the window: covered.
+    // No scene time falls inside the window. The coarse dataset range only
+    // proves its endpoints span the window, not that any scene was acquired
+    // inside it, so the verdict is capped at Marginal rather than Suitable.
     const SuitabilityCriterion covered = assessTemporalCoverage( req, {}, facts );
-    REQUIRE( covered.level == SuitabilityLevel::Suitable );
+    REQUIRE( covered.level == SuitabilityLevel::Marginal );
     REQUIRE( covered.evidence.value( QStringLiteral( "facts_temporal_intersect" ) ).toBool() );
+    REQUIRE( covered.evidence.value( QStringLiteral( "in_window_count" ) ).toInt() == 0 );
+    REQUIRE( covered.evidence.value( QStringLiteral( "facts_extent_only" ) ).toBool() );
 
     // A facts range entirely outside the window covers nothing, and with no
     // scene time either the verdict is Unsuitable (we measured: no data in
