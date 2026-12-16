@@ -130,7 +130,7 @@
       ]
     },
     {
-      "role": "note.uncertainty",
+      "role": "source.uncertainty",
       "accepts": "source_notes",
       "rect_mm": [
         98.0,

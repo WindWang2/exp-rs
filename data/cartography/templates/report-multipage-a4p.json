@@ -97,9 +97,7 @@
     56
    ],
    "content": {
-    "content": {
-     "title": "图例"
-    }
+    "title": "图例"
    },
    "page": 1
   },
@@ -178,7 +176,7 @@
    }
   },
   {
-   "role": "provenance.block",
+   "role": "source.provenance",
    "accepts": "source_notes",
    "rect_mm": [
     15,
