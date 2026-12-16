@@ -96,9 +96,11 @@ struct GeocodeGeometry
 /// @a dzdE/@a dzdN the terrain gradients in metres per metre (east/north);
 /// NaN gradients mark a degenerate facet neighborhood (geometry products
 /// that need the facet normal come out NaN, the class stays Normal and the
-/// caller masks). Returns false only when @a out is null — per-cell
-/// unresolvability is reported through GeocodeGeometry::resolved so callers
-/// can count NoData causes.
+/// caller masks). Returns false when @a out is null, no zero-Doppler
+/// crossing exists inside the declared segment, state interpolation fails,
+/// or the line-of-sight vector degenerates; per-cell resolvability is
+/// reported through GeocodeGeometry::resolved so callers can count NoData
+/// causes.
 bool geocodeGroundCell( const SarSceneContract &contract,
                         double latDeg, double lonDeg, double heightM,
                         double dzdE, double dzdN,
