@@ -120,7 +120,6 @@
   ],
   "product_type": "detection",
   "recommended_components": [
-    "north-arrow/navigation",
     "grid/metric"
   ]
 }

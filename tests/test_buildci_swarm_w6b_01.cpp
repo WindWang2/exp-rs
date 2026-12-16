@@ -428,6 +428,26 @@ TEST_CASE( "w6b01 owned templates do not recommend duplicate semantic north arro
   }
 }
 
+TEST_CASE( "w6b01 templates do not auto-add duplicate specialized north arrows", "[w6b01][templates][north][duplicates]" )
+{
+  const QDir dir( repoPath( "data/cartography/templates" ) );
+  const QFileInfoList files = dir.entryInfoList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( !files.isEmpty() );
+  for ( const QFileInfo &file : files )
+  {
+    const QString relative = QStringLiteral( "data/cartography/templates/" ) + file.fileName();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject tmpl = objectAt( readJson( relativeUtf8.constData() ) );
+    REQUIRE( !tmpl.isEmpty() );
+    if ( slotByRole( tmpl, QStringLiteral( "north_arrow.primary" ) ).isEmpty() )
+      continue;
+    const QStringList recommended = stringList( tmpl.value( QStringLiteral( "recommended_components" ) ).toArray() );
+    INFO( file.fileName().toStdString() );
+    CHECK( !recommended.contains( QStringLiteral( "north-arrow/scientific" ) ) );
+    CHECK( !recommended.contains( QStringLiteral( "north-arrow/navigation" ) ) );
+  }
+}
+
 TEST_CASE( "w6b01 legend slot content is not double nested", "[w6b01][templates][legend]" )
 {
   for ( const char *path : { "data/cartography/templates/poster-a0-foundation.json",

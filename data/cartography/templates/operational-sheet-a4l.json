@@ -98,7 +98,6 @@
   ],
   "product_type": "operational",
   "recommended_components": [
-    "north-arrow/navigation",
     "grid/metric",
     {
       "id": "scale-bar/dual-unit"
