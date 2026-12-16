@@ -162,12 +162,9 @@ SlotFactsResult TemporalFactsProvider::slotFacts( const std::string &assetRef ) 
     // The remaining declared references stay unmerged, and that partiality is
     // never silent: the declared scene count keeps every scene the provider
     // resolved, scenes dropped from temporalDates because their collection
-    // was not merged are counted alongside the untimeable ones (facts.h:
-    // narrowing the series would fake confidence), and the bundle is flagged
+    // was not merged carry their own counter, and the bundle is flagged
     // truncated so the rules report SPF_TEMPORAL_DATES_TRUNCATED and skip the
-    // order/gap judgment a narrowed series could never support. The count
-    // therefore covers two kinds of dropped scene — untimeable ones and ones
-    // whose collection was not merged.
+    // order/gap judgment a narrowed series could never support.
     for ( std::size_t i = 0; i < resolved.size(); ++i )
     {
         if ( i == selected )
@@ -180,7 +177,7 @@ SlotFactsResult TemporalFactsProvider::slotFacts( const std::string &assetRef ) 
             continue;
         }
         facts.temporalSceneCount += resolved[i].sceneCount;
-        facts.temporalInvalidTimeCount += resolved[i].sceneCount;
+        facts.temporalUnmergedSceneCount += resolved[i].sceneCount;
         facts.temporalTruncated = true;
     }
     return result;

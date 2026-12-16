@@ -216,6 +216,20 @@ Json::Value opticalPassportJson( const std::string &assetId,
     Json::Value provenance( Json::objectValue );
     provenance["is_derived"] = false;
     passport["provenance"] = provenance;
+    Json::Value claims( Json::arrayValue );
+    Json::Value modalityClaim( Json::objectValue );
+    modalityClaim["path"] = "sensor.modality";
+    modalityClaim["kind"] = "known";
+    modalityClaim["sources"] = Json::Value( Json::arrayValue );
+    modalityClaim["sources"].append( "fixture:declared" );
+    claims.append( modalityClaim );
+    Json::Value unitClaim( Json::objectValue );
+    unitClaim["path"] = "radiometric.unit";
+    unitClaim["kind"] = "known";
+    unitClaim["sources"] = Json::Value( Json::arrayValue );
+    unitClaim["sources"].append( "fixture:declared" );
+    claims.append( unitClaim );
+    passport["claims"] = claims;
     return passport;
 }
 
@@ -562,7 +576,8 @@ TEST_CASE( "temporal provider: declared collections left unmerged stay partial, 
         const auto truncated = findingsOf( check, "SPF_TEMPORAL_DATES_TRUNCATED" );
         REQUIRE( truncated.size() == 1 );
         REQUIRE( truncated[0].evidence["declared_scenes"].asInt() == 5 );
-        REQUIRE( truncated[0].evidence["invalid_time_scenes"].asInt() == 2 );
+        REQUIRE( !truncated[0].evidence.isMember( "invalid_time_scenes" ) );
+        REQUIRE( truncated[0].evidence["unmerged_collection_scenes"].asInt() == 2 );
         REQUIRE( check["report"]["verdict"].asString() == "requires_ack" );
         REQUIRE( findingsOf( check, "SPF_TEMPORAL_ORDER_INVALID" ).empty() );
         REQUIRE( findingsOf( check, "SPF_TEMPORAL_GAP_EXCEEDED" ).empty() );
@@ -595,7 +610,8 @@ TEST_CASE( "temporal provider: declared collections left unmerged stay partial, 
         const auto truncated = findingsOf( check, "SPF_TEMPORAL_DATES_TRUNCATED" );
         REQUIRE( truncated.size() == 1 );
         REQUIRE( truncated[0].evidence["declared_scenes"].asInt() == 5 );
-        REQUIRE( truncated[0].evidence["invalid_time_scenes"].asInt() == 2 );
+        REQUIRE( !truncated[0].evidence.isMember( "invalid_time_scenes" ) );
+        REQUIRE( truncated[0].evidence["unmerged_collection_scenes"].asInt() == 2 );
     }
 
     // The passport's own ref-list truncation survives a resolved collection:

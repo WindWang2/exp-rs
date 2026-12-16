@@ -826,6 +826,8 @@ RuleResult temporalEvaluate( const PreflightRequest &request, const RuleFacts &f
             // parseable time.
             if ( f.temporalInvalidTimeCount > 0 )
                 finding.evidence["invalid_time_scenes"] = f.temporalInvalidTimeCount;
+            if ( f.temporalUnmergedSceneCount > 0 )
+                finding.evidence["unmerged_collection_scenes"] = f.temporalUnmergedSceneCount;
             result.findings.push_back( std::move( finding ) );
             continue; // order/gap judgment would be made on partial facts
         }
