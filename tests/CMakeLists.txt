@@ -23279,7 +23279,7 @@ if(Python_EXECUTABLE)
   sicnu_set_test_env(test_curriculum_integrity)
 
   add_test(NAME test_lab_registry_integrity
-    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_lab_registry.py)
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_lab_registry.py --strict-data)
   set_tests_properties(test_lab_registry_integrity PROPERTIES TIMEOUT 60 LABELS FAST)
   sicnu_set_test_env(test_lab_registry_integrity)
 

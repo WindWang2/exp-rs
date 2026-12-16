@@ -7,7 +7,7 @@
   "audience": "遥感导论本科生（已完成实验2）",
   "duration_minutes": 150,
   "prerequisites": [
-    "lab2_spectral_analysis（光谱曲线概念）"
+    "lab02_spectral_analysis（光谱曲线概念）"
   ],
   "objectives": [
     "理解高光谱数据的'图谱合一'特点：数十个窄波段构成连续光谱曲线，波段间强相关",
