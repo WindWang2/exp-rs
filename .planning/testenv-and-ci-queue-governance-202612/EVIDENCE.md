@@ -121,3 +121,10 @@ origin/master 已推进至 28d13f2ff8（#2538）。构建（22:54 启动）正�
 - round 日志：`build-logs/flake-watch/round-{1..10}.log`；汇总 json：`build-logs/flake-watch/flake-watch-summary.json`
 - 总耗时 ~2.5min ≪ 90min 预算；单轮 ~15s ≪ 600s 上限
 - 构建期资源纪律：全程 Ninja -j2（load 峰值 17 但未越 1.5×16=24 的降档线，RSS 峰值 58% < 70%）；resource-log.txt 每分钟采样在案
+
+## Phase 8 — rebase + 存在性断言 + 终扫（2026-12-17 00:5x CST）
+
+- `git fetch origin && git rebase origin/master`：上游期间推进 74 commits 至 `c46bff3e6e`；rebase **干净完成零冲突**（18/18 重写成功——与 D-013 预判一致，零文件重叠）
+- 存在性断言（goal-template §6 两条命令逐字执行）：**均无输出 = 通过**（skills 引用与 docs/planning/review 引用全部存在）
+- rebase 后终扫：g1a concurrency=3、g1b cancel-in-progress=4、g1c 两 runtime 含 paths、g2 yaml ok、g7 grep=0、g8 grep=0；五脚本+文档全在；工作树 clean
+- gate 3/4/5/6 的证据均在 rebase 前采集；rebase 不改写本 track 任何交付文件（diff 零重叠已证），证据有效性不受 rebase 影响
