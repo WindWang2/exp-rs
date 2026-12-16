@@ -54,3 +54,10 @@ SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0   
 - `audit_labels.py --json` → **exit 0**，`labeled=5 missing=0`，dangling/unexercised 空；`--strict` exit 0（gate 6 满足）。初版 dangling 误报 `test_plugin_host_process`（经 `sicnu_add_sdk_test` 注册而非 `sicnu_add_test`）——正则已泛化复测
 - `flake_watch.ps1` 就位，Parser 零错误（初版 161 行多括号已修）；等构建完成后跑两家族 ×10 轮证据
 - env 预置首跑（pwsh `-File prepare_managed_env.ps1 -Root build-managed`）后台进行中，下载量大，完成后回填退出码
+
+## Phase 3 完成（工作包 C — env 预置幂等，gate 4）
+
+- 首跑：`pwsh -File scripts/ci/prepare_managed_env.ps1 -Root build-managed`（用户态 pwsh 7.7.1，D-003）23:04:40 → ~23:09 → **exit 0**；三 stage 全部 prepared：`python-runtime`（Python 3.12.16 + hash-locked geospatial wheels）、`pi-sdk`（Pi 1.8.0 / Node 24.22.3）、`pi-product`；root 总量 780MB，下载在 15 分钟预算内
+- 二次运行（23:11:17）：三行 `verified:` + **`unchanged`**，**exit 0** —— gate 4 满足
+- sh 变体对照：`bash scripts/ci/prepare_managed_env.sh --root build-managed` → 同样 `unchanged` exit 0（双体一致性证据）
+- 幂等机制：`--verify-stage` 新鲜度感知（receipt vs 当前 pin）；无一字节重写、无网络访问（二次运行秒级完成）
