@@ -4,7 +4,7 @@
     "rs:classify",
     "harness:verify"
   ],
-  "case_id": "classification/ensemble-transient",
+  "case_id": "classification/transient",
   "description": "Classification under a transient failure",
   "expected_evidence": [
     {

@@ -91,14 +91,21 @@ bool arrayHasString( const QJsonObject &object, const QString &key, const QStrin
 
 TEST_CASE( "w6b01 bench wording and suite arithmetic are honest", "[w6b01][bench]" )
 {
-  const QJsonObject ensemble = objectAt( readJson( "data/agent/bench/cases/classification-ensemble-transient.json" ) );
-  REQUIRE( !ensemble.isEmpty() );
-  CHECK( ensemble.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "classification call" ) ) );
-  CHECK( !ensemble.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "fusion call" ) ) );
+  const QJsonObject transientCase = objectAt( readJson( "data/agent/bench/cases/classification-transient.json" ) );
+  REQUIRE( !transientCase.isEmpty() );
+  CHECK( transientCase.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "classification call" ) ) );
+  CHECK( !transientCase.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "fusion call" ) ) );
 
   const QJsonObject batch = objectAt( readJson( "data/agent/bench/cases/model-batch-explain.json" ) );
   REQUIRE( !batch.isEmpty() );
   CHECK( batch.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "batch 32" ) ) );
+
+  const QJsonObject batchScript = objectAt( readJson( "data/agent/bench/scripts/model-batch-explain.json" ) );
+  REQUIRE( !batchScript.isEmpty() );
+  const QJsonArray batchSteps = arrayValue( batchScript, QStringLiteral( "steps" ) );
+  REQUIRE( !batchSteps.isEmpty() );
+  CHECK( batchSteps.at( 0 ).toObject().value( QStringLiteral( "input" ) ).toObject()
+           .value( QStringLiteral( "batch_size" ) ).toInt() == 32 );
 
   const QJsonObject suite = objectAt( readJson( "data/agent/bench/suite.json" ) );
   REQUIRE( !suite.isEmpty() );
@@ -108,6 +115,15 @@ TEST_CASE( "w6b01 bench wording and suite arithmetic are honest", "[w6b01][bench
   CHECK( description.contains( QStringLiteral( "24 suite entries" ) ) );
   CHECK( description.contains( QStringLiteral( "4 recorded-trajectory replays" ) ) );
   CHECK( arrayValue( suite, QStringLiteral( "cases" ) ).size() == 24 );
+
+  QStringList caseFiles;
+  const QJsonArray entries = arrayValue( suite, QStringLiteral( "cases" ) );
+  for ( const QJsonValue &entry : entries )
+    caseFiles << entry.toObject().value( QStringLiteral( "case" ) ).toString();
+  CHECK( caseFiles.contains( QStringLiteral( "cases/optical-inefficient-recorded.json" ) ) );
+  CHECK( !caseFiles.contains( QStringLiteral( "cases/classification-inefficient-recorded.json" ) ) );
+  CHECK( caseFiles.contains( QStringLiteral( "cases/classification-transient.json" ) ) );
+  CHECK( !caseFiles.contains( QStringLiteral( "cases/classification-ensemble-transient.json" ) ) );
 }
 
 TEST_CASE( "w6b01 capability metadata no longer contradicts artifact kinds", "[w6b01][capabilities]" )

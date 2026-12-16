@@ -3,10 +3,10 @@
     "name": "scripted-reference",
     "version": "1.0.0"
   },
-  "case_id": "classification/ensemble-transient",
+  "case_id": "classification/transient",
   "explanation": "Trained rf-7 and classified the scene; evidence classified-map holds accuracy 0.87.",
   "schema": "sicnu.agentbench.script/v1",
-  "script_id": "ref/ensemble-transient",
+  "script_id": "ref/transient",
   "seed": 7,
   "steps": [
     {

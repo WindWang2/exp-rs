@@ -11,6 +11,7 @@
   "steps": [
     {
       "input": {
+        "batch_size": 32,
         "weights": "work://case/weights.pt"
       },
       "on_failure": "abort",
