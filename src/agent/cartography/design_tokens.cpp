@@ -198,8 +198,11 @@ void TokenSetRegistry::ensureLoadedLocked() const
 {
   if ( mLoaded )
     return;
-  mLoaded = true;
+  // mLoaded flips only after the scan completes, mirroring StyleRegistry: an
+  // allocation failure mid-load must not leave a permanently half-populated
+  // registry with no way to retry.
   mTokenSets.clear();
+  mLoadProblems.clear();
 
   QString base = mDirectory;
   if ( base.isEmpty() )
@@ -214,12 +217,25 @@ void TokenSetRegistry::ensureLoadedLocked() const
     Json::Value doc;
     QString parseError;
     if ( !parseJsonFile( entry.absoluteFilePath(), &doc, &parseError ) )
+    {
+      mLoadProblems << parseError;
       continue;
-    if ( doc.isObject() && doc.isMember( "id" ) && validateTokenSet( doc ).empty() )
+    }
+    const auto problems = validateTokenSet( doc );
+    if ( doc.isObject() && doc["id"].isString() && problems.empty() )
+    {
       mTokenSets.insert( QString::fromStdString( doc["id"].asString() ), doc );
+    }
+    else
+    {
+      mLoadProblems << QString::fromStdString( entry.fileName().toStdString() + ": " +
+                                               ( problems.empty() ? "missing id"
+                                                                  : problems.front() ) );
+    }
   }
   if ( mTokenSets.isEmpty() )
     loadEmbeddedDefaults();
+  mLoaded = true;
 }
 
 void TokenSetRegistry::loadEmbeddedDefaults() const
@@ -285,6 +301,13 @@ bool TokenSetRegistry::registerTokenSet( Json::Value doc, QString *error )
   ensureLoadedLocked();
   mTokenSets.insert( QString::fromStdString( doc["id"].asString() ), std::move( doc ) );
   return true;
+}
+
+QStringList TokenSetRegistry::loadProblems() const
+{
+  QMutexLocker lock( &mMutex );
+  ensureLoadedLocked();
+  return mLoadProblems;
 }
 
 void TokenSetRegistry::reload()

@@ -1573,9 +1573,12 @@ class LintCatalogTool final : public SpatialTool
       addCheck( "template_registry", TemplateRegistry::instance().loadProblems() );
       // F-S-agent-cartography-01-03 (#2163): this block used to be a literal
       // empty list, so a broken token catalog was always reported clean.
-      // Validate every loaded set AND resolve each component's style_tokens
-      // against the effective default set (the Platform 7.0 drift walk).
+      // Surface files the token registry refused, validate every loaded set,
+      // AND resolve each component's style_tokens against the effective
+      // default set (the Platform 7.0 drift walk).
       std::vector<std::string> tokenRegistryProblems;
+      for ( const QString &problem : TokenSetRegistry::instance().loadProblems() )
+        tokenRegistryProblems.push_back( problem.toStdString() );
       for ( const auto &tokenSet : TokenSetRegistry::instance().tokenSets() )
         for ( const auto &problem : validateTokenSet( tokenSet ) )
           tokenRegistryProblems.push_back( problem ); // validateTokenSet prefixes the id

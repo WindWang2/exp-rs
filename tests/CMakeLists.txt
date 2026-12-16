@@ -12851,6 +12851,24 @@ target_include_directories(benchmark_contract9 PRIVATE
 target_compile_definitions(benchmark_contract9 PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
+# Token registry load-failure contract: deliberately minimal linkage
+# (cartography token/style parsing only) so corrupt catalog files can be
+# exercised without building the qgis/mapspec monolith.
+add_executable(test_cartography_token_registry test_cartography_token_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/cartography/design_tokens.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/cartography/style_spec.cpp)
+target_link_libraries(test_cartography_token_registry PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui)
+target_include_directories(test_cartography_token_registry PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_cartography_token_registry PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sicnu_link_jsoncpp(test_cartography_token_registry)
+sicnu_discover_tests(test_cartography_token_registry TEST_PREFIX "test_cartography_token_registry::")
+
 # Recipe output-path contract: deliberately minimal linkage (catalog +
 # controlled resolver stub) so non-raster output extensions are behaviorally
 # pinned without building the processing monolith.

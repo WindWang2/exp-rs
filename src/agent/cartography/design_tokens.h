@@ -37,6 +37,7 @@
 #include <QMap>
 #include <QMutex>
 #include <QString>
+#include <QStringList>
 
 #include <string>
 #include <vector>
@@ -71,6 +72,9 @@ class TokenSetRegistry
     /// Registers one token-set document programmatically (validated).
     bool registerTokenSet( Json::Value doc, QString *error = nullptr );
 
+    /// Malformed or invalid catalog files found during the last directory load.
+    QStringList loadProblems() const;
+
     void reload();
 
   private:
@@ -82,6 +86,7 @@ class TokenSetRegistry
     mutable bool mLoaded = false;
     QString mDirectory;
     mutable QMap<QString, Json::Value> mTokenSets; // id -> document
+    mutable QStringList mLoadProblems;
 };
 
 /// Deep merge: objects merge recursively; arrays and atoms are replaced by
