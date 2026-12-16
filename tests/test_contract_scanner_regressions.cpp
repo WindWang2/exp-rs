@@ -151,6 +151,32 @@ TEST_CASE( "Graph assembly reports missing and empty command sources",
     CHECK( countSourceNotes( buildLiveGraph( root.string() ) ) == 0 );
 }
 
+TEST_CASE( "Graph assembly reports missing and empty error-code sources",
+           "[contracts][scanner]" )
+{
+    const std::filesystem::path root = sicnu_test::processScratchDir( "contract-scanners", "error-sources" );
+    const auto countErrorNotes = []( const AssemblyResult &assembled ) {
+        return std::count_if( assembled.notes.begin(), assembled.notes.end(), []( const std::string &note ) {
+            return note.find( "error-code source:" ) != std::string::npos;
+        } );
+    };
+    CHECK( countErrorNotes( buildLiveGraph( root.string() ) ) == 5 );
+    for ( const char *path : { "src/operators/framework/rs_operator_error.h",
+                              "src/operators/framework/rs_operator_error.cpp",
+                              "src/agent/harness/harness_error.h",
+                              "src/agent/autonomy/autonomy_decision.h",
+                              "src/agent/harness/harness_error.cpp" } )
+        writeSource( root / path, "" );
+    CHECK( countErrorNotes( buildLiveGraph( root.string() ) ) == 5 );
+    for ( const char *path : { "src/operators/framework/rs_operator_error.h",
+                              "src/operators/framework/rs_operator_error.cpp",
+                              "src/agent/harness/harness_error.h",
+                              "src/agent/autonomy/autonomy_decision.h",
+                              "src/agent/harness/harness_error.cpp" } )
+        writeSource( root / path, "// This source is readable.\n" );
+    CHECK( countErrorNotes( buildLiveGraph( root.string() ) ) == 0 );
+}
+
 TEST_CASE( "Graph assembly keeps scanner evidence line numbers out of snapshot origins",
            "[contracts][scanner]" )
 {

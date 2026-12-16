@@ -93,16 +93,17 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
     // are surfaced in assemblyNotes) — otherwise a renamed/moved path
     // silently empties the registered-command vocabulary with no reason in
     // the snapshot diff.
-    auto readSurface = [ &result ]( const std::string &path ) {
+    auto readSurface = [ &result ]( const std::string &path,
+                                    const std::string &surfaceKind = "command source" ) {
         std::error_code ec;
         if ( !std::filesystem::exists( path, ec ) )
         {
-            result.notes.push_back( "missing command source: " + path );
+            result.notes.push_back( "missing " + surfaceKind + ": " + path );
             return std::string();
         }
         const std::string text = readFile( path );
         if ( text.empty() )
-            result.notes.push_back( "empty or unreadable command source: " + path );
+            result.notes.push_back( "empty or unreadable " + surfaceKind + ": " + path );
         return text;
     };
 
@@ -204,12 +205,14 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
     ErrorCodeScanner errScanner;
     ErrorCodeReport errReport;
     errScanner.scanEnum(
-        readFile( joinPath( sourceRoot,
-                            "src/operators/framework/rs_operator_error.h" ) ),
+        readSurface( joinPath( sourceRoot,
+                               "src/operators/framework/rs_operator_error.h" ),
+                     "error-code source" ),
         "ErrorCode", errReport );
     errScanner.scanToStringSwitch(
-        readFile( joinPath( sourceRoot,
-                            "src/operators/framework/rs_operator_error.cpp" ) ),
+        readSurface( joinPath( sourceRoot,
+                               "src/operators/framework/rs_operator_error.cpp" ),
+                     "error-code source" ),
         "ErrorCode", errReport );
     // Harness-facing codes have three distinct origins. Scan each source
     // into its own report so the graph can attribute a node to the file that
@@ -217,8 +220,9 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
     // node harness_error.h.
     ErrorCodeReport harnessHeaderReport;
     errScanner.scanHarnessCodes(
-        readFile( joinPath( sourceRoot,
-                            "src/agent/harness/harness_error.h" ) ),
+        readSurface( joinPath( sourceRoot,
+                               "src/agent/harness/harness_error.h" ),
+                     "error-code source" ),
         harnessHeaderReport );
     // The autonomy reason codes are a closed, stable vocabulary too — but
     // their constants live in autonomy_decision.h, not harness_error.h.
@@ -226,8 +230,9 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
     // autonomy code dangles (its error_code node would never exist).
     ErrorCodeReport autonomyReport;
     errScanner.scanHarnessCodes(
-        readFile( joinPath( sourceRoot,
-                            "src/agent/autonomy/autonomy_decision.h" ) ),
+        readSurface( joinPath( sourceRoot,
+                               "src/agent/autonomy/autonomy_decision.h" ),
+                     "error-code source" ),
         autonomyReport );
     // The runtime table (harness_error.cpp) is the wire-truth superset: SAR /
     // InSAR codes ride the wire as literals at their raise sites and have no
@@ -236,8 +241,9 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
     // attribution precedence; the table explains only table-only literals.
     ErrorCodeReport harnessTableReport;
     errScanner.scanHarnessErrorTable(
-        readFile( joinPath( sourceRoot,
-                            "src/agent/harness/harness_error.cpp" ) ),
+        readSurface( joinPath( sourceRoot,
+                               "src/agent/harness/harness_error.cpp" ),
+                     "error-code source" ),
         harnessTableReport );
 
     // wire code -> true introducing source. Deduping by wire code mirrors
