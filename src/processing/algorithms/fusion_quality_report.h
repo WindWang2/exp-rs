@@ -61,12 +61,19 @@ FusionQualityReport evaluateFusionQuality( const std::vector<const float *> &deg
 
 /// Streaming variant of evaluateFusionQuality for out-of-core callers: feed
 /// aligned reference (y) vs evaluated (x) windows band by band, then finalize.
-/// Windows should be 8-aligned (Q uses non-overlapping 8×8 windows on the
-/// global grid); partial edge windows are dropped per the standard Q
-/// definition. Memory is O(1) in the image size.
+/// Windows must start on the global 8×8 Q grid (use tile dimensions that are
+/// multiples of 8); partial edge windows are dropped per the standard Q
+/// definition. Q's dynamic-range stabilizer is the WHOLE reference band's
+/// range, so out-of-core callers must pre-scan the reference band and pass it
+/// to beginBand(). Memory is O(1) in the image size; file-oriented callers
+/// pay a second reference read pass rather than weakening the metric.
 class FusionQualityAccumulator {
   public:
-    void beginBand();
+    /// @param referenceDynamicRange finite positive dynamic range L of the
+    ///        complete reference band (typically max(1, max(abs(y)))). A
+    ///        tile-local value changes Q with the tiling and is a contract
+    ///        violation.
+    void beginBand( double referenceDynamicRange );
     /// x = evaluated (fused) window, y = reference window, row-major w*h.
     void addWindow( const float *x, const float *y, int w, int h );
     void endBand();
@@ -80,6 +87,7 @@ class FusionQualityAccumulator {
     struct BandAccum
     {
         double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, mse = 0, qSum = 0;
+        double referenceDynamicRange = 1.0; // whole-band Q stabilizer range L
         double maxY = 0; // running |max| of the reference band (SSIM's L)
         int64_t n = 0;
         int64_t qWindows = 0;

@@ -169,7 +169,7 @@ TEST_CASE( "FusionQuality: identical constant bands have neutral contrast",
     const std::vector<float> constant( 64, 300.0f );
 
     FusionQualityAccumulator acc;
-    acc.beginBand();
+    acc.beginBand( 300.0 );
     acc.addWindow( constant.data(), constant.data(), 8, 8 );
     acc.endBand();
 
@@ -180,6 +180,58 @@ TEST_CASE( "FusionQuality: identical constant bands have neutral contrast",
     CHECK( report.violations.empty() );
 }
 
+TEST_CASE( "FusionQuality: streaming Q is invariant to 8-aligned tiling",
+           "[processing][mosaic][fusion-quality]" )
+{
+    constexpr int w = 16;
+    constexpr int h = 16;
+    std::vector<float> ref( static_cast<size_t>( w ) * h, 2.0f );
+    std::vector<float> fused( ref.size(), 2.0f );
+    for ( int y = 0; y < h; ++y )
+    {
+        for ( int x = 0; x < w; ++x )
+        {
+            const size_t i = static_cast<size_t>( y ) * w + x;
+            ref[i] = 2.0f + 0.03f * static_cast<float>( ( x * 7 + y * 11 ) % 13 );
+            fused[i] = ref[i] + 0.02f * static_cast<float>( ( x * 5 + y * 3 ) % 7 ) - 0.06f;
+        }
+    }
+    // One high-dynamic-range pixel in the bottom-right tile. Q's stabilizers
+    // must use that whole-band reference range even when the report is fed in
+    // tiles; otherwise the top-left tile is scored with a different scale.
+    ref[static_cast<size_t>( 15 ) * w + 15] = 100.0f;
+    fused[static_cast<size_t>( 15 ) * w + 15] = 98.0f;
+
+    FusionQualityAccumulator whole;
+    whole.beginBand( 100.0 );
+    whole.addWindow( fused.data(), ref.data(), w, h );
+    whole.endBand();
+    const auto wholeReport = whole.finalize( 1, w, h, 1.0 );
+
+    FusionQualityAccumulator tiled;
+    tiled.beginBand( 100.0 );
+    for ( int ty = 0; ty < h; ty += 8 )
+    {
+        for ( int tx = 0; tx < w; tx += 8 )
+        {
+            std::vector<float> rt( 64 ), ft( 64 );
+            for ( int y = 0; y < 8; ++y )
+                for ( int x = 0; x < 8; ++x )
+                {
+                    const size_t src = static_cast<size_t>( ty + y ) * w + tx + x;
+                    const size_t dst = static_cast<size_t>( y ) * 8 + x;
+                    rt[dst] = ref[src];
+                    ft[dst] = fused[src];
+                }
+            tiled.addWindow( ft.data(), rt.data(), 8, 8 );
+        }
+    }
+    tiled.endBand();
+    const auto tiledReport = tiled.finalize( 1, w, h, 1.0 );
+
+    CHECK( tiledReport.qIndex == Approx( wholeReport.qIndex ).margin( 1e-12 ) );
+}
+
 TEST_CASE( "FusionQuality: streaming Q skips windows with no valid pixels",
            "[processing][mosaic][fusion-quality]" )
 {
@@ -187,7 +239,7 @@ TEST_CASE( "FusionQuality: streaming Q skips windows with no valid pixels",
     const std::vector<float> noData( 128, std::numeric_limits<float>::quiet_NaN() );
 
     FusionQualityAccumulator acc;
-    acc.beginBand();
+    acc.beginBand( 120.0 );
     acc.addWindow( valid.data(), valid.data(), 16, 8 );
     acc.addWindow( noData.data(), noData.data(), 16, 8 );
     acc.endBand();
