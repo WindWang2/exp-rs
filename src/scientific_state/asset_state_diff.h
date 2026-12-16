@@ -47,7 +47,8 @@ struct FieldDiff
     bool operator==( const FieldDiff &other ) const
     {
         return path == other.path && kind == other.kind && before == other.before &&
-               after == other.after;
+               after == other.after && beforePresent == other.beforePresent &&
+               afterPresent == other.afterPresent;
     }
     bool operator!=( const FieldDiff &other ) const { return !( *this == other ); }
 };
