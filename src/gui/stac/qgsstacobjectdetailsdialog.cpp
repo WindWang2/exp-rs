@@ -76,8 +76,8 @@ void QgsStacObjectDetailsDialog::setContent( QString bodyHtml, QString thumbnail
   const QString myStyle = QgsApplication::reportStyleSheet( QgsApplication::StyleSheetType::WebBrowser );
   QString html = u"<html>\n<head>\n"_s;
   html += u"<style type=\"text/css\">%1</style>\n"_s.arg( myStyle );
-  html += u"%1\n"_s.arg( thumbnailHtml );
   html += "</head>\n<body>\n"_L1;
+  html += u"%1\n"_s.arg( thumbnailHtml );
   html += u"%1\n"_s.arg( bodyHtml );
   html += "</body>\n</html>\n"_L1;
   mWebView->page()->setLinkDelegationPolicy( QWebPage::LinkDelegationPolicy::DelegateAllLinks );
@@ -106,7 +106,7 @@ QString QgsStacObjectDetailsDialog::thumbnailHtmlContent( const QgsStacAsset *st
       uri = connectionItems.first();
     }
   }
-  return u"<img src=\"%1\" border=1><br>"_s.arg( uri );
+  return u"<img src=\"%1\" border=1><br>"_s.arg( uri.toHtmlEscaped() );
 }
 
 ///@endcond
