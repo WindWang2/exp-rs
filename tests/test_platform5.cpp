@@ -989,6 +989,12 @@ TEST_CASE( "Eval: preflight packs route the Platform 5.0 intents deterministical
     "ndsi", { evalInput( "primary", "optical", opticalBands, "dn" ) } );
   CHECK( rawDn.verdict == "ok" );
   CHECK( hasIssueCode( rawDn, "raw DN" ) );
+  bool sawWarningCheck = false;
+  for ( const auto &check : rawDn.checks )
+    if ( check["code"].asString() == "INVALID_RADIOMETRY" &&
+         check["severity"].asString() == "warning" )
+      sawWarningCheck = true;
+  CHECK( sawWarningCheck );
 
   // 5. SAR single-input pack: optical data on a sar intent blocks.
   const auto notSar = runScientificPreflight(
