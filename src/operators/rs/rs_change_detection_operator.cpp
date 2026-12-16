@@ -20,16 +20,25 @@
 #include "processing/framework/resource_estimation.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/gdal_grid_compat.h"
+#include "platform/portable.h"
 #include "rs_change_streaming.h"
+
+#include <qgsdatasourceresolver.h>
 
 #include <QString>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
+
+#if !defined( _WIN32 )
+#include <sys/stat.h>
+#endif
 
 namespace sicnu::operators::rs {
 
@@ -48,6 +57,46 @@ const std::vector<std::string> s_threshold_methods = {
 const std::vector<std::string> s_cleanups = {
     "none", "erode", "dilate", "open", "close"
 };
+
+
+void fingerprintInputRevision( const std::string &prefix, const std::string &path,
+                               Json::Value &into, bool &reusableIdentity )
+{
+    const QString source = QString::fromStdString( path );
+    if ( !QgsDataSourceResolver::requiresLocalExistenceCheck( source ) )
+    {
+        reusableIdentity = false;
+        return;
+    }
+    const std::filesystem::path p =
+        sicnu::portable::pathFromUtf8( QgsDataSourceResolver::localPath( source ).toStdString() );
+    std::error_code statEc;
+    const std::uintmax_t bytes = std::filesystem::file_size( p, statEc );
+    if ( statEc )
+        throw RSOperatorError( ErrorCode::InvalidInputData,
+                               "Input raster cannot be fingerprinted for run identity: " + path +
+                                   " (" + statEc.message() + ")" );
+    const std::intmax_t mtime =
+        static_cast<std::intmax_t>( std::filesystem::last_write_time( p, statEc )
+                                        .time_since_epoch()
+                                        .count() );
+    if ( statEc )
+        throw RSOperatorError( ErrorCode::InvalidInputData,
+                               "Input raster timestamp cannot be read for run identity: " + path +
+                                   " (" + statEc.message() + ")" );
+#if defined( _WIN32 )
+    const std::intmax_t inodeChange = mtime;
+#else
+    struct stat st {};
+    if ( ::stat( p.c_str(), &st ) != 0 )
+        throw RSOperatorError( ErrorCode::InvalidInputData,
+                               "Input raster status cannot be read for run identity: " + path );
+    const std::intmax_t inodeChange = static_cast<std::intmax_t>( st.st_ctime );
+#endif
+    into[prefix + "Bytes"] = Json::UInt64( bytes );
+    into[prefix + "Mtime"] = Json::Int64( mtime );
+    into[prefix + "Ictime"] = Json::Int64( inodeChange );
+}
 
 ChangeMetric metricFromMethod( const std::string &method )
 {
@@ -355,6 +404,9 @@ Json::Value RsChangeDetectionOperator::run(const Json::Value& params,
     canonParams["afterBand"] = afterBand;
     canonParams["makeMask"] = opts.makeMask;
     canonParams["kernelVersion"] = 1;
+    bool reusableInputIdentity = true;
+    fingerprintInputRevision( "before", beforePath, canonParams, reusableInputIdentity );
+    fingerprintInputRevision( "after", afterPath, canonParams, reusableInputIdentity );
     // Mask-derivation parameters ARE part of the run identity (R28-T01 R1
     // P1-2): a cache hit must never serve a persisted mask that was derived
     // under different threshold/cleanup parameters. Include them only when a
@@ -385,6 +437,16 @@ Json::Value RsChangeDetectionOperator::run(const Json::Value& params,
     if ( params.isMember( "scratchRoot" ) && params["scratchRoot"].isString() )
     {
         opts.scratchRoot = params["scratchRoot"].asString();
+    }
+
+    if ( !reusableInputIdentity && opts.executionMode == sicnu::operators::ChunkedRunOptions::Mode::Resumable )
+    {
+        const bool explicitResume = params.isMember( "resumeStateBase" ) || params.isMember( "chunkedMode" );
+        if ( explicitResume )
+            throw RSOperatorError( ErrorCode::InvalidInputData,
+                                   "Resuming change detection requires verifiable input revisions" );
+        context.logInfo( "Input revision unavailable; streaming change detection without checkpoint reuse" );
+        opts.executionMode = sicnu::operators::ChunkedRunOptions::Mode::Pipeline;
     }
 
     return runChangeStreaming(beforeDs, afterDs, width, height,
