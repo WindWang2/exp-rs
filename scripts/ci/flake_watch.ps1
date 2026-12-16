@@ -52,7 +52,7 @@ try {
   [Console]::Error.WriteLine("ctest not found on PATH — configure/build first")
   exit 3
 }
-$matchCount = ([regex]::Matches(($listing | Out-String), 'Test #\d+')).Count
+$matchCount = ([regex]::Matches(($listing | Out-String), 'Test\s+#\d+')).Count
 if ($matchCount -eq 0) {
   [Console]::Error.WriteLine("regex '$Family' selects zero tests in $BuildDir — refusing vacuous run")
   exit 3
