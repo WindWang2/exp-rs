@@ -4,7 +4,7 @@ Track: `zcode/testenv-and-ci-queue-governance-202612` · baseline `origin/master
 
 ## P0 (out of scope)
 
-（待 Phase 6/7 复核后定稿）
+（无）
 
 ## Summary
 
@@ -31,7 +31,7 @@ Track: `zcode/testenv-and-ci-queue-governance-202612` · baseline `origin/master
 | 4 | env 预置两次 exit 0、第二次 unchanged | ✅ | 首跑 5min prepared 三 stage（780MB）；二跑 verified×3 + `unchanged` exit 0；sh 变体对照同结果 |
 | 5 | flake_watch 两家族×10轮 | ⏳/✅ | （构建完成后回填：exit 码、逐轮 wall/RSS、首失败状态） |
 | 6 | audit_labels --json exit 0 含 labeled/missing | ✅ | `labeled=5 missing=0`，dangling/unexercised 空；`--strict` exit 0 |
-| 7 | 三份独立审查 P0/P1=0 | ⏳ | REVIEW_LOG.md（Phase 6/7 后定稿） |
+| 7 | 三份独立审查 P0/P1=0 | ✅ | REVIEW_LOG.md：grep 口径命中 0；A2 级 7 findings 全 fixed，S3 两条 P1 经权威 diff 证伪 |
 | 8 | 不可判定词命中数 0 | ✅ | GOAL.md 逐字存档自检 |
 
 ## 关键决策（详见 DECISIONS.md）
@@ -41,9 +41,19 @@ Track: `zcode/testenv-and-ci-queue-governance-202612` · baseline `origin/master
 - **D-012 pi-product 参数分流**：`prepare_pi_product.py` 无 `--cache-dir`/`--offline`（不下载任何东西），预置脚本对它单独组参。
 - **platform-tests-optin.yml 不动**：dispatch-only、无队列贡献；加 concurrency 对其手动并发语义反而有害（同人有意连发两配置时取消旧运行不是操作者意图）。
 
-## 审查处置表
+## 审查处置表（三独立只读审查，全表在 REVIEW_LOG.md）
 
-（Phase 6 三审查后回填）
+| 级别 | ID | 发现 | 处置 |
+| --- | --- | --- | --- |
+| P1 | A2-1 | pi-runtime paths 漏列 `current-architecture-docs.test.mjs` 逐字断言的 3 个 docs 文件 → docs-only 改动静默跳过验证 | **fixed**：PR+push 两处闭包补三个精确路径 |
+| P1 | A2-2 | prepare_managed_env.sh 逻辑 pwd 使符号链接 Root 逃逸，rm -rf 落靶外 | **fixed**：realpath/pwd -P 物理解析 + 先验后建；实测拒绝 |
+| P1 | A2-3 | prepare_managed_env.ps1 同类 junction/symlink 逃逸 | **fixed**：reparse point 探测拒绝；实测 exit 2 且正常路径幂等不变 |
+| P1 | S3-1/2 | 疑似 tests/CMakeLists 违规块与 node --test 行 | **refuted**：权威 `git diff origin/master...HEAD` 不含这些文件——上游 commit 经 rebase 带入，子代理误对照陈旧检出 |
+| P2 | A2-4 | audit_labels 驱动正则静默失配 → --strict 假绿 | **fixed**：驱动存在但零命中即硬错误 |
+| P3 | A2-5/6/7 | mkdir 顺序 / flake_watch 退出码 / docs 表题 | **fixed** |
+| P3 | S3-3/4 | RSS 机制偏重 / 证据节待补 | justified（spec 交付物）/ fixed |
+
+复核过程本身的方法论记录：两只子代理无 shell 权限，gh 类复核项由主代理亲验补位（队列 page1 仍 100/100 queued；开放 PR #2537 零重叠）；基线审计 0 discrepancies。
 
 ## Test plan
 

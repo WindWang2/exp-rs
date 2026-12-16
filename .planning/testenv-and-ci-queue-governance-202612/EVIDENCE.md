@@ -81,3 +81,14 @@ SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0   
 
 - 三审查完成，发现与处置全表见 REVIEW_LOG.md。**P0=0，P1 open=0**（A2-1/2/3 fixed；S3-1/2 经权威 diff 证伪为上游 rebase 带入）。
 - `git diff origin/master...HEAD --name-only` 复核（037467c970 后）：全部改动在写范围内。
+
+## Gates 1/2/8 字面复核（2026-12-16 23:3x CST）
+
+- gate 1：`rg -n 'concurrency:' .github/workflows` = 3 命中（≥3 ✓）；`rg -n 'cancel-in-progress'` = 4 命中（≥3 ✓）；pi-runtime.yml 与 python-runtime.yml 均含 `paths:`（✓）
+- gate 2：`yaml.safe_load` 全部 workflows → `ok` ✓
+- gate 8：`grep -E "尽量|适当|必要时|合理|充分|酌情" GOAL.md | grep -vc "grep -E"` → **0** ✓
+- gate 7：REVIEW_LOG grep 口径命中 **0** ✓
+
+## 构建期 rebase 延期决策（runbook 第 4 步的偏离记录）
+
+origin/master 已推进至 28d13f2ff8（#2538）。构建（22:54 启动）正在编译工作树内的 C++ 源 —— 此刻 rebase 会用上游新版源文件改写工作树，造成混合版本对象。按"每个 Phase commit 后 rebase"的字面要求与构建完整性冲突，选择：**flake 证据采集完成后、push 前做最终一次 rebase**（runbook 第 6/7 步前），冲突窗口内上游不触碰本 track 的任何文件（diff 复核证实零重叠）。
