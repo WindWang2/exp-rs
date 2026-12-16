@@ -744,7 +744,12 @@ std::unique_ptr<WorkflowRun> WorkflowRun::fromJson( const Json::Value &json, std
   if ( json.isMember( "errorMessage" ) && json["errorMessage"].isString() )
     run->m_errorMessage = json["errorMessage"].asString();
   if ( json.isMember( "progress" ) && json["progress"].isNumeric() )
-    run->m_progress = json["progress"].asDouble();
+  {
+    // Checkpoints are operator-editable recovery files. Keep the restored
+    // aggregate inside the UI-facing [0,1] contract instead of leaking values
+    // such as 1e300 into progress displays.
+    run->m_progress = std::clamp( json["progress"].asDouble(), 0.0, 1.0 );
+  }
   if ( json.isMember( "createdAt" ) && json["createdAt"].isString() )
     run->m_createdAt = json["createdAt"].asString();
   if ( json.isMember( "updatedAt" ) && json["updatedAt"].isString() )
