@@ -33,8 +33,8 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar、multimodal
 - 输入：input（raster）
-- 输出：backend（string）、classes（string[]）、detections（integer）、device（string）、model（string）、output（raster）、rawDetections（integer）、tileSize（integer）、tiles（integer）
-- 参数：bands（integer[]）、batchCap（integer）、conf（numeric）、device（string）、model（string）、nms_iou（numeric）、output（raster）、tta（enum）
+- 输出：backend（string）、classes（string[]）、detections（integer）、device（string）、model（string）、output（vector）、rawDetections（integer）、tileSize（integer）、tiles（integer）
+- 参数：bands（integer[]）、batchCap（integer）、conf（numeric）、device（string）、model（string）、nms_iou（numeric）、output（vector）、tta（enum）
 - 前置条件：需要已部署的检测模型与匹配的输入规格。
 - 局限：检测模型必须已就绪（清单声明输入契约与类别），缺失时类型化拒绝；conf∈[0,1]、nms_iou∈(0,1] 越界即拒绝。；输出为目标框/类别/置信度预测，不是实例分割；小目标与密集排布目标的召回取决于模型训练域与输入分辨率匹配。
 - 适用地物：船舶、车辆、人工目标
