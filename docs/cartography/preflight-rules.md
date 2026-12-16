@@ -15,8 +15,9 @@ tolerance) — deliberately not local font metrics.
 ## Bounded-resource contract
 
 Documents are capped at 2000 items (`MAPSPEC_INVALID` beyond that) and
-issue lists at 500 entries (truncation reported as
-`MAPSPEC_ISSUES_TRUNCATED`) — preflight/repair are synchronous agent tools
+issue lists at 500 entries. When findings are dropped, the report carries
+`issues_truncated: true` and `issues_dropped` beside the array rather than
+adding a 501st pseudo-issue — preflight/repair are synchronous agent tools
 and must stay bounded on hostile input.
 
 ## Catalog
@@ -52,7 +53,6 @@ and must stay bounded on hostile input.
 | `MAP_CHART_OVERFLOW` | warning | yes | table-family rows cannot fit the chart rect; repair grows the rect downward inside the page margin (`grow_chart`) |
 | `MAP_PAGE_BALANCE` | warning | no | a declared page carries no items (blank export sheet) |
 | `MAP_MISSING_CRS_NOTE` | warning | no | report/publication source notes do not state the CRS (CRS / EPSG / 坐标系统) |
-| `MAPSPEC_ISSUES_TRUNCATED` | warning | no | issue lists cap at 500 entries; fix the reported findings and re-run |
 | `LAYOUT_*` | warning | no | findings merged from the compiled-layout preflight |
 
 ## Repair loop contract

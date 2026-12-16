@@ -760,15 +760,14 @@ TEST_CASE( "AG-M-10: preflight issue lists are capped for every rule",
   const Json::Value report = sicnu::agent::cartography::preflightMapSpec( spec );
   const Json::Value &issues = report["issues"];
   REQUIRE( issues.isArray() );
-  // 500 findings + the truncation notice — never the raw 600+ list.
-  CHECK( issues.size() == 501 );
-  if ( issues.size() == 501 )
-  {
-    CHECK( issues[500]["code"].asString() == "MAPSPEC_ISSUES_TRUNCATED" );
-    int marginViolations = 0;
-    for ( const auto &issue : issues )
-      if ( issue["code"].asString() == "MAP_MARGIN_VIOLATION" )
-        ++marginViolations;
-    CHECK( marginViolations <= 495 ); // the rest were dropped by the cap
-  }
+  // The array itself never exceeds the advertised 500-entry cap. Truncation
+  // is explicit metadata beside the array, not a 501st pseudo-finding.
+  CHECK( issues.size() == 500 );
+  CHECK( report["issues_truncated"].asBool() );
+  CHECK( report["issues_dropped"].asInt() > 0 );
+  for ( const auto &issue : issues )
+    CHECK( issue["code"].asString() != "MAPSPEC_ISSUES_TRUNCATED" );
+
+  for ( const auto &rule : sicnu::agent::cartography::preflightRuleCatalog() )
+    CHECK( rule["code"].asString() != "MAPSPEC_ISSUES_TRUNCATED" );
 }
