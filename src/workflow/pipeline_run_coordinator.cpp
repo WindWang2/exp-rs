@@ -751,8 +751,27 @@ bool PipelineRunCoordinator::startRunOnAffinity( RunState *state, const Workflow
         state->remainingParents.insert( node.nodeId, parents );
     }
 
-    QDir().mkpath( runDirectory );
-    persistCheckpoint( state );
+    QDir().mkpath( absoluteRunDirectory );
+    if ( !persistCheckpoint( state ) )
+    {
+        // A run without its initial durable checkpoint must never start real
+        // side effects. Roll the freshly mutated run-specific fields back to
+        // the idle shape so the coordinator remains reusable; the cancel flag
+        // intentionally survives because it may be a phase-1 cancel already
+        // queued behind this start.
+        state->runLock.reset();
+        state->def = WorkflowDocument();
+        state->runDirectory.clear();
+        state->runId.clear();
+        state->checkpointPath.clear();
+        state->statuses.clear();
+        state->remainingParents.clear();
+        state->provenancePath.clear();
+        state->attempt = 0;
+        state->finished = false;
+        state->success = false;
+        return fail( QStringLiteral( "initial checkpoint publish failed; run was not started" ) );
+    }
     dispatchReadyNodes( state );
     finalizeIfDone( state ); // empty documents complete synchronously
     return true;
