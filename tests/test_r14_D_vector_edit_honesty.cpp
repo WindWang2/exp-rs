@@ -330,6 +330,9 @@ TEST_CASE( "Save Edits: failed commit does not fall through to the Edits saved s
   const QString status = fx.window.statusBar()->currentMessage();
   CHECK_FALSE( status.contains( QStringLiteral( "Edits saved" ) ) );
   CHECK( status.contains( QStringLiteral( "Failed to save edits" ) ) );
+  // UI-03-F02 (#2310): the %1 placeholder must carry the layer name — a
+  // literal "%1" in the status bar drops the only identifying context.
+  CHECK( status.contains( layer->name() ) );
   CHECK( anyModalContains( modals, QStringLiteral( "Failed to save edits" ) ) );
 
   layer->setAllowCommit( true );

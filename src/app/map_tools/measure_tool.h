@@ -3,6 +3,7 @@
 #include <qgsmaptool.h>
 #include <qgspointxy.h>
 #include <qgsdistancearea.h>
+#include <qgscoordinatereferencesystem.h>
 
 #include <QVector>
 
@@ -43,16 +44,25 @@ class MeasureTool : public QgsMapTool
     const QgsDistanceArea &distanceArea() const { return mDistanceArea; }
     const QVector<QgsPointXY> &points() const { return mPoints; }
 
+  private slots:
+    // X-UI-05-F01: reprojects committed points (and the rubber band) when the
+    // canvas destination CRS changes, instead of measuring stale coordinates.
+    void destinationCrsChanged();
+
   signals:
     void measurementComplete( double value, const QString &unit );
 
   private:
+    QgsCoordinateReferenceSystem currentCrs() const;
     void finishMeasurement();
     void reset();
 
     MeasureMode mMode;
     QgsRubberBand *mRubberBand = nullptr;
     QVector<QgsPointXY> mPoints;
+    // CRS the committed points were captured in (X-UI-05-F01: a destination-CRS
+    // change must reproject the points, not reinterpret them).
+    QgsCoordinateReferenceSystem mPointsCrs;
     QgsDistanceArea mDistanceArea;
     QgsCoordinateReferenceSystem mMeasuredCrs; ///< CRS the captured mPoints are valid in
 };

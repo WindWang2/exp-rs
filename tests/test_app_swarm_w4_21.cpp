@@ -346,3 +346,24 @@ TEST_CASE( "stac collections pagination never re-runs the item search (ui-20-f03
         "mCollectionsPrefetchDone = false;",
         "if ( !mCollectionsPrefetchDone && mCollectionsPageCounter < 5 && !cols->nextUrl().isEmpty() )" } );
 }
+
+TEST_CASE( "ribbon unavailability reason uses the captured command id [UI-10-F03]", "[w4-21][shell]" )
+{
+    // UI-10-F03 (#2310): objectName is "cmdBtn_<id>" — a 7-char prefix. The
+    // sync lambda decoded it with objectName().mid(4), feeding a corrupted id
+    // to unavailabilityReason so the lookup always missed and disabled
+    // buttons never explained themselves.
+    const QByteArray source = sourceFile( "src/app/shell/ribbon_controller.cpp" );
+    REQUIRE( source.contains( "unavailabilityReason( commandId )" ) );
+    REQUIRE_FALSE( source.contains( "objectName().mid( 4 )" ) );
+}
+
+TEST_CASE( "spectrum tool refuses zero-pixel ROI instead of delivering NaN [UI-14-F02]", "[w4-21][map_tools]" )
+{
+    // UI-14-F02 (#2310): a zero-pixel ROI reaches the tool as success with an
+    // all-NaN mean; the tool's header contract is "failure carries empty
+    // values plus a message". Upstream #2584 landed the guard; this pin keeps
+    // it anchored.
+    requireSourceContains( "src/app/map_tools/rs_roi_spectrum_tool.cpp",
+                           { "profileResult.pixelCount == 0" } );
+}

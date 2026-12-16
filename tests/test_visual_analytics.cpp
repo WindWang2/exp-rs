@@ -437,3 +437,18 @@ TEST_CASE( "Scatter pick resolves against the DISPLAYED payload",
     noGeometry.hasGeometry = false;
     CHECK_FALSE( scatterPickToMapPoint( noGeometry, 0, &rx, &ry ) );
 }
+
+TEST_CASE( "Scatter brush filter fails closed on malformed ys shape [UI-16-F04]",
+           "[visual_analytics][brush]" )
+{
+    // UI-16-F04 (#2310): the loop bound is xs, so a shorter ys read past its
+    // end. xs/ys are a coordinate pair — an unequal shape is malformed input
+    // and the honest result is an empty selection, never a partial scatter.
+    VaData malformed;
+    malformed.kind = VaChartKind::Scatter;
+    malformed.scatter.xs = QVector<double>{ 1.0, 2.0, 3.0 };
+    malformed.scatter.ys = QVector<double>{ 10.0, 20.0 }; // one short
+    const VaData filtered = filterScatterByXRange( malformed, 0.0, 10.0 );
+    CHECK( filtered.scatter.xs.isEmpty() );
+    CHECK( filtered.scatter.ys.isEmpty() );
+}
