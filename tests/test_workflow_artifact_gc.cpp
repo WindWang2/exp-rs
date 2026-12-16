@@ -100,6 +100,34 @@ TEST_CASE( "ArtifactGC inspectReapable and sweepRun with sidecars", "[workflow][
   REQUIRE( QFile::exists( finalOut ) );
 }
 
+TEST_CASE( "ArtifactGC staging failure preserves the whole artifact sidecar set", "[workflow][v2][gc]" )
+{
+  QTemporaryDir tmpDir;
+  REQUIRE( tmpDir.isValid() );
+
+  const QString mainPath = tmpDir.filePath( "scene.tif" );
+  const QString sidecarPath = tmpDir.filePath( "scene.tfw" );
+  QFile mainFile( mainPath );
+  REQUIRE( mainFile.open( QIODevice::WriteOnly ) );
+  mainFile.write( "main" );
+  mainFile.close();
+  QFile sidecarFile( sidecarPath );
+  REQUIRE( sidecarFile.open( QIODevice::WriteOnly ) );
+  sidecarFile.write( "sidecar" );
+  sidecarFile.close();
+
+  // A directory at the main artifact's staging name cannot be removed by
+  // QFile::remove, so staging the main artifact must fail. The sidecar set
+  // must survive intact instead of being deleted piecemeal.
+  REQUIRE( QDir().mkpath( mainPath + QStringLiteral( ".gctrash" ) ) );
+  QStringList errors;
+  const QStringList removed = ArtifactGC::removeFilesWithSidecars( { mainPath }, &errors );
+  CHECK( removed.isEmpty() );
+  CHECK_FALSE( errors.isEmpty() );
+  CHECK( QFile::exists( mainPath ) );
+  CHECK( QFile::exists( sidecarPath ) );
+}
+
 TEST_CASE( "ArtifactGC never sweeps non-completed runs", "[workflow][v2][gc][gating]" )
 {
   QTemporaryDir tmpDir;
