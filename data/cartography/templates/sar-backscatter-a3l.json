@@ -36,10 +36,28 @@
         338.0,
         30.0,
         70.0,
-        94.0
+        78.0
       ],
       "content": {
         "title": "图例"
+      }
+    },
+    {
+      "role": "colorbar.db",
+      "accepts": "colorbars",
+      "rect_mm": [
+        338.0,
+        114.0,
+        70.0,
+        10.0
+      ],
+      "content": {
+        "colors": [
+          "#000000",
+          "#ffffff"
+        ],
+        "min": "-25 dB",
+        "max": "0 dB"
       }
     },
     {

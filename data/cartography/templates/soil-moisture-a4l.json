@@ -39,10 +39,25 @@
         215.0,
         30.0,
         70.0,
-        94.0
+        78.0
       ],
       "content": {
         "title": "图例"
+      }
+    },
+    {
+      "role": "colorbar.moisture",
+      "accepts": "colorbars",
+      "rect_mm": [
+        215.0,
+        114.0,
+        70.0,
+        10.0
+      ],
+      "content": {
+        "ramp": "sequential",
+        "min": "dry",
+        "max": "wet"
       }
     },
     {

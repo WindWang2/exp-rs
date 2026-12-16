@@ -604,6 +604,13 @@ TEST_CASE( "w6b01 A3 SAR template relayouts inherited chart and descriptions mat
   const QJsonArray legendRect = legend.value( QStringLiteral( "rect_mm" ) ).toArray();
   REQUIRE( legendRect.size() == 4 );
   CHECK( legendRect.at( 1 ).toDouble() + legendRect.at( 3 ).toDouble() <= chartRect.at( 1 ).toDouble() );
+  const QJsonObject colorbar = slotByRole( sar, QStringLiteral( "colorbar.db" ) );
+  REQUIRE( !colorbar.isEmpty() );
+  const QJsonArray colorbarRect = colorbar.value( QStringLiteral( "rect_mm" ) ).toArray();
+  REQUIRE( colorbarRect.size() == 4 );
+  CHECK( colorbarRect.at( 0 ).toDouble() >= mapRect.at( 0 ).toDouble() + mapRect.at( 2 ).toDouble() );
+  CHECK( legendRect.at( 1 ).toDouble() + legendRect.at( 3 ).toDouble() <= colorbarRect.at( 1 ).toDouble() );
+  CHECK( colorbarRect.at( 1 ).toDouble() + colorbarRect.at( 3 ).toDouble() <= chartRect.at( 1 ).toDouble() );
   CHECK( sar.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and histogram" ) ) );
 
   const QJsonObject vegetation = objectAt( readJson( "data/cartography/templates/vegetation-index-a4l.json" ) );
@@ -665,8 +672,23 @@ TEST_CASE( "w6b01 template descriptions do not promise absent furniture", "[w6b0
     REQUIRE( !tmpl.isEmpty() );
     const QString description = tmpl.value( QStringLiteral( "description" ) ).toString().toLower();
     QStringList roles;
+    bool hasColorbar = false;
+    bool hasMetricCards = false;
     for ( const QJsonValue &value : arrayValue( tmpl, QStringLiteral( "slots" ) ) )
-      roles << value.toObject().value( QStringLiteral( "role" ) ).toString();
+    {
+      const QJsonObject slot = value.toObject();
+      const QString role = slot.value( QStringLiteral( "role" ) ).toString();
+      const QString accepts = slot.value( QStringLiteral( "accepts" ) ).toString();
+      roles << role;
+      hasColorbar = hasColorbar
+                    || ( role.startsWith( QStringLiteral( "colorbar." ) )
+                         && accepts == QStringLiteral( "colorbars" ) );
+      hasMetricCards = hasMetricCards
+                       || ( accepts == QStringLiteral( "charts" )
+                            && ( role.contains( QStringLiteral( "metric" ) )
+                                 || slot.value( QStringLiteral( "component" ) ).toString()
+                                      == QStringLiteral( "chart/metric-card" ) ) );
+    }
     const bool hasUncertainty = std::any_of( roles.cbegin(), roles.cend(), []( const QString &role ) {
       return role.contains( QStringLiteral( "uncertainty" ) );
     } );
@@ -678,6 +700,10 @@ TEST_CASE( "w6b01 template descriptions do not promise absent furniture", "[w6b0
       CHECK( hasUncertainty );
     if ( description.contains( QStringLiteral( "class-area chart" ) ) )
       CHECK( hasClassAreaChart );
+    if ( description.contains( QStringLiteral( "colorbar" ) ) )
+      CHECK( hasColorbar );
+    if ( description.contains( QStringLiteral( "metric cards" ) ) )
+      CHECK( hasMetricCards );
     if ( description.contains( QStringLiteral( "portrait" ) ) )
     {
       const QJsonObject page = tmpl.value( QStringLiteral( "page" ) ).toObject();
