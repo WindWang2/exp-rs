@@ -36,10 +36,25 @@
         338.0,
         30.0,
         70.0,
-        150.0
+        130.0
       ],
       "content": {
         "title": "图例"
+      }
+    },
+    {
+      "role": "colorbar.index",
+      "accepts": "colorbars",
+      "rect_mm": [
+        338.0,
+        166.0,
+        70.0,
+        10.0
+      ],
+      "content": {
+        "ramp": "sequential",
+        "min": "-0.2",
+        "max": "0.9"
       }
     },
     {
