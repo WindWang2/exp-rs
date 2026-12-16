@@ -1108,6 +1108,39 @@ QJsonObject regradeTraceability( const BatchAssessmentReport &report )
     outcome.remove( QStringLiteral( "truncated" ) );
     outcome.remove( QStringLiteral( "cancelled_early" ) );
     outcome.remove( QStringLiteral( "checkpoint_invalidated" ) );
+
+    // Grading counters are derived outcome accounting, not independent
+    // evidence. Reports reloaded from disk intentionally keep only rows and
+    // integrity metadata, so normalize the counters from the final rows;
+    // otherwise the same class outcome digests differently after a reload.
+    int graded = 0;
+    int failed = 0;
+    int corrupted = 0;
+    int cancelled = 0;
+    int missingEvidence = 0;
+    int unavailable = 0;
+    for ( const auto &row : report.rows )
+    {
+        if ( row.status == QLatin1String( "corrupted" ) )
+            corrupted += 1;
+        else if ( row.status == QLatin1String( "pass" ) || row.status == QLatin1String( "fail" ) )
+            graded += 1;
+        else if ( row.status == QLatin1String( "cancelled" ) )
+            cancelled += 1;
+        else if ( row.status != QLatin1String( "unavailable" ) )
+            failed += 1;
+
+        if ( row.missingEvidence )
+            missingEvidence += 1;
+        if ( row.status == QLatin1String( "unavailable" ) && !row.missingEvidence )
+            unavailable += 1;
+    }
+    outcome.insert( QStringLiteral( "graded" ), graded );
+    outcome.insert( QStringLiteral( "failed" ), failed );
+    outcome.insert( QStringLiteral( "corrupted" ), corrupted );
+    outcome.insert( QStringLiteral( "cancelled" ), cancelled );
+    outcome.insert( QStringLiteral( "missing_evidence" ), missingEvidence );
+    outcome.insert( QStringLiteral( "unavailable" ), unavailable );
     return QJsonObject{
         { QStringLiteral( "lab_id" ), report.labId },
         { QStringLiteral( "rubric_version" ), report.rubricVersion },
