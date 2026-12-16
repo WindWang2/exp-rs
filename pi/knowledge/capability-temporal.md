@@ -10,6 +10,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、baseline_end（string）、baseline_start（string）、collection（string）、duplicate_policy（enum）、input（string）、method（enum）、min_observations（integer）、output（raster）、scenes（string[]）、target_time（string）、tile_size（integer）
 - 前置条件：需足够长历史时序建基线：基线期污染（历史异常）会带入阈值、抬高压低当期虚警。
@@ -29,6 +30,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、brokenPixelFraction（numeric）、maxBreaks（integer）、memory（json）、output（raster）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、compute_ci（boolean）、duplicate_policy（enum）、input（string）、maxBreaks（integer）、minImprovement（numeric）、minSegmentDays（numeric）、output（raster）、outputBreakDates（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：需足够长时序（每段线性拟合有最少点数要求）：时相缺失或采样过稀会降低定位精度。
@@ -67,6 +69,7 @@
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、components（string）、output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、components（string[]）、duplicate_policy（enum）、input（string）、output（raster）、scenes（string[]）、seasonal_window_days（integer）、tile_size（integer）、trend_lambda（numeric）
 - 前置条件：需覆盖完整季节周期、等间隔或声明时间戳的时序：观测不足时季节/趋势分离失真。
@@ -85,6 +88,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：emptyCells（integer）、medianEnabled（boolean）、output（table）、pointRegions（integer）、polygonRegions（integer）、regionCount（integer）、rowsWritten（integer）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、duplicate_policy（enum）、input（string）、max_regions（integer）、median_budget_mb（numeric）、output（table）、regions（string[]）、regions_file（string）、scenes（string[]）
 - 前置条件：多个点/面区域以参数列表给出：区域几何需与影像 CRS 一致。
@@ -103,6 +107,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：output（table）、series（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、duplicate_policy（enum）、input（string）、output（table）、point（string[]）、polygon（string[]）、scenes（string[]）
 - 前置条件：影像集合以路径列表给出：影像需带地理参考，ROI 与影像 CRS 一致。
@@ -121,6 +126,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、filledFraction（numeric）、memory（json）、output（raster）、provenanceOutput（string）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、duplicate_policy（enum）、input（string）、max_gap_days（numeric）、method（enum）、output（raster）、provenance_output（string）、scenes（string[]）、tile_size（integer）
 - 前置条件：时序中的缺失（云/阴影）需以掩膜/NoData 标示：插值仅按时间维度进行（线性/最近邻）。
@@ -141,6 +147,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：epochDate（string）、meanBreakMagnitude（numeric）、memory（json）、output（raster）、pixelsWithBreaks（integer）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、direction（enum）、duplicate_policy（enum）、harmonics（integer）、input（string）、maxBreaks（integer）、minImprovement（numeric）、minMagnitude（numeric）、minSegmentDays（numeric）、output（raster）、recoveryTolerance（numeric）、robust（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：需要覆盖完整季节周期的时序：逐段谐波+线性趋势重拟合要求每段最少观测数。
@@ -159,6 +166,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、fittedPixelFraction（numeric）、harmonics（integer）、memory（json）、output（raster）、robust（boolean）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、ci_level（numeric）、collection（string）、compute_ci（boolean）、duplicate_policy（enum）、harmonics（integer）、input（string）、minObservations（integer）、output（raster）、robust（boolean）、scenes（string[]）、tile_size（integer）、writeCoefficients（boolean）
 - 前置条件：需要至少覆盖一个年周期的时序并给定谐波阶数：采样过稀时高阶谐波不稳定。
@@ -198,6 +206,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：memory（json）、output（raster）、pixelsByBreaks（json）、pixelsByHarmonics（json）、pixelsFitted（integer）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、cvFolds（integer）、duplicate_policy（enum）、input（string）、maxBreaks（integer）、maxHarmonics（integer）、minImprovement（numeric）、minSegmentDays（numeric）、output（raster）、penalty（enum）、robust（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：>= 4 valid samples
@@ -217,6 +226,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：method（string）、output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（string）、collection（string）、drift（numeric）、input（string）、lambda（numeric）、max_pairwork（integer）、method（enum）、min_observations（integer）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：Common grid, acquisition times, consistent radiometric state (temporal preflight).
@@ -238,6 +248,7 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 波段角色要求：nir×1、red×1
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、memory（json）、metrics（string[]）、output（raster）、sceneCount（integer）、timeEnd（string）、timeStart（string）、validPixelFraction（numeric）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、crossingFraction（numeric）、cycles（integer）、duplicate_policy（enum）、input（string）、minValidPerSeason（integer）、output（raster）、provenance（string[]）、scenes（string[]）、season2EndDoy（integer）、season2StartDoy（integer）、seasonEndDoy（integer）、seasonStartDoy（integer）、tile_size（integer）
 - 前置条件：建议先用 rs:temporal_smooth / rs:temporal_harmonic_fit 重构时序。
@@ -257,6 +268,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：meanCyclesPerYear（numeric）、memory（json）、output（raster）、pixelsWithAnyCycle（integer）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、crossingFraction（numeric）、duplicate_policy（enum）、input（string）、maxCyclesPerYear（integer）、maxGapFraction（numeric）、minCoverage（numeric）、minPeakFraction（numeric）、minValidPerSeason（integer）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：Common grid, acquisition times; >= ~2 full years for stable climatology; >= ~12 valid samples
@@ -276,6 +288,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：featureCount（integer）、output（table）、regionCount（integer）、sceneCount（integer）、schema（string）、sidecar（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、change_harmonics（integer）、collection（string）、cycles（integer）、direction（enum）、duplicate_policy（enum）、input（string）、max_regions（integer）、output（table）、regions（string[]）、regions_file（string）、scenes（string[]）、seasonEndDoy（integer）、seasonStartDoy（integer）、sidecar_path（string）、trend_method（enum）
 - 前置条件：输入为区域×日期时序（或时序立方体与区域定义）：区域几何需与影像 CRS 一致。
@@ -294,6 +307,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、cadenceDays（numeric）、calendarEnd（string）、calendarPoints（integer）、calendarStart（string）、filledFraction（numeric）、memory（json）、output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、cadence（string）、collection（string）、duplicate_policy（enum）、input（string）、lambda（numeric）、max_gap_nodes（integer）、max_window_days（numeric）、method（enum）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：不规则时相输入需声明观测日期/时间戳，并给定目标规则日历（16 天/月等）。
@@ -334,6 +348,7 @@ Fuse co-registered optical and SAR temporal feature rasters into one stacked fea
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：epochDate（string）、memory（json）、output（raster）、pixelsWithBreaks（integer）、pixelsWithSeasonalBreaks（integer）、sceneCount（integer）
 - 参数：alpha（numeric）、apply_qa_masking（boolean）、band（integer）、band_role（enum）、bootstrap_resamples（integer）、bootstrap_seed（integer）、ci_level（numeric）、collection（string）、compute_ci（boolean）、duplicate_policy（enum）、harmonics（integer）、input（string）、maxBreaks（integer）、minImprovement（numeric）、minSegmentDays（numeric）、output（raster）、robust（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：Common grid, acquisition times, consistent radiometric state; >= ~2 years for stable harmonics
@@ -353,6 +368,7 @@ Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、memory（json）、output（raster）、sceneCount（integer）、significantPixelFraction（numeric）、timeEnd（string）、timeStart（string）
 - 参数：alpha（numeric）、apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、compute_ci（boolean）、duplicate_policy（enum）、input（string）、output（raster）、provenance（string[]）、scenes（string[]）、tile_size（integer）
 - 前置条件：需要足够长的时序（Mann-Kendall 检验的统计功效随样本量增长）；建议先完成去云与平滑。
@@ -371,6 +387,7 @@ Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
 - 模态：optical、sar
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：bands（integer）、memory（json）、method（string）、output（raster）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、degree（integer）、duplicate_policy（enum）、input（string）、lambda（numeric）、method（enum）、moving_average_window（integer）、output（raster）、provenance（string[]）、robust_iterations（integer）、scenes（string[]）、tile_size（integer）、window（integer）、window_days（numeric）
 - 前置条件：时序应先完成去云/QA 掩膜：平滑无法恢复被云污染期的真实信号。
@@ -390,6 +407,7 @@ Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：output（raster）、sceneCount（integer）、validFraction（numeric）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、duplicate_policy（enum）、include_median（boolean）、input（string）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：输入为时序立方体（多期堆叠）：各期网格需一致。
@@ -408,6 +426,7 @@ Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、duplicate_policy（enum）、input（string）、output（raster）、provenance（string[]）、scenes（string[]）、tile_size（integer）
 - 前置条件：需要足够期数的时序做 OLS 拟合：建议先完成去云、插值与平滑。
