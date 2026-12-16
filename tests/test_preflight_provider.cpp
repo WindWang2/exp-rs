@@ -79,7 +79,11 @@ std::string twoBandPassportJson()
       "validity": { "no_data_policy": "declared", "cloud_cover_percent": 12.5,
                      "quality_mask_info": "s2_scl" },
       "radiometric": { "unit": "surface_reflectance", "declared_raw": "", "domain": "" },
-      "provenance": { "is_derived": false }
+      "provenance": { "is_derived": false },
+      "claims": [
+        { "path": "sensor.modality", "kind": "known", "sources": ["fixture:declared"] },
+        { "path": "radiometric.unit", "kind": "known", "sources": ["fixture:declared"] }
+      ]
     })JSON";
 }
 
