@@ -8,8 +8,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "qgsapplication.h"
-
 #include <QDir>
 #include <QFile>
 #include <QString>
@@ -24,14 +22,6 @@ QString readText( const QString &relativePath )
   return QString::fromUtf8( file.readAll() );
 }
 
-void ensureQgisApplication()
-{
-  static int argc = 1;
-  static char name[] = "test_buildci_swarm_w2b_05";
-  static char *argv[] = { name, nullptr };
-  static auto *application = new QgsApplication( argc, argv, false );
-  (void)application;
-}
 } // namespace
 
 TEST_CASE( "restart E2E probes both build layouts", "[buildci][w2b_05][pi]" )
@@ -44,7 +34,6 @@ TEST_CASE( "restart E2E probes both build layouts", "[buildci][w2b_05][pi]" )
 
 TEST_CASE( "checkpoint suites exist for CI registration", "[buildci][w2b_05][pi]" )
 {
-  ensureQgisApplication();
   for ( const QString &name : { QStringLiteral( "checkpoint-protocol.test.mjs" ),
                                 QStringLiteral( "checkpoint-migrate.test.mjs" ),
                                 QStringLiteral( "checkpoint-redaction.test.mjs" ) } )

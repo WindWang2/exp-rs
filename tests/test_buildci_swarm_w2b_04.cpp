@@ -7,8 +7,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "qgsapplication.h"
-
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -18,12 +16,6 @@
 
 TEST_CASE( "yolo airplane template declares its detection contract", "[buildci][w2b_04][models]" )
 {
-  static int argc = 1;
-  static char name[] = "test_buildci_swarm_w2b_04";
-  static char *argv[] = { name, nullptr };
-  static auto *application = new QgsApplication( argc, argv, false );
-  (void)application;
-
   QFile file( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "models/yolo-airplane-detection/model.json" ) ) );
   REQUIRE( file.open( QIODevice::ReadOnly ) );
   const QJsonObject manifest = QJsonDocument::fromJson( file.readAll() ).object();
