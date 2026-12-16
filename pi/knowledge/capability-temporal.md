@@ -66,7 +66,7 @@
 时序分解：把时序拆为趋势/季节/残差分量（STL 思想），支撑长期趋势与季节动态分离（容差级算子）。
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
-- 模态：optical
+- 模态：optical、sar
 - 输出：bands（integer）、components（string）、output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、components（string[]）、duplicate_policy（enum）、input（string）、output（raster）、scenes（string[]）、seasonal_window_days（integer）、tile_size（integer）、trend_lambda（numeric）
 - 前置条件：需覆盖完整季节周期、等间隔或声明时间戳的时序：观测不足时季节/趋势分离失真。
@@ -84,7 +84,7 @@
 多区域时序提取：一次调用对多个点/面提取时序统计，输出区域×日期表。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：emptyCells（integer）、medianEnabled（boolean）、output（table）、pointRegions（integer）、polygonRegions（integer）、regionCount（integer）、rowsWritten（integer）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、duplicate_policy（enum）、input（string）、max_regions（integer）、median_budget_mb（numeric）、output（table）、regions（string[]）、regions_file（string）、scenes（string[]）
 - 前置条件：多个点/面区域以参数列表给出：区域几何需与影像 CRS 一致。
@@ -140,7 +140,7 @@
 季节调整趋势断裂分割：逐段谐波+线性趋势重拟合（BFAST/CCDP 思想的诚实实现）。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：epochDate（string）、meanBreakMagnitude（numeric）、memory（json）、output（raster）、pixelsWithBreaks（integer）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、direction（enum）、duplicate_policy（enum）、harmonics（integer）、input（string）、maxBreaks（integer）、minImprovement（numeric）、minMagnitude（numeric）、minSegmentDays（numeric）、output（raster）、recoveryTolerance（numeric）、robust（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：需要覆盖完整季节周期的时序：逐段谐波+线性趋势重拟合要求每段最少观测数。
@@ -196,7 +196,7 @@
 逐像元有界模型选择：{谐波阶数}×{断点预算} 候选网格按 AICc/BIC/分块 CV 打分，平局取最小。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：memory（json）、output（raster）、pixelsByBreaks（json）、pixelsByHarmonics（json）、pixelsFitted（integer）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、cvFolds（integer）、duplicate_policy（enum）、input（string）、maxBreaks（integer）、maxHarmonics（integer）、minImprovement（numeric）、minSegmentDays（numeric）、output（raster）、penalty（enum）、robust（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：>= 4 valid samples
@@ -255,7 +255,7 @@
 物候 2.0：自动多周期候选，跨年窗口按收获年归属，低覆盖窗口拒绝输出。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：meanCyclesPerYear（numeric）、memory（json）、output（raster）、pixelsWithAnyCycle（integer）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、crossingFraction（numeric）、duplicate_policy（enum）、input（string）、maxCyclesPerYear（integer）、maxGapFraction（numeric）、minCoverage（numeric）、minPeakFraction（numeric）、minValidPerSeason（integer）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：Common grid, acquisition times; >= ~2 full years for stable climatology; >= ~12 valid samples
@@ -274,7 +274,7 @@
 区域级时序特征表：质量、分布、Sen/OLS 趋势、异常与多物候特征，带版本化 schema sidecar。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：featureCount（integer）、output（table）、regionCount（integer）、sceneCount（integer）、schema（string）、sidecar（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、change_harmonics（integer）、collection（string）、cycles（integer）、direction（enum）、duplicate_policy（enum）、input（string）、max_regions（integer）、output（table）、regions（string[]）、regions_file（string）、scenes（string[]）、seasonEndDoy（integer）、seasonStartDoy（integer）、sidecar_path（string）、trend_method（enum）
 - 前置条件：输入为区域×日期时序（或时序立方体与区域定义）：区域几何需与影像 CRS 一致。
@@ -292,7 +292,7 @@
 规则日历重采样：将不规则时相重排到 16 天/月等规则日历，带有效计数与填充计数溯源波段。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：bands（integer）、cadenceDays（numeric）、calendarEnd（string）、calendarPoints（integer）、calendarStart（string）、filledFraction（numeric）、memory（json）、output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、cadence（string）、collection（string）、duplicate_policy（enum）、input（string）、lambda（numeric）、max_gap_nodes（integer）、max_window_days（numeric）、method（enum）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：不规则时相输入需声明观测日期/时间戳，并给定目标规则日历（16 天/月等）。
@@ -332,7 +332,7 @@ Fuse co-registered optical and SAR temporal feature rasters into one stacked fea
 季节突变检测与归因：谐波+趋势分段后用嵌套 F 检验区分趋势与季节幅相突变，可选 bootstrap 置信区间。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：epochDate（string）、memory（json）、output（raster）、pixelsWithBreaks（integer）、pixelsWithSeasonalBreaks（integer）、sceneCount（integer）
 - 参数：alpha（numeric）、apply_qa_masking（boolean）、band（integer）、band_role（enum）、bootstrap_resamples（integer）、bootstrap_seed（integer）、ci_level（numeric）、collection（string）、compute_ci（boolean）、duplicate_policy（enum）、harmonics（integer）、input（string）、maxBreaks（integer）、minImprovement（numeric）、minSegmentDays（numeric）、output（raster）、robust（boolean）、scenes（string[]）、tile_size（integer）
 - 前置条件：Common grid, acquisition times, consistent radiometric state; >= ~2 years for stable harmonics
@@ -369,7 +369,7 @@ Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，
 时序平滑：Savitzky-Golay 等方法压制时序残余噪声，恢复物候曲线形态（容差级算子）。
 
 - 确定性：容差级（并行执行与串行结果在 1e-6 相对容差内一致）
-- 模态：optical
+- 模态：optical、sar
 - 输出：bands（integer）、memory（json）、method（string）、output（raster）、sceneCount（integer）、timeEnd（string）、timeStart（string）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（enum）、collection（string）、degree（integer）、duplicate_policy（enum）、input（string）、lambda（numeric）、method（enum）、moving_average_window（integer）、output（raster）、provenance（string[]）、robust_iterations（integer）、scenes（string[]）、tile_size（integer）、window（integer）、window_days（numeric）
 - 前置条件：时序应先完成去云/QA 掩膜：平滑无法恢复被云污染期的真实信号。

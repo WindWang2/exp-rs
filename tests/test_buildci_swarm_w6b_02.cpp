@@ -625,3 +625,33 @@ TEST_CASE( "glossary schema invariants are enforced on shipped terms [F-O-data-t
     }
   }
 }
+
+TEST_CASE( "SAR-capable temporal operators advertise the SAR modality", "[buildci][w6b_02][data]" )
+{
+  const QDir dir( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "data/processing/algorithm_meta/capability" ) ) );
+  const QStringList files = dir.entryList( { QStringLiteral( "rs-temporal-*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE_FALSE( files.isEmpty() );
+  QStringList missing;
+  for ( const QString &fileName : files )
+  {
+    const QJsonObject cap = capability( fileName.mid( 0, fileName.size() - 5 ) );
+    bool sarRole = false;
+    const QJsonArray parameters = cap.value( QStringLiteral( "io" ) ).toObject()
+                                    .value( QStringLiteral( "parameters" ) ).toArray();
+    for ( const QJsonValue &parameterValue : parameters )
+    {
+      const QJsonObject parameter = parameterValue.toObject();
+      if ( parameter.value( QStringLiteral( "name" ) ).toString() != QStringLiteral( "band_role" ) )
+        continue;
+      for ( const QJsonValue &choice : parameter.value( QStringLiteral( "enum" ) ).toArray() )
+        sarRole = sarRole || choice.toString() == QStringLiteral( "vv" ) || choice.toString() == QStringLiteral( "vh" );
+    }
+    if ( !sarRole )
+      continue;
+    const QStringList modalities = stringList( arrayMember( cap, QStringLiteral( "modality" ) ) );
+    if ( !modalities.contains( QStringLiteral( "sar" ) ) )
+      missing.append( fileName );
+  }
+  INFO( missing.join( QLatin1Char( ',' ) ).toStdString() );
+  CHECK( missing.isEmpty() );
+}
