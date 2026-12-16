@@ -12,6 +12,7 @@
 // slashes are canonical so documents survive Windows⇄POSIX relocation.
 #pragma once
 
+#include <QJsonObject>
 #include <QString>
 
 namespace sicnu::experiment::capsule
@@ -24,5 +25,10 @@ QString toPortableRef( const QString &path, const QString &workspaceRoot );
 
 /// True when @p ref is a portable reference (workspace:/external: scheme).
 bool isPortableRef( const QString &ref );
+
+/// Recursively rewrites machine-local absolute path strings inside @p object
+/// (including nested arrays/objects) to portable references. Keys are left
+/// unchanged; non-path strings are preserved verbatim.
+QJsonObject portableJsonObjectRefs( const QJsonObject &object, const QString &workspaceRoot );
 
 } // namespace sicnu::experiment::capsule
