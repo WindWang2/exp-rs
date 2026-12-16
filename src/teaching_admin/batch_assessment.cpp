@@ -1186,7 +1186,22 @@ bool loadBatchReportFromFile( const QString &path, BatchAssessmentReport &report
             error = QStringLiteral( "%1 has a non-object entry in rows[]" ).arg( path );
             return false;
         }
-        report.rows.push_back( BatchRowResult::fromJson( rv.toObject() ) );
+        const QJsonObject rowObject = rv.toObject();
+        const auto wrongType = [ & ]( const QString &key, const char *expected ) {
+            error = QStringLiteral( "%1 rows[] entry has wrong type for '%2' (expected %3)" )
+                      .arg( path, key, QLatin1String( expected ) );
+            return false;
+        };
+        if ( rowObject.contains( QStringLiteral( "score" ) )
+             && !rowObject.value( QStringLiteral( "score" ) ).isDouble() )
+            return wrongType( QStringLiteral( "score" ), "number" );
+        if ( rowObject.contains( QStringLiteral( "missing_evidence" ) )
+             && !rowObject.value( QStringLiteral( "missing_evidence" ) ).isBool() )
+            return wrongType( QStringLiteral( "missing_evidence" ), "boolean" );
+        if ( rowObject.contains( QStringLiteral( "status" ) )
+             && !rowObject.value( QStringLiteral( "status" ) ).isString() )
+            return wrongType( QStringLiteral( "status" ), "string" );
+        report.rows.push_back( BatchRowResult::fromJson( rowObject ) );
     }
 
     // A present-but-unusable total (string, fractional, negative, out of
