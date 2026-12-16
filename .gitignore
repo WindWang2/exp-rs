@@ -944,3 +944,7 @@ r6_dev.cmd
 !.planning/pi-sdk-1-10-and-fixture-sync/
 .planning/pi-sdk-1-10-and-fixture-sync/*
 !.planning/pi-sdk-1-10-and-fixture-sync/*.md
+# Outputs-management phase-3 track (GOAL 05 三期) planning notes (markdown only).
+!.planning/outputs-management-phase3-202612/
+.planning/outputs-management-phase3-202612/*
+!.planning/outputs-management-phase3-202612/*.md
