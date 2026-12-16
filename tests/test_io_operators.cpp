@@ -14,6 +14,7 @@
 #include "geospatial/io/stage_ledger.h"
 #include "geospatial/io/vector_interchange.h"
 #include "geospatial/util/atomic_fs.h"
+#include "support/http_range_server.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
@@ -77,6 +78,12 @@ std::string makeTinyRaster( const std::string &dir, const std::string &name )
   REQUIRE( GDALRasterIO( band, GF_Write, 0, 0, 8, 8, pixels, 8, 8, GDT_Byte, 0, 0 ) == CE_None );
   GDALClose( dataset );
   return path;
+}
+
+std::vector<unsigned char> fileBytes( const std::string &path )
+{
+  std::ifstream in( path, std::ios::binary );
+  return { std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() };
 }
 
 std::string makeTinyGeoJson( const std::string &dir, const std::string &name )
@@ -194,6 +201,10 @@ TEST_CASE( "io:make_cog validates and io:doctor reports findings", "[io][operato
   {
     auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:doctor" );
     REQUIRE( op );
+    const Json::Value schema = op->schema();
+    REQUIRE( schema["properties"]["includeRemoteProbe"]["type"].asString() == "boolean" );
+    CHECK( schema["properties"]["includeRemoteProbe"]["default"].asBool() == false );
+
     sicnu::operators::RSOperatorContext context;
     Json::Value params;
     params["input"] = raster;
@@ -209,6 +220,27 @@ TEST_CASE( "io:make_cog validates and io:doctor reports findings", "[io][operato
         sawRawStorage = true;
     }
     CHECK( sawRawStorage );
+  }
+
+  {
+    sicnu::geo::testsupport::HttpRangeServer server( fileBytes( raster ) );
+    server.setEtag( "\"io-doctor-remote-probe\"" );
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:doctor" );
+    REQUIRE( op );
+    sicnu::operators::RSOperatorContext context;
+    Json::Value params;
+    params["input"] = server.url();
+    params["includeRemoteProbe"] = true;
+    const Json::Value report = op->execute( params, context );
+    CHECK( report["readable"].asBool() );
+    bool sawCacheabilityOk = false;
+    for ( const Json::Value &finding : report["findings"] )
+    {
+      if ( finding["check"].asString() == "cacheability" &&
+           finding["severity"].asString() == "ok" )
+        sawCacheabilityOk = true;
+    }
+    CHECK( sawCacheabilityOk );
   }
 }
 

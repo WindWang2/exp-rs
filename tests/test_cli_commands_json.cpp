@@ -104,6 +104,29 @@ Json::Value parseEnvelope( const std::string &text )
     reader.parse( text, root, false );
     return root;
 }
+
+std::vector<unsigned char> fixtureBytes( const std::string &relativePath )
+{
+    const std::filesystem::path path = std::filesystem::path( CMAKE_SOURCE_DIR ) / relativePath;
+    std::ifstream in( path, std::ios::binary );
+    REQUIRE( in.is_open() );
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    const std::string text = bytes.str();
+    return { text.begin(), text.end() };
+}
+
+bool hasFinding( const Json::Value &report, const std::string &check, const std::string &severity )
+{
+    if ( !report["findings"].isArray() )
+        return false;
+    for ( const Json::Value &finding : report["findings"] )
+    {
+        if ( finding["check"].asString() == check && finding["severity"].asString() == severity )
+            return true;
+    }
+    return false;
+}
 } // namespace
 
 // ADR 0146: never die by timeout when the loopback transport is missing —
@@ -222,6 +245,28 @@ TEST_CASE( "data identity folds offline origins into an honest state",
     REQUIRE( envelope.get( "ok", false ).asBool() );
     CHECK( envelope["data"]["identity"].get( "state", "" ).asString() == "offline" );
     CHECK_FALSE( envelope["data"]["token_provable"].asBool() );
+}
+
+TEST_CASE( "data doctor exposes remote origin probing",
+           "[cli][json][doctor][utc8]" )
+{
+    sicnu::geo::testsupport::HttpRangeServer server(
+        fixtureBytes( "tests/fixtures/lab/terrain_slope_reference.tif" ) );
+    server.setEtag( "\"cli-doctor-probe\"" );
+
+    const auto withoutProbe = runCliLoopback( "data doctor --json " + server.url() );
+    REQUIRE( withoutProbe.exitCode == 0 );
+    const Json::Value withoutEnvelope = parseEnvelope( withoutProbe.output );
+    REQUIRE( withoutEnvelope.get( "ok", false ).asBool() );
+    CHECK_FALSE( hasFinding( withoutEnvelope["data"], "cacheability", "ok" ) );
+
+    const auto withProbe = runCliLoopback( "data doctor --json " + server.url() + " --remote-probe" );
+    INFO( "output: " + withProbe.output );
+    REQUIRE( withProbe.exitCode == 0 );
+    const Json::Value withEnvelope = parseEnvelope( withProbe.output );
+    REQUIRE( withEnvelope.get( "ok", false ).asBool() );
+    CHECK( withEnvelope["data"].get( "readable", false ).asBool() );
+    CHECK( hasFinding( withEnvelope["data"], "cacheability", "ok" ) );
 }
 
 TEST_CASE( "data cache reports byte accounting through the range cache",

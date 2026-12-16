@@ -1050,6 +1050,7 @@ Json::Value IoDoctorOperator::schema() const
   Json::Value params;
   params["input"] = makeRasterParam( "input", "Dataset path to diagnose" );
   params["includeStatistics"] = makeBooleanParam( "includeStatistics", "Compute bounded band statistics", false );
+  params["includeRemoteProbe"] = makeBooleanParam( "includeRemoteProbe", "Probe remote origin identity and cacheability", false );
   Json::Value root = makeRootSchema( "Data Doctor", description(), params, Json::Value() );
   root["required"] = makeRequired( { "input" } );
   stampDeterminismGrade( root, determinismGrade() );
@@ -1073,6 +1074,7 @@ Json::Value IoDoctorOperator::run( const Json::Value &params, RSOperatorContext 
   return guarded( [ & ] {
     sicnu::geo::InspectOptions options;
     options.includeStatistics = params::getBool( params, "includeStatistics", false );
+    options.includeRemoteProbe = params::getBool( params, "includeRemoteProbe", false );
     const sicnu::geo::DoctorReport report =
       sicnu::geo::runDoctor( sicnu::geo::io::checkSourcePath( params::requireString( params, "input" ) ).openPath(), options );
     context.reportProgressForced( 1.0, "doctor complete" );
