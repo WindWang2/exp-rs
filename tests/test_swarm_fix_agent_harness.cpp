@@ -285,6 +285,40 @@ TEST_CASE( "confirmMapOutput converges: every repair round feeds the repaired ma
     CHECK( confirmation.isMember( "quality_score" ) );
 }
 
+TEST_CASE( "confirmMapOutput warns when the map-producing step cannot be resolved",
+           "[swarm-fix][harness][x-ag-04]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString artifact = writeVerifiableRaster( dir, QStringLiteral( "map-output.tif" ) );
+    REQUIRE_FALSE( artifact.isEmpty() );
+
+    Json::Value spec = cleanMapSpec( "unresolved-step-map", /*withTitle=*/true );
+    AgentPlan plan;
+    plan.planId = "plan-unresolved-step-map";
+    plan.goal = "map confirmation provenance warning";
+    plan.mapOutput = Json::Value( Json::objectValue );
+    plan.mapOutput["layout_name"] = "unresolved-step-map";
+    plan.mapOutput["mapspec"] = spec;
+
+    auto run = std::make_shared<WorkflowRun>();
+    REQUIRE( run->setRunId( "run-unresolved-step-map" ) );
+    StepPlan step;
+    step.stepId = "actual-map-step";
+    step.operatorId = "rs:contrast_stretch";
+    step.status = "Completed";
+    step.outputLayerPath = artifact.toStdString();
+    run->setStepPlans( { step } );
+    run->forceSetState( WorkflowRunState::Completed );
+
+    const Json::Value doc = runResultDocument( run, &plan );
+    REQUIRE( doc.isMember( "map_confirmation" ) );
+    const Json::Value &confirmation = doc["map_confirmation"];
+    CHECK( confirmation["verdict"].asString() == "PASS_WITH_WARNINGS" );
+    REQUIRE( confirmation["warnings"].isArray() );
+    CHECK( confirmation["warnings"][0].asString().find( "from_step" ) != std::string::npos );
+}
+
 TEST_CASE( "artifact_read pages CJK text across 256 KiB chunk boundaries losslessly",
            "[swarm-fix][mcp][ag-h-3]" )
 {
