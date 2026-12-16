@@ -603,12 +603,12 @@ int main( int argc, char **argv )
                       QJsonDocument( baseMapSpec() ).toJson( QJsonDocument::Indented ) ),
            "carto_mapspec_reference.mapspec.json" );
     QJsonObject noLegend = baseMapSpec();
-    noLegend.remove( "legends" );
+    noLegend.insert( "legends", QJsonArray{} );
     write( writeText( outDir.filePath( "carto_mapspec_wrong_nolegend.mapspec.json" ),
                       QJsonDocument( noLegend ).toJson( QJsonDocument::Indented ) ),
            "carto_mapspec_wrong_nolegend.mapspec.json" );
-    write( writePng( outDir.filePath( "carto_export_reference.png" ), 2339, 1654 ),
-           "carto_export_reference.png (A4 landscape @200dpi)" );
+    write( writePng( outDir.filePath( "lab11_thematic_map.png" ), 2339, 1654 ),
+           "lab11_thematic_map.png (A4 landscape @200dpi)" );
     write( writePng( outDir.filePath( "carto_export_wrong_a5.png" ), 1654, 1165 ),
            "carto_export_wrong_a5.png (A5 landscape @200dpi)" );
 

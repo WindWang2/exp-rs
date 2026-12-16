@@ -3,17 +3,9 @@
   "lab_id": "grading_corpus",
   "pack_version": "1.0.0",
   "license": "generated-in-repo (synthetic teaching data, no third-party rights)",
-  "declared_offline_bytes": 1546587,
+  "declared_offline_bytes": 1546611,
   "notes": "classic fixtures regenerate via tests/fixtures/lab/generate_fixtures.py; labspec fixtures via lab_grading_fixture_gen",
   "inputs": [
-    {
-      "path": "tests/fixtures/lab/carto_export_reference.png",
-      "role": "fixture",
-      "provenance": "committed-fixture",
-      "sha256": "137758e5cf6139c48896e873573eea9c0398255e59eae68a344df5337335402e",
-      "bytes": 51520,
-      "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
-    },
     {
       "path": "tests/fixtures/lab/carto_export_wrong_a5.png",
       "role": "fixture",
@@ -34,8 +26,8 @@
       "path": "tests/fixtures/lab/carto_mapspec_wrong_nolegend.mapspec.json",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "f92b9e411bf1c52798ec596e5fee314c3b727074ec33741107caec60c636844d",
-      "bytes": 1823,
+      "sha256": "0e3ea4c3a331db505977062ad45a54de07df805460acaa5f42f35d666b2f2531",
+      "bytes": 1847,
       "sensor_truth": "MapSpec v5 document fixture (corpus input)"
     },
     {
@@ -108,6 +100,14 @@
       "provenance": "committed-fixture",
       "sha256": "77f9fc0b106d9c62dde1319bca483d83ce107c778f6fab36f5fa49d32cde6cb2",
       "bytes": 65950,
+      "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
+    },
+    {
+      "path": "tests/fixtures/lab/lab11_thematic_map.png",
+      "role": "fixture",
+      "provenance": "committed-fixture",
+      "sha256": "137758e5cf6139c48896e873573eea9c0398255e59eae68a344df5337335402e",
+      "bytes": 51520,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {

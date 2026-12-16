@@ -193,7 +193,7 @@ TEST_CASE( "dataset capabilities answer per dataset, not per format",
   SECTION( "profile streaming declarations bound dataset-shaped raster capabilities" )
   {
     const ResolvedCapabilities caps = resolveDatasetCapabilities(
-      CMAKE_SOURCE_DIR "/tests/fixtures/lab/carto_export_reference.png" );
+      CMAKE_SOURCE_DIR "/tests/fixtures/lab/lab11_thematic_map.png" );
     CHECK( caps.profileId == "PNG-JPEG" );
     CHECK( hasCapability( caps.caps, DataCapability::Read ) );
     CHECK( !hasCapability( caps.caps, DataCapability::Streaming ) );
