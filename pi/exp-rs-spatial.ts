@@ -448,7 +448,15 @@ export default async function (pi: ExtensionAPI) {
     onGeneration: (info) => {
       if (info.generation <= 1 || registeredToolNames.size === 0) return;
       runComparison(info.generation);
+      // GOAL 05 三期 WP A: subscriptions are per-server-process state — a
+      // respawned generation knows nothing about them. Re-issue every uri
+      // this session still wants (best-effort; exprs_status shows the set).
+      void resubscribeAfterRespawn();
     },
+    // WP A: inbound notifications/resources/* frames arrive here (bounded
+    // queue ≤ 256, drop-oldest + counters in the bridge). Defined below in
+    // the subscription section; the TDZ-free arrow resolves it lazily.
+    onNotification: (notification) => handleServerNotification(notification),
   });
 
   /** Post-respawn schema comparison for `generation` (R29-T03 detection +
@@ -1093,6 +1101,18 @@ export default async function (pi: ExtensionAPI) {
           (nameCollisions.length
             ? ` (${nameCollisions.length} name collision(s) rejected, see details)`
             : "");
+        // GOAL 05 三期 WP A: push delivery status — mode (push vs the
+        // fallback poll), the live subscription set, and the bridge's
+        // forwarding counters (backpressure/storm observability).
+        const pushMode = bridge.pushCapable ? "push" : "fallback-polling";
+        const outputsPush =
+          `outputs push: ${pushMode}` +
+          ` (subscriptions: ${activeSubscriptionUris.size}` +
+          `, notifications received: ${bridge.receivedNotifications}` +
+          `, dropped: ${bridge.droppedNotifications}` +
+          `, handler failures: ${bridge.handlerFailures}` +
+          `, unknown kinds: ${pushStats.unknownKinds}` +
+          `, unknown methods: ${pushStats.unknownMethods})`;
         const unmet: string[] = [];
         const nextActions: string[] = [];
         if (!bin) {
@@ -1133,6 +1153,7 @@ export default async function (pi: ExtensionAPI) {
           `pending namespace [${pendingNamespace.name}]: ${pendingNamespace.state}` +
           (pendingNamespace.error ? ` (${pendingNamespace.error})` : "");
         const lines = [live, identity + drift, capabilities, pendingLine];
+        lines.push(outputsPush);
         if (unmet.length) lines.push(`unmet dependencies: ${unmet.join("; ")}`);
         if (nextActions.length) lines.push(`next actions: ${nextActions.join("; ")}`);
         if (bridgeNote.text) lines.push(bridgeNote.text);
@@ -1162,43 +1183,89 @@ export default async function (pi: ExtensionAPI) {
             },
             unmetDependencies: unmet,
             nextActions,
+            outputsPush: {
+              mode: pushMode,
+              subscriptions: [...activeSubscriptionUris],
+              receivedNotifications: bridge.receivedNotifications,
+              droppedNotifications: bridge.droppedNotifications,
+              handlerFailures: bridge.handlerFailures,
+              unknownKinds: pushStats.unknownKinds,
+              unknownMethods: pushStats.unknownMethods,
+            },
           },
         };
       },
     });
   };
 
-  // ── Outputs management phase-2 (WP E): resources/subscribe bridging ─────
-  // exprs_subscribe_outputs / exprs_unsubscribe_outputs ride the protocol
-  // methods (same shell-owned rule as the resources/list|read pair). The
-  // server keeps real per-session subscriptions and pushes
-  // notifications/resources/* — but THIS bridge (mcp_bridge.ts, owned by
-  // track 03 / open PRs #2262/#2263) drops inbound server notifications
-  // (`msg.id === undefined` → return), so delivery degrades to a bounded
-  // diff poll: while ≥ 1 subscription exists the shell re-lists
-  // resources/list every SUBSCRIPTION_POLL_INTERVAL_MS and converts the
-  // snapshot delta (diffOutputResourceLists, contract-tested) into Pi
-  // session messages (customType "exp-rs.outputs.updated",
-  // deliverAs "followUp"). Real-time push lands when mcp_bridge.ts forwards
-  // inbound notifications/resources/* (docs/agent/mcp-resources.md).
+  // ── Outputs management phase-2 (WP E) / 三期 (WP A): resources/subscribe
+  // bridging. exprs_subscribe_outputs / exprs_unsubscribe_outputs ride the
+  // protocol methods (same shell-owned rule as exprs_status). The server
+  // keeps real per-session subscriptions and pushes
+  // notifications/resources/*; the bridge (mcp_bridge.ts) now FORWARDS
+  // those inbound frames through onNotification (bounded queue ≤ 256,
+  // drop-oldest + counters). Delivery has two modes, chosen per
+  // generation:
+  //   • push — the CURRENT generation advertised resources.subscribe:
+  //     `updated` frames become session messages directly (payload already
+  //     carries {uri, kind, executionId, assetId}); `list_changed` triggers
+  //     ONE re-list + diff; no poll timer.
+  //   • fallback-polling — an old server without the capability keeps the
+  //     phase-2 bounded diff poll (resources/list every 2 s while ≥ 1
+  //     subscription exists); exprs_status reports push: fallback-polling.
+  // Both paths share the delta → Pi session message emission
+  // (customType "exp-rs.outputs.updated", deliverAs "followUp") and the
+  // contract-tested diffOutputResourceLists.
   const SUBSCRIPTION_POLL_INTERVAL_MS = 2000;
   const SUBSCRIPTION_MAX = 64; // server-side per-session cap (GOAL default 2)
+  const NOTIFICATION_KINDS = ["created", "updated", "discarded", "archived"];
   let subscriptionPollTimer: ReturnType<typeof setInterval> | null = null;
   let subscriptionSnapshot: OutputResourceDescriptorLite[] = [];
+  let subscriptionSnapshotSeeded = false;
+  /** URIs this session successfully subscribed (push mode re-issues them
+   * after a respawn — subscriptions are per-server-process state). */
+  const activeSubscriptionUris = new Set<string>();
+  /** GOAL default 2 accounting: unknown notification kinds/methods are
+   * ignored + counted, never fatal. */
+  const pushStats = { unknownKinds: 0, unknownMethods: 0 };
 
-  const stopSubscriptionWatcher = (): void => {
+  /** Stops the fallback poll TIMER only (push mode uses this — the seeded
+   * snapshot must survive so list_changed diffs stay truthful). */
+  const stopSubscriptionPollTimer = (): void => {
     if (subscriptionPollTimer !== null) {
       clearInterval(subscriptionPollTimer);
       subscriptionPollTimer = null;
     }
-    subscriptionSnapshot = [];
   };
 
-  const pollSubscriptionsOnce = async (): Promise<void> => {
+  /** Full watcher teardown: timer + snapshot (session shutdown, last
+   * unsubscribe, or a failed poll tick). The next subscribe re-seeds. */
+  const stopSubscriptionWatcher = (): void => {
+    stopSubscriptionPollTimer();
+    subscriptionSnapshot = [];
+    subscriptionSnapshotSeeded = false;
+  };
+
+  const emitOutputDeltaMessage = (delta: OutputResourceDelta): void => {
+    pi.sendMessage(
+      {
+        customType: "exp-rs.outputs.updated",
+        content: `exp-rs output ${delta.kind}: ${delta.uri}`,
+        display: `exp-rs output ${delta.kind}: ${delta.uri}`,
+        details: delta,
+      } as any,
+      { deliverAs: "followUp" },
+    );
+  };
+
+  /** One list fetch + diff against the snapshot + session messages. Shared
+   * by the fallback poll tick and the push-mode list_changed handler. */
+  const refreshSubscriptionSnapshotOnce = async (): Promise<void> => {
     // Health gate: only poll a bridge whose CURRENT generation completed a
     // handshake. A poll failure (server down / spawn budget exhausted)
-    // stops the watcher — it re-arms on the next subscribe call — so the
-    // poller never becomes a respawn loop.
+    // stops the FALLBACK watcher — it re-arms on the next subscribe call —
+    // so the poller never becomes a respawn loop. Push mode has no timer:
+    // the fetch failure is swallowed there (the next event retries).
     if (bridge.protocolVersion === null) return;
     try {
       const result = await bridge.request("resources/list", {});
@@ -1207,39 +1274,85 @@ export default async function (pi: ExtensionAPI) {
         : [];
       const deltas = diffOutputResourceLists(subscriptionSnapshot, after);
       subscriptionSnapshot = after;
+      subscriptionSnapshotSeeded = true;
       for (const delta of deltas) {
-        pi.sendMessage(
-          {
-            customType: "exp-rs.outputs.updated",
-            content: `exp-rs output ${delta.kind}: ${delta.uri}`,
-            display: `exp-rs output ${delta.kind}: ${delta.uri}`,
-            details: delta,
-          } as any,
-          { deliverAs: "followUp" },
-        );
+        emitOutputDeltaMessage(delta);
       }
     } catch {
-      stopSubscriptionWatcher();
+      if (!bridge.pushCapable) stopSubscriptionWatcher();
     }
   };
 
-  const ensureSubscriptionWatcher = (): void => {
+  /** Seeds the snapshot so the first delta only reports TRUE changes (not
+   * the entire existing catalog as created) — the phase-2 semantics. */
+  const seedSubscriptionSnapshot = async (): Promise<void> => {
+    if (bridge.protocolVersion === null) return;
+    try {
+      const result = await bridge.request("resources/list", {});
+      subscriptionSnapshot = Array.isArray(result?.resources) ? result.resources : [];
+      subscriptionSnapshotSeeded = true;
+    } catch {
+      subscriptionSnapshot = [];
+    }
+  };
+
+  /** Arms the fallback poll. The baseline seed is AWAITED by the subscribe
+   * tool so the first tick diffs against a deterministic snapshot (a
+   * fire-and-forget seed raced list writes in the r43 fallback test — the
+   * tool's contract is: baseline fixed before execute returns). */
+  const ensureSubscriptionWatcher = async (): Promise<void> => {
     if (subscriptionPollTimer !== null) return;
-    // Seed the snapshot so the first tick only reports TRUE deltas (not the
-    // entire existing catalog as created).
-    void (async () => {
-      try {
-        if (bridge.protocolVersion !== null) {
-          const result = await bridge.request("resources/list", {});
-          subscriptionSnapshot = Array.isArray(result?.resources) ? result.resources : [];
-        }
-      } catch {
-        subscriptionSnapshot = [];
+    await seedSubscriptionSnapshot();
+    subscriptionPollTimer = setInterval(() => {
+      void refreshSubscriptionSnapshotOnce();
+    }, SUBSCRIPTION_POLL_INTERVAL_MS);
+  };
+
+  /** WP A: the bridge's inbound-notification consumer. `updated` frames
+   * convert directly (the payload IS the delta); `list_changed` triggers
+   * one re-list + diff. Unknown kinds/methods: ignore + count (GOAL
+   * default 2). */
+  const handleServerNotification = (notification: {
+    method: string;
+    params: any;
+  }): void => {
+    if (notification.method === "notifications/resources/updated") {
+      const p = notification.params ?? {};
+      const kind = typeof p.kind === "string" ? p.kind : "";
+      if (!NOTIFICATION_KINDS.includes(kind)) {
+        pushStats.unknownKinds++;
+        return;
       }
-      subscriptionPollTimer = setInterval(() => {
-        void pollSubscriptionsOnce();
-      }, SUBSCRIPTION_POLL_INTERVAL_MS);
-    })();
+      emitOutputDeltaMessage({
+        uri: String(p.uri ?? ""),
+        kind: kind as OutputResourceDelta["kind"],
+        executionId: String(p.executionId ?? ""),
+        assetId: String(p.assetId ?? ""),
+      });
+      return;
+    }
+    if (notification.method === "notifications/resources/list_changed") {
+      void refreshSubscriptionSnapshotOnce();
+      return;
+    }
+    pushStats.unknownMethods++;
+  };
+
+  /** WP A: subscriptions died with the previous server generation —
+   * re-issue every uri this session still wants on the new one, and
+   * re-arm the fallback poller when the new generation lacks push. */
+  const resubscribeAfterRespawn = async (): Promise<void> => {
+    if (activeSubscriptionUris.size === 0) return;
+    for (const uri of [...activeSubscriptionUris]) {
+      try {
+        await bridge.request("resources/subscribe", { uri });
+      } catch {
+        // The new generation may still be starting or crash-looping;
+        // exprs_status keeps showing the wanted set and the next explicit
+        // subscribe re-arms the delivery path.
+      }
+    }
+    if (!bridge.pushCapable) void ensureSubscriptionWatcher();
   };
 
   /** GOAL 05 二期 WP E: subscribe one output resource target. Accepts
@@ -1266,11 +1379,23 @@ export default async function (pi: ExtensionAPI) {
       async execute(_toolCallId, params, signal) {
         const uri = String(params.uri ?? "");
         await requestOrAbort(bridge, "resources/subscribe", { uri }, signal);
-        ensureSubscriptionWatcher();
+        activeSubscriptionUris.add(uri);
+        if (bridge.pushCapable) {
+          // Push mode (GOAL 三期 WP A): the server pushes
+          // notifications/resources/*; no poll timer while it does. Seed
+          // the baseline once so the first list_changed diff reports TRUE
+          // deltas; a stale fallback timer (mode flap across generations)
+          // is stopped WITHOUT clearing the seed.
+          if (!subscriptionSnapshotSeeded) await seedSubscriptionSnapshot();
+          stopSubscriptionPollTimer();
+        } else {
+          await ensureSubscriptionWatcher();
+        }
         const body = {
           subscribed: uri,
-          delivery:
-            "resources/list diff poll every 2s while subscribed (bridge drops server notifications; see docs/agent/mcp-resources.md)",
+          delivery: bridge.pushCapable
+            ? "server push via notifications/resources/* (bridge forwards inbound frames)"
+            : "resources/list diff poll every 2s while subscribed (server lacks resources.subscribe; push: fallback-polling)",
           note: "events arrive as exp-rs.outputs.updated session messages",
         };
         const text = JSON.stringify(body);
@@ -1298,6 +1423,10 @@ export default async function (pi: ExtensionAPI) {
       async execute(_toolCallId, params, signal) {
         const uri = String(params.uri ?? "");
         await requestOrAbort(bridge, "resources/unsubscribe", { uri }, signal);
+        activeSubscriptionUris.delete(uri);
+        // Fallback mode: the poll only runs while ≥ 1 subscription exists.
+        // Push mode has no timer — the call is a no-op there.
+        if (activeSubscriptionUris.size === 0) stopSubscriptionWatcher();
         const body = { unsubscribed: uri };
         return {
           content: [{ type: "text" as const, text: JSON.stringify(body) }],

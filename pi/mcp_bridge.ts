@@ -17,6 +17,20 @@ export const STARTUP_TIMEOUT_MS = 30 * 1000;
  * Byte-based like the outbound guard: JS string .length counts UTF-16 code
  * units and under-reports a CJK flood by up to 3x. */
 export const MAX_LINE_BUFFER_BYTES = 32 * 1024 * 1024;
+/** Inbound notification backpressure cap (outputs-management phase-3, GOAL
+ * default 4): at most 256 notifications wait for the handler between read
+ * ticks. Overflow drops the OLDEST queued frame and counts it — a storm
+ * must never wedge the stdout read loop, and the drop is observable
+ * (droppedNotifications) instead of silent. */
+export const NOTIFICATION_QUEUE_CAP = 256;
+
+/** One inbound server notification, forwarded verbatim (outputs-management
+ * phase-3 WP A: notifications/resources/* reach the shell through this
+ * seam instead of being dropped at the framing layer). */
+export interface BridgeNotification {
+  method: string;
+  params: any;
+}
 /** The server's stdin line cap (McpServer kMaxMcpLine, 4 MiB). A request
  * payload larger than this is answered by a -32700 id:null error — which the
  * server cannot attribute to any single request, so the bridge-side handling
@@ -259,6 +273,22 @@ export class McpBridge {
   private generationsValue = 0;
   /** Fired after every completed handshake (including the first). */
   private onGeneration?: (info: GenerationInfo) => void;
+  /** Fired for every forwarded inbound notification (WP A). Fixed at
+   * construction so there is never a window where frames drop silently. */
+  private onNotification?: (notification: BridgeNotification) => void;
+  /** Backpressure queue for inbound notifications (GOAL default 4):
+   * FIFO between the read loop and the async drain, capped at
+   * NOTIFICATION_QUEUE_CAP with drop-oldest accounting. Cleared on every
+   * generation change — a respawned child must never replay stale frames. */
+  private notificationQueue: BridgeNotification[] = [];
+  private notificationDrainScheduled = false;
+  private receivedNotificationsValue = 0;
+  private droppedNotificationsValue = 0;
+  private handlerFailuresValue = 0;
+  /** The CURRENT generation's server capabilities from the initialize
+   * result (null before the first handshake). `resources.subscribe` drives
+   * the shell's push vs fallback-polling choice (WP A). */
+  private serverCapabilitiesValue: any = null;
 
   readonly bin: string;
   readonly extraArgs: string[];
@@ -272,6 +302,7 @@ export class McpBridge {
       startupTimeoutMs?: number;
       requestTimeoutMs?: number;
       onGeneration?: (info: GenerationInfo) => void;
+      onNotification?: (notification: BridgeNotification) => void;
     } = {},
   ) {
     this.bin = bin;
@@ -279,6 +310,7 @@ export class McpBridge {
     this.startupTimeoutMs = options.startupTimeoutMs ?? STARTUP_TIMEOUT_MS;
     this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
     this.onGeneration = options.onGeneration;
+    this.onNotification = options.onNotification;
     installExitHook();
     activeBridges.add(this);
   }
@@ -304,6 +336,38 @@ export class McpBridge {
    * (R25-C drift observability). */
   get generations(): number {
     return this.generationsValue;
+  }
+
+  /** The CURRENT generation's capabilities object from the initialize
+   * result; null before the first completed handshake (WP A). */
+  get serverCapabilities(): any {
+    return this.serverCapabilitiesValue;
+  }
+
+  /** True when the CURRENT generation advertised the MCP resources
+   * subscribe capability (`resources.subscribe === true`) — the push vs
+   * fallback-polling selector for the shell's subscription tools (WP A). */
+  get pushCapable(): boolean {
+    return this.serverCapabilitiesValue?.resources?.subscribe === true;
+  }
+
+  /** Lifetime count of inbound notification frames received (all methods,
+   * including ones the shell ignores — WP A diagnostics). */
+  get receivedNotifications(): number {
+    return this.receivedNotificationsValue;
+  }
+
+  /** Lifetime count of notifications dropped by the backpressure cap
+   * (oldest-first). > 0 means the handler could not keep up with a burst;
+   * exprs_status surfaces it (WP A storm contract). */
+  get droppedNotifications(): number {
+    return this.droppedNotificationsValue;
+  }
+
+  /** Lifetime count of handler exceptions — a throwing consumer is
+   * contained per frame and counted, never crashes the read loop (WP A). */
+  get handlerFailures(): number {
+    return this.handlerFailuresValue;
   }
 
   /** Idempotent lifecycle entry: a healthy child short-circuits, concurrent
@@ -363,6 +427,10 @@ export class McpBridge {
     // that is no longer current.
     this.buffer = "";
     this.bufferBytes = 0;
+    // Same replay reason: queued notifications of a dead generation must
+    // not drain into the new one (WP A) — subscriptions are per-server-
+    // process state and the new generation knows nothing about them.
+    this.notificationQueue = [];
     // Same replay reason as buffer: a new generation must not report the
     // PREVIOUS child's crash output in its own exit error.
     this.stderrTail = "";
@@ -459,6 +527,9 @@ export class McpBridge {
       // respawn onto a rebuilt/older binary) is observable — the response
       // used to be discarded, making every respawn indistinguishable.
       this.protocolVersionValue = initResult?.protocolVersion ?? null;
+      // WP A: the capabilities object rides the same result — without it
+      // the shell cannot tell a push-capable server from a legacy one.
+      this.serverCapabilitiesValue = initResult?.capabilities ?? null;
       const previousServerInfo = this.serverInfoValue;
       this.serverInfoValue = initResult?.serverInfo ?? null;
       this.generationsValue++;
@@ -616,6 +687,52 @@ export class McpBridge {
     }
   }
 
+  /** WP A: routes one inbound notification frame into the backpressure
+   * queue and arms the async drain. The cap is NOTIFICATION_QUEUE_CAP with
+   * drop-oldest accounting (GOAL default 4) — a notification storm must
+   * never wedge the read loop, and the drop must be observable. */
+  private onNotificationFrame(msg: any): void {
+    this.receivedNotificationsValue++;
+    if (typeof this.onNotification !== "function") {
+      // No consumer registered: nothing to drain, nothing to cap.
+      return;
+    }
+    this.notificationQueue.push({
+      method: typeof msg.method === "string" ? msg.method : String(msg.method ?? ""),
+      params: msg.params ?? {},
+    });
+    if (this.notificationQueue.length > NOTIFICATION_QUEUE_CAP) {
+      this.notificationQueue.shift();
+      this.droppedNotificationsValue++;
+    }
+    this.scheduleNotificationDrain();
+  }
+
+  /** Drains the queue FIFO into the handler, one setImmediate per batch so
+   * the read loop is never blocked by a slow consumer. A throwing handler
+   * is contained per frame and counted (handlerFailures) — it must not
+   * kill the drain loop or the child. */
+  private scheduleNotificationDrain(): void {
+    if (this.notificationDrainScheduled) return;
+    this.notificationDrainScheduled = true;
+    setImmediate(() => {
+      this.notificationDrainScheduled = false;
+      const handler = this.onNotification;
+      while (this.notificationQueue.length > 0) {
+        const notification = this.notificationQueue.shift()!;
+        try {
+          handler?.(notification);
+        } catch (err) {
+          this.handlerFailuresValue++;
+          console.error(
+            "[exp-rs-spatial] notification handler failed:",
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }
+    });
+  }
+
   private onLine(line: string): void {
     let msg: any;
     try {
@@ -636,7 +753,14 @@ export class McpBridge {
       this.pending.clear();
       return;
     }
-    if (msg.id === undefined || msg.id === null) return; // notification
+    if (msg.id === undefined || msg.id === null) {
+      // WP A: inbound notifications are FORWARDED, not dropped (the phase-2
+      // poll degraded delivery to 2 s because this line used to `return`).
+      // Unknown methods still count as received — the SHELL decides which
+      // kinds it understands (unknown kind → ignore + counter there).
+      this.onNotificationFrame(msg);
+      return;
+    }
     const pending = this.pending.get(msg.id);
     if (!pending) return;
     this.pending.delete(msg.id);
@@ -657,6 +781,7 @@ export class McpBridge {
     if (this.stopped) {
       return Promise.reject(bridgeFailure("exp-rs MCP bridge was stopped", BRIDGE_ERRORS.BRIDGE_STOPPED, false));
     }
+
     // A pre-aborted call has no server-side work to cancel: do not spawn a
     // generation, reserve an rpc id, or write notifications/cancelled for a
     // request that was never dispatched.
