@@ -47,6 +47,25 @@ def template_registrations(text: str) -> dict[str, str]:
         for lane in m.group(1).split():
             out[f"test_verifier_{lane}_14.cpp"] = (
                 "registered via SICNU_VERIFIER_LANES foreach (tests/CMakeLists.txt)")
+
+    # tests/CMakeLists.txt: foreach(_sicnu_w6b_index RANGE <lo> <hi>) builds
+    # test_buildci_swarm_w6b_XX and alt-prefix *_swarm_w6b_XX lanes via
+    # sicnu_add_source_contract_test. Parse the range and prefixes from the
+    # live text so removing or narrowing the loop exposes orphans immediately.
+    m_range = re.search(
+        r"foreach\(\s*_sicnu_w6b_index\s+RANGE\s+(\d+)\s+(\d+)\s*\)", text)
+    if m_range and 'test_buildci_swarm_w6b_${_sicnu_w6b_suffix}' in text:
+        lo, hi = int(m_range.group(1)), int(m_range.group(2))
+        prefixes = ["test_buildci"]
+        m_alt = re.search(
+            r"foreach\(\s*_sicnu_w6b_prefix\s+IN\s+ITEMS\s+([^)]*?)\)", text, re.S)
+        if m_alt and '${_sicnu_w6b_prefix}_swarm_w6b_${_sicnu_w6b_suffix}' in text:
+            prefixes.extend(m_alt.group(1).split())
+        for idx in range(lo, hi + 1):
+            suffix = f"{idx:02d}"
+            for prefix in prefixes:
+                out[f"{prefix}_swarm_w6b_{suffix}.cpp"] = (
+                    "registered via _sicnu_w6b_index foreach (tests/CMakeLists.txt)")
     return out
 
 
