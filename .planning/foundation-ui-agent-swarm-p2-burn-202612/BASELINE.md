@@ -50,9 +50,11 @@ a2b953ec2a fix(verification): explain dB domain consequences
 
 ## 4. sleep_assert baseline (`scripts/test_hygiene/scan_sleep_assert.py`)
 
-- `--root .` raw `sleep_assert_sites` = **123**, of which `refs/` (gitignored vendored QGIS/boost reference trees, read-only for every track) = **38**. The scanner's declared domain is the test suite ("A *sleep site* is … in tests/", docstring; #1751). The comparable series metric is the tests/ pool.
-- `--root tests` `sleep_assert_sites` = **85** across 38 files. Top offenders: test_r14_D_vector_edit_honesty.cpp 12, test_execution_governor_11.cpp 6, test_maptool_layer_guard.cpp 6, test_canvas_teardown_r4.cpp 5, test_dual_viewport_teardown_r4.cpp 5, test_timeline_scrubber_teardown_r4.cpp 4.
-- Previous track exit: 65 (gate ≤68, per `.planning/foundation-ci-green-and-new-code-review-202612/PR_BODY.md` gate line "sleep_assert_sites=65 ≤ 68"). Drift back to 85 = new test files added by the swarm-fix waves. Target: positive pairs ≤ 37 (negative oracles & deadline loops excluded per gate #3 wording; per-site classification recorded in EVIDENCE.md).
+- **Correction (recorded 2026-12-16):** an initial scan was accidentally run in the main clone (local `master` = `9b8018da1c`, ~40 commits behind the track base) and reported 85 pairs over tests/ — wrong tree. The authoritative worktree scans:
+  - `scan_sleep_assert.py --root tests` → **59 sleep_assert_sites** across 27 files.
+  - `scan_sleep_assert.py --root .` (the gate command) → **59** — the worktree's `refs/` carries 0 sites, so the gate's raw number equals the tests/ pool exactly.
+- Top offenders (worktree base): test_r14_D_vector_edit_honesty.cpp 8, test_execution_governor_11.cpp 6 (all negative oracles: `sleep(50ms); REQUIRE_FALSE(...)`), test_maptool_layer_guard.cpp 6 (survival oracles after layer death), test_canvas_teardown_r4.cpp 5, test_dual_viewport_teardown_r4.cpp 4 (both negative oracles with explicit "the window IS the oracle" comments).
+- Previous track exit: 65 (gate ≤68). Series: 128 → 65 → 59 (drift self-corrected by upstream commits). Target: positive pairs ≤ 37 per gate #3 (negative oracles & deadline loops excluded; per-site classification recorded in EVIDENCE.md); genuine positive pairs get `sicnu_test::waitUntil` replacements regardless of the count arithmetic.
 
 ## 5. ACP residue (string→path conversions)
 

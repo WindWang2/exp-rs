@@ -25,13 +25,14 @@ Resource logging: single-threaded cmake/ctest commands below run with the preset
 
 ## Configure (exit code once, per Operating envelope)
 
-- Configure command: `cmake --preset linux-dev` in the worktree — recorded below after first configure run.
+- Configure command: `cmake --preset linux-dev` in the worktree → **CONFIGURE_EXIT=0** (log `/tmp/goalloop-p0/configure.log`, captured 2026-12-16). Preset pins Ninja; parallelism via `CMAKE_BUILD_PARALLEL_LEVEL=2` semantics (no explicit -j passed; AGENTS.md discipline).
+- Resource spot-check during first build (23:51 local): `uptime` → load 7.75 (1/5/15min) on a multi-core host; `ps` shows ninja + cc1plus at expected 2-job parallelism. Below the 1.5×cores trigger; `-j2` kept.
 
 ## Round ledger
 
 | Round | Items | Commands | Exit | Status |
 |---|---|---|---|---|
-| R1 | #2319 adoption widening | — | — | pending |
+| R1 | #2319 adoption widening: status_lattice.cpp + session_seams.cpp + plan_tools.cpp + lab_grader_kernels.cpp empty-spec refusal; new tests/test_verification_wave4_lattice.cpp (12 cases; empty-spec refusal cases RED-first) | build target `test_verification_wave4_lattice` (RED baseline) | in progress | pending |
 
 ## git status --porcelain snapshots
 
