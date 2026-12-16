@@ -198,12 +198,23 @@ inline Json::Value decodeStringArguments( const Json::Value &arguments )
     if ( arguments.isString() )
     {
         Json::CharReaderBuilder builder;
+        builder["collectComments"] = false;
+        builder["stackLimit"] = 64;
         std::string errors;
         Json::Value decoded;
         const std::string text = arguments.asString();
         std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-        if ( reader->parse( text.data(), text.data() + text.size(), &decoded, &errors ) )
-            return decoded;
+        try
+        {
+            if ( reader->parse( text.data(), text.data() + text.size(), &decoded, &errors ) )
+                return decoded;
+        }
+        catch ( const std::exception & )
+        {
+            // jsoncpp reports an exceeded stack limit by throwing. Model-controlled
+            // argument text must degrade to the unexpanded string form, never
+            // escape the gate as an exception.
+        }
     }
     return arguments;
 }
