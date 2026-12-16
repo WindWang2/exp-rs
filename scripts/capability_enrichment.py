@@ -1757,6 +1757,7 @@ RASTER_SPATIAL = {
     ["欧氏距离","缓冲区"],
     ["GIS 原理"],
     "生成距最近河流距离图，按像元尺寸把 500m 折算为像素阈值后划定缓冲带。",
+    [("INVALID_PARAMETER","输入掩膜含非 0/1 有限值，或 band/connectivity 参数非法","先用 rs:threshold_raster 或 rs:recode 归一化为严格 0/1 掩膜，并确认 band/connectivity 参数")],
     prereqs=["输出距离以像素为单位；需要地面距离时必须按输入像元尺寸换算。"],
 ),
 "rs:rasterize": E(

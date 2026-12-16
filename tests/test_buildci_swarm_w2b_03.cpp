@@ -89,7 +89,9 @@ TEST_CASE( "capability contracts match their implementations", "[buildci][w2b_03
 TEST_CASE( "capability descriptions match the operators", "[buildci][w2b_03][capability]" )
 {
   const QJsonObject proximity = loadCapability( QStringLiteral( "rs-proximity" ) );
-  CHECK( proximity.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "failure_modes" ) ).toArray().isEmpty() );
+  const QJsonArray proximityFailures = proximity.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "failure_modes" ) ).toArray();
+  REQUIRE( !proximityFailures.isEmpty() );
+  CHECK( proximityFailures.at( 0 ).toObject().value( QStringLiteral( "when" ) ).toString().contains( QStringLiteral( "0/1" ) ) );
   CHECK( proximity.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "summary" ) ).toString().contains( QStringLiteral( "像素" ) ) );
 
   const QJsonObject resample = loadCapability( QStringLiteral( "rs-resample" ) );
