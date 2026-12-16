@@ -34,8 +34,14 @@ import { activeBridges } from "../mcp_bridge.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const pick = (...candidates) => candidates.find((c) => existsSync(c)) || "";
-const surfaceHost = process.env.EXP_RS_MCP_BIN && existsSync(process.env.EXP_RS_MCP_BIN)
-  ? process.env.EXP_RS_MCP_BIN
+const envBin = process.env.EXP_RS_MCP_BIN ?? "";
+const envBinExists = envBin && existsSync(envBin);
+if (envBin && !envBinExists)
+  console.log(`EXP_RS_MCP_BIN does not exist: ${envBin}`);
+// An explicit but stale override must skip honestly rather than silently
+// falling back to a different host generation.
+const surfaceHost = envBin
+  ? (envBinExists ? envBin : "")
   : pick(join(repoRoot, ".build", "linux-dev", "tests", "surface_mcp_host"), join(repoRoot, "build-dev", "tests", "surface_mcp_host"), join(repoRoot, "build", "tests", "surface_mcp_host"));
 const productionBin = pick(
   join(repoRoot, ".build", "linux-dev", "sicnu_geo_rs"),

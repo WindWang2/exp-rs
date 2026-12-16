@@ -11,7 +11,7 @@
  * request lazy-respawns onto a fresh process and SUCCEEDS (before the fix
  * the bridge zombied and every later call timed out).
  *
- * Run: node --test pi/test/
+ * Run: node --test pi/test/*.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -8,7 +8,7 @@
  * (2) exactly one notifications/cancelled for the timed-out rpc id, and
  * (3) the bridge stays healthy after the timeout (next ping answers).
  *
- * Run: node --test pi/test/
+ * Run: node --test pi/test/*.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
