@@ -180,6 +180,7 @@ QJsonObject passportObject( const std::string &assetId )
     passport["geometry"] = geometry;
     Json::Value validity( Json::objectValue );
     validity["no_data_policy"] = "declared";
+    validity["cloud_cover_percent"] = 0.0;
     passport["validity"] = validity;
     Json::Value radiometric( Json::objectValue );
     radiometric["unit"] = "surface_reflectance";
@@ -187,6 +188,19 @@ QJsonObject passportObject( const std::string &assetId )
     Json::Value provenance( Json::objectValue );
     provenance["is_derived"] = false;
     passport["provenance"] = provenance;
+    // The passport schema carries claim provenance separately from the value
+    // tree. Since preflight projects only Known claims as declared facts, a
+    // claim-less fixture now degrades modality/radiometric evidence to typed
+    // unknowns; these two entries make this fixture a declared-facts passport.
+    Json::Value claims( Json::arrayValue );
+    for ( const char *path : { "sensor.modality", "radiometric.unit" } )
+    {
+        Json::Value claim( Json::objectValue );
+        claim["path"] = path;
+        claim["kind"] = "known";
+        claims.append( claim );
+    }
+    passport["claims"] = claims;
     const QString text = jsonToText( passport );
     return QJsonDocument::fromJson( text.toUtf8() ).object();
 }
