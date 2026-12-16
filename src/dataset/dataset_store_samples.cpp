@@ -897,21 +897,43 @@ sicnu::data::Result<void> DatasetStore::addAnnotation( const AnnotationRecord &a
     return Result::success();
 }
 
-std::optional<AnnotationRecord> DatasetStore::annotationTip( const QString &annotationId ) const
+std::optional<AnnotationRecord> DatasetStore::annotationTip( const QString &annotationId,
+                                                             QString *scanError ) const
 {
+    if ( scanError )
+        scanError->clear();
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
+    {
+        noteScanError( scanError, QStringLiteral( "store is not open" ) );
         return std::nullopt;
+    }
     QMutexLocker lock( &m_impl->mutex );
     StoreStmt stmt( m_impl->db, QStringLiteral(
         "SELECT json FROM annotations WHERE annotation_id=? ORDER BY revision DESC LIMIT 1" ) );
     if ( !stmt )
+    {
+        noteScanError( scanError, stmt.error( m_impl->db ) );
         return std::nullopt;
+    }
     stmt.bind( 1, annotationId );
     if ( !stmt.stepRow() )
+    {
+        // A scan that ended on an ERROR is not "annotation absent" (#2165).
+        if ( stmt.stepFailed() )
+            noteScanError( scanError, stmt.error( m_impl->db ) );
         return std::nullopt;
+    }
     const auto parsed = AnnotationRecord::fromJson( textToJson( stmt.text( 0 ) ) );
-    return parsed ? std::optional<AnnotationRecord>( parsed.value() ) : std::nullopt;
+    if ( !parsed )
+    {
+        noteScanError( scanError,
+                       parsed.diagnostics().isEmpty()
+                           ? QStringLiteral( "corrupt annotation row" )
+                           : parsed.diagnostics().first().message );
+        return std::nullopt;
+    }
+    return parsed.value();
 }
 
 QVector<AnnotationRecord> DatasetStore::annotationHistory( const QString &annotationId,
