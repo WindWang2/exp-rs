@@ -38,14 +38,32 @@
       "when_slot": "qa"
     },
     {
+      "id": "apply",
+      "operator_id": "rs:apply_mask",
+      "params": {
+        "input": "$primary.path",
+        "mask": "$outputs.mask",
+        "output": "$outputs.masked_primary",
+        "no_data": -1
+      },
+      "verification": "raster",
+      "when_slot": "qa"
+    },
+    {
       "id": "index",
       "operator_id": "rs:spectral_index",
       "params": {
-        "input": "$primary.path",
+        "input": "$outputs.masked_primary",
         "index": "BSI",
         "output": "$outputs.bsi"
       },
-      "verification": "raster"
+      "verification": "raster",
+      "when_slot": "qa",
+      "params_when_skipped": {
+        "input": "$primary.path",
+        "index": "BSI",
+        "output": "$outputs.bsi"
+      }
     },
     {
       "id": "classify",
@@ -101,11 +119,17 @@
         "classify": {
           "cleanup": "open"
         }
+      },
+      "step_params_when_skipped": {
+        "index": {
+          "scale": 0.0001
+        }
       }
     }
   },
   "capabilities": [
     "rs:qa_mask",
+    "rs:apply_mask",
     "rs:spectral_index",
     "rs:threshold_raster"
   ],

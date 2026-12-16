@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 
 #include "agent/harness/entity_resolver.h"
 #include "agent/harness/recipe_catalog.h"
@@ -189,4 +190,145 @@ TEST_CASE( "fused flood recipe unions water masks through band math", "[agent][r
   REQUIRE( features.size() == 2 );
   CHECK( features[0]["input"].asString().find( "$outputs." ) == std::string::npos );
   CHECK( features[1]["input"].asString().find( "$outputs." ) == std::string::npos );
+}
+
+TEST_CASE( "optical index recipes apply optional QA masks without breaking the fallback", "[agent][recipes][qa]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  QTemporaryDir outputDir;
+  REQUIRE( outputDir.isValid() );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/primary.tif";
+  bindings["output_dir"] = outputDir.path().toStdString();
+
+  HarnessError fallbackError;
+  const Json::Value fallback = catalog.instantiateRecipe( "harness.optical_ndvi", bindings, fallbackError );
+  INFO( fallbackError.summary );
+  REQUIRE_FALSE( fallback.empty() );
+  Json::Value fallbackIndex;
+  bool fallbackHasApply = false;
+  for ( const Json::Value &step : fallback["steps"] )
+  {
+    fallbackHasApply = fallbackHasApply || step["operator_id"].asString() == "rs:apply_mask";
+    if ( step["id"].asString() == "index" )
+      fallbackIndex = step;
+  }
+  REQUIRE_FALSE( fallbackIndex.empty() );
+  CHECK_FALSE( fallbackHasApply );
+  CHECK( fallbackIndex["params"]["input"].asString() == "/tmp/primary.tif" );
+
+  bindings["slots"]["qa"] = "/tmp/qa.tif";
+  HarnessError maskedError;
+  const Json::Value masked = catalog.instantiateRecipe( "harness.optical_ndvi", bindings, maskedError );
+  INFO( maskedError.summary );
+  REQUIRE_FALSE( masked.empty() );
+  Json::Value mask;
+  Json::Value apply;
+  Json::Value maskedIndex;
+  for ( const Json::Value &step : masked["steps"] )
+  {
+    if ( step["id"].asString() == "mask" )
+      mask = step;
+    if ( step["id"].asString() == "apply" )
+      apply = step;
+    if ( step["id"].asString() == "index" )
+      maskedIndex = step;
+  }
+  INFO( masked["steps"].toStyledString() );
+  REQUIRE_FALSE( mask.empty() );
+  REQUIRE_FALSE( apply.empty() );
+  REQUIRE_FALSE( maskedIndex.empty() );
+  CHECK( mask["operator_id"].asString() == "rs:qa_mask" );
+  CHECK( apply["operator_id"].asString() == "rs:apply_mask" );
+  CHECK( apply["params"]["no_data"].asDouble() == Catch::Approx( -1.0 ) );
+  CHECK( apply["params"]["input"].asString() == "/tmp/primary.tif" );
+  CHECK( apply["params"]["mask"].asString() == mask["params"]["output"].asString() );
+  CHECK( maskedIndex["params"]["input"].asString() == apply["params"]["output"].asString() );
+
+  Json::Value presetBindings( Json::objectValue );
+  presetBindings["slots"]["primary"] = "/tmp/primary.tif";
+  presetBindings["output_dir"] = outputDir.path().toStdString();
+  presetBindings["preset"] = "landsat";
+  HarnessError presetError;
+  const Json::Value presetFallback = catalog.instantiateRecipe( "harness.optical_ndvi", presetBindings, presetError );
+  INFO( presetError.summary );
+  REQUIRE_FALSE( presetFallback.empty() );
+  for ( const Json::Value &step : presetFallback["steps"] )
+    if ( step["id"].asString() == "index" )
+      CHECK( step["params"]["scale"].asDouble() == Catch::Approx( 0.0001 ) );
+}
+
+TEST_CASE( "all optional-QA optical index recipes consume their masks", "[agent][recipes][qa]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  QTemporaryDir outputDir;
+  REQUIRE( outputDir.isValid() );
+
+  for ( const char *recipeId : {
+         "harness.optical_ndvi",
+         "harness.optical_ndre",
+         "harness.optical_evi",
+         "harness.optical_nbr",
+         "harness.optical_mndwi",
+         "harness.optical_ndbi",
+         "harness.optical_ndwi",
+         "harness.optical_vegetation",
+         "harness.optical_ndsi",
+         "harness.optical_savi",
+         "harness.optical_flood_ndwi",
+         "harness.optical_bsi",
+       } )
+  {
+    Json::Value bindings( Json::objectValue );
+    bindings["slots"]["primary"] = "/tmp/primary.tif";
+    bindings["slots"]["qa"] = "/tmp/qa.tif";
+    bindings["output_dir"] = outputDir.path().toStdString();
+    HarnessError error;
+    const Json::Value plan = catalog.instantiateRecipe( recipeId, bindings, error );
+    INFO( recipeId );
+    INFO( error.summary );
+    REQUIRE_FALSE( plan.empty() );
+
+    Json::Value apply;
+    Json::Value index;
+    for ( const Json::Value &step : plan["steps"] )
+    {
+      if ( step["id"].asString() == "apply" )
+        apply = step;
+      if ( step["operator_id"].asString() == "rs:spectral_index" )
+        index = step;
+    }
+    INFO( plan["steps"].toStyledString() );
+    REQUIRE_FALSE( apply.empty() );
+    REQUIRE_FALSE( index.empty() );
+    CHECK( apply["operator_id"].asString() == "rs:apply_mask" );
+    CHECK( apply["params"]["no_data"].asDouble() == Catch::Approx( -1.0 ) );
+    CHECK( index["params"]["input"].asString() == apply["params"]["output"].asString() );
+
+    bindings["slots"].removeMember( "qa" );
+    HarnessError fallbackError;
+    const Json::Value fallback = catalog.instantiateRecipe( recipeId, bindings, fallbackError );
+    INFO( fallbackError.summary );
+    REQUIRE_FALSE( fallback.empty() );
+    bool sawApply = false;
+    Json::Value fallbackIndex;
+    for ( const Json::Value &step : fallback["steps"] )
+    {
+      sawApply = sawApply || step["id"].asString() == "apply";
+      if ( step["operator_id"].asString() == "rs:spectral_index" )
+        fallbackIndex = step;
+    }
+    REQUIRE_FALSE( fallbackIndex.empty() );
+    CHECK_FALSE( sawApply );
+    CHECK( fallbackIndex["params"]["input"].asString() == "/tmp/primary.tif" );
+  }
 }
