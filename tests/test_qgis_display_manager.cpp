@@ -1366,3 +1366,14 @@ TEST_CASE( "PiecewiseLinearEnhancement bisection matches the linear-scan referen
     CHECK(enhancement.enhance(i * 8.0 + 4.0) == reference(i * 8.0 + 4.0));
   }
 }
+
+TEST_CASE( "PiecewiseLinearEnhancement fallback remains finite for NaN input range",
+          "[display][piecewise][nan]" )
+{
+  using rs::display::PiecewiseLinearEnhancement;
+
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  PiecewiseLinearEnhancement enhancement( Qgis::DataType::Float32, nan, nan, {} );
+  CHECK( enhancement.enhance( 0.0 ) == 0 );
+  CHECK( enhancement.enhance( 255.0 ) == 255 );
+}
