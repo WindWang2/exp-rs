@@ -22,8 +22,9 @@
  *   rs:image_enhancement  — ratio path masks declared sentinels (R4 defect
  *                           fix regression: sentinel pair → garbage finite
  *                           ratio); output NoData is declared
- *   rs:image_enhancement  — stretch holes carry the input sentinel AND the
- *   (stretch)             — output band declares it (R4 declaration fix)
+ *   rs:image_enhancement  — stretch holes are NaN and declared as such;
+ *   (stretch)             — a finite valid output equal to the input sentinel
+ *                           remains data rather than a hole
  ***************************************************************************/
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -353,16 +354,15 @@ TEST_CASE( "image_enhancement ratio masks declared sentinels and declares NaN ou
 }
 
 // ---------------------------------------------------------------------------
-// rs:image_enhancement (stretch) — declared sentinel holes
+// rs:image_enhancement (stretch) — declared NaN holes
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "stretch output declares the sentinel holes it writes",
+TEST_CASE( "stretch output declares the NaN holes it writes",
            "[r4][nodata][stretch]" )
 {
     // v = index (0..99) with (0,0) = -9999. Statistics exclude the sentinel:
-    // min 1, max 99, so v=50 maps to (50−1)/98·255 = 127.5. The hole keeps
-    // the input sentinel AND the output band declares it (pre-R4: written
-    // but undeclared).
+    // min 1, max 99, so v=50 maps to (50−1)/98·255 = 127.5. The hole is NaN
+    // and the output band declares NaN.
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     std::vector<float> v( 100 );
@@ -382,9 +382,33 @@ TEST_CASE( "stretch output declares the sentinel holes it writes",
     double declared = 0.0;
     const auto out = readBand( dir.filePath( "stretched.tif" ), 1, &hasNd, &declared );
     REQUIRE( hasNd );
-    REQUIRE( nearRel( declared, kSentinel ) );
-    REQUIRE( nearRel( out[0], kSentinel ) );  // hole value
+    REQUIRE( std::isnan( declared ) );
+    REQUIRE( std::isnan( out[0] ) );  // hole value
     REQUIRE( nearRel( out[50], ( 50.0 - 1.0 ) / 98.0 * 255.0, 1e-6 ) );
+}
+
+TEST_CASE( "stretch output keeps valid zero distinct from a zero input sentinel",
+           "[r4][nodata][stretch]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString raster = writeFloatRaster( dir.filePath( "zero-sentinel.tif" ), 3, 1,
+                                             { { -1.0f, 1.0f, 0.0f } }, true, 0 );
+    Json::Value p;
+    p["input"] = raster.toStdString();
+    p["output"] = dir.filePath( "zero-stretched.tif" ).toStdString();
+    p["method"] = "stretch";
+    p["stretchType"] = "linear";
+    runOperator( "rs:image_enhancement", p, dir.path().toStdString() );
+
+    bool hasNd = false;
+    double declared = 0.0;
+    const auto out = readBand( dir.filePath( "zero-stretched.tif" ), 1, &hasNd, &declared );
+    REQUIRE( hasNd );
+    REQUIRE( std::isnan( declared ) );
+    REQUIRE( nearRel( out[0], 0.0 ) );
+    REQUIRE( nearRel( out[1], 255.0 ) );
+    REQUIRE( std::isnan( out[2] ) );
 }
 
 TEST_CASE( "apply_mask preserves mixed fractional and wide integer bands in either order", "[r4][nodata][mask][issue-1905]" )

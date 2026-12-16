@@ -743,7 +743,7 @@ PercentileEndpoints PercentClipSelector::endpoints() const
 // ---------------------------------------------------------------------------
 
 void linearStretchApplyTile( const float *in, float *out, size_t n,
-                             float minVal, float maxVal, float nodata )
+                             float minVal, float maxVal, float nodata, float outputNodata )
 {
     float range = maxVal - minVal;
     if ( range == 0 )
@@ -756,7 +756,7 @@ void linearStretchApplyTile( const float *in, float *out, size_t n,
         // never a saturated 255/0 "valid" value.
         if ( sicnu::rs::isNoDataValue( in[i], nodata ) )
         {
-            out[i] = nodata;
+            out[i] = outputNodata;
             continue;
         }
         float normalized = ( in[i] - minVal ) / range;
@@ -766,7 +766,7 @@ void linearStretchApplyTile( const float *in, float *out, size_t n,
 
 void piecewiseLinearStretchTile( const float *in, float *out, size_t n,
                                  const std::vector<std::pair<float, float>> &controlPoints,
-                                 float nodata )
+                                 float nodata, float outputNodata )
 {
     // Same x-order contract as ImageEnhancement::piecewiseLinearStretch:
     // unsorted knots leave a gap where no segment matches and out[i] stays
@@ -785,7 +785,7 @@ void piecewiseLinearStretchTile( const float *in, float *out, size_t n,
     {
         for ( size_t i = 0; i < n; i++ )
         {
-            out[i] = sicnu::rs::isNoDataValue( in[i], nodata ) ? nodata : in[i];
+            out[i] = sicnu::rs::isNoDataValue( in[i], nodata ) ? outputNodata : in[i];
         }
         return;
     }
@@ -795,7 +795,7 @@ void piecewiseLinearStretchTile( const float *in, float *out, size_t n,
         const float val = in[i];
         if ( sicnu::rs::isNoDataValue( val, nodata ) )
         {
-            out[i] = nodata;
+            out[i] = outputNodata;
             continue;
         }
         if ( val <= knots.front().first )
@@ -808,7 +808,7 @@ void piecewiseLinearStretchTile( const float *in, float *out, size_t n,
             out[i] = knots.back().second;
             continue;
         }
-        out[i] = nodata;
+        out[i] = outputNodata;
         for ( size_t p = 0; p < knots.size() - 1; p++ )
         {
             const float x1 = knots[p].first;
@@ -829,7 +829,8 @@ void piecewiseLinearStretchTile( const float *in, float *out, size_t n,
 void histogramEqualizeApplyTile( const float *in, float *out, size_t n,
                                  float minVal, float binWidth,
                                  const std::vector<float> &cdf, int bins,
-                                 float cdfMin, float denom, float nodata )
+                                 float cdfMin, float denom, float nodata,
+                                 float outputNodata )
 {
     for ( size_t i = 0; i < n; i++ )
     {
@@ -837,7 +838,7 @@ void histogramEqualizeApplyTile( const float *in, float *out, size_t n,
         // in equalizeBinOf's float->int cast, not a valid bin.
         if ( sicnu::rs::isNoDataValue( in[i], nodata ) )
         {
-            out[i] = nodata;
+            out[i] = outputNodata;
             continue;
         }
         const int bin = equalizeBinOf( in[i], minVal, binWidth, bins );
@@ -904,8 +905,8 @@ void ihsTransformTile( const float *bip3, const float nodataR, const float nodat
 // ---------------------------------------------------------------------------
 
 bool streamBandStretch( const GdalDatasetWrapper &src, int bandNum, float nodata,
-                        const StretchParams &params, GdalStreamingOutput &dst,
-                        int tileDim, QString *errorMessage )
+                        float outputNodata, const StretchParams &params,
+                        GdalStreamingOutput &dst, int tileDim, QString *errorMessage )
 {
     const auto fail = [&]( const char *what ) {
         if ( errorMessage )
@@ -1093,7 +1094,7 @@ bool streamBandStretch( const GdalDatasetWrapper &src, int bandNum, float nodata
         float *outTile = out.data();
         if ( allNodata )
         {
-            std::fill( outTile, outTile + n, nodata );
+            std::fill( outTile, outTile + n, outputNodata );
             return dst.writeTile( bandNum, tile, outTile );
         }
         switch ( params.kind )
@@ -1101,22 +1102,23 @@ bool streamBandStretch( const GdalDatasetWrapper &src, int bandNum, float nodata
             case StretchKind::Linear:
             case StretchKind::PercentClip:
             case StretchKind::StdDev:
-                linearStretchApplyTile( px, outTile, n, loVal, hiVal, nodata );
+                linearStretchApplyTile( px, outTile, n, loVal, hiVal, nodata, outputNodata );
                 break;
             case StretchKind::HistogramEqualize:
                 if ( eqConstant )
                 {
                     for ( size_t i = 0; i < n; ++i )
-                        outTile[i] = sicnu::rs::isNoDataValue( px[i], nodata ) ? nodata : 128.0f;
+                        outTile[i] = sicnu::rs::isNoDataValue( px[i], nodata ) ? outputNodata : 128.0f;
                 }
                 else
                 {
                     histogramEqualizeApplyTile( px, outTile, n, eqMin, eqBinWidth, eqCdf,
-                                                kEqualizeBins, eqCdfMin, eqDenom, nodata );
+                                                kEqualizeBins, eqCdfMin, eqDenom, nodata,
+                                                outputNodata );
                 }
                 break;
             case StretchKind::Piecewise:
-                piecewiseLinearStretchTile( px, outTile, n, params.piecewisePoints, nodata );
+                piecewiseLinearStretchTile( px, outTile, n, params.piecewisePoints, nodata, outputNodata );
                 break;
         }
         return dst.writeTile( bandNum, tile, outTile );

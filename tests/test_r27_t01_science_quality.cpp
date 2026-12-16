@@ -979,7 +979,7 @@ TEST_CASE( "R27-B2 piecewise stretch treats Inf as NoData", "[r27][enhance][inf]
     const std::vector<std::pair<float, float>> cps = { { 0.0f, 0.0f }, { 100.0f, 100.0f } };
     const std::vector<float> in = { kInf, -kInf, kNaN, 50.0f, kNodata };
     std::vector<float> out( in.size(), -1 );
-    piecewiseLinearStretchTile( in.data(), out.data(), in.size(), cps, kNodata );
+    piecewiseLinearStretchTile( in.data(), out.data(), in.size(), cps, kNodata, kNodata );
     // Inf must NOT be mapped into a stretch endpoint (broken path clamped
     // +Inf to the last control point's 100.0 as "valid data").
     CHECK( out[0] == kNodata );
@@ -991,7 +991,7 @@ TEST_CASE( "R27-B2 piecewise stretch treats Inf as NoData", "[r27][enhance][inf]
     // Degenerate (<2 control points) passthrough path is Inf-safe too.
     const std::vector<std::pair<float, float>> one = { { 1.0f, 2.0f } };
     std::vector<float> out2( in.size(), -1 );
-    piecewiseLinearStretchTile( in.data(), out2.data(), in.size(), one, kNodata );
+    piecewiseLinearStretchTile( in.data(), out2.data(), in.size(), one, kNodata, kNodata );
     CHECK( out2[0] == kNodata );
     CHECK( out2[1] == kNodata );
     CHECK( out2[3] == approx( 50.0f ) );

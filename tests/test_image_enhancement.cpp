@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include "processing/algorithms/image_enhancement.h"
+#include "processing/algorithms/band_tools.h"
+#include "processing/algorithms/nodata_utils.h"
 #include "processing/algorithms/chunked_processor.h"
 #include <QThread>
 #include <atomic>
@@ -303,17 +305,24 @@ TEST_CASE( "Streaming stretch matches full-frame kernels (multi-tile, nodata)", 
     REQUIRE( src.open( srcPath ) );
     GdalStreamingOutput dst( dstPath, w, h, 1, GDT_Float32, src.geoTransform(), src.projection() );
     REQUIRE( dst.isOpen() );
-    REQUIRE( IES::streamBandStretch( src, 1, ndF, params, dst, 13, &err ) );
+    REQUIRE( IES::streamBandStretch( src, 1, ndF, std::numeric_limits<float>::quiet_NaN(),
+                                     params, dst, 13, &err ) );
     REQUIRE( dst.closeWithError( nullptr ) );
 
     const std::vector<float> got = readBand( dstPath, 1, w, h );
     for ( size_t i = 0; i < n; ++i )
+    {
+        if ( sicnu::rs::isNoDataValue( band[i], ndF ) )
+            oracle[i] = std::numeric_limits<float>::quiet_NaN();
         requireCloseOrBothNan( got[i], oracle[i] );
+    }
 
-    // Sentinels must survive the streaming round trip (dialog output convention).
+    // Input holes are NaN in the file-oriented streaming contract, while
+    // finite valid output values (even when numerically equal to the source
+    // sentinel) remain data.
     for ( size_t i = 0; i < n; ++i )
         if ( band[i] == kSentinel )
-            REQUIRE( got[i] == kSentinel );
+            REQUIRE( std::isnan( got[i] ) );
 }
 
 TEST_CASE( "PercentClipSelector reproduces sorted-array endpoints", "[enhancement][streaming]" )
@@ -394,7 +403,7 @@ TEST_CASE( "PercentClipSelector enforces kRefineCap before collecting dense endp
     }
 }
 
-TEST_CASE( "Streaming stretch keeps an all-nodata band at the sentinel", "[enhancement][streaming][nodata]" )
+TEST_CASE( "Streaming stretch writes NaN for an all-nodata band", "[enhancement][streaming][nodata]" )
 {
     ensureGdalInit();
     QTemporaryDir tmp;
@@ -418,13 +427,49 @@ TEST_CASE( "Streaming stretch keeps an all-nodata band at the sentinel", "[enhan
     {
         IES::StretchParams params;
         params.kind = kind;
-        REQUIRE( IES::streamBandStretch( src, 1, kSentinel, params, dst, 8, &err ) );
+        REQUIRE( IES::streamBandStretch( src, 1, kSentinel, std::numeric_limits<float>::quiet_NaN(),
+                                         params, dst, 8, &err ) );
     }
     REQUIRE( dst.closeWithError( nullptr ) );
 
     const std::vector<float> got = readBand( dstPath, 1, w, h );
     for ( float v : got )
-        REQUIRE( v == kSentinel );
+        REQUIRE( std::isnan( v ) );
+}
+
+TEST_CASE( "Contrast stretch file output uses NaN holes so valid zero cannot collide",
+           "[enhancement][streaming][nodata]" )
+{
+    ensureGdalInit();
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const int w = 3, h = 1;
+    constexpr float inputSentinel = 0.0f;
+    std::vector<float> band = { -1.0f, 1.0f, inputSentinel };
+    const QString srcPath = tmp.path() + QStringLiteral( "/src.tif" );
+    const QString dstPath = tmp.path() + QStringLiteral( "/dst.tif" );
+    std::array<double, 6> gt = { 0, 1, 0, 0, 0, -1 };
+    QString err;
+    std::vector<std::vector<float>> bandsData = { band };
+    REQUIRE( writeGdalOutput( srcPath, w, h, bandsData, gt, QString(), &err,
+                              std::optional<double>( inputSentinel ) ) );
+
+    BandTools::StretchSpec spec;
+    spec.kind = IES::StretchKind::Linear;
+    REQUIRE( BandTools::processContrastStretchFile( srcPath, dstPath, spec, &err ) );
+
+    const std::vector<float> got = readBand( dstPath, 1, w, h );
+    REQUIRE( got.size() == band.size() );
+    CHECK( got[0] == Approx( 0.0f ) );
+    CHECK( got[1] == Approx( 255.0f ) );
+    CHECK( std::isnan( got[2] ) );
+
+    GdalDatasetWrapper out;
+    REQUIRE( out.open( dstPath ) );
+    bool hasNoData = false;
+    const double declared = out.bandNoDataValue( 1, &hasNoData );
+    REQUIRE( hasNoData );
+    CHECK( std::isnan( declared ) );
 }
 
 TEST_CASE( "Streaming spatial filter tiles match full-frame filters", "[enhancement][streaming]" )
@@ -626,7 +671,7 @@ TEST_CASE( "Streaming linear stretch masks non-finite values like the full frame
     const std::vector<float> in = { 10.0f, 90.0f, inf,   -inf,  nan,  50.0f,
                                     20.0f, 30.0f, 40.0f, 60.0f, 70.0f, 80.0f };
     std::vector<float> tileOut( in.size(), 0.0f );
-    IES::linearStretchApplyTile( in.data(), tileOut.data(), in.size(), 10.0f, 90.0f, nd );
+    IES::linearStretchApplyTile( in.data(), tileOut.data(), in.size(), 10.0f, 90.0f, nd, nd );
 
     std::vector<float> frameOut( in.size(), 0.0f );
     ImageEnhancement::linearStretch( in.data(), frameOut.data(), in.size(), 10.0f, 90.0f, nd );
