@@ -376,6 +376,19 @@ TEST_CASE( "Scatter brush filter keeps values and geometry consistent",
            == VaChartKind::Histogram );
 }
 
+TEST_CASE( "Scatter brush filter never reads past a short ys array",
+           "[visual_analytics][brush]" )
+{
+    VaData payload;
+    payload.kind = VaChartKind::Scatter;
+    payload.scatter.xs = { 1.0, 2.0, 3.0 };
+    payload.scatter.ys = { 10.0, 20.0 };
+
+    const VaData filtered = filterScatterByXRange( payload, 0.0, 10.0 );
+    CHECK( filtered.scatter.xs == QVector<double>{ 1.0, 2.0 } );
+    CHECK( filtered.scatter.ys == QVector<double>{ 10.0, 20.0 } );
+}
+
 TEST_CASE( "Scatter pick resolves against the DISPLAYED payload",
            "[visual_analytics][brush][pick]" )
 {
