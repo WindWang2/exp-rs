@@ -18,6 +18,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <mutex>
 #include <thread>
 
 #include "jobs/job_engine.h"
@@ -305,11 +306,30 @@ TEST_CASE( "cancelRun reaches a running step and lands Canceled with the prefix 
     // Cancel only once the second step is actually executing (content-based
     // readiness, not a sleep race).
     REQUIRE( eventually( [&] { return secondRuns->load() > 0; } ) );
+
+    QStringList states;
+    std::mutex statesMutex;
+    const QMetaObject::Connection connection = QObject::connect(
+        &coordinator, &WorkflowRunCoordinator::runStateChanged, &coordinator,
+        [&]( const QString &, const QString &, const QString &state, qint64, qint64 ) {
+            std::lock_guard<std::mutex> lock( statesMutex );
+            states << state;
+        },
+        Qt::DirectConnection );
     REQUIRE( coordinator.cancelRun( pipelineId ) );
 
     const auto snapshot = CancelCoordinatorFixture::runToTerminal( coordinator, pipelineId );
     REQUIRE( snapshot );
     REQUIRE( snapshot->state() == WorkflowRunState::Canceled );
+    REQUIRE( eventually( [&] {
+        std::lock_guard<std::mutex> lock( statesMutex );
+        return states.contains( QStringLiteral( "Canceled" ) );
+    } ) );
+    QObject::disconnect( connection );
+    {
+        std::lock_guard<std::mutex> lock( statesMutex );
+        REQUIRE( states.contains( QStringLiteral( "Cancelling" ) ) );
+    }
 
     // The completed prefix is committed to the on-disk journal; the canceled
     // step is NOT recorded as Completed.
