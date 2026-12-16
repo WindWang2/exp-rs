@@ -1090,8 +1090,9 @@ struct AssertionState
 };
 
 /// Resolves which artifact bands an assertion reads (1-based).  Declared
-/// out-of-range bands are kept so the kernel reports "artifact lacks band N"
-/// instead of silently substituting other bands.
+/// positive out-of-range bands are kept so the kernel reports "artifact lacks
+/// band N" instead of silently substituting other bands; zero and negative
+/// bands are rejected as invalid rules during validation.
 std::vector<int> assertionBands( const LabAssertion &a, bool *needsAllBands )
 {
     std::vector<int> bands;
@@ -1287,7 +1288,7 @@ void ContentWalk::feedTile( const sicnu::geo::TileSlice &slice, const std::vecto
         AssertionState &st = mStates[need.assertion->id];
         const Json::Value &params = need.assertion->params;
 
-        // Resolve band positions; out-of-range bands are graded failures.
+        // Resolve band positions; positive out-of-range bands are graded failures.
         bool outOfRange = false;
         std::vector<std::size_t> positions;
         for ( int b : need.readBands )

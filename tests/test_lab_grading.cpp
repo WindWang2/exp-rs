@@ -857,26 +857,37 @@ TEST_CASE( "lab_grading.adversarial rules corpus yields typed usage errors, neve
     }
 }
 
-TEST_CASE( "lab_grading.absurd band indices grade as failures without OOB",
+TEST_CASE( "lab_grading.band zero is a usage error while out-of-range bands grade as failures",
            "[lab_grading][rules][adversarial]" )
 {
-    // Documented grader policy: out-of-range bands are GRADED failures, not
-    // usage errors (output_verifier.cpp ContentWalk). The adversarial point
-    // of INT_MAX is that resolution must clip cleanly instead of reading OOB.
+    // lab_rules.schema.json declares bands as 1-based integers. Zero (or a
+    // negative value) is invalid RULES input and stays a usage error; a
+    // positive band beyond the artifact's band count is instead a graded
+    // failure. The adversarial point of INT_MAX is that resolution must clip
+    // cleanly instead of reading OOB.
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
 
-    // ndvi_basics_reference.tif is single-band: 0, 2 and INT_MAX are all
-    // out of range.
-    for ( const int band : { 0, 2, 2147483647 } )
+    const auto gradeWithBand = [&dir]( int band )
     {
         Json::Value a = rangeAssertion( "x" );
         a["params"]["band"] = band;
         Json::Value rules = minimalRules( "adv_band" );
         rules["assertions"].append( a );
         const auto path = writeRules( QDir( dir.path() ), "adv_band", rules );
-        const auto result = gradeFile(
-            path, fixturePath( "ndvi_basics_reference.tif" ) );
+        return gradeFile( path, fixturePath( "ndvi_basics_reference.tif" ) );
+    };
+
+    const auto zero = gradeWithBand( 0 );
+    INFO( "band 0: " << zero.error.toStdString() );
+    CHECK( !zero.graded );
+    CHECK( zero.errorClass == QLatin1String( "usage" ) );
+
+    // ndvi_basics_reference.tif is single-band: positive 2 and INT_MAX are
+    // validly authored but absent from the artifact.
+    for ( const int band : { 2, 2147483647 } )
+    {
+        const auto result = gradeWithBand( band );
         INFO( "band " << band << ": " << result.error.toStdString() );
         REQUIRE( result.graded );
         REQUIRE( result.verdict == QLatin1String( "fail" ) );
