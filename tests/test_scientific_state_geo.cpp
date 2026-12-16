@@ -510,6 +510,31 @@ TEST_CASE( "temporal refs beyond kMaxPassportTemporalRefs are truncated with a n
     REQUIRE( hasNote( state, "temporal.truncated" ) );
 }
 
+TEST_CASE( "temporal ref truncation keeps the canonical sorted prefix",
+           "[scientific_state][slice_c]" )
+{
+    CatalogFacts catalog;
+    catalog.assetId = "x";
+    for ( std::size_t i = 0; i < kMaxPassportTemporalRefs + 1; ++i )
+    {
+        TemporalStateRef ref;
+        char id[16];
+        std::snprintf( id, sizeof( id ), "z%03zu", i );
+        ref.collectionId = id;
+        ref.role = "scene";
+        catalog.temporalRefs.insert( catalog.temporalRefs.begin(), ref ); // reverse input order
+    }
+
+    StateResolutionInput input;
+    input.catalog = catalog;
+    const RemoteSensingAssetState state = resolveAssetState( input ).state;
+
+    REQUIRE( state.temporalRefs.size() == kMaxPassportTemporalRefs );
+    REQUIRE( state.temporalRefs.front().collectionId == "z000" );
+    REQUIRE( state.temporalRefs.back().collectionId == "z255" );
+    REQUIRE( state.temporalRefsTruncated );
+}
+
 TEST_CASE( "exactly kMaxPassportTemporalRefs refs are not truncated",
            "[scientific_state][slice_c]" )
 {
