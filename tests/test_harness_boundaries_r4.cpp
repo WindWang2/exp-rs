@@ -138,6 +138,53 @@ TEST_CASE( "harness:workflow_session refuses boundary inputs with typed "
     checkTypedFailure( tool->execute( hostileId ), error_codes::kInvalidParameter );
 }
 
+TEST_CASE( "harness:workflow_session save fields are type-gated",
+           "[harness][boundaries-r4][session-tool]" )
+{
+    auto tool = harnessTool( "harness:workflow_session", &registerContextSessionTools );
+
+    const auto baseInput = [] {
+        Json::Value doc( Json::objectValue );
+        doc["action"] = "save";
+        doc["session_id"] = "typed-boundary";
+        doc["stage_cursor"] = "intent";
+        return doc;
+    };
+
+    for ( const char *field : { "stage_cursor", "goal", "intent" } )
+    {
+        INFO( "string field: " << field );
+        Json::Value doc = baseInput();
+        doc[field] = 42;
+        SpatialToolResult result;
+        REQUIRE_NOTHROW( result = tool->execute( doc ) );
+        checkTypedFailure( result, error_codes::kInvalidParameter );
+        CHECK( result.error.find( field ) != std::string::npos );
+    }
+
+    for ( const char *field : { "ir", "analysis", "plan_binding", "input_facts" } )
+    {
+        INFO( "object field: " << field );
+        Json::Value doc = baseInput();
+        doc[field] = Json::Value( Json::arrayValue );
+        SpatialToolResult result;
+        REQUIRE_NOTHROW( result = tool->execute( doc ) );
+        checkTypedFailure( result, error_codes::kInvalidParameter );
+        CHECK( result.error.find( field ) != std::string::npos );
+    }
+
+    for ( const char *field : { "repairs", "refusals", "decisions", "failed_attempts" } )
+    {
+        INFO( "array field: " << field );
+        Json::Value doc = baseInput();
+        doc[field] = Json::Value( Json::objectValue );
+        SpatialToolResult result;
+        REQUIRE_NOTHROW( result = tool->execute( doc ) );
+        checkTypedFailure( result, error_codes::kInvalidParameter );
+        CHECK( result.error.find( field ) != std::string::npos );
+    }
+}
+
 // — the taxonomy itself: envelope shape and legacy normalization ——————————
 
 TEST_CASE( "the error envelope carries the full typed contract for every "
