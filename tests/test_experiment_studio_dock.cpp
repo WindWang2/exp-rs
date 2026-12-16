@@ -622,3 +622,31 @@ TEST_CASE( "studio dock matrix table displays bounded rows for large study repor
     CHECK( table->rowCount() == 500 );
     CHECK( matrixStatus( dock )->text().contains( QStringLiteral( "preview limited to first 500 of 800 rows" ) ) );
 }
+
+TEST_CASE( "studio dock matrix keeps requested page synchronized with clamped page",
+           "[experiment_studio][dock][matrix_table][paging]" )
+{
+    ensureQgisApplication();
+    resetStudioSessionDir();
+    ExperimentStudioDock dock;
+
+    auto *spin = dock.findChild<QSpinBox *>();
+    auto *next = dock.findChild<QPushButton *>( QStringLiteral( "rsStudioMatrixNextPage" ) );
+    auto *pageLabel = dock.findChild<QLabel *>( QStringLiteral( "rsStudioMatrixPageLabel" ) );
+    REQUIRE( spin != nullptr );
+    REQUIRE( next != nullptr );
+    REQUIRE( pageLabel != nullptr );
+
+    spin->setValue( 800 );
+    dock.applySyntheticRunMatrix();
+    next->click();
+    REQUIRE( pageLabel->text().contains( QStringLiteral( "page 2 / 2" ) ) );
+
+    spin->setValue( 400 );
+    dock.applySyntheticRunMatrix();
+    REQUIRE( pageLabel->text().contains( QStringLiteral( "page 1 / 1" ) ) );
+
+    spin->setValue( 800 );
+    dock.applySyntheticRunMatrix();
+    CHECK( pageLabel->text().contains( QStringLiteral( "page 1 / 2" ) ) );
+}

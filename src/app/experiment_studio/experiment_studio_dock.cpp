@@ -979,6 +979,7 @@ void ExperimentStudioDock::rebuildMatrixTable()
     constexpr int kMatrixPageSize = 500;
     m_lastMatrixPage = projectRunMatrixPage( vm, m_matrixPage, kMatrixPageSize,
                                              m_matrixSelectedKeys );
+    m_matrixPage = m_lastMatrixPage.page;
     // R30-T07 R1 (P1-2): do NOT read the OLD table's selection here — that
     // would replace off-page memory with the visible page's keys. The
     // itemSelectionChanged handler owns user-driven updates; programmatic
