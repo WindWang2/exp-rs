@@ -29,7 +29,7 @@ Track: `zcode/testenv-and-ci-queue-governance-202612` · baseline `origin/master
 | 2 | YAML 可解析 | ✅ | `yaml.safe_load` 全部 workflow → `ok` |
 | 3 | queue_report --days 7 --json exit 0，含三键 | ✅ | exit 0（27s）；runs=500 queued=500 cancelled=0 completed=0 |
 | 4 | env 预置两次 exit 0、第二次 unchanged | ✅ | 首跑 5min prepared 三 stage（780MB）；二跑 verified×3 + `unchanged` exit 0；sh 变体对照同结果 |
-| 5 | flake_watch 两家族×10轮 | ⏳/✅ | （构建完成后回填：exit 码、逐轮 wall/RSS、首失败状态） |
+| 5 | flake_watch 两家族×10轮 | ✅ | **exit 0**；10轮×17用例全过；peakRSS 486.2–487.6MB 零增长；round 日志+summary json 在 build-logs/flake-watch/ |
 | 6 | audit_labels --json exit 0 含 labeled/missing | ✅ | `labeled=5 missing=0`，dangling/unexercised 空；`--strict` exit 0 |
 | 7 | 三份独立审查 P0/P1=0 | ✅ | REVIEW_LOG.md：grep 口径命中 0；A2 级 7 findings 全 fixed，S3 两条 P1 经权威 diff 证伪 |
 | 8 | 不可判定词命中数 0 | ✅ | GOAL.md 逐字存档自检 |
@@ -62,7 +62,7 @@ Track: `zcode/testenv-and-ci-queue-governance-202612` · baseline `origin/master
 - [x] `bash scripts/ci/prepare_managed_env.sh --root build-managed` → `unchanged` exit 0
 - [x] `python3 scripts/ci/audit_labels.py --json` → exit 0 `labeled=5 missing=0`
 - [x] `python3 -c "import glob,yaml; ..."` → `ok`
-- [ ] `pwsh scripts/ci/flake_watch.ps1 -Family 'test_workflow_crash_recovery_r4|Classification Task Center' -Rounds 10` → exit 0/2（构建完成后回填）
+- [x] `pwsh scripts/ci/flake_watch.ps1 -Family 'test_workflow_crash_recovery_r4|Classification Task Center' -Rounds 10` → **exit 0**（10×17 全过，RSS 零增长）
 - [x] `rg -n 'concurrency:' .github/workflows` ≥ 3、`rg -n 'cancel-in-progress' .github/workflows` ≥ 3、两 Runtime workflow 含 `paths:`
 
 Generated with [Devin](https://devin.ai)

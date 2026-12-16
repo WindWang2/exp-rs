@@ -95,3 +95,29 @@ note: run duration is wall clock created->updated and includes in-run job queuei
 ## 构建期 rebase 延期决策（runbook 第 4 步的偏离记录）
 
 origin/master 已推进至 28d13f2ff8（#2538）。构建（22:54 启动）正在编译工作树内的 C++ 源 —— 此刻 rebase 会用上游新版源文件改写工作树，造成混合版本对象。按"每个 Phase commit 后 rebase"的字面要求与构建完整性冲突，选择：**flake 证据采集完成后、push 前做最终一次 rebase**（runbook 第 6/7 步前），冲突窗口内上游不触碰本 track 的任何文件（diff 复核证实零重叠）。
+
+## Phase 4 完成（工作包 D — flake_watch 两家族×10轮，gate 5）
+
+命令（gate 5 逐字）：`pwsh scripts/ci/flake_watch.ps1 -Family 'test_workflow_crash_recovery_r4|Classification Task Center' -Rounds 10`
+执行：2026-12-17 00:45:57 CST 起，构建闭包完成后（三目标就位：test_workflow_crash_recovery_r4 / workflow_crash_helper / test_classification_task_center，链接完成 00:40）
+
+**FLAKE_EXIT=0（无失败）**。逐轮数据：
+
+| round | exit | wall(s) | peakRSS(MB) |
+| --- | --- | --- | --- |
+| 1 | 0 | 15.2 | 486.8 |
+| 2 | 0 | 14.8 | 486.9 |
+| 3 | 0 | 14.8 | 486.2 |
+| 4 | 0 | 14.7 | 487.6 |
+| 5 | 0 | 14.8 | 486.8 |
+| 6 | 0 | 14.8 | 486.8 |
+| 7 | 0 | 14.8 | 486.6 |
+| 8 | 0 | 14.8 | 486.5 |
+| 9 | 0 | 14.8 | 487.1 |
+| 10 | 0 | 14.8 | 487.1 |
+
+- 每轮 17 用例（6 Classification Task Center + 11 crash_recovery/edge 家族），10 轮共 170 次执行全过
+- **RSS 十轮方差 < 1.4MB（486.2–487.6）**——无逐轮增长，对 detatched-thread/资源泄漏类抖动是有力的阴性证据
+- round 日志：`build-logs/flake-watch/round-{1..10}.log`；汇总 json：`build-logs/flake-watch/flake-watch-summary.json`
+- 总耗时 ~2.5min ≪ 90min 预算；单轮 ~15s ≪ 600s 上限
+- 构建期资源纪律：全程 Ninja -j2（load 峰值 17 但未越 1.5×16=24 的降档线，RSS 峰值 58% < 70%）；resource-log.txt 每分钟采样在案
