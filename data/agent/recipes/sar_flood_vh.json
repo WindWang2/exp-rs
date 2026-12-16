@@ -14,7 +14,7 @@
     {
       "name": "primary",
       "kind": "raster",
-      "description": "Post-event SAR GRD (VV preferred).",
+      "description": "Post-event SAR GRD matching the selected polarization preset.",
       "required": true
     },
     {
@@ -68,7 +68,8 @@
         "input": "$outputs.cal_flood_scene",
         "output": "$outputs.flood_scene",
         "method": "$params.speckle",
-        "looks": 2
+        "looks": 2,
+        "polarizations": "VH"
       }
     },
     {
@@ -108,7 +109,8 @@
         "input": "$outputs.cal_reference_scene",
         "output": "$outputs.reference_scene",
         "method": "$params.speckle",
-        "looks": 2
+        "looks": 2,
+        "polarizations": "VH"
       }
     },
     {
@@ -192,6 +194,14 @@
           "polarizations": "VV"
         },
         "calibrate_reference": {
+          "polarizations": "VV"
+        },
+        "speckle_reference": {
+          "polarizations": "VV"
+        }
+      },
+      "step_params_when_skipped": {
+        "speckle_primary": {
           "polarizations": "VV"
         },
         "speckle_reference": {
