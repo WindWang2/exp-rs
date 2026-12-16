@@ -385,3 +385,44 @@ TEST_CASE( "StacBrowserDialog drop-lands stale badge results after hide", "[stac
   // never a fake pass/fail and never a stuck "checking".
   CHECK( dialog.cogBadgeForRow( 0 ) == QStringLiteral( "—" ) );
 }
+
+TEST_CASE( "StacBrowserDialog stale COG landing does not overwrite a newer row", "[stac_cog][dialog][generation]" )
+{
+  ensureQgisApplication();
+  ScopedEnvFlag stacPrivate( "SICNU_STAC_ALLOW_PRIVATE", "1" );
+  ScopedEnvFlag cogPrivate( "SICNU_COG_ALLOW_PRIVATE", "1" );
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  const std::string fileDir = scratch( "cross-generation" );
+  const std::string cog = makeCogFile( fileDir );
+  sicnu::geo::testsupport::HttpRangeServer server(
+    readFileBytes( cog ), sicnu::geo::testsupport::ServerBehavior::Slow );
+
+  QgsMapCanvas canvas;
+  StacBrowserDialog dialog( &canvas );
+  dialog.resize( 200, 200 );
+  dialog.show();
+
+  QVariantList firstFeatures;
+  firstFeatures.append( featureWithCogAsset( QStringLiteral( "old-item" ),
+                                             QString::fromStdString( server.url() ) ) );
+  QMetaObject::invokeMethod( &dialog, "onSearchCompleted",
+                             Q_ARG( QVariantList, firstFeatures ),
+                             Q_ARG( QString, QString() ), Q_ARG( QUrl, QUrl() ) );
+  REQUIRE( dialog.cogBadgeForRow( 0 ) == dialog.tr( "checking" ) );
+
+  QVariantMap replacement;
+  replacement.insert( QStringLiteral( "id" ), QStringLiteral( "new-item" ) );
+  replacement.insert( QStringLiteral( "properties" ), QVariantMap{} );
+  replacement.insert( QStringLiteral( "assets" ), QVariantMap{} );
+  QVariantList secondFeatures{ replacement };
+  QMetaObject::invokeMethod( &dialog, "onSearchCompleted",
+                             Q_ARG( QVariantList, secondFeatures ),
+                             Q_ARG( QString, QString() ), Q_ARG( QUrl, QUrl() ) );
+  REQUIRE( dialog.cogBadgeForRow( 0 ) == dialog.tr( "not-applicable" ) );
+
+  const bool drained = QTest::qWaitFor( [&dialog]() { return dialog.cogValidationsInFlight() == 0; },
+                                        60000 );
+  REQUIRE( drained );
+  CHECK( dialog.cogBadgeForRow( 0 ) == dialog.tr( "not-applicable" ) );
+}
