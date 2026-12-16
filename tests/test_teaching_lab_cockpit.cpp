@@ -179,6 +179,16 @@ TEST_CASE( "2 lab document projects to step timeline", "[teaching][timeline]" )
   REQUIRE( tl.previous() == nullptr );
 }
 
+TEST_CASE( "2b timeline previous rejects an index beyond the step array", "[teaching][timeline]" )
+{
+  LabStepTimeline tl;
+  tl.ok = true;
+  tl.steps.resize( 1 );
+  tl.currentIndex = 2;
+
+  CHECK( tl.previous() == nullptr );
+}
+
 TEST_CASE( "3 prereq blocked / warn / ready", "[teaching][readiness][prereq]" )
 {
   Json::Value progress( Json::objectValue );
