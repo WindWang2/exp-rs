@@ -1002,6 +1002,45 @@ TEST_CASE( "file_check preflight type confusion and deep JSON fail closed",
     REQUIRE( outcomes.count( "f.deep" ) == 1 );
     CHECK_FALSE( outcomes.at( "f.deep" ).passed );
     CHECK( outcomes.at( "f.deep" ).message.contains( QLatin1String( "not parseable" ) ) );
+
+    // The mapspec branch is the same untrusted artifact boundary as
+    // preflight: type confusion must be a usage error, and deep JSON must be
+    // a failed observation — never a jsoncpp exception escaping the runner.
+    {
+        QFile file( artifact );
+        REQUIRE( file.open( QIODevice::WriteOnly ) );
+        file.write( "{}" );
+    }
+    Json::Value mapspecTypeConfused;
+    mapspecTypeConfused["exists"] = true;
+    mapspecTypeConfused["mapspec"] = Json::Value( Json::objectValue );
+    mapspecTypeConfused["mapspec"]["max_problems"] = "many";
+    outcomes.clear();
+    usageError.clear();
+    REQUIRE_NOTHROW( ok = runLabFileChecks(
+      artifact, { LabKernelSpec{ "f.maptype", "file_check", mapspecTypeConfused } },
+      dir.path(), outcomes, &usageError ) );
+    CHECK_FALSE( ok );
+    CHECK( usageError.contains( QLatin1String( "max_problems" ) ) );
+
+    {
+        QFile file( artifact );
+        REQUIRE( file.open( QIODevice::WriteOnly ) );
+        file.write( deep.data(), static_cast<qint64>( deep.size() ) );
+    }
+    Json::Value deepMapspec;
+    deepMapspec["exists"] = true;
+    deepMapspec["mapspec"] = Json::Value( Json::objectValue );
+    deepMapspec["mapspec"]["max_problems"] = 100;
+    outcomes.clear();
+    usageError.clear();
+    REQUIRE_NOTHROW( ok = runLabFileChecks(
+      artifact, { LabKernelSpec{ "f.mapdeep", "file_check", deepMapspec } }, dir.path(),
+      outcomes, &usageError ) );
+    CHECK( ok );
+    REQUIRE( outcomes.count( "f.mapdeep" ) == 1 );
+    CHECK_FALSE( outcomes.at( "f.mapdeep" ).passed );
+    CHECK( outcomes.at( "f.mapdeep" ).message.contains( QLatin1String( "not parseable" ) ) );
 }
 
 TEST_CASE( "file_check containment: sibling-prefix and symlink escapes are refused "
