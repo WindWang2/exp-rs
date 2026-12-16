@@ -112,7 +112,7 @@ void SpatialToolRegistry::registerBuiltinTools()
   registerGovernanceTools();
   // Harness 4.0: error taxonomy + tool manifest catalog surfaces.
   harness::registerHarnessTools();
-  // Harness 4.0 grounding: data:understand + revision-stamped harness:context.
+  // Harness 4.0 grounding: spatial:understand + revision-stamped harness:context.
   harness::registerGroundingTools();
   // Compiler & grounding 11.0: bounded fact/model probe surfaces.
   harness::registerGroundingProbeTools();
