@@ -113,6 +113,7 @@ SuitabilityCriterion assessTemporalCoverage( const ResolvedRequirements &req,
     criterion.evidence.insert( QStringLiteral( "time_unknown_count" ), timeUnknownCount );
     criterion.evidence.insert( QStringLiteral( "in_window_count" ), inWindowCount );
     criterion.evidence.insert( QStringLiteral( "facts_temporal_intersect" ), factsIntersects );
+    criterion.evidence.insert( QStringLiteral( "facts_extent_only" ), false );
 
     if ( usableCount > 0 && timeUnknownCount == usableCount && !hasFactsRange )
     {
@@ -133,6 +134,23 @@ SuitabilityCriterion assessTemporalCoverage( const ResolvedRequirements &req,
         criterion.evidence.insert( QStringLiteral( "status" ), QStringLiteral( "unknown" ) );
         criterion.evidence.insert( QStringLiteral( "reason" ),
                                    QStringLiteral( "temporal_evidence_absent" ) );
+        return criterion;
+    }
+
+    if ( inWindowCount == 0 && factsIntersects )
+    {
+        // A dataset extent is the min/max envelope of acquisition times, not
+        // proof that any scene was acquired inside the window: scenes at the
+        // two endpoints can span the window while leaving it empty. The coarse
+        // evidence is still useful, but it caps the criterion at Marginal.
+        criterion.level = SuitabilityLevel::Marginal;
+        criterion.summary = QStringLiteral(
+            "The dataset temporal extent intersects the window, but no scene acquisition time "
+            "inside the window is recorded." );
+        criterion.evidence.insert( QStringLiteral( "facts_extent_only" ), true );
+        criterion.notes.append( QStringLiteral(
+            "facts temporal extent is coarse dataset-level evidence; zero scene-level in-window "
+            "acquisitions are recorded" ) );
         return criterion;
     }
 
