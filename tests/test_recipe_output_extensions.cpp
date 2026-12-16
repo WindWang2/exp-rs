@@ -5,6 +5,7 @@
 #include "agent/harness/recipe_catalog.h"
 
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -262,6 +263,54 @@ TEST_CASE( "SAR terrain flattening drops without a DEM instead of running withou
     CHECK( demStepsById[testCase.speckleSecond]["params"]["input"].asString() ==
            demStepsById[testCase.flattenSecond]["params"]["output"].asString() );
   }
+}
+
+TEST_CASE( "SAR flood polarization presets survive the no-DEM fallback", "[agent][recipes][sar]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/flood.tif";
+  bindings["slots"]["reference"] = "/tmp/reference.tif";
+
+  for ( const auto &[ preset, polarization ] : {
+         std::pair<const char *, const char *>( nullptr, "VH" ),
+         std::pair<const char *, const char *>( "vv", "VV" ),
+       } )
+  {
+    Json::Value caseBindings = bindings;
+    if ( preset )
+      caseBindings["preset"] = preset;
+    HarnessError error;
+    const Json::Value plan = catalog.instantiateRecipe( "harness.sar_flood_vh", caseBindings, error );
+    const char *caseName = preset ? preset : "canonical-vh";
+    INFO( caseName );
+    INFO( error.summary );
+    REQUIRE_FALSE( plan.empty() );
+    int speckleCount = 0;
+    for ( const Json::Value &step : plan["steps"] )
+    {
+      if ( step["operator_id"].asString() != "rs:sar_speckle" )
+        continue;
+      ++speckleCount;
+      INFO( step.toStyledString() );
+      CHECK( step["params"]["polarizations"].asString() == polarization );
+    }
+    CHECK( speckleCount == 2 );
+  }
+
+  QFile recipeFile( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                      .filePath( QStringLiteral( "data/agent/recipes/sar_flood_vh.json" ) ) );
+  REQUIRE( recipeFile.open( QIODevice::ReadOnly ) );
+  const QString recipeText = QString::fromUtf8( recipeFile.readAll() );
+  const int primarySlot = recipeText.indexOf( QStringLiteral( "\"name\": \"primary\"" ) );
+  REQUIRE( primarySlot >= 0 );
+  const int primaryDescription = recipeText.indexOf( QStringLiteral( "\"description\"" ), primarySlot );
+  REQUIRE( primaryDescription >= 0 );
+  CHECK( !recipeText.mid( primaryDescription, 160 ).contains( QStringLiteral( "VV preferred" ), Qt::CaseInsensitive ) );
 }
 
 TEST_CASE( "optical index recipes apply optional QA masks without breaking the fallback", "[agent][recipes][qa]" )
