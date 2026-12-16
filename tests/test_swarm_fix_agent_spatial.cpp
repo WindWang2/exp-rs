@@ -325,6 +325,27 @@ TEST_CASE( "Vector understanding takes the first layer and discloses layer_count
     CHECK( !legacyDoc.isMember( "layer_count" ) );
 }
 
+TEST_CASE( "Vector understanding keeps an unknown feature count absent (X-AG-06)",
+           "[swarm][agent][contracts][vector]" )
+{
+    Json::Value out( Json::objectValue );
+    out[ "path" ] = "/data/uncounted.gpkg";
+    Json::Value layer( Json::objectValue );
+    layer[ "name" ] = "uncounted";
+    layer[ "geometryType" ] = "Point";
+    layer[ "featureCount" ] = "unknown";
+    layer[ "crs" ] = "EPSG:4326";
+    out[ "layers" ] = Json::Value( Json::arrayValue );
+    out[ "layers" ].append( layer );
+
+    const Json::Value doc = datasetUnderstandingFromVectorInspect( out );
+    // workflow_ir declares feature_count numeric. Copying the probe's
+    // display string would make the whole slot artifact invalid; absence is
+    // the honest typed-unknown representation.
+    CHECK_FALSE( doc.isMember( "feature_count" ) );
+    CHECK( doc[ "fact_status" ][ "feature_count" ].asString() == "unknown" );
+}
+
 // ---------------------------------------------------------------------------
 // AG-C-5 — vector_inspect extent comes from a bounded feature scan
 // ---------------------------------------------------------------------------
