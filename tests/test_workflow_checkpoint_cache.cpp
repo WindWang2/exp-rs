@@ -2211,6 +2211,32 @@ TEST_CASE( "Concurrent foreign readers never observe a torn run state",
         REQUIRE( snapshot.state == ExecutionState::Succeeded );
 }
 
+TEST_CASE( "An initial checkpoint publish refusal rejects the start without side effects",
+           "[d17][workflow][recovery]" )
+{
+    ensureApp();
+    const QString dir = scratchDir( QStringLiteral( "initial-publish-refusal" ) );
+    PipelineRunCoordinator coordinator;
+    std::atomic<int> executed{ 0 };
+    coordinator.setExecutor( countingExecutor( &executed ) );
+
+    {
+        sicnu::runtime::observability::fault::ArmedFault armed{
+            sicnu::runtime::observability::fault::FaultAction{
+                "d17_checkpoint.publish", sicnu::runtime::observability::fault::Mode::Always, 1, "" }
+        };
+        QString error;
+        REQUIRE_FALSE( coordinator.startRun( chain( 1 ), dir, &error ) );
+        REQUIRE( error.contains( QStringLiteral( "checkpoint" ) ) );
+    }
+
+    // The failed start leaves the coordinator reusable: the retry is a fresh
+    // run rather than a wedge behind the unpublished first attempt.
+    REQUIRE( coordinator.startRun( chain( 1 ), dir ) );
+    REQUIRE( waitForCompleted( coordinator ) );
+    REQUIRE( executed.load() == 1 );
+}
+
 TEST_CASE( "A refused checkpoint publish keeps the previous checkpoint intact",
            "[d17][workflow][recovery]" )
 {
