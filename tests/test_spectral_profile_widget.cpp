@@ -606,6 +606,18 @@ TEST_CASE("D13 band composite palette binds, maps and clamps safely", "[gui][spe
     REQUIRE(palette.greenBand() == 0);
     REQUIRE(palette.blueBand() == 0);
 
+    // Re-binding resets the mapping through the same signal consumers use for
+    // user edits; otherwise downstream render state keeps the old bands.
+    const int mappingsBeforeRebind = mapSpy.count();
+    palette.bindRasterLayer(layer.get());
+    REQUIRE(palette.redBand() == 0);
+    REQUIRE(palette.greenBand() == 0);
+    REQUIRE(palette.blueBand() == 0);
+    REQUIRE(mapSpy.count() == mappingsBeforeRebind + 1);
+    REQUIRE(mapSpy.last().at(0).toInt() == 0);
+    REQUIRE(mapSpy.last().at(1).toInt() == 0);
+    REQUIRE(mapSpy.last().at(2).toInt() == 0);
+
     palette.setStretchMethod(2, 2.5);
     REQUIRE(stretchSpy.count() == 1);
     REQUIRE(stretchSpy.first().at(0).toInt() == 2);
