@@ -331,6 +331,15 @@ TEST_CASE( "temporal capability sidecars expose grid SAR and real monitor failur
            .value( QStringLiteral( "requires_shared_grid" ) ).toBool() );
   CHECK( failureHas( composite, QStringLiteral( "GRID_MISMATCH" ), QStringLiteral( "网格不一致" ) ) );
 
+  const QJsonObject indexSeries = capability( QStringLiteral( "rs-temporal-index-series" ) );
+  CHECK( indexSeries.value( QStringLiteral( "crs" ) ).toObject()
+           .value( QStringLiteral( "requires_shared_grid" ) ).toBool() );
+  CHECK( failureHas( indexSeries, QStringLiteral( "GRID_MISMATCH" ), QStringLiteral( "网格不一致" ) ) );
+
+  const QJsonObject relations = loadJsonObject( QStringLiteral( "data/processing/algorithm_meta/capability/capability_relations.json" ) );
+  const QStringList sharedGrid = stringList( arrayMember( relations, QStringLiteral( "requires_shared_grid" ) ) );
+  CHECK( sharedGrid.contains( QStringLiteral( "rs:temporal_index_series" ) ) );
+
   const QJsonObject gapFill = capability( QStringLiteral( "rs-temporal-gap-fill" ) );
   const QStringList modalities = stringList( arrayMember( gapFill, QStringLiteral( "modality" ) ) );
   CHECK( modalities.contains( QStringLiteral( "optical" ) ) );

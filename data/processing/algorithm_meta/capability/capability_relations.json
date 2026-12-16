@@ -602,6 +602,7 @@
     "rs:sar_terrain_flatten",
     "rs:segment_stats",
     "rs:temporal_composite",
+    "rs:temporal_index_series",
     "rs:temporal_sar_fusion",
     "rs:topographic_correction"
   ],
