@@ -1,5 +1,5 @@
 {
-  "id": "otb_bilateral_filter",
+  "id": "otb_gaussian_filter",
   "name": "OTB Smoothing (Gaussian)",
   "group": "Image Filtering",
   "group_id": "filtering",
