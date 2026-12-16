@@ -207,12 +207,12 @@ std::map<std::string, std::vector<ClassSlice>> scanClassSlices(
     if ( !std::filesystem::exists( root, ec ) )
         return slices;
 
-    // Match `class [Export] Name [final] [: bases] {` then match its braces.
-    // The tree styles include export macros and
-    // trailing `final` markers, so the NAME is taken from the trailing token
-    // group and `final` itself is never accepted as a class name.
-    static const std::regex declRe(
-        R"re(\bclass\s+((?:\w+\s+)*)(\w+)\s*(?::\s*([^{;]+))?\{)re" );
+    // Match each `class` token independently, then parse the declarator. A
+    // single greedy declaration regex is not safe here: a documented sentence
+    // such as "The base class handles:" can otherwise consume hundreds of
+    // bytes through the next real `{`, causing sregex_iterator to skip the
+    // actual class declaration inside that false match.
+    static const std::regex classTokenRe( R"re(\bclass\s+)re" );
 
     std::filesystem::recursive_directory_iterator it(
         root, std::filesystem::directory_options::skip_permission_denied, ec );
@@ -243,38 +243,84 @@ std::map<std::string, std::vector<ClassSlice>> scanClassSlices(
         }
         const std::string rel = std::filesystem::proximate(
             p, std::filesystem::path( sourceRoot ) / "src" ).generic_string();
-        for ( auto mit = std::sregex_iterator( text.begin(), text.end(), declRe );
+        for ( auto mit = std::sregex_iterator( text.begin(), text.end(), classTokenRe );
               mit != std::sregex_iterator(); ++mit )
         {
-            std::string name = ( *mit )[2].str();
-            if ( name == "final" )
+            const size_t classPos = static_cast<size_t>( mit->position() );
+            if ( matchIsQuoted( text, classPos ) )
+                continue;
+
+            auto skipWs = [ &text ]( size_t cursor ) {
+                while ( cursor < text.size()
+                        && std::isspace( static_cast<unsigned char>( text[cursor] ) ) )
+                    ++cursor;
+                return cursor;
+            };
+            auto isIdentStart = []( char c ) {
+                return std::isalpha( static_cast<unsigned char>( c ) ) || c == '_';
+            };
+            auto isIdent = []( char c ) {
+                return std::isalnum( static_cast<unsigned char>( c ) ) || c == '_';
+            };
+
+            size_t cursor = classPos + static_cast<size_t>( mit->length() );
+            std::vector<std::string> declaratorTokens;
+            for ( ;; )
             {
-                // Trailing `final`: the real name is the last token of the
-                // prefix ("class Foo final : ..." → group1 = "Foo ").
-                std::string prefix = ( *mit )[1].str();
-                while ( !prefix.empty()
-                        && ( prefix.back() == ' ' || prefix.back() == '\t'
-                             || prefix.back() == '\r' || prefix.back() == '\n' ) )
-                    prefix.pop_back();
-                const auto last = prefix.find_last_of( " \t\r\n" );
-                name = last == std::string::npos ? prefix
-                                                 : prefix.substr( last + 1 );
+                cursor = skipWs( cursor );
+                if ( cursor >= text.size() || !isIdentStart( text[cursor] ) )
+                    break;
+                const size_t begin = cursor;
+                while ( cursor < text.size() && isIdent( text[cursor] ) )
+                    ++cursor;
+                declaratorTokens.push_back( text.substr( begin, cursor - begin ) );
+                const size_t afterWs = skipWs( cursor );
+                if ( afterWs < text.size() && isIdentStart( text[afterWs] ) )
+                {
+                    cursor = afterWs;
+                    continue;
+                }
+                cursor = afterWs;
+                break;
             }
+            if ( declaratorTokens.empty() )
+                continue;
+
+            std::string name = declaratorTokens.back();
+            if ( name == "final" && declaratorTokens.size() >= 2 )
+                name = declaratorTokens[declaratorTokens.size() - 2];
             if ( !classNames.count( name ) )
                 continue;
-            if ( matchIsQuoted( text, static_cast<size_t>( mit->position() ) ) )
+
+            cursor = skipWs( cursor );
+            std::string basesText;
+            size_t bodyStart = std::string::npos;
+            if ( cursor < text.size() && text[cursor] == ':' )
+            {
+                const size_t basesBegin = cursor + 1;
+                size_t scan = basesBegin;
+                while ( scan < text.size() && text[scan] != '{' && text[scan] != ';' )
+                    ++scan;
+                if ( scan >= text.size() || text[scan] != '{' )
+                    continue;
+                basesText = text.substr( basesBegin, scan - basesBegin );
+                bodyStart = scan;
+            }
+            else if ( cursor < text.size() && text[cursor] == '{' )
+            {
+                bodyStart = cursor;
+            }
+            if ( bodyStart == std::string::npos )
                 continue;
+
             ClassSlice slice;
             slice.file = rel;
             slice.isHeader = ( ext != ".cpp" );
-            const size_t bodyStart = static_cast<size_t>( ( *mit ).position() )
-                                     + static_cast<size_t>( ( *mit ).length() ) - 1;
             const Span body = matchBrace( text, bodyStart );
             // An empty but balanced class has equal begin/end positions.
             if ( body.begin != bodyStart + 1 )
                 continue;
             slice.body = text.substr( body.begin, body.end - body.begin );
-            const std::string basesText = ( *mit )[3].str();
             // Each comma-separated base clause is a possibly-qualified name
             // ("public sicnu::operators::RSOperator") — the BASE is its last
             // identifier token; access specifiers are dropped.

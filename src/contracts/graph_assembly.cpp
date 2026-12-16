@@ -13,6 +13,7 @@
 #include <json/json.h>
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -366,6 +367,14 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
         // Canonical forward slashes: the snapshot must regenerate to the
         // same bytes on MSVC.
         std::replace( path.begin(), path.end(), '\\', '/' );
+        // CommandRefScanner evidence is file:line for local diagnosis, but the
+        // graph contract stores the evidence FILE. Keeping the line here makes
+        // the byte gate red for every unrelated edit above a command.
+        const std::size_t colon = path.find_last_of( ':' );
+        if ( colon != std::string::npos && colon + 1 < path.size() &&
+             std::all_of( path.begin() + static_cast<std::ptrdiff_t>( colon + 1 ),
+                          path.end(), []( unsigned char ch ) { return std::isdigit( ch ); } ) )
+            path.erase( colon );
         return path;
     };
     for ( auto &n : g.nodesMutable() )

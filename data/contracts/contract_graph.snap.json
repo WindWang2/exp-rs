@@ -2,6 +2,42 @@
   "edges" : 
   [
     {
+      "from" : "cartography:compose",
+      "kind" : "capability_for",
+      "origin" : "data/agent/capabilities/tools.json",
+      "to" : "cartography:compose"
+    },
+    {
+      "from" : "cartography:export",
+      "kind" : "capability_for",
+      "origin" : "data/agent/capabilities/tools.json",
+      "to" : "cartography:export"
+    },
+    {
+      "from" : "cartography:preflight",
+      "kind" : "capability_for",
+      "origin" : "data/agent/capabilities/tools.json",
+      "to" : "cartography:preflight"
+    },
+    {
+      "from" : "cartography:produce",
+      "kind" : "capability_for",
+      "origin" : "data/agent/capabilities/tools.json",
+      "to" : "cartography:produce"
+    },
+    {
+      "from" : "cartography:repair",
+      "kind" : "capability_for",
+      "origin" : "data/agent/capabilities/tools.json",
+      "to" : "cartography:repair"
+    },
+    {
+      "from" : "cartography:validate",
+      "kind" : "capability_for",
+      "origin" : "data/agent/capabilities/tools.json",
+      "to" : "cartography:validate"
+    },
+    {
       "from" : "gdal:clip",
       "kind" : "capability_for",
       "origin" : "data/agent/capabilities/io.json",
@@ -2352,6 +2388,42 @@
       "kind" : "preflight_action",
       "origin" : "scientific_preflight.cpp",
       "to" : "temporal.preflight_collection"
+    },
+    {
+      "from" : "cartography:compose",
+      "kind" : "scientific_contract_for",
+      "origin" : "src/contracts/scientific_contract.cpp",
+      "to" : "cartography:compose"
+    },
+    {
+      "from" : "cartography:export",
+      "kind" : "scientific_contract_for",
+      "origin" : "src/contracts/scientific_contract.cpp",
+      "to" : "cartography:export"
+    },
+    {
+      "from" : "cartography:preflight",
+      "kind" : "scientific_contract_for",
+      "origin" : "src/contracts/scientific_contract.cpp",
+      "to" : "cartography:preflight"
+    },
+    {
+      "from" : "cartography:produce",
+      "kind" : "scientific_contract_for",
+      "origin" : "src/contracts/scientific_contract.cpp",
+      "to" : "cartography:produce"
+    },
+    {
+      "from" : "cartography:repair",
+      "kind" : "scientific_contract_for",
+      "origin" : "src/contracts/scientific_contract.cpp",
+      "to" : "cartography:repair"
+    },
+    {
+      "from" : "cartography:validate",
+      "kind" : "scientific_contract_for",
+      "origin" : "src/contracts/scientific_contract.cpp",
+      "to" : "cartography:validate"
     },
     {
       "from" : "io:build_overviews",
@@ -6043,377 +6115,377 @@
     {
       "id" : "harness/ACQUISITION_DATES_MISSING",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/AUTONOMY_AGENT_MODE_REQUIRED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_ALLOWED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_COURSE_CAP",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_DOWNGRADED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_LAB_STUDENT_EXECUTION",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_LEVEL_TOO_LOW",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_MODE_CEILING",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_OVERRIDE_DENIED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/AUTONOMY_UNKNOWN_CAPABILITY",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/autonomy/autonomy_decision.h"
     },
     {
       "id" : "harness/BAND_IDENTITY_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/BAND_ROLE_UNRESOLVED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/BASELINE_NO_ZERO_DOPPLER_MASTER",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/BASELINE_NO_ZERO_DOPPLER_SLAVE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/BASELINE_STATE_INTERPOLATION_FAILED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/CALIBRATION_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/CANCELLED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/CATEGORICAL_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/COMPLEX_BANDS_REQUIRED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/COREGISTRATION_FAILED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/CRS_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/DATASET_NOT_FOUND",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/DATES_NOT_ASCENDING",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/DEM_CRS_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/DEM_EXTENT_INSUFFICIENT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/DEM_GRID_UNSUPPORTED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/ENTITY_AMBIGUOUS",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/EXECUTION_FAILED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/FACT_CONFLICT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/GRID_CRS_MISSING",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/GRID_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/IDENTITY_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/INSUFFICIENT_MEMORY",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/INTENT_AMBIGUOUS",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/INVALID_PARAMETER",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/INVALID_PLAN",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/INVALID_RADIOMETRY",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/IO_ERROR",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/MAP_PREFLIGHT_FAILED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/MODALITY_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/MODEL_INCOMPATIBLE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/MODEL_NOT_READY",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/NETWORK_INVERSION_EPOCH_LIMIT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/NETWORK_INVERSION_PAIR_LIMIT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/NETWORK_INVERSION_PATTERN_BLOWUP",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/NETWORK_INVERSION_RANK_DEFICIENT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/NONDETERMINISTIC_CHAIN",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/NOT_SUPPORTED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/NUMERIC_DOMAIN_CHAIN",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/ORBIT_EPOCH_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/ORBIT_SEGMENT_INVALID",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/OUTPUT_IDENTITY_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/OUTPUT_INVALID",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/OUTPUT_PATH_COLLISION",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/PAIR_GRAPH_DISCONNECTED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/PATH_OUTSIDE_WORKSPACE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/POLARIZATION_MISMATCH",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/PREFLIGHT_BLOCKED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/RESOURCE_OVER_BUDGET",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/SCENE_TRUTH_INVALID",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/TEACHING_REFUSAL",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/TEMPORAL_CALENDAR_CONFLICT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/TEMPORAL_MISALIGNMENT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/TIME_ORDER_INVALID",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/TOOL_NOT_FOUND",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/TOPO_PHASE_METADATA_MISSING",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/TOPO_PHASE_ORBIT_COVERAGE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/TRAINING_INVALID",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/TRANSIENT_FAILURE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/UNWRAP_PROVIDER_FAILED",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/UNWRAP_PROVIDER_INVALID_OUTPUT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/UNWRAP_PROVIDER_TIMEOUT",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.cpp"
     },
     {
       "id" : "harness/UNWRAP_PROVIDER_UNAVAILABLE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/WAVELENGTH_INCOMPATIBLE",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "harness/WORKFLOW_NOT_FOUND",
       "kind" : "error_code",
-      "origin" : "harness_error.h"
+      "origin" : "src/agent/harness/harness_error.h"
     },
     {
       "id" : "operator/AlreadyRunning",
@@ -8428,6 +8500,73 @@
     {
       "attributes" : 
       [
+        "mapspec"
+      ],
+      "id" : "cartography:compose",
+      "kind" : "operator",
+      "origin" : "src/agent/cartography/cartography_operators.cpp"
+    },
+    {
+      "attributes" : 
+      [
+        "directory",
+        "dpi",
+        "file_name",
+        "format",
+        "layout",
+        "pages"
+      ],
+      "id" : "cartography:export",
+      "kind" : "operator",
+      "origin" : "src/agent/cartography/cartography_operators.cpp"
+    },
+    {
+      "attributes" : 
+      [
+        "mapspec"
+      ],
+      "id" : "cartography:preflight",
+      "kind" : "operator",
+      "origin" : "src/agent/cartography/cartography_operators.cpp"
+    },
+    {
+      "attributes" : 
+      [
+        "directory",
+        "dpi",
+        "file_name",
+        "format",
+        "mapspec",
+        "max_repair_iterations",
+        "require_preflight_pass",
+        "write_manifest"
+      ],
+      "id" : "cartography:produce",
+      "kind" : "operator",
+      "origin" : "src/agent/cartography/cartography_operators.cpp"
+    },
+    {
+      "attributes" : 
+      [
+        "mapspec",
+        "max_iterations"
+      ],
+      "id" : "cartography:repair",
+      "kind" : "operator",
+      "origin" : "src/agent/cartography/cartography_operators.cpp"
+    },
+    {
+      "attributes" : 
+      [
+        "mapspec"
+      ],
+      "id" : "cartography:validate",
+      "kind" : "operator",
+      "origin" : "src/agent/cartography/cartography_operators.cpp"
+    },
+    {
+      "attributes" : 
+      [
         "cropToCutline",
         "cutline",
         "extent",
@@ -8593,6 +8732,7 @@
     {
       "attributes" : 
       [
+        "includeRemoteProbe",
         "includeStatistics",
         "input"
       ],
@@ -8862,8 +9002,6 @@
       "attributes" : 
       [
         "band",
-        "bias",
-        "gain",
         "input",
         "metadata_path",
         "output"
@@ -8877,8 +9015,6 @@
       [
         "airmass",
         "band",
-        "bias",
-        "gain",
         "input",
         "metadata_path",
         "output"
@@ -8982,7 +9118,10 @@
         "band",
         "before",
         "beforeBand",
-        "output"
+        "chunkedMode",
+        "output",
+        "resumeStateBase",
+        "scratchRoot"
       ],
       "id" : "rs:change_cva",
       "kind" : "operator",
@@ -9012,6 +9151,7 @@
         "band",
         "before",
         "beforeBand",
+        "chunkedMode",
         "cleanup",
         "cleanupIterations",
         "makeMask",
@@ -9019,6 +9159,8 @@
         "minAreaPixels",
         "output",
         "percentile",
+        "resumeStateBase",
+        "scratchRoot",
         "statisticalK",
         "threshold",
         "thresholdMethod"
@@ -9035,7 +9177,10 @@
         "band",
         "before",
         "beforeBand",
-        "output"
+        "chunkedMode",
+        "output",
+        "resumeStateBase",
+        "scratchRoot"
       ],
       "id" : "rs:change_difference",
       "kind" : "operator",
@@ -9077,7 +9222,10 @@
         "band",
         "before",
         "beforeBand",
-        "output"
+        "chunkedMode",
+        "output",
+        "resumeStateBase",
+        "scratchRoot"
       ],
       "id" : "rs:change_mad",
       "kind" : "operator",
@@ -9091,7 +9239,10 @@
         "band",
         "before",
         "beforeBand",
-        "output"
+        "chunkedMode",
+        "output",
+        "resumeStateBase",
+        "scratchRoot"
       ],
       "id" : "rs:change_normalized_difference",
       "kind" : "operator",
@@ -9105,7 +9256,10 @@
         "band",
         "before",
         "beforeBand",
-        "output"
+        "chunkedMode",
+        "output",
+        "resumeStateBase",
+        "scratchRoot"
       ],
       "id" : "rs:change_ratio",
       "kind" : "operator",
@@ -9159,6 +9313,7 @@
         "min_area_pixels",
         "op",
         "output",
+        "tile_size",
         "window"
       ],
       "id" : "rs:connected_components",
@@ -9337,6 +9492,7 @@
         "min_area_pixels",
         "op",
         "output",
+        "tile_size",
         "window"
       ],
       "id" : "rs:fill_holes",
@@ -9350,6 +9506,7 @@
         "input",
         "output",
         "stat",
+        "tile_size",
         "window"
       ],
       "id" : "rs:focal_stats",
@@ -9508,14 +9665,7 @@
     {
       "attributes" : 
       [
-        "band",
-        "connectivity",
-        "input",
-        "iterations",
-        "min_area_pixels",
-        "op",
-        "output",
-        "window"
+        "extremum"
       ],
       "id" : "rs:local_extrema",
       "kind" : "operator",
@@ -9640,6 +9790,7 @@
         "min_area_pixels",
         "op",
         "output",
+        "tile_size",
         "window"
       ],
       "id" : "rs:morphology",
@@ -9859,6 +10010,7 @@
         "min_area_pixels",
         "op",
         "output",
+        "tile_size",
         "window"
       ],
       "id" : "rs:proximity",
@@ -10481,6 +10633,7 @@
         "min_area_pixels",
         "op",
         "output",
+        "tile_size",
         "window"
       ],
       "id" : "rs:sieve",
@@ -10556,6 +10709,7 @@
         "index",
         "input",
         "nir",
+        "offset",
         "output",
         "postfire",
         "red",
@@ -11370,7 +11524,7 @@
     {
       "attributes" : 
       [
-        "family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"cartography:compose\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"InvalidInputData\",\"NotInitialized\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "cartography:compose",
       "kind" : "scientific_contract",
@@ -11379,7 +11533,7 @@
     {
       "attributes" : 
       [
-        "family:cartography + schema read (cartography_operators.cpp: writes temp \u2192 verifies \u2192 sha256 \u2192 renames)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:cartography + schema read (cartography_operators.cpp: writes temp \\u2192 verifies \\u2192 sha256 \\u2192 renames)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"cartography:export\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"InvalidInputData\",\"NotInitialized\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "cartography:export",
       "kind" : "scientific_contract",
@@ -11388,7 +11542,7 @@
     {
       "attributes" : 
       [
-        "family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"cartography:preflight\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"InvalidInputData\",\"NotInitialized\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "cartography:preflight",
       "kind" : "scientific_contract",
@@ -11397,7 +11551,7 @@
     {
       "attributes" : 
       [
-        "family:cartography + schema read (cartography_operators.cpp: staged produce, cancelled delivery leaves directory untouched)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:cartography + schema read (cartography_operators.cpp: staged produce, cancelled delivery leaves directory untouched)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"cartography:produce\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"InvalidInputData\",\"NotInitialized\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "cartography:produce",
       "kind" : "scientific_contract",
@@ -11406,7 +11560,7 @@
     {
       "attributes" : 
       [
-        "family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"cartography:repair\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"InvalidInputData\",\"NotInitialized\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "cartography:repair",
       "kind" : "scientific_contract",
@@ -11415,7 +11569,7 @@
     {
       "attributes" : 
       [
-        "family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:cartography + schema read (cartography_operators.cpp: MapSpec verdict JSON, no raster output)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"cartography:validate\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"InvalidInputData\",\"NotInitialized\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "cartography:validate",
       "kind" : "scientific_contract",
@@ -11424,7 +11578,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: in-place derived data)"
+        "{\"atomic_publication\":\"direct_write\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: in-place derived data)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"in-place overview building is the documented gdaladdo contract\",\"operator_id\":\"io:build_overviews\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:build_overviews",
       "kind" : "scientific_contract",
@@ -11433,7 +11587,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_fabric_operators.h)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_fabric_operators.h)\",\"input_domain\":\"none\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:cache_prefetch\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:cache_prefetch",
       "kind" : "scientific_contract",
@@ -11442,7 +11596,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_fabric_operators.h: STAC/catalog query behind one CatalogQuery vocabulary)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_fabric_operators.h: STAC/catalog query behind one CatalogQuery vocabulary)\",\"input_domain\":\"none\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:catalog_search\",\"output_domain\":\"table\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:catalog_search",
       "kind" : "scientific_contract",
@@ -11451,7 +11605,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: source-CRS crop; refuses CRS-less datasets without a declared fallback)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: source-CRS crop; refuses CRS-less datasets without a declared fallback)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:clip\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:clip",
       "kind" : "scientific_contract",
@@ -11460,7 +11614,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: deterministic conversion kernels through the geospatial core)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: deterministic conversion kernels through the geospatial core)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:convert_format\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:convert_format",
       "kind" : "scientific_contract",
@@ -11469,7 +11623,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_fabric_operators.h: named-dimension chunk plan, windowed materialization only)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_fabric_operators.h: named-dimension chunk plan, windowed materialization only)\",\"input_domain\":\"none\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:cube_plan\",\"output_domain\":\"table\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:cube_plan",
       "kind" : "scientific_contract",
@@ -11478,7 +11632,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_fabric_operators.cpp: FirstWins overlap, atomic writeFileAtomic publication)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_fabric_operators.cpp: FirstWins overlap, atomic writeFileAtomic publication)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:cube_window\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:cube_window",
       "kind" : "scientific_contract",
@@ -11487,7 +11641,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: read-only, no full scan)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: read-only, no full scan)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:doctor\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:doctor",
       "kind" : "scientific_contract",
@@ -11496,7 +11650,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: read-only, no full scan)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: read-only, no full scan)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:inspect\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:inspect",
       "kind" : "scientific_contract",
@@ -11505,7 +11659,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: COG driver + safe preset + pre-publish validation)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: COG driver + safe preset + pre-publish validation)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:make_cog\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:make_cog",
       "kind" : "scientific_contract",
@@ -11514,7 +11668,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: whitelist write-back + read-back verification)"
+        "{\"atomic_publication\":\"direct_write\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: whitelist write-back + read-back verification)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:metadata_patch\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:metadata_patch",
       "kind" : "scientific_contract",
@@ -11523,7 +11677,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: float resampling through GDAL warp kernels)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: float resampling through GDAL warp kernels)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:reproject\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:reproject",
       "kind" : "scientific_contract",
@@ -11532,7 +11686,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: redacted subdataset inventory)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: redacted subdataset inventory)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:subdatasets\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:subdatasets",
       "kind" : "scientific_contract",
@@ -11541,7 +11695,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: deterministic conversion kernels through the geospatial core)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: deterministic conversion kernels through the geospatial core)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:translate\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:translate",
       "kind" : "scientific_contract",
@@ -11550,7 +11704,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: streaming reader\u2192writer vector contract)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: streaming reader\\u2192writer vector contract)\",\"input_domain\":\"vector\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:vector_convert\",\"output_domain\":\"vector\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:vector_convert",
       "kind" : "scientific_contract",
@@ -11559,7 +11713,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: digest recompute integrity gate, fails closed)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: digest recompute integrity gate, fails closed)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:verify_dataset\",\"output_domain\":\"none\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:verify_dataset",
       "kind" : "scientific_contract",
@@ -11568,7 +11722,7 @@
     {
       "attributes" : 
       [
-        "family:io + schema read (io_operators.h: float resampling through GDAL warp kernels)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:io + schema read (io_operators.h: float resampling through GDAL warp kernels)\",\"input_domain\":\"any\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"io:warp\",\"output_domain\":\"any\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"FileNotReadable\",\"FileNotWritable\",\"InvalidInputData\",\"GdalError\",\"Cancelled\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "io:warp",
       "kind" : "scientific_contract",
@@ -11577,7 +11731,7 @@
     {
       "attributes" : 
       [
-        "review:spectral detection writer reads (Float32 scores)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:spectral detection writer reads (Float32 scores)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:ace\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:ace",
       "kind" : "scientific_contract",
@@ -11586,7 +11740,7 @@
     {
       "attributes" : 
       [
-        "family:grid + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:grid + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:align\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"matched_grid\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:align",
       "kind" : "scientific_contract",
@@ -11595,7 +11749,7 @@
     {
       "attributes" : 
       [
-        "family:mask + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:mask + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:apply_mask\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:apply_mask",
       "kind" : "scientific_contract",
@@ -11604,7 +11758,7 @@
     {
       "attributes" : 
       [
-        "review:atmospheric header reads (converts DN; radiance/reflectance out)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:atmospheric header reads (converts DN; radiance/reflectance out)\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"output domain follows the declared method (radiance or surface reflectance)\",\"operator_id\":\"rs:atmospheric_correction\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:atmospheric_correction",
       "kind" : "scientific_contract",
@@ -11613,7 +11767,7 @@
     {
       "attributes" : 
       [
-        "review:atmospheric header reads (converts DN; radiance/reflectance out)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:atmospheric header reads (converts DN; radiance/reflectance out)\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"output domain follows the declared method (radiance or surface reflectance)\",\"operator_id\":\"rs:atmospheric_dos1\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:atmospheric_dos1",
       "kind" : "scientific_contract",
@@ -11622,7 +11776,7 @@
     {
       "attributes" : 
       [
-        "review:atmospheric header reads (converts DN; radiance/reflectance out)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:atmospheric header reads (converts DN; radiance/reflectance out)\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"output domain follows the declared method (radiance or surface reflectance)\",\"operator_id\":\"rs:atmospheric_dos2\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:atmospheric_dos2",
       "kind" : "scientific_contract",
@@ -11631,7 +11785,7 @@
     {
       "attributes" : 
       [
-        "review:atmospheric header reads (converts DN; radiance/reflectance out)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:atmospheric header reads (converts DN; radiance/reflectance out)\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"output domain follows the declared method (radiance or surface reflectance)\",\"operator_id\":\"rs:atmospheric_quac\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:atmospheric_quac",
       "kind" : "scientific_contract",
@@ -11640,7 +11794,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index; expression is domain-agnostic"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index; expression is domain-agnostic\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:band_math\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:band_math",
       "kind" : "scientific_contract",
@@ -11649,7 +11803,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:band_ratio\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:band_ratio",
       "kind" : "scientific_contract",
@@ -11658,7 +11812,7 @@
     {
       "attributes" : 
       [
-        "family:radiometric + schema read (sun/view geometry normalization to a reference geometry)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:radiometric + schema read (sun/view geometry normalization to a reference geometry)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:brdf_normalization\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:brdf_normalization",
       "kind" : "scientific_contract",
@@ -11667,7 +11821,7 @@
     {
       "attributes" : 
       [
-        "review:spectral detection writer reads (Float32 scores)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:spectral detection writer reads (Float32 scores)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:cem_detection\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:cem_detection",
       "kind" : "scientific_contract",
@@ -11676,7 +11830,7 @@
     {
       "attributes" : 
       [
-        "family:model-runtime + schema read (rs_model_task_operators.h: single-pass, typed JSON artifact exp-rs-classification/1 family)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:model-runtime + schema read (rs_model_task_operators.h: single-pass, typed JSON artifact exp-rs-classification/1 family)\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"product is a typed JSON artifact, not a categorical raster\",\"operator_id\":\"rs:change\",\"output_domain\":\"none\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change",
       "kind" : "scientific_contract",
@@ -11685,7 +11839,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_cva\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_cva",
       "kind" : "scientific_contract",
@@ -11694,7 +11848,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_cva_angle\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_cva_angle",
       "kind" : "scientific_contract",
@@ -11703,7 +11857,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"method=change_mask yields a binary mask; difference/normalized_difference yield an index\",\"operator_id\":\"rs:change_detection\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_detection",
       "kind" : "scientific_contract",
@@ -11712,7 +11866,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_difference\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_difference",
       "kind" : "scientific_contract",
@@ -11721,7 +11875,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_irmad\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_irmad",
       "kind" : "scientific_contract",
@@ -11730,7 +11884,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_log_ratio\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_log_ratio",
       "kind" : "scientific_contract",
@@ -11739,7 +11893,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_mad\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_mad",
       "kind" : "scientific_contract",
@@ -11748,7 +11902,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_normalized_difference\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_normalized_difference",
       "kind" : "scientific_contract",
@@ -11757,7 +11911,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_ratio\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_ratio",
       "kind" : "scientific_contract",
@@ -11766,7 +11920,7 @@
     {
       "attributes" : 
       [
-        "family:change + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:change + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:change_sam\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:change_sam",
       "kind" : "scientific_contract",
@@ -11775,7 +11929,7 @@
     {
       "attributes" : 
       [
-        "family:model-runtime + schema read (rs_model_task_operators.h: single-pass, typed JSON artifact exp-rs-classification/1 family)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:model-runtime + schema read (rs_model_task_operators.h: single-pass, typed JSON artifact exp-rs-classification/1 family)\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"product is a typed JSON artifact, not a categorical raster\",\"operator_id\":\"rs:classify\",\"output_domain\":\"none\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:classify",
       "kind" : "scientific_contract",
@@ -11784,7 +11938,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read (rs_cn_product_import_operator.h)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read (rs_cn_product_import_operator.h)\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:cn_product_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:cn_product_import",
       "kind" : "scientific_contract",
@@ -11793,7 +11947,7 @@
     {
       "attributes" : 
       [
-        "review:connected-components writer reads (Float32 labels, NaN)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"float32_nodata_nan\",\"class_id_range\":\"1..16777216\",\"evidence\":\"review:connected-components writer reads (Float32 labels, NaN)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"labels are int ids stored in Float32: exact only up to 2^24 components\",\"operator_id\":\"rs:connected_components\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:connected_components",
       "kind" : "scientific_contract",
@@ -11802,7 +11956,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:continuum_removal\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:continuum_removal",
       "kind" : "scientific_contract",
@@ -11811,7 +11965,7 @@
     {
       "attributes" : 
       [
-        "family:enhancement + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:enhancement + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:contrast_stretch\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:contrast_stretch",
       "kind" : "scientific_contract",
@@ -11820,7 +11974,7 @@
     {
       "attributes" : 
       [
-        "test:test_model_tasks/f-ops-5 + detection engine seam"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"tile_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"test:test_model_tasks/f-ops-5 + detection engine seam\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:detect\",\"output_domain\":\"vector\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:detect",
       "kind" : "scientific_contract",
@@ -11829,7 +11983,7 @@
     {
       "attributes" : 
       [
-        "family:radiometric + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:radiometric + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:dn_to_radiance\",\"output_domain\":\"radiance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"param_driven\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:dn_to_radiance",
       "kind" : "scientific_contract",
@@ -11838,7 +11992,7 @@
     {
       "attributes" : 
       [
-        "family:model-runtime + schema read"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"tile_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:model-runtime + schema read\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:embedding\",\"output_domain\":\"features\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:embedding",
       "kind" : "scientific_contract",
@@ -11847,7 +12001,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + ADR 0163 (derived spectral-table artifact; sensor projection refuses without wavelength metadata)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + ADR 0163 (derived spectral-table artifact; sensor projection refuses without wavelength metadata)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:endmember_analysis\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:endmember_analysis",
       "kind" : "scientific_contract",
@@ -11856,7 +12010,7 @@
     {
       "attributes" : 
       [
-        "family:spectral; result is an endmember table (no file writes)"
+        "{\"atomic_publication\":\"json_result_only\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral; result is an endmember table (no file writes)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:endmember_extraction\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:endmember_extraction",
       "kind" : "scientific_contract",
@@ -11865,7 +12019,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:evi\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:evi",
       "kind" : "scientific_contract",
@@ -11874,7 +12028,7 @@
     {
       "attributes" : 
       [
-        "family:bands + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:bands + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:extract_bands\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:extract_bands",
       "kind" : "scientific_contract",
@@ -11883,7 +12037,7 @@
     {
       "attributes" : 
       [
-        "family:features + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:features + schema read\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:feature_normalize\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:feature_normalize",
       "kind" : "scientific_contract",
@@ -11892,7 +12046,7 @@
     {
       "attributes" : 
       [
-        "family:features + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:features + schema read\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:feature_select\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:feature_select",
       "kind" : "scientific_contract",
@@ -11901,7 +12055,7 @@
     {
       "attributes" : 
       [
-        "family:features + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:features + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:feature_stack\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:feature_stack",
       "kind" : "scientific_contract",
@@ -11910,7 +12064,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"input_preserved\",\"class_id_range\":\"\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:fill_holes\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:fill_holes",
       "kind" : "scientific_contract",
@@ -11919,7 +12073,7 @@
     {
       "attributes" : 
       [
-        "family:filter + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:filter + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:focal_stats\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:focal_stats",
       "kind" : "scientific_contract",
@@ -11928,7 +12082,7 @@
     {
       "attributes" : 
       [
-        "family:fusion + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:fusion + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:fusion_brovey\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:fusion_brovey",
       "kind" : "scientific_contract",
@@ -11937,7 +12091,7 @@
     {
       "attributes" : 
       [
-        "family:fusion + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:fusion + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:fusion_gram_schmidt\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:fusion_gram_schmidt",
       "kind" : "scientific_contract",
@@ -11946,7 +12100,7 @@
     {
       "attributes" : 
       [
-        "family:fusion + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:fusion + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:fusion_ihs\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:fusion_ihs",
       "kind" : "scientific_contract",
@@ -11955,7 +12109,7 @@
     {
       "attributes" : 
       [
-        "family:fusion + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:fusion + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:fusion_linear\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:fusion_linear",
       "kind" : "scientific_contract",
@@ -11964,7 +12118,7 @@
     {
       "attributes" : 
       [
-        "family:fusion + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:fusion + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:fusion_pca\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:fusion_pca",
       "kind" : "scientific_contract",
@@ -11973,7 +12127,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"output domain is the product's stored levels; scale/offset stay in metadata\",\"operator_id\":\"rs:gaofen_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:gaofen_import",
       "kind" : "scientific_contract",
@@ -11982,7 +12136,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"output domain is the product's stored levels; scale/offset stay in metadata\",\"operator_id\":\"rs:hj_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:hj_import",
       "kind" : "scientific_contract",
@@ -11991,7 +12145,7 @@
     {
       "attributes" : 
       [
-        "family:enhancement + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:enhancement + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:image_enhancement\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:image_enhancement",
       "kind" : "scientific_contract",
@@ -12000,7 +12154,7 @@
     {
       "attributes" : 
       [
-        "family:fusion + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:fusion + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:image_fusion\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:image_fusion",
       "kind" : "scientific_contract",
@@ -12009,7 +12163,7 @@
     {
       "attributes" : 
       [
-        "test:test_model_runtime_8/f-ops-1 + tile engine seam"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"tile_level\",\"categorical_encoding\":\"byte_uint16_escalating\",\"class_id_range\":\"0..65534\",\"evidence\":\"test:test_model_runtime_8/f-ops-1 + tile engine seam\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:infer\",\"output_domain\":\"features\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:infer",
       "kind" : "scientific_contract",
@@ -12018,7 +12172,7 @@
     {
       "attributes" : 
       [
-        "review:cv::kmeans attempts=3 RNG semantics + replay test"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"review:cv::kmeans attempts=3 RNG semantics + replay test\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"algorithm=isodata is the deterministic even-row-seeded variant\",\"operator_id\":\"rs:kmeans_classification\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:kmeans_classification",
       "kind" : "scientific_contract",
@@ -12027,7 +12181,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"output domain is the product's stored levels; scale/offset stay in metadata\",\"operator_id\":\"rs:landsat_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:landsat_import",
       "kind" : "scientific_contract",
@@ -12036,7 +12190,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-tools + schema read (rs_library_select_operator.h: requires output, persists the subset library via subset.save)"
+        "{\"atomic_publication\":\"direct_write\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-tools + schema read (rs_library_select_operator.h: requires output, persists the subset library via subset.save)\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:library_select\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:library_select",
       "kind" : "scientific_contract",
@@ -12045,7 +12199,7 @@
     {
       "attributes" : 
       [
-        "family:filter + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:filter + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:local_extrema\",\"output_domain\":\"mask\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:local_extrema",
       "kind" : "scientific_contract",
@@ -12054,7 +12208,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + ADR 0163 (dual-window RX quality planes; unscored pixels stay NaN)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + ADR 0163 (dual-window RX quality planes; unscored pixels stay NaN)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:local_rx_anomaly\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:local_rx_anomaly",
       "kind" : "scientific_contract",
@@ -12063,7 +12217,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"input_preserved\",\"class_id_range\":\"\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:majority_filter\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:majority_filter",
       "kind" : "scientific_contract",
@@ -12072,7 +12226,7 @@
     {
       "attributes" : 
       [
-        "review:spectral detection writer reads (Float32 scores)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:spectral detection writer reads (Float32 scores)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:matched_filter\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:matched_filter",
       "kind" : "scientific_contract",
@@ -12081,7 +12235,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:mndwi\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:mndwi",
       "kind" : "scientific_contract",
@@ -12090,7 +12244,7 @@
     {
       "attributes" : 
       [
-        "family:components + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:components + schema read\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:mnf\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:mnf",
       "kind" : "scientific_contract",
@@ -12099,7 +12253,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-transform + schema read (rs_mnf_inverse_operator.h: inverse MNF back-projection)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-transform + schema read (rs_mnf_inverse_operator.h: inverse MNF back-projection)\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:mnf_inverse\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:mnf_inverse",
       "kind" : "scientific_contract",
@@ -12108,7 +12262,7 @@
     {
       "attributes" : 
       [
-        "family:import-georef + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import-georef + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:modis_georeference\",\"output_domain\":\"dn\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:modis_georeference",
       "kind" : "scientific_contract",
@@ -12117,7 +12271,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"output domain is the product's stored levels; scale/offset stay in metadata\",\"operator_id\":\"rs:modis_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:modis_import",
       "kind" : "scientific_contract",
@@ -12126,7 +12280,7 @@
     {
       "attributes" : 
       [
-        "family:filter + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:filter + schema read\",\"input_domain\":\"mask\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:morphology\",\"output_domain\":\"mask\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:morphology",
       "kind" : "scientific_contract",
@@ -12135,7 +12289,7 @@
     {
       "attributes" : 
       [
-        "family:mosaic + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:mosaic + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:mosaic\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"not_applicable\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:mosaic",
       "kind" : "scientific_contract",
@@ -12144,7 +12298,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:ndbi\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:ndbi",
       "kind" : "scientific_contract",
@@ -12153,7 +12307,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:ndvi\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:ndvi",
       "kind" : "scientific_contract",
@@ -12162,7 +12316,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:ndwi\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:ndwi",
       "kind" : "scientific_contract",
@@ -12171,7 +12325,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline seam"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"family:classification + pipeline seam\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:obia_classify\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"deterministic_internal\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:obia_classify",
       "kind" : "scientific_contract",
@@ -12180,7 +12334,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:obia_features\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:obia_features",
       "kind" : "scientific_contract",
@@ -12189,7 +12343,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:obia_hierarchy\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:obia_hierarchy",
       "kind" : "scientific_contract",
@@ -12198,7 +12352,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:obia_label\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:obia_label",
       "kind" : "scientific_contract",
@@ -12207,7 +12361,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"uint32_nodata_0\",\"class_id_range\":\"1..4294967294\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:obia_segment\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"deterministic_internal\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:obia_segment",
       "kind" : "scientific_contract",
@@ -12216,7 +12370,7 @@
     {
       "attributes" : 
       [
-        "review:spectral detection writer reads (Float32 scores)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:spectral detection writer reads (Float32 scores)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:osp_detection\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:osp_detection",
       "kind" : "scientific_contract",
@@ -12225,7 +12379,7 @@
     {
       "attributes" : 
       [
-        "family:components + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:components + schema read\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:pca\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:pca",
       "kind" : "scientific_contract",
@@ -12234,7 +12388,7 @@
     {
       "attributes" : 
       [
-        "review:change-map writer reads (UInt16 codes, 65535 sentinel)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"uint16_nodata_65535\",\"class_id_range\":\"\",\"evidence\":\"review:change-map writer reads (UInt16 codes, 65535 sentinel)\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"change-type codes in UInt16; class_count param caps at 255\",\"operator_id\":\"rs:post_classification_change\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:post_classification_change",
       "kind" : "scientific_contract",
@@ -12243,7 +12397,7 @@
     {
       "attributes" : 
       [
-        "family:filter + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:filter + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:proximity\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:proximity",
       "kind" : "scientific_contract",
@@ -12252,7 +12406,7 @@
     {
       "attributes" : 
       [
-        "test:test_qa_mask/f-ops-3 + review:F-OPS-3"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"row_block_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"test:test_qa_mask/f-ops-3 + review:F-OPS-3\",\"input_domain\":\"any\",\"no_data_policy\":\"fail_closed\",\"note\":\"\",\"operator_id\":\"rs:qa_mask\",\"output_domain\":\"mask\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\",\"FileNotFound\",\"GdalError\",\"FileNotWritable\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:qa_mask",
       "kind" : "scientific_contract",
@@ -12261,7 +12415,7 @@
     {
       "attributes" : 
       [
-        "family:mosaic + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:mosaic + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:quality_mosaic\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"not_applicable\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:quality_mosaic",
       "kind" : "scientific_contract",
@@ -12270,7 +12424,7 @@
     {
       "attributes" : 
       [
-        "family:radiometric + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:radiometric + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"output domain follows the declared calibration target\",\"operator_id\":\"rs:radiometric_calibration\",\"output_domain\":\"radiance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:radiometric_calibration",
       "kind" : "scientific_contract",
@@ -12279,7 +12433,7 @@
     {
       "attributes" : 
       [
-        "family:radiometric + schema read (per-band QA flag raster)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:radiometric + schema read (per-band QA flag raster)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:radiometric_qa\",\"output_domain\":\"mask\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:radiometric_qa",
       "kind" : "scientific_contract",
@@ -12288,7 +12442,7 @@
     {
       "attributes" : 
       [
-        "family:vector-interop + writer review (attribute grid)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:vector-interop + writer review (attribute grid)\",\"input_domain\":\"vector\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:rasterize\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:rasterize",
       "kind" : "scientific_contract",
@@ -12297,7 +12451,7 @@
     {
       "attributes" : 
       [
-        "review:recode writer reads (Byte/UInt16/Int32 by output range)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"review:recode writer reads (Byte/UInt16/Int32 by output range)\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"Int32 escalation; negative labels representable\",\"operator_id\":\"rs:recode\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:recode",
       "kind" : "scientific_contract",
@@ -12306,7 +12460,7 @@
     {
       "attributes" : 
       [
-        "family:registration + schema read (cross-modal optical-SAR alignment with refusal semantics)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:registration + schema read (cross-modal optical-SAR alignment with refusal semantics)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:register_images\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:register_images",
       "kind" : "scientific_contract",
@@ -12315,7 +12469,7 @@
     {
       "attributes" : 
       [
-        "family:model-runtime + schema read (rs_model_task_operators.h: single-pass, typed JSON artifact exp-rs-classification/1 family)"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:model-runtime + schema read (rs_model_task_operators.h: single-pass, typed JSON artifact exp-rs-classification/1 family)\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"product is a typed JSON artifact, not a categorical raster\",\"operator_id\":\"rs:regress\",\"output_domain\":\"none\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:regress",
       "kind" : "scientific_contract",
@@ -12324,7 +12478,7 @@
     {
       "attributes" : 
       [
-        "family:grid + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:grid + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:resample\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:resample",
       "kind" : "scientific_contract",
@@ -12333,7 +12487,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:rx_anomaly\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:rx_anomaly",
       "kind" : "scientific_contract",
@@ -12342,7 +12496,7 @@
     {
       "attributes" : 
       [
-        "review:rs_sam_classify writer reads (Float32 labels, -9999)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"float32_nodata_-9999\",\"class_id_range\":\"\",\"evidence\":\"review:rs_sam_classify writer reads (Float32 labels, -9999)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sam_classify\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:sam_classify",
       "kind" : "scientific_contract",
@@ -12351,7 +12505,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_backscatter\",\"output_domain\":\"gamma0\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_backscatter",
       "kind" : "scientific_contract",
@@ -12360,7 +12514,7 @@
     {
       "attributes" : 
       [
-        "review:schema read (sigma0 = DN^2/A^2, outputDomain param)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:schema read (sigma0 = DN^2/A^2, outputDomain param)\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"outputDomain param selects linear_power|db; the coefficient is always sigma0\",\"operator_id\":\"rs:sar_calibrate\",\"output_domain\":\"sigma0\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_calibrate",
       "kind" : "scientific_contract",
@@ -12369,7 +12523,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_change\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_change",
       "kind" : "scientific_contract",
@@ -12378,7 +12532,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (rs_sar_coregister_operator.h: residual global-shift estimate + resampled slave raster; reportOnly=1 limits the run to the shift JSON)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (rs_sar_coregister_operator.h: residual global-shift estimate + resampled slave raster; reportOnly=1 limits the run to the shift JSON)\",\"input_domain\":\"amplitude\",\"no_data_policy\":\"propagate\",\"note\":\"writes the resampled complex slave unless reportOnly=1; streaming output stages before publish\",\"operator_id\":\"rs:sar_coregister\",\"output_domain\":\"amplitude\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_coregister",
       "kind" : "scientific_contract",
@@ -12387,7 +12541,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (same-grid SLC offset field)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (same-grid SLC offset field)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_coregister_local\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"matched_grid\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_coregister_local",
       "kind" : "scientific_contract",
@@ -12396,7 +12550,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (rs_sar_displacement_operator.h: d_los = -lambda*phi/(4pi), typed refusal on missing wavelength, honest Itoh-discontinuity warning gate)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (rs_sar_displacement_operator.h: d_los = -lambda*phi/(4pi), typed refusal on missing wavelength, honest Itoh-discontinuity warning gate)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"consumes UNWRAPPED phase; wrapped input is warnable, not detectable (D-009 honesty gate)\",\"operator_id\":\"rs:sar_displacement\",\"output_domain\":\"displacement\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_displacement",
       "kind" : "scientific_contract",
@@ -12405,7 +12559,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_dualpol_features\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_dualpol_features",
       "kind" : "scientific_contract",
@@ -12414,7 +12568,7 @@
     {
       "attributes" : 
       [
-        "family:sar + radiometric-terrain semantics"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + radiometric-terrain semantics\",\"input_domain\":\"sigma0\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_geocode\",\"output_domain\":\"sigma0\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_geocode",
       "kind" : "scientific_contract",
@@ -12423,7 +12577,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (InSAR chain: interferogram s1*conj(s2) + coherence, Goldstein-Werner filtering, quality-guided flood-fill unwrap)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (InSAR chain: interferogram s1*conj(s2) + coherence, Goldstein-Werner filtering, quality-guided flood-fill unwrap)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_interferogram\",\"output_domain\":\"phase\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_interferogram",
       "kind" : "scientific_contract",
@@ -12432,7 +12586,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (network inversion for epoch displacement and linear velocity)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (network inversion for epoch displacement and linear velocity)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_network_inversion\",\"output_domain\":\"displacement\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_network_inversion",
       "kind" : "scientific_contract",
@@ -12441,7 +12595,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (baseline-constrained pair plan)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (baseline-constrained pair plan)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_pair_network\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_pair_network",
       "kind" : "scientific_contract",
@@ -12450,7 +12604,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (InSAR chain: interferogram s1*conj(s2) + coherence, Goldstein-Werner filtering, quality-guided flood-fill unwrap)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (InSAR chain: interferogram s1*conj(s2) + coherence, Goldstein-Werner filtering, quality-guided flood-fill unwrap)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_phase_filter\",\"output_domain\":\"phase\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_phase_filter",
       "kind" : "scientific_contract",
@@ -12459,7 +12613,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (rs_sar_polsar_decompose_operator.h: Pauli / H-A-alpha / Freeman-Durden components)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (rs_sar_polsar_decompose_operator.h: Pauli / H-A-alpha / Freeman-Durden components)\",\"input_domain\":\"amplitude\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_polsar_decompose\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_polsar_decompose",
       "kind" : "scientific_contract",
@@ -12468,7 +12622,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_ratio\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_ratio",
       "kind" : "scientific_contract",
@@ -12477,7 +12631,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (DEM/orbit topo phase removal)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (DEM/orbit topo phase removal)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_remove_topographic_phase\",\"output_domain\":\"phase\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"matched_grid\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_remove_topographic_phase",
       "kind" : "scientific_contract",
@@ -12486,7 +12640,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"sigma0\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"rs:sar_speckle\",\"output_domain\":\"amplitude\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_speckle",
       "kind" : "scientific_contract",
@@ -12495,7 +12649,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (rs_sar_temporal_events_operator.h: per-pixel change-event dating across N co-registered scenes)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (rs_sar_temporal_events_operator.h: per-pixel change-event dating across N co-registered scenes)\",\"input_domain\":\"amplitude\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_temporal_events\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_temporal_events",
       "kind" : "scientific_contract",
@@ -12504,7 +12658,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_temporal_stats\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_temporal_stats",
       "kind" : "scientific_contract",
@@ -12513,7 +12667,7 @@
     {
       "attributes" : 
       [
-        "family:sar + radiometric-terrain semantics"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + radiometric-terrain semantics\",\"input_domain\":\"sigma0\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_terrain_correction\",\"output_domain\":\"gamma0\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_terrain_correction",
       "kind" : "scientific_contract",
@@ -12522,7 +12676,7 @@
     {
       "attributes" : 
       [
-        "family:sar + radiometric-terrain semantics"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + radiometric-terrain semantics\",\"input_domain\":\"sigma0\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_terrain_flatten\",\"output_domain\":\"gamma0\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_terrain_flatten",
       "kind" : "scientific_contract",
@@ -12531,7 +12685,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"dn\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_terrain_masks\",\"output_domain\":\"mask\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_terrain_masks",
       "kind" : "scientific_contract",
@@ -12540,7 +12694,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read\",\"input_domain\":\"sigma0\",\"no_data_policy\":\"read_metadata\",\"note\":\"\",\"operator_id\":\"rs:sar_texture\",\"output_domain\":\"amplitude\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_texture",
       "kind" : "scientific_contract",
@@ -12549,7 +12703,7 @@
     {
       "attributes" : 
       [
-        "family:sar + schema read (InSAR chain: interferogram s1*conj(s2) + coherence, Goldstein-Werner filtering, quality-guided flood-fill unwrap)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:sar + schema read (InSAR chain: interferogram s1*conj(s2) + coherence, Goldstein-Werner filtering, quality-guided flood-fill unwrap)\",\"input_domain\":\"phase\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sar_unwrap\",\"output_domain\":\"phase\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sar_unwrap",
       "kind" : "scientific_contract",
@@ -12558,7 +12712,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:savi\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:savi",
       "kind" : "scientific_contract",
@@ -12567,7 +12721,7 @@
     {
       "attributes" : 
       [
-        "family:model-runtime + schema read"
+        "{\"atomic_publication\":\"staged_rename\",\"cancellation_granularity\":\"tile_level\",\"categorical_encoding\":\"byte_uint16_escalating\",\"class_id_range\":\"0..65534\",\"evidence\":\"family:model-runtime + schema read\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:segment\",\"output_domain\":\"classes\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:segment",
       "kind" : "scientific_contract",
@@ -12576,7 +12730,7 @@
     {
       "attributes" : 
       [
-        "family:zonal + writer review (QFile CSV output)"
+        "{\"atomic_publication\":\"direct_write\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:zonal + writer review (QFile CSV output)\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:segment_stats\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:segment_stats",
       "kind" : "scientific_contract",
@@ -12585,7 +12739,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"output domain is the product's stored levels; scale/offset stay in metadata\",\"operator_id\":\"rs:sentinel2_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sentinel2_import",
       "kind" : "scientific_contract",
@@ -12594,7 +12748,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline dtype escalation review"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"input_preserved\",\"class_id_range\":\"\",\"evidence\":\"family:classification + pipeline dtype escalation review\",\"input_domain\":\"classes\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sieve\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:sieve",
       "kind" : "scientific_contract",
@@ -12603,7 +12757,7 @@
     {
       "attributes" : 
       [
-        "family:radiometric + schema read (ephemeris feature bands)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:radiometric + schema read (ephemeris feature bands)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:solar_geometry\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:solar_geometry",
       "kind" : "scientific_contract",
@@ -12612,7 +12766,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + ADR 0163 (FISTA, collinear-atom refusal)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + ADR 0163 (FISTA, collinear-atom refusal)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:sparse_unmixing\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:sparse_unmixing",
       "kind" : "scientific_contract",
@@ -12621,7 +12775,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-tools + schema read (rs_spectral_band_select_operator.h: select/exclude bands producing the same bands; wavelength-metadata mode requires srf_or_center)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-tools + schema read (rs_spectral_band_select_operator.h: select/exclude bands producing the same bands; wavelength-metadata mode requires srf_or_center)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:spectral_band_select\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:spectral_band_select",
       "kind" : "scientific_contract",
@@ -12630,7 +12784,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:spectral_derivative\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:spectral_derivative",
       "kind" : "scientific_contract",
@@ -12639,7 +12793,7 @@
     {
       "attributes" : 
       [
-        "family:spectral-index + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral-index + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:spectral_index\",\"output_domain\":\"index\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"band_roles\"}"
       ],
       "id" : "rs:spectral_index",
       "kind" : "scientific_contract",
@@ -12648,7 +12802,7 @@
     {
       "attributes" : 
       [
-        "family:spectral; resampling needs SRF/center wavelengths"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral; resampling needs SRF/center wavelengths\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:spectral_resample\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:spectral_resample",
       "kind" : "scientific_contract",
@@ -12657,7 +12811,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + ADR 0163 (bounded ProductNormalized hybrid; classic_tan is unbounded by design)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + ADR 0163 (bounded ProductNormalized hybrid; classic_tan is unbounded by design)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"classic_tan form is unbounded; the default form is in [0, 1]\",\"operator_id\":\"rs:spectral_similarity\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:spectral_similarity",
       "kind" : "scientific_contract",
@@ -12666,7 +12820,7 @@
     {
       "attributes" : 
       [
-        "review:spectral-spatial fusion reads and writes Float32 score planes with NaN NoData"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:spectral-spatial fusion reads and writes Float32 score planes with NaN NoData\",\"input_domain\":\"probability\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:spectral_spatial_fuse\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:spectral_spatial_fuse",
       "kind" : "scientific_contract",
@@ -12675,7 +12829,7 @@
     {
       "attributes" : 
       [
-        "family:spectral + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:spectral + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:spectral_unmixing\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:spectral_unmixing",
       "kind" : "scientific_contract",
@@ -12684,7 +12838,7 @@
     {
       "attributes" : 
       [
-        "family:registration + schema read (multi-scene translation least squares)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:registration + schema read (multi-scene translation least squares)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:stack_register\",\"output_domain\":\"any\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:stack_register",
       "kind" : "scientific_contract",
@@ -12693,7 +12847,7 @@
     {
       "attributes" : 
       [
-        "family:classification + pipeline seam"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"escalating_nodata_0\",\"class_id_range\":\"1..2147483646\",\"evidence\":\"family:classification + pipeline seam\",\"input_domain\":\"features\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:supervised_classification\",\"output_domain\":\"classes\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"deterministic_internal\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:supervised_classification",
       "kind" : "scientific_contract",
@@ -12702,7 +12856,7 @@
     {
       "attributes" : 
       [
-        "review:spectral detection writer reads (Float32 scores)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"review:spectral detection writer reads (Float32 scores)\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:tcimf_detection\",\"output_domain\":\"probability\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"srf_or_center\"}"
       ],
       "id" : "rs:tcimf_detection",
       "kind" : "scientific_contract",
@@ -12711,7 +12865,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_anomaly\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_anomaly",
       "kind" : "scientific_contract",
@@ -12720,7 +12874,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_breakpoints\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_breakpoints",
       "kind" : "scientific_contract",
@@ -12729,7 +12883,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_composite\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_composite",
       "kind" : "scientific_contract",
@@ -12738,7 +12892,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_decompose\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_decompose",
       "kind" : "scientific_contract",
@@ -12747,7 +12901,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_extract_regions\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_extract_regions",
       "kind" : "scientific_contract",
@@ -12756,7 +12910,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"direct_write\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_extract_series\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_extract_series",
       "kind" : "scientific_contract",
@@ -12765,7 +12919,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_gap_fill\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_gap_fill",
       "kind" : "scientific_contract",
@@ -12774,7 +12928,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_harmonic_breaks\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_harmonic_breaks",
       "kind" : "scientific_contract",
@@ -12783,7 +12937,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_harmonic_fit\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_harmonic_fit",
       "kind" : "scientific_contract",
@@ -12792,7 +12946,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_index_series\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_index_series",
       "kind" : "scientific_contract",
@@ -12801,7 +12955,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read (AICc/BIC/CV model grid)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read (AICc/BIC/CV model grid)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_model_select\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_model_select",
       "kind" : "scientific_contract",
@@ -12810,7 +12964,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_monitor\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_monitor",
       "kind" : "scientific_contract",
@@ -12819,7 +12973,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_phenology\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_phenology",
       "kind" : "scientific_contract",
@@ -12828,7 +12982,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_phenology_multi\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_phenology_multi",
       "kind" : "scientific_contract",
@@ -12837,7 +12991,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_region_features\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_region_features",
       "kind" : "scientific_contract",
@@ -12846,7 +13000,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read (Temporal Platform 10.0: CHANGELOG [Unreleased] operators; headers read)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_regularize\",\"output_domain\":\"features\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_regularize",
       "kind" : "scientific_contract",
@@ -12855,7 +13009,7 @@
     {
       "attributes" : 
       [
-        "checkGridCompatibility + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"checkGridCompatibility + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_sar_fusion\",\"output_domain\":\"features\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"matched_grid\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_sar_fusion",
       "kind" : "scientific_contract",
@@ -12864,7 +13018,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_seasonal_breaks\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_seasonal_breaks",
       "kind" : "scientific_contract",
@@ -12873,7 +13027,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_sen_trend\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_sen_trend",
       "kind" : "scientific_contract",
@@ -12882,7 +13036,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_smooth\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_smooth",
       "kind" : "scientific_contract",
@@ -12891,7 +13045,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_summary\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"stack_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_summary",
       "kind" : "scientific_contract",
@@ -12900,7 +13054,7 @@
     {
       "attributes" : 
       [
-        "family:temporal + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:temporal + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:temporal_trend\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"increasing_dates\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:temporal_trend",
       "kind" : "scientific_contract",
@@ -12909,7 +13063,7 @@
     {
       "attributes" : 
       [
-        "family:terrain + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:terrain + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:terrain_analysis\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:terrain_analysis",
       "kind" : "scientific_contract",
@@ -12918,7 +13072,7 @@
     {
       "attributes" : 
       [
-        "family:terrain + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:terrain + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:terrain_flow\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:terrain_flow",
       "kind" : "scientific_contract",
@@ -12927,7 +13081,7 @@
     {
       "attributes" : 
       [
-        "family:terrain + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:terrain + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:terrain_landform\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:terrain_landform",
       "kind" : "scientific_contract",
@@ -12936,7 +13090,7 @@
     {
       "attributes" : 
       [
-        "family:terrain + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:terrain + schema read\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:terrain_solar\",\"output_domain\":\"features\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:terrain_solar",
       "kind" : "scientific_contract",
@@ -12945,7 +13099,7 @@
     {
       "attributes" : 
       [
-        "family:terrain + schema read (viewshed mask)"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:terrain + schema read (viewshed mask)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:terrain_viewshed\",\"output_domain\":\"mask\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:terrain_viewshed",
       "kind" : "scientific_contract",
@@ -12954,7 +13108,7 @@
     {
       "attributes" : 
       [
-        "family:threshold; 255 marks NoData in the output mask"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:threshold; 255 marks NoData in the output mask\",\"input_domain\":\"any\",\"no_data_policy\":\"internal_sentinel\",\"note\":\"\",\"operator_id\":\"rs:threshold_raster\",\"output_domain\":\"mask\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:threshold_raster",
       "kind" : "scientific_contract",
@@ -12963,7 +13117,7 @@
     {
       "attributes" : 
       [
-        "family:terrain + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:terrain + schema read\",\"input_domain\":\"reflectance\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:topographic_correction\",\"output_domain\":\"reflectance\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:topographic_correction",
       "kind" : "scientific_contract",
@@ -12972,7 +13126,7 @@
     {
       "attributes" : 
       [
-        "family:zonal + writer review (QFile CSV output)"
+        "{\"atomic_publication\":\"direct_write\",\"cancellation_granularity\":\"operator_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:zonal + writer review (QFile CSV output)\",\"input_domain\":\"any\",\"no_data_policy\":\"propagate\",\"note\":\"\",\"operator_id\":\"rs:zonal_stats\",\"output_domain\":\"table\",\"provenance\":\"none\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"identity\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:zonal_stats",
       "kind" : "scientific_contract",
@@ -12981,7 +13135,7 @@
     {
       "attributes" : 
       [
-        "family:import + schema read"
+        "{\"atomic_publication\":\"no_partial_output\",\"cancellation_granularity\":\"step_level\",\"categorical_encoding\":\"none\",\"class_id_range\":\"\",\"evidence\":\"family:import + schema read\",\"input_domain\":\"none\",\"no_data_policy\":\"propagate\",\"note\":\"output domain is the product's stored levels; scale/offset stay in metadata\",\"operator_id\":\"rs:zy3_import\",\"output_domain\":\"dn\",\"provenance\":\"output_metadata\",\"refusal_codes\":[\"InvalidParameter\",\"MissingRequiredParameter\"],\"scale_offset\":\"product_metadata\",\"schema\":\"exp.scientific_contract.v1\",\"seed_policy\":\"none\",\"time_alignment\":\"single_scene\",\"wavelength_policy\":\"not_applicable\"}"
       ],
       "id" : "rs:zy3_import",
       "kind" : "scientific_contract",
