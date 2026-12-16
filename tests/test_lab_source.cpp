@@ -93,6 +93,37 @@ TEST_CASE( "Registry resolves step-less wrappers to their D3 source", "[labsrc]"
            std::string::npos );
 }
 
+TEST_CASE( "A registered D3 alias does not compile beside its canonical stepped lab", "[labsrc]" )
+{
+  const fs::path root = fs::temp_directory_path() / "labsrc_alias_duplicate";
+  fs::remove_all( root );
+  const fs::path labs = root / "data" / "labs";
+
+  const std::string steppedWrapper = std::string( kSimpleLab ).replace(
+    std::string( kSimpleLab ).find( "lab01_image_enhancement" ),
+    std::string( "lab01_image_enhancement" ).size(), "lab12_sar_processing" );
+  write( labs / "lab12_sar_processing.lab.json", steppedWrapper );
+  write( labs / "lab9_sar_processing.labspec.json", kD3 );
+  write( labs / "lab-registry.json", R"({
+    "schema": "sicnu.lab-registry/1",
+    "canonical": {
+      "lab12_sar_processing": {
+        "source": "data/labs/lab9_sar_processing.labspec.json",
+        "aliases": ["lab9_sar_processing"]
+      }
+    }
+  })" );
+
+  std::vector<LabDocumentError> errors;
+  const auto entries =
+    loadLabDirectory( labs.string(), ( labs / "lab-registry.json" ).string(), errors );
+  REQUIRE( errors.empty() );
+  REQUIRE( entries.size() == 1 );
+  CHECK( entries[0].canonicalId == "lab12_sar_processing" );
+  CHECK( entries[0].sourcePath.find( "lab12_sar_processing.lab.json" ) != std::string::npos );
+  fs::remove_all( root );
+}
+
 TEST_CASE( "Step-less wrapper without registry stays an explicit gap", "[labsrc]" )
 {
   const fs::path dir = fs::temp_directory_path() / "labsrc_noreg";

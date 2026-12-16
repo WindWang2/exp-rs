@@ -237,6 +237,7 @@ std::vector<LabSourceEntry> loadLabDirectory( const std::string &labsDir,
 
   std::vector<LabSourceEntry> entries;
   std::set<std::string> consumedD3; // stems merged into a canonical wrapper
+  std::set<std::string> executableCanonicalIds; // canonical .lab.json entries with steps
 
   // Pass 1: canonical .lab.json files.
   for ( const auto &path : filesWithSuffix( root, ".lab.json" ) )
@@ -293,6 +294,8 @@ std::vector<LabSourceEntry> loadLabDirectory( const std::string &labsDir,
       }
       // No registry source → entry stays step-less; compiler emits no_steps.
     }
+    if ( !entry.document.steps.empty() )
+      executableCanonicalIds.insert( entry.canonicalId );
     entries.push_back( std::move( entry ) );
   }
 
@@ -317,6 +320,11 @@ std::vector<LabSourceEntry> loadLabDirectory( const std::string &labsDir,
     entry.canonicalId = alias != registry.aliasToCanonical.end() ? alias->second
                         : stemAlias != registry.aliasToCanonical.end() ? stemAlias->second
                         : doc.id;
+    // An alias is another name for the canonical lab, not a second lab. If
+    // the canonical .lab.json already carries executable steps, compiling the
+    // D3 alias as well would run the same lab twice.
+    if ( executableCanonicalIds.count( entry.canonicalId ) )
+      continue;
     entry.sourcePath = path.string();
     doc.sourcePath = repoRelativePath( path, root );
     entry.document = std::move( doc );
