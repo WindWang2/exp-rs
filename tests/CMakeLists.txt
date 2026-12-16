@@ -23350,6 +23350,11 @@ if(Python_EXECUTABLE)
   set_tests_properties(test_csv_golden_parity PROPERTIES TIMEOUT 60 LABELS FAST)
   sicnu_set_test_env(test_csv_golden_parity)
 
+  add_test(NAME test_capability_enrichment
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/capability_enrichment.py --check)
+  set_tests_properties(test_capability_enrichment PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_capability_enrichment)
+
   if(TARGET sicnu_geo_rs)
     add_test(NAME test_mcp_stdio_contract
       COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_mcp_stdio.py
