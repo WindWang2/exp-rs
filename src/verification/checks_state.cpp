@@ -127,10 +127,12 @@ std::string domainConsequence( const std::string &expected, const std::string &o
     if ( sarDomains )
     {
         return "the input carries the '" + observed + "' numeric domain where '" + expected +
-               "' was contracted: dB magnitudes are logarithmic rather than linear power, so any "
-               "operator calibrated for '" + expected +
-               "' mis-scales radiometry; every ratio, index and radiometric comparison computed "
-               "from this step inherits that bias and cannot be compared against calibrated products";
+               "' was contracted: dB magnitudes are logarithmic rather than linear power — for "
+               "example a 6 dB misreading is a 4x power-ratio error, not a small calibration "
+               "offset. Because backscatter itself varies with incidence angle, the nonlinear "
+               "mis-scaling becomes a slope-dependent radiometric bias; every ratio, index and "
+               "radiometric comparison computed from this step inherits that bias and cannot be "
+               "compared against calibrated products";
     }
     return "the input carries the '" + observed + "' numeric domain where '" + expected +
            "' was contracted: values encoded in one numeric domain are not interchangeable with "
