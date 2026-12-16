@@ -529,6 +529,43 @@ TEST_CASE( "w6b01 all templates use governed semantic roles and flat slot conten
   }
 }
 
+TEST_CASE( "w6b01 template descriptions do not promise absent furniture", "[w6b01][templates][descriptions]" )
+{
+  const QDir dir( repoPath( "data/cartography/templates" ) );
+  const QFileInfoList files = dir.entryInfoList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( !files.isEmpty() );
+  for ( const QFileInfo &file : files )
+  {
+    const QString relative = QStringLiteral( "data/cartography/templates/" ) + file.fileName();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject tmpl = objectAt( readJson( relativeUtf8.constData() ) );
+    REQUIRE( !tmpl.isEmpty() );
+    const QString description = tmpl.value( QStringLiteral( "description" ) ).toString().toLower();
+    QStringList roles;
+    for ( const QJsonValue &value : arrayValue( tmpl, QStringLiteral( "slots" ) ) )
+      roles << value.toObject().value( QStringLiteral( "role" ) ).toString();
+    const bool hasUncertainty = std::any_of( roles.cbegin(), roles.cend(), []( const QString &role ) {
+      return role.contains( QStringLiteral( "uncertainty" ) );
+    } );
+    const bool hasClassAreaChart = std::any_of( roles.cbegin(), roles.cend(), []( const QString &role ) {
+      return role.contains( QStringLiteral( "class" ) ) && role.startsWith( QStringLiteral( "chart." ) );
+    } );
+    INFO( file.fileName().toStdString() );
+    if ( description.contains( QStringLiteral( "uncertainty note" ) ) )
+      CHECK( hasUncertainty );
+    if ( description.contains( QStringLiteral( "class-area chart" ) ) )
+      CHECK( hasClassAreaChart );
+    if ( description.contains( QStringLiteral( "portrait" ) ) )
+    {
+      const QJsonObject page = tmpl.value( QStringLiteral( "page" ) ).toObject();
+      CHECK( page.value( QStringLiteral( "width_mm" ) ).toDouble() < page.value( QStringLiteral( "height_mm" ) ).toDouble() );
+    }
+  }
+
+  const QJsonObject report = objectAt( readJson( "data/cartography/templates/report-page-a4l.json" ) );
+  CHECK( report.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "landscape" ) ) );
+}
+
 TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01][index]" )
 {
   const QJsonObject index = objectAt( readJson( "data/cartography/index.json" ) );
@@ -556,6 +593,10 @@ TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01
   CHECK( stringList( arrayValue( portrait, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.provenance" ) ) );
   const QJsonObject sarChange = objectById( templates, QStringLiteral( "sar-change-a4l" ) );
   CHECK( stringList( arrayValue( sarChange, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.uncertainty" ) ) );
+  const QJsonObject reportPortrait = objectById( templates, QStringLiteral( "report-page-a4p" ) );
+  CHECK( reportPortrait.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "portrait" ) ) );
+  const QJsonObject reportLandscape = objectById( templates, QStringLiteral( "report-page-a4l" ) );
+  CHECK( reportLandscape.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "landscape" ) ) );
   const QJsonObject sar = objectById( templates, QStringLiteral( "sar-backscatter-a3l" ) );
   CHECK( sar.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and histogram" ) ) );
   const QStringList sarRoles = stringList( arrayValue( sar, QStringLiteral( "slot_roles" ) ) );
