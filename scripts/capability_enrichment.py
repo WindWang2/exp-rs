@@ -509,6 +509,63 @@ TERRAIN = {
         ("INSUFFICIENT_MEMORY","大区域高分辨率 DEM 流向计算内存超限","分幅处理、重采样降低分辨率，或在预算内提高 SICNU_TERRAIN_MAX_CELLS"),
     ],
 ),
+"rs:terrain_landform": E(
+    "地貌形态分析：多尺度地形位置指数（TPI）、Weiss 六类地貌分类与 J&S 地貌形态元（ternary pattern）分类。",
+    ["山地","丘陵","河谷"],
+    ["地貌形态制图","多尺度地形位置分区","坡面单元划分"],
+    ["地形位置指数 TPI","多尺度分析","Weiss 地貌分类","地貌形态元 geomorphon"],
+    ["GIS 原理","地貌学"],
+    "用不同尺度组合对同一山区做地貌分区，讨论尺度对分类结果的影响。",
+    [
+        ("INVALID_PARAMETER","radii 含非正整数或超过 16 个尺度","给出 1–16 个递增的像元半径"),
+        ("INVALID_PARAMETER","geomorphon 参数非法（search_radius ≤ 0、flat_thresh ≥ 90 等）","使用默认参数或检查单位（像元/度）"),
+        ("INSUFFICIENT_MEMORY","多尺度 TPI/地貌形态在大 DEM 上内存超预算","减少尺度数量或提高 SICNU_TERRAIN_MAX_CELLS"),
+    ],
+    prereqs=["Projected (metric) DEM recommended; radii are in cells."],
+    limitations_extra=[
+        "Full-frame memory: peak ≈ 24 + 8·scales bytes/cell (integral images + retained per-scale TPI); capped by SICNU_TERRAIN_MAX_CELLS.",
+        "Square TPI windows; geomorphon uses nearest-cell line-of-sight scans.",
+        "Full-frame memory (≈ 12 bytes/cell per scale pass); capped by SICNU_TERRAIN_MAX_CELLS.",
+    ],
+),
+"rs:terrain_solar": E(
+    "太阳地形分析：按太阳轨迹（显式给出或按日期/纬度以本地太阳时生成）计算地形阴影时长分数，并生成逐时相山体阴影序列。",
+    ["山地","河谷","建筑场地"],
+    ["日照/阴影时长制图","场地太阳能潜力评估","山体阴影动画帧生成"],
+    ["平行光线阴影","太阳轨迹","阴影时长","山体阴影"],
+    ["GIS 原理","地形分析"],
+    "对比冬至/夏至同一山地的阴影时长图，解释坡向对日照差异的影响。",
+    [
+        ("INVALID_PARAMETER","sun_track 全为夜间样本（elevation ≤ 0）或为空","提供含白天样本的轨迹，或调整生成时段"),
+        ("INVALID_PARAMETER","sun_track 超过 1024 个样本","增大采样步长（step_hours）"),
+        ("INSUFFICIENT_MEMORY","超大 DEM 阴影时长计算内存超预算","分幅处理或提高 SICNU_TERRAIN_MAX_CELLS"),
+    ],
+    prereqs=["Projected (metric) DEM recommended; cell size comes from the geotransform."],
+    limitations_extra=[
+        "Full-frame memory (~16 bytes/cell for shadow duration); capped by SICNU_TERRAIN_MAX_CELLS.",
+        "No curvature/refraction on shadows (v1); quantized 1° azimuth sectors.",
+        "Track length capped at 1024 samples.",
+    ],
+),
+"rs:terrain_viewshed": E(
+    "地形视域分析：单观察点视域与多观察点累计覆盖（环扫 R3，可选地球曲率/大气折射校正），服务通视与选址评估。",
+    ["山地","城市周边","河谷"],
+    ["瞭望塔/基站选址","通视与景观视线分析","多观察点覆盖评估"],
+    ["视域","地平线","地球曲率与折射","累计可视度"],
+    ["GIS 原理","空间分析"],
+    "在山地区域为瞭望塔选址：单点视域与多塔累计覆盖对比，解释山脊遮挡。",
+    [
+        ("INVALID_PARAMETER","observer 位于栅格外或 NoData 单元上","给出栅格内的 'col,row' 且避开 NoData 区域"),
+        ("INVALID_PARAMETER","curvature=true 但输入为地理坐标系（度）","先投影到投影坐标系（米）再启用曲率校正"),
+        ("INSUFFICIENT_MEMORY","超大 DEM 全帧视域内存超预算","设置 radius 限制分析范围或提高 SICNU_TERRAIN_MAX_CELLS"),
+    ],
+    prereqs=["Projected (metric) DEM recommended; curvature correction refuses geographic CRS."],
+    limitations_extra=[
+        "Full-frame memory (~22 bytes/cell); capped by SICNU_TERRAIN_MAX_CELLS (2^28 cells default).",
+        "Permissive R3 merge may slightly overestimate visibility on convex ridgelines.",
+        "Observers on NoData are refused; rays stop at NoData cells.",
+    ],
+),
 }
 
 # --- 时序 temporal ----------------------------------------------------------
