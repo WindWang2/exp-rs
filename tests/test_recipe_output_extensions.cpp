@@ -122,3 +122,31 @@ TEST_CASE( "supervised alias presets apply to gated fallback templates", "[agent
     CHECK( steps[0]["params"]["method"].asString() == method );
   }
 }
+
+TEST_CASE( "terrain alias presets keep dynamically rerouted outputs", "[agent][recipes][presets]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/dem.tif";
+
+  for ( const char *product : { "aspect", "hillshade", "roughness", "tpi", "tri" } )
+  {
+    const std::string alias = std::string( "harness.terrain_" ) + product;
+    HarnessError error;
+    const Json::Value plan = catalog.instantiateRecipe( alias, bindings, error );
+    INFO( alias );
+    INFO( error.summary );
+    REQUIRE_FALSE( plan.empty() );
+    const Json::Value outputs = plan["outputs"];
+    REQUIRE( outputs.isArray() );
+    REQUIRE( outputs.size() == 1 );
+    INFO( outputs.toStyledString() );
+    CHECK( outputs[0]["name"].asString() == product );
+    CHECK( outputs[0]["from_step"].asString() == "terrain" );
+    CHECK( outputs[0]["kind"].asString() == "raster" );
+  }
+}
