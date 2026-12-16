@@ -68,7 +68,7 @@ these rows: `.planning/rs-operator-oracles-r4/NODATA_SEMANTIC_MATRIX.md`
 | QA mask | declared-NoData QA word fails closed to mask=1 (F-OPS-3), outside cloud_and_shadow class selection | SCL 4→0, 8→1, 3→1, declared-ND→1 | nodata_semantics ✓ |
 | spectral derivative | declared sentinel behaves like NaN: derivatives touching its band are NaN, untouched pairs keep the closed slope | v_b=1+λ_b/100 ⇒ d1≡0.01; sentinel in band 3 kills pairs (2,3),(3,4) only | nodata_semantics ✓ (R4 fix) |
 | enhancement ratio | declared sentinel pair never yields a finite ratio; output declares NaN | 6/3=2 elsewhere; sentinel→NaN | nodata_semantics ✓ (R4 fix) |
-| enhancement stretch | holes carry the resolved sentinel AND the band declares it | v=index, sentinel at 0: min 1 max 99, v=50 → 127.5 | nodata_semantics ✓ (R4 fix) |
+| enhancement stretch | holes are NaN and the band declares NaN; valid finite output equal to the input sentinel stays data | v=index, sentinel at 0: min 1 max 99, v=50 → 127.5 | nodata_semantics ✓ (R4 fix) |
 
 ### test_operator_chain_tolerance.cpp — multi-operator chains
 

@@ -270,30 +270,32 @@ struct StretchParams
 /**
  * Two-pass streaming contrast stretch of one band: streaming statistics
  * (min/max, or mean/stddev, or histogram) followed by a streaming apply pass
- * written tile-by-tile to @a dst. Exact behavioural replica of the
- * ImageEnhancement::linearStretch / percentClipStretch / stddevStretch /
- * histogramEqualize / piecewiseLinearStretch pipeline used by the dialogs.
+ * written tile-by-tile to @a dst. With outputNodata equal to the input
+ * sentinel it is the behavioural replica of the dialog kernels; file-oriented
+ * callers pass NaN instead because valid stretched values occupy a finite
+ * output domain and may numerically equal the source sentinel.
  *
- * @a nodata is the band's float-cast declared sentinel (NaN when undeclared);
- * sentinel/NaN pixels stay sentinel/NaN on output, matching the dialogs'
- * existing output convention.
+ * @a inputNodata is the band's float-cast declared sentinel (NaN when
+ * undeclared); input sentinel/NaN pixels become outputNodata on output.
  */
-bool streamBandStretch( const GdalDatasetWrapper &src, int bandNum, float nodata,
-                        const StretchParams &params, GdalStreamingOutput &dst,
-                        int tileDim, QString *errorMessage = nullptr );
+bool streamBandStretch( const GdalDatasetWrapper &src, int bandNum, float inputNodata,
+                        float outputNodata, const StretchParams &params,
+                        GdalStreamingOutput &dst, int tileDim,
+                        QString *errorMessage = nullptr );
 
 /// Tile-formula replica of ImageEnhancement::linearStretch.
 void linearStretchApplyTile( const float *in, float *out, size_t n,
-                             float minVal, float maxVal, float nodata );
+                             float minVal, float maxVal, float nodata, float outputNodata );
 /// Tile-formula replica of ImageEnhancement::piecewiseLinearStretch.
 void piecewiseLinearStretchTile( const float *in, float *out, size_t n,
                                  const std::vector<std::pair<float, float>> &controlPoints,
-                                 float nodata );
+                                 float nodata, float outputNodata );
 /// Apply pass of ImageEnhancement::histogramEqualize (cdf already built).
 void histogramEqualizeApplyTile( const float *in, float *out, size_t n,
                                  float minVal, float binWidth,
                                  const std::vector<float> &cdf, int bins,
-                                 float cdfMin, float denom, float nodata );
+                                 float cdfMin, float denom, float nodata,
+                                 float outputNodata );
 /// Tile-formula replica of ImageEnhancement::bandRatio.
 void bandRatioTile( const float *band1, const float *band2, float *out, size_t count );
 

@@ -228,20 +228,11 @@ Json::Value RsImageEnhancementOperator::run(const Json::Value& params,
     if (!dst.isOpen()) {
         throw RSOperatorError(ErrorCode::ComputationError, "Failed to create output raster");
     }
-    // Output NoData contract, per method: the stretch kernels rewrite
-    // invalid pixels with the band's resolved sentinel (NaN when undeclared),
-    // while ratio/IHS write NaN. Declaring what is actually written keeps
-    // the holes machine-readable instead of silent magic values.
-    for (int b = 1; b <= outBands; ++b) {
-        if (methodIndex == 0) {
-            const float nd = bandNodata[b - 1];
-            dst.setBandNoDataValue(b, std::isfinite(nd)
-                                            ? static_cast<double>(nd)
-                                            : std::numeric_limits<double>::quiet_NaN());
-        } else {
-            dst.setBandNoDataValue(b, std::numeric_limits<double>::quiet_NaN());
-        }
-    }
+    // Every output family writes NaN holes. Stretch in particular must not
+    // reuse the source sentinel: valid stretched values occupy the finite
+    // 0..255 output domain and can equal that sentinel.
+    for (int b = 1; b <= outBands; ++b)
+        dst.setBandNoDataValue(b, std::numeric_limits<double>::quiet_NaN());
     QString closeError;
     bool ok = true;
 
@@ -259,7 +250,9 @@ Json::Value RsImageEnhancementOperator::run(const Json::Value& params,
         stretch.stddevK = static_cast<float>(stddevMult);
         for (int b = 1; b <= bands && ok; ++b) {
             context.throwIfCancelled();
-            ok = streamBandStretch(src, b, bandNodata[b - 1], stretch, dst, kTileDim);
+            ok = streamBandStretch(src, b, bandNodata[b - 1],
+                                   std::numeric_limits<float>::quiet_NaN(),
+                                   stretch, dst, kTileDim);
             context.reportProgress(static_cast<double>(b) / bands, "Stretching bands");
         }
     } else if (methodIndex == 1) {

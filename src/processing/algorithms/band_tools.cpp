@@ -270,16 +270,12 @@ bool BandTools::processContrastStretchFile( const QString &sourcePath, const QSt
                              src.geoTransform(), src.projection() );
     if ( !dst.isOpen() )
         return fail( errorMessage, QStringLiteral( "无法创建输出栅格。" ) );
-    // streamBandStretch rewrites invalid pixels with the band's resolved
-    // sentinel (NaN when the band declares none); declare exactly that so
-    // the output holes stay machine-readable instead of undeclared magic
-    // values (R4 NoData audit, rs:contrast_stretch row).
+    // Stretched outputs are finite 0..255 (or finite piecewise control
+    // values); NaN is the only hole marker that cannot collide with a valid
+    // stretched sample. In particular, a source sentinel of 0 is also the
+    // valid minimum after a linear stretch.
     for ( int ob = 1; ob <= bandCount; ++ob )
-    {
-        const float nd = bandNodata( src, ob );
-        dst.setBandNoDataValue( ob, std::isfinite( nd ) ? static_cast<double>( nd )
-                                                        : std::numeric_limits<float>::quiet_NaN() );
-    }
+        dst.setBandNoDataValue( ob, std::numeric_limits<double>::quiet_NaN() );
 
     ImageEnhancementStreaming::StretchParams params;
     params.kind = spec.kind;
@@ -295,8 +291,9 @@ bool BandTools::processContrastStretchFile( const QString &sourcePath, const QSt
             return fail( errorMessage, QStringLiteral( "已取消" ) );
         }
         QString bandError;
-        if ( !ImageEnhancementStreaming::streamBandStretch( src, b, bandNodata( src, b ), params,
-                                                            dst, kTileDim, &bandError ) )
+        if ( !ImageEnhancementStreaming::streamBandStretch( src, b, bandNodata( src, b ),
+                                                            std::numeric_limits<float>::quiet_NaN(),
+                                                            params, dst, kTileDim, &bandError ) )
         {
             dst.abandon();
             return fail( errorMessage, bandError );
