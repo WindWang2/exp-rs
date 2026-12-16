@@ -42,7 +42,7 @@ void RsRoiToolRectangle::deactivate()
 
 void RsRoiToolRectangle::canvasPressEvent( QgsMapMouseEvent *e )
 {
-  if ( !e )
+  if ( !e || e->button() != Qt::LeftButton )
     return;
   mPressed = toMapCoordinates( e->pos() );
   mHasPress = true;
@@ -71,7 +71,7 @@ void RsRoiToolRectangle::canvasMoveEvent( QgsMapMouseEvent *e )
 
 void RsRoiToolRectangle::canvasReleaseEvent( QgsMapMouseEvent *e )
 {
-  if ( !e || !mHasPress )
+  if ( !e || e->button() != Qt::LeftButton || !mHasPress )
     return;
   mHasPress = false;
   const QgsPointXY rel = toMapCoordinates( e->pos() );
