@@ -248,3 +248,12 @@ TEST_CASE( "temporal summary recipe outputs are raster artifacts", "[buildci][w2
     CHECK( sawRasterSummary );
   }
 }
+
+TEST_CASE( "detection recipe verification matches its vector artifact", "[buildci][w2b_01][recipes]" )
+{
+  const QJsonObject recipe = loadJson( QStringLiteral( "data/agent/recipes/classify_detect.json" ) );
+  const QJsonObject detect = stepById( recipe, QStringLiteral( "detect" ) );
+  CHECK( detect.value( QStringLiteral( "verification" ) ).toString() == QStringLiteral( "vector" ) );
+  const QJsonObject params = detect.value( QStringLiteral( "params" ) ).toObject();
+  CHECK_FALSE( params.contains( QStringLiteral( "verification" ) ) );
+}

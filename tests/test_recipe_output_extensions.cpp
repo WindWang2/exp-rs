@@ -62,3 +62,31 @@ TEST_CASE( "declared CSV recipe outputs use CSV default paths", "[agent][recipes
   CHECK( output.size() > 4 );
   CHECK( output.compare( output.size() - 4, 4, ".csv" ) == 0 );
 }
+
+TEST_CASE( "detection recipe outputs default to GeoPackage vector paths", "[agent][recipes][outputs]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  QTemporaryDir outputDir;
+  REQUIRE( outputDir.isValid() );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/scene.tif";
+  bindings["params"]["model_id"] = "building";
+  bindings["output_dir"] = outputDir.path().toStdString();
+
+  HarnessError error;
+  const Json::Value plan = catalog.instantiateRecipe( "harness.classify_detect", bindings, error );
+  INFO( error.summary );
+  REQUIRE_FALSE( plan.empty() );
+  const Json::Value steps = plan["steps"];
+  REQUIRE( steps.isArray() );
+  REQUIRE( steps.size() == 1 );
+  const std::string output = steps[0]["params"]["output"].asString();
+  INFO( output );
+  CHECK( output.size() > 5 );
+  CHECK( output.compare( output.size() - 5, 5, ".gpkg" ) == 0 );
+}
