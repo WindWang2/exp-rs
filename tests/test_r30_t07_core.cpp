@@ -665,6 +665,65 @@ TEST_CASE( "R30-T07 G2: serialized and direct submissions must agree with their 
     CHECK( studioSubmissionMatchesReport( canonical, reportA ) );
 }
 
+TEST_CASE( "R30-T07 teaching sidecars reject trailing JSON bytes",
+           "[r30_t07][teaching][sidecar]" )
+{
+    SECTION( "draft store" )
+    {
+        const auto dir = tempPath( "draft_trailing" );
+        const std::string path = ( dir / "lab_drafts.json" ).string();
+        {
+            std::ofstream out( path, std::ios::binary | std::ios::trunc );
+            out << R"({"schema":"sicnu.teaching.lab_drafts/1","drafts":[]})"
+                << '\n'
+                << R"({"unexpected":true})";
+        }
+        const auto loaded = sicnu::teaching::loadLabDrafts( path );
+        CHECK_FALSE( loaded.ok );
+        bool parseFailure = false;
+        for ( const auto &issue : loaded.issues )
+            parseFailure = parseFailure || issue.find( "parse_failed" ) != std::string::npos;
+        CHECK( parseFailure );
+    }
+
+    SECTION( "teaching session" )
+    {
+        const auto session = sicnu::teaching::LabSessionState::makeNew(
+            "sess-trailing", "course-1", "lab-1" );
+        const auto loaded = sicnu::teaching::LabSessionState::deserialize(
+            session.serialize() + "\n{\"unexpected\":true}" );
+        CHECK_FALSE( loaded.ok );
+        bool parseFailure = false;
+        for ( const auto &issue : loaded.issuesZh )
+            parseFailure = parseFailure || issue.find( "JSON" ) != std::string::npos;
+        CHECK( parseFailure );
+    }
+
+    SECTION( "completion ledger" )
+    {
+        const auto dir = tempPath( "ledger_trailing" );
+        const std::string path = ( dir / "completion.json" ).string();
+        {
+            std::ofstream out( path, std::ios::binary | std::ios::trunc );
+            out << R"({"schema":"sicnu.teaching.completion_ledger/1","completed":{}})"
+                << '\n'
+                << R"({"unexpected":true})";
+        }
+        const auto loaded = sicnu::teaching::LabCompletionLedger::loadVerified( path );
+        CHECK_FALSE( loaded.ok );
+        bool parseFailure = false;
+        for ( const auto &issue : loaded.issuesZh )
+            parseFailure = parseFailure || issue.find( "解析失败" ) != std::string::npos;
+        CHECK( parseFailure );
+    }
+
+    SECTION( "verdict summary digest" )
+    {
+        CHECK( sicnu::teaching::verdictSummaryDigest( "{\"ok\":true}\ntrailing" ).empty() );
+        CHECK_FALSE( sicnu::teaching::verdictSummaryDigest( "{\"ok\":true}\n" ).empty() );
+    }
+}
+
 // ───────────────────────── G5: CompletionLedger ─────────────────────────
 
 TEST_CASE( "R30-T07 G5: a valid A session spliced into a B entry is refused",
