@@ -573,3 +573,59 @@ TEST_CASE("plugin packages cover every payload file and support an external trus
     REQUIRE_FALSE(installed.empty());
     REQUIRE(PluginPackage::uninstall("org.r32.t05", log));
 }
+
+TEST_CASE("deep trusted-manifest stores fail closed without throwing", "[r32t05][plugin][package][trust]")
+{
+    struct EnvironmentGuard
+    {
+        std::string root = sicnu::portable::envUtf8("SICNU_PLUGIN_USER_ROOT");
+        std::string store = sicnu::portable::envUtf8("SICNU_PLUGIN_TRUST_STORE");
+        std::string required = sicnu::portable::envUtf8("SICNU_PLUGIN_REQUIRE_TRUST");
+        ~EnvironmentGuard()
+        {
+            const auto restore = [](const char *name, const std::string &value) {
+                if (value.empty())
+                    ::unsetenv(name);
+                else
+                    ::setenv(name, value.c_str(), 1);
+            };
+            restore("SICNU_PLUGIN_USER_ROOT", root);
+            restore("SICNU_PLUGIN_TRUST_STORE", store);
+            restore("SICNU_PLUGIN_REQUIRE_TRUST", required);
+        }
+    } env;
+
+    ScratchGuard scratch("r32_t05_deep_trust_store");
+    const std::string userRoot = scratch.path + "/plugins";
+    const std::string trustStore = scratch.path + "/trusted.json";
+    ::setenv("SICNU_PLUGIN_USER_ROOT", userRoot.c_str(), 1);
+    ::setenv("SICNU_PLUGIN_TRUST_STORE", trustStore.c_str(), 1);
+    ::setenv("SICNU_PLUGIN_REQUIRE_TRUST", "0", 1);
+
+    const std::string source = scratch.path + "/org.r32.t05";
+    std::filesystem::create_directories(sicnu::portable::pathFromUtf8(source));
+    {
+        std::ofstream payload(sicnu::portable::pathFromUtf8(source + "/payload.txt"),
+                              std::ios::binary | std::ios::trunc);
+        payload << "payload-for-checksum-verification\n";
+    }
+    writeManifest(source, "1.0.0",
+                  "31492367e97f4ab8dd5f118e03a606f4ae02c586a46a46810e247e5fe9958dd6");
+
+    std::string deep;
+    constexpr int depth = 40;
+    deep.append(depth, '[');
+    deep += '0';
+    deep.append(depth, ']');
+    {
+        std::ofstream store(sicnu::portable::pathFromUtf8(trustStore), std::ios::trunc);
+        store << deep;
+    }
+
+    PluginDiagnosticLog log;
+    std::string installed;
+    bool installOk = true;
+    REQUIRE_NOTHROW(installOk = PluginPackage::install(source, installed, log));
+    CHECK_FALSE(installOk);
+    CHECK(log.hasErrors());
+}

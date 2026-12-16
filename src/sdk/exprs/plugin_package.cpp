@@ -528,7 +528,20 @@ bool verifyManifestTrust( const std::string &userRoot, const std::string &stagin
     builder["stackLimit"] = 16;
     builder["collectComments"] = false;
     std::string parseError;
-    if ( !Json::parseFromStream( builder, input, &store, &parseError ) || !store.isObject() )
+    bool parsed = false;
+    try
+    {
+        parsed = Json::parseFromStream( builder, input, &store, &parseError );
+    }
+    catch ( const std::exception &exception )
+    {
+        // jsoncpp reports an exceeded stackLimit by throwing even though
+        // parseFromStream otherwise reports malformed input in-band. A hostile
+        // trust store must close the install path, never terminate it.
+        error = std::string( "invalid trusted manifest store: " ) + exception.what();
+        return false;
+    }
+    if ( !parsed || !store.isObject() )
     {
         error = "invalid trusted manifest store: " + parseError;
         return false;
