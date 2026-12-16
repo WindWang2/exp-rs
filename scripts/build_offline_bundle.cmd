@@ -174,6 +174,9 @@ if not "%SKIP_SAMPLES%"=="1" (
   pushd "%BUNDLE%"
   "%GEN_BIN%" "--out=%BUNDLE%\data\samples" || ( popd & exit /b 1 )
   popd
+) else (
+  echo Sample data was intentionally omitted by build_offline_bundle.cmd --skip-samples.>"%BUNDLE%\data\samples\.skip-samples"
+  echo Run GENERATE_SAMPLES.cmd or sicnu_generate_samples --out=data/samples inside the bundle to materialize the deterministic seed-42 sample tree before grading.>>"%BUNDLE%\data\samples\.skip-samples"
 )
 
 echo == copying data tree ==
