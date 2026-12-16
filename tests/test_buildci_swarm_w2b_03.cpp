@@ -47,6 +47,31 @@ TEST_CASE( "multi-raster capabilities require a shared grid", "[buildci][w2b_03]
   }
 }
 
+TEST_CASE( "temporal collection capabilities require a shared grid", "[buildci][w2b_03][capability]" )
+{
+  // Every operator through rs_temporal_collection_input.cpp's prepareTemporalRun
+  // uses TemporalPreflight's default requireSameGrid=true. rs:temporal_sar_fusion
+  // declares the same contract directly on its two raster ports.
+  for ( const QString &name : { QStringLiteral( "rs-temporal-anomaly" ), QStringLiteral( "rs-temporal-breakpoints" ),
+                                QStringLiteral( "rs-temporal-composite" ), QStringLiteral( "rs-temporal-decompose" ),
+                                QStringLiteral( "rs-temporal-extract-regions" ), QStringLiteral( "rs-temporal-extract-series" ),
+                                QStringLiteral( "rs-temporal-gap-fill" ), QStringLiteral( "rs-temporal-harmonic-breaks" ),
+                                QStringLiteral( "rs-temporal-harmonic-fit" ), QStringLiteral( "rs-temporal-index-series" ),
+                                QStringLiteral( "rs-temporal-model-select" ), QStringLiteral( "rs-temporal-monitor" ),
+                                QStringLiteral( "rs-temporal-phenology" ), QStringLiteral( "rs-temporal-phenology-multi" ),
+                                QStringLiteral( "rs-temporal-region-features" ), QStringLiteral( "rs-temporal-regularize" ),
+                                QStringLiteral( "rs-temporal-sar-fusion" ), QStringLiteral( "rs-temporal-seasonal-breaks" ),
+                                QStringLiteral( "rs-temporal-sen-trend" ), QStringLiteral( "rs-temporal-smooth" ),
+                                QStringLiteral( "rs-temporal-summary" ), QStringLiteral( "rs-temporal-trend" ) } )
+  {
+    const QJsonObject capability = loadCapability( name );
+    REQUIRE_FALSE( capability.isEmpty() );
+    INFO( name.toStdString() );
+    CHECK( capability.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "crs" ) ).toObject()
+             .value( QStringLiteral( "requires_shared_grid" ) ).toBool() );
+  }
+}
+
 TEST_CASE( "capability contracts match their implementations", "[buildci][w2b_03][capability]" )
 {
   const QJsonObject detect = loadCapability( QStringLiteral( "rs-detect" ) );
