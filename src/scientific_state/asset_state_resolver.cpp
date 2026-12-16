@@ -1639,6 +1639,13 @@ ResolveOutcome resolveAssetState( const StateResolutionInput &input )
     {
         state.hasTemporalRefs = true;
         state.temporalRefs = catalog->temporalRefs;
+        // Bound the canonical prefix, not whichever refs happened to arrive
+        // first in catalog order: normalizeState sorts the survivors later,
+        // so truncating before sorting would make the retained set depend on
+        // input ordering.
+        std::sort( state.temporalRefs.begin(), state.temporalRefs.end(),
+                   []( const TemporalStateRef &a, const TemporalStateRef &b )
+                   { return a.collectionId < b.collectionId; } );
         if ( state.temporalRefs.size() > kMaxPassportTemporalRefs )
         {
             const std::size_t original = state.temporalRefs.size();
