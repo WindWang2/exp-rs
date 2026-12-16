@@ -702,6 +702,35 @@ TEST_CASE( "spectral_signature: SAM angle of identical spectra is zero",
       QLatin1String( "No valid pixels" ) ) );
 }
 
+TEST_CASE( "spectral_signature: raster walks reject malformed zone_reference params",
+           "[lab_grader_kernels][spectral]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    std::vector<float> band( static_cast<size_t>( kSize ) * kSize, 1.0f );
+    const QString artifact = dir.filePath( "spectra-invalid.tif" );
+    writeFloatRaster( artifact, { band } );
+    const QString zonesPath = dir.filePath( "zones-invalid.tif" );
+    writeByteRaster( zonesPath, threeStripeZones() );
+
+    Json::Value params;
+    params["bands"].append( 1 );
+    Json::Value reference;
+    reference["name"] = "vegetation";
+    reference["spectrum"].append( 1.0 );
+    params["references"].append( reference );
+    params["zones"]["path"] = zonesPath.toStdString();
+    params["sam_max_mean_degrees"] = 0.0;
+    params["zone_reference"] = Json::Value( Json::objectValue ); // validator requires an array
+
+    const WalkResult result = walk(
+      artifact, { LabKernelSpec{ "sp.invalid", "spectral_signature", params } }, dir.path() );
+    REQUIRE( !result.ok );
+    REQUIRE( result.usageClass );
+    REQUIRE( result.error.contains( QLatin1String( "zone_reference must be an array" ) ) );
+}
+
 TEST_CASE( "kernels honour the byte budget (tiles) and type budget errors",
            "[lab_grader_kernels][budget]" )
 {
