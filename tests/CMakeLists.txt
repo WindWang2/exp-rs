@@ -960,6 +960,7 @@ sicnu_add_io_test(test_io_gdal_matrix)
 
 # io:* operator family suite — rides the operator chain (Qt + sicnu_operators).
 sicnu_add_io_test(test_io_operators)
+target_sources(test_io_operators PRIVATE support/http_range_server.cpp)
 sicnu_add_io_test(test_io_catalog_query)
 sicnu_add_io_test(test_io_hints)
 sicnu_add_io_test(test_io_scale9)

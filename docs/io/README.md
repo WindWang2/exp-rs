@@ -9,7 +9,7 @@ every surface:
 |---|---|
 | C++ (headless-safe) | `sicnu::geo::*` in `src/geospatial` |
 | RSOperators | `io:translate`, `io:warp`, `io:reproject`, `io:clip`, `io:convert_format`, `io:build_overviews`, `io:make_cog`, `io:vector_convert`, `io:inspect`, `io:doctor`, `io:subdatasets`, `io:metadata_patch`, `io:verify_dataset` |
-| CLI | `sicnu_geo_rs_cli data inspect <ds> [--stats]`, `data doctor <ds> [--stats]`, `data probe <ds>`, `data capabilities <ds>`, `data product describe <path>`, `data stac <item.json>` |
+| CLI | `sicnu_geo_rs_cli data inspect <ds> [--stats]`, `data doctor <ds> [--stats] [--remote-probe]`, `data probe <ds>`, `data capabilities <ds>`, `data product describe <path>`, `data stac <item.json>` |
 | MCP / agent | the `io:` algorithm namespace plus the `io:probe`, `io:capabilities`, `io:product` tools |
 
 Guides:

@@ -2487,7 +2487,8 @@ int commandData( QStringList args, const CliIO &io )
         if ( sub == "doctor" )
         {
             options.includeStatistics = takeFlag( args, "--stats" );
-            if ( const int refused = rejectUnknownCliFlag( args, io, "data", "doctor [--stats]" ) )
+            options.includeRemoteProbe = takeFlag( args, "--remote-probe" );
+            if ( const int refused = rejectUnknownCliFlag( args, io, "data", "doctor [--stats] [--remote-probe]" ) )
                 return refused;
             const sicnu::geo::DoctorReport report = sicnu::geo::runDoctor( stdPath, options );
             const bool healthy = report.errorCount == 0;

@@ -47,7 +47,7 @@ CLI equivalents for inspection:
 
 ```
 sicnu_geo_rs_cli data inspect <dataset> [--stats] --json
-sicnu_geo_rs_cli data doctor  <dataset> [--stats] --json
+sicnu_geo_rs_cli data doctor  <dataset> [--stats] [--remote-probe] --json
 ```
 
 Exit codes follow the SDK contract (`0` ok, `2` invalid input / refused by

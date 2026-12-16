@@ -80,5 +80,5 @@ sicnu_geo_rs_cli data capabilities <dataset>     # what can it do?
 sicnu_geo_rs_cli data product describe <path>    # sensor product semantics + completeness
 sicnu_geo_rs_cli data stac <item.json>           # STAC item → canonical preview
 sicnu_geo_rs_cli data inspect <dataset> [--stats]
-sicnu_geo_rs_cli data doctor  <dataset> [--stats]
+sicnu_geo_rs_cli data doctor  <dataset> [--stats] [--remote-probe]
 ```
