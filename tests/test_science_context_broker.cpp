@@ -289,6 +289,17 @@ TEST_CASE( "autonomy L2 no autonomous exec", "[science_context]" )
     CHECK( lim );
 }
 
+TEST_CASE( "unresolved intent blocks execution instead of reading as success", "[science_context]" )
+{
+    auto broker = makeBroker();
+    SynthesizeRequest req;
+    req.goal = "xyzzy no known remote sensing intent";
+    auto result = broker.synthesize( req );
+    REQUIRE( result.bundle.capabilities.empty() );
+    REQUIRE( result.planning.executionBlocked );
+    REQUIRE( result.planning.blockReason == "intent_unresolved" );
+}
+
 TEST_CASE( "offline mode noted", "[science_context]" )
 {
     auto broker = makeBroker();
