@@ -16,7 +16,6 @@
 #include <QCoreApplication>
 
 #include "rs_scan_pool.h"
-#include "workbench/marshal_ui.h"
 
 #include <gdal.h>
 #include <gdal_priv.h>
@@ -310,7 +309,12 @@ void HistogramWidget::computeHistograms()
     const quint64 scanGeneration = sicnu::app::RsScanPool::instance().nextGeneration( this );
     m_scanGeneration = scanGeneration;
     QPointer<HistogramWidget> self = this;
-    sicnu::app::RsScanPool::instance().pool().start( [self, source, reqId, bandsToFetch, scanGeneration]() {
+    // Opaque owner key for worker-side bookkeeping: never dereferenced on the
+    // worker thread, only compared as a map/set key. QPointer internals must
+    // not be read from worker threads (destruction races on the GUI thread);
+    // lifetime re-checks happen inside the qApp-marshaled completion below.
+    const HistogramWidget *ownerKey = this;
+    sicnu::app::RsScanPool::instance().pool().start( [self, ownerKey, source, reqId, bandsToFetch, scanGeneration]() {
         struct BandResult
         {
             int bandNum;
@@ -327,14 +331,17 @@ void HistogramWidget::computeHistograms()
             const QString err = QStringLiteral( "%1 (%2)" )
                                     .arg( tr( "Cannot open raster" ),
                                           QString::fromUtf8( CPLGetLastErrorMsg() ) );
-            sicnu::app::ui_callback::marshalTo( self.data(), [self, reqId, err]() {
+            // Marshal through qApp (never destroyed mid-process) and re-check
+            // the QPointer on the GUI thread — reading self.data() here on the
+            // worker thread would race the widget's GUI-thread destruction.
+            QMetaObject::invokeMethod( qApp, [self, reqId, err]() {
                 if ( !self || !self->isActiveRequest( reqId ) )
                     return;
                 self->m_scanError = err;
                 // M9: screen readers get the failure, not just the pixels.
                 self->setAccessibleName( err );
                 self->update();
-            } );
+            }, Qt::QueuedConnection );
             return;
         }
 
@@ -342,15 +349,15 @@ void HistogramWidget::computeHistograms()
         {
             // Cooperative cancellation (#797): abandon superseded scans at
             // band boundaries instead of monopolising a scan worker.
-            if ( sicnu::app::RsScanPool::instance().isStale( scanGeneration, self.data() ) )
+            if ( sicnu::app::RsScanPool::instance().isStale( scanGeneration, ownerKey ) )
             {
                 GDALClose( ds );
                 return;
             }
             {
                 std::lock_guard<std::mutex> lock( s_reqMutex );
-                auto it = s_activeRequests.find( self.data() );
-                if ( !self || it == s_activeRequests.end() || it->second != reqId )
+                auto it = s_activeRequests.find( ownerKey );
+                if ( it == s_activeRequests.end() || it->second != reqId )
                 {
                     GDALClose( ds );
                     return;
