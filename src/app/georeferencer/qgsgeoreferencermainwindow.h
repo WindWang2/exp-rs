@@ -16,6 +16,7 @@ class QgsGeoreferencerMainWindow : public QgsGeorefShellWindow
 
   public:
     explicit QgsGeoreferencerMainWindow( QgisInterface *iface, QWidget *parent = nullptr );
+    ~QgsGeoreferencerMainWindow() override;
 
     /// Destination canvas for MapCoords pick (always REF on I2I).
     QgsMapCanvas *pickCanvas() const { return mDstCanvas; }
@@ -53,4 +54,5 @@ class QgsGeoreferencerMainWindow : public QgsGeorefShellWindow
     RsTwinCanvasSyncController *mSyncCtl = nullptr;
     QString mRefRasterPath;
     QgsRasterLayer *mRefRaster = nullptr; // non-owning; in mLayerStore
+    QVector<long> mActiveMatchTaskIds;
 };

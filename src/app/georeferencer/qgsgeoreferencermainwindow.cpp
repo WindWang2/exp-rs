@@ -13,8 +13,12 @@
 #include <QPointer>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QThread>
 #include <QToolBar>
 #include <QWidget>
+
+#include <memory>
+#include <utility>
 
 #include "core/sicnu_logging.h"
 #include "dialogs/dialog_help_catalog.h"
@@ -39,6 +43,34 @@
 #include "qgsrasterchangecoords.h"
 #include "qgsrectangle.h"
 #include "app/sicnu_icons.h"
+
+namespace
+{
+
+template <typename T>
+std::shared_ptr<T> makeThreadSafeQObject( T *raw )
+{
+  return std::shared_ptr<T>( raw, []( T *obj ) {
+    if ( !obj )
+      return;
+    if ( QThread::currentThread() == obj->thread() )
+      delete obj;
+    else
+      obj->deleteLater();
+  } );
+}
+
+} // namespace
+
+QgsGeoreferencerMainWindow::~QgsGeoreferencerMainWindow()
+{
+  for ( const long taskId : std::as_const( mActiveMatchTaskIds ) )
+  {
+    if ( taskId >= 0 )
+      sicnu::TaskCenter::instance().cancelTask( taskId );
+  }
+  mActiveMatchTaskIds.clear();
+}
 
 QgsGeoreferencerMainWindow::QgsGeoreferencerMainWindow( QgisInterface *iface, QWidget *parent )
   : QgsGeorefShellWindow( iface, parent )
@@ -247,10 +279,13 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
   const int siftSrcWidth = mSrcRaster ? mSrcRaster->width() : 0;
   const int siftSrcHeight = mSrcRaster ? mSrcRaster->height() : 0;
 
-  auto *task = new RsSiftTask( siftSrcPath,
-                               siftRefPath,
-                               siftPointCrs,
-                               dlg.params() );
+  // UI-08-F07 (#2339): co-own RsSiftTask via thread-safe shared_ptr so neither
+  // window destruction, immediate completion before connect(), nor app teardown
+  // without a terminal signal can leak or UAF the task.
+  auto task = makeThreadSafeQObject( new RsSiftTask( siftSrcPath,
+                                                     siftRefPath,
+                                                     siftPointCrs,
+                                                     dlg.params() ) );
 
   sicnu::jobs::JobRequest req;
   req.algorithmId = "module:georef:sift";
@@ -288,102 +323,124 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
     /*autoLoad=*/false );
 
   // submitJob fails (shutdown / queue full) without ever running the job or
-  // emitting taskUpdated: the heap task has no other owner and would leak.
+  // emitting taskUpdated: shared_ptr cleans up task automatically.
   if ( taskId < 0 )
   {
-    delete task;
     statusBar()->showMessage( tr( "SIFT matching could not be scheduled" ), 5000 );
     return;
   }
 
-  auto *conn = new QMetaObject::Connection;
-  // The window may close while the task runs. The connection's context must
-  // outlive the window, otherwise Qt drops it at window destruction and the
-  // only deletion path for task/conn never runs (R1-app-P2-06). Connect to
-  // the application object and guard the widget through a QPointer.
+  mActiveMatchTaskIds.append( taskId );
+
+  auto conn = std::make_shared<QMetaObject::Connection>();
+  auto handled = std::make_shared<bool>( false );
   QPointer<QgsGeoreferencerMainWindow> self( this );
+  auto finishSift =
+    [self, task, taskId, conn, handled, siftSrcPath, siftRefPath, siftPointCrs,
+     siftSrcCoords, siftSrcHasGeo, siftSrcExtent, siftSrcWidth, siftSrcHeight]( const sicnu::AlgorithmTaskInfo &info ) {
+      if ( info.taskId != taskId )
+        return;
+      if ( !sicnu::isTerminalStatus( info.status ) )
+        return;
+      if ( *handled )
+        return;
+      *handled = true;
+
+      // Copy state before disconnecting: disconnect() may destroy this slot
+      // closure once Qt drops the connection.
+      const auto r = task->result();
+      const QPointer<QgsGeoreferencerMainWindow> win = self;
+      const QString srcPathCopy = siftSrcPath;
+      const QString refPathCopy = siftRefPath;
+      const QgsCoordinateReferenceSystem pointCrs = siftPointCrs;
+      const QgsRasterChangeCoords srcCoordsCopy = siftSrcCoords;
+      const bool srcHasGeoCopy = siftSrcHasGeo;
+      const QgsRectangle srcExtentCopy = siftSrcExtent;
+      const int srcWidthCopy = siftSrcWidth;
+      const int srcHeightCopy = siftSrcHeight;
+
+      if ( *conn )
+      {
+        const QMetaObject::Connection toDisconnect = *conn;
+        *conn = QMetaObject::Connection();
+        QObject::disconnect( toDisconnect );
+      }
+
+      if ( !win )
+        return; // window closed: results are moot, shared_ptr frees resources
+      win->mActiveMatchTaskIds.removeAll( taskId );
+
+      if ( win->mSourceRasterPath != srcPathCopy
+           || !win->mRefRaster || win->mRefRaster->source() != refPathCopy )
+      {
+        win->statusBar()->showMessage(
+          tr( "SIFT results discarded: the source or reference image changed while matching" ), 6000 );
+        return;
+      }
+
+      if ( info.status == sicnu::TaskStatus::Canceled )
+      {
+        win->statusBar()->showMessage( tr( "SIFT cancelled" ), 3000 );
+        return;
+      }
+      if ( info.status != sicnu::TaskStatus::Completed || !r.ok() )
+      {
+        win->statusBar()->showMessage(
+          tr( "SIFT failed: %1" )
+            .arg( r.errorMessage.isEmpty()
+                    ? ( !info.errorMessage.isEmpty() ? info.errorMessage
+                                                    : tr( "Unknown error" ) )
+                    : r.errorMessage ),
+          5000 );
+        return;
+      }
+
+      const QString msg = tr( "Found %1 matches, %2 inliers (%3%). Accept all of them?" )
+                            .arg( r.totalMatches )
+                            .arg( r.inliers.size() )
+                            .arg( int( r.inlierRatio * 100 ) );
+      if ( QMessageBox::question( win.data(), tr( "SIFT Matching Results" ), msg ) != QMessageBox::Yes )
+        return;
+      if ( !win )
+        return;
+      QVector<QgsGcpPoint> pairs;
+      pairs.reserve( r.inliers.size() );
+      auto srcPxToMap = [srcCoordsCopy, srcHasGeoCopy, srcExtentCopy, srcWidthCopy, srcHeightCopy]( const QgsPointXY &px ) -> QgsPointXY {
+        if ( srcHasGeoCopy )
+          return srcCoordsCopy.toXY( px );
+        if ( srcWidthCopy > 0 && srcHeightCopy > 0 && srcExtentCopy.width() > 0 && srcExtentCopy.height() > 0 )
+        {
+          const double resX = srcExtentCopy.width() / srcWidthCopy;
+          const double resY = srcExtentCopy.height() / srcHeightCopy;
+          return QgsPointXY( srcExtentCopy.xMinimum() + px.x() * resX,
+                             srcExtentCopy.yMaximum() - px.y() * resY );
+        }
+        return QgsPointXY( px.x(), -px.y() );
+      };
+      for ( const auto &m : r.inliers )
+      {
+        pairs.append( QgsGcpPoint( srcPxToMap( m.srcPx ), m.dstWorld, pointCrs, true ) );
+      }
+      // Accepted matches go straight into the session (sole GCP owner).
+      win->georefSession().appendGcps( pairs );
+      QJsonObject o {
+        { QStringLiteral( "event" ),        QStringLiteral( "sift_match" ) },
+        { QStringLiteral( "matches" ),      r.totalMatches },
+        { QStringLiteral( "inliers" ),      int( r.inliers.size() ) },
+        { QStringLiteral( "inlier_ratio" ), r.inlierRatio },
+      };
+      QgsMessageLog::logMessage(
+        QString::fromUtf8( QJsonDocument( o ).toJson( QJsonDocument::Compact ) ),
+        QStringLiteral( "Georeferencer" ),
+        Qgis::MessageLevel::Info );
+    };
+
   *conn = connect( &sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated,
-                   QCoreApplication::instance(),
-                   [self, task, taskId, conn, siftSrcPath, siftRefPath, siftPointCrs,
-                    siftSrcCoords, siftSrcHasGeo, siftSrcExtent, siftSrcWidth, siftSrcHeight]( const sicnu::AlgorithmTaskInfo &info ) {
-                     if ( info.taskId != taskId )
-                       return;
-                     if ( info.status != sicnu::TaskStatus::Completed
-                          && info.status != sicnu::TaskStatus::Failed
-                          && info.status != sicnu::TaskStatus::Canceled )
-                       return;
-                     disconnect( *conn );
-                     delete conn;
-
-                     const auto r = task->result();
-                     task->deleteLater();
-
-                     if ( !self )
-                       return; // window closed: results are moot, resources are freed above
-
-                     if ( self->mSourceRasterPath != siftSrcPath
-                          || !self->mRefRaster || self->mRefRaster->source() != siftRefPath )
-                     {
-                       self->statusBar()->showMessage(
-                         tr( "SIFT results discarded: the source or reference image changed while matching" ), 6000 );
-                       return;
-                     }
-
-                     if ( info.status == sicnu::TaskStatus::Canceled )
-                     {
-                       self->statusBar()->showMessage( tr( "SIFT cancelled" ), 3000 );
-                       return;
-                     }
-                     if ( info.status != sicnu::TaskStatus::Completed || !r.ok() )
-                     {
-                       self->statusBar()->showMessage(
-                         tr( "SIFT failed: %1" )
-                           .arg( r.errorMessage.isEmpty()
-                                   ? ( !info.errorMessage.isEmpty() ? info.errorMessage
-                                                                   : tr( "Unknown error" ) )
-                                   : r.errorMessage ),
-                         5000 );
-                       return;
-                     }
-
-                     const QString msg = tr( "Found %1 matches, %2 inliers (%3%). Accept all of them?" )
-                                           .arg( r.totalMatches )
-                                           .arg( r.inliers.size() )
-                                           .arg( int( r.inlierRatio * 100 ) );
-                     if ( QMessageBox::question( self.data(), tr( "SIFT Matching Results" ), msg ) != QMessageBox::Yes )
-                       return;
-                      QVector<QgsGcpPoint> pairs;
-                      pairs.reserve( r.inliers.size() );
-                      const QgsCoordinateReferenceSystem &pointCrs = siftPointCrs;
-                      auto srcPxToMap = [siftSrcCoords, siftSrcHasGeo, siftSrcExtent, siftSrcWidth, siftSrcHeight]( const QgsPointXY &px ) -> QgsPointXY {
-                        if ( siftSrcHasGeo )
-                          return siftSrcCoords.toXY( px );
-                        if ( siftSrcWidth > 0 && siftSrcHeight > 0 && siftSrcExtent.width() > 0 && siftSrcExtent.height() > 0 )
-                        {
-                          const double resX = siftSrcExtent.width() / siftSrcWidth;
-                          const double resY = siftSrcExtent.height() / siftSrcHeight;
-                          return QgsPointXY( siftSrcExtent.xMinimum() + px.x() * resX,
-                                             siftSrcExtent.yMaximum() - px.y() * resY );
-                        }
-                        return QgsPointXY( px.x(), -px.y() );
-                      };
-                      for ( const auto &m : r.inliers )
-                      {
-                        pairs.append( QgsGcpPoint( srcPxToMap( m.srcPx ), m.dstWorld, pointCrs, true ) );
-                      }
-                      // Accepted matches go straight into the session (sole GCP owner).
-                      self->georefSession().appendGcps( pairs );
-                     QJsonObject o {
-                       { QStringLiteral( "event" ),        QStringLiteral( "sift_match" ) },
-                       { QStringLiteral( "matches" ),      r.totalMatches },
-                       { QStringLiteral( "inliers" ),      int( r.inliers.size() ) },
-                       { QStringLiteral( "inlier_ratio" ), r.inlierRatio },
-                     };
-                     QgsMessageLog::logMessage(
-                       QString::fromUtf8( QJsonDocument( o ).toJson( QJsonDocument::Compact ) ),
-                       QStringLiteral( "Georeferencer" ),
-                       Qgis::MessageLevel::Info );
-                   } );
+                   QCoreApplication::instance(), finishSift );
+  // Defend against a task reaching a terminal state before connect() ran.
+  const sicnu::AlgorithmTaskInfo currentInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
+  if ( currentInfo.taskId == taskId && sicnu::isTerminalStatus( currentInfo.status ) )
+    finishSift( currentInfo );
 
   statusBar()->showMessage( tr( "SIFT matching..." ), 3000 );
 #endif
@@ -468,9 +525,11 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
     }
   }
 
-  // Heap-allocate so the Task Center worker can fill results until UI terminal.
-  auto *resultHolder = new RsTemplateMatcher::Result;
-  auto *fb = new QgsFeedback;
+  // UI-08-F07 (#2339): co-own result holder and feedback via shared_ptr so
+  // window destruction, immediate completion before connect(), or app teardown
+  // without a terminal signal can never leak or UAF them.
+  auto resultHolder = std::make_shared<RsTemplateMatcher::Result>();
+  auto fb = makeThreadSafeQObject( new QgsFeedback );
   auto paramsCopy = params;
   auto seedsCopy = seeds;
   const QString srcPath = mSourceRasterPath;
@@ -503,7 +562,7 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
       Q_UNUSED( destCrs );
       ctx.logInfo( "Running geo-initialized template matching (NCC)" );
       ctx.reportProgress( 0.0, "Template match" );
-      RsTemplateMatcher matcher( fb );
+      RsTemplateMatcher matcher( fb.get() );
       *resultHolder = matcher.run( srcPath, refPath, destCrs, paramsCopy, seedsCopy );
       if ( ctx.isCancelled() || resultHolder->errorMessage == QStringLiteral( "cancelled" ) )
       {
@@ -525,104 +584,126 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
     /*autoLoad=*/false );
 
   // submitJob fails (shutdown / queue full) without ever running the job or
-  // emitting taskUpdated: the heap holder and feedback have no other owner.
+  // emitting taskUpdated: shared_ptr cleans up resultHolder and fb automatically.
   if ( taskId < 0 )
   {
-    delete resultHolder;
-    delete fb;
     statusBar()->showMessage( tr( "Template matching could not be scheduled" ), 5000 );
     return;
   }
 
-  auto *conn = new QMetaObject::Connection;
-  // Application-lifetime context + QPointer: closing the window mid-run must
-  // still reach the cleanup below instead of leaking resultHolder/fb
-  // (R1-app-P2-06).
+  mActiveMatchTaskIds.append( taskId );
+
+  auto conn = std::make_shared<QMetaObject::Connection>();
+  auto handled = std::make_shared<bool>( false );
   QPointer<QgsGeoreferencerMainWindow> self( this );
+  auto finishTemplate =
+    [self, resultHolder, fb, taskId, conn, handled, srcPath, refPath, pointCrs,
+     srcCoords, srcHasGeo, srcExtent, srcWidth, srcHeight]( const sicnu::AlgorithmTaskInfo &info ) {
+      if ( info.taskId != taskId )
+        return;
+      if ( !sicnu::isTerminalStatus( info.status ) )
+        return;
+      if ( *handled )
+        return;
+      *handled = true;
+
+      // Copy state before disconnecting: disconnect() may destroy this slot
+      // closure once Qt drops the connection.
+      const auto r = *resultHolder;
+      const QPointer<QgsGeoreferencerMainWindow> win = self;
+      const QString srcPathCopy = srcPath;
+      const QString refPathCopy = refPath;
+      const QgsCoordinateReferenceSystem pointCrsCopy = pointCrs;
+      const QgsRasterChangeCoords srcCoordsCopy = srcCoords;
+      const bool srcHasGeoCopy = srcHasGeo;
+      const QgsRectangle srcExtentCopy = srcExtent;
+      const int srcWidthCopy = srcWidth;
+      const int srcHeightCopy = srcHeight;
+
+      if ( *conn )
+      {
+        const QMetaObject::Connection toDisconnect = *conn;
+        *conn = QMetaObject::Connection();
+        QObject::disconnect( toDisconnect );
+      }
+
+      if ( !win )
+        return; // window closed: results are moot, shared_ptr frees resources
+      win->mActiveMatchTaskIds.removeAll( taskId );
+
+      if ( win->mSourceRasterPath != srcPathCopy
+           || !win->mRefRaster || win->mRefRaster->source() != refPathCopy )
+      {
+        win->statusBar()->showMessage(
+          tr( "Template-matching results discarded: the source or reference image changed while matching" ), 6000 );
+        return;
+      }
+
+      if ( info.status == sicnu::TaskStatus::Canceled )
+      {
+        win->statusBar()->showMessage( tr( "Template matching cancelled" ), 3000 );
+        return;
+      }
+      if ( info.status != sicnu::TaskStatus::Completed || !r.ok() )
+      {
+        win->statusBar()->showMessage(
+          tr( "Template matching failed: %1" )
+            .arg( r.errorMessage.isEmpty()
+                    ? ( !info.errorMessage.isEmpty() ? info.errorMessage
+                                                    : tr( "Unknown error" ) )
+                    : r.errorMessage ),
+          6000 );
+        return;
+      }
+
+      const QString msg = tr( "Tried %1 points, accepted %2 match pairs. Write them into the GCP list?" )
+                            .arg( r.attempted )
+                            .arg( r.accepted );
+      if ( QMessageBox::question( win.data(), tr( "Template Matching Results" ), msg ) != QMessageBox::Yes )
+        return;
+      if ( !win )
+        return;
+
+      QVector<QgsGcpPoint> pairs;
+      pairs.reserve( r.matches.size() );
+      auto srcPxToMap = [srcCoordsCopy, srcHasGeoCopy, srcExtentCopy, srcWidthCopy, srcHeightCopy]( const QgsPointXY &px ) -> QgsPointXY {
+        if ( srcHasGeoCopy )
+          return srcCoordsCopy.toXY( px );
+        if ( srcWidthCopy > 0 && srcHeightCopy > 0 && srcExtentCopy.width() > 0 && srcExtentCopy.height() > 0 )
+        {
+          const double resX = srcExtentCopy.width() / srcWidthCopy;
+          const double resY = srcExtentCopy.height() / srcHeightCopy;
+          return QgsPointXY( srcExtentCopy.xMinimum() + px.x() * resX,
+                             srcExtentCopy.yMaximum() - px.y() * resY );
+        }
+        return QgsPointXY( px.x(), -px.y() );
+      };
+      for ( const auto &m : r.matches )
+      {
+        pairs.append( QgsGcpPoint( srcPxToMap( m.srcPx ), m.dstWorld, pointCrsCopy, true ) );
+      }
+      // Accepted matches go straight into the session (sole GCP owner).
+      win->georefSession().appendGcps( pairs );
+
+      QJsonObject o {
+        { QStringLiteral( "event" ),     QStringLiteral( "template_match" ) },
+        { QStringLiteral( "attempted" ), r.attempted },
+        { QStringLiteral( "accepted" ),  r.accepted },
+      };
+      QgsMessageLog::logMessage(
+        QString::fromUtf8( QJsonDocument( o ).toJson( QJsonDocument::Compact ) ),
+        QStringLiteral( "Georeferencer" ),
+        Qgis::MessageLevel::Info );
+      win->statusBar()->showMessage(
+        tr( "Added %1 template-matching GCPs" ).arg( r.accepted ), 5000 );
+    };
+
   *conn = connect( &sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated,
-                   QCoreApplication::instance(),
-                   [self, resultHolder, fb, taskId, conn, srcPath, refPath, pointCrs,
-                    srcCoords, srcHasGeo, srcExtent, srcWidth, srcHeight]( const sicnu::AlgorithmTaskInfo &info ) {
-                     if ( info.taskId != taskId )
-                       return;
-                     if ( info.status != sicnu::TaskStatus::Completed
-                          && info.status != sicnu::TaskStatus::Failed
-                          && info.status != sicnu::TaskStatus::Canceled )
-                       return;
-                     disconnect( *conn );
-                     delete conn;
-
-                     const auto r = *resultHolder;
-                     delete resultHolder;
-                     delete fb;
-
-                     if ( !self )
-                       return; // window closed: results are moot, resources are freed above
-
-                     if ( self->mSourceRasterPath != srcPath
-                          || !self->mRefRaster || self->mRefRaster->source() != refPath )
-                     {
-                       self->statusBar()->showMessage(
-                         tr( "Template-matching results discarded: the source or reference image changed while matching" ), 6000 );
-                       return;
-                     }
-
-                     if ( info.status == sicnu::TaskStatus::Canceled )
-                     {
-                       self->statusBar()->showMessage( tr( "Template matching cancelled" ), 3000 );
-                       return;
-                     }
-                     if ( info.status != sicnu::TaskStatus::Completed || !r.ok() )
-                     {
-                       self->statusBar()->showMessage(
-                         tr( "Template matching failed: %1" )
-                           .arg( r.errorMessage.isEmpty()
-                                   ? ( !info.errorMessage.isEmpty() ? info.errorMessage
-                                                                   : tr( "Unknown error" ) )
-                                   : r.errorMessage ),
-                         6000 );
-                       return;
-                     }
-
-                     const QString msg = tr( "Tried %1 points, accepted %2 match pairs. Write them into the GCP list?" )
-                                           .arg( r.attempted )
-                                           .arg( r.accepted );
-                     if ( QMessageBox::question( self.data(), tr( "Template Matching Results" ), msg ) != QMessageBox::Yes )
-                       return;
-
-                     QVector<QgsGcpPoint> pairs;
-                     pairs.reserve( r.matches.size() );
-                     auto srcPxToMap = [srcCoords, srcHasGeo, srcExtent, srcWidth, srcHeight]( const QgsPointXY &px ) -> QgsPointXY {
-                       if ( srcHasGeo )
-                         return srcCoords.toXY( px );
-                       if ( srcWidth > 0 && srcHeight > 0 && srcExtent.width() > 0 && srcExtent.height() > 0 )
-                       {
-                         const double resX = srcExtent.width() / srcWidth;
-                         const double resY = srcExtent.height() / srcHeight;
-                         return QgsPointXY( srcExtent.xMinimum() + px.x() * resX,
-                                            srcExtent.yMaximum() - px.y() * resY );
-                       }
-                       return QgsPointXY( px.x(), -px.y() );
-                     };
-                     for ( const auto &m : r.matches )
-                     {
-                       pairs.append( QgsGcpPoint( srcPxToMap( m.srcPx ), m.dstWorld, pointCrs, true ) );
-                     }
-                     // Accepted matches go straight into the session (sole GCP owner).
-                     self->georefSession().appendGcps( pairs );
-
-                     QJsonObject o {
-                       { QStringLiteral( "event" ),     QStringLiteral( "template_match" ) },
-                       { QStringLiteral( "attempted" ), r.attempted },
-                       { QStringLiteral( "accepted" ),  r.accepted },
-                     };
-                     QgsMessageLog::logMessage(
-                       QString::fromUtf8( QJsonDocument( o ).toJson( QJsonDocument::Compact ) ),
-                       QStringLiteral( "Georeferencer" ),
-                       Qgis::MessageLevel::Info );
-                     self->statusBar()->showMessage(
-                       tr( "Added %1 template-matching GCPs" ).arg( r.accepted ), 5000 );
-                   } );
+                   QCoreApplication::instance(), finishTemplate );
+  // Defend against a task reaching a terminal state before connect() ran.
+  const sicnu::AlgorithmTaskInfo currentInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
+  if ( currentInfo.taskId == taskId && sicnu::isTerminalStatus( currentInfo.status ) )
+    finishTemplate( currentInfo );
 
   statusBar()->showMessage( tr( "Template matching..." ), 3000 );
 #endif

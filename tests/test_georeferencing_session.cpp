@@ -24,6 +24,7 @@
 
 #include <cmath>
 #include <optional>
+#include <thread>
 
 using Catch::Approx;
 
@@ -919,6 +920,66 @@ TEST_CASE( "Georeferencer/Session: Destructor cancels running warp and cleans up
   }
 
   REQUIRE( fake.cancelCalls.size() == 1 );
+}
+
+TEST_CASE( "Georeferencer/Session: picked warp job running after session destruction does not UAF (UI-09-F02)",
+           "[georef][session][2339]" )
+{
+  ensureApp();
+  FakeWarpExecutor fake;
+  CustomWarpExecutor custom{
+    [&fake]( const sicnu::jobs::JobRequest &req,
+             const sicnu::TaskCenter::JobExecutor &exec,
+             const sicnu::TaskCenter::CancelHook &cancel ) {
+      return fake.submitWarp( req, exec, cancel );
+    },
+    [&fake]( long taskId ) {
+      return fake.cancelWarp( taskId );
+    }
+  };
+
+  FakeWarpExecutor::Submission picked;
+  {
+    RsGeoreferencingSession session( custom );
+    session.setSourceRasterPath( QStringLiteral( "/tmp/dummy_src_uaf.tif" ) );
+    session.setTransformMethod( QgsGcpTransformerInterface::TransformMethod::Linear );
+    session.setGcps( linearGcps() );
+    REQUIRE( session.refit().ready );
+
+    const auto snap = session.createWarpSnapshot(
+      QStringLiteral( "/tmp/dummy_dst_uaf.tif" ),
+      QgsImageWarper::ResamplingMethod::NearestNeighbour,
+      QgsCoordinateReferenceSystem(), 0.0 );
+    REQUIRE( snap.has_value() );
+
+    const long taskId = session.startWarpTask( *snap );
+    REQUIRE( taskId >= 0 );
+    REQUIRE( fake.submissions.size() == 1 );
+    // Simulate a JobEngine worker having picked the job BEFORE entering the
+    // executor closure and BEFORE ~RsGeoreferencingSession() runs.
+    picked = fake.submissions.front();
+  }
+  // Session is now destroyed; previously ~RsGeoreferencingSession() saw
+  // active == false and deleted RsWarpTask raw, causing UAF below.
+  REQUIRE( fake.cancelCalls.size() == 1 );
+
+  bool threwExpected = false;
+  std::thread worker( [&picked, &threwExpected]() {
+    sicnu::operators::RSOperatorContext ctx;
+    try
+    {
+      picked.executor( picked.request, ctx );
+    }
+    catch ( const std::exception & )
+    {
+      threwExpected = true;
+    }
+  } );
+  worker.join();
+  CHECK( threwExpected );
+  // Dropping the last shared_ptr from a worker thread schedules deleteLater;
+  // pump events so Qt reaps it cleanly before test teardown.
+  QCoreApplication::processEvents();
 }
 
 TEST_CASE( "GeoreferencingSession: configuration sync never dirties a fresh session",

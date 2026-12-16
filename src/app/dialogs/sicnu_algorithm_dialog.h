@@ -44,10 +44,15 @@ struct SicnuProcessingRunState
       QgsProcessingContext is non-copyable, so the worker owns a fresh instance
       seeded from the dialog's context. */
   std::unique_ptr<QgsProcessingContext> context;
+  /** Co-owned feedback (UI-06-F02 / #2339): outlives dialog destruction so
+      runPrepared() and cancel callbacks never dereference a freed mFeedback. */
+  std::shared_ptr<QgsProcessingFeedback> feedback;
+  /** Set by ~SicnuAlgorithmDialog() so a worker dispatched after dialog
+      destruction exits cleanly as cancelled before entering runPrepared(). */
+  std::atomic<bool> dialogClosed{ false };
   /** True once the worker entered runPrepared (postProcess required). */
   /// Written on the worker thread, read on the GUI thread by the close
-  /// gate — atomic: a stale false read would free mFeedback underneath
-  /// runPrepared()'s raw deref (R2-1).
+  /// gate — atomic: a stale false read would race with close gating (R2-1).
   std::atomic<bool> workerStarted{ false };
 };
 
@@ -97,7 +102,7 @@ class SicnuAlgorithmDialog : public QgsProcessingAlgorithmDialogBase
     QVariantMap mHistoryDetails;
     long long mHistoryLogId = -1;
     QCheckBox *mLoadResultsCheck = nullptr;
-    QgsProcessingFeedback *mFeedback = nullptr;
+    std::shared_ptr<QgsProcessingFeedback> mFeedback;
     QGroupBox *mCommandGroup = nullptr;
     QPlainTextEdit *mCommandPreview = nullptr;
 

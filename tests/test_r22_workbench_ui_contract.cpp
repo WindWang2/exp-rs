@@ -141,3 +141,39 @@ TEST_CASE( "r22 W-extra-contract: map tool inventory log counts created tools",
   // The count must come from a named computation, not a literal.
   CHECK( text.mid( line, 400 ).contains( QStringLiteral( "editingToolCount" ) ) );
 }
+
+TEST_CASE( "lifecycle #2339 contract: shared_ptr ownership for warp, feedback, and georef match tasks",
+           "[r22][workbench][contract][2339]" )
+{
+  // UI-09-F02: RsGeoreferencingSession co-owns RsWarpTask via shared_ptr.
+  const QString sessionHdr = readSource( QStringLiteral( "src/app/georeferencer/rs_georeferencing_session.h" ) );
+  const QString sessionCpp = readSource( QStringLiteral( "src/app/georeferencer/rs_georeferencing_session.cpp" ) );
+  REQUIRE_FALSE( sessionHdr.isEmpty() );
+  REQUIRE_FALSE( sessionCpp.isEmpty() );
+  CHECK( sessionHdr.contains( QStringLiteral( "std::shared_ptr<RsWarpTask> mPendingWarpTask" ) ) );
+  CHECK_FALSE( sessionHdr.contains( QStringLiteral( "WarpExecutorState" ) ) );
+  CHECK_FALSE( sessionCpp.contains( QStringLiteral( "delete mPendingWarpTask" ) ) );
+
+  // UI-06-F02: SicnuAlgorithmDialog co-owns QgsProcessingFeedback via shared_ptr.
+  const QString dlgHdr = readSource( QStringLiteral( "src/app/dialogs/sicnu_algorithm_dialog.h" ) );
+  const QString dlgCpp = readSource( QStringLiteral( "src/app/dialogs/sicnu_algorithm_dialog.cpp" ) );
+  REQUIRE_FALSE( dlgHdr.isEmpty() );
+  REQUIRE_FALSE( dlgCpp.isEmpty() );
+  CHECK( dlgHdr.contains( QStringLiteral( "std::shared_ptr<QgsProcessingFeedback> feedback" ) ) );
+  CHECK( dlgHdr.contains( QStringLiteral( "std::shared_ptr<QgsProcessingFeedback> mFeedback" ) ) );
+  CHECK_FALSE( dlgCpp.contains( QStringLiteral( "delete mFeedback" ) ) );
+  CHECK_FALSE( dlgCpp.contains( QStringLiteral( "QPointer<QgsProcessingFeedback>" ) ) );
+
+  // UI-08-F07: QgsGeoreferencerMainWindow owns SIFT/Template match state via shared_ptr
+  // and defends against immediate terminal status before connect().
+  const QString georefHdr = readSource( QStringLiteral( "src/app/georeferencer/qgsgeoreferencermainwindow.h" ) );
+  const QString georefCpp = readSource( QStringLiteral( "src/app/georeferencer/qgsgeoreferencermainwindow.cpp" ) );
+  REQUIRE_FALSE( georefHdr.isEmpty() );
+  REQUIRE_FALSE( georefCpp.isEmpty() );
+  CHECK( georefHdr.contains( QStringLiteral( "~QgsGeoreferencerMainWindow() override" ) ) );
+  CHECK_FALSE( georefCpp.contains( QStringLiteral( "new QMetaObject::Connection" ) ) );
+  CHECK_FALSE( georefCpp.contains( QStringLiteral( "delete conn" ) ) );
+  CHECK_FALSE( georefCpp.contains( QStringLiteral( "delete resultHolder" ) ) );
+  CHECK_FALSE( georefCpp.contains( QStringLiteral( "delete fb" ) ) );
+  CHECK( georefCpp.contains( QStringLiteral( "getTaskInfo( taskId )" ) ) );
+}
