@@ -1,7 +1,7 @@
 {
  "schema_version": "1.0",
  "kind": "spatial_scientist_benchmark",
- "task_count": 107,
+ "task_count": 101,
  "tasks": [
   {
    "id": "du-001",
@@ -350,60 +350,6 @@
    }
   },
   {
-   "id": "ia-001",
-   "category": "interaction",
-   "utterance": "What is the current workspace state?",
-   "expect": {
-    "kind": "tool_registered",
-    "tool": "spatial:workspace_summary",
-    "schema_keys": []
-   }
-  },
-  {
-   "id": "ia-002",
-   "category": "interaction",
-   "utterance": "Summarize the active layer",
-   "expect": {
-    "kind": "tool_registered",
-    "tool": "spatial:layer_summary",
-    "schema_keys": [
-     "target"
-    ]
-   }
-  },
-  {
-   "id": "ia-003",
-   "category": "interaction",
-   "utterance": "Inspect the displayed raster",
-   "expect": {
-    "kind": "tool_registered",
-    "tool": "spatial:raster_inspect",
-    "schema_keys": [
-     "path"
-    ]
-   }
-  },
-  {
-   "id": "ia-004",
-   "category": "interaction",
-   "utterance": "List the layers in the project",
-   "expect": {
-    "kind": "tool_registered",
-    "tool": "data:list_layers",
-    "schema_keys": []
-   }
-  },
-  {
-   "id": "ia-005",
-   "category": "interaction",
-   "utterance": "Describe the classification dataset",
-   "expect": {
-    "kind": "tool_registered",
-    "tool": "data:describe_dataset",
-    "schema_keys": []
-   }
-  },
-  {
    "id": "ia-006",
    "category": "interaction",
    "utterance": "Where did this result come from?",
@@ -440,16 +386,6 @@
    "expect": {
     "kind": "tool_registered",
     "tool": "cartography:chart_list",
-    "schema_keys": []
-   }
-  },
-  {
-   "id": "ia-010",
-   "category": "interaction",
-   "utterance": "Show recent workspace mutations",
-   "expect": {
-    "kind": "tool_registered",
-    "tool": "workspace:history",
     "schema_keys": []
    }
   },

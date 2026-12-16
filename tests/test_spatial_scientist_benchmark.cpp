@@ -1,6 +1,6 @@
 // tests/test_spatial_scientist_benchmark.cpp
 //
-// Phase Q — Spatial Scientist Benchmark harness (107 structured tasks).
+// Phase Q — Spatial Scientist Benchmark harness (101 structured tasks).
 // Deterministic: graders verify tool selection, ranking, workflow preflight,
 // map validity, repair convergence, and bounded context against the live
 // registries — never against model behavior or heavy raster execution.

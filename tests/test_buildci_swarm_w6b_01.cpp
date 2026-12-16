@@ -322,12 +322,12 @@ TEST_CASE( "w6b01 benchmark cartography and interaction tasks are discriminating
   CHECK( arrayHasString( mp009.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "expected_codes" ),
                          QStringLiteral( "MAP_EMPTY_MAP" ) ) );
 
-  const QJsonObject ia002 = taskById( bench, QStringLiteral( "ia-002" ) );
-  const QJsonObject ia003 = taskById( bench, QStringLiteral( "ia-003" ) );
-  CHECK( arrayHasString( ia002.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
-                         QStringLiteral( "target" ) ) );
-  CHECK( arrayHasString( ia003.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
+  const QJsonObject du001 = taskById( bench, QStringLiteral( "du-001" ) );
+  const QJsonObject du004 = taskById( bench, QStringLiteral( "du-004" ) );
+  CHECK( arrayHasString( du001.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
                          QStringLiteral( "path" ) ) );
+  CHECK( arrayHasString( du004.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
+                         QStringLiteral( "target" ) ) );
 
   const QJsonObject wf001 = taskById( bench, QStringLiteral( "wf-001" ) );
   const QJsonObject wf002 = taskById( bench, QStringLiteral( "wf-002" ) );
@@ -350,18 +350,21 @@ TEST_CASE( "w6b01 benchmark cartography and interaction tasks are discriminating
   for ( const char *duplicateId : { "wf-009", "wf-010", "wf-011", "wf-012" } )
     CHECK( taskById( bench, QString::fromLatin1( duplicateId ) ).isEmpty() );
 
+  QSet<QString> allSignatures;
   QSet<QString> workflowSignatures;
   int workflowTaskCount = 0;
   for ( const QJsonValue &value : arrayValue( bench, QStringLiteral( "tasks" ) ) )
   {
     const QJsonObject task = value.toObject();
-    if ( task.value( QStringLiteral( "category" ) ).toString() != QStringLiteral( "workflow" ) )
-      continue;
-    ++workflowTaskCount;
     const QString signature = QString::fromUtf8( QJsonDocument( task.value( QStringLiteral( "expect" ) ).toObject() ).toJson( QJsonDocument::Compact ) ) +
                               QStringLiteral( "|" ) +
                               QString::fromUtf8( QJsonDocument( task.value( QStringLiteral( "payload" ) ).toObject() ).toJson( QJsonDocument::Compact ) );
     INFO( task.value( QStringLiteral( "id" ) ).toString().toStdString() );
+    CHECK( !allSignatures.contains( signature ) );
+    allSignatures.insert( signature );
+    if ( task.value( QStringLiteral( "category" ) ).toString() != QStringLiteral( "workflow" ) )
+      continue;
+    ++workflowTaskCount;
     CHECK( !workflowSignatures.contains( signature ) );
     workflowSignatures.insert( signature );
   }
