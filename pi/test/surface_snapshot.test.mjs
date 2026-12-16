@@ -168,7 +168,9 @@ test("snapshot schemas survive a JSON round-trip and keep required ⊆ propertie
 
 test("truncateTail keeps the tail and announces the cut (never a silent drop)", () => {
   assert.equal(truncateTail("short"), "short");
-  const long = "x".repeat(MAX_RESULT_CHARS + 777);
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const longLength = MAX_RESULT_CHARS + 777;
+  const long = alphabet.repeat(Math.ceil(longLength / alphabet.length)).slice(0, longLength);
   const marked = truncateTail(long);
   assert.ok(
     marked.includes("777 characters truncated, tail kept"),
