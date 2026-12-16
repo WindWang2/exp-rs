@@ -29,9 +29,15 @@
    "description": "Reference SAR scene."
   },
   {
+   "name": "dem",
+   "kind": "raster",
+   "required": false,
+   "description": "Optional DEM for radiometric terrain flattening."
+  },
+  {
    "name": "aoi",
    "kind": "vector",
-   "required": true,
+   "required": false,
    "description": "Coverage layer of regions/districts."
   }
  ],

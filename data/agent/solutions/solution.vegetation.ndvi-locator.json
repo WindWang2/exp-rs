@@ -20,6 +20,12 @@
    "kind": "raster",
    "required": true,
    "description": "Reflectance product."
+  },
+  {
+   "name": "qa",
+   "kind": "raster",
+   "required": false,
+   "description": "Optional QA/cloud mask raster consumed by rs:qa_mask."
   }
  ],
  "analysis_recipe": "harness.optical_ndvi",
