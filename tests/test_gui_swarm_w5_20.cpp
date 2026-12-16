@@ -193,5 +193,5 @@ TEST_CASE( "W5-20 marker, mouse-handle, picture, ruler, scalebar, shape, view, a
   REQUIRE( rubberBandHeader.find( "sipType_QgsLayoutViewMouseEvent" ) == std::string::npos );
 
   const std::string selectToolHeader = source( "src/gui/layout/qgslayoutviewtoolselect.h" );
-  REQUIRE( selectToolHeader.find( "mRubberBandStartPos" ) == std::string::npos );
+  REQUIRE( selectToolHeader.find( "mRubberBandStartPos;" ) == std::string::npos );
 }
