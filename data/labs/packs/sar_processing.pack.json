@@ -9,28 +9,28 @@
       "role": "sample",
       "provenance": "generated-tmp",
       "generator": "python3 scripts/gen_lab_fixtures.py sar --out data/labs/_tmp --seed 42",
-      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 6-scene stack; DEM in metres; change_groundtruth codes 0=no 1=change"
+      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 2-band before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change"
     },
     {
       "path": "data/labs/_tmp/sar/sar_after_dn.tif",
       "role": "sample",
       "provenance": "generated-tmp",
       "generator": "python3 scripts/gen_lab_fixtures.py sar --out data/labs/_tmp --seed 42",
-      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 6-scene stack; DEM in metres; change_groundtruth codes 0=no 1=change"
+      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 2-band before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change"
     },
     {
       "path": "data/labs/_tmp/sar/sar_stack_dn.tif",
       "role": "sample",
       "provenance": "generated-tmp",
       "generator": "python3 scripts/gen_lab_fixtures.py sar --out data/labs/_tmp --seed 42",
-      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 6-scene stack; DEM in metres; change_groundtruth codes 0=no 1=change"
+      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 2-band before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change"
     },
     {
       "path": "data/labs/_tmp/sar/change_groundtruth.tif",
       "role": "truth",
       "provenance": "generated-tmp",
       "generator": "python3 scripts/gen_lab_fixtures.py sar --out data/labs/_tmp --seed 42",
-      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 6-scene stack; DEM in metres; change_groundtruth codes 0=no 1=change"
+      "sensor_truth": "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 2-band before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change"
     },
     {
       "path": "data/labs/_tmp/sar/dem.tif",

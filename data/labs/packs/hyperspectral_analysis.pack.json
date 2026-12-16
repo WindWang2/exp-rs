@@ -10,14 +10,14 @@
       "role": "sample",
       "provenance": "generated-tmp",
       "generator": "python3 scripts/gen_lab_fixtures.py hyperspectral --out data/labs/_tmp --seed 42",
-      "sensor_truth": "hyperspectral scene 256x256 with N bands in the VNIR range, reflectance [0,1]; hsi_zones.tif carries the class-truth codes used by grading"
+      "sensor_truth": "hyperspectral scene 128x128 with 10 bands in the VNIR range, reflectance [0,1]; hsi_zones.tif carries the class-truth codes used by grading"
     },
     {
       "path": "data/labs/_tmp/hyperspectral/hsi_zones.tif",
       "role": "truth",
       "provenance": "generated-tmp",
       "generator": "python3 scripts/gen_lab_fixtures.py hyperspectral --out data/labs/_tmp --seed 42",
-      "sensor_truth": "hyperspectral scene 256x256 with N bands in the VNIR range, reflectance [0,1]; hsi_zones.tif carries the class-truth codes used by grading"
+      "sensor_truth": "hyperspectral scene 128x128 with 10 bands in the VNIR range, reflectance [0,1]; hsi_zones.tif carries the class-truth codes used by grading"
     },
     {
       "path": "data/labs/spectral-library/lab10_sicnu_library.json",
