@@ -865,33 +865,30 @@ TEST_CASE( "CLI process crash mid-pipeline recovers and resumes without re-runni
     // re-executes.
     const QString checkpointDirEarly = homeDir.filePath( ".rs_studio/checkpoints" );
     bool aCheckpointed = false;
-    const auto killDeadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds( SICNU_TEST_TIME_LIMIT_S );
-    while ( std::chrono::steady_clock::now() < killDeadline )
-    {
-        if ( QFileInfo::exists( aPath ) )
-        {
-            const QStringList files = WorkflowCheckpointManager().listCheckpoints( checkpointDirEarly );
-            for ( const QString &file : files )
+    REQUIRE( sicnu_test::waitUntil(
+        [&] {
+            if ( QFileInfo::exists( aPath ) )
             {
-                QFile f( file );
-                if ( !f.open( QIODevice::ReadOnly ) )
-                    continue;
-                const QByteArray text = f.readAll();
-                // StepPlan::toJson: {"stepId": "a", ..., "status": "Completed"}
-                if ( text.contains( "\"stepId\" : \"a\"" )
-                     && text.contains( "\"status\" : \"Completed\"" ) )
+                const QStringList files = WorkflowCheckpointManager().listCheckpoints( checkpointDirEarly );
+                for ( const QString &file : files )
                 {
-                    aCheckpointed = true;
-                    break;
+                    QFile f( file );
+                    if ( !f.open( QIODevice::ReadOnly ) )
+                        continue;
+                    const QByteArray text = f.readAll();
+                    // StepPlan::toJson: {"stepId": "a", ..., "status": "Completed"}
+                    if ( text.contains( "\"stepId\" : \"a\"" )
+                         && text.contains( "\"status\" : \"Completed\"" ) )
+                    {
+                        aCheckpointed = true;
+                        return true;
+                    }
                 }
             }
-        }
-        if ( aCheckpointed )
-            break;
-        REQUIRE( crashed.state() == QProcess::Running );
-        std::this_thread::sleep_for( std::chrono::milliseconds( 20 ) );
-    }
+            return crashed.state() != QProcess::Running;
+        },
+        SICNU_TEST_TIME_LIMIT_S * 1000,
+        [] { return "step A completion checkpointed while crashed process still running"; } ) );
     REQUIRE( aCheckpointed );
     crashed.kill();
     REQUIRE( crashed.waitForFinished( 10000 ) );
@@ -1312,48 +1309,41 @@ TEST_CASE( "A cancelled step never seeds the execution cache; only a real comple
         REQUIRE( pipelineId > 0 );
 
         // Wait until B is actually executing, then cancel through TaskCenter.
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds( SICNU_TEST_TIME_LIMIT_S );
         sicnu::AlgorithmTaskInfo bInfo;
-        for ( ;; )
-        {
-            const auto info = center.getPipelineInfo( pipelineId );
-            const auto it = info.stepToTaskId.find( "b" );
-            if ( it != info.stepToTaskId.end() )
-            {
+        REQUIRE( sicnu_test::waitUntil(
+            [&] {
+                const auto info = center.getPipelineInfo( pipelineId );
+                const auto it = info.stepToTaskId.find( "b" );
+                if ( it == info.stepToTaskId.end() )
+                    return false;
                 bInfo = center.getTaskInfo( it.value() );
-                if ( bInfo.status == sicnu::TaskStatus::Running )
-                    break;
-            }
-            REQUIRE( std::chrono::steady_clock::now() < deadline );
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-        }
+                return bInfo.status == sicnu::TaskStatus::Running;
+            },
+            SICNU_TEST_TIME_LIMIT_S * 1000,
+            [] { return "step B entered Running status"; } ) );
         REQUIRE( center.cancelPipeline( pipelineId ) );
 
         // Both tasks reach a terminal status (a Completed, b Canceled).
-        for ( ;; )
-        {
-            const auto info = center.getPipelineInfo( pipelineId );
-            bool allTerminal = !info.orderedStepIds.empty();
-            for ( const auto &stepId : info.orderedStepIds )
-            {
-                const auto it = info.stepToTaskId.find( stepId );
-                if ( it == info.stepToTaskId.end() )
-                    allTerminal = false;
-                else
+        REQUIRE( sicnu_test::waitUntil(
+            [&] {
+                const auto info = center.getPipelineInfo( pipelineId );
+                if ( info.orderedStepIds.empty() )
+                    return false;
+                for ( const auto &stepId : info.orderedStepIds )
                 {
+                    const auto it = info.stepToTaskId.find( stepId );
+                    if ( it == info.stepToTaskId.end() )
+                        return false;
                     const auto st = center.getTaskInfo( it.value() ).status;
-                    allTerminal = allTerminal
-                                  && ( st == sicnu::TaskStatus::Completed
-                                       || st == sicnu::TaskStatus::Failed
-                                       || st == sicnu::TaskStatus::Canceled );
+                    if ( st != sicnu::TaskStatus::Completed
+                         && st != sicnu::TaskStatus::Failed
+                         && st != sicnu::TaskStatus::Canceled )
+                        return false;
                 }
-            }
-            if ( allTerminal )
-                break;
-            REQUIRE( std::chrono::steady_clock::now() < deadline );
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-        }
+                return true;
+            },
+            SICNU_TEST_TIME_LIMIT_S * 1000,
+            [] { return "all pipeline steps reached terminal status"; } ) );
 
         aInfo = center.getTaskInfo(
             center.getPipelineInfo( pipelineId ).stepToTaskId.value( "a", -1 ) );
@@ -1405,16 +1395,13 @@ TEST_CASE( "One run, two coherent views: the checkpoint committed set equals the
     REQUIRE( pipelineId > 0 );
 
     std::shared_ptr<WorkflowRun> snapshot;
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds( SICNU_TEST_TIME_LIMIT_S );
-    for ( ;; )
-    {
-        snapshot = coordinator.runForPipeline( pipelineId );
-        if ( snapshot && sicnu::workflow::isTerminalRunState( snapshot->state() ) )
-            break;
-        REQUIRE( std::chrono::steady_clock::now() < deadline );
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&] {
+            snapshot = coordinator.runForPipeline( pipelineId );
+            return snapshot && sicnu::workflow::isTerminalRunState( snapshot->state() );
+        },
+        SICNU_TEST_TIME_LIMIT_S * 1000,
+        [] { return "tracked pipeline reached terminal WorkflowRunState"; } ) );
     REQUIRE( snapshot->state() == sicnu::workflow::WorkflowRunState::Completed );
 
     // View 1 — the run's completed-task picture (TaskCenter).

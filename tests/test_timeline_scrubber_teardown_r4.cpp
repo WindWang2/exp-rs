@@ -62,7 +62,7 @@ TEST_CASE( "Timeline scrubber teardown: destroyed while playing stops ticks", "[
     // One slice is 30 16-ms frames. Waiting past that boundary makes play()
     // observable: if the timer never started, neither the index nor the
     // signal count can move. (Installation itself emitted the first signal.)
-    QTest::qWait( 650 );
+    REQUIRE( QTest::qWaitFor( [&]() { return w.currentIndex() >= 1 && dateChangedCount >= 2; }, 5000 ) );
     REQUIRE( guard.data() == &w );
     REQUIRE( w.currentIndex() >= 1 );
     REQUIRE( dateChangedCount >= 2 );
@@ -105,17 +105,10 @@ TEST_CASE( "Timeline scrubber teardown: playback reaches final slice and finishe
                     [&] { ++finishedCount; } );
   w->setCurrentIndex( 0 );
   w->play();
-  // 4 slices * 30 frames * 16 ms ~= 1.9 s at 1.0x; run the loop until the
+  // 4 slices * 30 frames * 16 ms ~= 1.9 s at 1.0x; wait until the
   // documented contract fires or the budget expires (event-loop truth, no
   // implementation peeking).
-  const int budgetMs = 4000;
-  int waited = 0;
-  while ( finishedCount == 0 && waited < budgetMs )
-  {
-    QTest::qWait( 100 );
-    waited += 100;
-  }
-  REQUIRE( finishedCount >= 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return finishedCount >= 1; }, 5000 ) );
   QPointer<sicnu::gui::TimelineScrubberWidget> guard( w.get() );
   w.reset();
   QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle

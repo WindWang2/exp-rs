@@ -4,6 +4,7 @@
 //   WP9b: a failed operator step must block "Experiment complete!" —
 //         workflowCompleted may only fire when no step ended in failure.
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -184,27 +185,24 @@ TEST_CASE( "GuidedWorkflow: a cancelled step also blocks workflowCompleted",
   run->click();
   // Cancel the newest submitted task while the probe executor is in flight.
   long taskId = -1;
-  for ( int i = 0; i < 200 && taskId < 0; ++i )
-  {
-    QCoreApplication::processEvents( QEventLoop::AllEvents, 25 );
-    for ( const auto &task : sicnu::TaskCenter::instance().allTasks() )
-      if ( task.taskId > taskId ) taskId = task.taskId;
-    if ( taskId < 0 )
-      QThread::msleep( 10 );
-  }
-  REQUIRE( taskId >= 0 );
+  REQUIRE( sicnu_test::waitUntil(
+      [&] {
+        for ( const auto &task : sicnu::TaskCenter::instance().allTasks() )
+          if ( task.taskId > taskId ) taskId = task.taskId;
+        return taskId >= 0;
+      },
+      5000,
+      [] { return "guided workflow task submitted"; },
+      [] { QCoreApplication::processEvents( QEventLoop::AllEvents, 25 ); } ) );
   REQUIRE( sicnu::TaskCenter::instance().cancelTask( taskId ) );
 
   auto *browser = widget->findChild<QTextBrowser *>();
   REQUIRE( browser != nullptr );
-  QElapsedTimer t;
-  t.start();
-  while ( !browser->toPlainText().contains( QStringLiteral( "cancelled" ) ) && t.elapsed() < 15000 )
-  {
-    QCoreApplication::processEvents( QEventLoop::AllEvents, 25 );
-    QThread::msleep( 10 );
-  }
-  CHECK( browser->toPlainText().contains( QStringLiteral( "cancelled" ) ) );
+  CHECK( sicnu_test::waitUntil(
+      [&] { return browser->toPlainText().contains( QStringLiteral( "cancelled" ) ); },
+      15000,
+      [] { return "guided workflow browser reported cancelled"; },
+      [] { QCoreApplication::processEvents( QEventLoop::AllEvents, 25 ); } ) );
 
   // The job is done (failed) at this point; navigating past it must still
   // gate completion — the cancelled/failed step was never re-run.

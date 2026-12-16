@@ -85,7 +85,7 @@ TEST_CASE( "Dual viewport teardown: controller dies before canvases", "[teardown
     RsDualViewportSyncController ctl( pair.primary.get(), pair.secondary.get() );
     guard = &ctl;
     pair.primary->setExtent( QgsRectangle( 5, 5, 15, 15 ) );
-    QTest::qWait( 40 );
+    REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
     lastSynced = pair.secondary->extent();
     REQUIRE( !lastSynced.isEmpty() );
   }
