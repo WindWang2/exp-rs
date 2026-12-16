@@ -8,7 +8,6 @@
     "resource": { "cost_class": "medium", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "finite_fraction"]
     },
     "limitations": ["Irregular acquisition spacing biases trend/phenology metrics"]
@@ -39,7 +38,7 @@
     "family": "temporal",
     "extends": "family:temporal",
     "intents": ["temporal"],
-    "verification": { "expected_kind": "table", "checks": ["existence", "opens"] }
+    "verification": { "checks": ["existence", "opens"] }
   },
   {
     "id": "rs:temporal_summary",
@@ -54,7 +53,6 @@
     "intents": ["temporal"],
     "temporal": { "min_scenes": 6, "requires_acquisition_time": true },
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "finite_fraction", "uncertainty"]
     },
     "limitations": ["Short or gappy series produce unstable slopes"]
@@ -80,7 +78,6 @@
     "band_roles": { "nir": 1, "red": 1 },
     "temporal": { "min_scenes": 12, "requires_acquisition_time": true, "max_gap_days": 30 },
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "finite_fraction", "uncertainty"]
     },
     "limitations": ["Phenology metrics need full-season coverage; off-season gaps bias SOS/EOS"]
@@ -153,7 +150,6 @@
    "temporal"
   ],
   "verification": {
-   "expected_kind": "table",
    "checks": [
     "existence",
     "opens"
@@ -177,7 +173,6 @@
    "change"
   ],
   "verification": {
-   "expected_kind": "table",
    "checks": [
     "existence",
     "opens"

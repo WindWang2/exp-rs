@@ -7,7 +7,6 @@
     "resource": { "cost_class": "heavy", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "crs_matches", "dimensions", "finite_fraction"]
     },
     "limitations": ["Fused products inherit registration error from every input"]

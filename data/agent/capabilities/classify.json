@@ -7,7 +7,6 @@
     "resource": { "cost_class": "medium", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "crs_matches", "dimensions", "class_domain", "finite_fraction"]
     },
     "limitations": ["Class maps are only as good as training/cluster separation; validate with held-out samples"]
@@ -85,7 +84,6 @@
     "intents": ["change", "classify"],
     "temporal": { "min_scenes": 2 },
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "class_domain", "finite_fraction"]
     },
     "limitations": ["Inherits both epochs' classification errors; consistency beats raw accuracy"]
@@ -94,7 +92,7 @@
     "id": "rs:recode",
     "family": "classify",
     "extends": "family:classify",
-    "verification": { "expected_kind": "raster", "checks": ["existence", "opens", "class_domain"] }
+    "verification": { "checks": ["existence", "opens", "class_domain"] }
   },
   {
     "id": "rs:detect",
@@ -102,7 +100,6 @@
     "extends": "family:classify",
     "intents": ["ship", "classify"],
     "verification": {
-      "expected_kind": "vector",
       "checks": ["existence", "opens", "feature_count", "extent"]
     }
   }

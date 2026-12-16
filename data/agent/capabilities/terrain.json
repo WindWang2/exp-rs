@@ -8,7 +8,6 @@
     "resource": { "cost_class": "medium", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "crs_matches", "dimensions", "finite_fraction"]
     },
     "limitations": ["Slope/aspect in a geographic CRS are physically wrong; reproject first"]
@@ -48,7 +47,6 @@
   "intents": ["terrain"],
   "modality": ["dem"],
   "verification": {
-    "expected_kind": "raster",
     "checks": ["existence", "opens", "crs_matches", "dimensions", "class_domain"]
   },
   "limitations": [

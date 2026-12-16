@@ -8,7 +8,6 @@
     "resource": { "cost_class": "heavy", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "class_domain", "finite_fraction", "uncertainty"]
     },
     "limitations": [
@@ -24,14 +23,14 @@
     "modality": ["optical", "sar"],
     "model_compatibility": { "families": ["ssl", "embedding"] },
     "resource": { "cost_class": "heavy", "large_raster_safe": true },
-    "verification": { "expected_kind": "raster", "checks": ["existence", "opens", "finite_fraction"] }
+    "verification": { "checks": ["existence", "opens", "finite_fraction"] }
   },
   {
     "id": "rs:feature_stack",
     "family": "inference",
     "modality": ["optical", "sar", "multimodal", "dem"],
     "resource": { "cost_class": "medium", "large_raster_safe": true },
-    "verification": { "expected_kind": "raster", "checks": ["existence", "opens", "dimensions"] },
+    "verification": { "checks": ["existence", "opens", "dimensions"] },
     "limitations": ["Stacked layers must share grid/CRS; alignment is the caller's contract"]
   },
   {
@@ -55,7 +54,6 @@
     "resource": { "cost_class": "medium", "large_raster_safe": false },
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": ["existence", "provenance"]
     },
     "limitations": [
@@ -73,7 +71,6 @@
     "resource": { "cost_class": "heavy", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "finite_fraction", "class_domain"]
     },
     "limitations": [
@@ -91,7 +88,6 @@
     "resource": { "cost_class": "heavy", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "finite_fraction"]
     },
     "limitations": [

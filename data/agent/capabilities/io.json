@@ -6,7 +6,7 @@
     "modality": ["optical", "sar", "thermal", "dem", "vector", "tabular"],
     "resource": { "cost_class": "light", "large_raster_safe": true },
     "side_effects": true,
-    "verification": { "expected_kind": "raster", "checks": ["existence", "opens"] },
+    "verification": { "checks": ["existence", "opens"] },
     "limitations": ["Reprojection resamples pixels; record source grid for provenance"]
   },
   {
@@ -62,14 +62,14 @@
     "band_roles": { "pan": 1, "red": 1, "green": 1, "blue": 1 },
     "intents": ["preprocess"],
     "resource": { "cost_class": "medium", "large_raster_safe": true },
-    "verification": { "expected_kind": "raster", "checks": ["existence", "opens", "dimensions"] }
+    "verification": { "checks": ["existence", "opens", "dimensions"] }
   },
   {
     "id": "gdal:polygonize",
     "family": "io",
     "modality": ["optical", "sar", "dem"],
     "intents": ["preprocess", "classify"],
-    "verification": { "expected_kind": "vector", "checks": ["existence", "opens", "feature_count"] }
+    "verification": { "checks": ["existence", "opens", "feature_count"] }
   },
   {
     "id": "io:inspect",
@@ -90,7 +90,7 @@
     "id": "io:vector_convert",
     "family": "io",
     "extends": "family:io",
-    "verification": { "expected_kind": "vector", "checks": ["existence", "opens", "feature_count"] }
+    "verification": { "checks": ["existence", "opens", "feature_count"] }
   },
   {
     "id": "io:catalog_search",

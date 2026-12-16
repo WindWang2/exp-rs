@@ -389,8 +389,7 @@ TEST_CASE( "spectral_index variant resolution is deterministic and pinned",
   const Json::Value checks = ndvi.get( "verification", Json::Value() ).get(
     "checks", Json::Value( Json::arrayValue ) );
   REQUIRE( checks.size() >= 4 );
-  REQUIRE( ndvi.get( "verification", Json::Value() ).get( "expected_kind", "" ).asString()
-           == "raster" );
+  REQUIRE( !ndvi.get( "verification", Json::Value() ).isMember( "expected_kind" ) );
 
   // Atomic pinned entries agree with their variants (rs:ndvi vs the
   // spectral_index NDVI variant).
@@ -426,6 +425,14 @@ TEST_CASE( "validateEntry rejects malformed entries", "[harness][capability][dri
   valid["band_roles"]["red"] = 1;
   valid["band_roles"]["nir"] = 1;
   REQUIRE( CapabilityKnowledge::validateEntry( valid ).empty() );
+
+  Json::Value retired = valid;
+  retired["verification"]["expected_kind"] = "raster";
+  const std::vector<std::string> retiredProblems = CapabilityKnowledge::validateEntry( retired );
+  REQUIRE( std::any_of( retiredProblems.begin(), retiredProblems.end(),
+                        []( const std::string &problem ) {
+                          return problem.find( "verification.expected_kind" ) != std::string::npos;
+                        } ) );
 }
 
 // ---------------------------------------------------------------------------
