@@ -944,3 +944,7 @@ r6_dev.cmd
 !.planning/pi-sdk-1-10-and-fixture-sync/
 .planning/pi-sdk-1-10-and-fixture-sync/*
 !.planning/pi-sdk-1-10-and-fixture-sync/*.md
+# Notification-center / support-bundle track (GOAL 02) planning notes (markdown only).
+!.planning/feature-notification-center-and-support-bundle/
+.planning/feature-notification-center-and-support-bundle/*
+!.planning/feature-notification-center-and-support-bundle/*.md
