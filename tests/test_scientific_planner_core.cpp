@@ -445,6 +445,25 @@ TEST_CASE( "multiple lawful analysis variants become ranked candidates with alte
            >= costClassRank( primary.cost.aggregateCostClass ) );
 }
 
+TEST_CASE( "duplicate operator facts keep the best-ranked entry before dedupe",
+           "[scientific_planner][core]" )
+{
+    ScientificGoal goal = changeGoal();
+    goal.acceptanceCriteria.clear();
+    PlanningContext context = twoAssetContext();
+    FakeProvider provider;
+    provider.add( "data_import", capability( "rs:mosaic", "low", "", "" ) );
+    provider.add( "analysis", capability( "rs:mndwi", "high", "", "index" ) );
+    provider.add( "analysis", capability( "rs:mndwi", "low", "", "index" ) );
+    provider.add( "publication", capability( "io:translate", "low", "", "" ) );
+
+    const PlanningResult result = planScientificWork( goal, context, PlannerProviders{ &provider } );
+    REQUIRE( result.candidates.size() == 1 );
+    const ScientificPlan &primary = *result.primary();
+    REQUIRE( sequenceOf( primary ).find( "rs:mndwi" ) != std::string::npos );
+    CHECK( primary.cost.aggregateCostClass == "low" );
+}
+
 TEST_CASE( "unknown asset units raise a typed question and survive validation and replay", "[scientific_planner][core][issue-1909]" )
 {
     ScientificGoal goal = changeGoal();

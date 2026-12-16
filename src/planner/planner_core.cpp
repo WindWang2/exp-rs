@@ -899,6 +899,13 @@ PlanningResult planScientificWork( const ScientificGoal &goal, const PlanningCon
             continue;
         analysisCandidates.push_back( entry );
     }
+    // Rank before same-operator dedupe: the surviving representative must be
+    // the best fact the provider offered, not whichever duplicate happened to
+    // appear first. rankCandidates is deterministic and already collapses
+    // exact operator+cost duplicates.
+    rankCandidates( analysisCandidates, intentTokens( goal.quantity ),
+                    goal.quantity.empty() ? intentTokens( goal.subject )
+                                          : std::set<std::string>() );
     // A provider listing the same operator twice in one family must not
     // mint two identical candidate plans.
     {
@@ -911,9 +918,6 @@ PlanningResult planScientificWork( const ScientificGoal &goal, const PlanningCon
         }
         analysisCandidates = std::move( unique );
     }
-    rankCandidates( analysisCandidates, intentTokens( goal.quantity ),
-                    goal.quantity.empty() ? intentTokens( goal.subject )
-                                          : std::set<std::string>() );
 
     if ( analysisCandidates.empty() )
     {
