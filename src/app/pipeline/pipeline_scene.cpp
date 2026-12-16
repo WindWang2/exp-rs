@@ -184,17 +184,37 @@ bool PipelineScene::finishPendingConnection( PipelinePortItem *target )
     if ( !m_pendingConnection || !target )
         return false;
 
-    const QPointF end = target->sceneCenter();
-    m_pendingConnection->updateEndpoints( m_pendingConnection->path().pointAtPercent( 0 ), end );
-    m_pendingConnection->sourceNodeId = m_pendingSourceNode;
-    m_pendingConnection->sourcePortName = m_pendingSourcePort;
-    m_pendingConnection->targetNodeId = target->ownerNode ? target->ownerNode->nodeId() : QString();
-    m_pendingConnection->targetPortName = target->portName;
-
     const QString source = m_pendingSourceNode;
     const QString sourcePort = m_pendingSourcePort;
-    const QString targetNode = m_pendingConnection->targetNodeId;
+    const QString targetNode = target->ownerNode ? target->ownerNode->nodeId() : QString();
     const QString targetPort = target->portName;
+
+    if ( source == targetNode )
+    {
+        cancelPendingConnection();
+        return false;
+    }
+
+    for ( QGraphicsItem *item : items() )
+    {
+        const auto *connection = qgraphicsitem_cast<PipelineConnectionItem *>( item );
+        if ( connection && connection != m_pendingConnection.data()
+             && connection->sourceNodeId == source
+             && connection->sourcePortName == sourcePort
+             && connection->targetNodeId == targetNode
+             && connection->targetPortName == targetPort )
+        {
+            cancelPendingConnection();
+            return false;
+        }
+    }
+
+    const QPointF end = target->sceneCenter();
+    m_pendingConnection->updateEndpoints( m_pendingConnection->path().pointAtPercent( 0 ), end );
+    m_pendingConnection->sourceNodeId = source;
+    m_pendingConnection->sourcePortName = sourcePort;
+    m_pendingConnection->targetNodeId = targetNode;
+    m_pendingConnection->targetPortName = targetPort;
 
     // #1085: interactive wires used to skip move-tracking, so dragging either
     // endpoint left the wire frozen at drop-time geometry.
