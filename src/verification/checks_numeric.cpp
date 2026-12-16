@@ -252,23 +252,9 @@ bool readInterval( const Json::Value &params, Interval &out, std::string &proble
         return false;
     }
 
-    // An expectation nothing can satisfy is not evidence about the
-    // observation — it is a caller defect, and it must NOT come out as Fail.
-    if ( out.hasPin && !numericFinite( out.pin ) )
-    {
-        problem = "the pinned expectation is not finite, so nothing can equal it";
-        return false;
-    }
-    if ( out.hasLower && !numericFinite( out.lower ) )
-    {
-        problem = "the declared lower bound is not finite, so no observation can be judged";
-        return false;
-    }
-    if ( out.hasUpper && !numericFinite( out.upper ) )
-    {
-        problem = "the declared upper bound is not finite, so no observation can be judged";
-        return false;
-    }
+    // Non-finite expectation bounds are validated after the observation is
+    // read: when both sides are defective, the observed NaN/Inf is the
+    // scientifically material verdict and must not be masked by SPEC_INVALID.
     if ( out.hasLower && out.hasUpper && out.lower > out.upper )
     {
         problem = "the declared lower bound exceeds the declared upper bound, so no "
@@ -418,6 +404,21 @@ CheckResult runNumericRangeCheck( const VerificationCheck &check, const Verifica
                                               "measurement scale, so no statistic computed "
                                               "from this quantity is meaningful and every "
                                               "downstream comparison inherits the corruption" ) );
+        return result;
+    }
+
+    std::string expectationProblem;
+    if ( interval.hasPin && !numericFinite( interval.pin ) )
+        expectationProblem = "the pinned expectation is not finite, so nothing can equal it";
+    else if ( interval.hasLower && !numericFinite( interval.lower ) )
+        expectationProblem = "the declared lower bound is not finite, so no observation can be judged";
+    else if ( interval.hasUpper && !numericFinite( interval.upper ) )
+        expectationProblem = "the declared upper bound is not finite, so no observation can be judged";
+    if ( !expectationProblem.empty() )
+    {
+        result.evidence.details["spec_problem"] = expectationProblem;
+        finishResult( result, CheckStatus::Indeterminate, failure_codes::kSpecInvalid,
+                      titleScopedMessage( check, expectationProblem ) );
         return result;
     }
 
