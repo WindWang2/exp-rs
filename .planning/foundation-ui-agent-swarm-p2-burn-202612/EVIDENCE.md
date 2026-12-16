@@ -1,0 +1,50 @@
+# EVIDENCE — foundation-ui-agent-swarm-p2-burn-202612
+
+Every claim maps to a local command + exit code. No CI evidence used or cited anywhere.
+
+## Phase 0 — baseline audit (2026-12-16)
+
+| Claim | Command | Result |
+|---|---|---|
+| origin/master at track start | `git rev-parse origin/master` | `9af771a92533e711a5f28e1cb9066afe0f567cdd` |
+| Drift since GOAL snapshot | `git log --oneline 239ce0303..origin/master \| wc -l` | 60 |
+| gh authenticated | `gh auth status` | exit 0, account WindWang2 |
+| Open PRs | `gh pr list --state open --limit 50 --json number,title,headRefName` | `[]` (0 PRs) |
+| P2 universe | 5 gists downloaded (raw.githubusercontent.com), P2 rows parsed | #2310:53, #2311:10, #2312:58, #2313:12, #2314:25 = **158** (matches advertised) |
+| #2354 already in base | `git merge-base --is-ancestor 7430d1fb6b 239ce0303; echo $?` | 0 (ancestor) |
+| result_lattice refs today | `rg -l 'result_lattice' src/verification src/verify src/agent_loop src/agent/harness` | 3 files (result_lattice.h, verify_status.cpp, harness_verification.cpp) |
+| X-AG-04-F01 fix present | `rg -n 'Do not silently skip the declared domain' src/agent/harness/harness_verification.cpp` | present (probe-overflow → Indeterminate check at :422-427) |
+| X-AG-04-F02 fix present | `rg -n 'zero constraints and would pass vacuously' src/agent/lab_grader_kernels.cpp` | present (:401-402, :466) |
+| sleep raw `--root .` | `scan_sleep_assert.py --root . --json` | sleep_sites=649, sleep_assert_sites=123 (refs/=38 of them) |
+| sleep tests/ pool | `scan_sleep_assert.py --root tests --json` | sleep_assert_sites=**85**, 38 files |
+| ACP sites | `rg -n 'toStdString' src/agent/spatial_tools/governance_tools.cpp src/cli/outputs_commands.cpp src/agent/mcp_resources.cpp` + previous-track EVIDENCE §41-42 | governance_tools.cpp:1066, outputs_commands.cpp:370, mcp_resources.cpp:297/356 (implicit `fs::path` construction) |
+| stale configure-depends | `sed -n '294,301p' src/agent/CMakeLists.txt` | 7 vendor paths incl. `vendor/pi/runtime.lock.json`, `vendor/node/runtime.lock.json`; on-disk `vendor/pi/` lacks runtime.lock.json |
+| ADR 0212 exists | `ls docs/adr/ \| grep 0212` | `0212-result-lattice-shared-algebra.md` (no collision; next free = 0213) |
+
+Resource logging: single-threaded cmake/ctest commands below run with the preset-pinned parallelism (Ninja `-j2` semantics via `CMAKE_BUILD_PARALLEL_LEVEL=2`; ctest `-j1`). This Linux host exposes RSS via `ps`; load via `uptime` — spot checks recorded alongside builds.
+
+## Configure (exit code once, per Operating envelope)
+
+- Configure command: `cmake --preset linux-dev` in the worktree — recorded below after first configure run.
+
+## Round ledger
+
+| Round | Items | Commands | Exit | Status |
+|---|---|---|---|---|
+| R1 | #2319 adoption widening | — | — | pending |
+
+## git status --porcelain snapshots
+
+(first commit)
+
+```text
+(to be filled by the commit step)
+```
+
+## OUT_OF_SCOPE
+
+- (to be appended during rounds)
+
+## Final gate certification
+
+- (filled in Phase 5)
