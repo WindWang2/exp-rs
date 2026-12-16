@@ -57,6 +57,14 @@ if ($matchCount -eq 0) {
   [Console]::Error.WriteLine("regex '$Family' selects zero tests in $BuildDir — refusing vacuous run")
   exit 3
 }
+# An unbuilt binary registers a <name>_NOT_BUILT placeholder which the family
+# regex can match — running those is the execve-failure false-positive class
+# the foundation track documented. Refuse unless at least one real case matched.
+$realCases = ([regex]::Matches(($listing | Out-String), 'Test\s+#\d+: (?!\S+_NOT_BUILT)')).Count
+if ($realCases -eq 0) {
+  [Console]::Error.WriteLine("regex '$Family' matches only _NOT_BUILT placeholders in $BuildDir — build the test targets first")
+  exit 3
+}
 Write-Output "family '$Family' selects $matchCount test(s) in $BuildDir"
 
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -103,6 +111,7 @@ function Get-TreeRss {
         } catch { }
       }
       $total = 0
+      if ($procs.ContainsKey($RootPid)) { $total += [int64]$procs[$RootPid].RssKb }
       $queue = New-Object System.Collections.Generic.Queue[int]
       $queue.Enqueue($RootPid)
       $seen = @{}
