@@ -122,7 +122,11 @@
                 "equals": "resolved"
               },
               {
-                "path": "solution_paths",
+                "path": "solution_paths[0].recipe_id",
+                "equals": "harness.flood_mapping"
+              },
+              {
+                "path": "solution_paths[0].step_count",
                 "exists": true
               },
               {
