@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -405,6 +406,13 @@ TEST_CASE( "artifact.grid pins every declared constraint", "[verify][engine][B]"
     SECTION( "dimension mismatch" )
     {
         all["width"] = 511;
+        const VerificationCheckResult result = gridCheck( all );
+        REQUIRE( result.status == VerificationStatus::Fail );
+        REQUIRE( result.code == kCodeGridMismatch );
+    }
+    SECTION( "integer counts wider than int32 are compared, not reclassified as invalid specs" )
+    {
+        all["width"] = static_cast<Json::Int64>( std::numeric_limits<int>::max() ) + 1;
         const VerificationCheckResult result = gridCheck( all );
         REQUIRE( result.status == VerificationStatus::Fail );
         REQUIRE( result.code == kCodeGridMismatch );
