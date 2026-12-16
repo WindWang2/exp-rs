@@ -46,6 +46,18 @@ if (-not ($rootPath.StartsWith($repoFull + [System.IO.Path]::DirectorySeparatorC
   exit 2
 }
 
+# The prefix check above is purely textual — a symlink/junction at Root or at
+# a stage directory would write (and delete) through the link into a target
+# outside the repository. Reject reparse points outright.
+function Assert-NotReparsePoint([string]$Path, [string]$What) {
+  $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+  if ($null -ne $item -and $null -ne $item.LinkType) {
+    [Console]::Error.WriteLine("$What must not be a $($item.LinkType): $Path -> $($item.Target -join ', ')")
+    exit 2
+  }
+}
+if (Test-Path $rootPath) { Assert-NotReparsePoint $rootPath 'Root' }
+
 $stages = @(
   @{ Name = 'python-runtime'; Script = 'scripts/prepare_python_runtime.py'; Extra = @() },
   @{ Name = 'pi-sdk';         Script = 'scripts/prepare_pi_runtime.py';     Extra = @() },
@@ -75,6 +87,7 @@ foreach ($s in $stages) {
       Write-Error "refusing to remove path outside Root: $resolvedStage"
       exit 2
     }
+    Assert-NotReparsePoint $resolvedStage 'stage directory'
     Remove-Item -Recurse -Force $resolvedStage
   }
   New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null

@@ -68,6 +68,10 @@ commit 的运行一起检出，但二分定位成本更高。这是单执行器�
 `tools/ci/pi_runtime/**`、`scripts/prepare_pi_runtime.py`、`scripts/prepare_pi_product.py`、
 `scripts/archive_windows_application.py`、`tests/test_pi_runtime_packaging.py`、
 `tests/test_pi_product_packaging.py`、`tests/test_windows_application_archive.py`、
+`docs/agent/pi-adapter.md`、`docs/development/pi-product-agent/README.md`、
+`docs/adr/0122-pi-spatial-intelligence-layer.md`（后三者被
+`pi/product-runtime/test/current-architecture-docs.test.mjs` 逐字断言——
+docs-only 改动若漏列会让该契约静默缺席，对抗审查 P1-1 实证）、
 `.github/workflows/pi-runtime.yml`
 
 **python-runtime.yml**：`vendor/python/**`、`data/python/**`、`cmake/PythonRuntime.cmake`、
@@ -168,7 +172,7 @@ python3 scripts/ci/audit_labels.py --json   # labeled=<n> missing=<m>；--strict
 缺口只报告不自动修；补标签只允许改 `tests/CMakeLists.txt` 的 LABELS 行
 （本 track 的写范围约束，后续 track 同）。
 
-## 8. 超时与 job 依赖核对表（ci.yml 现状，2026-12-16）
+## 8. 超时与 job 依赖核对表（三条工作流全部 job，2026-12-16）
 
 | job | timeout-minutes | needs | 触发 |
 | --- | --- | --- | --- |
@@ -180,8 +184,8 @@ python3 scripts/ci/audit_labels.py --json   # labeled=<n> missing=<m>；--strict
 | windows-test-tier | 360 | tier3-windows-deps | 仅 dispatch |
 | tier3-platform-macos | 360 | — | 全部 |
 | appimage-package | 360 | — | 全部 |
-| pi-runtime package | 120 | — | 全部（过滤后） |
-| python-runtime package | 20 | — | 全部（过滤后） |
+| package (pi-runtime.yml) | 120 | — | 全部（过滤后） |
+| package (python-runtime.yml) | 20 | — | 全部（过滤后） |
 
 核对结论：所有 job 均显式超时；唯一依赖边是 windows 两 job ← deps（正确——产物复用）；
 无缺失超时、无环、无冗余依赖。360 = GitHub 托管硬上限（ci.yml 内注释），在单执行器

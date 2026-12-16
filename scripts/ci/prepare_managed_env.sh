@@ -31,12 +31,23 @@ done
 [ -n "$PYTHON" ] || { echo "python3/python not found on PATH" >&2; exit 2; }
 
 # Root must resolve inside the repository (never write user-level dirs).
-mkdir -p "$ROOT_ARG"
-ROOT_PATH="$(cd "$ROOT_ARG" && pwd)"
+# Resolve PHYSICALLY before creating anything: a symlinked Root inside the
+# repo must not pass a textual prefix check and escape outside.
+REPO_PHYS="$(cd "$REPO_ROOT" && pwd -P)"
+if command -v realpath >/dev/null 2>&1; then
+  ROOT_PATH="$(realpath -m -- "$ROOT_ARG")"
+elif [ -d "$ROOT_ARG" ]; then
+  ROOT_PATH="$(cd "$ROOT_ARG" && pwd -P)"
+else
+  parent="$(dirname "$ROOT_ARG")"
+  [ -d "$parent" ] || { echo "Root parent does not exist: $parent" >&2; exit 2; }
+  ROOT_PATH="$(cd "$parent" && pwd -P)/$(basename "$ROOT_ARG")"
+fi
 case "$ROOT_PATH" in
-  "$REPO_ROOT"/*) ;;
-  *) echo "Root must be inside the repository: $ROOT_PATH" >&2; exit 2 ;;
+  "$REPO_PHYS"/*) ;;
+  *) echo "Root must resolve inside the repository: $ROOT_PATH" >&2; exit 2 ;;
 esac
+mkdir -p "$ROOT_PATH"
 
 CACHE_DIR="$ROOT_PATH/cache"
 mkdir -p "$CACHE_DIR"

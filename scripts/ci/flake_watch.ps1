@@ -46,10 +46,15 @@ if ((Test-Path $cacheFile) -and (Select-String -Path $cacheFile -Pattern 'CMAKE_
 # vacuous pass (the workflow_crash_helper-missing false-positive class in the
 # foundation track — see .planning/foundation-ci-green-and-new-code-review-202612/PR_BODY.md).
 $env:QT_QPA_PLATFORM = 'offscreen'
-$listing = & ctest --test-dir $BuildDir -N -R $Family @configArgs 2>&1
+try {
+  $listing = & ctest --test-dir $BuildDir -N -R $Family @configArgs 2>&1
+} catch [System.Management.Automation.CommandNotFoundException] {
+  [Console]::Error.WriteLine("ctest not found on PATH — configure/build first")
+  exit 3
+}
 $matchCount = ([regex]::Matches(($listing | Out-String), 'Test #\d+')).Count
 if ($matchCount -eq 0) {
-  Write-Error "regex '$Family' selects zero tests in $BuildDir — refusing vacuous run"
+  [Console]::Error.WriteLine("regex '$Family' selects zero tests in $BuildDir — refusing vacuous run")
   exit 3
 }
 Write-Output "family '$Family' selects $matchCount test(s) in $BuildDir"

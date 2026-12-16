@@ -55,18 +55,24 @@ def audit(root):
     aliases = sorted(set(ALIAS_RE.findall(cmakelists)))
 
     drivers = {}
-    ps1 = read(root / "scripts/ci/run_test_tier.ps1")
-    m = PS1_TARGETS_RE.search(ps1)
-    if m:
-        drivers["run_test_tier.ps1"] = split_names(m.group(1))
-    sh = read(root / "scripts/ci/run_test_tier.sh")
-    m = SH_TARGETS_RE.search(sh)
-    if m:
-        drivers["run_test_tier.sh"] = split_names(m.group(1))
-    optin = read(root / ".github/workflows/platform-tests-optin.yml")
-    m = YAML_DEFAULT_RE.search(optin)
-    if m:
-        drivers["platform-tests-optin.yml"] = split_names(m.group(1))
+    # A driver file that exists but yields no names means the regex silently
+    # stopped matching (reformat, rename) — that must be a loud audit error,
+    # not a quiet drop-out that turns --strict falsely green.
+    driver_specs = [
+        ("run_test_tier.ps1", root / "scripts/ci/run_test_tier.ps1", PS1_TARGETS_RE),
+        ("run_test_tier.sh", root / "scripts/ci/run_test_tier.sh", SH_TARGETS_RE),
+        ("platform-tests-optin.yml", root / ".github/workflows/platform-tests-optin.yml", YAML_DEFAULT_RE),
+    ]
+    for name, path, rx in driver_specs:
+        text = read(path)
+        if not text:
+            findings["errors"].append(f"driver file unreadable: {name}")
+            continue
+        m = rx.search(text)
+        if not m:
+            findings["errors"].append(f"driver default no longer matches in {name} — update audit regex")
+            continue
+        drivers[name] = split_names(m.group(1))
 
     expected = {}
     for source, names in drivers.items():

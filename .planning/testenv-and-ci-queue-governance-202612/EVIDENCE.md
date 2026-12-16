@@ -65,3 +65,8 @@ SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0   
 ## Phase 2-4 提交节奏注记
 
 构建 (`cmake --build --preset linux-dev` 于 22:54 启动) 为后台长任务；load 峰值 ~17（>1.5×8=12 核阈值但 RSS 保持 50-55% < 70%，未触发 -j1 降级）。flake_watch 两家族×10轮证据待构建完成后补齐；gate 5 当前状态 pending。
+
+## Phase 6 复核补充（子代理 #1 遗留项亲验）
+
+- 队列复核：`gh api 'repos/WindWang2/exp-rs/actions/runs?per_page=100&page=1&created=>=2026-12-09T00:00:00Z'` → page1 仍 **100/100 queued**（2026-12-16 23:2x CST）—— 与 BASELINE 一致，壅塞未缓解
+- 开放 PR 复核：`gh pr list --state open` 新出现 **#2537**（`test(science): align invalidation cache oracle`），files = 仅 `tests/test_science_context_concurrency.cpp` —— 与本 track 写范围**零重叠**（非 CMakeLists、非 workflows、非 scripts/ci），无需剔除
