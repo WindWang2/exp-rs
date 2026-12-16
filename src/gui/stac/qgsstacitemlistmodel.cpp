@@ -47,7 +47,7 @@ int QgsStacItemListModel::rowCount( const QModelIndex &parent ) const
 
 QVariant QgsStacItemListModel::data( const QModelIndex &index, int role ) const
 {
-  if ( index.row() >= mItems.size() )
+  if ( !index.isValid() || index.row() < 0 || index.row() >= mItems.size() )
     return QVariant();
 
   switch ( role )
@@ -143,6 +143,9 @@ void QgsStacItemListModel::setCollections( const QVector<QgsStacCollection *> &c
 
 void QgsStacItemListModel::addItems( const QVector<QgsStacItem *> &items, const QString &authcfg )
 {
+  if ( items.isEmpty() )
+    return;
+
   int nextItemIndex = mItems.count();
   beginInsertRows( QModelIndex(), mItems.size(), mItems.size() + items.size() - 1 );
   mItems.append( items );

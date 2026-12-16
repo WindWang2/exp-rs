@@ -9132,6 +9132,8 @@ target_sources(test_labspec PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app/widgets/lab_spec_loader.cpp
 )
 
+sicnu_add_qgis_gui_contract_test(test_stac_item_list_model)
+
 # STAC Client tests
 add_executable(test_stac_client
   test_stac_client.cpp
