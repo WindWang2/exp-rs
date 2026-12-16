@@ -192,6 +192,78 @@ TEST_CASE( "fused flood recipe unions water masks through band math", "[agent][r
   CHECK( features[1]["input"].asString().find( "$outputs." ) == std::string::npos );
 }
 
+TEST_CASE( "SAR terrain flattening drops without a DEM instead of running without its required input", "[agent][recipes][sar]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  const struct
+  {
+    const char *recipe;
+    const char *firstSlot;
+    const char *secondSlot;
+    const char *flattenFirst;
+    const char *flattenSecond;
+    const char *speckleFirst;
+    const char *speckleSecond;
+    const char *calibrateFirst;
+    const char *calibrateSecond;
+  } cases[] = {
+    { "harness.sar_flood", "primary", "reference", "flatten_primary", "flatten_reference",
+      "speckle_primary", "speckle_reference", "calibrate_primary", "calibrate_reference" },
+    { "harness.sar_flood_vh", "primary", "reference", "flatten_primary", "flatten_reference",
+      "speckle_primary", "speckle_reference", "calibrate_primary", "calibrate_reference" },
+    { "harness.sar_coherent_change", "before", "after", "flatten_before", "flatten_after",
+      "speckle_before", "speckle_after", "calibrate_before", "calibrate_after" },
+  };
+
+  for ( const auto &testCase : cases )
+  {
+    Json::Value bindings( Json::objectValue );
+    bindings["slots"][testCase.firstSlot] = "/tmp/first.tif";
+    bindings["slots"][testCase.secondSlot] = "/tmp/second.tif";
+
+    HarnessError error;
+    const Json::Value plan = catalog.instantiateRecipe( testCase.recipe, bindings, error );
+    INFO( testCase.recipe );
+    INFO( error.summary );
+    REQUIRE_FALSE( plan.empty() );
+
+    Json::Value stepsById( Json::objectValue );
+    for ( const Json::Value &step : plan["steps"] )
+      stepsById[step["id"].asString()] = step;
+    INFO( plan["steps"].toStyledString() );
+    CHECK( !stepsById.isMember( testCase.flattenFirst ) );
+    CHECK( !stepsById.isMember( testCase.flattenSecond ) );
+    REQUIRE( stepsById.isMember( testCase.speckleFirst ) );
+    REQUIRE( stepsById.isMember( testCase.speckleSecond ) );
+    REQUIRE( stepsById.isMember( testCase.calibrateFirst ) );
+    REQUIRE( stepsById.isMember( testCase.calibrateSecond ) );
+    CHECK( stepsById[testCase.speckleFirst]["params"]["input"].asString() ==
+           stepsById[testCase.calibrateFirst]["params"]["output"].asString() );
+    CHECK( stepsById[testCase.speckleSecond]["params"]["input"].asString() ==
+           stepsById[testCase.calibrateSecond]["params"]["output"].asString() );
+
+    bindings["slots"]["dem"] = "/tmp/dem.tif";
+    HarnessError demError;
+    const Json::Value demPlan = catalog.instantiateRecipe( testCase.recipe, bindings, demError );
+    INFO( testCase.recipe );
+    INFO( demError.summary );
+    REQUIRE_FALSE( demPlan.empty() );
+    Json::Value demStepsById( Json::objectValue );
+    for ( const Json::Value &step : demPlan["steps"] )
+      demStepsById[step["id"].asString()] = step;
+    REQUIRE( demStepsById.isMember( testCase.flattenFirst ) );
+    REQUIRE( demStepsById.isMember( testCase.flattenSecond ) );
+    CHECK( demStepsById[testCase.speckleFirst]["params"]["input"].asString() ==
+           demStepsById[testCase.flattenFirst]["params"]["output"].asString() );
+    CHECK( demStepsById[testCase.speckleSecond]["params"]["input"].asString() ==
+           demStepsById[testCase.flattenSecond]["params"]["output"].asString() );
+  }
+}
+
 TEST_CASE( "optical index recipes apply optional QA masks without breaking the fallback", "[agent][recipes][qa]" )
 {
   RecipeCatalog &catalog = RecipeCatalog::instance();
