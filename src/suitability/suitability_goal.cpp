@@ -7,6 +7,7 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSet>
 
 #include "data/execution_fingerprint.h"
 
@@ -106,6 +107,18 @@ sicnu::data::Result<void> validateGoal( const SuitabilityGoal &goal )
     if ( goal.minGsdM > 0.0 && goal.maxGsdM > 0.0 && goal.minGsdM > goal.maxGsdM )
         return sicnu::data::Result<void>::failure(
             invalidGoal( QStringLiteral( "minGsdM must not exceed maxGsdM" ) ) );
+    if ( goal.modelMinGsdM > 0.0 && goal.modelMaxGsdM > 0.0
+         && goal.modelMinGsdM > goal.modelMaxGsdM )
+        return sicnu::data::Result<void>::failure(
+            invalidGoal( QStringLiteral( "modelMinGsdM must not exceed modelMaxGsdM" ) ) );
+    static const QSet<QString> kSeasons = { QStringLiteral( "winter" ), QStringLiteral( "spring" ),
+                                            QStringLiteral( "summer" ), QStringLiteral( "autumn" ) };
+    for ( const QString &season : goal.requiredSeasons )
+    {
+        if ( !kSeasons.contains( season.trimmed().toLower() ) )
+            return sicnu::data::Result<void>::failure( invalidGoal(
+                QStringLiteral( "requiredSeasons entries must be winter, spring, summer or autumn" ) ) );
+    }
     // Absurd numbers are invalid goals, not "unset": NaN would silently pass
     // every comparison downstream and a negative GSD bound is meaningless.
     const double checkedDoubles[] = { goal.minGsdM,          goal.maxGsdM,

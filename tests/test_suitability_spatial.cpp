@@ -274,6 +274,20 @@ TEST_CASE( "goal resolution applies defaults and validates explicit values", "[s
     invertedGsd.maxGsdM = 10.0;
     expectFailure( invertedGsd, QStringLiteral( "suitability.goal_invalid" ) );
 
+    SuitabilityGoal invertedModelGsd;
+    invertedModelGsd.hasModel = true;
+    invertedModelGsd.modelMinGsdM = 30.0;
+    invertedModelGsd.modelMaxGsdM = 10.0;
+    expectFailure( invertedModelGsd, QStringLiteral( "suitability.goal_invalid" ) );
+
+    SuitabilityGoal unknownSeason;
+    unknownSeason.requiredSeasons = { QStringLiteral( "monsoon" ) };
+    expectFailure( unknownSeason, QStringLiteral( "suitability.goal_invalid" ) );
+
+    SuitabilityGoal emptySeason;
+    emptySeason.requiredSeasons = { QString() };
+    expectFailure( emptySeason, QStringLiteral( "suitability.goal_invalid" ) );
+
     // One-sided bounds are fine; only both-positive must be ordered.
     SuitabilityGoal oneSided;
     oneSided.minGsdM = 30.0;
