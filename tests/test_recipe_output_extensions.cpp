@@ -10,6 +10,7 @@
 
 #include <json/json.h>
 
+#include <set>
 #include <utility>
 
 namespace sicnu::agent::harness
@@ -487,4 +488,42 @@ TEST_CASE( "all optional-QA optical index recipes consume their masks", "[agent]
     CHECK_FALSE( sawApply );
     CHECK( fallbackIndex["params"]["input"].asString() == "/tmp/primary.tif" );
   }
+}
+
+TEST_CASE( "RX uncertainty recipe maps a normalized anomaly proxy", "[agent][recipes][uncertainty]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/scene.tif";
+
+  HarnessError error;
+  const Json::Value plan = catalog.instantiateRecipe( "harness.uncertainty_rx_anomaly", bindings, error );
+  INFO( error.summary );
+  REQUIRE_FALSE( plan.empty() );
+
+  Json::Value stepsById( Json::objectValue );
+  for ( const Json::Value &step : plan["steps"] )
+    stepsById[step["id"].asString()] = step;
+  INFO( plan["steps"].toStyledString() );
+  REQUIRE( stepsById.isMember( "rx" ) );
+  REQUIRE( stepsById.isMember( "normalize" ) );
+  REQUIRE( stepsById.isMember( "screen" ) );
+  CHECK( stepsById["normalize"]["operator_id"].asString() == "rs:feature_normalize" );
+  CHECK( stepsById["normalize"]["params"]["method"].asString() == "minmax" );
+  CHECK( stepsById["normalize"]["params"]["input"].asString() ==
+         stepsById["rx"]["params"]["output"].asString() );
+  CHECK( stepsById["screen"]["params"]["input"].asString() ==
+         stepsById["normalize"]["params"]["output"].asString() );
+  CHECK( plan["map_output"]["from_step"].asString() == "normalize" );
+
+  std::set<std::string> outputNames;
+  for ( const Json::Value &output : plan["outputs"] )
+    outputNames.insert( output["name"].asString() );
+  CHECK( outputNames.count( "anomaly" ) == 1 );
+  CHECK( outputNames.count( "anomaly_score" ) == 1 );
+  CHECK( outputNames.count( "anomaly_mask" ) == 1 );
 }

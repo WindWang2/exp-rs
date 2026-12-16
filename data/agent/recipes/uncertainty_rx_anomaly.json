@@ -11,7 +11,7 @@
     "landsat-8",
     "landsat-9"
   ],
-  "description": "Reed-Xiaoli anomaly detection highlights statistically anomalous pixels — a model-free uncertainty screen.",
+  "description": "Reed-Xiaoli anomaly detection highlights statistically anomalous pixels — a model-free uncertainty screen. The mapped product is the min-max normalized anomaly score; the raw score and percentile mask remain analysis artifacts.",
   "slots": [
     {
       "name": "primary",
@@ -31,10 +31,20 @@
       "verification": "raster"
     },
     {
+      "id": "normalize",
+      "operator_id": "rs:feature_normalize",
+      "params": {
+        "input": "$outputs.anomaly",
+        "output": "$outputs.anomaly_score",
+        "method": "minmax"
+      },
+      "verification": "raster"
+    },
+    {
       "id": "screen",
       "operator_id": "rs:threshold_raster",
       "params": {
-        "input": "$outputs.anomaly",
+        "input": "$outputs.anomaly_score",
         "output": "$outputs.anomaly_mask",
         "thresholdMethod": "percentile",
         "percentile": 99,
@@ -51,6 +61,12 @@
       "kind": "raster"
     },
     {
+      "name": "anomaly_score",
+      "from_step": "normalize",
+      "port": "output",
+      "kind": "raster"
+    },
+    {
       "name": "anomaly_mask",
       "from_step": "screen",
       "port": "output",
@@ -61,16 +77,21 @@
     "enabled": true
   },
   "map_output": {
-    "from_step": "rx",
+    "from_step": "normalize",
     "renderer_hint": "singleband_pseudocolor"
   },
   "capabilities": [
     "rs:rx_anomaly",
+    "rs:feature_normalize",
     "rs:threshold_raster"
   ],
   "expected_artifacts": [
     {
       "name": "anomaly",
+      "kind": "raster"
+    },
+    {
+      "name": "anomaly_score",
       "kind": "raster"
     },
     {

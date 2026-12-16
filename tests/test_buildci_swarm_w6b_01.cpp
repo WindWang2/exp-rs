@@ -311,6 +311,30 @@ TEST_CASE( "w6b01 solution contracts avoid wrong semantics and mirror recipe slo
   CHECK( sawPrimary );
   CHECK( sawOptionalQa );
 
+  const QJsonObject uncertainty = objectAt( readJson( "data/agent/solutions/solution.uncertainty.confidence-map.json" ) );
+  REQUIRE( !uncertainty.isEmpty() );
+  const QString uncertaintyTitle = uncertainty.value( QStringLiteral( "title" ) ).toString();
+  const QString uncertaintyDescription = uncertainty.value( QStringLiteral( "description" ) ).toString();
+  CHECK_FALSE( uncertaintyTitle.contains( QStringLiteral( "Model uncertainty" ), Qt::CaseInsensitive ) );
+  CHECK( uncertaintyDescription.contains( QStringLiteral( "model-free uncertainty proxy" ), Qt::CaseInsensitive ) );
+  CHECK( uncertaintyDescription.contains( QStringLiteral( "not inference confidence" ), Qt::CaseInsensitive ) );
+  bool sawAnomalyScore = false;
+  for ( const QJsonValue &artifact : arrayValue( uncertainty, QStringLiteral( "expected_artifacts" ) ) )
+    sawAnomalyScore = sawAnomalyScore || artifact.toObject().value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "anomaly_score" );
+  CHECK( sawAnomalyScore );
+
+  const QJsonObject uncertaintyStyle = objectAt( readJson( "data/cartography/styles/style.uncertainty-confidence.json" ) );
+  REQUIRE( !uncertaintyStyle.isEmpty() );
+  CHECK( uncertaintyStyle.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "normalized anomaly" ), Qt::CaseInsensitive ) );
+  const QStringList uncertaintySemantics = stringList( uncertaintyStyle.value( QStringLiteral( "semantics" ) ).toArray() );
+  CHECK( uncertaintySemantics.contains( QStringLiteral( "anomaly" ) ) );
+  CHECK_FALSE( uncertaintySemantics.contains( QStringLiteral( "confidence" ) ) );
+
+  const QJsonObject uncertaintyTemplate = objectAt( readJson( "data/cartography/templates/model-uncertainty-a4l.json" ) );
+  REQUIRE( !uncertaintyTemplate.isEmpty() );
+  CHECK_FALSE( uncertaintyTemplate.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "Model uncertainty" ), Qt::CaseInsensitive ) );
+  for ( const QJsonValue &slot : arrayValue( uncertaintyTemplate, QStringLiteral( "slots" ) ) )
+    CHECK( slot.toObject().value( QStringLiteral( "role" ) ).toString() != QStringLiteral( "chart.metrics" ) );
 }
 
 TEST_CASE( "w6b01 benchmark cartography and interaction tasks are discriminating", "[w6b01][benchmarks]" )
@@ -794,7 +818,14 @@ TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01
   for ( const QJsonValue &value : arrayValue( soil, QStringLiteral( "inputs" ) ) )
     sawQa = sawQa || value.toObject().value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "qa" );
   CHECK( sawQa );
+  const QJsonObject uncertainty = objectById( index.value( QStringLiteral( "solutions" ) ).toArray(), QStringLiteral( "solution.uncertainty.confidence-map" ) );
+  REQUIRE( !uncertainty.isEmpty() );
+  CHECK( uncertainty.value( QStringLiteral( "title" ) ).toString() == QStringLiteral( "RX anomaly detection map" ) );
   const QJsonArray templates = index.value( QStringLiteral( "templates" ) ).toArray();
+  const QJsonObject uncertaintyTemplate = objectById( templates, QStringLiteral( "model-uncertainty-a4l" ) );
+  REQUIRE( !uncertaintyTemplate.isEmpty() );
+  CHECK_FALSE( uncertaintyTemplate.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "Model uncertainty" ), Qt::CaseInsensitive ) );
+  CHECK_FALSE( stringList( arrayValue( uncertaintyTemplate, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "chart.metrics" ) ) );
   const QJsonObject accuracy = objectById( templates, QStringLiteral( "accuracy-assessment-a4l" ) );
   CHECK( !accuracy.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "metric cards" ) ) );
   const QJsonObject appendix = objectById( templates, QStringLiteral( "report-atlas-appendix-a4l" ) );

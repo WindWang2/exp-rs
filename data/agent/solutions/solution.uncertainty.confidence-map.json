@@ -3,8 +3,8 @@
  "kind": "solution_template",
  "id": "solution.uncertainty.confidence-map",
  "version": 1,
- "title": "Model uncertainty visualization",
- "description": "Inference confidence/uncertainty band rendered on the uncertainty ramp with the model-uncertainty template.",
+ "title": "RX anomaly detection map",
+ "description": "Min-max normalized RX anomaly score rendered on the uncertainty ramp as a model-free uncertainty proxy; this is not inference confidence or calibrated model uncertainty.",
  "tasks": [
   "uncertainty",
   "model"
@@ -40,6 +40,11 @@
    "from_output": "anomaly"
   },
   {
+   "name": "anomaly_score",
+   "kind": "raster",
+   "from_output": "anomaly_score"
+  },
+  {
    "name": "anomaly_mask",
    "kind": "raster",
    "from_output": "anomaly_mask"
@@ -48,8 +53,8 @@
  "quality_grade": "reviewed",
  "keywords": [
   "uncertainty",
-  "confidence",
-  "anomaly"
+  "anomaly",
+  "rx"
  ],
  "family": "uncertainty"
 }
