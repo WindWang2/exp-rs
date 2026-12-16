@@ -55,3 +55,8 @@
 ## D-012 · prepare 脚本参数分流
 
 - `prepare_pi_product.py` 的 CLI 无 `--cache-dir`/`--offline`（不下载任何东西）；ps1/sh 对它单独组参。其余两个 runtime 脚本支持全部参数。
+
+## D-013 · 构建期 rebase 延期
+
+- runbook 第 4 步要求每个 Phase commit 后 rebase；但 origin/master 在构建期间推进到 28d13f2ff8，而工作树正在编译 C++ 源。此刻 rebase 会改写 src/** 造成混合版本对象。
+- 选择：flake 证据采集完成后、push 前一次最终 rebase（runbook 第 6/7 步前）。安全性论据：权威 diff 证实本 track 与上游零文件重叠。
