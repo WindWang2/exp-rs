@@ -186,6 +186,95 @@ TEST_CASE( "LabReadiness passport ok shapes: true/false/missing/null/string each
     }
 }
 
+TEST_CASE( "LabReadiness mistyped inspector and scientific facts are unknown, not clean passes",
+           "[teaching][r33t04]" )
+{
+    const Json::Value slice = parse( R"({
+      "resolvable": "labspec",
+      "operators": [],
+      "data_packs": []
+    })" );
+    Json::Value passport( Json::objectValue );
+    passport["ok"] = true;
+
+    SECTION( "non-bool inspector blocking does not become inspector.ok" )
+    {
+        Json::Value inspector( Json::objectValue );
+        inspector["blocking"] = "false";
+        const auto r = LabReadiness::aggregate( "lab_x", slice, passport, inspector,
+                                                Json::Value(), false );
+        const auto *item = findItem( r, "inspector.blocking_type" );
+        REQUIRE( item );
+        CHECK( item->severity == "unknown" );
+        CHECK_FALSE( item->ok );
+        CHECK_FALSE( findItem( r, "inspector.ok" ) );
+    }
+
+    SECTION( "non-array inspector warnings do not become inspector.ok" )
+    {
+        Json::Value inspector( Json::objectValue );
+        inspector["warnings"] = "none";
+        const auto r = LabReadiness::aggregate( "lab_x", slice, passport, inspector,
+                                                Json::Value(), false );
+        const auto *item = findItem( r, "inspector.warnings_type" );
+        REQUIRE( item );
+        CHECK( item->severity == "unknown" );
+        CHECK_FALSE( findItem( r, "inspector.ok" ) );
+    }
+
+    SECTION( "non-bool scientific conflict is explicit unknown evidence" )
+    {
+        Json::Value inspector( Json::objectValue );
+        Json::Value sci( Json::objectValue );
+        sci["conflict"] = "false";
+        const auto r = LabReadiness::aggregate( "lab_x", slice, passport, inspector, sci, false );
+        const auto *item = findItem( r, "sci.conflict_type" );
+        REQUIRE( item );
+        CHECK( item->severity == "unknown" );
+        CHECK_FALSE( findItem( r, "sci.ok" ) );
+    }
+
+    SECTION( "non-bool scientific unknown is explicit unknown evidence" )
+    {
+        Json::Value inspector( Json::objectValue );
+        Json::Value sci( Json::objectValue );
+        sci["unknown"] = 0;
+        const auto r = LabReadiness::aggregate( "lab_x", slice, passport, inspector, sci, false );
+        const auto *item = findItem( r, "sci.unknown_type" );
+        REQUIRE( item );
+        CHECK( item->severity == "unknown" );
+        CHECK_FALSE( findItem( r, "sci.ok" ) );
+    }
+
+    SECTION( "a present scalar scientific-facts value is malformed, while null stays absent" )
+    {
+        Json::Value inspector( Json::objectValue );
+        const auto malformed = LabReadiness::aggregate( "lab_x", slice, passport, inspector,
+                                                        Json::Value( true ), false );
+        const auto *item = findItem( malformed, "sci.input_type" );
+        REQUIRE( item );
+        CHECK( item->severity == "unknown" );
+
+        const auto absent = LabReadiness::aggregate( "lab_x", slice, passport, inspector,
+                                                     Json::Value(), false );
+        CHECK_FALSE( findItem( absent, "sci.input_type" ) );
+        CHECK_FALSE( findItem( absent, "sci.ok" ) );
+    }
+
+    SECTION( "well-typed flags keep their existing outcomes" )
+    {
+        Json::Value inspector( Json::objectValue );
+        inspector["blocking"] = false;
+        inspector["warnings"] = Json::Value( Json::arrayValue );
+        Json::Value sci( Json::objectValue );
+        sci["conflict"] = false;
+        sci["unknown"] = false;
+        const auto r = LabReadiness::aggregate( "lab_x", slice, passport, inspector, sci, false );
+        REQUIRE( findItem( r, "inspector.ok" ) );
+        REQUIRE( findItem( r, "sci.ok" ) );
+    }
+}
+
 TEST_CASE( "CourseHomeViewModel never continues into an unknown-coverage lab",
            "[teaching][r33t04]" )
 {
