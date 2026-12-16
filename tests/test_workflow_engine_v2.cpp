@@ -248,6 +248,23 @@ TEST_CASE( "fromJson rejects invalid payloads instead of defaulting", "[workflow
     REQUIRE( WorkflowRun::fromJson( json, err ) == nullptr );
     REQUIRE( !err.empty() );
   }
+
+  SECTION( "checkpoint progress is clamped to the UI-facing unit interval" )
+  {
+    for ( const auto &[raw, expected] : {
+           std::pair<double, double>{ -2.0, 0.0 },
+           { 1e300, 1.0 },
+         } )
+    {
+      Json::Value json = run->toJson();
+      json["progress"] = raw;
+      std::string err;
+      auto restored = WorkflowRun::fromJson( json, err );
+      REQUIRE( restored != nullptr );
+      REQUIRE( err.empty() );
+      REQUIRE( restored->progress() == expected );
+    }
+  }
 }
 // ---------------------------------------------------------------------------
 // #697 residue: WorkflowRun::fromJson rejects unknown step statuses and
