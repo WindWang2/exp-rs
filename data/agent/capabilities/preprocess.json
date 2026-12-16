@@ -15,7 +15,6 @@
     },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",

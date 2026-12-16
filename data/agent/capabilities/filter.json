@@ -15,7 +15,6 @@
     },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -39,7 +38,6 @@
     "family": "filter",
     "extends": "family:filter",
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -75,7 +73,6 @@
     "family": "filter",
     "extends": "family:filter",
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -183,9 +180,6 @@
         "kind": "table"
       }
     },
-    "verification": {
-      "expected_kind": "table"
-    },
     "limitations": [
       "Zones and value raster must describe the same area; CRS is transformed from the zones' declared CRS into the raster CRS",
       "validCount below minValid yields NaN statistics for that zone"
@@ -199,7 +193,6 @@
       "vector"
     ],
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "finite_fraction",
         "nodata_fraction"

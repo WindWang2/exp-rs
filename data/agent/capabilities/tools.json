@@ -9,7 +9,6 @@
     ],
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -164,7 +163,6 @@
     "surface": "spatial_tool",
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -199,7 +197,6 @@
     "surface": "spatial_tool",
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -236,7 +233,6 @@
     "surface": "spatial_tool",
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -289,7 +285,6 @@
     ],
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -329,7 +324,6 @@
     ],
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -430,7 +424,6 @@
     "surface": "data_platform_tool",
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -464,7 +457,6 @@
     "surface": "data_platform_tool",
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -498,7 +490,6 @@
     "surface": "data_platform_tool",
     "side_effects": false,
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]

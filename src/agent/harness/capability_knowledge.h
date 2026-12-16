@@ -9,9 +9,10 @@
 // band roles, CRS/grid demands, radiometric state, SAR requirements, temporal
 // requirements, model compatibility, resource hints, side effects, output
 // artifact contract, limitations, and the verification checks its outputs
-// must pass. The facts live in data/agent/capabilities/*.json; this module
-// only loads, validates (fail-closed, like RecipeCatalog), merges family
-// defaults, and answers bounded queries. It never executes anything.
+// must pass. Output kinds live in artifacts, not a duplicate scalar. The
+// facts live in data/agent/capabilities/*.json; this module only loads,
+// validates (fail-closed, like RecipeCatalog), merges family defaults, and
+// answers bounded queries. It never executes anything.
 //
 // Anti-drift contract: knowledge is a *derivation target*, not a second
 // schema source. tests/test_capability_drift.cpp cross-checks entries against
@@ -40,8 +41,7 @@
 //   "resource": {"cost_class": "light", "large_raster_safe": true},
 //   "side_effects": false,
 //   "artifacts": {"output": {"kind": "raster", "dtype": "float32"}},
-//   "verification": {"expected_kind": "raster",
-//                     "checks": ["finite_fraction","nodata_fraction"]},
+//   "verification": {"checks": ["finite_fraction","nodata_fraction"]},
 //   "applicability": {"resolution_range": [0.0, 100.0],
 //                      "modalities": ["optical"]},
 //   "limitations": ["..."]

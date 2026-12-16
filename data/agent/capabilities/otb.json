@@ -7,7 +7,6 @@
     "resource": { "cost_class": "heavy", "large_raster_safe": true },
     "side_effects": true,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "crs_present", "dimensions", "finite_fraction"]
     },
     "limitations": [
@@ -21,7 +20,6 @@
     "extends": "family:otb",
     "artifacts": { "output": { "kind": "vector" } },
     "verification": {
-      "expected_kind": "vector",
       "checks": ["existence", "opens", "feature_count"]
     }
   },
@@ -45,7 +43,6 @@
     "intents": ["classify"],
     "modality": ["optical", "sar", "thermal"],
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "dimensions", "class_domain"]
     }
   }

@@ -8,7 +8,6 @@
     "resource": { "cost_class": "medium", "large_raster_safe": true },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": ["existence", "opens", "crs_matches", "dimensions", "finite_fraction", "uncertainty"]
     },
     "limitations": ["Comparable epochs need a shared grid and matched radiometric state"]

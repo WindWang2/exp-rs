@@ -801,12 +801,11 @@ std::vector<std::string> CapabilityKnowledge::validateEntry( const Json::Value &
       problems.push_back( "'verification' must be an object" );
     else
     {
-      const Json::Value &expectedKind = verification.get( "expected_kind", Json::Value() );
-      if ( !expectedKind.isNull() &&
-           ( !expectedKind.isString() ||
-             !inVocabulary( kArifactKinds, sizeof( kArifactKinds ) / sizeof( kArifactKinds[0] ),
-                            lowered( expectedKind.asString() ) ) ) )
-        problems.push_back( "unknown verification.expected_kind" );
+      // Harness verification consumes per-artifact kinds from `artifacts`.
+      // The old scalar was never consumed at runtime and could contradict
+      // them; keep a migration guard so the dead dual source cannot return.
+      if ( verification.isMember( "expected_kind" ) )
+        problems.push_back( "verification.expected_kind is retired; use artifacts.<name>.kind" );
       checkStringArray( verification.get( "checks", Json::Value() ), "verification.checks" );
       for ( const Json::Value &check : verification.get( "checks", Json::Value( Json::arrayValue ) ) )
         if ( check.isString() &&

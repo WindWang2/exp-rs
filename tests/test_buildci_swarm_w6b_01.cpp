@@ -175,8 +175,8 @@ TEST_CASE( "w6b01 capability metadata no longer contradicts artifact kinds", "[w
     REQUIRE( !entry.isEmpty() );
     CHECK( entry.value( QStringLiteral( "artifacts" ) ).toObject().value( QStringLiteral( "output" ) ).toObject()
              .value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "table" ) );
-    CHECK( entry.value( QStringLiteral( "verification" ) ).toObject()
-             .value( QStringLiteral( "expected_kind" ) ).toString() == QStringLiteral( "table" ) );
+    CHECK( !entry.value( QStringLiteral( "verification" ) ).toObject()
+             .contains( QStringLiteral( "expected_kind" ) ) );
   }
 
   const QJsonObject zonalMeta = readJson( "data/processing/algorithm_meta/capability/rs-zonal-stats.json" ).object();
@@ -186,8 +186,18 @@ TEST_CASE( "w6b01 capability metadata no longer contradicts artifact kinds", "[w
   REQUIRE( !zonal.isEmpty() );
   CHECK( zonal.value( QStringLiteral( "artifacts" ) ).toObject().value( QStringLiteral( "output" ) ).toObject()
            .value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "table" ) );
-  CHECK( zonal.value( QStringLiteral( "verification" ) ).toObject()
-           .value( QStringLiteral( "expected_kind" ) ).toString() == QStringLiteral( "table" ) );
+  CHECK( !zonal.value( QStringLiteral( "verification" ) ).toObject()
+           .contains( QStringLiteral( "expected_kind" ) ) );
+
+  const QDir capabilityDir( repoPath( "data/agent/capabilities" ) );
+  const QFileInfoList capabilityFiles = capabilityDir.entryInfoList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( !capabilityFiles.isEmpty() );
+  for ( const QFileInfo &file : capabilityFiles )
+  {
+    QFile input( file.absoluteFilePath() );
+    REQUIRE( input.open( QIODevice::ReadOnly ) );
+    CHECK( !QString::fromUtf8( input.readAll() ).contains( QStringLiteral( "expected_kind" ) ) );
+  }
 }
 
 TEST_CASE( "w6b01 eval cases assert the behavior their names advertise", "[w6b01][evals]" )

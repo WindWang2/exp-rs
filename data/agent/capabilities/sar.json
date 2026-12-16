@@ -24,7 +24,6 @@
     },
     "side_effects": false,
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -119,7 +118,6 @@
       "qa"
     ],
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -178,7 +176,6 @@
       "large_raster_safe": true
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -215,7 +212,6 @@
       "min_scenes": 2
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "finite_fraction",
         "nodata_fraction"
@@ -234,7 +230,6 @@
       "sar"
     ],
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -261,7 +256,6 @@
       "large_raster_safe": true
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -284,7 +278,6 @@
       "sar"
     ],
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -307,7 +300,6 @@
       "large_raster_safe": false
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -329,7 +321,6 @@
       "sar"
     ],
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -354,7 +345,6 @@
       "large_raster_safe": false
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -379,7 +369,6 @@
       "requires_acquisition_time": true
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -405,7 +394,6 @@
       "large_raster_safe": true
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -436,7 +424,6 @@
       "large_raster_safe": false
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
@@ -461,7 +448,6 @@
       "temporal"
     ],
     "verification": {
-      "expected_kind": "json",
       "checks": [
         "existence"
       ]
@@ -488,7 +474,6 @@
       "large_raster_safe": true
     },
     "verification": {
-      "expected_kind": "raster",
       "checks": [
         "existence",
         "opens",
