@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <map>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -192,6 +193,14 @@ Json::Value renderBounded( std::vector<ScoredItem> scored, const std::string &in
 
 } // namespace
 
+static void ensureCatalogLoaded( CapabilityCatalog &catalog )
+{
+  static std::mutex firstLoadMutex;
+  std::lock_guard<std::mutex> lock( firstLoadMutex );
+  if ( !catalog.loaded() )
+    catalog.reload();
+}
+
 Json::Value toolShortlist( const std::string &intent, const Json::Value &families,
                            const Json::Value &tags, int limit )
 {
@@ -237,6 +246,7 @@ Json::Value toolShortlist( const std::string &intent, const Json::Value &familie
 
   // Surface 2: capability catalog operators (the 111-op knowledge).
   CapabilityCatalog &catalog = CapabilityCatalog::instance();
+  ensureCatalogLoaded( catalog );
   for ( const std::string &operatorId : catalog.entryIds() )
   {
     const Json::Value capability = catalog.capability( operatorId );
@@ -246,25 +256,26 @@ Json::Value toolShortlist( const std::string &intent, const Json::Value &familie
     item.summary = capability.get( "summary", "" ).asString().substr( 0, 200 );
     if ( item.summary.empty() && capability.isMember( "family" ) )
       item.summary = "family: " + capability["family"].asString();
-    if ( !intent.empty() )
+    const Json::Value knowledge =
+      CapabilityKnowledge::instance().entryForOperator( operatorId, Json::Value() );
+    if ( !intent.empty() && knowledge.isMember( "intents" ) && knowledge["intents"].isArray() )
     {
-      const Json::Value knowledge =
-        CapabilityKnowledge::instance().entryForOperator( operatorId, Json::Value() );
-      if ( knowledge.isMember( "intents" ) && knowledge["intents"].isArray() )
+      for ( const Json::Value &served : knowledge["intents"] )
       {
-        for ( const Json::Value &served : knowledge["intents"] )
+        if ( served.asString() == intent )
         {
-          if ( served.asString() == intent )
-          {
-            item.score += 3;
-            addWhy( item, "serves_intent", "capability declares intent '" + intent + "'" );
-          }
+          item.score += 3;
+          addWhy( item, "serves_intent", "capability declares intent '" + intent + "'" );
         }
       }
     }
     for ( const Json::Value &family : boundedFamilies )
     {
-      if ( family.isString() && capability.get( "family", "" ).asString() == family.asString() )
+      if ( !family.isString() )
+        continue;
+      const bool catalogMatch = capability.get( "family", "" ).asString() == family.asString();
+      const bool knowledgeMatch = knowledge.get( "family", "" ).asString() == family.asString();
+      if ( catalogMatch || knowledgeMatch )
       {
         item.score += 2;
         addWhy( item, "family_match", "capability family '" + family.asString() + "'" );
@@ -293,6 +304,7 @@ Json::Value knowledgeBudgetReport()
   };
 
   CapabilityCatalog &catalog = CapabilityCatalog::instance();
+  ensureCatalogLoaded( catalog );
   const Json::Value manifest = catalog.manifestPage( "", 1, 64 );
   add( "capability_manifest_page", static_cast<long long>( CapabilityCatalog::kManifestBudgetBytes ),
        static_cast<long long>( rendered( manifest ).size() ) );
