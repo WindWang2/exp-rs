@@ -319,6 +319,28 @@ TEST_CASE( "rs:sar_speckle keeps a homogeneous scene at its level",
         REQUIRE( v == Approx( 2.5f ).margin( 1e-4 ) );
 }
 
+TEST_CASE( "rs:sar_speckle rejects negative band indices instead of treating them as all-bands",
+           "[sar][operator]" )
+{
+    const AppInit app;
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QString input = tmp.filePath( "negative_band.tif" );
+    const QString output = tmp.filePath( "negative_band_out.tif" );
+    REQUIRE( writeRaster( input, std::vector<float>( 16, 1.5f ), 4, 4 ) );
+
+    auto op = RSOperatorRegistry::instance().create( "rs:sar_speckle" );
+    REQUIRE( op != nullptr );
+    Json::Value params( Json::objectValue );
+    params["input"] = input.toStdString();
+    params["output"] = output.toStdString();
+    params["band"] = -1;
+
+    RSOperatorContext ctx;
+    REQUIRE_THROWS_AS( op->run( params, ctx ), RSOperatorError );
+    REQUIRE_FALSE( QFileInfo::exists( output ) );
+}
+
 TEST_CASE( "rs:sar_speckle filters every band with band=0", "[sar][operator]" )
 {
     const AppInit app;
