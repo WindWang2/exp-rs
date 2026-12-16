@@ -409,3 +409,24 @@ TEST_CASE( "CourseHomeViewModel rejects fractional and out-of-range integer fiel
         CHECK( vm.modules[0].estimatedMinutes == 45 );
     }
 }
+
+TEST_CASE( "LabReadiness missing scientific flags are explicit unknown evidence",
+           "[teaching][r33t04][readiness]" )
+{
+    const Json::Value slice = parse( R"({
+      "resolvable": "labspec",
+      "operators": [],
+      "data_packs": []
+    })" );
+    Json::Value passport( Json::objectValue );
+    passport["ok"] = true;
+    const Json::Value inspector( Json::objectValue );
+    const Json::Value scientificFlags; // null: evidence was not injected
+
+    const auto r = LabReadiness::aggregate( "lab_x", slice, passport, inspector,
+                                            scientificFlags, false );
+    const auto *item = findItem( r, "sci.missing" );
+    REQUIRE( item );
+    CHECK( item->severity == "unknown" );
+    CHECK( r.level == ReadinessLevel::Unknown );
+}
