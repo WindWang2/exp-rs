@@ -95,6 +95,22 @@ TEST_CASE( "configure_v12 derives worktree root and checks every failure [F-O-to
   CHECK_FALSE( script.contains( QStringLiteral( "cd /d C:\\" ) ) );
 }
 
+TEST_CASE( "build_v12 derives worktree root and checks every failure [F-O-tools-packaging-02-04]",
+           "[buildci][w6b_06][tools]" )
+{
+  const QString script = readRepoFile( QStringLiteral( "tools/verification12/build_v12.cmd" ) );
+  REQUIRE_FALSE( script.isEmpty() );
+
+  CHECK( script.contains( QStringLiteral( "%~dp0..\\.." ) ) );
+  CHECK( script.contains( QStringLiteral( "pushd" ) ) );
+  CHECK( script.contains( QStringLiteral( "if not exist \"%VCVARS%\"" ) ) );
+  CHECK( script.contains( QStringLiteral( "call \"%VCVARS%\" ||" ) ) );
+  CHECK( script.contains( QStringLiteral( "exit /b 1" ) ) );
+  CHECK_FALSE( script.contains( QStringLiteral( "C:\\Users\\wangj" ) ) );
+  CHECK_FALSE( script.contains( QStringLiteral( "exp-rs-worktrees" ) ) );
+  CHECK_FALSE( script.contains( QStringLiteral( "cd /d C:\\" ) ) );
+}
+
 TEST_CASE( "snapshot diff reference output pinned to the shared contract [F-O-tools-packaging-02-05]",
            "[buildci][w6b_06][tools]" )
 {
