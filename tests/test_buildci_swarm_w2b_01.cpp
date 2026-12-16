@@ -91,21 +91,47 @@ TEST_CASE( "knowledge budget cases assert their values", "[buildci][w2b_01][eval
   const QJsonArray cases = evals.value( QStringLiteral( "cases" ) ).toArray();
   REQUIRE( !cases.isEmpty() );
 
-  const QJsonArray asserts = cases.at( 0 ).toObject().value( QStringLiteral( "steps" ) ).toArray().at( 0 ).toObject()
-                               .value( QStringLiteral( "expect" ) ).toObject().value( QStringLiteral( "asserts" ) ).toArray();
-  bool truncatedEqualsFalse = false;
-  bool budgetEquals = false;
-  for ( const QJsonValue &value : asserts )
+  int shortlistSteps = 0;
+  bool sawFamilyTruncatedEquals = false;
+  bool sawFamilyBudgetEquals = false;
+  bool sawFamilyProvenance = false;
+  for ( const QJsonValue &caseValue : cases )
   {
-    const QJsonObject assertion = value.toObject();
-    const QString path = assertion.value( QStringLiteral( "path" ) ).toString();
-    if ( path == QStringLiteral( "truncated" ) && assertion.contains( QStringLiteral( "equals" ) ) && !assertion.value( QStringLiteral( "equals" ) ).toBool() )
-      truncatedEqualsFalse = true;
-    if ( path == QStringLiteral( "budget_bytes" ) && assertion.value( QStringLiteral( "equals" ) ).toInt() == 8192 )
-      budgetEquals = true;
+    for ( const QJsonValue &stepValue : caseValue.toObject().value( QStringLiteral( "steps" ) ).toArray() )
+    {
+      const QJsonObject step = stepValue.toObject();
+      if ( step.value( QStringLiteral( "tool" ) ).toString() != QStringLiteral( "harness:tool_shortlist" ) )
+        continue;
+      ++shortlistSteps;
+      const bool familyScoped = step.value( QStringLiteral( "input" ) ).toObject()
+                                  .value( QStringLiteral( "families" ) ).toArray()
+                                  .contains( QStringLiteral( "spectral_index" ) );
+      for ( const QJsonValue &assertValue : step.value( QStringLiteral( "expect" ) ).toObject()
+                                            .value( QStringLiteral( "asserts" ) ).toArray() )
+      {
+        const QJsonObject assertion = assertValue.toObject();
+        const QString path = assertion.value( QStringLiteral( "path" ) ).toString();
+        if ( path == QStringLiteral( "truncated" ) || path == QStringLiteral( "budget_bytes" ) )
+        {
+          INFO( path.toStdString() );
+          CHECK( assertion.contains( QStringLiteral( "equals" ) ) );
+          CHECK_FALSE( assertion.contains( QStringLiteral( "exists" ) ) );
+        }
+        if ( familyScoped && path == QStringLiteral( "truncated" )
+             && assertion.value( QStringLiteral( "equals" ) ).toBool() )
+          sawFamilyTruncatedEquals = true;
+        if ( familyScoped && path == QStringLiteral( "budget_bytes" )
+             && assertion.value( QStringLiteral( "equals" ) ).toInt() == 8192 )
+          sawFamilyBudgetEquals = true;
+        if ( familyScoped && path == QStringLiteral( "items[0].why_included" ) )
+          sawFamilyProvenance = true;
+      }
+    }
   }
-  CHECK( truncatedEqualsFalse );
-  CHECK( budgetEquals );
+  REQUIRE( shortlistSteps >= 2 );
+  CHECK( sawFamilyTruncatedEquals );
+  CHECK( sawFamilyBudgetEquals );
+  CHECK( sawFamilyProvenance );
 }
 
 TEST_CASE( "recipes use their operators' parameter names", "[buildci][w2b_01][recipes]" )
