@@ -10,6 +10,15 @@
   "ice"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "optical"
+  ],
+  "value_domain": {
+   "min": 0,
+   "max": 3
+  }
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,

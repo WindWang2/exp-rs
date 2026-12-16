@@ -10,6 +10,12 @@
   "boundary"
  ],
  "applies_to": "vector",
+ "applicability": {
+  "semantics": [
+   "aoi",
+   "boundary"
+  ]
+ },
  "vector": {
   "renderertype": "simple",
   "opacity": 1.0,

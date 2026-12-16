@@ -10,6 +10,15 @@
   "bare-soil"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "optical"
+  ],
+  "value_domain": {
+   "min": -0.5,
+   "max": 0.6
+  }
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,
