@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QUuid>
 
+#include <cmath>
 #include <utility>
 
 namespace sicnu::app
@@ -40,6 +41,29 @@ QVector<WorkbenchObjectRef> refsFromJson( const QJsonArray &arr )
     return out;
 }
 
+bool extentFromJson( const QJsonArray &e, double *xmin, double *ymin, double *xmax, double *ymax )
+{
+    if ( e.size() != 4 )
+        return false;
+    for ( const QJsonValue &v : e )
+    {
+        if ( !v.isDouble() )
+            return false;
+    }
+    const double values[4] = { e.at( 0 ).toDouble(), e.at( 1 ).toDouble(),
+                               e.at( 2 ).toDouble(), e.at( 3 ).toDouble() };
+    for ( const double value : values )
+    {
+        if ( !std::isfinite( value ) )
+            return false;
+    }
+    *xmin = values[0];
+    *ymin = values[1];
+    *xmax = values[2];
+    *ymax = values[3];
+    return true;
+}
+
 QJsonObject spatialToJson( const SpatialContext &s )
 {
     QJsonObject o;
@@ -65,14 +89,7 @@ SpatialContext spatialFromJson( const QJsonObject &o )
     s.crs = o.value( QStringLiteral( "crs" ) ).toString();
     s.aoiAssetId = o.value( QStringLiteral( "aoi_asset_id" ) ).toString();
     const QJsonArray e = o.value( QStringLiteral( "extent" ) ).toArray();
-    if ( e.size() == 4 )
-    {
-        s.xmin = e.at( 0 ).toDouble();
-        s.ymin = e.at( 1 ).toDouble();
-        s.xmax = e.at( 2 ).toDouble();
-        s.ymax = e.at( 3 ).toDouble();
-        s.hasExtent = true;
-    }
+    s.hasExtent = extentFromJson( e, &s.xmin, &s.ymin, &s.xmax, &s.ymax );
     return s;
 }
 
@@ -121,14 +138,7 @@ MapViewContext mapFromJson( const QJsonObject &o )
     m.crs = o.value( QStringLiteral( "crs" ) ).toString();
     m.scale = o.value( QStringLiteral( "scale" ) ).toDouble();
     const QJsonArray e = o.value( QStringLiteral( "extent" ) ).toArray();
-    if ( e.size() == 4 )
-    {
-        m.xmin = e.at( 0 ).toDouble();
-        m.ymin = e.at( 1 ).toDouble();
-        m.xmax = e.at( 2 ).toDouble();
-        m.ymax = e.at( 3 ).toDouble();
-        m.hasExtent = true;
-    }
+    m.hasExtent = extentFromJson( e, &m.xmin, &m.ymin, &m.xmax, &m.ymax );
     return m;
 }
 
