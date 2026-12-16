@@ -191,7 +191,8 @@
     ],
     "modality" : 
     [
-      "optical"
+      "optical",
+      "sar"
     ],
     "operator_group" : "temporal",
     "prerequisites" : 
