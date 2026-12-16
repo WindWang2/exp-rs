@@ -4,9 +4,10 @@
 // Legacy pre-upgrade snapshots are admitted only as a history-only projection
 // via checkpoint_migrate.mjs; they are never loaded as a live SDK session tree.
 import { isAbsolute } from "node:path";
+import { PI_VERSION } from "./version.mjs";
 
 export const CHECKPOINT_SCHEMA = "sicnu.pi-checkpoint/1";
-export const CHECKPOINT_PI_VERSION = "1.8.0";
+export const CHECKPOINT_PI_VERSION = PI_VERSION;
 export const MAX_CHECKPOINT_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 16384;
 const MAX_JSON_DEPTH = 64;
