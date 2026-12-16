@@ -150,3 +150,65 @@ TEST_CASE( "Graph assembly reports missing and empty command sources",
         writeSource( root / path, "// This source is readable.\n" );
     CHECK( countSourceNotes( buildLiveGraph( root.string() ) ) == 0 );
 }
+
+TEST_CASE( "Graph assembly keeps scanner evidence line numbers out of snapshot origins",
+           "[contracts][scanner]" )
+{
+    const std::filesystem::path root = sicnu_test::processScratchDir( "contract-scanners", "origins" );
+    writeSource( root / "src/app/workbench/command_defs.cpp", R"src(
+// one padding line so the evidence row is not accidentally empty
+base( "project.new" )
+)src" );
+    writeSource( root / "src/app/main_window_workbench.cpp", "// workbench\n" );
+    writeSource( root / "src/agent/harness/scientific_preflight.cpp", "// preflight\n" );
+
+    const auto assembled = buildLiveGraph( root.string() );
+    const auto it = std::find_if( assembled.graph.nodes().begin(), assembled.graph.nodes().end(),
+                                  []( const ContractNode &node ) {
+                                      return node.kind == "command" && node.id == "project.new";
+                                  } );
+    REQUIRE( it != assembled.graph.nodes().end() );
+    CHECK( it->origin == "command_defs.cpp" );
+}
+
+TEST_CASE( "Census resolves documented family base classes", "[contracts][scanner]" )
+{
+    const std::filesystem::path root = sicnu_test::processScratchDir( "contract-scanners", "family-base" );
+    writeSource( root / "src/operators/register.cpp", R"src(
+REGISTER_RS_OPERATOR( OpenCvGaussianBlurOperator, "opencv:gaussian_blur" )
+)src" );
+    writeSource( root / "src/operators/opencv/opencv_operator_base.h", R"src(
+#pragma once
+namespace sicnu::operators::opencv {
+/**
+ * Base class for OpenCV operators that process raster bands independently.
+ *
+ * The base class handles:
+ *   - Reading input and opening the raster.
+ *
+ * When the filter is tiled, srcDst is a haloed tile window: the kernel's
+ * own border extrapolation applies only at that window's edge.
+ */
+class OpenCvOperatorBase : public RSOperator {
+public:
+    Json::Value run(const Json::Value& params, RSOperatorContext& context) override;
+};
+}
+)src" );
+    writeSource( root / "src/operators/opencv/opencv_filter_operators.h", R"src(
+#pragma once
+namespace sicnu::operators::opencv {
+class OpenCvGaussianBlurOperator : public OpenCvOperatorBase {
+public:
+    std::string name() const override { return "opencv:gaussian_blur"; }
+};
+}
+)src" );
+
+    const auto facts = scanDeterminismOverrides( root.string() );
+    const auto it = facts.find( "opencv:gaussian_blur" );
+    REQUIRE( it != facts.end() );
+    INFO( "note: " << it->second.note );
+    CHECK( it->second.classFound );
+    CHECK( it->second.note.find( "OpenCvOperatorBase' not in scan" ) == std::string::npos );
+}
