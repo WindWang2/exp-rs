@@ -1622,6 +1622,15 @@ void ExperimentStudioDock::openRecordedRunDialog()
           tr( "Open an experiment store before browsing recorded studies." ) );
         return;
     }
+    if ( liveBusy() )
+    {
+        // Same discipline as the bundle-import paths: the store mutex is held
+        // by the in-flight worker's transactions, so a GUI-thread listRuns
+        // here would freeze the dock until the worker yields.
+        m_designerLog->setPlainText(
+          tr( "A study run is in progress — wait or cancel it before browsing recorded runs." ) );
+        return;
+    }
     // Bounded paged list: never slurp an unbounded run catalog into a modal.
     QStringList runIds;
     qint64 offset = 0;
