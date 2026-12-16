@@ -71,7 +71,7 @@ discovery is the documented pattern: `search_tools` → `get_tool_schema` /
 |---|---|
 | Agent loop, planning, memory, reasoning | Pi |
 | Subagent orchestration | Pi (`pi/roles/` cards; single-writer rule) |
-| Spatial data understanding | `spatial:*` + `data:understand` grounding |
+| Spatial data understanding | `spatial:*` + `spatial:understand` grounding |
 | Scientific safety | `harness:preflight` rule packs (deterministic) |
 | Plan authoring | Pi (fills the versioned plan schema / recipes) |
 | Plan compilation + execution | `WorkflowRunCoordinator` → `TaskCenter` |
