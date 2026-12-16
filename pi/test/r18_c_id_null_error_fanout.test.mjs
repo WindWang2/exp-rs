@@ -5,7 +5,7 @@
  * with that error — and must stay usable afterwards (lazy respawn on the
  * next request) rather than wedging.
  *
- * Run: node --test pi/test/
+ * Run: node --test pi/test/*.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

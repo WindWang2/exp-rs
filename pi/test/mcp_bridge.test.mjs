@@ -3,7 +3,7 @@
  * exactly ONE respawn — never the unbounded fork loop — and explicit
  * stop() must keep hard-rejecting requests.
  *
- * Run: node --test pi/test/
+ * Run: node --test pi/test/*.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

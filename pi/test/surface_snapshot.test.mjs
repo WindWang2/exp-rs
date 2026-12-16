@@ -12,7 +12,7 @@
  * same file the C++ side pins, with the REAL mapping/truncation functions
  * imported from mcp_bridge.ts (no regex shadow — one source of truth).
  *
- * Run: node --test pi/test/
+ * Run: node --test pi/test/*.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

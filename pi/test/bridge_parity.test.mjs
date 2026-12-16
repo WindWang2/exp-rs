@@ -11,7 +11,7 @@
  * implementation. mcp_bridge.ts also has functional coverage in
  * mcp_bridge.test.mjs.
  *
- * Run: node --test pi/test/
+ * Run: node --test pi/test/*.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
