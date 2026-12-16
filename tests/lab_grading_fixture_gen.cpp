@@ -10,9 +10,10 @@
 //
 // Scenes (all 256x256, EPSG:4326, origin 102.5/30.5, pixel 0.001):
 //   temporal  zones 1..4: evergreen NDVI 0.75 | water -0.10 | cropland
-//             0.475 + 0.325*cos(2pi(m-6)/12) | disturbance = cropland
-//             curve for epochs 1..8 then 0.12; 12 monthly bands, float32,
-//             reflectance quantised to 1/255 (8-bit-scaled, per data-spec).
+//             0.15 + 0.65*exp(-0.5*((DOY-200)/75)^2) at the mid-month
+//             acquisition dates | disturbance = cropland curve for epochs
+//             1..8 then 0.12; 12 monthly bands, float32, reflectance
+//             quantised to 1/255 (8-bit-scaled, per data-spec).
 //   sar       change ground truth = one 40x40 block (1600 px of 65536 ~
 //             2.4% prior); masks are Byte {0,1}.
 //   hsi       3 pure vertical stripes (zones 1..3) with the SAM label
@@ -64,10 +65,31 @@ int temporalZone( int x, int y )
     return 3;
 }
 
+// Mid-month day-of-year values for TEMPORAL_DATES in the leap year 2024.
+constexpr int kMidMonthDoy[12] = {
+    15, 46, 75, 106, 136, 167, 197, 228, 259, 289, 320, 350
+};
+
+/// Cropland curve shared with scripts/gen_lab_fixtures.py and the data-spec:
+/// base 0.15, peak 0.80 around DOY 200, Gaussian width 75 days.
+double croplandNdvi( int epoch0Based )
+{
+    const double doy = static_cast<double>( kMidMonthDoy[epoch0Based] );
+    const double scaled = ( doy - 200.0 ) / 75.0;
+    return 0.15 + 0.65 * std::exp( -0.5 * scaled * scaled );
+}
+
+double croplandAnnualMean()
+{
+    double sum = 0.0;
+    for ( int epoch = 0; epoch < kEpochs; ++epoch )
+        sum += croplandNdvi( epoch );
+    return sum / kEpochs;
+}
+
 /// The closed-form class NDVI curves (BEFORE quantisation).
 double classNdvi( int zone, int epoch0Based )
 {
-    const double month = epoch0Based + 1; // 1..12 (Jan..Dec)
     switch ( zone )
     {
         case 1:
@@ -75,11 +97,9 @@ double classNdvi( int zone, int epoch0Based )
         case 3:
             return -0.10;
         case 2:
-            return 0.475 + 0.325 * std::cos( 2.0 * M_PI * ( month - 6.0 ) / 12.0 );
+            return croplandNdvi( epoch0Based );
         case 4:
-            return epoch0Based <= 7
-                     ? 0.475 + 0.325 * std::cos( 2.0 * M_PI * ( month - 6.0 ) / 12.0 )
-                     : 0.12;
+            return epoch0Based <= 7 ? croplandNdvi( epoch0Based ) : 0.12;
     }
     return 0.0;
 }
@@ -216,12 +236,13 @@ std::vector<std::vector<float>> temporalSeries( bool seasonInverted, bool zonesS
                 double ndvi = classNdvi( curveZone, epoch );
                 if ( seasonInverted )
                 {
-                    // The classic "sign error in the seasonal term".
+                    // The classic sign error in the seasonal anomaly: mirror
+                    // the curve around its twelve-month mean. Applying it to
+                    // every epoch is intentional — it also erases the autumn
+                    // disturbance drop, so the wrong answer exercises all four
+                    // crop/disturbance assertions.
                     if ( curveZone == 2 || curveZone == 4 )
-                    {
-                        const double month = epoch + 1;
-                        ndvi = 0.475 - 0.325 * std::cos( 2.0 * M_PI * ( month - 6.0 ) / 12.0 );
-                    }
+                        ndvi = 2.0 * croplandAnnualMean() - croplandNdvi( epoch );
                 }
                 bands[static_cast<size_t>( epoch )][static_cast<size_t>( y ) * kWidth + x] =
                   static_cast<float>( quantise( ndvi ) );

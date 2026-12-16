@@ -74,7 +74,7 @@
       {
         "class": "cropland",
         "label_zh": "农田",
-        "ndvi_shape": "正弦季节曲线，基线 0.15，峰值 0.80，峰值日期 DOY 200",
+        "ndvi_shape": "单峰高斯季节曲线 0.15+0.65*exp(-0.5*((DOY-200)/75)^2)，基线 0.15，峰值约 0.80，峰值日期 DOY 200",
         "nir_prior": 0.42,
         "noise_sd_ndvi": 0.025
       },

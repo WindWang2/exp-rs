@@ -100,8 +100,10 @@ writes the same document to a file.
 
 ## Fixtures and corpora (tests/fixtures/lab/)
 
-`generate_fixtures.py` (python3-osgeo) regenerates the committed GeoTIFFs
-deterministically — closed-form scenes, no RNG, no timestamps.
+`generate_fixtures.py` (python3-osgeo) regenerates the classic committed GeoTIFFs
+deterministically — closed-form scenes, no RNG, no timestamps. The labspec
+temporal/SAR/hyperspectral/cartographic fixtures regenerate through the
+osgeo-free `lab_grading_fixture_gen` C++ target.
 `reference_corpus.json` and `wrong_answer_corpus.json` declare the expected
 scores: references score 100, every deliberately wrong product declares a score
 band strictly below the 60-point pass line plus the assertion ids that must

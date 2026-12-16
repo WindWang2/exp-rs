@@ -3,8 +3,8 @@
   "lab_id": "grading_corpus",
   "pack_version": "1.0.0",
   "license": "generated-in-repo (synthetic teaching data, no third-party rights)",
-  "declared_offline_bytes": 1541867,
-  "notes": "fixtures regenerate via tests/fixtures/lab/generate_fixtures.py (osgeo host)",
+  "declared_offline_bytes": 1546617,
+  "notes": "classic fixtures regenerate via tests/fixtures/lab/generate_fixtures.py; labspec fixtures via lab_grading_fixture_gen",
   "inputs": [
     {
       "path": "tests/fixtures/lab/carto_export_reference.png",
@@ -298,32 +298,32 @@
       "path": "tests/fixtures/lab/temporal_series_reference.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "79f6c4a197337513d9a803dd164006e201946177931ef2bf06068d47d197bb81",
-      "bytes": 20036,
+      "sha256": "3d982764d2a949425597dc3f96f3bf7e48762792dd6d581d2af3d43e2868d8f4",
+      "bytes": 21348,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/temporal_wrong_bandcount.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "cc40765d8599e65fbacee1b6aee0b8a3bc638b451a333214100911798dd06406",
-      "bytes": 18916,
+      "sha256": "9c2ddfa87008890d7327cfedd172209463f9064834e85a0608ab99c8c84d154d",
+      "bytes": 20266,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/temporal_wrong_season_inverted.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "772d86608c3cfbd659d7961891bbf47789c75e74a1ce04e1272535948cf50b71",
-      "bytes": 19428,
+      "sha256": "0ef4737211b5f5c88a8a3971db8915077162e901c7f68343afb2d5306c29bfa8",
+      "bytes": 20868,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/temporal_wrong_zones_swapped.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "53f06b36204e69ccaa3e239d65564263a3a7f3210bc3ff041b8864dd2015134b",
-      "bytes": 19844,
+      "sha256": "629b00f97045ce7d9aca47efd0a5143b7f3fc873a5146dcb2aa53a16dfe5f524",
+      "bytes": 20492,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {

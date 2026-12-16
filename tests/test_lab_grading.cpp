@@ -186,6 +186,57 @@ TEST_CASE( "lab_grading.wrong-answer corpus is discriminated below its declared 
     }
 }
 
+TEST_CASE( "lab_grading.temporal reference follows the data-spec Gaussian cropland curve", "[lab_grading][corpus][temporal]" )
+{
+    GDALAllRegister();
+    GDALDatasetH ds = GDALOpen( fixturePath( "temporal_series_reference.tif" ).c_str(), GA_ReadOnly );
+    REQUIRE( ds );
+    REQUIRE( GDALGetRasterCount( ds ) == 12 );
+
+    // One pixel at x=0/y=100 is cropland (zone 2) and outside the embedded
+    // disturbance block. The values are the mid-month Gaussian curve from
+    // data/labs/data-specs/lab8_temporal_analysis.json after 1/255 quantization.
+    const double expected[12] = {
+      0.1803921568627451, 0.22745098039215686, 0.3137254901960784,
+      0.4470588235294118, 0.6, 0.7411764705882353,
+      0.8, 0.7568627450980392, 0.6274509803921569,
+      0.47058823529411764, 0.32941176470588235, 0.23921568627450981
+    };
+    for ( int bandIndex = 1; bandIndex <= 12; ++bandIndex )
+    {
+        float value = 0.0f;
+        GDALRasterBandH band = GDALGetRasterBand( ds, bandIndex );
+        REQUIRE( band );
+        REQUIRE( GDALRasterIO( band, GF_Read, 0, 100, 1, 1, &value, 1, 1, GDT_Float32, 0, 0 ) == CE_None );
+        INFO( "band " << bandIndex << " cropland NDVI " << value );
+        CHECK( value == Catch::Approx( expected[bandIndex - 1] ).margin( 1e-6 ) );
+    }
+    GDALClose( ds );
+}
+
+TEST_CASE( "lab_grading.temporal reference scores 100 across the full winter window", "[lab_grading][corpus][temporal]" )
+{
+    const auto result = grade( "temporal_analysis", fixturePath( "temporal_series_reference.tif" ) );
+    REQUIRE( result.graded );
+    INFO( "score=" << result.score << " verdict=" << result.verdict.toStdString() );
+    CHECK( result.verdict == "pass" );
+    CHECK( result.score == 100.0 );
+    CHECK( result.deductions.empty() );
+}
+
+TEST_CASE( "lab_grading.temporal seasonal inversion remains a discriminating wrong answer", "[lab_grading][corpus][temporal]" )
+{
+    const auto result = grade( "temporal_analysis", fixturePath( "temporal_wrong_season_inverted.tif" ) );
+    REQUIRE( result.graded );
+    INFO( "score=" << result.score << " verdict=" << result.verdict.toStdString() );
+    CHECK( result.verdict == "fail" );
+    CHECK( result.score == 45.0 );
+    CHECK( hasDeduction( result, "crops.summer" ) );
+    CHECK( hasDeduction( result, "crops.winter" ) );
+    CHECK( hasDeduction( result, "disturb.summer" ) );
+    CHECK( hasDeduction( result, "disturb.drop" ) );
+}
+
 TEST_CASE( "lab_grading.grading is deterministic: identical digest and body", "[lab_grading][determinism]" )
 {
     const auto artifact = fixturePath( "planck_temperature_reference.tif" );
