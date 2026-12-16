@@ -79,14 +79,15 @@ sicnu::data::Result<void> validateGoal( const SuitabilityGoal &goal )
 {
     if ( !goal.profileKey.isEmpty() )
     {
-        // A profileKey must name a built-in profile; "phenology" is an
-        // extra profile that only exists under the TemporalPrediction
-        // family. Anything else is refused instead of pretending the
-        // default profile matches the requested one.
+        // A profileKey must name a built-in profile for THIS task family.
+        // Applying another family's scientific prior (for example the 50-sample
+        // segmentation floor to a classification goal) silently weakens the
+        // assessment the operator asked for.
+        const std::optional<SuitabilityProfile> keyedProfile = builtinProfile( goal.profileKey );
         const bool selectable =
-            isBuiltinProfile( goal.profileKey )
-            && ( goal.profileKey != QLatin1String( "phenology" )
-                 || goal.taskFamily == sicnu::dataset::BenchmarkTaskFamily::TemporalPrediction );
+            keyedProfile.has_value()
+            && keyedProfile->taskFamily ==
+                   sicnu::dataset::benchmarkTaskFamilyToString( goal.taskFamily );
         if ( !selectable )
         {
             return sicnu::data::Result<void>::failure( sicnu::data::Diagnostic{
