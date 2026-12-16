@@ -609,11 +609,11 @@ VerificationCheckResult evalArtifactGrid( const VerificationCheckSpec &check,
                            "observed finiteFraction for '" + safeText( path ) + "' is not finite",
                            gridEvidence() );
 
-    if ( check.params.isMember( "width" ) && grid->width != check.params["width"].asInt() )
+    if ( check.params.isMember( "width" ) && grid->width != check.params["width"].asInt64() )
         return fail( "width " + std::to_string( grid->width ) );
-    if ( check.params.isMember( "height" ) && grid->height != check.params["height"].asInt() )
+    if ( check.params.isMember( "height" ) && grid->height != check.params["height"].asInt64() )
         return fail( "height " + std::to_string( grid->height ) );
-    if ( check.params.isMember( "bandCount" ) && grid->bandCount != check.params["bandCount"].asInt() )
+    if ( check.params.isMember( "bandCount" ) && grid->bandCount != check.params["bandCount"].asInt64() )
         return fail( "bandCount " + std::to_string( grid->bandCount ) );
     if ( check.params.isMember( "crs" ) && grid->crs != check.params["crs"].asString() )
         return fail( "crs '" + safeText( grid->crs ) + "'" );
@@ -1181,7 +1181,7 @@ VerificationCheckResult evalCrossOutput( const VerificationCheckSpec &check, con
     }
     if ( check.params.isMember( "bandCount" ) )
     {
-        const int expected = check.params["bandCount"].asInt();
+        const std::int64_t expected = check.params["bandCount"].asInt64();
         for ( std::size_t index = 0; index < grids.size(); ++index )
             if ( grids[index].bandCount != expected )
                 failInconsistent( "output " + std::to_string( index ) + " has bandCount " +
