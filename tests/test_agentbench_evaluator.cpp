@@ -419,6 +419,17 @@ TEST_CASE( "scope violations and empty traces classify before everything", "[age
 	const CaseEvaluation emptyEvaluation = evaluateCase( agentCase, empty );
 	CHECK( emptyEvaluation.failureClass == "not_started" );
 	CHECK( metric( emptyEvaluation, "plan_efficiency" ).value.isNull() );
+
+	// A no-evidence case must not make an empty trace vacuously PASS: a
+	// benchmark run that never started is a failed evaluation, classified
+	// separately as not_started.
+	AgentCase bareCase = agentCase;
+	bareCase.evidence.clear();
+	bareCase.invariants.clear();
+	bareCase.faults.clear();
+	const CaseEvaluation vacuousEmpty = evaluateCase( bareCase, empty );
+	CHECK( vacuousEmpty.verdict == BenchVerdict::Fail );
+	CHECK( vacuousEmpty.failureClass == "not_started" );
 }
 
 TEST_CASE( "evaluation json is versioned and digest-stable", "[agentbench][evaluator]" )
