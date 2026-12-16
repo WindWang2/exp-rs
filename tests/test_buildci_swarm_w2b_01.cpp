@@ -137,6 +137,27 @@ TEST_CASE( "terrain and temporal recipes declare what they produce", "[buildci][
   CHECK( stepById( temporal, QStringLiteral( "extract" ) ).value( QStringLiteral( "verification" ) ).toString() == QStringLiteral( "report" ) );
 }
 
+TEST_CASE( "phenology recipe consumes its derived temporal series", "[buildci][w2b_01][recipes]" )
+{
+  const QJsonObject phenology = loadJson( QStringLiteral( "data/agent/recipes/phenology.json" ) );
+  REQUIRE_FALSE( phenology.isEmpty() );
+
+  const QJsonObject smoothParams = stepById( phenology, QStringLiteral( "smooth" ) ).value( QStringLiteral( "params" ) ).toObject();
+  CHECK( smoothParams.value( QStringLiteral( "input" ) ).toString() == QStringLiteral( "$outputs.index_series" ) );
+  CHECK_FALSE( smoothParams.contains( QStringLiteral( "collection" ) ) );
+  CHECK_FALSE( smoothParams.contains( QStringLiteral( "band_role" ) ) );
+
+  const QJsonObject phenologyParams = stepById( phenology, QStringLiteral( "phenology" ) ).value( QStringLiteral( "params" ) ).toObject();
+  CHECK( phenologyParams.value( QStringLiteral( "input" ) ).toString() == QStringLiteral( "$outputs.smoothed" ) );
+  CHECK_FALSE( phenologyParams.contains( QStringLiteral( "collection" ) ) );
+  CHECK_FALSE( phenologyParams.contains( QStringLiteral( "band_role" ) ) );
+
+  const QJsonObject summaryParams = stepById( phenology, QStringLiteral( "summary" ) ).value( QStringLiteral( "params" ) ).toObject();
+  CHECK( summaryParams.value( QStringLiteral( "input" ) ).toString() == QStringLiteral( "$outputs.smoothed" ) );
+  CHECK_FALSE( summaryParams.contains( QStringLiteral( "collection" ) ) );
+  CHECK_FALSE( summaryParams.contains( QStringLiteral( "band_role" ) ) );
+}
+
 TEST_CASE( "lab11 preflights samples and the fused solution delivers its recipe output", "[buildci][w2b_01][science]" )
 {
   QFile labFile( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "data/agent/scientific_recipes/lab.lab11_obia_classification.json" ) ) );
