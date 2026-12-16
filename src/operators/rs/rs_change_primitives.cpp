@@ -13,6 +13,7 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/gdal_grid_compat.h"
 #include "rs_change_streaming.h"
+#include "rs_input_revision.h"
 
 #include <QString>
 
@@ -145,6 +146,9 @@ Json::Value runPrimitive( ChangeMetric metric, const std::string &label,
     canonParams["afterBand"] = afterBand;
     canonParams["method"] = label;
     canonParams["kernelVersion"] = 1;
+    bool reusableInputIdentity = true;
+    fingerprintInputRevisionForRunIdentity( "before", beforePath, canonParams, reusableInputIdentity );
+    fingerprintInputRevisionForRunIdentity( "after", afterPath, canonParams, reusableInputIdentity );
     opts.canonicalParams = canonParams;
 
     // R10-A/PR-5: mode switches refuse non-enum shapes typed (bools
@@ -159,6 +163,16 @@ Json::Value runPrimitive( ChangeMetric metric, const std::string &label,
     if ( params.isMember( "scratchRoot" ) && params["scratchRoot"].isString() )
     {
         opts.scratchRoot = params["scratchRoot"].asString();
+    }
+
+    if ( !reusableInputIdentity && opts.executionMode == sicnu::operators::ChunkedRunOptions::Mode::Resumable )
+    {
+        const bool explicitResume = params.isMember( "resumeStateBase" ) || params.isMember( "chunkedMode" );
+        if ( explicitResume )
+            throw RSOperatorError( ErrorCode::InvalidInputData,
+                                   "Resuming a change metric requires verifiable input revisions" );
+        context.logInfo( "Input revision unavailable; streaming change metric without checkpoint reuse" );
+        opts.executionMode = sicnu::operators::ChunkedRunOptions::Mode::Pipeline;
     }
 
     return runChangeStreaming( beforeDs, afterDs, width, height, metric, opts, context );
