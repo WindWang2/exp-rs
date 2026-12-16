@@ -220,7 +220,9 @@ struct Prefix
     const QByteArray sdkBytes = QJsonDocument( sdk ).toJson( QJsonDocument::Compact );
     write( QDir( prefix ).filePath( QStringLiteral( "share/sicnu-geo-rs/pi-runtime.json" ) ), sdkBytes );
     QJsonArray files, sources;
-    for ( const QString &name : { QStringLiteral( "main.mjs" ), QStringLiteral( "protocol.mjs" ), QStringLiteral( "controlled-session.mjs" ), QStringLiteral( "checkpoint.mjs" ) } )
+    // Five wrapper modules since the pinned-version centralization: the
+    // process verify admission set and this fixture must move together.
+    for ( const QString &name : { QStringLiteral( "main.mjs" ), QStringLiteral( "protocol.mjs" ), QStringLiteral( "controlled-session.mjs" ), QStringLiteral( "checkpoint.mjs" ), QStringLiteral( "version.mjs" ) } )
     {
       const auto data = name == QLatin1String( "main.mjs" ) ? fixture : QByteArray( "// fixture\n" );
       const QString relative = QStringLiteral( "libexec/sicnu-geo-rs/pi-product/" ) + name;

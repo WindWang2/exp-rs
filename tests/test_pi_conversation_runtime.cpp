@@ -181,7 +181,7 @@ QJsonObject legacyCheckpoint()
 {
   return QJsonObject{
     { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) },
-    { QStringLiteral( "piVersion" ), QStringLiteral( "1.7.0" ) },
+    { QStringLiteral( "piVersion" ), QStringLiteral( "1.8.0" ) },
     { QStringLiteral( "status" ), QStringLiteral( "completed" ) } };
 }
 } // namespace

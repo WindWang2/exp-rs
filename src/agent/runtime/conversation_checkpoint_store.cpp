@@ -183,7 +183,7 @@ QString validateCheckpoint( const Binding &binding, const QByteArray &bytes,
     if ( !checkpoint.value( key ).isString() || !identity( checkpoint.value( key ).toString() ) )
       return QStringLiteral( "checkpoint_invalid" );
   // Runtime-dependent facts (SDK receipt hash, tool catalog revision, system
-  // prompt hash) legitimately change across an SDK upgrade: a genuine 1.7.0
+  // prompt hash) legitimately change across an SDK upgrade: a genuine 1.8.0
   // record stores that release's values and can never match the pinned 1.10.0
   // admission table therefore binds history-only records to the stable
   // identities (project + conversation) and keeps the strict five-way binding

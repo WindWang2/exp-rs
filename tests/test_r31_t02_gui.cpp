@@ -260,18 +260,22 @@ struct StagedPiFixturePrefix
 
     QJsonArray productFiles;
     QJsonArray sources;
+    // version.mjs ships with the wrapper since the pinned-version
+    // centralization: checkpoint.mjs imports it and the process verify
+    // admission set expects five product files.
     for ( const QString &name : { QStringLiteral( "checkpoint.mjs" ),
                                   QStringLiteral( "controlled-session.mjs" ),
                                   QStringLiteral( "main.mjs" ),
-                                  QStringLiteral( "protocol.mjs" ) } )
+                                  QStringLiteral( "protocol.mjs" ),
+                                  QStringLiteral( "version.mjs" ) } )
     {
       QByteArray data;
       if ( name == QLatin1String( "main.mjs" ) )
         data = mainMjs;
-      else if ( name == QLatin1String( "protocol.mjs" ) || name == QLatin1String( "checkpoint.mjs" ) )
-        data = readFileBytes( QDir( sourceDir ).filePath( QStringLiteral( "pi/product-runtime/" ) + name ) );
-      else
+      else if ( name == QLatin1String( "controlled-session.mjs" ) )
         data = QByteArray( "// Controlled session stubbed in Linux host-Node harness without Pi SDK.\n" );
+      else
+        data = readFileBytes( QDir( sourceDir ).filePath( QStringLiteral( "pi/product-runtime/" ) + name ) );
       const QString relPath = QStringLiteral( "libexec/sicnu-geo-rs/pi-product/" ) + name;
       writeFileBytes( QDir( prefix ).filePath( relPath ), data );
       productFiles.append( QJsonObject{

@@ -90,3 +90,15 @@ Phase 1 发现 #2403 在 master 上留下产品启动断裂（PRODUCT_FILES 缺 
 ## D-021 · CMake REGEX MATCH 组引用转录错误（configure 自检发现）
 
 初版把 `${_sicnu_pi_fixture_version_match}`（REGEX MATCH 的全匹配文本）当作版本值写入编译定义；build.ninja 检查发现值为 `PI_VERSION = \"1.10.0\"` 全文。修正为 `${CMAKE_MATCH_1}` 并加注释。build.ninja 的生成物检查（而非仅 `-P` 自验脚本）入 EVIDENCE。
+
+## D-022 · legacy 档 fixture 的全仓补扫
+
+Phase 1 只扫 `1\.8\.0` 字面量，漏掉了钉 LEGACY 版本的夹具。Phase 4 的 ctest 失败暴露后补扫 `1\.7\.0`：`test_pi_conversation_runtime.cpp:184`（legacyCheckpoint，history-only 用例在 1.7.0 变 unsupported 后必红）、`test_agent_catalog_locale.cpp:80`、`test_r31_t02_core.cpp:175` 与 store :186 注释。三处夹具 + 注释 → 1.8.0（现 legacy 档）。
+
+## D-023 · pi_process.cpp verify 的产品文件集（第五处 #2403 同族耦合，写范围延伸）
+
+`pi_process.cpp:281-283` 的 verify 把产品 wrapper 文件集钉死为 4（names QSet + `sources.size() != 4 || productFiles.size() != 4`）→ 五文件 receipt（真实 prepare 产物 + 修复后的夹具）一律 `runtime_product_invalid`。这是 #2403 漏改链的第五处（前四处见 D-015）。修复：names 集加 `version.mjs`、4→5，注释写明与 prepare_pi_product.py/main.mjs 三方联动。连带发现两处测试夹具同样钉 4 文件（`test_pi_process.cpp` Prefix、`test_r31_t02_gui.cpp` staging）→ 同步为五文件。诊断期间对 protocol.mjs/测试夹具的全部临时插桩已逐一还原（最终 diff 零残留）。
+
+## D-024 · gate 5 的 python_gui 事实
+
+`python_gui::` 两用例需 `SICNU_TEST_PYTHON_ENV_ROOT`（受管 Python 环境）——Linux 宿主无 wheelhouse 不可离线准备（1.8.0 track 台账同款先例）→ 诚实 skip；验收用例本身由 gate 4 的驱动实跑（4 连绿 + driver exit 0）。goval 上 python_gui 记为"skip-by-design + 驱动路径绿"。

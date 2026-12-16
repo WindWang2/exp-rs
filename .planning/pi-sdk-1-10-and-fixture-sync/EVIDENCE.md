@@ -129,3 +129,34 @@ prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间
 ## OUT_OF_SCOPE（续）
 
 - O3（P2，已随 D-017 修复关闭）：master 的 r29 期望表与 knowledge guard 滞后——本应属 05 二期/knowledge 各自 track 的收尾，在 pi/ 套件 gate 7（0 失败）约束下于本 track 一并修复。
+
+## Phase 4（WP-D，2026-12-17）
+
+| 命令 | 结果 |
+| --- | --- |
+| 构建 | configure exit 0（linux-dev preset，45s 生成）；`cmake --build --target tests/{surface_mcp_host,test_pi_process,test_pi_conversation_runtime,test_python_agent_gui_delivery}` 首轮 gui_delivery 因 stale build.ninja（D-021 全匹配文本）编译失败 → REGEN 后 `SICNU_PI_SDK_VERSION=\"1.10.0\"` 入 build.ninja、重编 exit 0；store 级四目标 exit 0；资源监控 build-logs/build-monitor.log（60s 间隔，load 峰 16.8/24 阈值内，RSS 峰 1.9GB/62GB，另两 epic 共享宿主） |
+| gate 4 驱动 | `python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1` → **exit 0**；report `sdk.pi_version=1.10.0`、status=passed；raw evidence `pi_version=1.10.0`、oracle 全 true、metrics backend=pi/cost unpriced |
+| gate 4 直接跑（驱动外复核） | 干净二进制 3 连绿（141 断言/次，exit 0） |
+| gate 5 Node | 干净（还原插桩后）复跑 `node --test --test-concurrency=1 pi/product-runtime/test/*.test.mjs`（stage node 24.22.3 + SICNU_TEST_PI_NODE_MODULES + PRODUCT_PREFIX）→ **68/68，0 fail 0 skip**（在线 stage；离线 stage 此前亦 68/68） |
+| gate 5 ctest | `ctest -R 'pi_process::\|pi_conversation::\|conversation_store::' -j1`（SICNU_TEST_PI_NODE 指向 stage node）→ **100% passed out of 35**；`ctest -R 'r31_t02_gui::'` → **100% passed out of 2** |
+| gate 5 python_gui | 2 用例 SKIP（需 SICNU_TEST_PYTHON_ENV_ROOT；Linux 宿主不可离线准备，D-024）——验收路径由 gate 4 驱动绿覆盖 |
+| gate 7 r42 | `node --test pi/test/r42_c_pending_namespace.test.mjs pi/test/r42_c_e2e_pi_1_10.test.mjs` → **6/6 pass，0 skip，exit 0**（resolved 3.2s + rejected 6.8s，真实 CLI × 真实 surface_mcp_host × 隔离 agent dir） |
+| 插桩还原核查 | `git diff pi/product-runtime/protocol.mjs` → 0 行；`git diff tests/test_python_agent_gui_delivery.cpp` → 0 行（诊断期临时插桩全部还原，见 D-023） |
+
+### Phase 4 诊断链（记录给 reviewer）
+
+门 4 首跑 42 失败 → 逐层定位：① 驱动直跑 127 = `libsicnu_agent.so` 半写入竞态（与 store 构建并发）；② 修复后 42 = `runtime_product_invalid`（**D-023：pi_process verify 4 文件集**，经 PiProcess::failed 信号探针锁定）；③ 修复后 `MODEL_FAILED`（42）→ PiProcess::eventReceived 探针抓 `error code=MODEL_FAILED` → protocol.mjs `#fail` 堆栈探针锁定 `:204` prompt-rejection 分支 → 全函数 try/catch 后 **3 连绿**；插桩逐一还原后干净构建再 3 连绿 + 驱动绿。失败②③均在共享宿主高载窗口出现，③ 未能在低载复现（3+3 连绿）；最终验收状态以干净构建的 6 连绿 + 驱动 exit 0 为准。
+
+### Phase 4 commit 前的 git status --porcelain（完整）
+
+```text
+ M .planning/pi-sdk-1-10-and-fixture-sync/DECISIONS.md
+ M .planning/pi-sdk-1-10-and-fixture-sync/EVIDENCE.md
+ M src/agent/runtime/conversation_checkpoint_store.cpp
+ M src/agent/runtime/pi_process.cpp
+ M tests/test_agent_catalog_locale.cpp
+ M tests/test_pi_conversation_runtime.cpp
+ M tests/test_pi_process.cpp
+ M tests/test_r31_t02_core.cpp
+ M tests/test_r31_t02_gui.cpp
+```

@@ -278,9 +278,13 @@ Verification verify( const QString &prefix, const std::shared_ptr<std::atomic_bo
     }
     const auto productFiles = product.value( QStringLiteral( "files" ) ).toArray();
     const auto sources = product.value( QStringLiteral( "sources" ) ).toArray();
-    const QSet<QString> names{ QStringLiteral( "main.mjs" ), QStringLiteral( "protocol.mjs" ), QStringLiteral( "controlled-session.mjs" ), QStringLiteral( "checkpoint.mjs" ) };
+    // The wrapper ships five modules since the pinned-version centralization
+    // (version.mjs is imported by controlled-session/checkpoint); the receipt
+    // inventory and this admission set must move together with
+    // prepare_pi_product.py's PRODUCT_FILES and main.mjs's loadInstallation.
+    const QSet<QString> names{ QStringLiteral( "main.mjs" ), QStringLiteral( "protocol.mjs" ), QStringLiteral( "controlled-session.mjs" ), QStringLiteral( "checkpoint.mjs" ), QStringLiteral( "version.mjs" ) };
     QSet<QString> recorded;
-    if ( sources.size() != 4 || productFiles.size() != 4 ) throw std::runtime_error( "runtime_product_invalid" );
+    if ( sources.size() != 5 || productFiles.size() != 5 ) throw std::runtime_error( "runtime_product_invalid" );
     for ( const auto &source : sources )
     {
       const auto entry = source.toObject();
