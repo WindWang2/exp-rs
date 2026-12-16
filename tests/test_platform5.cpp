@@ -1076,6 +1076,18 @@ TEST_CASE( "Eval: empty temporal facts and degree-based windows degrade honestly
   const auto emptyFacts = runScientificPreflight( "phenology", { emptyFactsInput } );
   CHECK( hasIssueCode( emptyFacts, "no usable scene_count" ) );
 
+  // Dates without scene_count are partial evidence: they can verify ordering
+  // but cannot verify the phenology minimum-scene demand. That partiality
+  // must surface as an honest warning instead of silently passing the count
+  // dimension.
+  PreflightInput partialFactsInput = emptyFactsInput;
+  partialFactsInput.temporalFacts = Json::Value( Json::objectValue );
+  partialFactsInput.temporalFacts["dates"].append( "2025-01-01" );
+  partialFactsInput.temporalFacts["dates"].append( "2025-02-01" );
+  const auto partialFacts = runScientificPreflight( "phenology", { partialFactsInput } );
+  CHECK( hasIssueCode( partialFacts, "scene_count missing" ) );
+
+  // RED on master: a degree-based pixel size (EPSG:4326) was compared
   // RED on master: a degree-based pixel size (EPSG:4326) was compared
   // against a meter window, calling every geographic scene "finer than the
   // model's recommended minimum".
