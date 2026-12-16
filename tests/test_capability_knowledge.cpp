@@ -822,6 +822,27 @@ TEST_CASE( "D8 composition: NDVI / bi-temporal change / supervised classificatio
         REQUIRE( steps == std::vector<std::string>{ "rs:spectral_index" } );
     }
 
+    {
+        Json::Value facts( Json::objectValue );
+        facts[ "radiometric_state" ] = "dn";
+        const Json::Value composed = composeChain( "rs:spectral_index", facts );
+        std::vector<std::string> steps;
+        for ( const Json::Value &step : composed[ "steps" ] )
+          steps.push_back( step[ "id" ].asString() );
+        REQUIRE( steps == std::vector<std::string>{ "rs:atmospheric_correction",
+                                                    "rs:spectral_index" } );
+    }
+    {
+        Json::Value facts( Json::objectValue );
+        facts[ "radiometric_state" ] = "toa";
+        const Json::Value composed = composeChain( "rs:spectral_index", facts );
+        std::vector<std::string> steps;
+        for ( const Json::Value &step : composed[ "steps" ] )
+          steps.push_back( step[ "id" ].asString() );
+        REQUIRE( steps == std::vector<std::string>{ "rs:atmospheric_correction",
+                                                    "rs:spectral_index" } );
+    }
+
     // Bi-temporal change: the shared-grid contract inserts rs:align unless
     // the facts declare the epochs aligned.
     {
