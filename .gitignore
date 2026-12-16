@@ -936,3 +936,7 @@ r6_dev.cmd
 !.planning/outputs-management-phase2-202612/
 .planning/outputs-management-phase2-202612/*
 !.planning/outputs-management-phase2-202612/*.md
+# Testenv + CI queue governance track (GOAL 06) planning artifacts (markdown only).
+!.planning/testenv-and-ci-queue-governance-202612/
+.planning/testenv-and-ci-queue-governance-202612/*
+!.planning/testenv-and-ci-queue-governance-202612/*.md
