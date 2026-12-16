@@ -36,10 +36,26 @@
         338.0,
         30.0,
         70.0,
-        231.0
+        200.0
       ],
       "content": {
         "title": "图例"
+      }
+    },
+    {
+      "role": "label.status",
+      "accepts": "labels",
+      "rect_mm": [
+        338.0,
+        236.0,
+        70.0,
+        24.0
+      ],
+      "content": {
+        "text": "状态: 已核验\nVersion: 1.0",
+        "font": {
+          "size_pt": 7
+        }
       }
     },
     {
