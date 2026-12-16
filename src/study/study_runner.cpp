@@ -247,10 +247,15 @@ Result<StudyRunSummary> StudyRunner::run( const ParameterStudySpec &spec,
             // The runner OWNS the per-point path, so it also owns creating the
             // per-point directory the operator/commit writes into.
             if ( !QDir().mkpath( QFileInfo( outputPath ).absolutePath() ) )
-                return Result<StudyRunSummary>::failure( runnerError(
-                    QStringLiteral( "study.output_dir_invalid" ),
-                    QStringLiteral( "cannot create output directory for point %1" )
-                        .arg( point.pointId ) ) );
+            {
+                // A per-point filesystem failure after earlier submissions is
+                // not a clean preflight refusal: the in-flight runs already
+                // exist in the store and must be cancelled/drained by the
+                // common abort path instead of being left Running forever.
+                aborted = true;
+                abortCode = QStringLiteral( "study.output_dir_invalid" );
+                break;
+            }
             QJsonObject pointParameters = point.parameters;
             pointParameters.insert( QStringLiteral( "output" ), outputPath );
             const QString correlationId = QStringLiteral( "%1/%2#%3" )
