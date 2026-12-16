@@ -8,6 +8,8 @@
 
 #include <json/json.h>
 
+#include <utility>
+
 namespace sicnu::agent::harness
 {
 
@@ -89,4 +91,34 @@ TEST_CASE( "detection recipe outputs default to GeoPackage vector paths", "[agen
   INFO( output );
   CHECK( output.size() > 5 );
   CHECK( output.compare( output.size() - 5, 5, ".gpkg" ) == 0 );
+}
+
+TEST_CASE( "supervised alias presets apply to gated fallback templates", "[agent][recipes][presets]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/features.tif";
+  bindings["slots"]["training"] = "/tmp/training.gpkg";
+
+  for ( const auto &[ alias, method ] : {
+         std::pair<const char *, const char *>( "harness.classify_supervised_mlp", "mlp" ),
+         std::pair<const char *, const char *>( "harness.classify_supervised_random-forest", "rf" ),
+         std::pair<const char *, const char *>( "harness.classify_supervised_svm", "svm" ),
+       } )
+  {
+    HarnessError error;
+    const Json::Value plan = catalog.instantiateRecipe( alias, bindings, error );
+    INFO( alias );
+    INFO( error.summary );
+    REQUIRE_FALSE( plan.empty() );
+    const Json::Value steps = plan["steps"];
+    REQUIRE( steps.isArray() );
+    REQUIRE( steps.size() >= 1 );
+    INFO( steps[0]["params"].toStyledString() );
+    CHECK( steps[0]["params"]["method"].asString() == method );
+  }
 }
