@@ -514,7 +514,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-seg-cpu-light"
    },
    "payload": {
     "task_criteria": {
@@ -527,7 +528,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-detect-generic-cpu"
    },
    "payload": {
     "task_criteria": {
@@ -540,7 +542,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-seg-gpu-heavy"
    },
    "payload": {
     "task_criteria": {
@@ -555,7 +558,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-seg-rgb-shorthand"
    },
    "payload": {
     "task_criteria": {
@@ -569,7 +573,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-detect-building-hr"
    },
    "payload": {
     "task_criteria": {
@@ -583,7 +588,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-class-general-cpu"
    },
    "payload": {
     "task_criteria": {
@@ -597,7 +603,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-seg-s2-rednir"
    },
    "payload": {
     "task_criteria": {
@@ -612,7 +619,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-detect-landsat-cpu"
    },
    "payload": {
     "task_criteria": {
@@ -627,7 +635,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-seg-general-cpu"
    },
    "payload": {
     "task_criteria": {
@@ -641,7 +650,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-class-general-cpu"
    },
    "payload": {
     "task_criteria": {
@@ -655,7 +665,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-seg-cpu-light"
    },
    "payload": {
     "task_criteria": {
@@ -670,7 +681,8 @@
    "category": "model_selection",
    "utterance": "Select a model for the given task contract",
    "expect": {
-    "kind": "model_select"
+    "kind": "model_select",
+    "expected_model_id": "bench-building-extractor"
    },
    "payload": {
     "task_criteria": {

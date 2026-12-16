@@ -20,8 +20,11 @@
 #include "agent/spatial_tools/spatial_tool.h"
 #include "agent/tool_catalog/agent_tool.h"
 #include "agent/tool_catalog/agent_tool_catalog.h"
+#include "operators/framework/model_catalog.h"
 
 #include <qgsapplication.h>
+
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <filesystem>
@@ -98,6 +101,119 @@ void resolveWorkflowInputPaths( Json::Value &workflow )
     if ( std::filesystem::exists( resolved, ec ) )
       step["params"]["input"] = resolved.string();
   }
+}
+
+
+void writeTextFile( const std::filesystem::path &path, const std::string &text )
+{
+  std::ofstream out( path, std::ios::binary );
+  out << text;
+}
+
+bool registerBenchmarkModel( const std::filesystem::path &dir,
+                             const std::string &name,
+                             const std::string &task,
+                             const std::vector<std::string> &bandRoles,
+                             const std::vector<std::string> &sensors,
+                             double minResolution,
+                             double maxResolution,
+                             bool gpu,
+                             int vramMb,
+                             bool cpuFallback,
+                             double accuracy,
+                             std::string *error )
+{
+  Json::Value bands( Json::arrayValue );
+  for ( const auto &role : bandRoles )
+    bands.append( role );
+  Json::Value sensorArray( Json::arrayValue );
+  for ( const auto &sensor : sensors )
+    sensorArray.append( sensor );
+  Json::Value resolution( Json::arrayValue );
+  resolution.append( minResolution );
+  resolution.append( maxResolution );
+
+  Json::Value manifest( Json::objectValue );
+  manifest["name"] = name;
+  manifest["license"] = "benchmark-fixture";
+  manifest["task"] = task;
+  manifest["framework"] = "onnx";
+  manifest["accuracy"] = accuracy;
+  manifest["description"] = "Deterministic spatial-scientist benchmark fixture";
+  manifest["artifact"]["path"] = ( dir / ( name + ".onnx" ) ).string();
+  manifest["input"]["dtype"] = "float32";
+  manifest["input"]["layout"] = "NCHW";
+  manifest["input"]["band_roles"] = bands;
+  manifest["domain"]["sensors"] = sensorArray;
+  manifest["domain"]["resolution_range"] = resolution;
+  manifest["gpu"] = gpu;
+  manifest["runtime"]["gpu"] = gpu;
+  manifest["runtime"]["cpu_fallback"] = cpuFallback;
+  manifest["runtime"]["estimated_vram_mb"] = vramMb;
+  manifest["runtime"]["estimated_ram_mb"] = 512;
+  manifest["tiling"]["supported"] = true;
+  manifest["output"]["classes"].append( "target" );
+  if ( task == "detection" || task == "building extraction" )
+  {
+    manifest["input"]["width"] = 640;
+    manifest["input"]["height"] = 640;
+    manifest["preprocess"]["resize"] = "to_input";
+    manifest["output"]["type"] = "vector";
+    manifest["output"]["detection"]["layout"] = "xywh_objectness";
+    manifest["output"]["detection"]["classes"].append( "target" );
+  }
+  else
+  {
+    manifest["output"]["type"] = "raster";
+  }
+
+  writeTextFile( dir / ( name + ".onnx" ), "fixture weights for " + name );
+  Json::StreamWriterBuilder writer;
+  writer["indentation"] = "";
+  return sicnu::operators::ModelCatalog::instance().registerManifestJson(
+    Json::writeString( writer, manifest ), ( dir / ( name + ".json" ) ).string(), error );
+}
+
+// Controlled registry for the model-selection rows: production model manifests
+// intentionally ship without weights, so their entries are incompatible and
+// cannot provide a stable exact-selection oracle.
+bool installBenchmarkModelRegistry( const std::filesystem::path &dir, std::string *error )
+{
+  struct Fixture
+  {
+    std::string name;
+    std::string task;
+    std::vector<std::string> roles;
+    std::vector<std::string> sensors;
+    double minResolution;
+    double maxResolution;
+    bool gpu;
+    int vramMb;
+    bool cpuFallback;
+    double accuracy;
+  };
+  const std::vector<Fixture> fixtures = {
+    { "bench-seg-general-cpu", "segmentation", { "red", "green", "blue", "nir" }, {}, 0.0, 0.0, false, 0, true, 0.84 },
+    { "bench-seg-s2-rednir", "segmentation", { "red", "nir" }, { "Sentinel-2" }, 3.0, 10.0, false, 0, true, 0.92 },
+    { "bench-seg-rgb-shorthand", "segmentation", { "rgb" }, {}, 0.3, 1.0, false, 0, true, 0.90 },
+    { "bench-seg-cpu-light", "segmentation", { "red", "green", "nir" }, {}, 0.0, 0.0, false, 0, true, 0.93 },
+    { "bench-seg-gpu-heavy", "segmentation", { "red", "green", "blue" }, {}, 0.3, 1.0, true, 2048, false, 0.96 },
+    { "bench-detect-generic-cpu", "detection", { "red", "green", "blue" }, {}, 0.0, 0.0, false, 0, true, 0.91 },
+    { "bench-detect-building-hr", "detection", { "red", "green", "blue" }, {}, 0.3, 1.0, false, 0, true, 0.90 },
+    { "bench-detect-landsat-cpu", "detection", { "red", "green", "blue", "nir" }, { "Landsat-8" }, 15.0, 30.0, false, 0, true, 0.84 },
+    { "bench-class-general-cpu", "classification", { "red", "green", "blue", "nir" }, {}, 10.0, 30.0, false, 0, true, 0.92 },
+    { "bench-class-crop-s2", "classification", { "red", "nir" }, { "Sentinel-2" }, 10.0, 10.0, false, 0, true, 0.86 },
+    { "bench-class-gpu-only", "classification", { "red", "green", "blue", "nir" }, {}, 10.0, 30.0, true, 2048, false, 0.97 },
+    { "bench-building-extractor", "building extraction", { "red", "green", "blue" }, {}, 0.3, 1.0, true, 1024, false, 0.94 },
+  };
+  for ( const auto &fixture : fixtures )
+  {
+    if ( !registerBenchmarkModel( dir, fixture.name, fixture.task, fixture.roles, fixture.sensors,
+                                  fixture.minResolution, fixture.maxResolution, fixture.gpu,
+                                  fixture.vramMb, fixture.cpuFallback, fixture.accuracy, error ) )
+      return false;
+  }
+  return true;
 }
 
 bool isSpatialTool( const std::string &name )
@@ -203,6 +319,10 @@ GraderResult runTask( const Json::Value &task, Json::Value &evidence )
     if ( requestedTask != "building extraction" && top["task"].asString() != requestedTask )
       return { false, "select_model top candidate task mismatch: " + top["task"].asString() };
     evidence["top_model"] = top["candidate"];
+    if ( expect.isMember( "expected_model_id" )
+         && top["candidate"].asString() != expect["expected_model_id"].asString() )
+      return { false, "expected top model '" + expect["expected_model_id"].asString() +
+                        "', got '" + top["candidate"].asString() + "'" };
     return { true, "" };
   }
 
@@ -350,6 +470,20 @@ TEST_CASE( "Spatial Scientist Benchmark suite", "[benchmark][spatial_scientist]"
   auto &catalog = sicnu::agent::tool_catalog::AgentToolCatalog::instance();
   catalog.initializeDefaults();
   SpatialToolRegistry::instance().registerBuiltinTools();
+
+  // Isolate ranking from whichever production weights a developer machine
+  // happens to have downloaded; the controlled fixture above is the oracle.
+  QTemporaryDir fixtureDir;
+  REQUIRE( fixtureDir.isValid() );
+  const std::filesystem::path fixtureRoot = fixtureDir.path().toStdString();
+  const std::filesystem::path emptyScanDir = fixtureRoot / "empty-models";
+  std::filesystem::create_directory( emptyScanDir );
+  auto &modelCatalog = sicnu::operators::ModelCatalog::instance();
+  modelCatalog.setDirectory( emptyScanDir.string() );
+  modelCatalog.reload();
+  std::string registryError;
+  INFO( "benchmark model registry error: " << registryError );
+  REQUIRE( installBenchmarkModelRegistry( fixtureRoot, &registryError ) );
 
   const Json::Value doc = loadTasks();
   REQUIRE( doc.isObject() );
