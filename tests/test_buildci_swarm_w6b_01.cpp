@@ -12,6 +12,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QDir>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
 #include <QString>
@@ -487,6 +489,46 @@ TEST_CASE( "w6b01 A3 SAR template relayouts inherited chart and descriptions mat
   CHECK( slotByRole( vegetation, QStringLiteral( "colorbar.profile" ) ).isEmpty() );
 }
 
+TEST_CASE( "w6b01 all templates use governed semantic roles and flat slot content", "[w6b01][templates][roles]" )
+{
+  const QDir dir( repoPath( "data/cartography/templates" ) );
+  const QFileInfoList files = dir.entryInfoList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( !files.isEmpty() );
+  int templateCount = 0;
+  for ( const QFileInfo &file : files )
+  {
+    const QString relative = QStringLiteral( "data/cartography/templates/" ) + file.fileName();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject tmpl = objectAt( readJson( relativeUtf8.constData() ) );
+    REQUIRE( !tmpl.isEmpty() );
+    ++templateCount;
+    for ( const QJsonValue &value : arrayValue( tmpl, QStringLiteral( "slots" ) ) )
+    {
+      const QJsonObject slot = value.toObject();
+      const QString role = slot.value( QStringLiteral( "role" ) ).toString();
+      INFO( file.fileName().toStdString() + " role " + role.toStdString() );
+      CHECK( !role.startsWith( QStringLiteral( "north." ) ) );
+      CHECK( role != QStringLiteral( "provenance.block" ) );
+      CHECK( role != QStringLiteral( "note.uncertainty" ) );
+      const QJsonObject content = slot.value( QStringLiteral( "content" ) ).toObject();
+      CHECK( !content.contains( QStringLiteral( "content" ) ) );
+    }
+  }
+  CHECK( templateCount >= 50 );
+
+  const QJsonObject scientificA3 = objectAt( readJson( "data/cartography/templates/report-scientific-a3l.json" ) );
+  CHECK( !slotByRole( scientificA3, QStringLiteral( "north_arrow.primary" ) ).isEmpty() );
+  const QJsonObject portrait = objectAt( readJson( "data/cartography/templates/report-multipage-a4p.json" ) );
+  CHECK( !slotByRole( portrait, QStringLiteral( "source.provenance" ) ).isEmpty() );
+  for ( const char *path : { "data/cartography/templates/sar-change-a4l.json",
+                             "data/cartography/templates/change-before-after-a4l.json",
+                             "data/cartography/templates/change-before-after-a4p.json" } )
+  {
+    const QJsonObject tmpl = objectAt( readJson( path ) );
+    CHECK( !slotByRole( tmpl, QStringLiteral( "source.uncertainty" ) ).isEmpty() );
+  }
+}
+
 TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01][index]" )
 {
   const QJsonObject index = objectAt( readJson( "data/cartography/index.json" ) );
@@ -508,6 +550,12 @@ TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01
   const QJsonObject multipage = objectById( templates, QStringLiteral( "report-multipage-a4l" ) );
   CHECK( stringList( arrayValue( multipage, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.uncertainty" ) ) );
   CHECK( stringList( arrayValue( multipage, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.provenance" ) ) );
+  const QJsonObject scientificA3 = objectById( templates, QStringLiteral( "report-scientific-a3l" ) );
+  CHECK( stringList( arrayValue( scientificA3, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "north_arrow.primary" ) ) );
+  const QJsonObject portrait = objectById( templates, QStringLiteral( "report-multipage-a4p" ) );
+  CHECK( stringList( arrayValue( portrait, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.provenance" ) ) );
+  const QJsonObject sarChange = objectById( templates, QStringLiteral( "sar-change-a4l" ) );
+  CHECK( stringList( arrayValue( sarChange, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.uncertainty" ) ) );
   const QJsonObject sar = objectById( templates, QStringLiteral( "sar-backscatter-a3l" ) );
   CHECK( sar.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and histogram" ) ) );
   const QStringList sarRoles = stringList( arrayValue( sar, QStringLiteral( "slot_roles" ) ) );

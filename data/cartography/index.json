@@ -2881,7 +2881,7 @@
 				"chart.change",
 				"scalebar.primary",
 				"north_arrow.primary",
-				"note.uncertainty"
+				"source.uncertainty"
 			],
 			"style" : 
 			{
@@ -2922,7 +2922,7 @@
 				"chart.change",
 				"scalebar.primary",
 				"north_arrow.primary",
-				"note.uncertainty"
+				"source.uncertainty"
 			],
 			"style" : 
 			{
@@ -3998,7 +3998,7 @@
 				"chart.distribution",
 				"table.summary",
 				"notes.methodology",
-				"provenance.block"
+				"source.provenance"
 			],
 			"style" : 
 			{
@@ -4109,7 +4109,7 @@
 				"legend.primary",
 				"colorbar.primary",
 				"scalebar.primary",
-				"north.primary",
+				"north_arrow.primary",
 				"caption.figure"
 			],
 			"style" : 
@@ -4303,7 +4303,7 @@
 				"chart.change",
 				"scalebar.primary",
 				"north_arrow.primary",
-				"note.uncertainty"
+				"source.uncertainty"
 			],
 			"style" : 
 			{

@@ -37,9 +37,7 @@
     170
    ],
    "content": {
-    "content": {
-     "title": "Legend"
-    }
+    "title": "Legend"
    }
   },
   {
@@ -63,7 +61,7 @@
    ]
   },
   {
-   "role": "north.primary",
+   "role": "north_arrow.primary",
    "accepts": "north_arrows",
    "rect_mm": [
     86,
