@@ -382,6 +382,155 @@ TEST_CASE( "a provider-known operator without a scientific contract is rejected"
            != std::string::npos );
 }
 
+TEST_CASE( "proposal budgets are recomputed from steps rather than trusting self-reported cost [SP-06-F01]",
+           "[scientific_planner][proposal]" )
+{
+    const ScientificGoal goal = changeGoal();
+    FakeProvider provider;
+    PlannerCapability heavyCap = capability( "rs:mndwi", "high", "", "index" );
+    heavyCap.estimatedRamMb = 1024;
+    provider.add( "analysis", heavyCap );
+
+    // Under-reported RAM in plan.cost cannot bypass maxEstimatedRamMb.
+    {
+        PlanningContext ctx = context();
+        ctx.resourceBudget.maxEstimatedRamMb = 512;
+        Json::Value doc = proposalDoc();
+        doc["steps"][0]["cost_class"] = "high";
+        doc["steps"][0]["estimated_ram_mb"] = 1024;
+        doc["cost"]["total_estimated_ram_mb"] = 64; // hostile self-report
+        doc["cost"]["aggregate_cost_class"] = "low";
+        const auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
+        checkRejectedWithCode( outcome, "planner:proposal_over_budget" );
+    }
+
+    // Omitted step estimated_ram_mb still enforces provider RAM facts.
+    {
+        PlanningContext ctx = context();
+        ctx.resourceBudget.maxEstimatedRamMb = 512;
+        Json::Value doc = proposalDoc();
+        doc["steps"][0]["cost_class"] = "high";
+        doc["cost"]["total_estimated_ram_mb"] = 0;
+        doc["cost"]["aggregate_cost_class"] = "low";
+        const auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
+        checkRejectedWithCode( outcome, "planner:proposal_over_budget" );
+    }
+
+    // Under-reported aggregate_cost_class cannot bypass maxCostClass.
+    {
+        PlanningContext ctx = context();
+        ctx.resourceBudget.maxCostClass = "medium";
+        Json::Value doc = proposalDoc();
+        doc["steps"][0]["cost_class"] = "high";
+        doc["cost"]["aggregate_cost_class"] = "low"; // hostile self-report
+        const auto outcome = validateProposal( doc, goal, ctx, PlannerProviders{ &provider } );
+        checkRejectedWithCode( outcome, "planner:proposal_over_budget" );
+    }
+}
+
+TEST_CASE( "numeric_domain preconditions and contract input domains are enforced [SP-06-F02]",
+           "[scientific_planner][proposal]" )
+{
+    const ScientificGoal goal = changeGoal();
+    FakeProvider provider;
+    provider.add( "analysis", capability( "rs:mndwi", "low", "", "index" ) );
+    provider.add( "analysis", capability( "rs:continuum_removal", "low", "reflectance", "reflectance" ) );
+    provider.add( "calibration", capability( "rs:atmospheric_correction", "medium", "dn", "reflectance" ) );
+
+    // Unbridged numeric_domain precondition on a DN asset rejects.
+    {
+        PlanningContext dnCtx = context();
+        dnCtx.assets[0].numericDomain = "dn";
+        Json::Value doc = proposalDoc();
+        Json::Value pre( Json::objectValue );
+        pre["kind"] = "numeric_domain";
+        pre["asset_ref"] = "asset-a";
+        pre["domain"] = "reflectance";
+        Json::Value pres( Json::arrayValue );
+        pres.append( pre );
+        doc["steps"][0]["preconditions"] = pres;
+        const auto outcome = validateProposal( doc, goal, dnCtx, PlannerProviders{ &provider } );
+        checkRejectedWithCode( outcome, "planner:proposal_unmet_precondition" );
+    }
+
+    // Omitting the precondition cannot bypass an operator contract's inputDomain.
+    {
+        PlanningContext dnCtx = context();
+        dnCtx.assets[0].numericDomain = "dn";
+        Json::Value doc = proposalDoc();
+        doc["steps"][0]["operator_id"] = "rs:continuum_removal";
+        const auto outcome = validateProposal( doc, goal, dnCtx, PlannerProviders{ &provider } );
+        checkRejectedWithCode( outcome, "planner:proposal_unmet_precondition" );
+    }
+
+    // Unknown asset domain fails closed for a specific numeric_domain precondition.
+    {
+        PlanningContext unknownCtx = context();
+        unknownCtx.assets[0].numericDomain = "unknown";
+        Json::Value doc = proposalDoc();
+        Json::Value pre( Json::objectValue );
+        pre["kind"] = "numeric_domain";
+        pre["asset_ref"] = "asset-a";
+        pre["domain"] = "reflectance";
+        Json::Value pres( Json::arrayValue );
+        pres.append( pre );
+        doc["steps"][0]["preconditions"] = pres;
+        const auto outcome = validateProposal( doc, goal, unknownCtx, PlannerProviders{ &provider } );
+        checkRejectedWithCode( outcome, "planner:proposal_unmet_precondition" );
+    }
+
+    // A lawful calibration bridge transitions asset-a from dn -> reflectance so
+    // the downstream numeric_domain precondition passes.
+    {
+        PlanningContext dnCtx = context();
+        dnCtx.assets[0].numericDomain = "dn";
+        Json::Value doc = proposalDoc();
+
+        Json::Value calib( Json::objectValue );
+        calib["step_id"] = "step-calibrate-01";
+        calib["role"] = "preprocess";
+        calib["operator_id"] = "rs:atmospheric_correction";
+        calib["family"] = "calibration";
+        calib["cost_class"] = "medium";
+        Json::Value calibInputs( Json::arrayValue );
+        Json::Value calibIn( Json::objectValue );
+        calibIn["asset_ref"] = "asset-a";
+        calibIn["as"] = "input";
+        calibInputs.append( calibIn );
+        calib["inputs"] = calibInputs;
+        Json::Value calibTransitions( Json::arrayValue );
+        Json::Value tr( Json::objectValue );
+        tr["asset_ref"] = "asset-a";
+        tr["from_domain"] = "dn";
+        tr["to_domain"] = "reflectance";
+        calibTransitions.append( tr );
+        calib["expected_transitions"] = calibTransitions;
+
+        Json::Value analyze = doc["steps"][0];
+        analyze["operator_id"] = "rs:continuum_removal";
+        analyze["inputs"] = Json::Value( Json::arrayValue );
+        Json::Value fromCalib( Json::objectValue );
+        fromCalib["from_step_id"] = "step-calibrate-01";
+        fromCalib["as"] = "input";
+        analyze["inputs"].append( fromCalib );
+        Json::Value pre( Json::objectValue );
+        pre["kind"] = "numeric_domain";
+        pre["asset_ref"] = "asset-a";
+        pre["domain"] = "reflectance";
+        analyze["preconditions"] = Json::Value( Json::arrayValue );
+        analyze["preconditions"].append( pre );
+
+        doc["steps"] = Json::Value( Json::arrayValue );
+        doc["steps"].append( calib );
+        doc["steps"].append( analyze );
+        doc["cost"]["aggregate_cost_class"] = "medium";
+
+        const auto outcome = validateProposal( doc, goal, dnCtx, PlannerProviders{ &provider } );
+        INFO( "rejection: " << outcome.rejection.code );
+        REQUIRE( outcome.accepted );
+    }
+}
+
 TEST_CASE( "rejection codes are the closed sorted vocabulary", "[scientific_planner][proposal]" )
 {
     // every emitted code in this suite was a kProposalRejectionCodes member
