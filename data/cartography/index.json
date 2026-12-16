@@ -2162,34 +2162,6 @@
 			"version" : 1
 		},
 		{
-			"analysis_recipe" : "harness.terrain_elevation_zones",
-			"id" : "solution.terrain.elevation-zones",
-			"inputs" : 
-			[
-				{
-					"kind" : "raster",
-					"name" : "primary",
-					"required" : true
-				}
-			],
-			"map_template" : "slope-aspect-a4l",
-			"modalities" : 
-			[
-				"terrain"
-			],
-			"quality_grade" : "reviewed",
-			"sensors" : 
-			[
-				"dem"
-			],
-			"tasks" : 
-			[
-				"terrain"
-			],
-			"title" : "Slope/elevation zoning",
-			"version" : 1
-		},
-		{
 			"analysis_recipe" : "harness.terrain_hillshade",
 			"id" : "solution.terrain.hillshade-visualization",
 			"inputs" : 
@@ -2243,6 +2215,34 @@
 				"terrain"
 			],
 			"title" : "Slope & aspect terrain products",
+			"version" : 1
+		},
+		{
+			"analysis_recipe" : "harness.terrain_slope_classes",
+			"id" : "solution.terrain.slope-classes",
+			"inputs" : 
+			[
+				{
+					"kind" : "raster",
+					"name" : "primary",
+					"required" : true
+				}
+			],
+			"map_template" : "slope-aspect-a4l",
+			"modalities" : 
+			[
+				"terrain"
+			],
+			"quality_grade" : "reviewed",
+			"sensors" : 
+			[
+				"dem"
+			],
+			"tasks" : 
+			[
+				"terrain"
+			],
+			"title" : "Slope class map",
 			"version" : 1
 		},
 		{

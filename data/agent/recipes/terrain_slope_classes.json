@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0",
   "kind": "harness_recipe",
-  "recipe_id": "harness.terrain_elevation_zones",
-  "title": "Elevation zone classification",
+  "recipe_id": "harness.terrain_slope_classes",
+  "title": "Slope class thresholding",
   "intent": "terrain",
   "family": "terrain",
   "modality": "terrain",
   "sensors": [
     "dem"
   ],
-  "description": "Slope product + DEM -> threshold-based elevation zoning via band math and thresholds.",
+  "description": "Projected DEM -> slope in degrees -> thresholded binary slope-class raster for planning overlays.",
   "slots": [
     {
       "name": "primary",
@@ -68,9 +68,12 @@
     "enabled": true
   },
   "map_output": {
-    "from_step": "slope",
+    "from_step": "zones",
     "renderer_hint": "categorized"
   },
+  "aliases": [
+    "harness.terrain_elevation_zones"
+  ],
   "capabilities": [
     "rs:terrain_analysis",
     "rs:threshold_raster"

@@ -1,10 +1,10 @@
 {
  "schema_version": "1.0",
  "kind": "solution_template",
- "id": "solution.terrain.elevation-zones",
+ "id": "solution.terrain.slope-classes",
  "version": 1,
- "title": "Slope/elevation zoning",
- "description": "Slope product thresholded into terrain classes for planning overlays.",
+ "title": "Slope class map",
+ "description": "DEM-derived slope thresholded into binary slope classes for planning overlays.",
  "tasks": [
   "terrain"
  ],
@@ -22,7 +22,7 @@
    "description": "Projected DEM."
   }
  ],
- "analysis_recipe": "harness.terrain_elevation_zones",
+ "analysis_recipe": "harness.terrain_slope_classes",
  "map_template": "slope-aspect-a4l",
  "style_spec": {
   "primary": "style.slope-classes"
@@ -44,10 +44,13 @@
    "from_output": "slope_classes"
   }
  ],
+ "aliases": [
+  "solution.terrain.elevation-zones"
+ ],
  "quality_grade": "reviewed",
  "keywords": [
   "terrain",
-  "zones",
+  "classes",
   "slope"
  ],
  "family": "terrain"
