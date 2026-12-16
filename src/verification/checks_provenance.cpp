@@ -90,6 +90,19 @@ CheckResult runProvenanceCompletenessCheck( const VerificationCheck &check,
 {
     CheckResult result = beginResult( check, inputs );
 
+    if ( check.subject.id.empty() )
+    {
+        result.status = CheckStatus::Indeterminate;
+        result.failureCode = failure_codes::kSpecInvalid;
+        result.message =
+            "provenance completeness was requested without naming the artifact to cite; "
+            "an empty subject cannot be looked up honestly, so this is a specification "
+            "defect rather than missing provenance evidence.";
+        result.evidence.details["subject_id"] = check.subject.id;
+        result.evidence.details["spec_problem"] = "subject.id is empty";
+        return result;
+    }
+
     std::vector<std::string> required;
     if ( !readStringArray( check.params, "required_dimensions", required ) )
     {

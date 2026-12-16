@@ -509,6 +509,25 @@ TEST_CASE( "verifier14: a required dimension the provider never mentioned is Unk
     REQUIRE( toStringVector( result.evidence.details["missing_dimensions"] ).empty() );
 }
 
+TEST_CASE( "verifier14: provenance with no subject is spec-invalid before provider lookup",
+           "[verifier14][provenance]" )
+{
+    FakeProvenance provider;
+    provider.dimensions = { { "algorithm", true, "sar_calibrate@v3" } };
+    VerificationInputs inputs;
+    inputs.sourceId = kSourceId;
+    inputs.provenance = &provider;
+
+    VerificationCheck check = baseCheck( "provenance.empty_subject", "provenance_completeness", "" );
+    check.params["required_dimensions"] = stringArray( { "algorithm" } );
+    const CheckResult result =
+        sicnu::verification::runProvenanceCompletenessCheck( check, inputs );
+
+    REQUIRE( result.status == CheckStatus::Indeterminate );
+    REQUIRE( result.failureCode == fc::kSpecInvalid );
+    REQUIRE( provider.askedSubjects.empty() );
+}
+
 TEST_CASE( "verifier14: provenance with no declared requirement cannot be called complete",
            "[verifier14][provenance]" )
 {
