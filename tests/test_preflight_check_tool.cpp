@@ -514,4 +514,19 @@ TEST_CASE( "preflight:check rejects malformed arguments with typed failures",
     inputs.append( input );
     noOperator.insert( QStringLiteral( "inputs" ), inputs );
     REQUIRE_THROWS_AS( runCheck( noOperator ), std::runtime_error );
+
+    std::string deep;
+    constexpr int depth = 1200;
+    deep.append( depth, '[' );
+    deep += '0';
+    deep.append( depth, ']' );
+    QVariantMap deepArgs;
+    deepArgs.insert( QStringLiteral( "operator" ), QStringLiteral( "rs:checkdemo" ) );
+    QVariantList deepInputs;
+    QVariantMap deepInput;
+    deepInput.insert( QStringLiteral( "ref" ), QStringLiteral( "scene-a" ) );
+    deepInput.insert( QStringLiteral( "passport_json" ), QString::fromStdString( deep ) );
+    deepInputs.append( deepInput );
+    deepArgs.insert( QStringLiteral( "inputs" ), deepInputs );
+    REQUIRE_THROWS_AS( runCheck( deepArgs ), std::runtime_error );
 }

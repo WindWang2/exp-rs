@@ -1678,10 +1678,22 @@ Json::Value variantArgsToJson( const QVariantMap &arguments )
     const QJsonDocument doc = QJsonDocument::fromVariant( arguments );
     Json::Value root;
     Json::CharReaderBuilder rb;
+    rb["collectComments"] = false;
+    rb["stackLimit"] = 64;
     std::string errs;
     const std::string raw = QString::fromUtf8( doc.toJson( QJsonDocument::Compact ) ).toStdString();
     std::unique_ptr<Json::CharReader> reader( rb.newCharReader() );
-    if ( !reader->parse( raw.data(), raw.data() + raw.size(), &root, &errs ) )
+    bool parsed = false;
+    try
+    {
+        parsed = reader->parse( raw.data(), raw.data() + raw.size(), &root, &errs );
+    }
+    catch ( const std::exception & )
+    {
+        // jsoncpp reports excessive depth by throwing; QVariant-controlled
+        // tool arguments must stay a typed invalid-arguments failure.
+    }
+    if ( !parsed )
         throw std::runtime_error( "invalid tool arguments JSON" );
     return root;
 }
@@ -1707,9 +1719,21 @@ Json::Value parseInlineJson( const Json::Value &value )
     const std::string raw = value.asString();
     Json::Value parsed;
     Json::CharReaderBuilder rb;
+    rb["collectComments"] = false;
+    rb["stackLimit"] = 64;
     std::unique_ptr<Json::CharReader> reader( rb.newCharReader() );
     std::string errs;
-    if ( !reader->parse( raw.data(), raw.data() + raw.size(), &parsed, &errs ) )
+    bool ok = false;
+    try
+    {
+        ok = reader->parse( raw.data(), raw.data() + raw.size(), &parsed, &errs );
+    }
+    catch ( const std::exception & )
+    {
+        // Excessive inline depth is invalid inline JSON, never an uncaught
+        // jsoncpp exception escaping the preflight adapter.
+    }
+    if ( !ok )
         return Json::Value();
     return parsed;
 }
