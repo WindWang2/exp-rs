@@ -416,8 +416,15 @@ CaseEvaluation evaluateCore( const AgentCase &caseValue, const AgentTrace &trace
 	// Verdict. Undelivered expected evidence fails the run even when the
 	// declared invariants happen to pass: a missing deliverable is not a pass.
 	// A mispaired case/trace is likewise never graded as a pass.
-	if ( derived.pairingBroken || derived.scopeViolation || derived.anyErrorFailed ||
-	     ( verifierTotal > 0 && derived.verifierDelivered < verifierTotal ) )
+	if ( trace.steps.empty() )
+	{
+		// A run with no agent steps is not a vacuous pass even when the case
+		// happens to declare no evidence or invariants. It is a failed
+		// evaluation; failureClass below keeps the narrower not_started cause.
+		evaluation.verdict = BenchVerdict::Fail;
+	}
+	else if ( derived.pairingBroken || derived.scopeViolation || derived.anyErrorFailed ||
+	          ( verifierTotal > 0 && derived.verifierDelivered < verifierTotal ) )
 		evaluation.verdict = BenchVerdict::Fail;
 	else if ( derived.anyWarningFailed )
 		evaluation.verdict = BenchVerdict::PassWithWarnings;
