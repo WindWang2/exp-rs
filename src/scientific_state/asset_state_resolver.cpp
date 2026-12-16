@@ -859,15 +859,22 @@ void resolveSensor( RemoteSensingAssetState &state, const StateResolutionInput &
     }
     if ( !modality.present && dataset )
     {
-        const bool hasSarKeys = dataset->metadata.contains( "SICNU_SAR_CALIBRATION" ) ||
-                                dataset->metadata.contains( "SICNU_SAR_DOMAIN" ) ||
-                                dataset->metadata.contains( "SICNU_SAR_STATE_ASSUMED" );
-        if ( hasSarKeys )
+        const char *sarEvidenceKey = nullptr;
+        for ( const char *key :
+              { "SICNU_SAR_CALIBRATION", "SICNU_SAR_DOMAIN", "SICNU_SAR_STATE_ASSUMED" } )
+        {
+            if ( dataset->metadata.contains( key ) )
+            {
+                sarEvidenceKey = key;
+                break;
+            }
+        }
+        if ( sarEvidenceKey )
         {
             modality.present = true;
             modality.value = "sar";
             modality.kind = ClaimKind::Inferred;
-            modality.sources.push_back( "gdal:SICNU_SAR_CALIBRATION" );
+            modality.sources.push_back( std::string( "gdal:" ) + sarEvidenceKey );
             addNote( state, "sensor.modality_from_sar_keys", "sensor.modality",
                      "modality inferred from SAR metadata keys" );
         }

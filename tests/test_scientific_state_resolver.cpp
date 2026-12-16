@@ -405,6 +405,24 @@ TEST_CASE( "modality is inferred from sar keys when undeclared", "[scientific_st
     REQUIRE( claim.kind == ClaimKind::Inferred );
 }
 
+TEST_CASE( "sar modality inference names the actual metadata evidence", "[scientific_state][slice_b]" )
+{
+    for ( const char *key : { "SICNU_SAR_DOMAIN", "SICNU_SAR_STATE_ASSUMED" } )
+    {
+        DatasetFacts dataset;
+        dataset.sourcePath = "/data/sar_no_modality.tif";
+        dataset.metadata.add( key, key == std::string( "SICNU_SAR_DOMAIN" ) ? "linear_power"
+                                                                           : "sigma0_legacy_undeclared",
+                              std::string( "gdal:" ) + key );
+
+        const RemoteSensingAssetState state = resolveDataset( dataset ).state;
+        const ClaimRecord claim = claimFor( state, "sensor.modality" );
+        CAPTURE( key );
+        REQUIRE( claim.kind == ClaimKind::Inferred );
+        REQUIRE( claim.sources == std::vector<std::string>{ std::string( "gdal:" ) + key } );
+    }
+}
+
 TEST_CASE( "declarative sources agreeing merge their source lists", "[scientific_state][slice_b]" )
 {
     DatasetFacts dataset = makeSentinel2Dataset();
