@@ -341,7 +341,7 @@ int cmdDump( const QString &root, const std::string &operatorId )
     Json::Value existing;
     readJsonFile(
       capabilityDir( root ) + QString::fromStdString(
-                                sicnu::processing::AlgorithmMetaStore::idToFileName( desc.id ) ),
+                                "/" + sicnu::processing::AlgorithmMetaStore::idToFileName( desc.id ) ),
       existing );
     Json::Value authored = existing[ "capability" ];
     std::cout << renderJson( deriveCapabilityBlock( desc, authored ) ) << "\n";

@@ -13,6 +13,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
 
@@ -63,4 +66,45 @@ TEST_CASE( "capability knowledge tool: corrupt sidecar aborts gen-meta instead o
   REQUIRE( source.open( QIODevice::ReadOnly ) );
   const QString text = QString::fromUtf8( source.readAll() );
   CHECK( text.contains( QStringLiteral( "== static_cast<qint64>( content.size() )" ) ) );
+}
+
+
+TEST_CASE( "capability knowledge tool: dump preserves authored sidecar content [capability-dump-sidecar]",
+           "[scripts][w4_57][capability]" )
+{
+  int argc = 1;
+  char appName[] = "test";
+  char *argv[] = { appName, nullptr };
+  QCoreApplication app( argc, argv );
+  QString tool = QCoreApplication::applicationDirPath() + QStringLiteral( "/capability_knowledge_tool" );
+#ifdef _WIN32
+  tool += QStringLiteral( ".exe" );
+#endif
+  REQUIRE( QFileInfo::exists( tool ) );
+
+  QTemporaryDir root;
+  REQUIRE( root.isValid() );
+  const QString capDir = root.filePath( QStringLiteral( "data/processing/algorithm_meta/capability" ) );
+  REQUIRE( QDir().mkpath( capDir ) );
+  const QString sourcePath = QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                               .filePath( QStringLiteral( "data/processing/algorithm_meta/capability/rs-proximity.json" ) );
+  REQUIRE( QFile::copy( sourcePath, capDir + QStringLiteral( "/rs-proximity.json" ) ) );
+
+  QProcess process;
+  process.start( tool, { QStringLiteral( "dump" ), root.path(), QStringLiteral( "rs:proximity" ) } );
+  REQUIRE( process.waitForFinished( 240000 ) );
+  INFO( process.readAllStandardError().toStdString() );
+  REQUIRE( process.exitStatus() == QProcess::NormalExit );
+  REQUIRE( process.exitCode() == 0 );
+
+  const QJsonObject dumped = QJsonDocument::fromJson( process.readAllStandardOutput() ).object();
+  const QJsonArray failureModes = dumped.value( QStringLiteral( "failure_modes" ) ).toArray();
+  bool proximityMaskFailure = false;
+  for ( const QJsonValue &value : failureModes )
+  {
+    const QJsonObject failure = value.toObject();
+    proximityMaskFailure = proximityMaskFailure ||
+                           failure.value( QStringLiteral( "when" ) ).toString().contains( QStringLiteral( "0/1" ) );
+  }
+  CHECK( proximityMaskFailure );
 }
