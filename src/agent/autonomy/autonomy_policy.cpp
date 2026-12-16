@@ -4,6 +4,7 @@
 #include "agent/autonomy/autonomy_decision.h"
 
 #include <algorithm>
+#include <memory>
 #include <set>
 
 namespace sicnu::agent::autonomy {
@@ -194,9 +195,22 @@ AutonomyPolicyParseResult parseAutonomyPolicyJson( const std::string &text )
 {
     Json::Value doc;
     Json::CharReaderBuilder builder;
+    builder["collectComments"] = false;
+    builder["stackLimit"] = 64;
     std::string errors;
     std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    if ( !reader->parse( text.data(), text.data() + text.size(), &doc, &errors ) )
+    bool parsed = false;
+    try
+    {
+        parsed = reader->parse( text.data(), text.data() + text.size(), &doc, &errors );
+    }
+    catch ( const std::exception & )
+    {
+        // jsoncpp reports an exceeded stack limit by throwing. Policy text is
+        // caller-controlled input, so depth overflow is a typed parse failure,
+        // never an exception escaping the parser boundary.
+    }
+    if ( !parsed )
     {
         AutonomyPolicyParseResult result;
         result.errors.emplace_back( "policy.json.parse_failed" );

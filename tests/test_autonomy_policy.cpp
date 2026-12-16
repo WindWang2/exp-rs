@@ -196,6 +196,16 @@ TEST_CASE( "policy text parse reports typed errors without throwing", "[autonomy
     const AutonomyPolicyParseResult broken = parseAutonomyPolicyJson( "{ not json" );
     REQUIRE_FALSE( broken.ok );
     REQUIRE_FALSE( broken.errors.empty() );
+
+    std::string deep;
+    constexpr int depth = 1200;
+    deep.append( depth, '[' );
+    deep += '0';
+    deep.append( depth, ']' );
+    AutonomyPolicyParseResult deepResult;
+    REQUIRE_NOTHROW( deepResult = parseAutonomyPolicyJson( deep ) );
+    CHECK_FALSE( deepResult.ok );
+    CHECK_FALSE( deepResult.errors.empty() );
 }
 
 TEST_CASE( "override reason codes come from the closed vocabulary only",
