@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <set>
 
 namespace sicnu::state
 {
@@ -985,6 +986,7 @@ bool assetStateFromJson( const Json::Value &json, RemoteSensingAssetState &out,
         }
         if ( !withinArrayCap( claims, kMaxPassportClaims, "claims", error ) )
             return false;
+        std::set<std::string> claimPaths;
         for ( const Json::Value &node : claims )
         {
             ClaimRecord claim;
@@ -994,6 +996,12 @@ bool assetStateFromJson( const Json::Value &json, RemoteSensingAssetState &out,
             {
                 error.code = StateErrorCode::InvalidField;
                 error.message = "field 'claims[].path' must be non-empty";
+                return false;
+            }
+            if ( !claimPaths.insert( claim.path ).second )
+            {
+                error.code = StateErrorCode::InvalidField;
+                error.message = "field 'claims[]' contains duplicate path '" + claim.path + "'";
                 return false;
             }
             if ( node.isMember( "kind" ) )
