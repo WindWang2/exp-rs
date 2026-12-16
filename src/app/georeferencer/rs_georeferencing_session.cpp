@@ -14,7 +14,6 @@
 #include <QSettings>
 #include <QThread>
 #include <QWidget>
-#include <atomic>
 #include <cmath>
 
 namespace
@@ -24,6 +23,18 @@ QString workflowPrefix( int mode )
 {
   return mode == 1 ? QStringLiteral( "Georeferencer/ImageToImage/" )
                    : QStringLiteral( "Georeferencer/ImageToMap/" );
+}
+
+std::shared_ptr<RsWarpTask> makeThreadSafeWarpTask( RsWarpTask *raw )
+{
+  return std::shared_ptr<RsWarpTask>( raw, []( RsWarpTask *t ) {
+    if ( !t )
+      return;
+    if ( QThread::currentThread() == t->thread() )
+      delete t;
+    else
+      t->deleteLater();
+  } );
 }
 
 } // namespace
@@ -50,32 +61,12 @@ RsGeoreferencingSession::~RsGeoreferencingSession()
 {
   if ( mPendingWarpTaskId >= 0 )
     cancelWarpTask( mPendingWarpTaskId );
-  if ( mPendingWarpTask )
-  {
-    // #626: cancel is asynchronous - the GDAL warp observes it at the next
-    // progress callback - so the JobEngine worker may still be inside
-    // task->run() here. Hard-deleting while it runs is a use-after-free
-    // (reachable by closing the georeferencer mid-warp). Bounded-wait for
-    // the executor to observe the cancellation; on pathological timeout
-    // prefer a leak over a crash.
-    if ( mWarpExecutorState->active.load() )
-    {
-      // #650: wait on the executor's completion semaphore instead of spinning
-      // the GUI thread with 500x10 ms sleeps. The semaphore is released when
-      // the job's ActiveGuard unwinds; a pathological timeout still prefers a
-      // leak over a crash (#626).
-      if ( !mWarpExecutorState->done.tryAcquire( 1, 5000 ) )
-        QgsLogger::warning( "Georeferencing warp did not stop within 5s of close; "
-                            "deferring its cleanup" );
-    }
-    // #1050: the liveness pair is shared with the worker's ActiveGuard, so a
-    // timeout leak keeps it valid even though this session is being destroyed.
-    if ( !mWarpExecutorState->active.load( std::memory_order_acquire ) )
-    {
-      delete mPendingWarpTask;
-      mPendingWarpTask = nullptr;
-    }
-  }
+  // UI-09-F02 (#2339): RsWarpTask is co-owned via std::shared_ptr across the
+  // session, the JobEngine executor closure, and the cancel hook. Dropping the
+  // session's handle never frees the task while a worker has picked or is
+  // executing the job, eliminating the pick-before-active-store UAF window
+  // without blocking the GUI thread or leaking on timeout.
+  mPendingWarpTask.reset();
 }
 
 void RsGeoreferencingSession::setLastPointsPath( const QString &path, const QString &scope )
@@ -435,9 +426,12 @@ RsGeoreferencingSession::WarpStartResult RsGeoreferencingSession::startWarpTaskD
     return result;
   }
 
-  // RsWarpTask copies the transform.
-  auto *task = new RsWarpTask( snap.sourcePath, snap.outputPath, transform.get(),
-                               snap.resampling, snap.destCrs, snap.pixelSize, snap.backgroundValue );
+  // RsWarpTask copies the transform. Co-own via thread-safe shared_ptr so
+  // destroying the session during the worker pick-before-execute window cannot
+  // free the task underneath JobEngine (UI-09-F02 / #2339).
+  auto task = makeThreadSafeWarpTask(
+    new RsWarpTask( snap.sourcePath, snap.outputPath, transform.get(),
+                    snap.resampling, snap.destCrs, snap.pixelSize, snap.backgroundValue ) );
 
   sicnu::jobs::JobRequest req;
   req.algorithmId = "module:georef:warp";
@@ -452,26 +446,10 @@ RsGeoreferencingSession::WarpStartResult RsGeoreferencingSession::startWarpTaskD
   mPendingSnap = snap;
   mPendingWarpTask = task;
 
-  // #1050: capture the shared liveness state, not the session itself — the
-  // worker can outlive the session (bounded-wait timeout leak, #626).
-  auto jobExec = [task, state = mWarpExecutorState](
+  auto jobExec = [task](
                    const sicnu::jobs::JobRequest &request,
                    sicnu::operators::RSOperatorContext &ctx ) {
-    struct ActiveGuard
-    {
-      std::shared_ptr<WarpExecutorState> state;
-      ~ActiveGuard()
-      {
-        state->active.store( false, std::memory_order_release );
-        state->done.release();
-      }
-    } activeGuard{ state };
-    // Drain stale counts so a retry's completion signal cannot be satisfied
-    // by a previous run's release.
-    while ( state->done.tryAcquire() )
-    {
-    }
-    state->active.store( true, std::memory_order_release );
+    ctx.throwIfCancelled();
     ctx.logInfo( "Georef warp" );
     ctx.reportProgress( 0.0, "Warping" );
     const bool ok = task->run();
@@ -501,8 +479,7 @@ RsGeoreferencingSession::WarpStartResult RsGeoreferencingSession::startWarpTaskD
 
   if ( taskId < 0 )
   {
-    delete task;
-    mPendingWarpTask = nullptr;
+    mPendingWarpTask.reset();
     mPendingSnap = RsGeorefWarpSnapshot();
     mPendingWarpTaskId = -1;
     result.error = WarpStartError::SubmissionFailed;
@@ -540,9 +517,9 @@ void RsGeoreferencingSession::onTaskUpdated( const sicnu::AlgorithmTaskInfo &inf
 
   const long id = mPendingWarpTaskId;
   const QString out = mPendingSnap.outputPath;
-  RsWarpTask *task = mPendingWarpTask;
+  std::shared_ptr<RsWarpTask> task = std::move( mPendingWarpTask );
   mPendingWarpTaskId = -1;
-  mPendingWarpTask = nullptr;
+  mPendingWarpTask.reset();
 
   bool ok = false;
   QString err;
@@ -571,8 +548,7 @@ void RsGeoreferencingSession::onTaskUpdated( const sicnu::AlgorithmTaskInfo &inf
     mWorkflowRuntime.gotoStep( mWorkflowSessionId, "warp" );
   }
 
-  if ( task )
-    task->deleteLater();
+  task.reset();
 
   emit warpFinished( id, ok, err, out );
 }

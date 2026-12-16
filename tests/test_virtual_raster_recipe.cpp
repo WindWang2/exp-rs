@@ -135,6 +135,24 @@ TEST_CASE( "fromJson rejects a band number below 1",
          QStringLiteral( "recipe.invalid" ) );
 }
 
+TEST_CASE( "A null BandRef asset round-trips as JSON null",
+           "[virtual_raster_recipe]" )
+{
+  VirtualRasterRecipe recipe;
+  recipe.inputs = { BandRef{} };
+
+  const QJsonObject json = recipe.toJson();
+  const QJsonArray inputs = json.value( QStringLiteral( "inputs" ) ).toArray();
+  REQUIRE( inputs.size() == 1 );
+  CHECK( inputs.first().toObject().value( QStringLiteral( "assetId" ) ).isNull() );
+
+  const Result<VirtualRasterRecipe> restored = VirtualRasterRecipe::fromJson( json );
+
+  REQUIRE( restored );
+  CHECK( restored.value() == recipe );
+  CHECK( restored.value().inputs.first().asset.isNull() );
+}
+
 TEST_CASE( "fromJson rejects an invalid AssetId string",
            "[virtual_raster_recipe]" )
 {
@@ -149,6 +167,14 @@ TEST_CASE( "fromJson rejects an invalid AssetId string",
 
   REQUIRE_FALSE( result );
   CHECK( result.diagnostics().first().code ==
+         QStringLiteral( "recipe.invalid" ) );
+
+  first.insert( QStringLiteral( "assetId" ), QString() );
+  inputs.replace( 0, first );
+  json.insert( QStringLiteral( "inputs" ), inputs );
+  const Result<VirtualRasterRecipe> emptyResult = VirtualRasterRecipe::fromJson( json );
+  REQUIRE_FALSE( emptyResult );
+  CHECK( emptyResult.diagnostics().first().code ==
          QStringLiteral( "recipe.invalid" ) );
 }
 

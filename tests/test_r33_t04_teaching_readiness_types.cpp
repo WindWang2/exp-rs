@@ -61,6 +61,45 @@ Json::Value availabilityOk()
   })" );
 }
 
+Json::Value oneLabManifest()
+{
+    return parse( R"({
+    "schema": "sicnu.curriculum/1",
+    "id": "course_continue",
+    "title_zh": "继续学习",
+    "modules": [
+      { "id": "m01", "index": 1, "title_zh": "基础", "summary_zh": "s",
+        "learning_outcomes": [], "prerequisite_modules": [],
+        "estimated_effort_minutes": 30, "optional": false,
+        "labs": [
+          { "lab_id": "lab01", "role": "core", "estimated_effort_minutes": 20,
+            "required_data_packs": [] }
+        ] }
+    ]
+  })" );
+}
+
+Json::Value oneLabAvailability()
+{
+    return parse( R"({
+    "schema": "sicnu.curriculum.availability/1",
+    "modules": [
+      { "module_id": "m01", "labs": [
+        { "lab_id": "lab01", "resolvable": "labspec", "operators": [], "data_packs": [] }
+      ] }
+    ]
+  })" );
+}
+
+Json::Value emptyProgress()
+{
+    Json::Value p( Json::objectValue );
+    p["schema"] = "sicnu.curriculum.progress.summary/1";
+    p["overall_percent"] = 0;
+    p["completed_lab_ids"] = Json::Value( Json::arrayValue );
+    return p;
+}
+
 const ReadinessItem *findItem( const LabReadiness &r, const std::string &id )
 {
     for ( const auto &it : r.items )
@@ -236,6 +275,42 @@ TEST_CASE( "LabReadiness mistyped inspector and scientific facts are unknown, no
     }
 }
 
+TEST_CASE( "CourseHomeViewModel never continues into an unknown-coverage lab",
+           "[teaching][r33t04]" )
+{
+    SECTION( "missing availability evidence means no continue target" )
+    {
+        const Json::Value missingAvailability;
+        const auto vm = CourseHomeViewModel::fromDocuments( oneLabManifest(), emptyProgress(),
+                                                            missingAvailability );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        REQUIRE( vm.modules[0].labs.size() == 1 );
+        CHECK( vm.modules[0].labs[0].status == LabUiStatus::Unknown );
+        CHECK( vm.continueLabId.empty() );
+        CHECK( vm.continueModuleId.empty() );
+    }
+
+    SECTION( "a coverage gap inside the availability report is also not continuable" )
+    {
+        const auto vm = CourseHomeViewModel::fromDocuments( oneLabManifest(), emptyProgress(),
+                                                            availabilityOk() );
+        REQUIRE( vm.ok );
+        CHECK( vm.modules[0].labs[0].status == LabUiStatus::Unknown );
+        CHECK( vm.continueLabId.empty() );
+    }
+
+    SECTION( "a ready lab remains the continue target" )
+    {
+        const auto vm = CourseHomeViewModel::fromDocuments( oneLabManifest(), emptyProgress(),
+                                                            oneLabAvailability() );
+        REQUIRE( vm.ok );
+        CHECK( vm.modules[0].labs[0].status == LabUiStatus::Ready );
+        CHECK( vm.continueLabId == "lab01" );
+        CHECK( vm.continueModuleId == "m01" );
+    }
+}
+
 TEST_CASE( "CourseHomeViewModel clamps the percent hint in the double domain before the int cast",
            "[teaching][r33t04]" )
 {
@@ -287,5 +362,50 @@ TEST_CASE( "CourseHomeViewModel clamps the percent hint in the double domain bef
                                                             availabilityOk() );
         REQUIRE( vm.ok );
         CHECK( vm.overallPercent == 0 );
+    }
+}
+
+TEST_CASE( "CourseHomeViewModel rejects fractional and out-of-range integer fields",
+           "[teaching][r33t04]" )
+{
+    Json::Value progress( Json::objectValue );
+    progress["schema"] = "sicnu.curriculum.progress.summary/1";
+    progress["overall_percent"] = 0;
+    progress["completed_lab_ids"] = Json::Value( Json::arrayValue );
+
+    SECTION( "fractional index and effort fall back instead of narrowing" )
+    {
+        Json::Value manifest = labLessManifest();
+        manifest["modules"][0]["index"] = 1.5;
+        manifest["modules"][0]["estimated_effort_minutes"] = 30.5;
+        const auto vm = CourseHomeViewModel::fromDocuments( manifest, progress, availabilityOk() );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        CHECK( vm.modules[0].index == 0 );
+        CHECK( vm.modules[0].estimatedMinutes == 0 );
+    }
+
+    SECTION( "out-of-range numeric values fall back instead of clamping" )
+    {
+        Json::Value manifest = labLessManifest();
+        manifest["modules"][0]["index"] = -1e300;
+        manifest["modules"][0]["estimated_effort_minutes"] = 1e300;
+        const auto vm = CourseHomeViewModel::fromDocuments( manifest, progress, availabilityOk() );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        CHECK( vm.modules[0].index == 0 );
+        CHECK( vm.modules[0].estimatedMinutes == 0 );
+    }
+
+    SECTION( "integral numeric values remain accepted" )
+    {
+        Json::Value manifest = labLessManifest();
+        manifest["modules"][0]["index"] = 2.0;
+        manifest["modules"][0]["estimated_effort_minutes"] = 45.0;
+        const auto vm = CourseHomeViewModel::fromDocuments( manifest, progress, availabilityOk() );
+        REQUIRE( vm.ok );
+        REQUIRE( vm.modules.size() == 1 );
+        CHECK( vm.modules[0].index == 2 );
+        CHECK( vm.modules[0].estimatedMinutes == 45 );
     }
 }

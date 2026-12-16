@@ -118,6 +118,7 @@ std::string verdictSummaryDigest( const std::string &summaryJson )
   // limit is exceeded; the refusal stays an empty digest (the stamp then
   // fails its own equality check), never a crash through the stamp path.
   reader["stackLimit"] = 256;
+  reader["failIfExtra"] = true;
   Json::Value doc;
   std::string errors;
   std::istringstream input( summaryJson );

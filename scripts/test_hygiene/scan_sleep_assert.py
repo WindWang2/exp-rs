@@ -110,6 +110,8 @@ def main() -> int:
     ap.add_argument("--window", type=int, default=2,
                     help="lines after a sleep call in which an assertion counts (default: 2)")
     ap.add_argument("--json", dest="json_out", help="also write the full site list as JSON")
+    ap.add_argument("--max-sleep-assert", type=int, default=None,
+                    help="ratchet ceiling: exit 1 if sleep_assert_sites exceeds this count (#1751)")
     args = ap.parse_args()
 
     root = Path(args.root)
@@ -149,6 +151,22 @@ def main() -> int:
                         "sleep_assert_sites": total_pairs,
                         "files": files_report}, indent=1),
             encoding="utf-8")
+
+    if args.max_sleep_assert is not None:
+        if total_pairs > args.max_sleep_assert:
+            print(
+                f"FAIL: sleep_assert_sites={total_pairs} exceeds ratchet ceiling "
+                f"--max-sleep-assert={args.max_sleep_assert} (+{total_pairs - args.max_sleep_assert}); "
+                "replace sleep-then-assert races with QTest::qWaitFor/QTRY_VERIFY/sicnu_test::waitUntil.",
+                file=sys.stderr,
+            )
+            return 1
+        if total_pairs < args.max_sleep_assert:
+            print(
+                f"note: sleep_assert_sites={total_pairs} is below ratchet ceiling "
+                f"{args.max_sleep_assert}; tighten --max-sleep-assert to {total_pairs}.",
+                file=sys.stderr,
+            )
     return 0
 
 

@@ -122,11 +122,26 @@ ValidationResult validateCurriculum( const QJsonObject &manifest, const QSet<QSt
         indices.insert( index );
 
         QStringList prereqs;
-        const QJsonArray pr = mod.value( QStringLiteral( "prerequisite_modules" ) ).toArray();
-        for ( int pi = 0; pi < pr.size(); ++pi )
+        const QJsonValue prValue = mod.value( QStringLiteral( "prerequisite_modules" ) );
+        if ( mod.contains( QStringLiteral( "prerequisite_modules" ) ) && !prValue.isArray() )
         {
-            const QString p = pr.at( pi ).toString();
-            prereqs.append( p );
+            r.addError( QStringLiteral( "invalid_type" ), at + QStringLiteral( ".prerequisite_modules" ),
+                        QStringLiteral( "prerequisite_modules must be an array of strings" ) );
+        }
+        else if ( prValue.isArray() )
+        {
+            const QJsonArray pr = prValue.toArray();
+            for ( int pi = 0; pi < pr.size(); ++pi )
+            {
+                if ( !pr.at( pi ).isString() )
+                {
+                    r.addError( QStringLiteral( "invalid_type" ),
+                                at + QStringLiteral( ".prerequisite_modules[%1]" ).arg( pi ),
+                                QStringLiteral( "prerequisite module id must be a string" ) );
+                    continue;
+                }
+                prereqs.append( pr.at( pi ).toString() );
+            }
         }
         prereqEdges.insert( id, prereqs );
 
@@ -155,14 +170,30 @@ ValidationResult validateCurriculum( const QJsonObject &manifest, const QSet<QSt
             if ( !kRoles.contains( role ) )
                 r.addError( QStringLiteral( "invalid_role" ), labAt + QStringLiteral( ".role" ),
                             QStringLiteral( "role must be core|optional|external" ) );
-            const QJsonArray packs = lab.value( QStringLiteral( "required_data_packs" ) ).toArray();
-            for ( int pk = 0; pk < packs.size(); ++pk )
+            const QJsonValue packsValue = lab.value( QStringLiteral( "required_data_packs" ) );
+            if ( lab.contains( QStringLiteral( "required_data_packs" ) ) && !packsValue.isArray() )
             {
-                const QString packId = packs.at( pk ).toString();
-                if ( !knownPackIds.isEmpty() && !knownPackIds.contains( packId ) )
-                    r.addError( QStringLiteral( "unknown_pack_reference" ),
-                                labAt + QStringLiteral( ".required_data_packs[%1]" ).arg( pk ),
-                                QStringLiteral( "pack not found" ) );
+                r.addError( QStringLiteral( "invalid_type" ), labAt + QStringLiteral( ".required_data_packs" ),
+                            QStringLiteral( "required_data_packs must be an array of strings" ) );
+            }
+            else if ( packsValue.isArray() )
+            {
+                const QJsonArray packs = packsValue.toArray();
+                for ( int pk = 0; pk < packs.size(); ++pk )
+                {
+                    if ( !packs.at( pk ).isString() )
+                    {
+                        r.addError( QStringLiteral( "invalid_type" ),
+                                    labAt + QStringLiteral( ".required_data_packs[%1]" ).arg( pk ),
+                                    QStringLiteral( "pack id must be a string" ) );
+                        continue;
+                    }
+                    const QString packId = packs.at( pk ).toString();
+                    if ( !knownPackIds.isEmpty() && !knownPackIds.contains( packId ) )
+                        r.addError( QStringLiteral( "unknown_pack_reference" ),
+                                    labAt + QStringLiteral( ".required_data_packs[%1]" ).arg( pk ),
+                                    QStringLiteral( "pack not found" ) );
+                }
             }
         }
     }

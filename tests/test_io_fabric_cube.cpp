@@ -165,6 +165,37 @@ TEST_CASE( "a virtual cube answers windows from scene assets with exact values a
   CHECK( corner.values[0] == double( 10 * 100 + 8 ) );   // world x 40 → local x 8
 }
 
+TEST_CASE( "a bbox-less asset is a typed no-coverage provenance failure",
+           "[io][fabric][cube][coverage]" )
+{
+  const std::string dir = scratchDir( "bboxless" );
+  const std::string scene = writeScene( dir, { "unindexed", 0.0, 0.0, 1.0,
+                                               [] ( int, int ) { return 7.0; } } );
+
+  VirtualCubeGrid grid;
+  grid.explicitGrid = true;
+  grid.crs.valid = true;
+  grid.crs.authid = "EPSG:4326";
+  grid.scaleX = 1.0;
+  grid.scaleY = 1.0;
+  grid.minX = 0.0;
+  grid.minY = 0.0;
+  grid.maxX = 32.0;
+  grid.maxY = 32.0;
+
+  AssetRecord unindexed = recordFor( "unindexed", scene, 0.0, 0.0, 32.0, 32.0 );
+  unindexed.hasBbox = false;
+  const VirtualCube cube = VirtualCube::build( { unindexed }, grid, OverlapPolicy::FirstWins, {} );
+
+  const VirtualCubeWindowResult window = cube.readWindow( 0, 0, 8, 8 );
+  REQUIRE( window.provenance.size() == 1 );
+  CHECK( window.provenance[0].assetId == "unindexed" );
+  CHECK( window.provenance[0].failed );
+  CHECK( !window.provenance[0].contributed );
+  CHECK( window.provenance[0].errorText.find( "declares no bbox/coverage" ) !=
+         std::string::npos );
+}
+
 TEST_CASE( "a rotated asset fails provenance while a north-up neighbour is still read",
            "[io][fabric][cube][rotated]" )
 {
@@ -601,6 +632,68 @@ TEST_CASE( "chunk plans count millions without materializing them",
   multidimSlice.hasSpatialSlice = true;
   REQUIRE_THROWS_AS( CubeChunkPlan::forMultidimDescriptor( descriptor, shape, multidimSlice ),
                      GeoError );
+}
+
+TEST_CASE( "dimensionRanges fail closed outside multidim middle axes",
+           "[io][fabric][cube][slice]" )
+{
+  const std::string dir = scratchDir( "dimension_ranges" );
+  const std::string scene = writeScene( dir, { "s0", 0.0, 0.0, 1.0,
+                                               [] ( int x, int y ) {
+                                                 return double( y * 100 + x );
+                                               } } );
+  VirtualCubeGrid grid;
+  grid.explicitGrid = true;
+  grid.crs.valid = true;
+  grid.crs.authid = "EPSG:4326";
+  grid.scaleX = 1.0;
+  grid.scaleY = 1.0;
+  grid.minX = 0.0;
+  grid.minY = 0.0;
+  grid.maxX = 32.0;
+  grid.maxY = 32.0;
+  std::vector<AssetRecord> assets;
+  assets.push_back( recordFor( "s0", scene, 0.0, 0.0, 32.0, 32.0 ) );
+  const VirtualCube cube = VirtualCube::build( assets, grid, OverlapPolicy::FirstWins, {} );
+
+  CubeChunkShape shape;
+  shape.time = 1;
+  shape.y = 16;
+  shape.x = 16;
+  shape.band = 1;
+
+  CubeSlice virtualRange;
+  virtualRange.dimensionRanges["band"] = { 0, 1 };
+  REQUIRE_THROWS_AS( CubeChunkPlan::forVirtualCube( cube, shape, virtualRange ), GeoError );
+
+  MultidimCubeDescriptor descriptor;
+  descriptor.variable = "v";
+  descriptor.dtype = "Float32";
+  const char *names[4] = { "time", "band", "y", "x" };
+  const std::int64_t sizes[4] = { 2, 4, 8, 8 };
+  for ( int i = 0; i < 4; ++i )
+  {
+    MultidimCubeAxis axis;
+    axis.name = names[i];
+    axis.type = i == 0 ? "TEMPORAL" : "";
+    axis.size = sizes[i];
+    descriptor.dimensionNames.push_back( names[i] );
+    descriptor.axes.push_back( axis );
+  }
+
+  CubeSlice validRange;
+  validRange.dimensionRanges["band"] = { 1, 3 };
+  const CubeChunkPlan valid = CubeChunkPlan::forMultidimDescriptor( descriptor, shape, validRange );
+  REQUIRE( valid.dims().front().name == "band" );
+  CHECK( valid.dims().front().size == 2 );
+
+  for ( const char *axisName : { "time", "y", "x", "unknown" } )
+  {
+    CubeSlice invalidRange;
+    invalidRange.dimensionRanges[axisName] = { 0, 1 };
+    REQUIRE_THROWS_AS( CubeChunkPlan::forMultidimDescriptor( descriptor, shape, invalidRange ),
+                       GeoError );
+  }
 }
 
 TEST_CASE( "grid dimensions beyond int range are a typed refusal, never a silent wrap",

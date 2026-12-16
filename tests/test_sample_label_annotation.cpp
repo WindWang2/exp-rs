@@ -317,6 +317,7 @@ TEST_CASE( "pseudo annotations must cite their model", "[dataset][annotation]" )
     detail.insert( QStringLiteral( "model_id" ), QStringLiteral( "landcover@v3" ) );
     detail.insert( QStringLiteral( "model_digest" ), QStringLiteral( "deadbeef" ) );
     detail.insert( QStringLiteral( "threshold" ), 0.75 );
+    detail.insert( QStringLiteral( "generation_config" ), QStringLiteral( "fixture-config-v1" ) );
     annotation.sourceDetail() = detail;
     REQUIRE( validateAnnotation( annotation ).has_value() );
 
@@ -353,10 +354,13 @@ TEST_CASE( "annotation chains append-only, store-enforced", "[dataset][annotatio
                               chainClass( QStringLiteral( "forest" ) ) };
     REQUIRE( store.saveLabelSchema( chainSchema ).has_value() );
 
+    SampleRecord targetSample = makePatchSample( versionId );
+    REQUIRE( store.addSamples( QVector<SampleRecord>{ targetSample } ).has_value() );
+
     const QString annotationId = AnnotationId::generate().toString();
     AnnotationRecord v1;
     v1.setAnnotationId( annotationId );
-    v1.setTargetSampleId( SampleId::generate().toString() );
+    v1.setTargetSampleId( targetSample.sampleId() );
     v1.setDatasetVersionId( versionId );
     v1.setRevision( 1 );
     v1.setSourceType( AnnotationSourceType::Human );
@@ -393,6 +397,59 @@ TEST_CASE( "annotation chains append-only, store-enforced", "[dataset][annotatio
     REQUIRE( tip.has_value() );
     CHECK( tip->revision() == 2 );
     CHECK( store.annotationsOfSample( v1.targetSampleId() ).size() == 1 );
+}
+
+TEST_CASE( "annotationTip distinguishes corruption from absence", "[dataset][annotation][store]" )
+{
+    QTemporaryDir dir;
+    QString versionId;
+    DatasetStore store;
+    makeStoreWithDraftVersion( store, dir, &versionId );
+
+    LabelSchema schema;
+    schema.setSchemaId( LabelSchemaId::generate().toString() );
+    schema.setVersion( 1 );
+    LabelClass labelClass;
+    labelClass.setStableId( LabelSchemaId::generate().toString() );
+    labelClass.setCode( QStringLiteral( "water" ) );
+    schema.classes() = { labelClass };
+    REQUIRE( store.saveLabelSchema( schema ).has_value() );
+
+    SampleRecord targetSample = makePatchSample( versionId );
+    REQUIRE( store.addSamples( QVector<SampleRecord>{ targetSample } ).has_value() );
+
+    const QString annotationId = AnnotationId::generate().toString();
+    AnnotationRecord annotation;
+    annotation.setAnnotationId( annotationId );
+    annotation.setTargetSampleId( targetSample.sampleId() );
+    annotation.setDatasetVersionId( versionId );
+    annotation.setRevision( 1 );
+    annotation.setSourceType( AnnotationSourceType::Human );
+    annotation.setLabelSchemaId( schema.schemaId() );
+    annotation.setLabelSchemaVersion( 1 );
+    annotation.setClassCode( QStringLiteral( "water" ) );
+    annotation.setAuthorRole( QStringLiteral( "annotator" ) );
+    REQUIRE( store.addAnnotation( annotation ).has_value() );
+
+    QString scanError;
+    REQUIRE( store.annotationTip( annotationId, &scanError ).has_value() );
+    CHECK( scanError.isEmpty() );
+    scanError = QStringLiteral( "stale" );
+    CHECK( !store.annotationTip( AnnotationId::generate().toString(), &scanError ).has_value() );
+    CHECK( scanError.isEmpty() );
+
+    sqlite3 *db = nullptr;
+    REQUIRE( sqlite3_open( dir.filePath( QStringLiteral( "datasets.db" ) ).toUtf8().constData(), &db ) == SQLITE_OK );
+    const QString corruptSql = QStringLiteral(
+        "UPDATE annotations SET json='corrupt-json' WHERE annotation_id='%1'" ).arg( annotationId );
+    char *execError = nullptr;
+    REQUIRE( sqlite3_exec( db, corruptSql.toUtf8().constData(), nullptr, nullptr, &execError ) == SQLITE_OK );
+    if ( execError )
+        sqlite3_free( execError );
+    REQUIRE( sqlite3_close( db ) == SQLITE_OK );
+
+    CHECK( !store.annotationTip( annotationId, &scanError ).has_value() );
+    CHECK( scanError.contains( QStringLiteral( "annotation schema version" ) ) );
 }
 
 TEST_CASE( "samples mutate only in draft versions", "[dataset][sample][store]" )
@@ -840,10 +897,13 @@ TEST_CASE( "annotations with unknown class codes are refused against their schem
     schema.classes() = { landCover };
     REQUIRE( store.saveLabelSchema( schema ).has_value() );
 
+    SampleRecord targetSample = makePatchSample( versionId );
+    REQUIRE( store.addSamples( QVector<SampleRecord>{ targetSample } ).has_value() );
+
     auto makeAnnotation = [&]( const QString &code ) {
         AnnotationRecord annotation;
         annotation.setAnnotationId( AnnotationId::generate().toString() );
-        annotation.setTargetSampleId( SampleId::generate().toString() );
+        annotation.setTargetSampleId( targetSample.sampleId() );
         annotation.setDatasetVersionId( versionId );
         annotation.setRevision( 1 );
         annotation.setLabelSchemaId( schema.schemaId() );

@@ -17802,6 +17802,14 @@ if(Python_EXECUTABLE)
     COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/X-UI-02/check_theme_scaling_bypass.py)
   set_tests_properties(test_xui02_theme_scaling_bypass PROPERTIES TIMEOUT 60)
   sicnu_set_test_env(test_xui02_theme_scaling_bypass)
+  # #1751: sleep-then-assert ratchet gate — ceiling only goes down, never up.
+  # Static text scan (no build tree needed, seconds to run).
+  add_test(NAME test_sleep_assert_ratchet
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_hygiene/scan_sleep_assert.py
+            --root ${CMAKE_SOURCE_DIR}/tests
+            --max-sleep-assert 59)
+  set_tests_properties(test_sleep_assert_ratchet PROPERTIES TIMEOUT 60)
+  sicnu_set_test_env(test_sleep_assert_ratchet)
   sicnu_set_test_env(test_registration_census)
 endif()
 # ===========================================================================

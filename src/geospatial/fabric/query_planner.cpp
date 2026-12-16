@@ -550,8 +550,32 @@ FabricPlan planFabric( FabricIntent intent, const FabricPlanOptions &options,
         plan.mCost.bytesUnknown = false;
     }
     plan.mCost.estimatedMemoryBytes = plan.mCost.estimatedBytes;
-    plan.mCost.estimatedRemoteCalls =
-      plan.mIntent.hasWindow ? 1 : plan.mCost.chunks;   // pessimistic miss estimate
+    if ( plan.mIntent.hasWindow )
+    {
+        // A window execution consults every selected asset whose declared
+        // bbox intersects the window's world extent. Counting one call here
+        // under-estimates overlapping mosaics; use the same half-open
+        // intersection rule as VirtualCube::readWindow (F-S-geospatial-05-13
+        // / #2162). This remains a pessimistic every-cache-misses estimate.
+        const double windowX = static_cast<double>( plan.mIntent.windowX );
+        const double windowY = static_cast<double>( plan.mIntent.windowY );
+        const double windowW = static_cast<double>( plan.mIntent.windowW );
+        const double windowH = static_cast<double>( plan.mIntent.windowH );
+        const double targetMinX = plan.mGrid.minX + windowX * plan.mGrid.scaleX;
+        const double targetMaxX = plan.mGrid.minX + ( windowX + windowW ) * plan.mGrid.scaleX;
+        const double targetMinY = plan.mGrid.maxY - ( windowY + windowH ) * plan.mGrid.scaleY;
+        const double targetMaxY = plan.mGrid.maxY - windowY * plan.mGrid.scaleY;
+        plan.mCost.estimatedRemoteCalls = static_cast<std::uint64_t>( std::count_if(
+          plan.mSelected.begin(), plan.mSelected.end(),
+          [ targetMinX, targetMaxX, targetMinY, targetMaxY ]( const AssetRecord &record ) {
+            return record.hasBbox && record.maxX > targetMinX && record.minX < targetMaxX &&
+                   record.maxY > targetMinY && record.minY < targetMaxY;
+          } ) );
+    }
+    else
+    {
+        plan.mCost.estimatedRemoteCalls = plan.mCost.chunks;   // pessimistic miss estimate
+    }
     plan.mCost.undatedScenes = static_cast<std::uint64_t>( std::count_if(
       plan.mSelected.begin(), plan.mSelected.end(),
       [] ( const AssetRecord &record ) { return record.datetimeUtc.empty(); } ) );

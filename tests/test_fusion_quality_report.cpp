@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <csignal>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -160,6 +161,23 @@ TEST_CASE( "FusionQuality: Q index is sensitive to structural change",
     const auto report = evaluateFusionQuality( fus.ptrs, ref.ptrs, n, 1, 1.0 );
     CHECK( report.qIndex > 0.1 );
     CHECK( report.qIndex < 0.999 );
+}
+
+TEST_CASE( "FusionQuality: streaming Q skips windows with no valid pixels",
+           "[processing][mosaic][fusion-quality]" )
+{
+    const std::vector<float> valid = ramp( 128, 20.0, 120.0 );
+    const std::vector<float> noData( 128, std::numeric_limits<float>::quiet_NaN() );
+
+    FusionQualityAccumulator acc;
+    acc.beginBand();
+    acc.addWindow( valid.data(), valid.data(), 16, 8 );
+    acc.addWindow( noData.data(), noData.data(), 16, 8 );
+    acc.endBand();
+
+    const auto report = acc.finalize( 1, 16, 16, 1.0 );
+    CHECK( report.qIndex == Approx( 1.0 ).margin( 1e-6 ) );
+    CHECK( report.passed );
 }
 
 TEST_CASE( "FusionQuality: JSON artifact has fixed schema and round-trips",

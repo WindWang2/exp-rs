@@ -295,6 +295,41 @@ TEST_CASE( "cross-output consistency judges grid equality across outputs",
         REQUIRE( result.status == VerificationStatus::Fail );
         REQUIRE( result.code == kCodeCrossOutputInconsistent );
     }
+    SECTION( "same dimensions but a shifted geotransform origin diverge" )
+    {
+        grids.grids["ndvi.tif"].hasGeotransform = true;
+        grids.grids["ndvi.tif"].geotransform = { 100.0, 30.0, 0.0, 200.0, 0.0, -30.0 };
+        grids.grids["water.tif"] = grids.grids["ndvi.tif"];
+        grids.grids["water.tif"].geotransform[0] += 0.1;
+        const VerificationCheckResult result = cross( params );
+        REQUIRE( result.status == VerificationStatus::Fail );
+        REQUIRE( result.code == kCodeCrossOutputInconsistent );
+    }
+    SECTION( "same dimensions but different pixel sizes diverge" )
+    {
+        grids.grids["ndvi.tif"].hasGeotransform = true;
+        grids.grids["ndvi.tif"].geotransform = { 100.0, 30.0, 0.0, 200.0, 0.0, -30.0 };
+        grids.grids["water.tif"] = grids.grids["ndvi.tif"];
+        grids.grids["water.tif"].geotransform[1] = 60.0;
+        REQUIRE( cross( params ).status == VerificationStatus::Fail );
+    }
+    SECTION( "a one-sided geotransform is not grid equality" )
+    {
+        grids.grids["ndvi.tif"].hasGeotransform = true;
+        grids.grids["ndvi.tif"].geotransform = { 100.0, 30.0, 0.0, 200.0, 0.0, -30.0 };
+        REQUIRE( cross( params ).status == VerificationStatus::Fail );
+    }
+    SECTION( "equal proven geotransforms still pass and are exposed as evidence" )
+    {
+        grids.grids["ndvi.tif"].hasGeotransform = true;
+        grids.grids["ndvi.tif"].geotransform = { 100.0, 30.0, 0.0, 200.0, 0.0, -30.0 };
+        grids.grids["water.tif"] = grids.grids["ndvi.tif"];
+        const VerificationCheckResult result = cross( params );
+        REQUIRE( result.status == VerificationStatus::Pass );
+        REQUIRE( result.evidence.has_value() );
+        REQUIRE( result.evidence->observed[0]["hasGeotransform"].asBool() );
+        REQUIRE( result.evidence->observed[0]["geoTransform"].size() == 6 );
+    }
     SECTION( "crs divergence" )
     {
         addOutput( "water.tif", 512, 256, "EPSG:4326", 1 );

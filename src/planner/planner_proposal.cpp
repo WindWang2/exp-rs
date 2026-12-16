@@ -6,6 +6,8 @@
 #include "planner/sha256_util.h"
 
 #include <algorithm>
+#include <limits>
+#include <map>
 #include <optional>
 
 namespace sicnu::planner {
@@ -98,11 +100,23 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
         outcome.rejection = std::move( rejection );
         return outcome;
     }
+    long long recomputedTotalRamMb = 0;
+    std::string recomputedAggregateCostClass = "low";
     {
         for ( const auto &step : plan.steps )
         {
             if ( step.operatorId.empty() )
+            {
+                const long long stepRam = std::max<long long>( 0, step.estimatedRamMb );
+                if ( stepRam > std::numeric_limits<long long>::max() - recomputedTotalRamMb )
+                    recomputedTotalRamMb = std::numeric_limits<long long>::max();
+                else
+                    recomputedTotalRamMb += stepRam;
+                if ( costClassRank( step.costClass )
+                     > costClassRank( recomputedAggregateCostClass ) )
+                    recomputedAggregateCostClass = step.costClass;
                 continue;
+            }
             if ( isOperatorForbidden( context, step.operatorId ) )
             {
                 rejection.code = kForbiddenOperatorCode;
@@ -214,6 +228,18 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
             }
             if ( !rejection.code.empty() )
                 break;
+            // Recompute budget aggregates from verified step/provider facts
+            // rather than trusting the proposal's self-reported plan.cost.
+            const long long providerRamMb =
+                matchedCapability ? std::max<long long>( 0, matchedCapability->estimatedRamMb ) : 0;
+            const long long stepRamMb =
+                std::max<long long>( std::max<long long>( 0, step.estimatedRamMb ), providerRamMb );
+            if ( stepRamMb > std::numeric_limits<long long>::max() - recomputedTotalRamMb )
+                recomputedTotalRamMb = std::numeric_limits<long long>::max();
+            else
+                recomputedTotalRamMb += stepRamMb;
+            if ( costClassRank( step.costClass ) > costClassRank( recomputedAggregateCostClass ) )
+                recomputedAggregateCostClass = step.costClass;
         }
     }
     if ( !rejection.code.empty() )
@@ -223,8 +249,14 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
     }
 
     // --- assets + preconditions ------------------------------------------------
+    std::map<std::string, std::string> currentDomain;
+    for ( const auto &asset : context.assets )
+        currentDomain[asset.ref] = asset.numericDomain;
+
     for ( const auto &step : plan.steps )
     {
+        const auto *operatorContract =
+            step.operatorId.empty() ? nullptr : contractForOperator( step.operatorId );
         for ( const auto &input : step.inputs )
         {
             if ( !input.assetRef.empty() && !findContextAsset( context, input.assetRef ) )
@@ -233,6 +265,23 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
                 rejection.reasons.push_back( "step " + step.stepId + " consumes unknown asset "
                                              + input.assetRef );
                 break;
+            }
+            if ( !input.assetRef.empty() && operatorContract
+                 && !operatorContract->inputDomain.empty()
+                 && operatorContract->inputDomain != "any" )
+            {
+                const auto it = currentDomain.find( input.assetRef );
+                const std::string actual =
+                    ( it != currentDomain.end() && !it->second.empty() ) ? it->second : "unknown";
+                if ( actual == "unknown" || actual != operatorContract->inputDomain )
+                {
+                    rejection.code = kPreconditionCode;
+                    rejection.reasons.push_back(
+                        "step " + step.stepId + " requires numeric_domain \""
+                        + operatorContract->inputDomain + "\" for asset \"" + input.assetRef
+                        + "\" whose current domain is \"" + actual + "\"" );
+                    break;
+                }
             }
         }
         if ( !rejection.code.empty() )
@@ -262,6 +311,54 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
                     break;
                 }
             }
+            if ( precondition.kind == "numeric_domain" && !precondition.assetRef.empty()
+                 && !precondition.domain.empty() && precondition.domain != "any" )
+            {
+                const auto it = currentDomain.find( precondition.assetRef );
+                const std::string actual =
+                    ( it != currentDomain.end() && !it->second.empty() ) ? it->second : "unknown";
+                if ( actual == "unknown" || actual != precondition.domain )
+                {
+                    rejection.code = kPreconditionCode;
+                    rejection.reasons.push_back(
+                        "step " + step.stepId + " asserts numeric_domain precondition \""
+                        + precondition.domain + "\" on \"" + precondition.assetRef
+                        + "\" whose current domain is \"" + actual + "\"" );
+                    break;
+                }
+            }
+        }
+        if ( !rejection.code.empty() )
+            break;
+        for ( const auto &transition : step.expectedTransitions )
+        {
+            if ( transition.assetRef.empty() )
+                continue;
+            if ( !findContextAsset( context, transition.assetRef ) )
+            {
+                rejection.code = kUnknownAssetCode;
+                rejection.reasons.push_back( "step " + step.stepId
+                                             + " transition references unknown asset "
+                                             + transition.assetRef );
+                break;
+            }
+            if ( !transition.fromDomain.empty() && transition.fromDomain != "any" )
+            {
+                const auto it = currentDomain.find( transition.assetRef );
+                const std::string actual =
+                    ( it != currentDomain.end() && !it->second.empty() ) ? it->second : "unknown";
+                if ( actual == "unknown" || actual != transition.fromDomain )
+                {
+                    rejection.code = kPreconditionCode;
+                    rejection.reasons.push_back(
+                        "step " + step.stepId + " expects transition from \""
+                        + transition.fromDomain + "\" on \"" + transition.assetRef
+                        + "\" whose current domain is \"" + actual + "\"" );
+                    break;
+                }
+            }
+            if ( !transition.toDomain.empty() )
+                currentDomain[transition.assetRef] = transition.toDomain;
         }
         if ( !rejection.code.empty() )
             break;
@@ -283,21 +380,28 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
                                      + " steps beyond the budget of "
                                      + std::to_string( stepBudget ) );
     }
+    const long long effectiveRamMb =
+        std::max( recomputedTotalRamMb, plan.cost.totalEstimatedRamMb );
     if ( rejection.code.empty() && context.resourceBudget.maxEstimatedRamMb > 0
-         && plan.cost.totalEstimatedRamMb > context.resourceBudget.maxEstimatedRamMb )
+         && effectiveRamMb > context.resourceBudget.maxEstimatedRamMb )
     {
         rejection.code = kBudgetCode;
         rejection.reasons.push_back( "proposal RAM estimate "
-                                     + std::to_string( plan.cost.totalEstimatedRamMb )
+                                     + std::to_string( effectiveRamMb )
                                      + " MB exceeds the budget" );
     }
+    const std::string &effectiveCostClass =
+        costClassRank( recomputedAggregateCostClass )
+                > costClassRank( plan.cost.aggregateCostClass )
+            ? recomputedAggregateCostClass
+            : plan.cost.aggregateCostClass;
     if ( rejection.code.empty() && !context.resourceBudget.maxCostClass.empty()
-         && costClassRank( plan.cost.aggregateCostClass )
+         && costClassRank( effectiveCostClass )
                 > costClassRank( context.resourceBudget.maxCostClass ) )
     {
         rejection.code = kBudgetCode;
         rejection.reasons.push_back( "proposal aggregate cost class "
-                                     + plan.cost.aggregateCostClass + " exceeds the budget" );
+                                     + effectiveCostClass + " exceeds the budget" );
     }
     if ( !rejection.code.empty() )
     {

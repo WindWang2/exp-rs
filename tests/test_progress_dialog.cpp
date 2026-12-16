@@ -1,6 +1,7 @@
 // Progress Dialog tests — verify progress tracking and cancel functionality
 #include <catch2/catch_test_macros.hpp>
 #include "sicnu_test_time_budget.h" // #1699 scaled wall-clock ceilings
+#include "support/bounded_wait.h"
 
 #include <QApplication>
 #include <QTimer>
@@ -150,13 +151,12 @@ TEST_CASE("ProgressDialog auto-close on 100%", "[gui][progress]") {
         QCoreApplication::processEvents();
         CHECK(finishedCount == 0);
 
-        const qint64 waitMs = sicnu::testsupport::wallClockBudgetMs(500) + 1000;
-        QElapsedTimer timer;
-        timer.start();
-        while (finishedCount == 0 && timer.elapsed() < waitMs) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-            QThread::msleep(5);
-        }
+        const int waitMs = static_cast<int>(sicnu::testsupport::wallClockBudgetMs(500) + 1000);
+        CHECK(sicnu_test::waitUntil(
+            [&] { return finishedCount > 0; },
+            waitMs,
+            [] { return "ProgressDialog auto-close finished signal"; },
+            [] { QCoreApplication::processEvents(QEventLoop::AllEvents, 50); }));
         CHECK(finishedCount == 1);
         CHECK(finishedResult == static_cast<int>(QDialog::Accepted));
         CHECK(dialog.result() == QDialog::Accepted);

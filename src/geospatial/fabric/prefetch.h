@@ -134,8 +134,9 @@ struct PrefetchLocalityReport
 };
 
 /// Requires the range cache installed and a valid cube grid (typed
-/// refusals as prefetchChunks). Memory is O(merged reads) with the
-/// outcome window capped at 1024 (D-1008 doctrine).
+/// refusals as prefetchChunks). Memory is O(largest per-asset merged batch)
+/// rather than O(asset count × pattern windows); the outcome window remains
+/// capped at 1024 (D-1008 doctrine).
 PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
                                               const std::vector<AccessWindow> &pattern,
                                               const PrefetchOptions &options = {},

@@ -31,6 +31,7 @@
     "family": "temporal",
     "extends": "family:temporal",
     "intents": ["temporal", "preprocess"],
+    "modality": ["optical", "sar"],
     "limitations": ["Filled gaps are modelled values; flag them in downstream uncertainty"]
   },
   {

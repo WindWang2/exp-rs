@@ -3,6 +3,7 @@
 // and the streaming pipeline runner (ordering, halo specs, failure and cancel
 // propagation, progress accounting, bounded memory).
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 
 #include "runtime/chunk/bounded_chunk_queue.h"
 #include "runtime/chunk/chunk_pipeline.h"
@@ -133,10 +134,10 @@ TEST_CASE( "BoundedChunkQueue enforces capacity (backpressure)", "[chunk][queue]
     // starved thread (never scheduled inside the fixed sleep) makes even an
     // unbounded queue look "bounded". Only then is the negative observation
     // meaningful.
-    const auto gateDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
-    while ( !pusherInsidePush.load() && std::chrono::steady_clock::now() < gateDeadline )
-        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
-    REQUIRE( pusherInsidePush.load() );
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return pusherInsidePush.load(); },
+        5000,
+        [] { return "pusher entered blocking push()"; } ) );
     std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
     REQUIRE( thirdPushed.load() == false );
     int v = 0;

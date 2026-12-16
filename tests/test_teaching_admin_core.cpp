@@ -29,9 +29,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <thread>
+
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
 
 using namespace sicnu::teaching_admin;
 
@@ -117,6 +122,78 @@ TEST_CASE( "curriculum valid", "[teaching_admin][curriculum]" )
     REQUIRE( r.ok );
 }
 
+TEST_CASE( "curriculum rejects wrong-typed prerequisite and data-pack arrays",
+           "[teaching_admin][curriculum]" )
+{
+    QSet<QString> labs{ QStringLiteral( "lab15_data_inspection" ) };
+    QSet<QString> packs{ QStringLiteral( "lab15_data_inspection" ) };
+
+    const auto invalidTypeCount = []( const ValidationResult &r ) {
+        int count = 0;
+        for ( const auto &issue : r.issues )
+            if ( issue.code == QLatin1String( "invalid_type" ) )
+                ++count;
+        return count;
+    };
+    const auto editFirstModule = []( QJsonObject manifest,
+                                     const std::function<void( QJsonObject & )> &edit ) {
+        QJsonArray modules = manifest.value( QStringLiteral( "modules" ) ).toArray();
+        QJsonObject module = modules.at( 0 ).toObject();
+        edit( module );
+        modules.replace( 0, module );
+        manifest.insert( QStringLiteral( "modules" ), modules );
+        return manifest;
+    };
+
+    SECTION( "prerequisite_modules object is not an empty array" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            module.insert( QStringLiteral( "prerequisite_modules" ), QJsonObject{} );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric prerequisite entries are not empty strings" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            module.insert( QStringLiteral( "prerequisite_modules" ), QJsonArray{ 1 } );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "required_data_packs object is not an empty array" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            QJsonArray moduleLabs = module.value( QStringLiteral( "labs" ) ).toArray();
+            QJsonObject lab = moduleLabs.at( 0 ).toObject();
+            lab.insert( QStringLiteral( "required_data_packs" ), QJsonObject{} );
+            moduleLabs.replace( 0, lab );
+            module.insert( QStringLiteral( "labs" ), moduleLabs );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric pack entries are not empty strings" )
+    {
+        const QJsonObject manifest = editFirstModule( minimalCurriculum(), []( QJsonObject &module ) {
+            QJsonArray moduleLabs = module.value( QStringLiteral( "labs" ) ).toArray();
+            QJsonObject lab = moduleLabs.at( 0 ).toObject();
+            lab.insert( QStringLiteral( "required_data_packs" ), QJsonArray{ 1 } );
+            moduleLabs.replace( 0, lab );
+            module.insert( QStringLiteral( "labs" ), moduleLabs );
+        } );
+        const auto r = validateCurriculum( manifest, labs, packs );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+}
+
 TEST_CASE( "curriculum cycle detected", "[teaching_admin][curriculum]" )
 {
     auto m = minimalCurriculum();
@@ -191,6 +268,73 @@ TEST_CASE( "labspec unknown operator and invalid param", "[teaching_admin][labsp
     REQUIRE( codes.contains( QStringLiteral( "unknown_operator" ) ) );
     REQUIRE( codes.contains( QStringLiteral( "invalid_param" ) ) );
     REQUIRE( codes.contains( QStringLiteral( "unknown_field" ) ) );
+}
+
+TEST_CASE( "labspec rejects wrong-typed operator and step arrays",
+           "[teaching_admin][labspec]" )
+{
+    const auto baseSpec = [] {
+        return QJsonObject{
+            { QStringLiteral( "schema" ), QStringLiteral( "sicnu.labspec.v1" ) },
+            { QStringLiteral( "id" ), QStringLiteral( "demo_lab" ) },
+        };
+    };
+    const auto invalidTypeCount = []( const ValidationResult &r ) {
+        int count = 0;
+        for ( const auto &issue : r.issues )
+            if ( issue.code == QLatin1String( "invalid_type" ) )
+                ++count;
+        return count;
+    };
+    const QSet<QString> ops{ QStringLiteral( "rs:ndvi" ) };
+
+    SECTION( "operators object is not an empty array" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "operators" ), QJsonObject{} );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric operator entries are not silently ignored" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "operators" ), QJsonArray{ 1 } );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "steps object is not an empty array" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "steps" ), QJsonObject{} );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "numeric step entries are not empty step objects" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "steps" ), QJsonArray{ 1 } );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK_FALSE( r.ok );
+        CHECK( invalidTypeCount( r ) == 1 );
+    }
+
+    SECTION( "well-typed arrays keep existing validation behavior" )
+    {
+        QJsonObject spec = baseSpec();
+        spec.insert( QStringLiteral( "operators" ), QJsonArray{ QStringLiteral( "rs:ndvi" ) } );
+        spec.insert( QStringLiteral( "steps" ),
+                     QJsonArray{ QJsonObject{
+                         { QStringLiteral( "operator_id" ), QStringLiteral( "rs:ndvi" ) } } } );
+        const auto r = validateLabSpec( spec, ops );
+        CHECK( r.ok );
+        CHECK( invalidTypeCount( r ) == 0 );
+    }
 }
 
 TEST_CASE( "malformed grading rule and weight mismatch", "[teaching_admin][rubric]" )
@@ -1366,6 +1510,48 @@ TEST_CASE( "pack inventory verifies digests, byte pins and presence by tier",
         REQUIRE( hugeInv.packs.size() == 3 );
         CHECK( hugeInv.packs.last().declaredBytes == -1 );
     }
+
+#ifndef Q_OS_WIN
+    // POSIX permission injection: an existing-but-unreadable input is not
+    // zero bytes of evidence. It must be a typed availability issue.
+    if ( ::geteuid() != 0 )
+    {
+        const QString unreadablePath = root.filePath( QStringLiteral( "data/unreadable.tif" ) );
+        {
+            QFile f( unreadablePath );
+            REQUIRE( f.open( QIODevice::WriteOnly ) );
+            f.write( QByteArray( "unreadable scene bytes" ) );
+        }
+        REQUIRE( QFile::setPermissions( unreadablePath, QFileDevice::Permissions() ) );
+
+        QJsonObject unreadablePack{
+            { QStringLiteral( "schema_version" ), QStringLiteral( "sicnu.lab-pack/1" ) },
+            { QStringLiteral( "lab_id" ), QStringLiteral( "unreadable" ) },
+            { QStringLiteral( "pack_version" ), QStringLiteral( "1" ) },
+            { QStringLiteral( "license" ), QStringLiteral( "generated-in-repo" ) },
+            { QStringLiteral( "inputs" ),
+              QJsonArray{ QJsonObject{
+                { QStringLiteral( "path" ), QStringLiteral( "data/unreadable.tif" ) },
+                { QStringLiteral( "role" ), QStringLiteral( "sample" ) },
+                { QStringLiteral( "provenance" ), QStringLiteral( "generated-samples" ) } } } },
+        };
+        writePack( QStringLiteral( "unreadable.pack.json" ), unreadablePack );
+        const auto inv = inventoryPacks( root.filePath( QStringLiteral( "data/labs/packs" ) ),
+                                         root.path(), 1024 * 1024 * 1024 );
+        REQUIRE( inv.packs.size() == 4 );
+        const auto &unreadable = inv.packs.last();
+        CHECK_FALSE( unreadable.offlineAvailable );
+        bool typed = false;
+        for ( const auto &i : unreadable.issues )
+            if ( i.code == QLatin1String( "input_unreadable" ) &&
+                 i.severity == QLatin1String( "warning" ) )
+                typed = true;
+        CHECK( typed );
+        CHECK( unreadable.computedBytes == 0 );
+        REQUIRE( QFile::setPermissions( unreadablePath,
+                                        QFileDevice::ReadOwner | QFileDevice::WriteOwner ) );
+    }
+#endif
 }
 
 namespace {

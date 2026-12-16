@@ -68,8 +68,8 @@ struct LabVerifyOutcome
 ///     carries the artifact path for the same reason. Byte-identity holds
 ///     for identical inputs on any machine.
 ///   * the grid re-check pins width/height/bandCount/crs only — the rules'
-///     pixel_size_* constraints stay the grader's own assertion (the
-///     authority's GridInfo carries no geotransform). When the rules declare
+///     pixel_size_* constraints stay the grader's own assertion (the compose
+///     pin schema carries no geotransform pin). When the rules declare
 ///     MORE than one grid contract, the FIRST one is pinned.
 ///   * file-mode labs (artifactKind empty, no pins) compose an
 ///     artifact.exists-only spec: a "pass" there asserts the file is

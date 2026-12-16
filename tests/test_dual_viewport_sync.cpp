@@ -45,7 +45,10 @@ TEST_CASE( "Dual viewport: 1. primary -> secondary pan", "[app][dual_viewport]" 
   RsDualViewportSyncController ctl( &primary, &secondary );
 
   primary.setExtent( QgsRectangle( 100, 100, 200, 200 ) );
-  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( QTest::qWaitFor( [&]() {
+    return ctl.stats().appliedSyncCount >= 1
+           && secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 );
+  }, 5000 ) );
   REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().xMaximum() == Approx( primary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().yMinimum() == Approx( primary.extent().yMinimum() ).margin( 1e-3 ) );
@@ -64,7 +67,10 @@ TEST_CASE( "Dual viewport: 2. secondary -> primary pan", "[app][dual_viewport]" 
   RsDualViewportSyncController ctl( &primary, &secondary );
 
   secondary.setExtent( QgsRectangle( -50, -50, 50, 50 ) );
-  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( QTest::qWaitFor( [&]() {
+    return ctl.stats().appliedSyncCount >= 1
+           && primary.extent().xMinimum() == Approx( secondary.extent().xMinimum() ).margin( 1e-3 );
+  }, 5000 ) );
   REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().xMaximum() == Approx( secondary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMinimum() == Approx( secondary.extent().yMinimum() ).margin( 1e-3 ) );
@@ -95,7 +101,9 @@ TEST_CASE( "Dual viewport: 3. rapid 500 extentChanged updates coalesce efficient
   }
 
   // Wait for trailing 16ms throttle to flush
-  QTest::qWait( 80 );
+  REQUIRE( QTest::qWaitFor( [&]() {
+    return secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 );
+  }, 5000 ) );
 
   const auto stats = ctl.stats();
   REQUIRE( stats.extentChangedEvents >= eventCount );
@@ -228,7 +236,9 @@ TEST_CASE( "Dual viewport: 8. rapid alternating source viewport events", "[app][
   }
 
   // Final event was on secondary (i = 50: (500, 500, 600, 600))
-  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( QTest::qWaitFor( [&]() {
+    return primary.extent().xMinimum() == Approx( secondary.extent().xMinimum() ).margin( 1e-3 );
+  }, 5000 ) );
   REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().xMaximum() == Approx( secondary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMinimum() == Approx( secondary.extent().yMinimum() ).margin( 1e-3 ) );

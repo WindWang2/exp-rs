@@ -174,11 +174,11 @@ TEST_CASE("RasterProcessingDialogBase runGdalTask", "[dialog][base][async]")
         });
 
         // Wait until the worker is inside the loop.
-        for (int i = 0; i < 400 && steps.load() < 3; ++i) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        REQUIRE(steps.load() >= 3);
+        REQUIRE(sicnu_test::waitUntil(
+            [&] { return steps.load() >= 3; },
+            5000,
+            [] { return "worker reached step 3"; },
+            [] { QCoreApplication::processEvents(QEventLoop::AllEvents, 10); }));
         REQUIRE(dialog.isRunning());
 
         dialog.cancelButton()->click();

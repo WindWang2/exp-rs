@@ -34,21 +34,55 @@ bool pixelPurityIndex( const float *pixels, size_t count, int bands,
         return true;
     };
 
-    // Mean-center the data (PPI operates on centered extremes).
+    // Mean-center the data (PPI operates on centered extremes) and track
+    // per-band extrema to enforce the header's zero-variance refusal contract.
     std::vector<double> mean( bands, 0.0 );
+    std::vector<float> bandMin( bands, 0.0f );
+    std::vector<float> bandMax( bands, 0.0f );
     size_t validCount = 0;
     for ( size_t p = 0; p < count; ++p )
     {
         if ( !isValidPixel( p ) )
             continue;
         for ( int b = 0; b < bands; ++b )
-            mean[static_cast<size_t>( b )] += pixels[p * static_cast<size_t>( bands ) + b];
+        {
+            const float v = pixels[p * static_cast<size_t>( bands ) + b];
+            const size_t bi = static_cast<size_t>( b );
+            mean[bi] += v;
+            if ( validCount == 0 )
+            {
+                bandMin[bi] = v;
+                bandMax[bi] = v;
+            }
+            else
+            {
+                if ( v < bandMin[bi] )
+                    bandMin[bi] = v;
+                if ( v > bandMax[bi] )
+                    bandMax[bi] = v;
+            }
+        }
         ++validCount;
     }
     if ( validCount == 0 )
     {
         if ( errorMessage )
             *errorMessage = QStringLiteral( "No valid pixels found for PPI" );
+        return false;
+    }
+    bool hasVariance = false;
+    for ( int b = 0; b < bands; ++b )
+    {
+        if ( bandMax[static_cast<size_t>( b )] > bandMin[static_cast<size_t>( b )] )
+        {
+            hasVariance = true;
+            break;
+        }
+    }
+    if ( !hasVariance )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Zero-variance input: cannot extract endmembers" );
         return false;
     }
     for ( int b = 0; b < bands; ++b )

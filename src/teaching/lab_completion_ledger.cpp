@@ -256,6 +256,7 @@ LabCompletionLedger LabCompletionLedger::loadVerified( const std::string &ledger
   // (never returns false) once the nesting limit is exceeded; the refusal
   // must stay a typed parse issue, not a crash out of loadVerified.
   reader["stackLimit"] = 256;
+  reader["failIfExtra"] = true;
   std::string errors;
   std::istringstream input( result.bytes );
   try

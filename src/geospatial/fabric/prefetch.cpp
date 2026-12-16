@@ -359,31 +359,19 @@ void mergeRect( MergedRead &a, const MergedRead &b )
     a.y1 = std::max( a.y1, b.y1 );
 }
 
-} // namespace
-
-PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
-                                              const std::vector<AccessWindow> &pattern,
-                                              const PrefetchOptions &options,
-                                              const CancelToken &cancel )
+/// Map and merge one asset's intersections. The caller walks assets in
+/// selection order, so only this asset's reads are live at once — peak memory
+/// follows the largest per-asset merged batch rather than the whole
+/// asset×pattern Cartesian product.
+std::vector<MergedRead> planAssetReads( const VirtualCube &cube,
+                                        const std::vector<AccessWindow> &pattern,
+                                        const std::size_t assetIndex,
+                                        std::uint64_t &skippedNoOverview )
 {
-    if ( !RemoteRangeCache::installed() )
-        throw GeoError( ErrorCode::InvalidArgument,
-                        "prefetch needs the range cache installed (/vsirangecache/)" );
-    if ( !cube.grid().valid() )
-        throw GeoError( ErrorCode::InvalidArgument, "cube grid is invalid — cannot prefetch" );
-
-    PrefetchLocalityReport report;
-    report.declaredWindows = pattern.size();
-
-    // Map every declared window onto the intersecting assets (recorded
-    // index facts only — no opens). Windows OUTSIDE the cube grid are
-    // declared input, not errors: the mapping simply finds no asset.
+    const VirtualCubeAssetIndexEntry &entry = cube.assets()[assetIndex];
     std::vector<MergedRead> reads;
-    for ( std::size_t assetIndex = 0; assetIndex < cube.assets().size(); ++assetIndex )
+    if ( entry.hasGrid )
     {
-        const VirtualCubeAssetIndexEntry &entry = cube.assets()[assetIndex];
-        if ( !entry.hasGrid )
-            continue;   // no recorded grid facts — nothing to map without an open
         for ( const AccessWindow &window : pattern )
         {
             if ( window.w <= 0 || window.h <= 0 )
@@ -414,7 +402,7 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
             read.y1 = mapped.window.yOff + mapped.window.height - 1;
             if ( window.band <= 0 )
             {
-                ++report.skippedNoOverview;
+                ++skippedNoOverview;
                 continue;
             }
             read.band = window.band;
@@ -423,16 +411,10 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         }
     }
 
-    // Locality order: asset (selection order), then ascending y/x. Merge
-    // touching/overlapping rects of the SAME asset (single pass over the
-    // sorted touches; n = pattern size, bounded by the caller's queue).
+    // Locality order within the asset: coarser overview levels warm before
+    // finer ones, then ascending y/x (sequential bytes on object storage).
     std::stable_sort( reads.begin(), reads.end(),
                       [ & ]( const MergedRead &a, const MergedRead &b ) {
-                          if ( a.assetIndex != b.assetIndex )
-                              return a.assetIndex < b.assetIndex;
-                          // 12.0 progressive refinement: coarser overview
-                          // levels warm BEFORE finer ones — a zoom-in
-                          // trajectory always has its current zoom warm.
                           if ( a.overview != b.overview )
                               return a.overview > b.overview;
                           if ( a.yOff != b.yOff )
@@ -445,8 +427,8 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         bool absorbed = false;
         for ( MergedRead &open : merged )
         {
-            if ( open.assetIndex == read.assetIndex && open.band == read.band &&
-                 open.overview == read.overview && rectsTouchOrOverlap( open, read ) )
+            if ( open.band == read.band && open.overview == read.overview &&
+                 rectsTouchOrOverlap( open, read ) )
             {
                 mergeRect( open, read );
                 absorbed = true;
@@ -456,23 +438,34 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         if ( !absorbed )
             merged.push_back( read );
     }
-    report.mergedReads = merged.size();
+    return merged;
+}
 
-    // Walk the merged reads: mirror skip, budget, warm read through the
-    // cache spelling. One open per read; identity probes once per asset.
+} // namespace
+
+PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
+                                              const std::vector<AccessWindow> &pattern,
+                                              const PrefetchOptions &options,
+                                              const CancelToken &cancel )
+{
+    if ( !RemoteRangeCache::installed() )
+        throw GeoError( ErrorCode::InvalidArgument,
+                        "prefetch needs the range cache installed (/vsirangecache/)" );
+    if ( !cube.grid().valid() )
+        throw GeoError( ErrorCode::InvalidArgument, "cube grid is invalid — cannot prefetch" );
+
+    PrefetchLocalityReport report;
+    report.declaredWindows = pattern.size();
+
+    // Walk asset-major batches: only one asset's merged read vector is live
+    // at a time. Mirror skip, budget, and warm-read behavior are unchanged;
+    // identity probes remain once per asset.
     std::uint64_t pulled = 0;
     const std::uint64_t budget = options.maxBytes;
-    std::map<std::size_t, std::string> tokenByAsset;
-    for ( std::size_t r = 0; r < merged.size(); ++r )
-    {
-        if ( cancel.cancelled() )
-        {
-            report.skippedCancel += merged.size() - r;
-            break;
-        }
-        const MergedRead &read = merged[r];
-        const VirtualCubeAssetIndexEntry &entry = cube.assets()[read.assetIndex];
-
+    const auto executeRead = [ & ]( const MergedRead &read,
+                                    const VirtualCubeAssetIndexEntry &entry,
+                                    std::string &mirrorToken,
+                                    bool &mirrorTokenResolved ) {
         const int width = read.x1 - read.xOff + 1;
         const int height = read.y1 - read.yOff + 1;
         const RasterWindow window { read.xOff, read.yOff, width, height };
@@ -491,7 +484,7 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         {
             ++report.skippedBudget;
             report.budgetExhausted = true;
-            continue;
+            return;
         }
 
         // Mirror coordination: a hit means the bytes are already local.
@@ -502,11 +495,7 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         {
             try
             {
-                std::string token;
-                const auto tokenIt = tokenByAsset.find( read.assetIndex );
-                if ( tokenIt != tokenByAsset.end() )
-                    token = tokenIt->second;
-                else
+                if ( !mirrorTokenResolved )
                 {
                     // Offline index FIRST (zero network — the mirror knows
                     // the token it materialized under); probe only on an
@@ -514,12 +503,13 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
                     MirrorIndexAssetFacts indexFacts;
                     if ( lookupMirrorAsset( options.mirrorDirectory, entry.record.path,
                                             indexFacts ) )
-                        token = indexFacts.token;
-                    if ( token.empty() )
-                        token = fabricAssetIdentity( entry.record.path,
-                                                     AssetIdentityOptions{} ).token;
-                    tokenByAsset[read.assetIndex] = token;
+                        mirrorToken = indexFacts.token;
+                    if ( mirrorToken.empty() )
+                        mirrorToken = fabricAssetIdentity( entry.record.path,
+                                                           AssetIdentityOptions{} ).token;
+                    mirrorTokenResolved = true;
                 }
+                const std::string &token = mirrorToken;
                 if ( !token.empty() )
                 {
                     const std::string bandSelector = "band" + std::to_string( read.band );
@@ -540,7 +530,7 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
                     if ( !hit.empty() )
                     {
                         ++report.mirrorHits;
-                        continue;
+                        return;
                     }
                 }
             }
@@ -568,7 +558,7 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
                 if ( static_cast<std::size_t>( 2 * read.overview ) > dims.size() )
                 {
                     ++report.skippedNoOverview;
-                    continue;
+                    return;
                 }
                 const int ow = dims[2 * ( read.overview - 1 )];
                 const int oh = dims[2 * ( read.overview - 1 ) + 1];
@@ -602,6 +592,52 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
         catch ( const GeoError & )
         {
             ++report.failed;   // a failed warm is honest, never walk-aborting
+        }
+    };
+
+    bool cancelObserved = false;
+    for ( std::size_t assetIndex = 0; assetIndex < cube.assets().size(); ++assetIndex )
+    {
+        const std::vector<MergedRead> merged =
+          planAssetReads( cube, pattern, assetIndex, report.skippedNoOverview );
+        report.mergedReads += merged.size();
+
+        std::string mirrorToken;
+        bool mirrorTokenResolved = false;
+        std::size_t r = 0;
+        bool cancelled = cancel.cancelled();
+        for ( ; !cancelled && r < merged.size(); ++r )
+        {
+            if ( cancel.cancelled() )
+            {
+                cancelled = true;
+                break;
+            }
+            executeRead( merged[r], cube.assets()[assetIndex], mirrorToken,
+                         mirrorTokenResolved );
+        }
+        if ( cancelled )
+        {
+            report.skippedCancel += merged.size() - r;
+            cancelObserved = true;
+        }
+
+        if ( cancelObserved )
+        {
+            // The legacy materialized implementation had already mapped every
+            // asset before observing cancellation, so its report counted every
+            // unexecuted merged read. Preserve that accounting exactly by
+            // mapping future assets once, while still discarding each batch
+            // immediately instead of retaining the Cartesian product.
+            for ( std::size_t futureIndex = assetIndex + 1;
+                  futureIndex < cube.assets().size(); ++futureIndex )
+            {
+                const std::vector<MergedRead> futureMerged = planAssetReads(
+                  cube, pattern, futureIndex, report.skippedNoOverview );
+                report.mergedReads += futureMerged.size();
+                report.skippedCancel += futureMerged.size();
+            }
+            break;
         }
     }
     return report;
