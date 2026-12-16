@@ -1245,6 +1245,37 @@ TEST_CASE( "verifier14 C-6: a relation whose any side is unevaluated is Indeterm
     requireRoundTrip( rightMissingResult );
 }
 
+TEST_CASE( "verifier14 C-6a: present-but-wrong-typed operand references are spec-invalid",
+           "[verifier14][checks][relational]" )
+{
+    Bundle bundle;
+    bundle.artifacts.descriptions[kDemRef] = rasterGrid( 512, 512 );
+    bundle.metrics.values["pixel_count"] = MetricValue{ 262144.0, "pixels" };
+
+    Json::Value badMetric = operand( "metric", "pixel_count" );
+    badMetric["name"] = 42;
+    const VerificationCheck metricCheck = relationalCheck(
+        "relation.bad_metric_type", kDemRef,
+        relationParams( "sum_equals", operand( "artifact", kDemRef, "size.width" ),
+                        badMetric, pinExpectation( 262656.0 ) ) );
+    const CheckResult metricResult =
+        sicnu::verification::runRelationalCheck( metricCheck, bundle.inputs() );
+    REQUIRE( metricResult.status == CheckStatus::Indeterminate );
+    REQUIRE( metricResult.failureCode == fcv::kSpecInvalid );
+
+    Json::Value badArtifact = operand( "artifact", kDemRef, "size.width" );
+    badArtifact["ref"] = 42;
+    const VerificationCheck artifactCheck = relationalCheck(
+        "relation.bad_artifact_type", kDemRef,
+        relationParams( "sum_equals", badArtifact,
+                        operand( "artifact", kDemRef, "size.height" ),
+                        pinExpectation( 1024.0 ) ) );
+    const CheckResult artifactResult =
+        sicnu::verification::runRelationalCheck( artifactCheck, bundle.inputs() );
+    REQUIRE( artifactResult.status == CheckStatus::Indeterminate );
+    REQUIRE( artifactResult.failureCode == fcv::kSpecInvalid );
+}
+
 TEST_CASE( "verifier14 C-6b: a NaN operand cannot be consistent with anything",
            "[verifier14][checks][relational]" )
 {

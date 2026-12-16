@@ -225,17 +225,24 @@ bool readOperand( const Json::Value &json, const std::string &defaultReference, 
         }
         out.factPath = factMember->asString();
         const Json::Value *refMember = json.isMember( "ref" ) ? &json["ref"] : nullptr;
-        out.reference =
-            refMember != nullptr && refMember->isString() ? refMember->asString() : defaultReference;
+        if ( refMember != nullptr && !refMember->isString() )
+        {
+            problem = "an artifact operand member 'ref' must be a string when present";
+            return false;
+        }
+        out.reference = refMember != nullptr ? refMember->asString() : defaultReference;
         return true;
     }
     if ( source == "metric" )
     {
         out.isArtifact = false;
         const Json::Value *nameMember = json.isMember( "name" ) ? &json["name"] : nullptr;
-        out.reference =
-            nameMember != nullptr && nameMember->isString() ? nameMember->asString()
-                                                            : defaultReference;
+        if ( nameMember != nullptr && !nameMember->isString() )
+        {
+            problem = "a metric operand member 'name' must be a string when present";
+            return false;
+        }
+        out.reference = nameMember != nullptr ? nameMember->asString() : defaultReference;
         return true;
     }
     problem = "operand source '" + source + "' is not one of artifact|metric";
