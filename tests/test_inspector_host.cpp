@@ -196,3 +196,25 @@ TEST_CASE( "InspectorHost: switching tabs populates the newly shown section",
   tabs->setCurrentIndex( 0 );
   REQUIRE( general.populates == 2 );
 }
+
+TEST_CASE( "InspectorHost cancels pending work in hidden supported sections",
+           "[inspector_host][contract]" )
+{
+  ensureApp();
+  sicnu::app::InspectorHost host;
+  FakeRasterSection metadata( QStringLiteral( "metadata" ), 10 );
+  FakeRasterSection general( QStringLiteral( "general" ), 0 );
+  host.registerSection( &metadata );
+  host.registerSection( &general );
+
+  host.setSnapshot( snapRaster() );
+  REQUIRE( general.populates == 1 );
+  CHECK( metadata.populates == 0 );
+  CHECK( metadata.cancels == 1 );
+
+  auto *tabs = host.findChild<QTabWidget *>( QStringLiteral( "rsInspectorTabs" ) );
+  REQUIRE( tabs );
+  tabs->setCurrentWidget( &metadata );
+  CHECK( metadata.populates == 1 );
+  CHECK( general.cancels == 1 );
+}
