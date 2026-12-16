@@ -367,9 +367,9 @@ Json::Value recipeSearch( const Json::Value &argsIn )
         arr.append( o );
     }
     out["hits"] = arr;
-    out["total"] = static_cast<int>( hits.hits.size() );
+    out["total"] = hits.totalMatches;
     out["registry_revision"] = Json::UInt64( hits.registryRevision );
-    out["truncated"] = false;
+    out["truncated"] = static_cast<int>( hits.hits.size() ) < hits.totalMatches;
     out["counts"] = Json::objectValue;
     out["counts"]["hits"] = static_cast<int>( hits.hits.size() );
     out["sources"] = Json::objectValue;

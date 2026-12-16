@@ -357,6 +357,7 @@ RecipeRouterResult RecipeRouter::search( const RecipeQuery &query ) const
         return a.entry.recipeId < b.entry.recipeId;
     } );
 
+    result.totalMatches = static_cast<int>( scored.size() );
     int limit = query.limit;
     if ( limit <= 0 )
         limit = 5;
