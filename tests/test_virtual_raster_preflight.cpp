@@ -311,6 +311,33 @@ TEST_CASE( "Partially overlapping extents are a warning that allows creation",
   CHECK( result.canCreate );
 }
 
+TEST_CASE( "A fractional-pixel origin shift requires resampling while integer shifts stay aligned",
+           "[virtual_raster_preflight]" )
+{
+  QTemporaryDir dir;
+  DataManager manager;
+
+  const AssetId reference = registerRaster(
+    manager, writeGrid( dir.filePath( QStringLiteral( "reference.tif" ) ),
+                        500000, 4500000, 30, QStringLiteral( "EPSG:32648" ) ) );
+  const AssetId fractional = registerRaster(
+    manager, writeGrid( dir.filePath( QStringLiteral( "fractional.tif" ) ),
+                        500015, 4500015, 30, QStringLiteral( "EPSG:32648" ) ) );
+  const AssetId integral = registerRaster(
+    manager, writeGrid( dir.filePath( QStringLiteral( "integral.tif" ) ),
+                        500030, 4500030, 30, QStringLiteral( "EPSG:32648" ) ) );
+
+  const PreflightResult shifted = preflightVirtualRaster(
+    recipeFor( { BandRef{ reference, 1 }, BandRef{ fractional, 1 } } ), manager );
+  CHECK( shifted.verdict == PreflightVerdict::RequiresResampling );
+  CHECK_FALSE( shifted.canCreate );
+
+  const PreflightResult aligned = preflightVirtualRaster(
+    recipeFor( { BandRef{ reference, 1 }, BandRef{ integral, 1 } } ), manager );
+  CHECK( aligned.verdict == PreflightVerdict::PartialOverlap );
+  CHECK( aligned.canCreate );
+}
+
 TEST_CASE( "Differing CRSs require reprojection, creatable only with a target CRS",
            "[virtual_raster_preflight]" )
 {
@@ -461,11 +488,13 @@ TEST_CASE( "A union extent policy tolerates disjoint inputs",
                         500000, 4500000, 30, QStringLiteral( "EPSG:32648" ) ) );
   const AssetId b = registerRaster(
     manager, writeGrid( dir.filePath( QStringLiteral( "b.tif" ) ),
-                        900000, 4600000, 30, QStringLiteral( "EPSG:32648" ) ) );
+                        900020, 4600020, 30, QStringLiteral( "EPSG:32648" ) ) );
 
   // The same disjoint inputs that NoOverlap rejects under the default
   // Intersection policy are creatable under an explicit Union (uncovered
-  // pixels are NoData-filled).
+  // pixels are NoData-filled). The distant origins stay phase-aligned to the
+  // reference lattice: this case is about extent policy, not fractional-pixel
+  // resampling.
   VirtualRasterRecipe recipe = recipeFor( { BandRef{ a, 1 }, BandRef{ b, 1 } } );
   recipe.extentPolicy = ExtentPolicy::Union;
 
