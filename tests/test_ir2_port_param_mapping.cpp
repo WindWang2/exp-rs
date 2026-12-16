@@ -436,6 +436,24 @@ TEST_CASE( "Registry executor confines every artifact to the run directory",
         CHECK_FALSE( QFile::exists( stale ) );
     }
 
+    // 3b. A declared output aliasing a non-input parameter reference (mask,
+    // reference, ...) is an input dependency, not a stale leftover. Preclean
+    // must protect it even when the reference is not named "input".
+    {
+        NodeFact node = makeNode( QStringLiteral( "alias" ), {} );
+        node.operatorId = QStringLiteral( "test:ir2_ghost_artifact" );
+        const QString alias = QDir( runDir.path() ).filePath( "alias.out.tif" );
+        {
+            QFile aliasFile( alias );
+            REQUIRE( aliasFile.open( QIODevice::WriteOnly ) );
+            aliasFile.write( QByteArrayLiteral( "mask-bytes" ) );
+            aliasFile.close();
+        }
+        node.parameters = QJsonObject{ { QStringLiteral( "mask" ), alias } };
+        ( void )executor( node, {}, runDir.path(), nullptr );
+        CHECK( QFile::exists( alias ) );
+    }
+
     // 4. A directory where a file is expected is not an artifact.
     {
         REQUIRE( QDir( runDir.path() ).mkdir( QStringLiteral( "dirnode.out.tif" ) ) );
