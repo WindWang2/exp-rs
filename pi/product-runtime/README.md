@@ -112,7 +112,7 @@ responsibility before executing a tool.
 | `error` | `code`, generic `message` |
 | `closed` | `reason` |
 
-Host tools execute sequentially, with a defensive pending-call cap of 16 and
+Host tools execute sequentially, with a defensive pending-call cap of 1 and
 a 1 MiB argument limit. Cancel emits `tool.cancel` for pending native work.
 Even if the SDK has already settled, the wrapper withholds `settled` until
 the matching `tool.result` acknowledges each pending call. Shutdown, stdin

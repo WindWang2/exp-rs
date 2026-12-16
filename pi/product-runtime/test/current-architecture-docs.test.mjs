@@ -97,3 +97,15 @@ test("the controlled session keeps a no-bypass host tool loadout", () => {
   assert.doesNotMatch(source, /exp-rs --mcp/);
   assert.doesNotMatch(source, /createExtensionRuntime\(\)[\s\S]{0,80}extensions:\s*\[[^\]\n]+,/);
 });
+
+test("product README matches the protocol pending-call cap", () => {
+  const protocol = read("pi/product-runtime/protocol.mjs");
+  const match = protocol.match(/pending:\s*(\d+),\s*modelRequests:/);
+  assert.ok(match, "protocol LIMITS must declare the pending-call cap");
+  const readme = read("pi/product-runtime/README.md");
+  assert.match(
+    readme,
+    new RegExp(`defensive pending-call cap of ${match[1]}(?!\\d)`),
+    `README must document the protocol pending-call cap of ${match[1]}`,
+  );
+});
