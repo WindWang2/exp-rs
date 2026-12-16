@@ -73,15 +73,19 @@ def quantize8(v):
     return round(max(0.0, min(1.0, v)) * 255.0) / 255.0
 
 
-def write_gtiff(path, bands_data, dates=None, band_roles=None, dtype=gdal.GDT_Float32):
+def write_gtiff(path, bands_data, dates=None, band_roles=None, dtype=gdal.GDT_Float32,
+                grid=None):
     drv = gdal.GetDriverByName("GTiff")
     nb = len(bands_data)
     ds = drv.Create(path, WIDTH, HEIGHT, nb, dtype,
                     options=["COMPRESS=DEFLATE", "TILED=NO"])
-    ds.SetGeoTransform((ORIGIN_X, PIXEL, 0.0, ORIGIN_Y, 0.0, -PIXEL))
-    srs = osr.SpatialReference()
-    srs.ImportFromEPSG(4326)
-    ds.SetProjection(srs.ExportToWkt())
+    if grid is None:
+        ds.SetGeoTransform((ORIGIN_X, PIXEL, 0.0, ORIGIN_Y, 0.0, -PIXEL))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(4326)
+        ds.SetProjection(srs.ExportToWkt())
+    else:
+        grid(ds)
     if dates:
         ds.SetMetadataItem("SICNU_ACQUISITION_DATE", dates)
     np_dtype = np.float32 if dtype == gdal.GDT_Float32 else np.uint8
@@ -185,7 +189,8 @@ def gen_sar(out_dir, seed):
     change_gt = [[1.0 if codes[y][x] == 1 and 20 <= x < 60 and 20 <= y < 60 else 0.0
                   for x in range(WIDTH)] for y in range(HEIGHT)]
     p = os.path.join(d, "change_groundtruth.tif")
-    write_gtiff(p, [change_gt], dtype=gdal.GDT_Byte)
+    write_gtiff(p, [change_gt], dtype=gdal.GDT_Byte,
+                grid=sar_grid)
     print(f"wrote {p}")
 
     # DEM for the #785 terrain-correction demo: gentle hills 100–800 m.

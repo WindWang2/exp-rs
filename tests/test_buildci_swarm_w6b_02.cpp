@@ -231,6 +231,20 @@ TEST_CASE( "lab10 documents quantization zeros and lab12 uses canonical prerequi
   CHECK_FALSE( prerequisites.contains( QStringLiteral( "lab4_change_detection（光学变化检测，作对照）" ) ) );
 }
 
+TEST_CASE( "SAR fixture generator writes change truth on the imagery grid [F-O-data-labs-01-03]",
+           "[buildci][w6b_02][labs]" )
+{
+  QFile file( sourcePath( QStringLiteral( "scripts/gen_lab_fixtures.py" ) ) );
+  REQUIRE( file.open( QIODevice::ReadOnly ) );
+  const QString script = QString::fromUtf8( file.readAll() );
+  REQUIRE_FALSE( script.isEmpty() );
+
+  CHECK( script.contains( QStringLiteral( "grid=None" ) ) );
+  const int truthCall = script.indexOf( QStringLiteral( "write_gtiff(p, [change_gt]" ) );
+  REQUIRE( truthCall >= 0 );
+  CHECK( script.mid( truthCall, 160 ).contains( QStringLiteral( "grid=sar_grid" ) ) );
+}
+
 TEST_CASE( "pipeline examples and toolbox coverage data use truthful contracts [F-O-data-misc-01-03/F-O-data-processing-01-01]",
            "[buildci][w6b_02][data]" )
 {
