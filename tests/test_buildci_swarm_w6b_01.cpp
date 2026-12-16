@@ -14,6 +14,8 @@
 #include <QJsonParseError>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
+#include <QPair>
 #include <QRegularExpression>
 #include <QSet>
 #include <QString>
@@ -415,6 +417,84 @@ TEST_CASE( "w6b01 component defaults use consumed fields and honest descriptions
 
 TEST_CASE( "w6b01 owned styles declare applicability and transparent dry water pixels", "[w6b01][styles]" )
 {
+  const QDir styleDir( repoPath( "data/cartography/styles" ) );
+  const QFileInfoList styleFiles = styleDir.entryInfoList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( styleFiles.size() == 17 );
+  for ( const QFileInfo &file : styleFiles )
+  {
+    const QString relative = QStringLiteral( "data/cartography/styles/" ) + file.fileName();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject style = objectAt( readJson( relativeUtf8.constData() ) );
+    REQUIRE( !style.isEmpty() );
+    INFO( file.fileName().toStdString() );
+    const QJsonObject applicability = style.value( QStringLiteral( "applicability" ) ).toObject();
+    CHECK( !applicability.isEmpty() );
+    const bool hasApplicabilityContract =
+      applicability.contains( QStringLiteral( "modalities" ) ) ||
+      applicability.contains( QStringLiteral( "value_domain" ) ) ||
+      applicability.contains( QStringLiteral( "semantics" ) );
+    CHECK( hasApplicabilityContract );
+  }
+
+  const QHash<QString, QStringList> expectedModalities = {
+    { QStringLiteral( "style.bare-soil.json" ), { QStringLiteral( "optical" ) } },
+    { QStringLiteral( "style.burn-severity.json" ), { QStringLiteral( "optical" ) } },
+    { QStringLiteral( "style.change-gain-loss.json" ), { QStringLiteral( "optical" ), QStringLiteral( "sar" ), QStringLiteral( "multimodal" ) } },
+    { QStringLiteral( "style.dem-hillshade.json" ), { QStringLiteral( "terrain" ) } },
+    { QStringLiteral( "style.flood-extent.json" ), { QStringLiteral( "optical" ), QStringLiteral( "sar" ), QStringLiteral( "multimodal" ) } },
+    { QStringLiteral( "style.flood-probability.json" ), { QStringLiteral( "optical" ), QStringLiteral( "sar" ), QStringLiteral( "multimodal" ) } },
+    { QStringLiteral( "style.landcover-classes.json" ), { QStringLiteral( "optical" ), QStringLiteral( "sar" ), QStringLiteral( "multimodal" ) } },
+    { QStringLiteral( "style.ndvi.json" ), { QStringLiteral( "optical" ) } },
+    { QStringLiteral( "style.ndwi.json" ), { QStringLiteral( "optical" ) } },
+    { QStringLiteral( "style.sar-backscatter.json" ), { QStringLiteral( "sar" ) } },
+    { QStringLiteral( "style.sar-change.json" ), { QStringLiteral( "sar" ) } },
+    { QStringLiteral( "style.slope-classes.json" ), { QStringLiteral( "terrain" ) } },
+    { QStringLiteral( "style.snow-cover.json" ), { QStringLiteral( "optical" ) } },
+    { QStringLiteral( "style.water-extent.json" ), { QStringLiteral( "optical" ), QStringLiteral( "sar" ), QStringLiteral( "multimodal" ) } },
+  };
+  for ( auto it = expectedModalities.constBegin(); it != expectedModalities.constEnd(); ++it )
+  {
+    const QString relative = QStringLiteral( "data/cartography/styles/" ) + it.key();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject style = objectAt( readJson( relativeUtf8.constData() ) );
+    const QStringList actual = stringList( style.value( QStringLiteral( "applicability" ) ).toObject()
+      .value( QStringLiteral( "modalities" ) ).toArray() );
+    for ( const QString &modality : it.value() )
+    {
+      INFO( it.key().toStdString() + " modality " + modality.toStdString() );
+      CHECK( actual.contains( modality ) );
+    }
+  }
+
+  const QHash<QString, QPair<double, double>> expectedDomains = {
+    { QStringLiteral( "style.bare-soil.json" ), { -0.5, 0.6 } },
+    { QStringLiteral( "style.burn-severity.json" ), { -2.0, 2.0 } },
+    { QStringLiteral( "style.change-gain-loss.json" ), { -1.0, 1.0 } },
+    { QStringLiteral( "style.flood-extent.json" ), { 0.0, 3.0 } },
+    { QStringLiteral( "style.flood-probability.json" ), { 0.0, 1.0 } },
+    { QStringLiteral( "style.landcover-classes.json" ), { 1.0, 7.0 } },
+    { QStringLiteral( "style.ndvi.json" ), { -1.0, 1.0 } },
+    { QStringLiteral( "style.ndwi.json" ), { -1.0, 1.0 } },
+    { QStringLiteral( "style.sar-backscatter.json" ), { -25.0, 0.0 } },
+    { QStringLiteral( "style.sar-change.json" ), { -3.0, 3.0 } },
+    { QStringLiteral( "style.slope-classes.json" ), { 0.0, 90.0 } },
+    { QStringLiteral( "style.snow-cover.json" ), { 0.0, 3.0 } },
+    { QStringLiteral( "style.uncertainty-confidence.json" ), { 0.0, 1.0 } },
+    { QStringLiteral( "style.urban-builtup.json" ), { 0.0, 1.0 } },
+    { QStringLiteral( "style.water-extent.json" ), { 0.0, 1.0 } },
+  };
+  for ( auto it = expectedDomains.constBegin(); it != expectedDomains.constEnd(); ++it )
+  {
+    const QString relative = QStringLiteral( "data/cartography/styles/" ) + it.key();
+    const QByteArray relativeUtf8 = relative.toUtf8();
+    const QJsonObject domain = objectAt( readJson( relativeUtf8.constData() ) )
+      .value( QStringLiteral( "applicability" ) ).toObject()
+      .value( QStringLiteral( "value_domain" ) ).toObject();
+    INFO( it.key().toStdString() );
+    CHECK( domain.value( QStringLiteral( "min" ) ).toDouble() == it.value().first );
+    CHECK( domain.value( QStringLiteral( "max" ) ).toDouble() == it.value().second );
+  }
+
   const QJsonObject ndvi = objectAt( readJson( "data/cartography/styles/style.ndvi.json" ) );
   REQUIRE( !ndvi.isEmpty() );
   const QJsonObject ndviApplicability = ndvi.value( QStringLiteral( "applicability" ) ).toObject();

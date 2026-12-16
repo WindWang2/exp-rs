@@ -13,7 +13,8 @@
  "applicability": {
   "modalities": [
    "optical",
-   "sar"
+   "sar",
+   "multimodal"
   ],
   "value_domain": {
    "min": 0,

@@ -10,6 +10,15 @@
   "backscatter"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "sar"
+  ],
+  "value_domain": {
+   "min": -25,
+   "max": 0
+  }
+ },
  "raster": {
   "renderertype": "singleband_gray",
   "band": 1,

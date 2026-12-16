@@ -10,6 +10,17 @@
   "classification"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "optical",
+   "sar",
+   "multimodal"
+  ],
+  "value_domain": {
+   "min": 1,
+   "max": 7
+  }
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,

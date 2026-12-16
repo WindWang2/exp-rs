@@ -11,6 +11,15 @@
   "change"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "optical"
+  ],
+  "value_domain": {
+   "min": -2,
+   "max": 2
+  }
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,

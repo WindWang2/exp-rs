@@ -10,6 +10,15 @@
   "change"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "sar"
+  ],
+  "value_domain": {
+   "min": -3,
+   "max": 3
+  }
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,

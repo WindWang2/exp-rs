@@ -11,6 +11,11 @@
   "elevation"
  ],
  "applies_to": "raster",
+ "applicability": {
+  "modalities": [
+   "terrain"
+  ]
+ },
  "raster": {
   "renderertype": "singleband_pseudocolor",
   "band": 1,
