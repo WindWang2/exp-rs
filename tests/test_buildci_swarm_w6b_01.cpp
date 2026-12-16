@@ -615,6 +615,34 @@ TEST_CASE( "w6b01 recommended components do not duplicate explicit slot componen
   }
 }
 
+TEST_CASE( "w6b01 operational A3 variant lays out inherited status label", "[w6b01][templates][geometry]" )
+{
+  const QJsonObject operational = objectAt( readJson( "data/cartography/templates/operational-sheet-a3l.json" ) );
+  REQUIRE( !operational.isEmpty() );
+  const QJsonObject status = slotByRole( operational, QStringLiteral( "label.status" ) );
+  REQUIRE( !status.isEmpty() );
+  const QJsonObject legend = slotByRole( operational, QStringLiteral( "legend.primary" ) );
+  REQUIRE( !legend.isEmpty() );
+  const QJsonObject map = slotByRole( operational, QStringLiteral( "map.main" ) );
+  REQUIRE( !map.isEmpty() );
+
+  const QJsonArray statusRect = status.value( QStringLiteral( "rect_mm" ) ).toArray();
+  const QJsonArray legendRect = legend.value( QStringLiteral( "rect_mm" ) ).toArray();
+  const QJsonArray mapRect = map.value( QStringLiteral( "rect_mm" ) ).toArray();
+  REQUIRE( statusRect.size() == 4 );
+  REQUIRE( legendRect.size() == 4 );
+  REQUIRE( mapRect.size() == 4 );
+  const auto overlaps = []( const QJsonArray &a, const QJsonArray &b ) {
+    return a.at( 0 ).toDouble() < b.at( 0 ).toDouble() + b.at( 2 ).toDouble()
+           && b.at( 0 ).toDouble() < a.at( 0 ).toDouble() + a.at( 2 ).toDouble()
+           && a.at( 1 ).toDouble() < b.at( 1 ).toDouble() + b.at( 3 ).toDouble()
+           && b.at( 1 ).toDouble() < a.at( 1 ).toDouble() + a.at( 3 ).toDouble();
+  };
+  CHECK( !overlaps( statusRect, mapRect ) );
+  CHECK( !overlaps( statusRect, legendRect ) );
+  CHECK( statusRect.at( 1 ).toDouble() + statusRect.at( 3 ).toDouble() <= 265.0 );
+}
+
 TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01][index]" )
 {
   const QJsonObject index = objectAt( readJson( "data/cartography/index.json" ) );
