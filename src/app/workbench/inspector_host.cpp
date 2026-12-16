@@ -39,6 +39,9 @@ void InspectorHost::registerSection( InspectorSection *section )
     section->setParent( this );
     section->hide();
     m_sections.append( section );
+    connect( section, &QObject::destroyed, this, [this]( QObject *object ) {
+        m_sections.removeAll( static_cast<InspectorSection *>( object ) );
+    } );
     // Stable ordering by (order, id).
     std::sort( m_sections.begin(), m_sections.end(),
                []( InspectorSection *a, InspectorSection *b ) {
@@ -165,10 +168,16 @@ void InspectorHost::rebuildTabs()
     }
 
     m_rebuilding = false;
-    if ( InspectorSection *shown = currentSection() )
+    InspectorSection *shown = currentSection();
+    if ( shown )
     {
         shown->populate( m_snapshot );
         shown->setProperty( "rsLazyPopulated", true );
+    }
+    for ( InspectorSection *section : m_sections )
+    {
+        if ( section != shown && section->supports( m_snapshot ) )
+            section->cancelPending();
     }
 }
 
@@ -181,8 +190,13 @@ void InspectorHost::onTabChanged( int index )
     if ( !tabs || index < 0 || index >= tabs->count() )
         return;
     InspectorSection *section = qobject_cast<InspectorSection *>( tabs->widget( index ) );
-    if ( !section || !m_hasSnapshot || !section->supports( m_snapshot ) )
+    if ( !section || !m_sections.contains( section ) || !m_hasSnapshot || !section->supports( m_snapshot ) )
         return;
+    for ( InspectorSection *other : m_sections )
+    {
+        if ( other != section && other->supports( m_snapshot ) )
+            other->cancelPending();
+    }
     section->populate( m_snapshot );
     section->setProperty( "rsLazyPopulated", true );
 }
