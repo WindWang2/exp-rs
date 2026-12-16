@@ -709,6 +709,30 @@ class WorkflowSessionTool final : public SpatialTool
 
       if ( action == "save" )
       {
+        // Boundary input is model-controlled JSON. A wrong type must be a
+        // typed refusal here, never a Json::LogicError escaping into whichever
+        // host invoked the tool (nor a malformed checkpoint silently saved).
+        const auto typeFailure = []( const char *field, const char *expected ) {
+          return SpatialToolResult::failure(
+            std::string( "parameter '" ) + field + "' must be " + expected,
+            error_codes::kInvalidParameter, "validation" );
+        };
+        for ( const char *field : { "stage_cursor", "goal", "intent" } )
+        {
+          if ( input.isMember( field ) && !input[field].isString() )
+            return typeFailure( field, "a string" );
+        }
+        for ( const char *field : { "ir", "analysis", "plan_binding", "input_facts" } )
+        {
+          if ( input.isMember( field ) && !input[field].isObject() )
+            return typeFailure( field, "an object" );
+        }
+        for ( const char *field : { "repairs", "refusals", "decisions", "failed_attempts" } )
+        {
+          if ( input.isMember( field ) && !input[field].isArray() )
+            return typeFailure( field, "an array" );
+        }
+
         HarnessSessionState state;
         state.sessionId = sessionId;
         state.stageCursor = input.get( "stage_cursor", session_stages::kIntent ).asString();
