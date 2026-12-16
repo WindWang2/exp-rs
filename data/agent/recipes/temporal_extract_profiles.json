@@ -38,7 +38,8 @@
       "name": "series_table",
       "from_step": "extract",
       "port": "output",
-      "kind": "report"
+      "kind": "report",
+      "file_format": "csv"
     }
   ],
   "verification": {

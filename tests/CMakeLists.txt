@@ -12851,6 +12851,24 @@ target_include_directories(benchmark_contract9 PRIVATE
 target_compile_definitions(benchmark_contract9 PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
+# Recipe output-path contract: deliberately minimal linkage (catalog +
+# controlled resolver stub) so non-raster output extensions are behaviorally
+# pinned without building the processing monolith.
+add_executable(test_recipe_output_extensions test_recipe_output_extensions.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/harness/recipe_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_error.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_actions.cpp)
+target_link_libraries(test_recipe_output_extensions PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core)
+target_include_directories(test_recipe_output_extensions PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_recipe_output_extensions PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sicnu_link_jsoncpp(test_recipe_output_extensions)
+sicnu_discover_tests(test_recipe_output_extensions)
+
 # Harness 9.0 contract floors: suggested-action resolution (#881) and recipe
 # gate truth/degradation semantics (#867), cross-checked against the live
 # tool registry and the authoritative workbench command definitions.

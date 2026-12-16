@@ -1,0 +1,64 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "agent/harness/entity_resolver.h"
+#include "agent/harness/recipe_catalog.h"
+
+#include <QDir>
+#include <QTemporaryDir>
+
+#include <json/json.h>
+
+namespace sicnu::agent::harness
+{
+
+std::optional<ResolvedDataset> resolveDatasetRef( const QString &rawRef, HarnessError *error )
+{
+  if ( rawRef.trimmed().isEmpty() )
+  {
+    if ( error )
+      *error = HarnessError::make( error_codes::kInvalidParameter, "empty dataset reference" );
+    return std::nullopt;
+  }
+  ResolvedDataset resolved;
+  resolved.path = rawRef;
+  resolved.canonicalPath = rawRef;
+  resolved.resolution = QStringLiteral( "path" );
+  return resolved;
+}
+
+Json::Value datasetCandidates( const QString & )
+{
+  return Json::Value( Json::arrayValue );
+}
+
+} // namespace sicnu::agent::harness
+
+using sicnu::agent::harness::HarnessError;
+using sicnu::agent::harness::RecipeCatalog;
+
+TEST_CASE( "declared CSV recipe outputs use CSV default paths", "[agent][recipes][outputs]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  QTemporaryDir outputDir;
+  REQUIRE( outputDir.isValid() );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["collection"] = "/tmp/temporal-collection.json";
+  bindings["output_dir"] = outputDir.path().toStdString();
+
+  HarnessError error;
+  const Json::Value plan = catalog.instantiateRecipe( "harness.temporal_extract_profiles", bindings, error );
+  INFO( error.summary );
+  REQUIRE_FALSE( plan.empty() );
+  const Json::Value steps = plan["steps"];
+  REQUIRE( steps.isArray() );
+  REQUIRE( steps.size() == 1 );
+  const std::string output = steps[0]["params"]["output"].asString();
+  INFO( output );
+  CHECK( output.size() > 4 );
+  CHECK( output.compare( output.size() - 4, 4, ".csv" ) == 0 );
+}
