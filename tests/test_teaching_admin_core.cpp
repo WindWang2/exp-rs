@@ -33,6 +33,10 @@
 #include <string>
 #include <thread>
 
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
+
 using namespace sicnu::teaching_admin;
 
 namespace {
@@ -1366,6 +1370,48 @@ TEST_CASE( "pack inventory verifies digests, byte pins and presence by tier",
         REQUIRE( hugeInv.packs.size() == 3 );
         CHECK( hugeInv.packs.last().declaredBytes == -1 );
     }
+
+#ifndef Q_OS_WIN
+    // POSIX permission injection: an existing-but-unreadable input is not
+    // zero bytes of evidence. It must be a typed availability issue.
+    if ( ::geteuid() != 0 )
+    {
+        const QString unreadablePath = root.filePath( QStringLiteral( "data/unreadable.tif" ) );
+        {
+            QFile f( unreadablePath );
+            REQUIRE( f.open( QIODevice::WriteOnly ) );
+            f.write( QByteArray( "unreadable scene bytes" ) );
+        }
+        REQUIRE( QFile::setPermissions( unreadablePath, QFileDevice::Permissions() ) );
+
+        QJsonObject unreadablePack{
+            { QStringLiteral( "schema_version" ), QStringLiteral( "sicnu.lab-pack/1" ) },
+            { QStringLiteral( "lab_id" ), QStringLiteral( "unreadable" ) },
+            { QStringLiteral( "pack_version" ), QStringLiteral( "1" ) },
+            { QStringLiteral( "license" ), QStringLiteral( "generated-in-repo" ) },
+            { QStringLiteral( "inputs" ),
+              QJsonArray{ QJsonObject{
+                { QStringLiteral( "path" ), QStringLiteral( "data/unreadable.tif" ) },
+                { QStringLiteral( "role" ), QStringLiteral( "sample" ) },
+                { QStringLiteral( "provenance" ), QStringLiteral( "generated-samples" ) } } } },
+        };
+        writePack( QStringLiteral( "unreadable.pack.json" ), unreadablePack );
+        const auto inv = inventoryPacks( root.filePath( QStringLiteral( "data/labs/packs" ) ),
+                                         root.path(), 1024 * 1024 * 1024 );
+        REQUIRE( inv.packs.size() == 4 );
+        const auto &unreadable = inv.packs.last();
+        CHECK_FALSE( unreadable.offlineAvailable );
+        bool typed = false;
+        for ( const auto &i : unreadable.issues )
+            if ( i.code == QLatin1String( "input_unreadable" ) &&
+                 i.severity == QLatin1String( "warning" ) )
+                typed = true;
+        CHECK( typed );
+        CHECK( unreadable.computedBytes == 0 );
+        REQUIRE( QFile::setPermissions( unreadablePath,
+                                        QFileDevice::ReadOwner | QFileDevice::WriteOwner ) );
+    }
+#endif
 }
 
 namespace {
