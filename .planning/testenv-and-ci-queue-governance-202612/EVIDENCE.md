@@ -70,3 +70,14 @@ SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0   
 
 - 队列复核：`gh api 'repos/WindWang2/exp-rs/actions/runs?per_page=100&page=1&created=>=2026-12-09T00:00:00Z'` → page1 仍 **100/100 queued**（2026-12-16 23:2x CST）—— 与 BASELINE 一致，壅塞未缓解
 - 开放 PR 复核：`gh pr list --state open` 新出现 **#2537**（`test(science): align invalidation cache oracle`），files = 仅 `tests/test_science_context_concurrency.cpp` —— 与本 track 写范围**零重叠**（非 CMakeLists、非 workflows、非 scripts/ci），无需剔除
+
+## OUT_OF_SCOPE
+
+- 审查修复副产物外无范围外改动。审计过程中确认（非本 track 修复）：`cmake/SicnuTestEnv.cmake` 的 `SICNU_PYTHON_EXECUTABLE` 钉值归 track 04；`test_workflow_crash_recovery_r4` 等抖动家族的测试体修复归 track 01。
+- pwsh 7.7.1 用户态安装于 `/tmp/pwsh-install/`（非仓库内、非用户级目录污染；为 gate 4/5 的 pwsh 调用前提，D-003）。
+- `audit_labels.py` 初版 dangling 误报修复属于工具自身缺陷修正，非范围外发现。
+
+## Phase 6/7 复核记录
+
+- 三审查完成，发现与处置全表见 REVIEW_LOG.md。**P0=0，P1 open=0**（A2-1/2/3 fixed；S3-1/2 经权威 diff 证伪为上游 rebase 带入）。
+- `git diff origin/master...HEAD --name-only` 复核（037467c970 后）：全部改动在写范围内。
