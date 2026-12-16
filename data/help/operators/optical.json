@@ -618,13 +618,8 @@
         "recommended": "确认该波段的定标增益/偏置与元数据一致后再校正。"
       },
       {
-        "name": "gain",
-        "unit": "W·m⁻²·sr⁻¹·μm⁻¹ / DN",
-        "meaning": "辐亮度增益；缺省时从产品元数据解析。"
-      },
-      {
-        "name": "bias",
-        "meaning": "辐亮度偏置；缺省时从产品元数据解析。"
+        "name": "metadata_path",
+        "meaning": "Landsat *_MTL.txt 或 Sentinel-2 MTD_*.xml 元数据路径；缺省时从输入旁自动探测。DOS1/DOS2 不接受 gain/bias 辐亮度覆盖参数，反射率定标系数必须来自元数据。"
       }
     ],
     "related": [
