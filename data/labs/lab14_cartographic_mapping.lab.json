@@ -74,7 +74,7 @@
       "kind": "raster"
     },
     {
-      "path": "rs:threshold_raster 步骤统计",
+      "path": "data/labs/_tmp/out/lab11/threshold_stats.json",
       "note_zh": "Otsu 阈值 ∈ [-0.05, 0.5] 且 masked 比例自洽；见判分意图 K3",
       "kind": "file"
     },

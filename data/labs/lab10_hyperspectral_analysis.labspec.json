@@ -164,7 +164,7 @@
     },
     {
       "claim": "PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异",
-      "artifact": "rs:endmember_extraction JSON 结果",
+      "artifact": "data/labs/_tmp/out/lab10/ppi_result.json",
       "tolerance_note": "见判分意图 H2"
     },
     {

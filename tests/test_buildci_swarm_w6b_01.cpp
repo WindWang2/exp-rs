@@ -302,6 +302,41 @@ TEST_CASE( "w6b01 scientific-recipe existence hooks are filesystem targets", "[w
 }
 
 
+TEST_CASE( "w6b01 lab artifact references use harvested filesystem targets", "[w6b01][scientific-recipes]" )
+{
+  const struct {
+    const char *path;
+    const char *pseudo;
+    const char *harvested;
+  } rows[] = {
+    { "data/labs/lab10_hyperspectral_analysis.labspec.json",
+      "rs:endmember_extraction JSON 结果",
+      "data/labs/_tmp/out/lab10/ppi_result.json" },
+    { "data/labs/lab13_hyperspectral_analysis.lab.json",
+      "rs:endmember_extraction JSON 结果",
+      "data/labs/_tmp/out/lab10/ppi_result.json" },
+    { "data/labs/grading/lab10_hyperspectral_analysis.intent.json",
+      "rs:endmember_extraction 步骤 JSON 结果",
+      "data/labs/_tmp/out/lab10/ppi_result.json" },
+    { "data/labs/lab11_cartographic_mapping.labspec.json",
+      "rs:threshold_raster 步骤统计",
+      "data/labs/_tmp/out/lab11/threshold_stats.json" },
+    { "data/labs/lab14_cartographic_mapping.lab.json",
+      "rs:threshold_raster 步骤统计",
+      "data/labs/_tmp/out/lab11/threshold_stats.json" },
+    { "data/labs/grading/lab11_cartographic_mapping.intent.json",
+      "rs:threshold_raster 步骤统计",
+      "data/labs/_tmp/out/lab11/threshold_stats.json" },
+  };
+  for ( const auto &row : rows )
+  {
+    const QString text = readText( row.path );
+    INFO( std::string( "artifact reference surface: " ) + row.path );
+    CHECK( !text.contains( QString::fromUtf8( row.pseudo ) ) );
+    CHECK( text.contains( QString::fromUtf8( row.harvested ) ) );
+  }
+}
+
 TEST_CASE( "w6b01 capability enrichment uses the production failure vocabulary", "[w6b01][capabilities]" )
 {
   const QString cpp = readText( "src/agent/harness/capability_catalog.cpp" );

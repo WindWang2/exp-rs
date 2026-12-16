@@ -42,7 +42,7 @@
     },
     {
       "id": "K3_otsu_threshold_sanity",
-      "artifact": "rs:threshold_raster 步骤统计（thresholdUsed/maskedPixels/totalPixels）",
+      "artifact": "data/labs/_tmp/out/lab11/threshold_stats.json",
       "claim": "Otsu 阈值落在水体负值与植被均值之间的谷部（先验 ≈ -0.1..0.2；容差 [-0.3, 0.3]），maskedPixels/totalPixels 与掩膜值域占比一致",
       "tolerance": {
         "threshold_used": [

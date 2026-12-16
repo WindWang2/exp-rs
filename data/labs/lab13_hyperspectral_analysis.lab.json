@@ -95,7 +95,7 @@
       "kind": "raster"
     },
     {
-      "path": "rs:endmember_extraction JSON 结果",
+      "path": "data/labs/_tmp/out/lab10/ppi_result.json",
       "note_zh": "PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异；见判分意图 H2",
       "kind": "file"
     },
