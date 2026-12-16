@@ -2,15 +2,14 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://sicnu-geo-rs/schemas/labspec.schema.json",
   "title": "SICNU GEO RS LabSpec",
-  "description": "Declarative specification of an undergraduate remote-sensing lab exercise. One file drives the guided workflow UI, headless execution (operator_id + params), auto-grading (grading_ref / grading_rules) and generated documentation (scripts/gen_lab_docs.py). LabSpec 2 (spec_version 2, lab platform 12.0) is a strict superset of v1: it adds structured Chinese teaching content (objective_zh, glossary), expected artifacts, pedagogical parameter allow-ranges and an explicit grading_rules pointer. LabSpec 3 (spec_version 3, ADR 0174) is a strict superset of v2 and adds one optional runtime block that makes a lab machine-executable as a teaching session: stages with allowed tools, machine-verifiable checkpoints, structured questions, a budgeted hint policy and reproducibility requirements. The C++ loader (src/app/widgets/lab_spec_loader.cpp) is authoritative; it accepts 1, 2 and 3 and rejects newer-generation keys in older documents. Authoring guide: docs/labs/LABSPEC.md.",
+  "description": "Declarative specification of an undergraduate remote-sensing lab exercise. One file drives the guided workflow UI, headless execution (operator_id + params), auto-grading (grading_ref / grading_rules) and generated documentation (scripts/gen_lab_docs.py). LabSpec 2 (spec_version 2, lab platform 12.0) adds structured Chinese teaching content (objective_zh, glossary), expected artifacts, pedagogical parameter allow-ranges and an explicit grading_rules pointer; unlike v1 it does not require steps[] because ADR 0166 makes the pipeline the authoritative operator sequence. LabSpec 3 (spec_version 3, ADR 0174) is a strict superset of v2 and adds one optional runtime block that makes a lab machine-executable as a teaching session: stages with allowed tools, machine-verifiable checkpoints, structured questions, a budgeted hint policy and reproducibility requirements. The C++ loader (src/app/widgets/lab_spec_loader.cpp) is authoritative; it accepts 1, 2 and 3 and rejects newer-generation keys in older documents. Authoring guide: docs/labs/LABSPEC.md.",
   "type": "object",
   "required": [
     "spec_version",
     "id",
     "title",
     "title_zh",
-    "objective",
-    "steps"
+    "objective"
   ],
   "additionalProperties": false,
   "properties": {
@@ -55,7 +54,8 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/step"
-      }
+      },
+      "description": "Guided-walk steps. Required for spec_version 1; optional for spec_version 2/3 because ADR 0166 makes the pipeline the authoritative operator sequence. A present array must be non-empty."
     },
     "grading_ref": {
       "type": "object",
@@ -660,6 +660,9 @@
         ]
       },
       "then": {
+        "required": [
+          "steps"
+        ],
         "properties": {
           "objective_zh": false,
           "glossary": false,
