@@ -94,6 +94,11 @@ Stable codes (closed table in `src/agent/harness/harness_error.h`):
 `CALIBRATION_MISMATCH`, `TRAINING_INVALID`, `NOT_SUPPORTED`,
 `IDENTITY_MISMATCH`.
 
+This table is the harness closed vocabulary. MCP `tools/call` results can
+still carry legacy surface codes outside the table; those are normalized at
+the harness boundary by `normalizeLegacyError` (falling back to
+`EXECUTION_FAILED`) before Pi consumes harness semantics.
+
 Retry classes: `none` (never), `manual` (explicit decision only), `transient`
 (bounded auto-retry in the plan runner). Pi reads codes; it never parses logs.
 
@@ -169,14 +174,15 @@ Entries gain an optional `"surface"`: `"operator"` (default,
 `RSOperatorRegistry`), `"spatial_tool"` (`SpatialToolRegistry`),
 `"data_platform_tool"` (`dataPlatformToolDefs()` — `dataset:*`,
 `experiment:*`, `reproducibility:*`). Tool-surface entries never declare
-scientific intents. Knowledge now covers **every registered operator**
-(132, full-registry coverage floor) plus the platform tool families
-(`cartography:*`, `workflow:*`, `style:*`, `template:*`, `solution:*`,
-model selection, dataset/experiment/reproducibility surfaces). Viewport/UI
-tools (`view:`, `canvas:`, `layer:`, `roi:`, `data:`, `raster:`) are out of
-scope by contract — they are not scientific capabilities. Plugin-provided
-operators register in-process and are covered by the same floor; out-of
--process plugin tools are a recorded follow-up.
+scientific intents. Knowledge covers **every registered operator** (the
+full-registry coverage floor is generated and enforced by the capability
+knowledge tests rather than pinned as a stale count here) plus the platform
+tool families (`cartography:*`, `workflow:*`, `style:*`, `template:*`,
+`solution:*`, model selection, dataset/experiment/reproducibility surfaces).
+Viewport/UI tools (`view:`, `canvas:`, `layer:`, `roi:`, `data:`, `raster:`)
+are out of scope by contract — they are not scientific capabilities.
+Plugin-provided operators register in-process and are covered by the same
+floor; out-of-process plugin tools are a recorded follow-up.
 
 ### `harness:resolve_intent` 2.0
 

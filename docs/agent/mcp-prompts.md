@@ -58,7 +58,7 @@ Validates, then renders a bounded, path-safe prompt message:
 ```jsonc
 // request
 { "method": "prompts/get",
-  "params": { "name": "recipe/temporal_ndvi_phenology",
+  "params": { "name": "recipe/harness.temporal_ndvi_phenology",
               "arguments": { "input_scene": "scene_a.tif" } } }
 ```
 

@@ -85,7 +85,7 @@ test("every snapshot family is bridged OR explicitly declared unbridged", () => 
     // platform-governance surfaces, not spatial-intelligence surface.
     "dataset", "experiment", "reproducibility", "benchmark", "scientific",
     // workbench/governance/style families (Platform 3.0/5.0, ADR 0127/0128).
-    "workbench", "project", "asset", "collection", "lineage", "result", "run",
+    "workbench", "project", "collection", "lineage", "result", "run",
     "solution", "style", "template",
     // editing/foundation extras registered in the same registry.
     "editing", "io", "preflight", "recipe", "suitability",
