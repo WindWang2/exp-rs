@@ -110,3 +110,22 @@ prepare（在线 46s / 离线 7.5s）为独占运行，无并发编译；60s 间
  D vendor/pi/pi-1.8.0-runtime.lock.json
 ?? vendor/pi/pi-1.10.0-runtime.lock.json
 ```
+
+## Phase 2（WP-B）+ Phase 3（WP-C）代码与中途证据（2026-12-16/17）
+
+| 项 | 结果 |
+| --- | --- |
+| CMake 注入自验（`cmake -P` 提取脚本） | PI=1.10.0，NODE=24.22.3 |
+| `rg '"1\.[0-9]\.0"\|pi-1\.[0-9]\.0-runtime\.lock\.json' scripts/pi_p4_acceptance.py tests/test_python_agent_gui_delivery.cpp` | 0 命中（gate 3 前半 ✓；JS 单引号 `1.7.0` 一并清除） |
+| `rg 'PI_VERSION\|SICNU_PI_SDK_VERSION'` 两文件 | ≥2 命中（gate 3 后半 ✓） |
+| 驱动单源读取（模块级调用 `pinned_versions`） | `{'pi_version': '1.10.0', 'node_version': '24.22.3'}` |
+| 驱动交叉断言红验（合成 stale-pin evidence） | 漂移钉定被拒（RED_ASSERTION_OK） |
+| `pi/package.json` devDependency | 1.10.0 精确；lock 同步（`npm install --ignore-scripts` exit 0，121 包） |
+| `r42_c_pending_namespace.test.mjs`（真实 1.10.0 loader） | 4/4 pass（resolve 逐出 / reject 逐出 / 同名替换 / `exprs_` vs `exprs__` 命名契约可执行断言 / 扩展接线源断言） |
+| `npm test`（pi/，`--test-concurrency=1`） | **tests 123 / pass 113 / fail 0 / skipped 10 / exit 0**（/tmp/pi110-npmtest-2.log）；skip = r40/r41 冻结记录 + e2e 依赖 surface_mcp_host（构建中） |
+| 纯净 master 对照（`git archive origin/master` 树） | `r29_t03_status_tool` 2 失败 + knowledge budget 1 失败在 master 即红 → D-017 修复（期望表 + 48 KiB guard） |
+| pending namespace 实现缺陷修复 | fake host/≤1.9 CLI 下 rejected promise 无人消费 → 扩展侧常驻 catch（D-018） |
+
+## OUT_OF_SCOPE（续）
+
+- O3（P2，已随 D-017 修复关闭）：master 的 r29 期望表与 knowledge guard 滞后——本应属 05 二期/knowledge 各自 track 的收尾，在 pi/ 套件 gate 7（0 失败）约束下于本 track 一并修复。

@@ -67,3 +67,26 @@ Phase 1 发现 #2403 在 master 上留下产品启动断裂（PRODUCT_FILES 缺 
 ## D-016 · CMakePiRuntime 产品 stage 布局事实
 
 `SICNU_TEST_PI_PRODUCT_PREFIX` 期望"SDK+产品合并前缀"（读 share/pi-runtime.json + libexec/.../pi-product/main.mjs）。Node relocated e2e 用 `/tmp/pi-installed-110`（SDK stage 拷贝 + 产品 stage 叠加，`--verify-install` 通过）；生产安装由 CMake PiProduct 组件从同一脚本产出，语义一致。
+
+## D-017 · pi/ 套件的三个 master 既有红（Phase 3 发现并修复）
+
+`node --test test/*.test.mjs`（pi/）在**纯净 master 上即有 3 失败**（用 `git archive origin/master` 树复核确认，非本 track 改动引入）：
+1. `r29_t03_status_tool.test.mjs` ×2：期望注册表未随 GOAL 05 二期（outputs-management）新增的 `exprs_subscribe_outputs`/`exprs_unsubscribe_outputs` 更新（master 扩展已注册订阅对，测试仍断言三项）→ 期望表补齐并注明来源。
+2. `scientific_workflow_compiler_11.test.mjs`：knowledge 页 guard 32 KiB，而 `capability-temporal.md` 已长到 34,883 LF-normalized 字节 → guard 上移 48 KiB 并注明（源页 guard ≠ 运行时 8 KiB 渲染页预算，tool_shortlist.h）。
+两处置均为 pi/test/** 内的期望/guard 同步，不改被测实现。
+
+## D-018 · pending namespace 实现的自侧 rejection 防护（套件抓到的真实缺陷）
+
+首版实现把 `ready` promise 直接交给 `pi.registerPendingNamespace?.()`：真实 1.10.0 loader 会挂 handler，但 r29 的 fake host 与 ≤1.9 CLI（`?.` 跳过）无人消费 → 启动失败路径产生 unhandledRejection（现代 Node 为致命进程错误），r29 "failed start" 用例以文件级失败暴露。修复：扩展侧 `pendingNamespaceReady.catch(() => {})` 常驻（同一 promise 引用仍向真实消费者携带拒绝）。教训入 REVIEW_LOG 对照。
+
+## D-019 · `docs/agent/pi-external-bridge.md` 版本陈述最小同步
+
+该文件不在字面写范围，但其正文声称 "verified for the Pi 1.8.0 CLI"——本 track 升级后该陈述不再真实（1.10.0 才是已验证版本）。按"升级不完整不得出 PR"的一致性要求做最小同步：标题/Loading 节/devDependency 版本行 → 1.10.0，"What 1.8.0 changes" 历史节保留。逻辑内容零改动。
+
+## D-020 · gate 5 ctest 正则的 TEST_PREFIX 适配
+
+三个 C++ 测试以 per-case 名注册（`pi_process::`、`pi_conversation::`、`python_gui::` TEST_PREFIX），GOAL 字面 `-R 'test_pi_process|test_pi_conversation_runtime|test_python_agent_gui_delivery'` 在 ctest 注册名上选 0 条（1.8.0 track 同款已知语义）。适配：`ctest -R 'pi_process::|pi_conversation::|python_gui::|conversation_store::' -j1`（conversation_store:: 因本 track 移动准入表必须一并跑）+ `r31_t02_gui::`（锁名同步守护）。100% passed 按 per-case 名统计。
+
+## D-021 · CMake REGEX MATCH 组引用转录错误（configure 自检发现）
+
+初版把 `${_sicnu_pi_fixture_version_match}`（REGEX MATCH 的全匹配文本）当作版本值写入编译定义；build.ninja 检查发现值为 `PI_VERSION = \"1.10.0\"` 全文。修正为 `${CMAKE_MATCH_1}` 并加注释。build.ninja 的生成物检查（而非仅 `-P` 自验脚本）入 EVIDENCE。
