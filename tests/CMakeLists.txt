@@ -12241,6 +12241,8 @@ sicnu_link_jsoncpp(test_harness_grounding)
 sicnu_add_test(test_harness_evals)
 sicnu_add_test(test_harness_evidence TEST_PREFIX "test_harness_evidence::")
 sicnu_add_test(test_harness_eval_corpus)
+sicnu_add_source_contract_test(test_eval_corpus_references)
+sicnu_link_jsoncpp(test_eval_corpus_references)
 
 # Recipe → operator schema gate (2026-11-28 review): every recipe step's
 # literal params must name a live operator param inside its enum vocabulary.
