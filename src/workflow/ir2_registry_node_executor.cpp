@@ -264,9 +264,19 @@ NodeExecutor makeRegistryNodeExecutor()
             for ( const QString &artifact : inputArtifacts )
                 if ( QDir::cleanPath( artifact ) == normalized )
                     return true;
-            if ( params.isMember( "input" ) && params["input"].isString()
-                 && same( params["input"].asString() ) )
-                return true;
+            // Inputs are not always named "input": masks, reference grids and
+            // other secondary operands are string parameters too. Protect every
+            // scalar string parameter except declared output destinations;
+            // otherwise preclean can delete the very mask/reference an
+            // in-place operator is about to read.
+            for ( const std::string &key : params.getMemberNames() )
+            {
+                if ( key == "output" || key == "output_path" || key == "ir2_input_artifacts" )
+                    continue;
+                const Json::Value &value = params[key];
+                if ( value.isString() && same( value.asString() ) )
+                    return true;
+            }
             const Json::Value &mapped = params["ir2_input_artifacts"];
             if ( mapped.isObject() )
                 for ( const std::string &port : mapped.getMemberNames() )
