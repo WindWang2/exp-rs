@@ -5,6 +5,7 @@
 #include "core/sicnu_logging.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/gdal_multiband_block_stream.h"
+#include "processing/gdal/staged_raster_output.h"
 
 #include <algorithm>
 #include <cmath>
@@ -150,8 +151,14 @@ bool processFile(const QString &sourcePath, const QString &outputPath,
         }
     }
 
-    // Initialize streaming output GeoTIFF with bounded memory footprint
-    GdalStreamingOutput streamingOutput(outputPath, width, height, 1, GDT_Float32,
+    auto staged = sicnu::processing::makeStagedRasterOutput( outputPath, errorMessage );
+    if ( !staged )
+        return false;
+
+    // Initialize streaming output GeoTIFF with bounded memory footprint. The
+    // staged publication guard keeps a failed/cancelled run from truncating a
+    // previously published raster at outputPath.
+    GdalStreamingOutput streamingOutput(staged->stagedPath(), width, height, 1, GDT_Float32,
                                          srcDataset.geoTransform(), srcDataset.projection());
     if (!streamingOutput.isOpen()) {
         if (errorMessage)
@@ -224,6 +231,10 @@ bool processFile(const QString &sourcePath, const QString &outputPath,
     }
 
     if (!streamingOutput.closeWithError(errorMessage)) {
+        return false;
+    }
+
+    if (!staged->publish(errorMessage)) {
         return false;
     }
 
