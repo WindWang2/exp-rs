@@ -187,6 +187,12 @@ TEST_CASE( "vertex editor coordinate commit reports move success [R1-app-P3-99]"
                            { "const bool moved", "destroyEditCommand", "return moved" } );
 }
 
+TEST_CASE( "vertex editor radius edit failure rejects instead of silent no-op [UI-13-F06]", "[w4-21][vertextool]" )
+{
+    requireSourceContains( "src/app/vertextool/qgsvertexeditor.cpp",
+                           { "!QgsGeometryUtils::segmentMidPoint", "return false" } );
+}
+
 TEST_CASE( "endpoint CAD points use map coordinates [F-S-app-vertextool-02-04]", "[w4-21][vertextool]" )
 {
     requireSourceContains( "src/app/vertextool/qgsvertextool.cpp",
