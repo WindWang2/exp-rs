@@ -304,6 +304,17 @@ std::vector<std::string> RecipeCatalog::validateRecipeMetadata( const Json::Valu
                 problems.push_back( id + ": preset '" + name +
                                     "' overrides unknown step '" + stepId + "'" );
         }
+        if ( preset.isMember( "step_params_when_skipped" ) )
+        {
+          const Json::Value &stepParams = preset["step_params_when_skipped"];
+          if ( !stepParams.isObject() )
+            problems.push_back( id + ": preset '" + name + "' step_params_when_skipped must be an object" );
+          else
+            for ( const std::string &stepId : stepParams.getMemberNames() )
+              if ( !stepIds.count( stepId ) )
+                problems.push_back( id + ": preset '" + name +
+                                    "' overrides unknown skipped step '" + stepId + "'" );
+        }
         if ( preset.isMember( "keep_outputs" ) )
         {
           const Json::Value &keep = preset["keep_outputs"];
@@ -746,8 +757,11 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
   // override one named step's params; flat entries override every step param
   // carrying the same key; keep_outputs filters declared outputs. Presets
   // tune the PRIMARY path only — params_when_skipped templates are
-  // override-immune by design (a degraded branch documents its own fixed
-  // fallback). The effective document copy keeps the catalog entry untouched.
+  // override-immune to step_params/flat entries by design (a degraded branch
+  // documents its own fixed fallback). The explicit step_params_when_skipped
+  // field is the narrow exception: it is a preset-authored fallback contract,
+  // not an accidental primary-path leak. The effective document copy keeps
+  // the catalog entry untouched.
   //
   // Alias ids such as harness.optical_evi_landsat resolve to the canonical
   // document without a preset unless bindings.preset is set. When the caller
@@ -803,10 +817,21 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
           params[key] = stepParams[stepId][key];
         step["params"] = params;
       }
+      const Json::Value skippedStepParams =
+        preset.get( "step_params_when_skipped", Json::Value( Json::objectValue ) );
+      if ( skippedStepParams.isObject() && skippedStepParams.isMember( stepId ) &&
+           skippedStepParams[stepId].isObject() )
+      {
+        Json::Value params = step.get( "params_when_skipped", Json::Value( Json::objectValue ) );
+        for ( const std::string &key : skippedStepParams[stepId].getMemberNames() )
+          params[key] = skippedStepParams[stepId][key];
+        step["params_when_skipped"] = params;
+      }
       // Flat entries: override any step param with the same key.
       for ( const std::string &key : preset.getMemberNames() )
       {
-        if ( key == "step_params" || key == "keep_outputs" || key == "description" )
+        if ( key == "step_params" || key == "step_params_when_skipped" || key == "keep_outputs" ||
+             key == "description" )
           continue;
         Json::Value params = step.get( "params", Json::Value( Json::objectValue ) );
         if ( params.isMember( key ) )

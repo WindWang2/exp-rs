@@ -90,6 +90,11 @@
         "classify": {
           "method": "mlp"
         }
+      },
+      "step_params_when_skipped": {
+        "classify": {
+          "method": "mlp"
+        }
       }
     },
     "random-forest": {
@@ -97,10 +102,20 @@
         "classify": {
           "method": "rf"
         }
+      },
+      "step_params_when_skipped": {
+        "classify": {
+          "method": "rf"
+        }
       }
     },
     "svm": {
       "step_params": {
+        "classify": {
+          "method": "svm"
+        }
+      },
+      "step_params_when_skipped": {
         "classify": {
           "method": "svm"
         }
