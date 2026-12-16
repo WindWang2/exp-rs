@@ -161,4 +161,13 @@ Json::Value repairPlanToJson( const RepairPlan &plan );
 /// the provenance slice.
 bool readRepairPlan( const Json::Value &doc, RepairPlan &plan, RepairError &error );
 
+/// Structural reader used only by tamper-evident ledgers. It applies the same
+/// envelope/action validation as readRepairPlan but deliberately does not
+/// require plan_id to be the content address: a ledger must be able to inspect
+/// a mutated document under the recorded id in order to classify it as
+/// Tampered rather than merely unreadable. General consumers must use
+/// readRepairPlan.
+bool readRepairPlanForVerification( const Json::Value &doc, RepairPlan &plan,
+                                    RepairError &error );
+
 } // namespace sicnu::repair
