@@ -245,7 +245,7 @@
   "description" : "Compute a typed per-region temporal feature table for ML / agent consumption: series quality (valid_fraction), distribution (mean/stddev/min/max), robust trend (Sen slope + Mann-Kendall p, or OLS), anomalies (most recent z-score, max |z|), change (break count, first break day, max magnitude from the joint harmonic+trend segmentation; optional disturbance onset and recovery), and multi-cycle phenology (per-cycle median across years of SOS/POS/EOS/LOS/amplitude/integral). Output is one CSV row per region with a versioned JSON schema sidecar (exp_rs_temporal_region_features/1) so label tables join by region_id.",
   "display_name" : "Temporal Region Features (ML Table)",
   "id" : "rs:temporal_region_features",
-  "input" : "",
+  "input" : "table",
   "output" : "table",
   "schema_version" : 2,
   "tags" : 

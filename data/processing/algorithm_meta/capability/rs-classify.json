@@ -119,7 +119,7 @@
         {
           "name" : "output",
           "required" : true,
-          "type" : "raster"
+          "type" : "json"
         },
         {
           "default" : "none",

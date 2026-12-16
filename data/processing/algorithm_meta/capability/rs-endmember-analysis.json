@@ -153,7 +153,7 @@
   "description" : "Reduce an endmember set to non-redundant representatives (spectral-angle clustering), report the SAM matrix, and optionally project onto a sensor grid \u2014 as a provenance-carrying spectral table.",
   "display_name" : "Endmember Analysis",
   "id" : "rs:endmember_analysis",
-  "input" : "",
+  "input" : "json",
   "output" : "json",
   "schema_version" : 2,
   "tags" : 

@@ -157,7 +157,7 @@
   "display_name" : "InSAR Pair Network",
   "gpu" : false,
   "id" : "rs:sar_pair_network",
-  "input" : "",
+  "input" : "json",
   "output" : "json",
   "schema_version" : 2,
   "tags" : 

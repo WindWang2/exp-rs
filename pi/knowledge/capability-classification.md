@@ -11,8 +11,8 @@
 - 确定性：逐位一致（bit_exact）
 - 模态：optical、sar
 - 输入：input（raster）
-- 输出：backend（string）、device（string）、model（string）、output（string）、predicted_class（string）、predicted_index（integer）
-- 参数：bands（integer[]）、batchCap（integer）、device（string）、model（string）、output（raster）、tta（enum）
+- 输出：backend（string）、device（string）、model（string）、output（json）、predicted_class（string）、predicted_index（integer）
+- 参数：bands（integer[]）、batchCap（integer）、device（string）、model（string）、output（json）、tta（enum）
 - 前置条件：分类模型必须已就绪：模型清单声明输入契约与类别集合，模型缺失或未加载时以类型化错误拒绝。；输入影像窗口不超过 chip 上限 2048×2048 像素。
 - 局限：单次前向推理输出场景级预测（类别平面经空间均值池化），不是逐像素分割图；概率分布质量取决于模型训练域与输入影像的匹配程度。
 - 适用地物：地物分类制图区
