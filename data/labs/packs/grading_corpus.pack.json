@@ -3,7 +3,7 @@
   "lab_id": "grading_corpus",
   "pack_version": "1.0.0",
   "license": "generated-in-repo (synthetic teaching data, no third-party rights)",
-  "declared_offline_bytes": 1546617,
+  "declared_offline_bytes": 1546587,
   "notes": "classic fixtures regenerate via tests/fixtures/lab/generate_fixtures.py; labspec fixtures via lab_grading_fixture_gen",
   "inputs": [
     {
@@ -258,40 +258,40 @@
       "path": "tests/fixtures/lab/sar_change_groundtruth.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "e1d5dc0761ac00cb831c31932c7deeece1f511ab09f54debbc5f9d9ee8ff4bbc",
-      "bytes": 65950,
+      "sha256": "542b78d34fba973993259ec6fabd16e76d6d341550cc15c2599310238b13a46d",
+      "bytes": 65944,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/sar_change_reference.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "e1d5dc0761ac00cb831c31932c7deeece1f511ab09f54debbc5f9d9ee8ff4bbc",
-      "bytes": 65950,
+      "sha256": "542b78d34fba973993259ec6fabd16e76d6d341550cc15c2599310238b13a46d",
+      "bytes": 65944,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/sar_change_wrong_allmarked.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "56793a9269143bf3636f55a8ac4eea7223f0e449f7ad1ed307b5e6cb69aec83b",
-      "bytes": 65950,
+      "sha256": "792ae12daa194c143e64c096d5fca22be9685e4a4b38dd6dd933daa2a330ec95",
+      "bytes": 65944,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/sar_change_wrong_inverted.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "eb755091276c1ec373eaaed1f559756d36c9a104f1079abef52fec59e1b81486",
-      "bytes": 65950,
+      "sha256": "a4a2acf71c7bd978fadcc29d656085d3722e190dd466da6eadb1a4fe58149c9d",
+      "bytes": 65944,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {
       "path": "tests/fixtures/lab/sar_change_wrong_shifted.tif",
       "role": "fixture",
       "provenance": "committed-fixture",
-      "sha256": "309242427a002a3744909f45ae50112e086351eaaf18a25c57905ed2caef14e4",
-      "bytes": 65950,
+      "sha256": "a687b4fbf94479b266178ca74feef46b273f772fe5703aa8f57aa0b0134e0c43",
+      "bytes": 65944,
       "sensor_truth": "closed-form deterministic scene (no RNG, no timestamps)"
     },
     {

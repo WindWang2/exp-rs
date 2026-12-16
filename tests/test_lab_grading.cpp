@@ -237,6 +237,59 @@ TEST_CASE( "lab_grading.temporal seasonal inversion remains a discriminating wro
     CHECK( hasDeduction( result, "disturb.drop" ) );
 }
 
+TEST_CASE( "lab_grading.sar fixtures use the projected change-detection grid", "[lab_grading][corpus][sar]" )
+{
+    GDALAllRegister();
+    for ( const char *fixture : { "sar_change_groundtruth.tif", "sar_change_reference.tif" } )
+    {
+        GDALDatasetH ds = GDALOpen( fixturePath( fixture ).c_str(), GA_ReadOnly );
+        REQUIRE( ds );
+        INFO( fixture );
+        CHECK( GDALGetRasterXSize( ds ) == 256 );
+        CHECK( GDALGetRasterYSize( ds ) == 256 );
+        double gt[6] = {};
+        REQUIRE( GDALGetGeoTransform( ds, gt ) == CE_None );
+        const double expectedGt[6] = { 500000.0, 10.0, 0.0, 3300000.0, 0.0, -10.0 };
+        for ( int i = 0; i < 6; ++i )
+            CHECK( gt[i] == Catch::Approx( expectedGt[i] ).margin( 1e-9 ) );
+
+        OGRSpatialReferenceH actual = OSRNewSpatialReference( GDALGetProjectionRef( ds ) );
+        OGRSpatialReferenceH expected = OSRNewSpatialReference( nullptr );
+        REQUIRE( OSRImportFromEPSG( expected, 32648 ) == OGRERR_NONE );
+        CHECK( OSRIsSame( actual, expected ) == TRUE );
+        OSRDestroySpatialReference( actual );
+        OSRDestroySpatialReference( expected );
+        GDALClose( ds );
+    }
+}
+
+TEST_CASE( "lab_grading.sar reference and wrong answers score their closed-form bands", "[lab_grading][corpus][sar]" )
+{
+    const auto reference = grade( "sar_processing", fixturePath( "sar_change_reference.tif" ) );
+    REQUIRE( reference.graded );
+    CHECK( reference.verdict == "pass" );
+    CHECK( reference.score == 100.0 );
+    CHECK( reference.deductions.empty() );
+
+    const auto inverted = grade( "sar_processing", fixturePath( "sar_change_wrong_inverted.tif" ) );
+    REQUIRE( inverted.graded );
+    CHECK( inverted.score == 14.0 );
+    CHECK( hasDeduction( inverted, "detect.hit" ) );
+    CHECK( hasDeduction( inverted, "detect.false_alarm" ) );
+
+    const auto allMarked = grade( "sar_processing", fixturePath( "sar_change_wrong_allmarked.tif" ) );
+    REQUIRE( allMarked.graded );
+    CHECK( allMarked.score == 59.0 );
+    CHECK( hasDeduction( allMarked, "detect.false_alarm" ) );
+    CHECK_FALSE( hasDeduction( allMarked, "detect.hit" ) );
+
+    const auto shifted = grade( "sar_processing", fixturePath( "sar_change_wrong_shifted.tif" ) );
+    REQUIRE( shifted.graded );
+    CHECK( shifted.score == 55.0 );
+    CHECK( hasDeduction( shifted, "detect.hit" ) );
+    CHECK_FALSE( hasDeduction( shifted, "detect.false_alarm" ) );
+}
+
 TEST_CASE( "lab_grading.grading is deterministic: identical digest and body", "[lab_grading][determinism]" )
 {
     const auto artifact = fixturePath( "planck_temperature_reference.tif" );
