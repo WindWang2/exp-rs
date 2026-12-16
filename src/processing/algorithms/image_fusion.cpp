@@ -700,6 +700,35 @@ struct StatsAccumulator {
     }
 };
 
+/// Map a north-up, rotation-free pan pixel window to the covering integer
+/// window on the MS pixel lattice. Pixel size alone is not enough: a shifted
+/// MS origin otherwise misregisters every fused pixel even when both rasters
+/// overlap.
+void panWindowToMsPixels( const std::array<double, 6> &panGt,
+                          const std::array<double, 6> &msGt,
+                          int xOff, int yOff, int tw, int th,
+                          int &msXOff, int &msYOff, int &msW, int &msH )
+{
+    const double panGeoX0 = panGt[0] + static_cast<double>( xOff ) * panGt[1];
+    const double panGeoX1 = panGt[0] + static_cast<double>( xOff + tw ) * panGt[1];
+    const double panGeoY0 = panGt[3] + static_cast<double>( yOff ) * panGt[5];
+    const double panGeoY1 = panGt[3] + static_cast<double>( yOff + th ) * panGt[5];
+    const double msX0 = ( panGeoX0 - msGt[0] ) / msGt[1];
+    const double msX1 = ( panGeoX1 - msGt[0] ) / msGt[1];
+    const double msY0 = ( panGeoY0 - msGt[3] ) / msGt[5];
+    const double msY1 = ( panGeoY1 - msGt[3] ) / msGt[5];
+    const double minX = std::min( msX0, msX1 );
+    const double maxX = std::max( msX0, msX1 );
+    const double minY = std::min( msY0, msY1 );
+    const double maxY = std::max( msY0, msY1 );
+    const double epsX = 1e-9 * std::max( { 1.0, std::abs( minX ), std::abs( maxX ) } );
+    const double epsY = 1e-9 * std::max( { 1.0, std::abs( minY ), std::abs( maxY ) } );
+    msXOff = static_cast<int>( std::floor( minX + epsX ) );
+    msYOff = static_cast<int>( std::floor( minY + epsY ) );
+    msW = std::max( 1, static_cast<int>( std::ceil( maxX - epsX ) ) - msXOff );
+    msH = std::max( 1, static_cast<int>( std::ceil( maxY - epsY ) ) - msYOff );
+}
+
 } // anonymous namespace
 
 bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString &msPath,
@@ -901,9 +930,9 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
     }
 
     // readMsWindow: read MS @band (1-based) for the pan-grid tile at (xOff,
-    // yOff, tw, th) into a tw*th buffer. When resolutions differ, the window
-    // is mapped to MS pixels (grids share the origin — compareGrids blocks
-    // origin mismatches) and GDAL resamples.
+    // yOff, tw, th) into a tw*th buffer. When resolutions differ, the pan
+    // tile's geospatial footprint is mapped onto the MS pixel lattice and
+    // GDAL resamples; origins need not coincide.
     auto readMsWindow = [&]( int band, int xOff, int yOff, int tw, int th,
                              float *buf ) -> bool {
         bool ok = false;
@@ -913,10 +942,9 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
         }
         else
         {
-            const int msXOff = static_cast<int>( std::floor( static_cast<double>( xOff ) * scaleX ) );
-            const int msYOff = static_cast<int>( std::floor( static_cast<double>( yOff ) * scaleY ) );
-            const int msW = static_cast<int>( std::ceil( static_cast<double>( xOff + tw ) * scaleX ) ) - msXOff;
-            const int msH = static_cast<int>( std::ceil( static_cast<double>( yOff + th ) * scaleY ) ) - msYOff;
+            int msXOff = 0, msYOff = 0, msW = 0, msH = 0;
+            panWindowToMsPixels( panGt, msGt, xOff, yOff, tw, th,
+                                 msXOff, msYOff, msW, msH );
             ok = msDataset.readBandWindowScaled( band, msXOff, msYOff, msW, msH,
                                                  buf, tw, th, nodata );
         }
@@ -1995,10 +2023,6 @@ bool ImageFusion::processNativeFusion( const QString &panPath, const QString &ms
     const auto msGt = msDs.geoTransform();
     const double outResX = std::abs( outGt[1] );
     const double msResX = std::abs( msGt[1] );
-    const double outResY = std::abs( outGt[5] );
-    const double msResY = std::abs( msGt[5] );
-    const double scaleX = ( msResX > 1e-12 ) ? ( outResX / msResX ) : 1.0;
-    const double scaleY = ( msResY > 1e-12 ) ? ( outResY / msResY ) : 1.0;
     const double scaleRatio =
         ( msResX > 1e-12 ) ? ( outResX / msResX ) : 1.0;
 
@@ -2036,10 +2060,8 @@ bool ImageFusion::processNativeFusion( const QString &panPath, const QString &ms
                         *errorMessage = QStringLiteral( "quality report: fused read failed" );
                     return false;
                 }
-                const int mx0 = static_cast<int>( std::floor( x * scaleX ) );
-                const int my0 = static_cast<int>( std::floor( y * scaleY ) );
-                const int mw = static_cast<int>( std::ceil( ( x + tw ) * scaleX ) ) - mx0;
-                const int mh = static_cast<int>( std::ceil( ( y + th ) * scaleY ) ) - my0;
+                int mx0 = 0, my0 = 0, mw = 0, mh = 0;
+                panWindowToMsPixels( outGt, msGt, x, y, tw, th, mx0, my0, mw, mh );
                 refBuf.assign( static_cast<size_t>( tw ) * th, 0.0f );
                 if ( !msDs.readBandWindowScaled( ihs ? rgbBands[b - 1] : b, mx0, my0, mw, mh, refBuf.data(), tw, th,
                                                  std::numeric_limits<float>::quiet_NaN() ) )
