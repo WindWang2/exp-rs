@@ -350,6 +350,19 @@ TEST_CASE( "temporal capability sidecars expose grid SAR and real monitor failur
   CHECK( roles.contains( QStringLiteral( "vh" ) ) );
 
   const QJsonObject monitor = capability( QStringLiteral( "rs-temporal-monitor" ) );
+  const QStringList monitorModalities = stringList( arrayMember( monitor, QStringLiteral( "modality" ) ) );
+  CHECK( monitorModalities.contains( QStringLiteral( "optical" ) ) );
+  CHECK( monitorModalities.contains( QStringLiteral( "sar" ) ) );
+  const QJsonArray temporalKnowledge = loadJsonArray( QStringLiteral( "data/agent/capabilities/temporal.json" ) );
+  QStringList mirrorModalities;
+  for ( const QJsonValue &value : temporalKnowledge )
+  {
+    const QJsonObject entry = value.toObject();
+    if ( entry.value( QStringLiteral( "id" ) ).toString() == QStringLiteral( "rs:temporal_monitor" ) )
+      mirrorModalities = stringList( arrayMember( entry, QStringLiteral( "modality" ) ) );
+  }
+  CHECK( mirrorModalities.contains( QStringLiteral( "optical" ) ) );
+  CHECK( mirrorModalities.contains( QStringLiteral( "sar" ) ) );
   const QString summary = monitor.value( QStringLiteral( "summary" ) ).toString();
   CHECK( summary.contains( QStringLiteral( "CUSUM" ) ) );
   CHECK( summary.contains( QStringLiteral( "EWMA" ) ) );
@@ -380,6 +393,10 @@ TEST_CASE( "temporal capability sidecars expose grid SAR and real monitor failur
   QFile knowledgePage( sourcePath( QStringLiteral( "pi/knowledge/capability-temporal.md" ) ) );
   REQUIRE( knowledgePage.open( QIODevice::ReadOnly ) );
   const QString pageText = QString::fromUtf8( knowledgePage.readAll() );
+  const int monitorPage = pageText.indexOf( QStringLiteral( "## rs:temporal_monitor" ) );
+  REQUIRE( monitorPage >= 0 );
+  const QString monitorSection = pageText.mid( monitorPage, 1200 );
+  CHECK( monitorSection.contains( QStringLiteral( "- 模态：optical、sar" ) ) );
   CHECK( pageText.contains( QStringLiteral( "计算 CUSUM、EWMA 或季节性 Mann-Kendall" ) ) );
   CHECK( pageText.contains( QStringLiteral( "`INVALID_PARAMETER` — seasonal_mk 的 scenes²×tilePixels 超过 max_pairwork" ) ) );
   CHECK( !pageText.contains( QStringLiteral( "季度滑动监测" ) ) );
