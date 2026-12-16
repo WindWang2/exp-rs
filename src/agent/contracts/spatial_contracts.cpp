@@ -336,7 +336,12 @@ Json::Value datasetUnderstandingFromVectorInspect( const Json::Value &vectorInsp
   {
     const Json::Value &layer = layers[0];
     body["crs"] = layer.get( "crs", Json::Value() );
-    body["feature_count"] = layer.get( "featureCount", Json::Value() );
+    // vector_inspect uses the string "unknown" as a display convenience when
+    // a cheap count is unavailable. DatasetUnderstanding/workflow facts type
+    // feature_count as numeric, so that display sentinel must remain absent —
+    // absence is what fact_status projects as an honest unknown.
+    if ( layer.isMember( "featureCount" ) && layer["featureCount"].isNumeric() )
+      body["feature_count"] = layer["featureCount"];
     body["geometry_type"] = layer.get( "geometryType", Json::Value() );
     if ( layer.isMember( "fields" ) )
       body["fields"] = layer["fields"];
