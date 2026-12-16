@@ -576,8 +576,11 @@ void finalizeEntries( CapabilityRouterResult &result, int limit )
                        return a.score > b.score;
                    return a.capabilityId < b.capabilityId;
                } );
-    if ( limit > 0 && static_cast<int>( result.entries.size() ) > limit )
-        result.entries.resize( static_cast<std::size_t>( limit ) );
+    // Zero/negative is corrupt caller input, not "unlimited": an unbounded
+    // authority answer would defeat the router's context budget.
+    const int boundedLimit = limit > 0 ? limit : kDefaultCapabilityLimit;
+    if ( static_cast<int>( result.entries.size() ) > boundedLimit )
+        result.entries.resize( static_cast<std::size_t>( boundedLimit ) );
 }
 
 void recordUnknownIntent( CapabilityRouterResult &result, const std::string &intent )
