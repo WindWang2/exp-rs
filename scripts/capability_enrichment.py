@@ -987,6 +987,7 @@ TEMPORAL = {
         ("BAND_ROLE_UNRESOLVED","个别期次影像缺少波段角色标注","统一输入集合的波段角色标注"),
         ("GRID_MISMATCH","期次间网格不一致","逐期 rs:align 对齐"),
     ],
+    grid=True,
 ),
 "rs:temporal_anomaly": E(
     "时序异常检测：以历史均值基线计算 z-score 或差值，标记显著偏离当期的异常像元。",
