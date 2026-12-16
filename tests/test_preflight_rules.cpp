@@ -43,6 +43,8 @@ SlotFacts opticalScene()
     f.height = 1000;
     f.radiometricUnit = "surface_reflectance";
     f.noDataPolicy = "declared";
+    f.hasCloudCover = true;
+    f.cloudCoverPercent = 12.5;
 
     BandFacts red;
     red.index = 1;
