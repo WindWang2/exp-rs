@@ -138,8 +138,9 @@ SAR_TRUTH = (
     "before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change"
 )
 HYPER_TRUTH = (
-    "hyperspectral scene 128x128 with 10 bands in the VNIR range, reflectance "
-    "[0,1]; hsi_zones.tif carries the class-truth codes used by grading"
+    "hyperspectral scene 256x256 with 10 bands in the VNIR range, reflectance "
+    "[1/255,1] after the SID positive floor; hsi_zones.tif carries the "
+    "class-truth codes used by grading"
 )
 
 

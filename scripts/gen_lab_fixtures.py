@@ -73,6 +73,11 @@ def quantize8(v):
     return round(max(0.0, min(1.0, v)) * 255.0) / 255.0
 
 
+def quantize8_positive(v):
+    """Hyperspectral reflectance quantization with the SID positive floor."""
+    return max(1.0 / 255.0, quantize8(v))
+
+
 def write_gtiff(path, bands_data, dates=None, band_roles=None, dtype=gdal.GDT_Float32,
                 grid=None):
     drv = gdal.GetDriverByName("GTiff")
@@ -235,21 +240,22 @@ def gen_sar(out_dir, seed):
     print(f"wrote {p}")
 
 
-HSI_WIDTH, HSI_HEIGHT = 128, 128
+HSI_WIDTH, HSI_HEIGHT = 256, 256
 
-# Zone layout by column: pure blocks with linear-mixture transition strips.
-# x < 40 water | [40,48) mix | [48,84) vegetation | [84,92) mix | x >= 92 soil
+# Zone layout from data/labs/data-specs/lab10_hyperspectral_analysis.json:
+# [0,86) water | [86,94) water->vegetation mix | [94,171) vegetation |
+# [171,179) vegetation->soil mix | [179,256) bare soil.
 def hsi_zone_abundances(x):
     """Return (water_f, veg_f, soil_f, zone_code) for column x."""
-    if x < 40:
+    if x < 86:
         return 1.0, 0.0, 0.0, 1
-    if x < 48:
-        a = (x - 40) / 8.0          # water -> vegetation ramp
+    if x < 94:
+        a = (x - 86) / 8.0          # water -> vegetation ramp
         return 1.0 - a, a, 0.0, 4
-    if x < 84:
+    if x < 171:
         return 0.0, 1.0, 0.0, 2
-    if x < 92:
-        a = (x - 84) / 8.0          # vegetation -> soil ramp
+    if x < 179:
+        a = (x - 171) / 8.0         # vegetation -> soil ramp
         return 0.0, 1.0 - a, a, 4
     return 0.0, 0.0, 1.0, 3
 
@@ -278,14 +284,14 @@ def gen_hyperspectral(out_dir, library_path, seed):
                 v = (fw * spectra["water"][b]
                      + fv * spectra["vegetation"][b]
                      + fs * spectra["bare_soil"][b])
-                v = quantize8(v + rng.normal() * 0.004)
+                v = quantize8_positive(v + rng.normal() * 0.004)
                 planes[b][y][x] = v
 
     p = os.path.join(d, "hsi_scene.tif")
     drv = gdal.GetDriverByName("GTiff")
     ds = drv.Create(p, HSI_WIDTH, HSI_HEIGHT, nb, gdal.GDT_Float32,
                     options=["COMPRESS=DEFLATE"])
-    ds.SetGeoTransform((ORIGIN_X, PIXEL, 0.0, ORIGIN_Y, 0.0, -PIXEL * 2))
+    ds.SetGeoTransform((ORIGIN_X, PIXEL, 0.0, ORIGIN_Y, 0.0, -PIXEL))
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(4326)
     ds.SetProjection(srs.ExportToWkt())
@@ -308,7 +314,7 @@ def write_gtiff_size(path, plane, width, height):
     """Single-band byte raster helper for grading-aux products."""
     drv = gdal.GetDriverByName("GTiff")
     ds = drv.Create(path, width, height, 1, gdal.GDT_Byte)
-    ds.SetGeoTransform((ORIGIN_X, PIXEL, 0.0, ORIGIN_Y, 0.0, -PIXEL * 2))
+    ds.SetGeoTransform((ORIGIN_X, PIXEL, 0.0, ORIGIN_Y, 0.0, -PIXEL))
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(4326)
     ds.SetProjection(srs.ExportToWkt())
