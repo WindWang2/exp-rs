@@ -74,6 +74,7 @@ namespace exp_gui
 
   void BandCompositePalette::bindRasterLayer( QgsRasterLayer *layer )
   {
+    const bool hadMapping = m_redBand != 0 || m_greenBand != 0 || m_blueBand != 0;
     m_layer = layer;
     m_bandCount = layer ? layer->bandCount() : 0;
     m_redBand = m_greenBand = m_blueBand = 0;
@@ -87,6 +88,9 @@ namespace exp_gui
         combo->addItem( bandLabel( b ), b );
       combo->setCurrentIndex( 0 );
     }
+
+    if ( hadMapping )
+      emit bandMappingChanged( 0, 0, 0 );
   }
 
   void BandCompositePalette::setRgbMapping( int redBand1Based, int greenBand1Based, int blueBand1Based )
