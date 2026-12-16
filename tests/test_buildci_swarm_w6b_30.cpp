@@ -21,6 +21,8 @@ TEST_CASE( "agent bench corpus generator describes 20 cases plus 4 replays [F-O-
   REQUIRE_FALSE( script.isEmpty() );
 
   CHECK( script.contains( QStringLiteral( "\"version\": \"1.1.1\"" ) ) );
-  CHECK( script.contains( QStringLiteral( "20 goal-level agent benchmark cases across six task families, plus 4 recorded-trajectory replays" ) ) );
+  CHECK( script.contains( QStringLiteral( "20 goal-level agent benchmark cases across six task families" ) ) );
+  CHECK( script.contains( QStringLiteral( "24 suite entries" ) ) );
+  CHECK( script.contains( QStringLiteral( "4 recorded-trajectory replays" ) ) );
   CHECK_FALSE( script.contains( QStringLiteral( "24 goal-level agent benchmark cases across six task families, plus 4 recorded-trajectory replays" ) ) );
 }
