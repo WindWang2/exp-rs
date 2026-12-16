@@ -50,6 +50,36 @@ Json::Value manifestWithOperators( const std::vector<std::string> &operatorIds )
     return manifest;
 }
 
+struct ScopedTempDir
+{
+    std::filesystem::path root;
+    ScopedTempDir()
+    {
+        std::error_code ec;
+        root = std::filesystem::temp_directory_path()
+               / ( "surface11_batch_" + std::to_string( std::random_device{}() ) );
+        REQUIRE( std::filesystem::create_directories( root, ec ) );
+    }
+    ~ScopedTempDir()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all( root, ec );
+    }
+    std::string filePath( const std::string &name ) const
+    {
+        return sicnu::portable::pathToUtf8( root / sicnu::portable::pathFromUtf8( name ) );
+    }
+};
+
+void writeTextFile( const std::filesystem::path &path, const std::string &text )
+{
+    std::ofstream out( path, std::ios::binary | std::ios::trunc );
+    REQUIRE( out.is_open() );
+    out << text;
+    out.flush();
+    REQUIRE( out.good() );
+}
+
 } // namespace
 
 TEST_CASE( "Manifest parsing accepts the documented forms", "[cli_batch]" )
@@ -127,35 +157,31 @@ TEST_CASE( "JSONL manifests: header, comments, blank lines", "[cli_batch]" )
 {
     using namespace sicnu::cli::batch;
 
-    const std::string path = "/tmp/surface11_batch_test.jsonl";
-    {
-        std::ofstream out( path, std::ios::binary );
-        out << "# leading comment\n"
-            << "\n"
-            << R"( {"variables": {"scene": "B"}, "policy": {"on_error": "fail-fast"}} )" << "\n"
-            << R"( {"id":"t1","operator":"rs:one"} )" << "\n"
-            << "\n"
-            << R"( {"id":"t2","operator":"rs:two","params":{"in":"${scene}.tif"}} )" << "\n";
-    }
+    ScopedTempDir tmp;
+    const std::string path = tmp.filePath( "surface11_batch_test.jsonl" );
+    writeTextFile(
+        sicnu::portable::pathFromUtf8( path ),
+        "# leading comment\n"
+        "\n"
+        R"( {"variables": {"scene": "B"}, "policy": {"on_error": "fail-fast"}} )" "\n"
+        R"( {"id":"t1","operator":"rs:one"} )" "\n"
+        "\n"
+        R"( {"id":"t2","operator":"rs:two","params":{"in":"${scene}.tif"}} )" "\n" );
     Json::Value normalized;
     std::string error;
     REQUIRE( loadManifestFile( path, normalized, &error ) );
     REQUIRE( normalized["variables"]["scene"].asString() == "B" );
     REQUIRE( normalized["policy"]["on_error"].asString() == "fail-fast" );
     REQUIRE( normalized["tasks"].size() == 2 );
-    std::remove( path.c_str() );
 
     // Malformed line is a hard error naming the file.
-    {
-        std::ofstream out( path, std::ios::binary );
-        out << "{not json}\n";
-    }
+    writeTextFile( sicnu::portable::pathFromUtf8( path ), "{not json}\n" );
     REQUIRE_FALSE( loadManifestFile( path, normalized, &error ) );
     REQUIRE_THAT( error, Catch::Matchers::ContainsSubstring( "invalid JSONL" ) );
-    std::remove( path.c_str() );
 
     // Missing file.
-    REQUIRE_FALSE( loadManifestFile( "/tmp/surface11_does_not_exist.json", normalized, &error ) );
+    REQUIRE_FALSE(
+        loadManifestFile( tmp.filePath( "surface11_does_not_exist.json" ), normalized, &error ) );
     REQUIRE_THAT( error, Catch::Matchers::ContainsSubstring( "cannot open" ) );
 }
 
@@ -279,9 +305,8 @@ TEST_CASE( "Result index: NDJSON written atomically, no tmp residue", "[cli_batc
 {
     using namespace sicnu::cli::batch;
 
-    const std::string index = "/tmp/surface11_result_index.ndjson";
-    std::remove( index.c_str() );
-    std::remove( ( index + ".tmp" ).c_str() );
+    ScopedTempDir tmpDir;
+    const std::string index = tmpDir.filePath( "surface11_result_index.ndjson" );
 
     Options options;
     options.resultIndexPath = index;
@@ -305,7 +330,6 @@ TEST_CASE( "Result index: NDJSON written atomically, no tmp residue", "[cli_batc
     // No tmp residue (rename consumed it).
     std::ifstream tmp( index + ".tmp", std::ios::binary );
     REQUIRE_FALSE( tmp.good() );
-    std::remove( index.c_str() );
 }
 
 TEST_CASE( "Errors in the index are redacted", "[cli_batch]" )
@@ -321,8 +345,8 @@ TEST_CASE( "Errors in the index are redacted", "[cli_batch]" )
     std::string error;
     REQUIRE( parseManifestDocument( manifest, normalized, &error ) );
 
-    const std::string index = "/tmp/surface11_redact_index.ndjson";
-    std::remove( index.c_str() );
+    ScopedTempDir tmpDir;
+    const std::string index = tmpDir.filePath( "surface11_redact_index.ndjson" );
     Options options;
     options.resultIndexPath = index;
     const Outcome outcome = runManifest( normalized, options, silentCallbacks() );
@@ -330,13 +354,13 @@ TEST_CASE( "Errors in the index are redacted", "[cli_batch]" )
     REQUIRE( outcome.records[0].exitCode == 5 );
 
     std::ifstream in( index, std::ios::binary );
+    REQUIRE( in.good() );
     std::stringstream buffer;
     buffer << in.rdbuf();
     const std::string text = buffer.str();
     REQUIRE_THAT( text, Catch::Matchers::ContainsSubstring( "unknown operator" ) );
     REQUIRE_THAT( text, Catch::Matchers::ContainsSubstring( "[REDACTED]" ) );
     REQUIRE_FALSE( text.find( "hunter2" ) != std::string::npos );
-    std::remove( index.c_str() );
 }
 
 // ---------------------------------------------------------------------------
@@ -408,9 +432,7 @@ TEST_CASE("params_file resolves beside a Unicode manifest and cannot escape it (
         / sicnu::portable::pathFromUtf8("批次-manifest-" + std::to_string(std::random_device{}()));
     fs::create_directories(root);
     const auto writeJson = [](const fs::path &path, const std::string &text) {
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        REQUIRE(out.is_open());
-        out << text;
+        writeTextFile(path, text);
     };
     const fs::path params = root / sicnu::portable::pathFromUtf8("参数.json");
     const fs::path manifest = root / sicnu::portable::pathFromUtf8("清单.json");
