@@ -697,7 +697,9 @@ QString VaChartWidget::toCsv() const
         case VaChartKind::Histogram:
         {
             QString csv = QStringLiteral( "bin_start,bin_end,count\n" );
-            for ( int i = 0; i < m_data.histogram.counts.size(); ++i )
+            const int bins = std::min( static_cast<int>( m_data.histogram.counts.size() ),
+                                       std::max( 0, static_cast<int>( m_data.histogram.binEdges.size() ) - 1 ) );
+            for ( int i = 0; i < bins; ++i )
                 csv += QStringLiteral( "%1,%2,%3\n" )
                            .arg( m_data.histogram.binEdges.value( i ), 0, 'g', 6 )
                            .arg( m_data.histogram.binEdges.value( i + 1 ), 0, 'g', 6 )

@@ -176,6 +176,20 @@ TEST_CASE( "VaChartWidget states and exports", "[visual_analytics][chart]" )
         CHECK( doc.object()[QStringLiteral( "bins" )].toInt() == 16 );
     }
 
+    SECTION( "histogram csv is bounded by available bin edges" )
+    {
+        VaData data;
+        data.kind = VaChartKind::Histogram;
+        data.histogram.counts = { 5, 6, 7 };
+        data.histogram.binEdges = { 0.0, 1.0 };
+        chart.setData( data );
+
+        const QString csv = chart.toCsv();
+        CHECK( csv.count( QLatin1Char( '\n' ) ) == 2 ); // header + one complete bin
+        CHECK( csv.contains( QStringLiteral( "0,1,5" ) ) );
+        CHECK_FALSE( csv.contains( QStringLiteral( ",0," ) ) );
+    }
+
     SECTION( "error state clears exports" )
     {
         chart.setError( QStringLiteral( "boom" ) );
