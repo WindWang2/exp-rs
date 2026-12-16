@@ -245,6 +245,7 @@ TEST_CASE( "VaSelectionHub restores outer dispatch context after nested relay",
     VaSelectionSubject subject;
     subject.kind = VaSelectionKind::ChartCategory;
     subject.chartId = QStringLiteral( "rsVaProfile" );
+    subject.index = 0;
 
     // Subscriber 1 relays every event to the "relay" surface (a nested
     // cross-origin dispatch that OVERWRITES the hub's dispatch context).
@@ -290,10 +291,10 @@ TEST_CASE( "VaSelectionHub rejects invalid subjects and clamps text",
 
     VaSelectionSubject longText;
     longText.kind = VaSelectionKind::Layer;
-    longText.assetId = QString( 4096, QLatin1Char( 'a' ) );
+    longText.layerId = QString( 4096, QLatin1Char( 'a' ) );
     const quint64 gen = hub.publish( longText, QStringLiteral( "va.panel" ) );
     CHECK( gen != 0 );
-    CHECK( hub.history().first().subject.assetId.size()
+    CHECK( hub.history().first().subject.layerId.size()
            == VaSelectionHub::kMaxTextChars );
 }
 
@@ -305,6 +306,7 @@ TEST_CASE( "VaSelectionHub history stays bounded", "[visual_analytics][hub]" )
     VaSelectionSubject subject;
     subject.kind = VaSelectionKind::ChartPoint;
     subject.chartId = QStringLiteral( "rsVaScatter" );
+    subject.index = 0;
     for ( int i = 0; i < 100; ++i )
         hub.publish( subject, QStringLiteral( "va.panel" ) );
     CHECK( hub.history().size() == VaSelectionHub::kHistoryCapacity );
