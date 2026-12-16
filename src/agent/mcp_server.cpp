@@ -106,6 +106,10 @@ struct McpToolError : public std::runtime_error
     QString errorCategory;
     int rpcCode = -32000;
     bool retryable = false;
+    // AG-10-F02: a failing tool may attach partial structured output
+    // (whatever it produced before failing); forwarded as the tool result's
+    // structuredContent so the caller sees the diagnostics, not just text.
+    QVariantMap toolData;
 
     McpToolError( const QString &msg, const QString &code = QString(), const QString &category = QString(), int rpc = -32000, bool retryable_ = false )
       : std::runtime_error( msg.toUtf8().constData() )
@@ -1475,7 +1479,7 @@ void McpServer::handleRequest(const QVariantMap &request)
         catch (const McpToolError &e)
         {
             if (!isNotification)
-                sendToolErrorResult(id, QString::fromUtf8(e.what()), e.errorCode, e.errorCategory, e.retryable);
+                sendToolErrorResult(id, QString::fromUtf8(e.what()), e.errorCode, e.errorCategory, e.retryable, e.toolData);
         }
         catch (const std::exception &e)
         {
@@ -1498,7 +1502,7 @@ void McpServer::handleRequest(const QVariantMap &request)
 
 void McpServer::sendToolErrorResult(const QVariant &id, const QString &message,
                                     const QString &errorCode, const QString &errorCategory,
-                                    bool retryable)
+                                    bool retryable, const QVariantMap &toolData)
 {
     // MCP-spec failure surface (#620): a tools/call execution error is a
     // RESULT object with isError:true, never a JSON-RPC error response
@@ -1521,6 +1525,8 @@ void McpServer::sendToolErrorResult(const QVariant &id, const QString &message,
     if (!errorCategory.isEmpty())
         callResult[QStringLiteral("errorCategory")] = errorCategory;
     callResult[QStringLiteral("retryable")] = retryable;
+    if (!toolData.isEmpty())
+        callResult[QStringLiteral("structuredContent")] = toolData;
     sendResponse(id, callResult);
 }
 
@@ -4696,11 +4702,16 @@ QVariantMap McpServer::handleSpatialToolCall(const QString &toolId, const QVaria
         // SpatialToolResult::retryable is forwarded instead of being dropped.
         const QString errorCode = QString::fromStdString(
             sicnu::agent::harness::mcpToolCodeForLegacy( result.errorCode ) );
-        throw McpToolError(QString::fromStdString(toolId.toStdString() + ": " + result.error),
-                           errorCode,
-                           QString::fromStdString(result.errorCategory),
-                           -32000,
-                           result.retryable);
+        McpToolError err(QString::fromStdString(toolId.toStdString() + ": " + result.error),
+                         errorCode,
+                         QString::fromStdString(result.errorCategory),
+                         -32000,
+                         result.retryable);
+        // AG-10-F02: the failure envelope keeps the partial output the tool
+        // attached (same key the success branch serializes), so diagnostics
+        // survive the last hop instead of being swallowed.
+        err.toolData = sicnu::processing::jsonValueToVariant(result.output);
+        throw err;
     }
 
     QVariantMap out;

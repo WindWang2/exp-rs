@@ -21,6 +21,9 @@
 #include "agent/mapspec/mapspec_conditions.h"
 #include "agent/spatial_tools/spatial_tool.h"
 
+#include <gdal_priv.h>
+#include <cpl_conv.h>
+
 #include <QDirIterator>
 #include <QFile>
 #include <QProcess>
@@ -702,3 +705,115 @@ TEST_CASE( "run summaries are bounded by count and token budget (M6)",
   REQUIRE( child.exitCode() == 0 );
 }
 
+
+// ---------------------------------------------------------------------------
+// AG-06-F03 / X-AG-04-F03 — temporal preflight must consume the evidence it
+// has (dates ⇒ count) and must never let partial facts look cleaner than none.
+// The rules run only past sharedRules, so the refs must resolve to a real
+// raster; a minimal GTiff fixture provides that.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+void ensureTemporalGdal()
+{
+  static const bool kRegistered = [] {
+    GDALAllRegister();
+    return true;
+  }();
+  ( void )kRegistered;
+}
+
+/// Minimal 8x8 Byte GTiff so the refs entry resolves and the pack runs.
+std::string writeTemporalFixtureRaster( const QString &path )
+{
+  ensureTemporalGdal();
+  GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
+  REQUIRE( driver != nullptr );
+  GDALDataset *ds = driver->Create( path.toUtf8().constData(), 8, 8, 1, GDT_Byte, nullptr );
+  REQUIRE( ds != nullptr );
+  const double geoTransform[6] = { 500000.0, 10.0, 0.0, 5000000.0, 0.0, -10.0 };
+  ds->SetGeoTransform( geoTransform );
+  const unsigned char row[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+  for ( int y = 0; y < 8; ++y )
+    ( void ) ds->GetRasterBand( 1 )->RasterIO( GF_Write, 0, y, 8, 1,
+                                               const_cast<unsigned char *>( row ), 8, 1,
+                                               GDT_Byte, 0, 0 );
+  GDALClose( ds );
+  return path.toStdString();
+}
+
+} // namespace
+
+sicnu::agent::spatial_tools::SpatialToolRegistry &temporalTestRegistry()
+{
+  auto &registry = sicnu::agent::spatial_tools::SpatialToolRegistry::instance();
+  registry.registerBuiltinTools(); // idempotent seeding for raster_inspect
+  return registry;
+}
+
+TEST_CASE( "temporal preflight derives the min-scene blocker from the dates array [AG-06-F03]",
+           "[harness9][preflight][temporal]" )
+{
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  temporalTestRegistry();
+  const std::string raster = writeTemporalFixtureRaster( dir.filePath( "scene.tif" ) );
+
+  Json::Value refs( Json::arrayValue );
+  Json::Value entry( Json::objectValue );
+  entry["name"] = "collection";
+  entry["ref"] = raster;
+  Json::Value facts( Json::objectValue );
+  Json::Value dates( Json::arrayValue );
+  dates.append( "2024-01-01" );
+  dates.append( "2024-02-01" );
+  facts["dates"] = dates; // two dated scenes, NO scene_count scalar
+  entry["temporal_facts"] = facts;
+  refs.append( entry );
+
+  const PreflightOutcome outcome = preflightIntent( "temporal", refs ); // minScenes = 3
+
+  bool sawDerivedBlocker = false;
+  for ( const Json::Value &issue : outcome.issues )
+  {
+    const std::string message = issue.get( "message", "" ).asString();
+    if ( message.find( "derived from the dates array" ) != std::string::npos
+         && message.find( "provides 2" ) != std::string::npos )
+      sawDerivedBlocker = true;
+  }
+  INFO( "verdict: " << outcome.verdict );
+  INFO( "issues: " << outcome.issues.toStyledString() );
+  REQUIRE( sawDerivedBlocker );
+}
+
+TEST_CASE( "temporal preflight warns when a declared scene_count has no dates [X-AG-04-F03]",
+           "[harness9][preflight][temporal]" )
+{
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  temporalTestRegistry();
+  const std::string raster = writeTemporalFixtureRaster( dir.filePath( "scene.tif" ) );
+
+  Json::Value refs( Json::arrayValue );
+  Json::Value entry( Json::objectValue );
+  entry["name"] = "collection";
+  entry["ref"] = raster;
+  Json::Value facts( Json::objectValue );
+  facts["scene_count"] = 5; // count without dates: ordering checks cannot run
+  entry["temporal_facts"] = facts;
+  refs.append( entry );
+
+  const PreflightOutcome outcome = preflightIntent( "temporal", refs );
+
+  bool sawOrderingWarning = false;
+  for ( const Json::Value &issue : outcome.issues )
+  {
+    const std::string message = issue.get( "message", "" ).asString();
+    if ( issue.get( "code", "" ).asString() == "TIME_ORDER_INVALID"
+         && message.find( "scene ordering cannot be verified" ) != std::string::npos )
+      sawOrderingWarning = true;
+  }
+  INFO( "issues: " << outcome.issues.toStyledString() );
+  REQUIRE( sawOrderingWarning );
+}
