@@ -22726,22 +22726,22 @@ sicnu_add_test(test_agent_swarm_w1_05)
 sicnu_link_jsoncpp(test_agent_swarm_w1_05)
 
 # Issue sweep 2026-12-07: agent recipe/capability/case data (cluster W2b-01).
-sicnu_add_test(test_buildci_swarm_w2b_01)
-sicnu_link_jsoncpp(test_buildci_swarm_w2b_01)
+# JSON/source-contract cases only; keep this lane off the full qgis monolith.
+sicnu_add_source_contract_test(test_buildci_swarm_w2b_01)
 
 # Issue sweep 2026-12-07: cartography/help/lab data (cluster W2b-02).
-sicnu_add_test(test_buildci_swarm_w2b_02)
-sicnu_link_jsoncpp(test_buildci_swarm_w2b_02)
+# JSON/source-contract cases only; keep this lane off the full qgis monolith.
+sicnu_add_source_contract_test(test_buildci_swarm_w2b_02)
 
 # Issue sweep 2026-12-07: capability and sensor profile data (cluster W2b-03).
 # JSON/source-contract cases only; keep this lane off the full qgis monolith.
 sicnu_add_source_contract_test(test_buildci_swarm_w2b_03)
 
 # Issue sweep 2026-12-07: model manifest data (cluster W2b-04).
-sicnu_add_test(test_buildci_swarm_w2b_04)
+sicnu_add_source_contract_test(test_buildci_swarm_w2b_04)
 
 # Issue sweep 2026-12-07: pi E2E/checkpoint data (cluster W2b-05).
-sicnu_add_test(test_buildci_swarm_w2b_05)
+sicnu_add_source_contract_test(test_buildci_swarm_w2b_05)
 
 # Issue sweep 2026-12-07: gui/processing regressions (cluster W2b-06).
 sicnu_add_test(test_mixed_swarm_w2b_06)

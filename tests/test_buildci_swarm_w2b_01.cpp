@@ -14,8 +14,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "qgsapplication.h"
-
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -53,14 +51,6 @@ QJsonObject stepById( const QJsonObject &recipe, const QString &id )
   return QJsonObject();
 }
 
-void ensureQgisApplication()
-{
-  static int argc = 1;
-  static char name[] = "test_buildci_swarm_w2b_01";
-  static char *argv[] = { name, nullptr };
-  static auto *application = new QgsApplication( argc, argv, false );
-  (void)application;
-}
 } // namespace
 
 TEST_CASE( "map CRS refusal forbids the export tool", "[buildci][w2b_01][agentbench]" )

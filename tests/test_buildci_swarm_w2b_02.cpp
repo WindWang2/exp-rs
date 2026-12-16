@@ -13,8 +13,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "qgsapplication.h"
-
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -37,14 +35,6 @@ QJsonObject loadJson( const QString &relativePath )
   return QJsonDocument::fromJson( readFile( relativePath ).toUtf8() ).object();
 }
 
-void ensureQgisApplication()
-{
-  static int argc = 1;
-  static char name[] = "test_buildci_swarm_w2b_02";
-  static char *argv[] = { name, nullptr };
-  static auto *application = new QgsApplication( argc, argv, false );
-  (void)application;
-}
 } // namespace
 
 TEST_CASE( "chart bar variants set the chart default kind", "[buildci][w2b_02][cartography]" )
