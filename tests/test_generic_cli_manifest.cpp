@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -37,7 +38,7 @@ TEST_CASE( "Generic CLI shipped tools load", "[processing][generic_cli]" )
 
     const QStringList expectedIds = {
         "custom_tools:gdal2tiles",
-        "custom_tools:otb_bilateral_filter",
+        "custom_tools:otb_gaussian_filter",
         "custom_tools:otb_mean_filter",
         "custom_tools:otb_block_matching",
         "custom_tools:otb_disparity_to_dem",
@@ -58,6 +59,10 @@ TEST_CASE( "Generic CLI shipped tools directory exists", "[processing][generic_c
     INFO( "Shipped tools path: " << shipped.toStdString() );
     CHECK( QDir( shipped ).exists() );
     CHECK( QDir( shipped ).entryList( QStringList{ "*.json" }, QDir::Files ).size() >= 5 );
+    CHECK( QFileInfo::exists( shipped + QStringLiteral( "/otb_gaussian_filter.json" ) ) );
+    CHECK( QFileInfo::exists( shipped + QStringLiteral( "/otb_mean_filter.json" ) ) );
+    CHECK_FALSE( QFileInfo::exists( shipped + QStringLiteral( "/otb_bilateral_filter.json" ) ) );
+    CHECK_FALSE( QFileInfo::exists( shipped + QStringLiteral( "/otb_median_filter.json" ) ) );
 }
 TEST_CASE( "Generic CLI duplicates preserve the first definition across refreshes", "[processing][generic_cli][duplicates]" )
 {
