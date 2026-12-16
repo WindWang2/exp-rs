@@ -36,8 +36,19 @@
  },
  "expected_artifacts": [
   {
-   "name": "collection",
-   "kind": "raster"
+   "name": "nbr_series",
+   "kind": "raster",
+   "from_output": "nbr_series"
+  },
+  {
+   "name": "breakpoints",
+   "kind": "raster",
+   "from_output": "breakpoints"
+  },
+  {
+   "name": "trend",
+   "kind": "raster",
+   "from_output": "trend"
   }
  ],
  "quality_grade": "reviewed",

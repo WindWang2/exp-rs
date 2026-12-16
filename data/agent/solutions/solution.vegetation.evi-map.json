@@ -41,8 +41,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "evi",
+   "kind": "raster",
+   "from_output": "evi"
+  },
+  {
+   "name": "classified",
+   "kind": "raster",
+   "from_output": "classified"
   }
  ],
  "quality_grade": "reviewed",

@@ -41,8 +41,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "ndvi",
+   "kind": "raster",
+   "from_output": "ndvi"
+  },
+  {
+   "name": "classified",
+   "kind": "raster",
+   "from_output": "classified"
   }
  ],
  "quality_grade": "reviewed",

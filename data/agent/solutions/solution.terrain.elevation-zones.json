@@ -34,8 +34,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "slope",
+   "kind": "raster",
+   "from_output": "slope"
+  },
+  {
+   "name": "slope_classes",
+   "kind": "raster",
+   "from_output": "slope_classes"
   }
  ],
  "quality_grade": "reviewed",

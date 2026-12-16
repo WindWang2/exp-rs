@@ -36,8 +36,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "normalized",
+   "kind": "raster",
+   "from_output": "normalized"
+  },
+  {
+   "name": "pca",
+   "kind": "raster",
+   "from_output": "pca"
   }
  ],
  "quality_grade": "reviewed",

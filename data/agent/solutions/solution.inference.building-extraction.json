@@ -35,8 +35,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "detections",
+   "kind": "vector",
+   "from_output": "detections"
   }
  ],
  "quality_grade": "reviewed",

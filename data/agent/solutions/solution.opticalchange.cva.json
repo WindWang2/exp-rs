@@ -40,8 +40,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "before",
-   "kind": "raster"
+   "name": "cva",
+   "kind": "raster",
+   "from_output": "cva"
+  },
+  {
+   "name": "change_classified",
+   "kind": "raster",
+   "from_output": "change_classified"
   }
  ],
  "quality_grade": "reviewed",

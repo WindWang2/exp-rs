@@ -35,8 +35,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "anomaly",
+   "kind": "raster",
+   "from_output": "anomaly"
+  },
+  {
+   "name": "anomaly_mask",
+   "kind": "raster",
+   "from_output": "anomaly_mask"
   }
  ],
  "quality_grade": "reviewed",
