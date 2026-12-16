@@ -139,6 +139,19 @@ QSpinBox *studioStepsSpin( ExperimentStudioDock &dock )
     return nullptr;
 }
 
+QSpinBox *studioMaxRunsSpin( ExperimentStudioDock &dock )
+{
+    for ( QSpinBox *spin : dock.findChildren<QSpinBox *>() )
+    {
+        // The designer's max-runs control is the only 1..1000 spin box;
+        // steps starts at 2 and replicates caps at 32.
+        if ( spin->minimum() == 1 && spin->maximum() == 1000 )
+            return spin;
+    }
+    REQUIRE( false );
+    return nullptr;
+}
+
 void setTextInput( ExperimentStudioDock &dock, const QString &placeholder,
                    const QString &text )
 {
@@ -375,8 +388,11 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     // Enough unsubmitted points that cancellation must bite even after the
     // first execution appears in the store. A five-point tiny fixture can
     // finish the in-flight window before the cancel request lands, which was
-    // why the old 0..5 row-count assertion proved nothing.
+    // why the old 0..5 row-count assertion proved nothing. The design must
+    // stay inside the run budget: validation refuses oversampled designs
+    // fail-closed (study.budget_exceeded) rather than silently capping them.
     studioStepsSpin( *dock )->setValue( 40 );
+    studioMaxRunsSpin( *dock )->setValue( 40 );
 
     runLiveButton( *dock )->click();
     // Busy is observable at the UI boundary: the run button is disabled the
@@ -406,11 +422,11 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     // records EXACTLY that truth, never a fabricated completion.
     REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
     CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "live study" ) ) );
-    // The pre-cancel wait already observed a row, and the unchanged max-runs
-    // budget caps the forty-step design at twenty executions.
+    // The pre-cancel wait already observed a row, and the forty-run budget
+    // caps the forty-step design at forty executions.
     const qlonglong rowsA = countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" );
     CHECK( rowsA >= 1 );
-    CHECK( rowsA <= 20 );
+    CHECK( rowsA <= 40 );
     // At least one started execution must have been drained through the
     // truthful cancelled transition. If cancelLiveStudy() only updates the
     // label (or drops the shared flag), every started row can complete and
