@@ -173,6 +173,14 @@ void RsRoiSpectrumTool::finishPolygon()
       res.errorMessage = errorMessage;
       return res;
     }
+    if ( profileResult.pixelCount == 0 )
+    {
+      // The kernel represents an empty ROI as NaN vectors, but this tool's
+      // callback contract reserves success for an actual measurement.
+      res.success = false;
+      res.errorMessage = tr( "The ROI covers no raster pixels" );
+      return res;
+    }
 
     res.values.reserve( profileResult.mean.size() );
     for ( float v : profileResult.mean )

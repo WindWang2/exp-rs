@@ -137,6 +137,61 @@ TEST_CASE( "RsRoiSpectrumTool computes ROI spectrum asynchronously (#322)", "[ap
     REQUIRE( resultLabels.size() == 2 );
 }
 
+TEST_CASE( "RsRoiSpectrumTool reports an ROI with no covered pixels as a failure", "[app][map_tools][spectral_roi]" )
+{
+    TestAppFixture fixture;
+
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QString rasterPath = tmp.filePath( QStringLiteral( "roi_empty.tif" ) );
+    REQUIRE( makeRoiRaster( rasterPath ).isEmpty() );
+
+    auto rasterLayer = std::make_unique<QgsRasterLayer>( rasterPath, QStringLiteral( "roi_empty" ) );
+    REQUIRE( rasterLayer->isValid() );
+
+    auto canvas = std::make_unique<QgsMapCanvas>();
+    canvas->setDestinationCrs( rasterLayer->crs() );
+    canvas->setExtent( rasterLayer->extent() );
+
+    bool callbackFired = false;
+    QVector<double> resultValues;
+    QString resultLayerName;
+    QEventLoop loop;
+
+    auto tool = std::make_unique<TestableRsRoiSpectrumTool>(
+        canvas.get(), rasterLayer.get(),
+        [&]( const QVector<double> &values, const QVector<double> &,
+             const QVector<QString> &, const QString &layerName ) {
+            callbackFired = true;
+            resultValues = values;
+            resultLayerName = layerName;
+            loop.quit();
+        } );
+
+    const QVector<QgsPointXY> mapPoints = {
+        QgsPointXY( 100.0, 100.0 ), QgsPointXY( 102.0, 100.0 ),
+        QgsPointXY( 102.0, 98.0 ), QgsPointXY( 100.0, 98.0 )
+    };
+    QPoint lastPixel;
+    for ( const QgsPointXY &mapPoint : mapPoints )
+    {
+        lastPixel = canvas->mapSettings().mapToPixel().transform( mapPoint ).toQPointF().toPoint();
+        QgsMapMouseEvent press( canvas.get(), QEvent::MouseButtonPress, lastPixel,
+                                Qt::LeftButton, Qt::LeftButton, Qt::NoModifier );
+        tool->canvasPressEvent( &press );
+    }
+    QgsMapMouseEvent finish( canvas.get(), QEvent::MouseButtonDblClick, lastPixel,
+                             Qt::LeftButton, Qt::LeftButton, Qt::NoModifier );
+    tool->canvasDoubleClickEvent( &finish );
+
+    QTimer::singleShot( 5000, &loop, &QEventLoop::quit );
+    loop.exec();
+
+    REQUIRE( callbackFired );
+    CHECK( resultValues.isEmpty() );
+    CHECK( resultLayerName != QStringLiteral( "roi_empty" ) );
+}
+
 TEST_CASE( "GUI/MapTools: RsRoiSpectrumTool lifecycle and canvas destruction", "[gui][maptool]" )
 {
     TestAppFixture fixture;
