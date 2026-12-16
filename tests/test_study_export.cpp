@@ -518,6 +518,24 @@ TEST_CASE( "report assembly at the sweep cap stays within the UI budget",
     CHECK( capMs < 5000 ); // absolute teaching-study budget at the cap
 }
 
+TEST_CASE( "status accounting counts are strict report fields", "[study][export]" )
+{
+    StudyReport report;
+    const QStringList keys = { QStringLiteral( "recorded" ), QStringLiteral( "failed" ),
+                               QStringLiteral( "cancelled" ), QStringLiteral( "missing" ) };
+    for ( const QString &key : keys )
+    {
+        QJsonObject json = report.toJson();
+        QJsonObject accounting = json.value( QStringLiteral( "status_accounting" ) ).toObject();
+        accounting.insert( key, QStringLiteral( "corrupt" ) );
+        json.insert( QStringLiteral( "status_accounting" ), accounting );
+        const auto refused = StudyReport::fromJson( json );
+        INFO( "key = " << key.toStdString() );
+        REQUIRE( !refused.has_value() );
+        CHECK( refused.diagnostics().first().code == QStringLiteral( "study.report_invalid_point" ) );
+    }
+}
+
 TEST_CASE( "spatial comparison surfaces ledger lookup failures instead of skipping the point",
            "[study][export][spatial][issue1448]" )
 {
