@@ -28,7 +28,7 @@
       {
         "kind" : "file",
         "note_zh" : "PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异；见判分意图 H2",
-        "path" : "rs:endmember_extraction JSON 结果"
+        "path" : "data/labs/_tmp/out/lab10/ppi_result.json"
       },
       {
         "kind" : "raster",
@@ -54,7 +54,7 @@
         "tolerance_note" : "见判分意图 H1"
       },
       {
-        "artifact" : "rs:endmember_extraction JSON 结果",
+        "artifact" : "data/labs/_tmp/out/lab10/ppi_result.json",
         "claim" : "PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异",
         "tolerance_note" : "见判分意图 H2"
       },
@@ -306,10 +306,14 @@
       "target" : "data/labs/_tmp/out/lab10/mnf_components.tif"
     },
     {
-      "artifact" : "rs:endmember_extraction JSON 结果",
+      "artifact" : "data/labs/_tmp/out/lab10/ppi_result.json",
       "claim" : "PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异",
       "kind" : "expected_claim",
       "tolerance_note" : "见判分意图 H2"
+    },
+    {
+      "kind" : "artifact_exists",
+      "target" : "data/labs/_tmp/out/lab10/ppi_result.json"
     },
     {
       "artifact" : "data/labs/_tmp/out/lab10/sam_labels.tif",

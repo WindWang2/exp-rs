@@ -267,15 +267,37 @@ TEST_CASE( "w6b01 scientific-recipe existence hooks are filesystem targets", "[w
   {
     const QJsonObject lab = objectAt( readJson( path ) );
     REQUIRE( !lab.isEmpty() );
+    const bool hyperspectral = QString::fromLatin1( path ).contains( QStringLiteral( "lab13" ) );
+    bool sawHarvestedJsonHook = false;
+    const QString harvestedJson = hyperspectral
+      ? QStringLiteral( "data/labs/_tmp/out/lab10/ppi_result.json" )
+      : QStringLiteral( "data/labs/_tmp/out/lab11/threshold_stats.json" );
+
     for ( const QJsonValue &hookValue : arrayValue( lab, QStringLiteral( "verifier_hooks" ) ) )
     {
       const QJsonObject hook = hookValue.toObject();
-      if ( hook.value( QStringLiteral( "kind" ) ).toString() != QStringLiteral( "artifact_exists" ) )
-        continue;
-      const QString artifact = hook.value( QStringLiteral( "artifact" ) ).toString();
-      CHECK( artifact != QStringLiteral( "rs:endmember_extraction JSON 结果" ) );
-      CHECK( artifact != QStringLiteral( "rs:threshold_raster 步骤统计" ) );
+      const QString kind = hook.value( QStringLiteral( "kind" ) ).toString();
+      if ( kind == QStringLiteral( "artifact_exists" ) )
+      {
+        const QString target = hook.value( QStringLiteral( "target" ) ).toString();
+        INFO( std::string( path ) + " target: " + target.toStdString() );
+        CHECK( target.startsWith( QStringLiteral( "data/" ) ) );
+        sawHarvestedJsonHook = sawHarvestedJsonHook || target == harvestedJson;
+      }
+      else if ( kind == QStringLiteral( "expected_claim" ) )
+      {
+        const QString artifact = hook.value( QStringLiteral( "artifact" ) ).toString();
+        INFO( std::string( path ) + " claim artifact: " + artifact.toStdString() );
+        CHECK( artifact.startsWith( QStringLiteral( "data/" ) ) );
+      }
     }
+    for ( const QJsonValue &artifactValue : arrayValue( lab.value( QStringLiteral( "evidence" ) ).toObject(), QStringLiteral( "artifacts" ) ) )
+    {
+      const QString artifactPath = artifactValue.toObject().value( QStringLiteral( "path" ) ).toString();
+      INFO( std::string( path ) + " evidence path: " + artifactPath.toStdString() );
+      CHECK( artifactPath.startsWith( QStringLiteral( "data/" ) ) );
+    }
+    CHECK( sawHarvestedJsonHook );
   }
 }
 
