@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace sicnu::planner {
 
@@ -42,10 +43,10 @@ const std::map<std::string, DomainMapping> &domainMap()
         { "probability", { "unknown", "probability has no honest artifact_facts token" } },
         { "mask", { "masked", nullptr } },
         { "classes", { "categorical", nullptr } },
-        { "features", { "unknown", "feature stacks have no honest artifact_facts token" } },
+        { "features", { "unknown", "features have no honest artifact_facts token" } },
         { "count", { "unknown", "counts have no honest artifact_facts token" } },
         { "vector", { "unknown", "vector surfaces have no raster domain token" } },
-        { "table", { "unknown", "tabular surfaces have no raster domain token" } },
+        { "table", { "unknown", "table surfaces have no raster domain token" } },
     };
     return kMap;
 }
@@ -196,11 +197,13 @@ Json::Value projectPlanToIr( const ScientificPlan &plan, std::vector<std::string
         Json::Value outputPort( Json::objectValue );
         outputPort["name"] = "output";
         Json::Value artifact( Json::objectValue );
+        std::set<std::string> artifactDomains;
         for ( const auto &transition : step.expectedTransitions )
         {
             const std::string token = artifactFactsTokenForDomain( transition.toDomain );
             if ( token.empty() )
                 continue;
+            artifactDomains.insert( token );
             artifact["numeric_domain"] = token;
             if ( domainProjectsToUnknown( transition.toDomain ) )
             {
@@ -212,6 +215,12 @@ Json::Value projectPlanToIr( const ScientificPlan &plan, std::vector<std::string
                     localWarnings.push_back( warning ); // dedupe repeated degradations
             }
         }
+        // One IR node has exactly one output artifact. Multiple distinct
+        // projected domains cannot be represented by that scalar; keeping only
+        // the last transition would silently drop the others.
+        if ( artifactDomains.size() > 1 )
+            return fail( "step \"" + step.stepId +
+                         "\" projects multiple numeric domains to one output artifact" );
         if ( !artifact.empty() )
             outputPort["artifact"] = artifact;
         outputs.append( outputPort );

@@ -270,3 +270,18 @@ TEST_CASE( "plan IR accepts calibration with unknown input units", "[scientific_
     REQUIRE( error.empty() );
     CHECK( projected["nodes"][0]["outputs"][0]["artifact"]["numeric_domain"].asString() == "surface_reflectance" );
 }
+
+TEST_CASE( "multi-domain step output refuses projection instead of dropping domains",
+           "[scientific_planner][ir]" )
+{
+    ScientificPlan plan = projectablePlan();
+    plan.steps[0].expectedTransitions.push_back(
+        ExpectedTransition{ "asset-a", "reflectance", "index" } );
+
+    std::vector<std::string> warnings;
+    std::string error;
+    const Json::Value doc = projectPlanToIr( plan, &warnings, &error );
+    CHECK( doc.isNull() );
+    CHECK( error.find( "multiple numeric domains" ) != std::string::npos );
+    CHECK( error.find( "step-preprocess-01" ) != std::string::npos );
+}
