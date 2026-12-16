@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QString>
 
 namespace
@@ -135,6 +136,35 @@ TEST_CASE( "terrain and temporal recipes declare what they produce", "[buildci][
   const QJsonObject temporal = loadJson( QStringLiteral( "data/agent/recipes/temporal_extract_profiles.json" ) );
   CHECK_FALSE( temporal.contains( QStringLiteral( "map_output" ) ) );
   CHECK( stepById( temporal, QStringLiteral( "extract" ) ).value( QStringLiteral( "verification" ) ).toString() == QStringLiteral( "report" ) );
+}
+
+TEST_CASE( "no recipe document is shadowed by another recipe alias", "[buildci][w2b_01][recipes]" )
+{
+  const QDir dir( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "data/agent/recipes" ) ) );
+  const QStringList files = dir.entryList( { QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE_FALSE( files.isEmpty() );
+
+  QMap<QString, QString> ids;
+  QMap<QString, QStringList> aliases;
+  for ( const QString &fileName : files )
+  {
+    QFile file( dir.filePath( fileName ) );
+    REQUIRE( file.open( QIODevice::ReadOnly ) );
+    const QJsonObject recipe = QJsonDocument::fromJson( file.readAll() ).object();
+    ids.insert( fileName, recipe.value( QStringLiteral( "recipe_id" ) ).toString() );
+    QStringList aliasList;
+    for ( const QJsonValue &alias : recipe.value( QStringLiteral( "aliases" ) ).toArray() )
+      aliasList.append( alias.toString() );
+    aliases.insert( fileName, aliasList );
+  }
+
+  QStringList shadowed;
+  for ( auto idIt = ids.constBegin(); idIt != ids.constEnd(); ++idIt )
+    for ( auto aliasIt = aliases.constBegin(); aliasIt != aliases.constEnd(); ++aliasIt )
+      if ( idIt.key() != aliasIt.key() && aliasIt.value().contains( idIt.value() ) )
+        shadowed.append( idIt.key() );
+  INFO( shadowed.join( QLatin1Char( ',' ) ).toStdString() );
+  CHECK( shadowed.isEmpty() );
 }
 
 TEST_CASE( "phenology recipe consumes its derived temporal series", "[buildci][w2b_01][recipes]" )
