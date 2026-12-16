@@ -724,7 +724,7 @@ data::Result<void> DataProjectSerializer::read(const QDomDocument &document,
           workspaceElement.firstChildElement(QStringLiteral("document"));
       const QJsonDocument parsed =
           QJsonDocument::fromJson(documentElement.text().toUtf8());
-      if (!parsed.object().isEmpty()) {
+      if (parsed.isObject()) {
         const QVector<data::Diagnostic> restoreDiagnostics =
             workspace.fromProjectJson(parsed.object());
         diagnostics += restoreDiagnostics;

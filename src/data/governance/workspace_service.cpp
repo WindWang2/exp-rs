@@ -186,6 +186,7 @@ void WorkspaceService::closeStore()
 void WorkspaceService::clearCachedDocument()
 {
     m_cachedProjectJson = QJsonObject();
+    m_hasCachedProjectJson = false;
     m_v3Seen = false;
 }
 
@@ -1179,6 +1180,7 @@ QJsonObject WorkspaceService::toProjectJson() const
     // Downgrade guard (review P0): remember the last serialized document so a
     // later save with the store unavailable can re-persist governed state.
     m_cachedProjectJson = root;
+    m_hasCachedProjectJson = true;
     m_v3Seen = true;
     return root;
 }
@@ -1191,6 +1193,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     // unavailable — the cached document is re-persisted instead.
     m_v3Seen = true;
     m_cachedProjectJson = root;
+    m_hasCachedProjectJson = true;
 
     // Failure channel (issue #752): every store write is checked and
     // aggregated into a workspace.restore_failed diagnostic. Forward
