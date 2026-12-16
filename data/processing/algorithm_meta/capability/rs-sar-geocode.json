@@ -108,7 +108,6 @@
       "The SAR scene must declare the orbit contract (SICNU_SAR_ORBIT_STATES, SICNU_SAR_AZIMUTH_START_UTC, SICNU_SAR_PRF, SICNU_SAR_RANGE_WINDOW, SICNU_SAR_RANGE_RATE) - missing declarations are typed refusals, never approximations.",
       "Calibrate first: rs:sar_calibrate -> rs:sar_geocode. The input must declare SICNU_SAR_CALIBRATION=sigma0 (a legacy undeclared scene is accepted under the documented sigma0 assumption; gamma0/beta0/DN/derived declarations are typed refusals).",
       "DEM carries a CRS and a north-up geotransform; the DEM defines the output grid.",
-      "Calibrate first: rs:sar_calibrate -> rs:sar_geocode.",
       "\u9700\u8981\u8986\u76d6\u7814\u7a76\u533a\u7684 DEM\uff1b\u4e0e\u5149\u5b66\u8054\u5408\u5206\u6790\u65f6\u7edf\u4e00\u5230\u540c\u4e00 CRS\u3002"
     ],
     "schema_version" : 2,
