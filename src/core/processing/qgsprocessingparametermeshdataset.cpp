@@ -208,8 +208,8 @@ QString QgsProcessingParameterMeshDatasetTime::valueAsPythonString( const QVaria
 {
   Q_UNUSED( context );
   QStringList parts;
-  const QString type = QgsProcessingUtils::variantToPythonLiteral( valueAsTimeType( value ) );
-  parts << u"'type': "_s + type;
+  const QString timeType = valueAsTimeType( value );
+  parts << u"'type': "_s + QgsProcessingUtils::variantToPythonLiteral( timeType );
 
   if ( value.toDateTime().isValid() )
   {
@@ -220,12 +220,12 @@ QString QgsProcessingParameterMeshDatasetTime::valueAsPythonString( const QVaria
   else
   {
     const QVariantMap variantTimeDataset = value.toMap();
-    if ( variantTimeDataset.value( u"type"_s ) == "dataset-time-step"_L1 )
+    if ( timeType == "dataset-time-step"_L1 )
     {
       const QVariantList datasetIndex = variantTimeDataset.value( u"value"_s ).toList();
       parts << u"'value': "_s + QString( "[%1,%2]" ).arg( datasetIndex.at( 0 ).toString(), datasetIndex.at( 1 ).toString() );
     }
-    else if ( variantTimeDataset.value( u"type"_s ) == "defined-date-time"_L1 )
+    else if ( timeType == "defined-date-time"_L1 )
     {
       parts << u"'value': "_s + QgsProcessingUtils::variantToPythonLiteral( variantTimeDataset.value( u"value"_s ) );
     }
