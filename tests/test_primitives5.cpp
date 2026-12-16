@@ -371,6 +371,17 @@ TEST_CASE( "Exact quantiles: NearestRank matches the platform convention, Linear
   REQUIRE( quantileExact( values, 100.0, QuantileMethod::NearestRank, &q, &scratch ) );
   REQUIRE( q == 8.0 );
 
+  // p=7,N=100 is mathematically integral even though binary floating-point
+  // multiplication evaluates it one ulp high; genuinely fractional ranks
+  // still round up.
+  std::vector<float> hundred( 100 );
+  for ( int i = 0; i < 100; ++i )
+    hundred[static_cast<size_t>( i )] = static_cast<float>( i + 1 );
+  REQUIRE( quantileExact( hundred, 7.0, QuantileMethod::NearestRank, &q, &scratch ) );
+  REQUIRE( q == 7.0 );
+  REQUIRE( quantileExact( hundred, 7.001, QuantileMethod::NearestRank, &q, &scratch ) );
+  REQUIRE( q == 8.0 );
+
   // Linear (numpy default): median = 4 + (6-4)*0.5 = 5; p=25 → 2+2*0.75 = 3.5.
   REQUIRE( quantileExact( values, 50.0, QuantileMethod::Linear, &q, &scratch ) );
   REQUIRE( q == Catch::Approx( 5.0 ).margin( 1e-12 ) );
