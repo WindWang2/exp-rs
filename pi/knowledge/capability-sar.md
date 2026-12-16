@@ -26,7 +26,7 @@ SAR 后向散射状态转换：在已定标强度数据上于 sigma0/gamma0/beta
 
 ## rs:sar_calibrate
 
-SAR 辐射定标：把 SAR L1 数据的 DN 转换为定标后向散射系数（sigma0/gamma0/beta0）。
+SAR 辐射定标：把 SAR L1 数据的 DN 转换为 sigma0 后向散射系数（linear power 或 dB）。
 
 - 确定性：逐位一致（bit_exact）
 - 模态：sar

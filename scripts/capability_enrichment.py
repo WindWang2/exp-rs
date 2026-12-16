@@ -519,7 +519,7 @@ SAR = {
     ],
 ),
 "rs:sar_calibrate": E(
-    "SAR 辐射定标：把 SAR L1 数据的 DN 转换为定标后向散射系数（sigma0/gamma0/beta0）。",
+    "SAR 辐射定标：把 SAR L1 数据的 DN 转换为 sigma0 后向散射系数（linear power 或 dB）。",
     ["任意地物（SAR）"],
     ["SAR 处理链第一步","多景 SAR 数据辐射统一"],
     ["SAR 定标","雷达截面"],

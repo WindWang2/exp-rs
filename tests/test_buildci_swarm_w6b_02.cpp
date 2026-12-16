@@ -309,13 +309,17 @@ TEST_CASE( "image fusion and deterministic kmeans capabilities match implementat
          == QStringLiteral( "bit_exact" ) );
 }
 
-TEST_CASE( "sar capability sidecars remove duplicate prerequisites and mark quality optional [F-O-data-processing-algorithm-meta-03-04/F-O-data-processing-algorithm-meta-04-05]",
+TEST_CASE( "sar capability sidecars keep truthful calibration contracts [F-O-data-processing-algorithm-meta-03-04/F-O-data-processing-algorithm-meta-04-05/F-O-data-help-operators-01-03]",
            "[buildci][w6b_02][data]" )
 {
   const QJsonObject calibrate = capability( QStringLiteral( "rs-sar-calibrate" ) );
   const QStringList prerequisites = stringList( arrayMember( calibrate, QStringLiteral( "prerequisites" ) ) );
   CHECK( prerequisites.size() == 1 );
   CHECK( prerequisites.at( 0 ).contains( QStringLiteral( "per-row calibration LUT sidecar" ) ) );
+  const QString calibrateSummary = calibrate.value( QStringLiteral( "summary" ) ).toString();
+  CHECK( calibrateSummary.contains( QStringLiteral( "sigma0" ) ) );
+  CHECK_FALSE( calibrateSummary.contains( QStringLiteral( "sigma0/gamma0/beta0" ) ) );
+  CHECK_FALSE( calibrateSummary.contains( QStringLiteral( "gamma0/beta0" ) ) );
 
   const QJsonObject geocode = capability( QStringLiteral( "rs-sar-geocode" ) );
   const QStringList geocodePrerequisites = stringList( arrayMember( geocode, QStringLiteral( "prerequisites" ) ) );
@@ -335,6 +339,15 @@ TEST_CASE( "sar capability sidecars remove duplicate prerequisites and mark qual
   QFile sarPage( sourcePath( QStringLiteral( "pi/knowledge/capability-sar.md" ) ) );
   REQUIRE( sarPage.open( QIODevice::ReadOnly ) );
   const QString sarPageText = QString::fromUtf8( sarPage.readAll() );
+  const int calibratePage = sarPageText.indexOf( QStringLiteral( "## rs:sar_calibrate" ) );
+  REQUIRE( calibratePage >= 0 );
+  const int calibratePageEnd = sarPageText.indexOf( QStringLiteral( "\n## " ), calibratePage + 1 );
+  const QString calibrateSection = calibratePageEnd > calibratePage
+                                   ? sarPageText.mid( calibratePage, calibratePageEnd - calibratePage )
+                                   : sarPageText.mid( calibratePage );
+  CHECK( calibrateSection.contains( QStringLiteral( "转换为 sigma0" ) ) );
+  CHECK_FALSE( calibrateSection.contains( QStringLiteral( "sigma0/gamma0/beta0" ) ) );
+
   const int geocodePage = sarPageText.indexOf( QStringLiteral( "## rs:sar_geocode" ) );
   REQUIRE( geocodePage >= 0 );
   const int geocodePageEnd = sarPageText.indexOf( QStringLiteral( "\n## " ), geocodePage + 1 );
