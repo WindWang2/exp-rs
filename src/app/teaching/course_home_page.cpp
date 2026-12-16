@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 namespace sicnu::app::teaching {
@@ -70,7 +71,11 @@ void CourseHomePage::rebuild()
   m_continueBtn->setEnabled( !m_vm.continueLabId.empty() );
   const int modeIdx = m_modeCombo->findData(
     QString::fromUtf8( sicnu::teaching::experienceModeWire( m_vm.mode ) ) );
-  if ( modeIdx >= 0 ) m_modeCombo->setCurrentIndex( modeIdx );
+  if ( modeIdx >= 0 )
+  {
+    const QSignalBlocker blocker( m_modeCombo );
+    m_modeCombo->setCurrentIndex( modeIdx );
+  }
 
   m_moduleList->clear();
   for ( const auto &mc : m_vm.modules ) {
