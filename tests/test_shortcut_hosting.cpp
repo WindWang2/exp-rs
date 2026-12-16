@@ -164,6 +164,13 @@ TEST_CASE( "Shortcuts: window-hosting rule rejects bare typing keys",
   barePunctuation.setShortcut( QKeySequence( QStringLiteral( "Space" ) ) );
   CHECK_FALSE( sicnu::app::actionShortcutIsWindowSafe( &barePunctuation ) );
 
+  // A multi-key chord is unsafe when ANY step is a bare typing key, even if
+  // the first step is modified. Window-hosting would still steal the bare
+  // second key while the user types after the chord prefix.
+  QAction chordWithBareSecondKey( &owner );
+  chordWithBareSecondKey.setShortcut( QKeySequence( static_cast<int>( Qt::CTRL | Qt::Key_X ), static_cast<int>( Qt::Key_H ) ) );
+  CHECK_FALSE( sicnu::app::actionShortcutIsWindowSafe( &chordWithBareSecondKey ) );
+
   // The rule answers "may this be hosted on the window?" for every action.
   QAction widgetScoped( &owner );
   widgetScoped.setShortcut( QKeySequence( QStringLiteral( "Ctrl+N" ) ) );
