@@ -12,6 +12,7 @@
 #include <json/json.h>
 
 #include "agent/spatial_tools/governance_tools.h"
+#include "agent/tool_catalog/workspace_containment.h"
 #include "app/data_project_serializer.h"
 #include "app/project_context.h"
 #include "data/asset_types.h"
@@ -157,19 +158,55 @@ bool hasFlag( const QStringList &args, const QString &flag )
     return args.contains( flag );
 }
 
+/// Maps an archive/restore typed failure class onto the ADR 0211 exit-code
+/// table (GOAL 三期 default 1): budget/refused/containment class → E-2
+/// VALIDATION_FAILURE, bad selection → E-6 INVALID_INPUT, disk/ledger
+/// rollback → E-3 EXECUTION_FAILURE.
+int archiveFailure( const CliIO &io, const QString &sub, const Json::Value &data,
+                    const std::string &errorCode, const std::string &error )
+{
+    exprs_ns::ExitCode code = exprs_ns::ExitCode::ExecutionFailure;
+    QString hint;
+    if ( errorCode == "budget" || errorCode == "referenced" || errorCode == "invalid-path" )
+    {
+        code = exprs_ns::ExitCode::ValidationFailure;
+        hint = QStringLiteral( "narrow the selection / choose another --dest / pass --force" );
+    }
+    else if ( errorCode == "invalid-state" || errorCode == "unknown-asset" )
+    {
+        code = exprs_ns::ExitCode::InvalidInput;
+        hint = QStringLiteral( "run `outputs list` to discover execution ids and asset ids" );
+    }
+    else
+    {
+        code = exprs_ns::ExitCode::ExecutionFailure;
+        hint = QStringLiteral( "the batch was rolled back; check disk/volume state and retry" );
+    }
+    sicnu::cli::CliErrorDetails details;
+    details.exitCode = exprs_ns::exitCodeValue( code );
+    details.expected = "a completable archive/restore batch";
+    details.actual = error;
+    details.hint = hint.toStdString();
+    return io.finish( false, "outputs", data, details.exitCode, {}, error, &details );
+}
+
 } // namespace
 
 int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliIO &io )
 {
     const QString usage = QStringLiteral(
-        "outputs <list|export|verify|purge> ... (outputs list <project> [--execution=task-N] "
+        "outputs <list|export|verify|purge|archive|restore> ... (outputs list <project> [--execution=task-N] "
         "[--state=temp|committed|archived|orphaned] [--limit=N] [--cursor=N] | "
         "outputs export <project> --dest=<dir> (--execution=task-N | --asset=<id>[,...]) [--zip] "
         "[--split-size=<MiB>] [--resume] | "
-        "outputs verify <dir> | outputs purge --temp <project> [--dry-run])" );
+        "outputs verify <dir> | outputs purge --temp <project> [--dry-run] | "
+        "outputs archive <project> (--execution=task-N | --older-than=<days>) --dest=<dir> "
+        "[--dry-run] [--force] | "
+        "outputs restore <project> --asset=<id>[,...])" );
 
     static const QStringList kKnownSubs = { QStringLiteral( "list" ), QStringLiteral( "export" ),
-                                            QStringLiteral( "verify" ), QStringLiteral( "purge" ) };
+                                            QStringLiteral( "verify" ), QStringLiteral( "purge" ),
+                                            QStringLiteral( "archive" ), QStringLiteral( "restore" ) };
     if ( !kKnownSubs.contains( sub ) )
         return invalidUsage( io, sub, usage,
                              QStringLiteral( "unknown subcommand '%1'" ).arg( sub ) );
@@ -280,7 +317,22 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         if ( found )
             query.toMs = toMs.toLongLong();
 
-        const QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        // 三期 (WP C): project the archive ledger — an asset whose original
+        // file vanished and whose assetId sits in the ledger surfaces as
+        // state=archived with the cold path (DECISIONS D-0-4). A missing or
+        // empty ledger leaves the collection unchanged.
+        sicnu::outputs::ArchiveLedger ledgerOverlay;
+        if ( sicnu::outputs::loadArchiveLedger(
+                 projectPath.toStdString() + ".output-archive.json", ledgerOverlay ) &&
+             !ledgerOverlay.entries.empty() )
+        {
+            const std::vector<sicnu::outputs::OutputRecord> overlaid =
+                sicnu::outputs::applyArchiveOverlay(
+                    std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
+                    ledgerOverlay );
+            records = QVector<sicnu::outputs::OutputRecord>( overlaid.cbegin(), overlaid.cend() );
+        }
         sicnu::outputs::OutputCatalog catalog;
         catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ) );
         bool limitFound = false;
@@ -649,6 +701,167 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                               "PURGE_FAILED: some temporary outputs could not be reaped",
                               &details );
         }
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    // ---------------- archive ----------------
+    // The production committed→archived surface (GOAL 05 三期 WP C): moves
+    // selected outputs into a user-named cold directory with per-file
+    // atomic renames, batch rollback on any failure, lineage protection
+    // (--force overrides), and a sicnu.output-archive/1 sidecar ledger next
+    // to the project. The cold dir must be OUTSIDE the workspace asset root
+    // (GOAL default 5) — checked with the ONE containment implementation.
+    if ( sub == QLatin1String( "archive" ) )
+    {
+        bool destFound = false;
+        const QString dest = argValue( args, QStringLiteral( "--dest" ), &destFound );
+        if ( !destFound || dest.isEmpty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--dest=<dir> is required" ) );
+        const bool dryRun = hasFlag( args, QStringLiteral( "--dry-run" ) );
+        const bool force = hasFlag( args, QStringLiteral( "--force" ) );
+        bool executionFound = false;
+        const QString execution = argValue( args, QStringLiteral( "--execution" ), &executionFound );
+        bool olderFound = false;
+        const QString olderText = argValue( args, QStringLiteral( "--older-than" ), &olderFound );
+        if ( !executionFound && !olderFound )
+            return invalidUsage( io, sub, usage,
+                                 QStringLiteral( "one of --execution=<id> or --older-than=<days> is required" ) );
+        long long olderDays = 0;
+        if ( olderFound )
+        {
+            bool daysOk = false;
+            olderDays = olderText.toLongLong( &daysOk );
+            if ( !daysOk || olderDays <= 0 )
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "--older-than needs a positive integer (days), got '%1'" )
+                                         .arg( olderText ) );
+        }
+
+        QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        sicnu::agent::spatial_tools::applyLineageReferences(
+            records, &loaded.context->workspaceService() );
+        const long long nowMs = QDateTime::currentMSecsSinceEpoch();
+
+        QVector<sicnu::outputs::OutputRecord> selected;
+        for ( const sicnu::outputs::OutputRecord &record : records )
+        {
+            // Only live outputs are archivable; orphaned/archived records
+            // are skipped by the selection (archiveOutputs would refuse
+            // them typed if a scoped --execution picks one explicitly).
+            if ( record.state != sicnu::outputs::OutputState::Committed &&
+                 record.state != sicnu::outputs::OutputState::Temp )
+                continue;
+            if ( executionFound )
+            {
+                if ( record.executionId != execution.toStdString() )
+                    continue;
+            }
+            else
+            {
+                const long long ageMs = nowMs - record.completedAtMs;
+                if ( record.completedAtMs <= 0 || ageMs < olderDays * 24LL * 60 * 60 * 1000 )
+                    continue;
+            }
+            selected.push_back( record );
+        }
+        if ( selected.empty() )
+            return invalidUsage( io, sub, usage,
+                                 QStringLiteral( "no archivable outputs for the selection" ) );
+
+        // Containment (GOAL default 5): the cold dir must be outside the
+        // workspace asset root — the ONE sandbox policy (workspace_containment.h).
+        const QString storeRoot = QFileInfo( loaded.context->workspaceService().storePath() ).absolutePath();
+        if ( !storeRoot.isEmpty() &&
+             sicnu::agent::tool_catalog::containment::canonicalPathWithin(
+                 sicnu::agent::tool_catalog::containment::weaklyCanonicalPath( dest ),
+                 sicnu::agent::tool_catalog::containment::canonicalWorkspaceRoot( storeRoot ) ) )
+        {
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+            details.expected = "a cold directory outside the workspace asset root";
+            details.actual = dest.toStdString();
+            details.hint = "choose a directory outside the project's governed store";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
+                              "COLD_DIR_INSIDE_ASSET_ROOT: " + dest.toStdString(), &details );
+        }
+
+        sicnu::outputs::ArchiveRequest request;
+        request.coldDir = dest.toStdString();
+        request.nowMs = nowMs;
+        request.force = force;
+        request.dryRun = dryRun;
+        const std::string ledgerPath = projectPath.toStdString() + ".output-archive.json";
+        const sicnu::outputs::ArchiveResult result = sicnu::outputs::archiveOutputs(
+            std::vector<sicnu::outputs::OutputRecord>( selected.cbegin(), selected.cend() ),
+            request, ledgerPath );
+
+        Json::Value data( Json::objectValue );
+        data["dryRun"] = dryRun;
+        data["coldDir"] = dest.toStdString();
+        data["candidateCount"] = static_cast<Json::Int64>( selected.size() );
+        data["totalBytes"] = static_cast<Json::Int64>( result.totalBytes );
+        data["ledger"] = ledgerPath;
+        Json::Value archived( Json::arrayValue );
+        for ( const sicnu::outputs::ArchiveFileResult &row : result.archived )
+        {
+            Json::Value entry( Json::objectValue );
+            entry["assetId"] = row.assetId;
+            entry["executionId"] = row.executionId;
+            entry["coldRelativePath"] = row.coldRelativePath;
+            entry["bytes"] = static_cast<Json::Int64>( row.bytes );
+            archived.append( entry );
+        }
+        data["archived"] = archived;
+        if ( !dryRun )
+        {
+            data["rolledBack"] = result.rolledBack;
+            if ( !result.manifestPath.empty() )
+                data["manifest"] = result.manifestPath;
+            if ( !result.manifestSha256.empty() )
+                data["manifestSha256"] = result.manifestSha256;
+        }
+        if ( !result.ok )
+            return archiveFailure( io, sub, data, result.errorCode, result.error );
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    // ---------------- restore ----------------
+    if ( sub == QLatin1String( "restore" ) )
+    {
+        bool assetFound = false;
+        const QString assets = argValue( args, QStringLiteral( "--asset" ), &assetFound );
+        if ( !assetFound || assets.isEmpty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--asset=<id>[,...] is required" ) );
+        const QStringList ids = assets.split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
+        std::vector<std::string> assetIds;
+        for ( const QString &id : ids )
+            assetIds.push_back( id.trimmed().toStdString() );
+        if ( assetIds.empty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--asset=<id>[,...] is required" ) );
+
+        const std::string ledgerPath = projectPath.toStdString() + ".output-archive.json";
+        sicnu::outputs::RestoreRequest request;
+        request.nowMs = QDateTime::currentMSecsSinceEpoch();
+        const sicnu::outputs::RestoreResult result =
+            sicnu::outputs::restoreOutputs( assetIds, ledgerPath, request );
+
+        Json::Value data( Json::objectValue );
+        Json::Value restored( Json::arrayValue );
+        for ( const sicnu::outputs::ArchiveLedgerEntry &entry : result.restored )
+        {
+            Json::Value row( Json::objectValue );
+            row["assetId"] = entry.assetId;
+            row["executionId"] = entry.executionId;
+            row["originalPath"] = entry.originalPath;
+            restored.append( row );
+        }
+        data["restored"] = restored;
+        data["restoredCount"] = static_cast<Json::Int64>( result.restored.size() );
+        data["rolledBack"] = result.rolledBack;
+        if ( !result.ok )
+            return archiveFailure( io, sub, data, result.errorCode, result.error );
         return io.finish( true, "outputs", data,
                           exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
     }

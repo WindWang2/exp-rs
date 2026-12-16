@@ -1,7 +1,19 @@
 // output_retention.cpp — see output_retention.h for the contract.
 #include "processing/framework/output_retention.h"
 
+#include "agent/harness/jsonio.h"
+#include "platform/portable.h"
+#include "processing/framework/output_export.h"
+
 #include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <set>
+#include <fstream>
+#include <json/json.h>
+#include <system_error>
+
+namespace fs = std::filesystem;
 
 namespace sicnu::outputs
 {
@@ -130,6 +142,583 @@ RetentionPlan evaluateRetention( const std::vector<OutputRecord> &records,
     }
 
     return plan;
+}
+
+// ── Phase-3 (WP C): archive / restore production actions ─────────────────
+
+namespace
+{
+
+/// Fails-closed containment: true when `candidate` (weakly canonicalized to
+/// an absolute normalized form) is `root` itself or anywhere inside it.
+bool pathInside( const std::string &candidate, const std::string &root )
+{
+    if ( candidate.empty() || root.empty() )
+        return false;
+    const std::string candidateText =
+        portable::pathToUtf8( portable::pathFromUtf8( portable::absolutePathUtf8( candidate ) ).lexically_normal() );
+    const fs::path rootPath = portable::pathFromUtf8( portable::absolutePathUtf8( root ) ).lexically_normal();
+    const std::string rootText = portable::pathToUtf8( rootPath );
+    if ( candidateText == rootText )
+        return true;
+    const std::string rootPrefix = rootText.back() == '/' ? rootText : rootText + "/";
+    return candidateText.rfind( rootPrefix, 0 ) == 0;
+}
+
+/// Deterministic cold relative path: <assetId>-<filename> — a BARE filename
+/// (no separators) because the cold manifest rides the export-manifest
+/// vocabulary whose verifier refuses anything but bare names ("unsafe
+/// manifest file name"); assetId prefixes keep file names unique across
+/// records.
+std::string coldRelativePathFor( const OutputRecord &record )
+{
+    std::string fileName = record.displayName;
+    if ( fileName.empty() )
+        fileName = portable::pathToUtf8( portable::pathFromUtf8( record.path ).filename() );
+    for ( char &c : fileName )
+        if ( c == '/' || c == '\\' )
+            c = '_';
+    return record.assetId + "-" + fileName;
+}
+
+/// Best-effort removal of directories CREATED by a rolled-back batch
+/// (deepest first; failures ignored — best-effort cleanup only).
+void removeCreatedDirsBestEffort( const std::vector<std::string> &dirs,
+                                  const std::string &coldRoot )
+{
+    std::vector<std::string> ordered = dirs;
+    std::sort( ordered.begin(), ordered.end(), std::greater<>{} );
+    std::error_code ec;
+    for ( const std::string &dir : ordered )
+    {
+        if ( pathInside( dir, coldRoot ) )
+            fs::remove( portable::pathFromUtf8( dir ), ec ); // ignore errors
+    }
+}
+
+Json::Value ledgerToJson( const ArchiveLedger &ledger )
+{
+    Json::Value doc( Json::objectValue );
+    doc["schema"] = ledger.schema;
+    doc["coldDir"] = ledger.coldDir;
+    Json::Value entries( Json::arrayValue );
+    for ( const ArchiveLedgerEntry &entry : ledger.entries )
+    {
+        Json::Value row( Json::objectValue );
+        row["assetId"] = entry.assetId;
+        row["executionId"] = entry.executionId;
+        row["originalPath"] = entry.originalPath;
+        row["coldRelativePath"] = entry.coldRelativePath;
+        row["archivedAtMs"] = static_cast<Json::Int64>( entry.archivedAtMs );
+        row["manifestSha256"] = entry.manifestSha256;
+        row["kind"] = entry.kind;
+        row["sizeBytes"] = static_cast<Json::Int64>( entry.sizeBytes );
+        entries.append( row );
+    }
+    doc["entries"] = entries;
+    return doc;
+}
+
+bool ledgerFromJson( const Json::Value &doc, ArchiveLedger &out )
+{
+    if ( !doc.isObject() || !doc.isMember( "schema" ) ||
+         doc["schema"].asString() != kOutputArchiveSchema )
+        return false;
+    out = ArchiveLedger{};
+    out.schema = doc["schema"].asString();
+    out.coldDir = doc.isMember( "coldDir" ) ? doc["coldDir"].asString() : std::string();
+    if ( !doc.isMember( "entries" ) || !doc["entries"].isArray() )
+        return false;
+    for ( const Json::Value &row : doc["entries"] )
+    {
+        if ( !row.isObject() || !row.isMember( "assetId" ) || !row.isMember( "originalPath" ) ||
+             !row.isMember( "coldRelativePath" ) )
+            return false;
+        ArchiveLedgerEntry entry;
+        entry.assetId = row["assetId"].asString();
+        entry.executionId = row.isMember( "executionId" ) ? row["executionId"].asString() : std::string();
+        entry.originalPath = row["originalPath"].asString();
+        entry.coldRelativePath = row["coldRelativePath"].asString();
+        entry.archivedAtMs = row.isMember( "archivedAtMs" ) ? row["archivedAtMs"].asInt64() : 0;
+        entry.manifestSha256 = row.isMember( "manifestSha256" ) ? row["manifestSha256"].asString() : std::string();
+        entry.kind = row.isMember( "kind" ) ? row["kind"].asString() : std::string();
+        entry.sizeBytes = row.isMember( "sizeBytes" ) ? row["sizeBytes"].asInt64() : 0;
+        out.entries.push_back( std::move( entry ) );
+    }
+    return true;
+}
+
+/// The cold manifest reuses the export-manifest vocabulary so `outputs
+/// verify <coldDir>` checks the archived bytes unchanged.
+Json::Value manifestToJson( const std::string &coldDir, const std::vector<ArchiveFileResult> &files )
+{
+    Json::Value doc( Json::objectValue );
+    doc["schema"] = "sicnu.output-manifest/1";
+    doc["destination"] = coldDir;
+    Json::Value entries( Json::arrayValue );
+    long long bytes = 0;
+    for ( const ArchiveFileResult &file : files )
+    {
+        Json::Value row( Json::objectValue );
+        row["assetId"] = file.assetId;
+        row["executionId"] = file.executionId;
+        row["file"] = file.coldRelativePath;
+        row["sourcePath"] = file.originalPath;
+        row["bytes"] = static_cast<Json::Int64>( file.bytes );
+        row["sha256"] = file.sha256;
+        row["status"] = "ok";
+        entries.append( row );
+        bytes += file.bytes;
+    }
+    doc["entries"] = entries;
+    Json::Value summary( Json::objectValue );
+    summary["total"] = static_cast<Json::Int64>( files.size() );
+    summary["copied"] = static_cast<Json::Int64>( files.size() );
+    summary["missing"] = 0;
+    summary["bytes"] = static_cast<Json::Int64>( bytes );
+    doc["summary"] = summary;
+    return doc;
+}
+
+bool writeJsonFileAtomically( const std::string &path, const Json::Value &doc, std::string *error )
+{
+    const std::string text = Json::writeString( Json::StreamWriterBuilder(), doc ) + "\n";
+    const fs::path target = portable::pathFromUtf8( path );
+    const fs::path temp = target.parent_path() /
+                          ( target.filename().string() + ".tmp-" + std::to_string( portable::pid() ) );
+    {
+        std::ofstream out( temp, std::ios::binary | std::ios::trunc );
+        if ( !out )
+        {
+            if ( error )
+                *error = "cannot write " + portable::pathToUtf8( temp );
+            return false;
+        }
+        out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+        out.close();
+        if ( !out )
+        {
+            if ( error )
+                *error = "write failed for " + portable::pathToUtf8( temp );
+            return false;
+        }
+    }
+    std::error_code ec;
+    fs::rename( temp, target, ec );
+    if ( ec )
+    {
+        fs::remove( temp, ec );
+        if ( error )
+            *error = "cannot replace " + path + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool loadArchiveLedger( const std::string &ledgerPath, ArchiveLedger &out )
+{
+    std::error_code ec;
+    if ( !fs::exists( portable::pathFromUtf8( ledgerPath ), ec ) )
+    {
+        out = ArchiveLedger{};
+        return true; // missing = empty, not malformed
+    }
+    try
+    {
+        std::string text;
+        std::string error;
+        if ( !sicnu::jsonio::readFileBounded( ledgerPath, text, &error, 16 * 1024 * 1024 ) )
+            return false;
+        Json::Value parsed;
+        if ( !sicnu::jsonio::parseBounded( text, parsed, &error, 128, 16 * 1024 * 1024 ) )
+            return false;
+        return ledgerFromJson( parsed, out );
+    }
+    catch ( ... )
+    {
+        return false;
+    }
+}
+
+bool saveArchiveLedger( const std::string &ledgerPath, const ArchiveLedger &ledger )
+{
+    std::string error;
+    return writeJsonFileAtomically( ledgerPath, ledgerToJson( ledger ), &error );
+}
+
+ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
+                              const ArchiveRequest &request,
+                              const std::string &ledgerPath )
+{
+    ArchiveResult result;
+
+    if ( request.coldDir.empty() )
+    {
+        result.errorCode = "invalid-path";
+        result.error = "archive needs a cold directory";
+        return result;
+    }
+    if ( records.empty() )
+    {
+        result.errorCode = "invalid-state";
+        result.error = "no candidate records selected for archiving";
+        return result;
+    }
+
+    // Eligibility + budget checks BEFORE any disk effect (typed refusals).
+    // The batch budget is METADATA-first: an oversized batch refuses
+    // without touching the files.
+    if ( static_cast<int>( records.size() ) > kMaxArchiveFiles )
+    {
+        result.errorCode = "budget";
+        result.error = "archive batch exceeds " + std::to_string( kMaxArchiveFiles ) + " files";
+        return result;
+    }
+    // Duplicate cold targets refuse typed before anything moves (two
+    // records mapping to one cold filename would silently overwrite).
+    {
+        std::set<std::string> seenTargets;
+        for ( const OutputRecord &record : records )
+        {
+            if ( !seenTargets.insert( coldRelativePathFor( record ) ).second )
+            {
+                result.errorCode = "invalid-state";
+                result.error = "duplicate archive target: " + record.assetId;
+                return result;
+            }
+        }
+    }
+    long long budgetBytes = 0;
+    for ( const OutputRecord &record : records )
+        budgetBytes += record.sizeBytes > 0 ? record.sizeBytes : 0;
+    if ( budgetBytes > kMaxArchiveTotalBytes )
+    {
+        result.errorCode = "budget";
+        result.error = "archive batch exceeds the 2 GiB budget";
+        return result;
+    }
+    long long totalBytes = 0;
+    for ( const OutputRecord &record : records )
+    {
+        if ( record.state == OutputState::Archived )
+        {
+            result.errorCode = "invalid-state";
+            result.error = "already archived: " + record.assetId;
+            return result;
+        }
+        if ( record.state == OutputState::Orphaned )
+        {
+            result.errorCode = "invalid-state";
+            result.error = "backing file missing (orphaned): " + record.assetId;
+            return result;
+        }
+        if ( record.state != OutputState::Committed && record.state != OutputState::Temp )
+        {
+            result.errorCode = "invalid-state";
+            result.error = "unsupported state for archive: " + record.assetId;
+            return result;
+        }
+        if ( record.lineageReferenced && !request.force )
+        {
+            result.errorCode = "referenced";
+            result.error = "lineage-referenced output refuses archive without --force: " + record.assetId;
+            return result;
+        }
+        if ( record.path.empty() )
+        {
+            result.errorCode = "invalid-state";
+            result.error = "record without backing path: " + record.assetId;
+            return result;
+        }
+        // Self-archival guard: the cold dir must not contain the original.
+        if ( pathInside( record.path, request.coldDir ) )
+        {
+            result.errorCode = "invalid-path";
+            result.error = "cold directory contains the original file of " + record.assetId;
+            return result;
+        }
+        std::error_code ec;
+        if ( !fs::exists( portable::pathFromUtf8( record.path ), ec ) || ec )
+        {
+            result.errorCode = "io";
+            result.error = "backing file missing: " + record.path + " (" + record.assetId + ")";
+            return result;
+        }
+        totalBytes += record.sizeBytes > 0 ? record.sizeBytes : 0;
+    }
+
+    result.totalBytes = totalBytes;
+    for ( const OutputRecord &record : records )
+    {
+        ArchiveFileResult row;
+        row.assetId = record.assetId;
+        row.executionId = record.executionId;
+        row.originalPath = record.path;
+        row.coldRelativePath = coldRelativePathFor( record );
+        row.bytes = record.sizeBytes > 0 ? record.sizeBytes : 0;
+        result.archived.push_back( std::move( row ) );
+    }
+
+    if ( request.dryRun )
+    {
+        // Dry-run is a pure plan: nothing moved, nothing written.
+        result.ok = true;
+        return result;
+    }
+
+    // Load the ledger FIRST so a malformed/foreign ledger fails before any
+    // move (fail closed).
+    ArchiveLedger ledger;
+    if ( !loadArchiveLedger( ledgerPath, ledger ) )
+    {
+        result.errorCode = "ledger";
+        result.error = "archive ledger is malformed or foreign: " + ledgerPath;
+        return result;
+    }
+
+    const std::string coldRoot = portable::absolutePathUtf8( request.coldDir );
+    std::vector<std::string> createdDirs;
+    std::vector<std::pair<std::string, std::string>> moved; // <from, to>
+    auto rollback = [&]( const std::string &stage, const std::string &detail )
+    {
+        std::error_code ec;
+        for ( const auto &[from, to] : moved )
+        {
+            fs::rename( portable::pathFromUtf8( to ), portable::pathFromUtf8( from ), ec );
+            if ( ec )
+                result.error += "; rollback failed for " + to + ": " + ec.message();
+            else
+                result.rolledBack++;
+        }
+        removeCreatedDirsBestEffort( createdDirs, coldRoot );
+        result.errorCode = stage;
+        result.error += detail.empty() ? std::string() : ("; " + detail);
+        result.archived.clear();
+        result.manifestPath.clear();
+        result.manifestSha256.clear();
+        return result;
+    };
+
+    for ( ArchiveFileResult &row : result.archived )
+    {
+        const fs::path target = portable::pathFromUtf8( coldRoot ) / portable::pathFromUtf8( row.coldRelativePath );
+        std::error_code ec;
+        const fs::path parent = target.parent_path();
+        if ( !pathInside( portable::pathToUtf8( parent ), coldRoot ) )
+            return rollback( "invalid-path", "target escapes the cold dir: " + row.coldRelativePath );
+        fs::create_directories( parent, ec );
+        if ( ec )
+            return rollback( "io", "cannot create " + portable::pathToUtf8( parent ) + ": " + ec.message() );
+        const std::string parentUtf8 = portable::pathToUtf8( parent );
+        if ( std::find( createdDirs.begin(), createdDirs.end(), parentUtf8 ) == createdDirs.end() )
+            createdDirs.push_back( parentUtf8 );
+        fs::rename( portable::pathFromUtf8( row.originalPath ), target, ec );
+        if ( ec )
+            return rollback( "io",
+                             "move failed for " + row.originalPath + " -> " + portable::pathToUtf8( target ) +
+                                 ": " + ec.message() );
+        moved.emplace_back( row.originalPath, portable::pathToUtf8( target ) );
+        // Manifest facts come from the MOVED file (the record's mirror
+        // sizeBytes can drift from reality; `outputs verify` compares the
+        // manifest against the actual cold bytes).
+        std::error_code sizeEc;
+        const long long realBytes = static_cast<long long>( fs::file_size( target, sizeEc ) );
+        if ( !sizeEc )
+            row.bytes = realBytes;
+        row.sha256 = sha256HexFile( portable::pathToUtf8( target ) );
+    }
+
+    // Batch manifest (export-manifest vocabulary; `outputs verify` works on
+    // the cold dir unchanged).
+    const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
+    if ( !writeJsonFileAtomically( manifestPath,
+                                   manifestToJson( coldRoot, result.archived ), &result.error ) )
+        return rollback( "ledger", result.error );
+    result.manifestPath = manifestPath;
+    result.manifestSha256 = sha256HexFile( manifestPath );
+
+    // Ledger append + atomic save. A ledger failure rolls the moves back —
+    // moved files without a recorded path would be unreachable for restore.
+    for ( const ArchiveFileResult &row : result.archived )
+    {
+        ArchiveLedgerEntry entry;
+        entry.assetId = row.assetId;
+        entry.executionId = row.executionId;
+        entry.originalPath = row.originalPath;
+        entry.coldRelativePath = row.coldRelativePath;
+        entry.archivedAtMs = request.nowMs;
+        entry.manifestSha256 = result.manifestSha256;
+        for ( const OutputRecord &record : records )
+            if ( record.assetId == row.assetId && record.executionId == row.executionId )
+                entry.kind = record.kind;
+        entry.sizeBytes = row.bytes;
+        ledger.entries.push_back( std::move( entry ) );
+    }
+    ledger.coldDir = coldRoot;
+    if ( !saveArchiveLedger( ledgerPath, ledger ) )
+        return rollback( "ledger", "cannot save " + ledgerPath );
+
+    result.ok = true;
+    return result;
+}
+
+RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
+                              const std::string &ledgerPath,
+                              const RestoreRequest &request )
+{
+    (void) request; // reserved for restore-side options (no policy today)
+    RestoreResult result;
+
+    ArchiveLedger ledger;
+    if ( !loadArchiveLedger( ledgerPath, ledger ) )
+    {
+        result.errorCode = "ledger";
+        result.error = "archive ledger is malformed or foreign: " + ledgerPath;
+        return result;
+    }
+    // A missing/empty ledger means no archive history exists: every
+    // requested asset is an unknown id (E-6, not an execution failure).
+    if ( ledger.entries.empty() )
+    {
+        result.errorCode = "unknown-asset";
+        result.error = "no archive history (ledger missing or empty): " + ledgerPath;
+        return result;
+    }
+    if ( ledger.coldDir.empty() )
+    {
+        result.errorCode = "ledger";
+        result.error = "archive ledger carries no cold directory";
+        return result;
+    }
+
+    // Resolve every requested asset BEFORE any move (typed unknown-asset
+    // refusal).
+    std::vector<const ArchiveLedgerEntry *> selected;
+    for ( const std::string &assetId : assetIds )
+    {
+        const ArchiveLedgerEntry *found = nullptr;
+        for ( const ArchiveLedgerEntry &entry : ledger.entries )
+        {
+            if ( entry.assetId == assetId )
+            {
+                found = &entry;
+                break;
+            }
+        }
+        if ( !found )
+        {
+            result.errorCode = "unknown-asset";
+            result.error = "asset is not in the archive ledger: " + assetId;
+            return result;
+        }
+        selected.push_back( found );
+    }
+
+    const std::string coldRoot = portable::absolutePathUtf8( ledger.coldDir );
+    std::vector<std::pair<std::string, std::string>> moved; // <cold, original>
+    auto rollback = [&]( const std::string &stage, const std::string &detail )
+    {
+        std::error_code ec;
+        for ( const auto &[from, to] : moved )
+        {
+            fs::rename( portable::pathFromUtf8( to ), portable::pathFromUtf8( from ), ec );
+            if ( ec )
+                result.error += "; rollback failed for " + to + ": " + ec.message();
+            else
+                result.rolledBack++;
+        }
+        result.errorCode = stage;
+        result.error += detail.empty() ? std::string() : ("; " + detail);
+        result.restored.clear();
+        return result;
+    };
+
+    for ( const ArchiveLedgerEntry *entry : selected )
+    {
+        // Traversal guard (adversarial-review target): the recorded
+        // relative path must stay inside the ledger's cold dir, and the
+        // restore target must NOT resolve inside the cold dir.
+        const fs::path source = portable::pathFromUtf8( coldRoot ) / portable::pathFromUtf8( entry->coldRelativePath );
+        const std::string sourceUtf8 = portable::pathToUtf8( source.lexically_normal() );
+        if ( !pathInside( sourceUtf8, coldRoot ) )
+            return rollback( "invalid-path", "ledger path escapes the cold dir: " + entry->coldRelativePath );
+        if ( pathInside( entry->originalPath, coldRoot ) )
+            return rollback( "invalid-path", "original path resolves inside the cold dir: " + entry->originalPath );
+        std::error_code ec;
+        if ( !fs::exists( source, ec ) || ec )
+            return rollback( "io", "archived file missing: " + sourceUtf8 );
+        const fs::path target = portable::pathFromUtf8( entry->originalPath );
+        fs::create_directories( target.parent_path(), ec );
+        if ( ec )
+            return rollback( "io", "cannot create " + portable::pathToUtf8( target.parent_path() ) + ": " + ec.message() );
+        fs::rename( source, target, ec );
+        if ( ec )
+            return rollback( "io",
+                             "restore move failed for " + sourceUtf8 + " -> " + entry->originalPath + ": " + ec.message() );
+        moved.emplace_back( sourceUtf8, entry->originalPath );
+        result.restored.push_back( *entry );
+    }
+
+    // Rewrite the cold manifest without the restored entries so `outputs
+    // verify <coldDir>` keeps describing reality; then drop the ledger rows.
+    auto isRestored = [&]( const ArchiveLedgerEntry &entry )
+    {
+        for ( const ArchiveLedgerEntry &restored : result.restored )
+            if ( restored.assetId == entry.assetId )
+                return true;
+        return false;
+    };
+    std::vector<ArchiveFileResult> remaining;
+    for ( const ArchiveLedgerEntry &entry : ledger.entries )
+    {
+        if ( isRestored( entry ) )
+            continue;
+        ArchiveFileResult row;
+        row.assetId = entry.assetId;
+        row.executionId = entry.executionId;
+        row.originalPath = entry.originalPath;
+        row.coldRelativePath = entry.coldRelativePath;
+        row.bytes = entry.sizeBytes;
+        row.sha256 = sha256HexFile( portable::pathToUtf8(
+            portable::pathFromUtf8( coldRoot ) / portable::pathFromUtf8( entry.coldRelativePath ) ) );
+        remaining.push_back( std::move( row ) );
+    }
+    const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
+    std::string manifestError;
+    if ( !writeJsonFileAtomically( manifestPath, manifestToJson( coldRoot, remaining ), &manifestError ) )
+        return rollback( "ledger", manifestError );
+
+    std::vector<ArchiveLedgerEntry> kept;
+    for ( const ArchiveLedgerEntry &entry : ledger.entries )
+        if ( !isRestored( entry ) )
+            kept.push_back( entry );
+    ledger.entries = std::move( kept );
+    if ( !saveArchiveLedger( ledgerPath, ledger ) )
+        return rollback( "ledger", "cannot save " + ledgerPath );
+
+    result.ok = true;
+    return result;
+}
+
+std::vector<OutputRecord> applyArchiveOverlay( std::vector<OutputRecord> records,
+                                               const ArchiveLedger &ledger )
+{
+    for ( OutputRecord &record : records )
+    {
+        if ( record.state != OutputState::Orphaned )
+            continue; // only a vanished original projects as archived
+        for ( const ArchiveLedgerEntry &entry : ledger.entries )
+        {
+            if ( entry.assetId != record.assetId )
+                continue;
+            record.state = OutputState::Archived;
+            record.path = ledger.coldDir + "/" + entry.coldRelativePath;
+            break;
+        }
+    }
+    return records;
 }
 
 } // namespace sicnu::outputs
