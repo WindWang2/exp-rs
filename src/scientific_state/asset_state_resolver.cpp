@@ -930,6 +930,11 @@ void resolveAcquisition( RemoteSensingAssetState &state, const StateResolutionIn
         {
             if ( canonicals[i].size() <= 10 )
                 continue;
+            // A fractional second is part of the instant: collapsing it into
+            // the date-only form would erase evidence that distinguishes it
+            // from the exact-midnight acquisition.
+            if ( canonicals[i].find( '.' ) != std::string::npos )
+                continue;
             const std::string day = canonicals[i].substr( 0, 10 );
             if ( dateOnlySources.count( day ) )
                 observations[i].value = day;
