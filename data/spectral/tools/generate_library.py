@@ -496,7 +496,6 @@ def build_entry(spec, wavelengths):
 def build_library():
     wavelengths = grid()
     root = {
-        "$schema": "library.schema.json",
         "format": "sicnu-spectral-library",
         "version": 2,
         "id": "rs-studio.builtin-spectral-library.v1",
