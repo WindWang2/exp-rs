@@ -18,7 +18,7 @@
   ]
  },
  "defaults": {
-  "title": "Statistics"
+  "text": "Statistics"
  },
  "style_tokens": [
   "typography.styles.caption",

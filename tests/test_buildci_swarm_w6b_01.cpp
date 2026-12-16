@@ -395,6 +395,11 @@ TEST_CASE( "w6b01 component defaults use consumed fields and honest descriptions
   CHECK( accuracy.value( QStringLiteral( "defaults" ) ).toObject().contains( QStringLiteral( "text" ) ) );
   CHECK( !accuracy.value( QStringLiteral( "defaults" ) ).toObject().contains( QStringLiteral( "title" ) ) );
 
+  const QJsonObject statistics = objectAt( readJson( "data/cartography/components/statistics--panel.json" ) );
+  REQUIRE( !statistics.isEmpty() );
+  CHECK( statistics.value( QStringLiteral( "defaults" ) ).toObject().contains( QStringLiteral( "text" ) ) );
+  CHECK( !statistics.value( QStringLiteral( "defaults" ) ).toObject().contains( QStringLiteral( "title" ) ) );
+
   const QJsonObject grid = objectAt( readJson( "data/cartography/components/grid--graticule.json" ) );
   REQUIRE( !grid.isEmpty() );
   CHECK( grid.value( QStringLiteral( "parameters" ) ).toObject().contains( QStringLiteral( "interval" ) ) );
