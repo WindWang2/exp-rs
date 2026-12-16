@@ -12,7 +12,7 @@
     "landsat-8",
     "landsat-9"
   ],
-  "description": "SAR water (weather-independent) + optical NDWI water -> union via thresholded sum. Produces a fused extent.",
+  "description": "SAR water (weather-independent) + optical NDWI water -> union by per-pixel maximum over the two binary masks. Produces a fused extent.",
   "slots": [
     {
       "name": "sar_scene",
@@ -83,24 +83,54 @@
       "verification": "raster"
     },
     {
-      "id": "fuse",
-      "operator_id": "rs:change_difference",
+      "id": "stack",
+      "operator_id": "rs:feature_stack",
       "params": {
-        "before": "$outputs.opt_water",
-        "after": "$outputs.sar_water",
-        "output": "$outputs.fused"
+        "features": [
+          {
+            "input": "$outputs.sar_water",
+            "id": "sar_water",
+            "role": "water_mask",
+            "modality": "sar"
+          },
+          {
+            "input": "$outputs.opt_water",
+            "id": "optical_water",
+            "role": "water_mask",
+            "modality": "optical"
+          }
+        ],
+        "output": "$outputs.stacked",
+        "feature_id": "fused_water_masks"
       },
       "verification": "raster",
       "inputs": [
         {
-          "step": "opt_water",
-          "port": "output",
-          "to_port": "before"
-        },
-        {
           "step": "sar_water",
           "port": "output",
-          "to_port": "after"
+          "to_port": "features"
+        },
+        {
+          "step": "opt_water",
+          "port": "output",
+          "to_port": "features"
+        }
+      ]
+    },
+    {
+      "id": "fuse",
+      "operator_id": "rs:band_math",
+      "params": {
+        "input": "$outputs.stacked",
+        "output": "$outputs.fused",
+        "expression": "std::max(b1, b2)"
+      },
+      "verification": "raster",
+      "inputs": [
+        {
+          "step": "stack",
+          "port": "output",
+          "to_port": "input"
         }
       ]
     }
@@ -125,7 +155,8 @@
     "rs:sar_speckle",
     "rs:threshold_raster",
     "rs:spectral_index",
-    "rs:change_difference"
+    "rs:feature_stack",
+    "rs:band_math"
   ],
   "expected_artifacts": [
     {
