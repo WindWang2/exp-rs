@@ -2307,6 +2307,15 @@ bool runLabKernelWalks( const sicnu::geo::RasterReader &reader,
 {
     for ( const LabKernelSpec &spec : specs )
     {
+        QString validationError;
+        if ( !validateLabKernelParams( spec.kind, spec.params, &validationError ) )
+        {
+            if ( usageClass )
+                *usageClass = true;
+            if ( error )
+                *error = QStringLiteral( "Assertion \"%1\": %2" ).arg( spec.id, validationError );
+            return false;
+        }
         LabKernelOutcome outcome;
         QString usageError;
         bool ok = false;
