@@ -55,11 +55,7 @@
         "dem": "$dem.path"
       },
       "verification": "raster",
-      "when_slot": "dem",
-      "params_when_skipped": {
-        "input": "$outputs.cal_flood_scene",
-        "output": "$outputs.flat_flood_scene"
-      }
+      "when_slot": "dem"
     },
     {
       "id": "speckle_primary",
@@ -97,11 +93,7 @@
         "dem": "$dem.path"
       },
       "verification": "raster",
-      "when_slot": "dem",
-      "params_when_skipped": {
-        "input": "$outputs.cal_reference_scene",
-        "output": "$outputs.flat_reference_scene"
-      }
+      "when_slot": "dem"
     },
     {
       "id": "speckle_reference",

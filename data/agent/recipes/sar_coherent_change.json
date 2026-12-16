@@ -49,11 +49,7 @@
         "dem": "$dem.path"
       },
       "verification": "raster",
-      "when_slot": "dem",
-      "params_when_skipped": {
-        "input": "$outputs.cal_before_scene",
-        "output": "$outputs.flat_before_scene"
-      }
+      "when_slot": "dem"
     },
     {
       "id": "speckle_before",
@@ -91,11 +87,7 @@
         "dem": "$dem.path"
       },
       "verification": "raster",
-      "when_slot": "dem",
-      "params_when_skipped": {
-        "input": "$outputs.cal_after_scene",
-        "output": "$outputs.flat_after_scene"
-      }
+      "when_slot": "dem"
     },
     {
       "id": "speckle_after",
