@@ -86,7 +86,7 @@ const std::set<std::string> &knownCapabilityKeys()
 const std::set<std::string> &knownIoItemKeys()
 {
   static const std::set<std::string> kKeys = {
-    "name", "data_kind", "type", "required", "array", "item_type", "default",
+    "name", "data_kind", "type", "required", "array", "item_type", "item_schema", "default",
     "enum", "file_format", "grid_relation", "radiometric_state", "modality",
   };
   return kKeys;
@@ -1099,6 +1099,8 @@ std::vector<std::string> CapabilityCatalog::validateEntry( const Json::Value &si
         }
         if ( !row[ "name" ].isString() || row[ "name" ].asString().empty() )
           problems.push_back( "capability.io." + field + ": row needs a name" );
+        if ( row.isMember( "item_schema" ) && !row["item_schema"].isObject() )
+          problems.push_back( "capability.io." + field + ": item_schema must be an object" );
       }
     };
     checkRows( io[ "inputs" ], "inputs" );

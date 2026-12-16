@@ -29,7 +29,13 @@
       "side_effects" : false,
       "stochastic" : false
     },
-    "failure_modes" : [],
+    "failure_modes" :
+    [
+      {
+        "code" : "INVALID_PARAMETER",
+        "remedy" : "先用 rs:threshold_raster 或 rs:recode 归一化为严格 0/1 掩膜，并确认 band/connectivity 参数",
+        "when" : "输入掩膜含非 0/1 有限值，或 band/connectivity 参数非法"
+      }    ],
     "family" : "raster_spatial",
     "io" : 
     {
