@@ -25,6 +25,43 @@ namespace
 // Json::Exception from an evaluator.
 // ---------------------------------------------------------------------------
 
+/// Relative affine-coefficient equality mirroring the processing grid gate's
+/// 1e-9 tolerance.
+bool sameGridScalar( const double a, const double b )
+{
+    const double scale = std::max( { std::abs( a ), std::abs( b ), 1.0 } );
+    return std::abs( a - b ) <= 1e-9 * scale;
+}
+
+/// Proven affine-grid equality. Two un-georeferenced grids retain the legacy
+/// dimension-only judgment; exactly one georeferenced grid can never satisfy
+/// a same-grid pin. When both transforms exist, compare rotation/pixel-scale
+/// coefficients and map the origin delta back into pixel units so the
+/// tolerance follows the data-side grid authority's 1e-6-pixel origin snap.
+bool sameProvenGridTransform( const GridInfo &a, const GridInfo &b )
+{
+    if ( a.hasGeotransform != b.hasGeotransform )
+        return false;
+    if ( !a.hasGeotransform )
+        return true;
+    const auto &ta = a.geotransform;
+    const auto &tb = b.geotransform;
+    for ( const std::size_t index : { 1, 2, 4, 5 } )
+        if ( !sameGridScalar( ta[index], tb[index] ) )
+            return false;
+
+    const double determinant = ta[1] * ta[5] - ta[2] * ta[4];
+    const double coefficientScale = std::max( { std::abs( ta[1] ), std::abs( ta[2] ),
+                                                std::abs( ta[4] ), std::abs( ta[5] ), 1.0 } );
+    if ( std::abs( determinant ) <= 1e-15 * coefficientScale * coefficientScale )
+        return false;
+    const double dx = tb[0] - ta[0];
+    const double dy = tb[3] - ta[3];
+    const double dxPixels = ( ta[5] * dx - ta[2] * dy ) / determinant;
+    const double dyPixels = ( -ta[4] * dx + ta[1] * dy ) / determinant;
+    return std::abs( dxPixels ) <= 1e-6 && std::abs( dyPixels ) <= 1e-6;
+}
+
 std::optional<std::string> optString( const Json::Value &object, const char *key )
 {
     const Json::Value &value = object[key];
@@ -1106,6 +1143,14 @@ VerificationCheckResult evalCrossOutput( const VerificationCheckSpec &check, con
                 entry["height"] = grid->height;
                 entry["crs"] = grid->crs;
                 entry["bandCount"] = grid->bandCount;
+                entry["hasGeotransform"] = grid->hasGeotransform;
+                if ( grid->hasGeotransform )
+                {
+                    Json::Value transform( Json::arrayValue );
+                    for ( const double coefficient : grid->geotransform )
+                        transform.append( coefficient );
+                    entry["geoTransform"] = transform;
+                }
             }
         }
         observed.append( entry );
@@ -1118,8 +1163,12 @@ VerificationCheckResult evalCrossOutput( const VerificationCheckSpec &check, con
     if ( sameGrid && grids.size() == outputs.size() )
     {
         for ( std::size_t index = 1; index < grids.size(); ++index )
+        {
             if ( grids[index].width != grids[0].width || grids[index].height != grids[0].height )
                 failInconsistent( "outputs disagree on grid dimensions" );
+            if ( !sameProvenGridTransform( grids[index], grids[0] ) )
+                failInconsistent( "outputs disagree on grid geotransform" );
+        }
     }
     if ( sameCrs && grids.size() == outputs.size() )
     {
