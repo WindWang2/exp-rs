@@ -1528,10 +1528,68 @@ bool renderColorbarToFile( const Json::Value &colorbar, const QString &path, QSt
     colorbar.isMember( "min" ) && colorbar["min"].isString() ? colorbar["min"].asString() : "min";
   const std::string maxLabel =
     colorbar.isMember( "max" ) && colorbar["max"].isString() ? colorbar["max"].asString() : "max";
+  const std::string scale =
+    colorbar.isMember( "scale" ) && colorbar["scale"].isString() ? colorbar["scale"].asString()
+                                                                 : "linear";
+  if ( scale != "linear" && scale != "log10" )
+  {
+    if ( error )
+      *error = QStringLiteral( "unknown colorbar scale '%1' (known: linear, log10)" )
+                 .arg( QString::fromStdString( scale ) );
+    return false;
+  }
+  bool logScale = scale == "log10";
+  double logMin = 0.0;
+  double logMax = 0.0;
+  if ( logScale )
+  {
+    bool minOk = false;
+    bool maxOk = false;
+    const double minValue = QString::fromStdString( minLabel ).trimmed().toDouble( &minOk );
+    const double maxValue = QString::fromStdString( maxLabel ).trimmed().toDouble( &maxOk );
+    if ( !minOk || !maxOk || !std::isfinite( minValue ) || !std::isfinite( maxValue ) ||
+         minValue <= 0.0 || maxValue <= minValue )
+    {
+      if ( error )
+        *error = QStringLiteral( "log10 colorbar requires positive numeric min/max labels with max > min" );
+      return false;
+    }
+    logMin = std::log10( minValue );
+    logMax = std::log10( maxValue );
+  }
+
   painter.drawText( QRectF( 8, height - 18, width / 2 - 8, 16 ), Qt::AlignLeft,
                     QString::fromStdString( minLabel ) );
   painter.drawText( QRectF( width / 2, height - 18, width / 2 - 8, 16 ), Qt::AlignRight,
                     QString::fromStdString( maxLabel ) );
+  if ( logScale )
+  {
+    painter.save();
+    QFont tickFont = painter.font();
+    tickFont.setPointSizeF( std::max( 4.0, fontPt - 1.0 ) );
+    painter.setFont( tickFont );
+    const int firstDecade = static_cast<int>( std::ceil( logMin ) );
+    const int lastDecade = static_cast<int>( std::floor( logMax ) );
+    for ( int decade = firstDecade; decade <= lastDecade; ++decade )
+    {
+      const double fraction = ( decade - logMin ) / ( logMax - logMin );
+      if ( fraction < 0.0 || fraction > 1.0 )
+        continue;
+      const double x = bar.left() + fraction * bar.width();
+      painter.setPen( QColor( 0x60, 0x60, 0x60 ) );
+      painter.drawLine( QPointF( x, bar.bottom() ), QPointF( x, bar.bottom() + 3.0 ) );
+      // Endpoint values are already the min/max labels. Interior powers of
+      // ten get explicit decade labels; this keeps the strip readable without
+      // pretending the linear endpoint labels are a log axis.
+      if ( fraction > 0.05 && fraction < 0.95 )
+      {
+        painter.setPen( textColor );
+        painter.drawText( QRectF( x - 18.0, height - 18.0, 36.0, 16.0 ), Qt::AlignHCenter,
+                          QStringLiteral( "10^%1" ).arg( decade ) );
+      }
+    }
+    painter.restore();
+  }
   painter.end();
   if ( !image.save( path, "PNG" ) )
   {
