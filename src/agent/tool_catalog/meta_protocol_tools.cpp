@@ -112,6 +112,7 @@ const std::vector<MetaToolDef> &table()
             { "output_type", "string", "Output data type filter. Optional.", false },
             { "task", "string", "Task-family facet, e.g. 'classification', 'temporal', 'inference'. Optional.", false },
             { "modality", "string", "Modality facet (matched against the tool's rs-contract dataKind/group), e.g. 'optical'. Optional.", false },
+            { "modalities", "string", "Comma-separated modality facets; ANY-of alternative to modality. Optional.", false },
             { "band_roles", "string", "Comma-separated band roles ('red,nir'); matches when any port declares any role. Optional.", false },
             { "temporal", "boolean", "Temporal-capability facet (task family or group carries temporal). Optional.", false },
             { "deterministic", "boolean", "Determinism facet (same inputs imply same outputs). Optional.", false },

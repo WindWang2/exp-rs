@@ -527,6 +527,14 @@ TEST_CASE("MCP Server tests", "[agent][mcp]") {
         CHECK(schema.value("name").toString() == "canvas:draw_roi");
         QVariantMap propMap = schema.value("schema").toMap().value("properties").toMap();
         REQUIRE(propMap.contains("bbox"));
+
+        // search_tools implements the plural modalities facet; schema-driven
+        // clients must be able to discover it rather than guessing the
+        // singular modality spelling.
+        QVariantMap searchSchema = server.testGetToolSchema("search_tools");
+        REQUIRE_FALSE(searchSchema.contains("error"));
+        QVariantMap searchProps = searchSchema.value("schema").toMap().value("properties").toMap();
+        CHECK(searchProps.contains("modalities"));
     }
 }
 
