@@ -166,7 +166,7 @@
   "description" : "Extract a time series at a point or inside a polygon ROI from a multi-date collection. Points return (time, value, valid); ROI pixels are bounded by the polygon bounding box and summarized per date (mean/median/min/max/stddev/valid_count). Output: CSV plus the JSON series; missing observations stay missing (no interpolation).",
   "display_name" : "Extract Temporal Series",
   "id" : "rs:temporal_extract_series",
-  "input" : "",
+  "input" : "table",
   "output" : "table",
   "schema_version" : 2,
   "tags" : 

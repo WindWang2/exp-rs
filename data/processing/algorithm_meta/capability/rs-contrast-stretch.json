@@ -95,9 +95,9 @@
         },
         {
           "array" : true,
-          "item_schema" :
+          "item_schema" : 
           {
-            "items" :
+            "items" : 
             {
               "type" : "number"
             },

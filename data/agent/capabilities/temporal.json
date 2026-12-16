@@ -23,6 +23,7 @@
     "id": "rs:temporal_smooth",
     "family": "temporal",
     "extends": "family:temporal",
+    "modality": ["optical", "sar"],
     "intents": ["temporal", "phenology", "preprocess"]
   },
   {
@@ -107,6 +108,7 @@
     "id": "rs:temporal_decompose",
     "family": "temporal",
     "extends": "family:temporal",
+    "modality": ["optical", "sar"],
     "intents": ["temporal"]
   }
 ,
@@ -114,6 +116,7 @@
   "id": "rs:temporal_regularize",
   "family": "temporal",
   "extends": "family:temporal",
+  "modality": ["optical", "sar"],
   "intents": [
    "temporal",
    "preprocess"
@@ -130,6 +133,7 @@
   "id": "rs:temporal_harmonic_breaks",
   "family": "temporal",
   "extends": "family:temporal",
+  "modality": ["optical", "sar"],
   "intents": [
    "temporal",
    "change"
@@ -146,6 +150,7 @@
   "id": "rs:temporal_extract_regions",
   "family": "temporal",
   "extends": "family:temporal",
+  "modality": ["optical", "sar"],
   "intents": [
    "temporal"
   ],
@@ -167,6 +172,7 @@
   "id": "rs:temporal_region_features",
   "family": "temporal",
   "extends": "family:temporal",
+  "modality": ["optical", "sar"],
   "intents": [
    "temporal",
    "phenology",
@@ -190,6 +196,7 @@
     "id": "rs:temporal_phenology_multi",
     "family": "temporal",
     "extends": "family:temporal",
+    "modality": ["optical", "sar"],
     "intents": ["temporal", "phenology", "qa"],
     "temporal": { "min_scenes": 8, "requires_acquisition_time": true },
     "limitations": [
@@ -200,6 +207,7 @@
     "id": "rs:temporal_model_select",
     "family": "temporal",
     "extends": "family:temporal",
+    "modality": ["optical", "sar"],
     "intents": ["temporal", "qa"],
     "temporal": { "min_scenes": 4, "requires_acquisition_time": true },
     "limitations": [
@@ -210,6 +218,7 @@
     "id": "rs:temporal_seasonal_breaks",
     "family": "temporal",
     "extends": "family:temporal",
+    "modality": ["optical", "sar"],
     "intents": ["temporal", "change", "qa"],
     "temporal": { "min_scenes": 4, "requires_acquisition_time": true },
     "limitations": [

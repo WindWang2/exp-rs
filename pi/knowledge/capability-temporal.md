@@ -177,6 +177,7 @@
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
+- 网格要求：输入必须位于同一网格（先用 rs:align 对齐）
 - 输出：output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、bands（json）、collection（string）、duplicate_policy（enum）、index（enum）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：多期影像需已完成辐射归一化且指数参数逐期一致：否则时序立方体内不可比。

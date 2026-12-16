@@ -219,7 +219,7 @@
   "description" : "Extract per-date statistics for MANY points/polygons from a multi-date collection in one call. Regions arrive inline (regions: [{\"id\", \"point\": [x, y] | \"polygon\": [[x, y]...]}]) or as a JSON file. Per region and date the operator reports mean, min, max, population stddev, exact median and the valid-observation count, streamed as CSV rows (region_id,date,t_days,mean,min,max,stddev,median,valid_count). Points map to the pixel under the point; polygons rasterize inside their bounding box by pixel centers. Streaming by date keeps memory O(regions), independent of the raster size outside the region windows.",
   "display_name" : "Temporal Extract Region Series (Batch Multi-ROI)",
   "id" : "rs:temporal_extract_regions",
-  "input" : "",
+  "input" : "table",
   "output" : "table",
   "schema_version" : 2,
   "tags" : 
