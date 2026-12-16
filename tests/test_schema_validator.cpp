@@ -51,6 +51,14 @@ AlgorithmDescriptor makeTestDescriptor()
     label.required = false;
     desc.inputs.push_back( label );
 
+    PortDescriptor controlPoints;
+    controlPoints.name = "controlPoints";
+    controlPoints.isArray = true;
+    controlPoints.type = DataType::Any;
+    controlPoints.itemType = DataType::Any;
+    controlPoints.required = false;
+    desc.inputs.push_back( controlPoints );
+
     PortDescriptor extra;
     extra.name = "extra";
     extra.type = DataType::Any;
@@ -131,6 +139,48 @@ TEST_CASE( "validateParameters checks array item types", "[processing][schema_va
     REQUIRE_FALSE( result.ok() );
     REQUIRE( result.errors.front().code == "array_item_type" );
     REQUIRE( result.errors.front().parameter == "bands[1]" );
+}
+
+TEST_CASE( "validateParameters allows nested arrays for unknown array item shapes", "[processing][schema_validator]" )
+{
+    const AlgorithmDescriptor desc = makeTestDescriptor();
+
+    Json::Value pair( Json::arrayValue );
+    pair.append( 0.0 );
+    pair.append( 255.0 );
+    Json::Value points( Json::arrayValue );
+    points.append( pair );
+    points.append( pair );
+
+    Json::Value params( Json::objectValue );
+    params["input"] = "/tmp/a.tif";
+    params["controlPoints"] = points;
+    const auto result = validateParameters( params, desc );
+    REQUIRE( result.ok() );
+}
+
+TEST_CASE( "PortDescriptor preserves contracted nested array item schemas", "[processing][schema_validator]" )
+{
+    Json::Value numberItem( Json::objectValue );
+    numberItem["type"] = "number";
+    Json::Value pairItem( Json::objectValue );
+    pairItem["type"] = "array";
+    pairItem["items"] = numberItem;
+    pairItem["minItems"] = 2;
+    pairItem["maxItems"] = 2;
+
+    PortDescriptor points;
+    points.name = "piecewisePoints";
+    points.isArray = true;
+    points.type = DataType::Any;
+    points.itemType = DataType::Any;
+    points.rsContract["itemSchema"] = pairItem;
+
+    const Json::Value schema = points.toJsonSchema();
+    REQUIRE( schema["items"]["type"].asString() == "array" );
+    REQUIRE( schema["items"]["items"]["type"].asString() == "number" );
+    REQUIRE( schema["items"]["minItems"].asInt() == 2 );
+    REQUIRE( schema["items"]["maxItems"].asInt() == 2 );
 }
 
 TEST_CASE( "validateParameters accepts numeric strings for numeric ports", "[processing][schema_validator]" )

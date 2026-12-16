@@ -77,32 +77,43 @@ Json::Value PortDescriptor::toJsonSchema() const
   if ( isArray )
   {
     root["type"] = "array";
-    Json::Value items( Json::objectValue );
-    switch ( itemType )
+    if ( itemType == DataType::Any && rsContract.isObject()
+         && rsContract["itemSchema"].isObject() )
     {
-      case DataType::Integer:
-        items["type"] = "integer";
-        break;
-      case DataType::Numeric:
-        items["type"] = "number";
-        break;
-      case DataType::Boolean:
-        items["type"] = "boolean";
-        break;
-      case DataType::String:
-      case DataType::Enum:
-      default:
-        items["type"] = "string";
-        break;
+      // Nested array/object items have no scalar DataType spelling. When the
+      // source schema carries the exact item shape, keep it instead of lying
+      // that agents should pass strings.
+      root["items"] = rsContract["itemSchema"];
     }
-    if ( itemType == DataType::Enum && !enumOptions.empty() )
+    else
     {
-      Json::Value arr( Json::arrayValue );
-      for ( const auto &opt : enumOptions )
-        arr.append( opt );
-      items["enum"] = arr;
+      Json::Value items( Json::objectValue );
+      switch ( itemType )
+      {
+        case DataType::Integer:
+          items["type"] = "integer";
+          break;
+        case DataType::Numeric:
+          items["type"] = "number";
+          break;
+        case DataType::Boolean:
+          items["type"] = "boolean";
+          break;
+        case DataType::String:
+        case DataType::Enum:
+        default:
+          items["type"] = "string";
+          break;
+      }
+      if ( itemType == DataType::Enum && !enumOptions.empty() )
+      {
+        Json::Value arr( Json::arrayValue );
+        for ( const auto &opt : enumOptions )
+          arr.append( opt );
+        items["enum"] = arr;
+      }
+      root["items"] = items;
     }
-    root["items"] = items;
   }
   else
   {

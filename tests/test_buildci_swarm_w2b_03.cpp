@@ -10,8 +10,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "qgsapplication.h"
-
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -34,14 +32,6 @@ QJsonObject loadCapability( const QString &name )
   return loadJson( QStringLiteral( "data/processing/algorithm_meta/capability/" ) + name + QStringLiteral( ".json" ) );
 }
 
-void ensureQgisApplication()
-{
-  static int argc = 1;
-  static char name[] = "test_buildci_swarm_w2b_03";
-  static char *argv[] = { name, nullptr };
-  static auto *application = new QgsApplication( argc, argv, false );
-  (void)application;
-}
 } // namespace
 
 TEST_CASE( "multi-raster capabilities require a shared grid", "[buildci][w2b_03][capability]" )
@@ -74,18 +64,26 @@ TEST_CASE( "capability contracts match their implementations", "[buildci][w2b_03
   const QJsonObject enhancement = loadCapability( QStringLiteral( "rs-image-enhancement" ) );
   const QJsonObject determinism = enhancement.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "determinism" ) ).toObject();
   CHECK( determinism.value( QStringLiteral( "large_raster_safe" ) ).toBool() );
-  CHECK( determinism.value( QStringLiteral( "memory_policy" ) ).toString() == QStringLiteral( "streaming" ) );
+  CHECK( determinism.value( QStringLiteral( "memory_policy" ) ).toString() == QStringLiteral( "multipass_streaming" ) );
 
   const QJsonObject contrast = loadCapability( QStringLiteral( "rs-contrast-stretch" ) );
-  bool numericPiecewise = false;
+  bool nestedNumericPiecewise = false;
   for ( const QJsonValue &value : contrast.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "io" ) ).toObject()
                                     .value( QStringLiteral( "parameters" ) ).toArray() )
   {
     const QJsonObject param = value.toObject();
-    if ( param.value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "piecewisePoints" ) )
-      numericPiecewise = param.value( QStringLiteral( "item_type" ) ).toString() == QStringLiteral( "numeric" );
+    if ( param.value( QStringLiteral( "name" ) ).toString() != QStringLiteral( "piecewisePoints" ) )
+      continue;
+    const QJsonObject itemSchema = param.value( QStringLiteral( "item_schema" ) ).toObject();
+    nestedNumericPiecewise = param.value( QStringLiteral( "array" ) ).toBool()
+                             && itemSchema.value( QStringLiteral( "type" ) ).toString() == QStringLiteral( "array" )
+                             && itemSchema.value( QStringLiteral( "items" ) ).toObject()
+                                  .value( QStringLiteral( "type" ) ).toString() == QStringLiteral( "number" )
+                             && itemSchema.value( QStringLiteral( "minItems" ) ).toInt() == 2
+                             && itemSchema.value( QStringLiteral( "maxItems" ) ).toInt() == 2
+                             && param.value( QStringLiteral( "item_type" ) ).toString() != QStringLiteral( "string" );
   }
-  CHECK( numericPiecewise );
+  CHECK( nestedNumericPiecewise );
 }
 
 TEST_CASE( "capability descriptions match the operators", "[buildci][w2b_03][capability]" )
@@ -104,10 +102,16 @@ TEST_CASE( "capability descriptions match the operators", "[buildci][w2b_03][cap
            .value( QStringLiteral( "when" ) ).toString().contains( QStringLiteral( "thresholdMethod" ) ) );
 
   const QJsonObject zonal = loadCapability( QStringLiteral( "rs-zonal-stats" ) );
-  const QString zonalRemedy = zonal.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "failure_modes" ) ).toArray()
-                                .at( 0 ).toObject().value( QStringLiteral( "remedy" ) ).toString();
-  CHECK( zonalRemedy.contains( QStringLiteral( "median" ) ) );
-  CHECK_FALSE( zonalRemedy.contains( QStringLiteral( "quantile" ) ) );
+  bool zonalMentionsMedian = false;
+  bool zonalMentionsQuantile = false;
+  for ( const QJsonValue &failureValue : zonal.value( QStringLiteral( "capability" ) ).toObject().value( QStringLiteral( "failure_modes" ) ).toArray() )
+  {
+    const QString remedy = failureValue.toObject().value( QStringLiteral( "remedy" ) ).toString();
+    zonalMentionsMedian = zonalMentionsMedian || remedy.contains( QStringLiteral( "median" ) );
+    zonalMentionsQuantile = zonalMentionsQuantile || remedy.contains( QStringLiteral( "quantile" ) );
+  }
+  CHECK( zonalMentionsMedian );
+  CHECK_FALSE( zonalMentionsQuantile );
 }
 
 TEST_CASE( "sensor profiles use published identifiers and real FWHM data", "[buildci][w2b_03][sensors]" )

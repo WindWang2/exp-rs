@@ -139,8 +139,13 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
             itemOk = false;
           break;
         }
-        case DataType::String:
         case DataType::Any:
+          // Nested arrays/objects intentionally degrade to Any in the port
+          // descriptor. Unknown shape must not become a false validation
+          // failure; the operator remains responsible for its exact domain.
+          itemOk = true;
+          break;
+        case DataType::String:
         default:
           itemOk = item.isString() || item.isNumeric() || item.isBool();
           break;
