@@ -114,6 +114,39 @@ QJsonObject minimalCurriculum()
 
 } // namespace
 
+TEST_CASE( "curriculum diff emits sorted id arrays", "[teaching_admin][curriculum]" )
+{
+    const auto moduleObject = []( const QString &id, const QString &labId ) {
+        return QJsonObject{
+            { QStringLiteral( "id" ), id },
+            { QStringLiteral( "labs" ), QJsonArray{ QJsonObject{
+                { QStringLiteral( "lab_id" ), labId }
+            } } }
+        };
+    };
+    QJsonObject previous;
+    previous[QStringLiteral( "modules" )] = QJsonArray{};
+    QJsonObject current;
+    current[QStringLiteral( "modules" )] = QJsonArray{
+        moduleObject( QStringLiteral( "z" ), QStringLiteral( "lab_z" ) ),
+        moduleObject( QStringLiteral( "a" ), QStringLiteral( "lab_a" ) ),
+        moduleObject( QStringLiteral( "m" ), QStringLiteral( "lab_m" ) ),
+    };
+
+    const QJsonObject diff = diffCurriculum( previous, current );
+    const QJsonArray addedModules = diff.value( QStringLiteral( "added_modules" ) ).toArray();
+    REQUIRE( addedModules.size() == 3 );
+    CHECK( addedModules.at( 0 ).toString() == QStringLiteral( "a" ) );
+    CHECK( addedModules.at( 1 ).toString() == QStringLiteral( "m" ) );
+    CHECK( addedModules.at( 2 ).toString() == QStringLiteral( "z" ) );
+
+    const QJsonArray addedLabs = diff.value( QStringLiteral( "added_labs" ) ).toArray();
+    REQUIRE( addedLabs.size() == 3 );
+    CHECK( addedLabs.at( 0 ).toString() == QStringLiteral( "lab_a" ) );
+    CHECK( addedLabs.at( 1 ).toString() == QStringLiteral( "lab_m" ) );
+    CHECK( addedLabs.at( 2 ).toString() == QStringLiteral( "lab_z" ) );
+}
+
 TEST_CASE( "curriculum valid", "[teaching_admin][curriculum]" )
 {
     QSet<QString> labs{ QStringLiteral( "lab15_data_inspection" ) };

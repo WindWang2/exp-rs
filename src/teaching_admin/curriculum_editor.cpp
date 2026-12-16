@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QQueue>
 #include <QRegularExpression>
+#include <QStringList>
 
 #include <algorithm>
 
@@ -330,18 +331,22 @@ QJsonObject diffCurriculum( const QJsonObject &previous, const QJsonObject &curr
     collect( current, curMods, curLabs );
 
     QJsonArray addedMods, removedMods, addedLabs, removedLabs;
-    for ( const auto &id : curMods )
-        if ( !prevMods.contains( id ) )
-            addedMods.append( id );
-    for ( const auto &id : prevMods )
-        if ( !curMods.contains( id ) )
-            removedMods.append( id );
-    for ( const auto &id : curLabs )
-        if ( !prevLabs.contains( id ) )
-            addedLabs.append( id );
-    for ( const auto &id : prevLabs )
-        if ( !curLabs.contains( id ) )
-            removedLabs.append( id );
+    const auto appendSetDifference = []( const QSet<QString> &from, const QSet<QString> &without,
+                                         QJsonArray &out ) {
+        QStringList ids;
+        for ( const auto &id : from )
+        {
+            if ( !without.contains( id ) )
+                ids.append( id );
+        }
+        ids.sort();
+        for ( const QString &id : ids )
+            out.append( id );
+    };
+    appendSetDifference( curMods, prevMods, addedMods );
+    appendSetDifference( prevMods, curMods, removedMods );
+    appendSetDifference( curLabs, prevLabs, addedLabs );
+    appendSetDifference( prevLabs, curLabs, removedLabs );
 
     return QJsonObject{
         { QStringLiteral( "added_modules" ), addedMods },
