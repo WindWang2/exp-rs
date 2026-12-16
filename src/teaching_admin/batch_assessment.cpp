@@ -571,24 +571,25 @@ QVector<SubmissionItem> discoverSubmissions( const QString &submissionsDir,
                                         "(clear the hidden attribute to include them)" ) );
             continue;
         }
-        if ( fi.fileName().startsWith( QLatin1String( "grades" ) ) )
+        const QString name = fi.fileName();
+        if ( name.startsWith( QLatin1String( "grades" ) ) )
         {
             // The console's own gradebook beside the submissions.
             recordSkip( skipped, QString(), fi.absoluteFilePath(),
                         QStringLiteral( "reserved output name: 'grades' prefix" ) );
             continue;
         }
-        if ( fi.suffix() == QLatin1String( "csv" ) || fi.suffix() == QLatin1String( "json" ) )
+        if ( name.contains( QLatin1String( "batch" ) )
+             || name.contains( QLatin1String( "summary" ) )
+             || name.contains( QLatin1String( "feedback" ) )
+             || name.contains( QLatin1String( "grades" ) ) )
         {
-            // skip summary outputs sitting beside submissions
-            if ( fi.fileName().contains( QLatin1String( "batch" ) )
-                 || fi.fileName().contains( QLatin1String( "summary" ) )
-                 || fi.fileName().contains( QLatin1String( "grades" ) ) )
-            {
-                recordSkip( skipped, QString(), fi.absoluteFilePath(),
-                            reservedNameReason( fi.fileName() ) );
-                continue;
-            }
+            // Teacher-side outputs beside the submissions are reserved no
+            // matter which extension they carry; otherwise a rerun grades
+            // its own feedback/batch report as another submission.
+            recordSkip( skipped, QString(), fi.absoluteFilePath(),
+                        reservedNameReason( name ) );
+            continue;
         }
         SubmissionItem it;
         it.path = fi.absoluteFilePath();
