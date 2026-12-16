@@ -507,6 +507,58 @@ TEST_CASE( "ImageFusion allows differing resolutions (pan-sharpening design)", "
     CHECK( out.height() == 4 );
 }
 
+TEST_CASE( "ImageFusion heterogeneous MS reads honor the MS grid origin", "[fusion][gdal][c3]" )
+{
+    ensureGdalInit();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    const QString panPath = dir.filePath( QStringLiteral( "pan_origin.tif" ) );
+    const QString msPath = dir.filePath( QStringLiteral( "ms_origin.tif" ) );
+    const QString outputPath = dir.filePath( QStringLiteral( "fused_origin.tif" ) );
+
+    // Pan is 4x4 at 1 m covering x[0,4], y[-4,0]. MS is 2 m but its grid is
+    // shifted by exactly two MS pixels while still covering the pan extent.
+    // Correct geospatial mapping therefore reads MS rows/cols 2..3 for the
+    // whole pan scene, not rows/cols 0..1. The one-pixel bilinear halo around
+    // the correct window is uniform here so edge reconstruction cannot blur
+    // the assertion.
+    std::array<double, 6> panGt = { 0.0, 1.0, 0.0, 0.0, 0.0, -1.0 };
+    std::array<double, 6> msGt = { -4.0, 2.0, 0.0, 4.0, 0.0, -2.0 };
+    GDALDatasetH panDs = createOutputTiff( panPath, 4, 4, 1, GDT_Float32, panGt,
+                                           QStringLiteral( "EPSG:32648" ) );
+    GDALDatasetH msDs = createOutputTiff( msPath, 6, 6, 1, GDT_Float32, msGt,
+                                          QStringLiteral( "EPSG:32648" ) );
+    REQUIRE( panDs != nullptr );
+    REQUIRE( msDs != nullptr );
+
+    std::vector<float> pan( 16, 0.0f );
+    std::vector<float> ms( 36, 10.0f );
+    for ( int y = 1; y <= 4; ++y )
+        for ( int x = 1; x <= 4; ++x )
+            ms[static_cast<size_t>( y ) * 6 + x] = 50.0f;
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( panDs, 1 ), GF_Write, 0, 0, 4, 4,
+                           pan.data(), 4, 4, GDT_Float32, 0, 0 ) == CE_None );
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( msDs, 1 ), GF_Write, 0, 0, 6, 6,
+                           ms.data(), 6, 6, GDT_Float32, 0, 0 ) == CE_None );
+    GDALClose( panDs );
+    GDALClose( msDs );
+
+    ImageFusion::NativeFusionParams params;
+    params.method = QStringLiteral( "linear" );
+    params.panWeight = 0.0f;
+    QString error;
+    REQUIRE( ImageFusion::processNativeFusion( panPath, msPath, outputPath, params, &error ) );
+    REQUIRE( error.isEmpty() );
+
+    GdalDatasetWrapper out;
+    REQUIRE( out.open( outputPath ) );
+    std::vector<float> values( 16 );
+    REQUIRE( out.readBandWindow( 1, 0, 0, 4, 4, values.data() ) );
+    for ( float value : values )
+        CHECK( value == Approx( 50.0f ).margin( 1e-4 ) );
+}
+
 TEST_CASE( "ImageFusion rejects mirrored or south-up rasters (#332)", "[fusion][gdal]" )
 {
     ensureGdalInit();
