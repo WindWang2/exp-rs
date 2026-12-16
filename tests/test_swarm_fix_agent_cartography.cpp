@@ -27,6 +27,7 @@
 #include "agent/cartography/chart_registry.h"
 #include "agent/cartography/composition.h"
 #include "agent/cartography/quality.h"
+#include "agent/cartography/registry.h"
 #include "agent/cartography/style_compiler.h"
 #include "agent/layout_tools/layout_service.h"
 #include "agent/layout_tools/layout_tools.h"
@@ -536,6 +537,42 @@ TEST_CASE( "AG-M-6: unknown colorbar ramp refuses; explicit stops still win",
   const QString unwritable = QDir( dir.path() ).filePath( QStringLiteral( "no/such/dir/x.png" ) );
   CHECK_FALSE( sicnu::agent::cartography::renderColorbarToFile( knownRamp, unwritable, &error ) );
   CHECK( error.contains( QStringLiteral( "cannot write colorbar image" ) ) );
+
+  // Log scale consumes its declared numeric domain: decade ticks land at
+  // log-spaced positions and a non-positive minimum is a typed failure rather
+  // than silently rendering a linear strip.
+  Json::Value componentItem( Json::objectValue );
+  componentItem["source_component"] = "colorbar/logarithmic";
+  REQUIRE( sicnu::agent::cartography::applyComponentDefaults( componentItem, &error ) );
+  CHECK( componentItem["scale"].asString() == "log10" );
+
+  Json::Value logRamp( Json::objectValue );
+  logRamp["ramp"] = "viridis";
+  logRamp["scale"] = componentItem["scale"];
+  logRamp["min"] = "0.01";
+  logRamp["max"] = "100";
+  const QString logPath = QDir( dir.path() ).filePath( QStringLiteral( "swarm-agm6-log.png" ) );
+  REQUIRE( sicnu::agent::cartography::renderColorbarToFile( logRamp, logPath, &error ) );
+  const QImage logImage( logPath );
+  REQUIRE( !logImage.isNull() );
+  // Bar geometry is fixed inside renderColorbarToFile: x=8..312, y=6..20.
+  // For 0.01..100 the 10^0 decade belongs at the midpoint (x=160); tick
+  // marks extend just below the bar at y=21.
+  CHECK( QColor::fromRgb( logImage.pixel( 160, 21 ) ) != QColor( Qt::white ) );
+
+  Json::Value linearRamp = logRamp;
+  linearRamp.removeMember( "scale" );
+  const QString linearPath = QDir( dir.path() ).filePath( QStringLiteral( "swarm-agm6-linear.png" ) );
+  REQUIRE( sicnu::agent::cartography::renderColorbarToFile( linearRamp, linearPath, &error ) );
+  const QImage linearImage( linearPath );
+  REQUIRE( !linearImage.isNull() );
+  CHECK( QColor::fromRgb( linearImage.pixel( 160, 21 ) ) == QColor( Qt::white ) );
+
+  Json::Value invalidLog = logRamp;
+  invalidLog["min"] = "0";
+  const QString invalidPath = QDir( dir.path() ).filePath( QStringLiteral( "swarm-agm6-invalid-log.png" ) );
+  CHECK_FALSE( sicnu::agent::cartography::renderColorbarToFile( invalidLog, invalidPath, &error ) );
+  CHECK( error.contains( QStringLiteral( "positive numeric min/max" ) ) );
 }
 
 // ---------------------------------------------------------------------------
