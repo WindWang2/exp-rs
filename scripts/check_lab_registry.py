@@ -16,7 +16,8 @@
 #   2. slot uniqueness  — no two canonical labs claim the same labNN number;
 #   3. prerequisites    — entries are {path[,note]} objects, never bare strings
 #      (a string prerequisite is a knowledge reference and must live in
-#      prerequisite_knowledge[]);
+#      prerequisite_knowledge[]); lab-prefixed knowledge references must resolve
+#      to a canonical id, registered alias or declared out_of_scope legacy id;
 #   4. alias resolution — every alias names exactly one canonical lab, and
 #      every alias target exists;
 #   5. pack parity      — after alias resolution, pack basenames and lab ids
@@ -24,7 +25,8 @@
 #   6. declared files   — grading_rules / pipeline / data_spec paths of every
 #      canonical entry exist and parse as JSON;
 #   7. --strict-data    — additionally require every *.labspec.json to have a
-#      merged canonical counterpart (see scripts/upgrade_labspec.py);
+#      merged canonical counterpart whose bytes match the deterministic
+#      upgrade_labspec projection (source edits cannot drift silently);
 #   8. pointer parity   — a canonical wrapper document that carries its own
 #      grading_rules / grading_ref.pipeline must agree with the registry
 #      entry (the registry is the authority; drift here silently forks the
@@ -37,6 +39,8 @@ import json
 import os
 import re
 import sys
+
+import upgrade_labspec
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABS = os.path.join(ROOT, "data", "labs")
@@ -149,6 +153,32 @@ def check_loader_contract(v):
                 elif set(entry) - {"path", "note"}:
                     v.add(where, "prerequisites entry has unknown keys %s"
                           % sorted(set(entry) - {"path", "note"}))
+
+
+def check_prerequisite_knowledge(v, registry, documents):
+    """lab-prefixed prerequisite_knowledge references must be resolvable.
+
+    Entries may carry a Chinese explanatory suffix, so resolve only the leading
+    lab id. Non-lab concept strings (for example CRS basics) are descriptive
+    knowledge, not references, and stay free-form.
+    """
+    aliases = {a for entry in registry.get("canonical", {}).values()
+               for a in entry.get("aliases", [])}
+    resolvable = {doc.get("id") for _, doc in documents if isinstance(doc, dict)}
+    resolvable |= aliases
+    resolvable |= set(registry.get("out_of_scope", {}))
+    ref_re = re.compile(r"^(lab[0-9]+(?:_[a-z0-9_]+)?)")
+    for name, doc in documents:
+        if not name.endswith(".lab.json") or not isinstance(doc, dict):
+            continue
+        for entry in doc.get("prerequisite_knowledge", []):
+            if not isinstance(entry, str):
+                continue
+            match = ref_re.match(entry)
+            if match and match.group(1) not in resolvable:
+                v.add("data/labs/" + name,
+                      "prerequisite_knowledge reference '%s' does not resolve to a "
+                      "canonical lab, alias or declared legacy id" % match.group(1))
 
 
 def check_slot_uniqueness(v, doc_ids):
@@ -276,8 +306,8 @@ def check_pack_parity(v, registry, doc_ids):
 
 
 def check_labspec_counterparts(v, registry):
-    """--strict-data: every D3 authoring file must have a merged canonical
-    counterpart, except the ones another track owns."""
+    """--strict-data: every D3 authoring file must have a synchronized merged
+    canonical counterpart, except the ones another track owns."""
     out_of_scope = set(registry.get("out_of_scope", {}))
     for name in sorted(os.listdir(LABS)):
         if not name.endswith(".labspec.json"):
@@ -293,9 +323,25 @@ def check_labspec_counterparts(v, registry):
             v.add("data/labs/" + name,
                   "labspec has no canonical entry in lab-registry.json")
             continue
-        if not os.path.isfile(os.path.join(LABS, target + ".lab.json")):
+        wrapper_name = target + ".lab.json"
+        wrapper_path = os.path.join(LABS, wrapper_name)
+        if not os.path.isfile(wrapper_path):
             v.add("data/labs/" + name,
-                  "labspec has no merged counterpart %s.lab.json" % target)
+                  "labspec has no merged counterpart %s" % wrapper_name)
+            continue
+        try:
+            targets = upgrade_labspec.canonical_targets(registry)
+            wanted = upgrade_labspec.migrated_bytes(LABS, wrapper_name, targets)
+            with open(wrapper_path, "r", encoding="utf-8") as handle:
+                current = handle.read()
+        except (ValueError, OSError, SystemExit) as exc:
+            v.add("data/labs/" + wrapper_name,
+                  "cannot evaluate labspec merge projection (%s)" % exc)
+            continue
+        if current != wanted:
+            v.add("data/labs/" + wrapper_name,
+                  "merged counterpart is not synchronized with %s; run "
+                  "python3 scripts/upgrade_labspec.py" % name)
 
 
 def main():
@@ -334,6 +380,7 @@ def main():
                     if isinstance(doc, dict) and name.endswith(".lab.json")}
 
     check_loader_contract(v)
+    check_prerequisite_knowledge(v, registry, documents)
     check_slot_uniqueness(v, canonical_ids)
     check_legacy_vocabulary(v, registry, documents)
     check_aliases(v, registry, doc_ids, wrapper_docs)
