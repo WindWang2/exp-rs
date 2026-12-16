@@ -337,6 +337,40 @@ TEST_CASE( "w6b01 lab artifact references use harvested filesystem targets", "[w
   }
 }
 
+TEST_CASE( "w6b01 scientific-recipe preflight operators match executable stages", "[w6b01][scientific-recipes]" )
+{
+  const QDir dir( repoPath( "data/agent/scientific_recipes" ) );
+  const QFileInfoList files = dir.entryInfoList( QStringList{ QStringLiteral( "*.json" ) }, QDir::Files, QDir::Name );
+  REQUIRE( !files.isEmpty() );
+  for ( const QFileInfo &fileInfo : files )
+  {
+    QFile file( fileInfo.absoluteFilePath() );
+    REQUIRE( file.open( QIODevice::ReadOnly ) );
+    const QJsonObject recipe = QJsonDocument::fromJson( file.readAll() ).object();
+    REQUIRE( !recipe.isEmpty() );
+
+    QStringList required = stringList( recipe.value( QStringLiteral( "preflight" ) ).toObject()
+                                        .value( QStringLiteral( "required_operators" ) ).toArray() );
+    QStringList executable;
+    for ( const QJsonValue &stageValue : arrayValue( recipe, QStringLiteral( "stages" ) ) )
+    {
+      const QJsonObject stage = stageValue.toObject();
+      if ( stage.value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "operator" ) )
+        executable << stage.value( QStringLiteral( "operator_id" ) ).toString();
+    }
+    required.sort();
+    executable.sort();
+    // required_operators is a capability checklist (unique operator ids), while
+    // a lab may legitimately execute the same operator in multiple stages.
+    required.removeDuplicates();
+    executable.removeDuplicates();
+    INFO( "scientific recipe: " << fileInfo.fileName().toStdString()
+          << " required=" << required.join( ',' ).toStdString()
+          << " executable=" << executable.join( ',' ).toStdString() );
+    CHECK( required == executable );
+  }
+}
+
 TEST_CASE( "w6b01 capability enrichment uses the production failure vocabulary", "[w6b01][capabilities]" )
 {
   const QString cpp = readText( "src/agent/harness/capability_catalog.cpp" );
