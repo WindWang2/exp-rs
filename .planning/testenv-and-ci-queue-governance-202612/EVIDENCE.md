@@ -35,17 +35,20 @@ git status --porcelain（Phase 1 commit 前）:
 - `python3 scripts/ci/queue_report.py --days 7 --json` → **exit 0**，23:00:02→23:00:29（27s ≤ 120s 上限）
 - totals 实测：`{"runs": 500, "queued": 500, "cancelled": 0, "completed": 0, "in_progress": 0}` —— queued/cancelled/completed 三键在位（gate 3 满足）；`truncated_at_page_cap=true`（5×100 页上限命中，窗口内运行数 ≥500）
 - deep_sampled=0：窗口内无 completed/in_progress 运行可下钻 —— 本身就是壅塞证据，非脚本缺陷
-- 文本表输出（同次运行的 human 形态）：
+- 文本表输出（2026-12-16T15:41:34Z 复跑，逐字）：
 
 ```
-queue report — WindWang2/exp-rs — last 7d — generated 2026-12-16T15:00Z
+queue report — WindWang2/exp-rs — last 7d — generated 2026-12-16T15:41:34Z
 totals: runs=500 queued=500 cancelled=0 completed=0 in_progress=0  [truncated at page cap]
-workflow                                   runs queued  canc  compl supersed   qwait/dur
-Pi Runtime Package                           167    167     0      0        0     -/-
-Python Runtime Package                       164    164     0      0        0     -/-
-SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0     -/-
+workflow                                  runs queued  canc  compl supersed    qwait p50/p90/max (min)    dur p50/max (min)
+---------------------------------------------------------------------------------------------------------------------------
+Pi Runtime Package                         166    166     0      0        0                          -                    -
+Python Runtime Package                     167    167     0      0        0                          -                    -
+SICNU GEO RS - Autonomous Platform CI      167    167     0      0        0                          -                    -
+deep sample: 0 runs (job-level queue waits), errors=0
+note: run duration is wall clock created->updated and includes in-run job queueing; job-level qwait = first job started_at - run created_at
 ```
-（字段重排为示意；原始 JSON 存 /tmp/qr-out.json 132KB，逐运行行在其中）
+（原始 JSON 存 /tmp/qr-out.json 132KB；复跑分布 166/167/167 与首跑 167/164/169 略异——滚动窗口所致，totals 不变）
 
 ## Phase 3/4 进行中（工作包 C/D 脚本就位）
 
