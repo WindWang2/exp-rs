@@ -29,6 +29,7 @@
 #include <synthetic_raster_builder.h>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -171,6 +172,26 @@ std::string seedExperimentStore( const std::string &dir, QString *experimentIdOu
 }
 
 } // namespace
+
+TEST_CASE( "smoke: rebuilding course home does not echo programmatic mode changes",
+           "[teaching][smoke][course]" )
+{
+  ensureApp();
+  CourseHomePage page;
+  int modeEmissions = 0;
+  QObject::connect( &page, &CourseHomePage::modeChanged, &page,
+                    [&]( const QString & ) { ++modeEmissions; } );
+
+  sicnu::teaching::CourseHomeViewModel vm;
+  vm.ok = true;
+  vm.mode = sicnu::teaching::ExperienceMode::Expert;
+  page.setViewModel( vm );
+
+  auto *combo = page.findChild<QComboBox *>();
+  REQUIRE( combo != nullptr );
+  CHECK( combo->currentData().toString() == QStringLiteral( "expert" ) );
+  CHECK( modeEmissions == 0 );
+}
 
 TEST_CASE( "smoke: course home loads the shipped curriculum honestly",
            "[teaching][smoke][course]" )
