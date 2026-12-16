@@ -3,15 +3,45 @@ name: Pi Runtime Package
 on:
   pull_request:
     branches: [master, main]
+    paths:
+      # Input closure verified against the workflow body and the prepare/test
+      # scripts (GOAL-06 Phase 0/1): vendor pins, the prepare/archive scripts,
+      # the product wrapper sources, the CPack cmake project and its included
+      # module, the packaging contract tests, and this file itself.
+      - 'pi/**'
+      - 'vendor/pi/**'
+      - 'vendor/node/**'
+      - 'cmake/PiRuntime.cmake'
+      - 'tools/ci/pi_runtime/**'
+      - 'scripts/prepare_pi_runtime.py'
+      - 'scripts/prepare_pi_product.py'
+      - 'scripts/archive_windows_application.py'
+      - 'tests/test_pi_runtime_packaging.py'
+      - 'tests/test_pi_product_packaging.py'
+      - 'tests/test_windows_application_archive.py'
+      - '.github/workflows/pi-runtime.yml'
   push:
     branches: [master, main]
+    paths:
+      - 'pi/**'
+      - 'vendor/pi/**'
+      - 'vendor/node/**'
+      - 'cmake/PiRuntime.cmake'
+      - 'tools/ci/pi_runtime/**'
+      - 'scripts/prepare_pi_runtime.py'
+      - 'scripts/prepare_pi_product.py'
+      - 'scripts/archive_windows_application.py'
+      - 'tests/test_pi_runtime_packaging.py'
+      - 'tests/test_pi_product_packaging.py'
+      - 'tests/test_windows_application_archive.py'
+      - '.github/workflows/pi-runtime.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pi-runtime-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: pi-runtime-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
