@@ -341,6 +341,22 @@ TEST_CASE( "temporal capability sidecars expose grid SAR and real monitor failur
   CHECK( roles.contains( QStringLiteral( "vh" ) ) );
 
   const QJsonObject monitor = capability( QStringLiteral( "rs-temporal-monitor" ) );
+  const QString summary = monitor.value( QStringLiteral( "summary" ) ).toString();
+  CHECK( summary.contains( QStringLiteral( "CUSUM" ) ) );
+  CHECK( summary.contains( QStringLiteral( "EWMA" ) ) );
+  CHECK( summary.contains( QStringLiteral( "Mann-Kendall" ) ) );
+  CHECK( !summary.contains( QStringLiteral( "滑动窗口" ) ) );
+  CHECK( !summary.contains( QStringLiteral( "警戒" ) ) );
+  const QStringList concepts = stringList( monitor.value( QStringLiteral( "teaching_use" ) ).toObject()
+                                             .value( QStringLiteral( "concepts" ) ).toArray() );
+  CHECK( concepts.contains( QStringLiteral( "CUSUM" ) ) );
+  CHECK( concepts.contains( QStringLiteral( "EWMA" ) ) );
+  CHECK( concepts.contains( QStringLiteral( "季节性 Mann-Kendall" ) ) );
+  CHECK( !concepts.contains( QStringLiteral( "滑动窗口" ) ) );
+  CHECK( !concepts.contains( QStringLiteral( "阈值告警" ) ) );
+  CHECK( monitor.value( QStringLiteral( "teaching_use" ) ).toObject()
+           .value( QStringLiteral( "exercise" ) ).toString().contains( QStringLiteral( "cusum" ) ) );
+
   const QJsonArray modes = arrayMember( monitor, QStringLiteral( "failure_modes" ) );
   REQUIRE( modes.size() == 3 );
   for ( const QJsonValue &value : modes )
@@ -349,8 +365,16 @@ TEST_CASE( "temporal capability sidecars expose grid SAR and real monitor failur
     CHECK_FALSE( text.contains( QStringLiteral( "window/threshold" ) ) );
   }
   CHECK( failureHas( monitor, QStringLiteral( "INVALID_PARAMETER" ), QStringLiteral( "lambda" ) ) );
-  CHECK( failureHas( monitor, QStringLiteral( "NOT_SUPPORTED" ), QStringLiteral( "max_pairwork" ) ) );
+  CHECK( failureHas( monitor, QStringLiteral( "INVALID_PARAMETER" ), QStringLiteral( "max_pairwork" ) ) );
   CHECK( failureHas( monitor, QStringLiteral( "NOT_SUPPORTED" ), QStringLiteral( "min_observations" ) ) );
+
+  QFile knowledgePage( sourcePath( QStringLiteral( "pi/knowledge/capability-temporal.md" ) ) );
+  REQUIRE( knowledgePage.open( QIODevice::ReadOnly ) );
+  const QString pageText = QString::fromUtf8( knowledgePage.readAll() );
+  CHECK( pageText.contains( QStringLiteral( "计算 CUSUM、EWMA 或季节性 Mann-Kendall" ) ) );
+  CHECK( pageText.contains( QStringLiteral( "`INVALID_PARAMETER` — seasonal_mk 的 scenes²×tilePixels 超过 max_pairwork" ) ) );
+  CHECK( !pageText.contains( QStringLiteral( "季度滑动监测" ) ) );
+  CHECK( !pageText.contains( QStringLiteral( "阈值告警" ) ) );
 }
 
 TEST_CASE( "terrain and zonal capabilities describe automatic CRS handling [F-O-data-processing-algorithm-meta-05-05/F-O-data-processing-algorithm-meta-05-04]",

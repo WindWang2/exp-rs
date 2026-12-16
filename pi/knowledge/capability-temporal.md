@@ -212,7 +212,7 @@
 
 ## rs:temporal_monitor
 
-时序监测任务算子：以滑动窗口对最新观测做状态评估（继续/警戒/告警），面向业务化持续监测场景。
+时序监测算子：对多时相逐像元序列计算 CUSUM、EWMA 或季节性 Mann-Kendall 统计，输出 statistic/extreme/aux 三波段监测栅格，用于发现持续或渐进变化。
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
@@ -224,11 +224,11 @@
 - 适用场景：耕地撂荒预警、裸土开发行为监测
 - 失败模式：
   - `INVALID_PARAMETER` — method 非法，或 EWMA lambda 不在 (0,1]。处置：method 使用 cusum/ewma/seasonal_mk；EWMA lambda 保持 (0,1]
-  - `NOT_SUPPORTED` — seasonal_mk 的 scenes²×tilePixels 超过 max_pairwork。处置：减少期次或 tile_size，或在确知内存预算时提高 max_pairwork
+  - `INVALID_PARAMETER` — seasonal_mk 的 scenes²×tilePixels 超过 max_pairwork。处置：减少期次或 tile_size，或在确知内存预算时提高 max_pairwork
   - `NOT_SUPPORTED` — 输入期数少于 max(3, min_observations)。处置：补充时序期次，或把 min_observations 降到数据可支持的范围（实现下限为 3）
-- 教学概念：滑动窗口、状态监测、阈值告警
+- 教学概念：CUSUM、EWMA、季节性 Mann-Kendall
 - 适用课程：遥感应用分析
-- 典型练习：配置 NDVI 季度滑动监测并在掉产 20% 时输出警戒状态。
+- 典型练习：对 8 期 NDVI 序列分别运行 cusum 与 ewma，比较 statistic/extreme 波段对同一渐进下降过程的响应。
 
 ## rs:temporal_phenology
 
