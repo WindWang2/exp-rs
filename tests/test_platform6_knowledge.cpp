@@ -170,6 +170,7 @@ TEST_CASE( "Template facet vocabularies are closed and validated (D)",
 {
   CHECK( isTemplateTask( "flood" ) == false ); // tasks vocabulary has no "flood"
   CHECK( isTemplateTask( "classification" ) );
+  CHECK( isTemplateTask( "uncertainty" ) );
   CHECK( isTemplateMedium( "a4" ) );
   CHECK( isTemplateMedium( "atlas" ) );
   CHECK( isTemplatePurpose( "operational" ) );

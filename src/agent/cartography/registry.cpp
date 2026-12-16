@@ -1060,7 +1060,7 @@ namespace {
 
 const char *const kTemplateTasks[] = {
   "classification", "change", "sar", "vegetation", "agriculture", "water",
-  "disaster", "terrain", "time-series", "accuracy", "publication",
+  "disaster", "terrain", "time-series", "accuracy", "publication", "uncertainty",
 };
 const char *const kTemplateMediums[] = { "screen", "a4", "a3", "a0", "report", "atlas" };
 const char *const kTemplatePurposes[] = { "exploration", "analysis", "operational",
@@ -1078,7 +1078,7 @@ bool inVocabulary( const char *const *vocabulary, int count, const std::string &
 
 bool isTemplateTask( const std::string &task )
 {
-  return inVocabulary( kTemplateTasks, 11, task );
+  return inVocabulary( kTemplateTasks, 12, task );
 }
 
 bool isTemplateMedium( const std::string &medium )
