@@ -213,10 +213,11 @@ TEST_CASE( "w6b01 eval cases assert the behavior their names advertise", "[w6b01
   REQUIRE( !plans.isEmpty() );
   const QString plansText = QString::fromUtf8( QJsonDocument( plans ).toJson( QJsonDocument::Compact ) );
   CHECK( plansText.contains( QStringLiteral( "plan.steps[7].id" ) ) );
-  CHECK( plansText.contains( QStringLiteral( "three-step BSI recipe" ) ) );
+  CHECK( plansText.contains( QStringLiteral( "four-step BSI recipe" ) ) );
   CHECK( plansText.contains( QStringLiteral( "plan.steps[0].id" ) ) );
   CHECK( plansText.contains( QStringLiteral( "plan.steps[1].id" ) ) );
   CHECK( plansText.contains( QStringLiteral( "plan.steps[2].id" ) ) );
+  CHECK( plansText.contains( QStringLiteral( "plan.steps[3].id" ) ) );
 }
 
 TEST_CASE( "w6b01 recipe metadata matches executable wiring", "[w6b01][recipes]" )
