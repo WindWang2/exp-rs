@@ -39,3 +39,15 @@
 ## D-009 · 开放 PR 比对结果
 
 - `gh pr list --state open` = 空 → 无文件剔除、无 ≥50% 覆盖停止条件触发。
+
+## D-010 · check-ignore 断言口径修正
+
+- runbook 原文期望 `git check-ignore -v <GOAL.md>` 无输出 exit 1。实测（/tmp scratch repo 对照实验）：check-ignore 对命中**任何**模式（含 `!` 否定白名单）的路径都 exit 0 并打印命中行；exit 1 仅在零命中时出现。三行白名单模式下 .md 文件必然命中否定行。
+- **采取**：断言改为"输出行的模式列以 `!` 开头（即命中 `!.planning/testenv-and-ci-queue-governance-202612/*.md`）"，辅以 `git add` 不需 `-f` 且 `git status` 显示 `A` 为终审证据。对照：`.planning/x/log.txt`（非 md）命中肯定行被忽略，仓库根随机文件 exit 1。
+
+## D-011 · Runtime Package 路径过滤终稿
+
+- 逐脚本核对闭包（`grep` 实证：prepare 脚本仅 import 标准库；tools/ci 两个 CMakeLists 各 include 一枚 `cmake/{Pi,Python}Runtime.cmake` 且无二次 include；archive_windows_application.py 自包含）。
+- `data/tools/**`（GOAL 默认候选）实测无任何引用 → 不纳入；`data/python/**` 是 python-runtime 真实输入（requirements.lock）→ 纳入。
+- pi 侧比 workflow 字面多出的输入：`scripts/archive_windows_application.py`（test_windows_application_archive.py 的对象）—— 已纳入。
+- 两侧均包含 workflow 文件自身：工作流自身的修改必须触发重验。
