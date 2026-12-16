@@ -421,6 +421,7 @@ Json::Value PackVerification::toJson() const
   Json::Value json( Json::objectValue );
   json["overall"] = overall;
   json["verified_bytes"] = static_cast<Json::Int64>( verifiedBytes );
+  json["input_count"] = static_cast<Json::Int64>( inputCount );
   Json::Value issueArray( Json::arrayValue );
   for ( const Json::Value &issue : issues )
     issueArray.append( issue );
@@ -432,6 +433,7 @@ PackVerification PackVerifier::verify( const PackDocument &pack,
                                        const std::filesystem::path &root )
 {
   PackVerification verification;
+  verification.inputCount = static_cast<std::int64_t>( pack.inputs.size() );
   bool failed = false;
   bool degraded = false;
 

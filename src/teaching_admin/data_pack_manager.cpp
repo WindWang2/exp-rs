@@ -196,11 +196,14 @@ PackInventory inventoryPacks( const QString &packsDir, const QString &repoRoot, 
             continue;
         }
         const QByteArray raw = bounded.bytes;
-        e.digest = sha256Hex( raw );
         // Display projection only (lab id / version / generator strings for
         // the teacher UI); every VALIDATION decision below comes from the
         // shared leaf parser over the same bytes.
-        const QJsonObject pack = QJsonDocument::fromJson( raw ).object();
+        QJsonParseError parseError;
+        const QJsonDocument packDocument = QJsonDocument::fromJson( raw, &parseError );
+        const QJsonObject pack = packDocument.object();
+        if ( parseError.error == QJsonParseError::NoError && packDocument.isObject() )
+            e.digest = sha256Hex( canonicalJsonBytes( pack ) );
         e.labId = pack.value( QStringLiteral( "lab_id" ) ).toString();
         e.packVersion = pack.value( QStringLiteral( "pack_version" ) ).toString();
         e.generator = pack.value( QStringLiteral( "generator" ) ).toString();
