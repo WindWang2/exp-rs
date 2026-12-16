@@ -30,6 +30,20 @@ bool samePixelSize( double a, double b )
   return std::abs( a - b ) <= kGridTolerance * scale;
 }
 
+/// Same pixel size is not the same grid: origins may differ by a whole number
+/// of pixels (phase-aligned) but not by a fractional pixel. Compare the phase
+/// in coordinate units so degree/metre scales share one tolerance policy.
+bool sameGridPhase( double originA, double originB, double pixelSize )
+{
+  const double spacing = std::abs( pixelSize );
+  if ( spacing == 0.0 )
+    return originA == originB;
+  const double pixelOffset = ( originA - originB ) / spacing;
+  const double residual = std::abs( pixelOffset - std::round( pixelOffset ) ) * spacing;
+  const double scale = std::max( { std::abs( originA ), std::abs( originB ), spacing, 1.0 } );
+  return residual <= kGridTolerance * scale;
+}
+
 /// The intersection of two extents; `valid` is false when they are disjoint.
 SpatialExtent intersect( const SpatialExtent &a, const SpatialExtent &b )
 {
@@ -367,6 +381,10 @@ PreflightResult preflightVirtualRaster( const VirtualRasterRecipe &recipe,
         gridsDiffer = true;
       if ( !samePixelSize( std::abs( structure.geoTransform[1] ), referenceX ) ||
            !samePixelSize( std::abs( structure.geoTransform[5] ), referenceY ) )
+        gridsDiffer = true;
+      if ( structure.hasGeoTransform &&
+           ( !sameGridPhase( structure.geoTransform[0], first.geoTransform[0], referenceX ) ||
+             !sameGridPhase( structure.geoTransform[3], first.geoTransform[3], referenceY ) ) )
         gridsDiffer = true;
     }
     if ( gridsDiffer )
