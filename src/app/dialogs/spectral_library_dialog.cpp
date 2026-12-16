@@ -400,6 +400,10 @@ void SpectralLibraryDialog::saveCurrentToLibrary()
   QString errorMessage;
   if ( !m_library.save( path, &errorMessage ) )
   {
+    // QSaveFile leaves the previous on-disk library intact on failure, so the
+    // in-memory append must be rolled back too; otherwise the next retry
+    // persists both this phantom entry and its replacement.
+    m_library.entries.removeLast();
     m_statusLabel->setText( tr( "Save failed: %1" ).arg( errorMessage ) );
     return;
   }
