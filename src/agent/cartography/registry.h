@@ -72,7 +72,7 @@ std::string collectionForCategory( const std::string &category );
 
 /// True when `task` is a known task facet (classification, change, sar,
 /// vegetation, agriculture, water, disaster, terrain, time-series,
-/// accuracy, publication).
+/// accuracy, publication, uncertainty).
 bool isTemplateTask( const std::string &task );
 /// True when `medium` is a known medium facet (screen, a4, a3, a0, report,
 /// atlas).
