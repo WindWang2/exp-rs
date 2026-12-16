@@ -12,6 +12,7 @@
 #include "processing/framework/output_export.h"
 
 #include <QPointer>
+#include <QStringList>
 #include <QVector>
 
 #include <atomic>
@@ -76,6 +77,13 @@ class ResultsPanelWidget : public QWidget
     void showOnMapRequested( const QString &assetId );
     /// Fired after a completed export so the shell can surface the folder.
     void exportFinished( const QString &destinationDir, bool partial, const QString &error );
+    /// 三期 (WP D): fired (next to exportFinished) on the success/partial
+    /// path with the summary the Download Center records. Failed exports
+    /// with no destination never fire it. The asset ids ride along so a
+    /// re-run can resolve the same selection later.
+    void exportRecorded( const QString &destinationDir, const QString &manifestPath,
+                         int fileCount, qint64 totalBytes, bool partial,
+                         const QStringList &assetIds );
 
   private slots:
     void onSelectionChanged();
@@ -134,6 +142,9 @@ class ResultsPanelWidget : public QWidget
     /// message boxes would block unattended/headless flows and the drop
     /// gesture already carries an inline report surface.
     bool m_exportFromDrop = false;
+    /// 三期 (WP D): the selection of the running/completed export — the
+    /// asset ids recorded into the Download Center history (re-run input).
+    QVector<sicnu::outputs::OutputRecord> m_exportRecords;
 };
 
 } // namespace sicnu::agent

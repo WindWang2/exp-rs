@@ -36,6 +36,7 @@ class DataManager;
 namespace sicnu::agent
 {
 class ResultsPanelWidget;
+class DownloadCenterWidget;
 }
 
 class QgsMapCanvas;
@@ -252,6 +253,8 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     /// Outputs panel (GOAL 05 / WP-C): the "产物" tab. Owned as a child of
     /// the tab widget; raw pointer because the dock outlives it 1:1.
     ResultsPanelWidget *m_resultsPanel = nullptr;
+    /// 三期 (WP D): persistent export history (DownloadCenterTab).
+    DownloadCenterWidget *m_downloadCenter = nullptr;
 };
 
 } // namespace sicnu::agent

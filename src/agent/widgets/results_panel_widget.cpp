@@ -336,6 +336,9 @@ bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecor
     if ( m_exportRunning || records.isEmpty() )
         return false;
     m_exportFromDrop = fromDrop;
+    // 三期 (WP D): remembered so the finished export can be recorded into
+    // the Download Center history with its asset ids (re-run input).
+    m_exportRecords = records;
     // Worker thread: the export is Qt-free filesystem work. Cancellation is
     // cooperative via the shared atomic flag; the result lands back here
     // through a queued connection (no GUI access off the GUI thread). The
@@ -539,6 +542,16 @@ void ResultsPanelWidget::onExportFinished()
         QFileInfo( QString::fromStdString( result.manifestPath ) ).absolutePath();
     emit exportFinished( dest, result.status == sicnu::outputs::ExportStatus::Partial,
                          QString::fromStdString( result.error ) );
+    // 三期 (WP D): the Download Center records the completed export (time /
+    // dest / files / size / status + the selection for re-run).
+    {
+        QStringList assetIds;
+        for ( const sicnu::outputs::OutputRecord &record : m_exportRecords )
+            assetIds << QString::fromStdString( record.assetId );
+        emit exportRecorded( dest, QString::fromStdString( result.manifestPath ),
+                             result.copied, result.totalBytes,
+                             result.status == sicnu::outputs::ExportStatus::Partial, assetIds );
+    }
     if ( result.status == sicnu::outputs::ExportStatus::Partial )
     {
         const bool cancelled = std::any_of(
