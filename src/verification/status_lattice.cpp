@@ -6,10 +6,47 @@
 
 #include "verification/status_lattice.h"
 
+// #2319: the verdict algebra lives in result_lattice.h. This module keeps
+// its wire spelling ("pass"/"fail"/"indeterminate") and its nouns, and maps
+// through the shared lattice instead of carrying a private copy of the rules.
+#include "verification/result_lattice.h"
+
 #include <algorithm>
 
 namespace sicnu::verification
 {
+
+namespace {
+
+LatticeVerdict toLatticeVerdict( CheckStatus status )
+{
+    switch ( status )
+    {
+        case CheckStatus::Pass:
+            return LatticeVerdict::Pass;
+        case CheckStatus::Fail:
+            return LatticeVerdict::Fail;
+        case CheckStatus::Indeterminate:
+            return LatticeVerdict::Indeterminate;
+    }
+    return LatticeVerdict::Indeterminate;
+}
+
+CheckStatus fromLatticeVerdict( LatticeVerdict verdict )
+{
+    switch ( verdict )
+    {
+        case LatticeVerdict::Pass:
+            return CheckStatus::Pass;
+        case LatticeVerdict::Fail:
+            return CheckStatus::Fail;
+        case LatticeVerdict::Indeterminate:
+            return CheckStatus::Indeterminate;
+    }
+    return CheckStatus::Indeterminate;
+}
+
+} // namespace
 
 int statusSeverity( CheckStatus status )
 {
@@ -62,26 +99,22 @@ bool statusFromWire( const std::string &wire, CheckStatus &out )
 
 CheckStatus combineStatus( CheckStatus left, CheckStatus right )
 {
-    return statusSeverity( left ) >= statusSeverity( right ) ? left : right;
+    return fromLatticeVerdict(
+        latticeCombine( { toLatticeVerdict( left ), toLatticeVerdict( right ) } ) );
 }
 
 CheckStatus combineAll( const std::vector<CheckStatus> &statuses )
 {
     // Empty is the important case: no evidence, therefore Indeterminate. The
-    // accumulator starts from the FIRST element rather than from Pass, because
-    // seeding with Indeterminate would swallow a lone Pass and break the
-    // identity case combineAll({Pass}) == Pass.
-    if ( statuses.empty() )
-    {
-        return CheckStatus::Indeterminate;
-    }
-
-    CheckStatus accumulated = statuses.front();
-    for ( std::size_t i = 1; i < statuses.size(); ++i )
-    {
-        accumulated = combineStatus( accumulated, statuses[ i ] );
-    }
-    return accumulated;
+    // shared lattice owns that rule now (result_lattice.h, #2319): this
+    // roll-up maps into it and back — Fail still dominates, a lone Pass is
+    // never swallowed, and an empty vector is Indeterminate.
+    std::vector<LatticeVerdict> latticeInputs;
+    latticeInputs.reserve( statuses.size() );
+    for ( CheckStatus status : statuses )
+        latticeInputs.push_back( toLatticeVerdict( status ) );
+    return fromLatticeVerdict(
+        latticeCombine( latticeInputs.begin(), latticeInputs.end() ) );
 }
 
 RollupResult rollUp( const std::vector<std::pair<std::string, CheckStatus>> &labelled,
