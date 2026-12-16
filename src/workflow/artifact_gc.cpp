@@ -55,39 +55,46 @@ const QStringList &ArtifactGC::sidecarSuffixes()
 
 namespace {
 
-/// Remove a single existing file via a two-phase rename-then-delete. Returns
-/// the path on success, an empty string on failure (with the reason appended
-/// to @a errors).
-QString tryRemoveFile( const QString &path, QStringList *errors )
+struct StagedFile
+{
+  QString original;
+  QString staging;
+};
+
+/// Stage one existing file beside itself. Returns false when the file could
+/// not be quarantined; the caller restores every file already staged in the
+/// same artifact set, so a staging failure never leaves a partial original
+/// sidecar set behind.
+bool stageFileForRemoval( const QString &path, StagedFile &out, QStringList *errors )
 {
   if ( !QFile::exists( path ) )
-    return QString();
+    return false;
 
   const QString staging = path + QStringLiteral( ".gctrash" );
   QFile::remove( staging );
-  // #1178: MoveFileExW replace so a leftover .gctrash cannot block quarantine.
-  if ( sicnu::geo::atomic_fs::renameReplaceQuiet( path.toStdString(), staging.toStdString() ) )
+  if ( QFile::exists( staging ) )
   {
-    if ( QFile::remove( staging ) )
-      return path;
-    sicnu::geo::atomic_fs::renameReplaceQuiet( staging.toStdString(), path.toStdString() );
-  }
-
-  QFile file( path );
-  if ( file.exists() )
-  {
-    if ( file.remove() )
-      return path;
     if ( errors )
-      errors->append( QStringLiteral( "%1: %2" ).arg( path, file.errorString() ) );
-    return QString();
+      errors->append( QStringLiteral( "%1: staging path is occupied" ).arg( staging ) );
+    return false;
   }
-
-  if ( errors )
+  // #1178: MoveFileExW replace so a leftover .gctrash cannot block quarantine.
+  if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( path.toStdString(), staging.toStdString() ) )
   {
-    errors->append( QStringLiteral( "%1: staged delete failed and file could not be restored" ).arg( staging ) );
+    if ( errors )
+      errors->append( QStringLiteral( "%1: could not stage for removal" ).arg( path ) );
+    return false;
   }
-  return QString();
+  out.original = path;
+  out.staging = staging;
+  return true;
+}
+
+void restoreStagedFiles( const std::vector<StagedFile> &staged )
+{
+  for ( auto it = staged.rbegin(); it != staged.rend(); ++it )
+    sicnu::geo::atomic_fs::renameReplaceQuiet( it->staging.toStdString(),
+                                               it->original.toStdString() );
 }
 
 bool isPathUnderAnyRoot( const QString &canonicalPath, const QSet<QString> &canonicalRoots )
@@ -234,17 +241,48 @@ QStringList ArtifactGC::removeFilesWithSidecars( const QStringList &filePaths, Q
     if ( path.isEmpty() )
       continue;
 
+    // Quarantine the main artifact FIRST, then every sidecar, and only then
+    // delete the staged copies. Deleting sidecars before the main artifact
+    // maximized the worst window: the main file was still visible while its
+    // required companions were already gone. Staging is per-artifact rather
+    // than process-global, but within the artifact the set is fail-closed.
+    QStringList companions{ path };
     for ( const QString &suffix : kSidecarSuffixes )
+      companions.append( sidecarPathForMain( path, suffix ) );
+
+    std::vector<StagedFile> staged;
+    bool stageFailed = false;
+    for ( const QString &companion : companions )
     {
-      const QString sidecar = sidecarPathForMain( path, suffix );
-      const QString removedSidecar = tryRemoveFile( sidecar, errors );
-      if ( !removedSidecar.isEmpty() )
-        removed.append( removedSidecar );
+      if ( !QFile::exists( companion ) )
+        continue;
+      StagedFile stagedFile;
+      if ( !stageFileForRemoval( companion, stagedFile, errors ) )
+      {
+        stageFailed = true;
+        break;
+      }
+      staged.push_back( stagedFile );
+    }
+    if ( stageFailed )
+    {
+      restoreStagedFiles( staged );
+      continue;
     }
 
-    const QString removedMain = tryRemoveFile( path, errors );
-    if ( !removedMain.isEmpty() )
-      removed.append( removedMain );
+    for ( const StagedFile &stagedFile : staged )
+    {
+      if ( QFile::remove( stagedFile.staging ) )
+      {
+        removed.append( stagedFile.original );
+        continue;
+      }
+      if ( errors )
+        errors->append( QStringLiteral( "%1: staged delete failed; attempting restore" )
+                            .arg( stagedFile.staging ) );
+      sicnu::geo::atomic_fs::renameReplaceQuiet( stagedFile.staging.toStdString(),
+                                                 stagedFile.original.toStdString() );
+    }
   }
   return removed;
 }
