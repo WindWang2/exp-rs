@@ -119,7 +119,12 @@ void addWarning( PreflightOutcome &outcome, const std::string &code,
 {
   outcome.issues.append( makeIssueWithCode( code, "warning", message, repairable,
                                             Json::Value() ) );
-  outcome.checks.append( makeCheck( code, true, code, Json::Value() ) );
+  Json::Value check = makeCheck( code, true, code, Json::Value() );
+  // The issue and the machine-readable check describe the same non-blocking
+  // evidence. Rendering it as "info" merely because passed=true made partial
+  // evidence indistinguishable from a clean check for downstream consumers.
+  check["severity"] = "warning";
+  outcome.checks.append( check );
 }
 
 /// Harness 9.0 (M3): the third tier — pure improvements with no correctness
@@ -130,7 +135,9 @@ void addAdvice( PreflightOutcome &outcome, const std::string &code,
                 const std::string &message )
 {
   outcome.issues.append( makeIssueWithCode( code, "advice", message, false, Json::Value() ) );
-  outcome.checks.append( makeCheck( code, true, code, Json::Value() ) );
+  Json::Value check = makeCheck( code, true, code, Json::Value() );
+  check["severity"] = "advice";
+  outcome.checks.append( check );
 }
 
 void addInfo( PreflightOutcome &outcome, const std::string &name, bool passed,
