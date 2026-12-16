@@ -59,6 +59,18 @@ bool paramBindingCarriesValue( const Json::Value &binding )
   return false;
 }
 
+/// File extensions for deterministic output paths come only from a validated
+/// recipe declaration. Keep the vocabulary filename-safe and lowercase.
+std::string declaredOutputExtension( const Json::Value &output )
+{
+  std::string format = output.get( "file_format", "tif" ).asString();
+  if ( !format.empty() && format[0] == '.' )
+    format.erase( format.begin() );
+  std::transform( format.begin(), format.end(), format.begin(),
+                  []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
+  return format.empty() ? "tif" : format;
+}
+
 } // namespace
 
 RecipeCatalog &RecipeCatalog::instance()
@@ -337,6 +349,29 @@ std::vector<std::string> RecipeCatalog::validateRecipeMetadata( const Json::Valu
     }
   }
   // Harness 7.0: auto-derived wiring treats the FIRST mention of an
+  if ( recipe.isMember( "outputs" ) )
+  {
+    const Json::Value &outputs = recipe["outputs"];
+    if ( !outputs.isArray() )
+      problems.push_back( id + ": outputs must be an array" );
+    else
+    {
+      for ( const Json::Value &output : outputs )
+      {
+        if ( !output.isObject() || !output.isMember( "file_format" ) )
+          continue;
+        const Json::Value &format = output["file_format"];
+        const std::string value = format.isString() ? format.asString() : "";
+        const bool filenameSafe = !value.empty() && value.size() <= 16 &&
+                                  std::all_of( value.begin(), value.end(), []( unsigned char c ) {
+                                    return std::isalnum( c ) != 0;
+                                  } );
+        if ( !format.isString() || !filenameSafe )
+          problems.push_back( id + ": output file_format must be a 1-16 character alphanumeric string" );
+      }
+    }
+  }
+
   // "$outputs.<name>" intermediate as its producer. Enforce that convention
   // at load so a consumer written before its producer cannot be wired
   // backwards: the first mention of an intermediate must be via a param key
@@ -949,18 +984,22 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
   }
 
   // Deterministic output paths: explicit bindings win; otherwise
-  // <output_dir>/<recipe>_<name>.tif (relative paths stay workspace-relative
-  // under the MCP path policy).
+  // <output_dir>/<recipe>_<name>.<declared file_format> (default tif; relative
+  // paths stay workspace-relative under the MCP path policy).
   Json::Value outputPaths( Json::objectValue );
   for ( const auto &output : effective.get( "outputs", Json::Value( Json::arrayValue ) ) )
   {
     const std::string name = output.get( "name", "" ).asString();
     if ( outputBindings.isMember( name ) && outputBindings[name].isString() )
+    {
       outputPaths[name] = outputBindings[name].asString();
-    else if ( !outputDir.empty() )
-      outputPaths[name] = outputDir + "/" + recipeId + "_" + name + ".tif";
+      continue;
+    }
+    const std::string extension = declaredOutputExtension( output );
+    if ( !outputDir.empty() )
+      outputPaths[name] = outputDir + "/" + recipeId + "_" + name + "." + extension;
     else
-      outputPaths[name] = recipeId + "_" + name + ".tif";
+      outputPaths[name] = recipeId + "_" + name + "." + extension;
   }
   // Gated steps may reference intermediate outputs; give those derived paths.
   // params_when_skipped templates are scanned as well — a degraded step still
