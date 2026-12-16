@@ -445,7 +445,7 @@ TEST_CASE( "multiple lawful analysis variants become ranked candidates with alte
            >= costClassRank( primary.cost.aggregateCostClass ) );
 }
 
-TEST_CASE( "planner calibration with unknown asset units survives validation and replay", "[scientific_planner][core][issue-1909]" )
+TEST_CASE( "unknown asset units raise a typed question and survive validation and replay", "[scientific_planner][core][issue-1909]" )
 {
     ScientificGoal goal = changeGoal();
     goal.acceptanceCriteria.clear();
@@ -460,17 +460,16 @@ TEST_CASE( "planner calibration with unknown asset units survives validation and
     REQUIRE( result.primary() != nullptr );
     const ScientificPlan &plan = *result.primary();
     CHECK( validateScientificPlan( plan ).empty() );
-    bool foundCalibration = false;
-    for ( const auto &step : plan.steps )
+    bool foundUnknownDomainQuestion = false;
+    for ( const auto &question : plan.openQuestions )
     {
-        if ( step.family != "calibration" )
-            continue;
-        foundCalibration = true;
-        REQUIRE_FALSE( step.expectedTransitions.empty() );
-        CHECK( step.expectedTransitions.front().fromDomain.empty() );
-        CHECK( step.expectedTransitions.front().toDomain == "features" );
+        if ( question.kind == "insufficient_data" && question.blocking
+             && question.detail.find( "no numeric domain" ) != std::string::npos )
+            foundUnknownDomainQuestion = true;
     }
-    REQUIRE( foundCalibration );
+    CHECK( foundUnknownDomainQuestion );
+    for ( const auto &step : plan.steps )
+        CHECK( step.family != "calibration" );
     ScientificPlan replay;
     std::string error;
     REQUIRE( scientificPlanFromJson( scientificPlanToJson( plan ), replay, error ) );
