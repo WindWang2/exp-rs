@@ -20,23 +20,16 @@ constexpr int kQWindow = 8;
 constexpr double kEpsilon = 1e-7;
 
 // Wang & Bovik universal image quality index over non-overlapping 8×8
-// windows; incomplete edge windows fall back to a single global window for
-// tiny inputs. L (dynamic range) is derived from the reference band.
-double universalQIndex( const float *x, const float *y, int width, int height )
+// windows; incomplete edge windows fall back to a single global window only
+// for tiny inputs. @a dynamicRange is the WHOLE reference band's range, not
+// the current tile's: the C1/C2 stabilizers must not change with tiling.
+void accumulateUniversalQIndex( const float *x, const float *y, int width, int height,
+                                double dynamicRange, double *qSum, int64_t *qCount )
 {
-    double refMax = 0.0;
-    const size_t n = static_cast<size_t>( width ) * height;
-    for ( size_t i = 0; i < n; ++i )
-    {
-        if ( std::isfinite( y[i] ) )
-            refMax = std::max( refMax, std::abs( static_cast<double>( y[i] ) ) );
-    }
-    const double L = std::max( 1.0, refMax );
+    const double L = std::max( 1.0, dynamicRange );
     const double C1 = 0.01 * 0.01 * L * L;
     const double C2 = 0.03 * 0.03 * L * L;
 
-    double total = 0.0;
-    int64_t windows = 0;
     for ( int r0 = 0; r0 + kQWindow <= height || r0 == 0; r0 += kQWindow )
     {
         const int rh = std::min( kQWindow, height - r0 );
@@ -88,13 +81,12 @@ double universalQIndex( const float *x, const float *y, int width, int height )
             vyy /= ( cnt - 1 );
             vxy /= ( cnt - 1 );
             const double denom = ( mx * mx + my * my + C1 ) * ( vxx + vyy + C2 );
-            total += ( ( 2 * mx * my + C1 ) * ( 2 * vxy + C2 ) ) / denom;
-            ++windows;
+            *qSum += ( ( 2 * mx * my + C1 ) * ( 2 * vxy + C2 ) ) / denom;
+            ++*qCount;
         }
         if ( r0 + kQWindow > height && r0 != 0 )
             break;
     }
-    return windows > 0 ? total / windows : 0.0;
 }
 
 std::string number( double v )
@@ -155,9 +147,10 @@ std::string FusionQualityReport::toJson() const
 
 // ---- Streaming accumulator -------------------------------------------------
 
-void FusionQualityAccumulator::beginBand()
+void FusionQualityAccumulator::beginBand( double referenceDynamicRange )
 {
     band_ = BandAccum{};
+    band_.referenceDynamicRange = referenceDynamicRange;
 }
 
 void FusionQualityAccumulator::addWindow( const float *x, const float *y, int w, int h )
@@ -185,11 +178,12 @@ void FusionQualityAccumulator::addWindow( const float *x, const float *y, int w,
     }
     if ( validPairs == 0 )
         return;
-    // Q over non-overlapping 8×8 blocks of this window. The window-local
-    // dynamic range drives the C1/C2 stabilizers (identical to the in-memory
-    // path when the whole image is fed as one window).
-    band_.qSum += universalQIndex( x, y, w, h );
-    ++band_.qWindows;
+    // Q over non-overlapping 8×8 blocks of this window. The caller supplies
+    // the whole-band dynamic range up front; each valid 8×8 block contributes
+    // one equally weighted sample, so the result is invariant to 8-aligned
+    // tiling and sparse windows cannot masquerade as a Q=0 block.
+    accumulateUniversalQIndex( x, y, w, h, band_.referenceDynamicRange,
+                               &band_.qSum, &band_.qWindows );
 }
 
 void FusionQualityAccumulator::endBand()
@@ -218,7 +212,6 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
         return report;
     }
 
-    const size_t n = static_cast<size_t>( width ) * height;
     double mseSum = 0.0, qSum = 0.0, refMeanSum = 0.0;
     int qBands = 0;
     double ergasTermSum = 0.0;
@@ -387,7 +380,15 @@ FusionQualityReport evaluateFusionQuality( const std::vector<const float *> &deg
     FusionQualityAccumulator acc;
     for ( size_t b = 0; b < degradedFusedBands.size(); ++b )
     {
-        acc.beginBand();
+        double referenceMax = 0.0;
+        const size_t pixelCount = static_cast<size_t>( width ) * height;
+        for ( size_t i = 0; i < pixelCount; ++i )
+        {
+            const double yv = originalMsBands[b][i];
+            if ( std::isfinite( yv ) )
+                referenceMax = std::max( referenceMax, std::abs( yv ) );
+        }
+        acc.beginBand( std::max( 1.0, referenceMax ) );
         acc.addWindow( degradedFusedBands[b], originalMsBands[b], width, height );
         acc.endBand();
     }

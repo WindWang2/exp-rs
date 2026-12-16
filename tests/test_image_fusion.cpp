@@ -1370,6 +1370,71 @@ TEST_CASE( "Streaming brovey qualityReport excludes the void pixel from fidelity
     CHECK( report.meanRatio[1] == Approx( ( 2.0 / 6.0 * 10.0 ) / 2.0 ).margin( 2e-3 ) );
 }
 
+TEST_CASE( "Streaming fusion qualityReport Q is invariant to report tiling",
+           "[fusion][gdal][quality-report]" )
+{
+    ensureGdalInit();
+
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    const QString panPath = dir.filePath( QStringLiteral( "tileq_pan.tif" ) );
+    const QString msPath = dir.filePath( QStringLiteral( "tileq_ms.tif" ) );
+    constexpr int w = 32;
+    constexpr int h = 32;
+    std::array<double, 6> gt = { 0.0, 1.0, 0.0, 0.0, 0.0, -1.0 };
+    GDALDatasetH panDs = createOutputTiff( panPath, w, h, 1, GDT_Float32, gt, QString() );
+    GDALDatasetH msDs = createOutputTiff( msPath, w, h, 1, GDT_Float32, gt, QString() );
+    REQUIRE( panDs != nullptr );
+    REQUIRE( msDs != nullptr );
+
+    std::vector<float> pan( static_cast<size_t>( w ) * h );
+    std::vector<float> ms( static_cast<size_t>( w ) * h );
+    for ( int y = 0; y < h; ++y )
+    {
+        for ( int x = 0; x < w; ++x )
+        {
+            const size_t i = static_cast<size_t>( y ) * w + x;
+            pan[i] = 8.0f + 0.11f * static_cast<float>( ( x * 3 + y * 5 ) % 17 );
+            ms[i] = 2.0f + 0.03f * static_cast<float>( ( x * 7 + y * 11 ) % 13 );
+        }
+    }
+    // A single high-value reference pixel sets the whole-band Q dynamic
+    // range. Small tiles containing only low values must still use it.
+    ms.back() = 100.0f;
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( panDs, 1 ), GF_Write, 0, 0, w, h,
+                           pan.data(), w, h, GDT_Float32, 0, 0 ) == CE_None );
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( msDs, 1 ), GF_Write, 0, 0, w, h,
+                           ms.data(), w, h, GDT_Float32, 0, 0 ) == CE_None );
+    GDALClose( panDs );
+    GDALClose( msDs );
+
+    double qWholeTile = 0.0;
+    double qSmallTiles = 0.0;
+    for ( int tileSize : { 512, 16 } )
+    {
+        const QString outputPath = dir.filePath( QStringLiteral( "tileq_fused_%1.tif" ).arg( tileSize ) );
+        const QString reportPath = dir.filePath( QStringLiteral( "tileq_report_%1.json" ).arg( tileSize ) );
+        ImageFusion::NativeFusionParams params;
+        params.method = QStringLiteral( "linear" );
+        params.panWeight = 0.5f;
+        params.tileWidth = tileSize;
+        params.tileHeight = tileSize;
+        params.qualityReportPath = reportPath;
+        rs::fusion::FusionQualityReport report;
+        QString error;
+        REQUIRE( ImageFusion::processNativeFusion( panPath, msPath, outputPath, params,
+                                                   &error, &report ) );
+        REQUIRE( error.isEmpty() );
+        if ( tileSize == 512 )
+            qWholeTile = report.qIndex;
+        else
+            qSmallTiles = report.qIndex;
+    }
+
+    CHECK( qSmallTiles == Approx( qWholeTile ).margin( 1e-9 ) );
+}
+
 // ===========================================================================
 // R15-A (A14): asymmetric georeferencing is not co-registered.
 //

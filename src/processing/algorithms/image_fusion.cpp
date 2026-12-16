@@ -2041,12 +2041,59 @@ bool ImageFusion::processNativeFusion( const QString &panPath, const QString &ms
     }
 
     rs::fusion::FusionQualityAccumulator acc;
-    const int tileW = std::max( 16, params.tileWidth <= 0 ? 512 : params.tileWidth );
-    const int tileH = std::max( 16, params.tileHeight <= 0 ? 512 : params.tileHeight );
+    // Q is defined on the global 8×8 grid. Round caller tile sizes up to a
+    // multiple of 8 so tile boundaries never realign those windows; the
+    // minimum remains the historical 16 pixels.
+    const auto alignedQTileSize = []( int requested ) {
+        const int v = std::max( 16, requested );
+        return ( ( v + 7 ) / 8 ) * 8;
+    };
+    const int tileW = alignedQTileSize( params.tileWidth <= 0 ? 512 : params.tileWidth );
+    const int tileH = alignedQTileSize( params.tileHeight <= 0 ? 512 : params.tileHeight );
     std::vector<float> fusedBuf, refBuf;
+
+    const auto readReferenceWindow = [&]( int outBand, int x, int y, int tw, int th,
+                                          float *buf ) -> bool {
+        int mx0 = 0, my0 = 0, mw = 0, mh = 0;
+        panWindowToMsPixels( outGt, msGt, x, y, tw, th, mx0, my0, mw, mh );
+        return msDs.readBandWindowScaled( ihs ? rgbBands[outBand - 1] : outBand,
+                                          mx0, my0, mw, mh, buf, tw, th,
+                                          std::numeric_limits<float>::quiet_NaN() );
+    };
+
+    // Q's C1/C2 stabilizers use the dynamic range of the WHOLE reference
+    // band. A one-pass tile accumulator cannot know that range before the
+    // first tile, so the report pre-scans the resampled reference once. This
+    // keeps memory O(tile) without letting the metric depend on tile size.
+    std::vector<double> referenceDynamicRanges( static_cast<size_t>( bands ), 1.0 );
     for ( int b = 1; b <= bands; ++b )
     {
-        acc.beginBand();
+        double referenceMax = 0.0;
+        for ( int y = 0; y < h; y += tileH )
+        {
+            const int th = std::min( tileH, h - y );
+            for ( int x = 0; x < w; x += tileW )
+            {
+                const int tw = std::min( tileW, w - x );
+                refBuf.assign( static_cast<size_t>( tw ) * th, 0.0f );
+                if ( !readReferenceWindow( b, x, y, tw, th, refBuf.data() ) )
+                {
+                    if ( errorMessage )
+                        *errorMessage = QStringLiteral( "quality report: MS reference read failed" );
+                    return false;
+                }
+                for ( float v : refBuf )
+                    if ( std::isfinite( v ) )
+                        referenceMax = std::max( referenceMax,
+                                                 std::abs( static_cast<double>( v ) ) );
+            }
+        }
+        referenceDynamicRanges[static_cast<size_t>( b - 1 )] = std::max( 1.0, referenceMax );
+    }
+
+    for ( int b = 1; b <= bands; ++b )
+    {
+        acc.beginBand( referenceDynamicRanges[static_cast<size_t>( b - 1 )] );
         for ( int y = 0; y < h; y += tileH )
         {
             const int th = std::min( tileH, h - y );
@@ -2060,11 +2107,8 @@ bool ImageFusion::processNativeFusion( const QString &panPath, const QString &ms
                         *errorMessage = QStringLiteral( "quality report: fused read failed" );
                     return false;
                 }
-                int mx0 = 0, my0 = 0, mw = 0, mh = 0;
-                panWindowToMsPixels( outGt, msGt, x, y, tw, th, mx0, my0, mw, mh );
                 refBuf.assign( static_cast<size_t>( tw ) * th, 0.0f );
-                if ( !msDs.readBandWindowScaled( ihs ? rgbBands[b - 1] : b, mx0, my0, mw, mh, refBuf.data(), tw, th,
-                                                 std::numeric_limits<float>::quiet_NaN() ) )
+                if ( !readReferenceWindow( b, x, y, tw, th, refBuf.data() ) )
                 {
                     if ( errorMessage )
                         *errorMessage = QStringLiteral( "quality report: MS reference read failed" );
