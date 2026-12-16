@@ -88,6 +88,10 @@ struct SlotFacts
   /// such scenes from temporalDates must count them here — silently narrowing
   /// the series to the parseable scenes would fake confidence.
   int temporalInvalidTimeCount = 0;
+  /// Resolved scenes in declared collections that were not merged into
+  /// temporalDates because one asset declared multiple collections. These are
+  /// known but unprojected scenes, distinct from untimeable scenes above.
+  int temporalUnmergedSceneCount = 0;
   /// Temporal collection identities the authority attached to this asset
   /// (passport temporalRefs, sorted by collection id). Facts, not policies:
   /// a temporal provider resolves them into counts/dates or typed unknowns.
