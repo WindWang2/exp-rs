@@ -37,7 +37,7 @@
         "when" : "method \u975e\u6cd5\uff0c\u6216 EWMA lambda \u4e0d\u5728 (0,1]"
       },
       {
-        "code" : "NOT_SUPPORTED",
+        "code" : "INVALID_PARAMETER",
         "remedy" : "\u51cf\u5c11\u671f\u6b21\u6216 tile_size\uff0c\u6216\u5728\u786e\u77e5\u5185\u5b58\u9884\u7b97\u65f6\u63d0\u9ad8 max_pairwork",
         "when" : "seasonal_mk \u7684 scenes\u00b2\u00d7tilePixels \u8d85\u8fc7 max_pairwork"
       },
@@ -170,20 +170,20 @@
       "Common grid, acquisition times, consistent radiometric state (temporal preflight)."
     ],
     "schema_version" : 2,
-    "summary" : "\u65f6\u5e8f\u76d1\u6d4b\u4efb\u52a1\u7b97\u5b50\uff1a\u4ee5\u6ed1\u52a8\u7a97\u53e3\u5bf9\u6700\u65b0\u89c2\u6d4b\u505a\u72b6\u6001\u8bc4\u4f30\uff08\u7ee7\u7eed/\u8b66\u6212/\u544a\u8b66\uff09\uff0c\u9762\u5411\u4e1a\u52a1\u5316\u6301\u7eed\u76d1\u6d4b\u573a\u666f\u3002",
+    "summary" : "\u65f6\u5e8f\u76d1\u6d4b\u7b97\u5b50\uff1a\u5bf9\u591a\u65f6\u76f8\u9010\u50cf\u5143\u5e8f\u5217\u8ba1\u7b97 CUSUM\u3001EWMA \u6216\u5b63\u8282\u6027 Mann-Kendall \u7edf\u8ba1\uff0c\u8f93\u51fa statistic/extreme/aux \u4e09\u6ce2\u6bb5\u76d1\u6d4b\u6805\u683c\uff0c\u7528\u4e8e\u53d1\u73b0\u6301\u7eed\u6216\u6e10\u8fdb\u53d8\u5316\u3002",
     "teaching_use" : 
     {
       "concepts" : 
       [
-        "\u6ed1\u52a8\u7a97\u53e3",
-        "\u72b6\u6001\u76d1\u6d4b",
-        "\u9608\u503c\u544a\u8b66"
+        "CUSUM",
+        "EWMA",
+        "\u5b63\u8282\u6027 Mann-Kendall"
       ],
       "courses" : 
       [
         "\u9065\u611f\u5e94\u7528\u5206\u6790"
       ],
-      "exercise" : "\u914d\u7f6e NDVI \u5b63\u5ea6\u6ed1\u52a8\u76d1\u6d4b\u5e76\u5728\u6389\u4ea7 20% \u65f6\u8f93\u51fa\u8b66\u6212\u72b6\u6001\u3002"
+      "exercise" : "\u5bf9 8 \u671f NDVI \u5e8f\u5217\u5206\u522b\u8fd0\u884c cusum \u4e0e ewma\uff0c\u6bd4\u8f83 statistic/extreme \u6ce2\u6bb5\u5bf9\u540c\u4e00\u6e10\u8fdb\u4e0b\u964d\u8fc7\u7a0b\u7684\u54cd\u5e94\u3002"
     }
   },
   "description" : "Per-pixel temporal monitoring: CUSUM and EWMA of standardized anomalies, or seasonal Mann-Kendall trend (calendar-month seasons).",
