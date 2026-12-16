@@ -99,6 +99,17 @@ bool hasDeduction( const OutputVerifier::LabGradeResult &result, const std::stri
     return false;
 }
 
+const OutputVerifier::LabEvidence *evidenceFor( const OutputVerifier::LabGradeResult &result,
+                                                const std::string &assertionId )
+{
+    for ( const auto &evidence : result.evidence )
+    {
+        if ( evidence.assertionId.toStdString() == assertionId )
+            return &evidence;
+    }
+    return nullptr;
+}
+
 /// Writes a rules JSON document to <dir>/<labId>.rules.json and returns the path.
 std::string writeRules( const QDir &dir, const std::string &labId, const Json::Value &rules )
 {
@@ -288,6 +299,46 @@ TEST_CASE( "lab_grading.sar reference and wrong answers score their closed-form 
     CHECK( shifted.score == 55.0 );
     CHECK( hasDeduction( shifted, "detect.hit" ) );
     CHECK_FALSE( hasDeduction( shifted, "detect.false_alarm" ) );
+}
+
+TEST_CASE( "lab_grading.cartography reference is a complete compliant submission", "[lab_grading][corpus][carto]" )
+{
+    const auto result = grade( "cartographic_mapping", fixturePath( "carto_mapspec_reference.mapspec.json" ) );
+    REQUIRE( result.graded );
+    INFO( "score=" << result.score << " verdict=" << result.verdict.toStdString() );
+    CHECK( result.verdict == "pass" );
+    CHECK( result.score == 100.0 );
+    CHECK( result.deductions.empty() );
+
+    const auto *layout = evidenceFor( result, "layout.mapspec" );
+    REQUIRE( layout );
+    CHECK( layout->observed["mapspec_problems"].asDouble() == 0.0 );
+    CHECK( layout->observed["preflight_problems"].asDouble() == 0.0 );
+    CHECK( layout->observed["preflight_codes"].empty() );
+}
+
+TEST_CASE( "lab_grading.cartography missing legend is the intended wrong answer", "[lab_grading][corpus][carto]" )
+{
+    const auto result = grade( "cartographic_mapping", fixturePath( "carto_mapspec_wrong_nolegend.mapspec.json" ) );
+    REQUIRE( result.graded );
+    INFO( "score=" << result.score << " verdict=" << result.verdict.toStdString() );
+    CHECK( result.verdict == "fail" );
+    CHECK( result.score == 50.0 );
+    CHECK( hasDeduction( result, "layout.mapspec" ) );
+
+    const auto *layout = evidenceFor( result, "layout.mapspec" );
+    REQUIRE( layout );
+    const Json::Value &codes = layout->observed["preflight_codes"];
+    REQUIRE( codes.isArray() );
+    bool sawMissingLegend = false;
+    bool sawStructuralInvalid = false;
+    for ( const auto &code : codes )
+    {
+        sawMissingLegend = sawMissingLegend || code.asString() == "MAP_MISSING_LEGEND";
+        sawStructuralInvalid = sawStructuralInvalid || code.asString() == "MAPSPEC_INVALID";
+    }
+    CHECK( sawMissingLegend );
+    CHECK_FALSE( sawStructuralInvalid );
 }
 
 TEST_CASE( "lab_grading.grading is deterministic: identical digest and body", "[lab_grading][determinism]" )
