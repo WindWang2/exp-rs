@@ -2936,7 +2936,7 @@
 			]
 		},
 		{
-			"description" : "Post-classification change map with transition legend, change matrix and uncertainty note.",
+			"description" : "Post-classification change map with transition legend, change matrix and source note.",
 			"facets" : 
 			{
 				"medium" : "a4",
@@ -3011,7 +3011,7 @@
 			]
 		},
 		{
-			"description" : "Categorical classification result map with legend, class-area chart, scale bar, north arrow and source note.",
+			"description" : "Categorical classification result map with legend, scale bar, north arrow and source note.",
 			"extends" : "classification-a4l",
 			"facets" : 
 			{
@@ -3050,7 +3050,7 @@
 			]
 		},
 		{
-			"description" : "Categorical classification result map with legend, class-area chart, scale bar, north arrow and source note.",
+			"description" : "Categorical classification result map with legend, scale bar, north arrow and source note.",
 			"facets" : 
 			{
 				"medium" : "a4",
@@ -3088,7 +3088,7 @@
 			]
 		},
 		{
-			"description" : "Categorical classification result map with legend, class-area chart, scale bar, north arrow and source note.",
+			"description" : "Categorical classification result map with legend, scale bar, north arrow and source note.",
 			"extends" : "classification-a4l",
 			"facets" : 
 			{
@@ -4012,7 +4012,7 @@
 			]
 		},
 		{
-			"description" : "A4 portrait report page with section label, map, charts, metadata and disclaimer.",
+			"description" : "A4 landscape report page with section label, map, charts, metadata and disclaimer.",
 			"extends" : "report-page-a4p",
 			"facets" : 
 			{
@@ -4089,7 +4089,7 @@
 			]
 		},
 		{
-			"description" : "A3 landscape scientific paper page: large map panel with figure caption, provenance and uncertainty note for journal submissions.",
+			"description" : "A3 landscape scientific paper page: large map panel with figure caption for journal submissions.",
 			"facets" : 
 			{
 				"medium" : "a3",
@@ -4849,7 +4849,7 @@
 			]
 		},
 		{
-			"description" : "Water / flood extent map with probability colorbar and uncertainty note.",
+			"description" : "Water / flood extent map with probability colorbar and source note.",
 			"extends" : "water-flood-a4l",
 			"facets" : 
 			{
@@ -4890,7 +4890,7 @@
 			]
 		},
 		{
-			"description" : "Water / flood extent map with probability colorbar and uncertainty note.",
+			"description" : "Water / flood extent map with probability colorbar and source note.",
 			"facets" : 
 			{
 				"medium" : "a4",
