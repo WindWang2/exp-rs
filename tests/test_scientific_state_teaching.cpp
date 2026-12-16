@@ -102,6 +102,21 @@ TEST_CASE( "teaching summary splits claims into the five evidence buckets",
     REQUIRE( modalityMissing );
 }
 
+TEST_CASE( "a truncated band claim path is unresolved, never a throw",
+           "[scientific_state][slice_f]" )
+{
+    RemoteSensingAssetState state;
+    ClaimRecord malformed;
+    malformed.path = "bands[1]";
+    malformed.kind = ClaimKind::Known;
+    state.claims.push_back( malformed );
+
+    TeachingSummary summary;
+    REQUIRE_NOTHROW( summary = renderTeachingSummary( state ) );
+    REQUIRE( summary.known.size() == 1 );
+    CHECK( summary.known[0].find( "(not resolved)" ) != std::string::npos );
+}
+
 TEST_CASE( "teaching and agent modes carry identical evidence sets",
            "[scientific_state][slice_f]" )
 {

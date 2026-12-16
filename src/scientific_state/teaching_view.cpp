@@ -85,6 +85,11 @@ std::string valueForClaim( const ClaimRecord &claim,
             }
             if ( bandNumber < 1 )
                 return std::string();
+            // A truncated claim like "bands[1]" names no field at all. The
+            // renderer's never-throws contract means malformed evidence is
+            // unresolved, not an exception escaping into the UI/CLI.
+            if ( close + 2 >= claim.path.size() )
+                return std::string();
             const std::string field = claim.path.substr( close + 2 );
             std::string jsonField = field;
             if ( field == "no_data" )
