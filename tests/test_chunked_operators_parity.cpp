@@ -599,40 +599,29 @@ TEST_CASE( "Chunked Operator Parity: Pipeline vs Resumable Execution Modes",
         params["nir"] = 4;
         params["red"] = 3;
 
-        // Run resumable
+        // Run resumable and pipeline with explicit but distinct state bases.
+        // Result JSON intentionally uses one stable key set for both modes,
+        // so the mode probe must inspect the durable bookkeeping itself:
+        // only the resumable run may leave a .published marker at its state
+        // base. Comparing JSON member names here was a vacuous oracle.
+        const QString resumableState = tmp.path() + "/ndvi-resumable-state";
+        const QString pipelineState = tmp.path() + "/ndvi-pipeline-state";
         params["output"] = resOut.toStdString();
         params["executionMode"] = "resumable";
+        params["resumeStateBase"] = resumableState.toStdString();
         RSOperatorContext ctxRes;
         const Json::Value resumableResult = op->run( params, ctxRes );
 
-        // Run pipeline
         params["output"] = pipOut.toStdString();
         params["executionMode"] = "pipeline";
+        params["resumeStateBase"] = pipelineState.toStdString();
         RSOperatorContext ctxPip;
         const Json::Value pipelineResult = op->run( params, ctxPip );
 
-        // The mode parameter must actually engage distinct machinery: a
-        // resumable execution carries resume bookkeeping (tile accounting /
-        // publication state) that a pipeline execution does not. If both
-        // modes were silently ignored the two result documents would be
-        // member-for-member identical and this probe goes red even though
-        // the rasters compare equal.
-        std::set<std::string> resKeys, pipKeys;
-        for ( const std::string &k : resumableResult.getMemberNames() )
-            resKeys.insert( k );
-        for ( const std::string &k : pipelineResult.getMemberNames() )
-            pipKeys.insert( k );
-        std::vector<std::string> resumableOnly;
-        for ( const std::string &k : resKeys )
-            if ( !pipKeys.count( k ) )
-                resumableOnly.push_back( k );
-        INFO( "resumable-only keys: " << [&] {
-            std::string j;
-            for ( const auto &k : resumableOnly )
-                j += k + "; ";
-            return j;
-        }() );
-        CHECK( !resumableOnly.empty() );
+        CHECK( QFile::exists( resumableState + ".published" ) );
+        CHECK_FALSE( QFile::exists( pipelineState + ".published" ) );
+        CHECK_FALSE( resumableResult["already_published"].asBool() );
+        CHECK_FALSE( pipelineResult["already_published"].asBool() );
 
         const auto report = sicnu::testing::compareRastersBitExact(
             resOut.toStdString(), pipOut.toStdString() );
