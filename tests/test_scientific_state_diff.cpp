@@ -419,3 +419,19 @@ TEST_CASE("empty objects and empty strings retain explicit diff presence (#1950)
     CHECK(roundTrip.diffs[0].beforePresent);
     CHECK(roundTrip.diffs[0].afterPresent);
 }
+
+TEST_CASE( "FieldDiff equality includes presence bits", "[scientific_state][slice_b]" )
+{
+    FieldDiff present;
+    present.path = "radiometric.unit";
+    present.kind = "changed";
+    present.before = "reflectance";
+    present.after = "";
+    present.beforePresent = true;
+    present.afterPresent = false;
+
+    FieldDiff absent = present;
+    absent.beforePresent = false;
+
+    CHECK( present != absent );
+}
