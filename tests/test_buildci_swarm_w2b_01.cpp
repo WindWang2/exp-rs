@@ -226,3 +226,25 @@ TEST_CASE( "lab11 preflights samples and the fused solution delivers its recipe 
   REQUIRE( artifacts.size() == 1 );
   CHECK( artifacts.at( 0 ).toObject().value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "fused" ) );
 }
+
+TEST_CASE( "temporal summary recipe outputs are raster artifacts", "[buildci][w2b_01][recipes]" )
+{
+  for ( const QString &fileName : {
+         QStringLiteral( "temporal_water_seasonal.json" ),
+         QStringLiteral( "phenology.json" ),
+         QStringLiteral( "temporal_ndvi_phenology.json" ) } )
+  {
+    const QJsonObject recipe = loadJson( QStringLiteral( "data/agent/recipes/%1" ).arg( fileName ) );
+    bool sawRasterSummary = false;
+    for ( const QJsonValue &value : recipe.value( QStringLiteral( "outputs" ) ).toArray() )
+    {
+      const QJsonObject row = value.toObject();
+      if ( row.value( QStringLiteral( "name" ) ).toString() != QStringLiteral( "summary" ) )
+        continue;
+      INFO( fileName.toStdString() );
+      CHECK( row.value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "raster" ) );
+      sawRasterSummary = true;
+    }
+    CHECK( sawRasterSummary );
+  }
+}

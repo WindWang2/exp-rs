@@ -63,7 +63,7 @@
       "name": "summary",
       "from_step": "summary",
       "port": "output",
-      "kind": "report"
+      "kind": "raster"
     }
   ],
   "verification": {
