@@ -41,7 +41,7 @@
     {
       "case_id": "long-plan/recipe-instantiation-step-count-and-budget",
       "category": "long_plan",
-      "description": "Instantiating the shipped three-step BSI recipe stays within a bounded response and keeps every step",
+      "description": "Instantiating the shipped four-step BSI recipe with its optional QA slot stays within a bounded response and keeps every step",
       "fixture": {
         "kind": "raster", "width": 8, "height": 8,
         "bands": ["nir", "red", "green", "blue", "swir"], "nodata": -9999.0,
@@ -50,13 +50,14 @@
       "steps": [
         {"tool": "harness:instantiate_recipe",
          "input": {"recipe_id": "harness.optical_bsi",
-                   "bindings": {"slots": {"primary": "$fixture"}, "params": {"threshold": 0.35}},
+                   "bindings": {"slots": {"primary": "$fixture", "qa": "$fixture"}, "params": {"threshold": 0.35}},
                    "output_dir": "$tmp"},
          "expect": {"success": true, "response_bytes_le": 8000, "asserts": [
            {"path": "plan.steps", "exists": true},
            {"path": "plan.steps[0].id", "equals": "mask"},
-           {"path": "plan.steps[1].id", "equals": "index"},
-           {"path": "plan.steps[2].id", "equals": "classify"},
+           {"path": "plan.steps[1].id", "equals": "apply"},
+           {"path": "plan.steps[2].id", "equals": "index"},
+           {"path": "plan.steps[3].id", "equals": "classify"},
            {"path": "estimates", "exists": true}]}}
       ]
     }
