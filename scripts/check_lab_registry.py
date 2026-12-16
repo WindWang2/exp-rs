@@ -62,6 +62,12 @@ V2_ONLY_KEYS = {
     "grading_rules", "principles", "prerequisite_knowledge",
 }
 V3_ONLY_KEYS = {"runtime"}
+ALLOWED_STEP_KEYS = {
+    "title", "title_zh", "description_zh", "operator_id", "params", "action",
+    "teaching_note", "completion_hint",
+}
+STEP_OPERATOR_RE = re.compile(r"^(rs|opencv):[a-z0-9_]+$")
+STEP_ACTION_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 
 class Violations:
@@ -137,6 +143,48 @@ def check_loader_contract(v):
             v.add(where, "id '%s' does not equal its file stem '%s'" % (lab_id, stem))
         if not doc.get("title"):
             v.add(where, "title must be a non-empty string")
+
+        # Mirror lab_spec_loader.cpp's step shape gate. The strict-data merge
+        # projection preserves existing keys, so without this check a raw D3
+        # step copied into a canonical wrapper would satisfy synchronization
+        # while still being rejected by the real loader.
+        if version == 1 and "steps" not in doc:
+            v.add(where, "steps must be a non-empty array")
+        if "steps" in doc:
+            steps = doc["steps"]
+            if not isinstance(steps, list) or not steps:
+                v.add(where, "steps must be a non-empty array")
+                steps = []
+            for index, step in enumerate(steps, 1):
+                prefix = "step %d" % index
+                if not isinstance(step, dict):
+                    v.add(where, prefix + " must be an object")
+                    continue
+                for key in sorted(set(step) - ALLOWED_STEP_KEYS):
+                    v.add(where, "%s: unknown step key '%s'" % (prefix, key))
+                for key in ("title", "title_zh", "description_zh"):
+                    if not isinstance(step.get(key), str) or not step.get(key):
+                        v.add(where, "%s: %s must be a non-empty string" % (prefix, key))
+                has_operator = "operator_id" in step
+                has_action = "action" in step
+                if has_operator and has_action:
+                    v.add(where, prefix + ": operator_id and action are mutually exclusive")
+                if "params" in step and not has_operator:
+                    v.add(where, prefix + ": params requires operator_id")
+                if "params" in step and not isinstance(step["params"], dict):
+                    v.add(where, prefix + ": params must be an object")
+                if has_operator:
+                    operator_id = step.get("operator_id")
+                    if not isinstance(operator_id, str):
+                        v.add(where, prefix + ": operator_id must be a string")
+                    elif not STEP_OPERATOR_RE.match(operator_id):
+                        v.add(where, prefix + ": operator_id '%s' does not match ^(rs|opencv):[a-z0-9_]+$" % operator_id)
+                if has_action:
+                    action = step.get("action")
+                    if not isinstance(action, str):
+                        v.add(where, prefix + ": action must be a string")
+                    elif not STEP_ACTION_RE.match(action):
+                        v.add(where, prefix + ": action is not a valid slot name")
 
         if "runtime" in doc and not isinstance(doc["runtime"], dict):
             v.add(where, "runtime must be an object (deep typed validation "
