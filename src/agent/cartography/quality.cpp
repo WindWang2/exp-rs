@@ -2296,8 +2296,6 @@ Json::Value preflightRuleCatalog()
       "Chart declares dual_axis but the renderers draw a single value axis." },
     { "MAP_CONTRAST_LOW", "warning", false,
       "Referenced style fails a deterministic contrast floor (label text or adjacent classes)." },
-    { "MAPSPEC_ISSUES_TRUNCATED", "warning", false,
-      "Issue list capped at 500 entries; fix reported findings and re-run." },
     { "LAYOUT_*", "warning", false, "Findings merged from the compiled layout preflight." },
   };
   Json::Value catalog( Json::arrayValue );
