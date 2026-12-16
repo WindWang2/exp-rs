@@ -453,6 +453,11 @@
             "description" : "Exact memory-policy facet: 'streaming', 'multipass_streaming', 'full_raster', ... Optional.",
             "type" : "string"
           },
+          "modalities" :
+          {
+            "description" : "Comma-separated modality facets; ANY-of alternative to modality. Optional.",
+            "type" : "string"
+          },
           "modality" : 
           {
             "description" : "Modality facet (matched against the tool's rs-contract dataKind/group), e.g. 'optical'. Optional.",
