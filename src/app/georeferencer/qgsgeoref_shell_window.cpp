@@ -1796,17 +1796,6 @@ void QgsGeorefShellWindow::commitGcpPair( const QgsPointXY &sourceMap, const Qgs
 
   clearPendingGcpPick();
 
-  // Guard against the (0,0)/(0,0) bug that left SRC column all zeros.
-  if ( qgsDoubleNear( src.x(), 0.0 ) && qgsDoubleNear( src.y(), 0.0 )
-       && !( qgsDoubleNear( dst.x(), 0.0 ) && qgsDoubleNear( dst.y(), 0.0 ) ) )
-  {
-    if ( statusBar() )
-      statusBar()->showMessage(
-        tr( "Source point is invalid (0,0). Pick it again on the source canvas, then click the target position." ), 6000 );
-    rearmAddPointTools();
-    return;
-  }
-
   // I2I map-map sanity: same-name features in one projected CRS should be close.
   // Huge separation usually means Sync zoom or mismatched CRS on the two canvases.
   QString warn;
