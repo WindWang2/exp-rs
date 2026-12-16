@@ -415,7 +415,11 @@ Json::Value repairPlanToJson( const RepairPlan &plan )
     return doc;
 }
 
-bool readRepairPlan( const Json::Value &doc, RepairPlan &plan, RepairError &error )
+namespace
+{
+
+bool readRepairPlanImpl( const Json::Value &doc, RepairPlan &plan, RepairError &error,
+                         bool enforceContentAddress )
 {
     if ( !doc.isObject() )
     {
@@ -439,6 +443,21 @@ bool readRepairPlan( const Json::Value &doc, RepairPlan &plan, RepairError &erro
     {
         error = RepairError{ "unsupported_version",
                              "unsupported repair_plan schema version: " + version };
+        return false;
+    }
+    for ( const char *key : { "plan_id", "intent", "subject", "status" } )
+    {
+        if ( doc.isMember( key ) && !doc[key].isString() )
+        {
+            error = RepairError{ "invalid_document",
+                                 std::string( "repair plan field '" ) + key + "' must be a string" };
+            return false;
+        }
+    }
+    if ( doc.isMember( "resolves_all_blockers" ) && !doc["resolves_all_blockers"].isBool() )
+    {
+        error = RepairError{ "invalid_document",
+                             "repair plan field 'resolves_all_blockers' must be a bool" };
         return false;
     }
     plan = RepairPlan{};
@@ -482,14 +501,30 @@ bool readRepairPlan( const Json::Value &doc, RepairPlan &plan, RepairError &erro
     plan.provenance = objectMemberOrEmpty( doc, "provenance" );
     if ( doc.isMember( "no_safe_repair" ) && doc["no_safe_repair"].isObject() )
         plan.noSafeRepair = doc["no_safe_repair"];
-    const std::string expectedId = "srp-" + repairPlanFingerprint( plan );
-    if ( plan.planId != expectedId )
+    if ( enforceContentAddress )
     {
-        error = RepairError{ "invalid_document",
-                             "plan_id is not the content address of the repair plan" };
-        return false;
+        const std::string expectedId = "srp-" + repairPlanFingerprint( plan );
+        if ( plan.planId != expectedId )
+        {
+            error = RepairError{ "invalid_document",
+                                 "plan_id is not the content address of the repair plan" };
+            return false;
+        }
     }
     return true;
+}
+
+} // namespace
+
+bool readRepairPlan( const Json::Value &doc, RepairPlan &plan, RepairError &error )
+{
+    return readRepairPlanImpl( doc, plan, error, true );
+}
+
+bool readRepairPlanForVerification( const Json::Value &doc, RepairPlan &plan,
+                                    RepairError &error )
+{
+    return readRepairPlanImpl( doc, plan, error, false );
 }
 
 } // namespace sicnu::repair

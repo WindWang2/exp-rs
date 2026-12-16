@@ -125,8 +125,8 @@ RepairPlanningState::Verify RepairPlanningState::verifyPlan( const Json::Value &
 {
     RepairPlan parsed;
     RepairError error;
-    if ( !readRepairPlan( planDoc, parsed, error ) )
-        return Verify::Tampered;
+    if ( !readRepairPlanForVerification( planDoc, parsed, error ) )
+        return Verify::Invalid;
     const RepairPlanningRecord *matched = nullptr;
     for ( const RepairPlanningRecord &record : mRecords )
     {
@@ -232,18 +232,6 @@ bool RepairPlanningState::fromJson( const Json::Value &doc, RepairPlanningState 
         record.planFingerprint = entry["plan_fingerprint"].asString();
         record.status = entry["status"].asString();
         record.sequence = entry["sequence"].asInt64();
-        if ( !validRecord( record ) )
-        {
-            error = RepairError{ "invalid_document", "record failed validation" };
-            return false;
-        }
-        const auto key = std::make_pair( record.subject, record.findingsDigest );
-        if ( !seen.insert( key ).second )
-        {
-            error = RepairError{ "invalid_document",
-                                 "duplicate (subject, findings digest) record" };
-            return false;
-        }
         parsed.push_back( record );
     }
     if ( !doc["evicted"].isInt64() || !doc["state_digest"].isString() )
@@ -270,6 +258,25 @@ bool RepairPlanningState::fromJson( const Json::Value &doc, RepairPlanningState 
         error = RepairError{ "tampered_state",
                              "state digest mismatch: the recorded history was modified" };
         return false;
+    }
+    // Digest integrity comes first: once the serialized history is known to
+    // be the one the digest covers, semantic corruption is invalid_document.
+    // Checking semantics first would misclassify one-byte tampering as a
+    // schema error and weaken the tamper evidence.
+    for ( const RepairPlanningRecord &record : parsed )
+    {
+        if ( !validRecord( record ) )
+        {
+            error = RepairError{ "invalid_document", "record failed validation" };
+            return false;
+        }
+        const auto key = std::make_pair( record.subject, record.findingsDigest );
+        if ( !seen.insert( key ).second )
+        {
+            error = RepairError{ "invalid_document",
+                                 "duplicate (subject, findings digest) record" };
+            return false;
+        }
     }
     out.mRecords = std::move( parsed );
     out.mEvicted = evicted;

@@ -42,6 +42,7 @@ class RepairPlanningState
         Unknown,   ///< no record for this plan id
         Match,     ///< recorded fingerprint matches the document's content
         Tampered,  ///< the document's content differs from the record
+        Invalid,   ///< the document is not a readable repair_plan at all
     };
 
     /// Records a planning outcome. Idempotent on (subject, findingsDigest):
@@ -54,7 +55,9 @@ class RepairPlanningState
     bool contains( const std::string &subject, const std::string &findingsDigest ) const;
 
     /// Tamper check of a repair_plan document against the recorded
-    /// fingerprint for its plan id.
+    /// fingerprint for its plan id. Invalid means the document itself is not a
+    /// repair plan; Tampered is reserved for readable plans whose content no
+    /// longer matches the recorded fingerprint.
     Verify verifyPlan( const Json::Value &planDoc ) const;
 
     /// True when `result` (a repair_result document) carries the plan id and

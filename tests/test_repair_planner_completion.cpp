@@ -924,10 +924,10 @@ TEST_CASE( "planning state is idempotent and tamper-evident", "[repair][state]" 
   Json::Value tampered = doc;
   tampered["intent"] = "silent_substitution";
   CHECK( state.verifyPlan( tampered ) == RepairPlanningState::Verify::Tampered );
-  Json::Value unknownPlan = doc;
-  unknownPlan["plan_id"] = "srp-0000000000000000";
-  unknownPlan["subject"] = "other-asset";
-  CHECK( state.verifyPlan( unknownPlan ) == RepairPlanningState::Verify::Unknown );
+  RepairPlan unrelated = plan;
+  unrelated.subject = "other-asset";
+  assignRepairPlanIdentity( unrelated );
+  CHECK( state.verifyPlan( repairPlanToJson( unrelated ) ) == RepairPlanningState::Verify::Unknown );
 }
 
 TEST_CASE( "planning state round-trips with a digest and rejects tampering",
@@ -1058,8 +1058,8 @@ TEST_CASE( "hostile JSON types surface typed errors, never exceptions",
   schemaDoc["schema_version"] = "1.0";
   schemaDoc["plan_id"] = Json::Value( Json::objectValue );
   RepairPlan degraded;
-  CHECK( readRepairPlan( schemaDoc, degraded, error ) );
-  CHECK( degraded.planId.empty() );
+  CHECK( !readRepairPlan( schemaDoc, degraded, error ) );
+  CHECK( error.code == "invalid_document" );
 
   // State reload: wrong types in the envelope, in records, in counters.
   Json::Value state;
@@ -1104,7 +1104,7 @@ TEST_CASE( "hostile JSON types surface typed errors, never exceptions",
   hostilePlan["kind"] = "repair_plan";
   hostilePlan["schema_version"] = "1.0";
   hostilePlan["plan_id"] = Json::Value( Json::objectValue );
-  CHECK( emptyState.verifyPlan( hostilePlan ) == RepairPlanningState::Verify::Unknown );
+  CHECK( emptyState.verifyPlan( hostilePlan ) == RepairPlanningState::Verify::Invalid );
   Json::Value hostileResult;
   hostileResult["kind"] = Json::Value( Json::arrayValue );
   CHECK( !emptyState.resultDigestMatches( hostileResult ) );
