@@ -187,5 +187,9 @@ Phase 8 终提交前的 git status --porcelain（完整）：
 ?? .planning/pi-sdk-1-10-and-fixture-sync/PR_BODY.md
 ```
 
-分支状态：5 提交在 origin/master（6835566406）之上（`f8308f6a7a`…`cc70663f5b`）；push/PR 结果见下（runbook 第 7/8 步执行后追加）。
+分支状态：6 提交在 origin/master 之上；runbook 第 7/8 步执行结果（2026-12-17）：
+
+- 第 7 步：`git push -u origin zcode/pi-sdk-1-10-and-fixture-sync` → **exit 0**（`* [new branch]`，一次成功，无 hook/BLOCKED，未重试；force push 未使用）。push 时分支 = origin/master `6835566406` + 6 提交（`f8308f6a7a` 基线、`713e0511f0` WP-A、`5747520a64` WP-B、`d205e5f5fb` WP-C、`cc70663f5b` WP-D/#2403、`f034643fa8` 复核落账+CHANGELOG+PR_BODY）。
+- 第 8 步：`gh pr create --base master --head zcode/pi-sdk-1-10-and-fixture-sync --title "feat(pi): 产品运行时 SDK 1.8.0 → 1.10.0、验收夹具版本解耦与桥接 pending namespace" --body-file .planning/pi-sdk-1-10-and-fixture-sync/PR_BODY.md` → **https://github.com/WindWang2/exp-rs/pull/2582**。Do not merge（按 GOAL）。
+- 本行与上方两行 push/PR 记录为 PR 建成后的 evidence 收尾提交（runbook 第 9 步续跑先例；纯文档，无代码改动）。
 
