@@ -188,6 +188,18 @@ TEST_CASE( "W4-44 spectral production hardening anchors", "[w4-44][processing][s
     { "optional per-band FWHM (value, units) pairs" } );
 }
 
+TEST_CASE( "W4-44 SAR headers state the implemented contracts", "[w4-44][processing][source-contract]" )
+{
+  requireSourceContract( "src/processing/algorithms/sar/sar_insar.h",
+    { "Returns the filtered phase", "best-quality already-visited neighbor" } );
+  requireSourceContract( "src/processing/algorithms/sar/sar_coregistration.h",
+    { "zero-initialized", "peakRatio = 0.0" } );
+  requireSourceContract( "src/processing/algorithms/sar/sar_geocoding.h",
+    { "no zero-Doppler", "state interpolation fails", "line-of-sight vector degenerates" } );
+  requireSourceContract( "src/processing/algorithms/sar/sar_network_inversion.h",
+    { "reference anchor (t0, 0)", "master = the later epoch" } );
+}
+
 TEST_CASE( "W4-44 temporal production hardening anchors", "[w4-44][processing][source-contract]" )
 {
   requireSourceContract( "src/processing/algorithms/temporal/temporal_change.cpp",

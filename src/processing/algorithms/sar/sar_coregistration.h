@@ -53,8 +53,9 @@
 namespace sicnu::sar
 {
 
-/// One lattice node's estimate. Unconfident nodes keep the raw probe
-/// values (NaN) and are excluded from median/warp interpolation.
+/// One lattice node's estimate. Unconfident nodes keep the zero-initialized
+/// probe values (dx = dy = peakRatio = 0.0) and are excluded from
+/// median/warp interpolation.
 struct OffsetPatch
 {
     double dx = 0.0;        ///< refined x offset (pixels, slave shift)

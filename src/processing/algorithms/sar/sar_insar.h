@@ -67,8 +67,8 @@ std::complex<double> interferogramSample( std::complex<double> s1, std::complex<
 /// Goldstein-Werner spectral interferogram filter, spatial form, evaluated
 /// at one pixel: Z_f = Σ_w |z|^α·z / Σ_w |z|^α over the (2r+1)² window of
 /// the complex interferogram. α = 1 reduces to magnitude-weighted averaging,
-/// α = 0 to plain phasor averaging. Returns the filtered PHASOR (unit
-/// magnitude) — the filter is defined on phase. NaN when the window has no
+/// α = 0 to plain phasor averaging. Returns the filtered phase (radians):
+/// the argument of that weighted phasor average. NaN when the window has no
 /// valid sample.
 double goldsteinPhase( const std::complex<float> *ifg, int w, int h,
                        int cx, int cy, int radius, double alpha );
@@ -152,8 +152,8 @@ double evalPhaseRamp( const PhaseRampModel &m, int x, int y );
 /// relative offsets are undefined by construction), then floods outward
 /// through valid neighbors in quality-descending order (ties broken by
 /// row, then column, then insertion sequence): each pixel is unwrapped
-/// relative to the neighbor that discovered it via φ + 2π·round((φ_ref −
-/// φ)/2π). Pixels in no valid component stay NaN.
+/// relative to its best-quality already-visited neighbor via
+/// φ + 2π·round((φ_ref − φ)/2π). Pixels in no valid component stay NaN.
 /// @param quality may be null → uniform quality (row/column order unwrap).
 struct UnwrapResult
 {

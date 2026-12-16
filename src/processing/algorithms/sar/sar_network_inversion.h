@@ -8,8 +8,8 @@
 //   min Σ_i w_i·(d_i − (G·u)_i)²
 // per pixel, where G is the pair graph's incidence matrix and w the
 // pair-level weight vector. From the solved epoch displacements it
-// derives a linear velocity (OLS slope over the solved epochs) and the
-// fit RMS residual.
+// derives a linear velocity (OLS slope over the solved epochs plus the
+// reference anchor (t0, 0)) and the fit RMS residual.
 //
 // WEIGHT CONTRACT (D-006, precise): w is a PER-PAIR vector — a property
 // of the STACK (e.g. each pair's mean coherence²), constant across
@@ -61,8 +61,8 @@ struct NetworkInversionProblem
     /// Empty = uniform. Constant across the stack (see the weight contract).
     std::vector<double> pairWeights;
     /// Contract validation: counts consistent, 0 ≤ slave < master <
-    /// epochCount (masters precede slaves), finite temporals, weights
-    /// positive when present.
+    /// epochCount (master = the later epoch in the ascending epoch index),
+    /// finite temporals, weights positive when present.
     bool isValid() const;
 };
 
