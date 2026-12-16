@@ -441,7 +441,12 @@ Result<WorkflowDocument> WorkflowIR::migrateFromV1( const QJsonObject &v1Doc )
         if ( node.nodeId.isEmpty() || node.operatorId.isEmpty() )
             return Result<WorkflowDocument>::error( QStringLiteral( "V1 migration: node missing id/operator" ) );
         node.displayName = node.operatorId;
-        node.parameters = nodeObj.value( QLatin1String( "params" ) ).toObject();
+        const QJsonValue paramsValue = nodeObj.value( QLatin1String( "params" ) );
+        if ( !paramsValue.isUndefined() && !paramsValue.isObject() )
+            return Result<WorkflowDocument>::error(
+                QStringLiteral( "V1 migration: node '%1' params must be an object" )
+                    .arg( node.nodeId ) );
+        node.parameters = paramsValue.toObject();
         node.canvasPosition = QPointF( ( index % kGridColumns ) * kGridCellWidth,
                                        ( index / kGridColumns ) * kGridCellHeight );
 
