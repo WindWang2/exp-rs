@@ -20,11 +20,19 @@ const char *const kExecutableKeys[] = {
     "workflow",         "steps",         "command",     "script",
 };
 
-Json::Value stripExecutableKeys( const Json::Value &node )
+// The stripping walk is recursive while the document is caller-controlled.
+// Keep the same order-of-magnitude depth budget as the repo's bounded JSON
+// readers; a deeper document is refused as a whole instead of recursing into
+// the UI/CLI projection stack.
+constexpr int kMaxStripDepth = 64;
+
+bool stripExecutableKeys( const Json::Value &node, Json::Value &out, int depth = 0 )
 {
+    if ( depth > kMaxStripDepth )
+        return false;
     if ( node.isObject() )
     {
-        Json::Value copy( Json::objectValue );
+        out = Json::Value( Json::objectValue );
         for ( const std::string &key : node.getMemberNames() )
         {
             bool executable = false;
@@ -36,19 +44,29 @@ Json::Value stripExecutableKeys( const Json::Value &node )
                     break;
                 }
             }
-            if ( !executable )
-                copy[key] = stripExecutableKeys( node[key] );
+            if ( executable )
+                continue;
+            Json::Value child;
+            if ( !stripExecutableKeys( node[key], child, depth + 1 ) )
+                return false;
+            out[key] = child;
         }
-        return copy;
+        return true;
     }
     if ( node.isArray() )
     {
-        Json::Value copy( Json::arrayValue );
+        out = Json::Value( Json::arrayValue );
         for ( const Json::Value &entry : node )
-            copy.append( stripExecutableKeys( entry ) );
-        return copy;
+        {
+            Json::Value child;
+            if ( !stripExecutableKeys( entry, child, depth + 1 ) )
+                return false;
+            out.append( child );
+        }
+        return true;
     }
-    return node;
+    out = node;
+    return true;
 }
 
 bool isRepairPlanEnvelope( const Json::Value &doc, RepairError &error )
@@ -78,10 +96,8 @@ bool isRepairPlanEnvelope( const Json::Value &doc, RepairError &error )
     return true;
 }
 
-Json::Value viewEnvelope( const Json::Value &planDoc, const char *viewName,
-                          bool stripExecutable )
+Json::Value viewEnvelope( Json::Value view, const char *viewName )
 {
-    Json::Value view = stripExecutable ? stripExecutableKeys( planDoc ) : planDoc;
     view["view"] = viewName;
     view["planning_only"] = true;
     return view;
@@ -93,7 +109,14 @@ bool teachingRepairView( const Json::Value &planDoc, Json::Value &view, RepairEr
 {
     if ( !isRepairPlanEnvelope( planDoc, error ) )
         return false;
-    view = viewEnvelope( planDoc, "teaching", true );
+    Json::Value stripped;
+    if ( !stripExecutableKeys( planDoc, stripped ) )
+    {
+        error = RepairError{ "invalid_document",
+                             "repair plan exceeds the teaching-view depth budget" };
+        return false;
+    }
+    view = viewEnvelope( std::move( stripped ), "teaching" );
     return true;
 }
 
@@ -101,7 +124,7 @@ bool agentRepairView( const Json::Value &planDoc, Json::Value &view, RepairError
 {
     if ( !isRepairPlanEnvelope( planDoc, error ) )
         return false;
-    view = viewEnvelope( planDoc, "agent", false );
+    view = viewEnvelope( planDoc, "agent" );
     return true;
 }
 
