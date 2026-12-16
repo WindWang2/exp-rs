@@ -4399,14 +4399,21 @@ TEST_CASE("BandMath::processFile honours the cancellation probe", "[operators][r
     REQUIRE(writeTestRaster(inputPath, W, H, bands).empty());
 
     const QString outputPath = tmp.path() + "/out.tif";
+    {
+        QFile previous(outputPath);
+        REQUIRE(previous.open(QIODevice::WriteOnly));
+        REQUIRE(previous.write("previous-result") == qint64(15));
+    }
     QString error;
     const bool ok = BandMath::processFile(inputPath, outputPath,
                                           QStringLiteral("b1 + b2"), &error,
                                           [] { return true; });
     REQUIRE_FALSE(ok);
     CHECK(error == QStringLiteral("Cancelled"));
-    // No partial output may survive a cancelled run.
-    CHECK_FALSE(QFile::exists(outputPath));
+    // A cancelled replacement must leave the previously published bytes untouched.
+    QFile previous(outputPath);
+    REQUIRE(previous.open(QIODevice::ReadOnly));
+    CHECK(previous.readAll() == QByteArray("previous-result"));
 }
 
 TEST_CASE("PartialOutputGuard closes registered datasets before removing paths", "[operators][rs][guard][hardening16]") {
