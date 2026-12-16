@@ -44,14 +44,32 @@
       "when_slot": "qa"
     },
     {
+      "id": "apply",
+      "operator_id": "rs:apply_mask",
+      "params": {
+        "input": "$primary.path",
+        "mask": "$outputs.mask",
+        "output": "$outputs.masked_primary",
+        "no_data": -1
+      },
+      "verification": "raster",
+      "when_slot": "qa"
+    },
+    {
       "id": "ndwi",
       "operator_id": "rs:spectral_index",
       "params": {
-        "input": "$primary.path",
+        "input": "$outputs.masked_primary",
         "index": "NDWI",
         "output": "$outputs.ndwi"
       },
-      "verification": "raster"
+      "verification": "raster",
+      "when_slot": "qa",
+      "params_when_skipped": {
+        "input": "$primary.path",
+        "index": "NDWI",
+        "output": "$outputs.ndwi"
+      }
     },
     {
       "id": "water",
@@ -114,6 +132,7 @@
   },
   "capabilities": [
     "rs:qa_mask",
+    "rs:apply_mask",
     "rs:spectral_index",
     "rs:threshold_raster",
     "rs:terrain_analysis"
