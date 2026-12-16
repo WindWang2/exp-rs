@@ -265,35 +265,42 @@
       "case_id": "normal/plan-fingerprint-stable",
       "category": "normal_workflow",
       "description": "Plan summary carries a deterministic fingerprint",
-      "fixture": {
-        "kind": "raster",
-        "width": 8,
-        "height": 8,
-        "bands": [
-          "red",
-          "nir"
-        ],
-        "nodata": -9999.0
-      },
       "steps": [
-        {
-          "tool": "harness:instantiate_recipe",
-          "input": {
-            "recipe_id": "harness.optical_ndvi",
-            "bindings": {
-              "slots": {
-                "primary": "$fixture"
-              }
-            }
-          },
-          "expect": {
-            "success": true
-          }
-        },
         {
           "tool": "harness:plan",
           "input": {
-            "plan": "$previous.plan"
+            "plan": {
+              "schema_version": "2.0",
+              "kind": "execution_plan",
+              "plan_id": "plan-fingerprint",
+              "intent": "ndvi",
+              "goal": "deterministic fingerprint",
+              "inputs": [
+                {
+                  "name": "primary",
+                  "ref": "workspace://case/scene.tif"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "index",
+                  "operator_id": "rs:spectral_index",
+                  "params": {
+                    "input": "$primary.path",
+                    "index": "NDVI",
+                    "output": "$outputs.ndvi"
+                  },
+                  "verification": "raster"
+                }
+              ],
+              "outputs": [
+                {
+                  "name": "ndvi",
+                  "from_step": "index",
+                  "kind": "raster"
+                }
+              ]
+            }
           },
           "expect": {
             "success": true,
@@ -301,6 +308,52 @@
               {
                 "path": "plan.plan_fingerprint",
                 "exists": true
+              }
+            ]
+          }
+        },
+        {
+          "tool": "harness:plan",
+          "input": {
+            "plan": {
+              "schema_version": "2.0",
+              "kind": "execution_plan",
+              "plan_id": "plan-fingerprint",
+              "intent": "ndvi",
+              "goal": "deterministic fingerprint",
+              "inputs": [
+                {
+                  "name": "primary",
+                  "ref": "workspace://case/scene.tif"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "index",
+                  "operator_id": "rs:spectral_index",
+                  "params": {
+                    "input": "$primary.path",
+                    "index": "NDVI",
+                    "output": "$outputs.ndvi"
+                  },
+                  "verification": "raster"
+                }
+              ],
+              "outputs": [
+                {
+                  "name": "ndvi",
+                  "from_step": "index",
+                  "kind": "raster"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "success": true,
+            "asserts": [
+              {
+                "path": "plan.plan_fingerprint",
+                "equals": "$previous.plan.plan_fingerprint"
               }
             ]
           }

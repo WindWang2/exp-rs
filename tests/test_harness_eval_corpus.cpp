@@ -438,7 +438,11 @@ TEST_CASE( "eval corpus cases pass against the live tool surface",
             asserted = asserted && found.isNull() != assertion["exists"].asBool();
           if ( assertion.isMember( "equals" ) )
           {
-            const Json::Value &wanted = assertion["equals"];
+            Json::Value wanted = assertion["equals"];
+            // Expected values use the same reference language as step input:
+            // "$previous.path" pins determinism against the prior response
+            // instead of weakening the oracle to exists:true.
+            substituteReferences( wanted, fixturePath, tmpPath, previousOutput );
             asserted = asserted &&
                        ( ( wanted.isNumeric() && found.isNumeric()
                              ? std::fabs( wanted.asDouble() - found.asDouble() ) < 1e-9
