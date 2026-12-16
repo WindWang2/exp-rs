@@ -12,6 +12,7 @@
 #include "platform/durable_sidecar.h"
 
 #include <cmath>
+#include <limits>
 
 namespace sicnu::study
 {
@@ -85,6 +86,15 @@ bool strictCount( const QJsonObject &object, const char *key, qint64 &out )
          || raw > 9007199254740992.0 )
         return false;
     out = static_cast<qint64>( raw );
+    return true;
+}
+
+bool strictIntCount( const QJsonObject &object, const char *key, int &out )
+{
+    qint64 wide = 0;
+    if ( !strictCount( object, key, wide ) || wide > std::numeric_limits<int>::max() )
+        return false;
+    out = static_cast<int>( wide );
     return true;
 }
 
@@ -396,10 +406,18 @@ Result<StudyReport> StudyReport::fromJson( const QJsonObject &json )
     }
 
     const QJsonObject accounting = json.value( QStringLiteral( "status_accounting" ) ).toObject();
-    report.recordedCount = accounting.value( QStringLiteral( "recorded" ) ).toInt();
-    report.failedCount = accounting.value( QStringLiteral( "failed" ) ).toInt();
-    report.cancelledCount = accounting.value( QStringLiteral( "cancelled" ) ).toInt();
-    report.missingCount = accounting.value( QStringLiteral( "missing" ) ).toInt();
+    if ( !strictIntCount( accounting, "recorded", report.recordedCount ) )
+        return Result<StudyReport>::failure(
+            malformedPointError( "status_accounting.recorded", QStringLiteral( "report header" ) ) );
+    if ( !strictIntCount( accounting, "failed", report.failedCount ) )
+        return Result<StudyReport>::failure(
+            malformedPointError( "status_accounting.failed", QStringLiteral( "report header" ) ) );
+    if ( !strictIntCount( accounting, "cancelled", report.cancelledCount ) )
+        return Result<StudyReport>::failure(
+            malformedPointError( "status_accounting.cancelled", QStringLiteral( "report header" ) ) );
+    if ( !strictIntCount( accounting, "missing", report.missingCount ) )
+        return Result<StudyReport>::failure(
+            malformedPointError( "status_accounting.missing", QStringLiteral( "report header" ) ) );
 
     return Result<StudyReport>::success( report );
 }
