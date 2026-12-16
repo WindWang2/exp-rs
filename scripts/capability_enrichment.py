@@ -70,12 +70,17 @@ OPTICAL = {
     [("NOT_SUPPORTED","场景内不存在真正的暗像元（如全部被云覆盖）","先做云掩膜或改用 rs:atmospheric_quac")],
 ),
 "rs:atmospheric_dos2": E(
-    "DOS2 暗像元校正的改进版，在路径辐射估计中考虑大气透过率项，精度高于 DOS1，同样不需要外部大气参数。",
+    "DOS2 经验大气校正（DOS + 透射率）：运行于 TOA 反射率空间（#610），需要带反射率系数的产品元数据；输出地表反射率。",
     ["植被","土壤","水体"],
     ["无大气参数的定量预处理","教学演示经验校正与辐射传输校正的差异"],
     ["暗像元法","大气透过率","路径辐射"],
     ["遥感数字图像处理"],
     "以 DOS2 为基准，评估 DOS1 在高气溶胶场景下的反射率高估。",
+    [
+        ("INVALID_PARAMETER","缺少带反射率系数的产品元数据（Landsat MTL REFLECTANCE_MULT/ADD + SUN_ELEVATION 或 Sentinel-2 MTD QUANTIFICATION_VALUE），且未提供 metadata_path、输入旁也无 MTL/MTD","提供 metadata_path 或将 MTL/MTD 放在输入旁；只需辐亮度时改用 rs:dn_to_radiance"),
+        ("INVALID_RADIOMETRY","输入不是 TOA 反射率空间（DOS1/DOS2 在 #610 后运行于 TOA 反射率空间）","先用 rs:radiometric_calibration 或传感器导入算子得到 TOA 反射率再校正"),
+        ("NOT_SUPPORTED","场景内不存在真正的暗像元（DOS 系列 Chavez 1996 暗像元假设不成立，如全部被云覆盖）","先做云掩膜或改用 rs:atmospheric_quac"),
+    ],
 ),
 "rs:atmospheric_quac": E(
     "QUAC 快速大气校正：从影像自身统计自动估计平均地表反射率与大气参数，近似精度、零配置。",
@@ -145,10 +150,10 @@ OPTICAL = {
     ["遥感数字图像处理"],
     "用 GS 与 Brovey 两种方法融合 Landsat 全色与多光谱，评估水体光谱保真度。",
     [
-        ("GRID_MISMATCH","全色与多光谱影像网格或范围不一致","先用 rs:align 对齐两组输入再融合"),
+        ("GRID_MISMATCH","全色与多光谱影像 CRS、原点、旋转或范围不满足配准约束（像元尺寸本身可不同）","保持全色原始分辨率，仅修正 CRS/原点/范围；不要用 rs:align 把全色降到多光谱分辨率"),
         ("BAND_ROLE_UNRESOLVED","输入缺少全色波段角色标注","通过 SICNU_BAND_ROLE 标注 pan 波段或显式指定波段号"),
     ],
-    prereqs=["全色与多光谱输入必须几何配准且位于同一网格（ADR 0098）。"],
+    prereqs=["全色与多光谱输入必须同 CRS 且同原点；像元尺寸可不同，MS 会按 pan 网格重采样。不要为融合先把 pan 重采样到 MS 分辨率（ADR 0098）。"],
 ),
 "rs:fusion_brovey": E(
     "Brovey 全色锐化：按波段比例加权融合，计算快、色彩保持好，适合快速出图。",
@@ -207,7 +212,7 @@ OPTICAL = {
     "用 QA 波段生成云掩膜并应用到反射率影像，统计被剔除像元比例。",
     [
         ("GRID_MISMATCH","掩膜与影像网格或尺寸不一致","先用 rs:align 对齐掩膜（重采样为最近邻）再应用"),
-        ("INVALID_PARAMETER","掩膜值域与期望掩膜值不匹配","确认 mask_value 参数与掩膜栅格的实际编码一致"),
+        ("INVALID_PARAMETER","掩膜值域与期望掩膜值不匹配","掩膜语义固定：band 1 中正值像素视为掩膜（无 mask_value 旋钮）；确认掩膜栅格按该约定编码，必要时先用 rs:band_math 重编码"),
     ],
     prereqs=["掩膜与目标影像须同一网格（可用 rs:align 最近邻重采样对齐）。"],
 ),
@@ -488,20 +493,20 @@ TERRAIN = {
     "由 SRTM DEM 生成坡度、坡向与山体阴影三张图层并叠加判读。",
     [
         ("INVALID_PARAMETER","Z 因子与 DEM 垂直单位不匹配（度 vs 米）","确认 Z 因子参数与 DEM 高程单位一致"),
-        ("CRS_MISMATCH","DEM 使用地理坐标系导致坡度计算错误","先重投影到投影坐标系（米制）再计算"),
     ],
     prereqs=["建议使用投影坐标系（米制）的 DEM。"],
 ),
 "rs:terrain_flow": E(
-    "地形水文分析：由 DEM 计算流向、汇流累积并提取汇水区/河网，服务流域建模。",
+    "地形水文分析：填洼与平地解析、D8/D∞ 流向、汇流累积、河网提取（Strahler 级序）、流域划分与出口识别，服务流域建模。",
     ["流域","河谷","山地"],
     ["流域划分","河网提取","水文站选址分析"],
-    ["D8 流向","汇流累积","流域"],
+    ["D8 流向","D∞ 流向","汇流累积","Strahler 河流级序","流域"],
     ["GIS 原理","水文建模"],
-    "从 DEM 填洼后提取研究区主河网并与真实水系对比。",
+    "从 DEM 填洼并解析平地后提取研究区主河网（含级序）并与真实水系对比。",
     [
-        ("INVALID_PARAMETER","DEM 存在洼地导致流向中断","先执行填洼（fill sinks）选项或预处理"),
-        ("INSUFFICIENT_MEMORY","大区域高分辨率 DEM 流向计算内存超限","分幅处理或重采样降低分辨率"),
+        ("INVALID_PARAMETER","threshold 小于 1（累积计数为自包含计数）","提高 threshold 或使用默认值 50"),
+        ("INVALID_PARAMETER","product=watershed 缺少 pour_points 或格式非法","以 'col,row' 分号分隔给出流域出口"),
+        ("INSUFFICIENT_MEMORY","大区域高分辨率 DEM 流向计算内存超限","分幅处理、重采样降低分辨率，或在预算内提高 SICNU_TERRAIN_MAX_CELLS"),
     ],
 ),
 }
@@ -509,7 +514,7 @@ TERRAIN = {
 # --- 时序 temporal ----------------------------------------------------------
 TEMPORAL = {
 "rs:temporal_composite": E(
-    "时序合成：把多期影像按最优像元（质量分）/均值/中值合成一景，压制云与噪声。默认 quality_band=0 时各期得分相同，按目标日期就近选取；需要经典 MVC 时把指数波段显式设为 quality_band。",
+    "时序合成：多期影像按最优像元（质量分）/均值/中值合成一景，压制云与噪声；quality_band 默认 0=各期等分、就近目标日期。",
     ["植被","水体","任意地物"],
     ["月度/季度无云底图生产","NDVI 时序预处理"],
     ["影像合成","最优像元合成","中值合成"],
@@ -561,16 +566,16 @@ TEMPORAL = {
     [("NOT_SUPPORTED","时序长度不足以估计季节分量","至少需要两个完整周期的观测")],
 ),
 "rs:temporal_trend": E(
-    "逐像元时序趋势拟合：普通最小二乘估计斜率/截距并输出 R²/RMSE 佐证拟合质量；显著性检验请用 rs:temporal_sen_trend。",
+    "逐像元 OLS 趋势拟合：输出斜率/截距与 R²/RMSE 拟合佐证；显著性检验请用 rs:temporal_sen_trend。",
     ["植被","城市","水体"],
     ["绿化/退化趋势制图","围填海等长期变化速率估计"],
     ["最小二乘趋势","变化速率","拟合优度"],
     ["遥感应用分析"],
-    "计算 20 年生长季 NDVI 趋势斜率，用 R² 过滤拟合可信区域；需要显著性检验时改用 rs:temporal_sen_trend。",
+    "计算 20 年生长季 NDVI 趋势斜率并用 R² 过滤可信区域。",
     [("NOT_SUPPORTED","有效观测期数过少","每个像元至少需要 2 期有效观测，建议 ≥3 期以获得稳定 R²/RMSE")],
 ),
 "rs:temporal_sen_trend": E(
-    "Theil-Sen 稳健趋势 + Mann-Kendall 检验：对含噪声时序估计稳健斜率并做显著性检验，抗离群值优于普通最小二乘。",
+    "Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，抗离群值优于 OLS。",
     ["植被","干旱区","农田"],
     ["干旱区退化监测","含云时序的稳健趋势估计"],
     ["Theil-Sen","Mann-Kendall","稳健趋势"],
@@ -637,7 +642,11 @@ TEMPORAL = {
     ["滑动窗口","状态监测","阈值告警"],
     ["遥感应用分析"],
     "配置 NDVI 季度滑动监测并在掉产 20% 时输出警戒状态。",
-    [("INVALID_PARAMETER","监测窗口或阈值配置缺失","补全 window/threshold 监测参数")],
+    [
+        ("INVALID_PARAMETER","method 非法，或 EWMA lambda 不在 (0,1]","method 使用 cusum/ewma/seasonal_mk；EWMA lambda 保持 (0,1]"),
+        ("NOT_SUPPORTED","seasonal_mk 的 scenes²×tilePixels 超过 max_pairwork","减少期次或 tile_size，或在确知内存预算时提高 max_pairwork"),
+        ("NOT_SUPPORTED","输入期数少于 max(3, min_observations)","补充时序期次，或把 min_observations 降到数据可支持的范围（实现下限为 3）"),
+    ],
 ),
 "rs:temporal_summary": E(
     "时序摘要统计：对时序立方体按像元输出最小/最大/均值/方差等概要图层，用于快速体检时序数据。",
@@ -675,7 +684,6 @@ CLASSIFICATION = {
     "对研究区做 8 类 K-Means 聚类并人工归并类别为土地覆盖图。",
     [
         ("INVALID_PARAMETER","类别数 k 设置不合理","k 取 5–20 并结合研究区复杂度调整"),
-        ("NOT_SUPPORTED","未固定随机种子导致两次结果不同","固定 seed 参数保证结果可复现"),
     ],
 ),
 "rs:sam_classify": E(
@@ -950,12 +958,12 @@ OBIA = {
     [("DATASET_NOT_FOUND","层级数据缺失","先完成多尺度分割")],
 ),
 "rs:segment_stats": E(
-    "对象统计：按分割对象统计内部像元的均值/方差/占比等，输出对象属性表供后续分类与报表。",
+    "对象统计：按分割对象统计内部像元面积与各波段均值，输出对象属性表供后续分类与报表。",
     ["农田","城市","水体"],
-    ["对象属性报表","异质性诊断"],
+    ["对象属性报表","对象间均值对比"],
     ["对象统计","区域统计"],
     ["面向对象遥感"],
-    "统计每个田块对象的 NDVI 均值与方差识别长势不均田块。",
+    "统计每个田块对象的 NDVI 均值并比较对象间长势差异。",
     [("DATASET_NOT_FOUND","缺少分割对象图层或统计输入","先分割并确保统计输入对齐")],
 ),
 }
@@ -1062,7 +1070,7 @@ RASTER_SPATIAL = {
     ["重采样方法","分辨率变换"],
     ["GIS 原理"],
     "把 30m 土地覆盖图最近邻重采样到 250m 并检查类别占比漂移。",
-    [("INVALID_PARAMETER","不支持的 resample 方法","method 从 nearest/bilinear/cubic 中选择")],
+    [("INVALID_PARAMETER","不支持的 resample 方法","resampling 取 near/bilinear/cubic/cubicspline/lanczos/average/mode/rms（分类图用 near）")],
     notes="类别图必须用最近邻，避免类别值被插值污染。",
 ),
 "rs:mosaic": E(
@@ -1095,7 +1103,7 @@ RASTER_SPATIAL = {
     ["孔洞填充","连通区域"],
     ["遥感数字图像处理"],
     "填充土地覆盖图中的孤立孔洞并评估面积变化。",
-    [("INVALID_PARAMETER","最大孔洞面积限制过小","按目标孔洞尺寸调整面积阈值")],
+    [("INVALID_PARAMETER","最大孔洞面积限制过小","实现无条件填充所有闭合孔洞（无面积阈值旋钮）；若需保留大孔洞，先以掩膜把它们排除在输入之外")],
 ),
 "rs:sieve": E(
     "筛除（sieve）：移除小于指定像元数的孤立斑块，压制椒盐噪声，保持大类斑块。",
@@ -1174,26 +1182,26 @@ RASTER_SPATIAL = {
     [("INVALID_PARAMETER","映射表中引用了不存在的源类别","核对类别编码与映射表")],
 ),
 "rs:threshold_raster": E(
-    "栅格阈值分割：按单/双阈值把连续栅格二值化或分级，是指数图到类别图的最短路径。",
+    "单一阈值二值化：支持 manual/Otsu/percentile/statistical 阈值，可做形态学清理与最小图斑过滤，输出二值掩膜。",
     ["植被","水体","温度场"],
     ["NDVI 阈值提取植被","热异常分级"],
     ["阈值分割","二值化","分级"],
     ["遥感数字图像处理"],
     "以 NDWI>0.3 提取水面并评估与 MNDWI 结果的差异。",
-    [("INVALID_PARAMETER","阈值区间配置错误（min>max）","检查阈值上下限参数")],
+    [("INVALID_PARAMETER","未知的 thresholdMethod 值","thresholdMethod 从 manual/otsu/percentile/statistical 中选择")],
 ),
 "rs:zonal_stats": E(
-    "分区统计：按矢量/栅格分区计算内部像元的均值/总和/分位数等，输出区域属性表，是报表与评价的核心算子。",
+    "分区统计：按矢量分区计算内部像元的 min/max/mean/stddev/median 与有效像元数，输出区域属性表。",
     ["行政区","流域","地块"],
     ["行政区指标统计","地块产量评价"],
     ["分区统计","区域均值"],
     ["GIS 原理"],
     "按乡镇统计 NDVI 均值并生成长势排名表。",
     [
-        ("CRS_MISMATCH","分区矢量与栅格坐标系不一致","统一两者坐标系后重算"),
-        ("INVALID_PARAMETER","统计量名称不在支持列表","从 mean/sum/min/max/quantile 中选择"),
+        ("CRS_MISMATCH","分区矢量缺少 CRS，或无法建立到值栅格 CRS 的转换","为矢量图层声明正确 CRS，或先用矢量重投影工具生成带 CRS 输入；无需 rs:align（它只处理栅格）"),
+        ("INVALID_PARAMETER","bands 不是 1-based 整数数组、波段越界，或 zoneField/bands/median 等实参类型错误","统计量集合固定为 count/min/max/mean/stddev，median 为布尔开关；无统计量名称参数。把 bands 改为 1-based 整数数组并检查 zoneField/median 类型"),
     ],
-    prereqs=["分区与栅格需同一 CRS；必要时先 rs:align。"],
+    prereqs=["分区矢量可使用不同 CRS；算子会自动重投影到值栅格 CRS（缺失 CRS 会拒绝），无需先用 rs:align。"],
 ),
 }
 
