@@ -93,7 +93,11 @@ CatalogFacts makeCatalogFacts( const sicnu::data::AssetSnapshot &snapshot )
         {
             CatalogBandFacts bandFacts;
             bandFacts.index = band.number;
-            bandFacts.role = toStd( sicnu::data::bandRoleToString( band.role ) );
+            // BandRole::Unknown is absence of evidence, not a declared role
+            // named "unknown". Serializing the display fallback here made the
+            // resolver treat an undifferentiated generic band as a Known fact.
+            if ( band.role != sicnu::data::BandRole::Unknown )
+                bandFacts.role = toStd( sicnu::data::bandRoleToString( band.role ) );
             bandFacts.dataType = toStd( band.dataType );
             if ( band.noDataValue.has_value() )
             {
