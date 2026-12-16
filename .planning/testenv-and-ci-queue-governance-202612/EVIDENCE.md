@@ -29,3 +29,28 @@ git status --porcelain（Phase 1 commit 前）:
  M .planning/testenv-and-ci-queue-governance-202612/DECISIONS.md
 ```
 （DECISIONS D-010 追加早于首次 commit 落盘，随本 Phase 一并入库）
+
+## Phase 2（工作包 B — queue_report.py）
+
+- `python3 scripts/ci/queue_report.py --days 7 --json` → **exit 0**，23:00:02→23:00:29（27s ≤ 120s 上限）
+- totals 实测：`{"runs": 500, "queued": 500, "cancelled": 0, "completed": 0, "in_progress": 0}` —— queued/cancelled/completed 三键在位（gate 3 满足）；`truncated_at_page_cap=true`（5×100 页上限命中，窗口内运行数 ≥500）
+- deep_sampled=0：窗口内无 completed/in_progress 运行可下钻 —— 本身就是壅塞证据，非脚本缺陷
+- 文本表输出（同次运行的 human 形态）：
+
+```
+queue report — WindWang2/exp-rs — last 7d — generated 2026-12-16T15:00Z
+totals: runs=500 queued=500 cancelled=0 completed=0 in_progress=0  [truncated at page cap]
+workflow                                   runs queued  canc  compl supersed   qwait/dur
+Pi Runtime Package                           167    167     0      0        0     -/-
+Python Runtime Package                       164    164     0      0        0     -/-
+SICNU GEO RS - Autonomous Platform CI        169    169     0      0        0     -/-
+```
+（字段重排为示意；原始 JSON 存 /tmp/qr-out.json 132KB，逐运行行在其中）
+
+## Phase 3/4 进行中（工作包 C/D 脚本就位）
+
+- `prepare_managed_env.ps1`/.sh 双体就位；ps1 经 `[System.Management.Automation.Language.Parser]::ParseFile` 零错误；sh 经 `bash -n`
+- 修正记录：`prepare_pi_product.py` 不接受 `--cache-dir`/`--offline`，ps1/sh 均已按脚本分流（sh 首版已含，ps1 后补 D-012）
+- `audit_labels.py --json` → **exit 0**，`labeled=5 missing=0`，dangling/unexercised 空；`--strict` exit 0（gate 6 满足）。初版 dangling 误报 `test_plugin_host_process`（经 `sicnu_add_sdk_test` 注册而非 `sicnu_add_test`）——正则已泛化复测
+- `flake_watch.ps1` 就位，Parser 零错误（初版 161 行多括号已修）；等构建完成后跑两家族 ×10 轮证据
+- env 预置首跑（pwsh `-File prepare_managed_env.ps1 -Root build-managed`）后台进行中，下载量大，完成后回填退出码

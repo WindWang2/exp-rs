@@ -51,3 +51,7 @@
 - `data/tools/**`（GOAL 默认候选）实测无任何引用 → 不纳入；`data/python/**` 是 python-runtime 真实输入（requirements.lock）→ 纳入。
 - pi 侧比 workflow 字面多出的输入：`scripts/archive_windows_application.py`（test_windows_application_archive.py 的对象）—— 已纳入。
 - 两侧均包含 workflow 文件自身：工作流自身的修改必须触发重验。
+
+## D-012 · prepare 脚本参数分流
+
+- `prepare_pi_product.py` 的 CLI 无 `--cache-dir`/`--offline`（不下载任何东西）；ps1/sh 对它单独组参。其余两个 runtime 脚本支持全部参数。
