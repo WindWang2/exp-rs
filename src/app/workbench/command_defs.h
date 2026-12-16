@@ -55,14 +55,17 @@ inline bool actionShortcutIsWindowSafe( const QAction *action )
     {
         if ( seq.isEmpty() || seq.count() == 0 )
             continue;
-        const int combined = seq[0].toCombined();
-        if ( combined == 0 || combined == Qt::Key_unknown )
-            continue;
-        const int key = combined & ~static_cast<int>( Qt::KeyboardModifierMask );
-        const Qt::KeyboardModifiers mods = static_cast<Qt::KeyboardModifiers>(
-            combined & static_cast<int>( Qt::KeyboardModifierMask ) );
-        if ( mods == Qt::NoModifier && key >= Qt::Key_Space && key <= Qt::Key_AsciiTilde )
-            return false;
+        for ( int step = 0; step < seq.count(); ++step )
+        {
+            const int combined = seq[step].toCombined();
+            if ( combined == 0 || combined == Qt::Key_unknown )
+                continue;
+            const int key = combined & ~static_cast<int>( Qt::KeyboardModifierMask );
+            const Qt::KeyboardModifiers mods = static_cast<Qt::KeyboardModifiers>(
+                combined & static_cast<int>( Qt::KeyboardModifierMask ) );
+            if ( mods == Qt::NoModifier && key >= Qt::Key_Space && key <= Qt::Key_AsciiTilde )
+                return false;
+        }
     }
     return true;
 }
