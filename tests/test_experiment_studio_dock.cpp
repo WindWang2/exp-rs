@@ -455,6 +455,48 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     drainStudyThreads();
 }
 
+TEST_CASE( "studio dock refuses recorded-run browsing while a live run is in flight",
+           "[experiment_studio][dock][storeswitch]" )
+{
+    ensureQgisApplication();
+    resetStudioSessionDir();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString storeA = createEmptyStore( dir, QStringLiteral( "store-a.sqlite" ) );
+    REQUIRE( !storeA.isEmpty() );
+    const QString inputRaster = dir.filePath( QStringLiteral( "input.tif" ) );
+    writeInputRaster( inputRaster, 1024 );
+
+    auto dock = std::make_unique<ExperimentStudioDock>();
+    REQUIRE( dock->openLiveStoreAtPath( storeA ) );
+    setTextInput( *dock, QStringLiteral( "input" ), inputRaster );
+    studioStepsSpin( *dock )->setValue( 40 );
+    studioMaxRunsSpin( *dock )->setValue( 40 );
+
+    runLiveButton( *dock )->click();
+    REQUIRE( waitFor( [ & ] { return !runLiveButton( *dock )->isEnabled(); }, 5000 ) );
+
+    // While the worker holds store transactions, the recorded-run browser must
+    // refuse instead of blocking the GUI thread on the store mutex — the same
+    // discipline the bundle-import paths already enforce.
+    auto *browseRunsBtn = dock->findChild<QPushButton *>( QStringLiteral( "rsStudioOpenRecordedRunBtn" ) );
+    REQUIRE( browseRunsBtn != nullptr );
+    browseRunsBtn->click();
+    QCoreApplication::processEvents();
+    bool refusalSeen = false;
+    for ( QPlainTextEdit *log : dock->findChildren<QPlainTextEdit *>() )
+    {
+        if ( log->toPlainText().contains( QStringLiteral( "in progress" ), Qt::CaseInsensitive )
+             || log->toPlainText().contains( QStringLiteral( "in flight" ), Qt::CaseInsensitive ) )
+            refusalSeen = true;
+    }
+    CHECK( refusalSeen );
+
+    dock->cancelLiveStudy();
+    REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
+    drainStudyThreads();
+}
+
 TEST_CASE( "live dock shutdown retirement is idempotent before registry drain",
            "[experiment_studio][dock][lifetime][shutdown]" )
 {
