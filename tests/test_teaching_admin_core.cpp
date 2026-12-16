@@ -1387,6 +1387,34 @@ TEST_CASE( "pack validation shares the authority parser (no second pack truth)",
     }
 }
 
+TEST_CASE( "pack inventory digest uses canonical JSON content",
+           "[teaching_admin][packs]" )
+{
+    QTemporaryDir repo;
+    REQUIRE( repo.isValid() );
+    QDir root( repo.path() );
+    REQUIRE( root.mkpath( QStringLiteral( "data/labs/packs" ) ) );
+
+    const QByteArray compact = R"json({"pack_version":"1","lab_id":"demo"})json";
+    const QByteArray reorderedPretty = R"json({
+  "lab_id" : "demo",
+  "pack_version" : "1"
+})json";
+    auto writeRaw = [&]( const QString &name, const QByteArray &bytes ) {
+        QFile f( root.filePath( QStringLiteral( "data/labs/packs/%1" ).arg( name ) ) );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        REQUIRE( f.write( bytes ) == bytes.size() );
+    };
+    writeRaw( QStringLiteral( "compact.pack.json" ), compact );
+    writeRaw( QStringLiteral( "pretty.pack.json" ), reorderedPretty );
+
+    const auto inv = inventoryPacks( root.filePath( QStringLiteral( "data/labs/packs" ) ),
+                                     root.path(), 1024 * 1024 * 1024 );
+    REQUIRE( inv.packs.size() == 2 );
+    REQUIRE_FALSE( inv.packs.at( 0 ).digest.isEmpty() );
+    CHECK( inv.packs.at( 0 ).digest == inv.packs.at( 1 ).digest );
+}
+
 TEST_CASE( "pack inventory verifies digests, byte pins and presence by tier",
            "[teaching_admin][packs]" )
 {

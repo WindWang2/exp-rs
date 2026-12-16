@@ -116,6 +116,7 @@ struct PackVerification
   std::string overall;
   std::vector<Json::Value> issues;  ///< typed {code, path?, detail} objects, sorted
   std::int64_t verifiedBytes = 0;     ///< bytes confirmed on disk
+  std::int64_t inputCount = 0;        ///< inputs considered in this verification
   Json::Value toJson() const;   ///< {overall, verified_bytes, input_count, issues[]}
 };
 

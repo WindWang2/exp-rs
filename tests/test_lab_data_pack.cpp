@@ -193,10 +193,12 @@ TEST_CASE( "lab pack: committed fixture verifies against independent digest",
   REQUIRE( verification.overall == "verified" );
   REQUIRE( verification.issues.empty() );
   REQUIRE( verification.verifiedBytes == static_cast<std::int64_t>( payload.size() ) );
+  REQUIRE( verification.inputCount == 1 );
 
   // The summary is deterministic and carries the typed evidence.
   const Json::Value summary = verification.toJson();
   REQUIRE( summary["overall"].asString() == "verified" );
+  REQUIRE( summary["input_count"].asInt64() == 1 );
   REQUIRE( summary["issues"].isArray() );
   REQUIRE( summary["issues"].empty() );
 }
