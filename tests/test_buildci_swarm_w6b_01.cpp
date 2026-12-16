@@ -369,6 +369,21 @@ TEST_CASE( "w6b01 benchmark cartography and interaction tasks are discriminating
     workflowSignatures.insert( signature );
   }
   CHECK( workflowTaskCount == 8 );
+
+  int modelSelectCount = 0;
+  for ( const QJsonValue &value : arrayValue( bench, QStringLiteral( "tasks" ) ) )
+  {
+    const QJsonObject task = value.toObject();
+    if ( task.value( QStringLiteral( "expect" ) ).toObject()
+           .value( QStringLiteral( "kind" ) ).toString() != QStringLiteral( "model_select" ) )
+      continue;
+    ++modelSelectCount;
+    INFO( task.value( QStringLiteral( "id" ) ).toString().toStdString() );
+    const QString expectedModel = task.value( QStringLiteral( "expect" ) ).toObject()
+      .value( QStringLiteral( "expected_model_id" ) ).toString();
+    CHECK( expectedModel.startsWith( QStringLiteral( "bench-" ) ) );
+  }
+  CHECK( modelSelectCount == 12 );
 }
 
 TEST_CASE( "w6b01 component defaults use consumed fields and honest descriptions", "[w6b01][components]" )
