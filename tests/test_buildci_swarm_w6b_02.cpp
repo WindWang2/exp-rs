@@ -317,6 +317,32 @@ TEST_CASE( "sar capability sidecars remove duplicate prerequisites and mark qual
   CHECK( prerequisites.size() == 1 );
   CHECK( prerequisites.at( 0 ).contains( QStringLiteral( "per-row calibration LUT sidecar" ) ) );
 
+  const QJsonObject geocode = capability( QStringLiteral( "rs-sar-geocode" ) );
+  const QStringList geocodePrerequisites = stringList( arrayMember( geocode, QStringLiteral( "prerequisites" ) ) );
+  int calibrationMentions = 0;
+  bool hasDetailedCalibrationContract = false;
+  for ( const QString &prerequisite : geocodePrerequisites )
+  {
+    if ( prerequisite.contains( QStringLiteral( "Calibrate first: rs:sar_calibrate -> rs:sar_geocode" ) ) )
+      ++calibrationMentions;
+    if ( prerequisite.contains( QStringLiteral( "SICNU_SAR_CALIBRATION=sigma0" ) ) )
+      hasDetailedCalibrationContract = true;
+  }
+  CHECK( calibrationMentions == 1 );
+  CHECK( hasDetailedCalibrationContract );
+  CHECK_FALSE( geocodePrerequisites.contains( QStringLiteral( "Calibrate first: rs:sar_calibrate -> rs:sar_geocode." ) ) );
+
+  QFile sarPage( sourcePath( QStringLiteral( "pi/knowledge/capability-sar.md" ) ) );
+  REQUIRE( sarPage.open( QIODevice::ReadOnly ) );
+  const QString sarPageText = QString::fromUtf8( sarPage.readAll() );
+  const int geocodePage = sarPageText.indexOf( QStringLiteral( "## rs:sar_geocode" ) );
+  REQUIRE( geocodePage >= 0 );
+  const int geocodePageEnd = sarPageText.indexOf( QStringLiteral( "\n## " ), geocodePage + 1 );
+  const QString geocodeSection = geocodePageEnd > geocodePage
+                                 ? sarPageText.mid( geocodePage, geocodePageEnd - geocodePage )
+                                 : sarPageText.mid( geocodePage );
+  CHECK_FALSE( geocodeSection.contains( QStringLiteral( "Calibrate first: rs:sar_calibrate -> rs:sar_geocode.；" ) ) );
+
   const QJsonObject unwrap = capability( QStringLiteral( "rs-sar-unwrap" ) );
   const QJsonObject quality = inputPort( unwrap, QStringLiteral( "qualityInput" ) );
   REQUIRE_FALSE( quality.isEmpty() );
