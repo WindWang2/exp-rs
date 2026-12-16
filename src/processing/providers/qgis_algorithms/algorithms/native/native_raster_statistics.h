@@ -12,6 +12,9 @@
 #include <QFile>
 #include <QTextStream>
 
+#include <cmath>
+#include <limits>
+
 class QgsRasterLayerStatisticsAlgorithm : public QgsProcessingAlgorithm
 {
 public:
@@ -52,14 +55,34 @@ protected:
             Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max |
             Qgis::RasterBandStatistic::Mean | Qgis::RasterBandStatistic::StdDev );
 
+        const bool gathered = stats.statsGathered.testFlag( Qgis::RasterBandStatistic::Min )
+                              && stats.statsGathered.testFlag( Qgis::RasterBandStatistic::Max )
+                              && stats.statsGathered.testFlag( Qgis::RasterBandStatistic::Mean )
+                              && stats.statsGathered.testFlag( Qgis::RasterBandStatistic::StdDev );
+        const bool usable = gathered
+                            && std::isfinite( stats.minimumValue )
+                            && std::isfinite( stats.maximumValue )
+                            && std::isfinite( stats.mean )
+                            && std::isfinite( stats.stdDev )
+                            && stats.minimumValue <= stats.maximumValue
+                            && !( stats.minimumValue == std::numeric_limits<double>::max()
+                                  && stats.maximumValue == std::numeric_limits<double>::lowest() );
+
         QString html;
         html += QStringLiteral( "<html><body>" );
         html += QStringLiteral( "<h2>Raster Layer Statistics: %1</h2>" ).arg( layer->name() );
         html += QStringLiteral( "<table border='1' cellpadding='4'>" );
-        html += QStringLiteral( "<tr><td>Minimum</td><td>%1</td></tr>" ).arg( stats.minimumValue );
-        html += QStringLiteral( "<tr><td>Maximum</td><td>%1</td></tr>" ).arg( stats.maximumValue );
-        html += QStringLiteral( "<tr><td>Mean</td><td>%1</td></tr>" ).arg( stats.mean );
-        html += QStringLiteral( "<tr><td>Std Dev</td><td>%1</td></tr>" ).arg( stats.stdDev );
+        if ( !usable )
+        {
+            html += QStringLiteral( "<tr><td colspan='2'>no valid pixel statistics</td></tr>" );
+        }
+        else
+        {
+            html += QStringLiteral( "<tr><td>Minimum</td><td>%1</td></tr>" ).arg( stats.minimumValue );
+            html += QStringLiteral( "<tr><td>Maximum</td><td>%1</td></tr>" ).arg( stats.maximumValue );
+            html += QStringLiteral( "<tr><td>Mean</td><td>%1</td></tr>" ).arg( stats.mean );
+            html += QStringLiteral( "<tr><td>Std Dev</td><td>%1</td></tr>" ).arg( stats.stdDev );
+        }
         html += QStringLiteral( "</table></body></html>" );
 
         QVariantMap results;
