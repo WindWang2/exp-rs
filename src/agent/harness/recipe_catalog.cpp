@@ -1,6 +1,7 @@
 // src/agent/harness/recipe_catalog.cpp
 #include "recipe_catalog.h"
 #include "jsonio.h"
+#include "recipe_substitution.h"
 
 #include "agent_plan.h"
 #include "entity_resolver.h"
@@ -17,8 +18,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
-#include <cmath>
 #include <map>
 #include <mutex>
 #include <set>
@@ -58,32 +57,6 @@ bool paramBindingCarriesValue( const Json::Value &binding )
   if ( binding.isArray() || binding.isObject() )
     return !binding.empty();
   return false;
-}
-
-/// Issue #867 substitution fidelity: Json::Value::asString() AND the JSON
-/// writer both render doubles in their 17-digit binary expansion ("0.4" ->
-/// "0.40000000000000002"), which leaked into operator params as garbage
-/// thresholds. Floating values use std::to_chars' shortest round-trip form
-/// ("0.4"); other scalars keep their wire spelling.
-std::string bindingToString( const Json::Value &value )
-{
-  if ( value.isString() )
-    return value.asString();
-  if ( value.isDouble() && !value.isIntegral() )
-  {
-#ifdef __cpp_lib_to_chars
-    // Shortest round-trip decimal form; fallback below keeps older standard
-    // libraries compiling (they render the 17-digit expansion instead).
-    char buffer[64];
-    const std::to_chars_result result =
-      std::to_chars( buffer, buffer + sizeof( buffer ), value.asDouble() );
-    if ( result.ec == std::errc() )
-      return std::string( buffer, result.ptr );
-#endif
-  }
-  Json::StreamWriterBuilder builder;
-  builder[ "indentation" ] = "";
-  return Json::writeString( builder, value );
 }
 
 } // namespace
@@ -715,53 +688,6 @@ Json::Value RecipeCatalog::recipe( const std::string &recipeId ) const
   return mRecipes.get( canonical, Json::Value() );
 }
 
-namespace {
-
-/// Replaces the recipe mini-language tokens in one parameter value.
-std::string substituteToken( const std::string &value, const Json::Value &slotPaths,
-                             const Json::Value &outputPaths, const Json::Value &paramBindings )
-{
-  if ( value.rfind( "$outputs.", 0 ) == 0 )
-  {
-    const std::string name = value.substr( 9 );
-    return outputPaths.get( name, "" ).asString();
-  }
-  if ( value.rfind( "$params.", 0 ) == 0 )
-  {
-    const std::string key = value.substr( 8 );
-    if ( paramBindings.isMember( key ) )
-      return bindingToString( paramBindings[key] );
-    return "";
-  }
-  if ( value.rfind( "$", 0 ) == 0 )
-  {
-    // "$<slot>.path" — the only slot field; the slot key itself has no dot.
-    std::string slot = value.substr( 1 );
-    const size_t dot = slot.find( '.' );
-    if ( dot != std::string::npos )
-      slot = slot.substr( 0, dot );
-    return slotPaths.get( slot, "" ).asString();
-  }
-  return value;
-}
-
-Json::Value substituteParams( const Json::Value &params, const Json::Value &slotPaths,
-                              const Json::Value &outputPaths, const Json::Value &paramBindings )
-{
-  Json::Value out( Json::objectValue );
-  for ( const std::string &key : params.getMemberNames() )
-  {
-    const Json::Value &value = params[key];
-    if ( value.isString() )
-      out[key] = substituteToken( value.asString(), slotPaths, outputPaths, paramBindings );
-    else
-      out[key] = value;
-  }
-  return out;
-}
-
-} // namespace
-
 Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
                                               const Json::Value &bindings,
                                               HarnessError &error ) const
@@ -1230,7 +1156,7 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
       state.usesSkipped ? step.get( "params_when_skipped", Json::Value( Json::objectValue ) )
                         : step.get( "params", Json::Value( Json::objectValue ) );
     planStep["params"] =
-      substituteParams( templateParams, slotPaths, outputPaths, paramBindings );
+      recipesubst::substituteParams( templateParams, slotPaths, outputPaths, paramBindings );
     // Declared dependencies gate execution order in the engine — carry them.
     if ( step.isMember( "inputs" ) && step["inputs"].isArray() && !step["inputs"].empty() )
       planStep["inputs"] = step["inputs"];
