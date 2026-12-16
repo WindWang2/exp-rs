@@ -196,6 +196,10 @@ Json::Value RsSarSpeckleOperator::run(const Json::Value& params,
             "input declares conflicting SICNU_SAR_CALIBRATION='" +
                 declaredState.calibration.toStdString() + "' and SICNU_RADIOMETRIC_STATE='" +
                 declaredState.state.toStdString() + "'; refusing to guess the radiometric state" );
+    if (band < 0) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "band must be 0 (all bands) or a 1-based band index");
+    }
     const int bandCount = band > 0 ? 1 : src.bandCount();
     const int firstBand = band > 0 ? band : 1;
     if (firstBand < 1 || firstBand > src.bandCount()) {
