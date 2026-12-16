@@ -126,6 +126,9 @@ struct PlanLimits
     static constexpr int kMaxInputsPerStep = 8;
     static constexpr int kMaxAssets = 256;
     static constexpr int kMaxAcceptanceCriteria = 32;
+    static constexpr int kMaxVerdictReasons = 64;
+    static constexpr int kMaxOpenQuestions = 64;
+    static constexpr int kMaxRisks = 64;
     static constexpr size_t kMaxIdChars = 64;
     static constexpr size_t kMaxTextChars = 512;
 };
