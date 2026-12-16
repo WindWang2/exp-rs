@@ -32,7 +32,11 @@ Resource logging: single-threaded cmake/ctest commands below run with the preset
 
 | Round | Items | Commands | Exit | Status |
 |---|---|---|---|---|
-| R1 | #2319 adoption widening: status_lattice.cpp + session_seams.cpp + plan_tools.cpp + lab_grader_kernels.cpp empty-spec refusal; new tests/test_verification_wave4_lattice.cpp (12 cases; empty-spec refusal cases RED-first) | build target `test_verification_wave4_lattice` (RED baseline) | in progress | pending |
+| R1 | #2319 adoption widening: status_lattice.cpp + session_seams.cpp + plan_tools.cpp + lab_grader_kernels.cpp empty-spec refusal; new tests/test_verification_wave4_lattice.cpp (12 cases) | see below | — | pending |
+| R1-build | First full build of the worktree (test-target closure, 3730 units) | `cmake --build --preset linux-dev --target test_verification_wave4_lattice test_map_tools_measure_crs` | 1 → 0 after fixes (one transient GCC ICE in qgslayoutrendercontext.h on the shared host + one wrong-overload call in the new test; both fixed, ICE resolved on retry) | done |
+| R1-R2-RED | RED run of the five families (before production patches) | `ctest -R 'test_verification_wave4_lattice\|test_map_tools_measure_crs\|test_app_swarm_w4_21\|test_visual_analytics\|test_r14_D_vector_edit_honesty' -j1` (offscreen) | exit 8; **10 failures = 8 designed REDs + measure tolerance tightening + UI-16-F04 OOB assert crash (Qt qFatal on `ys.at(i)` — direct run evidence, `/tmp/goalloop-p0` logs)** | done |
+| R1-R2-GREEN | Patches applied (R1 4-file adoption + R2 6 fixes), rebuild, re-run | `ctest -R 'test_verification_wave4_lattice\|test_map_tools_measure_crs\|test_app_swarm_w4_21\|test_visual_analytics' -j1` | (pending) | pending |
+| R2-note | Honesty family W1b timeouts | 2 pre-existing-family cases (`Facade toggleEditing stop releases…`, `Facade saveEdits on a refused commit…`) timed out in the first RED pass on the loaded shared host; isolated re-run diagnostics in flight; not caused by track edits (APP-9A edit only) | — | investigating |
 
 ## git status --porcelain snapshots
 
