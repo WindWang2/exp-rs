@@ -47,6 +47,15 @@ void pushRadiometricActions( QVector<RepairAction> &actions, const ContractViola
     }
 }
 
+QString adapterOperatorSlug( const QString &operatorId )
+{
+    // Registry ids are prefixed as <family>:<name>. Adapter node ids feed the
+    // executor's safe-node-id contract, where ':' is forbidden, so derive the
+    // suffix from the name segment rather than from a hard-coded prefix width.
+    const int colon = operatorId.indexOf( QLatin1Char( ':' ) );
+    return colon >= 0 ? operatorId.mid( colon + 1 ) : operatorId;
+}
+
 void pushResolutionAction( QVector<RepairAction> &actions, const ContractViolation &violation,
                            const QString &expectedSpec )
 {
@@ -152,9 +161,10 @@ WorkflowDocument WorkflowRepairEngine::applyRepairPlan( const WorkflowDocument &
             const auto idKey = qMakePair( edge.edgeId, action->insertOperatorId );
             const int suffix = idCounters.value( idKey, 0 );
             idCounters[idKey] = suffix + 1;
+            const QString operatorSlug = adapterOperatorSlug( action->insertOperatorId );
             const QString adapterId = suffix == 0
-                ? QStringLiteral( "adapter_%1_%2" ).arg( edge.edgeId, action->insertOperatorId.mid( 3 ) )
-                : QStringLiteral( "adapter_%1_%2_%3" ).arg( edge.edgeId, action->insertOperatorId.mid( 3 ) ).arg( suffix );
+                ? QStringLiteral( "adapter_%1_%2" ).arg( edge.edgeId, operatorSlug )
+                : QStringLiteral( "adapter_%1_%2_%3" ).arg( edge.edgeId, operatorSlug ).arg( suffix );
 
             NodeFact adapter;
             adapter.nodeId = adapterId;

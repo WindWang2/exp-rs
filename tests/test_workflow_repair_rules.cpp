@@ -89,6 +89,9 @@ TEST_CASE( "CRS mismatch alone injects exactly one reproject adapter", "[d17][wo
 
     const WorkflowDocument healed = WorkflowRepairEngine::applyRepairPlan( def, plan );
     REQUIRE( healed.nodes.size() == def.nodes.size() + 1 );
+    const NodeFact *adapter = healed.findNode( QStringLiteral( "adapter_e1_reproject" ) );
+    REQUIRE( adapter != nullptr );
+    REQUIRE( !adapter->nodeId.contains( QLatin1Char( ':' ) ) );
 
     // The old edge is gone; source -> adapter -> target chain took its place.
     REQUIRE( healed.findEdge( "e1" ) == nullptr );
