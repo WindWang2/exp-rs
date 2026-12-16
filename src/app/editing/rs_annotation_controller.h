@@ -62,6 +62,8 @@ class RsAnnotationController : public QObject
     QgsMapTool *selectTool( QgsMapCanvas *canvas, QgsAdvancedDigitizingDockWidget *cadDock );
 
   private:
+    QgsAnnotationLayer *existingAnnotationLayer() const;
+
     QPointer<QgsProject> mProject;
     QPointer<QgsAnnotationLayer> mLayer;
 };
