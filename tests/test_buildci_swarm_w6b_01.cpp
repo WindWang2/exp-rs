@@ -12,6 +12,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QRegularExpression>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -34,6 +36,24 @@ QJsonDocument readJson( const char *relative )
   QJsonParseError error;
   const QJsonDocument doc = QJsonDocument::fromJson( file.readAll(), &error );
   return error.error == QJsonParseError::NoError ? doc : QJsonDocument();
+}
+
+QString readText( const char *relative )
+{
+  QFile file( repoPath( relative ) );
+  if ( !file.open( QIODevice::ReadOnly ) )
+    return QString();
+  return QString::fromUtf8( file.readAll() );
+}
+
+QSet<QString> quotedUppercaseTokens( const QString &text )
+{
+  QSet<QString> out;
+  const QRegularExpression re( QStringLiteral( "\"([A-Z0-9_]+)\"" ) );
+  QRegularExpressionMatchIterator it = re.globalMatch( text );
+  while ( it.hasNext() )
+    out.insert( it.next().captured( 1 ) );
+  return out;
 }
 
 QJsonObject objectAt( const QJsonDocument &doc )
@@ -233,6 +253,26 @@ TEST_CASE( "w6b01 scientific-recipe existence hooks are filesystem targets", "[w
       CHECK( artifact != QStringLiteral( "rs:threshold_raster 步骤统计" ) );
     }
   }
+}
+
+
+TEST_CASE( "w6b01 capability enrichment uses the production failure vocabulary", "[w6b01][capabilities]" )
+{
+  const QString cpp = readText( "src/agent/harness/capability_catalog.cpp" );
+  const int cppStart = cpp.indexOf( QStringLiteral( "kFailureModeCodes[]" ) );
+  REQUIRE( cppStart >= 0 );
+  const int cppEnd = cpp.indexOf( QStringLiteral( "};" ), cppStart );
+  REQUIRE( cppEnd > cppStart );
+  const QSet<QString> productionCodes = quotedUppercaseTokens( cpp.mid( cppStart, cppEnd - cppStart ) );
+
+  const QString py = readText( "scripts/capability_enrichment.py" );
+  const int pyStart = py.indexOf( QStringLiteral( "CLOSED_CODES = {" ) );
+  REQUIRE( pyStart >= 0 );
+  const int pyEnd = py.indexOf( QStringLiteral( "\n}" ), pyStart );
+  REQUIRE( pyEnd > pyStart );
+  const QSet<QString> authoredCodes = quotedUppercaseTokens( py.mid( pyStart, pyEnd - pyStart ) );
+
+  CHECK( authoredCodes == productionCodes );
 }
 
 TEST_CASE( "w6b01 solution contracts avoid wrong semantics and mirror recipe slots", "[w6b01][solutions]" )
