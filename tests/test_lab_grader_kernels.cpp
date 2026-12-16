@@ -950,6 +950,60 @@ TEST_CASE( "file_check: PNG page geometry and MapSpec validation",
     REQUIRE_FALSE( outcomes.at( "f.pre" ).message.contains( QLatin1String( "not parseable" ) ) );
 }
 
+TEST_CASE( "file_check preflight type confusion and deep JSON fail closed",
+           "[lab_grader_kernels][file_check][json]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString artifact = dir.filePath( "artifact.json" );
+    {
+        QFile file( artifact );
+        REQUIRE( file.open( QIODevice::WriteOnly ) );
+        file.write( "{}" );
+    }
+
+    Json::Value typeConfused;
+    typeConfused["exists"] = true;
+    typeConfused["preflight"] = Json::Value( Json::objectValue );
+    typeConfused["preflight"]["max_problems"] = "many";
+    std::map<QString, LabKernelOutcome> outcomes;
+    QString usageError;
+    bool ok = false;
+    REQUIRE_NOTHROW( ok = runLabFileChecks(
+      artifact, { LabKernelSpec{ "f.type", "file_check", typeConfused } }, dir.path(),
+      outcomes, &usageError ) );
+    CHECK_FALSE( ok );
+    CHECK( usageError.contains( QLatin1String( "max_problems" ) ) );
+
+    // Deeply nested artifact bytes are untrusted input: parse refusal must
+    // become a failed grading observation, never a Json::Exception escaping
+    // the kernel runner.
+    const int depth = 1200;
+    std::string deep;
+    deep.reserve( depth * 2 + 1 );
+    deep.append( static_cast<std::size_t>( depth ), '[' );
+    deep += '0';
+    deep.append( static_cast<std::size_t>( depth ), ']' );
+    {
+        QFile file( artifact );
+        REQUIRE( file.open( QIODevice::WriteOnly ) );
+        file.write( deep.data(), static_cast<qint64>( deep.size() ) );
+    }
+    Json::Value deepCheck;
+    deepCheck["exists"] = true;
+    deepCheck["preflight"] = Json::Value( Json::objectValue );
+    deepCheck["preflight"]["max_problems"] = 100;
+    outcomes.clear();
+    usageError.clear();
+    REQUIRE_NOTHROW( ok = runLabFileChecks(
+      artifact, { LabKernelSpec{ "f.deep", "file_check", deepCheck } }, dir.path(),
+      outcomes, &usageError ) );
+    CHECK( ok );
+    REQUIRE( outcomes.count( "f.deep" ) == 1 );
+    CHECK_FALSE( outcomes.at( "f.deep" ).passed );
+    CHECK( outcomes.at( "f.deep" ).message.contains( QLatin1String( "not parseable" ) ) );
+}
+
 TEST_CASE( "file_check containment: sibling-prefix and symlink escapes are refused "
            "without leaking the probed file",
            "[lab_grader_kernels][file_check][containment]" )
