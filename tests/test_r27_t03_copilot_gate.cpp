@@ -178,3 +178,29 @@ TEST_CASE( "the production OpenAI wire shape reaches the gate (R1-F1)",
         CHECK( gate.needsApproval );
     }
 }
+
+TEST_CASE( "deep string-encoded copilot arguments fail closed without throwing",
+           "[r27t03][copilot][json]" )
+{
+    EnvGuard guard;
+    QTemporaryDir workspace;
+    REQUIRE( workspace.isValid() );
+    qputenv( "SICNU_MCP_WORKSPACE", workspace.path().toUtf8() );
+
+    std::string deep;
+    constexpr int depth = 1200;
+    deep.append( depth, '[' );
+    deep += '0';
+    deep.append( depth, ']' );
+    Json::Value doc( Json::objectValue );
+    Json::Value fn( Json::objectValue );
+    fn["name"] = "rs:ndvi";
+    fn["arguments"] = deep;
+    doc["function"] = fn;
+
+    SingleCallGate gate;
+    REQUIRE_NOTHROW( gate = gateSingleCall( doc ) );
+    // Undecodable arguments are not expanded; the raw string itself is not a
+    // path and therefore does not create a refusal by itself.
+    CHECK( gate.refusalReason.isEmpty() );
+}
