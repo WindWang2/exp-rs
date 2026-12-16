@@ -818,17 +818,23 @@ MirrorVerifyReport verifyMirror( const std::string &mirrorDirectory )
 
   for ( const std::string &token : manifest.getMemberNames() )
   {
-    if ( token == "index" )
-      continue;   // the offline index is metadata, not chunk entries
+    if ( token == "index" || token == "manifestVersion" )
+      continue;   // metadata, not chunk entries
     const Json::Value &chunks = manifest[token];
     if ( !chunks.isObject() )
+    {
+      report.badEntries += 1;
       continue;
+    }
     for ( const std::string &chunkKey : chunks.getMemberNames() )
     {
       const Json::Value &chunk = chunks[chunkKey];
-      if ( !chunk.isObject() )
-        continue;
       report.entriesChecked += 1;
+      if ( !chunk.isObject() )
+      {
+        report.badEntries += 1;
+        continue;
+      }
       const std::string file = chunk["file"].isString() ? chunk["file"].asString() : std::string();
       // Referenced = the manifest NAMES the file (name-based, independent of
       // the verdict): a corrupt-but-present file is not an orphan.
@@ -949,13 +955,17 @@ RepairCleanupResult repairCleanup( const std::string &mirrorDirectory )
   }
 
   bool dropped = false;
+  std::vector<std::string> dropTokens;
   for ( const std::string &token : manifest.getMemberNames() )
   {
-    if ( token == "index" )
+    if ( token == "index" || token == "manifestVersion" )
       continue;
     Json::Value &chunks = manifest[token];
     if ( !chunks.isObject() )
+    {
+      dropTokens.push_back( token );
       continue;
+    }
     std::vector<std::string> dropKeys;
     for ( const std::string &chunkKey : chunks.getMemberNames() )
     {
@@ -987,6 +997,12 @@ RepairCleanupResult repairCleanup( const std::string &mirrorDirectory )
       ++result.removedBadEntries;
       dropped = true;
     }
+  }
+  for ( const std::string &token : dropTokens )
+  {
+    manifest.removeMember( token );
+    ++result.removedBadEntries;
+    dropped = true;
   }
   if ( dropped )
   {

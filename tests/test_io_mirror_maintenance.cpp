@@ -206,6 +206,57 @@ TEST_CASE( "repairMirror re-materializes broken entries from the source",
   CHECK( idempotent.remirror.alreadyPresent == 4 );
 }
 
+TEST_CASE( "verifyMirror counts wrong-typed slots and repairMirror removes them",
+           "[io][fabric][mirror][verify][repair][utc12]" )
+{
+  Fixture fix( "repair_wrong_typed_slots" );
+  const MirrorReport report = fix.materialize();
+  REQUIRE( report.mirrored == 4 );
+  const std::string manifestPath = fix.mirrorDir + "/manifest.json";
+
+  Json::Value manifest;
+  {
+    std::ifstream in( manifestPath, std::ios::binary );
+    std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+    Json::CharReaderBuilder builder;
+    std::string errors;
+    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+    REQUIRE( reader->parse( text.data(), text.data() + text.size(), &manifest, &errors ) );
+  }
+
+  bool insertedChunkSlot = false;
+  for ( const std::string &token : manifest.getMemberNames() )
+  {
+    if ( token == "index" || token == "manifestVersion" || !manifest[token].isObject() )
+      continue;
+    manifest[token]["wrong-typed-chunk-slot"] = 42;
+    insertedChunkSlot = true;
+    break;
+  }
+  REQUIRE( insertedChunkSlot );
+  manifest["wrong-typed-token-slot"] = 42;
+  {
+    std::ofstream out( manifestPath, std::ios::binary | std::ios::trunc );
+    out << Json::writeString( Json::StreamWriterBuilder(), manifest );
+  }
+
+  const MirrorVerifyReport before = verifyMirror( fix.mirrorDir );
+  CHECK( before.entriesChecked == 5 );
+  CHECK( before.ok == 4 );
+  CHECK( before.badEntries == 2 );
+
+  const MirrorRepairReport repaired = repairMirror( fix.plan, { fix.mirrorDir } );
+  CHECK( repaired.before.badEntries == 2 );
+  CHECK( repaired.removedBadEntries == 2 );
+  CHECK( repaired.remirror.mirrored == 0 );
+  CHECK( repaired.remirror.alreadyPresent == 4 );
+
+  const MirrorVerifyReport after = verifyMirror( fix.mirrorDir );
+  CHECK( after.entriesChecked == 4 );
+  CHECK( after.ok == 4 );
+  CHECK( after.badEntries == 0 );
+}
+
 TEST_CASE( "repairMirror of LOCAL sources completes while forced offline",
            "[io][fabric][mirror][repair][offline][utc12]" )
 {
