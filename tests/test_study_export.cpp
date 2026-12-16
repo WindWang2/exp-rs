@@ -379,6 +379,17 @@ TEST_CASE( "64-bit seeds round-trip the report JSON without double rounding",
     }
 }
 
+TEST_CASE( "negative legacy seeds are typed row corruption", "[study][export][seed]" )
+{
+    auto row = recordedRowWithSeed( 0 ).toJson();
+    row.remove( QStringLiteral( "seed_u64" ) );
+    row.insert( QStringLiteral( "seed" ), -1.0 );
+    const auto refused = StudyRunRow::fromJson( row );
+    REQUIRE( !refused.has_value() );
+    CHECK( refused.diagnostics().first().code == QStringLiteral( "study.report_invalid_row" ) );
+    CHECK( refused.diagnostics().first().message.contains( QStringLiteral( "negative" ) ) );
+}
+
 TEST_CASE( "run table seeds survive a full report round-trip at 64-bit width",
            "[study][export][seed]" )
 {
