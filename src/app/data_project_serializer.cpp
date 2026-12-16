@@ -720,20 +720,32 @@ data::Result<void> DataProjectSerializer::read(const QDomDocument &document,
     // v1 (issue #746 defense-in-depth).
     workspace.markV3Seen();
     if (!workspaceElement.isNull()) {
-      const QDomElement documentElement =
-          workspaceElement.firstChildElement(QStringLiteral("document"));
-      const QJsonDocument parsed =
-          QJsonDocument::fromJson(documentElement.text().toUtf8());
-      if (parsed.isObject()) {
-        const QVector<data::Diagnostic> restoreDiagnostics =
-            workspace.fromProjectJson(parsed.object());
-        diagnostics += restoreDiagnostics;
-      } else {
+      const QString schemaVersion =
+          workspaceElement.attribute(QStringLiteral("schemaVersion"));
+      if (schemaVersion != QStringLiteral("1")) {
         diagnostics.append(data::Diagnostic{
-            QStringLiteral("workspace.block_unparseable"),
-            QStringLiteral("the v3 workspace block could not be parsed and "
-                           "was skipped; governed state was NOT restored"),
+            QStringLiteral("workspace.unsupported_schema_version"),
+            QStringLiteral("the v3 workspace block schema version '%1' is "
+                           "unsupported and was skipped; governed state was "
+                           "NOT restored")
+                .arg(schemaVersion),
             data::DiagnosticSeverity::Warning});
+      } else {
+        const QDomElement documentElement =
+            workspaceElement.firstChildElement(QStringLiteral("document"));
+        const QJsonDocument parsed =
+            QJsonDocument::fromJson(documentElement.text().toUtf8());
+        if (parsed.isObject()) {
+          const QVector<data::Diagnostic> restoreDiagnostics =
+              workspace.fromProjectJson(parsed.object());
+          diagnostics += restoreDiagnostics;
+        } else {
+          diagnostics.append(data::Diagnostic{
+              QStringLiteral("workspace.block_unparseable"),
+              QStringLiteral("the v3 workspace block could not be parsed and "
+                             "was skipped; governed state was NOT restored"),
+              data::DiagnosticSeverity::Warning});
+        }
       }
     }
     // Assets mirror last so governed state (datasets etc.) sees stable rows.
