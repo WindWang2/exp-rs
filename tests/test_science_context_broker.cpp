@@ -1217,3 +1217,31 @@ TEST_CASE( "RecipeRouter stays consistent under concurrent search and replacemen
     CHECK( searches.load() == kReaders * kRounds );
     CHECK_FALSE( sawCorruptCount.load() );
 }
+
+TEST_CASE( "capability limit zero falls back to the default bound", "[science_context]" )
+{
+    CapabilityFactsLookup lookup;
+    lookup.entriesForIntent = []( const std::string & ) {
+        std::vector<Json::Value> candidates;
+        for ( int i = 0; i < 10; ++i )
+        {
+            Json::Value candidate( Json::objectValue );
+            candidate["id"] = "candidate-" + std::to_string( i );
+            candidate["surface"] = "operator";
+            candidates.push_back( candidate );
+        }
+        return candidates;
+    };
+    lookup.presence = []( const std::string &, const std::string & ) {
+        return OperatorPresence::Present;
+    };
+    lookup.authority = "fixture";
+    lookup.revision = [] { return 1; };
+
+    CapabilityQuery q;
+    q.intent = "ndvi";
+    q.limit = 0;
+    q.facts = &lookup;
+    const auto result = routeCapabilities( q );
+    REQUIRE( result.entries.size() == 8 );
+}

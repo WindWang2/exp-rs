@@ -9,13 +9,15 @@
 
 namespace sicnu::science_context {
 
+inline constexpr int kDefaultCapabilityLimit = 8;
+
 struct CapabilityQuery
 {
     std::string goal;
     std::string intent;
     Json::Value observedState{Json::objectValue};
     ContextConstraints constraints;
-    int limit = 8;
+    int limit = kDefaultCapabilityLimit;
     /// Live capability authority; nullptr ⇒ the router's builtin table runs
     /// and the bundle provenance reports builtin_fallback/degraded.
     const CapabilityFactsLookup *facts = nullptr;
