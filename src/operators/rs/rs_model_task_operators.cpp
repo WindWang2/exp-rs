@@ -246,6 +246,8 @@ Json::Value RsDetectOperator::schema() const
     using namespace schema;
     Json::Value props( Json::objectValue );
     addCommonProps( props );
+    props["output"]["description"] = "Output vector path (.gpkg | .geojson | .shp)";
+    props["output"]["format"] = "vector";
     {
       Json::Value conf( Json::objectValue );
       conf["name"] = "conf";
@@ -264,6 +266,7 @@ Json::Value RsDetectOperator::schema() const
     }
     Json::Value outputs( Json::objectValue );
     addCommonOutputs( outputs, "Output vector path (.gpkg | .geojson | .shp)" );
+    outputs["output"] = makeOutputParam( "output", "Output vector path (.gpkg | .geojson | .shp)", "vector" );
     outputs["detections"] = makeIntegerParam( "detections", "Detections kept after NMS/dedup", 0 );
     outputs["rawDetections"] = makeIntegerParam( "rawDetections", "Detections decoded before NMS/dedup", 0 );
     {

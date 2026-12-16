@@ -83,6 +83,19 @@ QJsonObject inputPort( const QJsonObject &cap, const QString &name )
   return QJsonObject();
 }
 
+QJsonObject outputPort( const QJsonObject &cap, const QString &name )
+{
+  const QJsonArray outputs = cap.value( QStringLiteral( "io" ) ).toObject()
+                               .value( QStringLiteral( "outputs" ) ).toArray();
+  for ( const QJsonValue &value : outputs )
+  {
+    const QJsonObject output = value.toObject();
+    if ( output.value( QStringLiteral( "name" ) ).toString() == name )
+      return output;
+  }
+  return QJsonObject();
+}
+
 QJsonObject parameter( const QJsonObject &cap, const QString &name )
 {
   const QJsonArray parameters = cap.value( QStringLiteral( "io" ) ).toObject()
@@ -397,6 +410,42 @@ TEST_CASE( "table and json outputs are published in algorithm catalogs [F-O-data
   REQUIRE_FALSE( classifyOutput.isEmpty() );
   CHECK( classifyOutput.value( QStringLiteral( "data_kind" ) ).toString() == QStringLiteral( "json" ) );
   CHECK( classifyOutput.value( QStringLiteral( "file_format" ) ).toString() == QStringLiteral( "json" ) );
+}
+
+TEST_CASE( "detection output is published as vector data [F-O-data-processing-algorithm-meta-01-02]",
+           "[buildci][w6b_02][data]" )
+{
+  const QJsonObject detect = loadJsonObject( QStringLiteral( "data/processing/algorithm_meta/rs-detect.json" ) );
+  CHECK( detect.value( QStringLiteral( "output" ) ).toString() == QStringLiteral( "vector" ) );
+
+  const QJsonObject cap = capability( QStringLiteral( "rs-detect" ) );
+  const QJsonObject output = outputPort( cap, QStringLiteral( "output" ) );
+  REQUIRE_FALSE( output.isEmpty() );
+  CHECK( output.value( QStringLiteral( "data_kind" ) ).toString() == QStringLiteral( "vector" ) );
+  CHECK( output.value( QStringLiteral( "file_format" ) ).toString() == QStringLiteral( "vector" ) );
+  const QJsonObject outputParameter = parameter( cap, QStringLiteral( "output" ) );
+  REQUIRE_FALSE( outputParameter.isEmpty() );
+  CHECK( outputParameter.value( QStringLiteral( "type" ) ).toString() == QStringLiteral( "vector" ) );
+
+  QFile pageFile( sourcePath( QStringLiteral( "pi/knowledge/capability-classification.md" ) ) );
+  REQUIRE( pageFile.open( QIODevice::ReadOnly ) );
+  const QString page = QString::fromUtf8( pageFile.readAll() );
+  const int detectSection = page.indexOf( QStringLiteral( "## rs:detect" ) );
+  REQUIRE( detectSection >= 0 );
+  const int nextSection = page.indexOf( QStringLiteral( "\n## rs:" ), detectSection + 1 );
+  REQUIRE( nextSection > detectSection );
+  const QString detectText = page.mid( detectSection, nextSection - detectSection );
+  CHECK( detectText.contains( QStringLiteral( "output（vector）" ) ) );
+  CHECK_FALSE( detectText.contains( QStringLiteral( "output（raster）" ) ) );
+}
+
+TEST_CASE( "image enhancement declares streaming memory behavior [F-O-data-processing-algorithm-meta-02-02]",
+           "[buildci][w6b_02][data]" )
+{
+  const QJsonObject enhancement = capability( QStringLiteral( "rs-image-enhancement" ) );
+  const QJsonObject determinism = enhancement.value( QStringLiteral( "determinism" ) ).toObject();
+  CHECK( determinism.value( QStringLiteral( "memory_policy" ) ).toString() == QStringLiteral( "multipass_streaming" ) );
+  CHECK( determinism.value( QStringLiteral( "large_raster_safe" ) ).toBool() );
 }
 
 TEST_CASE( "HJ-1 CCD uses published spectral ranges [F-O-data-products-01-03]",
