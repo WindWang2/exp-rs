@@ -27,6 +27,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 // Ensure QgsApplication is initialized before tests
@@ -107,6 +108,18 @@ TEST_CASE("SpectralProfileWidget extracts per-band values and labels", "[widget]
     REQUIRE_THAT(widget.values()[1], Catch::Matchers::WithinAbs(107.0, 1e-3));
 
     delete layer;
+}
+
+TEST_CASE("SpectralProfileWidget rejects an all-NaN precomputed spectrum", "[widget][spectral]") {
+    QgisFixture fixture;
+    SpectralProfileWidget widget;
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    widget.setSpectrum( { nan, nan } );
+    CHECK_FALSE( widget.hasData() );
+
+    widget.setSpectrum( { nan, 0.25 } );
+    CHECK( widget.hasData() );
 }
 
 TEST_CASE("SpectralProfileWidget out-of-bounds point yields no data", "[widget][spectral]") {

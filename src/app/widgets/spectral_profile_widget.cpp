@@ -347,19 +347,22 @@ void SpectralProfileWidget::setSpectrum( const QVector<double> &values,
     m_bandLabels = labels.size() == values.size() ? labels : QVector<QString>();
     m_fwhm.fill( 0.0, values.size() ); // ROI spectra carry no FWHM source
     m_layerName = layerName;
-    m_hasData = !values.isEmpty();
 
     // The chart's Y range derives from the displayed values (extractProfile
-    // is not involved for precomputed spectra); reset on the raw range.
+    // is not involved for precomputed spectra); reset on the raw range. A
+    // spectrum with no finite samples is empty data, not a plottable profile.
     m_minValue = 0.0;
     m_maxValue = 0.0;
+    bool anyValid = false;
     for ( double v : values )
     {
         if ( !std::isfinite( v ) )
             continue;
+        anyValid = true;
         m_minValue = (std::min)( m_minValue, v );
         m_maxValue = (std::max)( m_maxValue, v );
     }
+    m_hasData = anyValid;
     if ( m_minValue >= m_maxValue )
         m_maxValue = m_minValue + 1.0;
 
