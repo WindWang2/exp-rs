@@ -224,9 +224,11 @@ TEST_CASE( "TC_SCC_03_AssetStateProviderConcurrentResolve", "[science_context][c
     REQUIRE( cached.ok );
     REQUIRE( cached.summary.revision == "rev_2" );
 
+    // asset_1 was not part of the targeted invalidation above: its initial
+    // rev_1 entry must still be served from cache.
     cached = resolveKey( "asset_1" );
     REQUIRE( cached.ok );
-    REQUIRE( cached.summary.revision == "rev_2" );
+    REQUIRE( cached.summary.revision == "rev_1" );
     resolverRevision.store( 3 );
     provider.invalidateAll();
     cached = resolveKey( "asset_1" );
