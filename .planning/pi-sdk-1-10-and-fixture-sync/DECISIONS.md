@@ -1,0 +1,57 @@
+# DECISIONS — pi-sdk-1-10-and-fixture-sync
+
+Unattended 模式：所有"应问用户"的点按 Autonomy defaults 取默认并在此记录。
+
+## D-001 · GOAL 基线 SHA 漂移的处置
+
+GOAL 捕获时 `origin/master = 239ce0303`；Phase 0 实测已前移至 `9af771a925`（60 提交）。GOAL Phase 0 第 1 步本身就要求记录最新 SHA 并粘入 BASELINE → 取 `9af771a925` 为本 track 的 rebase/分支基点（runbook 第 1 步 `origin/master` 语义）。60 提交零触碰写范围（BASELINE §1），无 Mission 重叠 → 不触发"停止"条款。
+
+## D-002 · gh 登录态步骤的平台适配
+
+GOAL Phase 0 第 2 步的 `$env:APPDATA` 前置为 PowerShell/Windows 语法；本宿主为 Linux，`gh auth status` 直接 exit 0（keyring）。跳过该前置即满足步骤意图；EOF 重试规则保留（未触发）。
+
+## D-003 · 与 05 track 的 `exp-rs-spatial.ts` 重叠协调
+
+Phase 0 时 05（outputs-management-phase2）未开 PR（开放 PR 仅 #2542，workflow 域零交集）→ 无需从写范围剔除文件。`pi/mcp_bridge.ts` 维持只读（GOAL 明文 →05）；本 track 对 `exp-rs-spatial.ts` 的改动限定 pending namespace 段。Phase 8 rebase 时若 05 的 PR 已开且触碰同文件，按 resolving-merge-conflicts skill 处理。
+
+## D-004 · `git check-ignore -v` 对白名单文件的行为
+
+git 2.56.1 的 `-v` 形式对**负模式**打印规则本身且 exit 0；plain 形式对未忽略路径 exit 1。GOAL"确认无输出（exit 1）"按 plain 形式满足：plain exit 1 + `git status --porcelain` 显示 `??`。与 1.8.0 track EVIDENCE 同款记录。
+
+## D-005 · recipe/锁命名
+
+按 Autonomy default 3：`pi-1.10.0-runtime.lock.json`（schema `sicnu.pi-runtime-lock/1` 不变）；patches/manifest 不新增条目（仍是单条 `model-runtime-auth-context`）。
+
+## D-006 · GOAL 前提修正：1.10.0 Breaking Changes 非空
+
+GOAL"三段 CHANGELOG 均无 Breaking Changes 条目"与事实不符：1.10.0 有 1 条（codemode `reachesTools` 返回空工具——pending namespaces 语义下不再泄露脚本将调用的工具名）。判定：触及 codemode 扩展 API；产品 wrapper 禁用 codemode（`breaking-changes-1-8.test.mjs` loadout 断言）、桥接无 codemode 依赖 → 产品面 no-op。升级不停止（方案 §8"专门 PR"条款继续适用）；1.10.0 段差异与判定记 BASELINE §3，钉定断言测试覆盖见 Phase 1。
+
+## D-007 · pending namespace 的命名契约缺口（核心设计裁决）
+
+事实链：① `registerPendingNamespace` JSDoc 要求工具命名 `<namespace.name>__<tool>`；② codemode 等待匹配 `pendingNamespaceOf` 为严格 `<name>__` 前缀（pi-codemode@1.10.0 `dist/names.js:34`）；③ 桥接工具名由 `mcp_bridge.ts:98 piToolName` 生成为 `exprs_<sanitized>`（单下划线）；④ `pi/mcp_bridge.ts` 本 GOAL 列为 read-only（→05），且改名将波及 `tests/surface_diff_snapshot.json`（范围外）与冻结的 surface 快照契约。
+
+选项：（a）改 `exprs__` 前缀——需动只读文件 + 范围外快照，排除；（b）不采用（Autonomy default 2 的触发条件是"行为与签名不符"，本例签名与行为均符合，仅命名契约不满足——不触发）；（c）**采纳：声明 namespace `exprs`（name+description），ready 在工具注册完成时 resolve、二进制缺失/快崩循环时 reject（拒绝路径）**。1.10.0 上实际生效面：getPendingNamespaces 可查询、codemode 连接中展示、ready 拒绝路径；codemode 严格 `__` 等待对现有 `exprs_` 工具名不触发（r42 用真实模块做可执行契约断言，不隐瞒）。完整等待语义以 `exprs__` 改名为前提，归 05 之后的协调；README 如实记载。
+
+## D-008 · checkpoint 准入表两档移动（GOAL read-only 项的最小例外）
+
+`src/agent/runtime/conversation_checkpoint_store.*` 被列 read-only，但 `conversation_checkpoint_store.cpp:50` 注释自述契约："the pinned value must move together with src/agent/runtime/pi_process.cpp and the vendor lock"；且 `pi_conversation_runtime.cpp:168` 以 `kPinnedPiVersion` 比对 checkpoint `piVersion`——不移动则 1.10.0 写入的 checkpoint 全部被 `checkpoint-newer-than-runtime` 拒绝，完整恢复路径断裂，违反 GOAL"升级不完整时不得出部分升级的 PR"（更高优先级约束）。处置：仅移动两文件的两档常量（`kPinnedPiVersion 1.8.0→1.10.0`、`kLegacyPiVersion 1.7.0→1.8.0`）与对应测试期望表，准入逻辑零改动；PR_BODY「Write-scope 声明」列出（同 1.8.0 track D-005/D-008 先例）。
+
+## D-009 · Linux 宿主构建 preset
+
+GOAL"Build entry"指名 development preset `build-dev`；仓库 Linux 开发 preset 以 `CMakePresets.json` 实际为准（AGENTS.md：`linux-dev`）。Phase 4 configure 用仓库实际存在的开发 preset，exit code 记 EVIDENCE；若 `build-dev` 在 Linux 存在则优先其名。
+
+## D-010 · 夹具版本解耦机制（Autonomy default 1 的落地）
+
+单一来源 = `pi/product-runtime/controlled-session.mjs:9` 的 `PI_VERSION` 导出行。Python 驱动（`scripts/pi_p4_acceptance.py`）运行时正则读取该行；C++ 夹具（`tests/test_python_agent_gui_delivery.cpp`）经 CMake `execute_process` 读同一行注入编译定义 `SICNU_PI_SDK_VERSION`。"二选一"取两者并用（GOAL 括号内本就分别指定两侧机制）；读取失败一律硬失败（无回退默认值）。
+
+## D-011 · r41 测试处置
+
+devDependency 升 1.10.0 后，`r41_c_e2e_pi_1_8` / `r41_c_session_dir` 的 `installedVersion === "1.8.0"` 门变 false → 诚实 skip。保留文件为 1.8.0 冻结回归记录（r40→r41 先例 D-007 of 1.8.0 track）；1.10.0 的隔离 e2e 由 r42_c_e2e_pi_1_10 承担。
+
+## D-012 · 对外下载面
+
+除 Autonomy default 5 允许的 npm registry / GitHub（codeload tar.gz 与 raw 同域）外，新增两类既定流程必需的下载：nodejs.org 官方归档（`vendor/node/runtime.lock.json` 钉定 URL + sha256，1.7.0/1.8.0 track 同款）与 `@earendil-works/pi-codemode@1.10.0`（SDK 自身闭包内依赖的契约侦察，Autonomy default 7"SDK 自身闭包"）。均 `--ignore-scripts` / 纯读取，sha256 逐一核对。
+
+## D-013 · AuthContext 补丁重定位策略
+
+BASELINE §6：dist 7 锚点在 1.10.0 恰好一次（d.ts 字节级相同）→ replacements 文本保持不变；`model-runtime.js` 更新 `before_sha256` 并重算 `after_sha256`；`model-runtime.d.ts` 哈希零改动；source patch 需在 1.10.0 源上验证（源文件已变化）→ 可干净应用则仅更新两个 source 哈希，否则重新推导同语义 patch。manifest 的 upstream 块（version/commit/tarball/integrity）全量更新。red/green 在 1.10.0 上重做（未补丁闭包红 / 补丁闭包绿）。
