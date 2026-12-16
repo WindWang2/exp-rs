@@ -179,7 +179,7 @@ class ListTemplatesTool final : public SpatialTool
       task["type"] = "string";
       task["description"] =
         "Task facet (classification|change|sar|vegetation|agriculture|water|disaster|terrain|"
-        "time-series|accuracy|publication) or a suitable_tasks substring";
+        "time-series|accuracy|publication|uncertainty) or a suitable_tasks substring";
       props["task"] = task;
       Json::Value medium( Json::objectValue );
       medium["type"] = "string";
@@ -259,7 +259,7 @@ class ListTemplatesTool final : public SpatialTool
       {
         if ( task.empty() )
         {
-          all.append( tmpl );
+          all.append( compactTemplateSummary( tmpl ) );
           continue;
         }
         bool matches = false;
@@ -276,7 +276,7 @@ class ListTemplatesTool final : public SpatialTool
             matches = matches || candidate.asString().find( task ) != std::string::npos;
         }
         if ( matches )
-          all.append( tmpl );
+          all.append( compactTemplateSummary( tmpl ) );
       }
       Json::Value page = paginate( all, offset, std::clamp( limit, 1, 50 ) );
       Json::Value out( Json::objectValue );

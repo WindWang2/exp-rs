@@ -272,6 +272,28 @@ TEST_CASE( "eval corpus is schema-clean and bounded", "[harness][corpus]" )
   }
 }
 
+TEST_CASE( "cartography template listing stays compact and budgeted",
+           "[harness][cartography]" )
+{
+  SpatialToolRegistry::instance().registerBuiltinTools();
+  auto tool = SpatialToolRegistry::instance().find( "cartography:list_templates" );
+  REQUIRE( tool.has_value() );
+  const SpatialToolResult result = ( *tool )->execute( Json::Value( Json::objectValue ) );
+  REQUIRE( result.success );
+  REQUIRE( result.output["items"].isArray() );
+  REQUIRE( !result.output["items"].empty() );
+  for ( const Json::Value &item : result.output["items"] )
+  {
+    INFO( item.get( "id", "" ).asString() );
+    CHECK( item.isMember( "slot_roles" ) );
+    CHECK_FALSE( item.isMember( "slots" ) );
+    CHECK_FALSE( item.isMember( "recommended_components" ) );
+  }
+  Json::StreamWriterBuilder builder;
+  builder["indentation"] = "";
+  CHECK( Json::writeString( builder, result.output ).size() < 20000 );
+}
+
 TEST_CASE( "eval corpus cases pass against the live tool surface",
            "[harness][corpus]" )
 {
