@@ -296,6 +296,12 @@ TEST_CASE( "Solution aliases resolve to the canonical document", "[platform5][so
   const Json::Value viaAlias = registry.find( "flood.optical" );
   REQUIRE_FALSE( viaAlias.isNull() );
   CHECK( viaAlias["id"].asString() == canonical["id"].asString() );
+
+  const Json::Value slopeClasses = registry.find( "solution.terrain.slope-classes" );
+  REQUIRE_FALSE( slopeClasses.isNull() );
+  const Json::Value viaLegacyElevation = registry.find( "solution.terrain.elevation-zones" );
+  REQUIRE_FALSE( viaLegacyElevation.isNull() );
+  CHECK( viaLegacyElevation["id"].asString() == slopeClasses["id"].asString() );
 }
 
 TEST_CASE( "Solution inheritance merges parents and rejects cycles", "[platform5][solution]" )

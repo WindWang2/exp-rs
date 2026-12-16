@@ -189,6 +189,33 @@ TEST_CASE( "terrain alias presets keep dynamically rerouted outputs", "[agent][r
   }
 }
 
+TEST_CASE( "terrain slope-class recipe has truthful canonical and legacy ids", "[agent][recipes][terrain]" )
+{
+  RecipeCatalog &catalog = RecipeCatalog::instance();
+  catalog.setDirectory( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) )
+                          .filePath( QStringLiteral( "data/agent/recipes" ) ).toStdString() );
+  REQUIRE( catalog.reload() > 0 );
+
+  Json::Value bindings( Json::objectValue );
+  bindings["slots"]["primary"] = "/tmp/dem.tif";
+
+  for ( const char *recipeId : { "harness.terrain_slope_classes", "harness.terrain_elevation_zones" } )
+  {
+    HarnessError error;
+    const Json::Value plan = catalog.instantiateRecipe( recipeId, bindings, error );
+    INFO( recipeId );
+    INFO( error.summary );
+    REQUIRE_FALSE( plan.empty() );
+    CHECK( plan["map_output"]["from_step"].asString() == "zones" );
+
+    std::set<std::string> outputNames;
+    for ( const Json::Value &output : plan["outputs"] )
+      outputNames.insert( output["name"].asString() );
+    CHECK( outputNames.count( "slope" ) == 1 );
+    CHECK( outputNames.count( "slope_classes" ) == 1 );
+  }
+}
+
 TEST_CASE( "fused flood recipe unions water masks through band math", "[agent][recipes][flood]" )
 {
   RecipeCatalog &catalog = RecipeCatalog::instance();
