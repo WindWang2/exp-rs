@@ -888,7 +888,13 @@ BatchAssessmentReport runBatchAssessment( const BatchAssessmentConfig &cfg, cons
             row.verdict = QStringLiteral( "unavailable" );
             row.status = QStringLiteral( "unavailable" );
             if ( row.message.isEmpty() )
+            {
                 row.message = QStringLiteral( "missing evidence — not a silent zero" );
+            }
+            else if ( !row.message.contains( QLatin1String( "missing evidence" ) ) )
+            {
+                row.message += QStringLiteral( "; missing evidence — not a silent zero" );
+            }
         }
 
         if ( row.status == QLatin1String( "corrupted" ) )
