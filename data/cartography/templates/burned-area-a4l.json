@@ -93,6 +93,7 @@
   ],
   "suitable_tasks": [
     "fire",
+    "burn",
     "burned-area"
   ],
   "product_type": "burned_area",

@@ -91,7 +91,7 @@ std::vector<std::string> validateTemplateFacets( const Json::Value &descriptor )
 /// explain why a template matched (and why others did not).
 struct TemplateQuery
 {
-    std::string task;      ///< exact match over facets.tasks
+    std::string task;      ///< exact match over facets.tasks or suitable_tasks
     std::string medium;    ///< exact facets.medium
     std::string purpose;   ///< exact facets.purpose
     std::string keyword;   ///< substring over id + description

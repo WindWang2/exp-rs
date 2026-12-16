@@ -244,6 +244,42 @@ TEST_CASE( "Faceted template search explains matches and ranks facet-complete fi
   }
 }
 
+TEST_CASE( "Every solution task has at least one searchable template", "[platform6][templates][solutions]" )
+{
+  const QString cartographyDir = QString::fromUtf8( SICNU_CARTOGRAPHY_DATA_DIR );
+  const QString solutionsDir = QDir( QDir::cleanPath( cartographyDir + QStringLiteral( "/../agent" ) ) )
+                                  .filePath( QStringLiteral( "solutions" ) );
+
+  SolutionRegistry &solutions = SolutionRegistry::instance();
+  solutions.setDirectory( solutionsDir );
+  solutions.reload();
+  REQUIRE( solutions.loadProblems().isEmpty() );
+  const Json::Value solutionDocs = solutions.solutions();
+  REQUIRE( solutionDocs.isArray() );
+  REQUIRE( !solutionDocs.empty() );
+
+  TemplateRegistry &templates = TemplateRegistry::instance();
+  templates.setDirectory( cartographyDir );
+  templates.reload();
+  REQUIRE( templates.loadProblems().isEmpty() );
+
+  std::set<std::string> tasks;
+  for ( const Json::Value &solution : solutionDocs )
+    for ( const Json::Value &task : solution.get( "tasks", Json::Value( Json::arrayValue ) ) )
+      if ( task.isString() )
+        tasks.insert( task.asString() );
+  REQUIRE( !tasks.empty() );
+
+  for ( const std::string &task : tasks )
+  {
+    TemplateQuery query;
+    query.task = task;
+    const Json::Value result = templates.search( query );
+    INFO( "solution task without a template hit: " << task );
+    CHECK( result["total"].asInt() > 0 );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Milestone E — style semantic applicability
 // ---------------------------------------------------------------------------

@@ -145,6 +145,7 @@
   ],
   "suitable_tasks": [
     "time-series",
+    "temporal",
     "phenology"
   ],
   "product_type": "time_series",

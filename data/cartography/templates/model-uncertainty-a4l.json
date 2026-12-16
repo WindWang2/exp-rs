@@ -93,6 +93,7 @@
   ],
   "suitable_tasks": [
     "uncertainty",
+    "model",
     "quality"
   ],
   "product_type": "uncertainty",

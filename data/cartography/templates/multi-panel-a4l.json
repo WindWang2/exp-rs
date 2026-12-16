@@ -145,7 +145,8 @@
   ],
   "suitable_tasks": [
     "multi-panel",
-    "comparison"
+    "comparison",
+    "preprocessing"
   ],
   "product_type": "multi_panel",
   "recommended_components": [
