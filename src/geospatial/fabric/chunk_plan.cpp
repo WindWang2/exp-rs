@@ -163,6 +163,10 @@ CubeChunkPlan CubeChunkPlan::forVirtualCube( const VirtualCube &cube, const Cube
                                              const CubeSlice &slice )
 {
   slice.validate();
+  if ( !slice.dimensionRanges.empty() )
+    throw GeoError( ErrorCode::Unsupported,
+                    "virtual cubes have no extra named dimensions — dimensionRanges are "
+                    "only supported for multidim descriptors" );
   const VirtualCubeGrid &grid = cube.grid();
   if ( !grid.valid() )
     throw GeoError( ErrorCode::InvalidArgument, "cube grid is invalid — cannot chunk" );
@@ -480,6 +484,36 @@ CubeChunkPlan CubeChunkPlan::forMultidimDescriptor( const MultidimCubeDescriptor
     dim.count = size > 0 ? chunkCount( size, chunk ) : 0;
     plan.mDims.push_back( dim );
   };
+
+  // dimensionRanges may narrow only middle, non-time/non-spatial axes.
+  // Conceptual time/y/x have dedicated slice fields; unknown names must not
+  // be silently ignored (F-S-geospatial-03-07 / #2162).
+  for ( const auto &entry : slice.dimensionRanges )
+  {
+    const std::string &axisName = entry.first;
+    bool sliceable = true;
+    if ( axisName == "time" || axisName == "y" || axisName == "x" ||
+         ( timeIndex != dimCount && axisName == descriptor.axes[timeIndex].name ) ||
+         axisName == descriptor.axes[yIndex].name || axisName == descriptor.axes[xIndex].name )
+      sliceable = false;
+    bool knownMiddleAxis = false;
+    if ( sliceable )
+    {
+      for ( std::size_t i = 0; i < dimCount; ++i )
+      {
+        if ( i == timeIndex || i == yIndex || i == xIndex )
+          continue;
+        if ( descriptor.axes[i].name == axisName )
+        {
+          knownMiddleAxis = true;
+          break;
+        }
+      }
+    }
+    if ( !sliceable || !knownMiddleAxis )
+      throw GeoError( ErrorCode::Unsupported,
+                      "dimension range names no sliceable middle axis: " + axisName );
+  }
 
   // Middle dims in declaration order (skipping time): apply explicit
   // dimensionRanges (bounds-checked against the axis) or keep whole.
