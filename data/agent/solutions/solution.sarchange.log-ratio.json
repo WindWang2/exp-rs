@@ -41,8 +41,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "before",
-   "kind": "raster"
+   "name": "log_ratio",
+   "kind": "raster",
+   "from_output": "log_ratio"
+  },
+  {
+   "name": "change_classified",
+   "kind": "raster",
+   "from_output": "change_classified"
   }
  ],
  "quality_grade": "certified",

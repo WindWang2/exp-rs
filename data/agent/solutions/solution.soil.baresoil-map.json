@@ -40,8 +40,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "bsi",
+   "kind": "raster",
+   "from_output": "bsi"
+  },
+  {
+   "name": "classified",
+   "kind": "raster",
+   "from_output": "classified"
   }
  ],
  "quality_grade": "reviewed",

@@ -42,8 +42,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "before",
-   "kind": "raster"
+   "name": "water_change",
+   "kind": "raster",
+   "from_output": "water_change"
   }
  ],
  "quality_grade": "reviewed",

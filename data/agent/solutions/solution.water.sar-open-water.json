@@ -34,8 +34,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "water_extent",
+   "kind": "raster",
+   "from_output": "water_extent"
   }
  ],
  "quality_grade": "reviewed",

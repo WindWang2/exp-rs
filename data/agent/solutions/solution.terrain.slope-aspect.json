@@ -35,8 +35,19 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "slope",
+   "kind": "raster",
+   "from_output": "slope"
+  },
+  {
+   "name": "aspect",
+   "kind": "raster",
+   "from_output": "aspect"
+  },
+  {
+   "name": "roughness",
+   "kind": "raster",
+   "from_output": "roughness"
   }
  ],
  "quality_grade": "reviewed",

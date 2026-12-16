@@ -36,8 +36,19 @@
  },
  "expected_artifacts": [
   {
-   "name": "collection",
-   "kind": "raster"
+   "name": "evi_series",
+   "kind": "raster",
+   "from_output": "evi_series"
+  },
+  {
+   "name": "smoothed",
+   "kind": "raster",
+   "from_output": "smoothed"
+  },
+  {
+   "name": "phenology",
+   "kind": "raster",
+   "from_output": "phenology"
   }
  ],
  "quality_grade": "reviewed",

@@ -35,8 +35,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "collection",
-   "kind": "raster"
+   "name": "ndbi_series",
+   "kind": "raster",
+   "from_output": "ndbi_series"
+  },
+  {
+   "name": "trend",
+   "kind": "raster",
+   "from_output": "trend"
   }
  ],
  "quality_grade": "reviewed",

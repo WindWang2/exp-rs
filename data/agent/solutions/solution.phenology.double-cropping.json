@@ -35,8 +35,24 @@
  },
  "expected_artifacts": [
   {
-   "name": "collection",
-   "kind": "raster"
+   "name": "ndvi_series",
+   "kind": "raster",
+   "from_output": "ndvi_series"
+  },
+  {
+   "name": "smoothed",
+   "kind": "raster",
+   "from_output": "smoothed"
+  },
+  {
+   "name": "segments",
+   "kind": "raster",
+   "from_output": "segments"
+  },
+  {
+   "name": "phenology",
+   "kind": "raster",
+   "from_output": "phenology"
   }
  ],
  "quality_grade": "reviewed",

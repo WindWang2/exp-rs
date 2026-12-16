@@ -36,8 +36,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "collection",
-   "kind": "raster"
+   "name": "mndwi_series",
+   "kind": "raster",
+   "from_output": "mndwi_series"
+  },
+  {
+   "name": "summary",
+   "kind": "raster",
+   "from_output": "summary"
   }
  ],
  "quality_grade": "reviewed",

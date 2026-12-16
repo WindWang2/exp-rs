@@ -41,8 +41,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "classification",
+   "kind": "raster",
+   "from_output": "classification"
+  },
+  {
+   "name": "classification_clean",
+   "kind": "raster",
+   "from_output": "classification_clean"
   }
  ],
  "quality_grade": "reviewed",

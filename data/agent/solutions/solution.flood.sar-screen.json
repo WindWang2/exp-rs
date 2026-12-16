@@ -53,8 +53,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "flood_extent",
+   "kind": "raster",
+   "from_output": "flood_extent"
+  },
+  {
+   "name": "flood_water",
+   "kind": "raster",
+   "from_output": "flood_water"
   }
  ],
  "quality_grade": "reviewed",

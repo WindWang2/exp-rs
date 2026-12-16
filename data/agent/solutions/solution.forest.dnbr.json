@@ -42,8 +42,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "pre",
-   "kind": "raster"
+   "name": "dnbr",
+   "kind": "raster",
+   "from_output": "dnbr"
+  },
+  {
+   "name": "severity",
+   "kind": "raster",
+   "from_output": "severity"
   }
  ],
  "quality_grade": "certified",

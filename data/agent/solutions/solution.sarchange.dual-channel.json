@@ -47,8 +47,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "before",
-   "kind": "raster"
+   "name": "change_map",
+   "kind": "raster",
+   "from_output": "change_map"
   }
  ],
  "quality_grade": "reviewed",

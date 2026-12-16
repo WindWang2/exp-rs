@@ -38,8 +38,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "mask",
+   "kind": "raster",
+   "from_output": "mask"
+  },
+  {
+   "name": "masked",
+   "kind": "raster",
+   "from_output": "masked"
   }
  ],
  "quality_grade": "reviewed",

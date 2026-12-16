@@ -41,8 +41,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "before",
-   "kind": "raster"
+   "name": "transitions",
+   "kind": "raster",
+   "from_output": "transitions"
   }
  ],
  "quality_grade": "reviewed",

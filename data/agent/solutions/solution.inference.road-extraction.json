@@ -35,8 +35,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "prediction",
+   "kind": "raster",
+   "from_output": "prediction"
   }
  ],
  "quality_grade": "reviewed",

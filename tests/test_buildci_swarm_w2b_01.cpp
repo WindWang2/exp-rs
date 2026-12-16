@@ -306,5 +306,35 @@ TEST_CASE( "solution input contracts mirror their recipe slots", "[buildci][w2b_
       INFO( it.key().toStdString() );
       CHECK( contractNames.contains( it.key() ) );
     }
+
+    QSet<QString> outputNames;
+    QHash<QString, QString> outputKinds;
+    for ( const QJsonValue &value : recipe.value( QStringLiteral( "outputs" ) ).toArray() )
+    {
+      const QJsonObject output = value.toObject();
+      const QString name = output.value( QStringLiteral( "name" ) ).toString();
+      outputNames.insert( name );
+      outputKinds.insert( name, output.value( QStringLiteral( "kind" ) ).toString() );
+    }
+    const QJsonObject presets = recipe.value( QStringLiteral( "presets" ) ).toObject();
+    for ( auto presetIt = presets.constBegin(); presetIt != presets.constEnd(); ++presetIt )
+    {
+      if ( !recipeId.endsWith( QStringLiteral( "_" ) + presetIt.key() ) )
+        continue;
+      for ( const QJsonValue &kept : presetIt.value().toObject().value( QStringLiteral( "keep_outputs" ) ).toArray() )
+        outputNames.insert( kept.toString() );
+    }
+    for ( const QJsonValue &value : solution.value( QStringLiteral( "expected_artifacts" ) ).toArray() )
+    {
+      const QJsonObject artifact = value.toObject();
+      if ( artifact.value( QStringLiteral( "role" ) ).toString() == QStringLiteral( "final_map" ) )
+        continue;
+      const QString fromOutput = artifact.value( QStringLiteral( "from_output" ) ).toString();
+      INFO( artifact.value( QStringLiteral( "name" ) ).toString().toStdString() );
+      CHECK_FALSE( fromOutput.isEmpty() );
+      CHECK( outputNames.contains( fromOutput ) );
+      if ( outputKinds.contains( fromOutput ) )
+        CHECK( artifact.value( QStringLiteral( "kind" ) ).toString() == outputKinds.value( fromOutput ) );
+    }
   }
 }

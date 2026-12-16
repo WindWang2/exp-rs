@@ -35,8 +35,14 @@
  },
  "expected_artifacts": [
   {
-   "name": "result",
-   "kind": "raster"
+   "name": "texture",
+   "kind": "raster",
+   "from_output": "texture"
+  },
+  {
+   "name": "target_mask",
+   "kind": "raster",
+   "from_output": "target_mask"
   }
  ],
  "quality_grade": "reviewed",
