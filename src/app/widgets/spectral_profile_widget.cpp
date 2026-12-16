@@ -1133,8 +1133,14 @@ namespace exp_gui
     bool useWavelengths = m_wavelengths.size() == n;
     for ( int i = 0; useWavelengths && i < n; ++i )
       useWavelengths = m_wavelengths[i] > 0.0;
-    const double wlMin = useWavelengths ? m_wavelengths.front() : 0.0;
-    const double wlMax = useWavelengths ? m_wavelengths.back() : static_cast<double>( n - 1 );
+    double wlMin = 0.0;
+    double wlMax = static_cast<double>( n - 1 );
+    if ( useWavelengths )
+    {
+      const auto range = std::minmax_element( m_wavelengths.begin(), m_wavelengths.end() );
+      wlMin = *range.first;
+      wlMax = *range.second;
+    }
 
     auto xPos = [&]( int i ) -> double {
       const double t = useWavelengths && wlMax > wlMin
@@ -1190,8 +1196,14 @@ namespace exp_gui
     bool useWavelengths = m_wavelengths.size() == n;
     for ( int i = 0; useWavelengths && i < n; ++i )
       useWavelengths = m_wavelengths[i] > 0.0;
-    const double wlMin = useWavelengths ? m_wavelengths.front() : 0.0;
-    const double wlMax = useWavelengths ? m_wavelengths.back() : static_cast<double>( n - 1 );
+    double wlMin = 0.0;
+    double wlMax = static_cast<double>( n - 1 );
+    if ( useWavelengths )
+    {
+      const auto range = std::minmax_element( m_wavelengths.begin(), m_wavelengths.end() );
+      wlMin = *range.first;
+      wlMax = *range.second;
+    }
 
     int best = -1;
     double bestDistance = std::numeric_limits<double>::infinity();

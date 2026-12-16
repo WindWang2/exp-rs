@@ -475,6 +475,32 @@ TEST_CASE("D13 profile widget crosshair emits featureSelected", "[gui][spectral_
     REQUIRE(depth <= 1.0);
 }
 
+TEST_CASE("D13 profile widget scales unordered wavelength metadata by true min/max", "[gui][spectral_widget][d13]") {
+    QgisFixture fixture;
+    exp_gui::SpectralProfileWidget widget;
+    widget.resize(800, 600);
+
+    // Band metadata is not guaranteed to arrive sorted by wavelength. The
+    // chart domain must still be the physical minimum/maximum, never the
+    // first/last array elements.
+    widget.setSpectrum(QVector<double>{0.0, 0.5, 1.0}, QVector<double>{1500.0, 500.0, 1000.0});
+
+    QSignalSpy spy(&widget, &exp_gui::SpectralProfileWidget::featureSelected);
+    REQUIRE(spy.isValid());
+
+    QMouseEvent leftEdge(QEvent::MouseMove, QPointF(56.0, 300.0), QPointF(56.0, 300.0),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &leftEdge);
+    REQUIRE(spy.count() >= 1);
+    CHECK(spy.last().at(0).toDouble() == Catch::Approx(500.0).margin(1e-6));
+
+    QMouseEvent rightEdge(QEvent::MouseMove, QPointF(782.0, 300.0), QPointF(782.0, 300.0),
+                          Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &rightEdge);
+    REQUIRE(spy.count() >= 2);
+    CHECK(spy.last().at(0).toDouble() == Catch::Approx(1500.0).margin(1e-6));
+}
+
 TEST_CASE("D13 profile widget async sampling lands band values and wavelength metadata",
           "[gui][spectral_widget][d13]") {
     QgisFixture fixture;
