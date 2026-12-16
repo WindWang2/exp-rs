@@ -39,27 +39,22 @@ DesignerParameterOption fromProperty( const QString &name, const QJsonObject &pr
         opt.refuseReason = QStringLiteral( "experiment_studio.param_not_numeric: enum not sweepable in v1" );
         return opt;
     }
-    if ( !isNumericType( type ) && !prop.contains( QStringLiteral( "minimum" ) )
-         && !prop.contains( QStringLiteral( "maximum" ) ) )
-    {
-        // Heuristic: raster/string/boolean/output
-        if ( type == QStringLiteral( "boolean" ) || type == QStringLiteral( "string" )
-             || type.isEmpty() || name == QStringLiteral( "input" )
-             || name == QStringLiteral( "output" ) || name.endsWith( QStringLiteral( "Path" ) )
-             || name.endsWith( QStringLiteral( "_path" ) ) )
-        {
-            opt.sweepable = false;
-            opt.refuseReason =
-                QStringLiteral( "experiment_studio.param_not_sweepable: %1 type=%2" ).arg( name, type );
-            return opt;
-        }
-    }
-    if ( !isNumericType( type ) && !prop.contains( QStringLiteral( "minimum" ) )
-         && !prop.contains( QStringLiteral( "maximum" ) ) )
+    if ( !isNumericType( type ) )
     {
         opt.sweepable = false;
-        opt.refuseReason =
-            QStringLiteral( "experiment_studio.param_not_numeric: %1" ).arg( name );
+        if ( type == QStringLiteral( "boolean" )
+             || name == QStringLiteral( "input" ) || name == QStringLiteral( "output" )
+             || name.endsWith( QStringLiteral( "Path" ) )
+             || name.endsWith( QStringLiteral( "_path" ) ) )
+        {
+            opt.refuseReason =
+                QStringLiteral( "experiment_studio.param_not_sweepable: %1 type=%2" ).arg( name, type );
+        }
+        else
+        {
+            opt.refuseReason =
+                QStringLiteral( "experiment_studio.param_not_numeric: %1 type=%2" ).arg( name, type );
+        }
         return opt;
     }
     opt.sweepable = true;
