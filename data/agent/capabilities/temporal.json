@@ -103,6 +103,7 @@
     "family": "temporal",
     "extends": "family:temporal",
     "intents": ["temporal", "change"],
+    "modality": ["optical", "sar"],
     "limitations": ["Monitoring baselines must be disturbance-free to be meaningful"]
   },
   {

@@ -215,7 +215,7 @@
 时序监测算子：对多时相逐像元序列计算 CUSUM、EWMA 或季节性 Mann-Kendall 统计，输出 statistic/extreme/aux 三波段监测栅格，用于发现持续或渐进变化。
 
 - 确定性：逐位一致（bit_exact）
-- 模态：optical
+- 模态：optical、sar
 - 输出：method（string）、output（raster）、sceneCount（integer）
 - 参数：apply_qa_masking（boolean）、band（integer）、band_role（string）、collection（string）、drift（numeric）、input（string）、lambda（numeric）、max_pairwork（integer）、method（enum）、min_observations（integer）、output（raster）、scenes（string[]）、tile_size（integer）
 - 前置条件：Common grid, acquisition times, consistent radiometric state (temporal preflight).
