@@ -178,6 +178,16 @@ TEST_CASE( "w6b01 capability metadata no longer contradicts artifact kinds", "[w
     CHECK( entry.value( QStringLiteral( "verification" ) ).toObject()
              .value( QStringLiteral( "expected_kind" ) ).toString() == QStringLiteral( "table" ) );
   }
+
+  const QJsonObject zonalMeta = readJson( "data/processing/algorithm_meta/capability/rs-zonal-stats.json" ).object();
+  REQUIRE( zonalMeta.value( QStringLiteral( "output" ) ).toString() == QStringLiteral( "table" ) );
+  const QJsonArray filters = readJson( "data/agent/capabilities/filter.json" ).array();
+  const QJsonObject zonal = objectById( filters, QStringLiteral( "rs:zonal_stats" ) );
+  REQUIRE( !zonal.isEmpty() );
+  CHECK( zonal.value( QStringLiteral( "artifacts" ) ).toObject().value( QStringLiteral( "output" ) ).toObject()
+           .value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "table" ) );
+  CHECK( zonal.value( QStringLiteral( "verification" ) ).toObject()
+           .value( QStringLiteral( "expected_kind" ) ).toString() == QStringLiteral( "table" ) );
 }
 
 TEST_CASE( "w6b01 eval cases assert the behavior their names advertise", "[w6b01][evals]" )

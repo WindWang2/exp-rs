@@ -178,8 +178,13 @@
       "thermal",
       "dem"
     ],
+    "artifacts": {
+      "output": {
+        "kind": "table"
+      }
+    },
     "verification": {
-      "expected_kind": "vector"
+      "expected_kind": "table"
     },
     "limitations": [
       "Zones and value raster must describe the same area; CRS is transformed from the zones' declared CRS into the raster CRS",
