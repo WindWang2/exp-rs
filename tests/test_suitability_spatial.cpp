@@ -807,6 +807,41 @@ TEST_CASE( "goal scalars of the wrong JSON type fail typed instead of reading as
     REQUIRE( parsedNumeric->maxCloudCoverPercent == 40.0 );
 }
 
+TEST_CASE( "goal bool string and array fields refuse wrong JSON types",
+           "[suitability][spatial]" )
+{
+    auto expectInvalid = []( QJsonObject json, const char *what )
+    {
+        INFO( what );
+        json.insert( QStringLiteral( "schema_version" ), sicnu::suitability::kSuitabilityGoalSerializationVersion );
+        const auto parsed = SuitabilityGoal::fromJson( json );
+        REQUIRE( !parsed.has_value() );
+        REQUIRE( parsed.diagnostics().first().code == QStringLiteral( "suitability.goal_invalid" ) );
+    };
+
+    // A string "true" used to become false through toBool(false): the exact
+    // opposite of the operator's intent, without a diagnostic.
+    expectInvalid( QJsonObject{ { QStringLiteral( "require_labels" ), QStringLiteral( "true" ) } },
+                   "string bool" );
+    expectInvalid( QJsonObject{ { QStringLiteral( "has_time_window" ), 1 } }, "numeric bool" );
+
+    // A scalar/array mismatch used to become an empty list, dropping the
+    // explicit requirement and letting the profile default reappear.
+    expectInvalid( QJsonObject{ { QStringLiteral( "required_seasons" ), QStringLiteral( "winter" ) } },
+                   "scalar seasons" );
+    expectInvalid( QJsonObject{ { QStringLiteral( "required_band_roles" ), QJsonObject{} } },
+                   "object roles" );
+    expectInvalid( QJsonObject{ { QStringLiteral( "required_seasons" ), QJsonArray{ 1 } } },
+                   "numeric season element" );
+
+    QJsonObject valid;
+    valid.insert( QStringLiteral( "schema_version" ), sicnu::suitability::kSuitabilityGoalSerializationVersion );
+    valid.insert( QStringLiteral( "require_labels" ), true );
+    valid.insert( QStringLiteral( "required_seasons" ), QJsonArray{ QStringLiteral( "winter" ) } );
+    const auto parsedValid = SuitabilityGoal::fromJson( valid );
+    REQUIRE( parsedValid.has_value() );
+}
+
 TEST_CASE( "goal time window JSON reads zoneless stamps as UTC", "[suitability][spatial]" )
 {
     QJsonObject zoneless;
