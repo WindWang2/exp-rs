@@ -896,3 +896,20 @@ TEST_CASE( "smoke: fail-closed timeline disables validate/export affordances (r8
   CHECK( exportBtn->isEnabled() );
   CHECK( artifactEdit->isEnabled() );
 }
+
+TEST_CASE( "smoke: duplicate human evidence submissions are not accumulated",
+           "[teaching][smoke][evidence]" )
+{
+  DockFixture fx( "dedupe_evidence" );
+  fx.dock->openLab( QStringLiteral( "m01" ), QStringLiteral( "lab15_data_inspection" ) );
+  auto *ws = workspaceOf( fx.dock );
+  REQUIRE( ws != nullptr );
+
+  emit ws->humanEvidenceSubmitted( QStringLiteral( "step_1" ), QStringLiteral( "same evidence" ) );
+  emit ws->humanEvidenceSubmitted( QStringLiteral( "step_1" ), QStringLiteral( "same evidence" ) );
+
+  const auto session =
+    sicnu::teaching::LabSessionState::loadFromFile( fx.dock->sessionPath().toStdString() );
+  REQUIRE( session.ok );
+  CHECK( session.evidenceRefs.size() == 1 );
+}
