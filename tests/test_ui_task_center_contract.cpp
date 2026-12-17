@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QString>
 #include <QStringList>
@@ -300,8 +301,24 @@ TEST_CASE( "Thin-client guardrail: no inline raster kernels in dialogs",
     QStringLiteral( "src/app/dialogs/terrain_dialog.cpp" ),
   };
 
-  for ( const QString &relative : dialogSources )
+  // X-UI-03-P3-1: the forbidden-pattern half of this guard scans the whole
+  // dialogs directory — a NEW dialog file is covered the moment it lands,
+  // no manual list edit required. runtime_observability_dialog stays exempt
+  // (read-only projection panel, no computation, no submission).
+  const QDir dialogsDir( QStringLiteral( CMAKE_SOURCE_DIR )
+                         + QStringLiteral( "/src/app/dialogs" ) );
+  REQUIRE( dialogsDir.exists() );
+  const QStringList allDialogFiles =
+      dialogsDir.entryList( { QStringLiteral( "*.cpp" ) }, QDir::Files );
+  REQUIRE( allDialogFiles.size() >= dialogSources.size() );
+  for ( const QString &fileName : allDialogFiles )
   {
+    if ( fileName == QStringLiteral( "runtime_observability_dialog.cpp" )
+         || fileName == QStringLiteral( "raster_processing_dialog_base.cpp" ) )
+      // raster_processing_dialog_base DEFINES the deprecated helper (the ADR
+      // keeps it for legacy/test use); the guard targets call sites.
+      continue;
+    const QString relative = QStringLiteral( "src/app/dialogs/" ) + fileName;
     const QString text = readSource( relative );
     INFO( relative.toStdString() );
     REQUIRE_FALSE( text.isEmpty() );
@@ -312,7 +329,17 @@ TEST_CASE( "Thin-client guardrail: no inline raster kernels in dialogs",
     REQUIRE_FALSE( text.contains( QStringLiteral( "runGdalTask(" ) ) );
     REQUIRE_FALSE( text.contains( QStringLiteral( "GDALRasterIO(" ) ) );
     REQUIRE_FALSE( text.contains( QStringLiteral( "readBandData(" ) ) );
-    // Operator ids reach the Task Center through the shared adapters.
+  }
+
+  // The positive half — operator ids must reach the Task Center through the
+  // shared adapters — keeps its audited computation-dialog list: a dialog
+  // that submits no job at all has nothing to route, so universal enforcement
+  // would be noise.
+  for ( const QString &relative : dialogSources )
+  {
+    const QString text = readSource( relative );
+    INFO( relative.toStdString() );
+    REQUIRE_FALSE( text.isEmpty() );
     const bool submitsThroughSeam =
         text.contains( QStringLiteral( "runOperatorTask(" ) )
         || text.contains( QStringLiteral( "TaskCenter::instance().submitJob" ) )
