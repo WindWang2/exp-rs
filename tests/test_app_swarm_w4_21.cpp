@@ -267,3 +267,15 @@ TEST_CASE( "studio sensitivity parse failure clears the stale chart [UI-19-F13]"
                            { "m_lastSensitivityVm = QJsonObject();\n        rebuildChart();\n        const QString diagnostic",
                              "Report parse failed" } );
 }
+
+TEST_CASE( "status bar heights derive from font metrics, not hardcoded pixels [X-UI-02-F03]", "[w4-21][theme]" )
+{
+    // #2311 X-UI-02-F03: the status bar's fixed 28px height and the CRS
+    // selector's 22px cap clipped content once uiScale pushed the QSS label
+    // font past them. Both must derive from font metrics instead.
+    const QByteArray source = sourceFile( "src/app/main_window_menus.cpp" );
+    REQUIRE( !source.contains( "setFixedHeight( 28 )" ) );
+    REQUIRE( !source.contains( "setMaximumHeight( 22 )" ) );
+    requireSourceContains( "src/app/main_window_menus.cpp",
+                           { "fontMetrics().height() + 8", "fontMetrics().height() + 6" } );
+}
