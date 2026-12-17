@@ -1041,6 +1041,20 @@ void WorkflowRunCoordinator::releaseRunOwnership( const std::string &runId )
         return;
     }
     std::lock_guard<std::mutex> lock( m_mutex );
+    // #2314 SP-01-F02: the persist+release sequence runs outside the fold's
+    // m_mutex scope, so a retry update can re-open the run (#2123
+    // forceSetState Running) in the window between the terminal persist and
+    // this release. Erasing here would drop the flock and the reverse map of
+    // a run that is alive again — the exact ownership the retried lifecycle
+    // still needs. Re-verify under the lock: the release proceeds only for a
+    // run still terminal; a reopened run keeps its ownership record, which
+    // the retry's own eventual finalize releases.
+    for ( const auto &entry : m_runsByPipeline )
+    {
+        if ( entry.second && entry.second->runId() == runId
+             && !isTerminalRunState( entry.second->state() ) )
+            return;
+    }
     m_locksByRunId.erase( runId ); // destructor releases the flock
     // #1097: drop the reverse map so a Failed/Canceled run can be resumed in
     // the same long-lived process (resume refuses "already tracked" otherwise).

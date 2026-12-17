@@ -436,3 +436,21 @@ TEST_CASE( "resume digest budget clamps before the signed multiply (sp-01-f03)",
       { "constexpr qint64 maxMb = 1LL << 20;",
         "std::min( mb, maxMb ) * 1024 * 1024" } );
 }
+
+TEST_CASE( "run ownership release re-verifies terminal state under lock (sp-01-f02)",
+           "[w4-21][workflow]" )
+{
+    // The persist+release sequence runs outside the fold's m_mutex scope, so
+    // a retry update can re-open the run (#2123 forceSetState Running) in the
+    // window between the terminal persist and the release. Erasing ownership
+    // there would drop the flock and reverse map of a run alive again. The
+    // release now re-verifies under the lock and retains ownership for a
+    // reopened run — the retry's own eventual finalize releases it.
+    requireSourceContains(
+      "src/workflow/workflow_run_coordinator.cpp",
+      { "if ( entry.second && entry.second->runId() == runId\n"
+        "             && !isTerminalRunState( entry.second->state() ) )\n"
+        "            return;" } );
+    const QByteArray source = sourceFile( "src/workflow/workflow_run_coordinator.cpp" );
+    REQUIRE( source.contains( "SP-01-F02" ) );
+}
