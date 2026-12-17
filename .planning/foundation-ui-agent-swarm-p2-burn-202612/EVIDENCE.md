@@ -42,13 +42,13 @@ Resource logging: single-threaded cmake/ctest commands below run with the preset
 
 | Round | Items | Result |
 |---|---|---|
-| R1-R2 GREEN | lattice adoption + 6 P2 fixes | 5 families green after relink (honesty APP-9A GREEN; W1b pair timeout = baseline hang, see OUT_OF_SCOPE); committed `e75d59fff1` (R1), `dd5ac4cf99` (R2) |
-| R3 | AG-06-F03, X-AG-04-F03, AG-02-F03, AG-10-F02 | stash-RED 4/4 (harness9 temporal pair via real GTiff fixture + seeded registry; spatial failure-envelope unit; 2 source-contract pins) → GREEN; committed `449b921888` |
-| dedup | UI-14-F02 duplicate guard | upstream #2584 landed the same guard after rebase → duplicate dropped (`e46da20f0e`); UI-14-F02 = fixed-upstream |
-| R4 | UI-19-F03, UI-19-F01, UI-16-F05, X-UI-02-F03, X-UI-02-F04 | stash-RED 5/5 on w4-21 pins → GREEN 48 cases/151 assertions; committed `bf8bef0ad3` |
-| R5 | X-AG-05-F02, UI-11-F04 | autonomy test compile-RED (seam absent) → GREEN 18 cases/193 assertions; w4-21 count-pin RED→GREEN; committed `e0570ce6bd` |
-| R6 | X-UI-04-F01 | stash-RED on w4-21 pin → GREEN 50 cases/157 assertions; committed `3bb512c0e2` |
-| R7 | UI-09-F03 | stash-RED on test_georef_window_rpc_mode restore assertion → GREEN 4 cases/15 assertions; committed `34fec7504a` |
+| R1-R2 GREEN | lattice adoption + 6 P2 fixes | 5 families green after relink (honesty APP-9A GREEN; W1b pair timeout = baseline hang, see OUT_OF_SCOPE); committed `b25cba4fb2` (R1), `d00b380544` (R2) |
+| R3 | AG-06-F03, X-AG-04-F03, AG-02-F03, AG-10-F02 | stash-RED 4/4 (harness9 temporal pair via real GTiff fixture + seeded registry; spatial failure-envelope unit; 2 source-contract pins) → GREEN; committed `7458047f10` |
+| dedup | UI-14-F02 duplicate guard | upstream #2584 landed the same guard after rebase → duplicate dropped (`597bc0d6a0`); UI-14-F02 = fixed-upstream |
+| R4 | UI-19-F03, UI-19-F01, UI-16-F05, X-UI-02-F03, X-UI-02-F04 | stash-RED 5/5 on w4-21 pins → GREEN 48 cases/151 assertions; committed `0e8ff4ad78` |
+| R5 | X-AG-05-F02, UI-11-F04 | autonomy test compile-RED (seam absent) → GREEN 18 cases/193 assertions; w4-21 count-pin RED→GREEN; committed `b00e53f925` |
+| R6 | X-UI-04-F01 | stash-RED on w4-21 pin → GREEN 50 cases/157 assertions; committed `daea9e9bc5` |
+| R7 | UI-09-F03 | stash-RED on test_georef_window_rpc_mode restore assertion → GREEN 4 cases/15 assertions; committed `8a067bc92b` |
 | R10-A | ACP + configure-depends | apply_r10.py: portable::toLocalPath + 5 mcp_resources conversions + 2 boundary comments; cmake/PiRecipe.cmake created, src/agent/CMakeLists.txt block relocated; gates #4/#5 greps verified (0 hits runtime.lock.json; all hits = toLocalPath) |
 | R10-B | sleep replacements | 59 → 49 scan_sleep_assert.py --root . sites: 10 replaced with sicnu_test::waitUntil (honesty ×5, render-settlement ×2, qgis_display_manager, workbench_full_shell, mixed_swarm_w1_28); 49 remaining = 44 negative-oracle + 5 deadline-loop (sleep_final.tsv, 0 positive pairs) |
 

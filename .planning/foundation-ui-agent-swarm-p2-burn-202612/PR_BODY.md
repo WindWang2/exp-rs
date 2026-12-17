@@ -37,13 +37,13 @@ Track: `zcode/foundation-ui-agent-swarm-p2-burn-202612` · base: `origin/master@
 | P2 | UI-08-F07 | #2310 | qgsgeoreferencermainwindow.cpp:285-289 | fixed-upstream | qgsgeoreferencermainwindow.cpp:285-289 "UI-08-F07 (#2339)" makeThreadSafeQObject co-ownership |
 | P2 | UI-08-F08 | #2310 | qgsgeoref_shell_window.cpp:1836-1846 | fixed-upstream | qgsgeoref_shell_window.cpp:1836-1846 rsGeorefNormalizeGcpDestination refuse → GCP not added |
 | P2 | UI-09-F02 | #2310 | rs_georeferencing_session.cpp:64-72 | fixed-upstream | rs_georeferencing_session.cpp:64-72 "UI-09-F02 (#2339)" shared_ptr task co-ownership |
-| P2 | UI-09-F03 | #2310 | rs_georef_params_panel.cpp:542 | fixed | fixed 34fec7504a — leaving RPC mode restores the user dest CRS; test_georef_window_rpc_mode case (stash-RED→GREEN) |
-| P2 | UI-10-F03 | #2310 | ribbon_controller.cpp:306 | fixed | fixed dd5ac4cf99 — ribbon sync captures commandId (mid(4) removed); w4-21 source-contract pin (RED→GREEN) |
+| P2 | UI-09-F03 | #2310 | rs_georef_params_panel.cpp:542 | fixed | fixed 8a067bc92b — leaving RPC mode restores the user dest CRS; test_georef_window_rpc_mode case (stash-RED→GREEN) |
+| P2 | UI-10-F03 | #2310 | ribbon_controller.cpp:306 | fixed | fixed d00b380544 — ribbon sync captures commandId (mid(4) removed); w4-21 source-contract pin (RED→GREEN) |
 | P2 | UI-10-F04 | #2310 | rs_job_panel.cpp:448-462 | fixed-upstream | rs_job_panel.cpp:448-462 passesFilter(status enum)→isActiveStatus incl. Dispatching (:121) |
 | P2 | UI-10-F05 | #2310 | schema_form_builder.cpp:2000-2006 | fixed-upstream | upstream b5faeda3b1 fix(ui): keep enum truncation sentinels unsubmitted (#2585) |
 | P2 | UI-11-F02 | #2310 | qgsclassificationmainwindow.cpp:3007-3012 | deferred-followup | deferred-followup — classification in-flight callback guard spans the open-image state machine (needs its own slice) |
 | P2 | UI-11-F03 | #2310 | :4485-4492 | deferred-followup | deferred-followup — path-restore ordering depends on the same state-machine slice as UI-11-F02 |
-| P2 | UI-11-F04 | #2310 | bandSelectionValid() | fixed | fixed e0570ce6bd — five band-consumption sites guard bandSelectionValid(); w4-21 count pin (stash-RED→GREEN) |
+| P2 | UI-11-F04 | #2310 | bandSelectionValid() | fixed | fixed b00e53f925 — five band-consumption sites guard bandSelectionValid(); w4-21 count pin (stash-RED→GREEN) |
 | P2 | UI-11-F05 | #2310 | rs_classify_flowchart_widget.cpp:355,367 | deferred-followup | deferred-followup — flowchart setter wiring needs per-flow state plumbing across 5 result paths |
 | P2 | UI-12-F03 | #2310 | cross_section_widget.cpp:201,278 | fixed-upstream | cross_section_widget.cpp:201,278 `std::isfinite` filters in draw paths |
 | P2 | UI-12-F04 | #2310 | histogram_widget.cpp:312 | fixed-upstream | histogram_widget.cpp:312 `QPointer self` captured; RsScanPool + marshalTo |
@@ -52,16 +52,16 @@ Track: `zcode/foundation-ui-agent-swarm-p2-burn-202612` · base: `origin/master@
 | P2 | UI-13-F04 | #2310 | qgsvertextool.cpp:3233-3234 | fixed-upstream | qgsvertextool.cpp:3233-3234 `if ( polyline.count() != 2 ) return false;` |
 | P2 | UI-13-F06 | #2310 | qgsvertexeditor.cpp:298-303 | fixed-upstream | fixed-upstream 7c9bf30110 — radius edit rejected without midpoint (#2622) |
 | P2 | UI-14-F01 | #2310 | qgsmaptoolshapecircle2tangentspoint.cpp:155-161 | fixed-upstream | qgsmaptoolshapecircle2tangentspoint.cpp:155-161 `currentDist = testDist` maintained |
-| P2 | UI-14-F02 | #2310 | spectral_roi.cpp:338-354 | fixed-upstream | upstream 1797bdcf19 fix(ui): reject empty ROI spectra (#2584); track pin in w4-21 (duplicate hunk removed e46da20f0e) |
+| P2 | UI-14-F02 | #2310 | spectral_roi.cpp:338-354 | fixed-upstream | upstream 1797bdcf19 fix(ui): reject empty ROI spectra (#2584); track pin in w4-21 (duplicate hunk removed 597bc0d6a0) |
 | P2 | UI-15-F02 | #2310 | data_manager_panel.cpp:1982-1984 | fixed-upstream | data_manager_panel.cpp:1982-1984 `kMaxDetailRows = 200` truncation |
 | P2 | UI-16-F02 | #2310 | agent_ops_control_center_dock.cpp:239-248 | fixed-upstream | agent_ops_control_center_dock.cpp:239-248 requestCancel only when hadRunningOrQueuedTask |
 | P2 | UI-16-F03 | #2310 | rs_obia_main_window.cpp:947-952 | deferred-followup | deferred-followup — OBIA rehydrate worker offload redesign (GUI-thread IO) |
 | P2 | UI-16-F04 | #2310 | va_data.h:141-147 | fixed-upstream | fixed-upstream b9eda67916 — loop bounded by min(xs, ys) (#2593); track test_visual_analytics case adapted (2/2) |
-| P2 | UI-16-F05 | #2310 | rs_obia_main_window.cpp:2069-2074 | fixed | fixed bf8bef0ad3 — OBIA consolidation resolves strategy by row index; w4-21 pin (stash-RED→GREEN) |
+| P2 | UI-16-F05 | #2310 | rs_obia_main_window.cpp:2069-2074 | fixed | fixed 0e8ff4ad78 — OBIA consolidation resolves strategy by row index; w4-21 pin (stash-RED→GREEN) |
 | P2 | UI-17-F04 | #2310 | teaching_admin_dock.cpp:151-156 | deferred-followup | deferred-followup — Windows batch-grader terminate path is platform-specific and untestable on this host |
 | P2 | UI-18-F02 | #2310 | course_home_view_model.cpp:157-162 | fixed-upstream | course_home_view_model.cpp:157-162 double-domain clamp ("static_cast<int>(1e300) is UB"); intOf :18-31 |
 | P2 | UI-18-F03 | #2310 | lab_completion_ledger.cpp:361-363 | deferred-teaching | deferred-teaching (src/teaching outside write scope) |
-| P2 | UI-19-F01 | #2310 | experiment_studio_dock.cpp | fixed | fixed bf8bef0ad3 — invalidateDesignerDraft persists only on state delta; w4-21 pin (stash-RED→GREEN) |
+| P2 | UI-19-F01 | #2310 | experiment_studio_dock.cpp | fixed | fixed 0e8ff4ad78 — invalidateDesignerDraft persists only on state delta; w4-21 pin (stash-RED→GREEN) |
 | P2 | UI-19-F03 | #2310 | experiment_studio_dock.cpp:1794-1800 | fixed-upstream | fixed-upstream 4f3ec2653a — spatial summary failure recorded in report issues (#2627); track dock hunk + pin dropped on rebase |
 | P2 | UI-20-F02 | #2310 | qgsstacsourceselect.cpp:441 | fixed-upstream | qgsstacsourceselect.cpp:441 `geom.equals( QgsGeometry::fromRect( bbox ) )` |
 | P2 | UI-20-F03 | #2310 | :355-371 | fixed-upstream | :355-371 prefetch loop never re-searches; search() clears `mItemsModel` :480 |
@@ -70,7 +70,7 @@ Track: `zcode/foundation-ui-agent-swarm-p2-burn-202612` · base: `origin/master@
 | P2 | X-OLD-F016 | #2310 | qgsmaptoolfillring.cpp:173-178 | fixed-upstream | qgsmaptoolfillring.cpp:173-178 `std::unique_ptr<QgsAttributeDialog>` ("#1934") |
 | P2 | X-UI-02-F02 | #2311 | rs_classify_flowchart_widget.cpp:69 | deferred-followup | deferred-followup — inline setStyleSheet px scaling needs uiScale token conversion design |
 | P2 | X-UI-02-F03 | #2311 | main_window_menus.cpp:919 | fixed-upstream | fixed-upstream e32ee1f46d — status bar heights derived from font metrics (#2632); track change + pin dropped on rebase |
-| P2 | X-UI-02-F04 | #2311 | rs_jm_matrix_widget.cpp:38 | fixed | fixed bf8bef0ad3 — JM matrix palette background/pen + scaled font; w4-21 pin (stash-RED→GREEN) |
+| P2 | X-UI-02-F04 | #2311 | rs_jm_matrix_widget.cpp:38 | fixed | fixed 0e8ff4ad78 — JM matrix palette background/pen + scaled font; w4-21 pin (stash-RED→GREEN) |
 | P2 | X-UI-03-F02 | #2311 | teaching_admin_dock.cpp:157-176 | deferred-followup | deferred-followup — same Windows-only GUI-join family as UI-17-F04 |
 | P2 | X-UI-03-F03 | #2311 | agent_copilot_dock_widget.cpp:534-540 | deferred-followup | deferred-followup — copilot nested-processEvents loop is a state-machine redesign |
 | P2 | X-UI-03-F04 | #2311 | python_script_editor.cpp:42 | deferred-followup | deferred-followup — python editor in-process QThread architecture drift (documented follow-up) |
@@ -98,7 +98,7 @@ Track: `zcode/foundation-ui-agent-swarm-p2-burn-202612` · base: `origin/master@
 | P2 | AG-05-F05 | #2312 | workflow_facts.cpp:512-519 | fixed-upstream | workflow_facts.cpp:512-519 "R1-agent-P2-15" times is parallel by scene index |
 | P2 | AG-05-F06 | #2312 | plan_tools.cpp:1752-1760 | fixed-upstream | plan_tools.cpp:1752-1760 unmapped outputs → Verdict::Indeterminate (lattice #2319) |
 | P2 | AG-06-F01 | #2312 | run_loop.cpp:498-507 | fixed-upstream | run_loop.cpp:498-507 "AG-06-F01 (#2317)" kTransientFailure + timeout markers |
-| P2 | AG-06-F03 | #2312 | scientific_preflight.cpp:552 | fixed | fixed 449b921888 — preflight derives scene count from dates array; harness9 temporal case (stash-RED→GREEN) |
+| P2 | AG-06-F03 | #2312 | scientific_preflight.cpp:552 | fixed | fixed 7458047f10 — preflight derives scene count from dates array; harness9 temporal case (stash-RED→GREEN) |
 | P2 | AG-06-F04 | #2312 | scientific_preflight.cpp:37,796,809 | fixed-upstream | scientific_preflight.cpp:37,796,809 uses facts::isGeographicAuthid |
 | P2 | AG-06-F05 | #2312 | context_checkpoint.cpp:427-437 | fixed-upstream | context_checkpoint.cpp:427-437 "#2315 AG-06-F05" jsonio::stringOr guards |
 | P2 | AG-06-F06 | #2312 | evidence.cpp:270-292 | fixed-upstream | evidence.cpp:270-292 8 MiB bound + parseBounded(128) + try/catch → Corrupt |
@@ -117,7 +117,7 @@ Track: `zcode/foundation-ui-agent-swarm-p2-burn-202612` · base: `origin/master@
 | P2 | AG-09-F05 | #2312 | cartography_tools.cpp:1008-1010 | fixed-upstream | cartography_tools.cpp:1008-1010 "#2315 AG-09-F05" stringOr description |
 | P2 | AG-09-F06 | #2312 | produce.cpp:594 | fixed-upstream | produce.cpp:594 `out["problems"] = result.quality` in JSON projection |
 | P2 | AG-10-F01 | #2312 | temporal_workspace_tools.cpp:637-642 | fixed-upstream | temporal_workspace_tools.cpp:637-642 "#2315 AG-10-F01" type-before-indexing |
-| P2 | AG-10-F02 | #2312 | spatial_tool.h:62-70 | fixed | fixed 449b921888 — failure toJson keeps result; McpToolError.toolData → structuredContent; p2 spatial unit + w4-06 pin (RED→GREEN) |
+| P2 | AG-10-F02 | #2312 | spatial_tool.h:62-70 | fixed | fixed 7458047f10 — failure toJson keeps result; McpToolError.toolData → structuredContent; p2 spatial unit + w4-06 pin (RED→GREEN) |
 | P2 | AG-10-F03 | #2312 | capability_tools.cpp:146-147 | fixed-upstream | capability_tools.cpp:146-147 `QgsCoordinateReferenceSystem( wkt ).authid()` |
 | P2 | AG-10-F04 | #2312 | result_assessment_tool.cpp:222-226 | fixed-upstream | result_assessment_tool.cpp:222-226 isNumeric guards → typed INVALID_PARAMETER |
 | P2 | AG-10-F05 | #2312 | temporal_workspace_tools.cpp:607-609 | fixed-upstream | temporal_workspace_tools.cpp:607-609 kMaxStacResultBytes 8 MiB refusal |
@@ -142,9 +142,9 @@ Track: `zcode/foundation-ui-agent-swarm-p2-burn-202612` · base: `origin/master@
 | P2 | X-AG-03-F06 | #2314 | evidence.cpp:278-283 | fixed-upstream | evidence.cpp:278-283 parseBounded(128) in flow; whole inspect in try/catch :289-296 |
 | P2 | X-AG-04-F01 | #2314 | harness_verification.cpp:395-413 | fixed-upstream | harness_verification.cpp:395-413 type-confused class domain → honest failing check |
 | P2 | X-AG-04-F02 | #2314 | lab_grader_kernels.cpp:397-401 | fixed-upstream | lab_grader_kernels.cpp:397-401 zone_stats requires non-empty `bounds` |
-| P2 | X-AG-04-F03 | #2314 | scientific_preflight.cpp:541-552 | fixed | fixed 449b921888 — preflight warns on scene_count-without-dates; harness9 case (stash-RED→GREEN) |
+| P2 | X-AG-04-F03 | #2314 | scientific_preflight.cpp:541-552 | fixed | fixed 7458047f10 — preflight warns on scene_count-without-dates; harness9 case (stash-RED→GREEN) |
 | P2 | X-AG-05-F01 | #2314 | run_loop.cpp:41-44 | fixed-upstream | run_loop.cpp:41-44 ledgerMutex(); all ledger access under lock_guard :118-174 |
-| P2 | X-AG-05-F02 | #2314 | mcp_server.cpp:1326-1360 | fixed | fixed e0570ce6bd — decideToolExecution exported + manifest classifies runners kCreatesArtifact + mcp gate; autonomy test (compile-RED→GREEN) |
+| P2 | X-AG-05-F02 | #2314 | mcp_server.cpp:1326-1360 | fixed | fixed b00e53f925 — decideToolExecution exported + manifest classifies runners kCreatesArtifact + mcp gate; autonomy test (compile-RED→GREEN) |
 | P2 | X-AG-06-F02 | #2314 | single | fixed-upstream | single isMaskRole: spatial_contracts.cpp:117 used by workflow_facts.cpp:729 + preflight :230 |
 | P2 | X-AG-06-F03 | #2314 | workflow_facts.cpp:748 | fixed-upstream | workflow_facts.cpp:748 `band < 1 || band > bandCount` (1-based) |
 | P2 | X-AG-06-F04 | #2314 | workflow_ir_v2.cpp:143-153 | fixed-upstream | workflow_ir_v2.cpp:143-153 v1Port reads pixel_size/band_count (real vocabulary) |

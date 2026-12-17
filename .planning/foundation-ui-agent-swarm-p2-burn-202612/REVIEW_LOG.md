@@ -4,7 +4,7 @@ Three independent reviews (goal-loop protocol). Each entry: reviewer, scope, fin
 
 ## Review 1 — baseline audit (subagent #1, read-only) — DONE 2026-12-16
 
-Reviewer: read-only Explore agent, one duty = per-row presence verification of the P2 universe at the track base (`3c8eb8daca` = origin/master `9af771a925` + planning commit).
+Reviewer: read-only Explore agent, one duty = per-row presence verification of the P2 universe at the track base (`c4c5355543` = origin/master `9af771a925` + planning commit).
 
 Result: **159 rows audited** (gist_2310 carries 53 + 1 X-OLD appendix row), **113 fixed-upstream / 46 still-present / 0 uncertain**. Full per-row evidence table: `triage_subagent1.tsv` (id · status · file:line quote · seam-availability).
 
