@@ -720,3 +720,14 @@ TEST_CASE( "x-ui-01-f05: ui form icon references resolve in images.qrc", "[swarm
     const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
     REQUIRE( source.find( "mActionOptions.png" ) == std::string::npos );
 }
+
+TEST_CASE( "x-ui-06-f08: crs presets use the canonical settings identity", "[swarm][x-ui][06-f08]" )
+{
+    // ("SICNU","RSStudio") wrote recent-crs entries into a store invisible
+    // to the app identity ("SICNU","SICNU GEO RS") and to default-constructed
+    // QSettings callers.
+    const QByteArray raw = sourceFile( "src/app/crs_presets.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "RSStudio" ) == std::string::npos );
+    REQUIRE( source.find( "SICNU GEO RS" ) != std::string::npos );
+}
