@@ -290,3 +290,16 @@ TEST_CASE( "saveEdits commit-failure status substitutes the layer name (UI-03-F0
       { "tr(\"Failed to save edits for %1 — edits are still buffered\")\n"
         "                .arg(vlayer->name())" } );
 }
+
+TEST_CASE( "a new studio report retires the previous divergence evidence (exp-studio-01-02)",
+           "[w4-21][studio]" )
+{
+    // Export packs m_lastDivergenceVm/m_lastFaultVm unconditionally — a new
+    // report must retire the VMs computed against the previous report's run
+    // context, or the bundle binds report B to report A's evidence.
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.cpp",
+      { "m_lastDivergenceVm = QJsonObject{};",
+        "m_lastFaultVm = QJsonObject{};",
+        "m_session.referenceRunId.clear();" } );
+}
