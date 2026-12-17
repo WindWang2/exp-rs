@@ -799,3 +799,17 @@ TEST_CASE( "x-ui-02-p3-3: qss carries no unsupported letter-spacing or text-tran
         REQUIRE( source.find( "text-transform" ) == std::string::npos );
     }
 }
+
+TEST_CASE( "x-ui-02-p3-2: no ai-attribute qss rules without any property setter", "[swarm][x-ui][02-p3-2]" )
+{
+    // QPushButton[ai="true"] rules were dead styling: nothing in the tree
+    // ever set the 'ai' property, so the AI-emphasis rules could never
+    // activate. Removed rather than left as a silent lie; the design tokens
+    // (ai-soft/ai-line/ai) stay available for intentional use.
+    for ( const char *qss : { "resources/styles.qss", "resources/styles-dark.qss" } )
+    {
+        const QByteArray raw = sourceFile( qss );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        REQUIRE( source.find( "[ai=\"true\"]" ) == std::string::npos );
+    }
+}
