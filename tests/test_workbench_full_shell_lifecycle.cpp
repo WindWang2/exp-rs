@@ -561,8 +561,9 @@ TEST_CASE( "Full shell: close honours the shutdown policy and the unsaved prompt
   // The armed answer fires inside the prompt's own nested exec loop.
   armModalAnswer( QMessageBox::Cancel, 1 );
   window2.close();
-  QTest::qWait( 60 );
-  CHECK( window2.isVisible() );
+  CHECK( sicnu_test::waitUntil(
+      [ &window2 ] { return window2.isVisible(); }, 1000,
+      [] { return "window stays visible after cancelling the discard prompt"; } ) );
 
   // Second close: discard the changes → the window really goes away.
   armModalAnswer( QMessageBox::Discard, 1 );

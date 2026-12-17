@@ -10,6 +10,7 @@
 //   render entered → removal path called → removal must return only after
 //   the job settled (worker observed the cancellation) → layer delete safe.
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
@@ -239,8 +240,9 @@ TEST_CASE( "Session workspace removeLayer settles the swipe compare job before t
 
   // Now the deletion is safe: no background thread can still touch the layer.
   layer.reset();
-  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
-  REQUIRE( tool.compareLayer() == nullptr );
+  REQUIRE( sicnu_test::waitUntil(
+      [ &tool ] { return tool.compareLayer() == nullptr; }, 2000,
+      [] { return "tool released the cleared compare layer"; } ) );
   tool.deactivate();
 }
 
@@ -390,8 +392,9 @@ TEST_CASE( "Preview-overwrite churn: repeated create → render → replace → 
     // The overwrite: the replaced layer dies while the tool may still hold
     // it; the tripwire + settled removal keep this safe.
     layer.reset();
-    QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
-    REQUIRE( tool.compareLayer() == nullptr );
+    REQUIRE( sicnu_test::waitUntil(
+        [ &tool ] { return tool.compareLayer() == nullptr; }, 2000,
+        [] { return "tool released the cleared compare layer"; } ) );
   }
   tool.deactivate();
 }

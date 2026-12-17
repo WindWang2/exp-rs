@@ -31,6 +31,7 @@
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
+#include "support/bounded_wait.h"
 #include "support/qt_lifecycle.h"
 
 #include "vector_test_fixtures.h"
@@ -661,7 +662,9 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     fx.window.copyFeatures();
 
     fx.window.mapCanvas()->setCurrentLayer( target );
-    QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( sicnu_test::waitUntil(
+        [ &fx, target ] { return fx.window.mapCanvas()->currentLayer() == target; }, 2000,
+        [] { return "canvas current layer is the paste target"; } ) );
     REQUIRE( target->startEditing() );
     REQUIRE_FALSE( QgisApp::instance()->clipboard()->isEmpty() );
 
@@ -704,7 +707,9 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     fx.window.copyFeatures();
 
     fx.window.mapCanvas()->setCurrentLayer( target );
-    QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( sicnu_test::waitUntil(
+        [ &fx, target ] { return fx.window.mapCanvas()->currentLayer() == target; }, 2000,
+        [] { return "canvas current layer is the paste target"; } ) );
     REQUIRE( target->startEditing() );
 
     const int undoBefore = target->undoStack()->count();
@@ -903,7 +908,9 @@ TEST_CASE( "Digitizing tools gate on geometry type and expose reasons (R16-D T07
     REQUIRE( layer->isValid() );
     QgsProject::instance()->addMapLayer( layer );
     fx.window.mapCanvas()->setCurrentLayer( layer );
-    QTest::qWait( 20 );
+    REQUIRE( sicnu_test::waitUntil(
+        [ &fx, layer ] { return fx.window.mapCanvas()->currentLayer() == layer; }, 2000,
+        [] { return "canvas current layer is the editing layer"; } ) );
     fx.window.toggleEditing();
     REQUIRE( layer->isEditable() );
     return layer;
@@ -1026,7 +1033,9 @@ TEST_CASE( "Digitizing menu actions follow the editing availability gate (R18-D)
     REQUIRE( poly->isValid() );
     QgsProject::instance()->addMapLayer( poly );
     fx.window.mapCanvas()->setCurrentLayer( poly );
-    QTest::qWait( 20 );
+    REQUIRE( sicnu_test::waitUntil(
+        [ &fx, poly ] { return fx.window.mapCanvas()->currentLayer() == poly; }, 2000,
+        [] { return "canvas current layer is the polygon layer"; } ) );
     fx.window.toggleEditing();
     REQUIRE( poly->isEditable() );
 
@@ -1198,7 +1207,9 @@ TEST_CASE( "Layer switch during a deferred relocation does not crash (R16-D T07 
   QgsVectorLayer *assetLayer = findAssetVectorLayer( assetId );
   REQUIRE( assetLayer != nullptr );
   fx.window.mapCanvas()->setCurrentLayer( assetLayer );
-  QTest::qWait( 20 );
+  REQUIRE( sicnu_test::waitUntil(
+      [ &fx, assetLayer ] { return fx.window.mapCanvas()->currentLayer() == assetLayer; }, 2000,
+      [] { return "canvas current layer is the asset layer"; } ) );
   fx.window.toggleEditing();
   REQUIRE( assetLayer->isEditable() );
 

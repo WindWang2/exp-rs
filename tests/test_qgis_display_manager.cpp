@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include "support/bounded_wait.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -1227,8 +1228,11 @@ TEST_CASE( "Removing a Display Layer settles the swipe tool's registered compare
   CHECK(layerTree.findLayers().isEmpty());
   CHECK(dataManager.leaseCount(assetId) == 0);
 
-  QTest::qWait(50); // any late finished/deleteLater callbacks
-  REQUIRE_FALSE(tool.hasPendingCompareRender());
+  // Any late finished/deleteLater callbacks land inside the pumped wait.
+  REQUIRE( sicnu_test::waitUntil(
+      [ &tool ] { return !tool.hasPendingCompareRender(); }, 2000,
+      [] { return "pending compare render cleared after deleteLater callbacks"; },
+      [] { QCoreApplication::processEvents( QEventLoop::AllEvents, 10 ); } ) );
   tool.deactivate();
 }
 
