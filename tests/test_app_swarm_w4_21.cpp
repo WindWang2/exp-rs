@@ -590,3 +590,14 @@ TEST_CASE( "x-ui-02-f02 flowchart inline styles inherit scaled font [classificat
     INFO( "X-UI-02-F02: inline setStyleSheet px font sizes bypass the global scaling chain" );
     REQUIRE( source.find( "font-size" ) == std::string::npos );
 }
+
+TEST_CASE( "x-ag-02-f04: no fail-silent autonomy-gate decorator shape", "[swarm][x-ag][02-f04]" )
+{
+    // The deleted withAutonomyGate returned a default-constructed result on
+    // deny — indistinguishable from an empty success. gateMutatingOp's
+    // verdict struct is the only sanctioned shape.
+    requireSourceContains( "src/agent_ops/autonomy_ops_gate.h", { "gateMutatingOp" } );
+    const QByteArray source = sourceFile( "src/agent_ops/autonomy_ops_gate.h" );
+    REQUIRE( !source.contains( "return decltype(fn()){};" ) );
+    REQUIRE( !source.contains( "withAutonomyGate" ) );
+}
