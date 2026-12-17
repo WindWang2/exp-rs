@@ -678,3 +678,13 @@ TEST_CASE( "x-ui-01-f03: every command icon name resolves in icons.qrc", "[swarm
     INFO( missing.join( ", " ).toStdString() );
     REQUIRE( missing.isEmpty() );
 }
+
+TEST_CASE( "x-ui-02-p3-4: modal progress elapsed label is translatable", "[swarm][x-ui][02-p3-4]" )
+{
+    // User-visible strings in first-party widgets go through tr(); the modal
+    // progress dialog repaints this label every refresh tick.
+    requireSourceContains( "src/app/widgets/progress_dialog.cpp", { "tr(\"Elapsed: %1:%2\")" } );
+    const QByteArray raw = sourceFile( "src/app/widgets/progress_dialog.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "QString(\"Elapsed:" ) == std::string::npos );
+}
