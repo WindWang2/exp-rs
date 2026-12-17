@@ -2063,11 +2063,18 @@ void RsObiaMainWindow::runHierarchyConsolidation()
     if ( !ok )
         return;
 
+    // UI-16-F05: resolve the strategy by the chosen row's POSITION in the
+    // same list the dialog rendered — matching translated display strings
+    // silently fell through to BottomUp whenever the translation/format
+    // drifted. An out-of-range index is a cancelled/unknown choice.
     RsConsolidationMode mode = RsConsolidationMode::BottomUpMajorityVote;
-    if ( choice.startsWith( tr( "Area-Weighted" ) ) )
+    const int chosenIndex = options.indexOf( choice );
+    if ( chosenIndex == 1 )
         mode = RsConsolidationMode::ProbabilityWeightedVote;
-    else if ( choice.startsWith( tr( "Top-Down" ) ) )
+    else if ( chosenIndex == 2 )
         mode = RsConsolidationMode::TopDownInheritance;
+    else if ( chosenIndex < 0 )
+        return;
 
     QMap<int, QMap<quint32, int>> levelClasses;
     levelClasses[mClassifyLevel] = mSegmentLabels;

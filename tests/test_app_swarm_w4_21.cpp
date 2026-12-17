@@ -367,3 +367,25 @@ TEST_CASE( "spectrum tool refuses zero-pixel ROI instead of delivering NaN [UI-1
     requireSourceContains( "src/app/map_tools/rs_roi_spectrum_tool.cpp",
                            { "profileResult.pixelCount == 0" } );
 }
+
+TEST_CASE( "experiment studio invalidateDesignerDraft persists only on a state delta [UI-19-F01]", "[w4-21][studio]" )
+{
+    // UI-19-F01 (#2310): an unconditional savePersistedSession() on every
+    // field edit fsyncs the session on the GUI thread with nothing to save.
+    requireSourceContains( "src/app/experiment_studio/experiment_studio_dock.cpp",
+                           { "if ( hadDraft || hadAdvancedSpec )", "hadAdvancedSpec" } );
+}
+
+TEST_CASE( "obia hierarchy consolidation resolves the strategy by row index, not translated text [UI-16-F05]", "[w4-21][obia]" )
+{
+    // UI-16-F05 (#2310): startsWith(tr(...)) on user-visible strings meant any
+    // translation/format drift silently produced the default strategy.
+    requireSourceContains( "src/app/obia/rs_obia_main_window.cpp",
+                           { "options.indexOf( choice )", "chosenIndex == 2" } );
+}
+
+TEST_CASE( "jm matrix follows the palette and scaled font [X-UI-02-F04]", "[w4-21][theme]" )
+{
+    requireSourceContains( "src/app/classification/rs_jm_matrix_widget.cpp",
+                           { "palette().color( QPalette::Base )", "QFont matrixFont = font()" } );
+}

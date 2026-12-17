@@ -33,7 +33,9 @@ void RsJmMatrixWidget::setData( const QVector<ClassEntry> &classes,
 void RsJmMatrixWidget::paintEvent( QPaintEvent * )
 {
   QPainter p( this );
-  p.fillRect( rect(), Qt::white );
+  // X-UI-02-F04: palette background/pen and the widget's own (scaled) font —
+  // hardcoded white/black/9pt ignored both the dark theme and uiScale.
+  p.fillRect( rect(), palette().color( QPalette::Base ) );
   const int n = mClasses.size();
   if ( n == 0 )
     return;
@@ -43,7 +45,9 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
   if ( cell < 12 )
     cell = 12;
   const QPoint origin( labelW, labelW );
-  p.setFont( QFont( QStringLiteral( "IBM Plex Mono" ), 9 ) );
+  QFont matrixFont = font();
+  matrixFont.setFamily( QStringLiteral( "IBM Plex Mono" ) );
+  p.setFont( matrixFont );
 
   // Color thresholds match the design.html ArtboardClassify swatches.
   auto colorFor = []( double jm ) -> QColor {
@@ -57,9 +61,10 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
   };
 
   // Row labels (right-aligned) and rotated column labels.
+  const QColor labelPen = palette().color( QPalette::Text );
   for ( int i = 0; i < n; ++i )
   {
-    p.setPen( Qt::black );
+    p.setPen( labelPen );
     p.drawText( QRect( 2, origin.y() + i * cell, labelW - 4, cell ),
                 Qt::AlignVCenter | Qt::AlignRight, mClasses[i].name );
     p.save();
