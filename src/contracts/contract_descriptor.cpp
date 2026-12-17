@@ -30,13 +30,26 @@ bool parseParam( const std::string &key, const Json::Value &p,
     }
     // The object key and the embedded "name" field are two spellings of the
     // same fact — a mismatch is a contract bug (consumers index by either).
-    if ( p.isMember( "name" ) && p["name"].asString() != key )
+    if ( p.isMember( "name" ) && ( !p["name"].isString() || p["name"].asString() != key ) )
     {
         error = "param key '" + key + "' != declared name '" +
                 p["name"].asString() + "'";
         return false;
     }
     out.name = key;
+    // #2314 SP-05-P3-1: every typed read below is guarded — asString()/asDouble()
+    // on a mistyped member (object/array for a scalar, string for a number)
+    // throws jsoncpp LogicError out of what is meant to be a total validator.
+    if ( p.isMember( "type" ) && !p["type"].isString() )
+    {
+        error = "param '" + key + "' field 'type' must be a string";
+        return false;
+    }
+    if ( p.isMember( "description" ) && !p["description"].isString() )
+    {
+        error = "param '" + key + "' field 'description' must be a string";
+        return false;
+    }
     out.type = p.get( "type", "object" ).asString();
     out.description = p.get( "description", "" ).asString();
     if ( p.isMember( "default" ) && !p["default"].isNull() )
@@ -46,12 +59,29 @@ bool parseParam( const std::string &key, const Json::Value &p,
     }
     if ( p.isMember( "enum" ) && p["enum"].isArray() )
         for ( const auto &e : p["enum"] )
+        {
+            if ( !e.isString() )
+            {
+                error = "param '" + key + "' enum members must be strings";
+                return false;
+            }
             out.enumValues.push_back( e.asString() );
+        }
     if ( p.isMember( "minimum" ) || p.isMember( "maximum" ) )
     {
         out.hasRange = true;
         out.hasMinimum = p.isMember( "minimum" );
         out.hasMaximum = p.isMember( "maximum" );
+        if ( out.hasMinimum && !p["minimum"].isNumeric() )
+        {
+            error = "param '" + key + "' field 'minimum' must be numeric";
+            return false;
+        }
+        if ( out.hasMaximum && !p["maximum"].isNumeric() )
+        {
+            error = "param '" + key + "' field 'maximum' must be numeric";
+            return false;
+        }
         if ( out.hasMinimum )
             out.minimum = p["minimum"].asDouble();
         if ( out.hasMaximum )
