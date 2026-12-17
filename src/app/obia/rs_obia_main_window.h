@@ -32,6 +32,7 @@
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QToolBar>
+#include <QFutureWatcher>
 
 #include <memory>
 
@@ -255,4 +256,25 @@ class RsObiaMainWindow : public QMainWindow
     long m_pendingTaskId = -1;
     QProgressDialog *m_pendingProgress = nullptr;
     bool m_overrideCursorActive = false;
+
+    // UI-16-F03 (#2310): task-completion rehydration reads whole label
+    // rasters / feature CSVs. Doing that inside the GUI-thread slot froze
+    // the UI for the duration of the heaviest IO in the chain. The reads
+    // now run on a pool thread; the GUI thread only marshals the parsed
+    // results and continues the chain.
+    struct RehydrateResult
+    {
+        PendingOp op = PendingOp::None;
+        bool ok = false;
+        QString error;
+        RsSegmentMap segMap;
+        RsObjectHierarchy hierarchy;
+        QMap<quint32, RsSegmentFeatures::SegmentStat> stats;
+        bool usedOtb = false;
+        quint64 generation = 0;
+    };
+    QFutureWatcher<RehydrateResult> *m_rehydrateWatcher = nullptr;
+    quint64 m_rehydrateGeneration = 0;
+    bool startRehydration( PendingOp op, bool usedOtb );
+    void onRehydrateFinished();
 };
