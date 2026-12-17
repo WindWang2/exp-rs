@@ -15,7 +15,6 @@
  ***************************************************************************/
 
 #include <catch2/catch_test_macros.hpp>
-#include "support/bounded_wait.h"
 
 #include "plugins/framework/plugin_agent_tool_provider.h"
 #include "plugins/framework/plugin_execution_barrier.h"

@@ -10,7 +10,6 @@
 //   render entered → removal path called → removal must return only after
 //   the job settled (worker observed the cancellation) → layer delete safe.
 #include <catch2/catch_test_macros.hpp>
-#include "support/bounded_wait.h"
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
