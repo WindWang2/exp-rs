@@ -1158,3 +1158,15 @@ TEST_CASE( "sp batch: descriptor scalar guards, mistyped metadata surfaced", "[s
         REQUIRE( source.find( "metadata member is not an object" ) != std::string::npos );
     }
 }
+
+TEST_CASE( "sp batch: parseParam scalar reads are type-guarded", "[swarm][sp-batch4]" )
+{
+    const QByteArray raw = sourceFile( "src/contracts/contract_descriptor.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // SP-05-P3-1: asString()/asDouble() on mistyped members throws jsoncpp
+    // LogicError out of a total validator; every typed read must be guarded.
+    REQUIRE( source.find( "field 'type' must be a string" ) != std::string::npos );
+    REQUIRE( source.find( "field 'minimum' must be numeric" ) != std::string::npos );
+    REQUIRE( source.find( "enum members must be strings" ) != std::string::npos );
+    REQUIRE( source.find( "field 'maximum' must be numeric" ) != std::string::npos );
+}
