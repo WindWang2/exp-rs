@@ -279,3 +279,14 @@ TEST_CASE( "status bar heights derive from font metrics, not hardcoded pixels [X
     requireSourceContains( "src/app/main_window_menus.cpp",
                            { "fontMetrics().height() + 8", "fontMetrics().height() + 6" } );
 }
+
+TEST_CASE( "saveEdits commit-failure status substitutes the layer name (UI-03-F02)",
+           "[w4-21][vector]" )
+{
+    // The literal "%1" reached the status bar because the tr() was never
+    // .arg()-substituted — the user saw the placeholder instead of the layer.
+    requireSourceContains(
+      "src/app/main_window_vector.cpp",
+      { "tr(\"Failed to save edits for %1 — edits are still buffered\")\n"
+        "                .arg(vlayer->name())" } );
+}
