@@ -516,17 +516,6 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
 }
 
 /* ============ RsPanel ============ */
-#rsPanel { background: #1E2229; border: none; }
-#rsPanelHeader {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #22262E, stop:1 #252A33);
-    border-bottom: 1px solid #4A5260;
-}
-#rsPanelTitle {
-    color: #E8ECF1; font-weight: 600; font-size: 11px;
-}
-QToolButton#rsPanelAction { border: none; border-radius: 2px; background: transparent; }
-QToolButton#rsPanelAction:hover { background: #252A33; }
-#rsPanelBody { background: #1E2229; }
 
 QToolButton[rsPanelToolButton="true"] {
     min-width: 22px;
@@ -554,29 +543,8 @@ QTreeView[rsPanelTree="true"]::item:selected {
 }
 
 /* ============ RsTabBar ============ */
-#rsTabBar { background: #1A1D23; border-bottom: 1px solid #4A5260; }
-QToolButton#rsTab {
-    border: none; background: transparent; color: #A8B0BC;
-    padding: 0 12px; font-size: 11px; border-right: 1px solid #343B46;
-}
-QToolButton#rsTab:hover { color: #E8ECF1; }
-QToolButton#rsTab:checked {
-    background: #1E2229; color: #E8ECF1;
-    border-bottom: 2px solid #2BB673; /* ac */
-}
 
 /* ============ RsToolBar ============ */
-#rsToolBar { background: #1E2229; border-bottom: 1px solid #4A5260; }
-#rsToolGroup { border-right: 1px solid #343B46; }
-QToolButton#rsToolBtn {
-    border: 1px solid transparent; border-radius: 3px; padding: 0 8px;
-    min-height: 26px; color: #E8ECF1; font-size: 11px;
-}
-QToolButton#rsToolBtn:hover { background: #252A33; color: #E8ECF1; }
-QToolButton#rsToolBtn:checked {
-    background: rgba(43, 182, 115, 0.10); color: #2BB673;
-    border: 1px solid rgba(43, 182, 115, 0.40);
-}
 
 /* ============ RsStatusBar ============ */
 #rsStatusBar { background: #1A1D23; border-top: 1px solid #4A5260; }
@@ -584,58 +552,15 @@ QToolButton#rsToolBtn:checked {
     font-family: 'IBM Plex Mono', 'SF Mono', monospace; font-size: 11px;
     color: #A8B0BC; padding: 0 10px; border-right: 1px solid #343B46;
 }
-QLabel#rsSegOk { color: #3DCF6A; }
-QLabel#rsSegMuted { color: #A8B0BC; }
 QLabel#rsReadyBusy { color: #E0A82E; font-weight: 600; }
 
 /* ============ RsSearchInput ============ */
-#rsSearchInput { background: #1A1D23; border: 1px solid #4A5260; border-radius: 3px; }
-QLineEdit#rsSearchEdit { background: transparent; border: none; font-size: 12px; color: #E8ECF1; }
 
 /* ============ RsConsole ============ */
-#rsConsole { background: #1E2229; border-top: 1px solid #343B46; }
-QPlainTextEdit#rsConsoleView {
-    background: #1E2229; border: none; padding: 6px 12px;
-    font-family: 'IBM Plex Mono', 'SF Mono', monospace; font-size: 12px;
-    color: #A8B0BC;
-}
 
 /* ============ Property Panel ============ */
-#rsPropScroll { background: #1E2229; border: none; }
-QLabel#rsSectionHeader {
-    color: #A8B0BC; font-size: 10px; font-weight: 600;
-    padding: 8px 10px 4px;
-}
-QLabel#rsPropKey { color: #A8B0BC; font-size: 12px; }
-QLabel#rsPropVal { color: #E8ECF1; font-size: 12px; }
-QLabel#rsPropValMono {
-    color: #E8ECF1; font-family: 'IBM Plex Mono', 'SF Mono', monospace; font-size: 12px;
-}
-QLabel#rsPropEmpty { color: #A8B0BC; font-size: 12px; padding: 24px; }
 
 /* ============ Map Overlays ============ */
-#mapOverlayContainer { background: #2A303A; }
-QLabel#mapInfoPill {
-    background: rgba(30,34,41,0.94); border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 3px; padding: 4px 8px;
-    font-family: 'IBM Plex Mono', 'SF Mono', monospace; font-size: 11px; color: #E8ECF1;
-}
-QToolButton#mapBandBtn {
-    background: rgba(30,34,41,0.94); border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 3px; padding: 4px 9px; font-size: 11px; color: #E8ECF1;
-}
-QToolButton#mapBandBtn:checked {
-    background: #1E2229; color: #2BB673; border: 1px solid rgba(43,182,115,0.40); font-weight: 600;
-}
-QLabel#mapNorth {
-    background: rgba(30,34,41,0.94); border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 17px; color: #2BB673; font-weight: 700; font-size: 12px;
-}
-QLabel#mapScaleBar {
-    background: rgba(30,34,41,0.94); border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 3px; padding: 4px 8px;
-    font-family: 'IBM Plex Mono', 'SF Mono', monospace; font-size: 11px; color: #E8ECF1;
-}
 
 /* ============ Brand ============ */
 QLabel#rsBrandLogo {
@@ -650,48 +575,17 @@ QLabel#rsBrandName {
 QLabel#rsBrandVersion {
     color: #A8B0BC; font-size: 11px; padding: 0 8px;
 }
-QWidget#rsMenuBarBrand, QWidget#rsMenuBarRight {
+QWidget#rsMenuBarBrand {
     background: transparent;
 }
 
 /* ============ Splash Screen ============ */
-QWidget#splashContainer {
-    background-color: #1E2229;
-    border: 2px solid #2BB673;
-    border-radius: 8px;
-}
 
-QLabel#splashTitle {
-    color: #2BB673;
-    font-size: 30px;
-    font-weight: bold;
-}
 
-QLabel#splashSubtitle {
-    color: #A8B0BC;
-    font-size: 13px;
-    margin-bottom: 30px;
-}
 
-QLabel#splashStatus {
-    color: #2BB673;
-    font-size: 11px;
-    font-weight: bold;
-}
 
 /* ============ Agent Dock ============ */
-QScrollArea#agentChatArea {
-    background-color: #1A1D23;
-    border: 1px solid #4A5260;
-    border-radius: 4px;
-}
 
-QLabel#typingIndicator {
-    color: #A8B0BC;
-    font-style: italic;
-    font-size: 11px;
-    margin-left: 10px;
-}
 
 QFrame#userBubble {
     background-color: #1B382B;
@@ -711,36 +605,9 @@ QFrame#agentBubble {
     margin-right: 50px;
 }
 
-QWidget#scriptDrawer {
-    background-color: #22262E;
-    border: 1px solid #4A5260;
-    border-radius: 4px;
-}
 
-QLabel#drawerTitle {
-    color: #E8ECF1;
-    font-size: 12px;
-    font-weight: bold;
-}
 
-#scriptDrawer QTextEdit {
-    background-color: #1E2229;
-    border: 1px solid #4A5260;
-    border-radius: 4px;
-    color: #E8ECF1;
-    font-family: 'IBM Plex Mono', 'SF Mono', monospace;
-    font-size: 11px;
-    padding: 6px;
-}
 
-QPushButton#copyBtn {
-    background-color: #343B46;
-    color: #E8ECF1;
-    border: 1px solid #4A5260;
-    border-radius: 4px;
-    padding: 4px 8px;
-    font-size: 11px;
-}
 
 /* ===== Georeferencer GCP table (design.html ArtboardGeoref) =============== */
 QTableView#rsGcpTable {
@@ -795,26 +662,10 @@ QDialogButtonBox QPushButton {
 
 /* Primary run buttons (object names used across dialogs) */
 QPushButton#rsRunButton,
-QPushButton#m_runButton {
-    background-color: #2BB673;
-    color: #1E2229;
-    border: 1px solid #239A61;
-    font-weight: 600;
-    border-radius: 4px;
-    padding: 6px 16px;
-}
 
 QPushButton#rsRunButton:hover,
-QPushButton#m_runButton:hover {
-    background-color: #239A61;
-}
 
 QPushButton#rsRunButton:disabled,
-QPushButton#m_runButton:disabled {
-    background-color: #4A5260;
-    border-color: #6B7380;
-    color: #A8B0BC;
-}
 
 /* ============ Tables / Headers (global) ============ */
 QTableView, QTableWidget {
@@ -839,9 +690,6 @@ QHeaderView::section {
 }
 
 /* ============ Form labels ============ */
-QFormLayout QLabel, QLabel#rsFormLabel {
-    color: #A8B0BC;
-}
 
 /* ============ Message / tooltip polish ============ */
 QToolTip {
@@ -1067,11 +915,6 @@ QPlainTextEdit[errorState="true"] {
 }
 
 /* Empty-state hint */
-QLabel#rsEmptyHint {
-    color: #A8B0BC;
-    font-size: 13px;
-    padding: 24px;
-}
 
 /* Top chrome height is owned by code (setFixedHeight) — no min/max clamps. */
 #rsTopChrome {
@@ -1093,20 +936,7 @@ QLabel#rsEmptyHint {
     border-top: 1px solid #343B46;
 }
 #rsToolbarStrip QToolBar,
-#rsToolbarRow QToolBar {
-    background: #1E2229;
-    border: none;
-    border-bottom: none;
-    min-height: 0;
-    padding: 0 4px;
-    spacing: 2px;
-}
 #rsToolbarStrip QToolButton,
-#rsToolbarRow QToolButton {
-    min-height: 24px;
-    min-width: 24px;
-    padding: 2px;
-}
 #rsToolbarFlowHost {
     background: #1E2229;
 }
@@ -1128,13 +958,6 @@ QLabel#rsEmptyHint {
 }
 #rsToolbarResizeGrip:hover {
     background: #3DCF6A;
-}
-#rsRibbonHost {
-    background: #1E2229;
-    border: none;
-    border-bottom: 1px solid #343B46;
-    spacing: 0;
-    padding: 0;
 }
 
 #rsRibbonSliderBox { background: transparent; }
@@ -1325,17 +1148,6 @@ QToolButton[ribbonLarge="true"]:disabled {
 }
 
 /* Algorithm dialog parameter form */
-#rsAlgParamForm {
-    background: transparent;
-}
-#rsAlgFieldLabel {
-    color: #A8B0BC;
-    font-size: 12px;
-    font-weight: 500;
-}
-#rsAlgFieldBlock {
-    background: transparent;
-}
 #rsAlgCommandPreviewGroup {
     margin-top: 4px;
 }
@@ -1345,10 +1157,6 @@ QToolButton[ribbonLarge="true"]:disabled {
     border-radius: 4px;
     font-size: 11px;
     color: #E8ECF1;
-}
-#rsAlgParamScroll {
-    border: none;
-    background: transparent;
 }
 
 /* Ribbon combobox (band pickers, modes, …) */

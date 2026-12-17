@@ -835,3 +835,22 @@ TEST_CASE( "x-ui-02-p3-7b: rms scatter widget paints theme-aware", "[swarm][x-ui
     REQUIRE( source.find( "#ffffff" ) == std::string::npos );
     REQUIRE( source.find( "#e6eaef" ) == std::string::npos );
 }
+
+TEST_CASE( "x-ui-02-p3-1: qss object-name selectors have live widgets", "[swarm][x-ui][02-p3-1]" )
+{
+    // Spot-check the audit-confirmed dead object names: every one of these
+    // had zero object-name setters anywhere in src/, so the rules were dead
+    // weight in both themes. The full sweep removed 55 rule blocks.
+    for ( const char *path : { "resources/styles.qss", "resources/styles-dark.qss" } )
+    {
+        const QByteArray raw = sourceFile( path );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        for ( const char *dead : { "rsPanelTitle", "splashTitle", "rsConsoleView", "rsTabBar",
+                                   "rsSearchInput", "typingIndicator", "scriptDrawer", "rsToolBtn",
+                                   "rsPropValMono", "rsRibbonHost", "rsMenuBarRight" } )
+        {
+            INFO( path << " still carries dead object-name rule #" << dead );
+            REQUIRE( source.find( std::string( "#" ) + dead ) == std::string::npos );
+        }
+    }
+}
