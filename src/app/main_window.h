@@ -348,6 +348,7 @@ public:
     void layerProperties();
     void removeLayer();
     void zoomToLayer();
+    void relocateDataSource();
     void about();
     void helpContents();
     void checkVersion();
