@@ -875,3 +875,16 @@ TEST_CASE( "x-ui-02-p3-5: i18n caps ratchet with burn-down and zero-chinese file
     REQUIRE( base.find( "\"src/app/shell/rs_operator_catalog_panel.cpp\": 0" ) != std::string::npos );
     REQUIRE( base.find( "\"src/processing/algorithm_help_catalog.cpp\": 186" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ui-02-p3-5c: i18n gate enrolled in ci", "[swarm][x-ui][02-p3-5c]" )
+{
+    const QByteArray raw = sourceFile( "tests/CMakeLists.txt" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // The audit gate must not carry the SLOW label: ctest -LE SLOW excludes
+    // exactly those tests from every CI lane, which is how the gate rotted
+    // silently in the first place.
+    const size_t pos = source.find( "set_tests_properties(test_i18n_string_audit" );
+    REQUIRE( pos != std::string::npos );
+    const std::string block = source.substr( pos, 300 );
+    REQUIRE( block.find( "LABELS SLOW" ) == std::string::npos );
+}

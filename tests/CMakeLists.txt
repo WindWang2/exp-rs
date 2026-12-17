@@ -17767,10 +17767,13 @@ if(Python_EXECUTABLE)
             "--files" "${CMAKE_SOURCE_DIR}/tests/fixtures/i18n_audit_files.txt"
             "--gate" "${CMAKE_SOURCE_DIR}/tests/fixtures/i18n_string_baseline.json"
             "--selftest")
+  # X-UI-02 follow-up: no SLOW label — the scan finishes in well under a
+  # minute, and the SLOW label is exactly what kept the gate out of CI
+  # (ctest -LE SLOW) while caps and hard classes silently rotted. A gate
+  # that never runs protects nothing.
   set_tests_properties(test_i18n_string_audit PROPERTIES
     TIMEOUT 300
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    LABELS SLOW
   )
 endif()
 
