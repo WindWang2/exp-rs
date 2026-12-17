@@ -346,3 +346,28 @@ TEST_CASE( "stac collections pagination never re-runs the item search (ui-20-f03
         "mCollectionsPrefetchDone = false;",
         "if ( !mCollectionsPrefetchDone && mCollectionsPageCounter < 5 && !cols->nextUrl().isEmpty() )" } );
 }
+
+TEST_CASE( "process drains connect with the process as context (x-ui-03-p3-2)",
+           "[w4-21][teaching]" )
+{
+    // Context-less connections whose lambdas capture stack locals by
+    // reference are correct only while waitForFinished pumps events inside
+    // the same frame; the process-as-context form dies with the process.
+    requireSourceContains(
+      "src/teaching_admin/script_adapters.cpp",
+      { "&proc, [ &drainStdout ]() { drainStdout(); } );",
+        "&proc, [ &drainStderr ]() { drainStderr(); } );" } );
+}
+
+TEST_CASE( "fault diagnosis match is the reduced conjunction (ui-19-f10)",
+           "[w4-21][studio]" )
+{
+    // studentOk's expected-fallback disjunct never contributed: when the
+    // student equals expected, systemOk forces the system onto the same
+    // value, so pred==sys already holds.
+    requireSourceContains(
+      "src/experiment_studio/fault_teaching_projection.cpp",
+      { "vm.diagnosisMatch = !studentPrediction.isEmpty()" } );
+    const QByteArray source = sourceFile( "src/experiment_studio/fault_teaching_projection.cpp" );
+    REQUIRE( !source.contains( "const bool studentOk" ) );
+}

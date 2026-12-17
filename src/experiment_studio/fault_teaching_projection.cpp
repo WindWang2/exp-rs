@@ -100,11 +100,13 @@ FaultTeachingViewModel projectFaultDiagnosis(
                             " original fixture fingerprint changed — contract violation" ) );
     }
     const QString expected = vm.expectedDiagnosisSignature;
-    const bool studentOk = !studentPrediction.isEmpty()
-                           && ( studentPrediction == systemDiagnosis
-                                || ( !expected.isEmpty() && studentPrediction == expected ) );
     const bool systemOk = expected.isEmpty() || systemDiagnosis == expected;
-    vm.diagnosisMatch = studentOk && systemOk
+    // #2310 UI-19-F10: studentOk's expected-fallback branch never contributed
+    // to the match — when the student equals expected, systemOk forces the
+    // system onto the same expected value, so pred==sys already holds. The
+    // conjunction reduced to the three independent conditions.
+    vm.diagnosisMatch = !studentPrediction.isEmpty()
+                        && systemOk
                         && studentPrediction == systemDiagnosis;
     vm.diagnosisMismatch = !vm.diagnosisMatch;
     if ( vm.diagnosisMismatch )
