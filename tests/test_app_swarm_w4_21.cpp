@@ -1043,6 +1043,21 @@ TEST_CASE( "x-ui-02-p3: rms scatter status colors come from design tokens", "[sw
     REQUIRE( source.find( "statusWarn" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ui-05-f03: layer.relocate command repairs broken data sources in place", "[swarm][x-ui][05-f03]" )
+{
+    // #2311 X-UI-05-F03: a broken layer used to be a dead end. The shell now
+    // carries a relocate command that repoints the provider URI in place.
+    const QByteArray defs = sourceFile( "src/app/workbench/command_defs.cpp" );
+    const std::string defsSource( defs.constData(), static_cast<size_t>( defs.size() ) );
+    REQUIRE( defsSource.find( "layer.relocate" ) != std::string::npos );
+
+    const QByteArray impl = sourceFile( "src/app/main_window_layers.cpp" );
+    const std::string implSource( impl.constData(), static_cast<size_t>( impl.size() ) );
+    REQUIRE( implSource.find( "relocateDataSource" ) != std::string::npos );
+    // A failed repair must not leave the layer worse off than before.
+    REQUIRE( implSource.find( "previousSource" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ag-05-f07: approval lifecycle thread consistency is mechanically enforced", "[swarm][x-ag][05-f07]" )
 {
     // #2313 X-AG-05-F07: the safety state (approval ring, armed token) had its

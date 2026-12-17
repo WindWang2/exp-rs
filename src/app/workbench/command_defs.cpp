@@ -163,6 +163,15 @@ void registerShellCommands( sicnu::app::CommandRegistry *registry, QgisDesktopWi
         registry->registerCommand( d );
     }
     {
+        RS_CMD( d, "layer.relocate", QObject::tr( "Relocate Data Source" ),
+                QObject::tr( "Repoint the layer at a moved or renamed data file, keeping symbology and state." ),
+                "l_yer_m_n_ger", QObject::tr( "Layer" ) );
+        d.availability = ContextRules::layerSelected;
+        d.explain = [id = d.id]( const SelectionContextSnapshot &s ) { return ContextRules::unavailabilityReason( s, id ); };
+        d.handler = [window] { window->relocateDataSource(); };
+        registry->registerCommand( d );
+    }
+    {
         RS_CMD( d, "layer.zoomTo", QObject::tr( "Zoom to Layer" ),
                 QObject::tr( "Zooms to the current layer's extent." ), "l_yer_m_n_ger", QObject::tr( "Layer" ) );
         d.shortcut = QKeySequence( QStringLiteral( "Ctrl+L" ) );
