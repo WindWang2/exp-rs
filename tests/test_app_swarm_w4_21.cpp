@@ -590,3 +590,19 @@ TEST_CASE( "x-ui-02-f02 flowchart inline styles inherit scaled font [classificat
     INFO( "X-UI-02-F02: inline setStyleSheet px font sizes bypass the global scaling chain" );
     REQUIRE( source.find( "font-size" ) == std::string::npos );
 }
+
+TEST_CASE( "lattice-adoption: ADR 0212 inventories every parallel verdict system (#2319)",
+           "[swarm][x-ag][lattice][0212]" )
+{
+    requireSourceContains( "docs/adr/0212-verdict-aggregation-inventory.md",
+                           { "verify_status.cpp",
+                             "harness_verification.cpp",
+                             "dataset_qa_report.cpp",
+                             "scientific_preflight.cpp",
+                             "lab_grader_kernels.cpp",
+                             "planner_proposal.cpp",
+                             "fault_expectations.cpp",
+                             "result_lattice.h",
+                             "latticeCombine",
+                             "KEPT" } );
+}
