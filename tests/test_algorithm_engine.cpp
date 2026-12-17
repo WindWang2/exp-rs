@@ -3,6 +3,12 @@
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/python_processing_provider_adapter.h"
 #include "processing/framework/atomic_algorithm_registry.h"
+#include "processing/tools/tool_path_manager.h"
+
+#include <QTemporaryDir>
+#include <QSettings>
+#include <QCoreApplication>
+#include <QFile>
 
 TEST_CASE("AlgorithmEngine - AlgorithmProviderAdapter registration seam", "[processing][algorithm_engine][provider]") {
     auto& engine = sicnu::AlgorithmEngine::instance();
@@ -75,4 +81,48 @@ TEST_CASE("AlgorithmEngine - PythonProcessingProviderAdapter resource profile an
 
     pythonProvider->discoverAlgorithms(engine);
     CHECK(sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter("py:test_algorithm_108") != nullptr);
+}
+
+TEST_CASE("AlgorithmEngine reads tool paths under the GUI settings identity (X-UI-06-F02)",
+          "[processing][algorithm_engine][settings]") {
+    // #2311 X-UI-06-F02: the preferences dialog writes tools/gdalPath under
+    // the GUI identity ("SICNU"/"SICNU GEO RS"), but initialize() read a
+    // plain QSettings — in a CLI/MCP process that is a DIFFERENT file, so the
+    // user's configured tool paths silently never applied. The read must use
+    // the explicit GUI identity, like outputs_commands.cpp already does.
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    QFile probe(tmp.filePath(QStringLiteral("gdalinfo")));
+    REQUIRE(probe.open(QIODevice::WriteOnly));
+    probe.close();
+
+    QSettings guiSettings(QStringLiteral("SICNU"), QStringLiteral("SICNU GEO RS"));
+    const QVariant prevGdal = guiSettings.value(QStringLiteral("tools/gdalPath"));
+    const QVariant prevOtb = guiSettings.value(QStringLiteral("tools/otbPath"));
+    guiSettings.setValue(QStringLiteral("tools/gdalPath"), tmp.path());
+    guiSettings.sync();
+
+    // Simulate a CLI-identity process: the default QSettings identity must
+    // NOT match the GUI's, or the test proves nothing.
+    const QString prevOrg = QCoreApplication::organizationName();
+    const QString prevApp = QCoreApplication::applicationName();
+    QCoreApplication::setOrganizationName(QStringLiteral("x-cli-org"));
+    QCoreApplication::setApplicationName(QStringLiteral("x-cli-app"));
+
+    sicnu::AlgorithmEngine::instance().initialize();
+
+    CHECK(ToolPathManager::instance().gdalToolPath(QStringLiteral("gdalinfo"))
+          == tmp.filePath(QStringLiteral("gdalinfo")));
+
+    // Restore process-global state.
+    ToolPathManager::instance().setGdalPath(QString());
+    QCoreApplication::setOrganizationName(prevOrg);
+    QCoreApplication::setApplicationName(prevApp);
+    if (prevGdal.isValid())
+        guiSettings.setValue(QStringLiteral("tools/gdalPath"), prevGdal);
+    else
+        guiSettings.remove(QStringLiteral("tools/gdalPath"));
+    if (prevOtb.isValid())
+        guiSettings.setValue(QStringLiteral("tools/otbPath"), prevOtb);
+    guiSettings.sync();
 }

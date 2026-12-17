@@ -47,8 +47,11 @@ QList<AlgorithmProviderAdapterPtr> AlgorithmEngine::registeredProviders() const
 
 void AlgorithmEngine::initialize()
 {
-    // Load custom GDAL/OTB tool paths from preferences
-    QSettings toolSettings;
+    // The GUI preferences dialog writes under the GUI identity
+    // ("SICNU"/"SICNU GEO RS"). A plain QSettings in a CLI/MCP process is a
+    // DIFFERENT file — the configured paths would never apply there. Read
+    // under the explicit GUI identity, like outputs_commands.cpp does.
+    QSettings toolSettings( QStringLiteral( "SICNU" ), QStringLiteral( "SICNU GEO RS" ) );
     const QString gdalPath = toolSettings.value( QStringLiteral( "tools/gdalPath" ) ).toString();
     const QString otbPath = toolSettings.value( QStringLiteral( "tools/otbPath" ) ).toString();
     if ( !gdalPath.isEmpty() )
