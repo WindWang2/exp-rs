@@ -184,8 +184,9 @@ TEST_CASE( "Recompute slot cost stays millisecond-scale (#1794 bench)",
     slotUs.push_back( t.nsecsElapsed() / 1000 );
     QThread::msleep( 40 ); // pace dispatches; landings replace curves
   }
-  QThread::msleep( 400 );
-  QCoreApplication::processEvents( QEventLoop::AllEvents, 50 );
+  // #1751: condition wait instead of a fixed settle sleep — pump until the
+  // final landing has replaced the curves (or fail naming the state).
+  pumpUntil( [&] { return curves->curves().size() == 4; }, 30000 );
 
   fprintf(stderr, "[BENCH] recompute(1200x1200x3, 40 ROIs): slot p50=%.3fms p95=%.3fms; first landing e2e=%.1fms\n",
           percentile( slotUs, 0.5 ), percentile( slotUs, 0.95 ), e2eMs );
