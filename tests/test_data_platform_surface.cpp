@@ -59,7 +59,9 @@ struct SeededStore
     QString versionId;
     QString manifestId;
 
-    explicit SeededStore( int sampleCount = 20 )
+    explicit SeededStore( int sampleCount = 20, bool plantDuplicateDigests = true,
+                          bool sharedGroups = true, bool sharedScenes = true,
+                          bool closePoints = true )
     {
         REQUIRE( store.open( fixture.datasetDb ) );
         const auto datasetId = DatasetId::generate();
@@ -83,15 +85,24 @@ struct SeededStore
                 SampleId::generate().toString() );
             sample.setDatasetVersionId( versionId );
             sample.setKind( SampleKind::Point );
-            sample.setGroupId( i % 2 == 0 ? QStringLiteral( "group-a" ) : QStringLiteral( "group-b" ) );
+            sample.setGroupId( sharedGroups
+                                   ? ( i % 2 == 0 ? QStringLiteral( "group-a" )
+                                                  : QStringLiteral( "group-b" ) )
+                                   : QStringLiteral( "group-%1" ).arg( i ) );
             PointSample point;
-            point.x = i;
-            point.y = i * 2;
+            point.x = closePoints ? i : i * 10000.0;
+            point.y = closePoints ? i * 2 : i * 20000.0;
             sample.payload() = point;
             sample.provenance()[QStringLiteral( "scene_id" )] =
-                i % 4 == 0 ? QStringLiteral( "scene-1" ) : QStringLiteral( "scene-2" );
+                sharedScenes ? ( i % 4 == 0 ? QStringLiteral( "scene-1" )
+                                            : QStringLiteral( "scene-2" ) )
+                             : QStringLiteral( "scene-%1" ).arg( i );
+            // Planted duplicates feed the leakage findings in small fixtures;
+            // large scan fixtures need unique digests or the pairwise finding
+            // cap refuses the audit before the scan cap is even reachable.
             sample.provenance()[QStringLiteral( "content_digest" )] =
-                QStringLiteral( "digest-%1" ).arg( i % 5 ); // planted duplicates
+                plantDuplicateDigests ? QStringLiteral( "digest-%1" ).arg( i % 5 )
+                                      : QStringLiteral( "digest-unique-%1" ).arg( i );
             samples.append( sample );
         }
         REQUIRE( store.addSamples( samples ).has_value() );
@@ -367,6 +378,10 @@ TEST_CASE( "dataset: tools expose bounded, truthful projections",
     CHECK( audit.value( QStringLiteral( "persisted" ) ).toBool() );
     const auto reportJson = audit.value( QStringLiteral( "report" ) ).toMap();
     CHECK( !reportJson.value( QStringLiteral( "findings" ) ).toList().isEmpty() );
+
+    // Small scans are never marked capped (honesty floor for the large case).
+    CHECK( !audit.value( QStringLiteral( "scan_capped" ) ).toBool() );
+    CHECK( audit.value( QStringLiteral( "scanned_samples" ) ).toLongLong() == 20 );
 
     // Negative thresholds are vacuous audits, not strict ones — refused typed.
     QVariantMap negativeArgs = baseArgs( seeded.fixture.datasetDb );
@@ -853,4 +868,19 @@ TEST_CASE( "dataset:stats counts across the keyset page boundary",
     CHECK( groups.value( QStringLiteral( "group-a" ) ).toLongLong()
            == ( sampleCount + 1 ) / 2 );
     CHECK( groups.value( QStringLiteral( "group-b" ) ).toLongLong() == sampleCount / 2 );
+}
+
+TEST_CASE( "leakage audit scan caps at the row ceiling and says so (AG-02-F03)",
+           "[dataset][platform][leakage]" )
+{
+    using sicnu::agent::handleDataPlatformTool;
+    SeededStore seeded( 10001, false, false, false, false );
+    QVariantMap auditArgs = baseArgs( seeded.fixture.datasetDb );
+    auditArgs.insert( QStringLiteral( "split_manifest_id" ), seeded.manifestId );
+    auditArgs.insert( QStringLiteral( "mode" ), QStringLiteral( "run" ) );
+    const auto audit = handleDataPlatformTool( QStringLiteral( "dataset:leakage_audit" ), auditArgs );
+    // 10001 samples exceed the 10000-row ceiling: the audit must grade the
+    // truncation and SAY it, never pass silently as a whole-version scan.
+    CHECK( audit.value( QStringLiteral( "scan_capped" ) ).toBool() );
+    CHECK( audit.value( QStringLiteral( "scanned_samples" ) ).toLongLong() == 10000 );
 }
