@@ -1216,6 +1216,11 @@ std::vector<std::string> validateChartSpec( const Json::Value &chart )
             const Json::Value &value = entry.isMember( "value" ) ? entry["value"] : entry["y"];
             if ( !value.isNumeric() || !std::isfinite( value.asDouble() ) )
               problems.push_back( where + " value must be a finite number" );
+            // #2312 AG-08-F07: a pie slice is a share of the whole — a negative
+            // member passes the total>0 probe yet draws with a reversed angle,
+            // overlapping and inverting the other slices.
+            else if ( kind == "pie" && value.asDouble() < 0.0 )
+              problems.push_back( where + " value must be non-negative for a pie chart" );
           }
           else if ( ( kind == "stacked_bar" || kind == "grouped_bar" ) &&
                     entry.isMember( "parts" ) && entry["parts"].isArray() &&
