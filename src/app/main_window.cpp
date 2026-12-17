@@ -350,14 +350,6 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
     });
 #endif
 
-    // Restore theme preference
-    QSettings settings;
-    QString theme = settings.value("preferences/theme", "light").toString();
-    if (theme == "dark") {
-        applyDarkPalette();
-        qDebug() << "Dark theme applied";
-    }
-
     // Initialize CRS display from project
     updateCrsDisplay();
 
