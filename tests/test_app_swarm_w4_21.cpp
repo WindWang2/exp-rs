@@ -401,3 +401,12 @@ TEST_CASE( "classification run entries refuse an invalid band selection [UI-11-F
     REQUIRE( guards >= 4 );
     REQUIRE( source.contains( "Invalid Band Selection" ) );
 }
+
+TEST_CASE( "stac browser COG open routes through the sanctioned scan pool [X-UI-04-F01]", "[w4-21][stac]" )
+{
+    // X-UI-04-F01 (#2311): docs §12.6 makes RsScanPool the ONLY sanctioned
+    // UI-scan pool; the global pool bypassed the bounded/cancel contract.
+    const QByteArray source = sourceFile( "src/app/dialogs/stac_browser_dialog.cpp" );
+    REQUIRE_FALSE( source.contains( "QThreadPool::globalInstance()" ) );
+    REQUIRE( source.contains( "RsScanPool::instance().nextGeneration( this )" ) );
+}
