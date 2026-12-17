@@ -454,3 +454,27 @@ TEST_CASE( "run ownership release re-verifies terminal state under lock (sp-01-f
     const QByteArray source = sourceFile( "src/workflow/workflow_run_coordinator.cpp" );
     REQUIRE( source.contains( "SP-01-F02" ) );
 }
+
+TEST_CASE( "x-ui-03-f04 python init off gui thread [python][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/widgets/python_script_editor.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "X-UI-03-F04: heavyweight interpreter initialization must not run on the GUI thread dispatch path" );
+    const std::string editorSlot = "void PythonScriptEditor::runScript()";
+    const auto slotPos = source.find( editorSlot );
+    REQUIRE( slotPos != std::string::npos );
+    const auto slotEnd = source.find( "\n}\n", slotPos );
+    REQUIRE( slotEnd != std::string::npos );
+    const std::string slotBody = source.substr( slotPos, slotEnd - slotPos );
+    REQUIRE( slotBody.find( "QgisPython::instance().initialize()" ) == std::string::npos );
+    INFO( "X-UI-03-F04: worker-side initialization must report failure through the finished signal" );
+    const std::string runnerSlot = "void PythonScriptRunner::runScript";
+    const auto runnerPos = source.find( runnerSlot );
+    REQUIRE( runnerPos != std::string::npos );
+    const auto runnerEnd = source.find( "\n}\n", runnerPos );
+    REQUIRE( runnerEnd != std::string::npos );
+    const std::string runnerBody = source.substr( runnerPos, runnerEnd - runnerPos );
+    REQUIRE( runnerBody.find( "QgisPython::instance().initialize()" ) != std::string::npos );
+    const bool reportsFailure = runnerBody.find( "finished( false" ) != std::string::npos || runnerBody.find( "finished(false" ) != std::string::npos;
+    REQUIRE( reportsFailure );
+}
