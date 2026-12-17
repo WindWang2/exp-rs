@@ -116,6 +116,13 @@ bool workflowDefinitionFromJson( const Json::Value &json, WorkflowDefinition &de
 
   if ( json.isMember( "workspaceKind" ) && json["workspaceKind"].isString() )
     def.workspaceKind = json["workspaceKind"].asString();
+  if ( json.isMember( "host" ) && !json["host"].isInt() )
+  {
+    // #2314 SP-02-P3-4: present-but-mistyped is corruption, not absence —
+    // the fallback default would silently re-host the workflow.
+    error = "Invalid host kind: not an integer";
+    return false;
+  }
   if ( json.isMember( "host" ) && json["host"].isInt() )
   {
     const int host = json["host"].asInt();
