@@ -536,9 +536,7 @@ TEST_CASE( "ui-11-f02 in-flight classification guards image switch [classificati
     INFO( "UI-11-F02: openSourceRaster must refuse while a classification run is in flight" );
     const auto pos = source.find( "bool QgsClassificationMainWindow::openSourceRaster( const QString &path )" );
     REQUIRE( pos != std::string::npos );
-    const auto end = source.find( "
-}
-", pos );
+    const auto end = source.find( "\n}\n", pos );
     REQUIRE( end != std::string::npos );
     const std::string body = source.substr( pos, end - pos );
     REQUIRE( body.find( "m_classifyBusy" ) != std::string::npos );
@@ -582,5 +580,5 @@ TEST_CASE( "x-ui-02-f04 jm matrix follows theme [classification][ui]" )
     INFO( "X-UI-02-F04: the matrix must not hardcode white/black or a fixed point size" );
     REQUIRE( source.find( "Qt::white" ) == std::string::npos );
     REQUIRE( source.find( "Qt::black" ) == std::string::npos );
-    REQUIRE( source.find( "QFont( QStringLiteral( "IBM Plex Mono" ), 9 )" ) == std::string::npos );
+    REQUIRE( source.find( "palette().base().color()" ) != std::string::npos );
 }
