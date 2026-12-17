@@ -1851,7 +1851,7 @@ if(WITH_INTERNAL_QWT)
     list(APPEND QWT_COMPILE_OPTIONS "-Wno-suggest-destructor-override")
   endif()
   if (QWT_COMPILE_OPTIONS)
-    set_source_files_properties($QGIS_QWT_SRCS PROPERTIES COMPILE_OPTIONS "${QWT_COMPILE_OPTIONS}")
+    set_source_files_properties(${QGIS_QWT_SRCS} PROPERTIES COMPILE_OPTIONS "${QWT_COMPILE_OPTIONS}")
   endif()
 
   set(QGIS_GUI_SRCS
