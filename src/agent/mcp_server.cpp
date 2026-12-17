@@ -123,6 +123,25 @@ struct McpToolError : public std::runtime_error
     }
 };
 
+/// X-AG-05-F02: the MCP workflow runners used to reach the engine with no
+/// autonomy gate while harness:execute_plan refused before the engine was
+/// touched. Run every workflow-starting tool through the same gate; a
+/// non-Allow decision throws the typed McpToolError with the policy reason.
+static void enforceWorkflowAutonomyGate( const QString &toolName,
+                                         const QVariantMap &arguments )
+{
+    const Json::Value jsonArgs = sicnu::processing::variantToJsonValue( arguments );
+    const sicnu::agent::autonomy::AutonomyDecision decision =
+        sicnu::agent::harness::decideToolExecution( toolName.toStdString(), jsonArgs );
+    if ( decision.kind != sicnu::agent::autonomy::AutonomyDecisionKind::Allow )
+    {
+        throw McpToolError(
+            QString::fromStdString( sicnu::agent::autonomy::autonomyReasonZh( decision.reasonCode ) ),
+            QString::fromStdString( decision.reasonCode ),
+            QStringLiteral( "validation" ) );
+    }
+}
+
 QString mcpDataTypeToString( Qgis::DataType type ) {
     switch ( type ) {
         case Qgis::DataType::UnknownDataType: return QStringLiteral("Unknown");
@@ -4713,7 +4732,7 @@ QVariantMap McpServer::handleSpatialToolCall(const QString &toolId, const QVaria
         // AG-10-F02: the failure envelope keeps the partial output the tool
         // attached (same key the success branch serializes), so diagnostics
         // survive the last hop instead of being swallowed.
-        err.toolData = sicnu::processing::jsonValueToVariant(result.output);
+        err.toolData = sicnu::processing::jsonValueToVariant(result.output).toMap();
         throw err;
     }
 
