@@ -658,17 +658,25 @@ QVariantMap splitInspect( const QVariantMap &args )
 QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
                                            const DatasetVersionId &versionId,
                                            const SplitManifest &manifest,
-                                           int *boundsUnknownOut )
+                                           int *boundsUnknownOut, bool *scanCappedOut = nullptr )
 {
     // Tip class per sample: latest annotation revision wins.
     QHash<QString, QString> classBySample;
     QVector<SampleRecord> samples;
     // R1-agent-P2-08: keyset paging (the OFFSET walk was O(n²) on a large
     // version and stalled dataset:leakage_audit mode=run).
+    // #2312 AG-02-F03: the walk still needs a row ceiling — without one a
+    // large version hangs the single-threaded MCP service for minutes and
+    // the audit's memory grows unbounded. Same contract as the catalog
+    // scan: cap and surface scan_capped honestly.
+    constexpr qint64 kMaxAuditScan = 10000;
+    bool capped = false;
     QString cursor;
-    while ( true )
+    while ( static_cast<qint64>( samples.size() ) < kMaxAuditScan )
     {
-        const auto page = store.samplesPageCursor( versionId, cursor, DatasetStore::kMaxPageSize );
+        const qint64 pageLimit = qMin<qint64>(
+            DatasetStore::kMaxPageSize, kMaxAuditScan - static_cast<qint64>( samples.size() ) );
+        const auto page = store.samplesPageCursor( versionId, cursor, pageLimit );
         if ( !page )
         {
             const QString detail = page.diagnostics().isEmpty()
@@ -692,6 +700,14 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
             break;
         cursor = page.value().nextCursor;
     }
+    if ( static_cast<qint64>( samples.size() ) >= kMaxAuditScan )
+    {
+        // A full page at the ceiling means more rows may exist; the audit
+        // grades a truncation, not the version.
+        capped = true;
+    }
+    if ( scanCappedOut )
+        *scanCappedOut = capped;
 
     // Fold placements by sample id (fold manifests carry role Unassigned).
     QHash<QString, QPair<SplitRole, int>> placement;
@@ -869,8 +885,10 @@ QVariantMap leakageAudit( const QVariantMap &args )
         DatasetVersionId::fromString( manifest->datasetVersionId() );
     if ( !auditVersionId )
         fail( QStringLiteral( "split manifest carries an invalid dataset version id" ) );
+    bool scanCapped = false;
     const auto samples =
-        assembleAuditSamples( *store, auditVersionId.value(), manifest.value(), &boundsUnknown );
+        assembleAuditSamples( *store, auditVersionId.value(), manifest.value(), &boundsUnknown,
+                              &scanCapped );
     const auto report =
         LeakageAuditor::audit( manifest->datasetVersionId(), manifestId, samples, config );
     if ( !report )
@@ -891,6 +909,8 @@ QVariantMap leakageAudit( const QVariantMap &args )
     data.insert( QStringLiteral( "mode" ), QStringLiteral( "run" ) );
     data.insert( QStringLiteral( "report" ), report.value().toJson() );
     data.insert( QStringLiteral( "bounds_unknown_count" ), boundsUnknown );
+    data.insert( QStringLiteral( "scan_capped" ), scanCapped );
+    data.insert( QStringLiteral( "scanned_samples" ), qint64( samples.size() ) );
     data.insert( QStringLiteral( "persisted" ), true );
     return toVariant( data );
 }
