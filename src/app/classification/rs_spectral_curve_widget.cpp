@@ -1,6 +1,7 @@
 #include "rs_spectral_curve_widget.h"
 
 #include <QPainter>
+#include <QPalette>
 #include <QPaintEvent>
 #include <QPen>
 #include <QPolygonF>
@@ -35,11 +36,11 @@ void RsSpectralCurveWidget::paintEvent( QPaintEvent * )
   p.setRenderHint( QPainter::Antialiasing );
 
   // Background
-  p.fillRect( rect(), QColor( "#ffffff" ) );
+  p.fillRect( rect(), palette().color( QPalette::Base ) );
 
   if ( mCurves.isEmpty() )
   {
-    p.setPen( QColor( "#5f6b7a" ) );
+    p.setPen( palette().color( QPalette::PlaceholderText ) );
     p.drawText( rect(), Qt::AlignCenter,
                 tr( "Select a class to view spectral curves" ) );
     return;
@@ -49,7 +50,12 @@ void RsSpectralCurveWidget::paintEvent( QPaintEvent * )
   QRectF plot = rect().adjusted( margin, margin / 2, -margin / 2, -margin );
 
   // Axes (left + bottom) in light grey.
-  p.setPen( QColor( "#e6eaef" ) );
+  // Axes: theme-aware faint line instead of a light-theme-only grey.
+  {
+    QColor axisColor = palette().color( QPalette::Text );
+    axisColor.setAlpha( 70 );
+    p.setPen( axisColor );
+  }
   p.drawLine( plot.topLeft(), plot.bottomLeft() );
   p.drawLine( plot.bottomLeft(), plot.bottomRight() );
 
