@@ -163,7 +163,7 @@ Post-rebase verification (all on the rebased tree):
 
 ## Phase 8 — PR
 
-PR body: `.planning/outputs-management-phase3-202612/PR_BODY.md`. Push + `gh pr create --base master --head zcode/outputs-management-phase3-202612`; do not merge; PR URL recorded below after creation.
+PR body: `.planning/outputs-management-phase3-202612/PR_BODY.md`. Push + `gh pr create --base master --head zcode/outputs-management-phase3-202612`; do not merge; PR URL: https://github.com/WindWang2/exp-rs/pull/2644
 
 ## OUT_OF_SCOPE (findings recorded, not fixed in this track)
 
