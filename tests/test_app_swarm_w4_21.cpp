@@ -954,6 +954,15 @@ TEST_CASE( "x-ag-13-f01: executor consults the surviving job record after row pr
     REQUIRE( source.find( "JobState::Succeeded" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ag-08-f07: pie validation rejects negative members", "[swarm][x-ag][08-f07]" )
+{
+    const QByteArray raw = sourceFile( "src/agent/cartography/chart_registry.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // A negative member passes the total>0 probe yet draws reversed, overlapping
+    // the other slices — validation must reject it per member.
+    REQUIRE( source.find( "non-negative for a pie chart" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ag-03-p3-9: lineage update writes through the vector index", "[swarm][x-ag][03-p3-9]" )
 {
     const QByteArray raw = sourceFile( "src/agent/widgets/results_panel_widget.cpp" );
