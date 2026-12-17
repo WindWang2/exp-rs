@@ -688,3 +688,18 @@ TEST_CASE( "x-ui-02-p3-4: modal progress elapsed label is translatable", "[swarm
     const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
     REQUIRE( source.find( "QString(\"Elapsed:" ) == std::string::npos );
 }
+
+TEST_CASE( "x-ui-05-f02: the constructor applies the theme exactly once", "[swarm][x-ui][05-f02]" )
+{
+    const QByteArray raw = sourceFile( "src/app/main_window.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    int count = 0;
+    size_t pos = 0;
+    while ( ( pos = source.find( "applyDarkPalette()", pos ) ) != std::string::npos )
+    {
+        ++count;
+        pos += 1;
+    }
+    REQUIRE( count == 0 );
+    REQUIRE( source.find( "Dark theme applied" ) == std::string::npos );
+}
