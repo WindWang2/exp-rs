@@ -389,3 +389,24 @@ TEST_CASE( "project-change streaming wait is signal-driven (x-ui-03-f03)",
       "src/agent/agent_copilot_dock_widget.h",
       { "void streamingFinished();" } );
 }
+
+TEST_CASE( "faultlab sandbox pipeline runs off the GUI thread (ui-19-f07)",
+           "[w4-21][studio]" )
+{
+    // copy up to 64 MiB + inject + re-digest + verifier rules used to run
+    // inside the GUI-thread slot. The pipeline is a pure function of its
+    // arguments, so it moved to a worker thread whose ownership follows the
+    // same StudyThreadRegistry retirement discipline as the live-study run.
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.cpp",
+      { "m_faultRunThread = std::make_unique<std::thread>",
+        "retireStudyThread( std::move( self->m_faultRunThread ) );",
+        "Qt::QueuedConnection" } );
+    const QByteArray source = sourceFile( "src/app/experiment_studio/experiment_studio_dock.cpp" );
+    // The synchronous form called the pipeline directly in the slot.
+    REQUIRE( !source.contains( "const auto vm = runFaultScenarioTeaching( scenario, prediction );" ) );
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.h",
+      { "bool m_faultRunInFlight = false;",
+        "std::unique_ptr<std::thread> m_faultRunThread;" } );
+}

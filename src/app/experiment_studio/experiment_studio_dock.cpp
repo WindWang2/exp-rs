@@ -2244,25 +2244,57 @@ void ExperimentStudioDock::runFaultTeachingDemo()
                          parseError.errorString() );
         return;
     }
-    const QString prediction = m_faultPrediction->text().trimmed();
-    const auto vm = runFaultScenarioTeaching( scenario, prediction );
-    if ( !vm )
+    if ( m_faultRunInFlight )
     {
-        QString code = QStringLiteral( "failed" );
-        QString message = QStringLiteral( "failed without a diagnostic" );
-        if ( !vm.diagnostics().isEmpty() )
-        {
-            const auto &diagnostic = vm.diagnostics().first();
-            code = diagnostic.code;
-            message = diagnostic.message;
-        }
-        logTypedFailure( m_faultLog, QStringLiteral( "run scenario" ), code, message );
+        m_faultLog->setPlainText( tr( "fault scenario already running — wait for it to finish" ) );
         return;
     }
-    m_lastFaultVm = vm.value().toJson();
-    m_session.faultScenarioId = vm->scenarioId;
-    m_faultLog->setPlainText(
-        QString::fromUtf8( QJsonDocument( m_lastFaultVm ).toJson( QJsonDocument::Indented ) ) );
+    const QString prediction = m_faultPrediction->text().trimmed();
+    // #2310 UI-19-F07: the sandbox pipeline copies up to 64 MiB, injects the
+    // fault, re-digests the source and runs verifier rules — seconds of work
+    // that used to execute inside this GUI-thread slot. runFaultScenarioTeaching
+    // is a pure function of its arguments (no shared state, own sandbox), so
+    // it moves to a worker thread wholesale; the completion marshals back
+    // through the event loop exactly like the live-study delivery.
+    m_faultRunInFlight = true;
+    m_faultLog->setPlainText( tr( "Running fault scenario…" ) );
+    QPointer<ExperimentStudioDock> guard( this );
+    m_faultRunThread = std::make_unique<std::thread>( [guard, scenario, prediction]() {
+        auto vm = runFaultScenarioTeaching( scenario, prediction );
+        if ( !guard )
+            return;
+        QMetaObject::invokeMethod(
+            guard.data(),
+            [guard, vm = std::move( vm )]() mutable {
+                if ( !guard )
+                    return;
+                ExperimentStudioDock *self = guard.data();
+                self->m_faultRunInFlight = false;
+                // Same retirement discipline as the live-study worker: the
+                // finished thread's ownership moves to the process reaper —
+                // never a detached thread escaping the shutdown registry.
+                retireStudyThread( std::move( self->m_faultRunThread ) );
+                self->m_faultRunThread.reset();
+                if ( !vm )
+                {
+                    QString code = QStringLiteral( "failed" );
+                    QString message = QStringLiteral( "failed without a diagnostic" );
+                    if ( !vm.diagnostics().isEmpty() )
+                    {
+                        const auto &diagnostic = vm.diagnostics().first();
+                        code = diagnostic.code;
+                        message = diagnostic.message;
+                    }
+                    self->logTypedFailure( self->m_faultLog, QStringLiteral( "run scenario" ), code, message );
+                    return;
+                }
+                self->m_lastFaultVm = vm.value().toJson();
+                self->m_session.faultScenarioId = vm->scenarioId;
+                self->m_faultLog->setPlainText(
+                    QString::fromUtf8( QJsonDocument( self->m_lastFaultVm ).toJson( QJsonDocument::Indented ) ) );
+            },
+            Qt::QueuedConnection );
+    } );
 }
 
 void ExperimentStudioDock::loadFirstDivergenceDemo()
