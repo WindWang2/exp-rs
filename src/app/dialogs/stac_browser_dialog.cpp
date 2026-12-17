@@ -3,7 +3,6 @@
 #include <gdal.h>
 #include <QPointer>
 #include <QApplication>
-#include <QThreadPool>
 #include "dialog_help_catalog.h"
 #include "dialog_utils.h"
 #include "stac_client.h"
@@ -478,7 +477,10 @@ void StacBrowserDialog::loadSelectedAsset()
         setEnabled( false );
         QPointer<QWidget> safeMw( mw );
         QPointer<StacBrowserDialog> safeSelf( this );
-        QThreadPool::globalInstance()->start( [safeSelf, safeMw, vsicurl]() {
+        // Sanctioned-pool contract (#2311 X-UI-04-F01): one-shot asset
+        // loads go through the same bounded RsScanPool as the validation
+        // probes, not the unbounded global pool.
+        sicnu::app::RsScanPool::instance().pool().start( [safeSelf, safeMw, vsicurl]() {
             // OCR-D-002: never raw-open /vsicurl/ — go through the guarded
             // safeRemoteRasterPath authority (range cache + egress).
             sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();

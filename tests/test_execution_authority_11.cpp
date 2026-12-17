@@ -62,7 +62,6 @@ const std::set<std::string> &schedulerAllowlist()
         "src/app/agent_ops/agent_ops_control_center_dock.cpp",
         "src/app/agent_ops/agent_ops_control_center_dock.h",
         "src/app/dialogs/async_gdal_runner.cpp",
-        "src/app/dialogs/stac_browser_dialog.cpp",
         "src/app/experiment_studio/experiment_studio_dock.cpp",
         "src/app/experiment_studio/experiment_studio_dock.h",
         "src/app/experiment_studio/study_thread_registry.cpp",
