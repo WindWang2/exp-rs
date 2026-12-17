@@ -95,6 +95,13 @@ struct StudyReport
     int cancelledCount = 0;
     int missingCount = 0; ///< sampled but never executed (e.g. early cancel)
 
+    // Typed diagnostics about the report itself (NOT about runs — run truth
+    // lives in runTable). Example: a requested spatial comparison whose
+    // composition failed, recorded as "<typed code>: <message>". An empty
+    // spatialSummaries array is otherwise indistinguishable from "no
+    // comparison requested", so a failed composition must never be silent.
+    QStringList issues;
+
     QJsonObject toJson() const;
     static Result<StudyReport> fromJson( const QJsonObject &json );
 };

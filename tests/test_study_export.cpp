@@ -593,3 +593,34 @@ TEST_CASE( "spatial comparison surfaces ledger lookup failures instead of skippi
     CHECK( spatial.diagnostics().first().code
            == QStringLiteral( "experiment.matrix_invalid" ) );
 }
+
+TEST_CASE( "report issues round-trip and non-string issues are refused", "[study][export][issues]" )
+{
+    // UI-19-F03 (#2310): a requested spatial comparison whose composition
+    // fails must be visible in the delivered report. The carrier is the
+    // report-level issues array, so it must survive serialization.
+    StudyReport report;
+    report.issues.append( QStringLiteral( "experiment_studio.spatial_summary_failed:study.spatial_no_baseline — no baseline" ) );
+
+    QJsonObject json = report.toJson();
+    const QJsonArray issuesJson = json.value( QStringLiteral( "issues" ) ).toArray();
+    REQUIRE( issuesJson.size() == 1 );
+    CHECK( issuesJson.first().toString().contains( QStringLiteral( "spatial_summary_failed" ) ) );
+
+    const auto parsed = StudyReport::fromJson( json );
+    REQUIRE( parsed.has_value() );
+    REQUIRE( parsed->issues.size() == 1 );
+    CHECK( parsed->issues.first() == report.issues.first() );
+
+    // Absent issues parse as empty (backward compatibility).
+    json.remove( QStringLiteral( "issues" ) );
+    const auto legacy = StudyReport::fromJson( json );
+    REQUIRE( legacy.has_value() );
+    CHECK( legacy->issues.isEmpty() );
+
+    // A non-string member is structural corruption, not an empty array.
+    json = report.toJson();
+    json.insert( QStringLiteral( "issues" ), QJsonArray{ 42 } );
+    const auto refused = StudyReport::fromJson( json );
+    CHECK( !refused.has_value() );
+}

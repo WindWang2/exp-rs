@@ -256,6 +256,14 @@ QJsonObject StudyReport::toJson() const
     accounting.insert( QStringLiteral( "total_points" ), runTable.size() );
     json.insert( QStringLiteral( "status_accounting" ), accounting );
 
+    if ( !issues.isEmpty() )
+    {
+        QJsonArray issuesJson;
+        for ( const QString &issue : issues )
+            issuesJson.append( issue );
+        json.insert( QStringLiteral( "issues" ), issuesJson );
+    }
+
     // How an agent should read this document — machine-readable honesty.
     json.insert(
         QStringLiteral( "usage_notes" ),
@@ -418,6 +426,15 @@ Result<StudyReport> StudyReport::fromJson( const QJsonObject &json )
     if ( !strictIntCount( accounting, "missing", report.missingCount ) )
         return Result<StudyReport>::failure(
             malformedPointError( "status_accounting.missing", QStringLiteral( "report header" ) ) );
+
+    const QJsonArray issuesJson = json.value( QStringLiteral( "issues" ) ).toArray();
+    for ( const auto &entry : issuesJson )
+    {
+        if ( !entry.isString() )
+            return Result<StudyReport>::failure(
+                malformedPointError( "issues", QStringLiteral( "report header" ) ) );
+        report.issues.append( entry.toString() );
+    }
 
     return Result<StudyReport>::success( report );
 }
