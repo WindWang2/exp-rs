@@ -102,4 +102,16 @@ test_r14_D_vector_edit_honesty cases "Facade toggleEditing stop releases the Dat
 ## Phase 7 verification (post-rebase, post-fix)
 
 - Rebuilt targets: test_autonomy_gate (gate call + dispatch pin), test_agent_swarm_w4_06 (adapted pin + MCP-leg pin), test_visual_analytics (adapted case), test_app_swarm_w4_21 (unique pins), test_render_job_settlement_r6 / test_qgis_display_manager / test_mixed_swarm_w1_28 (reverted drains).
-- (results appended by the verification run below)
+- Final results (rebased tree, post Phase 7):
+  - ctest -R 'lattice|lab_grader|test_harness9_contracts|test_visual_analytics|test_georef_window_rpc_mode' -j1 → **100% tests passed out of 30**
+  - test_app_swarm_w4_21: 164 assertions / 52 cases green (stale X-UI-04-F01 pin removed after upstream #2631 takeover)
+  - test_agent_swarm_p2_spatial_tools: 39/4 · test_agent_swarm_w4_06: 68/11 · test_autonomy_gate: 196/19 (new dispatch pin passes)
+  - test_render_job_settlement_r6: 683/9 · test_qgis_display_manager: 6492/26 · test_mixed_swarm_w1_28: 31/8 (original drain windows restored)
+  - honesty (excl. baseline-hang W1b): 382/17 · wfsl close case 14/1
+
+
+## Final git status --porcelain snapshot (pre-push, runbook step 3)
+
+```text
+(only this EVIDENCE.md edit pending at snapshot time; everything else clean)
+```
