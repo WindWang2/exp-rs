@@ -628,10 +628,15 @@ class ApplyRasterRampTool final : public SpatialTool
       const int band = input.isMember( "band" ) && input["band"].isInt()
                          ? std::clamp( input["band"].asInt(), 1, raster->bandCount() )
                          : 1;
-      double minValue = input.isMember( "min" ) && input["min"].isNumeric() ? input["min"].asDouble()
-                                                                            : 0.0;
-      double maxValue = input.isMember( "max" ) && input["max"].isNumeric() ? input["max"].asDouble()
-                                                                            : 0.0;
+      // A present-but-non-numeric bound is a caller type error, never the
+      // number 0.0 (#2312 AG-03-P3-2): silently ramping 0..max fabricates a
+      // stretch the agent never asked for.
+      if ( ( input.isMember( "min" ) && !input["min"].isNumeric() )
+           || ( input.isMember( "max" ) && !input["max"].isNumeric() ) )
+        return SpatialToolResult::failure( "min and max must be numbers", "INVALID_PARAMETER",
+                                           "validation" );
+      double minValue = input.isMember( "min" ) ? input["min"].asDouble() : 0.0;
+      double maxValue = input.isMember( "max" ) ? input["max"].asDouble() : 0.0;
       const bool explicitRange = input.isMember( "min" ) && input.isMember( "max" );
       if ( input.isMember( "min" ) != input.isMember( "max" ) )
         return SpatialToolResult::failure( "min and max must be provided together",

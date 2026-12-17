@@ -787,3 +787,48 @@ int main( int argc, char *argv[] )
     QgsApplication::exitQgis();
     return result;
 }
+
+// ---------------------------------------------------------------------------
+// AG-03-P3-2 — apply_raster_ramp rejects non-numeric min/max instead of
+//              silently treating them as 0.0
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "ApplyRasterRamp rejects a non-numeric range bound (AG-03-P3-2)",
+           "[swarm][agent][symbology]" )
+{
+    SpatialToolRegistry::instance().registerBuiltinTools();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::string tif = writeSpectralTiff( dir.filePath( QStringLiteral( "ramp.tif" ) ) );
+
+    auto *layer = new QgsRasterLayer( QString::fromStdString( tif ),
+                                      QStringLiteral( "swarm-ramp-raster" ),
+                                      QStringLiteral( "gdal" ) );
+    REQUIRE( layer->isValid() );
+    QgsProject::instance()->addMapLayer( layer );
+
+    // "min" as a string is a caller type error. Pre-fix it silently became
+    // 0.0 and the ramp applied a stretch the caller never asked for.
+    const auto refused = callTool( "symbology:apply_raster_ramp", [] {
+        Json::Value input( Json::objectValue );
+        input["target"] = "swarm-ramp-raster";
+        input["min"] = "abc";
+        input["max"] = 1.0;
+        return input;
+    }() );
+    CHECK_FALSE( refused.success );
+    CHECK( refused.errorCode == "INVALID_PARAMETER" );
+    CHECK( refused.errorCategory == "validation" );
+
+    // Numeric bounds still apply normally (differential control).
+    const auto applied = callTool( "symbology:apply_raster_ramp", [] {
+        Json::Value input( Json::objectValue );
+        input["target"] = "swarm-ramp-raster";
+        input["min"] = 0.1;
+        input["max"] = 0.9;
+        return input;
+    }() );
+    CHECK( applied.success );
+
+    QgsProject::instance()->removeMapLayer( layer );
+}
