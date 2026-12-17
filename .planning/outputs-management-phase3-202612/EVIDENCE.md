@@ -138,6 +138,9 @@ Post-fix verification (rerun of the full gate set):
 | Gate 7 test-fix | first rerun battery 32/33 — `cold manifest merges across batches` failed (`rolledBack == 0`): the test simulated a ledger save failure with a DIRECTORY at the ledger path, but Phase-7 hardening makes `loadArchiveLedger` fail closed at load (before any move, so 0 rolled back). Test fixed to fault at the SAVE stage instead (ledger parent is a regular file → load sees missing, save cannot create temp) → `test_output_retention_archive` 12/12 → full battery 33/33 | fixed |
 | Gate 8 ledger | `grep -E '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md \| wc -l` | 0 |
 
+Phase 6/7 commit: `59f2d68450 fix: #GOAL05-3 review hardening — bounded push queue, retention prechecks/rollback, session-key atomicity, i18n drift` (17 files incl. the hardening-test repair and updated EVIDENCE/PR_BODY; +525/−93 at the pre-repair snapshot).
+`git status --porcelain` immediately after that commit: **empty (0 lines)**.
+
 ## Phase 8 — rebase + PR
 
 (appended during Phase 8)
