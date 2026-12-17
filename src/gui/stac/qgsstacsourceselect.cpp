@@ -179,6 +179,7 @@ void QgsStacSourceSelect::btnConnect_clicked()
   qDeleteAll( mRubberBands );
   mRubberBands.clear();
   mCollectionsPageCounter = 0;
+  mCollectionsPrefetchDone = false;
   mStatusLabel->setText( tr( "Connecting…" ) );
   mStac->cancelPendingAsyncRequests();
   mStac->fetchStacObjectAsync( connection.url );
@@ -355,7 +356,7 @@ void QgsStacSourceSelect::onCollectionsRequestFinished( int requestId, QString e
 
   // Let's try to grab the first 5 pages of /collections endpoint before searching
   // In most cases all collections will be returned in the first page but some servers are weird
-  if ( mCollectionsPageCounter < 5 && !cols->nextUrl().isEmpty() )
+  if ( !mCollectionsPrefetchDone && mCollectionsPageCounter < 5 && !cols->nextUrl().isEmpty() )
   {
     ++mCollectionsPageCounter;
     mStac->fetchCollectionsAsync( cols->nextUrl() );
@@ -363,6 +364,17 @@ void QgsStacSourceSelect::onCollectionsRequestFinished( int requestId, QString e
   }
 
   mParametersDialog->setCollectionsUrl( cols->nextUrl().toString() );
+
+  if ( mCollectionsPrefetchDone )
+  {
+    // A completion the parameters dialog itself requested (user scrolled its
+    // collections list): the collections above were appended, and that is the
+    // whole job. Re-running the item search here used to duplicate the entire
+    // first page of items in the append-only model and cancel the in-flight
+    // item pagination inside search().
+    return;
+  }
+  mCollectionsPrefetchDone = true;
 
   mStatusLabel->setText( tr( "Searching…" ) );
   mFiltersButton->setEnabled( true );

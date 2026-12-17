@@ -107,6 +107,15 @@ class GUI_EXPORT QgsStacSourceSelect : public QgsAbstractDataSourceWidget, priva
     QString mSearchUrl;
     QUrl mNextPageUrl;
     int mCollectionsPageCounter = 0;
+    /// #2310 UI-20-F03: collections pagination shares one QgsStacController
+    /// with this dialog, so every page completion lands in
+    /// onCollectionsRequestFinished — including the ones the search-parameters
+    /// dialog itself requested when the user scrolled its collections list.
+    /// Without this flag those completions re-ran the item search: the item
+    /// model (append-only between searches) duplicated the whole first page
+    /// and search()'s cancelPendingAsyncRequests killed in-flight item
+    /// pagination. True once the initial prefetch has ended.
+    bool mCollectionsPrefetchDone = false;
 
     QgsStacController *mStac = nullptr;
     QgsStacItemListModel *mItemsModel = nullptr;
