@@ -290,3 +290,15 @@ TEST_CASE( "saveEdits commit-failure status substitutes the layer name (UI-03-F0
       { "tr(\"Failed to save edits for %1 — edits are still buffered\")\n"
         "                .arg(vlayer->name())" } );
 }
+
+TEST_CASE( "studio advanced spec edits invalidate the applied spec (exp-studio-01-01)",
+           "[w4-21][studio]" )
+{
+    // Pre-fix the advanced editor's textChanged was the ONE designer input
+    // not wired to invalidateDesignerDraft: editing the JSON after Apply
+    // left Validate/Run on the stale applied spec.
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.cpp",
+      { "connect( m_advancedSpecEdit, &QPlainTextEdit::textChanged, this,\n"
+        "                 onDesignerFieldChanged );" } );
+}
