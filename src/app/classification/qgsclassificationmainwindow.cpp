@@ -2536,6 +2536,19 @@ void QgsClassificationMainWindow::refreshWorkflowUi()
 
 bool QgsClassificationMainWindow::openSourceRaster()
 {
+  // UI-11-F02 (#2310): an in-flight classification/training completes
+  // against the OLD image but writes its output path, layer and accuracy
+  // into state the new-image open flow just cleared — the workflow then
+  // claims the new image already has a full classify result. Refuse the
+  // switch while compute is in flight.
+  if ( m_classifyBusy )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage(
+        tr( "A classification run is in progress — wait for it to finish before opening a new image" ),
+        5000 );
+    return false;
+  }
   // Switching images clears every collected sample ROI (geometries from
   // another CRS/extent cannot be re-rasterized onto the new image, #407):
   // the clear itself is required, this guard makes the destructive
@@ -2562,6 +2575,16 @@ bool QgsClassificationMainWindow::openSourceRaster()
 
 bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
 {
+  // UI-11-F02 (#2310): enforcement point for the in-flight guard — direct
+  // callers (project reload) bypass the dialog entry's early check.
+  if ( m_classifyBusy )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage(
+        tr( "A classification run is in progress — wait for it to finish before opening a new image" ),
+        5000 );
+    return false;
+  }
   ensureGdalInit();
   GDALDataset *ds = static_cast<GDALDataset *>(
     GDALOpen( path.toUtf8().constData(), GA_ReadOnly ) );

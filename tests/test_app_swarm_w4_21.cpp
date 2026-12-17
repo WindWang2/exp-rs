@@ -517,3 +517,16 @@ TEST_CASE( "ui-11-f04 classifier band input contract enforced [classification][u
     }
     REQUIRE( occurrences >= 5 );
 }
+
+TEST_CASE( "ui-11-f02 in-flight classification guards image switch [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-11-F02: openSourceRaster must refuse while a classification run is in flight" );
+    const auto pos = source.find( "bool QgsClassificationMainWindow::openSourceRaster( const QString &path )" );
+    REQUIRE( pos != std::string::npos );
+    const auto end = source.find( "\n}\n", pos );
+    REQUIRE( end != std::string::npos );
+    const std::string body = source.substr( pos, end - pos );
+    REQUIRE( body.find( "m_classifyBusy" ) != std::string::npos );
+}
