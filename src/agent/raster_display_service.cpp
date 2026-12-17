@@ -22,8 +22,13 @@
 #include <QColor>
 #include <QDebug>
 #include <QFileInfo>
+#include <QVector>
 #include <cmath>
 #include <memory>
+#include <thread>
+#include <vector>
+
+#include <gdal_priv.h>
 
 namespace sicnu::agent {
 
@@ -39,17 +44,36 @@ std::unique_ptr<QgsContrastEnhancement> createBandEnhancement( QgsRasterDataProv
   ce->setContrastEnhancementAlgorithm(
     QgsContrastEnhancement::StretchToMinimumMaximum, true );
 
-  const QgsRasterBandStats stats = provider->bandStatistics(
-    band, Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max,
-    QgsRectangle(), 250000 );
-
+  // #2312 AG-03-F02: bandStatistics used to run here, synchronously, on the
+  // GUI thread — a GDAL scan of up to 250000 pixels per band inside the tool
+  // callback. The renderer now starts on the dtype range (instant) and the
+  // data-driven min/max arrives asynchronously: see
+  // scheduleContrastEnhancementUpdate, which re-opens the source on a worker
+  // thread and repaints once the real statistics are in.
   double minVal = 0.0;
   double maxVal = 255.0;
-  if ( std::isfinite( stats.minimumValue ) && std::isfinite( stats.maximumValue ) &&
-       stats.maximumValue > stats.minimumValue )
+  switch ( provider->dataType( band ) )
   {
-    minVal = stats.minimumValue;
-    maxVal = stats.maximumValue;
+    case Qgis::DataType::Byte:
+      break;
+    case Qgis::DataType::UInt16:
+      maxVal = 65535.0;
+      break;
+    case Qgis::DataType::Int16:
+      minVal = -32768.0;
+      maxVal = 32767.0;
+      break;
+    case Qgis::DataType::UInt32:
+      maxVal = 4294967295.0;
+      break;
+    case Qgis::DataType::Int32:
+      minVal = -2147483648.0;
+      maxVal = 2147483647.0;
+      break;
+    default:
+      // Float types carry no natural range; keep the byte-scale default so
+      // reflectance-style data renders sensibly until the real stats land.
+      break;
   }
   ce->setMinimumValue( minVal );
   ce->setMaximumValue( maxVal );
@@ -463,6 +487,7 @@ Json::Value RasterDisplayService::setBandComposite( const Json::Value &params )
     }
 
     QgsRasterRenderer* renderer = nullptr;
+    QVector<QPair<int, int>> slotBandsForUpdate;
 
     if ( hasRgb )
     {
@@ -504,6 +529,7 @@ Json::Value RasterDisplayService::setBandComposite( const Json::Value &params )
       r->setGreenContrastEnhancement( createBandEnhancement( layer->dataProvider(), greenBand ).release() );
       r->setBlueContrastEnhancement( createBandEnhancement( layer->dataProvider(), blueBand ).release() );
       renderer = r.release();
+      slotBandsForUpdate = { { 1, redBand }, { 2, greenBand }, { 3, blueBand } };
 
       result["renderer"] = "MultiBandColor";
       Json::Value bandsObj( Json::objectValue );
@@ -531,6 +557,7 @@ Json::Value RasterDisplayService::setBandComposite( const Json::Value &params )
         layer->dataProvider(), grayBand );
       r->setContrastEnhancement( createBandEnhancement( layer->dataProvider(), grayBand ).release() );
       renderer = r.release();
+      slotBandsForUpdate = { { 0, grayBand } };
 
       result["renderer"] = "SingleBandGray";
       Json::Value bandsObj( Json::objectValue );
@@ -540,6 +567,9 @@ Json::Value RasterDisplayService::setBandComposite( const Json::Value &params )
     }
 
     layer->setRenderer( renderer );
+
+    if ( !slotBandsForUpdate.isEmpty() )
+      scheduleContrastEnhancementUpdate( layer, slotBandsForUpdate );
 
     if ( params.isMember( "opacity" ) && params["opacity"].isNumeric() )
     {
@@ -760,6 +790,7 @@ Json::Value RasterDisplayService::resetDisplay( const Json::Value &params )
       renderer->setGreenContrastEnhancement( createBandEnhancement( layer->dataProvider(), 2 ).release() );
       renderer->setBlueContrastEnhancement( createBandEnhancement( layer->dataProvider(), 3 ).release() );
       layer->setRenderer( renderer.release() );
+      scheduleContrastEnhancementUpdate( layer, { { 1, 1 }, { 2, 2 }, { 3, 3 } } );
     }
     else
     {
@@ -767,6 +798,7 @@ Json::Value RasterDisplayService::resetDisplay( const Json::Value &params )
         layer->dataProvider(), 1 );
       renderer->setContrastEnhancement( createBandEnhancement( layer->dataProvider(), 1 ).release() );
       layer->setRenderer( renderer.release() );
+      scheduleContrastEnhancementUpdate( layer, { { 0, 1 } } );
     }
 
     layer->setOpacity( 1.0 );
@@ -783,6 +815,140 @@ Json::Value RasterDisplayService::resetDisplay( const Json::Value &params )
     result["displayRevision"] = static_cast<Json::UInt64>( m_displayRevision );
     return result;
   } );
+}
+
+void RasterDisplayService::scheduleContrastEnhancementUpdate( QgsRasterLayer *layer,
+                                                              const QVector<QPair<int, int>> &slotBands )
+{
+  if ( !layer || !layer->dataProvider() || slotBands.isEmpty() )
+    return;
+  const QString source = layer->source();
+  if ( source.isEmpty() )
+    return;
+
+  // The worker re-opens the source with its own GDAL handle — never touching
+  // the layer's provider, which the GUI thread may be rendering through.
+  // Lifetime note: the service effectively lives as long as the application;
+  // the QPointer guard additionally drops completion delivery once the
+  // service or the layer is gone.
+  QPointer<QgsRasterLayer> layerGuard( layer );
+  QPointer<RasterDisplayService> selfGuard( this );
+  std::thread( [selfGuard, layerGuard, source, slotBands]() {
+    struct BandStats
+    {
+      int slot = 0;
+      int band = 0;
+      double minValue = 0.0;
+      double maxValue = 0.0;
+    };
+    std::vector<BandStats> stats;
+    GDALDatasetH ds = GDALOpenEx( source.toUtf8().constData(),
+                                  GDAL_OF_RASTER | GDAL_OF_READONLY,
+                                  nullptr, nullptr, nullptr );
+    if ( ds )
+    {
+      for ( const auto &slotBand : slotBands )
+      {
+        GDALRasterBandH band = GDALGetRasterBand( ds, slotBand.second );
+        if ( !band )
+          continue;
+        double minMax[2] = { 0.0, 0.0 };
+        // Approximate statistics: GDAL samples/overviews instead of scanning
+        // every pixel — the same bounded-work contract the old synchronous
+        // 250000-sample cap documented, now off the GUI thread.
+        if ( GDALComputeRasterMinMax( band, TRUE, minMax ) == CE_None
+             && std::isfinite( minMax[0] ) && std::isfinite( minMax[1] )
+             && minMax[1] > minMax[0] )
+        {
+          stats.push_back( { slotBand.first, slotBand.second, minMax[0], minMax[1] } );
+        }
+      }
+      GDALClose( ds );
+    }
+    if ( stats.empty() || !selfGuard )
+      return;
+    RasterDisplayService *service = selfGuard.data();
+    QMetaObject::invokeMethod(
+      service,
+      [service, layerGuard, stats = std::move( stats )]() {
+        if ( !layerGuard )
+          return;
+        QgsRasterLayer *liveLayer = layerGuard.data();
+        QgsRasterRenderer *renderer = liveLayer->renderer();
+        if ( !renderer )
+          return;
+
+        // The getters hand out const pointers, so copy the existing
+        // enhancement, move the limits onto the copy and hand ownership back
+        // to the renderer slot — but only when the renderer still maps the
+        // slot to the band the statistics were computed for (the user may
+        // have changed the composite while the worker scanned).
+        const auto withLimits = []( const QgsContrastEnhancement *enhancement,
+                                    double minValue, double maxValue )
+          -> QgsContrastEnhancement * {
+          if ( !enhancement )
+            return nullptr;
+          auto *copy = new QgsContrastEnhancement( *enhancement );
+          copy->setMinimumValue( minValue );
+          copy->setMaximumValue( maxValue );
+          return copy;
+        };
+
+        bool applied = false;
+        if ( auto *mbc = dynamic_cast<QgsMultiBandColorRenderer *>( renderer ) )
+        {
+          for ( const auto &bandStats : stats )
+          {
+            if ( bandStats.slot == 1 && mbc->redBand() == bandStats.band )
+            {
+              if ( auto *ce = withLimits( mbc->redContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+              {
+                mbc->setRedContrastEnhancement( ce );
+                applied = true;
+              }
+            }
+            else if ( bandStats.slot == 2 && mbc->greenBand() == bandStats.band )
+            {
+              if ( auto *ce = withLimits( mbc->greenContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+              {
+                mbc->setGreenContrastEnhancement( ce );
+                applied = true;
+              }
+            }
+            else if ( bandStats.slot == 3 && mbc->blueBand() == bandStats.band )
+            {
+              if ( auto *ce = withLimits( mbc->blueContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+              {
+                mbc->setBlueContrastEnhancement( ce );
+                applied = true;
+              }
+            }
+          }
+        }
+        else if ( auto *gray = dynamic_cast<QgsSingleBandGrayRenderer *>( renderer ) )
+        {
+          for ( const auto &bandStats : stats )
+          {
+            if ( bandStats.slot == 0 && gray->grayBand() == bandStats.band )
+            {
+              if ( auto *ce = withLimits( gray->contrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+              {
+                gray->setContrastEnhancement( ce );
+                applied = true;
+              }
+            }
+          }
+        }
+        if ( !applied )
+          return;
+
+        liveLayer->triggerRepaint();
+        if ( service->m_canvas )
+          service->m_canvas->refresh();
+        service->incrementRevision();
+      },
+      Qt::QueuedConnection );
+  } ).detach();
 }
 
 } // namespace sicnu::agent
