@@ -999,6 +999,16 @@ TEST_CASE( "x-ag-08-f09: utf8 decoder rejects overlong and surrogate encodings",
     REQUIRE( source.find( "minimum" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ag-02-p3-1: preflight check json reads are type-guarded", "[swarm][x-ag][02-p3-1]" )
+{
+    const QByteArray raw = sourceFile( "src/agent/data_platform_tools.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // asString() on a wrong-typed member throws Json::LogicError, which is not
+    // the runtime_error the MCP boundary declares — the kind read must gate.
+    REQUIRE( source.find( "check[\"kind\"].isString()" ) != std::string::npos );
+    REQUIRE( source.find( "AG-02-P3-1" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ag-09-p3-9: programmatic solution registration syncs aliases", "[swarm][x-ag][09-p3-9]" )
 {
     const QByteArray raw = sourceFile( "src/agent/cartography/solution_registry.cpp" );

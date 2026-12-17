@@ -1938,10 +1938,14 @@ QVariantMap preflightCheck( const QVariantMap &arguments )
 
     const Json::Value check =
         sicnu::preflight::preflightCheckJson( args, facts, capability, temporalPtr );
-    if ( check["kind"].asString() == "sicnu.preflight.check_error/1" )
+    // #2312 AG-02-P3-1: asString() throws Json::LogicError on a wrong-typed
+    // member, and LogicError is not the runtime_error the MCP boundary
+    // declares — type-guard before reading.
+    if ( check.isMember( "kind" ) && check["kind"].isString()
+         && check["kind"].asString() == "sicnu.preflight.check_error/1" )
         fail( QStringLiteral( "preflight:check rejected the arguments (" ) +
-              QString::fromStdString( check["code"].asString() ) + QStringLiteral( "): " ) +
-              QString::fromStdString( check["detail"].asString() ) );
+              QString::fromStdString( check["code"].isString() ? check["code"].asString() : std::string( "unknown" ) ) + QStringLiteral( "): " ) +
+              QString::fromStdString( check["detail"].isString() ? check["detail"].asString() : std::string() ) );
     return scienceContextJsonToVariant( check );
 }
 } // namespace
