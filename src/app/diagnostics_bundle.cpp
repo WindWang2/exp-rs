@@ -21,7 +21,7 @@
 #include <sstream>
 #include <cstdlib>
 
-#include <unistd.h>
+#include "platform/portable.h"  // portable::pid() — getpid()/_getpid() shim (Windows-safe)
 
 namespace sicnu::app::bundle
 {
@@ -45,6 +45,24 @@ const std::regex &bearerPattern()
 {
     static const std::regex pattern(
         R"((\bbearer\s+)([A-Za-z0-9._~+/=-]{8,}))", std::regex::icase );
+    return pattern;
+}
+
+const std::regex &basicAuthPattern()
+{
+    // "Authorization: <scheme> <credentials>" (also Proxy-Authorization) in
+    // header form, for Basic / Digest / Negotiate / NTLM: without this rule
+    // the secret-assignment rule consumes only the literal scheme word
+    // (e.g. "Basic") as the value and the credentials survive — including
+    // quoted credentials and Digest's comma-separated parameters, which run
+    // to the end of the header line. The quoted JSON form
+    // ("Authorization": "Basic ...") is already swallowed whole by the
+    // assignment rule's quoted-value branch; there the scheme word is
+    // preceded by a quote, not by "authorization:", so this rule leaves it
+    // to the assignment rule.
+    static const std::regex pattern(
+        R"rx((\b(?:proxy-)?authorization\s*:\s*)((?:basic|digest|negotiate|ntlm)\b[^\r\n]*))rx",
+        std::regex::icase );
     return pattern;
 }
 
@@ -375,7 +393,7 @@ bool writeAtomically( const std::filesystem::path &target, const std::string &by
 {
     const std::filesystem::path temporary =
         target.parent_path()
-        / ( target.filename().string() + ".tmp-" + std::to_string( ::getpid() ) + "-"
+        / ( target.filename().string() + ".tmp-" + std::to_string( sicnu::portable::pid() ) + "-"
             + std::to_string( sicnu::app::notificationNowMs() % 1000000 ) );
     {
         std::ofstream out( temporary, std::ios::binary | std::ios::trunc );
@@ -407,7 +425,7 @@ bool writeAtomically( const std::filesystem::path &target, const std::string &by
 
 std::vector<std::string> activeRedactionRules()
 {
-    return { "bearer-token", "secret-assignment", "query-secret",
+    return { "bearer-token", "basic-auth", "secret-assignment", "query-secret",
              "endpoint-host", "home-path", "email" };
 }
 
@@ -446,6 +464,7 @@ std::string redactText( const std::string &input )
     // assignment rule eats the literal word "Bearer" as the value of
     // "Authorization:" and the token itself survives.
     text = std::regex_replace( text, bearerPattern(), "$1<redacted>" );
+    text = std::regex_replace( text, basicAuthPattern(), "$1<redacted>" );
     text = std::regex_replace( text, secretAssignmentPattern(), "$1$2<redacted>" );
     text = std::regex_replace( text, querySecretPattern(), "$1=<redacted>" );
     // userinfo credentials are dropped entirely, host → <endpoint>, port

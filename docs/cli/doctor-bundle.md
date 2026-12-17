@@ -47,7 +47,7 @@ budget lands in `missing[]` instead — the bundle is still generated.
 
 ## Redaction
 
-Every textual member passes all six rules before it is written; a hit that
+Every textual member passes all seven rules before it is written; a hit that
 is merely plausible is still redacted (`<redacted>` / `<home>` /
 `<endpoint>` / `<email>`). The applied rule names are recorded in
 `manifest.redaction[]`, and `missing[]` entries pass the same redaction so a
@@ -60,6 +60,7 @@ never consume the literal word "Bearer"); plural key forms
 | rule | matches | replacement |
 | --- | --- | --- |
 | `bearer-token` | `Bearer <token>` (≥ 8 token chars) | token → `<redacted>` |
+| `basic-auth` | `Authorization:` / `Proxy-Authorization:` header form with a `Basic`, `Digest`, `Negotiate` or `NTLM` scheme — the rest of the header line (runs before `secret-assignment`, which would otherwise consume only the scheme word and leave the credentials) | credentials → `<redacted>` |
 | `secret-assignment` | `(api[_-]?keys?\|tokens?\|secrets?\|passwords?\|pwds?\|authorizations?\|credentials?\|keys?)` followed by `:`/`=` and a value (kv and JSON forms, escape-aware quotes) | value → `<redacted>` |
 | `query-secret` | URL query `key/token/sig/signature/access_token=<value>` | value → `<redacted>` |
 | `endpoint-host` | `userinfo:password@` credentials are dropped entirely; host of `http(s)/tcp/ws(s)/postgresql/mysql/redis/ssh/ftp` URLs (scheme and port kept) | userinfo removed, host → `<endpoint>` |

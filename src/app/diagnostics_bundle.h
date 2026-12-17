@@ -102,7 +102,7 @@ struct BundleOutcome
     bool stagingFailure = false;
 };
 
-/// Applies every redaction rule (bearer-token, secret-assignment,
+/// Applies every redaction rule (bearer-token, basic-auth, secret-assignment,
 /// query-secret, endpoint-host, home-path, email) and returns the text.
 std::string redactText( const std::string &input );
 

@@ -150,6 +150,57 @@ TEST_CASE( "redactText kills every canary class and keeps benign text",
     CHECK( redacted.find( "<email>" ) != std::string::npos );
 }
 
+TEST_CASE( "redactText kills Basic-auth credentials in header form",
+           "[diagnostics][redaction]" )
+{
+    using sicnu::app::bundle::redactText;
+    // Header form: the assignment rule alone swallows the scheme word
+    // "Basic" and the base64 credentials would survive.
+    const std::string basic = "Authorization: Basic ZG9jdG9yLWJhc2ljLWNhbmFyeQ==";
+    const std::string redactedBasic = redactText( basic );
+    CHECK( redactedBasic.find( "ZG9jdG9yLWJhc2ljLWNhbmFyeQ==" ) == std::string::npos );
+    // The scheme word itself may afterwards be consumed by the assignment
+    // rule ("Authorization: <redacted> <redacted>") — only the credentials
+    // must be gone.
+    CHECK( redactedBasic.find( "<redacted>" ) != std::string::npos );
+
+    const std::string proxy = "proxy-authorization: basic cHJveHktY2FuYXJ5OnB3";
+    CHECK( redactText( proxy ).find( "cHJveHktY2FuYXJ5OnB3" ) == std::string::npos );
+
+    // Bearer keeps its earlier fix.
+    CHECK( redactText( "Authorization: Bearer abcdefghijklmnop" ).find( "abcdefghijklmnop" ) ==
+           std::string::npos );
+    // The bare word "basic" outside an Authorization header is untouched.
+    CHECK( redactText( "basic statistics computed" ) == "basic statistics computed" );
+}
+
+TEST_CASE( "redactText kills quoted Basic and Digest/NTLM header credentials",
+           "[diagnostics][redaction]" )
+{
+    using sicnu::app::bundle::redactText;
+    const std::string quoted = "Authorization: Basic \"ZG9jdG9yLXF1b3RlZC1jYW5hcnk=\"";
+    CHECK( redactText( quoted ).find( "ZG9jdG9yLXF1b3RlZC1jYW5hcnk=" ) == std::string::npos );
+
+    const std::string digest =
+        "Authorization: Digest username=\"u\", realm=\"r\", nonce=\"n\", response=\"digest-canary-resp\"";
+    const std::string redactedDigest = redactText( digest );
+    CHECK( redactedDigest.find( "digest-canary-resp" ) == std::string::npos );
+    CHECK( redactedDigest.find( "nonce=\"n\"" ) == std::string::npos );
+
+    CHECK( redactText( "Proxy-Authorization: NTLM ntlm-canary-blob" ).find( "ntlm-canary-blob" ) ==
+           std::string::npos );
+
+    // Only the header line is consumed; the next line survives.
+    const std::string twoLines = "Authorization: Basic bGluZS1vbmUtY2FuYXJ5\nnext line stays";
+    const std::string redactedTwo = redactText( twoLines );
+    CHECK( redactedTwo.find( "bGluZS1vbmUtY2FuYXJ5" ) == std::string::npos );
+    CHECK( redactedTwo.find( "next line stays" ) != std::string::npos );
+
+    // Prose mentioning an authorization scheme without a header is untouched.
+    CHECK( redactText( "authorization basic flow documented" ) ==
+           "authorization basic flow documented" );
+}
+
 TEST_CASE( "bundle members never contain canaries and manifest is complete",
            "[diagnostics][bundle]" )
 {
