@@ -362,8 +362,8 @@ TEST_CASE( "leakage audit view is bounded and refuses unbounded materialization 
   QFile source( path );
   REQUIRE( source.open( QIODevice::ReadOnly ) );
   const QByteArray text = source.readAll();
-  REQUIRE( text.contains( "kMaxAuditSamples" ) );
-  REQUIRE( text.contains( "refuses unbounded materialization" ) );
+  REQUIRE( text.contains( "kMaxAuditScan" ) );
+  REQUIRE( text.contains( "scan_capped" ) );
 }
 
 TEST_CASE( "spatial failure output survives the MCP boundary [AG-10-F02]", "[w4-06][agent][mcp]" )

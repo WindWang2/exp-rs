@@ -1350,6 +1350,7 @@ void McpServer::handleRequest(const QVariantMap &request)
             }
             else if (toolName == QStringLiteral("run_workflow"))
             {
+                enforceWorkflowAutonomyGate( toolName, arguments );
                 resultData = handleRunWorkflow(arguments);
             }
             else if (toolName == QStringLiteral("get_workflow_status"))

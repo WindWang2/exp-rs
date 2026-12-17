@@ -23540,13 +23540,6 @@ sicnu_add_test(test_verification_wave4_lattice TEST_PREFIX "test_verification_wa
 target_link_libraries(test_verification_wave4_lattice PRIVATE sicnu_verification)
 sicnu_link_jsoncpp(test_verification_wave4_lattice)
 
-# X-UI-05-F01 (#2311): measure tool reprojects committed points across a
-# destination-CRS change (4326→3857 mid-measurement must stay a 1-degree
-# geodesic, not collapse to degree-as-meter nonsense).
-sicnu_add_test(test_map_tools_measure_crs TEST_PREFIX "test_map_tools_measure_crs::")
-target_link_libraries(test_map_tools_measure_crs PRIVATE Qt6::Test sicnu_geo_rs_shell)
-target_include_directories(test_map_tools_measure_crs PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
-
 
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever

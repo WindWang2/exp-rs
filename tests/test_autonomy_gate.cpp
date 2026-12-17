@@ -23,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include "agent/autonomy/autonomy_audit.h"
@@ -781,4 +782,20 @@ TEST_CASE( "workflow runners pass the same autonomy gate as execute_plan [X-AG-0
   const auto resumeAllowed =
       sicnu::agent::harness::decideToolExecution( "resume_workflow", input );
   CHECK( resumeAllowed.kind == AutonomyDecisionKind::Allow );
+}
+
+TEST_CASE( "both MCP workflow runners call the autonomy gate at dispatch [X-AG-05-F02]",
+           "[autonomy][gate]" )
+{
+  // Review P1: the unit seam passed while run_workflow's dispatch branch had
+  // no gate call. Pin both call sites in the dispatch source (the gate must
+  // run BEFORE each handler).
+  QFile source( QStringLiteral( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/agent/mcp_server.cpp" ) );
+  REQUIRE( source.open( QIODevice::ReadOnly ) );
+  const QString text = QString::fromUtf8( source.readAll() );
+  const int runGate = text.indexOf( QStringLiteral( "enforceWorkflowAutonomyGate( toolName, arguments );\n                resultData = handleRunWorkflow(arguments);" ) );
+  const int resumeGate = text.indexOf( QStringLiteral( "enforceWorkflowAutonomyGate( toolName, arguments );\n                resultData = handleResumeWorkflow(runId);" ) );
+  INFO( "runGate=" << runGate << " resumeGate=" << resumeGate );
+  REQUIRE( runGate >= 0 );
+  REQUIRE( resumeGate >= 0 );
 }

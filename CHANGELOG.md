@@ -85,8 +85,9 @@ CI 队列治理与测试环境基础设施：工作流并发收敛、Runtime Pac
   downgrade as a lattice combine, and the lab grading kernels refuse vacuous
   empty assertion lists with a typed error. Wire spellings unchanged.
   New `tests/test_verification_wave4_lattice.cpp`.
-- **P2 burn-down (159-row universe; 19 fixed by track, 116 verified fixed
-  upstream, 9 deferred by write scope, 15 deferred-followup)**: app/gui —
+- **P2 burn-down (159-row universe; 10 fixed by track, 125 fixed upstream —
+  116 verified earlier + 9 co-landed during the track's rebase, 9 deferred by
+  write scope, 15 deferred-followup)**: app/gui —
   saveEdits status interpolates the layer name (UI-03-F02), ribbon sync uses
   the captured command id (UI-10-F03), scatter filter fails closed on shape
   mismatch (UI-16-F04), stac provider applies authcfg first (UI-20-F04),
@@ -102,9 +103,9 @@ CI 队列治理与测试环境基础设施：工作流并发收敛、Runtime Pac
   audit view (AG-02-F03), failure envelopes preserve partial output in toJson
   and MCP structuredContent (AG-10-F02), workflow runners pass the autonomy
   gate (X-AG-05-F02).
-- **Test hygiene**: 10 sleep-then-assert pairs replaced with bounded condition
-  waits (`sicnu_test::waitUntil`); 49 documented negative oracles / deadline
-  loops remain (sleep_assert_sites 59 → 49, positive pairs 0).
+- **Test hygiene**: 6 sleep-then-assert pairs replaced with bounded condition
+  waits (`sicnu_test::waitUntil`); 53 documented negative oracles / deadline
+  loops remain (sleep_assert_sites 59 → 53, positive pairs 0).
 - **ACP path boundary**: single `portable::toLocalPath` helper; the five
   implicit string→fs::path conversions in `mcp_resources.cpp` route through
   it, and the export-seam boundaries in `governance_tools.cpp` /

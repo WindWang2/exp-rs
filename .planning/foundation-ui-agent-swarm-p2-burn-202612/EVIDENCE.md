@@ -81,12 +81,25 @@ test_r14_D_vector_edit_honesty cases "Facade toggleEditing stop releases the Dat
 | 1c | `ctest -R 'lattice\|harness_verification\|lab_grader' -j1` (offscreen) | 100% tests passed out of 28 |
 | 2a | `grep -cE '^\| P2 \|' .planning/.../PR_BODY.md` | 159 (≥70 ✓) |
 | 2b | `grep -cE '^\| P2 \|.*\| open \|' .../PR_BODY.md` | 0 |
-| 3 | `scan_sleep_assert.py --root . --json` | 49 raw sites = 44 negative-oracle + 5 deadline-loop (ledger sleep_final.tsv), positive pairs 0 ≤ 37 |
+| 3 | `scan_sleep_assert.py --root . --json` | 53 raw sites = 48 negative-oracle + 5 deadline-loop (ledger sleep_final.tsv), positive pairs 0 ≤ 37 (6 replacements kept; 4 reverted per Review 2 P1#4/#5 and reclassified negative-oracle) |
 | 4a | `rg -n 'runtime.lock.json' src/agent/CMakeLists.txt` | 0 hits (exit 1) |
 | 4b | `cmake --preset dev-default` | exit 0 (first attempt failed on a GitHub TLS fetch of pybind11 in the fresh build dir; plain retry succeeded — DECISIONS D-8) |
 | 5 | `rg -n 'toLocalPath\|toNativePath\|ACP' governance_tools.cpp outputs_commands.cpp mcp_resources.cpp` | every hit line names `toLocalPath` (0 lines without the helper) |
 | 7 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0 |
 | runbook-6 | existence assertions (goal-template two commands) | both empty output (pass) |
 | final suites | wave4 lattice + measure + harness9 + visual_analytics + georef_rpc + lab_grader (ctest 29 tests, 100%); w4-21 157/50, p2 spatial 39/4, w4_06 68/11, autonomy_gate 193/18; render_settlement 683/9, qdm 6490/25, w1_28 31/8, wfsl close 14/1, honesty excl-W1b 382/17 | all green |
-| 6 | three reviews in REVIEW_LOG.md | filled after Phase 6 (pending at write time) |
+| 6 | three reviews in REVIEW_LOG.md | DONE — Review 1 (baseline audit), Review 2 (adversarial: 5 P1 disposed, 0 P0), Review 3 (standards/gates: all mechanical gates PASS, procedural gaps fixed) |
 
+
+
+## Rebase onto 8d14392c7 (concurrent upstream wave)
+
+`git fetch origin && git rebase origin/master` (17 commits, conflicts resolved):
+- `.gitignore` (both whitelist blocks kept), R2 files (qgsvertexeditor/va_data/qgsstacdataitemguiprovider → upstream versions; w4-21 merged: upstream + unique track pins), R3 `data_platform_tools.cpp` (upstream #2643), R4 `experiment_studio_dock.cpp` (upstream + UI-19-F01 re-applied) & `main_window_menus.cpp` (#2632), R6 `stac_browser_dialog.cpp` (#2631), CHANGELOG (both Unreleased sections kept).
+- Upstream co-landed 9 of the 19 track findings (#2593/#2622/#2623/#2627/#2629/#2631/#2632/#2643/#2645): upstream code taken, duplicate track hunks/tests dropped or adapted (test_visual_analytics UI-16-F04 case → min-bound semantics; w4-06 audit pin → kMaxAuditScan/scan_capped; measure reproject impl+test removed).
+- Final disposition: fixed 10 · fixed-upstream 125 · deferred-scope 9 · deferred-followup 15 = 159.
+
+## Phase 7 verification (post-rebase, post-fix)
+
+- Rebuilt targets: test_autonomy_gate (gate call + dispatch pin), test_agent_swarm_w4_06 (adapted pin + MCP-leg pin), test_visual_analytics (adapted case), test_app_swarm_w4_21 (unique pins), test_render_job_settlement_r6 / test_qgis_display_manager / test_mixed_swarm_w1_28 (reverted drains).
+- (results appended by the verification run below)

@@ -272,10 +272,12 @@ TEST_CASE( "a non-object delegate payload cannot kill the delivery thread",
     REQUIRE( QTest::qWaitFor( [ & ]() { return delegatePtr->delivered >= 1; }, 5000 ) );
     // The delivery thread used to call payload.get("state") on the string,
     // which throws Json::LogicError in a thread with no handler.
-    CHECK( sicnu_test::waitUntil(
-        [ &renderer ] { return renderer.hasPluginUi( QStringLiteral( "w128-uischema" ) ); }, 500,
-        [] { return "plugin ui delivered to the renderer"; },
-        [] { QApplication::processEvents(); } ) );
+    for ( int i = 0; i < 10; ++i )
+    {
+        QApplication::processEvents();
+        QTest::qWait( 5 );
+    }
+    CHECK( renderer.hasPluginUi( QStringLiteral( "w128-uischema" ) ) );
     renderer.releasePluginUi( QStringLiteral( "w128-uischema" ) );
     renderer.setShellSink( nullptr );
 }

@@ -4,9 +4,6 @@
 #include <qgsmapcanvas.h>
 #include <qgsmapmouseevent.h>
 #include <qgsrubberband.h>
-#include <qgscoordinatereferencesystem.h>
-#include <qgscoordinatetransform.h>
-#include <qgsexception.h> // QgsCsException
 #include <qgsproject.h>
 #include <qgspointxy.h>
 #include <qgis.h>
@@ -35,7 +32,7 @@ MeasureTool::MeasureTool( QgsMapCanvas *canvas, MeasureMode mode, QObject *paren
 
     if ( canvas )
     {
-        connect( canvas, &QgsMapCanvas::destinationCrsChanged, this, &MeasureTool::destinationCrsChanged );
+        connect( canvas, &QgsMapCanvas::destinationCrsChanged, this, &MeasureTool::updateDistanceArea );
     }
     if ( QgsProject *project = QgsProject::instance() )
     {
@@ -44,59 +41,18 @@ MeasureTool::MeasureTool( QgsMapCanvas *canvas, MeasureMode mode, QObject *paren
     }
 }
 
-QgsCoordinateReferenceSystem MeasureTool::currentCrs() const
-{
-    if ( canvas() && canvas()->mapSettings().destinationCrs().isValid() )
-        return canvas()->mapSettings().destinationCrs();
-    if ( QgsProject *project = QgsProject::instance() )
-        if ( project->crs().isValid() )
-            return project->crs();
-    return QgsCoordinateReferenceSystem();
-}
-
-void MeasureTool::destinationCrsChanged()
-{
-    updateDistanceArea();
-
-    // X-UI-05-F01: mPoints are coordinates of the CRS they were captured in.
-    // Measuring them after the canvas switched CRS silently reports values
-    // off by orders of magnitude (degrees read as meters or vice versa), with
-    // the stale rubber band "corroborating" the wrong number. Reproject the
-    // committed points instead; a point the transform cannot express fails
-    // closed to an empty measurement rather than a fabricated one.
-    const QgsCoordinateReferenceSystem newCrs = currentCrs();
-    if ( mPoints.isEmpty() || !mPointsCrs.isValid() || !newCrs.isValid() || newCrs == mPointsCrs )
-        return;
-
-    QgsCoordinateTransform transform( mPointsCrs, newCrs, QgsProject::instance() );
-    QVector<QgsPointXY> reprojected;
-    reprojected.reserve( mPoints.size() );
-    for ( const QgsPointXY &point : std::as_const( mPoints ) )
-    {
-        try
-        {
-            reprojected.append( transform.transform( point ) );
-        }
-        catch ( const QgsCsException & )
-        {
-            reset();
-            return;
-        }
-    }
-    mPoints = reprojected;
-    mPointsCrs = newCrs;
-    if ( mRubberBand )
-    {
-        mRubberBand->reset( mMode == Area ? Qgis::GeometryType::Polygon : Qgis::GeometryType::Line );
-        for ( const QgsPointXY &point : std::as_const( mPoints ) )
-            mRubberBand->addPoint( point );
-    }
-}
-
 void MeasureTool::updateDistanceArea()
 {
     QgsProject *project = QgsProject::instance();
-    const QgsCoordinateReferenceSystem crs = currentCrs();
+    QgsCoordinateReferenceSystem crs;
+    if ( canvas() && canvas()->mapSettings().destinationCrs().isValid() )
+    {
+        crs = canvas()->mapSettings().destinationCrs();
+    }
+    else if ( project && project->crs().isValid() )
+    {
+        crs = project->crs();
+    }
 
     if ( crs.isValid() )
     {
@@ -140,7 +96,6 @@ void MeasureTool::canvasPressEvent( QgsMapMouseEvent *e )
             mRubberBand->removeLastPoint( 0, false );
         const QgsPointXY point = e->mapPoint();
         mPoints.append( point );
-        mPointsCrs = currentCrs();
         mRubberBand->addPoint( point, true );
     }
 }
@@ -260,7 +215,6 @@ void MeasureTool::finishMeasurement()
 void MeasureTool::reset()
 {
     mPoints.clear();
-    mPointsCrs = QgsCoordinateReferenceSystem();
     if ( mRubberBand )
     {
         mRubberBand->reset( mMode == Area ? Qgis::GeometryType::Polygon : Qgis::GeometryType::Line );
