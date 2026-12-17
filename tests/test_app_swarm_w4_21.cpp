@@ -389,3 +389,15 @@ TEST_CASE( "jm matrix follows the palette and scaled font [X-UI-02-F04]", "[w4-2
     requireSourceContains( "src/app/classification/rs_jm_matrix_widget.cpp",
                            { "palette().color( QPalette::Base )", "QFont matrixFont = font()" } );
 }
+
+TEST_CASE( "classification run entries refuse an invalid band selection [UI-11-F04]", "[w4-21][classification]" )
+{
+    // UI-11-F04 (#2310): the setup bar's header contract says callers must
+    // refuse the run on an invalid band token; all five consumption sites in
+    // the main window (3 run entries + 2 display recomputes) now guard.
+    const QByteArray source = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const int guards = source.count( "!m_classifierBar->bandSelectionValid()" );
+    INFO( "bandSelectionValid guards: " << guards );
+    REQUIRE( guards >= 4 );
+    REQUIRE( source.contains( "Invalid Band Selection" ) );
+}

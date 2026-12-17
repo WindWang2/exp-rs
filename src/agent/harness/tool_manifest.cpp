@@ -17,7 +17,11 @@ struct MutatingTool {
 /// Inline tools that mutate state, despite living in read-mostly namespaces.
 /// Execution ids (rs:/gdal:/otb:/qgis:) are creates_artifact by prefix rule;
 /// this table only needs the exceptions and the destructive/network cases.
-constexpr std::array<MutatingTool, 46> kMutating = { {
+constexpr std::array<MutatingTool, 48> kMutating = { {
+  // X-AG-05-F02: the workflow runners mutate pipeline state (start/resume a
+  // tracked run) — without a manifest entry they classified as read-only.
+  { "run_workflow", risk_classes::kCreatesArtifact },
+  { "resume_workflow", risk_classes::kCreatesArtifact },
   // Python preparation and scripts spawn governed external processes.
   { "python:environment", risk_classes::kExternalProcess },
   { "python:run_script", risk_classes::kExternalProcess },

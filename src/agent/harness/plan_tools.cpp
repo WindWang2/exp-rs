@@ -1033,13 +1033,14 @@ class RepairPlanTool final : public SpatialTool
 // manifest (single source of truth), classified onto the capability ladder
 // by the autonomy module.
 //
-sicnu::agent::autonomy::AutonomyDecision decidePlanExecution( const Json::Value &input )
+sicnu::agent::autonomy::AutonomyDecision decideToolExecutionImpl( const std::string &toolId,
+                                                                    const Json::Value &input )
 {
   using namespace sicnu::agent::autonomy;
 
   AutonomyRequest request;
-  request.toolId = "harness:execute_plan";
-  request.actionKey = "harness:execute_plan";
+  request.toolId = toolId;
+  request.actionKey = toolId;
   request.riskClass = riskClassForToolId( request.toolId );
   request.capability = classifyActionRisk( request.riskClass ).capability;
 
@@ -1934,6 +1935,17 @@ void registerPlanTools()
   registry.registerTool( std::make_shared<RunStatusTool>() );
   // Harness 8.0 (Area J): evidence-driven explanation surface.
   registry.registerTool( std::make_shared<ExplainTool>() );
+}
+
+sicnu::agent::autonomy::AutonomyDecision decideToolExecution( const std::string &toolId,
+                                                              const Json::Value &input )
+{
+  return decideToolExecutionImpl( toolId, input );
+}
+
+sicnu::agent::autonomy::AutonomyDecision decidePlanExecution( const Json::Value &input )
+{
+  return decideToolExecutionImpl( "harness:execute_plan", input );
 }
 
 } // namespace sicnu::agent::harness

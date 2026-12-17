@@ -2823,6 +2823,17 @@ void QgsClassificationMainWindow::applyClassification()
   if ( !m_classifierBar )
     return;
 
+  // UI-11-F04: rs_classifier_setup_bar.h contract — an invalid band token
+  // must refuse the run instead of falling back to the default bands.
+  if ( !m_classifierBar->bandSelectionValid() )
+  {
+    QMessageBox::warning(
+      this, tr( "Invalid Band Selection" ),
+      tr( "The band list contains entries that are not positive integers — "
+          "fix the selection and try again." ) );
+    return;
+  }
+
   QVector<int> bands = m_classifierBar->selectedBands();
   if ( bands.isEmpty() )
   {
@@ -3098,6 +3109,17 @@ void QgsClassificationMainWindow::applyPreview()
   }
   if ( !m_classifierBar )
     return;
+
+  // UI-11-F04: rs_classifier_setup_bar.h contract — an invalid band token
+  // must refuse the run instead of falling back to the default bands.
+  if ( !m_classifierBar->bandSelectionValid() )
+  {
+    QMessageBox::warning(
+      this, tr( "Invalid Band Selection" ),
+      tr( "The band list contains entries that are not positive integers — "
+          "fix the selection and try again." ) );
+    return;
+  }
 
   QVector<int> bands = m_classifierBar->selectedBands();
   if ( bands.isEmpty() )
@@ -3502,6 +3524,17 @@ void QgsClassificationMainWindow::runCrossValidation()
   if ( !m_classifierBar )
     return;
 
+  // UI-11-F04: rs_classifier_setup_bar.h contract — an invalid band token
+  // must refuse the run instead of falling back to the default bands.
+  if ( !m_classifierBar->bandSelectionValid() )
+  {
+    QMessageBox::warning(
+      this, tr( "Invalid Band Selection" ),
+      tr( "The band list contains entries that are not positive integers — "
+          "fix the selection and try again." ) );
+    return;
+  }
+
   QVector<int> bands = m_classifierBar->selectedBands();
   if ( bands.isEmpty() )
   {
@@ -3654,6 +3687,10 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
 
   // Pick bands: use ClassifierBar selection if available; otherwise the
   // first min(6, m_sourceBandCount) bands.
+  // UI-11-F04: a bar holding an invalid band token must not silently feed
+  // the default bands into the display recompute either.
+  if ( m_classifierBar && !m_classifierBar->bandSelectionValid() )
+    return;
   QVector<int> bands = m_classifierBar ? m_classifierBar->selectedBands()
                                       : QVector<int>{};
   if ( bands.isEmpty() )
@@ -3930,6 +3967,10 @@ void QgsClassificationMainWindow::recomputeJmMatrix()
     return;
 
   // Same band set as the spectral curve dock for consistency.
+  // UI-11-F04: a bar holding an invalid band token must not silently feed
+  // the default bands into the display recompute either.
+  if ( m_classifierBar && !m_classifierBar->bandSelectionValid() )
+    return;
   QVector<int> bands = m_classifierBar ? m_classifierBar->selectedBands()
                                       : QVector<int>{};
   if ( bands.isEmpty() )

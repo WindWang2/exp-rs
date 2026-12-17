@@ -38,6 +38,7 @@
 #include "agent/harness/harness_error.h"
 #include "agent/harness/lab_copilot.h"
 #include "agent/harness/lab_spec.h"
+#include "agent/harness/plan_tools.h"
 #include "agent/harness/tool_manifest.h"
 #include "agent/spatial_tools/spatial_tool.h"
 
@@ -749,4 +750,35 @@ TEST_CASE( "skip_preflight can no longer bypass a blocked intent preflight",
     REQUIRE( result.success );
     REQUIRE( result.output["executed"].asBool() == false );
     REQUIRE( result.output["preflight"]["verdict"].asString() == "blocked" );
+}
+
+TEST_CASE( "workflow runners pass the same autonomy gate as execute_plan [X-AG-05-F02]",
+           "[autonomy][gate]" )
+{
+  using sicnu::agent::autonomy::AutonomyDecisionKind;
+
+  // X-AG-05-F02: the MCP workflow runners used to reach the engine with no
+  // gate and classified read-only in the manifest. Both now carry the
+  // mutating artifact risk class...
+  REQUIRE( sicnu::agent::harness::riskClassForToolId( "run_workflow" )
+           == sicnu::agent::harness::risk_classes::kCreatesArtifact );
+  REQUIRE( sicnu::agent::harness::riskClassForToolId( "resume_workflow" )
+           == sicnu::agent::harness::risk_classes::kCreatesArtifact );
+
+  // ...and are refused by the shared gate under a restrictive exam policy.
+  installPolicy( R"({"schema":"sicnu.autonomy-policy/1","level":"L5","mode":"exam"})" );
+  Json::Value input( Json::objectValue );
+  const auto runRefused =
+      sicnu::agent::harness::decideToolExecution( "run_workflow", input );
+  CHECK( runRefused.kind != AutonomyDecisionKind::Allow );
+  const auto resumeRefused =
+      sicnu::agent::harness::decideToolExecution( "resume_workflow", input );
+  CHECK( resumeRefused.kind != AutonomyDecisionKind::Allow );
+
+  // The research default keeps the normal flow allowed, like execute_plan.
+  AutonomyPolicyHolder::instance().installCoursePolicy(
+      AutonomyPolicyHolder::researchDefaultPolicy() );
+  const auto resumeAllowed =
+      sicnu::agent::harness::decideToolExecution( "resume_workflow", input );
+  CHECK( resumeAllowed.kind == AutonomyDecisionKind::Allow );
 }

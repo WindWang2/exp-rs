@@ -8,6 +8,8 @@
 
 #include "agent_ops/ops_driver.h"
 #include "agent/harness/harness_error.h"
+#include "agent/harness/plan_tools.h"
+#include "agent/autonomy/autonomy_projection.h"
 #include "agent/harness/recipe_catalog.h"  // track 02 WP B: prompts projection
 #include "agent/tool_catalog/surface_redaction.h"
 #include "workflow/workflow_run_coordinator.h"
@@ -1360,6 +1362,7 @@ void McpServer::handleRequest(const QVariantMap &request)
                     // (invalid characters) — one code per failure class.
                     throw McpToolError(QStringLiteral("resume_workflow: Invalid or missing run_id"),
                                        QStringLiteral("INVALID_PARAMETER"), QStringLiteral("validation"));
+                enforceWorkflowAutonomyGate( toolName, arguments );
                 resultData = handleResumeWorkflow(runId);
             }
             else if (toolName == QStringLiteral("artifact_read"))
