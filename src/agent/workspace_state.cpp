@@ -405,7 +405,7 @@ Json::Value buildWorkspaceState( data::DataManager *dataManager, QgsMapCanvas *c
       c["id"] = entities.idFor( QStringLiteral( "collection" ), record.id.toString() ).toStdString();
       c["collection_id"] = record.id.toString().toStdString();
       c["name"] = record.displayName.toStdString();
-      c["revision"] = static_cast<Json::Int>( record.revision );
+      c["revision"] = static_cast<Json::Int64>( record.revision );
       collections.append( c );
     }
     body["temporal_collections_truncated"] =

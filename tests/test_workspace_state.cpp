@@ -162,6 +162,33 @@ TEST_CASE( "buildWorkspaceState produces a structured workspace document",
   CHECK( doc2["assets"][0]["id"].asString() == asset["id"].asString() );
 }
 
+TEST_CASE( "temporal collection revision survives the Int64 boundary (AG-03-P3-5)",
+           "[agent][workspace_state]" )
+{
+  QgsProject::instance()->clear();
+  sicnu::agent::WorkspaceEntityRegistry::instance().clearInProcess();
+
+  SourceProviderRegistry providers;
+  providers.add( std::make_unique<WsRasterProvider>() );
+  auto manager = providers.createDataManager();
+  REQUIRE( manager );
+
+  // Restore a collection whose revision exceeds 32 bits. Revisions are
+  // monotonic per record — after a restore/rebase a large value is legal.
+  const qint64 largeRevision = static_cast<qint64>( 1 ) << 33;
+  sicnu::data::TemporalCollectionCreateRequest request;
+  request.displayName = QStringLiteral( "wide revision" );
+  request.descriptor = QStringLiteral( "{\"version\":1,\"scenes\":[]}" );
+  const auto id = sicnu::data::CollectionId::generate();
+  const auto restored = manager->restoreTemporalCollection( id, largeRevision, request );
+  REQUIRE_FALSE( restored.collectionId.isNull() );
+
+  const Json::Value doc = sicnu::agent::buildWorkspaceState( manager.get(), nullptr );
+  REQUIRE( doc["temporal_collections"].size() == 1 );
+  // Pre-fix the cast to Json::Int wrapped the value below zero.
+  CHECK( doc["temporal_collections"][0]["revision"].asInt64() == largeRevision );
+}
+
 TEST_CASE( "workflow runs provider seam feeds the workspace document",
            "[agent][workspace_state]" )
 {

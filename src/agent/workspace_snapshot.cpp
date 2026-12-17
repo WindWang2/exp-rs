@@ -198,7 +198,7 @@ WorkspaceSnapshot WorkspaceSnapshot::capture( data::DataManager *dataManager,
       TemporalCollectionInfo info;
       info.id = record.id.toString();
       info.name = record.displayName;
-      info.revision = static_cast<int>( record.revision );
+      info.revision = record.revision;
       sicnu::temporal::TemporalCollection parsed;
       QString parseError;
       if ( sicnu::temporal::collectionFromDescriptorText( record.descriptor, &parsed, &parseError ) )
