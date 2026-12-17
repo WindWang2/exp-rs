@@ -753,3 +753,13 @@ TEST_CASE( "x-ag-06-f06: ir validation tolerates honest-degradation unknown feat
     requireSourceContains( "src/agent/harness/workflow_ir.cpp",
                            { "unknownTolerant", "feature_count", "\"unknown\"" } );
 }
+
+TEST_CASE( "x-ag-01-f06: stretch method schema enum covers the accepted alias vocabulary", "[swarm][x-ag][01-f06]" )
+{
+    // The implementation normalizes method aliases (min_max/minmax/linear/
+    // std_dev_2/percentile_2_98/...) but the schema enum declared only the
+    // four canonical values — a schema-validating client would reject input
+    // the tool accepts. The enum now carries the full accepted vocabulary.
+    requireSourceContains( "src/agent/interaction_tool_registry.cpp",
+                           { "\"minmax\"", "\"std_dev_2\"", "\"percentile_2_98\"", "\"no_enhancement\"" } );
+}

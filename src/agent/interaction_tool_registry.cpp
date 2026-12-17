@@ -433,13 +433,18 @@ Json::Value createRasterSetStretchSchema()
 
   Json::Value methodProp( Json::objectValue );
   methodProp["type"] = "string";
-  methodProp["description"] = "Display stretch method: 'minimum_maximum', 'percent_clip', 'stddev', or 'none'.";
+  // X-AG-01-F06: the enum must be the full accepted vocabulary — the
+  // implementation normalizes aliases (raster_display_service.cpp), so a
+  // schema-driving client or validator that only knows the canonical four
+  // would reject values the tool actually accepts.
   Json::Value enumVals( Json::arrayValue );
-  enumVals.append( "minimum_maximum" );
-  enumVals.append( "percent_clip" );
-  enumVals.append( "stddev" );
-  enumVals.append( "none" );
+  for ( const char *v : { "minimum_maximum", "min_max", "minmax", "linear",
+                          "percent_clip", "percent", "percentclip", "percentile_2_98",
+                          "stddev", "std_dev", "std_dev_2", "standard_deviation",
+                          "none", "no_enhancement" } )
+    enumVals.append( v );
   methodProp["enum"] = enumVals;
+  methodProp["description"] = "Display stretch method; canonical values 'minimum_maximum', 'percent_clip', 'stddev', 'none' plus the aliases listed in the enum.";
   props["method"] = methodProp;
 
   Json::Value lowerProp( Json::objectValue );
