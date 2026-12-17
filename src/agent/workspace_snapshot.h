@@ -80,7 +80,7 @@ struct TemporalCollectionInfo
 {
     QString id;
     QString name;
-    int revision = 0;
+    qint64 revision = 0;
     int sceneCount = 0;
     int scenesBound = 0;
     QString timeStart;
