@@ -1032,6 +1032,17 @@ TEST_CASE( "x-sp-06-f10: integer type errors say integer not non-negative", "[sw
     }
 }
 
+TEST_CASE( "x-ui-02-p3: rms scatter status colors come from design tokens", "[swarm][x-ui][02-p3]" )
+{
+    const QByteArray raw = sourceFile( "src/app/georeferencer/rs_rms_scatter_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // Hardcoded green/amber hex status colors do not adapt to the dark theme;
+    // the threshold semantics map exactly onto the status tokens.
+    REQUIRE( source.find( "\"#208830\"" ) == std::string::npos );
+    REQUIRE( source.find( "\"#bf8700\"" ) == std::string::npos );
+    REQUIRE( source.find( "statusWarn" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ui-05-f03: layer.relocate command repairs broken data sources in place", "[swarm][x-ui][05-f03]" )
 {
     // #2311 X-UI-05-F03: a broken layer used to be a dead end. The shell now
