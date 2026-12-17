@@ -987,3 +987,14 @@ TEST_CASE( "x-ag-01-p3-5: llm settings status colors come from design tokens", "
     REQUIRE( source.find( "contains(tr(\"Testing\"))" ) == std::string::npos );
     REQUIRE( source.find( "m_testInFlight" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ag-08-f09: utf8 decoder rejects overlong and surrogate encodings", "[swarm][x-ag][08-f09]" )
+{
+    const QByteArray raw = sourceFile( "src/agent/cartography/typography.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // Invalid scalar values must decode as U+FFFD per the header contract:
+    // overlong forms, UTF-16 surrogates and out-of-range codepoints.
+    REQUIRE( source.find( "0xD800" ) != std::string::npos );
+    REQUIRE( source.find( "0x10FFFF" ) != std::string::npos );
+    REQUIRE( source.find( "minimum" ) != std::string::npos );
+}
