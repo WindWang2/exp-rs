@@ -1824,7 +1824,11 @@ static bool runSpectralSignature( const RasterReader &reader, const LabKernelSpe
             if ( useZones )
             {
                 const double z = zonesBuf[p];
-                if ( isNonFinite( z ) )
+                // #2312 AG-02-P3-10: honor the zones band's declared NoData
+                // sentinel exactly like runZoneStats/runSeriesSeparation —
+                // before the fix, pixels sitting on the sentinel leaked into
+                // the angle accumulators under a phantom zone.
+                if ( isNonFinite( z ) || bandIsNoData( zoneReader->metadata().bands.at( 0 ), z ) )
                     continue;
                 if ( hasZonesNoData && z == zonesNoData )
                     continue;
