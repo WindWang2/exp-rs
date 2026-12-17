@@ -193,14 +193,22 @@ TEST_CASE( "watchdog reaping a finished-but-unseen task completes the job exactl
     CHECK( completions == 1 );
 
     // The dock un-stuck: a second submit is accepted (busy state cleared).
+    int secondCompletions = 0;
     REQUIRE( dock.submitOperatorJob(
       QStringLiteral( "cartography:preflight" ), params,
-      []( const Json::Value &, const QString & ) {} ) );
-    // Drain the second job so the guard shuts down cleanly.
-    QThread::msleep( 800 );
-    QEventLoop loop;
-    QTimer::singleShot( 200, &loop, &QEventLoop::quit );
-    loop.exec();
+      [&secondCompletions]( const Json::Value &, const QString & ) { ++secondCompletions; } ) );
+    // #1751: drain the second job with a condition wait (deadline-bounded)
+    // instead of a fixed sleep, so the guard shuts down cleanly on both
+    // fast and loaded lanes.
+    QElapsedTimer drainDeadline;
+    drainDeadline.start();
+    while ( secondCompletions == 0 && drainDeadline.elapsed() < 10000 )
+    {
+        QEventLoop loop;
+        QTimer::singleShot( 50, &loop, &QEventLoop::quit );
+        loop.exec();
+    }
+    CHECK( secondCompletions == 1 );
 }
 
 TEST_CASE( "reap with no running task is a typed no-op",
