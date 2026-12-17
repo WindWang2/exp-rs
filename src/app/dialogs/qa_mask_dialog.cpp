@@ -179,7 +179,13 @@ void QaMaskDialog::onRun()
 
   runOperatorTask( QStringLiteral( "rs:qa_mask" ), json,
                    [this]( const Json::Value &result ) {
-                     if ( m_summaryLabel && result.isMember( "maskedPercent" ) )
+                     // X-UI-04-F11: isMember alone does not guard TYPE — a
+                     // wrong-typed member makes asUInt64/asDouble throw out of
+                     // the completion handler. Require numeric shapes up front.
+                     const bool numericSummary = result["maskedPixels"].isNumeric()
+                                                 && result["totalPixels"].isNumeric()
+                                                 && result["maskedPercent"].isNumeric();
+                     if ( m_summaryLabel && numericSummary )
                        m_summaryLabel->setText(
                          tr( "Masked pixels: %1 / %2 (%3%)" )
                            .arg( result["maskedPixels"].asUInt64() )
