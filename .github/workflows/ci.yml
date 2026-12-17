@@ -17,17 +17,19 @@ permissions:
   contents: read
 
 concurrency:
-  # #1490: GitHub keeps at most ONE pending run per concurrency group — a new
-  # master push used to cancel the still-queued run for the previous push even
-  # with cancel-in-progress=false (the old group keyed on workflow+ref made
-  # every master push share one group; the 2026-10-14 dump of the last 25
-  # master runs shows 15 cancelled and zero successes — see
-  # .planning/r13-i-infra/evidence/master-runs-2026-10-14.json). Key push runs on the commit SHA so every
-  # landed master commit gets its own uninterruptible run; PR runs keep the
-  # per-ref group so a new commit on the same PR still supersedes the old one.
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  # Only superseded PR runs are cancelled. Push runs are singletons in their
-  # per-SHA group, so this flag only ever acts on pull_request events.
+  # GOAL-06 queue governance (supersedes the #1490 keying above it in history):
+  # the per-SHA group made every master push a singleton — nothing ever
+  # superseded, and with an effectively single-account runner the queue grew
+  # without bound (2026-12-16 read-only dump: 500 of 500 runs created in the
+  # previous 7 days still queued, none completed). Trunk flow needs a
+  # conclusion for the LATEST state of each branch, not for every commit, so
+  # push runs now group per workflow+branch: GitHub keeps at most one pending
+  # run per group, and a newer push supersedes the still-pending previous one.
+  # cancel-in-progress stays false for push events so a running master build
+  # is never starved mid-flight — the deliberate tradeoff against per-commit
+  # coverage is documented in docs/ci/queue-governance.md. PR runs key on the
+  # PR number and cancel in progress exactly as before.
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

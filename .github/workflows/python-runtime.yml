@@ -3,15 +3,35 @@ name: Python Runtime Package
 on:
   pull_request:
     branches: [master, main]
+    paths:
+      # Input closure verified against the workflow body and the prepare/test
+      # scripts (GOAL-06 Phase 0/1): vendor pins, offline requirements lock,
+      # the prepare script, the CPack cmake project and its included module,
+      # the packaging contract test, and this file itself.
+      - 'vendor/python/**'
+      - 'data/python/**'
+      - 'cmake/PythonRuntime.cmake'
+      - 'tools/ci/python_runtime/**'
+      - 'scripts/prepare_python_runtime.py'
+      - 'tests/test_python_runtime_packaging.py'
+      - '.github/workflows/python-runtime.yml'
   push:
     branches: [master, main]
+    paths:
+      - 'vendor/python/**'
+      - 'data/python/**'
+      - 'cmake/PythonRuntime.cmake'
+      - 'tools/ci/python_runtime/**'
+      - 'scripts/prepare_python_runtime.py'
+      - 'tests/test_python_runtime_packaging.py'
+      - '.github/workflows/python-runtime.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: python-runtime-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: python-runtime-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -1,5 +1,33 @@
 # Changelog
 
+## [Unreleased] - Testenv & CI queue governance (zcode/testenv-and-ci-queue-governance-202612)
+
+CI 队列治理与测试环境基础设施：工作流并发收敛、Runtime Package 路径过滤、
+只读队列报表、受管 env 幂等预置、抖动家族重复监视与 tier=platform 标签审计。
+背景：2026-12-16 只读统计显示近 7 天 500 条 workflow 运行全部滞留 queued。
+
+- **工作流并发收敛**: 三条工作流的 push 分组从 per-SHA 改为
+  `<workflow>-<branch>`——新 push 取代仍 pending 的旧运行，进行中的运行
+  不腰斩（PR 仍按 PR 号分组并 `cancel-in-progress`）；反转 #1490 的取舍、
+  理由与恢复条件记录在 `docs/ci/queue-governance.md`。
+- **Runtime Package 路径过滤**: `pi-runtime.yml` 与 `python-runtime.yml`
+  仅在输入闭包变化时触发（vendor 锁、prepare/打包脚本、`tools/ci` CMake
+  项目、`cmake/{Pi,Python}Runtime.cmake`、打包契约测试、workflow 自身）——
+  只改 `src/**` 的 push 不再稀释执行器。
+- **`scripts/ci/queue_report.py`**: gh api 只读队列报表（queued/cancelled/
+  completed 计数、job 级排队时长下钻采样、运行时长分布、superseded 启发
+  式），单次 27s，从不触发或修改任何运行。
+- **`scripts/ci/prepare_managed_env.{ps1,sh}`**: 一键幂等预置受管 env root
+  （python-runtime 3.12.16 + geospatial wheelhouse、pi-sdk Pi 1.8.0/Node
+  24.22.3、pi-product），全部经 freshness-aware `--verify-stage` 复核，
+  重复运行输出 `unchanged` 且无网络无重写；供 04 与本地 ctest 消费。
+- **`scripts/ci/flake_watch.ps1`**: 抖动家族 N 轮串行 ctest 监视——逐轮
+  wall time、ctest 进程树峰值 RSS、首失败原文留档与轮次；`ctest -N` 空
+  选择拒绝运行防 vacuous pass。
+- **`scripts/ci/audit_labels.py`**: `tier=platform` 四源（注册处、两个
+  run_test_tier 驱动、opt-in workflow 默认值）一致性审计，输出 missing/
+  dangling/unexercised 缺口；当前 `labeled=5 missing=0`。
+
 ## [Unreleased] - Pi SDK 1.10.0 + fixture sync (zcode/pi-sdk-1-10-and-fixture-sync)
 
 - **The vendored in-product Pi SDK is pinned to 1.10.0** (`vendor/pi/`):
