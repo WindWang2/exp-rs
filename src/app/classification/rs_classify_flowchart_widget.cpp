@@ -66,7 +66,7 @@ void RsClassifyFlowchartWidget::setupUi()
   headerLayout->addLayout( titleRow );
 
   m_progressLabel = new QLabel( tr( "Pipeline progress: 0/8 steps finished (0%)" ), headerFrame );
-  m_progressLabel->setStyleSheet( QStringLiteral( "color: palette(placeholder-text); font-size: 11px;" ) );
+  m_progressLabel->setStyleSheet( QStringLiteral( "color: palette(placeholder-text);" ) );
   headerLayout->addWidget( m_progressLabel );
 
   m_progressBar = new QProgressBar( headerFrame );
@@ -131,7 +131,7 @@ void RsClassifyFlowchartWidget::setupUi()
     {
       auto *arrowLabel = new QLabel( QStringLiteral( "↓" ), m_cardContainer );
       arrowLabel->setAlignment( Qt::AlignCenter );
-      arrowLabel->setStyleSheet( QStringLiteral( "color: palette(mid); font-size: 13px; font-weight: bold; margin: -2px 0px;" ) );
+      arrowLabel->setStyleSheet( QStringLiteral( "color: palette(mid); font-weight: bold; margin: -2px 0px;" ) );
       m_cardsLayout->addWidget( arrowLabel );
     }
   }
@@ -181,7 +181,7 @@ QFrame *RsClassifyFlowchartWidget::createStepCard( FlowStep step, const QString 
   // Description
   auto *descLbl = new QLabel( desc, card );
   descLbl->setWordWrap( true );
-  descLbl->setStyleSheet( QStringLiteral( "color: palette(placeholder-text); font-size: 11px;" ) );
+  descLbl->setStyleSheet( QStringLiteral( "color: palette(placeholder-text);" ) );
   cardLay->addWidget( descLbl );
 
   // Bottom line: Dynamic metric tag + Action button
@@ -190,14 +190,14 @@ QFrame *RsClassifyFlowchartWidget::createStepCard( FlowStep step, const QString 
 
   auto *metricLbl = new QLabel( card );
   metricLbl->setProperty( "rsTone", QStringLiteral( "info" ) );
-  metricLbl->setStyleSheet( QStringLiteral( "font-weight: 500; font-size: 11px;" ) );
+  metricLbl->setStyleSheet( QStringLiteral( "font-weight: 500;" ) );
   bottomRow->addWidget( metricLbl, 1 );
 
   auto *actBtn = new QPushButton( actionText, card );
   actBtn->setFixedHeight( 24 );
   actBtn->setStyleSheet(
     QStringLiteral( "QPushButton { "
-                    "  font-size: 11px; "
+                    " "
                     "  padding: 2px 8px; "
                     "  border-radius: 4px; "
                     "  border: 1px solid palette(mid); "

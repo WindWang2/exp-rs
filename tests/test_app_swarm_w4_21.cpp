@@ -582,3 +582,11 @@ TEST_CASE( "x-ui-02-f04 jm matrix follows theme [classification][ui]" )
     REQUIRE( source.find( "Qt::black" ) == std::string::npos );
     REQUIRE( source.find( "palette().base().color()" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ui-02-f02 flowchart inline styles inherit scaled font [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/rs_classify_flowchart_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "X-UI-02-F02: inline setStyleSheet px font sizes bypass the global scaling chain" );
+    REQUIRE( source.find( "font-size" ) == std::string::npos );
+}
