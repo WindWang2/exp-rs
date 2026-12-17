@@ -73,9 +73,23 @@ bool PythonWorkerProcess::startWorker( const QString &socketName, const QString 
 #endif
     for ( const QString &cand : execCandidates )
     {
-      if ( QFileInfo::exists( cand ) || !QStandardPaths::findExecutable( cand ).isEmpty() )
+      // X-AG-02-F03: bare names must resolve through PATH only — a plain
+      // exists() probe checks the CWD first, so a stray "python3" file in
+      // the working directory would win over the real interpreter. Store
+      // the RESOLVED absolute path so execution cannot be shadowed either.
+      if ( QDir::isAbsolutePath( cand ) )
       {
-        pythonExec = cand;
+        if ( QFileInfo::exists( cand ) )
+        {
+          pythonExec = cand;
+          break;
+        }
+        continue;
+      }
+      const QString resolved = QStandardPaths::findExecutable( cand );
+      if ( !resolved.isEmpty() )
+      {
+        pythonExec = resolved;
         break;
       }
     }
