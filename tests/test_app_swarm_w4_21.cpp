@@ -558,6 +558,23 @@ TEST_CASE( "ui-11-f03 project load restores paths after reopen [classification][
     REQUIRE( restorePos > openPos );
 }
 
+TEST_CASE( "ui-16-f03 obia rehydration off the gui thread [obia][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/obia/rs_obia_main_window.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-16-F03: task-completion rehydration must not run heavy IO in the GUI-thread slot" );
+    const auto pos = source.find( "void RsObiaMainWindow::onObiaTaskUpdated" );
+    REQUIRE( pos != std::string::npos );
+    const auto end = source.find( "\nvoid RsObiaMainWindow::", pos + 10 );
+    REQUIRE( end != std::string::npos );
+    const std::string body = source.substr( pos, end - pos );
+    REQUIRE( body.find( "fromGeoTIFF" ) == std::string::npos );
+    REQUIRE( body.find( "rehydrateHierarchy" ) == std::string::npos );
+    REQUIRE( body.find( "parseFeaturesCsv" ) == std::string::npos );
+    INFO( "the worker path must exist and run via QtConcurrent" );
+    REQUIRE( source.find( "QtConcurrent::run" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ui-02-f04 jm matrix follows theme [classification][ui]" )
 {
     const QByteArray raw = sourceFile( "src/app/classification/rs_jm_matrix_widget.cpp" );

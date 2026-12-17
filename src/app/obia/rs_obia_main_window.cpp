@@ -47,6 +47,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QtConcurrent>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -771,6 +772,149 @@ void RsObiaMainWindow::finishPendingUi()
         ls->setEnabled( true );
 }
 
+bool RsObiaMainWindow::startRehydration( PendingOp op, bool usedOtb )
+{
+    // UI-16-F03 (#2310): the rehydration reads (whole label rasters, feature
+    // CSVs) run on a pool thread. The GUI thread shows a busy hint and only
+    // marshals the parsed results in onRehydrateFinished().
+    if ( m_rehydrateWatcher && m_rehydrateWatcher->isRunning() )
+        return false; // one rehydration at a time; a second means chain corruption
+    const quint64 generation = ++m_rehydrateGeneration;
+    const QString segPath = m_segLabelsPath;
+    const QString featuresCsv = m_pendingFeaturesCsv;
+    const QString finePath = m_hierarchyFinePath;
+    const QString coarsePath = m_hierarchyCoarsePath;
+    const QString parentsPath = m_hierarchyParentsPath;
+
+    auto worker = [op, usedOtb, generation, segPath, featuresCsv,
+                   finePath, coarsePath, parentsPath]() -> RehydrateResult {
+        RehydrateResult result;
+        result.op = op;
+        result.usedOtb = usedOtb;
+        result.generation = generation;
+        switch ( op )
+        {
+            case PendingOp::Segmentation:
+                result.segMap = RsSegmentMap::fromGeoTIFF( segPath );
+                result.ok = !result.segMap.isEmpty();
+                if ( !result.ok )
+                    result.error = QObject::tr( "Segmentation output is unreadable: %1" ).arg( segPath );
+                break;
+            case PendingOp::Hierarchy:
+            {
+                QString error;
+                result.ok = RsObiaOperatorAdapter::rehydrateHierarchy(
+                    finePath, coarsePath, parentsPath, result.hierarchy, &error );
+                result.error = error;
+                break;
+            }
+            case PendingOp::SegmentFeatures:
+            case PendingOp::HierarchyFeatures:
+            {
+                QString error;
+                result.ok = RsObiaOperatorAdapter::parseFeaturesCsv( featuresCsv, result.stats, &error );
+                result.error = error;
+                break;
+            }
+            default:
+                result.error = QStringLiteral( "unexpected rehydration op" );
+                break;
+        }
+        return result;
+    };
+
+    if ( !m_rehydrateWatcher )
+    {
+        m_rehydrateWatcher = new QFutureWatcher<RehydrateResult>( this );
+        connect( m_rehydrateWatcher, &QFutureWatcher<RehydrateResult>::finished,
+                 this, &RsObiaMainWindow::onRehydrateFinished );
+    }
+    m_rehydrateWatcher->setFuture( QtConcurrent::run( std::move( worker ) ) );
+    if ( !m_overrideCursorActive )
+    {
+        QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+        m_overrideCursorActive = true;
+    }
+    statusBar()->showMessage( tr( "Loading operator outputs..." ), 3000 );
+    return true;
+}
+
+void RsObiaMainWindow::onRehydrateFinished()
+{
+    if ( !m_rehydrateWatcher )
+        return;
+    RehydrateResult result = m_rehydrateWatcher->result();
+    if ( result.generation != m_rehydrateGeneration )
+        return; // cancelled/superseded — the cancel path already reset state
+    if ( m_overrideCursorActive )
+    {
+        QGuiApplication::restoreOverrideCursor();
+        m_overrideCursorActive = false;
+    }
+    if ( !result.ok )
+    {
+        QMessageBox::warning( this, tr( "Error" ),
+                              result.error.isEmpty() ? tr( "Failed to read operator outputs" ) : result.error );
+        updateStatusLabel();
+        return;
+    }
+
+    switch ( result.op )
+    {
+        case PendingOp::Segmentation:
+        {
+            m_pendingSegMap = result.segMap;
+            m_pendingFeaturesLevel = 0;
+            startFeaturesTask( -1, /*afterHierarchyBuild=*/false );
+            return;
+        }
+        case PendingOp::SegmentFeatures:
+        {
+            applySegmentationResult( m_pendingSegMap, m_pendingSegUsedOtb,
+                                     std::move( result.stats ) );
+            m_pendingSegMap = RsSegmentMap();
+            m_pendingFeaturesCsv.clear();
+            return;
+        }
+        case PendingOp::Hierarchy:
+        {
+            m_pendingHierarchy = result.hierarchy;
+            m_pendingFeaturesLevel = 0;
+            if ( startFeaturesTask( 0, /*afterHierarchyBuild=*/true ) < 0 )
+            {
+                const QString err = tr( "Could not start object-feature extraction on the hierarchy labels (%1)." )
+                                        .arg( m_hierarchyFinePath.isEmpty()
+                                                  ? tr( "no fine labels raster" )
+                                                  : m_hierarchyFinePath );
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA, err );
+                QMessageBox::warning( this, tr( "Error" ), err );
+                m_pendingHierarchy.clear();
+                updateStatusLabel();
+            }
+            return;
+        }
+        case PendingOp::HierarchyFeatures:
+        {
+            const int level = m_pendingFeaturesLevel;
+            const bool afterBuild = !m_pendingHierarchy.isEmpty();
+            m_pendingFeaturesCsv.clear();
+            if ( afterBuild )
+            {
+                applyHierarchyResult( std::move( m_pendingHierarchy ), 0,
+                                      std::move( result.stats ) );
+                m_pendingHierarchy.clear();
+            }
+            else
+            {
+                applyLevelFeaturesResult( level, std::move( result.stats ) );
+            }
+            return;
+        }
+        default:
+            return;
+    }
+}
+
 void RsObiaMainWindow::loadClassifiedRaster( const QString &outputPath )
 {
     mLastClassRasterPath = outputPath;
@@ -857,6 +1001,7 @@ void RsObiaMainWindow::cancelActiveTask()
         m_pendingFeaturesCsv.clear();
         m_pendingUncertaintyCsv.clear();
         m_pendingRoiLabels.clear();
+        ++m_rehydrateGeneration; // invalidate any in-flight rehydration completion
         finishPendingUi();
         statusBar()->showMessage( tr( "OBIA task cancelled" ), 3000 );
     }
@@ -909,88 +1054,28 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
     {
         case PendingOp::Segmentation:
         {
-            // Rehydrate the segment map from the operator's label raster,
-            // then chain feature extraction (rs:obia_features).
-            m_pendingSegMap = RsSegmentMap::fromGeoTIFF( m_segLabelsPath );
-            if ( m_pendingSegMap.isEmpty() )
-            {
-                QMessageBox::warning( this, tr( "Error" ),
-                                      tr( "Segmentation output is unreadable: %1" ).arg( m_segLabelsPath ) );
-                updateStatusLabel();
-                return;
-            }
+            // UI-16-F03: rehydration of the label raster happens on a pool
+            // thread; the chain continues in onRehydrateFinished().
             m_pendingSegUsedOtb = payload.get( "engine", "" ).asString() == "otb";
-            m_pendingFeaturesLevel = 0;
-            startFeaturesTask( -1, /*afterHierarchyBuild=*/false );
+            startRehydration( PendingOp::Segmentation, m_pendingSegUsedOtb );
             return;
         }
 
         case PendingOp::SegmentFeatures:
         {
-            QMap<quint32, RsSegmentFeatures::SegmentStat> stats;
-            QString parseError;
-            if ( !RsObiaOperatorAdapter::parseFeaturesCsv( m_pendingFeaturesCsv, stats, &parseError ) )
-            {
-                QMessageBox::warning( this, tr( "Error" ), parseError );
-                updateStatusLabel();
-                return;
-            }
-            applySegmentationResult( m_pendingSegMap, m_pendingSegUsedOtb, std::move( stats ) );
-            m_pendingSegMap = RsSegmentMap();
-            m_pendingFeaturesCsv.clear();
+            startRehydration( PendingOp::SegmentFeatures, false );
             return;
         }
 
         case PendingOp::Hierarchy:
         {
-            RsObjectHierarchy hierarchy;
-            QString rehydrateError;
-            if ( !RsObiaOperatorAdapter::rehydrateHierarchy(
-                     m_hierarchyFinePath, m_hierarchyCoarsePath, m_hierarchyParentsPath,
-                     hierarchy, &rehydrateError ) )
-            {
-                QMessageBox::warning( this, tr( "Error" ), rehydrateError );
-                updateStatusLabel();
-                return;
-            }
-            m_pendingHierarchy = std::move( hierarchy );
-            m_pendingFeaturesLevel = 0;
-            if ( startFeaturesTask( 0, /*afterHierarchyBuild=*/true ) < 0 )
-            {
-                const QString err = tr( "Could not start object-feature extraction on the hierarchy labels (%1)." )
-                                        .arg( m_hierarchyFinePath.isEmpty()
-                                                  ? tr( "no fine labels raster" )
-                                                  : m_hierarchyFinePath );
-                SICNU_LOG_ERROR( SicnuLogTags::OBIA, err );
-                QMessageBox::warning( this, tr( "Error" ), err );
-                m_pendingHierarchy.clear();
-                updateStatusLabel();
-            }
+            startRehydration( PendingOp::Hierarchy, false );
             return;
         }
 
         case PendingOp::HierarchyFeatures:
         {
-            QMap<quint32, RsSegmentFeatures::SegmentStat> stats;
-            QString parseError;
-            if ( !RsObiaOperatorAdapter::parseFeaturesCsv( m_pendingFeaturesCsv, stats, &parseError ) )
-            {
-                QMessageBox::warning( this, tr( "Error" ), parseError );
-                updateStatusLabel();
-                return;
-            }
-            const int level = m_pendingFeaturesLevel;
-            const bool afterBuild = !m_pendingHierarchy.isEmpty();
-            m_pendingFeaturesCsv.clear();
-            if ( afterBuild )
-            {
-                applyHierarchyResult( std::move( m_pendingHierarchy ), 0, std::move( stats ) );
-                m_pendingHierarchy.clear();
-            }
-            else
-            {
-                applyLevelFeaturesResult( level, std::move( stats ) );
-            }
+            startRehydration( PendingOp::HierarchyFeatures, false );
             return;
         }
 
