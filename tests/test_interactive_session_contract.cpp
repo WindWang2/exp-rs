@@ -36,7 +36,6 @@ class FakeSession : public sicnu::app::InteractiveSession
       if ( !m_running )
         return false;
       m_running = false;
-      emit computeFinished( false );
       return true;
     }
     bool requestClose() override { return !m_dirty; }
