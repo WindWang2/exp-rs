@@ -916,7 +916,9 @@ void QgisDesktopWindow::setupStatusBar()
 {
     QStatusBar *bar = statusBar();
     bar->setObjectName( "rsStatusBar" );
-    bar->setFixedHeight( 28 );
+    // Font-derived height (#2311 X-UI-02-F03): hardcoded pixels clip scaled
+    // fonts — the QSS labels scale with uiScale, the bar must follow.
+    bar->setFixedHeight( qMax( 28, bar->fontMetrics().height() + 8 ) );
 
     // Ready / task summary (left)
     m_readyLabel = new QLabel( tr( "Ready" ), bar );
@@ -938,7 +940,7 @@ void QgisDesktopWindow::setupStatusBar()
     {
         m_crsSelector->setParent( bar );
         m_crsSelector->setMaximumWidth( 200 );
-        m_crsSelector->setMaximumHeight( 22 );
+        m_crsSelector->setMaximumHeight( qMax( 22, m_crsSelector->fontMetrics().height() + 6 ) );
         bar->addPermanentWidget( m_crsSelector );
     }
     m_crsLabel = new QLabel( QStringLiteral( "EPSG:3857" ), bar );
