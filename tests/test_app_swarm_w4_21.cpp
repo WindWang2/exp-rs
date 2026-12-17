@@ -557,3 +557,13 @@ TEST_CASE( "ui-11-f03 project load restores paths after reopen [classification][
     REQUIRE( restorePos != std::string::npos );
     REQUIRE( restorePos > openPos );
 }
+
+TEST_CASE( "x-ui-02-f04 jm matrix follows theme [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/rs_jm_matrix_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "X-UI-02-F04: the matrix must not hardcode white/black or a fixed point size" );
+    REQUIRE( source.find( "Qt::white" ) == std::string::npos );
+    REQUIRE( source.find( "Qt::black" ) == std::string::npos );
+    REQUIRE( source.find( "QFont( QStringLiteral( "IBM Plex Mono" ), 9 )" ) == std::string::npos );
+}
