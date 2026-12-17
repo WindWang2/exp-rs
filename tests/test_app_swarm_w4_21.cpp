@@ -1008,3 +1008,16 @@ TEST_CASE( "x-ag-02-p3-1: preflight check json reads are type-guarded", "[swarm]
     REQUIRE( source.find( "check[\"kind\"].isString()" ) != std::string::npos );
     REQUIRE( source.find( "AG-02-P3-1" ) != std::string::npos );
 }
+
+TEST_CASE( "x-sp-06-f10: integer type errors say integer not non-negative", "[swarm][x-sp][06-f10]" )
+{
+    for ( const char *path : { "src/planner/scientific_plan.cpp", "src/planner/planning_context.cpp" } )
+    {
+        const QByteArray raw = sourceFile( path );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // A real-typed number fails isInt64; the error must name the actual
+        // violation instead of sending the reader after a sign problem.
+        INFO( path );
+        REQUIRE( source.find( "must be an integer" ) != std::string::npos );
+    }
+}

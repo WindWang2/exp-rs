@@ -394,8 +394,12 @@ bool planningContextFromJson( const Json::Value &doc, PlanningContext &out, std:
         }
         if ( budget.isMember( "max_estimated_ram_mb" ) )
         {
-            if ( !budget["max_estimated_ram_mb"].isInt64()
-                 || budget["max_estimated_ram_mb"].asInt64() < 0 )
+            if ( !budget["max_estimated_ram_mb"].isInt64() )
+            {
+                error = json_util::error( "out_of_bounds", "max_estimated_ram_mb must be an integer" );
+                return false;
+            }
+            if ( budget["max_estimated_ram_mb"].asInt64() < 0 )
             {
                 error = json_util::error( "out_of_bounds", "max_estimated_ram_mb must be non-negative" );
                 return false;

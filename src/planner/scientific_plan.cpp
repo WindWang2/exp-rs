@@ -265,8 +265,14 @@ bool readStep( const Json::Value &stepJson, PlannerStep &step, std::string &err 
     }
     if ( stepJson.isMember( "estimated_ram_mb" ) )
     {
-        if ( !stepJson["estimated_ram_mb"].isInt64()
-             || stepJson["estimated_ram_mb"].asInt64() < 0 )
+        // #2314 SP-06-F10: a real-typed number (1500.0, 1e10) fails isInt64,
+        // and blaming "non-negative" sends the reader hunting the wrong bug.
+        if ( !stepJson["estimated_ram_mb"].isInt64() )
+        {
+            err = json_util::error( "invalid_field", "estimated_ram_mb must be an integer" );
+            return false;
+        }
+        if ( stepJson["estimated_ram_mb"].asInt64() < 0 )
         {
             err = json_util::error( "invalid_field", "estimated_ram_mb must be non-negative" );
             return false;
