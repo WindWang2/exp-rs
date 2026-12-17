@@ -20,6 +20,7 @@
 - 一/二期回归电池 `ctest -R 'cli_outputs_fixture_setup|test_output_catalog|test_asset_output_tools|test_mcp_resources|test_results_panel|cli_outputs|test_output_retention|test_download_center|test_mcp_resources_sessions' -j1` → **100% / 80**；复审修复后全门禁电池（13 家族／33 用例：retention-archive 12、download-center 3、theme-parity 4、resources-subscribe 6、resources-sessions 5、fixture + cli_outputs + cli_outputs_archive）→ **100% / 33**
 - `python scripts/check_translation_freshness.py --repo-root .` → PASS（含 master 漂移的 253 条 + 复审后 rebase 带入的 #2625 一条 + `-rerun-%1` 一并翻译；该门禁在 master 上本已 FAIL，已在本地验证）
 - 存在性断言（goal-template 两条命令）→ 无 MISSING
+- rebase 到 `origin/master` `16c856a4df`（含已合并 #2582/#2566）后重跑：构建 GREEN、ctest 电池 33/33、Pi 全套 135 tests / 124 pass / 0 fail / 11 skip（exit 0，r43 17/17）、freshness PASS、存在性断言空输出
 
 ## Cross-review
 
@@ -29,7 +30,7 @@
 
 - 测试主机工具链（GCC 16.2.1 snapshot + binutils 2.47）存在**瞬时**编译器/链接器段错误（大 TU，约每 150–300 步一次）；构建经 keep-going 重试循环收敛至 GREEN，其中一次 ld 段错误把 `libqgis_core.so` 写坏（readelf 检出 → 删除重链）。与本 track 代码无关，重试即愈。
 - `pi/test/r29_t03_status_tool.test.mjs` 的两处注册表断言在 master 上已过期（二期新增订阅工具后未更新，本地验证 master 上即红）；本 track 顺手修复。`scientific_workflow_compiler_11` 的知识页预算超限为 master 预先存在的问题，本 track 不动（见 OUT_OF_SCOPE）。
-- 与开放 PR #2582（track 03）在 `pi/exp-rs-spatial.ts` 的 pending-namespace 段无重叠（本 track 仅改订阅/通知段与桥构造点）；rebase 已验证干净。
+- 与已合并的 #2582（pi SDK 1.10.0，`c75c769409`）在 rebase 时于 `pi/exp-rs-spatial.ts` 的 `exprs_status` 行构造处有并行编辑：两侧都保留（`lines = [..., pendingLine]` 后再 `lines.push(outputsPush)`）；`pi/test/r29_t03_status_tool.test.mjs` 的过期注册表注释冲突取 master 侧（两侧断言列表本来就一致）。rebase 后重建 + 门禁重跑全绿（见 EVIDENCE Phase 8）。
 
 ## OUT_OF_SCOPE（记录）
 

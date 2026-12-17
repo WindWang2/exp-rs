@@ -138,12 +138,32 @@ Post-fix verification (rerun of the full gate set):
 | Gate 7 test-fix | first rerun battery 32/33 — `cold manifest merges across batches` failed (`rolledBack == 0`): the test simulated a ledger save failure with a DIRECTORY at the ledger path, but Phase-7 hardening makes `loadArchiveLedger` fail closed at load (before any move, so 0 rolled back). Test fixed to fault at the SAVE stage instead (ledger parent is a regular file → load sees missing, save cannot create temp) → `test_output_retention_archive` 12/12 → full battery 33/33 | fixed |
 | Gate 8 ledger | `grep -E '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md \| wc -l` | 0 |
 
-Phase 6/7 commit: `59f2d68450 fix: #GOAL05-3 review hardening — bounded push queue, retention prechecks/rollback, session-key atomicity, i18n drift` (17 files incl. the hardening-test repair and updated EVIDENCE/PR_BODY; +525/−93 at the pre-repair snapshot).
+Phase 6/7 commit: `1f7b862f5e fix: #GOAL05-3 review hardening — bounded push queue, retention prechecks/rollback, session-key atomicity, i18n drift` (pre-rebase `59f2d68450`; 17 files incl. the hardening-test repair and updated EVIDENCE/PR_BODY; +525/−93 at the pre-repair snapshot).
 `git status --porcelain` immediately after that commit: **empty (0 lines)**.
 
 ## Phase 8 — rebase + PR
 
-(appended during Phase 8)
+`git fetch origin` → origin/master advanced from `45c858b60a` to `16c856a4df` (+2 commits: `c75c769409` #2582 pi SDK 1.10.0 + `16c856a4df` #2566 CI governance). `git rebase origin/master` replayed 9/9 commits (all branch hashes rewritten; final set `8f6e73d32b..HEAD`, rebased phase 6/7 fix is `1f7b862f5e`). Conflicts resolved in 3 files across 2 commits:
+
+- `.gitignore` (planning scaffolding commit): union — master's `testenv-and-ci-queue-governance-202612` + `pi-sdk-1-10-and-fixture-sync` whitelist blocks kept; phase-3 whitelist appended.
+- `pi/exp-rs-spatial.ts` (WP A): parallel edit at the `exprs_status` lines array — both sides kept: `const lines = [live, identity + drift, capabilities, pendingLine];` then `lines.push(outputsPush);` (master's R42-C `pendingLine` + this track's `outputsPush`).
+- `pi/test/r29_t03_status_tool.test.mjs` (WP A): comment-only conflict; #2582 already updated the same stale registration lists on master → took master's side (assertion arrays identical).
+
+Post-rebase verification (all on the rebased tree):
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Build | `cmake --build --preset linux-dev` retry loop (after reconfigure from master's `tests/CMakeLists.txt` delta; `-j1` to avoid concurrent-link segfaults) | **BUILD GREEN** pass 10 (transient binutils 2.47 BFD assertion + ld SIGSEGVs only; no real errors) |
+| Freshness | `python scripts/check_translation_freshness.py --repo-root .` | PASS (24423 messages, unfinished=0, new=0) |
+| Existence assertions | goal-template two commands (runbook step 6) | **both empty output** (no MISSING) |
+| ctest battery | 13-family regex (same as Phase 7), fixture pre-cleaned, `-j1` | **100% passed out of 33** (`LastTest.log`: 33 Passed / 0 Failed) |
+| r43 gates | `node --test pi/test/r43_push_forward.test.mjs pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs` | exit 0, 17/17 |
+| Pi full suite | `node --test $(ls pi/test/*.test.mjs \| grep -v scientific_workflow_compiler_11)` | exit 0 — 135 tests / **124 pass / 0 fail** / 11 skipped (skips are env-gated real-host/e2e suites) |
+| Tree state | `git status --porcelain` | 0 lines after this evidence commit (verified before push) |
+
+## Phase 8 — PR
+
+PR body: `.planning/outputs-management-phase3-202612/PR_BODY.md`. Push + `gh pr create --base master --head zcode/outputs-management-phase3-202612`; do not merge; PR URL recorded below after creation.
 
 ## OUT_OF_SCOPE (findings recorded, not fixed in this track)
 
