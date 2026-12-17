@@ -1068,3 +1068,14 @@ TEST_CASE( "x-ag-05-f07: approval lifecycle thread consistency is mechanically e
     REQUIRE( source.find( "mArmingThreadId = std::this_thread::get_id();" ) != std::string::npos );
     REQUIRE( source.find( "mArmingThreadId == std::this_thread::get_id()" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ui-06-f09: preference keys carry a documented compensation contract", "[swarm][x-ui][06-f09]" )
+{
+    // #2311 X-UI-06-F09: no settingsChanged signal exists by design — the
+    // contract is same-commit compensation in options(), documented so new
+    // keys cannot silently forget their wiring.
+    const QByteArray raw = sourceFile( "docs/ui-architecture.md" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "compensation contract" ) != std::string::npos );
+    REQUIRE( source.find( "New preference key" ) != std::string::npos );
+}
