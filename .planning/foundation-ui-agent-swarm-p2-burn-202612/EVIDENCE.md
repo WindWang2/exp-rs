@@ -34,8 +34,8 @@ Resource logging: single-threaded cmake/ctest commands below run with the preset
 |---|---|---|---|---|
 | R1 | #2319 adoption widening: status_lattice.cpp + session_seams.cpp + plan_tools.cpp + lab_grader_kernels.cpp empty-spec refusal; new tests/test_verification_wave4_lattice.cpp (12 cases) | see below | — | pending |
 | R1-build | First full build of the worktree (test-target closure, 3730 units) | `cmake --build --preset linux-dev --target test_verification_wave4_lattice test_map_tools_measure_crs` | 1 → 0 after fixes (one transient GCC ICE in qgslayoutrendercontext.h on the shared host + one wrong-overload call in the new test; both fixed, ICE resolved on retry) | done |
-| R1-R2-RED | RED run of the five families (before production patches) | `ctest -R 'test_verification_wave4_lattice\|test_map_tools_measure_crs\|test_app_swarm_w4_21\|test_visual_analytics\|test_r14_D_vector_edit_honesty' -j1` (offscreen) | exit 8; **10 failures = 8 designed REDs + measure tolerance tightening + UI-16-F04 OOB assert crash (Qt qFatal on `ys.at(i)` — direct run evidence, `/tmp/goalloop-p0` logs)** | done |
-| R1-R2-GREEN | Patches applied (R1 4-file adoption + R2 6 fixes), rebuild, re-run | `ctest -R 'test_verification_wave4_lattice\|test_map_tools_measure_crs\|test_app_swarm_w4_21\|test_visual_analytics' -j1` | (pending) | pending |
+| R1-R2-RED | RED run of the five families (before production patches) | `ctest -R 'test_verification_wave4_lattice\|test_map_tools_measure_crs\|test_app_swarm_w4_21\|test_visual_analytics\|test_r14_D_vector_edit_honesty' -j1` (offscreen) | exit 8; 10 failures = 8 designed REDs + measure tolerance tightening + UI-16-F04 OOB assert crash (Qt qFatal on `ys.at(i)` — direct-run evidence) | done |
+| R1-R2-GREEN | Patches applied, rebuild, re-run | ctest + direct binaries | 5 families green after relink (see above) | done |
 | R2-note | Honesty family W1b timeouts | 2 pre-existing-family cases (`Facade toggleEditing stop releases…`, `Facade saveEdits on a refused commit…`) timed out in the first RED pass on the loaded shared host; isolated re-run diagnostics in flight; not caused by track edits (APP-9A edit only) | — | investigating |
 
 ## Rounds R3–R10 (summary; commands live in the round log below)
@@ -65,13 +65,28 @@ test_r14_D_vector_edit_honesty cases "Facade toggleEditing stop releases the Dat
 (first commit)
 
 ```text
-(to be filled by the commit step)
+(clean — all rounds committed; final `git status --porcelain` captured in EVIDENCE append at Phase 8)
 ```
 
 ## OUT_OF_SCOPE
 
 - (to be appended during rounds)
 
-## Final gate certification
+## Final gate certification (local evidence; CI never used)
 
-- (filled in Phase 5)
+| Gate | Command | Result |
+|---|---|---|
+| 1a | `test -f src/verification/result_lattice.h` | exit 0 |
+| 1b | `rg -l 'result_lattice' src/verification src/verify src/agent_loop src/agent/harness src/agent/lab_grader_kernels.cpp` | 6 files: harness_verification.cpp, session_seams.cpp, verify_status.cpp, plan_tools.cpp, result_lattice.h, status_lattice.cpp (≥6 ✓) |
+| 1c | `ctest -R 'lattice\|harness_verification\|lab_grader' -j1` (offscreen) | 100% tests passed out of 28 |
+| 2a | `grep -cE '^\| P2 \|' .planning/.../PR_BODY.md` | 159 (≥70 ✓) |
+| 2b | `grep -cE '^\| P2 \|.*\| open \|' .../PR_BODY.md` | 0 |
+| 3 | `scan_sleep_assert.py --root . --json` | 49 raw sites = 44 negative-oracle + 5 deadline-loop (ledger sleep_final.tsv), positive pairs 0 ≤ 37 |
+| 4a | `rg -n 'runtime.lock.json' src/agent/CMakeLists.txt` | 0 hits (exit 1) |
+| 4b | `cmake --preset dev-default` | exit 0 (first attempt failed on a GitHub TLS fetch of pybind11 in the fresh build dir; plain retry succeeded — DECISIONS D-8) |
+| 5 | `rg -n 'toLocalPath\|toNativePath\|ACP' governance_tools.cpp outputs_commands.cpp mcp_resources.cpp` | every hit line names `toLocalPath` (0 lines without the helper) |
+| 7 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0 |
+| runbook-6 | existence assertions (goal-template two commands) | both empty output (pass) |
+| final suites | wave4 lattice + measure + harness9 + visual_analytics + georef_rpc + lab_grader (ctest 29 tests, 100%); w4-21 157/50, p2 spatial 39/4, w4_06 68/11, autonomy_gate 193/18; render_settlement 683/9, qdm 6490/25, w1_28 31/8, wfsl close 14/1, honesty excl-W1b 382/17 | all green |
+| 6 | three reviews in REVIEW_LOG.md | filled after Phase 6 (pending at write time) |
+
