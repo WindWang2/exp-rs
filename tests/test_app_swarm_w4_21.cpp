@@ -709,3 +709,14 @@ TEST_CASE( "x-ui-04-f11: qa mask summary guards numeric types before read", "[sw
     requireSourceContains( "src/app/dialogs/qa_mask_dialog.cpp",
                            { "maskedPixels\"].isNumeric", "maskedPercent\"].isNumeric" } );
 }
+
+TEST_CASE( "x-ui-01-f05: ui form icon references resolve in images.qrc", "[swarm][x-ui][01-f05]" )
+{
+    // mActionOptions is registered as .svg only; the form used to reference
+    // the .png spelling, which resolves to nothing at runtime.
+    requireSourceContains( "src/ui/qgsmapunitscalewidgetbase.ui",
+                           { "mActionOptions.svg" } );
+    const QByteArray raw = sourceFile( "src/ui/qgsmapunitscalewidgetbase.ui" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "mActionOptions.png" ) == std::string::npos );
+}
