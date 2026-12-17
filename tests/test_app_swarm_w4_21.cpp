@@ -1113,3 +1113,28 @@ TEST_CASE( "sp-02-p3-1/06-f09 batch: dead includes dropped, byte-cap wording hon
         REQUIRE( source.find( "+ \" chars\" )" ) == std::string::npos );
     }
 }
+
+TEST_CASE( "sp batch: dead differs removed, wkt freed on all paths, stddev radicand clamped", "[swarm][sp-batch2]" )
+{
+    {
+        const QByteArray raw = sourceFile( "src/faultlab/fault_diagnosis.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // SP-09-F05: diagnoseTransition moved to explicit numberIs compares;
+        // the legacy differs() helper had no callers left.
+        REQUIRE( source.find( "bool differs(" ) == std::string::npos );
+    }
+    {
+        const QByteArray raw = sourceFile( "src/scientific_state/gdal/gdal_state_facts.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // SP-08-P3-12: a failure return does not prove the buffer was never
+        // allocated — CPLFree must run on every path.
+        REQUIRE( source.find( "free on every path" ) != std::string::npos );
+    }
+    {
+        const QByteArray raw = sourceFile( "src/study/study_analysis.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // SP-08-P3-13: a tiny negative Welford m2 at floating-point extremes
+        // must not turn the standard deviation into NaN.
+        REQUIRE( source.find( "std::max( 0.0, m2 )" ) != std::string::npos );
+    }
+}

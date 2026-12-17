@@ -60,7 +60,10 @@ experiment::MetricAggregate pooledAggregate( const QVector<double> &values )
         m2 += delta * ( v - mean );
     }
     aggregate.mean = sum / static_cast<double>( values.size() );
-    aggregate.populationStdDev = std::sqrt( m2 / static_cast<double>( values.size() ) );
+    // #2314 SP-08-P3-13: a Welford accumulator can end with a tiny negative m2
+    // at floating-point extremes; sqrt of a negative is NaN masquerading as a
+    // measurement. Clamp the radicand.
+    aggregate.populationStdDev = std::sqrt( std::max( 0.0, m2 ) / static_cast<double>( values.size() ) );
     return aggregate;
 }
 
