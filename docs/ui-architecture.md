@@ -94,13 +94,20 @@ the operator schema, or (b) justify why no schema-driven form fits.
 Authoritative path: `UI → TaskCenter → JobEngine → RSOperator → kernel`.
 
 - Dialogs submit operators through `RasterProcessingDialogBase::runOperatorTask`.
-  Inline raster kernels in dialogs are banned — the processing dialogs
-  listed in `tests/test_ui_task_center_contract.cpp` are source-scanned (no
-  `runGdalTask(`, no pixel I/O; read-only `GDALOpen` metadata probes are
-  allowed) — 22 today; the test is the count of record, add new dialog files
-  to that list. The legacy `runGdalTask` escape hatch still exists on the
-  base class but has zero production callers, and the same scan bans
-  re-introducing one.
+  Inline raster kernels in dialogs are banned — every `*.cpp` under
+  `src/app/dialogs/` is source-scanned by `tests/test_ui_task_center_contract.cpp`
+  (no `runGdalTask(`, no pixel I/O; read-only `GDALOpen` metadata probes are
+  allowed), so a new dialog file is covered the moment it lands; the positive
+  submit-through-the-seam half keeps the audited computation-dialog list in
+  the same test. The deprecated `runGdalTask` helper remains on the base class
+  for legacy/test use only (ADR 0131), has zero production callers, and the
+  scan bans re-introducing one.
+- Layer-source entries and remote sources: constructing a `QgsRasterLayer`
+  for a LOCAL file on the GUI thread is a sub-second accepted cost, but any
+  NEW entry point that can receive a remote source (`/vsicurl/`, object
+  storage, STAC asset URLs) must pre-open off the GUI thread following the
+  STAC browser's worker pre-open pattern — a remote open on the GUI thread
+  is a multi-second freeze (X-UI-03-P3-3).
 - Kernel promotion pattern: file-level orchestration lives in
   `src/processing/algorithms/` (e.g. `band_tools.cpp`), wrapped by thin JSON
   operators in `src/operators/`. GUI keeps only parameter collection.

@@ -922,12 +922,13 @@ TEST_CASE( "x-ui-04-f02-04: ui architecture doc matches implementation order and
     // first (a refusal aborts before any irreversible cancel), in-flight second.
     REQUIRE( source.find( "Dirty benches first" ) != std::string::npos );
     REQUIRE( source.find( "In-flight work first" ) == std::string::npos );
-    // The dialog count drifted to 22; the doc defers to the test as count of record.
-    REQUIRE( source.find( "22 today" ) != std::string::npos );
+    // The scan is whole-directory since X-UI-03-P3-1: there is no manual
+    // count to drift any more, so the doc must not resurrect one.
+    REQUIRE( source.find( "covered the moment it lands" ) != std::string::npos );
     REQUIRE( source.find( "the 21 processing dialogs" ) == std::string::npos );
-    // The escape-hatch statement is honest: mechanism exists, zero callers, scan bans it.
-    REQUIRE( source.find( "zero" ) != std::string::npos );
-    REQUIRE( source.find( "runGdalTask` escape hatch still exists" ) != std::string::npos );
+    // The escape-hatch statement is honest: kept for legacy/test use, zero callers.
+    REQUIRE( source.find( "zero production callers" ) != std::string::npos );
+    REQUIRE( source.find( "legacy/test use" ) != std::string::npos );
 }
 
 TEST_CASE( "x-ui-01-f02: pipeline editor icons resolve through the qrc directly", "[swarm][x-ui][01-f02]" )
@@ -1067,6 +1068,18 @@ TEST_CASE( "x-ag-05-f07: approval lifecycle thread consistency is mechanically e
     const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
     REQUIRE( source.find( "mArmingThreadId = std::this_thread::get_id();" ) != std::string::npos );
     REQUIRE( source.find( "mArmingThreadId == std::this_thread::get_id()" ) != std::string::npos );
+}
+
+TEST_CASE( "x-ui-03-p3-3: remote layer sources must pre-open off the GUI thread", "[swarm][x-ui][03-p3-3]" )
+{
+    // #2311 X-UI-03-P3-3: local-file layer construction on the GUI thread is
+    // an accepted sub-second cost, but remote (/vsicurl/) sources would freeze
+    // for seconds. The architecture contract now documents that new remote
+    // entries follow the STAC worker pre-open pattern.
+    const QByteArray raw = sourceFile( "docs/ui-architecture.md" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "worker pre-open pattern" ) != std::string::npos );
+    REQUIRE( source.find( "/vsicurl/" ) != std::string::npos );
 }
 
 TEST_CASE( "x-ui-06-f09: preference keys carry a documented compensation contract", "[swarm][x-ui][06-f09]" )
