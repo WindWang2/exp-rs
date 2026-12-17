@@ -137,6 +137,14 @@ char32_t decodeUtf8( const std::string &text, size_t &pos )
     cp = ( cp << 6 ) | ( cont & 0x3F );
   }
   pos += length;
+  // #2312 AG-08-F09: reject the shapes that are not valid Unicode scalar
+  // values — overlong encodings (a shorter form exists), UTF-16 surrogates
+  // (never valid in UTF-8) and out-of-range codepoints. The header contracts
+  // "invalid bytes decode as U+FFFD"; a surrogate reaching the width table
+  // miscounts as a fullwidth Hangul-zone glyph.
+  const char32_t minimum = length == 2 ? 0x80 : ( length == 3 ? 0x800 : 0x10000 );
+  if ( cp < minimum || cp > 0x10FFFF || ( cp >= 0xD800 && cp <= 0xDFFF ) )
+    return 0xFFFD;
   return cp;
 }
 
