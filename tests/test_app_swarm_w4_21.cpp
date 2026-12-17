@@ -942,6 +942,18 @@ TEST_CASE( "x-ui-01-f02: pipeline editor icons resolve through the qrc directly"
     REQUIRE( source.find( "SicnuIcons::kFileNew" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ag-13-f01: executor consults the surviving job record after row prune", "[swarm][x-ag][13-f01]" )
+{
+    const QByteArray raw = sourceFile( "src/agent_ops/task_center_executor.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // clearCompletedTasks() prunes terminal task rows; a missing row must not
+    // be reported as failure while the job record survives in the engine —
+    // a completed scientific task was being reported as failed.
+    REQUIRE( source.find( "lastSeenJobId" ) != std::string::npos );
+    REQUIRE( source.find( "JobEngine::instance().snapshot" ) != std::string::npos );
+    REQUIRE( source.find( "JobState::Succeeded" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ag-08-f07: pie validation rejects negative members", "[swarm][x-ag][08-f07]" )
 {
     const QByteArray raw = sourceFile( "src/agent/cartography/chart_registry.cpp" );
