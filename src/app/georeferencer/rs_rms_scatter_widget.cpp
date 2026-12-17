@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <cmath>
 
@@ -37,11 +38,13 @@ void RsRmsScatterWidget::paintEvent( QPaintEvent * )
   const int cy = H / 2;
   const int R = (std::min)( W, H ) / 2 - 4;
 
-  // White background
-  p.fillRect( rect(), QColor( "#ffffff" ) );
+  // Theme-aware canvas + grid (was light-theme-only white/grey, invisible
+  // or clashing in the dark theme — X-UI-02-P3-7 family).
+  p.fillRect( rect(), palette().color( QPalette::Base ) );
 
-  // Light grid: horizontal + vertical axis lines through centre
-  p.setPen( QPen( QColor( "#e6eaef" ), 1 ) );
+  QColor gridColor = palette().color( QPalette::Text );
+  gridColor.setAlpha( 70 );
+  p.setPen( QPen( gridColor, 1 ) );
   p.drawLine( 0, cy, W, cy );
   p.drawLine( cx, 0, cx, H );
 
