@@ -26,9 +26,13 @@ void PythonScriptRunner::runScript(const QString &script)
 {
     if (!QgisPython::instance().isInitialized()) {
         // Initialize from the worker thread is safe because QgisPython uses
-        // a mutex internally.  However, typical usage initializes from the
-        // main thread before running scripts.
+        // a mutex internally — and because initialization is heavyweight,
+        // the worker is exactly where it belongs (#2311 X-UI-03-F04).
         QgisPython::instance().initialize();
+        if (!QgisPython::instance().isInitialized()) {
+            emit finished(false, QStringLiteral("python interpreter initialization failed"));
+            return;
+        }
     }
 
     QString error;
@@ -172,17 +176,10 @@ void PythonScriptEditor::runScript()
         return;
     }
 
-    if (!QgisPython::instance().isInitialized()) {
-        emit statusMessage(tr("Initializing Python..."));
-        QgisPython::instance().initialize();
-        if (!QgisPython::instance().isInitialized()) {
-            writeError(tr("Failed to initialize Python interpreter.\n"));
-            emit statusMessage(tr("Python initialization failed"));
-            emit scriptExecuted(false);
-            return;
-        }
-    }
-
+    // #2311 X-UI-03-F04: interpreter initialization is heavyweight and used
+    // to run HERE, on the GUI thread, before every first dispatch. The
+    // runner already initializes inside the worker thread (and reports
+    // failure through the finished signal), so this slot only dispatches.
     m_busy = true;
     m_runButton->setEnabled(false);
     m_statusLabel->setText(tr("Running..."));
