@@ -763,6 +763,16 @@ TEST_CASE( "x-ag-01-f08: pi adapter doc default categories match the bridge", "[
                            { "harness,mission,asset`)" } );
 }
 
+TEST_CASE( "x-ag-01-f06: stretch method schema enum covers the accepted alias vocabulary", "[swarm][x-ag][01-f06]" )
+{
+    // The implementation normalizes method aliases (min_max/minmax/linear/
+    // std_dev_2/percentile_2_98/...) but the schema enum declared only the
+    // four canonical values — a schema-validating client would reject input
+    // the tool accepts. The enum now carries the full accepted vocabulary.
+    requireSourceContains( "src/agent/interaction_tool_registry.cpp",
+                           { "\"minmax\"", "\"std_dev_2\"", "\"percentile_2_98\"", "\"no_enhancement\"" } );
+}
+
 TEST_CASE( "x-ui-01-f04: no dead rsRibbonQat qss selector without a backing object", "[swarm][x-ui][01-f04]" )
 {
     // The QAT buttons are added directly to the tab row — no object named
