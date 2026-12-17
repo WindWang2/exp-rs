@@ -478,3 +478,19 @@ TEST_CASE( "x-ui-03-f04 python init off gui thread [python][ui]" )
     const bool reportsFailure = runnerBody.find( "finished( false" ) != std::string::npos || runnerBody.find( "finished(false" ) != std::string::npos;
     REQUIRE( reportsFailure );
 }
+
+TEST_CASE( "x-ui-06-f03 georef viewport sync reachable [georef][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/workbench/georef_dual_window.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "X-UI-06-F03: buildUi must offer a user-facing control that moves mSyncMode off None" );
+    const auto buildPos = source.find( "void GeorefDualWindow::buildUi" );
+    REQUIRE( buildPos != std::string::npos );
+    const auto nextFunc = source.find( "\nvoid GeorefDualWindow::", buildPos + 10 );
+    REQUIRE( nextFunc != std::string::npos );
+    const std::string body = source.substr( buildPos, nextFunc - buildPos );
+    REQUIRE( body.find( "setSyncMode" ) != std::string::npos );
+    REQUIRE( body.find( "CursorCrosshairSync" ) != std::string::npos );
+    REQUIRE( body.find( "ExtentSync" ) != std::string::npos );
+    REQUIRE( body.find( "FullLock" ) != std::string::npos );
+}
