@@ -368,6 +368,14 @@ TEST_CASE( "dataset: tools expose bounded, truthful projections",
     const auto reportJson = audit.value( QStringLiteral( "report" ) ).toMap();
     CHECK( !reportJson.value( QStringLiteral( "findings" ) ).toList().isEmpty() );
 
+    // Negative thresholds are vacuous audits, not strict ones — refused typed.
+    QVariantMap negativeArgs = baseArgs( seeded.fixture.datasetDb );
+    negativeArgs.insert( QStringLiteral( "split_manifest_id" ), seeded.manifestId );
+    negativeArgs.insert( QStringLiteral( "mode" ), QStringLiteral( "run" ) );
+    negativeArgs.insert( QStringLiteral( "distance_threshold" ), -1.0 );
+    REQUIRE_THROWS_AS( handleDataPlatformTool( QStringLiteral( "dataset:leakage_audit" ), negativeArgs ),
+                       std::runtime_error );
+
     auditArgs.insert( QStringLiteral( "mode" ), QStringLiteral( "stored" ) );
     auto stored = handleDataPlatformTool( QStringLiteral( "dataset:leakage_audit" ), auditArgs );
     CHECK( stored.contains( QStringLiteral( "report" ) ) );

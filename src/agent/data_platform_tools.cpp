@@ -849,6 +849,12 @@ QVariantMap leakageAudit( const QVariantMap &args )
         const double value = args.value( name ).toDouble( &ok );
         if ( !ok )
             fail( QStringLiteral( "%1 must be a number" ).arg( name ) );
+        // #2312 AG-02-F02: a negative distance/overlap threshold is not a
+        // strict audit — it is a vacuous one. No pair can sit within a
+        // negative distance, so the scan finds nothing and the audit passes
+        // without evidence. Refuse it typed.
+        if ( value < 0.0 )
+            fail( QStringLiteral( "%1 must not be negative" ).arg( name ) );
         return value;
     };
     if ( args.contains( QStringLiteral( "distance_threshold" ) ) )
