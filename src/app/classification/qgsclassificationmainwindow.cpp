@@ -4539,14 +4539,6 @@ bool QgsClassificationMainWindow::loadProjectFromFile( QString path )
 
   m_projectPath = path;
 
-  // Paths first so UI panels reflect them.
-  if ( !data.classifiedRasterPath.isEmpty() )
-    m_lastClassifyPath = data.classifiedRasterPath;
-  if ( !data.postProcessRasterPath.isEmpty() )
-    m_lastPostRasterPath = data.postProcessRasterPath;
-  if ( !data.postProcessVectorPath.isEmpty() )
-    m_lastPostVectorPath = data.postProcessVectorPath;
-  m_accuracySource = data.accuracySource;
 
   // Validate source raster presence and integrity
   if ( !data.sourceRasterPath.isEmpty() )
@@ -4645,6 +4637,18 @@ bool QgsClassificationMainWindow::loadProjectFromFile( QString path )
       }
     }
   }
+
+  // UI-11-F03 (#2310): restoring result paths BEFORE the source-raster open
+  // was pointless — openSourceRaster clears them as stale state from the
+  // previous image. Restore them now that the open/ROI sequence has settled,
+  // so the workflow flags set below are backed by real paths.
+  if ( !data.classifiedRasterPath.isEmpty() )
+    m_lastClassifyPath = data.classifiedRasterPath;
+  if ( !data.postProcessRasterPath.isEmpty() )
+    m_lastPostRasterPath = data.postProcessRasterPath;
+  if ( !data.postProcessVectorPath.isEmpty() )
+    m_lastPostVectorPath = data.postProcessVectorPath;
+  m_accuracySource = data.accuracySource;
 
   if ( m_workflow )
   {

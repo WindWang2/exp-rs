@@ -536,10 +536,26 @@ TEST_CASE( "ui-11-f02 in-flight classification guards image switch [classificati
     INFO( "UI-11-F02: openSourceRaster must refuse while a classification run is in flight" );
     const auto pos = source.find( "bool QgsClassificationMainWindow::openSourceRaster( const QString &path )" );
     REQUIRE( pos != std::string::npos );
-    const auto end = source.find( "\n}\n", pos );
+    const auto end = source.find( "
+}
+", pos );
     REQUIRE( end != std::string::npos );
     const std::string body = source.substr( pos, end - pos );
     REQUIRE( body.find( "m_classifyBusy" ) != std::string::npos );
+}
+
+TEST_CASE( "ui-11-f03 project load restores paths after reopen [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-11-F03: result paths must be restored AFTER openSourceRaster — the open clears them" );
+    const auto fnPos = source.find( "bool QgsClassificationMainWindow::loadProjectFromFile" );
+    REQUIRE( fnPos != std::string::npos );
+    const auto openPos = source.find( "openSourceRaster( data.sourceRasterPath )", fnPos );
+    REQUIRE( openPos != std::string::npos );
+    const auto restorePos = source.find( "m_lastClassifyPath = data.classifiedRasterPath", fnPos );
+    REQUIRE( restorePos != std::string::npos );
+    REQUIRE( restorePos > openPos );
 }
 
 TEST_CASE( "ui-16-f03 obia rehydration off the gui thread [obia][ui]" )
