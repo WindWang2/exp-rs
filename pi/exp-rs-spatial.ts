@@ -1228,6 +1228,13 @@ export default async function (pi: ExtensionAPI) {
   /** GOAL default 2 accounting: unknown notification kinds/methods are
    * ignored + counted, never fatal. */
   const pushStats = { unknownKinds: 0, unknownMethods: 0 };
+  /** R2-5: uris already delivered as `updated` frames since the last
+   * re-list. The server emits updated AND a coalesced list_changed for the
+   * same subscribed event; the next diff consumes these marks instead of
+   * emitting the same delta twice. Marks are self-consuming (one
+   * suppression each), so a delayed list_changed still reports any OTHER
+   * true delta. */
+  const pushedSinceList = new Set<string>();
 
   /** Stops the fallback poll TIMER only (push mode uses this — the seeded
    * snapshot must survive so list_changed diffs stay truthful). */
@@ -1276,6 +1283,12 @@ export default async function (pi: ExtensionAPI) {
       subscriptionSnapshot = after;
       subscriptionSnapshotSeeded = true;
       for (const delta of deltas) {
+        // R2-5: a delta already pushed as an `updated` frame in this window
+        // is consumed, not re-emitted.
+        if (pushedSinceList.has(delta.uri)) {
+          pushedSinceList.delete(delta.uri);
+          continue;
+        }
         emitOutputDeltaMessage(delta);
       }
     } catch {
@@ -1323,8 +1336,10 @@ export default async function (pi: ExtensionAPI) {
         pushStats.unknownKinds++;
         return;
       }
+      const uri = String(p.uri ?? "");
+      if (uri) pushedSinceList.add(uri);
       emitOutputDeltaMessage({
-        uri: String(p.uri ?? ""),
+        uri,
         kind: kind as OutputResourceDelta["kind"],
         executionId: String(p.executionId ?? ""),
         assetId: String(p.assetId ?? ""),
@@ -1343,6 +1358,9 @@ export default async function (pi: ExtensionAPI) {
    * re-arm the fallback poller when the new generation lacks push. */
   const resubscribeAfterRespawn = async (): Promise<void> => {
     if (activeSubscriptionUris.size === 0) return;
+    // R2-6: a generation flap from legacy (poll armed) to push-capable must
+    // stop the inherited poll timer — push + poll would double-poll forever.
+    if (bridge.pushCapable) stopSubscriptionPollTimer();
     for (const uri of [...activeSubscriptionUris]) {
       try {
         await bridge.request("resources/subscribe", { uri });

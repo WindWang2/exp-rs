@@ -117,28 +117,28 @@ inline constexpr const char *kOutputArchiveSchema = "sicnu.output-archive/1";
 /// One ledger row.
 struct ArchiveLedgerEntry
 {
-    std::string assetId;
-    std::string executionId;
-    /// Where the file lived before the move (restore target).
-    std::string originalPath;
-    /// Path INSIDE the cold dir (never absolute — restore joins it with the
-    /// document's coldDir and refuses traversal, adversarial-review guard).
-    std::string coldRelativePath;
-    long long archivedAtMs = 0;
-    /// sha256 of the batch manifest at archive time (historical fact).
-    std::string manifestSha256;
-    /// Kind as archived (raster | vector | report | …) — display only.
-    std::string kind;
-    long long sizeBytes = 0;
+  std::string assetId;
+  std::string executionId;
+  /// Where the file lived before the move (restore target).
+  std::string originalPath;
+  /// Path INSIDE the cold dir (never absolute — restore joins it with the
+  /// document's coldDir and refuses traversal, adversarial-review guard).
+  std::string coldRelativePath;
+  long long archivedAtMs = 0;
+  /// sha256 of the batch manifest at archive time (historical fact).
+  std::string manifestSha256;
+  /// Kind as archived (raster | vector | report | …) — display only.
+  std::string kind;
+  long long sizeBytes = 0;
 };
 
 /// The `sicnu.output-archive/1` document (sidecar next to the project —
 /// DECISIONS D-3-2: restore must be discoverable from the project alone).
 struct ArchiveLedger
 {
-    std::string schema = kOutputArchiveSchema;
-    std::string coldDir;
-    std::vector<ArchiveLedgerEntry> entries;
+  std::string schema = kOutputArchiveSchema;
+  std::string coldDir;
+  std::vector<ArchiveLedgerEntry> entries;
 };
 
 /// Loads `ledgerPath`. A missing file yields an empty ledger and true;
@@ -150,40 +150,40 @@ bool saveArchiveLedger( const std::string &ledgerPath, const ArchiveLedger &ledg
 
 struct ArchiveRequest
 {
-    /// User-explicit cold directory (the caller enforces asset-root
-    /// containment — the core refuses only self-archival inside the cold
-    /// dir, which it can see from the record paths).
-    std::string coldDir;
-    long long nowMs = 0;
-    /// Archive lineage-referenced records anyway (default: refuse).
-    bool force = false;
-    /// Dry-run: validate + plan, move nothing (mirrors purge --dry-run).
-    bool dryRun = false;
+  /// User-explicit cold directory (the caller enforces asset-root
+  /// containment — the core refuses only self-archival inside the cold
+  /// dir, which it can see from the record paths).
+  std::string coldDir;
+  long long nowMs = 0;
+  /// Archive lineage-referenced records anyway (default: refuse).
+  bool force = false;
+  /// Dry-run: validate + plan, move nothing (mirrors purge --dry-run).
+  bool dryRun = false;
 };
 
 /// One successfully archived file (result row / dry-run plan row).
 struct ArchiveFileResult
 {
-    std::string assetId;
-    std::string executionId;
-    std::string originalPath;
-    std::string coldRelativePath;
-    long long bytes = 0;
-    std::string sha256;
+  std::string assetId;
+  std::string executionId;
+  std::string originalPath;
+  std::string coldRelativePath;
+  long long bytes = 0;
+  std::string sha256;
 };
 
 struct ArchiveResult
 {
-    bool ok = false;
-    /// Typed failure class when !ok: "budget" | "referenced" | "io" |
-    /// "ledger" | "invalid-path" | "invalid-state".
-    std::string errorCode;
-    std::string error;
-    std::vector<ArchiveFileResult> archived;
-    int rolledBack = 0;
-    std::string manifestPath;
-    std::string manifestSha256;
-    long long totalBytes = 0;
+  bool ok = false;
+  /// Typed failure class when !ok: "budget" | "referenced" | "io" |
+  /// "ledger" | "invalid-path" | "invalid-state".
+  std::string errorCode;
+  std::string error;
+  std::vector<ArchiveFileResult> archived;
+  int rolledBack = 0;
+  std::string manifestPath;
+  std::string manifestSha256;
+  long long totalBytes = 0;
 };
 
 /// Archives `records` into `request.coldDir`. Eligible states: committed
@@ -197,18 +197,18 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
 
 struct RestoreRequest
 {
-    long long nowMs = 0;
+  long long nowMs = 0;
 };
 
 struct RestoreResult
 {
-    bool ok = false;
-    /// Typed failure class when !ok: "unknown-asset" | "invalid-path" |
-    /// "io" | "ledger".
-    std::string errorCode;
-    std::string error;
-    std::vector<ArchiveLedgerEntry> restored;
-    int rolledBack = 0;
+  bool ok = false;
+  /// Typed failure class when !ok: "unknown-asset" | "invalid-path" |
+  /// "io" | "ledger".
+  std::string errorCode;
+  std::string error;
+  std::vector<ArchiveLedgerEntry> restored;
+  int rolledBack = 0;
 };
 
 /// Restores the named assets: moves each file from the ledger's cold dir

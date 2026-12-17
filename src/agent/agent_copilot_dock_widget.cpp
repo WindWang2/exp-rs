@@ -256,7 +256,15 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
                appendRefusalNotice( tr( "Cannot re-run export: none of the recorded outputs exist anymore." ) );
                return;
              }
-             if ( !m_resultsPanel->startExportToDirectory( selected, destinationDir ) )
+             // A recorded destination still EXISTS by definition (its own
+             // export succeeded) and the export core refuses an existing
+             // destination — derive a sibling directory so a re-run always
+             // has a fresh, user-visible target (R2-4).
+             QString dest = destinationDir;
+             if ( QFileInfo( dest ).exists() )
+               dest += tr( "-rerun-%1" )
+                           .arg( QDateTime::currentDateTime().toString( QStringLiteral( "yyyyMMdd-HHmmss" ) ) );
+             if ( !m_resultsPanel->startExportToDirectory( selected, dest ) )
                appendRefusalNotice( tr( "Cannot re-run export: another export is already running." ) );
            } );
 

@@ -132,3 +132,7 @@ Unattended mode: every taken decision lives here (options considered → default
   `rerunRequested(assetIds, dest)`; the dock resolves ids against the live
   stores and drives the panel's existing async export path — there is no
   second export implementation to drift.
+
+### D-0-5 · `src/agent/CMakeLists.txt` registration (scope note)
+
+- The GOAL's write scope names `src/agent/widgets/download_center_*.{h,cpp}` as new files but omits the owning library's CMake list; adding the two sources to `sicnu_agent`'s sources is strictly necessary to build WP D. Recorded here as the (GOAL-text gap) deviation — review #3 flag R3-6.

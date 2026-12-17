@@ -429,7 +429,10 @@ export class McpBridge {
     this.bufferBytes = 0;
     // Same replay reason: queued notifications of a dead generation must
     // not drain into the new one (WP A) — subscriptions are per-server-
-    // process state and the new generation knows nothing about them.
+    // process state and the new generation knows nothing about them. The
+    // discarded frames count as dropped, so received == delivered + dropped
+    // stays a verifiable invariant across respawns too (R2-9).
+    this.droppedNotificationsValue += this.notificationQueue.length;
     this.notificationQueue = [];
     // Same replay reason as buffer: a new generation must not report the
     // PREVIOUS child's crash output in its own exit error.
@@ -718,18 +721,26 @@ export class McpBridge {
     setImmediate(() => {
       this.notificationDrainScheduled = false;
       const handler = this.onNotification;
+      // A poison handler must not spam stderr per frame under a storm:
+      // failures are counted per frame and summarized ONCE per drain (R2-10).
+      let failuresThisDrain = 0;
+      let firstFailureMessage = "";
       while (this.notificationQueue.length > 0) {
         const notification = this.notificationQueue.shift()!;
         try {
           handler?.(notification);
         } catch (err) {
+          if (failuresThisDrain === 0)
+            firstFailureMessage = err instanceof Error ? err.message : String(err);
+          failuresThisDrain++;
           this.handlerFailuresValue++;
-          console.error(
-            "[exp-rs-spatial] notification handler failed:",
-            err instanceof Error ? err.message : err,
-          );
         }
       }
+      if (failuresThisDrain > 0)
+        console.error(
+          `[exp-rs-spatial] notification handler failed for ${failuresThisDrain} frame(s) this drain; ` +
+            `first failure: ${firstFailureMessage}`,
+        );
     });
   }
 
@@ -781,7 +792,6 @@ export class McpBridge {
     if (this.stopped) {
       return Promise.reject(bridgeFailure("exp-rs MCP bridge was stopped", BRIDGE_ERRORS.BRIDGE_STOPPED, false));
     }
-
     // A pre-aborted call has no server-side work to cancel: do not spawn a
     // generation, reserve an rpc id, or write notifications/cancelled for a
     // request that was never dispatched.

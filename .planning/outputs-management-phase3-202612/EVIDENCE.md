@@ -114,11 +114,29 @@ Build evidence: `cmake --preset linux-dev` configure exit 0 (36 s); full build G
 
 ## Phase 6 — cross-review
 
-(appended during Phase 6)
+Three read-only subagents reviewed the phase 2-5 work (none spawned further agents):
 
-## Phase 7 — fixes
+- **#1 baseline audit** — 6 findings R1-1..R1-6 (r29_t03 stale registration lists = pre-existing master defect M-2; scientific_workflow_compiler_11 knowledge-page budget = pre-existing M-1; fixture selftest drift; budget ledger; all dispositioned).
+- **#2 adversarial** — 16 findings R2-1..R2-16 (push-storm unbounded queue, poison-handler propagation, dedupe loss, timer leak in push mode, cold-target collision, restore overwrite, manifest merge/rollback, ledger rebind, symlink/traversal, EXDEV cross-volume — all fixed in Phase 7 or justified with rationale).
+- **#3 standards** — 13 findings R3-1..R3-13 (header formatting, include order, named constants, comment accuracy, test naming, doc drift — fixed or justified).
 
-(appended during Phase 7)
+Ledger: `REVIEW_LOG.md` — 29 findings (16+13) + 6 baseline: **P0 open = 0, P1 open = 0** (gate 8 grep `\| P0 \||\| P1 \|.*open` → 0 matches), P2/P3 all `fixed` (26) or `justified` with recorded rationale.
+
+## Phase 7 — fixes from review
+
+Applied fixes (highlights; full ledger in REVIEW_LOG.md): bounded notification FIFO (≤ 256, drop-oldest counted, per-drain error summary, generation-change clear) in `pi/mcp_bridge.ts`; push-mode poll-timer stop + awaited seed in `pi/exp-rs-spatial.ts`; fake-server single-write burst for storm determinism; session-key counter hoisted + atomic (`src/agent/mcp_server.cpp`); retention hardening — cold-target-exists refusal, restore-overwrite refusal, manifest merge across batches with prior-manifest-preserving rollback, different-cold-dir bind refusal, real `fs::file_size` manifest bytes, flat `assetId-file` cold layout keeping `outputs verify` green, symlink refusal, explicit cold-dir creation in tests (4 new hardening cases in `tests/test_output_retention_archive.cpp` → 14 total); `outputs list` ledger overlay + containment fail-closed codes in `src/cli/outputs_commands.cpp`; download-center dispatch-true `openTargetForRow` semantics; r29_t03 registration lists updated (M-2); header re-indent + include order (R3-7 et al.); translations re-checked PASS.
+
+Post-fix verification (rerun of the full gate set):
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Build | `cmake --build --preset linux-dev` keep-going retry loop | GREEN pass 2 (pass 1: 22 transient toolchain segfaults, 0 real errors; readelf-validated `.so`s) |
+| Pi r43 gates | `node --test pi/test/r43_push_forward.test.mjs pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs` + `R43_EXIT` | exit 0 (storm: 301-frame burst → 45 oldest dropped + counted, poison handler contained, bridge healthy) |
+| Pi full suite | `node --test` (all, excl. M-1 master-pre-existing) | **123 pass / 0 fail** (up from 122: new storm suite) |
+| Gate 7 ctest battery | `ctest -R 'cli_outputs_fixture_setup\|test_output_retention_archive\|test_download_center\|test_mcp_resources_sessions\|cli_outputs_archive\|cli_outputs$\|test_output_retention$\|test_mcp_resources$\|test_output_catalog$\|test_results_panel$\|test_asset_output_tools$\|test_theme_selector_parity\|test_mcp_resources_subscribe' -j1` (fixture pre-cleaned) | **100% passed out of 33** (12 retention-archive incl. 4 hardening, 3 download-center, 4 theme-parity, 6 resources-subscribe, 5 resources-sessions, fixture + cli_outputs + cli_outputs_archive) |
+| Gate 6 i18n (re-run) | `python scripts/check_translation_freshness.py --repo-root .` | PASS. The rebase onto master tip pulled #2624–#2626 drift (1 new source string) and Phase-7 added `-rerun-%1`; both were translated and lupdate re-run (24423 messages, unfinished=0) |
+| Gate 7 test-fix | first rerun battery 32/33 — `cold manifest merges across batches` failed (`rolledBack == 0`): the test simulated a ledger save failure with a DIRECTORY at the ledger path, but Phase-7 hardening makes `loadArchiveLedger` fail closed at load (before any move, so 0 rolled back). Test fixed to fault at the SAVE stage instead (ledger parent is a regular file → load sees missing, save cannot create temp) → `test_output_retention_archive` 12/12 → full battery 33/33 | fixed |
+| Gate 8 ledger | `grep -E '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md \| wc -l` | 0 |
 
 ## Phase 8 — rebase + PR
 

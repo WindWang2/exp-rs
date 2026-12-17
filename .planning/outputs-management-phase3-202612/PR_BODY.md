@@ -15,10 +15,10 @@
 
 ## Verification（本地证据，全部 exit 0 / 100% passed；详见 .planning/.../EVIDENCE.md）
 
-- `node --test pi/test/r43_push_forward.test.mjs pi/test/r43_push_fallback.test.mjs`（14/14）+ `r43_push_storm.test.mjs`（301 帧风暴 → 45 丢最旧、毒帧异常被吞、桥存活）+ Pi 全套 122/122
+- `node --test pi/test/r43_push_forward.test.mjs pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs`（17/17，含 301 帧风暴 → 45 丢最旧、毒帧异常被吞、桥存活）+ Pi 全套 123/123
 - `ctest -R test_mcp_resources_sessions -j1`（双实例隔离）/ `test_output_retention_archive`（移动、回滚、血缘拒绝、预算、台账、穿越拒绝、overlay）/ `cli_outputs_archive`（usage ×5、资产根内拒绝 E-2、dry-run、归档 + 冷 verify + archived 投影、恢复）/ `test_download_center`（历史、持久化、滚动上限、三动作）—— 全部 100%
-- 一/二期回归电池 `ctest -R 'cli_outputs_fixture_setup|test_output_catalog|test_asset_output_tools|test_mcp_resources|test_results_panel|cli_outputs|test_output_retention|test_download_center|test_mcp_resources_sessions' -j1` → **100% / 80**
-- `python scripts/check_translation_freshness.py --repo-root .` → PASS（含 master 漂移的 253 条一并翻译——该门禁在 master 上本已 FAIL，已在本地验证）
+- 一/二期回归电池 `ctest -R 'cli_outputs_fixture_setup|test_output_catalog|test_asset_output_tools|test_mcp_resources|test_results_panel|cli_outputs|test_output_retention|test_download_center|test_mcp_resources_sessions' -j1` → **100% / 80**；复审修复后全门禁电池（13 家族／33 用例：retention-archive 12、download-center 3、theme-parity 4、resources-subscribe 6、resources-sessions 5、fixture + cli_outputs + cli_outputs_archive）→ **100% / 33**
+- `python scripts/check_translation_freshness.py --repo-root .` → PASS（含 master 漂移的 253 条 + 复审后 rebase 带入的 #2625 一条 + `-rerun-%1` 一并翻译；该门禁在 master 上本已 FAIL，已在本地验证）
 - 存在性断言（goal-template 两条命令）→ 无 MISSING
 
 ## Cross-review

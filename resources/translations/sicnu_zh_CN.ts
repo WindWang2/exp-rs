@@ -99960,6 +99960,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>无法重跑导出：记录的输出已全部不存在。</translation>
     </message>
     <message>
+        <source>-rerun-%1</source>
+        <translation>-rerun-%1</translation>
+    </message>
+    <message>
         <source>Cannot re-run export: another export is already running.</source>
         <translation>无法重跑导出：已有导出正在运行。</translation>
     </message>
@@ -101863,6 +101867,10 @@ Refs from a different store were cleared (identity isolation).</source>
     <message>
         <source>Open an experiment store before browsing recorded studies.</source>
         <translation>浏览已记录的研究前，请先打开实验存储库。</translation>
+    </message>
+    <message>
+        <source>A study run is in progress — wait or cancel it before browsing recorded runs.</source>
+        <translation>研究运行正在进行中 —— 请等待其完成或先取消，再浏览已记录的运行。</translation>
     </message>
     <message>
         <source>More recorded runs</source>

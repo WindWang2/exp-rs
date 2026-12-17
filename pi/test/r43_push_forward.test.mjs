@@ -310,3 +310,54 @@ test("source-level: unknown kinds are ignored + counted, not fatal", () => {
   // GOAL default 2: fallback-polling status flag exists.
   assert.match(shellSource, /fallback-polling/);
 });
+
+testSpawn("push dedupe: an updated frame is not re-emitted by the coalesced list_changed", async () => {
+  const pi = fakePi();
+  const dir = mkdtempSync(join(tmpdir(), "r43-dedupe-"));
+  const resourcesFile = join(dir, "resources.json");
+  const entry = (uri) => ({ uri, name: uri, description: "", mimeType: "image/tiff" });
+  writeFileSync(resourcesFile, JSON.stringify({ resources: [entry("exp-rs://outputs/task-1/asset-a")] }));
+  try {
+    const { dir: shellDir } = await loadShell(pi, {
+      extraArgs: [
+        "--push-capabilities",
+        "--push-trigger-uri exp-rs://outputs/task-1/asset-x",
+        "--delay-resources-list 120",
+        "--list-changed-after-list 1",
+      ],
+      resourcesFile,
+    });
+    try {
+      const subscribe = toolByName(pi, "exprs_subscribe_outputs");
+      // Subscribe to the execution: the trigger pushes updated(asset-x) and
+      // the seed list answers; the fake then emits list_changed (after list
+      // #1). The test rewrites the resource set BEFORE the shell's re-list
+      // lands (delayed), so the diff WOULD report asset-x AND asset-b —
+      // asset-x must be deduped (already pushed), asset-b must be delivered.
+      await subscribe.execute("call-1", { uri: "exp-rs://outputs/task-1" }, undefined);
+      writeFileSync(
+        resourcesFile,
+        JSON.stringify({
+          resources: [
+            entry("exp-rs://outputs/task-1/asset-a"),
+            entry("exp-rs://outputs/task-1/asset-x"),
+            entry("exp-rs://outputs/task-1/asset-b"),
+          ],
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const deltas = pi.messages
+        .filter((m) => m.message.customType === "exp-rs.outputs.updated")
+        .map((m) => m.message.details);
+      const pushed = deltas.filter((d) => d.assetId === "asset-x");
+      const fromDiff = deltas.filter((d) => d.assetId === "asset-b");
+      assert.equal(pushed.length, 1, `asset-x exactly once: ${JSON.stringify(deltas)}`);
+      assert.equal(fromDiff.length, 1, `asset-b delivered once: ${JSON.stringify(deltas)}`);
+      assert.equal(deltas.length, 2, `no third copy: ${JSON.stringify(deltas)}`);
+    } finally {
+      cleanup(shellDir);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

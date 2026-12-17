@@ -108,6 +108,9 @@ purges while the project is not open elsewhere.
 | usage error / unknown subcommand / unknown project / unknown ids / unbounded export | 6 (`E-6:INVALID_INPUT`) |
 | export budget exceeded (`EXPORT_TOO_LARGE`) | 2 (`E-2:VALIDATION_FAILURE`) |
 | verify mismatch / missing manifest | 2 (`E-2:VALIDATION_FAILURE`) |
+| archive batch over budget / lineage-referenced without `--force` / cold dir inside asset root or unresolvable | 2 (`E-2:VALIDATION_FAILURE`) |
+| archive or restore IO failure (batch rolled back) / ledger failure | 3 (`E-3:EXECUTION_FAILURE`) |
+| archive invalid state (already archived / orphaned / no selection / duplicate or existing cold target) / restore unknown asset or existing restore target | 6 (`E-6:INVALID_INPUT`) |
 
 ## Tests
 

@@ -93,8 +93,9 @@ namespace {
 // Outputs-management phase-3 (WP B) session-key sequence: per-process
 // counter so two McpServer instances (dual stdio hosts, test doubles)
 // never collide on the subscription session key. File-scope so the
-// constructor can use it.
-int outputResourceSessionSeq = 0;
+// constructor can use it; atomic so an off-thread construction stays
+// well-defined (today all constructions are main-thread, R2-11).
+std::atomic<int> outputResourceSessionSeq{ 0 };
 
 // Prompts surface budgets (track 02 WP B): one page ≤ 100 descriptors, one
 // rendered prompt ≤ 64 KiB — both enforced where the wire payload is built.
@@ -511,7 +512,7 @@ McpServer::McpServer(QObject *parent)
     // a multi-session transport rebinds via setResourcesSessionId().
     m_resourcesSessionId = QStringLiteral("stdio-%1-%2")
                                .arg(QCoreApplication::applicationPid())
-                               .arg(++outputResourceSessionSeq);
+                               .arg(outputResourceSessionSeq.fetch_add(1) + 1);
     ProcessingJobAdapter::registerProcessingJobExecutor();
     mDispatcher.setSourceTag(QStringLiteral("mcp"));
     mDispatcher.setInteractionActionHandler([](const std::string &name, const Json::Value &args) {
@@ -548,7 +549,7 @@ McpServer::~McpServer()
     // Outputs-management phase-3 (WP B): connection teardown drops THIS
     // session's subscriptions only — a sibling connection's (or a test
     // double's) subscriptions survive.
-    m_outputSubscriptions.dropSession(m_resourcesSessionId.toStdString());
+    dropResourcesSession();
     // R29-T03 WP06: stop the serialized session worker BEFORE anything else
     // — a session mid-run keeps producing envelopes into the table. The
     // cancel-first order bounds the join: requestCancel is the

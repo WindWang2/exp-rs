@@ -166,7 +166,9 @@ public:
     QString resourcesSessionId() const { return m_resourcesSessionId; }
     /// Rebinds the connection's session key (multi-session transport seam;
     /// the resources/subscribe|unsubscribe branches and dropResourcesSession
-    /// always address the CURRENT key).
+    /// always address the CURRENT key). Call dropResourcesSession() BEFORE
+    /// rebinding — the destructor only drops the CURRENT key, so rebinding
+    /// without dropping leaks the previous connection's rows (R2-11).
     void setResourcesSessionId(const QString &sessionId) { m_resourcesSessionId = sessionId; }
     /// Drops every subscription held under the CURRENT session key
     /// (connection teardown). Scoped: other sessions' subscriptions are

@@ -131,7 +131,7 @@ int projectLoadFailure( const CliIO &io, const QString &error )
     details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
     details.expected = "a readable project document";
     details.actual = error.toStdString();
-    details.hint = "usage: outputs <list|export|verify|purge> ... <file.qgz|.qgs>";
+    details.hint = "usage: outputs <list|export|verify|purge|archive|restore> ... <file.qgz|.qgs>";
     return io.finish( false, "outputs", Json::Value( Json::nullValue ),
                       exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
                       error.toStdString(), &details );
@@ -162,7 +162,7 @@ bool hasFlag( const QStringList &args, const QString &flag )
 /// table (GOAL 三期 default 1): budget/refused/containment class → E-2
 /// VALIDATION_FAILURE, bad selection → E-6 INVALID_INPUT, disk/ledger
 /// rollback → E-3 EXECUTION_FAILURE.
-int archiveFailure( const CliIO &io, const QString &sub, const Json::Value &data,
+int archiveFailure( const CliIO &io, const Json::Value &data,
                     const std::string &errorCode, const std::string &error )
 {
     exprs_ns::ExitCode code = exprs_ns::ExitCode::ExecutionFailure;
@@ -743,12 +743,18 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
             records, &loaded.context->workspaceService() );
         const long long nowMs = QDateTime::currentMSecsSinceEpoch();
 
+        // The selection grammar is exclusive (docs: (--execution | --older-than));
+        // giving both is a usage error, not a silent precedence (R3-5).
+        if ( executionFound && olderFound )
+            return invalidUsage( io, sub, usage,
+                                 QStringLiteral( "--execution and --older-than are mutually exclusive" ) );
+
         QVector<sicnu::outputs::OutputRecord> selected;
         for ( const sicnu::outputs::OutputRecord &record : records )
         {
-            // Only live outputs are archivable; orphaned/archived records
-            // are skipped by the selection (archiveOutputs would refuse
-            // them typed if a scoped --execution picks one explicitly).
+            // Only live outputs are archivable — orphaned/archived records
+            // are skipped by the selection here (the library-level typed
+            // refusals for those states stay covered by the unit tests).
             if ( record.state != sicnu::outputs::OutputState::Committed &&
                  record.state != sicnu::outputs::OutputState::Temp )
                 continue;
@@ -770,20 +776,33 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                                  QStringLiteral( "no archivable outputs for the selection" ) );
 
         // Containment (GOAL default 5): the cold dir must be outside the
-        // workspace asset root — the ONE sandbox policy (workspace_containment.h).
+        // workspace asset root — the ONE sandbox policy
+        // (workspace_containment.h), and it FAILS CLOSED: an unresolvable
+        // --dest (.. in an unresolvable tail, dangling symlink) refuses
+        // instead of skipping the check (R3-1).
         const QString storeRoot = QFileInfo( loaded.context->workspaceService().storePath() ).absolutePath();
+        const QString canonicalDest =
+            sicnu::agent::tool_catalog::containment::weaklyCanonicalPath( dest );
+        sicnu::cli::CliErrorDetails containmentDetails;
+        containmentDetails.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+        containmentDetails.actual = dest.toStdString();
+        if ( canonicalDest.isEmpty() )
+        {
+            containmentDetails.expected = "a resolvable cold directory path";
+            containmentDetails.hint = "the path could not be resolved (dangling symlink or .. in an "
+                                      "unresolvable path); choose a plain directory";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), containmentDetails.exitCode, {},
+                              "COLD_DIR_UNRESOLVABLE: " + dest.toStdString(), &containmentDetails );
+        }
         if ( !storeRoot.isEmpty() &&
              sicnu::agent::tool_catalog::containment::canonicalPathWithin(
-                 sicnu::agent::tool_catalog::containment::weaklyCanonicalPath( dest ),
+                 canonicalDest,
                  sicnu::agent::tool_catalog::containment::canonicalWorkspaceRoot( storeRoot ) ) )
         {
-            sicnu::cli::CliErrorDetails details;
-            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
-            details.expected = "a cold directory outside the workspace asset root";
-            details.actual = dest.toStdString();
-            details.hint = "choose a directory outside the project's governed store";
-            return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
-                              "COLD_DIR_INSIDE_ASSET_ROOT: " + dest.toStdString(), &details );
+            containmentDetails.expected = "a cold directory outside the workspace asset root";
+            containmentDetails.hint = "choose a directory outside the project's governed store";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), containmentDetails.exitCode, {},
+                              "COLD_DIR_INSIDE_ASSET_ROOT: " + dest.toStdString(), &containmentDetails );
         }
 
         sicnu::outputs::ArchiveRequest request;
@@ -822,7 +841,7 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                 data["manifestSha256"] = result.manifestSha256;
         }
         if ( !result.ok )
-            return archiveFailure( io, sub, data, result.errorCode, result.error );
+            return archiveFailure( io, data, result.errorCode, result.error );
         return io.finish( true, "outputs", data,
                           exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
     }
@@ -861,7 +880,7 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         data["restoredCount"] = static_cast<Json::Int64>( result.restored.size() );
         data["rolledBack"] = result.rolledBack;
         if ( !result.ok )
-            return archiveFailure( io, sub, data, result.errorCode, result.error );
+            return archiveFailure( io, data, result.errorCode, result.error );
         return io.finish( true, "outputs", data,
                           exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
     }

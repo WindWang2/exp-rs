@@ -250,7 +250,8 @@ bool ledgerFromJson( const Json::Value &doc, ArchiveLedger &out )
 
 /// The cold manifest reuses the export-manifest vocabulary so `outputs
 /// verify <coldDir>` checks the archived bytes unchanged.
-Json::Value manifestToJson( const std::string &coldDir, const std::vector<ArchiveFileResult> &files )
+Json::Value manifestToJson( const std::string &coldDir, const std::vector<ArchiveFileResult> &files,
+                            const std::set<std::string> *missingFiles = nullptr )
 {
     Json::Value doc( Json::objectValue );
     doc["schema"] = "sicnu.output-manifest/1";
@@ -266,7 +267,9 @@ Json::Value manifestToJson( const std::string &coldDir, const std::vector<Archiv
         row["sourcePath"] = file.originalPath;
         row["bytes"] = static_cast<Json::Int64>( file.bytes );
         row["sha256"] = file.sha256;
-        row["status"] = "ok";
+        row["status"] = ( missingFiles && missingFiles->count( file.coldRelativePath ) > 0 )
+                            ? "missing"
+                            : "ok";
         entries.append( row );
         bytes += file.bytes;
     }
@@ -378,6 +381,10 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     }
     // Duplicate cold targets refuse typed before anything moves (two
     // records mapping to one cold filename would silently overwrite).
+    // The same refusal covers PRE-EXISTING files at the cold targets:
+    // POSIX rename silently REPLACES an existing file, and overwritten
+    // foreign bytes are unrecoverable — nothing may be destroyed by an
+    // archive run (adversarial review R2-1).
     {
         std::set<std::string> seenTargets;
         for ( const OutputRecord &record : records )
@@ -386,6 +393,25 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
             {
                 result.errorCode = "invalid-state";
                 result.error = "duplicate archive target: " + record.assetId;
+                return result;
+            }
+        }
+        for ( const OutputRecord &record : records )
+        {
+            const fs::path target = portable::pathFromUtf8( portable::absolutePathUtf8( request.coldDir ) ) /
+                                    portable::pathFromUtf8( coldRelativePathFor( record ) );
+            std::error_code ec;
+            const fs::file_type existing = fs::symlink_status( target, ec ).type();
+            // Regular files and symlinks are DATA a rename would silently
+            // destroy — refused here. A pre-existing DIRECTORY at the target
+            // is left to the move itself, which fails with EISDIR and drives
+            // the batch rollback (that failure class is the deterministic
+            // mid-batch rollback trigger in the unit tests).
+            if ( existing == fs::file_type::regular || existing == fs::file_type::symlink )
+            {
+                result.errorCode = "invalid-state";
+                result.error = "cold target already exists: " + portable::pathToUtf8( target ) +
+                               " (asset " + record.assetId + ")";
                 return result;
             }
         }
@@ -479,8 +505,25 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     }
 
     const std::string coldRoot = portable::absolutePathUtf8( request.coldDir );
+    // The ledger binds one cold dir (restore resolves every row through
+    // it): a second archive pointing at a DIFFERENT cold dir would orphan
+    // the earlier rows (their files stay in the old dir the ledger no
+    // longer names) — refuse typed instead (adversarial review R2-7).
+    if ( !ledger.entries.empty() && !ledger.coldDir.empty() &&
+         portable::pathToUtf8( portable::pathFromUtf8( ledger.coldDir ).lexically_normal() ) !=
+             portable::pathToUtf8( portable::pathFromUtf8( coldRoot ).lexically_normal() ) )
+    {
+        result.errorCode = "invalid-state";
+        result.error = "ledger already bound to cold dir " + ledger.coldDir +
+                       "; restore its entries or clear the ledger first";
+        return result;
+    }
     std::vector<std::string> createdDirs;
     std::vector<std::pair<std::string, std::string>> moved; // <from, to>
+    // The manifest bytes that existed before this batch (empty = none);
+    // rollback restores them, or removes the freshly written manifest — a
+    // failed batch never destroys a pre-existing manifest (R2-3).
+    std::string previousManifestBytes;
     auto rollback = [&]( const std::string &stage, const std::string &detail )
     {
         std::error_code ec;
@@ -493,6 +536,19 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
                 result.rolledBack++;
         }
         removeCreatedDirsBestEffort( createdDirs, coldRoot );
+        if ( !result.manifestPath.empty() )
+        {
+            if ( !previousManifestBytes.empty() )
+            {
+                std::ofstream restoreOut( result.manifestPath, std::ios::binary | std::ios::trunc );
+                restoreOut.write( previousManifestBytes.data(),
+                                  static_cast<std::streamsize>( previousManifestBytes.size() ) );
+            }
+            else
+            {
+                fs::remove( portable::pathFromUtf8( result.manifestPath ), ec );
+            }
+        }
         result.errorCode = stage;
         result.error += detail.empty() ? std::string() : ("; " + detail);
         result.archived.clear();
@@ -508,11 +564,15 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
         const fs::path parent = target.parent_path();
         if ( !pathInside( portable::pathToUtf8( parent ), coldRoot ) )
             return rollback( "invalid-path", "target escapes the cold dir: " + row.coldRelativePath );
+        // Only dirs THIS batch created may be removed on rollback — a
+        // pre-existing cold dir (the user chose it) stays (R2-8).
+        const bool parentExisted = fs::exists( parent, ec );
         fs::create_directories( parent, ec );
         if ( ec )
             return rollback( "io", "cannot create " + portable::pathToUtf8( parent ) + ": " + ec.message() );
         const std::string parentUtf8 = portable::pathToUtf8( parent );
-        if ( std::find( createdDirs.begin(), createdDirs.end(), parentUtf8 ) == createdDirs.end() )
+        if ( !parentExisted &&
+             std::find( createdDirs.begin(), createdDirs.end(), parentUtf8 ) == createdDirs.end() )
             createdDirs.push_back( parentUtf8 );
         fs::rename( portable::pathFromUtf8( row.originalPath ), target, ec );
         if ( ec )
@@ -531,10 +591,44 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     }
 
     // Batch manifest (export-manifest vocabulary; `outputs verify` works on
-    // the cold dir unchanged).
+    // the cold dir unchanged). The manifest describes the WHOLE cold dir,
+    // not only this batch: previous rows are kept (rows this batch would
+    // replace cannot exist — pre-existing cold targets are refused), so
+    // verify keeps describing earlier batches too. Previous bytes are
+    // staged for exact restoration on rollback (R2-3).
     const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
+    {
+        std::ifstream previousIn( manifestPath, std::ios::binary );
+        if ( previousIn )
+            previousManifestBytes.assign( ( std::istreambuf_iterator<char>( previousIn ) ),
+                                          std::istreambuf_iterator<char>() );
+    }
+    std::vector<ArchiveFileResult> manifestRows = result.archived;
+    if ( !previousManifestBytes.empty() )
+    {
+        const auto previous = parseManifestJson( previousManifestBytes );
+        if ( previous )
+        {
+            std::set<std::string> batchPaths;
+            for ( const ArchiveFileResult &row : result.archived )
+                batchPaths.insert( row.coldRelativePath );
+            for ( const ManifestEntry &entry : previous->entries )
+            {
+                if ( entry.status != "ok" || batchPaths.count( entry.file ) > 0 )
+                    continue;
+                ArchiveFileResult row;
+                row.assetId = entry.assetId;
+                row.executionId = entry.executionId;
+                row.originalPath = entry.sourcePath;
+                row.coldRelativePath = entry.file;
+                row.bytes = entry.bytes;
+                row.sha256 = entry.sha256;
+                manifestRows.push_back( std::move( row ) );
+            }
+        }
+    }
     if ( !writeJsonFileAtomically( manifestPath,
-                                   manifestToJson( coldRoot, result.archived ), &result.error ) )
+                                   manifestToJson( coldRoot, manifestRows ), &result.error ) )
         return rollback( "ledger", result.error );
     result.manifestPath = manifestPath;
     result.manifestSha256 = sha256HexFile( manifestPath );
@@ -635,6 +729,21 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         return result;
     };
 
+    // Overwrite guard (R2-2) BEFORE any move: if a file already exists at
+    // an original path (e.g. the same job re-ran and re-created the
+    // output), restore would silently REPLACE it — refuse typed instead.
+    for ( const ArchiveLedgerEntry *entry : selected )
+    {
+        std::error_code ec;
+        if ( fs::symlink_status( portable::pathFromUtf8( entry->originalPath ), ec ).type() !=
+             fs::file_type::not_found )
+        {
+            result.errorCode = "invalid-state";
+            result.error = "restore target already exists: " + entry->originalPath +
+                           " (asset " + entry->assetId + ")";
+            return result;
+        }
+    }
     for ( const ArchiveLedgerEntry *entry : selected )
     {
         // Traversal guard (adversarial-review target): the recorded
@@ -647,6 +756,8 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         if ( pathInside( entry->originalPath, coldRoot ) )
             return rollback( "invalid-path", "original path resolves inside the cold dir: " + entry->originalPath );
         std::error_code ec;
+        if ( fs::is_symlink( fs::symlink_status( source, ec ) ) )
+            return rollback( "invalid-path", "ledger path is a symlink: " + entry->coldRelativePath );
         if ( !fs::exists( source, ec ) || ec )
             return rollback( "io", "archived file missing: " + sourceUtf8 );
         const fs::path target = portable::pathFromUtf8( entry->originalPath );
@@ -671,6 +782,7 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         return false;
     };
     std::vector<ArchiveFileResult> remaining;
+    std::set<std::string> missingColdFiles;
     for ( const ArchiveLedgerEntry &entry : ledger.entries )
     {
         if ( isRestored( entry ) )
@@ -681,13 +793,20 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         row.originalPath = entry.originalPath;
         row.coldRelativePath = entry.coldRelativePath;
         row.bytes = entry.sizeBytes;
-        row.sha256 = sha256HexFile( portable::pathToUtf8(
-            portable::pathFromUtf8( coldRoot ) / portable::pathFromUtf8( entry.coldRelativePath ) ) );
+        const std::string coldFile = portable::pathToUtf8(
+            portable::pathFromUtf8( coldRoot ) / portable::pathFromUtf8( entry.coldRelativePath ) );
+        row.sha256 = sha256HexFile( coldFile );
+        // A cold file deleted out-of-band must not be asserted as ok with an
+        // empty digest — mark it missing (the verifier skips non-ok rows).
+        if ( row.sha256.empty() )
+            missingColdFiles.insert( row.coldRelativePath );
         remaining.push_back( std::move( row ) );
     }
     const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
     std::string manifestError;
-    if ( !writeJsonFileAtomically( manifestPath, manifestToJson( coldRoot, remaining ), &manifestError ) )
+    if ( !writeJsonFileAtomically( manifestPath,
+                                   manifestToJson( coldRoot, remaining, &missingColdFiles ),
+                                   &manifestError ) )
         return rollback( "ledger", manifestError );
 
     std::vector<ArchiveLedgerEntry> kept;
