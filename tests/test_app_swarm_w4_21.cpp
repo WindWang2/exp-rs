@@ -291,6 +291,18 @@ TEST_CASE( "saveEdits commit-failure status substitutes the layer name (UI-03-F0
         "                .arg(vlayer->name())" } );
 }
 
+TEST_CASE( "studio advanced spec edits invalidate the applied spec (exp-studio-01-01)",
+           "[w4-21][studio]" )
+{
+    // Pre-fix the advanced editor's textChanged was the ONE designer input
+    // not wired to invalidateDesignerDraft: editing the JSON after Apply
+    // left Validate/Run on the stale applied spec.
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.cpp",
+      { "connect( m_advancedSpecEdit, &QPlainTextEdit::textChanged, this,\n"
+        "                 onDesignerFieldChanged );" } );
+}
+
 TEST_CASE( "a new studio report retires the previous divergence evidence (exp-studio-01-02)",
            "[w4-21][studio]" )
 {

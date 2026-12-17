@@ -309,6 +309,14 @@ ExperimentStudioDock::ExperimentStudioDock( QWidget *parent )
         connect( m_replicatesSpin, &QSpinBox::valueChanged, this, onDesignerFieldChanged );
         connect( m_strategyCombo, &QComboBox::currentIndexChanged, this,
                  onDesignerFieldChanged );
+        // F-S-app-experiment-studio-01-01 (#2164): the advanced editor is a
+        // designer field too — editing the JSON after Apply must invalidate
+        // the applied spec, or Validate/Run silently use the old spec while
+        // the editor shows the new text. Programmatic writes stay safe:
+        // session restore runs under m_restoringSession, and applyAdvancedSpec
+        // syncs the simple widgets under QSignalBlocker.
+        connect( m_advancedSpecEdit, &QPlainTextEdit::textChanged, this,
+                 onDesignerFieldChanged );
         m_tabs->addTab( wrapScrollable( page, QStringLiteral( "rsStudioDesignerScroll" ) ),
                         tr( "Study Designer" ) );
     }
