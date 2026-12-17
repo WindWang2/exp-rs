@@ -327,3 +327,22 @@ TEST_CASE( "studio matrix metric comes from the recorded report (exp-studio-01-0
       { "for ( const auto &curve : report->curves )",
         "if ( metricName.isEmpty() )\n        metricName = m_metricEdit->text().trimmed();" } );
 }
+
+TEST_CASE( "stac collections pagination never re-runs the item search (ui-20-f03)",
+           "[w4-21][stac]" )
+{
+    // The parameters dialog shares one QgsStacController with the source
+    // select: a user scrolling its collections list completes inside
+    // onCollectionsRequestFinished, which used to re-run search() — the
+    // append-only item model duplicated the entire first page and the
+    // search's cancelPendingAsyncRequests killed in-flight item pagination.
+    requireSourceContains(
+      "src/gui/stac/qgsstacsourceselect.h",
+      { "bool mCollectionsPrefetchDone = false;" } );
+    requireSourceContains(
+      "src/gui/stac/qgsstacsourceselect.cpp",
+      { "if ( mCollectionsPrefetchDone )",
+        "mCollectionsPrefetchDone = true;",
+        "mCollectionsPrefetchDone = false;",
+        "if ( !mCollectionsPrefetchDone && mCollectionsPageCounter < 5 && !cols->nextUrl().isEmpty() )" } );
+}
