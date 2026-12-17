@@ -909,7 +909,17 @@ void PipelineRunCoordinator::dispatchReadyNodes( RunState *state )
     std::sort( toDispatch.begin(), toDispatch.end() );
     for ( const QString &nodeId : toDispatch )
     {
+        // #2314 SP-01-F01: the emission below is synchronous — a connected
+        // slot may cancel or finalize the run mid-loop, and the dispatch
+        // list was captured before the first emission. Re-validate the run
+        // and the node's own claim state before every dispatch instead of
+        // trusting the stale snapshot list.
+        if ( state->finished || state->shuttingDown.load( std::memory_order_relaxed )
+             || state->cancelRequested.load( std::memory_order_relaxed ) )
+            break;
         NodeStatusSnapshot &snapshot = state->statuses[nodeId];
+        if ( snapshot.state != ExecutionState::Pending && snapshot.state != ExecutionState::Ready )
+            continue;
         snapshot.state = ExecutionState::Running;
         emit nodeStatusChanged( nodeId, ExecutionState::Running, 0.0f );
         state->remainingParents[nodeId] = -1; // claimed
@@ -982,6 +992,12 @@ void PipelineRunCoordinator::onNodeFinished( const QString &nodeId, NodeExecutio
         return;
 
     NodeStatusSnapshot &snapshot = state->statuses[nodeId];
+    // #2314 SP-01-F01: a completion is only meaningful for a node this run
+    // actually dispatched. One arriving for a node the skip cascade terminalized,
+    // the cancel sweep already accounted, or a terminal run retired must not
+    // mutate post-terminal state — discard it.
+    if ( snapshot.state != ExecutionState::Running )
+        return;
     snapshot.elapsedMs = elapsedMs;
 
     if ( state->cancelRequested.load( std::memory_order_relaxed ) )

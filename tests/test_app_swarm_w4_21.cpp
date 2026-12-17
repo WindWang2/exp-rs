@@ -410,3 +410,29 @@ TEST_CASE( "faultlab sandbox pipeline runs off the GUI thread (ui-19-f07)",
       { "bool m_faultRunInFlight = false;",
         "std::unique_ptr<std::thread> m_faultRunThread;" } );
 }
+
+TEST_CASE( "pipeline dispatch revalidates run and node state mid-loop (sp-01-f01)",
+           "[w4-21][workflow]" )
+{
+    // The Running emission is synchronous: a slot can cancel or finalize the
+    // run mid-loop, and the dispatch list was captured before the first
+    // emission. Every iteration must re-validate; completions for nodes the
+    // run never dispatched (or already terminalized) are discarded.
+    requireSourceContains(
+      "src/workflow/pipeline_run_coordinator.cpp",
+      { "if ( state->finished || state->shuttingDown.load( std::memory_order_relaxed )\n"
+        "             || state->cancelRequested.load( std::memory_order_relaxed ) )\n"
+        "            break;",
+        "if ( snapshot.state != ExecutionState::Running )\n        return;" } );
+}
+
+TEST_CASE( "resume digest budget clamps before the signed multiply (sp-01-f03)",
+           "[w4-21][workflow]" )
+{
+    // SICNU_RESUME_DIGEST_MAX_MB past 2^33 overflowed the signed 64-bit
+    // multiply — undefined behavior keyed off an environment variable.
+    requireSourceContains(
+      "src/workflow/workflow_run_coordinator.cpp",
+      { "constexpr qint64 maxMb = 1LL << 20;",
+        "std::min( mb, maxMb ) * 1024 * 1024" } );
+}

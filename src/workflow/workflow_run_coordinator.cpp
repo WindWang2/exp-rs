@@ -43,7 +43,12 @@ qint64 resumeDigestBudgetBytes()
             return 256LL * 1024 * 1024;
         bool ok = false;
         const qint64 mb = raw.toLongLong( &ok );
-        return ( ok && mb >= 0 ) ? mb * 1024 * 1024 : 256LL * 1024 * 1024;
+        // #2314 SP-01-F03: mb * 1024 * 1024 in a signed 64-bit multiply
+        // overflows for inputs past 2^33 — undefined behavior keyed off an
+        // environment variable. Clamp the megabyte count to 2^20 (a 1 TiB
+        // digest budget, far past any legitimate use) before multiplying.
+        constexpr qint64 maxMb = 1LL << 20;
+        return ( ok && mb >= 0 ) ? std::min( mb, maxMb ) * 1024 * 1024 : 256LL * 1024 * 1024;
     }();
     return budget;
 }
