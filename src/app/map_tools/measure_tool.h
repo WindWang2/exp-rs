@@ -54,4 +54,5 @@ class MeasureTool : public QgsMapTool
     QgsRubberBand *mRubberBand = nullptr;
     QVector<QgsPointXY> mPoints;
     QgsDistanceArea mDistanceArea;
+    QgsCoordinateReferenceSystem mMeasuredCrs; ///< CRS the captured mPoints are valid in
 };

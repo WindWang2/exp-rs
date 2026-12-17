@@ -56,6 +56,14 @@ void MeasureTool::updateDistanceArea()
 
     if ( crs.isValid() )
     {
+        // Points already captured are MAP coordinates in the previous canvas
+        // CRS. Reinterpreting them under a different CRS yields measurements
+        // off by orders of magnitude (degrees read as meters and vice versa),
+        // and the rubber band would draw the same wrong shape — the user
+        // cannot tell. Abandon the in-progress measurement instead.
+        if ( mMeasuredCrs.isValid() && mMeasuredCrs != crs && !mPoints.isEmpty() )
+            reset();
+        mMeasuredCrs = crs;
         mDistanceArea.setSourceCrs( crs, project ? project->transformContext() : QgsCoordinateTransformContext() );
     }
     if ( project )
@@ -162,6 +170,11 @@ void MeasureTool::finishMeasurement()
     }
 
     updateDistanceArea();
+
+    // A CRS change since the last vertex abandons the measurement inside
+    // updateDistanceArea(); never emit a number computed on cleared points.
+    if ( mPoints.size() < 2 )
+        return;
 
     SICNU_LOG_INFO( SicnuLogTags::MapTools, QString( "Finishing measurement: %1 points, mode=%2" )
         .arg( mPoints.size() ).arg( mMode == Distance ? "Distance" : "Area" ) );
