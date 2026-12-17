@@ -736,6 +736,79 @@ TEST_CASE( "spectral_signature: SAM angle of identical spectra is zero",
       QLatin1String( "No valid pixels" ) ) );
 }
 
+TEST_CASE( "spectral_signature: zones band declared NoData is excluded (AG-02-P3-10)",
+           "[lab_grader_kernels][spectral]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    std::vector<float> b1( static_cast<size_t>( kSize ) * kSize, 0.5f );
+    std::vector<float> b2( static_cast<size_t>( kSize ) * kSize, 1.0f );
+    std::vector<float> b3( static_cast<size_t>( kSize ) * kSize, 1.0f );
+    const QString artifact = dir.filePath( "spectra-nd.tif" );
+    writeFloatRaster( artifact, { b1, b2, b3 } );
+
+    // Zones raster whose middle stripe sits on the DECLARED NoData sentinel
+    // (255). Pre-fix those pixels leaked into the angle accumulators as a
+    // phantom zone; post-fix they are excluded exactly like runZoneStats.
+    std::vector<uint8_t> zones = threeStripeZones();
+    for ( int y = 0; y < kSize; ++y )
+        for ( int x = 0; x < kSize; ++x )
+            if ( zones[static_cast<size_t>( y ) * kSize + x] == 2 )
+                zones[static_cast<size_t>( y ) * kSize + x] = 255;
+    const QString zonesPath = dir.filePath( "zones-nd.tif" );
+    {
+        GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
+        REQUIRE( driver );
+        GDALDataset *dataset = driver->Create( zonesPath.toUtf8().constData(), kSize, kSize, 1,
+                                               GDT_Byte, nullptr );
+        REQUIRE( dataset );
+        double gt[6] = { 102.5, 0.001, 0.0, 30.5, 0.0, -0.001 };
+        dataset->SetGeoTransform( gt );
+        OGRSpatialReference srs;
+        REQUIRE( srs.importFromEPSG( 4326 ) == OGRERR_NONE );
+        char *wkt = nullptr;
+        srs.exportToWkt( &wkt );
+        dataset->SetProjection( wkt );
+        CPLFree( wkt );
+        GDALRasterBand *band = dataset->GetRasterBand( 1 );
+        REQUIRE( band->SetNoDataValue( 255.0 ) == CE_None );
+        REQUIRE( band->RasterIO( GF_Write, 0, 0, kSize, kSize, zones.data(), kSize, kSize,
+                                 GDT_Byte, 0, 0 )
+                 == CE_None );
+        GDALClose( dataset );
+    }
+
+    Json::Value params;
+    Json::Value bands;
+    bands.append( 1 );
+    bands.append( 2 );
+    bands.append( 3 );
+    params["bands"] = bands;
+    Json::Value references;
+    Json::Value ref;
+    ref["name"] = "vegetation";
+    Json::Value spectrum;
+    spectrum.append( 0.5 );
+    spectrum.append( 1.0 );
+    spectrum.append( 1.0 );
+    ref["spectrum"] = spectrum;
+    references.append( ref );
+    params["references"] = references;
+    params["zones"]["path"] = zonesPath.toStdString();
+    params["sam_max_mean_degrees"] = 0.0;
+
+    const WalkResult result = walk(
+      artifact, { LabKernelSpec{ "sp.nd", "spectral_signature", params } }, dir.path() );
+    REQUIRE( result.ok );
+    const Json::Value &perZone = result.outcomes.at( "sp.nd" ).observed["sam_per_zone_reference"];
+    REQUIRE( perZone.isObject() );
+    // Real zones survive; the sentinel stripe must not materialize a phantom.
+    CHECK( perZone.isMember( "1:0" ) );
+    CHECK( perZone.isMember( "3:0" ) );
+    CHECK( !perZone.isMember( "255:0" ) );
+}
+
 TEST_CASE( "spectral_signature: raster walks reject malformed zone_reference params",
            "[lab_grader_kernels][spectral]" )
 {
