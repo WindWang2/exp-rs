@@ -1019,6 +1019,19 @@ TEST_CASE( "x-ag-09-p3-9: programmatic solution registration syncs aliases", "[s
     REQUIRE( source.find( "aliasIds" ) != std::string::npos );
 }
 
+TEST_CASE( "x-sp-06-f10: integer type errors say integer not non-negative", "[swarm][x-sp][06-f10]" )
+{
+    for ( const char *path : { "src/planner/scientific_plan.cpp", "src/planner/planning_context.cpp" } )
+    {
+        const QByteArray raw = sourceFile( path );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // A real-typed number fails isInt64; the error must name the actual
+        // violation instead of sending the reader after a sign problem.
+        INFO( path );
+        REQUIRE( source.find( "must be an integer" ) != std::string::npos );
+    }
+}
+
 TEST_CASE( "x-ui-02-p3: rms scatter status colors come from design tokens", "[swarm][x-ui][02-p3]" )
 {
     const QByteArray raw = sourceFile( "src/app/georeferencer/rs_rms_scatter_widget.cpp" );
