@@ -33,22 +33,6 @@ bool textIs( const ObservableSet &set, const std::string &id, std::string &out )
     return true;
 }
 
-bool differs( const ObservableSet &clean, const ObservableSet &faulted, const std::string &id,
-              double &delta )
-{
-    double cleanValue = 0.0;
-    double faultedValue = 0.0;
-    if ( !numberIs( clean, id, cleanValue ) || !numberIs( faulted, id, faultedValue ) )
-    {
-        return false;
-    }
-    delta = faultedValue - cleanValue;
-    // swarm-review LT1-6: relative tolerance — the band scales with the
-    // clean magnitude, so a 1e-3 wobble on a 1e6-scale observable is noise
-    // while the same wobble on a 1e-3-scale one is a real difference.
-    return std::fabs( delta ) > observableToleranceBand( cleanValue );
-}
-
 } // namespace
 
 std::string diagnoseTransition( const ObservableSet &clean, const ObservableSet &faulted )
