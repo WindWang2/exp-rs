@@ -2135,7 +2135,16 @@ void ExperimentStudioDock::refreshSensitivity()
     const auto report = StudyReport::fromJson( m_lastStudyReport );
     if ( !report )
     {
-        m_sensitivityLog->setPlainText( tr( "No report" ) );
+        // A report that fails strict parsing must not leave the PREVIOUS
+        // chart painted — the stale curve would keep masquerading as the
+        // current study's sensitivity. Clear first, then say why.
+        m_lastSensitivityVm = QJsonObject();
+        rebuildChart();
+        const QString diagnostic = report.diagnostics().isEmpty()
+            ? QStringLiteral( "unknown parse failure" )
+            : report.diagnostics().first().message;
+        m_sensitivityLog->setPlainText(
+            tr( "Report parse failed (%1) — the previous chart was cleared." ).arg( diagnostic ) );
         return;
     }
     const SensitivityViewModel vm = projectSensitivity( report.value() );
