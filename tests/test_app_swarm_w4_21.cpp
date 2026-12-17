@@ -753,3 +753,12 @@ TEST_CASE( "x-ag-06-f06: ir validation tolerates honest-degradation unknown feat
     requireSourceContains( "src/agent/harness/workflow_ir.cpp",
                            { "unknownTolerant", "feature_count", "\"unknown\"" } );
 }
+
+TEST_CASE( "x-ag-01-f08: pi adapter doc default categories match the bridge", "[swarm][x-ag][01-f08]" )
+{
+    // docs/agent/pi-adapter.md documented the EXP_RS_TOOL_CATEGORIES default
+    // without 'asset' while pi/exp-rs-spatial.ts has bridged it by default
+    // since GOAL 05 — agents reading the doc got a wrong surface expectation.
+    requireSourceContains( "docs/agent/pi-adapter.md",
+                           { "harness,mission,asset`)" } );
+}

@@ -34,7 +34,7 @@ pi/roles/                 subagent role cards (review/cross-check only)
 3. JSON-RPC handshake (`2024-11-05`), 30 s startup deadline.
 4. `tools/list` with schemas; tools are filtered by
    `EXP_RS_TOOL_CATEGORIES` (default:
-   `meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission`)
+   `meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission,asset`)
    and registered as Pi tools named `exprs_<sanitized>`. The `scientific:`
    family (durable agent sessions: `scientific:agent_session` /
    `scientific:context` / `scientific:capabilities`) is a deliberate
