@@ -265,7 +265,15 @@ std::vector<std::string> validateArtifactFacts( const Json::Value &facts )
     // accept both shapes the platform actually produces (review A-8).
     const bool crsFlexible = key == "crs";
     const bool gridFlexible = key == "size" || key == "pixel_size" || key == "extent";
+    // X-AG-06-F06: vector_inspect writes featureCount="unknown" when the
+    // driver cannot count cheaply — an honest-degradation contract the
+    // preflight consumer already reads as first-class (NonNumeric kind,
+    // neither zero nor a throw). An agent faithfully copying that document
+    // into declared facts must not invalidate the whole IR.
+    const bool unknownTolerant = key == "feature_count";
     const std::string actualType = typeOfJson( facts[key] );
+    if ( unknownTolerant && facts[key].isString() && facts[key].asString() == "unknown" )
+      continue;
     if ( gridFlexible && actualType != "object" && actualType != "array" )
     {
       problems.push_back( "artifact fact '" + key + "' must be an object or an array" );

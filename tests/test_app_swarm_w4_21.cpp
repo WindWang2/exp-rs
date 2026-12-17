@@ -731,3 +731,13 @@ TEST_CASE( "x-ui-06-f08: crs presets use the canonical settings identity", "[swa
     REQUIRE( source.find( "RSStudio" ) == std::string::npos );
     REQUIRE( source.find( "SICNU GEO RS" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ag-06-f06: ir validation tolerates honest-degradation unknown feature_count", "[swarm][x-ag][06-f06]" )
+{
+    // vector_inspect emits featureCount="unknown" when the driver cannot count
+    // cheaply; the preflight consumer reads that as first-class NonNumeric.
+    // Declared-facts validation used to hard-require number, invalidating the
+    // whole IR when an agent copied the honest document verbatim.
+    requireSourceContains( "src/agent/harness/workflow_ir.cpp",
+                           { "unknownTolerant", "feature_count", "\"unknown\"" } );
+}
