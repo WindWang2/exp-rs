@@ -262,7 +262,7 @@ Verification verify( const QString &prefix, const std::shared_ptr<std::atomic_bo
          || product.value( QStringLiteral( "protocol_version" ) ).toInt() != 1
          || product.value( QStringLiteral( "entry" ) ) != EntryRelative
          || sdk.value( QStringLiteral( "target" ) ) != QLatin1String( SICNU_PI_NATIVE_TARGET )
-         || sdk.value( QStringLiteral( "pi_version" ) ) != QLatin1String( "1.8.0" )
+         || sdk.value( QStringLiteral( "pi_version" ) ) != QLatin1String( "1.10.0" )
          || sdk.value( QStringLiteral( "node_version" ) ) != QLatin1String( "24.22.3" )
          || required.value( QStringLiteral( "target" ) ) != sdk.value( QStringLiteral( "target" ) )
          || required.value( QStringLiteral( "pi_version" ) ) != sdk.value( QStringLiteral( "pi_version" ) )
@@ -278,9 +278,13 @@ Verification verify( const QString &prefix, const std::shared_ptr<std::atomic_bo
     }
     const auto productFiles = product.value( QStringLiteral( "files" ) ).toArray();
     const auto sources = product.value( QStringLiteral( "sources" ) ).toArray();
-    const QSet<QString> names{ QStringLiteral( "main.mjs" ), QStringLiteral( "protocol.mjs" ), QStringLiteral( "controlled-session.mjs" ), QStringLiteral( "checkpoint.mjs" ) };
+    // The wrapper ships five modules since the pinned-version centralization
+    // (version.mjs is imported by controlled-session/checkpoint); the receipt
+    // inventory and this admission set must move together with
+    // prepare_pi_product.py's PRODUCT_FILES and main.mjs's loadInstallation.
+    const QSet<QString> names{ QStringLiteral( "main.mjs" ), QStringLiteral( "protocol.mjs" ), QStringLiteral( "controlled-session.mjs" ), QStringLiteral( "checkpoint.mjs" ), QStringLiteral( "version.mjs" ) };
     QSet<QString> recorded;
-    if ( sources.size() != 4 || productFiles.size() != 4 ) throw std::runtime_error( "runtime_product_invalid" );
+    if ( sources.size() != 5 || productFiles.size() != 5 ) throw std::runtime_error( "runtime_product_invalid" );
     for ( const auto &source : sources )
     {
       const auto entry = source.toObject();
@@ -554,7 +558,7 @@ struct PiProcess::Private
       // signal, only a fresh close window for the pending shutdown.
       if ( ( state != State::Starting && state != State::Closing ) || !runId.isEmpty()
            || event.value( QStringLiteral( "nodeVersion" ) ) != QLatin1String( "24.22.3" )
-           || event.value( QStringLiteral( "piVersion" ) ) != QLatin1String( "1.8.0" )
+           || event.value( QStringLiteral( "piVersion" ) ) != QLatin1String( "1.10.0" )
            || event.value( QStringLiteral( "sdkReceiptSha256" ) ) != sdkHash
            || event.value( QStringLiteral( "toolRevision" ) ) != config.toolRevision )
       { fail( QStringLiteral( "protocol_handshake_mismatch" ) ); return; }

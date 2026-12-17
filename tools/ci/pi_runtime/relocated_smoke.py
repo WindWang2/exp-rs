@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import subprocess
 import tempfile
 import threading
@@ -19,6 +20,11 @@ def smoke(prefix):
     node = prefix / "libexec/sicnu-geo-rs/node/node.exe"
     entry = prefix / "libexec/sicnu-geo-rs/pi-product/main.mjs"
     receipt_sha = hashlib.sha256((prefix / "share/sicnu-geo-rs/pi-runtime.json").read_bytes()).hexdigest()
+    version_text = (prefix / "libexec/sicnu-geo-rs/pi-product/version.mjs").read_text(encoding="utf-8")
+    version_match = re.search(r'export const PI_VERSION = "([^"]+)"', version_text)
+    if version_match is None:
+        raise RuntimeError("Relocated product version.mjs does not declare PI_VERSION")
+    pi_version = version_match.group(1)
     with tempfile.TemporaryDirectory(prefix="sicnu-pi-relocated-") as temporary:
         # The pinned Windows Node can represent this path, but its native
         # home-directory lookup fails once USERPROFILE reaches 260 UTF-8 bytes.
@@ -82,7 +88,7 @@ def smoke(prefix):
                           "contextWindow": 16384, "maxTokens": 4096},
                  systemPrompt="Offline packaging smoke", tools=[], toolRevision="ci-empty", sdkReceiptSha256=receipt_sha)
             ready = receive("ready", 1)
-            for field, expected in {"nodeVersion": "24.22.3", "piVersion": "1.7.0",
+            for field, expected in {"nodeVersion": "24.22.3", "piVersion": pi_version,
                                     "sdkReceiptSha256": receipt_sha, "toolRevision": "ci-empty"}.items():
                 if ready.get(field) != expected:
                     raise RuntimeError("Relocated ready identity differs: " + field)

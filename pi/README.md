@@ -4,7 +4,7 @@ This directory holds two integrations with the [Pi agent runtime](https://pi.dev
 (`@earendil-works/pi-coding-agent`). They are not interchangeable.
 
 1. **In-product copilot (vendored foundation).** The desktop Agent dock can
-   run a packaged Node process plus the locked Pi 1.8.0 SDK. The wrapper
+   run a packaged Node process plus the locked Pi 1.10.0 SDK. The wrapper
    lives in `product-runtime/`. Tools are admitted and executed only by the
    Qt `AgentToolHost` over the private `sicnu.pi/1` protocol. This path does
    **not** spawn `exp-rs --mcp`, does not embed the Pi terminal UI, and does
@@ -23,7 +23,8 @@ in-product runtime disables those built-ins (no Shell, arbitrary file I/O,
 arbitrary extensions, or Codemode). The external extension below still owns
 its own stdio transport so a standalone Pi CLI can drive exp-rs without
 relying on Pi's built-in MCP client — that ownership is what the drift guard
-(`test/no_drift.test.mjs`) and the r41 e2e pin. Loading with an isolated
+(`test/no_drift.test.mjs`) and the r41/r42 e2e pin (r41 is the frozen 1.8.0
+record; r42 pins the current 1.10.0 CLI). Loading with an isolated
 configuration directory (`PI_CODING_AGENT_DIR`, or the `--agent-dir`
 flag) keeps the CLI's settings, auth and sessions out of the user-level
 `~/.pi`; `docs/agent/pi-external-bridge.md` records the full contract. The
@@ -53,7 +54,7 @@ exp-rs --mcp (stdio JSON-RPC)   // separate process, not the GUI host
 # 1. Build exp-rs (desktop binary carries the MCP server)
 cmake --preset dev-default && cmake --build build-dev
 
-# 2. Load the extension in a standalone Pi CLI (1.8.0), isolated:
+# 2. Load the extension in a standalone Pi CLI (1.10.0), isolated:
 #    the agent dir keeps settings/auth/sessions out of the user ~/.pi
 pi --agent-dir "$PWD/.pi-exp-rs" -e pi/exp-rs-spatial.ts
 
@@ -85,6 +86,26 @@ the stateless MCP revision `2026-07-28` with servers that reject
 `initialize`, or with any server when `"protocol": "2026-07-28"` is set for
 it. The exp-rs `--mcp` server keeps the standard `initialize` handshake, so
 it works unchanged; `src/agent/mcp_server.cpp` needs no revision switch.
+
+### Pending namespace (pi 1.10.0)
+
+Since 1.10.0 the extension declares the bridge's startup window as a
+pending namespace: `pi.registerPendingNamespace({ name: "exprs", … }, ready)`
+runs before the `--mcp` server spawns, `ready` resolves once the tools are
+registered and rejects with the reason when they will not come (missing
+binary, failed startup). Older CLIs (≤1.9) silently skip the declaration.
+`exprs_status` reports the state as `pending namespace [exprs]:
+pending|resolved|rejected` (text and `details.pendingNamespace`), and
+`pi/test/r42_c_e2e_pi_1_10.test.mjs` covers both outcomes on the real CLI.
+
+Known naming-contract limitation: upstream matches *pending calls* by the
+strict `<namespace>__<tool>` prefix (pi-codemode `pendingNamespaceOf`).
+This bridge registers `exprs_<tool>` names (single underscore,
+`mcp_bridge.ts` `piToolName`), so a codemode script cannot prefix-wait on
+these tools yet; the declaration still makes the window visible/queryable
+and carries the rejection path. Renaming the surface to `exprs__` touches
+`mcp_bridge.ts` (owned by the outputs-management track) and is a recorded
+follow-up, not a silent gap.
 
 | Variable | Default | Meaning |
 |---|---|---|

@@ -1,5 +1,53 @@
 # Changelog
 
+## [Unreleased] - Pi SDK 1.10.0 + fixture sync (zcode/pi-sdk-1-10-and-fixture-sync)
+
+- **The vendored in-product Pi SDK is pinned to 1.10.0** (`vendor/pi/`):
+  1.9.0/1.9.1 carry no breaking changes and 1.10.0's single breaking change
+  (codemode `reachesTools`) is outside the product wrapper surface, which
+  keeps codemode excluded (asserted in the breaking-changes suite). The
+  AuthContext patch anchors survive 1.10.0 byte-exactly once each — the
+  `.d.ts` is byte-identical to 1.8.0 (hashes unchanged), the `.js` gained
+  upstream edits so its before/after digests and the reviewable dist patch
+  were regenerated; red/green re-proven on 1.10.0 (unpatched closure
+  authorizes ambient decoy credentials, patched closure refuses and uses
+  the injected resolver). Third-party closure is package-identical to
+  1.8.0; the six `pi-*` packages move to 1.10.0 plus transitive
+  `pi-telemetry` (MIT, licensed in the receipt).
+- **Checkpoint admission table moves one notch**: pinned 1.10.0 restores
+  fully, legacy 1.8.0 downgrades to history-only, 1.7.0 and older are
+  refused as unsupported (store + runtime constants and expectation tables
+  move together, per the in-file contract).
+- **#2403 follow-up fixes on master**: staging/receipt/verify chains that
+  predate this track missed the centralized `version.mjs` —
+  `prepare_pi_product.py` now stages it, `main.mjs` `loadInstallation` and
+  `pi_process.cpp` verification admit the five-file wrapper set (previously
+  the staged product crashed on startup and five-file receipts were
+  rejected), and the four test fixtures that build staged prefixes now
+  ship the file.
+- **Acceptance fixtures no longer hardcode SDK versions**: the driver reads
+  the pinned versions from `pi/product-runtime/version.mjs` and
+  `vendor/node/runtime.lock.json` (hard failure on unreadable pins) and
+  rejects evidence stamped with a different `pi_version`; the C++ fixture
+  gets `SICNU_PI_SDK_VERSION`/`SICNU_PI_NODE_VERSION` injected at configure
+  time from the same two sources, derives the lock file name from the
+  exactly-one `pi-*-runtime.lock.json` match, and the staged harness reads
+  ready-frame versions from the receipt it already loads. The stale
+  `pi-1.7.0-runtime.lock.json` reference is gone.
+- **External bridge adopts the 1.10.0 pending namespace** (ADR 0122):
+  `exp-rs-spatial.ts` declares namespace `exprs` before the `--mcp` server
+  spawns — `ready` resolves when the tools register and rejects with the
+  reason when the binary is missing or startup fails (optional call keeps
+  <=1.9 CLIs on the plain path; the rejection is caught on the extension
+  side so it can never surface as an unhandled rejection). `exprs_status`
+  reports `pending|resolved|rejected`. Known naming-contract limitation is
+  documented: codemode's strict `<namespace>__<tool>` prefix wait does not
+  match the bridge's `exprs_<tool>` names (rename lives in `mcp_bridge.ts`,
+  owned by the outputs-management track). r42 unit tests drive the real
+  1.10.0 loader and the r42 e2e covers resolved and rejected outcomes on
+  the real CLI with an isolated agent dir; r41 stays as the frozen 1.8.0
+  record.
+
 ## [Unreleased] - Platform capabilities phase 2 (zcode/feature-platform-capabilities-phase2-202612)
 
 Second pass over the five phase-1 surfaces:批量体检、报告导出、CLI 面、

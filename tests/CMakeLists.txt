@@ -21838,6 +21838,28 @@ target_compile_definitions(test_python_agent_gui_delivery PRIVATE
 target_compile_definitions(test_python_agent_gui_delivery PRIVATE
   SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   SICNU_PI_RECIPE_DIGEST="${SICNU_PI_RECIPE_DIGEST}")
+# pi-sdk-1-10-and-fixture-sync: the acceptance fixture reads the pinned Pi
+# versions from their single sources at configure time (pi/product-runtime/
+# version.mjs exports; vendor/node/runtime.lock.json) instead of drifted
+# literals. An unparsable pin fails the configure, and CMAKE_CONFIGURE_DEPENDS
+# re-runs it when either source moves.
+file(READ "${CMAKE_SOURCE_DIR}/pi/product-runtime/version.mjs" _sicnu_pi_fixture_version_mjs)
+string(REGEX MATCH "PI_VERSION = \"([0-9]+\\.[0-9]+\\.[0-9]+)\"" _sicnu_pi_fixture_version_match "${_sicnu_pi_fixture_version_mjs}")
+if(NOT _sicnu_pi_fixture_version_match)
+  message(FATAL_ERROR "Cannot read the pinned Pi version from pi/product-runtime/version.mjs")
+endif()
+file(READ "${CMAKE_SOURCE_DIR}/vendor/node/runtime.lock.json" _sicnu_pi_fixture_node_lock)
+string(JSON _sicnu_pi_fixture_node_version GET "${_sicnu_pi_fixture_node_lock}" node_version)
+if(NOT _sicnu_pi_fixture_node_version)
+  message(FATAL_ERROR "Cannot read the pinned Node version from vendor/node/runtime.lock.json")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_SOURCE_DIR}/pi/product-runtime/version.mjs"
+  "${CMAKE_SOURCE_DIR}/vendor/node/runtime.lock.json")
+target_compile_definitions(test_python_agent_gui_delivery PRIVATE
+  # REGEX MATCH stores the whole match; the pinned literal is group 1.
+  SICNU_PI_SDK_VERSION="${CMAKE_MATCH_1}"
+  SICNU_PI_NODE_VERSION="${_sicnu_pi_fixture_node_version}")
 find_program(_p4_acceptance_host_node NAMES node)
 if(_p4_acceptance_host_node)
   file(TO_CMAKE_PATH "${_p4_acceptance_host_node}" _p4_acceptance_host_node_path)

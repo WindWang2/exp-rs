@@ -23,11 +23,11 @@ SPEC.loader.exec_module(runtime)
 
 class PiRuntimePackagingTests(unittest.TestCase):
     def test_release_recipes_pin_one_coherent_sdk_and_node(self):
-        pi = runtime.read_json(ROOT / "vendor/pi/pi-1.8.0-runtime.lock.json")
+        pi = runtime.read_json(ROOT / "vendor/pi/pi-1.10.0-runtime.lock.json")
         node = runtime.read_json(ROOT / "vendor/node/runtime.lock.json")
         package = runtime.read_json(ROOT / "vendor/pi/package.json")
-        self.assertEqual(pi["pi_version"], "1.8.0")
-        self.assertEqual(pi["source"]["commit"], "867444aa64f64a5dd69efe74a620530fa5fd37ea")
+        self.assertEqual(pi["pi_version"], "1.10.0")
+        self.assertEqual(pi["source"]["commit"], "23b38e60d3506a7fefc2b31db65e680f4d7a8350")
         self.assertEqual(set(package["dependencies"].values()), {pi["pi_version"]})
         self.assertEqual(node["node_version"], "24.22.3")
         windows = node["distributions"]["x86_64-pc-windows-msvc"]

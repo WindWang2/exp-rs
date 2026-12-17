@@ -936,3 +936,7 @@ r6_dev.cmd
 !.planning/outputs-management-phase2-202612/
 .planning/outputs-management-phase2-202612/*
 !.planning/outputs-management-phase2-202612/*.md
+# Pi SDK 1.10.0 + fixture sync track planning notes (markdown only).
+!.planning/pi-sdk-1-10-and-fixture-sync/
+.planning/pi-sdk-1-10-and-fixture-sync/*
+!.planning/pi-sdk-1-10-and-fixture-sync/*.md

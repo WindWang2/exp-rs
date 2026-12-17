@@ -1,15 +1,16 @@
-# exp-rs external Pi bridge (standalone CLI, Pi 1.8.0)
+# exp-rs external Pi bridge (standalone CLI, Pi 1.10.0)
 
 The external bridge is the **ADR 0122** surface: a standalone Pi CLI drives
 exp-rs through the first-party extension `pi/exp-rs-spatial.ts`, whose only
 transport lives in `pi/mcp_bridge.ts`. This document records the contract
-verified for the **Pi 1.8.0** CLI (the 1.7.0 record stays in the r40 tests
-and the git history of this file). The in-product copilot is a different
+verified for the **Pi 1.10.0** CLI (the 1.7.0/1.8.0 records stay in the
+frozen r40/r41 tests and the git history of this file; the pending-namespace
+surface is covered by the r42 tests). The in-product copilot is a different
 integration — see `pi/README.md` and
 `docs/development/pi-product-agent/`; it never spawns `--mcp` and never uses
 this bridge.
 
-## Loading (Pi 1.8.0)
+## Loading (Pi 1.10.0)
 
 ```sh
 # Isolated configuration: settings, auth and sessions stay inside the owned
@@ -24,12 +25,12 @@ pi --agent-dir "$PWD/.pi-exp-rs" -e pi/exp-rs-spatial.ts
   configuration lands inside the supplied directory, no `~/.pi` tree appears
   elsewhere, and the user-level agent directory is untouched.
 - No global install is required: the CLI used by the tests is the exact
-  `@earendil-works/pi-coding-agent@1.8.0` devDependency of `pi/`
+  `@earendil-works/pi-coding-agent@1.10.0` devDependency of `pi/`
   (`npm install --ignore-scripts`), resolved by absolute path.
 
 ## Environment
 
-| Variable | Meaning on 1.8.0 |
+| Variable | Meaning |
 |---|---|
 | `EXP_RS_MCP_BIN` | Binary launched with `--mcp` (auto-detects `build/sicnu_geo_rs`, `build-dev/…`). The tests use the production `surface_mcp_host`. |
 | `EXP_RS_TOOL_CATEGORIES` | Bridged tool families; `exprs_status` always registers and reports what else bridged. |

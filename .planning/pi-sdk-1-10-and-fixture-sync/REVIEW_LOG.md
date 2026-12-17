@@ -1,0 +1,13 @@
+# REVIEW_LOG — pi-sdk-1-10-and-fixture-sync
+
+三份独立审查（GOAL 分配的三只读子代理；已用名额见各行）。裁决口径：P0/P1 必须为 0；P2/P3 fixed or justified。
+
+| # | 审查者 | 范围 | 结论 | 发现（级别 → 处置） |
+| --- | --- | --- | --- | --- |
+| 1 | 子代理 #1（Phase 0 基线审计） | 三段 CHANGELOG 独立解包核对、夹具硬编码清单、开放 PR 重叠 | 完成（报告并入 BASELINE §2/§3/§7） | 无缺陷发现；产出事实修正：1.10.0 Breaking Changes 非空（1 条 codemode reachesTools）→ D-006 |
+| 2 | 子代理 #2（Phase 6 对抗审查） | 供应链闭合、ready 拒绝路径、隐藏硬编码、e2e 网络/全局安装依赖 | **PASS（四维度全过，无 P0/P1/P2；4 项 P3 观察性发现，全部 justified，见下）** | 供应链：三元组（tag `23b38e60…` / archive sha256 `1545d321…` / npm integrity）在 lock、patch manifest、npm lock 三处**逐字一致**（程序化全串比对），7 个 recipe 哈希实跑非空且与 manifest 内嵌值吻合，pi-* 8 包恰 1.10.0，122 包全过 `validate_npm_lock`。ready 拒绝路径：声明(:435)先于 spawn(:443/:1382)，resolve 在全部注册后(:1387)，catch(:1390-1398) 覆盖 settle 前全部语句，settle 后无二次 settle；声明→try 之间线性（顶层 return/throw/exit 扫描 0 命中）；单测对真实 1.10.0 devDependency **实跑 4/4 pass 0 skip**。隐藏硬编码：gate 1/3 复跑 0 命中；1.7.0 残留仅 unsupported 期望表 1 处（合法）；1.8.0 残留全落 legacy 槽/注释（合法）；1.9.0 残留仅测试数据（合法）。e2e：仅绑 127.0.0.1、无全局安装、HOME/agent-dir 双隔离 + `~/.pi` sha256 快照断言、诚实 skip 门（版本漂移→skip，r40/r41 同款）——均实核源码行号。P3 处置（全部 justified，零代码改动）：① devDependency 树为 upstream 未打补丁版——设计内（补丁仅在产品 staging `apply_patches` before/after 双哈希应用 + `controlled-session.mjs:163` 产品侧硬守卫，闭环成立，记录备查）；② `registerPendingNamespace?.()` 在 try 外——仅宿主自身实现 bug 可达，宿主 bug 应响亮失败而非吞错或投机防御（AGENTS.md 3.2），且 ready 自侧 catch 已消 unhandledRejection 面；③ pi/test 套件未接入 CI workflow——本 GOAL 明令禁止 CI 且 `.github/**` 在写范围之外，留后续 CI track；④ rejected e2e 与 resolved 共享 skip 门（需已建 host）——loader 级 reject 语义已由 `r42_c_pending_namespace` 在无 host 环境覆盖，e2e 两结果保持对称 skip 矩阵，拆门属测试面 churn 无正确性收益 |
+| 3 | 子代理 #3（Phase 6 Standards/Spec 审查） | AGENTS.md 四准则 + 方案 §9 三行 + Completion gate 逐条 | **PASS（无 P0-P2，6 项 P3，均为证据形式/文档级；已全部修复，见下行）** | 四准则：3.1/3.2/3.3 PASS（四文件 surgical diff 零无关 churn、五条 DECISIONS 有真实取舍）、3.4 PARTIAL→P3-1/P3-2（EVIDENCE 两行缺命令+退出码）；§9 三行 PASS（SDK 兼容/默认行为收口/依赖许可均独立复核为真，121 包闭包本人重算）；gate 10 条：8 PASS / 2 PARTIAL（gate 7 缺 no_drift 独立命令行=P3-1、gate 9 在途=P3-3）；三处门适配 D-014/D-020/D-024 独立核验全部成立；P3-4 D-010 单一来源表述勘误、P3-5 EVIDENCE 重复标题、P3-6 StepFun not-executed 显式声明。处置：P3-1/2/4/5/6 当轮修复（EVIDENCE 补命令行与 not-executed 声明、去重标题、D-010 勘误），P3-3 随 #2 落账闭合 |
+
+主代理内联审查（随做随记）：D-018（pending namespace 自侧 rejection 防护——r29 套件抓到的 unhandledRejection）、D-017（master 既有红：r29 期望表 + knowledge guard）、拒绝表初稿曾误含 legacy 1.8.0（写入后立即自查发现并修正，见 Phase 1 提交内容）。
+
+**Gate 9 裁决（2026-12-17，三份审查齐）**：P0/P1 = 0（两子代理交叉核验 + 复核 grep = 0）；P2 = 0；P3 共 10 项——#2 四项全部 justified（零代码改动，理由见行内）、#3 六项中五项当轮修复（EVIDENCE 补 no_drift 独立命令行与闭包盘点命令+退出码、去重标题、补 StepFun not-executed 声明、D-010 勘误）、一项（P3-3 本行在途）随本落账闭合。Completion gate 10 条：8 PASS + gate 7（no_drift 已补独立命令）/gate 9（本行）转 PASS。

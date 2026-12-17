@@ -65,11 +65,11 @@ const zeroUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tot
 // Preserve structural identities rather than renaming IDs or recomputing hashes
 // when a credential happens to overlap one. Such a save safely fails instead.
 const CHECKPOINT_IDENTITIES = new Set(["schema", "piVersion", "checkpointId", "conversationId", "projectId", "completedRunId", "toolRevision", "id", "parentId", "leafId", "targetId", "firstKeptEntryId", "toolCallId"]);
-// 1.8.0 embeds the session cwd in the system prompt sections unconditionally
-// (system-prompt.js promptSections.cwd). The persisted-history contract keeps
-// the owned path out of checkpoints: header.cwd is replaced by the capture
-// path below, and the same fixed token now replaces it inside the system
-// message sections.
+// The pinned SDK (since 1.8) embeds the session cwd in the system prompt
+// sections unconditionally (system-prompt.js promptSections.cwd). The
+// persisted-history contract keeps the owned path out of checkpoints:
+// header.cwd is replaced by the capture path below, and the same fixed token
+// now replaces it inside the system message sections.
 const OWNED_CWD_TOKEN = "sicnu-product-owned";
 function scrubOwnedCwd(checkpoint, ownedCwd) {
   if (!ownedCwd) return checkpoint;
