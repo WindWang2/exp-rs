@@ -192,7 +192,10 @@ TEST_CASE("r27/t03 approval: HMAC core matches an independent implementation",
     doc["issued_at_ms"] = Json::Int64(1000);
     doc["expires_at_ms"] = Json::Int64(6000);
     doc["nonce"] = "0011223344556677";
-    doc["digest"] = "0844e5f3b72315f1";
+    // Full 64-char HMAC-SHA256 of canonicalBinding v2|aaaabbbbccccdddd|7|1000|6000|0011223344556677
+    // under the test secret (the previous vector was truncated to its first 16
+    // chars — correct prefix, but the shape validation requires the full MAC).
+    doc["digest"] = "0844e5f3b72315f1193ab88395586ef3189a56a3cd0573932ce3ba4b1bffef71";
     REQUIRE(std::string(verifyRepairApprovalToken(doc, "aaaabbbbccccdddd", 7, 2000,
                                                   secret)) == approval_check::kOk);
 }
