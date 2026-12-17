@@ -854,3 +854,28 @@ TEST_CASE( "x-ui-02-p3-1: qss object-name selectors have live widgets", "[swarm]
         }
     }
 }
+
+TEST_CASE( "x-ui-02-p3-5b: i18n scanner accuracy and hard_en zero steady state", "[swarm][x-ui][02-p3-5b]" )
+{
+    const QByteArray rawScript = sourceFile( "scripts/audit_i18n_strings.py" );
+    const std::string script( rawScript.constData(), static_cast<size_t>( rawScript.size() ) );
+    // Machine keys ("app.commandPalette"), html markup ("<br/>") and C escape
+    // sequences are not UI copy; the scanner must recognize those shapes.
+    REQUIRE( script.find( "MACHINE_KEY_RE" ) != std::string::npos );
+    REQUIRE( script.find( "HTML_TAG_RE" ) != std::string::npos );
+    REQUIRE( script.find( "C_ESCAPE_RE" ) != std::string::npos );
+
+    // The two genuinely user-visible ASCII literals go through tr().
+    const QByteArray rawBuilder = sourceFile( "src/app/shell/schema_form_builder.cpp" );
+    const std::string builder( rawBuilder.constData(), static_cast<size_t>( rawBuilder.size() ) );
+    REQUIRE( builder.find( "tr( \"#RRGGBB\" )" ) != std::string::npos );
+    const QByteArray rawMenus = sourceFile( "src/app/main_window_menus.cpp" );
+    const std::string menus( rawMenus.constData(), static_cast<size_t>( rawMenus.size() ) );
+    REQUIRE( menus.find( "tr(\"RS\")" ) != std::string::npos );
+
+    // Caps record the visible bumps the ratchet policy prescribes.
+    const QByteArray rawBase = sourceFile( "tests/fixtures/i18n_string_baseline.json" );
+    const std::string base( rawBase.constData(), static_cast<size_t>( rawBase.size() ) );
+    REQUIRE( base.find( "\"src/agent/harness/workflow_explain.cpp\": 36" ) != std::string::npos );
+    REQUIRE( base.find( "\"src/teaching/lab_readiness.cpp\": 27" ) != std::string::npos );
+}

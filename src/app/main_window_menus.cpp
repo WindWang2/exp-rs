@@ -97,7 +97,7 @@ void QgisDesktopWindow::setupMenu()
         if (!ic.isNull())
             logo->setPixmap(ic.pixmap(22, 22));
         else
-            logo->setText(QStringLiteral("RS"));
+            logo->setText(tr("RS"));
     }
     QLabel *name = new QLabel("RS Studio");
     name->setObjectName("rsBrandName");
