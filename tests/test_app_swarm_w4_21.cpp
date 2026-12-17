@@ -914,6 +914,22 @@ TEST_CASE( "x-ui-02-p3-5c: i18n gate enrolled in ci", "[swarm][x-ui][02-p3-5c]" 
     REQUIRE( block.find( "LABELS SLOW" ) == std::string::npos );
 }
 
+TEST_CASE( "x-ui-04-f02-04: ui architecture doc matches implementation order and counts", "[swarm][x-ui][04-f02]" )
+{
+    const QByteArray raw = sourceFile( "docs/ui-architecture.md" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // Shutdown order in the doc must match the implementation: dirty benches
+    // first (a refusal aborts before any irreversible cancel), in-flight second.
+    REQUIRE( source.find( "Dirty benches first" ) != std::string::npos );
+    REQUIRE( source.find( "In-flight work first" ) == std::string::npos );
+    // The dialog count drifted to 22; the doc defers to the test as count of record.
+    REQUIRE( source.find( "22 today" ) != std::string::npos );
+    REQUIRE( source.find( "the 21 processing dialogs" ) == std::string::npos );
+    // The escape-hatch statement is honest: mechanism exists, zero callers, scan bans it.
+    REQUIRE( source.find( "zero" ) != std::string::npos );
+    REQUIRE( source.find( "runGdalTask` escape hatch still exists" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ui-01-f02: pipeline editor icons resolve through the qrc directly", "[swarm][x-ui][01-f02]" )
 {
     const QByteArray raw = sourceFile( "src/app/workflow/pipeline_editor_dock.cpp" );

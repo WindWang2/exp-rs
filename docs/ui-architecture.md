@@ -94,10 +94,13 @@ the operator schema, or (b) justify why no schema-driven form fits.
 Authoritative path: `UI → TaskCenter → JobEngine → RSOperator → kernel`.
 
 - Dialogs submit operators through `RasterProcessingDialogBase::runOperatorTask`.
-  Inline raster kernels in dialogs are banned — the 21 processing dialogs
+  Inline raster kernels in dialogs are banned — the processing dialogs
   listed in `tests/test_ui_task_center_contract.cpp` are source-scanned (no
   `runGdalTask(`, no pixel I/O; read-only `GDALOpen` metadata probes are
-  allowed). New dialog files must be added to that list.
+  allowed) — 22 today; the test is the count of record, add new dialog files
+  to that list. The legacy `runGdalTask` escape hatch still exists on the
+  base class but has zero production callers, and the same scan bans
+  re-introducing one.
 - Kernel promotion pattern: file-level orchestration lives in
   `src/processing/algorithms/` (e.g. `band_tools.cpp`), wrapped by thin JSON
   operators in `src/operators/`. GUI keeps only parameter collection.
@@ -388,13 +391,15 @@ runningTaskCount)` projects dirty benches, in-flight benches and TaskCenter
 non-terminal tasks into a `ShutdownPlan`. The shell applies it in
 `QgisDesktopWindow::confirmWorkbenchShutdown(actionTitle)`:
 
-1. In-flight work first — one dialog; "取消任务并继续" fires
+1. Dirty benches first — `requestCloseDirtyBenches()` delegates to each
+   bench's own `requestClose()` (external session windows run their
+   save/discard confirmation); a refusal aborts the operation. Dirty comes
+   first because a refusal must not leave already-cancelled compute behind
+   (the cancel below is irreversible, the close confirmations are not).
+2. In-flight work — one dialog; "取消任务并继续" fires
    `cancelInFlightBenches()` (each bench's own `requestCancel()`) plus
    `TaskCenter::cancelTask` for every non-terminal task, and proceeds. Bounded:
    nothing waits for terminal states.
-2. Dirty benches — `requestCloseDirtyBenches()` delegates to each bench's own
-   `requestClose()` (external session windows run their save/discard
-   confirmation); a refusal aborts the operation.
 
 Wired into `closeEvent` (退出), `newProject` and `openProject`. Nothing is
 silently dropped; there is exactly one confirmation pass, never a loop.
