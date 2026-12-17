@@ -87,6 +87,9 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     void viewPlanInCanvasRequested( const QJsonObject &planJson );
     /// The shell displays an already committed asset through its active view.
     void showResultOnMapRequested( const QString &assetId );
+    /// Emitted once per transition out of the streaming state — the
+    /// signal-driven wake for project-change waits (#2311 X-UI-03-F03).
+    void streamingFinished();
 
   private slots:
     void onSendClicked();

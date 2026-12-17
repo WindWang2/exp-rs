@@ -371,3 +371,21 @@ TEST_CASE( "fault diagnosis match is the reduced conjunction (ui-19-f10)",
     const QByteArray source = sourceFile( "src/experiment_studio/fault_teaching_projection.cpp" );
     REQUIRE( !source.contains( "const bool studentOk" ) );
 }
+
+TEST_CASE( "project-change streaming wait is signal-driven (x-ui-03-f03)",
+           "[w4-21][copilot]" )
+{
+    // The poll+processEvents form woke every millisecond for up to 30s —
+    // input starvation and reentrant event processing. The signal-driven
+    // loop wakes exactly once: streamingFinished or the deadline.
+    requireSourceContains(
+      "src/agent/agent_copilot_dock_widget.cpp",
+      { "connect( this, &AgentCopilotDockWidget::streamingFinished, &loop, &QEventLoop::quit );",
+        "loop.exec( QEventLoop::ExcludeUserInputEvents );",
+        "emit streamingFinished();" } );
+    const QByteArray source = sourceFile( "src/agent/agent_copilot_dock_widget.cpp" );
+    REQUIRE( !source.contains( "deadline.elapsed() < std::clamp" ) );
+    requireSourceContains(
+      "src/agent/agent_copilot_dock_widget.h",
+      { "void streamingFinished();" } );
+}

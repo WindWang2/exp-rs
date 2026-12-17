@@ -533,13 +533,19 @@ bool AgentCopilotDockWidget::stopForProjectChange( int timeoutMs )
   if ( !m_isStreaming ) return true;
   if ( m_restoringConversation ) { onClearClicked(); return true; }
   cancelCurrentRunTasks();
-  QElapsedTimer deadline;
-  deadline.start();
-  while ( m_isStreaming && deadline.elapsed() < std::clamp( timeoutMs, 0, 30000 ) )
-  {
-    QCoreApplication::processEvents( QEventLoop::ExcludeUserInputEvents, 20 );
-    QThread::msleep( 1 );
-  }
+  // #2311 X-UI-03-F03: signal-driven wait, not a poll loop. The old form
+  // pumped processEvents every millisecond — input starvation and reentrant
+  // event processing for up to 30s; this loop wakes exactly once: when
+  // finishRunUi flips the streaming state, or when the deadline expires.
+  // User input events stay excluded so the wait cannot reenter user actions.
+  QEventLoop loop;
+  QTimer deadline;
+  deadline.setSingleShot( true );
+  connect( this, &AgentCopilotDockWidget::streamingFinished, &loop, &QEventLoop::quit );
+  connect( &deadline, &QTimer::timeout, &loop, &QEventLoop::quit );
+  deadline.start( std::clamp( timeoutMs, 0, 30000 ) );
+  if ( m_isStreaming )
+    loop.exec( QEventLoop::ExcludeUserInputEvents );
   return !m_isStreaming;
 }
 
@@ -1706,7 +1712,10 @@ void AgentCopilotDockWidget::checkpointSaveFailed( bool publishedButUnverified )
 void AgentCopilotDockWidget::finishRunUi()
 {
   if ( isPiBackend() && m_piSessionActive && ( m_cancelRequested || !m_lastError.isEmpty() ) ) m_piResetRequired = true;
+  const bool wasStreaming = m_isStreaming;
   m_isStreaming = false;
+  if ( wasStreaming )
+    emit streamingFinished();
   if ( m_clearAfterRun )
   {
     m_clearAfterRun = false;
