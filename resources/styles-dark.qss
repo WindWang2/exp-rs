@@ -1184,10 +1184,6 @@ QLabel#rsEmptyHint {
     border: none;
     border-bottom: 1px solid #343B46;
 }
-#rsRibbonQat {
-    background: #1A1D23;
-    border-bottom: 1px solid #343B46;
-}
 #rsRibbonQatBrand {
     color: #A8B0BC;
     font-size: 11px;
