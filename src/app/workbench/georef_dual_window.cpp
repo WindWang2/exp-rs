@@ -130,6 +130,22 @@ void GeorefDualWindow::buildUi()
             this, &GeorefDualWindow::onTransformModelChanged);
     controlsLayout->addWidget(mModelCombo);
 
+    // #2311 X-UI-06-F03: the viewport sync machinery (cursor crosshair,
+    // extent sync, throttle, reentrancy guard) was fully implemented but
+    // unreachable in production — nothing ever moved mSyncMode off None.
+    auto* syncCombo = new QComboBox(controls);
+    syncCombo->addItems({tr("Sync: Off"), tr("Sync: Crosshair"),
+                         tr("Sync: Extent"), tr("Sync: Full")});
+    connect(syncCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        switch (index) {
+        case 1: setSyncMode(ViewportSyncMode::CursorCrosshairSync); break;
+        case 2: setSyncMode(ViewportSyncMode::ExtentSync); break;
+        case 3: setSyncMode(ViewportSyncMode::FullLock); break;
+        default: setSyncMode(ViewportSyncMode::None); break;
+        }
+    });
+    controlsLayout->addWidget(syncCombo);
+
     auto* loadSourceBtn = new QPushButton(tr("Load Source..."), controls);
     connect(loadSourceBtn, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(
