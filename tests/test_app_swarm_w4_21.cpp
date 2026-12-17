@@ -772,3 +772,17 @@ TEST_CASE( "x-ag-01-f06: stretch method schema enum covers the accepted alias vo
     requireSourceContains( "src/agent/interaction_tool_registry.cpp",
                            { "\"minmax\"", "\"std_dev_2\"", "\"percentile_2_98\"", "\"no_enhancement\"" } );
 }
+
+TEST_CASE( "x-ui-02-p3-3: qss carries no unsupported letter-spacing or text-transform", "[swarm][x-ui][02-p3-3]" )
+{
+    // Qt style sheets implement neither letter-spacing nor text-transform —
+    // the declarations were silently ignored noise carrying an uppercase
+    // intent that never rendered.
+    for ( const char *qss : { "resources/styles.qss", "resources/styles-dark.qss" } )
+    {
+        const QByteArray raw = sourceFile( qss );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        REQUIRE( source.find( "letter-spacing" ) == std::string::npos );
+        REQUIRE( source.find( "text-transform" ) == std::string::npos );
+    }
+}
