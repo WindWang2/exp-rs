@@ -121,8 +121,12 @@ TEST_CASE( "Capability ranking returns bounded candidates with reasons", "[agent
   CHECK( result.output["candidates"].isArray() );
   REQUIRE_FALSE( result.output["candidates"].empty() );
   CHECK( result.output["candidates"].size() <= 5 );
-  CHECK( result.output["total"].asInt() == result.output["candidates"].size() );
-  CHECK( result.output["candidates"][0].isMember( "score" ) );
+  // Pagination contract: total is the UNFILTERED match count, candidates the
+  // page — the oracle predates pagination and demanded equality.
+  CHECK( result.output["total"].asInt() >= static_cast<int>( result.output["candidates"].size() ) );
+  // The contract field is "compatibility" (makeCapabilityCandidate); "score"
+  // was the pre-rename name.
+  CHECK( result.output["candidates"][0].isMember( "compatibility" ) );
   CHECK( result.output["candidates"][0].isMember( "reasons" ) );
   CHECK( result.output["context"].isObject() );
 
@@ -164,7 +168,7 @@ TEST_CASE( "Model selection surfaces ranked candidates", "[agent3][models]" )
   REQUIRE( result.success );
   CHECK( result.output["candidates"].isArray() );
   REQUIRE_FALSE( result.output["candidates"].empty() );
-  CHECK( result.output["candidates"][0].isMember( "score" ) );
+  CHECK( result.output["candidates"][0].isMember( "compatibility" ) );
   for ( const auto &candidate : result.output["candidates"] )
   {
     CHECK( candidate["kind"].asString() == "model" );
