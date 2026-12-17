@@ -9,6 +9,7 @@
 
 #include <QMetaObject>
 #include <QPainter>
+#include <QPalette>
 #include <QPointer>
 #include <QScrollBar>
 #include <QFont>
@@ -224,16 +225,25 @@ void CrossSectionWidget::clear()
     update();
 }
 
+
+// Low-alpha text color stays a few steps off the base in either theme.
+static QColor gridLineColor( const QPalette &pal )
+{
+    QColor c = pal.color( QPalette::Text );
+    c.setAlpha( 40 );
+    return c;
+}
+
 void CrossSectionWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
 
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.fillRect(rect(), QColor(250, 250, 252));
+    painter.fillRect(rect(), palette().color(QPalette::Window));
 
     if (!m_hasData) {
-        painter.setPen(QColor(160, 160, 160));
+        painter.setPen(palette().color(QPalette::PlaceholderText));
         painter.setFont(QFont("sans-serif", 11));
         painter.drawText(rect(), Qt::AlignCenter,
                          !m_profileError.isEmpty()
@@ -251,12 +261,12 @@ void CrossSectionWidget::paintEvent(QPaintEvent *event)
 void CrossSectionWidget::drawChart(QPainter &painter, const QRect &chartRect)
 {
     // Background
-    painter.fillRect(chartRect, QColor(255, 255, 255));
-    painter.setPen(QPen(QColor(200, 200, 200), 1));
+    painter.fillRect(chartRect, palette().color(QPalette::Base));
+    painter.setPen(QPen(palette().color(QPalette::Mid), 1));
     painter.drawRect(chartRect.adjusted(0, 0, -1, -1));
 
     // Grid lines
-    painter.setPen(QPen(QColor(230, 230, 230), 1, Qt::DashLine));
+    painter.setPen(QPen(gridLineColor(palette()), 1, Qt::DashLine));
     for (int i = 1; i <= 4; ++i) {
         int y = chartRect.top() + chartRect.height() * i / 5;
         painter.drawLine(chartRect.left(), y, chartRect.right(), y);
@@ -295,7 +305,7 @@ void CrossSectionWidget::drawChart(QPainter &painter, const QRect &chartRect)
         painter.drawEllipse(point, 2, 2);
 
     // Title
-    painter.setPen(QColor(50, 50, 50));
+    painter.setPen(palette().color(QPalette::Text));
     painter.setFont(QFont("sans-serif", 10, QFont::Bold));
     painter.drawText(QRect(60, 0, width() - 80, 18), Qt::AlignLeft | Qt::AlignVCenter,
                      tr("Cross-Section — %1").arg(m_layerName));
@@ -303,7 +313,7 @@ void CrossSectionWidget::drawChart(QPainter &painter, const QRect &chartRect)
 
 void CrossSectionWidget::drawAxes(QPainter &painter, const QRect &chartRect)
 {
-    painter.setPen(QColor(80, 80, 80));
+    painter.setPen(palette().color(QPalette::Text));
     painter.setFont(QFont("sans-serif", 8));
 
     // X axis labels (distance)

@@ -9,6 +9,7 @@
 #include <qgsproject.h>
 
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QBrush>
 #include <QFont>
@@ -179,6 +180,16 @@ SpectralProfileWidget::ProfileSample sampleProfileGdal( const QString &sourcePat
 
     GDALClose( dataset );
     return sample;
+}
+
+
+// Grid lines must read in both light and dark themes: a low-alpha version of
+// the palette text color stays a few steps away from the base either way.
+static QColor gridLineColor( const QPalette &pal )
+{
+    QColor c = pal.color( QPalette::Text );
+    c.setAlpha( 40 );
+    return c;
 }
 
 } // namespace
@@ -655,7 +666,7 @@ void SpectralProfileWidget::paintEvent( QPaintEvent *event )
 
     QPainter painter( this );
     painter.setRenderHint( QPainter::Antialiasing, true );
-    painter.fillRect( rect(), QColor( 250, 250, 252 ) );
+    painter.fillRect( rect(), palette().color( QPalette::Window ) );
 
     const int margin = 50;
     const int bottomMargin = 50;
@@ -664,7 +675,7 @@ void SpectralProfileWidget::paintEvent( QPaintEvent *event )
 
     if ( !m_hasData )
     {
-        painter.setPen( QColor( 160, 160, 160 ) );
+        painter.setPen( palette().color( QPalette::PlaceholderText ) );
         painter.setFont( QFont( "sans-serif", 11 ) );
         painter.drawText( rect(), Qt::AlignCenter,
                           m_rasterLayer
@@ -674,14 +685,14 @@ void SpectralProfileWidget::paintEvent( QPaintEvent *event )
     }
 
     // Title
-    painter.setPen( QColor( 50, 50, 50 ) );
+    painter.setPen( palette().color( QPalette::Text ) );
     painter.setFont( QFont( "sans-serif", 10, QFont::Bold ) );
     QString title = tr( "Spectral Profile — %1" ).arg( m_layerName );
     painter.drawText( QRect( margin, 0, width() - margin - 20, 18 ),
                       Qt::AlignLeft | Qt::AlignVCenter, title );
 
     // Subtitle with coordinates
-    painter.setPen( QColor( 120, 120, 120 ) );
+    painter.setPen( palette().color( QPalette::PlaceholderText ) );
     painter.setFont( QFont( "sans-serif", 8 ) );
     QString subtitle = tr( "Point: (%1, %2)" )
                            .arg( m_point.x(), 0, 'f', 4 )
@@ -695,12 +706,12 @@ void SpectralProfileWidget::paintEvent( QPaintEvent *event )
 void SpectralProfileWidget::drawChart( QPainter &painter, const QRect &chartRect )
 {
     // Background
-    painter.fillRect( chartRect, QColor( 255, 255, 255 ) );
-    painter.setPen( QPen( QColor( 200, 200, 200 ), 1 ) );
+    painter.fillRect( chartRect, palette().color( QPalette::Base ) );
+    painter.setPen( QPen( palette().color( QPalette::Mid ), 1 ) );
     painter.drawRect( chartRect.adjusted( 0, 0, -1, -1 ) );
 
     // Horizontal grid lines
-    painter.setPen( QPen( QColor( 230, 230, 230 ), 1, Qt::DashLine ) );
+    painter.setPen( QPen( gridLineColor( palette() ), 1, Qt::DashLine ) );
     const int gridLines = 4;
     for ( int i = 1; i <= gridLines; ++i )
     {
@@ -790,7 +801,7 @@ void SpectralProfileWidget::drawLine( QPainter &painter, const QRect &chartRect 
             const int px = chartRect.left() + static_cast<int>( xFracs[i] * chartRect.width() );
             const int py = chartRect.bottom() - static_cast<int>(
                 ( ( values[i] - vMin ) / valueRange ) * chartRect.height() );
-            painter.setPen( QColor( 60, 60, 60 ) );
+            painter.setPen( palette().color( QPalette::Text ) );
             const QString valText = formatValue( values[i] );
             QFontMetrics fm( painter.font() );
             int tw = fm.horizontalAdvance( valText );
@@ -804,7 +815,7 @@ void SpectralProfileWidget::drawLine( QPainter &painter, const QRect &chartRect 
 
 void SpectralProfileWidget::drawAxes( QPainter &painter, const QRect &chartRect )
 {
-    painter.setPen( QColor( 80, 80, 80 ) );
+    painter.setPen( palette().color( QPalette::Text ) );
     painter.setFont( QFont( "sans-serif", 8 ) );
     const QFontMetrics fm( painter.font() );
 
