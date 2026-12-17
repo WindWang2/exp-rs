@@ -185,6 +185,7 @@ class ExperimentStudioDock : public QgsDockWidget
     std::shared_ptr<std::atomic<bool>> m_liveCancel;
     std::shared_ptr<std::atomic<bool>> m_aliveFlag = std::make_shared<std::atomic<bool>>( true );
     std::unique_ptr<std::thread> m_liveRunThread;
+    std::unique_ptr<std::thread> m_faultRunThread;
 
     QPushButton *m_runLiveBtn = nullptr;
     QPushButton *m_openStoreBtn = nullptr;
@@ -231,6 +232,10 @@ class ExperimentStudioDock : public QgsDockWidget
 
     // E Fault
     QPlainTextEdit *m_faultLog = nullptr;
+    // #2310 UI-19-F07: the faultlab sandbox pipeline (copy up to 64 MiB,
+    // inject, re-digest, verifier rules) runs on a worker thread; this flag
+    // refuses re-entry while a scenario is in flight.
+    bool m_faultRunInFlight = false;
     QLineEdit *m_faultPrediction = nullptr;
 
     // F Divergence
