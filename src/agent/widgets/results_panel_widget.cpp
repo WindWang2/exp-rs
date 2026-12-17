@@ -254,15 +254,23 @@ void ResultsPanelWidget::onSelectionChanged()
         m_preview->clear();
     // The discard gate needs the lineage fact only for the single selected
     // artifact — one bounded query, never per-row scans.
-    if ( sicnu::outputs::OutputRecord *record =
-             const_cast<sicnu::outputs::OutputRecord *>( selectedRecord() ) )
+    // Write through the vector index, never a const_cast pointer into
+    // m_lastRecords storage (#2312 AG-03-P3-9): QVector is copy-on-write and
+    // mutating through a borrowed pointer bypasses detach.
+    if ( const sicnu::outputs::OutputRecord *record = selectedRecord() )
     {
         const auto &services = AgentServices::instance();
         if ( services.workspaceService() && services.workspaceService()->isStoreOpen() )
         {
             QVector<sicnu::outputs::OutputRecord> one{ *record };
             sicnu::agent::spatial_tools::applyLineageReferences( one, services.workspaceService() );
-            *record = one.first();
+            const std::string assetId = record->assetId;
+            for ( qsizetype i = 0; i < m_lastRecords.size(); ++i )
+                if ( m_lastRecords[i].assetId == assetId )
+                {
+                    m_lastRecords[i] = one.first();
+                    break;
+                }
         }
     }
     updateActionStates();
