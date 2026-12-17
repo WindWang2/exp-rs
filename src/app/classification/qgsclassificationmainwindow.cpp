@@ -2822,6 +2822,10 @@ void QgsClassificationMainWindow::applyClassification()
   }
   if ( !m_classifierBar )
     return;
+  // UI-11-F04 (#2310): the bar's contract requires callers to refuse the
+  // run on partially-invalid input instead of falling back to defaults.
+  if ( !m_classifierBar->ensureBandsValid() )
+    return;
 
   QVector<int> bands = m_classifierBar->selectedBands();
   if ( bands.isEmpty() )
@@ -3097,6 +3101,10 @@ void QgsClassificationMainWindow::applyPreview()
     return;
   }
   if ( !m_classifierBar )
+    return;
+  // UI-11-F04 (#2310): the bar's contract requires callers to refuse the
+  // run on partially-invalid input instead of falling back to defaults.
+  if ( !m_classifierBar->ensureBandsValid() )
     return;
 
   QVector<int> bands = m_classifierBar->selectedBands();
@@ -3501,6 +3509,10 @@ void QgsClassificationMainWindow::runCrossValidation()
   }
   if ( !m_classifierBar )
     return;
+  // UI-11-F04 (#2310): the bar's contract requires callers to refuse the
+  // run on partially-invalid input instead of falling back to defaults.
+  if ( !m_classifierBar->ensureBandsValid() )
+    return;
 
   QVector<int> bands = m_classifierBar->selectedBands();
   if ( bands.isEmpty() )
@@ -3654,6 +3666,10 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
 
   // Pick bands: use ClassifierBar selection if available; otherwise the
   // first min(6, m_sourceBandCount) bands.
+  // UI-11-F04 (#2310): refuse partially-invalid band input rather than
+  // silently substituting default bands.
+  if ( m_classifierBar && !m_classifierBar->ensureBandsValid() )
+    return;
   QVector<int> bands = m_classifierBar ? m_classifierBar->selectedBands()
                                       : QVector<int>{};
   if ( bands.isEmpty() )
@@ -3930,6 +3946,10 @@ void QgsClassificationMainWindow::recomputeJmMatrix()
     return;
 
   // Same band set as the spectral curve dock for consistency.
+  // UI-11-F04 (#2310): refuse partially-invalid band input rather than
+  // silently substituting default bands.
+  if ( m_classifierBar && !m_classifierBar->ensureBandsValid() )
+    return;
   QVector<int> bands = m_classifierBar ? m_classifierBar->selectedBands()
                                       : QVector<int>{};
   if ( bands.isEmpty() )
