@@ -33,7 +33,9 @@ void RsJmMatrixWidget::setData( const QVector<ClassEntry> &classes,
 void RsJmMatrixWidget::paintEvent( QPaintEvent * )
 {
   QPainter p( this );
-  p.fillRect( rect(), Qt::white );
+  // X-UI-02-F04 (#2311): palette-driven colors so the matrix follows the
+  // active theme instead of hardcoded white/black.
+  p.fillRect( rect(), palette().base().color() );
   const int n = mClasses.size();
   if ( n == 0 )
     return;
@@ -43,7 +45,11 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
   if ( cell < 12 )
     cell = 12;
   const QPoint origin( labelW, labelW );
-  p.setFont( QFont( QStringLiteral( "IBM Plex Mono" ), 9 ) );
+  // Font derives from the widget font so uiScale/theme apply; the family
+  // fallback keeps the mono metrics where available.
+  QFont cellFont = font();
+  cellFont.setFamily( QStringLiteral( "IBM Plex Mono" ) );
+  p.setFont( cellFont );
 
   // Color thresholds match the design.html ArtboardClassify swatches.
   auto colorFor = []( double jm ) -> QColor {
@@ -59,7 +65,7 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
   // Row labels (right-aligned) and rotated column labels.
   for ( int i = 0; i < n; ++i )
   {
-    p.setPen( Qt::black );
+    p.setPen( palette().text().color() );
     p.drawText( QRect( 2, origin.y() + i * cell, labelW - 4, cell ),
                 Qt::AlignVCenter | Qt::AlignRight, mClasses[i].name );
     p.save();
@@ -78,7 +84,7 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
       if ( r == c )
       {
         p.fillRect( cellRect, QColor( QStringLiteral( "#f1f3f6" ) ) );
-        p.setPen( Qt::black );
+        p.setPen( palette().text().color() );
         p.drawText( cellRect, Qt::AlignCenter, QStringLiteral( "—" ) );
       }
       else
@@ -94,7 +100,7 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
         else
         {
           p.fillRect( cellRect, colorFor( jm ) );
-          p.setPen( Qt::black );
+          p.setPen( palette().text().color() );
           p.drawText( cellRect, Qt::AlignCenter, QString::number( jm, 'f', 2 ) );
         }
       }

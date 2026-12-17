@@ -536,9 +536,7 @@ TEST_CASE( "ui-11-f02 in-flight classification guards image switch [classificati
     INFO( "UI-11-F02: openSourceRaster must refuse while a classification run is in flight" );
     const auto pos = source.find( "bool QgsClassificationMainWindow::openSourceRaster( const QString &path )" );
     REQUIRE( pos != std::string::npos );
-    const auto end = source.find( "
-}
-", pos );
+    const auto end = source.find( "\n}\n", pos );
     REQUIRE( end != std::string::npos );
     const std::string body = source.substr( pos, end - pos );
     REQUIRE( body.find( "m_classifyBusy" ) != std::string::npos );
@@ -573,4 +571,14 @@ TEST_CASE( "ui-16-f03 obia rehydration off the gui thread [obia][ui]" )
     REQUIRE( body.find( "parseFeaturesCsv" ) == std::string::npos );
     INFO( "the worker path must exist and run via QtConcurrent" );
     REQUIRE( source.find( "QtConcurrent::run" ) != std::string::npos );
+}
+
+TEST_CASE( "x-ui-02-f04 jm matrix follows theme [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/rs_jm_matrix_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "X-UI-02-F04: the matrix must not hardcode white/black or a fixed point size" );
+    REQUIRE( source.find( "Qt::white" ) == std::string::npos );
+    REQUIRE( source.find( "Qt::black" ) == std::string::npos );
+    REQUIRE( source.find( "palette().base().color()" ) != std::string::npos );
 }
