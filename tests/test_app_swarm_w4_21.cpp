@@ -12,6 +12,8 @@
 #include <QString>
 
 #include <initializer_list>
+#include <set>
+#include <QRegularExpression>
 
 namespace
 {
@@ -641,4 +643,38 @@ TEST_CASE( "x-ui-02-p3-6: self-drawn charts derive painting from the palette", "
     const std::string live = source.substr( 0, guiSplit );
     REQUIRE( live.find( "255, 255, 255" ) == std::string::npos );
     REQUIRE( live.find( "QPalette::Base" ) != std::string::npos );
+}
+
+TEST_CASE( "x-ui-01-f03: every command icon name resolves in icons.qrc", "[swarm][x-ui][01-f03]" )
+{
+    // Cross-check: every snake_case string literal in the icon position of a
+    // RS_CMD registration must resolve to an alias or file in icons.qrc —
+    // a missing name silently renders a null icon in the command palette.
+    const QByteArray defsRaw = sourceFile( "src/app/workbench/command_defs.cpp" );
+    const QByteArray qrcRaw = sourceFile( "docs/design/ui/svg-icons/icons.qrc" );
+    const std::string defs( defsRaw.constData(), static_cast<size_t>( defsRaw.size() ) );
+    const std::string qrc( qrcRaw.constData(), static_cast<size_t>( qrcRaw.size() ) );
+
+    std::set<std::string> available;
+    const QRegularExpression aliasRe( "alias=\"([^\"]+)\"" );
+    auto it = aliasRe.globalMatch( QString::fromStdString( qrc ) );
+    while ( it.hasNext() )
+        available.insert( it.next().captured( 1 ).toStdString() );
+
+    // Icon strings sit directly before the category argument in RS_CMD calls:
+    // "icon_name", QObject::tr( "Category" ) — collect them.
+    const QRegularExpression iconRe( "\"([a-z0-9_]+)\",\\s*QObject::tr\\(" );
+    auto im = iconRe.globalMatch( QString::fromStdString( defs ) );
+    int checked = 0;
+    QStringList missing;
+    while ( im.hasNext() )
+    {
+        const QString name = im.next().captured( 1 );
+        ++checked;
+        if ( available.count( name.toStdString() ) == 0 )
+            missing << name;
+    }
+    REQUIRE( checked > 40 ); // guard against regex rot vacuity
+    INFO( missing.join( ", " ).toStdString() );
+    REQUIRE( missing.isEmpty() );
 }
