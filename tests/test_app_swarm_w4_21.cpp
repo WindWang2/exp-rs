@@ -743,3 +743,12 @@ TEST_CASE( "x-ui-06-f05: interactive session interface carries no dead signals",
     REQUIRE( source.find( "computeStarted" ) == std::string::npos );
     REQUIRE( source.find( "dirtyChanged" ) == std::string::npos );
 }
+
+TEST_CASE( "x-ag-01-f08: pi adapter doc default categories match the bridge", "[swarm][x-ag][01-f08]" )
+{
+    // docs/agent/pi-adapter.md documented the EXP_RS_TOOL_CATEGORIES default
+    // without 'asset' while pi/exp-rs-spatial.ts has bridged it by default
+    // since GOAL 05 — agents reading the doc got a wrong surface expectation.
+    requireSourceContains( "docs/agent/pi-adapter.md",
+                           { "harness,mission,asset`)" } );
+}
