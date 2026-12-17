@@ -111,7 +111,7 @@ void CrsPresets::addRecentCrs( int epsg )
   if ( epsg <= 0 )
     return;
 
-  QSettings settings( QStringLiteral( "SICNU" ), QStringLiteral( "RSStudio" ) );
+  QSettings settings( QStringLiteral( "SICNU" ), QStringLiteral( "SICNU GEO RS" ) );
   QStringList recent = settings.value( QStringLiteral( "recent_crs" ) ).toStringList();
 
   const QString epsgStr = QString::number( epsg );
@@ -129,7 +129,7 @@ void CrsPresets::addRecentCrs( int epsg )
 
 QList<CrsPreset> CrsPresets::recentPresets()
 {
-  QSettings settings( QStringLiteral( "SICNU" ), QStringLiteral( "RSStudio" ) );
+  QSettings settings( QStringLiteral( "SICNU" ), QStringLiteral( "SICNU GEO RS" ) );
   QStringList recent = settings.value( QStringLiteral( "recent_crs" ) ).toStringList();
 
   QList<CrsPreset> result;
