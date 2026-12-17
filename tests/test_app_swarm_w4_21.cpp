@@ -256,3 +256,14 @@ TEST_CASE( "scatter filter survives replacement payloads [R1-app-P3-104]", "[w4-
     requireSourceContains( "src/app/visualanalytics/va_workbench_panel.cpp",
                            { "m_hasFilter", "filterScatterByXRange( data, m_filterMin, m_filterMax )" } );
 }
+
+TEST_CASE( "studio sensitivity parse failure clears the stale chart [UI-19-F13]", "[w4-21][studio]" )
+{
+    // #2310 UI-19-F13: refreshSensitivity returned early on a strict-parse
+    // failure with the PREVIOUS chart still painted — a stale curve kept
+    // masquerading as the current study. The failure path must reset the
+    // view model and rebuild the (empty) chart before reporting why.
+    requireSourceContains( "src/app/experiment_studio/experiment_studio_dock.cpp",
+                           { "m_lastSensitivityVm = QJsonObject();\n        rebuildChart();\n        const QString diagnostic",
+                             "Report parse failed" } );
+}
