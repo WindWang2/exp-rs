@@ -1991,6 +1991,14 @@ void ExperimentStudioDock::applyLiveStudyResult( const QJsonObject &reportJson, 
     m_lastStudyReport = reportJson;
     m_session.lastStudyReport = reportJson;
     m_session.pendingSubmissionJson = QJsonObject{};
+    // F-S-app-experiment-studio-01-02 (#2164): the divergence/fault VMs were
+    // computed against the PREVIOUS report's run context. Export packs them
+    // unconditionally, so keeping them would bind report B to report A's
+    // evidence. A new report retires them; the user re-runs the analyzer.
+    m_lastDivergenceVm = QJsonObject{};
+    m_lastFaultVm = QJsonObject{};
+    m_session.referenceRunId.clear();
+    m_session.studentRunId.clear();
     if ( delivered.has_value() )
     {
         // The report belongs to the SUBMITTED design, not to whatever the
