@@ -2075,8 +2075,17 @@ void SchemaFormBuilder::collectFields( const QVector<Field> &fields,
       case FieldKind::String:
       case FieldKind::Color:
       case FieldKind::Crs:
-        out[key] = readFieldValue( field ).toStdString();
+      {
+        const QString stringValue = readFieldValue( field );
+        // #2311 X-UI-04-F05: an empty optional string-family field stays
+        // ABSENT — emitting "" overrides the operator's own default on the
+        // consumer side (only missing keys fall back), which diverged GUI
+        // submissions from agent/CLI ones that simply omit the key.
+        if ( !isGroupRequired && stringValue.isEmpty() )
+          break;
+        out[key] = stringValue.toStdString();
         break;
+      }
       case FieldKind::Json:
         if ( field.plainEdit )
         {
