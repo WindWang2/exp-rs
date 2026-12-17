@@ -27,6 +27,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 // Ensure QgsApplication is initialized before tests
@@ -107,6 +108,18 @@ TEST_CASE("SpectralProfileWidget extracts per-band values and labels", "[widget]
     REQUIRE_THAT(widget.values()[1], Catch::Matchers::WithinAbs(107.0, 1e-3));
 
     delete layer;
+}
+
+TEST_CASE("SpectralProfileWidget rejects an all-NaN precomputed spectrum", "[widget][spectral]") {
+    QgisFixture fixture;
+    SpectralProfileWidget widget;
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    widget.setSpectrum( { nan, nan } );
+    CHECK_FALSE( widget.hasData() );
+
+    widget.setSpectrum( { nan, 0.25 } );
+    CHECK( widget.hasData() );
 }
 
 TEST_CASE("SpectralProfileWidget out-of-bounds point yields no data", "[widget][spectral]") {
@@ -475,6 +488,32 @@ TEST_CASE("D13 profile widget crosshair emits featureSelected", "[gui][spectral_
     REQUIRE(depth <= 1.0);
 }
 
+TEST_CASE("D13 profile widget scales unordered wavelength metadata by true min/max", "[gui][spectral_widget][d13]") {
+    QgisFixture fixture;
+    exp_gui::SpectralProfileWidget widget;
+    widget.resize(800, 600);
+
+    // Band metadata is not guaranteed to arrive sorted by wavelength. The
+    // chart domain must still be the physical minimum/maximum, never the
+    // first/last array elements.
+    widget.setSpectrum(QVector<double>{0.0, 0.5, 1.0}, QVector<double>{1500.0, 500.0, 1000.0});
+
+    QSignalSpy spy(&widget, &exp_gui::SpectralProfileWidget::featureSelected);
+    REQUIRE(spy.isValid());
+
+    QMouseEvent leftEdge(QEvent::MouseMove, QPointF(56.0, 300.0), QPointF(56.0, 300.0),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &leftEdge);
+    REQUIRE(spy.count() >= 1);
+    CHECK(spy.last().at(0).toDouble() == Catch::Approx(500.0).margin(1e-6));
+
+    QMouseEvent rightEdge(QEvent::MouseMove, QPointF(782.0, 300.0), QPointF(782.0, 300.0),
+                          Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &rightEdge);
+    REQUIRE(spy.count() >= 2);
+    CHECK(spy.last().at(0).toDouble() == Catch::Approx(1500.0).margin(1e-6));
+}
+
 TEST_CASE("D13 profile widget async sampling lands band values and wavelength metadata",
           "[gui][spectral_widget][d13]") {
     QgisFixture fixture;
@@ -566,6 +605,18 @@ TEST_CASE("D13 band composite palette binds, maps and clamps safely", "[gui][spe
     REQUIRE(palette.redBand() == 5);
     REQUIRE(palette.greenBand() == 0);
     REQUIRE(palette.blueBand() == 0);
+
+    // Re-binding resets the mapping through the same signal consumers use for
+    // user edits; otherwise downstream render state keeps the old bands.
+    const int mappingsBeforeRebind = mapSpy.count();
+    palette.bindRasterLayer(layer.get());
+    REQUIRE(palette.redBand() == 0);
+    REQUIRE(palette.greenBand() == 0);
+    REQUIRE(palette.blueBand() == 0);
+    REQUIRE(mapSpy.count() == mappingsBeforeRebind + 1);
+    REQUIRE(mapSpy.last().at(0).toInt() == 0);
+    REQUIRE(mapSpy.last().at(1).toInt() == 0);
+    REQUIRE(mapSpy.last().at(2).toInt() == 0);
 
     palette.setStretchMethod(2, 2.5);
     REQUIRE(stretchSpy.count() == 1);

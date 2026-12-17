@@ -454,3 +454,23 @@ TEST_CASE( "#1694 R1: regradeTraceability ignores run metadata (incl. checkpoint
     REQUIRE( digest1 == digest2 );
     REQUIRE( !digest1.isEmpty() );
 }
+
+TEST_CASE( "regradeTraceability is stable for a report reloaded from disk",
+           "[teaching_admin][batch][r22][regrade]" )
+{
+    ClassFixture fx;
+    const BatchAssessmentConfig cfg = makeConfig( fx, QStringLiteral( "grader-test-1" ) );
+    const auto report = runBatchAssessment( cfg, rulesReadingGrader( fx.rulesPath ) );
+    REQUIRE( report.graded == 2 );
+
+    const QString path = QDir( fx.dir.path() ).filePath( QStringLiteral( "batch-report.json" ) );
+    writeBytes( path, QJsonDocument( report.toJson() ).toJson( QJsonDocument::Compact ) );
+
+    BatchAssessmentReport loaded;
+    QString error;
+    QString warning;
+    REQUIRE( loadBatchReportFromFile( path, loaded, error, &warning ) );
+
+    CHECK( regradeTraceability( loaded ).value( QStringLiteral( "report_digest" ) ).toString()
+           == regradeTraceability( report ).value( QStringLiteral( "report_digest" ) ).toString() );
+}

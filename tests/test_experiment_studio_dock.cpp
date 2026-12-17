@@ -139,6 +139,19 @@ QSpinBox *studioStepsSpin( ExperimentStudioDock &dock )
     return nullptr;
 }
 
+QSpinBox *studioMaxRunsSpin( ExperimentStudioDock &dock )
+{
+    for ( QSpinBox *spin : dock.findChildren<QSpinBox *>() )
+    {
+        // The designer's max-runs control is the only 1..1000 spin box;
+        // steps starts at 2 and replicates caps at 32.
+        if ( spin->minimum() == 1 && spin->maximum() == 1000 )
+            return spin;
+    }
+    REQUIRE( false );
+    return nullptr;
+}
+
 void setTextInput( ExperimentStudioDock &dock, const QString &placeholder,
                    const QString &text )
 {
@@ -375,8 +388,11 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     // Enough unsubmitted points that cancellation must bite even after the
     // first execution appears in the store. A five-point tiny fixture can
     // finish the in-flight window before the cancel request lands, which was
-    // why the old 0..5 row-count assertion proved nothing.
+    // why the old 0..5 row-count assertion proved nothing. The design must
+    // stay inside the run budget: validation refuses oversampled designs
+    // fail-closed (study.budget_exceeded) rather than silently capping them.
     studioStepsSpin( *dock )->setValue( 40 );
+    studioMaxRunsSpin( *dock )->setValue( 40 );
 
     runLiveButton( *dock )->click();
     // Busy is observable at the UI boundary: the run button is disabled the
@@ -406,11 +422,11 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     // records EXACTLY that truth, never a fabricated completion.
     REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
     CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "live study" ) ) );
-    // The pre-cancel wait already observed a row, and the unchanged max-runs
-    // budget caps the forty-step design at twenty executions.
+    // The pre-cancel wait already observed a row, and the forty-run budget
+    // caps the forty-step design at forty executions.
     const qlonglong rowsA = countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" );
     CHECK( rowsA >= 1 );
-    CHECK( rowsA <= 20 );
+    CHECK( rowsA <= 40 );
     // At least one started execution must have been drained through the
     // truthful cancelled transition. If cancelLiveStudy() only updates the
     // label (or drops the shared flag), every started row can complete and
@@ -436,6 +452,48 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "live study" ) ) );
     CHECK( countRows( storeB, "SELECT COUNT(*) FROM experiment_runs" ) == 5 );
     CHECK( countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" ) == rowsA );
+    drainStudyThreads();
+}
+
+TEST_CASE( "studio dock refuses recorded-run browsing while a live run is in flight",
+           "[experiment_studio][dock][storeswitch]" )
+{
+    ensureQgisApplication();
+    resetStudioSessionDir();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString storeA = createEmptyStore( dir, QStringLiteral( "store-a.sqlite" ) );
+    REQUIRE( !storeA.isEmpty() );
+    const QString inputRaster = dir.filePath( QStringLiteral( "input.tif" ) );
+    writeInputRaster( inputRaster, 1024 );
+
+    auto dock = std::make_unique<ExperimentStudioDock>();
+    REQUIRE( dock->openLiveStoreAtPath( storeA ) );
+    setTextInput( *dock, QStringLiteral( "input" ), inputRaster );
+    studioStepsSpin( *dock )->setValue( 40 );
+    studioMaxRunsSpin( *dock )->setValue( 40 );
+
+    runLiveButton( *dock )->click();
+    REQUIRE( waitFor( [ & ] { return !runLiveButton( *dock )->isEnabled(); }, 5000 ) );
+
+    // While the worker holds store transactions, the recorded-run browser must
+    // refuse instead of blocking the GUI thread on the store mutex — the same
+    // discipline the bundle-import paths already enforce.
+    auto *browseRunsBtn = dock->findChild<QPushButton *>( QStringLiteral( "rsStudioOpenRecordedRunBtn" ) );
+    REQUIRE( browseRunsBtn != nullptr );
+    browseRunsBtn->click();
+    QCoreApplication::processEvents();
+    bool refusalSeen = false;
+    for ( QPlainTextEdit *log : dock->findChildren<QPlainTextEdit *>() )
+    {
+        if ( log->toPlainText().contains( QStringLiteral( "in progress" ), Qt::CaseInsensitive )
+             || log->toPlainText().contains( QStringLiteral( "in flight" ), Qt::CaseInsensitive ) )
+            refusalSeen = true;
+    }
+    CHECK( refusalSeen );
+
+    dock->cancelLiveStudy();
+    REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
     drainStudyThreads();
 }
 
@@ -621,4 +679,32 @@ TEST_CASE( "studio dock matrix table displays bounded rows for large study repor
     // Table rows must be bounded to 500, avoiding heap blowup
     CHECK( table->rowCount() == 500 );
     CHECK( matrixStatus( dock )->text().contains( QStringLiteral( "preview limited to first 500 of 800 rows" ) ) );
+}
+
+TEST_CASE( "studio dock matrix keeps requested page synchronized with clamped page",
+           "[experiment_studio][dock][matrix_table][paging]" )
+{
+    ensureQgisApplication();
+    resetStudioSessionDir();
+    ExperimentStudioDock dock;
+
+    auto *spin = dock.findChild<QSpinBox *>();
+    auto *next = dock.findChild<QPushButton *>( QStringLiteral( "rsStudioMatrixNextPage" ) );
+    auto *pageLabel = dock.findChild<QLabel *>( QStringLiteral( "rsStudioMatrixPageLabel" ) );
+    REQUIRE( spin != nullptr );
+    REQUIRE( next != nullptr );
+    REQUIRE( pageLabel != nullptr );
+
+    spin->setValue( 800 );
+    dock.applySyntheticRunMatrix();
+    next->click();
+    REQUIRE( pageLabel->text().contains( QStringLiteral( "page 2 / 2" ) ) );
+
+    spin->setValue( 400 );
+    dock.applySyntheticRunMatrix();
+    REQUIRE( pageLabel->text().contains( QStringLiteral( "page 1 / 1" ) ) );
+
+    spin->setValue( 800 );
+    dock.applySyntheticRunMatrix();
+    CHECK( pageLabel->text().contains( QStringLiteral( "page 1 / 2" ) ) );
 }

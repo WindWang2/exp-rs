@@ -126,6 +126,27 @@ TEST_CASE( "ClassTable: rebuild preserves selection and empty table returns 0 cl
   REQUIRE( emptyW.currentClassId() == 0 );
 }
 
+TEST_CASE( "ClassTable: blank names are not persisted into class definitions", "[classify][table]" )
+{
+  ensureApp();
+  RsRoiCollection col;
+  col.setClassDef( RsClassDef( 1, "Forest", QColor( "#2da44e" ) ) );
+
+  RsClassTableWidget w;
+  w.setRoiCollection( &col );
+  auto *table = w.findChild<QTableWidget *>();
+  REQUIRE( table != nullptr );
+  auto *nameItem = table->item( 0, 1 );
+  REQUIRE( nameItem != nullptr );
+
+  QSignalSpy editedSpy( &w, &RsClassTableWidget::classDefEdited );
+  nameItem->setText( QStringLiteral( "   " ) );
+
+  CHECK( col.classDef( 1 ).name() == QStringLiteral( "Forest" ) );
+  CHECK( table->item( 0, 1 )->text() == QStringLiteral( "Forest" ) );
+  CHECK( editedSpy.isEmpty() );
+}
+
 TEST_CASE( "ClassTable: mergeSelectedClasses emits mergeClassesRequested signal", "[classify][table]" )
 {
   ensureApp();

@@ -102,6 +102,8 @@ TEST_CASE( "W4-47 raster resample and statistics validate dimensions and statist
   requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/raster/raster_statistics.cpp", "statsGathered.testFlag" );
   requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/raster/raster_statistics.cpp", "no valid pixel statistics" );
   requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/raster/raster_statistics.cpp", "STATISTICS" );
+  requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/native/native_raster_statistics.h", "statsGathered.testFlag" );
+  requireSourceContains( "src/processing/providers/qgis_algorithms/algorithms/native/native_raster_statistics.h", "no valid pixel statistics" );
 }
 
 TEST_CASE( "W4-47 atmospheric correction and band math fail before silent corruption", "[processing][w4-47]" )

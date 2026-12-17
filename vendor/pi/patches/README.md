@@ -1,7 +1,7 @@
 # Pi ModelRuntime AuthContext patch
 
-This patch applies only to `@earendil-works/pi-coding-agent@1.8.0`, from
-upstream commit `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The package tarball
+This patch applies only to `@earendil-works/pi-coding-agent@1.10.0`, from
+upstream commit `23b38e60d3506a7fefc2b31db65e680f4d7a8350`. The package tarball
 integrity and every original/modified file hash are recorded in `manifest.json`.
 The upstream source is MIT licensed; retain its license with the complete
 runtime's third-party notices.

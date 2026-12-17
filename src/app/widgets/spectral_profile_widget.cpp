@@ -347,19 +347,22 @@ void SpectralProfileWidget::setSpectrum( const QVector<double> &values,
     m_bandLabels = labels.size() == values.size() ? labels : QVector<QString>();
     m_fwhm.fill( 0.0, values.size() ); // ROI spectra carry no FWHM source
     m_layerName = layerName;
-    m_hasData = !values.isEmpty();
 
     // The chart's Y range derives from the displayed values (extractProfile
-    // is not involved for precomputed spectra); reset on the raw range.
+    // is not involved for precomputed spectra); reset on the raw range. A
+    // spectrum with no finite samples is empty data, not a plottable profile.
     m_minValue = 0.0;
     m_maxValue = 0.0;
+    bool anyValid = false;
     for ( double v : values )
     {
         if ( !std::isfinite( v ) )
             continue;
+        anyValid = true;
         m_minValue = (std::min)( m_minValue, v );
         m_maxValue = (std::max)( m_maxValue, v );
     }
+    m_hasData = anyValid;
     if ( m_minValue >= m_maxValue )
         m_maxValue = m_minValue + 1.0;
 
@@ -1133,8 +1136,14 @@ namespace exp_gui
     bool useWavelengths = m_wavelengths.size() == n;
     for ( int i = 0; useWavelengths && i < n; ++i )
       useWavelengths = m_wavelengths[i] > 0.0;
-    const double wlMin = useWavelengths ? m_wavelengths.front() : 0.0;
-    const double wlMax = useWavelengths ? m_wavelengths.back() : static_cast<double>( n - 1 );
+    double wlMin = 0.0;
+    double wlMax = static_cast<double>( n - 1 );
+    if ( useWavelengths )
+    {
+      const auto range = std::minmax_element( m_wavelengths.begin(), m_wavelengths.end() );
+      wlMin = *range.first;
+      wlMax = *range.second;
+    }
 
     auto xPos = [&]( int i ) -> double {
       const double t = useWavelengths && wlMax > wlMin
@@ -1190,8 +1199,14 @@ namespace exp_gui
     bool useWavelengths = m_wavelengths.size() == n;
     for ( int i = 0; useWavelengths && i < n; ++i )
       useWavelengths = m_wavelengths[i] > 0.0;
-    const double wlMin = useWavelengths ? m_wavelengths.front() : 0.0;
-    const double wlMax = useWavelengths ? m_wavelengths.back() : static_cast<double>( n - 1 );
+    double wlMin = 0.0;
+    double wlMax = static_cast<double>( n - 1 );
+    if ( useWavelengths )
+    {
+      const auto range = std::minmax_element( m_wavelengths.begin(), m_wavelengths.end() );
+      wlMin = *range.first;
+      wlMax = *range.second;
+    }
 
     int best = -1;
     double bestDistance = std::numeric_limits<double>::infinity();

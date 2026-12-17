@@ -326,6 +326,9 @@ void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
 {
     if (row < 0 || row >= m_featureData.size())
         return;
+    if ( QTableWidgetItem *badge = m_resultsTable->item( row, 4 ) )
+        badge->setData( Qt::UserRole + 1, static_cast<qulonglong>( generation ) );
+
     const QString vsicurl =
         StacClient::selectCogHref(QJsonObject::fromVariantMap(m_featureData[row]));
     if (vsicurl.isEmpty())
@@ -380,10 +383,19 @@ void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
                 // Superseded page or hidden dialog: the row must never sit
                 // at "checking" forever — a stale landing is still a
                 // terminal answer ("no verdict was produced for this row").
-                self->setCogBadge(row, QStringLiteral("—"),
-                                  SicnuUi::Tokens::themeIsDark(self.data())
-                                      ? SicnuUi::Tokens::Dark::inkSecondary
-                                      : SicnuUi::Tokens::Light::inkSecondary);
+                // Write it only while the row still belongs to this generation;
+                // after a newer search the same row number is a different item.
+                const QTableWidgetItem *badge =
+                    row >= 0 && row < self->m_resultsTable->rowCount()
+                        ? self->m_resultsTable->item( row, 4 )
+                        : nullptr;
+                if ( badge && badge->data( Qt::UserRole + 1 ).toULongLong() == generation )
+                {
+                    self->setCogBadge(row, QStringLiteral("—"),
+                                      SicnuUi::Tokens::themeIsDark(self.data())
+                                          ? SicnuUi::Tokens::Dark::inkSecondary
+                                          : SicnuUi::Tokens::Light::inkSecondary);
+                }
                 return;
             }
             const bool dark = SicnuUi::Tokens::themeIsDark(self.data());

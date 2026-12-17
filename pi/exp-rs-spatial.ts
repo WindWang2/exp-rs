@@ -392,6 +392,54 @@ export default async function (pi: ExtensionAPI) {
    * taken (R29-T03): explicit refusal surfaced through exprs_status —
    * never a silent second registerTool over the first registration. */
   const nameCollisions: string[] = [];
+
+  // ── R42-C (pi 1.10.0): pending namespace declaration ─────────────────────
+  // The startup window (bridge spawn + MCP handshake + tool registration)
+  // previously left every exprs_* tool UNKNOWN: a model or codemode script
+  // calling one in that window got an unexplained miss.
+  // pi.registerPendingNamespace() (1.10.0) turns the window into a declared,
+  // settleable state: `ready` resolves once this extension registers its
+  // tools and rejects with the reason when they will not come. The optional
+  // call keeps older CLIs (≤1.9) on the plain startup path.
+  //
+  // Naming-contract note (honest limitation, documented in pi/README.md):
+  // upstream matches pending CALLS by the `<namespace>__<tool>` prefix
+  // (pi-codemode pendingNamespaceOf). This bridge registers `exprs_<tool>`
+  // names (single underscore; mcp_bridge.ts piToolName), so the declaration
+  // makes the window visible/queryable and carries the ready rejection
+  // path, while codemode scripts cannot prefix-wait on these names yet.
+  // Renaming the surface to `exprs__` lives in mcp_bridge.ts (track 05
+  // owns that file) and is a follow-up, not part of this declaration.
+  const pendingNamespace = {
+    name: "exprs",
+    state: "pending" as "pending" | "resolved" | "rejected",
+    error: null as string | null,
+  };
+  let settlePendingNamespace: ((error?: Error) => void) | null = null;
+  const pendingNamespaceReady = new Promise<void>((resolve, reject) => {
+    settlePendingNamespace = (error?: Error) => {
+      settlePendingNamespace = null;
+      pendingNamespace.state = error ? "rejected" : "resolved";
+      pendingNamespace.error = error ? String(error.message ?? error) : null;
+      if (error) reject(error);
+      else resolve();
+    };
+  });
+  // The 1.10.0 loader attaches its own handlers to `ready`; a fake test
+  // host or a ≤1.9 CLI (where the call below is skipped) may not. Keep the
+  // rejection handled on OUR side so it can never surface as an
+  // unhandledRejection (a fatal process error in modern Node) — the same
+  // promise reference still carries the rejection to real consumers.
+  pendingNamespaceReady.catch(() => {});
+  // Declared BEFORE the bridge spawns so the whole startup window is covered.
+  pi.registerPendingNamespace?.(
+    {
+      name: pendingNamespace.name,
+      description:
+        "exp-rs spatial intelligence tools, bridged from the exp-rs --mcp server while it starts.",
+    },
+    pendingNamespaceReady,
+  );
   const bridge = new McpBridge(bin ?? "sicnu_geo_rs", extraArgs, {
     // R25-C: every completed handshake (re)checks the catalog so a respawn
     // onto a drifted server binary is REPORTED, not silently absorbed.
@@ -1078,7 +1126,13 @@ export default async function (pi: ExtensionAPI) {
             "scientific sessions are opt-in: add 'scientific' to EXP_RS_TOOL_CATEGORIES to bridge scientific:agent_session / scientific:context / scientific:capabilities",
           );
         }
-        const lines = [live, identity + drift, capabilities];
+        // R42-C: the declared startup window state (pi 1.10.0 pending
+        // namespace) - pending while the bridge starts, resolved once the
+        // tools registered, rejected with the reason when they will not come.
+        const pendingLine =
+          `pending namespace [${pendingNamespace.name}]: ${pendingNamespace.state}` +
+          (pendingNamespace.error ? ` (${pendingNamespace.error})` : "");
+        const lines = [live, identity + drift, capabilities, pendingLine];
         if (unmet.length) lines.push(`unmet dependencies: ${unmet.join("; ")}`);
         if (nextActions.length) lines.push(`next actions: ${nextActions.join("; ")}`);
         if (bridgeNote.text) lines.push(bridgeNote.text);
@@ -1087,6 +1141,7 @@ export default async function (pi: ExtensionAPI) {
           details: {
             connected: bridge.alive,
             binary: bin,
+            pendingNamespace: { ...pendingNamespace },
             generation: bridge.generations,
             protocolVersion: bridge.protocolVersion,
             server: bridge.serverInfo ?? null,
@@ -1328,6 +1383,8 @@ export default async function (pi: ExtensionAPI) {
     const count = await registerBridgedTools();
     registerWaitTool();
     registerPromptTools();
+    // R42-C: the startup window closes - every registered tool is now real.
+    settlePendingNamespace?.();
     bridgeNote.text = `startup: bridged ${count} tools from ${bin}`;
     console.log(`[exp-rs-spatial] bridged ${count} tools from ${bin}`);
   } catch (err: any) {
@@ -1336,5 +1393,8 @@ export default async function (pi: ExtensionAPI) {
     bridge.stop();
     bridgeNote.text = `exp-rs bridge failed to start (${bin}): ${err?.message ?? err}. Set EXP_RS_MCP_BIN or rebuild the project.`;
     console.error(`[exp-rs-spatial] ${bridgeNote.text}`);
+    // R42-C: the tools will NOT come - settle the pending namespace with the
+    // reason so consumers of the declaration see the rejection, not a hang.
+    settlePendingNamespace?.(err instanceof Error ? err : new Error(String(err?.message ?? err)));
   }
 }

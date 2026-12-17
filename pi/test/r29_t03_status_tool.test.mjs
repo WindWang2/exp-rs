@@ -161,7 +161,11 @@ test("no binary: the status tool still registers and reports the unmet dependenc
     const names = pi.tools.map((t) => t.name);
     assert.deepEqual(
       names,
-      ["exprs_status", "exprs_list_output_resources", "exprs_read_output_resource"],
+      // GOAL 05 二期 WP-E (on master since the subscription projection):
+      // the subscribe/unsubscribe pair registers alongside the status and
+      // resources tools on every path.
+      ["exprs_status", "exprs_list_output_resources", "exprs_read_output_resource",
+       "exprs_subscribe_outputs", "exprs_unsubscribe_outputs"],
       `unexpected registrations: ${names}`,
     );
     const out = await toolByName(pi, "exprs_status").execute("c", {}, undefined);
@@ -188,7 +192,8 @@ test("failed start (launch failure): typed unmet dependency, no leak, status ali
     const names = pi.tools.map((t) => t.name);
     assert.deepEqual(
       names,
-      ["exprs_status", "exprs_list_output_resources", "exprs_read_output_resource"],
+      ["exprs_status", "exprs_list_output_resources", "exprs_read_output_resource",
+       "exprs_subscribe_outputs", "exprs_unsubscribe_outputs"],
       names.join(","),
     );
     const out = await toolByName(pi, "exprs_status").execute("c", {}, undefined);

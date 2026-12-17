@@ -199,6 +199,48 @@ TEST_CASE( "GDAL wrapper preserves the child exit code and streamed diagnostic",
     CHECK( message.contains( QStringLiteral( "--sicnu-intentionally-invalid-option" ) ) );
 }
 
+namespace {
+class OtbRunnerProbe : public OtbToolWrapper {
+public:
+    using OtbToolWrapper::runOtbApplication;
+    QString name() const override { return QStringLiteral( "otb_runner_probe" ); }
+    QString displayName() const override { return name(); }
+    QString applicationName() const override { return name(); }
+    void initAlgorithm( const QVariantMap & ) override {}
+    QgsProcessingAlgorithm *createInstance() const override { return new OtbRunnerProbe; }
+    QStringList buildArgs( const QVariantMap &, QgsProcessingContext &, QgsProcessingFeedback * ) override {
+        return {};
+    }
+};
+class CapturingFeedback final : public QgsProcessingFeedback {
+public:
+    QString errors;
+    void reportError( const QString &error, bool fatalError = false ) override {
+        QgsProcessingFeedback::reportError( error, fatalError );
+        errors += error + QLatin1Char( '\n' );
+    }
+};
+}
+
+TEST_CASE( "OTB wrapper failure diagnostics retain streamed tool output", "[gdal][otb][wrapper-diagnostic]" )
+{
+    ensureCliTestApplication();
+    OtbRunnerProbe algorithm;
+    CapturingFeedback feedback;
+#ifdef Q_OS_WIN
+    const QString program = QStringLiteral( "cmd.exe" );
+    const QStringList args{ QStringLiteral( "/c" ),
+                            QStringLiteral( "echo otb diagnostic 1>&2 & exit /b 7" ) };
+#else
+    const QString program = QStringLiteral( "/bin/bash" );
+    const QStringList args{ QStringLiteral( "-c" ),
+                            QStringLiteral( "echo 'otb diagnostic' >&2; exit 7" ) };
+#endif
+    REQUIRE_FALSE( algorithm.runOtbApplication( program, args, &feedback ) );
+    CHECK( feedback.errors.contains( QStringLiteral( "exit code 7" ) ) );
+    CHECK( feedback.errors.contains( QStringLiteral( "otb diagnostic" ) ) );
+}
+
 TEST_CASE( "CLI wrappers reject a sidecar when the declared output is missing", "[gdal][output-sidecar]" )
 {
     ensureCliTestApplication();

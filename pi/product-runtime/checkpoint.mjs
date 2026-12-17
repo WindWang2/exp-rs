@@ -1,8 +1,9 @@
 // Draft P3 module. Pure data only: no filesystem, transport, credential or model calls.
 // This contract deliberately supports the entry/message types emitted by the
-// current controlled 1.8.0 session, rather than arbitrary extension state.
-// Legacy pre-upgrade snapshots are admitted only as a history-only projection
-// via checkpoint_migrate.mjs; they are never loaded as a live SDK session tree.
+// current controlled SDK session (PI_VERSION in version.mjs), not arbitrary
+// extension state. Legacy pre-upgrade snapshots are admitted only as a
+// history-only projection via checkpoint_migrate.mjs; they are never loaded
+// as a live SDK session tree.
 import { isAbsolute } from "node:path";
 import { PI_VERSION } from "./version.mjs";
 

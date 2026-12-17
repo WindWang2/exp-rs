@@ -574,17 +574,21 @@ bool validateLabKernelParams( const QString &kind, const Json::Value &params, QS
               "file_check requires exists, min_bytes, png, mapspec or preflight" ) );
         if ( params.isMember( "path" ) && !params["path"].isString() )
             return fail( QStringLiteral( "file_check path must be a string" ) );
-        if ( params.isMember( "preflight" ) )
+        for ( const char *member : { "preflight", "mapspec" } )
         {
-            if ( !params["preflight"].isObject() )
-                return fail( QStringLiteral( "file_check preflight must be an object" ) );
-            const Json::Value &preflight = params["preflight"];
-            if ( preflight.isMember( "max_problems" )
-                 && !preflight["max_problems"].isIntegral() )
-                return fail( QStringLiteral( "file_check preflight max_problems must be an integer" ) );
-            if ( preflight.isMember( "forbidden_codes" )
-                 && !preflight["forbidden_codes"].isArray() )
-                return fail( QStringLiteral( "file_check preflight forbidden_codes must be an array" ) );
+            if ( !params.isMember( member ) )
+                continue;
+            if ( !params[member].isObject() )
+                return fail( QStringLiteral( "file_check %1 must be an object" ).arg( member ) );
+            const Json::Value &subcheck = params[member];
+            if ( subcheck.isMember( "max_problems" )
+                 && !subcheck["max_problems"].isIntegral() )
+                return fail( QStringLiteral( "file_check %1 max_problems must be an integer" )
+                               .arg( member ) );
+            if ( subcheck.isMember( "forbidden_codes" )
+                 && !subcheck["forbidden_codes"].isArray() )
+                return fail( QStringLiteral( "file_check %1 forbidden_codes must be an array" )
+                               .arg( member ) );
         }
         return true;
     }
@@ -2152,11 +2156,10 @@ static bool runFileCheck( const QString &artifactPath, const LabKernelSpec &spec
     {
         const Json::Value &mapspecParams = params["mapspec"];
         Json::Value specJson;
-        Json::CharReaderBuilder builder;
-        std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
         std::string parseErrors;
-        if ( !reader->parse( payload.constData(), payload.constData() + payload.size(),
-                             &specJson, &parseErrors ) )
+        if ( !sicnu::jsonio::parseBounded(
+                 sicnu::jsonio::bytesOf( payload.constData(), payload.size() ), specJson,
+                 &parseErrors, 128, 8 * 1024 * 1024 ) )
         {
             passed = false;
             firstFailure = QStringLiteral( "Artifact is not parseable JSON: %1" )

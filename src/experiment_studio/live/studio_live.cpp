@@ -372,6 +372,18 @@ Result<QString> committedOutputPath( const QString &studyOutputDir, const QStrin
         return Result<QString>::failure( studioError(
             QStringLiteral( "experiment_studio.output_missing" ),
             QStringLiteral( "no live study output directory or point id given" ) ) );
+    const bool pointIdSafe = std::all_of( pointId.begin(), pointId.end(), []( const QChar c ) {
+        return ( c >= QLatin1Char( 'a' ) && c <= QLatin1Char( 'z' ) )
+               || ( c >= QLatin1Char( 'A' ) && c <= QLatin1Char( 'Z' ) )
+               || ( c >= QLatin1Char( '0' ) && c <= QLatin1Char( '9' ) )
+               || c == QLatin1Char( '_' ) || c == QLatin1Char( '-' );
+    } );
+    if ( !pointIdSafe )
+    {
+        return Result<QString>::failure(
+            studioError( QStringLiteral( "experiment_studio.invalid_point_id" ),
+                         QStringLiteral( "study point id is not a safe path token: %1" ).arg( pointId ) ) );
+    }
     const QString path = studyOutputDir + QStringLiteral( "/" ) + pointId
                          + QStringLiteral( "/output.tif" );
     if ( !QFile::exists( path ) )

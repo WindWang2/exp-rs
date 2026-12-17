@@ -571,24 +571,25 @@ QVector<SubmissionItem> discoverSubmissions( const QString &submissionsDir,
                                         "(clear the hidden attribute to include them)" ) );
             continue;
         }
-        if ( fi.fileName().startsWith( QLatin1String( "grades" ) ) )
+        const QString name = fi.fileName();
+        if ( name.startsWith( QLatin1String( "grades" ) ) )
         {
             // The console's own gradebook beside the submissions.
             recordSkip( skipped, QString(), fi.absoluteFilePath(),
                         QStringLiteral( "reserved output name: 'grades' prefix" ) );
             continue;
         }
-        if ( fi.suffix() == QLatin1String( "csv" ) || fi.suffix() == QLatin1String( "json" ) )
+        if ( name.contains( QLatin1String( "batch" ) )
+             || name.contains( QLatin1String( "summary" ) )
+             || name.contains( QLatin1String( "feedback" ) )
+             || name.contains( QLatin1String( "grades" ) ) )
         {
-            // skip summary outputs sitting beside submissions
-            if ( fi.fileName().contains( QLatin1String( "batch" ) )
-                 || fi.fileName().contains( QLatin1String( "summary" ) )
-                 || fi.fileName().contains( QLatin1String( "grades" ) ) )
-            {
-                recordSkip( skipped, QString(), fi.absoluteFilePath(),
-                            reservedNameReason( fi.fileName() ) );
-                continue;
-            }
+            // Teacher-side outputs beside the submissions are reserved no
+            // matter which extension they carry; otherwise a rerun grades
+            // its own feedback/batch report as another submission.
+            recordSkip( skipped, QString(), fi.absoluteFilePath(),
+                        reservedNameReason( name ) );
+            continue;
         }
         SubmissionItem it;
         it.path = fi.absoluteFilePath();
@@ -1107,6 +1108,39 @@ QJsonObject regradeTraceability( const BatchAssessmentReport &report )
     outcome.remove( QStringLiteral( "truncated" ) );
     outcome.remove( QStringLiteral( "cancelled_early" ) );
     outcome.remove( QStringLiteral( "checkpoint_invalidated" ) );
+
+    // Grading counters are derived outcome accounting, not independent
+    // evidence. Reports reloaded from disk intentionally keep only rows and
+    // integrity metadata, so normalize the counters from the final rows;
+    // otherwise the same class outcome digests differently after a reload.
+    int graded = 0;
+    int failed = 0;
+    int corrupted = 0;
+    int cancelled = 0;
+    int missingEvidence = 0;
+    int unavailable = 0;
+    for ( const auto &row : report.rows )
+    {
+        if ( row.status == QLatin1String( "corrupted" ) )
+            corrupted += 1;
+        else if ( row.status == QLatin1String( "pass" ) || row.status == QLatin1String( "fail" ) )
+            graded += 1;
+        else if ( row.status == QLatin1String( "cancelled" ) )
+            cancelled += 1;
+        else if ( row.status != QLatin1String( "unavailable" ) )
+            failed += 1;
+
+        if ( row.missingEvidence )
+            missingEvidence += 1;
+        if ( row.status == QLatin1String( "unavailable" ) && !row.missingEvidence )
+            unavailable += 1;
+    }
+    outcome.insert( QStringLiteral( "graded" ), graded );
+    outcome.insert( QStringLiteral( "failed" ), failed );
+    outcome.insert( QStringLiteral( "corrupted" ), corrupted );
+    outcome.insert( QStringLiteral( "cancelled" ), cancelled );
+    outcome.insert( QStringLiteral( "missing_evidence" ), missingEvidence );
+    outcome.insert( QStringLiteral( "unavailable" ), unavailable );
     return QJsonObject{
         { QStringLiteral( "lab_id" ), report.labId },
         { QStringLiteral( "rubric_version" ), report.rubricVersion },
@@ -1185,7 +1219,22 @@ bool loadBatchReportFromFile( const QString &path, BatchAssessmentReport &report
             error = QStringLiteral( "%1 has a non-object entry in rows[]" ).arg( path );
             return false;
         }
-        report.rows.push_back( BatchRowResult::fromJson( rv.toObject() ) );
+        const QJsonObject rowObject = rv.toObject();
+        const auto wrongType = [ & ]( const QString &key, const char *expected ) {
+            error = QStringLiteral( "%1 rows[] entry has wrong type for '%2' (expected %3)" )
+                      .arg( path, key, QLatin1String( expected ) );
+            return false;
+        };
+        if ( rowObject.contains( QStringLiteral( "score" ) )
+             && !rowObject.value( QStringLiteral( "score" ) ).isDouble() )
+            return wrongType( QStringLiteral( "score" ), "number" );
+        if ( rowObject.contains( QStringLiteral( "missing_evidence" ) )
+             && !rowObject.value( QStringLiteral( "missing_evidence" ) ).isBool() )
+            return wrongType( QStringLiteral( "missing_evidence" ), "boolean" );
+        if ( rowObject.contains( QStringLiteral( "status" ) )
+             && !rowObject.value( QStringLiteral( "status" ) ).isString() )
+            return wrongType( QStringLiteral( "status" ), "string" );
+        report.rows.push_back( BatchRowResult::fromJson( rowObject ) );
     }
 
     // A present-but-unusable total (string, fractional, negative, out of

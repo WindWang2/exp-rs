@@ -190,6 +190,24 @@ TEST_CASE( "r10 discovery accounting: reserved-name files are refused visibly, n
     CHECK( csvSkippedRows( tree.outPrefix() + QStringLiteral( ".csv" ), 13 ) == 2 );
 }
 
+TEST_CASE( "r10 discovery accounting: root feedback output is refused visibly, not graded",
+           "[teaching_r10][batch]" )
+{
+    DiscoveryTree tree( { QStringLiteral( "zhang/artifact_1.tif" ),
+                          QStringLiteral( "feedback-zhang.json" ) } );
+    const BatchAssessmentReport report = runBatchAssessment(
+      discoveryConfig( tree.submissions.path(), tree.checkpointPath() ),
+      []( const SubmissionItem &item ) { return passRow( item ); } );
+
+    CHECK( report.total == 1 );
+    REQUIRE( publishBatchOutputsAtomic( report, tree.outPrefix() ) );
+    const QJsonObject doc = readJson( tree.outPrefix() + QStringLiteral( ".json" ) );
+    const QVector<SkipEntry> skips = skipEntries( doc );
+    REQUIRE( skips.size() == 1 );
+    CHECK( skips.front().pathSuffix.endsWith( QLatin1String( "feedback-zhang.json" ) ) );
+    CHECK( skips.front().reason.contains( QLatin1String( "reserved output name" ) ) );
+}
+
 TEST_CASE( "r10 discovery accounting: a skip-only student is an explicit refusal",
            "[teaching_r10][batch]" )
 {

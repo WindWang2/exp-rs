@@ -1,6 +1,7 @@
 // src/workflow/workflow_ir_v2.cpp — Workflow IR 2.0 parsing / serialization / validation (D17)
 #include "workflow/workflow_ir_v2.h"
 
+#include <cmath>
 #include <algorithm>
 #include <utility>
 #include <QHash>
@@ -75,6 +76,9 @@ Result<PortFact> parsePort( const QJsonValue &value, const QString &context )
     const QJsonValue bands = obj.value( QLatin1String( "bandCount" ) );
     if ( !bands.isDouble() )
         return Result<PortFact>::error( QStringLiteral( "%1: missing or non-numeric field 'bandCount'" ).arg( context ) );
+    const double bandCountValue = bands.toDouble();
+    if ( bandCountValue != std::floor( bandCountValue ) )
+        return Result<PortFact>::error( QStringLiteral( "%1: non-integral field 'bandCount'" ).arg( context ) );
     port.bandCount = bands.toInt();
     const QJsonValue required = obj.value( QLatin1String( "isRequired" ) );
     if ( !required.isBool() )

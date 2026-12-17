@@ -290,4 +290,19 @@ TEST_CASE( "A7: hostile report-level accounting members fail safe, typed (R2 fin
         QString error, warning;
         REQUIRE( !loadBatchReportFromFile( path, report, error, &warning ) );
     }
+
+    SECTION( "wrong-typed row fields are a typed refusal, not silent defaults" )
+    {
+        const QByteArray doc =
+          R"({"schema":"sicnu.teaching.batch_orchestration/1","lab_id":"lab","total":1,)"
+          R"("graded":1,"skipped_files":[],)"
+          R"("rows":[{"student_id":"alice","lab_id":"lab","status":7,"score":"90",)"
+          R"("missing_evidence":"false","verdict":"pass","artifact_path":"/a.tif"}]})";
+        writeFile( path, doc );
+
+        BatchAssessmentReport report;
+        QString error, warning;
+        REQUIRE( !loadBatchReportFromFile( path, report, error, &warning ) );
+        CHECK( error.contains( QStringLiteral( "wrong type" ) ) );
+    }
 }

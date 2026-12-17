@@ -490,10 +490,12 @@ TEST_CASE( "A zero-band raster yields a null band handle (AG-C-3/AG-C-4 precondi
     CHECK( ds->GetRasterBand( 1 ) == nullptr );
     GDALClose( ds );
 
-    // A hand-written zero-band VRT is openable as a raster while carrying no
-    // band nodes, so the real tool receives exactly the null GetRasterBand(1)
-    // handle whose guard this regression owns. The result must be typed
-    // failure, never a crash or a success envelope.
+    // A hand-written zero-band VRT used to be the integration proxy for the
+    // null-band branch, but current GDAL refuses to open it at all ("Missing
+    // one of rasterXSize, rasterYSize or bands"). The integration oracle is
+    // therefore narrower and honest: the tool must fail typed, never crash or
+    // report success, when the only file-shaped zero-band fixture is rejected
+    // by GDAL before a band handle exists.
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     const QString vrt = dir.filePath( QStringLiteral( "zero_band.vrt" ) );
@@ -502,9 +504,9 @@ TEST_CASE( "A zero-band raster yields a null band handle (AG-C-3/AG-C-4 precondi
     const auto assessed = callTool( "spatial:assess_result",
                                     params( { { "target", vrt.toStdString() } } ) );
     CHECK_FALSE( assessed.success );
-    CHECK( assessed.errorCode == "IO_ERROR" );
-    CHECK( assessed.errorCategory == "io" );
-    CHECK( assessed.error.find( "No band 1" ) != std::string::npos );
+    CHECK( assessed.errorCode == "UNSUPPORTED" );
+    CHECK( assessed.errorCategory == "validation" );
+    CHECK( assessed.error.find( "neither a GDAL raster nor vector" ) != std::string::npos );
 }
 
 // ---------------------------------------------------------------------------

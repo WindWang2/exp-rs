@@ -979,6 +979,7 @@ void ExperimentStudioDock::rebuildMatrixTable()
     constexpr int kMatrixPageSize = 500;
     m_lastMatrixPage = projectRunMatrixPage( vm, m_matrixPage, kMatrixPageSize,
                                              m_matrixSelectedKeys );
+    m_matrixPage = m_lastMatrixPage.page;
     // R30-T07 R1 (P1-2): do NOT read the OLD table's selection here — that
     // would replace off-page memory with the visible page's keys. The
     // itemSelectionChanged handler owns user-driven updates; programmatic
@@ -1619,6 +1620,15 @@ void ExperimentStudioDock::openRecordedRunDialog()
     {
         m_designerLog->setPlainText(
           tr( "Open an experiment store before browsing recorded studies." ) );
+        return;
+    }
+    if ( liveBusy() )
+    {
+        // Same discipline as the bundle-import paths: the store mutex is held
+        // by the in-flight worker's transactions, so a GUI-thread listRuns
+        // here would freeze the dock until the worker yields.
+        m_designerLog->setPlainText(
+          tr( "A study run is in progress — wait or cancel it before browsing recorded runs." ) );
         return;
     }
     // Bounded paged list: never slurp an unbounded run catalog into a modal.

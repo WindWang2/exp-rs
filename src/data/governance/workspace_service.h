@@ -165,7 +165,7 @@ class WorkspaceService : public QObject
     // --- project document (Phase B) ---------------------------------------------------
     /// True when a governed snapshot is cached from a previous read/write and
     /// can be re-persisted even with the store unavailable (downgrade guard).
-    bool hasCachedProjectJson() const { return !m_cachedProjectJson.isEmpty(); }
+    bool hasCachedProjectJson() const { return m_hasCachedProjectJson; }
     /// True once a v3 workspace document has been read or serialized in this
     /// session. When set, a save may never silently rewrite the project as v1
     /// (issue #746 downgrade guard).
@@ -206,6 +206,7 @@ class WorkspaceService : public QObject
     /// a project opened as v3 and saved with a broken/unavailable store keeps
     /// its governed state instead of being silently rewritten as v1.
     mutable QJsonObject m_cachedProjectJson;
+    mutable bool m_hasCachedProjectJson = false;
     /// Set when a v3 governed document was read or written in this session;
     /// cleared with the cache on project transitions.
     mutable bool m_v3Seen = false;

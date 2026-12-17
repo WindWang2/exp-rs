@@ -11,6 +11,7 @@
 
 #include <qgsannotationitem.h>
 #include <qgsannotationlayer.h>
+#include <qgsannotationmarkeritem.h>
 #include <qgsannotationpointtextitem.h>
 #include <qgsapplication.h>
 #include <qgsproject.h>
@@ -139,4 +140,20 @@ TEST_CASE( "interactive tools refuse to be created headless (negative)",
     CHECK( controller.createPointTextTool( nullptr, nullptr ) == nullptr );
     CHECK( controller.modifyTool( nullptr, nullptr ) == nullptr );
     CHECK( controller.selectTool( nullptr, nullptr ) == nullptr );
+}
+
+TEST_CASE( "read paths resolve an existing annotation layer before first write",
+           "[editing][annotation][f11][contract]" )
+{
+    AnnFixture fx;
+    auto *existing = new QgsAnnotationLayer(
+      QStringLiteral( "Restored" ), QgsAnnotationLayer::LayerOptions( fx.project->transformContext() ) );
+    fx.project->addMapLayer( existing );
+    const QString itemId = existing->addItem( new QgsAnnotationMarkerItem( QgsPoint( 7.0, 8.0 ) ) );
+    REQUIRE_FALSE( itemId.isEmpty() );
+
+    RsAnnotationController controller( fx.project );
+    CHECK( controller.itemCount() == 1 );
+    CHECK( controller.removeItem( itemId ) );
+    CHECK( existing->items().isEmpty() );
 }

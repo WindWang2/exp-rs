@@ -48,7 +48,7 @@ const LabStepItem *LabStepTimeline::current() const
 
 const LabStepItem *LabStepTimeline::previous() const
 {
-  if ( currentIndex <= 0 || steps.empty() ) return nullptr;
+  if ( currentIndex <= 0 || currentIndex > static_cast<int>( steps.size() ) ) return nullptr;
   return &steps[static_cast<size_t>( currentIndex - 1 )];
 }
 

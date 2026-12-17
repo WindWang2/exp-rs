@@ -69,7 +69,10 @@ TEST_CASE("quality: small samples degrade CE90 honestly", "[f13][quality]")
     REQUIRE(rep.ce90 == Catch::Approx(5.0).margin(1e-12));
     // Rayleigh reference still reported: 2.146·σ, σ = RMSE/√2.
     const double sigma = std::sqrt(rep.rmse * rep.rmse / 2.0);
-    REQUIRE(rep.ce90NormalReference == Catch::Approx(2.1460183666010975 * sigma).margin(1e-9));
+    // Rayleigh/bivariate-normal CE90 reference: sqrt(-2 ln 0.1) · sigma.
+    const double rayleighCe90Factor = std::sqrt(-2.0 * std::log(0.1));
+    REQUIRE(rayleighCe90Factor == Catch::Approx(2.145966026289347).margin(1e-12));
+    REQUIRE(rep.ce90NormalReference == Catch::Approx(rayleighCe90Factor * sigma).margin(1e-9));
 }
 
 TEST_CASE("quality: clustered configuration cannot yield high per-point confidence (Oracle)",

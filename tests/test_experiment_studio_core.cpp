@@ -168,6 +168,23 @@ TEST_CASE( "experiment_studio invalid StudySpec ranges", "[experiment_studio]" )
     REQUIRE_FALSE( vm->draftIssues.isEmpty() );
 }
 
+TEST_CASE( "experiment_studio designer rejects string parameters even with numeric-looking bounds",
+           "[experiment_studio][bounds]" )
+{
+    const QJsonObject schema{
+        { QStringLiteral( "properties" ), QJsonObject{ { QStringLiteral( "mode" ), QJsonObject{
+            { QStringLiteral( "type" ), QStringLiteral( "string" ) },
+            { QStringLiteral( "minimum" ), 0.0 },
+            { QStringLiteral( "maximum" ), 1.0 },
+        } } } }
+    };
+    const auto projected = projectOperatorParameters( schema );
+    REQUIRE( projected );
+    REQUIRE( projected->size() == 1 );
+    CHECK_FALSE( projected->first().sweepable );
+    CHECK( projected->first().refuseReason.contains( QStringLiteral( "param_not_numeric" ) ) );
+}
+
 TEST_CASE( "experiment_studio only enforces declared numeric schema bounds",
            "[experiment_studio][bounds]" )
 {

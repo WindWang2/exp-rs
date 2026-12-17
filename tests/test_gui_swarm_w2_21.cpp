@@ -11,10 +11,13 @@
 #include "qgsapplication.h"
 #include "qgsdatetimeedit.h"
 #include "qgsstacsearchparametersdialog.h"
+#include "qgsproject.h"
+#include "qgsprojecttimesettings.h"
 
 #include <QDateTime>
 #include <QDateTimeEdit>
 #include <QGroupBox>
+#include <QToolButton>
 
 namespace
 {
@@ -48,4 +51,25 @@ TEST_CASE( "STAC temporal filter accepts an open-ended range", "[gui][w2_21][sta
   dialog.accept();
   // Only one bound is set; that is still a valid temporal filter.
   CHECK( dialog.hasTemporalFilter() );
+}
+
+TEST_CASE( "STAC temporal menu button has no hidden click side effect", "[gui][w2_21][stac]" )
+{
+  ensureQgisApplication();
+  const QDateTime begin( QDate( 2020, 1, 1 ), QTime( 0, 0 ) );
+  const QDateTime end( QDate( 2020, 12, 31 ), QTime( 23, 59 ) );
+  QgsProject::instance()->timeSettings()->setTemporalRange( QgsDateTimeRange( begin, end ) );
+
+  QgsStacSearchParametersDialog dialog( nullptr, nullptr );
+  auto *button = dialog.findChild<QToolButton *>( QStringLiteral( "mTemporalToolButton" ) );
+  auto *from = dialog.findChild<QDateTimeEdit *>( QStringLiteral( "mFromDateTimeEdit" ) );
+  REQUIRE( button );
+  REQUIRE( from );
+  const QDateTime initial = from->dateTime();
+  REQUIRE( initial != begin );
+
+  emit button->clicked();
+  CHECK( from->dateTime() == initial );
+
+  QgsProject::instance()->timeSettings()->setTemporalRange( QgsDateTimeRange() );
 }

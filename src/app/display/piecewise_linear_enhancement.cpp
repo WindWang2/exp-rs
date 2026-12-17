@@ -27,9 +27,11 @@ PiecewiseLinearEnhancement::PiecewiseLinearEnhancement( Qgis::DataType dataType,
   // Ensure at least a 2-point identity-like curve if empty after filter
   if ( m_points.size() < 2 )
   {
+    const double fallbackMinimum = std::isfinite( minimumValue ) ? minimumValue : 0.0;
+    const double fallbackMaximum = std::isfinite( maximumValue ) ? maximumValue : 255.0;
     m_points = {
-      ControlPoint{ minimumValue, 0.0 },
-      ControlPoint{ maximumValue, 255.0 },
+      ControlPoint{ fallbackMinimum, 0.0 },
+      ControlPoint{ fallbackMaximum, 255.0 },
     };
   }
 }

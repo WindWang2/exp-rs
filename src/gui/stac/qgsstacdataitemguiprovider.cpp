@@ -203,9 +203,16 @@ void QgsStacDataItemGuiProvider::showDetails( QgsDataItem *item )
   }
 
   QgsStacObjectDetailsDialog d;
+  // setAuthcfg must precede the setContent* calls: thumbnailHtmlContent reads
+  // mAuthcfg while building the <img> URI, so credentials attached afterwards
+  // never reached authenticated thumbnails.
+  if ( itemItem )
+    authcfg = itemItem->stacController()->authCfg();
+  else if ( assetItem )
+    authcfg = assetItem->stacController()->authCfg();
+  d.setAuthcfg( authcfg );
   if ( itemItem )
   {
-    authcfg = itemItem->stacController()->authCfg();
     d.setContentFromStacObject( itemItem->stacItem() );
   }
   else if ( catalogItem )
@@ -214,10 +221,8 @@ void QgsStacDataItemGuiProvider::showDetails( QgsDataItem *item )
   }
   else if ( assetItem )
   {
-    authcfg = assetItem->stacController()->authCfg();
     d.setContentFromStacAsset( assetItem->name(), assetItem->stacAsset() );
   }
-  d.setAuthcfg( authcfg );
   d.exec();
   return;
 }

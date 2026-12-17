@@ -7,6 +7,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include <QApplication>
+#include <QFile>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableWidget>
@@ -119,6 +120,36 @@ TEST_CASE( "SpectralLibraryDialog matches the profile against the library", "[sp
     savedOnly.entries.append( saved );
     QStringList entryErrors;
     REQUIRE( SpectralLibrary::validateLibrary( savedOnly, &entryErrors ) );
+  }
+
+  SECTION( "a failed save leaves no phantom entry behind for the retry" )
+  {
+    QString loadError;
+    REQUIRE( dialog.loadAndMatch( libraryPath, &loadError ) );
+
+    auto *saveButton = dialog.findChild<QPushButton *>( QStringLiteral( "spectralSaveBtn" ) );
+    REQUIRE( saveButton != nullptr );
+
+    // QSaveFile creates its sibling temp file in the library directory. A
+    // read-only directory makes the first save fail after the entry has been
+    // appended in memory; the retry is the observable oracle because a
+    // phantom entry would be persisted along with the new one.
+    REQUIRE( QFile::setPermissions( dir.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner ) );
+    saveButton->click();
+    REQUIRE( QFile::setPermissions( dir.path(),
+                                    QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                      QFileDevice::ExeOwner ) );
+
+    saveButton->click();
+
+    SpectralLibrary::Library reloaded;
+    REQUIRE( SpectralLibrary::Library::load( libraryPath, &reloaded, &loadError ) );
+    CHECK( reloaded.entries.size() == 3 );
+    int profileEntries = 0;
+    for ( const SpectralLibrary::Entry &entry : reloaded.entries )
+      if ( entry.name.startsWith( QStringLiteral( "profile_" ) ) )
+        ++profileEntries;
+    CHECK( profileEntries == 1 );
   }
 
   SECTION( "a profile without a wavelength grid is refused, not written invalid" )

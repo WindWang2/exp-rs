@@ -20,7 +20,7 @@ namespace sicnu::registration {
 
 namespace {
 // Rayleigh 90% quantile factor for bivariate normal errors: sqrt(-2 ln 0.1).
-constexpr double kCe90NormalFactor = 2.1460183666010975;
+constexpr double kCe90NormalFactor = 2.145966026289347;
 constexpr double kHomographyEps = 1e-9;
 
 /// Least-squares-ish homography over the INLIER correspondences. The matcher

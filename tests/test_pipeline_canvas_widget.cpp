@@ -194,6 +194,43 @@ TEST_CASE( "Pending connection commits through the snap seam", "[d17][workflow][
     REQUIRE( scene.items().size() == before );
 }
 
+TEST_CASE( "Pipeline scene rejects self loops and duplicate wires", "[d17][workflow][ui]" )
+{
+    ensureApp();
+    PipelineScene scene;
+
+    auto *source = new PipelineNodeItem( QStringLiteral( "src" ), QStringLiteral( "S" ) );
+    source->setPos( 100.0, 100.0 );
+    source->addInputPort( QStringLiteral( "input" ) );
+    source->addOutputPort( QStringLiteral( "output" ) );
+    auto *target = new PipelineNodeItem( QStringLiteral( "dst" ), QStringLiteral( "D" ) );
+    target->setPos( 400.0, 100.0 );
+    target->addInputPort( QStringLiteral( "input" ) );
+    scene.addNodeItem( source );
+    scene.addNodeItem( target );
+
+    int created = 0;
+    QObject::connect( &scene, &PipelineScene::connectionCreated,
+                      [&]( const QString &, const QString &, const QString &, const QString & ) {
+                          ++created;
+                      } );
+
+    scene.beginPendingConnection( QStringLiteral( "src" ), QStringLiteral( "output" ),
+                                  source->outputPortScenePos( 0 ) );
+    CHECK_FALSE( scene.finishPendingConnection( scene.portAtScenePos( source->inputPortScenePos( 0 ) ) ) );
+    CHECK( created == 0 );
+
+    const auto connectOnce = [&] {
+        scene.beginPendingConnection( QStringLiteral( "src" ), QStringLiteral( "output" ),
+                                      source->outputPortScenePos( 0 ) );
+        return scene.finishPendingConnection( scene.portAtScenePos( target->inputPortScenePos( 0 ) ) );
+    };
+    REQUIRE( connectOnce() );
+    CHECK( created == 1 );
+    CHECK_FALSE( connectOnce() );
+    CHECK( created == 1 );
+}
+
 TEST_CASE( "Interactive wiring created after load survives exportWorkflow", "[d17][workflow][ui]" )
 {
     ensureApp();

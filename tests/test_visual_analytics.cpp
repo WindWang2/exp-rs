@@ -176,6 +176,20 @@ TEST_CASE( "VaChartWidget states and exports", "[visual_analytics][chart]" )
         CHECK( doc.object()[QStringLiteral( "bins" )].toInt() == 16 );
     }
 
+    SECTION( "histogram csv is bounded by available bin edges" )
+    {
+        VaData data;
+        data.kind = VaChartKind::Histogram;
+        data.histogram.counts = { 5, 6, 7 };
+        data.histogram.binEdges = { 0.0, 1.0 };
+        chart.setData( data );
+
+        const QString csv = chart.toCsv();
+        CHECK( csv.count( QLatin1Char( '\n' ) ) == 2 ); // header + one complete bin
+        CHECK( csv.contains( QStringLiteral( "0,1,5" ) ) );
+        CHECK_FALSE( csv.contains( QStringLiteral( ",0," ) ) );
+    }
+
     SECTION( "error state clears exports" )
     {
         chart.setError( QStringLiteral( "boom" ) );
@@ -245,6 +259,7 @@ TEST_CASE( "VaSelectionHub restores outer dispatch context after nested relay",
     VaSelectionSubject subject;
     subject.kind = VaSelectionKind::ChartCategory;
     subject.chartId = QStringLiteral( "rsVaProfile" );
+    subject.index = 0;
 
     // Subscriber 1 relays every event to the "relay" surface (a nested
     // cross-origin dispatch that OVERWRITES the hub's dispatch context).
@@ -290,10 +305,10 @@ TEST_CASE( "VaSelectionHub rejects invalid subjects and clamps text",
 
     VaSelectionSubject longText;
     longText.kind = VaSelectionKind::Layer;
-    longText.assetId = QString( 4096, QLatin1Char( 'a' ) );
+    longText.layerId = QString( 4096, QLatin1Char( 'a' ) );
     const quint64 gen = hub.publish( longText, QStringLiteral( "va.panel" ) );
     CHECK( gen != 0 );
-    CHECK( hub.history().first().subject.assetId.size()
+    CHECK( hub.history().first().subject.layerId.size()
            == VaSelectionHub::kMaxTextChars );
 }
 
@@ -305,6 +320,7 @@ TEST_CASE( "VaSelectionHub history stays bounded", "[visual_analytics][hub]" )
     VaSelectionSubject subject;
     subject.kind = VaSelectionKind::ChartPoint;
     subject.chartId = QStringLiteral( "rsVaScatter" );
+    subject.index = 0;
     for ( int i = 0; i < 100; ++i )
         hub.publish( subject, QStringLiteral( "va.panel" ) );
     CHECK( hub.history().size() == VaSelectionHub::kHistoryCapacity );
@@ -374,6 +390,19 @@ TEST_CASE( "Scatter brush filter keeps values and geometry consistent",
     histogramPayload.kind = VaChartKind::Histogram;
     CHECK( filterScatterByXRange( histogramPayload, 0.0, 1.0 ).kind
            == VaChartKind::Histogram );
+}
+
+TEST_CASE( "Scatter brush filter never reads past a short ys array",
+           "[visual_analytics][brush]" )
+{
+    VaData payload;
+    payload.kind = VaChartKind::Scatter;
+    payload.scatter.xs = { 1.0, 2.0, 3.0 };
+    payload.scatter.ys = { 10.0, 20.0 };
+
+    const VaData filtered = filterScatterByXRange( payload, 0.0, 10.0 );
+    CHECK( filtered.scatter.xs == QVector<double>{ 1.0, 2.0 } );
+    CHECK( filtered.scatter.ys == QVector<double>{ 10.0, 20.0 } );
 }
 
 TEST_CASE( "Scatter pick resolves against the DISPLAYED payload",

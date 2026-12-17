@@ -19,8 +19,8 @@ namespace
 {
 // Keep in step with conversation_checkpoint_store.cpp's admission table and
 // pi_process.cpp's pinned handshake version.
-constexpr auto kPinnedPiVersion = "1.8.0";
-constexpr auto kLegacyPiVersion = "1.7.0";
+constexpr auto kPinnedPiVersion = "1.10.0";
+constexpr auto kLegacyPiVersion = "1.8.0";
 
 QString safeFailure()
 {

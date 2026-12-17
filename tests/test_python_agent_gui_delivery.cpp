@@ -674,14 +674,19 @@ struct PiAcceptanceStagedPrefix
     prefix = root.filePath( QStringLiteral( "pi-acceptance-fixture" ) );
     const QString sourceDir = QStringLiteral( SICNU_SOURCE_DIR );
 
-    static const QStringList kRecipeKeys{
+    // The pinned SDK lock is renamed on every vendored release; require the
+    // exactly-one match in vendor/pi instead of a literal that drifts away.
+    const QStringList lockCandidates = QDir( QDir( sourceDir ).filePath( QStringLiteral( "vendor/pi" ) ) )
+      .entryList( { QStringLiteral( "pi-*-runtime.lock.json" ) }, QDir::Files, QDir::Name );
+    REQUIRE( lockCandidates.size() == 1 );
+    const QStringList kRecipeKeys{
       QStringLiteral( "vendor/node/runtime.lock.json" ),
       QStringLiteral( "vendor/pi/package-lock.json" ),
       QStringLiteral( "vendor/pi/package.json" ),
       QStringLiteral( "vendor/pi/patches/0001-model-runtime-auth-context.dist.patch" ),
       QStringLiteral( "vendor/pi/patches/0001-model-runtime-auth-context.source.patch" ),
       QStringLiteral( "vendor/pi/patches/manifest.json" ),
-      QStringLiteral( "vendor/pi/pi-1.7.0-runtime.lock.json" ),
+      QStringLiteral( "vendor/pi/" ) + lockCandidates.first(),
     };
 
     QJsonArray sdkFiles;
@@ -712,8 +717,8 @@ struct PiAcceptanceStagedPrefix
     const QJsonObject sdkReceipt{
       { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-runtime/1" ) },
       { QStringLiteral( "target" ), QString::fromLatin1( kPiAcceptanceNativeTarget ) },
-      { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
-      { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
+      { QStringLiteral( "pi_version" ), QString::fromLatin1( SICNU_PI_SDK_VERSION ) },
+      { QStringLiteral( "node_version" ), QString::fromLatin1( SICNU_PI_NODE_VERSION ) },
       { QStringLiteral( "recipes" ), recipes },
       { QStringLiteral( "files" ), sdkFiles },
     };
@@ -722,18 +727,22 @@ struct PiAcceptanceStagedPrefix
 
     QJsonArray productFiles;
     QJsonArray sources;
+    // version.mjs ships with the wrapper since the pinned-version
+    // centralization: checkpoint.mjs imports it, so the staged harness needs
+    // the real file to boot.
     for ( const QString &name : { QStringLiteral( "checkpoint.mjs" ),
                                   QStringLiteral( "controlled-session.mjs" ),
                                   QStringLiteral( "main.mjs" ),
-                                  QStringLiteral( "protocol.mjs" ) } )
+                                  QStringLiteral( "protocol.mjs" ),
+                                  QStringLiteral( "version.mjs" ) } )
     {
       QByteArray data;
       if ( name == QLatin1String( "main.mjs" ) )
         data = mainMjs;
-      else if ( name == QLatin1String( "protocol.mjs" ) || name == QLatin1String( "checkpoint.mjs" ) )
-        data = piAcceptanceReadFile( QDir( sourceDir ).filePath( QStringLiteral( "pi/product-runtime/" ) + name ) );
-      else
+      else if ( name == QLatin1String( "controlled-session.mjs" ) )
         data = QByteArray( "// Controlled session stubbed in Linux host-Node harness without Pi SDK.\n" );
+      else
+        data = piAcceptanceReadFile( QDir( sourceDir ).filePath( QStringLiteral( "pi/product-runtime/" ) + name ) );
       const QString relPath = QStringLiteral( "libexec/sicnu-geo-rs/pi-product/" ) + name;
       piAcceptanceWriteFile( QDir( prefix ).filePath( relPath ), data );
       productFiles.append( QJsonObject{
@@ -753,8 +762,8 @@ struct PiAcceptanceStagedPrefix
       { QStringLiteral( "entry" ), QStringLiteral( "libexec/sicnu-geo-rs/pi-product/main.mjs" ) },
       { QStringLiteral( "requires_sdk" ), QJsonObject{
         { QStringLiteral( "target" ), QString::fromLatin1( kPiAcceptanceNativeTarget ) },
-        { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
-        { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
+        { QStringLiteral( "pi_version" ), QString::fromLatin1( SICNU_PI_SDK_VERSION ) },
+        { QStringLiteral( "node_version" ), QString::fromLatin1( SICNU_PI_NODE_VERSION ) },
         { QStringLiteral( "recipe_digest" ), recipeDigest },
         { QStringLiteral( "receipt_sha256" ), piAcceptanceSha256Hex( sdkBytes ) },
       } },
@@ -924,10 +933,11 @@ async function createMockControlled({ cwd, profile, tools, checkpoint, checkpoin
 async function run() {
   const sdkBytes = await readFile(new URL('../../../share/sicnu-geo-rs/pi-runtime.json', import.meta.url));
   const sdkReceiptSha256 = createHash('sha256').update(sdkBytes).digest('hex');
+  const sdk = JSON.parse(sdkBytes.toString('utf8'));
   const decoder = new JsonLineDecoder();
   let stopped = false;
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: '24.22.3', piVersion: '1.7.0', sdkReceiptSha256 },
+    metadata: { nodeVersion: sdk.node_version, piVersion: sdk.pi_version, sdkReceiptSha256 },
     createSession: createMockControlled,
     emit(frame) {
       const line = `${JSON.stringify(frame)}\n`;
@@ -1237,7 +1247,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
       { QStringLiteral( "mode" ), QStringLiteral( "real" ) },
       { QStringLiteral( "scenario" ), QStringLiteral( "python_run_script" ) },
       { QStringLiteral( "language" ), appliedLanguage },
-      { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
+      { QStringLiteral( "pi_version" ), QString::fromLatin1( SICNU_PI_SDK_VERSION ) },
       { QStringLiteral( "status" ), QStringLiteral( "passed" ) },
       { QStringLiteral( "oracle" ), QJsonObject{
         { QStringLiteral( "valid_pixels_9" ), true },
@@ -1517,7 +1527,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     { QStringLiteral( "mode" ), QStringLiteral( "fixture" ) },
     { QStringLiteral( "scenario" ), QStringLiteral( "rs:spectral_index" ) },
     { QStringLiteral( "language" ), appliedLanguage },
-    { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
+    { QStringLiteral( "pi_version" ), QString::fromLatin1( SICNU_PI_SDK_VERSION ) },
     { QStringLiteral( "status" ), QStringLiteral( "passed" ) },
     { QStringLiteral( "oracle" ), QJsonObject{
       { QStringLiteral( "all_12_pixels_ndvi_half" ), allTwelvePixelsNdvHalf },

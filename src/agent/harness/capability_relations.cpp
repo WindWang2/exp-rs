@@ -10,6 +10,7 @@
 #include <QIODevice>
 
 #include <algorithm>
+#include <cctype>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -21,6 +22,19 @@ namespace sicnu::agent::harness {
 namespace {
 
 using Json::Value;
+
+std::string normalizedRadiometricState( std::string value )
+{
+  for ( char &c : value )
+    c = static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
+  if ( value == "dn" || value == "digital_number" )
+    return "digital_number";
+  if ( value == "toa" || value == "toa_reflectance" )
+    return "toa_reflectance";
+  if ( value == "boa" || value == "reflectance" || value == "surface_reflectance" )
+    return "surface_reflectance";
+  return value;
+}
 
 bool factsMatch( const Value &when, const Value &facts, std::string *missingKey )
 {
@@ -42,7 +56,10 @@ bool factsMatch( const Value &when, const Value &facts, std::string *missingKey 
       for ( const Value &candidate : wanted )
       {
         if ( candidate.isString() && actual.isString() &&
-             candidate.asString() == actual.asString() )
+             ( candidate.asString() == actual.asString() ||
+               ( key == "radiometric_state" &&
+                 normalizedRadiometricState( candidate.asString() ) ==
+                   normalizedRadiometricState( actual.asString() ) ) ) )
         {
           matched = true;
           break;
@@ -63,7 +80,11 @@ bool factsMatch( const Value &when, const Value &facts, std::string *missingKey 
         ( ( actual.asBool() && wanted.asString() == "true" ) ||
           ( !actual.asBool() && wanted.asString() == "false" ) );
       const bool stringMatch =
-        actual.isString() && actual.asString() == wanted.asString();
+        actual.isString() &&
+        ( actual.asString() == wanted.asString() ||
+          ( key == "radiometric_state" &&
+            normalizedRadiometricState( actual.asString() ) ==
+              normalizedRadiometricState( wanted.asString() ) ) );
       if ( !boolMatch && !stringMatch )
       {
         if ( missingKey )

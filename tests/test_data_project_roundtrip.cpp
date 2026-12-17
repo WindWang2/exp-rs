@@ -1328,3 +1328,54 @@ TEST_CASE("A project missing the temporalCollections element reads cleanly",
   CHECK(readSucceeded);
   CHECK(context->dataManager().temporalCollections().isEmpty());
 }
+
+TEST_CASE("An empty governed workspace object is valid project state",
+          "[project][data_roundtrip][workspace]") {
+  QgsProject *project = QgsProject::instance();
+  project->clear();
+
+  QgsMapCanvas canvas;
+  const sicnu::display::DisplayViewSpec viewSpec{
+      &canvas, project->layerTreeRoot(), project->layerStore()};
+  auto createdContext = sicnu::app::ProjectContext::create(viewSpec);
+  REQUIRE(createdContext);
+  std::unique_ptr<sicnu::app::ProjectContext> context = createdContext.take();
+
+  QDomDocument document;
+  REQUIRE(document.setContent(QStringLiteral(
+      "<qgis><sicnuDataManager version=\"3\"><assets/><workspace schemaVersion=\"1\"><document>{}</document></workspace></sicnuDataManager></qgis>")));
+
+  sicnu::app::DataProjectSerializer serializer;
+  const sicnu::data::Result<void> read = serializer.read(document, *project, *context);
+  CHECK(static_cast<bool>(read));
+  for (const auto &diagnostic : read.diagnostics())
+    CHECK(diagnostic.code != QStringLiteral("workspace.block_unparseable"));
+  CHECK(context->workspaceService().hasCachedProjectJson());
+}
+
+TEST_CASE("An unsupported governed workspace schema is not silently restored",
+          "[project][data_roundtrip][workspace]") {
+  QgsProject *project = QgsProject::instance();
+  project->clear();
+
+  QgsMapCanvas canvas;
+  const sicnu::display::DisplayViewSpec viewSpec{
+      &canvas, project->layerTreeRoot(), project->layerStore()};
+  auto createdContext = sicnu::app::ProjectContext::create(viewSpec);
+  REQUIRE(createdContext);
+  std::unique_ptr<sicnu::app::ProjectContext> context = createdContext.take();
+
+  QDomDocument document;
+  REQUIRE(document.setContent(QStringLiteral(
+      "<qgis><sicnuDataManager version=\"3\"><assets/><workspace schemaVersion=\"99\"><document>{}</document></workspace></sicnuDataManager></qgis>")));
+
+  sicnu::app::DataProjectSerializer serializer;
+  const sicnu::data::Result<void> read = serializer.read(document, *project, *context);
+  CHECK(static_cast<bool>(read));
+  bool sawUnsupportedSchema = false;
+  for (const auto &diagnostic : read.diagnostics())
+    sawUnsupportedSchema = sawUnsupportedSchema ||
+        diagnostic.code == QStringLiteral("workspace.unsupported_schema_version");
+  CHECK(sawUnsupportedSchema);
+  CHECK_FALSE(context->workspaceService().hasCachedProjectJson());
+}

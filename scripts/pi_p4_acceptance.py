@@ -111,6 +111,24 @@ def probe_configuration() -> dict:
     }
 
 
+def pinned_versions(repo_root: Path) -> dict:
+    """Read the pinned Pi/Node versions from their single sources.
+
+    pi_version: pi/product-runtime/version.mjs (the exact export line the
+    product wrapper ships); node_version: vendor/node/runtime.lock.json. Any
+    unreadable pin is a usage error - never a silent stale default.
+    """
+    version_mjs = (repo_root / "pi/product-runtime/version.mjs").read_text(encoding="utf-8")
+    match = re.search(r'export const PI_VERSION = "([^"]+)"', version_mjs)
+    if not match:
+        raise RuntimeError("cannot read PI_VERSION from pi/product-runtime/version.mjs")
+    node_lock = json.loads((repo_root / "vendor/node/runtime.lock.json").read_text(encoding="utf-8"))
+    node_version = node_lock.get("node_version")
+    if not isinstance(node_version, str) or not node_version:
+        raise RuntimeError("cannot read node_version from vendor/node/runtime.lock.json")
+    return {"pi_version": match.group(1), "node_version": node_version}
+
+
 def find_test_binary(build_dir: Path, explicit: str | None) -> Path | None:
     if explicit:
         candidate = Path(explicit)
@@ -196,6 +214,12 @@ def main() -> int:
     evidence_dir = args.evidence_dir or repo_root / "build-logs" / "pi-p4-real"
     evidence_dir.mkdir(parents=True, exist_ok=True)
 
+    try:
+        pinned = pinned_versions(repo_root)
+    except (OSError, RuntimeError, json.JSONDecodeError) as error:
+        print(f"pinned version sources unreadable: {error}", file=sys.stderr)
+        return EXIT_USAGE
+
     binary = find_test_binary(args.build_dir, args.binary)
     probe = probe_configuration()
     global REDACTIONS
@@ -206,8 +230,10 @@ def main() -> int:
         "language": args.language,
         "mode": "real" if args.real else "fixture",
         "runs_requested": args.runs,
-        # Pins mirrored from src/agent/runtime/pi_process.cpp (verify + handshake).
-        "sdk": {"pi_version": "1.7.0", "node_version": "24.22.3"},
+        # Single-source pins (version.mjs + vendor/node lock); the evidence
+        # cross-check below fails a run whose binary was built against any
+        # other compiled SICNU_PI_SDK_VERSION.
+        "sdk": pinned,
         "config_probe": probe,
         "binary_found": binary is not None,
         "status": "pending",
@@ -265,6 +291,14 @@ def main() -> int:
             attempt_record = dict(outcome)
             attempt_record["attempt"] = attempt
             evidence = read_evidence(evidence_path, report["mode"]) if outcome["exit_code"] == 0 else None
+            if evidence is not None and evidence.get("pi_version") != pinned["pi_version"]:
+                # Fixture/product version drift: the compiled test binary
+                # stamped a different pin than the vendored runtime declares.
+                attempt_record["version_mismatch"] = {
+                    "driver_pi_version": pinned["pi_version"],
+                    "evidence_pi_version": evidence.get("pi_version"),
+                }
+                evidence = None
             attempt_record["evidence_ok"] = evidence is not None
             run_record["attempts"].append(attempt_record)
             last_started = time.monotonic()

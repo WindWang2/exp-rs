@@ -29,6 +29,7 @@
 #include <synthetic_raster_builder.h>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -171,6 +172,26 @@ std::string seedExperimentStore( const std::string &dir, QString *experimentIdOu
 }
 
 } // namespace
+
+TEST_CASE( "smoke: rebuilding course home does not echo programmatic mode changes",
+           "[teaching][smoke][course]" )
+{
+  ensureApp();
+  CourseHomePage page;
+  int modeEmissions = 0;
+  QObject::connect( &page, &CourseHomePage::modeChanged, &page,
+                    [&]( const QString & ) { ++modeEmissions; } );
+
+  sicnu::teaching::CourseHomeViewModel vm;
+  vm.ok = true;
+  vm.mode = sicnu::teaching::ExperienceMode::Expert;
+  page.setViewModel( vm );
+
+  auto *combo = page.findChild<QComboBox *>();
+  REQUIRE( combo != nullptr );
+  CHECK( combo->currentData().toString() == QStringLiteral( "expert" ) );
+  CHECK( modeEmissions == 0 );
+}
 
 TEST_CASE( "smoke: course home loads the shipped curriculum honestly",
            "[teaching][smoke][course]" )
@@ -874,4 +895,21 @@ TEST_CASE( "smoke: fail-closed timeline disables validate/export affordances (r8
   CHECK( validateBtn->isEnabled() );
   CHECK( exportBtn->isEnabled() );
   CHECK( artifactEdit->isEnabled() );
+}
+
+TEST_CASE( "smoke: duplicate human evidence submissions are not accumulated",
+           "[teaching][smoke][evidence]" )
+{
+  DockFixture fx( "dedupe_evidence" );
+  fx.dock->openLab( QStringLiteral( "m01" ), QStringLiteral( "lab15_data_inspection" ) );
+  auto *ws = workspaceOf( fx.dock );
+  REQUIRE( ws != nullptr );
+
+  emit ws->humanEvidenceSubmitted( QStringLiteral( "step_1" ), QStringLiteral( "same evidence" ) );
+  emit ws->humanEvidenceSubmitted( QStringLiteral( "step_1" ), QStringLiteral( "same evidence" ) );
+
+  const auto session =
+    sicnu::teaching::LabSessionState::loadFromFile( fx.dock->sessionPath().toStdString() );
+  REQUIRE( session.ok );
+  CHECK( session.evidenceRefs.size() == 1 );
 }

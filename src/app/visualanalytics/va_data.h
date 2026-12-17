@@ -13,6 +13,8 @@
 #include <QString>
 #include <QVector>
 
+#include <algorithm>
+
 namespace sicnu::app::va
 {
 
@@ -138,7 +140,8 @@ inline VaData filterScatterByXRange( const VaData &scatterData, double x0, doubl
     filtered.scatter.cols.clear();
     filtered.scatter.rows.clear();
     const VaScatter &source = scatterData.scatter;
-    for ( int i = 0; i < source.xs.size(); ++i )
+    const int pointCount = std::min( source.xs.size(), source.ys.size() );
+    for ( int i = 0; i < pointCount; ++i )
     {
         const double v = source.xs.at( i );
         if ( v < x0 || v > x1 )

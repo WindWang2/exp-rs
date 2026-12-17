@@ -51,6 +51,22 @@ QgsAnnotationLayer *RsAnnotationController::annotationLayer()
     return layer;
 }
 
+
+QgsAnnotationLayer *RsAnnotationController::existingAnnotationLayer() const
+{
+    if ( mLayer )
+        return mLayer.data();
+    if ( !mProject )
+        return nullptr;
+    const QMap<QString, QgsMapLayer *> layers = mProject->mapLayers( true );
+    for ( QgsMapLayer *layer : layers )
+    {
+        if ( auto *ann = qobject_cast<QgsAnnotationLayer *>( layer ) )
+            return ann;
+    }
+    return nullptr;
+}
+
 QString RsAnnotationController::addPointText( const QString &text, const QgsPointXY &point, double sizePt )
 {
     QgsAnnotationLayer *layer = annotationLayer();
@@ -74,7 +90,7 @@ QString RsAnnotationController::addMarker( const QgsPointXY &point )
 
 bool RsAnnotationController::removeItem( const QString &itemId )
 {
-    QgsAnnotationLayer *layer = mLayer.data();
+    QgsAnnotationLayer *layer = existingAnnotationLayer();
     if ( !layer )
         return false;
     return layer->removeItem( itemId );
@@ -82,7 +98,7 @@ bool RsAnnotationController::removeItem( const QString &itemId )
 
 int RsAnnotationController::itemCount() const
 {
-    QgsAnnotationLayer *layer = mLayer.data();
+    QgsAnnotationLayer *layer = existingAnnotationLayer();
     return layer ? layer->items().size() : 0;
 }
 

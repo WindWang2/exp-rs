@@ -445,3 +445,18 @@ TEST_CASE( "guard cancel discards the whole command", "[edit_session][f11][oracl
 
     delete layer;
 }
+
+TEST_CASE( "destroying an attached layer drops session tracking", "[edit_session][f11][lifetime]" )
+{
+    EditFixture fx;
+    RsEditSession session;
+    auto *layer = makePointLayer( QStringLiteral( "destroyed" ) );
+    const QString layerId = layer->id();
+
+    REQUIRE( session.attachLayer( layer ).isEmpty() );
+    REQUIRE( session.isAttached( layerId ) );
+
+    delete layer;
+    CHECK_FALSE( session.isAttached( layerId ) );
+    CHECK( session.layer( layerId ) == nullptr );
+}

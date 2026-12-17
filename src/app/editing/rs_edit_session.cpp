@@ -333,6 +333,10 @@ void RsEditSession::connectLayer( const QString &layerId, QgsVectorLayer *layer 
     {
         entry.connections << connect( stack, &QUndoStack::indexChanged, this, changed );
     }
+    connect( layer, &QObject::destroyed, this, [this, layerId]() {
+        dropLayer( layerId );
+        emit stateChanged();
+    } );
 }
 
 void RsEditSession::refresh( const QString &layerId )

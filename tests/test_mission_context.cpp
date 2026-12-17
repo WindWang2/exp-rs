@@ -86,6 +86,36 @@ TEST_CASE( "mission_context round-trips through QJson", "[d18][mission]" )
   REQUIRE( restored.results.front().kind == ObjectKind::Result );
 }
 
+TEST_CASE( "mission_context rejects malformed extents instead of inventing zero bounds", "[d18][mission]" )
+{
+  MissionContext seed;
+  seed.missionId = QStringLiteral( "m-extent" );
+  seed.spatial.hasExtent = true;
+  seed.spatial.xmin = 1;
+  seed.spatial.ymin = 2;
+  seed.spatial.xmax = 3;
+  seed.spatial.ymax = 4;
+  seed.map.hasExtent = true;
+  seed.map.xmin = 10;
+  seed.map.ymin = 20;
+  seed.map.xmax = 30;
+  seed.map.ymax = 40;
+
+  QJsonObject doc = sicnu::app::missionContextToJson( seed );
+  QJsonObject spatial = doc.value( QStringLiteral( "spatial" ) ).toObject();
+  spatial.insert( QStringLiteral( "extent" ), QJsonArray{ 1.0, QStringLiteral( "bad" ), 3.0, 4.0 } );
+  doc.insert( QStringLiteral( "spatial" ), spatial );
+  QJsonObject map = doc.value( QStringLiteral( "map" ) ).toObject();
+  map.insert( QStringLiteral( "extent" ), QJsonArray{ 10.0, 20.0, QStringLiteral( "bad" ), 40.0 } );
+  doc.insert( QStringLiteral( "map" ), map );
+
+  MissionContext restored;
+  QString err;
+  REQUIRE( sicnu::app::missionContextFromJson( doc, restored, &err ) );
+  CHECK_FALSE( restored.spatial.hasExtent );
+  CHECK_FALSE( restored.map.hasExtent );
+}
+
 TEST_CASE( "mission_context rejects wrong kind/version", "[d18][mission]" )
 {
   MissionContext out;
