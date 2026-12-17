@@ -281,6 +281,17 @@ Json::Value evaluateFeasibility( const Json::Value &capabilityEntry,
              "' is not among the capability's input modalities" );
     return result;
   }
+  if ( modalityChecked && !modalityMatched )
+  {
+    // #2312 AG-04-F09: the capability declares modalities but the dataset's
+    // own modality is unknown — compatibility is UNVERIFIABLE. Passing
+    // silently scored unknown-modality datasets at 1.0, ABOVE absent
+    // understanding (which warns, -0.25): partial evidence must never
+    // outrank no evidence.
+    warn( error_codes::kModalityMismatch,
+          "Dataset modality is unknown; compatibility with the capability's "
+          "declared modalities cannot be verified" );
+  }
 
   // Band-role demands against the dataset's actual bands/roles.
   const facts::BandFacts datasetBands = bandFacts( understanding );

@@ -519,6 +519,28 @@ TEST_CASE( "feasibility uses dataset facts, not guesses",
   REQUIRE( blind["feasible"].asBool() );
   REQUIRE( blind["score"].asDouble() < 1.0 );
 
+  // AG-04-F09: modality present-but-"unknown" is unverifiable compatibility —
+  // it must warn (and score below 1.0), not silently pass ABOVE the
+  // absent-understanding case.
+  Json::Value unknownModality;
+  unknownModality["modality"] = "unknown";
+  unknownModality["band_count"] = 4;
+  unknownModality["bands"][0]["role"] = "blue";
+  unknownModality["bands"][1]["role"] = "green";
+  unknownModality["bands"][2]["role"] = "red";
+  unknownModality["bands"][3]["role"] = "nir";
+  unknownModality["radiometric_state"] = "surface_reflectance";
+  const Json::Value unverifiable = evaluateFeasibility( ndviEntry, unknownModality );
+  REQUIRE( unverifiable["feasible"].asBool() );
+  REQUIRE( unverifiable["score"].asDouble() < 1.0 );
+  bool modalityWarning = false;
+  for ( const Json::Value &entry : unverifiable["why_not"] )
+  {
+    if ( entry["code"].asString() == "MODALITY_MISMATCH" )
+      modalityWarning = true;
+  }
+  REQUIRE( modalityWarning );
+
   // Ranked candidates: NDVI intent over the optical scene lists capabilities
   // and puts feasible ones first.
   const Json::Value candidates = capabilityCandidates( "ndvi", optical );
