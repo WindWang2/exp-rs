@@ -136,6 +136,9 @@ class RsGeorefParamsPanel : public QWidget
 
     QLabel *mSrcCrsLabel = nullptr;
     QgsProjectionSelectionWidget *mCrsWidget = nullptr;
+    /// UI-09-F03: the user's destination CRS before RPC mode forced EPSG:4326,
+    /// restored when leaving RPC mode (empty = nothing to restore).
+    QString mPreRpcDestCrs;
     QLabel *mProjNameLabel = nullptr;
 
     QLineEdit *mOutputPath = nullptr;
