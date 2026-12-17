@@ -3015,6 +3015,8 @@ void QgsClassificationMainWindow::applyClassification()
 
       if ( m_workflow )
         m_workflow->setHasFullClassifyResult( true );
+      if ( m_flowchartWidget )
+        m_flowchartWidget->setClassificationInfo( algoForLog, 0 );
 
       if ( m_accuracyPanel && !accuracyPtr->classIds.isEmpty() )
       {
@@ -3028,6 +3030,10 @@ void QgsClassificationMainWindow::applyClassification()
         m_accuracyPanel->setResult( *accuracyPtr, names );
         if ( m_workflow )
           m_workflow->setHasAccuracyMetrics( true );
+        // UI-11-F05 (#2310): the flowchart accuracy badge must reflect the
+        // real metrics instead of the permanent "not assessed" placeholder.
+        if ( m_flowchartWidget )
+          m_flowchartWidget->setAccuracyInfo( accuracyPtr->overallAccuracy, accuracyPtr->kappa );
       }
 
       auto *classLayer = new QgsRasterLayer(
@@ -3411,6 +3417,9 @@ long QgsClassificationMainWindow::startPostProcessTask(
       setClassifyBusy( false );
       if ( m_workflow )
         m_workflow->setHasPostProcessResult( true );
+      if ( m_flowchartWidget )
+        m_flowchartWidget->setPostProcessInfo(
+          outRaster.isEmpty() ? QString() : QFileInfo( outRaster ).fileName() );
 
       if ( !outRaster.isEmpty() && !polygonizeIntermediate )
       {
@@ -4193,6 +4202,8 @@ void QgsClassificationMainWindow::loadClassifierModel()
         m_accuracyPanel->setResult( sidecarAccuracy, names );
         if ( m_workflow )
           m_workflow->setHasAccuracyMetrics( true );
+        if ( m_flowchartWidget )
+          m_flowchartWidget->setAccuracyInfo( sidecarAccuracy.overallAccuracy, sidecarAccuracy.kappa );
       }
       SICNU_LOG_INFO( SicnuLogTags::Classification,
                       QString( "Loaded model sidecar: %1 (method=%2)" )
@@ -4383,6 +4394,8 @@ void QgsClassificationMainWindow::exportSelectedStep7()
   {
     if ( m_workflow )
       m_workflow->setHasExportedOrLoadedToMain( true );
+    if ( m_flowchartWidget )
+      m_flowchartWidget->setExportInfo( tr( "Export finished" ) );
     refreshWorkflowUi();
     if ( statusBar() )
       statusBar()->showMessage( tr( "Export Selected Finished" ), 4000 );
