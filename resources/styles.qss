@@ -147,20 +147,8 @@ QPushButton[danger="true"]:disabled {
     color: #8A93A0;
 }
 
-QPushButton[ai="true"] {
-    background-color: rgba(110, 86, 207, 0.09); /* ai-soft */
-    border: 1px solid rgba(110, 86, 207, 0.42); /* ai-line */
-    color: #6E56CF; /* ai */
-}
 
-QPushButton[ai="true"]:hover {
-    background-color: rgba(110, 86, 207, 0.15);
-}
 
-QPushButton[ai="true"]:disabled {
-    border-color: #E2E6EB;
-    color: #8A93A0;
-}
 
 /* ============ Progress Bar ============ */
 QProgressBar {
