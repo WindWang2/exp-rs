@@ -1081,3 +1081,14 @@ TEST_CASE( "x-ui-03-p3-3: remote layer sources must pre-open off the GUI thread"
     REQUIRE( source.find( "worker pre-open pattern" ) != std::string::npos );
     REQUIRE( source.find( "/vsicurl/" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ui-06-f09: preference keys carry a documented compensation contract", "[swarm][x-ui][06-f09]" )
+{
+    // #2311 X-UI-06-F09: no settingsChanged signal exists by design — the
+    // contract is same-commit compensation in options(), documented so new
+    // keys cannot silently forget their wiring.
+    const QByteArray raw = sourceFile( "docs/ui-architecture.md" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "compensation contract" ) != std::string::npos );
+    REQUIRE( source.find( "New preference key" ) != std::string::npos );
+}

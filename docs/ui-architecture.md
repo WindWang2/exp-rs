@@ -247,6 +247,13 @@ and type sizes. `themeIsDark()` is the single theme probe.
    contract; no cross-panel widget reaches.
 4. New status/color → add to `design_tokens.h` + both QSS files in one change.
 5. New result shape → extend `RsResultSummary` (it degrades to raw JSON).
+6. New preference key → the compensation contract (X-UI-06-F09): the
+   application of the key belongs in `QgisDesktopWindow::options()` right
+   beside the existing keys, in the same commit that introduces the key.
+   There is deliberately no `settingsChanged` signal — no consumer needs one
+   today, and a broadcast signal invites exactly the lazy re-reads the
+   central compensation exists to prevent; add the signal the day a real
+   second consumer appears, not before.
 
 ---
 
