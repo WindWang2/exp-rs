@@ -929,3 +929,15 @@ TEST_CASE( "x-ui-04-f02-04: ui architecture doc matches implementation order and
     REQUIRE( source.find( "zero" ) != std::string::npos );
     REQUIRE( source.find( "runGdalTask` escape hatch still exists" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ui-01-f02: pipeline editor icons resolve through the qrc directly", "[swarm][x-ui][01-f02]" )
+{
+    const QByteArray raw = sourceFile( "src/app/workflow/pipeline_editor_dock.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // The repo configures no icon theme search paths, so QIcon::fromTheme
+    // resolves only against whatever the host OS happens to provide —
+    // platform-inconsistent by construction. The registered qrc icons are
+    // the intended look on every platform; no dead indirection.
+    REQUIRE( source.find( "fromTheme" ) == std::string::npos );
+    REQUIRE( source.find( "SicnuIcons::kFileNew" ) != std::string::npos );
+}
