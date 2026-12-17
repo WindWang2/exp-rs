@@ -181,6 +181,43 @@ TEST_CASE( "explicit overrides win over the level matrix", "[autonomy][decision]
     REQUIRE( deny.reasonCode == autonomy_reason_codes::kOverrideDenied );
 }
 
+TEST_CASE( "downgrade never targets a deny-overridden capability (AG-03-P3-1)",
+           "[autonomy][decision]" )
+{
+    // L3 teacher requests plan_generation (L4): the natural downgrade target
+    // is next_step_recommendation — but it sits under an explicit deny
+    // override, so the ladder must descend to error_localization instead.
+    const AutonomyPolicyParseResult parsed = parseAutonomyPolicyJson(
+        R"({"schema":"sicnu.autonomy-policy/1","level":"L3","mode":"instructor",
+            "capability_overrides":{"next_step_recommendation":{"decision":"deny"}}})" );
+    REQUIRE( parsed.ok );
+    const AutonomyDecision decision = decideAutonomy(
+        parsed.policy, requestOf( "lab", "teacher", assistance_capabilities::kPlanGeneration ) );
+    REQUIRE( decision.kind == AutonomyDecisionKind::Downgrade );
+    CHECK( decision.downgradeTo == assistance_capabilities::kErrorLocalization );
+
+    // When every assistive rung down to the floor is denied, no downgrade is
+    // possible at all — the engine denies rather than suggesting a refused
+    // capability.
+    const AutonomyPolicyParseResult allDenied = parseAutonomyPolicyJson(
+        R"({"schema":"sicnu.autonomy-policy/1","level":"L3","mode":"instructor",
+            "capability_overrides":{
+              "next_step_recommendation":{"decision":"deny"},
+              "error_localization":{"decision":"deny"},
+              "concept_hint":{"decision":"deny"}}})" );
+    REQUIRE( allDenied.ok );
+    const AutonomyDecision floored = decideAutonomy(
+        allDenied.policy, requestOf( "lab", "teacher", assistance_capabilities::kPlanGeneration ) );
+    CHECK( floored.kind == AutonomyDecisionKind::Deny );
+
+    // Control: without the override the natural target is unchanged.
+    const AutonomyPolicy plain = policyOf( "L3", "instructor" );
+    const AutonomyDecision control = decideAutonomy(
+        plain, requestOf( "lab", "teacher", assistance_capabilities::kPlanGeneration ) );
+    REQUIRE( control.kind == AutonomyDecisionKind::Downgrade );
+    CHECK( control.downgradeTo == assistance_capabilities::kNextStepRecommendation );
+}
+
 TEST_CASE( "lab students never receive autonomous execution — structurally", "[autonomy][decision]" )
 {
     const AutonomyPolicyParseResult parsed = parseAutonomyPolicyJson(

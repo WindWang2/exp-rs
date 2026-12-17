@@ -160,8 +160,32 @@ AutonomyDecision decideAutonomy( const AutonomyPolicy &policy, const AutonomyReq
     //    still be help, so L0 denies instead of downgrading.
     if ( !isExecution )
     {
-        const std::string target = highestCapabilityWithinLevel( decision.effectiveLevel );
-        if ( target != assistance_capabilities::kReadOnlyQuery )
+        // #2312 AG-03-P3-1: a capability under an explicit deny override must
+        // never be offered as the downgrade target — the suggestion would be
+        // refused the moment it is exercised. Walk the ladder down past denied
+        // capabilities; read_only_query stays the floor (never a downgrade).
+        auto denyOverridden = [&]( const std::string &capability )
+        {
+            for ( const auto &override : policy.overrides )
+                if ( override.first == capability && override.second.decision == "deny" )
+                    return true;
+            return false;
+        };
+        std::string target;
+        for ( int ladder = static_cast<int>( decision.effectiveLevel ); ladder >= 1; --ladder )
+        {
+            const std::string candidate =
+                highestCapabilityWithinLevel( static_cast<AutonomyLevel>( ladder ) );
+            if ( candidate == target )
+                continue; // same capability spans several levels
+            target = candidate;
+            if ( target == assistance_capabilities::kReadOnlyQuery )
+                break; // floor: not a downgrade target at all
+            if ( !denyOverridden( target ) )
+                break;
+        }
+        if ( !target.empty() && target != assistance_capabilities::kReadOnlyQuery &&
+             !denyOverridden( target ) )
         {
             decision.kind = AutonomyDecisionKind::Downgrade;
             decision.reasonCode = autonomy_reason_codes::kDowngraded;
