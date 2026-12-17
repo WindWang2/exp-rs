@@ -44,6 +44,8 @@
 - Consequences: GUI, CLI and MCP share one execution path for the migrated
   tools; the 2 GiB soft cap of the old contrast-stretch/enhancement lambdas is
   gone (streaming tiles); large-raster silent failures become typed errors;
-  the known dialog set cannot reintroduce inline kernels without a red test —
-  a NEW dialog file is outside the scan until added to the list (reviewers
-  must enforce that).
+  the known dialog set cannot reintroduce inline kernels without a red test.
+  X-UI-03-P3-1 follow-up: the forbidden-pattern half now scans the whole
+  dialogs directory, so a NEW dialog file is covered the moment it lands;
+  the positive submit-through-the-seam half keeps the audited list (a dialog
+  that submits nothing has nothing to route).
