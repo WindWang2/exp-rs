@@ -50,8 +50,11 @@ inline bool readBoundedString( const Json::Value &object, const std::string &key
     out = object[key].asString();
     if ( !boundedNonEmpty( out, max ) )
     {
+        // #2314 SP-06-F09: the cap counts bytes (see boundedNonEmpty), so the
+        // message must say bytes — a multibyte UTF-8 string hits it long
+        // before its character count suggests.
         err = error( "out_of_bounds", "'" + key + "' empty or over " + std::to_string( max )
-                                         + " chars" );
+                                         + " bytes" );
         return false;
     }
     return true;
@@ -72,7 +75,7 @@ inline bool readOptionalBoundedString( const Json::Value &object, const std::str
     out = object[key].asString();
     if ( out.size() > max )
     {
-        err = error( "out_of_bounds", "'" + key + "' over " + std::to_string( max ) + " chars" );
+        err = error( "out_of_bounds", "'" + key + "' over " + std::to_string( max ) + " bytes" );
         return false;
     }
     return true;

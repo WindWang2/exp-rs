@@ -1081,3 +1081,24 @@ TEST_CASE( "x-ui-03-p3-3: remote layer sources must pre-open off the GUI thread"
     REQUIRE( source.find( "worker pre-open pattern" ) != std::string::npos );
     REQUIRE( source.find( "/vsicurl/" ) != std::string::npos );
 }
+
+TEST_CASE( "sp-02-p3-1/06-f09 batch: dead includes dropped, byte-cap wording honest, host mistype refused", "[swarm][sp-batch]" )
+{
+    {
+        const QByteArray raw = sourceFile( "src/workflow/placeholder_grammar.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        REQUIRE( source.find( "#include <regex>" ) == std::string::npos );
+    }
+    {
+        const QByteArray raw = sourceFile( "src/workflow/workflow_definition.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // Present-but-mistyped host is corruption, not absence.
+        REQUIRE( source.find( "not an integer" ) != std::string::npos );
+    }
+    {
+        const QByteArray raw = sourceFile( "src/planner/json_util.h" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // The cap counts bytes; the message must not claim chars.
+        REQUIRE( source.find( "+ \" chars\" )" ) == std::string::npos );
+    }
+}
