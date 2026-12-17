@@ -494,3 +494,11 @@ TEST_CASE( "x-ui-06-f03 georef viewport sync reachable [georef][ui]" )
     REQUIRE( body.find( "ExtentSync" ) != std::string::npos );
     REQUIRE( body.find( "FullLock" ) != std::string::npos );
 }
+
+TEST_CASE( "ui-01-f04 dead crs label removed [ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/main_window_menus.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-01-F04: the hidden never-added crs label (hardcoded EPSG:3857) must not be recreated" );
+    REQUIRE( source.find( "rsCrsLabel" ) == std::string::npos );
+}
