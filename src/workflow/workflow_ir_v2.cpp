@@ -225,7 +225,18 @@ Result<WorkflowDocument> WorkflowIR::fromJson( const QJsonObject &doc )
     def.workflowId = doc.value( QLatin1String( "workflowId" ) ).toString();
     def.name = doc.value( QLatin1String( "name" ) ).toString();
     def.description = doc.value( QLatin1String( "description" ) ).toString();
-    def.metadata = doc.value( QLatin1String( "metadata" ) ).toObject();
+    // #2314 SP-02-P3-3: a present-but-non-object metadata member must not
+    // silently vanish through toObject(). Keep the parse total but surface the
+    // mistyped member as a namespaced marker downstream validation can reject.
+    const QJsonValue metadataValue = doc.value( QLatin1String( "metadata" ) );
+    if ( metadataValue.isObject() )
+        def.metadata = metadataValue.toObject();
+    else if ( !metadataValue.isUndefined() && !metadataValue.isNull() )
+    {
+        QJsonObject marker;
+        marker.insert( QLatin1String( "__mistyped_metadata__" ), true );
+        def.metadata = marker;
+    }
 
     const QJsonArray nodes = doc.value( QLatin1String( "nodes" ) ).toArray();
     def.nodes.reserve( nodes.size() );
@@ -363,6 +374,12 @@ bool WorkflowIR::validateSemantics( const WorkflowDocument &def, QString *outErr
     if ( !supportedSchemaVersions().contains( def.version ) )
         return fail( QStringLiteral( "workflow document claims unsupported version '%1' (supported: %2)" )
                          .arg( def.version, supportedSchemaVersions().join( QLatin1String( ", " ) ) ) );
+
+    // A present-but-mistyped metadata member was preserved as a marker at
+    // parse time (SP-02-P3-3): it is semantic evidence of a corrupt document,
+    // not metadata, and the document is not executable.
+    if ( def.metadata.value( QLatin1String( "__mistyped_metadata__" ) ).toBool() )
+        return fail( QStringLiteral( "workflow document metadata member is not an object" ) );
 
     QSet<QString> nodeIds;
     for ( const NodeFact &node : def.nodes )
