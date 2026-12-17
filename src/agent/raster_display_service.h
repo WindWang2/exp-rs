@@ -6,6 +6,8 @@
 #include <QPointer>
 #include <QString>
 #include <QThread>
+#include <QPair>
+#include <QVector>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -109,6 +111,17 @@ private:
   }
 
   void incrementRevision();
+
+  // #2312 AG-03-F02: renderer creation no longer scans statistics
+  // synchronously (GUI-thread GDAL read of up to 250k pixels per band).
+  // This schedules a worker-thread re-open of the layer source that
+  // computes approximate per-band min/max with GDAL and, back on the GUI
+  // thread, applies a data-driven contrast enhancement to the live
+  // renderer if the layer (and its renderer shape) is still the one the
+  // statistics were computed for. Slots: 0 = gray, 1 = red, 2 = green,
+  // 3 = blue — only slots the current renderer still carries are applied.
+  void scheduleContrastEnhancementUpdate( QgsRasterLayer *layer,
+                                          const QVector<QPair<int, int>> &slotBands );
 
   // #2074: the shell may close or replace these owners between tool
   // callbacks; observe them through guards rather than raw pointers.

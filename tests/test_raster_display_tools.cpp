@@ -3,6 +3,8 @@
 #include <catch2/catch_approx.hpp>
 
 #include <QApplication>
+#include <QEventLoop>
+#include <QThread>
 #include <QTemporaryDir>
 #include <QString>
 #include <QVariantMap>
@@ -578,3 +580,57 @@ TEST_CASE( "RasterDisplayTools - unknown layer gracefully fails resetDisplay", "
 
 
 
+
+TEST_CASE( "RasterDisplayService - enhancement stats arrive asynchronously (AG-03-F02)",
+           "[agent][raster][async_enhancement]" )
+{
+  RasterTestFixture fixture;
+  QTemporaryDir tempDir;
+  REQUIRE( tempDir.isValid() );
+
+  const QString rasterPath = createTestMultibandRaster( tempDir, QStringLiteral( "async.tif" ) );
+  auto *layer = new QgsRasterLayer( rasterPath, QStringLiteral( "async_scene" ) );
+  REQUIRE( layer->isValid() );
+  QgsProject::instance()->addMapLayer( layer );
+
+  RasterDisplayService service;
+  service.setActiveLayerName( layer->name() );
+
+  Json::Value params( Json::objectValue );
+  params["layer"] = layer->name().toStdString();
+  params["red"] = "red";
+  params["green"] = "green";
+  params["blue"] = "blue";
+
+  const Json::Value res = service.setBandComposite( params );
+  REQUIRE( res["status"].asString() == "success" );
+
+  auto *renderer = dynamic_cast<QgsMultiBandColorRenderer *>( layer->renderer() );
+  REQUIRE( renderer != nullptr );
+  REQUIRE( renderer->redContrastEnhancement() != nullptr );
+
+  // Phase 1 — no event loop iteration since the tool returned: the
+  // enhancement is still the instant dtype fallback. Before the fix the
+  // renderer was already carrying the synchronously-scanned data range
+  // (band 4 of the fixture spans 400…598) because the statistics scan ran
+  // inside the GUI-thread tool callback.
+  REQUIRE( renderer->redContrastEnhancement()->minimumValue() == Catch::Approx( 0.0 ) );
+  REQUIRE( renderer->redContrastEnhancement()->maximumValue() == Catch::Approx( 255.0 ) );
+
+  // Phase 2 — the worker-thread scan is delivered through the event loop:
+  // the live renderer picks up the data-driven range and repaints.
+  bool arrived = false;
+  for ( int i = 0; i < 1000 && !arrived; ++i )
+  {
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 5 );
+    arrived = renderer->redContrastEnhancement()->minimumValue() == Catch::Approx( 400.0 );
+    if ( !arrived )
+      QThread::msleep( 2 );
+  }
+  REQUIRE( arrived );
+  REQUIRE( renderer->redContrastEnhancement()->maximumValue() == Catch::Approx( 598.0 ) );
+  REQUIRE( renderer->greenContrastEnhancement()->minimumValue() == Catch::Approx( 300.0 ) );
+  REQUIRE( renderer->blueContrastEnhancement()->minimumValue() == Catch::Approx( 200.0 ) );
+
+  QgsProject::instance()->removeMapLayer( layer );
+}
