@@ -703,3 +703,9 @@ TEST_CASE( "x-ui-05-f02: the constructor applies the theme exactly once", "[swar
     REQUIRE( count == 0 );
     REQUIRE( source.find( "Dark theme applied" ) == std::string::npos );
 }
+
+TEST_CASE( "x-ui-04-f11: qa mask summary guards numeric types before read", "[swarm][x-ui][04-f11]" )
+{
+    requireSourceContains( "src/app/dialogs/qa_mask_dialog.cpp",
+                           { "maskedPixels\"].isNumeric", "maskedPercent\"].isNumeric" } );
+}
