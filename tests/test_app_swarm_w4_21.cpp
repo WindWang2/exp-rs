@@ -691,9 +691,6 @@ TEST_CASE( "x-ui-02-p3-4: modal progress elapsed label is translatable", "[swarm
 
 TEST_CASE( "x-ui-05-f02: the constructor applies the theme exactly once", "[swarm][x-ui][05-f02]" )
 {
-    // applyUiTheme already branches dark/light internally (palette + QSS);
-    // the constructor's second applyDarkPalette-only block was a remnant that
-    // re-applied the palette without the rest of the pipeline.
     const QByteArray raw = sourceFile( "src/app/main_window.cpp" );
     const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
     int count = 0;
@@ -703,6 +700,6 @@ TEST_CASE( "x-ui-05-f02: the constructor applies the theme exactly once", "[swar
         ++count;
         pos += 1;
     }
-    REQUIRE( count == 0 ); // main_window.cpp never calls it directly any more
+    REQUIRE( count == 0 );
     REQUIRE( source.find( "Dark theme applied" ) == std::string::npos );
 }
