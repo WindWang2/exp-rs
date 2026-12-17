@@ -478,8 +478,13 @@ def main() -> int:
                  if Path(r["file"]).as_posix() == str(path)),
                 None)
             if actual is None:
-                failures.append(f"allow: {path} is not in the audited file list")
-            elif actual > cap:
+                # X-UI-02-P3-5: a file that no longer carries any Chinese at
+                # all drops out of the scan — that is the burn-down end state,
+                # not a violation. Treat it as nonui_zh=0 so a zero cap (the
+                # strictest ratchet) passes cleanly; should Chinese creep back
+                # in, the file re-enters the scan and fails against the cap.
+                actual = 0
+            if actual > cap:
                 failures.append(f"nonui_zh[{path}]={actual} > file cap {cap}")
         for k in ("hard_zh", "hard_en", "fmt_concat", "tr_zh_source"):
             if totals.get(k, 0) > base.get(k, 0):

@@ -854,3 +854,24 @@ TEST_CASE( "x-ui-02-p3-1: qss object-name selectors have live widgets", "[swarm]
         }
     }
 }
+
+TEST_CASE( "x-ui-02-p3-5: i18n caps ratchet with burn-down and zero-chinese files pass", "[swarm][x-ui][02-p3-5]" )
+{
+    const QByteArray rawScript = sourceFile( "scripts/audit_i18n_strings.py" );
+    const std::string script( rawScript.constData(), static_cast<size_t>( rawScript.size() ) );
+    // A file whose Chinese strings are fully migrated drops out of the scan;
+    // that must count as nonui_zh=0 (the burn-down end state), not a violation.
+    REQUIRE( script.find( "X-UI-02-P3-5" ) != std::string::npos );
+    REQUIRE( script.find( "actual = 0" ) != std::string::npos );
+    REQUIRE( script.find( "is not in the audited file list" ) == std::string::npos );
+
+    const QByteArray rawBase = sourceFile( "tests/fixtures/i18n_string_baseline.json" );
+    const std::string base( rawBase.constData(), static_cast<size_t>( rawBase.size() ) );
+    // Ratcheted caps: the audit measured these files well below their stale
+    // caps (0/0/0/0/186 actuals), so the ratchet lowers them in the same PR.
+    REQUIRE( base.find( "\"src/app/teaching/lab_cockpit_dock.cpp\": 0" ) != std::string::npos );
+    REQUIRE( base.find( "\"src/agent/agent_copilot_dock_widget.cpp\": 0" ) != std::string::npos );
+    REQUIRE( base.find( "\"src/science_context/capability_router.cpp\": 0" ) != std::string::npos );
+    REQUIRE( base.find( "\"src/app/shell/rs_operator_catalog_panel.cpp\": 0" ) != std::string::npos );
+    REQUIRE( base.find( "\"src/processing/algorithm_help_catalog.cpp\": 186" ) != std::string::npos );
+}
