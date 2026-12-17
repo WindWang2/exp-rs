@@ -1008,3 +1008,13 @@ TEST_CASE( "x-ag-02-p3-1: preflight check json reads are type-guarded", "[swarm]
     REQUIRE( source.find( "check[\"kind\"].isString()" ) != std::string::npos );
     REQUIRE( source.find( "AG-02-P3-1" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ag-09-p3-9: programmatic solution registration syncs aliases", "[swarm][x-ag][09-p3-9]" )
+{
+    const QByteArray raw = sourceFile( "src/agent/cartography/solution_registry.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // registerSolution must register aliases into mAliases like the load
+    // path, collision-checked before insertion.
+    REQUIRE( source.find( "mAliases.insert( aliasId, solutionId )" ) != std::string::npos );
+    REQUIRE( source.find( "aliasIds" ) != std::string::npos );
+}

@@ -729,7 +729,34 @@ bool SolutionRegistry::registerSolution( Json::Value doc, QString *error )
                  : inheritanceProblems.front();
     return false;
   }
-  mSolutions.insert( QString::fromStdString( doc["id"].asString() ), resolved );
+  const QString solutionId = QString::fromStdString( doc["id"].asString() );
+  // #2312 AG-09-P3-9: the disk-load path registers aliases into mAliases,
+  // and a programmatic registration must follow the same rule — otherwise
+  // the solution is unreachable by alias through find(). Same collision
+  // discipline as the load path, checked BEFORE any insertion so a colliding
+  // registration never leaves a half-registered solution behind.
+  QStringList aliasIds;
+  if ( resolved.isMember( "aliases" ) && resolved["aliases"].isArray() )
+  {
+    for ( const auto &alias : resolved["aliases"] )
+    {
+      if ( !alias.isString() )
+        continue;
+      const QString aliasId = QString::fromStdString( alias.asString() );
+      if ( aliasId.isEmpty() )
+        continue;
+      if ( mSolutions.contains( aliasId ) || mAliases.contains( aliasId ) )
+      {
+        if ( error )
+          *error = QStringLiteral( "alias '%1' collides" ).arg( aliasId );
+        return false;
+      }
+      aliasIds << aliasId;
+    }
+  }
+  mSolutions.insert( solutionId, resolved );
+  for ( const QString &aliasId : aliasIds )
+    mAliases.insert( aliasId, solutionId );
   return true;
 }
 
