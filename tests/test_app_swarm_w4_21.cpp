@@ -543,3 +543,17 @@ TEST_CASE( "ui-11-f02 in-flight classification guards image switch [classificati
     const std::string body = source.substr( pos, end - pos );
     REQUIRE( body.find( "m_classifyBusy" ) != std::string::npos );
 }
+
+TEST_CASE( "ui-11-f03 project load restores paths after reopen [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-11-F03: result paths must be restored AFTER openSourceRaster — the open clears them" );
+    const auto fnPos = source.find( "bool QgsClassificationMainWindow::loadProjectFromFile" );
+    REQUIRE( fnPos != std::string::npos );
+    const auto openPos = source.find( "openSourceRaster( data.sourceRasterPath )", fnPos );
+    REQUIRE( openPos != std::string::npos );
+    const auto restorePos = source.find( "m_lastClassifyPath = data.classifiedRasterPath", fnPos );
+    REQUIRE( restorePos != std::string::npos );
+    REQUIRE( restorePos > openPos );
+}
