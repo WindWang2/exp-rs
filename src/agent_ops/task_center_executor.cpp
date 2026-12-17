@@ -1,6 +1,7 @@
 // src/agent_ops/task_center_executor.cpp
 #include "agent_ops/task_center_executor.h"
 #include "processing/framework/task_center.h"
+#include "jobs/job_engine.h"
 
 #include <algorithm>
 #include <chrono>
@@ -239,11 +240,55 @@ sicnu::agent_loop::ExecutionOutcome TaskCenterExecutor::poll( const sicnu::agent
     }
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( std::max( 0LL, timeoutMs ) );
+    // #2312 AG-13-F01: remember the job identity while the task row exists.
+    // clearCompletedTasks() prunes every terminal row, after which the row
+    // lookup fails — but the job record survives in the engine, and the task
+    // center contract (task_center.h) names isExecutionQuiescent/the job
+    // snapshot as the post-clear source of truth.
+    std::string lastSeenJobId;
     while ( true )
     {
         const auto info = sicnu::TaskCenter::instance().getTaskInfo( taskId );
         if ( info.taskId < 0 )
         {
+            if ( !lastSeenJobId.empty() )
+            {
+                const auto job = sicnu::jobs::JobEngine::instance().snapshot( lastSeenJobId );
+                if ( job && job->state == sicnu::jobs::JobState::Succeeded )
+                {
+                    ExecutionOutcome outcome;
+                    outcome.runId = start.runId;
+                    outcome.finished = true;
+                    outcome.succeeded = true;
+                    outcome.state = ExecutionState::kCompleted;
+                    return outcome;
+                }
+                if ( job && job->state == sicnu::jobs::JobState::Cancelled )
+                {
+                    ExecutionOutcome outcome;
+                    outcome.runId = start.runId;
+                    outcome.finished = true;
+                    outcome.succeeded = false;
+                    outcome.state = ExecutionState::kCancelled;
+                    outcome.errorCode = "CANCELLED";
+                    outcome.errorMessage = job->statusMessage.empty() ? "Task was cancelled" : job->statusMessage;
+                    return outcome;
+                }
+                if ( job && job->state == sicnu::jobs::JobState::Failed )
+                {
+                    ExecutionOutcome outcome;
+                    outcome.runId = start.runId;
+                    outcome.finished = true;
+                    outcome.succeeded = false;
+                    outcome.state = ExecutionState::kFailed;
+                    outcome.errorCode = "EXECUTION_FAILED";
+                    outcome.errorMessage = job->statusMessage.empty() ? "Task execution failed" : job->statusMessage;
+                    return outcome;
+                }
+                // No job record, or the job is somehow still active: fall
+                // through to the not-found failure below — the row is gone
+                // for good, so there is nothing left to wait for.
+            }
             ExecutionOutcome outcome;
             outcome.runId = start.runId;
             outcome.finished = true;
@@ -253,6 +298,8 @@ sicnu::agent_loop::ExecutionOutcome TaskCenterExecutor::poll( const sicnu::agent
             outcome.errorMessage = "Task " + std::to_string( taskId ) + " not found";
             return outcome;
         }
+        if ( !info.jobId.empty() )
+            lastSeenJobId = info.jobId;
 
         if ( info.status == sicnu::TaskStatus::Completed )
         {

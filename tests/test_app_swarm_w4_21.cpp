@@ -929,3 +929,15 @@ TEST_CASE( "x-ui-04-f02-04: ui architecture doc matches implementation order and
     REQUIRE( source.find( "zero" ) != std::string::npos );
     REQUIRE( source.find( "runGdalTask` escape hatch still exists" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ag-13-f01: executor consults the surviving job record after row prune", "[swarm][x-ag][13-f01]" )
+{
+    const QByteArray raw = sourceFile( "src/agent_ops/task_center_executor.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // clearCompletedTasks() prunes terminal task rows; a missing row must not
+    // be reported as failure while the job record survives in the engine —
+    // a completed scientific task was being reported as failed.
+    REQUIRE( source.find( "lastSeenJobId" ) != std::string::npos );
+    REQUIRE( source.find( "JobEngine::instance().snapshot" ) != std::string::npos );
+    REQUIRE( source.find( "JobState::Succeeded" ) != std::string::npos );
+}
