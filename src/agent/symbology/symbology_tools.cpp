@@ -303,7 +303,11 @@ class ApplyCategoricalTool final : public SpatialTool
         const QVariant value = feature.attribute( field );
         if ( value.isValid() && !value.isNull() )
           values.insert( value.toString() );
-        if ( static_cast<int>( values.size() ) >= maxCategories )
+        // #2312 AG-03-P3-3: scan ONE past the cap — stopping exactly at
+        // maxCategories can never distinguish "the layer has exactly that
+        // many distinct values" from "more values were dropped", which is
+        // what the truncated flag is supposed to say.
+        if ( static_cast<int>( values.size() ) > maxCategories )
           break;
       }
       it.close();
@@ -311,12 +315,17 @@ class ApplyCategoricalTool final : public SpatialTool
         return SpatialToolResult::failure( "No non-null values found for field",
                                            "EMPTY_DATA", "runtime", false );
 
+      const bool truncated = static_cast<int>( values.size() ) > maxCategories;
+      const int emitted = std::min( static_cast<int>( values.size() ), maxCategories );
+
       // Build the renderer.
       QgsCategoryList categories;
       int index = 0;
       QgsColorRamp *ramp = makeRamp( rampName );
       for ( const QString &value : values )
       {
+        if ( index >= maxCategories )
+          break;
         QgsSymbol *symbol = QgsSymbol::defaultSymbol( vector->geometryType() );
         if ( !symbol )
         {
@@ -325,8 +334,8 @@ class ApplyCategoricalTool final : public SpatialTool
           delete ramp;
           return refuseNonSpatial( vector, "Categorical symbology" );
         }
-        symbol->setColor( ramp->color( values.size() > 1
-                                         ? static_cast<double>( index ) / ( values.size() - 1 )
+        symbol->setColor( ramp->color( emitted > 1
+                                         ? static_cast<double>( index ) / ( emitted - 1 )
                                          : 0.0 ) );
         categories.append( QgsRendererCategory( value, symbol, value ) );
         ++index;
@@ -372,7 +381,7 @@ class ApplyCategoricalTool final : public SpatialTool
       out["applied"] = true;
       out["palette"] = rampName.toLower().toStdString();
       out["categories"] = static_cast<Json::Int>( categories.size() );
-      out["truncated"] = values.size() >= static_cast<size_t>( maxCategories );
+      out["truncated"] = truncated;
       out["renderer"] = rendererSummary( vector );
       out["undoable"] = previous != nullptr;
       return SpatialToolResult::ok( out );
