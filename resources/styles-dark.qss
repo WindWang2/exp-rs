@@ -217,8 +217,6 @@ QDockWidget::title {
     color: #E8ECF1;
     font-weight: bold;
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     border-bottom: 1px solid #4A5260; /* line-2 */
     min-height: 26px; /* header-h */
 }
@@ -525,7 +523,6 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
 }
 #rsPanelTitle {
     color: #E8ECF1; font-weight: 600; font-size: 11px;
-    text-transform: uppercase; letter-spacing: 0.08em;
 }
 QToolButton#rsPanelAction { border: none; border-radius: 2px; background: transparent; }
 QToolButton#rsPanelAction:hover { background: #252A33; }
@@ -607,7 +604,7 @@ QPlainTextEdit#rsConsoleView {
 #rsPropScroll { background: #1E2229; border: none; }
 QLabel#rsSectionHeader {
     color: #A8B0BC; font-size: 10px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.08em; padding: 8px 10px 4px;
+    padding: 8px 10px 4px;
 }
 QLabel#rsPropKey { color: #A8B0BC; font-size: 12px; }
 QLabel#rsPropVal { color: #E8ECF1; font-size: 12px; }
@@ -648,7 +645,7 @@ QLabel#rsBrandLogo {
     qproperty-alignment: AlignCenter;
 }
 QLabel#rsBrandName {
-    color: #E8ECF1; font-weight: 600; letter-spacing: 0.08em; padding: 0 8px;
+    color: #E8ECF1; font-weight: 600; padding: 0 8px;
 }
 QLabel#rsBrandVersion {
     color: #A8B0BC; font-size: 11px; padding: 0 8px;
@@ -668,7 +665,6 @@ QLabel#splashTitle {
     color: #2BB673;
     font-size: 30px;
     font-weight: bold;
-    letter-spacing: 1px;
 }
 
 QLabel#splashSubtitle {
@@ -763,7 +759,6 @@ QTableView#rsGcpTable QHeaderView::section {
     border: none;
     border-bottom: 1px solid #343B46;
     padding: 4px 6px;
-    text-transform: uppercase;
     font-size: 9px;
     font-weight: 600;
 }
@@ -876,8 +871,6 @@ QLabel#rsDialogStepBadge {
     color: #2BB673;
     font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
 }
 
 /* Tool dialog sections (参数卡) */

@@ -786,6 +786,20 @@ TEST_CASE( "x-ui-01-f04: no dead rsRibbonQat qss selector without a backing obje
     }
 }
 
+TEST_CASE( "x-ui-02-p3-3: qss carries no unsupported letter-spacing or text-transform", "[swarm][x-ui][02-p3-3]" )
+{
+    // Qt style sheets implement neither letter-spacing nor text-transform —
+    // the declarations were silently ignored noise carrying an uppercase
+    // intent that never rendered.
+    for ( const char *qss : { "resources/styles.qss", "resources/styles-dark.qss" } )
+    {
+        const QByteArray raw = sourceFile( qss );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        REQUIRE( source.find( "letter-spacing" ) == std::string::npos );
+        REQUIRE( source.find( "text-transform" ) == std::string::npos );
+    }
+}
+
 TEST_CASE( "x-ui-02-p3-2: no ai-attribute qss rules without any property setter", "[swarm][x-ui][02-p3-2]" )
 {
     // QPushButton[ai="true"] rules were dead styling: nothing in the tree
