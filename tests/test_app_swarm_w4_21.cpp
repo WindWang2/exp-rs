@@ -1138,3 +1138,23 @@ TEST_CASE( "sp batch: dead differs removed, wkt freed on all paths, stddev radic
         REQUIRE( source.find( "std::max( 0.0, m2 )" ) != std::string::npos );
     }
 }
+
+TEST_CASE( "sp batch: descriptor scalar guards, mistyped metadata surfaced", "[swarm][sp-batch3]" )
+{
+    {
+        const QByteArray raw = sourceFile( "src/contracts/contract_descriptor.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // SP-05-P3-10: asString() on a mistyped member throws LogicError out
+        // of a validator; scalar reads must be type-guarded.
+        REQUIRE( source.find( "stringMember" ) != std::string::npos );
+        REQUIRE( source.find( "actually a string; anything else is absent" ) != std::string::npos );
+    }
+    {
+        const QByteArray raw = sourceFile( "src/workflow/workflow_ir_v2.cpp" );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // SP-02-P3-3: a present-but-mistyped metadata member must surface
+        // through semantic validation, not vanish through toObject().
+        REQUIRE( source.find( "__mistyped_metadata__" ) != std::string::npos );
+        REQUIRE( source.find( "metadata member is not an object" ) != std::string::npos );
+    }
+}

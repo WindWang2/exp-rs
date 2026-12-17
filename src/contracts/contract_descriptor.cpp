@@ -257,11 +257,20 @@ bool ContractDescriptor::fromCanonicalJson( const Json::Value &json,
         error = "not an " + std::string( kCanonicalSchema ) + " document";
         return false;
     }
-    out.id = json.get( "id", "" ).asString();
-    out.kind = json.get( "kind", "operator" ).asString();
-    out.title = json.get( "title", "" ).asString();
-    out.description = json.get( "description", "" ).asString();
-    out.determinismGrade = json.get( "determinismGrade", "" ).asString();
+    // #2314 SP-05-P3-10: asString() on a present-but-mistyped member (object/
+    // array) throws jsoncpp LogicError out of a validator. Read only what is
+    // actually a string; anything else is absent for contract purposes.
+    const auto stringMember = []( const Json::Value &root, const char *key, const char *fallback ) -> std::string
+    {
+        if ( !root.isMember( key ) || !root[key].isString() )
+            return fallback;
+        return root[key].asString();
+    };
+    out.id = stringMember( json, "id", "" );
+    out.kind = stringMember( json, "kind", "operator" );
+    out.title = stringMember( json, "title", "" );
+    out.description = stringMember( json, "description", "" );
+    out.determinismGrade = stringMember( json, "determinismGrade", "" );
 
     if ( json.isMember( "params" ) && json["params"].isArray() )
         for ( const auto &p : json["params"] )
