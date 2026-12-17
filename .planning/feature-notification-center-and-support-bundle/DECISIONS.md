@@ -19,5 +19,11 @@
 | D-013 | P0 | spatial 工具 CMake 落点 | GOAL 写 `src/agent/spatial_tools/CMakeLists.txt`——该文件不存在 | 实际编辑点 `src/agent/CMakeLists.txt`（agent 库直列文件，:183-218）；同一库目标的等价编辑点 | BASELINE §8 |
 | D-014 | P0 | 部分成功退出码 | ADR 0211 无"partial success"专码 | zip 生成但有 missing[] → exit 2（VALIDATION_FAILURE，与 env-doctor 降级语义一致）；`doctor bundle` 契约注释按此写 | GOAL default 2 + env-doctor 先例 |
 | D-015 | P0 | receipt 收集事实修正 | GOAL 称 `sicnu.pi-receipt/1` 与"Node receipt"；实际为 `pi-runtime.json`/`pi-product.json`/`python-runtime.json`（无 node） | 按实际文件名收集三份 + node 槽位记 missing[]；BASELINE §5 已记偏差 | 证据优先于 GOAL 转述 |
+| D-016 | P1 | zip 写入方式 | GOAL 称"zip 复用 `output_export`"——盘点证实 `output_export` **无 zip 能力**（Qt-free 目录+manifest）；在库唯一 zip 写法 `QgsZipUtils` 是 Qt 绑定，CLI 无 qgis include 路径（`src/cli/CMakeLists.txt` 不在写范围，无法补） | DiagnosticsBundle 核心内置 ~120 行 **STORE 法 zip 写入器**（零新依赖；条目=暂存字节，任何 unzip/Python zipfile 可读；GUI/CLI/测试共用同一实现；temp+rename 原子发布照 `zipExportedDirectory` 范式）。复用的是 `output_export::sha256HexFile`（成员摘要） | 证据优先于 GOAL 前提；不新增依赖（default 7） |
+| D-017 | P2 | Data Doctor 摘要入包路径 | `data_doctor_dialog.cpp` 写范围仅限"告警写入调用"；批量报告不落盘 | bundle 的 doctor provider 缺省为空 → `missing[]`（诚实降级）；面板注册 provider 留给后续 track | 写范围 + GOAL default 2 |
+| D-018 | P2 | 来源不可用占位 | GOAL default 2 要求不可用来源显示"来源不可用" | 四类来源接口全部存在 → 无不可用来源 → 不实现占位（YAGNI）；retention 的 CLI 进程不产通知已单列 D-012 | 接口盘点（BASELINE §2） |
+| D-019 | P2 | 工具注册点 | `src/agent/spatial_tools/spatial_tool.cpp` 不在 GOAL 写范围，但 `SpatialToolRegistry::registerBuiltinTools()` 是唯一注册入口 | +3 行（include + make_shared 注册）；D-013 同类必要偏差 | 唯一接缝，无可替代点 |
+| D-020 | P1 | `docs/headless/README.md` 命令表 | 不在写范围；但 `doctor` 进入 `isCliCommand()` 后 `test_cli_command_surface`（文档=实现契约测试）会以 undocumented={doctor} 失败 | 表中补 `doctor` 一行（契约测试所迫，R3-1） | 契约一致性 gate 优先于范围字面；该测试即权威 |
+| D-021 | P2 | 诊断包收集线程模型 | R2-10：正则+8MiB 尾读在 GUI 线程会冻结 UI | `QtConcurrent::run` + QFutureWatcher 回 GUI 线程；`Qt6::Concurrent` 加入 sicnu_geo_rs_shell PRIVATE 链接（src/app/CMakeLists.txt 在写范围） | 既有"重活不进 GUI 线程"惯例 |
 
 （后续按阶段追加。）

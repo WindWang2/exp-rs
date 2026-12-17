@@ -274,10 +274,11 @@ TEST_CASE( "Thin-client guardrail: no inline raster kernels in dialogs",
   const QStringList dialogSources = {
     QStringLiteral( "src/app/dialogs/apply_mask_dialog.cpp" ),
     QStringLiteral( "src/app/dialogs/data_doctor_dialog.cpp" ),
-    // runtime_observability_dialog is intentionally absent: it is a read-only
-    // projection panel (metrics/session/fault views) that performs no
-    // computation and submits no task, so the submit-through-the-seam rule
-    // does not apply to it.
+    // runtime_observability_dialog and notification_center_dialog (GOAL 02)
+    // are intentionally absent: they are read-only projection/history panels
+    // (metrics/session/fault views; the notification center only writes
+    // alert rows to its own store) that perform no computation and submit no
+    // task, so the submit-through-the-seam rule does not apply to them.
     QStringLiteral( "src/app/dialogs/atmospheric_dialog.cpp" ),
     QStringLiteral( "src/app/dialogs/band_math_dialog.cpp" ),
     QStringLiteral( "src/app/dialogs/band_ratio_dialog.cpp" ),

@@ -1547,6 +1547,22 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
 <context>
     <name>DataDoctorDialog</name>
     <message>
+        <source>Data Doctor batch found errors</source>
+        <translation>Data Doctor 批量体检发现错误</translation>
+    </message>
+    <message>
+        <source>Data Doctor batch found warnings</source>
+        <translation>Data Doctor 批量体检发现警告</translation>
+    </message>
+    <message>
+        <source>Data Doctor batch passed</source>
+        <translation>Data Doctor 批量体检通过</translation>
+    </message>
+    <message>
+        <source>Data Doctor examination failed</source>
+        <translation>Data Doctor 体检失败</translation>
+    </message>
+    <message>
         <source>Examination failed: an internal error ended the batch. No verdicts were produced.</source>
         <translation>检查失败:内部错误终止了批量检查,未产生任何结论。</translation>
     </message>
@@ -24602,7 +24618,110 @@ Remove anyway?</source>
     </message>
 </context>
 <context>
+    <name>NotificationCenterDialog</name>
+    <message>
+        <source>Filter by alert source</source>
+        <translation>按告警来源筛选</translation>
+    </message>
+    <message>
+        <source>Filter by severity</source>
+        <translation>按级别筛选</translation>
+    </message>
+    <message>
+        <source>Unacknowledged only</source>
+        <translation>仅未确认</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>全部来源</translation>
+    </message>
+    <message>
+        <source>All severities</source>
+        <translation>全部级别</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>级别</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>标题</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <source>%1 · acknowledged</source>
+        <translation>%1 · 已确认</translation>
+    </message>
+    <message>
+        <source>%1 alerts · %2 unacknowledged</source>
+        <translation>%1 条告警 · %2 条未确认</translation>
+    </message>
+    <message>
+        <source>Task failed: %1</source>
+        <translation>任务失败:%1</translation>
+    </message>
+    <message>
+        <source>Acknowledged %1 notification(s)</source>
+        <translation>已确认 %1 条通知</translation>
+    </message>
+    <message>
+        <source>Cleared %1 acknowledged notification(s)</source>
+        <translation>已清空 %1 条已确认通知</translation>
+    </message>
+    <message>
+        <source>Create support bundle</source>
+        <translation>生成诊断包</translation>
+    </message>
+    <message>
+        <source>Package environment diagnosis, receipts, metrics, fault registry and log tails into one redacted zip for support</source>
+        <translation>将环境诊断、receipt、指标、故障注册表与日志尾部打包为一个脱敏 zip 供支持人员使用</translation>
+    </message>
+    <message>
+        <source>Zip archives (*.zip)</source>
+        <translation>Zip 压缩包(*.zip)</translation>
+    </message>
+    <message>
+        <source>Support bundle failed: no staging directory</source>
+        <translation>诊断包失败:无法创建暂存目录</translation>
+    </message>
+    <message>
+        <source>Support bundle failed: %1</source>
+        <translation>诊断包失败:%1</translation>
+    </message>
+    <message>
+        <source>Support bundle written: %1 (partial — %2 member(s) unavailable)</source>
+        <translation>诊断包已写入:%1(部分成功 — %2 个成员不可用)</translation>
+    </message>
+    <message>
+        <source>Support bundle written: %1</source>
+        <translation>诊断包已写入:%1</translation>
+    </message>
+    </context>
+<context>
     <name>QgisDesktopWindow</name>
+    <message>
+        <source>Notification Center</source>
+        <translation>通知中心</translation>
+    </message>
+    <message>
+        <source>Retention dry-run plan ready</source>
+        <translation>保留策略 dry-run 计划已生成</translation>
+    </message>
+    <message>
+        <source>%1 purge, %2 archive, %3 keep, %4 orphaned, %5 bytes live</source>
+        <translation>清理 %1、归档 %2、保留 %3、孤儿标记 %4,现存 %5 字节</translation>
+    </message>
     <message>
         <source>Untitled Project — SICNU GEO RS Remote Sensing Platform</source>
         <translation>未命名工程 — SICNU GEO RS 遥感分析平台</translation>
@@ -93761,6 +93880,14 @@ Object labels already assigned to this class are not cleared automatically and c
 </context>
 <context>
     <name>RuntimeObservabilityDialog</name>
+    <message>
+        <source>Fault registry spike</source>
+        <translation>故障注册表激增</translation>
+    </message>
+    <message>
+        <source>GPU session pool usage high</source>
+        <translation>GPU 会话池占用过高</translation>
+    </message>
     <message>
         <source>Threshold alerts</source>
         <translation>阈值告警</translation>

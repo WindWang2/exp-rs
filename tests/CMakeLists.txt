@@ -633,17 +633,27 @@ sicnu_add_io_test(test_data_doctor_batch)
 # Track 02 WP A — Data Doctor panel (offscreen dialog over RsScanPool seam).
 sicnu_add_dialog_test(test_data_doctor_dialog
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
-  EXTRA_LIBS sicnu_geospatial
+  # GOAL 02: the dialog now appends batch verdicts to the notification store.
+  EXTRA_LIBS sicnu_geospatial Sicnu::notification_core
   TEST_PREFIX "test_data_doctor_dialog::"
 )
 
 # Track 02 WP C — runtime observability panel (offscreen, read-only sections).
 sicnu_add_dialog_test(test_runtime_observability_dialog
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/runtime_observability_dialog.cpp
-  EXTRA_LIBS sicnu_geospatial sicnu_runtime
+  # GOAL 02: threshold alerts append to the notification store.
+  EXTRA_LIBS sicnu_geospatial sicnu_runtime Sicnu::notification_core
   TEST_PREFIX "test_runtime_observability_dialog::"
 )
 target_compile_definitions(test_runtime_observability_dialog PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# GOAL 02 WP A — notification center panel (offscreen, thin shell over the
+# Qt-free store lib; the store itself comes through Sicnu::notification_core).
+sicnu_add_dialog_test(test_notification_center_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/notification_center_dialog.cpp
+  EXTRA_LIBS Sicnu::notification_core
+  TEST_PREFIX "test_notification_center_dialog::"
+)
 
 # Phase-2 WP C — Qt-free metrics export + threshold seam (light runtime target).
 sicnu_add_io_test(test_observability_export)
@@ -1725,6 +1735,55 @@ sicnu_discover_tests(test_async_algorithm_runner)
 add_executable(test_theme_selector_parity
   test_theme_selector_parity.cpp
 )
+
+# GOAL 02 (notification center / support bundle): sicnu.notification/1 store
+# semantics — merge window, acknowledge/clear, rolling cap, reopen
+# persistence, memory-only fallback. Qt-free; links the shared core lib.
+add_executable(test_notification_store
+  test_notification_store.cpp
+)
+target_link_libraries(test_notification_store PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::notification_core
+)
+target_include_directories(test_notification_store PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_notification_store TEST_PREFIX "test_notification_store::")
+
+# GOAL 02 WP-B — support-bundle assembly + redaction contract (canary keys
+# must die before any byte reaches the staging directory).
+add_executable(test_diagnostics_bundle_redaction
+  test_diagnostics_bundle_redaction.cpp
+)
+target_link_libraries(test_diagnostics_bundle_redaction PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::notification_core
+)
+target_include_directories(test_diagnostics_bundle_redaction PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_diagnostics_bundle_redaction TEST_PREFIX "test_diagnostics_bundle_redaction::")
+
+# GOAL 02 WP-C — spatial:notifications read-only tool surface (the tool TU
+# ships inside sicnu_agent; the test drives the public execute() seam).
+add_executable(test_spatial_notifications_tool
+  test_spatial_notifications_tool.cpp
+)
+target_link_libraries(test_spatial_notifications_tool PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+  Sicnu::notification_core
+)
+target_include_directories(test_spatial_notifications_tool PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_spatial_notifications_tool TEST_PREFIX "test_spatial_notifications_tool::")
 
 # Outputs management track (GOAL 05 / WP-A): Qt-free OutputCatalog +
 # output_export contract suite. Compiles the framework TUs directly so the
@@ -9780,7 +9839,8 @@ set_target_properties(test_results_panel_wave3_modal_refresh PROPERTIES AUTOMOC 
 # bundled per the sicnu_add_dialog_test pattern, like test_data_doctor_dialog).
 sicnu_add_dialog_test(test_dialog_wave3_pool_marshal
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
-  EXTRA_LIBS sicnu_geospatial
+  # GOAL 02: dialog sources now reference the notification store.
+  EXTRA_LIBS sicnu_geospatial Sicnu::notification_core
   TEST_PREFIX "test_dialog_wave3::"
 )
 
@@ -10111,6 +10171,23 @@ set_tests_properties(cli_data_doctor PROPERTIES
   TIMEOUT 600
 )
 sicnu_set_test_env(cli_data_doctor)
+# GOAL 02 WP-B: `doctor bundle --out` driven as a real subprocess (ADR 0211
+# usage/partial-success exit codes; zip unpacked with Python zipfile).
+set(_sicnu_py_cli_doctor_bundle ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_doctor_bundle)
+  set(_sicnu_py_cli_doctor_bundle python3)
+endif()
+add_test(
+  NAME cli_doctor_bundle
+  COMMAND ${_sicnu_py_cli_doctor_bundle}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_doctor_bundle.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+)
+set_tests_properties(cli_doctor_bundle PROPERTIES
+  LABELS SLOW
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_doctor_bundle)
 # Outputs management phase-2 (GOAL 05 二期 / WP-C): --split-size / --resume
 # e2e over the REAL CLI binary against the same governed-project fixture
 # (which carries a ~4 MiB committed artifact under task-105).

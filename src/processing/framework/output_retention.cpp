@@ -2,6 +2,7 @@
 #include "processing/framework/output_retention.h"
 
 #include <algorithm>
+#include <functional>
 
 namespace sicnu::outputs
 {
@@ -36,6 +37,21 @@ OutputRecord applyRetentionTransition( const OutputRecord &record )
         return archived;
     }
     return record;
+}
+
+namespace
+{
+// GOAL 02 WP A: dry-run plans feed the notification center through this
+// injectable sink. The setter is declared in app/notification_store.h
+// because output_retention.h sits outside that track's write scope
+// (DECISIONS D-012). Processes that never register (e.g. the CLI) produce
+// no notification row.
+std::function<void( const RetentionPlan & )> g_retentionDryRunSink;
+} // namespace
+
+void setRetentionDryRunSink( std::function<void( const RetentionPlan & )> sink )
+{
+    g_retentionDryRunSink = std::move( sink );
 }
 
 RetentionPlan evaluateRetention( const std::vector<OutputRecord> &records,
@@ -128,6 +144,9 @@ RetentionPlan evaluateRetention( const std::vector<OutputRecord> &records,
         plan.kept++;
         plan.candidates.push_back( std::move( candidate ) );
     }
+
+    if ( dryRun && g_retentionDryRunSink )
+        g_retentionDryRunSink( plan );
 
     return plan;
 }

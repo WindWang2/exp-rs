@@ -9,10 +9,20 @@
  *                                             re-render a sicnu.doctor-report/1
  *                                             document
  *
+ * GOAL 02 WP-B adds the doctor command family home:
+ *   doctor bundle --out <path.zip>            one-shot support bundle
+ *                                             (sicnu.support-bundle/1;
+ *                                             redacted; manifest lists every
+ *                                             member)
+ *
  * Exit codes are the exprs::ExitCode contract (docs/headless/README.md):
- * 0 batch/report finished (data-quality verdicts live IN the report),
- * 4 interrupted, 6 usage error / unreadable input. Report-only: this command
- * never repairs anything.
+ * data-doctor: 0 batch/report finished (data-quality verdicts live IN the
+ * report), 4 interrupted, 6 usage error / unreadable input. doctor bundle:
+ * 0 every member collected, 2 partial success — the zip IS generated and
+ * manifest.missing[] lists the unavailable members (GOAL autonomy default 2,
+ * same code env-doctor uses for degraded verdicts), 3 zip write failure,
+ * 6 usage error, 7 staging directory unusable. Report-only: neither command
+ * repairs anything, and the bundle is only written where --out points.
  ***************************************************************************/
 #pragma once
 
@@ -23,5 +33,6 @@
 namespace sicnu::cli {
 
 int commandDataDoctor( QStringList args, const CliIO &io );
+int commandDoctor( QStringList args, const CliIO &io );
 
 } // namespace sicnu::cli

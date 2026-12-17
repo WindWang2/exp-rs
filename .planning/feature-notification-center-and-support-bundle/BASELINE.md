@@ -42,7 +42,7 @@
 | 6 | INVALID_INPUT | invalid input (malformed arguments/unreadable files) |
 | 7 | RUNTIME_UNAVAILABLE | runtime unavailable |
 
-枚举：`exprs::ExitCode`（`src/sdk/exprs/exit_codes.h:12-22`）+ `exitCodeValue()`；符号 `exitCodeSymbol()`（`cli_commands.h:34-48`）；四元组 `CliErrorDetails`（`cli_commands.h:55-79`）；写出口 `CliIO::finish(ok, command, data, exitCode, diagnostics, errorMessage, errorDetails)`（`cli_commands.cpp:3205-3247`）。**`doctor bundle` 契约**：0 = 全部成员收齐；6 = 用法错（缺 `--out`/未知参数，照 `data_doctor_commands.cpp:37-45 usageError` 先例）；2 = 部分成功（有 missing[]/脱敏不确定项但 zip 已生成；GOAL autonomy default 2 "部分成功"码 = ValidationFailure，与 env-doctor 降级一致）；3 = 收集异常/zip 写入失败；7 = 治理 DB 等核心不可用且无任何可收集项。
+枚举：`exprs::ExitCode`（`src/sdk/exprs/exit_codes.h:12-22`）+ `exitCodeValue()`；符号 `exitCodeSymbol()`（`cli_commands.h:34-48`）；四元组 `CliErrorDetails`（`cli_commands.h:55-79`）；写出口 `CliIO::finish(ok, command, data, exitCode, diagnostics, errorMessage, errorDetails)`（`cli_commands.cpp:3205-3247`）。**`doctor bundle` 契约**：0 = 全部成员收齐；6 = 用法错（缺 `--out`/未知参数，照 `data_doctor_commands.cpp:37-45 usageError` 先例）；2 = 部分成功（有 missing[]/脱敏不确定项但 zip 已生成；GOAL autonomy default 2 "部分成功"码 = ValidationFailure，与 env-doctor 降级一致）；3 = zip 或 manifest 暂存写入失败；7 = 暂存目录不可创建（与已发布契约一致）。
 
 ## 5. 诊断包收集源事实
 

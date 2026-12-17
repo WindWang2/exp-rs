@@ -5,6 +5,7 @@
 
 #include "app/dialogs/data_doctor_dialog.h"
 
+#include "app/notification_store.h"  // GOAL 02 WP A
 #include "design_tokens.h"
 #include "app/shell/gui_job_adapter.h"
 #include "app/widgets/rs_scan_pool.h"
@@ -471,6 +472,16 @@ void DataDoctorDialog::deliverResult( std::vector<DoctorBatchItem> items )
                 .arg( errors )
                 .arg( warnings );
   m_summaryLabel->setText( m_summary );
+  // GOAL 02 WP A: the batch verdict lands in the notification center
+  // history — one aggregated row, worst severity wins.
+  NotificationStore::instance().append(
+      "data-doctor",
+      errors > 0 ? "error" : ( warnings > 0 ? "warning" : "info" ),
+      ( errors > 0 ? tr( "Data Doctor batch found errors" )
+                   : ( warnings > 0 ? tr( "Data Doctor batch found warnings" )
+                                    : tr( "Data Doctor batch passed" ) ) )
+          .toStdString(),
+      m_summary.toStdString() );
   updateButtons();
   emit examinationFinished( completed, cancelledCount, timedOut );
 }
@@ -480,6 +491,10 @@ void DataDoctorDialog::deliverExaminationInternalError()
   m_busy = false;
   m_summaryLabel->setText( tr( "Examination failed: an internal error ended the batch. "
                                "No verdicts were produced." ) );
+  NotificationStore::instance().append(
+      "data-doctor", "error",
+      tr( "Data Doctor examination failed" ).toStdString(),
+      m_summaryLabel->text().toStdString() );
   updateButtons();
   emit examinationFinished( 0, 0, 0 );
 }

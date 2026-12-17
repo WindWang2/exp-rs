@@ -22,12 +22,46 @@
 - 预设：`linux-dev`（GOAL 写 `build-dev` 不存在 → D-001）
 - 命令：`cmake --preset linux-dev` · 退出码：**0**（`Generating done (41.8s)`；build 目录 `.build/linux-dev`）
 - 资源约束：`CMAKE_BUILD_PARALLEL_LEVEL=2` 已设；构建期 60 s load/RSS 采样
-- 基线构建（预热 ccache + 工具链验证）：`cmake --build --preset linux-dev -j2` 后台运行中
+- 基线构建（预热 ccache + 工具链验证）：`cmake --build --preset linux-dev -j2` 分两段后台执行
+  - 第一段至 `[2809/11180]` 失败（**exit 1**）：`sicnu_agent.so`（`--no-undefined`）报 `NotificationsTool` vtable 未定义。根因 = **过期 configure**：`notifications_tool.cpp` 的 TU 列表是构建启动后才写入 src/agent/CMakeLists.txt 的，ninja 中途不重跑 cmake——同库 `spatial_tool.cpp.o` 已含注册代码而链接行缺工具 TU。非代码缺陷（R2-1 修复后的 include 等源改动均被正常编译）
+  - 第二段：重跑 `cmake --build --preset linux-dev -j2` → ninja 先重新 configure（收齐全部 CMake 改动：工具 TU、Qt6::Concurrent、4 个新测试目标、cli_doctor_bundle 注册）→ 增量继续，结果见下方 Phase 6 小节
+
+## Phase 6 — 构建迭代与资源决策（2026-12-17）
+
+构建分轮迭代（增量，均含前置修复）：
+- build3：`sicnu_agent.so` vtable 失败（过期 configure 残余，重配置解决）
+- build4：2 个真实编译错误（均为 Phase 8 补丁自引入）→ 修：`setStorePathProvider` 被 `protected:` 划出 public；`main_window_docks.cpp` 对 `RetentionPlan` 成员访问只见前向声明 → 补 include。另发现 1 处**无关 TU gcc ICE**（qvariant.h 段错误，`qgis_app_obia`）
+- build5/6：QString→std::string 转换缺失（`staging.path()`）；`pkill -f ninja` 自匹配杀死 shell（退出 2，非构建失败）
+- build7：`test_spatial_notifications_tool.cpp` `const auto tool` 调非 const `execute()` → 改栈上非 const 对象
+- build8：**编译器/链接器段错误 ×3**（gcc ICE ×2 + ld SIGSEGV ×1，`test_crs` 链接，均不在我的 TU）
+- 资源观测：`free -m` 已用 15.6G/64G，**交换分区已用 17.3G**（压力史），load 2.1~3.1。按 GOAL 硬约束"RSS > 70% 或 load > 1.5×cores 时降 -j1"触发条件结合 ICE 症状 → **降档 `-j1`**（build9 起）
+- 已记录的资源采样（60 s 间隔）：load 3.0→5.9 区间（另一进程影响），全程未见 RSS > 70%
 
 ## 资源采样（构建期，60 s 间隔）
 
 _待构建启动。_
 
+## Phase 1（部分证据，构建恢复后补全）
+
+- `test_notification_store` 定向构建：`cmake --build --preset linux-dev --target test_notification_store -j2` → **exit 0**
+- `QT_QPA_PLATFORM=offscreen ./…/test_notification_store` → **All tests passed（689 assertions / 11 test cases）**（四类来源 round-trip、schema 七字段、250 ms 合并窗口、确认/全部确认(beforeMs)/清空、1000 上限滚动（最旧已确认先逐出）、全未确认溢出、重开持久化、内存回退 + open 失败回退、筛选组合、单例、0=now 契约）
+- TDD 记录：红（3 失败）→ 根因均为**测试侧**（created=0 撞上 "0=now" 契约、rows[1] 断言错位、acknowledgeAll 边界含 C）→ 修测试 → 全绿；实现零改动即通过 red 复核
+- 资源采样：load 3.0→5.9 区间（另一进程影响），构建统一 `-j2`，未触发 RSS 70% 降档条件
+
+## Phase 7 — 交叉复核（2026-12-17）
+
+- 子代理 #2（对抗审查）完成：20 项发现（P0×2 / P1×2 / P2×6 / P3×10）→ REVIEW_LOG.md 表 R2
+- 子代理 #3（Standards/Spec）完成：13 项发现（P1×3 / P2×4 / P3×6）+ Completion gate 预审（gate 4 实测 7 ≤ 15 PASS、gate 9 实测 0 PASS）→ REVIEW_LOG.md 表 R3
+- 三份子代理名额全部使用（#1 基线 + #2 对抗 + #3 规范），零兜底
+
+## Phase 8 — 复核发现修复
+
+代码修复（详见 REVIEW_LOG 处置列）：脱敏规则重排/增强（bearer 先行、userinfo、escape-aware、复数键、home 转义形态、crc32 magic static、gitdir 守卫）、存储合并守卫/有界累加/step 检查/ack 统一/前向容忍探针、工具路径对齐 main.cpp + mkpath + 出口脱敏 + limit 校验、面板 show/hide 门控 + QtConcurrent 异步收集 + provider-close、CLI 日志源接线 + version + stagingFailure、文档/翻译/README 命令表。
+
+复验自纠：endpoint 新替换串初版 `$1$4$5` 误保留 host → 修正 `$1<endpoint>$5` + 断言同步（REVIEW_LOG 主代理内联复核节）。
+
+补插测试：脱敏 5 类新形态金丝雀（Bearer 顺序/userinfo/postgresql/JSON 转义/复数数组）、存储合并守卫 2 用例 + 累加 1 用例、工具非 integral limit 2 用例。
+
 ## OUT_OF_SCOPE（范围外发现）
 
-（待填）
+- （待 Phase 9 后如有补充）
