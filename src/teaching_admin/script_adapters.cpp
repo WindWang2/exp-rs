@@ -193,10 +193,15 @@ ScriptRunResult runScript( const ScriptRunRequest &req )
             out.stderrBytes.append(
               chunk.left( req.stderrLimitBytes - out.stderrBytes.size() ) );
     };
+    // #2311 X-UI-03-P3-2: pass the process as the connect context — the
+    // lambdas capture stack locals by reference, and a context-less
+    // connection is correct only while waitForFinished pumps events inside
+    // this frame. With the context, the connection dies with the process
+    // instead of depending on frame discipline.
     QObject::connect( &proc, &QProcess::readyReadStandardOutput,
-                      [ &drainStdout ]() { drainStdout(); } );
+                      &proc, [ &drainStdout ]() { drainStdout(); } );
     QObject::connect( &proc, &QProcess::readyReadStandardError,
-                      [ &drainStderr ]() { drainStderr(); } );
+                      &proc, [ &drainStderr ]() { drainStderr(); } );
     // Final drain + flags on every exit path: the last chunk can sit
     // un-signalled, and the flags must describe the totals, not the head.
     const auto finalizeOutput = [&]() {
