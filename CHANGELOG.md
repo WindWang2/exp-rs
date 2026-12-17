@@ -76,6 +76,43 @@ CI 队列治理与测试环境基础设施：工作流并发收敛、Runtime Pac
   the real CLI with an isolated agent dir; r41 stays as the frozen 1.8.0
   record.
 
+## [Unreleased] - 12-08 UI/agent audit P2 burn-down + shared result lattice
+
+- **#2319 result lattice**: adoption widened onto the shared header-only algebra
+  (`src/verification/result_lattice.h`, ADR 0212): `status_lattice` delegates
+  its combine (private copy removed), `agent_loop` VerificationReport rolls up
+  through `latticeCombine`, the harness plan binding expresses declared-output
+  downgrade as a lattice combine, and the lab grading kernels refuse vacuous
+  empty assertion lists with a typed error. Wire spellings unchanged.
+  New `tests/test_verification_wave4_lattice.cpp`.
+- **P2 burn-down (159-row universe; 19 fixed by track, 116 verified fixed
+  upstream, 9 deferred by write scope, 15 deferred-followup)**: app/gui —
+  saveEdits status interpolates the layer name (UI-03-F02), ribbon sync uses
+  the captured command id (UI-10-F03), scatter filter fails closed on shape
+  mismatch (UI-16-F04), stac provider applies authcfg first (UI-20-F04),
+  vertex-editor radius edit rejects without a midpoint (UI-13-F06), measure
+  tool reprojects committed points on destination-CRS change (X-UI-05-F01),
+  studio spatial-failure recorded in the report (UI-19-F03), conditional
+  studio session persistence (UI-19-F01), index-driven OBIA strategy
+  (UI-16-F05), scalable status bar / CRS selector (X-UI-02-F03), palette-aware
+  JM matrix (X-UI-02-F04), band-selection refusal across five sites
+  (UI-11-F04), stac COG open via RsScanPool (X-UI-04-F01), RPC-mode dest-CRS
+  restore (UI-09-F03); agent — preflight derives scene counts from the dates
+  array and warns on partial facts (AG-06-F03/X-AG-04-F03), bounded leakage
+  audit view (AG-02-F03), failure envelopes preserve partial output in toJson
+  and MCP structuredContent (AG-10-F02), workflow runners pass the autonomy
+  gate (X-AG-05-F02).
+- **Test hygiene**: 10 sleep-then-assert pairs replaced with bounded condition
+  waits (`sicnu_test::waitUntil`); 49 documented negative oracles / deadline
+  loops remain (sleep_assert_sites 59 → 49, positive pairs 0).
+- **ACP path boundary**: single `portable::toLocalPath` helper; the five
+  implicit string→fs::path conversions in `mcp_resources.cpp` route through
+  it, and the export-seam boundaries in `governance_tools.cpp` /
+  `outputs_commands.cpp` name the same helper.
+- **Build**: Pi vendor recipe digest + `CMAKE_CONFIGURE_DEPENDS` list moved to
+  `cmake/PiRecipe.cmake`; the renamed `pi-1.8.0-runtime.lock.json` is the
+  freshness entry again and the live node lock stays listed.
+
 ## [Unreleased] - Platform capabilities phase 2 (zcode/feature-platform-capabilities-phase2-202612)
 
 Second pass over the five phase-1 surfaces:批量体检、报告导出、CLI 面、

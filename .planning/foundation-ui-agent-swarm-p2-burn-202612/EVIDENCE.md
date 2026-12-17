@@ -38,6 +38,28 @@ Resource logging: single-threaded cmake/ctest commands below run with the preset
 | R1-R2-GREEN | Patches applied (R1 4-file adoption + R2 6 fixes), rebuild, re-run | `ctest -R 'test_verification_wave4_lattice\|test_map_tools_measure_crs\|test_app_swarm_w4_21\|test_visual_analytics' -j1` | (pending) | pending |
 | R2-note | Honesty family W1b timeouts | 2 pre-existing-family cases (`Facade toggleEditing stop releases…`, `Facade saveEdits on a refused commit…`) timed out in the first RED pass on the loaded shared host; isolated re-run diagnostics in flight; not caused by track edits (APP-9A edit only) | — | investigating |
 
+## Rounds R3–R10 (summary; commands live in the round log below)
+
+| Round | Items | Result |
+|---|---|---|
+| R1-R2 GREEN | lattice adoption + 6 P2 fixes | 5 families green after relink (honesty APP-9A GREEN; W1b pair timeout = baseline hang, see OUT_OF_SCOPE); committed `e75d59fff1` (R1), `dd5ac4cf99` (R2) |
+| R3 | AG-06-F03, X-AG-04-F03, AG-02-F03, AG-10-F02 | stash-RED 4/4 (harness9 temporal pair via real GTiff fixture + seeded registry; spatial failure-envelope unit; 2 source-contract pins) → GREEN; committed `449b921888` |
+| dedup | UI-14-F02 duplicate guard | upstream #2584 landed the same guard after rebase → duplicate dropped (`e46da20f0e`); UI-14-F02 = fixed-upstream |
+| R4 | UI-19-F03, UI-19-F01, UI-16-F05, X-UI-02-F03, X-UI-02-F04 | stash-RED 5/5 on w4-21 pins → GREEN 48 cases/151 assertions; committed `bf8bef0ad3` |
+| R5 | X-AG-05-F02, UI-11-F04 | autonomy test compile-RED (seam absent) → GREEN 18 cases/193 assertions; w4-21 count-pin RED→GREEN; committed `e0570ce6bd` |
+| R6 | X-UI-04-F01 | stash-RED on w4-21 pin → GREEN 50 cases/157 assertions; committed `3bb512c0e2` |
+| R7 | UI-09-F03 | stash-RED on test_georef_window_rpc_mode restore assertion → GREEN 4 cases/15 assertions; committed `34fec7504a` |
+| R10-A | ACP + configure-depends | apply_r10.py: portable::toLocalPath + 5 mcp_resources conversions + 2 boundary comments; cmake/PiRecipe.cmake created, src/agent/CMakeLists.txt block relocated; gates #4/#5 greps verified (0 hits runtime.lock.json; all hits = toLocalPath) |
+| R10-B | sleep replacements | 59 → 49 scan_sleep_assert.py --root . sites: 10 replaced with sicnu_test::waitUntil (honesty ×5, render-settlement ×2, qgis_display_manager, workbench_full_shell, mixed_swarm_w1_28); 49 remaining = 44 negative-oracle + 5 deadline-loop (sleep_final.tsv, 0 positive pairs) |
+
+## Baseline-hang OUT_OF_SCOPE (recorded, not caused by this track)
+
+test_r14_D_vector_edit_honesty cases "Facade toggleEditing stop releases the DataManager Edit Lease (W1b)" and "Facade saveEdits on a refused commit keeps the lease and the buffer (W1b)" hang at their 300 s ctest timeout on this host BEFORE any track patch was applied (first RED pass). They are unrelated to the track's edits (only APP-9A's .arg line touches the tested path). Recorded as a pre-existing baseline hang; not fixed here.
+
+## Scratch-dir incident
+
+/tmp/goalloop-p0 was wiped mid-track by an external cleanup; all patch scripts/ledgers were rebuilt under ~/.cache/goalloop-p0 (symlinked back to /tmp/goalloop-p0). No production work was lost: all edits are committed; the triage ledger is committed in .planning/.../triage_subagent1.tsv.
+
 ## git status --porcelain snapshots
 
 (first commit)
