@@ -601,3 +601,20 @@ TEST_CASE( "x-ag-02-f04: no fail-silent autonomy-gate decorator shape", "[swarm]
     REQUIRE( !source.contains( "return decltype(fn()){};" ) );
     REQUIRE( !source.contains( "withAutonomyGate" ) );
 }
+
+TEST_CASE( "x-ag-02-f03: python interpreter resolution never probes the cwd", "[swarm][x-ag][02-f03]" )
+{
+    requireSourceContains( "src/python/isolated/python_worker_process.cpp",
+                           { "QDir::isAbsolutePath", "findExecutable" } );
+    const QByteArray raw = sourceFile( "src/python/isolated/python_worker_process.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // The candidate loop must not probe bare names with a plain exists():
+    // that check resolves against the CWD first.
+    const auto loopPos = source.find( "execCandidates" );
+    REQUIRE( loopPos != std::string::npos );
+    const auto loopEnd = source.find( "pythonExec.isEmpty()", loopPos );
+    REQUIRE( loopEnd != std::string::npos );
+    const std::string loopBody = source.substr( loopPos, loopEnd - loopPos );
+    const bool bareExistsProbe = loopBody.find( "exists( cand ) ||" ) != std::string::npos;
+    REQUIRE( !bareExistsProbe );
+}
