@@ -1,4 +1,5 @@
 // src/agent/llm_settings_dialog.cpp
+#include "app/design_tokens.h"
 #include "llm_settings_dialog.h"
 
 #include <QFormLayout>
@@ -119,24 +120,35 @@ LlmProviderProfile LlmSettingsDialog::selectedProfile() const
 
 void LlmSettingsDialog::onTestConnectionClicked()
 {
+  // #2312 AG-01-P3-5: status colors come from the design tokens (they track
+  // the theme) instead of hardcoded light-theme hex; the in-progress state is
+  // tracked explicitly rather than re-matched against the translated text.
+  const auto sheet = []( const QColor &c, bool bold = false ) {
+    return QStringLiteral( "color: %1;%2" ).arg( c.name(), bold ? QStringLiteral( " font-weight: 600;" ) : QString() );
+  };
+  m_testInFlight = true;
   m_statusLabel->setText( tr( "Testing connection..." ) );
-  m_statusLabel->setStyleSheet( QStringLiteral( "color: #0284c7; font-weight: 500;" ) );
+  m_statusLabel->setStyleSheet( sheet( SicnuUi::Tokens::statusRunning( SicnuUi::Tokens::themeIsDark( this ) ) ) );
 
   if ( !m_testClient )
   {
     m_testClient = new LlmStreamingClient( this );
-    connect( m_testClient, &LlmStreamingClient::contentTokenReceived, this, [this]( const QString & ) {
+    connect( m_testClient, &LlmStreamingClient::contentTokenReceived, this, [this, sheet]( const QString & ) {
+      m_testInFlight = false;
       m_statusLabel->setText( tr( "Connection successful!" ) );
-      m_statusLabel->setStyleSheet( QStringLiteral( "color: #16a34a; font-weight: 600;" ) );
+      m_statusLabel->setStyleSheet( sheet( SicnuUi::Tokens::statusOk( SicnuUi::Tokens::themeIsDark( this ) ), true ) );
     } );
-    connect( m_testClient, &LlmStreamingClient::errorOccurred, this, [this]( const QString &err ) {
+    connect( m_testClient, &LlmStreamingClient::errorOccurred, this, [this, sheet]( const QString &err ) {
+      m_testInFlight = false;
       m_statusLabel->setText( tr( "Connection failed: %1" ).arg( err ) );
-      m_statusLabel->setStyleSheet( QStringLiteral( "color: #dc2626;" ) );
+      m_statusLabel->setStyleSheet( sheet( SicnuUi::Tokens::statusError( SicnuUi::Tokens::themeIsDark( this ) ) ) );
     } );
-    connect( m_testClient, &LlmStreamingClient::finished, this, [this]() {
-      if (m_statusLabel->text().contains(tr("Testing"))) {
+    connect( m_testClient, &LlmStreamingClient::finished, this, [this, sheet]() {
+      if ( m_testInFlight )
+      {
+        m_testInFlight = false;
         m_statusLabel->setText( tr( "Connection successful, but no content returned" ) );
-        m_statusLabel->setStyleSheet( QStringLiteral( "color: #d97706;" ) );
+        m_statusLabel->setStyleSheet( sheet( SicnuUi::Tokens::statusWarn( SicnuUi::Tokens::themeIsDark( this ) ) ) );
       }
     } );
   }
