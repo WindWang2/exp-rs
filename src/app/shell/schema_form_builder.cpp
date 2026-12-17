@@ -710,7 +710,7 @@ SchemaFormBuilder::buildField( const QString &path, const Json::Value &prop, int
       auto *edit = new QLineEdit( row );
       if ( prop.isMember( "default" ) && prop["default"].isString() )
         edit->setText( QString::fromStdString( prop["default"].asString() ) );
-      edit->setPlaceholderText( QStringLiteral( "#RRGGBB" ) );
+      edit->setPlaceholderText( tr( "#RRGGBB" ) );
       auto *pick = new QPushButton( tr( "…" ), row );
       pick->setObjectName( QStringLiteral( "rsTaskPanelColorPick" ) );
       hl->addWidget( edit, 1 );

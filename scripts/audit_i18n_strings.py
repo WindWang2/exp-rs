@@ -167,9 +167,22 @@ def is_pure_format_template(inner: str) -> bool:
     return not re.search(r"[^\W\d_]", residue, re.UNICODE)
 
 
+HTML_TAG_RE = re.compile(r"<[^>]*>")
+C_ESCAPE_RE = re.compile(r"\\.")
+MACHINE_KEY_RE = re.compile(r"[A-Za-z0-9_./:@-]+")
+
+
 def looks_like_text(lit: str) -> bool:
     """Bare-literal heuristic: ids, paths and resource keys are not UI copy."""
     inner = lit[1:-1]
+    if not inner or not inner.strip():
+        return False
+    # X-UI-02 follow-up: strip shapes that are never UI copy before judging.
+    # HTML tags ("<br/>", "<b>%1</b>") are markup — any words inside them are
+    # still evaluated after the strip; C escape sequences ("\\n") are control
+    # characters, not copy.
+    inner = HTML_TAG_RE.sub(" ", inner)
+    inner = C_ESCAPE_RE.sub(" ", inner)
     if not inner or not inner.strip():
         return False
     if NON_TEXT_RE.search(inner):
@@ -177,6 +190,11 @@ def looks_like_text(lit: str) -> bool:
     if is_pure_format_template(inner):
         return False
     if not re.search(r"[^\W\d_]", inner, re.UNICODE):
+        return False
+    # Dotted/dashed machine keys ("app.commandPalette", "workbench.visualAnalytics")
+    # are command/registry identifiers even when camelCased — the dot or slash
+    # is the machine shape; plain capitalized words ("Export") stay flagged.
+    if ("." in inner or "/" in inner) and " " not in inner and MACHINE_KEY_RE.fullmatch(inner):
         return False
     if " " in inner:
         return True

@@ -14,7 +14,8 @@
   "in src/app/** is genuine user-visible UI text and is the recorded",
   "migration backlog for a product track (not silently allowed to grow:",
   "its files are capped at current actuals like every other).",
-  "2026-12-07: curriculum_catalog cap 42->43 for the prerequisite-entry validation message added by the W1-05 sweep fix."
+  "2026-12-07: curriculum_catalog cap 42->43 for the prerequisite-entry validation message added by the W1-05 sweep fix.",
+  "2026-12-17: visible cap bumps per the ratchet policy — workflow_explain 34->36, sci_inspection 10->13, lab_feedback_projection 13->14, lab_readiness 21->27. These are agent/CLI diagnostic and teaching domain-data strings (class b/c), grown by deliberate feature additions while the gate sat excluded from CI under its SLOW label. Same PR: scanner accuracy fixes (machine keys, html markup, C escapes no longer count as hard_en) plus tr() wrapping of the two genuinely user-visible ASCII literals, bringing hard_en to its zero steady state."
  ],
  "phase0_totals": {
   "tr_wrapped_en": 2295,
@@ -54,7 +55,7 @@
   "src/agent/harness/lab_injection_corpus.cpp": 5,
   "src/agent/harness/lab_intent.cpp": 60,
   "src/agent/harness/lab_spec.cpp": 17,
-  "src/agent/harness/workflow_explain.cpp": 34,
+  "src/agent/harness/workflow_explain.cpp": 36,
   "src/agent/harness/workflow_repair.cpp": 9,
   "src/agent/layout_tools/layout_tools.cpp": 2,
   "src/agent/mapspec/mapspec_compiler.cpp": 1,
@@ -66,7 +67,7 @@
   "src/app/teaching/lab_operator_launch.cpp": 10,
   "src/app/teaching/lab_validate_service.cpp": 2,
   "src/app/visualanalytics/va_cursor_probe.cpp": 6,
-  "src/app/workbench/scientific/sci_inspection.cpp": 10,
+  "src/app/workbench/scientific/sci_inspection.cpp": 13,
   "src/app/workbench/step_explanation_panel.cpp": 6,
   "src/experiment/bridge/lab_report_writers.cpp": 43,
   "src/explain/explanation_builder.cpp": 16,
@@ -86,8 +87,8 @@
   "src/science_context/capability_router.cpp": 0,
   "src/teaching/autonomy_effective_display.cpp": 9,
   "src/teaching/course_home_view_model.cpp": 10,
-  "src/teaching/lab_feedback_projection.cpp": 13,
-  "src/teaching/lab_readiness.cpp": 21,
+  "src/teaching/lab_feedback_projection.cpp": 14,
+  "src/teaching/lab_readiness.cpp": 27,
   "src/teaching/lab_session_state.cpp": 15,
   "src/teaching/lab_status.cpp": 16,
   "src/teaching/lab_step_timeline.cpp": 6,
