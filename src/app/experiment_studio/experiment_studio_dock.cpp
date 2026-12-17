@@ -1804,11 +1804,29 @@ void ExperimentStudioDock::runLiveStudy()
                         const auto spatial =
                             summarizeStudyOutputs( *store, *ledger, spec, pts, outputDir,
                                                    summarizer );
-                        const StudyReport report =
+                        StudyReport report =
                             reportFromStore( *store, *ledger, spec, pts,
                                              spatial ? spatial.value()
                                                      : QVector<SpatialDifferenceSummary>{},
                                              &ran.value() );
+                        if ( !spatial )
+                        {
+                            // A requested spatial comparison whose composition
+                            // failed must never read as "no comparison
+                            // requested" (the summaries array is empty either
+                            // way). Record the typed diagnostic in the report
+                            // itself so the delivered evidence carries it.
+                            QString code = QStringLiteral( "study.spatial_summary_failed" );
+                            QString message = QStringLiteral( "spatial comparison failed without a diagnostic" );
+                            if ( !spatial.diagnostics().isEmpty() )
+                            {
+                                code = spatial.diagnostics().first().code;
+                                message = spatial.diagnostics().first().message;
+                            }
+                            report.issues.append(
+                                QStringLiteral( "experiment_studio.spatial_summary_failed:%1 — %2" )
+                                    .arg( code, message ) );
+                        }
                         reportJson = report.toJson();
                     }
                     else
@@ -1968,6 +1986,15 @@ void ExperimentStudioDock::applyLiveStudyResult( const QJsonObject &reportJson, 
         m_session.studyId = report->studyId;
         m_session.experimentId = report->experimentId;
         m_session.algorithmId = report->algorithmId;
+        // Report-level typed diagnostics (e.g. a requested spatial comparison
+        // whose composition failed) must reach the UI, not just the exported
+        // document — otherwise the empty spatial tab reads as "no comparison".
+        for ( const QString &issue : report->issues )
+        {
+            if ( m_spatialLog )
+                m_spatialLog->appendPlainText(
+                    tr( "report issue — %1" ).arg( issue ) );
+        }
     }
     savePersistedSession();
     rebuildMatrixTable();
