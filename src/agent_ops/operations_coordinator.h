@@ -24,6 +24,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <optional>
 #include <string>
 #include <vector>
@@ -270,6 +271,13 @@ class OperationsCoordinator {
         std::string findingsDigest;
     };
     std::optional<ArmedApproval> mPendingRepairApproval;
+    /// X-AG-05-F07 enforcement half of the threading contract: the thread that
+    /// successfully arms an approval is the thread the contract says must
+    /// consume it (the coordinator worker). Recorded at arm time — pinning at
+    /// construction cannot work because the owning thread is per-run, not
+    /// per-coordinator — and the consumption point asserts the match in
+    /// debug/dev builds.
+    std::thread::id mArmingThreadId;
     /// The findings digest of the last projected repair plan (bookkeeping of
     /// the most recent projection; evaluateRecovery is deliberately
     /// non-const because it consumes approval state and refreshes this).

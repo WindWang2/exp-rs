@@ -1042,3 +1042,14 @@ TEST_CASE( "x-ui-02-p3: rms scatter status colors come from design tokens", "[sw
     REQUIRE( source.find( "\"#bf8700\"" ) == std::string::npos );
     REQUIRE( source.find( "statusWarn" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ag-05-f07: approval lifecycle thread consistency is mechanically enforced", "[swarm][x-ag][05-f07]" )
+{
+    // #2313 X-AG-05-F07: the safety state (approval ring, armed token) had its
+    // threading contract in comments only. The arming thread is now recorded
+    // and the consumption point asserts the match in dev builds.
+    const QByteArray raw = sourceFile( "src/agent_ops/operations_coordinator.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "mArmingThreadId = std::this_thread::get_id();" ) != std::string::npos );
+    REQUIRE( source.find( "mArmingThreadId == std::this_thread::get_id()" ) != std::string::npos );
+}

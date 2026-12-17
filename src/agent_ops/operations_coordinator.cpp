@@ -3,6 +3,8 @@
 
 #include "agent_ops/repair_approval.h"
 
+#include <cassert>
+#include <thread>
 #include <algorithm>
 #include <chrono>
 
@@ -310,6 +312,7 @@ std::string OperationsCoordinator::armRepairApproval(const Json::Value &tokenDoc
 
         mPendingRepairApproval =
             ArmedApproval{tokenDoc, tokenDoc["findings_digest"].asString()};
+        mArmingThreadId = std::this_thread::get_id();
         return {};
     }
     catch (const std::exception &)
@@ -562,9 +565,12 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
                 const std::string directError = verifyApprovalAgainstLastProjection(
                     request.repairApproval);
                 if (directError.empty())
+                {
                     mPendingRepairApproval =
                         ArmedApproval{request.repairApproval,
                                       request.repairApproval["findings_digest"].asString()};
+                    mArmingThreadId = std::this_thread::get_id();
+                }
                 else if (approvalError.empty())
                     approvalError = directError;
             }
@@ -574,6 +580,12 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
     std::string approvedPlanId;
     if (mPendingRepairApproval)
     {
+        // X-AG-05-F07: the approval lifecycle is single-threaded by contract —
+        // armed and consumed on the one coordinator worker. A mismatch means a
+        // surface called across threads, which the contract forbids; catch it
+        // in dev builds before it can become a data race on this plain state.
+        assert( mArmingThreadId == std::this_thread::get_id()
+                && "repair approval consumed on a thread other than the arming thread" );
         const char *check = verifyRepairApprovalToken(
             mPendingRepairApproval->token, mPendingRepairApproval->findingsDigest,
             mInstanceId, approvalNowMs(), mApprovalSecret);
