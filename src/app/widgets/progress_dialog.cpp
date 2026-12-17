@@ -147,7 +147,7 @@ void ProgressDialog::updateElapsedLabel()
     qint64 minutes = seconds / 60;
     seconds %= 60;
 
-    m_elapsedLabel->setText(QString("Elapsed: %1:%2")
+    m_elapsedLabel->setText(tr("Elapsed: %1:%2")
         .arg(minutes)
         .arg(seconds, 2, 10, QChar('0')));
 }
