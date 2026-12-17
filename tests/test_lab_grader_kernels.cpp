@@ -421,6 +421,40 @@ TEST_CASE( "band_layout: count, valid fractions and exact valid-pixel counts",
     REQUIRE( !count.outcomes.at( "b.count" ).passed );
 }
 
+TEST_CASE( "band_layout: duplicated band declarations are usage errors (AG-02-P3-12)",
+           "[lab_grader_kernels][band_layout]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    std::vector<float> full( static_cast<size_t>( kSize ) * kSize, 1.0f );
+    const QString artifact = dir.filePath( "dupe.tif" );
+    writeFloatRaster( artifact, { full, full } );
+
+    // [1,1] counts band 1 twice — pre-fix the valid-pixel total inflated past
+    // the raster's pixel count and min_valid_fraction could pass above 1.0.
+    Json::Value duped;
+    duped["bands"] = Json::Value( Json::arrayValue );
+    duped["bands"].append( 1 );
+    duped["bands"].append( 1 );
+    duped["min_valid_fraction"] = 0.9;
+    const WalkResult refused = walk(
+      artifact, { LabKernelSpec{ "b.dupe", "band_layout", duped } }, dir.path() );
+    REQUIRE( !refused.ok );
+    REQUIRE( refused.error.contains( QLatin1String( "more than once" ) ) );
+
+    // Distinct bands still grade normally (differential control).
+    Json::Value distinct;
+    distinct["bands"] = Json::Value( Json::arrayValue );
+    distinct["bands"].append( 1 );
+    distinct["bands"].append( 2 );
+    distinct["min_valid_fraction"] = 0.9;
+    const WalkResult ok = walk(
+      artifact, { LabKernelSpec{ "b.distinct", "band_layout", distinct } }, dir.path() );
+    REQUIRE( ok.ok );
+    REQUIRE( ok.outcomes.at( "b.distinct" ).passed );
+}
+
 TEST_CASE( "spatial_agreement compares corresponding ground locations",
            "[lab_grader_kernels][spatial]" )
 {

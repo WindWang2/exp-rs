@@ -1358,6 +1358,23 @@ static bool runBandLayout( const RasterReader &reader, const LabKernelSpec &spec
             return false;
         }
     }
+    {
+        // #2312 AG-02-P3-12: a duplicated band is counted once per entry, so
+        // the valid-pixel count inflates past the raster's pixel count and
+        // min_valid_fraction can pass above 1.0. A repeated declaration is a
+        // spec error — refuse it, never grade inflated evidence.
+        std::set<int> declared;
+        for ( const int band : bands )
+        {
+            if ( !declared.insert( band ).second )
+            {
+                usageError = QStringLiteral( "Assertion \"%1\": band %2 declared more than once" )
+                                .arg( spec.id )
+                                .arg( band );
+                return false;
+            }
+        }
+    }
 
     if ( params.isMember( "min_valid_fraction" ) || params.isMember( "expected_valid_pixels" ) )
     {
@@ -1730,6 +1747,23 @@ static bool runSpectralSignature( const RasterReader &reader, const LabKernelSpe
                             .arg( spec.id )
                             .arg( band );
             return false;
+        }
+    }
+    {
+        // #2312 AG-02-P3-12: a duplicated band is counted once per entry, so
+        // the valid-pixel count inflates past the raster's pixel count and
+        // min_valid_fraction can pass above 1.0. A repeated declaration is a
+        // spec error — refuse it, never grade inflated evidence.
+        std::set<int> declared;
+        for ( const int band : bands )
+        {
+            if ( !declared.insert( band ).second )
+            {
+                usageError = QStringLiteral( "Assertion \"%1\": band %2 declared more than once" )
+                                .arg( spec.id )
+                                .arg( band );
+                return false;
+            }
         }
     }
     // references.front() on an empty list is UB; a shorter later spectrum
