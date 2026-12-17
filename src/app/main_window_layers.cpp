@@ -365,3 +365,47 @@ bool QgisDesktopWindow::loadDataLayer( const QString &filePath )
         return false;
     return static_cast<bool>( m_activeViewHost->openPath( filePath ) );
 }
+
+void QgisDesktopWindow::relocateDataSource()
+{
+    QgsMapLayer *layer = activeLayer();
+    if ( !layer )
+    {
+        statusBar()->showMessage( tr( "No active layer to relocate." ), 2500 );
+        return;
+    }
+
+    // #2311 X-UI-05-F03: a layer whose source went missing used to be a dead
+    // end — the user had to remove it and rebuild symbology/labels from
+    // scratch. Repointing the provider URI in place keeps the layer object,
+    // so all styling and tree state survive the repair.
+    QString filter;
+    if ( qobject_cast<QgsRasterLayer *>( layer ) )
+        filter = tr( "Raster files (*.tif *.tiff *.img *.vrt *.jp2 *.asc *.dem);;All files (*)" );
+    else if ( qobject_cast<QgsVectorLayer *>( layer ) )
+        filter = tr( "Vector files (*.shp *.geojson *.gpkg *.json *.kml);;All files (*)" );
+    else
+        filter = tr( "All files (*)" );
+
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr( "Relocate Data Source — %1" ).arg( layer->name() ), QString(), filter );
+    if ( path.isEmpty() )
+        return;
+
+    const QString previousSource = layer->source();
+    layer->setDataSource( path, layer->name(), layer->providerType() );
+    layer->reload();
+    if ( !layer->isValid() )
+    {
+        // The repair itself missed — roll back to the previous URI so the
+        // layer is no worse off than before the attempt.
+        layer->setDataSource( previousSource, layer->name(), layer->providerType() );
+        layer->reload();
+        QMessageBox::warning( this, tr( "Relocate Data Source" ),
+                              tr( "The selected file could not be opened as a valid data source. "
+                                  "The layer keeps its previous source." ) );
+        return;
+    }
+    layer->triggerRepaint();
+    statusBar()->showMessage( tr( "Data source relocated: %1" ).arg( layer->name() ), 3000 );
+}
