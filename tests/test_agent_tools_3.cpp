@@ -440,3 +440,39 @@ TEST_CASE( "Workspace callbacks can query history during undo and redo", "[agent
     CHECK_FALSE( stack.redo() );
     CHECK( stack.history().empty() );
 }
+
+TEST_CASE( "Categorical truncated flag is exact at the cap (AG-03-P3-3)", "[agent3][symbology]" )
+{
+  SpatialToolRegistry::instance().registerBuiltinTools();
+  QgsProject::instance()->clear();
+  auto *layer = makeClassifiedLayer( QStringLiteral( "trunc-probe" ) );
+  QgsProject::instance()->addMapLayer( layer );
+
+  // The bench layer carries exactly 4 distinct classes. At max_categories=4
+  // NOTHING was dropped — pre-fix the flag read true purely because the scan
+  // stopped at the cap.
+  auto exact = callTool( "symbology:apply_categorical", [] {
+    Json::Value input( Json::objectValue );
+    input["target"] = "trunc-probe";
+    input["field"] = "class";
+    input["max_categories"] = 4;
+    return input;
+  }() );
+  REQUIRE( exact.success );
+  CHECK( exact.output["categories"].asInt() == 4 );
+  CHECK( exact.output["truncated"].asBool() == false );
+
+  // At max_categories=2 values genuinely were dropped.
+  auto dropped = callTool( "symbology:apply_categorical", [] {
+    Json::Value input( Json::objectValue );
+    input["target"] = "trunc-probe";
+    input["field"] = "class";
+    input["max_categories"] = 2;
+    return input;
+  }() );
+  REQUIRE( dropped.success );
+  CHECK( dropped.output["categories"].asInt() == 2 );
+  CHECK( dropped.output["truncated"].asBool() == true );
+
+  QgsProject::instance()->removeAllMapLayers();
+}
