@@ -1,5 +1,7 @@
 #include "rs_rms_scatter_widget.h"
 
+#include "design_tokens.h"
+
 #include <QColor>
 #include <QPainter>
 #include <QPalette>
@@ -53,7 +55,7 @@ void RsRmsScatterWidget::paintEvent( QPaintEvent * )
   const double scale = static_cast<double>( R ) / (std::max)( 1.5, mWarnPx * 1.4 );
 
   // Dashed warn-circle at threshold
-  p.setPen( QPen( QColor( "#bf8700" ), 1, Qt::DashLine ) );
+  p.setPen( QPen( SicnuUi::Tokens::statusWarn( SicnuUi::Tokens::themeIsDark( this ) ), 1, Qt::DashLine ) );
   p.setBrush( Qt::NoBrush );
   const int warnR = (std::min)( R, static_cast<int>( mWarnPx * scale ) );
   p.drawEllipse( QPoint( cx, cy ), warnR, warnR );
@@ -62,7 +64,8 @@ void RsRmsScatterWidget::paintEvent( QPaintEvent * )
   for ( const QPointF &pt : mPts )
   {
     const double r = std::hypot( pt.x(), pt.y() );
-    const QColor c = ( r >= mWarnPx ) ? QColor( "#bf8700" ) : QColor( "#208830" );
+    const bool dark = SicnuUi::Tokens::themeIsDark( this );
+    const QColor c = ( r >= mWarnPx ) ? SicnuUi::Tokens::statusWarn( dark ) : SicnuUi::Tokens::statusOk( dark );
     p.setBrush( c );
     p.setPen( Qt::NoPen );
     const int x = cx + static_cast<int>( pt.x() * scale );
