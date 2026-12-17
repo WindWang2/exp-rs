@@ -8,6 +8,7 @@
 #include <qgsapplication.h>
 #include <qgscoordinatereferencesystem.h>
 #include <qgsmapcanvas.h>
+#include <qgsmapmouseevent.h>
 #include <qgsproject.h>
 #include <memory>
 
@@ -75,4 +76,46 @@ TEST_CASE( "MeasureTool dynamically synchronizes CRS and ellipsoid (#318)", "[ap
     tool.activate();
     REQUIRE( tool.distanceArea().sourceCrs().authid() == "EPSG:32649" );
   }
+}
+
+TEST_CASE( "MeasureTool abandons in-progress measurement when the canvas CRS changes (X-UI-05-F01)", "[app][map_tools][measure]" )
+{
+  TestAppFixture fixture;
+
+  QgsProject *project = QgsProject::instance();
+  project->setCrs( QgsCoordinateReferenceSystem( "EPSG:4326" ) );
+  project->setEllipsoid( "WGS84" );
+
+  auto canvas = std::make_unique<QgsMapCanvas>();
+  canvas->setDestinationCrs( QgsCoordinateReferenceSystem( "EPSG:4326" ) );
+  canvas->resize( 640, 480 );
+
+  MeasureTool tool( canvas.get(), MeasureTool::Distance );
+
+  // Commit two vertices while the canvas is in EPSG:4326.
+  for ( const QPoint pos : { QPoint( 100, 100 ), QPoint( 200, 200 ) } )
+  {
+    QgsMapMouseEvent press( canvas.get(), QEvent::MouseButtonPress, pos,
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier );
+    tool.canvasPressEvent( &press );
+  }
+  REQUIRE( tool.points().size() == 2 );
+
+  // The same coordinates are meaningless under a different CRS: the tool must
+  // not reinterpret them. (Before the fix they were kept and measured as-is.)
+  canvas->setDestinationCrs( QgsCoordinateReferenceSystem( "EPSG:32650" ) );
+  CHECK( tool.points().isEmpty() );
+
+  // A fresh measurement in the NEW crs still works.
+  for ( const QPoint pos : { QPoint( 100, 100 ), QPoint( 200, 200 ) } )
+  {
+    QgsMapMouseEvent press( canvas.get(), QEvent::MouseButtonPress, pos,
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier );
+    tool.canvasPressEvent( &press );
+  }
+  CHECK( tool.points().size() == 2 );
+
+  // Re-applying the SAME crs must not wipe an in-progress measurement.
+  canvas->setDestinationCrs( QgsCoordinateReferenceSystem( "EPSG:32650" ) );
+  CHECK( tool.points().size() == 2 );
 }
