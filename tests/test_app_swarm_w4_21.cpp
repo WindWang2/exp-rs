@@ -618,3 +618,27 @@ TEST_CASE( "x-ag-02-f03: python interpreter resolution never probes the cwd", "[
     const bool bareExistsProbe = loopBody.find( "exists( cand ) ||" ) != std::string::npos;
     REQUIRE( !bareExistsProbe );
 }
+
+TEST_CASE( "x-ui-02-p3-6: self-drawn charts derive painting from the palette", "[swarm][x-ui][02-p3-6]" )
+{
+    for ( const char *path : { "src/app/widgets/spectral_profile_widget.cpp",
+                               "src/app/widgets/cross_section_widget.cpp" } )
+    {
+        requireSourceContains( path, { "palette().color" } );
+        const QByteArray raw = sourceFile( path );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        // The audit's hardcoded light surfaces: a near-white outer fill and a
+        // pure-white chart area read as glaring blocks under the dark theme.
+        INFO( path );
+        REQUIRE( source.find( "250, 250, 252" ) == std::string::npos );
+    }
+    // The live (non-exp_gui) spectral widget must paint its chart area from
+    // the palette, not a hardcoded white.
+    const QByteArray raw = sourceFile( "src/app/widgets/spectral_profile_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    const auto guiSplit = source.find( "namespace exp_gui" );
+    REQUIRE( guiSplit != std::string::npos );
+    const std::string live = source.substr( 0, guiSplit );
+    REQUIRE( live.find( "255, 255, 255" ) == std::string::npos );
+    REQUIRE( live.find( "QPalette::Base" ) != std::string::npos );
+}
