@@ -182,18 +182,6 @@ void RsRoiSpectrumTool::finishPolygon()
       return res;
     }
 
-    // UI-14-F02: a zero-pixel ROI reaches here as success with an all-NaN
-    // mean (kernel shape lives in src/processing — deferred there). The
-    // tool's own header contract is "failure carries empty values plus a
-    // message", so refuse here instead of rendering NaN as a spectrum.
-    if ( profileResult.pixelCount == 0 )
-    {
-      res.success = false;
-      res.errorMessage = RsRoiSpectrumTool::tr(
-        "ROI covers zero pixels of the raster — no spectrum to report" );
-      return res;
-    }
-
     res.values.reserve( profileResult.mean.size() );
     for ( float v : profileResult.mean )
       res.values.append( v );
