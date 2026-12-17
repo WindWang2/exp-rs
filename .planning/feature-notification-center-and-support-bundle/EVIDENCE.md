@@ -62,6 +62,42 @@ _待构建启动。_
 
 补插测试：脱敏 5 类新形态金丝雀（Bearer 顺序/userinfo/postgresql/JSON 转义/复数数组）、存储合并守卫 2 用例 + 累加 1 用例、工具非 integral limit 2 用例。
 
+## Phase 6 — 门禁证据（rebase 后最终复跑，2026-12-17）
+
+全量门禁族 `ctest -R 'test_notification_store|test_notification_center_dialog|test_diagnostics_bundle_redaction|test_spatial_notifications_tool|test_runtime_observability|test_data_doctor|test_output_retention|test_theme_selector_parity|cli_doctor_bundle|test_cli_command_surface' -j1` → **100% tests passed out of 65**（FAST 64 + SLOW 1，17.9 s）。
+
+| gate | 命令 | 结果 |
+| --- | --- | --- |
+| 1 | `rg -n 'NotificationCenterDock' src/app/main_window_docks.cpp` | 命中 2 处（objectName + findChild）✓ |
+| 1 | `ctest -R 'test_notification_store\|test_notification_center_dialog' -j1` | 全过（13 + 5 用例）✓ |
+| 2 | `ctest -R test_diagnostics_bundle_redaction -j1` | 88 断言 6 用例全过（金丝雀密钥/令牌/用户目录/endpoint 均不出现在 zip 任一成员）✓ |
+| 2 | `ctest -R cli_doctor_bundle -j1` | 全过（含缺 `--out` → exit 6 四元组）✓ |
+| 3 | `ctest -R test_spatial_notifications_tool -j1` | 33 断言 4 用例全过 ✓ |
+| 3 | `rg -n 'spatial:notifications' src/agent/harness/tool_taxonomy.cpp` | 命中（context/read）✓ |
+| 4 | `git diff origin/master -- src/cli/cli_commands.cpp \| grep -c '^+'` | **7 ≤ 15** ✓ |
+| 5 | `ctest -R 'test_runtime_observability\|test_data_doctor\|test_output_retention' -j1` | 32/32 全过 ✓ |
+| 6 | `ctest -R test_theme_selector_parity -j1` | 全过 ✓ |
+| 6 | `python scripts/check_translation_freshness.py --repo-root .` | 基线 FAIL（21 problems，~236 条 GeorefDualWindow 等他模块债，master worktree 复现）；**本 track 四 context（NotificationCenterDialog/DataDoctorDialog/QgisDesktopWindow/RuntimeObservabilityDialog）缺失数 = 0**（31 条新身份全译）。基线债不在本 track 写范围（仅 *.ts 允许改，其他模块源码不可触碰）→ 记 OUT_OF_SCOPE，本 track 无新增未译身份 |
+| 7 | PR_BODY.md 含"未完成工作包"节 | 有（无未完成项）✓ |
+| 8 | `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` | 0（两表状态列无 open）✓ |
+| 9 | GOAL.md 不可判定词 | 0 ✓ |
+
+### 构建期异常记录（环境，非代码）
+- gcc ICE ×3 + ld SIGSEGV ×N（`test_processing_swarm_w1_*` 系列、`test_crs` 等无关目标，均不在本 track TU）；按硬约束降档 `-j1`（交换分区 17.3G 压力史）。所有受影响目标单独重试即过；段错误残留的空二进制/半截 `*_tests.cmake` 已逐个清理重链，最终 ctest 注册完整。
+- 对话框测试 merge 语义断言、CLI `--out` 值守卫、`--json` 剥离三处真实缺陷已在迭代中修复并复跑确认。
+
+### 存在性断言（runbook 第 6 步）
+- 命令 1（skills）：输出为空 = PASS
+- 命令 2（docs/planning refs）：输出为空 = PASS
+
+### git status --porcelain（各 Phase 提交后）
+- Phase 1+2（WP-A）commit `01b09fde5c`：提交前 ` M src/app/notification_store.* …`（见上）；提交后仅余 WP-B/C/D 未暂存文件
+- Phase 3+4（WP-B）commit `817fc93e4e`：提交前 ` M src/app/diagnostics_bundle.* …`
+- Phase 5（WP-C）commit `87cf209241`：提交前 ` M src/agent/…`
+- Phase 6+7+8+9（tests/docs/planning）commit `e15828b184` 前 tests/docs 已随前序 commit 入库；最终 `git status --porcelain` = **空（clean）**
+
 ## OUT_OF_SCOPE（范围外发现）
 
-- （待 Phase 9 后如有补充）
+- **翻译新鲜度基线债**：master 基线即有 ~236 条未译身份（GeorefDualWindow、其他模块），freshness 脚本基线 FAIL。本 track 仅新增 31 条且全译，不替其他模块补译（写范围外源码不可触碰）。已在 EVIDENCE gate 6 行说明。
+- retention 源的 GUI dry-run 产品面（写范围外）；Data Doctor 摘要 provider 注册（面板摘要供给，留后续 track）。
+- `mcp_server.cpp`、Dock 副驾驶文件交 05（未触碰）。
