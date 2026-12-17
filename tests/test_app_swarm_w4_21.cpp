@@ -494,3 +494,18 @@ TEST_CASE( "x-ui-06-f03 georef viewport sync reachable [georef][ui]" )
     REQUIRE( body.find( "ExtentSync" ) != std::string::npos );
     REQUIRE( body.find( "FullLock" ) != std::string::npos );
 }
+
+TEST_CASE( "ui-11-f04 classifier band input contract enforced [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-11-F04: every selectedBands consumer must refuse partially-invalid input via ensureBandsValid instead of falling back to defaults" );
+    int occurrences = 0;
+    size_t pos = 0;
+    while ( ( pos = source.find( "ensureBandsValid()", pos ) ) != std::string::npos )
+    {
+        ++occurrences;
+        ++pos;
+    }
+    REQUIRE( occurrences >= 5 );
+}

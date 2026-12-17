@@ -61,6 +61,12 @@ class RsClassifierSetupBar : public QWidget
 
     void setOutputPath( const QString &path );
 
+    /// swarm-review APP-R-6: mark the band editor invalid (tooltip + red border)
+    /// and return false, or clear the marker and return true. Public because
+    /// the band-selection contract requires CALLERS to gate runs through it
+    /// (#2310 UI-11-F04).
+    bool ensureBandsValid();
+
   signals:
     void applyRequested();
     void previewRequested();
@@ -68,9 +74,6 @@ class RsClassifierSetupBar : public QWidget
 
   private:
     void buildLayout();
-    /// swarm-review APP-R-6: mark the band editor invalid (tooltip + red border)
-    /// and return false, or clear the marker and return true.
-    bool ensureBandsValid();
     /// Mark / clear the band editor's invalid state (APP-R-6).
     void setBandsInvalid( bool invalid, const QString &error );
 
