@@ -762,3 +762,16 @@ TEST_CASE( "x-ag-01-f08: pi adapter doc default categories match the bridge", "[
     requireSourceContains( "docs/agent/pi-adapter.md",
                            { "harness,mission,asset`)" } );
 }
+
+TEST_CASE( "x-ui-01-f04: no dead rsRibbonQat qss selector without a backing object", "[swarm][x-ui][01-f04]" )
+{
+    // The QAT buttons are added directly to the tab row — no object named
+    // rsRibbonQat exists (only rsRibbonQatBtn/Sep/Brand), so the #rsRibbonQat
+    // rule block was dead styling in both themes.
+    for ( const char *qss : { "resources/styles.qss", "resources/styles-dark.qss" } )
+    {
+        const QByteArray raw = sourceFile( qss );
+        const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+        REQUIRE( source.find( "#rsRibbonQat {" ) == std::string::npos );
+    }
+}
