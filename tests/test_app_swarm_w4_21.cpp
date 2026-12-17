@@ -973,6 +973,21 @@ TEST_CASE( "x-ag-03-p3-9: lineage update writes through the vector index", "[swa
     REQUIRE( source.find( "m_lastRecords[i] = one.first();" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ag-01-p3-5: llm settings status colors come from design tokens", "[swarm][x-ag][01-p3-5]" )
+{
+    const QByteArray raw = sourceFile( "src/agent/llm_settings_dialog.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // Hardcoded hex status colors bypass the token system (no dark-theme
+    // tracking), and the in-progress probe must not re-match translated text.
+    REQUIRE( source.find( "#0284c7" ) == std::string::npos );
+    REQUIRE( source.find( "#16a34a" ) == std::string::npos );
+    REQUIRE( source.find( "#dc2626" ) == std::string::npos );
+    REQUIRE( source.find( "#d97706" ) == std::string::npos );
+    REQUIRE( source.find( "statusOk( SicnuUi::Tokens::themeIsDark" ) != std::string::npos );
+    REQUIRE( source.find( "contains(tr(\"Testing\"))" ) == std::string::npos );
+    REQUIRE( source.find( "m_testInFlight" ) != std::string::npos );
+}
+
 TEST_CASE( "x-ag-08-f09: utf8 decoder rejects overlong and surrogate encodings", "[swarm][x-ag][08-f09]" )
 {
     const QByteArray raw = sourceFile( "src/agent/cartography/typography.cpp" );

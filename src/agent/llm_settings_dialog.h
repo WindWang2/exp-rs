@@ -40,6 +40,7 @@ class LlmSettingsDialog : public QDialog
     QDialogButtonBox *m_buttonBox = nullptr;
 
     LlmStreamingClient *m_testClient = nullptr;
+  bool m_testInFlight = false;
     QList<LlmProviderProfile> m_profiles;
 };
 
