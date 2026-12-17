@@ -962,3 +962,13 @@ TEST_CASE( "x-ag-08-f07: pie validation rejects negative members", "[swarm][x-ag
     // the other slices — validation must reject it per member.
     REQUIRE( source.find( "non-negative for a pie chart" ) != std::string::npos );
 }
+
+TEST_CASE( "x-ag-03-p3-9: lineage update writes through the vector index", "[swarm][x-ag][03-p3-9]" )
+{
+    const QByteArray raw = sourceFile( "src/agent/widgets/results_panel_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // QVector is copy-on-write: mutating m_lastRecords through a const_cast
+    // pointer bypasses detach; the write must go through the index.
+    REQUIRE( source.find( "const_cast<" ) == std::string::npos );
+    REQUIRE( source.find( "m_lastRecords[i] = one.first();" ) != std::string::npos );
+}
