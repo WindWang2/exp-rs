@@ -732,6 +732,18 @@ TEST_CASE( "x-ui-06-f08: crs presets use the canonical settings identity", "[swa
     REQUIRE( source.find( "SICNU GEO RS" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ui-06-f05: interactive session interface carries no dead signals", "[swarm][x-ui][06-f05]" )
+{
+    // dirtyChanged/computeStarted/computeFinished had zero emitters and zero
+    // consumers anywhere in production — dead contract surface. The interface
+    // now relies on the synchronous query methods (isDirty/hasInFlightCompute).
+    const QByteArray raw = sourceFile( "src/app/workbench/interactive_session.h" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "computeFinished" ) == std::string::npos );
+    REQUIRE( source.find( "computeStarted" ) == std::string::npos );
+    REQUIRE( source.find( "dirtyChanged" ) == std::string::npos );
+}
+
 TEST_CASE( "x-ag-06-f06: ir validation tolerates honest-degradation unknown feature_count", "[swarm][x-ag][06-f06]" )
 {
     // vector_inspect emits featureCount="unknown" when the driver cannot count

@@ -48,10 +48,6 @@ class InteractiveSession : public QObject
     virtual QVariantMap saveSessionState() const { return QVariantMap(); }
     virtual void restoreSessionState( const QVariantMap &state ) { Q_UNUSED( state ); }
 
-  signals:
-    void dirtyChanged( bool dirty );
-    void computeStarted();
-    void computeFinished( bool success );
 };
 
 } // namespace sicnu::app
