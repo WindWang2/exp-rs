@@ -12,7 +12,6 @@
 #include "agent/autonomy/autonomy_decision.h"
 #include "agent/autonomy/autonomy_policy.h"
 
-#include <functional>
 #include <string>
 
 namespace sicnu::agent_ops {
@@ -38,18 +37,5 @@ std::string capabilityForMutate(const std::string &mutateKind);
 
 OpsAutonomyVerdict gateMutatingOp(const sicnu::agent::autonomy::AutonomyPolicy &policy,
                                   const OpsAutonomyRequest &request);
-
-/// Decorator helper: run `fn` only when the gate allows; otherwise return
-/// the deny reason without invoking fn.
-template <typename Fn>
-auto withAutonomyGate(const sicnu::agent::autonomy::AutonomyPolicy &policy,
-                      const OpsAutonomyRequest &request, Fn &&fn)
-    -> decltype(fn())
-{
-    const OpsAutonomyVerdict v = gateMutatingOp(policy, request);
-    if (!v.allowed)
-        return decltype(fn()){};
-    return fn();
-}
 
 } // namespace sicnu::agent_ops
