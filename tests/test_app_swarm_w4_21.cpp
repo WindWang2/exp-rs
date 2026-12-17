@@ -901,6 +901,19 @@ TEST_CASE( "x-ui-02-p3-5b: i18n scanner accuracy and hard_en zero steady state",
     REQUIRE( base.find( "\"src/teaching/lab_readiness.cpp\": 27" ) != std::string::npos );
 }
 
+TEST_CASE( "x-ui-02-p3-5c: i18n gate enrolled in ci", "[swarm][x-ui][02-p3-5c]" )
+{
+    const QByteArray raw = sourceFile( "tests/CMakeLists.txt" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    // The audit gate must not carry the SLOW label: ctest -LE SLOW excludes
+    // exactly those tests from every CI lane, which is how the gate rotted
+    // silently in the first place.
+    const size_t pos = source.find( "set_tests_properties(test_i18n_string_audit" );
+    REQUIRE( pos != std::string::npos );
+    const std::string block = source.substr( pos, 300 );
+    REQUIRE( block.find( "LABELS SLOW" ) == std::string::npos );
+}
+
 TEST_CASE( "x-ui-04-f02-04: ui architecture doc matches implementation order and counts", "[swarm][x-ui][04-f02]" )
 {
     const QByteArray raw = sourceFile( "docs/ui-architecture.md" );
