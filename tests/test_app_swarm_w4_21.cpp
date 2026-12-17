@@ -502,3 +502,14 @@ TEST_CASE( "ui-01-f04 dead crs label removed [ui]" )
     INFO( "UI-01-F04: the hidden never-added crs label (hardcoded EPSG:3857) must not be recreated" );
     REQUIRE( source.find( "rsCrsLabel" ) == std::string::npos );
 }
+
+TEST_CASE( "ui-11-f05 flowchart metric badges wired [classification][ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-11-F05: the flowchart metric badges must be fed real data — the setters must not stay dead API" );
+    REQUIRE( source.find( "setAccuracyInfo(" ) != std::string::npos );
+    REQUIRE( source.find( "setClassificationInfo(" ) != std::string::npos );
+    REQUIRE( source.find( "setPostProcessInfo(" ) != std::string::npos );
+    REQUIRE( source.find( "setExportInfo(" ) != std::string::npos );
+}
