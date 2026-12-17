@@ -710,3 +710,43 @@ TEST_CASE( "Deeply nested object schemas degrade to the JSON editor",
     // values() parses valid JSON bodies into documents (3.0 contract).
     REQUIRE( form.values()["l1"]["l2"]["l3"]["l4"]["l5"]["leaf"].asString() == "x" );
 }
+
+TEST_CASE( "Untouched empty optional string fields stay absent from values (X-UI-04-F05)",
+           "[wb8][schema-form4]" )
+{
+    testApp();
+    const Json::Value schema = parseSchema( R"({
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name":   { "type": "string", "title": "Name" },
+        "label":  { "type": "string", "title": "Label" },
+        "note":   { "type": "string", "title": "Note" }
+      }
+    })" );
+
+    SchemaFormBuilder form;
+    form.rebuild( schema );
+
+    // Required string emits (blank — validation's job); untouched optional
+    // strings must be ABSENT: emitting "" overrides the operator's own
+    // default on the consumer side (missing keys fall back), so GUI
+    // submissions diverged from agent/CLI ones that omit the key.
+    const Json::Value out = form.values();
+    CHECK( out.isMember( "name" ) );
+    CHECK( !out.isMember( "label" ) );
+    CHECK( !out.isMember( "note" ) );
+
+    // Typed text is collected normally.
+    for ( QLineEdit *edit : form.findChildren<QLineEdit *>() )
+    {
+        if ( edit->accessibleName() == QLatin1String( "Label" ) )
+        {
+            edit->setText( QStringLiteral( "hello" ) );
+            break;
+        }
+    }
+    const Json::Value after = form.values();
+    REQUIRE( after.isMember( "label" ) );
+    CHECK( after["label"].asString() == "hello" );
+}
