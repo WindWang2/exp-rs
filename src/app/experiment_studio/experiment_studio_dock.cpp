@@ -995,7 +995,22 @@ void ExperimentStudioDock::rebuildMatrixTable()
     m_rebuildingMatrix = true;
     QJsonArray metricCells;
 
-    const QString metricName = m_metricEdit->text().trimmed();
+    // F-S-app-experiment-studio-01-03 (#2164): the metric column and the
+    // export projection must come from the RECORDED report, not the editable
+    // metric field — editing the field after a run used to blank the whole
+    // column into "missing" and mislabel the export. Fall back to the field
+    // only when the report carries no curve metric at all.
+    QString metricName;
+    for ( const auto &curve : report->curves )
+    {
+        if ( !curve.metricName.isEmpty() )
+        {
+            metricName = curve.metricName;
+            break;
+        }
+    }
+    if ( metricName.isEmpty() )
+        metricName = m_metricEdit->text().trimmed();
     const QString protocol = reportMetricProtocol();
     const bool sortingWasEnabled = m_matrixTable->isSortingEnabled();
     m_matrixTable->setSortingEnabled( false );

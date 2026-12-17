@@ -315,3 +315,15 @@ TEST_CASE( "a new studio report retires the previous divergence evidence (exp-st
         "m_lastFaultVm = QJsonObject{};",
         "m_session.referenceRunId.clear();" } );
 }
+
+TEST_CASE( "studio matrix metric comes from the recorded report (exp-studio-01-03)",
+           "[w4-21][studio]" )
+{
+    // Pre-fix the metric column and export projection read the EDITABLE
+    // metric field: typing after a run blanked the column into "missing" and
+    // mislabeled the bundle. The recorded report's curve metric is the truth.
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.cpp",
+      { "for ( const auto &curve : report->curves )",
+        "if ( metricName.isEmpty() )\n        metricName = m_metricEdit->text().trimmed();" } );
+}
