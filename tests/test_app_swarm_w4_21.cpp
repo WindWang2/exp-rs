@@ -279,3 +279,15 @@ TEST_CASE( "status bar heights derive from font metrics, not hardcoded pixels [X
     requireSourceContains( "src/app/main_window_menus.cpp",
                            { "fontMetrics().height() + 8", "fontMetrics().height() + 6" } );
 }
+
+TEST_CASE( "studio advanced spec edits invalidate the applied spec (exp-studio-01-01)",
+           "[w4-21][studio]" )
+{
+    // Pre-fix the advanced editor's textChanged was the ONE designer input
+    // not wired to invalidateDesignerDraft: editing the JSON after Apply
+    // left Validate/Run on the stale applied spec.
+    requireSourceContains(
+      "src/app/experiment_studio/experiment_studio_dock.cpp",
+      { "connect( m_advancedSpecEdit, &QPlainTextEdit::textChanged, this,\n"
+        "                 onDesignerFieldChanged );" } );
+}
