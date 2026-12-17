@@ -115,3 +115,7 @@ test_r14_D_vector_edit_honesty cases "Facade toggleEditing stop releases the Dat
 ```text
 (only this EVIDENCE.md edit pending at snapshot time; everything else clean)
 ```
+
+## PR
+
+PR created: https://github.com/WindWang2/exp-rs/pull/2652 (base master, head zcode/foundation-ui-agent-swarm-p2-burn-202612, pushed at base bf2a4226f). Not merged.
