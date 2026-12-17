@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -498,4 +499,174 @@ TEST_CASE( "a second archive bound to a different cold dir refuses typed",
     REQUIRE( refused.errorCode == "invalid-state" );
     REQUIRE( refused.error.find( "ledger already bound" ) != std::string::npos );
     REQUIRE( fs::exists( fs::path( batch2[0].path ) ) ); // untouched
+}
+
+// ── PR-watch review hardening: restore rollback + separator-agnostic guards ──
+
+namespace
+{
+
+std::string readAllBytes( const std::string &path )
+{
+    std::ifstream in( path, std::ios::binary );
+    return std::string( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+}
+
+} // namespace
+
+TEST_CASE( "restore rollback restores the cold manifest when the ledger save fails",
+           "[outputs][retention_archive][hardening][prwatch]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    const std::string manifestPath = ( fs::path( coldDir ) / "manifest.json" ).string();
+
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "task-1", "asset-a", "a.tif", "AAA" ) );
+    records.push_back( makeRecord( dir, "task-2", "asset-b", "b.tif", "BBB" ) );
+    REQUIRE( sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) ).ok );
+    const std::string manifestBefore = readAllBytes( manifestPath );
+    REQUIRE( !manifestBefore.empty() );
+
+    // Ledger in its own directory so that directory can be made read-only:
+    // the ledger stays loadable, but the atomic save (temp file + rename in
+    // the same directory) fails AFTER the files moved and the cold manifest
+    // was rewritten.
+    const fs::path ledgerDir = fs::path( dir.path().toStdString() ) / "ledger-dir";
+    REQUIRE( fs::create_directories( ledgerDir ) );
+    const std::string ledgerPath = ( ledgerDir / "project.output-archive.json" ).string();
+    fs::copy_file( ledgerPathFor( dir ), ledgerPath );
+
+    fs::permissions( ledgerDir, fs::perms::owner_read | fs::perms::owner_exec,
+                     fs::perm_options::replace );
+    {
+        std::ofstream probe( ledgerDir / "probe", std::ios::binary );
+        if ( probe )
+        {
+            probe.close();
+            fs::permissions( ledgerDir, fs::perms::owner_all, fs::perm_options::replace );
+            SKIP( "directory permissions are not enforced for this user" );
+        }
+    }
+
+    sicnu::outputs::RestoreRequest request;
+    const sicnu::outputs::RestoreResult result =
+        sicnu::outputs::restoreOutputs( { "asset-a" }, ledgerPath, request );
+    fs::permissions( ledgerDir, fs::perms::owner_all, fs::perm_options::replace );
+
+    INFO( "restore error: " << result.errorCode << " / " << result.error );
+    REQUIRE( !result.ok );
+    REQUIRE( result.errorCode == "ledger" );
+    REQUIRE( result.rolledBack == 1 );
+    // Files are back where the failed restore found them.
+    REQUIRE( !fs::exists( fs::path( records[0].path ) ) );
+    REQUIRE( fs::exists( fs::path( coldDir ) / "asset-a-a.tif" ) );
+    REQUIRE( fs::exists( fs::path( coldDir ) / "asset-b-b.tif" ) );
+    // The cold manifest describes the rolled-back cold dir again, byte-exact.
+    REQUIRE( readAllBytes( manifestPath ) == manifestBefore );
+    REQUIRE( sicnu::outputs::verifyExportedTree( manifestPath ).empty() );
+    // The ledger on disk still lists both assets.
+    sicnu::outputs::ArchiveLedger ledger;
+    REQUIRE( sicnu::outputs::loadArchiveLedger( ledgerPath, ledger ) );
+    REQUIRE( ledger.entries.size() == 2 );
+}
+
+TEST_CASE( "restore accepts native-separator and trailing-separator cold dir spellings",
+           "[outputs][retention_archive][hardening][prwatch]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "task-1", "asset-a", "a.tif", "AAA" ) );
+    records.push_back( makeRecord( dir, "task-2", "asset-b", "b.tif", "BBB" ) );
+    REQUIRE( sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) ).ok );
+
+    sicnu::outputs::ArchiveLedger ledger;
+    REQUIRE( sicnu::outputs::loadArchiveLedger( ledgerPathFor( dir ), ledger ) );
+    const std::string coldDir = ledger.coldDir;
+
+    SECTION( "trailing separator" )
+    {
+        ledger.coldDir = coldDir + "/";
+    }
+    SECTION( "native separator spelling" )
+    {
+        ledger.coldDir = fs::path( coldDir ).make_preferred().string();
+    }
+    REQUIRE( sicnu::outputs::saveArchiveLedger( ledgerPathFor( dir ), ledger ) );
+
+    sicnu::outputs::RestoreRequest request;
+    const sicnu::outputs::RestoreResult result =
+        sicnu::outputs::restoreOutputs( { "asset-a" }, ledgerPathFor( dir ), request );
+    INFO( "restore error: " << result.errorCode << " / " << result.error );
+    REQUIRE( result.ok );
+    REQUIRE( fs::exists( fs::path( records[0].path ) ) );
+}
+
+TEST_CASE( "restore traversal guard still refuses escapes and sibling-prefix cold dirs",
+           "[outputs][retention_archive][hardening][prwatch]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    REQUIRE( fs::create_directories( coldDir ) );
+    // A sibling directory sharing the cold dir's name as a string prefix.
+    const std::string siblingDir = coldDir + "-evil";
+    REQUIRE( fs::create_directories( siblingDir ) );
+    {
+        std::ofstream outside( dir.filePath( "outside.tif" ).toStdString(), std::ios::binary );
+        outside << "OUTSIDE";
+        std::ofstream sibling( fs::path( siblingDir ) / "s.tif", std::ios::binary );
+        sibling << "SIBLING";
+    }
+
+    sicnu::outputs::ArchiveLedger ledger;
+    ledger.coldDir = coldDir;
+    sicnu::outputs::ArchiveLedgerEntry escape;
+    escape.assetId = "asset-escape";
+    escape.originalPath = dir.filePath( "restored-escape.tif" ).toStdString();
+    escape.coldRelativePath = "../outside.tif";
+    ledger.entries.push_back( escape );
+    sicnu::outputs::ArchiveLedgerEntry absolute;
+    absolute.assetId = "asset-absolute";
+    absolute.originalPath = dir.filePath( "restored-absolute.tif" ).toStdString();
+    absolute.coldRelativePath = ( fs::path( siblingDir ) / "s.tif" ).string();
+    ledger.entries.push_back( absolute );
+    REQUIRE( sicnu::outputs::saveArchiveLedger( ledgerPathFor( dir ), ledger ) );
+
+    sicnu::outputs::RestoreRequest request;
+    for ( const char *asset : { "asset-escape", "asset-absolute" } )
+    {
+        const sicnu::outputs::RestoreResult refused =
+            sicnu::outputs::restoreOutputs( { asset }, ledgerPathFor( dir ), request );
+        INFO( asset << " restore error: " << refused.errorCode << " / " << refused.error );
+        REQUIRE( !refused.ok );
+        REQUIRE( refused.errorCode == "invalid-path" );
+    }
+    REQUIRE( fs::exists( dir.filePath( "outside.tif" ).toStdString() ) );
+    REQUIRE( fs::exists( fs::path( siblingDir ) / "s.tif" ) );
+    REQUIRE( !fs::exists( dir.filePath( "restored-escape.tif" ).toStdString() ) );
+    REQUIRE( !fs::exists( dir.filePath( "restored-absolute.tif" ).toStdString() ) );
+}
+
+TEST_CASE( "archive refuses originals that live inside the cold dir (self-archival guard)",
+           "[outputs][retention_archive][hardening][prwatch]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    REQUIRE( fs::create_directories( fs::path( coldDir ) / "nested" ) );
+    sicnu::outputs::OutputRecord inside =
+        makeRecord( dir, "task-1", "asset-in", "cold/nested/in.tif", "IN" );
+
+    sicnu::outputs::ArchiveRequest request = makeRequest( dir );
+    request.coldDir = fs::path( coldDir ).make_preferred().string() +
+                      std::string( 1, fs::path::preferred_separator );
+    const sicnu::outputs::ArchiveResult refused =
+        sicnu::outputs::archiveOutputs( { inside }, request, ledgerPathFor( dir ) );
+    INFO( "archive error: " << refused.errorCode << " / " << refused.error );
+    REQUIRE( !refused.ok );
+    REQUIRE( refused.errorCode == "invalid-path" );
+    REQUIRE( fs::exists( fs::path( inside.path ) ) );
 }

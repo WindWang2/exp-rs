@@ -12,6 +12,7 @@
 #include <fstream>
 #include <json/json.h>
 #include <system_error>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -155,14 +156,31 @@ bool pathInside( const std::string &candidate, const std::string &root )
 {
     if ( candidate.empty() || root.empty() )
         return false;
-    const std::string candidateText =
-        portable::pathToUtf8( portable::pathFromUtf8( portable::absolutePathUtf8( candidate ) ).lexically_normal() );
+    const fs::path candidatePath =
+        portable::pathFromUtf8( portable::absolutePathUtf8( candidate ) ).lexically_normal();
     const fs::path rootPath = portable::pathFromUtf8( portable::absolutePathUtf8( root ) ).lexically_normal();
-    const std::string rootText = portable::pathToUtf8( rootPath );
-    if ( candidateText == rootText )
-        return true;
-    const std::string rootPrefix = rootText.back() == '/' ? rootText : rootText + "/";
-    return candidateText.rfind( rootPrefix, 0 ) == 0;
+    // Component-wise prefix test instead of a '/'-joined string prefix:
+    // pathToUtf8() yields NATIVE separators, so on Windows the candidate
+    // "C:\\cold\\file" never matched the prefix "C:\\cold/" and every
+    // legitimate restore was refused as "invalid-path" (and the archive
+    // self-archival guard failed open). Iterating components is separator-
+    // agnostic and still refuses sibling names ("cold-evil" vs "cold").
+    // Trailing separators (and a trailing "/.") survive lexically_normal()
+    // as an empty trailing component, so compare the component lists with
+    // empty components dropped: "--dest=<dir>/" is the same directory.
+    const auto components = []( const fs::path &path )
+    {
+        std::vector<fs::path> out;
+        for ( auto it = path.begin(); it != path.end(); ++it )
+            if ( !it->empty() )
+                out.push_back( *it );
+        return out;
+    };
+    const std::vector<fs::path> rootComponents = components( rootPath );
+    const std::vector<fs::path> candidateComponents = components( candidatePath );
+    if ( candidateComponents.size() < rootComponents.size() )
+        return false;
+    return std::equal( rootComponents.begin(), rootComponents.end(), candidateComponents.begin() );
 }
 
 /// Deterministic cold relative path: <assetId>-<filename> — a BARE filename
@@ -712,8 +730,36 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
 
     const std::string coldRoot = portable::absolutePathUtf8( ledger.coldDir );
     std::vector<std::pair<std::string, std::string>> moved; // <cold, original>
+    // Cold-manifest bytes before this restore (staged below, right before
+    // the rewrite). If the ledger save fails AFTER the manifest was
+    // rewritten, rollback moves the files back into the cold dir — the
+    // manifest must then describe them again, otherwise `outputs verify`
+    // would no longer list files that are back in cold storage.
+    std::string previousManifestBytes;
+    bool manifestRewritten = false;
+    bool previousManifestExisted = false;
     auto rollback = [&]( const std::string &stage, const std::string &detail )
     {
+        if ( manifestRewritten && previousManifestExisted )
+        {
+            const std::string manifestToRestore = portable::pathToUtf8(
+                portable::pathFromUtf8( coldRoot ) / "manifest.json" );
+            // Byte-exact, non-atomic rewrite — same idiom as the archive
+            // rollback's manifest restore above.
+            std::ofstream restoreOut( manifestToRestore, std::ios::binary | std::ios::trunc );
+            restoreOut.write( previousManifestBytes.data(),
+                              static_cast<std::streamsize>( previousManifestBytes.size() ) );
+            restoreOut.close();
+            if ( !restoreOut )
+                result.error += "; rollback failed to restore the cold manifest " + manifestToRestore;
+        }
+        else if ( manifestRewritten )
+        {
+            // No manifest existed before this restore: drop the one this
+            // restore wrote so the rolled-back cold dir is as it was.
+            std::error_code removeEc;
+            fs::remove( portable::pathFromUtf8( coldRoot ) / "manifest.json", removeEc );
+        }
         std::error_code ec;
         for ( const auto &[from, to] : moved )
         {
@@ -803,11 +849,21 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         remaining.push_back( std::move( row ) );
     }
     const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
+    {
+        std::ifstream previousIn( manifestPath, std::ios::binary );
+        if ( previousIn )
+        {
+            previousManifestExisted = true;
+            previousManifestBytes.assign( ( std::istreambuf_iterator<char>( previousIn ) ),
+                                          std::istreambuf_iterator<char>() );
+        }
+    }
     std::string manifestError;
     if ( !writeJsonFileAtomically( manifestPath,
                                    manifestToJson( coldRoot, remaining, &missingColdFiles ),
                                    &manifestError ) )
         return rollback( "ledger", manifestError );
+    manifestRewritten = true;
 
     std::vector<ArchiveLedgerEntry> kept;
     for ( const ArchiveLedgerEntry &entry : ledger.entries )
