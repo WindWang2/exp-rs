@@ -153,6 +153,7 @@ public:
         return all;
     }
     QVariantMap testGetOperatorSchema(const QString &id) { return handleGetOperatorSchema(id); }
+    QVariantMap testGetToolHelp(const QString &id) { return handleGetToolHelp(id); }
     QVariantMap testExecuteOperator(const QString &id, const QVariantMap &params)
     {
         return handleExecuteOperator(id, params);
@@ -3245,4 +3246,21 @@ TEST_CASE( "r30t05 session table evicts oldest finished beyond the cap, keeps la
     const QVariantMap idless = callTool( server, ++id,
         QStringLiteral( "scientific:agent_session" ), idlessArgs );
     CHECK( toolText( idless ) == recentText );
+}
+
+TEST_CASE("get_tool_help returns bounded help and refuses unknown tools", "[agent][mcp][tool_help]") {
+    // X-AG-01-F11: get_tool_help had zero by-name test invocation despite
+    // carrying the budget logic (summary char cap) — a regression in the
+    // cap or the topic resolution would ship silently.
+    TestMcpServer server;
+
+    const QVariantMap help = server.testGetToolHelp("rs:spectral_index");
+    REQUIRE(help.value("help_id").toString() == QStringLiteral("operator.rs.spectral_index"));
+    REQUIRE(help.contains("title"));
+    const QString summary = help.value("summary").toString();
+    REQUIRE_FALSE(summary.isEmpty());
+    // The bounded-projection contract: the summary never exceeds its cap.
+    REQUIRE(summary.size() <= 220);
+
+    REQUIRE_THROWS_AS(server.testGetToolHelp("no:such_tool"), std::runtime_error);
 }
