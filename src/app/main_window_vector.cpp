@@ -645,7 +645,8 @@ void QgisDesktopWindow::saveEdits()
         // the "Edits saved" status below — the layer is still in edit mode
         // with the edits buffered, and the status bar must say that.
         statusBar()->showMessage(
-            tr("Failed to save edits for %1 — edits are still buffered"),
+            tr("Failed to save edits for %1 — edits are still buffered")
+                .arg(vlayer->name()),
             5000);
         return;
     }
