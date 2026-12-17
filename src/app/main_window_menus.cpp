@@ -943,10 +943,6 @@ void QgisDesktopWindow::setupStatusBar()
         m_crsSelector->setMaximumHeight( qMax( 22, m_crsSelector->fontMetrics().height() + 6 ) );
         bar->addPermanentWidget( m_crsSelector );
     }
-    m_crsLabel = new QLabel( QStringLiteral( "EPSG:3857" ), bar );
-    m_crsLabel->setObjectName( QStringLiteral( "rsCrsLabel" ) );
-    m_crsLabel->hide();
-
     // Active layer name
     m_layerStatusLabel = new QLabel( tr( "No Layers" ), bar );
     m_layerStatusLabel->setObjectName( QStringLiteral( "rsLayerStatusLabel" ) );

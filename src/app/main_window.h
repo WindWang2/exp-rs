@@ -778,7 +778,6 @@ private:
 
     // Status bar widgets (session meta)
     QLabel *m_readyLabel = nullptr;
-    QLabel *m_crsLabel = nullptr;
     QLabel *m_coordinatesLabel = nullptr;
     QLabel *m_scaleLabel = nullptr;
     QLabel *m_layerStatusLabel = nullptr;

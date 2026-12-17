@@ -273,8 +273,6 @@ void QgisDesktopWindow::updateExtents()
 void QgisDesktopWindow::updateCrsDisplay()
 {
     QgsCoordinateReferenceSystem crs = QgsProject::instance()->crs();
-    if ( m_crsLabel )
-        m_crsLabel->setText( crs.authid() );
     if ( m_crsSelector )
         m_crsSelector->setCrs( crs );
 }

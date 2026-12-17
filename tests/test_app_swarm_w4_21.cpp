@@ -478,3 +478,11 @@ TEST_CASE( "x-ui-03-f04 python init off gui thread [python][ui]" )
     const bool reportsFailure = runnerBody.find( "finished( false" ) != std::string::npos || runnerBody.find( "finished(false" ) != std::string::npos;
     REQUIRE( reportsFailure );
 }
+
+TEST_CASE( "ui-01-f04 dead crs label removed [ui]" )
+{
+    const QByteArray raw = sourceFile( "src/app/main_window_menus.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    INFO( "UI-01-F04: the hidden never-added crs label (hardcoded EPSG:3857) must not be recreated" );
+    REQUIRE( source.find( "rsCrsLabel" ) == std::string::npos );
+}
