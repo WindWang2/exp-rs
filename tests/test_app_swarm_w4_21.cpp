@@ -814,6 +814,19 @@ TEST_CASE( "x-ui-02-p3-2: no ai-attribute qss rules without any property setter"
     }
 }
 
+TEST_CASE( "x-ui-02-p3-7: spectral curve widget paints theme-aware", "[swarm][x-ui][02-p3-7]" )
+{
+    // Same family as the spectral-profile/cross-section fix: the curve
+    // widget hardcoded light-theme colors (#ffffff canvas, greys) that
+    // vanish or clash in the dark theme.
+    const QByteArray raw = sourceFile( "src/app/classification/rs_spectral_curve_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "palette().color( QPalette::Base )" ) != std::string::npos );
+    REQUIRE( source.find( "#ffffff" ) == std::string::npos );
+    REQUIRE( source.find( "#e6eaef" ) == std::string::npos );
+    REQUIRE( source.find( "#5f6b7a" ) == std::string::npos );
+}
+
 TEST_CASE( "x-ui-02-p3-7b: rms scatter widget paints theme-aware", "[swarm][x-ui][02-p3-7b]" )
 {
     const QByteArray raw = sourceFile( "src/app/georeferencer/rs_rms_scatter_widget.cpp" );
