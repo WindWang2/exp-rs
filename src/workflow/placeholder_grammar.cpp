@@ -1,10 +1,8 @@
 // src/workflow/placeholder_grammar.cpp — Unified placeholder grammar module
 #include "placeholder_grammar.h"
 
-#include <QString>
 
 #include <cctype>
-#include <regex>
 
 namespace sicnu::workflow {
 
