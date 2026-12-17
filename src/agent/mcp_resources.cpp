@@ -1,6 +1,9 @@
 // mcp_resources.cpp — see mcp_resources.h for the contract.
 #include "mcp_resources.h"
 
+// ACP-safe string→fs::path boundary (see platform/portable.h toLocalPath).
+#include "platform/portable.h"
+
 #include "processing/framework/execution_id.h"
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
@@ -270,7 +273,7 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   // (path), status(), file_size, ifstream and sha256HexFile do, and would
   // publish or hash the link target (up to 8 MiB).
   std::error_code typeEc;
-  const std::filesystem::file_status typeStatus = std::filesystem::symlink_status( found->path, typeEc );
+  const std::filesystem::file_status typeStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( found->path ), typeEc );
   if ( typeEc || typeStatus.type() != std::filesystem::file_type::regular )
   {
     result.errorCode = -32001;
@@ -281,7 +284,7 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   // Size comes FIRST: a file beyond the blob cap is never fully read into
   // memory (the digest streams in 64 KiB chunks instead).
   std::error_code sizeEc;
-  const long long declaredSize = static_cast<long long>( std::filesystem::file_size( found->path, sizeEc ) );
+  const long long declaredSize = static_cast<long long>( std::filesystem::file_size( sicnu::portable::toLocalPath( found->path ), sizeEc ) );
   if ( sizeEc )
   {
     result.errorCode = -32001;
@@ -298,7 +301,7 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
     // symlink between the first type stat and this read must not have its
     // link target base64-shipped to the client.
     std::error_code blobTypeEc;
-    const std::filesystem::file_status blobStatus = std::filesystem::symlink_status( found->path, blobTypeEc );
+    const std::filesystem::file_status blobStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( found->path ), blobTypeEc );
     if ( blobTypeEc || blobStatus.type() != std::filesystem::file_type::regular )
     {
       result.errorCode = -32001;
@@ -335,7 +338,7 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   // follows symlinks, so refuse again if the path was replaced by a link
   // after the size stat — the hash must not run on one.
   std::error_code hashTypeEc;
-  const std::filesystem::file_status hashStatus = std::filesystem::symlink_status( found->path, hashTypeEc );
+  const std::filesystem::file_status hashStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( found->path ), hashTypeEc );
   if ( hashTypeEc || hashStatus.type() != std::filesystem::file_type::regular )
   {
     result.errorCode = -32001;
@@ -354,7 +357,7 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   // above can predate growth, which would leave sizeBytes and sha256
   // describing different snapshots.
   std::error_code freshSizeEc;
-  const long long freshSize = static_cast<long long>( std::filesystem::file_size( found->path, freshSizeEc ) );
+  const long long freshSize = static_cast<long long>( std::filesystem::file_size( sicnu::portable::toLocalPath( found->path ), freshSizeEc ) );
   if ( !freshSizeEc )
     result.sizeBytes = freshSize;
   result.ok = true;
