@@ -204,5 +204,20 @@
     <file alias="mActionToggleEditing">icons/mActionToggleEditing.svg</file>
     <file alias="mActionTrimExtendFeature">icons/mActionTrimExtendFeature.svg</file>
     <file alias="mActionVertexTool">icons/mActionVertexTool.svg</file>
-  </qresource>
+      <!-- X-UI-01-F03 (#2311): aliases for command icons that referenced
+         missing names; each maps to the semantically nearest existing svg. -->
+    <file alias="experiment_studio">icons/Model_Ev_l.svg</file>
+    <file alias="lab_cockpit">icons/Su_ervised.svg</file>
+    <file alias="teaching_admin">icons/Settings.svg</file>
+    <file alias="mission_timeline">icons/Ti_e_Series.svg</file>
+    <file alias="mission_retry">icons/Refresh_View.svg</file>
+    <file alias="mission_resume">icons/Quick_Run.svg</file>
+    <file alias="link_center">icons/Full_Extent.svg</file>
+    <file alias="link_cursor">icons/Select.svg</file>
+    <file alias="link_group">icons/Connectivity.svg</file>
+    <file alias="link_scale">icons/S_le_Editor.svg</file>
+    <file alias="link_undo">icons/Undo.svg</file>
+    <file alias="link_visibility">icons/Overl_y.svg</file>
+    <file alias="link_unlink_all">icons/S_lit.svg</file>
+</qresource>
 </RCC>
