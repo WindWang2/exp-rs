@@ -827,6 +827,15 @@ TEST_CASE( "x-ui-02-p3-7: spectral curve widget paints theme-aware", "[swarm][x-
     REQUIRE( source.find( "#5f6b7a" ) == std::string::npos );
 }
 
+TEST_CASE( "x-ui-02-p3-7b: rms scatter widget paints theme-aware", "[swarm][x-ui][02-p3-7b]" )
+{
+    const QByteArray raw = sourceFile( "src/app/georeferencer/rs_rms_scatter_widget.cpp" );
+    const std::string source( raw.constData(), static_cast<size_t>( raw.size() ) );
+    REQUIRE( source.find( "palette().color( QPalette::Base )" ) != std::string::npos );
+    REQUIRE( source.find( "#ffffff" ) == std::string::npos );
+    REQUIRE( source.find( "#e6eaef" ) == std::string::npos );
+}
+
 TEST_CASE( "x-ui-02-p3-1: qss object-name selectors have live widgets", "[swarm][x-ui][02-p3-1]" )
 {
     // Spot-check the audit-confirmed dead object names: every one of these
