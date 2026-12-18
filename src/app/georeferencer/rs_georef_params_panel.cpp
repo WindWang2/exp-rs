@@ -651,11 +651,25 @@ void RsGeorefParamsPanel::setRpcMode( bool on )
     {
       const QgsCoordinateReferenceSystem wgs84( QStringLiteral( "EPSG:4326" ) );
       if ( mCrsWidget->crs() != wgs84 )
+      {
+        // UI-09-F03: RPC mode forces WGS84 as a compatibility measure, but
+        // the force persisted lastDestCrs — remember the user's choice so
+        // leaving RPC mode restores it instead of permanently stranding the
+        // saved preference at EPSG:4326.
+        mPreRpcDestCrs = mCrsWidget->crs().authid();
         setDestCrs( wgs84 );
+      }
       mCrsWidget->setToolTip( tr( "In RPC mode the target CRS is fixed to EPSG:4326 (WGS84 lat/lon, the RPC output space); reproject afterwards if a projection is needed" ) );
     }
     else
     {
+      if ( !mPreRpcDestCrs.isEmpty() )
+      {
+        const QgsCoordinateReferenceSystem restored( mPreRpcDestCrs );
+        mPreRpcDestCrs.clear();
+        if ( restored.isValid() && mCrsWidget->crs() != restored )
+          setDestCrs( restored );
+      }
       mCrsWidget->setToolTip( tr( "Target CRS: the coordinate system used for the correction result and the fit.\nCommon choices: WGS 84 / UTM zone xxN, CGCS2000 Gauss projection, etc.\nIn I2I, it is set to the reference CRS automatically once the reference image loads." ) );
     }
   }

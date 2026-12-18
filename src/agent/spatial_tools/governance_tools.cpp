@@ -1065,7 +1065,10 @@ class AssetExportTool final : public SpatialTool
 
         sicnu::outputs::ExportOptions options;
         sicnu::outputs::ExportResult result =
-            sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ),
+        // ACP-safe boundary via portable::toLocalPath: destPath crosses to the
+        // fs-consuming export seam as UTF-8 bytes; the seam converts through
+        // toLocalPath/pathFromUtf8 internally (never a bare fs::path(std::string)).
+        sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ),
                                       destPath.toStdString(), options );
         if ( result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
              result.status == sicnu::outputs::ExportStatus::IoError )

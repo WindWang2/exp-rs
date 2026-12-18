@@ -1,6 +1,10 @@
 // src/agent_loop/session_seams.cpp
 #include "session_seams.h"
 
+// #2319: the artifact-verdict roll-up runs through the shared lattice; only
+// the wire spellings ("PASS"/"PASS_WITH_WARNINGS"/"FAIL"/sentinel) stay here.
+#include "verification/result_lattice.h"
+
 namespace sicnu::agent_loop {
 
 Json::Value AssetFact::toJson() const
@@ -182,36 +186,57 @@ Json::Value ArtifactVerificationReport::toJson() const
 
 std::string VerificationReport::aggregate( const std::vector< ArtifactVerificationReport > &artifacts )
 {
-    // swarm-review LT2-3: an empty artifact list is "nothing verified" —
-    // it must never aggregate to PASS (zero artifacts is not evidence of
-    // success). Fail closed to the indeterminate sentinel, mirroring the
-    // sicnu::verify lattice (aggregateStatus: empty → Indeterminate).
-    if ( artifacts.empty() )
-        return kVerificationIndeterminate;
-    // FAIL dominates everything, including unknown verdicts (a known failure
-    // is stronger evidence than an unknown), so it is scanned first.
-    for ( const ArtifactVerificationReport &artifact : artifacts )
-    {
-        if ( artifact.verdict == "FAIL" )
-            return "FAIL";
-    }
+    // #2319: map the closed wire vocabulary into the shared lattice and let
+    // it answer the three roll-up questions (empty -> Indeterminate, failure
+    // dominance, unknown -> Indeterminate). The warning tier stays a
+    // pass-family refinement tracked beside the lattice, since the wire has
+    // no fourth state for it here.
+    using sicnu::verification::LatticeVerdict;
+    std::vector< LatticeVerdict > latticeInputs;
+    latticeInputs.reserve( artifacts.size() );
     bool warning = false;
     for ( const ArtifactVerificationReport &artifact : artifacts )
     {
-        if ( artifact.verdict == "PASS_WITH_WARNINGS" )
+        if ( artifact.verdict == "PASS" )
         {
-            warning = true;
-            continue;
+            latticeInputs.push_back( LatticeVerdict::Pass );
         }
-        // R28-T03 (WP06): a verdict outside the closed vocabulary — empty,
-        // differently-cased, or outright unknown — is "not verified". Only
-        // an EXPLICIT verdict may raise the aggregate to a pass-family
-        // value; anything else fails closed to the indeterminate sentinel
-        // so a garbage verdict can never ride along a PASS upgrade.
-        if ( artifact.verdict != "PASS" )
-            return kVerificationIndeterminate;
+        else if ( artifact.verdict == "PASS_WITH_WARNINGS" )
+        {
+            latticeInputs.push_back( LatticeVerdict::Pass );
+            warning = true;
+        }
+        else if ( artifact.verdict == "FAIL" )
+        {
+            // FAIL dominates everything, including unknown verdicts (a known
+            // failure is stronger evidence than an unknown).
+            latticeInputs.push_back( LatticeVerdict::Fail );
+        }
+        else
+        {
+            // R28-T03 (WP06): a verdict outside the closed vocabulary — empty,
+            // differently-cased, or outright unknown — is "not verified". Only
+            // an EXPLICIT verdict may raise the aggregate to a pass-family
+            // value; anything else fails closed to the indeterminate sentinel
+            // so a garbage verdict can never ride along a PASS upgrade.
+            latticeInputs.push_back( LatticeVerdict::Indeterminate );
+        }
     }
-    return warning ? "PASS_WITH_WARNINGS" : "PASS";
+    switch ( sicnu::verification::latticeCombine( latticeInputs.begin(),
+                                                  latticeInputs.end() ) )
+    {
+        case LatticeVerdict::Fail:
+            return "FAIL";
+        case LatticeVerdict::Indeterminate:
+            // swarm-review LT2-3: an empty artifact list is "nothing verified" —
+            // it must never aggregate to PASS (zero artifacts is not evidence of
+            // success). Fail closed to the indeterminate sentinel, mirroring the
+            // sicnu::verify lattice (aggregateStatus: empty → Indeterminate).
+            return kVerificationIndeterminate;
+        case LatticeVerdict::Pass:
+            return warning ? "PASS_WITH_WARNINGS" : "PASS";
+    }
+    return kVerificationIndeterminate;
 }
 
 Json::Value VerificationReport::toJson() const

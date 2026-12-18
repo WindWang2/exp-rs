@@ -204,7 +204,8 @@ protected:
     void sendToolErrorResult(const QVariant &id, const QString &message,
                              const QString &errorCode = QString(),
                              const QString &errorCategory = QString(),
-                             bool retryable = false);
+                             bool retryable = false,
+                             const QVariantMap &toolData = QVariantMap());
 
     virtual void sendResponse(const QVariant &id, const QVariantMap &result);
     virtual void sendError(const QVariant &id, int code, const QString &message);

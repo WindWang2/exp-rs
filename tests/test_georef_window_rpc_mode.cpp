@@ -10,6 +10,7 @@
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include <QApplication>
+#include <QSettings>
 #include <QSplitter>
 
 #include "qgsgcptransformer.h"
@@ -81,4 +82,27 @@ TEST_CASE( "I2M window is QGIS-style source-only with map-coords GCP", "[georef]
   auto *panel = w.findChild<RsGeorefParamsPanel *>();
   REQUIRE( panel != nullptr );
   REQUIRE( panel->profile() == RsGeorefParamsPanel::Profile::ImageToMap );
+}
+
+TEST_CASE( "leaving RPC mode restores the user's destination CRS [UI-09-F03]",
+           "[georef][panel][rpc]" )
+{
+  ensureApp();
+  RsGeorefParamsPanel p;
+  p.setProfile( RsGeorefParamsPanel::Profile::ImageToMap );
+  const QgsCoordinateReferenceSystem utm( QStringLiteral( "EPSG:32650" ) );
+  p.setDestCrs( utm );
+  REQUIRE( p.destCrs().authid() == utm.authid() );
+
+  // Entering RPC mode still forces WGS84 (the #363 compatibility rule).
+  p.setRpcMode( true );
+  REQUIRE( p.destCrs().authid() == QStringLiteral( "EPSG:4326" ) );
+
+  // Exiting restores the user's CRS instead of stranding the persisted
+  // lastDestCrs setting at EPSG:4326.
+  p.setRpcMode( false );
+  CHECK( p.destCrs().authid() == utm.authid() );
+
+  // Keep the persisted setting clean for sibling tests.
+  QSettings().setValue( QStringLiteral( "Georeferencer/lastDestCrs" ), QString() );
 }

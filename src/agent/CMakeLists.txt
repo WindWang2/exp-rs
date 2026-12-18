@@ -285,24 +285,11 @@ add_library(sicnu_agent SHARED
 if(NOT Python_EXECUTABLE)
   find_package(Python REQUIRED COMPONENTS Interpreter)
 endif()
-execute_process(
-  COMMAND "${Python_EXECUTABLE}" -I -B
-    "${CMAKE_SOURCE_DIR}/scripts/prepare_pi_product.py" --print-recipe-digest
-  RESULT_VARIABLE _pi_recipe_result OUTPUT_VARIABLE _pi_recipe_digest
-  OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_VARIABLE _pi_recipe_error)
-string(LENGTH "${_pi_recipe_digest}" _pi_recipe_length)
-if(NOT _pi_recipe_result EQUAL 0 OR NOT _pi_recipe_length EQUAL 64
-    OR NOT _pi_recipe_digest MATCHES "^[0-9a-f]+$")
-  message(FATAL_ERROR "Cannot bind Pi vendor recipe: ${_pi_recipe_error}")
-endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${CMAKE_SOURCE_DIR}/vendor/pi/runtime.lock.json"
-  "${CMAKE_SOURCE_DIR}/vendor/pi/package.json"
-  "${CMAKE_SOURCE_DIR}/vendor/pi/package-lock.json"
-  "${CMAKE_SOURCE_DIR}/vendor/pi/patches/manifest.json"
-  "${CMAKE_SOURCE_DIR}/vendor/pi/patches/0001-model-runtime-auth-context.source.patch"
-  "${CMAKE_SOURCE_DIR}/vendor/pi/patches/0001-model-runtime-auth-context.dist.patch"
-  "${CMAKE_SOURCE_DIR}/vendor/node/runtime.lock.json")
+# Pi vendor recipe binding: the digest + freshness list live in the Pi
+# authority module (cmake/PiRecipe.cmake) — the vendor lock paths belong in
+# one place (upstream renamed the pi lock to its versioned filename).
+include("${CMAKE_SOURCE_DIR}/cmake/PiRecipe.cmake")
+sicnu_pi_recipe_digest(_pi_recipe_digest)
 target_compile_definitions(sicnu_agent PRIVATE SICNU_PI_RECIPE_DIGEST="${_pi_recipe_digest}")
 set(SICNU_PI_RECIPE_DIGEST "${_pi_recipe_digest}" PARENT_SCOPE)
 target_link_libraries(sicnu_agent PRIVATE Qt6::Concurrent sicnu_sdk sicnu_runtime)
