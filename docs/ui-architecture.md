@@ -168,6 +168,29 @@ phase-1 actions:
   button driving the cooperative stop flag. Records ride the worker BY
   VALUE; results return through a queued connection.
 
+### 5.2 Download center (outputs phase 3, WP-D)
+
+The AI Copilot gains a third tab, `Downloads` (`DownloadCenterWidget`,
+objectName `DownloadCenterTab`), beside Chat and Outputs:
+
+- **History**: one row per completed export (newest first) with time /
+  destination / file count / size / status (`ok` | `partial`). Recording is
+  EVENT-driven: the results panel emits `exportRecorded` on the
+  success/partial path (failed exports with no destination are never
+  recorded) — never polled. The history persists as
+  `sicnu.download-history/1` (schema + rolling ≤ 500 entries) in the
+  user's app-data dir (`SICNU_DOWNLOAD_HISTORY` overrides the store path
+  for tests).
+- **Row actions**: open the destination folder (QDesktopServices),
+  re-run the export, copy the manifest path (clipboard). Re-run RESOLVES
+  the recorded asset ids against the live stores in the dock and drives
+  the SAME async export path the panel owns (progress list, cooperative
+  cancel) — there is no second export implementation; a selection that no
+  longer exists refuses with a conversation notice.
+- Destinations are user-given local paths, displayed middle-truncated in
+  narrow columns; the clipboard action copies only the manifest path
+  string. Widget tests: `ctest -R test_download_center` (offscreen).
+
 ## 6. Design tokens
 
 `src/app/design_tokens.h` (`SicnuUi::Tokens`) is the single C++ owner of

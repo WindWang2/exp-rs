@@ -873,6 +873,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>正在处理 %1…</translation>
     </message>
     <message>
+        <source>%1: no unused output filename is available in the output directory</source>
+        <translation>%1：输出目录中没有可用的未占用输出文件名</translation>
+    </message>
+    <message>
         <source>Batch: %1</source>
         <translation>批量: %1</translation>
     </message>
@@ -1434,6 +1438,30 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
 <context>
     <name>CrossSectionWidget</name>
     <message>
+        <source>Profile start and end points must differ.</source>
+        <translation>剖面起点与终点不能相同。</translation>
+    </message>
+    <message>
+        <source>Cannot open raster for cross-section sampling.</source>
+        <translation>无法打开栅格进行剖面采样。</translation>
+    </message>
+    <message>
+        <source>Raster has no first band for cross-section sampling.</source>
+        <translation>栅格没有可用于剖面采样的第 1 波段。</translation>
+    </message>
+    <message>
+        <source>Raster has no valid geotransform.</source>
+        <translation>栅格没有有效的地理变换。</translation>
+    </message>
+    <message>
+        <source>Raster geotransform is not invertible.</source>
+        <translation>栅格地理变换不可逆。</translation>
+    </message>
+    <message>
+        <source>No valid pixels along the profile.</source>
+        <translation>沿剖面没有有效像素。</translation>
+    </message>
+    <message>
         <source>Click two points on map to create cross-section</source>
         <translation>在地图上点击两个点以创建剖面</translation>
     </message>
@@ -1672,6 +1700,45 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     </message>
 </context>
 <context>
+    <name>DownloadCenterWidget</name>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <source>Destination</source>
+        <translation>目标位置</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>文件数</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Open destination folder</source>
+        <translation>打开目标文件夹</translation>
+    </message>
+    <message>
+        <source>Re-run export</source>
+        <translation>重跑导出</translation>
+    </message>
+    <message>
+        <source>Copy manifest path</source>
+        <translation>复制 manifest 路径</translation>
+    </message>
+    <message>
+        <source>%1 exports recorded</source>
+        <translation>已记录 %1 次导出</translation>
+    </message>
+</context>
+<context>
     <name>EffectPropertiesWidget</name>
     <message>
         <source>Effect type</source>
@@ -1904,6 +1971,62 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>投影变换</translation>
     </message>
     <message>
+        <source>Load Source...</source>
+        <translation>加载源影像...</translation>
+    </message>
+    <message>
+        <source>Load source image</source>
+        <translation>加载源影像</translation>
+    </message>
+    <message>
+        <source>Raster Files (*.tif *.tiff *.img *.dat *.vrt);;All Files (*)</source>
+        <translation>栅格文件 (*.tif *.tiff *.img *.dat *.vrt);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Load Reference...</source>
+        <translation>加载参考影像...</translation>
+    </message>
+    <message>
+        <source>Load reference image</source>
+        <translation>加载参考影像</translation>
+    </message>
+    <message>
+        <source>Add GCP Pair...</source>
+        <translation>添加 GCP 点对...</translation>
+    </message>
+    <message>
+        <source>Add GCP pair</source>
+        <translation>添加 GCP 点对</translation>
+    </message>
+    <message>
+        <source>Source X</source>
+        <translation>源 X</translation>
+    </message>
+    <message>
+        <source>Source Y</source>
+        <translation>源 Y</translation>
+    </message>
+    <message>
+        <source>Reference X</source>
+        <translation>参考 X</translation>
+    </message>
+    <message>
+        <source>Reference Y</source>
+        <translation>参考 Y</translation>
+    </message>
+    <message>
+        <source>Delete Selected GCP</source>
+        <translation>删除所选 GCP</translation>
+    </message>
+    <message>
+        <source>Execute Warp</source>
+        <translation>执行校正</translation>
+    </message>
+    <message>
+        <source>Swipe</source>
+        <translation>卷帘</translation>
+    </message>
+    <message>
         <source>RMSE: -</source>
         <translation>RMSE: -</translation>
     </message>
@@ -2092,6 +2215,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>A task is already running; wait for it to finish before the next step.</source>
         <translation>已有任务正在运行，请等待其完成后再执行下一步。</translation>
+    </message>
+    <message>
+        <source>Refusing unsafe lab parameter path: %1</source>
+        <translation>拒绝不安全的实验参数路径：%1</translation>
     </message>
     <message>
         <source>Running…</source>
@@ -2633,6 +2760,14 @@ RS Studio 是面向现代遥感科研、高校教学与工业生产的新一代�
         <translation>就绪</translation>
     </message>
     <message>
+        <source>Canceled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Failed — see the log panel</source>
+        <translation>失败 — 见日志面板</translation>
+    </message>
+    <message>
         <source>Linear Min-Max</source>
         <translation>线性最小-最大</translation>
     </message>
@@ -2717,16 +2852,16 @@ RS Studio 是面向现代遥感科研、高校教学与工业生产的新一代�
         <translation>σ：</translation>
     </message>
     <message>
-        <source>e.g., 0 -1 0 -1 5 -1 0 -1 0 (3x3 row-major)</source>
-        <translation>例如：0 -1 0 -1 5 -1 0 -1 0（3x3 按行排列）</translation>
+        <source>Not supported yet — the built-in Laplacian kernel is used</source>
+        <translation>尚不支持 — 使用内置拉普拉斯核</translation>
     </message>
     <message>
-        <source>Custom kernel: coefficients separated by spaces in row-major order.</source>
-        <translation>自定义核：按行主序空格分隔系数。</translation>
+        <source>Custom convolution kernels are not currently implemented by the rs:image_enhancement operator. The Laplacian choice always uses its built-in 3×3 kernel; this input is disabled so an unsupported value is never silently ignored.</source>
+        <translation>rs:image_enhancement 算子目前未实现自定义卷积核。拉普拉斯选项始终使用其内置 3×3 核；该输入已被禁用，因此不会静默忽略不支持的取值。</translation>
     </message>
     <message>
-        <source>Custom Kernel:</source>
-        <translation>自定义卷积核：</translation>
+        <source>Custom Kernel (unsupported):</source>
+        <translation>自定义核（不支持）：</translation>
     </message>
     <message>
         <source>Band Ratio</source>
@@ -2831,10 +2966,6 @@ RS Studio 是面向现代遥感科研、高校教学与工业生产的新一代�
     <message>
         <source>Processing...</source>
         <translation>处理中…</translation>
-    </message>
-    <message>
-        <source>The custom kernel must be a list of numbers separated by spaces (e.g. &quot;0 -1 0 -1 5 -1 0 -1 0&quot;).</source>
-        <translation>自定义卷积核必须是以空格分隔的数字列表（例如“0 -1 0 -1 5 -1 0 -1 0”）。</translation>
     </message>
     <message>
         <source>Please select valid distinct bands.</source>
@@ -5253,8 +5384,8 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
         <translation>基于 RPC/GCP 与可选 DEM 对影像做地形纠正。输入栅格必须携带 RPC 元数据或 GCP。</translation>
     </message>
     <message>
-        <source>Target CRS (e.g. EPSG:4326, EPSG:32650). Left empty, the CRS carried by the RPC / GCPs is used.</source>
-        <translation>目标 CRS（如 EPSG:4326、EPSG:32650）。留空使用 RPC/GCP 自带 CRS。</translation>
+        <source>Target CRS (e.g. EPSG:4326, EPSG:32650). The default is EPSG:4326; clear the field to use the CRS carried by the RPC / GCPs.</source>
+        <translation>目标 CRS（例如 EPSG:4326、EPSG:32650）。默认为 EPSG:4326；清空该字段将使用 RPC / GCP 携带的 CRS。</translation>
     </message>
     <message>
         <source>Target CRS</source>
@@ -5325,8 +5456,8 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
         <translation>不使用</translation>
     </message>
     <message>
-        <source>Constant elevation (m) when no DEM is available.</source>
-        <translation>无 DEM 时的恒定高程（米）。</translation>
+        <source>Constant elevation (m) when no DEM is available; None omits the parameter, while 0 means sea level.</source>
+        <translation>无 DEM 时使用的恒定高程（米）；留空省略该参数，0 表示海平面。</translation>
     </message>
     <message>
         <source>Constant Elevation</source>
@@ -7155,6 +7286,10 @@ CN 预检不可用: %1</translation>
         <translation>无法打开影像，无法检查像元网格兼容性。</translation>
     </message>
     <message>
+        <source>... and %1 additional non-blocking grid warning(s).</source>
+        <translation>…另有 %1 条非阻塞网格警告。</translation>
+    </message>
+    <message>
         <source>Skipping auto-load for unsupported output type &apos;%1&apos; (%2).</source>
         <translation>输出类型“%1”不支持自动加载（%2），已跳过。</translation>
     </message>
@@ -7503,8 +7638,20 @@ CN 预检不可用: %1</translation>
         <translation>要素 CSV 缺少逐波段列</translation>
     </message>
     <message>
+        <source>Features CSV is missing required column %1</source>
+        <translation>要素 CSV 缺少必需列 %1</translation>
+    </message>
+    <message>
         <source>Malformed features CSV row %1</source>
         <translation>要素 CSV 第 %1 行格式错误</translation>
+    </message>
+    <message>
+        <source>Features CSV row %1 has a non-numeric segment_id</source>
+        <translation>要素 CSV 第 %1 行的 segment_id 不是数字</translation>
+    </message>
+    <message>
+        <source>Features CSV row %1 contains a non-numeric or non-finite value</source>
+        <translation>要素 CSV 第 %1 行包含非数字或非有限值</translation>
     </message>
     <message>
         <source>Features CSV contains no data rows</source>
@@ -7517,6 +7664,22 @@ CN 预检不可用: %1</translation>
     <message>
         <source>Label CSV must have segment_id,class_id columns</source>
         <translation>标签 CSV 必须包含 segment_id 与 class_id 列</translation>
+    </message>
+    <message>
+        <source>Uncertainty sidecar is not a file: %1</source>
+        <translation>不确定性伴随文件不是常规文件：%1</translation>
+    </message>
+    <message>
+        <source>Uncertainty CSV must have segment_id,entropy,class_id columns</source>
+        <translation>不确定性 CSV 必须包含 segment_id、entropy、class_id 列</translation>
+    </message>
+    <message>
+        <source>Malformed uncertainty CSV row %1</source>
+        <translation>不确定性 CSV 第 %1 行格式错误</translation>
+    </message>
+    <message>
+        <source>Uncertainty CSV row %1 contains a non-numeric or non-finite value</source>
+        <translation>不确定性 CSV 第 %1 行包含非数字或非有限值</translation>
     </message>
     <message>
         <source>Cannot rehydrate fine level from %1</source>
@@ -8395,8 +8558,20 @@ Revision: %2</source>
         <translation>缓存命中</translation>
     </message>
     <message>
-        <source>✓ Processing finished%1</source>
-        <translation>✓ 处理完成%1</translation>
+        <source>✗ Processing failed</source>
+        <translation>✗ 处理失败</translation>
+    </message>
+    <message>
+        <source>– Processing canceled</source>
+        <translation>– 处理已取消</translation>
+    </message>
+    <message>
+        <source>✓ Processing finished</source>
+        <translation>✓ 处理完成</translation>
+    </message>
+    <message>
+        <source>△ Processing finished with status &quot;%1&quot;</source>
+        <translation>△ 处理完成，状态为“%1”</translation>
     </message>
     <message>
         <source>... (see the raw JSON for the rest)</source>
@@ -9203,6 +9378,10 @@ Revision: %2</source>
         <translation>矢量数据无法打开（驱动不支持或文件损坏）</translation>
     </message>
     <message>
+        <source>The provider cannot determine the feature count; preview rendering is refused to keep the UI responsive</source>
+        <translation>数据提供者无法确定要素数量；为保证界面响应，拒绝渲染预览</translation>
+    </message>
+    <message>
         <source>The feature count %1 exceeds the preview cap %2 (refused to keep the UI responsive)</source>
         <translation>要素数 %1 超出预览上限 %2（已拒绝以保证界面响应）</translation>
     </message>
@@ -9337,6 +9516,10 @@ Revision: %2</source>
         <translation>&lt;p&gt;CLI: &lt;code&gt;%1&lt;/code&gt;&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>Unknown parameter type &apos;%1&apos; for parameter &apos;%2&apos; in tool &apos;%3&apos;</source>
+        <translation>工具“%3”的参数“%2”类型未知：“%1”</translation>
+    </message>
+    <message>
         <source>Skipping argument with unresolved placeholder: %1</source>
         <translation>跳过含有未解析占位符的参数: %1</translation>
     </message>
@@ -9363,12 +9546,48 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
         <translation>无效的 timeout_seconds 值；将使用默认的 30 分钟看门狗。</translation>
     </message>
     <message>
+        <source>stderr: %1</source>
+        <translation>stderr：%1</translation>
+    </message>
+    <message>
+        <source>stdout: %1</source>
+        <translation>stdout：%1</translation>
+    </message>
+    <message>
+        <source>Tool failed with exit code %1</source>
+        <translation>工具失败，退出码 %1</translation>
+    </message>
+    <message>
         <source>GDAL tool &apos;%1&apos; failed</source>
         <translation>GDAL 工具“%1”失败</translation>
     </message>
     <message>
         <source>GDAL tool &apos;%1&apos; failed: %2</source>
         <translation>GDAL 工具“%1”失败：%2</translation>
+    </message>
+    <message>
+        <source>GDAL tool output exceeded the 1 MiB bounded diagnostic/stdout buffer; refusing to publish a truncated result</source>
+        <translation>GDAL 工具输出超过 1 MiB 的诊断/stdout 缓冲上限；拒绝发布被截断的结果</translation>
+    </message>
+    <message>
+        <source>Tool reported success but staged output file is missing: %1</source>
+        <translation>工具报告成功但暂存输出文件缺失：%1</translation>
+    </message>
+    <message>
+        <source>Could not publish GDAL output atomically: %1</source>
+        <translation>无法原子发布 GDAL 输出：%1</translation>
+    </message>
+    <message>
+        <source>Cannot write staged output file</source>
+        <translation>无法写入暂存输出文件</translation>
+    </message>
+    <message>
+        <source>Failed while writing staged output file</source>
+        <translation>写入暂存输出文件时失败</translation>
+    </message>
+    <message>
+        <source>Could not write output file atomically: %1</source>
+        <translation>无法原子写入输出文件：%1</translation>
     </message>
     <message>
         <source>Tool reported success but output file is missing: %1</source>
@@ -9477,6 +9696,10 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
     <message>
         <source>Edit Workflow</source>
         <translation>编辑流程</translation>
+    </message>
+    <message>
+        <source>Cannot open file: %1 exceeds the read budget (%2 MiB)</source>
+        <translation>无法打开文件：%1 超出读取预算（%2 MiB）</translation>
     </message>
     <message>
         <source>Cannot open file: %1 (%2)</source>
@@ -10216,9 +10439,9 @@ Remove them before trying to remove it.</source>
     </message>
     <message>
         <source>The selected algorithm depends on other currently non-active algorithms.
-Activate them them before trying to activate it..</source>
-        <translation>所选算法依赖于其他当前未激活的算法。
-请先激活它们再尝试激活该算法。</translation>
+Activate them before trying to activate it.</source>
+        <translation>所选算法依赖其他当前未激活的算法。
+请先激活它们再激活该算法。</translation>
     </message>
     <message>
         <source>Could not remove components</source>
@@ -10353,10 +10576,6 @@ Try to remove them before trying deleting these components.</source>
     <message>
         <source>Layer URI %1 is not valid!</source>
         <translation>图层 URI %1 无效！</translation>
-    </message>
-    <message>
-        <source>The layer &lt;b&gt;%1&lt;/b&gt; exists in the current project &lt;b&gt;%2&lt;/b&gt;, do you want to remove it from the project and rename it?</source>
-        <translation>图层 &lt;b&gt;%1&lt;/b&gt; 已存在于当前项目 &lt;b&gt;%2&lt;/b&gt; 中，是否要从项目中移除并重命名它？</translation>
     </message>
     <message>
         <source>There was an error retrieving the connection %1!</source>
@@ -15669,10 +15888,6 @@ Error(%2): %3</source>
         <translation>艾托夫</translation>
     </message>
     <message>
-        <source>Modified Stererographics of Alaska</source>
-        <translation>阿拉斯加改良立体</translation>
-    </message>
-    <message>
         <source>Apian Globular I</source>
         <translation>阿皮安球状 I</translation>
     </message>
@@ -15809,12 +16024,16 @@ Error(%2): %3</source>
         <translation>古德等积</translation>
     </message>
     <message>
-        <source>Modified Stererographics of 48 U.S.</source>
-        <translation>美国 48 州改良立体</translation>
+        <source>Modified Stereographic of Alaska</source>
+        <translation>阿拉斯加修正立体投影</translation>
     </message>
     <message>
-        <source>Modified Stererographics of 50 U.S.</source>
-        <translation>美国 50 州改良立体</translation>
+        <source>Modified Stereographic of 48 U.S.</source>
+        <translation>美国 48 州修正立体投影</translation>
+    </message>
+    <message>
+        <source>Modified Stereographic of 50 U.S.</source>
+        <translation>美国 50 州修正立体投影</translation>
     </message>
     <message>
         <source>Hammer &amp; Eckert-Greifendorff</source>
@@ -16461,6 +16680,10 @@ Error(%2): %3</source>
     <message>
         <source>Could not connect to the database: %1</source>
         <translation>无法连接到数据库: %1</translation>
+    </message>
+    <message>
+        <source>SQL execution failed</source>
+        <translation>SQL 执行失败</translation>
     </message>
     <message>
         <source>Could not remove project %1: %2</source>
@@ -17455,16 +17678,12 @@ please provide a new name:</source>
         <translation>空值</translation>
     </message>
     <message>
-        <source>Cannot calculate %1 on %3 values</source>
-        <translation>无法对 %3 类型的值计算 %1</translation>
-    </message>
-    <message>
-        <source>Cannot calculate %1 on %3 fields</source>
-        <translation>无法对 %3 类型的字段计算 %1</translation>
-    </message>
-    <message>
         <source>Maximum number of concurrent connections per connection pool</source>
         <translation>每个连接池的最大并发连接数</translation>
+    </message>
+    <message>
+        <source>Unable to copy archive file &apos;%1&apos;</source>
+        <translation>无法复制归档文件“%1”</translation>
     </message>
     <message>
         <source>Unable to zip content</source>
@@ -17473,6 +17692,10 @@ please provide a new name:</source>
     <message>
         <source>Unable to save zip file &apos;%1&apos;</source>
         <translation>无法保存 zip 文件 &apos;%1&apos;</translation>
+    </message>
+    <message>
+        <source>Unable to duplicate auxiliary table for layer &apos;%1&apos;</source>
+        <translation>无法为图层“%1”复制辅助表</translation>
     </message>
     <message>
         <source>Unable to execute</source>
@@ -19666,8 +19889,8 @@ please provide a new name:</source>
         <translation>字段 %1 的类型不受支持</translation>
     </message>
     <message>
-        <source>No available replacement for internal fieldname ogc_fid found</source>
-        <translation>未找到内部字段名 ogc_fid 的可用替换项</translation>
+        <source>No available replacement for internal fieldname %1 found</source>
+        <translation>未找到内部字段名 %1 的可用替换</translation>
     </message>
     <message>
         <source>Reserved attribute name ogc_fid replaced with %1</source>
@@ -20292,6 +20515,10 @@ Only %1 of %2 features written.</source>
         <translation>超出 zip 条目大小上限（条目 %1，声明为 %2 字节）</translation>
     </message>
     <message>
+        <source>Error reading zip entry %1: missing name</source>
+        <translation>读取 zip 条目 %1 出错：缺少名称</translation>
+    </message>
+    <message>
         <source>Error opening zip entry %1: &apos;%2&apos;</source>
         <translation>打开 ZIP 条目 %1 时出错：“%2”</translation>
     </message>
@@ -20308,8 +20535,8 @@ Only %1 of %2 features written.</source>
         <translation>无法写入 %1</translation>
     </message>
     <message>
-        <source>Error reading file: &apos;%1&apos;</source>
-        <translation>读取文件时出错：&apos;%1&apos;</translation>
+        <source>Error extracting file &apos;%1&apos; from zip archive &apos;%2&apos;</source>
+        <translation>从压缩包“%2”提取文件“%1”出错</translation>
     </message>
     <message>
         <source>Error getting files: &apos;%1&apos;</source>
@@ -21104,6 +21331,10 @@ Only %1 of %2 features written.</source>
         <translation>JSON 不是有效的 Cesium 3D Tiles 源（不支持的 boundingVolume 格式）</translation>
     </message>
     <message>
+        <source>Error parsing Cesium 3D Tiles source: %1</source>
+        <translation>解析 Cesium 3D Tiles 源出错：%1</translation>
+    </message>
+    <message>
         <source>Cesium 3D Tiles</source>
         <translation>Cesium 3D Tiles</translation>
     </message>
@@ -21114,6 +21345,10 @@ Only %1 of %2 features written.</source>
     <message>
         <source>ESRI Scene layer package</source>
         <translation>ESRI 场景图层包</translation>
+    </message>
+    <message>
+        <source>GLTF data is truncated</source>
+        <translation>GLTF 数据被截断</translation>
     </message>
     <message>
         <source>GLTF version 1 tiles cannot be loaded</source>
@@ -21582,12 +21817,20 @@ Last frames:
         <translation>%1：跳过不支持的表达式</translation>
     </message>
     <message>
+        <source>%1: Skipping unsupported match input type</source>
+        <translation>%1：跳过不支持的匹配输入类型</translation>
+    </message>
+    <message>
         <source>%1: Skipping unsupported expression &quot;%2&quot;</source>
         <translation>%1：跳过不支持的表达式 &quot;%2&quot;</translation>
     </message>
     <message>
         <source>%1: Could not retrieve sprite &apos;%2&apos;</source>
         <translation>%1：无法检索精灵 &apos;%2&apos;</translation>
+    </message>
+    <message>
+        <source>%1: Sprite &apos;%2&apos; has an invalid pixel ratio, using 1</source>
+        <translation>%1：精灵“%2”像素比无效，使用 1</translation>
     </message>
     <message>
         <source>%1: Skipping unsupported sprite type (%2).</source>
@@ -21658,6 +21901,10 @@ Last frames:
         <translation>读取图层元数据时出错：&apos;%1&apos;</translation>
     </message>
     <message>
+        <source>Invalid tile offset/size in bundle: %1</source>
+        <translation>打包文件中的瓦片偏移/大小无效：%1</translation>
+    </message>
+    <message>
         <source>Error extracting bundle contents as gzip: %1</source>
         <translation>以 gzip 提取捆绑包内容时出错：%1</translation>
     </message>
@@ -21710,8 +21957,16 @@ Last frames:
         <translation>输出路径为空</translation>
     </message>
     <message>
+        <source>Output path is a directory: %1</source>
+        <translation>输出路径是目录：%1</translation>
+    </message>
+    <message>
         <source>Parent directory does not exist: %1</source>
         <translation>父目录不存在：%1</translation>
+    </message>
+    <message>
+        <source>Output path is not writable: %1</source>
+        <translation>输出路径不可写：%1</translation>
     </message>
     <message>
         <source>Value is NaN</source>
@@ -21894,6 +22149,10 @@ Last frames:
         <translation>X_RES 和 Y_RES 必须一起为 -tr 指定</translation>
     </message>
     <message>
+        <source>X_RES must be positive and Y_RES must be non-zero</source>
+        <translation>X_RES 必须为正，Y_RES 必须非零</translation>
+    </message>
+    <message>
         <source>gdal_edit</source>
         <translation>gdal_edit</translation>
     </message>
@@ -21924,6 +22183,10 @@ Last frames:
     <message>
         <source>Fills selected raster regions (nodata regions) by interpolation from the edges of the regions. The algorithm uses an inverse distance weighting approach with smoothing iterations. Useful for filling gaps in DEMs or other continuous rasters.</source>
         <translation>通过从区域边缘插值来填充选定的栅格区域（无数据区域）。该算法使用带平滑迭代的反距离加权方法。适用于填充 DEM 或其他连续栅格中的间隙。</translation>
+    </message>
+    <message>
+        <source>PIXEL_SIZE must be a finite value greater than zero</source>
+        <translation>PIXEL_SIZE 必须是大于零的有限值</translation>
     </message>
     <message>
         <source>PIXEL_SIZE requires EXTENT to be specified (-tr needs -txe/-tye)</source>
@@ -22610,8 +22873,8 @@ Last frames:
         <translation>OTB 应用程序失败，退出代码 %1：%2</translation>
     </message>
     <message>
-        <source>Pixel info retrieved successfully</source>
-        <translation>成功检索像素信息</translation>
+        <source>OTB PixelValue completed but no pixel value was present in its output</source>
+        <translation>OTB PixelValue 已完成，但输出中没有像素值</translation>
     </message>
     <message>
         <source>pixel</source>
@@ -22906,6 +23169,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>正在裁剪栅格...</translation>
     </message>
     <message>
+        <source>Input raster has a degenerate pixel size</source>
+        <translation>输入栅格的像素尺寸退化</translation>
+    </message>
+    <message>
+        <source>Clipped output dimensions are too large</source>
+        <translation>裁剪输出的尺寸过大</translation>
+    </message>
+    <message>
         <source>Invalid extent for clipping</source>
         <translation>用于裁剪的范围无效</translation>
     </message>
@@ -23010,8 +23281,16 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>正在生成山体阴影...</translation>
     </message>
     <message>
+        <source>Could not read DEM block at (%1, %2)</source>
+        <translation>无法读取位于 (%1, %2) 的 DEM 块</translation>
+    </message>
+    <message>
         <source>Hillshade computation failed</source>
         <translation>山体阴影计算失败</translation>
+    </message>
+    <message>
+        <source>Could not stage the hillshade output: %1</source>
+        <translation>无法暂存山体阴影输出：%1</translation>
     </message>
     <message>
         <source>Could not create output raster</source>
@@ -23020,6 +23299,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Failed to write hillshade block at (%1, %2)</source>
         <translation>在 (%1, %2) 写入山体阴影块失败</translation>
+    </message>
+    <message>
+        <source>Could not publish the hillshade output: %1</source>
+        <translation>无法发布山体阴影输出：%1</translation>
     </message>
     <message>
         <source>Intersection (Native)</source>
@@ -23076,6 +23359,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Reprojected</source>
         <translation>已重投影</translation>
+    </message>
+    <message>
+        <source>Input layer has no valid CRS (or the target CRS is invalid); assign a projection before reprojecting</source>
+        <translation>输入图层没有有效 CRS（或目标 CRS 无效）；重投影前请先指定投影</translation>
+    </message>
+    <message>
+        <source>Could not build a transform from %1 to %2</source>
+        <translation>无法构建 %1 到 %2 的变换</translation>
     </message>
     <message>
         <source>Could not transform geometry with id %1: %2</source>
@@ -23206,6 +23497,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>栅格图层 %1 的尺寸 (%2x%3) 与参考 (%4x%5) 不匹配</translation>
     </message>
     <message>
+        <source>Raster layer %1 CRS (%2) does not match the reference CRS (%3)</source>
+        <translation>栅格图层 %1 的 CRS（%2）与参考 CRS（%3）不一致</translation>
+    </message>
+    <message>
         <source>Input layers have no bands</source>
         <translation>输入图层没有波段</translation>
     </message>
@@ -23318,6 +23613,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>正在重采样栅格...</translation>
     </message>
     <message>
+        <source>Resample dimensions are too large</source>
+        <translation>重采样尺寸过大</translation>
+    </message>
+    <message>
         <source>Invalid resample dimensions</source>
         <translation>无效的重采样尺寸</translation>
     </message>
@@ -23340,6 +23639,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Text files (*.txt)</source>
         <translation>文本文件 (*.txt)</translation>
+    </message>
+    <message>
+        <source>Statistics text</source>
+        <translation>统计文本</translation>
     </message>
     <message>
         <source>Computes per-band minimum, maximum, mean, and standard deviation for a raster layer. Results can be written to a text file or returned as processing output.</source>
@@ -23402,6 +23705,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>已校正栅格</translation>
     </message>
     <message>
+        <source>DOS2 transmittance must be in range (0, 1]</source>
+        <translation>DOS2 透射率必须在 (0, 1] 范围内</translation>
+    </message>
+    <message>
+        <source>Non-QUAC atmospheric correction processes band 1 only; split bands or use QUAC for multi-band correction.</source>
+        <translation>非 QUAC 大气校正仅处理第 1 波段；多波段校正请拆分波段或使用 QUAC。</translation>
+    </message>
+    <message>
         <source>Running QUAC (multi-band)...</source>
         <translation>正在运行 QUAC（多波段）...</translation>
     </message>
@@ -23420,10 +23731,6 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Radiance gain/bias unresolved: provide GAIN/BIAS or place MTL/MTD next to input</source>
         <translation>辐亮度增益/偏置未解析：请提供 GAIN/BIAS 或将 MTL/MTD 放在输入旁</translation>
-    </message>
-    <message>
-        <source>Transmittance must be in range (0, 1]</source>
-        <translation>透过率必须在范围 (0, 1] 内</translation>
     </message>
     <message>
         <source>Running atmospheric correction (streaming)...</source>
@@ -23504,6 +23811,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Reading input bands...</source>
         <translation>正在读取输入波段...</translation>
+    </message>
+    <message>
+        <source>Failed to parse expression at column %1: %2</source>
+        <translation>在列 %1 解析表达式失败：%2</translation>
     </message>
     <message>
         <source>Evaluating expression: %1</source>
@@ -23746,6 +24057,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>表达式错误：%1</translation>
     </message>
     <message>
+        <source>Expression preparation error: %1</source>
+        <translation>表达式准备错误：%1</translation>
+    </message>
+    <message>
+        <source>Evaluation error: %1</source>
+        <translation>求值错误：%1</translation>
+    </message>
+    <message>
         <source>Attribute Query (Select by Expression)</source>
         <translation>属性查询（按表达式选择）</translation>
     </message>
@@ -23786,6 +24105,18 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>已缓冲</translation>
     </message>
     <message>
+        <source>Buffer operation failed for feature %1: %2</source>
+        <translation>要素 %1 的缓冲区操作失败：%2</translation>
+    </message>
+    <message>
+        <source>%1 input feature(s) had no geometry and were skipped</source>
+        <translation>%1 个输入要素没有几何体，已跳过</translation>
+    </message>
+    <message>
+        <source>%1 buffer operation(s) collapsed to empty geometry and were skipped</source>
+        <translation>%1 个缓冲区操作坍缩为空几何体，已跳过</translation>
+    </message>
+    <message>
         <source>Buffer</source>
         <translation>缓冲区</translation>
     </message>
@@ -23808,6 +24139,18 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Difference layer</source>
         <translation>差异图层</translation>
+    </message>
+    <message>
+        <source>Cannot reproject: one layer has no CRS (assign one first)</source>
+        <translation>无法重投影：某个图层没有 CRS（请先指定）</translation>
+    </message>
+    <message>
+        <source>Overlay union failed: %1</source>
+        <translation>叠加联合失败：%1</translation>
+    </message>
+    <message>
+        <source>Difference failed for feature %1: %2</source>
+        <translation>要素 %1 的差值操作失败：%2</translation>
     </message>
     <message>
         <source>overlay</source>
@@ -23864,6 +24207,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Distance matrix</source>
         <translation>距离矩阵</translation>
+    </message>
+    <message>
+        <source>Input field &apos;%1&apos; does not exist in the input layer</source>
+        <translation>输入字段“%1”在输入图层中不存在</translation>
+    </message>
+    <message>
+        <source>Target field &apos;%1&apos; does not exist in the target layer</source>
+        <translation>目标字段“%1”在目标图层中不存在</translation>
     </message>
     <message>
         <source>Distance Matrix</source>
@@ -23928,6 +24279,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Failed to transform intersect feature %1 geometry</source>
         <translation>变换相交要素 %1 的几何图形失败</translation>
+    </message>
+    <message>
+        <source>Spatial index returned an unknown intersect feature id</source>
+        <translation>空间索引返回了未知的相交要素 id</translation>
+    </message>
+    <message>
+        <source>Location predicate evaluation failed: %1</source>
+        <translation>位置谓词求值失败：%1</translation>
     </message>
     <message>
         <source>Extract by Location</source>
@@ -24018,8 +24377,16 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>输出</translation>
     </message>
     <message>
+        <source>Failed to make feature %1 valid: %2</source>
+        <translation>无法将要素 %1 修正为有效几何：%2</translation>
+    </message>
+    <message>
         <source>Fixed %1 geometries</source>
         <translation>已修复 %1 个几何图形</translation>
+    </message>
+    <message>
+        <source>%1 invalid geometry(ies) could not be repaired and were omitted</source>
+        <translation>%1 个无效几何无法修复，已忽略</translation>
     </message>
     <message>
         <source>Merged</source>
@@ -24028,6 +24395,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>No valid input layers found</source>
         <translation>未找到有效的输入图层</translation>
+    </message>
+    <message>
+        <source>%1 field in layer %2 has different data type than the destination layer (%3 instead of %4). %1 field will be converted to string type.</source>
+        <translation>图层 %2 的字段 %1 与目标图层数据类型不同（%3 而非 %4）。字段 %1 将转换为字符串类型。</translation>
     </message>
     <message>
         <source>Could not write feature: geometry type %1 cannot be stored in the %2 output</source>
@@ -24076,6 +24447,14 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Number of neighbors must be at least 1</source>
         <translation>邻居数必须至少为 1</translation>
+    </message>
+    <message>
+        <source>Input CRS is geographic; distances and MAX_DISTANCE are measured in meters on the CRS ellipsoid.</source>
+        <translation>输入 CRS 是地理坐标系；距离与 MAX_DISTANCE 在 CRS 椭球上以米度量。</translation>
+    </message>
+    <message>
+        <source>Input CRS is geographic but no ellipsoid is available; distances are planar degrees.</source>
+        <translation>输入 CRS 是地理坐标系但没有可用椭球；距离按平面度数度量。</translation>
     </message>
     <message>
         <source>Nearest Neighbor Analysis</source>
@@ -24136,6 +24515,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Selected (location)</source>
         <translation>已选择（位置）</translation>
+    </message>
+    <message>
+        <source>Unsupported spatial predicate index: %1</source>
+        <translation>不支持的空间谓词索引：%1</translation>
     </message>
     <message>
         <source>Select by Location</source>
@@ -24306,22 +24689,6 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>OTB 标签尺寸不匹配：%1x%2，源为 %3x%4</translation>
     </message>
     <message>
-        <source>Previous Step</source>
-        <translation>上一步</translation>
-    </message>
-    <message>
-        <source>Next Step</source>
-        <translation>下一步</translation>
-    </message>
-    <message>
-        <source>Returns to the previous step.</source>
-        <translation>返回上一步。</translation>
-    </message>
-    <message>
-        <source>Continue to the next step after finishing the current one.</source>
-        <translation>完成当前步骤后继续下一步。</translation>
-    </message>
-    <message>
         <source>%1 → %2</source>
         <translation>%1 → %2</translation>
     </message>
@@ -24442,6 +24809,46 @@ Remove anyway?</source>
     <message>
         <source>INPUT and OVERLAY must share a geometry type</source>
         <translation>输入图层与叠加图层必须具有相同的几何类型</translation>
+    </message>
+    <message>
+        <source>After full-image classification (with validation / holdout accuracy), shows OA, Kappa and the confusion matrix here.</source>
+        <translation>全图分类（含验证/留出精度）后，在此显示 OA、Kappa 与混淆矩阵。</translation>
+    </message>
+    <message>
+        <source>Loaded the correction result into the main view: %1</source>
+        <translation>已将校正结果加载到主视图：%1</translation>
+    </message>
+    <message>
+        <source>Failed to load the correction result into the main view: %1</source>
+        <translation>将校正结果加载到主视图失败：%1</translation>
+    </message>
+    <message>
+        <source>This command is currently unavailable.</source>
+        <translation>该命令当前不可用。</translation>
+    </message>
+    <message>
+        <source>MAX_DISTANCE must be a finite, non-negative value</source>
+        <translation>MAX_DISTANCE 必须是有限的非负值</translation>
+    </message>
+    <message>
+        <source>Cannot open raster template: %1</source>
+        <translation>无法打开栅格模板：%1</translation>
+    </message>
+    <message>
+        <source>Action &apos;%1&apos; modifies or deletes the input dataset; set CONFIRM_DESTRUCTIVE=true to proceed</source>
+        <translation>操作“%1”会修改或删除输入数据集；设置 CONFIRM_DESTRUCTIVE=true 以继续</translation>
+    </message>
+    <message>
+        <source>ComputeImagesStatistics requires a STATS output file</source>
+        <translation>ComputeImagesStatistics 需要 STATS 输出文件</translation>
+    </message>
+    <message>
+        <source>Could not stage clipped raster: %1</source>
+        <translation>无法暂存裁剪栅格：%1</translation>
+    </message>
+    <message>
+        <source>Could not publish clipped raster: %1</source>
+        <translation>无法发布裁剪栅格：%1</translation>
     </message>
 </context>
 <context>
@@ -24588,6 +24995,18 @@ Remove anyway?</source>
         <translation>保存在图层 &apos;%1&apos; 上的编辑失败：
 %2</translation>
     </message>
+    <message numerus="yes">
+        <source>Delete %n feature(s) from layer &quot;%1&quot;</source>
+        <translation>
+            <numerusform>从图层&quot;%1&quot;中删除 %n 个要素</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected feature(s) are about to be deleted. Would you like to continue?</source>
+        <translation>
+            <numerusform>即将删除 %n 个选定要素。是否继续？</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Delete features</source>
         <translation>删除要素</translation>
@@ -24599,6 +25018,22 @@ Remove anyway?</source>
     <message>
         <source>Failed to delete the selected features from layer &apos;%1&apos;; the deletion was rolled back and the features are still in the layer.</source>
         <translation>无法从图层“%1”删除所选要素；删除已回滚，要素仍在图层中。</translation>
+    </message>
+    <message>
+        <source>Stop Editing</source>
+        <translation>停止编辑</translation>
+    </message>
+    <message>
+        <source>Do you want to save the changes to layer %1?</source>
+        <translation>是否保存图层 %1 的更改？</translation>
+    </message>
+    <message>
+        <source>Discard Edits</source>
+        <translation>放弃编辑</translation>
+    </message>
+    <message>
+        <source>Failed to discard edits on layer &apos;%1&apos;.</source>
+        <translation>放弃图层“%1”的编辑失败。</translation>
     </message>
 </context>
 <context>
@@ -24708,6 +25143,10 @@ Click the button below to import data, or press Ctrl+O to open an existing proje
     <message>
         <source>Project saved, but the mission runtime was NOT persisted: its authority document could not be read (corrupt or unsupported version). Fix or remove the mission sidecar next to the project file, then save again.</source>
         <translation>项目已保存，但实训运行时未持久化：无法读取其授权文档（损坏或版本不受支持）。请修复或删除项目文件旁的实训 sidecar，然后重新保存。</translation>
+    </message>
+    <message>
+        <source>Project saved, but the mission runtime was NOT persisted: the project on disk belongs to mission %1, while this window holds mission %2. No mission data was overwritten.</source>
+        <translation>项目已保存，但任务运行时未持久化：磁盘上的项目属于任务 %1，而本窗口持有任务 %2。未覆盖任何任务数据。</translation>
     </message>
     <message>
         <source>Project saved, but mission runtime persistence failed:
@@ -26210,6 +26649,10 @@ Expected data/samples/ at the project root.</source>
         <translation>面板</translation>
     </message>
     <message>
+        <source>Panel</source>
+        <translation>面板</translation>
+    </message>
+    <message>
         <source>%1 Panel</source>
         <translation>%1 面板</translation>
     </message>
@@ -26706,6 +27149,10 @@ The clipboard holds a copy of the selection; the layer still contains the featur
         <translation>%1 的编辑已保存，另一个视图正在编辑该图层</translation>
     </message>
     <message>
+        <source>Edits saved for %1 — editing could not be restarted</source>
+        <translation>%1 的编辑已保存 — 无法重新进入编辑状态</translation>
+    </message>
+    <message>
         <source>Edits saved for %1</source>
         <translation>%1 的编辑已保存</translation>
     </message>
@@ -26764,14 +27211,6 @@ Commit or roll back that edit session before editing here.</source>
     <message>
         <source>Image Registration · Image 2 Image</source>
         <translation>影像配准 · 影像对影像</translation>
-    </message>
-    <message>
-        <source>Loaded the correction result into the main view: %1</source>
-        <translation>已加载校正结果到主图：%1</translation>
-    </message>
-    <message>
-        <source>Failed to load the correction result into the main view: %1</source>
-        <translation>加载校正结果到主图失败：%1</translation>
     </message>
     <message>
         <source>Image Registration · Image 2 Map</source>
@@ -26974,6 +27413,10 @@ Build with SICNU_HAS_OBIA=ON to enable this feature.</source>
     <message>
         <source>Layout Design</source>
         <translation>布局设计</translation>
+    </message>
+    <message>
+        <source>Help content is incomplete; see the application log for details.</source>
+        <translation>帮助内容不完整；详见应用日志。</translation>
     </message>
     <message>
         <source>Command Palette...</source>
@@ -27421,32 +27864,6 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
-    </message>
-</context>
-<context>
-    <name>T</name>
-    <message>
-        <source>Rename Layout</source>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <translation>已存在名为“%1”的布局。</translation>
-    </message>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-</context>
-<context>
-    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
-    <message>
-        <source>Field Mapping</source>
-        <translation>字段映射</translation>
     </message>
 </context>
 <context>
@@ -31952,8 +32369,12 @@ Error: %2</source>
         <translation>认证数据库启动事务失败</translation>
     </message>
     <message>
-        <source>Auth db FAILED to rollback changes</source>
-        <translation>认证数据库回滚更改失败</translation>
+        <source>Auth db FAILED to commit changes; rolled back</source>
+        <translation>认证数据库提交更改失败；已回滚</translation>
+    </message>
+    <message>
+        <source>Auth db FAILED to commit changes; rollback also failed</source>
+        <translation>认证数据库提交更改失败；回滚也失败</translation>
     </message>
     <message>
         <source>Auth db could not be opened</source>
@@ -34612,6 +35033,14 @@ Define classes -&gt; collect ROIs -&gt; train -&gt; preview/apply -&gt; accuracy
         <translation>可选：容差生长后写入样本矢量层（非标准 QGIS 编辑）</translation>
     </message>
     <message>
+        <source>SAM Click/Box</source>
+        <translation>SAM 点击/框选</translation>
+    </message>
+    <message>
+        <source>Interactive SAM extraction: left-click positive point, Shift/right-click negative point, or drag box</source>
+        <translation>交互式 SAM 提取：左键点击正样本点，Shift/右键点击负样本点，或拖拽框选</translation>
+    </message>
+    <message>
         <source>Training Samples</source>
         <translation>训练样本</translation>
     </message>
@@ -34726,6 +35155,14 @@ Define classes -&gt; collect ROIs -&gt; train -&gt; preview/apply -&gt; accuracy
     <message>
         <source>Added sample → %1 (%2 pixels)</source>
         <translation>已添加样本 → %1（%2 像元）</translation>
+    </message>
+    <message>
+        <source>Refine SAM Sample</source>
+        <translation>细化 SAM 样本</translation>
+    </message>
+    <message>
+        <source>Refined SAM sample geometry</source>
+        <translation>已细化的 SAM 样本几何</translation>
     </message>
     <message>
         <source>Total samples: %1, pixels: %2</source>
@@ -34928,6 +35365,10 @@ Define classes -&gt; collect ROIs -&gt; train -&gt; preview/apply -&gt; accuracy
         <translation>加载分类结果到主窗口</translation>
     </message>
     <message>
+        <source>Requested to load the result into the main view: %1 (completion unverified)</source>
+        <translation>已请求将结果加载到主视图：%1（完成状态未验证）</translation>
+    </message>
+    <message>
         <source>Same as main window vector editing: toggle editing → add polygon → double-click to finish;Selectable for deletion; samples show on the vector layer.</source>
         <translation>与主窗口矢量编辑一致：切换编辑 → 添加多边形 → 双击结束；选择后可删除；样本显示在矢量图层上。</translation>
     </message>
@@ -35036,6 +35477,10 @@ ROI 数：%2 · 像元：%3 · 有像元类别：%4</translation>
     <message>
         <source>Failed to open raster: %1</source>
         <translation>打开栅格失败：%1</translation>
+    </message>
+    <message>
+        <source>Failed to load raster layer: %1</source>
+        <translation>加载栅格图层失败：%1</translation>
     </message>
     <message>
         <source>Loaded source image: %1 (%2×%3, %4 bands)</source>
@@ -35330,10 +35775,6 @@ Choose a different name.</source>
         <translation>无可用的分类/后处理栅格路径</translation>
     </message>
     <message>
-        <source>Requested to load the result into the main view: %1</source>
-        <translation>已请求将结果加载到主图: %1</translation>
-    </message>
-    <message>
         <source>Save Classification Project</source>
         <translation>保存分类项目</translation>
     </message>
@@ -35356,6 +35797,14 @@ Choose a different name.</source>
     <message>
         <source>Cannot load project: %1</source>
         <translation>无法加载项目: %1</translation>
+    </message>
+    <message>
+        <source>Project %1 was only partially restored: the source raster or ROI file could not be opened. Check the missing paths and reload the project.</source>
+        <translation>项目 %1 仅部分恢复：源栅格或 ROI 文件无法打开。请检查缺失路径并重新加载项目。</translation>
+    </message>
+    <message>
+        <source>Project partially restored</source>
+        <translation>项目部分恢复</translation>
     </message>
     <message>
         <source>Project loaded: %1</source>
@@ -41282,6 +41731,10 @@ p, li { white-space: pre-wrap; }
         <translation>无效</translation>
     </message>
     <message>
+        <source>unsupported</source>
+        <translation>不支持</translation>
+    </message>
+    <message>
         <source>interval: %1 days</source>
         <translation>间隔：%1 天</translation>
     </message>
@@ -41549,6 +42002,10 @@ Saved scripts are auto loaded on QGIS startup.</source>
     <message>
         <source>Error while creating the expressions file.</source>
         <translation>创建表达式文件时出错。</translation>
+    </message>
+    <message>
+        <source>Error while writing the expressions file.</source>
+        <translation>写入表达式文件时出错。</translation>
     </message>
     <message>
         <source>Import User Expressions</source>
@@ -42948,10 +43405,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
     <message>
         <source>Expression</source>
         <translation>表达式</translation>
-    </message>
-    <message>
-        <source>Field Mapping</source>
-        <translation>字段映射</translation>
     </message>
 </context>
 <context>
@@ -44651,6 +45104,14 @@ Add GCP：在影像上点击像点后，弹出对话框填写地图坐标，或�
         <translation>校正流程图</translation>
     </message>
     <message>
+        <source>Correction finished</source>
+        <translation>校正完成</translation>
+    </message>
+    <message>
+        <source>Correction failed or was cancelled</source>
+        <translation>校正失败或已取消</translation>
+    </message>
+    <message>
         <source>Task #%1 finished: %2 — double-click to load into the main project</source>
         <translation>任务 #%1 完成: %2 — 双击可加载到主工程</translation>
     </message>
@@ -44987,6 +45448,10 @@ Multiple runs create multiple tasks; running ones can be cancelled in the task l
         <translation>已定位到源点 #%1</translation>
     </message>
     <message>
+        <source>Cannot locate target point #%1: CRS transformation failed</source>
+        <translation>无法定位目标点 #%1：CRS 变换失败</translation>
+    </message>
+    <message>
         <source>Located target point #%1</source>
         <translation>已定位到目标点 #%1</translation>
     </message>
@@ -44995,12 +45460,28 @@ Multiple runs create multiple tasks; running ones can be cancelled in the task l
         <translation>已两侧定位 GCP #%1</translation>
     </message>
     <message>
+        <source>pixel</source>
+        <translation>像素</translation>
+    </message>
+    <message>
+        <source>not set</source>
+        <translation>未设置</translation>
+    </message>
+    <message>
+        <source>CRS: SRC %1 → DST %2</source>
+        <translation>CRS：源 %1 → 目标 %2</translation>
+    </message>
+    <message>
         <source>RMS: %1 px</source>
         <translation>RMS：%1 px</translation>
     </message>
     <message>
         <source>Fit error: %1</source>
         <translation>拟合错误：%1</translation>
+    </message>
+    <message>
+        <source>A correction task is already running</source>
+        <translation>已有校正任务在运行</translation>
     </message>
     <message>
         <source>Not enough GCPs (need %1, got %2)</source>
@@ -45025,10 +45506,6 @@ Multiple runs create multiple tasks; running ones can be cancelled in the task l
     <message>
         <source>%1 → %2</source>
         <translation>%1 → %2</translation>
-    </message>
-    <message>
-        <source>Task Center submission failed</source>
-        <translation>Task Center 提交失败</translation>
     </message>
     <message>
         <source>Cannot submit the correction task</source>
@@ -45057,10 +45534,6 @@ Multiple runs create multiple tasks; running ones can be cancelled in the task l
     <message>
         <source>Source point selected (%1, %2) — click the same location on the reference / map canvas (right-click to cancel)</source>
         <translation>已选源点 (%1, %2) — 请在参考/地图画布上点击同名位置（右键取消）</translation>
-    </message>
-    <message>
-        <source>Source point is invalid (0,0). Pick it again on the source canvas, then click the target position.</source>
-        <translation>源点坐标无效 (0,0)。请重新在源画布上取点，再点目标位置。</translation>
     </message>
     <message>
         <source> ⚠ Source and reference are about %1 km apart — turn off Sync zoom, confirm both CRS match, then resample.</source>
@@ -45163,6 +45636,10 @@ Load an image in the main window first, or use &apos;Open from File&apos;.</sour
     <message>
         <source>Failed to load GCP points from %1</source>
         <translation>从 %1 加载 GCP 点失败</translation>
+    </message>
+    <message>
+        <source>%1 contains no ground control points. Existing points were kept.</source>
+        <translation>%1 不包含地面控制点。已保留现有点。</translation>
     </message>
     <message>
         <source>Failed to save GCP points to %1</source>
@@ -46489,6 +46966,14 @@ Press cancel to abort breaks calculation or OK to continue.</source>
         <translation>数据提供者无法以编辑方式打开</translation>
     </message>
     <message>
+        <source>Save Edits</source>
+        <translation>保存编辑</translation>
+    </message>
+    <message>
+        <source>Edits saved for &apos;%1&apos;, but another view is editing it now; this layer left edit mode.</source>
+        <translation>“%1”的编辑已保存，但另一个视图正在编辑它；该图层已退出编辑模式。</translation>
+    </message>
+    <message>
         <source>Stop Editing</source>
         <translation>停止编辑</translation>
     </message>
@@ -47068,6 +47553,14 @@ Press cancel to abort breaks calculation or OK to continue.</source>
     <message>
         <source>Install Grid File</source>
         <translation>安装网格文件</translation>
+    </message>
+    <message>
+        <source>Could not create the destination folder %1. Please check folder permissions and retry.</source>
+        <translation>无法创建目标文件夹 %1。请检查文件夹权限后重试。</translation>
+    </message>
+    <message>
+        <source>The destination file %1 already exists.</source>
+        <translation>目标文件 %1 已存在。</translation>
     </message>
     <message>
         <source>The %1 grid shift file has been successfully installed. Please restart QGIS for this change to take effect.</source>
@@ -47853,8 +48346,8 @@ CTRL + 单击以跟随链接</translation>
 <context>
     <name>QgsLabelingEngineRuleMinimumDistanceLabelToLabelWidget</name>
     <message>
-        <source>Pull Labels toward Features</source>
-        <translation>将标注拉向要素</translation>
+        <source>Minimum Distance between Labels</source>
+        <translation>标注间最小距离</translation>
     </message>
     <message>
         <source>Configure Rule</source>
@@ -57452,6 +57945,14 @@ Load anyway?</source>
         <source>Target CRS for the GCP points</source>
         <translation>指定 GCP 点的目标坐标参考系 (CRS)</translation>
     </message>
+    <message>
+        <source>Invalid Coordinates</source>
+        <translation>坐标无效</translation>
+    </message>
+    <message>
+        <source>Enter complete numeric or DMS coordinates before accepting.</source>
+        <translation>确认前请输入完整的数字或度分秒坐标。</translation>
+    </message>
 </context>
 <context>
     <name>QgsMapCoordsDialogBase</name>
@@ -58454,6 +58955,10 @@ Rasterizing the map is recommended when such effects are used.</source>
     <message>
         <source>add feature</source>
         <translation>添加要素</translation>
+    </message>
+    <message>
+        <source>No vector layer to receive the feature.</source>
+        <translation>没有可接收要素的矢量图层。</translation>
     </message>
 </context>
 <context>
@@ -59493,6 +59998,14 @@ Rasterizing the map is recommended when such effects are used.</source>
     <message>
         <source>Trim/Extend feature</source>
         <translation>修剪/延伸要素</translation>
+    </message>
+    <message>
+        <source>The trim/extend target changed; select the segment again.</source>
+        <translation>修剪/延伸目标已变化；请重新选择线段。</translation>
+    </message>
+    <message>
+        <source>Feature trimmed/extended, but topological points could not be added.</source>
+        <translation>要素已修剪/延伸，但无法添加拓扑点。</translation>
     </message>
     <message>
         <source>Feature trimmed/extended.</source>
@@ -62304,6 +62817,10 @@ See the log for more information.</source>
         <translation>Processing 脚本 (*.py *.PY)</translation>
     </message>
     <message>
+        <source>Could not export model as Python script to %1: %2</source>
+        <translation>无法将模型导出为 Python 脚本到 %1：%2</translation>
+    </message>
+    <message>
         <source>Successfully exported model as Python script to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
         <translation>已成功将模型导出为 Python 脚本至 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
     </message>
@@ -62895,8 +63412,8 @@ See the log for more information.</source>
 <context>
     <name>QgsModelViewToolZoom</name>
     <message>
-        <source>Pan</source>
-        <translation>平移</translation>
+        <source>Zoom</source>
+        <translation>缩放</translation>
     </message>
 </context>
 <context>
@@ -63208,6 +63725,10 @@ enhancement</source>
     <message>
         <source>Cannot find boundary in multipart content type</source>
         <translation>无法在多部分内容类型中找到边界</translation>
+    </message>
+    <message>
+        <source>Cannot find boundary in multipart body</source>
+        <translation>在多部分主体中找不到边界</translation>
     </message>
 </context>
 <context>
@@ -64049,8 +64570,8 @@ Extended error information:
 %1</translation>
     </message>
     <message>
-        <source>Connection to %1 was successful.</source>
-        <translation>到 %1 的连接成功。</translation>
+        <source>Connection was successful.</source>
+        <translation>连接成功。</translation>
     </message>
     <message>
         <source>Save Connection</source>
@@ -64352,6 +64873,10 @@ Extended error information:
 Error message: %1</source>
         <translation>从数据提供者检索本机类型时出错：无法创建新表。
 错误消息：%1</translation>
+    </message>
+    <message>
+        <source>The data provider did not report any native field types: creation of new tables is not possible.</source>
+        <translation>数据提供者未报告任何原生字段类型：无法创建新表。</translation>
     </message>
     <message>
         <source>New Table</source>
@@ -64837,6 +65362,10 @@ Always network: always load from network and do not check if the cache has a val
     <message>
         <source>Cannot make FID-name for GPKG </source>
         <translation>无法为 GPKG 创建 FID 名称 </translation>
+    </message>
+    <message>
+        <source>Cannot open offline database (OGR error: %1)</source>
+        <translation>无法打开离线数据库（OGR 错误：%1）</translation>
     </message>
     <message>
         <source>Creation of layer failed (OGR error: %1)</source>
@@ -74347,6 +74876,10 @@ p, li { white-space: pre-wrap; }
         <translation>打开过滤器对话框时出错</translation>
     </message>
     <message>
+        <source>The SQL layer could not be created.</source>
+        <translation>无法创建 SQL 图层。</translation>
+    </message>
+    <message>
         <source>There was an error while preparing SQL filter dialog: %1.</source>
         <translation>准备 SQL 过滤器对话框时出错：%1。</translation>
     </message>
@@ -74981,6 +75514,22 @@ p, li { white-space: pre-wrap; }
     <message>
         <source>Alpha Color Minimum Value (0-255)</source>
         <translation>Alpha 最小值 (0-255)</translation>
+    </message>
+    <message>
+        <source>Red Color Maximum Value (0-255)</source>
+        <translation>红色分量最大值 (0-255)</translation>
+    </message>
+    <message>
+        <source>Green Color Maximum Value (0-255)</source>
+        <translation>绿色分量最大值 (0-255)</translation>
+    </message>
+    <message>
+        <source>Blue Color Maximum Value (0-255)</source>
+        <translation>蓝色分量最大值 (0-255)</translation>
+    </message>
+    <message>
+        <source>Alpha Color Maximum Value (0-255)</source>
+        <translation>Alpha 分量最大值 (0-255)</translation>
     </message>
     <message>
         <source>Maximum GFU value(equals to GFU_AlphaMax+1 currently)</source>
@@ -80728,6 +81277,10 @@ Beware that this option will be applied on all vertices of the edited geometries
 <context>
     <name>QgsStacCatalogItem</name>
     <message>
+        <source>STAC controller is unavailable</source>
+        <translation>STAC 控制器不可用</translation>
+    </message>
+    <message>
         <source>Double-click to fetch more (%L1 total items)...</source>
         <translation>双击以获取更多（共 %L1 项）...</translation>
     </message>
@@ -80895,6 +81448,13 @@ Beware that this option will be applied on all vertices of the edited geometries
     <message>
         <source>Copy URL</source>
         <translation>复制 URL</translation>
+    </message>
+</context>
+<context>
+    <name>QgsStacItemItem</name>
+    <message>
+        <source>STAC controller is unavailable</source>
+        <translation>STAC 控制器不可用</translation>
     </message>
 </context>
 <context>
@@ -83205,6 +83765,10 @@ Kindly select a group or smart group you might want to delete.</source>
     <message>
         <source>Import Content From Clipboard</source>
         <translation>从剪贴板导入内容</translation>
+    </message>
+    <message>
+        <source>The clipboard content is too large to import (maximum %1 MB).</source>
+        <translation>剪贴板内容过大，无法导入（最大 %1 MB）。</translation>
     </message>
     <message>
         <source>Importing content from clipboard will overwrite current table content. Are you sure?</source>
@@ -85648,6 +86212,10 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>QgsUserProfileManager</name>
     <message>
+        <source>Invalid user profile name: &apos;%1&apos;</source>
+        <translation>用户配置名无效：“%1”</translation>
+    </message>
+    <message>
         <source>Cannot write &apos;%1&apos;</source>
         <translation>无法写入“%1”</translation>
     </message>
@@ -86835,6 +87403,10 @@ Error was: %2</source>
         <translation>常规信息</translation>
     </message>
     <message>
+        <source>Not computed yet</source>
+        <translation>尚未计算</translation>
+    </message>
+    <message>
         <source>Feature Count:</source>
         <translation>要素数量：</translation>
     </message>
@@ -87025,6 +87597,10 @@ Error was: %2</source>
     <message>
         <source>Stop editing mode to enable this.</source>
         <translation>停止编辑模式后才能启用此功能。</translation>
+    </message>
+    <message>
+        <source> (first %1 features)</source>
+        <translation>（前 %1 个要素）</translation>
     </message>
     <message>
         <source>Total Length:</source>
@@ -88521,12 +89097,20 @@ Error was: %2</source>
         <translation>操作已被取消</translation>
     </message>
     <message>
+        <source>Failed to write tile %1 to MBTiles file: %2</source>
+        <translation>将瓦片 %1 写入 MBTiles 文件失败：%2</translation>
+    </message>
+    <message>
         <source>Cannot create directory </source>
         <translation>无法创建目录 </translation>
     </message>
     <message>
         <source>Cannot open file for writing </source>
         <translation>无法打开文件进行写入 </translation>
+    </message>
+    <message>
+        <source>Error writing file %1: %2</source>
+        <translation>写文件 %1 出错：%2</translation>
     </message>
 </context>
 <context>
@@ -89440,8 +90024,8 @@ Error was: %2</source>
         <translation>重置</translation>
     </message>
     <message>
-        <source>Restores all parameters to their defaults.</source>
-        <translation>恢复所有参数到默认初始状态。</translation>
+        <source>Clears the output path. Algorithm parameters are left unchanged.</source>
+        <translation>清除输出路径。算法参数保持不变。</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -90397,6 +90981,14 @@ Error was: %2</source>
 %2</translation>
     </message>
     <message>
+        <source>ROI statistics computed for %1 bands, %2 pixels</source>
+        <translation>已计算 ROI 统计：%1 个波段，%2 个像素</translation>
+    </message>
+    <message>
+        <source>Whole-raster statistics computed for %1 bands, %2 pixels</source>
+        <translation>已计算全图统计：%1 个波段，%2 个像素</translation>
+    </message>
+    <message>
         <source>Export</source>
         <translation>导出</translation>
     </message>
@@ -90413,6 +91005,10 @@ Error was: %2</source>
         <translation>无法将 ROI 图层重投影到栅格 CRS。</translation>
     </message>
     <message>
+        <source>ROI layer has no features or geometries.</source>
+        <translation>ROI 图层没有要素或几何体。</translation>
+    </message>
+    <message>
         <source>Computing…</source>
         <translation>计算中…</translation>
     </message>
@@ -90425,12 +91021,12 @@ Error was: %2</source>
         <translation>ROI 超出栅格范围。</translation>
     </message>
     <message>
-        <source>Statistics computed for %1 bands, %2 pixels</source>
-        <translation>已完成 %1 个波段、%2 个像元的统计</translation>
-    </message>
-    <message>
         <source>Computed %1 bands — no valid pixels in the ROI (all NoData or empty)</source>
         <translation>已完成 %1 个波段的计算，ROI 中没有有效像元（全部为 NoData 或为空）</translation>
+    </message>
+    <message>
+        <source>Computed %1 bands — no valid pixels in the raster (all NoData or empty)</source>
+        <translation>已计算 %1 个波段 — 栅格中没有有效像素（全部为 NoData 或为空）</translation>
     </message>
     <message>
         <source>Band %1</source>
@@ -90457,10 +91053,6 @@ Error was: %2</source>
     <message>
         <source>Accuracy Assessment</source>
         <translation>精度评价</translation>
-    </message>
-    <message>
-        <source>After full-image classification (with validation / holdout accuracy), shows OA, Kappa and the confusion matrix here.</source>
-        <translation>完成全图分类（含验证/holdout 精度）后在此显示 OA、Kappa 与混淆矩阵。</translation>
     </message>
     <message>
         <source>Overall accuracy OA, Kappa, confusion matrix (rows = truth, columns = prediction), producer&apos;s / user&apos;s accuracy and F1.</source>
@@ -90505,6 +91097,10 @@ Error was: %2</source>
     <message>
         <source>Exports the accuracy table as a CSV report.</source>
         <translation>将精度表导出为 CSV 报告。</translation>
+    </message>
+    <message>
+        <source>Accuracy result rejected: %1 classes exceed the %2-class safety limit. The source metadata is corrupt or unsupported.</source>
+        <translation>精度结果被拒绝：%1 个类别超出 %2 类安全上限。源元数据已损坏或不受支持。</translation>
     </message>
     <message>
         <source>Overall accuracy: %1%   Kappa: %2</source>
@@ -90647,6 +91243,14 @@ Error was: %2</source>
     <message>
         <source>OpenCV YAML (*.yml *.yaml *.xml);;All Files (*)</source>
         <translation>OpenCV YAML (*.yml *.yaml *.xml);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Choose a classifier model file before running OK.</source>
+        <translation>请先选择分类器模型文件再点击确定。</translation>
+    </message>
+    <message>
+        <source>The classifier model file does not exist: %1</source>
+        <translation>分类器模型文件不存在：%1</translation>
     </message>
 </context>
 <context>
@@ -91009,6 +91613,25 @@ Enter positive band numbers separated by commas (e.g. 1,2,3).</source>
     <message>
         <source>Pipeline progress: %1/%2 steps finished (%3%)</source>
         <translation>流程进度: %1/%2 步已完成 (%3%)</translation>
+    </message>
+</context>
+<context>
+    <name>RsClassifyStepHost</name>
+    <message>
+        <source>Previous Step</source>
+        <translation>上一步</translation>
+    </message>
+    <message>
+        <source>Returns to the previous step.</source>
+        <translation>返回上一步。</translation>
+    </message>
+    <message>
+        <source>Next Step</source>
+        <translation>下一步</translation>
+    </message>
+    <message>
+        <source>Continue to the next step after finishing the current one.</source>
+        <translation>完成当前步骤后继续下一步。</translation>
     </message>
 </context>
 <context>
@@ -91900,6 +92523,25 @@ I2I 加载参考影像后会尽量自动设为参考 CRS。</translation>
     </message>
 </context>
 <context>
+    <name>RsGeoreferencingSession</name>
+    <message>
+        <source>A correction task is already running</source>
+        <translation>已有校正任务在运行</translation>
+    </message>
+    <message>
+        <source>Could not initialize the transformation: %1</source>
+        <translation>无法初始化变换：%1</translation>
+    </message>
+    <message>
+        <source>Could not initialize the transformation from the current control points</source>
+        <translation>无法基于当前控制点初始化变换</translation>
+    </message>
+    <message>
+        <source>Task Center submission failed</source>
+        <translation>任务中心提交失败</translation>
+    </message>
+</context>
+<context>
     <name>RsJobPanel</name>
     <message>
         <source>Task Center</source>
@@ -92036,30 +92678,6 @@ I2I 加载参考影像后会尽量自动设为参考 CRS。</translation>
     <message>
         <source>Operation tips.</source>
         <translation>操作提示。</translation>
-    </message>
-    <message>
-        <source>Queued</source>
-        <translation>排队</translation>
-    </message>
-    <message>
-        <source>Waiting for Resources</source>
-        <translation>等待资源</translation>
-    </message>
-    <message>
-        <source>Cancelling</source>
-        <translation>取消中</translation>
-    </message>
-    <message>
-        <source>Paused</source>
-        <translation>已暂停</translation>
-    </message>
-    <message>
-        <source>Succeeded</source>
-        <translation>成功</translation>
-    </message>
-    <message>
-        <source>Cancelled</source>
-        <translation>已取消</translation>
     </message>
     <message>
         <source>Task ID: %1
@@ -92748,6 +93366,18 @@ A new task will be created with the same parameters.</source>
         <translation>长宽比</translation>
     </message>
     <message>
+        <source>%1 will clear %2 training labels. Continue?</source>
+        <translation>%1 将清除 %2 个训练标签。是否继续？</translation>
+    </message>
+    <message>
+        <source>Feature families passed to flat object classification.</source>
+        <translation>特征族已传入扁平对象分类。</translation>
+    </message>
+    <message>
+        <source>Feature selection is not supported by hierarchical classification; the full F2a hierarchy feature matrix is used.</source>
+        <translation>层级分类不支持特征选择；将使用完整 F2a 层级特征矩阵。</translation>
+    </message>
+    <message>
         <source>Error</source>
         <translation>错误</translation>
     </message>
@@ -92884,6 +93514,14 @@ Polygons: %2</source>
 矢量面：%2</translation>
     </message>
     <message>
+        <source>Applying a new segmentation</source>
+        <translation>正在应用新分割</translation>
+    </message>
+    <message>
+        <source>Segmentation result discarded; training labels kept</source>
+        <translation>分割结果已丢弃；训练标签保留</translation>
+    </message>
+    <message>
         <source>OTB MeanShift</source>
         <translation>OTB MeanShift</translation>
     </message>
@@ -92918,6 +93556,14 @@ Polygons: %2</source>
     <message>
         <source>Level %1 features ready (%2 segments)</source>
         <translation>第 %1 层级特征就绪（%2 个图斑）</translation>
+    </message>
+    <message>
+        <source>Applying a new hierarchy</source>
+        <translation>正在应用新层级</translation>
+    </message>
+    <message>
+        <source>Hierarchy result discarded; training labels kept</source>
+        <translation>层级结果已丢弃；训练标签保留</translation>
     </message>
     <message>
         <source>Hierarchy ready: %1 levels | viewing L%2 (%3 objects)</source>
@@ -92962,6 +93608,14 @@ No silent teaching fallback for the hierarchy path.</source>
     <message>
         <source>Viewing level %1 (%2 objects, ids are level-local)</source>
         <translation>正在查看第 %1 层（%2 个对象，ID 按层级独立）</translation>
+    </message>
+    <message>
+        <source>Switching the classification level</source>
+        <translation>正在切换分类层级</translation>
+    </message>
+    <message>
+        <source>Classify level unchanged; training labels kept</source>
+        <translation>分类层级未变；训练标签保留</translation>
     </message>
     <message>
         <source>Classify level set to %1 — labels cleared (ids are level-local)</source>
@@ -93441,12 +94095,16 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>新类</translation>
     </message>
     <message>
-        <source>Mapping table from old class IDs to new class IDs</source>
-        <translation>旧类别 ID 到新类别 ID 的映射对照表</translation>
+        <source>Mapping table from old class IDs to new class IDs. Use Add Row for more classes; empty rows are ignored, malformed rows reject the run.</source>
+        <translation>旧类别 ID 到新类别 ID 的映射表。更多类别用“添加行”；空行忽略，格式错误的行会拒绝执行。</translation>
     </message>
     <message>
         <source>Recoding Table</source>
         <translation>重编码对照表</translation>
+    </message>
+    <message>
+        <source>Add Row</source>
+        <translation>添加行</translation>
     </message>
     <message>
         <source>Load results into the classification window layer management when finished</source>
@@ -93481,6 +94139,10 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>输入文件不存在：%1</translation>
     </message>
     <message>
+        <source>Invalid recoding row %1: enter positive integer old and new class IDs, or clear the row completely.</source>
+        <translation>重编码行 %1 无效：请输入正整数的旧/新类别 ID，或完全清空该行。</translation>
+    </message>
+    <message>
         <source>Fill in at least one old class → new class row in the recoding table</source>
         <translation>请在重编码表中至少填写一行旧类→新类</translation>
     </message>
@@ -93508,6 +94170,14 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Cannot reproject the ROI to the raster CRS.</source>
         <translation>无法将 ROI 重投影到栅格坐标系 (CRS)。</translation>
+    </message>
+    <message>
+        <source>The ROI covers no raster pixels</source>
+        <translation>ROI 未覆盖任何栅格像素</translation>
+    </message>
+    <message>
+        <source>Band %1</source>
+        <translation>波段 %1</translation>
     </message>
 </context>
 <context>
@@ -94484,24 +95154,6 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>对比度拉伸，改善显示与后续分析</translation>
     </message>
     <message>
-        <source>[Method]
-• Linear: min–max linear stretch to the output range
-• Percentage Clip: clips Clip% at both tails before stretching, suppressing extremes
-• Std Dev: stretch to mean±K×std dev
-• Histogram Equalization: enhances global contrast
-[Clip %] Percent clip only; 1–2% is typical.
-[Std Dev K] Std-dev method only; 2 is typical.
-[Output] Stretched multiband GeoTIFF (band by band over the input).</source>
-        <translation>【方法】
-• Linear：按最小–最大线性拉伸到输出范围
-• Percentage Clip：两端各裁剪 Clip% 后拉伸，抑制极端值
-• Std Dev：以均值±K×标准差拉伸
-• Histogram Equalization：直方图均衡，增强全局对比
-【Clip %】仅百分比裁剪，常用 1–2%。
-【Std Dev K】仅标准差法，常用 2。
-【输出】拉伸后多波段 GeoTIFF（按输入波段逐一处理）。</translation>
-    </message>
-    <message>
         <source>Pansharpening / Image Fusion</source>
         <translation>全色锐化 / 影像融合</translation>
     </message>
@@ -94532,24 +95184,6 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Two-Date Change Detection</source>
         <translation>双时相变化检测</translation>
-    </message>
-    <message>
-        <source>[Earlier / later images] Must be geometrically aligned (same projection, ideally same resolution); registration can be done first.
-[Band] The band used in the computation for each epoch (usually the same-named band or the same index).
-[Method]
-• Difference: later − earlier
-• Normalized Difference: (later − earlier)/(later + earlier)
-• Change Mask: binary change mask where the difference exceeds the threshold
-[Threshold] Change Mask only: the change threshold (same scale as the DN).
-[Output] Difference or mask GeoTIFF.</source>
-        <translation>【前期/后期影像】须几何对齐（同投影、同分辨率更佳），可先做配准。
-【波段】各时相参与计算的波段（常用同名波段或同一指数）。
-【方法】
-• Difference：后−前
-• Normalized Difference：(后−前)/(后+前)
-• Change Mask：差值超过阈值的二值变化掩膜
-【Threshold】仅 Change Mask：变化阈值（与 DN 量纲一致）。
-【输出】差值或掩膜 GeoTIFF。</translation>
     </message>
     <message>
         <source>SAR Speckle Filtering</source>
@@ -94630,14 +95264,58 @@ Each sub-page&apos;s parameters match the corresponding standalone menu tool; se
         <translation>波段运算表达式</translation>
     </message>
     <message>
-        <source>[Expression] Arithmetic expression; bands are b1, b2, ... (starting at 1).
-Examples: (b1-b2)/(b1+b2) is an NDVI-style operation; b1*0.0001 rescales.
-Supports + − * / and parentheses.
+        <source>[Method]
+• Custom Photoshop Levels: interactively adjust shadows, highlights and gamma on the histogram panel
+• Linear: min–max linear stretch to the output range
+• Percentage Clip: clips Clip% at both tails before stretching, suppressing extremes
+• Std Dev: stretch to mean±K×std dev
+• Histogram Equalization: enhances global contrast
+[Clip %] Percent clip only; 1–2% is typical.
+[Std Dev K] Std-dev method only; 2 is typical.
+[Output] Stretched multiband GeoTIFF (band by band over the input).</source>
+        <translation>[方法]
+• 自定义 Photoshop 色阶：在直方图面板上交互调整阴影、高光和伽马
+• 线性：按最小值–最大值线性拉伸到输出范围
+• 百分比裁剪：拉伸前在两端各裁剪 Clip%，抑制极值
+• 标准差：按均值±K×标准差拉伸
+• 直方图均衡化：增强全局对比度
+[裁剪 %] 仅百分比裁剪法使用；通常取 1–2%。
+[标准差 K] 仅标准差法使用；通常取 2。
+[输出] 拉伸后的多波段 GeoTIFF（对输入逐波段处理）。</translation>
+    </message>
+    <message>
+        <source>[Earlier / later images] Must be geometrically aligned (same projection, ideally same resolution); registration can be done first.
+[Band] The band used in the computation for each epoch (usually the same-named band or the same index).
+[Method]
+• Difference: later − earlier
+• Normalized Difference: (later − earlier)/(later + earlier)
+• Ratio: later / earlier
+• Change Vector Analysis (CVA): multiband change-vector magnitude
+• Multivariate Alteration Detection (MAD): canonical-correlation multivariate change detection
+• Change Mask: binary change mask where the difference exceeds the threshold
+[Threshold] Change Mask only: the change threshold (same scale as the DN).
+[Output] Difference or mask GeoTIFF.</source>
+        <translation>[前/后影像] 必须几何对齐（同投影，最好同分辨率）；可先做配准。
+[波段] 各时相参与计算的波段（通常为同名波段或同一序号）。
+[方法]
+• 差值：后 − 前
+• 归一化差值：(后 − 前)/(后 + 前)
+• 比值：后 / 前
+• 变化向量分析（CVA）：多波段变化向量幅值
+• 多变量变化检测（MAD）：基于典型相关的多变量变化检测
+• 变化掩膜：差值超过阈值处的二值变化掩膜
+[阈值] 仅变化掩膜使用：变化阈值（与 DN 同量纲）。
+[输出] 差值或掩膜 GeoTIFF。</translation>
+    </message>
+    <message>
+        <source>[Expression] Per-pixel expression; bands are b1, b2, ... (starting at 1).
+Examples: (b1-b2)/(b1+b2) is an NDVI-style operation; b1*0.0001 rescales; sqrt(b1*b1+b2*b2) computes a magnitude.
+Supports + − * /, parentheses, comparisons, logical operators, ternary conditionals, and math functions such as sin/cos/exp/ln/sqrt/abs/pow/min/max.
 [Output] Single-band computation result.</source>
-        <translation>【Expression】算术表达式，波段用 b1,b2…（从 1 起）。
-示例：(b1-b2)/(b1+b2) 为 NDVI 类运算；b1*0.0001 缩放。
-支持 + − * / 与括号。
-【输出】单波段计算结果。</translation>
+        <translation>[表达式] 逐像素表达式；波段记为 b1、b2、…（从 1 开始）。
+示例：(b1-b2)/(b1+b2) 是 NDVI 式运算；b1*0.0001 做量纲缩放；sqrt(b1*b1+b2*b2) 计算幅值。
+支持 + − * /、括号、比较、逻辑运算符、三元条件以及 sin/cos/exp/ln/sqrt/abs/pow/min/max 等数学函数。
+[输出] 单波段计算结果。</translation>
     </message>
     <message>
         <source>Apply Mask: set obscured pixels to NoData with a binary / QA mask</source>
@@ -95625,12 +96303,28 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>已导入的产品按语义波段角色自动匹配；普通栅格按常见波段顺序预填，请核对后运行。</translation>
     </message>
     <message>
+        <source>Specify the output file path.</source>
+        <translation>请指定输出文件路径。</translation>
+    </message>
+    <message>
+        <source>Select a valid raster data asset.</source>
+        <translation>请选择有效的栅格数据资产。</translation>
+    </message>
+    <message>
+        <source>This raster has no semantic band-role metadata and its band count does not match a documented positional layout. Select the required bands explicitly before running.</source>
+        <translation>该栅格没有语义波段角色元数据，且波段数与已记录的位置布局不匹配。运行前请显式选择所需波段。</translation>
+    </message>
+    <message>
         <source>Select a valid input data asset.</source>
         <translation>请选择一个有效的输入数据资产。</translation>
     </message>
     <message>
         <source>The selected asset no longer exists.</source>
         <translation>所选资产已不存在。</translation>
+    </message>
+    <message>
+        <source>The selected asset changed after its band mapping was prepared. Review the refreshed bands and run again.</source>
+        <translation>所选资产在波段映射准备后发生了变化。请查看刷新后的波段并重新运行。</translation>
     </message>
     <message>
         <source>The selected asset has no valid data path.</source>
@@ -96142,6 +96836,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>所选条目中没有 COG 资产。</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1：%2</translation>
+    </message>
+    <message>
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
     </message>
@@ -96584,6 +97282,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>可编辑：YYYY-MM-DD 或 ISO 时间戳；留空表示未知（预检将拒绝）。</translation>
     </message>
     <message>
+        <source>Inspect: %1</source>
+        <translation>检查：%1</translation>
+    </message>
+    <message>
         <source>Cannot Open</source>
         <translation>无法打开</translation>
     </message>
@@ -96654,6 +97356,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Row %1 is missing an acquisition time (not parsed from product metadata / file name; enter it manually).</source>
         <translation>第 %1 行缺少获取时间（产品元数据/文件名未解析出，请手动填写）。</translation>
+    </message>
+    <message>
+        <source>Row %1 has an unparsable acquisition time: %2</source>
+        <translation>第 %1 行的获取时间无法解析：%2</translation>
     </message>
     <message>
         <source>Specify the output file path.</source>
@@ -99246,6 +99952,22 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>产物</translation>
     </message>
     <message>
+        <source>Downloads</source>
+        <translation>下载中心</translation>
+    </message>
+    <message>
+        <source>Cannot re-run export: none of the recorded outputs exist anymore.</source>
+        <translation>无法重跑导出：记录的输出已全部不存在。</translation>
+    </message>
+    <message>
+        <source>-rerun-%1</source>
+        <translation>-rerun-%1</translation>
+    </message>
+    <message>
+        <source>Cannot re-run export: another export is already running.</source>
+        <translation>无法重跑导出：已有导出正在运行。</translation>
+    </message>
+    <message>
         <source>Outputs exported to %1%2</source>
         <translation>产物已导出至 %1%2</translation>
     </message>
@@ -99340,6 +100062,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>The run could not be recorded safely. No model request or tool was started.</source>
         <translation>无法安全记录本轮运行，未发起模型请求或启动工具。</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>未知</translation>
     </message>
     <message>
         <source>Conversation restored</source>
@@ -99969,6 +100695,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请先排版生成布局，然后才能导出。</translation>
     </message>
     <message>
+        <source>Layout %1 no longer exists; compose it again before continuing.</source>
+        <translation>版面 %1 已不存在；请重新排版后再继续。</translation>
+    </message>
+    <message>
         <source>A cartography task is running (click Stop to cancel).</source>
         <translation>制图任务正在运行（点击“停止”可取消）。</translation>
     </message>
@@ -100011,6 +100741,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>No composed layout yet: run Compose first.</source>
         <translation>尚无已排版的布局：请先运行“排版”。</translation>
+    </message>
+    <message>
+        <source>Layout %1 is unavailable (it may have been removed); compose it again.</source>
+        <translation>版面 %1 不可用（可能已被删除）；请重新排版。</translation>
     </message>
     <message>
         <source>Choose an export directory first.</source>
@@ -100398,6 +101132,14 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>%1 — 共 %2 个实验</translation>
     </message>
     <message>
+        <source>Read failed</source>
+        <translation>读取失败</translation>
+    </message>
+    <message>
+        <source>Failed to read runs: %1</source>
+        <translation>读取运行失败：%1</translation>
+    </message>
+    <message>
         <source>Run metrics (%1 runs in total).</source>
         <translation>运行指标（共 %1 个运行）。</translation>
     </message>
@@ -100741,6 +101483,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>实验存储库已打开：%1。请设置输入栅格，然后运行研究。</translation>
     </message>
     <message>
+        <source>The selected matrix rows no longer have run ids; reselect two runs.</source>
+        <translation>所选矩阵行已没有运行 id；请重新选择两个运行。</translation>
+    </message>
+    <message>
         <source>Load fault scenario (sicnu.lab.faults/1)</source>
         <translation>加载故障场景 (sicnu.lab.faults/1)</translation>
     </message>
@@ -100767,10 +101513,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>JSON (*.json)</source>
         <translation>JSON (*.json)</translation>
-    </message>
-    <message>
-        <source>Export failed</source>
-        <translation>导出失败</translation>
     </message>
     <message>
         <source>Wrote %1
@@ -100903,6 +101645,14 @@ Import now? The run lands as Created evidence (never as executed).</source>
 </source>
         <translation>警告：%1
 </translation>
+    </message>
+    <message>
+        <source>Export Academic Report…</source>
+        <translation>导出学术报告…</translation>
+    </message>
+    <message>
+        <source>Export the current study report as Markdown / LaTeX / PDF academic report</source>
+        <translation>将当前研究报告导出为 Markdown / LaTeX / PDF 学术报告</translation>
     </message>
     <message>
         <source>Full ParameterStudySpec v1 JSON (base parameters, multiple flat numeric dimensions, metrics/objectives, seed, budget, spatial options)</source>
@@ -101119,6 +101869,10 @@ Refs from a different store were cleared (identity isolation).</source>
         <translation>浏览已记录的研究前，请先打开实验存储库。</translation>
     </message>
     <message>
+        <source>A study run is in progress — wait or cancel it before browsing recorded runs.</source>
+        <translation>研究运行正在进行中 —— 请等待其完成或先取消，再浏览已记录的运行。</translation>
+    </message>
+    <message>
         <source>More recorded runs</source>
         <translation>更多已记录的运行</translation>
     </message>
@@ -101151,6 +101905,34 @@ Refs from a different store were cleared (identity isolation).</source>
     <message>
         <source>the returned report does not belong to this submitted design; it was not applied</source>
         <translation>返回的报告不属于此次提交的设计，未予应用</translation>
+    </message>
+    <message>
+        <source>Export failed — %1: %2</source>
+        <translation>导出失败 — %1：%2</translation>
+    </message>
+    <message>
+        <source>No study report available to export</source>
+        <translation>没有可导出的研究报告</translation>
+    </message>
+    <message>
+        <source>Academic report export is disabled for synthetic demonstration reports</source>
+        <translation>合成演示报告禁用学术报告导出</translation>
+    </message>
+    <message>
+        <source>the current study report could not be parsed</source>
+        <translation>当前研究报告无法解析</translation>
+    </message>
+    <message>
+        <source>Export Academic Report</source>
+        <translation>导出学术报告</translation>
+    </message>
+    <message>
+        <source>Format:</source>
+        <translation>格式：</translation>
+    </message>
+    <message>
+        <source>Academic report written: %1</source>
+        <translation>学术报告已写入：%1</translation>
     </message>
 </context>
 <context>
@@ -101347,6 +102129,10 @@ The resume journal is unavailable.</source>
     <message>
         <source>&lt;tr&gt;&lt;td&gt;Features&lt;/td&gt;&lt;td&gt;%1&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Geometry type&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;</source>
         <translation>&lt;tr&gt;&lt;td&gt;要素数&lt;/td&gt;&lt;td&gt;%1&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;几何类型&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>未知</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;Type&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Status&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Extent&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;%6&lt;/table&gt;</source>
@@ -101624,10 +102410,6 @@ The resume journal is unavailable.</source>
         <translation>工作流 %1</translation>
     </message>
     <message>
-        <source>%1 rows in total (projected in this session; cap %2, truncated %3).</source>
-        <translation>共 %1 条（本会话投影；上限 %2 条，已截断 %3 条）。</translation>
-    </message>
-    <message>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
@@ -101642,6 +102424,10 @@ The resume journal is unavailable.</source>
     <message>
         <source>Comparison cancelled: no comparable raster artifact remains on one side.</source>
         <translation>已取消比较：某一侧已无可比较的栅格产物。</translation>
+    </message>
+    <message>
+        <source>%1 rows match the current filters (session projection cap %2, currently truncated %3).</source>
+        <translation>%1 行匹配当前过滤条件（会话投影上限 %2，当前已截断 %3）。</translation>
     </message>
     <message>
         <source>Comparison cancelled: one of the selected artifacts is missing.</source>
@@ -101954,6 +102740,10 @@ The resume journal is unavailable.</source>
         <translation>在任务面板中打开</translation>
     </message>
     <message>
+        <source>[Recent] %1 — %2</source>
+        <translation>[最近] %1 — %2</translation>
+    </message>
+    <message>
         <source>Unfavorite</source>
         <translation>取消收藏</translation>
     </message>
@@ -102100,6 +102890,14 @@ The resume journal is unavailable.</source>
         <source>Collection Has No Scenes</source>
         <translation>集合无场景</translation>
     </message>
+    <message>
+        <source>No scenes have acquisition times</source>
+        <translation>没有场景带有获取时间</translation>
+    </message>
+    <message>
+        <source>%1 unknown-date scenes in gutter</source>
+        <translation>侧边栏中有 %1 个未知日期场景</translation>
+    </message>
 </context>
 <context>
     <name>sicnu::app::TemporalWorkbenchPanel</name>
@@ -102239,6 +103037,10 @@ The resume journal is unavailable.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;要素&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;选中要素&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;几何类型&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;编辑状态&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;字段&lt;/td&gt;&lt;td&gt;%7&lt;/td&gt;&lt;/tr&gt;%8%9&lt;/table&gt;</translation>
     </message>
     <message>
+        <source>unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
         <source>Undefined</source>
         <translation>未定义</translation>
     </message>
@@ -102344,6 +103146,54 @@ The resume journal is unavailable.</source>
     <message>
         <source>Downstream (≤5): %1</source>
         <translation>下游（≤5）：%1</translation>
+    </message>
+    <message>
+        <source>Result: %1</source>
+        <translation>结果：%1</translation>
+    </message>
+    <message>
+        <source>Type / status: %1 / %2</source>
+        <translation>类型 / 状态：%1 / %2</translation>
+    </message>
+    <message>
+        <source>Inputs: %1</source>
+        <translation>输入：%1</translation>
+    </message>
+    <message>
+        <source>Artifacts: %1</source>
+        <translation>产物：%1</translation>
+    </message>
+    <message>
+        <source>Artifact (%1): %2</source>
+        <translation>产物（%1）：%2</translation>
+    </message>
+    <message>
+        <source>Run: %1</source>
+        <translation>运行：%1</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>工作流：%1</translation>
+    </message>
+    <message>
+        <source>State: %1</source>
+        <translation>状态：%1</translation>
+    </message>
+    <message>
+        <source>Output assets: %1</source>
+        <translation>输出资产：%1</translation>
+    </message>
+    <message>
+        <source>Dataset: %1</source>
+        <translation>数据集：%1</translation>
+    </message>
+    <message>
+        <source>Kind: %1</source>
+        <translation>种类：%1</translation>
+    </message>
+    <message>
+        <source>Member assets: %1</source>
+        <translation>成员资产：%1</translation>
     </message>
     <message>
         <source>Choose the Folder to Import</source>
@@ -102474,6 +103324,10 @@ The resume journal is unavailable.</source>
         <translation>导出胶囊 / 报告</translation>
     </message>
     <message>
+        <source>Manual evidence is empty; write the required observation/reflection before submitting.</source>
+        <translation>手动证据为空；提交前请填写所需的观察/反思。</translation>
+    </message>
+    <message>
         <source>Parameter Preview (answer key hidden)</source>
         <translation>参数预览（隐藏参考答案）</translation>
     </message>
@@ -102540,6 +103394,10 @@ Capsule reference: %1</source>
     <message>
         <source>type=%1  operator=%2  manual=%3  AI allowed=%4</source>
         <translation>类型=%1  算子=%2  手动=%3  允许 AI=%4</translation>
+    </message>
+    <message>
+        <source>This manual/reflection step has no operator to open; enter evidence below instead.</source>
+        <translation>该手动/反思步骤没有可打开的算子；请在下方填写证据。</translation>
     </message>
     <message>
         <source>
@@ -102874,12 +103732,36 @@ Provenance badges: system fact | authoring guidance | inferred</source>
         <translation>量规：无效 JSON</translation>
     </message>
     <message>
+        <source>pack drift check already running</source>
+        <translation>数据包漂移检查已在运行</translation>
+    </message>
+    <message>
+        <source>pack drift check failed to start (thread spawn failed)</source>
+        <translation>数据包漂移检查启动失败（线程创建失败）</translation>
+    </message>
+    <message>
         <source>foundry drift: %1</source>
         <translation>foundry 漂移：%1</translation>
     </message>
     <message>
+        <source>pack drift check failed: %1</source>
+        <translation>数据包漂移检查失败：%1</translation>
+    </message>
+    <message>
         <source>release digest: %1</source>
         <translation>发布摘要：%1</translation>
+    </message>
+    <message>
+        <source>verify already running</source>
+        <translation>验证已在运行</translation>
+    </message>
+    <message>
+        <source>verify failed to start (thread spawn failed)</source>
+        <translation>验证启动失败（线程创建失败）</translation>
+    </message>
+    <message>
+        <source>verify failed: %1</source>
+        <translation>验证失败：%1</translation>
     </message>
     <message>
         <source>a batch is already running — cancel it first</source>
@@ -104047,28 +104929,6 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
     <message>
         <source>&lt;p&gt;Current value: %1&lt;/p&gt;</source>
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
-    </message>
-</context>
-<context>
-    <name>QgsAbstractContentCache</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败[错误:%1 - URL:%2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求出错[状态:%1 - 原因短语:%2],URL:%3</translation>
-    </message>
-</context>
-<context>
-    <name>QgsProjectStoredObjectManagerModel</name>
-    <message>
-        <source>Rename Layout</source>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 </TS>

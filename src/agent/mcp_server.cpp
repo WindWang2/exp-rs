@@ -90,6 +90,13 @@
 
 namespace {
 
+// Outputs-management phase-3 (WP B) session-key sequence: per-process
+// counter so two McpServer instances (dual stdio hosts, test doubles)
+// never collide on the subscription session key. File-scope so the
+// constructor can use it; atomic so an off-thread construction stays
+// well-defined (today all constructions are main-thread, R2-11).
+std::atomic<int> outputResourceSessionSeq{ 0 };
+
 // Prompts surface budgets (track 02 WP B): one page ≤ 100 descriptors, one
 // rendered prompt ≤ 64 KiB — both enforced where the wire payload is built.
 constexpr int kMaxPromptsPerPage = 100;
@@ -499,6 +506,13 @@ void StdinReader::run()
 McpServer::McpServer(QObject *parent)
     : QObject(parent)
 {
+    // Outputs-management phase-3 (WP B): THIS connection's subscription
+    // session key (GOAL autonomy default 1). Unique per instance so a
+    // second server in the same process never addresses our subscriptions;
+    // a multi-session transport rebinds via setResourcesSessionId().
+    m_resourcesSessionId = QStringLiteral("stdio-%1-%2")
+                               .arg(QCoreApplication::applicationPid())
+                               .arg(outputResourceSessionSeq.fetch_add(1) + 1);
     ProcessingJobAdapter::registerProcessingJobExecutor();
     mDispatcher.setSourceTag(QStringLiteral("mcp"));
     mDispatcher.setInteractionActionHandler([](const std::string &name, const Json::Value &args) {
@@ -532,6 +546,10 @@ void McpServer::flushExperimentRecording()
 
 McpServer::~McpServer()
 {
+    // Outputs-management phase-3 (WP B): connection teardown drops THIS
+    // session's subscriptions only — a sibling connection's (or a test
+    // double's) subscriptions survive.
+    dropResourcesSession();
     // R29-T03 WP06: stop the serialized session worker BEFORE anything else
     // — a session mid-run keeps producing envelopes into the table. The
     // cancel-first order bounds the join: requestCancel is the
@@ -1991,11 +2009,6 @@ void McpServer::sendResourceRead(const QVariant &id, const QVariantMap &params)
 namespace
 {
 
-/// The stdio transport has exactly one client session (DECISIONS D-P1-1);
-/// the table keeps a session key so multi-session transports can sit on the
-/// same seam without reshaping it.
-const QString kOutputResourceSession = QStringLiteral("stdio");
-
 /// Builds a lifecycle event for a record snapshot (uri via the canonical
 /// scheme, kind = created|updated|discarded|archived).
 sicnu::agent::OutputResourceEvent outputEventForRecord(
@@ -2047,7 +2060,7 @@ void McpServer::sendResourceSubscribe(const QVariant &id, const QVariantMap &par
                   QStringLiteral("resources/subscribe: ") + QString::fromStdString(target.error));
         return;
     }
-    if (!m_outputSubscriptions.subscribe(kOutputResourceSession.toStdString(), target.uri))
+    if (!m_outputSubscriptions.subscribe(m_resourcesSessionId.toStdString(), target.uri))
     {
         sendError(id, -32602,
                   QStringLiteral("resources/subscribe: too many subscriptions (max %1 per session)")
@@ -2072,7 +2085,7 @@ void McpServer::sendResourceUnsubscribe(const QVariant &id, const QVariantMap &p
     const sicnu::agent::OutputSubscriptionTarget target =
         sicnu::agent::parseOutputSubscriptionTarget(uri.toStdString());
     const std::string canonicalUri = target.valid ? target.uri : uri.toStdString();
-    if (!m_outputSubscriptions.unsubscribe(kOutputResourceSession.toStdString(), canonicalUri))
+    if (!m_outputSubscriptions.unsubscribe(m_resourcesSessionId.toStdString(), canonicalUri))
     {
         sendError(id, -32602,
                   QStringLiteral("resources/unsubscribe: not subscribed: %1").arg(uri.left(128)));

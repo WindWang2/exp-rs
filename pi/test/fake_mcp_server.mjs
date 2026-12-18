@@ -93,11 +93,41 @@ const statusScriptFile = argAfter("--status-script");
 const callLogFile = argAfter("--call-log");
 const hangInitialize = args.includes("--hang-initialize");
 const hangToolCalls = args.includes("--hang-tool-calls");
+// R43 (outputs-management phase-3 WP A) push fixtures, all opt-in:
+// - --push-capabilities: the initialize result advertises the resources
+//   subscribe capability ({resources: {subscribe: true}}) — the bridge's
+//   push-capability detection contract. Without the flag the fake answers
+//   the legacy empty capabilities object (fallback-polling class).
+// - --push-trigger-uri <uri>: when resources/subscribe arrives for THIS uri,
+//   emit a notifications/resources/updated frame for it BEFORE answering
+//   (subscribe→push end-to-end, no test-side traffic injection).
+// - --push-trigger-kind <kind>: the kind the trigger frame carries
+//   (default "created"; an unknown kind drives the shell's ignore+count
+//   contract for the r43 forward test).
+// - --resources-file <path>: resources/list reads {resources: [...]} from
+//   the file per request (the poll/list_changed diff source).
+// - --delay-resources-list <ms>: slows every resources/list answer so a
+//   test can rewrite the resources file before the shell's re-list lands.
+// - --list-changed-after-list <n>: after answering the Nth resources/list,
+//   emit notifications/resources/list_changed (the coalesced-collection
+//   trigger, deterministic without test-side frame injection).
+const pushCapabilities = args.includes("--push-capabilities");
+const pushTriggerUri = argAfter("--push-trigger-uri");
+const pushTriggerKind = argAfter("--push-trigger-kind") ?? "created";
+const resourcesFile = argAfter("--resources-file");
+const delayResourcesListMs = Number(argAfter("--delay-resources-list"));
+const listChangedAfterRaw = argAfter("--list-changed-after-list");
+const listChangedAfterList = Number.isFinite(Number(listChangedAfterRaw))
+  ? Number(listChangedAfterRaw)
+  : -1;
+let resourcesListCount = 0;
 // The counter must not collide with the VALUE of any flag/value pair.
 const pairValues = new Set([
   notifyLog, versionFile, toolsFile, dieIfExists, failToolsListFile,
-  statusScriptFile, callLogFile,
+  statusScriptFile, callLogFile, pushTriggerUri, pushTriggerKind, resourcesFile,
   Number.isFinite(delayToolsListMs) && delayToolsListMs > 0 ? String(delayToolsListMs) : undefined,
+  Number.isFinite(delayResourcesListMs) && delayResourcesListMs > 0 ? String(delayResourcesListMs) : undefined,
+  Number.isFinite(listChangedAfterList) && listChangedAfterList > 0 ? listChangedAfterRaw : undefined,
 ]);
 let statusScript = null;
 let statusScriptIndex = 0;
@@ -173,7 +203,78 @@ function handle(line) {
         // unreadable/absent → keep the default
       }
     }
-    send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: {}, serverInfo: { name: "fake", version } } });
+    send({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        protocolVersion: "2024-11-05",
+        capabilities: pushCapabilities ? { resources: { subscribe: true } } : {},
+        serverInfo: { name: "fake", version },
+      },
+    });
+    return;
+  }
+  if (msg.method === "resources/subscribe") {
+    // --push-trigger-uri: a subscription for THIS uri pushes one
+    // notifications/resources/updated before the empty-result answer
+    // (subscribe→push end-to-end for the r43 forward contract).
+    if (pushTriggerUri && msg.params?.uri === pushTriggerUri) {
+      const segments = String(pushTriggerUri)
+        .replace("exp-rs://outputs/", "")
+        .split("/");
+      send({
+        jsonrpc: "2.0",
+        method: "notifications/resources/updated",
+        params: {
+          uri: pushTriggerUri,
+          kind: pushTriggerKind,
+          executionId: segments[0] ?? "",
+          assetId: segments[1] ?? "",
+        },
+      });
+    }
+    send({ jsonrpc: "2.0", id: msg.id, result: {} });
+    return;
+  }
+  if (msg.method === "resources/unsubscribe") {
+    send({ jsonrpc: "2.0", id: msg.id, result: {} });
+    return;
+  }
+  if (msg.method === "resources/list") {
+    // --resources-file: {resources: [...]} read per ANSWER (delayed answers
+    // must observe the file as-of the answer, not as-of the request — the
+    // deterministic --delay-resources-list pairing for list_changed tests).
+    // Absent/unreadable → no key. The list_changed emission (count-based)
+    // rides the SAME deferred step so it lands after the answer.
+    let answered = false;
+    const answerList = () => {
+      if (answered) return;
+      answered = true;
+      const emit = () => {
+        let resources;
+        if (resourcesFile) {
+          try {
+            resources = JSON.parse(readFileSync(resourcesFile, "utf8")).resources;
+          } catch {
+            resources = undefined;
+          }
+        }
+        const result = resources === undefined ? {} : { resources };
+        send({ jsonrpc: "2.0", id: msg.id, result });
+        resourcesListCount++;
+        // AFTER the answer lands: the shell's next re-list sees the
+        // rewritten file (the --delay-resources-list pairing).
+        if (resourcesListCount === listChangedAfterList) {
+          send({ jsonrpc: "2.0", method: "notifications/resources/list_changed", params: {} });
+        }
+      };
+      if (Number.isFinite(delayResourcesListMs) && delayResourcesListMs > 0) {
+        setTimeout(emit, delayResourcesListMs);
+      } else {
+        emit();
+      }
+    };
+    answerList();
     return;
   }
   if (msg.method === "tools/list") {
@@ -274,6 +375,33 @@ function handle(line) {
         else reply();
         return;
       }
+    }
+    // R43: test-side notification injection — the server emits unsolicited
+    // notifications/resources/* frames (no id) and still answers the call.
+    // emit_notification = one frame; emit_notifications = burst (storm).
+    if (args.emit_notification) {
+      const n = args.emit_notification;
+      send({
+        jsonrpc: "2.0",
+        method: n.method ?? "notifications/resources/updated",
+        params: n.params ?? {},
+      });
+    }
+    if (Array.isArray(args.emit_notifications)) {
+      // ONE write for the whole burst: a real notification storm lands as a
+      // single pipe read on the bridge side, and the r43 storm contract
+      // needs that same all-at-once arrival to be deterministic (the FIFO
+      // cap decides, not pipe chunking).
+      const frames = args.emit_notifications
+        .map((n) =>
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: n.method ?? "notifications/resources/updated",
+            params: n.params ?? {},
+          }) + "\n",
+        )
+        .join("");
+      process.stdout.write(frames);
     }
     if (args.id_null_error) {
       // Unattributable protocol fault: id:null errors cannot be matched to

@@ -87,4 +87,144 @@ RetentionPlan evaluateRetention( const std::vector<OutputRecord> &records,
 /// temp → archived. Returns the record unchanged unless it was `temp`.
 OutputRecord applyRetentionTransition( const OutputRecord &record );
 
+// ── Outputs management phase-3 (WP C): the production archive surface ────
+//
+// committed → archived migration (DECISIONS D-P1-2 gap closed). The action
+// MOVES each backing file into a user-named cold directory with a per-file
+// atomic rename; any failure rolls the WHOLE batch back (already-moved
+// files renamed back, created directories removed best-effort) and reports
+// a typed error (GOAL autonomy default 2 — a cross-volume rename is the
+// canonical failure case, no copy fallback). On success it writes a
+// batch manifest (sicnu.output-manifest/1 shape — `outputs verify` works
+// on the cold dir unchanged) into the cold dir and records the migration
+// in a sidecar ledger `sicnu.output-archive/1` next to the project, so
+// `outputs restore --asset` and the archived projection of `outputs list`
+// work without the cold dir being reachable.
+//
+// Asset identity is untouched (assetId-keyed): lineage queries and the
+// persisted reverse index keep answering after an archive (the index maps
+// executionId→assetIds; neither changes). Qt-free core: std::filesystem +
+// jsoncpp + the output_export hashing helpers, same idiom as output_export.
+
+/// Single-run budget (GOAL autonomy default 4): ≤ 500 files / ≤ 2 GiB.
+inline constexpr int kMaxArchiveFiles = 500;
+inline constexpr long long kMaxArchiveTotalBytes = 2LL * 1024 * 1024 * 1024;
+
+/// Ledger wire schema (GOAL autonomy default 1). The document carries the
+/// cold dir once; each entry carries the GOAL-mandated fields.
+inline constexpr const char *kOutputArchiveSchema = "sicnu.output-archive/1";
+
+/// One ledger row.
+struct ArchiveLedgerEntry
+{
+  std::string assetId;
+  std::string executionId;
+  /// Where the file lived before the move (restore target).
+  std::string originalPath;
+  /// Path INSIDE the cold dir (never absolute — restore joins it with the
+  /// document's coldDir and refuses traversal, adversarial-review guard).
+  std::string coldRelativePath;
+  long long archivedAtMs = 0;
+  /// sha256 of the batch manifest at archive time (historical fact).
+  std::string manifestSha256;
+  /// Kind as archived (raster | vector | report | …) — display only.
+  std::string kind;
+  long long sizeBytes = 0;
+};
+
+/// The `sicnu.output-archive/1` document (sidecar next to the project —
+/// DECISIONS D-3-2: restore must be discoverable from the project alone).
+struct ArchiveLedger
+{
+  std::string schema = kOutputArchiveSchema;
+  std::string coldDir;
+  std::vector<ArchiveLedgerEntry> entries;
+};
+
+/// Loads `ledgerPath`. A missing file yields an empty ledger and true;
+/// malformed JSON or a foreign schema yields false (callers fail closed).
+bool loadArchiveLedger( const std::string &ledgerPath, ArchiveLedger &out );
+
+/// Persists the ledger atomically (temp file + rename).
+bool saveArchiveLedger( const std::string &ledgerPath, const ArchiveLedger &ledger );
+
+struct ArchiveRequest
+{
+  /// User-explicit cold directory (the caller enforces asset-root
+  /// containment — the core refuses only self-archival inside the cold
+  /// dir, which it can see from the record paths).
+  std::string coldDir;
+  long long nowMs = 0;
+  /// Archive lineage-referenced records anyway (default: refuse).
+  bool force = false;
+  /// Dry-run: validate + plan, move nothing (mirrors purge --dry-run).
+  bool dryRun = false;
+};
+
+/// One successfully archived file (result row / dry-run plan row).
+struct ArchiveFileResult
+{
+  std::string assetId;
+  std::string executionId;
+  std::string originalPath;
+  std::string coldRelativePath;
+  long long bytes = 0;
+  std::string sha256;
+};
+
+struct ArchiveResult
+{
+  bool ok = false;
+  /// Typed failure class when !ok: "budget" | "referenced" | "io" |
+  /// "ledger" | "invalid-path" | "invalid-state".
+  std::string errorCode;
+  std::string error;
+  std::vector<ArchiveFileResult> archived;
+  int rolledBack = 0;
+  std::string manifestPath;
+  std::string manifestSha256;
+  long long totalBytes = 0;
+};
+
+/// Archives `records` into `request.coldDir`. Eligible states: committed
+/// and temp (live published files); orphaned (missing file) and already-
+/// archived records are typed refusals. Lineage-referenced records refuse
+/// unless `request.force`. The whole batch is atomic: any move, manifest,
+/// or ledger failure rolls everything back.
+ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
+                              const ArchiveRequest &request,
+                              const std::string &ledgerPath );
+
+struct RestoreRequest
+{
+  long long nowMs = 0;
+};
+
+struct RestoreResult
+{
+  bool ok = false;
+  /// Typed failure class when !ok: "unknown-asset" | "invalid-path" |
+  /// "io" | "ledger".
+  std::string errorCode;
+  std::string error;
+  std::vector<ArchiveLedgerEntry> restored;
+  int rolledBack = 0;
+};
+
+/// Restores the named assets: moves each file from the ledger's cold dir
+/// back to its original path, rewrites the cold manifest without the
+/// restored entries, and removes the ledger rows (atomic save). All-or-
+/// nothing: unknown assets fail typed BEFORE any move; any move or write
+/// failure rolls the batch back.
+RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
+                              const std::string &ledgerPath,
+                              const RestoreRequest &request );
+
+/// Projects the archived overlay onto a record snapshot (DECISIONS D-0-4):
+/// an asset present in `ledger` whose original file no longer exists
+/// projects state=Archived with the cold path — the shared collector cannot
+/// know about the ledger, so `outputs list` applies this after collection.
+std::vector<OutputRecord> applyArchiveOverlay( std::vector<OutputRecord> records,
+                                               const ArchiveLedger &ledger );
+
 } // namespace sicnu::outputs
