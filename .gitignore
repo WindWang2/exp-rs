@@ -944,6 +944,10 @@ r6_dev.cmd
 !.planning/pi-sdk-1-10-and-fixture-sync/
 .planning/pi-sdk-1-10-and-fixture-sync/*
 !.planning/pi-sdk-1-10-and-fixture-sync/*.md
+# foundation-ui-agent-swarm-p2-burn-202612 track (GOAL 01: 12-08 UI/agent 专项审查残余清偿 + result_lattice + sleep/ACP 收口) planning notes (markdown only).
+!.planning/foundation-ui-agent-swarm-p2-burn-202612/
+.planning/foundation-ui-agent-swarm-p2-burn-202612/*
+!.planning/foundation-ui-agent-swarm-p2-burn-202612/*.md
 # Outputs-management phase-3 track (GOAL 05 三期) planning notes (markdown only).
 !.planning/outputs-management-phase3-202612/
 .planning/outputs-management-phase3-202612/*
