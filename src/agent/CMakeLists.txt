@@ -180,6 +180,10 @@ add_library(sicnu_agent SHARED
   widgets/results_panel_model.h
   widgets/results_panel_widget.cpp
   widgets/results_panel_widget.h
+  # Outputs management phase-3 (GOAL 05 三期 / WP-D): persistent export
+  # history (DownloadCenterTab).
+  widgets/download_center_widget.cpp
+  widgets/download_center_widget.h
   spatial_tools/governance_tools.cpp
   spatial_tools/governance_tools.h
   spatial_tools/spatial_tool.cpp

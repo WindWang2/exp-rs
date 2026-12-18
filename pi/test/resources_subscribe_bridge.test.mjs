@@ -132,7 +132,13 @@ test("subscription tools register unconditionally with the other shell-owned too
 
 test("the diff poll is gated on a completed handshake and self-stops on failure", () => {
   assert.match(shellSource, /bridge\.protocolVersion === null\)\s*return/);
-  assert.match(shellSource, /catch\s*\{\s*\n\s*stopSubscriptionWatcher\(\);/);
+  // 三期 (WP A): the poll is the FALLBACK path now — a fetch failure stops
+  // the watcher only while the server lacks push (push mode has no timer
+  // to stop; its next event retries the fetch).
+  assert.match(
+    shellSource,
+    /catch\s*\{\s*\n\s*if\s*\(!bridge\.pushCapable\)\s*stopSubscriptionWatcher\(\);/,
+  );
   // Poller never runs without at least one subscription (spawn-loop guard).
   assert.match(shellSource, /SUBSCRIPTION_POLL_INTERVAL_MS = 2000/);
 });

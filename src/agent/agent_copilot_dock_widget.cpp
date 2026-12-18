@@ -11,12 +11,14 @@
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "processing/framework/json_params_converter.h"
 #include "agent/tool_catalog/agent_tool_catalog.h"
+#include "agent/spatial_tools/governance_tools.h"
 #include "runtime/conversation_metrics.h"
 #include "runtime/native_conversation_runtime.h"
 #include "runtime/pi_conversation_runtime.h"
 #include "widgets/agent_prompt_edit.h"
 #include "widgets/agent_tool_call_card.h"
 #include "widgets/results_panel_widget.h"
+#include "widgets/download_center_widget.h"
 
 #include <QTabWidget>
 
@@ -191,6 +193,14 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   m_resultsPanel = new ResultsPanelWidget( tabs );
   tabs->addTab( m_resultsPanel, tr( "Outputs" ) );
 
+  // 三期 (WP D): the download center — persistent export history (time /
+  // destination / files / size / status) with open-destination, re-run and
+  // copy-manifest-path actions. Recording is event-driven: the results
+  // panel's exportRecorded signal feeds it (GOAL default 4), never polled.
+  m_downloadCenter = new DownloadCenterWidget( tabs );
+  m_downloadCenter->setObjectName( QStringLiteral( "DownloadCenterTab" ) );
+  tabs->addTab( m_downloadCenter, tr( "Downloads" ) );
+
   mainLayout->addWidget( tabs, 1 );
 
   // 3. Bottom Input Bar
@@ -224,6 +234,40 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   // the panel is a child widget destroyed together with the dock.
   connect( m_resultsPanel, &ResultsPanelWidget::showOnMapRequested,
            this, &AgentCopilotDockWidget::showResultOnMapRequested );
+  // 三期 (WP D): completed exports land in the download center history.
+  connect( m_resultsPanel, &ResultsPanelWidget::exportRecorded,
+           m_downloadCenter, &DownloadCenterWidget::recordExport );
+  // Re-run resolves the recorded asset ids against the live stores and
+  // drives the SAME async export path the panel owns (progress list,
+  // cooperative cancel) — no second export implementation.
+  connect( m_downloadCenter, &DownloadCenterWidget::rerunRequested, this,
+           [this]( const QStringList &assetIds, const QString &destinationDir )
+           {
+             const auto &services = AgentServices::instance();
+             const QVector<sicnu::outputs::OutputRecord> all =
+                 sicnu::agent::spatial_tools::collectOutputRecords(
+                     services.dataManager(), services.workspaceService() );
+             QVector<sicnu::outputs::OutputRecord> selected;
+             for ( const sicnu::outputs::OutputRecord &record : all )
+                 if ( assetIds.contains( QString::fromStdString( record.assetId ) ) )
+                     selected.push_back( record );
+             if ( selected.isEmpty() )
+             {
+               appendRefusalNotice( tr( "Cannot re-run export: none of the recorded outputs exist anymore." ) );
+               return;
+             }
+             // A recorded destination still EXISTS by definition (its own
+             // export succeeded) and the export core refuses an existing
+             // destination — derive a sibling directory so a re-run always
+             // has a fresh, user-visible target (R2-4).
+             QString dest = destinationDir;
+             if ( QFileInfo( dest ).exists() )
+               dest += tr( "-rerun-%1" )
+                           .arg( QDateTime::currentDateTime().toString( QStringLiteral( "yyyyMMdd-HHmmss" ) ) );
+             if ( !m_resultsPanel->startExportToDirectory( selected, dest ) )
+               appendRefusalNotice( tr( "Cannot re-run export: another export is already running." ) );
+           } );
+
   connect( m_resultsPanel, &ResultsPanelWidget::exportFinished, this,
            [this]( const QString &dest, bool partial, const QString &error )
            {

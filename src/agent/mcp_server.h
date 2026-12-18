@@ -158,6 +158,26 @@ public:
     /// dropped silently (they never notify).
     void notifyOutputEvent(const sicnu::agent::OutputResourceEvent &event);
 
+    /// Outputs-management phase-3 (WP B): the subscription session key for
+    /// THIS connection (GOAL autonomy default 1: 订阅会话键 = MCP 连接的会话
+    /// id). Generated per instance at construction (`stdio-<pid>-<seq>`),
+    /// so two server instances in one process never collide; a multi-session
+    /// transport overrides it per connection via setResourcesSessionId().
+    QString resourcesSessionId() const { return m_resourcesSessionId; }
+    /// Rebinds the connection's session key (multi-session transport seam;
+    /// the resources/subscribe|unsubscribe branches and dropResourcesSession
+    /// always address the CURRENT key). Call dropResourcesSession() BEFORE
+    /// rebinding — the destructor only drops the CURRENT key, so rebinding
+    /// without dropping leaks the previous connection's rows (R2-11).
+    void setResourcesSessionId(const QString &sessionId) { m_resourcesSessionId = sessionId; }
+    /// Drops every subscription held under the CURRENT session key
+    /// (connection teardown). Scoped: other sessions' subscriptions are
+    /// untouched.
+    void dropResourcesSession()
+    {
+        m_outputSubscriptions.dropSession(m_resourcesSessionId.toStdString());
+    }
+
 private slots:
     void onLineRead(const QString &line);
     /// Surface-11 progress relay: projects TaskCenter task updates into MCP
@@ -334,9 +354,14 @@ private:
     };
     QHash<long, ProgressSubscription> m_progressSubscriptions;
     /// Outputs-management phase-2 (WP A): subscription table + notification
-    /// projector for the exp-rs://outputs space. The single stdio client is
-    /// one session (transport-ready session key — DECISIONS D-P1-1).
+    /// projector for the exp-rs://outputs space. Phase-3 (WP B): the table
+    /// is addressed under the per-connection m_resourcesSessionId (see
+    /// resourcesSessionId()), never a process-wide constant.
     sicnu::agent::OutputSubscriptionTable m_outputSubscriptions;
+    /// THIS connection's subscription session key — generated per instance
+    /// (stdio-<pid>-<seq>) in the constructor; a multi-session transport
+    /// rebinds it per connection (WP B).
+    QString m_resourcesSessionId;
     sicnu::agent::OutputNotificationProjector m_outputProjector{m_outputSubscriptions};
     /// Coalesced list_changed flush timer (250 ms window — GOAL default 4).
     QTimer *m_outputListChangedTimer = nullptr;

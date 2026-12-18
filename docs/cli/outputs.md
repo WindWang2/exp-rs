@@ -108,6 +108,9 @@ purges while the project is not open elsewhere.
 | usage error / unknown subcommand / unknown project / unknown ids / unbounded export | 6 (`E-6:INVALID_INPUT`) |
 | export budget exceeded (`EXPORT_TOO_LARGE`) | 2 (`E-2:VALIDATION_FAILURE`) |
 | verify mismatch / missing manifest | 2 (`E-2:VALIDATION_FAILURE`) |
+| archive batch over budget / lineage-referenced without `--force` / cold dir inside asset root or unresolvable | 2 (`E-2:VALIDATION_FAILURE`) |
+| archive or restore IO failure (batch rolled back) / ledger failure | 3 (`E-3:EXECUTION_FAILURE`) |
+| archive invalid state (already archived / orphaned / no selection / duplicate or existing cold target) / restore unknown asset or existing restore target | 6 (`E-6:INVALID_INPUT`) |
 
 ## Tests
 
@@ -116,3 +119,57 @@ binary against a fixture project built by `cli_outputs_fixture_setup`);
 `ctest -R cli_outputs_split` covers `--split-size` / `--resume` e2e.
 Core contracts: `test_output_catalog_index` (reverse index),
 `test_output_export_split_resume` (volumes, resume, resume-rejected).
+
+## outputs archive（三期 WP-C）
+
+The production committed→archived surface (the retention evaluator could
+assess and dry-run before; archive actually moves files):
+
+```
+outputs archive <project> (--execution=<id> | --older-than=<days>) --dest=<cold-dir> [--dry-run] [--force]
+```
+
+- Moves each selected output's backing file into the cold dir with a
+  per-file atomic rename. Eligible states: committed / temp. Single-run
+  budget: ≤ 500 files / ≤ 2 GiB (metadata-checked before any disk effect).
+- Any move/manifest/ledger failure rolls the WHOLE batch back (moved files
+  renamed back, created dirs removed) and reports the typed IO failure —
+  a cross-volume rename is the canonical rollback case (no copy fallback).
+- Lineage-referenced outputs refuse without `--force` (E-2).
+- The cold dir must be OUTSIDE the workspace asset root (checked with the
+  shared workspace-containment policy, E-2 `COLD_DIR_INSIDE_ASSET_ROOT`).
+- On success the batch manifest (`sicnu.output-manifest/1`) lands in the
+  cold dir — `outputs verify <cold-dir>` checks the archived bytes — and
+  the sidecar ledger `sicnu.output-archive/1` (`<project>.output-archive.json`)
+  records {assetId, executionId, originalPath, coldRelativePath,
+  archivedAtMs, manifestSha256, kind, sizeBytes} plus the cold dir.
+- `outputs list --state=archived` projects archived records by joining the
+  ledger (the shared collector cannot know the ledger; the asset id is
+  untouched so lineage and the reverse index keep answering).
+
+## outputs restore（三期 WP-C）
+
+```
+outputs restore <project> --asset=<id>[,...]
+```
+
+- Moves each named asset from the ledger's cold dir back to its original
+  path, rewrites the cold manifest without the restored entries, and
+  removes the ledger rows. All-or-nothing: unknown assets fail typed
+  (E-6) before any move; any failure rolls the batch back (E-3).
+- Traversal guard: the recorded relative path must resolve inside the
+  ledger's cold dir and the original path must not — a crafted
+  `../`-ledger refuses typed (E-2) before any move.
+
+## Tests
+
+`ctest -R cli_outputs` (subprocess e2e over the real `sicnu_geo_rs_cli`
+binary against a fixture project built by `cli_outputs_fixture_setup`);
+`ctest -R cli_outputs_split` covers `--split-size` / `--resume` e2e;
+`ctest -R cli_outputs_archive` covers the archive/restore e2e (usage,
+containment refusal, dry-run, applied archive + cold verify + archived
+projection, restore). Core contracts: `test_output_catalog_index`
+(reverse index), `test_output_export_split_resume` (volumes, resume,
+resume-rejected), `test_output_retention_archive` (archive/restore
+actions: atomic move, batch rollback, referenced refusal, budget,
+ledger round trip, traversal guard, overlay).
