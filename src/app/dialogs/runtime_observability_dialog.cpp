@@ -11,6 +11,7 @@
 
 #include "app/dialogs/runtime_observability_dialog.h"
 
+#include "app/notification_store.h"  // GOAL 02 WP A
 #include "design_tokens.h"
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/nvml_inventory.h"
@@ -442,8 +443,20 @@ void RuntimeObservabilityDialog::evaluateAlerts()
   if ( alertKey != m_lastAlertKey )
   {
     for ( const sicnu::runtime::observability::ObservabilityAlert &alert : alerts )
+    {
       emit observabilityAlertRaised( QString::fromStdString( alert.code ),
                                      QString::fromStdString( alert.message ) );
+      // GOAL 02 WP A: threshold alerts land in the notification center
+      // history (fault bursts = error, pool pressure = warning; the store's
+      // 250 ms merge window absorbs poll-tick repeats).
+      NotificationStore::instance().append(
+          "observability",
+          alert.code == "fault_rate" ? "error" : "warning",
+          ( alert.code == "fault_rate" ? tr( "Fault registry spike" )
+                                       : tr( "GPU session pool usage high" ) )
+              .toStdString(),
+          alert.message );
+    }
     // Status-bar notice on the host window when the panel is docked into one
     // (offscreen tests have no host window — they read activeAlertsForTests).
     if ( QMainWindow *host = qobject_cast<QMainWindow *>( window() ); host && !rendered.isEmpty() )

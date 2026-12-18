@@ -2,6 +2,40 @@ add_library(sicnu_ui_language STATIC application_language.cpp application_langua
 target_link_libraries(sicnu_ui_language PUBLIC Qt6::Core)
 target_include_directories(sicnu_ui_language PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
+# Qt-free notification/support-bundle core (GOAL 02): the persistent
+# notification history (sicnu.notification/1, governance-DB-backed) and the
+# diagnostics bundle assembler/redactor (sicnu.support-bundle/1). It is
+# reached by BOTH surfaces through Sicnu::qgis_display below — the CLI
+# executable already links qgis_display, so src/cli/CMakeLists.txt stays
+# untouched (DECISIONS D-011).
+qt_add_library(sicnu_notification_core STATIC
+    notification_store.cpp
+    notification_store.h
+    diagnostics_bundle.cpp
+    diagnostics_bundle.h
+)
+add_library(Sicnu::notification_core ALIAS sicnu_notification_core)
+target_include_directories(sicnu_notification_core
+    PUBLIC
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_BINARY_DIR}
+)
+target_link_libraries(sicnu_notification_core
+    PUBLIC
+        SQLite::SQLite3
+        jsoncpp
+        # the bundle's collection kernels: env-doctor (geospatial), trace
+        # sink + fault registry (runtime), member sha256 (output_export)
+        Sicnu::Geospatial
+        sicnu_runtime
+        sicnu_processing
+)
+set_target_properties(sicnu_notification_core PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
+)
+
 qt_add_library(sicnu_qgis_display STATIC
     data_project_serializer.cpp
     data_project_serializer.h
@@ -39,6 +73,9 @@ target_link_libraries(sicnu_qgis_display
     PUBLIC
         Qt6::Core
         Sicnu::data
+        # Notification history + support-bundle core rides along so the CLI
+        # (`doctor bundle`) reaches it without a src/cli/CMakeLists.txt edit.
+        Sicnu::notification_core
     PRIVATE
         Qt6::Gui
         Qt6::Widgets
@@ -256,6 +293,8 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/stac_browser_dialog.cpp
     dialogs/data_doctor_dialog.cpp
     dialogs/data_doctor_dialog.h
+    dialogs/notification_center_dialog.cpp
+    dialogs/notification_center_dialog.h
     dialogs/runtime_observability_dialog.cpp
     dialogs/runtime_observability_dialog.h
     dialogs/raster_processing_dialog_base.cpp
@@ -460,6 +499,9 @@ target_link_libraries(sicnu_geo_rs_shell PRIVATE
     Qt6::Xml
     Qt6::Svg
     Qt6::Sql
+    # GOAL 02: the notification center runs bundle collection on a worker
+    # (QtConcurrent::run) so the GUI thread never freezes on the redaction.
+    Qt6::Concurrent
     qgis_core
     qgis_gui
     qgis_native
@@ -567,6 +609,9 @@ target_link_libraries(sicnu_geo_rs PRIVATE
     Qt6::Xml
     Qt6::Svg
     Qt6::Sql
+    # GOAL 02: the notification center runs bundle collection on a worker
+    # (QtConcurrent::run) so the GUI thread never freezes on the redaction.
+    Qt6::Concurrent
     qgis_core
     qgis_gui
     qgis_native

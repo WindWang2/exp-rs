@@ -8,6 +8,7 @@
 #include "model_catalog_tool.h"
 #include "temporal_collection_tools.h"
 #include "temporal_workspace_tools.h"
+#include "notifications_tool.h"
 #include "raster_inspect_tool.h"
 #include "spectral_spatial_tools.h"
 #include "vector_inspect_tool.h"
@@ -75,6 +76,8 @@ void SpatialToolRegistry::registerBuiltinTools()
     // RS14-15 Explainable Workflow: the why-this-step teaching surface.
     createExplainStepTool(),
     std::make_shared<VectorInspectTool>(),
+    // GOAL 02 WP-C: read-only notification center history surface.
+    std::make_shared<NotificationsTool>(),
     // F13: geometric registration surface (D14 tool finally cataloged).
     std::make_shared<GeometricSpatialTool>(),
     std::make_shared<ModelCatalogTool>(),

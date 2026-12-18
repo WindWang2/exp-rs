@@ -94,6 +94,8 @@ bool readDiscovery( const QString &id )
     QStringLiteral( "data:list_layers" ), QStringLiteral( "data:describe_dataset" ),
     QStringLiteral( "data:get_lineage" ), QStringLiteral( "raster:get_display" ),
     QStringLiteral( "spatial:workspace_summary" ), QStringLiteral( "spatial:layer_summary" ),
+    // GOAL 02 WP-C: notification center history read surface.
+    QStringLiteral( "spatial:notifications" ),
     QStringLiteral( "spatial:raster_inspect" ), QStringLiteral( "spatial:vector_inspect" ),
     QStringLiteral( "spatial:list_models" ), QStringLiteral( "spatial:understand" ),
     QStringLiteral( "spatial:search_capabilities" ), QStringLiteral( "spatial:describe_capability" ),

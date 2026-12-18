@@ -206,6 +206,10 @@ add_library(sicnu_agent SHARED
   spatial_tools/mission_tools.h
   spatial_tools/raster_inspect_tool.cpp
   spatial_tools/raster_inspect_tool.h
+  # GOAL 02 WP-C: read-only notification center history surface. The store
+  # rides in through sicnu_qgis_display -> Sicnu::notification_core.
+  spatial_tools/notifications_tool.cpp
+  spatial_tools/notifications_tool.h
   # D13 · Radiometric Spectral Workbench: agent spectral tools
   spatial_tools/spectral_spatial_tools.cpp
   spatial_tools/spectral_spatial_tools.h

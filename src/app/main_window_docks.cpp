@@ -8,6 +8,10 @@
 #include "panels/data_manager_panel.h"
 #include "panels/workspace_browser_panel.h"
 #include "project_context.h"
+#include "data/governance/workspace_service.h"  // GOAL 02: notification history store path
+#include "processing/framework/output_retention.h"  // GOAL 02: RetentionPlan fields for the sink
+#include "app/notification_store.h"  // GOAL 02 WP A
+#include "app/dialogs/notification_center_dialog.h"  // GOAL 02 WP A
 #include "data/data_asset.h"
 #include "data/data_manager.h"
 #include "processing/framework/json_params_converter.h"
@@ -464,6 +468,61 @@ void QgisDesktopWindow::setupDockWidgets()
         dock->hide();
     }
 
+    // Notification Center (GOAL 02 WP A): persistent cross-source alert
+    // history (observability thresholds, Data Doctor batch, retention
+    // dry-run, Task Center failures) over the Qt-free NotificationStore.
+    // No main_window.h member (DECISIONS D-010): parented here, reachable
+    // by objectName, toggled from the Window menu below. The history follows
+    // the open workspace's governance DB via the store-path provider.
+    {
+        auto *dock = new QDockWidget( tr( "Notification Center" ), this );
+        dock->setObjectName( QStringLiteral( "NotificationCenterDock" ) );
+        auto *panel = new sicnu::app::NotificationCenterDialog( dock );
+        panel->setStorePathProvider( [ this ]() -> std::string {
+            sicnu::app::ProjectContext *context = projectContext();
+            if ( !context )
+                return {};
+            const sicnu::workspace::WorkspaceService &service =
+                context->workspaceService();
+            return service.isStoreOpen() ? service.storePath().toStdString()
+                                         : std::string();
+        } );
+        // Retention dry-run source (GOAL 02 source #3): dry-run plans land in
+        // the history (DECISIONS D-012); toPurge > 0 reads as a warning.
+        sicnu::outputs::setRetentionDryRunSink(
+            []( const sicnu::outputs::RetentionPlan &plan )
+            {
+                sicnu::app::NotificationStore::instance().append(
+                    "retention",
+                    plan.toPurge > 0 ? "warning" : "info",
+                    tr( "Retention dry-run plan ready" ).toStdString(),
+                    tr( "%1 purge, %2 archive, %3 keep, %4 orphaned, %5 bytes live" )
+                        .arg( plan.toPurge )
+                        .arg( plan.toArchive )
+                        .arg( plan.kept )
+                        .arg( plan.markedOrphaned )
+                        .arg( plan.totalBytes )
+                        .toStdString() );
+            } );
+        if ( sicnu::app::ProjectContext *context = projectContext() )
+        {
+            const sicnu::workspace::WorkspaceService &service =
+                context->workspaceService();
+            if ( service.isStoreOpen() )
+                sicnu::app::NotificationStore::instance().open(
+                    service.storePath().toStdString() );
+        }
+        dock->setWidget( panel );
+        // Action feedback (acknowledge/bundle results) surfaces on the
+        // status bar like the other transient notices.
+        connect( panel, &sicnu::app::NotificationCenterDialog::notificationActionFeedback,
+                 this, [ this ]( const QString &message )
+                 { statusBar()->showMessage( message, 5000 ); } );
+        addDockWidget( Qt::RightDockWidgetArea, dock );
+        tabifyDockWidget( m_workflowDock, dock );
+        dock->hide();
+    }
+
     // Window menu — add dock toggle actions
     // Data Manager toggle is added in setupDataManagerPanel() (created later).
     if (m_windowMenu) {
@@ -491,6 +550,11 @@ void QgisDesktopWindow::setupDockWidgets()
             m_windowMenu->addAction( m_dataDoctorDock->toggleViewAction() );
         if ( m_runtimeObservabilityDock )
             m_windowMenu->addAction( m_runtimeObservabilityDock->toggleViewAction() );
+        // Notification Center has no main-window member (D-010); the toggle
+        // action is owned by the dock, reachable through its objectName.
+        if ( QDockWidget *notificationDock =
+                 findChild<QDockWidget *>( QStringLiteral( "NotificationCenterDock" ) ) )
+            m_windowMenu->addAction( notificationDock->toggleViewAction() );
         // Task panel dock is created after setupDockWidgets (setupRibbonAndTaskPanel);
         // its toggle action is added there once the dock exists.
         m_windowMenu->addSeparator();

@@ -898,3 +898,42 @@ cancel are generation-stamped like the per-row path (`Cancel COG Batch` /
 dialog hide both stop the batch at the next boundary); the landing updates
 the same badge column and exports one JSON document (kind `cog_batch`) with
 honest per-asset states and counters.
+
+## 38. Notification center (GOAL 02 WP A)
+
+`NotificationCenterDialog` (dock objectName `NotificationCenterDock`, hidden
+by default, Window-menu toggle) is the cross-source alert history. The
+Qt-free `NotificationStore` (`src/app/notification_store.{h,cpp}`,
+`sicnu.notification/1`: id, source, severity, title, detail, createdAtMs,
+acknowledgedAtMs) persists rows into the **workspace governance DB** through
+a dedicated second SQLite connection and an additive `sicnu_notification`
+table — the shared GovernanceStore schema is untouched (its append-only
+audit trail has no delete API, so the rolling cap is not expressible there).
+With no governance store open the history degrades to a session-local
+bounded buffer, same honesty rule as the governance memory-only mode.
+
+The panel is a thin projection: newest-first list (source · severity ·
+title · detail · time), source/severity/unacknowledged filters,
+acknowledge-selected / acknowledge-all / clear-acknowledged, and a 1 s poll
+while visible (same cadence as the observability panel — the Qt-free store
+carries no signals). Colors come from `SicnuUi::Tokens::status*`; the panel
+never touches another panel's widgets.
+
+Four sources append through one seam (`NotificationStore::append`, merged
+within 250 ms, history capped at 1,000 rows dropping oldest-acknowledged
+first): runtime observability threshold alerts (the `observabilityAlertRaised`
+emitters append alongside the existing status-bar notice), Data Doctor batch
+verdicts (one aggregated row per batch, worst severity wins), retention
+dry-run plans (an injectable sink in `output_retention.cpp` that the shell
+registers — the CLI process registers nothing, so CLI dry-runs produce no
+notification row), and Task Center failed terminal states (the panel
+connects `TaskCenter::taskUpdated` queued, so failures land while the dock
+is hidden; Canceled is not an alert).
+
+The dock also carries WP-B's one-shot support bundle button: it stages the
+bundle through the Qt-free `DiagnosticsBundle` core (see
+`docs/cli/doctor-bundle.md` for the member list, redaction rules and
+budgets) and writes the zip only to the operator-chosen path. The read-only
+agent surface `spatial:notifications` (taxonomy domain `context`, action
+`read`, admitted via the host's read-discovery set) lists the same history
+for agent-side diagnosis.
