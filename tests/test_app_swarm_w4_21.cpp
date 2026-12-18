@@ -1212,7 +1212,7 @@ TEST_CASE( "obia hierarchy consolidation resolves the strategy by row index, not
 TEST_CASE( "jm matrix follows the palette and scaled font [X-UI-02-F04]", "[w4-21][theme]" )
 {
     requireSourceContains( "src/app/classification/rs_jm_matrix_widget.cpp",
-                           { "palette().color( QPalette::Base )", "QFont matrixFont = font()" } );
+                           { "palette().base().color()", "QFont cellFont = font()" } );
 }
 
 TEST_CASE( "classification run entries refuse an invalid band selection [UI-11-F04]", "[w4-21][classification]" )
