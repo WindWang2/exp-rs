@@ -10,12 +10,16 @@
 
 #include "data_doctor_commands.h"
 
+#include "app/diagnostics_bundle.h"  // GOAL 02 WP-B support bundle core
 #include "geospatial/doctor/data_doctor_batch.h"
 #include "geospatial/doctor/data_doctor_report_render.h"
 
 #include "exprs/exit_codes.h"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
 #include <QTextStream>
 
 #include <json/json.h>
@@ -297,6 +301,125 @@ int commandDataDoctor( QStringList args, const CliIO &io )
 
     return usageError( io, "data-doctor", "unknown data-doctor subcommand",
                        "run|report", sub.toStdString(), kRunUsage );
+}
+
+// ---------------------------------------------------------------------------
+// GOAL 02 WP-B: `doctor bundle --out <path.zip>` — one-shot support bundle
+// over the Qt-free DiagnosticsBundle core (env-doctor, Data Doctor summary,
+// receipts, agent.run.metrics, fault-registry snapshot, redacted log tails,
+// build identity; sicnu.support-bundle/1 manifest). Exit codes: 0 complete,
+// 2 partial (zip IS generated; manifest.missing[] names the gaps — the
+// "partial success" signal per GOAL default 2), 3 zip write failure,
+// 6 usage, 7 staging unusable.
+// ---------------------------------------------------------------------------
+
+constexpr const char *kDoctorBundleUsage = "usage: doctor bundle --out <path.zip>";
+
+int doctorBundleSubcommand( const QString &target, const CliIO &io )
+{
+    QTemporaryDir staging;
+    if ( !staging.isValid() )
+    {
+        CliErrorDetails details;
+        details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::RuntimeUnavailable );
+        details.expected = "a writable staging directory";
+        details.actual = staging.path().toStdString();
+        details.hint = kDoctorBundleUsage;
+        return io.finish( false, "doctor", {}, details.exitCode, {},
+                          "cannot create a staging directory", &details );
+    }
+
+    sicnu::app::bundle::BundleOptions options;
+    options.stagingDir = staging.path().toStdString();
+    options.targetZip = target.toStdString();
+    options.installationPrefix = QDir::cleanPath(
+        QCoreApplication::applicationDirPath() + QStringLiteral( "/.." ) )
+        .toStdString();
+    options.version = QCoreApplication::applicationVersion().toStdString();
+    // GOAL WP-B "日志尾部": the redacted trace tails ride in the bundle
+    // when tracing is enabled (review R3-2).
+    options.logFilePaths = sicnu::app::bundle::defaultTraceLogPaths();
+
+    const sicnu::app::bundle::BundleOutcome outcome =
+        sicnu::app::bundle::prepareSupportBundle( options );
+    if ( !outcome.ok )
+    {
+        CliErrorDetails details;
+        details.exitCode = exprs_ns::exitCodeValue(
+            outcome.stagingFailure ? exprs_ns::ExitCode::RuntimeUnavailable
+                                   : exprs_ns::ExitCode::ExecutionFailure );
+        details.actual = target.toStdString();
+        details.hint = kDoctorBundleUsage;
+        return io.finish( false, "doctor", {}, details.exitCode, {},
+                          outcome.error, &details );
+    }
+
+    Json::Value data = outcome.manifest.toJson();
+    data["zipPath"] = target.toStdString();
+    data["zipBytes"] = static_cast<Json::Int64>( outcome.zipBytes );
+
+    if ( !io.json && !io.jsonLines )
+    {
+        for ( const std::string &entry : outcome.manifest.missing )
+            std::cerr << "missing: " << entry << "\n";
+        std::cout << "bundle: " << target.toStdString() << " ("
+                  << outcome.zipBytes << " bytes, "
+                  << outcome.manifest.files.size() << " members)\n";
+        std::cout.flush();
+    }
+
+    const bool partial = outcome.partial;
+    CliErrorDetails details;
+    details.exitCode = exprs_ns::exitCodeValue(
+        partial ? exprs_ns::ExitCode::ValidationFailure : exprs_ns::ExitCode::Ok );
+    details.hint = "manifest.missing[] (or stderr 'missing:' lines) name the "
+                   "unavailable members; the bundle is still generated";
+    return io.finish( !partial, "doctor", data, details.exitCode, {},
+                      partial ? "support bundle generated with unavailable members"
+                              : std::string(),
+                      partial ? &details : nullptr );
+}
+
+int commandDoctor( QStringList args, const CliIO &io )
+{
+    if ( args.isEmpty() || args.first() != QStringLiteral( "bundle" ) )
+    {
+        const std::string sub = args.isEmpty() ? std::string( "<none>" )
+                                               : args.first().toStdString();
+        return usageError( io, "doctor", "unknown doctor subcommand", "bundle",
+                           sub, kDoctorBundleUsage );
+    }
+    args.removeFirst();
+    sicnu::cli::extractGlobalFlags( args );
+
+    QString target;
+    for ( int i = 0; i < args.size(); ++i )
+    {
+        const QString arg = args.at( i );
+        if ( arg == QStringLiteral( "--out" ) )
+        {
+            if ( i + 1 >= args.size()
+                 || args.at( i + 1 ).startsWith( QStringLiteral( "--" ) ) )
+                return usageError( io, "doctor", "--out requires a path",
+                                   "--out <path.zip>", "--out", kDoctorBundleUsage );
+            target = args.at( ++i );
+        }
+        else if ( arg.startsWith( QStringLiteral( "--out=" ) ) )
+        {
+            target = arg.mid( 5 );
+        }
+        else
+        {
+            return usageError( io, "doctor",
+                               "unknown doctor bundle argument: " + arg.toStdString(),
+                               "--out <path.zip>", arg.toStdString(),
+                               kDoctorBundleUsage );
+        }
+    }
+    if ( target.isEmpty() )
+        return usageError( io, "doctor", "--out <path.zip> is required",
+                           "--out <path.zip>", "<missing>", kDoctorBundleUsage );
+    return doctorBundleSubcommand( target, io );
 }
 
 } // namespace sicnu::cli

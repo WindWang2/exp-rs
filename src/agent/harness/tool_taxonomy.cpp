@@ -28,7 +28,7 @@ struct Override {
 
 /// Explicit classifications for tools whose name alone does not determine the
 /// taxonomy. Prefix rules handle the rest (see classifyByPrefix).
-constexpr std::array<Override, 90> kOverrides = { {
+constexpr std::array<Override, 91> kOverrides = { {
   // data:
   { "preflight:check", "context", "preflight" },
   { "data:list_layers", "data", "inspect" },
@@ -45,6 +45,8 @@ constexpr std::array<Override, 90> kOverrides = { {
   { "spatial:compare_rasters", "raster", "statistics" },
   { "spatial:assess_result", "result", "verify" },
   { "spatial:workspace_summary", "context", "read" },
+  // GOAL 02 WP-C: notification center history (read-only).
+  { "spatial:notifications", "context", "read" },
   { "spatial:layer_summary", "context", "read" },
   { "spatial:search_capabilities", "processing", "search" },
   { "spatial:select_model", "model", "select" },

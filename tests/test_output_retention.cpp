@@ -6,6 +6,7 @@
 
 #include "processing/framework/output_retention.h"
 #include "data/governance/retention_records.h"
+#include "app/notification_store.h"  // GOAL 02: setRetentionDryRunSink declaration
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -201,4 +202,38 @@ TEST_CASE( "retention records round-trip with millisecond precision",
     QJsonObject missingTime = json;
     missingTime.remove( "evaluatedAt" );
     REQUIRE( !sicnu::workspace::RetentionRecord::fromJson( missingTime ).has_value() );
+}
+
+TEST_CASE( "dry-run evaluations invoke the notification sink, applied runs do not",
+           "[outputs][retention][notifications]" )
+{
+    // GOAL 02: the retention dry-run source lands in the notification center
+    // through the injectable sink (declared in app/notification_store.h,
+    // defined in output_retention.cpp — D-012). Nothing registered → no call.
+    namespace outputs = sicnu::outputs;
+
+    std::vector<outputs::OutputRecord> records;
+    records.push_back( makeRecord( "stale-temp", outputs::OutputState::Temp,
+                                   kNow - 30 * kDay ) );
+
+    outputs::RetentionPlan captured;
+    outputs::setRetentionDryRunSink( [&]( const outputs::RetentionPlan &plan )
+                                     { captured = plan; } );
+    const outputs::RetentionPlan plan =
+        outputs::evaluateRetention( records, outputs::RetentionRule(), kNow,
+                                    /*dryRun=*/true );
+    REQUIRE( plan.dryRun );
+    REQUIRE( plan.toPurge == 1 );
+    REQUIRE( captured.dryRun );
+    REQUIRE( captured.toPurge == 1 );
+
+    // Unregistered → dry-run produces no sink call; applied runs never do.
+    outputs::setRetentionDryRunSink( {} );
+    captured = outputs::RetentionPlan{};
+    ( void ) outputs::evaluateRetention( records, outputs::RetentionRule(), kNow,
+                                         /*dryRun=*/true );
+    REQUIRE( captured.candidates.empty() );
+    ( void ) outputs::evaluateRetention( records, outputs::RetentionRule(), kNow,
+                                         /*dryRun=*/false );
+    REQUIRE( captured.candidates.empty() );
 }

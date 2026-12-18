@@ -3269,7 +3269,9 @@ bool isCliCommand( const QString &firstArg )
                                            "session",
                                            // Outputs management (GOAL 05): generated
                                            // outputs list/export/verify/purge.
-                                           "outputs" };
+                                           "outputs",
+                                           // GOAL 02 WP-B: one-shot support bundle.
+                                           "doctor" };
     return kCommands.contains( firstArg );
 }
 
@@ -3362,6 +3364,9 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
         return commandEnvDoctor( std::move( args ), io );
     if ( command == "data-doctor" )
         return commandDataDoctor( std::move( args ), io );
+    // GOAL 02 WP-B: doctor bundle --out <zip>.
+    if ( command == "doctor" )
+        return commandDoctor( std::move( args ), io );
     if ( command == "tools" )
         return commandTools( std::move( args ), io );
     if ( command == "passport" )

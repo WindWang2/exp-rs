@@ -1,0 +1,709 @@
+// diagnostics_bundle.cpp — see diagnostics_bundle.h. Members: env-doctor,
+// data-doctor summary, Pi/Python/Node receipts, agent.run.metrics from the
+// live trace sink, fault-registry snapshot, redacted log tails and the
+// build identity. Every textual member passes redactText before it is
+// written; the manifest is written last and lists the members it covers.
+#include "app/diagnostics_bundle.h"
+
+#include "app/notification_store.h"  // notificationNowMs (review R2-1)
+#include "geospatial/doctor/env_doctor.h"
+#include "processing/framework/output_export.h"
+#include "runtime/observability/fault_registry.h"
+#include "runtime/observability/trace.h"
+
+#include <json/json.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <cstdlib>
+
+#include "platform/portable.h"  // portable::pid() — getpid()/_getpid() shim (Windows-safe)
+
+namespace sicnu::app::bundle
+{
+namespace
+{
+
+namespace trace = sicnu::runtime::observability::trace;
+namespace fault = sicnu::runtime::observability::fault;
+
+const std::regex &secretAssignmentPattern()
+{
+    // three flat groups: keyword (plural-tolerant — review R2-6), separator,
+    // value (JSON-escape-aware quoted form — review R2-5) → "$1$2<redacted>"
+    static const std::regex pattern(
+        R"rx((api[_-]?keys?|tokens?|secrets?|passwords?|passwds?|pwds?|authorizations?|credentials?|keys?)(["']?\s*[:=]\s*)("(?:[^"\\]|\\.)*"|\S+))rx",
+        std::regex::icase );
+    return pattern;
+}
+
+const std::regex &bearerPattern()
+{
+    static const std::regex pattern(
+        R"((\bbearer\s+)([A-Za-z0-9._~+/=-]{8,}))", std::regex::icase );
+    return pattern;
+}
+
+const std::regex &basicAuthPattern()
+{
+    // "Authorization: <scheme> <credentials>" (also Proxy-Authorization) in
+    // header form, for Basic / Digest / Negotiate / NTLM: without this rule
+    // the secret-assignment rule consumes only the literal scheme word
+    // (e.g. "Basic") as the value and the credentials survive — including
+    // quoted credentials and Digest's comma-separated parameters, which run
+    // to the end of the header line. The quoted JSON form
+    // ("Authorization": "Basic ...") is already swallowed whole by the
+    // assignment rule's quoted-value branch; there the scheme word is
+    // preceded by a quote, not by "authorization:", so this rule leaves it
+    // to the assignment rule.
+    static const std::regex pattern(
+        R"rx((\b(?:proxy-)?authorization\s*:\s*)((?:basic|digest|negotiate|ntlm)\b[^\r\n]*))rx",
+        std::regex::icase );
+    return pattern;
+}
+
+const std::regex &querySecretPattern()
+{
+    static const std::regex pattern(
+        R"(([?&](?:access_)?(?:key|token|sig|signature))=([^&\s"]+))",
+        std::regex::icase );
+    return pattern;
+}
+
+const std::regex &endpointPattern()
+{
+    // scheme + optional userinfo credentials (dropped entirely — review
+    // R2-3) + host + optional port; covers the connection-string schemes
+    // that actually appear in logs.
+    static const std::regex pattern(
+        R"rx(((?:https?|tcp|wss?|postgresql|mysql|redis|ssh|ftp)://)(?:([^/@\s:]+):([^/@\s]+)@)?([^/\s:"']+)((:\d+)?))rx" );
+    return pattern;
+}
+
+const std::regex &emailPattern()
+{
+    static const std::regex pattern(
+        R"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})" );
+    return pattern;
+}
+
+std::string literalReplace( std::string text, const std::string &needle,
+                            const std::string &replacement )
+{
+    if ( needle.empty() )
+        return text;
+    std::string::size_type position = 0;
+    while ( ( position = text.find( needle, position ) ) != std::string::npos )
+    {
+        text.replace( position, needle.size(), replacement );
+        position += replacement.size();
+    }
+    return text;
+}
+
+std::string homePath()
+{
+    const char *home = getenv( "HOME" );
+    if ( home && *home )
+        return home;
+    const char *profile = getenv( "USERPROFILE" );
+    return ( profile && *profile ) ? profile : std::string();
+}
+
+std::string jsonToCompactText( const Json::Value &json )
+{
+    Json::StreamWriterBuilder builder;
+    builder["indentation"] = "";
+    return Json::writeString( builder, json );
+}
+
+bool writeMember( const std::filesystem::path &stagingDir, const std::string &name,
+                  const std::string &bytes, BundleManifest &manifest,
+                  std::vector<BundleOutcome::Member> &members )
+{
+    const std::filesystem::path target = stagingDir / std::filesystem::path( name );
+    std::error_code error;
+    std::filesystem::create_directories( target.parent_path(), error );
+    std::ofstream out( target, std::ios::binary | std::ios::trunc );
+    if ( !out )
+        return false;
+    out << bytes;
+    out.close();
+    if ( !out )
+        return false;
+    BundleMember member;
+    member.name = name;
+    member.bytes = static_cast<long long>( bytes.size() );
+    member.sha256 = sicnu::outputs::sha256HexFile( target.string() );
+    manifest.files.push_back( member );
+    members.push_back( { name, target.string() } );
+    return true;
+}
+
+std::string readTextFile( const std::string &path )
+{
+    std::ifstream in( path, std::ios::binary );
+    if ( !in )
+        return {};
+    return std::string( std::istreambuf_iterator<char>( in ),
+                        std::istreambuf_iterator<char>() );
+}
+
+/// Keeps the last @p tailLines lines (the newest survive, GOAL default 4).
+std::string tailLines( const std::string &text, long long tailLinesLimit )
+{
+    if ( tailLinesLimit <= 0 )
+        return {};
+    std::vector<std::string> lines;
+    std::string::size_type start = 0;
+    while ( start <= text.size() )
+    {
+        const std::string::size_type end = text.find( '\n', start );
+        if ( end == std::string::npos )
+        {
+            if ( start < text.size() )
+                lines.push_back( text.substr( start ) );
+            break;
+        }
+        lines.push_back( text.substr( start, end - start ) );
+        start = end + 1;
+    }
+    const long long keep =
+        std::min<long long>( tailLinesLimit, static_cast<long long>( lines.size() ) );
+    std::string tail;
+    for ( long long i = static_cast<long long>( lines.size() ) - keep;
+          i < static_cast<long long>( lines.size() ); ++i )
+    {
+        tail += lines[static_cast<std::size_t>( i )];
+        tail += '\n';
+    }
+    return tail;
+}
+
+Json::Value metricsFromTraceSink( long long limit )
+{
+    const std::shared_ptr<trace::ITraceSink> sink = trace::Trace::sink();
+    if ( !sink )
+        return Json::Value(); // null → missing[]
+    Json::Value records( Json::arrayValue );
+    auto appendEvent = [&records]( const trace::TraceEvent &event ) {
+        Json::Value record;
+        record["tsMs"] = static_cast<Json::Int64>( event.tsMs );
+        record["run"] = event.run;
+        record["event"] = event.event;
+        record["status"] = event.status;
+        Json::CharReaderBuilder builder;
+        Json::Value detail;
+        const std::string document = std::string( "{ \"detail\": " ) + event.detail + " }";
+        std::string error;
+        std::istringstream stream( document );
+        if ( Json::parseFromStream( builder, stream, &detail, &error ) )
+            record["detail"] = detail["detail"];
+        else
+            record["detail"] = event.detail;
+        records.append( record );
+    };
+    if ( auto ring = std::dynamic_pointer_cast<trace::RingTraceSink>( sink ) )
+    {
+        std::vector<trace::TraceEvent> events = ring->snapshot();
+        std::vector<trace::TraceEvent> matched;
+        for ( const trace::TraceEvent &event : events )
+            if ( event.event == "agent.run.metrics" )
+                matched.push_back( event );
+        const long long keep = std::min<long long>( limit, static_cast<long long>( matched.size() ) );
+        for ( long long i = static_cast<long long>( matched.size() ) - keep;
+              i < static_cast<long long>( matched.size() ); ++i )
+            appendEvent( matched[static_cast<std::size_t>( i )] );
+        return records;
+    }
+    if ( auto file = std::dynamic_pointer_cast<trace::FileTraceSink>( sink ) )
+    {
+        const std::string activePath = file->activeFilePath();
+        if ( activePath.empty() )
+            return records;
+        const std::string text = readTextFile( activePath );
+        std::vector<std::string> matchedLines;
+        std::string::size_type start = 0;
+        while ( start <= text.size() )
+        {
+            const std::string::size_type end = text.find( '\n', start );
+            const std::string line =
+                ( end == std::string::npos ) ? text.substr( start )
+                                             : text.substr( start, end - start );
+            if ( line.find( "agent.run.metrics" ) != std::string::npos )
+                matchedLines.push_back( line );
+            if ( end == std::string::npos )
+                break;
+            start = end + 1;
+        }
+        const long long keep =
+            std::min<long long>( limit, static_cast<long long>( matchedLines.size() ) );
+        Json::CharReaderBuilder builder;
+        for ( long long i = static_cast<long long>( matchedLines.size() ) - keep;
+              i < static_cast<long long>( matchedLines.size() ); ++i )
+        {
+            Json::Value line;
+            std::string error;
+            std::istringstream stream( matchedLines[static_cast<std::size_t>( i )] );
+            if ( Json::parseFromStream( builder, stream, &line, &error ) )
+                records.append( line );
+        }
+        return records;
+    }
+    return Json::Value(); // unknown sink type → honest missing[]
+}
+
+std::string platformString()
+{
+#if defined( _WIN32 )
+    return "windows";
+#elif defined( __APPLE__ )
+    return "macos";
+#elif defined( __linux__ )
+    return "linux";
+#else
+    return "unknown";
+#endif
+}
+
+std::string readGitSha( const std::string &repoRoot )
+{
+    if ( repoRoot.empty() )
+        return {};
+    const std::filesystem::path head = std::filesystem::path( repoRoot ) / ".git" / "HEAD";
+    const std::string headText = readTextFile( head.string() );
+    const std::string prefix = "ref: ";
+    if ( headText.rfind( "gitdir:", 0 ) == 0 )
+        return {}; // worktree pointer: resolving it leaks the main-repo path
+    if ( headText.rfind( prefix, 0 ) != 0 )
+    {
+        std::string trimmed = headText;
+        trimmed.erase( trimmed.find_last_not_of( " \n\r\t" ) + 1 );
+        return trimmed;
+    }
+    std::string ref = headText.substr( prefix.size() );
+    ref.erase( ref.find_last_not_of( " \n\r\t" ) + 1 );
+    return readTextFile( ( std::filesystem::path( repoRoot ) / ".git" / ref ).string() );
+}
+
+// ---------------------------------------------------------------------------
+// Minimal STORE-method zip writer (no compression dependency). Entries are
+// byte-identical to the staged files, so the redaction contract above is
+// directly observable in the archive bytes; any standard unzip tool and
+// Python zipfile read it.
+// ---------------------------------------------------------------------------
+
+void putU16( std::string &out, unsigned value )
+{
+    out.push_back( static_cast<char>( value & 0xFF ) );
+    out.push_back( static_cast<char>( ( value >> 8 ) & 0xFF ) );
+}
+
+void putU32( std::string &out, unsigned long value )
+{
+    for ( int i = 0; i < 4; ++i )
+        out.push_back( static_cast<char>( ( value >> ( 8 * i ) ) & 0xFF ) );
+}
+
+uint32_t crc32Of( const std::string &bytes )
+{
+    // magic static → thread-safe lazy init (review R2-20)
+    static const uint32_t *const table = [] {
+        static uint32_t values[256];
+        for ( uint32_t i = 0; i < 256; ++i )
+        {
+            uint32_t value = i;
+            for ( int bit = 0; bit < 8; ++bit )
+                value = ( value & 1 ) ? 0xEDB88320u ^ ( value >> 1 ) : value >> 1;
+            values[i] = value;
+        }
+        return values;
+    }();
+    uint32_t crc = 0xFFFFFFFFu;
+    for ( const char c : bytes )
+        crc = table[( crc ^ static_cast<unsigned char>( c ) ) & 0xFF] ^ ( crc >> 8 );
+    return crc ^ 0xFFFFFFFFu;
+}
+
+std::string packZip( const std::vector<std::pair<std::string, std::string>> &entries )
+{
+    std::string zip;
+    std::string central;
+    uint32_t entryCount = 0;
+    for ( const auto &entry : entries )
+    {
+        const std::string &name = entry.first;
+        const std::string &bytes = entry.second;
+        const uint32_t crc = crc32Of( bytes );
+        const uint32_t size = static_cast<uint32_t>( bytes.size() );
+        const uint32_t offset = static_cast<uint32_t>( zip.size() );
+
+        putU32( zip, 0x04034b50u ); // local file header signature
+        putU16( zip, 20 );          // version needed
+        putU16( zip, 0 );           // flags
+        putU16( zip, 0 );           // method: STORE
+        putU16( zip, 0 );           // mod time
+        putU16( zip, 0x0021u );     // mod date (1980-01-01, deterministic)
+        putU32( zip, crc );
+        putU32( zip, size ); // compressed
+        putU32( zip, size ); // uncompressed
+        putU16( zip, static_cast<unsigned>( name.size() ) );
+        putU16( zip, 0 ); // extra len
+        zip.append( name );
+        zip.append( bytes );
+
+        putU32( central, 0x02014b50u ); // central directory signature
+        putU16( central, 20 );          // version made by
+        putU16( central, 20 );          // version needed
+        putU16( central, 0 );           // flags
+        putU16( central, 0 );           // method
+        putU16( central, 0 );           // time
+        putU16( central, 0x0021u );     // date
+        putU32( central, crc );
+        putU32( central, size );
+        putU32( central, size );
+        putU16( central, static_cast<unsigned>( name.size() ) );
+        putU16( central, 0 ); // extra len
+        putU16( central, 0 ); // comment len
+        putU16( central, 0 ); // disk start
+        putU16( central, 0 ); // internal attrs
+        putU32( central, 0 ); // external attrs
+        putU32( central, offset );
+        central.append( name );
+        ++entryCount;
+    }
+    const uint32_t centralOffset = static_cast<uint32_t>( zip.size() );
+    zip.append( central );
+    putU32( zip, 0x06054b50u ); // EOCD
+    putU16( zip, 0 );
+    putU16( zip, 0 );
+    putU16( zip, entryCount );
+    putU16( zip, entryCount );
+    putU32( zip, static_cast<unsigned long>( central.size() ) );
+    putU32( zip, centralOffset );
+    putU16( zip, 0 );
+    return zip;
+}
+
+bool writeAtomically( const std::filesystem::path &target, const std::string &bytes )
+{
+    const std::filesystem::path temporary =
+        target.parent_path()
+        / ( target.filename().string() + ".tmp-" + std::to_string( sicnu::portable::pid() ) + "-"
+            + std::to_string( sicnu::app::notificationNowMs() % 1000000 ) );
+    {
+        std::ofstream out( temporary, std::ios::binary | std::ios::trunc );
+        if ( !out )
+            return false;
+        out << bytes;
+        out.close();
+        if ( !out )
+        {
+            std::error_code ignored;
+            std::filesystem::remove( temporary, ignored );
+            return false;
+        }
+    }
+    std::error_code removeError;
+    std::filesystem::remove( target, removeError ); // absent target is fine
+    std::error_code renameError;
+    std::filesystem::rename( temporary, target, renameError );
+    if ( renameError )
+    {
+        std::error_code ignored;
+        std::filesystem::remove( temporary, ignored );
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<std::string> activeRedactionRules()
+{
+    return { "bearer-token", "basic-auth", "secret-assignment", "query-secret",
+             "endpoint-host", "home-path", "email" };
+}
+
+std::vector<std::string> defaultTraceLogPaths()
+{
+    const char *flag = getenv( "SICNU_TRACE" );
+    if ( !flag || !( flag[0] == '1' || flag[0] == 't' || flag[0] == 'T' ) )
+        return {};
+    std::filesystem::path dir;
+    if ( const char *configured = getenv( "SICNU_TRACE_DIR" );
+         configured && *configured )
+        dir = std::filesystem::path( configured );
+    else
+    {
+        std::error_code ec;
+        dir = std::filesystem::temp_directory_path( ec ) / "sicnu-trace";
+        if ( ec )
+            return {};
+    }
+    std::vector<std::string> paths;
+    for ( const char *suffix : { "", ".1", ".2" } )
+    {
+        const std::filesystem::path candidate =
+            dir / ( "exp-trace.ndjson" + std::string( suffix ) );
+        std::error_code ec;
+        if ( std::filesystem::exists( candidate, ec ) && !ec )
+            paths.push_back( candidate.string() );
+    }
+    return paths;
+}
+
+std::string redactText( const std::string &input )
+{
+    std::string text = input;
+    // bearer runs BEFORE secret-assignment (review R2-2): otherwise the
+    // assignment rule eats the literal word "Bearer" as the value of
+    // "Authorization:" and the token itself survives.
+    text = std::regex_replace( text, bearerPattern(), "$1<redacted>" );
+    text = std::regex_replace( text, basicAuthPattern(), "$1<redacted>" );
+    text = std::regex_replace( text, secretAssignmentPattern(), "$1$2<redacted>" );
+    text = std::regex_replace( text, querySecretPattern(), "$1=<redacted>" );
+    // userinfo credentials are dropped entirely, host → <endpoint>, port
+    // kept (review R2-3)
+    text = std::regex_replace( text, endpointPattern(), "$1<endpoint>$5" );
+    const std::string home = homePath();
+    if ( !home.empty() )
+    {
+        text = literalReplace( text, home, "<home>" );
+        std::string escaped;
+        for ( const char c : home )
+        {
+            if ( c == '\\' )
+                escaped += "\\\\";
+            else
+                escaped += c;
+        }
+        if ( escaped != home )
+            text = literalReplace( text, escaped, "<home>" ); // JSON-escaped form (R2-17)
+    }
+    text = std::regex_replace( text, emailPattern(), "<email>" );
+    return text;
+}
+
+Json::Value BundleManifest::toJson() const
+{
+    Json::Value json;
+    json["schema"] = "sicnu.support-bundle/1";
+    json["generatedAtMs"] = static_cast<Json::Int64>( generatedAtMs );
+    json["build"]["gitSha"] = gitSha.empty() ? "unknown" : gitSha;
+    json["build"]["version"] = version.empty() ? "unknown" : version;
+    json["build"]["platform"] = platform.empty() ? "unknown" : platform;
+    json["redaction"] = Json::Value( Json::arrayValue );
+    for ( const std::string &rule : redaction )
+        json["redaction"].append( rule );
+    json["missing"] = Json::Value( Json::arrayValue );
+    for ( const std::string &entry : missing )
+        json["missing"].append( entry );
+    json["files"] = Json::Value( Json::arrayValue );
+    for ( const BundleMember &member : files )
+    {
+        Json::Value entry;
+        entry["name"] = member.name;
+        entry["bytes"] = static_cast<Json::Int64>( member.bytes );
+        entry["sha256"] = member.sha256;
+        json["files"].append( entry );
+    }
+    return json;
+}
+
+BundleOutcome prepareSupportBundle( const BundleOptions &options )
+{
+    BundleOutcome outcome;
+    BundleManifest &manifest = outcome.manifest;
+    manifest.redaction = activeRedactionRules();
+    manifest.version = options.version;
+    manifest.gitSha = options.gitSha.empty() ? readGitSha( options.repoRoot )
+                                             : options.gitSha;
+    manifest.platform = platformString();
+    manifest.generatedAtMs = sicnu::app::notificationNowMs();
+
+    const std::filesystem::path stagingDir =
+        std::filesystem::path( options.stagingDir );
+    std::error_code fsError;
+    std::filesystem::create_directories( stagingDir, fsError );
+    if ( fsError )
+    {
+        outcome.stagingFailure = true;
+        outcome.error = "cannot create staging directory: " + fsError.message();
+        return outcome; // ok stays false
+    }
+
+    const auto startedAt = std::chrono::steady_clock::now();
+    long long stagedBytes = 0;
+    const auto outOfBudget = [&]() {
+        if ( std::chrono::duration_cast<std::chrono::milliseconds>(
+                 std::chrono::steady_clock::now() - startedAt )
+                 .count()
+             > options.collectBudgetMs )
+        {
+            manifest.missing.push_back( "collection (wall-clock budget exceeded)" );
+            return true;
+        }
+        if ( stagedBytes > options.maxBundleBytes )
+        {
+            manifest.missing.push_back( "collection (size budget exceeded)" );
+            return true;
+        }
+        return false;
+    };
+    const auto addMember = [&]( const std::string &name, const std::string &rawBytes,
+                                bool redact ) {
+        if ( outOfBudget() )
+        {
+            manifest.missing.push_back( name + " (budget)" );
+            return;
+        }
+        const std::string bytes = redact ? redactText( rawBytes ) : rawBytes;
+        stagedBytes += static_cast<long long>( bytes.size() );
+        if ( !writeMember( stagingDir, name, bytes, manifest, outcome.members ) )
+            manifest.missing.push_back( name + " (write failed)" );
+    };
+
+    // env-doctor — always collectible (pure in-memory probe).
+    {
+        const sicnu::geo::envcheck::EnvDoctorReport report =
+            sicnu::geo::envcheck::runEnvironmentDoctor( {} );
+        addMember( "env-doctor.json", jsonToCompactText( report.toJson() ), true );
+    }
+
+    // fault registry — read-only snapshot, always collectible.
+    {
+        Json::Value faults( Json::arrayValue );
+        for ( const fault::ArmedFaultSnapshot &snapshot : fault::armedFaults() )
+        {
+            Json::Value entry;
+            entry["name"] = snapshot.name;
+            entry["mode"] = static_cast<int>( snapshot.mode );
+            entry["remaining"] = snapshot.remaining;
+            entry["calls"] = static_cast<Json::UInt64>( snapshot.calls );
+            entry["payload"] = snapshot.payload;
+            faults.append( entry );
+        }
+        Json::Value document;
+        document["schema"] = "sicnu.fault-snapshot/1";
+        document["generatedAtMs"] =
+            static_cast<Json::Int64>( manifest.generatedAtMs );
+        document["faults"] = faults;
+        addMember( "faults.json", jsonToCompactText( document ), true );
+    }
+
+    // build identity.
+    {
+        Json::Value build;
+        build["schema"] = "sicnu.build-identity/1";
+        build["gitSha"] = manifest.gitSha.empty() ? "unknown" : manifest.gitSha;
+        build["version"] = manifest.version.empty() ? "unknown" : manifest.version;
+        build["platform"] = manifest.platform;
+        addMember( "build.json", jsonToCompactText( build ), false );
+    }
+
+    // Data Doctor summary — provider-dependent, honest missing[] otherwise.
+    if ( options.doctorReportProvider )
+    {
+        const Json::Value report = options.doctorReportProvider();
+        if ( report.isNull() )
+            manifest.missing.push_back(
+                "data-doctor-summary.json (no report available)" );
+        else
+            addMember( "data-doctor-summary.json", jsonToCompactText( report ), true );
+    }
+    else
+    {
+        manifest.missing.push_back( "data-doctor-summary.json (no provider)" );
+    }
+
+    // receipts — everything staged under <prefix>/share/sicnu-geo-rs.
+    static const char *kReceipts[] = { "pi-runtime.json", "pi-product.json",
+                                       "python-runtime.json",
+                                       "node-runtime.json" };
+    for ( const char *receipt : kReceipts )
+    {
+        const std::filesystem::path path =
+            std::filesystem::path( options.installationPrefix ) / "share"
+            / "sicnu-geo-rs" / receipt;
+        const std::string text = readTextFile( path.string() );
+        if ( text.empty() )
+            manifest.missing.push_back(
+                std::string( "receipts/" ) + receipt + " (file not found)" );
+        else
+            addMember( std::string( "receipts/" ) + receipt, text, true );
+    }
+
+    // metrics — from the live trace sink; absent sink → missing[].
+    {
+        const Json::Value records = metricsFromTraceSink( options.metricsLimit );
+        if ( records.isNull() || records.empty() )
+            manifest.missing.push_back(
+                "metrics/agent-run-metrics.json (trace sink unavailable)" );
+        else
+        {
+            Json::Value document;
+            document["schema"] = "sicnu.agent-metrics/1";
+            document["records"] = records;
+            addMember( "metrics/agent-run-metrics.json",
+                       jsonToCompactText( document ), true );
+        }
+    }
+
+    // log tails — provided paths only, tail + redact.
+    if ( options.logFilePaths.empty() )
+        manifest.missing.push_back( "logs (no sources configured)" );
+    for ( const std::string &logPath : options.logFilePaths )
+    {
+        const std::string text = readTextFile( logPath );
+        if ( text.empty() )
+        {
+            manifest.missing.push_back( logPath + " (unreadable)" );
+            continue;
+        }
+        std::filesystem::path source = std::filesystem::path( logPath );
+        const std::string name = "logs/" + source.filename().string() + ".tail.log";
+        addMember( name, tailLines( text, options.logTailLines ), true );
+    }
+
+    // manifest last — lists everything above; the missing[] entries can
+    // echo user-provided paths, so they pass the same redaction.
+    for ( std::string &entry : manifest.missing )
+        entry = redactText( entry );
+    outcome.partial = !manifest.missing.empty();
+    const std::string manifestText = jsonToCompactText( manifest.toJson() );
+    if ( !writeMember( stagingDir, "manifest.json", manifestText, manifest,
+                       outcome.members ) )
+    {
+        outcome.error = "cannot write manifest.json";
+        return outcome;
+    }
+
+    // optional zip pack (adapters pass targetZip; staged files remain for
+    // tests and inspection)
+    if ( !options.targetZip.empty() )
+    {
+        std::vector<std::pair<std::string, std::string>> entries;
+        for ( const BundleOutcome::Member &member : outcome.members )
+            entries.emplace_back( member.name, readTextFile( member.path ) );
+        const std::string zip = packZip( entries );
+        const std::filesystem::path zipTarget = std::filesystem::path( options.targetZip );
+        std::error_code parentError;
+        std::filesystem::create_directories( zipTarget.parent_path(), parentError );
+        if ( !writeAtomically( zipTarget, zip ) )
+        {
+            outcome.error = "cannot write " + options.targetZip;
+            return outcome;
+        }
+        outcome.zipPath = options.targetZip;
+        outcome.zipBytes = static_cast<long long>( zip.size() );
+    }
+    outcome.ok = true;
+    return outcome;
+}
+
+} // namespace sicnu::app::bundle

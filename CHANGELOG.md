@@ -1,4 +1,31 @@
-# Changelog
+## [Unreleased] - Notification center / support bundle (zcode/feature-notification-center-and-support-bundle)
+
+GOAL 02: alerts finally have a place to land, and "what happened on this
+machine" can be packaged for support in one click.
+
+- **通知中心**: Qt-free `NotificationStore` (`sicnu.notification/1`; id,
+  source, severity, title, detail, createdAtMs, acknowledgedAtMs) persisting
+  into the workspace governance DB via a dedicated additive
+  `sicnu_notification` table (250 ms merge window, 1,000-row rolling cap
+  dropping oldest-acknowledged first, memory-only fallback). Docked panel
+  `NotificationCenterDialog` (objectName `NotificationCenterDock`) with
+  source/severity/unacknowledged filters, acknowledge selected/all,
+  clear-acknowledged. Four sources wired: observability thresholds, Data
+  Doctor batch verdicts, retention dry-run plans (injectable sink), Task
+  Center failed terminal states. Bilingual; `SicnuUi::Tokens` colors only.
+- **一键诊断包**: Qt-free `DiagnosticsBundle` (assembly + redaction +
+  manifest `sicnu.support-bundle/1`) packing env-doctor, Data Doctor
+  summary, Pi/Python/Node receipts, recent `agent.run.metrics`, fault
+  registry snapshot, redacted log tails (≤2,000 lines/file) and build
+  identity into `sicnu-support-bundle-<ts>.zip` (≤50 MiB, ≤60 s, atomic
+  publish; STORE zip writer — no new dependency). Six redaction rules,
+  canary-locked by `test_diagnostics_bundle_redaction`. Dock button +
+  CLI `doctor bundle --out` (ADR 0211 exit codes: 0 complete, 2 partial
+  success with `missing[]`, 3 zip failure, 6 usage, 7 staging).
+- **只读告警工具**: `spatial:notifications` (taxonomy `context`/`read`,
+  host read-discovery admission) lists the history with
+  source/severity/unacknowledged/limit filters for agent-side diagnosis;
+  never writes.
 
 ## [Unreleased] - Testenv & CI queue governance (zcode/testenv-and-ci-queue-governance-202612)
 

@@ -952,3 +952,7 @@ r6_dev.cmd
 !.planning/outputs-management-phase3-202612/
 .planning/outputs-management-phase3-202612/*
 !.planning/outputs-management-phase3-202612/*.md
+# Notification-center / support-bundle track (GOAL 02) planning notes (markdown only).
+!.planning/feature-notification-center-and-support-bundle/
+.planning/feature-notification-center-and-support-bundle/*
+!.planning/feature-notification-center-and-support-bundle/*.md
