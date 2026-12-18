@@ -2358,6 +2358,19 @@ bool runLabKernelWalks( const sicnu::geo::RasterReader &reader,
                         std::size_t maxBytes, std::map<QString, LabKernelOutcome> &outcomes,
                         bool *usageClass, QString *error )
 {
+    // #2319: zero declared assertions grades nothing. Returning success with
+    // an empty outcome map would hand the caller a vacuous grade — the same
+    // fail-open shape the shared lattice refuses for empty evidence. Typed
+    // refusal (usage class) instead.
+    if ( specs.empty() )
+    {
+        if ( usageClass )
+            *usageClass = true;
+        if ( error )
+            *error = QStringLiteral(
+                "Rules declare zero grading assertions — refusing a vacuous grade" );
+        return false;
+    }
     for ( const LabKernelSpec &spec : specs )
     {
         QString validationError;
@@ -2409,6 +2422,15 @@ bool runLabFileChecks( const QString &artifactPath, const std::vector<LabKernelS
                        const QString &rulesDir, std::map<QString, LabKernelOutcome> &outcomes,
                        QString *usageError )
 {
+    // #2319: same vacuous-grade refusal as the raster walks — an empty
+    // assertion list must be a typed refusal, never a quiet success.
+    if ( specs.empty() )
+    {
+        if ( usageError )
+            *usageError = QStringLiteral(
+                "Rules declare zero grading assertions — refusing a vacuous grade" );
+        return false;
+    }
     for ( const LabKernelSpec &spec : specs )
     {
         QString validationError;

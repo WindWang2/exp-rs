@@ -739,12 +739,18 @@ void ExperimentStudioDock::invalidateDesignerDraft()
     const bool hadDraft = !m_lastDesignerVm.isEmpty() || !m_session.designerDraft.isEmpty();
     m_lastDesignerVm = QJsonObject{};
     m_session.designerDraft = QJsonObject{};
+    const bool hadAdvancedSpec = m_advancedSpec.has_value();
     if ( m_advancedSpec.has_value() )
         m_advancedSpec.reset();
     if ( hadDraft && m_designerSummary )
         m_designerSummary->setText(
           tr( "Design changed — re-validate the study design before running or exporting." ) );
-    savePersistedSession();
+    // UI-19-F01: invalidateDesignerDraft runs on every field edit; with no
+    // draft and no advanced spec there is nothing to invalidate, and an
+    // unconditional save would fsync the session on the GUI thread for a
+    // state delta that does not exist. Persist only when something changed.
+    if ( hadDraft || hadAdvancedSpec )
+        savePersistedSession();
 }
 
 QString ExperimentStudioDock::reportMetricProtocol() const

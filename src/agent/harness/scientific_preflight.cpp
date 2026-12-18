@@ -570,6 +570,28 @@ void temporalSeriesRules( const std::vector<PreflightInput> &inputs,
                 "'" + intentLabel + "' needs >= " + std::to_string( minScenes ) +
                   " scenes; collection provides " + std::to_string( sceneCount ),
                 "temporal.preflight_collection" );
+  // X-AG-04-F03 (other half): a declared scene_count with no dates leaves the
+  // ordering checks silently unevaluated — partial evidence must not look
+  // cleaner than no facts, in either direction.
+  if ( sceneCount > 0 && !hasDates )
+    addWarning( outcome, "TIME_ORDER_INVALID",
+                "Temporal collection facts for '" + intentLabel + "' declare scene_count=" +
+                  std::to_string( sceneCount ) +
+                  " but no dates; scene ordering cannot be verified" );
+  // AG-06-F03: the dates array is itself scene-count evidence — the ordering
+  // checks above consume it, so a missing scalar must not leave the
+  // minimum-scene dimension merely "not verified" while the count is
+  // derivable. A derived shortage still blocks, and the message says the
+  // count came from the dates array.
+  const int evidenceSceneCount =
+    sceneCount > 0 ? sceneCount : ( hasDates ? static_cast<int>( dates.size() ) : 0 );
+  if ( minScenes > 0 && sceneCount <= 0 && evidenceSceneCount > 0
+       && evidenceSceneCount < minScenes )
+    addBlocker( outcome, error_codes::kInvalidParameter,
+                "'" + intentLabel + "' needs >= " + std::to_string( minScenes ) +
+                  " scenes; collection provides " + std::to_string( evidenceSceneCount ) +
+                  " (derived from the dates array)",
+                "temporal.preflight_collection" );
   if ( hasDates && dates.size() >= 2 )
   {
     bool sorted = true;

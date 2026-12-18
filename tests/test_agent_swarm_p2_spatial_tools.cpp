@@ -199,3 +199,30 @@ TEST_CASE( "F-S-agent-spatial-tools-02-02b: same-CRS rasters keep comparing norm
     CHECK( result.output["grid"]["same_crs"].asBool() == true );
     CHECK( result.output["verdict"].asString() == "identical" );
 }
+
+// AG-10-F02 (#2319/#2312): a failing spatial tool that attached partial
+// output must not have it swallowed by the failure envelope — the JSON
+// projection keeps the same "result" key the success branch uses.
+TEST_CASE( "spatial tool failure envelope keeps the partial output [AG-10-F02]",
+           "[agent][spatial-tools]" )
+{
+  sicnu::agent::spatial_tools::SpatialToolResult result =
+    sicnu::agent::spatial_tools::SpatialToolResult::failure(
+      "half the bands could not be read", "OUTPUT_INVALID", "artifact" );
+  Json::Value partial( Json::objectValue );
+  partial["bands_read"] = 3;
+  partial["bands_failed"] = 2;
+  result.output = partial;
+
+  const Json::Value doc = result.toJson();
+  REQUIRE( doc["success"].asBool() == false );
+  REQUIRE( doc.isMember( "result" ) );
+  CHECK( doc["result"]["bands_read"].asInt() == 3 );
+  CHECK( doc["error"]["message"].asString() == "half the bands could not be read" );
+
+  // A failure WITHOUT partial output stays exactly as before (additive wire).
+  sicnu::agent::spatial_tools::SpatialToolResult bare =
+    sicnu::agent::spatial_tools::SpatialToolResult::failure( "boom", "X", "y" );
+  const Json::Value bareDoc = bare.toJson();
+  CHECK_FALSE( bareDoc.isMember( "result" ) );
+}

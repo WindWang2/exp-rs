@@ -8,6 +8,8 @@
 
 #include "agent_ops/ops_driver.h"
 #include "agent/harness/harness_error.h"
+#include "agent/harness/plan_tools.h"
+#include "agent/autonomy/autonomy_projection.h"
 #include "agent/harness/recipe_catalog.h"  // track 02 WP B: prompts projection
 #include "agent/tool_catalog/surface_redaction.h"
 #include "workflow/workflow_run_coordinator.h"
@@ -106,6 +108,10 @@ struct McpToolError : public std::runtime_error
     QString errorCategory;
     int rpcCode = -32000;
     bool retryable = false;
+    // AG-10-F02: a failing tool may attach partial structured output
+    // (whatever it produced before failing); forwarded as the tool result's
+    // structuredContent so the caller sees the diagnostics, not just text.
+    QVariantMap toolData;
 
     McpToolError( const QString &msg, const QString &code = QString(), const QString &category = QString(), int rpc = -32000, bool retryable_ = false )
       : std::runtime_error( msg.toUtf8().constData() )
@@ -116,6 +122,25 @@ struct McpToolError : public std::runtime_error
     {
     }
 };
+
+/// X-AG-05-F02: the MCP workflow runners used to reach the engine with no
+/// autonomy gate while harness:execute_plan refused before the engine was
+/// touched. Run every workflow-starting tool through the same gate; a
+/// non-Allow decision throws the typed McpToolError with the policy reason.
+static void enforceWorkflowAutonomyGate( const QString &toolName,
+                                         const QVariantMap &arguments )
+{
+    const Json::Value jsonArgs = sicnu::processing::variantToJsonValue( arguments );
+    const sicnu::agent::autonomy::AutonomyDecision decision =
+        sicnu::agent::harness::decideToolExecution( toolName.toStdString(), jsonArgs );
+    if ( decision.kind != sicnu::agent::autonomy::AutonomyDecisionKind::Allow )
+    {
+        throw McpToolError(
+            QString::fromStdString( sicnu::agent::autonomy::autonomyReasonZh( decision.reasonCode ) ),
+            QString::fromStdString( decision.reasonCode ),
+            QStringLiteral( "validation" ) );
+    }
+}
 
 QString mcpDataTypeToString( Qgis::DataType type ) {
     switch ( type ) {
@@ -1325,6 +1350,7 @@ void McpServer::handleRequest(const QVariantMap &request)
             }
             else if (toolName == QStringLiteral("run_workflow"))
             {
+                enforceWorkflowAutonomyGate( toolName, arguments );
                 resultData = handleRunWorkflow(arguments);
             }
             else if (toolName == QStringLiteral("get_workflow_status"))
@@ -1356,6 +1382,7 @@ void McpServer::handleRequest(const QVariantMap &request)
                     // (invalid characters) — one code per failure class.
                     throw McpToolError(QStringLiteral("resume_workflow: Invalid or missing run_id"),
                                        QStringLiteral("INVALID_PARAMETER"), QStringLiteral("validation"));
+                enforceWorkflowAutonomyGate( toolName, arguments );
                 resultData = handleResumeWorkflow(runId);
             }
             else if (toolName == QStringLiteral("artifact_read"))
@@ -1475,7 +1502,7 @@ void McpServer::handleRequest(const QVariantMap &request)
         catch (const McpToolError &e)
         {
             if (!isNotification)
-                sendToolErrorResult(id, QString::fromUtf8(e.what()), e.errorCode, e.errorCategory, e.retryable);
+                sendToolErrorResult(id, QString::fromUtf8(e.what()), e.errorCode, e.errorCategory, e.retryable, e.toolData);
         }
         catch (const std::exception &e)
         {
@@ -1498,7 +1525,7 @@ void McpServer::handleRequest(const QVariantMap &request)
 
 void McpServer::sendToolErrorResult(const QVariant &id, const QString &message,
                                     const QString &errorCode, const QString &errorCategory,
-                                    bool retryable)
+                                    bool retryable, const QVariantMap &toolData)
 {
     // MCP-spec failure surface (#620): a tools/call execution error is a
     // RESULT object with isError:true, never a JSON-RPC error response
@@ -1521,6 +1548,8 @@ void McpServer::sendToolErrorResult(const QVariant &id, const QString &message,
     if (!errorCategory.isEmpty())
         callResult[QStringLiteral("errorCategory")] = errorCategory;
     callResult[QStringLiteral("retryable")] = retryable;
+    if (!toolData.isEmpty())
+        callResult[QStringLiteral("structuredContent")] = toolData;
     sendResponse(id, callResult);
 }
 
@@ -4696,11 +4725,16 @@ QVariantMap McpServer::handleSpatialToolCall(const QString &toolId, const QVaria
         // SpatialToolResult::retryable is forwarded instead of being dropped.
         const QString errorCode = QString::fromStdString(
             sicnu::agent::harness::mcpToolCodeForLegacy( result.errorCode ) );
-        throw McpToolError(QString::fromStdString(toolId.toStdString() + ": " + result.error),
-                           errorCode,
-                           QString::fromStdString(result.errorCategory),
-                           -32000,
-                           result.retryable);
+        McpToolError err(QString::fromStdString(toolId.toStdString() + ": " + result.error),
+                         errorCode,
+                         QString::fromStdString(result.errorCategory),
+                         -32000,
+                         result.retryable);
+        // AG-10-F02: the failure envelope keeps the partial output the tool
+        // attached (same key the success branch serializes), so diagnostics
+        // survive the last hop instead of being swallowed.
+        err.toolData = sicnu::processing::jsonValueToVariant(result.output).toMap();
+        throw err;
     }
 
     QVariantMap out;

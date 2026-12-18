@@ -1170,3 +1170,61 @@ TEST_CASE( "sp batch: parseParam scalar reads are type-guarded", "[swarm][sp-bat
     REQUIRE( source.find( "enum members must be strings" ) != std::string::npos );
     REQUIRE( source.find( "field 'maximum' must be numeric" ) != std::string::npos );
 }
+
+
+TEST_CASE( "ribbon unavailability reason uses the captured command id [UI-10-F03]", "[w4-21][shell]" )
+{
+    // UI-10-F03 (#2310): objectName is "cmdBtn_<id>" — a 7-char prefix. The
+    // sync lambda decoded it with objectName().mid(4), feeding a corrupted id
+    // to unavailabilityReason so the lookup always missed and disabled
+    // buttons never explained themselves.
+    const QByteArray source = sourceFile( "src/app/shell/ribbon_controller.cpp" );
+    REQUIRE( source.contains( "unavailabilityReason( commandId )" ) );
+    REQUIRE_FALSE( source.contains( "objectName().mid( 4 )" ) );
+}
+
+TEST_CASE( "spectrum tool refuses zero-pixel ROI instead of delivering NaN [UI-14-F02]", "[w4-21][map_tools]" )
+{
+    // UI-14-F02 (#2310): a zero-pixel ROI reaches the tool as success with an
+    // all-NaN mean; the tool's header contract is "failure carries empty
+    // values plus a message". Upstream #2584 landed the guard; this pin keeps
+    // it anchored.
+    requireSourceContains( "src/app/map_tools/rs_roi_spectrum_tool.cpp",
+                           { "profileResult.pixelCount == 0" } );
+}
+
+TEST_CASE( "experiment studio invalidateDesignerDraft persists only on a state delta [UI-19-F01]", "[w4-21][studio]" )
+{
+    // UI-19-F01 (#2310): an unconditional savePersistedSession() on every
+    // field edit fsyncs the session on the GUI thread with nothing to save.
+    requireSourceContains( "src/app/experiment_studio/experiment_studio_dock.cpp",
+                           { "if ( hadDraft || hadAdvancedSpec )", "hadAdvancedSpec" } );
+}
+
+TEST_CASE( "obia hierarchy consolidation resolves the strategy by row index, not translated text [UI-16-F05]", "[w4-21][obia]" )
+{
+    // UI-16-F05 (#2310): startsWith(tr(...)) on user-visible strings meant any
+    // translation/format drift silently produced the default strategy.
+    requireSourceContains( "src/app/obia/rs_obia_main_window.cpp",
+                           { "options.indexOf( choice )", "chosenIndex == 2" } );
+}
+
+TEST_CASE( "jm matrix follows the palette and scaled font [X-UI-02-F04]", "[w4-21][theme]" )
+{
+    requireSourceContains( "src/app/classification/rs_jm_matrix_widget.cpp",
+                           { "palette().base().color()", "QFont cellFont = font()" } );
+}
+
+TEST_CASE( "classification run entries refuse an invalid band selection [UI-11-F04]", "[w4-21][classification]" )
+{
+    // UI-11-F04 (#2310): the setup bar's header contract says callers must
+    // refuse the run on an invalid band token; all five consumption sites in
+    // the main window (3 run entries + 2 display recomputes) now guard.
+    const QByteArray source = sourceFile( "src/app/classification/qgsclassificationmainwindow.cpp" );
+    const int guards = source.count( "ensureBandsValid()" );
+    INFO( "bandSelectionValid guards: " << guards );
+    REQUIRE( guards >= 4 );
+    REQUIRE( sourceFile( "src/app/classification/rs_classifier_setup_bar.cpp" ).contains( "Invalid band list" ) );
+}
+
+

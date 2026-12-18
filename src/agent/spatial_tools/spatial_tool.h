@@ -67,6 +67,12 @@ struct SpatialToolResult {
         errObj["category"] = errorCategory;
       errObj["retryable"] = retryable;
       val["error"] = errObj;
+      // AG-10-F02: a failing tool may still carry partial output (whatever
+      // it produced before the failure — diagnostics, partial features).
+      // Dropping it here makes the last step of the error path swallow the
+      // details; keep the same wire key the success branch uses.
+      if ( !output.isNull() )
+        val["result"] = output;
     }
     return val;
   }

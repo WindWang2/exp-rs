@@ -63,9 +63,10 @@ void RsJmMatrixWidget::paintEvent( QPaintEvent * )
   };
 
   // Row labels (right-aligned) and rotated column labels.
+  const QColor labelPen = palette().color( QPalette::Text );
   for ( int i = 0; i < n; ++i )
   {
-    p.setPen( palette().text().color() );
+    p.setPen( labelPen );
     p.drawText( QRect( 2, origin.y() + i * cell, labelW - 4, cell ),
                 Qt::AlignVCenter | Qt::AlignRight, mClasses[i].name );
     p.save();

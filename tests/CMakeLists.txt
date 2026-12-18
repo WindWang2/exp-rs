@@ -23536,6 +23536,14 @@ foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
   endif()
 endforeach()
 
+# #2319 wave4: shared result-lattice adoption corpus — the algebra seams
+# (status_lattice delegation, agent_loop aggregate, lab vacuous-grade refusal)
+# plus the lattice header's own properties. Plain C++ core, no GUI paths.
+sicnu_add_test(test_verification_wave4_lattice TEST_PREFIX "test_verification_wave4_lattice::")
+target_link_libraries(test_verification_wave4_lattice PRIVATE sicnu_verification)
+sicnu_link_jsoncpp(test_verification_wave4_lattice)
+
+
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever
 # registration flavor it used — several heavy shell tests (the worst offenders)

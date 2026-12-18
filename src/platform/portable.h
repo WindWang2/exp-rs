@@ -114,6 +114,15 @@ inline std::filesystem::path pathFromUtf8( const std::string &utf8 )
 #endif
 }
 
+/// ACP-safe std::string (UTF-8 bytes) → std::filesystem::path under the
+/// boundary name every string→path seam uses (`toLocalPath`); forwards to
+/// pathFromUtf8 so the encoding policy stays single-sourced (Windows decodes
+/// through UTF-16 — a bare `fs::path(std::string)` is ACP-encoded).
+inline std::filesystem::path toLocalPath( const std::string &utf8 )
+{
+  return pathFromUtf8( utf8 );
+}
+
 /// std::filesystem::path → UTF-8 bytes. Exact inverse of pathFromUtf8.
 /// This is what "render a fs::path into a std::string field" must use —
 /// never path::string(), which is ACP-encoded on Windows.
