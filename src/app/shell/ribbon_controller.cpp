@@ -294,7 +294,11 @@ QToolButton *RibbonController::addCommandButton( GroupHost &group,
   // (which itself follows the SelectionContext). Disabled buttons explain
   // themselves through the registry's unavailability reason.
   const QPointer<QToolButton> weakBtn( btn );
-  auto syncFromAction = [weakBtn, action, this] {
+  // UI-10-F03: capture the command id instead of re-decoding it from
+  // objectName().mid(4) — the prefix is "cmdBtn_" (7 chars), so mid(4) fed a
+  // corrupted id to unavailabilityReason and the lookup always missed,
+  // disabling the "disabled buttons explain themselves" contract.
+  auto syncFromAction = [weakBtn, action, commandId, this] {
     QToolButton *button = weakBtn;
     if ( !button )
       return;
@@ -303,7 +307,7 @@ QToolButton *RibbonController::addCommandButton( GroupHost &group,
     button->setEnabled( action->isEnabled() );
     button->setChecked( action->isChecked() );
     QString tip = action->toolTip();
-    const QString reason = m_window->commandRegistry()->unavailabilityReason( action->objectName().mid( 4 ) );
+    const QString reason = m_window->commandRegistry()->unavailabilityReason( commandId );
     if ( !action->isEnabled() && !reason.isEmpty() )
       tip += QStringLiteral( "\n⚠ %1" ).arg( reason );
     button->setToolTip( tip );

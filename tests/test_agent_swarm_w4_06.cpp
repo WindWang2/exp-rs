@@ -26,6 +26,7 @@
 #include <QLabel>
 #include <QMetaObject>
 #include <QString>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTextEdit>
 #include <QVariantMap>
@@ -348,4 +349,33 @@ TEST_CASE( "lab band layout: empty explicit bands are a usage error [F-S-agent-0
   CHECK_FALSE( sicnu::agent::validateLabKernelParams( QStringLiteral( "band_layout" ), params,
                                                       &error ) );
   CHECK( error.contains( QStringLiteral( "non-empty array" ) ) );
+}
+
+TEST_CASE( "leakage audit view is bounded and refuses unbounded materialization [AG-02-F03]",
+           "[w4-06][agent][data-platform]" )
+{
+  // AG-02-F03: the inline audit view materializes every sample; the cap is a
+  // typed refusal (never a partial audit). Pinned as a source contract — a
+  // functional case would need a 100k-row store fixture.
+  const QString path = QStringLiteral( CMAKE_SOURCE_DIR )
+                       + QStringLiteral( "/src/agent/data_platform_tools.cpp" );
+  QFile source( path );
+  REQUIRE( source.open( QIODevice::ReadOnly ) );
+  const QByteArray text = source.readAll();
+  REQUIRE( text.contains( "kMaxAuditScan" ) );
+  REQUIRE( text.contains( "scan_capped" ) );
+}
+
+TEST_CASE( "spatial failure output survives the MCP boundary [AG-10-F02]", "[w4-06][agent][mcp]" )
+{
+  // AG-10-F02 (MCP leg): the spatial dispatch forwards the failing tool's
+  // partial output through McpToolError.toolData into the tool result's
+  // structuredContent — pinned as a source contract (a functional case needs
+  // a live McpServer socket).
+  const QString path = QStringLiteral( CMAKE_SOURCE_DIR ) + QStringLiteral( "/src/agent/mcp_server.cpp" );
+  QFile source( path );
+  REQUIRE( source.open( QIODevice::ReadOnly ) );
+  const QByteArray text = source.readAll();
+  REQUIRE( text.contains( "err.toolData = sicnu::processing::jsonValueToVariant(result.output)" ) );
+  REQUIRE( text.contains( "callResult[QStringLiteral(\"structuredContent\")] = toolData;" ) );
 }

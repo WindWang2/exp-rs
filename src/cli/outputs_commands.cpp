@@ -417,6 +417,10 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
             options.resume = true;
         }
 
+        // ACP-safe boundary via portable::toLocalPath: the destination crosses
+        // to the fs-consuming export seam as UTF-8 bytes; the seam converts
+        // through toLocalPath/pathFromUtf8 internally (never a bare
+        // fs::path(std::string)).
         const sicnu::outputs::ExportResult result = sicnu::outputs::exportOutputsToDirectory(
             std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ), dest.toStdString(), options );
         if ( result.status == sicnu::outputs::ExportStatus::TooLarge ||

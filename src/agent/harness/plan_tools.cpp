@@ -17,6 +17,7 @@
 #include "grounding_tools.h"
 #include "harness_actions.h"
 #include "harness_verification.h"
+#include "verification/result_lattice.h"
 #include "lab_copilot.h"
 #include "scientific_preflight.h"
 #include "spatial_tools/spatial_tool.h"
@@ -1032,13 +1033,14 @@ class RepairPlanTool final : public SpatialTool
 // manifest (single source of truth), classified onto the capability ladder
 // by the autonomy module.
 //
-sicnu::agent::autonomy::AutonomyDecision decidePlanExecution( const Json::Value &input )
+sicnu::agent::autonomy::AutonomyDecision decideToolExecutionImpl( const std::string &toolId,
+                                                                    const Json::Value &input )
 {
   using namespace sicnu::agent::autonomy;
 
   AutonomyRequest request;
-  request.toolId = "harness:execute_plan";
-  request.actionKey = "harness:execute_plan";
+  request.toolId = toolId;
+  request.actionKey = toolId;
   request.riskClass = riskClassForToolId( request.toolId );
   request.capability = classifyActionRisk( request.riskClass ).capability;
 
@@ -1768,9 +1770,38 @@ Json::Value runResultDocument( const std::shared_ptr<sicnu::workflow::WorkflowRu
         // Result-lattice semantics (#2319): a declared output with no
         // verification evidence is not a warning-tier blemish on an otherwise
         // verified run — part of the contract is simply unevaluated, which is
-        // the lattice's Indeterminate state. FAIL still dominates.
-        if ( overall == Verdict::Pass || overall == Verdict::PassWithWarnings )
-          overall = Verdict::Indeterminate;
+        // the lattice's Indeterminate state. Expressed as a lattice combine
+        // with an Indeterminate input: FAIL still dominates, and only a
+        // pass-family aggregate can sink.
+        const auto verdictToLattice = []( Verdict verdict ) {
+          switch ( verdict )
+          {
+            case Verdict::Fail:
+              return sicnu::verification::LatticeVerdict::Fail;
+            case Verdict::Pass:
+            case Verdict::PassWithWarnings:
+              return sicnu::verification::LatticeVerdict::Pass;
+            case Verdict::Indeterminate:
+              break;
+          }
+          return sicnu::verification::LatticeVerdict::Indeterminate;
+        };
+        const auto latticeToVerdict = []( sicnu::verification::LatticeVerdict verdict ) {
+          switch ( verdict )
+          {
+            case sicnu::verification::LatticeVerdict::Fail:
+              return Verdict::Fail;
+            case sicnu::verification::LatticeVerdict::Pass:
+            case sicnu::verification::LatticeVerdict::Indeterminate:
+              break;
+          }
+          // Unreachable as a combine result (an Indeterminate input forbids
+          // Pass); the honest landing state is Indeterminate either way.
+          return Verdict::Indeterminate;
+        };
+        overall = latticeToVerdict( sicnu::verification::latticeCombine(
+          { verdictToLattice( overall ),
+            sicnu::verification::LatticeVerdict::Indeterminate } ) );
       }
     }
     verificationDoc["artifacts"] = artifacts;
@@ -1904,6 +1935,17 @@ void registerPlanTools()
   registry.registerTool( std::make_shared<RunStatusTool>() );
   // Harness 8.0 (Area J): evidence-driven explanation surface.
   registry.registerTool( std::make_shared<ExplainTool>() );
+}
+
+sicnu::agent::autonomy::AutonomyDecision decideToolExecution( const std::string &toolId,
+                                                              const Json::Value &input )
+{
+  return decideToolExecutionImpl( toolId, input );
+}
+
+sicnu::agent::autonomy::AutonomyDecision decidePlanExecution( const Json::Value &input )
+{
+  return decideToolExecutionImpl( "harness:execute_plan", input );
 }
 
 } // namespace sicnu::agent::harness
