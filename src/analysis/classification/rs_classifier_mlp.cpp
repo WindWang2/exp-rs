@@ -176,17 +176,9 @@ cv::Mat RsMlpBackend::predict( const cv::Mat &X ) const
     out = cv::Mat( raw.rows, 1, CV_32S );
     for ( int i = 0; i < raw.rows; ++i )
     {
-      int bestCol = 0;
-      float bestVal = raw.at<float>( i, 0 );
-      for ( int c = 1; c < raw.cols; ++c )
-      {
-        if ( raw.at<float>( i, c ) > bestVal )
-        {
-          bestVal = raw.at<float>( i, c );
-          bestCol = c;
-        }
-      }
-      out.at<int>( i, 0 ) = mClassLabels.at<int>( bestCol, 0 );
+      // Shared with predictWithProbabilities. A non-finite column 0 must
+      // not stick: NaN comparisons are false (#2738).
+      out.at<int>( i, 0 ) = rsMlpHardLabelForRow( raw.row( i ), mClassLabels );
     }
   }
   catch ( const cv::Exception &e )
@@ -246,15 +238,9 @@ bool RsMlpBackend::predictWithProbabilities( const cv::Mat &X, cv::Mat &outLabel
       // is shared with predictProbabilities() so the two probability paths
       // cannot drift apart numerically.
       writeSoftmaxRow( raw, i, outProbs );
-      int bestCol = 0;
-      float bestVal = raw.at<float>( i, 0 );
-      for ( int c = 1; c < k; ++c )
-        if ( raw.at<float>( i, c ) > bestVal )
-        {
-          bestVal = raw.at<float>( i, c );
-          bestCol = c;
-        }
-      outLabels.at<int>( i, 0 ) = mClassLabels.at<int>( bestCol, 0 );
+      // Same finite argmax as predict(). No finite score writes -1, not
+      // mClassLabels[0] (#2738).
+      outLabels.at<int>( i, 0 ) = rsMlpHardLabelForRow( raw.row( i ), mClassLabels );
     }
     return true;
   }

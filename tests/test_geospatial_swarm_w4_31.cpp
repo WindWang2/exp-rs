@@ -145,6 +145,91 @@ TEST_CASE( "cog validator: overview coverage uses the smallest level [R1-geospat
   CHECK( overviewsPass );
 }
 
+TEST_CASE( "cog validator: overview coverage requires both axes down to one tile",
+           "[geospatial][w4-31][cog]" )
+{
+  ensureGdalRegistered();
+  GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+  REQUIRE( driver != nullptr );
+  const char *options[] = { "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256",
+                            "COMPRESS=LZW", nullptr };
+
+  const auto overviewCheck = []( const std::string &path ) {
+    const CogValidationReport report = validateCog( path );
+    for ( const Json::Value &check : report.checks )
+    {
+      if ( check["check"].asString() == "overviews" )
+        return check;
+    }
+    return Json::Value();
+  };
+  const auto powerOfTwoBlock = []( int value ) {
+    return value >= 128 && ( value & ( value - 1 ) ) == 0;
+  };
+
+  // 8192x512 with factor 2 is an overview of 4096x256: one axis is still
+  // far above one tile. The old OR (smallestX <= 512 || smallestY <= 512)
+  // treated the short axis as coverage.
+  {
+    const std::string dir = scratchDir( "cog_overview_one_axis" );
+    const std::string path = dir + "/wide.tif";
+    GDALDatasetH dataset = GDALCreate( driver, path.c_str(), 8192, 512, 1, GDT_Byte,
+                                       const_cast<char **>( options ) );
+    REQUIRE( dataset != nullptr );
+    const int factors[] = { 2 };
+    REQUIRE( GDALBuildOverviews( dataset, "NEAREST", 1, factors, 0, nullptr,
+                                 nullptr, nullptr ) == CE_None );
+    GDALRasterBandH band = GDALGetRasterBand( dataset, 1 );
+    REQUIRE( GDALGetOverviewCount( band ) == 1 );
+    GDALRasterBandH overview = GDALGetOverview( band, 0 );
+    REQUIRE( overview != nullptr );
+    REQUIRE( GDALGetRasterBandXSize( overview ) == 4096 );
+    REQUIRE( GDALGetRasterBandYSize( overview ) == 256 );
+    int blockX = 0;
+    int blockY = 0;
+    GDALGetBlockSize( overview, &blockX, &blockY );
+    REQUIRE( powerOfTwoBlock( blockX ) );
+    REQUIRE( powerOfTwoBlock( blockY ) );
+    REQUIRE( GDALClose( dataset ) == CE_None );
+
+    const Json::Value check = overviewCheck( path );
+    REQUIRE( check.isObject() );
+    CHECK( check["verdict"].asString() == "fail" );
+    CHECK( check["detail"].asString().find( "levels down to one tile" ) == std::string::npos );
+  }
+
+  // 1024x1024 with factor 4 is a 256x256 overview: both axes are within one
+  // tile, so that part of the check passes. Tiling and compression stay on
+  // the same creation options as the other overview fixture.
+  {
+    const std::string dir = scratchDir( "cog_overview_both_axes" );
+    const std::string path = dir + "/square.tif";
+    GDALDatasetH dataset = GDALCreate( driver, path.c_str(), 1024, 1024, 1, GDT_Byte,
+                                       const_cast<char **>( options ) );
+    REQUIRE( dataset != nullptr );
+    const int factors[] = { 4 };
+    REQUIRE( GDALBuildOverviews( dataset, "NEAREST", 1, factors, 0, nullptr,
+                                 nullptr, nullptr ) == CE_None );
+    GDALRasterBandH band = GDALGetRasterBand( dataset, 1 );
+    REQUIRE( GDALGetOverviewCount( band ) == 1 );
+    GDALRasterBandH overview = GDALGetOverview( band, 0 );
+    REQUIRE( overview != nullptr );
+    REQUIRE( GDALGetRasterBandXSize( overview ) == 256 );
+    REQUIRE( GDALGetRasterBandYSize( overview ) == 256 );
+    int blockX = 0;
+    int blockY = 0;
+    GDALGetBlockSize( overview, &blockX, &blockY );
+    REQUIRE( powerOfTwoBlock( blockX ) );
+    REQUIRE( powerOfTwoBlock( blockY ) );
+    REQUIRE( GDALClose( dataset ) == CE_None );
+
+    const Json::Value check = overviewCheck( path );
+    REQUIRE( check.isObject() );
+    CHECK( check["verdict"].asString() == "pass" );
+    CHECK( check["detail"].asString().find( "levels down to one tile" ) != std::string::npos );
+  }
+}
+
 TEST_CASE( "crs transform: moves preserve geographic bounds handling [F-S-geospatial-02-10]",
            "[geospatial][w4-31]" )
 {

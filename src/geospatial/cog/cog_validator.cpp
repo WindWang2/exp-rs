@@ -189,12 +189,22 @@ CogValidationReport validateCog( const std::string &path )
   std::string overviewDetail = "image within one tile, overviews optional";
   if ( needsOverviews )
   {
-    const bool covered = overviewCount > 0 && ( smallestX <= 512 || smallestY <= 512 );
+    // Both axes, matching the small-image allowance (width AND height).
+    // A 4096x256 overview used to pass because only the short axis was tested.
+    const bool reachedTile = smallestX <= 512 && smallestY <= 512;
+    const bool covered = overviewCount > 0 && reachedTile;
     overviewsOk = covered && overviewsTiled;
-    overviewDetail = covered
-                       ? ( overviewsTiled ? "levels down to one tile, all tiled"
-                                          : "present but some overview levels are untiled" )
-                       : "missing for a large image";
+    if ( !covered )
+    {
+      overviewDetail = overviewCount > 0
+                         ? "present, but an axis stays larger than one tile"
+                         : "missing for a large image";
+    }
+    else
+    {
+      overviewDetail = overviewsTiled ? "levels down to one tile, all tiled"
+                                      : "present but some overview levels are untiled";
+    }
   }
   addCheck( report.checks, "overviews", overviewsOk, overviewDetail );
   allPass = allPass && overviewsOk;

@@ -277,13 +277,16 @@ SeasonalMetrics phenologyThreshold( const std::vector<float> &y,
     return out;
 
   // Season extraction: when start <= end a plain filter; a wrapped season
-  // (start > end) matches doy >= start || doy <= end.
+  // (start > end) matches doy >= start || doy <= end. Day-of-year 0 is an
+  // untimed sample, not a calendar day, and is never in season.
   std::vector<int> idx;
   for ( int i = 0; i < n; ++i )
   {
     if ( !std::isfinite( y[i] ) )
       continue;
     const int doy = doyOf[i];
+    if ( doy < 1 )
+      continue;
     const bool inSeason =
       seasonStartDoy <= seasonEndDoy
         ? ( doy >= seasonStartDoy && doy <= seasonEndDoy )
@@ -823,6 +826,8 @@ namespace
 {
 bool doyInWindow( int doy, const SeasonWindow &window )
 {
+  if ( doy < 1 )
+    return false; // untimed sample; a wrap would otherwise accept doy 0
   return window.startDoy <= window.endDoy
            ? ( doy >= window.startDoy && doy <= window.endDoy )
            : ( doy >= window.startDoy || doy <= window.endDoy );

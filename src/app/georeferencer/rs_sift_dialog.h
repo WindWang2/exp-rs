@@ -14,7 +14,7 @@ class QSpinBox;
  * Exposes 5 numeric controls bound to RsSiftMatcher::Params:
  *  - contrastThreshold (SIFT sensitivity)
  *  - maxMatches (cap before RANSAC)
- *  - minInlierRatio (informational quality floor)
+ *  - minInlierRatio (fail when inliers / capped matches fall below this)
  *  - ransacThreshold (px reprojection tolerance)
  *  - maxImageSide (downsample cap for both SRC and REF)
  */

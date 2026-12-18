@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QColor>
+#include <QList>
 #include <QMainWindow>
 #include <QMap>
 #include <QString>
@@ -212,8 +214,13 @@ class QgsClassificationMainWindow : public QMainWindow
     /// Register \a rasterPath as a Data Asset in the shell DataManager when
     /// available. No-op if no DataManager was injected; failure is logged.
     void registerOutputInDataManager( const QString &rasterPath );
-    /// Merge \a sources into \a targetId via an async recode task. Builds the
-    /// recode config and submits through the existing post-process pipeline.
+    /// Apply a staged class merge to samples and class defs. Returns false
+    /// when the sample commit fails; class defs are left unchanged then.
+    bool applyPendingClassMerge();
+    /// Merge \a sources into \a targetId via an async recode task. The sample
+    /// relabel and class-def update run only after that recode succeeds, so a
+    /// failed or cancelled recode leaves the table and the samples as they
+    /// were. Refuses to start while a classify/post-process job is busy.
     void runMergeClasses( const QList<int> &sources, int targetId,
                           const QString &targetName, const QColor &targetColor );
     /// Enable/disable the merge action based on current row selection count.
@@ -284,10 +291,22 @@ class QgsClassificationMainWindow : public QMainWindow
     QString m_lastClassifyPath;
     QString m_lastPostRasterPath;
     QString m_lastPostVectorPath;
-    /// Output path of the most recent class-merge, set in runMergeClasses and
-    /// cleared at the start of each post-process task. Used to gate DataManager
-    /// registration so only merges (not sieve/majority/clump) are registered.
+    /// Output path of the in-flight class merge. Set in runMergeClasses and
+    /// cleared when another post-process starts or the merge task settles.
+    /// Gates DataManager registration and the deferred class-table update so
+    /// only a successful merge (not sieve/majority/clump) rewrites classes.
     QString m_lastMergeOutputPath;
+    /// Sample relabel + class-def edit held until the merge recode succeeds.
+    /// Cleared without applying when that recode fails or is cancelled.
+    struct PendingClassMerge
+    {
+      bool active = false;
+      QList<int> sources;
+      int targetId = 0;
+      QString targetName;
+      QColor targetColor;
+    };
+    PendingClassMerge m_pendingClassMerge;
 
     QCheckBox *m_exportClassifiedCb = nullptr;
     QCheckBox *m_exportPostRasterCb = nullptr;

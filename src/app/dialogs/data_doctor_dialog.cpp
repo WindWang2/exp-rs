@@ -16,8 +16,10 @@
 #include "operators/framework/rs_operator_registry.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileDialog>
 #include <QDir>
+#include <QMessageBox>
 #include <QPointer>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -34,7 +36,6 @@
 #include <json/json.h>
 
 #include <algorithm>
-#include <fstream>
 #include <string>
 
 using sicnu::app::ui_callback::marshalTo;
@@ -183,15 +184,17 @@ DataDoctorDialog::DataDoctorDialog( QWidget *parent )
     const QString file = QFileDialog::getSaveFileName(
       this, tr( "Export Report (JSON)…" ), QStringLiteral( "doctor-report.json" ),
       tr( "JSON report (*.json)" ) );
-    if ( !file.isEmpty() )
-      exportReport( file, QStringLiteral( "json" ) );
+    if ( !file.isEmpty() && !exportReport( file, QStringLiteral( "json" ) ) )
+      QMessageBox::warning( this, tr( "Error" ),
+                            tr( "Failed to write the report." ) );
   } );
   connect( m_exportHtmlButton, &QPushButton::clicked, this, [this] {
     const QString file = QFileDialog::getSaveFileName(
       this, tr( "Export Report (HTML)…" ), QStringLiteral( "doctor-report.html" ),
       tr( "HTML report (*.html)" ) );
-    if ( !file.isEmpty() )
-      exportReport( file, QStringLiteral( "html" ) );
+    if ( !file.isEmpty() && !exportReport( file, QStringLiteral( "html" ) ) )
+      QMessageBox::warning( this, tr( "Error" ),
+                            tr( "Failed to write the report." ) );
   } );
   actionRow->addWidget( m_runButton );
   actionRow->addWidget( m_cancelButton );
@@ -296,16 +299,21 @@ bool DataDoctorDialog::exportReport( const QString &filePath, const QString &for
   // falling back to JSON under the wrong extension.
   if ( format != QLatin1String( "json" ) && format != QLatin1String( "html" ) )
     return false;
-  std::ofstream out( filePath.toStdString(), std::ios::binary );
-  if ( !out.is_open() )
-    return false;
   const std::string document = format == QLatin1String( "html" )
                                  ? sicnu::geo::renderDoctorReportHtml( m_items )
                                  : Json::writeString( Json::StreamWriterBuilder(),
                                                       sicnu::geo::renderDoctorReportJson( m_items ) );
-  out << document;
-  out.flush();
-  return out.good();
+  // QFile takes the QString path (UTF-16 on Windows). ofstream(toStdString())
+  // opens through the narrow ANSI code page and drops non-ASCII paths.
+  QFile out( filePath );
+  if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+    return false;
+  const qint64 size = static_cast<qint64>( document.size() );
+  if ( out.write( document.data(), size ) != size || out.error() != QFileDevice::NoError )
+    return false;
+  if ( !out.flush() || out.error() != QFileDevice::NoError )
+    return false;
+  return true;
 }
 
 void DataDoctorDialog::startExamination()

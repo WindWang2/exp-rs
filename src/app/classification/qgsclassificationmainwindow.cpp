@@ -1076,38 +1076,21 @@ void QgsClassificationMainWindow::onMergeClassesRequested( const QList<int> &sou
                    dlg.targetName(), dlg.targetColor() );
 }
 
-void QgsClassificationMainWindow::runMergeClasses( const QList<int> &sources,
-                                                   int targetId,
-                                                   const QString &targetName,
-                                                   const QColor &targetColor )
+bool QgsClassificationMainWindow::applyPendingClassMerge()
 {
-  const QString input = !m_lastPostRasterPath.isEmpty()
-                          ? m_lastPostRasterPath
-                          : m_lastClassifyPath;
-  if ( input.isEmpty() )
-  {
-    if ( statusBar() )
-      statusBar()->showMessage( tr( "No classification result rasters to merge" ), 5000 );
-    return;
-  }
+  if ( !m_pendingClassMerge.active )
+    return true;
 
-  // A merge while a post-process/classify job runs would rewrite the class
-  // definitions but silently drop the recode (startPostProcessTask refuses
-  // under busy) — leaving class table and raster inconsistent.
-  if ( m_classifyBusy )
-  {
-    if ( statusBar() )
-      statusBar()->showMessage(
-        tr( "A classification task is running — wait for it to finish before merging classes" ),
-        5000 );
-    return;
-  }
+  const QList<int> sources = m_pendingClassMerge.sources;
+  const int targetId = m_pendingClassMerge.targetId;
+  const QString targetName = m_pendingClassMerge.targetName;
+  const QColor targetColor = m_pendingClassMerge.targetColor;
+  m_pendingClassMerge = {};
 
-  // Reconcile the sample layer AND the class definitions so the merged
-  // category is the only one left: the recoded raster, the class table, the
-  // palette sidecar and any later Apply must all agree that the source
-  // classes no longer exist (previously the sources survived in m_rois, so
-  // the next Apply un-merged the result).
+  // The recode raster is already published. Relabel samples first, and only
+  // drop the source class definitions after that commit sticks (#1746). A
+  // failed commit returns with the definitions untouched so the caller can
+  // discard the raster instead of pairing it with the old table (#2722).
   const QSet<int> sourceSet( sources.cbegin(), sources.cend() );
   if ( m_sampleLayer && m_sampleLayer->featureCount() > 0 )
   {
@@ -1117,7 +1100,7 @@ void QgsClassificationMainWindow::runMergeClasses( const QList<int> &sources,
       if ( statusBar() )
         statusBar()->showMessage(
           tr( "Cannot start editing the sample layer to relabel merged samples" ), 5000 );
-      return;
+      return false;
     }
     const int fieldIdx = m_sampleLayer->fields().indexOf( QStringLiteral( "cls_id" ) );
     if ( fieldIdx >= 0 )
@@ -1149,15 +1132,14 @@ void QgsClassificationMainWindow::runMergeClasses( const QList<int> &sources,
         // Transactional merge (#1746): the relabel rolled back, so the
         // sample layer still carries the source classes. Dropping their
         // definitions here would orphan every remaining ROI of those
-        // classes (and the recode below would then diverge from the
-        // samples). Abort the whole merge with the classes untouched.
+        // classes. The caller must not adopt the recoded raster either.
         m_sampleLayer->rollBack();
         if ( statusBar() )
           statusBar()->showMessage(
             tr( "Cannot commit the merged sample relabels — merge aborted, "
                 "classes and samples are unchanged" ),
             6000 );
-        return;
+        return false;
       }
     }
     // When the layer was already in an editing session the buffer holds the
@@ -1174,6 +1156,59 @@ void QgsClassificationMainWindow::runMergeClasses( const QList<int> &sources,
     defs.insert( targetId, RsClassDef( targetId, targetName, targetColor ) );
     m_rois->setClassDefs( defs );  // single changed emission
   }
+  return true;
+}
+
+void QgsClassificationMainWindow::runMergeClasses( const QList<int> &sources,
+                                                   int targetId,
+                                                   const QString &targetName,
+                                                   const QColor &targetColor )
+{
+  const QString input = !m_lastPostRasterPath.isEmpty()
+                          ? m_lastPostRasterPath
+                          : m_lastClassifyPath;
+  if ( input.isEmpty() )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage( tr( "No classification result rasters to merge" ), 5000 );
+    return;
+  }
+
+  // A merge while a post-process/classify job runs is refused: the recode
+  // would be dropped (startPostProcessTask returns under busy) and a staged
+  // relabel would have nothing to apply against.
+  if ( m_classifyBusy )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage(
+        tr( "A classification task is running — wait for it to finish before merging classes" ),
+        5000 );
+    return;
+  }
+
+  // The relabel is applied only after the recode succeeds. Probe editability
+  // now so a layer that cannot be edited never starts a raster we would then
+  // have to throw away. The empty session is rolled back; committed labels
+  // stay put until the success callback.
+  if ( m_sampleLayer && m_sampleLayer->featureCount() > 0 )
+  {
+    const bool wasEditable = m_sampleLayer->isEditable();
+    if ( !wasEditable && !m_sampleLayer->startEditing() )
+    {
+      if ( statusBar() )
+        statusBar()->showMessage(
+          tr( "Cannot start editing the sample layer to relabel merged samples" ), 5000 );
+      return;
+    }
+    if ( !wasEditable )
+      m_sampleLayer->rollBack();
+  }
+
+  m_pendingClassMerge.active = true;
+  m_pendingClassMerge.sources = sources;
+  m_pendingClassMerge.targetId = targetId;
+  m_pendingClassMerge.targetName = targetName;
+  m_pendingClassMerge.targetColor = targetColor;
 
   RsPostProcessConfig cfg;
   cfg.inputPath = input;
@@ -1186,8 +1221,17 @@ void QgsClassificationMainWindow::runMergeClasses( const QList<int> &sources,
     + QStringLiteral( "_merged.tif" );
 
   m_lastMergeOutputPath = cfg.outputRasterPath;
-  runPostProcess( cfg, /*loadToLayers=*/true, tr( "Merge Classes" ),
-                  QStringLiteral( "module:classify:postprocess:recode" ) );
+  const long taskId = startPostProcessTask(
+    cfg, /*loadToLayers=*/true, tr( "Merge Classes" ),
+    QStringLiteral( "module:classify:postprocess:recode" ) );
+  // Busy refusal returns before any callback. A scheduler refusal invokes the
+  // failure callback, which also drops the pending merge. Either way a task
+  // that never started must not leave a staged relabel behind.
+  if ( taskId < 0 )
+  {
+    m_pendingClassMerge = {};
+    m_lastMergeOutputPath.clear();
+  }
 }
 
 
@@ -2720,6 +2764,7 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
   m_lastPostRasterPath.clear();
   m_lastPostVectorPath.clear();
   m_lastMergeOutputPath.clear();
+  m_pendingClassMerge = {};
   // Clear accuracy metrics
   if ( m_accuracyPanel )
     m_accuracyPanel->clear();
@@ -3379,9 +3424,13 @@ long QgsClassificationMainWindow::startPostProcessTask(
                                       && QFileInfo( outRaster ).fileName().startsWith( QStringLiteral( "sicnu_polygonize_labels_" ) )
                                       && QFileInfo( outRaster ).absolutePath() == QDir::temp().absolutePath();
   // A merge sets m_lastMergeOutputPath before submitting; every other entry
-  // clears it so the success callback only registers merges in DataManager.
+  // clears it so the success callback only registers merges in DataManager
+  // and does not apply a staged relabel to an unrelated output.
   if ( m_lastMergeOutputPath != outRaster )
+  {
     m_lastMergeOutputPath.clear();
+    m_pendingClassMerge = {};
+  }
   setClassifyBusy( true );
 
   sicnu::jobs::JobRequest req;
@@ -3437,6 +3486,19 @@ long QgsClassificationMainWindow::startPostProcessTask(
     /*cancelCallback=*/nullptr,
     /*autoLoad=*/false,
     [this, outRaster, outVector, doPoly, polygonizeIntermediate, loadToLayers]( const QString &, const Json::Value &payload ) {
+      // Samples and class defs change only once this recode has published.
+      // A failed commit leaves both untouched, so the raster must not be
+      // adopted either (#2722).
+      if ( m_pendingClassMerge.active && m_lastMergeOutputPath == outRaster )
+      {
+        if ( !applyPendingClassMerge() )
+        {
+          setClassifyBusy( false );
+          QFile::remove( outRaster );
+          m_lastMergeOutputPath.clear();
+          return;
+        }
+      }
       setClassifyBusy( false );
       if ( m_workflow )
         m_workflow->setHasPostProcessResult( true );
@@ -3508,6 +3570,9 @@ long QgsClassificationMainWindow::startPostProcessTask(
       setClassifyBusy( false );
       if ( polygonizeIntermediate )
         QFile::remove( outRaster );
+      // The recode did not become the session result. Drop the staged
+      // relabel so the class table and sample labels stay as they were.
+      m_pendingClassMerge = {};
       m_lastMergeOutputPath.clear();
       if ( isCanceled )
       {

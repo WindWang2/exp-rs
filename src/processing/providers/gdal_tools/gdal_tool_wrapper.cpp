@@ -243,9 +243,10 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
         bool substituted = false;
         for ( QString &arg : args )
         {
-            if ( arg.contains( target ) )
+            // #2715: paths are separate argv entries; do not substring-replace.
+            if ( arg == target )
             {
-                arg.replace( target, staged );
+                arg = staged;
                 substituted = true;
             }
         }
@@ -341,6 +342,7 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
                         break;
                     }
                 }
+                // #2714: staged output was already published; do not replace or delete it.
                 if ( !producedThroughStagedToolOutput && !capturedStdout.isEmpty() )
                 {
                     // stdout-capturing tools (gdalinfo/ogrinfo) publish through
@@ -371,7 +373,7 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
                                 .arg( QString::fromUtf8( e.what() ) ) );
                     }
                 }
-                else if ( QFileInfo::exists( outPath ) )
+                else if ( !producedThroughStagedToolOutput && QFileInfo::exists( outPath ) )
                 {
                     // No stdout this run: an existing file is a stale result,
                     // not this run's output.

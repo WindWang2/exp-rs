@@ -278,7 +278,7 @@ Json::Value RsTerrainLandformOperator::run( const Json::Value &params,
                                        + " scales supported" );
     }
 
-    const bool byteClassProduct = product == "landform" || product == "geomorphon";
+    const bool byteClassProduct = product == "landform_class" || product == "geomorphon";
     GdalStreamingOutput out( QString::fromStdString( outputPath ), width, height,
                              product == "tpi_multiscale" ? static_cast<int>( radii.size() )
                                                          : 1,

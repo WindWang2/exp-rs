@@ -930,10 +930,11 @@ sicnu::data::Result<SplitManifest> SplitEngine::generatePlain( SplitManifest man
         case SplitMethod::SpatialBuffer:
         {
             // Greedy test selection in shuffled order with an exclusion
-            // radius around every accepted test sample. Three outcomes per
-            // sample: accepted → Test; within the buffer of a test pick →
-            // Unassigned (may not train against a near-duplicate test
-            // sample); everything else → Train/Validation by ratio.
+            // radius around every accepted test sample. Accepted → Test;
+            // within the buffer of a test pick, or validBounds == false →
+            // Unassigned (must not train and must not be test — an
+            // unlocatable sample can share a real place with a test pick);
+            // everything else → Train/Validation by ratio.
             QVector<int> order( inputs.size() );
             for ( int i = 0; i < inputs.size(); ++i )
                 order[i] = i;
@@ -945,7 +946,11 @@ sicnu::data::Result<SplitManifest> SplitEngine::generatePlain( SplitManifest man
             {
                 const SplitInput &input = inputs.at( candidate );
                 if ( !input.validBounds )
+                {
+                    // No location: same outcome as a buffer exclusion (#2729).
+                    excluded.insert( candidate );
                     continue;
+                }
                 const double centerX = ( input.minX + input.maxX ) / 2.0;
                 const double centerY = ( input.minY + input.maxY ) / 2.0;
                 bool tooClose = false;
@@ -1057,20 +1062,29 @@ sicnu::data::Result<SplitManifest> SplitEngine::generatePlain( SplitManifest man
         }
         case SplitMethod::Temporal:
         {
-            // Groups ordered by earliest member time; whole groups move
-            // together (older data trains, newer data tests).
+            // Groups ordered by earliest real member time; whole groups move
+            // together (older data trains, newer data tests). timeMs <= 0 is
+            // "none" (split.h), not an observation — a 0 must not pull the
+            // group ahead of every real timestamp. A group with no real time
+            // keeps the max() initializer and sorts after every dated group.
             const auto table = keyTable( inputs, []( const SplitInput &input ) {
                 return input.groupId;
             } );
+            const auto earliestReal = [&table, &inputs]( const QString &key ) {
+                qint64 time = std::numeric_limits<qint64>::max();
+                for ( const int index : table.value( key ) )
+                {
+                    const qint64 sampleTime = inputs.at( index ).timeMs;
+                    if ( sampleTime > 0 )
+                        time = qMin( time, sampleTime );
+                }
+                return time;
+            };
             QStringList groupNames = table.keys();
             std::sort( groupNames.begin(), groupNames.end(),
-                       [&table, &inputs]( const QString &a, const QString &b ) {
-                           qint64 timeA = std::numeric_limits<qint64>::max();
-                           for ( const int index : table.value( a ) )
-                               timeA = qMin( timeA, inputs.at( index ).timeMs );
-                           qint64 timeB = std::numeric_limits<qint64>::max();
-                           for ( const int index : table.value( b ) )
-                               timeB = qMin( timeB, inputs.at( index ).timeMs );
+                       [&earliestReal]( const QString &a, const QString &b ) {
+                           const qint64 timeA = earliestReal( a );
+                           const qint64 timeB = earliestReal( b );
                            if ( timeA != timeB )
                                return timeA < timeB;
                            return a < b;

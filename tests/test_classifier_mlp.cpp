@@ -4,6 +4,7 @@
 #include <opencv2/core.hpp>
 #include <cstring>
 
+#include <limits>
 #include <set>
 
 #include "rs_classifier_mlp.h"
@@ -195,4 +196,67 @@ TEST_CASE( "RsMlpBackend: fit fails closed on malformed label matrices",
     REQUIRE_FALSE( backend->fit( X, yWide ) );
     REQUIRE_FALSE( backend->isFitted() );
   }
+}
+
+// #2738: NaN comparisons are false, so an argmax that seeds bestCol at 0
+// never replaces a NaN in column 0. The hard label must be the later finite
+// class, not mClassLabels[0]. A row with no finite score is -1 (not a
+// class; the pipeline remaps negative predictions to unclassified). Class 0
+// remains a real label when it is the finite maximum.
+TEST_CASE( "RsMlpBackend: argmax skips a non-finite column 0",
+           "[obia][classifier][mlp][argmax]" )
+{
+  cv::Mat labels( 3, 1, CV_32S );
+  labels.at<int>( 0, 0 ) = 10;
+  labels.at<int>( 1, 0 ) = 20;
+  labels.at<int>( 2, 0 ) = 30;
+
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float inf = std::numeric_limits<float>::infinity();
+
+  cv::Mat nanThenFinite( 1, 3, CV_32F );
+  nanThenFinite.at<float>( 0, 0 ) = nan;
+  nanThenFinite.at<float>( 0, 1 ) = -0.4f;
+  nanThenFinite.at<float>( 0, 2 ) = 0.2f;
+  const int finiteWinner = rsMlpHardLabelForRow( nanThenFinite, labels );
+  REQUIRE( finiteWinner == 30 );
+  REQUIRE( finiteWinner != labels.at<int>( 0, 0 ) );
+
+  // A later finite score that is smaller than any typical positive still
+  // beats a NaN in column 0.
+  cv::Mat nanThenNegative( 1, 2, CV_32F );
+  nanThenNegative.at<float>( 0, 0 ) = nan;
+  nanThenNegative.at<float>( 0, 1 ) = -3.0f;
+  REQUIRE( rsMlpHardLabelForRow( nanThenNegative, labels ) == 20 );
+
+  cv::Mat noneFinite( 1, 3, CV_32F );
+  noneFinite.at<float>( 0, 0 ) = nan;
+  noneFinite.at<float>( 0, 1 ) = inf;
+  noneFinite.at<float>( 0, 2 ) = -inf;
+  const int noScore = rsMlpHardLabelForRow( noneFinite, labels );
+  REQUIRE( noScore == -1 );
+  REQUIRE( noScore != labels.at<int>( 0, 0 ) );
+
+  // Anti-over-correction: a finite column 0 is still a real winner, and a
+  // tie keeps the earlier column.
+  cv::Mat finiteFirst( 1, 3, CV_32F );
+  finiteFirst.at<float>( 0, 0 ) = 0.9f;
+  finiteFirst.at<float>( 0, 1 ) = 0.1f;
+  finiteFirst.at<float>( 0, 2 ) = inf;
+  REQUIRE( rsMlpHardLabelForRow( finiteFirst, labels ) == 10 );
+
+  cv::Mat tie( 1, 2, CV_32F );
+  tie.at<float>( 0, 0 ) = 1.0f;
+  tie.at<float>( 0, 1 ) = 1.0f;
+  REQUIRE( rsMlpHardLabelForRow( tie, labels ) == 10 );
+
+  // Class id 0 is a real label when it is the finite maximum. It must not
+  // be confused with the -1 no-score sentinel.
+  cv::Mat zeroIsClass( 2, 1, CV_32S );
+  zeroIsClass.at<int>( 0, 0 ) = 0;
+  zeroIsClass.at<int>( 1, 0 ) = 7;
+  cv::Mat zeroWins( 1, 2, CV_32F );
+  zeroWins.at<float>( 0, 0 ) = 1.0f;
+  zeroWins.at<float>( 0, 1 ) = nan;
+  REQUIRE( rsMlpHardLabelForRow( zeroWins, zeroIsClass ) == 0 );
 }

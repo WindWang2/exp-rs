@@ -21,8 +21,10 @@
 #include "runtime/observability/trace.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QMessageBox>
 #include <QHeaderView>
 #include <QHideEvent>
 #include <QMainWindow>
@@ -36,7 +38,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-#include <fstream>
+#include <string>
 
 namespace sicnu::app
 {
@@ -169,9 +171,16 @@ RuntimeObservabilityDialog::RuntimeObservabilityDialog( QWidget *parent )
       tr( "CSV metrics (*.csv)" ) );
     if ( !file.isEmpty() )
     {
-      QSettings().setValue( QStringLiteral( "preferences/observability/lastExportDir" ),
-                            QFileInfo( file ).absolutePath() );
-      exportMetrics( file, QStringLiteral( "csv" ), metricsExportLimit() );
+      if ( !exportMetrics( file, QStringLiteral( "csv" ), metricsExportLimit() ) )
+      {
+        QMessageBox::warning( this, tr( "Error" ),
+                              tr( "Failed to write the metrics file." ) );
+      }
+      else
+      {
+        QSettings().setValue( QStringLiteral( "preferences/observability/lastExportDir" ),
+                              QFileInfo( file ).absolutePath() );
+      }
     }
   } );
   connect( m_exportJsonButton, &QPushButton::clicked, this, [this] {
@@ -183,9 +192,16 @@ RuntimeObservabilityDialog::RuntimeObservabilityDialog( QWidget *parent )
       tr( "JSON metrics (*.json)" ) );
     if ( !file.isEmpty() )
     {
-      QSettings().setValue( QStringLiteral( "preferences/observability/lastExportDir" ),
-                            QFileInfo( file ).absolutePath() );
-      exportMetrics( file, QStringLiteral( "json" ), metricsExportLimit() );
+      if ( !exportMetrics( file, QStringLiteral( "json" ), metricsExportLimit() ) )
+      {
+        QMessageBox::warning( this, tr( "Error" ),
+                              tr( "Failed to write the metrics file." ) );
+      }
+      else
+      {
+        QSettings().setValue( QStringLiteral( "preferences/observability/lastExportDir" ),
+                              QFileInfo( file ).absolutePath() );
+      }
     }
   } );
   exportRow->addWidget( m_exportCsvButton );
@@ -509,16 +525,20 @@ bool RuntimeObservabilityDialog::exportMetrics( const QString &filePath, const Q
     return false;
   const std::vector<sicnu::runtime::observability::ObservabilityExportRecord> recent =
     sicnu::runtime::observability::recentExportRecords( records, limit );
-  std::ofstream out( filePath.toStdString(), std::ios::binary );
-  if ( !out.is_open() )
+  const std::string document = format == QLatin1String( "csv" )
+                                 ? sicnu::runtime::observability::exportMetricsCsv( recent )
+                                 : Json::writeString( Json::StreamWriterBuilder(),
+                                                      sicnu::runtime::observability::exportMetricsJson( recent ) );
+  // QString path via QFile. ofstream(toStdString()) is the narrow ANSI open.
+  QFile out( filePath );
+  if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
     return false;
-  if ( format == QLatin1String( "csv" ) )
-    out << sicnu::runtime::observability::exportMetricsCsv( recent );
-  else
-    out << Json::writeString(
-      Json::StreamWriterBuilder(), sicnu::runtime::observability::exportMetricsJson( recent ) );
-  out.flush();
-  return out.good();
+  const qint64 size = static_cast<qint64>( document.size() );
+  if ( out.write( document.data(), size ) != size || out.error() != QFileDevice::NoError )
+    return false;
+  if ( !out.flush() || out.error() != QFileDevice::NoError )
+    return false;
+  return true;
 }
 
 } // namespace sicnu::app

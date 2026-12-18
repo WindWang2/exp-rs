@@ -5,12 +5,44 @@
 // this backend overrides both fit() (to one-hot encode labels into a stable
 // column order and capture that order) and predict() (to argmax the output
 // back onto true class ids). predictProbabilities() softmaxes the activations.
+// Non-finite activations are not candidates. A row with none is labeled -1,
+// not mClassLabels[0]: class 0 is a real trained id, and the classification
+// pipeline remaps any negative prediction to the unclassified sentinel.
 #pragma once
 
 #include "qgis_analysis_export.h"
 #include "rs_classifier_cv_backend.h"
 
 #include <opencv2/ml.hpp>
+
+#include <cmath>
+
+/// Hard label for one ANN output row (CV_32F, one row). Only finite scores
+/// compete; ties keep the earlier column (strict >). Returns -1 when the
+/// row has no finite score or the winning column is outside \a classLabels.
+/// -1 is not a class (#2738).
+inline int rsMlpHardLabelForRow( const cv::Mat &row, const cv::Mat &classLabels )
+{
+  if ( row.empty() || row.type() != CV_32F || row.rows < 1
+       || classLabels.empty() || classLabels.type() != CV_32S )
+    return -1;
+
+  const float *vals = row.ptr<float>( 0 );
+  int bestCol = -1;
+  float bestVal = 0.0f;
+  for ( int c = 0; c < row.cols; ++c )
+  {
+    const float val = vals[c];
+    if ( std::isfinite( val ) && ( bestCol < 0 || val > bestVal ) )
+    {
+      bestVal = val;
+      bestCol = c;
+    }
+  }
+  if ( bestCol < 0 || bestCol >= classLabels.rows )
+    return -1;
+  return classLabels.at<int>( bestCol, 0 );
+}
 
 class QGIS_ANALYSIS_EXPORT RsMlpBackend : public RsClassifierCvBackend<cv::ml::ANN_MLP>
 {

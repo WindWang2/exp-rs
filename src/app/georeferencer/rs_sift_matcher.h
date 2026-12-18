@@ -30,7 +30,7 @@ class RsSiftMatcher
     {
         double contrastThreshold = 0.04;   //!< SIFT contrast threshold (lower = more keypoints)
         int    maxMatches        = 100;    //!< Cap on matches kept before RANSAC
-        double minInlierRatio    = 0.5;    //!< Informational (caller may filter on this)
+        double minInlierRatio    = 0.5;    //!< Fail when inliers / matches passed to RANSAC is below this
         double ransacThreshold   = 3.0;    //!< Pixel reprojection tolerance for findHomography
         int    maxImageSide      = 2048;   //!< Downscale so max(W,H) <= this value
     };
@@ -45,8 +45,8 @@ class RsSiftMatcher
     struct Result
     {
         QVector<Match> inliers;
-        int            totalMatches = 0;
-        double         inlierRatio  = 0.0;
+        int            totalMatches = 0; //!< Match count before the maxMatches cap
+        double         inlierRatio  = 0.0; //!< inliers / matches actually passed to RANSAC
         QString        errorMessage;
         bool ok() const { return errorMessage.isEmpty(); }
     };

@@ -52,18 +52,23 @@ namespace exp_agent
       return std::string();
     }
 
-    /// Reads one pixel (nearest, north-up affine) across all bands, plus the
-    /// WAVELENGTH metadata grid. Returns false on any IO problem.
+    /// Reads one pixel (nearest) across all bands, plus the WAVELENGTH
+    /// metadata grid. (x, y) goes through the full 6-coefficient inverse, so
+    /// rotated and sheared grids are not treated as north-up. A degenerate
+    /// inverse (including a zero gt[1] or gt[5] on a north-up grid) and any
+    /// point the inverse places outside the raster fail closed. With
+    /// gt[2] == gt[4] == 0 the mapping matches (x-gt[0])/gt[1], (y-gt[3])/gt[5].
+    /// Returns false on those misses or on any IO problem.
     bool readSpectrum( GDALDataset *ds, double x, double y, std::vector<double> *values,
                        std::vector<double> *wavelengthsNm )
     {
       double geotransform[6] = { 0, 1, 0, 0, 0, 1 };
       ds->GetGeoTransform( geotransform );
-      if ( !std::isfinite( geotransform[1] ) || geotransform[1] == 0.0 ||
-           !std::isfinite( geotransform[5] ) || geotransform[5] == 0.0 )
+      double inv[6] = {};
+      if ( !GDALInvGeoTransform( geotransform, inv ) )
         return false;
-      const double col = ( x - geotransform[0] ) / geotransform[1];
-      const double row = ( y - geotransform[3] ) / geotransform[5];
+      const double col = inv[0] + inv[1] * x + inv[2] * y;
+      const double row = inv[3] + inv[4] * x + inv[5] * y;
       if ( !std::isfinite( col ) || !std::isfinite( row ) )
         return false;
       if ( col < 0 || row < 0 || col >= ds->GetRasterXSize() || row >= ds->GetRasterYSize() )

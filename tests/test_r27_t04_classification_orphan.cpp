@@ -159,28 +159,50 @@ TEST_CASE( "Classification: merge rollback keeps class definitions (source contr
 {
   // A rolled-back relabel cannot be induced deterministically on a memory
   // layer in-process; pin the structural guarantee instead (same approach
-  // as the r26 source-scan contracts): the rollBack branch must leave the
-  // function before any class definition is dropped, so no ROI can become
-  // an orphan when the commit failed.
+  // as the r26 source-scan contracts): the rollBack branch must leave
+  // applyPendingClassMerge before any class definition is dropped, so no
+  // ROI can become an orphan when the commit failed. runMergeClasses only
+  // stages that edit and submits the recode (#2722).
   QFile source( QStringLiteral( CMAKE_SOURCE_DIR "/src/app/classification/qgsclassificationmainwindow.cpp" ) );
   REQUIRE( source.open( QIODevice::ReadOnly | QIODevice::Text ) );
   const QString text = QString::fromUtf8( source.readAll() );
+
+  const qsizetype applyBegin = text.indexOf( QStringLiteral( "bool QgsClassificationMainWindow::applyPendingClassMerge" ) );
+  REQUIRE( applyBegin >= 0 );
+  const qsizetype applyEnd = text.indexOf( QStringLiteral( "\nvoid QgsClassificationMainWindow::" ), applyBegin + 10 );
+  REQUIRE( applyEnd > applyBegin );
+  const QString applyBody = text.mid( applyBegin, applyEnd - applyBegin );
+
+  const qsizetype rollbackPos = applyBody.indexOf( QStringLiteral( "rollBack()" ) );
+  REQUIRE( rollbackPos >= 0 );
+  // The rollback branch must EXIT before any class definition is dropped:
+  // the return sits between the rollBack and the (success-path) setClassDefs.
+  // RED pre-fix: no return — defs were dropped after rollback.
+  const qsizetype returnPos = applyBody.indexOf( QStringLiteral( "return" ),
+                                                 applyBody.indexOf( QChar::LineFeed, rollbackPos ) );
+  const qsizetype defsPos = applyBody.indexOf( QStringLiteral( "setClassDefs" ), rollbackPos );
+  REQUIRE( returnPos >= 0 );
+  REQUIRE( defsPos > returnPos );
+  CHECK( returnPos < defsPos );
 
   const qsizetype mergeBegin = text.indexOf( QStringLiteral( "void QgsClassificationMainWindow::runMergeClasses" ) );
   REQUIRE( mergeBegin >= 0 );
   const qsizetype mergeEnd = text.indexOf( QStringLiteral( "\nvoid QgsClassificationMainWindow::" ), mergeBegin + 10 );
   REQUIRE( mergeEnd > mergeBegin );
-  const QString body = text.mid( mergeBegin, mergeEnd - mergeBegin );
+  const QString mergeBody = text.mid( mergeBegin, mergeEnd - mergeBegin );
+  CHECK( mergeBody.contains( QStringLiteral( "m_classifyBusy" ) ) );
+  CHECK( mergeBody.indexOf( QStringLiteral( "setClassDefs" ) ) < 0 );
+  CHECK( mergeBody.indexOf( QStringLiteral( "changeAttributeValues" ) ) < 0 );
 
-  const qsizetype rollbackPos = body.indexOf( QStringLiteral( "rollBack()" ) );
-  REQUIRE( rollbackPos >= 0 );
-  // The rollback branch must EXIT the merge before any class definition is
-  // dropped: the return sits between the rollBack and the (success-path)
-  // setClassDefs. RED pre-fix: no return — defs were dropped after rollback.
-  const qsizetype returnPos = body.indexOf( QStringLiteral( "return" ),
-                                            body.indexOf( QChar::LineFeed, rollbackPos ) );
-  const qsizetype defsPos = body.indexOf( QStringLiteral( "setClassDefs" ), rollbackPos );
-  REQUIRE( returnPos >= 0 );
-  REQUIRE( defsPos > returnPos );
-  CHECK( returnPos < defsPos );
+  const qsizetype applyCall = text.indexOf( QStringLiteral( "!applyPendingClassMerge()" ) );
+  const qsizetype sidecar = text.indexOf( QStringLiteral( "writeClassMetadataSidecar( outRaster )" ) );
+  REQUIRE( applyCall >= 0 );
+  REQUIRE( sidecar > applyCall );
+
+  const qsizetype failMsg = text.indexOf( QStringLiteral( "Post-processing failed:" ) );
+  REQUIRE( failMsg >= 0 );
+  const qsizetype pendingClear = text.lastIndexOf( QStringLiteral( "m_pendingClassMerge" ), failMsg );
+  REQUIRE( pendingClear >= 0 );
+  CHECK( failMsg - pendingClear < 600 );
+  CHECK( text.mid( pendingClear, failMsg - pendingClear ).indexOf( QStringLiteral( "setClassDefs" ) ) < 0 );
 }

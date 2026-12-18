@@ -686,7 +686,7 @@ Json::Value runSpectralIndexCore(const std::string& defaultIndex,
     } else if (params.isMember("after") && params["after"].isString()) {
         canonicalParams["postfire"] = params["after"].asString();
     }
-    if (indexName == "DNBR") {
+    if (indexName == "dNBR") {
         // Identity/resume keys must use the bands that will actually be read.
         // With a separate post-fire raster, omitted postNir/postSwir2 resolve
         // to the primary NIR/SWIR2 band numbers; recording the raw zero would

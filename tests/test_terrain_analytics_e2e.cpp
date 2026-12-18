@@ -14,6 +14,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <gdal.h>
+
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -437,6 +439,7 @@ TEST_CASE( "rs:terrain_landform products E2E", "[terrain][landform][operator][e2
 
     GdalDatasetWrapper outDs;
     REQUIRE( outDs.open( dir.filePath( "geom.tif" ) ) );
+    CHECK( outDs.bandDataType( 1 ) == GDT_Byte );
     std::vector<float> forms( static_cast<size_t>( kW ) * kH );
     REQUIRE( outDs.readBandData( 1, forms.data(), kW, kH ) );
     for ( const float f : forms )
@@ -452,6 +455,7 @@ TEST_CASE( "rs:terrain_landform products E2E", "[terrain][landform][operator][e2
     REQUIRE( runT.ok );
     GdalDatasetWrapper tpiDs;
     REQUIRE( tpiDs.open( dir.filePath( "tpi.tif" ) ) );
+    CHECK( tpiDs.bandDataType( 1 ) == GDT_Float32 );
     CHECK( tpiDs.bandCount() == 2 );
     std::vector<float> tpiBand( static_cast<size_t>( kW ) * kH );
     REQUIRE( tpiDs.readBandData( 2, tpiBand.data(), kW, kH ) );
@@ -466,6 +470,44 @@ TEST_CASE( "rs:terrain_landform products E2E", "[terrain][landform][operator][e2
     const RunResult runL = runOperator( "rs:terrain_landform", lc );
     REQUIRE( runL.ok );
     CHECK( runL.json["classHistogram"]["0"].asUInt64() == kW * kH );
+    GdalDatasetWrapper classDs;
+    REQUIRE( classDs.open( dir.filePath( "classes.tif" ) ) );
+    CHECK( classDs.bandDataType( 1 ) == GDT_Byte );
+    bool classHasNd = false;
+    CHECK( classDs.bandNoDataValue( 1, &classHasNd ) == Catch::Approx( 255.0 ) );
+    CHECK( classHasNd );
+
+    // A DEM hole is output NoData 255, not a float class beside the DEM sentinel.
+    {
+        constexpr int kN = 7;
+        RsSyntheticRasterBuilder hole( kN, kN, 1 );
+        hole.withCrs( "EPSG:32650" );
+        hole.withGeoTransform( 0.0, 1.0, static_cast<double>( kN ), -1.0 );
+        hole.withNoData( -9999.0 );
+        hole.withConstantValue( 1, 42.0f );
+        hole.withPixel( 1, 3, 3, -9999.0f );
+        const QString holeDem = hole.writeToDisk( dir.filePath( "hole_dem.tif" ) );
+        REQUIRE( !holeDem.isEmpty() );
+        Json::Value holeParams( Json::objectValue );
+        holeParams["input"] = holeDem.toStdString();
+        holeParams["output"] = dir.filePath( "hole_class.tif" ).toStdString();
+        holeParams["product"] = "landform_class";
+        holeParams["inner_radius"] = 1.0;
+        holeParams["outer_radius"] = 2.0;
+        const RunResult runHole = runOperator( "rs:terrain_landform", holeParams );
+        REQUIRE( runHole.ok );
+        GdalDatasetWrapper holeDs;
+        REQUIRE( holeDs.open( dir.filePath( "hole_class.tif" ) ) );
+        CHECK( holeDs.bandDataType( 1 ) == GDT_Byte );
+        bool holeHasNd = false;
+        const double holeNd = holeDs.bandNoDataValue( 1, &holeHasNd );
+        CHECK( holeHasNd );
+        CHECK( holeNd == Catch::Approx( 255.0 ) );
+        std::vector<float> holeClasses( static_cast<size_t>( kN ) * kN );
+        REQUIRE( holeDs.readBandData( 1, holeClasses.data(), kN, kN ) );
+        CHECK( holeClasses[3 * kN + 3] == static_cast<float>( holeNd ) );
+        CHECK_FALSE( runHole.json["classHistogram"].isMember( "255" ) );
+    }
 
     // Geographic plateau DEM: classified as flat/plains when cells are properly scaled
     constexpr double kCellDegL = 0.00027778;

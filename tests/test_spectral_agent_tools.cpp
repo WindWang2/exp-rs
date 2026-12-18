@@ -75,6 +75,36 @@ namespace
         point.append( y );
         return point;
     }
+
+    /// 4x4 single-band Float32 GeoTIFF. @p markedCol/@p markedRow is @p mark;
+    /// every other pixel is 1. @p geotransform is stored as given, rotation
+    /// terms included.
+    QString writeMarkedRaster( const QTemporaryDir &dir, const QString &name,
+                               const double geotransform[6], int markedCol, int markedRow, float mark )
+    {
+        const QString path = dir.filePath( name );
+        GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
+        if ( !driver )
+            return QString();
+        GDALDataset *ds = driver->Create( path.toStdString().c_str(), 4, 4, 1, GDT_Float32, nullptr );
+        if ( !ds )
+            return QString();
+        double gt[6];
+        for ( int i = 0; i < 6; ++i )
+            gt[i] = geotransform[i];
+        if ( ds->SetGeoTransform( gt ) != CE_None )
+        {
+            GDALClose( ds );
+            return QString();
+        }
+        std::vector<float> line( 4, 1.0f );
+        GDALRasterBand *band = ds->GetRasterBand( 1 );
+        for ( int row = 0; row < 4; ++row )
+            band->RasterIO( GF_Write, 0, row, 4, 1, line.data(), 4, 1, GDT_Float32, 0, 0 );
+        band->RasterIO( GF_Write, markedCol, markedRow, 1, 1, &mark, 1, 1, GDT_Float32, 0, 0 );
+        GDALClose( ds );
+        return path;
+    }
 } // namespace
 
 int main( int argc, char *argv[] )
@@ -311,4 +341,62 @@ TEST_CASE("Agent tools validate their parameter schemas", "[agent][spectral_tool
     auto unknown = audit.execute( bad );
     REQUIRE_FALSE( unknown.success );
     REQUIRE( unknown.errorCode == "INVALID_PARAMETER" );
+}
+
+TEST_CASE( "spatial:spectral_inspect honors geotransform rotation (#2734)",
+           "[agent][spectral_tools]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    SpectralInspectTool tool;
+
+    // Shear: x = 10*col + 5*row, y = 2*col - 10*row.
+    // Pixel (1, 1) center is (22.5, -12). Ignoring gt[2] and gt[4] lands on
+    // pixel (2, 1), whose value is the fill 1, not the mark 7.
+    const double sheared[6] = { 0.0, 10.0, 5.0, 0.0, 2.0, -10.0 };
+    const QString shearedPath =
+        writeMarkedRaster( dir, QStringLiteral( "sheared.tif" ), sheared, 1, 1, 7.0f );
+    REQUIRE( !shearedPath.isEmpty() );
+
+    Json::Value hit;
+    hit["path"] = shearedPath.toStdString();
+    hit["point"] = pointParam( 22.5, -12.0 );
+    const auto hitRes = tool.execute( hit );
+    REQUIRE( hitRes.success );
+    REQUIRE( hitRes.output["reflectance"].size() == 1 );
+    CHECK( hitRes.output["reflectance"][0].asDouble() == Catch::Approx( 7.0 ).margin( 1e-5 ) );
+
+    // (0, -5): the north-up formula maps to pixel (0, 0), which is inside.
+    // The full inverse column is negative — success would be the wrong pixel.
+    Json::Value outside;
+    outside["path"] = shearedPath.toStdString();
+    outside["point"] = pointParam( 0.0, -5.0 );
+    const auto outsideRes = tool.execute( outside );
+    CHECK_FALSE( outsideRes.success );
+    CHECK( outsideRes.errorCode == "NO_DATA" );
+
+    // gt[2] == gt[4] == 0 must match the old formula: (15, -15) → pixel (1, 1).
+    const double northUp[6] = { 0.0, 10.0, 0.0, 0.0, 0.0, -10.0 };
+    const QString northUpPath =
+        writeMarkedRaster( dir, QStringLiteral( "northup.tif" ), northUp, 1, 1, 7.0f );
+    REQUIRE( !northUpPath.isEmpty() );
+    Json::Value plain;
+    plain["path"] = northUpPath.toStdString();
+    plain["point"] = pointParam( 15.0, -15.0 );
+    const auto plainRes = tool.execute( plain );
+    REQUIRE( plainRes.success );
+    CHECK( plainRes.output["reflectance"][0].asDouble() == Catch::Approx( 7.0 ).margin( 1e-5 ) );
+
+    // Nonzero gt[1] and gt[5], but singular (det = 1*1 - 2*0.5 = 0). The old
+    // gt[1]/gt[5] check would accept (0.5, 0.5); the inverse must fail.
+    const double singular[6] = { 0.0, 1.0, 2.0, 0.0, 0.5, 1.0 };
+    const QString singularPath =
+        writeMarkedRaster( dir, QStringLiteral( "singular.tif" ), singular, 0, 0, 4.0f );
+    REQUIRE( !singularPath.isEmpty() );
+    Json::Value badGt;
+    badGt["path"] = singularPath.toStdString();
+    badGt["point"] = pointParam( 0.5, 0.5 );
+    const auto badRes = tool.execute( badGt );
+    CHECK_FALSE( badRes.success );
+    CHECK( badRes.errorCode == "NO_DATA" );
 }

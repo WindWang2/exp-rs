@@ -48,6 +48,10 @@ void loadColorTable( const QString &path, QVector<QRgb> &table )
 }
 
 /// After recode old→new, rebuild palette so new ids keep old colors.
+/// Identity entries (old == new) are applied last: a merge map also records
+/// target→target, and a QMap walk would otherwise leave the highest source
+/// id's color on the surviving class (#2721). A pure rename (old != new, and
+/// new is not itself an identity key) still copies the old color.
 void remappedColorTable( QVector<QRgb> &table, const QMap<int, int> &map )
 {
   if ( table.isEmpty() || map.isEmpty() )
@@ -60,12 +64,19 @@ void remappedColorTable( QVector<QRgb> &table, const QMap<int, int> &map )
   if ( maxNew >= out.size() )
     out.resize( maxNew + 1 );
 
-  for ( auto it = map.constBegin(); it != map.constEnd(); ++it )
-  {
-    const int oldId = it.key();
-    const int newId = it.value();
+  const auto paint = [&table, &out]( int oldId, int newId ) {
     if ( oldId >= 0 && oldId < table.size() && newId >= 0 )
       out[newId] = table[oldId];
+  };
+  for ( auto it = map.constBegin(); it != map.constEnd(); ++it )
+  {
+    if ( it.key() != it.value() )
+      paint( it.key(), it.value() );
+  }
+  for ( auto it = map.constBegin(); it != map.constEnd(); ++it )
+  {
+    if ( it.key() == it.value() )
+      paint( it.key(), it.value() );
   }
   table = std::move( out );
 }

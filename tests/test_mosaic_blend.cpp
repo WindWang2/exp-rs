@@ -64,6 +64,38 @@ TEST_CASE( "Multiband: constant inputs reconstruct the weighted value exactly",
     }
 }
 
+TEST_CASE( "Multiband: weight on the last pixel of an odd window is preserved",
+           "[processing][mosaic][blend]" )
+{
+    // #2719: two levels. The odd edge used to be omitted from the coarse
+    // average, so a weight that sits only there reconstructed as A (10).
+    {
+        const int w = 3, h = 1;
+        const std::vector<float> a = { 10.0f, 10.0f, 10.0f };
+        const std::vector<float> b = { 0.0f, 0.0f, 0.0f };
+        const std::vector<double> wB = { 0.0, 0.0, 1.0 };
+        std::vector<float> out;
+        REQUIRE( blendMultibandWindow( a, b, wB, w, h, 2, &out ) );
+        REQUIRE( out.size() == 3 );
+        CHECK( out[0] == Approx( 10.0f ).margin( 1e-3 ) );
+        CHECK( out[1] == Approx( 10.0f ).margin( 1e-3 ) );
+        CHECK( out[2] == Approx( 0.0f ).margin( 1e-3 ) );
+    }
+    // Odd height, one column: weight only on the last row.
+    {
+        const int w = 1, h = 3;
+        const std::vector<float> a = { 10.0f, 10.0f, 10.0f };
+        const std::vector<float> b = { 0.0f, 0.0f, 0.0f };
+        const std::vector<double> wB = { 0.0, 0.0, 1.0 };
+        std::vector<float> out;
+        REQUIRE( blendMultibandWindow( a, b, wB, w, h, 2, &out ) );
+        REQUIRE( out.size() == 3 );
+        CHECK( out[0] == Approx( 10.0f ).margin( 1e-3 ) );
+        CHECK( out[1] == Approx( 10.0f ).margin( 1e-3 ) );
+        CHECK( out[2] == Approx( 0.0f ).margin( 1e-3 ) );
+    }
+}
+
 TEST_CASE( "Multiband: weight extremes reproduce each side exactly",
            "[processing][mosaic][blend]" )
 {

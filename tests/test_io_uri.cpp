@@ -4,6 +4,7 @@
   containment, long paths, Unicode), subdataset/VSI/STAC/in-memory kinds.
  ***************************************************************************/
 
+#include "geospatial/remote/remote_identity_token.h"
 #include "geospatial/util/resource_uri.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -377,6 +378,35 @@ TEST_CASE( "percent-encoded '=' redacts credential query pairs only",
   const std::string malformed =
     "https://data.example.com/x.tif?token%3DSE%GCRET";
   CHECK( displayed( malformed ) == malformed );
+}
+
+TEST_CASE( "remote identity URL drops the same credential queries display redaction masks",
+           "[io][uri][identity]" )
+{
+  // Display redaction splits on '&' and ';' and decodes a pair with no raw
+  // '='. The identity URL must drop the whole query in those same cases,
+  // and keep a query that has no credential key.
+  const auto basis = []( const std::string &url ) {
+    return sicnu::geo::remoteIdentityUrlBasis( url );
+  };
+
+  const std::string semicolon =
+    basis( "https://example.com/data.tif?a=1;token=SECRETVALUE;b=2" );
+  CHECK( semicolon.find( "SECRETVALUE" ) == std::string::npos );
+  CHECK( semicolon == "https://example.com/data.tif" );
+
+  const std::string encodedEquals =
+    basis( "https://example.com/data.tif?token%3DSECRETVALUE" );
+  CHECK( encodedEquals.find( "SECRETVALUE" ) == std::string::npos );
+  CHECK( encodedEquals == "https://example.com/data.tif" );
+
+  const std::string benign =
+    basis( "https://example.com/data.tif?a=1;b=2&c=3" );
+  CHECK( benign == "https://example.com/data.tif?a=1;b=2&c=3" );
+
+  const std::string benignEncoded =
+    basis( "https://example.com/data.tif?file%3Dname" );
+  CHECK( benignEncoded == "https://example.com/data.tif?file%3Dname" );
 }
 
 TEST_CASE( "file:// URIs classify as local filesystem resources (Oracle-B1.1)",

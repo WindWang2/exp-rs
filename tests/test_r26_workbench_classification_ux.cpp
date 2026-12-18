@@ -12,12 +12,14 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QColorDialog>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QFile>
 #include <QLayout>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QSet>
 #include <QSignalSpy>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -82,6 +84,41 @@ sicnu::AlgorithmTaskInfo waitForTerminalTask( long taskId )
     QThread::msleep( 5 );
   }
   return info;
+}
+
+QSet<long> taskIdsNow()
+{
+  QSet<long> ids;
+  const QList<sicnu::AlgorithmTaskInfo> tasks = sicnu::TaskCenter::instance().allTasks();
+  for ( const sicnu::AlgorithmTaskInfo &info : tasks )
+    ids.insert( info.taskId );
+  return ids;
+}
+
+/// First task that appears after \a already and reaches a terminal state.
+/// Pumps the GUI thread so the window's success/failure callback runs.
+sicnu::AlgorithmTaskInfo waitForNewTerminalTask( const QSet<long> &already )
+{
+  for ( int attempt = 0; attempt < 1000; ++attempt )
+  {
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 5 );
+    const QList<sicnu::AlgorithmTaskInfo> tasks = sicnu::TaskCenter::instance().allTasks();
+    for ( const sicnu::AlgorithmTaskInfo &info : tasks )
+    {
+      if ( already.contains( info.taskId ) )
+        continue;
+      if ( info.status == sicnu::TaskStatus::Completed
+           || info.status == sicnu::TaskStatus::Failed
+           || info.status == sicnu::TaskStatus::Canceled )
+      {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 50 );
+        return info;
+      }
+    }
+    QThread::msleep( 5 );
+  }
+  sicnu::AlgorithmTaskInfo missed;
+  return missed;
 }
 
 /// 32x32 Int32 class-ID raster the post-process task accepts.
@@ -293,6 +330,8 @@ TEST_CASE( "ClassificationStudio: merging classes closes the loop on defs and sa
 
   // Trigger the private slot (opens RsMergeClassesDialog) and accept it —
   // the dialog always targets the smallest source id (targetId).
+  // Class defs and sample labels are applied in the recode success callback,
+  // so wait for that task instead of observing the pre-recode table.
   QTimer acceptDialog;
   acceptDialog.setInterval( 0 );
   QObject::connect( &acceptDialog, &QTimer::timeout, [] {
@@ -302,6 +341,7 @@ TEST_CASE( "ClassificationStudio: merging classes closes the loop on defs and sa
         dialog->accept();
     }
   } );
+  const QSet<long> beforeMerge = taskIdsNow();
   acceptDialog.start();
   const QList<int> mergeSources{ targetId, absorbedId };
   const bool invoked = QMetaObject::invokeMethod(
@@ -311,9 +351,11 @@ TEST_CASE( "ClassificationStudio: merging classes closes the loop on defs and sa
     Q_ARG( QString, QStringLiteral( "Merged" ) ),
     Q_ARG( QColor, QColor( 10, 20, 30 ) ) );
   REQUIRE( invoked );
-  QCoreApplication::processEvents( QEventLoop::AllEvents, 200 );
   acceptDialog.stop();
-  QCoreApplication::processEvents( QEventLoop::AllEvents, 200 );
+  const sicnu::AlgorithmTaskInfo mergeInfo = waitForNewTerminalTask( beforeMerge );
+  INFO( mergeInfo.errorMessage.toStdString() );
+  REQUIRE( mergeInfo.taskId > 0 );
+  REQUIRE( mergeInfo.status == sicnu::TaskStatus::Completed );
 
   // Absorbed class definition is gone from the (rebuilt) table.
   bool absorbedStillListed = false;
@@ -338,6 +380,88 @@ TEST_CASE( "ClassificationStudio: merging classes closes the loop on defs and sa
     }
   }
   CHECK( relabeled == 1 );
+}
+
+TEST_CASE( "ClassificationStudio: a failed class merge leaves samples and defs unchanged",
+           "[classify][ux][r26-workbench][merge]" )
+{
+  ensureApp();
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+  REQUIRE( makeLabelRaster( tmp.path() + QStringLiteral( "/labels.tif" ) ).isEmpty() );
+
+  QgsClassificationMainWindow w( nullptr );
+  auto *table = w.findChild<RsClassTableWidget *>();
+  auto *tableWidget = table ? table->findChild<QTableWidget *>() : nullptr;
+  REQUIRE( tableWidget != nullptr );
+  const int rowsBefore = tableWidget->rowCount();
+  REQUIRE( rowsBefore >= 2 );
+  const int targetId = tableWidget->item( 0, 0 )->data( Qt::UserRole ).toInt();
+  const int absorbedId = tableWidget->item( 1, 0 )->data( Qt::UserRole ).toInt();
+  REQUIRE( targetId != absorbedId );
+
+  auto *sampleLayer = sampleLayerOf( w );
+  REQUIRE( sampleLayer != nullptr );
+  addSample( sampleLayer, absorbedId, 0.0, 0.0 );
+  REQUIRE( sampleLayer->featureCount() == 1 );
+
+  RsPostProcessConfig config = mergeablePostProcessConfig( tmp );
+  const long taskId = w.startPostProcessTask(
+    config, /*loadToLayers=*/false, QStringLiteral( "merge setup" ),
+    QStringLiteral( "module:classify:postprocess" ) );
+  REQUIRE( taskId > 0 );
+  REQUIRE( waitForTerminalTask( taskId ).status == sicnu::TaskStatus::Completed );
+  QCoreApplication::processEvents( QEventLoop::AllEvents, 100 );
+
+  // The merge output is <inputBase>_merged.tif. A directory at that path
+  // makes the atomic publish fail, so the recode never becomes the result.
+  QDir outDir( tmp.path() );
+  REQUIRE( outDir.mkdir( QStringLiteral( "post_merged.tif" ) ) );
+
+  QTimer acceptDialog;
+  acceptDialog.setInterval( 0 );
+  QObject::connect( &acceptDialog, &QTimer::timeout, [] {
+    for ( QWidget *widget : QApplication::topLevelWidgets() )
+    {
+      if ( auto *dialog = qobject_cast<RsMergeClassesDialog *>( widget ) )
+        dialog->accept();
+    }
+  } );
+  const QSet<long> beforeMerge = taskIdsNow();
+  acceptDialog.start();
+  const QList<int> mergeSources{ targetId, absorbedId };
+  const bool invoked = QMetaObject::invokeMethod(
+    &w, "onMergeClassesRequested",
+    Q_ARG( QList<int>, mergeSources ),
+    Q_ARG( int, targetId ),
+    Q_ARG( QString, QStringLiteral( "Merged" ) ),
+    Q_ARG( QColor, QColor( 10, 20, 30 ) ) );
+  REQUIRE( invoked );
+  acceptDialog.stop();
+  const sicnu::AlgorithmTaskInfo mergeInfo = waitForNewTerminalTask( beforeMerge );
+  INFO( mergeInfo.errorMessage.toStdString() );
+  REQUIRE( mergeInfo.taskId > 0 );
+  REQUIRE( mergeInfo.status == sicnu::TaskStatus::Failed );
+  REQUIRE_FALSE( w.hasInFlightCompute() );
+
+  bool absorbedStillListed = false;
+  CHECK( tableWidget->rowCount() == rowsBefore );
+  for ( int row = 0; row < tableWidget->rowCount(); ++row )
+  {
+    if ( tableWidget->item( row, 0 )->data( Qt::UserRole ).toInt() == absorbedId )
+      absorbedStillListed = true;
+  }
+  CHECK( absorbedStillListed );
+
+  int stillAbsorbed = 0;
+  QgsFeatureIterator it = sampleLayer->getFeatures();
+  QgsFeature f;
+  while ( it.nextFeature( f ) )
+  {
+    if ( f.attribute( QStringLiteral( "cls_id" ) ).toInt() == absorbedId )
+      ++stillAbsorbed;
+  }
+  CHECK( stillAbsorbed == 1 );
 }
 
 TEST_CASE( "ClassificationStudio: switching images with samples asks first",
