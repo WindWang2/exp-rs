@@ -4,6 +4,8 @@
 
 #include <QHash>
 
+#include <cstdint>
+
 QMap<int, QMap<quint32, int>> RsHierarchyClassConsolidator::consolidate(
   const RsObjectHierarchy &hierarchy,
   const QMap<int, QMap<quint32, int>> &levelSegmentClasses,
@@ -88,17 +90,16 @@ QMap<int, QMap<quint32, int>> RsHierarchyClassConsolidator::consolidate(
         if ( children.isEmpty() )
           continue;
 
-        // Pixel-count weights are integral (RsSegmentMap::pixelCount is int),
-        // so the shared kernel applies unchanged: the double accumulation
-        // only ever held integer-valued doubles, and a parent object's total
-        // pixel count already lives inside the system's int invariant.
-        QHash<int, int> classWeights;
+        // pixelCount() truncates above 2^31. A wrapped negative weight is
+        // ignored by the majority kernel (bestCount starts at 0), so the
+        // area vote accumulates pixelCount64 in int64_t (#2736).
+        QHash<int, int64_t> classWeights;
         for ( quint32 childId : children )
         {
           if ( result[lvl].contains( childId ) )
           {
-            int cId = result[lvl][childId];
-            classWeights[cId] += fineMap.pixelCount( childId );
+            const int cId = result[lvl][childId];
+            classWeights[cId] += fineMap.pixelCount64( childId );
           }
         }
 

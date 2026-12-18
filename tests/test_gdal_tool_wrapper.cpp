@@ -19,6 +19,17 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#if defined( _WIN32 )
+#include <stdlib.h>
+#endif
+#if defined( __APPLE__ )
+#include <crt_externs.h>
+#endif
+
 // Test that MergedChannels mode captures stderr in readAllStandardOutput
 TEST_CASE("QProcess MergedChannels captures stderr", "[gdal][tool][error]") {
     // Run a command that writes to stderr and fails
@@ -177,6 +188,142 @@ struct CliEnvironment {
         else qunsetenv( key.constData() );
     }
 };
+
+// Re-exec contract, argv after the program path (#2714, #2715):
+//   --sicnu-gdal-wrapper-fake <argv-log> <input> <output>
+// Only the output entry equals the FileDestination, so staging may replace
+// that entry and no other. The input entry contains the destination as a
+// proper substring; the child copies it unchanged into the log, writes
+// kGdalFakeToolPayload to the output entry, and prints stdout so a published
+// file is not mistaken for a stale stdout result.
+constexpr char kGdalFakeToolSentinel[] = "--sicnu-gdal-wrapper-fake";
+constexpr char kGdalFakeToolPayload[] = "tool-bytes";
+
+bool writeExact( const QString &path, const QByteArray &bytes )
+{
+    QFile file( path );
+    if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        return false;
+    const bool wrote = file.write( bytes ) == bytes.size();
+    file.flush();
+    file.close();
+    return wrote;
+}
+
+#if defined( _WIN32 )
+bool isWideSentinel( const wchar_t *arg )
+{
+    if ( !arg )
+        return false;
+    const char *sentinel = kGdalFakeToolSentinel;
+    for ( ; *sentinel; ++sentinel, ++arg )
+    {
+        if ( *arg != static_cast<wchar_t>( *sentinel ) )
+            return false;
+    }
+    return *arg == L'\0';
+}
+#else
+bool loadPosixArguments( std::vector<std::string> *args )
+{
+#if defined( __APPLE__ )
+    char **argv = *_NSGetArgv();
+    const int argc = *_NSGetArgc();
+    if ( !argv || argc < 0 )
+        return false;
+    args->reserve( static_cast<std::size_t>( argc ) );
+    for ( int i = 0; i < argc; ++i )
+        args->emplace_back( argv[i] ? argv[i] : "" );
+    return true;
+#else
+    FILE *file = std::fopen( "/proc/self/cmdline", "rb" );
+    if ( !file )
+        return false;
+    std::string data;
+    char buffer[1024];
+    for ( ;; )
+    {
+        const std::size_t n = std::fread( buffer, 1, sizeof buffer, file );
+        if ( n == 0 )
+            break;
+        data.append( buffer, n );
+    }
+    std::fclose( file );
+    std::size_t start = 0;
+    for ( std::size_t i = 0; i < data.size(); ++i )
+    {
+        if ( data[i] != '\0' )
+            continue;
+        args->emplace_back( data.data() + start, i - start );
+        start = i + 1;
+    }
+    return !args->empty();
+#endif
+}
+#endif
+
+// Runs before main. A child re-exec used as the fake GDAL tool exits here,
+// before Catch2. The test process itself does not carry the sentinel.
+void serveGdalWrapperFakeToolIfRequested()
+{
+#if defined( _WIN32 )
+    const int argc = __argc;
+    wchar_t **argv = __wargv;
+    if ( argc < 5 || !argv || !isWideSentinel( argv[1] ) )
+        return;
+#else
+    std::vector<std::string> args;
+    if ( !loadPosixArguments( &args ) || args.size() < 5 || args[1] != kGdalFakeToolSentinel )
+        return;
+#endif
+    try
+    {
+#if defined( _WIN32 )
+        if ( argv[2] && argv[3] )
+            writeExact( QString::fromWCharArray( argv[2] ), QString::fromWCharArray( argv[3] ).toUtf8() );
+        if ( argv[4] )
+            writeExact( QString::fromWCharArray( argv[4] ), QByteArray( kGdalFakeToolPayload ) );
+#else
+        writeExact( QString::fromLocal8Bit( args[2].c_str() ),
+                    QByteArray( args[3].data(), static_cast<qsizetype>( args[3].size() ) ) );
+        writeExact( QString::fromLocal8Bit( args[4].c_str() ), QByteArray( kGdalFakeToolPayload ) );
+#endif
+        std::fputs( "stdout-noise\n", stdout );
+        std::fflush( stdout );
+    }
+    catch ( ... )
+    {
+        // Sentinel already matched: still exit below so Catch2 cannot start.
+    }
+    // _Exit skips destructors, so the writes above are flushed first.
+    // Falling through into Catch2 would re-run the suite as the fake tool.
+    std::_Exit( 0 );
+}
+
+struct GdalWrapperFakeToolHook
+{
+    GdalWrapperFakeToolHook() { serveGdalWrapperFakeToolIfRequested(); }
+};
+const GdalWrapperFakeToolHook gdalWrapperFakeToolHook;
+
+class StagedFileProbe : public GdalToolWrapper {
+public:
+    QString inputPath;
+    QString argvLogPath;
+    QString name() const override { return QStringLiteral( "staged_file_probe" ); }
+    QString displayName() const override { return name(); }
+    QString toolName() const override { return QCoreApplication::applicationFilePath(); }
+    void initAlgorithm( const QVariantMap & ) override
+    {
+        addParameter( new QgsProcessingParameterFileDestination( QStringLiteral( "OUTPUT" ), QStringLiteral( "Output" ) ) );
+    }
+    QgsProcessingAlgorithm *createInstance() const override { return new StagedFileProbe; }
+    QStringList buildArgs( const QVariantMap &parameters, QgsProcessingContext &, QgsProcessingFeedback * ) override
+    {
+        return { QString::fromLatin1( kGdalFakeToolSentinel ), argvLogPath, inputPath,
+                 parameters.value( QStringLiteral( "OUTPUT" ) ).toString() };
+    }
+};
 }
 
 TEST_CASE( "GDAL wrapper preserves the child exit code and streamed diagnostic", "[gdal][wrapper-diagnostic]" )
@@ -290,4 +437,52 @@ TEST_CASE( "CLI wrappers reject a sidecar when the declared output is missing", 
     mainOutput.close();
     CHECK( generic.processAlgorithm( params, context, &feedback ).value( QStringLiteral( "OUTPUT" ) ).toString() == output );
     CHECK( otb.processAlgorithm( params, context, &feedback ).value( QStringLiteral( "OUTPUT" ) ).toString() == output );
+}
+
+TEST_CASE( "GDAL wrapper keeps a published staged FileDestination and rewrites only an exact output argument",
+           "[gdal][wrapper-staging]" )
+{
+    // #2714: gdal2xyz / gdalbuildvrt publish a staged FileDestination, then the
+    // result loop deleted it (merged stdout is non-empty, so the stale-file
+    // branch ran). #2715: an input path that merely contains the destination
+    // was rewritten too. The fake tool is this executable; it does not run GDAL.
+    ensureCliTestApplication();
+    QTemporaryDir temporary;
+    REQUIRE( temporary.isValid() );
+    const QString output = temporary.filePath( QStringLiteral( "result.xyz" ) );
+    const QString input = output + QStringLiteral( ".source" );
+    const QString argvLog = temporary.filePath( QStringLiteral( "argv-input.bin" ) );
+    REQUIRE( input.contains( output ) );
+    REQUIRE( input != output );
+
+    StagedFileProbe algorithm;
+    algorithm.inputPath = input;
+    algorithm.argvLogPath = argvLog;
+    algorithm.initAlgorithm( {} );
+    QgsProcessingContext context;
+    QgsProcessingFeedback feedback;
+    const QVariantMap params{ { QStringLiteral( "OUTPUT" ), output } };
+    QVariantMap results;
+    try
+    {
+        results = algorithm.processAlgorithm( params, context, &feedback );
+    }
+    catch ( const QgsProcessingException &error )
+    {
+        FAIL( error.what().toStdString() );
+    }
+
+    CHECK( results.value( QStringLiteral( "OUTPUT" ) ).toString() == output );
+    QFile published( output );
+    REQUIRE( published.open( QIODevice::ReadOnly ) );
+    CHECK( published.readAll() == QByteArray( kGdalFakeToolPayload ) );
+
+    QFile log( argvLog );
+    REQUIRE( log.open( QIODevice::ReadOnly ) );
+    const QByteArray recorded = log.readAll();
+#if defined( Q_OS_WIN )
+    CHECK( recorded == input.toUtf8() );
+#else
+    CHECK( recorded == input.toLocal8Bit() );
+#endif
 }

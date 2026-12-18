@@ -6,6 +6,7 @@
 #include <QPair>
 
 #include <algorithm>
+#include <cstdint>
 
 const RsSegmentMap RsObjectHierarchy::sEmptyMap;
 const QMap<quint32, quint32> RsObjectHierarchy::sEmptyParentTable;
@@ -64,8 +65,10 @@ double RsObjectHierarchy::areaRatioToParent( int level, quint32 segmentId ) cons
     if ( parentId == 0 )
         return 0.0;
 
-    const int childArea = mLevels[level].pixelCount( segmentId );
-    const int parentArea = mLevels[level + 1].pixelCount( parentId );
+    // pixelCount() truncates above 2^31. A wrapped negative area hits the
+    // <= 0 guard and reports ratio 0 for a real object (#2736).
+    const int64_t childArea = mLevels[level].pixelCount64( segmentId );
+    const int64_t parentArea = mLevels[level + 1].pixelCount64( parentId );
     if ( parentArea <= 0 || childArea <= 0 )
         return 0.0;
     return static_cast<double>( childArea ) / static_cast<double>( parentArea );

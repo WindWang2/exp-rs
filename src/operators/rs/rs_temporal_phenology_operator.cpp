@@ -43,6 +43,16 @@ const char *const kPhenologyBandNames[kPhenologyBandCount] = {
   "sos", "pos", "eos", "los", "amplitude", "base", "integral",
   "greenup_rate", "senescence_rate", "greenup_mid_doy", "senescence_mid_doy"
 };
+
+// doy 0 is an untimed sample (Qt dayOfYear is 1..366). A wrapping window
+// matches `doy >= start || doy <= end`, which would otherwise count 0.
+bool sampleInSeason( int doy, int startDoy, int endDoy )
+{
+  if ( doy < 1 )
+    return false;
+  return startDoy <= endDoy ? ( doy >= startDoy && doy <= endDoy )
+                            : ( doy >= startDoy || doy <= endDoy );
+}
 } // namespace
 
 std::string RsTemporalPhenologyOperator::description() const
@@ -404,12 +414,7 @@ Json::Value RsTemporalPhenologyOperator::run( const Json::Value &params, RSOpera
         pixSeries[s] = v;
         if ( !std::isfinite( v ) )
           continue;
-        const int doy = doyOf[s];
-        const bool inSeason =
-          seasonStartDoy <= seasonEndDoy
-            ? ( doy >= seasonStartDoy && doy <= seasonEndDoy )
-            : ( doy >= seasonStartDoy || doy <= seasonEndDoy );
-        if ( inSeason )
+        if ( sampleInSeason( doyOf[s], seasonStartDoy, seasonEndDoy ) )
           ++validInSeason;
       }
       const bool ok = validInSeason >= minValidPerSeason;
@@ -453,12 +458,7 @@ Json::Value RsTemporalPhenologyOperator::run( const Json::Value &params, RSOpera
           const float v = series[s * tilePixels + i];
           if ( !std::isfinite( v ) )
             continue;
-          const int doy = doyOf[s];
-          const bool inSeason =
-            window2.startDoy <= window2.endDoy
-              ? ( doy >= window2.startDoy && doy <= window2.endDoy )
-              : ( doy >= window2.startDoy || doy <= window2.endDoy );
-          if ( inSeason )
+          if ( sampleInSeason( doyOf[s], window2.startDoy, window2.endDoy ) )
             ++validInSeason2;
         }
         const float *values2 = nullptr;

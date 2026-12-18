@@ -322,3 +322,99 @@ TEST_CASE( "R31-T03 WP16: other stages keep their numeric results",
   CHECK( out.pixels[3] == 90 );
   CHECK( out.pixels[4] == 70 );
 }
+
+TEST_CASE( "Post-process recode: identity mapping keeps the surviving class color",
+           "[classify][post][merge][2721]" )
+{
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  const QString input = dir.filePath( QStringLiteral( "pal.tif" ) );
+
+  GDALAllRegister();
+  GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+  REQUIRE( driver != nullptr );
+  GDALDatasetH ds = GDALCreate( driver, input.toUtf8().constData(), 3, 1, 1,
+                                GDT_Byte, nullptr );
+  REQUIRE( ds != nullptr );
+  unsigned char pixels[3] = { 1, 3, 5 };
+  GDALRasterBandH band = GDALGetRasterBand( ds, 1 );
+  REQUIRE( GDALRasterIO( band, GF_Write, 0, 0, 3, 1, pixels, 3, 1,
+                         GDT_Byte, 0, 0 ) == CE_None );
+  GDALColorTableH ct = GDALCreateColorTable( GPI_RGB );
+  const auto setEntry = [&]( int index, short r, short g, short b ) {
+    const GDALColorEntry entry{ r, g, b, 255 };
+    GDALSetColorEntry( ct, index, &entry );
+  };
+  setEntry( 0, 0, 0, 0 );
+  setEntry( 1, 10, 0, 0 );
+  setEntry( 2, 0, 0, 0 );
+  setEntry( 3, 0, 180, 0 );
+  setEntry( 4, 0, 0, 0 );
+  setEntry( 5, 0, 0, 240 );
+  GDALSetRasterColorTable( band, ct );
+  GDALSetRasterColorInterpretation( band, GCI_PaletteIndex );
+  GDALDestroyColorTable( ct );
+  GDALClose( ds );
+
+  RsPostProcessConfig cfg;
+  cfg.inputPath = input;
+  cfg.outputRasterPath = dir.filePath( QStringLiteral( "merged.tif" ) );
+  cfg.runSieve = false;
+  cfg.runMajority = false;
+  cfg.runClump = false;
+  cfg.runRecode = true;
+  cfg.runPolygonize = false;
+  // Same shape as buildRecodeMap({1, 3, 5}, 1): every source, plus identity.
+  cfg.recodeMap.insert( 1, 1 );
+  cfg.recodeMap.insert( 3, 1 );
+  cfg.recodeMap.insert( 5, 1 );
+  cfg.creationOptions = { QStringLiteral( "TILED=YES" ),
+                          QStringLiteral( "COMPRESS=DEFLATE" ) };
+
+  RsPostProcessTask mergeTask( cfg );
+  REQUIRE( mergeTask.run() );
+  REQUIRE( mergeTask.result().ok );
+
+  GDALDatasetH merged = GDALOpen( cfg.outputRasterPath.toUtf8().constData(), GA_ReadOnly );
+  REQUIRE( merged != nullptr );
+  unsigned char mergedPx[3] = { 0, 0, 0 };
+  REQUIRE( GDALRasterIO( GDALGetRasterBand( merged, 1 ), GF_Read, 0, 0, 3, 1,
+                         mergedPx, 3, 1, GDT_Byte, 0, 0 ) == CE_None );
+  CHECK( mergedPx[0] == 1 );
+  CHECK( mergedPx[1] == 1 );
+  CHECK( mergedPx[2] == 1 );
+  GDALColorTableH mergedCt = GDALGetRasterColorTable( GDALGetRasterBand( merged, 1 ) );
+  REQUIRE( mergedCt != nullptr );
+  const GDALColorEntry *kept = GDALGetColorEntry( mergedCt, 1 );
+  REQUIRE( kept != nullptr );
+  // Identity wins. The pre-fix QMap walk left class 5's blue here.
+  CHECK( kept->c1 == 10 );
+  CHECK( kept->c2 == 0 );
+  CHECK( kept->c3 == 0 );
+  GDALClose( merged );
+
+  // Pure rename: 7 is not an identity key, so class 5's color must move.
+  cfg.outputRasterPath = dir.filePath( QStringLiteral( "renamed.tif" ) );
+  cfg.recodeMap.clear();
+  cfg.recodeMap.insert( 5, 7 );
+  RsPostProcessTask renameTask( cfg );
+  REQUIRE( renameTask.run() );
+  REQUIRE( renameTask.result().ok );
+
+  GDALDatasetH renamed = GDALOpen( cfg.outputRasterPath.toUtf8().constData(), GA_ReadOnly );
+  REQUIRE( renamed != nullptr );
+  unsigned char renamedPx[3] = { 0, 0, 0 };
+  REQUIRE( GDALRasterIO( GDALGetRasterBand( renamed, 1 ), GF_Read, 0, 0, 3, 1,
+                         renamedPx, 3, 1, GDT_Byte, 0, 0 ) == CE_None );
+  CHECK( renamedPx[0] == 1 );
+  CHECK( renamedPx[1] == 3 );
+  CHECK( renamedPx[2] == 7 );
+  GDALColorTableH renamedCt = GDALGetRasterColorTable( GDALGetRasterBand( renamed, 1 ) );
+  REQUIRE( renamedCt != nullptr );
+  const GDALColorEntry *moved = GDALGetColorEntry( renamedCt, 7 );
+  REQUIRE( moved != nullptr );
+  CHECK( moved->c1 == 0 );
+  CHECK( moved->c2 == 0 );
+  CHECK( moved->c3 == 240 );
+  GDALClose( renamed );
+}

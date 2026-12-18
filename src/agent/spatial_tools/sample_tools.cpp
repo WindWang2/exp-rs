@@ -167,6 +167,16 @@ class SamplePixelsTool final : public SpatialTool
         if ( haveTargetCrs && !sourceSrs.IsSame( &targetSrs ) )
           transformCoords = true;
       }
+      // #2733: contract is {lon, lat} / x,y. GDAL 3 defaults to authority
+      // order (lat, lon for EPSG:4326). Pin traditional GIS order on both
+      // SRS objects after they are assigned and before transformTo — same
+      // discipline as gdal_cell_geometry.cpp. The no-transform {x,y} path
+      // (coordinates already in the raster CRS) does not use these objects.
+      if ( transformCoords )
+      {
+        sourceSrs.SetAxisMappingStrategy( OAMS_TRADITIONAL_GIS_ORDER );
+        targetSrs.SetAxisMappingStrategy( OAMS_TRADITIONAL_GIS_ORDER );
+      }
 
       int hasNoData = 0;
       const double nodata = band->GetNoDataValue( &hasNoData );

@@ -195,7 +195,9 @@ Json::Value GdalPolygonizeOperator::run(const Json::Value& params,
 
     const GIntBig featureCount = OGR_L_GetFeatureCount(layer, TRUE);
 
-    GDALClose(dstDs);
+    // GDALClose flushes and invalidates the handle. A failed destination
+    // flush must not publish a partial vector; the source is still closed.
+    const CPLErr dstCloseErr = GDALClose(dstDs);
     GDALClose(srcDs);
 
     if (context.isCancelled()) {
@@ -206,6 +208,12 @@ Json::Value GdalPolygonizeOperator::run(const Json::Value& params,
     if (err != CE_None) {
         if (workPath != outputPath) removeVectorFiles(QString::fromStdString(workPath));
         throw RSOperatorError(ErrorCode::GdalError, "GDALPolygonize failed for: " + inputPath);
+    }
+
+    if (dstCloseErr != CE_None) {
+        if (workPath != outputPath) removeVectorFiles(QString::fromStdString(workPath));
+        throw RSOperatorError(ErrorCode::GdalError,
+                              "Failed to close polygonize output: " + workPath);
     }
 
     if (workPath != outputPath) {

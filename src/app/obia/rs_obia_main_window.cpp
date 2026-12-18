@@ -191,7 +191,7 @@ void RsObiaMainWindow::setupToolbar()
     rangeSpin->setSingleStep( 0.5 );
     rangeSpin->setValue( schemaDoubleDefault( "rs:obia_segment", "rangeRadius", 15.0 ) );
     SicnuDialogHelp::tip( rangeSpin, tr(
-      "OTB MeanShift spectral radius (rs:obia_segment.rangeRadius, metres).")  );
+      "MeanShift range radius (rs:obia_segment.rangeRadius, spectral distance).")  );
     rangeSpin->setObjectName( "rangeSpin" );
     mToolbar->addWidget( rangeSpin );
 

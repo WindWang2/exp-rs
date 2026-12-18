@@ -246,9 +246,13 @@ RsSiftMatcher::Result RsSiftMatcher::run( const QString &srcRaster,
     r.inliers.append( mm );
     ++inlierCount;
   }
-  r.inlierRatio = r.totalMatches <= 0
+  // Gate on the list RANSAC actually saw. totalMatches stays the pre-cap
+  // count; dividing by it rejects a perfect capped set once more than
+  // 1/minInlierRatio matches were thrown away (#2720).
+  const int ransacMatches = static_cast<int>( matches.size() );
+  r.inlierRatio = ransacMatches <= 0
                     ? 0.0
-                    : double( inlierCount ) / double( r.totalMatches );
+                    : double( inlierCount ) / double( ransacMatches );
   if ( inlierCount == 0 )
   {
     r.errorMessage = QStringLiteral( "Homography estimation found no inliers" );
@@ -260,8 +264,12 @@ RsSiftMatcher::Result RsSiftMatcher::run( const QString &srcRaster,
                        .arg( r.inlierRatio ).arg( params.minInlierRatio );
     return r;
   }
-  SICNU_LOG_INFO( SicnuLogTags::Georeferencing, QString( "SIFT matching completed: %1 matches, %2 inliers (%3%)" )
-    .arg( r.totalMatches ).arg( inlierCount ).arg( static_cast<int>( r.inlierRatio * 100 ) ) );
+  SICNU_LOG_INFO( SicnuLogTags::Georeferencing,
+                  QString( "SIFT matching completed: %1 candidate matches, %2 RANSAC matches, %3 inliers (%4%)" )
+                    .arg( r.totalMatches )
+                    .arg( ransacMatches )
+                    .arg( inlierCount )
+                    .arg( static_cast<int>( r.inlierRatio * 100 ) ) );
   return r;
 #endif
 }

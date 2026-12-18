@@ -58,6 +58,9 @@ void loadRasterColorTable( const QString &path, QVector<QRgb> &table )
   GDALClose( ds );
 }
 
+/// Identity entries (old == new) are applied last so a merge onto a class
+/// that also maps to itself keeps that class's color, not the highest
+/// source id's (#2721). A pure rename still copies the old color.
 void remappedColorTable( QVector<QRgb> &table, const QMap<int, int> &map )
 {
   if ( table.isEmpty() || map.isEmpty() )
@@ -70,12 +73,19 @@ void remappedColorTable( QVector<QRgb> &table, const QMap<int, int> &map )
   if ( maxNew >= out.size() )
     out.resize( maxNew + 1 );
 
-  for ( auto it = map.constBegin(); it != map.constEnd(); ++it )
-  {
-    const int oldId = it.key();
-    const int newId = it.value();
+  const auto paint = [&table, &out]( int oldId, int newId ) {
     if ( oldId >= 0 && oldId < table.size() && newId >= 0 )
       out[newId] = table[oldId];
+  };
+  for ( auto it = map.constBegin(); it != map.constEnd(); ++it )
+  {
+    if ( it.key() != it.value() )
+      paint( it.key(), it.value() );
+  }
+  for ( auto it = map.constBegin(); it != map.constEnd(); ++it )
+  {
+    if ( it.key() == it.value() )
+      paint( it.key(), it.value() );
   }
   table = std::move( out );
 }

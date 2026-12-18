@@ -151,6 +151,43 @@ TEST_CASE( "SIFT matcher: synthetic translation yields >= 20 inliers", "[georef]
 #endif
 }
 
+TEST_CASE( "SIFT matcher: inlier ratio uses the capped match list", "[georef][sift]" )
+{
+#ifndef SICNU_HAS_OPENCV
+  SKIP( "OpenCV not available at build time — see CMakeCache.txt" );
+#else
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+
+  const QString srcPath = makeRandomRaster( tmp.path(), "src.tif", 512, 512, 42 );
+  const QString refPath = makeShiftedRaster( tmp.path(), "ref.tif", srcPath, +50, +30 );
+
+  QgsFeedback fb;
+  RsSiftMatcher matcher( &fb );
+  RsSiftMatcher::Params params;
+  params.maxImageSide = 512;
+  // Below the match count this pair produces (the uncapped case keeps
+  // >= 20 inliers). The gate denominator must be this cap, not totalMatches.
+  params.maxMatches = 10;
+  params.minInlierRatio = 0.5;
+
+  auto result = matcher.run(
+    srcPath, refPath,
+    QgsCoordinateReferenceSystem( "EPSG:4326" ), params );
+
+  INFO( "errorMessage=" << result.errorMessage.toStdString()
+        << " totalMatches=" << result.totalMatches
+        << " inliers=" << result.inliers.size()
+        << " inlierRatio=" << result.inlierRatio );
+  REQUIRE( result.ok() );
+  REQUIRE( result.totalMatches > params.maxMatches );
+  REQUIRE( result.inliers.size() > 0 );
+  REQUIRE( result.inliers.size() <= params.maxMatches );
+  REQUIRE( result.inlierRatio == Approx( double( result.inliers.size() ) / double( params.maxMatches ) ) );
+  REQUIRE( result.inlierRatio >= 0.5 );
+#endif
+}
+
 TEST_CASE( "SIFT matcher: returns graceful error on missing files", "[georef][sift]" )
 {
   QgsFeedback fb;

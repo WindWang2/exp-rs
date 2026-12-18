@@ -140,14 +140,22 @@ std::vector<CrsPoint> GridDescriptor::footprintPolygon( int edgeSamples ) const
   const int samples = std::max( 1, edgeSamples );
   std::vector<CrsPoint> polygon;
   polygon.reserve( static_cast<std::size_t>( samples ) * 4 );
-  for ( int i = 0; i < samples; ++i )
-  {
-    const double t = static_cast<double>( i ) / samples;
-    polygon.push_back( pixelToWorld( t * width, 0 ) );            // top edge
-    polygon.push_back( pixelToWorld( width, t * height ) );       // right edge
-    polygon.push_back( pixelToWorld( width - t * width, height ) ); // bottom edge
-    polygon.push_back( pixelToWorld( 0, height - t * height ) );  // left edge
-  }
+  // Each edge contributes `samples` points from its first corner and stops
+  // short of the next corner (t = i/samples). Walking a whole edge before
+  // the next keeps the ring on the boundary; interleaving jumps across.
+  const auto appendEdge = [&]( double x0, double y0, double x1, double y1 ) {
+    for ( int i = 0; i < samples; ++i )
+    {
+      const double t = static_cast<double>( i ) / samples;
+      polygon.push_back( pixelToWorld( x0 + ( x1 - x0 ) * t, y0 + ( y1 - y0 ) * t ) );
+    }
+  };
+  const double w = static_cast<double>( width );
+  const double h = static_cast<double>( height );
+  appendEdge( 0.0, 0.0, w, 0.0 ); // top: TL → TR
+  appendEdge( w, 0.0, w, h );     // right: TR → BR
+  appendEdge( w, h, 0.0, h );     // bottom: BR → BL
+  appendEdge( 0.0, h, 0.0, 0.0 ); // left: BL → TL
   return polygon;
 }
 

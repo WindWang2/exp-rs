@@ -130,6 +130,62 @@ TEST_CASE( "rotated grids classify, rotate and footprint honestly",
   const double analyticHeight = ( 50.0 * 10.0 * cos30 ) + ( 100.0 * 10.0 * sin30 );
   CHECK( ( footprintMaxY - footprintMinY ) == Approx( analyticHeight ).margin( 1.0 ) );
   CHECK( ( extent.maxY - extent.minY ) == Approx( analyticHeight ).margin( 1.0 ) );
+
+  // Boundary order on a north-up grid: whole top, then right, then bottom,
+  // then left. edgeSamples == 1 is the four corners. edgeSamples == 2 adds
+  // the midpoint of each edge without jumping to the opposite edge.
+  const sicnu::geo::GridDescriptor northUp =
+    sicnu::geo::GridDescriptor::fromMetadata( northUpMetadata() );
+  const auto at = [&]( double column, double row ) {
+    return northUp.pixelToWorld( column, row );
+  };
+  const sicnu::geo::CrsPoint tl = at( 0, 0 );
+  const sicnu::geo::CrsPoint tr = at( 10, 0 );
+  const sicnu::geo::CrsPoint br = at( 10, 6 );
+  const sicnu::geo::CrsPoint bl = at( 0, 6 );
+  const auto same = []( const sicnu::geo::CrsPoint &point, const sicnu::geo::CrsPoint &expected ) {
+    CHECK( point.x == Approx( expected.x ) );
+    CHECK( point.y == Approx( expected.y ) );
+  };
+  // Consecutive samples share an edge. A corner belongs to both edges it
+  // joins, so the turn is the only place the next sample changes edge.
+  const auto sharesEdge = [&]( const sicnu::geo::CrsPoint &a, const sicnu::geo::CrsPoint &b ) {
+    auto on = []( double value, double target ) {
+      return std::fabs( value - target ) <= 1e-6;
+    };
+    const bool top = on( a.y, tl.y ) && on( b.y, tl.y );
+    const bool bottom = on( a.y, br.y ) && on( b.y, br.y );
+    const bool left = on( a.x, tl.x ) && on( b.x, tl.x );
+    const bool right = on( a.x, tr.x ) && on( b.x, tr.x );
+    return top || bottom || left || right;
+  };
+
+  const auto corners = northUp.footprintPolygon( 1 );
+  REQUIRE( corners.size() == 4 );
+  same( corners[0], tl );
+  same( corners[1], tr );
+  same( corners[2], br );
+  same( corners[3], bl );
+  for ( std::size_t i = 1; i < corners.size(); ++i )
+    CHECK( sharesEdge( corners[i - 1], corners[i] ) );
+
+  const sicnu::geo::CrsPoint midTop = at( 5, 0 );
+  const sicnu::geo::CrsPoint midRight = at( 10, 3 );
+  const sicnu::geo::CrsPoint midBottom = at( 5, 6 );
+  const sicnu::geo::CrsPoint midLeft = at( 0, 3 );
+  const auto ring = northUp.footprintPolygon( 2 );
+  REQUIRE( ring.size() == 8 );
+  const std::vector<sicnu::geo::CrsPoint> expected = {
+    tl, midTop, tr, midRight, br, midBottom, bl, midLeft };
+  for ( std::size_t i = 0; i < expected.size(); ++i )
+    same( ring[i], expected[i] );
+  for ( std::size_t i = 1; i < ring.size(); ++i )
+    CHECK( sharesEdge( ring[i - 1], ring[i] ) );
+  // The interleaved walk was TL, TR, BR, BL, mid-top.
+  CHECK( ring[1].x == Approx( midTop.x ) );
+  CHECK( ring[1].y == Approx( midTop.y ) );
+  CHECK( ring[4].x == Approx( br.x ) );
+  CHECK( ring[4].y == Approx( br.y ) );
 }
 
 TEST_CASE( "flipped axes classify as flipped, not north-up",

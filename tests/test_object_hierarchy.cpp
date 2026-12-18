@@ -15,6 +15,7 @@
 #include "analysis/segmentation/rs_majority_vote.h"
 #include "analysis/segmentation/rs_roi_labeler.h"
 #include "analysis/classification/rs_pixel_rasterizer.h"
+#include "processing/tools/tool_path_manager.h"
 
 #include <QDir>
 #include <QFile>
@@ -25,6 +26,7 @@
 #include <ogr_api.h>
 #include <ogr_spatialref.h>
 #include <cpl_conv.h>
+#include <cstdint>
 #include <limits>
 
 using Catch::Approx;
@@ -140,6 +142,29 @@ TEST_CASE( "ParentLink skips label 0 and size mismatch fails", "[hierarchy][pare
     REQUIRE( bad.errorMessage.contains( QStringLiteral( "mismatch" ), Qt::CaseInsensitive ) );
 }
 
+TEST_CASE( "ParentLink visits every pixel on a wide index", "[hierarchy][parentlink]" )
+{
+    // #2735: the scan index is qsizetype (labels().size() is qsizetype),
+    // and the vote counter is int64_t. An int bound goes negative above
+    // INT_MAX, the vote loop does not run, and every fine id is stored
+    // with parent 0 while table.ok stays true. Allocating past INT_MAX is
+    // not practical; this modest map still calls link(), and the last pixel
+    // must be visited — a short or negative bound would skip it.
+    QVector<quint32> fineL( 6, 0 );
+    fineL[0] = 1;
+    fineL[5] = 2;
+    QVector<quint32> coarseL = { 10, 0, 0, 0, 0, 20 };
+    RsSegmentMap fine( fineL, 3, 2 );
+    RsSegmentMap coarse( coarseL, 3, 2 );
+
+    RsPixelMajorityParentLink linker;
+    const RsParentTable t = linker.link( fine, coarse );
+    REQUIRE( t.ok );
+    REQUIRE( t.fineToParent.value( 1 ) == 10 );
+    REQUIRE( t.fineToParent.value( 2 ) == 20 );
+    REQUIRE( t.fineToParent.size() == 2 );
+}
+
 // ---------------------------------------------------------------------------
 // #16 Hierarchy store
 // ---------------------------------------------------------------------------
@@ -174,6 +199,29 @@ TEST_CASE( "Hierarchy stores levels and parent/children queries", "[hierarchy]" 
     // area fine1 = 4, parent10 = 8 → 0.5
     REQUIRE( h.areaRatioToParent( 0, 1 ) == Approx( 0.5 ) );
     REQUIRE( h.areaRatioToParent( 1, 10 ) == Approx( 0.0 ) ); // coarsest: no parent
+}
+
+TEST_CASE( "areaRatioToParent divides 64-bit pixel counts", "[hierarchy]" )
+{
+    // #2736: pixelCount() stays the 32-bit API. The ratio must use
+    // pixelCount64, so an area above INT_MAX does not truncate to <= 0
+    // and return 0. The INT_MAX map is too large to allocate; this modest
+    // map checks the call. The two counters agree only because it is small.
+    auto fine = makeFineMap();
+    auto coarse = makeCoarseMap();
+    RsPixelMajorityParentLink linker;
+    const RsParentTable edge = linker.link( fine, coarse );
+    REQUIRE( edge.ok );
+
+    RsObjectHierarchy h;
+    REQUIRE( h.setLevels( { fine, coarse }, { edge } ) );
+
+    const int64_t child = h.level( 0 ).pixelCount64( 1 );
+    const int64_t parent = h.level( 1 ).pixelCount64( 10 );
+    REQUIRE( child > 0 );
+    REQUIRE( parent > child );
+    REQUIRE( h.areaRatioToParent( 0, 1 )
+             == Approx( static_cast<double>( child ) / static_cast<double>( parent ) ) );
 }
 
 TEST_CASE( "Hierarchy setLevels rejects grid size mismatch", "[hierarchy]" )
@@ -326,6 +374,120 @@ TEST_CASE( "OtbSegmenter reports clear error when OTB missing or bad path", "[hi
     // repeated probes in one process must agree rather than being discarded.
     const bool available = RsOtbSegmenter::isAvailable();
     CHECK( RsOtbSegmenter::isAvailable() == available );
+}
+
+static QString writeTinyUInt32Label( const QString &path )
+{
+    GDALAllRegister();
+    GDALDriverH drv = GDALGetDriverByName( "GTiff" );
+    if ( !drv )
+        return {};
+    GDALDatasetH ds = GDALCreate( drv, path.toUtf8().constData(), 2, 2, 1, GDT_UInt32, nullptr );
+    if ( !ds )
+        return {};
+    quint32 pixels[4] = { 1, 1, 1, 1 };
+    GDALRasterBandH band = GDALGetRasterBand( ds, 1 );
+    const CPLErr err = GDALRasterIO( band, GF_Write, 0, 0, 2, 2, pixels, 2, 2, GDT_UInt32, 0, 0 );
+    GDALClose( ds );
+    return err == CE_None ? path : QString();
+}
+
+static QString writeTinyFloatRaster( const QString &path )
+{
+    GDALAllRegister();
+    GDALDriverH drv = GDALGetDriverByName( "GTiff" );
+    if ( !drv )
+        return {};
+    GDALDatasetH ds = GDALCreate( drv, path.toUtf8().constData(), 2, 2, 1, GDT_Float32, nullptr );
+    if ( !ds )
+        return {};
+    float pixels[4] = { 1.f, 1.f, 1.f, 1.f };
+    GDALRasterBandH band = GDALGetRasterBand( ds, 1 );
+    const CPLErr err = GDALRasterIO( band, GF_Write, 0, 0, 2, 2, pixels, 2, 2, GDT_Float32, 0, 0 );
+    GDALClose( ds );
+    return err == CE_None ? path : QString();
+}
+
+TEST_CASE( "OtbSegmenter treats CrashExit as failure even when a label GeoTIFF exists",
+           "[hierarchy][otb]" )
+{
+#ifndef Q_OS_UNIX
+    SKIP( "signal-killed QProcess CrashExit is a POSIX contract" );
+#endif
+    // #2737: exitCode()==0 with CrashExit used to load a label GeoTIFF the
+    // tool wrote before it died and set result.ok. Cancel is returned
+    // earlier and is not this path.
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    const QString label = writeTinyUInt32Label( dir.filePath( QStringLiteral( "labels.tif" ) ) );
+    const QString input = writeTinyFloatRaster( dir.filePath( QStringLiteral( "in.tif" ) ) );
+    REQUIRE_FALSE( label.isEmpty() );
+    REQUIRE_FALSE( input.isEmpty() );
+    REQUIRE_FALSE( RsSegmentMap::fromGeoTIFF( label ).isEmpty() );
+
+    const QString scriptPath = dir.filePath( QStringLiteral( "otbcli_Segmentation" ) );
+    {
+        QFile script( scriptPath );
+        REQUIRE( script.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+        const QString body = QStringLiteral(
+            "#!/bin/sh\n"
+            "out=\"\"\n"
+            "while [ $# -gt 0 ]; do\n"
+            "  if [ \"$1\" = \"-mode.raster.out\" ]; then\n"
+            "    out=\"$2\"\n"
+            "    shift 2\n"
+            "  else\n"
+            "    shift\n"
+            "  fi\n"
+            "done\n"
+            "if [ -n \"$out\" ] && [ -n \"$SICNU_TEST_OTB_LABEL\" ]; then\n"
+            "  cp \"$SICNU_TEST_OTB_LABEL\" \"$out\"\n"
+            "fi\n"
+            "if [ \"$SICNU_TEST_OTB_MODE\" = \"exit\" ]; then\n"
+            "  exit 1\n"
+            "fi\n"
+            "kill -9 $$\n" );
+        REQUIRE( script.write( body.toUtf8() ) == static_cast<qint64>( body.toUtf8().size() ) );
+        script.close();
+        REQUIRE( QFile::setPermissions( scriptPath,
+                                        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+                                          | QFileDevice::ReadGroup | QFileDevice::ExeGroup
+                                          | QFileDevice::ReadOther | QFileDevice::ExeOther ) );
+    }
+
+    struct EnvReset
+    {
+        ~EnvReset()
+        {
+            qunsetenv( "SICNU_TEST_OTB_LABEL" );
+            qunsetenv( "SICNU_TEST_OTB_MODE" );
+        }
+    } envReset;
+    qputenv( "SICNU_TEST_OTB_LABEL", label.toUtf8() );
+    ToolPathManager::instance().setOtbPath( dir.path() );
+    struct PathReset
+    {
+        ~PathReset() { ToolPathManager::instance().setOtbPath( QString() ); }
+    } pathReset;
+
+    RsOtbSegmenter seg;
+    RsLevelSpec spec;
+    spec.filter = RsLevelSpec::Filter::MeanShift;
+
+    qputenv( "SICNU_TEST_OTB_MODE", "crash" );
+    const RsSegmenterResult crashed = seg.segment( input, spec );
+    INFO( crashed.errorMessage.toStdString() );
+    REQUIRE_FALSE( crashed.ok );
+    REQUIRE( crashed.segMap.isEmpty() );
+    CHECK( crashed.errorMessage.contains( QStringLiteral( "crash" ), Qt::CaseInsensitive ) );
+
+    qputenv( "SICNU_TEST_OTB_MODE", "exit" );
+    const RsSegmenterResult failed = seg.segment( input, spec );
+    INFO( failed.errorMessage.toStdString() );
+    REQUIRE_FALSE( failed.ok );
+    REQUIRE( failed.segMap.isEmpty() );
+    CHECK( failed.errorMessage.contains( QStringLiteral( "exit 1" ) ) );
 }
 
 // ---------------------------------------------------------------------------
@@ -790,6 +952,36 @@ TEST_CASE( "Majority vote kernel empty and single-key inputs", "[hierarchy][roi]
     parentShape[10] = 2;
     parentShape[30] = 1;
     REQUIRE( majorityKeyWithTieBreak( parentShape ) == 10 );
+}
+
+TEST_CASE( "Majority vote kernel keeps counts past INT_MAX", "[hierarchy][majority]" )
+{
+    // #2735/#2736: an int counter wraps a segment larger than INT_MAX to a
+    // negative weight. The kernel ignores non-positive counts (bestCount
+    // starts at 0), so the true majority would lose. Tie-break is unchanged:
+    // equal counts → smaller id.
+    const int64_t over = static_cast<int64_t>( std::numeric_limits<int>::max() ) + 10;
+    QHash<quint32, int64_t> votes;
+    votes[4] = over;
+    votes[9] = static_cast<int64_t>( std::numeric_limits<int>::max() );
+    REQUIRE( majorityKeyWithTieBreak( votes ) == 4 );
+
+    QHash<quint32, int64_t> tie;
+    tie[20] = over;
+    tie[10] = over;
+    REQUIRE( majorityKeyWithTieBreak( tie ) == 10 );
+
+    // A genuinely negative count still loses to any positive count.
+    QHash<int, int64_t> negative;
+    negative[1] = -5;
+    negative[2] = 1;
+    REQUIRE( majorityKeyWithTieBreak( negative ) == 2 );
+
+    // Key 0 still wins a tie (R26-S7) when the count is wide.
+    QHash<int, int64_t> zeroKey;
+    zeroKey[0] = over;
+    zeroKey[5] = over;
+    REQUIRE( majorityKeyWithTieBreak( zeroKey ) == 0 );
 }
 
 // ---------------------------------------------------------------------------

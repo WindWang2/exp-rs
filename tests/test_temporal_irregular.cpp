@@ -558,6 +558,52 @@ TEST_CASE( "phenologyThreshold keeps metrics consistent across a year "
     REQUIRE( m.los == Approx( 72.0 ).margin( 5.0 ) );
 }
 
+TEST_CASE( "phenologyThreshold excludes day-of-year 0 from a wrapping season",
+           "[temporal][irregular][phenology]" )
+{
+    ensureApp();
+    const std::vector<int> doys = { 300, 330, 345, 365, 15, 30, 45, 60, 75, 120 };
+    const int n = static_cast<int>( doys.size() );
+    std::vector<float> y( n );
+    std::vector<double> t( n );
+    std::vector<int> doyOf( n );
+    for ( int i = 0; i < n; ++i )
+    {
+        doyOf[i] = doys[i];
+        t[i] = static_cast<double>( i ) * 10.0;
+        const int d = doys[i];
+        const int wd = d >= 330 ? d - 330 : d + ( 365 - 330 );
+        const double frac = wd <= 50 ? wd / 50.0 : std::max( 0.0, 1.0 - ( wd - 50 ) / 40.0 );
+        y[i] = static_cast<float>( 0.2 + 0.7 * frac );
+    }
+    const SeasonalMetrics clean = phenologyThreshold( y, t, doyOf, 330, 60, 0.2 );
+    REQUIRE( clean.valid );
+
+    // Untimed sample (doy 0). A wrapping window's `doy <= end` would take it.
+    y.push_back( 50.f );
+    t.push_back( t.back() + 10.0 );
+    doyOf.push_back( 0 );
+    const SeasonalMetrics withUntimed = phenologyThreshold( y, t, doyOf, 330, 60, 0.2 );
+    REQUIRE( withUntimed.valid );
+    REQUIRE( withUntimed.amplitude == Approx( clean.amplitude ).margin( 1e-4 ) );
+    REQUIRE( withUntimed.sos == Approx( clean.sos ).margin( 1e-3 ) );
+    REQUIRE( withUntimed.eos == Approx( clean.eos ).margin( 1e-3 ) );
+
+    // Non-wrapping window: valid DOYs are unchanged, and doy 0 stays out.
+    std::vector<float> plainY = { 0.2f, 0.9f, 0.2f };
+    std::vector<double> plainT = { 0.0, 10.0, 20.0 };
+    std::vector<int> plainDoy = { 100, 150, 200 };
+    const SeasonalMetrics plain = phenologyThreshold( plainY, plainT, plainDoy, 100, 200, 0.5 );
+    plainY.push_back( 50.f );
+    plainT.push_back( 30.0 );
+    plainDoy.push_back( 0 );
+    const SeasonalMetrics plainUntimed =
+        phenologyThreshold( plainY, plainT, plainDoy, 100, 200, 0.5 );
+    REQUIRE( plain.valid );
+    REQUIRE( plainUntimed.amplitude == Approx( plain.amplitude ).margin( 1e-4 ) );
+    REQUIRE( plainUntimed.sos == Approx( plain.sos ).margin( 1e-3 ) );
+}
+
 // ---------------------------------------------------------------------------
 // WP6 — grid-compatibility contract (kernel level; operator e2e lives in
 // test_temporal_operators_10.cpp).

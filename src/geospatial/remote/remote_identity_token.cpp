@@ -19,24 +19,44 @@ namespace sicnu::geo
 namespace
 {
 
+/// True when redactQuery would mask any pair. '&' and ';' are both
+/// separators. A raw '=' uses the key percent-decoded the same way
+/// credentialQueryKey does (a failed decode still yields the bytes kept).
+/// A pair with no raw '=' is a credential only when a successful decode
+/// is key=value and that key is a credential key ("token%3DSECRET").
+/// One hit drops the whole query — presigned URLs are one opaque bundle.
 bool queryHasCredentialKey( const std::string &query )
 {
   std::size_t start = 0;
-  while ( start < query.size() )
+  while ( start <= query.size() )
   {
-    const std::size_t amp = query.find( '&', start );
+    const std::size_t end = query.find_first_of( "&;", start );
     const std::string pair = query.substr(
-      start, amp == std::string::npos ? std::string::npos : amp - start );
+      start, end == std::string::npos ? std::string::npos : end - start );
     const std::size_t eq = pair.find( '=' );
-    std::string key = eq == std::string::npos ? pair : pair.substr( 0, eq );
-    std::string decodedKey;
-    if ( percentDecode( key, decodedKey ) || !decodedKey.empty() )
-      key = decodedKey; // "?%74oken=…" must not evade the scan
-    if ( isCredentialQueryKey( key ) )
-      return true;
-    if ( amp == std::string::npos )
+    if ( eq != std::string::npos )
+    {
+      std::string key = pair.substr( 0, eq );
+      std::string decodedKey;
+      if ( percentDecode( key, decodedKey ) || !decodedKey.empty() )
+        key = decodedKey; // "?%74oken=…" must not evade the scan
+      if ( isCredentialQueryKey( key ) )
+        return true;
+    }
+    else
+    {
+      std::string decoded;
+      if ( percentDecode( pair, decoded ) )
+      {
+        const std::size_t decodedEq = decoded.find( '=' );
+        if ( decodedEq != std::string::npos &&
+             isCredentialQueryKey( decoded.substr( 0, decodedEq ) ) )
+          return true;
+      }
+    }
+    if ( end == std::string::npos )
       break;
-    start = amp + 1;
+    start = end + 1;
   }
   return false;
 }

@@ -720,10 +720,10 @@ void StacBrowserDialog::launchCogBatch( const QStringList &urls )
                     return sicnu::app::RsScanPool::instance().isStale( generation, ownerKey );
                 },
                 [self, generation]( int done, int total ) {
-                    // Progress from the kernel's worker threads lands on the GUI
-                    // thread; a superseded/hidden batch stops painting.
+                    // R2-02: marshal to qApp. Do not dereference the QPointer
+                    // on this worker thread; the queued lambda checks it.
                     sicnu::app::ui_callback::marshalTo(
-                        self.data(), [self, generation, done, total]() {
+                        qApp, [self, generation, done, total]() {
                             if ( !self || generation != self->m_cogBatchGeneration )
                                 return;
                             self->m_batchProgressLabel->setText(
@@ -738,8 +738,9 @@ void StacBrowserDialog::launchCogBatch( const QStringList &urls )
             builder["indentation"] = "";
             const QByteArray json(
                 QString::fromStdString( Json::writeString( builder, doc ) ).toUtf8() );
+            // R2-02: qApp, not self.data(), on this pool thread.
             sicnu::app::ui_callback::marshalTo(
-                self.data(), [self, generation, json]() {
+                qApp, [self, generation, json]() {
                     if ( !self || generation != self->m_cogBatchGeneration )
                         return; // superseded by a newer batch or a hidden dialog
                     self->deliverCogBatch( json );
@@ -747,8 +748,9 @@ void StacBrowserDialog::launchCogBatch( const QStringList &urls )
         }
         catch ( ... )
         {
+            // R2-02: qApp, not self.data(), on this pool thread.
             sicnu::app::ui_callback::marshalTo(
-                self.data(), [self, generation]() {
+                qApp, [self, generation]() {
                     if ( !self || generation != self->m_cogBatchGeneration )
                         return;
                     self->deliverCogBatchInternalError();

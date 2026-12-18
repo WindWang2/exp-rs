@@ -27,25 +27,52 @@ float blendValue( float a, float b, double s )
 
 namespace {
 
-// 2x mean downsample (even/odd edges handled by averaging whatever exists).
+// 2x mean downsample. Coarse size is (n + 1) / 2, so even n stays n / 2 and
+// the odd trailing row or column is its own cell instead of being dropped.
+// Each cell averages only the source samples that exist (1, 2, or 4). A full
+// 2x2 keeps the previous float sum / 4 reduction so even windows are unchanged.
 std::vector<float> downsample2( const std::vector<float> &src, int w, int h, int *outW, int *outH )
 {
-    const int nw = std::max( 1, w / 2 );
-    const int nh = std::max( 1, h / 2 );
+    const int nw = ( w + 1 ) / 2;
+    const int nh = ( h + 1 ) / 2;
     std::vector<float> dst( static_cast<size_t>( nw ) * nh );
     for ( int r = 0; r < nh; ++r )
     {
+        const int r0 = 2 * r;
+        const int r1 = r0 + 1;
+        const bool row1 = r1 < h;
         for ( int c = 0; c < nw; ++c )
         {
-            const int r0 = std::min( 2 * r, h - 1 );
-            const int r1 = std::min( 2 * r + 1, h - 1 );
-            const int c0 = std::min( 2 * c, w - 1 );
-            const int c1 = std::min( 2 * c + 1, w - 1 );
-            const double sum = src[static_cast<size_t>( r0 ) * w + c0] +
-                               src[static_cast<size_t>( r1 ) * w + c0] +
-                               src[static_cast<size_t>( r0 ) * w + c1] +
-                               src[static_cast<size_t>( r1 ) * w + c1];
-            dst[static_cast<size_t>( r ) * nw + c] = static_cast<float>( sum / 4.0 );
+            const int c0 = 2 * c;
+            const int c1 = c0 + 1;
+            const bool col1 = c1 < w;
+            const size_t i00 = static_cast<size_t>( r0 ) * w + c0;
+            float value;
+            if ( row1 && col1 )
+            {
+                const double sum = src[i00] +
+                                   src[static_cast<size_t>( r1 ) * w + c0] +
+                                   src[static_cast<size_t>( r0 ) * w + c1] +
+                                   src[static_cast<size_t>( r1 ) * w + c1];
+                value = static_cast<float>( sum / 4.0 );
+            }
+            else
+            {
+                double sum = src[i00];
+                int n = 1;
+                if ( col1 )
+                {
+                    sum += src[static_cast<size_t>( r0 ) * w + c1];
+                    ++n;
+                }
+                if ( row1 )
+                {
+                    sum += src[static_cast<size_t>( r1 ) * w + c0];
+                    ++n;
+                }
+                value = static_cast<float>( sum / static_cast<double>( n ) );
+            }
+            dst[static_cast<size_t>( r ) * nw + c] = value;
         }
     }
     *outW = nw;
@@ -70,25 +97,49 @@ std::vector<float> upsample2( const std::vector<float> &src, int w, int h, int o
     return dst;
 }
 
+// Same grid and partial-window mean as downsample2. A full 2x2 keeps the
+// previous 0.25 * sum reduction.
 std::vector<double> downsample2Weights( const std::vector<double> &src, int w, int h,
                                         int *outW, int *outH )
 {
-    const int nw = std::max( 1, w / 2 );
-    const int nh = std::max( 1, h / 2 );
+    const int nw = ( w + 1 ) / 2;
+    const int nh = ( h + 1 ) / 2;
     std::vector<double> dst( static_cast<size_t>( nw ) * nh );
     for ( int r = 0; r < nh; ++r )
     {
+        const int r0 = 2 * r;
+        const int r1 = r0 + 1;
+        const bool row1 = r1 < h;
         for ( int c = 0; c < nw; ++c )
         {
-            const int r0 = std::min( 2 * r, h - 1 );
-            const int r1 = std::min( 2 * r + 1, h - 1 );
-            const int c0 = std::min( 2 * c, w - 1 );
-            const int c1 = std::min( 2 * c + 1, w - 1 );
-            dst[static_cast<size_t>( r ) * nw + c] =
-                0.25 * ( src[static_cast<size_t>( r0 ) * w + c0] +
-                         src[static_cast<size_t>( r1 ) * w + c0] +
-                         src[static_cast<size_t>( r0 ) * w + c1] +
-                         src[static_cast<size_t>( r1 ) * w + c1] );
+            const int c0 = 2 * c;
+            const int c1 = c0 + 1;
+            const bool col1 = c1 < w;
+            const size_t i00 = static_cast<size_t>( r0 ) * w + c0;
+            if ( row1 && col1 )
+            {
+                dst[static_cast<size_t>( r ) * nw + c] =
+                    0.25 * ( src[i00] +
+                             src[static_cast<size_t>( r1 ) * w + c0] +
+                             src[static_cast<size_t>( r0 ) * w + c1] +
+                             src[static_cast<size_t>( r1 ) * w + c1] );
+            }
+            else
+            {
+                double sum = src[i00];
+                int n = 1;
+                if ( col1 )
+                {
+                    sum += src[static_cast<size_t>( r0 ) * w + c1];
+                    ++n;
+                }
+                if ( row1 )
+                {
+                    sum += src[static_cast<size_t>( r1 ) * w + c0];
+                    ++n;
+                }
+                dst[static_cast<size_t>( r ) * nw + c] = sum / static_cast<double>( n );
+            }
         }
     }
     *outW = nw;

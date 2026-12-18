@@ -237,6 +237,8 @@ TEST_CASE("W4-35 source contracts: staged publication and typed operator seams",
     const std::string polygonize = readSource("src/operators/gdal/gdal_polygonize_operator.cpp");
     CHECK(polygonize.find("reservedStagedPathFor(outputPath)") != std::string::npos);
     CHECK(polygonize.find("isOverwrite") == std::string::npos);
+    CHECK(polygonize.find("dstCloseErr != CE_None") != std::string::npos);
+    CHECK(polygonize.find("Failed to close polygonize output: ") != std::string::npos);
 
     const std::string io = readSource("src/operators/io/io_operators.cpp");
     CHECK(io.find("ResourceExhausted: return ErrorCode::ResourceBudgetExceeded") != std::string::npos);

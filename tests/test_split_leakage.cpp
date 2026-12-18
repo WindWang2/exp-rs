@@ -1272,3 +1272,186 @@ TEST_CASE( "spatial buffer split does not starve validation due to excluded samp
     CHECK( trainCount > 0 );
 }
 
+TEST_CASE( "temporal split ignores missing timestamps when ordering groups",
+           "[dataset][split][issue2728]" )
+{
+    // #2728: timeMs <= 0 means none. Taking qMin over every member treated
+    // a missing stamp as the oldest observation, so group A {0, 5000}
+    // sorted before group B {1000}. B is earlier and must train first;
+    // A (real time 5000) is the later holdout. Test ratio is 0.5.
+    // Train is given one seat: 0.5/0/0.5 would open two train seats, the
+    // later pair would also land in Train, and the emptiness repair would
+    // donate the earlier group to Test.
+    SplitConfig config;
+    config.method = SplitMethod::Temporal;
+    config.seed = 7;
+    config.trainRatio = 0.375;
+    config.validationRatio = 0.125;
+    config.testRatio = 0.5;
+
+    SplitInput a0 = makeInput( QStringLiteral( "a0" ), QStringLiteral( "a" ),
+                               QStringLiteral( "A" ) );
+    a0.timeMs = 0;
+    SplitInput a1 = makeInput( QStringLiteral( "a1" ), QStringLiteral( "a" ),
+                               QStringLiteral( "A" ) );
+    a1.timeMs = 5000;
+    SplitInput b0 = makeInput( QStringLiteral( "b0" ), QStringLiteral( "a" ),
+                               QStringLiteral( "B" ) );
+    b0.timeMs = 1000;
+    QVector<SplitInput> inputs;
+    inputs.append( a0 );
+    inputs.append( a1 );
+    inputs.append( b0 );
+
+    const auto manifest = SplitEngine::generate( config, QStringLiteral( "v" ), inputs );
+    REQUIRE( manifest.has_value() );
+    REQUIRE( manifest->assignments().size() == inputs.size() );
+    const auto roleA0 = manifest->assignmentOf( QStringLiteral( "a0" ) );
+    const auto roleA1 = manifest->assignmentOf( QStringLiteral( "a1" ) );
+    const auto roleB = manifest->assignmentOf( QStringLiteral( "b0" ) );
+    REQUIRE( roleA0.has_value() );
+    REQUIRE( roleA1.has_value() );
+    REQUIRE( roleB.has_value() );
+    CHECK( roleB->role == SplitRole::Train );
+    CHECK( roleA0->role == SplitRole::Test );
+    CHECK( roleA1->role == SplitRole::Test );
+
+    int indexA = -1;
+    int indexB = -1;
+    const auto &assignments = manifest->assignments();
+    for ( int i = 0; i < assignments.size(); ++i )
+    {
+        if ( assignments.at( i ).sampleId == QStringLiteral( "a0" ) )
+            indexA = i;
+        if ( assignments.at( i ).sampleId == QStringLiteral( "b0" ) )
+            indexB = i;
+    }
+    CHECK( indexB >= 0 );
+    CHECK( indexA >= 0 );
+    CHECK( indexB < indexA );
+
+    // No real timestamp (including a negative one) sorts after every dated
+    // group. Those samples stay in the manifest.
+    SplitInput early = makeInput( QStringLiteral( "early" ), QStringLiteral( "a" ),
+                                  QStringLiteral( "early" ) );
+    early.timeMs = 1000;
+    SplitInput mid = makeInput( QStringLiteral( "mid" ), QStringLiteral( "a" ),
+                                QStringLiteral( "mid" ) );
+    mid.timeMs = 3000;
+    SplitInput lateNeg = makeInput( QStringLiteral( "late-neg" ), QStringLiteral( "a" ),
+                                    QStringLiteral( "late" ) );
+    lateNeg.timeMs = -100;
+    SplitInput lateReal = makeInput( QStringLiteral( "late-real" ), QStringLiteral( "a" ),
+                                     QStringLiteral( "late" ) );
+    lateReal.timeMs = 8000;
+    SplitInput none0 = makeInput( QStringLiteral( "none0" ), QStringLiteral( "a" ),
+                                  QStringLiteral( "none" ) );
+    none0.timeMs = 0;
+    SplitInput none1 = makeInput( QStringLiteral( "none1" ), QStringLiteral( "a" ),
+                                  QStringLiteral( "none" ) );
+    none1.timeMs = -50;
+    QVector<SplitInput> orderedInputs;
+    orderedInputs.append( early );
+    orderedInputs.append( mid );
+    orderedInputs.append( lateNeg );
+    orderedInputs.append( lateReal );
+    orderedInputs.append( none0 );
+    orderedInputs.append( none1 );
+
+    SplitConfig orderConfig = config;
+    orderConfig.trainRatio = 0.5;
+    orderConfig.validationRatio = 0.0;
+    orderConfig.testRatio = 0.5;
+    const auto ordered =
+        SplitEngine::generate( orderConfig, QStringLiteral( "v" ), orderedInputs );
+    REQUIRE( ordered.has_value() );
+    REQUIRE( ordered->assignments().size() == orderedInputs.size() );
+    auto position = [&]( const QString &id ) {
+        const auto &rows = ordered->assignments();
+        for ( int i = 0; i < rows.size(); ++i )
+        {
+            if ( rows.at( i ).sampleId == id )
+                return i;
+        }
+        return -1;
+    };
+    const int earlyAt = position( QStringLiteral( "early" ) );
+    const int midAt = position( QStringLiteral( "mid" ) );
+    const int lateAt = position( QStringLiteral( "late-neg" ) );
+    const int noneAt = position( QStringLiteral( "none0" ) );
+    const int noneNegAt = position( QStringLiteral( "none1" ) );
+    CHECK( earlyAt >= 0 );
+    CHECK( midAt >= 0 );
+    CHECK( lateAt >= 0 );
+    CHECK( noneAt >= 0 );
+    CHECK( noneNegAt >= 0 );
+    CHECK( earlyAt < midAt );
+    CHECK( midAt < lateAt );
+    CHECK( lateAt < noneAt );
+    CHECK( lateAt < noneNegAt );
+}
+
+TEST_CASE( "spatial_buffer assigns samples without bounds to unassigned",
+           "[dataset][split][issue2729]" )
+{
+    // #2729: validBounds == false was skipped while picking tests, then
+    // fell into the train/validation remainder. A sample that cannot be
+    // located must not train and must not be test.
+    SplitConfig config;
+    config.method = SplitMethod::SpatialBuffer;
+    config.seed = 21;
+    config.bufferDistance = 50.0;
+    config.trainRatio = 0.5;
+    config.validationRatio = 0.25;
+    config.testRatio = 0.25;
+
+    QVector<SplitInput> inputs;
+    for ( int i = 0; i < 8; ++i )
+    {
+        SplitInput input = makeInput( QStringLiteral( "far-%1" ).arg( i ) );
+        input.validBounds = true;
+        input.minX = i * 1000.0;
+        input.maxX = input.minX + 2.0;
+        input.minY = 0.0;
+        input.maxY = 2.0;
+        inputs.append( input );
+    }
+    SplitInput unlocated = makeInput( QStringLiteral( "unlocated" ) );
+    unlocated.validBounds = false;
+    // Same place as far-0. Coordinates must not make it trainable.
+    unlocated.minX = 0.0;
+    unlocated.maxX = 2.0;
+    unlocated.minY = 0.0;
+    unlocated.maxY = 2.0;
+    inputs.append( unlocated );
+
+    const auto manifest = SplitEngine::generate( config, QStringLiteral( "v" ), inputs );
+    REQUIRE( manifest.has_value() );
+    REQUIRE( manifest->assignments().size() == inputs.size() );
+    const auto unlocatedRole = manifest->assignmentOf( QStringLiteral( "unlocated" ) );
+    REQUIRE( unlocatedRole.has_value() );
+    CHECK( unlocatedRole->role == SplitRole::Unassigned );
+
+    int trainCount = 0;
+    int validationCount = 0;
+    int testCount = 0;
+    int unassignedCount = 0;
+    for ( const SplitAssignment &assignment : manifest->assignments() )
+    {
+        if ( assignment.role == SplitRole::Train )
+            ++trainCount;
+        else if ( assignment.role == SplitRole::Validation )
+            ++validationCount;
+        else if ( assignment.role == SplitRole::Test )
+            ++testCount;
+        else if ( assignment.role == SplitRole::Unassigned )
+            ++unassignedCount;
+    }
+    // Spacing is far beyond the buffer, so the only exclusion is the
+    // unlocatable sample. Located samples still fill every real role.
+    CHECK( unassignedCount == 1 );
+    CHECK( trainCount > 0 );
+    CHECK( validationCount > 0 );
+    CHECK( testCount > 0 );
+}
+

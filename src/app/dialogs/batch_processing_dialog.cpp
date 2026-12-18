@@ -629,6 +629,10 @@ void BatchProcessingDialog::finishBatch()
                 details += tr("\n... and %1 more errors (see the system log)").arg(m_batchErrors.size() - maxShow);
         }
         QMessageBox::warning(this, tr("Batch Processing"), details);
+    } else if (m_canceled) {
+        QMessageBox::warning(this, tr("Batch Processing"),
+                             tr("Batch processing cancelled: %1 succeeded, %2 failed")
+                                 .arg(m_batchSuccess).arg(m_batchFail));
     } else {
         QMessageBox::information(this, tr("Batch Processing"),
                                  tr("Batch processing finished:\n%1 files processed successfully")

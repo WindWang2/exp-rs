@@ -211,11 +211,23 @@ RsSegmenterResult RsOtbSegmenter::segment(
 
     proc.waitForFinished( -1 );
 
-    if ( proc.exitCode() != 0 )
+    // A signal-killed tool reports exitCode()==0 with CrashExit. A label
+    // GeoTIFF written before the crash must not be loaded as success
+    // (#2737). Cancel already returned above and is not a success either.
+    if ( proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0 )
     {
-        result.errorMessage = QObject::tr( "OTB Segmentation failed (exit %1): %2" )
-                                .arg( proc.exitCode() )
-                                .arg( QString::fromUtf8( proc.readAllStandardOutput() ) );
+        const QString output = QString::fromUtf8( proc.readAllStandardOutput() );
+        if ( proc.exitStatus() != QProcess::NormalExit )
+        {
+            result.errorMessage = QObject::tr( "OTB Segmentation crashed (killed by signal): %1" )
+                                    .arg( output );
+        }
+        else
+        {
+            result.errorMessage = QObject::tr( "OTB Segmentation failed (exit %1): %2" )
+                                    .arg( proc.exitCode() )
+                                    .arg( output );
+        }
         return result;
     }
 

@@ -347,3 +347,41 @@ TEST_CASE( "a forged same-geometry artifact with a copied stamp never claims zer
         CHECK( reasons.mentions( "CRS" ) );
     }
 }
+
+TEST_CASE( "dNBR resume identity distinguishes post-fire bands",
+           "[operators][spectral][r33t04][dnbr]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString input = dir.filePath( "pre.tif" );
+    const QString output = dir.filePath( "dnbr.tif" );
+    const QString workDir = dir.filePath( "scratch" );
+    writeTwoBandRaster( input );
+
+    const auto run = [&]( int postNir, int postSwir2 ) {
+        RsSpectralIndexOperator op;
+        sicnu::operators::RSOperatorContext ctx( workDir.toStdString() );
+        Json::Value params( Json::objectValue );
+        params["input"] = input.toStdString();
+        params["output"] = output.toStdString();
+        params["index"] = "dNBR";
+        params["nir"] = 1;
+        params["swir2"] = 2;
+        params["postNir"] = postNir;
+        params["postSwir2"] = postSwir2;
+        return op.run( params, ctx );
+    };
+
+    const Json::Value first = run( 1, 2 );
+    REQUIRE_FALSE( first["already_published"].asBool() );
+    const std::string stamp12 = identityStamp( output );
+    REQUIRE_FALSE( stamp12.empty() );
+
+    // Same rasters, different post-fire bands: not the same resume stamp.
+    const Json::Value swapped = run( 2, 1 );
+    REQUIRE_FALSE( swapped["already_published"].asBool() );
+    CHECK( identityStamp( output ) != stamp12 );
+
+    const Json::Value again = run( 2, 1 );
+    CHECK( again["already_published"].asBool() );
+}

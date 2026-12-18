@@ -6,6 +6,8 @@
 #include <QHash>
 #include <QSet>
 
+#include <cstdint>
+
 RsParentTable RsPixelMajorityParentLink::link( const RsSegmentMap &fine,
                                                const RsSegmentMap &coarse ) const
 {
@@ -32,12 +34,16 @@ RsParentTable RsPixelMajorityParentLink::link( const RsSegmentMap &fine,
 
     const auto &fineLabels = fine.labels();
     const auto &coarseLabels = coarse.labels();
-    const int n = fineLabels.size();
+    // qsizetype, not int: labels().size() above INT_MAX becomes a negative
+    // bound, the scan does not run, and every fine id is stored with parent
+    // 0 while ok stays true (#2735).
+    const qsizetype n = fineLabels.size();
 
-    // fineId → (coarseId → vote count)
-    QHash<quint32, QHash<quint32, int>> votes;
+    // fineId → (coarseId → vote count). int64_t so a segment larger than
+    // INT_MAX does not wrap the vote negative and lose the majority.
+    QHash<quint32, QHash<quint32, int64_t>> votes;
 
-    for ( int i = 0; i < n; ++i )
+    for ( qsizetype i = 0; i < n; ++i )
     {
         const quint32 f = fineLabels[i];
         if ( f == 0 )

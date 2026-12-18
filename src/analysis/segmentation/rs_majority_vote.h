@@ -15,16 +15,20 @@
 //   - tie                → the smaller id
 //   - all-zero counts    → the first id encountered (defensive only; no
 //                          caller produces zero counts)
+// Count is any signed integer. bestCount starts at 0, so a negative count
+// is ignored. Callers that can exceed INT_MAX pixels must pass a 64-bit
+// count: an int counter wraps negative and the true majority loses (#2735,
+// #2736). The tie-break rule itself is unchanged.
 #pragma once
 
 #include <QHash>
 
 /// Pick the vote key with the maximum count; ties → smaller key; empty → 0.
-template <typename Key>
-Key majorityKeyWithTieBreak( const QHash<Key, int> &votes )
+template <typename Key, typename Count>
+Key majorityKeyWithTieBreak( const QHash<Key, Count> &votes )
 {
     Key best = 0;
-    int bestCount = 0;
+    Count bestCount = 0;
     // "Unset" is tracked explicitly: testing `best == 0` misread a genuine
     // key-0 winner as "no winner yet" and let any later tied key steal the
     // decision, violating the "ties → smaller id" rule whenever id 0
