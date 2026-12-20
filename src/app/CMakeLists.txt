@@ -295,6 +295,12 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/data_doctor_dialog.h
     dialogs/notification_center_dialog.cpp
     dialogs/notification_center_dialog.h
+    dialogs/run_history_dialog.cpp
+    dialogs/run_history_dialog.h
+    run_history/run_history_model.cpp
+    run_history/run_history_model.h
+    run_history/run_history_delegate.cpp
+    run_history/run_history_delegate.h
     dialogs/runtime_observability_dialog.cpp
     dialogs/runtime_observability_dialog.h
     dialogs/raster_processing_dialog_base.cpp
@@ -544,6 +550,9 @@ target_link_libraries(sicnu_geo_rs_shell PRIVATE
     Sicnu::agent_ops_ui
   # unified-trace bootstrap in main.cpp (Verification 7.0)
     sicnu_runtime
+  # GOAL 04 WP B: the run-history panel reads the Qt-free
+  # sicnu.run-record/1 store (RunHistoryDock shell wiring).
+    Sicnu::run_history_core
     jsoncpp
     CURL::libcurl
     ${PCRE2_16}

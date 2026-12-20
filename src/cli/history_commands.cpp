@@ -1,0 +1,180 @@
+// history_commands.cpp — see history_commands.h. Read-only `history list`
+// and `history show` over the Qt-free RunRecordStore; the ADR 0211 envelope
+// comes from CliIO::finish exactly like the `outputs` family. A project
+// document argument resolves through WorkspaceService::defaultStorePathFor
+// (the same <project>.governance.db derivation the governance mirror uses).
+#include "cli_commands.h"
+#include "exprs/exit_codes.h"
+#include "history_commands.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+#include <QStringList>
+
+#include <json/json.h>
+
+#include "data/governance/workspace_service.h"
+#include "processing/framework/run_record_store.h"
+
+using namespace sicnu::cli;
+namespace exprs_ns = exprs;
+
+namespace
+{
+
+constexpr const char *kHistoryUsage =
+    "history <list|show> <project.qgz|.qgs|.governance.db> [options] "
+    "(history list [--status=completed|failed|canceled] [--algorithm=<id>] "
+    "[--surface=gui|cli|mcp|pi] [--from-ms=N] [--to-ms=N] [--search=<text>] "
+    "[--limit=N] | history show --execution=task-N)";
+
+int invalidUsage( const CliIO &io, const QString &reason, const QString &actual )
+{
+    sicnu::cli::CliErrorDetails details;
+    details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+    details.expected = "usage: " + std::string( kHistoryUsage );
+    details.actual = actual.toStdString();
+    details.hint = "usage: " + std::string( kHistoryUsage );
+    return io.finish( false, "history", Json::Value( Json::nullValue ),
+                      exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
+                      reason.toStdString(), &details );
+}
+
+int storeFailure( const CliIO &io, const std::string &error )
+{
+    sicnu::cli::CliErrorDetails details;
+    details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
+    details.expected = "a readable governance DB";
+    details.actual = error;
+    details.hint = "check that the governance DB exists next to the project and is not locked";
+    return io.finish( false, "history", Json::Value( Json::nullValue ),
+                      details.exitCode, {}, error, &details );
+}
+
+QString argValue( const QStringList &args, const QString &key, bool *found = nullptr )
+{
+    for ( const QString &arg : args )
+    {
+        if ( arg.startsWith( key + QLatin1Char( '=' ) ) )
+        {
+            if ( found )
+                *found = true;
+            return arg.mid( key.length() + 1 );
+        }
+    }
+    if ( found )
+        *found = false;
+    return QString();
+}
+
+QString positionalTarget( const QStringList &args )
+{
+    for ( const QString &arg : args )
+        if ( !arg.startsWith( QLatin1Char( '-' ) ) )
+            return arg;
+    return QString();
+}
+
+/// A project document resolves through the governance facade; a .db path is
+/// taken verbatim (tests and scripts point at the store directly).
+QString resolveStorePath( const QString &target )
+{
+    const QFileInfo info( target );
+    const QString suffix = info.suffix().toLower();
+    if ( suffix == QLatin1String( "qgz" ) || suffix == QLatin1String( "qgs" ) )
+        return sicnu::workspace::WorkspaceService::defaultStorePathFor( target );
+    return target;
+}
+
+Json::Value recordJson( const sicnu::run_history::RunRecord &record )
+{
+    Json::Value json = record.toJson();
+    json.removeMember( "schema" );
+    return json;
+}
+
+} // namespace
+
+int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliIO &io )
+{
+    if ( sub != QLatin1String( "list" ) && sub != QLatin1String( "show" ) )
+        return invalidUsage( io,
+                             QStringLiteral( "unknown history subcommand" ),
+                             sub.isEmpty() ? QStringLiteral( "(none)" ) : sub );
+
+    const QString target = positionalTarget( args );
+    if ( target.isEmpty() )
+        return invalidUsage( io, QStringLiteral( "a project or governance DB path is required" ),
+                             QStringLiteral( "(missing)" ) );
+    if ( !QFileInfo::exists( target ) )
+        return invalidUsage( io, QStringLiteral( "history target does not exist" ), target );
+
+    const QString storePath = resolveStorePath( target );
+    sicnu::run_history::RunRecordStore store;
+    std::string error;
+    if ( !store.open( storePath.toStdString(), &error ) )
+        return storeFailure( io, error );
+
+    const bool volatileStore = store.memoryOnly();
+
+    if ( sub == QLatin1String( "show" ) )
+    {
+        bool found = false;
+        const QString executionId = argValue( args, QStringLiteral( "--execution" ), &found );
+        if ( !found || executionId.isEmpty() )
+            return invalidUsage( io, QStringLiteral( "history show requires --execution=task-N" ),
+                                 found ? QStringLiteral( "(empty)" )
+                                       : QStringLiteral( "(missing)" ) );
+        const std::optional<sicnu::run_history::RunRecord> record = store.find( executionId.toStdString() );
+        if ( !record.has_value() )
+        {
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+            details.expected = "an execution id present in the history";
+            details.actual = executionId.toStdString();
+            details.hint = "run `history list` to discover execution ids";
+            return io.finish( false, "history", Json::Value( Json::nullValue ),
+                              details.exitCode, {}, "unknown execution: " + executionId.toStdString(),
+                              &details );
+        }
+        Json::Value data( Json::objectValue );
+        data["record"] = recordJson( *record );
+        data["volatile"] = volatileStore;
+        return io.finish( true, "history", data, 0, {}, {}, nullptr );
+    }
+
+    // history list
+    sicnu::run_history::RunRecordFilter filter;
+    if ( const QString status = argValue( args, QStringLiteral( "--status" ) ); !status.isEmpty() )
+        filter.statuses = { status.toStdString() };
+    if ( const QString algorithm = argValue( args, QStringLiteral( "--algorithm" ) ); !algorithm.isEmpty() )
+        filter.algorithms = { algorithm.toStdString() };
+    if ( const QString surface = argValue( args, QStringLiteral( "--surface" ) ); !surface.isEmpty() )
+        filter.surfaces = { surface.toStdString() };
+    bool hasFrom = false;
+    if ( const QString from = argValue( args, QStringLiteral( "--from-ms" ), &hasFrom ); hasFrom )
+        filter.fromMs = from.toLongLong();
+    bool hasTo = false;
+    if ( const QString to = argValue( args, QStringLiteral( "--to-ms" ), &hasTo ); hasTo )
+        filter.toMs = to.toLongLong();
+    filter.search = argValue( args, QStringLiteral( "--search" ) ).toStdString();
+    bool hasLimit = false;
+    if ( const QString limit = argValue( args, QStringLiteral( "--limit" ), &hasLimit ); hasLimit )
+    {
+        bool ok = false;
+        const long long parsed = limit.toLongLong( &ok );
+        if ( !ok || parsed < 0 )
+            return invalidUsage( io, QStringLiteral( "--limit expects a non-negative integer" ), limit );
+        filter.limit = parsed;
+    }
+
+    const std::vector<sicnu::run_history::RunRecord> records = store.list( filter );
+    Json::Value data( Json::objectValue );
+    Json::Value rows( Json::arrayValue );
+    for ( const sicnu::run_history::RunRecord &record : records )
+        rows.append( recordJson( record ) );
+    data["records"] = rows;
+    data["count"] = static_cast<Json::Int64>( records.size() );
+    data["volatile"] = volatileStore;
+    return io.finish( true, "history", data, 0, {}, {}, nullptr );
+}

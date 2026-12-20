@@ -66,6 +66,13 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     /// Reconcile owned work before New/Open/Exit replaces the GUI project.
     bool stopForProjectChange( int timeoutMs = 30000 );
 
+    /// GOAL 04 (run history): raises the 产物 Outputs tab and filters it to
+    /// @p executionFilter (a wire execution id, e.g. "task-42") so the run
+    /// history panel's output link lands on the matching run group.
+    /// Coordinated additive method on the GOAL 05 outputs surface
+    /// (DECISIONS D-12); the tab filter is the panel's own text filter.
+    void focusOutputsTab( const QString &executionFilter );
+
     /// Human-readable summary of the current/last agent run inspector state.
     /// Exposed for tests; before the first run the run/stage fields use "-"
     /// placeholders so diagnostics keep a stable key=value shape.

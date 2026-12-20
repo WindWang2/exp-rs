@@ -43,6 +43,13 @@ class ResultsPanelWidget : public QWidget
     /// mirror + provenance). Synchronous and safe to call repeatedly.
     void refresh();
 
+    /// GOAL 04 (run history): sets the panel's text filter to a wire
+    /// execution id (e.g. "task-42") so the run-history panel's output link
+    /// lands on the matching run group. Coordinated additive seam on the
+    /// GOAL 05 surface (DECISIONS D-12) — the filter itself is the panel's
+    /// own existing text filter.
+    void filterByExecution( const QString &executionId );
+
     /// Coalescing entry point for EVENT sources (run terminal states, asset
     /// commits): bursts of assetAdded/assetChanged signals — up to two per
     /// committed asset — collapse into one collection pass after the burst

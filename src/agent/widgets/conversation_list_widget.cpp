@@ -1,0 +1,183 @@
+// conversation_list_widget.cpp — see conversation_list_widget.h.
+#include "agent/widgets/conversation_list_widget.h"
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+namespace sicnu::agent
+{
+namespace
+{
+
+QString rowText( const runtime::ConversationSummary &summary )
+{
+    const QString mode = summary.restoreMode.isEmpty()
+                             ? QStringLiteral( "?" )
+                             : summary.restoreMode;
+    return QStringLiteral( "%1 · %2 · %3 · %4 KiB" )
+        .arg( summary.conversationId.left( 13 ),
+              summary.status.isEmpty() ? QStringLiteral( "?" ) : summary.status,
+              mode,
+              QString::number( summary.sizeBytes / 1024 ) );
+}
+
+} // namespace
+
+ConversationListWidget::ConversationListWidget( QWidget *parent )
+    : QWidget( parent )
+{
+    auto *layout = new QVBoxLayout( this );
+    layout->setContentsMargins( 0, 0, 0, 0 );
+
+    auto *hint = new QLabel( tr( "Stored conversations of this project. Branching derives a NEW "
+                                 "conversation from the selected checkpoint; the original is never rewritten." ),
+                             this );
+    hint->setWordWrap( true );
+    layout->addWidget( hint );
+
+    m_list = new QListWidget( this );
+    m_list->setObjectName( QStringLiteral( "conversationListWidget" ) );
+    m_list->setSelectionMode( QAbstractItemView::SingleSelection );
+    layout->addWidget( m_list, 1 );
+
+    auto *buttons = new QHBoxLayout();
+    m_restoreButton = new QPushButton( tr( "Restore" ), this );
+    m_restoreButton->setObjectName( QStringLiteral( "conversationRestoreButton" ) );
+    buttons->addWidget( m_restoreButton );
+    m_forkButton = new QPushButton( tr( "Branch" ), this );
+    m_forkButton->setObjectName( QStringLiteral( "conversationForkButton" ) );
+    buttons->addWidget( m_forkButton );
+    m_exportMarkdownButton = new QPushButton( tr( "Export Markdown" ), this );
+    m_exportMarkdownButton->setObjectName( QStringLiteral( "conversationExportMarkdownButton" ) );
+    buttons->addWidget( m_exportMarkdownButton );
+    m_exportJsonButton = new QPushButton( tr( "Export JSON" ), this );
+    m_exportJsonButton->setObjectName( QStringLiteral( "conversationExportJsonButton" ) );
+    buttons->addWidget( m_exportJsonButton );
+    buttons->addStretch( 1 );
+    layout->addLayout( buttons );
+
+    connect( m_list, &QListWidget::itemDoubleClicked, this,
+             [this]( QListWidgetItem * ) { restoreSelected(); } );
+    connect( m_list, &QListWidget::itemSelectionChanged, this,
+             [this] { updateButtons(); } );
+    connect( m_restoreButton, &QPushButton::clicked, this, &ConversationListWidget::restoreSelected );
+    connect( m_forkButton, &QPushButton::clicked, this, &ConversationListWidget::forkSelected );
+    connect( m_exportMarkdownButton, &QPushButton::clicked, this,
+             &ConversationListWidget::exportSelectedMarkdown );
+    connect( m_exportJsonButton, &QPushButton::clicked, this,
+             &ConversationListWidget::exportSelectedJson );
+    updateButtons();
+}
+
+void ConversationListWidget::setStore( runtime::ConversationCheckpointStore *store )
+{
+    m_store = store;
+    refresh();
+}
+
+void ConversationListWidget::setProjectId( const QString &projectId )
+{
+    m_projectId = projectId;
+    refresh();
+}
+
+void ConversationListWidget::setActiveConversation( const QString &conversationId )
+{
+    m_activeConversationId = conversationId;
+    for ( int row = 0; row < m_list->count(); ++row )
+    {
+        QListWidgetItem *item = m_list->item( row );
+        const QString id = item->data( Qt::UserRole ).toString();
+        item->setText( rowText( m_list->item( row )->data( Qt::UserRole + 1 )
+                                   .value<runtime::ConversationSummary>() )
+                       + ( id == m_activeConversationId ? QStringLiteral( "  ●" ) : QString() ) );
+    }
+}
+
+void ConversationListWidget::refresh()
+{
+    m_list->clear();
+    if ( !m_store )
+    {
+        updateButtons();
+        return;
+    }
+    const QList<runtime::ConversationSummary> summaries = m_store->listConversations( m_projectId );
+    for ( const runtime::ConversationSummary &summary : summaries )
+    {
+        auto *item = new QListWidgetItem( rowText( summary ), m_list );
+        item->setData( Qt::UserRole, summary.conversationId );
+        item->setData( Qt::UserRole + 1, QVariant::fromValue( summary ) );
+        if ( summary.conversationId == m_activeConversationId )
+            item->setText( item->text() + QStringLiteral( "  ●" ) );
+        if ( summary.status != QLatin1String( "completed" ) )
+            item->setFlags( item->flags() & ~Qt::ItemIsEnabled );
+    }
+    updateButtons();
+}
+
+QString ConversationListWidget::selectedConversationId() const
+{
+    QListWidgetItem *item = m_list->currentItem();
+    return item ? item->data( Qt::UserRole ).toString() : QString();
+}
+
+void ConversationListWidget::updateButtons()
+{
+    const bool enabled = !selectedConversationId().isEmpty() && m_store != nullptr;
+    m_restoreButton->setEnabled( enabled );
+    m_forkButton->setEnabled( enabled );
+    m_exportMarkdownButton->setEnabled( enabled );
+    m_exportJsonButton->setEnabled( enabled );
+}
+
+void ConversationListWidget::restoreSelected()
+{
+    const QString conversationId = selectedConversationId();
+    if ( conversationId.isEmpty() || !m_store )
+        return;
+    emit restoreRequested( conversationId );
+}
+
+void ConversationListWidget::forkSelected()
+{
+    const QString conversationId = selectedConversationId();
+    if ( conversationId.isEmpty() || !m_store )
+        return;
+    emit forkRequested( conversationId );
+}
+
+void ConversationListWidget::exportSelectedMarkdown()
+{
+    const QString conversationId = selectedConversationId();
+    if ( conversationId.isEmpty() || !m_store )
+        return;
+    const auto result =
+        m_store->exportConversation( m_projectId, conversationId, /*markdown=*/true );
+    if ( !result )
+    {
+        emit actionNotice( tr( "Export refused: %1" ).arg( result.error ) );
+        return;
+    }
+    emit exportRequested( conversationId, /*markdown=*/true, result.payload );
+}
+
+void ConversationListWidget::exportSelectedJson()
+{
+    const QString conversationId = selectedConversationId();
+    if ( conversationId.isEmpty() || !m_store )
+        return;
+    const auto result =
+        m_store->exportConversation( m_projectId, conversationId, /*markdown=*/false );
+    if ( !result )
+    {
+        emit actionNotice( tr( "Export refused: %1" ).arg( result.error ) );
+        return;
+    }
+    emit exportRequested( conversationId, /*markdown=*/false, result.payload );
+}
+
+} // namespace sicnu::agent

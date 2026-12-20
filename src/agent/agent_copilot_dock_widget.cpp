@@ -572,6 +572,17 @@ void AgentCopilotDockWidget::cancelCurrentRunTasks()
   if ( m_runtime ) m_runtime->cancelRun();
 }
 
+void AgentCopilotDockWidget::focusOutputsTab( const QString &executionFilter )
+{
+  if ( QTabWidget *tabs = findChild<QTabWidget *>( QStringLiteral( "agentCopilotTabs" ) ) )
+  {
+    if ( m_resultsPanel )
+      tabs->setCurrentWidget( m_resultsPanel );
+    if ( !executionFilter.isEmpty() && m_resultsPanel )
+      m_resultsPanel->filterByExecution( executionFilter );
+  }
+}
+
 bool AgentCopilotDockWidget::stopForProjectChange( int timeoutMs )
 {
   if ( !m_isStreaming ) return true;

@@ -1,0 +1,527 @@
+/***************************************************************************
+  app/dialogs/run_history_dialog.cpp — see run_history_dialog.h.
+ ***************************************************************************/
+
+#include "app/dialogs/run_history_dialog.h"
+
+#include "app/design_tokens.h"
+#include "app/run_history/run_history_delegate.h"
+#include "app/run_history/run_history_model.h"
+#include "processing/framework/algorithm_descriptor.h"
+#include "processing/framework/atomic_algorithm_registry.h"
+#include "processing/framework/run_record_store.h"
+#include "processing/framework/task_center.h"
+
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSplitter>
+#include <QTableView>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QVBoxLayout>
+
+#include <map>
+#include <optional>
+
+#include <json/json.h>
+
+namespace sicnu::app
+{
+using sicnu::run_history::RunRecordFilter;
+using sicnu::run_history::RunRecordStore;
+
+namespace
+{
+
+std::string metricsText( const Json::Value &metrics )
+{
+    if ( !metrics.isObject() || metrics.empty() )
+        return {};
+    return Json::writeString( Json::StreamWriterBuilder(), metrics );
+}
+
+QString algorithmComboText( const QString &id )
+{
+    return id.isEmpty() ? QObject::tr( "All algorithms" ) : id;
+}
+
+} // namespace
+
+RunHistoryDialog::RunHistoryDialog( QWidget *parent )
+    : QWidget( parent )
+    , m_model( new RunHistoryModel( this ) )
+    , m_delegate( new RunHistoryDelegate( this ) )
+{
+    auto *toolbarLayout = new QHBoxLayout();
+    toolbarLayout->setContentsMargins( SicnuUi::Tokens::spacing( 2 ),
+                                       SicnuUi::Tokens::spacing( 2 ),
+                                       SicnuUi::Tokens::spacing( 2 ), 0 );
+
+    m_searchEdit = new QLineEdit( this );
+    m_searchEdit->setObjectName( QStringLiteral( "runHistorySearchEdit" ) );
+    m_searchEdit->setPlaceholderText( tr( "Search algorithm, execution or parameter…" ) );
+    m_searchEdit->setClearButtonEnabled( true );
+    toolbarLayout->addWidget( m_searchEdit, 1 );
+
+    m_statusCombo = new QComboBox( this );
+    m_statusCombo->setObjectName( QStringLiteral( "runHistoryStatusCombo" ) );
+    m_statusCombo->addItem( tr( "All statuses" ), QString() );
+    m_statusCombo->addItem( tr( "Finished" ), QStringLiteral( "completed" ) );
+    m_statusCombo->addItem( tr( "Failed" ), QStringLiteral( "failed" ) );
+    m_statusCombo->addItem( tr( "Cancelled" ), QStringLiteral( "canceled" ) );
+    toolbarLayout->addWidget( m_statusCombo );
+
+    m_algorithmCombo = new QComboBox( this );
+    m_algorithmCombo->setObjectName( QStringLiteral( "runHistoryAlgorithmCombo" ) );
+    toolbarLayout->addWidget( m_algorithmCombo );
+
+    m_timeCombo = new QComboBox( this );
+    m_timeCombo->setObjectName( QStringLiteral( "runHistoryTimeCombo" ) );
+    m_timeCombo->addItem( tr( "Any time" ), 0LL );
+    m_timeCombo->addItem( tr( "Last 24 hours" ), 24LL * 3600 * 1000 );
+    m_timeCombo->addItem( tr( "Last 7 days" ), 7LL * 24 * 3600 * 1000 );
+    m_timeCombo->addItem( tr( "Last 30 days" ), 30LL * 24 * 3600 * 1000 );
+    toolbarLayout->addWidget( m_timeCombo );
+
+    m_surfaceCombo = new QComboBox( this );
+    m_surfaceCombo->setObjectName( QStringLiteral( "runHistorySurfaceCombo" ) );
+    m_surfaceCombo->addItem( tr( "All sources" ), QString() );
+    m_surfaceCombo->addItem( QStringLiteral( "GUI" ), QStringLiteral( "gui" ) );
+    m_surfaceCombo->addItem( QStringLiteral( "CLI" ), QStringLiteral( "cli" ) );
+    m_surfaceCombo->addItem( QStringLiteral( "MCP" ), QStringLiteral( "mcp" ) );
+    m_surfaceCombo->addItem( QStringLiteral( "Pi" ), QStringLiteral( "pi" ) );
+    toolbarLayout->addWidget( m_surfaceCombo );
+
+    m_countLabel = new QLabel( this );
+    m_countLabel->setObjectName( QStringLiteral( "runHistoryCountLabel" ) );
+    toolbarLayout->addWidget( m_countLabel );
+
+    auto *splitter = new QSplitter( Qt::Horizontal, this );
+    splitter->setObjectName( QStringLiteral( "runHistorySplitter" ) );
+
+    m_table = new QTableView( splitter );
+    m_table->setObjectName( QStringLiteral( "runHistoryTableView" ) );
+    m_table->setModel( m_model );
+    m_table->setItemDelegate( m_delegate );
+    m_table->setSelectionBehavior( QAbstractItemView::SelectRows );
+    m_table->setSelectionMode( QAbstractItemView::SingleSelection );
+    m_table->setEditTriggers( QAbstractItemView::NoEditTriggers );
+    m_table->setShowGrid( false );
+    m_table->horizontalHeader()->setStretchLastSection( false );
+    m_table->horizontalHeader()->setSectionResizeMode( 0, QHeaderView::Stretch );
+    m_table->verticalHeader()->setVisible( false );
+    m_table->verticalHeader()->setDefaultSectionSize(
+        SicnuUi::Tokens::toolbarRowHeight( fontMetrics() ) );
+    splitter->addWidget( m_table );
+
+    auto *detailsPane = new QWidget( splitter );
+    auto *detailsLayout = new QVBoxLayout( detailsPane );
+    detailsLayout->setContentsMargins( SicnuUi::Tokens::spacing( 2 ), SicnuUi::Tokens::spacing( 2 ),
+                                       SicnuUi::Tokens::spacing( 2 ), SicnuUi::Tokens::spacing( 2 ) );
+
+    m_paramsTree = new QTreeWidget( detailsPane );
+    m_paramsTree->setObjectName( QStringLiteral( "runHistoryParamsTree" ) );
+    m_paramsTree->setHeaderLabels( { tr( "Parameter" ), tr( "Type" ), tr( "Value" ) } );
+    m_paramsTree->setRootIsDecorated( false );
+    m_paramsTree->setColumnWidth( 0, 180 );
+    m_paramsTree->setColumnWidth( 1, 80 );
+    detailsLayout->addWidget( m_paramsTree, 2 );
+
+    QLabel *logLabel = new QLabel( tr( "Log tail (last 200 lines)" ), detailsPane );
+    detailsLayout->addWidget( logLabel );
+    m_logTail = new QPlainTextEdit( detailsPane );
+    m_logTail->setObjectName( QStringLiteral( "runHistoryLogTail" ) );
+    m_logTail->setReadOnly( true );
+    m_logTail->setMaximumHeight( 160 );
+    detailsLayout->addWidget( m_logTail );
+
+    QLabel *metricsLabel = new QLabel( tr( "Metrics" ), detailsPane );
+    detailsLayout->addWidget( metricsLabel );
+    m_metrics = new QPlainTextEdit( detailsPane );
+    m_metrics->setObjectName( QStringLiteral( "runHistoryMetrics" ) );
+    m_metrics->setReadOnly( true );
+    m_metrics->setMaximumHeight( 120 );
+    detailsLayout->addWidget( m_metrics );
+
+    auto *detailsButtons = new QHBoxLayout();
+    m_pinButton = new QPushButton( tr( "Pin" ), detailsPane );
+    m_pinButton->setObjectName( QStringLiteral( "runHistoryPinButton" ) );
+    m_pinButton->setEnabled( false );
+    detailsButtons->addWidget( m_pinButton );
+    m_rerunButton = new QPushButton( tr( "Rerun" ), detailsPane );
+    m_rerunButton->setObjectName( QStringLiteral( "runHistoryRerunButton" ) );
+    m_rerunButton->setEnabled( false );
+    detailsButtons->addWidget( m_rerunButton );
+    m_outputsButton = new QPushButton( tr( "Show outputs" ), detailsPane );
+    m_outputsButton->setObjectName( QStringLiteral( "runHistoryOutputsButton" ) );
+    m_outputsButton->setEnabled( false );
+    detailsButtons->addWidget( m_outputsButton );
+    detailsButtons->addStretch( 1 );
+    detailsLayout->addLayout( detailsButtons );
+
+    splitter->addWidget( detailsPane );
+    splitter->setStretchFactor( 0, 3 );
+    splitter->setStretchFactor( 1, 2 );
+
+    auto *mainLayout = new QVBoxLayout( this );
+    mainLayout->setContentsMargins( 0, 0, 0, 0 );
+    mainLayout->addLayout( toolbarLayout );
+    mainLayout->addWidget( splitter, 1 );
+
+    connect( m_searchEdit, &QLineEdit::textChanged, this, [this] { applyFilters(); } );
+    connect( m_statusCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
+    connect( m_algorithmCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
+    connect( m_timeCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
+    connect( m_surfaceCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
+    connect( m_table->selectionModel(), &QItemSelectionModel::selectionChanged,
+             this, &RunHistoryDialog::onSelectionChanged );
+    connect( m_table->selectionModel(), &QItemSelectionModel::currentRowChanged,
+             this, [this] { populateDetails(); } );
+    connect( m_pinButton, &QPushButton::clicked, this, &RunHistoryDialog::togglePin );
+    connect( m_rerunButton, &QPushButton::clicked, this, &RunHistoryDialog::rerun );
+    connect( m_outputsButton, &QPushButton::clicked, this,
+             [this]
+             {
+                 const QString executionId = selectedExecutionId();
+                 if ( !executionId.isEmpty() )
+                     emit showOutputsRequested( executionId );
+             } );
+
+    m_refreshTimer = new QTimer( this );
+    m_refreshTimer->setInterval( 1000 );
+    connect( m_refreshTimer, &QTimer::timeout, this, &RunHistoryDialog::refresh );
+
+    refresh();
+}
+
+RunHistoryDialog::~RunHistoryDialog() = default;
+
+void RunHistoryDialog::setStorePathProvider( std::function<std::string()> provider )
+{
+    m_storePathProvider = std::move( provider );
+    refresh();
+}
+
+void RunHistoryDialog::refreshForTests()
+{
+    refresh();
+}
+
+void RunHistoryDialog::refresh()
+{
+    // Re-open the store when the provider resolves a different governance DB
+    // (project switch) — the notification center store-path pattern.
+    std::string path;
+    if ( m_storePathProvider )
+        path = m_storePathProvider();
+    RunRecordStore &store = RunRecordStore::instance();
+    if ( !path.empty() && path != m_openStorePath.toStdString() )
+    {
+        std::string error;
+        if ( store.open( path, &error ) )
+            m_openStorePath = QString::fromStdString( path );
+        else
+            emit actionFeedback( tr( "Run history stays session-local: %1" )
+                                     .arg( QString::fromStdString( error ) ) );
+    }
+
+    RunRecordFilter filter;
+    filter.limit = RunHistoryModel::kMaxRows;
+    const QVector<sicnu::run_history::RunRecord> records =
+        [&store, &filter]
+        {
+            QVector<sicnu::run_history::RunRecord> result;
+            const std::vector<sicnu::run_history::RunRecord> rows = store.list( filter );
+            result.reserve( rows.size() );
+            for ( const sicnu::run_history::RunRecord &row : rows )
+                result.append( row );
+            return result;
+        }();
+
+    // Selection survives the model reset by identity (§17 R29 pattern); an
+    // identity gone from the model is honestly dropped — fall back to the
+    // newest row so the details pane never shows a stale selection.
+    const QString previousIdentity = selectedExecutionId();
+    m_model->setRecords( records );
+
+    // Rebuild the algorithm filter, preserving the current selection.
+    const QString previous = currentAlgorithmFilter();
+    QSignalBlocker blocker( m_algorithmCombo );
+    m_algorithmCombo->clear();
+    m_algorithmCombo->addItem( algorithmComboText( QString() ), QString() );
+    const QStringList algorithms = m_model->distinctAlgorithms();
+    for ( const QString &id : algorithms )
+        m_algorithmCombo->addItem( id, id );
+    const int previousIndex = m_algorithmCombo->findData( previous );
+    m_algorithmCombo->setCurrentIndex( previousIndex >= 0 ? previousIndex : 0 );
+    blocker.unblock();
+
+    if ( !m_openStorePath.isEmpty() )
+        m_countLabel->setText( store.memoryOnly()
+                                   ? tr( "%1 runs (session-local)" )
+                                         .arg( m_model->rowCount() )
+                               : tr( "%1 runs" ).arg( m_model->rowCount() ) );
+    else
+        m_countLabel->setText( tr( "%1 runs (session-local)" ).arg( m_model->rowCount() ) );
+
+    int reselect = previousIdentity.isEmpty() ? -1 : m_model->rowForIdentity( previousIdentity );
+    if ( reselect < 0 && m_model->rowCount() > 0 )
+        reselect = 0;
+    if ( reselect >= 0 )
+        m_table->selectRow( reselect );
+    populateDetails();
+}
+
+void RunHistoryDialog::applyFilters()
+{
+    RunRecordFilter filter;
+    filter.limit = RunHistoryModel::kMaxRows;
+    filter.search = m_searchEdit->text().toStdString();
+    const QString status = currentStatusFilter();
+    if ( !status.isEmpty() )
+        filter.statuses = { status.toStdString() };
+    const QString surface = currentSurfaceFilter();
+    if ( !surface.isEmpty() )
+        filter.surfaces = { surface.toStdString() };
+    const QString algorithm = currentAlgorithmFilter();
+    if ( !algorithm.isEmpty() )
+        filter.algorithms = { algorithm.toStdString() };
+    filter.fromMs = currentFromMs();
+
+    RunRecordStore &store = RunRecordStore::instance();
+    QVector<sicnu::run_history::RunRecord> records;
+    const std::vector<sicnu::run_history::RunRecord> rows = store.list( filter );
+    records.reserve( rows.size() );
+    for ( const sicnu::run_history::RunRecord &row : rows )
+        records.append( row );
+    m_model->setRecords( records );
+    if ( m_model->rowCount() > 0 )
+        m_table->selectRow( 0 );
+    else
+        populateDetails();
+}
+
+void RunHistoryDialog::onSelectionChanged()
+{
+    populateDetails();
+}
+
+QString RunHistoryDialog::selectedExecutionId() const
+{
+    const QModelIndex index = m_table->selectionModel()->currentIndex();
+    if ( !index.isValid() )
+        return QString();
+    return m_model->identityAtRow( index.row() );
+}
+
+QString RunHistoryDialog::currentStatusFilter() const
+{
+    return m_statusCombo->currentData().toString();
+}
+
+QString RunHistoryDialog::currentSurfaceFilter() const
+{
+    return m_surfaceCombo->currentData().toString();
+}
+
+long long RunHistoryDialog::currentFromMs() const
+{
+    const long long window = m_timeCombo->currentData().toLongLong();
+    return window > 0 ? sicnu::run_history::runRecordNowMs() - window : 0;
+}
+
+QString RunHistoryDialog::currentAlgorithmFilter() const
+{
+    return m_algorithmCombo->currentData().toString();
+}
+
+void RunHistoryDialog::populateDetails()
+{
+    const QString executionId = selectedExecutionId();
+    const std::optional<sicnu::run_history::RunRecord> record =
+        executionId.isEmpty()
+            ? std::nullopt
+            : RunRecordStore::instance().find( executionId.toStdString() );
+    m_paramsTree->clear();
+    m_logTail->clear();
+    m_metrics->clear();
+    if ( !record.has_value() )
+    {
+        m_pinButton->setEnabled( false );
+        m_rerunButton->setEnabled( false );
+        m_outputsButton->setEnabled( false );
+        m_pinButton->setText( tr( "Pin" ) );
+        return;
+    }
+    for ( const sicnu::run_history::RunParamValue &param : record->paramSummary )
+    {
+        new QTreeWidgetItem( m_paramsTree,
+                             QStringList{ QString::fromStdString( param.name ),
+                                          QString::fromStdString( param.type ),
+                                          QString::fromStdString( param.value ) } );
+    }
+    m_logTail->setPlainText( QString::fromStdString( record->logTail ) );
+    m_metrics->setPlainText( QString::fromStdString( metricsText( record->metrics ) ) );
+    m_pinButton->setEnabled( true );
+    m_pinButton->setText( record->pinnedAtMs > 0 ? tr( "Unpin" ) : tr( "Pin" ) );
+    m_rerunButton->setEnabled( true );
+    m_outputsButton->setEnabled( record->outputCount > 0 );
+}
+
+void RunHistoryDialog::togglePin()
+{
+    const QString executionId = selectedExecutionId();
+    if ( executionId.isEmpty() )
+        return;
+    RunRecordStore &store = RunRecordStore::instance();
+    const std::optional<sicnu::run_history::RunRecord> record =
+        store.find( executionId.toStdString() );
+    const bool pinned = record.has_value() && record->pinnedAtMs > 0;
+    const bool ok = pinned ? store.unpin( executionId.toStdString() )
+                           : store.pin( executionId.toStdString() );
+    if ( ok )
+        emit actionFeedback( pinned ? tr( "Unpinned %1" ).arg( executionId )
+                                    : tr( "Pinned %1" ).arg( executionId ) );
+    populateDetails();
+    refresh();
+}
+
+QVariantMap RunHistoryDialog::rerunParams( const sicnu::run_history::RunRecord &record )
+{
+    QVariantMap params;
+    for ( const sicnu::run_history::RunParamValue &entry : record.paramSummary )
+    {
+        const QString name = QString::fromStdString( entry.name );
+        if ( entry.type == "number" )
+        {
+            bool ok = false;
+            const double value = QString::fromStdString( entry.value ).toDouble( &ok );
+            params[name] = ok ? QVariant( value )
+                              : QVariant( QString::fromStdString( entry.value ) );
+        }
+        else if ( entry.type == "boolean" )
+        {
+            params[name] = entry.value == "true";
+        }
+        else
+        {
+            params[name] = QString::fromStdString( entry.value );
+        }
+    }
+    return params;
+}
+
+QStringList RunHistoryDialog::rerunDrifts(
+    const sicnu::run_history::RunRecord &record,
+    const sicnu::processing::AlgorithmDescriptor *descriptor )
+{
+    QStringList drifts;
+    if ( !descriptor )
+    {
+        drifts << QObject::tr( "Algorithm '%1' is no longer registered" )
+                      .arg( QString::fromStdString( record.algorithmId ) );
+        return drifts;
+    }
+    // The descriptor's declared input ports are the authoritative drift
+    // basis: required ports missing from the recorded summary, and recorded
+    // port values whose type drifted away from the path/string form ports
+    // take. Scalar keys the descriptor no longer mentions are additive
+    // evolution, not a drift.
+    std::map<std::string, std::string> recordedTypes;
+    for ( const sicnu::run_history::RunParamValue &entry : record.paramSummary )
+        recordedTypes[entry.name] = entry.type;
+    for ( const sicnu::processing::PortDescriptor &port : descriptor->inputs )
+    {
+        const auto it = recordedTypes.find( port.name );
+        if ( it == recordedTypes.end() )
+        {
+            if ( port.required )
+                drifts << QObject::tr( "Missing required input '%1'" )
+                              .arg( QString::fromStdString( port.name ) );
+            continue;
+        }
+        // Port values are path strings; a numeric/boolean recording for a
+        // port name means the algorithm changed what it consumes.
+        if ( it->second != "string" && it->second != "null" )
+            drifts << QObject::tr( "Input '%1' expects a path, recorded as %2" )
+                          .arg( QString::fromStdString( port.name ),
+                                QString::fromStdString( it->second ) );
+    }
+    return drifts;
+}
+
+long RunHistoryDialog::submitRerun( const sicnu::run_history::RunRecord &record )
+{
+    const QVariantMap params = rerunParams( record );
+    // Same seam as the original GUI submission — enqueueTask with the
+    // recorded algorithm id; approval gates apply unchanged (GOAL default 5).
+    return sicnu::TaskCenter::instance().enqueueTask(
+        QString::fromStdString( record.algorithmId ), params,
+        /*autoLoad=*/false, sicnu::TaskPriority::Normal, {},
+        /*autoDispatch=*/true, /*resourceEstimateOverrideMb=*/0,
+        QStringLiteral( "gui" ) );
+}
+
+void RunHistoryDialog::rerun()
+{
+    const QString executionId = selectedExecutionId();
+    if ( executionId.isEmpty() )
+        return;
+    const std::optional<sicnu::run_history::RunRecord> record =
+        RunRecordStore::instance().find( executionId.toStdString() );
+    if ( !record.has_value() )
+        return;
+
+    // Schema-drift gate (GOAL default 2): the difference list is shown for
+    // confirmation before anything is resubmitted; cancel is the default.
+    const auto adapter = sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter(
+        record->algorithmId );
+    sicnu::processing::AlgorithmDescriptor descriptor =
+        adapter ? adapter->descriptor() : sicnu::processing::AlgorithmDescriptor{};
+    const QStringList drifts = rerunDrifts( *record, adapter ? &descriptor : nullptr );
+    if ( !drifts.isEmpty() )
+    {
+        QMessageBox box( this );
+        box.setWindowTitle( tr( "Algorithm schema changed" ) );
+        box.setText( tr( "The algorithm schema changed since this run. "
+                         "Review the differences before resubmitting." ) );
+        box.setDetailedText( drifts.join( QLatin1Char( '\n' ) ) );
+        box.setStandardButtons( QMessageBox::Ok | QMessageBox::Cancel );
+        box.setDefaultButton( QMessageBox::Cancel );
+        if ( box.exec() != QMessageBox::Ok )
+        {
+            emit actionFeedback( tr( "Rerun cancelled for %1" ).arg( executionId ) );
+            return;
+        }
+    }
+
+    const long taskId = submitRerun( *record );
+    if ( taskId > 0 )
+        emit actionFeedback( tr( "Resubmitted %1 as task-%2" )
+                                 .arg( executionId )
+                                 .arg( taskId ) );
+    else
+        emit actionFeedback( tr( "Rerun rejected for %1" ).arg( executionId ) );
+}
+
+void RunHistoryDialog::showEvent( QShowEvent *event )
+{
+    QWidget::showEvent( event );
+    refresh();
+    m_refreshTimer->start();
+}
+
+void RunHistoryDialog::hideEvent( QHideEvent *event )
+{
+    QWidget::hideEvent( event );
+    m_refreshTimer->stop();
+}
+
+} // namespace sicnu::app
