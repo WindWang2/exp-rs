@@ -183,6 +183,10 @@ vendor/pi/node_modules/
 !.planning/pi-p4-p5-execution-and-default-flip/
 .planning/pi-p4-p5-execution-and-default-flip/*
 !.planning/pi-p4-p5-execution-and-default-flip/*.md
+# Outputs management phase-4 track planning notes (markdown only).
+!.planning/outputs-phase4-publish-convert-202612/
+.planning/outputs-phase4-publish-convert-202612/*
+!.planning/outputs-phase4-publish-convert-202612/*.md
 # Fault injection lab track planning notes (RS14-13; markdown only).
 !.planning/RS14-13-fault-injection-labs/
 .planning/RS14-13-fault-injection-labs/*
