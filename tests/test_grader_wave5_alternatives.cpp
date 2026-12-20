@@ -102,3 +102,26 @@ TEST_CASE( "orderedAfter prereq probe honors a criterion's acceptedAlternatives 
     CHECK( outcome.report.dimensions[0].criteria[0].status == OutcomeStatus::Earned );
     CHECK( outcome.report.dimensions[0].criteria[1].status == OutcomeStatus::Earned );
 }
+
+TEST_CASE( "alternative evidence in the wrong state does not satisfy the probes (wave5)",
+           "[grader][engine][alternatives][wave5]" )
+{
+    // Negative bite for the union's state filter: an alternative-key item
+    // whose state does not match the declared expectation must leave both
+    // the criterion and the requiredStages probe unsatisfied — dropping the
+    // filter would make every state count and these checks would go red.
+    GradingRubric rubric = alternativesRubric();
+    StageRequirement req;
+    req.stageKey = "deploy";
+    req.expectedState = "Completed";
+    rubric.requiredStages.push_back( req );
+
+    GradeEvidence wrongState;
+    addStage( wrongState, "ev-ship", "ship-note", "Aborted" );
+
+    GradeOutcome outcome = grade( rubric, wrongState );
+    REQUIRE( outcome.ok );
+    CHECK( outcome.report.dimensions[0].criteria[0].status != OutcomeStatus::Earned );
+    REQUIRE( outcome.report.requiredStageOutcomes.size() == 1 );
+    CHECK_FALSE( outcome.report.requiredStageOutcomes[0].satisfied );
+}

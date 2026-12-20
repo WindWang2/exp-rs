@@ -378,6 +378,19 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     // Over-fetch so ContextBudget can record deterministic truncation metadata.
     rq.limit = std::max( request.budget.maxRecipes * 3, request.budget.maxRecipes + 8 );
     RecipeRouterResult recipes = mRecipes.search( rq );
+    // Adversarial-review P2 (snapshot-vs-live): the cache key carries the
+    // SNAPSHOT recipe revision, but search() reads the live router. A
+    // concurrent refreshRecipes() between the snapshot and the search would
+    // serve a bundle whose content is newer than its own cache key.
+    // refreshRecipes() clears the cache on every change, so such an entry
+    // could only be hit by a caller re-deriving the same key before any
+    // reload — refuse the put; the response still returns what was served.
+    bool recipesStable = true;
+    if ( request.useCache )
+    {
+        const auto postSearch = mRecipes.revisionAndDigest();
+        recipesStable = postSearch.first == recipeRevision && postSearch.second == recipePackDigest;
+    }
 
     ScientificContextBundle bundle;
     bundle.goal = request.goal;
@@ -505,7 +518,7 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     // bundle_id is assigned after budgeting; refresh final_bytes to match emitted form.
     bundle.truncation.finalBytes = static_cast<int>( serializeBundle( bundle ).size() );
 
-    if ( request.useCache )
+    if ( request.useCache && recipesStable )
         mCache.put( cacheKey, bundle );
 
     result.bundle = bundle;

@@ -55,7 +55,11 @@ std::vector<const GradeEvidenceItem *> satisfyingStageEvidence( const std::strin
     std::vector<std::string> keys{ stageKey };
     for ( const Dimension &dimension : rubric.dimensions )
         for ( const Criterion &criterion : dimension.criteria )
-            if ( criterion.evidenceKey == stageKey )
+            // Only Stage criteria carry a stage expectation with
+            // alternatives (the loader parses stage specs exclusively for
+            // CriterionKind::Stage), so the probe's key set stays exactly
+            // the set judgeStage could union for a criterion at stageKey.
+            if ( criterion.kind == CriterionKind::Stage && criterion.evidenceKey == stageKey )
                 keys.insert( keys.end(), criterion.stage.acceptedAlternatives.begin(),
                              criterion.stage.acceptedAlternatives.end() );
     for ( const std::string &key : keys ) {

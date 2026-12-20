@@ -59,6 +59,7 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <memory>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QtTest>
@@ -137,8 +138,12 @@ sicnu::data::AssetRevision requireAssetRevision( const sicnu::data::DataManager 
 /// clicking @p button when the box offers it (fallback: close). Mirrors the
 /// armModalAnswer dismisser of test_workbench_full_shell_lifecycle.cpp, also
 /// capturing each box text so honesty assertions can check WHAT was surfaced.
-void armModalRecorder( QStringList *seen, QMessageBox::StandardButton button,
-                       int budget = 6 )
+/// The captured list is shared_ptr-owned by the self-rearming chain itself:
+/// a chain that outlives its case keeps the list alive (never writes through
+/// a dangling frame pointer) and a stale click stays a no-op on an already
+/// dismissed box.
+void armModalRecorder( const std::shared_ptr<QStringList> &seen,
+                       QMessageBox::StandardButton button, int budget = 6 )
 {
   if ( budget <= 0 )
     return;
@@ -278,8 +283,8 @@ TEST_CASE( "Toggle editing: failed commit is surfaced and never reported as Stop
   REQUIRE( layer->isModified() );
   layer->setAllowCommit( false ); // genuine commit rejection
 
-  QStringList modals;
-  armModalRecorder( &modals, QMessageBox::Save );
+  auto modals = std::make_shared<QStringList>();
+  armModalRecorder( modals, QMessageBox::Save );
   fx.window.toggleEditing();
 
   // QGIS behavior: the layer stays in edit mode with the edits buffered.
@@ -293,7 +298,7 @@ TEST_CASE( "Toggle editing: failed commit is surfaced and never reported as Stop
 
   // The commit failure itself was surfaced (Save answered the Stop Editing
   // question; the failure warning followed and was recorded on dismissal).
-  CHECK( anyModalContains( modals, QStringLiteral( "Failed to save edits" ) ) );
+  CHECK( anyModalContains( *modals, QStringLiteral( "Failed to save edits" ) ) );
 
   layer->setAllowCommit( true );
   layer->rollBack();
@@ -321,8 +326,8 @@ TEST_CASE( "Save Edits: failed commit does not fall through to the Edits saved s
   REQUIRE( layer->addFeature( f ) );
   layer->setAllowCommit( false );
 
-  QStringList modals;
-  armModalRecorder( &modals, QMessageBox::Ok );
+  auto modals = std::make_shared<QStringList>();
+  armModalRecorder( modals, QMessageBox::Ok );
   fx.window.saveEdits(); // non-modal internal path; warning box is dismissed
 
   CHECK( layer->isEditable() );
@@ -334,7 +339,7 @@ TEST_CASE( "Save Edits: failed commit does not fall through to the Edits saved s
   // UI-03-F02 (#2310): the %1 placeholder must carry the layer name — a
   // literal "%1" in the status bar drops the only identifying context.
   CHECK( status.contains( layer->name() ) );
-  CHECK( anyModalContains( modals, QStringLiteral( "Failed to save edits" ) ) );
+  CHECK( anyModalContains( *modals, QStringLiteral( "Failed to save edits" ) ) );
 
   layer->setAllowCommit( true );
   layer->rollBack();
@@ -553,14 +558,14 @@ TEST_CASE( "Delete selected: one undo step, and rejected deletes are rolled back
     layer->select( ids.at( 0 ) );
     REQUIRE( layer->selectedFeatureIds().size() == 2 );
 
-    QStringList modals;
-    armModalRecorder( &modals, QMessageBox::Ok );
+    auto modals = std::make_shared<QStringList>();
+    armModalRecorder( modals, QMessageBox::Ok );
     fx.window.deleteSelectedFeatures();
 
     const QString status = fx.window.statusBar()->currentMessage();
     CHECK_FALSE( status.contains( QStringLiteral( "Deleted" ) ) );
     CHECK( status.contains( QStringLiteral( "Failed to delete" ) ) );
-    CHECK( anyModalContains( modals, QStringLiteral( "Failed to delete the selected features" ) ) );
+    CHECK( anyModalContains( *modals, QStringLiteral( "Failed to delete the selected features" ) ) );
 
     // The failed batch was destroyed wholesale: ids[1] is back, only the
     // seeded raw delete remains on the undo stack.
@@ -623,8 +628,8 @@ TEST_CASE( "Cut: a failed delete half is reported, never claimed as Cut N",
     REQUIRE( layer->deleteFeatures( QgsFeatureIds{ ids.at( 0 ) } ) );
     layer->select( ids.at( 0 ) );
 
-    QStringList modals;
-    armModalRecorder( &modals, QMessageBox::Ok );
+    auto modals = std::make_shared<QStringList>();
+    armModalRecorder( modals, QMessageBox::Ok );
     fx.window.cutFeatures();
 
     const QString status = fx.window.statusBar()->currentMessage();
@@ -669,8 +674,8 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     REQUIRE_FALSE( QgisApp::instance()->clipboard()->isEmpty() );
 
     const int undoBefore = target->undoStack()->count();
-    QStringList modals;
-    armModalRecorder( &modals, QMessageBox::Ok );
+    auto modals = std::make_shared<QStringList>();
+    armModalRecorder( modals, QMessageBox::Ok );
     fx.window.pasteFeatures();
 
     // The buffer rejects every feature (attribute count 2 vs 1 field): the
@@ -678,7 +683,7 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     const QString status = fx.window.statusBar()->currentMessage();
     CHECK( status.contains( QStringLiteral( "Pasted 0 of 2 feature(s)" ) ) );
     CHECK_FALSE( status.contains( QStringLiteral( "Pasted 2 feature(s)" ) ) );
-    CHECK( anyModalContains( modals, QStringLiteral( "Pasted 0 of 2" ) ) );
+    CHECK( anyModalContains( *modals, QStringLiteral( "Pasted 0 of 2" ) ) );
 
     // Nothing landed: no undo step, layer not modified.
     CHECK( target->undoStack()->count() == undoBefore );
@@ -788,10 +793,10 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   tree->setCurrentItem( tree->topLevelItem( 0 ) ); // upsert inserts at index 0
   CHECK( QTest::qWaitFor( [&]() { return load->isEnabled(); }, 5000 ) );
 
-  QStringList modals;
-  armModalRecorder( &modals, QMessageBox::Ok, 8 );
+  auto modals = std::make_shared<QStringList>();
+  armModalRecorder( modals, QMessageBox::Ok, 8 );
   load->click();
-  CHECK( QTest::qWaitFor( [&]() { return anyModalContains( modals, QStringLiteral( "No loadable output path" ) ); }, 5000 ) );
+  CHECK( QTest::qWaitFor( [&]() { return anyModalContains( *modals, QStringLiteral( "No loadable output path" ) ); }, 5000 ) );
 
   sicnu::TaskCenter::instance().clearCompletedTasks();
 }
@@ -1434,8 +1439,8 @@ TEST_CASE( "Facade toggleEditing stop releases the DataManager Edit Lease (W1b)"
   // (64f8a43629, W4 sweep) — arm the file's recorder or the case hangs on
   // the question's exec() until the ctest timeout (the pre-existing W1b
   // baseline hang).
-  QStringList modals;
-  armModalRecorder( &modals, QMessageBox::Save );
+  auto modals = std::make_shared<QStringList>();
+  armModalRecorder( modals, QMessageBox::Save );
   REQUIRE( QgisApp::instance()->toggleEditing( fxAsset.layer ) );
 
   // The coordinated commit may relocate the Display Layer: re-resolve.
@@ -1546,10 +1551,10 @@ TEST_CASE( "Map-tool vector layer tools bracket the Edit Lease (W1b)",
 
   // Stop-editing asks the user (modal): answer Save. The recorder runs the
   // nested loop the same way the other modal cases in this file do.
-  QStringList modals;
-  armModalRecorder( &modals, QMessageBox::Save, 4 );
+  auto modals = std::make_shared<QStringList>();
+  armModalRecorder( modals, QMessageBox::Save, 4 );
   CHECK( tools->stopEditing( fxAsset.layer, /*allowCancel=*/false ) );
-  REQUIRE( QTest::qWaitFor( [&]() { return anyModalContains( modals, QStringLiteral( "save" ) ); }, 5000 ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return anyModalContains( *modals, QStringLiteral( "save" ) ); }, 5000 ) );
 
   QgsVectorLayer *resolved = fxAsset.resolve();
   REQUIRE( resolved != nullptr );
@@ -1616,8 +1621,8 @@ TEST_CASE( "Facade saveEdits on a refused commit keeps the lease and the buffer 
   // facade still asks its modal Save/Discard question on the (still
   // buffered) modified layer — arm the recorder or the case hangs.
   fxAsset.layer->setAllowCommit( true );
-  QStringList stopModals;
-  armModalRecorder( &stopModals, QMessageBox::Save );
+  auto stopModals = std::make_shared<QStringList>();
+  armModalRecorder( stopModals, QMessageBox::Save );
   REQUIRE( QgisApp::instance()->toggleEditing( fxAsset.layer ) );
   CHECK_FALSE( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
 
@@ -1648,8 +1653,8 @@ TEST_CASE( "Map-tool startEditing is refused while the shell holds the lease (W1
   // DISTINCT sibling Display Layer of the same asset is refused (it would
   // need its own lease, which the held one blocks). A conflict dialog is
   // armed (the coordinator shows it).
-  QStringList modals;
-  armModalRecorder( &modals, QMessageBox::Ok, 2 );
+  auto modals = std::make_shared<QStringList>();
+  armModalRecorder( modals, QMessageBox::Ok, 2 );
   QgsVectorLayerTools *tools = QgisApp::instance()->vectorLayerTools();
   REQUIRE( tools != nullptr );
   // Create the second asset-backed view explicitly. The auto-display fixture

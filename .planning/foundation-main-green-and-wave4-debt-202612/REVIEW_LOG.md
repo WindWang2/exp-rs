@@ -20,7 +20,21 @@
 
 ## R2 — 对抗审查(子代理 #2)
 
-(执行中 — 返回后逐条落表)
+范围:`git diff 07758c42c HEAD -- src/ tests/` 的 4 处修复 + wave5 测试;逐项对抗结论(PASS 清单)全文见审查原始报告(EVIDENCE 引用)。核心 PASS:SP-04-F01 语义与 judgeStage 同值、requiredStages 未被弱化(已文档化的对齐语义);SP-05-F06 行为/边界/排序等价;SP-07-F02 无混合快照(capability 钉同一快照对象、asset 内容键控)、capFacts 生命期安全、无遗漏成员访问、digest 语义未改;W1b 断言一条未动;wave5 注册结构逐字节同型于兄弟 lane;源契约钉全部在现行源码逐条核实(负向 contains 在 #2739 前形态会红,非恒真)。
+
+| # | 级别 | 状态 | 位置 | 发现 | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| R2-1 | P1 | fixed(进行中) | 全局 | wave5 四目标(10 用例)/W1b 修复/三处 src 修复的定向 ctest 尚未实跑(全量构建中被外部中断两次);CHANGELOG/PR_BODY 已按既成事实口吻书写 | 构建完成后执行定向测试链(P1 关闭),PR_BODY 验证表以实测退出码回填;CHANGELOG 口径以实测为准,任何不符即改写 |
+| R2-2 | P2 | fixed | tests/test_app_wave5_export_behavior.cpp | "不可写路径"腿恒假通过:空 dialog 的 m_items 为空 → exportReport 在 :296 提前返回 false,QFile 路径根本到不了,对 #2725 零回归力 | 用例重写:镜像兄弟 lane(QgsApplication+initQgis)经 examination 驱动填充 m_items,拒绝落在 writer 路径(POSIX EISDIR);调用者级 delta 由源契约钉(test_app_wave5_review2739_pins,预 #2739 形态会红)承担 |
+| R2-3 | P2 | fixed | src/science_context/broker.cpp(:380 后) | recipes 快照-实况分歧窗口:cache key 用快照 revision,search 读实时内容;并发 refreshRecipes() 落在快照后、search 前时 bundle 内容与其 provenance 不一致(provenance 诚实性,非正确性——每次刷新必清缓存) | search 后复核 mRecipes.revisionAndDigest(),与快照不符则跳过 mCache.put(响应仍按实发返回),维持"键 == 实际检索内容"不变量 |
+| R2-4 | P2 | fixed | tests/test_r14_D_vector_edit_honesty.cpp armModalRecorder | 悬垂链 UB(既有模式,本次 +2 链放大):自续 singleShot 链持用例栈帧 QStringList 裸指针,链余量在用例结束后触发时对死帧写入 | 链改持 shared_ptr<QStringList>(存活随链);10 个调用点 + 断言解引用(*modals)机械化更新;真实旗标语法核检通过 |
+| R2-5 | P3 | fixed | src/grader/grader_matcher.cpp | 探测循环缺 kind==Stage 过滤(loader 现约束下不可达分歧,属不变量局部化缺口) | 循环条件补 `criterion.kind == CriterionKind::Stage` |
+| R2-6 | P3 | fixed | tests/test_grader_wave5_alternatives.cpp | 状态过滤无负向咬合(删掉 state 过滤两用例仍绿) | 补负向用例:"alternative evidence in the wrong state does not satisfy the probes"(state=Aborted → criterion 非 Earned + requiredStages 不满足) |
+| R2-7 | P3 | fixed | tests/test_science_context_wave5_broker_lock.cpp | 入场等待 1s 对重载宿主偏紧 | 放宽至 10s(2000×5ms);8s/10s 主边界不变 |
+| R2-8 | P3 | fixed | tests/test_app_wave5_export_behavior.cpp | 裸 QCoreApplication 下构造 QDialog 组件树,无绿色先例 | 镜像兄弟 lane 的 ensureQgisApplication(QgsApplication+initQgis) |
+| R2-9 | P3 | justified | src/grader/grader_matcher.cpp 性能 | 每探测全量扫 dimensions×criteria,O(A×D×C);当前 rubric 规模(几十条)无感 | justified——grade() 入口预构建映射属扩展优化,超本修复最小面;留待真实大 rubric 需求 |
+| R2-10 | P3 | justified | tests/test_r22_infra_bundle_guard.sh | stub gen_bin exit 0 使"未验证 samples 必须丢弃"分支无咬合(测试注释已如实声明) | justified——沙箱内无法真实校验;契约的两个回归方向(rm-everything / overlay)均已咬合 |
+| R2-11 | P3 | justified | src/science_context/broker.cpp liveAuthority | liveAuthority 不在 CacheKeyMaterial,跨项目切换瞬时并发 synthesize 可能存入陈旧 authority 标签(单线程 UI 基本不可达,内容一致仅标签陈旧) | justified——既有 #2646 同类限界;纳入 keyMat 属契约面变更,不在本修复范围 |
 
 ## R3 — Standards/Spec 审查(子代理 #3)
 

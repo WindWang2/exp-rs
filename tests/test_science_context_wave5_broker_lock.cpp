@@ -69,8 +69,10 @@ TEST_CASE( "TC_W5_SP07F02_BrokerLockDoesNotSpanResolverIO",
         blockedDone.store( true );
     } );
 
-    // Wait until thread A is provably parked inside the resolver.
-    for ( int i = 0; i < 200 && !gate->entered.load(); ++i )
+    // Wait until thread A is provably parked inside the resolver. The entry
+    // window is generous (10 s) for heavily loaded hosts — still far under
+    // the 120 s ctest timeout and independent of the 8 s/10 s bounds below.
+    for ( int i = 0; i < 2000 && !gate->entered.load(); ++i )
         std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
     REQUIRE( gate->entered.load() );
 
