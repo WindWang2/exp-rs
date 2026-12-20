@@ -142,4 +142,25 @@ bool SafeMode::clearRequestMarker( const std::string &sessionDir )
   return true;
 }
 
+std::string forceConversationBackendNative(
+  const std::function<std::string()> &readBackend,
+  const std::function<void( const std::string & )> &writeBackend )
+{
+  const std::string current = readBackend();
+  if ( current.empty() || current == kNativeBackend )
+    return std::string(); // nothing to override, nothing to restore
+  writeBackend( kNativeBackend );
+  return current;
+}
+
+bool restoreConversationBackend(
+  const std::string &originalBackend,
+  const std::function<void( const std::string & )> &writeBackend )
+{
+  if ( originalBackend.empty() )
+    return false;
+  writeBackend( originalBackend );
+  return true;
+}
+
 } // namespace sicnu::app::session

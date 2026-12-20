@@ -21,6 +21,7 @@
 #ifndef SICNU_APP_SESSION_SAFE_MODE_H
 #define SICNU_APP_SESSION_SAFE_MODE_H
 
+#include <functional>
 #include <string>
 
 namespace sicnu::app::session
@@ -67,6 +68,21 @@ class SafeMode
     /// Removes the marker. True when absent afterwards.
     static bool clearRequestMarker( const std::string &sessionDir );
 };
+
+/// Forces the conversation backend to Native through INJECTED preference
+/// accessors (main.cpp binds QSettings; tests bind in-memory state) — the
+/// core stays Qt-free while the exact preference write the copilot dock
+/// reads is covered by tests. Returns the original backend value
+/// ("" = already Native/absent, nothing to restore).
+std::string forceConversationBackendNative(
+  const std::function<std::string()> &readBackend,
+  const std::function<void( const std::string & )> &writeBackend );
+
+/// Restores @p originalBackend through the injected accessor (no-op when
+/// empty). True when a write happened.
+bool restoreConversationBackend(
+  const std::string &originalBackend,
+  const std::function<void( const std::string & )> &writeBackend );
 
 } // namespace sicnu::app::session
 

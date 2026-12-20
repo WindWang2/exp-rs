@@ -75,3 +75,12 @@ population = 宿主窗口 findChildren<QAction*> 中"有 objectName 且有快捷
 
 ## D-023 会话偏好页写穿语义
 `registerExternalPage` 的页面被对话框消费式接管、无 OK 提交回调。**采用写穿（编辑即落 QSettings）**，与"自动保存 tick 实时读键"闭环；取消按钮不回滚是记录在案的偏差。
+
+## D-024 快捷键"恢复默认"语义升级（评审 #2 F-02 修复）
+原 D-014/D-022 的"编辑器打开时快照生效序列"被评审判定为语义失真：覆盖已生效时"恢复默认"成 no-op 且 OK 静默删键。**采用：窗口构造器在 applyPersistedShortcuts 之前快照真出厂序列（m_factoryShortcuts + factoryShortcut 访问器），编辑器经 qobject_cast<QgisDesktopWindow*> 读取；非 shell 父（测试）回退现值快照；null 父守卫（F-19）。** OK 时 portable==factory → 删键 + 活动作设出厂序列，UI 态与重启态一致。
+
+## D-025 崩溃标记时序与处理器强化（评审 #2 F-01/F-06/F-11/F-12 修复）
+armSession 先于 detectAtStartup 会覆写旧 marker 的 currentProjectPath → 恢复链断。**采用：main.cpp 改为先 detect 后 arm + armSession 读改写保留旧 currentProjectPath（纵深）。** 处理器：sigaltstack（64 KiB，F-06 前半）、SA_RESETHAND（处理中二段故障即死，消除阻塞信号活锁）、尾部仅 raise、errno 保存恢复（F-12）、安装即发布空合法 payload（F-11 尾逗号）。
+
+## D-026 自动保存写路径加固（评审 #2 F-03/F-04 修复 + F-05/F-07）
+writeAutosaveSidecar：invalidate 失败即中止本次 tick（防止 Ok marker 背书撕裂副本）；disconnect→write→restore 段由单点 RAII 守卫负责（异常路径也恢复 mFile/dirty/handler，且守卫是唯一恢复点防双重连接）；增加 isDirty 前置（守卫的 setDirty(true) 与入口态一致）。RecentProjects：去重改 canonical（weakly_canonical）、重开保留 pin。恢复对话框"另存为新工程"：目标存在时先 remove（对话框已确认覆盖）。

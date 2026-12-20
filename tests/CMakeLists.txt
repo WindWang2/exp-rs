@@ -1885,6 +1885,33 @@ target_include_directories(test_shortcut_editor PRIVATE
 set_target_properties(test_shortcut_editor PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_shortcut_editor TEST_PREFIX "test_shortcut_editor::")
 
+# GOAL 02 (review F-01/F-02 fixes): the WINDOW-level wiring the Qt-free cores
+# cannot prove — safe-mode plugin skip (shell observable) and the autosave
+# write path (identity + dirty preserved, real save clears). Links the real
+# shell like the full-shell lifecycle suite.
+add_executable(test_session_window_wiring
+  test_session_window_wiring.cpp
+)
+target_link_libraries(test_session_window_wiring PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  Sicnu::session_core
+)
+target_include_directories(test_session_window_wiring PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/tests
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_session_window_wiring PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_session_window_wiring TEST_PREFIX "test_session_window_wiring::")
+
 # GOAL 02 WP-B — support-bundle assembly + redaction contract (canary keys
 # must die before any byte reaches the staging directory).
 add_executable(test_diagnostics_bundle_redaction

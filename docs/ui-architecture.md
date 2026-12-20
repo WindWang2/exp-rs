@@ -960,9 +960,11 @@ contract lives in `docs/development/session-resilience.md` and ADR 0213.
   and pinned-first ordering.
 - **ShortcutEditorDialog** (Settings menu): the persistence/application layer
   for the menu/toolbar QAction population (`preferences/shortcuts/<objectName>`).
-  CommandRegistry keeps owning canonical command shortcuts (§26) and its
-  duplicate gate (`test_shortcut_conflicts`) is untouched; the editor's
-  conflict highlighting covers its own population only.
+  CommandRegistry keeps owning the CANONICAL (default) command shortcuts and
+  its declaration-time duplicate gate (`test_shortcut_conflicts`) is
+  untouched; a persisted user override applies at runtime ON TOP of the
+  canonical value, outside that gate — the editor's conflict highlighting
+  covers its own population, which includes registry-projected actions.
 - **Preferences 会话 page**: registered through the existing
   `PreferencesDialog::registerExternalPage` contract from
   `main_window_misc.cpp` (extension rule: the page writes through

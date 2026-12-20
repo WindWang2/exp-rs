@@ -87,7 +87,9 @@ class AutosaveStore
     static AutosaveWriteResult writeSidecarState( const std::string &projectPath,
                                                   const AutosaveSummary &summary );
 
-    /// One-shot helper (tests, non-GUI writers): atomic copy + marker.
+    /// One-shot helper (TESTS / non-GUI writers only): atomic copy + marker
+    /// in a single call. The GUI path uses invalidateSidecar + its own
+    /// QgsProject copy write + writeSidecarState instead (D-015).
     static AutosaveWriteResult writeSidecar( const std::string &projectPath,
                                              const std::string &projectFileBytes,
                                              const AutosaveSummary &summary );

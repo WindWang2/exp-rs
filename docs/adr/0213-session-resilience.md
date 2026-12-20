@@ -32,7 +32,13 @@ Engagement: `SICNU_SAFE_MODE=1`, `--safe-mode`, or the in-app request marker (`s
 
 ### D6 — Shortcut persistence lives beside the QAction population, not in CommandRegistry
 
-Overrides persist as `preferences/shortcuts/<action-objectName>` (portable sequence; empty = cleared) and apply once per launch via `applyPersistedShortcuts` after menu construction. The editor's population is named, shortcut-bearing QActions of the shell; conflicts are flagged within that population live (CommandRegistry keeps its own canonical-shortcut uniqueness gate, `test_shortcut_conflicts`, untouched). "Restore default" means "as this build's menus define it".
+Overrides persist as `preferences/shortcuts/<action-objectName>` (portable sequence; empty = cleared) and apply once per launch via `applyPersistedShortcuts` after menu construction — after the constructor snapshots the FACTORY sequences, so "restore default" reaches the build's real default, not the previously-applied override (review #2 F-02). The editor's population is named, shortcut-bearing QActions of the shell (registry-projected actions included); conflicts are flagged within that population live. Authority split (review #3 F-04 wording): CommandRegistry owns the CANONICAL defaults and the declaration-time duplicate gate (`test_shortcut_conflicts`); a persisted user override applies at runtime ON TOP of the canonical value, outside that gate.
+
+### D7 — Safe-mode exclusions and honesty notes (review #2 F-15/F-16)
+
+- The Python embed channel (`SICNU_EMBED_PYTHON`, OFF in every default build) is NOT covered by the safe-mode plugin gate: its interpreter is lazy-initialized and the save delegate wires into the existing save preflight, so the exposure is latent; documented here rather than gated (the safe-mode target set is "plugins + Pi + remote sources" per the GOAL).
+- Safe mode forces the backend DEFAULT for the session; the copilot dock's backend combo stays interactive, so the user can switch to Pi mid-session deliberately. "Pi 后端回退 Native" is a startup default, not a session lock — deliberate (a user diagnosing with the combo is the point), recorded honestly here.
+- Crash-marker files assume a single interactive desktop instance; concurrent second instances may clobber each other's liveness marker (review #2 F-10) — accepted for the desktop product form.
 
 ## Consequences
 

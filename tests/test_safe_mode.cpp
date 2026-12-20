@@ -7,6 +7,7 @@
 #include "app/session/safe_mode.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -119,14 +120,72 @@ TEST_CASE( "engagement channels", "[safe_mode]" )
     REQUIRE_FALSE( SafeMode::engagedFromArgv( 2, argvNo ) );
   }
 
-  SECTION( "environment channel reads SICNU_SAFE_MODE" )
+  SECTION( "environment channel reads SICNU_SAFE_MODE (real env)" )
   {
-    // Present-but-empty and "0" mean off; the process-global flag itself is
-    // exercised below (setSafeModeActive / safeModeActive round trip).
+    ::setenv( "SICNU_SAFE_MODE", "1", 1 );
+    REQUIRE( SafeMode::engagedFromEnvironment() );
+    ::setenv( "SICNU_SAFE_MODE", "0", 1 );
+    REQUIRE_FALSE( SafeMode::engagedFromEnvironment() );
+    ::setenv( "SICNU_SAFE_MODE", "", 1 );
+    REQUIRE_FALSE( SafeMode::engagedFromEnvironment() );
+    ::unsetenv( "SICNU_SAFE_MODE" );
+  }
+
+  SECTION( "process flag round trip" )
+  {
     REQUIRE_FALSE( safeModeActive() );
     setSafeModeActive( true );
     REQUIRE( safeModeActive() );
     setSafeModeActive( false );
     REQUIRE_FALSE( safeModeActive() );
+  }
+}
+
+TEST_CASE( "backend override forces Native and restores the original", "[safe_mode]" )
+{
+  SECTION( "pi → native with restore duty" )
+  {
+    std::string stored = "pi";
+    const std::string original = forceConversationBackendNative(
+      [&stored] { return stored; },
+      [&stored]( const std::string &v ) { stored = v; } );
+    REQUIRE( original == "pi" );
+    REQUIRE( stored == kNativeBackend );
+
+    // …and the restore path puts the user's choice back.
+    REQUIRE( restoreConversationBackend( original,
+                                         [&stored]( const std::string &v ) { stored = v; } ) );
+    REQUIRE( stored == "pi" );
+  }
+
+  SECTION( "already-native → no override, nothing to restore" )
+  {
+    std::string stored = "native";
+    const std::string original = forceConversationBackendNative(
+      [&stored] { return stored; },
+      [&stored]( const std::string &v ) { stored = v; } );
+    REQUIRE( original.empty() );
+    REQUIRE( stored == kNativeBackend );
+    REQUIRE_FALSE( restoreConversationBackend( original,
+                                               [&stored]( const std::string &v ) { stored = v; } ) );
+  }
+
+  SECTION( "unset backend behaves like native" )
+  {
+    std::string stored;
+    const std::string original = forceConversationBackendNative(
+      [&stored] { return stored; },
+      [&stored]( const std::string &v ) { stored = v; } );
+    REQUIRE( original.empty() );
+    REQUIRE( stored.empty() );
+  }
+
+  SECTION( "exact key binding: the accessor names the real preference key" )
+  {
+    // The core constant the copilot dock reads (agent_copilot_dock_widget.cpp
+    // builds the same literal) — a rename here breaks the fallback silently,
+    // so pin it.
+    REQUIRE( std::string( kConversationBackendKey ) == "agent/conversationBackend" );
+    REQUIRE( std::string( kNativeBackend ) == "native" );
   }
 }

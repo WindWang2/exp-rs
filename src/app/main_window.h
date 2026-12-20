@@ -315,6 +315,22 @@ public:
      */
     Q_INVOKABLE bool loadDataLayer(const QString &filePath);
 
+    // ── Session resilience (GOAL 02, session-resilience track) ───────────
+    /// False in a SAFE MODE session: neither plugin system attempted to load.
+    /// Test/diagnostic observable for the constructor's safe-mode gate.
+    bool hasPluginHost() const { return m_pluginHost != nullptr; }
+    /// The FACTORY shortcut of @p objectName — captured BEFORE the persisted
+    /// overrides were applied at construction, so the shortcut editor's
+    /// "restore default" reaches the build's real default (review #2 F-02).
+    QKeySequence factoryShortcut( const QString &objectName ) const
+    {
+      return m_factoryShortcuts.value( objectName );
+    }
+    /// Writes the autosave sidecar for the CURRENT project now (public so a
+    /// session can flush on demand; the poll tick calls the same method).
+    /// Never modal: failures land in the notification center.
+    bool writeAutosaveSidecar();
+
   public slots:
     void addRasterLayer();
     void addVectorLayer();
@@ -581,9 +597,6 @@ private:
     /// Arms the autosave poll timer (single owner; the real cadence lives in
     /// the preference so changes apply live).
     void startAutosaveTimer();
-    /// Writes the sidecar for the CURRENT project (dirty + saved-to-disk only).
-    /// Never modal: failures land in the notification center (GOAL default 2).
-    bool writeAutosaveSidecar();
     /// Refreshes the pre-serialized crash-record payload (recent
     /// notifications ≤ 20 + recent tasks ≤ 20) on the session poll tick.
     void updateCrashPayload();
@@ -797,6 +810,9 @@ private:
     QTimer *m_autosaveTimer = nullptr;
     /// Epoch ms of the last successful autosave (0 = none yet this session).
     qint64 m_lastAutosaveMs = 0;
+    /// objectName → factory sequence, snapshotted in the constructor BEFORE
+    /// applyPersistedShortcuts() rewires the live actions.
+    QMap<QString, QKeySequence> m_factoryShortcuts;
     /// Spam guard for the unserializable-project skip notification; reset on
     /// save/open so a state change re-notifies.
     bool m_autosavePreflightNotified = false;

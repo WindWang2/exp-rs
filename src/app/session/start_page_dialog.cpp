@@ -68,6 +68,7 @@ StartPageDialog::StartPageDialog( QWidget *parent )
   auto *recentCard = SicnuUi::makeSection( this, tr( "Recent Projects" ), QString() );
   m_recentList = new QListWidget( recentCard );
   m_recentList->setObjectName( QStringLiteral( "startPageRecentList" ) );
+  m_recentList->setAccessibleName( tr( "Recent projects" ) );
   m_recentHint = new QLabel( recentCard );
   m_recentHint->setObjectName( QStringLiteral( "startPageRecentHint" ) );
   {

@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -129,23 +130,45 @@ bool RecentProjects::recordOpen( const std::string &sessionDir,
 {
   if ( sessionDir.empty() || projectPath.empty() )
     return false;
+  // Recovery copies live INSIDE a sidecar directory (<x>.sicnu-autosave/…);
+  // they are transient states of <x>, not separate projects — recording
+  // them would pollute the list with sidecar paths (ADR 0213).
+  if ( projectPath.find( ".sicnu-autosave/" ) != std::string::npos )
+    return true; // deliberate no-op, reported as success
   const std::string storePath = storePathFor( sessionDir );
 
   std::vector<RecentProjectEntry> entries = parseStore( readFileOrEmpty( storePath ) );
   const long long stamp = openedAtMs != 0 ? openedAtMs : nowMs();
 
-  // Dedupe: drop any existing entry for the same path, then front-insert.
+  // Dedupe by CANONICAL path (D-015): the same project opened through a
+  // different spelling or a symlink is one project. A re-open KEEPS the
+  // pin — pins are an explicit user promise, not reset by touching the
+  // entry (review #2 F-05).
+  std::error_code canonicalEc;
+  const std::string canonicalProject =
+    std::filesystem::weakly_canonical( projectPath, canonicalEc ).string();
+  const std::string dedupeKey = canonicalEc ? projectPath : canonicalProject;
   std::vector<RecentProjectEntry> deduped;
   deduped.reserve( entries.size() + 1 );
+  bool hadPin = false;
   for ( RecentProjectEntry &entry : entries )
   {
-    if ( entry.path != projectPath )
-      deduped.push_back( entry );
+    std::error_code entryEc;
+    const std::string entryKey = entry.path == projectPath
+      ? dedupeKey
+      : ( std::filesystem::weakly_canonical( entry.path, entryEc ).string() );
+    const std::string key = entryEc ? entry.path : entryKey;
+    if ( key == dedupeKey )
+    {
+      hadPin = entry.pin;
+      continue;
+    }
+    deduped.push_back( entry );
   }
   RecentProjectEntry fresh;
   fresh.path = projectPath;
   fresh.openedAtMs = stamp;
-  fresh.pin = false;
+  fresh.pin = hadPin;
   deduped.insert( deduped.begin(), fresh );
 
   // Rolling cap: evict from the OLDEST end (back), skipping pinned entries;

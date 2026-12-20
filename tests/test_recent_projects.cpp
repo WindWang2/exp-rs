@@ -142,6 +142,54 @@ TEST_CASE( "missing files are marked at read time, never persisted", "[recent_pr
     REQUIRE_FALSE( entry.missing );
 }
 
+TEST_CASE( "re-opening a pinned project keeps the pin", "[recent_projects]" )
+{
+  const auto dir = makeTempDir( "repin" );
+  const std::string sessionDir = dir.string();
+  const auto projects = dir / "projects";
+  std::filesystem::create_directories( projects );
+  const std::string a = makeProjectFile( projects, "a.qgs" );
+  const std::string b = makeProjectFile( projects, "b.qgs" );
+
+  REQUIRE( RecentProjects::recordOpen( sessionDir, a, 1000LL ) );
+  REQUIRE( RecentProjects::setPinned( sessionDir, a, true ) );
+  // Re-open a (also through a different spelling): the pin survives and
+  // the entry stays single (review #2 F-05).
+  REQUIRE( RecentProjects::recordOpen( sessionDir, a, 3000LL ) );
+  auto entries = RecentProjects::list( sessionDir );
+  REQUIRE( entries.size() == 1 );
+  REQUIRE( entries.front().pin );
+
+  REQUIRE( RecentProjects::recordOpen( sessionDir, b, 2000LL ) );
+  entries = RecentProjects::list( sessionDir );
+  REQUIRE( entries.size() == 2 );
+  REQUIRE( entries.front().path == b ); // b is newest…
+  REQUIRE( entries.back().pin );        // …but a's pin state persisted
+}
+
+TEST_CASE( "recovery-copy sidecar paths are never recorded", "[recent_projects]" )
+{
+  const auto dir = makeTempDir( "recoverypath" );
+  const std::string sessionDir = dir.string();
+  const auto projects = dir / "projects";
+  std::filesystem::create_directories( projects );
+  const std::string real = makeProjectFile( projects, "real.qgs" );
+  REQUIRE( RecentProjects::recordOpen( sessionDir, real, 1000LL ) );
+
+  // The recovery flow opens <x>.qgs.sicnu-autosave/project.qgs — a transient
+  // copy of the real project, never a list entry (ADR 0213 / review F-09).
+  const std::string copy =
+    ( projects / "real.qgs.sicnu-autosave" / "project.qgs" ).string();
+  std::filesystem::create_directories(
+    std::filesystem::path( copy ).parent_path() );
+  { std::ofstream out( copy, std::ios::binary ); out << "<qgs-copy/>"; }
+
+  REQUIRE( RecentProjects::recordOpen( sessionDir, copy, 2000LL ) );
+  auto entries = RecentProjects::list( sessionDir );
+  REQUIRE( entries.size() == 1 );
+  REQUIRE( entries.front().path == real );
+}
+
 TEST_CASE( "corrupted store reads empty and clear resets", "[recent_projects]" )
 {
   const auto dir = makeTempDir( "corrupt" );

@@ -65,6 +65,12 @@ using namespace sicnu::app::session;
 TEST_CASE( "start page: all four entries fire their signals", "[start_page]" )
 {
   ensureApp();
+  // Keep the dialog off the test host's REAL profile (review #2 F-20):
+  // every case in this binary redirects before constructing the dialog.
+  {
+    const auto home = makeTempDir( "home0" );
+    qputenv( "XDG_DATA_HOME", ( home / "data" ).string().c_str() );
+  }
 
   SECTION( "新建工程" )
   {

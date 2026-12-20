@@ -109,10 +109,12 @@ the session ends.
   (`ShortcutEditorDialog::applyPersistedShortcuts`).
 - Editor (Settings ▸ Keyboard Shortcuts…): lists named shortcut-bearing
   actions, search by name/objectName/sequence, per-row rebind via
-  `QKeySequenceEdit`, live conflict highlighting (within this population —
-  CommandRegistry's own uniqueness gate is separate), restore row/all to
-  the factory sequences. Rows equal to the factory default leave no INI
-  entry behind.
+  `QKeySequenceEdit`, live conflict highlighting (within this population),
+  restore row/all to the factory sequences. Rows equal to the factory
+  default leave no INI entry behind. Authority split: CommandRegistry owns
+  the CANONICAL defaults and the declaration-time duplicate gate; a
+  persisted user override applies at runtime on top of the canonical value,
+  outside that gate.
 
 ## Tests
 

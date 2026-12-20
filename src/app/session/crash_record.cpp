@@ -135,7 +135,22 @@ bool CrashRecord::armSession( const std::string &sessionDir, const std::string &
 {
   if ( sessionDir.empty() )
     return false;
-  Json::Value root( Json::objectValue );
+  // Preserve the previous session's currentProjectPath when re-arming over
+  // an unarchived marker: the recovery flow reads it even if a caller arms
+  // before triaging (defense in depth for review #2 F-01).
+  Json::Value root;
+  const std::string existing =
+    readFileOrEmpty( joinPath( sessionDir, kSessionLiveFile ) );
+  if ( !existing.empty() )
+  {
+    Json::CharReaderBuilder readerBuilder;
+    readerBuilder[ "collectComments" ] = false;
+    std::istringstream stream( existing );
+    std::string errors;
+    Json::parseFromStream( readerBuilder, stream, &root, &errors );
+  }
+  if ( !root.isObject() )
+    root = Json::Value( Json::objectValue );
   root[ "schema" ] = kLiveSchema;
   root[ "pid" ] = static_cast<Json::Int64>( ::getpid() );
   root[ "buildId" ] = buildId;
@@ -240,6 +255,11 @@ bool CrashRecord::archiveCrashRecord( const std::string &sessionDir )
     return false;
   const std::string crashPath = joinPath( sessionDir, kCrashRecordFile );
   const std::string archivePath = joinPath( sessionDir, kCrashRecordArchiveFile );
+#if defined( _WIN32 )
+  // std::filesystem::rename does not overwrite on Windows — drop the old
+  // archive first (the newest crash replaces it, review F-18).
+  std::filesystem::remove( archivePath, std::error_code{} );
+#endif
   std::error_code ec;
   std::filesystem::rename( crashPath, archivePath, ec );
   if ( ec && std::filesystem::exists( crashPath ) )
@@ -475,6 +495,9 @@ bool CrashRecord::writeCrashRecordSync( const std::string &sessionDir,
 
 extern "C" void sicnuCrashSignalHandler( int sig )
 {
+  // The interrupted code may be about to read errno (the autosave/atomic
+  // write paths do) — preserve it across the record write (review F-12).
+  const int savedErrno = errno;
   const char *signalName = "UNKNOWN";
   switch ( sig )
   {
@@ -491,9 +514,10 @@ extern "C" void sicnuCrashSignalHandler( int sig )
     static_cast<long long>( ts.tv_sec ) * 1000LL + ts.tv_nsec / 1000000LL;
   // Swallow every failure: the crash path must not raise (GOAL default 2).
   composeAndWrite( g_sessionDir, g_buildId, signalName, nowMs );
-  // Chain to the default disposition so core-dump/exit-code semantics the
-  // operator expects are preserved (and _Exit-style paths still look fatal).
-  ::signal( sig, SIG_DFL );
+  // SA_RESETHAND already set the default disposition at delivery — re-raise
+  // so core-dump/exit-code semantics the operator expects are preserved
+  // (and _Exit-style paths still look fatal).
+  errno = savedErrno;
   ::raise( sig );
 }
 
@@ -506,6 +530,9 @@ bool CrashRecord::installSignalHandlers( const std::string &sessionDir,
     return false;
   std::snprintf( g_sessionDir, sizeof( g_sessionDir ), "%s", sessionDir.c_str() );
   std::snprintf( g_buildId, sizeof( g_buildId ), "%s", buildId.c_str() );
+  // Seed an EMPTY valid payload: a crash before the first event-loop refresh
+  // must still produce well-formed JSON (no bare trailing comma, review F-11).
+  publishLivePayload( buildLivePayload( {}, {} ) );
 
   stack_t altStack;
   std::memset( &altStack, 0, sizeof( altStack ) );
@@ -518,11 +545,13 @@ bool CrashRecord::installSignalHandlers( const std::string &sessionDir,
   struct sigaction action;
   std::memset( &action, 0, sizeof( action ) );
   action.sa_handler = &sicnuCrashSignalHandler;
-  // The handler itself restores SIG_DFL before re-raising, so no
-  // SA_RESETHAND. Deliberately NOT blocking the other crash signals: a
-  // second fault during the record write must stay fatal, not dropped.
+  // SA_RESETHAND: the disposition drops to SIG_DFL at delivery, so a SECOND
+  // fault while the handler runs is immediately fatal instead of a
+  // blocked-signal livelock; the handler's tail raise(sig) then goes to the
+  // default action directly (core-dump semantics preserved). Deliberately
+  // NOT blocking the other crash signals.
   sigemptyset( &action.sa_mask );
-  action.sa_flags = SA_ONSTACK;
+  action.sa_flags = SA_ONSTACK | SA_RESETHAND;
   for ( int sig : { SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT } )
   {
     if ( ::sigaction( sig, &action, nullptr ) != 0 )

@@ -212,10 +212,15 @@ int main(int argc, char *argv[])
     const std::string sessionDir = sessionDirPath.toStdString();
     const std::string buildId = app->applicationVersion().toStdString();
     sicnu::app::session::CrashRecord::installSignalHandlers( sessionDir, buildId );
-    sicnu::app::session::CrashRecord::armSession( sessionDir, buildId,
-                                                  sicnu::app::session::crashRecordNowMs() );
+    // Triage BEFORE arming: armSession overwrites session-live.json, so the
+    // crashed session's currentProjectPath (whose sidecar recovery must
+    // offer) is only readable from the marker of the PREVIOUS session —
+    // detect first, then take ownership of this session's marker
+    // (review #2 F-01).
     const auto crashDetection =
         sicnu::app::session::CrashRecord::detectAtStartup( sessionDir );
+    sicnu::app::session::CrashRecord::armSession( sessionDir, buildId,
+                                                  sicnu::app::session::crashRecordNowMs() );
     sicnu::app::session::RecoveryContext recoveryContext;
     recoveryContext.state = crashDetection.state;
     if ( crashDetection.state != sicnu::app::session::CrashRecord::StartupState::Clean )
@@ -439,14 +444,25 @@ int main(int argc, char *argv[])
     // Crash-safe restore first: a crashed SAFE session leaves the original
     // backend inside the request marker — restore it (any launch) before
     // anything reads the preference, then the marker's duty is done.
-    QString safeModeOriginalBackend; // empty = the backend was never touched
+    const auto readBackendPref = []() {
+        return QSettings()
+            .value( QStringLiteral( sicnu::app::session::kConversationBackendKey ),
+                    QStringLiteral( "native" ) )
+            .toString()
+            .toStdString();
+    };
+    const auto writeBackendPref = []( const std::string &value ) {
+        QSettings().setValue(
+            QStringLiteral( sicnu::app::session::kConversationBackendKey ),
+            QString::fromStdString( value ) );
+    };
+    std::string safeModeOriginalBackend; // empty = the backend was never touched
     {
         const auto leftover = sicnu::app::session::SafeMode::readRequestMarker( sessionDir );
         if ( leftover.valid && !leftover.originalBackend.empty() )
         {
-            QSettings().setValue( QStringLiteral(
-                                      sicnu::app::session::kConversationBackendKey ),
-                                  QString::fromStdString( leftover.originalBackend ) );
+            sicnu::app::session::restoreConversationBackend( leftover.originalBackend,
+                                                             writeBackendPref );
             sicnu::app::session::SafeMode::clearRequestMarker( sessionDir );
         }
     }
@@ -471,23 +487,16 @@ int main(int argc, char *argv[])
         qInfo() << "safe mode engaged: plugins disabled, backend -> native, remote sources offline";
         // Pi backend falls back to Native THROUGH the existing preference
         // (the copilot dock reads agent/conversationBackend when built).
-        const QString currentBackend =
-            QSettings().value( QStringLiteral(
-                                   sicnu::app::session::kConversationBackendKey ),
-                               QStringLiteral( "native" ) )
-                .toString();
-        if ( currentBackend != QStringLiteral( "native" ) )
+        safeModeOriginalBackend = sicnu::app::session::forceConversationBackendNative(
+            readBackendPref, writeBackendPref );
+        if ( !safeModeOriginalBackend.empty() )
         {
-            safeModeOriginalBackend = currentBackend;
             sicnu::app::session::SafeModeRequest request;
             request.valid = true;
             request.requestedAtMs =
                 sicnu::app::session::crashRecordNowMs();
-            request.originalBackend = currentBackend.toStdString();
+            request.originalBackend = safeModeOriginalBackend;
             sicnu::app::session::SafeMode::writeRequestMarkerWithState( sessionDir, request );
-            QSettings().setValue( QStringLiteral(
-                                      sicnu::app::session::kConversationBackendKey ),
-                                  QStringLiteral( "native" ) );
         }
     }
 
@@ -627,7 +636,8 @@ int main(int argc, char *argv[])
         QPointer<QgisDesktopWindow> safeWindow( window.get() );
         QTimer::singleShot( 0, app, [ safeWindow, recoveryContext, sessionDir ]() {
             if ( !safeWindow )
-                return;
+                return; // window died before the prompt: the markers stay
+                        // armed, the NEXT launch re-prompts (honest default).
             sicnu::app::session::RecoveryDialog dialog( recoveryContext, safeWindow.data() );
             dialog.exec();
             if ( dialog.action() == sicnu::app::session::RecoveryAction::Recover
@@ -907,11 +917,10 @@ int main(int argc, char *argv[])
     // exit. Drop the liveness/crash markers (the archived record stays for
     // the bundle) and restore a safe-mode-overridden backend.
     sicnu::app::session::CrashRecord::markCleanExit( sessionDir );
-    if ( !safeModeOriginalBackend.isEmpty() )
+    sicnu::app::session::restoreConversationBackend( safeModeOriginalBackend,
+                                                     writeBackendPref );
+    if ( !safeModeOriginalBackend.empty() )
     {
-        QSettings().setValue(
-            QStringLiteral( sicnu::app::session::kConversationBackendKey ),
-            safeModeOriginalBackend );
         sicnu::app::session::SafeMode::clearRequestMarker( sessionDir );
     }
     delete logFile;

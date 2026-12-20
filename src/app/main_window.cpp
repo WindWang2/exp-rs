@@ -369,8 +369,17 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
     // Initialize CRS display from project
     updateCrsDisplay();
 
-    // Session resilience (GOAL 02 WP-D): apply persisted shortcut overrides
-    // once, after the menus registered their actions.
+    // Session resilience (GOAL 02 WP-D): snapshot the FACTORY sequences
+    // first — the editor's "restore default" must reach the build's real
+    // default even after the overrides below changed the live actions
+    // (review #2 F-02).
+    for ( QAction *action : findChildren<QAction *>() )
+    {
+      if ( !action->objectName().isEmpty() && !action->shortcut().isEmpty() )
+        m_factoryShortcuts.insert( action->objectName(), action->shortcut() );
+    }
+    // …then apply persisted shortcut overrides once, after the menus
+    // registered their actions.
     sicnu::app::session::ShortcutEditorDialog::applyPersistedShortcuts( this );
 
     // Session resilience (GOAL 02 WP-A): project autosave.
@@ -446,6 +455,11 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
   const QString projectPath = project->fileName();
   if ( projectPath.isEmpty() || !m_projectContext )
     return false;
+  // Sidecars describe UNSAVED state only; a clean project has nothing to
+  // autosave and the guard below would wrongly re-mark it dirty (the poll
+  // tick already filters, but this is also a public entry — D-015).
+  if ( !project->isDirty() )
+    return false;
 
   // A project the save guard refuses to serialize must never get a stripped
   // autosave copy (#1747 family). Skip + one notification per state, never a
@@ -502,23 +516,50 @@ bool QgisDesktopWindow::writeAutosaveSidecar()
 
   const std::string sidecarCopy =
     sicnu::app::session::AutosaveStore::sidecarProjectPathFor( projectPath.toStdString() );
-  sicnu::app::session::AutosaveStore::invalidateSidecar( projectPath.toStdString() );
+  // The invalidation is part of the crash-or-valid contract: if the old
+  // marker survives (read-only dir, EACCES…), the copy about to be written
+  // in-place could later read as Ok while torn — abort the tick instead
+  // (review #2 F-04).
+  const sicnu::app::session::AutosaveWriteResult invalidated =
+    sicnu::app::session::AutosaveStore::invalidateSidecar( projectPath.toStdString() );
+  if ( !invalidated.ok )
+  {
+    if ( sidecarWriteHandler )
+      QObject::disconnect( sidecarWriteHandler );
+    QObject::connect( project, &QgsProject::writeProject, this,
+                      &QgisDesktopWindow::onProjectWrite );
+    notifyAutosaveIssue( tr( "Failed to invalidate the autosave marker: %1" )
+                           .arg( QString::fromStdString( invalidated.error ) ) );
+    return false;
+  }
+
+  // Exception safety (review #2 F-03): the guard is the SINGLE restoration
+  // point — on every exit path (success, write failure, throw) it restores
+  // what QgsProject::write mutated: mFile re-pointed at the target BEFORE
+  // the I/O (#1097), the dirty flag cleared on success (:3301), and the
+  // window's writeProject handler swapped back for onProjectWrite (later
+  // real saves keep publishing the mission sidecar; mFile must never keep
+  // pointing INTO the sidecar).
+  struct WriteScopeGuard
+  {
+    QgisDesktopWindow *window;
+    QgsProject *project;
+    const QString &projectPath;
+    QMetaObject::Connection handler;
+    ~WriteScopeGuard()
+    {
+      project->setFileName( projectPath );
+      project->setDirty( true );
+      if ( handler )
+        QObject::disconnect( handler );
+      QObject::connect( project, &QgsProject::writeProject, window,
+                        &QgisDesktopWindow::onProjectWrite );
+    }
+  } guard{ this, project, projectPath, sidecarWriteHandler };
 
   QElapsedTimer budget;
   budget.start();
   const bool wrote = project->write( QString::fromStdString( sidecarCopy ) );
-
-  // QgsProject::write re-points mFile at the target BEFORE the I/O (#1097)
-  // and clears the dirty flag on success (:3301) — restore both: the real
-  // project file was NOT saved, so the identity and the unsaved-changes
-  // marker must survive the autosave.
-  project->setFileName( projectPath );
-  project->setDirty( true );
-
-  if ( sidecarWriteHandler )
-    QObject::disconnect( sidecarWriteHandler );
-  QObject::connect( project, &QgsProject::writeProject, this,
-                    &QgisDesktopWindow::onProjectWrite );
 
   if ( !wrote )
   {

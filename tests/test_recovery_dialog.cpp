@@ -179,6 +179,53 @@ TEST_CASE( "recovery dialog: vanished source offers ONLY 另存为新工程", "[
   REQUIRE( AutosaveStore::sidecarExists( project ) );
 }
 
+TEST_CASE( "recovery dialog: dismissal (reject) preserves the sidecar", "[recovery_dialog]" )
+{
+  // X / Escape → QDialog::reject → action None. The review contract: the
+  // sidecar SURVIVES (the caller still archives the crash record, so the
+  // prompt never re-appears, but nothing is destroyed by a dismissal).
+  ensureApp();
+  const auto dir = makeTempDir( "reject" );
+  const std::string project = ( dir / "kept.qgs" ).string();
+  AutosaveSummary summary;
+  summary.sourceProjectPath = project;
+  REQUIRE( AutosaveStore::writeSidecar( project, "<qgis/>", summary ).ok );
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, project ) );
+  dialog.reject();
+  REQUIRE( dialog.action() == RecoveryAction::None );
+  REQUIRE( AutosaveStore::sidecarExists( project ) );
+}
+
+TEST_CASE( "recovery dialog: save-as over an existing target succeeds", "[recovery_dialog]" )
+{
+  // The native chooser already confirmed the overwrite — QFile::copy's
+  // refuse-to-overwrite must not turn the user's choice into an error
+  // (review #2 F-07).
+  ensureApp();
+  const auto dir = makeTempDir( "overwrite" );
+  const std::string project = ( dir / "moved.qgs" ).string();
+  AutosaveSummary summary;
+  summary.savedAtMs = 1700000000000LL;
+  summary.sourceProjectPath = project;
+  REQUIRE( AutosaveStore::writeSidecar( project, "<qgs-copy/>", summary ).ok );
+
+  const QString existingTarget = QString::fromStdString(
+    ( dir / "existing.qgs" ).string() );
+  { std::ofstream out( existingTarget.toStdString(), std::ios::binary ); out << "<old/>"; }
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Unclean, project ) );
+  dialog.saveAsTarget = existingTarget;
+  button( dialog, "sessionRecoverySaveAsButton" )->click();
+  REQUIRE( dialog.action() == RecoveryAction::Recover );
+  REQUIRE( dialog.recoveryProjectPath() == existingTarget );
+  // The copy replaced the old content (the read-back is the proof).
+  std::ifstream in( existingTarget.toStdString(), std::ios::binary );
+  std::ostringstream buffer;
+  buffer << in.rdbuf();
+  REQUIRE( buffer.str() == "<qgs-copy/>" );
+}
+
 TEST_CASE( "recovery dialog: corrupted sidecar is refused but reported", "[recovery_dialog]" )
 {
   ensureApp();

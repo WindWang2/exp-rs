@@ -161,6 +161,16 @@ bool writeFileSyncAtomic( const std::string &targetPath, const std::string &byte
     ::unlink( tempTemplate );
     return false;
   }
+#if !defined( _WIN32 )
+  // Best-effort directory fsync so the rename itself survives power loss
+  // (review F-13: atomicity without durability of the directory entry).
+  const int dirFd = ::open( dir.c_str(), O_RDONLY );
+  if ( dirFd >= 0 )
+  {
+    ::fsync( dirFd );
+    ::close( dirFd );
+  }
+#endif
   return true;
 }
 
@@ -292,8 +302,10 @@ AutosaveReadResult AutosaveStore::readSidecar( const std::string &projectPath )
   const std::string statePath = sidecarStatePathFor( projectPath );
   if ( statePath.empty() )
   {
+    // A path that cannot produce a sidecar simply has none (review F-14) —
+    // Missing reads honestly, Corrupted would imply files worth keeping.
+    result.status = AutosaveReadStatus::Missing;
     result.error = "invalid project path";
-    result.status = AutosaveReadStatus::Corrupted;
     return result;
   }
   if ( !isRegularFile( statePath ) )

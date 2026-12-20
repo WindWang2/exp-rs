@@ -163,6 +163,11 @@ TEST_CASE( "generated record embeds the bounded live payload", "[crash_record]" 
   }
 }
 
+// Sequential verification (review #2 F-09): these cases prove the
+// double-buffer SELECTION logic (a write after publish B never shows A).
+// True concurrent handler-vs-publisher safety is argued from the
+// release/acquire index swap, not exercised here — an in-process test
+// cannot deliver a real signal on another thread mid-publish.
 TEST_CASE( "payload swap is atomic — handler sees whole payloads", "[crash_record]" )
 {
   // Publish A, then B; the record written after each publish must contain

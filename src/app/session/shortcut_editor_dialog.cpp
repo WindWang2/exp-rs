@@ -87,14 +87,19 @@ ShortcutEditorDialog::ShortcutEditorDialog( QWidget *parent )
   setWindowTitle( tr( "Keyboard Shortcuts" ) );
   setObjectName( QStringLiteral( "SessionShortcutEditorDialog" ) );
   SicnuUi::polishDialog( this, 560 );
-  // Snapshot the EFFECTIVE sequences before the user edits: restore-default
-  // means "as this build defines it in the menus" (DECISIONS D-014 — the
-  // editor cannot distinguish factory from applied overrides after the
-  // fact, and the shell applies overrides before any editor exists).
-  for ( QAction *action : parent->findChildren<QAction *>() )
+  // Factory semantics (review #2 F-02): when hosted by the shell, "restore
+  // default" reads the shell's PRE-OVERRIDE snapshot (factoryShortcut) —
+  // reaching the build's real default even though the live actions already
+  // carry persisted overrides. A non-shell parent (tests, plain widgets)
+  // falls back to snapshotting the CURRENT sequences; a null parent is
+  // legal per the header default — guard the snapshot (review #2 F-19).
+  if ( parentWidget() )
   {
-    if ( editorPopulation( action ) )
-      m_factoryShortcuts.insert( action->objectName(), action->shortcut() );
+    for ( QAction *action : parentWidget()->findChildren<QAction *>() )
+    {
+      if ( editorPopulation( action ) )
+        m_factoryShortcuts.insert( action->objectName(), action->shortcut() );
+    }
   }
 
   auto *layout = SicnuUi::makeDialogRootLayout( this );
@@ -203,6 +208,13 @@ void ShortcutEditorDialog::populate()
 
 QKeySequence ShortcutEditorDialog::factorySequence( QAction *action ) const
 {
+  // Shell-hosted: the window's pre-override snapshot is the factory truth.
+  if ( const auto *shell = qobject_cast<const QgisDesktopWindow *>( parentWidget() ) )
+  {
+    const QKeySequence factory = shell->factoryShortcut( action->objectName() );
+    if ( !factory.isEmpty() )
+      return factory;
+  }
   return m_factoryShortcuts.value( action->objectName() );
 }
 

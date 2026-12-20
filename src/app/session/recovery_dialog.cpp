@@ -111,6 +111,7 @@ RecoveryDialog::RecoveryDialog( const RecoveryContext &context, QWidget *parent 
   // ── Read-only diagnostics view (hidden until 查看诊断) ────────────────
   m_diagnosticsView = new QTextEdit( this );
   m_diagnosticsView->setObjectName( QStringLiteral( "sessionRecoveryDiagnostics" ) );
+  m_diagnosticsView->setAccessibleName( tr( "Crash diagnostics" ) );
   m_diagnosticsView->setReadOnly( true );
   m_diagnosticsView->setPlainText( tr( "Crash record unavailable." ) );
   m_diagnosticsView->hide();
@@ -184,6 +185,10 @@ void RecoveryDialog::onRecover()
     const QString target = chooseSaveAsPath();
     if ( target.isEmpty() )
       return;
+    // The chooser already had the user confirm an existing target —
+    // QFile::copy refuses to overwrite, so remove it first (review #2 F-07).
+    if ( QFile::exists( target ) )
+      QFile::remove( target );
     if ( !QFile::exists( sidecarCopy ) ||
          QFile::copy( sidecarCopy, target ) )
     {
