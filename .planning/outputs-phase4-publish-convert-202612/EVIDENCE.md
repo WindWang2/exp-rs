@@ -242,9 +242,9 @@ REVIEW_LOG.md 的三个 findings 表，状态已翻转）。
 | 存在性断言 1（终 HEAD） | goal-template「存在性断言」命令 1（6 文件 .agents/skills 遍历） | **空输出 → PASS** |
 | 存在性断言 2（终 HEAD） | 命令 2（docs/agents、review、.planning 引用遍历） | **空输出 → PASS** |
 | PR_BODY | 终稿落盘（Summary / Verification / Cross-review / OUT_OF_SCOPE 四项处置 / 未完成工作包=无） | ✓ |
-| push | `git push -u origin zcode/outputs-phase4-publish-convert-202612` | 见下 |
-| pr create | `gh pr create --base master --head zcode/outputs-phase4-publish-convert-202612 --title "feat: 产物管理四期——归档产物可读、导出即转换、STAC Item 发布与血缘图视图" --body-file .planning/.../PR_BODY.md` | 见下 |
+| push | `git push -u origin zcode/outputs-phase4-publish-convert-202612` | **exit 0（一次成功，无 hook/BLOCKED，未 force）**：`* [new branch] zcode/outputs-phase4-publish-convert-202612 -> zcode/outputs-phase4-publish-convert-202612` |
+| 开放 PR 重查 | `gh pr list --state open` | **空（0 条开放 PR，与 Phase-0 基线一致）→ exit 0** |
+| pr create | `gh pr create --base master --head zcode/outputs-phase4-publish-convert-202612 --title "feat: 产物管理四期——归档产物可读、导出即转换、STAC Item 发布与血缘图视图" --body-file .planning/.../PR_BODY.md` | **exit 0 → https://github.com/WindWang2/exp-rs/pull/2740** |
 
-Phase-8 补记：git status --porcelain（planning commit）与 push/pr create 的原文
-输出按 runbook 第 7/8 步粘贴于此（若失败：stderr 原文 + 退出码记录，hook/BLOCKED
-重试一次，永不 force push）。
+收尾：PR 已建，**不合并、不等 checks**（runbook 第 8 步）。reviewer 修改请求视为
+同一 track 续跑（第 9 步）。
