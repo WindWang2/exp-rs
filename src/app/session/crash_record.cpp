@@ -52,6 +52,14 @@ char g_buildId[ kBuildIdBytes ];
 char g_payload[ 2 ][ kLivePayloadBytes ];
 std::atomic<unsigned> g_payloadIndex{ 0 };
 
+#if !defined( _WIN32 )
+// Alternate signal stack: a SIGSEGV caused by stack exhaustion has no usable
+// stack left for the handler; SA_ONSTACK only helps when sigaltstack is
+// registered (fixed-size buffer — SIGSTKSZ is not a constant on all glibc).
+constexpr size_t kAltStackBytes = 64 * 1024;
+char g_altStack[ kAltStackBytes ];
+#endif
+
 #if defined( _WIN32 )
 /// open/write/close portability shim for the crash-path writer (the POSIX
 /// lane is the tested one; this keeps the Windows filter compilable and
@@ -498,6 +506,14 @@ bool CrashRecord::installSignalHandlers( const std::string &sessionDir,
     return false;
   std::snprintf( g_sessionDir, sizeof( g_sessionDir ), "%s", sessionDir.c_str() );
   std::snprintf( g_buildId, sizeof( g_buildId ), "%s", buildId.c_str() );
+
+  stack_t altStack;
+  std::memset( &altStack, 0, sizeof( altStack ) );
+  altStack.ss_sp = g_altStack;
+  altStack.ss_size = kAltStackBytes;
+  altStack.ss_flags = 0;
+  if ( ::sigaltstack( &altStack, nullptr ) != 0 )
+    return false;
 
   struct sigaction action;
   std::memset( &action, 0, sizeof( action ) );

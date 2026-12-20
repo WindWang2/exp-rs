@@ -46,9 +46,28 @@
 
 构建资源：`-j2` 构建（Ninja）、`-j1` ctest；Linux 宿主 `ps`/`uptime` 可测，未见 RSS>70%/负载>1.5× 核数触发（构建期间常规监控）。
 
+## Phase 5（工作包 E）证据
+
+| 断言 | 命令 | 结果 |
+| --- | --- | --- |
+| lupdate 再生 | `/usr/lib/qt6/bin/lupdate -no-obsolete -locations none <15 dirs> -ts resources/translations/sicnu_zh_CN.ts`（与 sicnu_i18n_update 目标同款命令） | 24551 源串；新增 0；删除 1 过时 |
+| 双语门槛 | `python -I scripts/check_translation_freshness.py --repo-root .` | **PASS**（unfinished=0≤0, new messages=0） |
+| 翻译填充 | python 脚本按 (context, source) 精确填充 | 85 条（本 track 21+30，他人遗留 34 见 OUT_OF_SCOPE-02） |
+| ADR 撞号复核 | `ls docs/adr` | 0213 落位（0212 被 result-lattice 占用，D-001） |
+| 文档落盘 | docs/adr/0213-session-resilience.md、docs/development/session-resilience.md、docs/ui-architecture.md §39、CHANGELOG.md 条目 | 已入库（commit 281507457a + 后续） |
+
 ## OUT_OF_SCOPE
 
 （Phase 1–8 追加）
+
+### OUT_OF_SCOPE-01：main.cpp 崩溃标记块提前（自审修复，Phase 7 前置）
+发现：初版把安全模式 + 崩溃标记一起放在 QgsGui 之后——init 期间崩溃不在覆盖内，且安全模式的偏好读写必须晚于 QgsApplication::init() 的 QSettings 重定向。修复：拆两段（标记提前到身份设置后；安全模式保留在 init 后）。P2 级自愈，不待子代理报告。
+
+### OUT_OF_SCOPE-02：master 现存 64 条未翻译 UI 串（他 track 遗留）
+发现：`scripts/check_translation_freshness.py` 在 origin/master 基线代码上即 FAIL——近期合并的功能（Relocate Data Source / OTB segmentation / NotificationCenter 操作串 / Georef Sync / OBIA / ExperimentStudio 等）代码里有 tr() 串但 .ts 未刷新（基线 .ts unfinished=0，一次 lupdate 后出现 86 条 unfinished）。本 gate 必须在本分支 PASS → 已随本分支补齐全部 85+1 条翻译。**根因修复（上游刷新 .ts 的流程缺口）不在本 track 写范围**，建议产出方 track 在其 PR 中处理。
+
+### OUT_OF_SCOPE-03：sigaltstack 缺失（自审修复）
+SA_ONSTACK 未配 sigaltstack 时栈溢出型 SIGSEGV 无法运行处理器 → 已在 installSignalHandlers 注册 64 KiB 备用栈。P2 级自愈。
 
 ## 收尾报告
 

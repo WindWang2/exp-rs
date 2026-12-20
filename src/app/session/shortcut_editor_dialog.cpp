@@ -110,7 +110,7 @@ ShortcutEditorDialog::ShortcutEditorDialog( QWidget *parent )
   m_table->setObjectName( QStringLiteral( "shortcutEditorTable" ) );
   m_table->setColumnCount( 3 );
   m_table->setHorizontalHeaderLabels(
-    { tr( "Action" ), tr( "Shortcut" ), tr( "" ) } );
+    { tr( "Action" ), tr( "Shortcut" ), QString() } );
   m_table->horizontalHeader()->setSectionResizeMode( 0, QHeaderView::Stretch );
   m_table->horizontalHeader()->setSectionResizeMode( 1, QHeaderView::Stretch );
   m_table->horizontalHeader()->setSectionResizeMode( 2, QHeaderView::ResizeToContents );

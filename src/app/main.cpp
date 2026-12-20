@@ -200,6 +200,34 @@ int main(int argc, char *argv[])
             app->setWindowIcon(appIcon);
     }
 
+
+    // ── Session resilience: crash markers (GOAL 02 WP-B) ───────────────
+    // Armed before the heavy init so startup-time crashes are covered too
+    // (org/app identity is set above; sessionDataDir needs nothing more).
+    // Safe mode deliberately comes LATER: it reads/writes the backend
+    // preference, which is only correct after QgsApplication::init()
+    // redirects QSettings to the INI store.
+    const QString sessionDirPath = sicnu::app::session::sessionDataDir();
+    QDir().mkpath( sessionDirPath );
+    const std::string sessionDir = sessionDirPath.toStdString();
+    const std::string buildId = app->applicationVersion().toStdString();
+    sicnu::app::session::CrashRecord::installSignalHandlers( sessionDir, buildId );
+    sicnu::app::session::CrashRecord::armSession( sessionDir, buildId,
+                                                  sicnu::app::session::crashRecordNowMs() );
+    const auto crashDetection =
+        sicnu::app::session::CrashRecord::detectAtStartup( sessionDir );
+    sicnu::app::session::RecoveryContext recoveryContext;
+    recoveryContext.state = crashDetection.state;
+    if ( crashDetection.state != sicnu::app::session::CrashRecord::StartupState::Clean )
+    {
+        recoveryContext.record =
+            sicnu::app::session::CrashRecord::parseCrashRecord( crashDetection.crashRecordJson );
+        recoveryContext.sidecarProjectPath = crashDetection.liveProjectPath;
+        if ( !recoveryContext.sidecarProjectPath.empty() )
+            recoveryContext.sidecar =
+                sicnu::app::session::AutosaveStore::readSidecar( recoveryContext.sidecarProjectPath );
+    }
+
     // Select the QGIS profile before reading preferences: init() redirects
     // QSettings to the INI store used by the Preferences dialog.
     qDebug() << "Setting prefix path...";
@@ -405,14 +433,9 @@ int main(int argc, char *argv[])
     QgsGui::instance();
     qDebug() << "QgsGui initialized";
 
-    // ── Session resilience (GOAL 02 WP-B, session-resilience track) ─────
-    // User-level session directory: markers, crash records, safe-mode
-    // requests (same path helper the shell and the menus use).
-    const QString sessionDirPath = sicnu::app::session::sessionDataDir();
-    QDir().mkpath( sessionDirPath );
-    const std::string sessionDir = sessionDirPath.toStdString();
-    const std::string buildId = app->applicationVersion().toStdString();
-
+    // ── Session resilience: safe mode (GOAL 02 WP-B) ───────────────────
+    // AFTER QgsApplication::init(): the backend override reads/writes
+    // agent/conversationBackend, which must hit the redirected INI store.
     // Crash-safe restore first: a crashed SAFE session leaves the original
     // backend inside the request marker — restore it (any launch) before
     // anything reads the preference, then the marker's duty is done.
@@ -466,24 +489,6 @@ int main(int argc, char *argv[])
                                       sicnu::app::session::kConversationBackendKey ),
                                   QStringLiteral( "native" ) );
         }
-    }
-
-    // Crash detection + signal capture, before anything heavy can fail.
-    sicnu::app::session::CrashRecord::installSignalHandlers( sessionDir, buildId );
-    sicnu::app::session::CrashRecord::armSession( sessionDir, buildId,
-                                                  sicnu::app::session::crashRecordNowMs() );
-    const auto crashDetection =
-        sicnu::app::session::CrashRecord::detectAtStartup( sessionDir );
-    sicnu::app::session::RecoveryContext recoveryContext;
-    recoveryContext.state = crashDetection.state;
-    if ( crashDetection.state != sicnu::app::session::CrashRecord::StartupState::Clean )
-    {
-        recoveryContext.record =
-            sicnu::app::session::CrashRecord::parseCrashRecord( crashDetection.crashRecordJson );
-        recoveryContext.sidecarProjectPath = crashDetection.liveProjectPath;
-        if ( !recoveryContext.sidecarProjectPath.empty() )
-            recoveryContext.sidecar =
-                sicnu::app::session::AutosaveStore::readSidecar( recoveryContext.sidecarProjectPath );
     }
 
     // Log-to-file support
