@@ -8,11 +8,14 @@
 // through satisfyingStageEvidence(); these cases pin the union on each.
 #include <catch2/catch_test_macros.hpp>
 
+#include "grader/grader_engine.h"
 #include "grader/grader_matcher.h"
 #include "grader/grader_types.h"
 
 #include <string>
 #include <vector>
+
+using namespace sicnu::grader;
 
 namespace
 {

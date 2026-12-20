@@ -7,6 +7,7 @@
 // independent call waited for the blocked resolver to finish.
 #include <catch2/catch_test_macros.hpp>
 
+#include "science_context/agent_adapter.h"
 #include "science_context/broker.h"
 #include "science_context/bundle.h"
 #include "scientific_state/asset_state_types.h"
@@ -20,6 +21,7 @@
 #include <thread>
 
 using namespace sicnu::science_context;
+using namespace sicnu::science_context::agent_adapter;
 using namespace sicnu::state;
 
 namespace
