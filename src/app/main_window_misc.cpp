@@ -188,6 +188,8 @@ namespace
 {
 QWidget *createSessionPreferencesPage()
 {
+    // Free function: QObject::tr (context "QObject"), not QgisDesktopWindow::tr.
+
     auto *page = new QWidget();
     auto *form = new QFormLayout( page );
     form->setContentsMargins( SicnuUi::Tokens::spacing( 3 ), SicnuUi::Tokens::spacing( 3 ),
@@ -201,11 +203,11 @@ QWidget *createSessionPreferencesPage()
     intervalSpin->setObjectName( QStringLiteral( "sessionAutosaveIntervalSpin" ) );
     intervalSpin->setRange( 0, 600 );
     intervalSpin->setSingleStep( 30 );
-    intervalSpin->setSpecialValueText( tr( "Off" ) );
+    intervalSpin->setSpecialValueText( QObject::tr( "Off" ) );
     intervalSpin->setValue( sicnu::app::session::desktopAutosaveIntervalSec() );
     intervalSpin->setAccessibleName(
-        tr( "Autosave interval (seconds, 0 = off)" ) );
-    form->addRow( tr( "Project autosave interval" ), intervalSpin );
+        QObject::tr( "Autosave interval (seconds, 0 = off)" ) );
+    form->addRow( QObject::tr( "Project autosave interval" ), intervalSpin );
     QObject::connect( intervalSpin, QOverload<int>::of( &QSpinBox::valueChanged ),
                       intervalSpin, []( int value ) {
                           QSettings().setValue(
@@ -214,7 +216,7 @@ QWidget *createSessionPreferencesPage()
                       } );
 
     // Startup behavior (WP-C). Same write-through contract as the interval.
-    auto *reopenCheck = new QCheckBox( tr( "Reopen the last project at startup" ), page );
+    auto *reopenCheck = new QCheckBox( QObject::tr( "Reopen the last project at startup" ), page );
     reopenCheck->setObjectName( QStringLiteral( "sessionReopenLastProjectCheck" ) );
     reopenCheck->setChecked(
         QSettings().value( QStringLiteral( "preferences/session/reopenLastProject" ), false )
@@ -225,7 +227,7 @@ QWidget *createSessionPreferencesPage()
                               checked );
     } );
 
-    auto *startPageCheck = new QCheckBox( tr( "Show the start page at startup" ), page );
+    auto *startPageCheck = new QCheckBox( QObject::tr( "Show the start page at startup" ), page );
     startPageCheck->setObjectName( QStringLiteral( "sessionShowStartPageCheck" ) );
     startPageCheck->setChecked(
         QSettings().value( QStringLiteral( "preferences/session/showStartPage" ), true )
@@ -241,7 +243,7 @@ QWidget *createSessionPreferencesPage()
 
 void QgisDesktopWindow::registerSessionPreferencesPage()
 {
-    const QString title = tr( "Session" );
+    const QString title = QObject::tr( "Session" );
     if ( QWidget *cached = PreferencesDialog::unregisterExternalPage( title ) )
         cached->deleteLater();
     PreferencesDialog::registerExternalPage( title, createSessionPreferencesPage() );

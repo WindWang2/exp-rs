@@ -25020,6 +25020,30 @@ Remove anyway?</source>
         <source>This session runs in safe mode: plugins disabled, Pi backend falls back to Native, remote sources offline (this session only).</source>
         <translation>本次会话以安全模式运行：插件已禁用，Pi 后端回退 Native，远端数据源离线（仅本次会话生效）。</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Autosave interval (seconds, 0 = off)</source>
+        <translation>自动保存间隔（秒，0 为关闭）</translation>
+    </message>
+    <message>
+        <source>Project autosave interval</source>
+        <translation>工程自动保存间隔</translation>
+    </message>
+    <message>
+        <source>Reopen the last project at startup</source>
+        <translation>启动时重新打开上次工程</translation>
+    </message>
+    <message>
+        <source>Show the start page at startup</source>
+        <translation>启动时显示起始页</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>会话</translation>
+    </message>
 </context>
 <context>
     <name>QRasterAttributeTableDialogBase</name>
@@ -26887,10 +26911,6 @@ If display / processing references exist, their presentations are removed cascad
     <message>
         <source>Preferences saved</source>
         <translation>首选项已保存</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>会话</translation>
     </message>
     <message>
         <source>Version Information</source>
