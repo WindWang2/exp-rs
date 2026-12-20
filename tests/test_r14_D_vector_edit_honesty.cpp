@@ -1429,7 +1429,13 @@ TEST_CASE( "Facade toggleEditing stop releases the DataManager Edit Lease (W1b)"
   REQUIRE( W1bAssetLayer::makeModified( fxAsset.layer ) );
 
   // The attribute table's "Toggle Editing" routes through the facade
-  // (qgsattributetabledialog.cpp:930): commit + leave edit mode.
+  // (qgsattributetabledialog.cpp:930): commit + leave edit mode. The facade
+  // asks the Save/Discard question through a MODAL on a modified layer
+  // (64f8a43629, W4 sweep) — arm the file's recorder or the case hangs on
+  // the question's exec() until the ctest timeout (the pre-existing W1b
+  // baseline hang).
+  QStringList modals;
+  armModalRecorder( &modals, QMessageBox::Save );
   REQUIRE( QgisApp::instance()->toggleEditing( fxAsset.layer ) );
 
   // The coordinated commit may relocate the Display Layer: re-resolve.
@@ -1606,8 +1612,12 @@ TEST_CASE( "Facade saveEdits on a refused commit keeps the lease and the buffer 
   CHECK( editLeaseCount( *fxAsset.dataManager, fxAsset.assetId ) == 1 );
 
   // And the session can still end normally: unblock, stop through the
-  // facade, and the lease is released with the revision advanced.
+  // facade, and the lease is released with the revision advanced. The
+  // facade still asks its modal Save/Discard question on the (still
+  // buffered) modified layer — arm the recorder or the case hangs.
   fxAsset.layer->setAllowCommit( true );
+  QStringList stopModals;
+  armModalRecorder( &stopModals, QMessageBox::Save );
   REQUIRE( QgisApp::instance()->toggleEditing( fxAsset.layer ) );
   CHECK_FALSE( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
 
