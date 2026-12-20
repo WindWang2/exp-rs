@@ -344,6 +344,8 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
             PluginManagerDialog dialog( this );
             dialog.exec();
         } );
+    } // end of the exprs plugin bootstrap block
+
     } // if (!safeModeActive) — plugin systems stay unloaded in safe mode.
 
     // The detached menubar is hidden, so actions hosted only on it never see
