@@ -1436,6 +1436,33 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     </message>
 </context>
 <context>
+    <name>ConversationListWidget</name>
+    <message>
+        <source>Stored conversations of this project. Branching derives a NEW conversation from the selected checkpoint; the original is never rewritten.</source>
+        <translation>本项目已保存的会话。分支会从所选检查点派生一个新会话；原会话不会被改写。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>分支</translation>
+    </message>
+    <message>
+        <source>Export Markdown</source>
+        <translation>导出 Markdown</translation>
+    </message>
+    <message>
+        <source>Export JSON</source>
+        <translation>导出 JSON</translation>
+    </message>
+    <message>
+        <source>Export refused: %1</source>
+        <translation>导出被拒绝：%1</translation>
+    </message>
+</context>
+<context>
     <name>CrossSectionWidget</name>
     <message>
         <source>Profile start and end points must differ.</source>
@@ -1669,6 +1696,14 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>Repair via Task Center</source>
         <translation>经任务中心修复</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <source>Failed to write the report.</source>
+        <translation>报告写入失败。</translation>
     </message>
     <message>
         <source>Examination summary</source>
@@ -1985,6 +2020,22 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>Projective</source>
         <translation>投影变换</translation>
+    </message>
+    <message>
+        <source>Sync: Off</source>
+        <translation>同步：关</translation>
+    </message>
+    <message>
+        <source>Sync: Crosshair</source>
+        <translation>同步：十字光标</translation>
+    </message>
+    <message>
+        <source>Sync: Extent</source>
+        <translation>同步：范围</translation>
+    </message>
+    <message>
+        <source>Sync: Full</source>
+        <translation>同步：全图</translation>
     </message>
     <message>
         <source>Load Source...</source>
@@ -5364,6 +5415,109 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
     </message>
 </context>
 <context>
+    <name>NotificationCenterDialog</name>
+    <message>
+        <source>Filter by alert source</source>
+        <translation>按告警来源筛选</translation>
+    </message>
+    <message>
+        <source>Filter by severity</source>
+        <translation>按级别筛选</translation>
+    </message>
+    <message>
+        <source>Unacknowledged only</source>
+        <translation>仅未确认</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>全部来源</translation>
+    </message>
+    <message>
+        <source>All severities</source>
+        <translation>全部级别</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>级别</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>标题</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <source>Acknowledge selected</source>
+        <translation>确认所选</translation>
+    </message>
+    <message>
+        <source>Acknowledge all</source>
+        <translation>全部确认</translation>
+    </message>
+    <message>
+        <source>Clear acknowledged</source>
+        <translation>清除已确认</translation>
+    </message>
+    <message>
+        <source>%1 · acknowledged</source>
+        <translation>%1 · 已确认</translation>
+    </message>
+    <message>
+        <source>%1 alerts · %2 unacknowledged</source>
+        <translation>%1 条告警 · %2 条未确认</translation>
+    </message>
+    <message>
+        <source>Task failed: %1</source>
+        <translation>任务失败:%1</translation>
+    </message>
+    <message>
+        <source>Acknowledged %1 notification(s)</source>
+        <translation>已确认 %1 条通知</translation>
+    </message>
+    <message>
+        <source>Cleared %1 acknowledged notification(s)</source>
+        <translation>已清空 %1 条已确认通知</translation>
+    </message>
+    <message>
+        <source>Create support bundle</source>
+        <translation>生成诊断包</translation>
+    </message>
+    <message>
+        <source>Package environment diagnosis, receipts, metrics, fault registry and log tails into one redacted zip for support</source>
+        <translation>将环境诊断、receipt、指标、故障注册表与日志尾部打包为一个脱敏 zip 供支持人员使用</translation>
+    </message>
+    <message>
+        <source>Zip archives (*.zip)</source>
+        <translation>Zip 压缩包(*.zip)</translation>
+    </message>
+    <message>
+        <source>Support bundle failed: no staging directory</source>
+        <translation>诊断包失败:无法创建暂存目录</translation>
+    </message>
+    <message>
+        <source>Support bundle failed: %1</source>
+        <translation>诊断包失败:%1</translation>
+    </message>
+    <message>
+        <source>Support bundle written: %1 (partial — %2 member(s) unavailable)</source>
+        <translation>诊断包已写入:%1(部分成功 — %2 个成员不可用)</translation>
+    </message>
+    <message>
+        <source>Support bundle written: %1</source>
+        <translation>诊断包已写入:%1</translation>
+    </message>
+</context>
+<context>
     <name>NullMaterialWidget</name>
     <message>
         <source>Embedded textures from source model will be used.</source>
@@ -6896,6 +7050,10 @@ CN 预检不可用: %1</translation>
         <source>Cancelling...</source>
         <translation>取消中…</translation>
     </message>
+    <message>
+        <source>Elapsed: %1:%2</source>
+        <translation>已用时：%1:%2</translation>
+    </message>
 </context>
 <context>
     <name>PropertyAssistantBase</name>
@@ -7636,6 +7794,10 @@ CN 预检不可用: %1</translation>
     <message>
         <source>Bare Soil</source>
         <translation>裸地</translation>
+    </message>
+    <message>
+        <source>Segmentation output is unreadable: %1</source>
+        <translation>分割输出不可读：%1</translation>
     </message>
     <message>
         <source>Cannot open %1</source>
@@ -8684,6 +8846,14 @@ Revision: %2</source>
     <message>
         <source>Remove the current layer from the project.</source>
         <translation>从工程中移除当前图层。</translation>
+    </message>
+    <message>
+        <source>Relocate Data Source</source>
+        <translation>重定位数据源</translation>
+    </message>
+    <message>
+        <source>Repoint the layer at a moved or renamed data file, keeping symbology and state.</source>
+        <translation>将图层重新指向已移动或改名的数据文件，保留符号化与状态。</translation>
     </message>
     <message>
         <source>Zoom to Layer</source>
@@ -24689,6 +24859,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>OTB 分割已取消</translation>
     </message>
     <message>
+        <source>OTB Segmentation crashed (killed by signal): %1</source>
+        <translation>OTB 分段崩溃（被信号终止）：%1</translation>
+    </message>
+    <message>
         <source>OTB Segmentation failed (exit %1): %2</source>
         <translation>OTB 分割失败（退出代码 %1）：%2</translation>
     </message>
@@ -24865,6 +25039,26 @@ Remove anyway?</source>
     <message>
         <source>Could not publish clipped raster: %1</source>
         <translation>无法发布裁剪栅格：%1</translation>
+    </message>
+    <message>
+        <source>All algorithms</source>
+        <translation>全部算法</translation>
+    </message>
+    <message>
+        <source>Algorithm &apos;%1&apos; is no longer registered</source>
+        <translation>算法“%1”已不再注册</translation>
+    </message>
+    <message>
+        <source>Missing required input &apos;%1&apos;</source>
+        <translation>缺少必需输入“%1”</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; expects a path, recorded as %2</source>
+        <translation>输入“%1”应为路径，记录值为 %2</translation>
+    </message>
+    <message>
+        <source>Run history write degraded</source>
+        <translation>运行历史写入降级</translation>
     </message>
 </context>
 <context>
@@ -25052,97 +25246,6 @@ Remove anyway?</source>
         <translation>放弃图层“%1”的编辑失败。</translation>
     </message>
 </context>
-<context>
-    <name>NotificationCenterDialog</name>
-    <message>
-        <source>Filter by alert source</source>
-        <translation>按告警来源筛选</translation>
-    </message>
-    <message>
-        <source>Filter by severity</source>
-        <translation>按级别筛选</translation>
-    </message>
-    <message>
-        <source>Unacknowledged only</source>
-        <translation>仅未确认</translation>
-    </message>
-    <message>
-        <source>All sources</source>
-        <translation>全部来源</translation>
-    </message>
-    <message>
-        <source>All severities</source>
-        <translation>全部级别</translation>
-    </message>
-    <message>
-        <source>Source</source>
-        <translation>来源</translation>
-    </message>
-    <message>
-        <source>Severity</source>
-        <translation>级别</translation>
-    </message>
-    <message>
-        <source>Title</source>
-        <translation>标题</translation>
-    </message>
-    <message>
-        <source>Detail</source>
-        <translation>详情</translation>
-    </message>
-    <message>
-        <source>Time</source>
-        <translation>时间</translation>
-    </message>
-    <message>
-        <source>%1 · acknowledged</source>
-        <translation>%1 · 已确认</translation>
-    </message>
-    <message>
-        <source>%1 alerts · %2 unacknowledged</source>
-        <translation>%1 条告警 · %2 条未确认</translation>
-    </message>
-    <message>
-        <source>Task failed: %1</source>
-        <translation>任务失败:%1</translation>
-    </message>
-    <message>
-        <source>Acknowledged %1 notification(s)</source>
-        <translation>已确认 %1 条通知</translation>
-    </message>
-    <message>
-        <source>Cleared %1 acknowledged notification(s)</source>
-        <translation>已清空 %1 条已确认通知</translation>
-    </message>
-    <message>
-        <source>Create support bundle</source>
-        <translation>生成诊断包</translation>
-    </message>
-    <message>
-        <source>Package environment diagnosis, receipts, metrics, fault registry and log tails into one redacted zip for support</source>
-        <translation>将环境诊断、receipt、指标、故障注册表与日志尾部打包为一个脱敏 zip 供支持人员使用</translation>
-    </message>
-    <message>
-        <source>Zip archives (*.zip)</source>
-        <translation>Zip 压缩包(*.zip)</translation>
-    </message>
-    <message>
-        <source>Support bundle failed: no staging directory</source>
-        <translation>诊断包失败:无法创建暂存目录</translation>
-    </message>
-    <message>
-        <source>Support bundle failed: %1</source>
-        <translation>诊断包失败:%1</translation>
-    </message>
-    <message>
-        <source>Support bundle written: %1 (partial — %2 member(s) unavailable)</source>
-        <translation>诊断包已写入:%1(部分成功 — %2 个成员不可用)</translation>
-    </message>
-    <message>
-        <source>Support bundle written: %1</source>
-        <translation>诊断包已写入:%1</translation>
-    </message>
-    </context>
 <context>
     <name>QgisDesktopWindow</name>
     <message>
@@ -25366,6 +25469,10 @@ Click the button below to import data, or press Ctrl+O to open an existing proje
         <translation>运行时可观测</translation>
     </message>
     <message>
+        <source>Run History</source>
+        <translation>运行历史</translation>
+    </message>
+    <message>
         <source>Initializing Python...</source>
         <translation>正在初始化 Python...</translation>
     </message>
@@ -25526,6 +25633,38 @@ If display / processing references exist, their presentations are removed cascad
     <message>
         <source>Raster loading: %1 succeeded, %2 failed</source>
         <translation>栅格加载：成功 %1，失败 %2</translation>
+    </message>
+    <message>
+        <source>No active layer to relocate.</source>
+        <translation>没有可重定位的当前图层。</translation>
+    </message>
+    <message>
+        <source>Raster files (*.tif *.tiff *.img *.vrt *.jp2 *.asc *.dem);;All files (*)</source>
+        <translation>栅格文件 (*.tif *.tiff *.img *.vrt *.jp2 *.asc *.dem);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Vector files (*.shp *.geojson *.gpkg *.json *.kml);;All files (*)</source>
+        <translation>矢量文件 (*.shp *.geojson *.gpkg *.json *.kml);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Relocate Data Source — %1</source>
+        <translation>重定位数据源 — %1</translation>
+    </message>
+    <message>
+        <source>Relocate Data Source</source>
+        <translation>重定位数据源</translation>
+    </message>
+    <message>
+        <source>The selected file could not be opened as a valid data source. The layer keeps its previous source.</source>
+        <translation>所选文件无法作为有效数据源打开。图层保留原数据源。</translation>
+    </message>
+    <message>
+        <source>Data source relocated: %1</source>
+        <translation>数据源已重定位：%1</translation>
     </message>
     <message>
         <source>Open Vector Layers (multi-select)</source>
@@ -26054,6 +26193,10 @@ If display / processing references exist, their presentations are removed cascad
     <message>
         <source>Mosaic...</source>
         <translation>镶嵌...</translation>
+    </message>
+    <message>
+        <source>RS</source>
+        <translation>RS</translation>
     </message>
     <message>
         <source>Mosaic multiple rasters into a continuous image.</source>
@@ -35578,6 +35721,10 @@ ROI 数：%2 · 像元：%3 · 有像元类别：%4</translation>
         <translation>软门禁：还需 %1</translation>
     </message>
     <message>
+        <source>A classification run is in progress — wait for it to finish before opening a new image</source>
+        <translation>分类任务正在运行——请等待其完成后再打开新影像</translation>
+    </message>
+    <message>
         <source>Discard sample ROIs?</source>
         <translation>放弃样本 ROI？</translation>
     </message>
@@ -35884,6 +36031,10 @@ Choose a different name.</source>
     <message>
         <source>Tick at least one item to export</source>
         <translation>请至少勾选一项导出内容</translation>
+    </message>
+    <message>
+        <source>Export finished</source>
+        <translation>导出完成</translation>
     </message>
     <message>
         <source>Export Selected Finished</source>
@@ -93237,10 +93388,6 @@ A new task will be created with the same parameters.</source>
         <translation>量化级数（rs:obia_segment.quantizeBins，内置分割回退）。级数多则细节多、对象更碎。</translation>
     </message>
     <message>
-        <source>OTB MeanShift spectral radius (rs:obia_segment.rangeRadius, metres).</source>
-        <translation>OTB MeanShift 光谱半径（rs:obia_segment.rangeRadius，米）。</translation>
-    </message>
-    <message>
         <source>Minimum object pixel count (rs:obia_segment.minRegionSize). Regions below it are merged, suppressing small patches.</source>
         <translation>最小对象像元数（rs:obia_segment.minRegionSize）。小于此值的区域会被合并，抑制碎斑。</translation>
     </message>
@@ -93577,8 +93724,16 @@ A new task will be created with the same parameters.</source>
         <translation>算子任务失败（%1）</translation>
     </message>
     <message>
-        <source>Segmentation output is unreadable: %1</source>
-        <translation>分割输出不可读：%1</translation>
+        <source>MeanShift range radius (rs:obia_segment.rangeRadius, spectral distance).</source>
+        <translation>MeanShift 值域半径（rs:obia_segment.rangeRadius，光谱距离）。</translation>
+    </message>
+    <message>
+        <source>Loading operator outputs...</source>
+        <translation>正在加载算子输出…</translation>
+    </message>
+    <message>
+        <source>Failed to read operator outputs</source>
+        <translation>读取算子输出失败</translation>
     </message>
     <message>
         <source>Could not start object-feature extraction on the hierarchy labels (%1).</source>
@@ -94041,14 +94196,6 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Select Consolidation Strategy:</source>
         <translation>选择归并策略：</translation>
-    </message>
-    <message>
-        <source>Area-Weighted</source>
-        <translation>面积加权</translation>
-    </message>
-    <message>
-        <source>Top-Down</source>
-        <translation>自顶向下</translation>
     </message>
     <message>
         <source>No visible change: consolidation produced labels for %1 other hierarchy level(s), but this window stores and displays labels for the classify level (L%2) only.</source>
@@ -94549,6 +94696,163 @@ Object labels already assigned to this class are not cleared automatically and c
     </message>
 </context>
 <context>
+    <name>RunHistoryDelegate</name>
+    <message>
+        <source>★</source>
+        <translation>★</translation>
+    </message>
+</context>
+<context>
+    <name>RunHistoryDialog</name>
+    <message>
+        <source>Search algorithm, execution or parameter…</source>
+        <translation>搜索算法、执行或参数…</translation>
+    </message>
+    <message>
+        <source>All statuses</source>
+        <translation>全部状态</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Any time</source>
+        <translation>任意时间</translation>
+    </message>
+    <message>
+        <source>Last 24 hours</source>
+        <translation>最近 24 小时</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>最近 7 天</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>最近 30 天</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>全部来源</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>参数</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>Log tail (last 200 lines)</source>
+        <translation>日志尾部（最后 200 行）</translation>
+    </message>
+    <message>
+        <source>Metrics</source>
+        <translation>指标</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>置顶</translation>
+    </message>
+    <message>
+        <source>Rerun</source>
+        <translation>重跑</translation>
+    </message>
+    <message>
+        <source>Show outputs</source>
+        <translation>查看产物</translation>
+    </message>
+    <message>
+        <source>Run history stays session-local: %1</source>
+        <translation>运行历史仅保留在本会话：%1</translation>
+    </message>
+    <message>
+        <source>%1 runs (session-local)</source>
+        <translation>%1 条运行（会话内）</translation>
+    </message>
+    <message>
+        <source>%1 runs</source>
+        <translation>%1 条运行</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>取消置顶</translation>
+    </message>
+    <message>
+        <source>Unpinned %1</source>
+        <translation>已取消置顶 %1</translation>
+    </message>
+    <message>
+        <source>Pinned %1</source>
+        <translation>已置顶 %1</translation>
+    </message>
+    <message>
+        <source>Algorithm schema changed</source>
+        <translation>算法 Schema 已变更</translation>
+    </message>
+    <message>
+        <source>The algorithm schema changed since this run. Review the differences before resubmitting.</source>
+        <translation>该算法的 Schema 自此次运行后已变更。重新提交前请先核对差异。</translation>
+    </message>
+    <message>
+        <source>Rerun cancelled for %1</source>
+        <translation>%1 的重跑已取消</translation>
+    </message>
+    <message>
+        <source>Resubmitted %1 as task-%2</source>
+        <translation>已重新提交 %1 为 task-%2</translation>
+    </message>
+    <message>
+        <source>Rerun rejected for %1</source>
+        <translation>%1 的重跑被拒绝</translation>
+    </message>
+</context>
+<context>
+    <name>RunHistoryModel</name>
+    <message>
+        <source>Algorithm</source>
+        <translation>算法</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>持续时间</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>产物数</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>已置顶</translation>
+    </message>
+</context>
+<context>
     <name>RuntimeObservabilityDialog</name>
     <message>
         <source>Fault registry spike</source>
@@ -94671,6 +94975,14 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>已布防故障</translation>
     </message>
     <message>
+        <source>Error</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <source>Failed to write the metrics file.</source>
+        <translation>指标文件写入失败。</translation>
+    </message>
+    <message>
         <source>Unavailable: %1</source>
         <translation>不可用：%1</translation>
     </message>
@@ -94736,6 +95048,10 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>{ ... } JSON object</source>
         <translation>{ \u2026 } JSON 对象</translation>
+    </message>
+    <message>
+        <source>#RRGGBB</source>
+        <translation>#RRGGBB</translation>
     </message>
     <message>
         <source>…</source>
@@ -94984,20 +95300,6 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Script is empty</source>
         <translation>脚本为空</translation>
-    </message>
-    <message>
-        <source>Initializing Python...</source>
-        <translation>正在初始化 Python...</translation>
-    </message>
-    <message>
-        <source>Failed to initialize Python interpreter.
-</source>
-        <translation>初始化 Python 解释器失败。
-</translation>
-    </message>
-    <message>
-        <source>Python initialization failed</source>
-        <translation>Python 初始化失败</translation>
     </message>
     <message>
         <source>Running...</source>
@@ -100071,6 +100373,14 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>恢复已保存的 Pi 对话记录，不重新启动任务</translation>
     </message>
     <message>
+        <source>Sessions</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>Show stored conversations: restore, branch or export</source>
+        <translation>显示已保存的会话：恢复、分支或导出</translation>
+    </message>
+    <message>
         <source>Chat</source>
         <translation>对话</translation>
     </message>
@@ -100097,6 +100407,50 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Outputs exported to %1%2</source>
         <translation>产物已导出至 %1%2</translation>
+    </message>
+    <message>
+        <source>Wait for the active run to finish before switching conversations.</source>
+        <translation>请等待当前运行结束后再切换会话。</translation>
+    </message>
+    <message>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before switching conversations.</source>
+        <translation>请等待该会话的原生任务到达终态后再切换会话。</translation>
+    </message>
+    <message>
+        <source>Wait for the active run to finish before branching a conversation.</source>
+        <translation>请等待当前运行结束后再分支会话。</translation>
+    </message>
+    <message>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before branching.</source>
+        <translation>请等待该会话的原生任务到达终态后再分支。</translation>
+    </message>
+    <message>
+        <source>Branch refused (%1). Branch from the most recent valid checkpoint instead.</source>
+        <translation>分支被拒绝（%1）。请改为从最近的有效检查点分支。</translation>
+    </message>
+    <message>
+        <source>Branched %1 into a new conversation. The original conversation is unchanged.</source>
+        <translation>已将 %1 分支为新会话。原会话保持不变。</translation>
+    </message>
+    <message>
+        <source>Markdown (*.md)</source>
+        <translation>Markdown (*.md)</translation>
+    </message>
+    <message>
+        <source>JSON (*.json)</source>
+        <translation>JSON (*.json)</translation>
+    </message>
+    <message>
+        <source>Export conversation</source>
+        <translation>导出会话</translation>
+    </message>
+    <message>
+        <source>Cannot write %1</source>
+        <translation>无法写入 %1</translation>
+    </message>
+    <message>
+        <source>Exported conversation %1 to %2</source>
+        <translation>已将会话 %1 导出到 %2</translation>
     </message>
     <message>
         <source>This Pi session continues to use %1. Clear or restore the conversation to start a new session using the updated model settings.</source>
@@ -100328,10 +100682,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Connection failed: %1</source>
         <translation>连接失败：%1</translation>
-    </message>
-    <message>
-        <source>Testing</source>
-        <translation>测试中</translation>
     </message>
     <message>
         <source>Connection successful, but no content returned</source>
@@ -101518,10 +101868,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>未加载报告 — 请打开实时研究或点击“加载 NDVI/阈值演示”以查看合成样例。</translation>
     </message>
     <message>
-        <source>No report</source>
-        <translation>无报告</translation>
-    </message>
-    <message>
         <source>Sensitivity</source>
         <translation>敏感性</translation>
     </message>
@@ -102032,6 +102378,22 @@ Refs from a different store were cleared (identity isolation).</source>
     <message>
         <source>the returned report does not belong to this submitted design; it was not applied</source>
         <translation>返回的报告不属于此次提交的设计，未予应用</translation>
+    </message>
+    <message>
+        <source>report issue — %1</source>
+        <translation>报告问题 — %1</translation>
+    </message>
+    <message>
+        <source>Report parse failed (%1) — the previous chart was cleared.</source>
+        <translation>报告解析失败（%1）——已清除先前图表。</translation>
+    </message>
+    <message>
+        <source>fault scenario already running — wait for it to finish</source>
+        <translation>故障场景已在运行——请等待其结束</translation>
+    </message>
+    <message>
+        <source>Running fault scenario…</source>
+        <translation>正在运行故障场景…</translation>
     </message>
     <message>
         <source>Export failed — %1: %2</source>

@@ -98,3 +98,66 @@ QT_QPA_PLATFORM=offscreen ctest -R 'test_tool_call_dispatcher|test_output_commit
 - wpA-build 系列 monitor：`/tmp/sicnu-monitor-wpA*.log`，RSS 峰值 ≈22 GB（阈值 45.98 GB）、负载峰值 8.0（阈值 24）→ 全程 `-j2` 未降档
 
 ## Phase 2–8 证据随各 Phase 追加。
+
+## Phase 1（WP A）Gate 1 结果
+
+```
+ctest -R 'test_run_record|test_run_record_store' -j1
+# → 100% tests passed out of 15
+ctest -R 'test_tool_call_dispatcher|test_output_committer|test_agent_copilot_ui' -j1
+# → 100% tests passed out of 18
+```
+
+提交：`3830ce78d2`，提交后 `git status --porcelain` = 空。
+
+## Phase 2+3（WP B+C）Gate 2/3 结果
+
+```
+ctest -R test_run_history_dialog -j1            # → 100% out of 2
+ctest -R test_run_rerun -j1                     # → 100% out of 3
+ctest -R cli_history -j1                        # → 100% out of 1（e2e，FIXTURES）
+rg -n 'RunHistoryDock' src/app/main_window_docks.cpp   # → 2 处（536/613，≥1 达标）
+git diff origin/master -- src/cli/cli_commands.cpp | grep -c '^+'   # → 12（≤15 达标）
+```
+
+提交：`9d5bc3be8e`（amended 修正提交信息），提交后 `git status --porcelain` = 空。
+
+## Phase 4（WP D）Gate 4 结果
+
+```
+ctest -R 'test_conversation_list|test_conversation_fork_export' -j1   # → 100% out of 3
+ctest -R test_agent_copilot_ui -j1                                    # → 100% out of 18
+#（中途 4 例 stack_chk_fail 为 dock 头文件中途构建的陈旧二进制组合；
+#  全量重建后 18/18 复绿，非代码缺陷，见问题记录）
+ctest -R 'test_run_record|test_run_record_store|test_run_history_dialog|test_run_rerun|cli_history|test_conversation_list|test_conversation_fork_export|test_tool_call_dispatcher|test_output_committer|test_agent_copilot_ui' -j1
+# → 100% tests passed out of 43（合并终跑）
+```
+
+提交：`63a620152e`，提交后 `git status --porcelain` = 空。
+
+## Phase 5（双语与令牌）Gate 6 结果
+
+- `lupdate -no-obsolete -locations none <14 dirs>` 合并后 unfinished=97（含 origin/master
+  既有欠账：NotificationCenterDialog Acknowledge×2/Clear、GeorefDualWindow Sync×4、
+  DataDoctorDialog×2、ProgressDialog Elapsed —— 主 checkout 陈旧版 232+ 条缺失可证欠账先于本轨道）
+- 全部 97 条补齐 zh_CN 译文（两遍：明文 source + `&apos;` 转义 + same-text heuristic 预填非空项）
+
+```
+python3 scripts/check_translation_freshness.py --repo-root .
+# → FRESHNESS GATE: PASS (unfinished=0 <= 0, new messages=0)
+ctest -R test_theme_selector_parity -j1   # → 100% tests passed out of 4
+ctest -R 'test_tool_call_dispatcher|test_output_committer|test_agent_copilot_ui' -j1
+# → 100% tests passed out of 18
+```
+
+### 轨道外发现（master 欠账，已在其内修复并注明）
+
+- `test_theme_selector_parity` 在 origin/master 即红：`1aefca77c0`（#2683，2026-12-17）
+  删除死 QSS 规则 `#rsRibbonQat`（无控件再设该 objectName，仅剩 Brand/Sep；C++ 只剩
+  ribbon_controller.cpp:1359 容忍性 findChild 空探针），但未同步测试的
+  `requiredCoreSelectors` 清单。本轨道在 `tests/**` 写范围内移除该陈旧条目并注明依据，
+  master 决策不回退（resources/*.qss 不在写范围，且恢复死样式与 #2683 相悖）。
+
+Phase 5 提交前 `git status --porcelain`：
+ M resources/translations/sicnu_zh_CN.ts
+ M tests/test_theme_selector_parity.cpp
