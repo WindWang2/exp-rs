@@ -38,8 +38,18 @@
 
 ## R3 — Standards/Spec 审查(子代理 #3)
 
-(Phase 6 执行 — 返回后逐条落表)
+范围:`git diff 07758c42c HEAD`(11 commits,1262+/59−)。总体结论:无 P0/P1;§3.1/3.2/3.3/3.4/§6 全 PASS;现场可验 5 项 gate/断言全过(gate 2 实跑 exit 0、gate 4 = 28 行 0 open、gate 7 grep = 0、gate 8 = 0、存在性断言两条输出为空);数字断言逐项复算一致(258 = 166 C API + 92 成员、24 casts;BASELINE §3 = 25 行;处置表 9/15/4 与 BASELINE §4 逐条对应)。
 
+| # | 级别 | 状态 | 位置 | 发现 | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| R3-1(F-1) | P2 | fixed | PR_BODY 摘要 #3 / CHANGELOG / EVIDENCE | "10 条用例"计数落后于 R2-6 负例追加后的实际 11 条 | 三处文案统一改为 11 |
+| R3-2(F-2) | P3 | fixed | src/science_context/broker.cpp:167 | 注释 "(raw-view note below still applies)" 引用的下方注释已在本 diff 删除——悬空引用 | 收尾改为 "the reinstall swaps the pointer, never mutates the object" |
+| R3-3(F-3) | P3 | fixed | tests/test_r14_D_vector_edit_honesty.cpp:62 | `<memory>` 插在 Qt 头块中间,破坏 std/Qt 分组 | 移入 std 头分组 |
+| R3-4(F-4) | P3 | justified + 记录 | src/recipes/lab_source.cpp:108 | SP-05-F06 无确定性回归(竞态降级需 mid-scan 删除注入) | justified——EVIDENCE 验证链节明确记 not-executed(deterministic race injection)+ 手工归因(与 recipe_registry.cpp:130 / provider_interfaces.cpp:96 的 #1463 形状逐字对齐,两处同型先例已带生产验证) |
+| R3-5(F-5) | P3 | justified | src/science_context/broker.cpp:454 provenance | 并发 refreshRecipes() 窗口内 provenance 标签可滞后于实发内容(R2-3 put-guard 只保 cache 键一致性) | justified——与 R2-11 同类(liveAuthority 标签陈旧),单线程 UI 不可达,记录不处置 |
+| R3-6(F-6) | 备忘 | closed-at-Phase-8 | REVIEW_LOG R3 占位 / PR_BODY 验证表与剩余清单 TBD | 既定流程占位 | Phase 8 随 gate 3/7 grep 复跑闭合 |
+
+§3.4 src 修复 → 测试映射:grader✓(3 用例含负例)、broker✓(阻塞 resolver 用例)、lab_source —(R3-4)、去 const✓(编译即验证 + 扫描器)、r22 oracle✓(gate 2 实跑)、W1b✓(gate 5 待跑)、#2723/24/25✓(5 钉 + 2 行为)、#2732✓(钉 + tooltip 双保险)。
 ## 门禁复核(Phase 8)
 
 - `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → (Phase 8 复跑)

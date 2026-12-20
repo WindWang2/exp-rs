@@ -28,6 +28,8 @@
 //   APP-9A saveEdits: failed commit never falls through to "Edits saved"
 //   APP-9B RsJobPanel: Load requires loadable outputs; loads counted honestly
 #include <catch2/catch_test_macros.hpp>
+
+#include <memory>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
@@ -59,7 +61,6 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QTemporaryDir>
-#include <memory>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QtTest>

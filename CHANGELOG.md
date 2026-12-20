@@ -24,8 +24,8 @@ clears all four accounts with local evidence only.
   All 25 fixes verified with their #2739-supplied tests; the four fixes that
   shipped with no test at all (#2723 batch-cancel honesty, #2724 qApp
   marshaling, #2725 export-failure warnings + QFile path, #2732 radius unit)
-  gained 10 wave5 regression cases (source-contract pins + behavioral export
-  cases in `tests/test_*_wave5_*.cpp`).
+  gained 11 wave5 regression cases (source-contract pins, behavioral export
+  cases and one adversarial-review negative in `tests/test_*_wave5_*.cpp`).
 - **Wave-4 deferred debt settled (24 + 4 rows)**: of the 9 `deferred-<scope>`
   findings, six were healed by later waves (verified at the sites), three are
   fixed here — SP-04-F01 grader sequencing probes now honor a criterion's

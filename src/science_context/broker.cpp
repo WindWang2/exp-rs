@@ -164,8 +164,7 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     // this exact reason); holding mMutex across resolve()/search() serialized
     // unrelated synthesize callers against disk latency. The shared_ptr copy
     // keeps the capability lookup alive across a concurrent reinstall — the
-    // reinstall swaps the pointer, never mutates the object (raw-view note
-    // below still applies).
+    // reinstall swaps the pointer, never mutates the object.
     std::string liveAuthority;
     std::shared_ptr<const CapabilityFactsLookup> capFactsSnapshot;
     std::uint64_t catalogGeneration = 0;

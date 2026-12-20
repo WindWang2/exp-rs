@@ -30,7 +30,7 @@
 | R1a | `tests/test_obia_integration.cpp:44` 去 const(CI 50308062127 断言原位);`scripts/ci/compile_changed_guard.{sh,py}` 新建 | `sh scripts/ci/compile_changed_guard.sh .` | 166 call sites / 19 const_cast / **0 violation**, exit 0(修复前 1 violation) | R1b |
 | R1b | `tests/test_harness9_contracts.cpp:736` 去 const(子代理 #1 审计发现的 C++ 成员形式盲区外违规,`GDALDataset::SetGeoTransform(double*)` 收 const 数组);扫描器补成员形式 | 扫描器变异验证 | 红:`tests/test_harness9_contracts.cpp:738` 1 violation exit 1 → 绿:258 sites / 24 casts / 0 violation exit 0 | R1c |
 | R1c | `tests/test_r22_infra_bundle_guard.sh` incremental 腿 oracle 同步 12.0 契约(根因:49ef26440e 改语义未同步 oracle) | `sh tests/test_r22_infra_bundle_guard.sh --repo-root .`;变异(`rm -rf "$bundle"` 注入) | all legs passed, exit 0;变异后 FAIL: verified data/samples was not reused(oracle 咬合),还原后 exit 0 | R2–R3 |
-| R2–R3(准备) | #2739 25 行映射核对(子代理 #1 独立复核:4 处勘误已入 BASELINE §3 — 2718/2721/2722/2737 测试归属、2723 无测试、2714/15 范围收窄);wave5 目标 4 个 10 用例注册(grader×2 / broker×1 / 源契约钉×5 / 行为导出×2) | `cmake --preset linux-dev` ×2 | exit 0 ×2 | 构建完成后跑 wave5 + 25 行回归 |
+| R2–R3(准备) | #2739 25 行映射核对(子代理 #1 独立复核:4 处勘误已入 BASELINE §3 — 2718/2721/2722/2737 测试归属、2723 无测试、2714/15 范围收窄);wave5 目标 4 个 11 用例注册(含 R2-6 负例)(grader×2 / broker×1 / 源契约钉×5 / 行为导出×2) | `cmake --preset linux-dev` ×2 | exit 0 ×2 | 构建完成后跑 wave5 + 25 行回归 |
 | 构建中断(外部) | 首次重试构建在 [1918/11943](链接 libqgis_core 时)被外部信号终止:`ninja: build stopped: interrupted by user.`(非本 track 发出;宿主 3 个并行 track 构建,未见本 track 内 kill)。日志 /tmp/build.log,断点续建 /tmp/build2.log | (监控中) |
 | R4 | 9 条 scope-deferred 处置:already-fixed ×5(X-UI-06-F02 #2630 / AG-13-F01 #2694 / AG-13-F02 #1733+5cf0127d3f+抽样复核 / SP-02-F03 fa305efdbc / SP-07-F03 totalMatches)+ UI-18-F03 already-fixed(R30-T07 #2061)= 6 条;实修 ×3(SP-04-F01/05-F06/07-F02) | 现场逐条核对 + 修复后定向 ctest(待构建) | (回填) | R5–R8 |
 | R5–R8 | 15 条 followup:already-fixed ×1(AG-03-F02,raster_display_service.cpp:44 现场注释)+ wontfix-needs-design ×14(逐条依据 = 原审查理由,现场现状逐一核实未变);#2646 P3 ×4 复核入表;W1b 悬挂根因(64f8a43629 模态 Save/Discard;两用例未武装 armModalRecorder → exec() 永久阻塞,自 12-08 必然悬挂)+ 测试侧修复 | 现场 grep/reads + ctest -R test_r14_D_vector_edit_honesty --timeout 120(待构建) | (回填) | R9 |
@@ -47,6 +47,10 @@
 ## OUT_OF_SCOPE
 
 (暂无)
+
+## NOT_EXECUTED 明细
+
+- SP-05-F06(filesWithSuffix)竞态降级:确定性复现需 mid-scan 删除注入,无确定性测试;归因 = 与 #1463 已验证先例(recipe_registry.cpp:130、provider_interfaces.cpp:96)逐字同型改写;既有 test_lab_source 套件作为行为面回归运行(R3-4 justified)。
 
 ## 存在性断言
 
