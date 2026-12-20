@@ -2,6 +2,12 @@
 // Extracted from main_window.cpp for maintainability
 #include "main_window.h"
 #include "design_tokens.h"
+#include "session/crash_record.h"
+#include "session/recent_projects.h"
+#include "session/session_paths.h"
+#include "session/shortcut_editor_dialog.h"
+#include "session/safe_mode.h"
+#include "notification_store.h"
 #include "workbench/command_defs.h"
 #include "workbench/command_registry.h"
 
@@ -9,7 +15,10 @@
 #include "dialogs/dialog_help_catalog.h"
 #include "dialogs/extract_band_dialog.h"
 
+#include <QFileInfo>
 #include <QMenuBar>
+
+#include <algorithm>
 #include <QToolBar>
 #include <QStatusBar>
 #include <QSizePolicy>
@@ -143,6 +152,53 @@ void QgisDesktopWindow::setupMenu()
          tr( "Saves the current project to its existing path." ) );
     tip( addCmd( projectMenu, "project.saveAs" ),
          tr( "Saves the project as a new file." ) );
+    // Session resilience (GOAL 02 WP-C): recent projects, rebuilt on show.
+    // Pinned entries (★) come first; missing files stay visible but
+    // disabled with an explicit (missing) mark — the store's read-time
+    // existence probe is the single truth.
+    {
+        QMenu *recentMenu = projectMenu->addMenu( tr( "Recent Projects" ) );
+        recentMenu->setObjectName( QStringLiteral( "recentProjectsMenu" ) );
+        connect( recentMenu, &QMenu::aboutToShow, recentMenu, [ this, recentMenu ]() {
+            recentMenu->clear();
+            auto entries = sicnu::app::session::RecentProjects::list(
+                sicnu::app::session::sessionDataDir().toStdString() );
+            std::stable_sort( entries.begin(), entries.end(),
+                              []( const sicnu::app::session::RecentProjectEntry &a,
+                                  const sicnu::app::session::RecentProjectEntry &b ) {
+                                  return a.pin != b.pin ? a.pin > b.pin
+                                                        : a.openedAtMs > b.openedAtMs;
+                              } );
+            if ( entries.empty() )
+            {
+                QAction *empty = recentMenu->addAction( tr( "(empty)" ) );
+                empty->setEnabled( false );
+                return;
+            }
+            for ( const sicnu::app::session::RecentProjectEntry &entry : entries )
+            {
+                const QString path = QString::fromStdString( entry.path );
+                QString label = QFileInfo( path ).fileName();
+                if ( label.isEmpty() )
+                    label = path;
+                if ( entry.pin )
+                    label = QStringLiteral( "★ " ) + label;
+                if ( entry.missing )
+                    label += tr( " (missing)" );
+                QAction *action = recentMenu->addAction( label );
+                action->setEnabled( !entry.missing );
+                action->setToolTip( path );
+                connect( action, &QAction::triggered, this, [ this, path ]() {
+                    openProjectFrom( path );
+                } );
+            }
+            recentMenu->addSeparator();
+            recentMenu->addAction( tr( "Clear Recent Projects" ), this, []() {
+                sicnu::app::session::RecentProjects::clear(
+                    sicnu::app::session::sessionDataDir().toStdString() );
+            } );
+        } );
+    }
     projectMenu->addSeparator();
     tip( addCmd( projectMenu, "project.importLayer" ),
          tr( "Import raster or vector layers into the project." ) );
@@ -662,6 +718,29 @@ void QgisDesktopWindow::setupMenu()
     tip( settingsMenu->addAction( ic( "settings" ), tr( "Options..." ),
                                   this, &QgisDesktopWindow::options ),
          tr( "Theme, default CRS, logging, GDAL/OTB paths." ) );
+    // Session resilience (GOAL 02 WP-B): one-shot safe mode request.
+    tip( settingsMenu->addAction( ic( "settings" ), tr( "Restart in Safe Mode next launch…" ),
+                                  this, [this]() {
+                                      sicnu::app::session::SafeMode::writeRequestMarker(
+                                          sicnu::app::session::sessionDataDir()
+                                              .toStdString(),
+                                          sicnu::app::session::crashRecordNowMs() );
+                                      statusBar()->showMessage(
+                                          tr( "Requested: the next launch runs in safe mode (plugins disabled, Pi backend falls back to Native, remote sources offline)" ),
+                                          8000 );
+                                      sicnu::app::NotificationStore::instance().append(
+                                          "session", "warning",
+                                          tr( "Safe mode" ).toStdString(),
+                                          tr( "Safe mode requested for the next launch." ).toStdString() );
+                                  } ),
+         tr( "One-shot safe mode: plugins and the Pi backend disabled, remote sources offline — for startup troubleshooting." ) );
+    // Session resilience (GOAL 02 WP-D): keyboard shortcut editor.
+    tip( settingsMenu->addAction( ic( "settings" ), tr( "Keyboard Shortcuts…" ),
+                                  this, [ this ]() {
+                                      sicnu::app::session::ShortcutEditorDialog dialog( this );
+                                      dialog.exec();
+                                  } ),
+         tr( "View, search, change and restore keyboard shortcuts (persisted)." ) );
     settingsMenu->addSeparator();
     tip( settingsMenu->addAction( ic( "define_crs" ), tr( "CRS Presets..." ),
                                   this, &QgisDesktopWindow::openCrsPresetDialog ),

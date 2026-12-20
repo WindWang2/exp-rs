@@ -1,0 +1,219 @@
+// test_recovery_dialog.cpp — GOAL 02 WP-B: the startup recovery dialog's
+// three choices (恢复 / 丢弃 / 查看诊断) each exercised against real sidecar
+// and crash-record state; the save-as sub-path for a vanished source project
+// (GOAL default 2). Drives the REAL RecoveryDialog offscreen through its
+// button seams (chooseSaveAsPath overridden for the native-dialog path).
+#include <catch2/catch_test_macros.hpp>
+
+#include "session/recovery_dialog.h"
+
+#include <QApplication>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLabel>
+#include <QPushButton>
+#include <QTextEdit>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <unistd.h>
+
+namespace
+{
+
+QApplication *ensureApp()
+{
+  static QApplication *app = nullptr;
+  if ( !QCoreApplication::instance() )
+  {
+    int fake_argc = 1;
+    char fake_argv_0[] = "test_recovery_dialog";
+    char *fake_argv[] = { fake_argv_0, nullptr };
+    app = new QApplication( fake_argc, fake_argv );
+  }
+  return static_cast<QApplication *>( QCoreApplication::instance() );
+}
+
+std::filesystem::path makeTempDir( const char *tag )
+{
+  static std::atomic<int> counter{ 0 };
+  const auto base = std::filesystem::temp_directory_path() / "sicnu-recovery-tests";
+  std::filesystem::create_directories( base );
+  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+                            std::to_string( counter.fetch_add( 1 ) ) );
+  std::filesystem::create_directories( dir );
+  return dir;
+}
+
+using namespace sicnu::app::session;
+
+/// Test seam subclass: the native save dialog becomes a fixed target path.
+class TestableRecoveryDialog : public RecoveryDialog
+{
+  public:
+    using RecoveryDialog::RecoveryDialog;
+    QString saveAsTarget;
+    int chooseCount = 0;
+
+  protected:
+    QString chooseSaveAsPath() override
+    {
+      ++chooseCount;
+      return saveAsTarget;
+    }
+};
+
+RecoveryContext makeContext( CrashRecord::StartupState state,
+                             const std::string &projectPath )
+{
+  RecoveryContext context;
+  context.state = state;
+  if ( state == CrashRecord::StartupState::Crashed )
+  {
+    context.record.valid = true;
+    context.record.buildId = "test-build";
+    context.record.signal = "SIGSEGV";
+    context.record.crashedAtMs = 1700000000000LL;
+  }
+  context.sidecarProjectPath = projectPath;
+  if ( !projectPath.empty() )
+    context.sidecar = AutosaveStore::readSidecar( projectPath );
+  return context;
+}
+
+QPushButton *button( QDialog &dialog, const char *objectName )
+{
+  QPushButton *found = dialog.findChild<QPushButton *>( objectName );
+  REQUIRE( found );
+  return found;
+}
+
+} // namespace
+
+TEST_CASE( "recovery dialog: 恢复 opens the sidecar copy path", "[recovery_dialog]" )
+{
+  ensureApp();
+  const auto dir = makeTempDir( "recover" );
+  const std::string project = ( dir / "survey.qgs" ).string();
+
+  AutosaveSummary summary;
+  summary.savedAtMs = 1700000000000LL;
+  summary.sourceProjectPath = project;
+  summary.summary = "2 图层";
+  REQUIRE( AutosaveStore::writeSidecar( project, "<qgis/>", summary ).ok );
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, project ) );
+  REQUIRE( button( dialog, "sessionRecoveryRecoverButton" )->isEnabled() );
+
+  button( dialog, "sessionRecoveryRecoverButton" )->click();
+  REQUIRE( dialog.result() == static_cast<int>( QDialog::Accepted ) );
+  REQUIRE( dialog.action() == RecoveryAction::Recover );
+  REQUIRE( dialog.recoveryProjectPath().toStdString() ==
+           AutosaveStore::sidecarProjectPathFor( project ) );
+  // The copy and marker survive the choice — the record is consumed by the
+  // caller's archive step, never by the dialog.
+  REQUIRE( AutosaveStore::sidecarExists( project ) );
+}
+
+TEST_CASE( "recovery dialog: 丢弃 deletes the sidecar", "[recovery_dialog]" )
+{
+  ensureApp();
+  const auto dir = makeTempDir( "discard" );
+  const std::string project = ( dir / "gone.qgs" ).string();
+  AutosaveSummary summary;
+  summary.sourceProjectPath = project;
+  REQUIRE( AutosaveStore::writeSidecar( project, "<qgis/>", summary ).ok );
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, project ) );
+  button( dialog, "sessionRecoveryDiscardButton" )->click();
+  REQUIRE( dialog.action() == RecoveryAction::Discard );
+  REQUIRE_FALSE( AutosaveStore::sidecarExists( project ) );
+  REQUIRE_FALSE( std::filesystem::exists( AutosaveStore::sidecarDirFor( project ) ) );
+}
+
+TEST_CASE( "recovery dialog: 查看诊断 shows the record read-only", "[recovery_dialog]" )
+{
+  ensureApp();
+  const auto dir = makeTempDir( "diagnostics" );
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, "" ) );
+
+  auto *view = dialog.findChild<QTextEdit *>( "sessionRecoveryDiagnostics" );
+  REQUIRE( view );
+  REQUIRE( view->isReadOnly() );
+  REQUIRE_FALSE( view->isVisible() );
+
+  button( dialog, "sessionRecoveryDiagnosticsButton" )->click();
+  REQUIRE( view->isVisible() );
+  REQUIRE( view->toPlainText().contains( QStringLiteral( "SIGSEGV" ) ) );
+  REQUIRE( dialog.action() == RecoveryAction::ViewDiagnosticsOnly );
+
+  // Toggling again hides it.
+  button( dialog, "sessionRecoveryDiagnosticsButton" )->click();
+  REQUIRE_FALSE( view->isVisible() );
+}
+
+TEST_CASE( "recovery dialog: vanished source offers ONLY 另存为新工程", "[recovery_dialog]" )
+{
+  ensureApp();
+  const auto dir = makeTempDir( "vanished" );
+  const std::string project = ( dir / "moved.qgs" ).string();
+  AutosaveSummary summary;
+  summary.savedAtMs = 1700000000000LL;
+  summary.sourceProjectPath = project; // file itself never created
+  REQUIRE( AutosaveStore::writeSidecar( project, "<qgis-copy/>", summary ).ok );
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Unclean, project ) );
+  REQUIRE_FALSE( button( dialog, "sessionRecoveryRecoverButton" )->isEnabled() );
+  REQUIRE( button( dialog, "sessionRecoverySaveAsButton" )->isEnabled() );
+
+  dialog.saveAsTarget = ( dir / "restored.qgs" ).string();
+  button( dialog, "sessionRecoverySaveAsButton" )->click();
+  REQUIRE( dialog.chooseCount == 1 );
+  REQUIRE( dialog.action() == RecoveryAction::Recover );
+  REQUIRE( dialog.recoveryProjectPath() == QString::fromStdString( dialog.saveAsTarget ) );
+  REQUIRE( QFile::exists( QString::fromStdString( dialog.saveAsTarget ) ) );
+  // The sidecar stays: the copy session has not saved yet.
+  REQUIRE( AutosaveStore::sidecarExists( project ) );
+}
+
+TEST_CASE( "recovery dialog: corrupted sidecar is refused but reported", "[recovery_dialog]" )
+{
+  ensureApp();
+  const auto dir = makeTempDir( "corrupt" );
+  const std::string project = ( dir / "torn.qgs" ).string();
+  const auto sidecarDir = std::filesystem::path( AutosaveStore::sidecarDirFor( project ) );
+  std::filesystem::create_directories( sidecarDir );
+  { std::ofstream out( sidecarDir / "state.json", std::ios::binary ); out << "{ broken"; }
+
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, project ) );
+  REQUIRE_FALSE( button( dialog, "sessionRecoveryRecoverButton" )->isEnabled() );
+  REQUIRE_FALSE( button( dialog, "sessionRecoverySaveAsButton" )->isEnabled() );
+
+  auto *summary = dialog.findChild<QLabel *>( "sessionRecoverySummary" );
+  REQUIRE( summary );
+  // Crash summary rendered above; the sidecar card must name the corruption.
+  bool corruptionMentioned = false;
+  for ( QLabel *label : dialog.findChildren<QLabel *>() )
+  {
+    if ( label->text().contains( QStringLiteral( "autosave copy is corrupted" ) ) )
+      corruptionMentioned = true;
+  }
+  REQUIRE( corruptionMentioned );
+  // Files kept on disk (GOAL default 2).
+  REQUIRE( std::filesystem::exists( sidecarDir / "state.json" ) );
+}
+
+TEST_CASE( "recovery dialog: Unclean state without sidecar disables recovery", "[recovery_dialog]" )
+{
+  ensureApp();
+  TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Unclean, "" ) );
+  REQUIRE_FALSE( button( dialog, "sessionRecoveryRecoverButton" )->isEnabled() );
+  REQUIRE_FALSE( button( dialog, "sessionRecoverySaveAsButton" )->isEnabled() );
+  REQUIRE( button( dialog, "sessionRecoveryContinueButton" )->isEnabled() );
+
+  button( dialog, "sessionRecoveryContinueButton" )->click();
+  REQUIRE( dialog.action() == RecoveryAction::None );
+}

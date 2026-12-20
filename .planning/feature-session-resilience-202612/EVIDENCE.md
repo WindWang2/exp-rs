@@ -33,6 +33,19 @@
 | --- | --- | --- | --- |
 | 0 | 2026-12-20 23:2x | ~20 | .gitignore + planning×5 + worktree 建立 |
 
+## Phase 1–4 执行证据（2026-12-20 → 2026-12-21）
+
+| 断言 | 命令 | 结果 |
+| --- | --- | --- |
+| configure | `cmake --preset linux-dev`（worktree） | exit 0（38.4 s generating；后续 reconfig 均 exit 0） |
+| WP-A 核心测试 | `ctest -R '^test_autosave_store' -j1` | 100% passed（6 tests） |
+| WP-B 核心测试 | `ctest -R '^test_crash_record|^test_safe_mode' -j1` | 100% passed（9 tests） |
+| WP-C 核心测试 | `ctest -R '^test_recent_projects' -j1` | 100% passed（5 tests） |
+| shell 库（Phase 1 接线） | `cmake --build --preset linux-dev --target sicnu_geo_rs_shell` | exit 0（后台完成） |
+| 诊断包成员 | `rg -n 'crash-record' src/app/diagnostics_bundle.cpp` | ≥1（两成员 + 路径推导注释） |
+
+构建资源：`-j2` 构建（Ninja）、`-j1` ctest；Linux 宿主 `ps`/`uptime` 可测，未见 RSS>70%/负载>1.5× 核数触发（构建期间常规监控）。
+
 ## OUT_OF_SCOPE
 
 （Phase 1–8 追加）

@@ -21,6 +21,9 @@
 #include "workbench/selection_context.h"
 #include "workbench/step_explanation_section.h"
 #include "data_project_serializer.h"
+#include "session/crash_record.h"
+#include "session/recent_projects.h"
+#include "session/session_paths.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
@@ -290,6 +293,11 @@ void QgisDesktopWindow::newProject()
 
     resetSessionStoryState();
 
+    // Session resilience (WP-B): the empty session owns no crash-recovery
+    // project either.
+    sicnu::app::session::CrashRecord::updateSessionProject(
+        sicnu::app::session::sessionDataDir().toStdString(), QString() );
+
     // #2309: the Preferences tip says new projects use preferences/defaultCrs.
     // Saving the preference only rewrote the live project; a new project
     // kept whatever CRS clearProject left behind.
@@ -380,6 +388,8 @@ bool QgisDesktopWindow::openProjectFrom(const QString &filePath)
                 // canvas, empty-state overlays and the title cannot
                 // keep presenting the failed target.
                 renderEmptySessionShell();
+                sicnu::app::session::CrashRecord::updateSessionProject(
+                    sicnu::app::session::sessionDataDir().toStdString(), QString() );
                 statusBar()->showMessage(
                     tr( "Open failed — session reset to an empty project" ), 4000 );
             }
@@ -419,6 +429,18 @@ bool QgisDesktopWindow::openProjectFrom(const QString &filePath)
     // D5: this project's lab executions now register as experiment runs
     // (opt-out via QSettings lab/autoRecordExperimentRuns).
     ensureLabRecordingForProject( this, filePath );
+    // Session resilience (GOAL 02 WP-A): the autosave cadence restarts for
+    // the new target. The target's existing sidecar is deliberately KEPT —
+    // recovery (WP-B) may still need it, and opening is not a save.
+    m_lastAutosaveMs = 0;
+    m_autosavePreflightNotified = false;
+    // WP-B: the crash record must name the project whose sidecar recovery
+    // should offer after an unclean exit.
+    sicnu::app::session::CrashRecord::updateSessionProject(
+        sicnu::app::session::sessionDataDir().toStdString(), filePath.toStdString() );
+    // WP-C: the successful open lands in the recent-projects store.
+    sicnu::app::session::RecentProjects::recordOpen(
+        sicnu::app::session::sessionDataDir().toStdString(), filePath.toStdString(), 0 );
     statusBar()->showMessage(tr("Opened project: %1").arg(filePath), 3000);
     return true;
 }
@@ -477,6 +499,9 @@ void QgisDesktopWindow::saveProject()
     } else if (QgsProject::instance()->write()) {
         updateWindowTitle();
         statusBar()->showMessage(tr("Project saved"), 3000);
+        // Session resilience (GOAL 02 WP-A): a real save supersedes the
+        // autosave sidecar — drop it so recovery never offers stale state.
+        clearAutosaveSidecar(QgsProject::instance()->fileName());
     } else {
         // #1052: a failed write must never be reported as success — the user
         // would exit believing the work persisted.
@@ -547,6 +572,14 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
         // identity — task auto-loads submitted under the previous identity
         // must not land into the re-homed context.
         ++m_sessionEpoch;
+        // Session resilience (GOAL 02 WP-A): both the old and the new file
+        // are fully saved — neither may keep a pending autosave sidecar.
+        clearAutosaveSidecar(previousPath);
+        clearAutosaveSidecar(filePath);
+        sicnu::app::session::CrashRecord::updateSessionProject(
+            sicnu::app::session::sessionDataDir().toStdString(), filePath );
+        sicnu::app::session::RecentProjects::recordOpen(
+            sicnu::app::session::sessionDataDir().toStdString(), filePath.toStdString(), 0 );
         if ( workspaceReady )
             statusBar()->showMessage(tr("Project saved to: %1").arg(filePath), 3000);
         else

@@ -524,6 +524,12 @@ private slots:
     void updateExtents();
     void updateCrsDisplay();
     void setProjectCrs();
+    /// Session resilience (GOAL 02): poll tick decimated into the configured
+    /// autosave cadence (preferences/session/autosaveIntervalSec).
+    void autosaveTick();
+    /// Session resilience (GOAL 02 WP-C): the start page's 快速体检 entry —
+    /// shows/raises the Data Doctor dock.
+    void quickHealthCheckup();
 
 private:
     void reconcileMissionRuntimeAfterLayerChange();
@@ -560,12 +566,31 @@ private:
     void savePanelState();
     void restorePanelState();
     void resetPanelLayout();
+    /// Session resilience (GOAL 02): (re)registers the 会话 external
+    /// Preferences page (defined in main_window_misc.cpp; the dialog
+    /// consumes the cached page on open, so every construction re-registers).
+    void registerSessionPreferencesPage();
     /** Hide chrome that duplicates the Ribbon + Task panel product shell. */
     void applyProductShellLayout();
     /** Window title reflects the current project file (or 未命名工程). */
     void updateWindowTitle();
     /** Re-query the governance panel after a project store open/reopen. */
     void refreshWorkspaceBrowser();
+
+    // ── Session resilience (GOAL 02, session-resilience track) ───────────
+    /// Arms the autosave poll timer (single owner; the real cadence lives in
+    /// the preference so changes apply live).
+    void startAutosaveTimer();
+    /// Writes the sidecar for the CURRENT project (dirty + saved-to-disk only).
+    /// Never modal: failures land in the notification center (GOAL default 2).
+    bool writeAutosaveSidecar();
+    /// Refreshes the pre-serialized crash-record payload (recent
+    /// notifications ≤ 20 + recent tasks ≤ 20) on the session poll tick.
+    void updateCrashPayload();
+    /// Drops the sidecar of @p projectPath and resets the cadence state.
+    void clearAutosaveSidecar( const QString &projectPath );
+    /// Notification-center warning (source "autosave"), never a modal box.
+    void notifyAutosaveIssue( const QString &detail );
 
     bool confirmSaveEdits(QgsVectorLayer *vl);
     bool checkUnsavedChanges();
@@ -767,6 +792,15 @@ private:
     /** Project dirty state, mirrored into the window title marker. */
     bool m_projectDirty = false;
 
+    // Session resilience (GOAL 02)
+    /** Autosave poll timer; cadence comes from the interval preference. */
+    QTimer *m_autosaveTimer = nullptr;
+    /// Epoch ms of the last successful autosave (0 = none yet this session).
+    qint64 m_lastAutosaveMs = 0;
+    /// Spam guard for the unserializable-project skip notification; reset on
+    /// save/open so a state change re-notifies.
+    bool m_autosavePreflightNotified = false;
+
     // Spectral profile display
     SpectralProfileWidget *m_spectralProfile = nullptr;
 
@@ -902,3 +936,11 @@ private:
 protected:
     void closeEvent(QCloseEvent *event) override;
 };
+
+namespace sicnu::app::session
+{
+/// Reads preferences/session/autosaveIntervalSec with the documented clamps
+/// (30–600 s; 0 = off; default 120). Defined in main_window.cpp; shared by
+/// the autosave tick and the Preferences session page.
+int desktopAutosaveIntervalSec();
+} // namespace sicnu::app::session

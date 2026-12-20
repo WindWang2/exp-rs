@@ -57,3 +57,21 @@ schema `sicnu.recent-projects/1` 为 JSON 文件（AppDataLocation `session/rece
 - `docs/adr/0212-*` 被占 → `0213`，见 D-001。
 - CTest 名 `test_workspace_project` → 实库为 `test_workspace_project_v3`（`ctest -R 'test_workspace_project'` 正则前缀命中 v3）。
 - `test_safe_mode` 等七个新 CTest 名均无冲突（ls tests/ 复核 0 同名）。
+
+## D-018 新 UI 串以英文为源语言
+项目 UI 源串惯例为英文（`tr("&Project")` → `工程` 经 `sicnu_zh_CN.ts`）；双语门槛（freshness gate）依赖英文源 + zh 翻译。**采用：本 track 全部新增 `tr()` 串以英文为源**（初稿曾写中文源，Phase 3 中段批量转英文）。理由：保住未来 en locale 与既有惯例；中文译文 Phase 5 落 `.ts`。
+
+## D-019 自动保存绝不走 writeProject 完整钩子
+`onProjectWrite` 会嵌 mission 权限、在目标旁发 sidecar、可弹模态框；`QgsProject::write(path)` 写前置 mFile、成功后清脏标记。**采用：自动保存期间断开本窗口 writeProject 处理器，临时专用处理器只嵌 `DataProjectSerializer::write`（数据目录），写后恢复 mFile 与 dirty 标记**。mission 块不进副本——恢复后由工程自身 sidecar 重同步（诚实退化，ADR 0213 D2）。
+
+## D-020 崩溃记录归档语义
+恢复对话框展示过后，活动 `crash-record.json` → 归档名 `crash-record-last.json`（下次启动不再重弹，诊断包两个名字都收）；`markCleanExit` 只删活动对（session-live + crash-record），归档跨干净退出保留作取证。
+
+## D-021 起始页 v1 无缩略图
+GOAL 资源默认 4 给了"起始页缩略图 ≤ 256 px"预算；工程缩略图需要 QGIS 渲染机器进对话框（违背 thin-client law）。**采用 v1 无缩略图**（预算约束在无缩略图实现下自然满足）；快速体检入口 = 显示/置顶既有 DataDoctor dock。
+
+## D-022 快捷键编辑器 population 与"恢复默认"
+population = 宿主窗口 findChildren<QAction*> 中"有 objectName 且有快捷键"的动作（无名动作无持久化键可寻址）。**"恢复默认" = 本构建菜单定义的出厂序列**（对话框打开时快照生效序列；shell 在应用持久化覆盖前无法区分出厂/覆盖，以生效序列为默认语义记录于 ADR 0213 D6）。冲突检测只覆盖编辑器内 population；CommandRegistry 的 `test_shortcut_conflicts` 门不动。
+
+## D-023 会话偏好页写穿语义
+`registerExternalPage` 的页面被对话框消费式接管、无 OK 提交回调。**采用写穿（编辑即落 QSettings）**，与"自动保存 tick 实时读键"闭环；取消按钮不回滚是记录在案的偏差。

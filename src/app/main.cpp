@@ -69,6 +69,14 @@
 #include "app/main_window.h"
 #include "app/experiment_studio/experiment_studio_dock.h"
 #include "app/experiment_studio/study_thread_registry.h"
+#include "notification_store.h"
+#include "session/autosave_store.h"
+#include "session/session_paths.h"
+#include "session/crash_record.h"
+#include "session/recent_projects.h"
+#include "session/recovery_dialog.h"
+#include "session/start_page_dialog.h"
+#include "session/safe_mode.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "agent/mcp_server.h"
 #include "agent/cartography/cartography_operators.h"
@@ -397,6 +405,87 @@ int main(int argc, char *argv[])
     QgsGui::instance();
     qDebug() << "QgsGui initialized";
 
+    // ── Session resilience (GOAL 02 WP-B, session-resilience track) ─────
+    // User-level session directory: markers, crash records, safe-mode
+    // requests (same path helper the shell and the menus use).
+    const QString sessionDirPath = sicnu::app::session::sessionDataDir();
+    QDir().mkpath( sessionDirPath );
+    const std::string sessionDir = sessionDirPath.toStdString();
+    const std::string buildId = app->applicationVersion().toStdString();
+
+    // Crash-safe restore first: a crashed SAFE session leaves the original
+    // backend inside the request marker — restore it (any launch) before
+    // anything reads the preference, then the marker's duty is done.
+    QString safeModeOriginalBackend; // empty = the backend was never touched
+    {
+        const auto leftover = sicnu::app::session::SafeMode::readRequestMarker( sessionDir );
+        if ( leftover.valid && !leftover.originalBackend.empty() )
+        {
+            QSettings().setValue( QStringLiteral(
+                                      sicnu::app::session::kConversationBackendKey ),
+                                  QString::fromStdString( leftover.originalBackend ) );
+            sicnu::app::session::SafeMode::clearRequestMarker( sessionDir );
+        }
+    }
+
+    // One-shot safe mode: SICNU_SAFE_MODE=1, --safe-mode, or the unconsumed
+    // request marker (written by the in-app action) — one session only.
+    bool safeMode = sicnu::app::session::SafeMode::engagedFromEnvironment()
+                    || sicnu::app::session::SafeMode::engagedFromArgv( argc, argv );
+    {
+        const auto request = sicnu::app::session::SafeMode::readRequestMarker( sessionDir );
+        if ( !safeMode && request.valid )
+            safeMode = true; // engage request pending; consumed below
+    }
+    if ( safeMode )
+    {
+        sicnu::app::session::SafeMode::clearRequestMarker( sessionDir );
+        sicnu::app::session::setSafeModeActive( true );
+        // Remote data sources offline for this session (the existing D7/D9
+        // offline gate — same semantics as SICNU_OFFLINE).
+        sicnu::geo::offline::setEnabled( true );
+        sicnu::geo::offline::applyGdalNetworkDeny();
+        qInfo() << "safe mode engaged: plugins disabled, backend -> native, remote sources offline";
+        // Pi backend falls back to Native THROUGH the existing preference
+        // (the copilot dock reads agent/conversationBackend when built).
+        const QString currentBackend =
+            QSettings().value( QStringLiteral(
+                                   sicnu::app::session::kConversationBackendKey ),
+                               QStringLiteral( "native" ) )
+                .toString();
+        if ( currentBackend != QStringLiteral( "native" ) )
+        {
+            safeModeOriginalBackend = currentBackend;
+            sicnu::app::session::SafeModeRequest request;
+            request.valid = true;
+            request.requestedAtMs =
+                sicnu::app::session::crashRecordNowMs();
+            request.originalBackend = currentBackend.toStdString();
+            sicnu::app::session::SafeMode::writeRequestMarkerWithState( sessionDir, request );
+            QSettings().setValue( QStringLiteral(
+                                      sicnu::app::session::kConversationBackendKey ),
+                                  QStringLiteral( "native" ) );
+        }
+    }
+
+    // Crash detection + signal capture, before anything heavy can fail.
+    sicnu::app::session::CrashRecord::installSignalHandlers( sessionDir, buildId );
+    sicnu::app::session::CrashRecord::armSession( sessionDir, buildId,
+                                                  sicnu::app::session::crashRecordNowMs() );
+    const auto crashDetection =
+        sicnu::app::session::CrashRecord::detectAtStartup( sessionDir );
+    sicnu::app::session::RecoveryContext recoveryContext;
+    recoveryContext.state = crashDetection.state;
+    if ( crashDetection.state != sicnu::app::session::CrashRecord::StartupState::Clean )
+    {
+        recoveryContext.record =
+            sicnu::app::session::CrashRecord::parseCrashRecord( crashDetection.crashRecordJson );
+        recoveryContext.sidecarProjectPath = crashDetection.liveProjectPath;
+        if ( !recoveryContext.sidecarProjectPath.empty() )
+            recoveryContext.sidecar =
+                sicnu::app::session::AutosaveStore::readSidecar( recoveryContext.sidecarProjectPath );
+    }
+
     // Log-to-file support
     QSettings appSettings;
     QFile *logFile = nullptr;
@@ -459,6 +548,94 @@ int main(int argc, char *argv[])
     qDebug() << "Showing window...";
     window->show();
     qDebug() << "Window shown";
+
+    // Session resilience: the safe-mode notice and the recovery prompt land
+    // AFTER the shell is visible (the notification store's workspace DB
+    // opens during dock setup, so the safe-mode row is persisted too).
+    if ( safeMode )
+    {
+        sicnu::app::NotificationStore::instance().append(
+            "session", "warning",
+            QObject::tr( "Safe mode" ).toStdString(),
+            QObject::tr( "This session runs in safe mode: plugins disabled, Pi "
+                         "backend falls back to Native, remote sources offline "
+                         "(this session only)." )
+                .toStdString() );
+    }
+    // Session resilience (WP-C): reopen-last / start page. A session that
+    // just showed the recovery dialog already made its startup choice —
+    // never stack a second startup surface on top of it.
+    if ( recoveryContext.state == sicnu::app::session::CrashRecord::StartupState::Clean )
+    {
+        QSettings sessionSettings;
+        const bool reopenLast = sessionSettings
+                                    .value( QStringLiteral( "preferences/session/reopenLastProject" ),
+                                            false )
+                                    .toBool();
+        const bool showStartPage = sessionSettings
+                                       .value( QStringLiteral( "preferences/session/showStartPage" ),
+                                               true )
+                                       .toBool();
+        if ( reopenLast )
+        {
+            const auto entries = sicnu::app::session::RecentProjects::list( sessionDir );
+            if ( !entries.empty() && !entries.front().missing )
+            {
+                const QString lastProject = QString::fromStdString( entries.front().path );
+                QPointer<QgisDesktopWindow> safeWindow( window.get() );
+                QTimer::singleShot( 0, app, [ safeWindow, lastProject ]() {
+                    if ( safeWindow )
+                        safeWindow->openProjectFrom( lastProject );
+                } );
+            }
+        }
+        else if ( showStartPage )
+        {
+            QPointer<QgisDesktopWindow> safeWindow( window.get() );
+            QTimer::singleShot( 0, app, [ safeWindow ]() {
+                if ( !safeWindow )
+                    return;
+                sicnu::app::session::StartPageDialog dialog( safeWindow.data() );
+                QObject::connect( &dialog, &sicnu::app::session::StartPageDialog::newProjectRequested,
+                                  safeWindow, [ safeWindow ]() {
+                                      if ( safeWindow )
+                                          safeWindow->newProject();
+                                  } );
+                QObject::connect( &dialog, &sicnu::app::session::StartPageDialog::openProjectRequested,
+                                  safeWindow, [ safeWindow ]() {
+                                      if ( safeWindow )
+                                          safeWindow->openProject();
+                                  } );
+                QObject::connect( &dialog, &sicnu::app::session::StartPageDialog::quickCheckupRequested,
+                                  safeWindow, &QgisDesktopWindow::quickHealthCheckup );
+                QObject::connect( &dialog, &sicnu::app::session::StartPageDialog::projectChosen,
+                                  safeWindow, [ safeWindow ]( const QString &path ) {
+                                      if ( safeWindow )
+                                          safeWindow->openProjectFrom( path );
+                                  } );
+                dialog.exec();
+            } );
+        }
+    }
+    if ( recoveryContext.state != sicnu::app::session::CrashRecord::StartupState::Clean )
+    {
+        QPointer<QgisDesktopWindow> safeWindow( window.get() );
+        QTimer::singleShot( 0, app, [ safeWindow, recoveryContext, sessionDir ]() {
+            if ( !safeWindow )
+                return;
+            sicnu::app::session::RecoveryDialog dialog( recoveryContext, safeWindow.data() );
+            dialog.exec();
+            if ( dialog.action() == sicnu::app::session::RecoveryAction::Recover
+                 && !dialog.recoveryProjectPath().isEmpty() )
+            {
+                safeWindow->openProjectFrom( dialog.recoveryProjectPath() );
+            }
+            // The record has been consumed (shown to the user): archive it so
+            // the next launch does not re-prompt, while the diagnostics
+            // bundle keeps picking up the archived copy.
+            sicnu::app::session::CrashRecord::archiveCrashRecord( sessionDir );
+        } );
+    }
 
     // Diagnostic feedback loop (diagnosing-bugs): geometry dump for under-ribbon
     // toolbars. Run: SICNU_DUMP_CHROME=1 QT_QPA_PLATFORM=offscreen ./build/sicnu_geo_rs
@@ -721,6 +898,17 @@ int main(int argc, char *argv[])
     // refuses any further detached work from here on.
     sicnu::geo::StacClient::drainDetachedRequests();
     window.reset();
+    // Session resilience: the exit survived the full teardown — a clean
+    // exit. Drop the liveness/crash markers (the archived record stays for
+    // the bundle) and restore a safe-mode-overridden backend.
+    sicnu::app::session::CrashRecord::markCleanExit( sessionDir );
+    if ( !safeModeOriginalBackend.isEmpty() )
+    {
+        QSettings().setValue(
+            QStringLiteral( sicnu::app::session::kConversationBackendKey ),
+            safeModeOriginalBackend );
+        sicnu::app::session::SafeMode::clearRequestMarker( sessionDir );
+    }
     delete logFile;
     delete app;
     return result;
