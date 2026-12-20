@@ -90,15 +90,25 @@ if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
 function New-Report {
   param([string]$Status, [bool]$Executed, [string]$Reason)
   [ordered]@{
-    schema          = 'sicnu.pi-p5-release-probe/1'
+    schema          = 'sicnu.pi-p5-report/1'
     generated_utc   = (Get-Date).ToUniversalTime().ToString('o')
     platform        = 'windows'
-    ps_version      = $PSVersionTable.PSVersion.ToString()
+    tool_version    = $PSVersionTable.PSVersion.ToString()
     status          = $Status
     executed        = $Executed
     reason          = $Reason
     language        = $Language
-    steps           = [ordered]@{}
+    # All six lifecycle keys exist from the start so every report (including
+    # not-executed ones) carries the same schema as the Linux form's template
+    # (locked by tests/test_pi_p5_probe_schema).
+    steps           = [ordered]@{
+      build        = $null
+      staging      = $null
+      relocation   = $null
+      isolation    = $null
+      cold_start   = $null
+      delivery     = $null
+    }
     path_isolated   = $false
     system_node_found = $true
     system_npm_found  = $true

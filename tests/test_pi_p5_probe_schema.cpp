@@ -1,0 +1,135 @@
+// tests/test_pi_p5_probe_schema.cpp
+// The P5 release probe ships in two host-native forms: scripts/
+// pi_p5_release_probe.sh (Linux) and scripts/pi_p5_release_probe.ps1
+// (Windows). The acceptance GOAL pins ONE report contract across both:
+// schema sicnu.pi-p5-report/1, an identical top-level field set (including
+// the four acceptance-row verdicts), the same lifecycle step names and the
+// same exit-code semantics (0 all passed / 1 probe infrastructure error /
+// 2 acceptance item failed with a complete report / 3 host unsupported).
+// This source-contract test locks that agreement statically so neither form
+// can drift alone; it reads the two scripts as text and links no production
+// library.
+#include <QFile>
+#include <QRegularExpression>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+
+#include <catch2/catch_test_macros.hpp>
+
+namespace {
+
+QString readScript( const QString &path )
+{
+  QFile file( path );
+  REQUIRE( file.open( QIODevice::ReadOnly | QIODevice::Text ) );
+  return QString::fromUtf8( file.readAll() );
+}
+
+// PowerShell form: every report key is a line inside the New-Report function
+// shaped like `      name          = value`; the function ends at a
+// column-zero closing brace.
+QSet<QString> ps1ReportFields( const QString &text )
+{
+  const int start = text.indexOf( QLatin1String( "function New-Report {" ) );
+  REQUIRE( start >= 0 );
+  const QRegularExpression closingBrace( QStringLiteral( "^\\}" ),
+                                         QRegularExpression::MultilineOption );
+  const int end = text.indexOf( closingBrace, start );
+  REQUIRE( end > start );
+  QSet<QString> fields;
+  const QRegularExpression keyPattern( QStringLiteral( "^\\s+([a-z_]+)\\s+=\\s" ),
+                                       QRegularExpression::MultilineOption );
+  auto it = keyPattern.globalMatch( text.mid( start, end - start ) );
+  while ( it.hasNext() )
+    fields.insert( it.next().captured( 1 ) );
+  return fields;
+}
+
+// Shell form: the report is written from an explicit here-document template in
+// which every key (top level and the acceptance_rows block) sits on its own
+// line as `"key": value`.
+QSet<QString> shReportFields( const QString &text )
+{
+  QSet<QString> fields;
+  const QRegularExpression keyPattern( QStringLiteral( "^\\s*\"([a-z_]+)\":" ),
+                                       QRegularExpression::MultilineOption );
+  auto it = keyPattern.globalMatch( text );
+  while ( it.hasNext() )
+    fields.insert( it.next().captured( 1 ) );
+  return fields;
+}
+
+} // namespace
+
+TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe forms",
+           "[buildci][probe][schema]" )
+{
+  const QString shPath = QStringLiteral( CMAKE_SOURCE_DIR )
+                         + QStringLiteral( "/scripts/pi_p5_release_probe.sh" );
+  const QString ps1Path = QStringLiteral( CMAKE_SOURCE_DIR )
+                          + QStringLiteral( "/scripts/pi_p5_release_probe.ps1" );
+  INFO( shPath.toStdString() );
+  INFO( ps1Path.toStdString() );
+  const QString sh = readScript( shPath );
+  const QString ps1 = readScript( ps1Path );
+
+  SECTION( "both forms declare the shared schema name" )
+  {
+    REQUIRE( sh.contains( QLatin1String( "sicnu.pi-p5-report/1" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "sicnu.pi-p5-report/1" ) ) );
+  }
+
+  SECTION( "report field sets are identical and complete" )
+  {
+    const QSet<QString> shFields = shReportFields( sh );
+    const QSet<QString> ps1Fields = ps1ReportFields( ps1 );
+    INFO( "shell fields:" + QStringList( shFields.values() ).join( QStringLiteral( "," ) ).toStdString() );
+    INFO( "powershell fields:" + QStringList( ps1Fields.values() ).join( QStringLiteral( "," ) ).toStdString() );
+    REQUIRE( shFields == ps1Fields );
+    const QStringList required = {
+      QStringLiteral( "schema" ), QStringLiteral( "generated_utc" ),
+      QStringLiteral( "platform" ), QStringLiteral( "tool_version" ),
+      QStringLiteral( "status" ), QStringLiteral( "executed" ),
+      QStringLiteral( "reason" ), QStringLiteral( "language" ),
+      QStringLiteral( "steps" ), QStringLiteral( "path_isolated" ),
+      QStringLiteral( "system_node_found" ), QStringLiteral( "system_npm_found" ),
+      QStringLiteral( "system_python_found" ), QStringLiteral( "screenshots" ),
+      QStringLiteral( "acceptance_rows" ), QStringLiteral( "sdk_model_compatible" ),
+      QStringLiteral( "offline_relocation" ), QStringLiteral( "result_ui" ),
+      QStringLiteral( "bilingual" ) };
+    for ( const QString &field : required )
+    {
+      INFO( field.toStdString() );
+      REQUIRE( shFields.contains( field ) );
+      REQUIRE( ps1Fields.contains( field ) );
+    }
+  }
+
+  SECTION( "lifecycle step names match" )
+  {
+    for ( const char *step : { "build", "staging", "relocation", "isolation",
+                               "cold_start", "delivery" } )
+    {
+      const QString name = QString::fromLatin1( step );
+      INFO( name.toStdString() );
+      REQUIRE( sh.contains( name ) );
+      REQUIRE( ps1.contains( name ) );
+    }
+  }
+
+  SECTION( "exit-code semantics are documented identically in both forms" )
+  {
+    const QString semantics = QStringLiteral(
+      "0 all acceptance rows passed" );
+    REQUIRE( sh.contains( semantics ) );
+    REQUIRE( ps1.contains( semantics ) );
+    // The shell form also carries literal exit statuses for 0/2/3.
+    REQUIRE( sh.contains( QLatin1String( "exit 3" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "exit 2" ) ) );
+    REQUIRE( sh.contains( QLatin1String( "exit 0" ) ) );
+    // The PowerShell form carries exit 3 literally and selects 2/0 by verdict.
+    REQUIRE( ps1.contains( QLatin1String( "exit 3" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "$(if ($failed) { 2 } else { 0 })" ) ) );
+  }
+}

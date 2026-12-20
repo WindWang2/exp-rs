@@ -22234,6 +22234,13 @@ target_link_libraries(test_agent_backend_default PRIVATE
   GDAL::GDAL
 )
 
+# P5 release probe report contract: the Linux (.sh) and Windows (.ps1) probe
+# forms must share one report schema, field set, step names and exit-code
+# semantics (pi-acceptance-host-agnostic-202612 WP-C). Reads the two scripts
+# as text; links no production library.
+sicnu_add_source_contract_test(test_pi_p5_probe_schema)
+
+
 add_executable(test_r32_t05_ops_sdk test_r32_t05_ops_sdk.cpp)
 target_link_libraries(test_r32_t05_ops_sdk PRIVATE
   Catch2::Catch2WithMain

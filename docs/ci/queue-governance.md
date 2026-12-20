@@ -191,6 +191,15 @@ python3 scripts/ci/audit_labels.py --json   # labeled=<n> missing=<m>；--strict
 无缺失超时、无环、无冗余依赖。360 = GitHub 托管硬上限（ci.yml 内注释），在单执行器
 账号下这些上限同时是执行器占用的上限——这是 §2 取舍成立的结构性原因。
 
+新增作业（pi-acceptance-host-agnostic-202612，2026-12-20）：`platform-tests-optin.yml`
+追加 `pi-p5-release-probe`（windows-latest，timeout 360，无 needs，仅 `workflow_dispatch`）。
+它不在任何 push/PR/schedule 路径上——不触发即零 runner 花费；被 dispatch 时在 job 内
+自备依赖（vcpkg manifest 安装 + 内容键 cache、qca/qtkeychain 源码钉值构建）、准备三个
+pinned stage、构建 Release 包树与测试 harness，然后运行 `scripts/pi_p5_release_probe.ps1`
+并把报告与截图作为 artifacts 上传、结论写入 job summary。退出码 0/2 算有结论（2 = 验收项
+失败但报告完整，job 判红）；1/3 判红且属基础设施/宿主问题。排队语义：dispatch 运行走
+工作流默认并发（本文件 §2 的组键不涉及 dispatch 事件），重复 dispatch 需人工排队自担。
+
 ## 9. 队列再次饱和时的处置顺序
 
 1. `python3 scripts/ci/queue_report.py --days 7` 看 totals：queued 占比与体积。

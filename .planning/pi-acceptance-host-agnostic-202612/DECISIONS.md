@@ -34,3 +34,15 @@ EVIDENCE.md 内凭据类变量名以角色代称（key/endpoint/model/prefix/pyt
 
 ## D11 — Linux 发布探针的打包步骤来源
 `stage_windows_application.ps1` 为 Windows 专属（dumpbin/PE/CRT 检查）。Linux 形态打包取其平台无关步骤（receipt 保留、翻译目录、manifest、逐文件哈希 ZIP）；Linux 侧安装树校验复用 prepare 脚本的 `--verify-stage` 族。探针 `.sh` 的搬迁/隔离/冷启动/交付语义与 `.ps1` 一一对应，仅平台探测命令不同（`command -v` vs `where.exe`）。
+
+## D12 — Linux 探针 Release 构建的 LTO 与 bindings 取舍
+`release-package` preset 带 `ENABLE_LTO=ON` + `CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON`；本机 -j2 硬约束下 LTO 链接（qgis_core 级）有超 90 分钟发布构建预算的现实风险。探针 `.sh` 的 configure 步骤显式加 `-DENABLE_LTO=OFF -DSICNU_LAB_SKIP_PYTHON_BINDINGS=ON -DSICNU_EMBED_PYTHON=OFF`（后者两枚举自 windows-packaging.md 的打包 configure，属平台无关打包 pin）。先例：ci.yml 平台车道均 `-DENABLE_LTO=OFF`。交付物是安装树本身，非链接优化的二进制。
+
+## D13 — Linux 包不含 Pi payload 的处置
+`cmake/PiRuntime.cmake:15-21` FATAL 拒绝非 Windows 宿主的 `SICNU_BUNDLE_PI`（设计内，无系统 Node 回退）。Linux 发布包因此携带捆绑 CPython 3.12.16 + 23 离线 wheels 但不含 Node/Pi。探针交付段的 Pi 段改驱动真实 staged Pi product prefix（build-managed 合并前缀，与 WP-B 同技术），报告 verdict 字符串明示该平台边界，不冒充"随包 Node"。
+
+## D14 — 受管 env root 的预置通道
+`python_environment.cpp` 的 probe 不隐式 prepare（`python.environment_missing`，前序 track 尝试 B 归因）。探针 `.sh` 在四组合交付前先以 MVP prepare E2E（`test_python_agent_mvp`，`python:environment action=prepare`，600 s 内部预算）对搬迁后受管 root 预置 venv——与已装应用首跑语义一致。`.ps1` 的 `New-Item managed-env` 只建空目录、无预置步骤，属前序脚本潜在缺口（OUT_OF_SCOPE 记录，不在本 track 写范围）。
+
+## D15 — WP-B 采样结构
+3 个采样 = 会话 A（模型 `acc-loop`）两 prompt（采样 1：两次模型请求 + 流式工具参数重组断言；采样 2：会话级多轮无重建）+ 会话 B（模型 `acc-error`）一 prompt（采样 3：脚本化 429 → `MODEL_FAILED`/`failed` 终态）。每采样 ≤5 min、总数 3 ≤ 6（GOAL autonomy #4）；五类覆盖布尔全部落报告。
