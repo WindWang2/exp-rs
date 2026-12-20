@@ -1,5 +1,7 @@
 #include "processing/framework/output_catalog.h"
 
+#include "platform/portable.h"
+
 #include <json/json.h>
 
 #include <algorithm>
@@ -11,6 +13,36 @@
 
 namespace sicnu::outputs
 {
+
+std::vector<std::string> archiveLedgerPathsForStore( const std::string &storePath )
+{
+  std::vector<std::string> paths;
+  if ( storePath.empty() )
+    return paths;
+  namespace fs = std::filesystem;
+  const fs::path store = portable::pathFromUtf8( storePath );
+  const std::string storeName = portable::pathToUtf8( store.filename() );
+  static constexpr const char *kStoreSuffix = ".governance.db";
+  std::string base = storeName;
+  if ( base.empty() )
+    return paths;
+  if ( !base.ends_with( kStoreSuffix ) )
+  {
+    // Not the conventional store name (a hand-opened DB): fall back to the
+    // stem so the candidates still land next to the store file.
+    base = portable::pathToUtf8( store.stem() );
+  }
+  else
+  {
+    base.resize( base.size() - std::char_traits<char>::length( kStoreSuffix ) );
+  }
+  if ( base.empty() )
+    return paths;
+  const fs::path dir = store.parent_path();
+  for ( const char *suffix : { ".qgz.output-archive.json", ".qgs.output-archive.json" } )
+    paths.push_back( portable::pathToUtf8( dir / portable::pathFromUtf8( base + suffix ) ) );
+  return paths;
+}
 
 namespace
 {

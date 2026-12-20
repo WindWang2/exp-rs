@@ -1,6 +1,7 @@
 #include "processing/framework/output_export.h"
 
 #include "platform/portable.h"
+#include "processing/framework/output_retention.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1001,6 +1002,30 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     entry.sourcePath = record.path;
     entry.fileName = exportFileNameFor( record, usedNames );
 
+    // Phase-4 (WP A): an overlay-projected Archived record is served from
+    // the ledger's cold dir only when the cold batch manifest still proves
+    // it. "failed" (not "missing") — the record and the cold dir exist; the
+    // bytes are untrustworthy. The run continues; the deliverable never
+    // ships unverified bytes.
+    if ( options.archiveLedger && record.state == OutputState::Archived )
+    {
+      if ( const std::optional<ArchiveLedgerEntry> archivedEntry =
+               findArchiveEntry( *options.archiveLedger, record.executionId, record.assetId ) )
+      {
+        const ColdCopyStatus cold = verifyColdCopy( *options.archiveLedger, *archivedEntry );
+        entry.fromArchive = true;
+        if ( !cold.present || !cold.verified )
+        {
+          entry.ok = false;
+          entry.status = "failed";
+          entry.error = "archived source failed verification: " + cold.error;
+          result.failed++;
+          result.entries.push_back( std::move( entry ) );
+          continue;
+        }
+      }
+    }
+
     std::error_code fileEc;
     // symlink_status does not follow. is_regular_file(path) would, and
     // copy_file would then copy a target outside the asset tree.
@@ -1141,6 +1166,10 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     entryJson["bytes"] = static_cast<Json::Int64>( entry.bytes );
     entryJson["sha256"] = entry.sha256;
     entryJson["status"] = entry.status;
+    // Phase-4 (WP A): disclose archived sourcing (additive — older parsers
+    // ignore the key).
+    if ( entry.fromArchive )
+      entryJson["fromArchive"] = true;
     if ( splitMode )
     {
       // Split entries verify through their volume manifest (no single-file
@@ -1158,6 +1187,7 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
   summary["total"] = static_cast<Json::Int>( result.entries.size() );
   summary["copied"] = result.copied;
   summary["missing"] = result.missing;
+  summary["failed"] = result.failed;
   summary["bytes"] = static_cast<Json::Int64>( result.totalBytes );
   manifestRoot["summary"] = summary;
 
@@ -1211,7 +1241,8 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.manifestPath = sicnu::portable::pathToUtf8( destDir / "manifest.json" );
   }
 
-  result.status = result.missing > 0 ? ExportStatus::Partial : ExportStatus::Success;
+  result.status =
+      ( result.missing > 0 || result.failed > 0 ) ? ExportStatus::Partial : ExportStatus::Success;
   return result;
 }
 

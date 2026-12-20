@@ -32,3 +32,43 @@ in Phase 0) — will be recorded with the first `cmake --build` invocation.
 ## Phase 1..8
 
 (to be appended per phase; each phase ends with `git status --porcelain` pasted verbatim.)
+
+## Phase 1 (2026-12-21, in progress)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| configure | `cmake --preset linux-dev` | exit 0（本 worktree 首次 configure；GOAL 的 build-entry preset 缺陷见 D-0-1） |
+| resources | `uptime` / `free -m` | load 3.67（16 核，阈值 24 未触发）；RSS 18.9/64 GiB（29% < 70%）→ `-j2` 按 preset 无条件执行 |
+| sources | WP A 生产代码 | output_catalog.{h,cpp}（archiveLedgerPathsForStore）、output_retention.{h,cpp}（loadArchiveLedgerNearStore / findArchiveEntry / ColdCopyStatus+verifyColdCopy / archivedListState）、mcp_resources.{h,cpp}（readOutputResourceWithLedger + setArchiveLedgerResolver + OutputResourceRead.archived；mcp_server.cpp 零改动）、output_export.{h,cpp}（options.archiveLedger + failed 状态/计数 + fromArchive + summary.failed）、governance_tools.cpp（resolver 安装 + list/export 归档适配 + 输出 schema state 枚举） |
+| tests | tests/test_output_archived_read.cpp + tests/CMakeLists.txt | 新目标（Qt-Core-only 源内联模式，同 test_mcp_resources）；test_mcp_resources 补 output_retention.cpp 链接闭包 |
+| docs | docs/agent/mcp-resources.md | 归档读取语义小节（含校验/refusal 契约/archived-missing） |
+| fixes | 实现期自检 | resolver 双 mutex 不同步 → 单一共享 mutex；test_mcp_resources 链接闭包补 TU |
+| TDD red→green | 首轮构建 | 2 处编译错（ArchiveLedger 未限定 / 测试 QString→fs::path 与 const 赋值）+ 1 个实现 bug（coldCopyPresent 通过后未置 present=true）+ 1 处测试期望（伪造字节长度变了先触发 size 校验）——全部修复 |
+| gate-1 核心 | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R "test_output_archived_read\|test_mcp_resources::"` | **100% tests passed out of 15**（11 archived_read + 4 mcp_resources；subscribe/sessions 目标另行构建后跑） |
+| tool-level | tests/test_asset_output_tools.cpp 追加 archived 集成用例（4 sections：archived 列出 / archived-missing / 冷目录导出验证 / 损坏 typed failed） | 构建中 |
+| link-closure | 补 output_retention.cpp 到 test_output_catalog / test_output_catalog_index / test_output_export_split_resume（源内联 output_export.cpp 的目标全量排查） | 3 目标 relink exit 0 |
+| include-fix | governance_tools.cpp 补 `#include "mcp_resources.h"`（resolver 安装点） | sicnu_agent 重建 exit 0 |
+| tool-level green | `ctest -R "test_asset_output_tools::" -j1` | **100% tests passed out of 7**（4 个 archived sections 全绿；wire 名修正 EXPORT_OK/EXPORT_PARTIAL） |
+| gate-1 verbatim | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R test_output_archived_read -j1` | **100% tests passed**（exit 0） |
+| gate-6 battery | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R 'test_output_catalog\|test_asset_output_tools\|test_mcp_resources\|test_results_panel\|cli_outputs\|test_output_retention' -j1` | **100% tests passed out of 87**（含 cli_outputs / cli_outputs_archive / cli_outputs_split / panel / sessions / subscribe；补建 4 个缺失测试可执行文件后全绿） |
+| CLI binary | `cmake --build --preset linux-dev --target sicnu_geo_rs_cli` | exit 0 |
+
+### git status --porcelain (Phase 1 commit)
+
+```
+ M .planning/outputs-phase4-publish-convert-202612/DECISIONS.md
+ M .planning/outputs-phase4-publish-convert-202612/EVIDENCE.md
+ M docs/agent/mcp-resources.md
+ M src/agent/mcp_resources.cpp
+ M src/agent/mcp_resources.h
+ M src/agent/spatial_tools/governance_tools.cpp
+ M src/processing/framework/output_catalog.cpp
+ M src/processing/framework/output_catalog.h
+ M src/processing/framework/output_export.cpp
+ M src/processing/framework/output_export.h
+ M src/processing/framework/output_retention.cpp
+ M src/processing/framework/output_retention.h
+ M tests/CMakeLists.txt
+ M tests/test_asset_output_tools.cpp
+?? tests/test_output_archived_read.cpp
+```

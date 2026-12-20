@@ -14,6 +14,7 @@
 
 #include "processing/framework/output_catalog.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -226,5 +227,59 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
 /// know about the ledger, so `outputs list` applies this after collection.
 std::vector<OutputRecord> applyArchiveOverlay( std::vector<OutputRecord> records,
                                                const ArchiveLedger &ledger );
+
+// ── Outputs management phase-4 (WP A): the cold-dir query interface ──────
+//
+// Archived outputs stay READABLE (GOAL 05 phase 4, work package A). The
+// ledger already locates the cold copy; the helpers below answer "is the
+// cold copy there, and is it still the bytes we archived?" for the three
+// read surfaces (asset:list_outputs / asset:export / resources/read).
+// Qt-free, same fail-closed discipline as restore: a recorded relative
+// path must resolve inside the cold dir, symlinks are never followed, and
+// archived bytes are only served when the cold batch manifest proves them.
+
+/// Loads the first EXISTING ledger among the candidates for a workspace
+/// store path (see output_catalog.h archiveLedgerPathsForStore). No
+/// candidate exists → true with an empty ledger (the no-archive case is
+/// normal; phase-1..3 behavior must keep working unchanged). A candidate
+/// that exists but fails to load (malformed JSON / foreign schema) →
+/// false, fail closed: a corrupted ledger must not silently disable
+/// archived reads that verification would otherwise catch.
+bool loadArchiveLedgerNearStore( const std::string &storePath, ArchiveLedger &out,
+                                 std::string *loadedPathOut = nullptr );
+
+/// One (executionId, assetId) lookup in the ledger; std::nullopt when the
+/// ledger has no such row.
+std::optional<ArchiveLedgerEntry> findArchiveEntry( const ArchiveLedger &ledger,
+                                                    const std::string &executionId,
+                                                    const std::string &assetId );
+
+/// Verdict for one cold copy. `present` requires the recorded relative
+/// path to resolve inside the cold dir as a non-symlink regular file;
+/// `verified` additionally requires the cold batch manifest
+/// (sicnu.output-manifest/1, written by archiveOutputs) to declare this
+/// file with matching size and sha256. Missing or malformed cold manifest
+/// → present but NOT verified (fail closed). `error` carries a typed
+/// reason whenever present or verified is false.
+struct ColdCopyStatus
+{
+    bool present = false;
+    bool verified = false;
+    /// Resolved cold-dir path of the copy (set when present).
+    std::string coldPath;
+    long long sizeBytes = 0;
+    /// Streamed sha256 of the cold copy (set when present).
+    std::string sha256;
+    std::string error;
+};
+
+ColdCopyStatus verifyColdCopy( const ArchiveLedger &ledger, const ArchiveLedgerEntry &entry );
+
+/// The `outputs list` wire state for one record after the archive overlay:
+/// an Archived record whose cold copy is GONE (missing, symlink, or
+/// escaping the cold dir) reads "archived-missing" (phase-4 autonomy
+/// default 2); every other state keeps its plain wire name. Presence-only
+/// — listings never pay a content digest per row.
+std::string archivedListState( const OutputRecord &record, const ArchiveLedger &ledger );
 
 } // namespace sicnu::outputs

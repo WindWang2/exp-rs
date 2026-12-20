@@ -51,6 +51,41 @@ exp-rs://outputs/recent                     virtual head of the recent listing
   via the `artifact_read` meta tool (256 KiB slices, `next_offset`
   cursor). The bytes are never streamed whole.
 
+### Archived outputs (phase 4, WP A)
+
+`outputs archive` moves the backing file into a user-named cold dir; the
+`<project>.output-archive.json` ledger (`sicnu.output-archive/1`) keeps the
+mapping. Reading an archived asset answers from that cold copy:
+
+- The read resolves the ledger next to the open workspace (the spatial-tool
+  registration installs the resolver; `mcp_server.cpp` stays untouched).
+  An intact LIVE file always wins — archived fallback only fires when the
+  direct path is gone.
+- Before any byte is served, the cold copy is VERIFIED: the recorded
+  relative path must resolve inside the cold dir as a non-symlink regular
+  file, and the cold batch manifest (`sicnu.output-manifest/1`, written at
+  archive time) must declare it with matching size + sha256.
+- Verified → the normal read envelope (blob ≤ 8 MiB / manifest document)
+  with the cold path in `path`; the >8 MiB document also carries
+  `"archived": true`. The MCP `contents` element itself stays spec-shaped
+  (uri/mimeType/blob|text) — archived-ness is not a new wire field.
+- Cold copy missing → `-32001 "resource missing: archived copy is gone
+  from the cold dir: …"`; verification failure (size/sha256 mismatch,
+  missing/malformed cold manifest, symlink at the cold path) →
+  `-32001 "resource missing: archived copy failed verification (…)"`.
+  Unproven bytes are never shipped.
+- A ledger that exists but is malformed fails closed: archived reads are
+  refused rather than silently downgraded to the live-only behavior.
+
+`asset:list_outputs` projects the same ledger: archived rows read
+`state: "archived"` (cold copy present) or `"archived-missing"` (gone),
+and `asset:export` serves archived sources from the cold dir with the same
+verification — a failing cold copy ends as a typed `failed` manifest
+entry, the rest of the selection still exports. Tests:
+`ctest -R test_output_archived_read` (ledger location, verification,
+read envelopes, refusal contracts), with the tool-level projection inside
+`ctest -R test_asset_output_tools`.
+
 ## resources/templates/list
 
 Returns the two URI templates above (`{uriTemplate, name, description,

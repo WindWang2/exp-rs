@@ -10,6 +10,9 @@
 namespace sicnu::outputs
 {
 
+struct ArchiveLedger; // output_retention.h — phase-4 archived-source verification
+
+
 /// Outcome of one export run.
 ///   Success        — every entry copied, manifest complete.
 ///   Partial        — at least one entry failed/missing; manifest records it
@@ -65,6 +68,13 @@ struct ExportOptions
   /// mismatched volume restarts and is recorded as "resume-rejected".
   /// Only meaningful with splitSizeBytes > 0 (the CLI validates the pair).
   bool resume = false;
+  /// Phase-4 (WP A): when set, an overlay-projected Archived record
+  /// (state == Archived, path = cold copy) is verified against the cold
+  /// batch manifest BEFORE the copy; a missing or failing cold copy marks
+  /// the entry status "failed" (reason in `error`) and skips the copy —
+  /// the run continues and ends Partial, the deliverable never ships
+  /// unproven bytes. Records in any other state are untouched.
+  const ArchiveLedger *archiveLedger = nullptr;
 };
 
 /// One exported (or failed) artifact.
@@ -83,9 +93,14 @@ struct ExportEntry
   /// volume manifest instead.
   std::string sha256;
   bool ok = false;
-  /// "ok" or "missing" (source absent / not a regular file / unreadable).
+  /// "ok", "missing" (source absent / not a regular file / unreadable /
+  /// cancelled) or "failed" (phase-4: archived source present but its
+  /// verification against the cold manifest failed — the copy was skipped).
   std::string status;
   std::string error;
+  /// Phase-4 (WP A): true when the bytes came from the archive ledger's
+  /// cold dir (the manifest row also carries `fromArchive: true`).
+  bool fromArchive = false;
   /// Phase-2 (WP C): volumes written (1 for every non-split entry) and the
   /// volume manifest file name inside the export directory (split mode only).
   int volumes = 1;
@@ -100,6 +115,9 @@ struct ExportResult
   std::vector<ExportEntry> entries;
   int copied = 0;
   int missing = 0;
+  /// Phase-4 (WP A): archived-source entries whose verification failed and
+  /// were skipped (counted in the manifest summary as `failed` too).
+  int failed = 0;
   long long totalBytes = 0;
   /// Human-readable reason for non-Success outcomes.
   std::string error;
@@ -173,6 +191,8 @@ struct Manifest
     int total = 0;
     int copied = 0;
     int missing = 0;
+    /// Phase-4 (WP A): written by new exporters, absent (0) on older docs.
+    int failed = 0;
     long long bytes = 0;
   } summary;
 };

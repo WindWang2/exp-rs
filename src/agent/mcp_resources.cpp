@@ -7,6 +7,7 @@
 #include "processing/framework/execution_id.h"
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -21,6 +22,13 @@ namespace
 {
 
 using sicnu::outputs::OutputRecord;
+using sicnu::outputs::ArchiveLedger;
+
+/// Phase-4 (WP A): installed by the spatial-tool registration; see
+/// mcp_resources.h. ONE mutex guards both the install and the read side
+/// (reads ride MCP worker threads, the write happens at registration).
+ArchiveLedgerResolver g_archiveLedgerResolver;
+std::mutex g_archiveLedgerResolverMutex;
 
 constexpr const char *kRecentSegment = "recent";
 
@@ -221,6 +229,30 @@ Json::Value outputResourceTemplates()
 
 OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records, const std::string &uri )
 {
+  // Phase-4 (WP A): the archive ledger for the CURRENT workspace arrives
+  // through the resolver hook installed by the spatial-tool registration.
+  // No resolver (tests / tool-less use) → the historical live-file-only
+  // behavior, byte-for-byte.
+  ArchiveLedger ledger;
+  bool haveLedger = false;
+  {
+    const std::lock_guard<std::mutex> guard( g_archiveLedgerResolverMutex );
+    if ( g_archiveLedgerResolver )
+      haveLedger = g_archiveLedgerResolver( ledger );
+  }
+  return readOutputResourceWithLedger( records, uri, haveLedger ? &ledger : nullptr );
+}
+
+void setArchiveLedgerResolver( ArchiveLedgerResolver resolver )
+{
+  const std::lock_guard<std::mutex> guard( g_archiveLedgerResolverMutex );
+  g_archiveLedgerResolver = std::move( resolver );
+}
+
+OutputResourceRead readOutputResourceWithLedger( const std::vector<OutputRecord> &records,
+                                                 const std::string &uri,
+                                                 const sicnu::outputs::ArchiveLedger *ledger )
+{
   OutputResourceRead result;
   result.uri = uri;
 
@@ -267,28 +299,68 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
 
   result.mimeType = outputResourceMimeType( *found );
 
+  // Phase-4 (WP A): the live file may have MOVED into the archive cold dir
+  // (outputs archive keeps the record, the file left). When the direct
+  // path is not a readable regular file and the ledger has a matching row,
+  // the VERIFIED cold copy is served instead — the bytes are never served
+  // unproven (missing or failing verification → resource missing, GOAL
+  // phase-4 autonomy default 2). An intact live file always wins, with no
+  // ledger round trip and no behavior change.
+  std::optional<OutputRecord> effective = found;
+  if ( ledger )
+  {
+    std::error_code liveEc;
+    const std::filesystem::file_status liveStatus =
+        std::filesystem::symlink_status( sicnu::portable::toLocalPath( effective->path ), liveEc );
+    if ( liveEc || liveStatus.type() != std::filesystem::file_type::regular )
+    {
+      const std::optional<sicnu::outputs::ArchiveLedgerEntry> entry =
+          findArchiveEntry( *ledger, found->executionId, found->assetId );
+      if ( entry )
+      {
+        const sicnu::outputs::ColdCopyStatus cold = verifyColdCopy( *ledger, *entry );
+        if ( !cold.present )
+        {
+          result.errorCode = -32001;
+          result.errorMessage =
+              "resource missing: archived copy is gone from the cold dir: " + cold.error;
+          return result;
+        }
+        if ( !cold.verified )
+        {
+          result.errorCode = -32001;
+          result.errorMessage =
+              "resource missing: archived copy failed verification (" + cold.error + ")";
+          return result;
+        }
+        effective->path = cold.coldPath;
+        result.archived = true;
+      }
+    }
+  }
+
   // A symlink or other non-regular file at a governed path (FIFO, device, or
   // a catalog entry replaced by a link — reachable via asset:relink) must
   // answer "missing". symlink_status does not follow links. is_regular_file
   // (path), status(), file_size, ifstream and sha256HexFile do, and would
   // publish or hash the link target (up to 8 MiB).
   std::error_code typeEc;
-  const std::filesystem::file_status typeStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( found->path ), typeEc );
+  const std::filesystem::file_status typeStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( effective->path ), typeEc );
   if ( typeEc || typeStatus.type() != std::filesystem::file_type::regular )
   {
     result.errorCode = -32001;
-    result.errorMessage = "resource missing: not a regular file: " + found->path;
+    result.errorMessage = "resource missing: not a regular file: " + effective->path;
     return result;
   }
 
   // Size comes FIRST: a file beyond the blob cap is never fully read into
   // memory (the digest streams in 64 KiB chunks instead).
   std::error_code sizeEc;
-  const long long declaredSize = static_cast<long long>( std::filesystem::file_size( sicnu::portable::toLocalPath( found->path ), sizeEc ) );
+  const long long declaredSize = static_cast<long long>( std::filesystem::file_size( sicnu::portable::toLocalPath( effective->path ), sizeEc ) );
   if ( sizeEc )
   {
     result.errorCode = -32001;
-    result.errorMessage = "resource missing: " + found->path;
+    result.errorMessage = "resource missing: " + effective->path;
     return result;
   }
   result.sizeBytes = declaredSize;
@@ -301,20 +373,20 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
     // symlink between the first type stat and this read must not have its
     // link target base64-shipped to the client.
     std::error_code blobTypeEc;
-    const std::filesystem::file_status blobStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( found->path ), blobTypeEc );
+    const std::filesystem::file_status blobStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( effective->path ), blobTypeEc );
     if ( blobTypeEc || blobStatus.type() != std::filesystem::file_type::regular )
     {
       result.errorCode = -32001;
-      result.errorMessage = "resource missing: not a regular file: " + found->path;
+      result.errorMessage = "resource missing: not a regular file: " + effective->path;
       return result;
     }
     long long size = 0;
     bool readable = false;
-    content = readFileForRead( found->path, kMaxResourceBlobBytes, &size, &readable );
+    content = readFileForRead( effective->path, kMaxResourceBlobBytes, &size, &readable );
     if ( !readable )
     {
       result.errorCode = -32001;
-      result.errorMessage = "resource missing: " + found->path;
+      result.errorMessage = "resource missing: " + effective->path;
       return result;
     }
     if ( size > kMaxResourceBlobBytes )
@@ -338,18 +410,18 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   // follows symlinks, so refuse again if the path was replaced by a link
   // after the size stat — the hash must not run on one.
   std::error_code hashTypeEc;
-  const std::filesystem::file_status hashStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( found->path ), hashTypeEc );
+  const std::filesystem::file_status hashStatus = std::filesystem::symlink_status( sicnu::portable::toLocalPath( effective->path ), hashTypeEc );
   if ( hashTypeEc || hashStatus.type() != std::filesystem::file_type::regular )
   {
     result.errorCode = -32001;
-    result.errorMessage = "resource missing: not a regular file: " + found->path;
+    result.errorMessage = "resource missing: not a regular file: " + effective->path;
     return result;
   }
-  result.sha256 = sicnu::outputs::sha256HexFile( found->path );
+  result.sha256 = sicnu::outputs::sha256HexFile( effective->path );
   if ( result.sha256.empty() )
   {
     result.errorCode = -32001;
-    result.errorMessage = "resource missing: " + found->path;
+    result.errorMessage = "resource missing: " + effective->path;
     return result;
   }
   // R2-07: a file that grew past the blob cap between the size stat and the
@@ -357,7 +429,7 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   // above can predate growth, which would leave sizeBytes and sha256
   // describing different snapshots.
   std::error_code freshSizeEc;
-  const long long freshSize = static_cast<long long>( std::filesystem::file_size( sicnu::portable::toLocalPath( found->path ), freshSizeEc ) );
+  const long long freshSize = static_cast<long long>( std::filesystem::file_size( sicnu::portable::toLocalPath( effective->path ), freshSizeEc ) );
   if ( !freshSizeEc )
     result.sizeBytes = freshSize;
   result.ok = true;
@@ -365,13 +437,16 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   Json::Value manifest( Json::objectValue );
   manifest["schema"] = "sicnu.resource-manifest/1";
   manifest["uri"] = uri;
-  manifest["path"] = found->path;
+  manifest["path"] = effective->path;
   manifest["sizeBytes"] = static_cast<Json::Int64>( declaredSize );
   manifest["sha256"] = result.sha256;
   manifest["mimeType"] = result.mimeType;
   manifest["blobLimitBytes"] = static_cast<Json::Int64>( kMaxResourceBlobBytes );
   manifest["readHint"] = "use the artifact_read meta tool on \"path\" with offset/length slices "
                          "(max 262144 bytes per call) to traverse this file";
+  // Phase-4 (WP A): disclose when the bytes came from the archive cold dir.
+  if ( result.archived )
+    manifest["archived"] = true;
   result.manifestJson = manifest;
   result.readHint = manifest["readHint"].asString();
   return result;

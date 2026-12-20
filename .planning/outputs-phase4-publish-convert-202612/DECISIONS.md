@@ -58,13 +58,53 @@ discharged per GOAL precedence). Format: `D-<phase>-<n> · <topic>`.
 
 ### D-1-2 · `archived-missing` wire form
 - GOAL autonomy default 2: `list_outputs` marks `archived-missing`.
-- **Taken: the record's `state` stays `archived` (catalog vocabulary unchanged) and the
-  tool row carries `state:"archived"` + `"archivedMissing": true`** — wait, GOAL says
-  "在 list_outputs 标 archived-missing"; to honor it verbatim the `state` field emits
-  `archived-missing` when the ledger row exists but the cold copy is gone. The
-  catalog's internal `OutputState` enum is NOT extended (archive/restore invariants
-  keep parsing `archived`); the wire projection downgrades. Documented in
-  docs/agent/mcp-resources.md.
+- Options: (a) extend the catalog `OutputState` enum; (b) keep the enum untouched and
+  downgrade only at the wire projection.
+- **Taken: (b)** — the internal `OutputState` stays `{Temp, Committed, Archived,
+  Orphaned}` (archive/restore invariants and persisted vocabulary keep parsing
+  `archived`); `archivedListState(record, ledger)` emits `archived-missing` at the
+  `asset:list_outputs` wire when the ledger row exists but the cold copy is gone.
+  Documented in docs/agent/mcp-resources.md.
+
+### D-1-3 · Verification-failure semantics + wire shape (implementation ruling)
+- A present-but-corrupted cold copy (sha256/size mismatch vs the cold batch manifest,
+  missing/malformed manifest, symlink at the cold path): options — (a) serve bytes with
+  a warning; (b) refuse.
+- **Taken: (b) refuse with `-32001 resource missing` + typed reason.** `resources/read`
+  and `asset:export` never ship unproven bytes ("含校验" read strictly). The MCP
+  `contents` element stays spec-shaped — the archived flag rides the struct (and the
+  >8 MiB manifest document's `archived: true` field), not a new wire field, because
+  `mcp_server.cpp` is read-only and serializes only the spec shape.
+- A malformed ledger next to the store FAILS CLOSED (loader returns false) — it must
+  not silently downgrade archived reads that verification would catch. (Contrast: the
+  phase-3 `outputs list` malformed-ledger display fail-open was for the CLI listing
+  only; this track's read surfaces take the stricter branch, recorded here as the
+  deliberate difference.)
+
+### D-1-4 · OutputCatalog stays a pure listing seam
+- The GOAL assigns "归档状态与冷目录定位" to output_catalog.{h,cpp}; adding ledger IO
+  into the catalog would fold a persistence concern into the query seam.
+- **Taken: OutputCatalog class unchanged**; `archiveLedgerPathsForStore` (pure path
+  math) lands in output_catalog.{h,cpp} per the GOAL's file-role wording, and the
+  state annotation flows through the phase-3 `applyArchiveOverlay` join +
+  `archivedListState` wire projection in output_retention (cold-dir query interface
+  per the same wording). Test evidence: test_output_archived_read.
+
+### D-1-5 · `agent_tool.cpp` needed no edit
+- GOAL write scope lists agent_tool.cpp "仅输出 schema 的状态字段" — inspection shows
+  the catalog adapter passes `SpatialTool::outputSchema()` through verbatim
+  (agent_tool.cpp:99 `root["outputSchema"] = outputSchema`). The state field was added
+  to `AssetListOutputsTool::outputSchema()` (governance_tools.cpp) and flows through —
+  no agent_tool.cpp change required.
+
+### D-1-6 · MCP ledger resolution without touching mcp_server.cpp
+- mcp_resources.cpp must stay Qt-free and cannot link `AgentServices::instance()`
+  (workspace_state.cpp drags qgis_core into the Qt-Core-only test binary).
+- **Taken: `setArchiveLedgerResolver` hook** in mcp_resources.{h,cpp} (function +
+  mutex-guarded storage); governance_tools.cpp installs the resolver inside
+  `registerGovernanceTools()` — the seam every host (GUI shell + --mcp main) already
+  runs. Tests drive `readOutputResourceWithLedger` directly (pure), and the resolver
+  wiring is exercised by the full-stack tool tests.
 
 ## Phase 2 (pre-implementation rulings)
 

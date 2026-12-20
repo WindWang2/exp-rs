@@ -1792,6 +1792,8 @@ add_executable(test_output_catalog
   test_output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  # phase-4 (WP A): output_export now verifies archived sources via the retention core
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_catalog PRIVATE
   Catch2::Catch2WithMain
@@ -1811,6 +1813,7 @@ add_executable(test_mcp_resources
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_mcp_resources PRIVATE
   Catch2::Catch2WithMain
@@ -1822,6 +1825,28 @@ target_include_directories(test_mcp_resources PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_resources TEST_PREFIX "test_mcp_resources::")
+
+# Outputs management phase 4 (WP A): archived outputs stay readable — ledger
+# location, cold-copy verification, resources/read from the cold dir and the
+# archived-source export contract. Qt Core only (same source-inclusion
+# pattern as test_mcp_resources / test_output_retention).
+add_executable(test_output_archived_read
+  test_output_archived_read.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_output_archived_read PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_archived_read PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived_read::")
 
 # Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
 # + audit-record round trip. Qt Core only (retention core is Qt-free; the
@@ -23647,6 +23672,8 @@ add_executable(test_output_catalog_index
   test_output_catalog_index.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  # phase-4 (WP A): output_export now verifies archived sources via the retention core
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_catalog_index PRIVATE
   Catch2::Catch2WithMain
@@ -23667,6 +23694,8 @@ add_executable(test_output_export_split_resume
   test_output_export_split_resume.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  # phase-4 (WP A): output_export now verifies archived sources via the retention core
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_export_split_resume PRIVATE
   Catch2::Catch2WithMain

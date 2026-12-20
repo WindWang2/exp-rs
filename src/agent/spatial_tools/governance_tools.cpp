@@ -1,6 +1,7 @@
 // governance_tools.cpp — see governance_tools.h for the contract.
 #include "governance_tools.h"
 
+#include "mcp_resources.h"
 #include "spatial_tool.h"
 
 #include "data/data_asset.h"
@@ -13,6 +14,7 @@
 #include "processing/framework/execution_id.h"
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
 #include "tool_catalog/workspace_containment.h"
 #include "workspace_state.h"
 
@@ -160,6 +162,19 @@ Json::Value schemaForObject( const std::vector<std::pair<std::string, std::strin
         req.append( r );
     schema["required"] = req;
     return schema;
+}
+
+/// Phase-4 (WP A): the archive ledger for the CURRENT workspace, loaded
+/// next to the project (candidates derived from the workspace store path).
+/// False when no ledger applies — the normal phase-1..3 case; a ledger
+/// that exists but is malformed fails closed inside the loader.
+bool loadWorkspaceArchiveLedger( const sicnu::workspace::WorkspaceService *workspace,
+                                 sicnu::outputs::ArchiveLedger &ledger )
+{
+    if ( !workspace || !workspace->isStoreOpen() )
+        return false;
+    return sicnu::outputs::loadArchiveLedgerNearStore( workspace->storePath().toStdString(),
+                                                       ledger );
 }
 
 // ---------------------------------------------------------------------------
@@ -821,7 +836,8 @@ class AssetListOutputsTool final : public SpatialTool
     std::string description() const override
     {
         return "List generated outputs (artifacts committed by runs) with execution id, asset id, path, "
-               "size, state (temp/committed/archived/orphaned) and completion time. Filters: executionId, "
+               "size, state (temp/committed/archived/archived-missing/orphaned) and completion time. "
+               "Archived outputs list their cold-dir copy. Filters: executionId, "
                "time window (fromMs/toMs), state, kind. Paginated (limit <= 100).";
     }
     std::vector<std::string> tags() const override { return { "workspace", "governance", "asset", "outputs" }; }
@@ -834,7 +850,27 @@ class AssetListOutputsTool final : public SpatialTool
     }
     Json::Value outputSchema() const override
     {
-        return schemaForObject( { { "total", "integer" }, { "nextCursor", "integer" } }, {} );
+        Json::Value schema = schemaForObject(
+            { { "total", "integer" }, { "nextCursor", "integer" }, { "count", "integer" },
+              { "outputs", "array" } },
+            {} );
+        // Phase-4 (WP A): the per-row state facet — the archive overlay can
+        // project `archived`, and a gone cold copy reads `archived-missing`
+        // (phase-4 autonomy default 2).
+        Json::Value state( Json::objectValue );
+        state["type"] = "string";
+        Json::Value stateEnum( Json::arrayValue );
+        for ( const char *value :
+              { "temp", "committed", "archived", "archived-missing", "orphaned" } )
+            stateEnum.append( value );
+        state["enum"] = stateEnum;
+        Json::Value itemProps( Json::objectValue );
+        itemProps["state"] = state;
+        Json::Value items( Json::objectValue );
+        items["type"] = "object";
+        items["properties"] = itemProps;
+        schema["properties"]["outputs"]["items"] = items;
+        return schema;
     }
 
     SpatialToolResult execute( const Json::Value &input ) override
@@ -862,7 +898,18 @@ class AssetListOutputsTool final : public SpatialTool
 
         sicnu::outputs::OutputCatalog catalog;
         bool truncated = false;
-        const QVector<sicnu::outputs::OutputRecord> snapshot = collectOutputRecords( manager, ws, &truncated );
+        QVector<sicnu::outputs::OutputRecord> snapshot = collectOutputRecords( manager, ws, &truncated );
+        // Phase-4 (WP A): project the archive ledger — an asset whose live
+        // file moved into the cold dir surfaces as state=archived with the
+        // cold path (the same overlay the CLI applies for `outputs list`).
+        sicnu::outputs::ArchiveLedger ledger;
+        if ( loadWorkspaceArchiveLedger( ws, ledger ) && !ledger.entries.empty() )
+        {
+            const std::vector<sicnu::outputs::OutputRecord> projected = sicnu::outputs::applyArchiveOverlay(
+                std::vector<sicnu::outputs::OutputRecord>( snapshot.cbegin(), snapshot.cend() ),
+                ledger );
+            snapshot = QVector<sicnu::outputs::OutputRecord>( projected.cbegin(), projected.cend() );
+        }
         catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( snapshot.cbegin(), snapshot.cend() ) );
         // The catalog cursor is an int: clamp instead of a narrowing cast —
         // an offset past INT_MAX would wrap negative and read as "empty page".
@@ -882,7 +929,9 @@ class AssetListOutputsTool final : public SpatialTool
             r["displayName"] = record.displayName;
             r["kind"] = record.kind;
             r["format"] = record.format;
-            r["state"] = sicnu::outputs::outputStateToString( record.state );
+            // Phase-4 (WP A): archived rows whose cold copy is gone read
+            // "archived-missing"; every other state keeps its wire name.
+            r["state"] = sicnu::outputs::archivedListState( record, ledger );
             r["sizeBytes"] = ( Json::Int64 ) record.sizeBytes;
             r["completedAtMs"] = ( Json::Int64 ) record.completedAtMs;
             outputs.append( r );
@@ -966,6 +1015,21 @@ class AssetExportTool final : public SpatialTool
             return SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation", false );
 
         QVector<sicnu::outputs::OutputRecord> all = collectOutputRecords( manager, ws );
+
+        // Phase-4 (WP A): archived sources export from the cold dir — the
+        // overlay rewrites the record path to the cold copy and marks the
+        // state; exportOutputsToDirectory then verifies it against the cold
+        // manifest before copying (options.archiveLedger below), so an
+        // unproven cold copy ends as a typed failed entry, never shipped.
+        sicnu::outputs::ArchiveLedger archiveLedger;
+        const bool haveArchiveLedger =
+            loadWorkspaceArchiveLedger( ws, archiveLedger ) && !archiveLedger.entries.empty();
+        if ( haveArchiveLedger )
+        {
+            const std::vector<sicnu::outputs::OutputRecord> projected = sicnu::outputs::applyArchiveOverlay(
+                std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ), archiveLedger );
+            all = QVector<sicnu::outputs::OutputRecord>( projected.cbegin(), projected.cend() );
+        }
 
         // Selection: explicit assetIds win; otherwise executionId; never both
         // semantics at once, and never an unbounded whole-catalog export.
@@ -1064,6 +1128,8 @@ class AssetExportTool final : public SpatialTool
         }
 
         sicnu::outputs::ExportOptions options;
+        if ( haveArchiveLedger )
+            options.archiveLedger = &archiveLedger;
         sicnu::outputs::ExportResult result =
         // ACP-safe boundary via portable::toLocalPath: destPath crosses to the
         // fs-consuming export seam as UTF-8 bytes; the seam converts through
@@ -1082,6 +1148,7 @@ class AssetExportTool final : public SpatialTool
         out["manifestPath"] = result.manifestPath;
         out["copied"] = result.copied;
         out["missing"] = result.missing;
+        out["failed"] = result.failed;
         out["totalBytes"] = ( Json::Int64 ) result.totalBytes;
         out["destination"] = destPath.toStdString();
 
@@ -1411,6 +1478,17 @@ bool zipExportedDirectory( const QString &dir, const QString &zipPath, QString *
 
 void registerGovernanceTools()
 {
+    // Phase-4 (WP A): archived outputs stay readable through MCP
+    // resources/read as well. Tool registration is the one seam every host
+    // (GUI shell and --mcp main) already runs, so the resources/read ledger
+    // resolver rides here — the protocol dispatch (mcp_server.cpp) stays
+    // untouched for this track.
+    sicnu::agent::setArchiveLedgerResolver(
+        []( sicnu::outputs::ArchiveLedger &ledger )
+        {
+            const auto &services = AgentServices::instance();
+            return loadWorkspaceArchiveLedger( services.workspaceService(), ledger );
+        } );
     static const std::vector<SpatialToolPtr> kTools = {
         std::make_shared<ProjectSummaryTool>(),
         std::make_shared<ProjectSearchTool>(),
