@@ -645,7 +645,7 @@ sicnu_add_dialog_test(test_data_doctor_dialog
 # Wave-5 (#2725): exportReport must fail loudly on an unwritable path and
 # write real content on a valid one (QFile QString-path behavior).
 sicnu_add_dialog_test(test_app_wave5_export_behavior
-  MAIN_SOURCE ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
   EXTRA_LIBS sicnu_geospatial Sicnu::notification_core
   TEST_PREFIX "test_app_wave5_export_behavior::"
 )

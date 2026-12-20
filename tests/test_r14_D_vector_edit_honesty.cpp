@@ -40,6 +40,7 @@
 
 #include "main_window.h"
 #include "app/project_context.h"
+#include "app/workbench/inspector_host.h"
 #include "app/workbench/selection_context.h"
 #include "app/workbench/command_registry.h"
 #include "app/workbench/workbench_state.h"
@@ -192,6 +193,21 @@ struct ShellFixture
   {
     window.show();
     QTest::qWaitForWindowExposed( &window );
+  }
+
+  ~ShellFixture()
+  {
+    // InspectorHost's destroyed lambdas run while QWidget's base destructor
+    // deletes child sections, after the host's m_sections member has already
+    // been destroyed (cd1e30a895). The product fix belongs to the workbench
+    // track; delete the sections while the host is still alive so this suite
+    // reaches its actual editing oracles instead of aborting in Qt teardown.
+    if ( auto *host = window.findChild<sicnu::app::InspectorHost *>( QStringLiteral( "rsInspectorHost" ) ) )
+    {
+      const auto sections = host->sections();
+      for ( auto *section : sections )
+        delete section;
+    }
   }
 };
 

@@ -38,16 +38,25 @@ TEST_CASE( "wave5 #2723: batch cancel reports counts instead of success",
   const QString text = readSource( QStringLiteral( "src/app/dialogs/batch_processing_dialog.cpp" ) );
   REQUIRE_FALSE( text.isEmpty() );
 
-  // The cancel branch shows a counted cancel message; the success message
-  // must stay confined to the non-canceled completion path.
-  REQUIRE( text.contains( QStringLiteral( "Batch processing cancelled: %1 succeeded, %2 failed" ) ) );
-  const int cancel = text.indexOf( QStringLiteral( "Batch processing cancelled" ) );
-  REQUIRE( cancel >= 0 );
-  // The cancel branch guards on m_canceled before the success path is used.
-  const int branch = text.lastIndexOf( QStringLiteral( "m_canceled" ), cancel );
-  REQUIRE( branch >= 0 );
-  const QString between = text.mid( branch, cancel - branch + 700 );
-  CHECK( between.contains( QStringLiteral( "} else if (m_canceled)" ) ) );
+  // The counted cancel message is surfaced twice (#2739): the status label
+  // during the run and the QMessageBox on the `} else if (m_canceled)`
+  // completion branch — the branch that replaced the old unconditional
+  // success report.
+  const QString message = QStringLiteral( "Batch processing cancelled: %1 succeeded, %2 failed" );
+  REQUIRE( text.contains( message ) );
+
+  const QString branchHead = QStringLiteral( "} else if (m_canceled) {" );
+  REQUIRE( text.contains( branchHead ) );
+  const int branch = text.indexOf( branchHead );
+  const QString tail = text.mid( branch, 700 );
+  CHECK( tail.contains( QStringLiteral( "QMessageBox::warning" ) ) );
+  CHECK( tail.contains( message ) );
+
+  // The status-label surface carries the same counted message.
+  const int label = text.indexOf( message );
+  REQUIRE( label >= 0 );
+  const QString labelTail = text.mid( text.lastIndexOf( QStringLiteral( "if (m_canceled)" ), label ), 300 );
+  CHECK( labelTail.contains( message ) );
 }
 
 TEST_CASE( "wave5 #2724: STAC batch progress callbacks marshal to qApp",

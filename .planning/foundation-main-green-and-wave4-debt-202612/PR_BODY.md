@@ -4,7 +4,7 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 ## P0 (out of scope)
 
-无。
+- `src/app/workbench/inspector_host.cpp:42-44`(cd1e30a895 引入):`InspectorHost` 的 `m_sections` 成员先于 `QWidget` 基类析构,基类删除子 section 时 `destroyed` lambda 仍访问已销毁的 `m_sections`,gdb 捕获 `QList<InspectorSection*>::detach → qt_assert → SIGABRT`。该文件不在本 track 写范围;本 track 仅在 `tests/test_r14_D_vector_edit_honesty.cpp` 的 `ShellFixture` 析构中显式删除 sections,使测试到达真实 oracle。产品侧修复(析构时先断开/清空 section 连接)移交 workbench track。
 
 ## 摘要
 

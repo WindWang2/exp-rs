@@ -84,9 +84,12 @@ TEST_CASE( "orderedAfter prereq probe honors a criterion's acceptedAlternatives 
            "[grader][engine][alternatives][wave5]" )
 {
     GradingRubric rubric = alternativesRubric();
+    // Two criteria on one dimension: rebalance so the weight invariant
+    // (dimension weight == sum of criteria maxPoints) still validates.
+    rubric.dimensions[0].criteria[0].maxPoints = 50.0;
     Criterion cleanup;
     cleanup.criterionId = "proc-cleanup";
-    cleanup.maxPoints = 100.0;
+    cleanup.maxPoints = 50.0;
     cleanup.kind = CriterionKind::Stage;
     cleanup.evidenceKey = "cleanup";
     cleanup.stage.expectedState = "Completed";

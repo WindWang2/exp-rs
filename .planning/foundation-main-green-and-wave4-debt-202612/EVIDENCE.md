@@ -23,6 +23,13 @@
 
 预算计量(Phase 0 @ 23:08–23:22):时间戳/工具调用次数/触及文件数 — 工具调用 22 次,触及文件:worktree 内 GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE + .gitignore。
 
+## 实测验证(2026-12-21)
+
+- 全量构建:`cmake --build --preset linux-dev` 最终 exit 0(首次 moc signal 11、重试被外部中断、续建曾暴露 wave5 export 目标误用 MAIN_SOURCE 导致 undefined main;修复注册后全量构建通过)。
+- wave5:`cd .build/linux-dev && QT_QPA_PLATFORM=offscreen ctest -R '_wave5_' -j1` → **100% tests passed, 11/11**,exit 0。首轮 9/11 暴露两个测试自身错误(#2723 钉锚点到 status-label 分支、grader 两 criterion 权重未重平衡),修正后 11/11。
+- master 对照:`git show 07758c42c:tests/test_r14_D_vector_edit_honesty.cpp` 重建同目标后 `ctest -R test_r14_D_vector_edit_honesty -j1 --timeout 120` → **8/24 failed**(Delete/Cut/Paste/Digitizing/Edit-menu/Facade-toggle/Facade-batch/Facade-refused),证明全套件失败为基线既有;本 track 版本首轮亦 8/24 failed,但失败集合不同(模态看门狗把部分 timeout 转为 subprocess aborted)。
+- gdb 定位本 track 版本 teardown abort:`InspectorHost::registerSection` destroyed lambda 访问已析构 `m_sections`(P0 out-of-scope);测试侧显式清理后 `ctest -R test_r14_D_vector_edit_honesty -j1 --timeout 120` → **100% tests passed, 24/24**,exit 0,总耗时 64.76 s。
+
 ## 轮次表
 
 | 轮 | 改动 | 验证 | 结果 | 下一步 |
@@ -43,6 +50,14 @@
 ?? .planning/foundation-main-green-and-wave4-debt-202612/
  M .gitignore
 ```
+
+
+## P0 (out of scope) — InspectorHost teardown UAF
+
+- 命令:`cd .build/linux-dev/tests && QT_QPA_PLATFORM=offscreen ./test_r14_D_vector_edit_honesty "Save Edits: failed commit does not fall through to the Edits saved status"` → SIGABRT / `double free or corruption (!prev)`;同用例在 `.build/linux-dev` 直接运行通过。
+- gdb 子进程栈:`QList<InspectorSection*>::detach` → `qt_assert` → `QObject::destroyed` → `InspectorHost::registerSection` lambda(`inspector_host.cpp:43`)→ `InspectorHost::~InspectorHost` → `QgisDesktopWindow::~QgisDesktopWindow` → `ShellFixture::~ShellFixture`。
+- 根因:`m_sections` 是 `InspectorHost` 成员,析构顺序先成员后基类;`QWidget` 基类删除子 section 时 lambda 仍访问已销毁成员。引入提交 cd1e30a895。
+- 处置:产品文件不在本 track 写范围 → P0 out-of-scope;测试侧 `ShellFixture::~ShellFixture` 在 host 存活时显式删除 sections(不删除/弱化任何断言)。
 
 ## OUT_OF_SCOPE
 
