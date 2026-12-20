@@ -11,9 +11,12 @@ ADR 0211 stable contract (exit codes 0–7 + the `E-n:SYMBOL` four-tuple;
 outputs list   <project.qgz|.qgs> [--execution=task-N] [--state=temp|committed|archived|orphaned]
                [--from-ms=N] [--to-ms=N] [--limit=N] [--cursor=N]
 outputs export <project.qgz|.qgs> --dest=<dir> (--execution=task-N | --asset=<id>[,...])
-               [--zip[=<path>]] [--split-size=<MiB>] [--resume]
+               [--zip[=<path>]] [--split-size=<MiB>] [--resume] [--format=native|cog|pngw|kmz]
 outputs verify <dir-with-manifest.json>
 outputs purge  --temp <project.qgz|.qgs> [--dry-run]
+outputs publish <project.qgz|.qgs> --execution=task-N --dest=<dir>   (phase 4)
+outputs archive <project> (--execution=<id> | --older-than=<days>) --dest=<cold-dir> [--dry-run] [--force]
+outputs restore <project> --asset=<id>[,...]
 ```
 
 ## outputs list
@@ -68,6 +71,50 @@ reports `resume-rejected` (plus `rejectedParts` / `resumedParts` in the
 the complete volumes stay in staging for the next `--resume` (a volume is
 atomic; cancellation is honoured between volumes).
 `--resume` without `--split-size` is a usage error (E-6).
+
+### Delivery formats (`--format`) — phase 4
+
+`--format=native|cog|pngw|kmz` (default `native` = byte-exact copy) converts
+each staged copy through the existing kernels after the verified source copy:
+
+- `cog` — Cloud Optimized GeoTIFF via the sanctioned preset path
+  (`raster_convert::makeCog`; lossless-scientific preset for integer dtypes,
+  continuous-float for float bands). The delivered file is validated with
+  `validateCog` in `test_output_export_convert`.
+- `pngw` — PNG + a 6-line world file (`<name>.pgw`) written from the source
+  geotransform after a successful conversion.
+- `kmz` — raster KMZ overlay (Google Earth) through the `KMLSUPEROVERLAY`
+  driver.
+
+Converted manifest entries carry `format` + `derivedFrom` (the source assetId)
+on top of `sicnu.output-manifest/1` (additive — Native manifests stay
+byte-compatible). Failure semantics: a conversion failure is a per-entry
+`status:"failed"` with the typed reason (the rest of the selection still
+exports, the run ends `EXPORT_PARTIAL`); a source without a CRS refuses
+`pngw`/`kmz` typed and keeps `cog` (GOAL autonomy default 2). The driver gate
+follows the LINKED GDAL: an unknown `--format` value is a usage error (E-6); a
+format whose driver the linked build lacks is refused upfront
+(`E-2 "driver missing: <DRIVER>"`, and the Dock greys the option out).
+
+## outputs publish（四期 WP-C）
+
+```
+outputs publish <project> --execution=task-N --dest=<dir>
+```
+
+Publishes one run's outputs as a self-contained static STAC 1.0.0 catalog:
+`<dest>/catalog.json` + `items/<id>.json` + `assets/<file>` (all hrefs
+relative; sanitized names — traversal is impossible), with
+`<dest>.stac-publish.json` (`sicnu.stac-publish/1`) recording item paths,
+sha256, COG validation results and generatedAtMs. Item datetime comes from the
+metadata acquisition time (fallback: the run's completion time, disclosed per
+item as `datetimeSource: "completedAt"`). Non-raster assets and unreadable
+sources are skipped typed; ≤ 500 items per publish (E-2 above that). Missing
+`--dest`/`--execution` are usage errors (E-6); destination overlap/already
+exists are E-3; the destination publishes atomically (staged + renamed). See
+`docs/agent/output-stac-publish.md` and ADR 0214.
+
+
 
 ## outputs verify
 

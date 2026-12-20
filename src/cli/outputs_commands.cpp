@@ -22,6 +22,7 @@
 #include "data/governance/workspace_service.h"
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
+#include "geospatial/stac/publish/stac_item_writer.h"
 #include "processing/framework/output_retention.h"
 
 #include <qgsproject.h>
@@ -202,11 +203,13 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         "outputs verify <dir> | outputs purge --temp <project> [--dry-run] | "
         "outputs archive <project> (--execution=task-N | --older-than=<days>) --dest=<dir> "
         "[--dry-run] [--force] | "
-        "outputs restore <project> --asset=<id>[,...])" );
+        "outputs restore <project> --asset=<id>[,...] | "
+        "outputs publish <project> --execution=task-N --dest=<dir>)" );
 
     static const QStringList kKnownSubs = { QStringLiteral( "list" ), QStringLiteral( "export" ),
                                             QStringLiteral( "verify" ), QStringLiteral( "purge" ),
-                                            QStringLiteral( "archive" ), QStringLiteral( "restore" ) };
+                                            QStringLiteral( "archive" ), QStringLiteral( "restore" ),
+                                            QStringLiteral( "publish" ) };
     if ( !kKnownSubs.contains( sub ) )
         return invalidUsage( io, sub, usage,
                              QStringLiteral( "unknown subcommand '%1'" ).arg( sub ) );
@@ -895,6 +898,137 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         }
         if ( !result.ok )
             return archiveFailure( io, data, result.errorCode, result.error );
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    // ---------------- publish (phase-4 WP C) ----------------
+    // `outputs publish <project> --execution=task-N --dest=<dir>`: one run's
+    // outputs become a self-contained static STAC catalog (relative hrefs,
+    // COG verdicts as asset properties, datetime from metadata with the
+    // disclosed completedAt fallback). Missing --dest / --execution are
+    // ADR 0211 usage errors (E-6); the destination contract mirrors export
+    // (must not exist, must not overlap the governed tree).
+    if ( sub == QLatin1String( "publish" ) )
+    {
+        bool destFound = false;
+        const QString dest = argValue( args, QStringLiteral( "--dest" ), &destFound );
+        if ( !destFound || dest.isEmpty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--dest=<dir> is required" ) );
+        bool executionFound = false;
+        const QString execution = argValue( args, QStringLiteral( "--execution" ), &executionFound );
+        if ( !executionFound || execution.isEmpty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--execution=task-N is required" ) );
+
+        QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        sicnu::outputs::ArchiveLedger ledgerOverlay;
+        if ( sicnu::outputs::loadArchiveLedgerNearStore(
+                 loaded.context->workspaceService().storePath().toStdString(), ledgerOverlay ) &&
+             !ledgerOverlay.entries.empty() )
+        {
+            const std::vector<sicnu::outputs::OutputRecord> projected = sicnu::outputs::applyArchiveOverlay(
+                std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
+                ledgerOverlay );
+            records = QVector<sicnu::outputs::OutputRecord>( projected.cbegin(), projected.cend() );
+        }
+
+        sicnu::outputs::OutputCatalog catalog;
+        catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ) );
+        const sicnu::outputs::OutputPage page =
+            catalog.queryByExecution( execution.toStdString(), sicnu::outputs::kMaxPageSize, 0 );
+        std::vector<sicnu::outputs::OutputRecord> selected( page.records.cbegin(), page.records.cend() );
+        int cursor = page.nextCursor;
+        while ( cursor != 0 && static_cast<long long>( selected.size() ) < page.total )
+        {
+            const sicnu::outputs::OutputPage next =
+                catalog.queryByExecution( execution.toStdString(), sicnu::outputs::kMaxPageSize, cursor );
+            selected.insert( selected.end(), next.records.cbegin(), next.records.cend() );
+            if ( next.nextCursor == cursor )
+                break; // defensive: never loop on a stuck cursor
+            cursor = next.nextCursor;
+        }
+        if ( selected.empty() )
+        {
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+            details.expected = "an execution id with committed outputs in this project";
+            details.actual = execution.toStdString();
+            details.hint = "run `outputs list` to discover execution ids";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                              details.exitCode, {}, "no outputs for execution " + execution.toStdString(),
+                              &details );
+        }
+
+        // Destination contract: outside the governed tree — the same
+        // weakly-canonical containment comparison the export surface uses,
+        // against the containment authority directly (the Overlap tristate
+        // helper lives in the agent tools TU).
+        const auto containment = sicnu::agent::tool_catalog::containment::weaklyCanonicalPath;
+        const QString destCanon = containment( dest );
+        for ( const sicnu::outputs::OutputRecord &record : selected )
+        {
+            const QString sourceDir = QFileInfo( QString::fromStdString( record.path ) ).absolutePath();
+            const QString sourceCanon = containment( sourceDir );
+            if ( destCanon.isEmpty() || sourceCanon.isEmpty() )
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "destination cannot be resolved safely (refusing closed): %1" )
+                                         .arg( dest ) );
+            if ( sicnu::agent::tool_catalog::containment::canonicalPathWithin( sourceCanon, destCanon ) ||
+                 sicnu::agent::tool_catalog::containment::canonicalPathWithin( destCanon, sourceCanon ) )
+            {
+                sicnu::cli::CliErrorDetails details;
+                details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
+                details.expected = "a destination outside the governed asset tree";
+                details.actual = dest.toStdString();
+                details.hint = "the publish destination must not overlap any governed source directory";
+                return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
+                                  QStringLiteral( "destination %1 overlaps the governed asset tree of %2" )
+                                      .arg( dest, QString::fromStdString( record.path ) )
+                                      .toStdString(),
+                                  &details );
+            }
+        }
+
+        std::vector<sicnu::geo::StacPublishAsset> assets;
+        assets.reserve( selected.size() );
+        for ( const sicnu::outputs::OutputRecord &record : selected )
+        {
+            sicnu::geo::StacPublishAsset asset;
+            asset.assetId = record.assetId;
+            asset.executionId = record.executionId;
+            asset.path = record.path;
+            asset.displayName = record.displayName;
+            asset.kind = record.kind;
+            asset.format = record.format;
+            asset.completedAtMs = record.completedAtMs;
+            assets.push_back( asset );
+        }
+        sicnu::geo::StacPublishOptions options;
+        options.generatedAtMs = QDateTime::currentMSecsSinceEpoch();
+        const sicnu::geo::StacPublishResult result = sicnu::geo::publishRunAsStac( assets, dest.toStdString(), options );
+        if ( !result.ok )
+        {
+            sicnu::cli::CliErrorDetails details;
+            const bool budget = result.errorCode == "budget";
+            const bool destination = result.errorCode == "destination";
+            details.exitCode = exprs_ns::exitCodeValue(
+                budget ? exprs_ns::ExitCode::ValidationFailure : exprs_ns::ExitCode::ExecutionFailure );
+            details.expected = budget ? "a publish within the 500-item ceiling"
+                              : destination ? "a non-existing destination directory"
+                                            : "at least one publishable raster asset";
+            details.actual = result.error;
+            details.hint = budget ? "split the selection" : "check the destination and the run's outputs";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
+                              result.errorCode + ": " + result.error, &details );
+        }
+
+        Json::Value data( Json::objectValue );
+        data["destination"] = dest.toStdString();
+        data["catalog"] = result.catalogHref;
+        data["published"] = result.published;
+        data["skipped"] = static_cast<Json::Int64>( result.entries.size() - result.published );
+        data["totalBytes"] = static_cast<Json::Int64>( result.totalBytes );
+        data["manifest"] = result.manifestPath;
         return io.finish( true, "outputs", data,
                           exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
     }

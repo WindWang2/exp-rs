@@ -1870,6 +1870,28 @@ target_include_directories(test_output_export_convert PRIVATE
 )
 sicnu_discover_tests(test_output_export_convert TEST_PREFIX "test_output_export_convert::")
 
+# Outputs management phase 4 (WP C): run → STAC Item publish — static
+# catalog, relative hrefs, COG verdict as asset property, typed skips and
+# the 500-item ceiling. Links the geospatial lib (mapper/writer/validator)
+# and source-inlines the framework hashing seam.
+add_executable(test_stac_publish
+  test_stac_publish.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_stac_publish PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial
+)
+target_include_directories(test_stac_publish PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_stac_publish TEST_PREFIX "test_stac_publish::")
+
 # Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
 # + audit-record round trip. Qt Core only (retention core is Qt-free; the
 # record type rides QJsonObject).
@@ -10249,6 +10271,26 @@ set_tests_properties(cli_outputs PROPERTIES
   LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs)
+# Phase-4 WP C: `outputs publish` e2e over the real CLI binary (same
+# fixture; ordered after cli_outputs_archive, whose restore puts the
+# committed asset back on disk before the publish copies it).
+set(_sicnu_py_cli_outputs_publish ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_outputs_publish)
+  set(_sicnu_py_cli_outputs_publish python3)
+endif()
+add_test(
+  NAME cli_outputs_publish
+  COMMAND ${_sicnu_py_cli_outputs_publish}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_publish.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_publish PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+  LABELS SLOW
+)
+sicnu_set_test_env(cli_outputs_publish)
 
 # Phase-2 WP B: `data-doctor run|report` driven as a real subprocess against
 # scratch inputs (ADR 0211 exit codes + envelope; no governed-project fixture

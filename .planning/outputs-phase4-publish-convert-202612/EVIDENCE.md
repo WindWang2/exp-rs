@@ -100,3 +100,31 @@ in Phase 0) — will be recorded with the first `cmake --build` invocation.
  M tests/cli_outputs.py
 ?? tests/test_output_export_convert.cpp
 ```
+
+## Phase 3 (2026-12-21, WP C STAC Item 发布)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| gate-3 unit | `ctest -R "test_stac_publish::" -j1` | **100% out of 6**（静态 catalog/相对 href/COG `is_cog` 入资产属性/datetime 回退披露/穿越净化/typed skips/500 上限/目的地契约/manifest 解析） |
+| gate-3 e2e | `ctest -R "cli_outputs_publish" -j1` | **100%**（20 项断言：E-6 用法×3、 governed-tree overlap E-3、成功布局+manifest、既有目的地 E-3；驱动按在场状态选择 execution，对家族顺序鲁棒——修复了初版对 committed.tif 的顺序依赖） |
+| full battery | 门禁电池（含 stac_publish 共 110 用例）-j1 | **100% × 2 遍** |
+| builds | sicnu_geospatial（stac_item_writer 新源）/ sicnu_geo_rs_cli（publish 子命令 + Sicnu::Geospatial 链接） | exit 0 |
+| docs | ADR 0214 + docs/agent/output-stac-publish.md + docs/cli/outputs.md（--format 节 + publish 节） | 落盘 |
+| 实现要点 | StacItemWriter（Qt-free）：复用 canonicalToStacItem（bbox→WGS84 #2162 策略）+ validateCog（`sicnu:cog.is_cog` 资产属性）+ sha256HexFile；文件名净化 `[A-Za-z0-9._-]` + `..` 运行折叠 + assetId 前缀消歧；原子发布（staging+rename，目的地必须不存在）；datetime=metadata→completedAt 披露回退→typed skip；v1 raster-only（其余 typed skip，DECISIONS D-3-3） |
+| bug 修复 | 实现期自检：name-collision 双 insert 误报；sanitizer 保留 `..` 片段（防御深度折叠）；测试断言 `isCog`→`is_cog`（以 cog_validator 词汇为准） |
+
+### git status --porcelain (Phase 3 commit)
+
+```
+ M .planning/outputs-phase4-publish-convert-202612/EVIDENCE.md
+ M docs/cli/outputs.md
+ M src/cli/CMakeLists.txt
+ M src/cli/outputs_commands.cpp
+ M src/geospatial/CMakeLists.txt
+ M tests/CMakeLists.txt
+?? docs/adr/0214-output-publish-and-convert.md
+?? docs/agent/output-stac-publish.md
+?? src/geospatial/stac/publish/
+?? tests/cli_outputs_publish.py
+?? tests/test_stac_publish.cpp
+```
