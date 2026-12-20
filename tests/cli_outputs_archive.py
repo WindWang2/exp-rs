@@ -71,6 +71,10 @@ def main():
     # the fixture dir is used (still outside the governed store root).
     cold = os.path.join(os.path.dirname(fixture_dir), "cli-outputs-archive-cold")
     ledger = project + ".output-archive.json"
+    # Test hygiene: the cold dir is THIS driver's scratch (re-created below);
+    # a cold dir left over from a previous battery run would refuse the
+    # applied archive as an "existing cold target" (E-6) and poison the run.
+    shutil.rmtree(cold, ignore_errors=True)
     try:
 
         # ---------- usage errors ----------

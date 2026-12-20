@@ -37,6 +37,7 @@ namespace sicnu::agent
 {
 class ResultsPanelWidget;
 class DownloadCenterWidget;
+class LineageGraphWidget;
 }
 
 class QgsMapCanvas;
@@ -85,6 +86,8 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     const RasterDisplayService *rasterDisplayService() const { return &m_rasterDisplayService; }
 
   signals:
+    /// 四期 (WP D): a lineage node was activated (click-through seam).
+    void lineageNodeActivated( const QString &executionId, const QString &assetId );
     void viewPlanInCanvasRequested( const QJsonObject &planJson );
     /// The shell displays an already committed asset through its active view.
     void showResultOnMapRequested( const QString &assetId );
@@ -258,6 +261,8 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     ResultsPanelWidget *m_resultsPanel = nullptr;
     /// 三期 (WP D): persistent export history (DownloadCenterTab).
     DownloadCenterWidget *m_downloadCenter = nullptr;
+    /// 四期 (WP D): lineage graph view (LineageTab).
+    LineageGraphWidget *m_lineageGraph = nullptr;
 };
 
 } // namespace sicnu::agent

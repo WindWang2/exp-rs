@@ -1892,6 +1892,31 @@ target_include_directories(test_stac_publish PRIVATE
 )
 sicnu_discover_tests(test_stac_publish TEST_PREFIX "test_stac_publish::")
 
+# Outputs management phase 4 (WP D): lineage graph — model assembly from
+# provenance + governance mirror, node-ceiling folding, click-through and
+# bounded layout. Full-stack links (mirrors test_asset_output_tools).
+qt_add_executable(test_lineage_graph
+  test_lineage_graph.cpp
+)
+target_link_libraries(test_lineage_graph PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Gui
+  qgis_core
+  qgis_gui
+  sicnu_agent
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+)
+target_include_directories(test_lineage_graph PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_lineage_graph TEST_PREFIX "test_lineage_graph::")
+
 # Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
 # + audit-record round trip. Qt Core only (retention core is Qt-free; the
 # record type rides QJsonObject).

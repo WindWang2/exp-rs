@@ -1,3 +1,46 @@
+## [Unreleased] - Outputs management phase 4 (zcode/outputs-phase4-publish-convert-202612)
+
+GOAL 05 四期: the four phase-3 OUT_OF_SCOPE items that affected daily use —
+archived outputs readable again, export-as-convert, STAC publish, and the
+lineage graph view.
+
+- **归档产物可读 (WP A)**: the `sicnu.output-archive/1` ledger serves all
+  three read surfaces. `resources/read` serves the VERIFIED cold copy
+  (`archived=true`; >8 MiB manifest carries the flag; missing/failing cold
+  copy → typed `resource missing` — bytes are never served unproven);
+  `asset:list_outputs` projects `archived` / `archived-missing` states; 
+  `asset:export` serves archived sources from the cold dir with the same
+  verification (failing copy = typed `failed` entry, run continues). The
+  cold-dir query interface (locate/verify/wire-state) lives Qt-free in
+  output_retention; the MCP resolver hook keeps `mcp_server.cpp`
+  byte-identical.
+- **导出即转换 (WP B)**: `outputs export --format=native|cog|pngw|kmz` —
+  COG via the sanctioned preset path (dtype-chosen), PNG + hand-written
+  6-line world file, KMZ raster overlay via KMLSUPEROVERLAY. Conversions
+  run on the staged copy after the verified source copy; manifest rows
+  carry `format` + `derivedFrom` additively; conversion failures are
+  typed per-entry `failed` and the run ends PARTIAL; no-CRS sources refuse
+  pngw/kmz typed (cog stays available). Dock export dialog gains the
+  driver-gated format combo.
+- **STAC Item 发布 (WP C)**: `outputs publish <project> --execution=task-N
+  --dest=<dir>` — self-contained static STAC 1.0.0 catalog (relative
+  hrefs only, sanitized names, traversal impossible) with bbox/datetime
+  from canonical metadata (completedAt fallback disclosed per item) and
+  the COG verdict as the data-asset property `sicnu:cog`. Publish
+  manifest `sicnu.stac-publish/1`; atomic staged publish; ≤ 500 items.
+  ADR 0214; docs in `docs/agent/output-stac-publish.md`.
+- **血缘图视图 (WP D)**: the AI Copilot's fourth tab `Lineage`
+  (`LineageGraphWidget`, objectName `LineageTab`) renders 输入 → 运行 →
+  产物 → 下游运行 for one run (default: most recent) from the governance
+  mirror + provenance — 2,000-node ceiling with same-run output folding
+  and an honest disclosure; click-through routes through the panel's
+  existing seam. Palette-neutral painting (theme-correct by
+  construction). Tests: `test_lineage_graph`.
+- **知识页/回归**: `scientific_workflow_compiler_11.test.mjs` green on
+  master (phase-3's budget excess was fixed upstream; re-verified locally,
+  exit 0). Full outputs battery 100% (110+ cases, run twice); MCP/-32001
+  resource-missing contract documented against the 2025-06-18 spec.
+
 ## [Unreleased] - Notification center / support bundle (zcode/feature-notification-center-and-support-bundle)
 
 GOAL 02: alerts finally have a place to land, and "what happened on this

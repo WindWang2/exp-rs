@@ -19,6 +19,7 @@
 #include "widgets/agent_tool_call_card.h"
 #include "widgets/results_panel_widget.h"
 #include "widgets/download_center_widget.h"
+#include "widgets/lineage_graph_widget.h"
 
 #include <QTabWidget>
 
@@ -200,6 +201,23 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   m_downloadCenter = new DownloadCenterWidget( tabs );
   m_downloadCenter->setObjectName( QStringLiteral( "DownloadCenterTab" ) );
   tabs->addTab( m_downloadCenter, tr( "Downloads" ) );
+
+  // 四期 (WP D): the lineage graph — 输入 → 运行 → 产物 → 下游运行 for one
+  // run. The model rebuilds from the governance mirror + provenance on the
+  // same lifecycle signals the outputs panel uses; a node click routes
+  // through the panel's refresh (asset/run navigation stays on the shared
+  // seam — no second data path).
+  m_lineageGraph = new LineageGraphWidget( tabs );
+  m_lineageGraph->setObjectName( QStringLiteral( "LineageTab" ) );
+  tabs->addTab( m_lineageGraph, tr( "Lineage" ) );
+  connect( m_lineageGraph, &LineageGraphWidget::nodeActivated, this,
+           [this]( int kind, const QString &executionId, const QString &assetId )
+           {
+               Q_UNUSED( kind );
+               if ( m_resultsPanel )
+                   m_resultsPanel->scheduleRefresh();
+               emit lineageNodeActivated( executionId, assetId );
+           } );
 
   mainLayout->addWidget( tabs, 1 );
 
@@ -442,8 +460,33 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
              m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
     connect( dataManager, &sicnu::data::DataManager::assetChanged,
              m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
+    // 四期 (WP D): the lineage graph rides the same lifecycle — one bounded
+    // rebuild per commit event, no polling.
+    auto *lineage = m_lineageGraph;
+    connect( dataManager, &sicnu::data::DataManager::assetAdded, lineage,
+             [this, lineage]
+             {
+                 if ( lineage )
+                     lineage->setGraph( buildLineageGraphData(
+                         AgentServices::instance().dataManager(),
+                         AgentServices::instance().workspaceService(), QString() ) );
+             },
+             Qt::UniqueConnection );
+    connect( dataManager, &sicnu::data::DataManager::assetChanged, lineage,
+             [this, lineage]
+             {
+                 if ( lineage )
+                     lineage->setGraph( buildLineageGraphData(
+                         AgentServices::instance().dataManager(),
+                         AgentServices::instance().workspaceService(), QString() ) );
+             },
+             Qt::UniqueConnection );
   }
   if ( m_resultsPanel ) m_resultsPanel->refresh();
+  if ( m_lineageGraph )
+    m_lineageGraph->setGraph( buildLineageGraphData(
+        AgentServices::instance().dataManager(),
+        AgentServices::instance().workspaceService(), QString() ) );
   refreshConversationIdentity();
   setRunControlsEnabled( !m_isStreaming );
 }

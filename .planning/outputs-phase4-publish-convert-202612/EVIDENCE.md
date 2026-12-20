@@ -128,3 +128,30 @@ in Phase 0) — will be recorded with the first `cmake --build` invocation.
 ?? tests/cli_outputs_publish.py
 ?? tests/test_stac_publish.cpp
 ```
+
+## Phase 4 (2026-12-21, WP D 血缘图视图)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| gate-4 tests | `ctest -R "test_lineage_graph::" -j1` | **100% out of 4**（四类节点装配 / 最近运行默认 / 节点上限折叠+披露 / 点击 nodeActivated 映射 / 空选择诚实 note / 2,000 节点布局 < 1s） |
+| gate-4 dock | `grep -c "LineageTab" src/agent/agent_copilot_dock_widget.cpp` | 1（挂载点） |
+| full battery | 114 用例 -j1 | **100% × 2 遍** |
+| 实现要点 | LineageGraphWidget（分层 DAG 四列：inputs/run/outputs/downstream-runs；bezier 边；palette-neutral 绘制——零 QColor 字面量，双主题由构造保证；buildLineageGraphData 纯值模型离屏可测；archive overlay 参与装配；节点上限 2,000 + 同运行产物折叠节点自身占位 + note 披露；lifecycle 信号驱动刷新——无轮询；Dock 第四页签 LineageTab + lineageNodeActivated 信号经面板既有缝跳转） |
+| fixture 教训 | 稳定名必须带 .tif 后缀（provider 按后缀分发）；血缘边需显式 `store().addLineageEdges` 播种（bulk mirror 不派生——与 test_asset_output_tools 同模式）；QWidget 需 QApplication 引导；折叠节点自身占预算槽 |
+| 附带修复 | tests/cli_outputs_archive.py 起跑清理自己的冷目录 scratch（多次重跑后残留 → existing-cold-target E-6 毒化电池——测试卫生缺陷，非产品缺陷） |
+
+### git status --porcelain (Phase 4 commit)
+
+```
+ M .planning/outputs-phase4-publish-convert-202612/EVIDENCE.md
+ M CHANGELOG.md
+ M docs/ui-architecture.md
+ M src/agent/CMakeLists.txt
+ M src/agent/agent_copilot_dock_widget.cpp
+ M src/agent/agent_copilot_dock_widget.h
+ M tests/CMakeLists.txt
+ M tests/cli_outputs_archive.py
+?? src/agent/widgets/lineage_graph_widget.cpp
+?? src/agent/widgets/lineage_graph_widget.h
+?? tests/test_lineage_graph.cpp
+```
