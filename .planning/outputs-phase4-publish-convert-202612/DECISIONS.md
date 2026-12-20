@@ -134,6 +134,37 @@ discharged per GOAL precedence). Format: `D-<phase>-<n> · <topic>`.
   (COG / PNG / KMLSUPEROVERLAY), not the host CLI's `gdalinfo --formats` (which may
   differ from the linked build). Probe wrapped in a tiny helper in output_export.cpp
   (Qt-free) so both surfaces share one truth.
+- CLI refusal class for a missing driver: upfront `E-2 VALIDATION_FAILURE`
+  ("driver missing: <DRIVER>" + hint), NOT per-entry — a format the build cannot
+  deliver is a capability refusal, not a data failure. The GUI greys the option out.
+
+### D-2-4 · KMZ building-name extension discipline (implementation ruling)
+- GDAL's KMLSUPEROVERLAY driver decides KMZ vs bare-KML output by the TARGET
+  EXTENSION; a generic `.kmz.building` temp name would silently deliver a KML.
+  **Taken: building files carry the real extension as SUFFIX
+  (`<stem>.building.kmz`), renamed onto the final name after success.**
+- The world file is written only AFTER a successful PNG conversion (from the source
+  geotransform) — a failed conversion must not leak a stale `.pgw` into the
+  published tree.
+- Name collisions across converted entries (two sources sharing a stem with
+  different extensions) re-disambiguate with the assetId prefix, mirroring
+  `exportFileNameFor`.
+
+### D-2-5 · COG preset selection
+- `CogPreset::LosslessScientific` for integer/byte dtypes,
+  `CogPreset::ContinuousFloat` for Float/CFloat bands — both bit-exact, chosen by
+  the staged source's first band dtype via `RasterReader::open`. A preset/dtype
+  mismatch surfaces as a typed per-entry failure (partial-run semantics).
+
+### D-2-6 · Write-scope additions (WP B)
+- `src/agent/widgets/results_panel_widget.{h,cpp}`: the Dock export dialog lives
+  here — the GOAL's "Dock 导出对话框格式选项" deliverable requires touching it
+  (the file was absent from the GOAL's write-scope list). Format combo gated by
+  `gdalDriverAvailable`; the drag-and-drop path (`startExportToDirectory`) stays
+  Native (no dialog on a drop).
+- `tests/cli_outputs.py`: `--format` usage-error e2e case (E-6) — deterministic on
+  this host; the driver-missing refusal (E-2) is not deterministic here (all three
+  drivers present) and stays unit-tested at the format-parse layer.
 
 ## Phase 3 (pre-implementation rulings)
 

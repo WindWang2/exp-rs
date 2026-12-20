@@ -34,6 +34,32 @@ enum class ExportStatus
 /// Wire name for an ExportStatus (stable across tool/CLI/Dock surfaces).
 std::string exportStatusToString( ExportStatus status );
 
+/// Phase-4 (WP B): delivery format for the export-as-convert (GOAL work
+/// package B). Conversions ride the EXISTING kernels — the sanctioned COG
+/// preset path (geospatial/convert), the GDAL PNG driver plus a
+/// hand-written 6-line world file, and the raster KMLSUPEROVERLAY driver
+/// for KMZ (Google Earth overlay). `Native` is the byte-exact phase-1..3
+/// behavior.
+enum class ExportFormat
+{
+  Native,
+  Cog,
+  Pngw,
+  Kmz,
+};
+
+/// Parses `native|cog|pngw|kmz` (case-insensitive); std::nullopt for
+/// anything else (callers refuse closed — no format guessing).
+std::optional<ExportFormat> exportFormatFromString( const std::string &text );
+
+/// Stable wire name of a format.
+std::string exportFormatToString( ExportFormat format );
+
+/// True when the LINKED GDAL exposes `driverName` (COG / PNG /
+/// KMLSUPEROVERLAY probes gate the UI combo and the CLI refusal — the
+/// truth follows the linked build, not the host's gdalinfo).
+bool gdalDriverAvailable( const std::string &driverName );
+
 /// Export limits (GOAL 05 defaults: ≤ 2 GiB and ≤ 500 files per run).
 inline constexpr long long kMaxExportBytes = 2LL * 1024 * 1024 * 1024;
 inline constexpr int kMaxExportFiles = 500;
@@ -75,6 +101,16 @@ struct ExportOptions
   /// the run continues and ends Partial, the deliverable never ships
   /// unproven bytes. Records in any other state are untouched.
   const ArchiveLedger *archiveLedger = nullptr;
+  /// Phase-4 (WP B): delivery format (default Native = plain copy). A
+  /// conversion runs on the staged copy after the verified source copy;
+  /// the delivered file replaces the raw copy in staging and the manifest
+  /// entry records `format` + `derivedFrom` (the source assetId). Sources
+  /// without CRS refuse Pngw/Kmz typed (GOAL autonomy default 2); a
+  /// failing conversion is a typed per-entry failure and the run
+  /// continues. Budgets unchanged (≤ 120 s / file is the caller's
+  /// wall-clock expectation; the cooperative cancel is honoured between
+  /// files).
+  ExportFormat format = ExportFormat::Native;
 };
 
 /// One exported (or failed) artifact.
@@ -101,6 +137,12 @@ struct ExportEntry
   /// Phase-4 (WP A): true when the bytes came from the archive ledger's
   /// cold dir (the manifest row also carries `fromArchive: true`).
   bool fromArchive = false;
+  /// Phase-4 (WP B): wire name of the delivery format ("cog"/"pngw"/"kmz")
+  /// and the source assetId the delivered file was converted from — empty
+  /// for Native copies (the manifest rows then omit both keys, staying
+  /// byte-compatible with phase-1..3 manifests).
+  std::string format;
+  std::string derivedFrom;
   /// Phase-2 (WP C): volumes written (1 for every non-split entry) and the
   /// volume manifest file name inside the export directory (split mode only).
   int volumes = 1;

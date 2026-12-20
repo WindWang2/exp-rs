@@ -1848,6 +1848,28 @@ target_include_directories(test_output_archived_read PRIVATE
 )
 sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived_read::")
 
+# Outputs management phase 4 (WP B): export-as-convert — cog/pngw/kmz via
+# the existing kernels, provenance manifest fields, typed per-entry
+# failures, no-CRS degradation. Source-inlines the framework TUs and links
+# the geospatial kernels (GDAL transitively).
+add_executable(test_output_export_convert
+  test_output_export_convert.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_output_export_convert PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial
+)
+target_include_directories(test_output_export_convert PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_export_convert TEST_PREFIX "test_output_export_convert::")
+
 # Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
 # + audit-record round trip. Qt Core only (retention core is Qt-free; the
 # record type rides QJsonObject).

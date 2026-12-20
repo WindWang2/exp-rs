@@ -1,5 +1,12 @@
 #include "processing/framework/output_export.h"
 
+#include "gdal.h"
+
+#include "geospatial/common.h"
+#include "geospatial/cog/cog_presets.h"
+#include "geospatial/cog/cog_validator.h"
+#include "geospatial/convert/raster_convert.h"
+#include "geospatial/raster/raster_reader.h"
 #include "platform/portable.h"
 #include "processing/framework/output_retention.h"
 
@@ -11,7 +18,12 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <json/json.h>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <vector>
 
 #include "agent/harness/jsonio.h"
 #include <set>
@@ -135,6 +147,51 @@ std::string exportStatusToString( ExportStatus status )
       return "EXPORT_IO_ERROR";
   }
   return "EXPORT_IO_ERROR";
+}
+
+std::optional<ExportFormat> exportFormatFromString( const std::string &text )
+{
+  std::string lowered;
+  lowered.reserve( text.size() );
+  for ( const char c : text )
+    lowered.push_back( static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) ) );
+  if ( lowered == "native" )
+    return ExportFormat::Native;
+  if ( lowered == "cog" )
+    return ExportFormat::Cog;
+  if ( lowered == "pngw" )
+    return ExportFormat::Pngw;
+  if ( lowered == "kmz" )
+    return ExportFormat::Kmz;
+  return std::nullopt;
+}
+
+std::string exportFormatToString( ExportFormat format )
+{
+  switch ( format )
+  {
+    case ExportFormat::Native:
+      return "native";
+    case ExportFormat::Cog:
+      return "cog";
+    case ExportFormat::Pngw:
+      return "pngw";
+    case ExportFormat::Kmz:
+      return "kmz";
+  }
+  return "native";
+}
+
+bool gdalDriverAvailable( const std::string &driverName )
+{
+  // GDAL 3.x registers the built-in drivers on first use; the explicit
+  // one-time register keeps the probe honest even in bare test binaries.
+  static const bool registered = [] {
+    GDALAllRegister();
+    return true;
+  }();
+  ( void ) registered;
+  return GDALGetDriverByName( driverName.c_str() ) != nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -773,6 +830,174 @@ std::string verifyExportedTree( const std::string &manifestPath )
 // Export
 // ---------------------------------------------------------------------------
 
+namespace
+{
+
+/// Phase-4 (WP B): converts one STAGED source copy into the delivery
+/// format. `sourceName` names the staged copy; returns the delivered file
+/// name inside `staging` (raw copy removed) or std::nullopt with a typed
+/// reason — never throws (raster_convert's GeoError is caught here). Pngw
+/// also writes the 6-line world file beside the PNG; both Pngw and Kmz
+/// require a CRS (GOAL phase-4 autonomy default 2) and refuse typed
+/// otherwise. Conversion itself goes through the EXISTING kernels
+/// (makeCog's sanctioned preset path / translateRaster); the delivered
+/// file is atomically renamed into place, so a failed conversion leaves
+/// the staging tree untouched except for removed intermediates.
+std::optional<std::string> convertStagedCopy( const fs::path &staging,
+                                              const std::string &sourceName,
+                                              ExportFormat format,
+                                              std::string *error )
+{
+    const std::string stem = fs::path( sourceName ).replace_extension().string();
+    const fs::path source = staging / sourceName;
+    try
+    {
+        sicnu::geo::ConvertProgress progress; // no per-file progress plumbing yet
+        switch ( format )
+        {
+            case ExportFormat::Native:
+                return sourceName;
+
+            case ExportFormat::Cog:
+            {
+                // Preset by dtype: floats take the float predictor preset,
+                // everything else the lossless scientific one (both
+                // bit-exact; the presets refuse mismatched dtypes typed).
+                const auto metadata = sicnu::geo::RasterReader::open(
+                                          sicnu::portable::pathToUtf8( source ) )
+                                          .metadata();
+                std::string dtype;
+                if ( !metadata.bands.empty() )
+                    dtype = metadata.bands.front().dtype;
+                const bool isFloat = dtype.rfind( "Float", 0 ) == 0 || dtype.rfind( "CFloat", 0 ) == 0;
+                const fs::path building = staging / ( stem + ".building.tif" );
+                sicnu::geo::TranslateResult converted =
+                    isFloat ? sicnu::geo::makeCog( sicnu::portable::pathToUtf8( source ),
+                                                   sicnu::portable::pathToUtf8( building ),
+                                                   sicnu::geo::CogPreset::ContinuousFloat, {}, &progress )
+                            : sicnu::geo::makeCog( sicnu::portable::pathToUtf8( source ),
+                                                   sicnu::portable::pathToUtf8( building ),
+                                                   sicnu::geo::CogPreset::LosslessScientific, {}, &progress );
+                if ( converted.output.empty() && !fs::exists( building ) )
+                {
+                    if ( error )
+                        *error = "conversion failed: COG driver produced no output";
+                    return std::nullopt;
+                }
+                if ( sourceName != stem + ".tif" )
+                    fs::remove( source );
+                const fs::path final = staging / ( stem + ".tif" );
+                std::error_code renameEc;
+                fs::rename( building, final, renameEc );
+                if ( renameEc )
+                {
+                    if ( error )
+                        *error = "conversion failed: cannot publish COG: " + renameEc.message();
+                    return std::nullopt;
+                }
+                return stem + ".tif";
+            }
+
+            case ExportFormat::Pngw:
+            case ExportFormat::Kmz:
+            {
+                // Both deliverables are georeferenced views of the source:
+                // without a CRS they would silently misplace pixels in the
+                // consuming app — refuse typed instead (GOAL autonomy
+                // default 2; COG needs no CRS and stays available).
+                const auto metadata = sicnu::geo::RasterReader::open(
+                                          sicnu::portable::pathToUtf8( source ) )
+                                          .metadata();
+                if ( !metadata.crs.valid )
+                {
+                    if ( error )
+                        *error = format == ExportFormat::Kmz
+                                     ? "conversion refused: source has no CRS (KMZ overlay needs one)"
+                                     : "conversion refused: source has no CRS (world file needs one)";
+                    return std::nullopt;
+                }
+                sicnu::geo::TranslateOptions translate;
+                translate.outputFormat = format == ExportFormat::Kmz ? "KMLSUPEROVERLAY" : "PNG";
+                // KMLSUPEROVERLAY decides KMZ vs bare KML by the TARGET
+                // EXTENSION — the building name must END in the real
+                // extension (<stem>.building.kmz), then rename onto the
+                // final name after success.
+                const fs::path building = staging / ( stem + ( format == ExportFormat::Kmz
+                                                                  ? ".building.kmz"
+                                                                  : ".building.png" ) );
+                sicnu::geo::TranslateResult converted =
+                    sicnu::geo::translateRaster( sicnu::portable::pathToUtf8( source ),
+                                                 sicnu::portable::pathToUtf8( building ),
+                                                 translate, &progress );
+                const std::string extension = format == ExportFormat::Kmz ? ".kmz" : ".png";
+                const fs::path produced = building; // translateRaster renames onto the target
+                if ( !fs::exists( produced ) )
+                {
+                    if ( error )
+                        *error = "conversion failed: driver produced no output (" + converted.output + ")";
+                    return std::nullopt;
+                }
+                if ( format == ExportFormat::Pngw )
+                {
+                    // The world file rides AFTER a successful conversion
+                    // (written from the SOURCE geotransform — 6 lines:
+                    // pixel size, no rotation, top-left pixel CENTER) so a
+                    // failed conversion never leaks a stale .pgw into the
+                    // published tree.
+                    const double gt[6] = { metadata.geotransform[0], metadata.geotransform[1],
+                                           metadata.geotransform[2], metadata.geotransform[3],
+                                           metadata.geotransform[4], metadata.geotransform[5] };
+                    std::ostringstream pgw;
+                    pgw << std::setprecision( 12 )
+                        << gt[1] << "\n"
+                        << gt[4] << "\n"
+                        << gt[2] << "\n"
+                        << gt[5] << "\n"
+                        << ( gt[0] + gt[1] / 2.0 ) << "\n"
+                        << ( gt[3] + gt[5] / 2.0 ) << "\n";
+                    std::ofstream out( staging / ( stem + ".pgw" ), std::ios::binary | std::ios::trunc );
+                    if ( !out || !( out << pgw.str() ).flush() )
+                    {
+                        if ( error )
+                            *error = "conversion failed: cannot write the world file";
+                        return std::nullopt;
+                    }
+                }
+                if ( sourceName != stem + extension )
+                    fs::remove( source );
+                const fs::path final = staging / ( stem + extension );
+                std::error_code renameEc;
+                fs::rename( produced, final, renameEc );
+                if ( renameEc )
+                {
+                    if ( error )
+                        *error = "conversion failed: cannot publish: " + renameEc.message();
+                    return std::nullopt;
+                }
+                return stem + extension;
+            }
+        }
+        if ( error )
+            *error = "conversion failed: unknown format";
+        return std::nullopt;
+    }
+    catch ( const std::exception &e )
+    {
+        // GeoError and anything else: typed per-entry failure, run continues.
+        if ( error )
+            *error = std::string( "conversion failed: " ) + e.what();
+        // Best-effort cleanup of building artifacts.
+        std::error_code ignored;
+        fs::remove( staging / ( stem + ".building.tif" ), ignored );
+        fs::remove( staging / ( stem + ".building.png" ), ignored );
+        fs::remove( staging / ( stem + ".building.kmz" ), ignored );
+        fs::remove( staging / ( stem + ".building.pgw" ), ignored );
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
 ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
                                        const std::string &destDirText,
                                        const ExportOptions &options )
@@ -1112,6 +1337,54 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       continue;
     }
 
+    // Phase-4 (WP B): convert the staged copy into the delivery format.
+    // The converted file REPLACES the raw copy in staging (manifest names
+    // the deliverable, not the intermediate); failure is a typed per-entry
+    // "failed" and the run continues.
+    if ( options.format != ExportFormat::Native )
+    {
+      std::string convError;
+      const std::optional<std::string> converted =
+          convertStagedCopy( staging, entry.fileName, options.format, &convError );
+      if ( !converted )
+      {
+        entry.ok = false;
+        entry.status = "failed";
+        entry.error = convError;
+        result.failed++;
+        result.entries.push_back( std::move( entry ) );
+        continue;
+      }
+      if ( *converted != entry.fileName )
+      {
+        // Name collision across converted entries (two sources sharing a
+        // stem): re-disambiguate with the assetId prefix, same convention
+        // as exportFileNameFor.
+        if ( !usedNames.insert( *converted ).second )
+        {
+          const std::string renamed = record.assetId + "-" + *converted;
+          std::error_code renameEc;
+          fs::rename( staging / *converted, staging / renamed, renameEc );
+          if ( renameEc )
+          {
+            entry.ok = false;
+            entry.status = "failed";
+            entry.error = "conversion failed: name collision: " + renameEc.message();
+            result.failed++;
+            result.entries.push_back( std::move( entry ) );
+            continue;
+          }
+          entry.fileName = renamed;
+        }
+        else
+        {
+          entry.fileName = *converted;
+        }
+      }
+      entry.format = exportFormatToString( options.format );
+      entry.derivedFrom = record.assetId;
+    }
+
     // Account the COPIED bytes: a source appended during the copy must not
     // leave a manifest that misstates what was actually delivered.
     const long long copiedSize = static_cast<long long>( fs::file_size( staging / entry.fileName, copyEc ) );
@@ -1170,6 +1443,12 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     // ignore the key).
     if ( entry.fromArchive )
       entryJson["fromArchive"] = true;
+    // Phase-4 (WP B): conversion provenance (additive — Native entries omit
+    // both keys, keeping phase-1..3 manifests byte-compatible).
+    if ( !entry.format.empty() )
+      entryJson["format"] = entry.format;
+    if ( !entry.derivedFrom.empty() )
+      entryJson["derivedFrom"] = entry.derivedFrom;
     if ( splitMode )
     {
       // Split entries verify through their volume manifest (no single-file

@@ -198,7 +198,7 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         "outputs <list|export|verify|purge|archive|restore> ... (outputs list <project> [--execution=task-N] "
         "[--state=temp|committed|archived|orphaned] [--limit=N] [--cursor=N] | "
         "outputs export <project> --dest=<dir> (--execution=task-N | --asset=<id>[,...]) [--zip] "
-        "[--split-size=<MiB>] [--resume] | "
+        "[--split-size=<MiB>] [--resume] [--format=native|cog|pngw|kmz] | "
         "outputs verify <dir> | outputs purge --temp <project> [--dry-run] | "
         "outputs archive <project> (--execution=task-N | --older-than=<days>) --dest=<dir> "
         "[--dry-run] [--force] | "
@@ -440,6 +440,50 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
 
         sicnu::outputs::ExportOptions options;
 
+        // Phase-4 (WP B): --format=native|cog|pngw|kmz (default native).
+        // The driver gate follows the LINKED GDAL: a missing driver refuses
+        // upfront instead of failing per entry — the format is greyed out
+        // in the UI and refused with a hint here (GOAL autonomy default 2).
+        bool formatFound = false;
+        const QString formatText = argValue( args, QStringLiteral( "--format" ), &formatFound );
+        if ( formatFound )
+        {
+            const auto parsedFormat = sicnu::outputs::exportFormatFromString( formatText.toStdString() );
+            if ( !parsedFormat )
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "--format must be native|cog|pngw|kmz, got '%1'" )
+                                         .arg( formatText ) );
+            const char *driver = nullptr;
+            switch ( *parsedFormat )
+            {
+                case sicnu::outputs::ExportFormat::Cog:
+                    driver = "COG";
+                    break;
+                case sicnu::outputs::ExportFormat::Pngw:
+                    driver = "PNG";
+                    break;
+                case sicnu::outputs::ExportFormat::Kmz:
+                    driver = "KMLSUPEROVERLAY";
+                    break;
+                case sicnu::outputs::ExportFormat::Native:
+                    driver = nullptr;
+                    break;
+            }
+            if ( driver && !sicnu::outputs::gdalDriverAvailable( driver ) )
+            {
+                sicnu::cli::CliErrorDetails details;
+                details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+                details.expected =
+                    QStringLiteral( "a linked GDAL with the %1 driver" ).arg( driver ).toStdString();
+                details.actual = QStringLiteral( "the linked GDAL lacks the %1 driver" ).arg( driver ).toStdString();
+                details.hint = "re-run without --format (native copy) or pick another delivery format";
+                return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
+                                  QStringLiteral( "driver missing: %1" ).arg( driver ).toStdString(),
+                                  &details );
+            }
+            options.format = *parsedFormat;
+        }
+
         // Phase-2 (WP C): --split-size=<MiB> streams files into
         // <name>.partNN volumes with per-volume sha256 manifests;
         // --resume continues an interrupted split export from the already
@@ -501,6 +545,11 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         data["missing"] = result.missing;
         data["totalBytes"] = static_cast<Json::Int64>( result.totalBytes );
         data["status"] = sicnu::outputs::exportStatusToString( result.status );
+        // Phase-4 (WP B): the delivery format rides the report; per-entry
+        // conversion provenance lives in the manifest (format/derivedFrom).
+        data["format"] = sicnu::outputs::exportFormatToString( options.format );
+        if ( result.failed > 0 )
+            data["failed"] = result.failed;
         // Phase-2 (WP C): split/resume bookkeeping surfaces in the report.
         if ( options.splitSizeBytes > 0 )
             data["splitSizeBytes"] = static_cast<Json::Int64>( options.splitSizeBytes );

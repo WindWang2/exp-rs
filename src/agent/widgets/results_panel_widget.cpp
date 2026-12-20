@@ -21,6 +21,7 @@
 #include <QMimeData>
 #include <QSplitter>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QGuiApplication>
@@ -335,11 +336,49 @@ void ResultsPanelWidget::onExport()
     if ( dest.isEmpty() )
         return;
 
-    launchExport( { record }, dest, /*fromDrop=*/false );
+    // Phase-4 (WP B): the delivery format, gated by the LINKED GDAL (a
+    // driver the build lacks is greyed out here — GOAL autonomy default 2;
+    // the probe itself lives in output_export so the CLI shares the truth).
+    QInputDialog formatDialog( this );
+    formatDialog.setWindowTitle( tr( "Delivery format" ) );
+    formatDialog.setLabelText( tr( "Deliver the artifacts as:" ) );
+    QStringList formats;
+    QList<sicnu::outputs::ExportFormat> formatValues;
+    formats << tr( "Native copy (bit-exact)" );
+    formatValues << sicnu::outputs::ExportFormat::Native;
+    if ( sicnu::outputs::gdalDriverAvailable( "COG" ) )
+    {
+        formats << tr( "Cloud Optimized GeoTIFF (COG)" );
+        formatValues << sicnu::outputs::ExportFormat::Cog;
+    }
+    if ( sicnu::outputs::gdalDriverAvailable( "PNG" ) )
+    {
+        formats << tr( "PNG + world file" );
+        formatValues << sicnu::outputs::ExportFormat::Pngw;
+    }
+    if ( sicnu::outputs::gdalDriverAvailable( "KMLSUPEROVERLAY" ) )
+    {
+        formats << tr( "KMZ raster overlay (Google Earth)" );
+        formatValues << sicnu::outputs::ExportFormat::Kmz;
+    }
+    formatDialog.setComboBoxItems( formats );
+    formatDialog.setComboBoxEditable( false );
+    formatDialog.resize( 420, formatDialog.sizeHint().height() );
+    if ( formatDialog.exec() != QDialog::Accepted )
+        return;
+    // Qt6 QInputDialog has no public comboBox() accessor — find it.
+    const QComboBox *const combo = formatDialog.findChild<const QComboBox *>();
+    const int chosenRow = combo ? combo->currentIndex() : 0;
+    const sicnu::outputs::ExportFormat format =
+        chosenRow >= 0 && chosenRow < formatValues.size() ? formatValues.at( chosenRow )
+                                                          : sicnu::outputs::ExportFormat::Native;
+
+    launchExport( { record }, dest, /*fromDrop=*/false, format );
 }
 
 bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecord> &records,
-                                       const QString &dest, bool fromDrop )
+                                       const QString &dest, bool fromDrop,
+                                       sicnu::outputs::ExportFormat format )
 {
     if ( m_exportRunning || records.isEmpty() )
         return false;
@@ -363,9 +402,10 @@ bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecor
     connect( watcher, &QFutureWatcher<sicnu::outputs::ExportResult>::finished, this,
              &ResultsPanelWidget::onExportFinished );
     watcher->setFuture( QtConcurrent::run(
-        [records, dest, cancel]() {
+        [records, dest, cancel, format]() {
             sicnu::outputs::ExportOptions options;
             options.shouldStop = [cancel]() { return cancel->load(); };
+            options.format = format;
             return sicnu::outputs::exportOutputsToDirectory(
                 std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
                 dest.toStdString(), options );

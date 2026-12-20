@@ -72,3 +72,31 @@ in Phase 0) — will be recorded with the first `cmake --build` invocation.
  M tests/test_asset_output_tools.cpp
 ?? tests/test_output_archived_read.cpp
 ```
+
+## Phase 2 (2026-12-21, WP B 导出即转换)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| gate-2 convert | `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R "test_output_export_convert" -j1` | **100% tests passed out of 8**（cog 经 validateCog 判真、pngw 世界文件六行数值断言、kmz PK magic + GDAL KMLSUPEROVERLAY 打开、垃圾源 typed failed + 其余继续 → PARTIAL、无 CRS 的 kmz/pngw 拒绝而 cog 照常、native 兼容、wire round-trip） |
+| gate-2 zero-diff | `git diff origin/master -- src/cli/cli_commands.cpp` | 无差异（exit 0，空输出） |
+| CLI e2e | `ctest -R "cli_outputs" -j1` | **100% out of 4**（新增 `--format=exe` → E-6 usage 用例；driver-missing E-2 拒绝在本机不可判定性见 D-2-6） |
+| full battery | `ctest -R 'test_output_catalog\|test_asset_output_tools\|test_mcp_resources\|test_results_panel\|cli_outputs\|test_output_retention\|test_output_export_convert\|test_output_archived_read' -j1` | **100% out of 103，连跑两遍**（首跑曾 1 failed = cli_outputs_archive，宿主负载瞬态，单独复跑即绿——与三期 PR_BODY 记录的同类宿主瞬态） |
+| builds | sicnu_processing / sicnu_geo_rs_cli / sicnu_agent / test_results_panel | 全部 exit 0 |
+| 实现要点 | output_export.{h,cpp}（ExportFormat 枚举 + wire 帮手 + gdalDriverAvailable 探针 + convertStagedCopy 经 makeCog/translateRaster；COG preset 按 dtype 选 LosslessScientific/ContinuousFloat；KMZ/PNG building 名以真实扩展名为后缀——KMLSUPEROVERLAY 按目标扩展名决定 KMZ/KML；世界文件在转换成功后写出避免孤儿泄漏；name-collision 以 assetId 前缀再消歧）+ CLI --format（unknown → E-6，缺驱动 → E-2 upfront）+ Dock 格式选择器（QInputDialog，按链接 GDAL 置灰；drop 路径保持 Native） |
+| manifest | `format` + `derivedFrom` 仅转换条目写入（Native 清单与 1-3 期字节兼容）；failed 计数入 summary（WP A 已有） |
+
+### git status --porcelain (Phase 2 commit)
+
+```
+ M .planning/outputs-phase4-publish-convert-202612/DECISIONS.md
+ M .planning/outputs-phase4-publish-convert-202612/EVIDENCE.md
+ M src/agent/widgets/results_panel_widget.cpp
+ M src/agent/widgets/results_panel_widget.h
+ M src/cli/outputs_commands.cpp
+ M src/processing/CMakeLists.txt
+ M src/processing/framework/output_export.cpp
+ M src/processing/framework/output_export.h
+ M tests/CMakeLists.txt
+ M tests/cli_outputs.py
+?? tests/test_output_export_convert.cpp
+```

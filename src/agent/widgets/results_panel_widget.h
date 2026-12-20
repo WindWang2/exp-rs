@@ -106,9 +106,12 @@ class ResultsPanelWidget : public QWidget
     void updateActionStates();
     /// Shared worker entry: fails fast while a run is active; the worker
     /// holds records BY VALUE (review rule: async paths never capture bare
-    /// pointers) and reports back through the queued watcher.
+    /// pointers) and reports back through the queued watcher. Phase-4
+    /// (WP B): `format` is the delivery format (dialog path offers the
+    /// choice gated by the linked GDAL; the drop path stays Native).
     bool launchExport( const QVector<sicnu::outputs::OutputRecord> &records,
-                       const QString &dest, bool fromDrop );
+                       const QString &dest, bool fromDrop,
+                       sicnu::outputs::ExportFormat format = sicnu::outputs::ExportFormat::Native );
     void setProgressRows( const QVector<sicnu::outputs::OutputRecord> &records );
     void updateProgressFromResult( const sicnu::outputs::ExportResult &result );
 
