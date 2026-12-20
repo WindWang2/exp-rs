@@ -296,7 +296,7 @@ void QgisDesktopWindow::newProject()
     // Session resilience (WP-B): the empty session owns no crash-recovery
     // project either.
     sicnu::app::session::CrashRecord::updateSessionProject(
-        sicnu::app::session::sessionDataDir().toStdString(), QString() );
+        sicnu::app::session::sessionDataDir().toStdString(), std::string() );
 
     // #2309: the Preferences tip says new projects use preferences/defaultCrs.
     // Saving the preference only rewrote the live project; a new project
@@ -389,7 +389,7 @@ bool QgisDesktopWindow::openProjectFrom(const QString &filePath)
                 // keep presenting the failed target.
                 renderEmptySessionShell();
                 sicnu::app::session::CrashRecord::updateSessionProject(
-                    sicnu::app::session::sessionDataDir().toStdString(), QString() );
+                    sicnu::app::session::sessionDataDir().toStdString(), std::string() );
                 statusBar()->showMessage(
                     tr( "Open failed — session reset to an empty project" ), 4000 );
             }
@@ -577,7 +577,7 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
         clearAutosaveSidecar(previousPath);
         clearAutosaveSidecar(filePath);
         sicnu::app::session::CrashRecord::updateSessionProject(
-            sicnu::app::session::sessionDataDir().toStdString(), filePath );
+            sicnu::app::session::sessionDataDir().toStdString(), filePath.toStdString() );
         sicnu::app::session::RecentProjects::recordOpen(
             sicnu::app::session::sessionDataDir().toStdString(), filePath.toStdString(), 0 );
         if ( workspaceReady )
