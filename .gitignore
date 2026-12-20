@@ -956,3 +956,8 @@ r6_dev.cmd
 !.planning/feature-notification-center-and-support-bundle/
 .planning/feature-notification-center-and-support-bundle/*
 !.planning/feature-notification-center-and-support-bundle/*.md
+
+# Run history center track (04) planning artifacts (markdown only).
+!.planning/feature-run-history-center-202612/
+.planning/feature-run-history-center-202612/*
+!.planning/feature-run-history-center-202612/*.md
