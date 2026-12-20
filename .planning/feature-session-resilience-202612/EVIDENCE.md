@@ -265,6 +265,32 @@
 ## OUT_OF_SCOPE-03：sigaltstack 缺失（自审修复）
 SA_ONSTACK 未配 sigaltstack 时栈溢出型 SIGSEGV 无法运行处理器 → 已在 installSignalHandlers 注册 64 KiB 备用栈。P2 级自愈。
 
+### 事故记录：安全模式守卫吞掉 exprs 块闭括号（Phase 7 构建期发现）
+首次全量构建在 main_window.cpp:395 爆 15 个错误——Phase 2 的守卫 `if (!safeModeActive()) {` 被一个 `}` 闭合，而那个 `}` 结构上是 exprs 引导块的闭合符（构造器从未闭合）。这正是评审 #3 F-06 预警的"括号匹配需工具"风险实体化。修复：补回 exprs 块闭合符（commit `2175b64e20`），括号深度扫描验证（构造器 :128 开 / :392 闭 / 全文件平衡 0）。教训：守卫包裹后必须括号深度验证（已执行）。
+
+### 存在性断言（runbook 第 6 步；Phase 0 预跑 + 将在 Phase 8 终跑）
+
+```
+$ for f in .planning/feature-session-resilience-202612/GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"; done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+（无输出，exit 0 — 无 MISSING）
+$ grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' .planning/feature-session-resilience-202612/GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+（无输出，exit 0 — 无 MISSING）
+```
+
+### gate 9 不可判定词（已验）
+
+```
+$ grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/feature-session-resilience-202612/GOAL.md | grep -vc "grep -E"
+0
+```
+
+### gate 8 REVIEW_LOG 自检（已验）
+
+```
+$ grep -cE '\| P0 \||\| P1 \|.*open' .planning/feature-session-resilience-202612/REVIEW_LOG.md
+0
+```
+
 ## 收尾报告
 
 （仅 runbook 第 10 步触发时填写）
