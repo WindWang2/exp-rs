@@ -339,6 +339,10 @@ target_link_libraries(sicnu_processing PRIVATE
   # output_committer's fault-injection probes (Verification 7.0) resolve in
   # the Qt-free leaf sicnu_runtime.
     sicnu_runtime
+  # GOAL 04: the dispatcher's submit seam notes run-history surface
+  # provenance (noteTaskSurface) — sicnu_processing is built with
+  # --no-undefined, so the leaf must be linked here directly.
+    sicnu_run_history_core
 )
 # jsoncpp: the canonical `jsoncpp` target (and JSONCPP_INCLUDE_DIRS/LIBRARIES)
 # is resolved once at the top level (see root CMakeLists.txt) — distro configs
@@ -365,6 +369,39 @@ target_compile_definitions(sicnu_processing PRIVATE
     SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 set_target_properties(sicnu_processing PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+# Run history center (GOAL 04 WP A): Qt-free sicnu.run-record/1 model +
+# governance-DB store + terminal-hook machinery. Kept out of sicnu_task_center
+# so CLI/tests can link it without JobEngine deps; sicnu_task_center links it
+# for the terminal hook (DECISIONS D-10).
+add_library(sicnu_run_history_core STATIC
+    framework/run_record.cpp
+    framework/run_record.h
+    framework/run_record_store.cpp
+    framework/run_record_store.h
+)
+add_library(Sicnu::run_history_core ALIAS sicnu_run_history_core)
+target_include_directories(sicnu_run_history_core PUBLIC
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+if(TARGET jsoncpp)
+  target_link_libraries(sicnu_run_history_core PUBLIC jsoncpp)
+elseif(JSONCPP_LIBRARIES)
+  target_include_directories(sicnu_run_history_core PUBLIC ${JSONCPP_INCLUDE_DIRS})
+  target_link_libraries(sicnu_run_history_core PUBLIC ${JSONCPP_LIBRARIES})
+else()
+  target_link_libraries(sicnu_run_history_core PUBLIC jsoncpp)
+endif()
+target_link_libraries(sicnu_run_history_core PUBLIC
+    Qt6::Core
+    SQLite::SQLite3
+)
+set_target_properties(sicnu_run_history_core PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
+)
 
 # Task Center (#26–#29): separate static lib so JobEngine can be linked without
 # a processing↔jobs↔operators cycle. OutputCommitter keeps only a TaskCenter*
@@ -419,6 +456,9 @@ target_link_libraries(sicnu_task_center PUBLIC
     # Phase C fused-chain executor streams tiles via sicnu_runtime's
     # ChunkPipeline (bounded queues, cancel/failure propagation).
     sicnu_runtime
+    # GOAL 04 run history: the terminal hook (fireTaskCompletionCallbacks)
+    # writes sicnu.run-record/1 rows through this Qt-free store.
+    sicnu_run_history_core
 )
 set_target_properties(sicnu_task_center PROPERTIES
     POSITION_INDEPENDENT_CODE ON

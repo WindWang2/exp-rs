@@ -1462,6 +1462,45 @@ target_include_directories(test_tool_call_dispatcher PRIVATE
 )
 sicnu_discover_tests(test_tool_call_dispatcher)
 
+# GOAL 04 (run history center): sicnu.run-record/1 model — schema round trip
+# with millisecond-precision epoch-ms timestamps (double/qint64), malformed
+# input rejection, surface vocabulary + source-tag mapping, sanitization,
+# log-tail bounding, committed-output counting. Qt-free; links only the
+# run-history core.
+add_executable(test_run_record test_run_record.cpp)
+target_link_libraries(test_run_record PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::run_history_core
+)
+sicnu_link_jsoncpp(test_run_record)
+target_include_directories(test_run_record PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_run_record TEST_PREFIX "test_run_record::")
+
+# GOAL 04 WP-A store + terminal hook: newest-first listing with the four
+# filters, execution-id dedup, pin/unpin across reopen, the 10,000-row
+# rolling cap (oldest unpinned first), volatile memory fallback + warning
+# sink, four-surface terminal records (gui/cli/mcp/pi), dispatcher surface
+# notes, and a real TaskCenter integration case. QtCore-only otherwise.
+add_executable(test_run_record_store test_run_record_store.cpp)
+target_link_libraries(test_run_record_store PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::run_history_core
+  sicnu_processing
+  sicnu_task_center
+  sicnu_workflow_runtime
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_run_record_store)
+target_include_directories(test_run_record_store PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_run_record_store TEST_PREFIX "test_run_record_store::")
+
 # Unified Execution Plane — the real spine (plane → TaskCenter → JobEngine →
 # registry adapter) with behavioral stub algorithms; covers the #559 deadlock
 # regression, exactly-once completion, cancel/timeout lifecycles, resource

@@ -55,4 +55,46 @@ git add -n .planning/feature-run-history-center-202612/GOAL.md
 
 - 既有 `src/app/workbench/processing_history_model.{h,cpp}` + `processing_history_panel.{h,cpp}`（Workbench 7.0 §17）：**内存投影**、cap 5000、无持久化、重启即失。与本 track 的持久化 `RunRecord`/`RunHistoryDock` 互补，不冲突（D-04）。旧面板不在本 track 写范围。
 
-## Phase 1–8 证据随各 Phase 追加。
+## Phase 1 — WP A（运行记录模型与钩子）
+
+### 交付物
+
+- `src/processing/framework/run_record.{h,cpp}`（新，Qt-free）：`sicnu.run-record/1` 编解码（时间戳 double 写入/qint64 读回，#51 教训）、`RunSurface` 闭枚举 + source-tag 映射（D-08）、参数脱敏（路径→basename、凭据键→`[redacted]`、数值 to_chars 最短表示、256 字符界限）、日志尾 ≤200 行、`countCommittedOutputs`
+- `src/processing/framework/run_record_store.{h,cpp}`（新，Qt-free）：治理 DB additive 表 `sicnu_run_record`（WAL + busy_timeout 5000 + gov_meta 前向容忍，照 GOAL 02 先例）、execution_id 唯一去重、10,000 上限滚动（最旧未固定优先，固定豁免）、内存 volatile 回退、四筛选（状态/算法/来源面/时间窗）+ 大小写不敏感子串搜索 + limit、pin/unpin、终态钩子机械（provider/sink/note map ≤4096）
+- 新静态库 `sicnu_run_history_core`（`Sicnu::run_history_core` alias；SQLite + jsoncpp + Qt6::Core include；照 `sicnu_notification_core` 定义模式）
+- 终态钩子：`task_center.cpp` +29 行（≤30 门槛；`fireTaskCompletionCallbacks` 结构调整——回调映射为空不再提前返回，运行记录在快照后必写；status 三元映射）；`tool_call_dispatcher.cpp` +7 行（`submitParsed` 提交时 `noteTaskSurface(taskId, mSourceTag)`）
+- 测试：`tests/test_run_record.cpp`（7 cases）、`tests/test_run_record_store.cpp`（8 cases，含 10,005 条上限滚动与 TaskCenter 真实集成）；`tests/CMakeLists.txt` 注册（TEST_PREFIX 按 gate 1 正则）
+
+### 关键修正（实现期自审）
+
+1. `task_center.h` 拖入 QGIS 头 → 钩子入口改为纯 Qt-free `TerminalRun`（转换内联在 task_center 钩子，D-10 最终形态）
+2. `sicnu_processing` 为 `--no-undefined` 共享库 → 显式链接 `sicnu_run_history_core`（叶库，无环）
+3. 类级 `static const std::string kSchema` 同时链入 `.so` 与 exe → 退出 double free（gdb 栈确诊：`__do_global_dtors_aux` 双重析构）→ 改 `constexpr std::string_view`（无析构注册）
+4. `ensureOpenLocked` 持锁调 `open()` 二次加锁死锁 → 拆 `openLocked`
+5. `close()` 清 lazy-open 闩 → 打开失败后每条记录重复告警 → 闩只在 `resetOpenState()` 清
+6. `fireTaskCompletionCallbacks` 无回调注册时 early-return → 运行记录永不落库（集成测试发现）→ 结构调整（见上）
+7. `waitForTask` 状态轮询与记录写入异步 → 集成测试对 store.find 有界轮询（≤5 s）
+8. jsoncpp `getMemberNames()` 字母序 + 数字 `asString()` 17 位全精度 → 测试断言按字母序、数值走 `std::to_chars` 最短表示
+
+### Gate 1 验证
+
+```
+cmake --build --preset linux-dev --target test_run_record test_run_record_store  # exit 0
+QT_QPA_PLATFORM=offscreen ctest -R 'test_run_record|test_run_record_store' -j1 --timeout 400
+# → 100% tests passed out of 15（四来源面各一条、脱敏、毫秒往返、上限滚动、固定豁免、
+#   volatile 回退、警告 sink 一次、TaskCenter 真实集成含真实参数脱敏）
+```
+
+### Gate 5 回归
+
+```
+cmake --build --preset linux-dev --target test_tool_call_dispatcher test_output_committer test_agent_copilot_ui
+QT_QPA_PLATFORM=offscreen ctest -R 'test_tool_call_dispatcher|test_output_committer|test_agent_copilot_ui' -j1 --timeout 600
+# → （结果追加于下）
+```
+
+### 构建资源
+
+- wpA-build 系列 monitor：`/tmp/sicnu-monitor-wpA*.log`，RSS 峰值 ≈22 GB（阈值 45.98 GB）、负载峰值 8.0（阈值 24）→ 全程 `-j2` 未降档
+
+## Phase 2–8 证据随各 Phase 追加。
