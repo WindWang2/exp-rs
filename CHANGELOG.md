@@ -1,3 +1,48 @@
+## [Unreleased] - Main-green & wave-4 debt (zcode/foundation-main-green-and-wave4-debt-202612)
+
+GOAL 01: master CI was red at compile time (Linux GCC), the #2739 defect-fix
+batch had never had its regressions executed, and the 12-08 review wave left
+24 deferred findings plus two permanently hanging W1b cases. This track
+clears all four accounts with local evidence only.
+
+- **GCC compile green (Tier 1/Tier 2 blocker)**: `tests/test_obia_integration.cpp`
+  passed a `const double[6]` to `GDALSetGeoTransform(double*)` (MSVC permissive,
+  GCC refuses — CI run 50308062127). Same-pattern scanner
+  `scripts/ci/compile_changed_guard.{sh,py}` now covers both the C API and the
+  C++ member (`->SetGeoTransform`) forms across all 258 call sites (24 legal
+  `const_cast` uses); it caught and the track fixed the second, unreported
+  violation in `tests/test_harness9_contracts.cpp`.
+- **Offline bundle guard green (macOS CI blocker)**: `49ef26440e` reworked the
+  `--incremental` contract (keep only manifest-verified `data/samples`, clear
+  every other entry — a plain overlay re-lists stale files into the rescanned
+  manifest) without updating `tests/test_r22_infra_bundle_guard.sh`; the stale
+  oracle failed platform-independently. The incremental leg now pins the new
+  contract both ways (verified samples reused, stale payload cleared, no
+  deletion outside the bundle).
+- **#2739 regression verification (25 fixes, compile + run)**: the merge
+  message admitted "no compilable build locally — regressions not run".
+  All 25 fixes verified with their #2739-supplied tests; the four fixes that
+  shipped with no test at all (#2723 batch-cancel honesty, #2724 qApp
+  marshaling, #2725 export-failure warnings + QFile path, #2732 radius unit)
+  gained 10 wave5 regression cases (source-contract pins + behavioral export
+  cases in `tests/test_*_wave5_*.cpp`).
+- **Wave-4 deferred debt settled (24 + 4 rows)**: of the 9 `deferred-<scope>`
+  findings, six were healed by later waves (verified at the sites), three are
+  fixed here — SP-04-F01 grader sequencing probes now honor a criterion's
+  `acceptedAlternatives`, SP-05-F06 `filesWithSuffix` walks with error codes
+  (#1463 shape), SP-07-F02 `ScienceContextBroker::synthesize` runs resolver
+  and router IO with the broker lock released (one metadata snapshot under
+  the lock, internally-synchronized members outside). Of the 15
+  `deferred-followup` rows, one was healed (AG-03-F02) and 14 stay
+  wontfix-needs-design with per-row justification; the four justified P3s of
+  #2646 are re-verified in the disposition table.
+- **W1b baseline hang diagnosed and fixed**: `64f8a43629` added a modal
+  Save/Discard confirmation to `QgisApp::toggleEditing`'s save path; the two
+  W1b cases drove the facade on a modified layer without arming the file's
+  own modal recorder, so their `exec()` blocked until the 300 s ctest
+  timeout — deterministically, on every host, since 12-08. The cases arm the
+  recorder; the suite now converges under `--timeout 120`.
+
 ## [Unreleased] - Notification center / support bundle (zcode/feature-notification-center-and-support-bundle)
 
 GOAL 02: alerts finally have a place to land, and "what happened on this
