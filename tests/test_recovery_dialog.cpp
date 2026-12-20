@@ -169,12 +169,13 @@ TEST_CASE( "recovery dialog: vanished source offers ONLY 另存为新工程", "[
   REQUIRE_FALSE( button( dialog, "sessionRecoveryRecoverButton" )->isEnabled() );
   REQUIRE( button( dialog, "sessionRecoverySaveAsButton" )->isEnabled() );
 
-  dialog.saveAsTarget = ( dir / "restored.qgs" ).string();
+  const std::string targetPath = ( dir / "restored.qgs" ).string();
+  dialog.saveAsTarget = QString::fromStdString( targetPath );
   button( dialog, "sessionRecoverySaveAsButton" )->click();
   REQUIRE( dialog.chooseCount == 1 );
   REQUIRE( dialog.action() == RecoveryAction::Recover );
-  REQUIRE( dialog.recoveryProjectPath() == QString::fromStdString( dialog.saveAsTarget ) );
-  REQUIRE( QFile::exists( QString::fromStdString( dialog.saveAsTarget ) ) );
+  REQUIRE( dialog.recoveryProjectPath() == dialog.saveAsTarget );
+  REQUIRE( QFile::exists( dialog.saveAsTarget ) );
   // The sidecar stays: the copy session has not saved yet.
   REQUIRE( AutosaveStore::sidecarExists( project ) );
 }
