@@ -956,3 +956,7 @@ r6_dev.cmd
 !.planning/feature-notification-center-and-support-bundle/
 .planning/feature-notification-center-and-support-bundle/*
 !.planning/feature-notification-center-and-support-bundle/*.md
+# Pi P4/P5 acceptance host-agnostic track (03) planning notes (markdown only).
+!.planning/pi-acceptance-host-agnostic-202612/
+.planning/pi-acceptance-host-agnostic-202612/*
+!.planning/pi-acceptance-host-agnostic-202612/*.md
