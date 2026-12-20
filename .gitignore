@@ -956,3 +956,7 @@ r6_dev.cmd
 !.planning/feature-notification-center-and-support-bundle/
 .planning/feature-notification-center-and-support-bundle/*
 !.planning/feature-notification-center-and-support-bundle/*.md
+# foundation-main-green-and-wave4-debt-202612 track (GOAL 01: 主干 CI 转绿 + #2739 回归验证 + 第四波 deferred 清偿 + 全量快速套件复跑) planning notes (markdown only).
+!.planning/foundation-main-green-and-wave4-debt-202612/
+.planning/foundation-main-green-and-wave4-debt-202612/*
+!.planning/foundation-main-green-and-wave4-debt-202612/*.md
