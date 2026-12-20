@@ -27,44 +27,44 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 | 状态 | 编号 | issue | 位置 | 处置说明 |
 | --- | --- | --- | --- | --- |
-| TBD | X-UI-06-F02 | #2311 | src/processing/framework/algorithm_engine.cpp:47 | (回填) |
-| TBD | AG-13-F01 | #2314 | src/agent_ops/task_center_executor.cpp:244-255 | (回填) |
-| TBD | AG-13-F02 | #2314 | src/agent_ops/repair_approval.cpp:235-248 | (回填) |
-| TBD | SP-02-F03 | #2313 | src/workflow/artifact_gc.cpp:235-246 | (回填) |
-| TBD | SP-04-F01 | #2313 | src/grader/grader_matcher.cpp:42-53 | (回填) |
-| TBD | SP-05-F06 | #2313 | src/recipes/lab_source.cpp:103-107 | (回填) |
-| TBD | SP-07-F02 | #2313 | src/science_context/broker.cpp:155 | (回填) |
-| TBD | SP-07-F03 | #2313 | src/science_context/agent_adapter.cpp:359-361 | (回填) |
-| TBD | UI-18-F03 | #2310 | src/teaching/lab_completion_ledger.cpp:359-362 | (回填) |
+| already-fixed | X-UI-06-F02 | #2311 | src/processing/framework/algorithm_engine.cpp:47 | 上游 #2630 已修:algorithm engine 与 outputs_commands.cpp:448 一致,显式以 GUI 身份(QSettings("SICNU","SICNU GEO RS"))读取;现场注释(:50-53)逐字吻合 gist 修复建议 |
+| already-fixed | AG-13-F01 | #2314 | src/agent_ops/task_center_executor.cpp:244-255 | 上游 cd386aca0c(#2694)已修:行被 clearCompletedTasks 剪除后查 JobEngine 存活 job 快照终态;现场带 "#2312 AG-13-F01" 注释 |
+| already-fixed | AG-13-F02 | #2314 | src/agent_ops/repair_approval.cpp:235-248 | #1733/AS-007 HMAC 重构 + 5cf0127d3f(constantTimeEqual/64-hex digest)+ issue #2312 评论区抽样人工复核确认修复;gist 最小选项(文档标注工具链支持)已落地(:244 "Linux: getrandom(2)/dev/urandom") |
+| already-fixed | SP-02-F03 | #2313 | src/workflow/artifact_gc.cpp:235-246 | 上游 fa305efdbc 已修:主文件先 rename 隔离再清 sidecar,逐 artifact fail-closed staging;现场注释逐字吻合 gist 修复建议 |
+| fixed | SP-04-F01 | #2313 | src/grader/grader_matcher.cpp:42-53 | 本 track 实修:satisfyingStageEvidence 按 rubric.dimensions[].criteria[] 展开 evidenceKey 匹配的 acceptedAlternatives 联合匹配(与 judgeStage 同语义),evidenceId 排序去重;回归 tests/test_grader_wave5_alternatives.cpp(2 用例,先红后绿) |
+| fixed | SP-05-F06 | #2313 | src/recipes/lab_source.cpp:103-107 | 本 track 实修:filesWithSuffix 改 increment(ec) 错误码遍历(#1463 形状;provider_interfaces.cpp collectIds 一侧已被上游修复);扫描竞态降级为部分结果,不再抛 filesystem_error |
+| fixed | SP-07-F02 | #2313 | src/science_context/broker.cpp:155 | 本 track 实修:synthesize 锁内一次元数据快照(liveAuthority/capFacts shared_ptr/catalogGeneration/recipe revision+digest/sourceInfo),resolver/recipe-router/cache/observability 均内部自锁对象在锁外执行;回归 tests/test_science_context_wave5_broker_lock.cpp(阻塞 resolver 期间独立请求必须完成) |
+| already-fixed | SP-07-F03 | #2313 | src/science_context/agent_adapter.cpp:359-361 | 上游已修:RecipeRouterResult::totalMatches(:62)进管线(recipe_router.cpp:360),工具层 total 如实上报、truncated 按 hits<totalMatches 计算;与 exp.science_context.v1 TruncationMeta 契约一致 |
+| already-fixed | UI-18-F03 | #2310 | src/teaching/lab_completion_ledger.cpp:359-362 | 上游 53412c86bf(R30-T07 #2061)已修:unscoped 投影按 labId 去重,跨课程重名经 entryKey(labId,courseId) 落位;现场注释吻合 gist 修复建议 |
 
 ### #2652 `deferred-followup` 15 行
 
 | 状态 | 编号 | issue | 位置 | 处置说明 |
 | --- | --- | --- | --- | --- |
-| TBD | UI-07-F02 | #2310 | src/app/dialogs/stac_browser_dialog.cpp:465 | (回填) |
-| TBD | UI-08-F05 | #2310 | src/app/georeferencer/qgsgeoreftransform.cpp:234,260 | (回填) |
-| TBD | UI-11-F02 | #2310 | src/app/classification/qgsclassificationmainwindow.cpp:3007-3012 | (回填) |
-| TBD | UI-11-F03 | #2310 | src/app/classification/qgsclassificationmainwindow.cpp:4485-4492 | (回填) |
-| TBD | UI-11-F05 | #2310 | src/app/classification/rs_classify_flowchart_widget.cpp:355,367 | (回填) |
-| TBD | UI-12-F05 | #2310 | src/app/widgets/band_role_combo.cpp:19-30 | (回填) |
-| TBD | UI-16-F03 | #2310 | src/app/obia/rs_obia_main_window.cpp:947-952 | (回填) |
-| TBD | UI-17-F04 | #2310 | src/app/teaching_admin/teaching_admin_dock.cpp:151-156 | (回填) |
-| TBD | X-UI-02-F02 | #2311 | src/app/classification/rs_classify_flowchart_widget.cpp:69 | (回填) |
-| TBD | X-UI-03-F02 | #2311 | src/app/teaching_admin/teaching_admin_dock.cpp:157-176 | (回填) |
-| TBD | X-UI-03-F03 | #2311 | src/agent/agent_copilot_dock_widget.cpp:534-540 | (回填) |
-| TBD | X-UI-03-F04 | #2311 | src/app/widgets/python_script_editor.cpp:42 | (回填) |
-| TBD | X-UI-06-F03 | #2311 | src/app/workbench/georef_dual_window.cpp:250-252 | (回填) |
-| TBD | AG-03-F02 | #2312 | src/agent/raster_display_service.cpp:42 | (回填) |
-| TBD | AG-12-F03 | #2312 | src/agent/runtime/agent_tool_host.cpp:858-864 | (回填) |
+| wontfix-needs-design | UI-07-F02 | #2310 | src/app/dialogs/stac_browser_dialog.cpp:465 | worker-fetch cursor 的 timeout/cancel 需要 async STAC open 重设计(网络+UI 生命周期状态机);现场核实仍为同步 fetch 分支;属新增产品面决策 |
+| wontfix-needs-design | UI-08-F05 | #2310 | src/app/georeferencer/qgsgeoreftransform.cpp:234,260 | per-call QgsCoordinateTransform cache + worker offload 是 perf 重构,现现场无安全 seam(每次 transform 现建对象已正确释放);现场核实未变 |
+| wontfix-needs-design | UI-11-F02 | #2310 | src/app/classification/qgsclassificationmainwindow.cpp:3007-3012 | in-flight callback guard 跨 open-image 状态机,需独立 slice;现场核实未变 |
+| wontfix-needs-design | UI-11-F03 | #2310 | src/app/classification/qgsclassificationmainwindow.cpp:4485-4492 | path-restore ordering 依赖与 UI-11-F02 同一状态机 slice;现场核实未变 |
+| wontfix-needs-design | UI-11-F05 | #2310 | src/app/classification/rs_classify_flowchart_widget.cpp:355,367 | flowchart setter wiring 需跨 5 条 result path 的 per-flow state plumbing;现场核实未变 |
+| wontfix-needs-design | UI-12-F05 | #2310 | src/app/widgets/band_role_combo.cpp:19-30 | async populate 改 combo 契约需 caller audit;现场核实仍为同步 open+warn 模式 |
+| wontfix-needs-design | UI-16-F03 | #2310 | src/app/obia/rs_obia_main_window.cpp:947-952 | OBIA rehydrate worker offload(GUI 线程 IO 重设计);现场核实 rememberClassification 仍为同步持有;属线程模型重设计 |
+| wontfix-needs-design | UI-17-F04 | #2310 | src/app/teaching_admin/teaching_admin_dock.cpp:151-156 | Windows batch-grader terminate 路径平台特定(#ifdef 隔离),本 Linux 宿主不可测;跨平台 kill 语义需设计 |
+| wontfix-needs-design | X-UI-02-F02 | #2311 | src/app/classification/rs_classify_flowchart_widget.cpp:69 | inline setStyleSheet px scaling 需 uiScale token 转换设计;现场核实未变 |
+| wontfix-needs-design | X-UI-03-F02 | #2311 | src/app/teaching_admin/teaching_admin_dock.cpp:157-176 | 与 UI-17-F04 同族 Windows-only GUI-join;同理由 |
+| wontfix-needs-design | X-UI-03-F03 | #2311 | src/agent/agent_copilot_dock_widget.cpp:534-540 | copilot nested-processEvents 状态机重设计;**文件被本 track 写范围排除(→ 03/04/05 track)**,处置按"需重设计+移交"双依据 |
+| wontfix-needs-design | X-UI-03-F04 | #2311 | src/app/widgets/python_script_editor.cpp:42 | python editor in-process QThread 架构漂移(既有 documented follow-up);现场核实 runner+QThread 结构未变 |
+| wontfix-needs-design | X-UI-06-F03 | #2311 | src/app/workbench/georef_dual_window.cpp:250-252 | dual-window sync 子系统生产不可达,wiring 属产品决策;现场核实未变 |
+| already-fixed | AG-03-F02 | #2312 | src/agent/raster_display_service.cpp:42 | 上游已修:bandStatistics 的 GUI 线程同步扫描已移出(现场 :44 带 "#2312 AG-03-F02" 注释记录旧形态) |
+| wontfix-needs-design | AG-12-F03 | #2312 | src/agent/runtime/agent_tool_host.cpp:858-864 | discovery execute offload 需 host worker pool 契约;现场核实 spatial execute 仍同步;引入 offload 属运行时契约设计 |
 
 ### #2646 justified P3 4 条
 
 | 状态 | 编号 | 位置 | 处置说明 |
 | --- | --- | --- | --- |
-| TBD | R2-8 | src/processing/framework/output_retention.cpp(sink 注入点) | (回填) |
-| TBD | R2-15 残余 | src/app/dialogs/notification_center_dialog.cpp(重开探测) | (回填) |
-| TBD | R2-17 | src/app/diagnostics_bundle.cpp(home 大小写) | (回填) |
-| TBD | R3-8 | src/app/notification_store.h(beforeMs) | (回填) |
+| wontfix-needs-design | R2-8 | src/processing/framework/output_retention.cpp(sink 注入点) | evaluateRetention 唯一调用方仍是 CLI 进程(outputs_commands.cpp:586);GUI dry-run 面属新增产品面(D-012 决策保留),接口存在、sink 语义被 test_output_retention 锁定 |
+| wontfix-needs-design | R2-15 残余 | src/app/dialogs/notification_center_dialog.cpp(重开探测) | WorkspaceService 无 store 生命周期信号(其头不在本 track 写范围),窗口级 file-identity 探测列为后续项;残余与 #2646 处置时一致 |
+| wontfix-needs-design | R2-17 | src/app/diagnostics_bundle.cpp(home 大小写) | 产品目标 Linux,大小写不敏感 home 替换维持不做(代码内限界注释保留) |
+| wontfix-needs-design | R3-8 | src/app/notification_store.h(beforeMs) | NotificationFilter::beforeMs 仅测试使用,头注释 Reserved 保留;SQL/内存双路径对称性所需(notification_store.cpp:406/448/464 现场核实) |
 
 ## 剩余清单 / 边界
 
