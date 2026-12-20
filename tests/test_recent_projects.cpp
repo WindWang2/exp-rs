@@ -163,8 +163,12 @@ TEST_CASE( "re-opening a pinned project keeps the pin", "[recent_projects]" )
   REQUIRE( RecentProjects::recordOpen( sessionDir, b, 2000LL ) );
   entries = RecentProjects::list( sessionDir );
   REQUIRE( entries.size() == 2 );
-  REQUIRE( entries.front().path == b ); // b is newest…
-  REQUIRE( entries.back().pin );        // …but a's pin state persisted
+  // list() is newest-first (the UI layers pin-first ordering on top): a's
+  // re-open at 3000 ms makes it the newest AND it kept its pin.
+  REQUIRE( entries.front().path == a );
+  REQUIRE( entries.front().pin );
+  REQUIRE( entries.back().path == b );
+  REQUIRE_FALSE( entries.back().pin );
 }
 
 TEST_CASE( "recovery-copy sidecar paths are never recorded", "[recent_projects]" )
