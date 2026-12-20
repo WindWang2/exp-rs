@@ -234,3 +234,17 @@ REVIEW_LOG.md 的三个 findings 表，状态已翻转）。
 | gate-10 | GOAL 原文 grep 管道 | **0** |
 | cli_commands.cpp 零差异 | `git diff origin/master -- src/cli/cli_commands.cpp` | **空** |
 | read-only 零差异 | `git diff origin/master --name-only -- src/agent/mcp_server.cpp pi/ src/app/ src/geospatial/cog src/geospatial/convert src/geospatial/products src/data/governance` | **空** |
+
+## Phase 8 (2026-12-21, 收尾)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 存在性断言 1（终 HEAD） | goal-template「存在性断言」命令 1（6 文件 .agents/skills 遍历） | **空输出 → PASS** |
+| 存在性断言 2（终 HEAD） | 命令 2（docs/agents、review、.planning 引用遍历） | **空输出 → PASS** |
+| PR_BODY | 终稿落盘（Summary / Verification / Cross-review / OUT_OF_SCOPE 四项处置 / 未完成工作包=无） | ✓ |
+| push | `git push -u origin zcode/outputs-phase4-publish-convert-202612` | 见下 |
+| pr create | `gh pr create --base master --head zcode/outputs-phase4-publish-convert-202612 --title "feat: 产物管理四期——归档产物可读、导出即转换、STAC Item 发布与血缘图视图" --body-file .planning/.../PR_BODY.md` | 见下 |
+
+Phase-8 补记：git status --porcelain（planning commit）与 push/pr create 的原文
+输出按 runbook 第 7/8 步粘贴于此（若失败：stderr 原文 + 退出码记录，hook/BLOCKED
+重试一次，永不 force push）。
