@@ -56,17 +56,213 @@
 | ADR 撞号复核 | `ls docs/adr` | 0213 落位（0212 被 result-lattice 占用，D-001） |
 | 文档落盘 | docs/adr/0213-session-resilience.md、docs/development/session-resilience.md、docs/ui-architecture.md §39、CHANGELOG.md 条目 | 已入库（commit 281507457a + 后续） |
 
+## Runbook 偏差记录
+
+- 第 3 步"每 Phase 一 commit"：Phase 1–4 的改动共享 main_window.{h,cpp} 等文件且实施交叉推进，按文件组拆分 commit 会产生不可分的 staged 混块 → 以单 commit `281507457a` 覆盖 WP A–D（commit message 分项列出），Phase 5 = `5b1b5f479b`，其后恢复逐 Phase commit。`git status --porcelain` 快照见下。
+- 构建事故记录：Phase 2 期间同一构建树出现两个并发 ninja（一个遗留的无目标全量构建与目标构建竞争），已终止遗留进程；其半成品输出使后续构建图出现 ~1300 步 vendored 重编译（qgis_gui 等），由 `281507457a` 之后的 FULLBUILD 收敛。构建资源约束（-j2/-j1、RSS/负载监控）全程未违反。
+
+## git status --porcelain 快照（commit 281507457a 前的工作区，Phase 1–4 全量）
+
+```
+ M  .planning/feature-session-resilience-202612/DECISIONS.md
+ M  .planning/feature-session-resilience-202612/EVIDENCE.md
+ A  .planning/feature-session-resilience-202612/PR_BODY.md
+ A  .planning/feature-session-resilience-202612/REVIEW_LOG.md
+ M  CHANGELOG.md
+ A  docs/adr/0213-session-resilience.md
+ A  docs/development/session-resilience.md
+ M  docs/ui-architecture.md
+ M  src/app/CMakeLists.txt
+ M  src/app/diagnostics_bundle.cpp
+ M  src/app/main.cpp
+ M  src/app/main_window.cpp
+ M  src/app/main_window.h
+ M  src/app/main_window_menus.cpp
+ M  src/app/main_window_misc.cpp
+ M  src/app/main_window_project.cpp
+ A  src/app/session/autosave_store.cpp
+ A  src/app/session/autosave_store.h
+ A  src/app/session/crash_record.cpp
+ A  src/app/session/crash_record.h
+ A  src/app/session/recent_projects.cpp
+ A  src/app/session/recent_projects.h
+ A  src/app/session/recovery_dialog.cpp
+ A  src/app/session/recovery_dialog.h
+ A  src/app/session/safe_mode.cpp
+ A  src/app/session/safe_mode.h
+ A  src/app/session/session_paths.h
+ A  src/app/session/shortcut_editor_dialog.cpp
+ A  src/app/session/shortcut_editor_dialog.h
+ A  src/app/session/start_page_dialog.cpp
+ A  src/app/session/start_page_dialog.h
+ M  tests/CMakeLists.txt
+ A  tests/test_autosave_store.cpp
+ A  tests/test_crash_record.cpp
+ A  tests/test_recent_projects.cpp
+ A  tests/test_recovery_dialog.cpp
+ A  tests/test_safe_mode.cpp
+ A  tests/test_shortcut_editor.cpp
+ A  tests/test_start_page_dialog.cpp
+```
+
 ## OUT_OF_SCOPE
 
 （Phase 1–8 追加）
 
-### OUT_OF_SCOPE-01：main.cpp 崩溃标记块提前（自审修复，Phase 7 前置）
+### Runbook 偏差记录
+
+- 第 3 步"每 Phase 一 commit"：Phase 1–4 的改动共享 main_window.{h,cpp} 等文件且实施交叉推进，按文件组拆分 commit 会产生不可分的 staged 混块 → 以单 commit `281507457a` 覆盖 WP A–D（commit message 分项列出），Phase 5 = `5b1b5f479b`，其后恢复逐 Phase commit。`git status --porcelain` 快照见下。
+- 构建事故记录：Phase 2 期间同一构建树出现两个并发 ninja（一个遗留的无目标全量构建与目标构建竞争），已终止遗留进程；其半成品输出使后续构建图出现 ~1300 步 vendored 重编译（qgis_gui 等），由 `281507457a` 之后的 FULLBUILD 收敛。构建资源约束（-j2/-j1、RSS/负载监控）全程未违反。
+
+## git status --porcelain 快照（commit 281507457a 前的工作区，Phase 1–4 全量）
+
+```
+ M  .planning/feature-session-resilience-202612/DECISIONS.md
+ M  .planning/feature-session-resilience-202612/EVIDENCE.md
+ A  .planning/feature-session-resilience-202612/PR_BODY.md
+ A  .planning/feature-session-resilience-202612/REVIEW_LOG.md
+ M  CHANGELOG.md
+ A  docs/adr/0213-session-resilience.md
+ A  docs/development/session-resilience.md
+ M  docs/ui-architecture.md
+ M  src/app/CMakeLists.txt
+ M  src/app/diagnostics_bundle.cpp
+ M  src/app/main.cpp
+ M  src/app/main_window.cpp
+ M  src/app/main_window.h
+ M  src/app/main_window_menus.cpp
+ M  src/app/main_window_misc.cpp
+ M  src/app/main_window_project.cpp
+ A  src/app/session/autosave_store.cpp
+ A  src/app/session/autosave_store.h
+ A  src/app/session/crash_record.cpp
+ A  src/app/session/crash_record.h
+ A  src/app/session/recent_projects.cpp
+ A  src/app/session/recent_projects.h
+ A  src/app/session/recovery_dialog.cpp
+ A  src/app/session/recovery_dialog.h
+ A  src/app/session/safe_mode.cpp
+ A  src/app/session/safe_mode.h
+ A  src/app/session/session_paths.h
+ A  src/app/session/shortcut_editor_dialog.cpp
+ A  src/app/session/shortcut_editor_dialog.h
+ A  src/app/session/start_page_dialog.cpp
+ A  src/app/session/start_page_dialog.h
+ M  tests/CMakeLists.txt
+ A  tests/test_autosave_store.cpp
+ A  tests/test_crash_record.cpp
+ A  tests/test_recent_projects.cpp
+ A  tests/test_recovery_dialog.cpp
+ A  tests/test_safe_mode.cpp
+ A  tests/test_shortcut_editor.cpp
+ A  tests/test_start_page_dialog.cpp
+```
+
+## OUT_OF_SCOPE-01：main.cpp 崩溃标记块提前（自审修复，Phase 7 前置）
 发现：初版把安全模式 + 崩溃标记一起放在 QgsGui 之后——init 期间崩溃不在覆盖内，且安全模式的偏好读写必须晚于 QgsApplication::init() 的 QSettings 重定向。修复：拆两段（标记提前到身份设置后；安全模式保留在 init 后）。P2 级自愈，不待子代理报告。
 
-### OUT_OF_SCOPE-02：master 现存 64 条未翻译 UI 串（他 track 遗留）
+### Runbook 偏差记录
+
+- 第 3 步"每 Phase 一 commit"：Phase 1–4 的改动共享 main_window.{h,cpp} 等文件且实施交叉推进，按文件组拆分 commit 会产生不可分的 staged 混块 → 以单 commit `281507457a` 覆盖 WP A–D（commit message 分项列出），Phase 5 = `5b1b5f479b`，其后恢复逐 Phase commit。`git status --porcelain` 快照见下。
+- 构建事故记录：Phase 2 期间同一构建树出现两个并发 ninja（一个遗留的无目标全量构建与目标构建竞争），已终止遗留进程；其半成品输出使后续构建图出现 ~1300 步 vendored 重编译（qgis_gui 等），由 `281507457a` 之后的 FULLBUILD 收敛。构建资源约束（-j2/-j1、RSS/负载监控）全程未违反。
+
+## git status --porcelain 快照（commit 281507457a 前的工作区，Phase 1–4 全量）
+
+```
+ M  .planning/feature-session-resilience-202612/DECISIONS.md
+ M  .planning/feature-session-resilience-202612/EVIDENCE.md
+ A  .planning/feature-session-resilience-202612/PR_BODY.md
+ A  .planning/feature-session-resilience-202612/REVIEW_LOG.md
+ M  CHANGELOG.md
+ A  docs/adr/0213-session-resilience.md
+ A  docs/development/session-resilience.md
+ M  docs/ui-architecture.md
+ M  src/app/CMakeLists.txt
+ M  src/app/diagnostics_bundle.cpp
+ M  src/app/main.cpp
+ M  src/app/main_window.cpp
+ M  src/app/main_window.h
+ M  src/app/main_window_menus.cpp
+ M  src/app/main_window_misc.cpp
+ M  src/app/main_window_project.cpp
+ A  src/app/session/autosave_store.cpp
+ A  src/app/session/autosave_store.h
+ A  src/app/session/crash_record.cpp
+ A  src/app/session/crash_record.h
+ A  src/app/session/recent_projects.cpp
+ A  src/app/session/recent_projects.h
+ A  src/app/session/recovery_dialog.cpp
+ A  src/app/session/recovery_dialog.h
+ A  src/app/session/safe_mode.cpp
+ A  src/app/session/safe_mode.h
+ A  src/app/session/session_paths.h
+ A  src/app/session/shortcut_editor_dialog.cpp
+ A  src/app/session/shortcut_editor_dialog.h
+ A  src/app/session/start_page_dialog.cpp
+ A  src/app/session/start_page_dialog.h
+ M  tests/CMakeLists.txt
+ A  tests/test_autosave_store.cpp
+ A  tests/test_crash_record.cpp
+ A  tests/test_recent_projects.cpp
+ A  tests/test_recovery_dialog.cpp
+ A  tests/test_safe_mode.cpp
+ A  tests/test_shortcut_editor.cpp
+ A  tests/test_start_page_dialog.cpp
+```
+
+## OUT_OF_SCOPE-02：master 现存 64 条未翻译 UI 串（他 track 遗留）
 发现：`scripts/check_translation_freshness.py` 在 origin/master 基线代码上即 FAIL——近期合并的功能（Relocate Data Source / OTB segmentation / NotificationCenter 操作串 / Georef Sync / OBIA / ExperimentStudio 等）代码里有 tr() 串但 .ts 未刷新（基线 .ts unfinished=0，一次 lupdate 后出现 86 条 unfinished）。本 gate 必须在本分支 PASS → 已随本分支补齐全部 85+1 条翻译。**根因修复（上游刷新 .ts 的流程缺口）不在本 track 写范围**，建议产出方 track 在其 PR 中处理。
 
-### OUT_OF_SCOPE-03：sigaltstack 缺失（自审修复）
+### Runbook 偏差记录
+
+- 第 3 步"每 Phase 一 commit"：Phase 1–4 的改动共享 main_window.{h,cpp} 等文件且实施交叉推进，按文件组拆分 commit 会产生不可分的 staged 混块 → 以单 commit `281507457a` 覆盖 WP A–D（commit message 分项列出），Phase 5 = `5b1b5f479b`，其后恢复逐 Phase commit。`git status --porcelain` 快照见下。
+- 构建事故记录：Phase 2 期间同一构建树出现两个并发 ninja（一个遗留的无目标全量构建与目标构建竞争），已终止遗留进程；其半成品输出使后续构建图出现 ~1300 步 vendored 重编译（qgis_gui 等），由 `281507457a` 之后的 FULLBUILD 收敛。构建资源约束（-j2/-j1、RSS/负载监控）全程未违反。
+
+## git status --porcelain 快照（commit 281507457a 前的工作区，Phase 1–4 全量）
+
+```
+ M  .planning/feature-session-resilience-202612/DECISIONS.md
+ M  .planning/feature-session-resilience-202612/EVIDENCE.md
+ A  .planning/feature-session-resilience-202612/PR_BODY.md
+ A  .planning/feature-session-resilience-202612/REVIEW_LOG.md
+ M  CHANGELOG.md
+ A  docs/adr/0213-session-resilience.md
+ A  docs/development/session-resilience.md
+ M  docs/ui-architecture.md
+ M  src/app/CMakeLists.txt
+ M  src/app/diagnostics_bundle.cpp
+ M  src/app/main.cpp
+ M  src/app/main_window.cpp
+ M  src/app/main_window.h
+ M  src/app/main_window_menus.cpp
+ M  src/app/main_window_misc.cpp
+ M  src/app/main_window_project.cpp
+ A  src/app/session/autosave_store.cpp
+ A  src/app/session/autosave_store.h
+ A  src/app/session/crash_record.cpp
+ A  src/app/session/crash_record.h
+ A  src/app/session/recent_projects.cpp
+ A  src/app/session/recent_projects.h
+ A  src/app/session/recovery_dialog.cpp
+ A  src/app/session/recovery_dialog.h
+ A  src/app/session/safe_mode.cpp
+ A  src/app/session/safe_mode.h
+ A  src/app/session/session_paths.h
+ A  src/app/session/shortcut_editor_dialog.cpp
+ A  src/app/session/shortcut_editor_dialog.h
+ A  src/app/session/start_page_dialog.cpp
+ A  src/app/session/start_page_dialog.h
+ M  tests/CMakeLists.txt
+ A  tests/test_autosave_store.cpp
+ A  tests/test_crash_record.cpp
+ A  tests/test_recent_projects.cpp
+ A  tests/test_recovery_dialog.cpp
+ A  tests/test_safe_mode.cpp
+ A  tests/test_shortcut_editor.cpp
+ A  tests/test_start_page_dialog.cpp
+```
+
+## OUT_OF_SCOPE-03：sigaltstack 缺失（自审修复）
 SA_ONSTACK 未配 sigaltstack 时栈溢出型 SIGSEGV 无法运行处理器 → 已在 installSignalHandlers 注册 64 KiB 备用栈。P2 级自愈。
 
 ## 收尾报告
