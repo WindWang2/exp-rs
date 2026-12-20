@@ -204,3 +204,24 @@ discharged per GOAL precedence). Format: `D-<phase>-<n> · <topic>`.
 | `tests/CMakeLists.txt` | register new test targets | GOAL write scope `tests/**` |
 | `docs/adr/0214-output-publish-and-convert.md` | named by GOAL autonomy default 3 | — |
 | `CHANGELOG.md` | WP E deliverable | GOAL WP E |
+
+## Phase 5 (implementation rulings)
+
+### D-5-1 · Translation catalog regeneration scope
+- The freshness gate failed with 53 new messages: this track's new tr() strings
+  (lineage graph, delivery-format dialog) AND master drift accumulated since
+  phase 3 (DataDoctor/GeorefDualWindow/NotificationCenter/OTB segmentation/
+  relocate-data-source/ExperimentStudio fault scenarios).
+- **Taken: one lupdate regeneration (`-no-obsolete -locations none`, the exact
+  sicnu_i18n_update invocation) + full Chinese translations for ALL 53 entries**
+  (the phase-3 precedent: the gate must be green on the PR even for drift the
+  track did not author).
+
+### D-5-2 · `#rsRibbonQat` theme-parity drift fix
+- `test_theme_selector_parity` failed on master: the required selector
+  `#rsRibbonQat` exists in NEITHER stylesheet (the ribbon controller's
+  `findChild` anticipates a QAT container that carries no styling yet).
+- **Taken: add the container rule to BOTH themes** (`background: transparent;
+  border: none;` — sibling-consistent chrome) rather than weakening the test's
+  required list: the test's contract is the stricter master direction, and the
+  rule is inert until the container appears.

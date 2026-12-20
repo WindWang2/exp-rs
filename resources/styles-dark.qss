@@ -990,6 +990,11 @@ QPlainTextEdit[errorState="true"] {
 #rsRibbonSystemMenu::menu-indicator { image: none; width: 0; }
 
 /* ============ ArcGIS Pro–style ribbon ============ */
+/* QAT container row (chrome container; children carry their own rules). */
+#rsRibbonQat {
+    background: transparent;
+    border: none;
+}
 #rsRibbonBar {
     background: #1E2229;
     border: none;

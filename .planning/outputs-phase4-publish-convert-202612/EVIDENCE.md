@@ -155,3 +155,23 @@ in Phase 0) — will be recorded with the first `cmake --build` invocation.
 ?? src/agent/widgets/lineage_graph_widget.h
 ?? tests/test_lineage_graph.cpp
 ```
+
+## Phase 5 (2026-12-21, WP E 收尾)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| gate-5 knowledge page | `node --test pi/test/scientific_workflow_compiler_11.test.mjs` | **exit 0（5/5）** — 二次复验（Phase 0 已验一次）；三期记录的超限已被上游修复（D-0-5），本 track 未触碰该页 |
+| gate-7 freshness | `python scripts/check_translation_freshness.py --repo-root .` | **PASS（unfinished=0, new=0）** — lupdate 重生成（53 新增 / 9 obsolete 移除）+ 53 条全量中文翻译（含 master 漂移条目，D-5-1） |
+| gate-7 parity | `ctest -R test_theme_selector_parity -j1` | **100% out of 4** — 附带修复 master 预存漂移：`#rsRibbonQat` 两侧 qss 均缺（测试要求）→ 双主题补容器规则（D-5-2） |
+| docs | ADR 0214 / docs/agent/output-stac-publish.md / docs/cli/outputs.md（--format + publish）/ docs/agent/mcp-resources.md（归档读取）/ docs/ui-architecture.md（5.3 Lineage graph）/ CHANGELOG | Phase 1-5 期间全部落盘 ✓ |
+| Pi 侧 | pi/mcp_bridge.ts、pi/exp-rs-spatial.ts | 零改动（read-only 遵守 ✓） |
+
+### git status --porcelain (Phase 5 commit)
+
+```
+ M .planning/outputs-phase4-publish-convert-202612/DECISIONS.md
+ M .planning/outputs-phase4-publish-convert-202612/EVIDENCE.md
+ M resources/styles-dark.qss
+ M resources/styles.qss
+ M resources/translations/sicnu_zh_CN.ts
+```
