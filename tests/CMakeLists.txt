@@ -272,6 +272,10 @@ function(sicnu_add_source_contract_test NAME)
   sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
 endfunction()
 
+# Wave-5 (#2723/#2724/#2725/#2732): source-contract pins for the #2739 fixes
+# that shipped without a regression test (subagent #1 audit).
+sicnu_add_source_contract_test(test_app_wave5_review2739_pins)
+
 # W4-44 processing-algorithms narrow lane. The generic processing target links
 # the monolithic processing library, which makes a completed algorithm cluster
 # hostage to unrelated in-flight provider edits. This lane compiles only the
@@ -636,6 +640,14 @@ sicnu_add_dialog_test(test_data_doctor_dialog
   # GOAL 02: the dialog now appends batch verdicts to the notification store.
   EXTRA_LIBS sicnu_geospatial Sicnu::notification_core
   TEST_PREFIX "test_data_doctor_dialog::"
+)
+
+# Wave-5 (#2725): exportReport must fail loudly on an unwritable path and
+# write real content on a valid one (QFile QString-path behavior).
+sicnu_add_dialog_test(test_app_wave5_export_behavior
+  MAIN_SOURCE ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial Sicnu::notification_core
+  TEST_PREFIX "test_app_wave5_export_behavior::"
 )
 
 # Track 02 WP C — runtime observability panel (offscreen, read-only sections).
@@ -12911,6 +12923,15 @@ target_link_libraries(test_grader_engine PRIVATE
 )
 sicnu_discover_tests(test_grader_engine TEST_PREFIX "test_grader_engine::")
 
+# Wave-5 (SP-04-F01 #2313): sequencing/requiredStages probes must honor a
+# criterion's acceptedAlternatives. Same leaf lane as test_grader_engine.
+add_executable(test_grader_wave5_alternatives test_grader_wave5_alternatives.cpp)
+target_link_libraries(test_grader_wave5_alternatives PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_grader
+)
+sicnu_discover_tests(test_grader_wave5_alternatives TEST_PREFIX "test_grader_wave5_alternatives::")
+
 add_executable(test_grader_adapters test_grader_adapters.cpp)
 target_link_libraries(test_grader_adapters PRIVATE
   Catch2::Catch2WithMain
@@ -16221,6 +16242,18 @@ target_include_directories(test_science_context_concurrency PRIVATE ${CMAKE_SOUR
 sicnu_discover_tests(test_science_context_concurrency
   TEST_PREFIX "test_science_context_concurrency::"
   PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
+)
+
+# Wave-5 (SP-07-F02 #2313): the broker lock must not span resolver disk IO.
+add_executable(test_science_context_wave5_broker_lock test_science_context_wave5_broker_lock.cpp)
+target_link_libraries(test_science_context_wave5_broker_lock PRIVATE
+  Sicnu::ScienceContext
+  Catch2::Catch2WithMain
+)
+target_include_directories(test_science_context_wave5_broker_lock PRIVATE ${CMAKE_SOURCE_DIR}/src)
+sicnu_discover_tests(test_science_context_wave5_broker_lock
+  TEST_PREFIX "test_science_context_wave5_broker_lock::"
+  PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
 )
 
 # Science context live-authority probes: broker + real ScientificRecipeRegistry

@@ -53,30 +53,30 @@ REQUIRE( GDALSetGeoTransform( ds, geoTransform ) == CE_None );
 
 | 问题 | 修复文件(#2739 diff) | 对应测试(是否存在) | 验证命令 |
 | --- | --- | --- | --- |
-| 2714 | `src/processing/providers/gdal_tools/gdal_tool_wrapper.cpp`(+`batch_processing_dialog.cpp` 共享) | `tests/test_gdal_tool_wrapper.cpp` 新增用例(+195) | `ctest -R test_gdal_tool_wrapper -j1` |
+| 2714 | `src/processing/providers/gdal_tools/gdal_tool_wrapper.cpp` | `tests/test_gdal_tool_wrapper.cpp` 新增用例(+195) | `ctest -R test_gdal_tool_wrapper -j1` |
 | 2715 | 同上(暂存路径只替换完全相同的参数) | 同上 | 同上 |
 | 2716 | `src/operators/rs/rs_spectral_index_operator.cpp`(DNBR→dNBR 身份) | `tests/test_r33_t04_spectral_claim_contract.cpp` 新增 "dNBR resume identity distinguishes post-fire bands" | `ctest -R test_r33_t04_spectral_claim_contract -j1` |
 | 2717 | `src/operators/rs/rs_terrain_landform_operator.cpp`(Byte / NoData 255) | `tests/test_terrain_analytics_e2e.cpp` 新增用例(+42) | `ctest -R test_terrain_analytics_e2e -j1` |
-| 2718 | `src/operators/gdal/gdal_polygonize_operator.cpp`(GDALClose 失败不发布) | R2–R3 核对(疑无专属用例 → 补) | `ctest -R test_operators_swarm_w4_35 -j1`(先核对) |
+| 2718 | `src/operators/gdal/gdal_polygonize_operator.cpp`(GDALClose 失败不发布) | `tests/test_operators_swarm_w4_35.cpp` 源契约钉(`dstCloseErr != CE_None` + 清理文案,+2 行;子代理 #1 核对) | `ctest -R test_operators_swarm_w4_35 -j1` |
 | 2719 | `src/processing/algorithms/mosaic_blend.cpp`(奇数边进粗网格) | `tests/test_mosaic_blend.cpp` 新增用例(+32) | `ctest -R test_mosaic_blend -j1` |
 | 2720 | `src/app/georeferencer/rs_sift_matcher.cpp`/`.h` + `rs_sift_dialog.h`(内点率用截断匹配数) | `tests/test_sift_matcher.cpp` 新增用例(+37) | `ctest -R test_sift_matcher -j1` |
-| 2721 | `src/operators/rs/rs_recode_operator.cpp`(identity 后置,保目标类色) | R2–R3 核对(test_r26_workbench_classification_ux 扩展是否覆盖) | `ctest -R test_r26_workbench_classification_ux -j1` |
-| 2722 | `src/analysis/segmentation/rs_hierarchy_class_consolidator.cpp` + `src/app/classification/qgsclassificationmainwindow.cpp`/`.h`(重编码成功后才改样本/类定义) | `tests/test_r27_t04_classification_orphan.cpp` 扩展(+52) | `ctest -R test_r27_t04_classification_orphan -j1` |
-| 2723 | `src/app/dialogs/batch_processing_dialog.cpp`(取消不再报成功) | R2–R3 核对(test_r31_t03_post_process_cancel 是否覆盖) | `ctest -R test_r31_t03_post_process_cancel -j1` |
-| 2724 | `src/app/dialogs/stac_browser_dialog.cpp`(回调 receiver 改 qApp) | R2–R3 核对 → 缺则补 | `ctest -R test_geospatial_swarm_w4_31 -j1`(先核对) |
-| 2725 | `src/app/dialogs/runtime_observability_dialog.cpp` + `src/app/dialogs/data_doctor_dialog.cpp`(导出失败提示 + QFile 路径) | R2–R3 核对 → 缺则补 | `ctest -R test_runtime_observability -j1`(先核对存在性) |
+| 2721 | `src/operators/rs/rs_recode_operator.cpp` + `src/app/classification/rs_post_process_task.cpp`(identity 后置,保目标类色;两处均带 #2721 注释) | `tests/test_r31_t03_post_process_cancel.cpp` "Post-process recode: identity mapping keeps the surviving class color"(+96;子代理 #1 勘误) | `ctest -R test_r31_t03_post_process_cancel -j1` |
+| 2722 | `src/analysis/segmentation/rs_hierarchy_class_consolidator.cpp` + `src/app/classification/qgsclassificationmainwindow.cpp`/`.h`(重编码成功后才改样本/类定义) | `tests/test_r26_workbench_classification_ux.cpp` "ClassificationStudio: a failed class merge leaves samples and defs unchanged"(+128;子代理 #1 勘误) + `tests/test_r27_t04_classification_orphan.cpp`(+52) | `ctest -R test_r26_workbench_classification_ux -j1` |
+| 2723 | `src/app/dialogs/batch_processing_dialog.cpp`(+4,取消分支 QMessageBox 计数;子代理 #1 勘误:+4 属本条非 2714/2715 共享) | **#2739 无任何测试**(r31_t03 的 +96 全属 2721)→ wave5 源契约钉补 | wave5:`ctest -R test_app_wave5_review2739_pins -j1` |
+| 2724 | `src/app/dialogs/stac_browser_dialog.cpp`(3 处回调 receiver 改 qApp) | #2739 无对应测试 → wave5 源契约钉补 | wave5:`ctest -R test_app_wave5_review2739_pins -j1` |
+| 2725 | `src/app/dialogs/runtime_observability_dialog.cpp` + `src/app/dialogs/data_doctor_dialog.cpp`(导出失败提示 + QFile 路径) | #2739 无对应测试 → wave5 源契约钉补 | wave5:`ctest -R test_app_wave5_review2739_pins -j1` |
 | 2726 | `src/processing/algorithms/temporal/temporal_fit.cpp` + `src/operators/rs/rs_temporal_phenology_operator.cpp`(doy 0 = 无时相) | `tests/test_temporal_irregular.cpp` 新增用例(+46) | `ctest -R test_temporal_irregular -j1` |
 | 2727 | `src/geospatial/remote/remote_identity_token.cpp`(去分号与 %3D 凭据) | `tests/test_io_uri.cpp` 新增用例(+30) | `ctest -R test_io_uri -j1` |
 | 2728 | `src/dataset/split.cpp`(时间切分忽略缺失时间) | `tests/test_split_leakage.cpp` 新增用例(+183) | `ctest -R test_split_leakage -j1` |
 | 2729 | `src/dataset/split.cpp`(无范围样本不进空间缓冲训练集) | 同上 | 同上 |
 | 2730 | `src/geospatial/cog/cog_validator.cpp`(概览两轴都要进一瓦片) | R2–R3 核对(test_geospatial_swarm_w4_31 扩展 +85) | `ctest -R test_geospatial_swarm_w4_31 -j1` |
 | 2731 | `src/geospatial/crs/grid_descriptor.cpp`(footprintPolygon 沿边界走) | `tests/test_io_grid_descriptor.cpp` 新增用例(+56) | `ctest -R test_io_grid_descriptor -j1` |
-| 2732 | `src/app/obia/rs_obia_main_window.cpp`(光谱半径不再标成米) | R2–R3 核对 → 缺则补 | `ctest -R test_obia_integration -j1`(先核对) |
+| 2732 | `src/app/obia/rs_obia_main_window.cpp`(GUI tooltip "metres"→"spectral distance";操作面快照无涉,已核对无回归) | #2739 无对应测试 → wave5 源契约钉补 | wave5:`ctest -R test_app_wave5_review2739_pins -j1` |
 | 2733 | `src/agent/spatial_tools/sample_tools.cpp`(EPSG:4326 OAMS_TRADITIONAL_GIS_ORDER) | `tests/test_agent_swarm_p2_spatial_tools.cpp` 扩展(+118) | `ctest -R test_agent_swarm_p2_spatial_tools -j1` |
 | 2734 | `src/agent/spatial_tools/spectral_spatial_tools.cpp`(完整逆仿射) | `tests/test_spectral_agent_tools.cpp` 扩展(+88) | `ctest -R test_spectral_agent_tools -j1` |
-| 2735 | `src/analysis/segmentation/rs_parent_link.cpp` + `src/analysis/segmentation/rs_majority_vote.h`(宽下标 / Count 模板化) | R2–R3 核对(test_object_hierarchy 是否覆盖 parent_link) | `ctest -R test_object_hierarchy -j1` |
+| 2735 | `src/analysis/segmentation/rs_parent_link.cpp` + `src/analysis/segmentation/rs_majority_vote.h`(宽下标 / Count 模板化) | `tests/test_object_hierarchy.cpp` "ParentLink visits every pixel on a wide index"(带 #2735 注释;子代理 #1 核对) | `ctest -R test_object_hierarchy -j1` |
 | 2736 | `src/analysis/segmentation/rs_object_hierarchy.cpp` + `rs_hierarchy_class_consolidator.cpp` + `rs_majority_vote.h`(pixelCount64) | `tests/test_object_hierarchy.cpp` 扩展(+192) | `ctest -R test_object_hierarchy -j1` |
-| 2737 | `src/analysis/segmentation/rs_otb_segmenter.cpp`(崩溃退出不算成功) | R2–R3 核对(test_operators_swarm_w4_35 +2) | `ctest -R test_operators_swarm_w4_35 -j1` |
+| 2737 | `src/analysis/segmentation/rs_otb_segmenter.cpp`(崩溃退出不算成功) | `tests/test_object_hierarchy.cpp` "OtbSegmenter treats CrashExit as failure even when a label GeoTIFF exists"(伪造 otbcli 写 label 后 kill 自身;仅非 Unix SKIP;子代理 #1 勘误) | `ctest -R test_object_hierarchy -j1` |
 | 2738 | `src/analysis/classification/rs_classifier_mlp.cpp`/`.h`(NaN 第 0 列不做 argmax) | `tests/test_classifier_mlp.cpp` 扩展(+64) | `ctest -R test_classifier_mlp -j1` |
 
 R2–R3 起点结论:25 处修复中 ≥ 14 处已带 #2739 自带回归测试;标"R2–R3 核对"的 11 处在 R2–R3 逐一定查,缺用例的按 Autonomy default #2 补最小用例(目标 ≥ 10 条,命名 `test_<module>_wave5_<topic>`)。

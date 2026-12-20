@@ -100,15 +100,18 @@ std::vector<fs::path> filesWithSuffix( const fs::path &dir, const std::string &s
   std::error_code ec;
   if ( !fs::is_directory( dir, ec ) )
     return out;
-  for ( const auto &entry : fs::directory_iterator( dir, ec ) )
+  // Error-code walk (#1463, SP-05-F06): the range-for form only catches
+  // CONSTRUCTION failures — an increment error (an entry removed mid-scan)
+  // throws filesystem_error out of loadLabDirectory. Increment through the
+  // error_code overload; a scan race degrades to the files collected so far,
+  // never an escaping throw.
+  for ( fs::directory_iterator it( dir, ec ), end; !ec && it != end; it.increment( ec ) )
   {
-    if ( ec )
-      break;
-    if ( entry.is_regular_file() && entry.path().filename().string().size() >= suffix.size() &&
-         entry.path().filename().string().compare(
-           entry.path().filename().string().size() - suffix.size(),
-           suffix.size(), suffix ) == 0 )
-      out.push_back( entry.path() );
+    std::error_code entryEc;
+    const std::string name = it->path().filename().string();
+    if ( it->is_regular_file( entryEc ) && !entryEc && name.size() >= suffix.size() &&
+         name.compare( name.size() - suffix.size(), suffix.size(), suffix ) == 0 )
+      out.push_back( it->path() );
   }
   std::sort( out.begin(), out.end() );
   return out;

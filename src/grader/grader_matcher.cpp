@@ -39,16 +39,42 @@ std::optional<std::string> declaredStageExpectation( const std::string &stageKey
 }
 
 /// Stage-kind evidence satisfying a stage key's declared expectation.
+/// SP-04-F01 (#2313): judgeStage unions a criterion's acceptedAlternatives
+/// into its any-of candidates, so the probes that ask the same question —
+/// sequencing prerequisites and requiredStages satisfaction — must union
+/// them too, or one bundle reads Earned to the criterion and "no stage
+/// evidence" to the probes. The declared expectation (requiredStages entry,
+/// or any state when none) filters the union exactly as it filtered the
+/// primary key before.
 std::vector<const GradeEvidenceItem *> satisfyingStageEvidence( const std::string &stageKey,
                                                                const GradingRubric &rubric,
                                                                const EvidenceIndex &index )
 {
     std::vector<const GradeEvidenceItem *> satisfying;
     const auto expectation = declaredStageExpectation( stageKey, rubric );
-    for ( const GradeEvidenceItem *item : index.stageItems( stageKey ) ) {
-        if ( !expectation || item->state == *expectation )
-            satisfying.push_back( item );
+    std::vector<std::string> keys{ stageKey };
+    for ( const Dimension &dimension : rubric.dimensions )
+        for ( const Criterion &criterion : dimension.criteria )
+            if ( criterion.evidenceKey == stageKey )
+                keys.insert( keys.end(), criterion.stage.acceptedAlternatives.begin(),
+                             criterion.stage.acceptedAlternatives.end() );
+    for ( const std::string &key : keys ) {
+        for ( const GradeEvidenceItem *item : index.stageItems( key ) ) {
+            if ( !expectation || item->state == *expectation )
+                satisfying.push_back( item );
+        }
     }
+    // Alternatives may overlap the primary key (or each other); the
+    // evidenceId-sorted dedup mirrors judgeStage's candidate handling.
+    std::sort( satisfying.begin(), satisfying.end(),
+               []( const GradeEvidenceItem *a, const GradeEvidenceItem *b ) {
+                   return a->evidenceId < b->evidenceId;
+               } );
+    satisfying.erase( std::unique( satisfying.begin(), satisfying.end(),
+                                   []( const GradeEvidenceItem *a, const GradeEvidenceItem *b ) {
+                                       return a->evidenceId == b->evidenceId;
+                                   } ),
+                      satisfying.end() );
     return satisfying;
 }
 

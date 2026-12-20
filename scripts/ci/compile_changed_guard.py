@@ -15,6 +15,9 @@ import sys
 from pathlib import Path
 
 CALL_RE = re.compile(r"GDALSetGeoTransform\s*\(\s*[^,]+,\s*((?:[^()]|\([^()]*\))+)\s*\)")
+# C++ member form (GDALDataset::SetGeoTransform takes double*, one argument):
+# ds->SetGeoTransform( gt ) / ds.SetGeoTransform( gt )
+MEMBER_CALL_RE = re.compile(r"(?:->|\.)\s*SetGeoTransform\s*\(\s*((?:[^()]|\([^()]*\))+)\s*\)")
 CAST_RE = re.compile(r"^const_cast\s*<\s*double\s*\*?\s*>\s*\(\s*(.+?)\s*\)$")
 CONST_DECL_RE = re.compile(r"const\s+double\s+(\w+)\s*\[|const\s+QVector<double>\s+(\w+)\b")
 NONCONST_DECL_RE = re.compile(r"(?<!const )\bdouble\s+(\w+)\s*\[|std::array<double,\s*6>\s+(\w+)\b|(?<!const )QVector<double>\s+(\w+)\b")
@@ -37,7 +40,8 @@ def violations(path: Path) -> tuple[list[tuple[int, str]], int]:
                 nonconst_decls.setdefault(name, []).append(i + 1)
     found = []
     casted = 0
-    for m in CALL_RE.finditer(text):
+    calls = list(CALL_RE.finditer(text)) + list(MEMBER_CALL_RE.finditer(text))
+    for m in calls:
         call_line = text.count("\n", 0, m.start()) + 1
         arg = m.group(1).strip()
         if CAST_RE.match(arg):
@@ -68,7 +72,8 @@ def main() -> int:
     for path in sorted((root / "tests").glob("**/*.cpp")):
         found, casted = violations(path)
         total_casted += casted
-        total_calls += len(CALL_RE.findall(path.read_text(encoding="utf-8", errors="replace")))
+        content = path.read_text(encoding="utf-8", errors="replace")
+        total_calls += len(CALL_RE.findall(content)) + len(MEMBER_CALL_RE.findall(content))
         for line, ident in found:
             bad.append(f"{path}:{line}: const double '{ident}' passed by pointer (GCC [-fpermissive])")
     for b in bad:

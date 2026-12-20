@@ -732,7 +732,9 @@ std::string writeTemporalFixtureRaster( const QString &path )
   REQUIRE( driver != nullptr );
   GDALDataset *ds = driver->Create( path.toUtf8().constData(), 8, 8, 1, GDT_Byte, nullptr );
   REQUIRE( ds != nullptr );
-  const double geoTransform[6] = { 500000.0, 10.0, 0.0, 5000000.0, 0.0, -10.0 };
+  // GDALDataset::SetGeoTransform takes double*; a const array fails GCC
+  // [-fpermissive] (same class as the master CI test_obia_integration break).
+  double geoTransform[6] = { 500000.0, 10.0, 0.0, 5000000.0, 0.0, -10.0 };
   ds->SetGeoTransform( geoTransform );
   const unsigned char row[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
   for ( int y = 0; y < 8; ++y )
