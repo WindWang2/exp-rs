@@ -30,6 +30,16 @@
 - master 对照:`git show 07758c42c:tests/test_r14_D_vector_edit_honesty.cpp` 重建同目标后 `ctest -R test_r14_D_vector_edit_honesty -j1 --timeout 120` → **8/24 failed**(Delete/Cut/Paste/Digitizing/Edit-menu/Facade-toggle/Facade-batch/Facade-refused),证明全套件失败为基线既有;本 track 版本首轮亦 8/24 failed,但失败集合不同(模态看门狗把部分 timeout 转为 subprocess aborted)。
 - gdb 定位本 track 版本 teardown abort:`InspectorHost::registerSection` destroyed lambda 访问已析构 `m_sections`(P0 out-of-scope);测试侧显式清理后 `ctest -R test_r14_D_vector_edit_honesty -j1 --timeout 120` → **100% tests passed, 24/24**,exit 0,总耗时 64.76 s。
 
+
+## R9 首轮(2026-12-21,环境修正前)
+
+- 命令:`/tmp/run_fast_suite.sh .build/linux-dev /tmp/fast_suite_logs 200`(实际发现 12813 条 FAST;12930 总量,排除 117 条 SLOW/LONG_RUN/tier=platform)。完成块 1–4,第 5 块进行中主动停止,保留日志 `/tmp/fast_suite_logs/`。
+- 块 1:200/200 passed;块 2:198/200;块 3:197/200;块 4:182/200。累计 18 个失败。
+- 归因:
+  - 9 个 operator 失败 = 测试 fixture 未 `GDALAllRegister()`(`test_operators_swarm_w1_23.cpp` / `test_mixed_swarm_w1_22.cpp` 的 4 个 helper)→ 本 track 测试侧补初始化,目标 9 例复跑全绿。
+  - 2 个 Python 脚本失败 = 宿主 `PYTHONHOME` 指向 3.12 而 `python3` 为 3.14,`assert _sre.MAGIC == MAGIC` → 环境变量问题;后续运行统一 `env -u PYTHONHOME`。
+  - 7 个其余失败(CRS ballpark、palette count、permission edge、range-cache disk×2、vector interchange SIGSEGV、io hints)所在实现与测试文件相对 `07758c42c` 均未修改,且不链接本 track 修改的 grader/recipes/science-context → 基线/宿主环境候选,留待全套件结论后逐条记录。
+
 ## 轮次表
 
 | 轮 | 改动 | 验证 | 结果 | 下一步 |

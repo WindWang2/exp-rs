@@ -44,6 +44,7 @@ QString writeFloatStack( const QString &path, int w, int h,
                          const std::vector<std::vector<float>> &bands,
                          const std::vector<std::pair<const char *, const char *>> &metadata = {} )
 {
+  GDALAllRegister();
   GDALDriverH driver = GDALGetDriverByName( "GTiff" );
   REQUIRE( driver != nullptr );
   GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), w, h,
@@ -64,6 +65,7 @@ QString writeFloatStack( const QString &path, int w, int h,
 QString writeUnreferencedFloat( const QString &path, int w, int h,
                                 const std::vector<float> &values )
 {
+  GDALAllRegister();
   GDALDriverH driver = GDALGetDriverByName( "GTiff" );
   REQUIRE( driver != nullptr );
   GDALDatasetH ds =

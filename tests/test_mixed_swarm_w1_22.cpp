@@ -42,6 +42,7 @@ namespace
 QString writeU32Raster( const QString &path, int w, int h,
                         const std::vector<uint32_t> &values )
 {
+    GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     REQUIRE( driver != nullptr );
     GDALDatasetH ds =
@@ -59,6 +60,7 @@ QString writeU32Raster( const QString &path, int w, int h,
 QString writeUnreferencedFloatRaster( const QString &path, int w, int h,
                                       const std::vector<float> &values )
 {
+    GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     REQUIRE( driver != nullptr );
     GDALDatasetH ds =

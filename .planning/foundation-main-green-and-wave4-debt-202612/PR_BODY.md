@@ -19,7 +19,31 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 | 问题 | 命令 | 退出码 |
 | --- | --- | --- |
-| TBD | (R2–R3 执行后逐行回填) | |
+| 2714 | `ctest -R test_gdal_tool_wrapper -j1` | 0 |
+| 2715 | `ctest -R test_gdal_tool_wrapper -j1` | 0 |
+| 2716 | `ctest -R test_r33_t04_spectral_claim_contract -j1` | 0 |
+| 2717 | `ctest -R test_terrain_analytics_e2e -j1` | 0 |
+| 2718 | `ctest -R test_operators_swarm_w4_35 -j1` | 0 |
+| 2719 | `ctest -R test_mosaic_blend -j1` | 0 |
+| 2720 | `ctest -R test_sift_matcher -j1` | 0 |
+| 2721 | `ctest -R test_r31_t03_post_process_cancel -j1` | 0 |
+| 2722 | `ctest -R 'test_r26_workbench_classification_ux|test_r27_t04_classification_orphan' -j1` | 0 |
+| 2723 | `ctest -R test_app_wave5_review2739_pins -j1` | 0 |
+| 2724 | `ctest -R test_app_wave5_review2739_pins -j1` | 0 |
+| 2725 | `ctest -R 'test_app_wave5_review2739_pins|test_app_wave5_export_behavior' -j1` | 0 |
+| 2726 | `ctest -R test_temporal_irregular -j1` | 0 |
+| 2727 | `ctest -R test_io_uri -j1` | 0 |
+| 2728 | `ctest -R test_split_leakage -j1` | 0 |
+| 2729 | `ctest -R test_split_leakage -j1` | 0 |
+| 2730 | `ctest -R test_geospatial_swarm_w4_31 -j1` | 0 |
+| 2731 | `ctest -R test_io_grid_descriptor -j1` | 0 |
+| 2732 | `ctest -R 'test_app_wave5_review2739_pins|test_obia_main_window' -j1` | 0 |
+| 2733 | `ctest -R test_agent_swarm_p2_spatial_tools -j1` | 0 |
+| 2734 | `ctest -R test_spectral_agent_tools -j1` | 0 |
+| 2735 | `ctest -R test_object_hierarchy -j1` | 0 |
+| 2736 | `ctest -R test_object_hierarchy -j1` | 0 |
+| 2737 | `ctest -R test_object_hierarchy -j1` | 0 |
+| 2738 | `ctest -R test_classifier_mlp -j1` | 0 |
 
 ## deferred 处置表(24 + 4 行,每行有且仅有一个状态)
 
