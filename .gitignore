@@ -956,3 +956,7 @@ r6_dev.cmd
 !.planning/feature-notification-center-and-support-bundle/
 .planning/feature-notification-center-and-support-bundle/*
 !.planning/feature-notification-center-and-support-bundle/*.md
+# Session-resilience track (GOAL 02: autosave / crash recovery / recent projects / shortcut editor) planning notes (markdown only).
+!.planning/feature-session-resilience-202612/
+.planning/feature-session-resilience-202612/*
+!.planning/feature-session-resilience-202612/*.md
