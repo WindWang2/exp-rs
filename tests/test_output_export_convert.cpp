@@ -54,6 +54,30 @@ std::string makeGtiff( const std::string &path, bool georeferenced )
     return path;
 }
 
+/// Same minimal GeoTIFF but GDT_Byte (KMZ's native dtype).
+std::string makeByteGtiff( const std::string &path, bool georeferenced )
+{
+    GDALAllRegister();
+    GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+    REQUIRE( driver != nullptr );
+    GDALDatasetH ds = GDALCreate( driver, path.c_str(), 16, 16, 1, GDT_Byte, nullptr );
+    REQUIRE( ds != nullptr );
+    if ( georeferenced )
+    {
+        double gt[6] = { 30.0, 1.0, 0.0, 60.0, 0.0, -1.0 };
+        GDALSetGeoTransform( ds, gt );
+        GDALSetProjection(
+            ds, "GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]],"
+                "PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]" );
+    }
+    GDALRasterBandH band = GDALGetRasterBand( ds, 1 );
+    std::vector<unsigned char> line( 16, 7 );
+    for ( int row = 0; row < 16; ++row )
+        GDALRasterIO( band, GF_Write, 0, row, 16, 1, line.data(), 16, 1, GDT_Byte, 0, 0 );
+    GDALClose( ds );
+    return path;
+}
+
 struct Fixture
 {
     QTemporaryDir dir;
@@ -84,6 +108,13 @@ struct Fixture
     OutputRecord flatRaster( const std::string &assetId )
     {
         return recordFrom( makeGtiff( ( fs::path( liveDir ) / ( assetId + ".tif" ) ).string(), false ),
+                           assetId );
+    }
+
+    /// Byte pixels (KMZ's deliverable dtype) with full georeference.
+    OutputRecord georeferencedByteRaster( const std::string &assetId )
+    {
+        return recordFrom( makeByteGtiff( ( fs::path( liveDir ) / ( assetId + ".tif" ) ).string(), true ),
                            assetId );
     }
 
@@ -218,7 +249,7 @@ TEST_CASE( "export --format pngw delivers PNG + world file from the geotransform
 TEST_CASE( "export --format kmz delivers a raster KMZ overlay", "[outputs][export_convert]" )
 {
     Fixture fx;
-    OutputRecord record = fx.georeferencedRaster( "ndvi" );
+    OutputRecord record = fx.georeferencedByteRaster( "ndvi" );
     const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "out-kmz" ).string();
 
     ExportOptions options;
@@ -245,6 +276,27 @@ TEST_CASE( "export --format kmz delivers a raster KMZ overlay", "[outputs][expor
     GDALDatasetH ds = GDALOpen( kmz.c_str(), GA_ReadOnly );
     REQUIRE( ds != nullptr );
     GDALClose( ds );
+}
+
+TEST_CASE( "kmz refuses non-Byte sources typed (quantization disclosure)",
+           "[outputs][export_convert]" )
+{
+    // KMLSUPEROVERLAY quantizes wider dtypes to Byte — the typed precheck
+    // refuses instead of delivering a silently rescaled overlay (GOAL
+    // autonomy default 2). COG conversion of the same source stays fine.
+    Fixture fx;
+    OutputRecord record = fx.georeferencedRaster( "floats" );
+    const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "out-kmz-float" ).string();
+
+    ExportOptions options;
+    options.format = ExportFormat::Kmz;
+    const ExportResult result = exportOutputsToDirectory( { record }, dest, options );
+    REQUIRE( result.status == ExportStatus::Partial );
+    REQUIRE( result.entries.size() == 1 );
+    CHECK_FALSE( result.entries[0].ok );
+    CHECK( result.entries[0].status == "failed" );
+    CHECK_THAT( result.entries[0].error, ContainsSubstring( "Byte" ) );
+    CHECK_THAT( result.entries[0].error, ContainsSubstring( "quantize" ) );
 }
 
 TEST_CASE( "a failing conversion is a typed entry failure and the run continues",

@@ -213,7 +213,10 @@ LineageGraphData buildLineageGraphData( const sicnu::data::DataManager *dataMana
         data.edges.push_back( { runIndex, index } );
         addedOutputs++;
     }
-    if ( outputFold > 0 )
+    // The fold node exists to stay UNDER the ceiling — when the outputs got
+    // zero slots (inputs + downstream runs consumed the whole budget), a
+    // fold summary would exceed it instead; disclose truncation only.
+    if ( outputFold > 0 && outputBudget > 0 )
     {
         LineageGraphNode folded;
         folded.kind = LineageGraphNode::Kind::Output;
@@ -245,6 +248,8 @@ LineageGraphData buildLineageGraphData( const sicnu::data::DataManager *dataMana
     if ( inputIds.size() > inputCount )
         data.note += QObject::tr( " %1 inputs truncated (node ceiling)." )
                          .arg( inputIds.size() - inputCount );
+    if ( outputFold > 0 && outputBudget == 0 )
+        data.note += QObject::tr( " %1 outputs truncated (node ceiling)." ).arg( outputFold );
 
     for ( int i = 0; i < downstreamCount; ++i )
     {
@@ -319,7 +324,7 @@ QVector<QRect> LineageGraphWidget::nodeRects() const
     return rects;
 }
 
-void LineageGraphWidget::paintEvent( QPaintEvent * )
+void LineageGraphWidget::paintEvent( QPaintEvent *event )
 {
     QPainter painter( this );
     painter.setRenderHint( QPainter::Antialiasing );
@@ -331,11 +336,14 @@ void LineageGraphWidget::paintEvent( QPaintEvent * )
     // construction.
     const QColor baseText = palette().color( QPalette::WindowText );
     const QColor midMarker = palette().color( QPalette::Mid );
-    const QColor highlight = palette().color( QPalette::Highlight );
     const QColor buttonBase = palette().color( QPalette::Button );
     const QColor windowBorder = palette().color( QPalette::Window ).lightness() < 128
                                     ? palette().color( QPalette::Light )
                                     : palette().color( QPalette::Dark );
+    // At the 2,000-node ceiling the layout stacks far past the viewport —
+    // cull everything the dirty rect cannot show instead of stroking 2k
+    // beziers per frame.
+    const QRect visible = event->rect();
 
     if ( m_data.nodes.empty() )
     {
@@ -359,6 +367,8 @@ void LineageGraphWidget::paintEvent( QPaintEvent * )
             continue;
         const QRect &from = rects.at( edge.fromNode );
         const QRect &to = rects.at( edge.toNode );
+        if ( !from.intersects( visible ) && !to.intersects( visible ) )
+            continue;
         const QPointF start( from.right(), from.center().y() );
         const QPointF end( to.left(), to.center().y() );
         QPainterPath path;
@@ -377,6 +387,8 @@ void LineageGraphWidget::paintEvent( QPaintEvent * )
     {
         const LineageGraphNode &node = m_data.nodes.at( i );
         const QRect &rect = rects.at( i );
+        if ( !rect.intersects( visible ) )
+            continue;
         painter.setPen( windowBorder );
         painter.setBrush( buttonBase );
         painter.drawRoundedRect( rect, 6, 6 );
@@ -414,7 +426,6 @@ void LineageGraphWidget::paintEvent( QPaintEvent * )
         painter.drawText( QRect( 0, height() - kMargin, width(), kMargin ),
                           Qt::AlignHCenter | Qt::AlignVCenter, m_data.note );
     }
-    ( void ) highlight;
 }
 
 void LineageGraphWidget::mousePressEvent( QMouseEvent *event )

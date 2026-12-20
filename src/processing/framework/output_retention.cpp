@@ -923,7 +923,11 @@ namespace
 /// Presence half of the cold-copy contract, shared by verifyColdCopy and
 /// archivedListState: the recorded relative path must resolve INSIDE the
 /// cold dir (traversal guard, same discipline as restoreOutputs) as a
-/// non-symlink regular file. Never follows links.
+/// regular file whose FINAL component is not a symlink (symlink_status
+/// does not follow). Intermediate-directory symlinks follow the
+/// operator's own filesystem — the cold dir is user-named and trusted at
+/// directory level; the trust boundary is the ledger's recorded relative
+/// path (R2-9 documented trust model).
 bool coldCopyPresent( const ArchiveLedger &ledger, const ArchiveLedgerEntry &entry,
                       ColdCopyStatus &status )
 {
@@ -1056,12 +1060,13 @@ std::string archivedListState( const OutputRecord &record, const ArchiveLedger &
 {
     if ( record.state != OutputState::Archived )
         return outputStateToString( record.state );
-    for ( const ArchiveLedgerEntry &entry : ledger.entries )
+    // The (executionId, assetId) lookup — the same key the resolver and
+    // exporter use, not an assetId-only scan (R2-10).
+    if ( const std::optional<ArchiveLedgerEntry> entry =
+             findArchiveEntry( ledger, record.executionId, record.assetId ) )
     {
-        if ( entry.assetId != record.assetId )
-            continue;
         ColdCopyStatus status;
-        if ( !coldCopyPresent( ledger, entry, status ) )
+        if ( !coldCopyPresent( ledger, *entry, status ) )
             return "archived-missing";
         return "archived";
     }

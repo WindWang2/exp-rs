@@ -15,10 +15,12 @@
 #include "geospatial/convert/raster_convert.h"
 #include "geospatial/stac/publish/stac_item_writer.h"
 #include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
 
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -68,7 +70,6 @@ struct Fixture
         asset.path = makeGtiff( ( fs::path( liveDir ) / ( assetId + ".tif" ) ).string() );
         asset.displayName = assetId + ".tif";
         asset.kind = "raster";
-        asset.format = "GTiff";
         asset.completedAtMs = completedAtMs;
         return asset;
     }
@@ -83,6 +84,13 @@ struct Fixture
         return parsed;
     }
 };
+
+bool pathInsideDir( const fs::path &candidate, const fs::path &root )
+{
+    const auto candidateText = candidate.lexically_normal().string();
+    const auto rootText = root.lexically_normal().string();
+    return candidateText.rfind( rootText, 0 ) == 0;
+}
 
 } // namespace
 
@@ -128,12 +136,20 @@ TEST_CASE( "publishRunAsStac builds a static catalog with relative hrefs",
     CHECK( item["bbox"][3].asDouble() == Catch::Approx( 60.0 ) );
     CHECK( item["geometry"]["type"].asString() == "Polygon" );
 
-    // The asset href is RELATIVE and traversal-free.
+    // The asset href resolves relative to the ITEM DOCUMENT (items/<id>):
+    // it must climb one level to reach assets/.
     REQUIRE( item["assets"]["data"].isObject() );
     const std::string href = item["assets"]["data"]["href"].asString();
-    CHECK( href == "./assets/" + result.entries[0].assetHref.substr( 7 ) );
-    CHECK( href.rfind( "..", 0 ) == std::string::npos );
+    CHECK( href == "../assets/" + result.entries[0].assetHref.substr( 7 ) );
+    CHECK( href.find( "../.." ) == std::string::npos );
     CHECK( href.rfind( "/", 0 ) == std::string::npos ); // no absolute path
+
+    // STAC requires the links member; the writer injects the static-catalog
+    // relations.
+    REQUIRE( item["links"].isArray() );
+    CHECK( item["links"].size() == 3 );
+    CHECK( item["links"][0]["rel"].asString() == "parent" );
+    CHECK( item["links"][0]["href"].asString() == "../catalog.json" );
     // COG verdict rides the asset property (fixture GTiff is not a COG —
     // the verdict is honest, not fabricated).
     REQUIRE( item["assets"]["data"]["sicnu:cog"].isObject() );
@@ -180,7 +196,6 @@ TEST_CASE( "publishRunAsStac validates COG assets into the item properties",
     asset.path = cog.output;
     asset.displayName = "real_cog.tif";
     asset.kind = "raster";
-    asset.format = "GTiff";
     asset.completedAtMs = 1700000000000LL;
 
     const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "cog-publish" ).string();
@@ -208,7 +223,29 @@ TEST_CASE( "publishRunAsStac sanitizes crafted names — hrefs can never travers
     const std::string assetHref = result.entries[0].assetHref;
     CHECK( assetHref.find( ".." ) == std::string::npos );
     const Json::Value item = fx.readJson( dest + "/" + result.entries[0].itemHref );
-    CHECK( item["assets"]["data"]["href"].asString().find( ".." ) == std::string::npos );
+    // The item-relative asset href may climb exactly one level; it must resolve
+    // INSIDE the publish dir and never escape it.
+    const std::string itemHref = item["assets"]["data"]["href"].asString();
+    CHECK( itemHref.rfind( "../assets/", 0 ) == 0 );
+    CHECK( itemHref.find( "../.." ) == std::string::npos );
+    // Item links: self stays inside the publish dir; parent/root climb one
+    // level to the catalog by STAC design (relative resolution).
+    bool haveSelf = false;
+    for ( const Json::Value &link : item["links"] )
+    {
+        const std::string rel = link["rel"].asString();
+        const fs::path resolved = fs::weakly_canonical(
+            fs::path( dest ) / fs::path( result.entries[0].itemHref ).parent_path()
+            / link["href"].asString() );
+        if ( rel == "self" )
+        {
+            haveSelf = true;
+            CHECK( pathInsideDir( resolved, fs::path( dest ) ) );
+        }
+        else if ( rel == "parent" || rel == "root" )
+            CHECK( pathInsideDir( resolved, fs::path( fx.dir.path().toStdString() ) ) );
+    }
+    CHECK( haveSelf );
     // Nothing escaped the publish dir.
     REQUIRE_FALSE( fs::exists( fs::path( fx.dir.path().toStdString() ) / "escaped_name.tif" ) );
 }
@@ -292,6 +329,58 @@ TEST_CASE( "publishRunAsStac enforces the 500-item ceiling and the destination c
     }
 }
 
+TEST_CASE( "sources without a usable footprint are skipped typed", "[stac][publish]" )
+{
+    Fixture fx;
+    GDALAllRegister();
+    GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+    REQUIRE( driver != nullptr );
+
+    // CRS-less but georeferenced: a footprint in raw units cannot be
+    // written as WGS84 degrees — typed skip, not verbatim garbage.
+    StacPublishAsset noCrs = fx.rasterAsset( "nocrs" );
+    {
+        GDALDatasetH ds = GDALCreate( driver, noCrs.path.c_str(), 16, 16, 1, GDT_Float32, nullptr );
+        REQUIRE( ds != nullptr );
+        double gt[6] = { 500000.0, 1.0, 0.0, 5000000.0, 0.0, -1.0 }; // UTM-looking metres
+        GDALSetGeoTransform( ds, gt );
+        GDALClose( ds );
+    }
+    // Georeferenced CRS but no geotransform: no footprint at all.
+    StacPublishAsset noGt = fx.rasterAsset( "nogt" );
+    {
+        GDALDatasetH ds = GDALCreate( driver, noGt.path.c_str(), 16, 16, 1, GDT_Float32, nullptr );
+        REQUIRE( ds != nullptr );
+        GDALSetProjection(
+            ds, "GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]],"
+                "PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]" );
+        GDALClose( ds );
+    }
+    StacPublishAsset good = fx.rasterAsset( "good" );
+
+    const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "footprint-publish" ).string();
+    const StacPublishResult result =
+        publishRunAsStac( { noCrs, noGt, good }, dest, StacPublishOptions{} );
+    REQUIRE( result.ok );
+    CHECK( result.published == 1 );
+    REQUIRE( result.entries.size() == 3 );
+    for ( const StacPublishEntry &entry : result.entries )
+    {
+        if ( entry.assetId == "nocrs" )
+            CHECK_THAT( entry.reason, ContainsSubstring( "no CRS" ) );
+        else if ( entry.assetId == "nogt" )
+            CHECK_THAT( entry.reason, ContainsSubstring( "no geotransform" ) );
+    }
+    // The published item must carry a real bbox (the good asset only —
+    // the skipped entries carry no href, so target the published one).
+    const auto published = std::find_if( result.entries.cbegin(), result.entries.cend(),
+                                         []( const StacPublishEntry &e )
+                                         { return e.status == "published"; } );
+    REQUIRE( published != result.entries.cend() );
+    const Json::Value item = fx.readJson( dest + "/" + published->itemHref );
+    CHECK( item["bbox"].size() == 4 );
+}
+
 TEST_CASE( "stac publish manifest parser refuses foreign schemas", "[stac][publish]" )
 {
     CHECK_FALSE( parseStacPublishManifest( "{}" ).has_value() );
@@ -303,4 +392,106 @@ TEST_CASE( "stac publish manifest parser refuses foreign schemas", "[stac][publi
     }();
     CHECK( parseStacPublishManifest( Json::writeString( Json::StreamWriterBuilder(), doc ) )
                .has_value() );
+}
+
+TEST_CASE( "publishRunAsStac verifies archived cold copies before serving them",
+           "[stac][publish][archived]" )
+{
+    // WP A contract mirrored from export: a record resolved through the
+    // archive overlay is published from the cold dir ONLY when the cold
+    // batch manifest still proves the bytes — otherwise the entry skips
+    // typed and the publish continues.
+    Fixture fx;
+    const std::string coldDir = ( fs::path( fx.dir.path().toStdString() ) / "cold" ).string();
+    fs::create_directories( fs::path( coldDir ) );
+
+    const std::string coldRelative = "task-42/ndvi.tif";
+    StacPublishAsset verified = fx.rasterAsset( "ndvi" );
+    const fs::path coldCopy = fs::path( coldDir ) / coldRelative;
+    fs::create_directories( coldCopy.parent_path() );
+    fs::copy_file( fs::path( verified.path ), coldCopy, fs::copy_options::overwrite_existing );
+    verified.path = coldCopy.string();
+    verified.fromArchive = true;
+
+    sicnu::outputs::ArchiveLedger ledger;
+    ledger.coldDir = coldDir;
+    sicnu::outputs::ArchiveLedgerEntry ledgerEntry;
+    ledgerEntry.assetId = verified.assetId;
+    ledgerEntry.executionId = verified.executionId;
+    ledgerEntry.originalPath = "/live/ndvi.tif";
+    ledgerEntry.coldRelativePath = coldRelative;
+    ledgerEntry.sizeBytes = static_cast<long long>( fs::file_size( coldCopy ) );
+    ledger.entries.push_back( ledgerEntry );
+
+    // The cold batch manifest (export-manifest shape) declaring the copy.
+    Json::Value manifestDoc( Json::objectValue );
+    manifestDoc["schema"] = "sicnu.output-manifest/1";
+    manifestDoc["destination"] = coldDir;
+    Json::Value manifestEntries( Json::arrayValue );
+    Json::Value row( Json::objectValue );
+    row["assetId"] = verified.assetId;
+    row["executionId"] = verified.executionId;
+    row["file"] = coldRelative;
+    row["sourcePath"] = "/live/ndvi.tif";
+    row["bytes"] = Json::Int64( ledgerEntry.sizeBytes );
+    row["sha256"] = sicnu::outputs::sha256HexFile( coldCopy );
+    row["status"] = "ok";
+    manifestEntries.append( row );
+    manifestDoc["entries"] = manifestEntries;
+    {
+        std::ofstream out( coldDir + "/manifest.json", std::ios::binary | std::ios::trunc );
+        REQUIRE( static_cast<bool>( out ) );
+        out << Json::writeString( Json::StreamWriterBuilder(), manifestDoc );
+    }
+
+    SECTION( "a verified cold copy publishes normally" )
+    {
+        StacPublishOptions options;
+        options.archiveLedger = &ledger;
+        const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "pub-ok" ).string();
+        const StacPublishResult result = publishRunAsStac( { verified }, dest, options );
+        INFO( result.errorCode << ": " << result.error );
+        for ( const StacPublishEntry &e : result.entries )
+            INFO( e.assetId << " -> " << e.status << " " << e.reason );
+        REQUIRE( result.ok );
+        CHECK( result.published == 1 );
+        CHECK( result.entries[0].status == "published" );
+    }
+    SECTION( "tampered cold bytes skip typed" )
+    {
+        { QFile f( QString::fromStdString( coldCopy.string() ) );
+          REQUIRE( f.open( QIODevice::Append ) ); REQUIRE( f.write( "x", 1 ) == 1 ); }
+        StacPublishOptions options;
+        options.archiveLedger = &ledger;
+        const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "pub-tamper" ).string();
+        const StacPublishResult result = publishRunAsStac( { verified }, dest, options );
+        // The run continues, but a selection with NOTHING publishable
+        // refuses typed instead of writing an empty catalog (established
+        // contract); the per-entry reason still rides result.entries.
+        CHECK_FALSE( result.ok );
+        CHECK( result.errorCode == "io" );
+        REQUIRE( result.entries.size() == 1 );
+        CHECK( result.entries[0].status == "skipped" );
+        CHECK_THAT( result.entries[0].reason, ContainsSubstring( "failed verification" ) );
+    }
+    SECTION( "an archived record without a ledger entry skips typed" )
+    {
+        ledger.entries.clear();
+        StacPublishOptions options;
+        options.archiveLedger = &ledger;
+        const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "pub-noledger" ).string();
+        const StacPublishResult result = publishRunAsStac( { verified }, dest, options );
+        CHECK_FALSE( result.ok ); // all-skipped selection refuses typed
+        CHECK( result.errorCode == "io" );
+        REQUIRE( result.entries.size() == 1 );
+        CHECK_THAT( result.entries[0].reason, ContainsSubstring( "no ledger entry" ) );
+    }
+    SECTION( "fromArchive without a ledger option degrades to a plain read" )
+    {
+        const std::string dest = ( fs::path( fx.dir.path().toStdString() ) / "pub-noopt" ).string();
+        const StacPublishResult result = publishRunAsStac( { verified }, dest, {} );
+        INFO( result.errorCode << ": " << result.error );
+        REQUIRE( result.ok );
+        CHECK( result.published == 1 ); // the cold copy itself was intact
+    }
 }

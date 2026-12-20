@@ -109,9 +109,16 @@ relative; sanitized names — traversal is impossible), with
 sha256, COG validation results and generatedAtMs. Item datetime comes from the
 metadata acquisition time (fallback: the run's completion time, disclosed per
 item as `datetimeSource: "completedAt"`). Non-raster assets and unreadable
-sources are skipped typed; ≤ 500 items per publish (E-2 above that). Missing
-`--dest`/`--execution` are usage errors (E-6); destination overlap/already
-exists are E-3; the destination publishes atomically (staged + renamed). See
+sources are skipped typed; a selection where NOTHING is publishable refuses
+typed (E-3) instead of writing an empty catalog; ≤ 500 items per publish (E-2
+above that). Missing `--dest`/`--execution` are usage errors (E-6); the
+destination contract mirrors the archive surface — an unresolvable `--dest`
+or one inside the workspace asset root is a typed ValidationFailure
+(E-2 `PUBLISH_DEST_UNRESOLVABLE` / `PUBLISH_DEST_INSIDE_ASSET_ROOT`), a
+destination overlapping a governed source directory is E-3, already-exists
+is E-3; the destination publishes atomically (staged + renamed). Archived
+records publish from their ledger cold copy only after the batch manifest
+verifies the bytes (WP A contract, same as export). See
 `docs/agent/output-stac-publish.md` and ADR 0214.
 
 
@@ -190,6 +197,10 @@ outputs archive <project> (--execution=<id> | --older-than=<days>) --dest=<cold-
   the sidecar ledger `sicnu.output-archive/1` (`<project>.output-archive.json`)
   records {assetId, executionId, originalPath, coldRelativePath,
   archivedAtMs, manifestSha256, kind, sizeBytes} plus the cold dir.
+  Readers re-derive the ledger path from the governance store: exact
+  `<project>.qgz|.qgs.output-archive.json` candidates first, then a sorted
+  `<project>*.output-archive.json` glob beside the store (covers project
+  names that do not end in .qgz/.qgs — R2-8).
 - `outputs list --state=archived` projects archived records by joining the
   ledger (the shared collector cannot know the ledger; the asset id is
   untouched so lineage and the reverse index keep answering).

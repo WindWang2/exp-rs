@@ -34,11 +34,17 @@ must ride the kernels the repo already trusts.
    --formats` is documentation, not authority.
 4. **STAC publish is a self-contained static catalog** written by
    `sicnu::geo::publishRunAsStac` (`src/geospatial/stac/publish/`, Qt-free):
-   `catalog.json` + `items/<id>.json` + `assets/<file>`, every href relative to
-   the publish dir. Item content rides `canonicalToStacItem` over the canonical
+   `catalog.json` + `items/<id>.json` + `assets/<file>`, every href relative
+   to the DOCUMENT that carries it (STAC relative-resolution rule): catalog →
+   item links read `./items/<id>.json`, Item asset hrefs read
+   `../assets/<file>` (Items live one level down), and Item `links` (REQUIRED:
+   parent/root → `../catalog.json`, self) are injected by the writer. Item
+   content rides `canonicalToStacItem` over the canonical
    metadata (bbox from the geotransform, WGS84-reprojected per #2162; datetime
    from the acquisition time with the run's completion time as a per-item
-   disclosed fallback `datetimeSource: "completedAt"`). The COG verdict rides
+   disclosed fallback `datetimeSource: "completedAt"`); sources whose
+   footprint cannot be stated honestly (no CRS, no geotransform) skip typed.
+   The COG verdict rides
    the Item's data-asset property `sicnu:cog` (cog_validator's report, `is_cog`
    verdict included). Version = 1.0.0 — the repo's existing client vocabulary.
 5. **Publish atomicity and budgets mirror export**: staging dir + single rename,

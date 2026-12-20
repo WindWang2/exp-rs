@@ -62,9 +62,19 @@ mapping. Reading an archived asset answers from that cold copy:
   An intact LIVE file always wins — archived fallback only fires when the
   direct path is gone.
 - Before any byte is served, the cold copy is VERIFIED: the recorded
-  relative path must resolve inside the cold dir as a non-symlink regular
-  file, and the cold batch manifest (`sicnu.output-manifest/1`, written at
-  archive time) must declare it with matching size + sha256.
+  relative path must resolve inside the cold dir as a regular file whose
+  FINAL component is not a symlink (intermediate-directory symlinks are
+  outside the cold dir's trust boundary and follow the operator's own
+  filesystem — R2-9 trust model), and the cold batch manifest
+  (`sicnu.output-manifest/1`, written at archive time) must declare it with
+  matching size + sha256. The manifest proof is read at serve time, so a
+  cold copy tampered after any earlier check is still caught (the double
+  hash is deliberate, TOCTOU-honest).
+- Ledger discovery derives candidates from the open store's sidecar name
+  (`<project>.qgz|.qgs.output-archive.json`), then falls back to a sorted
+  `<project>*.output-archive.json` glob beside the store for project names
+  that do not end in .qgz/.qgs — an archive ledger following neither shape
+  is simply not found (archived reads then answer live-only).
 - Verified → the normal read envelope (blob ≤ 8 MiB / manifest document)
   with the cold path in `path`; the >8 MiB document also carries
   `"archived": true`. The MCP `contents` element itself stays spec-shaped

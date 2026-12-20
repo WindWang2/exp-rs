@@ -35,6 +35,11 @@
 #include <string>
 #include <vector>
 
+namespace sicnu::outputs
+{
+struct ArchiveLedger; // output_retention.h — the pointer below stays opaque
+}
+
 namespace sicnu::geo
 {
 
@@ -47,7 +52,8 @@ inline constexpr const char *kStacPublishSchema = "sicnu.stac-publish/1";
 
 /// One input asset of a run. Identity is the governed (executionId,
 /// assetId) pair; `path` is the live file to publish (an archived source
-/// publishes its cold copy the same way).
+/// publishes its cold copy the same way — set fromArchive so the writer
+/// verifies the cold bytes against the ledger first).
 struct StacPublishAsset
 {
     std::string assetId;
@@ -55,7 +61,10 @@ struct StacPublishAsset
     std::string path;
     std::string displayName; ///< empty → file name of `path`
     std::string kind;        ///< "raster" | "vector" | "report" | …
-    std::string format;      ///< governed mirror hint ("GTiff", …)
+    /// True when the caller resolved this record through the archive
+    /// overlay (path points into the cold dir; the writer verifies before
+    /// serving — GOAL WP A contract, mirrored from export).
+    bool fromArchive = false;
     long long completedAtMs = 0; ///< run completion (datetime fallback)
 };
 
@@ -99,6 +108,10 @@ struct StacPublishResult
 struct StacPublishOptions
 {
     long long generatedAtMs = 0; ///< manifest stamp (caller-owned clock)
+    /// When set together with an asset's fromArchive flag, the cold copy is
+    /// served only after verifyColdCopy proves it (ledger batch manifest,
+    /// size + sha256) — unverified cold bytes are never shipped.
+    const sicnu::outputs::ArchiveLedger *archiveLedger = nullptr;
 };
 
 /// Publishes `assets` (one run's outputs) as a static STAC catalog under
@@ -111,7 +124,9 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
                                     const StacPublishOptions &options = {} );
 
 /// Parses a publish manifest document; std::nullopt on malformed JSON or a
-/// foreign schema.
+/// foreign schema. This is the wire-schema gate for ANY consumer of the
+/// `<dest>.stac-publish.json` sidecar (today: the publish unit suite; the
+/// document is display-only provenance — never executable state).
 std::optional<Json::Value> parseStacPublishManifest( const std::string &jsonText );
 
 } // namespace sicnu::geo

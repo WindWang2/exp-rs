@@ -32,8 +32,11 @@ asset list with sha256, COG validation results, generatedAtMs).
 - **COG validation** rides the data-asset property `sicnu:cog`
   (`cog_validator`'s report — `is_cog` verdict + the structural checks).
   A plain GTiff publishes honestly with `is_cog: false`.
-- **hrefs are always relative** to the publish dir
-  (`./assets/<file>`, `./items/<id>.json`). File names are sanitized
+- **hrefs are always relative to the document that carries them** (the STAC
+  relative-resolution rule): the catalog's item links read `./items/<id>.json`,
+  and each Item's asset href reads `../assets/<file>` because Items live one
+  level down in `items/` — `./assets/…` would resolve to `items/assets/…`,
+  which does not exist. File names are sanitized
   (`[A-Za-z0-9._-]`, `..` runs collapsed, collisions resolved with the assetId
   prefix) — a crafted display name cannot traverse or smuggle an absolute path.
 
@@ -54,7 +57,11 @@ asset list with sha256, COG validation results, generatedAtMs).
 
 Any static-JSON reader works: point a STAC client (the repo's browser dialog,
 or pystac) at `<dest>/catalog.json` and follow the relative links — no server,
-no absolute paths, works from a USB stick or a tarball.
+no absolute paths, works from a USB stick or a tarball. Items carry the
+REQUIRED `links` member (parent/root → `../catalog.json`, self → this
+document), and sources whose footprint cannot be stated honestly (no CRS, or
+no geotransform) are skipped typed rather than published with a fabricated or
+verbatim-units bbox.
 
 ## Tests
 

@@ -41,6 +41,45 @@ namespace
 constexpr const char *kManifestSchema = "sicnu.output-manifest/1";
 constexpr size_t kShaChunkSize = 64 * 1024;
 
+// GOAL phase-4 conversion budgets (autonomy defaults 7): one file conversion
+// may not exceed 2 GiB of source or 120 s of wall clock — Native export
+// stays the escape hatch for legitimately huge rasters.
+constexpr long long kMaxConvertSourceBytes = 2LL * 1024 * 1024 * 1024;
+constexpr int kConvertTimeoutSeconds = 120;
+
+/// Cooperative-cancel watchdog for one conversion: at the budget it flips
+/// `timedOut` (which is the ConvertProgress cancelFlag). The destructor sets
+/// `done` first, so the worker returns within a poll tick and EVERY exit
+/// path (typed refusal, exception, success) joins it — no detached threads.
+struct ConvertWatchdog
+{
+    std::atomic<bool> done{ false };
+    std::atomic<bool> timedOut{ false };
+    std::thread worker;
+
+    ConvertWatchdog()
+    {
+        worker = std::thread( [this]
+        {
+            for ( int waited = 0; waited < kConvertTimeoutSeconds; ++waited )
+            {
+                if ( done.load() )
+                    return;
+                std::this_thread::sleep_for( std::chrono::seconds( 1 ) );
+            }
+            timedOut.store( true );
+        } );
+    }
+    ~ConvertWatchdog()
+    {
+        done.store( true );
+        if ( worker.joinable() )
+            worker.join();
+    }
+    ConvertWatchdog( const ConvertWatchdog & ) = delete;
+    ConvertWatchdog &operator=( const ConvertWatchdog & ) = delete;
+};
+
 /// True when `child` equals or lives below directory `parent` (both paths
 /// already weakly canonical). Lexicographic component-wise comparison.
 bool canonicalContains( const fs::path &parent, const fs::path &child )
@@ -850,9 +889,23 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
 {
     const std::string stem = fs::path( sourceName ).replace_extension().string();
     const fs::path source = staging / sourceName;
+    // Function scope so the catch block can consult timedOut too; the
+    // destructor joins on EVERY path (typed refusals, exceptions, success).
+    ConvertWatchdog watchdog;
     try
     {
-        sicnu::geo::ConvertProgress progress; // no per-file progress plumbing yet
+        // Per-file size budget: refuse typed before any driver work.
+        std::error_code sizeEc;
+        const std::uintmax_t sourceSize = fs::file_size( source, sizeEc );
+        if ( !sizeEc && static_cast<long long>( sourceSize ) > kMaxConvertSourceBytes )
+        {
+            if ( error )
+                *error = "conversion refused: source exceeds the 2 GiB per-file conversion budget ("
+                         + std::to_string( sourceSize ) + " bytes; export Native instead)";
+            return std::nullopt;
+        }
+        sicnu::geo::ConvertProgress progress;
+        progress.cancelFlag = &watchdog.timedOut;
         switch ( format )
         {
             case ExportFormat::Native:
@@ -881,20 +934,28 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
                 if ( converted.output.empty() && !fs::exists( building ) )
                 {
                     if ( error )
-                        *error = "conversion failed: COG driver produced no output";
+                        *error = watchdog.timedOut.load()
+                                     ? "conversion failed: exceeded the 120 s per-file conversion budget"
+                                     : "conversion failed: COG driver produced no output";
                     return std::nullopt;
                 }
-                if ( sourceName != stem + ".tif" )
-                    fs::remove( source );
                 const fs::path final = staging / ( stem + ".tif" );
                 std::error_code renameEc;
                 fs::rename( building, final, renameEc );
                 if ( renameEc )
                 {
+                    // The staged source survives (removed only after a
+                    // successful rename) and the building file is swept —
+                    // a failed publish leaves the staging tree exactly as
+                    // a native copy would have.
+                    std::error_code ignored;
+                    fs::remove( building, ignored );
                     if ( error )
                         *error = "conversion failed: cannot publish COG: " + renameEc.message();
                     return std::nullopt;
                 }
+                if ( sourceName != stem + ".tif" )
+                    fs::remove( source );
                 return stem + ".tif";
             }
 
@@ -916,6 +977,18 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
                                      : "conversion refused: source has no CRS (world file needs one)";
                     return std::nullopt;
                 }
+                // KMZ overlays are Byte-only; KMLSUPEROVERLAY would silently
+                // quantize wider dtypes — refuse typed instead (GOAL phase-4
+                // autonomy default 2: never overstate the deliverable).
+                if ( format == ExportFormat::Kmz && !metadata.bands.empty()
+                     && metadata.bands.front().dtype != "Byte" )
+                {
+                    if ( error )
+                        *error = "conversion refused: KMZ overlay needs Byte pixels (source is "
+                                 + metadata.bands.front().dtype
+                                 + "; KMLSUPEROVERLAY would quantize — export COG or PNGW instead)";
+                    return std::nullopt;
+                }
                 sicnu::geo::TranslateOptions translate;
                 translate.outputFormat = format == ExportFormat::Kmz ? "KMLSUPEROVERLAY" : "PNG";
                 // KMLSUPEROVERLAY decides KMZ vs bare KML by the TARGET
@@ -934,7 +1007,9 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
                 if ( !fs::exists( produced ) )
                 {
                     if ( error )
-                        *error = "conversion failed: driver produced no output (" + converted.output + ")";
+                        *error = watchdog.timedOut.load()
+                                     ? "conversion failed: exceeded the 120 s per-file conversion budget"
+                                     : "conversion failed: driver produced no output (" + converted.output + ")";
                     return std::nullopt;
                 }
                 if ( format == ExportFormat::Pngw )
@@ -958,22 +1033,31 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
                     std::ofstream out( staging / ( stem + ".pgw" ), std::ios::binary | std::ios::trunc );
                     if ( !out || !( out << pgw.str() ).flush() )
                     {
+                        std::error_code ignored;
+                        fs::remove( produced, ignored );
                         if ( error )
                             *error = "conversion failed: cannot write the world file";
                         return std::nullopt;
                     }
                 }
-                if ( sourceName != stem + extension )
-                    fs::remove( source );
                 const fs::path final = staging / ( stem + extension );
                 std::error_code renameEc;
                 fs::rename( produced, final, renameEc );
                 if ( renameEc )
                 {
+                    // Same publish-failure contract as the COG path: the
+                    // staged source survives, the deliverable + world file
+                    // are swept.
+                    std::error_code ignored;
+                    fs::remove( produced, ignored );
+                    if ( format == ExportFormat::Pngw )
+                        fs::remove( staging / ( stem + ".pgw" ), ignored );
                     if ( error )
                         *error = "conversion failed: cannot publish: " + renameEc.message();
                     return std::nullopt;
                 }
+                if ( sourceName != stem + extension )
+                    fs::remove( source );
                 return stem + extension;
             }
         }
@@ -985,7 +1069,9 @@ std::optional<std::string> convertStagedCopy( const fs::path &staging,
     {
         // GeoError and anything else: typed per-entry failure, run continues.
         if ( error )
-            *error = std::string( "conversion failed: " ) + e.what();
+            *error = watchdog.timedOut.load()
+                         ? "conversion failed: exceeded the 120 s per-file conversion budget"
+                         : std::string( "conversion failed: " ) + e.what();
         // Best-effort cleanup of building artifacts.
         std::error_code ignored;
         fs::remove( staging / ( stem + ".building.tif" ), ignored );
@@ -1050,23 +1136,51 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.error = "destination cannot be resolved safely: " + destDirText;
     return result;
   }
-  for ( const OutputRecord &record : records )
-  {
-    const fs::path sourceDir = sicnu::portable::pathFromUtf8( record.path ).parent_path();
-    const fs::path sourceCanon = fs::weakly_canonical( sourceDir, ec );
-    if ( ec || sourceCanon.empty() )
+    for ( const OutputRecord &record : records )
     {
-      result.status = ExportStatus::InvalidDestination;
-      result.error = "source directory cannot be resolved safely: " + sicnu::portable::pathToUtf8( sourceDir );
-      return result;
+      const fs::path sourceDir = sicnu::portable::pathFromUtf8( record.path ).parent_path();
+      const fs::path sourceCanon = fs::weakly_canonical( sourceDir, ec );
+      if ( ec || sourceCanon.empty() )
+      {
+        result.status = ExportStatus::InvalidDestination;
+        result.error = "source directory cannot be resolved safely: " + sicnu::portable::pathToUtf8( sourceDir );
+        return result;
+      }
+      if ( canonicalContains( sourceCanon, destCanon ) || canonicalContains( destCanon, sourceCanon ) )
+      {
+        result.status = ExportStatus::InvalidDestination;
+        result.error = "destination overlaps the governed asset tree: " + destDirText;
+        return result;
+      }
+      // WP A: an archived record's ORIGINAL governed location still gates
+      // the destination — record.path now points at the cold dir, so the
+      // check above would let a destination slip into the (stale) governed
+      // directory the file lived in before archiving.
+      if ( options.archiveLedger && record.state == OutputState::Archived )
+      {
+        if ( const std::optional<ArchiveLedgerEntry> archivedEntry =
+                 findArchiveEntry( *options.archiveLedger, record.executionId, record.assetId ) )
+        {
+          const fs::path originalDir =
+              sicnu::portable::pathFromUtf8( archivedEntry->originalPath ).parent_path();
+          const fs::path originalCanon = fs::weakly_canonical( originalDir, ec );
+          if ( ec || originalCanon.empty() )
+          {
+            result.status = ExportStatus::InvalidDestination;
+            result.error = "archived original directory cannot be resolved safely: "
+                           + sicnu::portable::pathToUtf8( originalDir );
+            return result;
+          }
+          if ( canonicalContains( originalCanon, destCanon ) ||
+               canonicalContains( destCanon, originalCanon ) )
+          {
+            result.status = ExportStatus::InvalidDestination;
+            result.error = "destination overlaps the archived original's governed directory: " + destDirText;
+            return result;
+          }
+        }
+      }
     }
-    if ( canonicalContains( sourceCanon, destCanon ) || canonicalContains( destCanon, sourceCanon ) )
-    {
-      result.status = ExportStatus::InvalidDestination;
-      result.error = "destination overlaps the governed asset tree: " + destDirText;
-      return result;
-    }
-  }
 
   // Pre-flight budget check: nothing may be created on a TooLarge outcome.
   // sizeBytes <= 0 means unknown (OutputRecord's default). Measure the
@@ -1358,15 +1472,41 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       if ( *converted != entry.fileName )
       {
         // Name collision across converted entries (two sources sharing a
-        // stem): re-disambiguate with the assetId prefix, same convention
-        // as exportFileNameFor.
-        if ( !usedNames.insert( *converted ).second )
+        // stem): re-disambiguate exactly like exportFileNameFor — assetId
+        // prefix first, then a bounded "-N" loop so even a second collision
+        // cannot silently overwrite a previously delivered file.
+        std::string renamed = *converted;
+        if ( !usedNames.insert( renamed ).second )
         {
-          const std::string renamed = record.assetId + "-" + *converted;
+          // `renamed` collided: re-reserve under the assetId prefix with the
+          // same bounded "-N" loop exportFileNameFor uses — even a second
+          // collision cannot silently overwrite a delivered file.
+          const size_t dot = renamed.rfind( '.' );
+          const std::string stem = dot == std::string::npos ? renamed : renamed.substr( 0, dot );
+          const std::string ext = dot == std::string::npos ? std::string() : renamed.substr( dot );
+          renamed = record.assetId + "-" + stem + ext;
+          bool reserved = false;
+          for ( int attempt = 1; attempt < 100 && !reserved; ++attempt )
+          {
+            if ( renamed != "manifest.json" )
+              reserved = usedNames.insert( renamed ).second;
+            if ( !reserved )
+              renamed = record.assetId + "-" + stem + "-" + std::to_string( attempt ) + ext;
+          }
+          if ( !reserved )
+          {
+            entry.ok = false;
+            entry.status = "failed";
+            entry.error = "conversion failed: cannot disambiguate the converted name";
+            result.failed++;
+            result.entries.push_back( std::move( entry ) );
+            continue;
+          }
           std::error_code renameEc;
           fs::rename( staging / *converted, staging / renamed, renameEc );
           if ( renameEc )
           {
+            usedNames.erase( renamed );
             entry.ok = false;
             entry.status = "failed";
             entry.error = "conversion failed: name collision: " + renameEc.message();

@@ -1798,6 +1798,10 @@ add_executable(test_output_catalog
 target_link_libraries(test_output_catalog PRIVATE
   Catch2::Catch2WithMain
   jsoncpp
+  # phase-7 (R2-x review fixes): output_export's conversion block calls the
+  # geospatial kernels (makeCog/translateRaster/RasterReader) — Qt-free but
+  # GDAL-linked, same recipe as test_stac_publish.
+  Sicnu::Geospatial
 )
 target_include_directories(test_output_catalog PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -1819,6 +1823,7 @@ target_link_libraries(test_mcp_resources PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_mcp_resources PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -1841,6 +1846,7 @@ target_link_libraries(test_output_archived_read PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_archived_read PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -1932,6 +1938,7 @@ target_link_libraries(test_output_retention PRIVATE
   Qt6::Core
   sicnu_data
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_retention PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -1955,6 +1962,7 @@ target_link_libraries(test_output_retention_archive PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_retention_archive PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -23768,6 +23776,7 @@ target_link_libraries(test_output_catalog_index PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_catalog_index PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -23790,6 +23799,7 @@ target_link_libraries(test_output_export_split_resume PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_export_split_resume PRIVATE
   ${CMAKE_SOURCE_DIR}/src

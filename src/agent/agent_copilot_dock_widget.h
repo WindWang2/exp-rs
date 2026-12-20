@@ -12,6 +12,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
+#include <QTabWidget>
 #include <QTextEdit>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -42,6 +43,7 @@ class LineageGraphWidget;
 
 class QgsMapCanvas;
 class QgsRubberBand;
+class QTimer;
 
 #include "sicnu_agent_export.h"
 
@@ -114,6 +116,13 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
 
     void onLlmFinished();
     void onErrorOccurred( const QString &errorMsg );
+
+    /// 四期 (WP D) R2-6: one coalesced lineage rebuild per commit burst.
+    /// assetAdded + assetChanged fire twice per committed asset; a direct
+    /// rebuild per signal would run the bounded mirror/CTE scan 2× per
+    /// asset on the GUI thread — the same debounce contract the outputs
+    /// panel's scheduleRefresh uses.
+    void onLineageRebuildTimeout();
 
   private:
     void appendChatCard( QWidget *card );
@@ -263,6 +272,12 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     DownloadCenterWidget *m_downloadCenter = nullptr;
     /// 四期 (WP D): lineage graph view (LineageTab).
     LineageGraphWidget *m_lineageGraph = nullptr;
+    /// 四期 (WP D): the tab host — lineage click-through raises the 产物
+    /// tab. Raw pointer, same 1:1 lifetime as the panels above.
+    QTabWidget *m_tabs = nullptr;
+    /// 四期 (WP D) R2-6: coalescing debounce for lineage rebuilds (created
+    /// lazily in setupMapHooks; 250 ms, matching the outputs panel).
+    QTimer *m_lineageRebuildTimer = nullptr;
 };
 
 } // namespace sicnu::agent

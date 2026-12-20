@@ -181,6 +181,13 @@ discharged per GOAL precedence). Format: `D-<phase>-<n> · <topic>`.
   static-catalog shape that satisfies relative hrefs; no collection.json per run unless
   >1 run published (then per-run collection.json). Finalized at implementation.
 
+### D-3-3 · Publish v1 asset scope (rasters only)
+- v1 publishes RASTER assets only (raster-centric GOAL); vector/report rows skip
+  typed ("not a raster asset (v1 publishes rasters only)") and the publish
+  continues. bbox/datetime/COG-verdict all ride the same canonical-metadata path
+  as the raster items. Recorded here because `stac_item_writer.{h,cpp}` cite
+  this ruling by number.
+
 ## Phase 4 (pre-implementation rulings)
 
 ### D-4-1 · Lineage graph data scope
@@ -196,12 +203,22 @@ discharged per GOAL precedence). Format: `D-<phase>-<n> · <topic>`.
   selection seam); run node → results panel refresh filtered to that execution (same
   panel API the DownloadCenter rerun path uses). No new dialogs.
 
+### D-4-3 · Lineage graph palette discipline
+- Every pen/brush in `LineageGraphWidget::paintEvent` derives from the active
+  QPalette (WindowText text, Mid edges/markers, Button node fill, Light/Dark
+  contrast pick for the border) — no hard-coded colors, so both shipped themes
+  render correctly by construction. Same discipline as the sibling agent
+  widgets (results panel, download center). `LineageTab`/lineage code cite
+  this ruling by number.
+
 ## Deviations ledger (write-scope additions, each justified)
 
 | File | Why | Decision |
 | --- | --- | --- |
 | `src/processing/CMakeLists.txt` | link `Sicnu::Geospatial` for the convert kernel | D-2-1 |
-| `tests/CMakeLists.txt` | register new test targets | GOAL write scope `tests/**` |
+| `src/cli/CMakeLists.txt` | link `Sicnu::Geospatial` for the STAC publish writer (`outputs publish`) | D-3-1..D-3-3 |
+| `src/geospatial/CMakeLists.txt` | register `stac/publish/stac_item_writer.cpp` (WP C canonical home per ADR 0130) | GOAL WP C |
+| `tests/CMakeLists.txt` | register new test targets; phase-7: link `Sicnu::Geospatial` into the three framework-TU targets (output_export's conversion kernels) | GOAL write scope `tests/**` |
 | `docs/adr/0214-output-publish-and-convert.md` | named by GOAL autonomy default 3 | — |
 | `CHANGELOG.md` | WP E deliverable | GOAL WP E |
 

@@ -959,20 +959,51 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                               &details );
         }
 
-        // Destination contract: outside the governed tree — the same
-        // weakly-canonical containment comparison the export surface uses,
-        // against the containment authority directly (the Overlap tristate
-        // helper lives in the agent tools TU).
-        const auto containment = sicnu::agent::tool_catalog::containment::weaklyCanonicalPath;
-        const QString destCanon = containment( dest );
+        // Destination contract: outside the governed tree, FAILS CLOSED —
+        // the archive surface's exact discipline: an unresolvable --dest is
+        // a typed ValidationFailure (not a usage error), and the workspace
+        // asset ROOT is refused outright (a destination between governed
+        // source dirs but still inside the store would slip a per-record
+        // check only).
+        const QString storeRoot = QFileInfo( loaded.context->workspaceService().storePath() ).absolutePath();
+        const QString destCanon =
+            sicnu::agent::tool_catalog::containment::weaklyCanonicalPath( dest );
+        sicnu::cli::CliErrorDetails destDetails;
+        destDetails.actual = dest.toStdString();
+        if ( destCanon.isEmpty() )
+        {
+            destDetails.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+            destDetails.expected = "a resolvable publish destination";
+            destDetails.hint = "the path could not be resolved (dangling symlink or .. in an "
+                               "unresolvable path); choose a plain directory";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), destDetails.exitCode, {},
+                              "PUBLISH_DEST_UNRESOLVABLE: " + dest.toStdString(), &destDetails );
+        }
+        if ( !storeRoot.isEmpty() &&
+             sicnu::agent::tool_catalog::containment::canonicalPathWithin(
+                 destCanon,
+                 sicnu::agent::tool_catalog::containment::canonicalWorkspaceRoot( storeRoot ) ) )
+        {
+            destDetails.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+            destDetails.expected = "a destination outside the workspace asset root";
+            destDetails.hint = "choose a directory outside the project's governed store";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), destDetails.exitCode, {},
+                              "PUBLISH_DEST_INSIDE_ASSET_ROOT: " + dest.toStdString(), &destDetails );
+        }
         for ( const sicnu::outputs::OutputRecord &record : selected )
         {
             const QString sourceDir = QFileInfo( QString::fromStdString( record.path ) ).absolutePath();
-            const QString sourceCanon = containment( sourceDir );
-            if ( destCanon.isEmpty() || sourceCanon.isEmpty() )
-                return invalidUsage( io, sub, usage,
-                                     QStringLiteral( "destination cannot be resolved safely (refusing closed): %1" )
-                                         .arg( dest ) );
+            const QString sourceCanon =
+                sicnu::agent::tool_catalog::containment::weaklyCanonicalPath( sourceDir );
+            if ( sourceCanon.isEmpty() )
+            {
+                destDetails.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+                destDetails.expected = "a resolvable governed source directory";
+                destDetails.hint = "the source path could not be resolved safely (refusing closed)";
+                return io.finish( false, "outputs", Json::Value( Json::nullValue ), destDetails.exitCode, {},
+                                  "PUBLISH_SOURCE_UNRESOLVABLE: " + sourceDir.toStdString(),
+                                  &destDetails );
+            }
             if ( sicnu::agent::tool_catalog::containment::canonicalPathWithin( sourceCanon, destCanon ) ||
                  sicnu::agent::tool_catalog::containment::canonicalPathWithin( destCanon, sourceCanon ) )
             {
@@ -999,12 +1030,16 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
             asset.path = record.path;
             asset.displayName = record.displayName;
             asset.kind = record.kind;
-            asset.format = record.format;
+            asset.fromArchive = record.state == sicnu::outputs::OutputState::Archived;
             asset.completedAtMs = record.completedAtMs;
             assets.push_back( asset );
         }
         sicnu::geo::StacPublishOptions options;
         options.generatedAtMs = QDateTime::currentMSecsSinceEpoch();
+        // WP A contract: an Archived record's cold copy is served only after
+        // the ledger batch manifest verifies it (same rule as export).
+        if ( !ledgerOverlay.entries.empty() )
+            options.archiveLedger = &ledgerOverlay;
         const sicnu::geo::StacPublishResult result = sicnu::geo::publishRunAsStac( assets, dest.toStdString(), options );
         if ( !result.ok )
         {

@@ -145,6 +145,7 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   // The input bar stays below the tabs — it belongs to the chat surface.
   auto *tabs = new QTabWidget( mainWidget );
   tabs->setObjectName( QStringLiteral( "agentCopilotTabs" ) );
+  m_tabs = tabs;
 
   auto *chatPage = new QWidget( tabs );
   auto *chatPageLayout = new QVBoxLayout( chatPage );
@@ -204,18 +205,26 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
 
   // 四期 (WP D): the lineage graph — 输入 → 运行 → 产物 → 下游运行 for one
   // run. The model rebuilds from the governance mirror + provenance on the
-  // same lifecycle signals the outputs panel uses; a node click routes
-  // through the panel's refresh (asset/run navigation stays on the shared
-  // seam — no second data path).
+  // same lifecycle signals the outputs panel uses; a node click lands the
+  // outputs panel on the clicked node (asset row for 产物/输入, the run's
+  // first output row for 运行) and raises that tab — navigation stays on the
+  // shared selection seam, no second data path.
   m_lineageGraph = new LineageGraphWidget( tabs );
   m_lineageGraph->setObjectName( QStringLiteral( "LineageTab" ) );
   tabs->addTab( m_lineageGraph, tr( "Lineage" ) );
   connect( m_lineageGraph, &LineageGraphWidget::nodeActivated, this,
            [this]( int kind, const QString &executionId, const QString &assetId )
            {
-               Q_UNUSED( kind );
+               const bool isAsset =
+                   kind == static_cast<int>( LineageGraphNode::Kind::Output )
+                   || kind == static_cast<int>( LineageGraphNode::Kind::Input );
                if ( m_resultsPanel )
-                   m_resultsPanel->scheduleRefresh();
+               {
+                   const bool focused = isAsset ? m_resultsPanel->focusAsset( assetId )
+                                                : m_resultsPanel->focusExecution( executionId );
+                   if ( m_tabs && focused )
+                       m_tabs->setCurrentWidget( m_resultsPanel );
+               }
                emit lineageNodeActivated( executionId, assetId );
            } );
 
@@ -452,35 +461,36 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
   InteractionToolRegistry::instance().registerBuiltinTools( &m_viewControlService, &m_rasterDisplayService, dataManager );
   // Asset commit events refresh the outputs panel (GOAL 05: event-driven).
   // scheduleRefresh coalesces bursts (assetAdded + assetChanged per commit)
-  // into one bounded collection pass; UniqueConnection: setContext runs on
-  // every project change; the previous manager's connections died with it.
+  // into one bounded collection pass. The PMF connects use UniqueConnection;
+  // the lineage signal connects below use a RECEIVER slot (the debounce
+  // member slot), so they can also be UniqueConnection — and setContext
+  // runs on every project change, so the previous pass is disconnected
+  // explicitly first (a same-manager re-entry would otherwise stack one
+  // more rebuild per pass).
   if ( dataManager && m_resultsPanel )
   {
     connect( dataManager, &sicnu::data::DataManager::assetAdded,
              m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
     connect( dataManager, &sicnu::data::DataManager::assetChanged,
              m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
-    // 四期 (WP D): the lineage graph rides the same lifecycle — one bounded
-    // rebuild per commit event, no polling.
-    auto *lineage = m_lineageGraph;
-    connect( dataManager, &sicnu::data::DataManager::assetAdded, lineage,
-             [this, lineage]
-             {
-                 if ( lineage )
-                     lineage->setGraph( buildLineageGraphData(
-                         AgentServices::instance().dataManager(),
-                         AgentServices::instance().workspaceService(), QString() ) );
-             },
-             Qt::UniqueConnection );
-    connect( dataManager, &sicnu::data::DataManager::assetChanged, lineage,
-             [this, lineage]
-             {
-                 if ( lineage )
-                     lineage->setGraph( buildLineageGraphData(
-                         AgentServices::instance().dataManager(),
-                         AgentServices::instance().workspaceService(), QString() ) );
-             },
-             Qt::UniqueConnection );
+    // 四期 (WP D) R2-6: the lineage graph rides the same lifecycle through
+    // a coalescing debounce (250 ms, same contract as scheduleRefresh) —
+    // one bounded rebuild per commit BURST on the GUI thread, not two per
+    // committed asset.
+    if ( !m_lineageRebuildTimer )
+    {
+      m_lineageRebuildTimer = new QTimer( this );
+      m_lineageRebuildTimer->setSingleShot( true );
+      m_lineageRebuildTimer->setInterval( 250 );
+      connect( m_lineageRebuildTimer, &QTimer::timeout,
+               this, &AgentCopilotDockWidget::onLineageRebuildTimeout );
+    }
+    disconnect( dataManager, &sicnu::data::DataManager::assetAdded, this, nullptr );
+    connect( dataManager, &sicnu::data::DataManager::assetAdded,
+             this, &AgentCopilotDockWidget::onLineageRebuildTimeout, Qt::UniqueConnection );
+    disconnect( dataManager, &sicnu::data::DataManager::assetChanged, this, nullptr );
+    connect( dataManager, &sicnu::data::DataManager::assetChanged,
+             this, &AgentCopilotDockWidget::onLineageRebuildTimeout, Qt::UniqueConnection );
   }
   if ( m_resultsPanel ) m_resultsPanel->refresh();
   if ( m_lineageGraph )
@@ -489,6 +499,20 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
         AgentServices::instance().workspaceService(), QString() ) );
   refreshConversationIdentity();
   setRunControlsEnabled( !m_isStreaming );
+}
+
+void AgentCopilotDockWidget::onLineageRebuildTimeout()
+{
+  // 四期 (WP D) R2-6: the debounce tail — one bounded mirror/CTE rebuild
+  // for the whole commit burst. A click-through selection may have
+  // happened while dirty; the rebuild keeps the current execution
+  // (QString() = most-recent-run default only when nothing was selected —
+  // the widget owns no selection, so this is the same contract setContext
+  // uses).
+  if ( m_lineageGraph )
+    m_lineageGraph->setGraph( buildLineageGraphData(
+        AgentServices::instance().dataManager(),
+        AgentServices::instance().workspaceService(), QString() ) );
 }
 
 void AgentCopilotDockWidget::setupRunInspector()

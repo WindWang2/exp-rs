@@ -83,7 +83,14 @@ def main():
             cli, "outputs", "publish", project, "--execution=task-101",
             f"--dest={fixture_dir}", "--json",
         )
-        check("publish into governed tree exits 3", code == EXIT_EXECUTION_FAILURE, f"exit={code}")
+        # R3-4/R3-10 (phase-7): the destination contract now mirrors the
+        # archive surface — inside the workspace asset root is a typed
+        # ValidationFailure (E-2), not the per-record overlap E-3.
+        check("publish into governed tree exits 2", code == EXIT_VALIDATION_FAILURE,
+              f"exit={code} error={(env or {}).get('error', '')}")
+        check("refusal names the asset-root containment",
+              "PUBLISH_DEST_INSIDE_ASSET_ROOT" in str((env or {}).get("error", "")),
+              str(env)[:160])
 
         # ---------- success ----------
         # Pick an execution whose committed asset is ON DISK right now.
@@ -134,10 +141,15 @@ def main():
                     assets = item.get("assets", {})
                     data = assets.get("data", {})
                     asset_href = data.get("href", "")
-                    check("asset href relative and traversal-free",
-                          asset_href.startswith("./assets/") and ".." not in asset_href, asset_href)
+                    check("asset href item-relative and traversal-free",
+                          asset_href.startswith("../assets/") and "../.." not in asset_href,
+                          asset_href)
+                    # STAC relative resolution: hrefs resolve against the
+                    # DOCUMENT carrying them (items/<id>.json), so the
+                    # on-disk check joins the item's directory.
                     check("asset href resolves on disk",
-                          os.path.exists(os.path.normpath(os.path.join(dest, asset_href))), asset_href)
+                          os.path.exists(os.path.normpath(
+                              os.path.join(os.path.dirname(item_path), asset_href))), asset_href)
                     check("COG verdict rides the asset property",
                           "sicnu:cog" in data and isinstance(data["sicnu:cog"], dict)
                           and "is_cog" in data["sicnu:cog"], str(data)[:160])

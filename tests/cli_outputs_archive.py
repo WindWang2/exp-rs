@@ -116,6 +116,12 @@ def main():
             return 1
         asset_id = target["assetId"]
         original_path = target["path"]
+        # Order-independent (same contract as cli_outputs_publish): archive
+        # the execution that OWNS the live target. outputs[0] can belong to
+        # an orphan whose file the cli_outputs family already deleted —
+        # archiving outputs[0]'s execution would then be "no archivable
+        # outputs" (E-6) purely on fixture record ordering.
+        execution = target["executionId"]
 
         # ---------- containment refusal ----------
         inside_dest = os.path.join(fixture_dir, "inside-cold")
@@ -123,14 +129,16 @@ def main():
             cli, "outputs", "archive", project,
             "--execution=" + execution, "--dest=" + inside_dest, "--json",
         )
-        check("cold dir inside asset root exits 2", code == EXIT_VALIDATION_FAILURE, f"exit={code}")
+        check("cold dir inside asset root exits 2", code == EXIT_VALIDATION_FAILURE,
+              f"exit={code} error={(env or {}).get('error', '')}")
 
         # ---------- dry-run ----------
         code, env, _, _ = run_cli(
             cli, "outputs", "archive", project,
             "--execution=" + execution, "--dest=" + cold, "--dry-run", "--json",
         )
-        check("dry-run exits 0", code == EXIT_OK, f"exit={code}")
+        check("dry-run exits 0", code == EXIT_OK,
+              f"exit={code} error={(env or {}).get('error', '')}")
         check("dry-run reports dryRun", (env or {}).get("data", {}).get("dryRun") is True)
         check("dry-run moves nothing", os.path.exists(original_path), "original moved by dry-run")
 

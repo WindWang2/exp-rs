@@ -175,3 +175,62 @@ in Phase 0) — will be recorded with the first `cmake --build` invocation.
  M resources/styles.qss
  M resources/translations/sicnu_zh_CN.ts
 ```
+
+## Phase 8 预备（runbook 第 6 步存在性断言，2026-12-21）
+
+| 断言 | 结果 |
+| --- | --- |
+| 断言 1（.agents/skills/*/SKILL.md 引用存在性，6 个文件遍历） | 空输出 → PASS |
+| 断言 2（docs/agents、review、.planning 引用存在性） | 空输出 → PASS |
+
+## Phase 7 (2026-12-21, 复核修复)
+
+三份复核（R1/R2/R3）全部处置：2×P1 + 7×P2 fixed、P3 fixed 或 justified（逐条见
+REVIEW_LOG.md 的三个 findings 表，状态已翻转）。
+
+| 修复 | 内容 |
+| --- | --- |
+| R3-1 (P1) | STAC asset href 改为 item 相对（`../assets/<file>`，STAC 相对解析规则）；ADR 0214 / output-stac-publish.md / 驱动同步 |
+| R3-5 (P1) | 点击跳转落地：ResultsPanelWidget `focusAsset`/`focusExecution`（选中行 + 置当前 + 抬 Tab），dock 按 kind 消费 nodeActivated |
+| R3-2/R3-3/R2-5 | Item REQUIRED `links`（parent/root/self，写入磁盘前注入）；无 CRS / 无 geotransform 源 typed skip（footprint 不诚实不发布） |
+| R2-1 | 转换发布失败清扫：source 仅在 rename 成功后移除；building/pgw 孤儿全路径清理 |
+| R2-2 | 转换名冲突走 exportFileNameFor 同款有界 "-N" 循环（不会静默覆盖交付物） |
+| R2-3 | KMZ 非 Byte 源 typed 拒绝（量化披露）；测试 fixture 改 Byte + 新增非 Byte typed-fail 用例 |
+| R2-4 | StacPublishOptions.archiveLedger + StacPublishAsset.fromArchive：冷副本过 verifyColdCopy 才发布；CLI publish 传入台账（新增 4-section 归档验证用例） |
+| R3-4/R3-10 | publish dest 对齐 archive 口径：E-2 `PUBLISH_DEST_UNRESOLVABLE` / `PUBLISH_DEST_INSIDE_ASSET_ROOT` + 每记录 overlap E-3 |
+| R3-11 | 转换预算落地：>2GiB typed 预检 + ConvertWatchdog（120s 协作取消，RAII 全路径 join）；超时错误 typed |
+| R2-6 | lineage 重建 250ms 防抖（onLineageRebuildTimeout，与 scheduleRefresh 同契约） |
+| R3-6 | dock lambda 连接堆叠修复（UniqueConnection 对 functor 是 no-op → receiver-slot + 显式 disconnect） |
+| R2-7/R3-9 | outputBudget==0 不加 fold 节点（截断 note 披露）；paintEvent 按 event->rect() 裁剪；highlight 死变量、lambda 死捕获 this 移除 |
+| R2-8 | archiveLedgerPathsForStore 排序 `<base>*` glob 候选（含点/无扩展工程名）；docs 两处边界标注 |
+| R2-9 | 冷目录符号链接信任模型文档化（末组件才拒；中间组件属用户点名目录信任边界），措辞收敛 |
+| R2-10 | archivedListState 复用 findArchiveEntry 双键查找；双哈希 justified（TOCTOU-honest，mcp-resources.md 记录） |
+| R2-11 | item 文件名预入 usedNames；构建/写失败路径清理已复制资产（发布树无孤儿） |
+| R2-12 | export dest 亦拒绝 Archived 记录 originalPath 目录（overlay 后原受治理目录仍受控） |
+| R3-7/R3-8/R1-2 | DECISIONS 补录 D-3-3/D-4-3；format 死字段移除（fromArchive 取代）+ parse 消费者注释；deviations 台账补 CMake 行 |
+
+### 自检发现（诚实重编译暴露，全部已修）
+
+| 发现 | 处置 |
+| --- | --- |
+| 早前 build 输出经 `\| tail` 管道掩盖 ninja 退出码；Phase 5 时代三个 framework-TU 测试目标（test_output_catalog/_index/_export_split_resume 等 7 个）从未以当前源码链接（陈旧二进制让电池"全绿"） | 改为无管道构建并捕获退出码；7 个目标补链 `Sicnu::Geospatial`（Qt-free，GDAL/curl/expat——与 test_stac_publish 同配方）；DECISIONS 台账已记 |
+| convertStagedCopy watchdog 在 catch 块越界引用（编译错） | watchdog 提升到函数作用域 |
+| writer 的 links 注入先于... 实际发生在写盘之后（磁盘 Item 缺 links） | 注入移到写盘前 |
+| cli_outputs_archive 驱动按 outputs[0] 选 execution —— fixture 记录序不稳定时 outputs[0] 可属孤儿（cli_outputs 删除 committed.tif）→ E-6 | 驱动改为按 target.executionId 选行（与 cli_outputs_publish 的 state-selecting 同契约） |
+| test_lineage_graph fixture 手工 DerivationRecord 未盖 completedAtUtc → 回退 mirror updatedAtMs（同一事务全等）→ 行序决定"最近运行" | fixture 盖时间戳 + 两次提交间 qWait(20) |
+| 归档发布新用例误期望 all-skipped 仍 ok | 对齐既有契约（无可发布项 → typed 拒绝，entries 仍带原因） |
+
+### Phase 7 验证（全部本机证据，ci=never）
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| 受影响 C++ 家族 | `ctest -j1 -R "test_output_archived_read\|test_output_export_convert\|test_stac_publish\|test_lineage_graph\|test_results_panel\|test_output_catalog\|test_mcp_resources\|test_asset_output_tools\|test_output_retention"` | **100% out of 113** |
+| cli 家族（×5 连跑） | `ctest -j1 -R "cli_outputs"` | **100% out of 5**（连跑 5 次） |
+| gate-6 电池 A/B | 同 Phase-5 正则 | **100% out of 118 × 2** |
+| gate-5 knowledge page | `node --test pi/test/scientific_workflow_compiler_11.test.mjs` | **exit 0** |
+| gate-7 freshness | `python scripts/check_translation_freshness.py --repo-root .` | **PASS**（lupdate 重生成 +1 新消息 → 全量翻译） |
+| gate-7 parity | `ctest -R test_theme_selector_parity -j1` | **100% out of 4** |
+| gate-9 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | **0** |
+| gate-10 | GOAL 原文 grep 管道 | **0** |
+| cli_commands.cpp 零差异 | `git diff origin/master -- src/cli/cli_commands.cpp` | **空** |
+| read-only 零差异 | `git diff origin/master --name-only -- src/agent/mcp_server.cpp pi/ src/app/ src/geospatial/cog src/geospatial/convert src/geospatial/products src/data/governance` | **空** |

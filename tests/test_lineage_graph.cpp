@@ -76,6 +76,11 @@ AssetId commitAsset( QTemporaryDir &dir, OutputCommitter &committer, DataManager
     derivation.inputs = inputs;
     derivation.outputAssetId = AssetId();
     derivation.taskReference = taskReference;
+    // The most-recent-run default orders by provenance completedAtUtc —
+    // without a stamp collection falls back to the governance row's
+    // updatedAtMs, which the single mirrorAllAssets pass ties for ALL
+    // rows (row order would then decide, not commit time).
+    derivation.completedAtUtc = QDateTime::currentDateTimeUtc();
     request.derivation = derivation;
 
     const sicnu::CommitResult result = committer.commit( request );
@@ -170,6 +175,21 @@ TEST_CASE( "lineage graph assembles the four node kinds from provenance",
         sicnu::agent::buildLineageGraphData( &manager, &workspace, QStringLiteral( "task-777" ) );
     CHECK( empty.nodes.isEmpty() );
     CHECK_FALSE( empty.note.isEmpty() );
+
+    // Ceiling 3 with one input + one downstream run: inputs/runs eat the
+    // whole budget, so the outputs get ZERO slots — no output nodes AND no
+    // fold summary (a fold node would exceed the ceiling; R2-7), just the
+    // truncation note.
+    const sicnu::agent::LineageGraphData tight = sicnu::agent::buildLineageGraphData(
+        &manager, &workspace, QStringLiteral( "task-11" ), /*maxNodes=*/3 );
+    CHECK( tight.nodes.size() == 3 ); // run + input + downstream run
+    CHECK( countKind( tight, sicnu::agent::LineageGraphNode::Kind::Output ) == 0 );
+    CHECK( countKind( tight, sicnu::agent::LineageGraphNode::Kind::Run ) == 1 );
+    bool hasFold = false;
+    for ( const sicnu::agent::LineageGraphNode &node : tight.nodes )
+        hasFold = hasFold || node.folded;
+    CHECK_FALSE( hasFold );
+    CHECK_FALSE( tight.note.isEmpty() );
 }
 
 TEST_CASE( "lineage graph defaults to the most recent run and folds beyond the ceiling",
@@ -188,6 +208,10 @@ TEST_CASE( "lineage graph defaults to the most recent run and folds beyond the c
     OutputCommitter committer( &manager );
 
     commitAsset( dir, committer, manager, QStringLiteral( "older_run.tif" ), QStringLiteral( "task-20" ) );
+    // The most-recent-run default orders by completedAtMs — under load the
+    // wall clock can tie across back-to-back commits and invert the pick.
+    // A short wait makes "older vs recent" a fact, not a coin flip.
+    QTest::qWait( 20 );
     for ( int i = 0; i < 5; ++i )
         commitAsset( dir, committer, manager, QStringLiteral( "recent_%1.tif" ).arg( i ),
                      QStringLiteral( "task-21" ) );

@@ -10,11 +10,13 @@
 #include "geospatial/stac/stac_mapper.h"
 #include "platform/portable.h"
 #include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
 
 #include <algorithm>
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -166,6 +168,34 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
             continue;
         }
 
+        // WP A contract mirrored from export: a record resolved through the
+        // archive overlay points into the ledger's cold dir — serve it only
+        // when the cold batch manifest still proves the bytes (size +
+        // sha256). "skipped" (not silent) — the publish never ships
+        // unverified bytes, but the run continues.
+        if ( asset.fromArchive && options.archiveLedger )
+        {
+            const std::optional<sicnu::outputs::ArchiveLedgerEntry> archivedEntry =
+                sicnu::outputs::findArchiveEntry( *options.archiveLedger, asset.executionId,
+                                                  asset.assetId );
+            if ( !archivedEntry )
+            {
+                entry.status = "skipped";
+                entry.reason = "archived record has no ledger entry — cold copy unresolvable";
+                result.entries.push_back( entry );
+                continue;
+            }
+            const sicnu::outputs::ColdCopyStatus cold =
+                sicnu::outputs::verifyColdCopy( *options.archiveLedger, *archivedEntry );
+            if ( !cold.present || !cold.verified )
+            {
+                entry.status = "skipped";
+                entry.reason = "archived source failed verification: " + cold.error;
+                result.entries.push_back( entry );
+                continue;
+            }
+        }
+
         // Metadata in one read-only open; unreadable sources are typed
         // skips, never silent omissions.
         sicnu::geo::RasterMetadata metadata;
@@ -177,6 +207,27 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
         {
             entry.status = "skipped";
             entry.reason = std::string( "unreadable source: " ) + e.what();
+            result.entries.push_back( entry );
+            continue;
+        }
+
+        // A footprint must be stated honestly: without a CRS an extent
+        // would be written verbatim as WGS84 degrees (garbage lon/lat, the
+        // exact failure the #2162 policy forbids), and without a
+        // geotransform there is no bbox at all (STAC would need an explicit
+        // null). Both are typed skips — the publish never invents
+        // geography (GOAL phase-4 autonomy default 2 discipline).
+        if ( !metadata.crs.valid )
+        {
+            entry.status = "skipped";
+            entry.reason = "source has no CRS — its footprint cannot be stated in WGS84";
+            result.entries.push_back( entry );
+            continue;
+        }
+        if ( !metadata.hasExtent )
+        {
+            entry.status = "skipped";
+            entry.reason = "source has no geotransform — no usable footprint";
             result.entries.push_back( entry );
             continue;
         }
@@ -198,7 +249,10 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
             datetimeSource = "completedAt";
         }
 
-        // Copy the asset into the publish tree under a sanitized name.
+        // Deliverable names are reserved BEFORE any copy: the asset file
+        // name and the Item document name both draw from the same
+        // sanitized-name space, so a collision skips typed instead of one
+        // Item silently overwriting another.
         std::string fileName = sanitizedFileName(
             asset.displayName.empty()
                 ? portable::pathToUtf8( portable::pathFromUtf8( asset.path ).filename() )
@@ -216,11 +270,22 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
                 continue;
             }
         }
+        const std::string itemFileName = sanitizedFileName( asset.assetId ) + ".json";
+        if ( !usedNames.insert( itemFileName ).second )
+        {
+            entry.status = "skipped";
+            entry.reason = "item document name collision";
+            result.entries.push_back( entry );
+            continue;
+        }
+
         const fs::path assetTarget = staging / "assets" / portable::pathFromUtf8( fileName );
         fs::copy_file( portable::pathFromUtf8( asset.path ), assetTarget,
                        fs::copy_options::overwrite_existing, ec );
         if ( ec )
         {
+            usedNames.erase( fileName );
+            usedNames.erase( itemFileName );
             entry.status = "skipped";
             entry.reason = "asset copy failed: " + ec.message();
             result.entries.push_back( entry );
@@ -229,14 +294,22 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
 
         // Item via the EXISTING mapper (bbox/geometry from the geotransform,
         // datetime/properties from canonical metadata). The mapper throws
-        // typed on structural problems.
+        // typed on structural problems. The asset href resolves RELATIVE TO
+        // THE ITEM DOCUMENT (items/<id>.json), so it must climb one level:
+        // ../assets/<file> — "./assets/…" would point at items/assets/.
+        // A failure here (and at the item write below) must not leave an
+        // unreferenced asset file behind in the published tree.
         Json::Value item;
         try
         {
-            item = canonicalToStacItem( metadata, "./assets/" + fileName, asset.assetId );
+            item = canonicalToStacItem( metadata, "../assets/" + fileName, asset.assetId );
         }
         catch ( const std::exception &e )
         {
+            std::error_code ignored;
+            fs::remove( assetTarget, ignored );
+            usedNames.erase( fileName );
+            usedNames.erase( itemFileName );
             entry.status = "skipped";
             entry.reason = std::string( "item build failed: " ) + e.what();
             result.entries.push_back( entry );
@@ -262,11 +335,33 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
             dataAsset["sicnu:cog"] = report.toJson();
         }
 
-        const std::string itemFileName = sanitizedFileName( asset.assetId ) + ".json";
+        // STAC requires the links member on every Item — inject the static
+        // catalog relations the mapper cannot know (parent/root climb one
+        // level out of items/; self names this document). BEFORE the write:
+        // the document on disk must carry them.
+        Json::Value itemLinks( Json::arrayValue );
+        Json::Value parentLink( Json::objectValue );
+        parentLink["rel"] = "parent";
+        parentLink["href"] = "../catalog.json";
+        itemLinks.append( parentLink );
+        Json::Value rootLink( Json::objectValue );
+        rootLink["rel"] = "root";
+        rootLink["href"] = "../catalog.json";
+        itemLinks.append( rootLink );
+        Json::Value selfLink( Json::objectValue );
+        selfLink["rel"] = "self";
+        selfLink["href"] = itemFileName;
+        itemLinks.append( selfLink );
+        item["links"] = itemLinks;
+
         std::ofstream itemOut( staging / "items" / portable::pathFromUtf8( itemFileName ),
                                std::ios::binary | std::ios::trunc );
         if ( !itemOut )
         {
+            std::error_code ignored;
+            fs::remove( assetTarget, ignored );
+            usedNames.erase( fileName );
+            usedNames.erase( itemFileName );
             entry.status = "skipped";
             entry.reason = "cannot write the item document";
             result.entries.push_back( entry );
@@ -276,6 +371,10 @@ StacPublishResult publishRunAsStac( const std::vector<StacPublishAsset> &assets,
         itemOut.flush();
         if ( !itemOut )
         {
+            std::error_code ignored;
+            fs::remove( assetTarget, ignored );
+            usedNames.erase( fileName );
+            usedNames.erase( itemFileName );
             entry.status = "skipped";
             entry.reason = "item document write failed";
             result.entries.push_back( entry );

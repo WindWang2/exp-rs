@@ -674,4 +674,46 @@ void ResultsPanelWidget::onDiscard()
     refresh();
 }
 
+// 四期 (WP D): lineage click-through lands on a record row — run group rows
+// themselves carry no record (selectedRecord returns nullptr for them), so
+// focusExecution targets the run's first output row. Scrolling + selection
+// go through the same tree the user drives; onSelectionChanged then runs the
+// normal preview / action-state path.
+bool ResultsPanelWidget::selectRowFor( int role, const QString &value )
+{
+    if ( !m_tree || !m_model || value.isEmpty() )
+        return false;
+    QItemSelectionModel *selection = m_tree->selectionModel();
+    if ( !selection )
+        return false;
+    for ( int groupRow = 0; groupRow < m_model->rowCount(); ++groupRow )
+    {
+        const QModelIndex group = m_model->index( groupRow, 0 );
+        for ( int childRow = 0; childRow < m_model->rowCount( group ); ++childRow )
+        {
+            const QModelIndex output = m_model->index( childRow, 0, group );
+            if ( output.data( role ).toString() == value )
+            {
+                m_tree->scrollTo( output, QAbstractItemView::PositionAtCenter );
+                selection->select( output,
+                                   QItemSelectionModel::ClearAndSelect
+                                       | QItemSelectionModel::Rows );
+                m_tree->setCurrentIndex( output );
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool ResultsPanelWidget::focusAsset( const QString &assetId )
+{
+    return selectRowFor( ResultsPanelModel::AssetIdRole, assetId );
+}
+
+bool ResultsPanelWidget::focusExecution( const QString &executionId )
+{
+    return selectRowFor( ResultsPanelModel::ExecutionIdRole, executionId );
+}
+
 } // namespace sicnu::agent
