@@ -37,6 +37,7 @@ namespace sicnu::agent
 {
 class ResultsPanelWidget;
 class DownloadCenterWidget;
+class ConversationListWidget;
 }
 
 class QgsMapCanvas;
@@ -73,6 +74,14 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     /// (DECISIONS D-12); the tab filter is the panel's own text filter.
     void focusOutputsTab( const QString &executionFilter );
 
+    /// GOAL 04 WP D (copilot session workbench): shows/hides the stored-
+    /// conversation list (restore entry / branch / export).
+    void toggleConversationList();
+    /// Adopts a conversation id from the session workbench (same settings
+    /// persistence contract as refreshConversationIdentity: only the opaque
+    /// id rides in settings).
+    void adoptConversationIdentity( const QString &conversationId );
+
     /// Human-readable summary of the current/last agent run inspector state.
     /// Exposed for tests; before the first run the run/stage fields use "-"
     /// placeholders so diagnostics keep a stable key=value shape.
@@ -107,6 +116,12 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     void onRestoreClicked();
     /// Cancels all TaskCenter tasks submitted during the current run.
     void cancelCurrentRunTasks();
+
+    // GOAL 04 WP D session-workbench actions (from ConversationListWidget).
+    void onConversationRestoreRequested( const QString &conversationId );
+    void onConversationForkRequested( const QString &sourceConversationId );
+    void onConversationExportRequested( const QString &conversationId, bool markdown,
+                                        const QByteArray &payload );
 
     void onReasoningTokenReceived( const QString &text );
     void onContentTokenReceived( const QString &text );
@@ -265,6 +280,11 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     ResultsPanelWidget *m_resultsPanel = nullptr;
     /// 三期 (WP D): persistent export history (DownloadCenterTab).
     DownloadCenterWidget *m_downloadCenter = nullptr;
+
+    /// GOAL 04 WP D: stored-conversation workbench list (Chat page, above
+    /// the scroll area, hidden until the Sessions toggle arms it).
+    ConversationListWidget *m_conversationList = nullptr;
+    QPushButton *m_sessionsBtn = nullptr;
 };
 
 } // namespace sicnu::agent

@@ -72,9 +72,10 @@ ConversationListWidget::ConversationListWidget( QWidget *parent )
     updateButtons();
 }
 
-void ConversationListWidget::setStore( runtime::ConversationCheckpointStore *store )
+void ConversationListWidget::setStore( const runtime::ConversationCheckpointStore &store )
 {
     m_store = store;
+    m_hasStore = true;
     refresh();
 }
 
@@ -100,12 +101,12 @@ void ConversationListWidget::setActiveConversation( const QString &conversationI
 void ConversationListWidget::refresh()
 {
     m_list->clear();
-    if ( !m_store )
+    if ( !m_hasStore )
     {
         updateButtons();
         return;
     }
-    const QList<runtime::ConversationSummary> summaries = m_store->listConversations( m_projectId );
+    const QList<runtime::ConversationSummary> summaries = m_store.listConversations( m_projectId );
     for ( const runtime::ConversationSummary &summary : summaries )
     {
         auto *item = new QListWidgetItem( rowText( summary ), m_list );
@@ -127,7 +128,7 @@ QString ConversationListWidget::selectedConversationId() const
 
 void ConversationListWidget::updateButtons()
 {
-    const bool enabled = !selectedConversationId().isEmpty() && m_store != nullptr;
+    const bool enabled = !selectedConversationId().isEmpty() && m_hasStore;
     m_restoreButton->setEnabled( enabled );
     m_forkButton->setEnabled( enabled );
     m_exportMarkdownButton->setEnabled( enabled );
@@ -137,7 +138,7 @@ void ConversationListWidget::updateButtons()
 void ConversationListWidget::restoreSelected()
 {
     const QString conversationId = selectedConversationId();
-    if ( conversationId.isEmpty() || !m_store )
+    if ( conversationId.isEmpty() || !m_hasStore )
         return;
     emit restoreRequested( conversationId );
 }
@@ -145,7 +146,7 @@ void ConversationListWidget::restoreSelected()
 void ConversationListWidget::forkSelected()
 {
     const QString conversationId = selectedConversationId();
-    if ( conversationId.isEmpty() || !m_store )
+    if ( conversationId.isEmpty() || !m_hasStore )
         return;
     emit forkRequested( conversationId );
 }
@@ -153,10 +154,10 @@ void ConversationListWidget::forkSelected()
 void ConversationListWidget::exportSelectedMarkdown()
 {
     const QString conversationId = selectedConversationId();
-    if ( conversationId.isEmpty() || !m_store )
+    if ( conversationId.isEmpty() || !m_hasStore )
         return;
     const auto result =
-        m_store->exportConversation( m_projectId, conversationId, /*markdown=*/true );
+        m_store.exportConversation( m_projectId, conversationId, /*markdown=*/true );
     if ( !result )
     {
         emit actionNotice( tr( "Export refused: %1" ).arg( result.error ) );
@@ -168,10 +169,10 @@ void ConversationListWidget::exportSelectedMarkdown()
 void ConversationListWidget::exportSelectedJson()
 {
     const QString conversationId = selectedConversationId();
-    if ( conversationId.isEmpty() || !m_store )
+    if ( conversationId.isEmpty() || !m_hasStore )
         return;
     const auto result =
-        m_store->exportConversation( m_projectId, conversationId, /*markdown=*/false );
+        m_store.exportConversation( m_projectId, conversationId, /*markdown=*/false );
     if ( !result )
     {
         emit actionNotice( tr( "Export refused: %1" ).arg( result.error ) );

@@ -201,22 +201,28 @@ TEST_CASE( "Export produces redacted Markdown and JSON from the same document",
     REQUIRE( document.value( QStringLiteral( "format" ) ).toString() == QStringLiteral( "json" ) );
     REQUIRE( document.value( QStringLiteral( "checkpoint" ) ).isObject() );
 
-    // Redaction: credential keys are masked, machine paths reduced to their
-    // basenames, and URL schemes preserved — in BOTH forms.
+    // Redaction: credential keys are masked and machine paths reduced to
+    // their basenames in BOTH forms. The mask marker itself only appears in
+    // the JSON form — Markdown renders message text only, so the redacted
+    // tool block is not rendered at all (its secret never appears either).
     const QByteArray markdownBytes = markdown.payload;
     const QByteArray jsonBytes = json.payload;
     for ( const QByteArray *payload : { &markdownBytes, &jsonBytes } )
     {
         REQUIRE_FALSE( payload->contains( "sk-secret-4242" ) );
-        REQUIRE( payload->contains( "[redacted]" ) );
         REQUIRE_FALSE( payload->contains( "/home/kevin" ) );
         REQUIRE( payload->contains( "scene.tif" ) );
-        REQUIRE( payload->contains( "https://example.com/data.tif" ) );
     }
+    // The URL rides the tool_call block, which only the JSON form carries —
+    // and it must survive the scrub with its scheme intact.
+    REQUIRE( jsonBytes.contains( "[redacted]" ) );
+    REQUIRE( jsonBytes.contains( "https://example.com/data.tif" ) );
     // The whole-value path in the fixture text kept its basename.
+    REQUIRE( markdownBytes.contains( "See scene.tif done." ) );
     REQUIRE( jsonBytes.contains( "See scene.tif done." ) );
 
-    // Refusals: missing conversation, foreign ids.
+    // Refusals: missing conversation; a foreign project+conversation pair
+    // resolves to a different (nonexistent) storage file.
     REQUIRE( store.exportConversation( QStringLiteral( "project-fixture" ),
                                        QStringLiteral( "conversation-missing" ), false )
                  .error
@@ -224,5 +230,5 @@ TEST_CASE( "Export produces redacted Markdown and JSON from the same document",
     REQUIRE( store.exportConversation( QStringLiteral( "project-other" ),
                                        QStringLiteral( "conversation-a" ), false )
                  .error
-             == QStringLiteral( "checkpoint_binding_mismatch" ) );
+             == QStringLiteral( "checkpoint_not_found" ) );
 }

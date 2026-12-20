@@ -26,9 +26,9 @@ class ConversationListWidget : public QWidget
   public:
     explicit ConversationListWidget( QWidget *parent = nullptr );
 
-    /// The store is process-owned by the dock; the widget never opens files
-    /// itself beyond what the store exposes.
-    void setStore( runtime::ConversationCheckpointStore *store );
+    /// The dock's checkpointStore() is a value factory (the store is a
+    /// stateless directory handle) — the widget keeps its own copy.
+    void setStore( const runtime::ConversationCheckpointStore &store );
     /// The project whose conversations are listed. Empty = unsaved project
     /// (dock-lifetime identity). Triggers refresh().
     void setProjectId( const QString &projectId );
@@ -64,7 +64,8 @@ class ConversationListWidget : public QWidget
     QString selectedConversationId() const;
     void updateButtons();
 
-    runtime::ConversationCheckpointStore *m_store = nullptr;
+    runtime::ConversationCheckpointStore m_store{ QStringLiteral( "/" ) }; // stateless directory handle
+    bool m_hasStore = false;
     QString m_projectId;
     QString m_activeConversationId;
     QListWidget *m_list = nullptr;

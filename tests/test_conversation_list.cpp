@@ -16,7 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QListWidget>
-#include <QSignalSpy>
+#include <QPushButton>
 #include <QTemporaryDir>
 
 #include "agent/widgets/conversation_list_widget.h"
@@ -101,7 +101,7 @@ TEST_CASE( "Conversation list projects stored conversations and drives the actio
     REQUIRE( store.saveCompleted( foreign, checkpointJson( foreign ) ) );
 
     sicnu::agent::ConversationListWidget widget;
-    widget.setStore( &store );
+    widget.setStore( store );
     widget.setProjectId( QStringLiteral( "project-fixture" ) );
 
     auto *list = widget.findChild<QListWidget *>( QLatin1String( "conversationListWidget" ) );
@@ -118,9 +118,20 @@ TEST_CASE( "Conversation list projects stored conversations and drives the actio
     REQUIRE( jsonButton );
     REQUIRE_FALSE( restoreButton->isEnabled() ); // nothing selected yet
 
-    QSignalSpy restored( &widget, &sicnu::agent::ConversationListWidget::restoreRequested );
-    QSignalSpy forked( &widget, &sicnu::agent::ConversationListWidget::forkRequested );
-    QSignalSpy exported( &widget, &sicnu::agent::ConversationListWidget::exportRequested );
+    QString restoredId, forkedId;
+    int markdownExports = 0, jsonExports = 0;
+    QByteArray markdownPayloadBytes, jsonPayloadBytes;
+    QObject::connect( &widget, &sicnu::agent::ConversationListWidget::restoreRequested,
+                      [&]( const QString &id ) { restoredId = id; } );
+    QObject::connect( &widget, &sicnu::agent::ConversationListWidget::forkRequested,
+                      [&]( const QString &id ) { forkedId = id; } );
+    QObject::connect( &widget, &sicnu::agent::ConversationListWidget::exportRequested,
+                      [&]( const QString &id, bool markdown, const QByteArray &payload )
+                      {
+                          if ( markdown ) { ++markdownExports; markdownPayloadBytes = payload; }
+                          else { ++jsonExports; jsonPayloadBytes = payload; }
+                          Q_UNUSED( id );
+                      } );
 
     // Select conversation-a: the actions arm and the signals carry its id.
     for ( int row = 0; row < list->count(); ++row )
@@ -129,22 +140,16 @@ TEST_CASE( "Conversation list projects stored conversations and drives the actio
     REQUIRE( restoreButton->isEnabled() );
     restoreButton->click();
     forkButton->click();
-    REQUIRE( restored.count() == 1 );
-    REQUIRE( restored.first().first().toString() == QStringLiteral( "conversation-a" ) );
-    REQUIRE( forked.count() == 1 );
-    REQUIRE( forked.first().first().toString() == QStringLiteral( "conversation-a" ) );
+    REQUIRE( restoredId == QStringLiteral( "conversation-a" ) );
+    REQUIRE( forkedId == QStringLiteral( "conversation-a" ) );
 
     // Export delivers the store payload for the dock to write.
     markdownButton->click();
     jsonButton->click();
-    REQUIRE( exported.count() == 2 );
-    REQUIRE( exported.first().first().toString() == QStringLiteral( "conversation-a" ) );
-    REQUIRE( exported.first().at( 1 ).toBool() );   // markdown
-    const QByteArray markdownPayload = exported.first().at( 2 ).toByteArray();
-    REQUIRE( markdownPayload.contains( "Conversation export" ) );
-    REQUIRE( exported.last().at( 1 ).toBool() == false ); // json
-    const QByteArray jsonPayload = exported.last().at( 2 ).toByteArray();
-    REQUIRE( jsonPayload.contains( "sicnu.conversation-export/1" ) );
+    REQUIRE( markdownExports == 1 );
+    REQUIRE( jsonExports == 1 );
+    REQUIRE( markdownPayloadBytes.contains( "Conversation export" ) );
+    REQUIRE( jsonPayloadBytes.contains( "sicnu.conversation-export/1" ) );
 
     // The active conversation marker does not disturb the list contents.
     widget.setActiveConversation( QStringLiteral( "conversation-b" ) );

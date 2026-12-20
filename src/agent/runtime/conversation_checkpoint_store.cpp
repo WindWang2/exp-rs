@@ -523,10 +523,10 @@ bool isCredentialLikeKey( const QString &key )
 QString scrubPaths( const QString &value )
 {
     static const QRegularExpression embeddedPosix(
-        QStringLiteral( R"( (?<![A-Za-z0-9+.\-]:/)(?<!:)/(?:[\w.@+-]+/)+[\w.@+-]+ )" ),
+        QStringLiteral( R"((?<![A-Za-z0-9+.\-]:/)(?<!:)/(?:[\w.@+-]+/)+[\w.@+-]+)" ),
         QRegularExpression::DotMatchesEverythingOption );
     static const QRegularExpression embeddedWindows(
-        QStringLiteral( R"( \b[A-Za-z]:\\(?:[\w.@+-]+\\)+[\w.@+-]+ )" ) );
+        QStringLiteral( R"(\b[A-Za-z]:\\(?:[\w.@+-]+\\)+[\w.@+-]+)" ) );
     QString result = value;
     QRegularExpressionMatchIterator it = embeddedPosix.globalMatch( result );
     while ( it.hasNext() )
@@ -558,8 +558,11 @@ QJsonValue redactValue( const QJsonValue &value )
     }
     if ( value.isObject() )
     {
+        // Materialize first: iterating a temporary's begin()/end() leaves
+        // the iterators dangling at the end of the for-init statement.
+        const QJsonObject source = value.toObject();
         QJsonObject object;
-        for ( auto it = value.toObject().begin(); it != value.toObject().end(); ++it )
+        for ( auto it = source.begin(); it != source.end(); ++it )
         {
             if ( isCredentialLikeKey( it.key() ) )
                 object.insert( it.key(), QStringLiteral( "[redacted]" ) );

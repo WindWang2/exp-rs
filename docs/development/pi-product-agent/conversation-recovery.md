@@ -69,3 +69,25 @@ Deterministic verification uses the locked SDK against a loopback model fixture,
 the Qt protocol/store regressions and real Python NDVI delivery. Actual cloud
 model compatibility and relocated Windows application evidence are recorded
 separately in the implementation ledger.
+
+## Branching and export (run history center, GOAL 04 WP D)
+
+The session workbench lists the stored conversations of the current
+project from the checkpoint store's envelope facts only. **Restore** from
+the list adopts the chosen conversation identity and runs the existing
+restore flow; it never sends a model prompt, restores an approval or
+replays a task. **Branch** derives a NEW conversation file from the
+selected checkpoint: the history entries, digest fields and project travel
+with the fork, only the conversation identity is rewritten, and the source
+bytes are never rewritten — the fork is a sibling conversation whose
+restore starts a new session seeded with the shared history, while the
+original continues independently. An interrupted (unacknowledged) marker
+refuses the branch with `checkpoint_interruption_pending`; the UI points
+at the most recent valid checkpoint instead (GOAL autonomy default 2). A
+missing or invalid source refuses with the ordinary checkpoint error
+family; nothing is reset. **Export** renders `sicnu.conversation-export/1`
+from the same document in Markdown or JSON. The export re-redacts on top
+of the capture scrub: credential-like keys become `[redacted]` and
+machine-absolute paths are reduced to their basenames (URL schemes are
+preserved). The payload reaches only the file path the operator explicitly
+chooses in the save dialog; cancelling exports nothing.

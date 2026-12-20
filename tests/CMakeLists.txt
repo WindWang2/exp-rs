@@ -677,6 +677,14 @@ sicnu_add_dialog_test(test_run_rerun
   TEST_PREFIX "test_run_rerun::"
 )
 
+# GOAL 04 WP D — copilot session workbench: the conversation list widget
+# over a real checkpoint store, and the fork/export store seam.
+sicnu_add_test(test_conversation_list TEST_PREFIX "test_conversation_list::")
+target_link_libraries(test_conversation_list PRIVATE sicnu_agent)
+
+sicnu_add_test(test_conversation_fork_export TEST_PREFIX "test_conversation_fork_export::")
+target_link_libraries(test_conversation_fork_export PRIVATE sicnu_agent)
+
 # Phase-2 WP C — Qt-free metrics export + threshold seam (light runtime target).
 sicnu_add_io_test(test_observability_export)
 target_link_libraries(test_observability_export PRIVATE sicnu_runtime)
