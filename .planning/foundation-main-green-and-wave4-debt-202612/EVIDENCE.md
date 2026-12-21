@@ -45,6 +45,7 @@
 - 命令:`env -u PYTHONHOME /tmp/run_fast_suite.sh <worktree>/.build/linux-dev /tmp/fast_suite_logs2 200`;发现 12813 条 FAST(12930 总量,排除 117 条 SLOW/LONG_RUN/tier=platform)。
 - 有效结果:块 1–24 共 **4800** 条,**2740 passed / 119 failed**,分块 wall time 合计 **2022.45 s(33.71 min)**。第 25 块起因并行重建测试目标使 Catch2 重生成 `*_tests.cmake`,CTest 解析失败;该块及以后不计为测试结果(D-007),修正目标全部重建后从 index 4801 续跑。
 - 宿主复核:`uid=1000`,`CapEff=0000000000000000`,CMake/CTest 4.5.1,GDAL 3.13.4,Qt 6.12.1;`chmod 500` 目录写探针被正确拒绝。权限类失败因此归产品契约,不归 root 豁免。
+- 开放 PR 复核:`gh pr list --state open --limit 50 --json number,title,headRefName,files` → 新出现 #2741/#2740;文件级重叠仅 `tests/CMakeLists.txt`、`.gitignore` / `CHANGELOG.md`,mission 重叠 <50%,按 D-012 继续。
 - 首批 20 条修正(不再扩大):
   - 前一轮已修并 9/9 复跑:operator GDAL fixture 初始化 ×9。
   - 本轮已修并定向 9/9 复跑:Byte palette padding ×1、tiled-hints fixture ×1、range-cache 内存单删 ×2、Python harness interpreter ×2、io-hints 其余 3 条同族回归。
