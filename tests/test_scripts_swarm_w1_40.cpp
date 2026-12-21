@@ -10,7 +10,9 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QStringList>
 
 #include <string>
@@ -20,7 +22,17 @@ TEST_CASE( "overlap_scan reports an unresolvable base instead of a NameError",
 {
     QProcess process;
     process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
-    process.start( QStringLiteral( "python3" ),
+    // CTest pins PYTHONHOME/PYTHONPATH to its configured interpreter. Use
+    // that interpreter too; a different python3 from PATH fails before the
+    // script runs (SRE module mismatch, TEST_INFRA.md #730).
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QString python = env.value( QStringLiteral( "SICNU_PYTHON_EXECUTABLE" ) );
+    if ( python.isEmpty() )
+        python = env.value( QStringLiteral( "PYTHONEXECUTABLE" ) );
+    if ( python.isEmpty() || !QFileInfo::exists( python ) )
+        python = QStringLiteral( "python3" );
+    process.setProcessEnvironment( env );
+    process.start( python,
                    { QStringLiteral( "scripts/dev/overlap_scan.py" ),
                      QStringLiteral( "--base" ),
                      QStringLiteral( "origin/definitely-not-a-real-ref" ) } );

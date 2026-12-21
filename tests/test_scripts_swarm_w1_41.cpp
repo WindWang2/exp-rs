@@ -11,7 +11,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -45,7 +47,17 @@ TEST_CASE( "two adjacent symlinked directories are both reported",
 
     QProcess process;
     process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
-    process.start( QStringLiteral( "python3" ),
+    // CTest pins PYTHONHOME/PYTHONPATH to its configured interpreter. Use
+    // that interpreter too; a different python3 from PATH fails before the
+    // script runs (SRE module mismatch, TEST_INFRA.md #730).
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QString python = env.value( QStringLiteral( "SICNU_PYTHON_EXECUTABLE" ) );
+    if ( python.isEmpty() )
+        python = env.value( QStringLiteral( "PYTHONEXECUTABLE" ) );
+    if ( python.isEmpty() || !QFileInfo::exists( python ) )
+        python = QStringLiteral( "python3" );
+    process.setProcessEnvironment( env );
+    process.start( python,
                    { QStringLiteral( "scripts/verify_bundle_manifest.py" ),
                      bundle.path() } );
     REQUIRE( process.waitForFinished( 60000 ) );

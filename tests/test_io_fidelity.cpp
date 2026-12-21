@@ -137,14 +137,17 @@ TEST_CASE( "color table survives when the target dtype supports it", "[io][fidel
 
   sicnu::geo::RasterReader reader = sicnu::geo::RasterReader::open( target );
   CHECK( reader.metadata().bands.at( 0 ).hasColorTable );
-  CHECK( reader.metadata().bands.at( 0 ).colorTableEntryCount == 3 );
+  // GDAL versions differ on whether a Byte palette is stored with exactly
+  // the authored entries or padded to the dtype's full 256-entry range.
+  // The fidelity contract is that the authored entries survive unchanged.
+  CHECK( reader.metadata().bands.at( 0 ).colorTableEntryCount >= 3 );
 
   GDALDatasetH converted = GDALOpen( target.c_str(), GA_ReadOnly );
   REQUIRE( converted != nullptr );
   struct DatasetGuard { ~DatasetGuard() { if ( handle ) GDALClose( handle ); } GDALDatasetH handle; } guard{ converted };
   GDALColorTableH convertedTable = GDALGetRasterColorTable( GDALGetRasterBand( converted, 1 ) );
   REQUIRE( convertedTable != nullptr );
-  REQUIRE( GDALGetColorEntryCount( convertedTable ) == 3 );
+  REQUIRE( GDALGetColorEntryCount( convertedTable ) >= 3 );
   const GDALColorEntry *entry1 = GDALGetColorEntry( convertedTable, 1 );
   const GDALColorEntry *entry2 = GDALGetColorEntry( convertedTable, 2 );
   REQUIRE( entry1 != nullptr );
