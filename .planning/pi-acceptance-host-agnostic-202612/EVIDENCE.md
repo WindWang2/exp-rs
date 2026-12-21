@@ -240,3 +240,16 @@ status: **not-executed**
 
 1. 技能引用存在性 → **输出 0 行**（无 `MISSING:`）。
 2. 文档/规划路径存在性 → **输出 0 行**（无 `MISSING:`）。
+
+## Phase 8 — 最终提交 / rebase / push 前检查（2026-12-21）
+
+| 检查 | 结果 |
+| --- | --- |
+| 最终 commit | `4be70b2ca0`（Phase 3–7 修复、台账、三份审查）；此前 `03feaa435b`（Phase 1–4）、`27bbf7d2ba`（Phase 0） |
+| `git fetch origin && git rebase origin/master` | 成功，当前分支已是最新（无冲突） |
+| 开放 PR 复查 | #2740；仅 `.gitignore`/`tests/CMakeLists.txt` 文件重叠，patch hunk 不相交，Mission 无 ≥50% 覆盖（D26） |
+| gh 登录态 | `gh auth status` exit 0 |
+| 最终静态检查 | py_compile / node --check / bash -n / YAML safe_load / git diff --check 全部通过 |
+| 最终报告 | final7 exit 2、executed/path-isolated 正确、result_ui partial、四图清单齐全 |
+| 最终脱敏/存在性 | gate 6 exit 1/0 行；gate 9 0；gate 10 0；两条存在性断言 0 missing |
+

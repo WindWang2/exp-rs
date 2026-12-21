@@ -76,3 +76,6 @@ harness 非零退出 = 验收失败：先写 `steps.delivery.exit_code` 与固�
 
 ## D25 — 验证范围限定为 GOAL targeted 车道
 AGENTS.md 的一般性全量构建/测试要求与 GOAL 的 `Tests: targeted ctest -R <family> -j1` 及 Completion gate 冲突时，以 GOAL 为准。本 track 完成 preset configure、受影响目标构建与 targeted Catch2 回归；**全量 preset build/ctest 未执行**，不声明全量套件通过。所有完成声明仅覆盖 EVIDENCE 列出的命令与退出码。
+
+## D26 — 新出现的开放 PR #2740 重叠核对
+Phase 8 前 `gh pr list --state open` 出现 #2740（outputs phase4）。文件级 patch 核对：仅 `.gitignore` 与 `tests/CMakeLists.txt` 重叠；#2740 的 `.gitignore` hunk 在 :183 附近，本 track 在文件末尾；`tests/CMakeLists.txt` 改动在 :1792/:10202/:23647 附近，本 track 注册在 :22229 附近，hunk 不相交。#2740 不覆盖本 Mission ≥50%，无需停止；保留本 track 最小改动，若后续 merge/rebase 产生冲突再按 runbook 处理。
