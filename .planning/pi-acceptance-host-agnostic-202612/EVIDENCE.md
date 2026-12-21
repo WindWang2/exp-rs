@@ -252,4 +252,5 @@ status: **not-executed**
 | 最终静态检查 | py_compile / node --check / bash -n / YAML safe_load / git diff --check 全部通过 |
 | 最终报告 | final7 exit 2、executed/path-isolated 正确、result_ui partial、四图清单齐全 |
 | 最终脱敏/存在性 | gate 6 exit 1/0 行；gate 9 0；gate 10 0；两条存在性断言 0 missing |
+| push | `git push -u origin zcode/pi-acceptance-host-agnostic-202612` → **exit 0**，新分支创建成功，跟踪分支已设置；无 hook/BLOCKED，无需重试，未 force push |
 
