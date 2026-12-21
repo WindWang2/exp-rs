@@ -5,7 +5,7 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <QString>
-#include <QFileInfo>
+#include <QDir>
 #include <QTemporaryDir>
 #include <gdal.h>
 #include <cpl_conv.h>
@@ -32,8 +32,9 @@ static QString validRasterPath()
 
 static QString invalidRasterPath()
 {
-    // Create a path that exists but is not a valid raster — triggers GDAL error
-    return QFileInfo(__FILE__).absolutePath() + "/../CMakeLists.txt"; // text file, not raster
+    // CTest runs this binary from <source>/.build/<preset>/tests.
+    return QDir::cleanPath( QDir::current().absoluteFilePath(
+      QStringLiteral( "../../../CMakeLists.txt" ) ) );
 }
 
 TEST_CASE("GdalErrorHandler captures GDAL errors", "[gdal][errors]")
@@ -43,7 +44,9 @@ TEST_CASE("GdalErrorHandler captures GDAL errors", "[gdal][errors]")
 
     // Trigger a GDAL error by opening a non-raster file
     GdalDatasetWrapper ds;
+    INFO( "invalid path: " << invalidRasterPath().toStdString() );
     ds.open(invalidRasterPath());
+    INFO( "wrapper error: " << ds.lastError().toStdString() );
 
     REQUIRE(handler.hasError());
     REQUIRE_FALSE(handler.lastErrorMessage().isEmpty());

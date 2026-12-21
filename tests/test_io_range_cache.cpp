@@ -861,9 +861,8 @@ TEST_CASE( "the disk layer serves memory-cold reads without origin refetch",
   const std::uint64_t fetchedAfterFill = RemoteRangeCache::telemetryJson()["bytes_fetched"].asUInt64();
   const std::uint64_t diskHitsBefore = RemoteRangeCache::diskCacheStatsJson()["hits"].asUInt64();
 
-  // Evict EVERYTHING from memory: disk becomes the only warm layer.
-  RemoteRangeCache::clearEntries();
-
+  // Drop only the memory entry; invalidateResource preserves the disk layer.
+  RemoteRangeCache::invalidateResource( RemoteRangeCache::cachedPath( server.url() ) );
   {
     RasterReader reader = RasterReader::open( RemoteRangeCache::cachedPath( server.url() ) );
     const std::vector<double> got = reader.readWindow( { 1 }, { 0, 0, 256, 256 } );
@@ -927,7 +926,8 @@ TEST_CASE( "corrupt disk blocks are refused and re-fetched, never served",
   }
   const std::uint64_t corruptBefore = RemoteRangeCache::diskCacheStatsJson()["corrupt"].asUInt64();
 
-  RemoteRangeCache::clearEntries(); // cold memory
+  // Drop only the memory entry; the corrupted disk block must remain.
+  RemoteRangeCache::invalidateResource( RemoteRangeCache::cachedPath( server.url() ) );
   {
     RasterReader reader = RasterReader::open( RemoteRangeCache::cachedPath( server.url() ) );
     const std::vector<double> got = reader.readWindow( { 1 }, { 0, 0, 128, 128 } );

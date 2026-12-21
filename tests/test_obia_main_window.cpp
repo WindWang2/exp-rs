@@ -162,6 +162,13 @@ TEST_CASE( "ObiaMainWindow: segmentation widget defaults equal the adapter/schem
     REQUIRE( binsSpin->value() == defaults.quantizeBins );
     REQUIRE( minRegionSpin->value() == defaults.minRegionSize );
     REQUIRE( rangeSpin->value() == Catch::Approx( defaults.rangeRadius ) );
+
+    // #2732: the radius is a spectral distance — the tip must not claim
+    // metres, and must point at the schema parameter by name.
+    const QString rangeTip = rangeSpin->toolTip();
+    CHECK( rangeTip.contains( QStringLiteral( "spectral distance" ) ) );
+    CHECK( rangeTip.contains( QStringLiteral( "rs:obia_segment.rangeRadius" ) ) );
+    CHECK_FALSE( rangeTip.contains( QStringLiteral( "metres" ) ) );
 }
 
 TEST_CASE( "ObiaMainWindow: classifier combo lists the operator methods", "[obia][ui]" )

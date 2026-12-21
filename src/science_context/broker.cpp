@@ -152,10 +152,36 @@ void ScienceContextBroker::notifyProjectSwitch()
 
 SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &request )
 {
-    std::lock_guard<std::mutex> lock( mMutex );
     SynthesizeResult result;
     ContextConstraints constraints = request.constraints;
     constraints.allowAutonomousExec = autonomyAllowsExec( constraints.autonomyLevel );
+
+    // SP-07-F02 (#2313): ONE broker-level snapshot of the metadata the cache
+    // key and provenance sections need, then resolver and router disk IO run
+    // with mMutex RELEASED. AssetStateProvider::resolve, RecipeRouter::search,
+    // ContextCache and BrokerObservability all synchronize internally (and
+    // recipe_router.cpp already keeps registry.reload() off its own lock for
+    // this exact reason); holding mMutex across resolve()/search() serialized
+    // unrelated synthesize callers against disk latency. The shared_ptr copy
+    // keeps the capability lookup alive across a concurrent reinstall — the
+    // reinstall swaps the pointer, never mutates the object.
+    std::string liveAuthority;
+    std::shared_ptr<const CapabilityFactsLookup> capFactsSnapshot;
+    std::uint64_t catalogGeneration = 0;
+    std::uint64_t recipeRevision = 0;
+    std::string recipePackDigest;
+    RecipeSourceInfo recipeInfo;
+    {
+        std::lock_guard<std::mutex> lock( mMutex );
+        liveAuthority = mAssets.resolverAuthority();
+        capFactsSnapshot = mCapFacts;
+        catalogGeneration = mAssets.catalogGeneration();
+        const auto recipeSnapshot = mRecipes.revisionAndDigest();
+        recipeRevision = recipeSnapshot.first;
+        recipePackDigest = recipeSnapshot.second;
+        recipeInfo = mRecipes.sourceInfo();
+    }
+    const CapabilityFactsLookup *capFacts = capFactsSnapshot.get();
 
     // Resolve assets — provenance per asset: inline (caller passports),
     // live (wired resolver), unavailable (lookup failed; unknown ≠ default).
@@ -172,7 +198,6 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     // an inline passport whenever the caller supplied one (passports are
     // appended first), otherwise the first live-resolved asset.
     bool firstStateInline = !request.passports.empty();
-    const std::string liveAuthority = mAssets.resolverAuthority();
 
     for ( const auto &passport : request.passports )
     {
@@ -274,9 +299,6 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
             mergedObserved["grid_conflicted"] = true;
     }
 
-    // Raw view is safe for the locked synthesize body: mCapFacts co-owns the
-    // object, and a concurrent reinstall swaps the pointer without touching it.
-    const CapabilityFactsLookup *capFacts = mCapFacts.get();
     const bool haveCapProvider = capFacts && static_cast<bool>( capFacts->entriesForIntent );
     // One revision read per synthesize: cache key and provenance must agree
     // even if the authority reloads mid-flight.
@@ -285,13 +307,9 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
 
     CacheKeyMaterial keyMat;
     keyMat.assetDigest = assetDigestOf( summaries, states, observed );
-    keyMat.catalogGeneration = mAssets.catalogGeneration();
-    // One locked snapshot: reading revision and digest as two separate
-    // acquisitions could tear the pair across a concurrent registry reload
-    // (R14-E review 7).
-    const auto recipeSnapshot = mRecipes.revisionAndDigest();
-    keyMat.registryRevision = recipeSnapshot.first;
-    keyMat.recipePackDigest = recipeSnapshot.second;
+    keyMat.catalogGeneration = catalogGeneration;
+    keyMat.registryRevision = recipeRevision;
+    keyMat.recipePackDigest = recipePackDigest;
     keyMat.autonomyRevision = constraints.autonomyLevel;
     keyMat.goal = request.goal;
     keyMat.intent = request.intent;
@@ -359,6 +377,19 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     // Over-fetch so ContextBudget can record deterministic truncation metadata.
     rq.limit = std::max( request.budget.maxRecipes * 3, request.budget.maxRecipes + 8 );
     RecipeRouterResult recipes = mRecipes.search( rq );
+    // Adversarial-review P2 (snapshot-vs-live): the cache key carries the
+    // SNAPSHOT recipe revision, but search() reads the live router. A
+    // concurrent refreshRecipes() between the snapshot and the search would
+    // serve a bundle whose content is newer than its own cache key.
+    // refreshRecipes() clears the cache on every change, so such an entry
+    // could only be hit by a caller re-deriving the same key before any
+    // reload — refuse the put; the response still returns what was served.
+    bool recipesStable = true;
+    if ( request.useCache )
+    {
+        const auto postSearch = mRecipes.revisionAndDigest();
+        recipesStable = postSearch.first == recipeRevision && postSearch.second == recipePackDigest;
+    }
 
     ScientificContextBundle bundle;
     bundle.goal = request.goal;
@@ -387,7 +418,7 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     {
         assetsSource.source = ContentSource::LiveAuthority;
         assetsSource.authority = liveAuthority;
-        assetsSource.revision = mAssets.catalogGeneration();
+        assetsSource.revision = catalogGeneration;
         assetsSource.degraded = anyMissing;
     }
     else if ( anyInline )
@@ -422,7 +453,6 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
         capsSource.source = ContentSource::Unavailable;
     }
 
-    const RecipeSourceInfo recipeInfo = mRecipes.sourceInfo();
     SectionSource &recipesSource = bundle.sources.recipes;
     switch ( recipeInfo.mode )
     {
@@ -467,7 +497,7 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     {
         factsSource.source = ContentSource::LiveAuthority;
         factsSource.authority = liveAuthority;
-        factsSource.revision = mAssets.catalogGeneration();
+        factsSource.revision = catalogGeneration;
     }
     applyPlannerProjection( bundle );
 
@@ -487,7 +517,7 @@ SynthesizeResult ScienceContextBroker::synthesize( const SynthesizeRequest &requ
     // bundle_id is assigned after budgeting; refresh final_bytes to match emitted form.
     bundle.truncation.finalBytes = static_cast<int>( serializeBundle( bundle ).size() );
 
-    if ( request.useCache )
+    if ( request.useCache && recipesStable )
         mCache.put( cacheKey, bundle );
 
     result.bundle = bundle;

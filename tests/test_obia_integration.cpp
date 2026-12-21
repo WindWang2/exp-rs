@@ -41,7 +41,9 @@ static QString createTestRaster( const QString &dir, int w, int h, int nBands,
     if ( !ds )
         return {};
 
-    const double geoTransform[6] = { 100.0, 2.0, 0.0, 50.0, 0.0, -2.0 };
+    // GDALSetGeoTransform takes double*; a const array fails GCC
+    // [-fpermissive] (master CI run 50308062127). GDAL does not mutate it.
+    double geoTransform[6] = { 100.0, 2.0, 0.0, 50.0, 0.0, -2.0 };
     REQUIRE( GDALSetGeoTransform( ds, geoTransform ) == CE_None );
     OGRSpatialReferenceH srs = OSRNewSpatialReference( nullptr );
     REQUIRE( OSRImportFromEPSG( srs, 4326 ) == OGRERR_NONE );
