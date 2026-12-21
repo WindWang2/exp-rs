@@ -17,6 +17,8 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 ## #2739 验证表(25 行,问题号 · 命令 · 退出码)
 
+以下命令均在 worktree 的 `.build/linux-dev` 下执行,`QT_QPA_PLATFORM=offscreen`、`-j1`;2726 使用该 PR 新增的精确用例名,避免同 target 的既有时相用例掩盖回归结论。
+
 | 问题 | 命令 | 退出码 |
 | --- | --- | --- |
 | 2714 | `ctest -R test_gdal_tool_wrapper -j1` | 0 |
@@ -94,9 +96,9 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 1. **P0 产品 UAF(移交 workbench track)**:`InspectorHost` teardown;见 PR 顶部。测试侧 containment 不替代产品修复。
 2. **全量快速套件不是绿的**:有效块 1–24 原始结果 2740 passed / 119 failed;首批 20 条已修(其中 11 条在有效块内),其余失败分类与原始断言见 EVIDENCE.md。第 25–65 块最终计数在收尾时回填;不会把解析失败或虚绿写成通过。
-3. **out-of-source fixture 路径 54 条**:`QFileInfo(__FILE__)` 在相对路径下把已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 解析到 `.build/tests/data`;涉及 15 个 model/provider target,超出 R9 首批 20 条预算。
+3. **out-of-source fixture 路径 55 条**:`QFileInfo(__FILE__)` 在相对路径下把已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 解析到 `.build/tests/data`;涉及 16 个 model/provider target,超出 R9 首批 20 条预算。
 4. **host/perf-baseline 7 条**:GDAL/Qt/perf ×7;包括 libgdal SIGSEGV、RPC SHA 漂移、RSS 超预算。保留日志,不作为本 track 产品回归;RSS 项需性能 owner 复测。
-5. **product-baseline 47 条(有效块 1–24)**:permission/catalog、preflight/golden output-port 误判、catalog/surface/meta 漂移、dataset/experiment/promotion/operator 契约失败;均位于本 track 未修改模块,逐条 ID 见 EVIDENCE.md。
+5. **product-baseline 46 条(有效块 1–24)**:permission/catalog、preflight/golden output-port 误判、catalog/surface/meta 漂移、dataset/experiment/promotion/operator 契约失败;均位于本 track 未修改模块,逐条 ID 见 EVIDENCE.md。
 6. **14 条 wontfix-needs-design**:见 #2652 follow-up 表;需要异步状态机、线程模型或跨 track 产品决策,不在本 PR 静默实施。
 7. **not-executed**:SP-05-F06 的确定性 mid-scan 删除竞态注入;以 #1463 同型错误码遍历先例和既有 `test_lab_source` 行为回归覆盖,理由见 EVIDENCE.md。
 

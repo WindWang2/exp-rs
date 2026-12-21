@@ -14,3 +14,4 @@ autonomy=full:全部决策就地取默认并在此登记。
 | D-008 | R9「首批失败 ≤20 条」与大量基线失败并存 | ① 扩大修复面 ② 到预算即停止并分类 | ②:首批 = 9 条 operator GDAL fixture 初始化 + 6 条 palette/hints/cache/Python fixture + 5 条 GdalErrorHandler 路径 = 20;其余按 artifact-path / host-GDAL-Qt-perf / product-baseline 分类,不修改本 track 写范围外产品文件 | GOAL R9 明示首批上限;`src/core`、`src/gui` 等只读,未触碰模块不能因套件红而被静默重构 |
 | D-009 | `test_preflight` / golden workflow 把 output 路径报为 `input_not_found` | ① 修改测试绕过 ② 记录产品缺陷 | ②:实现与测试均未被本 track 修改,输出端口被兼容性探测当输入;记 OUT_OF_SCOPE,不弱化 oracle | 修改 output 为既有输入会掩盖产品契约错误 |
 | D-010 | 一次 R9 重建误在主工作目录执行 preset(未修改主仓库源码) | ① 忽略 ② 记录并改用绝对 build 目录 | ②:主树 `git status --porcelain` 为空;此后所有构建均用 worktree 的绝对 `.build/linux-dev` 路径 | 如实记录操作偏差;master 源码保持只读 |
+| D-011 | 首批修正后如何给出最终 FAST_SUITE 计数 | ① 用首轮原始计数减去已修项 ② 重建后复跑前 24 块 | ②:第 25–65 块不受 GdalErrorHandler 重建影响,保留续跑日志;最终构建后复跑第 1–24 块,两部分合成最终结论 | 避免把“原始失败−修正数”当成实测;累计测试时间仍低于 3 h 包线 |

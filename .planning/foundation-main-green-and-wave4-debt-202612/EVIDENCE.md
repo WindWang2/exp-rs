@@ -44,6 +44,7 @@
 
 - 命令:`env -u PYTHONHOME /tmp/run_fast_suite.sh <worktree>/.build/linux-dev /tmp/fast_suite_logs2 200`;发现 12813 条 FAST(12930 总量,排除 117 条 SLOW/LONG_RUN/tier=platform)。
 - 有效结果:块 1–24 共 **4800** 条,**2740 passed / 119 failed**,分块 wall time 合计 **2022.45 s(33.71 min)**。第 25 块起因并行重建测试目标使 Catch2 重生成 `*_tests.cmake`,CTest 解析失败;该块及以后不计为测试结果(D-007),修正目标全部重建后从 index 4801 续跑。
+- 宿主复核:`uid=1000`,`CapEff=0000000000000000`,CMake/CTest 4.5.1,GDAL 3.13.4,Qt 6.12.1;`chmod 500` 目录写探针被正确拒绝。权限类失败因此归产品契约,不归 root 豁免。
 - 首批 20 条修正(不再扩大):
   - 前一轮已修并 9/9 复跑:operator GDAL fixture 初始化 ×9。
   - 本轮已修并定向 9/9 复跑:Byte palette padding ×1、tiled-hints fixture ×1、range-cache 内存单删 ×2、Python harness interpreter ×2、io-hints 其余 3 条同族回归。
@@ -53,17 +54,17 @@
 | 分类 | 数量 | 证据 / 代表断言 | 处置 |
 | --- | ---: | --- | --- |
 | 本 track 首批已修 | 11 | 298/464/465/629/794/795 + 2823/2824/2825/2827/2830;前 6 条已实跑转绿,GdalErrorHandler 5 条待重建 | 保留修正,最终 gate 复跑 |
-| out-of-source fixture 路径 | 54 | 错误统一指向不存在的 `.build/tests/data/test_infer_identity.onnx` 或 `py_worker_fake.py`;源文件 `tests/data/*` 实际存在,`QFileInfo(__FILE__)` 在相对 `__FILE__` 下解析到 build 树 | 基线测试基础设施问题;涉及 15 个 target,不做超首批预算的批量重构 |
+| out-of-source fixture 路径 | 55 | 错误统一指向不存在的 `.build/tests/data/test_infer_identity.onnx` 或 `py_worker_fake.py`(2646 为临时 model 目录中 copy 失败);源文件 `tests/data/*` 实际存在,`QFileInfo(__FILE__)` 在相对 `__FILE__` 下解析到 build 树 | 基线测试基础设施问题;涉及 16 个 target,不做超首批预算的批量重构 |
 | host GDAL/Qt/perf | 7 | 207 ballpark 诊断、579 libgdal SIGSEGV、1129 RSS 169.98 MiB > 64、2522 loopback 被 HTTP 策略拒绝、3607 SIGSEGV、4039 RPC SHA 漂移、4255 Qt layout 无位移 | 宿主 GDAL 3.13 / Qt / 分配器/策略差异;实现与测试均未被本 track 修改 |
-| product-baseline(写范围外) | 47 | 逐条断言见下 | OUT_OF_SCOPE;不弱化测试、不改只读模块 |
+| product-baseline(写范围外) | 46 | 逐条断言见下 | OUT_OF_SCOPE;不弱化测试、不改只读模块 |
 
-- product-baseline 47 条清单:
+- product-baseline 46 条清单:
   - permission/catalog(2):414,903。宿主 uid=1000 且无 effective capabilities;独立 `chmod 500` 目录写探针被正确拒绝,故 414 的恢复成功与 903 的 unreadable-root 异常均属产品契约失败,不是 root 环境豁免。
   - preflight/catalog/UI(5):1031,1042,1047,1526,1585。preflight/golden 的 output 被兼容性探测当成 input,报 `input_not_found`(D-009)。
-  - geospatial operators(14):2072,2110,2140,2479,2641,2646,2682,4397,4504,4514,4526,4636,4697,4773。
+  - geospatial operators(13):2072,2110,2140,2479,2641,2682,4397,4504,4514,4526,4636,4697,4773。
   - surface/meta/provider(7):2358,2359,2360,2374,2451,2455,2723。
   - dataset/experiment/execution(19):2972,2974,2975,2980,2983,2984,2990,3082,3182,3183,3234,3337,3339,3341,3342,3373,3379,3380,3474。其中 3373 的 20k-run scan 超过 120 s 被手动 SIGTERM,按 Subprocess terminated 计入,不计为通过。
-- 上述 47 条所在 `src/**` 实现均不在本 track diff 中;本 track 仅修改 grader/recipes/science-context 三个产品模块,失败 target 不链接这些模块。归类为基线产品/测试契约问题,不宣称全套件绿。
+- 上述 46 条所在 `src/**` 实现均不在本 track diff 中;本 track 仅修改 grader/recipes/science-context 三个产品模块,失败 target 不链接这些模块。归类为基线产品/测试契约问题,不宣称全套件绿。
 
 ## 轮次表
 
@@ -97,8 +98,8 @@
 ## OUT_OF_SCOPE
 
 - **P0 — InspectorHost teardown UAF**:见上节 gdb 栈;产品文件 `src/app/workbench/inspector_host.*` 不在本 track 写范围,测试侧已 containment,24/24 honesty 通过。
-- **product-baseline 47 条**:R9 有效块 1–24 的失败清单见「R9 第二轮」;全部位于本 track 未修改的产品模块。preflight/golden output-port 误判、permission/catalog 契约失败、catalog size 超预算、surface snapshot 漂移、algorithm-meta 漂移、dataset/experiment/promotion 契约失败等移交对应模块 owner。
-- **out-of-source fixture 路径 54 条**:`QFileInfo(__FILE__).absolutePath()` 在相对 `__FILE__` 下指向 `.build/tests`,导致已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 找不到。涉及 model runtime/ensemble/provider/python worker 等 15 个 target;属测试基础设施批量迁移,超出 R9 首批 20 条预算。
+- **product-baseline 46 条**:R9 有效块 1–24 的失败清单见「R9 第二轮」;全部位于本 track 未修改的产品模块。preflight/golden output-port 误判、permission/catalog 契约失败、catalog size 超预算、surface snapshot 漂移、algorithm-meta 漂移、dataset/experiment/promotion 契约失败等移交对应模块 owner。
+- **out-of-source fixture 路径 55 条**:`QFileInfo(__FILE__).absolutePath()` 在相对 `__FILE__` 下指向 `.build/tests`,导致已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 找不到。涉及 model runtime/ensemble/provider/python worker 等 16 个 target;属测试基础设施批量迁移,超出 R9 首批 20 条预算。
 - **host/perf-baseline 7 条**:GDAL/Qt/perf ×7;非本 track 引入,保留原始失败日志与断言(RSS 项只证明当前宿主未达阈值,不单独判定产品性能回归)。
 
 ## NOT_EXECUTED 明细
