@@ -61,7 +61,7 @@ Staging prefix passed to stage_windows_application.ps1 as -PackageRoot
 pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-c728cf9a -SkipBuild
 
 Exit codes: 0 all acceptance rows passed; 1 probe infrastructure error;
-2 acceptance item failed (report still complete); 3 host does not support the
+2 acceptance item failed or partial (report still complete); 3 host does not support the
 probe (executed:false report written).
 #>
 [CmdletBinding()]
@@ -90,15 +90,26 @@ if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
 function New-Report {
   param([string]$Status, [bool]$Executed, [string]$Reason)
   [ordered]@{
-    schema          = 'sicnu.pi-p5-release-probe/1'
+    schema          = 'sicnu.pi-p5-report/1'
     generated_utc   = (Get-Date).ToUniversalTime().ToString('o')
     platform        = 'windows'
-    ps_version      = $PSVersionTable.PSVersion.ToString()
+    tool_version    = $PSVersionTable.PSVersion.ToString()
     status          = $Status
     executed        = $Executed
     reason          = $Reason
     language        = $Language
-    steps           = [ordered]@{}
+    # All six lifecycle keys exist from the start so every report (including
+    # not-executed ones) carries the same schema as the Linux form's template
+    # (locked by tests/test_pi_p5_probe_schema).
+    steps           = [ordered]@{
+      build        = $null
+      staging      = $null
+      relocation   = $null
+      isolation    = $null
+      cold_start   = $null
+      delivery     = $null
+      error        = $null
+    }
     path_isolated   = $false
     system_node_found = $true
     system_npm_found  = $true
@@ -250,7 +261,6 @@ try {
   Set-Step $Report 'isolation' @{
     exit_code = $probeProc.ExitCode
     child_path = $minimalPath
-    where_hits = $hits
     system_node_found = $nodeFound
     system_npm_found = $npmFound
     system_python_found = $pythonFound
@@ -309,13 +319,12 @@ try {
     -ExtraValues @($driverEnv['SICNU_PYTHON_EXECUTABLE'])
   Remove-Item $rawConsole -Force -ErrorAction SilentlyContinue
   $deliveryOk = ($delivery.ExitCode -eq 0)
-  $deliveryRow = [ordered]@{
+  Set-Step $Report 'delivery' @{
     harness = 'Approved Python GUI calls deliver the raster, lineage and terminal task row'
     exit_code = $delivery.ExitCode
-    packaged_pi_prefix = $installed
     packaged_python = $packagePython.FullName
+    pi_prefix = $installed
   }
-  Set-Step $Report 'delivery' @{ rows = @($deliveryRow); exit_code = $(if ($deliveryOk) { 0 } else { 2 }) }
   $Report.screenshots = @(Get-ChildItem $langOut -Filter '*.png' | ForEach-Object { $_.FullName })
 
   # --------------------------------------------------------- acceptance rows --
@@ -324,12 +333,12 @@ try {
   $Report.acceptance_rows.offline_relocation =
     $(if ($Report.path_isolated -and $deliveryOk) { 'passed (relocated ZIP, minimal child PATH with no system node/npm/python, packaged runtimes)' } else { 'failed' })
   $Report.acceptance_rows.result_ui =
-    $(if ($deliveryOk) { 'passed (result card assetId, show-on-map action, GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255)' } else { 'failed' })
+    $(if ($deliveryOk) { 'partial (result card assetId + GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255; show-on-map click is not covered by this harness)' } else { 'failed' })
   $Report.acceptance_rows.bilingual =
     $(if ($deliveryOk) { 'passed (en + zh_CN within the four-way harness, applied-language checks)' } else { 'failed' })
 
   $failed = $false
-  foreach ($row in $Report.acceptance_rows.Values) { if ($row -eq 'failed') { $failed = $true } }
+  foreach ($row in $Report.acceptance_rows.Values) { if ($row -eq 'failed' -or $row.StartsWith('partial')) { $failed = $true } }
   $Report.status = $(if ($failed) { 'failed' } else { 'passed' })
   $Report | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $OutDir 'probe-report.json')
   Write-Host ("P5 probe finished: {0} (report: {1})" -f $Report.status, (Join-Path $OutDir 'probe-report.json'))

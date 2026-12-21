@@ -4,6 +4,16 @@
 
 用户已授权按方案实施。按 P0 → P5 顺序推进，阶段通过后继续，不把仅能回答文本或独立 MCP 产物当作产品闭环完成。
 
+## 2026-12-21 宿主无关化验收（`origin/master@07758c42c`，SDK 1.10.0）
+
+Track `zcode/pi-acceptance-host-agnostic-202612` 在 Linux 宿主把可执行的 P4/P5 验收全部实跑，并交付 Windows 证据通道：
+
+- **WP-A（通过）**：`SicnuTestEnv.cmake` 新增 `SICNU_TEST_PACKAGED_PYTHON` opt-in，未设时行为不变；设钉后 ctest 的 `SICNU_PYTHON_EXECUTABLE`/`PYTHONEXECUTABLE` 指向打包 CPython 3.12.16。三 stage（Pi 1.10.0 / Node 24.22.3 / CPython 3.12.16 + 23 wheels）由 `prepare_managed_env.sh` 备齐；MVP prepare E2E 预置受管 env root 后，`python_gui::Approved Python GUI calls deliver…` 的 en/zh × Native/Pi 四组合 **100% passed**（33.48 s），9 有效/4 变化、NoData、CRS、grid、GeoTIFF、2 输入血缘、审批门、结果卡与双语标签全部断言通过，4 张离屏截图留存。期间发现并修复合并 Pi 前缀使用符号链接被 `pi_process.cpp` 全量 receipt 校验拒绝的问题，改为真实复制完整 SDK 载荷。
+- **WP-B（通过，local-service 行）**：新 `openai_server_acceptance.mjs` + `pi_p4_acceptance.py --local-service` 驱动真实产品 `main.mjs`/SDK 1.10.0/私有协议，启动前以 `prepare_pi_product.py --verify-install` 校验完整自包含安装前缀；3 采样覆盖多轮、流式工具参数重组、HTTP 429 错误、usage 与终态，五类覆盖布尔全 true，`sdk.pi_version=1.10.0`。真实 StepFun 仍 `not-executed`（凭据/端点/模型变量未设，驱动 exit 3，0 次真实调用），不与本地服务混算。
+- **WP-C（Linux 形态实跑，result_ui partial）**：新 `pi_p5_release_probe.sh` 实跑 Release 构建 → 安装 → ZIP → 仓库外空格+中文搬迁 → 最小 PATH（系统 Node/npm/Python 均不可解析）→ 冷启动 → 受管 env 预置 → 四组合交付，最终 exit 2（验收不完整、报告完整），`executed:true`、`path_isolated:true`；SDK/离线搬迁/双语三行 passed，结果界面行 `partial`（结果卡/资产/掩膜 oracle 已覆盖，上图 click 未覆盖），4 张已遮蔽截图为 dev harness + 打包 Python + staged Pi。首次构建实际 107 分钟、超过 90 分钟预算，失败报告独立归档；随后按纪律用同一构建 `--skip-build` 续跑。修复 ZIP 未保留 Unix 执行位/符号链接、Catch2 含逗号测试名 filter、截图布局遮蔽与失败分类后完成当前证据链。Linux 包按 `PiRuntime.cmake` 设计不含 Node/Pi，Pi 段使用真实 staged 1.10.0 前缀，报告已明示边界。
+- **WP-D（静态就绪，运行 not-executed）**：`platform-tests-optin.yml` 新增 dispatch-only `pi-p5-release-probe`（windows-latest），自备依赖/stage、运行 `.ps1` 探针、上传报告/截图 artifacts 并写 job summary；YAML 静态校验通过，本 track 不触发。Windows 实际证据仍 `not-executed`。
+- **WP-E（默认不翻转）**：Windows 证据与真实云端 P4 均未执行 → 方案第 10 节条件不满足，默认保持 Native，`default-flip: not-executed`；`test_agent_backend_default` 2/2 通过（native 默认 + 显式 pi/native 双向可达）。
+
 ## 2026-12-08 基线 / 2026-12-09 实跑对照（`master@2ce21996`，SDK 1.7.0）
 
 Track `zcode/pi-p4-p5-execution-and-default-flip` 在当前 master 上复核 #2254 的四项未完成项，并实跑 Linux 宿主可执行的路径（03 `pi-sdk-1-8-integration` 未合入，按 1.7.0 执行）：
@@ -39,8 +49,8 @@ P0–P3 的实现与测试已合入。当前默认后端为 Native，Pi 可在�
 | P1 随包 Node/Pi、私有协议和 CMake | 已验证并合并 | 严格 receipt、离线准备、安装/搬迁、损坏负例、进程生命周期 |
 | P2 当前 Qt 宿主工具与对话接口 | 已验证并合并 | 同一 GUI Task Center/DataManager、审批与取消、无重复执行 |
 | P3 双语 Python NDVI 产品闭环 | 已合并，确定性验证通过；可见发布验收待 P4/P5 | 两语言真实 Python 像元、任务、资产、地图与退出保留 |
-| P4 真实模型、分阶段默认 | 夹具路径在当前 master（SDK 1.7.0）修复 1.5.2→1.7.0 版本漂移后通过（2026-12-09，en/zh_CN 双绿，`rs:spectral_index` oracle + unpriced 指标）；完整云端 NDVI 仍待验（凭据环境未设置，not-executed） | 验证真实模型提出并执行工具调用，记录像元、资产血缘和资源与成本指标 |
-| P5 合并后 master Windows 发布 | 发布探针脚本已落地（2026-12-03）；当前 master 无 Windows 工具链宿主，探针运行 not-executed（2026-12-09）；三 stage Linux 形态与 Python stage 9/4 smoke 已取证；默认后端保持 Native | 在无系统 Node/npm/Python 环境下，使用当前包完成可见任务与资产交付 |
+| P4 真实模型、分阶段默认 | SDK 1.10.0 本地 OpenAI 兼容服务驱动已实跑通过（2026-12-21，3 采样、五类响应覆盖）；真实云端 NDVI 仍 `not-executed`（凭据/端点/模型变量未设）；默认保持 Native | 验证真实模型提出并执行工具调用，记录像元、资产血缘和资源与成本指标 |
+| P5 合并后 master Windows 发布 | Linux 形态发布探针已实跑（2026-12-21，ZIP 搬迁/PATH 隔离/冷启动/离屏四组合，exit 2：result_ui partial，报告完整）；Windows dispatch 证据通道已交付但本 track 未触发，Windows 实跑 `not-executed`；默认后端保持 Native | 在无系统 Node/npm/Python 环境下，使用当前包完成可见任务与资产交付 |
 
 ## 已固定的准备条件
 

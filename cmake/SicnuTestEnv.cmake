@@ -61,6 +61,27 @@ endfunction()
 
 function(sicnu_configure_test_harness_env)
   _sicnu_require_test_env_cmake_version()
+  # Packaged-runtime ctest verification entry (#730 follow-up): the pins below
+  # describe the CMake-configured interpreter, which short-circuits every
+  # attempt to exercise a packaged/staged CPython 3.12 runtime through ctest —
+  # the managed bootstrap resolves SICNU_PYTHON_EXECUTABLE and the managed
+  # profile rejects anything but 3.12 (python.runtime_version_unsupported).
+  # Configure such a lane with
+  # -DSICNU_TEST_PACKAGED_PYTHON=<absolute packaged interpreter> to point the
+  # SICNU_PYTHON_EXECUTABLE/PYTHONEXECUTABLE pins at that runtime instead;
+  # the walk-up bundle check then applies the same offline receipt/wheelhouse
+  # validation an installed app gets. PYTHONHOME keeps describing the build
+  # interpreter (embedded/CTest Python still links it; managed children run
+  # with -I and never read the PYTHON* pins). Unset keeps the historical
+  # behavior byte-for-byte.
+  set(_python_pin "${Python_EXECUTABLE}")
+  if(SICNU_TEST_PACKAGED_PYTHON)
+    if(NOT EXISTS "${SICNU_TEST_PACKAGED_PYTHON}")
+      message(FATAL_ERROR
+        "SICNU_TEST_PACKAGED_PYTHON does not exist: ${SICNU_TEST_PACKAGED_PYTHON}")
+    endif()
+    set(_python_pin "${SICNU_TEST_PACKAGED_PYTHON}")
+  endif()
   set(_pythonhome "")
   if(Python_EXECUTABLE)
     execute_process(
@@ -148,7 +169,9 @@ function(sicnu_configure_test_harness_env)
   set(SICNU_TEST_PYTHONHOME "${_pythonhome}" PARENT_SCOPE)
   set(SICNU_TEST_PYTHONPATH "${_pythonpath}" PARENT_SCOPE)
   set(SICNU_TEST_QT_PLUGIN_PATH "${_qt_plugins}" PARENT_SCOPE)
-  set(SICNU_TEST_PYTHON_EXECUTABLE "${Python_EXECUTABLE}" PARENT_SCOPE)
+  # Discloses the interpreter the SICNU_PYTHON_EXECUTABLE pin carries (the
+  # packaged runtime on a packaged-runtime lane, the build interpreter else).
+  set(SICNU_TEST_PYTHON_EXECUTABLE "${_python_pin}" PARENT_SCOPE)
 
   set(_dl_paths "")
   if(UNIX AND NOT APPLE)
@@ -170,9 +193,11 @@ function(sicnu_configure_test_harness_env)
   if(Python_EXECUTABLE)
     # PythonWorkerProcess prefers /usr/bin/python3; that interpreter is 3.14 on
     # this host while CMake links conda 3.13. Pin the worker to the same
-    # executable PYTHONHOME describes.
-    list(APPEND _mods "SICNU_PYTHON_EXECUTABLE=set:${Python_EXECUTABLE}")
-    list(APPEND _mods "PYTHONEXECUTABLE=set:${Python_EXECUTABLE}")
+    # executable PYTHONHOME describes — or to the packaged runtime on a
+    # packaged-runtime lane (SICNU_TEST_PACKAGED_PYTHON), where the pin IS the
+    # interpreter under test.
+    list(APPEND _mods "SICNU_PYTHON_EXECUTABLE=set:${_python_pin}")
+    list(APPEND _mods "PYTHONEXECUTABLE=set:${_python_pin}")
   endif()
   # Prepend last-path first so the first stdlib entry wins.
   if(_pypath_parts)
@@ -215,10 +240,11 @@ function(sicnu_configure_test_harness_env)
   endforeach()
   file(WRITE "${CMAKE_BINARY_DIR}/SicnuTestEnvMods.cmake" "${_env_fragment}")
 
-  _sicnu_write_ctest_custom("${_pythonhome}" "${_pythonpath}" "${_qt_plugins}" "${_pathsep}" "${Python_EXECUTABLE}" "${_gdal_libdir}")
+  _sicnu_write_ctest_custom("${_pythonhome}" "${_pythonpath}" "${_qt_plugins}" "${_pathsep}" "${_python_pin}" "${_gdal_libdir}")
 
   message(STATUS
     "Test harness env (#730): PYTHONHOME=${_pythonhome} "
+    "SICNU_PYTHON_EXECUTABLE pin=${_python_pin} "
     "LD_LIBRARY_PATH pin=/usr/lib GDAL-libdir=${_gdal_libdir} QT_IM_MODULE=compose")
 endfunction()
 

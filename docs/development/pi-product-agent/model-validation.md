@@ -62,3 +62,25 @@ written only to the `SICNU_PI_P4_SCREENSHOT_DIR` directory. Metrics in the
 evidence files are the `agent.run.metrics` snapshot fields exactly as defined
 above: fixed statuses and numbers, `cost_status` unpriced, no profile,
 endpoint, prompt, model text or tool payloads.
+
+## Local-model-service mode (pi-acceptance-host-agnostic-202612)
+
+`--local-service` is the third driver mode: it proves the "SDK 与模型兼容"
+acceptance row against a REAL model loop without any cloud dependency. The
+driver starts `pi/product-runtime/test/fixtures/openai_server_acceptance.mjs`
+(a scripted loopback-only OpenAI-compatible SSE service) under the prepared
+SDK Node, assembles a self-contained install prefix from the prepared stages,
+verifies it with `prepare_pi_product.py --verify-install`, spawns the real
+installed product entry `main.mjs`, and acts as the `sicnu.pi/1` protocol host:
+it validates the handshake against the stage receipt hash, submits prompts,
+answers host tool requests and records the model/usage/tool/terminal frames. The fixture
+answers are scripted into the five classes the row requires (multi-turn,
+streamed tool-call arguments reassembled by the SDK, a scripted HTTP 429
+provider refusal, a non-zero usage frame, terminal `settled` states plus
+`[DONE]`), so the evidence records assertion booleans and counters only —
+endpoints, keys and model answer text are never written. The driver runs a
+fixed three-sample suite (tool loop, session follow-up and provider error),
+within the six-sample cap and with each sample bounded to five minutes. This
+mode exercises the real SDK session (model streaming, tool execution,
+checkpoint-capable session assembly) end to end; it does not substitute for
+the `--real` cloud row or for the GUI acceptance paths.

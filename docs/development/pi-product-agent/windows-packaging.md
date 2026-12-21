@@ -89,8 +89,50 @@ staged in their platform-native form on Linux (the locks carry both
 node/CPython archives), but the Windows package path remains Windows-only.
 
 Requires pwsh >= 7.4 (`Start-Process -Environment`). Exit codes: `0` all four
-acceptance rows passed, `2` an acceptance item failed (the report is still
-complete), `1` probe infrastructure error, `3` the host cannot run the probe
+acceptance rows passed, `2` an acceptance item failed or is partial (the report
+is still complete), `1` probe infrastructure error, `3` the host cannot run the probe
 (non-Windows or unsupported interpreter; the report records
 `executed: false` and nothing is executed). The probe never fabricates
 evidence: a not-executed step stays not-executed in the report.
+
+### Linux form and shared report contract
+
+`scripts/pi_p5_release_probe.sh` is the Linux x86-64 form of the same evidence
+chain. It reuses or creates the `release-package` build, installs the tree,
+writes a ZIP that preserves Unix executable bits and symlinks, extracts it
+outside the repository into a path containing spaces and Chinese characters,
+probes a minimal child PATH, cold-starts the packaged application offscreen,
+prepares the relocated managed Python environment, and runs the en/zh ×
+Native/Pi harness with screenshots and `probe-report.json`.
+
+The Linux package deliberately does not bundle Node/Pi: `cmake/PiRuntime.cmake`
+refuses `SICNU_BUNDLE_PI` on non-Windows hosts. The Linux probe therefore drives
+the Pi sections with the real staged Pi 1.10.0 product prefix prepared by
+`scripts/ci/prepare_managed_env.sh`; the report states this boundary instead of
+claiming the ZIP carries Node. The packaged CPython 3.12.16 runtime and offline
+wheelhouse do come from the ZIP.
+
+```bash
+bash scripts/pi_p5_release_probe.sh --language en \
+  --out-dir build-logs/pi-p5-<sha> [--skip-build]
+```
+
+Both probe forms emit schema `sicnu.pi-p5-report/1` with the same top-level
+field set, six lifecycle step keys (`build`, `staging`, `relocation`, `isolation`,
+`cold_start`, `delivery`) plus a shared `error` key, identical lifecycle
+payload field sets, four acceptance-row keys and exit-code semantics.
+`tests/test_pi_p5_probe_schema.cpp` locks that contract.
+
+### Windows evidence channel
+
+`.github/workflows/platform-tests-optin.yml` contains the dispatch-only
+`pi-p5-release-probe` job. It prepares the pinned Python/Pi stages and the
+tests-enabled harness, builds the Release package tree, runs the PowerShell
+probe, uploads `probe-report.json` and response-redacted screenshots as
+artifacts, and writes the verdict to the job summary. The redaction step
+requires the exact four-way screenshot inventory and masks the synthetic model
+label plus the Native/Pi response rows before publishing a sanitized tree.
+Raw build/stage/console logs are not uploaded. The job is dispatchable but not pass-ready until the
+existing PowerShell probe's managed-environment preparation and Catch2 filter
+issues are fixed. This track does not trigger it; a Windows run remains
+`not-executed` until a human dispatches it and produces evidence.
