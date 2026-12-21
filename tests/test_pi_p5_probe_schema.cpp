@@ -3,9 +3,10 @@
 // pi_p5_release_probe.sh (Linux) and scripts/pi_p5_release_probe.ps1
 // (Windows). The acceptance GOAL pins ONE report contract across both:
 // schema sicnu.pi-p5-report/1, an identical top-level field set (including
-// the four acceptance-row verdicts), the same lifecycle step names and the
-// same exit-code semantics (0 all passed / 1 probe infrastructure error /
-// 2 acceptance item failed with a complete report / 3 host unsupported).
+// the four acceptance-row verdicts), identical successful lifecycle payload
+// field sets, the same lifecycle step names and the same exit-code semantics
+// (0 all passed / 1 probe infrastructure error / 2 acceptance item failed or
+// partial with a complete report / 3 host unsupported).
 // This source-contract test locks that agreement statically so neither form
 // can drift alone; it reads the two scripts as text and links no production
 // library.
@@ -60,6 +61,42 @@ QSet<QString> shReportFields( const QString &text )
   return fields;
 }
 
+// Successful lifecycle payloads must agree too, not only the top-level report
+// keys. The shell form stores each success payload in STEP_<NAME>="..."; the
+// PowerShell form uses Set-Step $Report '<name>' @{ ... }.
+QSet<QString> shStepFields( const QString &text, const QString &step )
+{
+  const QString prefix = QStringLiteral( "STEP_%1=\"" ).arg( step.toUpper() );
+  const QRegularExpression assignment( QRegularExpression::escape( prefix ) + "([^\\n]*)\"" );
+  QString captured;
+  auto assignments = assignment.globalMatch( text );
+  while ( assignments.hasNext() )
+    captured = assignments.next().captured( 1 );
+  if ( captured.isEmpty() )
+    return {};
+  QSet<QString> fields;
+  const QRegularExpression keyPattern( QStringLiteral( "\\\\\"([a-z0-9_]+)\\\\\":" ) );
+  auto it = keyPattern.globalMatch( captured );
+  while ( it.hasNext() )
+    fields.insert( it.next().captured( 1 ) );
+  return fields;
+}
+
+QSet<QString> ps1StepFields( const QString &text, const QString &step )
+{
+  const QString anchor = QStringLiteral( "Set-Step $Report '%1' @{" ).arg( step );
+  const QRegularExpression assignment( QRegularExpression::escape( anchor ) + "([\\s\\S]*?)\\}" );
+  const auto match = assignment.match( text );
+  if ( !match.hasMatch() )
+    return {};
+  QSet<QString> fields;
+  const QRegularExpression keyPattern( QStringLiteral( "([a-z0-9_]+)\\s*=" ) );
+  auto it = keyPattern.globalMatch( match.captured( 1 ) );
+  while ( it.hasNext() )
+    fields.insert( it.next().captured( 1 ) );
+  return fields;
+}
+
 } // namespace
 
 TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe forms",
@@ -109,13 +146,35 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
   SECTION( "lifecycle step names match" )
   {
     for ( const char *step : { "build", "staging", "relocation", "isolation",
-                               "cold_start", "delivery" } )
+                               "cold_start", "delivery", "error" } )
     {
       const QString name = QString::fromLatin1( step );
       INFO( name.toStdString() );
       REQUIRE( sh.contains( name ) );
       REQUIRE( ps1.contains( name ) );
     }
+  }
+
+  SECTION( "lifecycle payload field sets match" )
+  {
+    for ( const char *step : { "build", "staging", "relocation", "isolation",
+                               "cold_start", "delivery", "error" } )
+    {
+      const QString name = QString::fromLatin1( step );
+      const QSet<QString> shFields = shStepFields( sh, name );
+      const QSet<QString> ps1Fields = ps1StepFields( ps1, name );
+      INFO( name.toStdString() );
+      INFO( "shell payload fields:" + QStringList( shFields.values() ).join( QStringLiteral( "," ) ).toStdString() );
+      INFO( "powershell payload fields:" + QStringList( ps1Fields.values() ).join( QStringLiteral( "," ) ).toStdString() );
+      REQUIRE_FALSE( shFields.isEmpty() );
+      REQUIRE( shFields == ps1Fields );
+    }
+  }
+
+  SECTION( "partial acceptance rows force the acceptance-failure exit" )
+  {
+    REQUIRE( sh.contains( QLatin1String( "partial*" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "StartsWith('partial')" ) ) );
   }
 
   SECTION( "exit-code semantics are documented identically in both forms" )

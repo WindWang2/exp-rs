@@ -197,7 +197,9 @@ python3 scripts/ci/audit_labels.py --json   # labeled=<n> missing=<m>；--strict
 自备依赖（vcpkg manifest 安装 + 内容键 cache、qca/qtkeychain 源码钉值构建）、准备三个
 pinned stage、构建 Release 包树与测试 harness，然后运行 `scripts/pi_p5_release_probe.ps1`
 并把报告与截图作为 artifacts 上传、结论写入 job summary。退出码 0/2 算有结论（2 = 验收项
-失败但报告完整，job 判红）；1/3 判红且属基础设施/宿主问题。排队语义：dispatch 运行走
+失败或 partial，但报告完整，job 判红）；1/3 判红且属基础设施/宿主问题。当前作业为
+dispatchable / not pass-ready：`.ps1` 既有受管 env 未预置与 Catch2 filter 缺陷修复前，
+不把其产物当作 Windows 通过证据。排队语义：dispatch 运行走
 工作流默认并发（本文件 §2 的组键不涉及 dispatch 事件），重复 dispatch 需人工排队自担。
 
 ## 9. 队列再次饱和时的处置顺序

@@ -170,7 +170,9 @@ jobs:
           $env:PATH = "$bisonDir;$env:PATH"
           $deps = "${{ steps.qt.outputs.qt-root-dir }};C:\deps\qca-install;C:\deps\kc-install"
           # Tests-enabled tree: supplies the four-way harness + prepare binary.
-          cmake -B build-win -S . `
+          # Ninja keeps the single-config layout the PowerShell probe expects
+          # (tests/test_python_agent_gui_delivery.exe, no Release subdirectory).
+          cmake -B build-win -S . -G Ninja `
             -DCMAKE_BUILD_TYPE=Release -DENABLE_LTO=OFF `
             -DCMAKE_PREFIX_PATH="$deps" `
             -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake `
@@ -178,7 +180,9 @@ jobs:
             -DVCPKG_MANIFEST_INSTALL=ON `
             -DBISON_EXECUTABLE="$bisonDir\win_bison.exe" `
             -DFLEX_EXECUTABLE="$bisonDir\win_flex.exe" `
-            -DENABLE_TESTS=ON
+            -DENABLE_TESTS=ON `
+            -DSICNU_VENDOR_GDAL=OFF `
+            -DX_VCPKG_APPLOCAL_DEPS_INSTALL=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-win --target test_python_agent_gui_delivery test_python_agent_mvp --config Release --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -205,6 +209,8 @@ jobs:
             -DSICNU_PI_PRODUCT_STAGE="$env:GITHUB_WORKSPACE\build-stages\pi-product" `
             -DSICNU_EMBED_PYTHON=OFF `
             -DSICNU_LAB_SKIP_PYTHON_BINDINGS=ON `
+            -DSICNU_VENDOR_GDAL=OFF `
+            -DX_VCPKG_APPLOCAL_DEPS_INSTALL=ON `
             -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DVCPKG_MANIFEST_INSTALL=OFF `
@@ -230,10 +236,85 @@ jobs:
           if ($LASTEXITCODE -notin @(0, 2)) { exit $LASTEXITCODE }
           if ($LASTEXITCODE -eq 2) { exit 2 }
 
+      - name: Redact fixture response text from screenshots
+        id: redact
+        if: always()
+        shell: pwsh
+        run: |
+          $evidence = "$env:GITHUB_WORKSPACE\pi-p5-evidence"
+          # The PowerShell probe's legacy console scrubber is credential-only;
+          # logs are not part of the evidence channel, so remove them from the
+          # script-created evidence tree before publishing the sanitized set.
+          Get-ChildItem $evidence -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+          $sanitized = Join-Path $env:RUNNER_TEMP 'pi-p5-evidence-sanitized'
+          if (Test-Path $sanitized) { Remove-Item -Recurse -Force $sanitized }
+          New-Item -ItemType Directory -Force -Path $sanitized | Out-Null
+          $report = Join-Path $evidence 'probe-report.json'
+          if (Test-Path $report) { Copy-Item $report (Join-Path $sanitized 'probe-report.json') }
+          $pngs = @(Get-ChildItem $evidence -Recurse -Filter '*.png' -ErrorAction SilentlyContinue)
+          if ($pngs.Count -eq 0) {
+            if ("${{ steps.probe.outcome }}" -eq "success" -and "${{ steps.probe.outputs.exit_code }}" -eq "0") {
+              throw "probe passed without the required four-way screenshots"
+            }
+            exit 0
+          }
+          # Pillow is already in the pinned offline wheelhouse; no network or
+          # new dependency is introduced. Publish only a fully sanitized tree;
+          # raw copies stay in RUNNER_TEMP and are never uploaded.
+          $venv = Join-Path $env:RUNNER_TEMP 'pi-p5-redact-venv'
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheels = "$env:GITHUB_WORKSPACE\build-stages\python-runtime\share\sicnu-geo-rs\python-wheels\geospatial-v1"
+          & "$venv\Scripts\python.exe" -m pip install --no-index --find-links $wheels pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          import os, shutil, sys
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          root, sanitized = Path(sys.argv[1]), Path(sys.argv[2])
+          paths = sorted(root.rglob("*.png"))
+          expected = {"fourway-en-native.png", "fourway-en-pi.png",
+                      "fourway-zh_CN-native.png", "fourway-zh_CN-pi.png"}
+          if {path.name for path in paths} != expected:
+              raise RuntimeError("delivery did not produce the exact four-way screenshot inventory")
+          raw = Path(os.environ["RUNNER_TEMP"]) / "pi-p5-screenshots-raw"
+          for path in paths:
+              relative = path.relative_to(root)
+              raw_path = raw / relative
+              raw_path.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(path, raw_path)
+              image = Image.open(path).convert("RGB")
+              draw = ImageDraw.Draw(image)
+              model_background = image.getpixel((int(image.width * 0.70), int(image.height * 0.03)))
+              draw.rectangle((int(image.width * 0.30), int(image.height * 0.015),
+                              int(image.width * 0.68), int(image.height * 0.055)), fill=model_background)
+              background = image.getpixel((image.width // 2, int(image.height * 0.36)))
+              if "native" in path.name:
+                  box = (int(image.width * 0.04), int(image.height * 0.80),
+                         int(image.width * 0.96), int(image.height * 0.83))
+              else:
+                  box = (int(image.width * 0.04), int(image.height * 0.38),
+                         int(image.width * 0.96), int(image.height * 0.44))
+              draw.rectangle(box, fill=background)
+              destination = sanitized / relative
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              image.save(destination)
+              if not destination.is_file():
+                  raise RuntimeError(f"sanitized screenshot missing: {relative}")
+          '@ | & "$venv\Scripts\python.exe" -I -B - $evidence $sanitized
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Write the probe verdict to the job summary
         if: always()
         shell: pwsh
         run: |
+          $probeOutcome = "${{ steps.probe.outcome }}"
+          $redactionOutcome = "${{ steps.redact.outcome }}"
+          if ($probeOutcome -ne "success" -or $redactionOutcome -ne "success") {
+            "## P5 release probe (Windows): evidence not-accepted" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+            "- probe outcome: $probeOutcome; redaction outcome: $redactionOutcome" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+            exit 0
+          }
           $report = "$env:GITHUB_WORKSPACE\pi-p5-evidence\probe-report.json"
           if (Test-Path $report) {
             $json = Get-Content $report -Raw | ConvertFrom-Json
@@ -247,14 +328,13 @@ jobs:
             "## P5 release probe (Windows): no probe-report.json produced" | Out-File $env:GITHUB_STEP_SUMMARY -Append
           }
 
-      - name: Upload the probe evidence (report + screenshots, never the package)
-        if: always()
+      - name: Upload the probe evidence (report + redacted screenshots, never the package)
+        if: always() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pi-p5-release-probe-evidence
           path: |
-            pi-p5-evidence/probe-report.json
-            pi-p5-evidence/**/*.png
-            pi-p5-evidence/**/*.log
+            ${{ runner.temp }}/pi-p5-evidence-sanitized/probe-report.json
+            ${{ runner.temp }}/pi-p5-evidence-sanitized/**/*.png
           if-no-files-found: warn
 

@@ -48,6 +48,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 EXIT_OK = 0
 EXIT_TEST_FAILED = 1
@@ -62,7 +63,7 @@ MAX_REAL_INVOCATIONS = 6  # GOAL: total real samples <= 6 across all runs and re
 FIXTURE_TIMEOUT_S = 300
 REAL_TIMEOUT_S = 900  # GOAL: one real run <= 15 min.
 LOCAL_TIMEOUT_S = 300  # GOAL: one local-service Pi loop sample <= 5 min.
-LOCAL_SAMPLES_DEFAULT = 3  # GOAL: >= 3 local-service samples, <= 6 total.
+LOCAL_SAMPLE_COUNT = 3  # Fixed suite: tool loop + session follow-up + provider error.
 LOCAL_PROTOCOL = "sicnu.pi/1"
 LOCAL_TOOL_RESULT = {
     "status": "success",
@@ -201,6 +202,7 @@ def find_managed_stages(managed_root: Path, repo_root: Path) -> dict | None:
     """Locate the prepared stage inputs (scripts/ci/prepare_managed_env.sh layout)."""
     candidates = {
         "node": managed_root / "pi-sdk/libexec/sicnu-geo-rs/node/node",
+        "sdk_root": managed_root / "pi-sdk",
         "sdk_receipt": managed_root / "pi-sdk/share/sicnu-geo-rs/pi-runtime.json",
         "node_modules": managed_root / "pi-sdk/libexec/sicnu-geo-rs/pi-agent/node_modules",
         "product_receipt": managed_root / "pi-product/share/sicnu-geo-rs/pi-product.json",
@@ -212,13 +214,13 @@ def find_managed_stages(managed_root: Path, repo_root: Path) -> dict | None:
     return None
 
 
-def assemble_install_prefix(stages: dict, workspace: Path) -> Path:
-    """One-prefix install view (PiRuntime + PiProduct components merged).
+def assemble_install_prefix(stages: dict, workspace: Path, repo_root: Path) -> Path:
+    """Assemble a self-contained PiRuntime + PiProduct install prefix.
 
-    The installed application carries both components in a single prefix and
-    main.mjs refuses anything else; the staged prepare outputs keep them
-    separate, so this mirrors the install layout with a payload copy and a
-    node_modules symlink (receipt hashes cover bytes, not directory entries).
+    The staged prepare outputs keep the two components separate; the installed
+    application carries both under one prefix. Copy every receipted SDK root as
+    real bytes (the product verifier rejects symlinks), then run the existing
+    full-install verifier before the protocol driver starts.
     """
     prefix = workspace / "install"
     share = prefix / "share/sicnu-geo-rs"
@@ -227,9 +229,16 @@ def assemble_install_prefix(stages: dict, workspace: Path) -> Path:
     libexec.mkdir(parents=True)
     shutil.copyfile(stages["sdk_receipt"], share / "pi-runtime.json")
     shutil.copyfile(stages["product_receipt"], share / "pi-product.json")
+    for relative in ("libexec/sicnu-geo-rs/node", "libexec/sicnu-geo-rs/pi-agent",
+                     "share/sicnu-geo-rs/pi"):
+        shutil.copytree(stages["sdk_root"] / relative, prefix / relative)
     shutil.copytree(stages["product_dir"], libexec / "pi-product")
-    (libexec / "pi-agent").mkdir()
-    (libexec / "pi-agent/node_modules").symlink_to(stages["node_modules"], target_is_directory=True)
+    verified = subprocess.run(
+        [sys.executable, "-I", "-B", str(repo_root / "scripts/prepare_pi_product.py"),
+         "--verify-install", str(prefix)],
+        cwd=str(repo_root), capture_output=True, text=True, timeout=900)
+    if verified.returncode != 0:
+        raise RuntimeError("assembled Pi install prefix failed full receipt verification")
     return prefix
 
 
@@ -254,20 +263,27 @@ class LocalProductSession:
             [str(node), str(main_mjs)], cwd=str(workspace),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=_local_child_env(), text=True, encoding="utf-8", bufsize=1)
-        self._seq = 0
-        self._in_seq = 0
-        self.frames: list[dict] = []
-        self._queue: queue.Queue = queue.Queue()
-        self._reader = threading.Thread(target=self._read_stdout, daemon=True)
-        self._reader.start()
-        self._session_id = "local-service-acceptance"
-        self._generation = "gen-acceptance-1"
-        self.ready_metadata: dict = {}
-        sdk_receipt_sha256 = hashlib.sha256(receipt.read_bytes()).hexdigest()
-        self._send("initialize", "", cwd=str(workspace), profile=profile,
-                   systemPrompt=LOCAL_SYSTEM_PROMPT, tools=[dict(LOCAL_TOOL)],
-                   toolRevision="acceptance-rev-1", sdkReceiptSha256=sdk_receipt_sha256)
-        self._await_type("ready", prompt_timeout_s)
+        try:
+            self._seq = 0
+            self._in_seq = 0
+            self.frames: list[dict] = []
+            self._queue: queue.Queue = queue.Queue()
+            self._reader = threading.Thread(target=self._read_stdout, daemon=True)
+            self._reader.start()
+            self._session_id = "local-service-acceptance"
+            self._generation = "gen-acceptance-1"
+            self.ready_metadata: dict = {}
+            self._closed_reason = None
+            sdk_receipt_sha256 = hashlib.sha256(receipt.read_bytes()).hexdigest()
+            self._send("initialize", "", cwd=str(workspace), profile=profile,
+                       systemPrompt=LOCAL_SYSTEM_PROMPT, tools=[dict(LOCAL_TOOL)],
+                       toolRevision="acceptance-rev-1", sdkReceiptSha256=sdk_receipt_sha256)
+            self._await_type("ready", prompt_timeout_s)
+        except Exception:
+            if self._proc.poll() is None:
+                self._proc.kill()
+            self._proc.wait(timeout=prompt_timeout_s)
+            raise
 
     def _read_stdout(self) -> None:
         for line in self._proc.stdout:
@@ -350,12 +366,17 @@ class LocalProductSession:
                 raise LocalProtocolViolation("session closed mid-run")
 
     def shutdown(self, timeout_s: int = 30) -> int:
-        self._send("shutdown", "")
+        if self._proc.poll() is not None:
+            return self._proc.returncode
         try:
+            self._send("shutdown", "")
             closed = self._await_type("closed", timeout_s)
             self._closed_reason = closed.get("reason")
-        except TimeoutError:
+        except (OSError, TimeoutError, LocalProtocolViolation):
             self._closed_reason = None
+            if self._proc.poll() is None:
+                self._proc.kill()
+                self._proc.wait(timeout=timeout_s)
         try:
             self._proc.stdin.close()
         except OSError:
@@ -369,6 +390,8 @@ class LocalProductSession:
 
 def run_local_service(args: argparse.Namespace, repo_root: Path, pinned: dict, evidence_dir: Path) -> tuple[dict, int]:
     managed_root = args.managed_root or (repo_root / "build-managed")
+    report_path = evidence_dir / "report-local-service.json"
+    report_path.unlink(missing_ok=True)
     report: dict = {
         "schema": "sicnu.pi-p4-acceptance-report/1",
         "mode": "local-service",
@@ -390,45 +413,60 @@ def run_local_service(args: argparse.Namespace, repo_root: Path, pinned: dict, e
         report["status"] = "not-executed"
         report["not_executed_reason"] = (
             "prepared managed stages not found; run scripts/ci/prepare_managed_env.sh "
-            "(pi-sdk/pi-product/python-runtime receipts are all required)")
-        report_path = evidence_dir / "report-local-service.json"
+            "(pi-sdk and pi-product stages are required)")
         report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(report["not_executed_reason"], file=sys.stderr)
         return report, EXIT_NOT_EXECUTED
     report["binary_found"] = True
-
-    workspace = Path(tempfile.mkdtemp(prefix="pi-p4-local-service-"))
-    prefix = assemble_install_prefix(stages, workspace)
-    main_mjs = prefix / "libexec/sicnu-geo-rs/pi-product/main.mjs"
-    receipt = prefix / "share/sicnu-geo-rs/pi-runtime.json"
-
-    fixture_proc = subprocess.Popen(
-        [str(stages["node"]), str(stages["fixture"])],
-        cwd=str(workspace), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL, env=_local_child_env(), text=True, encoding="utf-8", bufsize=1)
-    origin = None
-    try:
-        line = fixture_proc.stdout.readline()
-        if line.strip():
-            origin = json.loads(line).get("origin")
-    except (json.JSONDecodeError, ValueError):
-        origin = None
-    if not origin:
+    if not os.access(stages["node"], os.X_OK):
         report["status"] = "failed"
-        report["failure_reason"] = "acceptance fixture did not report its loopback origin"
-        report_path = evidence_dir / "report-local-service.json"
+        report["failure_reason"] = "NodeNotExecutable"
         report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-        fixture_proc.kill()
         return report, EXIT_TEST_FAILED
 
-    failures: list[str] = []
+    workspace = Path(tempfile.mkdtemp(prefix="pi-p4-local-service-"))
+    fixture_proc: subprocess.Popen | None = None
+    active_sessions: list[LocalProductSession] = []
     try:
+        prefix = assemble_install_prefix(stages, workspace, repo_root)
+        report["install_verified"] = True
+        main_mjs = prefix / "libexec/sicnu-geo-rs/pi-product/main.mjs"
+        receipt = prefix / "share/sicnu-geo-rs/pi-runtime.json"
+
+        fixture_proc = subprocess.Popen(
+            [str(stages["node"]), str(stages["fixture"])],
+            cwd=str(workspace), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, env=_local_child_env(), text=True, encoding="utf-8", bufsize=1)
+        origin = None
+        ready_lines: queue.Queue = queue.Queue()
+
+        def read_fixture_origin() -> None:
+            try:
+                ready_lines.put(fixture_proc.stdout.readline())
+            except Exception as error:  # reported generically; never include endpoint text
+                ready_lines.put(error)
+
+        threading.Thread(target=read_fixture_origin, daemon=True).start()
+        try:
+            line = ready_lines.get(timeout=30)
+            if isinstance(line, str) and line.strip():
+                payload = json.loads(line)
+                candidate = payload.get("origin") if isinstance(payload, dict) else None
+                parsed = urlsplit(candidate or "")
+                if parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and parsed.port:
+                    origin = candidate
+        except (queue.Empty, json.JSONDecodeError, ValueError):
+            origin = None
+        if not origin:
+            raise LocalProtocolViolation("fixture origin unavailable")
+
         # Sample 1+2: one persistent session (model acc-loop) — the second
         # prompt proves session-level multi-turn without re-creation.
         loop_profile = {"baseUrl": origin, "model": "acc-loop", "apiKey": "public-acceptance-loopback",
                         "contextWindow": 32768, "maxTokens": 4096}
         loop_session = LocalProductSession(stages["node"], main_mjs, receipt, workspace,
                                            loop_profile, LOCAL_TIMEOUT_S)
+        active_sessions.append(loop_session)
         ready_frames = sum(1 for frame in loop_session.frames if frame.get("type") == "ready")
         sample1 = loop_session.run_prompt("acc-run-1", "Compute the NDVI mask for the staged workspace rasters.")
         sample2 = loop_session.run_prompt("acc-run-2", "Summarize the delivered result without calling any tool.")
@@ -449,6 +487,7 @@ def run_local_service(args: argparse.Namespace, repo_root: Path, pinned: dict, e
         error_profile = dict(loop_profile, model="acc-error")
         error_session = LocalProductSession(stages["node"], main_mjs, receipt, workspace,
                                             error_profile, LOCAL_TIMEOUT_S)
+        active_sessions.append(error_session)
         sample3 = error_session.run_prompt("acc-run-err", "Compute the NDVI mask; expect the scripted provider refusal.")
         error_exit = error_session.shutdown()
         samples.append({"name": "provider-error", "settled": sample3["settled"],
@@ -462,7 +501,8 @@ def run_local_service(args: argparse.Namespace, repo_root: Path, pinned: dict, e
         coverage = {
             "multi_turn": (
                 samples[0]["settled"] == "completed" and samples[0]["model_requests"] >= 2
-                and samples[1]["settled"] == "completed"
+                and samples[0]["content_chars"] > 0
+                and samples[1]["settled"] == "completed" and samples[1]["content_chars"] > 0
                 and samples[1].get("ready_frames_before_followup") == 1),
             "streaming_tool_arguments": (
                 samples[0]["tool_requests"] >= 1 and samples[0]["tool_arguments_match"]
@@ -473,33 +513,43 @@ def run_local_service(args: argparse.Namespace, repo_root: Path, pinned: dict, e
             "terminal_states": (
                 samples[0]["settled"] == "completed" and samples[1]["settled"] == "completed"
                 and samples[2]["settled"] == "failed"
-                and loop_exit == 0 and error_exit == 0 and loop_session._closed_reason == "shutdown"),
+                and loop_exit == 0 and error_exit == 0
+                and loop_session._closed_reason == "shutdown"
+                and error_session._closed_reason == "shutdown"),
         }
         report["coverage"] = coverage
-        expected_samples = min(args.samples, 3)
-        all_passed = (
-            len([s for s in samples if s.get("settled")]) >= expected_samples
-            and all(coverage.values()))
+        all_passed = len(samples) == LOCAL_SAMPLE_COUNT and all(coverage.values())
         report["status"] = "passed" if all_passed else "failed"
-    except (TimeoutError, LocalProtocolViolation, OSError, json.JSONDecodeError) as error:
+    except Exception as error:
         report["status"] = "failed"
-        report["failure_reason"] = f"{type(error).__name__}: {error}"
+        report["failure_reason"] = type(error).__name__
     finally:
-        if fixture_proc.poll() is None:
-            fixture_proc.terminate()
+        for session in active_sessions:
             try:
+                session.shutdown(timeout_s=5)
+            except Exception:
+                if session._proc.poll() is None:
+                    session._proc.kill()
+                    session._proc.wait(timeout=10)
+        if fixture_proc is not None:
+            if fixture_proc.poll() is None:
+                fixture_proc.terminate()
+                try:
+                    fixture_proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    fixture_proc.kill()
+                    fixture_proc.wait(timeout=10)
+            else:
                 fixture_proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                fixture_proc.kill()
         shutil.rmtree(workspace, ignore_errors=True)
 
     report["redaction_scan"] = {
         "policy": "credential values, loopback origin and model answer text are "
                   "never written; assertions only (see DECISIONS D8/D9)"}
-    report_path = evidence_dir / "report-local-service.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"P4 local-service acceptance report: {report_path} (status: {report['status']})")
     return report, EXIT_OK if report["status"] == "passed" else EXIT_TEST_FAILED
+
 
 
 
@@ -543,7 +593,6 @@ def run_once(binary: Path, language: str, real: bool, evidence_path: Path, timeo
             "duration_s": round(duration_s, 3),
             "timed_out": False,
             "console_summary": summary_lines[-5:],
-            "console_tail_scrubbed": tail[-800:],
         }
     except subprocess.TimeoutExpired:
         return {
@@ -551,7 +600,6 @@ def run_once(binary: Path, language: str, real: bool, evidence_path: Path, timeo
             "duration_s": round(time.monotonic() - started, 3),
             "timed_out": True,
             "console_summary": [],
-            "console_tail_scrubbed": "",
         }
 
 
@@ -578,8 +626,8 @@ def main() -> int:
                         help="drive the real product runtime via the loopback acceptance service")
     parser.add_argument("--managed-root", type=Path, default=None,
                         help="prepare_managed_env.sh stage root (default: <repo>/build-managed)")
-    parser.add_argument("--samples", type=int, default=LOCAL_SAMPLES_DEFAULT,
-                        help="local-service sample count (1..6, default 3)")
+    parser.add_argument("--samples", type=int, choices=(LOCAL_SAMPLE_COUNT,), default=LOCAL_SAMPLE_COUNT,
+                        help="local-service suite size (fixed at three samples: tool loop, follow-up, provider error)")
     parser.add_argument("--build-dir", type=Path, default=Path(".build/linux-dev"))
     parser.add_argument("--bin", dest="binary", default=None, help="explicit test binary path")
     parser.add_argument(
@@ -590,8 +638,6 @@ def main() -> int:
     if args.local_service:
         if args.language is not None:
             parser.error("--language does not apply to --local-service")
-        if not (1 <= args.samples <= MAX_RUNS):
-            parser.error(f"--samples must be between 1 and {MAX_RUNS}")
     else:
         if args.language not in ("en", "zh_CN"):
             parser.error("--language must be en or zh_CN (or pass --local-service)")

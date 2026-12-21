@@ -10,7 +10,7 @@
 #
 # Exit codes — identical semantics to the .ps1:
 #   0 all acceptance rows passed; 1 probe infrastructure error;
-#   2 acceptance item failed (report still complete); 3 host does not support
+#   2 acceptance item failed or partial (report still complete); 3 host does not support
 #   the probe (executed:false report written, nothing was executed).
 #
 # Platform boundary (by design, cmake/PiRuntime.cmake): bundling the Pi SDK /
@@ -65,6 +65,7 @@ STEP_RELOCATION='null'
 STEP_ISOLATION='null'
 STEP_COLD_START='null'
 STEP_DELIVERY='null'
+STEP_ERROR='null'
 PATH_ISOLATED='false'
 SYSTEM_NODE_FOUND='true'
 SYSTEM_NPM_FOUND='true'
@@ -104,7 +105,8 @@ write_report() {
     "relocation": $STEP_RELOCATION,
     "isolation": $STEP_ISOLATION,
     "cold_start": $STEP_COLD_START,
-    "delivery": $STEP_DELIVERY
+    "delivery": $STEP_DELIVERY,
+    "error": $STEP_ERROR
   },
   "path_isolated": $PATH_ISOLATED,
   "system_node_found": $SYSTEM_NODE_FOUND,
@@ -133,6 +135,11 @@ budget_exceeded() { # $1 = started seconds, $2 = budget minutes, $3 = label
 fail_probe() { # infrastructure error path: report + exit 1
   STATUS='failed'
   [ -n "$REASON" ] || REASON=$1
+  STEP_ERROR="{\"message\": \"$(json_escape "$REASON")\", \"exit_code\": 1}"
+  # Fail closed for the no-model-text evidence policy: screenshots are
+  # published only from the sanitized staging directory, never recursively
+  # deleted from an arbitrary --out-dir.
+  SCREENSHOTS_JSON='[]'
   write_report
   echo "P5 probe infrastructure error: $REASON" >&2
   exit 1
@@ -196,7 +203,9 @@ STAGING_STARTED=$SECONDS
 if [ -n "$PREFIX" ]; then
   PKG_ROOT="$PREFIX"
 else
-  PKG_ROOT="$OUT_DIR-staging"
+  # Staging is a build artifact, not evidence: keep it out of the
+  # build-logs/pi-p5-* de-identification glob.
+  PKG_ROOT="$REPO_ROOT/.build/pi-p5-staging-$(date +%Y%m%d-%H%M%S)-$$"
 fi
 if [ -e "$PKG_ROOT" ]; then
   fail_probe "staging prefix $PKG_ROOT already exists; the probe refuses overwrites"
@@ -206,22 +215,30 @@ cmake --install "$BUILD_DIR" --prefix "$PKG_ROOT" \
   || fail_probe "cmake --install failed; see $OUT_DIR/probe-stage.log"
 if budget_exceeded "$STAGING_STARTED" 60 'staging'; then fail_probe "$REASON"; fi
 ZIP_PATH="$OUT_DIR/release-package.zip"
-python3 - "$PKG_ROOT" "$ZIP_PATH" <<'PY'
-import hashlib, sys, zipfile
+python3 - "$PKG_ROOT" "$ZIP_PATH" <<'PY' || fail_probe "release ZIP creation failed; see $OUT_DIR/probe-stage.log"
+import hashlib, os, stat, sys, zipfile
 from pathlib import Path
 root, zip_path = Path(sys.argv[1]), Path(sys.argv[2])
-digest = hashlib.sha256()
 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
     for path in sorted(root.rglob("*")):
-        if path.is_file() and not path.is_symlink():
-            name = str(path.relative_to(root))
+        name = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            # zipfile otherwise follows the link and loses the relocatable
+            # CPython bin/python3 -> python3.12 entry.
+            info = zipfile.ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(info, os.readlink(path))
+        elif path.is_file():
             archive.write(path, name)
-            with path.open("rb") as handle:
-                for chunk in iter(lambda: handle.read(1 << 20), b""):
-                    digest.update(chunk)
-Path(zip_path + ".sha256").write_text(digest.hexdigest() + "\n", encoding="utf-8")
+digest = hashlib.sha256()
+with zip_path.open("rb") as handle:
+    for chunk in iter(lambda: handle.read(1 << 20), b""):
+        digest.update(chunk)
+zip_path.with_name(zip_path.name + ".sha256").write_text(digest.hexdigest() + "\n", encoding="utf-8")
 PY
 [ -f "$ZIP_PATH" ] || fail_probe "expected release ZIP was not created at $ZIP_PATH"
+[ -f "$ZIP_PATH.sha256" ] || fail_probe "expected release ZIP SHA-256 sidecar was not created at $ZIP_PATH.sha256"
 ZIP_BYTES=$(wc -c < "$ZIP_PATH" | tr -d ' ')
 STEP_STAGING="{\"exit_code\": 0, \"zip\": \"$(json_escape "$ZIP_PATH")\", \"sha256_sidecar\": true, \"zip_bytes\": $ZIP_BYTES}"
 write_report
@@ -235,10 +252,28 @@ case "$RELOC_ROOT" in
 esac
 mkdir -p "$RELOC_ROOT"
 INSTALLED="$RELOC_ROOT/app"
-python3 - "$ZIP_PATH" "$INSTALLED" <<'PY'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    archive.extractall(sys.argv[2])
+python3 - "$ZIP_PATH" "$INSTALLED" <<'PY' || fail_probe "release ZIP extraction failed"
+import os, stat, sys, zipfile
+from pathlib import Path
+archive_path, destination = Path(sys.argv[1]), Path(sys.argv[2])
+with zipfile.ZipFile(archive_path) as archive:
+    for info in archive.infolist():
+        target = destination / info.filename
+        if not target.resolve().is_relative_to(destination.resolve()):
+            raise RuntimeError(f"archive entry escapes destination: {info.filename}")
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            link_text = archive.read(info).decode("utf-8")
+            link_path = Path(link_text)
+            resolved_link = (link_path if link_path.is_absolute() else target.parent / link_path).resolve()
+            if link_path.is_absolute() or not resolved_link.is_relative_to(destination.resolve()):
+                raise RuntimeError(f"symlink escapes destination: {info.filename}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(link_text, target)
+        else:
+            archive.extract(info, destination)
+            if mode and not info.is_dir():
+                os.chmod(target, mode & 0o777)
 PY
 if budget_exceeded "$RELOC_STARTED" 15 'relocation'; then fail_probe "$REASON"; fi
 case "$RELOC_ROOT" in
@@ -265,6 +300,11 @@ PROBE_OUT="$RELOC_ROOT/where-$ISOLATION_TAG.txt"
 env -i PATH="$MINIMAL_PATH" HOME="$RELOC_ROOT/home" /bin/sh -c \
   'for t in node npm python python3; do command -v "$t" 2>/dev/null || echo "MISSING:$t"; done' \
   > "$PROBE_OUT" 2>/dev/null
+ISOLATION_RC=$?
+MISSING_COUNT=$(grep -c '^MISSING:' "$PROBE_OUT" || true)
+if [ "$ISOLATION_RC" -ne 0 ] || [ "$MISSING_COUNT" -ne 4 ]; then
+  fail_probe "isolation probe did not produce four missing-runtime results (exit $ISOLATION_RC, missing $MISSING_COUNT)"
+fi
 WHERE_HITS=$(grep -v '^MISSING:' "$PROBE_OUT" | sed '/^$/d' || true)
 SYSTEM_NODE_FOUND='false'; SYSTEM_NPM_FOUND='false'; SYSTEM_PYTHON_FOUND='false'
 while IFS= read -r hit; do
@@ -280,13 +320,14 @@ EOF
 rm -f "$PROBE_OUT"
 PATH_ISOLATED='true'
 [ "$SYSTEM_NODE_FOUND" = 'false' ] && [ "$SYSTEM_NPM_FOUND" = 'false' ] && [ "$SYSTEM_PYTHON_FOUND" = 'false' ] || PATH_ISOLATED='false'
-STEP_ISOLATION="{\"child_path\": \"$(json_escape "$MINIMAL_PATH")\", \"system_node_found\": $SYSTEM_NODE_FOUND, \"system_npm_found\": $SYSTEM_NPM_FOUND, \"system_python_found\": $SYSTEM_PYTHON_FOUND}"
+STEP_ISOLATION="{\"exit_code\": $ISOLATION_RC, \"child_path\": \"$(json_escape "$MINIMAL_PATH")\", \"system_node_found\": $SYSTEM_NODE_FOUND, \"system_npm_found\": $SYSTEM_NPM_FOUND, \"system_python_found\": $SYSTEM_PYTHON_FOUND}"
 write_report
 
 # --------------------------------------------------------- cold start ------
 COLD_STARTED=$SECONDS
 APP_EXE="$INSTALLED/bin/sicnu_geo_rs"
 [ -x "$APP_EXE" ] || fail_probe "packaged app binary not found at $APP_EXE (install contract)"
+mkdir -p "$RELOC_ROOT/home"
 env -i PATH="$MINIMAL_PATH" HOME="$RELOC_ROOT/home" QT_QPA_PLATFORM=offscreen \
   "$APP_EXE" > /dev/null 2>&1 &
 COLD_PID=$!
@@ -311,8 +352,8 @@ write_report
 # environment root is prepared first (python:environment action=prepare),
 # exactly as an installed app would on first run.
 DELIVERY_STARTED=$SECONDS
-PACKAGE_PYTHON="$(find "$INSTALLED/libexec/sicnu-geo-rs/python" -type f -name python3 -path '*/bin/*' | head -1)"
-[ -n "$PACKAGE_PYTHON" ] || fail_probe "packaged bundled python3 not found under libexec/sicnu-geo-rs/python"
+PACKAGE_PYTHON="$INSTALLED/libexec/sicnu-geo-rs/python/bin/python3"
+[ -x "$PACKAGE_PYTHON" ] || fail_probe "packaged bundled python3 not found or not executable at $PACKAGE_PYTHON"
 HARNESS_EXE="$TEST_BUILD_DIR/tests/test_python_agent_gui_delivery"
 # test_python_agent_mvp sets RUNTIME_OUTPUT_DIRECTORY to the build root
 # (#2106) so CI can execute it directly; it is not under tests/.
@@ -321,10 +362,12 @@ PREPARE_EXE="$TEST_BUILD_DIR/test_python_agent_mvp"
 [ -x "$PREPARE_EXE" ] || fail_probe "managed-environment prepare harness not found at $PREPARE_EXE"
 
 MANAGED_ENV="$RELOC_ROOT/managed-env"
+LANG_OUT="$OUT_DIR/delivery-fourway"
+RAW_LANG_OUT="$RELOC_ROOT/delivery-raw-screenshots"
 mkdir -p "$MANAGED_ENV"
-SCRUBBED_TAIL() { # raw console -> scrubbed tail (same redaction set as the .ps1)
-  sed -E 's/sk-[A-Za-z0-9_-]+/[redacted]/g; s/[A-Za-z0-9_]*_API_?KEY/[redacted]/g; s/[A-Za-z0-9_]*_BASE_?URL/[redacted]/g; s/[A-Za-z0-9_]*_PI_P4_[A-Z_]*/[redacted]/g' \
-    "$1" 2>/dev/null | tail -c 4000 > "$2" || true
+SCRUBBED_TAIL() { # keep only fixed Catch2 summary lines, never prompt/model text
+  grep -E '^(All tests passed|No tests ran|[0-9]+ assertions?|test cases:)' \
+    "$1" 2>/dev/null | tail -n 5 > "$2" || true
 }
 
 DELIVERY_ENV=(
@@ -346,11 +389,8 @@ if budget_exceeded "$PREPARE_STARTED" 15 'managed-env prepare'; then fail_probe 
 SCRUBBED_TAIL "$RAW_PREPARE" "$OUT_DIR/delivery-prepare-console-scrubbed.log"
 rm -f "$RAW_PREPARE"
 if [ "$PREPARE_RC" -ne 0 ]; then
-  STEP_DELIVERY="{\"rows\": [], \"exit_code\": 2, \"failed_step\": \"managed-env prepare\", \"prepare_exit_code\": $PREPARE_RC}"
-  DELIVERY_OK=0
+  fail_probe "managed-env prepare failed with exit $PREPARE_RC"
 else
-  LANG_OUT="$OUT_DIR/delivery-fourway"
-  mkdir -p "$LANG_OUT"
   # Real staged Pi prefix, merged single-prefix install view (PiRuntime +
   # PiProduct components), assembled from the prepared managed stages.
   PI_PREFIX="$RELOC_ROOT/pi-install"
@@ -359,8 +399,7 @@ else
   if [ ! -x "$NODE_BIN" ] || [ ! -d "$NODE_MODULES" ] \
      || [ ! -f "$MANAGED_ROOT/pi-sdk/share/sicnu-geo-rs/pi-runtime.json" ] \
      || [ ! -f "$MANAGED_ROOT/pi-product/share/sicnu-geo-rs/pi-product.json" ]; then
-    STEP_DELIVERY='{"rows": [], "exit_code": 2, "failed_step": "staged Pi stages incomplete"}'
-    DELIVERY_OK=0
+    fail_probe "staged Pi stages incomplete"
   else
     mkdir -p "$PI_PREFIX/share/sicnu-geo-rs" "$PI_PREFIX/libexec/sicnu-geo-rs"
     # Full payload copies: pi_process verify() walks the three SDK roots and
@@ -373,27 +412,74 @@ else
     cp -R "$MANAGED_ROOT/pi-sdk/share/sicnu-geo-rs/pi" "$PI_PREFIX/share/sicnu-geo-rs/"
     cp -R "$MANAGED_ROOT/pi-product/libexec/sicnu-geo-rs/pi-product" "$PI_PREFIX/libexec/sicnu-geo-rs/"
     RAW_CONSOLE="$RELOC_ROOT/delivery-raw-$ISOLATION_TAG.log"
+    mkdir -p "$RAW_LANG_OUT"
     env -i "${DELIVERY_ENV[@]}" \
       "SICNU_TEST_PI_PRODUCT_PREFIX=$PI_PREFIX" \
-      "SICNU_PI_P4_SCREENSHOT_DIR=$LANG_OUT" \
+      "SICNU_PI_P4_SCREENSHOT_DIR=$RAW_LANG_OUT" \
       "$HARNESS_EXE" \
-      'Approved Python GUI calls deliver the raster, lineage and terminal task row' \
+      'Approved Python GUI calls deliver*' \
       > "$RAW_CONSOLE" 2>&1
     DELIVERY_RC=$?
     if budget_exceeded "$DELIVERY_STARTED" 15 'offscreen delivery'; then fail_probe "$REASON"; fi
-    SCRUBBED_TAIL "$RAW_CONSOLE" "$LANG_OUT/console-scrubbed.log"
+    STEP_DELIVERY="{\"harness\": \"Approved Python GUI calls deliver the raster, lineage and terminal task row\", \"exit_code\": $DELIVERY_RC, \"packaged_python\": \"$(json_escape "$PACKAGE_PYTHON")\", \"pi_prefix\": \"$(json_escape "$PI_PREFIX")\"}"
+    SCRUBBED_TAIL "$RAW_CONSOLE" "$OUT_DIR/delivery-console-scrubbed.log"
     rm -f "$RAW_CONSOLE"
-    DELIVERY_OK=1
-    [ "$DELIVERY_RC" -eq 0 ] || DELIVERY_OK=0
-    SCREENSHOTS_JSON="$(
-      python3 - "$LANG_OUT" <<'PY'
+    if [ "$DELIVERY_RC" -eq 0 ]; then
+      # Evidence policy: the harness screenshot contains a synthetic assistant
+      # response line. Mask that line before the PNG enters build-logs; raw
+      # copies stay under the relocation root and are never evidence artifacts.
+      REDACT_PYTHON=''
+      for candidate in "$MANAGED_ENV"/geospatial-v1-py312-*/bin/python; do
+        [ -x "$candidate" ] && REDACT_PYTHON="$candidate"
+      done
+      [ -n "$REDACT_PYTHON" ] || fail_probe "managed Python unavailable for screenshot redaction"
+      "$REDACT_PYTHON" -I -B - "$RAW_LANG_OUT" "$RELOC_ROOT/screenshots-raw" "$RELOC_ROOT/screenshots-sanitized" <<'PY' || fail_probe "screenshot redaction failed"
+import shutil, sys
+from pathlib import Path
+from PIL import Image, ImageDraw
+root, raw, sanitized = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+paths = sorted(root.glob("*.png"))
+if not paths:
+    raise RuntimeError("delivery produced no screenshots")
+raw.mkdir(parents=True, exist_ok=True)
+sanitized.mkdir(parents=True, exist_ok=True)
+for path in paths:
+    shutil.copy2(path, raw / path.name)
+    image = Image.open(path).convert("RGB")
+    draw = ImageDraw.Draw(image)
+    model_background = image.getpixel((int(image.width * 0.70), int(image.height * 0.03)))
+    draw.rectangle((int(image.width * 0.30), int(image.height * 0.015),
+                    int(image.width * 0.68), int(image.height * 0.055)), fill=model_background)
+    background = image.getpixel((image.width // 2, int(image.height * 0.36)))
+    if "native" in path.name:
+        box = (int(image.width * 0.04), int(image.height * 0.80),
+               int(image.width * 0.96), int(image.height * 0.83))
+    else:
+        box = (int(image.width * 0.04), int(image.height * 0.38),
+               int(image.width * 0.96), int(image.height * 0.44))
+    draw.rectangle(box, fill=background)
+    image.save(sanitized / path.name)
+PY
+      mkdir -p "$LANG_OUT"
+      cp "$RELOC_ROOT/screenshots-sanitized/"*.png "$LANG_OUT/" || fail_probe "sanitized screenshot publish failed"
+      SCREENSHOTS_JSON="$(
+        python3 -I -B - "$LANG_OUT" <<'PY'
 import json, sys
 from pathlib import Path
-paths = sorted(str(path) for path in Path(sys.argv[1]).glob("*.png"))
-print(json.dumps(paths))
+paths = sorted(Path(sys.argv[1]).glob("*.png"))
+expected = {"fourway-en-native.png", "fourway-en-pi.png",
+            "fourway-zh_CN-native.png", "fourway-zh_CN-pi.png"}
+if {path.name for path in paths} != expected:
+    raise RuntimeError("delivery did not produce the exact four-way screenshot inventory")
+print(json.dumps([str(path) for path in paths]))
 PY
-    )"
-    STEP_DELIVERY="{\"harness\": \"Approved Python GUI calls deliver the raster, lineage and terminal task row\", \"exit_code\": $DELIVERY_RC, \"packaged_python\": \"$(json_escape "$PACKAGE_PYTHON")\", \"staged_pi_prefix\": \"$(json_escape "$PI_PREFIX")\"}"
+      )" || fail_probe "screenshot inventory failed"
+      DELIVERY_OK=1
+    else
+      DELIVERY_OK=0
+      SCREENSHOTS_JSON='[]'
+      REASON="four-way delivery harness failed with exit $DELIVERY_RC"
+    fi
   fi
 fi
 write_report
@@ -401,7 +487,7 @@ write_report
 # ---------------------------------------------------- acceptance rows ------
 if [ "$DELIVERY_OK" -eq 1 ]; then
   ROW_SDK='passed (packaged CPython runtime + real sicnu.pi/1 protocol via the staged Pi 1.10.0 prefix + loopback model fixture; Pi payload bundling is Windows-only by cmake/PiRuntime.cmake; real StepFun tracked separately as P4-REAL)'
-  ROW_RESULT='passed (result card assetId, show-on-map action, GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255)'
+  ROW_RESULT='partial (result card assetId + GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255; show-on-map click is not covered by this harness)'
   ROW_BILINGUAL='passed (en + zh_CN within the four-way harness, applied-language checks)'
 else
   ROW_SDK='failed'
@@ -415,8 +501,11 @@ else
 fi
 STATUS='passed'
 for row in "$ROW_SDK" "$ROW_RELOCATION" "$ROW_RESULT" "$ROW_BILINGUAL"; do
-  if [ "$row" = 'failed' ]; then STATUS='failed'; fi
+  if [[ "$row" == failed || "$row" == partial* ]]; then STATUS='failed'; fi
 done
+if [ "$STATUS" = 'failed' ] && [ -z "$REASON" ]; then
+  REASON='one or more acceptance rows are failed or partial; see acceptance_rows'
+fi
 write_report
 echo "P5 probe finished: $STATUS (report: $OUT_DIR/probe-report.json)"
 if [ "$STATUS" = 'failed' ]; then

@@ -69,16 +69,18 @@ endpoint, prompt, model text or tool payloads.
 acceptance row against a REAL model loop without any cloud dependency. The
 driver starts `pi/product-runtime/test/fixtures/openai_server_acceptance.mjs`
 (a scripted loopback-only OpenAI-compatible SSE service) under the prepared
-SDK Node, spawns the real installed product entry `main.mjs` from the prepared
-`pi-product` stage, and acts as the `sicnu.pi/1` protocol host: it validates
-the handshake against the stage receipt hash, submits prompts, answers host
-tool requests and records the model/usage/tool/terminal frames. The fixture
+SDK Node, assembles a self-contained install prefix from the prepared stages,
+verifies it with `prepare_pi_product.py --verify-install`, spawns the real
+installed product entry `main.mjs`, and acts as the `sicnu.pi/1` protocol host:
+it validates the handshake against the stage receipt hash, submits prompts,
+answers host tool requests and records the model/usage/tool/terminal frames. The fixture
 answers are scripted into the five classes the row requires (multi-turn,
 streamed tool-call arguments reassembled by the SDK, a scripted HTTP 429
 provider refusal, a non-zero usage frame, terminal `settled` states plus
 `[DONE]`), so the evidence records assertion booleans and counters only —
-endpoints, keys and model answer text are never written. Sampling follows the
-acceptance budgets: at least three samples, at most six, each within five
-minutes. This mode exercises the real SDK session (model streaming, tool
-execution, checkpoint-capable session assembly) end to end; it does not
-substitute for the `--real` cloud row or for the GUI acceptance paths.
+endpoints, keys and model answer text are never written. The driver runs a
+fixed three-sample suite (tool loop, session follow-up and provider error),
+within the six-sample cap and with each sample bounded to five minutes. This
+mode exercises the real SDK session (model streaming, tool execution,
+checkpoint-capable session assembly) end to end; it does not substitute for
+the `--real` cloud row or for the GUI acceptance paths.

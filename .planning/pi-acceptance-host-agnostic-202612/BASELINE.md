@@ -55,7 +55,7 @@
 
 | 位置 | 代码 | 语义 |
 | --- | --- | --- |
-| `:151` | `set(SICNU_TEST_PYTHON_EXECUTABLE "${Python_EXECUTABLE}" PARENT_SCOPE)` | **普通变量**（非缓存、非 option）：`sicnu_configure_test_harness_env()` 向调用方 scope 回传构建期 CMake 发现的 `Python_EXECUTABLE`。全仓无消费方读取该变量名（grep 仅此一处），属披露性回传 |
+| `:151` | `set(SICNU_TEST_PYTHON_EXECUTABLE "${Python_EXECUTABLE}" PARENT_SCOPE)` | **普通变量**（非缓存、非 option）：`sicnu_configure_test_harness_env()` 向调用方 scope 回传构建期 CMake 发现的 `Python_EXECUTABLE`。除 `tests/CMakeLists.txt` 另行注入的同名测试编译宏外，无 CMake 消费方读取该 PARENT_SCOPE 变量；属披露性回传 |
 | `:174` | `list(APPEND _mods "SICNU_PYTHON_EXECUTABLE=set:${Python_EXECUTABLE}")` | **每测试 ENVIRONMENT_MODIFICATION 条目**（`:160-187` 组装为 `SICNU_TEST_ENV_MODS`；经 `#2361` birth-stamp 机制在 discovery 时写入每个 Catch 测试）+ `PYTHONEXECUTABLE=set:...` 同行追加（`:175`）。`set:` 语义 = 无条件覆盖该 env |
 | `:291-292` | `set(ENV{SICNU_PYTHON_EXECUTABLE} "${_pyexe_esc}")` / `set(ENV{PYTHONEXECUTABLE} ...)` | **ctest 进程环境**（生成的 `CTestCustom.cmake`，configure 时落盘 build 目录；ctest 启动即设置，所有测试子进程继承） |
 | 消费方 | `src/operators/runtime/python_environment.cpp:242` | 受管 Python 引导解释器 = `SICNU_PYTHON_EXECUTABLE`（源码构建形态显式选择通道）；`python_worker_provider.cpp:644` 的模型 worker 同名 pin |
