@@ -24,7 +24,7 @@
 
 | # | 级别 | 状态 | 位置 | 发现 | 处置 |
 | --- | --- | --- | --- | --- | --- |
-| R2-1 | P1 | fixed(进行中) | 全局 | wave5 四目标(10 用例)/W1b 修复/三处 src 修复的定向 ctest 尚未实跑(全量构建中被外部中断两次);CHANGELOG/PR_BODY 已按既成事实口吻书写 | 构建完成后执行定向测试链(P1 关闭),PR_BODY 验证表以实测退出码回填;CHANGELOG 口径以实测为准,任何不符即改写 |
+| R2-1 | P1 | fixed | 全局 | wave5/W1b/三处 src 修复的定向 ctest 尚未实跑(全量构建中被外部中断两次);CHANGELOG/PR_BODY 已按既成事实口吻书写 | 全量构建 exit 0 后已实跑:wave5 11/11、honesty 24/24、#2739/deferred 定向 108/108;PR_BODY 验证表按实测退出码回填,全套件未绿时 CHANGELOG 明确校准 |
 | R2-2 | P2 | fixed | tests/test_app_wave5_export_behavior.cpp | "不可写路径"腿恒假通过:空 dialog 的 m_items 为空 → exportReport 在 :296 提前返回 false,QFile 路径根本到不了,对 #2725 零回归力 | 用例重写:镜像兄弟 lane(QgsApplication+initQgis)经 examination 驱动填充 m_items,拒绝落在 writer 路径(POSIX EISDIR);调用者级 delta 由源契约钉(test_app_wave5_review2739_pins,预 #2739 形态会红)承担 |
 | R2-3 | P2 | fixed | src/science_context/broker.cpp(:380 后) | recipes 快照-实况分歧窗口:cache key 用快照 revision,search 读实时内容;并发 refreshRecipes() 落在快照后、search 前时 bundle 内容与其 provenance 不一致(provenance 诚实性,非正确性——每次刷新必清缓存) | search 后复核 mRecipes.revisionAndDigest(),与快照不符则跳过 mCache.put(响应仍按实发返回),维持"键 == 实际检索内容"不变量 |
 | R2-4 | P2 | fixed | tests/test_r14_D_vector_edit_honesty.cpp armModalRecorder | 悬垂链 UB(既有模式,本次 +2 链放大):自续 singleShot 链持用例栈帧 QStringList 裸指针,链余量在用例结束后触发时对死帧写入 | 链改持 shared_ptr<QStringList>(存活随链);10 个调用点 + 断言解引用(*modals)机械化更新;真实旗标语法核检通过 |

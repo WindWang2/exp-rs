@@ -2,8 +2,11 @@
 
 GOAL 01: master CI was red at compile time (Linux GCC), the #2739 defect-fix
 batch had never had its regressions executed, and the 12-08 review wave left
-24 deferred findings plus two permanently hanging W1b cases. This track
-clears all four accounts with local evidence only.
+24 deferred findings plus two permanently hanging W1b cases. This track clears
+the compile blockers, verifies the regressions and settles the deferred debt.
+The full fast suite was also executed in bounded chunks; it is **not green**,
+with pre-existing host/artifact and out-of-scope product failures recorded in
+`EVIDENCE.md` rather than hidden or weakened.
 
 - **GCC compile green (Tier 1/Tier 2 blocker)**: `tests/test_obia_integration.cpp`
   passed a `const double[6]` to `GDALSetGeoTransform(double*)` (MSVC permissive,
@@ -42,6 +45,15 @@ clears all four accounts with local evidence only.
   own modal recorder, so their `exec()` blocked until the 300 s ctest
   timeout — deterministically, on every host, since 12-08. The cases arm the
   recorder; the suite now converges under `--timeout 120`.
+- **R9 fast-suite sweep and first-batch fixes**: 12,813 FAST tests were
+  discovered for a 200-test-chunk run at `-j1`. Twenty first-batch failures
+  were fixed: nine missing GDAL fixture initializations, Byte-palette padding,
+  tiled-hint geometry, two memory-only cache evictions, two Python interpreter
+  selections and five out-of-source GDAL error-fixture paths. The first 24
+  valid chunks were 2,740 passed / 119 failed; remaining failures are
+  explicitly classified as out-of-source fixture paths (54), root/host
+  differences (9) or untouched product contracts (45). The suite remains red;
+  no baseline failure is relabelled as a pass.
 
 ## [Unreleased] - Notification center / support bundle (zcode/feature-notification-center-and-support-bundle)
 

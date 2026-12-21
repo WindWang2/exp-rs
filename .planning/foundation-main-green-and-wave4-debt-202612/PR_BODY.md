@@ -1,6 +1,6 @@
 # fix: 主干 CI 转绿(GCC 编译与离线包守卫)+ #2739 回归验证 + 第四波遗留清偿 + 全量快速套件复跑
 
-Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/master@07758c42c`(2026-12-18)· 证据:`.planning/foundation-main-green-and-wave4-debt-202612/EVIDENCE.md`(全程本地构建/测试证据,未引用 CI)
+Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/master@07758c42c`(2026-12-18)· 证据:`.planning/foundation-main-green-and-wave4-debt-202612/EVIDENCE.md`(CI 仅用于定位原始失败,所有门禁均为本地构建/测试)
 
 ## P0 (out of scope)
 
@@ -11,7 +11,7 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 1. **主干编译转绿(Linux GCC)**:`tests/test_obia_integration.cpp:44` 的 `const double geoTransform[6]` 传入 `GDALSetGeoTransform(double*)`(MSVC 放行、GCC 拒绝,CI run 50308062127 Tier 1/Tier 2 同一失败)→ 去 const;同类写法扫描器 `scripts/ci/compile_changed_guard.{sh,py}`(166 处 C API + 92 处 C++ 成员调用,24 处合法 const_cast)→ 扫描出并修复子代理审计发现的第二处盲区外违规 `tests/test_harness9_contracts.cpp:736`(`GDALDataset::SetGeoTransform` 成员形式)。R1 后 0 违规(变异验证红绿均过)。
 2. **离线包守卫转绿(macOS CI 唯一失败腿)**:根因 = `49ef26440e`(W2b-07..33)把 `build_offline_bundle.sh --incremental` 语义从"overlay 不删"改为"保留通过 manifest 校验的 data/samples、清除其余条目"(manifest 由重扫 payload 生成,overlay 会把陈旧文件重新列进 manifest),`tests/test_r22_infra_bundle_guard.sh` 的 incremental 腿仍钉旧契约 → 平台无关假红。测试 oracle 同步新契约(复用断言 + 陈旧条目清除断言 + 删除越界断言),变异验证咬合。
 3. **#2739 的 25 处修复逐一编译并回归验证**(此前 PR 正文自认"本地没有可编译工程,这批回归测试还没有跑过"):25 行验证表见下;#2739 自带回归全部执行;其中 4 处修复(#2723/#2724/#2725/#2732)在 #2739 中无任何测试 → wave5 补 11 条用例(源契约钉 + 行为级 + 对抗审查补的负向咬合例),全部通过。
-4. **第四波 deferred 清偿**:#2652 的 9 条 `deferred-<scope>` 逐条处置(4 条已被后续波次治愈 → already-fixed;3 条仍在 → 实修:SP-04-F01 grader 序检查展开 acceptedAlternatives、SP-05-F06 lab_source 错误码遍历、SP-07-F02 broker 锁外 IO;2 条按人工抽样复核确认);15 条 `deferred-followup` 处置(1 条 already-fixed,14 条 wontfix-needs-design 逐条写明依据);#2646 的 4 条 justified P3 复核入表。
+4. **第四波 deferred 清偿**:#2652 的 9 条 `deferred-<scope>` 逐条处置(6 条已被后续波次治愈 → already-fixed;3 条仍在 → 实修:SP-04-F01 grader 序检查展开 acceptedAlternatives、SP-05-F06 lab_source 错误码遍历、SP-07-F02 broker 锁外 IO);15 条 `deferred-followup` 处置(1 条 already-fixed,14 条 wontfix-needs-design 逐条写明依据);#2646 的 4 条 justified P3 复核入表。
 5. **W1b 悬挂根因**(基线既有,第四波 track 记 OUT_OF_SCOPE):`64f8a43629`(12-08 W4 sweep)给 `QgisApp::toggleEditing` 的保存路径新增模态 Save/Discard 确认框,而两个 W1b 用例直接在已修改层上调用 facade 却未武装本文件既有的 `armModalRecorder` → 模态 exec() 永久阻塞 → 300s 超时。自 12-08 起两用例必然悬挂(与宿主负载无关)。修复 = 测试侧武装记录器(产品行为正确)。
 6. **全量快速套件分块复跑**:`ctest -LE "SLOW|LONG_RUN|tier=platform" -j1` 按家族分块,计数见 EVIDENCE.md `FAST_SUITE` 节。
 
@@ -92,8 +92,14 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 ## 剩余清单 / 边界
 
-(TBD)
+1. **P0 产品 UAF(移交 workbench track)**:`InspectorHost` teardown;见 PR 顶部。测试侧 containment 不替代产品修复。
+2. **全量快速套件不是绿的**:有效块 1–24 原始结果 2740 passed / 119 failed;首批 20 条已修(其中 11 条在有效块内),其余失败分类与原始断言见 EVIDENCE.md。第 25–65 块最终计数在收尾时回填;不会把解析失败或虚绿写成通过。
+3. **out-of-source fixture 路径 54 条**:`QFileInfo(__FILE__)` 在相对路径下把已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 解析到 `.build/tests/data`;涉及 15 个 model/provider target,超出 R9 首批 20 条预算。
+4. **host-only 9 条**:root permission edge ×2、GDAL/Qt/perf ×7;包括 libgdal SIGSEGV、RPC SHA 漂移、RSS 超预算。保留日志,不作为本 track 产品回归。
+5. **product-baseline 45 条(有效块 1–24)**:preflight/golden output-port 误判、catalog/surface/meta 漂移、dataset/experiment/promotion/operator 契约失败;均位于本 track 未修改模块,逐条 ID 见 EVIDENCE.md。
+6. **14 条 wontfix-needs-design**:见 #2652 follow-up 表;需要异步状态机、线程模型或跨 track 产品决策,不在本 PR 静默实施。
+7. **not-executed**:SP-05-F06 的确定性 mid-scan 删除竞态注入;以 #1463 同型错误码遍历先例和既有 `test_lab_source` 行为回归覆盖,理由见 EVIDENCE.md。
 
 ## Review
 
-(TBD — Phase 6)
+三份独立只读审查已完成(基线清单 / 对抗审查 / Standards-Spec),详见 `REVIEW_LOG.md`:P0/P1 open = 0;R2-1 已随 wave5 11/11、honesty 24/24、定向 108/108 实跑关闭。R9 新增 fixture 修正由主代理按同一 AGENTS 准则复核,未扩大首批 20 条预算,未修改只读产品模块。
