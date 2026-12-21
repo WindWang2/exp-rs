@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -105,7 +106,9 @@ TEST_CASE( "Conversation list projects stored conversations and drives the actio
     widget.setProjectId( QStringLiteral( "project-fixture" ) );
 
     auto *list = widget.findChild<QListWidget *>( QLatin1String( "conversationListWidget" ) );
+    auto *messageCombo = widget.findChild<QComboBox *>( QLatin1String( "conversationMessageCombo" ) );
     REQUIRE( list );
+    REQUIRE( messageCombo );
     REQUIRE( list->count() == 2 ); // the foreign project is not listed
 
     auto *restoreButton = buttonByName( widget, "conversationRestoreButton" );
@@ -118,13 +121,17 @@ TEST_CASE( "Conversation list projects stored conversations and drives the actio
     REQUIRE( jsonButton );
     REQUIRE_FALSE( restoreButton->isEnabled() ); // nothing selected yet
 
-    QString restoredId, forkedId;
+    QString restoredId, forkedId, forkedMessageId;
     int markdownExports = 0, jsonExports = 0;
     QByteArray markdownPayloadBytes, jsonPayloadBytes;
     QObject::connect( &widget, &sicnu::agent::ConversationListWidget::restoreRequested,
                       [&]( const QString &id ) { restoredId = id; } );
     QObject::connect( &widget, &sicnu::agent::ConversationListWidget::forkRequested,
-                      [&]( const QString &id ) { forkedId = id; } );
+                      [&]( const QString &id, const QString &messageId )
+                      {
+                          forkedId = id;
+                          forkedMessageId = messageId;
+                      } );
     QObject::connect( &widget, &sicnu::agent::ConversationListWidget::exportRequested,
                       [&]( const QString &id, bool markdown, const QByteArray &payload )
                       {
@@ -138,10 +145,15 @@ TEST_CASE( "Conversation list projects stored conversations and drives the actio
         if ( list->item( row )->data( Qt::UserRole ).toString() == QStringLiteral( "conversation-a" ) )
             list->setCurrentRow( row );
     REQUIRE( restoreButton->isEnabled() );
+    REQUIRE( messageCombo->count() == 3 ); // latest + user + assistant
+    const int userAnchor = messageCombo->findData( QStringLiteral( "user-entry" ) );
+    REQUIRE( userAnchor > 0 );
+    messageCombo->setCurrentIndex( userAnchor );
     restoreButton->click();
     forkButton->click();
     REQUIRE( restoredId == QStringLiteral( "conversation-a" ) );
     REQUIRE( forkedId == QStringLiteral( "conversation-a" ) );
+    REQUIRE( forkedMessageId == QStringLiteral( "user-entry" ) );
 
     // Export delivers the store payload for the dock to write.
     markdownButton->click();

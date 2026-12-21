@@ -956,12 +956,16 @@ rolling cap; the output link emits `showOutputsRequested(executionId)`,
 which the dock creator routes through `showAgentCopilot()` +
 `AgentCopilotDockWidget::focusOutputsTab(executionId)` — the 产物 Outputs
 tab's own text filter is the landing surface (§5.1), never a duplicated
-list. Rerun reconstructs parameters from the sanitized summary, compares
-them against the CURRENT descriptor input ports (schema-drift list:
-unregistered algorithm / missing required input / drifted port types) and
-gates the resubmission behind a confirmation dialog with cancel as the
-default; submission goes through `TaskCenter::enqueueTask` — the original
-seam, approval gates unchanged, no new execution path. Dock registration
+list. The 1-second polling refresh shares the active search/filter path,
+so a filtered view never reverts to the full list. Rerun reconstructs
+parameters from the sanitized summary, compares them against the CURRENT
+descriptor input ports (schema-drift list: unregistered algorithm / missing
+required input / drifted port types) and adds every non-reproducible value
+(basename-reduced paths, null/array/object placeholders, redacted entries —
+the latter three are omitted from the resubmission). The confirmation
+dialog defaults to cancel; submission goes through
+`TaskCenter::enqueueTask` — the original seam, approval gates unchanged,
+no new execution path. Dock registration
 follows the no-main-window-member pattern (§GOAL-02 D-010 precedent):
 objectName `RunHistoryDock`, Window-menu toggle via `findChild`, hidden by
 default, store-path provider follows the open workspace's governance DB,
@@ -977,15 +981,13 @@ The AI Copilot Chat page gains a **Sessions** toggle revealing
 one row per stored conversation of the current project (envelope facts
 from `ConversationCheckpointStore`, no SDK semantics), with restore (the
 dock adopts the conversation identity and runs its existing restore flow —
-no prompt sent, no approval restored, no task replayed), branch (fork into
-a NEW conversation id — same history, source bytes never rewritten;
-interrupted/unacknowledged checkpoints refuse with
-`checkpoint_interruption_pending` and the notice points at the most recent
-valid checkpoint) and export (`sicnu.conversation-export/1`, Markdown and
+no prompt sent, no approval restored, no task replayed), branch (a message
+selector lists the checkpoint leaf chain; the fork retains only the selected
+message's ancestors under a NEW conversation id, source bytes never rewritten;
+invalid anchors and interrupted/unacknowledged checkpoints refuse and the
+notice points at the most recent valid checkpoint) and export
+(`sicnu.conversation-export/1`, Markdown and
 JSON from one redacted document; credential-like keys masked, absolute
-paths reduced to basenames, URL schemes preserved). The export payload
+paths reduced to basenames, URLs preserved whole with their nested paths).
+The export payload
 reaches only the operator-chosen file (§5.1 drop-to-export rule).
-
-__zcode_status=$?
-if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-74b393ce-422b-43a6-a892-934627b0615d-cwd'; fi
-exit "$__zcode_status"

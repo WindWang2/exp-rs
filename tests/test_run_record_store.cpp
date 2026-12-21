@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include <thread>
 #include <filesystem>
 #include <string>
@@ -456,4 +457,81 @@ TEST_CASE( "TaskCenter integration: a real terminal task lands one sanitized rec
     REQUIRE( sawRedacted );
     REQUIRE( record->metrics.isObject() );
     REQUIRE( record->metrics["elapsedMs"].asDouble() == 1.0 );
+}
+
+TEST_CASE( "A failed reopen keeps the previous DB connected", "[run_history][store]" )
+{
+    RunRecordStore store;
+    const std::string goodPath = uniqueDbPath();
+    REQUIRE( store.open( goodPath ) );
+    REQUIRE( store.append( makeRecord( "task-1", "rs:ndvi", "completed", 1000 ) ) > 0 );
+
+    // A corrupt sibling file fails to open — and must not destroy the live
+    // connection (review 2-P1-4: workspace A→B keeps A writable, so history
+    // never silently degrades to session-local on a failed switch).
+    const std::string corruptPath = uniqueDbPath();
+    {
+        std::ofstream corrupt( corruptPath, std::ios::binary );
+        REQUIRE( corrupt.is_open() );
+        corrupt << "this file is not a sqlite database\n";
+    }
+    std::string error;
+    REQUIRE_FALSE( store.open( corruptPath, &error ) );
+    REQUIRE( store.isOpen() );
+    REQUIRE_FALSE( store.memoryOnly() );
+    REQUIRE( store.append( makeRecord( "task-2", "rs:pca", "failed", 2000, RunSurface::Cli ) ) > 0 );
+    REQUIRE( store.list( {} ).size() == 2 );
+
+    // Returning to the good path reopens cleanly with both rows.
+    REQUIRE( store.open( goodPath ) );
+    REQUIRE( store.find( "task-2" ).has_value() );
+}
+
+TEST_CASE( "Search is case-insensitive over the execution id on both paths",
+           "[run_history][store][search]" )
+{
+    RunRecordFilter upper;
+    upper.search = "TASK-1";
+
+    // DB path (reviews #2/#3: the execution_id column now lower-cases too).
+    RunRecordStore store;
+    REQUIRE( store.open( uniqueDbPath() ) );
+    REQUIRE( store.append( makeRecord( "task-1", "rs:ndvi", "completed", 1000 ) ) > 0 );
+    REQUIRE( store.list( upper ).size() == 1 );
+
+    // Memory path.
+    RunRecordStore memory;
+    REQUIRE( memory.append( makeRecord( "task-1", "rs:ndvi", "completed", 1000 ) ) > 0 );
+    REQUIRE( memory.list( upper ).size() == 1 );
+}
+
+TEST_CASE( "Read-only open serves history without creating schema or accepting writes",
+           "[run_history][store][readonly]" )
+{
+    const std::string dbPath = uniqueDbPath();
+    {
+        RunRecordStore writer;
+        REQUIRE( writer.open( dbPath ) );
+        REQUIRE( writer.append( makeRecord( "task-1", "rs:ndvi", "completed", 1000 ) ) > 0 );
+    }
+
+    RunRecordStore reader;
+    std::string error;
+    REQUIRE( reader.openReadOnly( dbPath, &error ) );
+    REQUIRE( reader.list( {} ).size() == 1 );
+    // query_only is real: the CLI seam cannot append even through the shared
+    // store API.
+    REQUIRE( reader.append( makeRecord( "task-2", "rs:pca", "failed", 2000 ) ) == 0 );
+    REQUIRE( reader.list( {} ).size() == 1 );
+
+    // An existing zero-byte file is not a governance DB with run history;
+    // read-only open must refuse it without creating a table or growing it.
+    const std::string emptyPath = uniqueDbPath();
+    {
+        std::ofstream empty( emptyPath, std::ios::binary );
+        REQUIRE( empty.is_open() );
+    }
+    RunRecordStore emptyReader;
+    REQUIRE_FALSE( emptyReader.openReadOnly( emptyPath, &error ) );
+    REQUIRE( std::filesystem::file_size( emptyPath ) == 0 );
 }

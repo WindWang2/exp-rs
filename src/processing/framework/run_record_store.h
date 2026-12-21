@@ -26,7 +26,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 struct sqlite3;
@@ -73,12 +72,6 @@ struct RunRecordFilter
 class RunRecordStore
 {
   public:
-    // constexpr string_view on purpose: a class-static std::string defined in
-    // this static library gets linked into several DSOs (sicnu_processing.so
-    // and the executable), and both copies then register the same dtor — a
-    // double free at process exit. A trivially-destructible member has no
-    // dtor to register and no cross-DSO ownership.
-    static constexpr std::string_view kSchema{ "sicnu.run-record/1" };
     /// Rolling history cap; overflow drops oldest unpinned first.
     static constexpr long long kMaxRecords = 10000;
 
@@ -93,13 +86,17 @@ class RunRecordStore
 
     /// Opens (or reopens) the history DB at @p dbPath — the workspace
     /// governance DB file — creating the additive sicnu_run_record table.
-    /// Returns false on failure and leaves the store memory-only (volatile).
+    /// The connection is swapped in only on success: a failed (re)open never
+    /// destroys a previously working DB. Returns false on failure and leaves
+    /// the previous state untouched (memory-only when nothing was open).
     bool open( const std::string &dbPath, std::string *errorOut = nullptr );
+    /// Read-only open for CLI consumers: never creates the file, table,
+    /// indexes or WAL side effects. Missing run-history schema is an error.
+    bool openReadOnly( const std::string &dbPath, std::string *errorOut = nullptr );
     void close();
     bool isOpen() const { return m_db != nullptr; }
     /// True when history is session-only (no DB open or open failed).
     bool memoryOnly() const { return m_db == nullptr; }
-    std::string databasePath() const;
 
     /// Appends one record. Rows are deduplicated on executionId (a repeated
     /// terminal write for the same execution returns the existing row id).
@@ -130,7 +127,8 @@ class RunRecordStore
   private:
     void ensureOpenLocked();
     /// open() with m_mutex already held (std::mutex is non-recursive).
-    bool openLocked( const std::string &dbPath, std::string *errorOut );
+    bool openLocked( const std::string &dbPath, std::string *errorOut,
+                     bool readOnly = false );
     /// Callers hold m_mutex.
     Counts countsLocked() const;
     void trimLocked();

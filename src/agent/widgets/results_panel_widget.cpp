@@ -187,12 +187,6 @@ QVector<sicnu::outputs::OutputRecord> ResultsPanelWidget::collectRecords() const
                                                               services.workspaceService() );
 }
 
-void ResultsPanelWidget::filterByExecution( const QString &executionId )
-{
-    if ( m_filterEdit )
-        m_filterEdit->setText( executionId ); // textChanged drives applyFilter
-}
-
 void ResultsPanelWidget::refresh()
 {
     m_lastRecords = collectRecords();

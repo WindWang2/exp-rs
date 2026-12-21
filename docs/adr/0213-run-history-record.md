@@ -92,3 +92,56 @@ surface ∈ {gui, cli, mcp, pi}, pinnedAtMs, plus additive `logTail`
   provides the live output view; the record keeps only the at-terminal
   count snapshot, and the panel links to the authoritative panel instead of
   duplicating it.
+
+## Review hardening (Phase 7, reviews #2/#3 in REVIEW_LOG.md)
+
+The adversarial and standards reviews drove these refinements; each is
+behavior-covered in the run-history suites.
+
+- **Param summary is lossless for non-paths.** Only absolute-looking paths
+  (leading `/` or `\`, or a `X:\`/`X:/` drive prefix) are basename-reduced;
+  relative paths, raster-calculator expressions and dates stay verbatim.
+  Reduced entries carry the additive `pathReduced` flag in
+  `paramSummary[].pathReduced`, and the rerun drift dialog lists every such
+  entry ("recorded as the file name … — confirm the data source in the
+  current workspace") before a resubmission is allowed — a basename alone
+  cannot reproduce the original absolute path, so the confirmation is the
+  contract (DECISIONS D-13 sibling ruling for reruns).
+- **Value-level secret scrubbing.** Log-tail lines and non-path parameter
+  strings pass `scrubSecretText` (`password=…`-style assignments and URI
+  user info → `[redacted]`; per-line bound 500 chars); the terminal
+  `metrics` snapshot is redacted recursively by credential-like key.
+  Credential-key matching normalizes case and `-`/`_`, so `privateKey` and
+  `PRIVATE-KEY` hit the same stems as `private_key` (both implementations —
+  run records and conversation exports).
+- **Placeholders are never resubmitted.** `null`/`array`/`object` and
+  `[redacted]` entries are omitted from rerun params and listed as drift
+  entries instead of riding the resubmission as literal strings.
+- **Store resilience.** `open` swaps in the new connection only on success
+  (a failed workspace switch never degrades the previous DB to
+  session-local); dedup uses `INSERT OR IGNORE` plus a winner re-select, so
+  a cross-process dedup race is a successful dedup, not a warning; the
+  terminal hook is catch-all isolated — a throw degrades to the warning
+  sink and can never break task-completion delivery; memory-fallback dedup
+  is first-write-wins, identical to the DB path; execution-id search is
+  case-insensitive on both paths.
+- **CLI never creates or mutates.** `history` requires the resolved store
+  file to exist and opens it with `SQLITE_OPEN_READONLY` + `query_only`;
+  it never creates the file/table/indexes, switches WAL mode or appends.
+  Missing store, unreadable store and a DB without the run-history table all
+  exit `E-6:INVALID_INPUT` (a "run the algorithm once from the application"
+  hint for the missing-schema case), aligned with the published exit-code
+  table and the `outputs` family (exit 3 left this family; DECISIONS D-14).
+  The dead constant `volatile` flag was removed from the CLI envelope
+  (`data` is `{records, count}` / `{record}`).
+- **Message-anchored fork granularity** (DECISIONS D-13): the session
+  workbench lists the source checkpoint's leaf-chain message anchors
+  (`listMessages`) and the Branch action carries the selected message id.
+  `forkConversation` retains exactly that message's ancestor entries, sets
+  the derived `leafId` to the selected message and saves a NEW binding;
+  the source file bytes are never rewritten. A missing/off-chain anchor
+  refuses with `checkpoint_fork_message_invalid`, and the UI points to the
+  most recent valid checkpoint. Export path scrubbing anchors candidates to
+  token starts (string start / whitespace / quote / open bracket), so
+  nested URL paths (`https://host/data/scene.tif`) survive whole while
+  embedded machine paths still reduce to basenames.

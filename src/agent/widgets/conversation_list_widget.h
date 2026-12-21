@@ -12,6 +12,7 @@
 
 #include "agent/runtime/conversation_checkpoint_store.h"
 
+class QComboBox;
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
@@ -43,8 +44,9 @@ class ConversationListWidget : public QWidget
     /// @p conversationId and runs its existing restore flow.
     void restoreRequested( const QString &conversationId );
     /// Branch: the dock generates a new conversation id and calls the
-    /// store's fork; @p sourceConversationId is the selected conversation.
-    void forkRequested( const QString &sourceConversationId );
+    /// store's fork; @p sourceConversationId is the selected conversation and
+    /// @p messageId is the selected branch anchor (empty = latest checkpoint).
+    void forkRequested( const QString &sourceConversationId, const QString &messageId );
     /// Export: @p markdown selects Markdown (true) or JSON (false); the
     /// payload bytes are delivered for the dock to write to the
     /// operator-chosen path.
@@ -62,6 +64,8 @@ class ConversationListWidget : public QWidget
 
   private:
     QString selectedConversationId() const;
+    QString selectedMessageId() const;
+    void refreshMessages();
     void updateButtons();
 
     runtime::ConversationCheckpointStore m_store{ QStringLiteral( "/" ) }; // stateless directory handle
@@ -69,6 +73,7 @@ class ConversationListWidget : public QWidget
     QString m_projectId;
     QString m_activeConversationId;
     QListWidget *m_list = nullptr;
+    QComboBox *m_messageCombo = nullptr;
     QPushButton *m_restoreButton = nullptr;
     QPushButton *m_forkButton = nullptr;
     QPushButton *m_exportMarkdownButton = nullptr;

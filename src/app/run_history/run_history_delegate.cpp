@@ -40,7 +40,6 @@ void RunHistoryDelegate::paint( QPainter *painter, const QStyleOptionViewItem &o
         // Status dot + truthful text (§5 task/status UX contract: the nine
         // TaskStatus states render once, from Tokens::status* colors).
         painter->save();
-        painter->setRenderHint( QPainter::Antialiasing, true );
         const bool dark = SicnuUi::Tokens::themeIsDark( option.widget );
         const QColor color = statusColor( status, dark );
 

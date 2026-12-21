@@ -48,6 +48,7 @@ struct AlgorithmDescriptor;
 namespace sicnu::run_history
 {
 struct RunRecord;
+struct RunRecordFilter;
 }
 
 namespace sicnu::app
@@ -115,6 +116,9 @@ class RunHistoryDialog : public QWidget
 
   private:
     void applyFilters();
+    /// The one filter construction shared by the polling refresh and the
+    /// combo/search handlers — a filtered view must never revert on a tick.
+    sicnu::run_history::RunRecordFilter buildFilter() const;
     void populateDetails();
     QString selectedExecutionId() const;
     QString currentStatusFilter() const;

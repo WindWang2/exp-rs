@@ -56,35 +56,55 @@ std::optional<RunSurface> runSurfaceFromName( const std::string &name );
 RunSurface runSurfaceFromSourceTag( const std::string &sourceTag );
 
 /// One sanitized parameter summary entry: key name + JSON type name +
-/// sanitized value. Path-like values keep only their basename
-/// (GOAL autonomy default 1), credential-like keys are fully redacted and
-/// long strings are bounded to kMaxParamTextLength.
+/// sanitized value. Absolute-path values keep only their basename
+/// (GOAL autonomy default 1) with @p pathReduced marking the reduction —
+/// the rerun drift dialog surfaces those entries because a basename alone
+/// cannot reproduce the original absolute path. Credential-like keys are
+/// fully redacted and long strings are bounded to kMaxParamTextLength.
 struct RunParamValue
 {
   std::string name;
   std::string type;
   std::string value;
+  bool pathReduced = false; ///< additive /1 flag: value was basename-reduced
 };
 
 /// Bound for every stored/exported summary string (value or name).
 inline constexpr size_t kMaxParamTextLength = 256;
+/// Per-line bound for stored log tails.
+inline constexpr size_t kMaxLogLineLength = 500;
 /// Log tail bound in lines (GOAL autonomy default 4).
 inline constexpr size_t kLogTailMaxLines = 200;
 
-/// True when @p key (case-insensitive) contains a credential-like stem
-/// (password/passwd/pwd/token/secret/api_key/apikey/credential/
-/// authorization/private_key/access_key).
+/// True when @p key contains a credential-like stem. Matching normalizes the
+/// key first (lower-case, '-'/'_' stripped), so "privateKey", "PRIVATE-KEY"
+/// and "private_key" all hit; stems: password/passwd/pwd/token/secret/
+/// apikey/credential/authorization/privatekey/accesskey.
 bool isCredentialLikeKey( const std::string &key );
 
-/// Path-like text (contains '/' or '\\') → basename; otherwise unchanged.
+/// Redacts embedded secrets in free text: `password=…`-style assignments
+/// (password/passwd/pwd/token/secret/api-key/authorization) and URI user
+/// info (`scheme://user:secret@host`) become `[redacted]`. Used for stored
+/// log tails and non-path parameter strings, where secrets ride values
+/// rather than key names.
+std::string scrubSecretText( const std::string &text );
+
+/// Recursively replaces the values of credential-like object keys with
+/// "[redacted]" (used for the terminal metrics snapshot).
+void redactCredentialKeys( Json::Value &value );
+
+/// Absolute-looking paths (leading '/' or '\', or a "X:\"/"X:/" drive
+/// prefix) → basename; any other text is kept verbatim. Both branches are
+/// secret-scrubbed first (sanitizeParamText additionally bounds the result).
 std::string sanitizeParamText( const std::string &rawValue );
 
 /// Binds one JSON parameter object into the bounded sanitized summary
 /// (members in jsoncpp's sorted order; compound values summarized as typed
-/// placeholders).
+/// placeholders; absolute paths basename-reduced with pathReduced set).
 std::vector<RunParamValue> sanitizeParamSummary( const Json::Value &params );
 
-/// Keeps at most @p maxLines LAST lines joined with '\n'.
+/// Keeps at most @p maxLines LAST lines joined with '\n'. Every line is
+/// secret-scrubbed and bounded to kMaxLogLineLength.
 std::string joinLogTail( const std::vector<std::string> &lines,
                          size_t maxLines = kLogTailMaxLines );
 

@@ -69,17 +69,13 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
 
     /// GOAL 04 (run history): raises the 产物 Outputs tab and filters it to
     /// @p executionFilter (a wire execution id, e.g. "task-42") so the run
-    /// history panel's output link lands on the matching run group.
-    /// Coordinated additive method on the GOAL 05 outputs surface
-    /// (DECISIONS D-12); the tab filter is the panel's own text filter.
+    /// history panel's output link lands on the matching run group. Reuses
+    /// the panel's existing named text filter; no GOAL 05 source change.
     void focusOutputsTab( const QString &executionFilter );
 
-    /// GOAL 04 WP D (copilot session workbench): shows/hides the stored-
-    /// conversation list (restore entry / branch / export).
-    void toggleConversationList();
-    /// Adopts a conversation id from the session workbench (same settings
-    /// persistence contract as refreshConversationIdentity: only the opaque
-    /// id rides in settings).
+    /// GOAL 04 WP D (copilot session workbench): adopts a conversation id
+    /// from the session workbench (same settings persistence contract as
+    /// refreshConversationIdentity: only the opaque id rides in settings).
     void adoptConversationIdentity( const QString &conversationId );
 
     /// Human-readable summary of the current/last agent run inspector state.
@@ -119,7 +115,8 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
 
     // GOAL 04 WP D session-workbench actions (from ConversationListWidget).
     void onConversationRestoreRequested( const QString &conversationId );
-    void onConversationForkRequested( const QString &sourceConversationId );
+    void onConversationForkRequested( const QString &sourceConversationId,
+                                      const QString &messageId );
     void onConversationExportRequested( const QString &conversationId, bool markdown,
                                         const QByteArray &payload );
 

@@ -54,6 +54,7 @@ QByteArray checkpointJson( const ConversationCheckpointBinding &ids,
     if ( includeSensitive )
         content.append( QJsonObject{ { QStringLiteral( "type" ), QStringLiteral( "tool_call" ) },
             { QStringLiteral( "api_key" ), QStringLiteral( "sk-secret-4242" ) },
+            { QStringLiteral( "privateKey" ), QStringLiteral( "-----BEGIN RSA…" ) },
             { QStringLiteral( "workspacePath" ), QStringLiteral( "/home/kevin/raster/scene.tif" ) },
             { QStringLiteral( "url" ), QStringLiteral( "https://example.com/data.tif" ) } } );
     const QJsonObject user{ { QStringLiteral( "type" ), QStringLiteral( "message" ) },
@@ -177,8 +178,12 @@ TEST_CASE( "Export produces redacted Markdown and JSON from the same document",
 
     const ConversationCheckpointBinding source = binding( QStringLiteral( "conversation-a" ) );
     REQUIRE( store.saveCompleted(
-        source, checkpointJson( source, QStringLiteral( "See /home/kevin/raster/scene.tif done." ),
-                                /*includeSensitive=*/true ) ) );
+        source,
+        checkpointJson( source,
+                        QStringLiteral( "Service https://host.example/data/scene.tif and "
+                                        "/home/kevin/scratch/out.png done.\n"
+                                        "## injected heading\n```\nstill message text\n```" ),
+                        /*includeSensitive=*/true ) ) );
 
     const auto markdown =
         store.exportConversation( QStringLiteral( "project-fixture" ),
@@ -189,6 +194,20 @@ TEST_CASE( "Export produces redacted Markdown and JSON from the same document",
     REQUIRE( markdownText.contains( QStringLiteral( "## user" ) ) );
     REQUIRE( markdownText.contains( QStringLiteral( "## assistant" ) ) );
     REQUIRE( markdownText.contains( QStringLiteral( "Fixture request" ) ) );
+    // The assistant text cites a nested URL and an absolute path; the URL
+    // must survive whole while the path reduces to its basename (review
+    // 2-P2-3 — the pre-fix scrub mangled "https://host/data/x" into
+    // "https://hostx").
+    REQUIRE( markdownText.contains(
+        QStringLiteral( "Service https://host.example/data/scene.tif and out.png done." ) ) );
+    REQUIRE_FALSE( markdownText.contains( QStringLiteral( "/home/kevin" ) ) );
+    // Body content is fenced as data: a message heading/code fence cannot
+    // forge the archive's own Markdown structure (review #2 P3). The fence
+    // is four backticks because the body itself contains a three-backtick
+    // run.
+    REQUIRE( markdownText.contains( QStringLiteral( "````\nService " ) ) );
+    REQUIRE( markdownText.contains( QStringLiteral( "## injected heading\n```\n"
+                                                    "still message text\n```\n````" ) ) );
 
     const auto json = store.exportConversation( QStringLiteral( "project-fixture" ),
                                                 QStringLiteral( "conversation-a" ),
@@ -217,9 +236,14 @@ TEST_CASE( "Export produces redacted Markdown and JSON from the same document",
     // and it must survive the scrub with its scheme intact.
     REQUIRE( jsonBytes.contains( "[redacted]" ) );
     REQUIRE( jsonBytes.contains( "https://example.com/data.tif" ) );
-    // The whole-value path in the fixture text kept its basename.
-    REQUIRE( markdownBytes.contains( "See scene.tif done." ) );
-    REQUIRE( jsonBytes.contains( "See scene.tif done." ) );
+    // The camelCase credential key is redacted like its snake_case form
+    // (review 2-P2-1) — the whole RSA armor would otherwise ride the export.
+    REQUIRE_FALSE( jsonBytes.contains( "BEGIN RSA" ) );
+    // The nested URL in the message text survives in the JSON form too, and
+    // the embedded machine path kept only its basename in both forms.
+    REQUIRE( jsonBytes.contains( "https://host.example/data/scene.tif" ) );
+    REQUIRE( jsonBytes.contains( "and out.png done." ) );
+    REQUIRE_FALSE( jsonBytes.contains( "/home/kevin" ) );
 
     // Refusals: missing conversation; a foreign project+conversation pair
     // resolves to a different (nonexistent) storage file.
@@ -231,4 +255,69 @@ TEST_CASE( "Export produces redacted Markdown and JSON from the same document",
                                        QStringLiteral( "conversation-a" ), false )
                  .error
              == QStringLiteral( "checkpoint_not_found" ) );
+}
+
+TEST_CASE( "Message-anchored fork retains only the selected ancestor chain",
+           "[conversation][fork][message]" )
+{
+    application();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    ConversationCheckpointStore store( dir.path() );
+
+    const ConversationCheckpointBinding source = binding( QStringLiteral( "conversation-a" ) );
+    QJsonObject document = QJsonDocument::fromJson( checkpointJson( source ) ).object();
+    QJsonArray entries = document.value( QStringLiteral( "entries" ) ).toArray();
+    entries.append( QJsonObject{ { QStringLiteral( "type" ), QStringLiteral( "message" ) },
+        { QStringLiteral( "id" ), QStringLiteral( "side-entry" ) },
+        { QStringLiteral( "parentId" ), QStringLiteral( "user-entry" ) },
+        { QStringLiteral( "message" ), QJsonObject{ { QStringLiteral( "role" ), QStringLiteral( "assistant" ) },
+                                                      { QStringLiteral( "content" ), QStringLiteral( "Side branch" ) } } } } );
+    document.insert( QStringLiteral( "entries" ), entries );
+    REQUIRE( store.saveCompleted( source, QJsonDocument( document ).toJson( QJsonDocument::Compact ) ) );
+    const QString sourcePath = findFile( dir.path(), QStringLiteral( "conversation-a" ) );
+    REQUIRE( !sourcePath.isEmpty() );
+    const QByteArray before = readAllBytes( sourcePath );
+
+    const QList<sicnu::agent::runtime::ConversationMessageSummary> messages =
+        store.listMessages( QStringLiteral( "project-fixture" ), QStringLiteral( "conversation-a" ) );
+    REQUIRE( messages.size() == 2 );
+    REQUIRE( messages[0].id == QStringLiteral( "user-entry" ) );
+    REQUIRE( messages[1].id == QStringLiteral( "assistant-entry" ) );
+
+    const auto fork = store.forkConversation( QStringLiteral( "project-fixture" ),
+                                              QStringLiteral( "conversation-a" ),
+                                              QStringLiteral( "conversation-from-user" ),
+                                              QStringLiteral( "user-entry" ) );
+    REQUIRE( fork.error.isEmpty() );
+    REQUIRE( fork.committed );
+    REQUIRE( readAllBytes( sourcePath ) == before );
+
+    const auto loaded = store.load( binding( QStringLiteral( "conversation-from-user" ) ) );
+    REQUIRE( loaded.error.isEmpty() );
+    REQUIRE( loaded.found );
+    const QJsonObject checkpoint = QJsonDocument::fromJson( loaded.checkpointJson ).object();
+    REQUIRE( checkpoint.value( QStringLiteral( "leafId" ) ).toString()
+             == QStringLiteral( "user-entry" ) );
+    REQUIRE( checkpoint.value( QStringLiteral( "entries" ) ).toArray().size() == 1 );
+    REQUIRE( checkpoint.value( QStringLiteral( "entries" ) ).toArray()[0]
+                 .toObject().value( QStringLiteral( "id" ) ).toString()
+             == QStringLiteral( "user-entry" ) );
+
+    // An off-chain/unknown anchor refuses instead of silently branching from
+    // the leaf — the UI directs the operator to the most recent valid one.
+    REQUIRE( store.forkConversation( QStringLiteral( "project-fixture" ),
+                                     QStringLiteral( "conversation-a" ),
+                                     QStringLiteral( "conversation-bad-anchor" ),
+                                     QStringLiteral( "missing-entry" ) )
+                 .error
+             == QStringLiteral( "checkpoint_fork_message_invalid" ) );
+    // A valid message on a stale side branch is not selectable either: the
+    // store enforces membership in the current leaf chain.
+    REQUIRE( store.forkConversation( QStringLiteral( "project-fixture" ),
+                                     QStringLiteral( "conversation-a" ),
+                                     QStringLiteral( "conversation-side-anchor" ),
+                                     QStringLiteral( "side-entry" ) )
+                 .error
+             == QStringLiteral( "checkpoint_fork_message_invalid" ) );
 }

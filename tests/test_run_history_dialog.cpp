@@ -170,6 +170,52 @@ TEST_CASE( "Run History projects the store newest-first and filters narrow it",
     surfaceCombo->setCurrentIndex( 0 );
 }
 
+TEST_CASE( "Polling refresh keeps the active filter", "[run_history][dialog][refresh]" )
+{
+    ensureApplication();
+    InstanceGuard guard;
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    const long long now = sicnu::run_history::runRecordNowMs();
+    sicnu::run_history::RunRecordStore::instance().open(
+        dir.filePath( QStringLiteral( "gov.db" ) ).toStdString() );
+    auto &store = sicnu::run_history::RunRecordStore::instance();
+    REQUIRE( store.append( makeRecord( "task-20", "rs:ndvi", "completed", now - 2000,
+                                       sicnu::run_history::RunSurface::Gui ) ) > 0 );
+    REQUIRE( store.append( makeRecord( "task-21", "rs:pca", "failed", now - 1000,
+                                       sicnu::run_history::RunSurface::Cli ) ) > 0 );
+
+    sicnu::app::RunHistoryDialog dialog;
+    dialog.setStorePathProvider(
+        [&dir] { return dir.filePath( QStringLiteral( "gov.db" ) ).toStdString(); } );
+    dialog.refreshForTests();
+
+    auto *table = dialog.findChild<QTableView *>( QLatin1String( "runHistoryTableView" ) );
+    auto *statusCombo = dialog.findChild<QComboBox *>( QLatin1String( "runHistoryStatusCombo" ) );
+    REQUIRE( table );
+    REQUIRE( statusCombo );
+    const QAbstractItemModel *model = table->model();
+
+    // A failed status filter — the 1 s tick (refreshForTests is the same
+    // slot) must keep the filtered view, never revert to the full list
+    // (review 2-P1-2).
+    statusCombo->setCurrentIndex( statusCombo->findData( QStringLiteral( "failed" ) ) );
+    REQUIRE( model->rowCount() == 1 );
+    dialog.refreshForTests();
+    REQUIRE( model->rowCount() == 1 );
+    REQUIRE( model->index( 0, 0 ).data().toString() == QStringLiteral( "rs:pca" ) );
+
+    // Search keeps filtering across the tick too.
+    auto *search = dialog.findChild<QLineEdit *>( QLatin1String( "runHistorySearchEdit" ) );
+    REQUIRE( search );
+    statusCombo->setCurrentIndex( 0 );
+    search->setText( QStringLiteral( "ndvi" ) );
+    dialog.refreshForTests();
+    REQUIRE( model->rowCount() == 1 );
+    REQUIRE( model->index( 0, 0 ).data().toString() == QStringLiteral( "rs:ndvi" ) );
+}
+
 TEST_CASE( "Run History details pane, pin and output link act on the store",
            "[run_history][dialog][details]" )
 {

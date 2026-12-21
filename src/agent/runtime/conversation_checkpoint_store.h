@@ -86,6 +86,16 @@ struct SICNU_AGENT_EXPORT ConversationSummary
   qint64 savedAtMs = 0;
 };
 
+/// One selectable branch anchor in the session workbench. The id is the
+/// checkpoint entry id; preview is bounded display text only (never a
+/// credential-bearing payload).
+struct SICNU_AGENT_EXPORT ConversationMessageSummary
+{
+  QString id;
+  QString role;
+  QString preview;
+};
+
 struct SICNU_AGENT_EXPORT ConversationForkResult
 {
   bool committed = false;
@@ -163,15 +173,25 @@ class SICNU_AGENT_EXPORT ConversationCheckpointStore final
     /// envelope parse are skipped (never reset).
     QList<ConversationSummary> listConversations( const QString &projectId = QString() ) const;
 
+    /// Chronological message anchors on the source checkpoint's leaf chain.
+    /// Read-only; an unknown conversation returns an empty list. Used by the
+    /// session workbench's "branch from message" selector.
+    QList<ConversationMessageSummary> listMessages( const QString &projectId,
+                                                    const QString &conversationId ) const;
+
     /// Derives a NEW conversation file from the source checkpoint (same
     /// history entries, digest fields and project; a new conversation id
-    /// supplied by the caller). The source bytes are never rewritten; a
-    /// missing/invalid source refuses the fork. The fork is a sibling
-    /// conversation — restoring it starts a NEW session seeded with the
-    /// shared history; the original continues independently.
+    /// supplied by the caller). When @p messageId is non-empty the fork is
+    /// anchored at that message: only its ancestor chain is retained and the
+    /// derived checkpoint's leafId becomes that message. The source bytes are
+    /// never rewritten; a missing/invalid source or branch anchor refuses the
+    /// fork. The fork is a sibling conversation — restoring it starts a NEW
+    /// session seeded with the shared history; the original continues
+    /// independently.
     ConversationForkResult forkConversation( const QString &projectId,
                                              const QString &sourceConversationId,
-                                             const QString &newConversationId ) const;
+                                             const QString &newConversationId,
+                                             const QString &messageId = QString() ) const;
 
     /// sicnu.conversation-export/1 — @p markdown false yields the redacted
     /// JSON form; true yields Markdown rendered from the same document.

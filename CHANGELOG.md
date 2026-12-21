@@ -5,10 +5,13 @@ reused in one click, and copilot conversations can be listed, branched and
 exported.
 
 - **运行历史中心**: Qt-free `RunRecord` (`sicnu.run-record/1`: executionId,
-  algorithmId, sanitized paramSummary — paths to basename, credentials
-  `[redacted]`, shortest-repr numbers —, status, epoch-ms start/finish with
+  algorithmId, sanitized paramSummary — absolute paths basename-reduced with
+  the additive `pathReduced` flag, credentials `[redacted]` (separator- and
+  case-insensitive keys), value-level secret scrub (`password=…` / URI user
+  info), shortest-repr numbers —, status, epoch-ms start/finish with
   double↔qint64 round trip (#51), outputCount, parentExecutionIds, surface
-  gui|cli|mcp|pi, pinnedAtMs, ≤200-line logTail, metrics) persisted into
+  gui|cli|mcp|pi, pinnedAtMs, ≤200-line logTail (secret-scrubbed, 500-char
+  line bound), credential-redacted metrics) persisted into
   the workspace governance DB via an additive `sicnu_run_record` table
   (WAL, gov_meta forward-tolerance, 10,000-row rolling cap dropping oldest
   unpinned first, session-local volatile fallback). Exactly-once terminal
@@ -20,21 +23,29 @@ exported.
   link jumping to the copilot 产物 Outputs tab for the same execution.
 - **一键重跑与 CLI**: rerun reconstructs typed parameters from the
   sanitized summary, lists schema drift against the CURRENT descriptor
-  input ports (unregistered / missing required input / drifted type) and
+  input ports (unregistered / missing required input / drifted type) plus
+  every non-reproducible value (basename-reduced paths, null/array/object
+  placeholders, redacted entries — all omitted from the resubmission) and
   gates the resubmission behind a confirm dialog (cancel default) —
   resubmission goes through `TaskCenter::enqueueTask` (the original seam,
   approval gates unchanged); CLI `history list|show` over the ADR 0211
-  contract (`docs/cli/history.md`).
+  contract — the family never creates or appends (a missing store is a
+  usage error; the application creates the table on its first run) —
+  `docs/cli/history.md`.
 - **副驾驶会话工作台**: `ConversationListWidget` (Sessions toggle in the
-  Chat page) over the Pi checkpoint store — restore entry, branch (fork
-  into a NEW conversation; source bytes never rewritten; interrupted
-  checkpoints refuse), and export (`sicnu.conversation-export/1`, Markdown
+  Chat page) over the Pi checkpoint store — restore entry, message-anchored
+  branch (select any message on the checkpoint leaf chain; the fork retains
+  only its ancestors and becomes a NEW conversation; source bytes never
+  rewritten; invalid anchors/interrupted checkpoints refuse), and export
+  (`sicnu.conversation-export/1`, Markdown
   and JSON from one redacted document; credential keys masked, absolute
   paths reduced to basenames, URLs preserved; payload reaches only the
   operator-chosen file). `docs/development/pi-product-agent/
   conversation-recovery.md` gains the branch/export section.
-- **双语与令牌**: every new string is tr()-translated (zh_CN catalog
-  refreshed); panel colors come exclusively from `SicnuUi::Tokens`.
+- **双语与令牌**: every translatable user-facing string goes through
+  `tr()` with a zh_CN catalog entry (pure numeric/unit format strings —
+  durations, row summaries — carry no words and stay untranslated); panel
+  colors come exclusively from `SicnuUi::Tokens`.
 
 ## [Unreleased] - Notification center / support bundle (zcode/feature-notification-center-and-support-bundle)
 

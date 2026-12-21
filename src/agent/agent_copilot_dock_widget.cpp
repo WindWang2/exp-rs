@@ -22,6 +22,7 @@
 #include "widgets/conversation_list_widget.h" // GOAL 04 WP D session workbench
 
 #include <QFileDialog>
+#include <QLineEdit>
 #include <QTabWidget>
 
 #include <QCoreApplication>
@@ -178,17 +179,6 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   m_conversationList->setObjectName( QStringLiteral( "agentConversationList" ) );
   m_conversationList->setVisible( false );
   chatPageLayout->addWidget( m_conversationList );
-  connect( m_sessionsBtn, &QPushButton::toggled, this,
-           [this]( bool checked )
-           {
-             if ( checked )
-             {
-               m_conversationList->setStore( checkpointStore() );
-               m_conversationList->setProjectId( m_projectId );
-               m_conversationList->setActiveConversation( m_conversationId );
-             }
-             m_conversationList->setVisible( checked );
-           } );
   connect( m_sessionsBtn, &QPushButton::toggled, this,
            [this]( bool checked )
            {
@@ -624,14 +614,14 @@ void AgentCopilotDockWidget::focusOutputsTab( const QString &executionFilter )
     if ( m_resultsPanel )
       tabs->setCurrentWidget( m_resultsPanel );
     if ( !executionFilter.isEmpty() && m_resultsPanel )
-      m_resultsPanel->filterByExecution( executionFilter );
+    {
+      // Reuse the panel's existing named text filter; no GOAL 05 source change
+      // is needed (the run-history track stays inside its declared write scope).
+      if ( QLineEdit *filter = m_resultsPanel->findChild<QLineEdit *>(
+               QStringLiteral( "outputsFilterEdit" ) ) )
+        filter->setText( executionFilter ); // textChanged drives applyFilter
+    }
   }
-}
-
-void AgentCopilotDockWidget::toggleConversationList()
-{
-  if ( !m_sessionsBtn || !m_conversationList ) return;
-  m_sessionsBtn->setChecked( !m_sessionsBtn->isChecked() );
 }
 
 void AgentCopilotDockWidget::adoptConversationIdentity( const QString &conversationId )
@@ -656,14 +646,16 @@ void AgentCopilotDockWidget::onConversationRestoreRequested( const QString &conv
   onRestoreClicked();
 }
 
-void AgentCopilotDockWidget::onConversationForkRequested( const QString &sourceConversationId )
+void AgentCopilotDockWidget::onConversationForkRequested( const QString &sourceConversationId,
+                                                          const QString &messageId )
 {
   if ( !isPiBackend() || m_isStreaming )
   { appendRefusalNotice( tr( "Wait for the active run to finish before branching a conversation." ) ); return; }
   if ( m_toolHost->hasOwnedWork() )
   { appendRefusalNotice( tr( "Wait for this conversation's native tasks to reach a terminal state before branching." ) ); return; }
   const QString newId = conversationUuid();
-  const auto forked = checkpointStore().forkConversation( m_projectId, sourceConversationId, newId );
+  const auto forked =
+      checkpointStore().forkConversation( m_projectId, sourceConversationId, newId, messageId );
   if ( !forked )
   {
     appendRefusalNotice( tr( "Branch refused (%1). Branch from the most recent valid checkpoint instead." ).arg( forked.error ) );

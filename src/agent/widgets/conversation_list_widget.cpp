@@ -1,6 +1,7 @@
 // conversation_list_widget.cpp — see conversation_list_widget.h.
 #include "agent/widgets/conversation_list_widget.h"
 
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -43,6 +44,14 @@ ConversationListWidget::ConversationListWidget( QWidget *parent )
     m_list->setSelectionMode( QAbstractItemView::SingleSelection );
     layout->addWidget( m_list, 1 );
 
+    auto *branchRow = new QHBoxLayout();
+    auto *branchLabel = new QLabel( tr( "Branch from message" ), this );
+    branchRow->addWidget( branchLabel );
+    m_messageCombo = new QComboBox( this );
+    m_messageCombo->setObjectName( QStringLiteral( "conversationMessageCombo" ) );
+    branchRow->addWidget( m_messageCombo, 1 );
+    layout->addLayout( branchRow );
+
     auto *buttons = new QHBoxLayout();
     m_restoreButton = new QPushButton( tr( "Restore" ), this );
     m_restoreButton->setObjectName( QStringLiteral( "conversationRestoreButton" ) );
@@ -62,7 +71,11 @@ ConversationListWidget::ConversationListWidget( QWidget *parent )
     connect( m_list, &QListWidget::itemDoubleClicked, this,
              [this]( QListWidgetItem * ) { restoreSelected(); } );
     connect( m_list, &QListWidget::itemSelectionChanged, this,
-             [this] { updateButtons(); } );
+             [this]
+             {
+               refreshMessages();
+               updateButtons();
+             } );
     connect( m_restoreButton, &QPushButton::clicked, this, &ConversationListWidget::restoreSelected );
     connect( m_forkButton, &QPushButton::clicked, this, &ConversationListWidget::forkSelected );
     connect( m_exportMarkdownButton, &QPushButton::clicked, this,
@@ -101,6 +114,7 @@ void ConversationListWidget::setActiveConversation( const QString &conversationI
 void ConversationListWidget::refresh()
 {
     m_list->clear();
+    m_messageCombo->clear();
     if ( !m_hasStore )
     {
         updateButtons();
@@ -117,6 +131,7 @@ void ConversationListWidget::refresh()
         if ( summary.status != QLatin1String( "completed" ) )
             item->setFlags( item->flags() & ~Qt::ItemIsEnabled );
     }
+    refreshMessages();
     updateButtons();
 }
 
@@ -124,6 +139,27 @@ QString ConversationListWidget::selectedConversationId() const
 {
     QListWidgetItem *item = m_list->currentItem();
     return item ? item->data( Qt::UserRole ).toString() : QString();
+}
+
+QString ConversationListWidget::selectedMessageId() const
+{
+    return m_messageCombo->currentData().toString();
+}
+
+void ConversationListWidget::refreshMessages()
+{
+    m_messageCombo->clear();
+    m_messageCombo->addItem( tr( "Latest checkpoint" ), QString() );
+    const QString conversationId = selectedConversationId();
+    if ( conversationId.isEmpty() || !m_hasStore )
+        return;
+    const QList<runtime::ConversationMessageSummary> messages =
+        m_store.listMessages( m_projectId, conversationId );
+    for ( const runtime::ConversationMessageSummary &message : messages )
+    {
+        m_messageCombo->addItem(
+            QStringLiteral( "%1: %2" ).arg( message.role, message.preview ), message.id );
+    }
 }
 
 void ConversationListWidget::updateButtons()
@@ -148,7 +184,7 @@ void ConversationListWidget::forkSelected()
     const QString conversationId = selectedConversationId();
     if ( conversationId.isEmpty() || !m_hasStore )
         return;
-    emit forkRequested( conversationId );
+    emit forkRequested( conversationId, selectedMessageId() );
 }
 
 void ConversationListWidget::exportSelectedMarkdown()

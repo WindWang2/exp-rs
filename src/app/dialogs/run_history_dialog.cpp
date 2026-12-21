@@ -217,23 +217,27 @@ void RunHistoryDialog::refreshForTests()
 void RunHistoryDialog::refresh()
 {
     // Re-open the store when the provider resolves a different governance DB
-    // (project switch) — the notification center store-path pattern.
+    // (project switch) — the notification center store-path pattern. The
+    // latch is the last ATTEMPTED path, not the last succeeded one: a failed
+    // switch must not re-attempt on every tick, and returning to the previous
+    // workspace must re-open it (review 2-P1-4).
     std::string path;
     if ( m_storePathProvider )
         path = m_storePathProvider();
     RunRecordStore &store = RunRecordStore::instance();
     if ( !path.empty() && path != m_openStorePath.toStdString() )
     {
+        m_openStorePath = QString::fromStdString( path );
         std::string error;
-        if ( store.open( path, &error ) )
-            m_openStorePath = QString::fromStdString( path );
-        else
+        if ( !store.open( path, &error ) )
             emit actionFeedback( tr( "Run history stays session-local: %1" )
                                      .arg( QString::fromStdString( error ) ) );
     }
 
-    RunRecordFilter filter;
-    filter.limit = RunHistoryModel::kMaxRows;
+    // Polling refresh and combo/search filtering share one filter path — a
+    // filtered view must never revert to the full list on the tick
+    // (review 2-P1-2).
+    const RunRecordFilter filter = buildFilter();
     const QVector<sicnu::run_history::RunRecord> records =
         [&store, &filter]
         {
@@ -281,6 +285,11 @@ void RunHistoryDialog::refresh()
 
 void RunHistoryDialog::applyFilters()
 {
+    refresh();
+}
+
+sicnu::run_history::RunRecordFilter RunHistoryDialog::buildFilter() const
+{
     RunRecordFilter filter;
     filter.limit = RunHistoryModel::kMaxRows;
     filter.search = m_searchEdit->text().toStdString();
@@ -294,18 +303,7 @@ void RunHistoryDialog::applyFilters()
     if ( !algorithm.isEmpty() )
         filter.algorithms = { algorithm.toStdString() };
     filter.fromMs = currentFromMs();
-
-    RunRecordStore &store = RunRecordStore::instance();
-    QVector<sicnu::run_history::RunRecord> records;
-    const std::vector<sicnu::run_history::RunRecord> rows = store.list( filter );
-    records.reserve( rows.size() );
-    for ( const sicnu::run_history::RunRecord &row : rows )
-        records.append( row );
-    m_model->setRecords( records );
-    if ( m_model->rowCount() > 0 )
-        m_table->selectRow( 0 );
-    else
-        populateDetails();
+    return filter;
 }
 
 void RunHistoryDialog::onSelectionChanged()
@@ -398,6 +396,14 @@ QVariantMap RunHistoryDialog::rerunParams( const sicnu::run_history::RunRecord &
     QVariantMap params;
     for ( const sicnu::run_history::RunParamValue &entry : record.paramSummary )
     {
+        // Placeholders and redacted values are not reproducible parameters —
+        // they are omitted here and listed by rerunDrifts for confirmation
+        // (review 2-P2-5): submitting "(null)"/"[object]"/"[redacted]" as a
+        // value would silently feed garbage to the adapter.
+        if ( entry.type == "null" || entry.type == "array" || entry.type == "object" )
+            continue;
+        if ( entry.value == "[redacted]" )
+            continue;
         const QString name = QString::fromStdString( entry.name );
         if ( entry.type == "number" )
         {
@@ -412,6 +418,9 @@ QVariantMap RunHistoryDialog::rerunParams( const sicnu::run_history::RunRecord &
         }
         else
         {
+            // String values resubmit as recorded — a pathReduced entry carries
+            // the basename only, which rerunDrifts surfaces for confirmation
+            // (review 2-P1-1).
             params[name] = QString::fromStdString( entry.value );
         }
     }
@@ -428,6 +437,21 @@ QStringList RunHistoryDialog::rerunDrifts(
         drifts << QObject::tr( "Algorithm '%1' is no longer registered" )
                       .arg( QString::fromStdString( record.algorithmId ) );
         return drifts;
+    }
+    // Values that cannot be reproduced from the sanitized record are drift
+    // entries too (reviews 2-P1-1 / 2-P2-5): the confirm dialog is what
+    // keeps a non-reconstructible rerun honest.
+    for ( const sicnu::run_history::RunParamValue &entry : record.paramSummary )
+    {
+        const QString name = QString::fromStdString( entry.name );
+        if ( entry.type == "null" || entry.type == "array" || entry.type == "object" )
+            drifts << QObject::tr( "Input '%1' was recorded as %2 — not reproducible; rerun omits it" )
+                          .arg( name, QString::fromStdString( entry.value ) );
+        else if ( entry.value == "[redacted]" )
+            drifts << QObject::tr( "Input '%1' was recorded redacted; rerun omits it" ).arg( name );
+        else if ( entry.pathReduced && entry.type == "string" )
+            drifts << QObject::tr( "Input '%1' was recorded as the file name '%2' — confirm the data source in the current workspace" )
+                          .arg( name, QString::fromStdString( entry.value ) );
     }
     // The descriptor's declared input ports are the authoritative drift
     // basis: required ports missing from the recorded summary, and recorded

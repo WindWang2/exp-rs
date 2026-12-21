@@ -144,6 +144,43 @@ TEST_CASE( "rerunDrifts lists schema drift against the current descriptor",
     REQUIRE( typeDrifts[0].contains( QStringLiteral( "'input'" ) ) );
 }
 
+TEST_CASE( "Non-reproducible recorded values become drifts and are omitted from the resubmission",
+           "[run_history][rerun][drift]" )
+{
+    ensureApplication();
+
+    // Reviews 2-P1-1 / 2-P2-5: a basename-reduced path cannot reproduce the
+    // original absolute path, and null/array/object/redacted placeholders are
+    // not parameters at all — every one of them is surfaced in the drift list
+    // (confirm dialog, Cancel default) and omitted from the submitted map.
+    sicnu::run_history::RunRecord record = rerunRecord();
+    for ( auto &entry : record.paramSummary )
+        if ( entry.name == "input" )
+            entry.pathReduced = true;
+    record.paramSummary.push_back( { "mask", "null", "(null)", false } );
+    record.paramSummary.push_back( { "bands", "array", "[array:2]", false } );
+    record.paramSummary.push_back( { "api_key", "string", "[redacted]", false } );
+
+    sicnu::processing::AlgorithmDescriptor descriptor = descriptorWithInputs();
+    const QStringList drifts = sicnu::app::RunHistoryDialog::rerunDrifts( record, &descriptor );
+    REQUIRE( drifts.size() == 4 );
+    REQUIRE( drifts.join( QLatin1Char( '\n' ) )
+                 .contains( QStringLiteral( "'input'" ) ) );
+    REQUIRE( drifts.join( QLatin1Char( '\n' ) )
+                 .contains( QStringLiteral( "'mask'" ) ) );
+    REQUIRE( drifts.join( QLatin1Char( '\n' ) )
+                 .contains( QStringLiteral( "'bands'" ) ) );
+    REQUIRE( drifts.join( QLatin1Char( '\n' ) )
+                 .contains( QStringLiteral( "'api_key'" ) ) );
+
+    const QVariantMap params = sicnu::app::RunHistoryDialog::rerunParams( record );
+    REQUIRE( params.size() == 3 ); // input + threshold + enabled
+    REQUIRE_FALSE( params.contains( QStringLiteral( "mask" ) ) );
+    REQUIRE_FALSE( params.contains( QStringLiteral( "bands" ) ) );
+    REQUIRE_FALSE( params.contains( QStringLiteral( "api_key" ) ) );
+    REQUIRE( params["input"].toString() == QStringLiteral( "scene.tif" ) );
+}
+
 TEST_CASE( "submitRerun resubmits through TaskCenter and the rerun lands as its own record",
            "[run_history][rerun][taskcenter]" )
 {

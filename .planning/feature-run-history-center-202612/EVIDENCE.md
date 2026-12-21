@@ -161,3 +161,178 @@ ctest -R 'test_tool_call_dispatcher|test_output_committer|test_agent_copilot_ui'
 Phase 5 提交前 `git status --porcelain`：
  M resources/translations/sicnu_zh_CN.ts
  M tests/test_theme_selector_parity.cpp
+
+## Phase 6–7 — 独立复核与修复认证
+
+### 复核
+
+- `REVIEW_LOG.md` 复核 #1：Phase-0 基线审计（只读子代理 #1）。
+- `REVIEW_LOG.md` 复核 #2：对抗审查（只读子代理 #2），初判 P0=0 / P1=4 / P2=8。
+- `REVIEW_LOG.md` 复核 #3：规范审查（只读子代理 #3），初判 P0=0 / P1=4 / P2=6。
+- 两份代码复核 P1 合计 8（`history` 只读语义一项同源合并）；Phase 7 全部修复，
+  终态 **P0=0 / P1=0**。消息级分支在复核后补齐，未留作未完成工作包。
+
+### 修复清单（均带回归）
+
+1. **重跑可复原性**：仅绝对路径 basename 化并写 additive `pathReduced`；相对路径、
+   表达式、日期原样保留；`rerunDrifts` 列出 pathReduced、null/array/object、redacted
+   等不可复原项，后三类从提交省略；确认框默认 Cancel。
+2. **筛选轮询**：`refresh()` 与 `applyFilters()` 共用 `buildFilter()`，1 秒轮询不再
+   回弹全量列表；对话框测试覆盖状态/搜索跨 refresh 保持。
+3. **CLI 只读语义**：`history` 先检查 store 存在，并以 `SQLITE_OPEN_READONLY` +
+   `PRAGMA query_only` 打开，绝不建文件/表/索引、不切 WAL、不追加；缺失、损坏或
+   无历史表均 `E-6:INVALID_INPUT`；移除恒 false 的 `volatile` 字段；
+   `extractGlobalFlags`；`--from-ms/--to-ms` 校验；e2e 覆盖缺 store / 损坏 store /
+   空 DB 保持 0 字节。
+4. **store 韧性**：局部句柄成功才换入；`INSERT OR IGNORE` + winner re-select；终态
+   钩子 catch-all 隔离；内存去重统一 first-write-wins；execution id 搜索两路径
+   大小写一致；失败重开保留旧连接测试。
+5. **脱敏**：凭据键分隔符/大小写归一化（`privateKey` 等）；参数值级
+   `password=…`/URI userinfo scrub；日志尾逐行 scrub + 500 字符界限；metrics
+   递归脱敏；camelCase 凭据与值级脱敏测试。
+6. **导出**：POSIX/Windows 路径 scrub 锚定 token 起点，嵌套 URL 完整保留；
+   Markdown 正文使用动态长度围栏，消息内标题/代码块不能伪造文档结构。
+7. **消息级分支**：`listMessages` 列出叶链消息锚点（预览重新脱敏）；
+   `forkConversation(messageId)` 仅保留所选消息祖先 entries、leafId 设为该消息、
+   另存新绑定；无效/脱链锚点拒绝；源文件字节不变；widget 信号携带 messageId。
+8. **规范清理**：删除重复 `toggled` connect、死 `toggleConversationList()`、
+   死 `databasePath()`、delegate 冗余 render hint；修正 find 注释；清理
+   `docs/ui-architecture.md` 尾部 shell 残留；撤销 `results_panel_widget`
+   越界改动，D-12 改为 dock 内复用 `outputsFilterEdit` 命名过滤框（零越界写入）。
+
+### 本地验证
+
+```
+cmake --build --preset linux-dev --target test_run_record test_run_record_store
+ctest -R 'test_run_record|test_run_record_store' -j1
+# → 100% tests passed out of 16
+
+ctest -R 'test_conversation_list|test_conversation_fork_export|test_agent_copilot_ui' -j1
+# → 100% tests passed out of 22（消息级分支补齐后）
+
+ctest -R cli_history -j1
+# → 100% tests passed out of 2（fixture setup + e2e）
+
+python3 scripts/check_translation_freshness.py --repo-root .
+# → FRESHNESS GATE: PASS (unfinished=0 <= 0, new messages=0)
+```
+
+完整构建期间出现两次环境/产物故障：无关目标 `test_geometric_agent_tools` 链接器
+SIGSEGV（隔离重试 exit 0），以及 `libsicnu_processing.so` invalid string offset。
+后者经 `ninja -t clean sicnu_processing` + 目标重建（1504/1504，exit 0）恢复；
+随后全量构建与合并终跑结果见 Phase 8 前认证节。
+
+### 机械门槛复算
+
+```
+rg -c 'RunHistoryDock' src/app/main_window_docks.cpp
+# → 2
+git diff origin/master -- src/cli/cli_commands.cpp | grep -c '^+'
+# → 13（含 +++ 头行；内容 +12，≤15）
+git diff origin/master -- src/processing/framework/task_center.cpp | grep -c '^+'
+# → 30（含 +++ 头行；内容 +29，≤30）
+git diff origin/master -- src/processing/framework/tool_call_dispatcher.cpp | grep -c '^+'
+# → 8（含 +++ 头行；内容 +7）
+grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/feature-run-history-center-202612/GOAL.md | grep -vc "grep -E"
+# → 0
+```
+
+### 正式存在性断言（runbook 第 6 步）
+
+```
+# goal-template 第一条命令
+# → exit 0，输出 0 bytes（无 MISSING）
+# goal-template 第二条命令
+# → exit 0，输出 0 bytes（无 MISSING）
+```
+
+两条命令均在 Phase 7 最后提交前执行；`tr -d '\r'` 保留。
+
+## Phase 7 最终认证（Phase 8 前）
+
+```
+git diff --check
+# → exit 0
+
+cmake --build --preset linux-dev --target sicnu_processing sicnu_agent sicnu_geo_rs_cli test_run_record test_run_record_store test_conversation_list test_conversation_fork_export test_agent_copilot_ui
+# → exit 0（29/29，最终源码硬化后受影响目标重建）
+
+QT_QPA_PLATFORM=offscreen ctest -j1 --output-on-failure \
+  -R 'test_run_record|test_run_record_store|test_conversation_list|test_conversation_fork_export|test_agent_copilot_ui|cli_history'
+# → 100% tests passed out of 43
+
+QT_QPA_PLATFORM=offscreen ctest -j1 --output-on-failure \
+  -R 'test_run_history_dialog|test_run_rerun|test_theme_selector_parity'
+# → 100% tests passed out of 11
+# 两组合计 54/54（本轨道七个固定 CTest 名 + 回归 + parity）
+
+QT_QPA_PLATFORM=offscreen ctest -j1 --output-on-failure \
+  -R 'ToolCallDispatcher|OutputCommitter|test_agent_copilot_ui'
+# → 100% tests passed out of 51（真实门禁 5 家族）
+# 注：GOAL 字面正则 test_tool_call_dispatcher|test_output_committer|test_agent_copilot_ui
+# 只匹配到 agent UI 的 18 例；另两个二进制以用例名注册而非目标名，
+# 因此额外按 ToolCallDispatcher/OutputCommitter 真实族补跑，避免假绿。
+
+python3 scripts/check_translation_freshness.py --repo-root .
+# → FRESHNESS GATE: PASS (unfinished=0 <= 0, new messages=0)
+```
+
+Phase 7 提交前 `git status --porcelain`：
+
+最终全量增量构建（包含全部依赖方重链）：
+
+```
+cmake --build --preset linux-dev
+# → 1027/1027，BUILD_EXIT=0
+# 60 秒资源采样：父进程 RSS ≈22.5 GB，load average 9.0–9.5；
+# 16 核 / 62 GB 宿主阈值（RSS 70%、load 1.5×cores）未越界，全程 -j2。
+```
+
+```
+RunHistoryDock=2
+cli_commands_plus=13
+task_center_plus=30
+dispatcher_plus=8
+undecidable=0
+pr_unfinished_section=1
+review_final_p0_p1=1
+adr0213=yes
+dock_objectName=2
+```
+注：task_center/dispatcher 的 grep 计数含 +++ 头行；内容分别 +29/+7，均在上限内。
+
+```
+ M .planning/feature-run-history-center-202612/DECISIONS.md
+ M .planning/feature-run-history-center-202612/EVIDENCE.md
+ M CHANGELOG.md
+ M docs/adr/0213-run-history-record.md
+ M docs/cli/history.md
+ M docs/development/pi-product-agent/conversation-recovery.md
+ M docs/ui-architecture.md
+ M resources/translations/sicnu_zh_CN.ts
+ M src/agent/agent_copilot_dock_widget.cpp
+ M src/agent/agent_copilot_dock_widget.h
+ M src/agent/runtime/conversation_checkpoint_store.cpp
+ M src/agent/runtime/conversation_checkpoint_store.h
+ M src/agent/widgets/conversation_list_widget.cpp
+ M src/agent/widgets/conversation_list_widget.h
+M  src/agent/widgets/results_panel_widget.cpp
+M  src/agent/widgets/results_panel_widget.h
+ M src/app/dialogs/run_history_dialog.cpp
+ M src/app/dialogs/run_history_dialog.h
+ M src/app/run_history/run_history_delegate.cpp
+ M src/cli/history_commands.cpp
+ M src/processing/framework/run_record.cpp
+ M src/processing/framework/run_record.h
+ M src/processing/framework/run_record_store.cpp
+ M src/processing/framework/run_record_store.h
+ M tests/cli_history.py
+ M tests/test_conversation_fork_export.cpp
+ M tests/test_conversation_list.cpp
+ M tests/test_run_history_dialog.cpp
+ M tests/test_run_record.cpp
+ M tests/test_run_record_store.cpp
+ M tests/test_run_rerun.cpp
+?? .planning/feature-run-history-center-202612/PR_BODY.md
+?? .planning/feature-run-history-center-202612/REVIEW_LOG.md
+```

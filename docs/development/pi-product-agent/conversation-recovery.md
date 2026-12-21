@@ -85,9 +85,17 @@ original continues independently. An interrupted (unacknowledged) marker
 refuses the branch with `checkpoint_interruption_pending`; the UI points
 at the most recent valid checkpoint instead (GOAL autonomy default 2). A
 missing or invalid source refuses with the ordinary checkpoint error
-family; nothing is reset. **Export** renders `sicnu.conversation-export/1`
-from the same document in Markdown or JSON. The export re-redacts on top
-of the capture scrub: credential-like keys become `[redacted]` and
-machine-absolute paths are reduced to their basenames (URL schemes are
-preserved). The payload reaches only the file path the operator explicitly
-chooses in the save dialog; cancelling exports nothing.
+family; nothing is reset. **Branching is message-anchored**: the workbench
+lists the source checkpoint's leaf-chain messages, and the selected message
+becomes the derived leaf with only its ancestor entries retained. The
+source bytes are never rewritten; an invalid/off-chain anchor refuses with
+`checkpoint_fork_message_invalid` and the UI points to the most recent valid
+checkpoint (ADR 0213 / DECISIONS D-13). **Export** renders
+`sicnu.conversation-export/1` from the same document in Markdown or JSON.
+The export re-redacts on top of the capture scrub: credential-like keys
+become `[redacted]` (separator- and case-insensitive — `privateKey` hits
+like `private_key`) and machine-absolute paths are reduced to their
+basenames, while URLs keep their whole nested path (`https://host/data/
+scene.tif` survives verbatim — only token-starting path candidates scrub).
+The payload reaches only the file path the operator explicitly chooses in
+the save dialog; cancelling exports nothing.

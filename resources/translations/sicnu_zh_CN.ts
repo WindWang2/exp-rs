@@ -1442,6 +1442,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>本项目已保存的会话。分支会从所选检查点派生一个新会话；原会话不会被改写。</translation>
     </message>
     <message>
+        <source>Branch from message</source>
+        <translation>从消息分支</translation>
+    </message>
+    <message>
         <source>Restore</source>
         <translation>恢复</translation>
     </message>
@@ -1456,6 +1460,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     <message>
         <source>Export JSON</source>
         <translation>导出 JSON</translation>
+    </message>
+    <message>
+        <source>Latest checkpoint</source>
+        <translation>最近有效检查点</translation>
     </message>
     <message>
         <source>Export refused: %1</source>
@@ -25047,6 +25055,18 @@ Remove anyway?</source>
     <message>
         <source>Algorithm &apos;%1&apos; is no longer registered</source>
         <translation>算法“%1”已不再注册</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; was recorded as %2 — not reproducible; rerun omits it</source>
+        <translation>输入“%1”记录为 %2——不可复原；重跑将省略该输入</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; was recorded redacted; rerun omits it</source>
+        <translation>输入“%1”在记录中已脱敏；重跑将省略该输入</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; was recorded as the file name &apos;%2&apos; — confirm the data source in the current workspace</source>
+        <translation>输入“%1”仅记录了文件名“%2”——请确认当前工作区中的数据源</translation>
     </message>
     <message>
         <source>Missing required input &apos;%1&apos;</source>

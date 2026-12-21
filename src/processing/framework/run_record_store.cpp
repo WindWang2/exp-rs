@@ -209,19 +209,27 @@ RunRecordStore &RunRecordStore::instance()
 bool RunRecordStore::open( const std::string &dbPath, std::string *errorOut )
 {
     std::lock_guard<std::mutex> lock( m_mutex );
-    return openLocked( dbPath, errorOut );
+    return openLocked( dbPath, errorOut, false );
 }
 
-bool RunRecordStore::openLocked( const std::string &dbPath, std::string *errorOut )
+bool RunRecordStore::openReadOnly( const std::string &dbPath, std::string *errorOut )
+{
+    std::lock_guard<std::mutex> lock( m_mutex );
+    return openLocked( dbPath, errorOut, true );
+}
+
+bool RunRecordStore::openLocked( const std::string &dbPath, std::string *errorOut,
+                                bool readOnly )
 {
     // m_mutex held by the caller (open() or ensureOpenLocked() — std::mutex
     // is non-recursive, so the lazy-open path must not re-lock).
-    close();
+    // Everything opens onto the LOCAL handle below; m_db is swapped only on
+    // success, so a failed (re)open never destroys a previously working
+    // connection (workspace A→B→A must not degrade A to session-local).
     sqlite3 *db = nullptr;
-    if ( sqlite3_open_v2( dbPath.c_str(), &db,
-                          SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
-                          nullptr )
-         != SQLITE_OK )
+    const int flags = readOnly ? SQLITE_OPEN_READONLY
+                               : ( SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE );
+    if ( sqlite3_open_v2( dbPath.c_str(), &db, flags, nullptr ) != SQLITE_OK )
     {
         if ( errorOut )
             *errorOut = db ? sqlite3_errmsg( db ) : "sqlite3_open_v2 failed";
@@ -265,44 +273,83 @@ bool RunRecordStore::openLocked( const std::string &dbPath, std::string *errorOu
     }
 
     std::string error;
-    // WAL + NORMAL synchronous = the governance DB house style
-    // (governance_store.cpp) — the additive table lives in that same file.
-    if ( !execSimple( db, "PRAGMA busy_timeout = 5000;"
-                          "PRAGMA journal_mode = WAL;"
-                          "PRAGMA synchronous = NORMAL;",
-                      &error )
-         || !execSimple(
-             db,
-             "BEGIN;"
-             "CREATE TABLE IF NOT EXISTS sicnu_run_record ("
-             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-             " execution_id TEXT NOT NULL UNIQUE,"
-             " algorithm_id TEXT NOT NULL,"
-             " param_summary TEXT NOT NULL DEFAULT '[]',"
-             " status TEXT NOT NULL,"
-             " started_at_ms REAL NOT NULL DEFAULT 0,"
-             " finished_at_ms REAL NOT NULL DEFAULT 0,"
-             " output_count INTEGER NOT NULL DEFAULT 0,"
-             " parent_execution_ids TEXT NOT NULL DEFAULT '[]',"
-             " surface TEXT NOT NULL,"
-             " pinned_at_ms REAL NOT NULL DEFAULT 0,"
-             " log_tail TEXT NOT NULL DEFAULT '',"
-             " metrics TEXT NOT NULL DEFAULT '{}'"
-             ");"
-             "CREATE INDEX IF NOT EXISTS sicnu_run_record_finished"
-             " ON sicnu_run_record(finished_at_ms DESC);"
-             "CREATE INDEX IF NOT EXISTS sicnu_run_record_algorithm"
-             " ON sicnu_run_record(algorithm_id);"
-             "CREATE INDEX IF NOT EXISTS sicnu_run_record_surface"
-             " ON sicnu_run_record(surface);"
-             "COMMIT;",
-             &error ) )
+    if ( readOnly )
     {
-        if ( errorOut )
-            *errorOut = error;
-        sqlite3_close( db );
-        return false;
+        // CLI path: connection-local pragmas only — no CREATE, no WAL mode
+        // switch, no schema mutation. query_only is defense in depth.
+        if ( !execSimple( db, "PRAGMA busy_timeout = 5000;"
+                              "PRAGMA query_only = ON;",
+                          &error ) )
+        {
+            if ( errorOut )
+                *errorOut = error;
+            sqlite3_close( db );
+            return false;
+        }
+        sqlite3_stmt *stmt = nullptr;
+        bool hasTable = false;
+        if ( sqlite3_prepare_v2( db,
+                                 "SELECT 1 FROM sqlite_master WHERE type = 'table'"
+                                 " AND name = 'sicnu_run_record'",
+                                 -1, &stmt, nullptr )
+             == SQLITE_OK )
+        {
+            hasTable = sqlite3_step( stmt ) == SQLITE_ROW;
+            sqlite3_finalize( stmt );
+        }
+        if ( !hasTable )
+        {
+            if ( errorOut )
+                *errorOut = "run history table not found; run the algorithm once"
+                            " from the application to establish run history";
+            sqlite3_close( db );
+            return false;
+        }
     }
+    else
+    {
+        // WAL + NORMAL synchronous = the governance DB house style
+        // (governance_store.cpp) — the additive table lives in that same file.
+        if ( !execSimple( db, "PRAGMA busy_timeout = 5000;"
+                              "PRAGMA journal_mode = WAL;"
+                              "PRAGMA synchronous = NORMAL;",
+                          &error )
+             || !execSimple(
+                 db,
+                 "BEGIN;"
+                 "CREATE TABLE IF NOT EXISTS sicnu_run_record ("
+                 " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                 " execution_id TEXT NOT NULL UNIQUE,"
+                 " algorithm_id TEXT NOT NULL,"
+                 " param_summary TEXT NOT NULL DEFAULT '[]',"
+                 " status TEXT NOT NULL,"
+                 " started_at_ms REAL NOT NULL DEFAULT 0,"
+                 " finished_at_ms REAL NOT NULL DEFAULT 0,"
+                 " output_count INTEGER NOT NULL DEFAULT 0,"
+                 " parent_execution_ids TEXT NOT NULL DEFAULT '[]',"
+                 " surface TEXT NOT NULL,"
+                 " pinned_at_ms REAL NOT NULL DEFAULT 0,"
+                 " log_tail TEXT NOT NULL DEFAULT '',"
+                 " metrics TEXT NOT NULL DEFAULT '{}'"
+                 ");"
+                 "CREATE INDEX IF NOT EXISTS sicnu_run_record_finished"
+                 " ON sicnu_run_record(finished_at_ms DESC);"
+                 "CREATE INDEX IF NOT EXISTS sicnu_run_record_algorithm"
+                 " ON sicnu_run_record(algorithm_id);"
+                 "CREATE INDEX IF NOT EXISTS sicnu_run_record_surface"
+                 " ON sicnu_run_record(surface);"
+                 "COMMIT;",
+                 &error ) )
+        {
+            if ( errorOut )
+                *errorOut = error;
+            sqlite3_close( db );
+            return false;
+        }
+    }
+    // Success only now: retire the previous connection, install the new one.
+    if ( m_db )
+        sqlite3_close( m_db );
     m_db = db;
     m_dbPath = dbPath;
     m_openAttempted = true;
@@ -318,12 +365,6 @@ void RunRecordStore::close()
     // Deliberately does NOT clear m_openAttempted: the lazy-open latch must
     // survive a failed open (one warning per failed path, not per record).
     // resetOpenState() is the explicit re-arm.
-}
-
-std::string RunRecordStore::databasePath() const
-{
-    std::lock_guard<std::mutex> lock( m_mutex );
-    return m_dbPath;
 }
 
 void RunRecordStore::ensureOpenLocked()
@@ -353,13 +394,12 @@ long long RunRecordStore::append( const RunRecord &record )
     if ( !m_db )
     {
         // Memory-only fallback: same dedup + cap semantics, session lifetime.
+        // First write wins — identical to the DB path (a repeated terminal
+        // write is the idempotence backstop, not new information).
         for ( size_t i = 0; i < m_memory.size(); ++i )
         {
             if ( m_memory[i].executionId == record.executionId )
-            {
-                m_memory[i] = record; // latest write wins, identity preserved
                 return static_cast<long long>( i ) + 1;
-            }
         }
         m_memory.push_back( record );
         trimLocked();
@@ -388,9 +428,13 @@ long long RunRecordStore::append( const RunRecord &record )
 
     long long newId = 0;
     sqlite3_stmt *stmt = nullptr;
+    // OR IGNORE: a concurrent writer (second app/CLI instance on the same
+    // governance DB) may insert the same execution between our SELECT above
+    // and this INSERT — losing that race is a successful dedup, not a
+    // failed write.
     if ( sqlite3_prepare_v2(
              m_db,
-             "INSERT INTO sicnu_run_record"
+             "INSERT OR IGNORE INTO sicnu_run_record"
              " (execution_id, algorithm_id, param_summary, status,"
              "  started_at_ms, finished_at_ms, output_count,"
              "  parent_execution_ids, surface, pinned_at_ms, log_tail, metrics)"
@@ -412,7 +456,26 @@ long long RunRecordStore::append( const RunRecord &record )
         bindText( stmt, 12, record.metrics.isNull() ? "{}"
                                                     : serializeOrDefault( record.metrics, "{}" ) );
         if ( sqlite3_step( stmt ) == SQLITE_DONE )
+        {
+            if ( sqlite3_changes( m_db ) == 0 )
+            {
+                // Lost the dedup race: surface the winner's row id.
+                sqlite3_stmt *sel = nullptr;
+                if ( sqlite3_prepare_v2( m_db, "SELECT id FROM sicnu_run_record"
+                                               " WHERE execution_id = ?",
+                                         -1, &sel, nullptr )
+                     == SQLITE_OK )
+                {
+                    bindText( sel, 1, record.executionId );
+                    if ( sqlite3_step( sel ) == SQLITE_ROW )
+                        newId = sqlite3_column_int64( sel, 0 );
+                }
+                sqlite3_finalize( sel );
+                sqlite3_finalize( stmt );
+                return newId;
+            }
             newId = sqlite3_last_insert_rowid( m_db );
+        }
     }
     sqlite3_finalize( stmt );
     trimLocked();
@@ -547,7 +610,7 @@ std::vector<RunRecord> RunRecordStore::list( const RunRecordFilter &filter ) con
     if ( !filter.search.empty() )
         where += ( where.empty() ? " WHERE (" : " AND (" )
                  + std::string( "instr(lower(algorithm_id), lower(?)) > 0" )
-                 + " OR instr(execution_id, lower(?)) > 0"
+                 + " OR instr(lower(execution_id), lower(?)) > 0"
                  + " OR instr(lower(param_summary), lower(?)) > 0 )";
     sql += where;
     sql += " ORDER BY finished_at_ms DESC, started_at_ms DESC";
@@ -583,9 +646,8 @@ std::vector<RunRecord> RunRecordStore::list( const RunRecordFilter &filter ) con
 
 std::optional<RunRecord> RunRecordStore::find( const std::string &executionId ) const
 {
-    RunRecordFilter filter;
-    // find() goes through list() with the identity search so the memory and
-    // DB paths stay one code path.
+    // Identity lookup has its own single-column paths (SQL equality / memory
+    // scan) — cheaper than the list() projection when only one row is wanted.
     std::lock_guard<std::mutex> lock( m_mutex );
     if ( !m_db )
     {
@@ -750,44 +812,56 @@ void recordTerminalRun( const TerminalRun &run )
         return; // non-terminal observation — nothing to record
     if ( run.taskId <= 0 )
         return; // failure sentinels have no execution identity
-
-    RunRecord record;
-    record.executionId =
-        sicnu::processing::ExecutionId::fromTaskId( run.taskId ).toWire().toStdString();
-    record.algorithmId = run.algorithmId;
-    record.status = run.statusName;
-    record.startedAtMs = run.startedAtMs;
-    record.finishedAtMs = run.finishedAtMs;
-    record.paramSummary = sanitizeParamSummary( run.params );
-    record.outputCount = countCommittedOutputs( run.resultPayload );
-    record.parentExecutionIds.reserve( run.parentTaskIds.size() );
-    for ( long parent : run.parentTaskIds )
-        if ( parent > 0 )
-            record.parentExecutionIds.push_back(
-                sicnu::processing::ExecutionId::fromTaskId( parent ).toWire().toStdString() );
-    record.logTail = joinLogTail( run.logLines );
-    if ( run.resultPayload.isObject() && run.resultPayload["metrics"].isObject() )
-        record.metrics = run.resultPayload["metrics"];
-
-    // Surface provenance: the dispatcher's submit-time note (exact per-flow
-    // tag) wins over the generic task source tag (DECISIONS D-07/D-08).
-    std::string notedTag;
+    try
     {
-        std::lock_guard<std::mutex> lock( hookMutex() );
-        auto &notes = surfaceNotes();
-        const auto it = notes.find( run.taskId );
-        if ( it != notes.end() )
+        RunRecord record;
+        record.executionId =
+            sicnu::processing::ExecutionId::fromTaskId( run.taskId ).toWire().toStdString();
+        record.algorithmId = run.algorithmId;
+        record.status = run.statusName;
+        record.startedAtMs = run.startedAtMs;
+        record.finishedAtMs = run.finishedAtMs;
+        record.paramSummary = sanitizeParamSummary( run.params );
+        record.outputCount = countCommittedOutputs( run.resultPayload );
+        record.parentExecutionIds.reserve( run.parentTaskIds.size() );
+        for ( long parent : run.parentTaskIds )
+            if ( parent > 0 )
+                record.parentExecutionIds.push_back(
+                    sicnu::processing::ExecutionId::fromTaskId( parent ).toWire().toStdString() );
+        record.logTail = joinLogTail( run.logLines );
+        if ( run.resultPayload.isObject() && run.resultPayload["metrics"].isObject() )
         {
-            notedTag = it->second;
-            notes.erase( it );
+            record.metrics = run.resultPayload["metrics"];
+            redactCredentialKeys( record.metrics );
         }
-    }
-    record.surface =
-        runSurfaceFromSourceTag( !notedTag.empty() ? notedTag : run.sourceTag );
 
-    RunRecordStore &store = RunRecordStore::instance();
-    if ( store.append( record ) == 0 )
-        emitWarning( "run history: record write failed for " + record.executionId );
+        // Surface provenance: the dispatcher's submit-time note (exact per-flow
+        // tag) wins over the generic task source tag (DECISIONS D-07/D-08).
+        std::string notedTag;
+        {
+            std::lock_guard<std::mutex> lock( hookMutex() );
+            auto &notes = surfaceNotes();
+            const auto it = notes.find( run.taskId );
+            if ( it != notes.end() )
+            {
+                notedTag = it->second;
+                notes.erase( it );
+            }
+        }
+        record.surface =
+            runSurfaceFromSourceTag( !notedTag.empty() ? notedTag : run.sourceTag );
+
+        RunRecordStore &store = RunRecordStore::instance();
+        if ( store.append( record ) == 0 )
+            emitWarning( "run history: record write failed for " + record.executionId );
+    }
+    catch ( ... )
+    {
+        // The terminal hook must never break task-completion delivery (the
+        // completion callbacks are already erased at this point — exactly
+        // once). Any failure degrades to the warning sink.
+        emitWarning( "run history: record capture failed for a terminal run" );
+    }
 }
 
 } // namespace sicnu::run_history

@@ -7,6 +7,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <regex>
 
 namespace sicnu::run_history
 {
@@ -45,20 +46,55 @@ std::string jsonTypeName( const Json::Value &value )
   return "unknown";
 }
 
-/// Compact numeric summary text: exact integers, shortest round-trip
-/// doubles (jsoncpp's asString() expands to full 17-digit precision).
+/// Compact numeric summary text: exact integers (jsoncpp stores whole
+/// numbers as doubles too, so the integral check runs on the double value
+/// directly — the isInt64() early-outs were dead for parsed JSON) and
+/// shortest round-trip doubles (asString() expands to 17-digit precision).
 std::string numericText( const Json::Value &value )
 {
-  if ( value.isInt64() && !value.isDouble() )
-    return std::to_string( value.asInt64() );
-  if ( value.isUInt64() && !value.isDouble() )
-    return std::to_string( value.asUInt64() );
+  const double d = value.asDouble();
+  if ( std::isfinite( d ) && d == std::floor( d )
+       && std::fabs( d ) <= 9007199254740992.0 )
+    return std::to_string( static_cast<long long>( d ) );
   char buffer[64];
-  const auto result = std::to_chars( buffer, buffer + sizeof( buffer ),
-                                     value.asDouble() );
+  const auto result = std::to_chars( buffer, buffer + sizeof( buffer ), d );
   if ( result.ec != std::errc() )
     return value.asString();
   return std::string( buffer, static_cast<size_t>( result.ptr - buffer ) );
+}
+
+/// True for absolute-looking paths: leading '/' or '\', or a Windows
+/// drive prefix ("X:\", "X:/"). Relative paths, expressions and dates are
+/// NOT path-like — basename-reducing them destroyed their content.
+bool looksLikeAbsolutePath( const std::string &text )
+{
+  if ( text.empty() )
+    return false;
+  if ( text[0] == '/' || text[0] == '\\' )
+    return true;
+  return text.size() >= 3 && std::isalpha( static_cast<unsigned char>( text[0] ) )
+         && text[1] == ':' && ( text[2] == '\\' || text[2] == '/' );
+}
+
+/// Shared text reduction behind sanitizeParamText/sanitizeParamSummary:
+/// secret-scrub, then basename-reduce only absolute paths. Sets
+/// @p pathReduced (when non-null) exactly when a basename was taken.
+std::string reduceParamText( const std::string &rawValue, bool *pathReduced )
+{
+  const std::string scrubbed = scrubSecretText( rawValue );
+  if ( pathReduced )
+    *pathReduced = false;
+  if ( looksLikeAbsolutePath( scrubbed ) )
+  {
+    const size_t slash = scrubbed.find_last_of( "/\\" );
+    if ( slash != std::string::npos && slash + 1 < scrubbed.size() )
+    {
+      if ( pathReduced )
+        *pathReduced = true;
+      return scrubbed.substr( slash + 1 );
+    }
+  }
+  return scrubbed;
 }
 
 } // namespace
@@ -111,28 +147,63 @@ RunSurface runSurfaceFromSourceTag( const std::string &sourceTag )
 bool isCredentialLikeKey( const std::string &key )
 {
   static const char *kStems[] = {
-    "password", "passwd", "pwd", "token", "secret", "api_key", "apikey",
-    "credential", "authorization", "private_key", "access_key",
+    "password", "passwd", "pwd", "token", "secret", "apikey",
+    "credential", "authorization", "privatekey", "accesskey",
   };
-  const std::string lower = toLowerAscii( key );
+  // Normalize away separators and case so camelCase and kebab-case keys
+  // ("privateKey", "API-KEY") hit the same stems as their snake_case forms.
+  std::string normalized;
+  normalized.reserve( key.size() );
+  for ( char c : key )
+  {
+    if ( c == '-' || c == '_' )
+      continue;
+    normalized += static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
+  }
   for ( const char *stem : kStems )
-    if ( lower.find( stem ) != std::string::npos )
+    if ( normalized.find( stem ) != std::string::npos )
       return true;
   return false;
 }
 
+std::string scrubSecretText( const std::string &text )
+{
+  // Key/value assignments inside URIs, connection strings and log lines;
+  // the stem must be directly followed by the separator so ordinary words
+  // ("tokenize=") are untouched.
+  static const std::regex kAssignment(
+      "(password|passwd|pwd|token|secret|api[_-]?key|authorization)"
+      "[ \\t]*[:=][ \\t]*[^\\s,&\"']+",
+      std::regex::icase );
+  // URI user info: scheme://user:secret@host — keep scheme and user.
+  static const std::regex kUserInfo( "(:\\/\\/[^/\\s:@]+:)[^/\\s@]+@" );
+  std::string scrubbed = std::regex_replace( text, kAssignment, "$1=[redacted]" );
+  scrubbed = std::regex_replace( scrubbed, kUserInfo, "$1[redacted]@" );
+  return scrubbed;
+}
+
+void redactCredentialKeys( Json::Value &value )
+{
+  if ( value.isArray() )
+  {
+    for ( Json::ArrayIndex i = 0; i < value.size(); ++i )
+      redactCredentialKeys( value[i] );
+  }
+  else if ( value.isObject() )
+  {
+    for ( const std::string &key : value.getMemberNames() )
+    {
+      if ( isCredentialLikeKey( key ) )
+        value[key] = "[redacted]";
+      else
+        redactCredentialKeys( value[key] );
+    }
+  }
+}
+
 std::string sanitizeParamText( const std::string &rawValue )
 {
-  const size_t slash = rawValue.find_last_of( "/\\" );
-  if ( slash != std::string::npos )
-  {
-    const std::string basename = rawValue.substr( slash + 1 );
-    // "…/" keeps its basename only when one exists; a bare trailing
-    // separator has no filename to keep, so the raw text is bounded instead.
-    if ( !basename.empty() )
-      return boundText( basename );
-  }
-  return boundText( rawValue );
+  return boundText( reduceParamText( rawValue, nullptr ) );
 }
 
 std::vector<RunParamValue> sanitizeParamSummary( const Json::Value &params )
@@ -169,7 +240,7 @@ std::vector<RunParamValue> sanitizeParamSummary( const Json::Value &params )
     }
     else
     {
-      entry.value = sanitizeParamText( value.asString() );
+      entry.value = boundText( reduceParamText( value.asString(), &entry.pathReduced ) );
     }
     summary.push_back( std::move( entry ) );
   }
@@ -178,24 +249,24 @@ std::vector<RunParamValue> sanitizeParamSummary( const Json::Value &params )
 
 std::string joinLogTail( const std::vector<std::string> &lines, size_t maxLines )
 {
-  if ( maxLines == 0 || lines.size() <= maxLines )
-  {
-    std::string joined;
-    for ( size_t i = 0; i < lines.size(); ++i )
-    {
-      if ( i )
-        joined += '\n';
-      joined += lines[i];
-    }
-    return joined;
-  }
-  const size_t first = lines.size() - maxLines;
+  // maxLines == 0 keeps everything; each kept line is secret-scrubbed and
+  // bounded so an unbounded log buffer cannot blow the record size.
+  const size_t first =
+      ( maxLines == 0 || lines.size() <= maxLines ) ? 0 : lines.size() - maxLines;
   std::string joined;
   for ( size_t i = first; i < lines.size(); ++i )
   {
-    if ( i > first )
+    if ( !joined.empty() )
       joined += '\n';
-    joined += lines[i];
+    // Bound BEFORE scrubbing so a multi-gigabyte log line cannot make the
+    // regex engine the terminal hook's dominant cost.
+    std::string line = lines[i];
+    if ( line.size() > kMaxLogLineLength )
+        line = line.substr( 0, kMaxLogLineLength - 3 ) + "...";
+    line = scrubSecretText( line );
+    if ( line.size() > kMaxLogLineLength )
+        line = line.substr( 0, kMaxLogLineLength - 3 ) + "...";
+    joined += line;
   }
   return joined;
 }
@@ -257,6 +328,8 @@ Json::Value RunRecord::toJson() const
     item["name"] = entry.name;
     item["type"] = entry.type;
     item["value"] = entry.value;
+    if ( entry.pathReduced )
+      item["pathReduced"] = true;
     params.append( item );
   }
   json["paramSummary"] = params;
@@ -318,6 +391,7 @@ std::optional<RunRecord> RunRecord::fromJson( const Json::Value &json )
       entry.name = item["name"].asString();
       entry.type = item["type"].asString();
       entry.value = item["value"].asString();
+      entry.pathReduced = item.isMember( "pathReduced" ) && item["pathReduced"].asBool();
       record.paramSummary.push_back( std::move( entry ) );
     }
   }

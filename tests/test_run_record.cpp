@@ -177,22 +177,37 @@ TEST_CASE( "Parameter sanitization: paths to basename, credentials redacted, tex
     using sicnu::run_history::isCredentialLikeKey;
     using sicnu::run_history::sanitizeParamText;
 
-    // Path-like values keep only the filename (GOAL autonomy default 1).
+    // Absolute paths keep only the filename (GOAL autonomy default 1).
     REQUIRE( sanitizeParamText( "/home/kevin/data/scene.tif" ) == "scene.tif" );
     REQUIRE( sanitizeParamText( "C:\\Users\\kevin\\out\\result.png" ) == "result.png" );
-    REQUIRE( sanitizeParamText( "relative/dir/model.onnx" ) == "model.onnx" );
+    // Relative paths, expressions and dates are NOT path-like — basename-
+    // reducing them destroyed the value (review 2-P1-1/2-P2-4).
+    REQUIRE( sanitizeParamText( "relative/dir/model.onnx" )
+             == "relative/dir/model.onnx" );
+    REQUIRE( sanitizeParamText( "(B4-B8)/(B4+B8)" ) == "(B4-B8)/(B4+B8)" );
+    REQUIRE( sanitizeParamText( "2024/12/01" ) == "2024/12/01" );
     // Non-path text is unchanged (and long text bounded).
     REQUIRE( sanitizeParamText( "0.35" ) == "0.35" );
     REQUIRE( sanitizeParamText( "Landsat-8 band combination" )
              == "Landsat-8 band combination" );
+    // Secrets riding values (not key names) are scrubbed (review 2-P2-2).
+    REQUIRE( sanitizeParamText( "pg://host/db user=me password=hunter2" )
+             == "pg://host/db user=me password=[redacted]" );
+    REQUIRE( sanitizeParamText( "postgres://me:hunter2@host/db" )
+             == "postgres://me:[redacted]@host/db" );
 
-    // Credential-like keys.
+    // Credential-like keys — separators/case normalized (review 2-P2-1).
     REQUIRE( isCredentialLikeKey( "api_key" ) );
     REQUIRE( isCredentialLikeKey( "APIKey" ) );
     REQUIRE( isCredentialLikeKey( "accessToken" ) );
     REQUIRE( isCredentialLikeKey( "user_password" ) );
+    REQUIRE( isCredentialLikeKey( "privateKey" ) );
+    REQUIRE( isCredentialLikeKey( "PRIVATE-KEY" ) );
+    REQUIRE( isCredentialLikeKey( "accessKeyId" ) );
     REQUIRE_FALSE( isCredentialLikeKey( "author" ) );
     REQUIRE_FALSE( isCredentialLikeKey( "threshold" ) );
+    // Substring semantics: anything containing a stem ("tokenize" contains
+    // "token") matches — over-redaction is the safe side of the contract.
 
     const Json::Value params = [&]
     {
@@ -207,11 +222,12 @@ TEST_CASE( "Parameter sanitization: paths to basename, credentials redacted, tex
         p["bands"][1] = "nir";
         p["roi"] = Json::Value( Json::objectValue );
         p["roi"]["x"] = 1;
+        p["expression"] = "(B4-B8)/(B4+B8)";
         return p;
     }();
 
     const std::vector<RunParamValue> summary = sicnu::run_history::sanitizeParamSummary( params );
-    REQUIRE( summary.size() == 7 );
+    REQUIRE( summary.size() == 8 );
     // jsoncpp's getMemberNames() yields members in sorted order.
     REQUIRE( summary[0].name == "api_key" );
     REQUIRE( summary[0].value == "[redacted]" );
@@ -221,18 +237,39 @@ TEST_CASE( "Parameter sanitization: paths to basename, credentials redacted, tex
     REQUIRE( summary[2].name == "enabled" );
     REQUIRE( summary[2].type == "boolean" );
     REQUIRE( summary[2].value == "true" );
-    REQUIRE( summary[3].name == "input" );
+    REQUIRE( summary[3].name == "expression" );
     REQUIRE( summary[3].type == "string" );
-    REQUIRE( summary[3].value == "scene.tif" );
-    REQUIRE( summary[4].name == "notes" );
-    REQUIRE( summary[4].type == "null" );
-    REQUIRE( summary[4].value == "(null)" );
-    REQUIRE( summary[5].name == "roi" );
-    REQUIRE( summary[5].type == "object" );
-    REQUIRE( summary[5].value == "[object]" );
-    REQUIRE( summary[6].name == "threshold" );
-    REQUIRE( summary[6].type == "number" );
-    REQUIRE( summary[6].value == "0.35" );
+    REQUIRE( summary[3].value == "(B4-B8)/(B4+B8)" );
+    REQUIRE_FALSE( summary[3].pathReduced );
+    REQUIRE( summary[4].name == "input" );
+    REQUIRE( summary[4].type == "string" );
+    REQUIRE( summary[4].value == "scene.tif" );
+    REQUIRE( summary[4].pathReduced ); // basename taken from an absolute path
+    REQUIRE( summary[5].name == "notes" );
+    REQUIRE( summary[5].type == "null" );
+    REQUIRE( summary[5].value == "(null)" );
+    REQUIRE( summary[6].name == "roi" );
+    REQUIRE( summary[6].type == "object" );
+    REQUIRE( summary[6].value == "[object]" );
+    REQUIRE( summary[7].name == "threshold" );
+    REQUIRE( summary[7].type == "number" );
+    REQUIRE( summary[7].value == "0.35" );
+
+    // pathReduced rides the /1 JSON as an additive flag and round-trips.
+    {
+        sicnu::run_history::RunRecord record;
+        record.executionId = "task-1";
+        record.algorithmId = "a";
+        record.status = "completed";
+        record.paramSummary = summary;
+        const Json::Value json = record.toJson();
+        REQUIRE( json["paramSummary"][4u]["pathReduced"].asBool() );
+        REQUIRE( json["paramSummary"][3u].isMember( "pathReduced" ) == false );
+        const auto back = sicnu::run_history::RunRecord::fromJson( json );
+        REQUIRE( back.has_value() );
+        REQUIRE( back->paramSummary[4u].pathReduced );
+        REQUIRE_FALSE( back->paramSummary[3u].pathReduced );
+    }
 
     // Bounded text: a very long value is cut to kMaxParamTextLength with an
     // ellipsis marker; no credential value ever survives in any form.
@@ -261,6 +298,16 @@ TEST_CASE( "Log tail keeps the last 200 lines", "[run_history][logtail]" )
     // Fewer lines than the cap → unchanged, joined with '\n'.
     REQUIRE( joinLogTail( { "a", "b" } ) == "a\nb" );
     REQUIRE( joinLogTail( {} ).empty() );
+
+    // Log lines are secret-scrubbed and bounded per line (review 2-P2-2).
+    REQUIRE( joinLogTail( { "connect: password=hunter2 done" } )
+             == "connect: password=[redacted] done" );
+    {
+        std::string longLine( 2000, 'y' );
+        const std::string bounded = joinLogTail( { longLine } );
+        REQUIRE( bounded.size() == sicnu::run_history::kMaxLogLineLength );
+        REQUIRE( bounded.ends_with( "..." ) );
+    }
 }
 
 TEST_CASE( "Committed-output counting from terminal payloads",
@@ -289,4 +336,38 @@ TEST_CASE( "Committed-output counting from terminal payloads",
     Json::Value emptyAsset( Json::objectValue );
     emptyAsset["assetId"] = "";
     REQUIRE( countCommittedOutputs( emptyAsset ) == 0 );
+}
+
+TEST_CASE( "Metrics credential keys redacted and integers render exactly",
+           "[run_history][metrics][numeric]" )
+{
+    // Terminal metrics snapshots carry credential-like keys → redacted
+    // recursively (review 2-P2-2).
+    Json::Value metrics( Json::objectValue );
+    metrics["apiToken"] = "sk-live-abcdef123456";
+    metrics["samples"] = 128;
+    metrics["nested"]["privateKey"] = "-----BEGIN RSA…";
+    metrics["nested"]["list"] = Json::Value( Json::arrayValue );
+    metrics["nested"]["list"][0] = "keep";
+    metrics["nested"]["list"][1] = Json::Value( Json::objectValue );
+    metrics["nested"]["list"][1]["client_secret"] = "s3cret";
+    sicnu::run_history::redactCredentialKeys( metrics );
+    REQUIRE( metrics["apiToken"].asString() == "[redacted]" );
+    REQUIRE( metrics["samples"].asInt64() == 128 );
+    REQUIRE( metrics["nested"]["privateKey"].asString() == "[redacted]" );
+    REQUIRE( metrics["nested"]["list"][0].asString() == "keep" );
+    REQUIRE( metrics["nested"]["list"][1]["client_secret"].asString() == "[redacted]" );
+
+    // Whole numbers (including double-stored ones) render exactly — no
+    // 17-digit float noise, no 2^53 drift in the printed form.
+    Json::Value big( Json::Value( static_cast<double>( 9007199254740992LL ) ) );
+    Json::Value params( Json::objectValue );
+    params["big"] = big;
+    params["small"] = 42.0;
+    params["fraction"] = 0.35;
+    const auto summary = sicnu::run_history::sanitizeParamSummary( params );
+    // sorted order: big, fraction, small.
+    REQUIRE( summary[0].value == "9007199254740992" );
+    REQUIRE( summary[1].value == "0.35" );
+    REQUIRE( summary[2].value == "42" );
 }

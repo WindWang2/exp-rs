@@ -8,9 +8,9 @@ follow the ADR 0211 stable contract:
     usage: cli_history.py <cli-binary> <fixture-db>
 
 Checked families (gate: list/show × 成功 / 筛选 / 用法错误 / --json):
-  list    usage error (missing target / unknown subcommand) + success
-          (records + count + volatile), filters (status / surface /
-          limit), --json envelope shape
+  list    usage error (missing target / unknown subcommand / missing store /
+          unreadable store) + success (records + count), filters (status /
+          surface / limit), --json envelope shape
   show    usage error (missing --execution / unknown execution) + success
           (full record), --json envelope shape
 """
@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 EXIT_OK = 0
 EXIT_INVALID_INPUT = 6
@@ -75,6 +76,31 @@ def main():
     code, envelope, out, err = run_cli(cli, "history", "list", "/no/such/db.sqlite")
     check("missing db exits E-6", code == EXIT_INVALID_INPUT, f"exit={code}")
 
+    # The history family never creates: a nonexistent store for an existing
+    # project document is a usage error naming the resolution, and a corrupt
+    # store file is unreadable input — both E-6 (reviews 2-P1-3 / 3-P2-3).
+    with tempfile.TemporaryDirectory() as scratch:
+        missing_project = os.path.join(scratch, "project.qgz")
+        open(missing_project, "wb").close()  # project doc without a store
+        code, envelope, out, err = run_cli(cli, "history", "list", missing_project)
+        check("project without a governance DB exits E-6", code == EXIT_INVALID_INPUT,
+              f"exit={code}")
+        check("missing store names the hint",
+              envelope and "establish run history" in str(envelope.get("error_details", {})),
+              f"details={envelope and envelope.get('error_details')}")
+        corrupt_db = os.path.join(scratch, "corrupt.governance.db")
+        with open(corrupt_db, "wb") as handle:
+            handle.write(b"this is not a sqlite database\n" * 8)
+        code, envelope, out, err = run_cli(cli, "history", "list", corrupt_db)
+        check("corrupt db exits E-6", code == EXIT_INVALID_INPUT, f"exit={code}")
+        empty_db = os.path.join(scratch, "empty.governance.db")
+        open(empty_db, "wb").close()
+        code, envelope, out, err = run_cli(cli, "history", "list", empty_db)
+        check("db without run-history schema exits E-6", code == EXIT_INVALID_INPUT,
+              f"exit={code}")
+        check("read-only open leaves an empty db empty", os.path.getsize(empty_db) == 0,
+              f"size={os.path.getsize(empty_db)}")
+
     # ── list: success ─────────────────────────────────────────────────
     code, envelope, out, err = run_cli(cli, "history", "list", db)
     check("list exits 0", code == EXIT_OK, f"exit={code} err={err[:200]}")
@@ -84,7 +110,6 @@ def main():
     check("list records are newest-first",
           [r.get("executionId") for r in records] == ["task-30", "task-20", "task-10"],
           f"ids={[r.get('executionId') for r in records]}")
-    check("list surfaces the volatile flag", data.get("volatile") is False, f"volatile={data.get('volatile')}")
 
     # ── list: filters ─────────────────────────────────────────────────
     code, envelope, out, err = run_cli(cli, "history", "list", db, "--status=failed")

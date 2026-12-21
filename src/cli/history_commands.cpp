@@ -1,8 +1,11 @@
-// history_commands.cpp — see history_commands.h. Read-only `history list`
-// and `history show` over the Qt-free RunRecordStore; the ADR 0211 envelope
-// comes from CliIO::finish exactly like the `outputs` family. A project
-// document argument resolves through WorkspaceService::defaultStorePathFor
-// (the same <project>.governance.db derivation the governance mirror uses).
+// history_commands.cpp — see history_commands.h. `history list` and
+// `history show` over the Qt-free RunRecordStore; the ADR 0211 envelope
+// comes from CliIO::finish exactly like the `outputs` family. The command
+// family never creates or appends: the resolved store file must already
+// exist (the application creates the additive table on its first run); a
+// project document argument resolves through
+// WorkspaceService::defaultStorePathFor (the same <project>.governance.db
+// derivation the governance mirror uses).
 #include "cli_commands.h"
 #include "exprs/exit_codes.h"
 #include "history_commands.h"
@@ -42,9 +45,12 @@ int invalidUsage( const CliIO &io, const QString &reason, const QString &actual 
 
 int storeFailure( const CliIO &io, const std::string &error )
 {
+    // Unreadable input files are InvalidInput (6) across the published
+    // exit-code table and the outputs family — the same failure class stays
+    // on the same code here (review 3-P2-3).
     sicnu::cli::CliErrorDetails details;
-    details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
-    details.expected = "a readable governance DB";
+    details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+    details.expected = "a readable, existing governance DB";
     details.actual = error;
     details.hint = "check that the governance DB exists next to the project and is not locked";
     return io.finish( false, "history", Json::Value( Json::nullValue ),
@@ -97,6 +103,7 @@ Json::Value recordJson( const sicnu::run_history::RunRecord &record )
 
 int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliIO &io )
 {
+    extractGlobalFlags( args );
     if ( sub != QLatin1String( "list" ) && sub != QLatin1String( "show" ) )
         return invalidUsage( io,
                              QStringLiteral( "unknown history subcommand" ),
@@ -110,12 +117,27 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
         return invalidUsage( io, QStringLiteral( "history target does not exist" ), target );
 
     const QString storePath = resolveStorePath( target );
+    // The history family never creates: a missing store means the project has
+    // no run history yet — a usage error, not a store failure (review 2-P1-3;
+    // the application creates the additive table on its first run).
+    if ( !QFileInfo::exists( storePath ) )
+    {
+        sicnu::cli::CliErrorDetails details;
+        details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+        details.expected = "an existing governance DB with run history";
+        details.actual = storePath.toStdString();
+        details.hint = "run the algorithm once from the application to establish run history";
+        return io.finish( false, "history", Json::Value( Json::nullValue ),
+                          details.exitCode, {},
+                          QStringLiteral( "run history store does not exist: %1" )
+                              .arg( storePath )
+                              .toStdString(),
+                          &details );
+    }
     sicnu::run_history::RunRecordStore store;
     std::string error;
-    if ( !store.open( storePath.toStdString(), &error ) )
+    if ( !store.openReadOnly( storePath.toStdString(), &error ) )
         return storeFailure( io, error );
-
-    const bool volatileStore = store.memoryOnly();
 
     if ( sub == QLatin1String( "show" ) )
     {
@@ -139,7 +161,6 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
         }
         Json::Value data( Json::objectValue );
         data["record"] = recordJson( *record );
-        data["volatile"] = volatileStore;
         return io.finish( true, "history", data, 0, {}, {}, nullptr );
     }
 
@@ -153,10 +174,22 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
         filter.surfaces = { surface.toStdString() };
     bool hasFrom = false;
     if ( const QString from = argValue( args, QStringLiteral( "--from-ms" ), &hasFrom ); hasFrom )
-        filter.fromMs = from.toLongLong();
+    {
+        bool ok = false;
+        const long long parsed = from.toLongLong( &ok );
+        if ( !ok )
+            return invalidUsage( io, QStringLiteral( "--from-ms expects an integer (epoch ms)" ), from );
+        filter.fromMs = parsed;
+    }
     bool hasTo = false;
     if ( const QString to = argValue( args, QStringLiteral( "--to-ms" ), &hasTo ); hasTo )
-        filter.toMs = to.toLongLong();
+    {
+        bool ok = false;
+        const long long parsed = to.toLongLong( &ok );
+        if ( !ok )
+            return invalidUsage( io, QStringLiteral( "--to-ms expects an integer (epoch ms)" ), to );
+        filter.toMs = parsed;
+    }
     filter.search = argValue( args, QStringLiteral( "--search" ) ).toStdString();
     bool hasLimit = false;
     if ( const QString limit = argValue( args, QStringLiteral( "--limit" ), &hasLimit ); hasLimit )
@@ -165,7 +198,7 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
         const long long parsed = limit.toLongLong( &ok );
         if ( !ok || parsed < 0 )
             return invalidUsage( io, QStringLiteral( "--limit expects a non-negative integer" ), limit );
-        filter.limit = parsed;
+        filter.limit = parsed; // 0 = unbounded
     }
 
     const std::vector<sicnu::run_history::RunRecord> records = store.list( filter );
@@ -175,6 +208,5 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
         rows.append( recordJson( record ) );
     data["records"] = rows;
     data["count"] = static_cast<Json::Int64>( records.size() );
-    data["volatile"] = volatileStore;
     return io.finish( true, "history", data, 0, {}, {}, nullptr );
 }
