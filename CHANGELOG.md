@@ -49,11 +49,12 @@ with pre-existing host/artifact and out-of-scope product failures recorded in
   discovered for a 200-test-chunk run at `-j1`. Twenty first-batch failures
   were fixed: nine missing GDAL fixture initializations, Byte-palette padding,
   tiled-hint geometry, two memory-only cache evictions, two Python interpreter
-  selections and five out-of-source GDAL error-fixture paths. The first 24
-  valid chunks were 4,681 passed / 119 failed; remaining failures are
-  explicitly classified as out-of-source fixture paths (55), host/perf
-  differences (7) or untouched product contracts (46). The suite remains red;
-  no baseline failure is relabelled as a pass.
+  selections and five out-of-source GDAL error-fixture paths. Final result:
+  **12,461 passed / 352 failed / 35 skipped / 0 Not Run** in 6,331.69 s.
+  Remaining failures are explicitly classified as fixture paths (87),
+  source-root test env (36), Python env (32), host/perf (7), host UI (5) or
+  untouched product contracts (185). The suite remains red; no baseline
+  failure is relabelled as a pass.
 
 ## [Unreleased] - Notification center / support bundle (zcode/feature-notification-center-and-support-bundle)
 

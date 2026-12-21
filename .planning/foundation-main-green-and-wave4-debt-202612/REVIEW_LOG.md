@@ -47,9 +47,18 @@
 | R3-3(F-3) | P3 | fixed | tests/test_r14_D_vector_edit_honesty.cpp:62 | `<memory>` 插在 Qt 头块中间,破坏 std/Qt 分组 | 移入 std 头分组 |
 | R3-4(F-4) | P3 | justified + 记录 | src/recipes/lab_source.cpp:108 | SP-05-F06 无确定性回归(竞态降级需 mid-scan 删除注入) | justified——EVIDENCE 验证链节明确记 not-executed(deterministic race injection)+ 手工归因(与 recipe_registry.cpp:130 / provider_interfaces.cpp:96 的 #1463 形状逐字对齐,两处同型先例已带生产验证) |
 | R3-5(F-5) | P3 | justified | src/science_context/broker.cpp:454 provenance | 并发 refreshRecipes() 窗口内 provenance 标签可滞后于实发内容(R2-3 put-guard 只保 cache 键一致性) | justified——与 R2-11 同类(liveAuthority 标签陈旧),单线程 UI 不可达,记录不处置 |
-| R3-6(F-6) | 备忘 | closed-at-Phase-8 | REVIEW_LOG R3 占位 / PR_BODY 验证表与剩余清单 TBD | 既定流程占位 | Phase 8 随 gate 3/7 grep 复跑闭合 |
+| R3-6(F-6) | 备忘 | closed | REVIEW_LOG R3 初始占位 / PR_BODY 验证表与剩余清单曾待回填 | 既定流程占位 | Phase 8 已闭合:验证表 25 行、处置表 28 行、剩余清单与 FAST_SUITE 均回填,gate 3/7 grep 复跑通过 |
 
-§3.4 src 修复 → 测试映射:grader✓(3 用例含负例)、broker✓(阻塞 resolver 用例)、lab_source —(R3-4)、去 const✓(编译即验证 + 扫描器)、r22 oracle✓(gate 2 实跑)、W1b✓(gate 5 待跑)、#2723/24/25✓(5 钉 + 2 行为)、#2732✓(钉 + tooltip 双保险)。
+§3.4 src 修复 → 测试映射:grader✓(3 用例含负例)、broker✓(阻塞 resolver 用例)、lab_source✓(10/10)、去 const✓(编译即验证 + 扫描器)、r22 oracle✓(gate 2 实跑)、W1b✓(24/24,gate 5 已跑)、#2723/24/25✓(5 钉 + 2 行为)、#2732✓(钉 + tooltip 双保险)。
+
+## R9 post-review delta(主代理复核)
+
+- 范围:`tests/test_io_fidelity.cpp`、`test_io_hints.cpp`、`test_io_range_cache.cpp`、`test_scripts_swarm_w1_40/41.cpp`、`test_gdal_errors.cpp`;全部为测试侧修正,无新增产品文件、依赖或构建选项。
+- oracle 未弱化:palette 仍逐项校验已写入颜色;hints 仍校验真实 tile 形状;cache 仍校验 disk hit/corrupt/refetch;Python 仍校验脚本退出码与输出;GdalErrorHandler 仍要求真实 GDAL error handler 状态。
+- 首批严格 20 条:operator fixture 9 + IO/Python fixture 6 + GdalErrorHandler 5;其余失败只分类,不扩大修改面。
+- 最终实跑:build exit 0;wave5 11/11;honesty 24/24;#2739 精确回归 62/62;定向 108/108;lab_source 10/10;R9 IO 49/49;GdalErrorHandler 8/8;operator 19/19;OBIA 3/3。
+- 全套件结论:12461 passed / 352 failed / 35 skipped / 0 Not Run;失败分类见 EVIDENCE.md `FAST_SUITE`,不含本 track 修改模块的回归。
+
 ## 门禁复核(Phase 8)
 
 - `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → **0**,exit 0(2026-12-21 复跑;R2-1 已 fixed)。

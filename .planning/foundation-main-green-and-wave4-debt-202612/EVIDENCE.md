@@ -49,12 +49,12 @@
 - 首批 20 条修正(不再扩大):
   - 前一轮已修并 9/9 复跑:operator GDAL fixture 初始化 ×9。
   - 本轮已修并定向 9/9 复跑:Byte palette padding ×1、tiled-hints fixture ×1、range-cache 内存单删 ×2、Python harness interpreter ×2、io-hints 其余 3 条同族回归。
-  - 本轮已改、待最终重建复跑:`test_gdal_errors` 相对 `__FILE__` 路径 helper ×5。
+  - 本轮已改并最终重建复跑:`test_gdal_errors` 的 CTest-workdir 源根路径 helper ×5(`QDir::current().absoluteFilePath("../../../CMakeLists.txt")`);8/8 target 用例通过。
 - 有效块内 119 条失败的分类(不含前一轮已消失的 9 条):
 
 | 分类 | 数量 | 证据 / 代表断言 | 处置 |
 | --- | ---: | --- | --- |
-| 本 track 首批已修 | 11 | 298/464/465/629/794/795 + 2823/2824/2825/2827/2830;前 6 条已实跑转绿,GdalErrorHandler 5 条待重建 | 保留修正,最终 gate 复跑 |
+| 本 track 首批已修 | 11 | 298/464/465/629/794/795 + 2823/2824/2825/2827/2830;最终受影响块复跑后全部转绿 | 保留修正,最终 gate 复跑 |
 | out-of-source fixture 路径 | 55 | 错误统一指向不存在的 `.build/tests/data/test_infer_identity.onnx` 或 `py_worker_fake.py`(2646 为临时 model 目录中 copy 失败);源文件 `tests/data/*` 实际存在,`QFileInfo(__FILE__)` 在相对 `__FILE__` 下解析到 build 树 | 基线测试基础设施问题;涉及 16 个 target,不做超首批预算的批量重构 |
 | host GDAL/Qt/perf | 7 | 207 ballpark 诊断、579 libgdal SIGSEGV、1129 RSS 169.98 MiB > 64、2522 loopback 被 HTTP 策略拒绝、3607 SIGSEGV、4039 RPC SHA 漂移、4255 Qt layout 无位移 | 宿主 GDAL 3.13 / Qt / 分配器/策略差异;实现与测试均未被本 track 修改 |
 | product-baseline(写范围外) | 46 | 逐条断言见下 | OUT_OF_SCOPE;不弱化测试、不改只读模块 |
@@ -67,6 +67,55 @@
   - dataset/experiment/execution(19):2972,2974,2975,2980,2983,2984,2990,3082,3182,3183,3234,3337,3339,3341,3342,3373,3379,3380,3474。其中 3373 的 20k-run scan 超过 120 s 被手动 SIGTERM,按 Subprocess terminated 计入,不计为通过。
 - 上述 46 条所在 `src/**` 实现均不在本 track diff 中;本 track 仅修改 grader/recipes/science-context 三个产品模块,失败 target 不链接这些模块。归类为基线产品/测试契约问题,不宣称全套件绿。
 
+## FAST_SUITE(最终,post-fix)
+
+- 命令:`QT_QPA_PLATFORM=offscreen ctest -LE "SLOW|LONG_RUN|tier=platform" -I <200-test chunk> -j1 --timeout 120 --output-on-failure`;发现 **12813** 条 FAST(12930 总量,排除 117 条 SLOW/LONG_RUN/tier=platform)。
+- 最终合成:第 1–24 块中仅受修正影响的第 2/3/4/15 块在最终构建后复跑(`/tmp/fast_suite_final_fixes/`),其余第 1、5–14、16–24 块保留有效原始日志(`/tmp/fast_suite_logs2/`);第 25–65 块使用续跑日志(`/tmp/fast_suite_logs5/`)。没有重复计数。
+- 第 65 块的 `Parse error` 来自 `test_catch_forwarding` 的故意失败探针;CTest 仍给出完整 `13` 条总结(`2 failed`),计入有效结果。
+
+| 指标 | 最终计数 |
+| --- | ---: |
+| Total | 12813 |
+| Passed(含 Skipped) | 12461 |
+| Failed | 352 |
+| Skipped | 35 |
+| Not Run | 0 |
+| 总 wall time | 6331.69 s(105.53 min / 1 h 45 m 31.69 s) |
+
+- 首 24 块原始 `4681 passed / 119 failed`;受影响块复跑后为 `4692 passed / 108 failed`(11 条首批修正转绿)。第 25–65 块为 `7769 passed / 244 failed`。
+- 最终 352 条失败分类:
+
+| 分类 | 数量 | 代表证据 / 处置 |
+| --- | ---: | --- |
+| artifact-path | 87 | 相对 `__FILE__` 使已提交的 `tests/data/test_infer_identity.onnx`、`py_worker_fake.py`、adversarial corpus 指向 `.build/tests/data`;涉及 model runtime/ensemble/provider 等 target,测试基础设施批量迁移超出首批 20 条预算 |
+| source-root-env | 36 | `test_processing_swarm_w4_43/46` 依赖 `SICNU_SOURCE_DIR`,CTest workdir 下回退 `"."` 后 `in.good()` 失败;未修改产品源码 |
+| python-env | 32 | 27 条 `SRE module mismatch`(CTest 固定 Python 3.12,测试启动 PATH 上的 3.14)+ 5 条 Python packaging 解释器输出解析失败;宿主环境问题 |
+| host/perf | 7 | GDAL 3.13 ballpark/SIGSEGV、RPC SHA 漂移、RSS 超预算、Qt layout 等;实现与测试均未被本 track 修改 |
+| host-ui | 5 | offscreen 字体/图标/预览渲染差异;未修改产品模块 |
+| product-baseline | 185 | 未修改模块的契约漂移、崩溃或悬挂;逐条 target/断言见 `/tmp/fast_suite_summary.json` 与原始 chunk 日志 |
+| **合计** | **352** | — |
+
+- 手动终止的基线悬挂:3373(20k-run scan)、8022(favorite toggling)、9525/9528/9530(full-shell lifecycle)。均在 >120 s 后 SIGTERM,按 Subprocess terminated/aborted 计入,不计为通过。
+- 结论:**全套件不是绿的**;12461 passed / 352 failed / 35 skipped / 0 Not Run。失败均不位于本 track 修改的三个产品模块;grader、lab_source、science-context、honesty 的全套件回归均通过。
+
+### 最终定向门禁(2026-12-21)
+
+| 门禁 | 结果 |
+| --- | --- |
+| `cmake --build --preset linux-dev -j2` + `--target test_obia_integration -j2` | exit 0 |
+| `sh scripts/ci/compile_changed_guard.sh .` | 258 sites / 24 legal casts / 0 violations,exit 0 |
+| `sh tests/test_r22_infra_bundle_guard.sh --repo-root .` | all legs passed,exit 0 |
+| `ctest -R '_wave5_' -j1` | 11/11 passed,exit 0 |
+| `ctest -R test_r14_D_vector_edit_honesty -j1 --timeout 120` | 24/24 passed,exit 0 |
+| #2739 25 行精确回归 | 62/62 passed,exit 0 |
+| #2739/deferred 定向族 | 108/108 passed,exit 0 |
+| `test_lab_source` | 10/10 passed,exit 0 |
+| R9 IO fixture 族 | 49/49 passed,exit 0 |
+| GdalErrorHandler 精确族 | 8/8 passed,exit 0 |
+| operator fixture 族 | 19/19 passed,exit 0 |
+| OBIA integration | 3/3 passed,exit 0 |
+| `git diff --check` | exit 0 |
+
 ## 轮次表
 
 | 轮 | 改动 | 验证 | 结果 | 下一步 |
@@ -76,7 +125,7 @@
 | R1c | `tests/test_r22_infra_bundle_guard.sh` incremental 腿 oracle 同步 12.0 契约(根因:49ef26440e 改语义未同步 oracle) | `sh tests/test_r22_infra_bundle_guard.sh --repo-root .`;变异(`rm -rf "$bundle"` 注入) | all legs passed, exit 0;变异后 FAIL: verified data/samples was not reused(oracle 咬合),还原后 exit 0 | R2–R3 |
 | R2–R3(准备) | #2739 25 行映射核对(子代理 #1 独立复核:4 处勘误已入 BASELINE §3 — 2718/2721/2722/2737 测试归属、2723 无测试、2714/15 范围收窄);wave5 目标 4 个 11 用例注册(含 R2-6 负例)(grader×2 / broker×1 / 源契约钉×5 / 行为导出×2) | `cmake --preset linux-dev` ×2 | exit 0 ×2 | 构建完成后跑 wave5 + 25 行回归 |
 | 构建中断(外部) | 首次重试构建在 [1918/11943](链接 libqgis_core 时)被外部信号终止:`ninja: build stopped: interrupted by user.`(非本 track 发出;宿主 3 个并行 track 构建,未见本 track 内 kill)。日志 /tmp/build.log,断点续建 /tmp/build2.log | (监控中) |
-| R4 | 9 条 scope-deferred 处置:already-fixed ×5(X-UI-06-F02 #2630 / AG-13-F01 #2694 / AG-13-F02 #1733+5cf0127d3f+抽样复核 / SP-02-F03 fa305efdbc / SP-07-F03 totalMatches)+ UI-18-F03 already-fixed(R30-T07 #2061)= 6 条;实修 ×3(SP-04-F01/05-F06/07-F02) | 现场逐条核对 + 修复后定向 ctest(待构建) | (回填) | R5–R8 |
+| R4 | 9 条 scope-deferred 处置:already-fixed ×5(X-UI-06-F02 #2630 / AG-13-F01 #2694 / AG-13-F02 #1733+5cf0127d3f+抽样复核 / SP-02-F03 fa305efdbc / SP-07-F03 totalMatches)+ UI-18-F03 already-fixed(R30-T07 #2061)= 6 条;实修 ×3(SP-04-F01/05-F06/07-F02) | 现场逐条核对 + 定向 ctest | grader wave5 3/3、grader engine 8/8、broker concurrency 14/14 + wave5 lock 1/1、lab_source 10/10 均通过 | R5–R8 |
 | R5–R8 | 15 条 followup:already-fixed ×1(AG-03-F02,raster_display_service.cpp:44 现场注释)+ wontfix-needs-design ×14(逐条依据 = 原审查理由,现场现状逐一核实未变);#2646 P3 ×4 复核入表;W1b 悬挂根因(64f8a43629 模态 Save/Discard;两用例未武装 armModalRecorder → exec() 永久阻塞,自 12-08 必然悬挂)+ 测试侧修复 | 现场 grep/reads + `ctest -R test_r14_D_vector_edit_honesty --timeout 120` | **24/24 passed**,exit 0;deferred 处置表 28 行,open=0 | R9 |
 
 ## `git status --porcelain` 存档
@@ -86,6 +135,16 @@
 ```
 ?? .planning/foundation-main-green-and-wave4-debt-202612/
  M .gitignore
+```
+
+最终 commit 前(Phase 8):
+
+```
+ M .planning/foundation-main-green-and-wave4-debt-202612/DECISIONS.md
+ M .planning/foundation-main-green-and-wave4-debt-202612/EVIDENCE.md
+ M .planning/foundation-main-green-and-wave4-debt-202612/PR_BODY.md
+ M .planning/foundation-main-green-and-wave4-debt-202612/REVIEW_LOG.md
+ M CHANGELOG.md
 ```
 
 
@@ -99,9 +158,10 @@
 ## OUT_OF_SCOPE
 
 - **P0 — InspectorHost teardown UAF**:见上节 gdb 栈;产品文件 `src/app/workbench/inspector_host.*` 不在本 track 写范围,测试侧已 containment,24/24 honesty 通过。
-- **product-baseline 46 条**:R9 有效块 1–24 的失败清单见「R9 第二轮」;全部位于本 track 未修改的产品模块。preflight/golden output-port 误判、permission/catalog 契约失败、catalog size 超预算、surface snapshot 漂移、algorithm-meta 漂移、dataset/experiment/promotion 契约失败等移交对应模块 owner。
-- **out-of-source fixture 路径 55 条**:`QFileInfo(__FILE__).absolutePath()` 在相对 `__FILE__` 下指向 `.build/tests`,导致已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 找不到。涉及 model runtime/ensemble/provider/python worker 等 16 个 target;属测试基础设施批量迁移,超出 R9 首批 20 条预算。
-- **host/perf-baseline 7 条**:GDAL/Qt/perf ×7;非本 track 引入,保留原始失败日志与断言(RSS 项只证明当前宿主未达阈值,不单独判定产品性能回归)。
+- **product-baseline 185 条**:最终 FAST_SUITE 分类,全部位于本 track 未修改的产品模块。preflight/golden output-port 误判、permission/catalog 契约失败、catalog/surface/meta 漂移、dataset/experiment/promotion 契约失败、runtime 崩溃/悬挂等移交对应模块 owner。
+- **artifact-path 87 条 + source-root-env 36 条**:相对 `__FILE__` / 缺失 `SICNU_SOURCE_DIR` 的测试基础设施问题;前者涉及 model/provider/corpus,后者为 W4-43/W4-46 源契约测试。属批量迁移,超出 R9 首批 20 条预算。
+- **python-env 32 条**:27 条 SRE 解释器错配 + 5 条 Python packaging 解释器输出解析失败;宿主环境问题。
+- **host/perf-baseline 7 条 + host-ui 5 条**:GDAL/Qt/perf/offscreen 差异;非本 track 引入,保留原始失败日志与断言(RSS 项只证明当前宿主未达阈值,不单独判定产品性能回归)。
 
 ## NOT_EXECUTED 明细
 

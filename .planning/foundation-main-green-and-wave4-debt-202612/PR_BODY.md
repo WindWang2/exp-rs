@@ -13,7 +13,7 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 3. **#2739 的 25 处修复逐一编译并回归验证**(此前 PR 正文自认"本地没有可编译工程,这批回归测试还没有跑过"):25 行验证表见下;#2739 自带回归全部执行;其中 4 处修复(#2723/#2724/#2725/#2732)在 #2739 中无任何测试 → wave5 补 11 条用例(源契约钉 + 行为级 + 对抗审查补的负向咬合例),全部通过。
 4. **第四波 deferred 清偿**:#2652 的 9 条 `deferred-<scope>` 逐条处置(6 条已被后续波次治愈 → already-fixed;3 条仍在 → 实修:SP-04-F01 grader 序检查展开 acceptedAlternatives、SP-05-F06 lab_source 错误码遍历、SP-07-F02 broker 锁外 IO);15 条 `deferred-followup` 处置(1 条 already-fixed,14 条 wontfix-needs-design 逐条写明依据);#2646 的 4 条 justified P3 复核入表。
 5. **W1b 悬挂根因**(基线既有,第四波 track 记 OUT_OF_SCOPE):`64f8a43629`(12-08 W4 sweep)给 `QgisApp::toggleEditing` 的保存路径新增模态 Save/Discard 确认框,而两个 W1b 用例直接在已修改层上调用 facade 却未武装本文件既有的 `armModalRecorder` → 模态 exec() 永久阻塞 → 300s 超时。自 12-08 起两用例必然悬挂(与宿主负载无关)。修复 = 测试侧武装记录器(产品行为正确)。
-6. **全量快速套件分块复跑**:`ctest -LE "SLOW|LONG_RUN|tier=platform" -j1` 按家族分块,计数见 EVIDENCE.md `FAST_SUITE` 节。
+6. **全量快速套件分块复跑**:`ctest -LE "SLOW|LONG_RUN|tier=platform" -j1` 按 200-test 块执行 12813 条 FAST,最终 **12461 passed / 352 failed / 35 skipped / 0 Not Run**,总 wall time **6331.69 s**。首批 20 条失败已修并复跑;剩余 352 条按 fixture-path 87、source-root-env 36、python-env 32、host/perf 7、host-ui 5、product-baseline 185 分类,详见 EVIDENCE.md `FAST_SUITE`。全套件不是绿的,未把基线失败改写成通过。
 
 ## #2739 验证表(25 行,问题号 · 命令 · 退出码)
 
@@ -95,13 +95,13 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 ## 剩余清单 / 边界
 
 1. **P0 产品 UAF(移交 workbench track)**:`InspectorHost` teardown;见 PR 顶部。测试侧 containment 不替代产品修复。
-2. **全量快速套件不是绿的**:有效块 1–24 原始结果 4681 passed / 119 failed;首批 20 条已修(其中 11 条在有效块内),其余失败分类与原始断言见 EVIDENCE.md。第 25–65 块最终计数在收尾时回填;不会把解析失败或虚绿写成通过。
-3. **out-of-source fixture 路径 55 条**:`QFileInfo(__FILE__)` 在相对路径下把已提交的 `tests/data/test_infer_identity.onnx` / `py_worker_fake.py` 解析到 `.build/tests/data`;涉及 16 个 model/provider target,超出 R9 首批 20 条预算。
-4. **host/perf-baseline 7 条**:GDAL/Qt/perf ×7;包括 libgdal SIGSEGV、RPC SHA 漂移、RSS 超预算。保留日志,不作为本 track 产品回归;RSS 项需性能 owner 复测。
-5. **product-baseline 46 条(有效块 1–24)**:permission/catalog、preflight/golden output-port 误判、catalog/surface/meta 漂移、dataset/experiment/promotion/operator 契约失败;均位于本 track 未修改模块,逐条 ID 见 EVIDENCE.md。
+2. **全量快速套件不是绿的**:最终 12461 passed / 352 failed / 35 skipped / 0 Not Run,总 wall time 6331.69 s;首批 20 条已修并复跑。不会把解析失败或虚绿写成通过。
+3. **fixture-path 87 条 + source-root-env 36 条**:相对 `__FILE__` 使已提交的 model/corpus fixture 解析到 `.build/tests/data`;W4-43/W4-46 源契约测试依赖缺失的 `SICNU_SOURCE_DIR`。属测试基础设施批量迁移,超出 R9 首批 20 条预算。
+4. **python-env 32 条 + host/perf 7 条 + host-ui 5 条**:27 条 SRE 解释器错配、5 条 Python packaging 解析失败、GDAL/Qt/perf/offscreen 差异。保留日志;RSS 项需性能 owner 复测。
+5. **product-baseline 185 条**:未修改模块的契约漂移、崩溃或悬挂,包括 preflight/golden output-port 误判、catalog/surface/meta 漂移、dataset/experiment/promotion 契约失败、runtime 崩溃等;逐条 target/断言见 EVIDENCE.md 与原始 chunk 日志。
 6. **14 条 wontfix-needs-design**:见 #2652 follow-up 表;需要异步状态机、线程模型或跨 track 产品决策,不在本 PR 静默实施。
 7. **not-executed**:SP-05-F06 的确定性 mid-scan 删除竞态注入;以 #1463 同型错误码遍历先例和既有 `test_lab_source` 行为回归覆盖,理由见 EVIDENCE.md。
 
 ## Review
 
-三份独立只读审查已完成(基线清单 / 对抗审查 / Standards-Spec),详见 `REVIEW_LOG.md`:P0/P1 open = 0;R2-1 已随 wave5 11/11、honesty 24/24、定向 108/108 实跑关闭。R9 新增 fixture 修正由主代理按同一 AGENTS 准则复核,未扩大首批 20 条预算,未修改只读产品模块。
+三份独立只读审查已完成(基线清单 / 对抗审查 / Standards-Spec),详见 `REVIEW_LOG.md`:P0/P1 open = 0;R2-1 已随 wave5 11/11、honesty 24/24、定向 108/108 实跑关闭。R9 新增 fixture 修正由主代理按同一 AGENTS 准则复核,未扩大首批 20 条预算,未修改只读产品模块。最终构建、#2739 精确回归 62/62、lab_source 10/10、R9 IO 49/49、GdalErrorHandler 8/8、operator fixture 19/19、OBIA 3/3 全部通过。
