@@ -445,15 +445,17 @@ int main(int argc, char *argv[])
     // backend inside the request marker — restore it (any launch) before
     // anything reads the preference, then the marker's duty is done.
     const auto readBackendPref = []() {
-        return QSettings()
-            .value( QStringLiteral( sicnu::app::session::kConversationBackendKey ),
+        QSettings settings;
+        return settings
+            .value( QString::fromLatin1( sicnu::app::session::kConversationBackendKey ),
                     QStringLiteral( "native" ) )
             .toString()
             .toStdString();
     };
     const auto writeBackendPref = []( const std::string &value ) {
-        QSettings().setValue(
-            QStringLiteral( sicnu::app::session::kConversationBackendKey ),
+        QSettings settings;
+        settings.setValue(
+            QString::fromLatin1( sicnu::app::session::kConversationBackendKey ),
             QString::fromStdString( value ) );
     };
     std::string safeModeOriginalBackend; // empty = the backend was never touched

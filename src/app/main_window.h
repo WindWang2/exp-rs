@@ -499,6 +499,9 @@ public:
      * testable without a modal dialog. Returns false on any failure stage.
      */
     bool openProjectFrom(const QString &filePath);
+    /// Session resilience (GOAL 02 WP-C): the start page's 快速体检 entry —
+    /// shows/raises the Data Doctor dock.
+    void quickHealthCheckup();
     /**
      * Save As to @p filePath — everything saveProjectAs() does after its
      * file dialog: identity/store/mission-watcher rebind on success, roll
@@ -543,9 +546,6 @@ private slots:
     /// Session resilience (GOAL 02): poll tick decimated into the configured
     /// autosave cadence (preferences/session/autosaveIntervalSec).
     void autosaveTick();
-    /// Session resilience (GOAL 02 WP-C): the start page's 快速体检 entry —
-    /// shows/raises the Data Doctor dock.
-    void quickHealthCheckup();
 
 private:
     void reconcileMissionRuntimeAfterLayerChange();

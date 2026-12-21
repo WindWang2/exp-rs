@@ -40,7 +40,7 @@ enum class RecoveryAction
 {
   None,        ///< dialog dismissed (treated as 丢弃-light: markers cleared,
                ///  sidecar kept for a later manual recovery from disk).
-  Recover,     ///< open the sidecar copy (context sidecarProjectPath names it).
+  Recover,     ///< open the derived sidecar copy or the save-as target.
   Discard,     ///< sidecar deleted (markers already cleared by the dialog).
   ViewDiagnosticsOnly, ///< user inspected the record and chose to continue.
 };
@@ -54,8 +54,8 @@ class RecoveryDialog : public QDialog
     explicit RecoveryDialog( const RecoveryContext &context, QWidget *parent = nullptr );
 
     RecoveryAction action() const { return m_action; }
-    /// The autosave copy to open when action() == Recover. Empty in the
-    /// "save as new project" sub-path (the dialog drove the save itself).
+    /// The autosave copy (or chosen save-as target) to open when action() ==
+    /// Recover. Empty unless recovery succeeded.
     QString recoveryProjectPath() const { return m_recoveryProjectPath; }
 
   private slots:

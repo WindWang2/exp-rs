@@ -291,6 +291,41 @@ $ grep -cE '\| P0 \||\| P1 \|.*open' .planning/feature-session-resilience-202612
 0
 ```
 
+## Phase 8 最终构建与契约 gate（2026-12-21）
+
+- 最终构建：`cmake --build --preset linux-dev --target test_autosave_store test_crash_record test_safe_mode test_recent_projects test_recovery_dialog test_start_page_dialog test_shortcut_editor test_session_window_wiring sicnu_geo_rs test_workbench_full_shell_lifecycle test_workspace_project_v3 test_theme_selector_parity -j2` → `ninja: no work to do.` / exit 0。
+- 合并契约套件：`QT_QPA_PLATFORM=offscreen ctest -R 'test_autosave_store|test_crash_record|test_recovery_dialog|test_safe_mode|test_recent_projects|test_start_page_dialog|test_shortcut_editor|test_session_window_wiring' -j1 --output-on-failure` → **100% passed (44)**，exit 0。
+- 分项：A 6/6；B 18/18；C 11/11；D 5/5；窗口接线 4/4。
+- 诊断包：`rg -n 'crash-record' src/app/diagnostics_bundle.cpp` → 3 处命中，exit 0。
+- 资源：最终重建全程 `-j2`；`/tmp/sr_build11_resources.log` 记录 load 峰值低于 16 核阈值的 1.5×，编译器/链接进程 RSS 峰值约 2.4 GiB，未触发降并发。
+- 翻译：`python scripts/check_translation_freshness.py --repo-root .` → `FRESHNESS GATE: PASS (unfinished=0<= 0, new messages=0)`，exit 0。
+- gate 8：`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → `0`（grep 无匹配 exit 1，符合预期）。
+- gate 9：GOAL.md 五词 grep 计数 → `0`（grep 无匹配 exit 1，符合预期）。
+- 存在性断言：两条 runbook 命令均无输出、exit 0（无 `MISSING:`）。
+
+## OUT_OF_SCOPE-04：基线主题 parity gate 失败
+
+`test_theme_selector_parity` 在 `origin/master` 上即失败：测试要求精确选择器 `#rsRibbonQat`，基线 `resources/styles.qss` / `resources/styles-dark.qss` 均只有 `#rsRibbonQatBrand` 与 `#rsRibbonQatSep`。本 track 未修改这两份 QSS（`git diff --quiet origin/master -- resources/styles.qss resources/styles-dark.qss` → exit 0）。独立基线 worktree 实跑同一二进制：3/4 通过、同一 `#rsRibbonQat` 断言失败（exit 42）。修复超出 GOAL 写范围，Completion gate 6 因此不能宣称 100% green；PR_BODY 顶部已按 P0 (out of scope) 标注。
+
+## OUT_OF_SCOPE-05：既有 InspectorHost 析构顺序缺陷
+
+`InspectorHost` 无显式析构；成员 `m_sections` 先于基类 `QWidget` 销毁，而 `QWidget` 随后删除 section 子对象，`QObject::destroyed` 回调仍调用 `m_sections.removeAll()`，形成已析构 QList 的写访问。full-shell 多窗口/空 shell 用例因此出现 `corrupted size vs. prev_size` / `corrupted double-linked list` / SIGABRT 或挂起。本 track 的窗口接线测试在夹具析构中、宿主仍存活时显式删除 sections 规避；生产修复需改 `src/app/workbench/inspector_host.*`，超出 GOAL 写范围。
+
+回归对照（独立 `origin/master` worktree，同一编译器/预设）：
+
+- `test_workspace_project_v3`：本 track 9/9 通过（154 assertions）。
+- full-shell 单次 CTest：10/14 通过；Save As、right workbenches、UI scale 三项在逐用例隔离重跑中通过，UI scale 在基线单独运行也通过（344 assertions）；saved-layout 在本 track 与基线均单独通过。
+- `work panels share control sizing...`：本 track 与基线均在同一 `fontId >= 0` 断言失败（`QFontDatabase::addApplicationFont` 返回 -1），确认既有。
+- full-shell 整套重复运行仍出现 Designer/UI-scale 挂起或堆损坏，符合上述既有析构缺陷的偶发特征；不将其误报为本 track 的确定性回归。
+
+## Phase 8 gate 执行发现（2026-12-21）
+
+- **#gate-F-01（P1，已 fixed）**：`RecoveryDialog::onRecover` 把 `RecoveryContext::sidecarProjectPath`（源工程路径）直接当作 autosave 副本路径，导致“恢复”打开源文件、“另存为”复制源文件。改为 `AutosaveStore::sidecarProjectPathFor(source)` 派生 `<source>.sicnu-autosave/project.qgs`；恢复、源缺失另存为、覆盖既有目标三条用例均复证。
+- 测试夹具修正：恢复用例创建真实源工程；诊断用例先 `show()` 父对话框；起始页星号用 `QStringLiteral`（`QLatin1String` 不能表示 ★）；快捷键清键后模拟新进程从出厂绑定启动；窗口 autosave 用例按 full-shell 顺序先建窗口再进入工程 I/O。
+- 窗口接线用例使用 `QgsApplication`（真实 canvas/CRS 栈需要它）。空 normal shell 拆毁会触发既有 `InspectorHost` 析构 bug（成员 QList 先于 QWidget 子对象销毁，destroyed 回调修改已析构列表）；测试夹具在宿主存活时显式删除 sections，安全规避该范围外缺陷后，normal/safe-mode 对照与 autosave 两项接线全部稳定通过（4/4）。
+- 构建接线修正：`test_start_page_dialog` 链接 `Qt6::Test`；`test_session_window_wiring` 链接 `exprs_sdk` 以获得 `exprs/plugin_registry.h` 搜索路径；起始页测试设置与生产一致的 org/app identity。
+- Ninja 事故：多次失败构建使 `.ninja_deps` 出现 truncated trailing record，后续 CMake 构建进入 `premature end of file; recovering` 并重编译依赖闭包；全程维持 `-j2`，资源日志见 `/tmp/sr_build*_resources.log`。
+
 ## 收尾报告
 
 （仅 runbook 第 10 步触发时填写）

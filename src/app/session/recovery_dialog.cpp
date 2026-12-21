@@ -176,7 +176,8 @@ QString RecoveryDialog::chooseSaveAsPath()
 
 void RecoveryDialog::onRecover()
 {
-  const QString sidecarCopy = QString::fromStdString( m_context.sidecarProjectPath );
+  const QString sidecarCopy = QString::fromStdString(
+    AutosaveStore::sidecarProjectPathFor( m_context.sidecarProjectPath ) );
   if ( sender() == m_saveAsButton )
   {
     // Source gone (or explicit): copy the autosave project file to a

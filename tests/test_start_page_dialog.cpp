@@ -35,6 +35,8 @@ QApplication *ensureApp()
     int fake_argc = 1;
     char fake_argv_0[] = "test_start_page_dialog";
     char *fake_argv[] = { fake_argv_0, nullptr };
+    QCoreApplication::setOrganizationName( QStringLiteral( "SICNU" ) );
+    QCoreApplication::setApplicationName( QStringLiteral( "SICNU GEO RS" ) );
     app = new QApplication( fake_argc, fake_argv );
   }
   return static_cast<QApplication *>( QCoreApplication::instance() );
@@ -169,7 +171,7 @@ TEST_CASE( "start page: pinned entries sort first and carry the star", "[start_p
   // Pinned first despite the older timestamp; star marker on the label.
   REQUIRE( list->item( 0 )->data( Qt::UserRole ).toString() ==
            QString::fromStdString( older ) );
-  REQUIRE( list->item( 0 )->text().startsWith( QLatin1String( "★ " ) ) );
+  REQUIRE( list->item( 0 )->text().startsWith( QStringLiteral( "★ " ) ) );
   REQUIRE( list->item( 1 )->data( Qt::UserRole ).toString() ==
            QString::fromStdString( newer ) );
 }

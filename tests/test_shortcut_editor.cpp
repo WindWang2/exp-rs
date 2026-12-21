@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "session/shortcut_editor_dialog.h"
+#include "support/qsettings_redirect.h"
 
 #include <QAction>
 #include <QApplication>
@@ -15,7 +16,6 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSettings>
-#include <QSignalSpy>
 #include <QTableWidget>
 #include <QWidget>
 
@@ -26,6 +26,7 @@ namespace
 
 QApplication *ensureApp()
 {
+  static exprs_test::QSettingsUserRootRedirect settingsRoot;
   static QApplication *app = nullptr;
   if ( !QCoreApplication::instance() )
   {
@@ -69,6 +70,11 @@ QKeySequenceEdit *editorFor( QDialog &dialog, const char *objectName )
   return dialog.findChild<QKeySequenceEdit *>( objectName );
 }
 
+QPushButton *buttonFor( QDialog &dialog, const char *objectName )
+{
+  return dialog.findChild<QPushButton *>( objectName );
+}
+
 } // namespace
 
 using namespace sicnu::app::session;
@@ -85,7 +91,7 @@ TEST_CASE( "shortcut editor: modify persists and applies to the live action",
   REQUIRE( alphaEditor->keySequence() == fx.first->shortcut() );
 
   alphaEditor->setKeySequence( QKeySequence( QStringLiteral( "Ctrl+9" ) ) );
-  editorFor( dialog, "shortcutEditorOkButton" )->click();
+  buttonFor( dialog, "shortcutEditorOkButton" )->click();
 
   // Live action rebound + persisted + readable back through the seam.
   REQUIRE( fx.first->shortcut() == QKeySequence( QStringLiteral( "Ctrl+9" ) ) );
@@ -97,8 +103,10 @@ TEST_CASE( "shortcut editor: modify persists and applies to the live action",
   ShortcutEditorDialog::applyPersistedShortcuts( &fx.window );
   REQUIRE( fx.first->shortcut() == QKeySequence( QStringLiteral( "Ctrl+9" ) ) );
 
-  // Restore: clearing the persisted key returns the factory binding.
+  // Restore: a fresh process starts from the factory binding; with the
+  // persisted key removed, the startup layer leaves that binding intact.
   ShortcutEditorDialog::setPersistedShortcut( QStringLiteral( "actionAlpha" ), QString() );
+  fx.first->setShortcut( QKeySequence( QStringLiteral( "Ctrl+1" ) ) );
   ShortcutEditorDialog::applyPersistedShortcuts( &fx.window );
   REQUIRE( fx.first->shortcut() == QKeySequence( QStringLiteral( "Ctrl+1" ) ) );
 }
@@ -135,14 +143,14 @@ TEST_CASE( "shortcut editor: restore-all returns factory sequences", "[shortcut_
     ->setKeySequence( QKeySequence( QStringLiteral( "Ctrl+9" ) ) );
   editorFor( dialog, "shortcutEditorSequence_actionBeta" )
     ->setKeySequence( QKeySequence( QStringLiteral( "Ctrl+8" ) ) );
-  editorFor( dialog, "shortcutEditorRestoreAllButton" )->click();
+  buttonFor( dialog, "shortcutEditorRestoreAllButton" )->click();
 
   REQUIRE( editorFor( dialog, "shortcutEditorSequence_actionAlpha" )->keySequence()
            == QKeySequence( QStringLiteral( "Ctrl+1" ) ) );
   REQUIRE( editorFor( dialog, "shortcutEditorSequence_actionBeta" )->keySequence()
            == QKeySequence( QStringLiteral( "Ctrl+2" ) ) );
 
-  editorFor( dialog, "shortcutEditorOkButton" )->click();
+  buttonFor( dialog, "shortcutEditorOkButton" )->click();
   // Factory-equal rows must not leave override rows behind.
   REQUIRE( ShortcutEditorDialog::persistedShortcut( QStringLiteral( "actionAlpha" ) )
              .isEmpty() );
@@ -190,8 +198,9 @@ TEST_CASE( "shortcut editor: persisted state is injection-safe", "[shortcut_edit
   // cleared), the window survives, other actions keep factory bindings.
   REQUIRE( fx.second->shortcut() == QKeySequence( QStringLiteral( "Ctrl+2" ) ) );
 
-  // Reset to a sane state for the next section.
+  // Reset to a sane state for the next section, as a fresh process would.
   ShortcutEditorDialog::setPersistedShortcut( QStringLiteral( "actionAlpha" ), QString() );
+  fx.first->setShortcut( QKeySequence( QStringLiteral( "Ctrl+1" ) ) );
   ShortcutEditorDialog::applyPersistedShortcuts( &fx.window );
   REQUIRE( fx.first->shortcut() == QKeySequence( QStringLiteral( "Ctrl+1" ) ) );
 }

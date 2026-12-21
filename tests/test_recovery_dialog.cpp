@@ -98,6 +98,7 @@ TEST_CASE( "recovery dialog: 恢复 opens the sidecar copy path", "[recovery_dia
   ensureApp();
   const auto dir = makeTempDir( "recover" );
   const std::string project = ( dir / "survey.qgs" ).string();
+  { std::ofstream out( project, std::ios::binary ); out << "<source/>"; }
 
   AutosaveSummary summary;
   summary.savedAtMs = 1700000000000LL;
@@ -139,6 +140,7 @@ TEST_CASE( "recovery dialog: 查看诊断 shows the record read-only", "[recover
   ensureApp();
   const auto dir = makeTempDir( "diagnostics" );
   TestableRecoveryDialog dialog( makeContext( CrashRecord::StartupState::Crashed, "" ) );
+  dialog.show();
 
   auto *view = dialog.findChild<QTextEdit *>( "sessionRecoveryDiagnostics" );
   REQUIRE( view );

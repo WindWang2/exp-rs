@@ -50,7 +50,8 @@
 | #3-F-08 | Standards | P3 | **justified** | 诊断包 getenv 重推 AppData 路径、org/app 硬编码。Qt-free 核心无 QStandardPaths 可用；代码注释已自述约束；统一路径 helper 留给后续 track |
 | #3-F-09 | Standards | P3 | **fixed** (dac136c788) | 排序逻辑两处重复 + 副本污染最近列表。副本路径在 recordOpen 过滤（含测试）；排序 helper 保留两处（start page 需要 pin-first/菜单同序但结构不同——重复 8 行，抽公共 helper 收益为负，接受） |
 | #3-F-10 | Standards | P3 | **fixed** (dac136c788) | 两控件缺 accessibleName。recovery 诊断视图 + start page 列表补齐 |
+| #gate-F-01 | 主代理 Phase 8 gate | P1 | **fixed** (Phase 8) | RecoveryDialog 把 context.sidecarProjectPath（源工程）直接当副本路径，恢复打开源文件、另存为复制源文件。改为 AutosaveStore::sidecarProjectPathFor 派生副本；恢复/另存为/覆盖用例复证 |
 
-终态计数：**P0 = 0 · P1 = 0（全部 fixed）· P2 = 10（8 fixed + 2 justified）· P3 = 15（12 fixed + 3 justified）**
+终态计数：**P0 = 0 · P1 open = 0（1 条 gate 发现已 fixed）· P2 = 10（8 fixed + 2 justified）· P3 = 15（12 fixed + 3 justified）**
 
 gate 8 自检命令：`grep -cE '\| P0 \||\| P1 \|.*open' .planning/feature-session-resilience-202612/REVIEW_LOG.md` → 0（P0 行不存在；P1 行状态为 fixed，无 "open"）。

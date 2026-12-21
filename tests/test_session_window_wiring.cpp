@@ -21,6 +21,7 @@
 #include "main_window.h"
 #include "session/autosave_store.h"
 #include "session/safe_mode.h"
+#include "workbench/inspector_host.h"
 
 #include <exprs/plugin_registry.h>
 
@@ -33,21 +34,26 @@
 
 #include <filesystem>
 
-// Static-init bootstrap: one QApplication + an isolated QSettings root, so
+// Static-init bootstrap: one QgsApplication + an isolated QSettings root, so
 // preference writes in these cases never touch the real profile.
 namespace
 {
+
+int fake_argc = 1;
+char fake_argv_0[] = "test_session_window_wiring";
+char *fake_argv[] = { fake_argv_0, nullptr };
 
 QApplication *ensureApp()
 {
   static exprs_test::QSettingsUserRootRedirect settingsRoot;
   if ( !QCoreApplication::instance() )
   {
-    int fake_argc = 1;
-    char fake_argv_0[] = "test_session_window_wiring";
-    char *fake_argv[] = { fake_argv_0, nullptr };
-    QApplication *app = new QApplication( fake_argc, fake_argv );
-    return app;
+    QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-selftest" ) );
+    QCoreApplication::setApplicationName( QStringLiteral( "session-window-wiring" ) );
+    // The window owns a real QgsMapCanvas / CRS stack: use QgsApplication,
+    // not a plain QApplication (same rule as test_canvas_teardown_r4).
+    return sicnu::test::qtlifecycle::heapQgsApplication( fake_argc, fake_argv,
+                                                        /*guiEnabled=*/true );
   }
   return static_cast<QApplication *>( QCoreApplication::instance() );
 }
@@ -66,6 +72,19 @@ struct WindowFixture
     window.show();
     QTest::qWaitForWindowExposed( &window );
   }
+
+  ~WindowFixture()
+  {
+    // InspectorHost's implicit destructor lets QWidget delete section
+    // children after its QList member is gone; the destroyed callbacks then
+    // mutate a dead QList (pre-existing, outside this track). Delete sections
+    // explicitly while the host is alive so its callbacks stay valid.
+    for ( sicnu::app::InspectorHost *host : window.findChildren<sicnu::app::InspectorHost *>() )
+    {
+      for ( sicnu::app::InspectorSection *section : host->sections() )
+        delete section;
+    }
+  }
 };
 
 } // namespace
@@ -74,31 +93,33 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 using namespace sicnu::app::session;
 
-TEST_CASE( "safe mode session skips both plugin systems", "[session_wiring][safe_mode]" )
+TEST_CASE( "normal session creates the legacy plugin host", "[session_wiring][safe_mode]" )
 {
   ensureApp();
+  setSafeModeActive( false );
+  WindowFixture fx;
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+  const QString projectPath = tmp.filePath( QStringLiteral( "plugin-host.qgs" ) );
+  REQUIRE( writeValidProject( projectPath ) );
+  REQUIRE( fx.window.openProjectFrom( projectPath ) );
+  REQUIRE( fx.window.hasPluginHost() );
+}
 
-  SECTION( "normal session creates the legacy plugin host" )
+TEST_CASE( "safe mode session loads nothing", "[session_wiring][safe_mode]" )
+{
+  ensureApp();
+  setSafeModeActive( true );
   {
-    setSafeModeActive( false );
     WindowFixture fx;
-    REQUIRE( fx.window.hasPluginHost() );
+    // The guard in the constructor skipped the legacy host entirely.
+    REQUIRE_FALSE( fx.window.hasPluginHost() );
+    // …and the validated exprs registry stayed empty (nothing validated
+    // nothing loaded in the test environment either way; the assertion is
+    // meaningful combined with hasPluginHost in the normal-session case).
+    CHECK( exprs::PluginRegistry::instance().pluginIds().empty() );
   }
-
-  SECTION( "safe mode session loads nothing" )
-  {
-    setSafeModeActive( true );
-    {
-      WindowFixture fx;
-      // The guard in the constructor skipped the legacy host entirely.
-      REQUIRE_FALSE( fx.window.hasPluginHost() );
-      // …and the validated exprs registry stayed empty (nothing validated
-      // nothing loaded in the test environment either way; the assertion is
-      // meaningful combined with hasPluginHost above).
-      CHECK( exprs::PluginRegistry::instance().pluginIds().empty() );
-    }
-    setSafeModeActive( false );
-  }
+  setSafeModeActive( false );
 }
 
 TEST_CASE( "autosave write path preserves identity and dirty state", "[session_wiring][autosave]" )
@@ -108,9 +129,11 @@ TEST_CASE( "autosave write path preserves identity and dirty state", "[session_w
   QTemporaryDir tmp;
   REQUIRE( tmp.isValid() );
   const QString projectPath = tmp.filePath( QStringLiteral( "wiring.qgs" ) );
-  REQUIRE( writeValidProject( projectPath ) );
 
+  // Build the shell before exercising project I/O, matching the full-shell
+  // fixture's startup ordering.
   WindowFixture fx;
+  REQUIRE( writeValidProject( projectPath ) );
   REQUIRE( fx.window.openProjectFrom( projectPath ) );
   CHECK( QgsProject::instance()->fileName() == projectPath );
 
