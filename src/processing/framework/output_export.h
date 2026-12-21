@@ -10,6 +10,9 @@
 namespace sicnu::outputs
 {
 
+struct ArchiveLedger; // output_retention.h — phase-4 archived-source verification
+
+
 /// Outcome of one export run.
 ///   Success        — every entry copied, manifest complete.
 ///   Partial        — at least one entry failed/missing; manifest records it
@@ -30,6 +33,32 @@ enum class ExportStatus
 
 /// Wire name for an ExportStatus (stable across tool/CLI/Dock surfaces).
 std::string exportStatusToString( ExportStatus status );
+
+/// Phase-4 (WP B): delivery format for the export-as-convert (GOAL work
+/// package B). Conversions ride the EXISTING kernels — the sanctioned COG
+/// preset path (geospatial/convert), the GDAL PNG driver plus a
+/// hand-written 6-line world file, and the raster KMLSUPEROVERLAY driver
+/// for KMZ (Google Earth overlay). `Native` is the byte-exact phase-1..3
+/// behavior.
+enum class ExportFormat
+{
+  Native,
+  Cog,
+  Pngw,
+  Kmz,
+};
+
+/// Parses `native|cog|pngw|kmz` (case-insensitive); std::nullopt for
+/// anything else (callers refuse closed — no format guessing).
+std::optional<ExportFormat> exportFormatFromString( const std::string &text );
+
+/// Stable wire name of a format.
+std::string exportFormatToString( ExportFormat format );
+
+/// True when the LINKED GDAL exposes `driverName` (COG / PNG /
+/// KMLSUPEROVERLAY probes gate the UI combo and the CLI refusal — the
+/// truth follows the linked build, not the host's gdalinfo).
+bool gdalDriverAvailable( const std::string &driverName );
 
 /// Export limits (GOAL 05 defaults: ≤ 2 GiB and ≤ 500 files per run).
 inline constexpr long long kMaxExportBytes = 2LL * 1024 * 1024 * 1024;
@@ -65,6 +94,23 @@ struct ExportOptions
   /// mismatched volume restarts and is recorded as "resume-rejected".
   /// Only meaningful with splitSizeBytes > 0 (the CLI validates the pair).
   bool resume = false;
+  /// Phase-4 (WP A): when set, an overlay-projected Archived record
+  /// (state == Archived, path = cold copy) is verified against the cold
+  /// batch manifest BEFORE the copy; a missing or failing cold copy marks
+  /// the entry status "failed" (reason in `error`) and skips the copy —
+  /// the run continues and ends Partial, the deliverable never ships
+  /// unproven bytes. Records in any other state are untouched.
+  const ArchiveLedger *archiveLedger = nullptr;
+  /// Phase-4 (WP B): delivery format (default Native = plain copy). A
+  /// conversion runs on the staged copy after the verified source copy;
+  /// the delivered file replaces the raw copy in staging and the manifest
+  /// entry records `format` + `derivedFrom` (the source assetId). Sources
+  /// without CRS refuse Pngw/Kmz typed (GOAL autonomy default 2); a
+  /// failing conversion is a typed per-entry failure and the run
+  /// continues. Budgets unchanged (≤ 120 s / file is the caller's
+  /// wall-clock expectation; the cooperative cancel is honoured between
+  /// files).
+  ExportFormat format = ExportFormat::Native;
 };
 
 /// One exported (or failed) artifact.
@@ -83,9 +129,20 @@ struct ExportEntry
   /// volume manifest instead.
   std::string sha256;
   bool ok = false;
-  /// "ok" or "missing" (source absent / not a regular file / unreadable).
+  /// "ok", "missing" (source absent / not a regular file / unreadable /
+  /// cancelled) or "failed" (phase-4: archived source present but its
+  /// verification against the cold manifest failed — the copy was skipped).
   std::string status;
   std::string error;
+  /// Phase-4 (WP A): true when the bytes came from the archive ledger's
+  /// cold dir (the manifest row also carries `fromArchive: true`).
+  bool fromArchive = false;
+  /// Phase-4 (WP B): wire name of the delivery format ("cog"/"pngw"/"kmz")
+  /// and the source assetId the delivered file was converted from — empty
+  /// for Native copies (the manifest rows then omit both keys, staying
+  /// byte-compatible with phase-1..3 manifests).
+  std::string format;
+  std::string derivedFrom;
   /// Phase-2 (WP C): volumes written (1 for every non-split entry) and the
   /// volume manifest file name inside the export directory (split mode only).
   int volumes = 1;
@@ -100,6 +157,9 @@ struct ExportResult
   std::vector<ExportEntry> entries;
   int copied = 0;
   int missing = 0;
+  /// Phase-4 (WP A): archived-source entries whose verification failed and
+  /// were skipped (counted in the manifest summary as `failed` too).
+  int failed = 0;
   long long totalBytes = 0;
   /// Human-readable reason for non-Success outcomes.
   std::string error;
@@ -173,6 +233,8 @@ struct Manifest
     int total = 0;
     int copied = 0;
     int missing = 0;
+    /// Phase-4 (WP A): written by new exporters, absent (0) on older docs.
+    int failed = 0;
     long long bytes = 0;
   } summary;
 };

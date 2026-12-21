@@ -57,6 +57,15 @@ class ResultsPanelWidget : public QWidget
     /// downstream lineage (discard disabled). Exposed for tests.
     bool selectionIsLineageReferenced() const;
 
+    // ── 四期 (WP D): lineage click-through ────────────────────────────────
+    /// Selects the output row for `assetId` and makes it current — the
+    /// normal selection path then drives preview + action states. Returns
+    /// false when no row matches.
+    bool focusAsset( const QString &assetId );
+    /// Selects the first output row of run `executionId` (the run group row
+    /// itself carries no record). Returns false when no row matches.
+    bool focusExecution( const QString &executionId );
+
     // ── Phase-2 (WP D): preview + drag-drop export seams ─────────────────
     /// Starts an export of `records` into `destDir` exactly like a drop does
     /// (worker thread, cooperative cancel, per-entry progress list). Returns
@@ -103,12 +112,18 @@ class ResultsPanelWidget : public QWidget
   private:
     QVector<sicnu::outputs::OutputRecord> collectRecords() const;
     const sicnu::outputs::OutputRecord *selectedRecord() const;
+    /// Shared lineage click-through target scan (role is
+    /// ResultsPanelModel::AssetIdRole / ExecutionIdRole).
+    bool selectRowFor( int role, const QString &value );
     void updateActionStates();
     /// Shared worker entry: fails fast while a run is active; the worker
     /// holds records BY VALUE (review rule: async paths never capture bare
-    /// pointers) and reports back through the queued watcher.
+    /// pointers) and reports back through the queued watcher. Phase-4
+    /// (WP B): `format` is the delivery format (dialog path offers the
+    /// choice gated by the linked GDAL; the drop path stays Native).
     bool launchExport( const QVector<sicnu::outputs::OutputRecord> &records,
-                       const QString &dest, bool fromDrop );
+                       const QString &dest, bool fromDrop,
+                       sicnu::outputs::ExportFormat format = sicnu::outputs::ExportFormat::Native );
     void setProgressRows( const QVector<sicnu::outputs::OutputRecord> &records );
     void updateProgressFromResult( const sicnu::outputs::ExportResult &result );
 

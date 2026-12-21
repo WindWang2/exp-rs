@@ -37,6 +37,7 @@ set(SICNU_GEOSPATIAL_SOURCES
     cog/cog_presets.cpp
     cog/cog_validator.cpp
     convert/raster_convert.cpp
+    stac/publish/stac_item_writer.cpp
     stac/stac_mapper.cpp
     stac/stac_client.cpp
     products/product_adapters.cpp

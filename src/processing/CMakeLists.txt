@@ -339,6 +339,10 @@ target_link_libraries(sicnu_processing PRIVATE
   # output_committer's fault-injection probes (Verification 7.0) resolve in
   # the Qt-free leaf sicnu_runtime.
     sicnu_runtime
+  # Phase-4 (WP B): export-as-convert rides the EXISTING kernels
+  # (geospatial/convert raster_translate + makeCog, cog_validator); GDAL
+  # arrives transitively (Sicnu::Geospatial PUBLIC-links GDAL::GDAL).
+    Sicnu::Geospatial
 )
 # jsoncpp: the canonical `jsoncpp` target (and JSONCPP_INCLUDE_DIRS/LIBRARIES)
 # is resolved once at the top level (see root CMakeLists.txt) — distro configs

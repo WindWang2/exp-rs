@@ -159,6 +159,8 @@ target_link_libraries(sicnu_geo_rs_cli PRIVATE
     # full-tree link surfaced).
     Sicnu::dataset
     Sicnu::experiment
+    # Phase-4 (WP C): `outputs publish` rides the geospatial STAC writer.
+    Sicnu::Geospatial
 )
 
 # Headless plugin hosting (ADR 0023): the runner composes PluginHost with a

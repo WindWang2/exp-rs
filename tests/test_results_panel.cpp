@@ -153,3 +153,43 @@ TEST_CASE( "ResultsPanelWidget gates the discard action on lineage references",
         REQUIRE( panel.selectionIsLineageReferenced() );
     }
 }
+
+TEST_CASE( "ResultsPanelWidget lineage click-through focuses asset and run rows",
+           "[outputs][results_panel]" )
+{
+    ensureApp();
+    sicnu::agent::ResultsPanelWidget panel;
+
+    QVector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( "task-1", "alpha", 1000 ) );
+    records.push_back( makeRecord( "task-2", "beta", 900 ) );
+    panel.setRecordsForTest( records );
+
+    auto *tree = panel.findChild<QTreeView *>( QStringLiteral( "outputsTree" ) );
+    REQUIRE( tree != nullptr );
+
+    SECTION( "focusAsset selects the matching output row" )
+    {
+        REQUIRE( panel.focusAsset( QStringLiteral( "beta" ) ) );
+        const QModelIndex current = tree->currentIndex();
+        REQUIRE( current.isValid() );
+        REQUIRE( current.parent().isValid() ); // a record row, not the group
+        REQUIRE( current.data( sicnu::agent::ResultsPanelModel::AssetIdRole ).toString()
+                 == QStringLiteral( "beta" ) );
+    }
+    SECTION( "focusExecution lands on the run's first output row" )
+    {
+        REQUIRE( panel.focusExecution( QStringLiteral( "task-1" ) ) );
+        const QModelIndex current = tree->currentIndex();
+        REQUIRE( current.isValid() );
+        REQUIRE( current.parent().isValid() );
+        REQUIRE( current.data( sicnu::agent::ResultsPanelModel::ExecutionIdRole ).toString()
+                 == QStringLiteral( "task-1" ) );
+    }
+    SECTION( "no match returns false and leaves the selection empty" )
+    {
+        REQUIRE_FALSE( panel.focusAsset( QStringLiteral( "ghost" ) ) );
+        REQUIRE_FALSE( panel.focusExecution( QStringLiteral( "task-9" ) ) );
+        REQUIRE( !tree->currentIndex().isValid() );
+    }
+}

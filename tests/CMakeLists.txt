@@ -1792,10 +1792,16 @@ add_executable(test_output_catalog
   test_output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  # phase-4 (WP A): output_export now verifies archived sources via the retention core
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_catalog PRIVATE
   Catch2::Catch2WithMain
   jsoncpp
+  # phase-7 (R2-x review fixes): output_export's conversion block calls the
+  # geospatial kernels (makeCog/translateRaster/RasterReader) — Qt-free but
+  # GDAL-linked, same recipe as test_stac_publish.
+  Sicnu::Geospatial
 )
 target_include_directories(test_output_catalog PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -1811,17 +1817,111 @@ add_executable(test_mcp_resources
   ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_mcp_resources PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_mcp_resources PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_resources TEST_PREFIX "test_mcp_resources::")
+
+# Outputs management phase 4 (WP A): archived outputs stay readable — ledger
+# location, cold-copy verification, resources/read from the cold dir and the
+# archived-source export contract. Qt Core only (same source-inclusion
+# pattern as test_mcp_resources / test_output_retention).
+add_executable(test_output_archived_read
+  test_output_archived_read.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_output_archived_read PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
+)
+target_include_directories(test_output_archived_read PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived_read::")
+
+# Outputs management phase 4 (WP B): export-as-convert — cog/pngw/kmz via
+# the existing kernels, provenance manifest fields, typed per-entry
+# failures, no-CRS degradation. Source-inlines the framework TUs and links
+# the geospatial kernels (GDAL transitively).
+add_executable(test_output_export_convert
+  test_output_export_convert.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_output_export_convert PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial
+)
+target_include_directories(test_output_export_convert PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_export_convert TEST_PREFIX "test_output_export_convert::")
+
+# Outputs management phase 4 (WP C): run → STAC Item publish — static
+# catalog, relative hrefs, COG verdict as asset property, typed skips and
+# the 500-item ceiling. Links the geospatial lib (mapper/writer/validator)
+# and source-inlines the framework hashing seam.
+add_executable(test_stac_publish
+  test_stac_publish.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_stac_publish PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial
+)
+target_include_directories(test_stac_publish PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_stac_publish TEST_PREFIX "test_stac_publish::")
+
+# Outputs management phase 4 (WP D): lineage graph — model assembly from
+# provenance + governance mirror, node-ceiling folding, click-through and
+# bounded layout. Full-stack links (mirrors test_asset_output_tools).
+qt_add_executable(test_lineage_graph
+  test_lineage_graph.cpp
+)
+target_link_libraries(test_lineage_graph PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Gui
+  qgis_core
+  qgis_gui
+  sicnu_agent
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+)
+target_include_directories(test_lineage_graph PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_lineage_graph TEST_PREFIX "test_lineage_graph::")
 
 # Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
 # + audit-record round trip. Qt Core only (retention core is Qt-free; the
@@ -1838,6 +1938,7 @@ target_link_libraries(test_output_retention PRIVATE
   Qt6::Core
   sicnu_data
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_retention PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -1861,6 +1962,7 @@ target_link_libraries(test_output_retention_archive PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_retention_archive PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -10202,6 +10304,26 @@ set_tests_properties(cli_outputs PROPERTIES
   LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs)
+# Phase-4 WP C: `outputs publish` e2e over the real CLI binary (same
+# fixture; ordered after cli_outputs_archive, whose restore puts the
+# committed asset back on disk before the publish copies it).
+set(_sicnu_py_cli_outputs_publish ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_outputs_publish)
+  set(_sicnu_py_cli_outputs_publish python3)
+endif()
+add_test(
+  NAME cli_outputs_publish
+  COMMAND ${_sicnu_py_cli_outputs_publish}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_publish.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_publish PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+  LABELS SLOW
+)
+sicnu_set_test_env(cli_outputs_publish)
 
 # Phase-2 WP B: `data-doctor run|report` driven as a real subprocess against
 # scratch inputs (ADR 0211 exit codes + envelope; no governed-project fixture
@@ -23647,11 +23769,14 @@ add_executable(test_output_catalog_index
   test_output_catalog_index.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  # phase-4 (WP A): output_export now verifies archived sources via the retention core
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_catalog_index PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_catalog_index PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -23667,11 +23792,14 @@ add_executable(test_output_export_split_resume
   test_output_export_split_resume.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  # phase-4 (WP A): output_export now verifies archived sources via the retention core
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_export_split_resume PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   jsoncpp
+  Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
 )
 target_include_directories(test_output_export_split_resume PRIVATE
   ${CMAKE_SOURCE_DIR}/src

@@ -17,6 +17,7 @@
 
 #include <json/json.h>
 
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -27,6 +28,7 @@
 namespace sicnu::outputs
 {
 struct OutputRecord;
+struct ArchiveLedger;
 }
 
 namespace sicnu::agent
@@ -96,15 +98,45 @@ struct OutputResourceRead
   bool asManifest = false;
   Json::Value manifestJson = Json::Value( Json::objectValue );
   std::string readHint;
+  /// Phase-4 (WP A): true when the bytes came from the archive ledger's
+  /// verified cold copy (the live file had moved into the cold dir). The
+  /// MCP contents element stays spec-shaped (uri/mimeType/blob|text) — this
+  /// flag is the struct-level fact; the large-file manifest document also
+  /// carries `archived: true` on the wire.
+  bool archived = false;
 };
 
 /// Reads one output resource from the snapshot. The record's file must exist
 /// and be a non-symlink regular file (missing or a symlink → RESOURCE_MISSING;
-/// links are not followed). Record lookup is by (executionId, assetId) or the
-/// virtual recent collection (most recent record). Qt-free: streams the file
-/// in chunks.
+/// links are not followed) — unless a phase-4 archive ledger resolves the
+/// record (see readOutputResourceWithLedger). Record lookup is by
+/// (executionId, assetId) or the virtual recent collection (most recent
+/// record). The archive ledger comes from the installed resolver
+/// (setArchiveLedgerResolver); without one this is the historical
+/// live-file-only behavior. Qt-free: streams the file in chunks.
 OutputResourceRead readOutputResource( const std::vector<sicnu::outputs::OutputRecord> &records,
                                        const std::string &uri );
+
+/// Phase-4 (WP A): readOutputResource with an EXPLICIT archive ledger. When
+/// the record's live path is not a readable regular file and the ledger has
+/// a matching (executionId, assetId) row, the cold copy is verified (size +
+/// sha256 against the cold batch manifest — output_retention.h
+/// verifyColdCopy) and served with `archived=true`. A missing cold copy or
+/// a verification failure answers -32001 "resource missing" with the typed
+/// reason; the bytes are never served unproven. A null ledger (or a record
+/// with no ledger row) keeps the historical behavior byte-for-byte.
+OutputResourceRead readOutputResourceWithLedger(
+    const std::vector<sicnu::outputs::OutputRecord> &records, const std::string &uri,
+    const sicnu::outputs::ArchiveLedger *ledger );
+
+/// Ledger resolver hook for the service-wired readOutputResource overload.
+/// The spatial-tool registration (governance_tools.cpp — every host that
+/// registers the tool surface) installs a resolver that loads the current
+/// workspace's `sicnu.output-archive/1` ledger next to the project; without
+/// one (tests, headless tool-less use) the 2-arg overload stays
+/// live-file-only. Returns false when no ledger applies.
+using ArchiveLedgerResolver = std::function<bool( sicnu::outputs::ArchiveLedger &out )>;
+void setArchiveLedgerResolver( ArchiveLedgerResolver resolver );
 
 /// MIME type wire name for an output record (raster → image/tiff; GeoJSON →
 /// application/geo+json; json/report/text → text/plain …). Exposed for tests.

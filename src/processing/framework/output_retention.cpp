@@ -915,4 +915,164 @@ std::vector<OutputRecord> applyArchiveOverlay( std::vector<OutputRecord> records
     return records;
 }
 
+// ── Phase-4 (WP A): cold-dir query interface ─────────────────────────────
+
+namespace
+{
+
+/// Presence half of the cold-copy contract, shared by verifyColdCopy and
+/// archivedListState: the recorded relative path must resolve INSIDE the
+/// cold dir (traversal guard, same discipline as restoreOutputs) as a
+/// regular file whose FINAL component is not a symlink (symlink_status
+/// does not follow). Intermediate-directory symlinks follow the
+/// operator's own filesystem — the cold dir is user-named and trusted at
+/// directory level; the trust boundary is the ledger's recorded relative
+/// path (R2-9 documented trust model).
+bool coldCopyPresent( const ArchiveLedger &ledger, const ArchiveLedgerEntry &entry,
+                      ColdCopyStatus &status )
+{
+    if ( ledger.coldDir.empty() || entry.coldRelativePath.empty() )
+    {
+        status.error = "empty cold dir or relative path in the ledger";
+        return false;
+    }
+    const fs::path coldRoot = portable::pathFromUtf8(
+        portable::absolutePathUtf8( ledger.coldDir ) );
+    const fs::path candidate = coldRoot / portable::pathFromUtf8( entry.coldRelativePath );
+    if ( !pathInside( portable::pathToUtf8( candidate ), portable::absolutePathUtf8( ledger.coldDir ) ) )
+    {
+        status.error = "ledger path escapes the cold dir: " + entry.coldRelativePath;
+        return false;
+    }
+    std::error_code typeEc;
+    const fs::file_status typeStatus = fs::symlink_status( candidate, typeEc );
+    if ( typeEc || typeStatus.type() != fs::file_type::regular )
+    {
+        status.error = "cold path is a symlink or not a regular file: " + entry.coldRelativePath;
+        return false;
+    }
+    status.present = true;
+    status.coldPath = portable::pathToUtf8( candidate );
+    return true;
+}
+
+} // namespace
+
+bool loadArchiveLedgerNearStore( const std::string &storePath, ArchiveLedger &out,
+                                 std::string *loadedPathOut )
+{
+    out = ArchiveLedger{};
+    if ( loadedPathOut )
+        loadedPathOut->clear();
+    for ( const std::string &candidate : archiveLedgerPathsForStore( storePath ) )
+    {
+        std::error_code ec;
+        if ( !fs::exists( portable::pathFromUtf8( candidate ), ec ) || ec )
+            continue;
+        // The file is THE ledger for this project: a malformed one fails
+        // closed instead of silently downgrading to the no-archive case.
+        if ( !loadArchiveLedger( candidate, out ) )
+            return false;
+        if ( loadedPathOut )
+            *loadedPathOut = candidate;
+        return true;
+    }
+    return true; // no ledger anywhere — the normal phase-1..3 case
+}
+
+std::optional<ArchiveLedgerEntry> findArchiveEntry( const ArchiveLedger &ledger,
+                                                    const std::string &executionId,
+                                                    const std::string &assetId )
+{
+    for ( const ArchiveLedgerEntry &entry : ledger.entries )
+        if ( entry.assetId == assetId && entry.executionId == executionId )
+            return entry;
+    return std::nullopt;
+}
+
+ColdCopyStatus verifyColdCopy( const ArchiveLedger &ledger, const ArchiveLedgerEntry &entry )
+{
+    ColdCopyStatus status;
+    if ( !coldCopyPresent( ledger, entry, status ) )
+        return status;
+
+    std::error_code sizeEc;
+    const long long actualSize =
+        static_cast<long long>( fs::file_size( portable::pathFromUtf8( status.coldPath ), sizeEc ) );
+    if ( sizeEc )
+    {
+        status.error = "cold copy is not readable: " + status.coldPath;
+        return status;
+    }
+    status.sizeBytes = actualSize;
+    status.sha256 = sha256HexFile( status.coldPath );
+    if ( status.sha256.empty() )
+    {
+        status.error = "cold copy could not be hashed: " + status.coldPath;
+        return status;
+    }
+
+    // The archive proof: the cold batch manifest must declare this file
+    // with the size and digest the copy actually carries.
+    const fs::path manifestPath = portable::pathFromUtf8(
+        portable::absolutePathUtf8( ledger.coldDir ) ) / "manifest.json";
+    std::ifstream in( manifestPath, std::ios::binary );
+    if ( !in )
+    {
+        status.verified = false;
+        status.error = "cold manifest is missing: " + portable::pathToUtf8( manifestPath );
+        return status;
+    }
+    std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+    const std::optional<Manifest> manifest = parseManifestJson( text );
+    if ( !manifest )
+    {
+        status.verified = false;
+        status.error = "cold manifest is malformed: " + portable::pathToUtf8( manifestPath );
+        return status;
+    }
+    for ( const ManifestEntry &declared : manifest->entries )
+    {
+        if ( declared.file != entry.coldRelativePath || declared.status != "ok" )
+            continue;
+        if ( declared.bytes != status.sizeBytes )
+        {
+            status.verified = false;
+            status.error = "cold copy size mismatch: " + std::to_string( status.sizeBytes )
+                           + " bytes on disk, " + std::to_string( declared.bytes ) + " in manifest";
+            return status;
+        }
+        if ( declared.sha256 != status.sha256 )
+        {
+            status.verified = false;
+            status.error = "cold copy sha256 mismatch against the manifest";
+            return status;
+        }
+        status.verified = true;
+        return status;
+    }
+    status.verified = false;
+    status.error = "cold manifest has no ok entry for " + entry.coldRelativePath;
+    return status;
+}
+
+std::string archivedListState( const OutputRecord &record, const ArchiveLedger &ledger )
+{
+    if ( record.state != OutputState::Archived )
+        return outputStateToString( record.state );
+    // The (executionId, assetId) lookup — the same key the resolver and
+    // exporter use, not an assetId-only scan (R2-10).
+    if ( const std::optional<ArchiveLedgerEntry> entry =
+             findArchiveEntry( ledger, record.executionId, record.assetId ) )
+    {
+        ColdCopyStatus status;
+        if ( !coldCopyPresent( ledger, *entry, status ) )
+            return "archived-missing";
+        return "archived";
+    }
+    // No ledger row — the overlay would not have projected this record;
+    // keep the plain wire name rather than inventing a state.
+    return "archived";
+}
+
 } // namespace sicnu::outputs

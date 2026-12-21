@@ -37,6 +37,7 @@
 #include "processing/framework/execution_id.h"
 #include "processing/framework/output_committer.h"
 #include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
 #include "processing/framework/task_center.h"
 #include "support/qsettings_redirect.h"
 
@@ -553,6 +554,107 @@ TEST_CASE( "bare-number provenance task references normalize to the Execution Id
     REQUIRE( out.output["total"].asInt64() == 1 );
     REQUIRE( out.output["outputs"][0]["executionId"].asString() == "task-77" );
     REQUIRE( out.output["outputs"][0]["assetId"].asString() == asset.toString().toStdString() );
+
+    services.setDataManager( nullptr );
+    services.setWorkspaceService( nullptr );
+}
+
+// ── Outputs management phase 4 (WP A): archived outputs stay readable ────
+
+TEST_CASE( "asset:list_outputs and asset:export serve archived outputs from the cold dir",
+           "[agent][asset_output_tools][archived]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    QTemporaryDir outside;
+    REQUIRE( outside.isValid() );
+    QTemporaryDir cold;
+    REQUIRE( cold.isValid() );
+    DataManager manager;
+    OutputCommitter committer( &manager );
+    const AssetId asset = commitOutput( dir, committer, manager,
+                                        QStringLiteral( "ndvi_arch.tif" ), QStringLiteral( "task-41" ) );
+
+    sicnu::workspace::WorkspaceService workspace;
+    REQUIRE( workspace.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );
+    workspace.bindDataManager( &manager );
+    REQUIRE( workspace.mirrorAllAssets() == 1 );
+
+    sicnu::agent::spatial_tools::registerGovernanceTools();
+    auto &services = sicnu::agent::AgentServices::instance();
+    services.setDataManager( &manager );
+    services.setWorkspaceService( &workspace );
+    auto &registry = sicnu::agent::spatial_tools::SpatialToolRegistry::instance();
+
+    // Archive through the PRODUCTION action. The ledger sidecar lands next
+    // to the store path (gov.db → stem gov → gov.qgz.output-archive.json),
+    // exactly what loadArchiveLedgerNearStore derives.
+    const QVector<sicnu::outputs::OutputRecord> snapshot =
+        sicnu::agent::spatial_tools::collectOutputRecords( &manager, &workspace );
+    REQUIRE( snapshot.size() == 1 );
+    const std::string ledgerPath =
+        ( dir.filePath( QStringLiteral( "gov.qgz.output-archive.json" ) ) ).toStdString();
+    sicnu::outputs::ArchiveRequest archiveRequest;
+    archiveRequest.coldDir = cold.path().toStdString();
+    archiveRequest.nowMs = 1700000900000LL;
+    const sicnu::outputs::ArchiveResult archived = sicnu::outputs::archiveOutputs(
+        std::vector<sicnu::outputs::OutputRecord>( snapshot.cbegin(), snapshot.cend() ),
+        archiveRequest, ledgerPath );
+    REQUIRE( archived.ok );
+    REQUIRE_FALSE( QFile::exists( QString::fromStdString( snapshot.front().path ) ) );
+
+    const std::string assetIdText = asset.toString().toStdString();
+
+    SECTION( "archived output lists state=archived with the cold path" )
+    {
+        const auto out = registry.find( "asset:list_outputs" )->get()->execute( parseInput( "{}" ) );
+        REQUIRE( out.success );
+        REQUIRE( out.output["outputs"].size() == 1 );
+        REQUIRE( out.output["outputs"][0]["state"].asString() == "archived" );
+    }
+    SECTION( "gone cold copy lists state=archived-missing" )
+    {
+        REQUIRE( QDir( cold.path() ).entryList( QDir::Files ).size() >= 1 );
+        for ( const QString &f : QDir( cold.path() ).entryList( QDir::Files ) )
+            if ( f != QStringLiteral( "manifest.json" ) )
+                REQUIRE( QFile::remove( cold.path() + QLatin1Char( '/' ) + f ) );
+        const auto out = registry.find( "asset:list_outputs" )->get()->execute( parseInput( "{}" ) );
+        REQUIRE( out.success );
+        REQUIRE( out.output["outputs"][0]["state"].asString() == "archived-missing" );
+    }
+    SECTION( "archived output exports from the cold dir with verified bytes" )
+    {
+        const std::string dest = ( outside.path() + QStringLiteral( "/exported" ) ).toStdString();
+        Json::Value input = parseInput( QStringLiteral( "{}" ) );
+        input["assetIds"] = Json::Value( Json::arrayValue );
+        input["assetIds"].append( assetIdText );
+        input["destPath"] = dest;
+        const auto out = registry.find( "asset:export" )->get()->execute( input );
+        REQUIRE( out.success );
+        REQUIRE( out.output["status"].asString() == "EXPORT_OK" );
+        REQUIRE( out.output["copied"].asInt64() == 1 );
+        REQUIRE( out.output["failed"].asInt64() == 0 );
+        REQUIRE( QFileInfo( QString::fromStdString( dest + "/manifest.json" ) ).exists() );
+    }
+    SECTION( "corrupted cold copy exports as a typed failed entry" )
+    {
+        for ( const QString &f : QDir( cold.path() ).entryList( QDir::Files ) )
+            if ( f != QStringLiteral( "manifest.json" ) )
+            {
+                QFile file( cold.path() + QLatin1Char( '/' ) + f );
+                REQUIRE( file.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+                REQUIRE( file.write( "tampered", 8 ) == 8 );
+            }
+        const std::string dest = ( outside.path() + QStringLiteral( "/exported2" ) ).toStdString();
+        Json::Value input = parseInput( QStringLiteral( "{}" ) );
+        input["assetIds"] = Json::Value( Json::arrayValue );
+        input["assetIds"].append( assetIdText );
+        input["destPath"] = dest;
+        const auto out = registry.find( "asset:export" )->get()->execute( input );
+        REQUIRE( out.success ); // partial delivery is a success envelope with status=partial
+        REQUIRE( out.output["status"].asString() == "EXPORT_PARTIAL" );
+        REQUIRE( out.output["failed"].asInt64() == 1 );
+    }
 
     services.setDataManager( nullptr );
     services.setWorkspaceService( nullptr );

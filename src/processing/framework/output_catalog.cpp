@@ -1,5 +1,7 @@
 #include "processing/framework/output_catalog.h"
 
+#include "platform/portable.h"
+
 #include <json/json.h>
 
 #include <algorithm>
@@ -11,6 +13,63 @@
 
 namespace sicnu::outputs
 {
+
+std::vector<std::string> archiveLedgerPathsForStore( const std::string &storePath )
+{
+  std::vector<std::string> paths;
+  if ( storePath.empty() )
+    return paths;
+  namespace fs = std::filesystem;
+  const fs::path store = portable::pathFromUtf8( storePath );
+  const std::string storeName = portable::pathToUtf8( store.filename() );
+  static constexpr const char *kStoreSuffix = ".governance.db";
+  std::string base = storeName;
+  if ( base.empty() )
+    return paths;
+  if ( !base.ends_with( kStoreSuffix ) )
+  {
+    // Not the conventional store name (a hand-opened DB): fall back to the
+    // stem so the candidates still land next to the store file.
+    base = portable::pathToUtf8( store.stem() );
+  }
+  else
+  {
+    base.resize( base.size() - std::char_traits<char>::length( kStoreSuffix ) );
+  }
+  if ( base.empty() )
+    return paths;
+  const fs::path dir = store.parent_path();
+  for ( const char *suffix : { ".qgz.output-archive.json", ".qgs.output-archive.json" } )
+    paths.push_back( portable::pathToUtf8( dir / portable::pathFromUtf8( base + suffix ) ) );
+  // The archive command names the ledger after the PROJECT path, so the
+  // exact candidates above miss any project whose name does not end in
+  // .qgz/.qgs (extension-less or multi-dot names — R2-8). A sorted glob of
+  // <base>*.output-archive.json beside the store covers those shapes
+  // deterministically; the exact candidates keep priority.
+  std::vector<std::string> globbed;
+  std::error_code iterEc;
+  const std::string prefix = base + ".";
+  fs::directory_iterator it( dir, fs::directory_options::skip_permission_denied, iterEc );
+  if ( !iterEc )
+  {
+    for ( const fs::directory_entry &entry : it )
+    {
+      std::error_code entryEc;
+      if ( !entry.is_regular_file( entryEc ) || entryEc )
+        continue;
+      const std::string name = portable::pathToUtf8( entry.path().filename() );
+      if ( name.size() <= prefix.size() || name.rfind( prefix, 0 ) != 0 ||
+           !name.ends_with( ".output-archive.json" ) )
+        continue;
+      const std::string candidate = portable::pathToUtf8( dir / portable::pathFromUtf8( name ) );
+      if ( std::find( paths.begin(), paths.end(), candidate ) == paths.end() )
+        globbed.push_back( std::move( candidate ) );
+    }
+  }
+  std::sort( globbed.begin(), globbed.end() );
+  paths.insert( paths.end(), globbed.begin(), globbed.end() );
+  return paths;
+}
 
 namespace
 {

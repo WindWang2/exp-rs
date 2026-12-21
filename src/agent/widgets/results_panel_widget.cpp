@@ -21,6 +21,7 @@
 #include <QMimeData>
 #include <QSplitter>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QGuiApplication>
@@ -335,11 +336,49 @@ void ResultsPanelWidget::onExport()
     if ( dest.isEmpty() )
         return;
 
-    launchExport( { record }, dest, /*fromDrop=*/false );
+    // Phase-4 (WP B): the delivery format, gated by the LINKED GDAL (a
+    // driver the build lacks is greyed out here — GOAL autonomy default 2;
+    // the probe itself lives in output_export so the CLI shares the truth).
+    QInputDialog formatDialog( this );
+    formatDialog.setWindowTitle( tr( "Delivery format" ) );
+    formatDialog.setLabelText( tr( "Deliver the artifacts as:" ) );
+    QStringList formats;
+    QList<sicnu::outputs::ExportFormat> formatValues;
+    formats << tr( "Native copy (bit-exact)" );
+    formatValues << sicnu::outputs::ExportFormat::Native;
+    if ( sicnu::outputs::gdalDriverAvailable( "COG" ) )
+    {
+        formats << tr( "Cloud Optimized GeoTIFF (COG)" );
+        formatValues << sicnu::outputs::ExportFormat::Cog;
+    }
+    if ( sicnu::outputs::gdalDriverAvailable( "PNG" ) )
+    {
+        formats << tr( "PNG + world file" );
+        formatValues << sicnu::outputs::ExportFormat::Pngw;
+    }
+    if ( sicnu::outputs::gdalDriverAvailable( "KMLSUPEROVERLAY" ) )
+    {
+        formats << tr( "KMZ raster overlay (Google Earth)" );
+        formatValues << sicnu::outputs::ExportFormat::Kmz;
+    }
+    formatDialog.setComboBoxItems( formats );
+    formatDialog.setComboBoxEditable( false );
+    formatDialog.resize( 420, formatDialog.sizeHint().height() );
+    if ( formatDialog.exec() != QDialog::Accepted )
+        return;
+    // Qt6 QInputDialog has no public comboBox() accessor — find it.
+    const QComboBox *const combo = formatDialog.findChild<const QComboBox *>();
+    const int chosenRow = combo ? combo->currentIndex() : 0;
+    const sicnu::outputs::ExportFormat format =
+        chosenRow >= 0 && chosenRow < formatValues.size() ? formatValues.at( chosenRow )
+                                                          : sicnu::outputs::ExportFormat::Native;
+
+    launchExport( { record }, dest, /*fromDrop=*/false, format );
 }
 
 bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecord> &records,
-                                       const QString &dest, bool fromDrop )
+                                       const QString &dest, bool fromDrop,
+                                       sicnu::outputs::ExportFormat format )
 {
     if ( m_exportRunning || records.isEmpty() )
         return false;
@@ -363,9 +402,10 @@ bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecor
     connect( watcher, &QFutureWatcher<sicnu::outputs::ExportResult>::finished, this,
              &ResultsPanelWidget::onExportFinished );
     watcher->setFuture( QtConcurrent::run(
-        [records, dest, cancel]() {
+        [records, dest, cancel, format]() {
             sicnu::outputs::ExportOptions options;
             options.shouldStop = [cancel]() { return cancel->load(); };
+            options.format = format;
             return sicnu::outputs::exportOutputsToDirectory(
                 std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
                 dest.toStdString(), options );
@@ -632,6 +672,48 @@ void ResultsPanelWidget::onDiscard()
         QMessageBox::warning( this, tr( "Discard" ), detail );
     }
     refresh();
+}
+
+// 四期 (WP D): lineage click-through lands on a record row — run group rows
+// themselves carry no record (selectedRecord returns nullptr for them), so
+// focusExecution targets the run's first output row. Scrolling + selection
+// go through the same tree the user drives; onSelectionChanged then runs the
+// normal preview / action-state path.
+bool ResultsPanelWidget::selectRowFor( int role, const QString &value )
+{
+    if ( !m_tree || !m_model || value.isEmpty() )
+        return false;
+    QItemSelectionModel *selection = m_tree->selectionModel();
+    if ( !selection )
+        return false;
+    for ( int groupRow = 0; groupRow < m_model->rowCount(); ++groupRow )
+    {
+        const QModelIndex group = m_model->index( groupRow, 0 );
+        for ( int childRow = 0; childRow < m_model->rowCount( group ); ++childRow )
+        {
+            const QModelIndex output = m_model->index( childRow, 0, group );
+            if ( output.data( role ).toString() == value )
+            {
+                m_tree->scrollTo( output, QAbstractItemView::PositionAtCenter );
+                selection->select( output,
+                                   QItemSelectionModel::ClearAndSelect
+                                       | QItemSelectionModel::Rows );
+                m_tree->setCurrentIndex( output );
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool ResultsPanelWidget::focusAsset( const QString &assetId )
+{
+    return selectRowFor( ResultsPanelModel::AssetIdRole, assetId );
+}
+
+bool ResultsPanelWidget::focusExecution( const QString &executionId )
+{
+    return selectRowFor( ResultsPanelModel::ExecutionIdRole, executionId );
 }
 
 } // namespace sicnu::agent

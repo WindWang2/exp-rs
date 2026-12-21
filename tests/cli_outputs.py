@@ -166,6 +166,29 @@ def main():
                     actual = hashlib.sha256(fh.read()).hexdigest()
                 check("manifest sha256 matches hashlib digest", digest == actual, f"{digest} != {actual}")
 
+        # ---------- export --format usage (phase-4 WP B) ----------
+        # Unknown delivery format is a usage error (E-6); a known format
+        # with a driver the LINKED GDAL lacks is refused upfront (E-2,
+        # driver-missing — this host has all three drivers, so only the
+        # usage case is asserted here deterministically).
+        code, env, _, _ = run_cli(
+            cli,
+            "outputs",
+            "export",
+            project,
+            f"--dest={os.path.join(tmp, 'export-fmt-bad')}",
+            "--execution=task-101",
+            "--format=exe",
+            "--json",
+        )
+        check("export unknown --format exits 6", code == EXIT_INVALID_INPUT, f"exit={code}")
+        check(
+            "unknown --format is a usage error",
+            "--format must be" in str((env or {}).get("error", "")),
+            str(env)[:200],
+        )
+        check("unknown --format created nothing", not os.path.exists(os.path.join(tmp, "export-fmt-bad")))
+
         # ---------- export partial ----------
         # The governance row's canonical_source is the ABSOLUTE fixture path,
         # so the missing-source scenario removes the REAL committed file (the

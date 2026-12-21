@@ -184,6 +184,8 @@ add_library(sicnu_agent SHARED
   # history (DownloadCenterTab).
   widgets/download_center_widget.cpp
   widgets/download_center_widget.h
+  widgets/lineage_graph_widget.cpp
+  widgets/lineage_graph_widget.h
   spatial_tools/governance_tools.cpp
   spatial_tools/governance_tools.h
   spatial_tools/spatial_tool.cpp

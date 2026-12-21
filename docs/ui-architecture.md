@@ -191,6 +191,34 @@ objectName `DownloadCenterTab`), beside Chat and Outputs:
   narrow columns; the clipboard action copies only the manifest path
   string. Widget tests: `ctest -R test_download_center` (offscreen).
 
+### 5.3 Lineage graph (outputs phase 4, WP-D)
+
+The AI Copilot gains a fourth tab, `Lineage` (`LineageGraphWidget`,
+objectName `LineageTab`), beside Chat / Outputs / Downloads:
+
+- **Model**: `buildLineageGraphData` (offscreen-testable, no widget) assembles
+  输入 → 运行 → 产物 → 下游运行 for one run from the governance mirror +
+  provenance — depth-1 upstream assets become `input` nodes, the run itself a
+  `run` node, its outputs `output` nodes, and the owners of depth-1 downstream
+  assets `downstream-run` nodes. Default selection = the most recent run;
+  deduplicated and cycle-safe. The archive overlay joins here too, so
+  archived outputs keep their place in the graph.
+- **Node ceiling**: 2,000 nodes (GOAL phase-4 autonomy default 4). Beyond it,
+  same-run outputs fold into one `+N more` summary node — the disclosure is a
+  model `note` painted at the widget's bottom edge (inputs/downstream runs
+  truncate with a note when they alone would exceed the ceiling).
+- **Click-through**: `nodeActivated(kind, executionId, assetId)` — the dock
+  refreshes the outputs panel through its existing seam and re-emits
+  `lineageNodeActivated` (no second data path; run/asset navigation stays on
+  the shared panel).
+- **Refresh**: event-driven on `assetAdded`/`assetChanged` (the same signals
+  the outputs panel uses) plus one bounded rebuild on project context set —
+  never polled.
+- **Paint**: palette-neutral (every pen/brush derives from the active theme
+  palette; no `QColor` literals), so light and dark themes render correctly by
+  construction. Tests: `ctest -R test_lineage_graph` (four node kinds, most
+  recent default, folding, click-through, ≤ 1 s layout at the ceiling).
+
 ## 6. Design tokens
 
 `src/app/design_tokens.h` (`SicnuUi::Tokens`) is the single C++ owner of

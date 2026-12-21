@@ -90,6 +90,16 @@ struct OutputPage
 /// limit but never a larger one (GOAL 05: 分页 ≤ 200).
 inline constexpr int kMaxPageSize = 200;
 
+/// Phase-4 (WP A): candidate `sicnu.output-archive/1` ledger paths for a
+/// workspace STORE path (`<dir>/<base>.governance.db`, the form
+/// WorkspaceService::defaultStorePathFor produces). The phase-3 ledger
+/// convention lives next to the PROJECT file
+/// (`<projectPath>.output-archive.json`), and this seam cannot know which
+/// project suffix was in use — so both candidates are returned, `.qgz`
+/// first (the modern default). Pure path math over UTF-8: existence is the
+/// caller's concern (loadArchiveLedgerNearStore in output_retention.h).
+std::vector<std::string> archiveLedgerPathsForStore( const std::string &storePath );
+
 /// Qt-free listing seam over generated outputs. The catalog holds a snapshot
 /// of `OutputRecord` values; adapters (agent tools / CLI / Dock) collect that
 /// snapshot from the authoritative stores (DataManager provenance +
