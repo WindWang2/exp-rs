@@ -50,7 +50,7 @@ with pre-existing host/artifact and out-of-scope product failures recorded in
   were fixed: nine missing GDAL fixture initializations, Byte-palette padding,
   tiled-hint geometry, two memory-only cache evictions, two Python interpreter
   selections and five out-of-source GDAL error-fixture paths. The first 24
-  valid chunks were 2,740 passed / 119 failed; remaining failures are
+  valid chunks were 4,681 passed / 119 failed; remaining failures are
   explicitly classified as out-of-source fixture paths (55), host/perf
   differences (7) or untouched product contracts (46). The suite remains red;
   no baseline failure is relabelled as a pass.
