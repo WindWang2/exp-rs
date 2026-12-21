@@ -1,6 +1,7 @@
 // main_window_misc.cpp — Settings, help, processing UI, and panel layout
 #include "main_window.h"
 #include "design_tokens.h"
+#include "session/session_paths.h"
 
 #include "app_paths.h"
 #include "dialogs/help_viewer_dialog.h"
@@ -10,6 +11,7 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QCheckBox>
 #include <QColor>
 #include <QCoreApplication>
 #include <QDialog>
@@ -18,6 +20,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFormLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -26,6 +29,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
+#include <QSpinBox>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyleFactory>
 #include <QToolBar>
@@ -38,6 +43,7 @@
 #include <qgsbrowserdockwidget.h>
 #include <qgsdockwidget.h>
 #include <qgsgui.h>
+#include <qgsproject.h>
 
 // ── Settings Actions ──────────────────────────────────────────────────────
 namespace {
@@ -171,9 +177,90 @@ void QgisDesktopWindow::options()
         else
             statusBar()->showMessage( tr( "Preferences saved" ), 3000 );
     }
+    // The dialog CONSUMED the registered external pages (its own cache is
+    // cleared on open); re-register so the next open shows them again.
+    registerSessionPreferencesPage();
+}
+
+// ── Session resilience: 会话 preferences page (GOAL 02 WP-A) ───────────────
+
+namespace
+{
+QWidget *createSessionPreferencesPage()
+{
+    // Free function: QObject::tr (context "QObject"), not QgisDesktopWindow::tr.
+
+    auto *page = new QWidget();
+    auto *form = new QFormLayout( page );
+    form->setContentsMargins( SicnuUi::Tokens::spacing( 3 ), SicnuUi::Tokens::spacing( 3 ),
+                              SicnuUi::Tokens::spacing( 3 ), SicnuUi::Tokens::spacing( 3 ) );
+
+    // Autosave cadence, seconds; 0 = off (GOAL default 4). Write-through:
+    // the dialog gives external pages no OK/commit hook (the page is
+    // reparented and consumed), and the autosave tick reads the key live,
+    // so edits land in QSettings immediately.
+    auto *intervalSpin = new QSpinBox( page );
+    intervalSpin->setObjectName( QStringLiteral( "sessionAutosaveIntervalSpin" ) );
+    intervalSpin->setRange( 0, 600 );
+    intervalSpin->setSingleStep( 30 );
+    intervalSpin->setSpecialValueText( QObject::tr( "Off" ) );
+    intervalSpin->setValue( sicnu::app::session::desktopAutosaveIntervalSec() );
+    intervalSpin->setAccessibleName(
+        QObject::tr( "Autosave interval (seconds, 0 = off)" ) );
+    form->addRow( QObject::tr( "Project autosave interval" ), intervalSpin );
+    QObject::connect( intervalSpin, QOverload<int>::of( &QSpinBox::valueChanged ),
+                      intervalSpin, []( int value ) {
+                          QSettings().setValue(
+                              QStringLiteral( "preferences/session/autosaveIntervalSec" ),
+                              value );
+                      } );
+
+    // Startup behavior (WP-C). Same write-through contract as the interval.
+    auto *reopenCheck = new QCheckBox( QObject::tr( "Reopen the last project at startup" ), page );
+    reopenCheck->setObjectName( QStringLiteral( "sessionReopenLastProjectCheck" ) );
+    reopenCheck->setChecked(
+        QSettings().value( QStringLiteral( "preferences/session/reopenLastProject" ), false )
+            .toBool() );
+    form->addRow( reopenCheck );
+    QObject::connect( reopenCheck, &QCheckBox::toggled, reopenCheck, []( bool checked ) {
+        QSettings().setValue( QStringLiteral( "preferences/session/reopenLastProject" ),
+                              checked );
+    } );
+
+    auto *startPageCheck = new QCheckBox( QObject::tr( "Show the start page at startup" ), page );
+    startPageCheck->setObjectName( QStringLiteral( "sessionShowStartPageCheck" ) );
+    startPageCheck->setChecked(
+        QSettings().value( QStringLiteral( "preferences/session/showStartPage" ), true )
+            .toBool() );
+    form->addRow( startPageCheck );
+    QObject::connect( startPageCheck, &QCheckBox::toggled, startPageCheck, []( bool checked ) {
+        QSettings().setValue( QStringLiteral( "preferences/session/showStartPage" ), checked );
+    } );
+
+    return page;
+}
+} // namespace
+
+void QgisDesktopWindow::registerSessionPreferencesPage()
+{
+    const QString title = QObject::tr( "Session" );
+    if ( QWidget *cached = PreferencesDialog::unregisterExternalPage( title ) )
+        cached->deleteLater();
+    PreferencesDialog::registerExternalPage( title, createSessionPreferencesPage() );
 }
 
 // ── Processing Actions ─────────────────────────────────────────────────────
+void QgisDesktopWindow::quickHealthCheckup()
+{
+    // Start page's 快速体检 entry (GOAL 02 WP-C): route through the owning
+    // dock — the doctor kernel stays untouched (thin-client law).
+    if ( m_dataDoctorDock )
+    {
+        m_dataDoctorDock->show();
+        m_dataDoctorDock->raise();
+    }
+}
+
 void QgisDesktopWindow::showProcessingToolbox()
 {
     // Find and raise the processing dock
@@ -542,6 +629,10 @@ void QgisDesktopWindow::closeEvent( QCloseEvent *event )
         event->ignore();
         return;
     }
+    // Session resilience (GOAL 02 WP-A): a confirmed exit is a clean exit —
+    // the open project's autosave sidecar is dropped (GOAL mission: sidecars
+    // only ever describe an interrupted session).
+    clearAutosaveSidecar( QgsProject::instance()->fileName() );
     savePanelState();
     event->accept();
 }

@@ -575,6 +575,60 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
         addMember( "env-doctor.json", jsonToCompactText( report.toJson() ), true );
     }
 
+    // Crash record (session-resilience track, GOAL 02 WP-B) — the record the
+    // signal handler wrote for the previous crash, plus its archived
+    // sibling (crash-record-last.json, renamed once the recovery dialog has
+    // consumed the active record). Both live under the user-level session
+    // directory = QStandardPaths::AppDataLocation/<org>/<app>/session; the
+    // same path rules are derived here because this Qt-free core cannot
+    // call QStandardPaths: XDG_DATA_HOME|~/.local/share on Linux,
+    // %APPDATA% on Windows, ~/Library/Application Support on macOS, then
+    // /SICNU/SICNU GEO RS/session (org= SICNU, app= SICNU GEO RS).
+    {
+        std::filesystem::path appData;
+#if defined( _WIN32 )
+        const char *appdataEnv = std::getenv( "APPDATA" );
+        if ( appdataEnv && *appdataEnv )
+            appData = std::filesystem::path( appdataEnv );
+#elif defined( __APPLE__ )
+        const char *homeEnv = std::getenv( "HOME" );
+        if ( homeEnv && *homeEnv )
+            appData = std::filesystem::path( homeEnv ) / "Library"
+                      / "Application Support";
+#else
+        const char *xdg = std::getenv( "XDG_DATA_HOME" );
+        if ( xdg && *xdg )
+            appData = std::filesystem::path( xdg );
+        else
+        {
+            const char *homeEnv = std::getenv( "HOME" );
+            if ( homeEnv && *homeEnv )
+                appData = std::filesystem::path( homeEnv ) / ".local" / "share";
+        }
+#endif
+        const std::string sessionDir = appData.empty()
+            ? std::string()
+            : ( appData / "SICNU" / "SICNU GEO RS" / "session" ).string();
+        bool crashRecordStaged = false;
+        if ( !sessionDir.empty() )
+        {
+            for ( const char *recordName :
+                  { "crash-record.json", "crash-record-last.json" } )
+            {
+                const std::filesystem::path recordPath =
+                    std::filesystem::path( sessionDir ) / recordName;
+                const std::string bytes = readTextFile( recordPath.string() );
+                if ( bytes.empty() )
+                    continue;
+                addMember( recordName, bytes, true );
+                crashRecordStaged = true;
+            }
+        }
+        if ( !crashRecordStaged )
+            manifest.missing.push_back(
+                "crash-record.json (no crash recorded)" );
+    }
+
     // fault registry — read-only snapshot, always collectible.
     {
         Json::Value faults( Json::arrayValue );

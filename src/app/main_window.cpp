@@ -60,15 +60,28 @@
 #include <QAction>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDateTime>
+#include <QDir>
 #include <QDockWidget>
+#include <QElapsedTimer>
 #include <QMenu>
 #include <QMenuBar>
 #include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
 #include <QWidget>
+
+// Session resilience (GOAL 02)
+#include "session/autosave_store.h"
+#include "session/crash_record.h"
+#include "session/safe_mode.h"
+#include "session/shortcut_editor_dialog.h"
+#include "notification_store.h"
+#include "data_project_serializer.h"
+#include "processing/framework/task_center.h"
 
 // QGIS C++ includes
 #include <qgsapplication.h>
@@ -198,7 +211,10 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
                                       QStringLiteral( "light" ) ).toString() );
     }
 
-    // Load plugins
+    // Load plugins — unless this is a SAFE MODE session (GOAL 02 WP-B):
+    // neither the legacy in-process host nor the validated exprs registry
+    // loads, so third-party code cannot be the fault source being hunted.
+    if ( !sicnu::app::session::safeModeActive() ) {
     qDebug() << "Loading plugins...";
     m_pluginHost = std::make_unique<PluginHost>();
 #ifdef SICNU_EMBED_PYTHON
@@ -328,7 +344,9 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
             PluginManagerDialog dialog( this );
             dialog.exec();
         } );
-    }
+    } // end of the exprs plugin bootstrap block
+
+    } // if (!safeModeActive) — plugin systems stay unloaded in safe mode.
 
     // The detached menubar is hidden, so actions hosted only on it never see
     // Shortcut events — re-host every shortcut-bearing action on the window.
@@ -353,7 +371,282 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
     // Initialize CRS display from project
     updateCrsDisplay();
 
+    // Session resilience (GOAL 02 WP-D): snapshot the FACTORY sequences
+    // first — the editor's "restore default" must reach the build's real
+    // default even after the overrides below changed the live actions
+    // (review #2 F-02).
+    for ( QAction *action : findChildren<QAction *>() )
+    {
+      if ( !action->objectName().isEmpty() && !action->shortcut().isEmpty() )
+        m_factoryShortcuts.insert( action->objectName(), action->shortcut() );
+    }
+    // …then apply persisted shortcut overrides once, after the menus
+    // registered their actions.
+    sicnu::app::session::ShortcutEditorDialog::applyPersistedShortcuts( this );
+
+    // Session resilience (GOAL 02 WP-A): project autosave.
+    startAutosaveTimer();
+    registerSessionPreferencesPage();
+
     qDebug() << "Window initialized";
+}
+
+// ── Session resilience: autosave (GOAL 02 WP-A) ────────────────────────────
+
+namespace
+{
+constexpr int kAutosavePollSeconds = 15;
+constexpr int kAutosaveDefaultIntervalSec = 120;
+constexpr int kAutosaveIntervalFloorSec = 30;
+constexpr int kAutosaveIntervalCeilingSec = 600;
+constexpr const char *kAutosaveIntervalKey = "preferences/session/autosaveIntervalSec";
+constexpr qint64 kAutosaveBudgetMs = 2000; // GOAL default 4: single save ≤ 2 s.
+} // namespace
+
+int sicnu::app::session::desktopAutosaveIntervalSec()
+{
+  int intervalSec = QSettings()
+                        .value( QLatin1String( kAutosaveIntervalKey ),
+                                kAutosaveDefaultIntervalSec )
+                        .toInt();
+  if ( intervalSec < 0 )
+    intervalSec = 0;
+  else if ( intervalSec > 0 )
+    intervalSec = qBound( kAutosaveIntervalFloorSec, intervalSec,
+                          kAutosaveIntervalCeilingSec );
+  return intervalSec;
+}
+
+void QgisDesktopWindow::startAutosaveTimer()
+{
+  if ( !m_autosaveTimer )
+  {
+    m_autosaveTimer = new QTimer( this );
+    m_autosaveTimer->setTimerType( Qt::CoarseTimer );
+    // Fixed poll cadence; autosaveTick decimates it into the configured
+    // interval so a preference change applies on the next tick, and 0=off
+    // needs no timer re-arming.
+    connect( m_autosaveTimer, &QTimer::timeout, this, &QgisDesktopWindow::autosaveTick );
+  }
+  m_autosaveTimer->start( kAutosavePollSeconds * 1000 );
+}
+
+void QgisDesktopWindow::autosaveTick()
+{
+  // Crash-record payload refresh runs on every poll tick, project or not:
+  // the record must describe the session even when nothing is autosavable.
+  updateCrashPayload();
+
+  QgsProject *project = QgsProject::instance();
+  if ( project->fileName().isEmpty() || !project->isDirty() )
+    return;
+
+  const int intervalSec = sicnu::app::session::desktopAutosaveIntervalSec();
+  if ( intervalSec <= 0 )
+    return;
+  const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+  if ( m_lastAutosaveMs != 0 && nowMs - m_lastAutosaveMs < intervalSec * 1000LL )
+    return;
+
+  writeAutosaveSidecar();
+}
+
+bool QgisDesktopWindow::writeAutosaveSidecar()
+{
+  QgsProject *project = QgsProject::instance();
+  const QString projectPath = project->fileName();
+  if ( projectPath.isEmpty() || !m_projectContext )
+    return false;
+  // Sidecars describe UNSAVED state only; a clean project has nothing to
+  // autosave and the guard below would wrongly re-mark it dirty (the poll
+  // tick already filters, but this is also a public entry — D-015).
+  if ( !project->isDirty() )
+    return false;
+
+  // A project the save guard refuses to serialize must never get a stripped
+  // autosave copy (#1747 family). Skip + one notification per state, never a
+  // modal box from a timer (GOAL default 2).
+  const sicnu::data::Result<void> preflight =
+    sicnu::app::DataProjectSerializer::canWrite( *m_projectContext );
+  if ( !preflight )
+  {
+    if ( !m_autosavePreflightNotified )
+    {
+      m_autosavePreflightNotified = true;
+      QStringList details;
+      for ( const sicnu::data::Diagnostic &diagnostic : preflight.diagnostics() )
+        details.append( QStringLiteral( "[%1] %2" )
+                          .arg( diagnostic.code, diagnostic.message ) );
+      notifyAutosaveIssue( tr( "Autosave skipped (the project contains unserializable data; no copy is made until it saves cleanly):\n%1" )
+                             .arg( details.join( QLatin1Char( '\n' ) ) ) );
+    }
+    return false;
+  }
+
+  const std::string sidecarDir =
+    sicnu::app::session::AutosaveStore::sidecarDirFor( projectPath.toStdString() );
+  if ( sidecarDir.empty() )
+    return false;
+  if ( !QDir( QString::fromStdString( sidecarDir ) ).mkpath( QStringLiteral( "." ) ) )
+  {
+    notifyAutosaveIssue( tr( "Cannot create the autosave directory:\n%1" )
+                           .arg( QString::fromStdString( sidecarDir ) ) );
+    return false;
+  }
+
+  // The sidecar copy must carry the SICNU data catalog but must NEVER run
+  // the full writeProject handlers: onProjectWrite also persists the mission
+  // authority and can raise modal dialogs — none of that may fire from a
+  // timer. Detach this window's handler for the sidecar write, embed the
+  // serializer through a dedicated temporary handler, then restore.
+  const QMetaObject::Connection sidecarWriteHandler = connect(
+    project, &QgsProject::writeProject, this, [this]( QDomDocument &doc ) {
+      const sicnu::app::DataProjectSerializer serializer;
+      const sicnu::data::Result<void> written = serializer.write( doc, *m_projectContext );
+      if ( !written )
+      {
+        QStringList details;
+        for ( const sicnu::data::Diagnostic &diagnostic : written.diagnostics() )
+          details.append( QStringLiteral( "[%1] %2" )
+                            .arg( diagnostic.code, diagnostic.message ) );
+        qWarning( "autosave: SICNU data catalog not embedded: %s",
+                  qUtf8Printable( details.join( QLatin1Char( '\n' ) ) ) );
+      }
+    } );
+  QObject::disconnect( project, &QgsProject::writeProject, this,
+                       &QgisDesktopWindow::onProjectWrite );
+
+  const std::string sidecarCopy =
+    sicnu::app::session::AutosaveStore::sidecarProjectPathFor( projectPath.toStdString() );
+  // The invalidation is part of the crash-or-valid contract: if the old
+  // marker survives (read-only dir, EACCES…), the copy about to be written
+  // in-place could later read as Ok while torn — abort the tick instead
+  // (review #2 F-04).
+  const sicnu::app::session::AutosaveWriteResult invalidated =
+    sicnu::app::session::AutosaveStore::invalidateSidecar( projectPath.toStdString() );
+  if ( !invalidated.ok )
+  {
+    if ( sidecarWriteHandler )
+      QObject::disconnect( sidecarWriteHandler );
+    QObject::connect( project, &QgsProject::writeProject, this,
+                      &QgisDesktopWindow::onProjectWrite );
+    notifyAutosaveIssue( tr( "Failed to invalidate the autosave marker: %1" )
+                           .arg( QString::fromStdString( invalidated.error ) ) );
+    return false;
+  }
+
+  // Exception safety (review #2 F-03): the guard is the SINGLE restoration
+  // point — on every exit path (success, write failure, throw) it restores
+  // what QgsProject::write mutated: mFile re-pointed at the target BEFORE
+  // the I/O (#1097), the dirty flag cleared on success (:3301), and the
+  // window's writeProject handler swapped back for onProjectWrite (later
+  // real saves keep publishing the mission sidecar; mFile must never keep
+  // pointing INTO the sidecar).
+  struct WriteScopeGuard
+  {
+    QgisDesktopWindow *window;
+    QgsProject *project;
+    const QString &projectPath;
+    QMetaObject::Connection handler;
+    ~WriteScopeGuard()
+    {
+      project->setFileName( projectPath );
+      project->setDirty( true );
+      if ( handler )
+        QObject::disconnect( handler );
+      QObject::connect( project, &QgsProject::writeProject, window,
+                        &QgisDesktopWindow::onProjectWrite );
+    }
+  } guard{ this, project, projectPath, sidecarWriteHandler };
+
+  QElapsedTimer budget;
+  budget.start();
+  const bool wrote = project->write( QString::fromStdString( sidecarCopy ) );
+
+  if ( !wrote )
+  {
+    notifyAutosaveIssue( tr( "Failed to write the autosave copy:\n%1" )
+                           .arg( QString::fromStdString( sidecarCopy ) ) );
+    return false;
+  }
+
+  sicnu::app::session::AutosaveSummary summary;
+  summary.savedAtMs = sicnu::app::session::autosaveNowMs();
+  summary.sourceProjectPath = projectPath.toStdString();
+  summary.summary = tr( "%1 layer(s)" ).arg( project->count() ).toStdString();
+  const sicnu::app::session::AutosaveWriteResult marked =
+    sicnu::app::session::AutosaveStore::writeSidecarState( projectPath.toStdString(), summary );
+  if ( !marked.ok )
+  {
+    notifyAutosaveIssue( tr( "Failed to write the autosave marker: %1" )
+                           .arg( QString::fromStdString( marked.error ) ) );
+    return false;
+  }
+
+  m_lastAutosaveMs = summary.savedAtMs;
+  m_autosavePreflightNotified = false;
+  if ( budget.elapsed() > kAutosaveBudgetMs )
+    notifyAutosaveIssue( tr( "Autosave took %1 ms (over the 2 s budget)" ).arg( budget.elapsed() ) );
+  qDebug() << "Autosaved sidecar for" << projectPath;
+  return true;
+}
+
+void QgisDesktopWindow::clearAutosaveSidecar( const QString &projectPath )
+{
+  if ( !projectPath.isEmpty() )
+    sicnu::app::session::AutosaveStore::clearSidecar( projectPath.toStdString() );
+  m_lastAutosaveMs = 0;
+  m_autosavePreflightNotified = false;
+}
+
+void QgisDesktopWindow::notifyAutosaveIssue( const QString &detail )
+{
+  qWarning( "autosave: %s", qUtf8Printable( detail ) );
+  sicnu::app::NotificationStore::instance().append(
+    "autosave", "warning", tr( "Autosave" ).toStdString(), detail.toStdString() );
+}
+
+void QgisDesktopWindow::updateCrashPayload()
+{
+  // Pre-serializes the bounded crash-record payload (GOAL schema: 最近通知
+  // ≤ 20 条、最近任务 ≤ 20 条) on the event loop so the async-signal-safe
+  // handler never touches the mutex-backed stores. Newest-first, capped.
+  std::vector<sicnu::app::session::CrashRecordEntry> notifications;
+  {
+    sicnu::app::NotificationFilter filter;
+    filter.limit = sicnu::app::session::CrashRecord::kMaxNotifications;
+    for ( const sicnu::app::NotificationRecord &record :
+          sicnu::app::NotificationStore::instance().list( filter ) )
+    {
+      sicnu::app::session::CrashRecordEntry entry;
+      entry.severity = record.severity;
+      entry.title = record.title;
+      entry.detail = record.detail;
+      entry.atMs = record.createdAtMs;
+      notifications.push_back( entry );
+    }
+  }
+  std::vector<sicnu::app::session::CrashTaskEntry> tasks;
+  {
+    const QList<sicnu::AlgorithmTaskInfo> allTasks =
+      sicnu::TaskCenter::instance().allTasks();
+    int taken = 0;
+    // allTasks is scheduler-ordered, not recency-ordered; the tail is the
+    // best-effort "most recently staged" slice — documented in the ADR.
+    for ( int i = allTasks.size() - 1; i >= 0 && taken < sicnu::app::session::CrashRecord::kMaxTasks;
+          --i, ++taken )
+    {
+      sicnu::app::session::CrashTaskEntry entry;
+      entry.name = allTasks[ i ].algorithmName.toStdString();
+      entry.status = std::to_string( static_cast<int>( allTasks[ i ].status ) );
+      entry.startMs = allTasks[ i ].startTime.isValid()
+                        ? allTasks[ i ].startTime.toMSecsSinceEpoch()
+                        : 0LL;
+      tasks.push_back( entry );
+    }
+  }
+  sicnu::app::session::CrashRecord::publishLivePayload(
+    sicnu::app::session::CrashRecord::buildLivePayload( notifications, tasks ) );
 }
 
 QgisDesktopWindow::~QgisDesktopWindow()

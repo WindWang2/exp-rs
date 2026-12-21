@@ -1833,6 +1833,168 @@ target_include_directories(test_notification_store PRIVATE
 )
 sicnu_discover_tests(test_notification_store TEST_PREFIX "test_notification_store::")
 
+# GOAL 02 (session-resilience track WP-A): Qt-free autosave sidecar core —
+# sicnu.autosave/1 marker contract, torn-copy refusal, corrupted-sidecar
+# retention, atomic publish, clean clearing.
+add_executable(test_autosave_store
+  test_autosave_store.cpp
+)
+target_link_libraries(test_autosave_store PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::session_core
+)
+target_include_directories(test_autosave_store PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_autosave_store TEST_PREFIX "test_autosave_store::")
+
+# GOAL 02 (session-resilience track WP-B): crash record core — marker
+# lifecycle, startup triage, bounded live payload, torn-record tolerance.
+add_executable(test_crash_record
+  test_crash_record.cpp
+)
+target_link_libraries(test_crash_record PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::session_core
+)
+target_include_directories(test_crash_record PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_crash_record TEST_PREFIX "test_crash_record::")
+
+# GOAL 02 (session-resilience track WP-B): one-shot safe-mode state —
+# request marker lifecycle, backend-override preservation, corrupted
+# markers degrade to invalid, engagement channels.
+add_executable(test_safe_mode
+  test_safe_mode.cpp
+)
+target_link_libraries(test_safe_mode PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::session_core
+)
+target_include_directories(test_safe_mode PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_safe_mode TEST_PREFIX "test_safe_mode::")
+
+# GOAL 02 (session-resilience track WP-B): the recovery dialog's three
+# choices against real sidecar/crash state — links the real shell library
+# (the dialog lives there) plus the session core.
+add_executable(test_recovery_dialog
+  test_recovery_dialog.cpp
+)
+target_link_libraries(test_recovery_dialog PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  Sicnu::session_core
+)
+target_include_directories(test_recovery_dialog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_recovery_dialog PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_recovery_dialog TEST_PREFIX "test_recovery_dialog::")
+
+# GOAL 02 (session-resilience track WP-C): Qt-free recent-projects store —
+# dedupe, rolling cap, pin protection, read-time missing marking.
+add_executable(test_recent_projects
+  test_recent_projects.cpp
+)
+target_link_libraries(test_recent_projects PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::session_core
+)
+target_include_directories(test_recent_projects PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_recent_projects TEST_PREFIX "test_recent_projects::")
+
+# GOAL 02 (session-resilience track WP-C): the start page dialog — four
+# entries, recent list projection with missing marks and pinned-first order.
+add_executable(test_start_page_dialog
+  test_start_page_dialog.cpp
+)
+target_link_libraries(test_start_page_dialog PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  Sicnu::session_core
+)
+target_include_directories(test_start_page_dialog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_start_page_dialog PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_start_page_dialog TEST_PREFIX "test_start_page_dialog::")
+
+# GOAL 02 (session-resilience track WP-D): the shortcut editor — modify +
+# persist round trip, conflict detection, restore defaults, injection-safe
+# persisted state.
+add_executable(test_shortcut_editor
+  test_shortcut_editor.cpp
+)
+target_link_libraries(test_shortcut_editor PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  Sicnu::session_core
+)
+target_include_directories(test_shortcut_editor PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_shortcut_editor PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_shortcut_editor TEST_PREFIX "test_shortcut_editor::")
+
+# GOAL 02 (review F-01/F-02 fixes): the WINDOW-level wiring the Qt-free cores
+# cannot prove — safe-mode plugin skip (shell observable) and the autosave
+# write path (identity + dirty preserved, real save clears). Links the real
+# shell like the full-shell lifecycle suite.
+add_executable(test_session_window_wiring
+  test_session_window_wiring.cpp
+)
+target_link_libraries(test_session_window_wiring PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  exprs_sdk
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  Sicnu::session_core
+)
+target_include_directories(test_session_window_wiring PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/tests
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_session_window_wiring PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_session_window_wiring TEST_PREFIX "test_session_window_wiring::")
+
 # GOAL 02 WP-B — support-bundle assembly + redaction contract (canary keys
 # must die before any byte reaches the staging directory).
 add_executable(test_diagnostics_bundle_redaction

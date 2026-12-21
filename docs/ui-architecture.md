@@ -1019,3 +1019,40 @@ JSON from one redacted document; credential-like keys masked, absolute
 paths reduced to basenames, URLs preserved whole with their nested paths).
 The export payload
 reaches only the operator-chosen file (§5.1 drop-to-export rule).
+## 39. Session resilience panels (session-resilience track)
+
+The session-resilience surfaces follow the same kernel/adapter split as
+§35–§38: the Qt-free cores (`Sicnu::session_core` — `session/autosave_store`,
+`session/crash_record`, `session/safe_mode`, `session/recent_projects`)
+own every byte of state; the dialogs in `sicnu_geo_rs_shell`
+(`session/recovery_dialog`, `session/start_page_dialog`,
+`session/shortcut_editor_dialog`) are thin projections. The full behavioral
+contract lives in `docs/development/session-resilience.md` and ADR 0213.
+
+- **RecoveryDialog** (startup, after an unclean exit): three choices —
+  recover the autosave copy, discard, view diagnostics (read-only crash
+  record view). The crash record additionally lands in the doctor bundle as
+  the `crash-record.json` / `crash-record-last.json` members.
+- **StartPageDialog** (startup chooser, `preferences/session/showStartPage`):
+  新建工程 / 打开工程 / 最近工程 / 快速体检 entries emit signals the shell
+  routes through its own slots — the page implements nothing. Recent rows
+  project `RecentProjects` with read-time missing marks (disabled rows,
+  explicit "(missing)" suffix, `statusError` foreground via `SicnuUi::Tokens`)
+  and pinned-first ordering.
+- **ShortcutEditorDialog** (Settings menu): the persistence/application layer
+  for the menu/toolbar QAction population (`preferences/shortcuts/<objectName>`).
+  CommandRegistry keeps owning the CANONICAL (default) command shortcuts and
+  its declaration-time duplicate gate (`test_shortcut_conflicts`) is
+  untouched; a persisted user override applies at runtime ON TOP of the
+  canonical value, outside that gate — the editor's conflict highlighting
+  covers its own population, which includes registry-projected actions.
+- **Preferences 会话 page**: registered through the existing
+  `PreferencesDialog::registerExternalPage` contract from
+  `main_window_misc.cpp` (extension rule: the page writes through
+  immediately — external pages have no OK/commit hook). Keys:
+  `preferences/session/autosaveIntervalSec` (30–600, 0 = off),
+  `preferences/session/reopenLastProject` (default false),
+  `preferences/session/showStartPage` (default true).
+- Session resilience notifications (safe-mode engaged, recovery outcomes,
+  autosave failures) append through the same `NotificationStore::append`
+  seam as §38.

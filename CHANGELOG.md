@@ -1,3 +1,37 @@
+## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
+
+GOAL 02: the desktop finally keeps working after a bad event — autosave,
+crash recovery, one-shot safe mode, recent projects / start page and a
+shortcut editor. Qt-free cores in `src/app/session/` (`Sicnu::session_core`),
+thin dialogs in the shell; behavior contract in ADR 0213 +
+`docs/development/session-resilience.md`.
+
+- **工程自动保存**: `AutosaveStore` sidecar `<name>.sicnu-autosave/`
+  (`sicnu.autosave/1` commit marker, crash-or-valid ordering), default
+  120 s (30–600, 0 = off) via `preferences/session/autosaveIntervalSec` on
+  the new 会话 preferences page. Never rides `writeProject` (mission
+  authority stays out); identity/dirty restored after the copy write;
+  cleared by a real save and clean exit.
+- **崩溃恢复与安全模式**: async-signal-safe `CrashRecord`
+  (`sicnu.crash-record/1` — POSIX sigaction + Windows SEH; pre-serialized
+  bounded payload double buffer; recent notifications/tasks ≤ 20 each),
+  `session-live.json` liveness marker for SIGKILL/power loss, startup
+  triage + `RecoveryDialog` (恢复 / 丢弃 / 查看诊断), crash records land in
+  the doctor bundle. One-shot safe mode (Settings menu request, env, or
+  `--safe-mode`): plugins unloaded, Pi backend falls back to Native through
+  the existing `agent/conversationBackend` preference (crash-safe restore),
+  remote sources offline via the existing gate.
+- **最近工程与起始页**: `RecentProjects` (`sicnu.recent-projects/1`, cap 20,
+  pins exempt, read-time missing marks), 工程 ▸ Recent Projects menu,
+  `StartPageDialog` (新建 / 打开 / 最近 / 快速体检 → Data Doctor dock),
+  `preferences/session/reopenLastProject`.
+- **快捷键编辑器**: `ShortcutEditorDialog` — list/search/rebind/conflict
+  highlight/restore-default over the named shortcut-bearing QActions;
+  persists `preferences/shortcuts/<objectName>`, applied once per launch.
+- ADR `0213-session-resilience.md`; ui-architecture §39; seven new test
+  suites (`test_autosave_store`, `test_crash_record`, `test_safe_mode`,
+  `test_recovery_dialog`, `test_recent_projects`, `test_start_page_dialog`,
+  `test_shortcut_editor`); bilingual (en-source `tr()` + `sicnu_zh_CN.ts`).
 ## [Unreleased] - Main-green & wave-4 debt (zcode/foundation-main-green-and-wave4-debt-202612)
 
 GOAL 01: master CI was red at compile time (Linux GCC), the #2739 defect-fix

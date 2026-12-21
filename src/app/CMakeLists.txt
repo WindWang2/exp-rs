@@ -36,6 +36,37 @@ set_target_properties(sicnu_notification_core PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
 
+# Session-resilience core (GOAL 02, session-resilience track): Qt-free
+# autosave sidecars, crash records, recent projects and safe-mode state —
+# the same independence rules as sicnu_notification_core (std::string /
+# Json::Value / filesystem; no Qt, no GUI), so the headless contract tests
+# link the core alone. The dialog layer lives in sicnu_geo_rs_shell.
+qt_add_library(sicnu_session_core STATIC
+    session/autosave_store.cpp
+    session/autosave_store.h
+    session/crash_record.cpp
+    session/crash_record.h
+    session/safe_mode.cpp
+    session/safe_mode.h
+    session/recent_projects.cpp
+    session/recent_projects.h
+)
+add_library(Sicnu::session_core ALIAS sicnu_session_core)
+target_include_directories(sicnu_session_core
+    PUBLIC
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_BINARY_DIR}
+)
+target_link_libraries(sicnu_session_core
+    PUBLIC
+        jsoncpp
+)
+set_target_properties(sicnu_session_core PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
+)
+
 qt_add_library(sicnu_qgis_display STATIC
     data_project_serializer.cpp
     data_project_serializer.h
@@ -159,6 +190,15 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     main_window_view.cpp
     main_window_misc.cpp
     main_window_processing.cpp
+    # Session resilience dialogs (GOAL 02, session-resilience track; the
+    # Qt-free cores live in sicnu_session_core above).
+    session/recovery_dialog.cpp
+    session/recovery_dialog.h
+    session/start_page_dialog.cpp
+    session/start_page_dialog.h
+    session/shortcut_editor_dialog.cpp
+    session/shortcut_editor_dialog.h
+    session/session_paths.h
     shell/schema_form_builder.cpp
     shell/workbench_enum_provider.cpp
     shell/task_panel_host.cpp
@@ -514,6 +554,9 @@ target_link_libraries(sicnu_geo_rs_shell PRIVATE
     qgis_analysis
     qgis_app_georef
     Sicnu::qgis_display
+    # Session resilience (GOAL 02): the Qt-free session cores the shell's
+    # autosave/crash/safe-mode/recent wiring calls into.
+    Sicnu::session_core
     Sicnu::session_map
     Sicnu::help_gui
     Sicnu::dataset
