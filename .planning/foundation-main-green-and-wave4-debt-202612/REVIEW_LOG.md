@@ -52,4 +52,4 @@
 §3.4 src 修复 → 测试映射:grader✓(3 用例含负例)、broker✓(阻塞 resolver 用例)、lab_source —(R3-4)、去 const✓(编译即验证 + 扫描器)、r22 oracle✓(gate 2 实跑)、W1b✓(gate 5 待跑)、#2723/24/25✓(5 钉 + 2 行为)、#2732✓(钉 + tooltip 双保险)。
 ## 门禁复核(Phase 8)
 
-- `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → (Phase 8 复跑)
+- `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → **0**,exit 0(2026-12-21 复跑;R2-1 已 fixed)。
