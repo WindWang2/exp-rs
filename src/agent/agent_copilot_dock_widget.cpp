@@ -20,7 +20,10 @@
 #include "widgets/results_panel_widget.h"
 #include "widgets/download_center_widget.h"
 #include "widgets/lineage_graph_widget.h"
+#include "widgets/conversation_list_widget.h" // GOAL 04 WP D session workbench
 
+#include <QFileDialog>
+#include <QLineEdit>
 #include <QTabWidget>
 
 #include <QCoreApplication>
@@ -123,6 +126,10 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   m_restoreBtn = new QPushButton( tr( "Restore conversation" ), mainWidget );
   m_restoreBtn->setObjectName( QStringLiteral( "agentRestoreConversation" ) );
   m_restoreBtn->setToolTip( tr( "Restore saved Pi history without restarting any tasks" ) );
+  m_sessionsBtn = new QPushButton( tr( "Sessions" ), mainWidget );
+  m_sessionsBtn->setObjectName( QStringLiteral( "agentSessionsButton" ) );
+  m_sessionsBtn->setToolTip( tr( "Show stored conversations: restore, branch or export" ) );
+  m_sessionsBtn->setCheckable( true );
 
   headerLayout->addWidget( new QLabel( tr( "Model:" ), mainWidget ) );
   headerLayout->addWidget( m_providerCombo, 1 );
@@ -132,6 +139,7 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   auto *historyLayout = new QHBoxLayout();
   historyLayout->setSpacing( 6 );
   historyLayout->addStretch();
+  historyLayout->addWidget( m_sessionsBtn );
   historyLayout->addWidget( m_clearBtn );
   historyLayout->addWidget( m_restoreBtn );
   mainLayout->addLayout( historyLayout );
@@ -165,6 +173,33 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
     QSettings().setValue( QStringLiteral( "agent/includeWorkspaceContext" ), checked );
   } );
   chatPageLayout->addWidget( m_includeWorkspaceContext );
+
+  // Session workbench (GOAL 04 WP D): stored conversations of this project —
+  // restore entry, branch (fork into a NEW conversation) and export. Hidden
+  // until the Sessions toggle arms it; the list refreshes on each reveal.
+  m_conversationList = new sicnu::agent::ConversationListWidget( chatPage );
+  m_conversationList->setObjectName( QStringLiteral( "agentConversationList" ) );
+  m_conversationList->setVisible( false );
+  chatPageLayout->addWidget( m_conversationList );
+  connect( m_sessionsBtn, &QPushButton::toggled, this,
+           [this]( bool checked )
+           {
+             if ( checked )
+             {
+               m_conversationList->setStore( checkpointStore() );
+               m_conversationList->setProjectId( m_projectId );
+               m_conversationList->setActiveConversation( m_conversationId );
+             }
+             m_conversationList->setVisible( checked );
+           } );
+  connect( m_conversationList, &sicnu::agent::ConversationListWidget::restoreRequested, this,
+           &AgentCopilotDockWidget::onConversationRestoreRequested );
+  connect( m_conversationList, &sicnu::agent::ConversationListWidget::forkRequested, this,
+           &AgentCopilotDockWidget::onConversationForkRequested );
+  connect( m_conversationList, &sicnu::agent::ConversationListWidget::exportRequested, this,
+           &AgentCopilotDockWidget::onConversationExportRequested );
+  connect( m_conversationList, &sicnu::agent::ConversationListWidget::actionNotice, this,
+           [this]( const QString &message ) { appendRefusalNotice( message ); } );
 
   // Chat Scroll Area
   m_scrollArea = new QScrollArea( chatPage );
@@ -637,6 +672,89 @@ void AgentCopilotDockWidget::cancelCurrentRunTasks()
   setRunStage( tr( "Canceling" ) );
   m_toolHost->cancelRun( m_currentRunId );
   if ( m_runtime ) m_runtime->cancelRun();
+}
+
+void AgentCopilotDockWidget::focusOutputsTab( const QString &executionFilter )
+{
+  if ( QTabWidget *tabs = findChild<QTabWidget *>( QStringLiteral( "agentCopilotTabs" ) ) )
+  {
+    if ( m_resultsPanel )
+      tabs->setCurrentWidget( m_resultsPanel );
+    if ( !executionFilter.isEmpty() && m_resultsPanel )
+    {
+      // Reuse the panel's existing named text filter; no GOAL 05 source change
+      // is needed (the run-history track stays inside its declared write scope).
+      if ( QLineEdit *filter = m_resultsPanel->findChild<QLineEdit *>(
+               QStringLiteral( "outputsFilterEdit" ) ) )
+        filter->setText( executionFilter ); // textChanged drives applyFilter
+    }
+  }
+}
+
+void AgentCopilotDockWidget::adoptConversationIdentity( const QString &conversationId )
+{
+  // Same persistence contract as refreshConversationIdentity: only the
+  // opaque conversation id rides in settings, never any credential.
+  m_conversationId = conversationId;
+  const QString key = QStringLiteral( "agent/piConversationIds/" ) + m_projectId;
+  QSettings().setValue( key, m_conversationId );
+}
+
+void AgentCopilotDockWidget::onConversationRestoreRequested( const QString &conversationId )
+{
+  if ( !isPiBackend() || m_isStreaming )
+  { appendRefusalNotice( tr( "Wait for the active run to finish before switching conversations." ) ); return; }
+  if ( m_toolHost->hasOwnedWork() )
+  { appendRefusalNotice( tr( "Wait for this conversation's native tasks to reach a terminal state before switching conversations." ) ); return; }
+  if ( conversationId != m_conversationId )
+    adoptConversationIdentity( conversationId );
+  // The restore flow loads the (now current) identity's checkpoint: it never
+  // sends a prompt, restores an approval or replays a task.
+  onRestoreClicked();
+}
+
+void AgentCopilotDockWidget::onConversationForkRequested( const QString &sourceConversationId,
+                                                          const QString &messageId )
+{
+  if ( !isPiBackend() || m_isStreaming )
+  { appendRefusalNotice( tr( "Wait for the active run to finish before branching a conversation." ) ); return; }
+  if ( m_toolHost->hasOwnedWork() )
+  { appendRefusalNotice( tr( "Wait for this conversation's native tasks to reach a terminal state before branching." ) ); return; }
+  const QString newId = conversationUuid();
+  const auto forked =
+      checkpointStore().forkConversation( m_projectId, sourceConversationId, newId, messageId );
+  if ( !forked )
+  {
+    appendRefusalNotice( tr( "Branch refused (%1). Branch from the most recent valid checkpoint instead." ).arg( forked.error ) );
+    return;
+  }
+  if ( m_sessionsBtn->isChecked() )
+  {
+    m_conversationList->setProjectId( m_projectId );
+    m_conversationList->setActiveConversation( newId );
+  }
+  const QString branchedFrom = sourceConversationId;
+  appendRefusalNotice( tr( "Branched %1 into a new conversation. The original conversation is unchanged." ).arg( branchedFrom ) );
+  adoptConversationIdentity( newId );
+  onRestoreClicked();
+}
+
+void AgentCopilotDockWidget::onConversationExportRequested(
+  const QString &conversationId, bool markdown, const QByteArray &payload )
+{
+  const QString filter = markdown ? tr( "Markdown (*.md)" ) : tr( "JSON (*.json)" );
+  const QString suffix = markdown ? QStringLiteral( "md" ) : QStringLiteral( "json" );
+  const QString suggested =
+    QStringLiteral( "conversation-%1.%2" ).arg( conversationId.left( 13 ), suffix );
+  // GOAL autonomy default 5: the only write target is the path the operator
+  // explicitly picks; cancelling exports nothing.
+  const QString path = QFileDialog::getSaveFileName( this, tr( "Export conversation" ), suggested, filter );
+  if ( path.isEmpty() ) return;
+  QFile file( path );
+  if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  { appendRefusalNotice( tr( "Cannot write %1" ).arg( path ) ); return; }
+  file.write( payload );
+  appendRefusalNotice( tr( "Exported conversation %1 to %2" ).arg( conversationId.left( 13 ), path ) );
 }
 
 bool AgentCopilotDockWidget::stopForProjectChange( int timeoutMs )

@@ -23,6 +23,7 @@
 #include "framework/fused_chain.h"
 #include "framework/worker_execution_route.h"
 #include "framework/execution_resource_bridge.h"
+#include "framework/run_record_store.h"
 #include "runtime/observability/execution_telemetry.h"
 #include "runtime/observability/fault_point.h"
 #include "runtime/observability/trace.h"
@@ -1231,10 +1232,11 @@ void TaskCenter::fireTaskCompletionCallbacks( long taskId )
     {
         QMutexLocker locker( &m_mutex );
         auto it = m_completionCallbacks.find( taskId );
-        if ( it == m_completionCallbacks.end() )
-            return;
-        toFire = it.value(); // copy…
-        m_completionCallbacks.erase( it ); // …then erase: exactly-once even if a callback re-registers
+        if ( it != m_completionCallbacks.end() )
+        {
+            toFire = it.value(); // copy…
+            m_completionCallbacks.erase( it ); // …then erase: exactly-once even if a callback re-registers
+        }
         const auto infoIt = m_tasks.find( taskId );
         if ( infoIt != m_tasks.end() )
         {
@@ -1244,6 +1246,29 @@ void TaskCenter::fireTaskCompletionCallbacks( long taskId )
     }
     if ( !deliver )
         return; // task pruned between erase and snapshot: nothing meaningful to deliver
+    // GOAL 04 (run history): exactly-once terminal record for every
+    // submission surface — GUI dialogs, CLI pipelines, MCP and copilot/Pi
+    // all funnel through this chokepoint; dispatcher-noted flows refine the
+    // surface via noteTaskSurface. Runs even when no completion callback was
+    // registered. The write never affects the task state — failures degrade
+    // to the warning sink inside the store.
+    sicnu::run_history::TerminalRun run;
+    run.taskId = snapshot.taskId;
+    run.algorithmId = snapshot.algorithmId.toStdString();
+    run.sourceTag = snapshot.source.toStdString();
+    run.startedAtMs = snapshot.startTime.isValid() ? snapshot.startTime.toMSecsSinceEpoch() : 0;
+    run.finishedAtMs = snapshot.endTime.isValid() ? snapshot.endTime.toMSecsSinceEpoch() : 0;
+    run.params = sicnu::processing::variantToJsonValue( snapshot.parameterMap );
+    for ( const QString &line : snapshot.logBuffer )
+        run.logLines.push_back( line.toStdString() );
+    for ( long parent : snapshot.parentTaskIds )
+        run.parentTaskIds.push_back( parent );
+    run.resultPayload = snapshot.resultPayload;
+    run.statusName = snapshot.status == sicnu::TaskStatus::Completed ? "completed"
+                     : snapshot.status == sicnu::TaskStatus::Failed  ? "failed"
+                     : snapshot.status == sicnu::TaskStatus::Canceled ? "canceled"
+                                                                     : "";
+    sicnu::run_history::recordTerminalRun( run );
     for ( const auto &cb : toFire )
         cb( snapshot );
 }

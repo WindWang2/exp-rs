@@ -3,6 +3,7 @@
 #include "platform/durable_sidecar.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -10,6 +11,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QLockFile>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringDecoder>
 #include <QUuid>
@@ -455,6 +457,477 @@ ConversationCheckpointLoadResult ConversationCheckpointStore::load( const Conver
   if ( !state.error.isEmpty() ) return { state.found, {}, {}, {}, {}, {}, {}, state.error };
   return { state.found, state.checkpointJson, state.checkpointSha256, state.restoreMode, state.migratedFrom,
     state.interruptedRunId, state.executionRefs, {} };
+}
+
+// ── Conversation workbench (GOAL 04 WP D) ─────────────────────────────────
+namespace
+{
+
+constexpr qsizetype kMaxListEntries = 512;
+
+/// Light envelope parse shared by listing / fork / export: envelope-facts
+/// only (the closed sicnu.pi-conversation-store/1 shape), never a second
+/// implementation of the SDK entry semantics. Returns an empty object and
+/// @p error set on refusal.
+QJsonObject readEnvelopeLight( const QString &path, QString *error )
+{
+    if ( const QString fileError = checkFile( path ); !fileError.isEmpty() )
+    {
+        if ( error ) *error = fileError;
+        return {};
+    }
+    const auto loaded = platform::sidecar::read( path.toUtf8().toStdString(), {}, Store::kMaxStoreBytes );
+    if ( loaded.source == platform::sidecar::ReadSource::Missing )
+    {
+        if ( error ) *error = QStringLiteral( "checkpoint_not_found" );
+        return {};
+    }
+    if ( loaded.source != platform::sidecar::ReadSource::Main )
+    {
+        if ( error ) *error = QStringLiteral( "checkpoint_store_corrupt" );
+        return {};
+    }
+    const QByteArray bytes( loaded.bytes.data(), static_cast<qsizetype>( loaded.bytes.size() ) );
+    QJsonObject envelope;
+    if ( !parseObject( bytes, envelope ).isEmpty() )
+    {
+        if ( error ) *error = QStringLiteral( "checkpoint_store_corrupt" );
+        return {};
+    }
+    if ( envelope.value( QStringLiteral( "schema" ) ).toString()
+         != QLatin1String( "sicnu.pi-conversation-store/1" ) )
+    {
+        if ( error ) *error = QStringLiteral( "checkpoint_store_version_unsupported" );
+        return {};
+    }
+    return envelope;
+}
+
+bool isCredentialLikeKey( const QString &key )
+{
+    static const char *kStems[] = {
+        "password", "passwd", "pwd", "token", "secret", "apikey",
+        "credential", "authorization", "privatekey", "accesskey",
+    };
+    // Separator/case-insensitive: "privateKey" and "PRIVATE-KEY" hit the
+    // same stems as "private_key" (review 2-P2-1).
+    QString normalized;
+    normalized.reserve( key.size() );
+    for ( const QChar c : key )
+    {
+        if ( c == QLatin1Char( '-' ) || c == QLatin1Char( '_' ) )
+            continue;
+        normalized.append( c.toLower() );
+    }
+    for ( const char *stem : kStems )
+        if ( normalized.contains( QLatin1String( stem ) ) )
+            return true;
+    return false;
+}
+
+/// Machine-absolute path scrub (GOAL gate 4): whole-value absolute paths and
+/// embedded POSIX/Windows path tokens reduce to their basename. A candidate
+/// must start a "token" — string start or after whitespace/quote/open
+/// bracket — so URL path segments ("https://host/data/scene.tif", where the
+/// candidate "/data/…" is preceded by the host text) are never mangled
+/// (review 2-P2-3); the whole-value URL keeps its nested path.
+QString scrubPaths( const QString &value )
+{
+    static const QRegularExpression embeddedPosix(
+        QStringLiteral( R"((?:^|(?<=[\s("'\[<{]))/(?:[\w.@+-]+/)+[\w.@+-]+)" ),
+        QRegularExpression::DotMatchesEverythingOption |
+            QRegularExpression::MultilineOption );
+    static const QRegularExpression embeddedWindows(
+        QStringLiteral( R"((?:^|(?<=[\s("'\[<{]))[A-Za-z]:\\(?:[\w.@+-]+\\)+[\w.@+-]+)" ),
+        QRegularExpression::MultilineOption );
+    QString result = value;
+    QRegularExpressionMatchIterator it = embeddedPosix.globalMatch( result );
+    while ( it.hasNext() )
+    {
+        const QRegularExpressionMatch match = it.next();
+        const QString captured = match.captured( 0 );
+        const qsizetype lastSlash = captured.lastIndexOf( QLatin1Char( '/' ) );
+        result.replace( captured, captured.mid( lastSlash + 1 ) );
+    }
+    it = embeddedWindows.globalMatch( result );
+    while ( it.hasNext() )
+    {
+        const QRegularExpressionMatch match = it.next();
+        const QString captured = match.captured( 0 );
+        const qsizetype lastSlash = captured.lastIndexOf( QLatin1Char( '\\' ) );
+        result.replace( captured, captured.mid( lastSlash + 1 ) );
+    }
+    return result;
+}
+
+QJsonValue redactValue( const QJsonValue &value )
+{
+    if ( value.isArray() )
+    {
+        QJsonArray array;
+        for ( const QJsonValue &item : value.toArray() )
+            array.append( redactValue( item ) );
+        return array;
+    }
+    if ( value.isObject() )
+    {
+        // Materialize first: iterating a temporary's begin()/end() leaves
+        // the iterators dangling at the end of the for-init statement.
+        const QJsonObject source = value.toObject();
+        QJsonObject object;
+        for ( auto it = source.begin(); it != source.end(); ++it )
+        {
+            if ( isCredentialLikeKey( it.key() ) )
+                object.insert( it.key(), QStringLiteral( "[redacted]" ) );
+            else
+                object.insert( it.key(), redactValue( it.value() ) );
+        }
+        return object;
+    }
+    if ( value.isString() )
+        return scrubPaths( value.toString() );
+    return value;
+}
+
+QString messageText( const QJsonObject &message )
+{
+    const QJsonValue content = message.value( QStringLiteral( "content" ) );
+    if ( content.isString() )
+        return content.toString();
+    QString text;
+    for ( const QJsonValue &part : content.toArray() )
+    {
+        const QJsonObject block = part.toObject();
+        if ( block.value( QStringLiteral( "type" ) ).toString() == QLatin1String( "text" ) )
+            text += block.value( QStringLiteral( "text" ) ).toString();
+    }
+    return text;
+}
+
+/// Message bodies are data, not Markdown structure. A fence longer than any
+/// backtick run in the body keeps headings/code fences inside the message
+/// from forging the export document (review #2 P3).
+QString fencedMessageText( const QString &text )
+{
+    int longestRun = 0;
+    int run = 0;
+    for ( const QChar c : text )
+    {
+        run = c == QLatin1Char( '`' ) ? run + 1 : 0;
+        longestRun = std::max( longestRun, run );
+    }
+    const QString fence( std::max( 3, longestRun + 1 ), QLatin1Char( '`' ) );
+    return fence + QStringLiteral( "\n" ) + text + QStringLiteral( "\n" ) + fence;
+}
+
+/// The leaf→root walk shared by listing, message-anchored forks and export.
+/// A cycle/missing parent simply ends the chain; callers that require a
+/// selected anchor validate membership before using it.
+QList<QJsonObject> messageChain( const QJsonObject &checkpoint )
+{
+    QHash<QString, QJsonObject> byId;
+    for ( const QJsonValue &value : checkpoint.value( QStringLiteral( "entries" ) ).toArray() )
+    {
+        const QJsonObject entry = value.toObject();
+        byId.insert( entry.value( QStringLiteral( "id" ) ).toString(), entry );
+    }
+    QList<QJsonObject> messages;
+    QSet<QString> visited;
+    QString id = checkpoint.value( QStringLiteral( "leafId" ) ).toString();
+    while ( !id.isEmpty() && byId.contains( id ) && !visited.contains( id )
+            && visited.size() < 16384 )
+    {
+        visited.insert( id );
+        const QJsonObject entry = byId.value( id );
+        if ( entry.value( QStringLiteral( "type" ) ).toString() == QLatin1String( "message" ) )
+            messages.prepend( entry.value( QStringLiteral( "message" ) ).toObject() );
+        id = entry.value( QStringLiteral( "parentId" ) ).toString();
+    }
+    return messages;
+}
+
+} // namespace
+
+QList<ConversationSummary> ConversationCheckpointStore::listConversations(
+    const QString &projectId ) const
+{
+    QList<ConversationSummary> summaries;
+    if ( const QString error = checkDirectory( m_directory, false ); !error.isEmpty() )
+        return summaries;
+    const QFileInfoList files =
+        QDir( m_directory )
+            .entryInfoList( { QStringLiteral( "*.conversation.json" ) }, QDir::Files,
+                            QDir::Time | QDir::Reversed );
+    for ( const QFileInfo &info : files )
+    {
+        if ( summaries.size() >= kMaxListEntries )
+            break;
+        QString error;
+        const QJsonObject envelope = readEnvelopeLight( info.absoluteFilePath(), &error );
+        if ( !error.isEmpty() || envelope.isEmpty() )
+            continue; // corrupt/foreign files are skipped, never reset
+        ConversationSummary summary;
+        summary.projectId = envelope.value( QStringLiteral( "projectId" ) ).toString();
+        summary.conversationId = envelope.value( QStringLiteral( "conversationId" ) ).toString();
+        if ( summary.projectId.isEmpty() || summary.conversationId.isEmpty() )
+            continue;
+        if ( !projectId.isEmpty() && summary.projectId != projectId )
+            continue;
+        const QJsonObject checkpoint =
+            envelope.value( QStringLiteral( "checkpoint" ) ).toObject();
+        summary.status = checkpoint.value( QStringLiteral( "status" ) ).toString();
+        summary.piVersion = checkpoint.value( QStringLiteral( "piVersion" ) ).toString();
+        summary.restoreMode = envelope.value( QStringLiteral( "restoreMode" ) ).toString();
+        if ( summary.restoreMode.isEmpty() )
+            summary.restoreMode = restoreModeFor( summary.piVersion );
+        summary.sizeBytes = info.size();
+        summary.savedAtMs = info.lastModified().toMSecsSinceEpoch();
+        summaries.append( summary );
+    }
+    return summaries;
+}
+
+QList<ConversationMessageSummary> ConversationCheckpointStore::listMessages(
+    const QString &projectId, const QString &conversationId ) const
+{
+    QList<ConversationMessageSummary> messages;
+    if ( !identity( projectId ) || !identity( conversationId ) )
+        return messages;
+    if ( const QString error = checkDirectory( m_directory, false ); !error.isEmpty() )
+        return messages;
+    const QString path = storagePath( m_directory, { projectId, conversationId, {}, {}, {} } );
+    QLockFile lock( path + QStringLiteral( ".lock" ) );
+    if ( !lock.tryLock( 0 ) )
+        return messages;
+    QString error;
+    const QJsonObject envelope = readEnvelopeLight( path, &error );
+    if ( !error.isEmpty() || envelope.isEmpty() )
+        return messages;
+    if ( envelope.value( QStringLiteral( "projectId" ) ).toString() != projectId
+         || envelope.value( QStringLiteral( "conversationId" ) ).toString() != conversationId )
+        return messages;
+    const QJsonObject checkpoint = envelope.value( QStringLiteral( "checkpoint" ) ).toObject();
+    if ( checkpoint.isEmpty()
+         || checkpoint.value( QStringLiteral( "schema" ) ).toString()
+                != QLatin1String( "sicnu.pi-checkpoint/1" )
+         || checkpoint.value( QStringLiteral( "status" ) ).toString()
+                != QLatin1String( "completed" ) )
+        return messages;
+
+    // The selector shows display text only, but it still re-redacts on read
+    // exactly like export — legacy/corrupt captures must not leak a secret
+    // into the workbench preview.
+    const QJsonObject redacted = redactValue( checkpoint ).toObject();
+    QHash<QString, QJsonObject> entries;
+    for ( const QJsonValue &value : redacted.value( QStringLiteral( "entries" ) ).toArray() )
+    {
+        const QJsonObject entry = value.toObject();
+        entries.insert( entry.value( QStringLiteral( "id" ) ).toString(), entry );
+    }
+    QSet<QString> ancestors;
+    QString id = redacted.value( QStringLiteral( "leafId" ) ).toString();
+    while ( !id.isEmpty() && entries.contains( id ) && !ancestors.contains( id )
+            && ancestors.size() < 16384 )
+    {
+        ancestors.insert( id );
+        id = entries.value( id ).value( QStringLiteral( "parentId" ) ).toString();
+    }
+    for ( const QJsonValue &value : redacted.value( QStringLiteral( "entries" ) ).toArray() )
+    {
+        const QJsonObject entry = value.toObject();
+        const QString entryId = entry.value( QStringLiteral( "id" ) ).toString();
+        if ( !ancestors.contains( entryId )
+             || entry.value( QStringLiteral( "type" ) ).toString() != QLatin1String( "message" ) )
+            continue;
+        const QJsonObject message = entry.value( QStringLiteral( "message" ) ).toObject();
+        QString preview = messageText( message );
+        if ( preview.size() > 96 )
+            preview = preview.left( 93 ) + QStringLiteral( "..." );
+        preview.replace( QLatin1Char( '\n' ), QLatin1Char( ' ' ) );
+        messages.append( { entryId, message.value( QStringLiteral( "role" ) ).toString(), preview } );
+    }
+    return messages;
+}
+
+ConversationForkResult ConversationCheckpointStore::forkConversation(
+    const QString &projectId, const QString &sourceConversationId,
+    const QString &newConversationId, const QString &messageId ) const
+{
+    if ( !identity( projectId ) || !identity( sourceConversationId )
+         || !identity( newConversationId ) )
+        return { false, {}, QStringLiteral( "checkpoint_store_invalid_binding" ) };
+    if ( newConversationId == sourceConversationId )
+        return { false, {}, QStringLiteral( "checkpoint_fork_same_conversation" ) };
+    if ( const QString error = checkDirectory( m_directory, false ); !error.isEmpty() )
+        return { false, {}, error };
+
+    const QString sourcePath = storagePath(
+        m_directory, { projectId, sourceConversationId, {}, {}, {} } );
+    QLockFile sourceLock( sourcePath + QStringLiteral( ".lock" ) );
+    if ( !sourceLock.tryLock( 0 ) )
+        return { false, {}, QStringLiteral( "checkpoint_store_busy" ) };
+
+    QString error;
+    const QJsonObject envelope = readEnvelopeLight( sourcePath, &error );
+    if ( !error.isEmpty() || envelope.isEmpty() )
+        return { false, {}, error.isEmpty() ? QStringLiteral( "checkpoint_not_found" ) : error };
+    if ( envelope.value( QStringLiteral( "projectId" ) ).toString() != projectId
+         || envelope.value( QStringLiteral( "conversationId" ) ).toString()
+                != sourceConversationId )
+        return { false, {}, QStringLiteral( "checkpoint_binding_mismatch" ) };
+    const QJsonObject sourceCheckpoint =
+        envelope.value( QStringLiteral( "checkpoint" ) ).toObject();
+    if ( sourceCheckpoint.isEmpty()
+         || sourceCheckpoint.value( QStringLiteral( "schema" ) ).toString()
+                != QLatin1String( "sicnu.pi-checkpoint/1" )
+         || sourceCheckpoint.value( QStringLiteral( "status" ) ).toString()
+                != QLatin1String( "completed" )
+         || restoreModeFor(
+                sourceCheckpoint.value( QStringLiteral( "piVersion" ) ).toString() )
+                .isEmpty() )
+        return { false, {}, QStringLiteral( "checkpoint_invalid" ) };
+    // GOAL default 2: an interrupted/unacknowledged marker refuses the fork —
+    // branch from the most recent valid checkpoint instead.
+    if ( !envelope.value( QStringLiteral( "incompleteRunId" ) ).toString().isEmpty() )
+        return { false, {}, QStringLiteral( "checkpoint_interruption_pending" ) };
+
+    // The fork shares the history but is a NEW conversation: the checkpoint's
+    // conversation identity is rewritten, the digest fields travel with the
+    // history so the derived file passes its own binding validation.
+    QJsonObject forkedCheckpoint = sourceCheckpoint;
+    if ( !messageId.isEmpty() )
+    {
+        // Message-anchored fork: retain exactly the selected message's
+        // ancestor chain and make that message the derived leaf. The source
+        // checkpoint is never modified; an invalid/off-chain anchor refuses
+        // and the UI points back to the most recent valid checkpoint.
+        QHash<QString, QJsonObject> entries;
+        for ( const QJsonValue &value : sourceCheckpoint.value( QStringLiteral( "entries" ) ).toArray() )
+        {
+            const QJsonObject entry = value.toObject();
+            entries.insert( entry.value( QStringLiteral( "id" ) ).toString(), entry );
+        }
+        // The selector only offers the current leaf chain; enforce the same
+        // invariant at the store seam so a caller cannot fork a stale side
+        // branch that is no longer reachable from the checkpoint leaf.
+        QSet<QString> leafAncestors;
+        QString leaf = sourceCheckpoint.value( QStringLiteral( "leafId" ) ).toString();
+        while ( !leaf.isEmpty() && entries.contains( leaf ) && !leafAncestors.contains( leaf )
+                && leafAncestors.size() < 16384 )
+        {
+            leafAncestors.insert( leaf );
+            leaf = entries.value( leaf ).value( QStringLiteral( "parentId" ) ).toString();
+        }
+        if ( !leaf.isEmpty() || !leafAncestors.contains( messageId ) )
+            return { false, {}, QStringLiteral( "checkpoint_fork_message_invalid" ) };
+        QSet<QString> ancestors;
+        QString id = messageId;
+        bool valid = entries.contains( id )
+                     && entries.value( id ).value( QStringLiteral( "type" ) ).toString()
+                            == QLatin1String( "message" );
+        while ( valid && !id.isEmpty() && entries.contains( id ) && !ancestors.contains( id )
+                && ancestors.size() < 16384 )
+        {
+            ancestors.insert( id );
+            id = entries.value( id ).value( QStringLiteral( "parentId" ) ).toString();
+        }
+        if ( !valid || !id.isEmpty() )
+            return { false, {}, QStringLiteral( "checkpoint_fork_message_invalid" ) };
+        QJsonArray kept;
+        for ( const QJsonValue &value : sourceCheckpoint.value( QStringLiteral( "entries" ) ).toArray() )
+        {
+            const QJsonObject entry = value.toObject();
+            if ( ancestors.contains( entry.value( QStringLiteral( "id" ) ).toString() ) )
+                kept.append( entry );
+        }
+        forkedCheckpoint.insert( QStringLiteral( "entries" ), kept );
+        forkedCheckpoint.insert( QStringLiteral( "leafId" ), messageId );
+    }
+    forkedCheckpoint.insert( QStringLiteral( "conversationId" ), newConversationId );
+    const ConversationCheckpointBinding forkBinding{
+        projectId, newConversationId,
+        sourceCheckpoint.value( QStringLiteral( "sdkReceiptSha256" ) ).toString(),
+        sourceCheckpoint.value( QStringLiteral( "toolRevision" ) ).toString(),
+        sourceCheckpoint.value( QStringLiteral( "systemPromptSha256" ) ).toString() };
+    const QByteArray forkedJson =
+        QJsonDocument( forkedCheckpoint ).toJson( QJsonDocument::Compact );
+    // saveCompleted owns the derived file's sidecar durability and lock.
+    const ConversationCheckpointWriteResult saved =
+        saveCompleted( forkBinding, forkedJson );
+    if ( !saved )
+        return { false, {}, saved.error };
+    return { true, newConversationId, {} };
+}
+
+ConversationExportResult ConversationCheckpointStore::exportConversation(
+    const QString &projectId, const QString &conversationId, bool markdown ) const
+{
+    if ( !identity( projectId ) || !identity( conversationId ) )
+        return { false, {}, QStringLiteral( "checkpoint_store_invalid_binding" ) };
+    if ( const QString error = checkDirectory( m_directory, false ); !error.isEmpty() )
+        return { false, {}, error };
+
+    const QString path = storagePath( m_directory, { projectId, conversationId, {}, {}, {} } );
+    QLockFile lock( path + QStringLiteral( ".lock" ) );
+    if ( !lock.tryLock( 0 ) )
+        return { false, {}, QStringLiteral( "checkpoint_store_busy" ) };
+
+    QString error;
+    const QJsonObject envelope = readEnvelopeLight( path, &error );
+    if ( !error.isEmpty() || envelope.isEmpty() )
+        return { false, {}, error.isEmpty() ? QStringLiteral( "checkpoint_not_found" ) : error };
+    if ( envelope.value( QStringLiteral( "projectId" ) ).toString() != projectId
+         || envelope.value( QStringLiteral( "conversationId" ) ).toString() != conversationId )
+        return { false, {}, QStringLiteral( "checkpoint_binding_mismatch" ) };
+    const QJsonObject checkpoint =
+        envelope.value( QStringLiteral( "checkpoint" ) ).toObject();
+    if ( checkpoint.isEmpty() )
+        return { false, {}, QStringLiteral( "checkpoint_not_found" ) };
+
+    // Redact first: nothing unredacted can leak through either form.
+    const QJsonValue redactedCheckpoint = redactValue( checkpoint );
+    const QJsonObject redacted = redactedCheckpoint.toObject();
+
+    const QByteArray payload = [&]
+    {
+        if ( !markdown )
+        {
+            QJsonObject document{ { QStringLiteral( "schema" ),
+                                    QStringLiteral( "sicnu.conversation-export/1" ) },
+                { QStringLiteral( "format" ), QStringLiteral( "json" ) },
+                { QStringLiteral( "projectId" ), projectId },
+                { QStringLiteral( "conversationId" ), conversationId },
+                { QStringLiteral( "exportedAtMs" ),
+                  static_cast<qint64>( QDateTime::currentMSecsSinceEpoch() ) },
+                { QStringLiteral( "checkpoint" ), redacted } };
+            return QJsonDocument( document ).toJson( QJsonDocument::Indented );
+        }
+
+        // Markdown: walk the history chain from the leaf (the same entry /
+        // parentId walk the dock's restore rendering performs), then render
+        // each message's role + fenced text.
+        const QList<QJsonObject> messages = messageChain( redacted );
+        QString markdownText;
+        markdownText += QStringLiteral( "# Conversation export\n\n" );
+        markdownText += QStringLiteral( "- schema: sicnu.conversation-export/1\n" );
+        markdownText += QStringLiteral( "- project: %1\n" ).arg( projectId );
+        markdownText += QStringLiteral( "- conversation: %1\n" ).arg( conversationId );
+        markdownText += QStringLiteral( "- exportedAtMs: %1\n" )
+                            .arg( QDateTime::currentMSecsSinceEpoch() );
+        markdownText += QStringLiteral( "- piVersion: %1\n" )
+                            .arg( redacted.value( QStringLiteral( "piVersion" ) ).toString() );
+        markdownText += QStringLiteral( "- messages: %1\n\n" ).arg( messages.size() );
+        for ( const QJsonObject &message : messages )
+        {
+            markdownText += QStringLiteral( "## %1\n\n" )
+                                .arg( message.value( QStringLiteral( "role" ) ).toString() );
+            markdownText += fencedMessageText( messageText( message ) ) + QStringLiteral( "\n\n" );
+        }
+        return markdownText.toUtf8();
+    }();
+    if ( payload.isEmpty() )
+        return { false, {}, QStringLiteral( "checkpoint_invalid" ) };
+    return { true, payload, {} };
 }
 
 } // namespace sicnu::agent::runtime

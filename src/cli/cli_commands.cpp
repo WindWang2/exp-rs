@@ -37,6 +37,7 @@
 #include "rs_pipeline_runner.h"
 #include "cli_project_ops.h"
 #include "outputs_commands.h"
+#include "history_commands.h"
 #include "cli_dataset_commands.h"
 #include "cli_lab_commands.h"
 #include "cli_agent_ops_commands.h"
@@ -3270,6 +3271,10 @@ bool isCliCommand( const QString &firstArg )
                                            // Outputs management (GOAL 05): generated
                                            // outputs list/export/verify/purge.
                                            "outputs",
+                                           // Run history center (GOAL 04 WP-C):
+                                           // read-only list/show over the
+                                           // persisted run records.
+                                           "history",
                                            // GOAL 02 WP-B: one-shot support bundle.
                                            "doctor" };
     return kCommands.contains( firstArg );
@@ -3382,6 +3387,13 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
         // governed project seam.
         const QString sub = args.isEmpty() ? QString() : args.takeFirst();
         return sicnu::cli::commandOutputs( sub, std::move( args ), io );
+    }
+    if ( command == "history" )
+    {
+        // Run history center (GOAL 04 WP C): read-only list/show over the
+        // persisted sicnu.run-record/1 store.
+        const QString sub = args.isEmpty() ? QString() : args.takeFirst();
+        return sicnu::cli::commandHistory( sub, std::move( args ), io );
     }
     if ( command == "catalog" )
     {

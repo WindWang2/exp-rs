@@ -21,6 +21,8 @@ add_executable(sicnu_geo_rs_cli
     cli_project_ops.cpp
     outputs_commands.cpp
     outputs_commands.h
+    history_commands.cpp
+    history_commands.h
     rs_pipeline_runner.cpp
     help_cli_projections.cpp
     # Unified Help 6.0: embedded knowledge content (RCC init in the exe).

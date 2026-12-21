@@ -39,6 +39,7 @@ namespace sicnu::agent
 class ResultsPanelWidget;
 class DownloadCenterWidget;
 class LineageGraphWidget;
+class ConversationListWidget;
 }
 
 class QgsMapCanvas;
@@ -68,6 +69,17 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     bool isRunActive() const { return m_isStreaming; }
     /// Reconcile owned work before New/Open/Exit replaces the GUI project.
     bool stopForProjectChange( int timeoutMs = 30000 );
+
+    /// GOAL 04 (run history): raises the 产物 Outputs tab and filters it to
+    /// @p executionFilter (a wire execution id, e.g. "task-42") so the run
+    /// history panel's output link lands on the matching run group. Reuses
+    /// the panel's existing named text filter; no GOAL 05 source change.
+    void focusOutputsTab( const QString &executionFilter );
+
+    /// GOAL 04 WP D (copilot session workbench): adopts a conversation id
+    /// from the session workbench (same settings persistence contract as
+    /// refreshConversationIdentity: only the opaque id rides in settings).
+    void adoptConversationIdentity( const QString &conversationId );
 
     /// Human-readable summary of the current/last agent run inspector state.
     /// Exposed for tests; before the first run the run/stage fields use "-"
@@ -105,6 +117,13 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     void onRestoreClicked();
     /// Cancels all TaskCenter tasks submitted during the current run.
     void cancelCurrentRunTasks();
+
+    // GOAL 04 WP D session-workbench actions (from ConversationListWidget).
+    void onConversationRestoreRequested( const QString &conversationId );
+    void onConversationForkRequested( const QString &sourceConversationId,
+                                      const QString &messageId );
+    void onConversationExportRequested( const QString &conversationId, bool markdown,
+                                        const QByteArray &payload );
 
     void onReasoningTokenReceived( const QString &text );
     void onContentTokenReceived( const QString &text );
@@ -278,6 +297,11 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
     /// 四期 (WP D) R2-6: coalescing debounce for lineage rebuilds (created
     /// lazily in setupMapHooks; 250 ms, matching the outputs panel).
     QTimer *m_lineageRebuildTimer = nullptr;
+
+    /// GOAL 04 WP D: stored-conversation workbench list (Chat page, above
+    /// the scroll area, hidden until the Sessions toggle arms it).
+    ConversationListWidget *m_conversationList = nullptr;
+    QPushButton *m_sessionsBtn = nullptr;
 };
 
 } // namespace sicnu::agent

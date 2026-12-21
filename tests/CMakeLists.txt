@@ -655,6 +655,36 @@ sicnu_add_dialog_test(test_notification_center_dialog
   TEST_PREFIX "test_notification_center_dialog::"
 )
 
+# GOAL 04 WP B — run history panel (offscreen, thin shell over the Qt-free
+# run-history core): newest-first projection, search + the four filters,
+# details pane, pin and the outputs link seam.
+sicnu_add_dialog_test(test_run_history_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
+  SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
+          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
+  EXTRA_LIBS Sicnu::run_history_core
+  TEST_PREFIX "test_run_history_dialog::"
+)
+
+# GOAL 04 WP C — one-click rerun: typed parameter reconstruction, schema
+# drift against the current descriptor, and the resubmission through
+# TaskCenter (the original seam) with the rerun landing as its own record.
+sicnu_add_dialog_test(test_run_rerun
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
+  SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
+          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
+  EXTRA_LIBS Sicnu::run_history_core
+  TEST_PREFIX "test_run_rerun::"
+)
+
+# GOAL 04 WP D — copilot session workbench: the conversation list widget
+# over a real checkpoint store, and the fork/export store seam.
+sicnu_add_test(test_conversation_list TEST_PREFIX "test_conversation_list::")
+target_link_libraries(test_conversation_list PRIVATE sicnu_agent)
+
+sicnu_add_test(test_conversation_fork_export TEST_PREFIX "test_conversation_fork_export::")
+target_link_libraries(test_conversation_fork_export PRIVATE sicnu_agent)
+
 # Phase-2 WP C — Qt-free metrics export + threshold seam (light runtime target).
 sicnu_add_io_test(test_observability_export)
 target_link_libraries(test_observability_export PRIVATE sicnu_runtime)
@@ -1461,6 +1491,45 @@ target_include_directories(test_tool_call_dispatcher PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_tool_call_dispatcher)
+
+# GOAL 04 (run history center): sicnu.run-record/1 model — schema round trip
+# with millisecond-precision epoch-ms timestamps (double/qint64), malformed
+# input rejection, surface vocabulary + source-tag mapping, sanitization,
+# log-tail bounding, committed-output counting. Qt-free; links only the
+# run-history core.
+add_executable(test_run_record test_run_record.cpp)
+target_link_libraries(test_run_record PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::run_history_core
+)
+sicnu_link_jsoncpp(test_run_record)
+target_include_directories(test_run_record PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_run_record TEST_PREFIX "test_run_record::")
+
+# GOAL 04 WP-A store + terminal hook: newest-first listing with the four
+# filters, execution-id dedup, pin/unpin across reopen, the 10,000-row
+# rolling cap (oldest unpinned first), volatile memory fallback + warning
+# sink, four-surface terminal records (gui/cli/mcp/pi), dispatcher surface
+# notes, and a real TaskCenter integration case. QtCore-only otherwise.
+add_executable(test_run_record_store test_run_record_store.cpp)
+target_link_libraries(test_run_record_store PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::run_history_core
+  sicnu_processing
+  sicnu_task_center
+  sicnu_workflow_runtime
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_run_record_store)
+target_include_directories(test_run_record_store PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_run_record_store TEST_PREFIX "test_run_record_store::")
 
 # Unified Execution Plane — the real spine (plane → TaskCenter → JobEngine →
 # registry adapter) with behavioral stub algorithms; covers the #559 deadlock
@@ -10324,6 +10393,51 @@ set_tests_properties(cli_outputs_publish PROPERTIES
   LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs_publish)
+
+# Run history center track (GOAL 04 / WP-C): `history` CLI e2e. The fixture
+# seeds a real sicnu.run-record/1 store; cli_history drives the actual
+# sicnu_geo_rs_cli binary over list/show (subprocess, ADR 0211 contract).
+add_executable(cli_history_fixture
+  cli_history_fixture.cpp
+)
+target_link_libraries(cli_history_fixture PRIVATE
+  Qt6::Core
+  Sicnu::run_history_core
+)
+target_include_directories(cli_history_fixture PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(cli_history_fixture PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+add_test(
+  NAME cli_history_fixture_setup
+  COMMAND cli_history_fixture "${CMAKE_BINARY_DIR}/cli-history-fixture.db"
+)
+set_tests_properties(cli_history_fixture_setup PROPERTIES
+  FIXTURES_SETUP cli_history_fixture
+  TIMEOUT 300
+  LABELS SLOW
+)
+sicnu_set_test_env(cli_history_fixture_setup)
+set(_sicnu_py_cli_history ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_history)
+  set(_sicnu_py_cli_history python3)
+endif()
+add_test(
+  NAME cli_history
+  COMMAND ${_sicnu_py_cli_history}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_history.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-history-fixture.db"
+)
+set_tests_properties(cli_history PROPERTIES
+  FIXTURES_REQUIRED cli_history_fixture
+  TIMEOUT 600
+  LABELS SLOW
+)
+sicnu_set_test_env(cli_history)
 
 # Phase-2 WP B: `data-doctor run|report` driven as a real subprocess against
 # scratch inputs (ADR 0211 exit codes + envelope; no governed-project fixture

@@ -126,7 +126,8 @@ TEST_CASE( "Theme: Light and Dark stylesheets exist and have selector parity", "
   // 4. Core shell selectors check
   const QStringList requiredCoreSelectors = {
     QStringLiteral( "#rsRibbonBar" ),
-    QStringLiteral( "#rsRibbonQat" ),
+    // "#rsRibbonQat" was dropped: no widget carries that objectName any more
+    // (only rsRibbonQatBrand/Sep) and #2683 removed the dead QSS rule blocks.
     QStringLiteral( "QToolButton[ribbonCompact=\"true\"]" ),
     QStringLiteral( "#rsRibbonTabRow" ),
     QStringLiteral( "QPushButton#rsRibbonTabButton" ),

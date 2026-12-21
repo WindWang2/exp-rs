@@ -1436,6 +1436,41 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     </message>
 </context>
 <context>
+    <name>ConversationListWidget</name>
+    <message>
+        <source>Stored conversations of this project. Branching derives a NEW conversation from the selected checkpoint; the original is never rewritten.</source>
+        <translation>本项目已保存的会话。分支会从所选检查点派生一个新会话；原会话不会被改写。</translation>
+    </message>
+    <message>
+        <source>Branch from message</source>
+        <translation>从消息分支</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>分支</translation>
+    </message>
+    <message>
+        <source>Export Markdown</source>
+        <translation>导出 Markdown</translation>
+    </message>
+    <message>
+        <source>Export JSON</source>
+        <translation>导出 JSON</translation>
+    </message>
+    <message>
+        <source>Latest checkpoint</source>
+        <translation>最近有效检查点</translation>
+    </message>
+    <message>
+        <source>Export refused: %1</source>
+        <translation>导出被拒绝：%1</translation>
+    </message>
+</context>
+<context>
     <name>CrossSectionWidget</name>
     <message>
         <source>Profile start and end points must differ.</source>
@@ -25036,6 +25071,36 @@ Remove anyway?</source>
     <message>
         <source> %1 downstream runs truncated (node ceiling).</source>
         <translation> %1 个下游运行被截断（节点上限）。</translation>
+        <source>All algorithms</source>
+        <translation>全部算法</translation>
+    </message>
+    <message>
+        <source>Algorithm &apos;%1&apos; is no longer registered</source>
+        <translation>算法“%1”已不再注册</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; was recorded as %2 — not reproducible; rerun omits it</source>
+        <translation>输入“%1”记录为 %2——不可复原；重跑将省略该输入</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; was recorded redacted; rerun omits it</source>
+        <translation>输入“%1”在记录中已脱敏；重跑将省略该输入</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; was recorded as the file name &apos;%2&apos; — confirm the data source in the current workspace</source>
+        <translation>输入“%1”仅记录了文件名“%2”——请确认当前工作区中的数据源</translation>
+    </message>
+    <message>
+        <source>Missing required input &apos;%1&apos;</source>
+        <translation>缺少必需输入“%1”</translation>
+    </message>
+    <message>
+        <source>Input &apos;%1&apos; expects a path, recorded as %2</source>
+        <translation>输入“%1”应为路径，记录值为 %2</translation>
+    </message>
+    <message>
+        <source>Run history write degraded</source>
+        <translation>运行历史写入降级</translation>
     </message>
 </context>
 <context>
@@ -25444,6 +25509,10 @@ Click the button below to import data, or press Ctrl+O to open an existing proje
     <message>
         <source>Runtime Observability</source>
         <translation>运行时可观测</translation>
+    </message>
+    <message>
+        <source>Run History</source>
+        <translation>运行历史</translation>
     </message>
     <message>
         <source>Initializing Python...</source>
@@ -94669,6 +94738,163 @@ Object labels already assigned to this class are not cleared automatically and c
     </message>
 </context>
 <context>
+    <name>RunHistoryDelegate</name>
+    <message>
+        <source>★</source>
+        <translation>★</translation>
+    </message>
+</context>
+<context>
+    <name>RunHistoryDialog</name>
+    <message>
+        <source>Search algorithm, execution or parameter…</source>
+        <translation>搜索算法、执行或参数…</translation>
+    </message>
+    <message>
+        <source>All statuses</source>
+        <translation>全部状态</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Any time</source>
+        <translation>任意时间</translation>
+    </message>
+    <message>
+        <source>Last 24 hours</source>
+        <translation>最近 24 小时</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>最近 7 天</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>最近 30 天</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>全部来源</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>参数</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>Log tail (last 200 lines)</source>
+        <translation>日志尾部（最后 200 行）</translation>
+    </message>
+    <message>
+        <source>Metrics</source>
+        <translation>指标</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>置顶</translation>
+    </message>
+    <message>
+        <source>Rerun</source>
+        <translation>重跑</translation>
+    </message>
+    <message>
+        <source>Show outputs</source>
+        <translation>查看产物</translation>
+    </message>
+    <message>
+        <source>Run history stays session-local: %1</source>
+        <translation>运行历史仅保留在本会话：%1</translation>
+    </message>
+    <message>
+        <source>%1 runs (session-local)</source>
+        <translation>%1 条运行（会话内）</translation>
+    </message>
+    <message>
+        <source>%1 runs</source>
+        <translation>%1 条运行</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>取消置顶</translation>
+    </message>
+    <message>
+        <source>Unpinned %1</source>
+        <translation>已取消置顶 %1</translation>
+    </message>
+    <message>
+        <source>Pinned %1</source>
+        <translation>已置顶 %1</translation>
+    </message>
+    <message>
+        <source>Algorithm schema changed</source>
+        <translation>算法 Schema 已变更</translation>
+    </message>
+    <message>
+        <source>The algorithm schema changed since this run. Review the differences before resubmitting.</source>
+        <translation>该算法的 Schema 自此次运行后已变更。重新提交前请先核对差异。</translation>
+    </message>
+    <message>
+        <source>Rerun cancelled for %1</source>
+        <translation>%1 的重跑已取消</translation>
+    </message>
+    <message>
+        <source>Resubmitted %1 as task-%2</source>
+        <translation>已重新提交 %1 为 task-%2</translation>
+    </message>
+    <message>
+        <source>Rerun rejected for %1</source>
+        <translation>%1 的重跑被拒绝</translation>
+    </message>
+</context>
+<context>
+    <name>RunHistoryModel</name>
+    <message>
+        <source>Algorithm</source>
+        <translation>算法</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>持续时间</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>产物数</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>已置顶</translation>
+    </message>
+</context>
+<context>
     <name>RuntimeObservabilityDialog</name>
     <message>
         <source>Fault registry spike</source>
@@ -100189,6 +100415,14 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>恢复已保存的 Pi 对话记录，不重新启动任务</translation>
     </message>
     <message>
+        <source>Sessions</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>Show stored conversations: restore, branch or export</source>
+        <translation>显示已保存的会话：恢复、分支或导出</translation>
+    </message>
+    <message>
         <source>Chat</source>
         <translation>对话</translation>
     </message>
@@ -100219,6 +100453,50 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Outputs exported to %1%2</source>
         <translation>产物已导出至 %1%2</translation>
+    </message>
+    <message>
+        <source>Wait for the active run to finish before switching conversations.</source>
+        <translation>请等待当前运行结束后再切换会话。</translation>
+    </message>
+    <message>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before switching conversations.</source>
+        <translation>请等待该会话的原生任务到达终态后再切换会话。</translation>
+    </message>
+    <message>
+        <source>Wait for the active run to finish before branching a conversation.</source>
+        <translation>请等待当前运行结束后再分支会话。</translation>
+    </message>
+    <message>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before branching.</source>
+        <translation>请等待该会话的原生任务到达终态后再分支。</translation>
+    </message>
+    <message>
+        <source>Branch refused (%1). Branch from the most recent valid checkpoint instead.</source>
+        <translation>分支被拒绝（%1）。请改为从最近的有效检查点分支。</translation>
+    </message>
+    <message>
+        <source>Branched %1 into a new conversation. The original conversation is unchanged.</source>
+        <translation>已将 %1 分支为新会话。原会话保持不变。</translation>
+    </message>
+    <message>
+        <source>Markdown (*.md)</source>
+        <translation>Markdown (*.md)</translation>
+    </message>
+    <message>
+        <source>JSON (*.json)</source>
+        <translation>JSON (*.json)</translation>
+    </message>
+    <message>
+        <source>Export conversation</source>
+        <translation>导出会话</translation>
+    </message>
+    <message>
+        <source>Cannot write %1</source>
+        <translation>无法写入 %1</translation>
+    </message>
+    <message>
+        <source>Exported conversation %1 to %2</source>
+        <translation>已将会话 %1 导出到 %2</translation>
     </message>
     <message>
         <source>This Pi session continues to use %1. Clear or restore the conversation to start a new session using the updated model settings.</source>

@@ -64,6 +64,61 @@ struct SICNU_AGENT_EXPORT ConversationCheckpointLoadResult
   explicit operator bool() const { return error.isEmpty(); }
 };
 
+/// Conversation workbench additions (GOAL 04 WP D): envelope-facts listing,
+/// forking into a NEW conversation file and redacted Markdown/JSON export
+/// (schema sicnu.conversation-export/1). Listing parses only the closed
+/// product envelope (no SDK entry semantics — that stays the Node module's
+/// job); forking never rewrites the source bytes; export re-redacts
+/// credential-like keys and machine-absolute paths on top of the capture
+/// scrub (GOAL autonomy default 5: exports only reach operator-chosen paths,
+/// so the store returns the payload and the caller picks the destination).
+struct SICNU_AGENT_EXPORT ConversationSummary
+{
+  QString projectId;
+  QString conversationId;
+  /// Checkpoint status field ("completed" for restorable conversations).
+  QString status;
+  QString piVersion;
+  /// "full" or "history-only" per the version admission table.
+  QString restoreMode;
+  qint64 sizeBytes = 0;
+  /// File modification time in epoch ms (0 when unreadable).
+  qint64 savedAtMs = 0;
+};
+
+/// One selectable branch anchor in the session workbench. The id is the
+/// checkpoint entry id; preview is bounded display text only (never a
+/// credential-bearing payload).
+struct SICNU_AGENT_EXPORT ConversationMessageSummary
+{
+  QString id;
+  QString role;
+  QString preview;
+};
+
+struct SICNU_AGENT_EXPORT ConversationForkResult
+{
+  bool committed = false;
+  /// The derived conversation id (echoed back on success).
+  QString newConversationId;
+  /// Empty on success, otherwise a fixed code ("checkpoint_*" family —
+  /// a missing or invalid source refuses the fork; the original stays intact).
+  QString error;
+
+  explicit operator bool() const { return committed && error.isEmpty(); }
+};
+
+struct SICNU_AGENT_EXPORT ConversationExportResult
+{
+  bool ok = false;
+  /// Markdown or JSON payload per @p format; empty on failure.
+  QByteArray payload;
+  /// Empty on success, otherwise a fixed code.
+  QString error;
+
+  explicit operator bool() const { return ok && error.isEmpty(); }
+};
+
 /// Product-owned persistence only. No settings/profile discovery and no model,
 /// task, approval or replay callbacks. The caller supplies an absolute private
 /// product directory and redacts secrets before passing validated Node data.
@@ -111,6 +166,41 @@ class SICNU_AGENT_EXPORT ConversationCheckpointStore final
 
     /// Read-only. Does not create the directory, remove markers or start work.
     ConversationCheckpointLoadResult load( const ConversationCheckpointBinding &binding ) const;
+
+    // ── Conversation workbench (GOAL 04 WP D) ───────────────────────────
+    /// Envelope-facts listing of the stored conversations, newest save first.
+    /// @p projectId empty lists every project. Read-only; files that fail the
+    /// envelope parse are skipped (never reset).
+    QList<ConversationSummary> listConversations( const QString &projectId = QString() ) const;
+
+    /// Chronological message anchors on the source checkpoint's leaf chain.
+    /// Read-only; an unknown conversation returns an empty list. Used by the
+    /// session workbench's "branch from message" selector.
+    QList<ConversationMessageSummary> listMessages( const QString &projectId,
+                                                    const QString &conversationId ) const;
+
+    /// Derives a NEW conversation file from the source checkpoint (same
+    /// history entries, digest fields and project; a new conversation id
+    /// supplied by the caller). When @p messageId is non-empty the fork is
+    /// anchored at that message: only its ancestor chain is retained and the
+    /// derived checkpoint's leafId becomes that message. The source bytes are
+    /// never rewritten; a missing/invalid source or branch anchor refuses the
+    /// fork. The fork is a sibling conversation — restoring it starts a NEW
+    /// session seeded with the shared history; the original continues
+    /// independently.
+    ConversationForkResult forkConversation( const QString &projectId,
+                                             const QString &sourceConversationId,
+                                             const QString &newConversationId,
+                                             const QString &messageId = QString() ) const;
+
+    /// sicnu.conversation-export/1 — @p markdown false yields the redacted
+    /// JSON form; true yields Markdown rendered from the same document.
+    /// Credential-like keys are redacted and machine-absolute paths are
+    /// reduced to their basenames. Read-only; the caller chooses the
+    /// destination (GOAL autonomy default 5).
+    ConversationExportResult exportConversation( const QString &projectId,
+                                                 const QString &conversationId,
+                                                 bool markdown ) const;
 
   private:
     QString m_directory;

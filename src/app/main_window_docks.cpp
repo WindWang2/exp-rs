@@ -12,6 +12,8 @@
 #include "processing/framework/output_retention.h"  // GOAL 02: RetentionPlan fields for the sink
 #include "app/notification_store.h"  // GOAL 02 WP A
 #include "app/dialogs/notification_center_dialog.h"  // GOAL 02 WP A
+#include "app/dialogs/run_history_dialog.h"  // GOAL 04 WP B
+#include "processing/framework/run_record_store.h"  // GOAL 04: store open + warning sink
 #include "data/data_asset.h"
 #include "data/data_manager.h"
 #include "processing/framework/json_params_converter.h"
@@ -523,6 +525,59 @@ void QgisDesktopWindow::setupDockWidgets()
         dock->hide();
     }
 
+    // Run History (GOAL 04 WP B): persisted cross-session run records over
+    // the Qt-free RunRecordStore (sicnu.run-record/1). No main_window.h
+    // member (the GOAL 02 D-010 precedent): parented here, reachable by
+    // objectName, toggled from the Window menu below. The history follows
+    // the open workspace's governance DB via the store-path provider; the
+    // terminal-hook warning sink lands in the notification center (D-11).
+    {
+        auto *dock = new QDockWidget( tr( "Run History" ), this );
+        dock->setObjectName( QStringLiteral( "RunHistoryDock" ) );
+        auto *panel = new sicnu::app::RunHistoryDialog( dock );
+        panel->setStorePathProvider( [ this ]() -> std::string {
+            sicnu::app::ProjectContext *context = projectContext();
+            if ( !context )
+                return {};
+            const sicnu::workspace::WorkspaceService &service =
+                context->workspaceService();
+            return service.isStoreOpen() ? service.storePath().toStdString()
+                                         : std::string();
+        } );
+        sicnu::run_history::setRunRecordWarningSink(
+            []( const std::string &message )
+            {
+                sicnu::app::NotificationStore::instance().append(
+                    "run-history", "warning",
+                    QObject::tr( "Run history write degraded" ).toStdString(),
+                    message );
+            } );
+        if ( sicnu::app::ProjectContext *context = projectContext() )
+        {
+            const sicnu::workspace::WorkspaceService &service =
+                context->workspaceService();
+            if ( service.isStoreOpen() )
+                sicnu::run_history::RunRecordStore::instance().open(
+                    service.storePath().toStdString() );
+        }
+        connect( panel, &sicnu::app::RunHistoryDialog::showOutputsRequested,
+                 this, [ this ]( const QString &executionId )
+                 {
+                     showAgentCopilot();
+                     if ( auto *copilot =
+                              qobject_cast<sicnu::agent::AgentCopilotDockWidget *>(
+                                  m_agentCopilotDock ) )
+                         copilot->focusOutputsTab( executionId );
+                 } );
+        connect( panel, &sicnu::app::RunHistoryDialog::actionFeedback,
+                 this, [ this ]( const QString &message )
+                 { statusBar()->showMessage( message, 5000 ); } );
+        dock->setWidget( panel );
+        addDockWidget( Qt::RightDockWidgetArea, dock );
+        tabifyDockWidget( m_workflowDock, dock );
+        dock->hide();
+    }
+
     // Window menu — add dock toggle actions
     // Data Manager toggle is added in setupDataManagerPanel() (created later).
     if (m_windowMenu) {
@@ -555,6 +610,10 @@ void QgisDesktopWindow::setupDockWidgets()
         if ( QDockWidget *notificationDock =
                  findChild<QDockWidget *>( QStringLiteral( "NotificationCenterDock" ) ) )
             m_windowMenu->addAction( notificationDock->toggleViewAction() );
+        // Run History — same no-member objectName pattern (GOAL 04 WP B).
+        if ( QDockWidget *runHistoryDock =
+                 findChild<QDockWidget *>( QStringLiteral( "RunHistoryDock" ) ) )
+            m_windowMenu->addAction( runHistoryDock->toggleViewAction() );
         // Task panel dock is created after setupDockWidgets (setupRibbonAndTaskPanel);
         // its toggle action is added there once the dock exists.
         m_windowMenu->addSeparator();

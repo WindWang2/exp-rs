@@ -964,3 +964,8 @@ r6_dev.cmd
 !.planning/pi-acceptance-host-agnostic-202612/
 .planning/pi-acceptance-host-agnostic-202612/*
 !.planning/pi-acceptance-host-agnostic-202612/*.md
+
+# Run history center track (04) planning artifacts (markdown only).
+!.planning/feature-run-history-center-202612/
+.planning/feature-run-history-center-202612/*
+!.planning/feature-run-history-center-202612/*.md

@@ -6,6 +6,7 @@
 #include "json_params_converter.h"
 #include "schema_validator.h"
 #include "task_center.h"
+#include "run_record_store.h"
 
 #include "output_committer.h"
 #include "data/data_manager.h"
@@ -728,6 +729,12 @@ bool ToolCallDispatcher::submitParsed( const ParsedEnvelope &parsed, CompletionC
 
   if ( taskIdOut )
     *taskIdOut = taskId;
+
+  // GOAL 04 (run history): record this dispatcher-mediated flow's surface
+  // provenance ("mcp"/"agent"/…) — the terminal record written by
+  // TaskCenter::fireTaskCompletionCallbacks uses the note over the generic
+  // task source tag (DECISIONS D-07).
+  sicnu::run_history::noteTaskSurface( taskId, mSourceTag.toStdString() );
 
   if ( allowWatcher && mWatcher )
   {
