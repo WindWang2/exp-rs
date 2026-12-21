@@ -18,7 +18,7 @@
 | macOS 断言原文 | `gh api repos/WindWang2/exp-rs/actions/jobs/155254235741/logs --allow-escape-sequences` | `test_r22_infra_bundle_guard: FAIL: incremental: existing bundle content was deleted`(脚本行 `sh tests/test_r22_infra_bundle_guard.sh --repo-root .`,exit 1;前置 2 个 FAST ctest 全过) |
 | #2739 清单 | `git show --stat 07758c42c^2` | 50 files, +2006/−236;25 行清单见 BASELINE.md §3 |
 | configure | `cmake --preset linux-dev`(worktree 内) | **exit 0**,Configuring done 47.8 s,Generating done 37.1 s,binary `.build/linux-dev` |
-| 全量构建(第 1 次) | `cmake --build --preset linux-dev` | **exit 1** @ [179/12122] `moc` on `src/core/layout/qgslayoutitemgroup.h` signal 11;非资源压力(load 3.3,RSS<1GB);重试进行中 |
+| 全量构建(第 1 次) | `cmake --build --preset linux-dev` | **exit 1** @ [179/12122] `moc` on `src/core/layout/qgslayoutitemgroup.h` signal 11;非资源压力(load 3.3,RSS<1GB);重试后最终 exit 0,见「实测验证」 |
 | 资源监控 | `for i in $(seq 1 400); do …; sleep 60; done > /tmp/build_resources.log` | 每 60 s 采样 load + RSS(后台,400 上限) |
 
 预算计量(Phase 0 @ 23:08–23:22):时间戳/工具调用次数/触及文件数 — 工具调用 22 次,触及文件:worktree 内 GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE + .gitignore。
@@ -77,7 +77,7 @@
 | R2–R3(准备) | #2739 25 行映射核对(子代理 #1 独立复核:4 处勘误已入 BASELINE §3 — 2718/2721/2722/2737 测试归属、2723 无测试、2714/15 范围收窄);wave5 目标 4 个 11 用例注册(含 R2-6 负例)(grader×2 / broker×1 / 源契约钉×5 / 行为导出×2) | `cmake --preset linux-dev` ×2 | exit 0 ×2 | 构建完成后跑 wave5 + 25 行回归 |
 | 构建中断(外部) | 首次重试构建在 [1918/11943](链接 libqgis_core 时)被外部信号终止:`ninja: build stopped: interrupted by user.`(非本 track 发出;宿主 3 个并行 track 构建,未见本 track 内 kill)。日志 /tmp/build.log,断点续建 /tmp/build2.log | (监控中) |
 | R4 | 9 条 scope-deferred 处置:already-fixed ×5(X-UI-06-F02 #2630 / AG-13-F01 #2694 / AG-13-F02 #1733+5cf0127d3f+抽样复核 / SP-02-F03 fa305efdbc / SP-07-F03 totalMatches)+ UI-18-F03 already-fixed(R30-T07 #2061)= 6 条;实修 ×3(SP-04-F01/05-F06/07-F02) | 现场逐条核对 + 修复后定向 ctest(待构建) | (回填) | R5–R8 |
-| R5–R8 | 15 条 followup:already-fixed ×1(AG-03-F02,raster_display_service.cpp:44 现场注释)+ wontfix-needs-design ×14(逐条依据 = 原审查理由,现场现状逐一核实未变);#2646 P3 ×4 复核入表;W1b 悬挂根因(64f8a43629 模态 Save/Discard;两用例未武装 armModalRecorder → exec() 永久阻塞,自 12-08 必然悬挂)+ 测试侧修复 | 现场 grep/reads + ctest -R test_r14_D_vector_edit_honesty --timeout 120(待构建) | (回填) | R9 |
+| R5–R8 | 15 条 followup:already-fixed ×1(AG-03-F02,raster_display_service.cpp:44 现场注释)+ wontfix-needs-design ×14(逐条依据 = 原审查理由,现场现状逐一核实未变);#2646 P3 ×4 复核入表;W1b 悬挂根因(64f8a43629 模态 Save/Discard;两用例未武装 armModalRecorder → exec() 永久阻塞,自 12-08 必然悬挂)+ 测试侧修复 | 现场 grep/reads + `ctest -R test_r14_D_vector_edit_honesty --timeout 120` | **24/24 passed**,exit 0;deferred 处置表 28 行,open=0 | R9 |
 
 ## `git status --porcelain` 存档
 

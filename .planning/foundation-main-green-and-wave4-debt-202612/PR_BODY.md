@@ -87,7 +87,7 @@ Track: `zcode/foundation-main-green-and-wave4-debt-202612` · base: `origin/mast
 
 | 状态 | 编号 | 位置 | 处置说明 |
 | --- | --- | --- | --- |
-| wontfix-needs-design | R2-8 | src/processing/framework/output_retention.cpp(sink 注入点) | evaluateRetention 唯一调用方仍是 CLI 进程(outputs_commands.cpp:586);GUI dry-run 面属新增产品面(D-012 决策保留),接口存在、sink 语义被 test_output_retention 锁定 |
+| wontfix-needs-design | R2-8 | src/processing/framework/output_retention.cpp(sink 注入点) | evaluateRetention 唯一调用方仍是 CLI 进程(outputs_commands.cpp:586);GUI dry-run 面属新增产品面(source-track D-012 决策保留),接口存在、sink 语义被 test_output_retention 锁定 |
 | wontfix-needs-design | R2-15 残余 | src/app/dialogs/notification_center_dialog.cpp(重开探测) | WorkspaceService 无 store 生命周期信号(其头不在本 track 写范围),窗口级 file-identity 探测列为后续项;残余与 #2646 处置时一致 |
 | wontfix-needs-design | R2-17 | src/app/diagnostics_bundle.cpp(home 大小写) | 产品目标 Linux,大小写不敏感 home 替换维持不做(代码内限界注释保留) |
 | wontfix-needs-design | R3-8 | src/app/notification_store.h(beforeMs) | NotificationFilter::beforeMs 仅测试使用,头注释 Reserved 保留;SQL/内存双路径对称性所需(notification_store.cpp:406/448/464 现场核实) |

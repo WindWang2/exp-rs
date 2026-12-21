@@ -132,7 +132,7 @@ R2–R3 起点结论:25 处修复中 ≥ 14 处已带 #2739 自带回归测试;�
 
 | # | 级别 | 位置 | 内容 | 原 justification |
 | --- | --- | --- | --- | --- |
-| R2-8 | P3 | `output_retention.cpp` sink | retention 在 GUI 进程无 dry-run 调用点 | 接口存在、sink 语义已被测试锁定;GUI dry-run 面属新增产品面(D-012) |
+| R2-8 | P3 | `output_retention.cpp` sink | retention 在 GUI 进程无 dry-run 调用点 | 接口存在、sink 语义已被测试锁定;GUI dry-run 面属新增产品面(source-track D-012) |
 | R2-15(残余) | P3 | `notification_center_dialog.cpp` | 治理库"同路径原地重建"的重开探测残余 | WorkspaceService 无 store 生命周期信号(头不在当时写范围),file-identity 探测列后续 |
 | R2-17(限界) | P3 | `diagnostics_bundle.cpp` | home 大小写不敏感替换不做 | 产品目标 Linux |
 | R3-8 | P3 | `notification_store.h` | `NotificationFilter::beforeMs` 仅测试使用 | 头注释已标 Reserved,SQL/内存双路径对称性所需 |
