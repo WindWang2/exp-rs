@@ -5,7 +5,6 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <QString>
-#include <QFileInfo>
 #include <QTemporaryDir>
 #include <gdal.h>
 #include <cpl_conv.h>
@@ -32,8 +31,9 @@ static QString validRasterPath()
 
 static QString invalidRasterPath()
 {
-    // Create a path that exists but is not a valid raster — triggers GDAL error
-    return QFileInfo(__FILE__).absolutePath() + "/../CMakeLists.txt"; // text file, not raster
+    // __FILE__ is relative in this out-of-source build; use the source root
+    // so the existing non-raster file is found from CTest's build workdir.
+    return QStringLiteral( CMAKE_SOURCE_DIR ) + QStringLiteral( "/CMakeLists.txt" );
 }
 
 TEST_CASE("GdalErrorHandler captures GDAL errors", "[gdal][errors]")
