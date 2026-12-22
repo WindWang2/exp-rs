@@ -242,3 +242,15 @@ discharged per GOAL precedence). Format: `D-<phase>-<n> · <topic>`.
   border: none;` — sibling-consistent chrome) rather than weakening the test's
   required list: the test's contract is the stricter master direction, and the
   rule is inert until the container appears.
+- **Superseded after merge (2026-12-22) — this ruling was wrong.** No widget
+  carries the objectName `rsRibbonQat` (only `rsRibbonQatBtn/Sep/Brand`), so
+  the rule block is dead styling. #2683 (`1aefca77c0`) had already removed the
+  dead blocks and added the guard `test_app_swarm_w4_21::x-ui-01-f04` (no
+  `#rsRibbonQat {` in either QSS); in parallel GOAL 04 phase 5 (`ad40325874`,
+  merged with #2742) dropped `#rsRibbonQat` from the parity test's required
+  list — the real fix for the drift this track saw on its base (`07758c42c7`).
+  After the batch merge of #2740–#2744 the parity test no longer needs the
+  selector, and the blocks added here were the ONLY new failure this track
+  left on master (263 failures on `61b0c992dc`, 255 of them shared with the
+  #2743 control run). **Corrected in `zcode/fix-ribbonqat-dead-qss-202612`:
+  both blocks reverted (byte-identical reversal of `cc2cf3a502`).**

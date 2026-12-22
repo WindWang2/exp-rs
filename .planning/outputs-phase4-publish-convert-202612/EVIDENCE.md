@@ -248,3 +248,44 @@ REVIEW_LOG.md 的三个 findings 表，状态已翻转）。
 
 收尾：PR 已建，**不合并、不等 checks**（runbook 第 8 步）。reviewer 修改请求视为
 同一 track 续跑（第 9 步）。
+
+## Post-merge（2026-12-22，CI 三方比对）
+
+PR #2740 经合并提交 `c59167a568` 进入 master，随后 #2741–#2744 批量合入（头
+`61b0c992dc`）。`SICNU GEO RS - Autonomous Platform CI` 三方比对（本 track 立项时
+ci=never，以下仅为合并后的事实核对，不作为完成证据）：
+
+| 运行 | Tier 1 | Tier 2 | 结论 |
+| --- | --- | --- | --- |
+| 基线 `07758c42c7`（run 50308062127） | 编译失败 | 编译失败 | `tests/test_obia_integration.cpp:45`（`const double*` → `double*`），测试未运行 |
+| PR #2740（run 50678825248） | 编译失败 | 编译失败 | 与基线逐字相同 → 本 PR 零新增失败；测试未在 CI 运行 |
+| #2743 PR 运行 = 基线 + 转绿修复（run 50710616167，不含 #2740/#2741/#2742/#2744） | 261 失败 | — | 对照组 |
+| master 头 `61b0c992dc`（run 50829976173） | 263 失败 / 12919 | runner 磁盘耗尽（`ld: No space left on device`） | 与对照组共有 255；仅头部新增 8 |
+
+- master 的红是存量：263 个失败分布在 208 个测试可执行文件上，255 个在对照组同样失败。
+- 仅头部新增的 8 项：7 项不属本 track（`test_workbench_full_shell_lifecycle` SIGABRT ×4、
+  `test_harness_loop_termination`、`test_verify_chain_locale_matrix` ×2 —— runner 缺逗号
+  小数 locale）；**1 项由本 track 引入**：`test_app_swarm_w4_21::x-ui-01-f04`（WP E 的
+  D-5-2 加回的 `#rsRibbonQat` 死规则块，决策更正见 DECISIONS.md）。
+- 逐项核过与本 track 改动面有交集的其余失败，均非本 track：`test_surface_snapshot`
+  （工具数 376/377，多出的是带 medium/purpose/task facet 的配方类工具）、Tool catalog
+  预算（`rs:` 算子目录超 2281 字节）、CLI 命令表（缺 `data-doctor`/`history`）、help
+  knowledge（缺 `command.layer.relocate`）、`build wiring drift` ×5（swarm w4/w6b 的
+  测试源/幽灵链接/缺 include，三份完整清单零命中本 track 文件）、
+  `test_r32_t05_agent_dock` ×2（`sendPrompt` 在基线与 master 间逐字相同，拒绝后输入框
+  不留文本的行为在基线即已如此）、`test_stac_client`、`test_contract_projection_9`。
+- 本 track 的测试家族在 master 头 CI 上全部通过：stac_publish 8/8、lineage_graph 4/4、
+  archived_read 8/8、export_convert 9/9、results_panel 3/3 + preview_dnd 5/5、
+  mcp_resources 7/7、asset_output_tools 7/7、output_catalog 19/19 + index 7/7 +
+  split_resume 7/7、retention 8/8 + archive 16/16、download_center 3/3、
+  theme_selector_parity 4/4。`cli_outputs*` 属慢速层，该次 Tier 2 在链接阶段中止，
+  未在 CI 运行（本地 118/118 ×2、cli 家族 5/5 ×5）。
+
+### 修复分支 `zcode/fix-ribbonqat-dead-qss-202612`
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 修复 | 撤回 `resources/styles.qss` 与 `resources/styles-dark.qss` 的 `#rsRibbonQat` 块 | 与 `cc2cf3a502` 的 hunk 逐字节互逆（10 行，2 文件） |
+| 配置 | `cmake --preset linux-dev` | exit 0 |
+| 编译 | `cmake --build --preset linux-dev --target test_app_swarm_w4_21 test_theme_selector_parity` | exit 0，0 FAILED |
+| 验证 | `QT_QPA_PLATFORM=offscreen ctest -j1 -R "test_app_swarm_w4_21\|test_theme_selector_parity"` | **exit 0，100% out of 115**（x-ui-01-f04 Passed；parity 4/4） |
