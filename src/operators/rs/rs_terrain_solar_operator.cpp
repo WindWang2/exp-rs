@@ -266,7 +266,14 @@ Json::Value RsTerrainSolarOperator::run( const Json::Value &params,
     }
     else
     {
-        const int day = static_cast<int>( getDouble( params, "day_of_year", 81.0 ) );
+        // Validate in double space BEFORE converting: a huge finite
+        // day_of_year would truncate to int as UB (#2750) ahead of the
+        // downstream [1,366] check in sunPositionDeg().
+        const double dayD = getDouble( params, "day_of_year", 81.0 );
+        if ( !std::isfinite( dayD ) || dayD < 1.0 || dayD > 366.0 )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "day_of_year must be in [1, 366]" );
+        const int day = static_cast<int>( dayD );
         // Latitude provenance (R25-A DEF-1): an explicit parameter wins;
         // otherwise the value is DERIVED from the raster CRS (geographic:
         // centre row; projected: centre transformed to WGS84). The old
