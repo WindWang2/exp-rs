@@ -495,6 +495,12 @@ AssetRecord assetRecordFromStacItem( const StacItem &item, const std::string &re
     record.roles = item.assets.begin()->second.roles;
     record.mediaType = item.assets.begin()->second.mediaType;
   }
+  // #2774: STAC items declare their collection at the document top level
+  // (spec-required for collection members). Without this the catalog
+  // service's query.collections filter compared against a permanently empty
+  // record.collection and every collection-scoped query returned nothing.
+  if ( item.raw.isObject() && item.raw["collection"].isString() )
+    record.collection = item.raw["collection"].asString();
   if ( !item.epsg.empty() )
     record.metadata["epsg"] = item.epsg;
   if ( !item.platform.empty() )
