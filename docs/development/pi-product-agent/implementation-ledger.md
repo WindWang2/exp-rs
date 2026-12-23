@@ -307,3 +307,18 @@ Release 测试缓存原本关闭 `ENABLE_TESTS`，开启会改变共享 `qgsconf
 6. **桥接 devDependency**：`pi/package.json` → `@earendil-works/pi-coding-agent@1.10.0` 精确版本（lock 同步）；`pi/README.md` 增 pending namespace 节与命名契约缺口说明。
 
 本地验证：Node/SDK 套件 68/68（0 失败 0 跳过，含 relocated 安装入口真实工具循环）；Python 打包 25/25；AuthContext red/green 如上；离线重建 exit 0 且与在线 receipt 16,265 文件逐字节一致；`--verify-install` 组合前缀通过。C++ ctest、夹具路径验收重跑与 `npm test` 数值见 `.planning/pi-sdk-1-10-and-fixture-sync/EVIDENCE.md`。P4/P5（真实模型、可见 Windows 发布验收）仍按方案归属后续 track，不在本升级内声明。
+
+## SDK 1.10.0 → 1.11.0 升级 + Windows 探针修复 + 原生运行时响应上限（pi-sdk-1-11-and-probe-readiness-202612，2026-12-24，基于 `origin/master@8de0c23f44`）
+
+按"专门 PR 升级"条款执行：锁、制品、补丁、验收一次到位。上游 1.11.0（2026-12-21）CHANGELOG 无 Breaking Changes 节（全文见 `docs/research/2026-12-23-pi-1-11-upstream.md`）；与产品相关的上游变化：`ModelRuntime.dispose()`、`ToolDefinition.directCallError`（可选方法）、`models.json` classifier/image 类型。供应链值：npm `dist.integrity sha512-fbrXgeta…`、上游 tag `v1.11.0 = 968e93846beaa5c881d32ed95dd8b7be072e323f`、源归档 sha256 `3055d38d…`；Node 维持 24.22.3（1.11.0 engines `>=22.19.0`）；依赖闭包差异仅 `minimatch 11.0.9→11.0.13` 与 7 个 pi-* 工作区包（lock 闭包 121 包，notices 重算）。AuthContext 补丁面：**7 个锚点在 1.11.0 dist 中逐字节一致且各恰好一次**（`AuthContext`/`authContext` 上游 0 命中），manifest 全部 before/after 哈希重算，source/dist patch 重生成；red/green 在 1.11.0 上重做：未补丁闭包诱饵环境授权 39 个 ambient OpenAI 模型（红，exit 1），补丁闭包 0 ambient（绿，exit 0）。
+
+行为适配（决策与审查记录见 `.planning/pi-sdk-1-11-and-probe-readiness-202612/`）：
+
+1. **钉定版本单一来源同步**：`version.mjs`（1.11.0）、`pi_process.cpp` 收据（:265）与握手（:561）字面量；`prepare_pi_runtime.py` 两处锁名；`PiRecipe.cmake` 陈旧的 `pi-1.8.0-runtime.lock.json` 引用（master 既有缺陷，本 track 顺带修正）。
+2. **`ModelRuntime.dispose()` 不接入**（D15）：产品会话模型无退役点（每 controlled session 一个 runtime，恢复=新会话=新 runtime，`refreshOnCreate:false`+`allowModelNetwork:false` 无后台刷新）；上游 dispose 语义以新 Node 测试 `model-runtime-lifecycle.test.mjs` 钉定（创建 / dispose resolve / 进行中凭据写入不丢 / dispose 后 refresh 报 aborted / 幂等）。
+3. **`directCallError` 产品不可见**（D16）：host 工具为普通 ToolDefinition，codemode/deferred/mcp 全在 `EXCLUDED_TOOLS`，未实现该可选方法时回退 `Tool <name> not found`（与 1.10.0 相同）→ 不补测试。
+4. **Node 测试夹具版本单一来源收口**（D13）：protocol/checkpoint-protocol/checkpoint-redaction/breaking-changes 四个测试的 "1.10.0" 字面量改为 import `PI_VERSION`/`CHECKPOINT_PI_VERSION` 或由 `pinned` 派生（migrate newer 列表 patch+1/minor+1/2.0.0）——下次升级夹具零改动；Node 套件必须以 staged node 24.22.3 运行（`main.mjs` 校验 `process.versions.node`，D14）。
+5. **Windows 探针 fail-closed 修复**（03 track O1/O2/O3/O4）：`.ps1` delivery 前以 `test_python_agent_mvp.exe` 预置 relocated managed-env（等价 `.sh` 的 prepare env 集）；Catch2 filter 单一来源为无逗号通配前缀；`SICNU_TEST_REQUIRE_PI=1` 强制 + 精确四图清单 fail-closed；`platform` 字段按宿主取值（`Get-HostPlatform`）。`-SelfTest` 入口在 pwsh 宿主执行四断言；`test_pi_p5_probe_schema` 新增 SECTION 静态锁定全部不变量（非 Windows 宿主的持久守卫）。`.sh` 零改动（delivery 负载字段未变，schema 对齐自动成立）。
+6. **#2847 原生运行时响应上限**（issue 认领，本 track）：`NativeConversationRuntime` 单次模型响应新增聚合字节上限（content+reasoning，默认 16 MiB）与总 wall-clock deadline（默认 10 分钟，每请求重置）；超限走 typed 终态（"exceeded its aggregate size limit." / "exceeded its total time limit."），在传输解析栈内只记录错误并 cancel，终态经事件循环 settle（不 reentry）。`SICNU_NATIVE_RESPONSE_MAX_BYTES`/`SICNU_NATIVE_RESPONSE_DEADLINE_MS` 环境覆盖沿用 `SICNU_LLM_TRANSFER_TIMEOUT_MS` idiom（正整数生效）。回归 `tests/test_native_conversation_runtime_limits.cpp`：合法 2 MiB 分片响应逐字节送达不截断 / 1 KiB 预算下混合流超限 typed 失败且无二次请求 / 200 ms deadline 终止 stall 流。
+
+本地验证：Node/SDK 套件 68/68（0 失败 0 跳过，staged node，含 relocated 安装入口真实工具循环）；Python 打包 25/25；离线重建 exit 0 且两 stage 逐字节一致；`--verify-install` 合并前缀通过；AuthContext red/green 如上。C++ ctest（含 limits 与 probe schema）、P4 本地服务驱动与 dev 四组合重跑、Windows 探针静态自测数值见 `.planning/pi-sdk-1-11-and-probe-readiness-202612/EVIDENCE.md`。Windows 实跑与真实云端 P4 仍 `not-executed`（无 pwsh、无凭据），默认后端保持 Native。

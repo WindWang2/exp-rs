@@ -84,3 +84,17 @@ within the six-sample cap and with each sample bounded to five minutes. This
 mode exercises the real SDK session (model streaming, tool execution,
 checkpoint-capable session assembly) end to end; it does not substitute for
 the `--real` cloud row or for the GUI acceptance paths.
+
+## Pinned-SDK 1.11.0 rerun (pi-sdk-1-11-and-probe-readiness-202612)
+
+The local-service mode and the in-test loopback fixtures were rerun against
+the pinned 1.11.0 SDK: the full Node/SDK suite passes 68/68 with the staged
+Node 24.22.3 and the merged install prefix (`--verify-install`), the
+`SettingsManager.drainErrors()` envelope assertion still holds (no diagnostics
+leak on 1.11.0), and the AuthContext patch red/green pair was redone on the
+new distribution (unpatched closure authorizes 39 ambient OpenAI models in the
+synthetic-decoy home; the patched closure authorizes none). The driver itself
+needed no change — it reads `PI_VERSION` from `pi/product-runtime/version.mjs`
+(single source), so a report records `pi_version: 1.11.0` without edits. Real
+cloud sampling stays a separate `--real` row (credential variables unset on
+this host: `not-executed`).

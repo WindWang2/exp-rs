@@ -132,7 +132,15 @@ probe, uploads `probe-report.json` and response-redacted screenshots as
 artifacts, and writes the verdict to the job summary. The redaction step
 requires the exact four-way screenshot inventory and masks the synthetic model
 label plus the Native/Pi response rows before publishing a sanitized tree.
-Raw build/stage/console logs are not uploaded. The job is dispatchable but not pass-ready until the
-existing PowerShell probe's managed-environment preparation and Catch2 filter
-issues are fixed. This track does not trigger it; a Windows run remains
-`not-executed` until a human dispatches it and produces evidence.
+Raw build/stage/console logs are not uploaded. The probe script itself is
+pass-ready since the empty-pass defects were fixed
+(pi-sdk-1-11-and-probe-readiness-202612): the delivery prepares the relocated
+managed-environment root via the `test_python_agent_mvp` harness before the
+four-way run, uses the comma-free wildcard Catch2 filter, forces
+`SICNU_TEST_REQUIRE_PI=1`, fails closed on the exact four-way screenshot
+inventory, and reports a host-derived `platform` field. The invariants are
+checked by the probe's `-SelfTest` entry and locked statically by
+`tests/test_pi_p5_probe_schema.cpp`. This track did not trigger the dispatch
+job; a Windows run remains `not-executed` until a human dispatches it and
+produces evidence, and only Windows evidence plus an `accepted` P4 can flip
+the default conversation backend.
