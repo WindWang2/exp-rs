@@ -57,6 +57,11 @@ Reuse the existing Release build; the build step is skipped entirely.
 Staging prefix passed to stage_windows_application.ps1 as -PackageRoot
 (default: <OutDir>-staging). Kept for parity with the GOAL parameter naming.
 
+.PARAMETER SelfTest
+Verify the probe's own fail-closed invariants (delivery filter, four-way
+screenshot inventory, host-derived platform, managed-env prepare, required-Pi
+enforcement) and exit 0/1 without executing any probe step.
+
 .EXAMPLE
 pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-c728cf9a -SkipBuild
 
@@ -72,11 +77,67 @@ param(
   [string]$Language = 'en',
   [string]$OutDir,
   [switch]$SkipBuild,
-  [string]$Prefix
+  [string]$Prefix,
+  [switch]$SelfTest
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
+
+# Probe invariants, single definitions the delivery path and -SelfTest share.
+# O2: Catch2 splits a comma-separated -ArgumentList filter into multiple
+# filters and "No tests ran"; the delivery must use the unique comma-free
+# wildcard prefix (same contract as pi_p5_release_probe.sh).
+$script:DeliveryHarnessFilter = 'Approved Python GUI calls deliver*'
+$script:DeliveryHarnessFullName = 'Approved Python GUI calls deliver the raster, lineage and terminal task row'
+# O4: fail closed unless exactly this four-way screenshot inventory exists —
+# a delivery that skipped its Pi (or native) combos must not produce evidence.
+$script:RequiredScreenshotNames = @('fourway-en-native.png', 'fourway-en-pi.png', 'fourway-zh_CN-native.png', 'fourway-zh_CN-pi.png')
+# O4: Pi combos must run; the harness skips them when this is unset.
+$script:RequirePiVariable = 'SICNU_TEST_REQUIRE_PI'
+
+function Get-HostPlatform {
+  if ($IsWindows) { return 'windows' }
+  if ($IsLinux) { return 'linux' }
+  if ($IsMacOS) { return 'macos' }
+  return 'unknown'
+}
+
+if ($SelfTest) {
+  $failures = @()
+  if ($script:DeliveryHarnessFilter -match ',' -or -not $script:DeliveryHarnessFilter.EndsWith('*')) {
+    $failures += "delivery filter must be a comma-free wildcard prefix, got: $($script:DeliveryHarnessFilter)"
+  }
+  if ($script:RequiredScreenshotNames.Count -ne 4) {
+    $failures += "four-way screenshot inventory must list exactly four names, got: $($script:RequiredScreenshotNames.Count)"
+  }
+  foreach ($expected in @('fourway-en-native.png', 'fourway-en-pi.png', 'fourway-zh_CN-native.png', 'fourway-zh_CN-pi.png')) {
+    if ($script:RequiredScreenshotNames -notcontains $expected) { $failures += "missing inventory name: $expected" }
+  }
+  $probeText = (Get-Content -LiteralPath $PSCommandPath -Raw)
+  if (-not $probeText.Contains('$driverEnv[''SICNU_TEST_REQUIRE_PI'']')) {
+    $failures += "delivery env must set $($script:RequirePiVariable)=1 (empty-pass guard)"
+  }
+  if (-not $probeText.Contains('test_python_agent_mvp')) {
+    $failures += 'delivery must prepare the managed env via the test_python_agent_mvp harness before running the four-way suite'
+  }
+  # O3: the report platform must come from Get-HostPlatform, never a literal.
+  foreach ($line in ($probeText -split "`n")) {
+    if ($line -match "platform\s*=\s*'" -and $line -notmatch 'Get-HostPlatform') {
+      $failures += "platform field must be host-derived, found hardcoded: $($line.Trim())"
+    }
+  }
+  if (-not $probeText.Contains('$script:RequiredScreenshotNames')) {
+    $failures += 'delivery must enforce the exact four-way screenshot inventory'
+  }
+  if ($failures.Count -gt 0) {
+    Write-Host "P5 probe self-test FAILED:"
+    foreach ($failure in $failures) { Write-Host ("  - {0}" -f $failure) }
+    exit 1
+  }
+  Write-Host ("P5 probe self-test passed on platform '{0}' (pwsh {1}; no probe step executed)." -f (Get-HostPlatform), $PSVersionTable.PSVersion.ToString())
+  exit 0
+}
 
 if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
   Write-Host 'P5 probe requires pwsh >= 7.4 (Start-Process -Environment); nothing was executed.'
@@ -92,7 +153,7 @@ function New-Report {
   [ordered]@{
     schema          = 'sicnu.pi-p5-report/1'
     generated_utc   = (Get-Date).ToUniversalTime().ToString('o')
-    platform        = 'windows'
+    platform        = Get-HostPlatform
     tool_version    = $PSVersionTable.PSVersion.ToString()
     status          = $Status
     executed        = $Executed
@@ -289,25 +350,58 @@ try {
   # product protocol with the in-test loopback model fixture, and the Python
   # sections run the packaged CPython. The harness binary itself is dev-side
   # tooling from -TestBuildDir. One binary run covers all four deliveries.
+  # O1 fix: the managed-env root is PREPARED first (python:environment
+  # action=prepare via the test_python_agent_mvp harness) exactly as an
+  # installed app would on first run — an empty root makes every delivery
+  # fail at probe-ready, so preparing is a prerequisite, not a courtesy.
   $packagePython = Get-ChildItem (Join-Path $installed 'libexec/sicnu-geo-rs/python') -Recurse -Filter 'python.exe' |
     Select-Object -First 1
   if (-not $packagePython) { throw 'packaged bundled python.exe not found under libexec/sicnu-geo-rs/python' }
   $deliveryStarted = Get-Date
   $langOut = Join-Path $OutDir 'delivery-fourway'
   New-Item -ItemType Directory -Force -Path $langOut | Out-Null
-  New-Item -ItemType Directory -Force -Path (Join-Path $relocRoot 'managed-env') | Out-Null
+  $managedEnv = Join-Path $relocRoot 'managed-env'
+  New-Item -ItemType Directory -Force -Path (Join-Path $relocRoot 'home') | Out-Null
+  $prepareExe = Join-Path $TestBuildDir 'test_python_agent_mvp.exe'
+  if (-not (Test-Path $prepareExe)) { throw "managed-environment prepare harness not found at $prepareExe (build -TestBuildDir first)" }
+  $prepareEnv = $isolatedEnv.Clone()
+  $prepareEnv['QT_QPA_PLATFORM'] = 'offscreen'
+  $prepareEnv['HOME'] = Join-Path $relocRoot 'home'
+  $prepareEnv['USERPROFILE'] = Join-Path $relocRoot 'home'
+  $prepareEnv['SICNU_TEST_PYTHON_ENV_ROOT'] = $managedEnv
+  $prepareEnv['SICNU_PYTHON_EXECUTABLE'] = $packagePython.FullName
+  $prepareEnv['SICNU_PYTHON_EXECUTION'] = 'trusted_local'
+  $rawPrepare = Join-Path $env:TEMP "pi5-prepare-raw-$probeTag.log"
+  $prepare = Start-Process -FilePath $prepareExe `
+    -ArgumentList 'Python agent prepares an environment and delivers a verified NDVI change mask' `
+    -Environment $prepareEnv -PassThru -NoNewWindow -WindowStyle Hidden `
+    -RedirectStandardOutput $rawPrepare
+  if (-not $prepare.WaitForExit(15 * 60 * 1000)) {
+    $prepare.Kill()
+    throw 'managed-env prepare exceeded its 15 minute budget'
+  }
+  Write-ScrubbedConsole -RawPath $rawPrepare -ScrubbedPath (Join-Path $OutDir 'delivery-prepare-console-scrubbed.log') `
+    -ExtraValues @($prepareEnv['SICNU_PYTHON_EXECUTABLE'])
+  Remove-Item $rawPrepare -Force -ErrorAction SilentlyContinue
+  if ($prepare.ExitCode -ne 0) { throw "managed-env prepare failed with exit $($prepare.ExitCode)" }
   $rawConsole = Join-Path $env:TEMP "pi5-delivery-raw-$probeTag.log"
   $driverEnv = $isolatedEnv.Clone()
   foreach ($key in @('NODE_OPTIONS', 'NODE_PATH', 'PYTHONPATH', 'PYTHONHOME', 'SICNU_PI_P4_REAL')) {
     if ($driverEnv.Contains($key)) { $driverEnv.Remove($key) }
   }
   $driverEnv['QT_QPA_PLATFORM'] = 'offscreen'
+  $driverEnv['HOME'] = Join-Path $relocRoot 'home'
+  $driverEnv['USERPROFILE'] = Join-Path $relocRoot 'home'
   $driverEnv['SICNU_TEST_PI_PRODUCT_PREFIX'] = $installed
-  $driverEnv['SICNU_TEST_PYTHON_ENV_ROOT'] = Join-Path $relocRoot 'managed-env'
+  $driverEnv['SICNU_TEST_PYTHON_ENV_ROOT'] = $managedEnv
   $driverEnv['SICNU_PYTHON_EXECUTABLE'] = $packagePython.FullName
+  $driverEnv['SICNU_PYTHON_EXECUTION'] = 'trusted_local'
+  # O4 fix: an empty-pass guard — the harness skips its Pi combos unless this
+  # is set, so a "passed" delivery without it is not Windows Pi evidence.
+  $driverEnv['SICNU_TEST_REQUIRE_PI'] = '1'
   $driverEnv['SICNU_PI_P4_SCREENSHOT_DIR'] = $langOut
   $delivery = Start-Process -FilePath $harnessExe `
-    -ArgumentList 'Approved Python GUI calls deliver the raster, lineage and terminal task row' `
+    -ArgumentList $script:DeliveryHarnessFilter `
     -Environment $driverEnv -PassThru -NoNewWindow `
     -RedirectStandardOutput $rawConsole
   if (-not $delivery.WaitForExit(30 * 60 * 1000)) {
@@ -320,12 +414,21 @@ try {
   Remove-Item $rawConsole -Force -ErrorAction SilentlyContinue
   $deliveryOk = ($delivery.ExitCode -eq 0)
   Set-Step $Report 'delivery' @{
-    harness = 'Approved Python GUI calls deliver the raster, lineage and terminal task row'
+    harness = $script:DeliveryHarnessFullName
     exit_code = $delivery.ExitCode
     packaged_python = $packagePython.FullName
     pi_prefix = $installed
   }
-  $Report.screenshots = @(Get-ChildItem $langOut -Filter '*.png' | ForEach-Object { $_.FullName })
+  # O4 fix: fail closed on the exact four-way screenshot inventory (the
+  # wildcard filter can pass while a skipped combo leaves a missing image).
+  $produced = @(Get-ChildItem $langOut -Filter '*.png' | ForEach-Object { $_.Name })
+  foreach ($expected in $script:RequiredScreenshotNames) {
+    if ($produced -notcontains $expected) { throw "delivery did not produce the exact four-way screenshot inventory; missing: $expected" }
+  }
+  if ($produced.Count -ne $script:RequiredScreenshotNames.Count) {
+    throw "delivery produced unexpected screenshots beyond the four-way inventory: $($produced -join ', ')"
+  }
+  $Report.screenshots = @($script:RequiredScreenshotNames | ForEach-Object { (Join-Path $langOut $_) })
 
   # --------------------------------------------------------- acceptance rows --
   $Report.acceptance_rows.sdk_model_compatible =
