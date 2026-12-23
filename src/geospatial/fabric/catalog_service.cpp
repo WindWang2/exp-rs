@@ -5,6 +5,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/fabric/catalog_service.h"
 
 #include "geospatial/fabric/object_store.h"
@@ -497,11 +498,11 @@ Json::Value readJsonFile( const std::string &path )
     throw GeoError( ErrorCode::InvalidMetadata,
                     "readJsonFile: file size changed while reading; refusing: " + path );
   text.resize( bytesRead > 0 ? static_cast<std::size_t>( bytesRead ) : 0 );
-  Json::CharReaderBuilder builder;
-  std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  // #2759: bounded parse — jsoncpp's default reader recurses on nesting
+  // with no depth pin, so a few hundred levels of nested arrays SIGSEGVed
+  // the CLI past any catch. 16 MiB matches the read cap enforced above.
   Json::Value parsed;
-  if ( !reader->parse( text.data(), text.data() + text.size(), &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( text, parsed, nullptr, 128, 16 * 1024 * 1024 ) )
     throw GeoError( ErrorCode::InvalidMetadata, "readJsonFile: invalid JSON in " + path );
   return parsed;
 }

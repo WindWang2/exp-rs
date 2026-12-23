@@ -1,4 +1,5 @@
 // src/processing/features/feature_cube.cpp
+#include "agent/harness/jsonio.h"
 #include "feature_cube.h"
 
 #include "processing/gdal/gdal_dataset_wrapper.h"
@@ -341,12 +342,11 @@ bool readFeatureCubeMetadata( const QString &rasterPath, FeatureCubeContract *ou
     return candidates;
   };
 
-  Json::CharReaderBuilder builder;
+  // #2759: bounded parse — depth pin + byte cap.
   const auto parseJson = [&]( const QByteArray &bytes, Json::Value *target,
                               const QString &label ) {
     std::string parseErrors;
-    std::istringstream stream( bytes.toStdString() );
-    if ( !Json::parseFromStream( builder, stream, target, &parseErrors ) )
+    if ( !sicnu::jsonio::parseBounded( bytes.toStdString(), *target, &parseErrors, 128, 64 * 1024 * 1024 ) )
     {
       if ( error )
         *error = QStringLiteral( "invalid %1: %2" )

@@ -4,6 +4,7 @@
   sidecar) for atomically published datasets.
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/io/finalize_manifest.h"
 
 #include "geospatial/io/param_guard.h"
@@ -55,9 +56,8 @@ Json::Value creationOptionsJson( const std::vector<std::string> &options )
 
 bool parseManifestDocument( const std::string &text, Json::Value &out, std::string &error )
 {
-  Json::CharReaderBuilder builder;
-  const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  return reader->parse( text.data(), text.data() + text.size(), &out, &error );
+  // #2759: bounded parse — unbounded recursion SIGSEGVs past any catch.
+  return sicnu::jsonio::parseBounded( text, out, &error, 128, 64 * 1024 * 1024 );
 }
 
 } // namespace

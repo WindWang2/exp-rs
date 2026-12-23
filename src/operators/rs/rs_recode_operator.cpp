@@ -1,6 +1,7 @@
 /***************************************************************************
  * rs_recode_operator.cpp  —  Class recode RSOperator
  ***************************************************************************/
+#include "agent/harness/jsonio.h"
 #include "rs_recode_operator.h"
 
 #include "rs_post_process.h"
@@ -104,11 +105,9 @@ QMap<int, int> parseRecodeMap( const Json::Value &params )
 
   if ( mapValue.isString() )
   {
-    Json::CharReaderBuilder builder;
-    std::string errs;
-    std::istringstream iss( mapValue.asString() );
+    // #2759: bounded parse — depth pin + byte cap.
     Json::Value parsed;
-    if ( Json::parseFromStream( builder, iss, &parsed, &errs ) && parsed.isObject() )
+    if ( sicnu::jsonio::parseBounded( mapValue.asString(), parsed, nullptr, 128, 16 * 1024 * 1024 ) && parsed.isObject() )
     {
       mapValue = parsed;
     }

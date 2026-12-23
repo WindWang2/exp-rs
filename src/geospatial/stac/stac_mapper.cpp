@@ -6,6 +6,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/stac/stac_mapper.h"
 
 #include "geospatial/crs/crs_policy.h"
@@ -215,10 +216,10 @@ StacItem StacItem::parse( const Json::Value &item )
 StacItem StacItem::parseText( const std::string &jsonText )
 {
   Json::Value parsed;
-  Json::CharReaderBuilder builder;
-  std::istringstream stream( jsonText );
+  // #2759: bounded parse — a deeply nested item SIGSEGVed the default
+  // recursive reader past any catch.
   std::string errors;
-  if ( !Json::parseFromStream( builder, stream, &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( jsonText, parsed, &errors, 128, 64 * 1024 * 1024 ) )
     throw GeoError( ErrorCode::InvalidArgument, "STAC item is not valid JSON: " + errors );
   return parse( parsed );
 }

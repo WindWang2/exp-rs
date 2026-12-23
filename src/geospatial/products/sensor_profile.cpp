@@ -11,6 +11,7 @@
   compatibility is explicit — never silent, never fatal).
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/products/sensor_profile.h"
 
 #include "geospatial/common.h"
@@ -204,10 +205,9 @@ const Json::Value &familyJson( const std::string &familyFile )
   if ( !readFileText( path, text ) )
     throw GeoError( ErrorCode::OpenFailed, "Sensor profile registry file not found: " + path );
   Json::Value json;
-  Json::CharReaderBuilder builder;
+  // #2759: bounded parse — depth pin + byte cap.
   std::string errors;
-  std::istringstream stream( text );
-  if ( !Json::parseFromStream( builder, stream, &json, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( text, json, &errors, 128, 64 * 1024 * 1024 ) )
     throw GeoError( ErrorCode::InvalidArgument,
                     "Unparseable sensor profile registry " + path + ": " + errors );
   it = cache.emplace( path, std::move( json ) ).first;

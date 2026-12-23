@@ -1,3 +1,4 @@
+#include "agent/harness/jsonio.h"
 #include "operators/runtime/python_environment.h"
 #include "operators/runtime/python_managed_site_path.h"
 
@@ -115,13 +116,12 @@ void traceProbePhase( const char *phase, Clock::time_point started,
 
 bool parseJson( const QByteArray &bytes, Json::Value &value )
 {
-  Json::CharReaderBuilder builder;
-  builder["allowComments"] = false;
-  builder["rejectDupKeys"] = true;
-  builder["failIfExtra"] = true;
-  const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  std::string error;
-  return reader->parse( bytes.constData(), bytes.constData() + bytes.size(), &value, &error )
+  // #2759: bounded parse — depth pin + byte cap; the strict protocol flags
+  // (reject duplicate keys, fail on trailing content) are preserved.
+  return sicnu::jsonio::parseBounded(
+             std::string_view( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ),
+             value, nullptr, 128, 16 * 1024 * 1024,
+             /*rejectDupKeys=*/true, /*failIfExtra=*/true, /*allowComments=*/false )
          && value.isObject();
 }
 

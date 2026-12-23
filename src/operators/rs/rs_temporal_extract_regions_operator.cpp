@@ -1,4 +1,5 @@
 // src/operators/rs/rs_temporal_extract_regions_operator.cpp
+#include "agent/harness/jsonio.h"
 #include "rs_temporal_extract_regions_operator.h"
 
 #include "operators/framework/rs_json_params.h"
@@ -53,11 +54,10 @@ Json::Value loadRegionsFileJson( const std::string &path )
     throw RSOperatorError( ErrorCode::FileNotFound,
                            "regions_file not readable: " + path );
   const QByteArray bytes = file.readAll();
-  Json::CharReaderBuilder builder;
+  // #2759: bounded parse — depth pin + byte cap.
   std::string errs;
   Json::Value root;
-  std::istringstream stream( bytes.toStdString() );
-  if ( !Json::parseFromStream( builder, stream, &root, &errs ) )
+  if ( !sicnu::jsonio::parseBounded( bytes.toStdString(), root, &errs, 128, 64 * 1024 * 1024 ) )
     throw RSOperatorError( ErrorCode::InvalidParameter,
                            "regions_file is not valid JSON: " + errs );
   if ( root.isArray() )

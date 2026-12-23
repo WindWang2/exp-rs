@@ -5,6 +5,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/fabric/mirror.h"
 
 #include "geospatial/fabric/object_store.h"
@@ -123,11 +124,10 @@ Json::Value readManifest( const std::string &mirrorDirectory )
     // whole mirror payload (fail closed, same as a corrupt parse).
     return Json::Value();
   std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-  Json::CharReaderBuilder builder;
-  std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  // #2759: bounded parse (depth pin + byte cap) — an unbounded recursive
+  // parse of a hostile manifest SIGSEGVs past any catch.
   Json::Value parsed;
-  if ( !reader->parse( text.data(), text.data() + text.size(), &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( text, parsed, nullptr, 128, 64 * 1024 * 1024 ) )
     return Json::Value();   // corrupt manifest — caller counts the skip
   return parsed;
 }
