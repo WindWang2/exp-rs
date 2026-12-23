@@ -129,6 +129,10 @@ def parse_args() -> argparse.Namespace:
                         help="discover and print chunking only, run nothing")
     parser.add_argument("--aggregate-only", action="store_true",
                         help="re-summarize existing chunk metas, run nothing")
+    parser.add_argument("--reparse", action="store_true",
+                        help="re-parse existing chunk-NN.log files with the "
+                             "current parser and regenerate the metas and "
+                             "the summary; runs no tests")
     parser.add_argument("--json", type=Path, default=None,
                         help="also write the summary JSON here (default: "
                              "<log-root>/summary.json)")
@@ -179,6 +183,71 @@ def parse_chunk_selection(spec: str, count: int) -> list[int]:
     return sorted(chosen)
 
 
+def parse_chunk_log(text: str, base: dict) -> dict:
+    """Parse one chunk's ctest output into counts + classified failures."""
+    summary = {"total": base["total"], "passed": 0, "failed": 0,
+               "skipped": 0, "not_run": 0, "killed": base["killed"],
+               "exit": base["exit"], "wall_sec": base["wall_sec"],
+               "summary_line_failed": None, "count_mismatch": None}
+    # Status line shapes (ctest 4.x, -j1 progress output):
+    #   Test #217: name .....   Passed    0.02 sec
+    #   Test #218: name .......***Failed    0.02 sec   (dots attach to status)
+    #   Test #219: name .......***Timeout (600.01 seconds) / ***Not Run
+    #   Test #220: name .......***Exception: SegFault … / ***Exit Code: …
+    # Dot padding is optional-attached; the name may itself contain dots, so
+    # the status is captured explicitly and trailing dots are stripped from
+    # the name afterwards.
+    line_re = re.compile(r"Test\s+#(\d+):\s*(.*?)\.?\.*"
+                         r"(Passed|\*\*\*.+?)(?:\s{2,}(.*\S))?\s*$")
+    failures: list[dict] = []
+    seen_names: set[str] = set()
+    for line in text.splitlines():
+        # Summary reconciliation line: "93% tests passed, 1 tests failed out
+        # of 200, 2 skipped".
+        summary_match = re.search(
+            r"(\d+)% tests passed,\s*(\d+) tests failed out of (\d+)"
+            r"(?:,\s*(\d+) skipped)?", line)
+        if summary_match:
+            summary["summary_line_failed"] = int(summary_match.group(2))
+            if summary_match.group(4):
+                summary["skipped"] = int(summary_match.group(4))
+            continue
+        match = line_re.search(line)
+        if not match:
+            continue
+        _idx, name, status = match.groups()
+        name = name.strip().rstrip(".").strip()
+        if name in seen_names:
+            continue
+        if status == "Passed":
+            summary["passed"] += 1
+            seen_names.add(name)
+            continue
+        if status.startswith("***Skipped") or status == "Skipped":
+            summary["skipped"] += 1
+            seen_names.add(name)
+            continue
+        if "Not Run" in status:
+            summary["not_run"] += 1
+            seen_names.add(name)
+            continue
+        how = status.strip("*").split()[0].rstrip(":").lower() or "failed"
+        summary["failed"] += 1
+        seen_names.add(name)
+        failures.append({"name": name,
+                         "how": how,
+                         "detail": status.strip()[:400],
+                         "category": classify(status)})
+    if summary["summary_line_failed"] is not None and \
+            summary["summary_line_failed"] != summary["failed"]:
+        # Parsing discrepancy: keep the parsed list, flag for manual review.
+        summary["count_mismatch"] = {
+            "summary_line": summary["summary_line_failed"],
+            "parsed": summary["failed"]}
+    summary["failures"] = failures
+    return summary
+
+
 def run_chunk(build_dir: Path, log_path: Path, start: int, end: int,
               exclude_le: str, timeout: int, max_minutes: int) -> dict:
     cmd = ["ctest", "-I", f"{start},{end}", "-LE", exclude_le,
@@ -202,58 +271,10 @@ def run_chunk(build_dir: Path, log_path: Path, start: int, end: int,
                       f"{max_minutes} min wall clock ***\n")
     wall = time.monotonic() - began
     text = log_path.read_text(encoding="utf-8", errors="replace")
-
-    summary = {"total": end - start + 1, "passed": 0, "failed": 0,
-               "skipped": 0, "not_run": 0, "killed": int(killed),
-               "exit": proc.returncode, "wall_sec": round(wall, 2),
-               "summary_line_failed": None, "count_mismatch": None}
-    line_re = re.compile(r"Test\s+#(\d+):\s*(.*?)\s{2,}(.+)$")
-    failures: list[dict] = []
-    seen_names: set[str] = set()
-    for line in text.splitlines():
-        # Summary reconciliation line: "93% tests passed, 1 tests failed out
-        # of 200, 2 skipped".
-        summary_match = re.search(
-            r"(\d+)% tests passed,\s*(\d+) tests failed out of (\d+)"
-            r"(?:,\s*(\d+) skipped)?", line)
-        if summary_match:
-            summary["summary_line_failed"] = int(summary_match.group(2))
-            if summary_match.group(4):
-                summary["skipped"] = int(summary_match.group(4))
-            continue
-        match = line_re.search(line)
-        if not match:
-            continue
-        _idx, name, tail = match.groups()
-        name = name.strip()
-        if name in seen_names:
-            continue
-        if tail.startswith("Passed"):
-            summary["passed"] += 1
-            seen_names.add(name)
-        elif "***Skipped" in tail or tail.startswith("Skipped"):
-            summary["skipped"] += 1
-            seen_names.add(name)
-        elif "Not Run" in tail:
-            summary["not_run"] += 1
-            seen_names.add(name)
-        else:
-            # ***Failed / ***Timeout / ***Exception: … / ***Exit Code: …
-            how = tail.split()[0].strip("*") or "failed"
-            summary["failed"] += 1
-            seen_names.add(name)
-            failures.append({"name": name,
-                             "how": how.lower(),
-                             "detail": tail.strip()[:400],
-                             "category": classify(tail)})
-    if summary["summary_line_failed"] is not None and \
-            summary["summary_line_failed"] != summary["failed"]:
-        # Parsing discrepancy: keep the parsed list, flag for manual review.
-        summary["count_mismatch"] = {
-            "summary_line": summary["summary_line_failed"],
-            "parsed": summary["failed"]}
-    summary["failures"] = failures
-    return summary
+    return parse_chunk_log(text, {"total": end - start + 1,
+                                  "killed": int(killed),
+                                  "exit": proc.returncode,
+                                  "wall_sec": round(wall, 2)})
 
 
 def aggregate(log_root: Path, chunk_metas: list[dict]) -> dict:
@@ -316,6 +337,29 @@ def main() -> int:
                   f"failed={summary['failed']} skipped={summary['skipped']} "
                   f"not_run={summary['not_run']} killed={summary['killed']} "
                   f"wall={summary['wall_sec']}s", flush=True)
+
+    if args.reparse:
+        # Re-parse existing chunk logs with the current parser (counts and
+        # failure records only); the execution facts stay from the metas.
+        for meta_path in sorted(log_root.glob("chunk-*.meta.json")):
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            log_path = log_root / meta_path.name.replace(".meta.json", ".log")
+            if not log_path.exists():
+                continue
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+            parsed = parse_chunk_log(text, {
+                "total": meta["end"] - meta["start"] + 1,
+                "killed": meta.get("killed", 0),
+                "exit": meta.get("exit"),
+                "wall_sec": meta.get("wall_sec", 0.0)})
+            meta_path.write_text(
+                json.dumps({**meta, **parsed}, indent=2) + "\n",
+                encoding="utf-8")
+            print(f"[reparse {meta_path.name}] passed={parsed['passed']} "
+                  f"failed={parsed['failed']} skipped={parsed['skipped']} "
+                  f"not_run={parsed['not_run']} "
+                  f"mismatch={parsed['count_mismatch'] is not None}",
+                  flush=True)
 
     metas = []
     for meta_path in sorted(log_root.glob("chunk-*.meta.json")):
