@@ -286,12 +286,15 @@ void NativeConversationRuntime::exceedResponseLimit()
   // Called from inside the transport's parse stack: record the typed failure
   // and leave the stack before the terminal settles the run. The silent
   // transport cancellation stops further tokens; the queued finishRun is the
-  // explicit terminal (cancel() itself emits none).
-  m_responseError = tr( "Native model response exceeded its aggregate size limit." );
+  // explicit terminal (cancel() itself emits none). The message is captured
+  // by value so a later transport error cannot rewrite the attribution
+  // between the exceed point and the queued settle.
+  const QString failure = tr( "Native model response exceeded its aggregate size limit." );
+  m_responseError = failure;
   const quint64 epoch = m_epoch;
   m_client->cancel();
-  QTimer::singleShot( 0, this, [this, epoch] {
-    if ( m_active && m_epoch == epoch ) finishRun( false, m_responseError );
+  QTimer::singleShot( 0, this, [this, epoch, failure] {
+    if ( m_active && m_epoch == epoch ) finishRun( false, failure );
   } );
 }
 

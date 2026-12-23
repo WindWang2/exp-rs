@@ -148,7 +148,7 @@
 | **P4 本地服务驱动** | `python3 -I -B scripts/pi_p4_acceptance.py --local-service --samples 3`（`build-logs/p4-local-service-1.log`） | **0** | `status: passed`、`install_verified: true`、`pi_version: 1.11.0`；五类覆盖布尔全 true（multi_turn / streaming_tool_arguments / error_response / usage_reported / terminal_states）；真实产品进程链 main.mjs → controlled-session（1.11.0）→ protocol |
 | 默认后端回归 | `ctest -R 'agent_backend::' -j1`（`build-logs/ctest-agent-backend.log`） | **0** | 2/2：native 默认 + 双向可达（默认不翻转） |
 | **gate 6 #2847** | `ctest -R test_native_conversation_runtime_limits -j1`（TEST_PREFIX 注册后命令原样可用） | **0** | **3/3**：合法 ~2 MiB 分片响应逐字节送达；1 KiB 预算超限 typed 失败无二次请求；200 ms deadline 终止 stall 流 |
-| gate 4 C++ | `ctest -R 'pi_process::|pi_conversation::|test_pi_p5_probe_schema|conversation_store::|r31_t02_gui::|Native '`（`build-logs/ctest-gate4-cpp.log`；GOAL 字面正则按注册名适配，见 D20） | **0** | **49/49，0 skip**（SICNU_TEST_PI_NODE + PRODUCT_PREFIX 注入后） |
+| gate 4 C++ | `QT_QPA_PLATFORM=offscreen ctest -R 'pi_process::|pi_conversation::|test_pi_p5_probe_schema|conversation_store::|r31_t02_gui::|Native ' -j1`（`build-logs/ctest-gate4-cpp.log`；GOAL 字面正则按本仓注册名适配——`pi_process::` 等 TEST_PREFIX 机制，见 D20） | **0** | **49/49，0 skip**（SICNU_TEST_PI_NODE + PRODUCT_PREFIX 注入后） |
 | **gate 3 Node 终跑** | staged node `--test --test-concurrency=1 pi/product-runtime/test/*.test.mjs`（`build-logs/node-suite-final.log`） | **0** | **69/69，0 失败 0 跳过**（68 + 新 lifecycle 测试） |
 | gate 4 Python 打包终跑 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py'` | **0** | **25/25 OK** |
 | gate 1 终验 | `rg -n '1\.10\.0' pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp cmake/PiRecipe.cmake` → 0 命中；`rg -c '1\.11\.0' …` → 3 | 1 / 0 | 通过 |
@@ -174,7 +174,7 @@
 | 双语 | **partial（dev 四组合级）** | en/zh 标签与 appliedLanguage 有证据；错误弹窗、保存语言后真实重启未执行 |
 | 离线·搬迁 | **partial（离线重建级）** | `--offline --node-archive` 重建 exit 0 + 两 stage 逐字节一致 + `--verify-install` 通过；发布 ZIP/搬迁/PATH 隔离（P5 探针实跑）not-executed（无 pwsh/MSVC，不触发 dispatch） |
 | 依赖/许可 | **passed（打包测试级）** | 25/25 打包测试 + receipt/notices（121 包 license 分布）+ verify-install；全文件 hash 链由 prepare/verify/install 三级覆盖 |
-| 回归 | **passed（本 track 车道级）** | backend 2/2、schema 1/1、四组合全绿、Node 69/69、C++ 49/49 + limits 3/3、打包 25/25；外部 Pi bridge surface/no-drift/wait/cancel 未在本 track 执行（桥接只读，OUT_OF_SCOPE） |
+| 回归 | **partial（本 track 车道级）** | backend 2/2、schema 1/1、四组合全绿、Node 69/69、C++ 49/49 + limits 3/3、打包 25/25 有证据；方案第 9 节该行的"外部 Pi bridge surface/no-drift/wait/cancel 测试"子项未在本 track 执行（桥接只读，OUT_OF_SCOPE O1）→ 行结论如实降为 partial |
 
 ## default-flip 判定
 
@@ -215,13 +215,16 @@
 | 3 | `rg -n 'dispose' pi/product-runtime/test/*.test.mjs` → ≥1；`node --test --test-concurrency=1 …`（staged node）→ **69/69，0 fail 0 skip** | **通过** |
 | 4 | `QT_QPA_PLATFORM=offscreen ctest -R 'pi_process::|pi_conversation::|test_pi_p5_probe_schema|python_gui::' -j1`（GOAL 字面正则按本仓注册名适配，D20）→ **49/49 + python_gui 1/1**；`python -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` → **25/25 OK** | **通过** |
 | 5 | pwsh 不存在 → 静态断言脚本 exit 0（`verified-on: static`）；`rg -n 'SICNU_TEST_REQUIRE_PI' scripts/pi_p5_release_probe.ps1` → 3 命中 | **通过** |
-| 6 | `ctest -R test_native_conversation_runtime_limits -j1` → **3/3**（超限 typed 错误、总时长到期终止、合法长响应不截断） | **通过** |
+| 6 | `ctest -R test_native_conversation_runtime_limits -j1` → **3/3**（超限 typed 错误、总时长到期终止、合法长响应不截断；终验复跑落盘 `build-logs/ctest-native-limits.log`，与 schema 合计 4/4） | **通过** |
 | 7 | `python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1` → exit 0、report `pi_version == 1.11.0`；脱敏 `rg -n -i 'sk-\|api[_-]?key\|Bearer ' EVIDENCE.md build-logs/pi-p4-real/` → 唯一命中为命令自身行 | **通过** |
 | 8 | Windows 证据 + P4 accepted 双条件不满足 → `default-flip: not-executed`（原因见上节） | **通过（如实）** |
 | 9 | PR_BODY 顶部声明"未使用 CI"；`git diff --name-only origin/master -- .github` → 空；`test -s docs/research/2026-12-23-pi-1-11-upstream.md` → exit 0 | **通过** |
-| 10 | 三份独立审查写入 REVIEW_LOG.md；`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` → 0 | **通过**（Phase 6 后终验） |
+| 10 | 三份独立审查写入 REVIEW_LOG.md（#1 基线 / #2 对抗 / #3 Standards 均已登记）；`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` → 0（全部 P0/P1 空、P2 1 fixed 1 justified、P3 8 fixed 余 noted/justified） | **通过** |
 | 11 | GOAL 不可判定词扫描 → 0 命中 | **通过** |
 
-## 存在性断言（runbook 第 5 步，最终提交前执行）
+## 存在性断言（runbook 第 5 步，2026-12-24 执行）
 
-（Phase 7 回填）
+1. 技能引用存在性（goal-template 两命令之第一）：对 GOAL.md / docs/agents/*.md / .agents/AGENTS.md / CLAUDE.md 提取 `.agents/skills/[a-z-]+/SKILL.md` 全集逐一 `test -e` → **输出 0 行 MISSING**。
+2. 文档/规划路径存在性（第二命令）：提取 `docs/agents/*.md` / `review/*.{md,csv}` / `.planning/*/[A-Z_]*.md` 全集逐一 `test -e` → **输出 0 行 MISSING**。
+
+附加：`git diff --name-only origin/master -- .github` → 无输出（gate 9 ✓）；`test -s docs/research/2026-12-23-pi-1-11-upstream.md` → exit 0（gate 9 ✓）。

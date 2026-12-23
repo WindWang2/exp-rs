@@ -88,7 +88,7 @@ the `--real` cloud row or for the GUI acceptance paths.
 ## Pinned-SDK 1.11.0 rerun (pi-sdk-1-11-and-probe-readiness-202612)
 
 The local-service mode and the in-test loopback fixtures were rerun against
-the pinned 1.11.0 SDK: the full Node/SDK suite passes 68/68 with the staged
+the pinned 1.11.0 SDK: the full Node/SDK suite passes 69/69 with the staged
 Node 24.22.3 and the merged install prefix (`--verify-install`), the
 `SettingsManager.drainErrors()` envelope assertion still holds (no diagnostics
 leak on 1.11.0), and the AuthContext patch red/green pair was redone on the

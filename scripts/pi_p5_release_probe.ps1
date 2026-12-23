@@ -96,6 +96,11 @@ $script:RequiredScreenshotNames = @('fourway-en-native.png', 'fourway-en-pi.png'
 # O4: Pi combos must run; the harness skips them when this is unset.
 $script:RequirePiVariable = 'SICNU_TEST_REQUIRE_PI'
 
+if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
+  Write-Host 'P5 probe requires pwsh >= 7.4 (Start-Process -Environment); nothing was executed.'
+  exit 3
+}
+
 function Get-HostPlatform {
   if ($IsWindows) { return 'windows' }
   if ($IsLinux) { return 'linux' }
@@ -121,6 +126,9 @@ if ($SelfTest) {
   if (-not $probeText.Contains('test_python_agent_mvp')) {
     $failures += 'delivery must prepare the managed env via the test_python_agent_mvp harness before running the four-way suite'
   }
+  if (-not $probeText.Contains('isolation probe produced no recognizable output')) {
+    $failures += 'the isolation measurement must fail closed on empty/unrecognizable where output'
+  }
   # O3: the report platform must come from Get-HostPlatform, never a literal.
   foreach ($line in ($probeText -split "`n")) {
     if ($line -match "platform\s*=\s*'" -and $line -notmatch 'Get-HostPlatform') {
@@ -137,11 +145,6 @@ if ($SelfTest) {
   }
   Write-Host ("P5 probe self-test passed on platform '{0}' (pwsh {1}; no probe step executed)." -f (Get-HostPlatform), $PSVersionTable.PSVersion.ToString())
   exit 0
-}
-
-if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
-  Write-Host 'P5 probe requires pwsh >= 7.4 (Start-Process -Environment); nothing was executed.'
-  exit 3
 }
 
 # ---------------------------------------------------------------------------
@@ -311,6 +314,12 @@ try {
     -WindowStyle Hidden -RedirectStandardOutput $probeOutFile
   $probeText = (Get-Content $probeOutFile -Raw -ErrorAction SilentlyContinue)
   Remove-Item $probeOutFile -Force -ErrorAction SilentlyContinue
+  # Fail closed (adversarial review P2): empty or unrecognizable where output is
+  # no evidence of isolation — never claim path_isolated without a measurement.
+  if ($probeProc.ExitCode -ne 0) { throw "isolation probe cmd exited with $($probeProc.ExitCode); the measurement is not usable" }
+  if (-not $probeText -or -not ($probeText -match 'INFO: Could not find|\\node|\\npm|\\python')) {
+    throw 'isolation probe produced no recognizable output; refusing to claim path isolation without evidence'
+  }
   $hits = @($probeText -split "`r?`n" | Where-Object { $_ -and $_ -notmatch 'INFO: Could not find' })
   $nodeFound   = [bool]($hits | Where-Object { $_ -match '\\node(\.exe)?\s*$' })
   $npmFound    = [bool]($hits | Where-Object { $_ -match '\\npm(\.cmd)?\s*$' })

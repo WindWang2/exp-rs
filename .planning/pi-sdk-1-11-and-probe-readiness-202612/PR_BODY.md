@@ -19,15 +19,44 @@ Track: `zcode/pi-sdk-1-11-and-probe-readiness-202612` · 基线 `origin/master@8
 - **P4 真实云端采样：`not-executed`** — 凭据变量未设（九个 `_TEST_ENV_NAMES` 变量全 UNSET）；驱动 fixture 模式 exit 0。
 - **默认后端切换：`not-executed`** — 方案第 10 节要求 Windows 证据 + P4 `accepted`，两条均不满足；默认保持 Native（`agent_copilot_dock_widget.cpp:351` 未改）。
 - **桥接侧 devDependency（pi/package.json）保持 1.10.0** — 桥接为外部 Pi 扩展（ADR 0122），与产品运行时解耦，写范围只读；记 OUT_OF_SCOPE。
+- **Follow-up（合并后）**：`pi/product-runtime/test/model-runtime-lifecycle.test.mjs` 应加入 `.github/workflows/pi-runtime.yml` 的 `node --test` 列表（本 track 禁改 `.github/**`，审查 #2-1）。
 
-## 验收矩阵（本 PR 相关行）
+## 验收矩阵（本 PR 相关行，完整逐行见 EVIDENCE.md）
 
-（Phase 5 按最终事实回填）
+| 行 | 结论 |
+| --- | --- |
+| SDK 与模型兼容 | **passed（local-service 驱动级，1.11.0）**；真实 StepFun 另列 not-executed |
+| 默认行为收口 | **partial（Node 套件级）**；ambient 拒绝 red/green 有证据，恶意项目扩展/仅配置端点未在本 track |
+| 宿主权威 / 审批 | **partial（dev 四组合级）**；正向路径有证据，负例未在本 track |
+| 取消/故障 | **partial（C++ 回归级）**；Native 取消/预算/deadline/聚合超限有证据，Pi 侧全矩阵未在本 track |
+| NDVI | **passed（dev 四组合级）** |
+| 结果界面 / 双语 | **partial（dev 四组合级）**；结果卡/恢复无重放/双语标签有证据，退出重开/上图 click/错误弹窗未在本 track |
+| 离线·搬迁 | **partial（离线重建级）**；重建 exit 0 + 逐字节一致 + verify-install；ZIP/搬迁/PATH 隔离 not-executed |
+| 依赖/许可 | **passed（打包测试级）** |
+| 回归 | **partial（本 track 车道级）**；backend/schema/四组合/Node/C++/打包全绿；外部 Pi bridge 子项 not-executed |
 
-## 本地证据
+## 本地证据（摘选，全量见 EVIDENCE.md）
 
-（Phase 5 回填）
+| 检查 | 结果 |
+| --- | --- |
+| Node/SDK 全套件（staged node 24.22.3） | 69/69，0 失败 0 跳过（`node-suite-final.log`） |
+| C++ battery（pi_process/pi_conversation/store/r31/native/probe schema） | 49/49，0 skip（`ctest-gate4-cpp.log`） |
+| #2847 limits | 3/3（`ctest-native-limits.log`） |
+| dev 四组合（en/zh × Native/Pi @ 1.11.0） | exit 0，精确四图（`ctest-gui-fourway.log`） |
+| P4 fixture + 本地服务驱动 | 均 exit 0，`pi_version == 1.11.0`，五类覆盖全 true，`install_verified: true` |
+| 打包测试 | 25/25 OK（含 archive_sha256 新钉值） |
+| AuthContext red/green @ 1.11.0 | 红 exit 1（39≠0）/ 绿 exit 0 |
+| 离线重建 | exit 0，两 stage 逐字节一致 |
+| 脱敏 / 存在性断言 / `git diff origin/master -- .github` | 唯一命中为检查命令自身行 / 0 MISSING / 无输出 |
+
+注：Windows 探针形态的 exit 语义沿用 schema 锁定契约——`result_ui` 行在本 harness 形态恒为 partial，故全绿运行亦以 exit 2（完整报告的部分通过）收束，`.sh` 同（审查 #2-9 记录）。
 
 ## 复核
 
-（Phase 6 回填）
+三份独立只读审查已完成并写入 `REVIEW_LOG.md`：
+
+- **#1 基线审计**：无 P0/P1；O1 行号锚点漂移按实测修正。
+- **#2 对抗审查**：无 P0；P2 ×2（lifecycle 未入 CI → justified + follow-up；隔离测量 fail-open → **fixed** 两道闸）+ P3 ×11（4 fixed：archive_sha256 钉值、错误文案副本、SelfTest 顺序、`.sh`/schema 记录类）。
+- **#3 Standards/Spec**：无 P0/P1；P3 ×6 全 fixed（矩阵回归行降 partial、limits 日志落盘、台账 69/69、D21 决策补条、PR_BODY 回填、ctest 前缀记录）。
+
+合计未关闭 P0 = 0、P1 = 0、P2 = 0（1 fixed + 1 justified）；P3 全部 fixed 或 noted/justified（REVIEW_LOG 发现台账逐条）。

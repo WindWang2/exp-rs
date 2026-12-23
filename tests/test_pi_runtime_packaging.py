@@ -28,6 +28,10 @@ class PiRuntimePackagingTests(unittest.TestCase):
         package = runtime.read_json(ROOT / "vendor/pi/package.json")
         self.assertEqual(pi["pi_version"], "1.11.0")
         self.assertEqual(pi["source"]["commit"], "968e93846beaa5c881d32ed95dd8b7be072e323f")
+        # The audited source-archive digest is informational for prepare/verify
+        # but pinned here so a drifted lock cannot silently rewrite it.
+        self.assertEqual(pi["source"]["archive_sha256"],
+                         "3055d38ddd7a8038647ee03c2d8d831df4c209106a4e1551c72593d98cbf3f66")
         self.assertEqual(set(package["dependencies"].values()), {pi["pi_version"]})
         self.assertEqual(node["node_version"], "24.22.3")
         windows = node["distributions"]["x86_64-pc-windows-msvc"]
