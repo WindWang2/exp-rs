@@ -482,13 +482,35 @@ void DataDoctorDialog::deliverResult( std::vector<DoctorBatchItem> items )
   m_summaryLabel->setText( m_summary );
   // GOAL 02 WP A: the batch verdict lands in the notification center
   // history — one aggregated row, worst severity wins.
+  // #2817: a batch with cancelled or timed-out items is INCOMPLETE evidence —
+  // it must never aggregate to "passed"/info no matter how clean the finished
+  // items were. Incomplete outranks clean but not genuine findings.
+  const bool incomplete = cancelledCount > 0 || timedOut > 0;
+  const char *severity = "info";
+  QString title;
+  if ( errors > 0 )
+  {
+    severity = "error";
+    title = tr( "Data Doctor batch found errors" );
+  }
+  else if ( warnings > 0 )
+  {
+    severity = "warning";
+    title = tr( "Data Doctor batch found warnings" );
+  }
+  else if ( incomplete )
+  {
+    severity = "warning";
+    title = tr( "Data Doctor batch incomplete" );
+  }
+  else
+  {
+    title = tr( "Data Doctor batch passed" );
+  }
   NotificationStore::instance().append(
       "data-doctor",
-      errors > 0 ? "error" : ( warnings > 0 ? "warning" : "info" ),
-      ( errors > 0 ? tr( "Data Doctor batch found errors" )
-                   : ( warnings > 0 ? tr( "Data Doctor batch found warnings" )
-                                    : tr( "Data Doctor batch passed" ) ) )
-          .toStdString(),
+      severity,
+      title.toStdString(),
       m_summary.toStdString() );
   updateButtons();
   emit examinationFinished( completed, cancelledCount, timedOut );
