@@ -8,7 +8,7 @@
 
 | ID | 级 | 发现 | 处置 |
 | --- | --- | --- | --- |
-| R3-P0-1 | P0 | `test_r35_t04_resume_store.cpp` 调 `sicnu_test::pid()` 但缺 `sicnu_test_portability.h` include（批处理脚本只覆盖了 r29）→ 编译必失败 | **fixed（审查当天即时修）**：补 include；全量 `git diff --name-only origin/master -- 'tests/*.cpp'` × `sicnu_test::` 交叉验证归零（此前按名单抽验漏了 r35，改为全量交叉验证） |
+| R3-P0-1 | P0（已修） | `test_r35_t04_resume_store.cpp` 调 `sicnu_test::pid()` 但缺 `sicnu_test_portability.h` include（批处理脚本只覆盖了 r29）→ 编译必失败 | **fixed（审查当天即时修）**：补 include；全量 `git diff --name-only origin/master -- 'tests/*.cpp'` × `sicnu_test::` 交叉验证归零（此前按名单抽验漏了 r35，改为全量交叉验证） |
 | R3-P1-1 | P1 | PR_BODY 引用尚不存在的 EVIDENCE「Phase 5 节」且 windows_gated 数字取校准前值（7，实际 9） | **fixed**：数字更正（9/4/2）；Phase 5 节随 ctest 实跑落盘（见 EVIDENCE Phase 5） |
 | R3-P2-1 | P2 | gate 3/4/5/6 字面正则不覆盖全部就地迁移目标（r35、safe_mode、stac 系等） | **justified + 补齐**：gate 命令按 GOAL 原文执行（字面正则），另跑扩展正则覆盖全部迁移/回归目标族，两者均落盘 EVIDENCE；字面正则的覆盖缺口是 GOAL 文本固有，如实记 scope note |
 | R3-P3-1 | P3 | `_sicnu_py_ladder_2795` 死变量 + 注释与实际注册形态不符 | **fixed**：删除（2795 测试直接用 python3，POSIX-only 已登记） |
@@ -23,7 +23,7 @@
 
 | ID | 级 | 发现 | 处置 |
 | --- | --- | --- | --- |
-| R2-P0-1 | P0 | `sicnu_test_portability.h unsetEnv` Windows 分支 `_putenv_s(name, nullptr)` 触发 UCRT invalid-parameter handler → 进程终止 + mini-dump（MSDN 明文）；命中的是本 track 要解锁的 Windows lane 本身 | **fixed（审查当天即时修）**：改为文档化的删除形态 `_putenv_s(name, "")`；头注释记录 MSVC 空串=删除语义及 `setEnv(name,"")` 在 Windows 同义于 unset 的行为差异（全部 src 侧 flag 读取器对空值/缺席同判，跨平台行为等价） |
+| R2-P0-1 | P0（已修） | `sicnu_test_portability.h unsetEnv` Windows 分支 `_putenv_s(name, nullptr)` 触发 UCRT invalid-parameter handler → 进程终止 + mini-dump（MSDN 明文）；命中的是本 track 要解锁的 Windows lane 本身 | **fixed（审查当天即时修）**：改为文档化的删除形态 `_putenv_s(name, "")`；头注释记录 MSVC 空串=删除语义及 `setEnv(name,"")` 在 Windows 同义于 unset 的行为差异（全部 src 侧 flag 读取器对空值/缺席同判，跨平台行为等价） |
 | R2-P2-1 | P2 | `setEnv(name,"")` 在 MSVC 是删除而非设空 | **fixed（随 P0）**：头注释明示；现有调用点读侧语义等价，无行为后果 |
 | R2-P2-2 | P2 | `warper_test_helpers.h makeSyntheticRpcRasterRealistic` 注释声称系数序 index1=经度（pre-existing 注释错误，与 #2803 修正的正确序矛盾） | **OUT_OF_SCOPE**：该文件不在本 track 写范围（tests 公共 fixture 只读属追溯性修正）；已在本表记录，供后续 track 认领 |
 | R2-P3-1 | P3 | ladder `_add_file_stat(digest, binary, build_dir)` 在 TEST_EXECUTABLE 解析到 build_dir 外时 `relative_to` 抛未捕获 ValueError | **fixed**：try/except 兜底整路径哈希；`--help` exit 0 + 语法校验通过 |
