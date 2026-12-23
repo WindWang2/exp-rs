@@ -977,3 +977,7 @@ r6_dev.cmd
 !.planning/feature-session-resilience-202612/
 .planning/feature-session-resilience-202612/*
 !.planning/feature-session-resilience-202612/*.md
+# Network & credentials security track (GOAL 03: SSRF trust boundary / response byte caps / URL redaction) planning notes (markdown only).
+!.planning/security-network-and-credentials-202612/
+.planning/security-network-and-credentials-202612/*
+!.planning/security-network-and-credentials-202612/*.md
