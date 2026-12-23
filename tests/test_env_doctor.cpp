@@ -353,3 +353,58 @@ TEST_CASE( "env doctor reports offline gate state without toggling it",
   sicnu::geo::offline::setEnabled( false );
   REQUIRE( sicnu::geo::offline::enabled() == false );
 }
+
+TEST_CASE( "env doctor never deletes pre-existing content in the fixed unicode probe path (#2752)",
+           "[env_doctor][p0-2752]" )
+{
+  // The probe used a FIXED predictable directory name and ended with
+  // remove_all() — recursively deleting anything a user, a crashed earlier
+  // run, or another process had left there. Seed a victim file under that
+  // exact legacy name: the doctor must leave it untouched (it now probes a
+  // unique unpredictable sibling instead).
+  std::error_code ec;
+  const std::filesystem::path temp = std::filesystem::temp_directory_path( ec );
+  REQUIRE( !ec );
+#ifdef _WIN32
+  const std::filesystem::path legacyDir = temp / L"中文目录_诊断";
+#else
+  const std::filesystem::path legacyDir =
+    temp / "\xE4\xB8\xAD\xE6\x96\x87\xE7\x9B\xAE\xE5\xBD\x95_\xE8\xAF\x8A\xE6\x96\xAD";
+#endif
+  std::filesystem::create_directories( legacyDir, ec );
+  REQUIRE( !ec );
+  const std::filesystem::path victim = legacyDir / "victim.txt";
+  {
+    std::ofstream out( victim, std::ios::binary );
+    REQUIRE( out.good() );
+    out << "user data that must survive the doctor";
+  }
+  REQUIRE( std::filesystem::exists( victim ) );
+
+  sicnu::geo::envcheck::EnvDoctorReport report = runEnvironmentDoctor();
+  REQUIRE( !report.platform.empty() );
+
+  // The victim survives the entire probe sweep.
+  REQUIRE( std::filesystem::exists( victim ) );
+  {
+    std::ifstream in( victim, std::ios::binary );
+    std::string content( ( std::istreambuf_iterator<char>( in ) ),
+                         std::istreambuf_iterator<char>() );
+    REQUIRE( content == "user data that must survive the doctor" );
+  }
+
+  // The unicode probe must target a UNIQUE path — never the bare legacy name.
+  const Json::Value *unicode = findCheck( report, "fs.unicode" );
+  REQUIRE( unicode != nullptr );
+  const std::string probedPath = ( *unicode )["detail"]["path"].asString();
+  const std::string legacyUtf8 = sicnu::portable::pathToUtf8( legacyDir );
+  REQUIRE( probedPath != legacyUtf8 );
+  // The unique suffix is appended to the legacy stem — the probe still
+  // exercises a unicode path, just never the predictable bare one.
+  REQUIRE( probedPath.find( legacyUtf8 + "-" ) != std::string::npos );
+
+  // And the probe cleans up after itself: nothing it created may linger.
+  REQUIRE( !std::filesystem::exists( std::filesystem::path( probedPath ) ) );
+
+  std::filesystem::remove_all( legacyDir, ec );
+}
