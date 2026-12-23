@@ -563,6 +563,46 @@ TEST_CASE( "ReproBundleExporter re-hashes local bytes instead of trusting a stal
                .value( QLatin1String( "contentFingerprint" ) ).toString() == fresh );
 }
 
+
+TEST_CASE( "ReproBundleExporter refuses a non-empty target and never mixes generations (#2836)",
+           "[workspace][bundle][p1-2836]" )
+{
+    Fixture fx;
+    QTemporaryDir dir;
+    const QString source = makeRaster( QStringLiteral( "bundle-2836.tif" ), true, 5.0f );
+    const RegisterResult registered = registerFile( fx.manager, source );
+    REQUIRE( !registered.assetId.isNull() );
+    fx.service.mirrorAllAssets();
+
+    ReproBundleOptions options;
+    options.outputDir = dir.filePath( QStringLiteral( "bundle-used" ) );
+    options.mode = ReproBundleOptions::Mode::MetadataOnly;
+    const ReproBundleReport first = ReproBundleExporter( fx.manager, fx.service ).exportBundle( options );
+    REQUIRE( first.ok );
+
+    // Snapshot the first generation's manifest bytes.
+    QFile manifest( first.manifestPath );
+    REQUIRE( manifest.open( QIODevice::ReadOnly ) );
+    const QByteArray originalBytes = manifest.readAll();
+    manifest.close();
+    REQUIRE( originalBytes.size() > 0 );
+
+    // Second export at the same directory: refused before a single byte is
+    // touched — the old generation must survive byte-identical.
+    const ReproBundleReport second = ReproBundleExporter( fx.manager, fx.service ).exportBundle( options );
+    REQUIRE_FALSE( second.ok );
+    REQUIRE( second.warnings.join( QLatin1Char( '\n' ) ).contains( QStringLiteral( "not empty" ) ) );
+
+    QFile reread( first.manifestPath );
+    REQUIRE( reread.open( QIODevice::ReadOnly ) );
+    CHECK( reread.readAll() == originalBytes );
+
+    // No staging debris survives a successful or refused export.
+    const QStringList entries = QDir( dir.path() ).entryList( QDir::NoDotAndDotDot | QDir::AllEntries );
+    for ( const QString &entry : entries )
+        CHECK_FALSE( entry.contains( QStringLiteral( ".tmp" ) ) );
+}
+
 TEST_CASE( "Smart collections reject predicates the query vocabulary cannot express "
            "[F-S-data-05-02]",
            "[workspace][smart]" )
