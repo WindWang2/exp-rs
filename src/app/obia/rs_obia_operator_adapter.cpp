@@ -513,11 +513,24 @@ bool parseAccuracyJson( const Json::Value &accuracy,
     if ( !accuracy.isObject() || !accuracy.isMember( "confusion" ) )
         return false;
 
+    // #2823: the accuracy payload is operator/plugin-controlled — every
+    // numeric field needs a type gate because jsoncpp throws LogicError on
+    // a wrong-typed bare as*() and the caller runs inside a GUI slot.
+    const Json::Value &oa = accuracy["overallAccuracy"];
+    const Json::Value &kp = accuracy["kappa"];
+    if ( ( accuracy.isMember( "overallAccuracy" ) && !oa.isNumeric() )
+         || ( accuracy.isMember( "kappa" ) && !kp.isNumeric() )
+         || !accuracy["classes"].isArray() )
+        return false;
     RsAccuracyAssessment::Result parsed;
-    parsed.overallAccuracy = accuracy.get( "overallAccuracy", 0.0 ).asDouble();
-    parsed.kappa = accuracy.get( "kappa", 0.0 ).asDouble();
+    parsed.overallAccuracy = oa.isNumeric() ? oa.asDouble() : 0.0;
+    parsed.kappa = kp.isNumeric() ? kp.asDouble() : 0.0;
     for ( const auto &id : accuracy["classes"] )
+    {
+        if ( !id.isInt() )
+            return false;
         parsed.classIds.append( id.asInt() );
+    }
 
     const int n = static_cast<int>( parsed.classIds.size() );
     const Json::Value &confusion = accuracy["confusion"];
@@ -526,7 +539,12 @@ bool parseAccuracyJson( const Json::Value &accuracy,
         parsed.confusion.create( n, n, CV_32S );
         for ( int r = 0; r < n; ++r )
             for ( int c = 0; c < n; ++c )
+            {
+                if ( !confusion[r].isArray() || static_cast<int>( confusion[r].size() ) != n
+                     || !confusion[r][c].isInt() )
+                    return false;
                 parsed.confusion.at<int>( r, c ) = confusion[r][c].asInt();
+            }
     }
 
     const auto readHash = []( const Json::Value &obj, QHash<int, double> &out ) {
@@ -539,6 +557,8 @@ bool parseAccuracyJson( const Json::Value &accuracy,
             bool ok = false;
             const int classId = QString::fromStdString( it.key().asString() ).toInt( &ok );
             if ( !ok )
+                continue;
+            if ( !it->isNumeric() )
                 continue;
             out.insert( classId, it->asDouble() );
         }
