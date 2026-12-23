@@ -190,3 +190,55 @@ M  src/processing/algorithms/sar/sar_speckle.cpp
 （每 Phase 结束：时间戳 / 工具调用次数 / 触及文件数）
 
 - Phase 0：2026-12-24 00:22–00:38（约 16 分钟 wall clock），~45 次工具调用，触及文件：.gitignore + .planning/*（6 个新文件）+ worktree 建立。
+
+## Phase 4b — #2796 ELF 依赖报告脚本加固（2026-12-24）
+
+### RED（修复前脚本 + 新测试）
+
+`QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_2796' -j1` → 3/3 断言组失败：
+
+```
+../../tests/test_scripts_ocr_p1_2796.cpp:115: FAILED:  (huge_table exitCode，旧解析器 uncaught OverflowError/MemoryError → 非零退出)
+../../tests/test_scripts_ocr_p1_2796.cpp:151: FAILED:  (huge_section sawTyped=false)
+../../tests/test_scripts_ocr_p1_2796.cpp:181: FAILED:  (control stdout "scanned files" 断言)
+```
+
+### 过程发现（控制组立功）
+
+1. 控制组（真实 ELF = 测试二进制本身）暴露了第一版有界检查的**误报**：合法 ELF 的
+   零大小 section 与 SHT_NOBITS（.bss，不占文件空间）被一刀切判为 "section out of
+   bounds"。修复：`in_file` 允许 length==0；NOBITS/空 section 豁免逐 section 检查，
+   但 .dynamic 与其字符串表的两次实际读取各自补了显式 `in_file` 复查（有界性不变）。
+2. 测试 fixture 修正：huge_section 用例原先把 section header table 放在 64 字节文件
+   的 EOF 之后（表级检查先触发），且 sh_size 写到了 sh_offset 的槽位（Elf64_Shdr+0x18
+   是 sh_offset，sh_size 在 +0x20）。改为 128 字节文件 + 表真实存在 + 值写 64+0x20=96。
+3. ctest 环境把 PYTHONHOME/PYTHONPATH 钉在 uv cpython-3.12 并导出
+   SICNU_PYTHON_EXECUTABLE —— 裸 `python3` 会解释器失配启动即死（exit 1）。测试改为
+   遵循套件既有约定：优先 SICNU_PYTHON_EXECUTABLE，缺省回落 python3。
+
+### GREEN（修复后）
+
+```
+1/1 Test #1916: corrupt ELF bundles degrade to typed unparsed entries (_ocr_p1_2796) ...   Passed    0.10 sec
+100% tests passed out of 1
+```
+
+手工复核（-I 隔离运行）：`--bundle /tmp/elfctl2` →
+`dependencies: 1 scanned files, 0 shipped, 5 host, 0 unresolved`，退出码 0，
+`bin/real_binary` 五个 DT_NEEDED 全部 typed host 条目（不再 unparsed）。
+
+回归：同脚本的既有测试 `bundle dependencies: entries are sorted without a dead type branch [R1-scripts-P3-31]`（test_scripts_swarm_w4_76）→ Passed。
+
+### git status --porcelain（Phase 4b commit 前）
+
+```
+ M scripts/report_bundle_dependencies.py
+ M tests/CMakeLists.txt
+?? tests/test_scripts_ocr_p1_2796.cpp
+```
+
+### 预算节
+
+- Phase 4b：2026-12-24，约 25 分钟 wall clock，~18 次工具调用，触及文件 3 个
+  （scripts/report_bundle_dependencies.py、tests/test_scripts_ocr_p1_2796.cpp 新建、
+  tests/CMakeLists.txt）。

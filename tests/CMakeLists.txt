@@ -23619,6 +23619,20 @@ foreach(_sicnu_w4_static_test IN ITEMS
   endif()
 endforeach()
 
+# #2796 executes the ELF dependency reporter against corrupt bundles: the
+# script itself is the seam under test (fixture ELF files + real binary).
+add_executable(test_scripts_ocr_p1_2796 test_scripts_ocr_p1_2796.cpp)
+target_link_libraries(test_scripts_ocr_p1_2796 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+)
+target_include_directories(test_scripts_ocr_p1_2796 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_scripts_ocr_p1_2796 PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sicnu_discover_tests(test_scripts_ocr_p1_2796)
+
 # W4-57 executes the generator binary rather than only scanning its source.
 if(TARGET test_scripts_swarm_w4_57 AND TARGET capability_knowledge_tool)
   add_dependencies(test_scripts_swarm_w4_57 capability_knowledge_tool)
