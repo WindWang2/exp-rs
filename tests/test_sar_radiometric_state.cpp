@@ -1302,3 +1302,60 @@ TEST_CASE( "rs:sar_ratio consumes the terrain family's assumption provenance (#1
     REQUIRE( metaItem( ratioOut, "SICNU_SAR_STATE_ASSUMED" ).find( "linear_power" )
              != std::string::npos );
 }
+
+// #2761: speckle used to read the DATASET-level recognized state while
+// filtering a SELECTED band of a geocode mixed-band product — a gamma0 band
+// kept its gamma0 pixels but was re-declared sigma0 downstream. The output
+// must declare the effective state of the band that was actually filtered.
+TEST_CASE( "speckle of a geocode gamma0 band declares gamma0 (_ocr_p1_2761)",
+           "[sar][radiometry][speckle][ocr_p1_2761]" )
+{
+    const AppInit app;
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+
+    // sigma0 scene → geocode product: band 1 = sigma0, band 2 = gamma0,
+    // dataset token = sigma0, per-band map = sigma0,gamma0,incidence_deg,
+    // local_incidence_deg,mask_class.
+    const QString geoIn = tmp.filePath( "geo_in.tif" );
+    const QString dem = tmp.filePath( "geo_dem.tif" );
+    const QString geoOut = tmp.filePath( "geo_out.tif" );
+    const std::vector<float> flat8( 64, 0.4f );
+    REQUIRE( writeSarScene( geoIn, flat8,
+                            { { sicnu::sar::kCalibrationKey, "sigma0" },
+                              { sicnu::sar::kDomainKey, "linear_power" } } ) );
+    REQUIRE( writeGeoDem( dem ) );
+    {
+        Json::Value params( Json::objectValue );
+        params["input"] = geoIn.toStdString();
+        params["dem"] = dem.toStdString();
+        params["output"] = geoOut.toStdString();
+        runOp( "rs:sar_geocode", params );
+    }
+    REQUIRE( metaItem( geoOut, "SICNU_SAR_GEOCODE_BAND_STATES" )
+             == "sigma0,gamma0,incidence_deg,local_incidence_deg,mask_class" );
+
+    // Filter the GAMMA0 band (band 2) of the mixed product.
+    const QString speckled = tmp.filePath( "speckled_band2.tif" );
+    Json::Value params = baseParams( geoOut, speckled );
+    params["band"] = 2;
+    params["method"] = "lee";
+    params["kernelSize"] = 3;
+    params["noiseVariance"] = 0.25;
+    runOp( "rs:sar_speckle", params );
+
+    // The filtered band's pixels are gamma0 — the output must say so.
+    REQUIRE( metaItem( speckled, sicnu::sar::kCalibrationKey ) == "gamma0" );
+    REQUIRE( metaItem( speckled, sicnu::sar::kRadiometricStateKey ) == "gamma0" );
+
+    // Control: filtering the sigma0 band (band 1) keeps sigma0.
+    const QString speckled1 = tmp.filePath( "speckled_band1.tif" );
+    Json::Value params1 = baseParams( geoOut, speckled1 );
+    params1["band"] = 1;
+    params1["method"] = "lee";
+    params1["kernelSize"] = 3;
+    params1["noiseVariance"] = 0.25;
+    runOp( "rs:sar_speckle", params1 );
+    REQUIRE( metaItem( speckled1, sicnu::sar::kCalibrationKey ) == "sigma0" );
+    REQUIRE( metaItem( speckled1, sicnu::sar::kRadiometricStateKey ) == "sigma0" );
+}

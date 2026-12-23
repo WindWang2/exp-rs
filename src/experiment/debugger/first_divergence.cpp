@@ -275,10 +275,42 @@ Result<FirstDivergenceReport> analyzeImpl(
     // that label directly: a reference that completed and a student that
     // failed are never "identical" — with digest-less evidence both
     // documents can otherwise agree while the outcomes differ.
+    //
+    // #2786: "identical" additionally requires VERIFIABLE output evidence on
+    // every step. The gate below only excluded Absent evidence, so two runs
+    // whose output digests were both empty (or both kDigestModeUnknown)
+    // sailed through as "identical" — contradicting this file's own rule
+    // that an unverifiable digest verifies nothing. Each step pair must
+    // carry comparable, known-mode, equal digests; anything less falls
+    // through to the walk's honest incomplete + evidence gap.
+    const auto outputsVerifiablyEqual = [ & ]( const RunSnapshot &a,
+                                               const RunSnapshot &b ) {
+        if ( a.steps().isEmpty() || a.steps().size() != b.steps().size() )
+            return false;
+        QHash<QString, const StepSnapshot *> bById;
+        for ( const StepSnapshot &step : b.steps() )
+            bById.insert( step.stepId, &step );
+        for ( const StepSnapshot &step : a.steps() )
+        {
+            const StepSnapshot *other = bById.value( step.stepId, nullptr );
+            if ( !other )
+                return false;
+            if ( step.outputDigest.isEmpty() || other->outputDigest.isEmpty() )
+                return false;
+            if ( step.digestMode != other->digestMode )
+                return false;
+            if ( step.digestMode == QLatin1String( kDigestModeUnknown ) )
+                return false;
+            if ( step.outputDigest != other->outputDigest )
+                return false;
+        }
+        return true;
+    };
     if ( reference.identityDocument() == student.identityDocument()
          && reference.pins().runStatus == student.pins().runStatus
          && reference.stepEvidence() != StepEvidenceMode::Absent
-         && student.stepEvidence() != StepEvidenceMode::Absent )
+         && student.stepEvidence() != StepEvidenceMode::Absent
+         && outputsVerifiablyEqual( reference, student ) )
     {
         // "identical" is a claim about the executions' PROCESS, not merely
         // their pins: without step evidence on both sides the report would
@@ -751,6 +783,23 @@ Result<FirstDivergenceReport> analyzeImpl(
 
     if ( findings.isEmpty() )
     {
+        // #2786: EQUAL identity documents with no walk findings means the
+        // shortcut declined for exactly one reason — missing or incomparable
+        // output digests. A "divergent" verdict here would claim a
+        // divergence nothing observed; the honest answer is incomplete with
+        // a named gap (same rule the digest checks at the top of the file
+        // encode: an unverifiable digest verifies nothing).
+        if ( reference.identityDocument() == student.identityDocument()
+             && reference.pins().runStatus == student.pins().runStatus )
+        {
+            report.verdict = QStringLiteral( "incomplete" );
+            report.evidenceGaps
+                << QStringLiteral(
+                       "identity documents match but output digests are missing "
+                       "or incomparable — the runs cannot be certified identical "
+                       "without verifiable output evidence" );
+            return Result<FirstDivergenceReport>::success( report );
+        }
         // Identity documents differ (the shortcut did not fire) but the walk
         // found nothing — comparable-with-differences pins (e.g. run-level
         // config) or an unverifiable root-state difference. Still honest:
@@ -759,6 +808,35 @@ Result<FirstDivergenceReport> analyzeImpl(
     }
     else if ( firstSubstantive < 0 )
     {
+        // #2787: an "equivalent" verdict must be backed by at least one
+        // VERIFIED-EQUAL output on the shared process. Profile-accepted
+        // operator differences and additive steps alone never verify
+        // equivalence — digest-less evidence used to produce "equivalent"
+        // with no evidence gap here, letting unverified results pass as
+        // equivalent. The profile acceptance stays recorded below as
+        // additional evidence, but with no verified output the honest
+        // verdict is incomplete.
+        bool anyVerifiedEqualOutput = false;
+        for ( const StepMatch &match : alignment.matches )
+        {
+            const auto it = outputVerify.constFind( match.referenceStepId );
+            if ( it != outputVerify.constEnd() && *it == Verify::Equal )
+            {
+                anyVerifiedEqualOutput = true;
+                break;
+            }
+        }
+        if ( !anyVerifiedEqualOutput )
+        {
+            report.verdict = QStringLiteral( "incomplete" );
+            report.evidenceGaps
+                << QStringLiteral(
+                       "no verified-equal output evidence on the shared process "
+                       "(missing or unknown-mode digests); accepted alternative "
+                       "operators and additive steps alone do not verify equivalence" );
+            report.hasFirstDivergence = false;
+            return Result<FirstDivergenceReport>::success( report );
+        }
         // Only additive student-side steps beyond the reference process.
         // They are informational: listed as findings, and hasFirstDivergence
         // stays false — the shared process produced matching outputs.

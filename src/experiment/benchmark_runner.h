@@ -153,9 +153,15 @@ class BenchmarkRunner
 /// were skipped by the matrix - the headline accuracy divides the diagonal
 /// by (total + abstentions) so an abstaining model cannot inflate its
 /// score; the scored-only value rides along as accuracy_scored_only.
+/// @param missingPredictions #2785: evaluable truth rows that received no
+/// matrix cell (no prediction row, or an unusable one). They count in the
+/// headline denominator as wrong answers, so a model that answers only a
+/// sliver of the truth set cannot score 100% on that sliver; the coverage
+/// record keeps the per-reason breakdown.
 QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
                                                   const QStringList &metricNames,
                                                   const QString &scope = QStringLiteral( "overall" ),
-                                                  qint64 abstentions = 0 );
+                                                  qint64 abstentions = 0,
+                                                  qint64 missingPredictions = 0 );
 
 } // namespace sicnu::experiment

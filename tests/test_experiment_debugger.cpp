@@ -1040,13 +1040,36 @@ TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal 
     ExperimentRun stuRun = makeStoredRun( QStringLiteral( "run-stu" ) );
     auto withProfile = FirstDivergenceAnalyzer::analyze( refRun, stuRun, refSnap, stuSnap, profile );
     REQUIRE( withProfile.has_value() );
-    // The accepted match never masks reality: it is recorded as an
-    // alternative-path finding naming the rule, and with nothing else
-    // differing the verdict is "equivalent" (firstDivergence stays empty).
-    REQUIRE( withProfile->verdict == QStringLiteral( "equivalent" ) );
+    // #2787: the threeStep fixture records NO output digests, so the walk
+    // cannot verify any output — the rule acceptance used to be treated as
+    // sufficient and the verdict came back "equivalent" with no evidence
+    // gap. The honest verdict without verified output evidence is
+    // "incomplete" with a named gap; the accepted rule is never a
+    // substitute for an output check.
+    REQUIRE( withProfile->verdict == QStringLiteral( "incomplete" ) );
     REQUIRE( !withProfile->hasFirstDivergence );
+    REQUIRE( !withProfile->evidenceGaps.isEmpty() );
+    REQUIRE( withProfile->evidenceGaps.first().contains( QStringLiteral( "verified-equal output" ) ) );
+
+    // With verifiable, EQUAL output digests on the shared steps the same
+    // profile-accepted difference is genuinely "equivalent" (firstDivergence
+    // stays empty and the rule is recorded as an alternative-path finding).
+    refEvidence.steps[0].outputDigest = QStringLiteral( "abc123" );
+    refEvidence.steps[0].digestMode = QLatin1String( kDigestModeSha256Hex );
+    refEvidence.steps[1].outputDigest = QStringLiteral( "def456" );
+    refEvidence.steps[1].digestMode = QLatin1String( kDigestModeSha256Hex );
+    studentEvidence.steps[0].outputDigest = QStringLiteral( "abc123" );
+    studentEvidence.steps[0].digestMode = QLatin1String( kDigestModeSha256Hex );
+    studentEvidence.steps[1].outputDigest = QStringLiteral( "def456" );
+    studentEvidence.steps[1].digestMode = QLatin1String( kDigestModeSha256Hex );
+    RunSnapshot refSnap2 = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), refEvidence );
+    RunSnapshot stuSnap2 = snapshotFromEvidence( stuSource, QStringLiteral( "run-stu" ), studentEvidence );
+    auto verifiedProfile = FirstDivergenceAnalyzer::analyze( refRun, stuRun, refSnap2, stuSnap2, profile );
+    REQUIRE( verifiedProfile.has_value() );
+    REQUIRE( verifiedProfile->verdict == QStringLiteral( "equivalent" ) );
+    REQUIRE( !verifiedProfile->hasFirstDivergence );
     bool ruleRecorded = false;
-    for ( const DivergenceFinding &finding : withProfile->additionalFindings )
+    for ( const DivergenceFinding &finding : verifiedProfile->additionalFindings )
         if ( finding.kind == DivergenceKind::EquivalentAlternativePath
              && finding.equivalenceRuleId == QStringLiteral( "stretch-group" ) )
             ruleRecorded = true;
@@ -2493,4 +2516,34 @@ TEST_CASE( "attempt directory with an unparsable number is not an attempt (r4)",
         if ( diagnostic.code == QLatin1String( kCodeEvidenceAbsent ) )
             absentTyped = true;
     CHECK( absentTyped );
+}
+
+TEST_CASE( "digest-less evidence never yields identical or equivalent verdicts (_ocr_p1_2786 _ocr_p1_2787)",
+           "[experiment][debugger][ocr_p1_2786][ocr_p1_2787]" )
+{
+    // Two executions with equal identity documents, equal plan signature,
+    // and present but DIGEST-LESS step evidence: the identity shortcut used
+    // to certify them "identical" (its gate only excluded Absent evidence),
+    // contradicting the same file's rule that an empty/unknown digest
+    // verifies nothing.
+    InMemoryEvidenceSource refSource, stuSource;
+    StepEvidence evidence = threeStep( { QStringLiteral( "a" ), QStringLiteral( "b" ) },
+                                       { QStringLiteral( "rs:ndvi" ), QStringLiteral( "rs:threshold_calc" ) } );
+    StepEvidence sameEvidence = threeStep( { QStringLiteral( "a" ), QStringLiteral( "b" ) },
+                                           { QStringLiteral( "rs:ndvi" ), QStringLiteral( "rs:threshold_calc" ) } );
+    RunSnapshot refSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), evidence );
+    RunSnapshot stuSnap = snapshotFromEvidence( stuSource, QStringLiteral( "run-stu" ), sameEvidence );
+    REQUIRE( refSnap.identityDocument() == stuSnap.identityDocument() );
+    REQUIRE( refSnap.stepEvidence() != StepEvidenceMode::Absent );
+    REQUIRE( stuSnap.stepEvidence() != StepEvidenceMode::Absent );
+    REQUIRE( refSnap.steps().first().outputDigest.isEmpty() );
+
+    ExperimentRun refRun = makeStoredRun( QStringLiteral( "run-ref" ) );
+    ExperimentRun stuRun = makeStoredRun( QStringLiteral( "run-stu" ) );
+    const auto report = FirstDivergenceAnalyzer::analyze( refRun, stuRun, refSnap, stuSnap );
+    REQUIRE( report.has_value() );
+    CHECK( report->verdict != QStringLiteral( "identical" ) );
+    CHECK( report->verdict != QStringLiteral( "equivalent" ) );
+    CHECK( report->verdict == QStringLiteral( "incomplete" ) );
+    REQUIRE( !report->evidenceGaps.isEmpty() );
 }

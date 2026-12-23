@@ -88,7 +88,10 @@ class RsObiaMainWindow : public QMainWindow
       Export,             // gdal:polygonize
     };
 
-    bool isBusy() const { return m_pendingTaskId >= 0; }
+    /// #2818: a running rehydration is an in-flight OBIA operation too —
+    /// accepting a new task during rehydration reused the same label scratch
+    /// path while the previous reader was still walking it.
+    bool isBusy() const;
     long pendingTaskId() const { return m_pendingTaskId; }
     PendingOp pendingOp() const { return m_pendingOp; }
     void cancelActiveTask();
@@ -197,6 +200,14 @@ class RsObiaMainWindow : public QMainWindow
     QString m_hierarchyFinePath;               // hierarchy level 0 labels
     QString m_hierarchyCoarsePath;             // hierarchy level 1 labels
     QString m_hierarchyParentsPath;            // fine→parent CSV
+    // #2819: the IN-FLIGHT task's outputs. The current-path members above
+    // keep the LAST CONFIRMED generation — a refused apply restores nothing
+    // and downstream classify/export keep reading the confirmed files
+    // instead of silently mixing old in-memory labels with new outputs.
+    QString m_pendingSegLabelsPath;            // seg task output until applied
+    QString m_pendingHierarchyFinePath;        // hierarchy task outputs until applied
+    QString m_pendingHierarchyCoarsePath;
+    QString m_pendingHierarchyParentsPath;
     QString m_pendingFeaturesCsv;              // features CSV being produced
     QString m_pendingUncertaintyCsv;           // entropy CSV being produced
     RsSegmentMap m_pendingSegMap;              // rehydrated during the chain

@@ -865,7 +865,12 @@ ProductMetadata parseCresdaXml( const std::string &xmlPath, const CnProductIdent
     if ( bandIt == record.end() )
       continue;
     BandCalibration calibration;
-    calibration.band = bandIt->second;
+    // #2777: the per-band calibration path used to keep the sidecar's BandID
+    // verbatim while the inventory path canonicalizes numeric ordinals — a
+    // numeric <BandID>1</BandID> calibration then never paired with the
+    // inventory's "B1" (evaluateCalibration refused a valid product, and the
+    // write path skipped the coefficients). Apply the same normalization.
+    calibration.band = normalizeCnBandId( bandIt->second );
     const auto readRecord = [ & ] ( const char *key, bool &flag, double &out ) {
       const auto it = record.find( key );
       double parsed = 0.0;

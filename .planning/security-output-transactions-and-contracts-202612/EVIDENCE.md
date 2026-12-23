@@ -131,6 +131,56 @@
 ```
 
 
+## Phase 4 — WP D 证据诚实性（#2761 #2777 #2784 #2785 #2786 #2787 #2818 #2819）
+
+### RED
+
+- `_ocr_p1_2761`（tests/test_sar_radiometric_state.cpp:1348 基线行）：geocode gamma0 band → speckle → 输出仍声明 sigma0（dataset token）。
+- `_ocr_p1_2777`（tests/test_cn_products.cpp:1770 基线行）：数字 BandID 的 per-band calibration 不与 B1 配对。
+- `_ocr_p1_2784`：**编译-RED**（新 4 参 API 对旧签名无匹配；tests/test_data_swarm_w1_15.cpp:406-415）。
+- `_ocr_p1_2785`（tests/test_experiment_benchmark_r4.cpp:258 起）：100 truth + 1 正确 prediction → accuracy 1.0（RED 于 0.01 断言）。
+- `_ocr_p1_2786`+`_ocr_p1_2787`（tests/test_experiment_debugger.cpp:2521 起）：等 identity 文档 + 无 digest 证据 → 旧代码判 identical；修复后按正文契约 incomplete + gap。Slice D 固化错误契约的用例（原 :1011-1053）按新契约改写：无 digest → incomplete+gap；带相等 sha256hex digest 的同差异 → 仍 equivalent + 规则记录。
+- `_ocr_p1_2818`+`_ocr_p1_2819`（tests/test_obia_main_window.cpp:466 起）：窗口 seam 契约钉（isBusy 含 rehydration watcher、pending 路径写入、refuse 删除 pending、apply 原子提升）+ 构造冒烟；stash-RED 于源码钉。全异步链行为测试需真实 JobEngine 运行 → 未做（wontfix-needs-design 已记 DECISIONS D-011）。
+- 途中修正：Catch2 tag 不能以 `_` 开头（`Tag names starting with non alphanumeric characters are reserved`）→ tag 拼写 `ocr_p1_*`；`test_obia_main_window` 目标无 CMAKE_SOURCE_DIR define → CMake 补一行；OBIA 窗口测试缺 `ensureApp()` → SIGABRT（QWidget before QApplication）修正后通过。
+
+### GREEN
+
+- `QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_(2761|2777|2784|2785|2786|2787|2818|2819)' -j1` → **100% tests passed (6/6)**（2786/2787 与 2818/2819 各共用一个用例文件内两个 TEST_CASE 计 2 项）。
+- 既有套件（直接运行二进制；失败行与"全 stash 基线"逐一比对后标注归属）：
+  - `test_experiment_debugger` 全绿（556 assertions / 62 cases，含改写的 Slice D）
+  - `test_obia_main_window` 全绿（94 / 13；途中发现并修复 #2819 与 hierarchy→features 链的交互：`startFeaturesTask(afterHierarchyBuild=true)` 改读 pending fine 路径——链在 apply 前消费本链产出）
+  - `test_data_swarm_w4_28` 全绿（157 / 19，二进制在 .build 根）
+  - `test_sar_radiometric_state` :607 1 失败 —— 基线同失败，**归属 01**
+  - `test_cn_products` :1042 1 失败 —— 基线同失败，**归属 01**
+  - `test_data_swarm_w1_15` :175 1 失败 —— 基线同失败，**归属 01**
+  - `test_experiment_benchmark_r4` :226/231/236/242 4 失败 —— 基线同 4 失败（skip-reason 契约用例，标签词表漂移），**归属 01**；且我的分母修复使基线失败的 :285-286 转绿
+  - `test_platform7_library` :153/:240/:290/:355 4 失败 —— 基线同 4 失败，**归属 01**
+- 修复文件：`sar_speckle.cpp`（:389/:464 两处改 `effectiveBandRadiometricState(src, band)`）、`cn_product_metadata.cpp`（calibration.band 走 normalizeCnBandId）、`dataset_store.{h,cpp}` + `data_platform_tools.cpp`（annotation 查询加 datasetVersionId 绑定 + 两生产调用方）、`benchmark_runner.{h,cpp}`（headline 分母计入 missingPredictions）、`first_divergence.cpp`（shortcut 前要求逐步可验证相等输出；equal-identity+空 findings → incomplete+gap；equivalent 需至少一条 verified-equal 输出）、`rs_obia_main_window.{h,cpp}`（isBusy 纳入 rehydration、pending 路径族、refuse 删除/apply 原子提升、链读 pending、startRehydration 返回值检查）。
+- 过程事故与恢复：一次合法基线复验的 stash（"wp-d-all"）未 pop 导致 8 个 src 文件被还原、后续两次定向运行运行了旧二进制；发现后从 stash@{0} checkout 恢复 9 个文件、obia cpp 重放全部 8 处编辑并 drop stash，全部 6 个目标重建后重跑本节全部命令（上表数字为恢复后的最终态）。
+
+### git status --porcelain（Phase 4 commit 前）
+
+```
+M  src/agent/data_platform_tools.cpp
+ M src/app/obia/rs_obia_main_window.cpp
+M  src/app/obia/rs_obia_main_window.h
+M  src/dataset/dataset_store.h
+M  src/dataset/dataset_store_samples.cpp
+M  src/experiment/benchmark_runner.cpp
+M  src/experiment/benchmark_runner.h
+M  src/experiment/debugger/first_divergence.cpp
+M  src/geospatial/products/cn_product_metadata.cpp
+M  src/processing/algorithms/sar/sar_speckle.cpp
+ M tests/CMakeLists.txt
+ M tests/test_cn_products.cpp
+ M tests/test_data_swarm_w1_15.cpp
+ M tests/test_experiment_benchmark_r4.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_obia_main_window.cpp
+ M tests/test_sar_radiometric_state.cpp
+```
+
+
 ## OUT_OF_SCOPE
 
 （追加式）

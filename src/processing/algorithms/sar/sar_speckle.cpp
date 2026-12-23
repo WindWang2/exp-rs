@@ -383,10 +383,16 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
       }
     }
     // Speckle filtering preserves the radiometric quantity: propagate the
-    // declared state so the output still re-ingests as the same product (and
-    // the re-calibration guard keeps protecting it). Derived products keep
-    // their derived token — a filtered pair metric is still a pair metric.
-    const QString declaredState = recognizedSarState( src );
+    // state of the band that was actually filtered so the output still
+    // re-ingests as the same product (and the re-calibration guard keeps
+    // protecting it). Derived products keep their derived token — a filtered
+    // pair metric is still a pair metric. #2761: a geocode mixed-band
+    // product carries a per-band state map (SICNU_SAR_GEOCODE_BAND_STATES);
+    // the dataset-level token describes band 1 only, so reading it while
+    // filtering band 2 wrote gamma0 pixels with a sigma0 declaration. The
+    // effective band state falls back to the dataset token when no map is
+    // declared.
+    const QString declaredState = effectiveBandRadiometricState( src, band );
     writeSarOutputMetadata( dst, declaredState, QStringLiteral( "linear_power" ),
                             polarizations, sensor, 0.0, 0.0 );
     if ( !declaredState.isEmpty() )
@@ -461,7 +467,10 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
   {
     // State propagation (canonical calibration tokens and derived product
     // tokens alike — a filtered pair metric is still a pair metric).
-    const QString declaredState = recognizedSarState( src );
+    // #2761: declare the state of the SELECTED band (per-band geocode map),
+    // not the dataset-level token — a filtered gamma0 band must not be
+    // re-declared as sigma0.
+    const QString declaredState = effectiveBandRadiometricState( src, band );
     writeSarOutputMetadata( dst, declaredState, QStringLiteral( "linear_power" ),
                             polarizations, sensor, 0.0, 0.0 );
     if ( !declaredState.isEmpty() )

@@ -145,7 +145,8 @@ Result<BenchmarkResult> BenchmarkResult::fromJson( const QJsonObject &json )
 QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
                                                   const QStringList &metricNames,
                                                   const QString &scope,
-                                                  qint64 abstentions )
+                                                  qint64 abstentions,
+                                                  qint64 missingPredictions )
 {
     QVector<MetricResult> out;
     const QString defVer = QStringLiteral( "exp-rs.evaluation/1" );
@@ -167,8 +168,11 @@ QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
     // diagonal stays matrix-pure (per-class metrics are untouched); the
     // DENOMINATOR grows by the abstained predictions, so a model that
     // answers nothing scores ~0 instead of the scored-only fraction.
+    // #2785: evaluable truth rows without a usable prediction count as
+    // wrong too — without them a model answering 1 of 100 truth rows
+    // correctly scored 1.0 with status Completed.
     const qint64 scored = matrix.total();
-    const qint64 denominator = scored + abstentions;
+    const qint64 denominator = scored + abstentions + missingPredictions;
     const double headlineAccuracy =
         denominator > 0 ? matrix.overallAccuracy() * double( scored ) / double( denominator )
                         : 0.0;
@@ -503,7 +507,7 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
     result.metrics() =
         metricResultsFromConfusion( matrix, def.metricNames(),
                                     QStringLiteral( "subset:%1" ).arg( def.protocol().subset() ),
-                                    predictionsAbstained );
+                                    predictionsAbstained, truthRowsWithoutMatrixCell );
 
     // Honest reproducibility gaps — never fabricate a score.
     QStringList gaps;

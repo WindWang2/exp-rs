@@ -980,7 +980,8 @@ QVector<AnnotationRecord> DatasetStore::annotationHistory( const QString &annota
 
 QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &sampleId,
                                                              qint64 limit,
-    QString *scanError ) const
+    QString *scanError,
+    const QString &datasetVersionId ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     QVector<AnnotationRecord> tips;
@@ -990,8 +991,13 @@ QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &samp
         return tips;
     }
     QMutexLocker lock( &m_impl->mutex );
+    // #2784: sample identity is VERSION-scoped (the samples table's primary
+    // key is (dataset_version_id, sample_id)) — an unscoped annotation query
+    // let a newer version's labels flow into another version's QA catalog /
+    // leakage audit. Bind the version when the caller passes one.
     StoreStmt stmt( m_impl->db, QStringLiteral(
-        "SELECT json FROM annotations AS a WHERE target_sample_id=? AND revision ="
+        "SELECT json FROM annotations AS a WHERE target_sample_id=?"
+        " AND (?='' OR a.dataset_version_id=?) AND revision ="
         " (SELECT MAX(revision) FROM annotations AS b WHERE b.annotation_id = a.annotation_id)"
         " ORDER BY created_ms, annotation_id LIMIT ?" ) );
     if ( !stmt )
@@ -1000,7 +1006,9 @@ QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &samp
         return tips;
     }
     stmt.bind( 1, sampleId );
-    stmt.bind( 2, qBound<qint64>( qint64( 1 ), limit, qint64( 10000 ) ) );
+    stmt.bind( 2, datasetVersionId );
+    stmt.bind( 3, datasetVersionId );
+    stmt.bind( 4, qBound<qint64>( qint64( 1 ), limit, qint64( 10000 ) ) );
     while ( stmt.stepRow() )
     {
         auto record = AnnotationRecord::fromJson( textToJson( stmt.text( 0 ) ) );
@@ -1025,7 +1033,8 @@ QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &samp
 }
 
 std::optional<AnnotationRecord> DatasetStore::latestAnnotationTip( const QString &sampleId,
-                                                                   QString *scanError ) const
+                                                                   QString *scanError,
+                                                                   const QString &datasetVersionId ) const
 {
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
@@ -1036,8 +1045,11 @@ std::optional<AnnotationRecord> DatasetStore::latestAnnotationTip( const QString
     QMutexLocker lock( &m_impl->mutex );
     // A sample may carry several annotation chains; "the current label" is the
     // newest tip, not the first row of a revision-ascending scan (#2165).
+    // #2784: version-scoped like annotationsOfSample — the newest tip of the
+    // REQUESTED version, never another version's newer label.
     StoreStmt stmt( m_impl->db, QStringLiteral(
-        "SELECT json FROM annotations AS a WHERE target_sample_id=? AND revision ="
+        "SELECT json FROM annotations AS a WHERE target_sample_id=?"
+        " AND (?='' OR a.dataset_version_id=?) AND revision ="
         " (SELECT MAX(revision) FROM annotations AS b WHERE b.annotation_id = a.annotation_id)"
         " ORDER BY created_ms DESC, annotation_id DESC LIMIT 1" ) );
     if ( !stmt )
@@ -1046,6 +1058,8 @@ std::optional<AnnotationRecord> DatasetStore::latestAnnotationTip( const QString
         return std::nullopt;
     }
     stmt.bind( 1, sampleId );
+    stmt.bind( 2, datasetVersionId );
+    stmt.bind( 3, datasetVersionId );
     if ( !stmt.stepRow() )
     {
         // A scan that ended on an ERROR is not "no labels".

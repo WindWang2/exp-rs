@@ -23,6 +23,7 @@
 #include <QComboBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileInfo>
 #include <QScopeGuard>
 #include <QSpinBox>
@@ -452,6 +453,55 @@ TEST_CASE( "OBIA/MapTools: RsSegmentSelectTool highlight survives canvas teardow
 
     // Canvas dies first with a live highlight: no double free of the band.
     canvas.reset();
+}
+
+
+// #2818/#2819: the OBIA busy contract covers the async rehydration watcher,
+// and a refused apply keeps the CONFIRMED output generation — the task
+// writes PENDING paths that promote only when the user accepts, so
+// classify/export can never mix old in-memory labels with refused outputs.
+// The full async chain needs a live JobEngine + operator run; the contract
+// here is pinned at the window seam (construction + source contracts), the
+// same lane the GUI regression suites use for cross-thread redesign debt.
+TEST_CASE( "ObiaMainWindow busy covers rehydration and applies are generation-atomic (_ocr_p1_2818 _ocr_p1_2819)",
+           "[obia][ui][ocr_p1_2818][ocr_p1_2819]" )
+{
+    ensureApp();
+
+    RsObiaMainWindow window;
+    // #2818: with no task and no rehydration the window admits new work.
+    REQUIRE_FALSE( window.isBusy() );
+
+    auto readRepo = []( const char *relative ) {
+        QFile f( QStringLiteral( CMAKE_SOURCE_DIR ) + QStringLiteral( "/" ) +
+                 QString::fromUtf8( relative ) );
+        REQUIRE( f.open( QIODevice::ReadOnly ) );
+        return QString::fromUtf8( f.readAll() );
+    };
+    const QString windowSource = readRepo( "src/app/obia/rs_obia_main_window.cpp" );
+    const QString headerSource = readRepo( "src/app/obia/rs_obia_main_window.h" );
+
+    // #2818: busy admission includes the rehydration watcher, and the
+    // rehydration chain starts are checked (no silently dropped results).
+    REQUIRE( headerSource.contains( "bool isBusy() const;" ) );
+    REQUIRE( windowSource.contains(
+        "m_rehydrateWatcher && m_rehydrateWatcher->isRunning()" ) );
+    REQUIRE( windowSource.contains(
+        "if ( !startRehydration( PendingOp::Segmentation, m_pendingSegUsedOtb )" ) );
+
+    // #2819: tasks write PENDING scratch paths, never the confirmed paths.
+    REQUIRE( windowSource.contains(
+        "m_pendingSegLabelsPath = scratchPath( QStringLiteral( \"seg_labels.tif\" ) )" ) );
+    REQUIRE( windowSource.contains( "params[\"output\"] = m_pendingSegLabelsPath.toStdString()" ) );
+    REQUIRE( windowSource.contains( "m_pendingHierarchyFinePath = scratchPath" ) );
+    // The rehydration parses the pending outputs, not the confirmed ones.
+    REQUIRE( windowSource.contains( "? m_pendingSegLabelsPath : m_segLabelsPath" ) );
+    // Apply promotes pending -> confirmed exactly once, atomically with the
+    // parsed labels; refuse deletes the pending product.
+    REQUIRE( windowSource.contains( "m_segLabelsPath = m_pendingSegLabelsPath;" ) );
+    REQUIRE( windowSource.contains( "QFile::remove( m_pendingSegLabelsPath )" ) );
+    REQUIRE( windowSource.contains( "m_hierarchyFinePath = m_pendingHierarchyFinePath;" ) );
+    REQUIRE( windowSource.contains( "QFile::remove( pending )" ) );
 }
 
 #endif // SICNU_HAS_OPENCV

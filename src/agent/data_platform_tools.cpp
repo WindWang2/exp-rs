@@ -689,7 +689,11 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
         for ( const auto &sample : page.value().samples )
         {
             samples.append( sample );
-            const auto annotations = store.annotationsOfSample( sample.sampleId() );
+            // #2784: version-scoped — the audit walks one version's samples;
+            // an unscoped query would let a newer version's labels into this
+            // version's class table.
+            const auto annotations = store.annotationsOfSample(
+                sample.sampleId(), 1000, nullptr, sample.datasetVersionId() );
             for ( const auto &annotation : annotations )
             {
                 if ( !annotation.classCode().isEmpty() )
@@ -1225,7 +1229,9 @@ QVector<SampleCatalogRow> loadCatalogRows( DatasetStore &store, const DatasetVer
             row.year = prov.value( QStringLiteral( "year" ) ).toInt();
             row.quality = prov.value( QStringLiteral( "quality" ) ).toString();
             const std::optional<AnnotationRecord> tip =
-                store.latestAnnotationTip( sample.sampleId() );
+                // #2784: version-scoped tip (see annotationsOfSample note).
+                store.latestAnnotationTip( sample.sampleId(), nullptr,
+                                           sample.datasetVersionId() );
             if ( tip )
             {
                 row.labelSource = tip->sourceType();

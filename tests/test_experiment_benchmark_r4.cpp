@@ -254,3 +254,37 @@ TEST_CASE( "benchmark coverage record names every skip reason and sums to"
     CHECK( namedSkips ==
            coverage.value( QStringLiteral( "unmatched_prediction_rows" ) ).toInteger() );
 }
+
+TEST_CASE( "missing predictions count in the headline denominator (_ocr_p1_2785)",
+           "[experiment][benchmark][ocr_p1_2785]" )
+{
+    // #2785: with 100 truth rows and one correct prediction the run used to
+    // complete with accuracy 1.0 — the 99 evaluable-but-unanswered truth
+    // rows were excluded from the headline denominator and survived only as
+    // a coverage count. Missing predictions are wrong answers: the model
+    // that answers a sliver of the truth set scores that sliver.
+    BenchmarkRunRequest request;
+    request.definition = makeDefinition();
+    request.modelId = QStringLiteral( "model-a" );
+    constexpr int kSamples = 100;
+    for ( int i = 0; i < kSamples; ++i )
+        request.truths.append( truthRow( QStringLiteral( "s%1" ).arg( i ),
+                                         QStringLiteral( "water" ) ) );
+    request.predictions.append(
+        predictionRow( QStringLiteral( "s0" ), QStringLiteral( "water" ) ) );
+
+    const auto result = BenchmarkRunner::run( request );
+    REQUIRE( result.has_value() );
+    CHECK( result->status() == BenchmarkRunStatus::Completed );
+    bool sawOa = false;
+    for ( const MetricResult &metric : result->metrics() )
+    {
+        if ( metric.name == QLatin1String( "overall_accuracy" ) )
+        {
+            sawOa = true;
+            CHECK( metric.value == Catch::Approx( 0.01 ).epsilon( 1e-12 ) );
+            CHECK( metric.support == kSamples );
+        }
+    }
+    CHECK( sawOa );
+}

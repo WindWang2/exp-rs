@@ -1727,3 +1727,50 @@ TEST_CASE("cn_products: discoverProduct routes CN families through the shared re
         tmp.path() + QStringLiteral("/not_a_product"), &refused,
         QStringLiteral("10m"), &err));
 }
+
+TEST_CASE("cn_products: numeric BandCalibration BandIDs normalize to the inventory vocabulary (_ocr_p1_2777)",
+          "[cn][calibration][ocr_p1_2777]")
+{
+    // #2777: the inventory path canonicalizes numeric band ordinals ("1" →
+    // "B1") but the per-band <BandCalibration> path kept the sidecar spelling
+    // verbatim — a numeric-ID product split its contract ("B1" inventory vs
+    // "1" calibration), so evaluateCalibration refused a legal product and
+    // the import skipped the coefficients. Same normalization, both paths.
+    ensureApp();
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const CnFixturePaths fixture = makeGaofenPmsDir(
+        QDir(tmp.path()),
+        {"<BandCalibration><BandID>B1</BandID><Gain>0.55</Gain></BandCalibration>",
+         "<BandCalibration><BandID>B2</BandID><Gain>0.66</Gain></BandCalibration>",
+         "<BandCalibration><BandID>B3</BandID><Gain>0.77</Gain></BandCalibration>",
+         "<BandCalibration><BandID>B4</BandID><Gain>0.88</Gain><Offset>-2.0</Offset></BandCalibration>"});
+    // Rewrite the sidecar with NUMERIC band ordinals everywhere — legal
+    // CRESDA spelling per the issue's trigger path.
+    {
+        QFile sidecar(fixture.msXml);
+        REQUIRE(sidecar.open(QIODevice::ReadOnly | QIODevice::Text));
+        QString xml = QString::fromUtf8(sidecar.readAll());
+        sidecar.close();
+        xml.replace(QStringLiteral("<BandID>B"), QStringLiteral("<BandID>"));
+        REQUIRE(sidecar.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        sidecar.write(xml.toUtf8());
+        sidecar.close();
+        REQUIRE(xml.contains(QStringLiteral("<BandID>1</BandID>")));
+    }
+
+    const ProductMetadata metadata = readProductMetadataAuto(fixture.msXml.toStdString());
+    // Inventory: numeric ordinals normalized to B1..B4.
+    REQUIRE(metadata.declaredBandIds.size() == 4);
+    REQUIRE(metadata.declaredBandIds[0] == "B1");
+    REQUIRE(metadata.declaredBandIds[3] == "B4");
+    // Per-band calibration: the numeric records pair with the inventory now.
+    REQUIRE(metadata.bandCalibration.size() == 4);
+    const sicnu::geo::BandCalibration *b1 = findCalibration(metadata, "B1");
+    REQUIRE(b1 != nullptr);
+    REQUIRE(b1->gain == Catch::Approx(0.55));
+    const sicnu::geo::BandCalibration *b4 = findCalibration(metadata, "B4");
+    REQUIRE(b4 != nullptr);
+    REQUIRE(b4->gain == Catch::Approx(0.88));
+    REQUIRE(b4->bias == Catch::Approx(-2.0));
+}
