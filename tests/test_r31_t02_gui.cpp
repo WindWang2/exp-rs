@@ -220,7 +220,7 @@ struct StagedPiFixturePrefix
       QStringLiteral( "vendor/pi/patches/0001-model-runtime-auth-context.dist.patch" ),
       QStringLiteral( "vendor/pi/patches/0001-model-runtime-auth-context.source.patch" ),
       QStringLiteral( "vendor/pi/patches/manifest.json" ),
-      QStringLiteral( "vendor/pi/pi-1.10.0-runtime.lock.json" ),
+      QStringLiteral( "vendor/pi/pi-1.11.0-runtime.lock.json" ),
     };
 
     QJsonArray sdkFiles;
@@ -250,7 +250,7 @@ struct StagedPiFixturePrefix
     const QJsonObject sdkReceipt{
       { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-runtime/1" ) },
       { QStringLiteral( "target" ), QString::fromLatin1( kNativeTarget ) },
-      { QStringLiteral( "pi_version" ), QStringLiteral( "1.10.0" ) },
+      { QStringLiteral( "pi_version" ), QStringLiteral( "1.11.0" ) },
       { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
       { QStringLiteral( "recipes" ), recipes },
       { QStringLiteral( "files" ), sdkFiles },
@@ -295,7 +295,7 @@ struct StagedPiFixturePrefix
       { QStringLiteral( "entry" ), QStringLiteral( "libexec/sicnu-geo-rs/pi-product/main.mjs" ) },
       { QStringLiteral( "requires_sdk" ), QJsonObject{
         { QStringLiteral( "target" ), QString::fromLatin1( kNativeTarget ) },
-        { QStringLiteral( "pi_version" ), QStringLiteral( "1.10.0" ) },
+        { QStringLiteral( "pi_version" ), QStringLiteral( "1.11.0" ) },
         { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
         { QStringLiteral( "recipe_digest" ), recipeDigest },
         { QStringLiteral( "receipt_sha256" ), sha256Hex( sdkBytes ) },
@@ -466,7 +466,7 @@ async function run() {
   const decoder = new JsonLineDecoder();
   let stopped = false;
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: '24.22.3', piVersion: '1.10.0', sdkReceiptSha256 },
+    metadata: { nodeVersion: '24.22.3', piVersion: '1.11.0', sdkReceiptSha256 },
     createSession: createMockControlled,
     emit(frame) {
       const line = `${JSON.stringify(frame)}\n`;
