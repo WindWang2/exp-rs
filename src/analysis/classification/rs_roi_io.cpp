@@ -6,6 +6,8 @@
 
 #include "platform/durable_sidecar.h"
 
+#include "geospatial/util/atomic_fs.h"
+
 #include "qgsvectorfilewriter.h"
 #include "qgsvectorlayer.h"
 #include "qgsfeature.h"
@@ -35,7 +37,7 @@ namespace
     return fi.absolutePath() + QStringLiteral( "/" ) + fi.completeBaseName() + QStringLiteral( ".classes.json" );
   }
 
-  bool writeSidecar( const QString &shp, const RsRoiCollection &col )
+  QByteArray serializeSidecar( const RsRoiCollection &col )
   {
     QJsonArray arr;
     const QHash<int, RsClassDef> defs = col.classDefs();
@@ -54,24 +56,7 @@ namespace
     QJsonObject root;
     root[QStringLiteral( "version" )] = 1;
     root[QStringLiteral( "classes" )] = arr;
-
-    // R6: the sidecar write authority (temp + fsync + atomic publish +
-    // .last-good rotation). The old open+truncate QFile write could leave a
-    // torn sidecar on a kill mid-write even after the F-S-analysis-04-03
-    // short-write check, because the truncation of the target happened at
-    // open() — before a single byte of the new generation was durable.
-    const QByteArray bytes = QJsonDocument( root ).toJson();
-    const sicnu::platform::sidecar::WriteResult result = sicnu::platform::sidecar::write(
-      { sidecarPath( shp ).toUtf8().constData(),
-        std::string( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ),
-        sicnu::platform::sidecar::kDefaultLastGoodSuffix } );
-    if ( !result ) {
-      qWarning() << "RsRoiIO: sidecar write failed for" << sidecarPath( shp )
-                 << sicnu::platform::sidecar::writeStatusName( result.status )
-                 << result.error.c_str();
-      return false;
-    }
-    return true;
+    return QJsonDocument( root ).toJson();
   }
 
   bool readSidecar( const QString &shp, RsRoiCollection &col )
@@ -150,8 +135,19 @@ bool RsRoiIO::save( const QString &shp, const RsRoiCollection &col, const QgsCoo
     qWarning() << "RsRoiIO::save: no CRS supplied; writing shapefile as EPSG:4326";
   }
 
+  // #2792: the shapefile group and its .classes.json sidecar publish as one
+  // transaction. The old flow wrote the shapefile directly at the target —
+  // a disk-full or I/O error mid-export replaced the user's good ROI set
+  // with a partial file, and a sidecar failure left the new shapes paired
+  // with the previous generation's class definitions. Everything is staged
+  // under unique names first; the group publishes sidecars-first/main-last
+  // with rollback, so any failure keeps the old group intact.
+  const std::string targetShp = shp.toStdString();
+  const std::string stagedShp = sicnu::geo::atomic_fs::reservedStagedPathFor( targetShp );
+  const QString stagedShpQ = QString::fromStdString( stagedShp );
+
   QgsVectorFileWriter *writer = QgsVectorFileWriter::create(
-    shp, fields, Qgis::WkbType::Polygon, destCrs,
+    stagedShpQ, fields, Qgis::WkbType::Polygon, destCrs,
     QgsCoordinateTransformContext(), opts );
 
   if ( !writer )
@@ -159,6 +155,7 @@ bool RsRoiIO::save( const QString &shp, const RsRoiCollection &col, const QgsCoo
   if ( writer->hasError() != QgsVectorFileWriter::NoError )
   {
     delete writer;
+    sicnu::geo::atomic_fs::discardStaged( stagedShp );
     return false;
   }
 
@@ -174,12 +171,70 @@ bool RsRoiIO::save( const QString &shp, const RsRoiCollection &col, const QgsCoo
     if ( !writer->addFeature( feat ) )
     {
       delete writer;
+      sicnu::geo::atomic_fs::discardStaged( stagedShp );
       return false;
     }
   }
   delete writer; // flushes the file
 
-  return writeSidecar( shp, col );
+  // Stage the sidecar bytes beside the shapefile group so they ride the same
+  // publication instead of landing on the target out of transaction.
+  const QString targetSidecar = sidecarPath( shp );
+  const std::string stagedSidecar =
+    sicnu::geo::atomic_fs::reservedStagedPathFor( targetSidecar.toStdString() );
+  const QByteArray sidecarBytes = serializeSidecar( col );
+  {
+    QFile stagedFile( QString::fromStdString( stagedSidecar ) );
+    if ( !stagedFile.open( QIODevice::WriteOnly | QIODevice::Truncate )
+         || stagedFile.write( sidecarBytes ) != sidecarBytes.size() )
+    {
+      sicnu::geo::atomic_fs::removeFileQuiet( stagedSidecar );
+      sicnu::geo::atomic_fs::discardStaged( stagedShp );
+      return false;
+    }
+    stagedFile.close();
+    try
+    {
+      sicnu::geo::atomic_fs::fsyncFile( stagedSidecar );
+    }
+    catch ( const std::exception & )
+    {
+      sicnu::geo::atomic_fs::removeFileQuiet( stagedSidecar );
+      sicnu::geo::atomic_fs::discardStaged( stagedShp );
+      return false;
+    }
+  }
+
+  // Publish: shapefile group sidecars first, the classes.json next, the main
+  // .shp last (its presence marks a complete group). publishStagedMembers
+  // rolls back already-published members when any rename fails.
+  std::vector<std::pair<std::string, std::string>> members;
+  const QFileInfo targetInfo( shp );
+  const std::string targetStem = ( targetInfo.absolutePath() + QStringLiteral( "/" )
+                                   + targetInfo.completeBaseName() ).toStdString();
+  const QFileInfo stagedInfo( stagedShpQ );
+  const std::string stagedStem = ( stagedInfo.absolutePath() + QStringLiteral( "/" )
+                                   + stagedInfo.completeBaseName() ).toStdString();
+  for ( const std::string &stagedSibling : sicnu::geo::atomic_fs::sidecarsFor( stagedShp ) )
+  {
+    if ( !sicnu::geo::atomic_fs::fileExists( stagedSibling ) )
+      continue;
+    members.emplace_back( stagedSibling, targetStem + stagedSibling.substr( stagedStem.size() ) );
+  }
+  members.emplace_back( stagedSidecar, targetSidecar.toStdString() );
+  members.emplace_back( stagedShp, targetShp );
+  try
+  {
+    sicnu::geo::atomic_fs::publishStagedMembers( members );
+  }
+  catch ( const std::exception &e )
+  {
+    qWarning() << "RsRoiIO::save: group publish failed for" << shp << e.what();
+    sicnu::geo::atomic_fs::removeFileQuiet( stagedSidecar );
+    sicnu::geo::atomic_fs::discardStaged( stagedShp );
+    return false;
+  }
+  return true;
 }
 
 bool RsRoiIO::load( const QString &shp, RsRoiCollection &col, const QgsCoordinateReferenceSystem &targetCrs )
@@ -238,9 +293,13 @@ bool RsRoiIO::load( const QString &shp, RsRoiCollection &col, const QgsCoordinat
       }
       catch ( QgsCsException &e )
       {
+        // #2793/#2853: skipping the feature and still returning true made
+        // callers replace the whole ROI set with a silently partial one —
+        // training samples vanished with a success banner. The cls_id
+        // discipline above is the file's own contract: refuse the load.
         qWarning() << "RsRoiIO::load: CRS transform failed for feature"
                     << feat.id() << ":" << e.what();
-        continue;
+        return false;
       }
     }
     // Pixel indices are NOT persisted — caller must recompute against current raster.
