@@ -328,6 +328,11 @@ double normalizedMutualInformation(const Window& a, const Window& b, int dy, int
 ScanResult mutualInfoScan(const Window& srcWin, const Window& dstWin, int radius)
 {
     ScanResult res;
+    // #2764: a radius at or beyond the window side already yields an empty
+    // scan through the margin guard below, so capping there first is exact —
+    // and it keeps radius+1 / 2*margin free of signed overflow for inputs
+    // as extreme as INT_MAX.
+    radius = std::min(radius, srcWin.side);
     const int margin = radius + 1;
     if (2 * margin >= srcWin.side)
         return res;
@@ -389,6 +394,8 @@ double zeroMeanNcc(const Window& a, const Window& b, int dy, int dx, int margin)
 ScanResult nccScan(const Window& srcWin, const Window& dstWin, int radius)
 {
     ScanResult res;
+    // #2764: same overflow discipline as mutualInfoScan.
+    radius = std::min(radius, srcWin.side);
     const int margin = radius + 1;
     if (2 * margin >= srcWin.side)
         return res;
