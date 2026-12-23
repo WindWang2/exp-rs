@@ -25,9 +25,45 @@
 （首次 commit 后由下文各阶段小节如实粘贴）
 ```
 
-## Phase 1 — 工作包 A（WP A）
+## Phase 1 — 工作包 A（WP A，2026-12-24）
 
-（待填）
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| gate 1a 版本同步 | `rg -n '1\.10\.0' pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp cmake/PiRecipe.cmake` | **1（0 命中）** | 通过 |
+| gate 1b 新版本 | `rg -n '1\.11\.0' pi/product-runtime/version.mjs src/agent/runtime/pi_process.cpp` | 0 | 3 命中（version.mjs:3、pi_process.cpp:265/:561） |
+| 语法 | `node --check` × 25 个 wrapper/测试 mjs；`py_compile prepare_pi_runtime.py` | 0 | 全部通过 |
+| 打包单测 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py'` | 0 | **25/25 OK**（首轮 10 errors 为 dist.patch 文件缺 dts 段——regen 脚本已修正并复跑） |
+| stage 预热 | `python3 -I -B scripts/prepare_pi_runtime.py --destination build-managed/pi-sdk --cache-dir build-managed/pi-cache`（`build-logs/wp-a-prepare-warm.log`；首次 SSL EOF 重试一次，预算 14.7 s ≪ 15 min） | **0** | Pi 1.11.0 / Node 24.22.3；16,307 文件；patched_files 含 model-runtime.js + .d.ts；121 包、8 个 pi-* 全 1.11.0；notices（third-party-packages.json）随闭包重算，license 分布 MIT 59 / Apache-2.0 38 / BSD-3 13 / ISC 6 / BlueOak 4 / 0BSD 1 |
+| **gate 2 离线重建** | `python3 -I -B scripts/prepare_pi_runtime.py --destination build-managed/pi-sdk-offline-check --cache-dir build-managed/pi-cache --offline --node-archive build-managed/pi-cache/node-v24.22.3-linux-x64.tar.gz`（7.2 s） | **0** | 通过 |
+| 确定性 | 两 stage 全文件 sha256 对比 | 0 | **STAGES_IDENTICAL (byte-for-byte)** |
+| 产品 stage | `prepare_pi_product.py --destination build-managed/pi-product --sdk-stage …` + `--verify-stage` | 0 / 0 | 五模块 + pi-product.json 绑定通过 |
+| 合并前缀 | 手工合并（share/pi-runtime.json + pi-product.json、libexec/node、pi-agent、pi-product、share/pi 全真实复制，297 MB）+ `prepare_pi_product.py --verify-install build-managed/pi-install` | 0 | 完整安装完整性通过 |
+| gate 2 后半 | `SICNU_TEST_PI_NODE_MODULES=… node --test pi/product-runtime/test/auth-context.test.mjs`（系统 node 24.21.0） | **0** | 1/1 pass——AuthContext 补丁在 1.11.0 上绿侧成立 |
+| **gate 3 Node 全套件** | `SICNU_TEST_PI_NODE_MODULES=… SICNU_TEST_PI_PRODUCT_PREFIX=… build-managed/pi-sdk/…/node --test --test-concurrency=1 pi/product-runtime/test/*.test.mjs`（`build-logs/wp-a-node-suite.log`） | **0** | **68/68 pass，0 fail，0 skipped** |
+
+### WP A 期间发现并修复的升级适应（记 DECISIONS D13）
+
+1. `protocol.test.mjs`/`checkpoint-protocol.test.mjs`/`checkpoint-redaction.test.mjs` 中模型"当前运行时"的 `1.10.0` 字面量改为导入 `PI_VERSION` / `CHECKPOINT_PI_VERSION`（checkpoint-migrate.test.mjs 既有先例）；`breaking-changes-1-8.test.mjs` 的安装 SDK 版本断言改为与 `PI_VERSION` 交叉核对。
+2. `checkpoint-migrate.test.mjs:121` "newer versions" 列表的 `"1.11.0"`（旧钉定版时的 newer 字面量）改为从 `pinned` 派生（`patch+1` / `minor+1` / `2.0.0`）——升级后 `1.10.1` 低于 pinned 会走 legacy 准入检查，旧列表语义失效。
+3. Node 套件必须以 **staged node 24.22.3** 运行：`main.mjs:53` 要求 `process.versions.node === NODE_VERSION("24.22.3")`，系统 node 24.21.0 下 3 个 INSTALLATION_INVALID 失败；GOAL Tests 行的 `node --test` 以 staged node 满足（D14）。
+4. relocated e2e 测试需 `SICNU_TEST_PI_PRODUCT_PREFIX` 合并前缀 → 已装配 `build-managed/pi-install` 并 `--verify-install` 通过。
+
+### git status --porcelain（WP A 提交前）
+
+```text
+ M .planning/pi-sdk-1-11-and-probe-readiness-202612/{BASELINE,DECISIONS,PLAN,EVIDENCE,REVIEW_LOG}.md
+ M cmake/PiRecipe.cmake
+ M pi/product-runtime/README.md
+ M pi/product-runtime/test/{breaking-changes-1-8,checkpoint-migrate,checkpoint-protocol,checkpoint-redaction,protocol}.test.mjs
+ M pi/product-runtime/version.mjs
+ M scripts/prepare_pi_runtime.py
+ M src/agent/runtime/pi_process.cpp
+ M tests/test_pi_runtime_packaging.py
+ R vendor/pi/pi-1.10.0-runtime.lock.json -> vendor/pi/pi-1.11.0-runtime.lock.json
+ M vendor/pi/package.json
+ M vendor/pi/package-lock.json
+ M vendor/pi/patches/{manifest.json,0001-model-runtime-auth-context.source.patch,0001-model-runtime-auth-context.dist.patch}
+```
 
 ## Phase 2 — 工作包 B（WP B）
 

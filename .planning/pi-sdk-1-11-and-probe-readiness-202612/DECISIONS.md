@@ -16,3 +16,5 @@ Autonomy=full：每个被采纳的默认与其备选在此记录。格式：编�
 | D10 | 探针 `-SelfTest` 自测的三处断言设计（无 pwsh 时的静态断言脚本 `build-logs/` 下本地执行，不入库）：filter 无逗号 + 通配前缀、delivery env 强制 `SICNU_TEST_REQUIRE_PI=1`、四图精确集合 fail-closed；`.ps1` 内 `-SelfTest` 入口在 pwsh 存在的宿主上运行同一断言 | GOAL Autonomy default 3 + completion gate 5 |
 | D11 | #2847 上限取 GOAL 预置默认：聚合 ≤ 16 MiB、总时长 ≤ 10 分钟；超限走现有 `m_responseError` 终结路径（typed 文案），不新增枚举类型 | Autonomy default 1；错误通道现状为字符串码（BASELINE §6） |
 | D12 | WP-B `ModelRuntime` 生命周期测试并入既有 Node 套件（新文件 `pi/product-runtime/test/model-runtime-lifecycle.test.mjs`），不建 Python 侧文件 | Autonomy default 3 的"或并入既有 Node 套件"选项 |
+| D13 | Node 测试夹具的版本字面量改用单一来源导入（PI_VERSION / CHECKPOINT_PI_VERSION / 由 pinned 派生的 newer 字面量），不保留硬编码 "1.11.0" | 1.10.0→1.11.0 升级暴露了字面量漂移；单一来源使下次升级零夹具改动 |
+| D14 | Node 套件以 staged node 24.22.3 运行（`build-managed/pi-sdk/libexec/…/node`）：`main.mjs:53` 校验 `process.versions.node === NODE_VERSION`，系统 node 24.21.0 不满足 | GOAL Tests 行 `node --test` 未指明解释器；staged node 是运行时钉定值的唯一载体 |

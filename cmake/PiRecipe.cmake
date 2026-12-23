@@ -21,7 +21,7 @@ function(sicnu_pi_recipe_digest out_var)
     message(FATAL_ERROR "Cannot bind Pi vendor recipe: ${_pi_recipe_error}")
   endif()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/vendor/pi/pi-1.8.0-runtime.lock.json"
+    "${CMAKE_SOURCE_DIR}/vendor/pi/pi-1.11.0-runtime.lock.json"
     "${CMAKE_SOURCE_DIR}/vendor/pi/package.json"
     "${CMAKE_SOURCE_DIR}/vendor/pi/package-lock.json"
     "${CMAKE_SOURCE_DIR}/vendor/pi/patches/manifest.json"

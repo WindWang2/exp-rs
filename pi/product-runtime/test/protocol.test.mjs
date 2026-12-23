@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { JsonLineDecoder, ProtocolError, LIMITS, PrivateSession } from "../protocol.mjs";
 import { loadInstallation, TARGET } from "../main.mjs";
-import { createControlledSession } from "../controlled-session.mjs";
+import { createControlledSession, PI_VERSION } from "../controlled-session.mjs";
 import { openAiFixture } from "./fixtures/openai-server.mjs";
 
 test("JSONL accepts split UTF-8 and rejects invalid bytes, partial EOF and oversized physical lines", () => {
@@ -31,7 +31,7 @@ test("installed entry independently verifies its SDK receipt, versions and wrapp
   const directory = join(prefix, "libexec/sicnu-geo-rs/pi-product");
   await mkdir(share, { recursive: true }); await mkdir(directory, { recursive: true });
   const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
-  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.10.0", recipes: { "b.json": "second", "a.json": "first" } };
+  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: PI_VERSION, recipes: { "b.json": "second", "a.json": "first" } };
   const sdkBytes = JSON.stringify(sdk);
   await writeFile(join(share, "pi-runtime.json"), sdkBytes);
   const files = [];
@@ -76,10 +76,10 @@ test("installed private entry exits when the host disconnects during SDK initial
   for (const name of ["pi-coding-agent", "pi-ai"]) {
     const packageDir = join(prefix, "libexec/sicnu-geo-rs/pi-agent/node_modules/@earendil-works", name);
     await mkdir(join(packageDir, "dist"), { recursive: true });
-    await writeFile(join(packageDir, "package.json"), JSON.stringify({ version: "1.10.0", type: "module" }));
+    await writeFile(join(packageDir, "package.json"), JSON.stringify({ version: PI_VERSION, type: "module" }));
     await writeFile(join(packageDir, "dist/index.js"), name === "pi-coding-agent" ? 'process.stderr.write("FIXTURE_INITIALIZING\\n"); await new Promise(resolve => setTimeout(resolve, 30000));' : "export {};");
   }
-  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.10.0", recipes: {} };
+  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: PI_VERSION, recipes: {} };
   const sdkBytes = JSON.stringify(sdk), sdkReceiptSha256 = sha(sdkBytes);
   await writeFile(join(share, "pi-runtime.json"), sdkBytes);
   await writeFile(join(share, "pi-product.json"), JSON.stringify({ schema: "sicnu.pi-product/1", protocol_version: 1, entry: "libexec/sicnu-geo-rs/pi-product/main.mjs", files,
@@ -126,7 +126,7 @@ function fixture(script = async () => {}, { clock, streamFactory, failEmit } = {
     },
   };
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: "24.22.3", piVersion: "1.10.0", sdkReceiptSha256: hash },
+    metadata: { nodeVersion: "24.22.3", piVersion: PI_VERSION, sdkReceiptSha256: hash },
     createSession: async (options) => { host = options.onToolRequest; extraForward = options.onExtraUsage; return sdk; }, emit: (frame) => { failEmit?.(frame); frames.push(frame); }, clock,
   });
   let seq = 0;
@@ -137,7 +137,7 @@ function fixture(script = async () => {}, { clock, streamFactory, failEmit } = {
 test("private session validates identity, revision and strict commands before SDK initialization", async () => {
   const f = fixture();
   await f.send("initialize", initialize);
-  assert.deepEqual(f.frames[0], { protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId: "", seq: 1, type: "ready", nodeVersion: "24.22.3", piVersion: "1.10.0", sdkReceiptSha256: hash, toolRevision: "qt-catalog-1" });
+  assert.deepEqual(f.frames[0], { protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId: "", seq: 1, type: "ready", nodeVersion: "24.22.3", piVersion: PI_VERSION, sdkReceiptSha256: hash, toolRevision: "qt-catalog-1" });
   await assert.rejects(f.send("prompt", { text: "hi", approved: true }, "r1"), ProtocolError);
   assert.equal(f.requests(), 0);
   await f.protocol.disconnect();
@@ -311,7 +311,7 @@ async function realProtocol(t, server, tools = [tool], { clock, profile = {}, on
   let seq = 0, toolRequests = 0;
   const send = (type, payload = {}, runId = "") => protocol.accept({ protocol: "sicnu.pi/1", sessionId: "real-session", generation: "1", runId, seq: ++seq, type, ...payload });
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: "24.22.3", piVersion: "1.10.0", sdkReceiptSha256: hash },
+    metadata: { nodeVersion: "24.22.3", piVersion: PI_VERSION, sdkReceiptSha256: hash },
     createSession: (options) => createControlledSession({ ...options, nodeModules }),
     clock,
     emit(frame) {
