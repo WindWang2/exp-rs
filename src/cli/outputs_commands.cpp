@@ -507,6 +507,16 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                                          .arg( splitText ) );
             }
             options.splitSizeBytes = splitMiB * 1024LL * 1024LL;
+            // #2834: split volumes are raw bytes — the delivery-format
+            // conversion does not run on the split branch, so a non-native
+            // format would be reported but never produced. Typed refusal at
+            // the CLI surface (the export seam refuses too).
+            if ( options.format != sicnu::outputs::ExportFormat::Native )
+            {
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "--split-size delivers native volumes only; combine it with --format=native (got %1)" )
+                                         .arg( QString::fromStdString( sicnu::outputs::exportFormatToString( options.format ) ) ) );
+            }
         }
         if ( hasFlag( args, QStringLiteral( "--resume" ) ) )
         {
@@ -524,15 +534,22 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
             std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ), dest.toStdString(), options );
         if ( result.status == sicnu::outputs::ExportStatus::TooLarge ||
              result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
+             result.status == sicnu::outputs::ExportStatus::SplitFormatConflict ||
              result.status == sicnu::outputs::ExportStatus::IoError )
         {
             sicnu::cli::CliErrorDetails details;
             const bool budget = result.status == sicnu::outputs::ExportStatus::TooLarge;
+            const bool conflict = result.status == sicnu::outputs::ExportStatus::SplitFormatConflict;
             details.exitCode = exprs_ns::exitCodeValue(
-                budget ? exprs_ns::ExitCode::ValidationFailure : exprs_ns::ExitCode::ExecutionFailure );
-            details.expected = budget ? "an export within 2 GiB and 500 files" : "a usable destination directory";
+                ( budget || conflict ) ? exprs_ns::ExitCode::ValidationFailure
+                                       : exprs_ns::ExitCode::ExecutionFailure );
+            details.expected = budget ? "an export within 2 GiB and 500 files"
+                              : conflict ? "split exports with --format=native (the split branch does not convert)"
+                                         : "a usable destination directory";
             details.actual = result.error;
-            details.hint = budget ? "narrow the selection (--execution / --asset)" : "choose another --dest";
+            details.hint = budget ? "narrow the selection (--execution / --asset)"
+                            : conflict ? "drop --split-size or drop --format"
+                                       : "choose another --dest";
             return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
                               sicnu::outputs::exportStatusToString( result.status ) + ": " + result.error,
                               &details );

@@ -51,11 +51,15 @@ TEST_CASE( "STAC thumbnail href cannot inject markup", "[stac][details]" )
     ensureApp();
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
-    const QString href = dir.path() + QStringLiteral( "/thumb.png\"><h1>injected<x x=\"" );
-    QFile file( href );
+    // The FILE name stays legal on every platform (#2815): the markup
+    // payload is appended to the href AFTER the real path, which is exactly
+    // the string the dialog must escape when it builds the <img> markup.
+    const QString imagePath = dir.path() + QStringLiteral( "/thumb_inject.png" );
+    QFile file( imagePath );
     REQUIRE( file.open( QIODevice::WriteOnly ) );
     file.write( QByteArray::fromBase64( "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" ) );
     file.close();
+    const QString href = imagePath + QStringLiteral( "\"><h1>injected<x x=\"" );
 
     QgsStacAsset asset( href, QStringLiteral( "thumb" ), QString(),
                         QStringLiteral( "image/png" ), { QStringLiteral( "thumbnail" ) } );

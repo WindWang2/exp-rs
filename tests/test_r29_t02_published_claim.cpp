@@ -32,9 +32,7 @@
 #include <string>
 #include <vector>
 
-#if !defined( _WIN32 )
-#include <unistd.h>
-#endif
+#include "support/sicnu_test_portability.h"
 
 #include "operators/framework/rs_operator_context.h"
 #include "operators/rs/rs_change_detection_operator.h"
@@ -354,7 +352,7 @@ TEST_CASE( "ResumableTileRun R8: an unverifiable marker demotes to a rebuild "
     using namespace sicnu::runtime::chunk;
     const std::filesystem::path base =
         std::filesystem::temp_directory_path()
-        / ( "sicnu-r29-t02-r8-" + std::to_string( ::getpid() ) );
+        / ( "sicnu-r29-t02-r8-" + std::to_string( sicnu_test::pid() ) );
     std::error_code ec;
     std::filesystem::remove_all( base, ec );
     std::filesystem::create_directories( base, ec );

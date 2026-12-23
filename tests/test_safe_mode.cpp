@@ -11,7 +11,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
+
+#include "support/sicnu_test_portability.h"
 
 namespace
 {
@@ -21,7 +22,7 @@ std::filesystem::path makeTempDir( const char *tag )
   static std::atomic<int> counter{ 0 };
   const auto base = std::filesystem::temp_directory_path() / "sicnu-safe-mode-tests";
   std::filesystem::create_directories( base );
-  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+  const auto dir = base / ( tag + std::to_string( sicnu_test::pid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
   return dir;
@@ -122,13 +123,13 @@ TEST_CASE( "engagement channels", "[safe_mode]" )
 
   SECTION( "environment channel reads SICNU_SAFE_MODE (real env)" )
   {
-    ::setenv( "SICNU_SAFE_MODE", "1", 1 );
+    sicnu_test::setEnv( "SICNU_SAFE_MODE", "1" );
     REQUIRE( SafeMode::engagedFromEnvironment() );
-    ::setenv( "SICNU_SAFE_MODE", "0", 1 );
+    sicnu_test::setEnv( "SICNU_SAFE_MODE", "0" );
     REQUIRE_FALSE( SafeMode::engagedFromEnvironment() );
-    ::setenv( "SICNU_SAFE_MODE", "", 1 );
+    sicnu_test::setEnv( "SICNU_SAFE_MODE", "" );
     REQUIRE_FALSE( SafeMode::engagedFromEnvironment() );
-    ::unsetenv( "SICNU_SAFE_MODE" );
+    sicnu_test::unsetEnv( "SICNU_SAFE_MODE" );
   }
 
   SECTION( "process flag round trip" )

@@ -21,9 +21,7 @@
 #include <string>
 #include <vector>
 
-#if !defined( _WIN32 )
-#include <unistd.h>
-#endif
+#include "support/sicnu_test_portability.h"
 
 using namespace sicnu::runtime::chunk;
 
@@ -73,7 +71,7 @@ std::filesystem::path tempDir( const char *tag )
     if ( ec )
         base = std::filesystem::current_path();
     const auto dir = base / ( "sicnu-r35t04-" + std::string( tag ) + "-"
-                              + std::to_string( ::getpid() ) + "-"
+                              + std::to_string( sicnu_test::pid() ) + "-"
                               + std::to_string( counter.fetch_add( 1 ) ) );
     std::filesystem::create_directories( dir, ec );
     return dir;

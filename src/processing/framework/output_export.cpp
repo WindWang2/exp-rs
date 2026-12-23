@@ -182,6 +182,8 @@ std::string exportStatusToString( ExportStatus status )
       return "EXPORT_TOO_LARGE";
     case ExportStatus::InvalidDestination:
       return "EXPORT_DEST_INVALID";
+    case ExportStatus::SplitFormatConflict:
+      return "EXPORT_SPLIT_FORMAT_CONFLICT";
     case ExportStatus::IoError:
       return "EXPORT_IO_ERROR";
   }
@@ -1106,6 +1108,18 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     return result;
   }
   const bool splitMode = options.splitSizeBytes > 0;
+  if ( splitMode && options.format != ExportFormat::Native )
+  {
+    // #2834: the split branch streams raw volumes and does not run the
+    // delivery-format conversion; accepting the combination would publish
+    // native volumes under a cog/pngw/kmz label. Typed refusal BEFORE any
+    // filesystem work — NOTHING is created.
+    result.status = ExportStatus::SplitFormatConflict;
+    result.error = "split export delivers native volumes only: "
+                   "--split-size requires --format=native (got " +
+                   exportFormatToString( options.format ) + ")";
+    return result;
+  }
   const fs::path destDir = sicnu::portable::pathFromUtf8( destDirText );
   std::error_code ec;
   if ( fs::exists( destDir, ec ) )

@@ -22,8 +22,12 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTcpServer>
+#include <QTcpSocket>
 
+#include <atomic>
 #include <cstring>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -35,6 +39,9 @@
 #include "geospatial/raster/raster_writer.h"
 #include "geospatial/convert/raster_convert.h"
 #include "support/http_range_server.h"
+#include <cstdlib>
+
+#include "support/sicnu_test_portability.h"
 
 #include <qgsapplication.h>
 #include <qgsmapcanvas.h>
@@ -128,51 +135,58 @@ class OneShotJsonServer
   public:
     OneShotJsonServer()
     {
-      m_listener = socket( AF_INET, SOCK_STREAM, 0 );
-      sockaddr_in address{};
-      address.sin_family = AF_INET;
-      address.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
-      address.sin_port = 0;
-      ( void ) ::bind( m_listener, reinterpret_cast<sockaddr *>( &address ), sizeof( address ) );
-      ( void ) ::listen( m_listener, 1 );
-      socklen_t length = sizeof( address );
-      ( void ) ::getsockname( m_listener, reinterpret_cast<sockaddr *>( &address ), &length );
-      m_port = ntohs( address.sin_port );
-      m_thread = std::thread( [this] { serveOne(); } );
+      REQUIRE( m_server.listen( QHostAddress::LocalHost ) );
+      m_port = m_server.serverPort();
+      // QTcpServer instead of raw sockets so the fixture links on the
+      // canonical Windows toolchain too (#2814). Serving runs on a
+      // dedicated thread with BLOCKING socket waits: the COG validator's
+      // not-applicable probe drives its connection without spinning the
+      // test's event loop, so a signal-driven fixture would answer nothing
+      // (the validator would see "unreachable" — observed, then fixed).
+      m_thread = std::thread( [this] {
+        while ( !m_stop.load() )
+        {
+          if ( m_server.waitForNewConnection( 200 ) )
+          {
+            if ( QTcpSocket *socket = m_server.nextPendingConnection() )
+            {
+              socket->waitForReadyRead( 5000 ); // drain the request head
+              socket->write( m_response );
+              socket->waitForBytesWritten( 5000 );
+              socket->disconnectFromHost();
+              if ( socket->state() != QTcpSocket::UnconnectedState )
+                socket->waitForDisconnected( 5000 );
+              delete socket;
+              return;
+            }
+          }
+        }
+      } );
     }
     ~OneShotJsonServer()
     {
+      m_stop.store( true );
       if ( m_thread.joinable() )
         m_thread.join();
-      if ( m_client >= 0 )
-        ( void ) ::close( m_client );
-      ( void ) ::close( m_listener );
+      m_server.close();
     }
     std::string url() const { return "http://127.0.0.1:" + std::to_string( m_port ) + "/meta.json"; }
 
   private:
-    void serveOne()
-    {
-      m_client = ::accept( m_listener, nullptr, nullptr );
-      if ( m_client < 0 )
-        return;
-      char buffer[2048];
-      ( void ) ::recv( m_client, buffer, sizeof( buffer ), 0 );
-      const char *response =
-        "HTTP/1.1 200 OK\r\n"
-        "Content-Type: application/json\r\n"
-        "Content-Length: 2\r\n"
-        "Accept-Ranges: bytes\r\n"
-        "\r\n"
-        "{}";
-      ( void ) ::send( m_client, response, static_cast<int>( std::strlen( response ) ), 0 );
-    }
-
-    int m_listener = -1;
-    int m_client = -1;
-    int m_port = 0;
+    QTcpServer m_server;
     std::thread m_thread;
+    std::atomic<bool> m_stop{ false };
+    int m_port = 0;
+    static constexpr const char *m_response =
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: application/json\r\n"
+      "Content-Length: 2\r\n"
+      "Accept-Ranges: bytes\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "{}";
 };
+
 /// RAII env override for SICNU_COG_ALLOW_PRIVATE (the loopback fixture
 /// needs it; production code reads the variable per call, no caching).
 class ScopedEnvFlag
@@ -183,14 +197,14 @@ class ScopedEnvFlag
     {
       if ( mHadValue )
         mOldValue = std::getenv( name );
-      setenv( name, value, 1 );
+      sicnu_test::setEnv( name, value );
     }
     ~ScopedEnvFlag()
     {
       if ( mHadValue )
-        setenv( mName.c_str(), mOldValue.c_str(), 1 );
+        sicnu_test::setEnv( mName, mOldValue );
       else
-        unsetenv( mName.c_str() );
+        sicnu_test::unsetEnv( mName );
     }
     ScopedEnvFlag( const ScopedEnvFlag & ) = delete;
     ScopedEnvFlag &operator=( const ScopedEnvFlag & ) = delete;

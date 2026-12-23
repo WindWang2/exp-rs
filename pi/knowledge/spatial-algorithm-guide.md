@@ -85,6 +85,26 @@ A FAIL verification is final: report failure, never success. Error codes
 - Nodata leaking into indices: check per-band nodata in the inspect output;
    mask first (`rs:apply_mask`).
 
+## Remote URLs can carry credentials (#2849)
+
+Remote raster/COG hrefs sometimes embed long-lived credentials in the URL
+itself. Recognize these shapes before echoing a URL into any parameter,
+note or manifest field — the query string is not display text:
+
+- `X-Amz-Signature=`, `X-Amz-Credential=`, `X-Goog-Signature=` — S3/GCS
+  presigned GETs (the signature authorizes whoever holds the URL).
+- `sig=`/`sv=`/`se=`/`SAS=` — Azure SAS tokens and generic signed-query
+  schemes.
+- `user:token@host` — userinfo credentials in the authority.
+
+Rules for agents: (1) pass the href to import/read tools exactly as given
+(the runtime needs it to fetch); (2) never restate the signed query in
+planning notes, summaries, error messages or anything that persists into a
+project/manifest — refer to the asset by execution id or display name
+instead; (3) a canonical source persisted by the workspace is the redacted
+identity, not the signed URL (see `docs/security/network-boundaries.md`,
+track 03, for the redaction and boundary contract).
+
 ## Harness 7.0 planning surfaces (use these first)
 
 | Tool | When |

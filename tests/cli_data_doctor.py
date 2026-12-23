@@ -233,34 +233,65 @@ def main():
         # directories — the batch inputs are the files themselves.
         slow_files = sorted(os.path.join(slow_dir, f) for f in os.listdir(slow_dir))
         sigint_ok = False
+        graceful_interrupt = False
         envelope = None
-        for delay in (2.0, 1.0):
-            proc = subprocess.Popen(
-                [cli, "data-doctor", "run", *slow_files, "--json"],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-            time.sleep(delay)
-            proc.send_signal(signal.SIGINT)
-            try:
-                out, _ = proc.communicate(timeout=300)
-            except subprocess.TimeoutExpired:
+        proc = None
+        try:
+            for delay in (2.0, 1.0):
+                popen_kwargs = {}
+                interrupt_signal = signal.SIGINT
+                if os.name == "nt":
+                    # Windows cannot deliver SIGINT (#2800): the equivalent
+                    # interrupt is a console control event sent to a NEW
+                    # PROCESS GROUP. A graceful handler answers exit 4; the
+                    # unhandled-control hard death is STATUS_CONTROL_C_EXIT
+                    # (0xC000013A, signed -1073741510) — the event reached
+                    # the child either way, so both count as delivered.
+                    popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                    interrupt_signal = signal.CTRL_BREAK_EVENT
+                proc = subprocess.Popen(
+                    [cli, "data-doctor", "run", *slow_files, "--json"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                    **popen_kwargs)
+                time.sleep(delay)
+                proc.send_signal(interrupt_signal)
+                try:
+                    out, _ = proc.communicate(timeout=300)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    out, _ = proc.communicate()
+                envelope = None
+                for line in (out or "").splitlines():
+                    line = line.strip()
+                    if line.startswith("{"):
+                        try:
+                            envelope = json.loads(line)
+                        except json.JSONDecodeError:
+                            pass
+                if proc.returncode == 4 and envelope is not None:
+                    sigint_ok = True
+                    graceful_interrupt = True
+                    break
+                if os.name == "nt" and proc.returncode == -1073741510:
+                    sigint_ok = True
+                    break
+                # exit 0 = the batch outran the signal: retry with a shorter delay
+        finally:
+            # The child must never outlive the driver on an abnormal path
+            # (#2800): any exit between Popen and a completed communicate
+            # would otherwise leak a running CLI process.
+            if proc is not None and proc.poll() is None:
                 proc.kill()
-                out, _ = proc.communicate()
-            envelope = None
-            for line in (out or "").splitlines():
-                line = line.strip()
-                if line.startswith("{"):
-                    try:
-                        envelope = json.loads(line)
-                    except json.JSONDecodeError:
-                        pass
-            if proc.returncode == 4 and envelope is not None:
-                sigint_ok = True
-                break
-            # exit 0 = the batch outran the signal: retry with a shorter delay
+                try:
+                    proc.communicate(timeout=30)
+                except subprocess.TimeoutExpired:
+                    pass
         check("SIGINT mid-batch exits 4 in --json mode", sigint_ok,
-              f"exit={proc.returncode}")
+              f"exit={proc.returncode if proc else 'no-proc'}")
+        # The partial-report envelope contract is assertable only when the
+        # graceful handler ran (Windows hard-control death produces no JSON).
         check("SIGINT envelope reports not-ok with partial report",
-              sigint_ok and envelope.get("ok") is False
+              graceful_interrupt and envelope.get("ok") is False
               and (envelope.get("data") or {}).get("summary", {}).get("total", 0) == 2000,
               f"ok={envelope and envelope.get('ok')}")
 

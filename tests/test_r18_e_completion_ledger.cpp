@@ -20,7 +20,7 @@
 
 #include <json/json.h>
 
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 #include <filesystem>
 #include <fstream>
@@ -66,7 +66,7 @@ Json::Value passingGradeTranscript()
 std::filesystem::path tempDir( const char *tag )
 {
   auto dir = std::filesystem::temp_directory_path()
-    / ( std::string( "r18e_ledger_" ) + tag + "_" + std::to_string( ::getpid() ) );
+    / ( std::string( "r18e_ledger_" ) + tag + "_" + std::to_string( sicnu_test::pid() ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
   return dir;

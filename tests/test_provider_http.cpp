@@ -435,14 +435,16 @@ TEST_CASE( "http provider stops receiving at max_body_mb instead of buffering th
 
 // R31-T01 WP18: the provider's own thread/IO contracts, which the error-
 // mapping cases above never touch.
-TEST_CASE( "http provider refuses on a thread without an event dispatcher",
+TEST_CASE( "http provider marshals worker-thread inference onto the session dispatcher",
            "[models][http][r31t01]" )
 {
   ( void )ensureApp();
-  // The exchange drives a QNetworkAccessManager through the CALLING thread's
-  // event dispatcher. A plain std::thread (JobEngine worker shape) has none:
-  // the timer could never fire and the request would hang forever. The
-  // provider must refuse typed instead of hanging — no endpoint is contacted.
+  // A plain std::thread (JobEngine worker shape) carries no Qt event
+  // dispatcher, so an in-place QNetworkAccessManager exchange could never
+  // pump socket notifications. The CURRENT contract (#2807) marshals such
+  // calls onto the session-owned dispatcher thread instead of refusing them:
+  // the worker call succeeds, the loopback endpoint serves exactly the
+  // marshalled request, and the result travels back to the calling thread.
   LoopbackInferServer server;
   QTemporaryDir dir;
   ModelInfo model =
@@ -454,11 +456,12 @@ TEST_CASE( "http provider refuses on a thread without an event dispatcher",
   std::vector<NamedTensor> inputs;
   inputs.push_back( NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
 
+  std::vector<NamedTensor> outputs;
   std::string message;
   std::thread worker( [ & ] {
     try
     {
-      session->inferNamed( inputs, {} );
+      outputs = session->inferNamed( inputs, {} );
     }
     catch ( const std::exception &e )
     {
@@ -466,13 +469,14 @@ TEST_CASE( "http provider refuses on a thread without an event dispatcher",
     }
   } );
   worker.join();
-  CHECK( server.requestsServed == 0 ); // refused before any dispatch
-  CHECK( !message.empty() );
-  CHECK( message.find( "event-dispatcher" ) != std::string::npos );
-  // The session stays usable on a dispatcher thread after the refusal.
-  const auto outputs = session->inferNamed( inputs, {} );
+  CHECK( message.empty() );            // no refusal, no exception
+  CHECK( server.requestsServed == 1 ); // the marshalled exchange reached the endpoint
   REQUIRE( outputs.size() == 1 );
   CHECK( outputs[0].second.dataFloat32()[0] == Catch::Approx( 1.0f ) );
+  // The session stays usable inline on a thread that has a dispatcher.
+  const auto inlineOutputs = session->inferNamed( inputs, {} );
+  REQUIRE( inlineOutputs.size() == 1 );
+  CHECK( inlineOutputs[0].second.dataFloat32()[0] == Catch::Approx( 1.0f ) );
 }
 
 TEST_CASE( "http provider cancel lands at the next request and recovery follows clearCancel",

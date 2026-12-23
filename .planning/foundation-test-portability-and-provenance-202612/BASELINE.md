@@ -139,7 +139,8 @@ Captured: 2026-12-24 · worktree `../exp-rs-foundation-test-portability-and-prov
 
 ## 9. Windows 不适用预登记（Autonomy default 2）
 
-截至 Phase 0，5.1 表内无需要整段 `#ifndef _WIN32` 排除的用例：全部命中均为 pid/env/信号-终止/socket-fixture 级，均可在可移植层或有守卫的 fixture 内给出 Windows 等价或非 Windows 排除。若 WP A 执行中发现个别用例依赖 fork/信号语义无 Windows 等价，按本节追加登记（文件 + 理由）。
+- 5.1 表内全部迁移文件均给出 Windows 等价（可移植层/QTcpServer/合法文件名/cmd 引号/console-control 中断），无静默排除。
+- 追加登记 1 条（WP D 执行中发现）：`tests/test_buildci_ocr_p1_2795.cpp` — #2795 行为回归需以 POSIX shell stub 冒充 `ctest`（PATH 注入），Windows 无等价 stub 形态（.bat 不能被 CreateProcess 以裸名解析）。整文件 `#ifndef _WIN32` 条件编译排除；其保护的身份数学本身在 ladder 脚本内，平台无关。
 
 ## 10. 子代理 #1 独立复算结论（摘要）
 

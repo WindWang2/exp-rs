@@ -30,6 +30,8 @@
 #include "processing/framework/provider_algorithm_adapter.h"
 #include "processing/framework/algorithm_meta_store.h"
 #include "processing/framework/json_params_converter.h"
+#include "data/governance/workspace_service.h" // full WorkspaceService for the run-history store-path provider
+#include "processing/framework/run_record_store.h"
 #include "processing/framework/algorithm_preflight.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "shell/processing_job_adapter.h"
@@ -689,6 +691,18 @@ void McpServer::start(QCoreApplication *app)
 {
     installWorkspaceSandbox();
     ProcessingJobAdapter::registerProcessingJobExecutor();
+    // ADR 0213 follow-up: an MCP-server process must persist run records
+    // across sessions, so it opts into the governance DB through the
+    // process-wide store-path provider (headless processes stay
+    // session-local without this; an unresolvable path keeps the
+    // memory-only fallback). Pure wiring — no new execution path.
+    sicnu::run_history::setRunRecordStorePathProvider( []() -> std::string {
+        sicnu::workspace::WorkspaceService *service =
+            sicnu::agent::AgentServices::instance().workspaceService();
+        if ( !service || !service->isStoreOpen() )
+            return {};
+        return service->storePath().toStdString();
+    } );
     mApp = app;
     mReader = new StdinReader(this);
     connect(mReader, &StdinReader::lineRead, this, &McpServer::onLineRead);

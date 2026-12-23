@@ -21,7 +21,9 @@
 #include <QTimer>
 #include <QtTest>
 
-#include <unistd.h>
+#if !defined( _WIN32 )
+#include <unistd.h> // ::geteuid root check below
+#endif
 
 namespace
 {

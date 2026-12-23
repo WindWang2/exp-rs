@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 #include "processing/framework/run_record_store.h"
 #include "processing/framework/task_center.h"
@@ -46,7 +46,7 @@ std::string uniqueDbPath()
 {
     return ( std::filesystem::temp_directory_path()
              / ( "sicnu-run-record-test-"
-                 + std::to_string( static_cast<int>( ::getpid() ) ) + "-"
+                 + std::to_string( static_cast<int>( sicnu_test::pid() ) ) + "-"
                  + std::to_string( g_dbCounter++ ) + ".db" ) )
         .string();
 }

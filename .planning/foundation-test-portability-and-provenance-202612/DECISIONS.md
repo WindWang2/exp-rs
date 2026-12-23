@@ -53,7 +53,7 @@
 ## D-10 · 可移植层落点与 API
 
 - `tests/support/` 是既有测试辅助头目录（`exprs_test_env.h` 等，header-only、quoted-include 免 CMake 接线）；GOAL 允许 `tests/test_support/**` 或"既有测试辅助头所在目录"。
-- **采用：`tests/support/sicnu_test_portability.h`（header-only，namespace `sicnu_test`：`pid()`、`setEnv/unsetEnv/getEnv`、`terminateProcessTree`、`scopedEnv` RAII）+ 独立单测目标 `test_support_portability`**。header-only 避免为 79 文件迁移新增链接依赖；命名沿用 GOAL 指定的 `sicnu_test` 空间。裸 Windows 等价：`_getpid`/`_putenv_s`/`_getenv_s`/`TerminateProcess`；socket fixture 迁移到 Qt（QTcpServer）而非 winsock 适配。
+- **采用：`tests/support/sicnu_test_portability.h`（header-only，namespace `sicnu_test`：`pid()`、`setEnv/unsetEnv/getEnv`、`scopedEnv` RAII；勘误 Phase 5：`terminateProcessTree` 未实现——D-15 YAGNI 裁决取代本条初稿 API 清单，`getEnv` 亦未实现，测试直接读 `::getenv`）+ 独立单测目标 `test_support_portability`**。header-only 避免为 79 文件迁移新增链接依赖；命名沿用 GOAL 指定的 `sicnu_test` 空间。裸 Windows 等价：`_getpid`/`_putenv_s`/`_getenv_s`/`TerminateProcess`；socket fixture 迁移到 Qt（QTcpServer）而非 winsock 适配。
 
 ## D-11 · #2800 Python 脚本平台策略
 
@@ -63,3 +63,17 @@
 ## D-12 · 预算计量
 
 会话无 token 计数接口 → 按 goal-template 的可测量代理指标：每 Phase 把 时间戳/工具调用数/触及文件数 记入 EVIDENCE.md 预算节，对照包线判断超支（1.5× 上报后继续）。
+
+## D-13 · #2837 维持 deferred，但归属理由更新（前提过时）
+
+- Phase 0 前提："#2837 在 #2864 清单内"。Phase 4 复核实测：**#2864 的 PR 正文把 #2837 明确列入「未覆盖（后续批次）」**，且 `output_retention.cpp` 不在其文件清单 → `deferred-owned-by-2864` 的触发条件（"issue 落在开放 PR 文件"）不成立。
+- 选项 A：改由本 track 实现 intent-journal 提交顺序修复。选项 B：复核 + 如实记录，留给后续批次。
+- **采用：B**。依据：(1) WP D 交付物对 #2837 的字面要求是"复核"；(2) 崩溃一致性 journal 是独立的大改动（intent journal + 崩溃恢复扫描 + 回滚语义），半做比不做更糟；(3) 完成门槛 1–10 不含 #2837。复核结论：缺陷确认存在——archive `output_retention.cpp:614`（先 rename 移动）→ `:667`（manifest）→ `:691`（ledger）；restore `:832→881→892` 同构；进程内 rollback（L569/L785）只覆盖返回型失败，不覆盖崩溃窗口。状态记 `deferred`（后续批次），PR_BODY 单独说明。
+
+## D-14 · 提交粒度偏离 runbook 第 3 步（每工作包一 commit）
+
+- 四个工作包的实现交错进行（共享 `tests/CMakeLists.txt` 与构建等待），文件级无法按包分割；**采用：单一实现 commit（信息内逐包枚举）+ 规划文件 commit**，EVIDENCE 记录该偏离。rebase 检查点不受影响（单 commit 同样可整体重放）。
+
+## D-15 · 可移植层未含 process/信号 helper（YAGNI）
+
+- WP A 交付物行字面列有"进程启动与信号"，但迁移实测：5.1 表全部 would-fail 文件只需 pid/env/fixture 修复——C++ 侧无一处需要跨平台 spawn/信号 helper（#2800 是 Python、#2802 是 cmd 引号、kill/SIGKILL 全部在 windows-gated 或 already-guarded 文件）。**采用：不加 speculative API**（AGENTS.md §3.2），需要时再扩 seam。

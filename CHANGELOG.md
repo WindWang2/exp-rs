@@ -1,3 +1,43 @@
+## [Unreleased] - Test portability, provenance closure & export/verification contracts (zcode/foundation-test-portability-and-provenance-202612)
+
+GOAL 05 (OCR deep-review unclaimed P1s, 14 issues + two ADR 0213 follow-ups):
+the test tree compiles in the canonical Windows/MSVC build (non-Windows hosts
+prove it with a preprocessor-level scan), three lying tests tell the truth
+again, the run history records the real submission surface, and the export /
+verification contracts refuse their illegal inputs typed.
+
+- **可移植层** (`tests/support/sicnu_test_portability.h`): `sicnu_test::pid`
+  / `setEnv` / `unsetEnv` / `ScopedEnv` — the single seam for test-side
+  process-id and environment access (#2809–#2814); 17 test files migrated
+  off direct POSIX calls, the STAC loopback JSON fixture rides QTcpServer
+  (#2814), the STAC thumbnail injection fixture stops creating a
+  Windows-illegal file name (#2815), `cli_data_doctor.py` interrupts via
+  console control event on Windows and always reaps its child (#2800), and
+  the crash-resume Windows command uses `set "VAR=value"` quoting (#2802).
+  Scanner: `scripts/dev/scan_posix_in_tests.py` (`unconditional_posix=0`).
+- **测试诚实性**: the RPC Z-offset expectation now follows the coefficient
+  order `[const, Lat, Lon, H]` — height shifts LATITUDE (Δlat = −5e-5),
+  not longitude (#2803); the http-provider no-dispatcher case asserts the
+  CURRENT marshalling contract (worker call succeeds, endpoint serves the
+  request) instead of the retired refusal (#2807); `test_cli_batch_manifest`
+  carries a `test_cli_batch_manifest::` CTest prefix so the lane regex
+  actually selects its 12 cases (#2833).
+- **运行历史 provenance** (ADR 0213 follow-ups): pipeline steps record
+  surface `cli` when CLI-initiated (`WorkflowDefinition::surface` →
+  TaskCenter write point; resume path included; provenance only — no
+  scheduling change) and MCP-server processes persist records across
+  sessions via the store-path provider (`McpServer::start` wiring;
+  memory-only fallback intact). Regressions:
+  `test_processing_ocr_p1_surface`, `test_agent_ocr_p1_mcp_persist`.
+- **导出与验证契约**: `outputs export --split-size` with a non-native
+  `--format` is a typed refusal (`EXPORT_SPLIT_FORMAT_CONFLICT`, nothing
+  created) at the CLI and the export seam (#2834); the verification ladder's
+  CTest resume identity now covers registered test binaries (path/size/
+  mtime) and the test source tree, so edit→rebuild→resume re-runs instead
+  of reusing a stale pass (#2795); `#2837` (archive/restore commit ordering)
+  reviewed — confirmed present, explicitly NOT covered by PR #2864, left
+  for a later batch.
+
 ## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
 
 GOAL 02: the desktop finally keeps working after a bad event — autosave,

@@ -28,7 +28,7 @@
 
 #include <json/json.h>
 
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 #include <filesystem>
 #include <fstream>
@@ -92,7 +92,7 @@ std::filesystem::path tempDir()
 {
   static int sequence = 0;
   auto dir = std::filesystem::temp_directory_path()
-    / ( "r18e_teaching_" + std::to_string( ::getpid() ) + "_"
+    / ( "r18e_teaching_" + std::to_string( sicnu_test::pid() ) + "_"
         + std::to_string( ++sequence ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );

@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
 
+#include "support/sicnu_test_portability.h"
+
 #include "operators/runtime/model_runtime.h"
 
 #include <QByteArray>
@@ -140,7 +142,7 @@ float inferScalar( const ModelRuntimePtr &session, float value )
 
 namespace {
 struct HttpAllowPrivateEnv {
-  HttpAllowPrivateEnv() { setenv("SICNU_HTTP_ALLOW_PRIVATE", "1", 1); }
+  HttpAllowPrivateEnv() { sicnu_test::setEnv( "SICNU_HTTP_ALLOW_PRIVATE", "1" ); }
 } gHttpAllowPrivateEnv;
 }
 TEST_CASE( "R31-T01 WP15: directed unload understands package and load identities",

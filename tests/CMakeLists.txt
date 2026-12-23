@@ -593,6 +593,11 @@ endfunction()
 # Core and domain tests
 sicnu_add_test(test_crs)
 
+# GOAL 05 WP A (#2809–#2814): self-test of the test-side portability seam
+# (tests/support/sicnu_test_portability.h) — pid/env helpers must work on
+# every platform the canonical build covers, so the target is unconditional.
+sicnu_add_test(test_support_portability TEST_PREFIX "test_support_portability::")
+
 # Lab Sample Data Foundry (D1): light fixture suite — links only Catch2 + the
 # foundry (GDAL + jsoncpp transitively), no Qt/QGIS. Fixtures are generated at
 # runtime into temp dirs (repo convention: no tracked rasters). The CLI
@@ -689,6 +694,12 @@ sicnu_add_dialog_test(test_run_rerun
   TEST_PREFIX "test_run_rerun::"
 )
 
+# GOAL 05 WP C — ADR 0213 follow-ups: pipeline-step surface provenance
+# (CLI-initiated steps record "cli") and MCP-process run-record persistence
+# (the store-path provider wiring in McpServer::start).
+sicnu_add_test(test_processing_ocr_p1_surface TEST_PREFIX "test_processing_ocr_p1_surface::")
+sicnu_add_test(test_agent_ocr_p1_mcp_persist TEST_PREFIX "test_agent_ocr_p1_mcp_persist::")
+
 # GOAL 04 WP D — copilot session workbench: the conversation list widget
 # over a real checkpoint store, and the fork/export store seam.
 sicnu_add_test(test_conversation_list TEST_PREFIX "test_conversation_list::")
@@ -741,7 +752,7 @@ sicnu_add_dialog_test(test_stac_cog_validation
   ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
-  EXTRA_LIBS sicnu_geospatial
+  EXTRA_LIBS sicnu_geospatial Qt6::Network
   TEST_PREFIX "test_stac_cog_validation::"
 )
 
@@ -12657,7 +12668,10 @@ endif()
 # popen()/WEXITSTATUS CLI-spawn fixture is POSIX-only.
 if(NOT WIN32)
 # Surface-11: batch manifest runner (unit level, no CLI binary needed).
-sicnu_add_test(test_cli_batch_manifest)
+# #2833: the CTest names must carry the target stem so the lane selection
+# regex (`…|cli_batch`) matches the per-case discoveries, not just aliases —
+# without the prefix the 12 [cli_batch] cases deterministically missed the run.
+sicnu_add_test(test_cli_batch_manifest TEST_PREFIX "test_cli_batch_manifest::")
 target_link_libraries(test_cli_batch_manifest PRIVATE sicnu_cli_batch sicnu_sdk $<LINK_LIBRARY:WHOLE_ARCHIVE,sicnu_agent_loop>)
 
 sicnu_add_test(test_cli_commands_json)
@@ -24123,6 +24137,41 @@ target_include_directories(test_output_export_split_resume PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_output_export_split_resume TEST_PREFIX "test_output_export_split_resume::")
+
+# GOAL 05 WP D (#2834): split + non-native format is a typed refusal
+# (EXPORT_SPLIT_FORMAT_CONFLICT) at the export seam — same Qt-free recipe.
+add_executable(test_output_export_ocr_p1_2834
+  test_output_export_ocr_p1_2834.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+)
+target_link_libraries(test_output_export_ocr_p1_2834 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial
+)
+target_include_directories(test_output_export_ocr_p1_2834 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_export_ocr_p1_2834 TEST_PREFIX "test_output_export_ocr_p1_2834::")
+
+# GOAL 05 WP D (#2795): behavioral regression for the verification-ladder
+# resume identity — a stub ctest + fake build tree prove that an
+# edit-and-rebuild invalidates the recorded pass. POSIX-only (shell stub;
+# BASELINE §9).
+add_executable(test_buildci_ocr_p1_2795
+  test_buildci_ocr_p1_2795.cpp
+)
+target_compile_definitions(test_buildci_ocr_p1_2795 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+target_link_libraries(test_buildci_ocr_p1_2795 PRIVATE Catch2::Catch2WithMain Qt6::Core)
+target_include_directories(test_buildci_ocr_p1_2795 PRIVATE ${CMAKE_SOURCE_DIR}/src)
+sicnu_discover_tests(test_buildci_ocr_p1_2795 TEST_PREFIX "test_buildci_ocr_p1_2795::")
 
 # Outputs management phase-2 (GOAL 05 二期 / WP-D): Dock outputs panel
 # preview (raster thumbnail + read-only text view), row drag payload and the

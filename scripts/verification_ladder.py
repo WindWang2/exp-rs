@@ -275,9 +275,73 @@ def target_identity(build_dir: Path, target: str, current_sha: str) -> str:
     return digest.hexdigest()
 
 
+def _repo_root_from_build_dir(build_dir: Path) -> Path | None:
+    """The configured source tree, parsed from the generated top-level
+    CTestTestfile.cmake header ("# Source directory: <path>")."""
+    header = build_dir / "CTestTestfile.cmake"
+    try:
+        for line in header.read_text(errors="replace").splitlines():
+            if line.startswith("# Source directory:"):
+                candidate = Path(line.split(":", 1)[1].strip())
+                return candidate if candidate.is_dir() else None
+    except OSError:
+        return None
+    return None
+
+
+def _registered_test_binaries(build_dir: Path) -> list[Path]:
+    """Executables the ctest registration actually runs — the TEST_EXECUTABLE
+    entries of the generated Catch2 discovery include files. #2795: the
+    resume identity previously covered only the registration TEXT, so an
+    edited-and-rebuilt test binary with an unchanged registration reused the
+    stale recorded pass."""
+    executables: set[Path] = set()
+    pattern = re.compile(r"TEST_EXECUTABLE\s+\[==\[(.*?)\]==\]")
+    for base, _dirnames, filenames in os.walk(build_dir):
+        for filename in filenames:
+            if not filename.endswith("_include.cmake"):
+                continue
+            path = Path(base) / filename
+            try:
+                text = path.read_text(errors="replace")
+            except OSError:
+                continue
+            for match in pattern.finditer(text):
+                candidate = Path(match.group(1).strip())
+                if candidate.is_file():
+                    executables.add(candidate.resolve())
+    return sorted(executables)
+
+
+def _tests_source_identity(digest: "hashlib._Hash", repo_root: Path) -> int:
+    """Content hash of the test sources (tests/** .cpp/.cc/.h/.hpp/.py).
+    An edited-but-not-yet-rebuilt test must also invalidate the recorded
+    pass — the safe direction is a redundant re-run, never a reused pass."""
+    source_root = repo_root / "tests"
+    if not source_root.is_dir():
+        return 0
+    count = 0
+    for path in sorted(p for p in source_root.rglob("*")
+                       if p.suffix in (".cpp", ".cc", ".h", ".hpp", ".py")):
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        digest.update(path.relative_to(repo_root).as_posix()
+                      .encode("utf-8", "surrogateescape") + b"\0")
+        digest.update(str(len(data)).encode("ascii") + b"\0")
+        digest.update(hashlib.sha256(data).digest())
+        count += 1
+    return count
+
+
 def ctest_registration_identity(build_dir: Path, current_sha: str) -> str:
-    """Identity for a ctest pass: source revision plus the generated ctest
-    registration content (including Catch2 discovery include files)."""
+    """Identity for a ctest pass (#2795): source revision, the generated
+    ctest registration content (including Catch2 discovery include files),
+    the REGISTERED test executables (path/size/mtime — a rebuild invalidates
+    the recorded pass even when the registration text is unchanged), and the
+    test source tree content (an edited-but-not-rebuilt test invalidates
+    too). Resuming over any of these changes is refused: the lane re-runs."""
     digest = hashlib.sha256()
     digest.update(f"ctest\0{current_sha}\0".encode("ascii", "replace"))
     count = 0
@@ -298,6 +362,24 @@ def ctest_registration_identity(build_dir: Path, current_sha: str) -> str:
             digest.update(data)
             count += 1
     digest.update(f"registrations:{count}\0".encode("ascii"))
+    binaries = _registered_test_binaries(build_dir)
+    for binary in binaries:
+        try:
+            _add_file_stat(digest, binary, build_dir)
+        except ValueError:
+            # A TEST_EXECUTABLE outside the build tree has no build-dir-
+            # relative form; hash it whole-path instead of crashing the
+            # identity computation (review #2 P3).
+            digest.update(binary.as_posix().encode("utf-8", "surrogateescape") + b"\0")
+            try:
+                stat = binary.lstat()
+                digest.update(f"{stat.st_size}:{stat.st_mtime_ns}\0".encode("ascii"))
+            except OSError:
+                pass
+    digest.update(f"binaries:{len(binaries)}\0".encode("ascii"))
+    repo_root = _repo_root_from_build_dir(build_dir)
+    sources = _tests_source_identity(digest, repo_root) if repo_root else 0
+    digest.update(f"sources:{sources}\0".encode("ascii"))
     return digest.hexdigest()
 
 
