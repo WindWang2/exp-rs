@@ -181,3 +181,39 @@ TEST_CASE( "a same-origin capabilities redirect still authenticates (#2844)",
   // along on the redirected hop.
   CHECK( origin.lastAuthorization().contains( QLatin1String( "Basic " ) ) );
 }
+
+TEST_CASE( "credentials stay off an attacker origin across a two-hop chain (#2844)",
+           "[ocr_p1_2844]" )
+{
+  ensureQgisApplication();
+
+  // origin --302--> attacker/caps --302--> attacker/caps2. The second hop is
+  // same-origin as the FIRST hop's target, so anchoring the guard on the
+  // previous hop re-enables credentials exactly there (the Phase 6
+  // adversarial-review gap); anchoring on the original authority keeps them
+  // off.
+  ScriptedServer origin;
+  ScriptedServer attacker;
+  origin.setBehavior( ScriptedServer::Mode::RedirectThen200 );
+  origin.setRedirectTarget( attacker.baseUrl() + QStringLiteral( "/caps" ) );
+  attacker.setBehavior( ScriptedServer::Mode::RedirectThen200 );
+  attacker.setRedirectTarget( attacker.baseUrl() + QStringLiteral( "/caps2" ) );
+
+  QgsAuthorizationSettings auth(
+    QStringLiteral( "CANARY-USER" ), QStringLiteral( "CANARY-PASS" ) );
+  QgsWmsCapabilitiesDownload download( origin.baseUrl(), auth, true );
+
+  const bool ok = download.downloadCapabilities();
+
+  // The chain was followed to the second attacker path and answered there.
+  REQUIRE( attacker.requests() >= 2 );
+  CHECK( attacker.lastPath().contains( QStringLiteral( "caps2" ) ) );
+  REQUIRE( ok );
+  CHECK( download.response() == kSmallCaps );
+
+  // The decisive assertion: the attacker-origin SECOND hop never saw the
+  // Basic secret either.
+  INFO( "attacker authorization header: '" + attacker.lastAuthorization().toStdString() + "'" );
+  CHECK( attacker.lastAuthorization().isEmpty() );
+  CHECK( attacker.lastAuthorization().toStdString().find( "Q0FOQVJZ" ) == std::string::npos );
+}

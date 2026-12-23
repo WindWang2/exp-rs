@@ -405,8 +405,11 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
           // not a COG; the corruption itself is reported by the caller's
           // error path or stays a probe note.
           result.isCog = false;
+          // CPL/GDAL error text can embed the raw resource spelling — keep
+          // diagnostics on the same redaction contract as the URI fields
+          // (Phase 6 adversarial review P2-8).
           note( result.diagnostics, probeStageName( ProbeStage::GdalDriver ),
-                std::string( "COG validation skipped: " ) + error.what() );
+                "COG validation skipped: " + sicnu::url::redact( error.what() ) );
         }
       }
 
@@ -495,7 +498,7 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
     catch ( const GeoError &error )
     {
       note( result.diagnostics, probeStageName( ProbeStage::Metadata ),
-            std::string( "metadata inspection skipped: " ) + error.what() );
+            "metadata inspection skipped: " + sicnu::url::redact( error.what() ) );
     }
   }
 

@@ -9851,6 +9851,7 @@ qt_add_executable(test_data_providers_ocr_p1_2791
 target_link_libraries(test_data_providers_ocr_p1_2791 PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
+  Qt6::Network
   sicnu_data
 )
 target_include_directories(test_data_providers_ocr_p1_2791 PRIVATE

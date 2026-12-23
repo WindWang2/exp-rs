@@ -46,12 +46,19 @@ bool prologCarriesDtd( const QByteArray &xml )
       continue;
     if ( i + 9 > size )
       break;
+    // Each needle compares over its own length — a fixed 9-byte window read
+    // the terminator of the 8-byte "<!entity" and could never match it
+    // (Phase 6 adversarial review P2-5).
     bool doctype = true;
     bool entity = true;
     for ( int j = 1; j < 9; ++j )
     {
       const char lc = xml[i + j] | 0x20;
       doctype = doctype && lc == needleDoctype[j];
+    }
+    for ( int j = 1; j < 8; ++j )
+    {
+      const char lc = xml[i + j] | 0x20;
       entity = entity && lc == needleEntity[j];
     }
     if ( doctype || entity )

@@ -3764,6 +3764,11 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
     QgsDebugMsgLevel( u"getfeatureinfo: %1"_s.arg( requestUrl.toString() ), 2 );
     QNetworkRequest request( requestUrl );
     request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
+    // OCR P1 #2844 (Phase 6 adversarial review): carry the ORIGINAL authority
+    // on the request (propagated across redirect hops below) — anchoring the
+    // same-origin check on the previous hop would re-enable credentials after
+    // an attacker-side second hop.
+    request.setAttribute( QNetworkRequest::User, requestUrl );
     QgsSetRequestInitiatorClass( request, u"QgsWmsProvider"_s );
     QgsSetRequestInitiatorId( request, u"identify %1,%2"_s.arg( point.x() ).arg( point.y() ) );
     mSettings.authorization().setAuthorization( request );
@@ -4180,15 +4185,20 @@ void QgsWmsProvider::identifyReplyFinished()
       QgsDebugMsgLevel( u"identify request redirected to %1"_s.arg( redirect.toString() ), 2 );
 
       // OCR P1 #2844: only re-authenticate a redirect that stays on the
-      // original authority — a cross-origin hop is followed unauthenticated,
-      // never handed the GetFeatureInfo credentials.
-      const bool sameOrigin = wmsRedirectSameOrigin( mIdentifyReply->url(), redirect.toUrl() );
+      // ORIGINAL authority (carried on the request since the initial hop) —
+      // a cross-origin hop is followed unauthenticated, never handed the
+      // GetFeatureInfo credentials. Anchoring on the previous hop would let
+      // a second, attacker-side hop re-enable credentials.
+      const QUrl originalUrl = mIdentifyReply->request().attribute( QNetworkRequest::User ).value<QUrl>();
+      const bool sameOrigin = wmsRedirectSameOrigin( originalUrl.isEmpty() ? mIdentifyReply->url() : originalUrl,
+                                                     redirect.toUrl() );
 
       mIdentifyReply->deleteLater();
 
       QgsDebugMsgLevel( u"redirected getfeatureinfo: %1"_s.arg( redirect.toString() ), 2 );
       QNetworkRequest request( redirect.toUrl() );
       request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
+      request.setAttribute( QNetworkRequest::User, originalUrl );
       mIdentifyReply = QgsNetworkAccessManager::instance()->get( request );
       if ( sameOrigin )
       {
@@ -5020,9 +5030,12 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
     if ( !QgsVariantUtils::isNull( redirect ) )
     {
       // OCR P1 #2844: only re-authenticate a redirect that stays on the
-      // original authority — a cross-origin hop is followed unauthenticated,
-      // never handed the tile-fetch credentials.
-      const bool sameOrigin = wmsRedirectSameOrigin( reply->url(), redirect.toUrl() );
+      // ORIGINAL authority — the TileUrl attribute is set at the initial
+      // tile request and propagated across hops, so it anchors the chain
+      // origin; anchoring on the previous hop would let a second,
+      // attacker-side hop re-enable credentials.
+      const bool sameOrigin = wmsRedirectSameOrigin( tileUrl.isEmpty() ? reply->url() : tileUrl,
+                                                     redirect.toUrl() );
       QNetworkRequest request( redirect.toUrl() );
       QgsSetRequestInitiatorClass( request, u"QgsWmsTiledImageDownloadHandler"_s );
       if ( sameOrigin )

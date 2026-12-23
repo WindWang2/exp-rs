@@ -1,9 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
 
 #include <cpl_conv.h>
 
+#include <atomic>
 #include <future>
 #include <string>
 #include <thread>
@@ -35,6 +39,51 @@ struct EngagedPrivatePolicy
 {
   EngagedPrivatePolicy() { sicnu::geo::offline::setBlockPrivateNetworks( true ); }
   ~EngagedPrivatePolicy() { sicnu::geo::offline::setBlockPrivateNetworks( false ); }
+};
+
+/// Loopback listener that only counts and closes connections: evidence that
+/// a spelling did (red) or did not (green) reach the socket.
+class ConnectionCounter
+{
+  public:
+    bool start()
+    {
+      if ( !m_server.listen( QHostAddress::LocalHost ) )
+        return false;
+      m_stop = false;
+      m_thread = std::thread( [this] {
+        while ( !m_stop.load() )
+        {
+          if ( m_server.waitForNewConnection( 50 ) )
+          {
+            while ( QTcpSocket *socket = m_server.nextPendingConnection() )
+            {
+              m_count.fetch_add( 1 );
+              socket->abort();
+            }
+          }
+        }
+      } );
+      return true;
+    }
+
+    quint16 port() const { return m_server.serverPort(); }
+
+    void stop()
+    {
+      m_stop = true;
+      if ( m_thread.joinable() )
+        m_thread.join();
+      m_server.close();
+    }
+
+    int count() const { return m_count.load(); }
+
+  private:
+    QTcpServer m_server;
+    std::thread m_thread;
+    std::atomic<bool> m_stop { false };
+    std::atomic<int> m_count { 0 };
 };
 
 } // namespace
@@ -86,4 +135,48 @@ TEST_CASE( "/vsicurl_streaming/ is normalized before the safe-open contract (#27
   }
   CHECK( !sawSchemeRefused );
   CHECK( sawNormalizedOutcome );
+}
+
+TEST_CASE( "a /vsirangecache/-wrapped spelling keeps the gate's private refusal (#2791 hardening)",
+           "[ocr_p1_2791]" )
+{
+  static int argc = 1;
+  static char argv0[] = "test_data_providers_ocr_p1_2791";
+  static char *argv[] = { argv0, nullptr };
+  if ( !QCoreApplication::instance() )
+    new QCoreApplication( argc, argv );
+
+  ConnectionCounter server;
+  REQUIRE( server.start() );
+
+  // Phase 6 adversarial review P1-3: `/vsirangecache/` as the outer wrapper
+  // of an http payload must not come back double-wrapped
+  // (`/vsirangecache//vsirangecache/<url>` — unopenable, a regression vs
+  // master); the guarded path re-applies the cache wrapper itself. A public
+  // target would discriminate the reassembly end to end, but public targets
+  // cannot be served from a loopback-only host, and the loopback target's
+  // private refusal fires before the reassembly — so this case pins the
+  // nearest observable contract: the wrapper must not hide the payload from
+  // the gate (private refusal + zero dials, exactly like the bare form).
+  EngagedPrivatePolicy engaged;
+
+  SourceDescriptor source;
+  source.canonicalSource =
+    QStringLiteral( "/vsirangecache/http://127.0.0.1:%1/scene.tif" ).arg( server.port() );
+
+  const GdalRasterSourceProvider provider;
+  const auto resolved = resolveOnWorker( [&] { return provider.resolve( source ); } );
+
+  server.stop();
+
+  REQUIRE( resolved );
+  CHECK( resolved.value().state == AssetState::Missing );
+  bool sawPrivateRefusal = false;
+  for ( const auto &diagnostic : resolved.diagnostics() )
+  {
+    if ( diagnostic.code == QStringLiteral( "remote.open.private_target" ) )
+      sawPrivateRefusal = true;
+  }
+  CHECK( sawPrivateRefusal );
+  CHECK( server.count() == 0 );
 }

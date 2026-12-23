@@ -2717,9 +2717,11 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
           // branches converge): re-applying authorization on a CROSS-origin
           // redirect would replay the connection's Basic/authcfg secret to
           // the redirect target host. Credentials are only re-applied when
-          // scheme, host and effective port all match the reply's origin;
-          // the redirect itself is still followed unauthenticated.
-          const QUrl fromUrl = mCapabilitiesReply->url();
+          // scheme, host and effective port all match the ORIGINAL authority
+          // (mBaseUrl — anchoring on the previous hop would let a second,
+          // attacker-side hop re-enable credentials); the redirect itself is
+          // still followed unauthenticated.
+          const QUrl fromUrl = QUrl( mBaseUrl );
           const auto effectivePort = []( const QUrl &url ) -> int
           {
             if ( url.port( -1 ) != -1 )

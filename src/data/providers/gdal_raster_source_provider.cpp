@@ -170,7 +170,7 @@ QString canonicalSubdatasetSpelling( const SubdatasetSpelling &spelling,
 bool isNetworkRasterSource( const QString &path )
 {
   static const char *const kNetworkVsi[] = {
-    "/vsicurl/", "/vsicurl_streaming/", "/vsis3/", "/vsigs/", "/vsiaz/",
+    "/vsicurl/", "/vsicurl?", "/vsicurl_streaming/", "/vsis3/", "/vsigs/", "/vsiaz/",
     "/vsiadls/", "/vsihdfs/", "/vsioss/", "/vsiswift/",
   };
   static const char *const kWrapperVsi[] = {
@@ -201,7 +201,13 @@ bool isNetworkRasterSource( const QString &path )
     if ( !unwrapped )
       return false;
   }
-  return false;
+  // OCR P1 hardening (Phase 6 adversarial review): a residual /vsi spelling
+  // past the unwrap bound is still network-backed — classify it as network so
+  // the offline gate, the app-thread deferral and the safe-open gate see it,
+  // instead of letting it fall through to a raw ungated open.
+  return current.startsWith( QLatin1String( "/vsi" ), Qt::CaseInsensitive ) ||
+         current.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive ) ||
+         current.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive );
 }
 
 /// OCR P1 #2790/#2791: the network URL a composite spelling will actually
@@ -212,6 +218,7 @@ bool isNetworkRasterSource( const QString &path )
 struct UnwrappedNetworkSource
 {
   bool isHttp = false;
+  bool overDepth = false;
   QString outerPrefixes;
   QString innerUrl;
 };
@@ -228,13 +235,40 @@ UnwrappedNetworkSource unwrapNetworkRasterSpelling( const QString &path )
   {
     if ( current.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive ) ||
          current.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive ) )
-      return { true, outer, current };
+      return { true, false, outer, current };
+    // OCR P1 hardening (Phase 6 adversarial review): GDAL's option-form
+    // spelling `/vsicurl?[option=&]*url=<url>` must unwrap to its url=
+    // payload like the slash forms do, or it evades the private-target and
+    // safe-open gates entirely.
+    if ( current.startsWith( QLatin1String( "/vsicurl?" ), Qt::CaseInsensitive ) )
+    {
+      const QString options = current.mid( static_cast<int>( strlen( "/vsicurl?" ) ) );
+      const QStringList params = options.split( QLatin1Char( '&' ) );
+      bool unwrapped = false;
+      for ( const QString &param : params )
+      {
+        if ( param.startsWith( QLatin1String( "url=" ) ) )
+        {
+          current = param.mid( 4 );
+          unwrapped = true;
+          break;
+        }
+      }
+      if ( unwrapped )
+        continue;
+      break;
+    }
     bool unwrapped = false;
     for ( const char *prefix : kWrapperVsi )
     {
       if ( current.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
       {
-        outer += QLatin1String( prefix );
+        // /vsirangecache/ is NOT re-applied on reassembly: the guarded path
+        // (RemoteRangeCache::cachedPath) already comes back as
+        // `/vsirangecache/<url>` — recording it as an outer prefix produced a
+        // double-wrapped, unopenable spelling (Phase 6 adversarial review).
+        if ( qstricmp( prefix, "/vsirangecache/" ) != 0 )
+          outer += QLatin1String( prefix );
         current = current.mid( static_cast<int>( std::strlen( prefix ) ) );
         unwrapped = true;
         break;
@@ -254,7 +288,12 @@ UnwrappedNetworkSource unwrapNetworkRasterSpelling( const QString &path )
     if ( !unwrapped )
       break;
   }
-  return { false, QString(), path };
+  // OCR P1 hardening (Phase 6 adversarial review): a residual /vsi spelling
+  // past the unwrap bound must fail closed, not fall through to a raw
+  // ungated open.
+  if ( current.startsWith( QLatin1String( "/vsi" ), Qt::CaseInsensitive ) )
+    return { false, true, QString(), current };
+  return { false, false, QString(), path };
 }
 
 /// Catalog resolve must not GDALOpen a network source on the application
@@ -504,6 +543,18 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
     // innermost http(s) payload first; wrapper prefixes are re-applied to the
     // guarded path.
     const UnwrappedNetworkSource unwrapped = unwrapNetworkRasterSpelling( normalizedPath );
+    // Fail closed past the unwrap bound: a residual /vsi spelling we could
+    // not analyze must not raw-open ungated.
+    if ( unwrapped.overDepth )
+    {
+      resolved.state = AssetState::Missing;
+      resolved.capabilities = AssetCapability::Relocatable;
+      return Result<internal::ResolvedSource>::success(
+        std::move( resolved ),
+        { Diagnostic{ QStringLiteral( "remote.open.unwrap_depth_exceeded" ),
+                      QStringLiteral( "nested network raster spelling exceeds the unwrap depth bound; refused" ),
+                      DiagnosticSeverity::Warning } } );
+    }
     if ( unwrapped.isHttp )
     {
       const std::string gateTarget = unwrapped.innerUrl.toStdString();

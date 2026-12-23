@@ -75,6 +75,16 @@ TEST_CASE( "a DOCTYPE / entity payload is refused before the DOM build (#2846)",
     "<?xml version=\"1.0\"?><!DoCtYpE WMS_Capabilities>"
     "<WMS_Capabilities version=\"1.3.0\"><Capability/></WMS_Capabilities>" );
   CHECK( !parseWmsCapabilities( cased ).valid );
+
+  // A bare <!entity declaration without a DOCTYPE wrapper — the entity
+  // needle must match on its own length (a fixed 9-byte window read the
+  // terminator of the 8-byte needle and could never match, Phase 6
+  // adversarial review P2-5).
+  const QByteArray bareEntity = QByteArrayLiteral(
+    "<?xml version=\"1.0\"?><!ENTITY a \"aaaaaaaa\">"
+    "<WMS_Capabilities version=\"1.3.0\"><Capability/></WMS_Capabilities>" );
+  CHECK( !parseWmsCapabilities( bareEntity ).valid );
+  CHECK( !parseWmtsCapabilities( bareEntity ).valid );
 }
 
 TEST_CASE( "a DOM nested beyond the depth ceiling is refused (#2846)",
