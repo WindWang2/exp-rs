@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""run_fast_suite.py — chunked local driver for the full fast CTest suite.
+
+Answers "is the full fast suite green on this host?" with reproducible
+evidence: the suite is discovered once, split into fixed-size chunks (default
+200), and every chunk runs with `-j1 --timeout 600 --output-on-failure`,
+writing one log + one meta JSON per chunk plus a machine-readable summary
+under `<build-dir>/build-logs/fast-suite/`. A heuristic classifier buckets
+each failure into the six baseline categories from
+`.planning/foundation-main-green-and-wave4-debt-202612` (fixture-path /
+source-root-env / python-env / host/perf / host-ui / product-baseline); the
+bucketing is triage evidence, per-item attribution still needs a human (or
+agent) look at the chunk log.
+
+Constraints honoured (see AGENTS.md §1/§2 and the track GOAL):
+  * parallelism is pinned to 1 (CTEST_PARALLEL_LEVEL semantics); the script
+    never raises it and refuses `--jobs` above 1,
+  * nothing else may write the build tree while chunks run — rebuilds during
+    a chunked run regenerate Catch2 `*_tests.cmake` and corrupt parsing
+    (foundation-main-green-and-wave4-debt D-007); the script does not police
+    this beyond documenting it (the agent-build lock stays opt-in via
+    resource_guard.py for callers that need it),
+  * stdlib only, exit codes follow the scripts/dev contract: 0 green (or
+    dry-run), 1 red suite / infra failure, 2 refused (fail-closed
+    precondition).
+
+Usage:
+    python scripts/dev/run_fast_suite.py --dry-run
+    python scripts/dev/run_fast_suite.py                       # full suite
+    python scripts/dev/run_fast_suite.py --chunks 3,7-9        # resume slices
+    python scripts/dev/run_fast_suite.py --aggregate-only      # re-summarize
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+EXIT_OK = 0
+EXIT_FAILURE = 1
+EXIT_REFUSED = 2
+
+DEFAULT_EXCLUDE_LABELS = "SLOW|LONG_RUN|tier=platform"
+
+# Heuristic failure bucketing, keyed on strings that historically appear in
+# the failing test's own output (--output-on-failure). Ordered: first match
+# wins. "product-baseline" is the fallback bucket — it means "needs eyes",
+# not "product bug confirmed".
+CATEGORY_PATTERNS: list[tuple[str, list[str]]] = [
+    ("fixture-path", [
+        r"\.build/tests/data",
+        r"test_infer_identity\.onnx",
+        r"py_worker_fake",
+        r"adversarial.*corpus",
+        r"No such file or directory.*tests/data",
+    ]),
+    ("source-root-env", [
+        r"SICNU_SOURCE_DIR",
+        r"readRepoFile",
+        r"\bin\.good\(\)",
+    ]),
+    ("python-env", [
+        r"SRE module mismatch",
+        r"_sre\.MAGIC",
+        r"Fatal Python error",
+        r"ModuleNotFoundError",
+        r"No module named",
+        r"python\.environment_busy",
+        r"packaging",
+    ]),
+    ("host/perf", [
+        r"RSS\b",
+        r"ballpark",
+        r"RPC SHA",
+        r"Permission.*denied.*root",
+    ]),
+    ("host-ui", [
+        r"fontId",
+        r"QFontDatabase",
+        r"icon.*not.*found",
+        r"offscreen",
+    ]),
+]
+CATEGORY_FALLBACK = "product-baseline"
+
+
+def classify(text: str) -> str:
+    for category, patterns in CATEGORY_PATTERNS:
+        for pattern in patterns:
+            if re.search(pattern, text, re.IGNORECASE):
+                return category
+    return CATEGORY_FALLBACK
+
+
+def parse_args() -> argparse.Namespace:
+    repo_root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(
+        description="Chunked -j1 driver for the full fast CTest suite.")
+    parser.add_argument(
+        "--build-dir", type=Path, default=repo_root / ".build" / "linux-dev",
+        help="CMake build tree with CTestTestfile.cmake (default: %(default)s)")
+    parser.add_argument(
+        "--chunk-size", type=int, default=200,
+        help="tests per chunk (default: %(default)s)")
+    parser.add_argument(
+        "--timeout", type=int, default=600,
+        help="per-test ctest --timeout seconds (default: %(default)s)")
+    parser.add_argument(
+        "--exclude-le", default=DEFAULT_EXCLUDE_LABELS,
+        help="ctest -LE label regex (default: %(default)s)")
+    parser.add_argument(
+        "--chunks", default="",
+        help="chunk selection like '3' or '3,7-9' (default: all)")
+    parser.add_argument(
+        "--max-chunk-minutes", type=int, default=40,
+        help="wall-clock cap per chunk; overflow kills ctest and marks the "
+             "chunk killed=1 (default: %(default)s)")
+    parser.add_argument(
+        "--log-root", type=Path, default=None,
+        help="log directory (default: <build-dir>/build-logs/fast-suite)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="discover and print chunking only, run nothing")
+    parser.add_argument("--aggregate-only", action="store_true",
+                        help="re-summarize existing chunk metas, run nothing")
+    parser.add_argument("--json", type=Path, default=None,
+                        help="also write the summary JSON here (default: "
+                             "<log-root>/summary.json)")
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="refused above 1; parallelism is pinned by policy")
+    args = parser.parse_args()
+
+    if args.jobs > 1:
+        parser.error("--jobs > 1 is refused: the fast suite runs -j1 by policy")
+    if args.chunk_size < 1 or args.timeout < 1:
+        parser.error("--chunk-size and --timeout must be >= 1")
+    return args
+
+
+def discover(build_dir: Path, exclude_le: str) -> list[str]:
+    """Return the fast-suite test names, in ctest -N order."""
+    cmd = ["ctest", "-N", "-LE", exclude_le]
+    proc = subprocess.run(cmd, cwd=build_dir, capture_output=True, text=True)
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stdout + proc.stderr)
+        raise SystemExit(EXIT_REFUSED)
+    names: list[str] = []
+    # ctest -N prints `  Test     #12: <name>` (indented, multi-space); test
+    # names may themselves contain '#<digits>:' (swarm case ids), so match
+    # the line shape rather than splitting on ':'.
+    line_re = re.compile(r"^\s*Test\s+#(\d+):\s*(.*)$")
+    for line in proc.stdout.splitlines():
+        match = line_re.match(line)
+        if match:
+            names.append(match.group(2).strip())
+    return names
+
+
+def parse_chunk_selection(spec: str, count: int) -> list[int]:
+    if not spec:
+        return list(range(count))
+    chosen: set[int] = set()
+    for part in spec.split(","):
+        part = part.strip()
+        if "-" in part:
+            lo, hi = part.split("-", 1)
+            chosen.update(range(int(lo), int(hi) + 1))
+        else:
+            chosen.add(int(part))
+    bad = [c for c in chosen if c < 0 or c >= count]
+    if bad:
+        raise SystemExit(f"chunk index out of range: {sorted(bad)}")
+    return sorted(chosen)
+
+
+def run_chunk(build_dir: Path, log_path: Path, start: int, end: int,
+              exclude_le: str, timeout: int, max_minutes: int) -> dict:
+    cmd = ["ctest", "-I", f"{start},{end}", "-LE", exclude_le,
+           "--timeout", str(timeout), "--output-on-failure"]
+    env = dict(os.environ)
+    env.setdefault("QT_QPA_PLATFORM", "offscreen")
+    env["CTEST_PARALLEL_LEVEL"] = "1"
+    began = time.monotonic()
+    killed = False
+    with open(log_path, "w", encoding="utf-8") as log:
+        proc = subprocess.Popen(cmd, cwd=build_dir, stdout=log,
+                                stderr=subprocess.STDOUT, text=True,
+                                start_new_session=True)
+        try:
+            proc.wait(timeout=max_minutes * 60)
+        except subprocess.TimeoutExpired:
+            killed = True
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            proc.wait()
+            log.write(f"\n*** CHUNK KILLED by run_fast_suite after "
+                      f"{max_minutes} min wall clock ***\n")
+    wall = time.monotonic() - began
+    text = log_path.read_text(encoding="utf-8", errors="replace")
+
+    summary = {"total": end - start + 1, "passed": 0, "failed": 0,
+               "skipped": 0, "not_run": 0, "killed": int(killed),
+               "exit": proc.returncode, "wall_sec": round(wall, 2),
+               "summary_line_failed": None, "count_mismatch": None}
+    line_re = re.compile(r"Test\s+#(\d+):\s*(.*?)\s{2,}(.+)$")
+    failures: list[dict] = []
+    seen_names: set[str] = set()
+    for line in text.splitlines():
+        # Summary reconciliation line: "93% tests passed, 1 tests failed out
+        # of 200, 2 skipped".
+        summary_match = re.search(
+            r"(\d+)% tests passed,\s*(\d+) tests failed out of (\d+)"
+            r"(?:,\s*(\d+) skipped)?", line)
+        if summary_match:
+            summary["summary_line_failed"] = int(summary_match.group(2))
+            if summary_match.group(4):
+                summary["skipped"] = int(summary_match.group(4))
+            continue
+        match = line_re.search(line)
+        if not match:
+            continue
+        _idx, name, tail = match.groups()
+        name = name.strip()
+        if name in seen_names:
+            continue
+        if tail.startswith("Passed"):
+            summary["passed"] += 1
+            seen_names.add(name)
+        elif "***Skipped" in tail or tail.startswith("Skipped"):
+            summary["skipped"] += 1
+            seen_names.add(name)
+        elif "Not Run" in tail:
+            summary["not_run"] += 1
+            seen_names.add(name)
+        else:
+            # ***Failed / ***Timeout / ***Exception: … / ***Exit Code: …
+            how = tail.split()[0].strip("*") or "failed"
+            summary["failed"] += 1
+            seen_names.add(name)
+            failures.append({"name": name,
+                             "how": how.lower(),
+                             "detail": tail.strip()[:400],
+                             "category": classify(tail)})
+    if summary["summary_line_failed"] is not None and \
+            summary["summary_line_failed"] != summary["failed"]:
+        # Parsing discrepancy: keep the parsed list, flag for manual review.
+        summary["count_mismatch"] = {
+            "summary_line": summary["summary_line_failed"],
+            "parsed": summary["failed"]}
+    summary["failures"] = failures
+    return summary
+
+
+def aggregate(log_root: Path, chunk_metas: list[dict]) -> dict:
+    total = {"chunks": len(chunk_metas), "total": 0, "passed": 0,
+             "failed": 0, "skipped": 0, "not_run": 0, "killed_chunks": 0,
+             "wall_sec": 0.0, "failures": []}
+    for meta in chunk_metas:
+        for key in ("total", "passed", "failed", "skipped", "not_run"):
+            total[key] += meta[key]
+        total["killed_chunks"] += meta["killed"]
+        total["wall_sec"] += meta["wall_sec"]
+        for failure in meta["failures"]:
+            total["failures"].append({
+                "chunk": meta["chunk"], "name": failure["name"],
+                "how": failure["how"], "category": failure["category"]})
+    buckets: dict[str, int] = {}
+    for failure in total["failures"]:
+        buckets[failure["category"]] = buckets.get(failure["category"], 0) + 1
+    total["categories"] = buckets
+    return total
+
+
+def main() -> int:
+    args = parse_args()
+    build_dir = args.build_dir.resolve()
+    if not (build_dir / "CTestTestfile.cmake").exists() and not args.dry_run:
+        print(f"refused: {build_dir} is not a configured CTest tree",
+              file=sys.stderr)
+        return EXIT_REFUSED
+
+    names = discover(build_dir, args.exclude_le)
+    count = len(names)
+    chunk_count = (count + args.chunk_size - 1) // args.chunk_size
+    log_root = (args.log_root or
+                build_dir / "build-logs" / "fast-suite").resolve()
+
+    if args.dry_run:
+        print(f"fast suite: {count} tests -> {chunk_count} chunks of "
+              f"{args.chunk_size} (log root: {log_root})")
+        return EXIT_OK
+
+    log_root.mkdir(parents=True, exist_ok=True)
+    summary_path = args.json or log_root / "summary.json"
+
+    if not args.aggregate_only:
+        for chunk in parse_chunk_selection(args.chunks, chunk_count):
+            start = chunk * args.chunk_size + 1
+            end = min((chunk + 1) * args.chunk_size, count)
+            meta_path = log_root / f"chunk-{chunk:02d}.meta.json"
+            log_path = log_root / f"chunk-{chunk:02d}.log"
+            print(f"[chunk {chunk:02d}] tests {start}-{end} -> "
+                  f"{log_path.name}", flush=True)
+            summary = run_chunk(build_dir, log_path,
+                                start, end, args.exclude_le, args.timeout,
+                                args.max_chunk_minutes)
+            meta = {"chunk": chunk, "start": start, "end": end, **summary}
+            meta_path.write_text(json.dumps(meta, indent=2) + "\n",
+                                 encoding="utf-8")
+            print(f"[chunk {chunk:02d}] passed={summary['passed']} "
+                  f"failed={summary['failed']} skipped={summary['skipped']} "
+                  f"not_run={summary['not_run']} killed={summary['killed']} "
+                  f"wall={summary['wall_sec']}s", flush=True)
+
+    metas = []
+    for meta_path in sorted(log_root.glob("chunk-*.meta.json")):
+        metas.append(json.loads(meta_path.read_text(encoding="utf-8")))
+    total = aggregate(log_root, metas)
+    total["command"] = "scripts/dev/run_fast_suite.py"
+    total["build_dir"] = str(build_dir)
+    total["test_count"] = count
+    summary_path.write_text(json.dumps(total, indent=2) + "\n",
+                            encoding="utf-8")
+
+    print(f"\nTOTAL: {total['passed']} passed / {total['failed']} failed / "
+          f"{total['skipped']} skipped / {total['not_run']} not run "
+          f"({total['killed_chunks']} chunk(s) killed, "
+          f"{total['wall_sec']:.1f} s)")
+    print("categories:", json.dumps(total["categories"], ensure_ascii=False))
+    red = total["failed"] + total["not_run"] + total["killed_chunks"]
+    return EXIT_OK if red == 0 else EXIT_FAILURE
+
+
+if __name__ == "__main__":
+    sys.exit(main())
