@@ -9,9 +9,11 @@
 #include <QString>
 #include <QStringList>
 #include <QProcessEnvironment>
+#include <QVector>
 
 #include <json/json.h>
 
+#include <utility>
 #include <vector>
 
 namespace sicnu::operators::otb {
@@ -77,7 +79,11 @@ protected:
                             const std::vector<std::string>& required) const;
 
 private:
+    /// Runs the OTB CLI. @p stagedOutputs carries (staged → target) pairs for
+    /// every output parameter: the child was invoked with the staged paths and
+    /// a clean exit publishes them onto the targets atomically (#2768).
     bool runOtbProcess(const QString& program, const QStringList& args,
+                       const QVector<std::pair<QString, QString>>& stagedOutputs,
                        RSOperatorContext& context, const Json::Value& params = Json::Value());
 
     QProcessEnvironment buildProcessEnvironment(const QString& toolPath) const;

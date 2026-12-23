@@ -7,6 +7,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
+#include "geospatial/util/atomic_fs.h"
 #include "geospatial/util/resource_uri.h"
 #include "processing/tools/tool_path_manager.h"
 
@@ -82,6 +83,38 @@ Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& c
                               "No arguments generated for OTB application: " + appName.toStdString());
     }
 
+    // #2768: the child must never write the final targets directly. Every
+    // output parameter is rewritten to a reserved staged path next to its
+    // target; a clean exit publishes each staged file atomically, and any
+    // uncommitted outcome only ever touches the staged copy — a failed or
+    // cancelled run can no longer rename/destroy the previous product at the
+    // target. Output parameter NAMES only: an input value such as
+    // `/tmp/scene.out` is data, not a flag, and must not be rewritten
+    // (swarm-review OPS-RT-3 / #1944 — "-out", "-mode.vector.out",
+    // "-mode.raster.out", "-io.out" all match the name scan).
+    QStringList stagedArgs = args;
+    QVector<std::pair<QString, QString>> stagedOutputs;
+    for (int i = 0; i < stagedArgs.size(); ++i) {
+        QString inlineValue;
+        if (!parseOtbOutputParameter(stagedArgs.at(i), &inlineValue))
+            continue;
+        QString target;
+        int targetIndex = -1;
+        if (stagedArgs.at(i).contains(QLatin1Char('='))) {
+            target = inlineValue;
+            targetIndex = i;
+        } else if (i + 1 < stagedArgs.size()) {
+            target = stagedArgs.at(i + 1);
+            targetIndex = i + 1;
+        }
+        if (target.isEmpty())
+            continue;
+        const QString staged = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor(target.toStdString()));
+        stagedArgs[targetIndex] = staged;
+        stagedOutputs.append({staged, target});
+    }
+
     const QString program = ToolPathManager::instance().otbToolPath(appName);
 
     if (program.isEmpty()) {
@@ -100,9 +133,9 @@ Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& c
     }
 
     context.logInfo("Executing OTB application: otbcli_" + appName.toStdString());
-    context.logInfo("Command: " + redactedCommandLine(program, args).toStdString());
+    context.logInfo("Command: " + redactedCommandLine(program, stagedArgs).toStdString());
 
-    if (!runOtbProcess(program, args, context, params)) {
+    if (!runOtbProcess(program, stagedArgs, stagedOutputs, context, params)) {
         throw RSOperatorError(ErrorCode::OtbError,
                               "OTB application '" + appName.toStdString() + "' failed. "
                               "Check the execution log for details.",
@@ -169,6 +202,7 @@ Json::Value OtbOperatorBase::buildSchema(const std::string& title,
 }
 
 bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& args,
+                                    const QVector<std::pair<QString, QString>>& stagedOutputs,
                                     RSOperatorContext& context, const Json::Value& params) {
     QProcess proc;
     proc.setProcessChannelMode(QProcess::MergedChannels);
@@ -225,48 +259,35 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
 
     QString accumulatedOutput;
 
-    // Best-effort output cleanup (#647): OTB applications write their product
-    // at their output parameter. On cancellation or a non-zero exit the truncated
-    // file must be removed instead of left looking like a result.
-    // swarm-review OPS-RT-3: the parameter is not always spelled "-out" —
-    // Segmentation writes "-mode.vector.out"/"-mode.raster.out" and
-    // TrainImagesClassifier "-io.out", so the literal "-out" scan missed them
-    // and left truncated products behind on cancel/failure. Match output
-    // parameter NAMES only: an input value such as `/tmp/scene.out` is data,
-    // not a flag, and must not redirect cleanup at the following argument
-    // (R1-operators-P2-03 / #1944).
+    // Best-effort output cleanup (#647): on cancellation or a non-zero exit a
+    // truncated file must not be left looking like a result.
     // F09: Partial outputs are preserved under a .partial extension for
     // diagnostics and forensics rather than discarded, but never exposed as
     // a valid product.
-    QString outputPath;
-    for (int i = 0; i < args.size(); ++i) {
-        QString inlineValue;
-        if (!parseOtbOutputParameter(args.at(i), &inlineValue))
-            continue;
-        if (args.at(i).contains(QLatin1Char('='))) {
-            outputPath = inlineValue;
-            break;
-        }
-        if (i + 1 < args.size()) {
-            outputPath = args.at(i + 1);
-            break;
-        }
-    }
+    // #2768: the child wrote STAGED paths only (run() rewrote every output
+    // parameter), so cleanup moves this run's staged copies to the
+    // conventional "<target>.partial" forensics name and NEVER touches the
+    // previous product at the target itself.
     struct OutputCleanup {
-        QString path;
+        const QVector<std::pair<QString, QString>> &pairs;
         bool committed = false;
         ~OutputCleanup() {
-            if (!path.isEmpty() && !committed && QFile::exists(path)) {
-                const QString partialPath = path + QStringLiteral(".partial");
+            if (committed)
+                return;
+            for (const auto &pair : pairs) {
+                const QString &staged = pair.first;
+                if (!QFile::exists(staged))
+                    continue;
+                const QString partialPath = pair.second + QStringLiteral(".partial");
                 if (QFile::exists(partialPath))
                     QFile::remove(partialPath);
-                if (!QFile::rename(path, partialPath)) {
-                    QFile::remove(path);
+                if (!QFile::rename(staged, partialPath)) {
+                    QFile::remove(staged);
                 }
             }
         }
     };
-    OutputCleanup cleanup{ outputPath };
+    OutputCleanup cleanup{ stagedOutputs };
 
     // Watchdog + graceful cancel ladder (#693, ports the #618 provider-wrapper
     // pattern from otb_tool_wrapper.cpp): cancellation must not just throw and
@@ -373,6 +394,21 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
         throw; // the OutputCleanup destructor removes the partial product
     }
 
+    // #2768: clean exit — publish every staged output onto its target
+    // atomically (sidecar group included). A failed publish restores the
+    // targets, discards the staged copy, and reports a typed error; the
+    // previous products at the targets are never left destroyed.
+    for (const auto &pair : stagedOutputs) {
+        try {
+            sicnu::geo::atomic_fs::publishStagedGroup(pair.first.toStdString(),
+                                                      pair.second.toStdString());
+        } catch (const sicnu::geo::GeoError &e) {
+            sicnu::geo::atomic_fs::discardStaged(pair.first.toStdString());
+            throw RSOperatorError(ErrorCode::FileNotWritable,
+                                  "Failed to publish OTB output '" + pair.second.toStdString()
+                                      + "': " + e.what());
+        }
+    }
     cleanup.committed = true;
     return true;
 }

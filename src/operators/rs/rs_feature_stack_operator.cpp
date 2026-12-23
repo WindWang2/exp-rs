@@ -8,6 +8,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "data/raster_grid_compat.h"
+#include "geospatial/util/atomic_fs.h"
 #include "processing/features/feature_cube.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/gdal_window_read.h"
@@ -323,9 +324,20 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
 
     // --- Create the output cube --------------------------------------------
     context.reportProgress(0.05, "Creating feature cube output");
+    // #2797: stage the cube next to the target — the direct create truncated
+    // any previous product and the failure paths then deleted that truncated
+    // file themselves, so one cancelled or failed run destroyed an existing
+    // deliverable. The staged cube (and its staged contract sidecar) publish
+    // atomically only after the final flush.
+    const QString stagedOutPath = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath ) );
+    const QString sidecarTarget = QString::fromStdString( outputPath )
+                                  + QStringLiteral( ".features.json" );
+    const QString stagedSidecar = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor( sidecarTarget.toStdString() ) );
     GdalDatasetWrapper out;
     QString outErr;
-    if (!out.create(QString::fromStdString(outputPath), width, height, bandCount,
+    if (!out.create(stagedOutPath, width, height, bandCount,
                     static_cast<int>(GDT_Float32), refTransform, refProjection, &outErr)) {
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "failed to create output: " + outErr.toStdString());
@@ -334,15 +346,15 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
     // bands, GDAL exception) must not leave a truncated success-looking .tif.
     struct OutputCleanup {
         GdalDatasetWrapper &out;
-        const std::string &path;
+        const QString &path;
         bool armed = true;
         ~OutputCleanup() {
             if ( armed ) {
                 out.closeWithError( nullptr );
-                QFile::remove( QString::fromStdString( path ) );
+                QFile::remove( path );
             }
         }
-    } outputCleanup{out, outputPath};
+    } outputCleanup{out, stagedOutPath};
 
     for (int b = 0; b < bandCount; ++b) {
         out.setBandNoDataValue(b + 1, hasNodata[b] ? nodataRaw[b]
@@ -367,7 +379,7 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
                 if (!sicnu::processing::readClampedWindow(src, sources[b].band, x, y, w, h,
                                                           0, tileBuffer)) {
                     out.close();
-                    QFile::remove(QString::fromStdString(outputPath));
+                    QFile::remove(stagedOutPath);
                     throw RSOperatorError(ErrorCode::GdalError,
                                           "failed reading band " +
                                               std::to_string(sources[b].band) + " from " +
@@ -387,7 +399,7 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
                 }
                 if (!out.writeBandWindow(b + 1, x, y, w, h, tileBuffer.data())) {
                     out.close();
-                    QFile::remove(QString::fromStdString(outputPath));
+                    QFile::remove(stagedOutPath);
                     throw RSOperatorError(ErrorCode::GdalError,
                                           "failed writing cube band " +
                                               std::to_string(b + 1));
@@ -444,12 +456,12 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
     }
 
     // The contract must ride on the open dataset (before close); oversized
-    // contracts spill to the conventional sidecar next to the output.
-    const QString sidecar = QString::fromStdString(outputPath) + QStringLiteral(".features.json");
-    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, sidecar)) {
+    // contracts spill to the conventional sidecar next to the output. The
+    // spill lands at the staged sidecar path and publishes with the cube.
+    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, stagedSidecar)) {
         out.close();
-        QFile::remove(QString::fromStdString(outputPath));
-        QFile::remove(sidecar);
+        QFile::remove(stagedOutPath);
+        QFile::remove(stagedSidecar);
         throw RSOperatorError(ErrorCode::GdalError,
                               "failed to write the feature cube contract onto " + outputPath);
     }
@@ -458,9 +470,28 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
 
     QString closeErr;
     if (!out.closeWithError(&closeErr)) {
-        QFile::remove(QString::fromStdString(outputPath));
+        QFile::remove(stagedOutPath);
         throw RSOperatorError(ErrorCode::GdalError,
                               "output flush failed (disk full?): " + closeErr.toStdString());
+    }
+
+    // #2797: atomic publish — contract sidecar FIRST, cube LAST (presence of
+    // the main file is the completeness marker). A failed publish discards
+    // both staged files and leaves the previous target untouched.
+    try
+    {
+        if ( QFile::exists( stagedSidecar ) )
+            sicnu::geo::atomic_fs::publishStagedFile( stagedSidecar.toStdString(),
+                                                      sidecarTarget.toStdString() );
+        sicnu::geo::atomic_fs::publishStagedFile( stagedOutPath.toStdString(), outputPath );
+    }
+    catch ( const sicnu::geo::GeoError &e )
+    {
+        sicnu::geo::atomic_fs::discardStaged( stagedOutPath.toStdString() );
+        sicnu::geo::atomic_fs::discardStaged( stagedSidecar.toStdString() );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                              "failed to publish the feature cube onto " + outputPath
+                                  + ": " + e.what() );
     }
 
     Json::Value result(Json::objectValue);

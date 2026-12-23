@@ -9,6 +9,7 @@
 #include "operators/framework/rs_schema.h"
 #include "processing/algorithms/spectral_classification.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <gdal.h>
 
@@ -221,14 +222,20 @@ Json::Value RsContinuumRemovalOperator::run( const Json::Value &params, RSOperat
     std::vector<float> bandScratch( maxTilePixels );
     std::vector<float> bandTile( maxTilePixels );
 
+    // #2797: stage the output next to the target — the create used to land
+    // straight at the final path (truncating any previous product there) and
+    // the failure guard then deleted that truncated file itself, so one
+    // cancelled or failed run destroyed an existing deliverable.
     QString outErr;
-    GDALDatasetH outDs = createOutputTiff( QString::fromStdString( outputPath ), width, height,
+    const QString stagedOutPath = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath ) );
+    GDALDatasetH outDs = createOutputTiff( stagedOutPath, width, height,
                                           bandCount, static_cast<int>( GDT_Float32 ),
                                           ds.geoTransform(), ds.projection(), &outErr );
     if ( !outDs )
         throw RSOperatorError( ErrorCode::FileNotWritable,
                               "Failed to create output raster: " + outErr.toStdString() );
-    DatasetFileGuard outGuard{ outDs, QString::fromStdString( outputPath ), false };
+    DatasetFileGuard outGuard{ outDs, stagedOutPath, false };
 
     // Output tagging is CONDITIONAL (#473): when any input band declared
     // NoData, or a void spectrum was actually produced, the output declares
@@ -349,8 +356,21 @@ Json::Value RsContinuumRemovalOperator::run( const Json::Value &params, RSOperat
 
     GDALClose( outDs );
     outGuard.ds = nullptr;
-    outGuard.committed = true;
     ds.close();
+    // #2797: publish only after the final flush (closing the source first so
+    // an in-place output never swaps the file being read); a failed publish
+    // leaves the previous target untouched and discards the staged copy.
+    try
+    {
+        sicnu::geo::atomic_fs::publishStagedGroup( stagedOutPath.toStdString(), outputPath );
+    }
+    catch ( const sicnu::geo::GeoError &e )
+    {
+        sicnu::geo::atomic_fs::discardStaged( stagedOutPath.toStdString() );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                              "Failed to publish output raster: " + std::string( e.what() ) );
+    }
+    outGuard.committed = true;
     context.reportProgress( 1.0, "Continuum removal complete" );
 
     Json::Value result( Json::objectValue );

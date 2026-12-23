@@ -16,6 +16,8 @@
 #include <qgsrasterfilewriter.h>
 #include <qgsrectangle.h>
 
+#include "processing/gdal/staged_raster_output.h"
+
 void RasterResampleAlgorithm::initAlgorithm( const QVariantMap & )
 {
     addParameter( new QgsProcessingParameterRasterLayer( QStringLiteral( "INPUT" ), QObject::tr( "Input layer" ) ) );
@@ -55,7 +57,16 @@ QVariantMap RasterResampleAlgorithm::processAlgorithm( const QVariantMap &parame
     if ( newCols <= 0 || newRows <= 0 )
         throw QgsProcessingException( QObject::tr( "Invalid resample dimensions" ) );
 
-    QgsRasterFileWriter writer( dest );
+    // Staged publication (#2767): the writer used to create the dataset at
+    // the final destination directly, so a cancelled or failed resample
+    // truncated the previous product there. Same staged + publish pattern as
+    // raster_clip.cpp.
+    QString stageError;
+    auto staged = sicnu::processing::makeStagedRasterOutput( dest, &stageError );
+    if ( !staged )
+        throw QgsProcessingException(
+          QObject::tr( "Could not stage resampled raster: %1" ).arg( stageError ) );
+    QgsRasterFileWriter writer( staged->stagedPath() );
     writer.setOutputFormat( QStringLiteral( "GTiff" ) );
 
     auto pipe = std::make_unique<QgsRasterPipe>();
@@ -80,6 +91,9 @@ QVariantMap RasterResampleAlgorithm::processAlgorithm( const QVariantMap &parame
 
     if ( err != Qgis::RasterFileWriterResult::Success )
         throw QgsProcessingException( QObject::tr( "Error writing resampled raster" ) );
+    if ( !staged->publish( &stageError ) )
+        throw QgsProcessingException(
+          QObject::tr( "Could not publish resampled raster: %1" ).arg( stageError ) );
 
     feedback->setProgress( 100 );
 

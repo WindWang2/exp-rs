@@ -7,6 +7,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
+#include "geospatial/util/atomic_fs.h"
 #include "processing/features/feature_cube.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
@@ -417,7 +418,18 @@ Json::Value RsFeatureNormalizeOperator::run(const Json::Value& params,
                                                : "Applying normalization");
     GdalDatasetWrapper out;
     QString outErr;
-    if (!out.create(QString::fromStdString(outputPath), width, height, bandCount,
+    // #2797: stage the normalized cube next to the target — the direct
+    // create truncated any previous product and the failure paths then
+    // deleted that truncated file themselves, so one cancelled or failed run
+    // destroyed an existing deliverable. The staged cube (and its staged
+    // contract sidecar) publish atomically only after the final flush.
+    const QString stagedOutPath = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath ) );
+    const QString sidecarTarget = QString::fromStdString( outputPath )
+                                  + QStringLiteral( ".features.json" );
+    const QString stagedSidecar = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor( sidecarTarget.toStdString() ) );
+    if (!out.create(stagedOutPath, width, height, bandCount,
                     static_cast<int>(GDT_Float32), src.geoTransform(), src.projection(),
                     &outErr)) {
         throw RSOperatorError(ErrorCode::FileNotWritable,
@@ -427,15 +439,15 @@ Json::Value RsFeatureNormalizeOperator::run(const Json::Value& params,
     // bands, GDAL exception) must not leave a truncated success-looking .tif.
     struct OutputCleanup {
         GdalDatasetWrapper &out;
-        const std::string &path;
+        const QString &path;
         bool armed = true;
         ~OutputCleanup() {
             if ( armed ) {
                 out.closeWithError( nullptr );
-                QFile::remove( QString::fromStdString( path ) );
+                QFile::remove( path );
             }
         }
-    } outputCleanup{out, outputPath};
+    } outputCleanup{out, stagedOutPath};
 
     for (int b = 0; b < bandCount; ++b) {
         out.setBandNoDataValue(b + 1, hasNodata[b] ? nodataRaw[b]
@@ -463,7 +475,7 @@ Json::Value RsFeatureNormalizeOperator::run(const Json::Value& params,
                 const int w = std::min(kTileSize, width - x);
                 if (!src.readBandWindow(b + 1, x, y, w, h, tile.data())) {
                     out.close();
-                    QFile::remove(QString::fromStdString(outputPath));
+                    QFile::remove(stagedOutPath);
                     throw RSOperatorError(ErrorCode::GdalError,
                                           "failed reading band " + std::to_string(b + 1) +
                                               " for normalization");
@@ -481,7 +493,7 @@ Json::Value RsFeatureNormalizeOperator::run(const Json::Value& params,
                 }
                 if (!out.writeBandWindow(b + 1, x, y, w, h, tile.data())) {
                     out.close();
-                    QFile::remove(QString::fromStdString(outputPath));
+                    QFile::remove(stagedOutPath);
                     throw RSOperatorError(ErrorCode::GdalError,
                                           "failed writing normalized band " +
                                               std::to_string(b + 1));
@@ -495,11 +507,11 @@ Json::Value RsFeatureNormalizeOperator::run(const Json::Value& params,
 
     // The updated contract (with the normalization section) must ride on the
     // open dataset before close; oversized contracts spill to the sidecar.
-    const QString sidecar = QString::fromStdString(outputPath) + QStringLiteral(".features.json");
-    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, sidecar)) {
+    // The spill lands at the staged sidecar path and publishes with the cube.
+    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, stagedSidecar)) {
         out.close();
-        QFile::remove(QString::fromStdString(outputPath));
-        QFile::remove(sidecar);
+        QFile::remove(stagedOutPath);
+        QFile::remove(stagedSidecar);
         throw RSOperatorError(ErrorCode::GdalError,
                               "failed to write the feature cube contract onto " + outputPath);
     }
@@ -508,9 +520,28 @@ Json::Value RsFeatureNormalizeOperator::run(const Json::Value& params,
 
     QString closeErr;
     if (!out.closeWithError(&closeErr)) {
-        QFile::remove(QString::fromStdString(outputPath));
+        QFile::remove(stagedOutPath);
         throw RSOperatorError(ErrorCode::GdalError,
                               "output flush failed (disk full?): " + closeErr.toStdString());
+    }
+
+    // #2797: atomic publish — contract sidecar FIRST, cube LAST. A failed
+    // publish discards both staged files and leaves the previous target
+    // untouched.
+    try
+    {
+        if ( QFile::exists( stagedSidecar ) )
+            sicnu::geo::atomic_fs::publishStagedFile( stagedSidecar.toStdString(),
+                                                      sidecarTarget.toStdString() );
+        sicnu::geo::atomic_fs::publishStagedFile( stagedOutPath.toStdString(), outputPath );
+    }
+    catch ( const sicnu::geo::GeoError &e )
+    {
+        sicnu::geo::atomic_fs::discardStaged( stagedOutPath.toStdString() );
+        sicnu::geo::atomic_fs::discardStaged( stagedSidecar.toStdString() );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                              "failed to publish the normalized cube onto " + outputPath
+                                  + ": " + e.what() );
     }
 
     Json::Value result(Json::objectValue);

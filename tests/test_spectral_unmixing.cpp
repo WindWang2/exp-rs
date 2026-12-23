@@ -443,3 +443,70 @@ TEST_CASE( "parseBands rejects a non-array bands value and keeps null/missing/em
   empty["bands"] = Json::Value( Json::arrayValue );
   CHECK( params::parseBands( empty, 3 ) == std::vector<int>{ 1, 2, 3 } );
 }
+
+TEST_CASE("rs:spectral_unmixing: failing errorOut create leaves no abundance residue (_ocr_p1_2772)",
+          "[operators][rs][unmixing][ocr_p1_2772]")
+{
+    // #2772: the close-first callback used to be registered only AFTER the
+    // errorOut create. When that create failed while the abundance dataset
+    // was still open, the guard's removal hit a Windows sharing violation and
+    // left a truncated abundance GeoTIFF at the output path. The callback is
+    // registered before the first create (same convention as the sparse
+    // branch); this pins the failed-run contract on every platform: typed
+    // error, no truncated output at either path.
+    ensureApp();
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString inputPath = tmp.path() + "/input2772.tif";
+    const QString outputPath = tmp.path() + "/abundance2772.tif";
+    // errorOut under a FILE: create fails deterministically (ENOTDIR).
+    const QString errorPath = tmp.path() + "/input2772.tif" + "/error.tif";
+
+    constexpr int W = 2;
+    constexpr int H = 1;
+    const std::vector<float> e1 = {0.6f, 0.2f, 0.2f};
+    const std::vector<float> e2 = {0.1f, 0.4f, 0.5f};
+    // Pixel values are irrelevant here — the run fails at the errorOut
+    // create before any unmixing — but the input must be a valid 3-band
+    // float raster on the documented grid.
+    std::vector<std::vector<float>> bands(3, std::vector<float>(W * H, 0.0f));
+    for (int b = 0; b < 3; ++b)
+        for (int p = 0; p < W * H; ++p)
+            bands[b][p] = 0.5f * e1[b] + 0.5f * e2[b];
+    std::array<double, 6> gt = {500000, 30, 0, 4500000, 0, -30};
+    QString err;
+    REQUIRE(writeGdalOutput(inputPath, W, H, bands, gt, "EPSG:32648", &err));
+
+    auto op = RSOperatorRegistry::instance().create("rs:spectral_unmixing");
+    REQUIRE(op != nullptr);
+
+    Json::Value params(Json::objectValue);
+    params["input"] = inputPath.toStdString();
+    params["output"] = outputPath.toStdString();
+    params["errorOut"] = errorPath.toStdString();
+    Json::Value ends(Json::arrayValue);
+    Json::Value em1(Json::arrayValue);
+    em1.append(0.6); em1.append(0.2); em1.append(0.2);
+    Json::Value em2(Json::arrayValue);
+    em2.append(0.1); em2.append(0.4); em2.append(0.5);
+    ends.append(em1);
+    ends.append(em2);
+    params["endmembers"] = ends;
+
+    RSOperatorContext ctx;
+    bool caught = false;
+    try
+    {
+        (void)op->run(params, ctx);
+    }
+    catch (const RSOperatorError& e)
+    {
+        caught = true;
+        CHECK(e.code() == ErrorCode::FileNotWritable);
+    }
+    REQUIRE(caught);
+
+    // A failed run leaves no success-looking product at either output path.
+    CHECK_FALSE(QFile::exists(outputPath));
+    CHECK_FALSE(QFile::exists(tmp.path() + "/error.tif"));
+}

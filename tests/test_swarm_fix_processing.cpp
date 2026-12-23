@@ -42,12 +42,16 @@
 #include "processing/gdal/gdal_block_stream.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/providers/qgis_algorithms/algorithms/native/native_hillshade.h"
+#include "processing/providers/qgis_algorithms/algorithms/native/native_clip_raster.h"
+#include "processing/providers/qgis_algorithms/algorithms/raster/raster_resample.h"
 #include "synthetic_raster_builder.h"
 
 #include <qgsrasterlayer.h>
 #include <qgsexception.h>
+#include <qgsrectangle.h>
 
 #include <QApplication>
+#include <QDir>
 #include <QTemporaryDir>
 #include <QFile>
 
@@ -924,4 +928,172 @@ TEST_CASE( "PROC-F-1: the toolbox hillshade converts geographic degrees to "
                 CHECK( product[i] == Approx( metreRef[i] ).margin( 1e-4 ) );
             }
         }
+}
+
+// ---------------------------------------------------------------------------
+// #2767: raster resample and native clip-by-extent staged publication.
+// A cancelled or failed run must not truncate a previous product at the
+// target path — both algorithms now stage + publish like raster_clip.cpp.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Reads a small file's bytes for byte-level identity checks.
+QByteArray ocrP1267ReadAll( const QString &path )
+{
+  QFile f( path );
+  REQUIRE( f.open( QIODevice::ReadOnly ) );
+  return f.readAll();
+}
+
+} // namespace
+
+TEST_CASE( "PROC-_ocr_p1_2767: a cancelled resample keeps the previous output intact",
+           "[swarm][ocr_p1_2767][staged]" )
+{
+  ensureSwarmApp();
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+
+  sicnu::testing::RsSyntheticRasterBuilder builder( 1024, 1024, 1 );
+  builder.withCrs( QStringLiteral( "EPSG:32648" ) );
+  builder.withGeoTransform( 500000.0, 30.0, 4500000.0, -30.0 );
+  for ( int y = 0; y < 1024; y += 16 )
+    for ( int x = 0; x < 1024; ++x )
+      builder.withPixel( 1, x, y, static_cast<float>( x + y ) );
+  const QString srcPath = builder.writeToDisk( tmp.filePath( QStringLiteral( "resample_src.tif" ) ) );
+  REQUIRE( !srcPath.isEmpty() );
+
+  std::unique_ptr<QgsRasterLayer> layerOwner(
+    new QgsRasterLayer( srcPath, QStringLiteral( "resampleSrc" ), QStringLiteral( "gdal" ) ) );
+  QgsRasterLayer *layer = layerOwner.get();
+  REQUIRE( layer->isValid() );
+
+  const QString outPath = tmp.filePath( QStringLiteral( "resample_out.tif" ) );
+  // Pre-existing good product at the target (a real raster from a first run).
+  {
+    RasterResampleAlgorithm proto;
+    std::unique_ptr<QgsProcessingAlgorithm> alg( proto.create() );
+    REQUIRE( alg != nullptr );
+    QVariantMap params;
+    params[QStringLiteral( "INPUT" )] = QVariant::fromValue( static_cast<QgsMapLayer *>( layer ) );
+    params[QStringLiteral( "RESAMPLE_FACTOR" )] = 0.5;
+    params[QStringLiteral( "OUTPUT" )] = outPath;
+    QgsProcessingContext context;
+    QgsProcessingFeedback feedback;
+    bool ok = false;
+    alg->run( params, context, &feedback, &ok, QVariantMap(), /*catchExceptions=*/false );
+    REQUIRE( ok );
+  }
+  const QByteArray before = ocrP1267ReadAll( outPath );
+  REQUIRE( !before.isEmpty() );
+
+  // Second run cancelled during the write: the first progress tick cancels
+  // the writer after QgsRasterFileWriter has already created the dataset.
+  RasterResampleAlgorithm proto;
+  std::unique_ptr<QgsProcessingAlgorithm> alg( proto.create() );
+  REQUIRE( alg != nullptr );
+  QVariantMap params;
+  params[QStringLiteral( "INPUT" )] = QVariant::fromValue( static_cast<QgsMapLayer *>( layer ) );
+  params[QStringLiteral( "RESAMPLE_FACTOR" )] = 2.0;
+  params[QStringLiteral( "OUTPUT" )] = outPath;
+  QgsProcessingContext context;
+  QgsProcessingFeedback feedback;
+  QObject::connect( &feedback, &QgsProcessingFeedback::progressChanged,
+                    &feedback, [&feedback]( double ) { feedback.cancel(); },
+                    Qt::DirectConnection );
+  bool threw = false;
+  try
+  {
+    alg->run( params, context, &feedback, nullptr, QVariantMap(), /*catchExceptions=*/false );
+  }
+  catch ( const QgsProcessingException & )
+  {
+    threw = true;
+  }
+  REQUIRE( threw );
+
+  // The previous product survives byte-for-byte; no staging residue.
+  REQUIRE( ocrP1267ReadAll( outPath ) == before );
+  const QFileInfoList residue = QDir( tmp.path() ).entryInfoList(
+    QStringList() << QStringLiteral( "*.tmp*" ) << QStringLiteral( "*partial*" ), QDir::Files );
+  REQUIRE( residue.isEmpty() );
+}
+
+TEST_CASE( "PROC-_ocr_p1_2767: a cancelled clip-by-extent keeps the previous output intact",
+           "[swarm][ocr_p1_2767][staged]" )
+{
+  ensureSwarmApp();
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+
+  // Multi-block source: the writer iterates several 512-px chunks, so the
+  // cancel lands mid-write after QgsRasterFileWriter has created the dataset.
+  sicnu::testing::RsSyntheticRasterBuilder builder( 1024, 1024, 1 );
+  builder.withCrs( QStringLiteral( "EPSG:32648" ) );
+  builder.withGeoTransform( 500000.0, 30.0, 4500000.0, -30.0 );
+  for ( int y = 0; y < 1024; y += 16 )
+    for ( int x = 0; x < 1024; ++x )
+      builder.withPixel( 1, x, y, static_cast<float>( x * y ) );
+  const QString goodSrc = builder.writeToDisk( tmp.filePath( QStringLiteral( "clip_src.tif" ) ) );
+  REQUIRE( !goodSrc.isEmpty() );
+
+  const QString outPath = tmp.filePath( QStringLiteral( "clip_out.tif" ) );
+  // First run produces the good previous output.
+  {
+    std::unique_ptr<QgsRasterLayer> layerOwner(
+      new QgsRasterLayer( goodSrc, QStringLiteral( "clipGood" ), QStringLiteral( "gdal" ) ) );
+    QgsRasterLayer *layer = layerOwner.get();
+    REQUIRE( layer->isValid() );
+    QgsClipRasterByExtentAlgorithm proto;
+    std::unique_ptr<QgsProcessingAlgorithm> alg( proto.create() );
+    REQUIRE( alg != nullptr );
+    QVariantMap params;
+    params[QStringLiteral( "INPUT" )] = QVariant::fromValue( static_cast<QgsMapLayer *>( layer ) );
+    params[QStringLiteral( "EXTENT" )] = QgsRectangle( 500000.0, 4499280.0, 530720.0, 4500000.0 );
+    params[QStringLiteral( "OUTPUT" )] = outPath;
+    QgsProcessingContext context;
+    QgsProcessingFeedback feedback;
+    bool ok = false;
+    alg->run( params, context, &feedback, &ok, QVariantMap(), /*catchExceptions=*/false );
+    REQUIRE( ok );
+  }
+  const QByteArray before = ocrP1267ReadAll( outPath );
+  REQUIRE( !before.isEmpty() );
+
+  // Second run cancelled during the write: the first progress tick cancels
+  // the writer after the dataset at the target used to be truncated already.
+  {
+    std::unique_ptr<QgsRasterLayer> layerOwner(
+      new QgsRasterLayer( goodSrc, QStringLiteral( "clipBad" ), QStringLiteral( "gdal" ) ) );
+    QgsRasterLayer *layer = layerOwner.get();
+    REQUIRE( layer->isValid() );
+    QgsClipRasterByExtentAlgorithm proto;
+    std::unique_ptr<QgsProcessingAlgorithm> alg( proto.create() );
+    REQUIRE( alg != nullptr );
+    QVariantMap params;
+    params[QStringLiteral( "INPUT" )] = QVariant::fromValue( static_cast<QgsMapLayer *>( layer ) );
+    params[QStringLiteral( "EXTENT" )] = QgsRectangle( 500000.0, 4499280.0, 530720.0, 4500000.0 );
+    params[QStringLiteral( "OUTPUT" )] = outPath;
+    QgsProcessingContext context;
+    QgsProcessingFeedback feedback;
+    QObject::connect( &feedback, &QgsProcessingFeedback::progressChanged,
+                      &feedback, [&feedback]( double ) { feedback.cancel(); },
+                      Qt::DirectConnection );
+    bool threw = false;
+    try
+    {
+      alg->run( params, context, &feedback, nullptr, QVariantMap(), /*catchExceptions=*/false );
+    }
+    catch ( const QgsProcessingException & )
+    {
+      threw = true;
+    }
+    REQUIRE( threw );
+  }
+
+  REQUIRE( ocrP1267ReadAll( outPath ) == before );
+  const QFileInfoList residue = QDir( tmp.path() ).entryInfoList(
+    QStringList() << QStringLiteral( "*.tmp*" ) << QStringLiteral( "*partial*" ), QDir::Files );
+  REQUIRE( residue.isEmpty() );
 }

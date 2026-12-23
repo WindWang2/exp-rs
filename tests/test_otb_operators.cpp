@@ -561,6 +561,140 @@ TEST_CASE("OtbOperatorBase output scan treats .out input values as data", "[otb]
     CHECK(QFile::exists(partialPath));
 }
 
+namespace {
+
+class MockOtbFailOperator final : public OtbOperatorBase {
+public:
+    std::string name() const override { return "otb:mock_fail"; }
+    std::string group() const override { return "otb-test"; }
+    std::string description() const override { return "Mock OTB operator whose application exits non-zero without writing"; }
+    Json::Value schema() const override {
+        Json::Value props(Json::objectValue);
+        props["output"] = schema::makeOutputParam("output", "Output path");
+        return buildSchema("Mock Fail", description(), props, Json::Value(), {"output"});
+    }
+protected:
+    QString otbApplicationName() const override { return QStringLiteral("MockFail"); }
+    QStringList buildOtbArgs(const Json::Value& params, RSOperatorContext&) const override {
+        QStringList args;
+        args << QStringLiteral("-out") << QString::fromStdString(params["output"].asString());
+        return args;
+    }
+};
+
+} // namespace
+
+TEST_CASE("OTB failure cleanup never destroys a pre-existing output (_ocr_p1_2768)",
+          "[otb][cleanup][ocr_p1_2768]")
+{
+    // #2768: uncommitted failure cleanup used to rename/whatever the TARGET
+    // path itself, so a failed run that never wrote output destroyed the
+    // previous product there. Cleanup must only ever touch THIS run's staged
+    // file; the target is replaced by an atomic publish on success only.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    SECTION("child exits non-zero without writing: previous output untouched")
+    {
+        const QString scriptPath = tempDir.path() + QDir::separator() + QStringLiteral("otbcli_MockFail");
+        {
+            QFile script(scriptPath);
+            REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
+            QTextStream out(&script);
+            out << "#!/bin/sh\nexit 3\n";
+            script.close();
+        }
+        QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                              QFileDevice::ExeOwner | QFileDevice::ReadUser |
+                                              QFileDevice::WriteUser | QFileDevice::ExeUser);
+        const OtbPathPin pathPin(tempDir.path());
+
+        const QString outputPath = tempDir.path() + QDir::separator() + QStringLiteral("good_output.tif");
+        const QByteArray oldBytes = QByteArrayLiteral("PREVIOUS-PRODUCT-BYTES");
+        {
+            QFile oldFile(outputPath);
+            REQUIRE(oldFile.open(QIODevice::WriteOnly));
+            REQUIRE(oldFile.write(oldBytes) == oldBytes.size());
+        }
+
+        MockOtbFailOperator op;
+        RSOperatorContext ctx;
+        Json::Value params(Json::objectValue);
+        params["output"] = outputPath.toStdString();
+        bool caught = false;
+        try {
+            op.run(params, ctx);
+        } catch (const RSOperatorError& e) {
+            caught = true;
+            CHECK(e.code() == ErrorCode::OtbError);
+        }
+        REQUIRE(caught);
+
+        // The previous product is byte-identical; no partial rename happened.
+        QFile after(outputPath);
+        REQUIRE(after.open(QIODevice::ReadOnly));
+        REQUIRE(after.readAll() == oldBytes);
+        REQUIRE_FALSE(QFile::exists(outputPath + QStringLiteral(".partial")));
+    }
+
+    SECTION("timeout after the child wrote staged output: previous output untouched, partial kept")
+    {
+        const QString scriptPath = tempDir.path() + QDir::separator() + QStringLiteral("otbcli_MockTimeout");
+        {
+            QFile script(scriptPath);
+            REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
+            QTextStream out(&script);
+            out << "#!/bin/sh\n";
+            out << "OUT=\"\"\n";
+            out << "while [ $# -gt 0 ]; do\n";
+            out << "  if [ \"$1\" = \"-out\" ]; then OUT=\"$2\"; shift 2; else shift; fi\n";
+            out << "done\n";
+            out << "if [ -n \"$OUT\" ]; then\n";
+            out << "  echo 'partial content before timeout' > \"$OUT\"\n";
+            out << "fi\n";
+            out << "sleep 30\n";
+            script.close();
+        }
+        QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                              QFileDevice::ExeOwner | QFileDevice::ReadUser |
+                                              QFileDevice::WriteUser | QFileDevice::ExeUser);
+        const OtbPathPin pathPin(tempDir.path());
+
+        const QString outputPath = tempDir.path() + QDir::separator() + QStringLiteral("good_output2.tif");
+        const QString partialPath = outputPath + QStringLiteral(".partial");
+        const QByteArray oldBytes = QByteArrayLiteral("PREVIOUS-PRODUCT-BYTES-2");
+        {
+            QFile oldFile(outputPath);
+            REQUIRE(oldFile.open(QIODevice::WriteOnly));
+            REQUIRE(oldFile.write(oldBytes) == oldBytes.size());
+        }
+
+        MockOtbTimeoutOperator op;
+        RSOperatorContext ctx;
+        Json::Value params(Json::objectValue);
+        params["output"] = outputPath.toStdString();
+        params["timeout_s"] = 0.01;
+        bool caught = false;
+        try {
+            op.run(params, ctx);
+        } catch (const RSOperatorError& e) {
+            caught = true;
+            CHECK(e.code() == ErrorCode::ExternalProcessTimeout);
+        }
+        REQUIRE(caught);
+
+        // Previous product intact; the child's partial output is preserved
+        // under the conventional .partial forensics name.
+        QFile after(outputPath);
+        REQUIRE(after.open(QIODevice::ReadOnly));
+        REQUIRE(after.readAll() == oldBytes);
+        REQUIRE(QFile::exists(partialPath));
+        QFile partial(partialPath);
+        REQUIRE(partial.open(QIODevice::ReadOnly));
+        REQUIRE(partial.readAll().contains("partial content before timeout"));
+    }
+}
+
 TEST_CASE( "OTB segmentation enforces schema bounds before invoking a CLI", "[otb][schema-bounds]" )
 {
     class Probe : public OtbSegmentationOperator {

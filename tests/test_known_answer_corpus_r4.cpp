@@ -28,10 +28,13 @@
 #include "support/r4_operator_fixtures.h"
 
 #include <QTemporaryDir>
+#include <QDir>
+#include <QFile>
 
 #include <gdal.h>
 #include <gdal_priv.h>
 
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -403,4 +406,124 @@ TEST_CASE( "rs:mosaic operator skips an Inf sample instead of painting it [r18a]
     // The later source's Inf sample is a void: A's value shows through.
     CHECK( out[0] == 0.0f );
     CHECK( out[5] == 1005.0f );
+}
+
+// ---------------------------------------------------------------------------
+// #2797 — direct-final-path outputs: a cancelled/failed run must not touch a
+// previous product at the target. continuum_removal / feature_stack now stage
+// + publish like the rest of the staged-publication family.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+/// Byte-identity oracle for the #2797 regressions: a failed run leaves the
+/// previous product at the target untouched and no staging residue beside it.
+void ocrP1297AssertPreviousIntact( const QTemporaryDir &dir, const QString &output,
+                                   const QByteArray &before )
+{
+    QFile after( output );
+    REQUIRE( after.open( QIODevice::ReadOnly ) );
+    REQUIRE( after.readAll() == before );
+
+    const QFileInfoList residue = QDir( dir.path() ).entryInfoList(
+        QStringList() << QStringLiteral( "*.tmp*" ) << QStringLiteral( "*partial*" ),
+        QDir::Files );
+    REQUIRE( residue.isEmpty() );
+}
+} // namespace
+
+TEST_CASE( "known-answer: a cancelled continuum removal keeps the previous output (_ocr_p1_2797)",
+           "[r4][known][continuum][ocr_p1_2797]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const std::vector<double> wl = { 400, 500, 600, 700, 800, 900, 1000 };
+    const std::vector<float> spec = { 0.20f, 0.30f, 0.55f, 0.80f, 0.55f, 0.35f, 0.20f };
+    const QString input = writeSpectrumRaster( dir.filePath( "spec2797.tif" ), wl, spec, true,
+                                               kSentinel );
+    const QString output = dir.filePath( "cr2797.tif" );
+
+    Json::Value p;
+    p["input"] = input.toStdString();
+    p["output"] = output.toStdString();
+    runOperator( "rs:continuum_removal", p, dir.path().toStdString() );
+
+    QFile good( output );
+    REQUIRE( good.open( QIODevice::ReadOnly ) );
+    const QByteArray before = good.readAll();
+    good.close();
+    REQUIRE( !before.isEmpty() );
+
+    // Cancelled second run: the operator used to create its GeoTIFF straight
+    // at the target (truncating the previous product) and the failure guard
+    // then deleted that truncated file itself.
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "rs:continuum_removal" );
+    REQUIRE( op != nullptr );
+    sicnu::operators::RSOperatorContext ctx( dir.path().toStdString() );
+    std::atomic<bool> cancelled{ true };
+    ctx.setCancelFlag( &cancelled );
+    bool caught = false;
+    try
+    {
+        (void)op->run( p, ctx );
+    }
+    catch ( const sicnu::operators::RSOperatorError & )
+    {
+        caught = true;
+    }
+    REQUIRE( caught );
+
+    ocrP1297AssertPreviousIntact( dir, output, before );
+}
+
+TEST_CASE( "known-answer: a cancelled feature stack keeps the previous output (_ocr_p1_2797)",
+           "[r4][known][feature_stack][ocr_p1_2797]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString bandA = writeFloatRaster( dir.filePath( "stack_a.tif" ), 2, 2,
+                                            { { 1.0f, 2.0f, 3.0f, 4.0f } }, false, 0.0 );
+    const QString bandB = writeFloatRaster( dir.filePath( "stack_b.tif" ), 2, 2,
+                                            { { 5.0f, 6.0f, 7.0f, 8.0f } }, false, 0.0 );
+    const QString output = dir.filePath( "cube2797.tif" );
+
+    Json::Value p;
+    p["output"] = output.toStdString();
+    Json::Value features( Json::arrayValue );
+    Json::Value fa( Json::objectValue );
+    fa["input"] = bandA.toStdString();
+    fa["band"] = 1;
+    fa["id"] = "a";
+    features.append( fa );
+    Json::Value fb( Json::objectValue );
+    fb["input"] = bandB.toStdString();
+    fb["band"] = 1;
+    fb["id"] = "b";
+    features.append( fb );
+    p["features"] = features;
+    runOperator( "rs:feature_stack", p, dir.path().toStdString() );
+
+    QFile good( output );
+    REQUIRE( good.open( QIODevice::ReadOnly ) );
+    const QByteArray before = good.readAll();
+    good.close();
+    REQUIRE( !before.isEmpty() );
+
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "rs:feature_stack" );
+    REQUIRE( op != nullptr );
+    sicnu::operators::RSOperatorContext ctx( dir.path().toStdString() );
+    std::atomic<bool> cancelled{ true };
+    ctx.setCancelFlag( &cancelled );
+    bool caught = false;
+    try
+    {
+        (void)op->run( p, ctx );
+    }
+    catch ( const sicnu::operators::RSOperatorError & )
+    {
+        caught = true;
+    }
+    REQUIRE( caught );
+
+    ocrP1297AssertPreviousIntact( dir, output, before );
 }

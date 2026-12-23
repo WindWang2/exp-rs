@@ -17,6 +17,8 @@
 #include <qgsprocessingcontext.h>
 #include <qgsprocessingfeedback.h>
 
+#include "processing/gdal/staged_raster_output.h"
+
 class QgsClipRasterByExtentAlgorithm : public QgsProcessingAlgorithm
 {
 public:
@@ -78,7 +80,16 @@ protected:
         if ( nCols <= 0 || nRows <= 0 )
             throw QgsProcessingException( QObject::tr( "Invalid extent for clipping" ) );
 
-        QgsRasterFileWriter writer( dest );
+        // Staged publication (#2767): the writer used to create the dataset
+        // at the final destination directly, so a cancelled or failed clip
+        // truncated the previous product there. Same staged + publish pattern
+        // as raster_clip.cpp.
+        QString stageError;
+        auto staged = sicnu::processing::makeStagedRasterOutput( dest, &stageError );
+        if ( !staged )
+            throw QgsProcessingException(
+              QObject::tr( "Could not stage clipped raster: %1" ).arg( stageError ) );
+        QgsRasterFileWriter writer( staged->stagedPath() );
         writer.setOutputFormat( "GTiff" );
 
         auto pipe = std::make_unique<QgsRasterPipe>();
@@ -91,10 +102,24 @@ protected:
         projector->setCrs( layer->crs(), layer->crs() );
         pipe->insert( 2, projector );
 
-        Qgis::RasterFileWriterResult err = writer.writeRaster( pipe.get(), nCols, nRows, extent, layer->crs(), context.transformContext() );
+        // Cancel wiring (mirrors raster_resample.cpp): without it a cancelled
+        // run kept writing the whole clip and only the post-hoc check saw the
+        // cancellation (#2767).
+        QgsRasterBlockFeedback rasterFeedback;
+        if ( feedback )
+        {
+            QObject::connect( feedback, &QgsFeedback::canceled,
+                              &rasterFeedback, &QgsFeedback::cancel, Qt::DirectConnection );
+            QObject::connect( &rasterFeedback, &QgsFeedback::progressChanged,
+                              feedback, &QgsFeedback::setProgress, Qt::DirectConnection );
+        }
+        Qgis::RasterFileWriterResult err = writer.writeRaster( pipe.get(), nCols, nRows, extent, layer->crs(), context.transformContext(), &rasterFeedback );
 
         if ( err != Qgis::RasterFileWriterResult::Success )
             throw QgsProcessingException( QObject::tr( "Error writing clipped raster" ) );
+        if ( !staged->publish( &stageError ) )
+            throw QgsProcessingException(
+              QObject::tr( "Could not publish clipped raster: %1" ).arg( stageError ) );
 
         feedback->setProgress( 100 );
 

@@ -468,6 +468,57 @@ TEST_CASE("MODIS georeference keeps the declared nodata through copy and warp",
     }
 }
 
+TEST_CASE("MODIS warp failure keeps the previous output intact (_ocr_p1_2762)",
+          "[satellite][modis]")
+{
+    // #2762: the final reprojection wrote straight to the target path, so a
+    // cancelled or failed warp truncated the previous product there. A failed
+    // run must leave the old bytes untouched and no staging residue.
+    ensureApp();
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    // Large enough that GDALWarp reports progress mid-warp (a tiny raster
+    // completes without invoking the callback, so a progress-cancel would
+    // never fire).
+    const QString modis = writeFakeModisTile(QDir(tmp.path()), 600, 600);
+    const QString out = tmp.filePath(QStringLiteral("modis_wgs84.tif"));
+
+    QString err;
+    // First run produces the good previous output.
+    REQUIRE(SatelliteProducts::georeferenceModis(
+        modis, out, QStringLiteral("EPSG:4326"), -1, -1, QStringLiteral("bilinear"), &err));
+    QFile before(out);
+    REQUIRE(before.open(QIODevice::ReadOnly));
+    const QByteArray beforeBytes = before.readAll();
+    before.close();
+    REQUIRE(!beforeBytes.isEmpty());
+
+    // Cancelled warp: the progress bridge turns a progress exception into a
+    // GDAL abort after GDALWarp has already created the output dataset. The
+    // cancel arms at a mid-warp tick (f >= 0.4, a warp-scaled value only the
+    // bridge can deliver): georeferenceModis itself reports 0.05 (assign) and
+    // 0.2 (warp start) directly, and a tiny warp may never call back at all.
+    REQUIRE_FALSE(SatelliteProducts::georeferenceModis(
+        modis, out, QStringLiteral("EPSG:4326"), -1, -1, QStringLiteral("bilinear"), &err,
+        [](double f, const QString&) {
+            if (f >= 0.4 && f < 0.999)
+                throw std::runtime_error("cancelled");
+        }));
+
+    QFile after(out);
+    REQUIRE(after.open(QIODevice::ReadOnly));
+    const QByteArray afterBytes = after.readAll();
+    after.close();
+    // The previous product must survive byte-for-byte.
+    REQUIRE(afterBytes == beforeBytes);
+
+    // No staging / temp residue next to the target.
+    const QFileInfoList residue = QDir(tmp.path()).entryInfoList(
+        {QStringLiteral("*sinu_tmp*"), QStringLiteral("*tmp*"), QStringLiteral("*partial*")},
+        QDir::Files);
+    REQUIRE(residue.isEmpty());
+}
+
 TEST_CASE("rs:modis_import and rs:modis_georeference operators", "[operators][modis]")
 {
     ensureApp();

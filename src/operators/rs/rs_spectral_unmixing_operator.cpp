@@ -140,22 +140,34 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
     const int tileWidth = 512;
     const int tileHeight = 512;
 
+    QStringList guardedPaths{ QString::fromStdString(outputPath) };
+    const std::string errorPath = getString(params, "errorOut", "");
+    if (!errorPath.empty())
+        guardedPaths.append(QString::fromStdString(errorPath));
+
     GdalDatasetWrapper outDataset;
+    GdalDatasetWrapper errorDataset;
+    PartialOutputGuard partialGuard(guardedPaths);
+    // #2772: register the close-first callback BEFORE the first create() —
+    // the registration used to happen only after the errorOut create, so a
+    // failing errorOut create unwound with the abundance dataset still open
+    // and the guard's removal hit a Windows sharing violation, leaving a
+    // truncated abundance GeoTIFF at the output path. Same convention as the
+    // sparse branch: every create() runs with the closure already armed
+    // (closing an already-closed wrapper is a no-op).
+    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
+        outDataset.closeWithError(nullptr);
+        errorDataset.closeWithError(nullptr);
+    });
+
     if (!outDataset.create(QString::fromStdString(outputPath), width, height, nEndmembers, GDT_Float32,
                            ds.geoTransform(), ds.projection()))
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to create output abundance dataset: " + outputPath);
 
-    QStringList guardedPaths{ QString::fromStdString(outputPath) };
-    const std::string errorPath = getString(params, "errorOut", "");
-    if (!errorPath.empty())
-        guardedPaths.append(QString::fromStdString(errorPath));
-    PartialOutputGuard partialGuard(guardedPaths);
-
     for (int e = 0; e < nEndmembers; ++e)
         outDataset.setBandNoDataValue(e + 1, std::numeric_limits<float>::quiet_NaN());
 
-    GdalDatasetWrapper errorDataset;
     if (!errorPath.empty())
     {
         if (!errorDataset.create(QString::fromStdString(errorPath), width, height, 1, GDT_Float32,
@@ -164,12 +176,6 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
                                   "Failed to create error output dataset: " + errorPath);
         errorDataset.setBandNoDataValue(1, std::numeric_limits<float>::quiet_NaN());
     }
-    // Close the GDAL handles before the guard removes paths: a removal while
-    // a dataset is open is a sharing violation on Windows (fail-open there).
-    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
-        outDataset.closeWithError(nullptr);
-        errorDataset.closeWithError(nullptr);
-    });
 
     std::vector<float> tilePixels(tileWidth * tileHeight * static_cast<size_t>(nBands));
     std::vector<float> bandData(tileWidth * tileHeight);
