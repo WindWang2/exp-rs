@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QSet>
+#include <QTimer>
 #include <QVector>
 
 namespace sicnu::agent
@@ -50,6 +51,7 @@ class SICNU_AGENT_EXPORT NativeConversationRuntime final : public AgentConversat
     void finishResponse();
     void scheduleAdvance();
     void sendNextResponse();
+    void exceedResponseLimit();
     void finishRun( bool aborted, const QString &error = {} );
     QJsonObject assistantMessage() const;
 
@@ -65,6 +67,12 @@ class SICNU_AGENT_EXPORT NativeConversationRuntime final : public AgentConversat
     QString m_content;
     QString m_reasoning;
     QString m_responseError;
+    // #2847: a single model response is bounded in aggregate bytes
+    // (content + reasoning) and in total wall-clock time; both budgets reset
+    // per model request and are overridden only by the documented env names.
+    QTimer m_responseTimer;
+    qint64 m_responseBytes = 0;
+    qint64 m_responseByteLimit = 0;
     quint64 m_epoch = 0;
     int m_modelRequests = 0;
     int m_toolAttempts = 0;

@@ -10201,6 +10201,10 @@ target_link_libraries(test_conversation_metrics PRIVATE sicnu_agent sicnu_runtim
 
 sicnu_add_test(test_native_conversation_runtime)
 target_link_libraries(test_native_conversation_runtime PRIVATE sicnu_agent sicnu_runtime Qt6::Network)
+# TEST_PREFIX lets `ctest -R test_native_conversation_runtime_limits` select it
+# by binary name like the other version-locked gates expect.
+sicnu_add_test(test_native_conversation_runtime_limits TEST_PREFIX "test_native_conversation_runtime_limits::")
+target_link_libraries(test_native_conversation_runtime_limits PRIVATE sicnu_agent sicnu_runtime Qt6::Network)
 sicnu_add_test(test_pi_conversation_runtime TIMEOUT 1100 TEST_PREFIX "pi_conversation::")
 target_link_libraries(test_pi_conversation_runtime PRIVATE sicnu_agent Qt6::Network)
 sicnu_add_test(test_agent_tool_host)
