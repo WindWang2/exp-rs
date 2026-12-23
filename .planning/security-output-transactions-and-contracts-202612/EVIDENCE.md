@@ -98,6 +98,39 @@
 ```
 
 
+## Phase 3 — WP C 生命周期与宿主（#2782 #2799 #2783）
+
+### RED
+
+- `_ocr_p1_2782`：快照行为用例以 `std::optional<LoadedPlugin>` 值语义书写 → 对旧 API **编译-RED**（旧签名 `const LoadedPlugin *loaded` 下无法编译）；契约钉（源码断言 `const LoadedPlugin *loaded(` 不再出现）stash-RED。另：Catch2 拒绝 `_` 开头的 tag（`Tag names starting with non alphanumeric characters are reserved`）——tag 拼写改为 `ocr_p1_*`，TEST_CASE 名保留 `_ocr_p1_*` 以满足 gate 正则。
+- `_ocr_p1_2799`：stash-RED —— 保留 builder → 第二次 addStep → 旧实现 UAF（可选行为不稳定）；以"晚写落入 step a / step b 未被触碰"断言钉住 index 语义（旧实现下该写丢失/损坏 → 断言失败）。
+- `_ocr_p1_2783`：POSIX 行为段 + 双 Windows 位点源码契约钉（GetModuleFileNameW/GetFileAttributesW + portable 转换助手；A-后缀 API 不得再现）。**Windows 分支编译在本 Linux 主机 not-executed** —— 分支为 W-API + 既有 `portable::wideFromUtf8/pathToUtf8` 助手的机械替换（助手已被其它 Windows 分支行使）；POSIX 分支行为测试全绿。
+  - 途中修正：test_plugin_host_process 目标为 Qt-free（sicnu_add_sdk_test 不链接 Qt）→ 源码钉改用 std::ifstream；注释措辞含 A-后缀 token 触发负向钉 → 注释改写。
+
+### GREEN
+
+- `QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_(2782|2799|2783)' -j1` → **100% tests passed (4/4)**。
+- 既有套件全绿：`test_exprs_plugin_loader` 618 assertions / 40 cases；`test_exprs_workflow_schema` 27 / 6；`test_plugin_host_process` 418 / 36；`sicnu_geo_rs_shell`（含 main_window.cpp / plugin_manager_dialog.cpp 调用方）编译零错误。
+- Completion gate 3 签名证据：`git grep -n 'vector<LoadedPlugin>' HEAD -- src/sdk/exprs/plugin_registry.h` → 仅命中内部存储 `mLoaded`（:332→:338，非接口）；新签名 `plugin_registry.h:144 std::optional<LoadedPlugin> loaded( const std::string &pluginId ) const;` —— 接口不再返回裸指针（快照值，锁内拷贝）。
+- 修复文件：`plugin_registry.{h,cpp}` + 2 调用方（`main_window.cpp`、`plugin_manager_dialog.cpp`）；`workflow_builder.{h,cpp}`（owner + index 绑定，`stepAt` 重解析，头注释更正）；`plugin_host_process_runtime.cpp`（GetModuleFileNameW + `pathToUtf8`）、`plugin_host_session.cpp`（GetFileAttributesW + `wideFromUtf8`）。
+
+### git status --porcelain（Phase 3 commit 前）
+
+```
+ M src/app/dialogs/plugin_manager_dialog.cpp
+ M src/app/main_window.cpp
+ M src/plugins/host/plugin_host_process_runtime.cpp
+ M src/plugins/host/plugin_host_session.cpp
+ M src/sdk/exprs/plugin_registry.cpp
+ M src/sdk/exprs/plugin_registry.h
+ M src/sdk/exprs/workflow_builder.cpp
+ M src/sdk/exprs/workflow_builder.h
+ M tests/test_exprs_plugin_loader.cpp
+ M tests/test_exprs_workflow_schema.cpp
+ M tests/test_plugin_host_process.cpp
+```
+
+
 ## OUT_OF_SCOPE
 
 （追加式）

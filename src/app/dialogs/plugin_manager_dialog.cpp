@@ -159,7 +159,9 @@ void PluginManagerDialog::applyEnabled( bool enable )
         if ( registry.load( id ) )
         {
             auto *uiHost = sicnu::plugins::PluginUiHost::instance();
-            const exprs::LoadedPlugin *loaded = registry.loaded( id );
+            // #2782: value snapshot — the old internal-vector pointer could
+            // dangle against a concurrent lazy load / unload.
+            const std::optional<exprs::LoadedPlugin> loaded = registry.loaded( id );
             if ( loaded && loaded->uiContribution )
                 uiHost->attachCollectedUi(
                     pluginId,

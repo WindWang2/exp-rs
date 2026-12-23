@@ -14,6 +14,8 @@
 #include "support/exprs_test_env.h"
 
 #include <QtCore/QByteArray>
+#include <QtCore/QFile>
+#include <QtCore/QString>
 #include <QtCore/QProcess>
 #include <QtCore/QtGlobal>
 
@@ -2559,4 +2561,60 @@ TEST_CASE( "record() hands out snapshots without registry-side accumulation",
     registry.refresh();
     REQUIRE( held != nullptr );
     REQUIRE( held->id() == "org.test.snap" );
+}
+
+// #2782: loaded() used to return a raw pointer into the registry's internal
+// std::vector<LoadedPlugin>; a background lazy load (vector reallocation) or
+// an unload (erase) could invalidate it before the caller dereferenced it —
+// use-after-free / cross-plugin reads. The handle is now a value snapshot
+// taken under the registry lock.
+TEST_CASE( "registry loaded() returns a value snapshot that survives unload (_ocr_p1_2782)",
+           "[plugin][loader][ocr_p1_2782]" )
+{
+    HelloFixtureCopy fixtureCopy;
+    const std::string &pluginDir = fixtureCopy.dir;
+    writeManifest( pluginDir, kHelloEntrypoint, pluginAbiVersion() );
+
+    exprs::PluginRegistryOptions options;
+    options.roots = { pluginDir + "/.." };
+    options.policy.allowThirdPartyNative = true;
+    exprs::PluginRegistry &registry = exprs::PluginRegistry::instance();
+    RecordingSink sink;
+    RegistryUnloadGuard unloadOnExit;
+    registry.setContributionSink( &sink );
+    registry.configure( options );
+    registry.setEnabled( "org.exprs.test.hello-plugin", true );
+    REQUIRE( registry.load( "org.exprs.test.hello-plugin" ) );
+
+    // Value semantics: the caller owns the snapshot, the registry owns the
+    // vector. An absent plugin is an empty optional, never a dangling ref.
+    const std::optional<exprs::LoadedPlugin> snapshot =
+        registry.loaded( "org.exprs.test.hello-plugin" );
+    REQUIRE( snapshot.has_value() );
+    REQUIRE( snapshot->pluginId == "org.exprs.test.hello-plugin" );
+    REQUIRE( snapshot->instance != nullptr );
+    REQUIRE( snapshot->initialized );
+
+    const std::optional<exprs::LoadedPlugin> absent =
+        registry.loaded( "org.exprs.test.absent-plugin" );
+    REQUIRE_FALSE( absent.has_value() );
+
+    // The snapshot outlives the registry entry: unload, then read the plain
+    // fields — with the old pointer design this read raced an erase.
+    REQUIRE( registry.unload( "org.exprs.test.hello-plugin" ) );
+    REQUIRE( snapshot->pluginId == "org.exprs.test.hello-plugin" );
+
+    registry.setContributionSink( nullptr );
+}
+
+TEST_CASE( "loaded() no longer exposes an internal-vector pointer (_ocr_p1_2782 contract pin)",
+           "[plugin][loader][ocr_p1_2782]" )
+{
+    QFile header( QStringLiteral( CMAKE_SOURCE_DIR ) +
+                  QStringLiteral( "/src/sdk/exprs/plugin_registry.h" ) );
+    REQUIRE( header.open( QIODevice::ReadOnly ) );
+    const QString text = QString::fromUtf8( header.readAll() );
+    // The raw-pointer declaration must be gone.
+    REQUIRE_FALSE( text.contains( QStringLiteral( "const LoadedPlugin *loaded(" ) ) );
+    REQUIRE( text.contains( QStringLiteral( "std::optional<LoadedPlugin> loaded(" ) ) );
 }

@@ -861,10 +861,16 @@ std::vector<std::string> PluginRegistry::loadedPluginIds() const
     return ids;
 }
 
-const LoadedPlugin *PluginRegistry::loaded( const std::string &pluginId ) const
+std::optional<LoadedPlugin> PluginRegistry::loaded( const std::string &pluginId ) const
 {
     std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
-    return findLoaded( mLoaded, pluginId );
+    const LoadedPlugin *found = findLoaded( mLoaded, pluginId );
+    if ( !found )
+        return std::nullopt;
+    // #2782: a snapshot value, never an element pointer — mLoaded can be
+    // reallocated by a background lazy load or erased by an unload at any
+    // time after this lock is released.
+    return *found;
 }
 
 bool PluginRegistry::unload( const std::string &pluginId, int timeoutMs )

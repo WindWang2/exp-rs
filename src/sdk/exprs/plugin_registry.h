@@ -26,6 +26,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -134,8 +135,13 @@ public:
     std::vector<std::string> loadAllValidated();
     /// Ids of currently loaded plugins (order = load order).
     std::vector<std::string> loadedPluginIds() const;
-    /// Loaded handle for a plugin (nullptr when not loaded).
-    const LoadedPlugin *loaded( const std::string &pluginId ) const;
+    /// Loaded handle for a plugin (empty when not loaded). The returned
+    /// LoadedPlugin is a VALUE SNAPSHOT taken under the registry lock
+    /// (#2782): the registry's internal vector can be reallocated by a
+    /// background lazy load or shrunk by an unload at any time, so a raw
+    /// element pointer could not survive past this call — dereferencing it
+    /// raced use-after-free. Callers that need freshness re-query.
+    std::optional<LoadedPlugin> loaded( const std::string &pluginId ) const;
     /// Unloads a loaded plugin (quiesce → revoke contributions → shutdown →
     /// dlclose). Waits up to @p timeoutMs (0 = SICNU_PLUGIN_UNLOAD_TIMEOUT_MS,
     /// default 30 s) for in-flight executions; a busy plugin is REFUSED with

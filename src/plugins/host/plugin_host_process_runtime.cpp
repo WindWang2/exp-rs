@@ -11,6 +11,7 @@
 #include "exprs/plugin_loader.h"
 #include "exprs/plugin_registry.h"
 #include "exprs/plugin_ui_schema.h"
+#include "platform/portable.h"
 
 #include <cstring>
 #include <filesystem>
@@ -30,8 +31,14 @@ std::string defaultPluginHostWorkerPath()
 {
     std::filesystem::path exePath;
 #ifdef _WIN32
-    char buffer[ MAX_PATH ];
-    const DWORD size = ::GetModuleFileNameA( nullptr, buffer, MAX_PATH );
+    // #2783: the ANSI module-file lookup corrupted non-ASCII install paths
+    // (an ACP-encoded lossy narrow buffer) long before the UTF-8 → UTF-16
+    // CreateProcessW spawn contract runs, and generic_string() would encode
+    // them right back through the ACP. Discover through the wide API and
+    // return the path via the single-source utf8 boundary helpers so a
+    // Chinese/any-Unicode install directory survives the whole trip.
+    wchar_t buffer[ MAX_PATH ];
+    const DWORD size = ::GetModuleFileNameW( nullptr, buffer, MAX_PATH );
     if ( size > 0 && size < MAX_PATH )
         exePath = std::filesystem::path( buffer ).parent_path();
 #else
@@ -43,7 +50,7 @@ std::string defaultPluginHostWorkerPath()
     if ( exePath.empty() )
         return {};
 #ifdef _WIN32
-    return ( exePath / "exprs_plugin_host_worker.exe" ).generic_string();
+    return portable::pathToUtf8( exePath / "exprs_plugin_host_worker.exe" );
 #else
     return ( exePath / "exprs_plugin_host_worker" ).generic_string();
 #endif

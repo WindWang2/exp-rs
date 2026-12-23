@@ -16,12 +16,17 @@
 
 namespace exprs {
 
+class WorkflowBuilder;
+
 class WorkflowStepBuilder
 {
 public:
-    /// Binds to a step inside the owning document (jsoncpp element
-    /// references stay stable across sibling appends).
-    explicit WorkflowStepBuilder( Json::Value *step ) : mStep( step ) {}
+    /// Binds to a step inside the owning document by INDEX. jsoncpp array
+    /// element addresses are NOT stable across sibling appends — the previous
+    /// pointer design was a use-after-free waiting for the first builder a
+    /// caller kept across addStep() (#2799): every access re-resolves
+    /// steps[index] through the owning document.
+    WorkflowStepBuilder( WorkflowBuilder *owner, Json::ArrayIndex index );
 
     WorkflowStepBuilder &withTitle( const std::string &title );
     WorkflowStepBuilder &withKind( const std::string &kind );   ///< operator|interactive|review|composite
@@ -33,10 +38,11 @@ public:
     WorkflowStepBuilder &withArtifactOnSuccess( const std::string &port );
     WorkflowStepBuilder &withResourceEstimateMb( int megabytes );
 
-    Json::Value &json() const { return *mStep; }
+    Json::Value &json() const;
 
 private:
-    Json::Value *mStep = nullptr;
+    WorkflowBuilder *mOwner = nullptr;
+    Json::ArrayIndex mIndex = 0;
 };
 
 class WorkflowBuilder
@@ -52,6 +58,9 @@ public:
 
     WorkflowBuilder &withWorkspaceKind( const std::string &kind );
     WorkflowBuilder &withMetadata( const std::string &name, const Json::Value &value );
+
+    /// Re-resolves the step at @p index in the steps array (#2799).
+    Json::Value &stepAt( Json::ArrayIndex index );
 
     /// Renders the public document (with schema_version stamped).
     Json::Value toJson() const;

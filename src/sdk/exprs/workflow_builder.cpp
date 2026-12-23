@@ -7,22 +7,32 @@
 
 namespace exprs {
 
+WorkflowStepBuilder::WorkflowStepBuilder( WorkflowBuilder *owner, Json::ArrayIndex index )
+    : mOwner( owner ), mIndex( index ) {}
+
+Json::Value &WorkflowStepBuilder::json() const
+{
+    // Re-resolve on EVERY access (#2799): the element address observed at
+    // addStep() time is invalidated by any later append.
+    return mOwner->stepAt( mIndex );
+}
+
 WorkflowStepBuilder &WorkflowStepBuilder::withTitle( const std::string &title )
 {
-    ( *mStep )["title"] = title;
+    json()["title"] = title;
     return *this;
 }
 
 WorkflowStepBuilder &WorkflowStepBuilder::withKind( const std::string &kind )
 {
-    ( *mStep )["kind"] = kind;
+    json()["kind"] = kind;
     return *this;
 }
 
 WorkflowStepBuilder &WorkflowStepBuilder::withParam( const std::string &name,
                                                      const Json::Value &value )
 {
-    Json::Value &step = *mStep;
+    Json::Value &step = json();
     if ( !step.isMember( "params" ) )
         step["params"] = Json::Value( Json::objectValue );
     step["params"][name] = value;
@@ -41,7 +51,7 @@ WorkflowStepBuilder &WorkflowStepBuilder::withParams( const Json::Value &object 
 WorkflowStepBuilder &WorkflowStepBuilder::withInput( const std::string &port,
                                                      const std::string &source )
 {
-    Json::Value &step = *mStep;
+    Json::Value &step = json();
     if ( !step.isMember( "inputs" ) )
         step["inputs"] = Json::Value( Json::arrayValue );
     Json::Value input( Json::objectValue );
@@ -54,7 +64,7 @@ WorkflowStepBuilder &WorkflowStepBuilder::withInput( const std::string &port,
 WorkflowStepBuilder &WorkflowStepBuilder::withGate( const std::string &require,
                                                     const std::string &hint )
 {
-    Json::Value &step = *mStep;
+    Json::Value &step = json();
     if ( !step.isMember( "gates" ) )
         step["gates"] = Json::Value( Json::arrayValue );
     Json::Value gate( Json::objectValue );
@@ -67,13 +77,13 @@ WorkflowStepBuilder &WorkflowStepBuilder::withGate( const std::string &require,
 
 WorkflowStepBuilder &WorkflowStepBuilder::withArtifactOnSuccess( const std::string &port )
 {
-    ( *mStep )["artifact_on_success"] = port;
+    json()["artifact_on_success"] = port;
     return *this;
 }
 
 WorkflowStepBuilder &WorkflowStepBuilder::withResourceEstimateMb( int megabytes )
 {
-    ( *mStep )["resource_estimate_mb"] = megabytes;
+    json()["resource_estimate_mb"] = megabytes;
     return *this;
 }
 
@@ -103,7 +113,15 @@ WorkflowStepBuilder WorkflowBuilder::addStepOfKind( const std::string &id,
         step["kind"] = kind;
     Json::Value &steps = mDocument["steps"];
     steps.append( step );
-    return WorkflowStepBuilder( &steps[steps.size() - 1] );
+    // #2799: bind by INDEX — a captured element pointer would dangle at the
+    // very next append.
+    return WorkflowStepBuilder( this, static_cast<Json::ArrayIndex>( steps.size() - 1 ) );
+}
+
+Json::Value &WorkflowBuilder::stepAt( Json::ArrayIndex index )
+{
+    Json::Value &steps = mDocument["steps"];
+    return steps[index];
 }
 
 WorkflowBuilder &WorkflowBuilder::withWorkspaceKind( const std::string &kind )
