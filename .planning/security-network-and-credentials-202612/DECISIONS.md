@@ -80,3 +80,65 @@ Autonomy=full：所有"选项 vs 取定默认"记录于此，不询问用户。
 - #2790/#2791/#2760：标准顺序（红→修复→绿）。#2760 的红由后台构建（未修复源码）产生。
 - WP B/C 的八条：因共享构建队列（sicnu_agent_ops 链触发 qgis_core 全量编译，~1716 步，多 track 并发 -j2），实现先于测试构建落盘；red 证据用一次集中 sweep 产生：`git stash push`（8 个修复源文件）→ 构建全部新测试二进制 → 跑红 → `stash pop` → 重建 → 跑绿。这保证每条 issue 都有真实的失败→通过迁移记录，只是红/绿的构建批次合并。
 - #2778 的 red 依赖 issue 正文断言"CPL MAX_FILE_SIZE 对 plain-200 不可靠"；若本机 GDAL 3.13.4 恰好强制了 MAX_FILE_SIZE，则 red 不成立 → 按 autonomy default 2 记录最小复现尝试与 `not-reproduced (on this GDAL)` 标注，修复保留为纵深防御，PR_BODY 如实声明。
+
+## D-012（补充）#2780 回归测试的最终形态
+
+- 全栈形态定型：内存 capabilities（占位符替换后经 parseResponse 注入 loopback
+  地址——替换必须发生在 parseResponse 输入上，QDomDocument 侧替换不生效，这是
+  首轮 0 连接假象的根因）+ CapturingMapServer（随机端口，捕获首个 GET 查询并回
+  1×1 PNG）+ **主线程** `provider.block()`。draw() 对主线程只是 QgsDebugError
+  警告（qgswmsprovider.cpp:858），且 QgsWmsProvider 无
+  QGIS_PROTECT_QOBJECT_THREAD_ACCESS 守卫；handler 的嵌套事件循环
+  （ExcludeUserInputEvents 不屏蔽 socket 事件）服务 loopback，无需工作线程与
+  自旋等待。RED = master 代码 SIGABRT（`QList<QString>::at` qlist.h:522 断言）。
+- TIME 断言经 QUrl 正规解析 + `QUrl::fromPercentEncoding` 还原（QUrlQuery 把
+  输入 query 当已解码形态，`%3A` 不会被 queryItemValue 还原）。
+
+## D-016 WP B/C 提交拆分的物理形态
+
+- 三份文件（qgswmscapabilities.cpp、qgswmsprovider.cpp、tests/CMakeLists.txt）
+  同时承载 B 与 C 的 hunk。拆分方式：B 提交用内容标记过滤 hunk（git apply
+  --cached）；qgswmscapabilities.cpp 因 #2779 字节上限与 #2844 same-origin
+  守卫同函数交错、无法按 hunk 拆开 → **该文件整文件随 WP B**（含 capabilities
+  站点 same-origin 守卫）；provider 侧 4 处守卫与 #2844 回归测试仍随 WP C。
+  两个提交各自可构建并各过其 gate 正则（B: 9/9；C: 4/4 + B 复跑 9/9）。
+  PR 级别的 issue→WP 归组不受影响，PR_BODY 变更清单按文件如实标注。
+
+## D-017（Phase 6 规范评审 P1/P2 修订）
+
+- **P1-1 CHANGELOG 前提纠错**：D-014 断言"仓库根没有 CHANGELOG.md"是错的——
+  origin/master 有 tracked CHANGELOG.md（2502 行，各 track 以前置
+  `## [Unreleased] - <track>` 块收录）。已按 sibling 格式前置本 track 块
+  （37 行：11 条修复 + #2847 转移 + docs/security 契约 + 回归套件）。
+- **P2-2 D-005 谓词漂移声明**：shipped 代码（operations_coordinator.cpp
+  effectiveOpsAutonomyPolicy）按字段逐项对比 `researchDefaultPolicy()`
+  判定"未修改默认"，而非 D-005 草案的全空字段谓词 —— shipped 形态才正确
+  （`Dependencies::autonomyPolicy` 默认即 researchDefaultPolicy()，全空谓词
+  会把它误判为"显式设置"）。以代码注释为准，D-005 记录为被取代。
+  同理 PLAN WP-A 的 wrapper 前缀清单（/vs7z/ /vsirar/）被 shipped 集合
+  （/vsizip/ /vsitar/ /vsigzip/ /vsirangecache/，与 isNetworkRasterSource
+  一致）取代。
+- **P2-4 PR_BODY 措辞**：公网字面量补充 RFC 2606 example.com（纯字符串、
+  无拨号） alongside RFC 5737 TEST-NET。
+
+## D-018 对抗评审 P1 的处置取舍（Phase 6）
+
+- **P1-1/P1-2（SSRF 门绕过）**：修复方向 = unwrap 语义扩展（option-form 剥
+  `url=` 参数、深度穷尽 → fail-closed 拒绝），不新增配置面；`/vsicurl?` 同时
+  进 `isNetworkRasterSource`（offline 门/deferral 同步覆盖）。offline_gate.cpp
+  （#2864 只读）的 `isRemoteTarget` 未动 —— resolve() 的 offline 拒绝经
+  `|| isNetworkRasterSource(...)` 旁路已覆盖。
+- **P1-3（双重包装回归）**：修复 = 剔除 `/vsirangecache/` 的外层重组装记录
+  （guarded path 的 safe.path 自带该包装）。可判别性限制如实声明：公共目标
+  不能在 loopback-only 宿主服务、loopback 目标被（更先执行的）私网拒绝遮蔽
+  —— 测试落为契约守卫，端到端判别残留记 docs R 节。
+- **P1-4（锚点漂移）**：三站点统一锚"原始 authority"：capabilities 用
+  `mBaseUrl`（既有成员）；identify 用 `QNetworkRequest::User` 属性携带并跨跳
+  传播（与 TileUrl 传播同惯用法，不加类成员）；tile hop 用在 scope 内的
+  `TileUrl` 属性（空则回落 reply url —— 初次请求恒设该属性，回落仅为健壮性）。
+  两跳链红证据 = 攻击者第二跳 Authorization 回放，修复后 0 凭据。
+- **P2-5**：needle 按各自长度比较（修复保留为纵深防御正确性）；行为化显红
+  被 Qt 拒绝畸形 XML 遮蔽 —— 测试记为契约钉，不虚构 red。
+- **P2-6/7/9**：均不扩代码面 —— 深度门语义/DNS 表述/逃生门缺口走
+  docs/security/network-boundaries.md 修订 + residuals R1–R3；私网拒绝保持
+  无条件（#2790 的 contract 本意），不给入口 1/2 加开关（非本 track 目标）。
