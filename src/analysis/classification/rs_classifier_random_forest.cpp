@@ -221,22 +221,20 @@ bool RsRandomForestBackend::predictWithProbabilities( const cv::Mat &X, cv::Mat 
 
 bool RsRandomForestBackend::save( const QString &path ) const
 {
-  if ( !RsClassifierCvBackend<cv::ml::RTrees>::save( path ) )
-    return false;
   // #1175: {model, labels} is one fail-closed pair — never leave a model
   // without its stamped sidecar when labels were trained.
   if ( mClassLabels.empty() )
-    return true;
+    return RsClassifierCvBackend<cv::ml::RTrees>::save( path );
   QJsonArray arr;
   for ( int i = 0; i < mClassLabels.rows; ++i )
     arr.append( mClassLabels.at<int>( i, 0 ) );
-  if ( !sicnu::classification::labels_sidecar::writePair(
-         path, QJsonDocument( arr ) ) )
-  {
-    QFile::remove( path );
-    return false;
-  }
-  return true;
+  // #2841: model and pair stage+publish as one rollback-protected group —
+  // neither generation is destroyed before the new one is complete.
+  return sicnu::classification::labels_sidecar::writeModelAndPair(
+           path, QJsonDocument( arr ),
+           [this]( const QString &stagedPath ) {
+             return RsClassifierCvBackend<cv::ml::RTrees>::save( stagedPath );
+           } );
 }
 
 bool RsRandomForestBackend::load( const QString &path )

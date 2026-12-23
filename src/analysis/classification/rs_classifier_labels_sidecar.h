@@ -6,7 +6,10 @@
  ***************************************************************************/
 #pragma once
 
+#include "geospatial/util/atomic_fs.h"
 #include <QFile>
+
+#include <utility>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QString>
@@ -24,40 +27,87 @@ inline QString requiredStampPath( const QString &modelPath )
   return modelPath + QStringLiteral( ".labels.required" );
 }
 
-/// Writes labels JSON + required stamp. On any failure removes both sidelings
-/// (caller is responsible for rolling back the model file).
-inline bool writePair( const QString &modelPath, const QJsonDocument &doc )
+/// Full {model, labels-pair} transactional save (#2841): the caller's model
+/// writer (e.g. cv::Algorithm::save) receives a STAGED path, so neither the
+/// model nor the pair ever overwrites the previous generation in place. All
+/// three members publish through one rollback-protected, journaled member
+/// publish — writePair() failing no longer deletes the new model over the
+/// corpse of the old one. The pair lands before the model: the model file
+/// itself is the load-time gate (a missing/corrupt model fails the cv load
+/// before labels are ever consulted), so it publishes last.
+/// Returns false with everything cleaned up on any failure; the previous
+/// generation stays untouched throughout.
+template <typename WriteModel>
+inline bool writeModelAndPair( const QString &modelPath, const QJsonDocument &doc,
+                               WriteModel &&writeModel )
 {
   const QString side = sidecarPath( modelPath );
   const QString stamp = requiredStampPath( modelPath );
-  QFile::remove( side );
-  QFile::remove( stamp );
+  const std::string target = modelPath.toStdString();
+  const std::string stagedModel =
+    sicnu::geo::atomic_fs::reservedStagedPathFor( target );
+  const std::string stagedSide =
+    sicnu::geo::atomic_fs::reservedStagedPathFor( side.toStdString() );
+  const std::string stagedStamp =
+    sicnu::geo::atomic_fs::reservedStagedPathFor( stamp.toStdString() );
+
+  auto discardStaged = [&] {
+    sicnu::geo::atomic_fs::removeFileQuiet( stagedModel );
+    sicnu::geo::atomic_fs::removeFileQuiet( stagedSide );
+    sicnu::geo::atomic_fs::removeFileQuiet( stagedStamp );
+  };
+
+  if ( !writeModel( QString::fromStdString( stagedModel ) ) )
   {
-    QFile f( side );
+    discardStaged();
+    return false;
+  }
+  {
+    QFile f( QString::fromStdString( stagedSide ) );
     if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+    {
+      discardStaged();
       return false;
+    }
     const QByteArray bytes = doc.toJson( QJsonDocument::Compact );
     if ( f.write( bytes ) != bytes.size() || !f.flush() )
     {
       f.close();
-      QFile::remove( side );
+      discardStaged();
       return false;
     }
   }
   {
-    QFile s( stamp );
-    if ( !s.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+    QFile st( QString::fromStdString( stagedStamp ) );
+    if ( !st.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
     {
-      QFile::remove( side );
+      discardStaged();
       return false;
     }
-    if ( s.write( "1", 1 ) != 1 || !s.flush() )
+    if ( st.write( "1", 1 ) != 1 || !st.flush() )
     {
-      s.close();
-      QFile::remove( side );
-      QFile::remove( stamp );
+      st.close();
+      discardStaged();
       return false;
     }
+  }
+  try
+  {
+    sicnu::geo::atomic_fs::fsyncFile( stagedModel );
+    sicnu::geo::atomic_fs::fsyncFile( stagedSide );
+    sicnu::geo::atomic_fs::fsyncFile( stagedStamp );
+    // Sidecar first, stamp next, model last — with rollback on failure and
+    // a publish journal covering the crash window.
+    sicnu::geo::atomic_fs::publishStagedMembers( {
+      { stagedSide, side.toStdString() },
+      { stagedStamp, stamp.toStdString() },
+      { stagedModel, target },
+    } );
+  }
+  catch ( const std::exception & )
+  {
+    discardStaged();
+    return false;
   }
   return true;
 }

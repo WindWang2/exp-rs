@@ -255,21 +255,18 @@ bool RsMlpBackend::predictWithProbabilities( const cv::Mat &X, cv::Mat &outLabel
 
 bool RsMlpBackend::save( const QString &path ) const
 {
-  if ( !RsClassifierCvBackend<cv::ml::ANN_MLP>::save( path ) )
-    return false;
   // #1175: fail-closed labels sidecar (see RF).
   if ( mClassLabels.empty() )
-    return true;
+    return RsClassifierCvBackend<cv::ml::ANN_MLP>::save( path );
   QJsonArray arr;
   for ( int i = 0; i < mClassLabels.rows; ++i )
     arr.append( mClassLabels.at<int>( i, 0 ) );
-  if ( !sicnu::classification::labels_sidecar::writePair(
-         path, QJsonDocument( arr ) ) )
-  {
-    QFile::remove( path );
-    return false;
-  }
-  return true;
+  // #2841: transactional group publish (see RF).
+  return sicnu::classification::labels_sidecar::writeModelAndPair(
+           path, QJsonDocument( arr ),
+           [this]( const QString &stagedPath ) {
+             return RsClassifierCvBackend<cv::ml::ANN_MLP>::save( stagedPath );
+           } );
 }
 
 bool RsMlpBackend::load( const QString &path )
