@@ -4,6 +4,8 @@
 
 #include "geospatial/cog/cog_batch.h"
 
+#include "geospatial/util/resource_uri.h"
+
 #include <atomic>
 #include <chrono>
 #include <exception>
@@ -95,7 +97,8 @@ CogBatchItem runOneAsset( const std::string &url, const CogBatchOptions &options
 Json::Value CogBatchItem::toJson() const
 {
   Json::Value json;
-  json["url"] = url;
+  // #2850: redacted export form — see CogRemoteReport::toJson.
+  json["url"] = ResourceUri::parse( url ).display();
   json["state"] = state;
   if ( !reason.empty() )
     json["reason"] = reason;
