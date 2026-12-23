@@ -1237,3 +1237,68 @@ TEST_CASE("Landsat C2 L2 SR_Bn stack stamps numeric scale and offset (#2092)", "
     }
     GDALClose(ds);
 }
+
+TEST_CASE("Landsat MTL band names cannot escape the scene root (_ocr_p1_2763)",
+          "[satellite][landsat]")
+{
+    // #2763: FILE_NAME_BAND_* values are plain relative names inside the
+    // scene root. A hostile MTL used to be able to point the stacker at an
+    // absolute path, a "../" escape, or a /vsi* spelling and have GDAL open
+    // arbitrary local rasters into the output GeoTIFF. Every spelled band
+    // path must resolve INSIDE the scene root (canonical containment).
+    ensureApp();
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    // A confidential raster OUTSIDE the scene directory.
+    const QString secret = QDir::temp().filePath(QStringLiteral("ocr_p1_2763_secret.tif"));
+    writeTinyBand(secret, 42.f);
+
+    auto assertBandsInsideScene = [&](const SatelliteProducts::ProductInfo& info) {
+        const QString sceneCanon = QFileInfo(tmp.path()).canonicalFilePath()
+                                   + QStringLiteral("/");
+        for (const SatelliteProducts::BandFile& bf : info.bands) {
+            const QString canon = QFileInfo(bf.path).canonicalFilePath();
+            INFO("band path: " + bf.path.toStdString());
+            REQUIRE(!canon.isEmpty());
+            REQUIRE(canon.startsWith(sceneCanon));
+            // Never the outside secret, whatever the MTL claimed.
+            REQUIRE(QFileInfo(bf.path).canonicalFilePath()
+                    != QFileInfo(secret).canonicalFilePath());
+        }
+    };
+
+    SECTION("relative ../ escape is refused") {
+        const QString mtl = writeFakeLandsatScene(
+            QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
+            {QStringLiteral("FILE_NAME_BAND_6 = \"../../ocr_p1_2763_secret.tif\"")});
+        SatelliteProducts::ProductInfo info;
+        REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
+        assertBandsInsideScene(info);
+        // The escaped entry became a missing band: requesting it fails closed.
+        const QString out = tmp.filePath(QStringLiteral("escape.tif"));
+        QString err;
+        REQUIRE_FALSE(SatelliteProducts::stackToGeoTiff(
+            info, {QStringLiteral("B6")}, out, &err));
+        REQUIRE(err.contains(QStringLiteral("missingBands")));
+        REQUIRE(err.contains(QStringLiteral("B6")));
+    }
+
+    SECTION("absolute path is refused") {
+        const QString mtl = writeFakeLandsatScene(
+            QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
+            {QStringLiteral("FILE_NAME_BAND_6 = \"") + secret + QStringLiteral("\"")});
+        SatelliteProducts::ProductInfo info;
+        REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
+        assertBandsInsideScene(info);
+    }
+
+    SECTION("vsi spelling is refused") {
+        const QString mtl = writeFakeLandsatScene(
+            QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
+            {QStringLiteral(
+                "FILE_NAME_BAND_6 = \"/vsicurl/https://example.invalid/secret.tif\"")});
+        SatelliteProducts::ProductInfo info;
+        REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
+        assertBandsInsideScene(info);
+    }
+}

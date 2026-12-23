@@ -70,6 +70,34 @@
  M tests/test_swarm_fix_processing.cpp
 ```
 
+## Phase 2 — WP B 输入信任（#2763 #2769 #2798）
+
+### RED（stash 修复后构建，`ctest -R '_ocr_p1_(2763|2769|2798)' -j1`）
+
+- **3/3 failed（0% passed）**：
+  - `_ocr_p1_2763`（tests/test_satellite_products.cpp:1262-1263）：`../` 逃逸与绝对路径的 `FILE_NAME_BAND_6` 被 `discoverLandsat` 解析为带外路径（containment 断言失败）。
+  - `_ocr_p1_2769`（tests/test_rs_operators.cpp:4707 `REQUIRE(hasNd)`）：recode 输出无 NoData 声明。
+  - `_ocr_p1_2798`（tests/test_obia_operators.cpp:932）：同尺寸异网格 labels 未被拒绝。
+- RED 复验基线：stash 修复后整套 `test_rs_operators` = 4 failed（:3283 endmember zero-variance、:3995 NBR degenerate ratio、:4659 kmeans z-score **+** :4707 本 track RED）；恢复修复后 :4707 转绿、其余 3 条**不变** → 3 条为本分支基线（8de0c23f4）既有失败，归属 01 track（foundation-main-green），本 track 不修。
+
+### GREEN
+
+- `QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_(2763|2769|2798)' -j1` → **100% tests passed (3/3)**。
+- 既有定向套件：`test_satellite_products` exit 0（596 assertions / 24 cases）；`test_obia_operators` exit 0（183 / 19）；`test_rs_operators` 仅上述 3 条基线既有失败（18762/18765 passed），与 WP B 修复无关（归属 01）。
+- 修复文件：`satellite_products.cpp`（FILE_NAME_BAND_* 拒绝绝对路径/`..`/vsi/`://`，canonical 符号链接包含校验；敌意条目落入既有 missingBands fail-closed 流）、`rs_recode_operator.cpp`（声明型有限 NoData 旁路映射与 dtype 范围统计、穿透输出并 `setBandNoDataValue` 重声明、dtype 保证 sentinel 可表示）、`rs_obia_features_operator.cpp`（compareGrids 共享服务校验 CRS/geotransform/网格，不兼容 typed refusal）。
+
+### git status --porcelain（Phase 2 commit 前）
+
+```
+ M src/operators/rs/rs_obia_features_operator.cpp
+ M src/operators/rs/rs_recode_operator.cpp
+ M src/processing/algorithms/satellite_products.cpp
+ M tests/test_obia_operators.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_satellite_products.cpp
+```
+
+
 ## OUT_OF_SCOPE
 
 （追加式）

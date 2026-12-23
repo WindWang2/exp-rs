@@ -1109,7 +1109,41 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
                             || spacecraftU.contains(QStringLiteral("LANDSAT_9"));
 
     for (const auto& p : ordered) {
-        const QString bandPath = rootDir.absoluteFilePath(p.second);
+        // #2763: FILE_NAME_BAND_* values are plain RELATIVE file names inside
+        // the scene root. An absolute path, a ".." component, or a VSI/remote
+        // spelling lets a hostile (or corrupted) MTL point the stacker at
+        // arbitrary local rasters outside the scene directory — such entries
+        // are refused here (they fall into the existing missing-band
+        // fail-closed flow, #676) instead of being resolved and copied into
+        // the output GeoTIFF.
+        const QString raw = p.second.trimmed();
+        bool hostile = raw.isEmpty()
+                       || QDir::isAbsolutePath(raw)
+                       || raw.startsWith(QStringLiteral("/vsi"), Qt::CaseInsensitive)
+                       || raw.contains(QStringLiteral("://"));
+        if (!hostile) {
+            const QStringList parts = raw.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+            for (const QString& part : parts) {
+                if (part == QLatin1String("..")) {
+                    hostile = true;
+                    break;
+                }
+            }
+        }
+        if (!hostile) {
+            // Canonical containment: a symlinked band file must still resolve
+            // inside the scene root.
+            const QFileInfo joined(rootDir.absoluteFilePath(raw));
+            const QString canonical = joined.canonicalFilePath();
+            if (!canonical.isEmpty()) {
+                const QString sceneCanonical = QFileInfo(rootDir.absolutePath()).canonicalPath();
+                if (!canonical.startsWith(sceneCanonical + QLatin1Char('/')))
+                    hostile = true;
+            }
+        }
+        if (hostile)
+            continue;
+        const QString bandPath = rootDir.absoluteFilePath(raw);
         if ( QgsDataSourceResolver::requiresLocalExistenceCheck( bandPath )
              && !QFileInfo::exists( QgsDataSourceResolver::localPath( bandPath ) ) )
             continue;

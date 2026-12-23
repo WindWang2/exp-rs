@@ -270,6 +270,22 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     const int blockRows = std::max(1, std::min(256, height));
     const size_t blockSize = static_cast<size_t>(width) * blockRows;
 
+    // #2769: a GDAL-declared FINITE NoData is declared void, not a class. It
+    // used to flow through toLabel as a plain class and participate in the
+    // dtype range scan, and the output carried no NoData declaration — so a
+    // Byte classification map's declared background (255) silently became a
+    // real class in every consumer. The sentinel now bypasses mapping and
+    // range statistics, passes through to the output, and is re-declared
+    // there. Non-finite declarations (NaN, ±inf) cannot be carried by the
+    // integer label dtypes and keep the toLabel refusal semantics.
+    bool hasInputNoData = false;
+    const double declaredNoData = inDs.bandNoDataValue(1, &hasInputNoData);
+    if (!(hasInputNoData && std::isfinite(declaredNoData)))
+        hasInputNoData = false;
+    const float inputSentinel =
+        hasInputNoData ? static_cast<float>(declaredNoData)
+                       : std::numeric_limits<float>::quiet_NaN();
+
     // Float read windows deliver exact values for Byte/UInt16 label rasters,
     // but a float NoData sentinel (e.g. -3.4e38) or NaN must never reach the
     // int cast: converting an out-of-range float is UB (x86 cvttss2si yields
@@ -309,6 +325,8 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
                                       "Failed to read label band: " + inputPath);
             }
             for (size_t i = 0; i < n; ++i) {
+                if (hasInputNoData && block[i] == inputSentinel)
+                    continue; // declared void: excluded from the range scan
                 const int v = mapLabel(toLabel(block[i]));
                 outMin = std::min(outMin, static_cast<double>(v));
                 outMax = std::max(outMax, static_cast<double>(v));
@@ -321,11 +339,15 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     }
 
     // Dtype policy mirrors saveLabelRaster (ADR 0019 S4): Byte / UInt16 /
-    // Int32 by output range; negative labels force Int32.
+    // Int32 by output range; negative labels force Int32. The carried
+    // NoData sentinel must also stay representable in the chosen dtype
+    // (#2769) — it rides through to the output even though it never
+    // participated in the range scan.
     GDALDataType gdt = GDT_Byte;
-    if (outMin < 0.0 || outMax > 65535.0)
+    if (outMin < 0.0 || outMax > 65535.0
+        || (hasInputNoData && (declaredNoData < 0.0 || declaredNoData > 65535.0)))
         gdt = GDT_Int32;
-    else if (outMax > 255.0)
+    else if (outMax > 255.0 || (hasInputNoData && declaredNoData > 255.0))
         gdt = GDT_UInt16;
 
     QVector<QRgb> colorTable;
@@ -358,6 +380,10 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     if (gdt == GDT_Byte) {
         output.setBandColorTable(1, colorTable); // palette only for Byte output
     }
+    // #2769: re-declare the carried NoData on the output so downstream
+    // readers keep treating sentinel pixels as void.
+    if (hasInputNoData)
+        output.setBandNoDataValue(1, declaredNoData);
 
     // Pass 2: stream the mapping and write the output blocks. Any failure or
     // cancel must not leave a partial raster at the output path (#647).
@@ -388,15 +414,21 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
             const void *pixels = nullptr;
             if (gdt == GDT_Byte) {
                 for (size_t i = 0; i < n; ++i)
-                    u8Block[i] = static_cast<quint8>(mapLabel(toLabel(block[i])));
+                    u8Block[i] = (hasInputNoData && block[i] == inputSentinel)
+                                     ? static_cast<quint8>(declaredNoData)
+                                     : static_cast<quint8>(mapLabel(toLabel(block[i])));
                 pixels = u8Block.data();
             } else if (gdt == GDT_UInt16) {
                 for (size_t i = 0; i < n; ++i)
-                    u16Block[i] = static_cast<quint16>(mapLabel(toLabel(block[i])));
+                    u16Block[i] = (hasInputNoData && block[i] == inputSentinel)
+                                      ? static_cast<quint16>(declaredNoData)
+                                      : static_cast<quint16>(mapLabel(toLabel(block[i])));
                 pixels = u16Block.data();
             } else {
                 for (size_t i = 0; i < n; ++i)
-                    outBlock[i] = mapLabel(toLabel(block[i]));
+                    outBlock[i] = (hasInputNoData && block[i] == inputSentinel)
+                                      ? static_cast<int>(declaredNoData)
+                                      : mapLabel(toLabel(block[i]));
                 pixels = outBlock.data();
             }
             // writeTile writes floats; typed label blocks go through the raw

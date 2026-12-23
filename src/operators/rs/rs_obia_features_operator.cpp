@@ -11,12 +11,14 @@
 #include "analysis/segmentation/rs_segment_features.h"
 #include "analysis/segmentation/rs_segment_map.h"
 
+#include "data/raster_grid_compat.h"
 #include "geospatial/util/atomic_fs.h"
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "processing/gdal/gdal_grid_compat.h"
 
 #include <QFile>
 #include <QString>
@@ -107,8 +109,11 @@ Json::Value RsObiaFeaturesOperator::run(const Json::Value& params, RSOperatorCon
         throw RSOperatorError(ErrorCode::InvalidParameter, "No bands selected");
 
     // Grid alignment: the label raster must cover the same pixels as the
-    // source (both dimensions equal; CRS/geotransform equality is implied by
-    // the producing segmentation step).
+    // source — the same dimensions AND the same spatial grid (CRS +
+    // geotransform, shared compareGrids service, ADR-0065 / A4). Same size
+    // alone is not the same grid (#2798): a label raster shifted by one
+    // pixel (or carrying another CRS) silently mis-mapped segment ids to
+    // source pixels and poisoned every extracted statistic.
     GdalDatasetWrapper labelsDs;
     if (!labelsDs.open(QString::fromStdString(labelsPath)))
         throw RSOperatorError(ErrorCode::GdalError, "Failed to open labels");
@@ -118,6 +123,17 @@ Json::Value RsObiaFeaturesOperator::run(const Json::Value& params, RSOperatorCon
                                   std::to_string(labelsDs.height()) +
                               ") does not match the source raster (" +
                               std::to_string(ds.width()) + "x" + std::to_string(ds.height()) + ")");
+    {
+        const data::GridCompatReport report = data::compareGrids(
+            sicnu::processing::gridFromDataset(ds), sicnu::processing::gridFromDataset(labelsDs));
+        if (!report.compatible()) {
+            std::string reason = "labels are not on the source raster's pixel grid";
+            if (const auto primary = report.primaryBlocking())
+                reason += ": " + primary->message.toStdString();
+            labelsDs.close();
+            throw RSOperatorError(ErrorCode::InvalidInputData, reason);
+        }
+    }
     labelsDs.close();
 
     context.reportProgress(0.02, "Loading label map");
