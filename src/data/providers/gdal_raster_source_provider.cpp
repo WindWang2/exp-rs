@@ -204,6 +204,59 @@ bool isNetworkRasterSource( const QString &path )
   return false;
 }
 
+/// OCR P1 #2790/#2791: the network URL a composite spelling will actually
+/// fetch, plus the wrapper prefixes stacked above it. Mirrors
+/// isNetworkRasterSource's bounded unwrap; `isHttp` is false for plain
+/// spellings and non-http cloud handles (/vsis3/, …), which keep the
+/// historical direct open under the process network policy hooks.
+struct UnwrappedNetworkSource
+{
+  bool isHttp = false;
+  QString outerPrefixes;
+  QString innerUrl;
+};
+
+UnwrappedNetworkSource unwrapNetworkRasterSpelling( const QString &path )
+{
+  static const char *const kWrapperVsi[] = {
+    "/vsizip/", "/vsitar/", "/vsigzip/", "/vsirangecache/",
+  };
+  static const char *const kHttpVsi[] = { "/vsicurl/", "/vsicurl_streaming/" };
+  QString current = path;
+  QString outer;
+  for ( int depth = 0; depth < 8; ++depth )
+  {
+    if ( current.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive ) ||
+         current.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive ) )
+      return { true, outer, current };
+    bool unwrapped = false;
+    for ( const char *prefix : kWrapperVsi )
+    {
+      if ( current.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
+      {
+        outer += QLatin1String( prefix );
+        current = current.mid( static_cast<int>( std::strlen( prefix ) ) );
+        unwrapped = true;
+        break;
+      }
+    }
+    if ( unwrapped )
+      continue;
+    for ( const char *prefix : kHttpVsi )
+    {
+      if ( current.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
+      {
+        current = current.mid( static_cast<int>( std::strlen( prefix ) ) );
+        unwrapped = true;
+        break;
+      }
+    }
+    if ( !unwrapped )
+      break;
+  }
+  return { false, QString(), path };
+}
+
 /// Catalog resolve must not GDALOpen a network source on the application
 /// thread (project restore, DataManager mutations). No QCoreApplication
 /// means there is no worker to marshal onto — still skip the hang.
@@ -439,16 +492,24 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
   QString openPath = normalizedPath;
   if ( remote && isNetworkRasterSource( normalizedPath ) )
   {
-    const bool httpLike =
-      normalizedPath.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive )
-      || normalizedPath.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive )
-      || normalizedPath.startsWith( QLatin1String( "/vsicurl/" ), Qt::CaseInsensitive )
-      || normalizedPath.startsWith( QLatin1String( "/vsicurl_streaming/" ), Qt::CaseInsensitive );
-    if ( httpLike )
+    // OCR P1 #2790/#2791: gate the URL the transport will actually dial, not
+    // the outermost spelling. The old httpLike check matched only the
+    // outermost prefix, so `/vsizip//vsicurl/http://…` entered this block
+    // (isNetworkRasterSource unwraps containers) yet skipped both the
+    // private-host check and the safe open — a policy-off library path could
+    // raw-open a nested network target. `/vsicurl_streaming/` was matched as
+    // http-like but then handed VERBATIM to safeRemoteRasterPath, which only
+    // accepts bare URLs or `/vsicurl/` — every legitimate public streaming
+    // raster failed with scheme_refused. Both spellings now unwrap to the
+    // innermost http(s) payload first; wrapper prefixes are re-applied to the
+    // guarded path.
+    const UnwrappedNetworkSource unwrapped = unwrapNetworkRasterSpelling( normalizedPath );
+    if ( unwrapped.isHttp )
     {
+      const std::string gateTarget = unwrapped.innerUrl.toStdString();
       // Always refuse private/loopback/cloud-metadata (deny-by-default), even
       // when the process policy is off — matches safeRemoteRasterPath.
-      if ( sicnu::geo::offline::isPrivateHost( normalizedPath.toStdString() ) )
+      if ( sicnu::geo::offline::isPrivateHost( gateTarget ) )
       {
         resolved.state = AssetState::Missing;
         resolved.capabilities = AssetCapability::Relocatable;
@@ -460,14 +521,13 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
       }
       // When the process policy is engaged (or a cache is already installed),
       // open only through the guarded safe path. Otherwise keep the
-      // historical /vsicurl/ spelling for library callers that have not
-      // engaged the policy (tests / embedders); desktop always engages it.
+      // historical spelling for library callers that have not engaged the
+      // policy (tests / embedders); desktop always engages it.
       if ( sicnu::geo::offline::blockPrivateNetworks()
            || sicnu::geo::RemoteRangeCache::installed() )
       {
         sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();
-        const auto safe =
-          sicnu::geo::remote::safeRemoteRasterPath( normalizedPath.toStdString() );
+        const auto safe = sicnu::geo::remote::safeRemoteRasterPath( gateTarget );
         if ( !safe.ok() )
         {
           resolved.state = AssetState::Missing;
@@ -478,7 +538,7 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
                           QString::fromStdString( safe.message ),
                           DiagnosticSeverity::Warning } } );
         }
-        openPath = QString::fromStdString( safe.path );
+        openPath = unwrapped.outerPrefixes + QString::fromStdString( safe.path );
       }
     }
   }

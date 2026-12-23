@@ -9829,6 +9829,35 @@ target_include_directories(test_data_source_providers PRIVATE
 )
 sicnu_discover_tests(test_data_source_providers)
 
+# OCR P1 #2790/#2791 — GDAL safe-open gate vs nested /vsicurl/ and
+# /vsicurl_streaming/ spellings (loopback-only behavioral proof).
+qt_add_executable(test_data_providers_ocr_p1_2790
+  test_data_providers_ocr_p1_2790.cpp
+)
+target_link_libraries(test_data_providers_ocr_p1_2790 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Network
+  sicnu_data
+)
+target_include_directories(test_data_providers_ocr_p1_2790 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_data_providers_ocr_p1_2790 TEST_PREFIX "test_data_providers_ocr_p1_2790::")
+
+qt_add_executable(test_data_providers_ocr_p1_2791
+  test_data_providers_ocr_p1_2791.cpp
+)
+target_link_libraries(test_data_providers_ocr_p1_2791 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_data
+)
+target_include_directories(test_data_providers_ocr_p1_2791 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_data_providers_ocr_p1_2791 TEST_PREFIX "test_data_providers_ocr_p1_2791::")
+
 # QGIS Display Manager tests — independent QGIS layer instances per Data Asset
 qt_add_executable(test_qgis_display_manager
   test_qgis_display_manager.cpp
@@ -12974,6 +13003,15 @@ target_link_libraries(test_agent_ops_core PRIVATE
   sicnu_agent_ops
 )
 sicnu_discover_tests(test_agent_ops_core TEST_PREFIX "test_agent_ops_core::")
+
+# OCR P1 #2760 — the ops session channel must honor the installed course
+# policy and ignore the model-reachable wire domain.
+add_executable(test_agent_ops_ocr_p1_2760 test_agent_ops_ocr_p1_2760.cpp)
+target_link_libraries(test_agent_ops_ocr_p1_2760 PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_agent_ops
+)
+sicnu_discover_tests(test_agent_ops_ocr_p1_2760 TEST_PREFIX "test_agent_ops_ocr_p1_2760::")
 
 # Milestone 3: TaskCenterExecutor Seam & Admission Convergence
 add_executable(test_agent_ops_task_center_executor
