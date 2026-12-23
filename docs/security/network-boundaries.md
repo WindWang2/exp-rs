@@ -1,0 +1,124 @@
+# Network boundaries — entry points, policies and caps
+
+Scope: every first-party entry point that can reach the network on behalf of
+user-controlled input, the policy it enforces, and the hard limits it applies.
+This document is the review surface for the network-boundary cluster of the
+2026-12 OCR deep audit (index issue #2861); fixes marked (this track) land in
+the `security-network-and-credentials-202612` PR, fixes marked (#2863/#2864)
+live in the open stacked PRs.
+
+Enforcement philosophy:
+
+* **Deny-by-default for private space.** Literal loopback / RFC 1918 / CGNAT /
+  link-local / cloud-metadata targets (and well-known names for them) are
+  refused before any socket is opened. Hostnames resolve and fail closed: a
+  name that cannot be proven public is treated as private (`#1941`).
+* **Limits bind at the receive stage.** A response byte budget that runs only
+  after the transport buffered the whole answer is not a memory boundary
+  (#2778); every cap below is enforced while bytes are still arriving or
+  before parsing work starts.
+* **Credentials never cross origins.** A manual redirect re-applies Basic /
+  authcfg credentials only when scheme, host and effective port all match the
+  original authority (#2844/#2753).
+* **One redaction implementation.** `sicnu::url::redact()` (alias of
+  `ResourceUri::display()`) renders any URL that leaves the process: scheme,
+  host and path stay readable; userinfo becomes `user:***` / `***`;
+  credential-shaped query values become `key=***`. Local paths pass through
+  byte-for-byte.
+
+## Entry-point table
+
+| # | Entry point | Code | Scheme / target policy | Byte / complexity caps | Track |
+| --- | --- | --- | --- | --- | --- |
+| 1 | GDAL raster safe-open gate | `src/data/providers/gdal_raster_source_provider.cpp` | Composite VSI spellings are unwrapped to the innermost http(s) payload; `offline::isPrivateHost` runs on THAT URL — nested `/vsizip//vsicurl/http://…` cannot bypass the private-host check (was: outermost spelling only, #2790). With the process policy engaged, the open rides `safeRemoteRasterPath` only | — | this track |
+| 2 | Safe remote open contract | `src/geospatial/remote/safe_remote_open.cpp` | http(s)-only (`ResourceKind::RemoteHttp`) → offline gate → private-host gate (DNS-free refusal) → guarded transport gate; `/vsicurl_streaming/` spellings are normalized to the bare URL before the contract runs (was: verbatim → `scheme_refused` for every public streaming raster, #2791) | — | this track |
+| 3 | `httpFetch*` (CPL transport) | `src/geospatial/remote/http_fetch.cpp` | remote-spelling admission + offline gate before dispatch | `MAX_FILE_SIZE` hint + streaming write callback (`CPLHTTPFetchEx`): the transfer ABORTS at the budget (default 8 MiB) — peak memory ≤ budget + one chunk. Was: budget applied after CPL buffered `pabyData` and the layer copied it (#2778) | this track |
+| 4 | `httpFetch*` (guarded transport) | `src/geospatial/remote/http_fetch.cpp` (`guardedFetchImpl`) | per-hop egress policy, redirect guard, DNS pinning when a caller declares `redirectGuard` | `guardedBodySink` aborts at the budget (pre-existing) | pre-existing |
+| 5 | WMS GetCapabilities download | `src/providers/wms/qgswmscapabilities.cpp` | — | 8 MiB receive-stage cap: reply read buffer capped at the limit, `downloadProgress` aborts once the answer grows past it (typed limit error), an announced `Content-Length` over the limit is refused without buffering. Was: unbounded `readAll()` on success AND error bodies (#2779) | this track |
+| 6 | WMS manual redirects (capabilities / tiles / legend / identify) | `qgswmscapabilities.cpp`, `qgswmsprovider.cpp` | Authorization and authcfg re-application only when the redirect target matches scheme+host+effective port of the origin (`wmsRedirectSameOrigin` / #2863's capabilities guard); cross-origin hops are followed unauthenticated with a log line. Covers the capabilities hop (#2753, PR #2863), the GetFeatureInfo hop, the tile hop + its retry path, and the legend `startUrl` chain (was: unconditional re-auth → credential replay to the redirect target, #2844) | — | this track |
+| 7 | RemoteMap registration probe (transport) | `src/app/display/network_probe.cpp` | http(s)-only + non-resolving private/metadata refusal (`isPrivateHostNonResolving`, GUI-thread safe; `SICNU_REMOTEMAP_ALLOW_PRIVATE` opt-out for intranet labs) | receive-stage byte cap | #2864 (deferred-owned-by-2864 for the receive half; this track owns the parse half) |
+| 8 | RemoteMap capabilities parsing | `src/app/display/remote_map_capabilities_parser.cpp` | DOCTYPE/ENTITY refusal — WMS/WMTS capabilities never legitimately carry a DTD (entity expansion = XML bomb) | body ≤ 8 MiB before `QDomDocument::setContent`; DOM nesting depth ≤ 64 (iterative check — the hostile document cannot overflow the probe's stack either). Was: full buffer → DOM, no gates (#2846) | this track |
+| 9 | WMS-T / WMTS parsing hardening | `src/providers/wms/qgswmsprovider.cpp` | WMS-T `time` accepts the single-instant form (start == end) instead of an out-of-bounds `at(1)` (#2780); a TileMatrixSet with zero tile matrices is rejected at construction, and `sample()` / `identify()` keep release-safe guards (#2781) | — | this track |
+| 10 | Probe output serialization (`io:probe`, CLI) | `src/geospatial/probe/probe.cpp` | `ProbeResult::toJson()` renders `path` / `display_path` through `sicnu::url::redact()` — token-only userinfo and presigned queries are masked; local paths verbatim (was: `withoutUrlCredentials` handled only `user:password@`, #2776) | — | this track |
+| 11 | Persisted canonical sources (governance SQLite) | `src/data/governance/workspace_service.cpp` | `source_key` / `canonical_source` are persisted redacted — presigned URLs never reach the database. Redaction is deterministic, so catalog dedup still collapses re-signed URLs of the same material. The in-memory snapshot keeps the openable raw locator | — | this track |
+| 12 | Reproduction bundle (`inputs.json`) | `src/data/governance/repro_bundle.cpp` | `locator` is written redacted — bundles are shareable artifacts (was: raw signed URL, #2849) | — | this track |
+| 13 | COG batch / remote reports | `src/geospatial/cog/cog_batch.cpp`, `cog_remote.cpp` | report export uses `ResourceUri::display()` (was: raw URL, #2850) | — | PR #2864 |
+| 14 | ops session channel autonomy gate | `src/agent_ops/operations_coordinator.cpp` | the wire `domain` (and its `"research"` default — both model-reachable) never scopes the gate: the channel has no teacher credential, so its callers stay on the research surface; the policy comes from an explicitly injected `Dependencies::autonomyPolicy` or, when untouched, from the installed course policy in `AutonomyPolicyHolder` (was: frozen research-default policy + wire domain — a lab student could re-scope out of the structural rule, #2760) | — | this track |
+| 15 | Harness execution gate (reference implementation) | `src/agent/harness/plan_tools.cpp` (`decideToolExecutionImpl`) | role normalized + teacher credential required; domain host-derived; policy = course layer + credentialed session/labspec layers | — | pre-existing |
+
+## Process-level layers (defense in depth)
+
+* **Process private-network blocking** (`engageProcessPrivateNetworkBlocking`,
+  `src/geospatial/remote/process_network_policy.cpp`): wraps the `/vsicurl/`
+  and `/vsicurl_streaming/` VSI handlers and installs a process-wide
+  `CPLHTTPSetFetchCallback` guard consulted by every GDAL thread. Desktop and
+  CLI engage it at startup; `SICNU_ALLOW_PRIVATE_NETWORK` disables it
+  explicitly for intranet deployments (the only sanctioned opt-out; there is
+  no weak default).
+* **Range cache guarded transport** (`RemoteRangeCache`): when installed, VSI
+  fetches ride the guarded handler with per-hop policy and DNS pinning.
+
+## Opt-in switches (existing; no new ones)
+
+| Switch | Effect |
+| --- | --- |
+| `SICNU_ALLOW_PRIVATE_NETWORK` | disables the process private-network blocking for intranet deployments (`src/app/main.cpp`) |
+| `SICNU_BLOCK_PRIVATE_NETWORKS` | library-level equivalent of the process flag (`offline_gate.cpp`) |
+| `SICNU_STAC_ALLOW_PRIVATE` | STAC client's explicit private-target opt-out |
+| `SICNU_COG_ALLOW_PRIVATE` | COG validation's explicit private-target opt-out |
+| `SICNU_REMOTEMAP_ALLOW_PRIVATE` | RemoteMap registration probe opt-out (PR #2864) |
+| `SICNU_OFFLINE` / `--offline` | refuse every remote target with a typed error |
+
+## Historical credential detection & cleanup (#2849)
+
+Redaction starts with this track; stores written by older builds may already
+contain presigned locators. They stay FUNCTIONAL until their signature
+expires, but any copy of the database, backup or bundle leaks the token.
+
+Detect — governance store (`gov.db`):
+
+```sql
+-- presigned AWS S3 locators
+SELECT asset_id, canonical_source FROM assets
+  WHERE canonical_source LIKE '%X-Amz-Signature=%'
+     OR source_key LIKE '%X-Amz-Signature=%';
+-- userinfo-bearing locators (token-only or user:pass)
+SELECT asset_id, canonical_source FROM assets
+  WHERE canonical_source GLOB '*://*@*';
+```
+
+Detect — reproduction bundles and logs:
+
+```sh
+grep -rlE 'X-Amz-(Signature|Credential)=' <bundle-dir>       # inputs.json et al.
+grep -rlE '://[^/@]+@' <project-dir> --include='*.json'      # userinfo forms
+```
+
+Cleanup:
+
+```sql
+-- treat the token as COMPROMISED and revoke it at the issuer (S3: rotate the
+-- signing key / invalidate via the bucket policy); then scrub the stores:
+UPDATE assets
+   SET canonical_source = 'REDACTED:re-sign-required',
+       source_key       = substr(source_key, 1, instr(source_key, '|'))
+                          || 'REDACTED:re-sign-required'
+ WHERE canonical_source LIKE '%X-Amz-Signature=%';
+DELETE FROM assets
+ WHERE canonical_source GLOB '*://*@*';  -- token-userinfo rows carry no other identity
+```
+
+Then re-export any reproduction bundle produced before the cleanup (its
+`inputs.json` is a copy — deletion of the store row does not scrub exported
+bundles).
+
+## Known residuals
+
+* `network_probe.cpp`'s receive-stage byte cap for the RemoteMap probe is
+  owned by open PR #2864 (the parse-side gates of entry 8 land in this track).
+* The mirror index (`src/geospatial/fabric/mirror.cpp`) keys on the
+  credential-stripped identity URL (`remoteIdentityUrlBasis`), and open PR
+  #2863 owns its remaining surface — no raw-URL persistence there.
+* GDAL follows redirects unconditionally inside `CPLHTTPFetch` (documented in
+  `http_fetch.cpp`'s header comment, #1456); egress-sensitive callers must use
+  the guarded transport (entry 4).

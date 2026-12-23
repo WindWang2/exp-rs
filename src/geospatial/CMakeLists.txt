@@ -17,6 +17,7 @@ set(SICNU_GEOSPATIAL_SOURCES
     vector/vector_writer.cpp
     util/atomic_fs.cpp
     util/resource_uri.cpp
+    util/url_redaction.cpp
     util/time_normalization.cpp
     util/sha256.cpp
     remote/offline_gate.cpp

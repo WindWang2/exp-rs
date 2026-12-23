@@ -11,6 +11,7 @@
 #include "geospatial/cog/cog_validator.h"
 #include "geospatial/gdal_guard.h"
 #include "geospatial/metadata/canonical_metadata.h"
+#include "geospatial/util/url_redaction.h"
 
 #include "platform/portable.h"
 
@@ -170,30 +171,16 @@ Json::Value ProductDescriptor::toJson() const
   return json;
 }
 
-namespace {
-// F-S-geospatial-07-03 (#2162): credential-bearing URLs must not reach tool
-// or CLI output; scrub the userinfo segment (scheme://user:pass@ → scheme://).
-std::string withoutUrlCredentials( const std::string &value )
-{
-  const std::size_t schemeEnd = value.find( "://" );
-  if ( schemeEnd == std::string::npos )
-    return value;
-  const std::size_t at = value.find( '@', schemeEnd + 3 );
-  const std::size_t slash = value.find( '/', schemeEnd + 3 );
-  if ( at == std::string::npos || ( slash != std::string::npos && at > slash ) )
-    return value;
-  const std::size_t colon = value.find( ':', schemeEnd + 3 );
-  if ( colon == std::string::npos || colon > at )
-    return value; // scheme://user@host — no password part
-  return value.substr( 0, schemeEnd + 3 ) + "[REDACTED]@" + value.substr( at + 1 );
-}
-} // namespace
-
 Json::Value ProbeResult::toJson() const
 {
   Json::Value json;
-  json["path"] = withoutUrlCredentials( path );
-  json["display_path"] = withoutUrlCredentials( displayPath );
+  // OCR P1 #2776: the probe result is tool/CLI output users copy, log and
+  // journal — the raw path may carry token-only userinfo or presigned
+  // signature queries. sicnu::url::redact() keeps the URL readable while
+  // masking userinfo and credential-shaped query values; local paths pass
+  // through unchanged.
+  json["path"] = sicnu::url::redact( path );
+  json["display_path"] = sicnu::url::redact( displayPath );
   json["resource_kind"] = resourceKindName( resourceKind );
   json["decided_by"] = probeStageName( decidedBy );
   json["signature"] = fileSignatureName( signature );

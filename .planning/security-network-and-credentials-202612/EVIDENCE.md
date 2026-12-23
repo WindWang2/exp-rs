@@ -65,3 +65,27 @@ No CI. Every capability claim below maps to a local command + exit code.
 ?? tests/test_wms_provider_ocr_p1_2781.cpp
 ?? tests/test_wms_redirect_ocr_p1_2844.cpp
 ```
+
+### WP B 提交验证（staged 树实建实测）
+
+- staged B 树（stash --keep-index 切换）实建 5 个测试目标 → exit 0；`ctest -R '_ocr_p1_(2778|2779|2780|2781|2846)'` → **100% tests passed out of 9**。
+- 提交：`0e11cbe32d`（14 files, +1083/−46）。stash pop 恢复 WP C 改动；tests/CMakeLists.txt 冲突以 stash 侧（B+C 全量注册）解决；provider.cpp 4 处 sameOrigin 守卫合并恢复（grep 计 9 处 sameOrigin/wmsRedirectSameOrigin）。
+
+### WP C 提交时 porcelain 快照（staging 前，`git status --porcelain`）
+
+```
+\`M  src/data/governance/repro_bundle.cpp
+\`M  src/data/governance/workspace_service.cpp
+\`M  src/geospatial/CMakeLists.txt
+\`M  src/geospatial/probe/probe.cpp
+\`M  src/providers/wms/qgswmsprovider.cpp
+\`M  tests/CMakeLists.txt
+\`?? docs/security/
+\`?? src/geospatial/util/url_redaction.cpp
+\`?? src/geospatial/util/url_redaction.h
+\`?? tests/test_geospatial_probe_ocr_p1_2776.cpp
+\`?? tests/test_governance_ocr_p1_2849.cpp
+\`?? tests/test_wms_redirect_ocr_p1_2844.cpp
+```
+
+- WP C 全树复验：Gate 3 `ctest -R '_ocr_p1_(2776|2844|2849)'` → **100% tests passed out of 4**；Gate 2 复跑 → **9/9**。

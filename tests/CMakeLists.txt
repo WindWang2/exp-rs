@@ -9919,6 +9919,35 @@ target_include_directories(test_wms_provider_ocr_p1_2781 PRIVATE
 )
 sicnu_discover_tests(test_wms_provider_ocr_p1_2781 TEST_PREFIX "test_wms_provider_ocr_p1_2781::")
 
+qt_add_executable(test_wms_redirect_ocr_p1_2844
+  test_wms_redirect_ocr_p1_2844.cpp
+)
+target_link_libraries(test_wms_redirect_ocr_p1_2844 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+)
+target_include_directories(test_wms_redirect_ocr_p1_2844 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_wms_redirect_ocr_p1_2844 TEST_PREFIX "test_wms_redirect_ocr_p1_2844::")
+
+# OCR P1 #2776/#2849 — URL redaction through sicnu::url::redact() at the
+# probe output and the governance persistence sinks.
+qt_add_executable(test_geospatial_probe_ocr_p1_2776
+  test_geospatial_probe_ocr_p1_2776.cpp
+)
+target_sources(test_geospatial_probe_ocr_p1_2776 PRIVATE support/http_range_server.cpp)
+target_link_libraries(test_geospatial_probe_ocr_p1_2776 PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::Geospatial
+)
+target_include_directories(test_geospatial_probe_ocr_p1_2776 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_geospatial_probe_ocr_p1_2776 TEST_PREFIX "test_geospatial_probe_ocr_p1_2776::")
+
+sicnu_add_test(test_governance_ocr_p1_2849 TIMEOUT 300)
 
 # QGIS Display Manager tests — independent QGIS layer instances per Data Asset
 qt_add_executable(test_qgis_display_manager
