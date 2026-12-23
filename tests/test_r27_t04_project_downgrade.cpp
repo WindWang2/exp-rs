@@ -243,3 +243,35 @@ TEST_CASE( "Downgrade refusal leaves the on-disk v3 project byte-identical (#174
   CHECK_FALSE( QFileInfo::exists( asPath ) );
   CHECK( readFileBytes( projectPath ) == bytesBefore );
 }
+
+TEST_CASE( "DataProjectSerializer::write refuses BEFORE mutating the document (#2758)",
+           "[project][downgrade][p0-2758]" )
+{
+  ensureApp();
+  // Regression: write() used to strip every existing sicnuDataManager
+  // extension node from the in-memory DOM and only THEN hit the downgrade
+  // refusal. QgsProject::writeProject cannot abort the save, so the file
+  // was overwritten with the governed state missing even though the caller
+  // reported failure — permanent data loss. The refusal must run first and
+  // the document must survive the call unmutated.
+  sicnu::data::Result<std::unique_ptr<sicnu::app::ProjectContext>> created =
+    sicnu::app::ProjectContext::createHeadless();
+  REQUIRE( created.operator bool() );
+  std::unique_ptr<sicnu::app::ProjectContext> context = created.take();
+  context->workspaceService().markV3Seen();
+
+  QDomDocument document;
+  QVERIFY( document.setContent( QStringLiteral(
+    "<qgis><sicnuDataManager version=\"3\"><document>{}</document></sicnuDataManager></qgis>" ) ) );
+  const QString before = document.toString();
+
+  sicnu::app::DataProjectSerializer serializer;
+  const sicnu::data::Result<void> result = serializer.write( document, *context );
+  REQUIRE( !result );
+  REQUIRE( result.diagnostics().size() >= 1 );
+
+  // The extension block is still in the document, byte-for-byte.
+  REQUIRE( document.toString() == before );
+  REQUIRE( !document.documentElement()
+                .firstChildElement( QStringLiteral( "sicnuDataManager" ) ).isNull() );
+}

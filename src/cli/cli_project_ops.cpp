@@ -218,6 +218,26 @@ int sicnu::cli::runProjectGovernanceCommand( const QString &sub, QStringList arg
         if ( write )
         {
             sicnu::app::DataProjectSerializer serializer;
+            // #2758: the same preflight the GUI runs (main_window_project.cpp)
+            // — QgsProject::writeProject cannot abort mid-save, so the
+            // downgrade refusal must be evaluated BEFORE write() starts or
+            // the on-disk project is overwritten with the governed state
+            // stripped even when the command reports failure.
+            const sicnu::data::Result<void> preflight =
+                serializer.canWrite( *loaded.context );
+            if ( !preflight )
+            {
+                QStringList details;
+                for ( const sicnu::data::Diagnostic &diagnostic : preflight.diagnostics() )
+                    details.append( QStringLiteral( "[%1] %2" )
+                                        .arg( diagnostic.code, diagnostic.message ) );
+                const std::string detail = details.isEmpty()
+                    ? std::string( "workspace downgrade refused" )
+                    : details.join( QLatin1Char( '\n' ) ).toStdString();
+                return io.finish( false, "project.migrate", data,
+                                  exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure ),
+                                  {}, detail );
+            }
             bool writeOk = false;
             QObject::connect( &loaded.project, &QgsProject::writeProject, &loaded.project,
                               [ & ]( QDomDocument &document ) {
