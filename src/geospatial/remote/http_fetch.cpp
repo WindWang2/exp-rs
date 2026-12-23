@@ -135,6 +135,41 @@ bool contentTypeMatchesAcceptList( const HttpFetchResult &result,
   return false;
 }
 
+/// OCR P1 #2778: streaming body sink for the CPL transport. The budget must
+/// bound PEAK memory during the transfer — CPLHTTPFetch accumulated the whole
+/// answer into pabyData and this layer copied it again before resizing, so a
+/// huge plain-200 could exhaust the process before the budget error fired.
+/// With CPLHTTPFetchEx this callback receives each chunk instead: bytes past
+/// the budget are never buffered; the transfer aborts (curl write-error
+/// semantics — returning 0 stops the read). Same in-budget-prefix contract
+/// as the guarded transport's guardedBodySink below.
+struct CplBodyBudgetSink
+{
+  std::vector<unsigned char> body;
+  std::uintmax_t budget = 0;
+  bool aborted = false; ///< the budget cut the transfer mid-answer
+};
+
+size_t cplBodySink( void *pBuffer, size_t nSize, size_t nMemb, void *pWriteArg )
+{
+  CplBodyBudgetSink *sink = static_cast<CplBodyBudgetSink *>( pWriteArg );
+  const std::size_t chunk = nSize * nMemb;
+  const std::uintmax_t kept = sink->body.size();
+  const auto *bytes = static_cast<const unsigned char *>( pBuffer );
+  if ( kept + chunk > sink->budget )
+  {
+    const std::uintmax_t keep =
+      sink->budget > kept ? sink->budget - kept : 0;
+    const std::size_t prefix = static_cast<std::size_t>(
+      keep < chunk ? keep : chunk );
+    sink->body.insert( sink->body.end(), bytes, bytes + prefix );
+    sink->aborted = true;
+    return 0;
+  }
+  sink->body.insert( sink->body.end(), bytes, bytes + chunk );
+  return chunk;
+}
+
 /// Shared URL admission of both transports: remote-spelling check, then the
 /// offline gate, then the canonical request target. One choke point, so the
 /// guarded path can never drift from the CPL path on what is fetchable.
@@ -221,7 +256,17 @@ HttpFetchResult fetchImpl( const std::string &url, const HttpFetchOptions &optio
   // scoped handler instead (same thread → thread_local storage).
   CapturingCplErrors capturedErrors;
   capturedErrors.clear();
-  CPLHTTPResult *result = CPLHTTPFetch( target.c_str(), optionKeys.data() );
+  // OCR P1 #2778: the budget is the receive-stage contract — the sink below
+  // owns the body accumulation and aborts the transfer past it. MAX_FILE_SIZE
+  // stays as an extra CPL-side hint (it is unreliable for plain-200 answers
+  // in this build), but it is no longer the memory boundary.
+  const std::uintmax_t receiveBudget =
+    options.maxResponseBytes == 0 ? kDefaultHttpMaxResponseBytes : options.maxResponseBytes;
+  CplBodyBudgetSink bodySink;
+  bodySink.budget = receiveBudget;
+  CPLHTTPResult *result = CPLHTTPFetchEx( target.c_str(), optionKeys.data(),
+                                          /*pfnProgress=*/nullptr, /*pProgressArg=*/nullptr,
+                                          &cplBodySink, &bodySink );
   const std::string capturedText = capturedErrors.lastMessage();
   if ( result == nullptr )
   {
@@ -235,7 +280,9 @@ HttpFetchResult fetchImpl( const std::string &url, const HttpFetchOptions &optio
   HttpFetchResult fetch;
   fetch.displayUrl = uri.display();
   fetch.httpStatus = result->nStatus;
-  fetch.reachedServer = result->nStatus > 0 || result->pabyData != nullptr ||
+  // With the streaming sink CPL never fills pabyData — the body we buffered
+  // is the reachability evidence instead.
+  fetch.reachedServer = result->nStatus > 0 || !bodySink.body.empty() ||
                         result->papszHeaders != nullptr;
 
   // Derive the real HTTP status: this build leaves nStatus = 0 for answers
@@ -267,30 +314,23 @@ HttpFetchResult fetchImpl( const std::string &url, const HttpFetchOptions &optio
     for ( char **header = result->papszHeaders; *header; ++header )
       recordHeader( fetch.headers, *header );
   }
-  if ( result->pabyData != nullptr && result->nDataLen > 0 )
-  {
-    const unsigned char *bytes = result->pabyData;
-    fetch.body.assign( bytes, bytes + result->nDataLen );
-  }
-  const std::uintmax_t budget =
-    options.maxResponseBytes == 0 ? kDefaultHttpMaxResponseBytes : options.maxResponseBytes;
-  // CPL's MAX_FILE_SIZE enforcement is not reliable for every answer shape
-  // in this build (plain 200 answers can slip through) — the budget is also
-  // enforced here, at the layer that promises it.
-  // Truncation must be decided from the PRE-resize size: clamping first
+  // OCR P1 #2778: the sink already holds at most `receiveBudget` bytes — the
+  // transfer aborted at the budget instead of buffering the full answer.
+  fetch.body = std::move( bodySink.body );
+  // Truncation must be decided from the PRE-clamp size: clamping first
   // made `body.size() > budget` always false and left `truncated` dead.
   // Exactly-budget bodies are treated as truncated (header contract —
   // conservative, truthful); a guard abort always means a cut answer.
-  const bool bodyWasOverBudget = fetch.body.size() >= budget;
-  if ( fetch.body.size() > budget )
-    fetch.body.resize( static_cast<std::size_t>( budget ) );
+  const bool bodyWasOverBudget = fetch.body.size() >= receiveBudget;
+  if ( fetch.body.size() > receiveBudget )
+    fetch.body.resize( static_cast<std::size_t>( receiveBudget ) );
   fetch.truncated = fetch.sizeGuardHit || bodyWasOverBudget;
 
   // This build's CPLHTTPFetch can answer a failed transport with a NON-null
   // result carrying a curl code (< 100) in nStatus, no body and no headers.
   // That shape is a typed transport error — never an empty success.
   const bool curlCodeInStatus = fetch.httpStatus != 0 && fetch.httpStatus < 100;
-  if ( sizeGuard )
+  if ( sizeGuard || bodySink.aborted )
   {
     // A budget abort is not a transport failure: the resource answered (its
     // answer was simply bigger than this caller declared). Headers survive

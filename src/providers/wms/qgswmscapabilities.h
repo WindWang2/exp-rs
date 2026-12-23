@@ -1103,6 +1103,12 @@ class QgsWmsCapabilitiesDownload : public QObject
 
     bool mIsAborted;
     bool mForceRefresh;
+
+    //! OCR P1 #2779: set by capabilitiesReplyProgress once the answer grows
+    //! past the capabilities byte budget and the transfer was aborted — lets
+    //! capabilitiesReplyFinished report the typed limit error instead of the
+    //! bare operation-canceled text.
+    bool mResponseTooLarge = false;
 };
 
 

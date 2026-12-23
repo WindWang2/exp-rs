@@ -655,6 +655,16 @@ bool QgsWmsProvider::setImageCrs( QString const &crs )
       appendError( ERR( tr( "Tile layer or tile matrix set not found" ) ) );
       return false;
     }
+    // OCR P1 #2781: an existing-but-EMPTY TileMatrixSet passed the null
+    // checks above yet left mNativeResolutions empty; sample() then read
+    // mNativeResolutions.at( 0 ) and identify() walked an empty matrix map
+    // with an uninitialized iterator — both UB in release. A set without
+    // matrices cannot serve tiles: reject at construction.
+    if ( mTileMatrixSet->tileMatrices.isEmpty() )
+    {
+      appendError( ERR( tr( "Tile matrix set '%1' declares no tile matrices" ).arg( mSettings.mTileMatrixSetId ) ) );
+      return false;
+    }
   }
   return true;
 }
@@ -1360,10 +1370,15 @@ void QgsWmsProvider::addWmstParameters( QUrlQuery &query )
     if ( uri.contains( u"time"_s ) && !uri.value( u"time"_s ).toString().isEmpty() )
     {
       QString time = uri.value( u"time"_s ).toString();
-      QStringList timeParts = time.split( '/' );
-
-      QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
-      QDateTime end = QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs );
+      // OCR P1 #2780: a WMS-T time URI may be a single instant — split()
+      // then an unguarded at( 1 ) read out of bounds on exactly that legal
+      // shape (assert abort in debug, OOB read in release). One value means
+      // start == end; anything else keeps the interval form.
+      const QStringList timeParts = time.split( '/' );
+      const QDateTime start = QDateTime::fromString( timeParts.value( 0 ), Qt::ISODateWithMs );
+      const QDateTime end = timeParts.size() > 1
+                            ? QDateTime::fromString( timeParts.value( 1 ), Qt::ISODateWithMs )
+                            : start;
 
       range = QgsDateTimeRange( start, end );
     }
@@ -1448,10 +1463,14 @@ QString QgsWmsProvider::calculateWmtsTimeDimensionValue() const
     if ( uri.contains( u"time"_s ) && !uri.value( u"time"_s ).toString().isEmpty() )
     {
       QString time = uri.value( u"time"_s ).toString();
-      QStringList timeParts = time.split( '/' );
-
-      QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
-      QDateTime end = QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs );
+      // OCR P1 #2780: same single-instant fix as addWmstParameters above —
+      // one time value means start == end, never at( 1 ) on a one-element
+      // list.
+      const QStringList timeParts = time.split( '/' );
+      const QDateTime start = QDateTime::fromString( timeParts.value( 0 ), Qt::ISODateWithMs );
+      const QDateTime end = timeParts.size() > 1
+                            ? QDateTime::fromString( timeParts.value( 1 ), Qt::ISODateWithMs )
+                            : start;
 
       range = QgsDateTimeRange( start, end );
     }
@@ -3335,6 +3354,12 @@ double QgsWmsProvider::sample( const QgsPointXY &point, int band, bool *ok, cons
   Qgis::DataType bandDataType = sourceDataType( band );
   if ( mSettings.mTiled && mTileMatrixSet && ( bandDataType != Qgis::DataType::UnknownDataType && bandDataType != Qgis::DataType::ARGB32 && bandDataType != Qgis::DataType::ARGB32_Premultiplied ) )
   {
+    // OCR P1 #2781: release builds cannot lean on the container invariants —
+    // an empty resolution list must be a typed miss, not at( 0 ) UB.
+    if ( mNativeResolutions.isEmpty() )
+    {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
     const double maximumNativeResolution = mNativeResolutions.at( 0 );
     const double xMin = point.x() - std::fmod( point.x(), maximumNativeResolution );
     const double yMin = point.y() - std::fmod( point.y(), maximumNativeResolution );
@@ -3563,6 +3588,13 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
 
     const QgsWmtsTileMatrix *tm = nullptr;
 
+    // OCR P1 #2781: the asserts below compile out in release — an empty
+    // matrix map must return a typed identify failure instead of running
+    // `it = prev` on an uninitialized iterator.
+    if ( !mTileMatrixSet || mTileMatrixSet->tileMatrices.isEmpty() )
+    {
+      return QgsRasterIdentifyResult( QGS_ERROR( tr( "Tile matrix set declares no tile matrices" ) ) );
+    }
     Q_ASSERT( mTileMatrixSet );
     Q_ASSERT( !mTileMatrixSet->tileMatrices.isEmpty() );
 

@@ -60,3 +60,23 @@ Autonomy=full：所有"选项 vs 取定默认"记录于此，不询问用户。
 - `asset_query.cpp:485-489`（STAC href 进 query record）属 #2863 文件 → deferred-owned-by-2863。
 - `governance_store.cpp`/`workspace_catalog.cpp` 的 SQLite 列读回（LIKE-search/projection/display）消费的是 workspace_service 写入的行值，写入侧脱敏后自然收敛，不改读侧。
 - 历史 SQLite/项目内已存凭据：不做迁移（autonomy default 2），文档给检测/清理命令。
+
+## D-012 #2780 的第二处站点（calculateWmtsTimeDimensionValue）与测试范围
+
+- 两处同形修复（addWmstParameters :1363 与 calculateWmtsTimeDimensionValue :1456）均已加 size 守卫。
+- 回归测试走 addWmstParameters 全链路（内存 capabilities + loopback GetMap 捕获请求）；第二处位于 WMTS tile 路径（需完整 WMTS tile layer 夹具），由同一守卫模式覆盖，测试范围记 PR_BODY。复现成本与该守卫的对称性使单一端到端用例满足"每条 issue 至少一个失败→通过用例"。
+
+## D-013 #2779 修复落在 qgswmscapabilities.cpp + 头文件
+
+- GOAL Write scope 把 #2779 映射到 qgswmsprovider.cpp，但 issue 正文的现场是 qgswmscapabilities.cpp:2760,2774（QgsWmsCapabilitiesDownload 是 capabilities 下载的唯一实现，provider 文件里没有该路径）——GOAL 的文件映射是笔误。按 autonomy default 1（"各 issue 的验收以其正文为准"）在 capabilities 文件修复。
+- 进度标志需要 `bool mResponseTooLarge` 成员 → 触及 qgswmscapabilities.h（同模块头文件；两文件都在 #2863 清单内 → rebase 冲突按 take-theirs/合并处理，见 D-003）。
+
+## D-014 CHANGELOG 形态
+
+- 仓库根没有 CHANGELOG.md（历史 track 亦无）；WP D 的 "CHANGELOG" 交付物落为 PR_BODY.md 的结构化变更清单（按 issue 分组的 Summary/改动文件/验证）。
+
+## D-015 red→green 协议的执行形态
+
+- #2790/#2791/#2760：标准顺序（红→修复→绿）。#2760 的红由后台构建（未修复源码）产生。
+- WP B/C 的八条：因共享构建队列（sicnu_agent_ops 链触发 qgis_core 全量编译，~1716 步，多 track 并发 -j2），实现先于测试构建落盘；red 证据用一次集中 sweep 产生：`git stash push`（8 个修复源文件）→ 构建全部新测试二进制 → 跑红 → `stash pop` → 重建 → 跑绿。这保证每条 issue 都有真实的失败→通过迁移记录，只是红/绿的构建批次合并。
+- #2778 的 red 依赖 issue 正文断言"CPL MAX_FILE_SIZE 对 plain-200 不可靠"；若本机 GDAL 3.13.4 恰好强制了 MAX_FILE_SIZE，则 red 不成立 → 按 autonomy default 2 记录最小复现尝试与 `not-reproduced (on this GDAL)` 标注，修复保留为纵深防御，PR_BODY 如实声明。
