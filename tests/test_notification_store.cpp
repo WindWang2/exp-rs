@@ -10,7 +10,7 @@
 
 #include <json/json.h>
 
-#include <unistd.h>
+#include "platform/portable.h"
 
 #include <filesystem>
 #include <string>
@@ -25,7 +25,7 @@ std::string uniqueDbPath()
 {
     return ( std::filesystem::temp_directory_path()
              / ( "sicnu-notification-test-"
-                 + std::to_string( static_cast<int>( ::getpid() ) ) + "-"
+                 + std::to_string( sicnu::portable::pid() ) + "-"
                  + std::to_string( g_dbCounter++ ) + ".db" ) )
         .string();
 }
