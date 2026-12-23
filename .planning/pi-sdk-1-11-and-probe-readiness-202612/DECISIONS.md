@@ -18,3 +18,5 @@ Autonomy=full：每个被采纳的默认与其备选在此记录。格式：编�
 | D12 | WP-B `ModelRuntime` 生命周期测试并入既有 Node 套件（新文件 `pi/product-runtime/test/model-runtime-lifecycle.test.mjs`），不建 Python 侧文件 | Autonomy default 3 的"或并入既有 Node 套件"选项 |
 | D13 | Node 测试夹具的版本字面量改用单一来源导入（PI_VERSION / CHECKPOINT_PI_VERSION / 由 pinned 派生的 newer 字面量），不保留硬编码 "1.11.0" | 1.10.0→1.11.0 升级暴露了字面量漂移；单一来源使下次升级零夹具改动 |
 | D14 | Node 套件以 staged node 24.22.3 运行（`build-managed/pi-sdk/libexec/…/node`）：`main.mjs:53` 校验 `process.versions.node === NODE_VERSION`，系统 node 24.21.0 不满足 | GOAL Tests 行 `node --test` 未指明解释器；staged node 是运行时钉定值的唯一载体 |
+| D15 | `ModelRuntime.dispose()` 不接入 wrapper：产品会话模型无"退役点"（每 controlled session 一个 runtime，checkpoint 恢复=新会话=新 runtime，旧 runtime 随 protocol 断开不可达；`refreshOnCreate:false`+`allowModelNetwork:false` 无后台目录刷新）。上游行为以 lifecycle 测试钉定（凭据写入不丢） | GOAL Autonomy default 2 的"不接入，记录上游行为并保留现有生命周期（须有测试证明凭据写入不丢）"分支 |
+| D16 | `ToolDefinition.directCallError` 不补测试：产品 host 工具未实现该可选方法（回退 `Tool <name> not found`，与 1.10.0 相同），codemode/deferred/mcp 全在 `EXCLUDED_TOOLS`，无"active 但未加载"的工具 | GOAL WP B"若产品可见则补测试"条件不成立 |

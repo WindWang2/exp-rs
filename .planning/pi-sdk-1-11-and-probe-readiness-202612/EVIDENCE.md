@@ -65,9 +65,25 @@
  M vendor/pi/patches/{manifest.json,0001-model-runtime-auth-context.source.patch,0001-model-runtime-auth-context.dist.patch}
 ```
 
-## Phase 2 — 工作包 B（WP B）
+## Phase 2 — 工作包 B（WP B，2026-12-24）
 
-（待填）
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| **AuthContext 红侧** | 未补丁夹具（stage 副本 + 从 npm tarball 还原两个文件，sha256 与 manifest `before_sha256` 逐一相等）+ `node --test pi/product-runtime/test/auth-context.test.mjs`（`build-logs/wp-b-auth-red.log`） | **1（预期失败）** | `Ambient OpenAI environment must not authorize a built-in provider: 39 !== 0`——未补丁 1.11.0 用环境探针授权内置 provider |
+| **AuthContext 绿侧** | 补丁 stage + 同测试（WP A 已跑） | **0** | 1/1 pass——补丁在 1.11.0 上必需且有效（red/green 闭环） |
+| 生命周期测试（新） | `pi/product-runtime/test/model-runtime-lifecycle{,.test}.mjs`（子进程夹具）+ `node --test …` | **0** | 1/1 pass；判定 JSON 8 项全 true：created / authContextUsed / credentialWriteSurvivedDispose / disposeResolved / rotatedKeyDurable（getProviderAuthStatus source=runtime）/ refreshStopsAfterDispose（`{aborted:true}`）/ stateReadableAfterDispose / secondDisposeResolved |
+| gate 3 dispose 命中 | `rg -n 'dispose' pi/product-runtime/test/*.test.mjs` | 0 | ≥1 命中（model-runtime-lifecycle.test.mjs + protocol/checkpoint 既有 session.dispose 命中） |
+| diagnostics 通道复验 | 68/68 Node 套件（WP A）含 `SettingsManager.drainErrors()` 空集断言 | 0 | 1.11.0 下无 diagnostics 泄漏 |
+| directCallError 可见性 | `EXCLUDED_TOOLS`（codemode/mcp/read/bash/…全排除）+ host 工具未实现 `directCallError?` | — | **产品不可见** → 不补测试（D15）；签名记录于研究文档 §3 |
+
+### git status --porcelain（WP B 提交前）
+
+```text
+ M .planning/pi-sdk-1-11-and-probe-readiness-202612/{DECISIONS,EVIDENCE}.md
+?? docs/research/2026-12-23-pi-1-11-upstream.md
+?? pi/product-runtime/test/model-runtime-lifecycle-fixture.mjs
+?? pi/product-runtime/test/model-runtime-lifecycle.test.mjs
+```
 
 ## Phase 3 — 工作包 C（WP C）
 
