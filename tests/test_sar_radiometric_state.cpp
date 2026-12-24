@@ -1359,3 +1359,90 @@ TEST_CASE( "speckle of a geocode gamma0 band declares gamma0 (_ocr_p1_2761)",
     REQUIRE( metaItem( speckled1, sicnu::sar::kCalibrationKey ) == "sigma0" );
     REQUIRE( metaItem( speckled1, sicnu::sar::kRadiometricStateKey ) == "sigma0" );
 }
+
+TEST_CASE( "multi-band speckle declares each band radiometric state without clobbering band 1 (_ocr_p1_2761)",
+           "[sar][radiometry][speckle][ocr_p1_2761]" )
+{
+    // R2-14: with band=0 (all bands) on a sigma0+gamma0 geocode product, each
+    // speckleRaster pass used to overwrite the DATASET-level token with the
+    // current band's state — the last band won and band 1 was misdeclared.
+    const AppInit app;
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+
+    const QString geoIn = tmp.filePath( "geo_in_multi.tif" );
+    const QString dem = tmp.filePath( "geo_dem_multi.tif" );
+    const QString geoOut = tmp.filePath( "geo_out_multi.tif" );
+    const std::vector<float> flat8( 64, 0.4f );
+    REQUIRE( writeSarScene( geoIn, flat8,
+                            { { sicnu::sar::kCalibrationKey, "sigma0" },
+                              { sicnu::sar::kDomainKey, "linear_power" } } ) );
+    REQUIRE( writeGeoDem( dem ) );
+    {
+        Json::Value params( Json::objectValue );
+        params["input"] = geoIn.toStdString();
+        params["dem"] = dem.toStdString();
+        params["output"] = geoOut.toStdString();
+        runOp( "rs:sar_geocode", params );
+    }
+
+    const QString twoBandIn = tmp.filePath( "mixed_sigma_gamma_2band.tif" );
+    GDALDatasetH srcDs = GDALOpen( geoOut.toUtf8().constData(), GA_ReadOnly );
+    REQUIRE( srcDs != nullptr );
+    const int srcW = GDALGetRasterXSize( srcDs );
+    const int srcH = GDALGetRasterYSize( srcDs );
+    REQUIRE( srcW > 2 );
+    REQUIRE( srcH > 2 );
+    GDALDriverH drv = GDALGetDriverByName( "GTiff" );
+    REQUIRE( drv != nullptr );
+    GDALDatasetH dstDs = GDALCreate( drv, twoBandIn.toUtf8().constData(), srcW, srcH, 2,
+                                     GDT_Float32, nullptr );
+    REQUIRE( dstDs != nullptr );
+    double gt[6];
+    if ( GDALGetGeoTransform( srcDs, gt ) == CE_None )
+        GDALSetGeoTransform( dstDs, gt );
+    GDALSetProjection( dstDs, GDALGetProjectionRef( srcDs ) );
+    CSLConstList md = GDALGetMetadata( srcDs, nullptr );
+    GDALSetMetadata( dstDs, md, nullptr );
+    GDALSetMetadataItem( dstDs, "SICNU_SAR_GEOCODE_BAND_STATES", "sigma0,gamma0", nullptr );
+    std::vector<float> row( static_cast<size_t>( srcW ) );
+    for ( int b = 1; b <= 2; ++b )
+    {
+        GDALRasterBandH sb = GDALGetRasterBand( srcDs, b );
+        GDALRasterBandH db = GDALGetRasterBand( dstDs, b );
+        CSLConstList bmd = GDALGetMetadata( sb, nullptr );
+        GDALSetMetadata( db, bmd, nullptr );
+        for ( int y = 0; y < srcH; ++y )
+        {
+            REQUIRE( GDALRasterIO( sb, GF_Read, 0, y, srcW, 1, row.data(), srcW, 1,
+                                   GDT_Float32, 0, 0 ) == CE_None );
+            REQUIRE( GDALRasterIO( db, GF_Write, 0, y, srcW, 1, row.data(), srcW, 1,
+                                   GDT_Float32, 0, 0 ) == CE_None );
+        }
+    }
+    GDALClose( dstDs );
+    GDALClose( srcDs );
+
+    const QString outPath = tmp.filePath( "speckled_all_bands.tif" );
+    Json::Value params = baseParams( twoBandIn, outPath );
+    params["band"] = 0;
+    params["method"] = "lee";
+    params["kernelSize"] = 3;
+    params["noiseVariance"] = 0.25;
+    runOp( "rs:sar_speckle", params );
+
+    GDALDatasetH outDs = GDALOpen( outPath.toUtf8().constData(), GA_ReadOnly );
+    REQUIRE( outDs != nullptr );
+    REQUIRE( GDALGetRasterCount( outDs ) == 2 );
+    auto bandState = []( GDALDatasetH ds, int bandIdx ) {
+        const char *v = GDALGetMetadataItem(
+            GDALGetRasterBand( ds, bandIdx ), sicnu::sar::kRadiometricStateKey, nullptr );
+        return v ? QString::fromUtf8( v ) : QString();
+    };
+    const char *dsStateRaw = GDALGetMetadataItem( outDs, sicnu::sar::kRadiometricStateKey, nullptr );
+    const QString dsState = dsStateRaw ? QString::fromUtf8( dsStateRaw ) : QString();
+    CHECK( bandState( outDs, 1 ) == QStringLiteral( "sigma0" ) );
+    CHECK( bandState( outDs, 2 ) == QStringLiteral( "gamma0" ) );
+    CHECK( dsState == QStringLiteral( "sigma0" ) );
+    GDALClose( outDs );
+}

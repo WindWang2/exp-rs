@@ -79,6 +79,8 @@ QVariantMap RasterResampleAlgorithm::processAlgorithm( const QVariantMap &parame
     projector->setCrs( layer->crs(), layer->crs() );
     pipe->insert( 2, projector );
 
+    if ( feedback && feedback->isCanceled() )
+        throw QgsProcessingException( QObject::tr( "Resample cancelled" ) );
     QgsRasterBlockFeedback rasterFeedback;
     if ( feedback )
     {
@@ -91,6 +93,8 @@ QVariantMap RasterResampleAlgorithm::processAlgorithm( const QVariantMap &parame
 
     if ( err != Qgis::RasterFileWriterResult::Success )
         throw QgsProcessingException( QObject::tr( "Error writing resampled raster" ) );
+    if ( feedback && feedback->isCanceled() )
+        throw QgsProcessingException( QObject::tr( "Resample cancelled" ) );
     if ( !staged->publish( &stageError ) )
         throw QgsProcessingException(
           QObject::tr( "Could not publish resampled raster: %1" ).arg( stageError ) );

@@ -226,7 +226,7 @@ bool FeatureCubeContract::fromJson( const Json::Value &v, FeatureCubeContract *o
 }
 
 bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &contract,
-                               const QString &sidecarPath )
+                               const QString &sidecarPath, const QString &declaredSidecarName )
 {
   GDALDatasetH ds = static_cast<GDALDatasetH>( datasetHandle );
   if ( !ds )
@@ -258,7 +258,9 @@ bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &c
     // a raster and its sidecar must survive being moved together to another
     // directory. The reader resolves the name relative to the raster and
     // still refuses anything outside the adjacent conventional names.
-    stub["sidecar"] = QFileInfo( sidecarPath ).fileName().toStdString();
+    stub["sidecar"] =
+      ( declaredSidecarName.isEmpty() ? QFileInfo( sidecarPath ).fileName()
+                                      : declaredSidecarName ).toStdString();
     stub["band_count"] = static_cast<Json::ArrayIndex>( contract.bands.size() );
     const QString stubJson = QString::fromStdString(
       Json::writeString( Json::StreamWriterBuilder(), stub ) );

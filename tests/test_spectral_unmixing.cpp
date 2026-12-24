@@ -1,5 +1,9 @@
 // test_spectral_unmixing.cpp — linear spectral unmixing kernel + operator
 #include <catch2/catch_test_macros.hpp>
+#include <QDir>
+#include <QFileInfo>
+#include <QCryptographicHash>
+#include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -462,6 +466,17 @@ TEST_CASE("rs:spectral_unmixing: failing errorOut create leaves no abundance res
     // errorOut under a FILE: create fails deterministically (ENOTDIR).
     const QString errorPath = tmp.path() + "/input2772.tif" + "/error.tif";
 
+    // Pre-existing abundance deliverable at the target: failure at errorOut
+    // create used to unwind through the guard and DELETE the old target.
+    // Staged publication keeps it byte-identical.
+    const QByteArray previousAbundance( 8192, 'P' );
+    {
+        QFile prior( outputPath );
+        REQUIRE( prior.open( QIODevice::WriteOnly ) );
+        REQUIRE( prior.write( previousAbundance ) == previousAbundance.size() );
+        prior.close();
+    }
+
     constexpr int W = 2;
     constexpr int H = 1;
     const std::vector<float> e1 = {0.6f, 0.2f, 0.2f};
@@ -506,7 +521,97 @@ TEST_CASE("rs:spectral_unmixing: failing errorOut create leaves no abundance res
     }
     REQUIRE(caught);
 
-    // A failed run leaves no success-looking product at either output path.
-    CHECK_FALSE(QFile::exists(outputPath));
-    CHECK_FALSE(QFile::exists(tmp.path() + "/error.tif"));
+    // The previous product at the output target survives byte-for-byte,
+    // and no staged partial/temp file leaks next to it.
+    {
+        QFile after( outputPath );
+        REQUIRE( after.open( QIODevice::ReadOnly ) );
+        CHECK( after.readAll() == previousAbundance );
+        after.close();
+    }
+    CHECK_FALSE( QFile::exists( tmp.path() + "/error.tif" ) );
+    const QFileInfoList residue = QDir( tmp.path() ).entryInfoList(
+        { QStringLiteral( "*.tmp*" ), QStringLiteral( "*partial*" ) }, QDir::Files );
+    CHECK( residue.isEmpty() );
+}
+
+TEST_CASE("rs:spectral_unmixing: cancelled run preserves previous output and errorOut (_ocr_p1_2772)",
+          "[operators][rs][unmixing][ocr_p1_2772]")
+{
+    ensureApp();
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString inputPath = tmp.path() + "/input_cancel.tif";
+    const QString outputPath = tmp.path() + "/abundance_prev.tif";
+    const QString errorTarget = tmp.path() + "/error_prev.tif";
+
+    constexpr int W = 600;
+    constexpr int H = 600; // multiple 512 tiles so cancel lands inside the write loop
+    const std::vector<float> e1 = { 0.6f, 0.2f, 0.2f };
+    const std::vector<float> e2 = { 0.1f, 0.4f, 0.5f };
+    std::vector<std::vector<float>> bands( 3, std::vector<float>( W * H, 0.0f ) );
+    for ( int b = 0; b < 3; ++b )
+        for ( int p = 0; p < W * H; ++p )
+            bands[b][p] = 0.5f * e1[b] + 0.5f * e2[b];
+    std::array<double, 6> gt = { 500000, 30, 0, 4500000, 0, -30 };
+    QString err;
+    REQUIRE( writeGdalOutput( inputPath, W, H, bands, gt, "EPSG:32648", &err ) );
+    REQUIRE( writeGdalOutput( outputPath, W, H, bands, gt, "EPSG:32648", &err ) );
+    REQUIRE( writeGdalOutput( errorTarget, W, H, bands, gt, "EPSG:32648", &err ) );
+
+    auto readBytes = []( const QString &path ) {
+        QFile f( path );
+        if ( !f.open( QIODevice::ReadOnly ) )
+            return QByteArray();
+        return f.readAll();
+    };
+    const QByteArray beforeOut = readBytes( outputPath );
+    const QByteArray beforeErr = readBytes( errorTarget );
+    REQUIRE( !beforeOut.isEmpty() );
+    REQUIRE( !beforeErr.isEmpty() );
+
+    auto op = RSOperatorRegistry::instance().create( "rs:spectral_unmixing" );
+    REQUIRE( op != nullptr );
+    Json::Value params( Json::objectValue );
+    params["input"] = inputPath.toStdString();
+    params["output"] = outputPath.toStdString();
+    params["errorOut"] = errorTarget.toStdString();
+    Json::Value ends( Json::arrayValue );
+    Json::Value em1( Json::arrayValue );
+    em1.append( 0.6 ); em1.append( 0.2 ); em1.append( 0.2 );
+    Json::Value em2( Json::arrayValue );
+    em2.append( 0.1 ); em2.append( 0.4 ); em2.append( 0.5 );
+    ends.append( em1 );
+    ends.append( em2 );
+    params["endmembers"] = ends;
+
+    RSOperatorContext ctx;
+    std::atomic<bool> cancelled{ false };
+    ctx.setCancelFlag( &cancelled );
+    // Arm cancellation on the first tile-loop progress report so datasets
+    // are already open and writing when the cancel is observed.
+    ctx.setProgressCallback( [&cancelled]( double p, const std::string & ) {
+        if ( p >= 0.19 && p < 0.99 )
+            cancelled.store( true );
+    } );
+
+    bool caught = false;
+    try
+    {
+        (void)op->run( params, ctx );
+    }
+    catch ( const RSOperatorError &e )
+    {
+        caught = true;
+        CHECK( e.code() == ErrorCode::Cancelled );
+    }
+    REQUIRE( caught );
+    auto sha256 = []( const QByteArray &b ) {
+        return QCryptographicHash::hash( b, QCryptographicHash::Sha256 ).toHex();
+    };
+    CHECK( sha256( readBytes( outputPath ) ) == sha256( beforeOut ) );
+    CHECK( sha256( readBytes( errorTarget ) ) == sha256( beforeErr ) );
+    const QFileInfoList residue = QDir( tmp.path() ).entryInfoList(
+        { QStringLiteral( "*.tmp*" ), QStringLiteral( "*partial*" ) }, QDir::Files );
+    CHECK( residue.isEmpty() );
 }

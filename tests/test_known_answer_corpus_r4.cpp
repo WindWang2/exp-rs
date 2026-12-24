@@ -527,3 +527,131 @@ TEST_CASE( "known-answer: a cancelled feature stack keeps the previous output (_
 
     ocrP1297AssertPreviousIntact( dir, output, before );
 }
+
+TEST_CASE( "known-answer: a cancelled feature normalize keeps the previous output (_ocr_p1_2797)",
+           "[r4][known][feature_normalize][ocr_p1_2797]" )
+{
+    using namespace r4fixtures;
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    std::vector<float> b0( 64 * 64 ), b1( 64 * 64 ), b2( 64 * 64 ), b3( 64 * 64 );
+    for ( int i = 0; i < 64 * 64; ++i )
+    {
+        b0[i] = static_cast<float>( i % 97 );
+        b1[i] = static_cast<float>( ( i * 3 ) % 89 );
+        b2[i] = static_cast<float>( ( i * 5 ) % 83 );
+        b3[i] = static_cast<float>( ( i * 7 ) % 79 );
+    }
+    const QString inPath = writeFloatRaster( dir.filePath( "norm_in.tif" ), 64, 64,
+                                             { b0, b1, b2, b3 }, false, 0.0 );
+    const QString output = dir.filePath( "norm_out.tif" );
+    Json::Value p;
+    p["input"] = inPath.toStdString();
+    p["output"] = output.toStdString();
+    runOperator( "rs:feature_normalize", p, dir.path().toStdString() );
+
+    QFile good( output );
+    REQUIRE( good.open( QIODevice::ReadOnly ) );
+    const QByteArray before = good.readAll();
+    good.close();
+    REQUIRE( !before.isEmpty() );
+
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "rs:feature_normalize" );
+    REQUIRE( op != nullptr );
+    sicnu::operators::RSOperatorContext ctx( dir.path().toStdString() );
+    std::atomic<bool> cancelled{ false };
+    ctx.setCancelFlag( &cancelled );
+    ctx.setProgressCallback( [&cancelled]( double pr, const std::string & ) {
+        // Write-loop progress starts above 0.45 (pass-1 stats stay <= 0.45).
+        if ( pr >= 0.46 && pr < 0.99 )
+            cancelled.store( true );
+    } );
+    bool caught = false;
+    try
+    {
+        (void)op->run( p, ctx );
+    }
+    catch ( const sicnu::operators::RSOperatorError & )
+    {
+        caught = true;
+    }
+    REQUIRE( caught );
+    ocrP1297AssertPreviousIntact( dir, output, before );
+}
+
+TEST_CASE( "known-answer: oversized sidecar stub names final sidecar and rolls back on publish failure (_ocr_p1_2797)",
+           "[r4][known][feature_stack][ocr_p1_2797]" )
+{
+    using namespace r4fixtures;
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString bandA = writeFloatRaster( dir.filePath( "stack_a.tif" ), 2, 2,
+                                            { { 1.0f, 2.0f, 3.0f, 4.0f } }, false, 0.0 );
+
+    auto makeSpillParams = [&]( const QString &outPath ) {
+        Json::Value p;
+        p["output"] = outPath.toStdString();
+        Json::Value features( Json::arrayValue );
+        for ( int i = 0; i < 900; ++i )
+        {
+            Json::Value f( Json::objectValue );
+            f["input"] = bandA.toStdString();
+            f["band"] = 1;
+            f["id"] = ( QStringLiteral( "feat_%1_" ).arg( i )
+                        + QStringLiteral( "x" ).repeated( 60 ) ).toStdString();
+            features.append( f );
+        }
+        p["features"] = features;
+        return p;
+    };
+
+    // 1. When the contract spills to the sidecar, the embedded stub names the
+    //    FINAL conventional sidecar file name (never the staged .tmp name).
+    const QString out1 = dir.filePath( "spill_ok.tif" );
+    runOperator( "rs:feature_stack", makeSpillParams( out1 ), dir.path().toStdString() );
+    GDALDatasetH ds = GDALOpen( out1.toUtf8().constData(), GA_ReadOnly );
+    REQUIRE( ds != nullptr );
+    const char *rawMeta = GDALGetMetadataItem( ds, "SICNU_FEATURE_CUBE", nullptr );
+    REQUIRE( rawMeta != nullptr );
+    const QString stubMeta = QString::fromUtf8( rawMeta );
+    GDALClose( ds );
+    CHECK( stubMeta.contains( QStringLiteral( "sidecar" ) ) );
+    CHECK_FALSE( stubMeta.contains( QStringLiteral( ".tmp" ) ) );
+    CHECK( stubMeta.contains( QFileInfo( out1 ).fileName() + QStringLiteral( ".features.json" ) ) );
+    CHECK( QFile::exists( out1 + QStringLiteral( ".features.json" ) ) );
+
+    // 2. Sidecar-first / main-last without rollback used to overwrite the
+    //    previous sidecar and then fail on the main target, mixing generations.
+    //    Force main-target rename failure with a pre-existing directory at .tif.
+    const QString out2 = dir.filePath( "rollback_cube.tif" );
+    const QString sidecar2 = out2 + QStringLiteral( ".features.json" );
+    const QByteArray previousSidecar( 256, 'S' );
+    {
+        QFile f( sidecar2 );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        REQUIRE( f.write( previousSidecar ) == previousSidecar.size() );
+    }
+    REQUIRE( QDir().mkdir( out2 ) );
+
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "rs:feature_stack" );
+    REQUIRE( op != nullptr );
+    sicnu::operators::RSOperatorContext ctx( dir.path().toStdString() );
+    bool failed = false;
+    try
+    {
+        (void)op->run( makeSpillParams( out2 ), ctx );
+    }
+    catch ( const sicnu::operators::RSOperatorError & )
+    {
+        failed = true;
+    }
+    REQUIRE( failed );
+
+    QFile after( sidecar2 );
+    REQUIRE( after.open( QIODevice::ReadOnly ) );
+    CHECK( after.readAll() == previousSidecar );
+    after.close();
+    const QFileInfoList stagedLeftovers = QDir( dir.path() ).entryInfoList(
+        QStringList() << QStringLiteral( "*.tmp*" ) << QStringLiteral( "*.bak" ), QDir::Files );
+    CHECK( stagedLeftovers.isEmpty() );
+}

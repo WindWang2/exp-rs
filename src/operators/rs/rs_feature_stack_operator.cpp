@@ -346,15 +346,17 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
     // bands, GDAL exception) must not leave a truncated success-looking .tif.
     struct OutputCleanup {
         GdalDatasetWrapper &out;
-        const QString &path;
+        QString path;
+        QString sidecarPath;
         bool armed = true;
         ~OutputCleanup() {
-            if ( armed ) {
-                out.closeWithError( nullptr );
-                QFile::remove( path );
+            if (armed) {
+                out.closeWithError(nullptr);
+                sicnu::geo::atomic_fs::discardStaged(path.toStdString());
+                sicnu::geo::atomic_fs::discardStaged(sidecarPath.toStdString());
             }
         }
-    } outputCleanup{out, stagedOutPath};
+    } outputCleanup{out, stagedOutPath, stagedSidecar};
 
     for (int b = 0; b < bandCount; ++b) {
         out.setBandNoDataValue(b + 1, hasNodata[b] ? nodataRaw[b]
@@ -458,7 +460,8 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
     // The contract must ride on the open dataset (before close); oversized
     // contracts spill to the conventional sidecar next to the output. The
     // spill lands at the staged sidecar path and publishes with the cube.
-    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, stagedSidecar)) {
+    if (!sicnu::features::writeFeatureCubeMetadata(
+            out.dataset(), contract, stagedSidecar, QFileInfo(sidecarTarget).fileName())) {
         out.close();
         QFile::remove(stagedOutPath);
         QFile::remove(stagedSidecar);
@@ -466,33 +469,32 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
                               "failed to write the feature cube contract onto " + outputPath);
     }
 
-    outputCleanup.armed = false; // committed cleanly below
-
     QString closeErr;
     if (!out.closeWithError(&closeErr)) {
-        QFile::remove(stagedOutPath);
+        // outputCleanup stays armed and removes staged cube + staged sidecar.
         throw RSOperatorError(ErrorCode::GdalError,
                               "output flush failed (disk full?): " + closeErr.toStdString());
     }
 
-    // #2797: atomic publish — contract sidecar FIRST, cube LAST (presence of
-    // the main file is the completeness marker). A failed publish discards
-    // both staged files and leaves the previous target untouched.
-    try
-    {
-        if ( QFile::exists( stagedSidecar ) )
-            sicnu::geo::atomic_fs::publishStagedFile( stagedSidecar.toStdString(),
-                                                      sidecarTarget.toStdString() );
-        sicnu::geo::atomic_fs::publishStagedFile( stagedOutPath.toStdString(), outputPath );
-    }
-    catch ( const sicnu::geo::GeoError &e )
-    {
-        sicnu::geo::atomic_fs::discardStaged( stagedOutPath.toStdString() );
-        sicnu::geo::atomic_fs::discardStaged( stagedSidecar.toStdString() );
-        throw RSOperatorError( ErrorCode::FileNotWritable,
+    // #2797: sidecar + cube publish as one rollback-capable member group
+    // (sidecar first, main cube last) so a failed main publish never leaves
+    // a new sidecar beside an old cube (R2-10).
+    try {
+        if (QFile::exists(stagedSidecar)) {
+            sicnu::geo::atomic_fs::publishStagedMembers(
+                {{stagedSidecar.toStdString(), sidecarTarget.toStdString()},
+                 {stagedOutPath.toStdString(), outputPath}});
+        } else {
+            sicnu::geo::atomic_fs::publishStagedFile(stagedOutPath.toStdString(), outputPath);
+        }
+    } catch (const sicnu::geo::GeoError &e) {
+        sicnu::geo::atomic_fs::discardStaged(stagedOutPath.toStdString());
+        sicnu::geo::atomic_fs::discardStaged(stagedSidecar.toStdString());
+        throw RSOperatorError(ErrorCode::FileNotWritable,
                               "failed to publish the feature cube onto " + outputPath
-                                  + ": " + e.what() );
+                                  + ": " + e.what());
     }
+    outputCleanup.armed = false; // committed: guard stands down only after publish
 
     Json::Value result(Json::objectValue);
     result["output"] = outputPath;

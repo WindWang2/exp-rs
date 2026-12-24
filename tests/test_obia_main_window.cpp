@@ -16,6 +16,7 @@
 
 #include "jobs/job_engine.h"
 #include "operators/framework/rs_operator_registry.h"
+#include "operators/framework/rs_operator_error.h"
 #include "processing/framework/task_center.h"
 #include "support/bounded_wait.h"
 
@@ -28,9 +29,25 @@
 #include <QScopeGuard>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QAbstractButton>
+#include <QMessageBox>
+#include <QThread>
+#include <QTimer>
 #include <QToolBar>
 
 #include <gdal.h>
+
+struct RsObiaWindowTestAccess
+{
+    static QString &segPath( RsObiaMainWindow &w ) { return w.m_segLabelsPath; }
+    static QString &pendingSegPath( RsObiaMainWindow &w ) { return w.m_pendingSegLabelsPath; }
+    static QString &pendingHierFinePath( RsObiaMainWindow &w ) { return w.m_pendingHierarchyFinePath; }
+    static QMap<quint32, int> &labels( RsObiaMainWindow &w ) { return w.mSegmentLabels; }
+    static bool startRehydrate( RsObiaMainWindow &w, RsObiaMainWindow::PendingOp op, bool usedOtb )
+    { return w.startRehydration( op, usedOtb ); }
+    static bool rehydrateRunning( RsObiaMainWindow &w )
+    { return w.m_rehydrateWatcher && w.m_rehydrateWatcher->isRunning(); }
+};
 
 namespace
 {
@@ -322,12 +339,16 @@ TEST_CASE( "ObiaMainWindow: hierarchy-chain features uses the fine labels raster
     REQUIRE( hierInfo.algorithmId == QStringLiteral( "rs:obia_hierarchy" ) );
     const QString finePath = QString::fromStdString(
         hierInfo.jobRequest.params["outputFine"].asString() );
-    REQUIRE( QFileInfo( finePath ).fileName() == QStringLiteral( "hier_fine.tif" ) );
+    REQUIRE( QFileInfo( finePath ).fileName().startsWith( QStringLiteral( "hier_fine" ) ) );
+    REQUIRE( finePath.endsWith( QStringLiteral( ".tif" ) ) );
 
     window.cancelActiveTask();
     REQUIRE( !window.isBusy() );
 
     REQUIRE( createLabelRaster( finePath, 2048, 2048 ) );
+    // #2819/R2-13: cancel clears pending paths; stage the post-rehydrate
+    // pending fine path that the real chain passes to startFeaturesTask.
+    RsObiaWindowTestAccess::pendingHierFinePath( window ) = finePath;
 
     // The chained call PendingOp::Hierarchy makes after rehydrate:
     // startFeaturesTask( 0, /*afterHierarchyBuild=*/true ). Labels must be
@@ -341,7 +362,8 @@ TEST_CASE( "ObiaMainWindow: hierarchy-chain features uses the fine labels raster
     const QString labels = QString::fromStdString(
         featInfo.jobRequest.params["labels"].asString() );
     REQUIRE( labels == finePath );
-    REQUIRE( QFileInfo( labels ).fileName() == QStringLiteral( "hier_fine.tif" ) );
+    REQUIRE( QFileInfo( labels ).fileName().startsWith( QStringLiteral( "hier_fine" ) ) );
+    REQUIRE( labels.endsWith( QStringLiteral( ".tif" ) ) );
     REQUIRE( !labels.contains( QStringLiteral( "seg_labels.tif" ) ) );
 
     window.cancelActiveTask();
@@ -456,52 +478,277 @@ TEST_CASE( "OBIA/MapTools: RsSegmentSelectTool highlight survives canvas teardow
 }
 
 
-// #2818/#2819: the OBIA busy contract covers the async rehydration watcher,
-// and a refused apply keeps the CONFIRMED output generation — the task
-// writes PENDING paths that promote only when the user accepts, so
-// classify/export can never mix old in-memory labels with refused outputs.
-// The full async chain needs a live JobEngine + operator run; the contract
-// here is pinned at the window seam (construction + source contracts), the
-// same lane the GUI regression suites use for cross-thread redesign debt.
-TEST_CASE( "ObiaMainWindow busy covers rehydration and applies are generation-atomic (_ocr_p1_2818 _ocr_p1_2819)",
-           "[obia][ui][ocr_p1_2818][ocr_p1_2819]" )
+namespace
+{
+
+bool writeMockLabelGeoTiff( const QString &path )
+{
+    GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+    if ( !driver )
+        return false;
+    GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), 16, 16, 1, GDT_UInt32, nullptr );
+    if ( !ds )
+        return false;
+    QVector<quint32> row( 16 );
+    for ( int r = 0; r < 16; ++r )
+    {
+        for ( int c = 0; c < 16; ++c )
+            row[c] = static_cast<quint32>( ( r * 16 + c ) % 4 + 1 );
+        GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Write, 0, r, 16, 1,
+                      row.data(), 16, 1, GDT_UInt32, 0, 0 );
+    }
+    double gt[6] = { 100.0, 1.0, 0.0, 200.0, 0.0, -1.0 };
+    GDALSetGeoTransform( ds, gt );
+    GDALClose( ds );
+    return true;
+}
+
+bool writeMockFeaturesCsv( const QString &path )
+{
+    QFile f( path );
+    if ( !f.open( QIODevice::WriteOnly | QIODevice::Text ) )
+        return false;
+    const QByteArray header =
+        "segment_id,area,perimeter,shape_index,compactness,rectangularity,aspect_ratio,"
+        "mean_b1,stddev_b1,min_b1,max_b1,glcm_contrast_b1,glcm_correlation_b1,glcm_energy_b1,"
+        "glcm_homogeneity_b1\n";
+    f.write( header );
+    for ( int id = 1; id <= 4; ++id )
+    {
+        f.write( QStringLiteral( "%1,10,12,1.0,1.0,1.0,1.0,1.5,0.5,0.5,2.5,0.1,0.2,0.3,0.4\n" )
+                     .arg( id ).toUtf8() );
+    }
+    return true;
+}
+
+void pumpGuiEvents()
+{
+    QCoreApplication::processEvents();
+}
+
+int &errorModalCount()
+{
+    static int count = 0;
+    return count;
+}
+
+bool &expectConfirmNo()
+{
+    static bool expect = false;
+    return expect;
+}
+
+bool &noClickedFlag()
+{
+    static bool clicked = false;
+    return clicked;
+}
+
+void handleModalDialogs()
+{
+    for ( QWidget *w : QApplication::topLevelWidgets() )
+    {
+        auto *mb = qobject_cast<QMessageBox *>( w );
+        if ( !mb || !mb->isVisible() )
+            continue;
+        if ( expectConfirmNo() )
+        {
+            if ( QAbstractButton *noBtn = mb->button( QMessageBox::No ) )
+            {
+                noClickedFlag() = true;
+                noBtn->click();
+                return;
+            }
+        }
+        if ( mb->icon() == QMessageBox::Critical || mb->icon() == QMessageBox::Warning )
+        {
+            ++errorModalCount();
+            fprintf( stderr, "[test error modal] %s\n", mb->text().toUtf8().constData() );
+            fflush( stderr );
+        }
+        mb->accept(); // dismiss information boxes inside their own test scope
+    }
+}
+
+} // namespace
+
+
+TEST_CASE( "ObiaMainWindow: busy admission covers an in-flight rehydration (_ocr_p1_2818)",
+           "[obia][ui][ocr_p1_2818]" )
 {
     ensureApp();
-
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
     RsObiaMainWindow window;
-    // #2818: with no task and no rehydration the window admits new work.
+    const QString raster = createLargeTestRaster( tmp.path() );
+    REQUIRE( !raster.isEmpty() );
+    REQUIRE( window.loadRasterFile( raster ) );
     REQUIRE_FALSE( window.isBusy() );
+    errorModalCount() = 0;
+    expectConfirmNo() = false;
+    QTimer modalTimer;
+    QObject::connect( &modalTimer, &QTimer::timeout, &modalTimer, handleModalDialogs );
+    modalTimer.start( 15 );
 
-    auto readRepo = []( const char *relative ) {
-        QFile f( QStringLiteral( CMAKE_SOURCE_DIR ) + QStringLiteral( "/" ) +
-                 QString::fromUtf8( relative ) );
-        REQUIRE( f.open( QIODevice::ReadOnly ) );
-        return QString::fromUtf8( f.readAll() );
+    // Mock features so the post-rehydration chain settles cleanly on its own.
+    auto &center = sicnu::TaskCenter::instance();
+    center.shutdownForTests();
+    auto &engine = sicnu::jobs::JobEngine::instance();
+    engine.clearExecutors();
+    const auto cleanupJobs = qScopeGuard( [&] {
+        center.shutdownForTests();
+        engine.clearExecutors();
+    } );
+    engine.registerExecutor( "rs:obia_features",
+        []( const sicnu::jobs::JobRequest &req, sicnu::operators::RSOperatorContext & ) {
+            const QString csvPath = QString::fromStdString( req.params["output"].asString() );
+            writeMockFeaturesCsv( csvPath );
+            return Json::Value( Json::objectValue );
+        } );
+
+    // A large label raster keeps the pool-thread rehydration reader busy long
+    // enough to assert admission refusal deterministically.
+    const QString bigLabels = tmp.filePath( QStringLiteral( "big_labels.tif" ) );
+    REQUIRE( createLabelRaster( bigLabels, 4000, 4000 ) );
+    RsObiaWindowTestAccess::segPath( window ) = bigLabels;
+
+    REQUIRE( RsObiaWindowTestAccess::startRehydrate(
+        window, RsObiaMainWindow::PendingOp::Segmentation, false ) );
+    REQUIRE( RsObiaWindowTestAccess::rehydrateRunning( window ) );
+    REQUIRE( window.isBusy() );
+
+    RsObiaMainWindow::SegmentOptions opts;
+    opts.rasterPath = raster;
+    CHECK( window.startSegmentationTask( opts ) == -1 );
+    CHECK( window.startHierarchyTask( 5, 15.0, 10 ) == -1 );
+    CHECK( window.startFeaturesTask( -1, false ) == -1 );
+
+    // Once rehydration (and its chained mock features) settles, busy clears.
+    REQUIRE( sicnu_test::waitUntil( [&] { return !window.isBusy(); }, 20000,
+                                   [] { return std::string( "rehydration chain settles" ); },
+                                   [] { pumpGuiEvents(); } ) );
+    modalTimer.stop();
+    CHECK( errorModalCount() == 0 );
+}
+
+TEST_CASE( "ObiaMainWindow: refused apply keeps confirmed outputs and pending paths are per-task (_ocr_p1_2819)",
+           "[obia][ui][ocr_p1_2819]" )
+{
+    ensureApp();
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    RsObiaMainWindow window;
+    const QString raster = createLargeTestRaster( tmp.path() );
+    REQUIRE( !raster.isEmpty() );
+    REQUIRE( window.loadRasterFile( raster ) );
+
+    auto &center = sicnu::TaskCenter::instance();
+    center.shutdownForTests();
+    auto &engine = sicnu::jobs::JobEngine::instance();
+    engine.clearExecutors();
+    sicnu_test::TestGate holdSegmentJobs;
+    const auto cleanupJobs = qScopeGuard( [&] {
+        holdSegmentJobs.open();
+        window.cancelActiveTask();
+        center.shutdownForTests();
+        engine.clearExecutors();
+    } );
+
+    bool holdSegments = false;
+    QStringList segOutputs;
+    engine.registerExecutor( "rs:obia_segment",
+        [&]( const sicnu::jobs::JobRequest &req, sicnu::operators::RSOperatorContext &ctx ) {
+            const QString outPath = QString::fromStdString( req.params["output"].asString() );
+            if ( holdSegments )
+            {
+                holdSegmentJobs.wait();
+                ctx.throwIfCancelled();
+                return Json::Value( Json::objectValue );
+            }
+            segOutputs.append( outPath );
+            if ( !writeMockLabelGeoTiff( outPath ) )
+                throw sicnu::operators::RSOperatorError(
+                    sicnu::operators::ErrorCode::FileNotWritable, "mock label write failed" );
+            return Json::Value( Json::objectValue );
+        } );
+    engine.registerExecutor( "rs:obia_features",
+        []( const sicnu::jobs::JobRequest &req, sicnu::operators::RSOperatorContext & ) {
+            if ( !writeMockFeaturesCsv( QString::fromStdString( req.params["output"].asString() ) ) )
+                throw sicnu::operators::RSOperatorError(
+                    sicnu::operators::ErrorCode::FileNotWritable, "mock features csv write failed" );
+            return Json::Value( Json::objectValue );
+        } );
+
+    RsObiaMainWindow::SegmentOptions opts;
+    opts.rasterPath = raster;
+
+    errorModalCount() = 0;
+    noClickedFlag() = false;
+    expectConfirmNo() = false;
+    QTimer modalTimer;
+    QObject::connect( &modalTimer, &QTimer::timeout, &modalTimer, handleModalDialogs );
+    modalTimer.start( 15 );
+
+    // 1. Full flat-segmentation chain: segment → rehydrate → features(-1,false)
+    //    → apply. On the broken #2819 first cut startFeaturesTask(-1,false)
+    //    read the still-empty confirmed m_segLabelsPath and returned -1, so
+    //    the chain silently never applied (segmentCount stayed 0).
+    REQUIRE( window.startSegmentationTask( opts ) > 0 );
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return !segOutputs.isEmpty() && window.segmentCount() > 0 && !window.isBusy(); },
+        20000, [] { return std::string( "first flat segmentation chain applies" ); },
+        [] { pumpGuiEvents(); } ) );
+    REQUIRE( segOutputs.size() == 1 );
+    const QString confirmedPath = segOutputs.first();
+    CHECK( RsObiaWindowTestAccess::segPath( window ) == confirmedPath );
+    CHECK( RsObiaWindowTestAccess::pendingSegPath( window ).isEmpty() );
+    CHECK( QFile::exists( confirmedPath ) );
+
+    auto readFileBytes = []( const QString &path ) {
+        QFile f( path );
+        if ( !f.open( QIODevice::ReadOnly ) )
+            return QByteArray();
+        return f.readAll();
     };
-    const QString windowSource = readRepo( "src/app/obia/rs_obia_main_window.cpp" );
-    const QString headerSource = readRepo( "src/app/obia/rs_obia_main_window.h" );
+    const QByteArray confirmedBefore = readFileBytes( confirmedPath );
+    REQUIRE( !confirmedBefore.isEmpty() );
 
-    // #2818: busy admission includes the rehydration watcher, and the
-    // rehydration chain starts are checked (no silently dropped results).
-    REQUIRE( headerSource.contains( "bool isBusy() const;" ) );
-    REQUIRE( windowSource.contains(
-        "m_rehydrateWatcher && m_rehydrateWatcher->isRunning()" ) );
-    REQUIRE( windowSource.contains(
-        "if ( !startRehydration( PendingOp::Segmentation, m_pendingSegUsedOtb )" ) );
+    // 2. Second segmentation with training labels present → user clicks "No"
+    //    on the confirm dialog. Refusal must preserve the confirmed file
+    //    bytes AND the confirmed path, and remove only the refused pending
+    //    file (a distinct scratch file from the confirmed one).
+    RsObiaWindowTestAccess::labels( window ).insert( 1, 1 );
+    expectConfirmNo() = true;
 
-    // #2819: tasks write PENDING scratch paths, never the confirmed paths.
-    REQUIRE( windowSource.contains(
-        "m_pendingSegLabelsPath = scratchPath( QStringLiteral( \"seg_labels.tif\" ) )" ) );
-    REQUIRE( windowSource.contains( "params[\"output\"] = m_pendingSegLabelsPath.toStdString()" ) );
-    REQUIRE( windowSource.contains( "m_pendingHierarchyFinePath = scratchPath" ) );
-    // The rehydration parses the pending outputs, not the confirmed ones.
-    REQUIRE( windowSource.contains( "? m_pendingSegLabelsPath : m_segLabelsPath" ) );
-    // Apply promotes pending -> confirmed exactly once, atomically with the
-    // parsed labels; refuse deletes the pending product.
-    REQUIRE( windowSource.contains( "m_segLabelsPath = m_pendingSegLabelsPath;" ) );
-    REQUIRE( windowSource.contains( "QFile::remove( m_pendingSegLabelsPath )" ) );
-    REQUIRE( windowSource.contains( "m_hierarchyFinePath = m_pendingHierarchyFinePath;" ) );
-    REQUIRE( windowSource.contains( "QFile::remove( pending )" ) );
+    REQUIRE( window.startSegmentationTask( opts ) > 0 );
+    const bool settled = sicnu_test::waitUntil(
+        [&] { return noClickedFlag() && !window.isBusy() && window.pendingTaskId() < 0; },
+        20000, [] { return std::string( "refused second segmentation settles" ); },
+        [] { pumpGuiEvents(); } );
+    modalTimer.stop();
+    REQUIRE( settled );
+    CHECK( noClickedFlag() );
+    CHECK( errorModalCount() == 0 );
+
+    REQUIRE( segOutputs.size() == 2 );
+    const QString secondPendingPath = segOutputs.at( 1 );
+    CHECK( secondPendingPath != confirmedPath );
+    CHECK( RsObiaWindowTestAccess::segPath( window ) == confirmedPath );
+    CHECK( RsObiaWindowTestAccess::pendingSegPath( window ).isEmpty() );
+    CHECK( readFileBytes( confirmedPath ) == confirmedBefore );
+    CHECK_FALSE( QFile::exists( secondPendingPath ) );
+
+    // 3. Cancel during a held task clears pending path bookkeeping (R2-13) so
+    //    stale pending paths are never picked up by later rehydrations.
+    holdSegments = true;
+    REQUIRE( window.startSegmentationTask( opts ) > 0 );
+    const QString heldPending = RsObiaWindowTestAccess::pendingSegPath( window );
+    CHECK( !heldPending.isEmpty() );
+    window.cancelActiveTask();
+    CHECK( RsObiaWindowTestAccess::pendingSegPath( window ).isEmpty() );
+    CHECK( RsObiaWindowTestAccess::pendingHierFinePath( window ).isEmpty() );
+    CHECK( !window.isBusy() );
+    holdSegmentJobs.open();
 }
 
 #endif // SICNU_HAS_OPENCV

@@ -12,6 +12,7 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "rs_spectral_reference_input.h"
 #include "rs_partial_output_guard.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <gdal.h>
 
@@ -140,27 +141,33 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
     const int tileWidth = 512;
     const int tileHeight = 512;
 
-    QStringList guardedPaths{ QString::fromStdString(outputPath) };
     const std::string errorPath = getString(params, "errorOut", "");
-    if (!errorPath.empty())
-        guardedPaths.append(QString::fromStdString(errorPath));
+    // #2772: both datasets write to staged paths next to their targets and
+    // publish only after clean close. The close-first callback is registered
+    // BEFORE the first create() so a failing errorOut create unwinds with the
+    // abundance handles already closed — and cleanup only ever removes
+    // staged files, never a previous product at the target path (WP A / Gate 1).
+    const QString outputTarget = QString::fromStdString(outputPath);
+    const QString errorTarget = QString::fromStdString(errorPath);
+    const QString stagedOut = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor(outputTarget.toStdString()));
+    const QString stagedErr = errorTarget.isEmpty()
+                                  ? QString()
+                                  : QString::fromStdString(
+                                        sicnu::geo::atomic_fs::reservedStagedPathFor(errorTarget.toStdString()));
+    QStringList guardedPaths{ stagedOut };
+    if (!stagedErr.isEmpty())
+        guardedPaths.append(stagedErr);
 
     GdalDatasetWrapper outDataset;
     GdalDatasetWrapper errorDataset;
     PartialOutputGuard partialGuard(guardedPaths);
-    // #2772: register the close-first callback BEFORE the first create() —
-    // the registration used to happen only after the errorOut create, so a
-    // failing errorOut create unwound with the abundance dataset still open
-    // and the guard's removal hit a Windows sharing violation, leaving a
-    // truncated abundance GeoTIFF at the output path. Same convention as the
-    // sparse branch: every create() runs with the closure already armed
-    // (closing an already-closed wrapper is a no-op).
     partialGuard.setCloseFirst([&outDataset, &errorDataset] {
         outDataset.closeWithError(nullptr);
         errorDataset.closeWithError(nullptr);
     });
 
-    if (!outDataset.create(QString::fromStdString(outputPath), width, height, nEndmembers, GDT_Float32,
+    if (!outDataset.create(stagedOut, width, height, nEndmembers, GDT_Float32,
                            ds.geoTransform(), ds.projection()))
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to create output abundance dataset: " + outputPath);
@@ -170,7 +177,7 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
 
     if (!errorPath.empty())
     {
-        if (!errorDataset.create(QString::fromStdString(errorPath), width, height, 1, GDT_Float32,
+        if (!errorDataset.create(stagedErr, width, height, 1, GDT_Float32,
                                  ds.geoTransform(), ds.projection()))
             throw RSOperatorError(ErrorCode::FileNotWritable,
                                   "Failed to create error output dataset: " + errorPath);
@@ -291,6 +298,23 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
                                   errorCloseError.isEmpty()
                                       ? "Failed to finalize reconstruction-error raster"
                                       : errorCloseError.toStdString());
+    }
+    // All dataset handles are closed: publish staged groups (error product
+    // first, abundance product last). On publish failure the guard is still
+    // armed and discards the remaining staged files.
+    try
+    {
+        if (!stagedErr.isEmpty())
+            sicnu::geo::atomic_fs::publishStagedGroup(stagedErr.toStdString(), errorTarget.toStdString());
+        sicnu::geo::atomic_fs::publishStagedGroup(stagedOut.toStdString(), outputTarget.toStdString());
+    }
+    catch (const sicnu::geo::GeoError &e)
+    {
+        sicnu::geo::atomic_fs::discardStaged(stagedOut.toStdString());
+        if (!stagedErr.isEmpty())
+            sicnu::geo::atomic_fs::discardStaged(stagedErr.toStdString());
+        throw RSOperatorError(ErrorCode::FileNotWritable,
+                              std::string("Failed to publish unmixing outputs: ") + e.what());
     }
     partialGuard.disarm();
 

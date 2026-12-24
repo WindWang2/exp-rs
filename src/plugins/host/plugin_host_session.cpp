@@ -138,7 +138,7 @@ std::shared_ptr<PluginHostProcessSession> PluginHostProcessSession::spawn(
     // (which correctly widens) would have launched it. Decode through the
     // same UTF-8 boundary helper the spawn contract uses.
     const DWORD attributes = ::GetFileAttributesW(
-        portable::wideFromUtf8( options.workerPath ).c_str() );
+        portable::widePathFromUtf8( options.workerPath ).c_str() );
     if ( attributes == INVALID_FILE_ATTRIBUTES )
     {
         diagnostics.add( PluginDiagnosticCode::HostProcessUnavailable,

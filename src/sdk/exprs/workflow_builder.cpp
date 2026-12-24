@@ -5,6 +5,8 @@
 
 #include "exprs/workflow_schema.h"
 
+#include <stdexcept>
+
 namespace exprs {
 
 WorkflowStepBuilder::WorkflowStepBuilder( WorkflowBuilder *owner, Json::ArrayIndex index )
@@ -121,6 +123,10 @@ WorkflowStepBuilder WorkflowBuilder::addStepOfKind( const std::string &id,
 Json::Value &WorkflowBuilder::stepAt( Json::ArrayIndex index )
 {
     Json::Value &steps = mDocument["steps"];
+    // Refuse a stale index (e.g. builder kept across owner reassignment):
+    // steps[index] on jsoncpp would silently append null elements to reach it.
+    if ( index >= steps.size() )
+        throw std::out_of_range( "WorkflowStepBuilder: step index out of range" );
     return steps[index];
 }
 

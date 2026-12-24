@@ -15,6 +15,7 @@
 
 #include <cstring>
 #include <filesystem>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -37,10 +38,19 @@ std::string defaultPluginHostWorkerPath()
     // them right back through the ACP. Discover through the wide API and
     // return the path via the single-source utf8 boundary helpers so a
     // Chinese/any-Unicode install directory survives the whole trip.
-    wchar_t buffer[ MAX_PATH ];
-    const DWORD size = ::GetModuleFileNameW( nullptr, buffer, MAX_PATH );
-    if ( size > 0 && size < MAX_PATH )
-        exePath = std::filesystem::path( buffer ).parent_path();
+    for ( DWORD capacity = MAX_PATH; capacity <= 32768; capacity *= 2 )
+    {
+        std::vector<wchar_t> buffer( capacity, L'\0' );
+        const DWORD size = ::GetModuleFileNameW( nullptr, buffer.data(), capacity );
+        if ( size == 0 )
+            break;
+        if ( size < capacity )
+        {
+            exePath = std::filesystem::path(
+                          std::wstring( buffer.data(), size ) ).parent_path();
+            break;
+        }
+    }
 #else
     std::error_code ec;
     exePath = std::filesystem::read_symlink( "/proc/self/exe", ec ).parent_path();

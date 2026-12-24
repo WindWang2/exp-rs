@@ -98,3 +98,61 @@ autonomy=full：每条决策记录 = 备选项 + 采用默认 + 依据。追加�
 
 - R1-03（BASELINE.md:28）：`catalog_service.cpp` 在 #2863 中的 hunk 实为 **#2759 `readJsonFile` 的 `parseBounded` 迁移**（`@@ -497,11 +498,11 @@` + 头 include），不是「#2774 collection 过滤修复」——#2774 修复实际位于 `src/geospatial/catalog/asset_query.cpp`。本分支未修改 `catalog_service.cpp`，该描述笔误对代码与裁决无影响。
 - R1-04（D-001 / BASELINE.md:22）：#2863 正文认领计数原文「25 条（14 P0+11 P1…）」为计数笔误；实际 #2863 正文列出 14 个 P0 编号 + 18 个不同 P1 编号（BASELINE.md:19 已逐字列出这 18 个 P1）。无论按 25、32 还是 33 计，与本 track 21 条的交集均为 **0**。
+
+## D-014 Phase 7（审查 R3-01）· #2772 改为真 staged 双输出 + 关句柄后组发布
+
+- 审查发现：Phase 1 的 #2772 只把 `setCloseFirst` 提前到 `create` 前，仍直写 `outputPath` 并由 `PartialOutputGuard` 失败时删除 `outputPath` —— 违反 WP A「每条配旧成果字节不变用例」与 Gate 1「旧目标 sha256 不变」。旧测试在全新目录断言 `!exists(output)`，Linux 下 RED 也 passed（当时误记 `not-reproduced-on-linux` 并引用了不存在的 `D-012`）。
+- 备选：(a) 保留 guard 重排 + 补顺序源码钉、记偏离 (b) 与其他四处一致改 staged 输出 + 旧目标字节断言。
+- 采用：**(b)**。`output` 与 `errorOut` 都用 `reservedStagedPathFor` 建 staged 文件，`PartialOutputGuard` 只守护 staged 路径且 `setCloseFirst` 仍在首次 `create` 前注册；两个 dataset `closeWithError` 成功后 `publishStagedGroup`（errorOut 先、abundance 后）再 `disarm`，publish 抛错由 guard + `discardStaged` 清 staged 并抛 typed `FileNotWritable`。
+- 关键更正：预置旧成果文件后，errorOut create 失败在 **Linux 同样触发旧目标被 guard 删除的 RED**（旧 guard 删除的是 `outputPath` 本身，与 Windows sharing violation 无关）→ 本缺陷在 Linux 有真行为 RED（预置旧目标字节断言失败），修复后 GREEN。Phase 1 EVIDENCE 中「#2772 RED passed（预期）/ not-reproduced-on-linux / 详 D-012」系当时错误判断与悬空编号，以此条与 Phase 7 EVIDENCE 为准。
+- 顺带勘误：D-008 中「无合suitable 目标」为输入笔误（应为「无合适目标」）。
+
+## D-015 Phase 7（R3-02 / R2-07）· #2769 NoData 旁路的可精确表示域
+
+- 备选：(a) 任意有限整数哨兵都转 Int32 穿透 (b) 仅整数且 |v| ≤ 2^24（float32 精确整数界、必在 Int32 内）穿透，其余有限非整/超域浮点哨兵保持 `toLabel` 类型化拒绝 (c) 非整数/超大哨兵改 Float32 输出保留原值。
+- 采用：**(b)**。(a) 对 `-3.4e38` 触发 float→int UB、对 `-0.5` 截断成 `0` 却声明 NoData=`-0.5`（NoData 失效）；>2^24 整数 `block` float 读虽与 sentinel 同舍入可匹配，但相邻整数类会舍入成同一 float 被误当 NoData。(c) 改变 `rs:recode` 整型标签栅格输出契约，超出最小修复。(b) 覆盖全部真实整型标签背景（255、65535、-9999 等），`-3.4e38`/`-0.5` 走 `toLabel` 既有 `InvalidInputData` 类型化拒绝（`toLabel` 原文即声明拒绝 float sentinel）。
+- 测试同步补强：`map["255"] = 7` 显式映射哨兵以证明映射旁路（不只靠未映射透传）；补 UInt16 60000 与 `-3.4e38` 拒绝用例。
+
+## D-016 Phase 7（R3-04 / R2-06）· #2785 分母口径与 Gate 4 判定词措辞
+
+- 分母缺陷：abstention 行 `continue` 时未入 `matchedIds`，故已包含在 `truthRowsWithoutMatrixCell` 内；同时把该计数再连同 `predictionsAbstained` 相加会双算 abstention（50 对+50 弃权 → 分母 150、OA 0.333），且把 `ignoreLabels` / 空 truth 标签行也算进分母（违背 `evaluation.h` "excluded from ALL metric denominators"）。
+- 采用：在 truth 行循环里单独统计 `unmatchedEvaluableTruthRows`（`!truthClass.isEmpty() && labelIndex.contains && !ignoreLabels.contains` 且不在 `matchedIds`）；调用 `metricResultsFromConfusion` 传 `abstentions = predictionsAbstained`、`missingPredictions = max(0, unmatchedEvaluableTruthRows - predictionsAbstained)`（abstention 检查在 ignore/空标签检查之后，故所有 abstention 行都 ⊆ unmatchedEvaluableTruthRows，两者相加恰为 unmatchedEvaluableTruthRows，各计一次）。coverage 记录字段 `unmatched_truth_rows` 保持原定义不动。
+- 对既有 `:242`（coverage-record 用例）的影响：master 上 `makeDefinition()` 词表含 `"forest"`（含 prediction 标签并入 labelSet），`x1` 实际是第 2 个矩阵单元而非未匹配 → master 在该断言得 `0.333`（测试期望 `0.5` 属 master 既有失败）。修正后本分支在该断言回到与 master **完全一致的数值 `1/3`**（此前错误公式给的是 `1/6`），基线失败性质不变、数值无分歧。
+- Gate 4 括号措辞与 WP D 对齐：WP D 交付物明文「Benchmark 缺失 prediction 计入分母或判 Indeterminate」，本 track 选计入分母路线（status `Completed`、OA=0.01、support=100，另保留 `accuracy_scored_only`），非「证据缺失却给通过」——用例对该边界做了断言，选择记此条（Gate 4 口径说明）。
+
+## D-017 Phase 7（R3 表 #2784 备注）· `annotationsOfSample` 保留默认空版本参数
+
+- 新参数 `datasetVersionId = QString()` 置于参数表末尾、默认空，保持所有既有内部调用方源码兼容（Surgical Changes）；生产 QA / leakage 审计两处（`data_platform_tools.cpp`）显式传 `sample.datasetVersionId()`。头文件注释说明显式空版本 = legacy 跨版本并集语义。审查 #2 核实 SQL 占位符与 bind 1–4 / 1–3 顺序数量正确、版本值非空。
+
+## D-018 Phase 7（R3-06/R3-07/R2-01/R2-02/R2-13）· OBIA pending/confirmed 与测试方式定稿
+
+- 修正 D-011 与 EVIDENCE:143 早期临时说法：#2818/#2819 **完整按最小契约闭合为 `fixed`**，不采用 `wontfix-needs-design`（PR_BODY 处置表与 D-011 以此条统一口径）。
+- 代码契约：
+  1. `isBusy()` 含 `m_rehydrateWatcher->isRunning()`（#2818 原有逻辑保留），并在 `submitOperatorTask` 入口补 `isBusy()` 单飞兜底（此时 `m_pendingTaskId` 尚未写入，不会自锁）。
+  2. `scratchPath` 每次调用生成唯一文件名（`<base>_<自增序号>.<suffix>`），从根上保证 `pending != confirmed`，任何未确认任务都不会就地覆写已确认栅格。
+  3. 拒绝只通过 `discardPendingSegLabelPath()` / `discardPendingHierarchyPaths()` 删除非 confirmed 的 pending 文件；提升仅在 pending 非空时切换 confirmed 路径。`startFeaturesTask(level < 0, false)` 平面分割链也优先消费 `m_pendingSegLabelsPath`（R2-01：此前只改了 hierarchy 分支导致首次平面分割链静默断掉）；`onRehydrateFinished` 对平面链 `startFeaturesTask` 返回值做 `< 0` 检查并用 statusBar + 日志报错、清理 pending（不用模态 QMessageBox 阻塞后台链）。
+  4. 失败/取消/提交被拒/rehydration 失败统一调 `discardAllPendingLabelPaths()` 清 pending 文件与路径成员，杜绝残留 pending 被后续 fallback 消费（R2-13）。
+- 测试：弃用全部源码字符串钉，改为通过 `JobEngine::registerExecutor` 注入模拟 `rs:obia_segment` / `rs:obia_features` 执行体（真实写标签 GeoTIFF 与特征 CSV 文件），驱动**生产全链** `startSegmentationTask → TaskCenter → rehydrate → startFeaturesTask → apply/refuse`：
+  - #2818：真实 `startRehydration` 跑大标签栅格时断言 `isBusy()` 为真且 `startSegmentationTask` / `startHierarchyTask` / `startFeaturesTask` 全部返回 `-1`，链稳定后 `isBusy()` 恢复 false。
+  - #2819：第一轮真实全链走到 apply（`segmentCount() > 0`、`m_segLabelsPath` 切到第 1 代路径）；第二轮预置训练标签并经 `QTimer` 点击真实 `QMessageBox` 的 **No**，断言 confirmed 文件字节不变、confirmed 路径不变、两代 pending 路径不同且被拒 pending 文件已删除；另断言 `cancelActiveTask()` 清空 pending 路径成员。
+
+## D-019 Phase 7（R3-10 / R2-09）· Gate 1「无 `.partial` 残留」与 F09 `.partial` 取证契约的调和
+
+- 事实：#2768 issue 本体缺陷是「未提交失败/取消把**既有目标**改名成 `.partial` 甚至删除」。仓库既有 F09 契约（`otb_operator_base.cpp` 注释与 master 代码一致，既有测试 `test_otb_operators.cpp:456/:511/:561` 明文要求）则规定「**本次运行产生的**半成品在失败/取消/超时时保留为 `<target>.partial` 供取证，绝不当作成功产品」。
+- 采用（justified，不改 F09 既有测试）：保留 F09 取证命名 `<target>.partial`；旧目标本身字节不变、永不被改名/删除。Gate 1 的「无 `.partial` 残留」在 #2768 上落实为：**旧目标未被改名为 `.partial`、目标路径无半成品残留、目录无 staged `.tmp` 文件/伴生 sidecar 残留**。为此在 `OutputCleanup` 里补清 staged sidecars（`sidecarsFor` + `removeFileQuiet`），`.partial` 覆盖旧 `.partial` 的行为与 master 完全一致（不改历史行为）。测试保留 Section 2 `.partial` 存在断言（与 F09 一致）并断言旧目标字节全等 + 无 `.tmp` 残留。
+
+## D-020 Phase 7（R3-05 / R2-08 / R2-12）· #2787 等价判定收紧与用例命名归属
+
+- #2787 的 Gate 4 用例真正落到改写后的 `Slice D: operator group rule accepts a different but declared-equal operator (_ocr_p1_2787)`（TEST_CASE 名内嵌编号，Catch2 CTest 测试名即 TEST_CASE 名，`-R '_ocr_p1_2787'` 可选中），并补第三段「一步 digest 相等、另一共享步骤 digest 为空」反例。原合并用例改为仅 #2786 的 `(_ocr_p1_2786)`。
+- 语义：profile 接受的 `equivalent` 现在要求 `alignment.matches` 中**每个**匹配步骤 `outputVerify == Verify::Equal`（原为「任意一个」），否则 `incomplete` + 命名 gap，且保留 `additionalFindings`（被接受的规则证据不丢，R2-12）。
+
+## D-021 Phase 7（R2-05 / R2-10 / R2-16 / R3-13）· 共享 sidecar 枚举与 feature cube 元数据/发布
+
+- `sidecarsFor`（`atomic_fs.cpp`）：扩展名大小写不敏感剥离；stem 后缀含 `.shx/.SHX` 等大小写双候选（固定位置）与 `.shp.xml`（仅 `.shp`）；world file `.tfw`（`.tif`）/`.jgw`+`.jpw`（`.jpg`）取 stem 拼接；追加族保留 `.aux`、`.aux.xml`、`.ovr`、`.sicnu-manifest.json`。条件分支只依赖 `lowerExt`（staged 与 target 相同），保证 `publishStagedGroup` 按索引配对时 staged/target 长度与顺序严格一致。与 #2863 在该文件的 hunk（`recoverFromJournalFile` :497-506）不相交。
+- OTB staged 参数改写剥离 `?&...` 扩展文件名查询后缀用于 staged 命名与 publish/rename 目标（纯文件路径），查询后缀原样传给子进程 OTB 参数；`buildResult` 仍返回用户原始 `params`（含原查询串的目标拼写由调用方原参决定，与既有行为一致）。
+- `writeFeatureCubeMetadata` 新增默认参数 `declaredSidecarName = QString()`（默认行为不变），normalize/stack 传入最终常规 sidecar 文件名使 TIFF 内嵌 stub 写常规名而非 staged 随机名。sidecar+主文件改用带回滚备份的 `publishStagedMembers` 发布（sidecar 先、cube 后），`OutputCleanup` 同时持有 `stagedSidecar` 并在 publish 成功后才 `armed = false`，close/publish 失败不再泄漏 sidecar 或留下混合代际。`stepAt` 收为 `private`（`friend class WorkflowStepBuilder`）并加 `std::out_of_range` 边界检查；`WorkflowStepBuilder` 构造私有化；删除冗余的 2782 源码钉 TEST_CASE（快照类型赋值本身编译期保证非裸指针）。
+
+### D-020 补充（运行全量 test_experiment_debugger 后细化，不放宽 #2787）
+
+- 初版把门槛写成「每个匹配步骤都 `Verify::Equal`」，跑全量既有套件发现 `Slice D: parameter tolerance accepts within-window...` 与 `Slice G: declared tolerance accepts a near-threshold run end-to-end` 两个既有用例变红：参数容差规则的本意就是接受「参数在窗口内导致 digest 有差异（`Verify::Different`）」的步骤，而未变化步骤仍为 `Verify::Equal`。
+- 定稿规则（同时满足 #2787、R2-08 与既有容差契约）：`equivalent` 要求 **(a) 所有 `alignment.matches` 共享匹配步骤的 `outputVerify` 均非 `Unknown`（即有可比 digest，无缺失/未知 mode）** 且 **(b) 至少一个 `Verify::Equal`**；任一条件不满足 → `incomplete` + 命名 evidence gap，并保留 `additionalFindings`。既有容差两例回到 `equivalent`，#2787 无 digest 反例与 R2-08 部分 digest 反例均为 `incomplete`+gap。

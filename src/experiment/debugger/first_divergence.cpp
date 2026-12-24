@@ -808,33 +808,39 @@ Result<FirstDivergenceReport> analyzeImpl(
     }
     else if ( firstSubstantive < 0 )
     {
-        // #2787: an "equivalent" verdict must be backed by at least one
-        // VERIFIED-EQUAL output on the shared process. Profile-accepted
-        // operator differences and additive steps alone never verify
-        // equivalence — digest-less evidence used to produce "equivalent"
-        // with no evidence gap here, letting unverified results pass as
-        // equivalent. The profile acceptance stays recorded below as
-        // additional evidence, but with no verified output the honest
-        // verdict is incomplete.
+        // #2787: an "equivalent" verdict requires (a) comparable output
+        // digests on EVERY matched shared-process step (no missing/unknown-
+        // mode digest left unverified — R2-08) and (b) at least one VERIFIED-
+        // EQUAL output. Profile-accepted tolerance rules may legitimately
+        // accept DIFFERENT-but-comparable digests on a tolerance step, while
+        // unchanged steps still verify Equal. Any Unknown step forces
+        // incomplete + named gap (first_divergence.h missing-digest rule).
+        // additionalFindings are kept on this path too (R2-12).
+        bool allSharedComparable = !alignment.matches.isEmpty();
         bool anyVerifiedEqualOutput = false;
         for ( const StepMatch &match : alignment.matches )
         {
             const auto it = outputVerify.constFind( match.referenceStepId );
-            if ( it != outputVerify.constEnd() && *it == Verify::Equal )
+            if ( it == outputVerify.constEnd() || *it == Verify::Unknown )
+            {
+                allSharedComparable = false;
+            }
+            else if ( *it == Verify::Equal )
             {
                 anyVerifiedEqualOutput = true;
-                break;
             }
         }
-        if ( !anyVerifiedEqualOutput )
+        if ( !allSharedComparable || !anyVerifiedEqualOutput )
         {
             report.verdict = QStringLiteral( "incomplete" );
             report.evidenceGaps
                 << QStringLiteral(
-                       "no verified-equal output evidence on the shared process "
-                       "(missing or unknown-mode digests); accepted alternative "
-                       "operators and additive steps alone do not verify equivalence" );
+                       "shared-process output digests are missing/incomparable on at "
+                       "least one matched step or no verified-equal output exists; "
+                       "accepted alternative operators alone do not verify equivalence" );
             report.hasFirstDivergence = false;
+            for ( const Walking &entry : additional )
+                report.additionalFindings.append( entry.finding );
             return Result<FirstDivergenceReport>::success( report );
         }
         // Only additive student-side steps beyond the reference process.

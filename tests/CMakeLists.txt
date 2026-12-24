@@ -8579,8 +8579,7 @@ if(SICNU_HAS_OPENCV AND TARGET qgis_app_obia)
     ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
     ${CMAKE_SOURCE_DIR}/src/app/shell/operator_preflight.cpp
   )
-  target_compile_definitions(test_obia_main_window PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-  target_link_libraries(test_obia_main_window PRIVATE
+    target_link_libraries(test_obia_main_window PRIVATE
     sicnu_operators
     Catch2::Catch2WithMain
     Qt6::Core

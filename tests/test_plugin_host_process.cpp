@@ -5,7 +5,6 @@
 // recovery, hang → kill ladder, flood → frame cap, unload round-trip.
 #include <catch2/catch_test_macros.hpp>
 
-
 #include "exprs/plugin_host_runtime.h"
 #include "exprs/plugin_interface.h"
 #include "exprs/plugin_registry.h"
@@ -24,7 +23,6 @@
 #include <fstream>
 #include <future>
 #include <sstream>
-
 
 #ifdef _WIN32
 #include <windows.h>
@@ -1833,7 +1831,7 @@ TEST_CASE( "host-process worker path discovery keeps the UTF-8 boundary (_ocr_p1
         REQUIRE( runtime.find( "portable::pathToUtf8" ) != std::string::npos );
         // The pre-check widens through the UTF-8 boundary helper.
         REQUIRE( session.find( "GetFileAttributesW" ) != std::string::npos );
-        REQUIRE( session.find( "portable::wideFromUtf8" ) != std::string::npos );
+        REQUIRE( session.find( "portable::widePathFromUtf8" ) != std::string::npos );
         REQUIRE( session.find( "GetFileAttributesA" ) == std::string::npos );
     }
 }

@@ -270,17 +270,22 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     const int blockRows = std::max(1, std::min(256, height));
     const size_t blockSize = static_cast<size_t>(width) * blockRows;
 
-    // #2769: a GDAL-declared FINITE NoData is declared void, not a class. It
-    // used to flow through toLabel as a plain class and participate in the
-    // dtype range scan, and the output carried no NoData declaration — so a
-    // Byte classification map's declared background (255) silently became a
-    // real class in every consumer. The sentinel now bypasses mapping and
-    // range statistics, passes through to the output, and is re-declared
-    // there. Non-finite declarations (NaN, ±inf) cannot be carried by the
-    // integer label dtypes and keep the toLabel refusal semantics.
+    // #2769: a GDAL-declared FINITE integer NoData is declared void, not a
+    // class. It used to flow through toLabel and participate in the dtype
+    // range scan, and the output carried no NoData declaration. The sentinel
+    // now bypasses mapping and range statistics, passes through to the
+    // output, and is re-declared there. Only sentinels that are exact
+    // integers representable in BOTH float32 reads (|v| <= 2^24) and Int32
+    // output can ride through verbatim — huge float sentinels (-3.4e38),
+    // fractional sentinels (-0.5) or beyond-mantissa integers would overflow
+    // static_cast<int> (UB) or collide with neighbouring labels, so they
+    // keep the toLabel typed InvalidInputData refusal (D-015).
     bool hasInputNoData = false;
     const double declaredNoData = inDs.bandNoDataValue(1, &hasInputNoData);
-    if (!(hasInputNoData && std::isfinite(declaredNoData)))
+    constexpr double kMaxExactFloatInt = 16777216.0; // 2^24
+    if (!(hasInputNoData && std::isfinite(declaredNoData)
+           && declaredNoData == std::floor(declaredNoData)
+           && declaredNoData >= -kMaxExactFloatInt && declaredNoData <= kMaxExactFloatInt))
         hasInputNoData = false;
     const float inputSentinel =
         hasInputNoData ? static_cast<float>(declaredNoData)

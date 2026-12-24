@@ -517,6 +517,46 @@ TEST_CASE("MODIS warp failure keeps the previous output intact (_ocr_p1_2762)",
         {QStringLiteral("*sinu_tmp*"), QStringLiteral("*tmp*"), QStringLiteral("*partial*")},
         QDir::Files);
     REQUIRE(residue.isEmpty());
+
+    // R2-03: a cancellation raised at the completion progress tick (1.0) must
+    // be observed BEFORE publish — the operator's progress lambda runs
+    // throwIfCancelled(), so publishing first replaced the old target and
+    // only then reported the run cancelled.
+    bool okFinalTick = true;
+    try {
+        okFinalTick = SatelliteProducts::georeferenceModis(
+            modis, out, QStringLiteral("EPSG:4326"), -1, -1, QStringLiteral("bilinear"), &err,
+            [](double f, const QString&) {
+                if (f >= 0.999)
+                    throw std::runtime_error("cancel at completion tick");
+            });
+    } catch (...) {
+        okFinalTick = false;
+    }
+    REQUIRE_FALSE(okFinalTick);
+    QFile afterFinal(out);
+    REQUIRE(afterFinal.open(QIODevice::ReadOnly));
+    CHECK(afterFinal.readAll() == beforeBytes);
+    afterFinal.close();
+
+    // R2-18: a cancel/throw at the direct 0.2 tick (after tempSinu was
+    // written, before warp) must clean tempSinu too.
+    try {
+        (void)SatelliteProducts::georeferenceModis(
+            modis, out, QStringLiteral("EPSG:4326"), -1, -1, QStringLiteral("bilinear"), &err,
+            [](double f, const QString&) {
+                if (f >= 0.19 && f <= 0.21)
+                    throw std::runtime_error("cancel before warp");
+            });
+    } catch (...) {
+    }
+    const QFileInfoList residue2 = QDir(tmp.path()).entryInfoList(
+        {QStringLiteral("*sinu_tmp*"), QStringLiteral("*tmp*"), QStringLiteral("*partial*")},
+        QDir::Files);
+    CHECK(residue2.isEmpty());
+    QFile afterDirect(out);
+    REQUIRE(afterDirect.open(QIODevice::ReadOnly));
+    CHECK(afterDirect.readAll() == beforeBytes);
 }
 
 TEST_CASE("rs:modis_import and rs:modis_georeference operators", "[operators][modis]")
@@ -1241,64 +1281,121 @@ TEST_CASE("Landsat C2 L2 SR_Bn stack stamps numeric scale and offset (#2092)", "
 TEST_CASE("Landsat MTL band names cannot escape the scene root (_ocr_p1_2763)",
           "[satellite][landsat]")
 {
-    // #2763: FILE_NAME_BAND_* values are plain relative names inside the
-    // scene root. A hostile MTL used to be able to point the stacker at an
-    // absolute path, a "../" escape, or a /vsi* spelling and have GDAL open
-    // arbitrary local rasters into the output GeoTIFF. Every spelled band
-    // path must resolve INSIDE the scene root (canonical containment).
     ensureApp();
     QTemporaryDir tmp;
+    QTemporaryDir outsideTmp; // auto-cleaned, isolated per run (R3-15)
     REQUIRE(tmp.isValid());
-    // A confidential raster OUTSIDE the scene directory.
-    const QString secret = QDir::temp().filePath(QStringLiteral("ocr_p1_2763_secret.tif"));
+    REQUIRE(outsideTmp.isValid());
+    const QString secret = outsideTmp.filePath(QStringLiteral("secret.tif"));
     writeTinyBand(secret, 42.f);
 
-    auto assertBandsInsideScene = [&](const SatelliteProducts::ProductInfo& info) {
+    auto hasBand = [](const SatelliteProducts::ProductInfo& info, const QString& name) {
+        for (const SatelliteProducts::BandFile& bf : info.bands)
+            if (bf.name == name)
+                return true;
+        return false;
+    };
+    auto assertLegalBandsIntact = [&](const SatelliteProducts::ProductInfo& info) {
         const QString sceneCanon = QFileInfo(tmp.path()).canonicalFilePath()
                                    + QStringLiteral("/");
+        REQUIRE_FALSE(info.bands.isEmpty()); // never vacuous on empty result (R3-11)
+        for (const char* b : { "B2", "B3", "B4", "B5" })
+            CHECK(hasBand(info, QString::fromLatin1(b)));
+        CHECK_FALSE(hasBand(info, QStringLiteral("B6")));
         for (const SatelliteProducts::BandFile& bf : info.bands) {
             const QString canon = QFileInfo(bf.path).canonicalFilePath();
             INFO("band path: " + bf.path.toStdString());
             REQUIRE(!canon.isEmpty());
             REQUIRE(canon.startsWith(sceneCanon));
-            // Never the outside secret, whatever the MTL claimed.
-            REQUIRE(QFileInfo(bf.path).canonicalFilePath()
-                    != QFileInfo(secret).canonicalFilePath());
+            CHECK(QFileInfo(bf.path).canonicalFilePath()
+                  != QFileInfo(secret).canonicalFilePath());
         }
     };
+    auto assertB6FailsClosed = [&](const SatelliteProducts::ProductInfo& info, const QString& tag) {
+        const QString out = tmp.filePath(QStringLiteral("escape_") + tag + QStringLiteral(".tif"));
+        QString err;
+        CHECK_FALSE(SatelliteProducts::stackToGeoTiff(
+            info, {QStringLiteral("B6")}, out, &err));
+        CHECK(err.contains(QStringLiteral("missingBands")));
+        CHECK(err.contains(QStringLiteral("B6")));
+    };
 
-    SECTION("relative ../ escape is refused") {
+    SECTION("relative ../ escape is refused")
+    {
         const QString mtl = writeFakeLandsatScene(
             QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
-            {QStringLiteral("FILE_NAME_BAND_6 = \"../../ocr_p1_2763_secret.tif\"")});
+            {QStringLiteral("FILE_NAME_BAND_6 = \"../../") +
+             QFileInfo(secret).fileName() + QStringLiteral("\""),
+             QStringLiteral("FILE_NAME_BAND_7 = \"sub/../..//outside.tif\"")});
         SatelliteProducts::ProductInfo info;
         REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
-        assertBandsInsideScene(info);
-        // The escaped entry became a missing band: requesting it fails closed.
-        const QString out = tmp.filePath(QStringLiteral("escape.tif"));
-        QString err;
-        REQUIRE_FALSE(SatelliteProducts::stackToGeoTiff(
-            info, {QStringLiteral("B6")}, out, &err));
-        REQUIRE(err.contains(QStringLiteral("missingBands")));
-        REQUIRE(err.contains(QStringLiteral("B6")));
+        assertLegalBandsIntact(info);
+        assertB6FailsClosed(info, QStringLiteral("dotdot"));
+        assertB6FailsClosed(info, QStringLiteral("dotdot_b7"));
     }
 
-    SECTION("absolute path is refused") {
+    SECTION("absolute path is refused")
+    {
         const QString mtl = writeFakeLandsatScene(
             QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
             {QStringLiteral("FILE_NAME_BAND_6 = \"") + secret + QStringLiteral("\"")});
         SatelliteProducts::ProductInfo info;
         REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
-        assertBandsInsideScene(info);
+        assertLegalBandsIntact(info);
+        assertB6FailsClosed(info, QStringLiteral("abs"));
     }
 
-    SECTION("vsi spelling is refused") {
+    SECTION("vsi spelling is refused")
+    {
         const QString mtl = writeFakeLandsatScene(
             QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
-            {QStringLiteral(
-                "FILE_NAME_BAND_6 = \"/vsicurl/https://example.invalid/secret.tif\"")});
+            {QStringLiteral("FILE_NAME_BAND_6 = \"/vsicurl/https://example.invalid/secret.tif\"")});
         SatelliteProducts::ProductInfo info;
         REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
-        assertBandsInsideScene(info);
+        assertLegalBandsIntact(info);
+        assertB6FailsClosed(info, QStringLiteral("vsi"));
+    }
+
+    SECTION("symlink inside scene pointing outside is refused by canonical check")
+    {
+        const QString linkName = QStringLiteral("LC08_L1TP_CLASS_B6_LINK.TIF");
+        const QString mtl = writeFakeLandsatScene(
+            QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"),
+            {QStringLiteral("FILE_NAME_BAND_6 = \"") + linkName + QStringLiteral("\"")});
+        const QString linkPath = QDir(QFileInfo(mtl).absolutePath()).filePath(linkName);
+        REQUIRE(QFile::link(secret, linkPath)); // POSIX symlink
+        SatelliteProducts::ProductInfo info;
+        REQUIRE(SatelliteProducts::discoverLandsat(mtl, &info));
+        assertLegalBandsIntact(info);
+        assertB6FailsClosed(info, QStringLiteral("symlink"));
+    }
+
+    SECTION("R2-04: when every MTL band escapes via symlinks, directory fallback must NOT re-admit them")
+    {
+        const QString mtl = writeFakeLandsatScene(
+            QDir(tmp.path()), QStringLiteral("LANDSAT_8"), QStringLiteral("L1TP"), {});
+        const QString sceneDir = QFileInfo(mtl).absolutePath();
+        // Replace all four on-disk band files with symlinks to outside rasters.
+        for (int b = 2; b <= 5; ++b) {
+            const QString ext = outsideTmp.filePath(QStringLiteral("external_%1.tif").arg(b));
+            writeTinyBand(ext, 10.0f * b);
+            const QString inScene = QDir(sceneDir).filePath(
+                QStringLiteral("LC08_L1TP_CLASS_B%1.TIF").arg(b));
+            QFile::remove(inScene);
+            REQUIRE(QFile::link(ext, inScene));
+        }
+        SatelliteProducts::ProductInfo info;
+        QString discErr;
+        const bool discovered = SatelliteProducts::discoverLandsat(mtl, &info, &discErr);
+        // Fail closed: neither directory fallback nor symlinks may pull scene-external files in.
+        CHECK_FALSE(discovered);
+        CHECK_FALSE(discErr.isEmpty());
+        const QString sceneCanon = QFileInfo(tmp.path()).canonicalFilePath() + QStringLiteral("/");
+        for (const SatelliteProducts::BandFile& bf : info.bands) {
+            const QString canon = QFileInfo(bf.path).canonicalFilePath();
+            CHECK(!canon.isEmpty());
+            CHECK(canon.startsWith(sceneCanon));
+        }
     }
 }
+

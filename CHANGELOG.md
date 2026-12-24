@@ -11,8 +11,10 @@ Indeterminate / typed gaps instead of confident wrong verdicts.
   output byte-identical); #2767 resample + native clip use staged
   writers (clip gains cancel wiring); #2768 OTB operator outputs run on
   staged paths and cleanup renames only staged files, never the real
-  target; #2772 spectral unmixing registers the partial-output guard
-  (close-first) before both dataset creates; #2797 continuum_removal /
+  target; #2772 spectral unmixing stages both abundance and error outputs,
+  registers the close-first guard before both dataset creates, and publishes
+  only after clean close (cancel/failure keeps prior outputs byte-identical);
+  #2797 continuum_removal /
   feature_stack / feature_normalize create via `reservedStagedPathFor`,
   publish sidecar-first, and failure paths remove staged files only.
 - **输入信任**: #2763 Landsat MTL `FILE_NAME_BAND_*` confined to the

@@ -393,10 +393,19 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
     // effective band state falls back to the dataset token when no map is
     // declared.
     const QString declaredState = effectiveBandRadiometricState( src, band );
-    writeSarOutputMetadata( dst, declaredState, QStringLiteral( "linear_power" ),
+    // Dataset-level token describes dst band 1 only (set when outBand == 1);
+    // every output band also carries its own band-level state so multi-band
+    // filters never overwrite band 1's declaration with the last band's.
+    const QString datasetState = ( outBand == 1 ) ? declaredState : QString();
+    writeSarOutputMetadata( dst, datasetState, QStringLiteral( "linear_power" ),
                             polarizations, sensor, 0.0, 0.0 );
+    if ( !datasetState.isEmpty() )
+      dst.setMetadataItem( QString::fromLatin1( kRadiometricStateKey ), datasetState );
     if ( !declaredState.isEmpty() )
-      dst.setMetadataItem( QString::fromLatin1( kRadiometricStateKey ), declaredState );
+    {
+      dst.setBandMetadataItem( outBand, QString::fromLatin1( kRadiometricStateKey ), declaredState );
+      dst.setBandMetadataItem( outBand, QString::fromLatin1( kCalibrationKey ), declaredState );
+    }
     dst.setMetadataItem( QStringLiteral( "SICNU_SAR_SPECKLE" ), QStringLiteral( "multitemporal" ) );
     return true;
   }
@@ -471,10 +480,18 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
     // not the dataset-level token — a filtered gamma0 band must not be
     // re-declared as sigma0.
     const QString declaredState = effectiveBandRadiometricState( src, band );
-    writeSarOutputMetadata( dst, declaredState, QStringLiteral( "linear_power" ),
+    // Dataset-level token describes dst band 1 only; per-band token is exact
+    // per output band (R2-14).
+    const QString datasetState = ( outBand == 1 ) ? declaredState : QString();
+    writeSarOutputMetadata( dst, datasetState, QStringLiteral( "linear_power" ),
                             polarizations, sensor, 0.0, 0.0 );
+    if ( !datasetState.isEmpty() )
+      dst.setMetadataItem( QString::fromLatin1( kRadiometricStateKey ), datasetState );
     if ( !declaredState.isEmpty() )
-      dst.setMetadataItem( QString::fromLatin1( kRadiometricStateKey ), declaredState );
+    {
+      dst.setBandMetadataItem( outBand, QString::fromLatin1( kRadiometricStateKey ), declaredState );
+      dst.setBandMetadataItem( outBand, QString::fromLatin1( kCalibrationKey ), declaredState );
+    }
     dst.setMetadataItem( QStringLiteral( "SICNU_SAR_SPECKLE" ),
                          speckleMethodToString( params.method ) );
   }

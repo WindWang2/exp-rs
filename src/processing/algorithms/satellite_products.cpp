@@ -955,6 +955,12 @@ bool georeferenceModis(const QString& inputPath,
 
     QString sinuPath = absIn;
     QString tempSinu;
+    // RAII cleanup for the intermediate sinusoidal raster on every exit path
+    // (including a cancel thrown by the direct 0.2 progress tick, R2-18).
+    struct TempSinuGuard {
+        const QString &path;
+        ~TempSinuGuard() { if ( !path.isEmpty() ) QFile::remove( path ); }
+    } tempSinuGuard{ tempSinu };
     const bool needsAssign = isIdentityOrMissingGeo(srcGt, srcProjection) || tileH >= 0 || tileV >= 0;
     if (needsAssign) {
         if (progress)
@@ -997,11 +1003,14 @@ bool georeferenceModis(const QString& inputPath,
     if (!ok)
         return false; // staged guard destructor discards the partial warp
 
-    if (!staged->publish(errorMessage))
-        return false;
-
+    // Completion progress runs BEFORE publish (#2762 cancel-vs-publish): the
+    // caller's progress lambda runs throwIfCancelled(), so a cancel at 1.0
+    // must abort the run while the old target is still untouched (R2-03).
     if (progress)
         progress(1.0, QStringLiteral("MODIS georeference complete"));
+
+    if (!staged->publish(errorMessage))
+        return false;
     return true;
 }
 
@@ -1108,6 +1117,8 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
     const bool oliLandsat = spacecraftU.contains(QStringLiteral("LANDSAT_8"))
                             || spacecraftU.contains(QStringLiteral("LANDSAT_9"));
 
+    int rejectedHostileCount = 0;
+    const QString sceneRootCanonical = rootDir.canonicalPath();
     for (const auto& p : ordered) {
         // #2763: FILE_NAME_BAND_* values are plain RELATIVE file names inside
         // the scene root. An absolute path, a ".." component, or a VSI/remote
@@ -1136,13 +1147,15 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
             const QFileInfo joined(rootDir.absoluteFilePath(raw));
             const QString canonical = joined.canonicalFilePath();
             if (!canonical.isEmpty()) {
-                const QString sceneCanonical = QFileInfo(rootDir.absolutePath()).canonicalPath();
-                if (!canonical.startsWith(sceneCanonical + QLatin1Char('/')))
+                if (!sceneRootCanonical.isEmpty()
+                    && !canonical.startsWith(sceneRootCanonical + QLatin1Char('/')))
                     hostile = true;
             }
         }
-        if (hostile)
+        if (hostile) {
+            ++rejectedHostileCount;
             continue;
+        }
         const QString bandPath = rootDir.absoluteFilePath(raw);
         if ( QgsDataSourceResolver::requiresLocalExistenceCheck( bandPath )
              && !QFileInfo::exists( QgsDataSourceResolver::localPath( bandPath ) ) )
@@ -1156,7 +1169,10 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
         out->bands.append(bf);
     }
 
-    if (out->bands.isEmpty()) {
+    // #2763 R2-04: if MTL-declared band entries were refused as hostile,
+    // NEVER substitute directory-scan files for them (that re-admitted the
+    // very symlinks just refused). Fall through to fail-closed below.
+    if (out->bands.isEmpty() && rejectedHostileCount == 0) {
         // Fallback: scan directory for *_B*.TIF
         const QFileInfoList tifs = rootDir.entryInfoList(
             {QStringLiteral("*_B*.TIF"), QStringLiteral("*_B*.tif"),
@@ -1168,6 +1184,11 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
         for (const QFileInfo& tif : tifs) {
             const auto m = bandRe.match(tif.fileName());
             if (!m.hasMatch())
+                continue;
+            const QString candCanon = tif.canonicalFilePath();
+            if (candCanon.isEmpty()
+                || (!sceneRootCanonical.isEmpty()
+                    && !candCanon.startsWith(sceneRootCanonical + QLatin1Char('/'))))
                 continue;
             BandFile bf;
             bf.path = tif.absoluteFilePath();
@@ -1183,7 +1204,9 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
 
     if (out->bands.isEmpty()) {
         if (errorMessage)
-            *errorMessage = QStringLiteral("No Landsat band GeoTIFFs found next to MTL");
+            *errorMessage = rejectedHostileCount > 0
+                ? QStringLiteral("Refused Landsat MTL band entries outside scene root; no safe bands")
+                : QStringLiteral("No Landsat band GeoTIFFs found next to MTL");
         return false;
     }
     return true;

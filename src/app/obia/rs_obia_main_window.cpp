@@ -702,6 +702,8 @@ long RsObiaMainWindow::submitOperatorTask( const QString &operatorId,
                                            const Json::Value &params,
                                            const QString &title )
 {
+    if ( isBusy() ) // defensive single-flight floor (#2818); m_pendingTaskId not yet set
+        return -1;
     sicnu::jobs::JobRequest req;
     req.algorithmId = operatorId.toStdString();
     req.title = title.toStdString();
@@ -719,6 +721,10 @@ long RsObiaMainWindow::submitOperatorTask( const QString &operatorId,
     {
         // Admission failure: release the pending slot so the UI recovers.
         m_pendingOp = PendingOp::None;
+        m_pendingTaskId = -1;
+        discardAllPendingLabelPaths();
+        m_pendingFeaturesCsv.clear();
+        m_pendingUncertaintyCsv.clear();
         finishPendingUi();
         statusBar()->showMessage( tr( "Task rejected by the Task Center (%1)" ).arg( operatorId ), 5000 );
         return -1;
@@ -754,7 +760,51 @@ QString RsObiaMainWindow::scratchPath( const QString &fileName )
     if ( !m_scratch )
         m_scratch = std::make_unique<QTemporaryDir>(
             QDir::temp().absoluteFilePath( QStringLiteral( "obia_session_XXXXXX" ) ) );
-    return QDir( m_scratch->path() ).absoluteFilePath( fileName );
+    // #2819: every task generation gets its own scratch file name. Reusing a
+    // fixed session name made m_pendingSegLabelsPath == m_segLabelsPath on a
+    // second run, so an unconfirmed task overwrote the confirmed raster and a
+    // refused apply deleted the file m_segLabelsPath still pointed to.
+    const QFileInfo fi( fileName );
+    const QString uniqueName = QStringLiteral( "%1_%2.%3" )
+                                   .arg( fi.completeBaseName() )
+                                   .arg( ++m_scratchSerial )
+                                   .arg( fi.suffix() );
+    return QDir( m_scratch->path() ).absoluteFilePath( uniqueName );
+}
+
+void RsObiaMainWindow::discardPendingSegLabelPath()
+{
+    const QString pending = m_pendingSegLabelsPath;
+    m_pendingSegLabelsPath.clear();
+    if ( pending.isEmpty() || pending == m_segLabelsPath )
+        return;
+    if ( pending == m_hierarchyFinePath || pending == m_hierarchyCoarsePath
+         || pending == m_hierarchyParentsPath )
+        return;
+    QFile::remove( pending );
+}
+
+void RsObiaMainWindow::discardPendingHierarchyPaths()
+{
+    const QStringList pending{ m_pendingHierarchyFinePath, m_pendingHierarchyCoarsePath,
+                               m_pendingHierarchyParentsPath };
+    m_pendingHierarchyFinePath.clear();
+    m_pendingHierarchyCoarsePath.clear();
+    m_pendingHierarchyParentsPath.clear();
+    for ( const QString &path : pending )
+    {
+        if ( path.isEmpty() || path == m_segLabelsPath
+             || path == m_hierarchyFinePath || path == m_hierarchyCoarsePath
+             || path == m_hierarchyParentsPath )
+            continue;
+        QFile::remove( path );
+    }
+}
+
+void RsObiaMainWindow::discardAllPendingLabelPaths()
+{
+    discardPendingSegLabelPath();
+    discardPendingHierarchyPaths();
 }
 
 QString RsObiaMainWindow::levelLabelsPath( int level ) const
@@ -872,6 +922,7 @@ void RsObiaMainWindow::onRehydrateFinished()
     }
     if ( !result.ok )
     {
+        discardAllPendingLabelPaths();
         QMessageBox::warning( this, tr( "Error" ),
                               result.error.isEmpty() ? tr( "Failed to read operator outputs" ) : result.error );
         updateStatusLabel();
@@ -884,7 +935,16 @@ void RsObiaMainWindow::onRehydrateFinished()
         {
             m_pendingSegMap = result.segMap;
             m_pendingFeaturesLevel = 0;
-            startFeaturesTask( -1, /*afterHierarchyBuild=*/false );
+            // R2-01: never drop the chain silently when features cannot start.
+            if ( startFeaturesTask( -1, /*afterHierarchyBuild=*/false ) < 0 )
+            {
+                const QString err = tr( "Could not start object-feature extraction on the segmentation labels." );
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA, err );
+                statusBar()->showMessage( err, 8000 );
+                m_pendingSegMap = RsSegmentMap();
+                discardPendingSegLabelPath();
+                updateStatusLabel();
+            }
             return;
         }
         case PendingOp::SegmentFeatures:
@@ -1020,6 +1080,7 @@ void RsObiaMainWindow::cancelActiveTask()
         m_pendingFeaturesCsv.clear();
         m_pendingUncertaintyCsv.clear();
         m_pendingRoiLabels.clear();
+        discardAllPendingLabelPaths();
         ++m_rehydrateGeneration; // invalidate any in-flight rehydration completion
         finishPendingUi();
         statusBar()->showMessage( tr( "OBIA task cancelled" ), 3000 );
@@ -1049,6 +1110,7 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
         m_pendingHierarchy.clear();
         m_pendingFeaturesCsv.clear();
         m_pendingUncertaintyCsv.clear();
+        discardAllPendingLabelPaths();
     }
     finishPendingUi();
 
@@ -1073,8 +1135,6 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
     {
         case PendingOp::Segmentation:
         {
-            // UI-16-F03: rehydration of the label raster happens on a pool
-            // thread; the chain continues in onRehydrateFinished().
             // UI-16-F03: rehydration of the label raster happens on a pool
             // thread; the chain continues in onRehydrateFinished().
             // #2818: a refused start (another rehydration still running) is
@@ -1234,19 +1294,20 @@ void RsObiaMainWindow::applySegmentationResult(
 {
     if ( !confirmTrainingLabelReset( tr( "Applying a new segmentation" ) ) )
     {
-        // #2819: refuse keeps the CONFIRMED generation — drop the pending
-        // product so no later classify/export can read the refused labels.
-        if ( !m_pendingSegLabelsPath.isEmpty() )
-            QFile::remove( m_pendingSegLabelsPath );
-        m_pendingSegLabelsPath.clear();
+        // #2819: refuse keeps the CONFIRMED generation — drop only this
+        // generation's distinct pending file (never a confirmed path).
+        discardPendingSegLabelPath();
         statusBar()->showMessage( tr( "Segmentation result discarded; training labels kept" ), 5000 );
         return;
     }
 
     // #2819: atomic promotion — the confirmed label path switches to the
     // applied generation exactly when its parsed labels do.
-    m_segLabelsPath = m_pendingSegLabelsPath;
-    m_pendingSegLabelsPath.clear();
+    if ( !m_pendingSegLabelsPath.isEmpty() )
+    {
+        m_segLabelsPath = m_pendingSegLabelsPath;
+        m_pendingSegLabelsPath.clear();
+    }
     mSegMap = segMap;
     mSegStats = std::move( stats );
     mSegmentLabels.clear();
@@ -1343,12 +1404,15 @@ long RsObiaMainWindow::startFeaturesTask( int level, bool afterHierarchyBuild )
     // calls this with afterHierarchyBuild=true before applyHierarchyResult
     // sets mHasHierarchy, so levelLabelsPath(0) would still return the
     // (possibly empty) flat seg_labels path — use the fine raster directly.
-    // #2819: the hierarchy-build chain consumes the PENDING fine raster the
-    // chain just produced — the confirmed path switches only at apply.
+    // #2819: chains consume the PENDING labels the chain just produced —
+    // confirmed paths switch only at apply (flat chain too: R2-01 fix).
     const QString labelsPath = afterHierarchyBuild
                                    ? ( !m_pendingHierarchyFinePath.isEmpty()
                                            ? m_pendingHierarchyFinePath : m_hierarchyFinePath )
-                                   : ( level < 0 ? m_segLabelsPath : levelLabelsPath( level ) );
+                                   : ( level < 0
+                                           ? ( !m_pendingSegLabelsPath.isEmpty()
+                                                   ? m_pendingSegLabelsPath : m_segLabelsPath )
+                                           : levelLabelsPath( level ) );
     if ( labelsPath.isEmpty() || mRasterPath.isEmpty() )
         return -1;
 
@@ -1401,25 +1465,21 @@ void RsObiaMainWindow::applyHierarchyResult( RsObjectHierarchy hierarchy,
     if ( !confirmTrainingLabelReset( tr( "Applying a new hierarchy" ) ) )
     {
         // #2819: refuse keeps the CONFIRMED hierarchy generation.
-        for ( const QString &pending : { m_pendingHierarchyFinePath,
-                                         m_pendingHierarchyCoarsePath,
-                                         m_pendingHierarchyParentsPath } )
-            if ( !pending.isEmpty() )
-                QFile::remove( pending );
-        m_pendingHierarchyFinePath.clear();
-        m_pendingHierarchyCoarsePath.clear();
-        m_pendingHierarchyParentsPath.clear();
+        discardPendingHierarchyPaths();
         statusBar()->showMessage( tr( "Hierarchy result discarded; training labels kept" ), 5000 );
         return;
     }
 
     // #2819: atomic promotion of the applied hierarchy outputs.
-    m_hierarchyFinePath = m_pendingHierarchyFinePath;
-    m_hierarchyCoarsePath = m_pendingHierarchyCoarsePath;
-    m_hierarchyParentsPath = m_pendingHierarchyParentsPath;
-    m_pendingHierarchyFinePath.clear();
-    m_pendingHierarchyCoarsePath.clear();
-    m_pendingHierarchyParentsPath.clear();
+    if ( !m_pendingHierarchyFinePath.isEmpty() )
+    {
+        m_hierarchyFinePath = m_pendingHierarchyFinePath;
+        m_hierarchyCoarsePath = m_pendingHierarchyCoarsePath;
+        m_hierarchyParentsPath = m_pendingHierarchyParentsPath;
+        m_pendingHierarchyFinePath.clear();
+        m_pendingHierarchyCoarsePath.clear();
+        m_pendingHierarchyParentsPath.clear();
+    }
     mHierarchy = std::move( hierarchy );
     mHierarchyStats.clear();
     mHierarchyStats[activeLevel] = stats;

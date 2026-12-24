@@ -1,5 +1,6 @@
 // tests/test_exprs_workflow_schema.cpp — public workflow schema v1 + builder
 #include <catch2/catch_test_macros.hpp>
+#include <stdexcept>
 
 #include "exprs/workflow_builder.h"
 #include "exprs/workflow_schema.h"
@@ -142,4 +143,19 @@ TEST_CASE( "a kept step builder survives later appends (_ocr_p1_2799)",
     REQUIRE( document["steps"][1]["id"].asString() == "b" );
     REQUIRE_FALSE( document["steps"][1].isMember( "params" ) );
     REQUIRE_FALSE( document["steps"][1].isMember( "title" ) );
+}
+
+TEST_CASE( "a stale step builder never grows a reassigned steps array (_ocr_p1_2799)",
+           "[workflow][builder][ocr_p1_2799]" )
+{
+    // R2-15: stepAt() indexing a smaller steps array with jsoncpp would
+    // silently append null entries to reach mIndex, fabricating bogus steps
+    // in the new owner's document.
+    WorkflowBuilder builder( "lab.bounds", "Bounds" );
+    auto first = builder.addStep( "a", "rs:ndvi" );
+    first.withTitle( "first" );
+
+    builder = WorkflowBuilder( "other", "Reassigned" );
+    REQUIRE_THROWS_AS( first.withTitle( "stale" ), std::out_of_range );
+    CHECK( builder.toJson()["steps"].size() == 0 );
 }

@@ -288,3 +288,69 @@ TEST_CASE( "missing predictions count in the headline denominator (_ocr_p1_2785)
     }
     CHECK( sawOa );
 }
+
+TEST_CASE( "benchmark abstentions count once and ignore labels stay out of denominator (_ocr_p1_2785)",
+           "[experiment][benchmark][ocr_p1_2785]" )
+{
+    // R2-06/R3-04: an abstained prediction on an evaluable truth row used to
+    // land BOTH in `abstentions` and in `truthRowsWithoutMatrixCell`, so the
+    // denominator counted it twice (50 correct + 50 abstained scored 0.333
+    // with support 150 instead of 0.5 with support 100).
+    BenchmarkRunRequest abstainReq;
+    abstainReq.definition = makeDefinition();
+    abstainReq.modelId = QStringLiteral( "model-a" );
+    for ( int i = 0; i < 100; ++i )
+    {
+        abstainReq.truths.append(
+            truthRow( QStringLiteral( "s%1" ).arg( i ), QStringLiteral( "water" ) ) );
+        abstainReq.predictions.append( predictionRow(
+            QStringLiteral( "s%1" ).arg( i ),
+            i < 50 ? QStringLiteral( "water" ) : QString() ) );
+    }
+    const auto abstainRes = BenchmarkRunner::run( abstainReq );
+    REQUIRE( abstainRes.has_value() );
+    REQUIRE( abstainRes->status() == BenchmarkRunStatus::Completed );
+    bool sawAbstainOa = false;
+    for ( const MetricResult &metric : abstainRes->metrics() )
+    {
+        if ( metric.name == QLatin1String( "overall_accuracy" ) )
+        {
+            sawAbstainOa = true;
+            CHECK( metric.value == Catch::Approx( 0.5 ).epsilon( 1e-12 ) );
+            CHECK( metric.support == 100 );
+        }
+    }
+    CHECK( sawAbstainOa );
+
+    // Truth rows on the ignore list stay out of every metric denominator
+    // (evaluation.h:216), even when they have no prediction row at all.
+    BenchmarkRunRequest ignoreReq;
+    ignoreReq.definition = makeDefinition();
+    ignoreReq.definition.protocol().ignoreLabels().append( QStringLiteral( "water" ) );
+    ignoreReq.modelId = QStringLiteral( "model-a" );
+    for ( int i = 0; i < 10; ++i )
+        ignoreReq.truths.append(
+            truthRow( QStringLiteral( "w%1" ).arg( i ), QStringLiteral( "water" ) ) );
+    for ( int i = 0; i < 20; ++i )
+    {
+        ignoreReq.truths.append(
+            truthRow( QStringLiteral( "l%1" ).arg( i ), QStringLiteral( "land" ) ) );
+        if ( i < 10 )
+            ignoreReq.predictions.append( predictionRow(
+                QStringLiteral( "l%1" ).arg( i ), QStringLiteral( "land" ) ) );
+    }
+    const auto ignoreRes = BenchmarkRunner::run( ignoreReq );
+    REQUIRE( ignoreRes.has_value() );
+    REQUIRE( ignoreRes->status() == BenchmarkRunStatus::Completed );
+    bool sawIgnoreOa = false;
+    for ( const MetricResult &metric : ignoreRes->metrics() )
+    {
+        if ( metric.name == QLatin1String( "overall_accuracy" ) )
+        {
+            sawIgnoreOa = true;
+            CHECK( metric.value == Catch::Approx( 0.5 ).epsilon( 1e-12 ) );
+            CHECK( metric.support == 20 );
+        }
+    }
+    CHECK( sawIgnoreOa );
+}

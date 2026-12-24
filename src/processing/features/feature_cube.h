@@ -75,7 +75,8 @@ struct FeatureCubeContract
 /// serialized contract exceeds the metadata size cap and no sidecar path is
 /// given (the caller should then pass a sidecar path).
 bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &contract,
-                               const QString &sidecarPath = QString() );
+                               const QString &sidecarPath = QString(),
+                               const QString &declaredSidecarName = QString() );
 
 /// Reads the contract from a raster (dataset item, falling back to the
 /// conventional `<file>.features.json` sidecar). Returns false when the

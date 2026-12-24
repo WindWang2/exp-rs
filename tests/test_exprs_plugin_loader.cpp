@@ -2607,14 +2607,3 @@ TEST_CASE( "registry loaded() returns a value snapshot that survives unload (_oc
     registry.setContributionSink( nullptr );
 }
 
-TEST_CASE( "loaded() no longer exposes an internal-vector pointer (_ocr_p1_2782 contract pin)",
-           "[plugin][loader][ocr_p1_2782]" )
-{
-    QFile header( QStringLiteral( CMAKE_SOURCE_DIR ) +
-                  QStringLiteral( "/src/sdk/exprs/plugin_registry.h" ) );
-    REQUIRE( header.open( QIODevice::ReadOnly ) );
-    const QString text = QString::fromUtf8( header.readAll() );
-    // The raw-pointer declaration must be gone.
-    REQUIRE_FALSE( text.contains( QStringLiteral( "const LoadedPlugin *loaded(" ) ) );
-    REQUIRE( text.contains( QStringLiteral( "std::optional<LoadedPlugin> loaded(" ) ) );
-}

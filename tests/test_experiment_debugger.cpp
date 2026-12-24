@@ -1008,8 +1008,8 @@ EquivalenceProfile profileWithTolerance()
 
 } // namespace
 
-TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal operator",
-           "[debugger][sliceD]" )
+TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal operator (_ocr_p1_2787)",
+           "[debugger][sliceD][ocr_p1_2787]" )
 {
     EquivalenceProfile profile;
     profile.profileId = QStringLiteral( "prep" );
@@ -1074,6 +1074,25 @@ TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal 
              && finding.equivalenceRuleId == QStringLiteral( "stretch-group" ) )
             ruleRecorded = true;
     REQUIRE( ruleRecorded );
+
+    // R2-08: ONE verified-equal step is NOT enough — a second shared step
+    // without comparable output digests leaves the equivalent verdict
+    // unverified. R2-12: the incomplete verdict keeps the accepted-rule
+    // evidence in additionalFindings instead of dropping it.
+    refEvidence.steps[1].outputDigest.clear();
+    studentEvidence.steps[1].outputDigest.clear();
+    RunSnapshot refSnap3 = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), refEvidence );
+    RunSnapshot stuSnap3 = snapshotFromEvidence( stuSource, QStringLiteral( "run-stu" ), studentEvidence );
+    auto partialProfile = FirstDivergenceAnalyzer::analyze( refRun, stuRun, refSnap3, stuSnap3, profile );
+    REQUIRE( partialProfile.has_value() );
+    CHECK( partialProfile->verdict == QStringLiteral( "incomplete" ) );
+    CHECK( !partialProfile->evidenceGaps.isEmpty() );
+    bool partialRuleRecorded = false;
+    for ( const DivergenceFinding &finding : partialProfile->additionalFindings )
+        if ( finding.kind == DivergenceKind::EquivalentAlternativePath
+             && finding.equivalenceRuleId == QStringLiteral( "stretch-group" ) )
+            partialRuleRecorded = true;
+    CHECK( partialRuleRecorded );
 }
 
 TEST_CASE( "Slice D: without a profile the same difference is a real divergence",
@@ -2518,8 +2537,8 @@ TEST_CASE( "attempt directory with an unparsable number is not an attempt (r4)",
     CHECK( absentTyped );
 }
 
-TEST_CASE( "digest-less evidence never yields identical or equivalent verdicts (_ocr_p1_2786 _ocr_p1_2787)",
-           "[experiment][debugger][ocr_p1_2786][ocr_p1_2787]" )
+TEST_CASE( "digest-less evidence never yields identical verdicts (_ocr_p1_2786)",
+           "[experiment][debugger][ocr_p1_2786]" )
 {
     // Two executions with equal identity documents, equal plan signature,
     // and present but DIGEST-LESS step evidence: the identity shortcut used

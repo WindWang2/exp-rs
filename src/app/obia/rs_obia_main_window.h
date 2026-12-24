@@ -171,6 +171,9 @@ class RsObiaMainWindow : public QMainWindow
     /// Session scratch directory for operator file outputs (label rasters,
     /// feature/label/uncertainty CSVs). Created lazily.
     QString scratchPath( const QString &fileName );
+    void discardPendingSegLabelPath();
+    void discardPendingHierarchyPaths();
+    void discardAllPendingLabelPaths();
     /// Label raster path for a hierarchy level (or the flat segmentation).
     QString levelLabelsPath( int level ) const;
 
@@ -196,6 +199,7 @@ class RsObiaMainWindow : public QMainWindow
 
     // Operator file outputs backing the session state (#663)
     std::unique_ptr<QTemporaryDir> m_scratch;
+    quint64 m_scratchSerial = 0;              // unique per-task scratch suffix (#2819)
     QString m_segLabelsPath;                   // flat segmentation labels
     QString m_hierarchyFinePath;               // hierarchy level 0 labels
     QString m_hierarchyCoarsePath;             // hierarchy level 1 labels
@@ -288,4 +292,6 @@ class RsObiaMainWindow : public QMainWindow
     quint64 m_rehydrateGeneration = 0;
     bool startRehydration( PendingOp op, bool usedOtb );
     void onRehydrateFinished();
+
+    friend struct RsObiaWindowTestAccess;
 };

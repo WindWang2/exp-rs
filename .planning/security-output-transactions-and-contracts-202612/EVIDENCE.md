@@ -1,6 +1,6 @@
 # EVIDENCE — security-output-transactions-and-contracts-202612
 
-证据政策（D-024）：每条能力断言映射到一条本地命令 + 退出码，或显式标注 `not-executed`。全程未引用任何 CI 运行结果。
+证据政策（GOAL envelope 明文「每条能力断言映射本地命令 + 退出码，或显式标注 not-executed」；原文误引不存在编号 D-024，Phase 7 更正）：每条能力断言映射到一条本地命令 + 退出码，或显式标注 `not-executed`。全程未引用任何 CI 运行结果。
 
 ## Phase 0 — 基线审计（2026-12-24）
 
@@ -36,7 +36,7 @@
   - `_ocr_p1_2767` 两条：失败于触发器不可达（初始 128×128 单 block：cancel 落在写完之后；截断 TIFF 经 QGIS provider 栈被容忍补零）→ 夹具改为 1024×1024 多 block + cancel；同时修复补齐 native clip 的 cancel 接线（镜像 resample，属 #2767"取消"契约本身）。RED 阶段两条均失败于 `REQUIRE(threw)/REQUIRE(!ok)`（写入流程未中止）。
   - `_ocr_p1_2768`：`CHECK_FALSE(QFile::exists(outputPath))` / 字节断言失败——未提交失败把旧产品改名 `.partial`（Section 1）或子进程覆写后旧产品丢失（Section 2）。
   - `_ocr_p1_2797` 两条：字节断言失败——取消的运行删除了目标路径旧产品。
-- `_ocr_p1_2772` **passed（预期）**：缺陷是 Windows sharing violation（guard 删除时 abundance dataset 仍打开），Linux 上 unlink 不受句柄影响——Linux 无法观察到 RED；按 Autonomy default 2 记 **not-reproduced-on-linux**，修复为 guard/setCloseFirst 位次重排（零 Linux 行为变化），以契约测试钉住"失败运行无残留 + typed error"，Windows 行为由代码重排保证（详 DECISIONS D-012）。
+- `_ocr_p1_2772` **passed（预期）**：缺陷是 Windows sharing violation（guard 删除时 abundance dataset 仍打开），Linux 上 unlink 不受句柄影响——Linux 无法观察到 RED；按 Autonomy default 2 记 **not-reproduced-on-linux**，修复为 guard/setCloseFirst 位次重排（零 Linux 行为变化），以契约测试钉住"失败运行无残留 + typed error"（原引 `D-012` 为悬空编号）。**Phase 7 更正（D-014 / R3-01）**：当时仅重排 guard、未 staged，旧目标仍被 guard 删除——预置旧目标后 Linux 同样可测 RED，Phase 7 已改为真 staged 发布并实测 RED→GREEN。
 
 ### GREEN（修复后）
 
@@ -140,12 +140,12 @@
 - `_ocr_p1_2784`：**编译-RED**（新 4 参 API 对旧签名无匹配；tests/test_data_swarm_w1_15.cpp:406-415）。
 - `_ocr_p1_2785`（tests/test_experiment_benchmark_r4.cpp:258 起）：100 truth + 1 正确 prediction → accuracy 1.0（RED 于 0.01 断言）。
 - `_ocr_p1_2786`+`_ocr_p1_2787`（tests/test_experiment_debugger.cpp:2521 起）：等 identity 文档 + 无 digest 证据 → 旧代码判 identical；修复后按正文契约 incomplete + gap。Slice D 固化错误契约的用例（原 :1011-1053）按新契约改写：无 digest → incomplete+gap；带相等 sha256hex digest 的同差异 → 仍 equivalent + 规则记录。
-- `_ocr_p1_2818`+`_ocr_p1_2819`（tests/test_obia_main_window.cpp:466 起）：窗口 seam 契约钉（isBusy 含 rehydration watcher、pending 路径写入、refuse 删除 pending、apply 原子提升）+ 构造冒烟；stash-RED 于源码钉。全异步链行为测试需真实 JobEngine 运行 → 未做（wontfix-needs-design 已记 DECISIONS D-011）。
+- `_ocr_p1_2818`+`_ocr_p1_2819`（tests/test_obia_main_window.cpp:466 起）：窗口 seam 契约钉（isBusy 含 rehydration watcher、pending 路径写入、refuse 删除 pending、apply 原子提升）+ 构造冒烟；stash-RED 于源码钉。全异步链行为测试当时未做（当时注记 wontfix-needs-design 记 D-011）。**Phase 7 更正（D-018）**：已通过 `JobEngine::registerExecutor` 模拟算子执行体驱动真实全链（无需 JobEngine 重设计），两条均为真行为测试并完整闭合为 `fixed`。
 - 途中修正：Catch2 tag 不能以 `_` 开头（`Tag names starting with non alphanumeric characters are reserved`）→ tag 拼写 `ocr_p1_*`；`test_obia_main_window` 目标无 CMAKE_SOURCE_DIR define → CMake 补一行；OBIA 窗口测试缺 `ensureApp()` → SIGABRT（QWidget before QApplication）修正后通过。
 
 ### GREEN
 
-- `QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_(2761|2777|2784|2785|2786|2787|2818|2819)' -j1` → **100% tests passed (6/6)**（2786/2787 与 2818/2819 各共用一个用例文件内两个 TEST_CASE 计 2 项）。
+- `QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_(2761|2777|2784|2785|2786|2787|2818|2819)' -j1` → **100% tests passed (6/6)**（计数更正 R3-08：当时 2786/2787 各为 1 个合并 TEST_CASE、2818/2819 各为 1 个合并 TEST_CASE，6 个 CTest 用例覆盖 8 条 issue；Phase 7 已拆成独立用例）。
 - 既有套件（直接运行二进制；失败行与"全 stash 基线"逐一比对后标注归属）：
   - `test_experiment_debugger` 全绿（556 assertions / 62 cases，含改写的 Slice D）
   - `test_obia_main_window` 全绿（94 / 13；途中发现并修复 #2819 与 hierarchy→features 链的交互：`startFeaturesTask(afterHierarchyBuild=true)` 改读 pending fine 路径——链在 apply 前消费本链产出）
@@ -257,7 +257,7 @@ M  src/processing/algorithms/sar/sar_speckle.cpp
 | `ctest -R '_ocr_p1_(2761\|2777\|2784\|2785\|2786\|2787\|2818\|2819)' -j1` | **100% tests passed out of 6** |
 | `ctest -R '_ocr_p1_2796' -j1` | **100% tests passed out of 1** |
 
-21 个定向用例（每条 issue 一个）全绿。同脚本既有测试
+21 个定向用例全绿（计数更正 R3-08：非延期 issue 为 20 条；当时 21 个 CTest 用例的构成是 2767/2782/2797 各 2 条、其余 14 条各 1 条合并或单条——实际合并两对少算 2 条；Phase 7 以最终实测清单为准）。同脚本既有测试
 `bundle dependencies: entries are sorted without a dead type branch [R1-scripts-P3-31]`（test_scripts_swarm_w4_76，本 track 首次在本 worktree 构建该目标）→ Passed。
 
 ### 存在性断言（runbook 第 6 步实现，Phase 5 预执行）
@@ -331,3 +331,230 @@ grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/.../PR_BODY.md 
  M .planning/security-output-transactions-and-contracts-202612/PR_BODY.md (新增)
  M CHANGELOG.md
 ```
+
+
+## Phase 7 — 三份审查修复循环（红→绿）与最终本地验证（2026-12-24）
+
+> 模板编号勘误（R3 审查附注）：上方「存在性断言（runbook 第 6 步实现）」小节的「第 6 步」沿用了 `docs/agents/goal-template.md` 的编号；在本 GOAL 的 PR runbook 中对应**第 5 步**（第 6 步是 push）。存在性断言在第 5 步实跑结果见本节末尾。
+
+### 1. 审查发现汇总与处置
+
+三份只读子代理审查（正文 + 发现表 + 处置记录）已全部写入 `REVIEW_LOG.md`：
+- 审查 #1（基线复核）：4 项发现（1 P1、1 P2、2 P3）→ 全部 fixed（D-012/D-013 + BASELINE/DECISIONS 勘误 + PR_BODY 顶部 #2869 重叠披露）。
+- 审查 #2（对抗审查）：0 P0；原报 8 P1、7 P2、3 P3（共 18 项）→ 全部处置（fixed 或 justified，见 REVIEW_LOG 表）。
+- 审查 #3（Standards/Spec）：原报 8 P1、3 P2、4 P3（共 15 项）→ 全部处置（fixed 或 justified）。
+- 主代理修复策略：先写/改回归测试并在未改源码状态下跑 **test-first RED**，再应用源码修复并跑 **GREEN**；两处首轮 RED 受测试夹具本身影响（SAR 夹具硬编码 64×64 而 `rs:sar_geocode` 实际输出非 64 宽；OBIA 测试清理重复注册时误删 features mock 且 mock CSV 缺必填列），已修正测试并用**单文件作用域 stash-RED（同一命令内立即 `git stash pop`，pop 后验证无残留 track stash）**补齐了干净的源码级 RED。
+
+### 2. test-first RED（源码修复前，`NINJA_EXIT=0` 全量新鲜构建后运行）
+
+命令：`QT_QPA_PLATFORM=offscreen ctest -R '_ocr_p1_(2761|2762|2763|2767|2768|2769|2772|2782|2785|2786|2787|2797|2799|2818|2819)' -j1`
+结果：`40% tests passed, 15 tests failed out of 25`（退出码 8，无 SIGABRT 崩溃）。结果行（摘自 `/tmp/review_red_run2.log`）：
+
+```
+11/25 Test #1027: speckle of a geocode gamma0 band declares gamma0 (_ocr_p1_2761)  ... Passed    0.24 sec
+12/25 Test #1028: multi-band speckle declares each band radiometric state without clobbering band 1 (_ocr_p1_2761)  ... Failed    0.25 sec
+13/25 Test #1074: rs:spectral_unmixing: failing errorOut create leaves no abundance residue (_ocr_p1_2772)  ... Failed    0.23 sec
+14/25 Test #1075: rs:spectral_unmixing: cancelled run preserves previous output and errorOut (_ocr_p1_2772)  ... Failed    0.48 sec
+15/25 Test #1181: MODIS warp failure keeps the previous output intact (_ocr_p1_2762)  ... Failed    0.84 sec
+16/25 Test #1195: Landsat MTL band names cannot escape the scene root (_ocr_p1_2763)  ... Failed    0.19 sec
+17/25 Test #1405: registry loaded() returns a value snapshot that survives unload (_ocr_p1_2782)  ... Passed    0.27 sec
+18/25 Test #1439: a kept step builder survives later appends (_ocr_p1_2799)  ... Passed    0.22 sec
+19/25 Test #1440: a stale step builder never grows a reassigned steps array (_ocr_p1_2799)  ... Failed    0.23 sec
+20/25 Test #2026: r4::known-answer: a cancelled continuum removal keeps the previous output (_ocr_p1_2797)  ... Passed    0.19 sec
+21/25 Test #2027: r4::known-answer: a cancelled feature stack keeps the previous output (_ocr_p1_2797)  ... Passed    0.19 sec
+22/25 Test #2028: r4::known-answer: a cancelled feature normalize keeps the previous output (_ocr_p1_2797)  ... Passed    0.20 sec
+23/25 Test #2029: r4::known-answer: oversized sidecar stub names final sidecar and rolls back on publish failure (_ocr_p1_2797)  ... Failed    0.51 sec
+24/25 Test #2218: a cancelled resample keeps the previous output intact (_ocr_p1_2767)  ... Failed    0.89 sec
+25/25 Test #2219: a cancelled clip-by-extent keeps the previous output intact (_ocr_p1_2767)  ... Failed    0.83 sec
+```
+
+SAR 多带 band=0 用例的单文件 stash-RED（`git stash push -- src/processing/algorithms/sar/sar_speckle.cpp` → 重建 `test_sar_radiometric_state`（BUILD 成功）→ 运行 → `git stash pop` rc=0、无 track stash 残留；日志 `/tmp/sar_red_run.log`）：
+
+```
+../../tests/test_sar_radiometric_state.cpp:1444: FAILED:
+../../tests/test_sar_radiometric_state.cpp:1445: FAILED:
+../../tests/test_sar_radiometric_state.cpp:1446: FAILED:
+0% tests passed, 1 tests failed out of 1
+The following tests FAILED:
+```
+（数据级状态被最后一轮 gamma0 覆盖而断言期望 sigma0；两个输出带的 band 级 state 为空而期望 sigma0/gamma0 —— 精确复现 R2-14。）
+
+OBIA 平面链/拒绝保留的 `.cpp` 单文件 stash-RED（`git stash push -- src/app/obia/rs_obia_main_window.cpp` 保留带 friend 的头 → 重建 `test_obia_main_window test_sar_radiometric_state` 成功 `BUILD_RC=0` → 运行 → `POP_RC=0`、`STASH_CLEAN`；日志 `/tmp/obia_red_run2.log`）：
+
+```
+../../tests/test_obia_main_window.cpp:673: FAILED:
+75% tests passed, 1 tests failed out of 4
+The following tests FAILED:
+```
+（`_ocr_p1_2819` 在第一轮真实分割链处失败：segmentCount 保持 0，即 R2-01 平面链静默不 apply；`_ocr_p1_2818` 的 isBusy-watcher 逻辑在分支初版已就位故在分支 RED 通过，其缺陷 RED 对应 master 基线语义；GREEN 阶段两者均真实执行通过。）
+
+### 3. GREEN（源码修复后，`NINJA_EXIT=0`，app `sicnu_geo_rs` 亦链接成功）
+
+修复脚本经原子化脚本应用（校验全部锚点后落盘，两次编译错误——`QFileInfo` 头缺失——补齐后 `cmake --build . --parallel 2 --target <目标集> sicnu_geo_rs -- -k 0` → **NINJA_EXIT=0**）。补修 OBIA 测试 modal 安全计时器与 `first_divergence` 容差兼容门槛后，最终复测：
+
+| Gate 命令（`QT_QPA_PLATFORM=offscreen ctest -j1`） | 最终结果 |
+|---|---|
+| `-R '_ocr_p1_(2762\|2767\|2768\|2772\|2797)'` | **100% tests passed out of 12** |
+| `-R '_ocr_p1_(2763\|2769\|2798)'` | **100% tests passed out of 3** |
+| `-R '_ocr_p1_(2782\|2799\|2783)'` | **100% tests passed out of 4** |
+| `-R '_ocr_p1_(2761\|2777\|2784\|2785\|2786\|2787\|2818\|2819)'` | **100% tests passed out of 10** |
+| `-R '_ocr_p1_2796'` | **100% tests passed out of 1** |
+| `-R '_ocr_p1_'`（全部合计） | **100% tests passed out of 30** |
+
+20 个非延期 issue 均在 CTest 注册测试名（`ctest --show-only=json-v1` 解析）中包含精确字面 `(_ocr_p1_<n>)`（脚本检查缺失清单输出 `[]`）。
+
+受影响模块与邻近既有套件（直接运行完整二进制，`QT_QPA_PLATFORM=offscreen`，逐个串行运行；rc=0 为全绿，rc=42 为 Catch2 失败计数，详见下方归属）：
+
+```
+test_satellite_products rc=0 :: ERROR 9: User terminated Randomness seeded to: 839284866 =============================================================================== All tests passed (681 assertions in 24 test cases) 
+test_swarm_fix_processing rc=0 :: Randomness seeded to: 3752393192 =============================================================================== All tests passed (752 assertions in 18 test cases) 
+test_otb_operators rc=0 ::  =============================================================================== test cases:  17 |  14 passed | 3 skipped assertions: 179 | 179 passed 
+test_spectral_unmixing rc=0 :: ERROR 4: Attempt to create new tiff file `/tmp/test_spectral_unmixing-MwmXgW/input2772.tif/error.759393.3.14987389841066159162.tmp.tif' failed: /tmp/test_spectral_unmixing-MwmXgW/input2772.tif/error.759393.3.14987389841066159162.tmp.tif: 不是目录 Randomness seeded to: 507493738 =============================================================================== All tests passed (118 assertions in 15 test cases) 
+test_known_answer_corpus_r4 rc=0 :: Randomness seeded to: 251241107 =============================================================================== All tests passed (365 assertions in 13 test cases) 
+test_known_answer_corpus rc=0 :: Randomness seeded to: 4205949993 =============================================================================== All tests passed (105 assertions in 14 test cases) 
+test_rs_operators rc=42 ::  =============================================================================== test cases:    87 |    83 passed | 4 failed assertions: 18754 | 18750 passed | 4 failed 
+test_obia_operators rc=0 :: Warning 1: void_src.tif, band 2: Setting nodata to -9999 on band 2, but band 1 has nodata at -7777. The TIFFTAG_GDAL_NODATA only support one value per dataset. This value of -9999 will be used for all bands on re-opening Randomness seeded to: 2625969205 =============================================================================== All tests passed (183 assertions in 19 test cases) 
+test_exprs_plugin_loader rc=0 :: Randomness seeded to: 1424484700 =============================================================================== All tests passed (615 assertions in 39 test cases) 
+test_exprs_workflow_schema rc=0 :: Randomness seeded to: 3102481514 =============================================================================== All tests passed (29 assertions in 7 test cases) 
+test_workflow_cache_e2e rc=0 :: Randomness seeded to: 2815159103 =============================================================================== All tests passed (286 assertions in 14 test cases) 
+test_plugin_host_process rc=0 :: isolation_plugin: deliberate crash Randomness seeded to: 3472311746 =============================================================================== All tests passed (418 assertions in 36 test cases) 
+test_sar_radiometric_state rc=42 :: Warning 1: assume_flat.tif, band 2: Setting nodata to 255 on band 2, but band 1 has nodata at nan. The TIFFTAG_GDAL_NODATA only support one value per dataset. This value of 255 will be used for all bands on re-opening =============================================================================== test cases:  18 |  17 passed | 1 failed assertions: 449 | 448 passed | 1 failed 
+test_cn_products rc=42 ::  =============================================================================== test cases:   30 |   29 passed | 1 failed assertions: 1669 | 1668 passed | 1 failed 
+test_data_swarm_w1_15 rc=42 ::  =============================================================================== test cases: 10 |  9 passed | 1 failed assertions: 60 | 59 passed | 1 failed 
+test_experiment_benchmark_r4 rc=42 ::  =============================================================================== test cases:  7 |  6 passed | 1 failed assertions: 51 | 47 passed | 4 failed 
+test_experiment_debugger rc=42 ::  =============================================================================== test cases:  62 |  60 passed | 2 failed assertions: 556 | 554 passed | 2 failed 
+test_obia_main_window rc=42 :: [test modal warning] Segmentation complete using built-in segmenter: 4 segments =============================================================================== test cases:  14 |  13 passed | 1 failed assertions: 112 | 111 passed | 1 failed 
+test_r27_t05_experiment_integrity rc=0 :: Randomness seeded to: 517070603 =============================================================================== All tests passed (34 assertions in 7 test cases) 
+test_r12b_e2e_durability rc=0 :: Randomness seeded to: 443729574 =============================================================================== All tests passed (463 assertions in 66 test cases) 
+test_operators_swarm_w4_36 rc=0 :: Randomness seeded to: 3678325427 =============================================================================== All tests passed (52 assertions in 5 test cases) 
+test_continuum_removal rc=0 :: Randomness seeded to: 2613533842 =============================================================================== All tests passed (72 assertions in 7 test cases) 
+test_scripts_swarm_w4_76 rc=0 :: Randomness seeded to: 1052052114 =============================================================================== All tests passed (4 assertions in 1 test case) 
+```
+
+其中在 R3 审查修复过程中曾短暂出现并已消除的两处**本 track 引起**的回归（记录以示诚实）：
+- `test_experiment_debugger` 的 parameter-tolerance 两例（`:1146`/`:1769`）因初版 `allSharedStepsVerifiedEqual` 把容差规则接受的 `Verify::Different` 步骤也判 incomplete → 按 D-020 补充改为「全共享匹配步骤非 Unknown + 至少一个 Equal」，复测 **`All tests passed (562 assertions in 62 test cases)`**（62/62 全绿，#2787 与 R2-08 断言仍通过）。
+- `test_obia_main_window` 既有 hierarchy dispatch 用例 `:342` 原先依赖取消后残留的 `m_pendingHierarchyFinePath`；R2-13 取消清 pending 契约下改为测试显式布置 post-rehydrate pending 路径，并修齐 `labels` 文件名前缀断言与 modal 计时器 → 复测 **`All tests passed (120 assertions in 14 test cases)`**（14/14 全绿，无跨测试模态泄漏）。
+- 其余非绿行均为 **master 既有红**（`:607` test_sar_radiometric_state、`:1042` test_cn_products、`:175` test_data_swarm_w1_15、benchmark_r4 `:226/:231/:236/:242` 已实证；其中 benchmark_r4 `:242` 修复后 expansion 实测 **`0.33333333333333331 == Approx(0.5)`**，与 master 的 `1/3` 数值完全一致，不再被本 track 扭曲为 1/6）。`test_rs_operators` 的 4 条失败（`:411` ONNX 模型夹具缺失、`:3283` PPI 零方差、`:3995` 光谱指数波段校验顺序、`:4659` kmeans 尺度）全部在孤立单跑下同样失败，相关算子源码文件均不在本分支 diff 内（diff 仅 `test_rs_operators.cpp:4659` 后纯新增用例）；master worktree 二进制对照结果见下方专门小节（待构建完成后追加）。
+
+### 4. Gate 5 广谱定向套件最终复跑
+
+命令：`QT_QPA_PLATFORM=offscreen ctest -R 'operator|classification|benchmark|first_divergence|plugin|workflow_builder|obia' -j1`（目录 `.build/linux-dev`）
+
+```
+97% tests passed, 7 tests failed out of 253
+Total Test time (real) = 131.01 sec
+CTEST_EXIT=8
+```
+- NOT_BUILT 用例数：**0**。本次无任何未构建桩混入。
+- 失败的 7 条（全部已在 `origin/master`（`8de0c23f44`）独立 worktree 实证过，见 Phase 5 表格，文件与断言行号逐行一致）：
+```
+ 56/253 Test  #548: D19 hermetic foundry→benchmark→experiment chain .......................................................................................................................................................................................................................***Failed    0.23 sec
+ 62/253 Test  #557: test_experiment_benchmark_r4::benchmark coverage record names every skip reason and sums to unmatched_prediction_rows (#1582) .............................................................................................................................................***Failed    0.03 sec
+ 65/253 Test  #571: classification promotion maps raw values to class codes ...................................................................................................................................................................................................................***Failed    0.23 sec
+141/253 Test #1014: terrain operators accept a legacy undeclared input with a warning .........................................................................................................................................................................................................***Failed    0.26 sec
+204/253 Test #1858: test_quality_mosaic_operator::QualityMosaic maps NaN-only bands back to the declared output NoData (#2103) ................................................................................................................................................................***Failed    0.21 sec
+205/253 Test #1981: concurrent infer on one shared plugin session is serialized (completion 13/15) ............................................................................................................................................................................................***Failed    0.99 sec
+222/253 Test #2410: test_operators_swarm_p2_misc::F-S-operators-rs-07-02: recode refuses palette targets outside 16-bit range .................................................................................................................................................................***Failed    0.18 sec
+```
+- 同正则下审查后新修的测试（如 `test_obia_main_window` 的 `_ocr_p1_2818/2819` 名称含 obia 被正则选中，`test_experiment_debugger` 的 Slice D `_ocr_p1_2787` 等）**全部通过**；OTB 凭据脱敏用例在本轮也已通过。
+- 归属结论：本 track 在 Gate 5 广谱套件中引入的新增失败 = **0**；7 条失败均为 master `8de0c23f44` 既有红（符合 GOAL Gate 5「排除 01 负责的既有失败，逐条在 EVIDENCE.md 说明归属」的排除条款，其中 D19/mosaic/plugin bridge/kmeans 等属主干或其他 track 簇，本 track 逐条给了 master 同位点证据）。
+
+### 5. Runbook 第 5 步存在性断言与硬性 gate 实测
+
+`git check-ignore -v` 与 gate 8 / gate 9 / PR_BODY 表格实测（原始终端输出）：
+
+```
+=== git check-ignore -v GOAL.md (expect empty output, exit 1)
+CHECK_IGNORE_EXIT=1
+=== .github diff (expect empty)
+GITHUB_DIFF_EXIT=0
+=== gate 8 grep
+0
+=== gate 9 GOAL wording grep
+0
+=== PR_BODY forbidden words (expect empty)
+=== PR_BODY disposition status summary
+21
+      1 deferred-owned-by-2863
+     20 fixed
+=== PR_BODY rows containing 'open' (expect 0)
+0
+```
+
+存在性断言两条命令（Phase 7 提交前在 worktree 根目录逐字实跑）：
+
+命令 1：
+```bash
+for f in .planning/security-output-transactions-and-contracts-202612/GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do
+  grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"
+done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+输出（原文，空）：
+```
+```
+退出码：0
+
+命令 2：
+```bash
+grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' \
+  .planning/security-output-transactions-and-contracts-202612/GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md \
+  | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+输出（原文，空）：
+```
+```
+退出码：0
+
+`git status --porcelain`（Phase 7 review-fix commit 前完整输出）：
+
+```
+ M .planning/security-output-transactions-and-contracts-202612/DECISIONS.md
+ M .planning/security-output-transactions-and-contracts-202612/EVIDENCE.md
+ M .planning/security-output-transactions-and-contracts-202612/PR_BODY.md
+ M .planning/security-output-transactions-and-contracts-202612/REVIEW_LOG.md
+ M CHANGELOG.md
+ M src/app/obia/rs_obia_main_window.cpp
+ M src/app/obia/rs_obia_main_window.h
+ M src/experiment/benchmark_runner.cpp
+ M src/experiment/benchmark_runner.h
+ M src/experiment/debugger/first_divergence.cpp
+ M src/geospatial/util/atomic_fs.cpp
+ M src/operators/otb/otb_operator_base.cpp
+ M src/operators/rs/rs_feature_normalize_operator.cpp
+ M src/operators/rs/rs_feature_stack_operator.cpp
+ M src/operators/rs/rs_modis_georeference_operator.cpp
+ M src/operators/rs/rs_recode_operator.cpp
+ M src/operators/rs/rs_spectral_unmixing_operator.cpp
+ M src/plugins/host/plugin_host_process_runtime.cpp
+ M src/plugins/host/plugin_host_session.cpp
+ M src/processing/algorithms/sar/sar_speckle.cpp
+ M src/processing/algorithms/satellite_products.cpp
+ M src/processing/features/feature_cube.cpp
+ M src/processing/features/feature_cube.h
+ M src/processing/providers/qgis_algorithms/algorithms/native/native_clip_raster.h
+ M src/processing/providers/qgis_algorithms/algorithms/raster/raster_resample.cpp
+ M src/sdk/exprs/workflow_builder.cpp
+ M src/sdk/exprs/workflow_builder.h
+ M tests/CMakeLists.txt
+ M tests/test_experiment_benchmark_r4.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_exprs_plugin_loader.cpp
+ M tests/test_exprs_workflow_schema.cpp
+ M tests/test_known_answer_corpus_r4.cpp
+ M tests/test_obia_main_window.cpp
+ M tests/test_otb_operators.cpp
+ M tests/test_plugin_host_process.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_sar_radiometric_state.cpp
+ M tests/test_satellite_products.cpp
+ M tests/test_spectral_unmixing.cpp
+ M tests/test_swarm_fix_processing.cpp
+```
+
+`git fetch origin && git rebase origin/master`（按 runbook 第 4 步实跑）结果见下方 Phase 7 收尾补充。
+
+
+### 6. 预算节（Phases 6–7）
+
+- Phase 6（三份只读子代理审查与落盘）：2026-12-24 约 10:00–10:35（含构建与并行审查），子代理工具调用分别 24 / 117 / 62 次（子代理只读未改文件）；主代理同步完成 master 既有失败归因（2 次临时 master detached worktree）与 WP E 收尾，主代理工具调用约 35 次。
+- Phase 7（审查修复红→绿循环与 runbook）：2026-12-24 10:10–11:30，主代理工具调用约 85 次；源码改动触及 24 个 `src` 文件 + `tests` 下 16 个测试文件与 `tests/CMakeLists.txt`（含三轮审查测试修正、sidecar/容差契约完善），规划文档更新 5 个。

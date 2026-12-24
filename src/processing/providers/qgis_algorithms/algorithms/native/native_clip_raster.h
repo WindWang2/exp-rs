@@ -105,6 +105,8 @@ protected:
         // Cancel wiring (mirrors raster_resample.cpp): without it a cancelled
         // run kept writing the whole clip and only the post-hoc check saw the
         // cancellation (#2767).
+        if ( feedback && feedback->isCanceled() )
+            throw QgsProcessingException( QObject::tr( "Clip cancelled" ) );
         QgsRasterBlockFeedback rasterFeedback;
         if ( feedback )
         {
@@ -117,6 +119,8 @@ protected:
 
         if ( err != Qgis::RasterFileWriterResult::Success )
             throw QgsProcessingException( QObject::tr( "Error writing clipped raster" ) );
+        if ( feedback && feedback->isCanceled() )
+            throw QgsProcessingException( QObject::tr( "Clip cancelled" ) );
         if ( !staged->publish( &stageError ) )
             throw QgsProcessingException(
               QObject::tr( "Could not publish clipped raster: %1" ).arg( stageError ) );

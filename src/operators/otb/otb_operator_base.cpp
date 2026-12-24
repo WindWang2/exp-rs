@@ -107,12 +107,18 @@ Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& c
             target = stagedArgs.at(i + 1);
             targetIndex = i + 1;
         }
-        if (target.isEmpty())
+        // GDAL extended filenames put driver options after '?': stage and
+        // publish only the pure file path, pass the query through to OTB
+        // (QFile/publish APIs cannot resolve a literal '?' in a staged name).
+        const int qPos = target.indexOf(QLatin1Char('?'));
+        const QString fileTarget = qPos >= 0 ? target.left(qPos) : target;
+        const QString querySuffix = qPos >= 0 ? target.mid(qPos) : QString();
+        if (fileTarget.isEmpty())
             continue;
-        const QString staged = QString::fromStdString(
-            sicnu::geo::atomic_fs::reservedStagedPathFor(target.toStdString()));
-        stagedArgs[targetIndex] = staged;
-        stagedOutputs.append({staged, target});
+        const QString stagedFile = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor(fileTarget.toStdString()));
+        stagedArgs[targetIndex] = stagedFile + querySuffix;
+        stagedOutputs.append({stagedFile, fileTarget});
     }
 
     const QString program = ToolPathManager::instance().otbToolPath(appName);
@@ -276,14 +282,19 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
                 return;
             for (const auto &pair : pairs) {
                 const QString &staged = pair.first;
-                if (!QFile::exists(staged))
-                    continue;
-                const QString partialPath = pair.second + QStringLiteral(".partial");
-                if (QFile::exists(partialPath))
-                    QFile::remove(partialPath);
-                if (!QFile::rename(staged, partialPath)) {
-                    QFile::remove(staged);
+                if (QFile::exists(staged)) {
+                    const QString partialPath = pair.second + QStringLiteral(".partial");
+                    if (QFile::exists(partialPath))
+                        QFile::remove(partialPath);
+                    if (!QFile::rename(staged, partialPath)) {
+                        sicnu::geo::atomic_fs::discardStaged(staged.toStdString());
+                    }
                 }
+                // R2-09: clean staged sidecars too so failed runs leave no
+                // ".tmp" sidecar files in the user's output directory.
+                for (const std::string &sc :
+                     sicnu::geo::atomic_fs::sidecarsFor(staged.toStdString()))
+                    sicnu::geo::atomic_fs::removeFileQuiet(sc);
             }
         }
     };
