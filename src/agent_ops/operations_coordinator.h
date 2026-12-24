@@ -93,8 +93,11 @@ class OperationsCoordinator {
   public:
     struct Dependencies {
         sicnu::agent_loop::ScientificAgentSession::Dependencies seams;
-        sicnu::agent::autonomy::AutonomyPolicy autonomyPolicy{
-            sicnu::agent::autonomy::AutonomyPolicyHolder::researchDefaultPolicy()};
+        /// Injected policy override (tests, bespoke hosts). Nullopt — the
+        /// production default — resolves the LIVE installed policy at every
+        /// gate decision (#2760): a course/labspec policy installed after
+        /// wiring must bind the ops channel exactly like ExecutePlanTool.
+        std::optional<sicnu::agent::autonomy::AutonomyPolicy> autonomyPolicy;
         IBenchmarkResultSink *benchmarkSink = nullptr;
         /// Live capability knowledge (or a test fake) behind the recovery
         /// bridge's repair planning. Null = the bridge plans nothing (typed
