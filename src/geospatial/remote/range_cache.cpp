@@ -1400,9 +1400,15 @@ class RangeCacheHandle final : public VSIVirtualHandle
         mPosition += static_cast<std::uint64_t>( readBytes );
         return readBytes;
       }
-      catch ( const std::exception & )
+      catch ( const std::exception &readError )
       {
+        // X-IO-02-F01: a silent 0-byte return is indistinguishable from EOF
+        // to the driver — a truncated read mid-file would be misread as a
+        // clean end of data. Raise a CPLError so the error state is
+        // queryable through CPLGetLastErrorType on every GDAL version
+        // (the legacy handle interface has no Error() override).
         mError = true;
+        CPLError( CE_Failure, CPLE_FileIO, "vsirangecache read failed: %s", readError.what() );
         return 0;
       }
     }
@@ -1434,9 +1440,15 @@ class RangeCacheHandle final : public VSIVirtualHandle
         mPosition += static_cast<std::uint64_t>( items ) * nSize;
         return items;
       }
-      catch ( const std::exception & )
+      catch ( const std::exception &readError )
       {
+        // X-IO-02-F01: a silent 0-byte return is indistinguishable from EOF
+        // to the driver — a truncated read mid-file would be misread as a
+        // clean end of data. Raise a CPLError so the error state is
+        // queryable through CPLGetLastErrorType on every GDAL version
+        // (the legacy handle interface has no Error() override).
         mError = true;
+        CPLError( CE_Failure, CPLE_FileIO, "vsirangecache read failed: %s", readError.what() );
         return 0;
       }
     }

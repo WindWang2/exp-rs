@@ -332,3 +332,80 @@ TEST_CASE( "structured validation result serializes to JSON", "[processing][sche
     REQUIRE( json["errors"][0]["message"].asString() == "Missing required parameter: input" );
     REQUIRE( json["warnings"].isArray() );
 }
+
+TEST_CASE( "validateParameters enforces array cardinality from minItems/maxItems (X-IO-02-F05)",
+           "[processing][schema_validator]" )
+{
+    AlgorithmDescriptor desc;
+    PortDescriptor input;
+    input.name = "input";
+    input.type = DataType::Raster;
+    input.required = true;
+    desc.inputs.push_back( input );
+
+    PortDescriptor extent;
+    extent.name = "extent";
+    extent.isArray = true;
+    extent.itemType = DataType::Numeric;
+    extent.required = false;
+    extent.hasMinItems = true;
+    extent.minItems = 4;
+    extent.hasMaxItems = true;
+    extent.maxItems = 4;
+    desc.inputs.push_back( extent );
+
+    auto baseParams = [] {
+        Json::Value params( Json::objectValue );
+        params["input"] = "in.tif";
+        return params;
+    };
+
+    // Absent optional array: fine.
+    REQUIRE( validateParameters( baseParams(), desc ).ok() );
+
+    // Exact arity: fine.
+    {
+        Json::Value params = baseParams();
+        params["extent"] = Json::Value( Json::arrayValue );
+        for ( int i = 0; i < 4; ++i )
+            params["extent"].append( 1.0 * i );
+        REQUIRE( validateParameters( params, desc ).ok() );
+    }
+
+    // Empty array: rejected — the pre-fix hole.
+    {
+        Json::Value params = baseParams();
+        params["extent"] = Json::Value( Json::arrayValue );
+        const auto result = validateParameters( params, desc );
+        REQUIRE_FALSE( result.ok() );
+        bool found = false;
+        for ( const auto &e : result.errors )
+            if ( e.code == "array_too_few_items" )
+                found = true;
+        REQUIRE( found );
+    }
+
+    // Short array: rejected.
+    {
+        Json::Value params = baseParams();
+        params["extent"] = Json::Value( Json::arrayValue );
+        params["extent"].append( 1.0 );
+        params["extent"].append( 2.0 );
+        REQUIRE_FALSE( validateParameters( params, desc ).ok() );
+    }
+
+    // Overlong array: rejected.
+    {
+        Json::Value params = baseParams();
+        params["extent"] = Json::Value( Json::arrayValue );
+        for ( int i = 0; i < 5; ++i )
+            params["extent"].append( 1.0 * i );
+        const auto result = validateParameters( params, desc );
+        REQUIRE_FALSE( result.ok() );
+        bool found = false;
+        for ( const auto &e : result.errors )
+            if ( e.code == "array_too_many_items" )
+                found = true;
+        REQUIRE( found );
+    }
+}

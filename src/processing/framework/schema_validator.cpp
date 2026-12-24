@@ -110,6 +110,25 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
                 "Expected an array for parameter '" + path + "'." );
       return false;
     }
+    // X-IO-02-F05: cardinality first — the schema's minItems/maxItems are
+    /// part of the array contract (gdal:clip extent pins exactly 4). An
+    // empty array must not sail through validation when the operator
+    // declared a minimum arity.
+    bool cardinalityOk = true;
+    if ( port.hasMinItems && static_cast<int>( value.size() ) < port.minItems )
+    {
+      addIssue( errors, "array_too_few_items", path,
+                "at least " + std::to_string( port.minItems ) + " items", value,
+                "Array parameter '" + path + "' has fewer items than the declared minimum." );
+      cardinalityOk = false;
+    }
+    if ( port.hasMaxItems && static_cast<int>( value.size() ) > port.maxItems )
+    {
+      addIssue( errors, "array_too_many_items", path,
+                "at most " + std::to_string( port.maxItems ) + " items", value,
+                "Array parameter '" + path + "' has more items than the declared maximum." );
+      cardinalityOk = false;
+    }
     std::vector<ParameterIssue> itemErrors;
     for ( Json::ArrayIndex i = 0; i < value.size(); ++i )
     {
@@ -157,7 +176,7 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
       }
     }
     errors.insert( errors.end(), itemErrors.begin(), itemErrors.end() );
-    return itemErrors.empty();
+    return itemErrors.empty() && cardinalityOk;
   }
 
   bool valid = true;
