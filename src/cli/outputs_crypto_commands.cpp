@@ -213,9 +213,13 @@ int obtainPassword( const CliIO &io, bool confirm, std::string *password )
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
                               std::string( "password prompt failed" ), nullptr );
         if ( first != second )
+        {
+            secureWipeString( second );
+            secureWipeString( first );
             return io.finish( false, "outputs", Json::Value( Json::nullValue ),
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
                               std::string( "passwords do not match" ), nullptr );
+        }
         secureWipeString( second );
     }
     else
@@ -225,6 +229,12 @@ int obtainPassword( const CliIO &io, bool confirm, std::string *password )
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
                               std::string( "password prompt failed" ), nullptr );
     }
+    // An empty password would produce a vault anyone can open — the GUI
+    // already refuses it; the CLI refuses it here too.
+    if ( first.empty() )
+        return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
+                          std::string( "vault password must not be empty" ), nullptr );
     *password = std::move( first );
     return 0;
 }

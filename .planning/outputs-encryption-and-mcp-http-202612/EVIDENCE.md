@@ -141,8 +141,78 @@
 
 ## Phase 6（交叉复核）
 
-（待填）
+- 子代理 #3（Standards/Spec，read-only）：完成，发现 F-1..F-10（详见 REVIEW_LOG.md），结论"两处 P1 均为声明/文档层面，修复后 gate 8 可满足"。
+- 子代理 #2（对抗审查，read-only）：完成，**P0 = 0，P1 = 0；P2 × 6，P3 × 16**（正式报告汇总；与 F-1..F-10 无重叠），正面确认项与 22 项处置见 REVIEW_LOG.md 台账。
 
 ## Phase 7（修复 + Rebase + PR）
 
-（待填）
+### 审查发现修复（F-1..F-10）
+
+- **F-1**：CHANGELOG.md 的 session-resilience 标题还原为 `##`；复核 `git diff origin/master -- CHANGELOG.md | grep -c '^-[^-]'` → **0**（纯新增）。
+- **F-2**：BASELINE §3 补 `CHANGELOG.md`/`.gitignore` 两行受裁声明；DECISIONS D-4 增补三文件修订段。
+- **F-3（代码）**：`isDateLikeVersion` → `isSupportedProtocolVersion`（接受集 `{2024-11-05, 2025-03-26, 2025-06-18}`）；测试补两断言（受支持 `2025-03-26` → 200；日期形未支持 `2030-01-01` → 400）；D-7、docs/agent/mcp-resources.md 同步。测试修正记录：首版新断言误用 initialize 探测版本门——wrongPath 的 simplePost 本身已成功 initialize（mcp_server 忽略 params）铸造会话，且带会话头的二次 initialize 被规范拒绝；改为复用该活跃会话 + `ping` 探测（版本门在头解析期，先于会话/方法分发，badVersion 400 归属无歧义）。
+- **F-4（代码）**：dispatch 外的 response/error 帧 → 丢弃 + `transportRejected` 信号（原实现写入 SSE 流）。
+- **F-5**：docs/agent/mcp-resources.md HTTP 节补"HTTP edge behavior"段（chunked 400 / 第二 SSE 流 503 / 协议版本 400 / 405 Allow）。
+- **F-6/F-7**：DECISIONS D-6 补 prompt-cancel → 6 与 manifest 链失败 → 2 两行。
+- **F-8（代码）**：405 响应补 `Allow: POST, GET, DELETE` 头。
+- **F-9**：Phase 7 提交信息与 EVIDENCE 记录同步（本节即记录）。
+- **F-10**：存在性断言两条命令原文补录（见上文存在性断言节）。
+
+### gate 4 复跑（代码修复后）
+
+- `cmake --build --preset linux-dev --target test_mcp_http_bridge` → exit 0（error 计数 0）。
+- `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R "^test_mcp_http_bridge" -j1` → **7/7 PASS**（transport errors 用例断言数 8 → 10，含新协议门两断言）。
+- `cmake --build --preset linux-dev --target sicnu_geo_rs` → **exit 0**（error 计数 0；桥接 TU 修复后产品目标重编通过）。
+
+### 对抗审查（审查 #2）修复（Phase 7 第二批）
+
+**P2 × 6 全修（代码）：**
+
+- **A-1/A-2 临时文件**：pack 的 per-file 密文 scratch 改不可预测名（`scratchToken()` = 8B OS 熵 hex）；vault 输出改 `<vault>.<hex>.building` 临时名终态 `fs::rename` 原子落位（既有路径含预置 symlink 仍被开头的 `exists` 检查类型化拒绝——测试断言"拒绝且受害文件无损"；legacy `.part-N` 预置 link 不再被触碰——测试断言"打包成功且受害文件无损"）；unpack 的 ct/plain scratch 全部移入**解包时新建的 destDir**（同 fs → EXDEV 消除；目录新建 → 无法预置；不可预测名 → 无法竞争）。
+- **A-3 空口令**：CLI 交互提示空行 → 类型化 6 INVALID_INPUT；mismatch 早退分支补 `secureWipeString`（A-11 同修）。
+- **A-4 连接上限**：`Options.maxConnections = 16`；超出 503 + close（overflow 连接注册走正常 disconnected 清理路径——初版 `deleteLater` 会在 flush 前销毁 socket 丢弃排队 503，测试暴露后改为注册式）；新增公共 `setOptions()`（A-9 同修）。
+- **A-5 僵尸会话**：**无会话头的 initialize 替换孤儿会话**（transportRejected 记因 + endSession + 重新铸造；旧 id 立即 404）；带活跃 id 的二次 initialize 仍 400（既有测试保持）。
+- **A-6 sendError id**：桥覆写镜像基类语义（缺失抑制 -32700/-32600 除外 / 显式 null 存活 / 合法 id 回显）。
+
+**P3 处置（16 项：11 修 + 4 justified + 1 并入）：**iterations 上限 `kMaxIterations=10M`（读头后派生前类型化拒绝 + pack 侧同拒 + 两条测试）；mintSessionId 熵失败 → 空 → 500 拒绝；chunked 400 补测试；重复冲突 Content-Length → 400；声明长度外体字节 → 400（无流水线化）；SSE 背压 4 MiB → 丢流 + transportRejected；dispatch 重入守卫（m_dispatching 时丢连接）；重名条目 BadHeader；offset 边界改减法安全式；abortPack 后端失败分支补 scratch 清理；TOCTOU/KEK-env-PATH/kill 残留/QString 残差成文于 `docs/security/export-encryption.md`「残差与威胁模型边界」节；A-18（QString 临时副本）、A-19（定长 MAC 无长度泄漏）、A-22 尾注 windowsQuote（QProcess 直传参不走 shell）justified。
+
+**cap 测试 TDD 记录**：初版断言 503 未达——fprintf 探针链定位为**测试侧竞态**：cap 路径在 accept 即刻应答并 close，快于共享事件循环观察到客户端自身 Connected 状态，helper 的 connected 门饿死（服务端 write 212B state=3 toWrite=0 实证送达）。改直驱探针 socket（QTcpSocket pre-connect 写入自动排队）后绿。qWarning 探针被测试宿主消息处理器吞掉 → fprintf(stderr) 直写才可见（记录备查）。
+
+**终态门禁**：`cmake --build --preset linux-dev --target test_output_crypto test_export_archive cli_outputs_crypto_shim test_mcp_http_bridge` → exit 0（error 0）；`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R "^test_output_crypto|^test_export_archive|^test_mcp_http_bridge|cli_outputs_crypto" -j1` → **100% tests passed out of 32**（exit 0；crypto 16→18、archive 4、bridge 7→9、CLI 套件 1，real 149.65 s）。
+
+## Phase 5 补充 · gate 6 回归（一至四期不受影响）
+
+- `QT_QPA_PLATFORM=offscreen ctest -R 'test_output_catalog|test_output_export|cli_outputs' -j1` → **100% tests passed out of 48**（exit 0）：test_output_catalog / test_output_catalog_index / test_output_export_convert / test_output_export_split_resume / cli_outputs_fixture_setup / cli_outputs / cli_outputs_publish / cli_outputs_split / cli_outputs_archive 全部通过。无既有失败需要归属标注。
+- 构建补充：sicnu_geo_rs_cli 与 cli_outputs_fixture 目标 exit 0。
+
+## 存在性断言（runbook 第 5 步，两条）
+
+- 断言 1（.agents/skills 路径存在性）：输出空 → **PASS**。
+- 断言 2（docs/agents、review、.planning 引用存在性）：输出空 → **PASS**。
+- 命令原文（审查 F-10 应要求补录；`<本 GOAL.md>` = `.planning/outputs-encryption-and-mcp-http-202612/GOAL.md`）：
+
+```bash
+for f in .planning/outputs-encryption-and-mcp-http-202612/GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do
+  grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"
+done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+# → （空输出），判据：无 MISSING 行
+
+grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' \
+  .planning/outputs-encryption-and-mcp-http-202612/GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md \
+  | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+# → （空输出），判据：无 MISSING 行
+```
+
+- 规范原文与判定标准见 docs/agents/goal-template.md「存在性断言」节（runbook 第 6 步的实现）。
+
+## 产品构建验证（dock 调用点编译）
+
+- `cmake --build --preset linux-dev --target sicnu_geo_rs` → **exit 0**（498 目标全量，含 sicnu_geo_rs_shell 静态库重编）：main_window_docks.cpp 的「加密导出包…」调用点与 dialogs/export_crypto_dialog.cpp 在产品目标内编译链接通过。构建期零 error。
+
+## gate 9 预核验
+
+- `grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/outputs-encryption-and-mcp-http-202612/GOAL.md | grep -vc "grep -E"` → **0** ✓
+
+## Phase 7（修复 + Rebase + PR）
+
+（待填——审查发现修复后追加）

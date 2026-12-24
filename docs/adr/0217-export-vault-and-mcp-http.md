@@ -71,8 +71,12 @@ qgis_core auth path.
    validation per the spec's DNS-rebinding MUST; body cap 8 MiB (413);
    header cap 16 KiB (431); SSE idle closes at 90 s; **non-loopback
    binding is refused in the API itself** — no option exists to listen
-   elsewhere. Authentication and multi-client sessioning remain out of
-   scope on purpose (single-user loopback posture).
+   elsewhere. Loopback capacity is bounded by design: 16 concurrent
+   connections (503 past that), a 4 MiB server-side SSE backlog (a client
+   that stops reading is dropped and may resubscribe), and a crashed
+   client cannot wedge the server — a header-less initialize replaces an
+   orphaned session. Authentication and multi-client sessioning remain out
+   of scope on purpose (single-user loopback posture).
 6. **Exit-code mapping** stays inside ADR 0211's published table: usage/
    structural → 6, wrong password/tamper/io → 3, backend missing → 5,
    restored-manifest failure → 2, success → 0.

@@ -235,6 +235,21 @@ PR #2870 merges):
   request-body cap (413), 16 KiB header cap (431), SSE idle closes at
   90 s, and the bridge **refuses any non-loopback bind address in the API
   itself** — there is no option to listen elsewhere.
+- HTTP edge behavior, for client implementers: `Transfer-Encoding: chunked`
+  requests are rejected with 400 (loopback clients send `Content-Length`);
+  a second concurrent SSE stream is refused with 503 (single-channel
+  design); an `MCP-Protocol-Version` header, when present, must name a
+  supported revision (`2024-11-05`, `2025-03-26`, `2025-06-18`) or the
+  request is rejected with 400 per the spec's invalid-or-unsupported MUST;
+  other methods than `POST`/`GET`/`DELETE` get 405 with an `Allow` header;
+  conflicting duplicate `Content-Length` headers or body bytes beyond the
+  declared length are 400 (no pipelining); past 16 concurrent connections a
+  503 is answered; a client that stops reading its SSE stream is dropped at
+  a 4 MiB server backlog (it reconnects and resubscribes).
+- Crash recovery: a client that died without `DELETE` does not wedge the
+  server — a **header-less** `initialize` replaces the orphaned session
+  (the old id starts answering 404 immediately); re-initializing with the
+  live session id stays a spec 400.
 
 ## Out of scope (recorded)
 

@@ -39,6 +39,10 @@ public:
         /// (GOAL default 4). Clients reconnect; events after the close are
         /// dropped (loopback single-client posture, documented).
         int sseIdleSeconds = 90;
+        /// Hard ceiling on concurrently buffered connections: each can hold
+        /// up to maxBodyBytes, so unbounded accepts would multiply loopback
+        /// memory (past this, a 503 + close is answered).
+        int maxConnections = 16;
         /// The single MCP endpoint path (spec: one endpoint, POST + GET).
         QString endpointPath = QStringLiteral( "/mcp" );
     };
@@ -48,6 +52,10 @@ public:
     /// BEFORE listen(); the bridge owns the server.
     explicit McpHttpBridge( QObject *parent = nullptr );
     ~McpHttpBridge() override;
+
+    /// Configures transport limits; call BEFORE listen() (options are read
+    /// live from then on, but port selection happens in listen).
+    void setOptions( const Options &options );
 
     /// The transport-adapted server (a McpServer subclass capturing frames
     /// in-process). Dependency injection target.

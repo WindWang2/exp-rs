@@ -12,6 +12,7 @@
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <cstdio>
 #include <QEventLoop>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -416,7 +417,12 @@ TEST_CASE( "transport errors: unknown endpoint, parse error, bad origin, oversiz
         bridge.port(),
         postRequest( "/other", R"({"jsonrpc":"2.0","id":1,"method":"initialize"})" ) );
     REQUIRE( notFound.status == 404 );
-    Q_UNUSED( wrongPath );
+    // simplePost DID reach /mcp and initialize ignores params, so it minted a
+    // live session — reuse it below (a second initialize with a session id
+    // would be rejected per spec, so the version gate is probed with ping).
+    REQUIRE( wrongPath.status == 200 );
+    REQUIRE( wrongPath.hasHeader( "Mcp-Session-Id" ) );
+    const QString liveSession = wrongPath.header( "Mcp-Session-Id" );
 
     // parse error → 400
     const HttpReply badJson = httpRequest( bridge.port(), postRequest( "/mcp", "{not json" ) );
@@ -438,13 +444,132 @@ TEST_CASE( "transport errors: unknown endpoint, parse error, bad origin, oversiz
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Junk: " + junkHeader + "\r\n\r\n", 5000 );
     REQUIRE( bigHeaders.status == 431 );
 
-    // malformed protocol-version header → 400
+    // malformed protocol-version header → 400 (header gate precedes dispatch,
+    // so this is unambiguous even with a valid session attached)
     QList<QPair<QByteArray, QByteArray>> badVersion;
     badVersion.append( { QByteArrayLiteral( "MCP-Protocol-Version" ), QByteArrayLiteral( "banana" ) } );
+    badVersion.append( { QByteArrayLiteral( "Mcp-Session-Id" ), liveSession.toLatin1() } );
     const HttpReply versionReply = httpRequest(
         bridge.port(),
-        postRequest( "/mcp", R"({"jsonrpc":"2.0","id":1,"method":"initialize"})", badVersion ) );
+        postRequest( "/mcp", R"({"jsonrpc":"2.0","id":1,"method":"ping"})", badVersion ) );
     REQUIRE( versionReply.status == 400 );
+
+    // a supported revision passes the version gate…
+    QList<QPair<QByteArray, QByteArray>> goodVersion;
+    goodVersion.append( { QByteArrayLiteral( "MCP-Protocol-Version" ), QByteArrayLiteral( "2025-03-26" ) } );
+    goodVersion.append( { QByteArrayLiteral( "Mcp-Session-Id" ), liveSession.toLatin1() } );
+    const HttpReply goodVersionReply = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", R"({"jsonrpc":"2.0","id":2,"method":"ping"})", goodVersion ) );
+    REQUIRE( goodVersionReply.status == 200 );
+
+    // …while a date-shaped but unsupported revision is 400 (spec: invalid OR
+    // unsupported MCP-Protocol-Version MUST be rejected)
+    QList<QPair<QByteArray, QByteArray>> futureVersion;
+    futureVersion.append( { QByteArrayLiteral( "MCP-Protocol-Version" ), QByteArrayLiteral( "2030-01-01" ) } );
+    futureVersion.append( { QByteArrayLiteral( "Mcp-Session-Id" ), liveSession.toLatin1() } );
+    const HttpReply futureVersionReply = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", R"({"jsonrpc":"2.0","id":3,"method":"ping"})", futureVersion ) );
+    REQUIRE( futureVersionReply.status == 400 );
+
+    // chunked transfer encoding → 400 (loopback clients send Content-Length)
+    const HttpReply chunked = httpRequest(
+        bridge.port(),
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+        "1a\r\n{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\r\n0\r\n\r\n" );
+    REQUIRE( chunked.status == 400 );
+
+    // error responses echo the request id (JSON-RPC correlation — the
+    // transport must not collapse addressable errors to "id": null)
+    const HttpReply unknownMethod = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":77,"method":"no/such/method"})", liveSession ) );
+    REQUIRE( unknownMethod.status == 200 );
+    REQUIRE( parseJson( unknownMethod.body ).object().value( "error" ).toObject().value( "code" )
+             == -32601 );
+    REQUIRE( parseJson( unknownMethod.body ).object().value( "id" ) == 77 );
+
+    bridge.close();
+}
+
+TEST_CASE( "a header-less initialize replaces an orphaned session (crash recovery)",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0 ) );
+
+    const QByteArray initBody = R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})";
+    const HttpReply first = httpRequest( bridge.port(), simplePost( initBody ) );
+    REQUIRE( first.status == 200 );
+    const QString deadSession = first.header( "Mcp-Session-Id" );
+    REQUIRE( !deadSession.isEmpty() );
+
+    // a NEW client (the previous one crashed without DELETE) initializes
+    // header-less → the orphaned session is replaced, not refused forever
+    const HttpReply second = httpRequest( bridge.port(), simplePost( initBody ) );
+    REQUIRE( second.status == 200 );
+    const QString newSession = second.header( "Mcp-Session-Id" );
+    REQUIRE( !newSession.isEmpty() );
+    REQUIRE( newSession != deadSession );
+
+    // the old id is dead immediately; the new one works
+    const HttpReply stale = httpRequest(
+        bridge.port(), simplePost( R"({"jsonrpc":"2.0","id":3,"method":"ping"})", deadSession ) );
+    REQUIRE( stale.status == 404 );
+    const HttpReply fresh = httpRequest(
+        bridge.port(), simplePost( R"({"jsonrpc":"2.0","id":4,"method":"ping"})", newSession ) );
+    REQUIRE( fresh.status == 200 );
+
+    // …while re-initializing WITH the live session id stays a spec 400
+    const HttpReply again = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":5,"method":"initialize","params":{}})", newSession ) );
+    REQUIRE( again.status == 400 );
+
+    bridge.close();
+}
+
+TEST_CASE( "connection cap: past maxConnections a 503 is answered and the cap frees up",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    McpHttpBridge::Options options;
+    options.maxConnections = 1;
+    bridge.setOptions( options );
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0 ) );
+
+    // squatter: declared body never completes, so the connection stays
+    QTcpSocket squatter;
+    squatter.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( waitUntil( [&] { return squatter.state() == QAbstractSocket::ConnectedState; } ) );
+    squatter.write( "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99\r\n\r\n{x" );
+    waitUntil( [&] { return false; }, 300 ); // let the accept land
+
+    // The cap path answers instantly on accept — the server may write the
+    // 503 and close before this socket's own Connected transition is
+    // observed through the shared event loop, so the httpRequest helper's
+    // connected gate can starve here. Drive the probe socket directly:
+    // QTcpSocket queues writes made before the handshake completes.
+    QTcpSocket overflowClient;
+    overflowClient.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    overflowClient.write( "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 46\r\n\r\n"
+                          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}" );
+    QByteArray capReply;
+    REQUIRE( waitUntil( [&] {
+        capReply += overflowClient.readAll();
+        return capReply.contains( " 503 " );
+    } ) );
+
+    // once the squatter leaves, the cap frees up and the server works again
+    squatter.abort();
+    waitUntil( [&] { return false; }, 300 );
+    const HttpReply after = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":2,"method":"initialize","params":{}})" ) );
+    REQUIRE( after.status == 200 );
 
     bridge.close();
 }

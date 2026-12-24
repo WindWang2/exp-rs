@@ -638,3 +638,90 @@ TEST_CASE( "64 MiB file roundtrips within the streaming memory ceiling",
     REQUIRE( sha256FileBytes( ( fs::path( destDir ) / "big.tif" ).string(), digestB ) );
     REQUIRE( hex( digestA, 32 ) == hex( digestB, 32 ) );
 }
+
+TEST_CASE( "header-declared kdf iterations are bounded pre-authentication",
+           "[output_crypto][kdf]" )
+{
+    TempTree tree( "kdfcap" );
+    const std::string srcDir = ( tree.root / "export" ).string();
+    TempTree::writeFile( fs::path( srcDir ) / "a.txt", "content" );
+    const std::string vaultPath = ( tree.root / "export.vault" ).string();
+    REQUIRE( OutputCrypto::packVault( srcDir, vaultPath, "pw" ).ok );
+
+    // pack refuses an over-the-cap request outright
+    VaultOptions absurd;
+    absurd.iterations = OutputCrypto::kMaxIterations + 1;
+    const VaultResult refused =
+        OutputCrypto::packVault( srcDir, ( tree.root / "nope.vault" ).string(), "pw", absurd );
+    REQUIRE_FALSE( refused.ok );
+    REQUIRE( refused.error == VaultError::BadHeader );
+
+    // a hostile container declares the same field pre-authentication: patch
+    // the header JSON (600000 → 99000000, +2 bytes) and grow the declared
+    // header length to match. The bound must fire BEFORE any key derivation,
+    // otherwise this vault is a minutes-long CPU-denial gadget.
+    std::string blob = TempTree::readFile( vaultPath );
+    const std::string from = "\"iterations\":600000";
+    const std::string to = "\"iterations\":99000000";
+    const size_t pos = blob.find( from );
+    REQUIRE( pos != std::string::npos );
+    blob.replace( pos, from.size(), to );
+    uint32_t headerLen = 0;
+    std::memcpy( &headerLen, blob.data() + 12, 4 );
+    headerLen += static_cast<uint32_t>( to.size() - from.size() );
+    std::memcpy( blob.data() + 12, &headerLen, 4 );
+    TempTree::writeFile( vaultPath, blob );
+
+    const VaultResult verify = OutputCrypto::verifyVault( vaultPath, "pw" );
+    REQUIRE_FALSE( verify.ok );
+    REQUIRE( verify.error == VaultError::BadHeader );
+}
+
+TEST_CASE( "pre-placed symlinks at scratch paths are never written through",
+           "[output_crypto][scratch]" )
+{
+    // Adversarial-review P2: the old fixed `.part-N` scratch names let a
+    // local attacker pre-place symlinks so pack truncates an arbitrary file.
+    // Scratch names are now unpredictable and the vault is renamed into
+    // place — both legacy attack surfaces must stay inert.
+    TempTree tree( "scratch-link" );
+    const std::string srcDir = ( tree.root / "export" ).string();
+    TempTree::writeFile( fs::path( srcDir ) / "a.txt", "content" );
+
+    const fs::path victimPart = tree.root / "victim-part.txt";
+    TempTree::writeFile( victimPart, "do not truncate" );
+    const fs::path victimVault = tree.root / "victim-vault.txt";
+    TempTree::writeFile( victimVault, "do not truncate either" );
+
+    const std::string vaultPath = ( tree.root / "export.vault" ).string();
+    std::error_code linkEc;
+    fs::create_symlink( victimPart, fs::path( vaultPath + ".part-0.ct" ), linkEc );
+    REQUIRE( !linkEc );
+    fs::create_symlink( victimVault, fs::path( vaultPath ), linkEc );
+    REQUIRE( !linkEc );
+
+    // A pre-placed link AT the vault path is refused outright (no
+    // overwrite policy), so it can never be written through either.
+    const VaultResult refused = OutputCrypto::packVault( srcDir, vaultPath, "pw" );
+    REQUIRE_FALSE( refused.ok );
+    REQUIRE( refused.error == VaultError::IoError );
+    REQUIRE( TempTree::readFile( victimVault ) == "do not truncate either" );
+
+    // The legacy scratch symlink does not block pack: scratch names are
+    // unpredictable now, the planted `.part-0.ct` link is simply ignored…
+    const std::string vault2 = ( tree.root / "export2.vault" ).string();
+    const VaultResult packed = OutputCrypto::packVault( srcDir, vault2, "pw" );
+    REQUIRE( packed.ok );
+    // …and the victim the attacker pointed it at kept its bytes.
+    REQUIRE( TempTree::readFile( victimPart ) == "do not truncate" );
+
+    VaultHeader header;
+    REQUIRE( OutputCrypto::readHeader( vault2, &header ).ok );
+    REQUIRE( OutputCrypto::verifyVault( vault2, "pw" ).ok );
+    // Unpack-side scratch cannot be pre-placed at all: the destination
+    // directory is freshly created by unpackVault, and scratch names inside
+    // it are unpredictable (`.sicnu-vault-<hex>-part-N.{ct,plain}`).
+    const std::string destDir = ( tree.root / "restored" ).string();
+    REQUIRE( OutputCrypto::unpackVault( vault2, destDir, "pw" ).ok );
+    REQUIRE( TempTree::readFile( fs::path( destDir ) / "a.txt" ) == "content" );
+}

@@ -31,7 +31,7 @@ Decision record: ADR 0217; security/usage docs:
   the API. Entry wiring (`--mcp-http`) is a follow-up (main.cpp is in open
   PR #2870); `ctest -R test_mcp_http_bridge`.
 
-# [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
+## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
 
 GOAL 02: the desktop finally keeps working after a bad event — autosave,
 crash recovery, one-shot safe mode, recent projects / start page and a

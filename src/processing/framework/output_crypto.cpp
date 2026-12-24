@@ -717,6 +717,15 @@ bool constantTimeEquals( const uint8_t *a, const uint8_t *b, size_t len )
 
 // ── header (de)serialization ───────────────────────────────────────────────
 
+/// Unpredictable scratch-name component (8 random bytes as 16 hex chars).
+/// Scratch paths are never guessable, so a local attacker cannot pre-place a
+/// symlink where pack/unpack will open their temporary files.
+std::string scratchToken()
+{
+    const std::array<uint8_t, 16> raw = randomNonce();
+    return hexEncode( raw.data(), 8 );
+}
+
 std::string serializeHeaderJson( uint16_t version, uint32_t iterations,
                                  const std::array<uint8_t, 16> &salt, const std::string &backend,
                                  const std::vector<VaultFileEntry> &files )
@@ -801,6 +810,11 @@ VaultError parseHeaderJson( const std::string &text, VaultHeader *out )
     std::copy( salt.begin(), salt.end(), header.salt.begin() );
     header.backend = cipher["backend"].asString();
 
+    // Two entries claiming the same name would silently overwrite each other
+    // on unpack (overwrite=true) — the format forbids duplicates outright.
+    std::vector<std::string> seenNames;
+    seenNames.reserve( static_cast<size_t>( files.size() ) );
+
     for ( const Json::Value &item : files )
     {
         if ( !item.isObject() )
@@ -811,6 +825,9 @@ VaultError parseHeaderJson( const std::string &text, VaultHeader *out )
         entry.name = item["name"].asString();
         if ( !OutputCrypto::isSafeEntryName( entry.name ) )
             return VaultError::NameUnsafe;
+        if ( std::find( seenNames.begin(), seenNames.end(), entry.name ) != seenNames.end() )
+            return VaultError::BadHeader;
+        seenNames.push_back( entry.name );
         const Json::Value size = item["size"];
         if ( !size.isInt64() || size.asInt64() < 0 )
             return VaultError::BadHeader;
@@ -895,6 +912,12 @@ VaultResult readPreambleAndHeader( const std::string &vaultPath, VaultHeader *ou
         const std::string detail = vaultErrorToString( parseError );
         return failResult( parseError, "vault header rejected: " + detail );
     }
+    // KDF runs before the header MAC can be checked, so the declared
+    // iteration count is attacker-controlled on a hostile file: bound it
+    // here, before any derivation, or a tampered container becomes a
+    // CPU-denial gadget (adversarial review P3).
+    if ( out->iterations == 0 || out->iterations > OutputCrypto::kMaxIterations )
+        return failResult( VaultError::BadHeader, "kdf iterations out of bounds" );
     *headerJsonOut = std::move( headerJson );
     *headerMacOffsetOut = headerJsonOffset + headerLen;
     return okResult();
@@ -1032,6 +1055,8 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
     // Salt / nonces / iteration count.
     const std::array<uint8_t, 16> salt = randomNonce();
     const uint32_t iterations = options.iterations != 0 ? options.iterations : kDefaultIterations;
+    if ( iterations > OutputCrypto::kMaxIterations )
+        return failResult( VaultError::BadHeader, "requested kdf iterations out of bounds" );
     for ( VaultFileEntry &entry : entries )
         entry.nonce = randomNonce();
 
@@ -1068,13 +1093,18 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
     headerForKeys.iterations = iterations;
     deriveKeys( password, headerForKeys, &encKey, &macKey );
 
-    std::ofstream out( vaultPath, std::ios::binary | std::ios::trunc );
+    // Build the vault under an unpredictable scratch name in the vault's own
+    // directory, then rename into place: an attacker-planted symlink at the
+    // final path is replaced by the rename instead of being written through,
+    // and a crash never leaves a half-written vault at the real path.
+    const std::string buildingPath = vaultPath + "." + scratchToken() + ".building";
+    std::ofstream out( buildingPath, std::ios::binary | std::ios::trunc );
     if ( !out )
         return failResult( VaultError::IoError, "cannot create vault: " + vaultPath );
 
     auto abortPack = [&]( VaultError error, const std::string &message ) -> VaultResult {
         out.close();
-        fs::remove( vaultPath, ec );
+        fs::remove( buildingPath, ec );
         return failResult( error, message );
     };
 
@@ -1105,13 +1135,17 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
     {
         const VaultFileEntry &entry = entries[i];
         const fs::path plainPath = srcDir / fs::path( entry.name );
-        const std::string ctPath = vaultPath + ".part-" + std::to_string( i ) + ".ct";
+        const std::string ctPath =
+            vaultPath + "." + scratchToken() + "-part-" + std::to_string( i ) + ".ct";
 
         const std::string backendError =
             backend->encryptFile( plainPath.string(), ctPath, encKey, entry.nonce );
         if ( !backendError.empty() )
+        {
+            fs::remove( ctPath, ec ); // backend may have left a partial file
             return abortPack( VaultError::BackendUnavailable,
                               "cipher backend failed: " + backendError );
+        }
 
         std::error_code ctEc;
         const uint64_t ctSize = static_cast<uint64_t>( fs::file_size( ctPath, ctEc ) );
@@ -1168,6 +1202,13 @@ VaultResult OutputCrypto::packVault( const std::string &dir, const std::string &
         return abortPack( VaultError::IoError, "vault flush failed" );
     out.close();
 
+    fs::rename( buildingPath, vaultPath, ec );
+    if ( ec )
+    {
+        fs::remove( buildingPath, ec );
+        return failResult( VaultError::IoError, "cannot finalize vault: " + ec.message() );
+    }
+
     encKey.wipe();
     macKey.wipe();
 
@@ -1202,10 +1243,12 @@ VaultResult OutputCrypto::verifyVault( const std::string &vaultPath, const std::
     if ( ec )
         return failResult( VaultError::IoError, "cannot size vault: " + ec.message() );
 
-    // layout sanity before any MAC work
+    // layout sanity before any MAC work — written subtraction-safe so a
+    // near-2^63 offset can't wrap around the sum and slip past the bound
     for ( const VaultFileEntry &entry : header.files )
     {
-        if ( entry.offset + entry.bytes + kFileMacBytes > fileSize )
+        if ( entry.offset > fileSize || entry.bytes > fileSize - entry.offset ||
+             kFileMacBytes > fileSize - entry.offset - entry.bytes )
             return failResult( VaultError::IoError,
                                "vault truncated inside entry " + entry.name );
     }
@@ -1354,7 +1397,15 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
     for ( size_t i = 0; i < header.files.size(); ++i )
     {
         const VaultFileEntry &entry = header.files[i];
-        const std::string ctPath = vaultPath + ".part-" + std::to_string( i ) + ".ct";
+        // Scratch files live in the (freshly created) destination directory:
+        // same filesystem as the final rename target (no EXDEV on a vault
+        // delivered from another mount), and the names are unpredictable so
+        // a local attacker cannot pre-place symlinks for the backend to
+        // write through.
+        const std::string ctPath = ( dest / ( ".sicnu-vault-" + scratchToken() + "-part-" +
+                                              std::to_string( i ) + ".ct" ) )
+                                       .string();
+        created.push_back( fs::path( ctPath ) );
 
         // extract this entry's ciphertext to a scratch file for the backend
         {
@@ -1385,7 +1436,9 @@ VaultResult OutputCrypto::unpackVault( const std::string &vaultPath, const std::
         }
 
         const fs::path target = dest / fs::path( entry.name );
-        const fs::path partPath = fs::path( ctPath + ".plain" );
+        const fs::path partPath = dest / ( ".sicnu-vault-" + scratchToken() + "-part-" +
+                                           std::to_string( i ) + ".plain" );
+        created.push_back( partPath );
         fs::create_directories( target.parent_path(), ec );
         if ( ec )
             return abortUnpack( VaultError::IoError,

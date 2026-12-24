@@ -41,7 +41,9 @@ Baseline captured 2026-12-25（GOAL 声明的 capture 日为 2026-12-24，本次
 | `src/cli/outputs_commands.cpp` | #2870, #2867 | 只读 |
 | `src/cli/cli_commands.cpp` | #2863 | 只读；`outputs pack/unpack` 分发接线 = **后续项** |
 | `src/app/main.cpp` | #2870 | 只读；`--mcp-http` 入口接线 = **后续项** |
-| `tests/CMakeLists.txt` | #2871, #2868, #2867, #2866 | **被持有，但 GOAL Write scope 显式包含其"注册行"**；Completion gate 1/2/4 要求新测试可运行 ⇒ 必须编辑。按 GOAL 优先级（Write scope 明文 > 交集规避）执行，仅追加注册块、不改既有行，记 DECISIONS.md D-4；gate 7 交集核验如实报告该唯一例外 |
+| `tests/CMakeLists.txt` | #2871, #2868, #2867, #2866 | **被持有，但 GOAL Write scope 显式包含其"注册行"**；Completion gate 1/2/4 要求新测试可运行 ⇒ 必须编辑。按 GOAL 优先级（Write scope 明文 > 交集规避）执行，仅追加注册块、不改既有行，记 DECISIONS.md D-4；gate 7 交集核验如实报告 |
+| `CHANGELOG.md` | #2871, #2867, #2866（子代理 #3 复核补充） | **受裁例外 #2（自我裁定）**：不在 Write scope 明文清单，但逐 track 顶部 `## [Unreleased]` 段是仓库既定惯例。仅追加新段、不动既有行（Phase 7 审查 F-1 修正后 `git diff origin/master -- CHANGELOG.md` 为纯新增，0 删除行）；声明记 DECISIONS.md D-4 修订 |
+| `.gitignore` | #2871（子代理 #3 复核补充） | **受裁例外 #3**：runbook 第 2 步明文要求的三行 `.planning/…` 白名单（GOAL runbook 自身授权）；仅追加行 |
 | `src/app/main_window_docks.cpp` | **不在并集** | 可加唯一调用点（WP C） |
 | `src/processing/CMakeLists.txt` / `src/agent/CMakeLists.txt` / `src/app/CMakeLists.txt` | **不在并集** | 可注册新文件 |
 | `resources/translations/*.ts` | **不在并集** | 可改（单文件 `sicnu_zh_CN.ts`） |

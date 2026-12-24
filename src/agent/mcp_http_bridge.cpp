@@ -29,6 +29,8 @@ namespace
 
 constexpr qint64 kMaxHeaderBytes = 16 * 1024; // request line + headers
 constexpr int kRequestIdleSeconds = 30;       // header/body idle ceiling
+/// Server-side SSE backlog ceiling; past it the client stream is dropped.
+constexpr qint64 kMaxSseBacklogBytes = 4 * 1024 * 1024;
 const char kCrlfcrlf[] = "\r\n\r\n";
 constexpr char kSseEventName[] = "message";
 
@@ -43,39 +45,32 @@ QString headerValue( const QList<QPair<QByteArray, QByteArray>> &headers, const 
     return QString();
 }
 
-bool isDateLikeVersion( const QString &value )
+/// The MCP protocol revisions this server actually speaks (spec dates). The
+/// Streamable HTTP spec mandates 400 for an invalid OR unsupported
+/// MCP-Protocol-Version header, so a well-formed but unknown date is
+/// rejected exactly like garbage — no shape-based leniency.
+bool isSupportedProtocolVersion( const QString &value )
 {
-    if ( value.size() != 10 )
-        return false;
-    for ( int i = 0; i < value.size(); ++i )
-    {
-        const QChar ch = value.at( i );
-        if ( i == 4 || i == 7 )
-        {
-            if ( ch != QLatin1Char( '-' ) )
-                return false;
-        }
-        else if ( !ch.isDigit() )
-        {
-            return false;
-        }
-    }
-    return true;
+    return value == QLatin1String( "2024-11-05" ) || value == QLatin1String( "2025-03-26" )
+           || value == QLatin1String( "2025-06-18" );
 }
 
 /// Cryptographically random, spec-conformant session id (visible ASCII,
 /// 0x21–0x7E): 32 bytes of OS entropy rendered as 64 hex characters.
+/// Returns empty when the OS entropy source fails — the caller must refuse
+/// the session rather than fall back to a predictable id.
 QString mintSessionId()
 {
     std::array<uint8_t, 32> raw{};
 #if !defined( Q_OS_WIN )
     if ( ::getentropy( raw.data(), raw.size() ) != 0 )
-        raw.fill( 0 );
+        return {};
 #else
     for ( size_t i = 0; i < raw.size(); i += 4 )
     {
         unsigned int value = 0;
-        rand_s( &value );
+        if ( rand_s( &value ) != 0 )
+            return {};
         memcpy( raw.data() + i, &value, 4 );
     }
 #endif
@@ -150,9 +145,20 @@ protected:
     void sendError( const QVariant &id, int code, const QString &message,
                     const QVariantMap &data ) override
     {
+        // Mirror the base's id semantics (mcp_server.cpp, #644): only an
+        // ABSENT id suppresses regular error responses; an explicit null id
+        // is answerable and must survive as "id": null; any other id echoes
+        // so the client can correlate the response with its request.
+        const bool explicitNullId = id.metaType().id() == QMetaType::Nullptr;
+        const bool absentId = !id.isValid() || ( id.isNull() && !explicitNullId );
+        if ( absentId && code != -32700 && code != -32600 )
+            return;
         QJsonObject object;
         object[QStringLiteral( "jsonrpc" )] = QStringLiteral( "2.0" );
-        object[QStringLiteral( "id" )] = QJsonValue( QJsonValue::Null );
+        if ( absentId || explicitNullId )
+            object[QStringLiteral( "id" )] = QJsonValue( QJsonValue::Null );
+        else
+            object[QStringLiteral( "id" )] = QJsonValue::fromVariant( id );
         QJsonObject error;
         error[QStringLiteral( "code" )] = code;
         error[QStringLiteral( "message" )] = message;
@@ -207,6 +213,11 @@ McpHttpBridge::McpHttpBridge( QObject *parent )
 McpHttpBridge::~McpHttpBridge()
 {
     close();
+}
+
+void McpHttpBridge::setOptions( const Options &options )
+{
+    m_options = options;
 }
 
 bool McpHttpBridge::listen( quint16 port )
@@ -295,6 +306,16 @@ void McpHttpBridge::writeSseEvent( const QByteArray &frame )
     Connection *channel = m_sseChannel;
     if ( channel == nullptr )
         return;
+    // Backpressure ceiling: a loopback client that stops reading must not
+    // make the server buffer notifications without bound — drop the client
+    // (it reconnects and resubscribes, like the idle close).
+    if ( channel->socket->bytesToWrite() > kMaxSseBacklogBytes )
+    {
+        m_sseChannel = nullptr;
+        emit transportRejected( QStringLiteral( "SSE client not reading; dropping the backlogged stream" ) );
+        channel->socket->disconnectFromHost();
+        return;
+    }
     QByteArray event;
     event += "event: ";
     event += kSseEventName;
@@ -311,6 +332,27 @@ void McpHttpBridge::onNewConnection()
         QTcpSocket *socket = m_listener->nextPendingConnection();
         if ( socket == nullptr )
             return;
+        // Memory guard: every buffered connection can hold up to
+        // maxBodyBytes (8 MiB), so unbounded accepts would multiply
+        // loopback memory into unbounded RSS. Past the ceiling, answer
+        // 503 and close instead of registering the connection.
+        if ( m_connections.size() >= m_options.maxConnections )
+        {
+            // The overflow connection is registered so its teardown runs
+            // through the normal disconnected handler — the socket must
+            // stay alive until the 503 is flushed, not be deleteLater'd
+            // out from under the queued bytes.
+            auto *overflow = new Connection();
+            overflow->socket = socket;
+            connect( socket, &QTcpSocket::disconnected, this, [this, overflow] {
+                onSocketDisconnected( overflow );
+            } );
+            m_connections.append( overflow );
+            finishResponse( overflow, 503, "Service Unavailable", "application/json",
+                            jsonErrorBody( -32000, "too many concurrent loopback connections" ),
+                            false );
+            continue; // write-only connection: no read wiring, no idle timer
+        }
         auto *connection = new Connection();
         connection->socket = socket;
         connection->idleTimer = new QTimer( socket );
@@ -347,8 +389,11 @@ void McpHttpBridge::onSocketDisconnected( Connection *connection )
 {
     if ( m_sseChannel == connection )
         m_sseChannel = nullptr;
-    connection->idleTimer->stop();
-    connection->idleTimer->deleteLater();
+    if ( connection->idleTimer != nullptr ) // overflow-503 connections have none
+    {
+        connection->idleTimer->stop();
+        connection->idleTimer->deleteLater();
+    }
     connection->socket->deleteLater();
     m_connections.removeAll( connection );
     delete connection;
@@ -387,6 +432,15 @@ void McpHttpBridge::processBuffer( Connection *connection )
 {
     if ( connection->isSse )
         return; // SSE channels only write; further client bytes are ignored
+    // Dispatch is fully synchronous today; a read reentering mid-dispatch
+    // would corrupt the captured-frame buffers. Refuse loudly rather than
+    // smear frames across two dispatches if that ever changes.
+    if ( m_dispatching )
+    {
+        emit transportRejected( QStringLiteral( "reentrant read during dispatch; connection dropped" ) );
+        connection->socket->abort();
+        return;
+    }
 
     while ( true )
     {
@@ -460,7 +514,7 @@ void McpHttpBridge::processBuffer( Connection *connection )
             }
 
             const QString protocolVersion = headerValue( headers, "MCP-Protocol-Version" );
-            if ( !protocolVersion.isEmpty() && !isDateLikeVersion( protocolVersion ) )
+            if ( !protocolVersion.isEmpty() && !isSupportedProtocolVersion( protocolVersion ) )
             {
                 finishResponse( connection, 400, "Bad Request", "application/json",
                                 jsonErrorBody( -32600, "invalid MCP-Protocol-Version" ), false );
@@ -473,8 +527,22 @@ void McpHttpBridge::processBuffer( Connection *connection )
                 version == "HTTP/1.1" && !connectionHeader.contains( "close", Qt::CaseInsensitive );
 
             const QString transferEncoding = headerValue( headers, "Transfer-Encoding" );
-            qint64 contentLength = 0;
             const QString contentLengthText = headerValue( headers, "Content-Length" );
+            // Conflicting duplicate Content-Length headers are a classic
+            // request-smuggling shape — refuse instead of taking the first.
+            for ( const auto &header : headers )
+            {
+                if ( header.first.compare( "Content-Length", Qt::CaseInsensitive ) == 0 &&
+                     QString::fromLatin1( header.second )
+                             .compare( contentLengthText, Qt::CaseInsensitive ) != 0 )
+                {
+                    finishResponse( connection, 400, "Bad Request", "application/json",
+                                    jsonErrorBody( -32600, "conflicting Content-Length headers" ),
+                                    false );
+                    return;
+                }
+            }
+            qint64 contentLength = 0;
             if ( !contentLengthText.isEmpty() )
             {
                 bool ok = false;
@@ -526,7 +594,8 @@ void McpHttpBridge::processBuffer( Connection *connection )
             else
             {
                 finishResponse( connection, 405, "Method Not Allowed", "application/json",
-                                jsonErrorBody( -32600, "only POST, GET and DELETE are supported" ), false );
+                                jsonErrorBody( -32600, "only POST, GET and DELETE are supported" ), false,
+                                { { QByteArrayLiteral( "Allow" ), QByteArrayLiteral( "POST, GET, DELETE" ) } } );
                 return;
             }
         }
@@ -538,6 +607,18 @@ void McpHttpBridge::processBuffer( Connection *connection )
             return;
         const QByteArray body = connection->buffer.left( static_cast<int>( needed ) );
         connection->buffer.remove( 0, static_cast<int>( needed ) );
+        // Bytes beyond the declared Content-Length are a framing violation on
+        // this single-request loopback transport (no pipelining): answer once
+        // and close instead of re-parsing the remainder as a new request.
+        if ( !connection->buffer.isEmpty() )
+        {
+            connection->buffer.clear();
+            finishResponse( connection, 400, "Bad Request", "application/json",
+                            jsonErrorBody( -32600,
+                                           "body exceeds the declared Content-Length" ),
+                            false );
+            return;
+        }
         const bool keepAlive = connection->pendingKeepAlive;
         const QString sessionHeader = connection->pendingSession;
         const bool hadSessionHeader = connection->pendingHasSession;
@@ -669,11 +750,29 @@ void McpHttpBridge::dispatchJson( Connection *connection, const QByteArray &body
     {
         if ( sessionActive() )
         {
-            finishResponse( connection, 400, "Bad Request", "application/json",
-                            jsonErrorBody( -32600, "session already active; DELETE it first" ), false );
-            return;
+            if ( hasSessionHeader && sessionHeader == m_sessionId )
+            {
+                finishResponse( connection, 400, "Bad Request", "application/json",
+                                jsonErrorBody( -32600, "session already active; DELETE it first" ),
+                                false );
+                return;
+            }
+            // Zombie-session recovery (loopback single-user posture): a
+            // header-less initialize while a session is live means the
+            // previous client crashed without DELETE (or lost its id), which
+            // used to wedge the server until restart. Replace the session —
+            // the old id stops working immediately.
+            emit transportRejected( QStringLiteral(
+                "replacing an orphaned loopback session with a new initialize" ) );
+            endSession();
         }
         const QString minted = mintSessionId();
+        if ( minted.isEmpty() )
+        {
+            finishResponse( connection, 500, "Internal Server Error", "application/json",
+                            jsonErrorBody( -32000, "session id entropy unavailable" ), false );
+            return;
+        }
         // Phase-3 WP B seam: rebind the resources session key to THIS HTTP
         // session (drop first per R2-11 — the constructor key holds nothing).
         m_server->dropResourcesSession();
@@ -731,7 +830,12 @@ void McpHttpBridge::onServerResponse( const QByteArray &frame )
     if ( m_dispatching )
         m_capturedResponses.append( frame );
     else
-        writeSseEvent( frame ); // server-initiated responses don't exist today; relay defensively
+    {
+        // The server only answers requests, so responses outside a dispatch
+        // would be stray (and responses-on-SSE are only defined for server
+        // → client requests, which don't exist here). Drop, don't relay.
+        emit transportRejected( QStringLiteral( "stray response frame outside dispatch dropped" ) );
+    }
 }
 
 void McpHttpBridge::onServerError( const QByteArray &frame )
@@ -739,7 +843,7 @@ void McpHttpBridge::onServerError( const QByteArray &frame )
     if ( m_dispatching )
         m_capturedResponses.append( frame );
     else
-        writeSseEvent( frame );
+        emit transportRejected( QStringLiteral( "stray error frame outside dispatch dropped" ) );
 }
 
 void McpHttpBridge::onServerNotification( const QByteArray &frame )

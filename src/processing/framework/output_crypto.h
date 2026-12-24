@@ -133,6 +133,12 @@ class OutputCrypto
 public:
     static constexpr uint16_t kVersion = 1;
     static constexpr uint32_t kDefaultIterations = 600000; // OWASP 2023 (PBKDF2-HMAC-SHA256)
+    /// Header-declared iterations above this are refused before any key
+    /// derivation. The field is read pre-authentication, so an unbounded
+    /// value in a hostile container would burn unbounded CPU (adversarial
+    /// review P3); 10M ≈ 16× the OWASP default is generous headroom for
+    /// legitimate hardening.
+    static constexpr uint32_t kMaxIterations = 10000000;
     /// Streaming ceiling per file (GOAL default 4): larger entries are typed
     /// TooLarge, never buffered whole.
     static constexpr uint64_t kMaxFileBytes = 8ull * 1024ull * 1024ull * 1024ull;
