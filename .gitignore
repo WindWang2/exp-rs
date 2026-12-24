@@ -977,3 +977,7 @@ r6_dev.cmd
 !.planning/feature-session-resilience-202612/
 .planning/feature-session-resilience-202612/*
 !.planning/feature-session-resilience-202612/*.md
+# Outputs encryption + MCP HTTP track (GOAL 04: sicnu.export-vault/1 + MCP Streamable HTTP loopback) planning notes (markdown only).
+!.planning/outputs-encryption-and-mcp-http-202612/
+.planning/outputs-encryption-and-mcp-http-202612/*
+!.planning/outputs-encryption-and-mcp-http-202612/*.md
