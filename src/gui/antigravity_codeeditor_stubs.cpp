@@ -712,8 +712,11 @@ void QgsLayoutHtmlWidget::mUrlLineEdit_editingFinished()
 {
   if ( !mHtml || !mUrlLineEdit )
     return;
+  // #2827: user edits belong on the layout undo stack — mirror upstream.
+  mHtml->beginCommand( tr( "Change HTML Url" ) );
   mHtml->setUrl( QUrl( mUrlLineEdit->text() ) );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mFileToolButton_clicked() {}
 void QgsLayoutHtmlWidget::mResizeModeComboBox_currentIndexChanged( int index )
@@ -721,57 +724,73 @@ void QgsLayoutHtmlWidget::mResizeModeComboBox_currentIndexChanged( int index )
   if ( !mHtml || !mResizeModeComboBox )
     return;
   const int mode = mResizeModeComboBox->itemData( index ).toInt();
+  mHtml->beginCommand( tr( "Change Resize Mode" ) );
   mHtml->setResizeMode( static_cast<QgsLayoutMultiFrame::ResizeMode>( mode ) );
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mEvaluateExpressionsCheckbox_toggled( bool checked )
 {
   if ( !mHtml )
     return;
+  mHtml->beginCommand( tr( "Change Evaluate Expressions" ) );
   mHtml->setEvaluateExpressions( checked );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled( bool checked )
 {
   if ( !mHtml )
     return;
+  mHtml->beginCommand( tr( "Change Smart Breaks" ) );
   mHtml->setUseSmartBreaks( checked );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged( double val )
 {
   if ( !mHtml )
     return;
+  mHtml->beginCommand( tr( "Change Page Break Distance" ), QgsLayoutMultiFrame::UndoHtmlBreakDistance );
   mHtml->setMaxBreakDistance( val );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::htmlEditorChanged()
 {
   if ( !mHtml || !mHtmlEditor )
     return;
+  mHtml->beginCommand( tr( "Change HTML" ), QgsLayoutMultiFrame::UndoHtmlSource );
   mHtml->setHtml( mHtmlEditor->text() );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::stylesheetEditorChanged() {}
 void QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled( bool checked )
 {
   if ( !mHtml )
     return;
+  mHtml->beginCommand( tr( "Toggle User Stylesheet" ) );
   mHtml->setUserStylesheetEnabled( checked );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mRadioManualSource_clicked( bool checked )
 {
   if ( !mHtml || !checked )
     return;
+  mHtml->beginCommand( tr( "Change HTML Source" ) );
   mHtml->setContentMode( QgsLayoutItemHtml::ManualHtml );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mRadioUrlSource_clicked( bool checked )
 {
   if ( !mHtml || !checked )
     return;
+  mHtml->beginCommand( tr( "Change HTML Source" ) );
   mHtml->setContentMode( QgsLayoutItemHtml::Url );
   mHtml->loadHtml();
+  mHtml->endCommand();
 }
 void QgsLayoutHtmlWidget::mInsertExpressionButton_clicked() {}
 void QgsLayoutHtmlWidget::mReloadPushButton_clicked()
@@ -786,13 +805,19 @@ void QgsLayoutHtmlWidget::mAddFramePushButton_clicked()
 }
 void QgsLayoutHtmlWidget::mEmptyFrameCheckBox_toggled( bool checked )
 {
-  if ( mFrame )
-    mFrame->setHidePageIfEmpty( checked );
+  if ( !mFrame )
+    return;
+  mFrame->beginCommand( tr( "Toggle Empty Frame Mode" ) );
+  mFrame->setHidePageIfEmpty( checked );
+  mFrame->endCommand();
 }
 void QgsLayoutHtmlWidget::mHideEmptyBgCheckBox_toggled( bool checked )
 {
-  if ( mFrame )
-    mFrame->setHideBackgroundIfEmpty( checked );
+  if ( !mFrame )
+    return;
+  mFrame->beginCommand( tr( "Toggle Hide Background" ) );
+  mFrame->setHideBackgroundIfEmpty( checked );
+  mFrame->endCommand();
 }
 void QgsLayoutHtmlWidget::setGuiElementValues()
 {
