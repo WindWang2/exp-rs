@@ -43,6 +43,7 @@ struct StacItem
 {
     std::string id;
     std::string stacVersion;             ///< "1.0.0" typically
+    std::string collection;              ///< top-level collection id (optional per spec, #2774)
     std::string datetime;                ///< ISO-8601; STAC requires it (or start/end range)
     std::string startDatetime;
     std::string endDatetime;

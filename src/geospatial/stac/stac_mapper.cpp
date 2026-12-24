@@ -87,6 +87,10 @@ StacItem StacItem::parse( const Json::Value &item )
   StacItem parsed;
   parsed.id = requireString( item, "id", "stac_item" );
   parsed.stacVersion = optionalString( item, "stac_version" );
+  // #2774: the top-level collection id is the ONLY collection fact a STAC
+  // item carries — dropping it here made every downstream collection filter
+  // compare against an empty string.
+  parsed.collection = optionalString( item, "collection" );
 
   const Json::Value &properties = item["properties"];
   if ( !properties.isObject() )
@@ -246,6 +250,8 @@ Json::Value StacItem::toJson() const
   item["type"] = "Feature";
   item["stac_version"] = stacVersion.empty() ? "1.0.0" : stacVersion;
   item["id"] = id;
+  if ( !collection.empty() )
+    item["collection"] = collection;
   Json::Value extensions( Json::arrayValue );
   if ( !epsg.empty() )
     extensions.append( "https://stac-extensions.github.io/projection/v1.1.0/schema.json" );
