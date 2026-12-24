@@ -354,18 +354,13 @@ TEST_CASE( "worker pool reports a typed failure for a broken worker program",
     LocalWorkerPoolConfig config;
     config.workerProgram = QStringLiteral( "/bin/true" ); // dies pre-handshake
     LocalWorkerPool pool;
-    REQUIRE( pool.start( config ) );
-    bool typedFailure = false;
-    try
-    {
-        (void)pool.run( "rs:recode", Json::Value( Json::objectValue ) );
-    }
-    catch ( const std::runtime_error &e )
-    {
-        const std::string what = e.what();
-        typedFailure = what.find( "worker" ) != std::string::npos;
-    }
-    REQUIRE( typedFailure );
+    // LocalWorkerPool::start contract (header + fail-fast comment): pre-warm
+    // handshake failure refuses start with an explanatory message and shuts
+    // the pool down instead of silently degrading to a broken cold pool.
+    QString startError;
+    CHECK_FALSE( pool.start( config, &startError ) );
+    CHECK( startError.contains( QStringLiteral( "cannot start configured worker program" ) ) );
+    CHECK_FALSE( pool.isRunning() );
     // The handshake failure MUST be counted: a count of zero here means the
     // pool lost the crash (">= 0" was a tautology that never checked anything).
     REQUIRE( pool.health().totalCrashes >= 1 );
