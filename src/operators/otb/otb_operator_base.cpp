@@ -8,6 +8,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "geospatial/util/resource_uri.h"
+#include "geospatial/util/atomic_fs.h"
 #include "processing/tools/tool_path_manager.h"
 
 #include <QDir>
@@ -216,15 +217,6 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
 
     maxRuntimeMs = std::clamp(maxRuntimeMs, kMinSafeRuntimeMs, kMaxSafeRuntimeMs);
 
-    proc.start(program, args);
-
-    if (!proc.waitForStarted(10000)) {
-        throw RSOperatorError(ErrorCode::OtbError,
-                              "Failed to start OTB application: " + proc.errorString().toStdString());
-    }
-
-    QString accumulatedOutput;
-
     // Best-effort output cleanup (#647): OTB applications write their product
     // at their output parameter. On cancellation or a non-zero exit the truncated
     // file must be removed instead of left looking like a result.
@@ -238,26 +230,74 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
     // F09: Partial outputs are preserved under a .partial extension for
     // diagnostics and forensics rather than discarded, but never exposed as
     // a valid product.
+    // #2768: the child never sees the final target path. It writes a reserved
+    // STAGED path in the target directory and the product group is published
+    // only after a clean exit — a failed/cancelled/timed-out run leaves a
+    // pre-existing product at the target untouched (previously OutputCleanup
+    // renamed or even deleted it because it could not tell the old product
+    // apart from this round's partial output).
     QString outputPath;
+    int outputValueIndex = -1;
+    bool outputInline = false;
     for (int i = 0; i < args.size(); ++i) {
         QString inlineValue;
         if (!parseOtbOutputParameter(args.at(i), &inlineValue))
             continue;
         if (args.at(i).contains(QLatin1Char('='))) {
             outputPath = inlineValue;
+            outputValueIndex = i;
+            outputInline = true;
             break;
         }
         if (i + 1 < args.size()) {
             outputPath = args.at(i + 1);
+            outputValueIndex = i + 1;
             break;
         }
     }
+    QString stagedOutputPath;
+    QStringList effectiveArgs = args;
+    // OTB extended filenames append write directives after '?' (e.g.
+    // "out.tif?gdal:co:TILED=YES"); the query is not part of the on-disk
+    // name. Staging keys off the base path and the query rides along so the
+    // child applies the same creation options to the staged artifact.
+    const int queryPos = outputPath.indexOf(QLatin1Char('?'));
+    const QString outputBasePath = queryPos >= 0 ? outputPath.left(queryPos) : outputPath;
+    const QString outputQuery = queryPos >= 0 ? outputPath.mid(queryPos) : QString();
+    if (!outputBasePath.isEmpty() && outputValueIndex >= 0) {
+        stagedOutputPath = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor(outputBasePath.toStdString()));
+        if (outputInline) {
+            const QString token = effectiveArgs.at(outputValueIndex);
+            effectiveArgs[outputValueIndex] =
+                token.left(token.indexOf(QLatin1Char('=')) + 1) + stagedOutputPath + outputQuery;
+        } else {
+            effectiveArgs[outputValueIndex] = stagedOutputPath + outputQuery;
+        }
+    }
+
+    proc.start(program, effectiveArgs);
+
+    if (!proc.waitForStarted(10000)) {
+        throw RSOperatorError(ErrorCode::OtbError,
+                              "Failed to start OTB application: " + proc.errorString().toStdString());
+    }
+
+    QString accumulatedOutput;
     struct OutputCleanup {
         QString path;
+        QString targetPath;
         bool committed = false;
         ~OutputCleanup() {
             if (!path.isEmpty() && !committed && QFile::exists(path)) {
-                const QString partialPath = path + QStringLiteral(".partial");
+                // The staged artifact is the only thing this round may have
+                // written; the target product is never touched (#2768). The
+                // F09 forensics contract still lands the partial beside the
+                // TARGET name so it stays discoverable — the .partial sibling
+                // is diagnostic residue, never a product, and rotating an
+                // older .partial matches the pre-staging behavior.
+                const QString partialPath =
+                    (targetPath.isEmpty() ? path : targetPath) + QStringLiteral(".partial");
                 if (QFile::exists(partialPath))
                     QFile::remove(partialPath);
                 if (!QFile::rename(path, partialPath)) {
@@ -266,7 +306,9 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
             }
         }
     };
-    OutputCleanup cleanup{ outputPath };
+    // Cleanup only ever moves/removes the STAGED artifact — never the target
+    // product itself.
+    OutputCleanup cleanup{ stagedOutputPath, outputBasePath };
 
     // Watchdog + graceful cancel ladder (#693, ports the #618 provider-wrapper
     // pattern from otb_tool_wrapper.cpp): cancellation must not just throw and
@@ -373,6 +415,18 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
         throw; // the OutputCleanup destructor removes the partial product
     }
 
+    if (!stagedOutputPath.isEmpty()
+        && sicnu::geo::atomic_fs::fileExists(stagedOutputPath.toStdString())) {
+        // Zero-exit success with a real product: publish the staged group
+        // (main file last, sidecar family included) onto the target. A
+        // publish failure escapes through the same cleanup path — the
+        // complete-but-unpublished staged artifact is preserved as .partial
+        // and the target keeps its previous contents. (A zero exit without a
+        // product file keeps the pre-#2768 lenient contract — some apps treat
+        // the output as optional.)
+        sicnu::geo::atomic_fs::publishStagedGroup(stagedOutputPath.toStdString(),
+                                                  outputBasePath.toStdString());
+    }
     cleanup.committed = true;
     return true;
 }
