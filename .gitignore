@@ -977,3 +977,8 @@ r6_dev.cmd
 !.planning/feature-session-resilience-202612/
 .planning/feature-session-resilience-202612/*
 !.planning/feature-session-resilience-202612/*.md
+
+# JSON I/O defense-in-depth track planning notes (markdown only).
+!.planning/foundation-jsonio-defense-in-depth-202612/
+.planning/foundation-jsonio-defense-in-depth-202612/*
+!.planning/foundation-jsonio-defense-in-depth-202612/*.md
