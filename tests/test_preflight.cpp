@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
+#include <json/writer.h>
 #include <QTemporaryDir>
 #include <array>
 #include <cstdint>
@@ -127,6 +128,10 @@ TEST_CASE( "preflightAlgorithm validates a real raster pair", "[processing][pref
 
     const Json::Value preflight = preflightAlgorithm( "rs:change_difference", params );
 
+    Json::StreamWriterBuilder wbPf;
+    INFO( "preflight schemaValidation: " << Json::writeString( wbPf, preflight["schemaValidation"] ) );
+    INFO( "preflight blockers: " << Json::writeString( wbPf, preflight["blockers"] ) );
+    INFO( "preflight compat: " << Json::writeString( wbPf, preflight["compatibility"] ) );
     REQUIRE( preflight["valid"].asBool() == true );
     REQUIRE( preflight["algorithmId"].asString() == "rs:change_difference" );
     REQUIRE( preflight["schemaValidation"]["valid"].asBool() == true );

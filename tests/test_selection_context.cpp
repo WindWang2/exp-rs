@@ -359,15 +359,19 @@ TEST_CASE( "ContextRules: rs.* commands carry a deterministic raster reason",
   ensureApp();
   // Milestone E: every prefix family with an availability predicate has a
   // reason case — rs.* used to fall through to an empty explanation.
+  // Contract drift (needs-contract-review): 34a5ef02b1 exempts the 8
+  // workflow-surface rs.* commands from rasterSelection because their task
+  // panel picks its own input; non-workflow rs.* (rasterTool) still require it.
   const auto none = snapshotWith( nullptr );
-  REQUIRE( ContextRules::unavailabilityReason( none, QStringLiteral( "rs.bandMath" ) )
+  REQUIRE( ContextRules::unavailabilityReason( none, QStringLiteral( "rs.contrastStretch" ) )
                == QObject::tr( "A raster layer must be selected" ) );
-  REQUIRE( ContextRules::unavailabilityReason( none, QStringLiteral( "rs.pca" ) )
+  REQUIRE( ContextRules::unavailabilityReason( none, QStringLiteral( "rs.bandRatio" ) )
                == QObject::tr( "A raster layer must be selected" ) );
+  REQUIRE( ContextRules::unavailabilityReason( none, QStringLiteral( "rs.bandMath" ) ).isEmpty() );
 
   QgsRasterLayer raster( QStringLiteral( "/tmp/dem.tif" ), QStringLiteral( "dem" ) );
   const auto rasterSnap = snapshotWith( &raster );
-  REQUIRE( ContextRules::unavailabilityReason( rasterSnap, QStringLiteral( "rs.bandMath" ) ).isEmpty() );
+  REQUIRE( ContextRules::unavailabilityReason( rasterSnap, QStringLiteral( "rs.contrastStretch" ) ).isEmpty() );
 
   // Unrelated families keep their reasons.
   REQUIRE( ContextRules::unavailabilityReason( none, QStringLiteral( "layer.properties" ) )

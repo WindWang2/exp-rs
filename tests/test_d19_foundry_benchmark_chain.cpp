@@ -150,6 +150,8 @@ struct ChainFixture
                                            QStringLiteral( "pseudo-model" ) );
                 ann.sourceDetail().insert( QStringLiteral( "model_digest" ), QStringLiteral( "pd" ) );
                 ann.sourceDetail().insert( QStringLiteral( "threshold" ), 0.5 );
+                ann.sourceDetail().insert( QStringLiteral( "generation_config" ),
+                                           QJsonObject{ { QStringLiteral( "mode" ), QStringLiteral( "d19-fixture" ) } } );
             }
             ann.setCreatedAtUtc( QDateTime::fromString(
                 QStringLiteral( "2026-09-15T01:00:00.000Z" ), Qt::ISODateWithMs ) );
