@@ -43,17 +43,17 @@ usage() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --fast) MODE="fast" ;;
-    --full) MODE="full" ;;
+    --fast) MODE="fast"; shift ;;
+    --full) MODE="full"; shift ;;
     --tests)
       [ $# -ge 2 ] || usage
-      TESTS_OVERRIDE="$2"; shift ;;
-    --tests=*) TESTS_OVERRIDE="${1#*=}" ;;
+      TESTS_OVERRIDE="$2"; shift 2 ;;
+    --tests=*) TESTS_OVERRIDE="${1#*=}"; shift ;;
     --skip)
       [ $# -ge 2 ] || usage
-      SKIP_STEPS="${SKIP_STEPS:+$SKIP_STEPS,}$2"; shift ;;
-    --skip=*) SKIP_STEPS="${SKIP_STEPS:+$SKIP_STEPS,}${1#*=}" ;;
-    -h|--help) usage ;;
+      SKIP_STEPS="${SKIP_STEPS:+$SKIP_STEPS,}$2"; shift 2 ;;
+    --skip=*) SKIP_STEPS="${SKIP_STEPS:+$SKIP_STEPS,}${1#*=}"; shift ;;
+    -h|--help) shift; usage ;;
     *) echo "[gate] unknown argument: $1" >&2; usage ;;
   esac
 done
