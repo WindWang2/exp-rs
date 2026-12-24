@@ -5,16 +5,25 @@
 #include "app/dialogs/run_history_dialog.h"
 
 #include "app/design_tokens.h"
+#include "app/run_history/run_history_aggregate_model.h"
 #include "app/run_history/run_history_delegate.h"
 #include "app/run_history/run_history_model.h"
+#include "app/session/recent_projects.h"
+#include "app/session/session_paths.h"
 #include "processing/framework/algorithm_descriptor.h"
 #include "processing/framework/atomic_algorithm_registry.h"
+#include "processing/framework/run_record_export.h"
 #include "processing/framework/run_record_store.h"
 #include "processing/framework/task_center.h"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
+#include <QDialog>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -27,6 +36,7 @@
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <map>
 #include <optional>
 
@@ -52,17 +62,30 @@ QString algorithmComboText( const QString &id )
     return id.isEmpty() ? QObject::tr( "All algorithms" ) : id;
 }
 
+/// GOAL autonomy default 4: aggregation reads at most this many newest rows
+/// per volume and at most this many volumes per refresh.
+constexpr long long kAggregatePerVolumeLimit = 1000;
+constexpr int kAggregateMaxVolumes = 30;
+
 } // namespace
 
 RunHistoryDialog::RunHistoryDialog( QWidget *parent )
     : QWidget( parent )
     , m_model( new RunHistoryModel( this ) )
+    , m_aggregateModel( new RunHistoryAggregateModel( this ) )
     , m_delegate( new RunHistoryDelegate( this ) )
 {
     auto *toolbarLayout = new QHBoxLayout();
     toolbarLayout->setContentsMargins( SicnuUi::Tokens::spacing( 2 ),
                                        SicnuUi::Tokens::spacing( 2 ),
                                        SicnuUi::Tokens::spacing( 2 ), 0 );
+
+    m_allProjectsCheck = new QCheckBox( tr( "All projects" ), this );
+    m_allProjectsCheck->setObjectName( QStringLiteral( "runHistoryAllProjectsCheck" ) );
+    m_allProjectsCheck->setToolTip(
+        tr( "Read-only view over every recent project's run history "
+            "(the current project stays writable)" ) );
+    toolbarLayout->addWidget( m_allProjectsCheck );
 
     m_searchEdit = new QLineEdit( this );
     m_searchEdit->setObjectName( QStringLiteral( "runHistorySearchEdit" ) );
@@ -163,6 +186,17 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
     m_outputsButton->setObjectName( QStringLiteral( "runHistoryOutputsButton" ) );
     m_outputsButton->setEnabled( false );
     detailsButtons->addWidget( m_outputsButton );
+    m_jumpButton = new QPushButton( tr( "Go to project" ), detailsPane );
+    m_jumpButton->setObjectName( QStringLiteral( "runHistoryJumpButton" ) );
+    m_jumpButton->setEnabled( false );
+    m_jumpButton->setVisible( false );
+    detailsButtons->addWidget( m_jumpButton );
+    m_exportButton = new QPushButton( tr( "Export…" ), detailsPane );
+    m_exportButton->setObjectName( QStringLiteral( "runHistoryExportButton" ) );
+    detailsButtons->addWidget( m_exportButton );
+    m_pruneButton = new QPushButton( tr( "Clean up…" ), detailsPane );
+    m_pruneButton->setObjectName( QStringLiteral( "runHistoryPruneButton" ) );
+    detailsButtons->addWidget( m_pruneButton );
     detailsButtons->addStretch( 1 );
     detailsLayout->addLayout( detailsButtons );
 
@@ -180,10 +214,19 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
     connect( m_algorithmCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
     connect( m_timeCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
     connect( m_surfaceCombo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); } );
-    connect( m_table->selectionModel(), &QItemSelectionModel::selectionChanged,
-             this, &RunHistoryDialog::onSelectionChanged );
-    connect( m_table->selectionModel(), &QItemSelectionModel::currentRowChanged,
-             this, [this] { populateDetails(); } );
+    connect( m_allProjectsCheck, &QCheckBox::toggled, this,
+             [this]
+             {
+                 // The aggregate view is a read-only snapshot: polling does
+                 // not re-run it every tick (GOAL autonomy default 4 caps a
+                 // refresh at ~2s); filters/toggles re-run it explicitly.
+                 if ( m_allProjectsCheck->isChecked() )
+                     m_refreshTimer->stop();
+                 else if ( isVisible() )
+                     m_refreshTimer->start();
+                 refresh();
+             } );
+    connectTableSelection();
     connect( m_pinButton, &QPushButton::clicked, this, &RunHistoryDialog::togglePin );
     connect( m_rerunButton, &QPushButton::clicked, this, &RunHistoryDialog::rerun );
     connect( m_outputsButton, &QPushButton::clicked, this,
@@ -193,6 +236,18 @@ RunHistoryDialog::RunHistoryDialog( QWidget *parent )
                  if ( !executionId.isEmpty() )
                      emit showOutputsRequested( executionId );
              } );
+    connect( m_jumpButton, &QPushButton::clicked, this,
+             [this]
+             {
+                 const QModelIndex index = m_table->selectionModel()->currentIndex();
+                 const sicnu::run_history::AggregateRunRecord *entry =
+                     m_aggregateModel->recordAtRow( index.row() );
+                 if ( entry )
+                     emit jumpToProjectRequested(
+                         QString::fromStdString( entry->projectPath ) );
+             } );
+    connect( m_exportButton, &QPushButton::clicked, this, &RunHistoryDialog::exportRuns );
+    connect( m_pruneButton, &QPushButton::clicked, this, &RunHistoryDialog::pruneRuns );
 
     m_refreshTimer = new QTimer( this );
     m_refreshTimer->setInterval( 1000 );
@@ -209,6 +264,22 @@ void RunHistoryDialog::setStorePathProvider( std::function<std::string()> provid
     refresh();
 }
 
+void RunHistoryDialog::setAggregateVolumesProvider(
+    std::function<std::vector<sicnu::run_history::AggregateVolume>()> provider )
+{
+    m_aggregateVolumesProvider = std::move( provider );
+    if ( m_allProjectsCheck->isChecked() )
+        refresh();
+}
+
+void RunHistoryDialog::connectTableSelection()
+{
+    connect( m_table->selectionModel(), &QItemSelectionModel::selectionChanged,
+             this, &RunHistoryDialog::onSelectionChanged );
+    connect( m_table->selectionModel(), &QItemSelectionModel::currentRowChanged,
+             this, [this] { populateDetails(); } );
+}
+
 void RunHistoryDialog::refreshForTests()
 {
     refresh();
@@ -216,6 +287,25 @@ void RunHistoryDialog::refreshForTests()
 
 void RunHistoryDialog::refresh()
 {
+    if ( m_allProjectsCheck->isChecked() )
+    {
+        refreshAggregate();
+        return;
+    }
+    refreshSingle();
+}
+
+void RunHistoryDialog::refreshSingle()
+{
+    // Returning from the aggregate view restores the interactive single-store
+    // table (the selection model is replaced by the swap — reconnect).
+    if ( m_table->model() != m_model )
+    {
+        m_table->setModel( m_model );
+        connectTableSelection();
+        m_jumpButton->setVisible( false );
+    }
+
     // Re-open the store when the provider resolves a different governance DB
     // (project switch) — the notification center store-path pattern. The
     // latch is the last ATTEMPTED path, not the last succeeded one: a failed
@@ -283,6 +373,69 @@ void RunHistoryDialog::refresh()
     populateDetails();
 }
 
+void RunHistoryDialog::refreshAggregate()
+{
+    // Read-only by construction: volumes come from the injected provider or
+    // the session's recent projects, every volume is opened read-only by the
+    // aggregation core, and nothing here touches a project database
+    // (GOAL Mission; DECISIONS D-4/D-6).
+    std::vector<sicnu::run_history::AggregateVolume> volumes =
+        m_aggregateVolumesProvider
+            ? m_aggregateVolumesProvider()
+            : defaultAggregateVolumes(
+                  sicnu::app::session::sessionDataDir().toStdString(),
+                  m_openStorePath.toStdString() );
+    sicnu::run_history::AggregateOptions options;
+    options.filter = buildFilter(); // per-volume limit is overridden below
+    options.perVolumeLimit = kAggregatePerVolumeLimit;
+    options.maxVolumes = kAggregateMaxVolumes;
+    const sicnu::run_history::AggregateResult result =
+        sicnu::run_history::aggregateRunHistory( volumes, options );
+
+    QVector<sicnu::run_history::AggregateRunRecord> rows;
+    rows.reserve( static_cast<qsizetype>( result.merged.size() ) );
+    for ( const sicnu::run_history::AggregateRunRecord &entry : result.merged )
+        rows.append( entry );
+
+    // Selection survives the model reset by identity (the single-view rule).
+    const QString previousIdentity = selectedExecutionId();
+    if ( m_table->model() != m_aggregateModel )
+    {
+        m_table->setModel( m_aggregateModel );
+        connectTableSelection();
+        m_jumpButton->setVisible( true );
+    }
+    m_aggregateModel->setAggregates( rows );
+
+    // Rebuild the algorithm filter, preserving the current selection.
+    const QString previous = currentAlgorithmFilter();
+    QSignalBlocker blocker( m_algorithmCombo );
+    m_algorithmCombo->clear();
+    m_algorithmCombo->addItem( algorithmComboText( QString() ), QString() );
+    const QStringList algorithms = m_aggregateModel->distinctAlgorithms();
+    for ( const QString &id : algorithms )
+        m_algorithmCombo->addItem( id, id );
+    const int previousIndex = m_algorithmCombo->findData( previous );
+    m_algorithmCombo->setCurrentIndex( previousIndex >= 0 ? previousIndex : 0 );
+    blocker.unblock();
+
+    const int unreadable = result.unreadableCount();
+    m_countLabel->setText( unreadable > 0
+                               ? tr( "%1 runs · %n project(s) unreadable", nullptr, unreadable )
+                                     .arg( m_aggregateModel->rowCount() )
+                               : tr( "%1 runs · %n project(s)", nullptr,
+                                     static_cast<int>( result.volumes.size() ) )
+                                     .arg( m_aggregateModel->rowCount() ) );
+
+    int reselect =
+        previousIdentity.isEmpty() ? -1 : m_aggregateModel->rowForIdentity( previousIdentity );
+    if ( reselect < 0 && m_aggregateModel->rowCount() > 0 )
+        reselect = 0;
+    if ( reselect >= 0 )
+        m_table->selectRow( reselect );
+    populateDetails();
+}
+
 void RunHistoryDialog::applyFilters()
 {
     refresh();
@@ -316,6 +469,8 @@ QString RunHistoryDialog::selectedExecutionId() const
     const QModelIndex index = m_table->selectionModel()->currentIndex();
     if ( !index.isValid() )
         return QString();
+    if ( m_table->model() == m_aggregateModel )
+        return m_aggregateModel->identityAtRow( index.row() );
     return m_model->identityAtRow( index.row() );
 }
 
@@ -343,6 +498,43 @@ QString RunHistoryDialog::currentAlgorithmFilter() const
 void RunHistoryDialog::populateDetails()
 {
     const QString executionId = selectedExecutionId();
+    if ( m_allProjectsCheck->isChecked() )
+    {
+        // Aggregate rows are read-only (DECISIONS D-4): details render from
+        // the row itself — never from a store lookup — and the write actions
+        // stay disabled while the jump link carries the owning project.
+        m_paramsTree->clear();
+        m_logTail->clear();
+        m_metrics->clear();
+        const QModelIndex index = m_table->selectionModel()->currentIndex();
+        const sicnu::run_history::AggregateRunRecord *entry =
+            index.isValid() ? m_aggregateModel->recordAtRow( index.row() ) : nullptr;
+        if ( !entry )
+        {
+            m_jumpButton->setEnabled( false );
+            return;
+        }
+        for ( const sicnu::run_history::RunParamValue &param : entry->record.paramSummary )
+        {
+            new QTreeWidgetItem( m_paramsTree,
+                                 QStringList{ QString::fromStdString( param.name ),
+                                              QString::fromStdString( param.type ),
+                                              QString::fromStdString( param.value ) } );
+        }
+        m_logTail->setPlainText( QString::fromStdString( entry->record.logTail ) );
+        m_metrics->setPlainText( QString::fromStdString( metricsText( entry->record.metrics ) ) );
+        m_pinButton->setEnabled( false );
+        m_pinButton->setText( tr( "Pin" ) );
+        m_rerunButton->setEnabled( false );
+        m_outputsButton->setEnabled( false );
+        m_pruneButton->setEnabled( false ); // aggregate stays read-only (D-4)
+        m_exportButton->setEnabled( true ); // export is a read too
+        m_jumpButton->setEnabled( !entry->projectPath.empty() );
+        return;
+    }
+    m_jumpButton->setVisible( false );
+    m_pruneButton->setEnabled( !m_openStorePath.isEmpty() );
+    m_exportButton->setEnabled( true );
     const std::optional<sicnu::run_history::RunRecord> record =
         executionId.isEmpty()
             ? std::nullopt
@@ -535,11 +727,120 @@ void RunHistoryDialog::rerun()
         emit actionFeedback( tr( "Rerun rejected for %1" ).arg( executionId ) );
 }
 
+void RunHistoryDialog::exportRuns()
+{
+    // The projected records are the export source in BOTH modes — a filtered
+    // export exports exactly what the panel shows (GOAL WP B).
+    std::vector<sicnu::run_history::RunRecord> records;
+    const QString source =
+        m_allProjectsCheck->isChecked() ? tr( "all projects" ) : m_openStorePath;
+    if ( m_allProjectsCheck->isChecked() )
+    {
+        for ( int row = 0; row < m_aggregateModel->rowCount(); ++row )
+        {
+            if ( const sicnu::run_history::AggregateRunRecord *entry =
+                     m_aggregateModel->recordAtRow( row ) )
+                records.push_back( entry->record );
+        }
+    }
+    else
+    {
+        records = RunRecordStore::instance().list( buildFilter() );
+    }
+
+    QFileDialog dialog( this );
+    dialog.setWindowTitle( tr( "Export run history" ) );
+    dialog.setAcceptMode( QFileDialog::AcceptSave );
+    dialog.setNameFilters( { tr( "JSON (*.json)" ), tr( "CSV (*.csv)" ) } );
+    dialog.selectNameFilter( tr( "JSON (*.json)" ) );
+    if ( dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty() )
+        return;
+    const QString path = dialog.selectedFiles().first();
+    const std::string format =
+        dialog.selectedNameFilter().contains( QLatin1String( "CSV" ),
+                                              Qt::CaseInsensitive )
+            ? "csv"
+            : "json";
+
+    const sicnu::run_history::RunHistoryExportResult result =
+        sicnu::run_history::exportRunHistory( records, format, path.toStdString(),
+                                              source.toStdString() );
+    if ( !result.ok )
+    {
+        emit actionFeedback( tr( "Export failed: %1" )
+                                 .arg( QString::fromStdString( result.error ) ) );
+        return;
+    }
+    emit actionFeedback( tr( "Exported %1 runs to %2" ).arg( result.rows ).arg( path ) );
+}
+
+void RunHistoryDialog::pruneRuns()
+{
+    // Cross-project deletion is outside the read-only aggregation boundary
+    // (DECISIONS D-4): the aggregate view keeps the button disabled, so this
+    // only ever runs against the open store.
+    if ( m_openStorePath.isEmpty() )
+        return;
+
+    bool ok = false;
+    const int days = QInputDialog::getInt(
+        this, tr( "Clean up run history" ),
+        tr( "Delete unpinned runs finished longer than this many days ago:" ),
+        static_cast<int>( sicnu::run_history::RunHistoryPrunePlan::kDefaultOlderThanDays ),
+        /*min=*/1, /*max=*/3650, /*step=*/1, &ok );
+    if ( !ok )
+        return;
+
+    const sicnu::run_history::RunHistoryPrunePlan plan =
+        sicnu::run_history::planRunHistoryPrune(
+            m_openStorePath.toStdString(), days,
+            sicnu::run_history::runRecordNowMs() );
+    if ( !plan.readable )
+    {
+        emit actionFeedback( tr( "Prune plan failed: %1" )
+                                 .arg( QString::fromStdString( plan.error ) ) );
+        return;
+    }
+
+    QMessageBox box( this );
+    box.setWindowTitle( tr( "Clean up run history" ) );
+    box.setText( tr( "%1 run(s) match: finished before %2 and not pinned.\n"
+                     "%3 pinned run(s) are always kept.\n"
+                     "Delete these %1 run(s) from %4?" )
+                     .arg( static_cast<qulonglong>( plan.candidates.size() ) )
+                     .arg( QDateTime::fromMSecsSinceEpoch( plan.cutoffMs )
+                               .toString( QStringLiteral( "yyyy-MM-dd HH:mm:ss" ) ) )
+                     .arg( static_cast<qulonglong>( plan.pinned ) )
+                     .arg( m_openStorePath ) );
+    box.setStandardButtons( QMessageBox::Ok | QMessageBox::Cancel );
+    box.setDefaultButton( QMessageBox::Cancel );
+    if ( box.exec() != QMessageBox::Ok )
+    {
+        emit actionFeedback( tr( "Cleanup cancelled" ) );
+        return;
+    }
+
+    const sicnu::run_history::RunHistoryPruneResult result =
+        sicnu::run_history::applyRunHistoryPrune( plan );
+    if ( !result.ok )
+    {
+        emit actionFeedback( tr( "Cleanup failed (rolled back): %1" )
+                                 .arg( QString::fromStdString( result.error ) ) );
+        return;
+    }
+    emit actionFeedback( tr( "Deleted %1 run(s)" )
+                             .arg( static_cast<qulonglong>( result.deleted ) ) );
+    refresh();
+}
+
 void RunHistoryDialog::showEvent( QShowEvent *event )
 {
     QWidget::showEvent( event );
     refresh();
-    m_refreshTimer->start();
+    // The aggregate view is a snapshot, not a poll target (DECISIONS D-4
+    // and the toggle handler): polling resumes for the single-store view.
+    if ( !m_allProjectsCheck->isChecked() )
+        m_refreshTimer->start();
 }
 
 void RunHistoryDialog::hideEvent( QHideEvent *event )

@@ -571,7 +571,19 @@ void QgisDesktopWindow::setupDockWidgets()
                  } );
         connect( panel, &sicnu::app::RunHistoryDialog::actionFeedback,
                  this, [ this ]( const QString &message )
+                 { statusBar()->showMessage( message, 5000 ); } );        connect( panel, &sicnu::app::RunHistoryDialog::actionFeedback,
+                 this, [ this ]( const QString &message )
                  { statusBar()->showMessage( message, 5000 ); } );
+        // "All projects" jump (GOAL 05 WP A): open the aggregate row's
+        // owning project through the regular project-open path.
+        connect( panel, &sicnu::app::RunHistoryDialog::jumpToProjectRequested,
+                 this, [ this ]( const QString &projectPath )
+                 {
+                     if ( !openProjectFrom( projectPath ) )
+                         statusBar()->showMessage(
+                             QObject::tr( "Could not open project %1" ).arg( projectPath ),
+                             5000 );
+                 } );
         dock->setWidget( panel );
         addDockWidget( Qt::RightDockWidgetArea, dock );
         tabifyDockWidget( m_workflowDock, dock );

@@ -13,7 +13,15 @@ history list   <project.qgz|.qgs|.governance.db>
                [--surface=gui|cli|mcp|pi] [--from-ms=N] [--to-ms=N]
                [--search=<text>] [--limit=N]
 history show   <project.qgz|.qgs|.governance.db> --execution=task-N
+history export <project.qgz|.qgs|.governance.db> --format=csv|json
+               --out=<path> [list filters]
+history prune  <project.qgz|.qgs|.governance.db> [--older-than=<days>]
+               [--dry-run|--apply]
 ```
+
+`history export` / `history prune` (GOAL 05 WP B) share the read-only open
+discipline of the family; `prune --apply` is the family's only deliberate
+write, and it is transactional per store.
 
 A project document argument resolves through the governance facade
 (`<project>.governance.db`, the same derivation the asset panels use); a
@@ -45,12 +53,43 @@ One record by wire execution id; `data` is `{record}`. Unknown ids refuse
 with `E-6:INVALID_INPUT` (`hint: run 'history list' to discover execution
 ids`); the record body is identical to the list form.
 
+## history export
+
+Writes the projected records to the operator-provided `--out` path — the
+export lands only where you explicitly point it. `--format` is required and
+exactly `csv` or `json`; the list filters (`--status/--algorithm/--surface/
+--from-ms/--to-ms/--search/--limit`) ride along, so a filtered export
+exports exactly the `history list` projection. The two formats are the SAME
+record set: the JSON form is the `sicnu.run-history-export/1` document
+(`{schema, generatedAtMs, source, count, records[]}`, each record carrying
+the `sicnu.run-record/1` fields), the CSV form is one RFC 4180 row per
+record with the record fields as columns (summary/array fields ride as JSON
+text cells). Redaction is the record's own — basename-reduced paths and
+`[redacted]` credentials — and export never widens it. The `data` object is
+`{format, out, rows, bytes}`.
+
+## history prune
+
+Dry-run by default: builds the `sicnu.run-history-prune-plan/1` plan
+(`{schema, db, older_than_days, cutoff_ms, total, pinned, candidates[],
+candidate_count}`) — candidates are records finished before the cutoff
+(`now - --older-than` days, default 90) that are not pinned; pinned records
+are never candidates. The plan is computed read-only; nothing is deleted.
+
+Only the explicit `--apply` executes the plan, in one transaction per
+store: a candidate row is deleted only where `execution_id` matches AND
+`pinned_at_ms <= 0`, so a pin that lands between planning and applying
+still keeps the row. Any failure rolls the whole store's deletion back
+(never a partial prune) and reports `E-6:INVALID_INPUT`-class failure with
+the reason. `--apply` and `--dry-run` are mutually exclusive. The `data`
+object is the plan plus `mode: dry-run|apply` and, on apply, `deleted`.
+
 ## Exit codes
 
 | case | exit | symbol |
 |---|---|---|
 | success | 0 | — |
-| missing/unknown subcommand, missing target, unreadable target, missing `--execution`, unknown execution, bad `--limit`/`--from-ms`/`--to-ms`, missing store file, store present but unreadable | 6 | `E-6:INVALID_INPUT` |
+| missing/unknown subcommand, missing target, unreadable target, missing `--execution`, unknown execution, bad `--limit`/`--from-ms`/`--to-ms`, missing `--format`/unknown format/missing `--out` (export), bad `--older-than`, `--apply` + `--dry-run` together, missing store file, store present but unreadable, failed (rolled-back) prune | 6 | `E-6:INVALID_INPUT` |
 
 Unreadable input files are `InvalidInput` (6) — the same failure class
 keeps the same code across the published table and the `outputs` family.
@@ -61,4 +100,7 @@ keeps the same code across the published table and the `outputs` family.
 sicnu_geo_rs_cli history list project.qgz --json
 sicnu_geo_rs_cli history list project.qgz --status=failed --limit=20
 sicnu_geo_rs_cli history show project.qgz --execution=task-42 --json | jq '.data.record.paramSummary'
+sicnu_geo_rs_cli history export project.qgz --format=csv --out=/tmp/runs.csv --status=completed
+sicnu_geo_rs_cli history prune project.qgz --older-than=90            # dry-run plan
+sicnu_geo_rs_cli history prune project.qgz --older-than=90 --apply    # confirmed delete
 ```

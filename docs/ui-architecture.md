@@ -998,6 +998,26 @@ follows the no-main-window-member pattern (§GOAL-02 D-010 precedent):
 objectName `RunHistoryDock`, Window-menu toggle via `findChild`, hidden by
 default, store-path provider follows the open workspace's governance DB,
 and the terminal-hook warning sink lands in the notification center.
+
+The "All projects" toggle (GOAL 05 WP A) swaps the table to the aggregate
+projection (`RunHistoryAggregateModel`, the seven columns plus a trailing
+Project column; the shared delegate keeps painting by column index). The
+aggregate is read-only by construction: volumes come from the session's
+recent projects plus the open workspace (deduped, ≤30, newest 1,000 rows
+per volume), each opened `SQLITE_OPEN_READONLY` + `query_only`; an
+unreadable volume (corruption / missing table / newer schema) is skipped
+and counted on the count label ("%n project(s) unreadable"), never fatal.
+Aggregated rows are a view-layer projection, never persisted; pin/rerun/
+outputs/cleanup stay disabled on them, export (a read) stays available, and
+the "Go to project" link emits `jumpToProjectRequested(projectPath)` which
+the dock creator routes through the regular `openProjectFrom` path.
+Polling pauses while the aggregate view is up — it is a snapshot, filters
+and the toggle re-run it. Export writes the projected records (both modes)
+to an operator-chosen path only (`sicnu.run-history-export/1`, CSV/JSON
+same-source, the record's own redaction). Cleanup plans the prune
+(`sicnu.run-history-prune-plan/1`, 90-day default, pinned exempt), shows it
+with cancel-as-default, and applies it transactionally; the aggregate view
+never offers cross-project deletion.
 Terminal records themselves are written once at
 `TaskCenter::fireTaskCompletionCallbacks` (ADR 0213) — the panel only
 reads.

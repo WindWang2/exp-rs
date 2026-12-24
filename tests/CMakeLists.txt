@@ -674,7 +674,9 @@ sicnu_add_dialog_test(test_run_history_dialog
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
   SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
           ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
+          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
   EXTRA_LIBS Sicnu::run_history_core
+             Sicnu::session_core
   TEST_PREFIX "test_run_history_dialog::"
 )
 
@@ -685,9 +687,96 @@ sicnu_add_dialog_test(test_run_rerun
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
   SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
           ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
+          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
   EXTRA_LIBS Sicnu::run_history_core
+             Sicnu::session_core
   TEST_PREFIX "test_run_rerun::"
 )
+
+# GOAL 05 WP A — cross-project aggregation: the read-only merge across the
+# per-project governance-DB volumes (core seam) plus the panel's "All
+# projects" toggle (model swap, unreadable annotation, write lock-out, the
+# jump-to-project seam).
+sicnu_add_dialog_test(test_run_history_cross_project
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
+  SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
+          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
+          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
+  EXTRA_LIBS Sicnu::run_history_core
+             Sicnu::session_core
+  TEST_PREFIX "test_run_history_cross_project::"
+)
+
+# GOAL 05 WP B — run-record export & prune: the Qt-free export/prune core,
+# the CLI command functions over the real ADR 0211 envelope writer (the
+# mirrored CliIO TU is pinned by the drift guard inside), and the Python e2e
+# over the fixture binary.
+add_executable(test_run_record_export
+  test_run_record_export.cpp
+  cli_history_export_cli_io.cpp
+  ${CMAKE_SOURCE_DIR}/src/cli/history_commands.cpp
+)
+target_link_libraries(test_run_record_export PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::run_history_core
+  sicnu_data
+  sicnu_processing
+  sicnu_sdk
+)
+sicnu_link_jsoncpp(test_run_record_export)
+target_include_directories(test_run_record_export PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_run_record_export PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sicnu_discover_tests(test_run_record_export TEST_PREFIX "test_run_record_export::")
+
+add_executable(cli_history_export_fixture
+  cli_history_export_fixture.cpp
+  cli_history_export_cli_io.cpp
+  ${CMAKE_SOURCE_DIR}/src/cli/history_commands.cpp
+)
+target_link_libraries(cli_history_export_fixture PRIVATE
+  Qt6::Core
+  Sicnu::run_history_core
+  sicnu_data
+  sicnu_processing
+  sicnu_sdk
+)
+sicnu_link_jsoncpp(cli_history_export_fixture)
+target_include_directories(cli_history_export_fixture PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(cli_history_export_fixture PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+add_test(
+  NAME cli_history_export_fixture_setup
+  COMMAND cli_history_export_fixture seed "${CMAKE_BINARY_DIR}/cli-history-export-fixture.db"
+)
+set_tests_properties(cli_history_export_fixture_setup PROPERTIES
+  FIXTURES_SETUP cli_history_export_fixture
+  TIMEOUT 300
+)
+sicnu_set_test_env(cli_history_export_fixture_setup)
+set(_sicnu_py_cli_history_export ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_history_export)
+  set(_sicnu_py_cli_history_export python3)
+endif()
+add_test(
+  NAME cli_history_export
+  COMMAND ${_sicnu_py_cli_history_export}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_history_export.py
+          $<TARGET_FILE:cli_history_export_fixture>
+          "${CMAKE_BINARY_DIR}/cli-history-export-fixture.db"
+)
+set_tests_properties(cli_history_export PROPERTIES
+  FIXTURES_REQUIRED cli_history_export_fixture
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_history_export)
 
 # GOAL 04 WP D — copilot session workbench: the conversation list widget
 # over a real checkpoint store, and the fork/export store seam.
