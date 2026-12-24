@@ -41,7 +41,12 @@ std::string readRepoText( const std::string &relativePath )
     std::ifstream in( ( std::filesystem::path( CMAKE_SOURCE_DIR ) / relativePath ).string(),
                       std::ios::binary );
     if ( !in )
+    {
+        // X-TE-01-F01: fail closed — an unreadable repo file must not pass
+        // negative-assertion pins as an empty string.
+        FAIL( "readRepoText cannot open repo file: " + relativePath );
         return {};
+    }
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();

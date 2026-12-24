@@ -10,6 +10,7 @@
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include <QApplication>
+#include <QStandardPaths>
 #include <QSettings>
 #include <QSplitter>
 
@@ -34,6 +35,14 @@ namespace
   {
     if ( !QCoreApplication::instance() )
     {
+      // X-TE-01-F05: the panel persists lastDestCrs through the DEFAULT
+      // QSettings — without isolation the test writes the developer's (or
+      // shared CI account's) real profile. Test-mode standard paths plus a
+      // pid-unique organization keep every write inside a scratch domain.
+      QCoreApplication::setOrganizationName(
+        QStringLiteral( "SICNU-Test-GeorefRpc-%1" ).arg( QCoreApplication::applicationPid() ) );
+      QCoreApplication::setApplicationName( QStringLiteral( "SICNU GEO RS" ) );
+      QStandardPaths::setTestModeEnabled( true );
       return sicnu::test::qtlifecycle::heapQApplication( fake_argc, fake_argv );
     }
     return static_cast<QApplication *>( QCoreApplication::instance() );

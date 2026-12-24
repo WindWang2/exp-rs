@@ -1731,6 +1731,16 @@ target_include_directories(test_cartography_production_11 PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
+# X-TE-01-F03: custom-main targets link Catch2::Catch2 rather than
+# Catch2WithMain, so the exit-drain/crash-report objects riding the
+# WithMain interface never entered this binary — the static Task Center
+# used to shut its JobEngine down inside static destruction, after
+# exitQgis() and ~QgsApplication, with no drain in the process at all.
+if(TARGET sicnu_test_crash_report)
+  target_sources(test_cartography_production_11 PRIVATE
+    $<TARGET_OBJECTS:sicnu_test_crash_report>)
+  add_dependencies(test_cartography_production_11 sicnu_test_crash_report)
+endif()
 sicnu_discover_tests(test_cartography_production_11)
 
 # D3 lab content expansion track: lab-chain integrity tests (pipeline JSON ->
@@ -9641,20 +9651,9 @@ target_include_directories(test_input_validator PRIVATE
 )
 sicnu_discover_tests(test_input_validator)
 
-# Processing Dialogs tests
-add_executable(test_processing_dialogs test_processing_dialogs.cpp)
-target_link_libraries(test_processing_dialogs PRIVATE
-  Catch2::Catch2WithMain
-  Qt6::Core
-  Qt6::Gui
-  Qt6::Widgets
-  sicnu_data
-)
-target_include_directories(test_processing_dialogs PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_BINARY_DIR}
-)
-sicnu_discover_tests(test_processing_dialogs)
+# X-TE-01-F08: test_processing_dialogs was a retired fixture whose only
+# case SKIPped — registration and file removed; real coverage lives in
+# test_processing_dialog.cpp and the dialog-specific suites.
 
 # Dialog Edge Cases tests
 add_executable(test_dialog_edge_cases test_dialog_edge_cases.cpp)

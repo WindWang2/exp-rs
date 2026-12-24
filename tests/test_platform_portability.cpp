@@ -467,12 +467,14 @@ void utf8RoundTripCase( const std::string &label, const std::string &dirName,
 }
 } // namespace
 
-// Windows lane: the r4 family pins BYTE-EXACT non-ASCII round-trips through
-// the narrow UTF-8 boundary; this build's portable layer converts via the
-// ANSI codepage on Windows and mangles them (verified in the expansions).
-// The POSIX lanes carry the full contract; MAX_PATH and case-folding
-// semantics are Windows-foreign anyway.
-#ifndef _WIN32
+// X-TE-01-F04: the r4 family used to be guarded out of the Windows build on
+// the premise that the portable layer converted through the ANSI codepage.
+// The ANSI-cluster fixes (proper UTF-8<->UTF-16 conversion) removed that
+// premise — keeping the guard only hid Windows-lane regressions of the
+// exact boundary these cases pin. Chinese/spaced/long/BOM names and
+// case-preserved round-trips are cross-platform semantics and compile in
+// everywhere now; only the genuinely POSIX-only case (a backslash as a
+// legal byte inside one filename) stays guarded below.
 TEST_CASE( "utf8: Chinese directory and file names survive the boundary", "[platform][utf8][r4]" )
 {
   utf8RoundTripCase( "chinese", "\xe6\x95\xb0\xe6\x8d\xae\xe7\x9b\xae\xe5\xbd\x95",
@@ -511,7 +513,6 @@ TEST_CASE( "utf8: BOM-prefixed content and a U+FEFF name character", "[platform]
   utf8RoundTripCase( "bom", "\xef\xbb\xbf" "dir", "\xef\xbb\xbfnamed.txt",
                      "\xef\xbb\xbf{ \xef\xbb\xbfquoted }" );
 }
-#endif // !_WIN32
 
 // POSIX-only semantics: a backslash is a legal byte of a single file name.
 #if !defined( _WIN32 )

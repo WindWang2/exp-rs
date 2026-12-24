@@ -92,6 +92,7 @@ TEST_CASE( "surface registry: read-only editing facts are inside the MCP allow p
   CHECK( sicnu::agent::tool_catalog::surfaceAllowedPrefixes().contains( QStringLiteral( "editing:" ) ) );
 }
 
+#ifndef _WIN32
 TEST_CASE( "workspace containment: FIFO artifacts are rejected without blocking open [F-S-agent-tool-catalog-01-02]",
            "[agent][swarm_w4_13][workspace_containment]" )
 {
@@ -108,10 +109,12 @@ TEST_CASE( "workspace containment: FIFO artifacts are rejected without blocking 
   CHECK_FALSE( sicnu::agent::tool_catalog::containment::openFileWithinWorkspace(
     file, fifoPath, workspace.path(), &detail ) );
   CHECK( detail.contains( QStringLiteral( "not a regular file" ) ) );
-#else
-  CHECK( true ); // FIFO open semantics are Unix-specific.
 #endif
 }
+#endif // !_WIN32 — X-TE-01-F09: the case no longer registers (and passes
+// vacuously) on Windows; FIFO open semantics are Unix-specific and the
+// Windows lane simply does not carry this case.
+
 
 TEST_CASE( "harness preflight: identity failure checks stay a string array [F-S-agent-tools-01-03]",
            "[agent][swarm_w4_13][agent_session_adapter]" )

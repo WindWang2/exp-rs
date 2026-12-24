@@ -909,7 +909,11 @@ TEST_CASE( "seeded fuzz: random raw frames never crash the frame reader",
         for ( size_t i = 0; i < size; ++i )
             garbage.push_back( static_cast<char>( next() % 256 ) );
         std::string error;
-        (void)writeRawFrame( *a, garbage, error );
+        // X-TE-01-F07: a failed write or a read timeout used to pass green —
+        // the loop asserted nothing per iteration. The reader end of this
+        // in-process pipe always drains within the deadline, so a write
+        // failure or a Timeout status is a genuine defect, not fuzz noise.
+        REQUIRE( writeRawFrame( *a, garbage, error ) );
 
         std::string payload;
         // Bounded read; Ok/TooLarge/Eof/Error are all acceptable outcomes,
@@ -917,7 +921,7 @@ TEST_CASE( "seeded fuzz: random raw frames never crash the frame reader",
         IpcFrameLimits limits;
         limits.maxFrameBytes = 64 * 1024;
         const IpcFrame::ReadStatus status = IpcFrame::read( *b, payload, limits, 20, error );
-        (void)status;
+        CHECK( status != IpcFrame::ReadStatus::Timeout );
     }
 }
 
