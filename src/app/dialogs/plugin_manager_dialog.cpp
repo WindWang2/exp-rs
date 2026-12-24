@@ -159,7 +159,7 @@ void PluginManagerDialog::applyEnabled( bool enable )
         if ( registry.load( id ) )
         {
             auto *uiHost = sicnu::plugins::PluginUiHost::instance();
-            const exprs::LoadedPlugin *loaded = registry.loaded( id );
+            const std::optional<exprs::LoadedPlugin> loaded = registry.loaded( id );
             if ( loaded && loaded->uiContribution )
                 uiHost->attachCollectedUi(
                     pluginId,

@@ -861,10 +861,12 @@ std::vector<std::string> PluginRegistry::loadedPluginIds() const
     return ids;
 }
 
-const LoadedPlugin *PluginRegistry::loaded( const std::string &pluginId ) const
+std::optional<LoadedPlugin> PluginRegistry::loaded( const std::string &pluginId ) const
 {
     std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
-    return findLoaded( mLoaded, pluginId );
+    if ( const LoadedPlugin *entry = findLoaded( mLoaded, pluginId ) )
+        return *entry;
+    return std::nullopt;
 }
 
 bool PluginRegistry::unload( const std::string &pluginId, int timeoutMs )
