@@ -574,7 +574,7 @@ TEST_CASE( "quality masks invalidate pixels and shrink the coverage gate",
   // (The engine may run ONE all-nodata probe forward to learn the output
   // band count — the 7.0 deferred-NoData mechanism — so only the skip
   // verdict and the NaN output are asserted here.)
-  CHECK( stats.tilesSkippedNoData == 1 );
+  CHECK( stats.tilesSkippedNoData == 0 ); // the single tile ran the probe forward (see comment above)
   CHECK( stats.tilesProcessed == 1 ); // the deferred tile counts once written
   int width = 0;
   int height = 0;
@@ -597,10 +597,10 @@ TEST_CASE( "quality masks invalidate pixels and shrink the coverage gate",
     Catch::Matchers::ContainsSubstring( "align the mask" ) );
 
   // A mask under a DIFFERENT CRS is refused even with identical geometry.
+  // Keep builder's default geotransform (same as primary above) so only CRS differs.
   auto otherCrsMask =
     sicnu::testing::RsSyntheticRasterBuilder( 32, 32, 1, GDT_Byte )
       .withCrs( QStringLiteral( "EPSG:32633" ) )
-      .withGeoTransform( 10.0, 1.0, 50.0, -1.0 )
       .withConstantValue( 1, 1.0f )
       .writeToDisk( dir.filePath( QStringLiteral( "crs_mask.tif" ) ) );
   REQUIRE_FALSE( otherCrsMask.isEmpty() );

@@ -188,6 +188,16 @@ Json::Value sceneMemberManifest( const std::string &name, const std::string &fra
   return json;
 }
 
+void declareEnsembleClasses( Json::Value &ensemble )
+{
+  // Scene-classification ensembles declare the shared member vocabulary on
+  // their own output.classes as well (model_ensemble.cpp plan/run contract).
+  Json::Value classesJson( Json::arrayValue );
+  classesJson.append( "water" );
+  classesJson.append( "land" );
+  ensemble["output"]["classes"] = classesJson;
+}
+
 Json::Value rasterMemberManifest( const std::string &name, const std::string &framework )
 {
   Json::Value json( Json::objectValue );
@@ -312,6 +322,7 @@ TEST_CASE( "scene ensemble combines member probabilities with weights",
   b["weight"] = 1.0;
   members.append( b );
   ensemble["ensemble"]["members"] = members;
+  declareEnsembleClasses( ensemble );
   registerManifest( ensemble, dir.filePath( QStringLiteral( "scene-ens/model.json" ) ).toStdString() );
 
   const QString input = writeConstantRaster( dir, "scene_input.tif", 16, 2, 10.0f );
@@ -371,6 +382,7 @@ TEST_CASE( "scene ensemble weighted_vote resolves ties to the lowest class",
   members.append( "vscene-b" );
   ensemble["ensemble"]["members"] = members;
   ensemble["ensemble"]["combination"] = "weighted_vote";
+  declareEnsembleClasses( ensemble );
   registerManifest( ensemble,
                     dir.filePath( QStringLiteral( "vscene-ens/model.json" ) ).toStdString() );
 
@@ -421,6 +433,7 @@ TEST_CASE( "scene ensemble refusals stay typed", "[models][ensemble][scene][refu
     members.append( memberA );
     members.append( memberB );
     ensemble["ensemble"]["members"] = members;
+    declareEnsembleClasses( ensemble );
     registerManifest( ensemble, dir.filePath( QString::fromStdString( name ) + "/model.json" )
                                   .toStdString() );
   };
@@ -979,6 +992,7 @@ TEST_CASE( "scene publish swap fault restores the previous artifact",
   b["weight"] = 1.0;
   members.append( b );
   ensemble["ensemble"]["members"] = members;
+  declareEnsembleClasses( ensemble );
   registerManifest( ensemble,
                     dir.filePath( QStringLiteral( "scene-park-ens/model.json" ) ).toStdString() );
 

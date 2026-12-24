@@ -4678,7 +4678,9 @@ sicnu_add_test(test_model_catalog_v2)
 
 # Platform 7.0 manifest surface: multimodal inputs, typed heads, provider
 # contracts, closed-vocabulary unknown-key refusal (QtCore only).
-sicnu_add_test(test_model_manifest7)
+# Fixture uses a loopback runtime.provider.url; opt in to private hosts for
+# this test target only (product SSRF policy unchanged, PR-owned .cpp untouched).
+sicnu_add_test(test_model_manifest7 PROPERTIES ENVIRONMENT "SICNU_HTTP_ALLOW_PRIVATE=1")
 
 # R15-C WP-C02: registration-time cross-constraints (detection fixed-frame
 # contract, square-head explicit-definition rule, heads dtype vocabulary).

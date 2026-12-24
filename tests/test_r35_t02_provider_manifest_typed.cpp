@@ -165,6 +165,17 @@ TEST_CASE( "R35-T02 WP05: programmatic ModelInfo knobs are domain-checked at the
   const std::string script =
     ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_fake.py" ) )
       .toStdString();
+  // Programmatic ModelInfo fence requires a sourceManifest or
+  // SICNU_MCP_WORKSPACE before reaching knob domain checks. Point the
+  // workspace at this source tree (containing tests/data/py_worker_fake.py)
+  // for this case and restore the prior environment on scope exit.
+  struct ScopedWorkspace
+  {
+    QByteArray prior = qgetenv( "SICNU_MCP_WORKSPACE" );
+    ~ScopedWorkspace() { qputenv( "SICNU_MCP_WORKSPACE", prior ); }
+  } scopedWorkspace;
+  qputenv( "SICNU_MCP_WORKSPACE", qEnvironmentVariable( "SICNU_SOURCE_DIR" ).toUtf8() );
+
   const auto makeModel = [ &dir, &script ]( const std::string &weights, int timeoutMs,
                                             long maxBodyMb ) {
     const QString weightsPath = dir.filePath( QString::fromStdString( weights ) );
