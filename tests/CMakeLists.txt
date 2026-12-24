@@ -22934,6 +22934,9 @@ sicnu_add_platform_tier_alias(test_portability_source_contract)
 sicnu_add_platform_tier_alias(test_plugin_host_process)
 sicnu_add_platform_tier_alias(test_workflow_run_lock_r4)
 sicnu_add_platform_tier_alias(test_agent_ops_ui_smoke)
+# #2833: without this alias the macOS tier3 step never executed the 12
+# cli_batch cases — the ctest regex matched a Catch2 TAG, not any test name.
+sicnu_add_platform_tier_alias(test_cli_batch_manifest)
 
 # =========================================================================
 # goal-01 foundation-hardening (R2+): swarm P2 regression cases, issue #2163
