@@ -79,3 +79,11 @@
 
 ### 提交切分说明（runbook 第 3 步的偏差记录）
 WP A 与 WP B 共享 `run_record_export.{h,cpp}`（GOAL 头部规则：新方法全落新文件）与同一 dialog/测试注册块 → 两者**合并为一次 commit**（A+B），C、D 各自独立 commit。记 DECISIONS D-21。
+
+## Phase 5 gate 自检过程记录（2026-12-25 05:00 前后）
+
+| 事件 | 处置 |
+| --- | --- |
+| gate 第一次 `--fast` 挂起（0 字节日志、无子进程、CPU 空转 ~10 分钟）→ 根因：参数解析 `--fast)/--full)/` 分支无 `shift`，`while` 永不推进 | 修复为每个分支显式 shift（commit b86f69d990）；`-h|--help` 同步 shift 后 usage |
+| gate 第二次 `--fast` 进入 8,281 边的全量构建（default=all 目标；共享宿主上以小时计）→ 与 GOAL"构建受影响目标"不符 | build 步骤改为 `--fast/--targets` 构建受影响目标集（run-history 面 + cli + host + parity），`--full` 保留全量；commit 待本次 |
+| 兄弟 track 并行构建共存 | 本 track pkill 模式 `ninja -j 2 -j2` 仅匹配自家调用（兄弟调用无尾部 `-j2`），未误伤；load 全程 < 4（触发线 24） |
