@@ -13,7 +13,7 @@ Captured: 2026-12-25 · worktree `../exp-rs-foundation-jsonio-defense-in-depth-2
 | Open PRs | 8 (live) | `gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,files` |
 | Open-PR file union | **335 files** (GOAL baseline snapshot recorded 323 — live result wins; the delta does not change the CharReaderBuilder split, see §2) | computed from the same JSON |
 | `git grep -l 'CharReaderBuilder' origin/master -- src` | **93 files** | shell output |
-| Track files (93 − PR-owned) | **60 files / 62 sites** — identical to the GOAL Write-scope snapshot, zero drift | `comm` diff, C locale |
+| Track files (93 − PR-owned) | **60 files / 61 construction sites** — identical to the GOAL Write-scope snapshot, zero drift (62nd grep hit is the comment-only mention in `model_sidecar.h:11`; 2 files carry 2 sites each: `cli_agent_ops_commands.cpp`, `lab_operator_launch.cpp`) | `comm` diff, C locale; scanner diff vs grep |
 
 ## 2. Open PR inventory (live)
 
@@ -70,9 +70,9 @@ No open PR covers ≥ 50% of this track's Mission (the 8 PRs' CharReaderBuilder-
 
 Post-merge recheck list for these 33 files: see `docs/development/json-io-boundaries.md` (R9–R10 deliverable) and PR_BODY.md.
 
-## 4. Track site table (62 sites / 60 files, line numbers at `8de0c23f4`)
+## 4. Track site table (60 files / 61 construction sites, line numbers at `8de0c23f4`)
 
-Trust level / disposition columns are filled from the Phase 0 audit (subagent #1 + main-agent adjudication); status column updated per round in EVIDENCE.md and finally in PR_BODY.md.
+**Authoritative trust + disposition table: REVIEW_LOG.md "Review 1" (subagent #1 audit, main-agent adjudication).** Summary: 36 migrate-parseBounded · 4 stackLimit-pinned · 1 pin+catch · 16 keep (justified: failIfExtra/allowComments/locale/stronger-than-parseBounded) · 1 no-change (comment-only `model_sidecar.h:11`) · 3 rows finalize options at migration time. Per-round status lives in EVIDENCE.md; the final per-file table lives in PR_BODY.md.
 
 | # | File | Line | Trust (initial) | Disposition |
 | --- | --- | --- | --- | --- |
@@ -167,4 +167,39 @@ Header is owned by open PR #2870 (+ #2863) → this track must NOT modify it; if
 
 - Comment-only mentions exist (`model_sidecar.h:11`) → scanner strips `//` and block comments before matching `Json::CharReaderBuilder`.
 - Actual construction variants observed: `Json::CharReaderBuilder builder;`, `const Json::CharReaderBuilder readerBuilder;`, `Json::CharReaderBuilder b;`, `Json::CharReaderBuilder reader;`, `Json::CharReaderBuilder{}.newCharReader()` (inline temp, vector_inspect_tool.cpp:208), tab-indented (agentbench uses tabs).
-- Unbounded = a construction site with no `stackLimit` assignment anywhere in the same function/scope region after the declaration (and no `parseBounded` usage). Scanner operates per-construction-site window, not per-file.
+- Unbounded = a construction site with no `stackLimit` assignment in the region from this construction up to the next construction (capped at 60 lines). Scanner operates per-construction-site region, not per-file.
+- No `using namespace Json` in the 60 track files → qualified `Json::CharReaderBuilder` matching is sufficient.
+
+## 8. Scanner baseline (scripts/dev/scan_json_reader_sites.py, run at 8de0c23f4 + planning commit)
+
+```
+python3 scripts/dev/scan_json_reader_sites.py --root src --exclude-owned-by-open-prs
+→ exit=1, unbounded_sites=61, excluded_files=33, excluded_unbounded_sites=41,
+  legacy_JsonReader_sites=3, files_scanned=6882
+```
+
+- 61 = all real construction sites in track scope (grep's 62 minus the comment-only `model_sidecar.h:11` hit).
+- 41 = unbounded sites in the 33 PR-owned files (incl. multi-site files); `jsonio.h` itself is correctly judged bounded (pins `stackLimit` inside `parseBounded`).
+- `legacy_JsonReader_sites=3` → all in `src/processing/framework/run_record_store.cpp` (lines 73/98/126), owned by open PR #2863 → OUT_OF_SCOPE for this track (Autonomy default #6).
+
+## 9. Premise correction (Phase 0 audit, R1-F01)
+
+The GOAL baseline premise "60 个未设栈深上限的 `CharReaderBuilder` 站点" is **falsified** by the independent audit + fixed scanner: of 61 real construction sites in the 60 track files, only **13 lack `stackLimit`**; 48 already pin it (64/128/256/16/32/1000/1024), most with catch and byte caps. The 13 unbounded sites:
+
+| Site | Trust | Fix |
+| --- | --- | --- |
+| cartography/solution_registry.cpp:71 | SEMI | migrate |
+| cartography/style_spec.cpp:75 | SEMI | migrate |
+| contracts/contract_descriptor.cpp:104 | SEMI | migrate |
+| contracts/graph_assembly.cpp:43 | SEMI | migrate |
+| contracts/tool/contract_inventory_main.cpp:64 | SEMI | migrate |
+| geospatial/metadata/canonical_metadata.cpp:478 | SEMI | migrate |
+| operators/runtime/python_script_operator.cpp:163 | UNTRUSTED | pin + catch |
+| processing/framework/output_catalog.cpp:361 | SEMI | migrate |
+| spatial_tools/explain_step_tool.cpp:386 | TRUSTED | pin |
+| spatial_tools/mission_tools.cpp:41 | TRUSTED | pin |
+| spatial_tools/vector_inspect_tool.cpp:208 | SEMI | migrate |
+| app/main_window_workbench.cpp:749 | TRUSTED | pin |
+| explain/adapters/workflow_projection.cpp:32 | TRUSTED | pin |
+
+Scope consequence (DECISIONS D-007): the track still processes **all 60 files** (per-file trust adjudication + disposition row + gate-2 table), but code changes concentrate on the 13 unbounded sites plus parseBounded consolidation of untrusted/semi-trusted sites whose builder options parseBounded can replicate exactly. Byte-cap evidence (repo measurements, 2026-12-25): agentbench corpus ≤3 KiB/file (32 KiB total) → 256 KiB default; `data/contracts/contract_graph.snap.json` 456 KB → 4 MiB for graph_assembly; `data/help/diagnostics.json` 100 KB + `data/terms/rs_glossary.json` 86 KB → 1 MiB for help/terminology/metadata sidecars.

@@ -27,3 +27,38 @@ Log of decisions taken under `autonomy=full`. One entry per decision; options co
 ## D-006 · 2026-12-25 · Byte-cap defaults
 
 - Default 256 KiB (parseBounded default) for state/journal/manifest/protocol files; 16 MiB for parameter-grade payloads where existing code demonstrably handles large documents (each such site's evidence recorded in EVIDENCE.md when migrated). Sites whose existing code reads whole files with an explicit cap keep their cap value if ≥ these defaults (cap reconciliation recorded per site).
+
+## D-007 · 2026-12-25 · Baseline premise corrected: 13 unbounded, not 60
+
+- Subagent #1 audit + fixed scanner independently agree: 61 real construction sites in the 60 track files; 48 already pin `stackLimit` (64/128/256/16/32/1000/1024); only 13 lack a pin (BASELINE §9). The GOAL's "60 unbounded" derived from grepping `CharReaderBuilder` presence, not pin absence.
+- Options: (a) treat all 60 files as migration targets regardless of existing pins; (b) concentrate code changes on the 13 unbounded sites + parseBounded consolidation of untrusted/semi-trusted sites whose builder option set parseBounded replicates exactly (`collectComments:false` only); keep — with written justification — sites whose `failIfExtra`/`rejectDupKeys`/`allowComments`/locale pins parseBounded cannot replicate (migrating would weaken or change rejection semantics, violating the equivalence mandate).
+- **Taken: (b)**. All 60 files still get a trust adjudication + disposition row + gate-2 entry; existing pins are verified, never churned (AGENTS.md surgical-changes). Effects on gates: gate 1 zero remains `unbounded_sites=0` (unaffected); gate 3's per-migrated-site tests apply to the migrate set (36 + finalizations); gate 2 `open` rows = 0 unchanged.
+
+## D-008 · 2026-12-25 · Non-migration justifications (keep set)
+
+Sites already bounded are kept when `parseBounded` cannot replicate their builder options without changing parse results:
+- `failIfExtra`/`rejectDupKeys` (session_journal:394, fault_scenario:556, grader_json:240, lab_completion_ledger:253, lab_draft_store:50, lab_session_state:235, verdict_stamp:115, python_script_operator:163): migration would silently accept duplicate keys / trailing junk that is currently a typed rejection — a rejection-path regression, and parseBounded offers no equivalent knobs.
+- `allowComments` (guidance_store:59, plugin_manifest:976): parseBounded sets `collectComments=false`; comment-bearing documents currently accepted would become typed failures — behavior change.
+- `locale` pin (verify_pack:132, verify_types:762 — finalize at migration; keep if the pin differs from parseBounded's default behavior).
+- Structural equivalences kept verbatim: `verify_adapters/bounded_io.cpp:99` (local bounded parser, upstream readFileBounded caps — the repo's model site), `workflow/ir2_registry_node_executor.cpp:41` (pin 1024 documented as matching Qt's parse depth ceiling), `workflow/workflow_checkpoint.cpp:49` (pin+catch+cap complete), `agent/harness/capability_*.cpp` local `readJsonFileBounded` helpers (migrate instead — consolidation).
+
+## D-009 · 2026-12-25 · capability_mirror tightening 1000 → 128
+
+- `preflight/capability_mirror.cpp:24` pins 1000 (== jsoncpp default ⇒ effectively unbounded) and ignores the `parseFromStream` return value. Migration to `parseBounded(..., 128, 4 MiB)` tightens depth rejection for documents nested 129–1000 (previously parsed, now typed failure). This is a deliberate rejection-path tightening per GOAL default (128), not a success-path change; recorded here and tested (deep-nest case).
+
+## D-010 · 2026-12-25 · CMake preset name
+
+- GOAL says "development preset `build-dev`"; `CMakePresets.json` has no such preset — the development preset is `linux-dev` (AGENTS.md §2 agrees). Configure ran `cmake --preset linux-dev` → exit 0. GOAL's name treated as a slip; recorded once here.
+
+## D-011 · 2026-12-25 · Byte-cap evidence table (repo measurements)
+
+| Consumer | Largest legitimate input measured | Cap taken |
+| --- | --- | --- |
+| agentbench (case/suite/trace/script) | `data/agent/bench/` ≤3 KiB/file, 32 KiB total | 256 KiB (default) |
+| contracts/graph_assembly | `data/contracts/contract_graph.snap.json` 456 KB | 4 MiB |
+| help_content_store / terminology_provider / canonical_metadata | `data/help/diagnostics.json` 100 KB, `data/terms/rs_glossary.json` 86 KB | 1 MiB |
+| vectors (vector_inspect GeoJSON) | geometry JSON from user datasets, no repo bound | 16 MiB (参数级先例) |
+| lab packs (lab_pack) | pack documents, upstream unvalidated | 16 MiB explicit |
+| output_catalog index | process-written index file | 16 MiB |
+| lab/recipe/teaching docs | `.labspec.json` / recipe docs | 1 MiB (recipes), 256 KiB–1 MiB per site evidence at migration |
+
