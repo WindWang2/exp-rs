@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "temporal_workbench_panel.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "temporal_scene_model.h"
 
 #include "data/data_manager.h"
@@ -42,26 +44,14 @@ bool parseDescriptor( const QString &descriptor, sicnu::temporal::TemporalCollec
                       QString *error )
 {
     Json::Value root;
-    Json::CharReaderBuilder reader;
-    reader["collectComments"] = false;
-    reader["stackLimit"] = 64;
     std::string errors;
-    std::istringstream input( descriptor.toUtf8().toStdString() );
-    try
+    // #2862: shared bounded reader (pinned depth 64, 256 KiB cap for stored
+    // descriptors). jsoncpp's depth throw dies inside the helper; the typed
+    // failure surfaces as the descriptor error this slot displays.
+    if ( !sicnu::jsonio::parseBounded( descriptor.toUtf8().toStdString(), root, &errors, 64 ) )
     {
-        if ( !Json::parseFromStream( reader, input, &root, &errors ) )
-        {
-            if ( error )
-                *error = QString::fromStdString( errors );
-            return false;
-        }
-    }
-    catch ( const std::exception &e )
-    {
-        // jsoncpp throws across the reader on stack-limit violations; convert
-        // that typed failure into the descriptor error this slot displays.
         if ( error )
-            *error = QString::fromUtf8( e.what() );
+            *error = QString::fromStdString( errors );
         return false;
     }
     return sicnu::temporal::TemporalCollection::fromJson( root, out, error );

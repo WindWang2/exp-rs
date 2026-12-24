@@ -31,6 +31,8 @@
 
 #include <json/json.h>
 
+#include "agent/harness/jsonio.h"
+
 #include <cmath>
 #include <string>
 #include <vector>
@@ -162,30 +164,15 @@ inline std::string makeErrorFrame( const std::string &jobId, const std::string &
 /// op (the extension rule above); this keeps new optional ops compatible.
 inline bool parseFrame( const std::string &line, Json::Value &frame )
 {
-    Json::CharReaderBuilder builder;
-    // The line is peer-controlled input: jsoncpp's default builder does not
-    // bound its own recursion usefully, and a small-but-deeply-nested frame
-    // overflows the reader thread's stack (SIGSEGV) instead of being refused.
-    // The documented protocol is shallow (frames carry a bounded payload
-    // object), so the limit is set explicitly as the same hardening the reader
-    // library provides for this class of input.
-    builder[ "stackLimit" ] = 128;
+    // #2862: the line is peer-controlled input — the shared bounded reader
+    // pins the recursion depth (128) and caps frame bytes (1 MiB; the
+    // documented protocol is shallow). A depth bomb or oversized frame is a
+    // protocol violation: false. jsoncpp's depth throw dies inside the
+    // helper — this header-inline is called from the worker entry point and
+    // the processing worker IO loop, neither of which catches around it.
     std::string errors;
-    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    // Guarded for the same reason as the depth bound: jsoncpp THROWS when the
-    // limit is exceeded, and this header-inline is called from the worker
-    // entry point and the processing worker IO loop, neither of which catches
-    // around it — an escaping Json::Exception there would terminate the
-    // process. A frame past the bound is a protocol violation: false.
-    try
-    {
-        if ( !reader->parse( line.data(), line.data() + line.size(), &frame, &errors ) )
-            return false;
-    }
-    catch ( const Json::Exception & )
-    {
+    if ( !sicnu::jsonio::parseBounded( line, frame, &errors, 128, 1024 * 1024 ) )
         return false;
-    }
     // isIntegral BEFORE asInt: asInt() throws/aborts on non-numeric values
     // (e.g. {"v":{}} or {"v":"1"}), so a malformed peer frame must not be
     // able to crash the host or worker at the protocol gate itself.

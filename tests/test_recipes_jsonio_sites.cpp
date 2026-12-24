@@ -6,6 +6,7 @@
 
 #include "recipes/lab_document.h"
 #include "recipes/lab_source.h"
+#include "recipes/provider_interfaces.h"
 #include "recipes/scientific_recipe.h"
 
 #include <filesystem>
@@ -106,4 +107,30 @@ TEST_CASE( "loadLabDirectory degrades a depth-bombed registry to registry-absent
   REQUIRE( bombErrors.size() == validErrors.size() );
   for ( size_t i = 0; i < bombEntries.size(); ++i )
     CHECK( bombEntries[i].canonicalId == validEntries[i].canonicalId );
+}
+
+TEST_CASE( "SidecarOperatorCatalog collects ids from a real capability sidecar through the bounded reader",
+           "[recipes][jsonio_sites][provider_interfaces]" )
+{
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                    ( "jsonio_sidecar_" + std::to_string( ::clock() ) );
+  std::filesystem::create_directories( dir );
+  writeFile( dir / "probe.json",
+             readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/agent/capabilities/classify.json" ) );
+
+  const sicnu::recipes::SidecarOperatorCatalog catalog( dir.string() );
+  CHECK_FALSE( catalog.operatorIds().empty() );
+}
+
+TEST_CASE( "SidecarOperatorCatalog skips a depth-bombed sidecar without crashing",
+           "[recipes][jsonio_sites][provider_interfaces]" )
+{
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                    ( "jsonio_sidecar_bomb_" + std::to_string( ::clock() ) );
+  std::filesystem::create_directories( dir );
+  writeFile( dir / "bomb.json", deepNestedArray( 500 ) );
+
+  sicnu::recipes::SidecarOperatorCatalog catalog;
+  sicnu::recipes::SidecarOperatorCatalog bombCatalog( dir.string() );
+  CHECK( bombCatalog.operatorIds().empty() );
 }

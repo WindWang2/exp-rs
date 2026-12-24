@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "exprs/plugin_snapshot.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <limits>
@@ -472,30 +474,21 @@ bool verifyPluginSnapshot( const std::string &snapshotDir,
         error = "snapshot has no completion marker (partial or legacy copy)";
         return false;
     }
-    std::ifstream input( sicnu::portable::pathFromUtf8( markerPath ) );
-    if ( !input )
+    std::string doc;
+    std::string readError;
+    // #2862: bounded read (64 KiB — the marker is a flat
+    // {pluginId, files, bytes} document) replaces the unbounded rdbuf slurp.
+    if ( !sicnu::jsonio::readFileBounded( markerPath, doc, &readError, 64 * 1024 ) )
     {
-        error = "snapshot marker is unreadable";
+        error = "snapshot marker is unreadable: " + readError;
         return false;
     }
     Json::Value marker;
-    Json::CharReaderBuilder builder;
-    builder["stackLimit"] = 32;
-    std::string parseError;
-    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    try
-    {
-        std::stringstream buffer;
-        buffer << input.rdbuf();
-        const std::string doc = buffer.str();
-        if ( !reader->parse( doc.data(), doc.data() + doc.size(), &marker, &parseError )
-             || !marker.isObject() )
-        {
-            error = "snapshot marker does not parse";
-            return false;
-        }
-    }
-    catch ( ... )
+    // #2862: shared bounded reader — depth pin 32 preserved; a depth bomb or
+    // oversized marker is the typed "does not parse" refusal below, never a
+    // crash or an escaping exception.
+    if ( !sicnu::jsonio::parseBounded( doc, marker, nullptr, 32, 64 * 1024 ) ||
+         !marker.isObject() )
     {
         error = "snapshot marker does not parse";
         return false;

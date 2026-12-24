@@ -63,3 +63,57 @@ TEST_CASE( "readStatistics converts jsoncpp throws into the typed operator error
   REQUIRE( window.find( "try" ) < window.find( "reader->parse" ) );
   REQUIRE( window.find( "catch ( const std::exception & )" ) < window.find( "return result;" ) );
 }
+
+namespace
+{
+
+std::string readSource( const char *rel )
+{
+  const QString path = QString( CMAKE_SOURCE_DIR ) + "/" + rel;
+  QFile file( path );
+  REQUIRE( file.open( QIODevice::ReadOnly ) );
+  return QString::fromUtf8( file.readAll() ).toStdString();
+}
+
+} // namespace
+
+// #2862 R6: three migrated sites whose behavioral seams sit behind
+// dialog-driven GUI flows (temporal_workbench_panel, pipeline_editor_dock) or
+// the install-transaction flow (plugin_package). The parseBounded migration
+// is structural: these contracts pin it so a regression back to an unpinned
+// builder fails here (DECISIONS D-014).
+TEST_CASE( "temporal_workbench_panel parseDescriptor uses the shared bounded reader",
+           "[app][jsonio_sites][temporal_workbench_panel]" )
+{
+  const std::string source = readSource( "src/app/workbench/temporal_workbench_panel.cpp" );
+  const std::size_t site = source.find( "bool parseDescriptor( const QString &descriptor" );
+  REQUIRE( site != std::string::npos );
+  const std::string window = source.substr( site, source.find( "TemporalCollection::fromJson" ) - site );
+  REQUIRE( window.find( "sicnu::jsonio::parseBounded" ) != std::string::npos );
+  CHECK( window.find( "Json::CharReaderBuilder" ) == std::string::npos );
+  CHECK( window.find( "parseFromStream" ) == std::string::npos );
+}
+
+TEST_CASE( "pipeline_editor_dock pipeline load uses the shared bounded reader",
+           "[app][jsonio_sites][pipeline_editor_dock]" )
+{
+  const std::string source = readSource( "src/app/workflow/pipeline_editor_dock.cpp" );
+  const std::size_t site = source.find( "const QByteArray data = file.readAll();" );
+  REQUIRE( site != std::string::npos );
+  const std::string window = source.substr( site, 1200 );
+  REQUIRE( window.find( "sicnu::jsonio::parseBounded" ) != std::string::npos );
+  CHECK( window.find( "Json::CharReaderBuilder" ) == std::string::npos );
+  CHECK( window.find( "parseFromStream" ) == std::string::npos );
+}
+
+TEST_CASE( "plugin_package trust store uses the shared bounded reader",
+           "[sdk][jsonio_sites][plugin_package]" )
+{
+  const std::string source = readSource( "src/sdk/exprs/plugin_package.cpp" );
+  const std::size_t site = source.find( "bool verifyManifestTrust" );
+  REQUIRE( site != std::string::npos );
+  const std::string window = source.substr( site, source.find( "store.isMember( pluginId )" ) - site );
+  REQUIRE( window.find( "sicnu::jsonio::parseBounded" ) != std::string::npos );
+  CHECK( window.find( "Json::CharReaderBuilder" ) == std::string::npos );
+  CHECK( window.find( "parseFromStream" ) == std::string::npos );
+}

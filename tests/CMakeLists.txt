@@ -24202,6 +24202,9 @@ sicnu_link_jsoncpp(test_lab_pack_jsonio_sites)
 sicnu_add_test(test_preflight_jsonio_sites TEST_PREFIX "test_preflight_jsonio_sites::")
 target_link_libraries(test_preflight_jsonio_sites PRIVATE sicnu_preflight)
 sicnu_link_jsoncpp(test_preflight_jsonio_sites)
+sicnu_add_sdk_test(test_sdk_jsonio_sites TEST_PREFIX "test_sdk_jsonio_sites::")
+sicnu_add_test(test_runtime_jsonio_sites TEST_PREFIX "test_runtime_jsonio_sites::")
+sicnu_link_jsoncpp(test_runtime_jsonio_sites)
 add_executable(test_cli_jsonio_sites test_cli_jsonio_sites.cpp)
 target_link_libraries(test_cli_jsonio_sites PRIVATE
   Catch2::Catch2WithMain

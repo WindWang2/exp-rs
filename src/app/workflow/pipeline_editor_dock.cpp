@@ -1,6 +1,8 @@
 // src/app/workflow/pipeline_editor_dock.cpp
 #include "pipeline_editor_dock.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -263,28 +265,17 @@ bool PipelineEditorDock::readPipelineDefinitionFile( const QString &filePath,
   }
 
   const QByteArray data = file.readAll();
-  Json::CharReaderBuilder builder;
-  builder["collectComments"] = false;
-  // #1793 (#1607 discipline): a user-opened document — pin the nesting
-  // bound and catch the reader's throw: jsoncpp THROWS past the nesting
-  // limit, and an uncaught throw inside a Qt slot aborts the process.
-  builder["stackLimit"] = 256;
   std::string errs;
-  std::istringstream stream( std::string( data.constData(), static_cast<size_t>( data.size() ) ) );
-  try
-  {
-    if ( !Json::parseFromStream( builder, stream, &rootOut, &errs ) )
-    {
-      if ( errorOut )
-        *errorOut = QString::fromStdString( errs );
-      return false;
-    }
-  }
-  catch ( const std::exception &e )
+  // #1793 (#1607 discipline) via #2862: a user-opened document — the shared
+  // bounded reader pins the nesting bound (256) within the existing 16 MiB
+  // file cap; jsoncpp's depth throw dies inside the helper, so an uncaught
+  // throw inside a Qt slot can no longer abort the process.
+  if ( !sicnu::jsonio::parseBounded(
+         sicnu::jsonio::bytesOf( data.constData(), data.size() ), rootOut, &errs, 256,
+         16 * 1024 * 1024 ) )
   {
     if ( errorOut )
-      *errorOut = QObject::tr( "Refused to parse %1: %2" )
-                    .arg( filePath, QString::fromUtf8( e.what() ) );
+      *errorOut = QString::fromStdString( errs );
     return false;
   }
   return true;
