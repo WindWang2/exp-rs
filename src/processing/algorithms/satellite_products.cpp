@@ -1089,8 +1089,38 @@ bool discoverLandsat(const QString& path, ProductInfo* out, QString* errorMessag
     const bool oliLandsat = spacecraftU.contains(QStringLiteral("LANDSAT_8"))
                             || spacecraftU.contains(QStringLiteral("LANDSAT_9"));
 
+    // #2763: FILE_NAME_BAND_* values come from external metadata and are
+    // adopted as read+package sources. Without containment validation a
+    // hostile or corrupt MTL can name absolute paths or ../ escapes and have
+    // the stacker copy arbitrary local rasters into the product. Accept only
+    // relative, parent-free, scheme-less names that canonically resolve
+    // inside the scene root.
+    const QString rootCanonical = rootDir.canonicalPath();
     for (const auto& p : ordered) {
-        const QString bandPath = rootDir.absoluteFilePath(p.second);
+        const QString rawName = p.second;
+        const bool remoteOrVsi = rawName.contains(QStringLiteral("://"))
+                                 || rawName.startsWith(QStringLiteral("/vsi"), Qt::CaseInsensitive);
+        const bool absoluteOrDrive = QDir::isAbsolutePath(rawName)
+                                     || rawName.startsWith(QLatin1Char('/'))
+                                     || rawName.startsWith(QLatin1Char('\\'))
+                                     || (rawName.size() > 1 && rawName.at(1) == QLatin1Char(':'));
+        const QString cleaned = QDir::cleanPath(rawName);
+        const bool escapes = cleaned == QStringLiteral("..")
+                             || cleaned.startsWith(QStringLiteral("../"))
+                             || cleaned.contains(QStringLiteral("/../"))
+                             || rawName.contains(QLatin1Char('\\'));
+        if (remoteOrVsi || absoluteOrDrive || escapes) {
+            qWarning() << "MTL band file name rejected (outside scene root):" << rawName;
+            continue;
+        }
+        const QString bandPath = rootDir.absoluteFilePath(cleaned);
+        const QString bandCanonical = QFileInfo(bandPath).canonicalFilePath();
+        if (!bandCanonical.isEmpty() && !rootCanonical.isEmpty()
+            && !(bandCanonical == rootCanonical
+                 || bandCanonical.startsWith(rootCanonical + QLatin1Char('/')))) {
+            qWarning() << "MTL band file escapes the scene root through a link:" << rawName;
+            continue;
+        }
         if ( QgsDataSourceResolver::requiresLocalExistenceCheck( bandPath )
              && !QFileInfo::exists( QgsDataSourceResolver::localPath( bandPath ) ) )
             continue;
