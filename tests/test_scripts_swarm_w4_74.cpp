@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "perf report: schema-matching record without workload is skipped [R1-scripts-P3-32]",
            "[scripts][w4_74]" )
@@ -35,6 +36,7 @@ TEST_CASE( "perf report: schema-matching record without workload is skipped [R1-
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "-c" ), code,
                    QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "scripts" ) ),

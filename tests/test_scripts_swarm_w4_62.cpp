@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "merge loss audit: negative --max-merges is refused [R1-scripts-P3-20]",
            "[scripts][w4_62][mergeaudit]" )
@@ -47,6 +48,7 @@ print('negative-max-refused-ok')
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "-c" ), probe,
                    QString::fromUtf8( CMAKE_SOURCE_DIR ) + QStringLiteral( "/scripts/dev/merge_loss_audit.py" ),

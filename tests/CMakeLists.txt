@@ -18347,8 +18347,10 @@ if(Python_EXECUTABLE)
   # minute, and the SLOW label is exactly what kept the gate out of CI
   # (ctest -LE SLOW) while caps and hard classes silently rotted. A gate
   # that never runs protects nothing.
+  # TIMEOUT stays < 300 so test_buildci_swarm_w6b_55 (minute-scale direct
+  # add_test gates need LABELS SLOW) leaves this fast gate in the FAST tier.
   set_tests_properties(test_i18n_string_audit PROPERTIES
-    TIMEOUT 300
+    TIMEOUT 120
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   )
 endif()

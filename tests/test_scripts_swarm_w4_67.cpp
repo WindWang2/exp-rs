@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "merge loss audit test: unused os import is gone [R1-scripts-P3-23]",
            "[scripts][w4_67]" )
@@ -25,6 +26,7 @@ TEST_CASE( "merge loss audit test: unused os import is gone [R1-scripts-P3-23]",
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "-c" ), code,
                    QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "scripts/dev/tests" ) ) } );

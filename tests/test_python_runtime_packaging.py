@@ -10,6 +10,14 @@ import tempfile
 import unittest
 
 
+# CTest's harness exports PYTHONEXECUTABLE / PYTHONHOME / PYTHONPATH for the
+# embedded Python runtime. External interpreter children spawned by the module
+# under test must resolve their own prefix and stdlib (uv python-build-standalone
+# also consults PYTHONEXECUTABLE, which otherwise prefixes child stdout with
+# "Could not find platform dependent libraries <exec_prefix>" and breaks JSON).
+for _pin in ("PYTHONEXECUTABLE", "PYTHONHOME", "PYTHONPATH"):
+    os.environ.pop(_pin, None)
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
     "prepare_python_runtime", ROOT / "scripts/prepare_python_runtime.py")

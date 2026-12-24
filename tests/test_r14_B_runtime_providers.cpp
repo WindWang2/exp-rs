@@ -38,7 +38,7 @@ using sicnu::operators::runtime::OpenCvDnnRuntime;
 
 QString identityModelPath()
 {
-  return QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
+  return qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" );
 }
 
 struct HardwarePin
@@ -306,7 +306,7 @@ TEST_CASE( "#r18B OpenCV infer detaches the output under the session lock",
   // race is not locally reproducible — like the r14-B inferMulti case above,
   // this test pins the CONTRACT (detachment happens under the session lock);
   // the fix aligns infer() with the audited-correct inferMulti pattern.
-  const QString fixture = QFileInfo( __FILE__ ).absolutePath()
+  const QString fixture = qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" )
                           + QStringLiteral( "/data/test_infer_addmul.onnx" );
   REQUIRE( QFile::exists( fixture ) );
 

@@ -155,7 +155,7 @@ struct CountingProviderGuard
 
 QString identityModelPath()
 {
-  return QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
+  return qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" );
 }
 
 Json::Value detectionManifest( const std::string &name )

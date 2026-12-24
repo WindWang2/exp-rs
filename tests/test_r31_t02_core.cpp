@@ -626,10 +626,29 @@ TEST_CASE( "R31-T02 core: ExternalProcess live Python GDAL/NumPy 4x3 GeoTIFF NDV
     const exprs::ExternalProcessResult probeRes = exprs::ExternalProcess::run( probeReq );
     INFO( probeRes.stdErr );
     INFO( probeRes.error );
-    if ( !configuredPython.isEmpty() )
-      REQUIRE( probeRes.exitedCleanly() );
     if ( !probeRes.exitedCleanly() )
-      SKIP( "Host python3 lacks osgeo.gdal or numpy; skipping live GeoTIFF NDVI check." );
+    {
+      // CTest pins SICNU_PYTHON_EXECUTABLE to the embedded runtime, which may
+      // not ship GDAL's Python bindings; the host python3 on PATH may. Try the
+      // host interpreter before deciding the capability is absent.
+      const QString hostPython = QStandardPaths::findExecutable( QStringLiteral( "python3" ) );
+      if ( !hostPython.isEmpty() && hostPython != pythonBin )
+      {
+        pythonBin = hostPython;
+        probeReq.argv = { pythonBin.toStdString(), "-I", "-B", "-c", "from osgeo import gdal; import numpy; print('ok')" };
+        const exprs::ExternalProcessResult hostProbe = exprs::ExternalProcess::run( probeReq );
+        if ( hostProbe.exitedCleanly() )
+        {
+          // Host python3 provides osgeo + numpy: use it for the NDVI run below.
+        }
+        else
+        {
+          pythonBin.clear();
+        }
+      }
+      if ( pythonBin.isEmpty() )
+        SKIP( "Host python3 and SICNU_PYTHON_EXECUTABLE both lack osgeo.gdal or numpy (no GDAL Python bindings on host)." );
+    }
   }
 
   const QString inputTif = workspace.filePath( QStringLiteral( "red_nir_4x3.tif" ) );

@@ -868,7 +868,7 @@ TEST_CASE( "a dynamic-T model refuses the single-input service path",
   const QString modelsDir = dir.filePath( QStringLiteral( "models" ) );
   QDir( modelsDir ).mkpath( QStringLiteral( "m8-dyn" ) );
   QFile::copy(
-    QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" ),
+    qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" ),
     modelsDir + QStringLiteral( "/m8-dyn/model.onnx" ) );
   QFile manifest( modelsDir + QStringLiteral( "/m8-dyn/model.json" ) );
   REQUIRE( manifest.open( QIODevice::WriteOnly ) );

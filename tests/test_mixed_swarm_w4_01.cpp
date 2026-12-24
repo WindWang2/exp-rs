@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 static QString readRepoText( const QString &relativePath )
 {
@@ -109,6 +110,7 @@ TEST_CASE( "check_braces: comments and character literals do not affect balance 
 
   QProcess process;
   process.setWorkingDirectory( dir.path() );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( ".planning/zcode-r24-A-science/check_braces.py" ) ) } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const QString output = QString::fromUtf8( process.readAllStandardOutput() );

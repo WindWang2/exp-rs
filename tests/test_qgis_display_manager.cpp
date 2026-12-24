@@ -112,7 +112,7 @@ QString fixturePath(const QString &relative) {
   if (relative == QLatin1String("test_vectors.geojson")) {
     return vector_test_fixtures::syntheticGeoJsonPath();
   }
-  const QString here = QFileInfo(__FILE__).absolutePath();
+  const QString here = qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" );
   return QFileInfo(here + QStringLiteral("/../data/") + relative)
       .absoluteFilePath();
 }

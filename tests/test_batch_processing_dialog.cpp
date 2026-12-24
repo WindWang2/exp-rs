@@ -81,7 +81,7 @@ void useLargeProductFont( QWidget &widget )
   // Match main.cpp: offscreen environments may have no system fonts, so an
   // unregistered family otherwise measures every glyph as a full-width box.
   static const int fontId = QFontDatabase::addApplicationFont(
-      QDir( QFileInfo( QString::fromUtf8( __FILE__ ) ).absolutePath() )
+      QDir( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) )
           .filePath( QStringLiteral( "../resources/fonts/IBMPlexSans.ttf" ) ) );
   REQUIRE( fontId >= 0 );
   REQUIRE( QFontDatabase::applicationFontFamilies( fontId )

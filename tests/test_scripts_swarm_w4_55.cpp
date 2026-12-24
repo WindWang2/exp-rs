@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 namespace
 {
@@ -42,6 +43,7 @@ TEST_CASE( "perf observatory compare: missing wall_ms is no data, workload-less 
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "scripts/bench/perf_observatory_report.py" ),
                    QStringLiteral( "compare" ), beforeDir.path(), afterDir.path(),

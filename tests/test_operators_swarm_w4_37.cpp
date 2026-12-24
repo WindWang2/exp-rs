@@ -34,7 +34,7 @@ std::filesystem::path repoRoot() {
     return std::filesystem::path(CMAKE_SOURCE_DIR);
 #else
     // Fallback for non-CMake compilation: this file lives at <repo>/tests/.
-    return std::filesystem::path(__FILE__).parent_path().parent_path();
+    return std::filesystem::path( qEnvironmentVariable( "SICNU_SOURCE_DIR" ).toStdString() );
 #endif
 }
 

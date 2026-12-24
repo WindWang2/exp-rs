@@ -846,7 +846,7 @@ TEST_CASE( "Full shell: work panels share control sizing and toolbox actions fol
   // Match application startup before constructing widgets whose icon sizes
   // depend on font metrics; offscreen platforms may have no system fonts.
   static const int fontId = QFontDatabase::addApplicationFont(
-      QDir( QFileInfo( QString::fromUtf8( __FILE__ ) ).absolutePath() )
+      QDir( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) )
           .filePath( QStringLiteral( "../resources/fonts/IBMPlexSans.ttf" ) ) );
   REQUIRE( fontId >= 0 );
   auto *registry = QgsApplication::processingRegistry();

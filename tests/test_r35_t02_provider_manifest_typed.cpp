@@ -163,7 +163,7 @@ TEST_CASE( "R35-T02 WP05: programmatic ModelInfo knobs are domain-checked at the
   REQUIRE( dir.isValid() );
 
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_fake.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_fake.py" ) )
       .toStdString();
   const auto makeModel = [ &dir, &script ]( const std::string &weights, int timeoutMs,
                                             long maxBodyMb ) {

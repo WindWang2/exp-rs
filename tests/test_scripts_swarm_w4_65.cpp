@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "review_pack: unused EXIT_FAILURE is not imported [R1-scripts-P3-22]",
            "[scripts][w4_65]" )
@@ -25,6 +26,7 @@ TEST_CASE( "review_pack: unused EXIT_FAILURE is not imported [R1-scripts-P3-22]"
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "-c" ), code,
                    QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "scripts/dev" ) ) } );
