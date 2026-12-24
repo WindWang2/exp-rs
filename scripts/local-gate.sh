@@ -5,11 +5,13 @@
 # repo's hard resource rules (CMAKE_BUILD_PARALLEL_LEVEL=2, ctest -j1, the
 # linux-dev preset). No CI: every check runs here, every result prints here.
 #
-#   scripts/local-gate.sh --fast          # configured build + affected targets
+#   scripts/local-gate.sh --fast          # configured build of the AFFECTED targets
 #                                         # + targeted test families + Node suite
 #                                         # + translation freshness + indeterminate-word
 #                                         # + .github zero-diff assertions
-#   scripts/local-gate.sh --full          # additionally runs the WHOLE ctest suite
+#   scripts/local-gate.sh --full          # additionally builds ALL and runs the WHOLE ctest suite
+#   scripts/local-gate.sh --fast --targets 'a b c'
+#                                         # overrides the affected-target list
 #   scripts/local-gate.sh --fast --tests '<ctest -R regex>'
 #                                         # overrides the default test selection;
 #                                         # a selection that matches NOTHING fails
@@ -31,6 +33,7 @@ cd "$REPO_ROOT" || exit 2
 
 MODE=""
 TESTS_OVERRIDE=""
+TARGETS_OVERRIDE=""
 SKIP_STEPS=""
 FAILED_STEPS=""
 declare -a SUMMARY_ORDER=()
@@ -49,6 +52,10 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || usage
       TESTS_OVERRIDE="$2"; shift 2 ;;
     --tests=*) TESTS_OVERRIDE="${1#*=}"; shift ;;
+    --targets)
+      [ $# -ge 2 ] || usage
+      TARGETS_OVERRIDE="$2"; shift 2 ;;
+    --targets=*) TARGETS_OVERRIDE="${1#*=}"; shift ;;
     --skip)
       [ $# -ge 2 ] || usage
       SKIP_STEPS="${SKIP_STEPS:+$SKIP_STEPS,}$2"; shift 2 ;;
@@ -103,6 +110,18 @@ elif [ "${SUMMARY_STATE[configure]:-}" = "FAIL" ]; then
   fail build
   note "build skipped: configure failed"
 else
+  # GOAL wording: build the AFFECTED targets (--fast/--targets), not the
+  # whole graph — a full build on the shared host costs hours per track.
+  if [ "$MODE" = "full" ]; then
+    BUILD_ARGS=()
+    note "mode --full: building ALL targets"
+  else
+    if [ -z "$TARGETS_OVERRIDE" ]; then
+      TARGETS_OVERRIDE="test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host"
+    fi
+    BUILD_ARGS=( --target $TARGETS_OVERRIDE )
+    note "affected targets: $TARGETS_OVERRIDE"
+  fi
   echo "[gate] build: cmake --build --preset $PRESET (parallelism $CMAKE_BUILD_PARALLEL_LEVEL)"
   # Resource guard: drop to -j1 when RSS > 70% or load > 1.5x cores; both
   # triggers are measurable on Linux here. On hosts where they are not, -j2
@@ -119,7 +138,7 @@ else
       JOBS=1; note "resource guard: load > 1.5x cores -> -j1"
     fi
   fi
-  if cmake --build --preset "$PRESET" -- -j"$JOBS" > /tmp/local-gate-build.log 2>&1; then
+  if cmake --build --preset "$PRESET" "${BUILD_ARGS[@]}" -- -j"$JOBS" > /tmp/local-gate-build.log 2>&1; then
     pass build
   else
     fail build
