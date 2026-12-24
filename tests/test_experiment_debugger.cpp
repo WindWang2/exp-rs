@@ -692,6 +692,32 @@ TEST_CASE( "Slice C: identical checkpoint pipelines are identical", "[debugger][
     REQUIRE( !report->hasFirstDivergence );
 }
 
+TEST_CASE( "Slice C: digest-less identical pipelines are incomplete, not identical (#2786)",
+           "[debugger][sliceC]" )
+{
+    // Identity documents can agree vacuously when no step carries verifiable
+    // output evidence — empty digests on both sides compare "equal" inside
+    // the identity document. The shortcut must refuse the identical claim
+    // and surface the evidence gap instead.
+    StepEvidence evidence = threeStep( { QStringLiteral( "prep" ), QStringLiteral( "classify" ) },
+                                       { QStringLiteral( "rs:stretch_linear" ), QStringLiteral( "rs:classify" ) } );
+
+    InMemoryEvidenceSource refSource, stuSource;
+    RunSnapshot refSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), evidence );
+    RunSnapshot stuSnap = snapshotFromEvidence( stuSource, QStringLiteral( "run-stu" ), evidence );
+    auto report = FirstDivergenceAnalyzer::analyze(
+        makeStoredRun( QStringLiteral( "run-ref" ) ),
+        makeStoredRun( QStringLiteral( "run-stu" ) ), refSnap, stuSnap );
+    REQUIRE( report.has_value() );
+    REQUIRE( report->verdict == QStringLiteral( "incomplete" ) );
+    REQUIRE( !report->hasFirstDivergence );
+    bool gapNamed = false;
+    for ( const QString &gap : report->evidenceGaps )
+        if ( gap.contains( QStringLiteral( "cannot be verified identical" ) ) )
+            gapNamed = true;
+    REQUIRE( gapNamed );
+}
+
 TEST_CASE( "Slice C: parameter divergence is located with high confidence",
            "[debugger][sliceC]" )
 {
@@ -1025,6 +1051,16 @@ TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal 
     StepEvidence studentEvidence = threeStep( { QStringLiteral( "prep" ), QStringLiteral( "classify" ) },
                                               { QStringLiteral( "rs:histogram_equalize" ), QStringLiteral( "rs:classify" ) } );
     studentEvidence.planSignature = QStringLiteral( "other-plan" );
+    // #2787: "equivalent" requires verified-equal output evidence — stamp
+    // matching digests so this case keeps covering the acceptance contract
+    // (the digest-less twin below pins the honest "incomplete").
+    for ( int i = 0; i < refEvidence.steps.size(); ++i )
+    {
+        refEvidence.steps[i].outputDigest = QStringLiteral( "dddd%1" ).arg( i );
+        refEvidence.steps[i].digestMode = QLatin1String( kDigestModeSha256Hex );
+        studentEvidence.steps[i].outputDigest = QStringLiteral( "dddd%1" ).arg( i );
+        studentEvidence.steps[i].digestMode = QLatin1String( kDigestModeSha256Hex );
+    }
 
     InMemoryEvidenceSource refSource, stuSource;
     RunSnapshot refSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), refEvidence );
@@ -1047,6 +1083,47 @@ TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal 
     REQUIRE( !withProfile->hasFirstDivergence );
     bool ruleRecorded = false;
     for ( const DivergenceFinding &finding : withProfile->additionalFindings )
+        if ( finding.kind == DivergenceKind::EquivalentAlternativePath
+             && finding.equivalenceRuleId == QStringLiteral( "stretch-group" ) )
+            ruleRecorded = true;
+    REQUIRE( ruleRecorded );
+}
+
+TEST_CASE( "Slice D: operator group acceptance without output evidence is incomplete (#2787)",
+           "[debugger][sliceD]" )
+{
+    EquivalenceProfile profile;
+    profile.profileId = QStringLiteral( "prep" );
+    EquivalenceProfile::Rule group;
+    group.kind = EquivalenceProfile::RuleKind::OperatorGroup;
+    group.ruleId = QStringLiteral( "stretch-group" );
+    group.operators = QStringList{ QStringLiteral( "rs:stretch_linear" ),
+                                   QStringLiteral( "rs:histogram_equalize" ) };
+    profile.rules.append( group );
+
+    // Digest-less checkpoint evidence: the acceptance is a declaration, not
+    // verification — with nothing else differing the verdict must be
+    // "incomplete" and name the evidence gap, never "equivalent".
+    StepEvidence refEvidence = threeStep( { QStringLiteral( "prep" ), QStringLiteral( "classify" ) },
+                                          { QStringLiteral( "rs:stretch_linear" ), QStringLiteral( "rs:classify" ) } );
+    StepEvidence studentEvidence = threeStep( { QStringLiteral( "prep" ), QStringLiteral( "classify" ) },
+                                              { QStringLiteral( "rs:histogram_equalize" ), QStringLiteral( "rs:classify" ) } );
+    studentEvidence.planSignature = QStringLiteral( "other-plan" );
+
+    InMemoryEvidenceSource refSource, stuSource;
+    RunSnapshot refSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), refEvidence );
+    RunSnapshot stuSnap = snapshotFromEvidence( stuSource, QStringLiteral( "run-stu" ), studentEvidence );
+
+    ExperimentRun refRun = makeStoredRun( QStringLiteral( "run-ref" ) );
+    ExperimentRun stuRun = makeStoredRun( QStringLiteral( "run-stu" ) );
+    auto report = FirstDivergenceAnalyzer::analyze( refRun, stuRun, refSnap, stuSnap, profile );
+    REQUIRE( report.has_value() );
+    REQUIRE( report->verdict == QStringLiteral( "incomplete" ) );
+    REQUIRE( !report->hasFirstDivergence );
+    REQUIRE( !report->evidenceGaps.isEmpty() );
+    // The acceptance is still recorded as auxiliary evidence.
+    bool ruleRecorded = false;
+    for ( const DivergenceFinding &finding : report->additionalFindings )
         if ( finding.kind == DivergenceKind::EquivalentAlternativePath
              && finding.equivalenceRuleId == QStringLiteral( "stretch-group" ) )
             ruleRecorded = true;
