@@ -165,7 +165,10 @@ Json::Value RsFeatureSelectOperator::run(const Json::Value& params,
                 index = item.asInt();
             } else {
                 const double number = item.asDouble();
-                if (!std::isfinite(number) ||
+                // Integrality is part of the contract (X-EN-02-F06):
+                // fractional indices are refused, never truncated onto the
+                // wrong band.
+                if (!std::isfinite(number) || std::floor(number) != number ||
                     number < static_cast<double>(std::numeric_limits<int>::min()) ||
                     number > static_cast<double>(std::numeric_limits<int>::max())) {
                     throw RSOperatorError(ErrorCode::TypeMismatch,

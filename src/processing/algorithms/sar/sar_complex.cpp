@@ -188,10 +188,18 @@ ComplexBandTileStream::ComplexBandTileStream( const GdalDatasetWrapper &ds,
     if ( m_halo < 0 )
         m_halo = 0;
 
-    const int cols = ( m_rasterWidth + m_tileWidth - 1 ) / m_tileWidth;
-    const int rows = ( m_rasterHeight + m_tileHeight - 1 ) / m_tileHeight;
-    const int total = std::max( 0, cols ) * std::max( 0, rows );
-    m_tiles.reserve( static_cast<size_t>( std::max( 0, total ) ) );
+    // 64-bit grid arithmetic (X-EN-02-F01): extreme VRT dimensions can
+    // push width + tileWidth - 1 past INT_MAX — signed overflow is UB and
+    // the tile count multiplication can wrap negative, silently producing
+    // an empty stream or a runaway allocation.
+    const std::int64_t cols =
+        ( static_cast<std::int64_t>( m_rasterWidth ) + m_tileWidth - 1 ) / m_tileWidth;
+    const std::int64_t rows =
+        ( static_cast<std::int64_t>( m_rasterHeight ) + m_tileHeight - 1 ) / m_tileHeight;
+    const std::int64_t total = std::max<std::int64_t>( 0, cols ) * std::max<std::int64_t>( 0, rows );
+    if ( total > static_cast<std::int64_t>( std::numeric_limits<int>::max() ) )
+        throw std::runtime_error( "SAR complex tiling exceeds the addressable tile count" );
+    m_tiles.reserve( static_cast<size_t>( std::max<std::int64_t>( 0, total ) ) );
 
     int idx = 0;
     for ( int r = 0; r < rows; ++r )

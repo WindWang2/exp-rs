@@ -232,6 +232,11 @@ bool parseManifestDocument( const Json::Value &document, Json::Value &normalized
         if ( !root["tasks"].isArray() )
             return fail( "manifest 'tasks' must be an array" );
         tasks = root["tasks"];
+        // An empty array is not a batch (X-IO-02-F04): running zero tasks
+        // and aggregating exit code 0 would report success for doing
+        // nothing — almost certainly a generation bug upstream.
+        if ( tasks.empty() )
+            return fail( "manifest 'tasks' array is empty — nothing to run" );
         if ( root.isMember( "version" )
              && ( !root["version"].isInt() || root["version"].asInt() != 1 ) )
             return fail( "unsupported manifest version (expected 1)" );

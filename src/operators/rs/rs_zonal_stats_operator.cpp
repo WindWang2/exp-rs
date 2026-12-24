@@ -152,7 +152,11 @@ Json::Value RsZonalStatsOperator::run( const Json::Value &params, RSOperatorCont
                 else
                 {
                     const double number = b.asDouble();
-                    if ( !std::isfinite( number )
+                    // Integrality is part of the contract (X-EN-02-F05):
+                    // the schema declares integer, so 1.9 must be REFUSED
+                    // — silently truncating to band 1 would compute
+                    // statistics over the wrong band.
+                    if ( !std::isfinite( number ) || std::floor( number ) != number
                          || number < static_cast<double>( std::numeric_limits<int>::min() )
                          || number > static_cast<double>( std::numeric_limits<int>::max() ) )
                         throw RSOperatorError( ErrorCode::InvalidParameter, "bands entries must be integers" );

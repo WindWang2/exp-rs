@@ -456,11 +456,26 @@ ProductMetadata readSentinel2( const std::string &path )
     const std::string &declared = !quantification.empty() ? quantification : quantificationFallback;
     if ( !declared.empty() )
     {
+      // The authoritative sidecar SPOKE — whatever it says supersedes the
+      // filename hint. A declared value that is unparseable, non-finite
+      // (std::stod accepts "nan"/"inf" as valid literals — X-EN-02-F07) or
+      // non-positive invalidates the scale entirely (X-IO-02-F09): keeping
+      // the 10000 hint would propagate a guess as if it were authoritative.
+      bool scaleValid = false;
       try
       {
-        product.numericScale = std::stod( declared );
+        const double parsed = std::stod( declared );
+        if ( std::isfinite( parsed ) && parsed > 0.0 )
+        {
+          product.numericScale = parsed;
+          scaleValid = true;
+        }
       }
-      catch ( const std::exception & ) { /* unparseable declared value stays default-hinted */ }
+      catch ( const std::exception & )
+      {
+      }
+      if ( !scaleValid )
+        product.numericScale = 0.0; // absent — downstream treats 0 as "no scale declared"
     }
     std::string startTime = scanValue( scan, "product_start_time" );
     if ( startTime.empty() )
@@ -471,8 +486,12 @@ ProductMetadata readSentinel2( const std::string &path )
     {
       try
       {
-        product.cloudCover = std::stod( cloud );
-        product.hasCloudCover = true;
+        const double parsed = std::stod( cloud );
+        if ( std::isfinite( parsed ) )
+        {
+          product.cloudCover = parsed;
+          product.hasCloudCover = true;
+        }
       }
       catch ( const std::exception & ) { /* declared value unparseable: leave unset */ }
     }
