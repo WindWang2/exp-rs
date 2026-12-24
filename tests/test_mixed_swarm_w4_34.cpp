@@ -92,7 +92,9 @@ TEST_CASE( "expression line edits validate for real while builder stubs stay con
         "QgsExpression expression( expressionStr );",
         "expression.prepare( &context );",
         "return !expression.hasParserError();",
-        "isExpressionValid() { return false; }",
+        // #2826: the frozen constant-false stub disabled the Field Calculator
+        // for every input; the guard now pins the REAL-validation contract.
+        "QgsExpression::checkExpression( text, &mExpressionContext, errorMessage )",
         "parserError() const { return true; }",
     } );
 }

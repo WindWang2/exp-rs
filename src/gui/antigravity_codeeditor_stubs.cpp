@@ -411,7 +411,18 @@ void QgsExpressionBuilderWidget::setExpressionText( const QString &expression )
 QString QgsExpressionBuilderWidget::expectedOutputFormat() { return property( "_qgs_expected_format" ).toString(); }
 void QgsExpressionBuilderWidget::setExpectedOutputFormat( const QString &expected ) { setProperty( "_qgs_expected_format", expected ); }
 void QgsExpressionBuilderWidget::setExpressionContext( const QgsExpressionContext &context ) { mExpressionContext = context; }
-bool QgsExpressionBuilderWidget::isExpressionValid() { return false; }
+bool QgsExpressionBuilderWidget::isExpressionValid()
+{
+  // #2826: a constant false disabled OK/Apply for EVERY expression and made
+  // the Field Calculator unusable; a constant true would wave malformed
+  // input through. Validate for real against the stored expression context —
+  // empty text stays invalid (nothing to compute).
+  const QString text = expressionText().trimmed();
+  if ( text.isEmpty() )
+    return false;
+  QString errorMessage;
+  return QgsExpression::checkExpression( text, &mExpressionContext, errorMessage );
+}
 void QgsExpressionBuilderWidget::setCustomPreviewGenerator( const QString &, const QList<QPair<QString, QVariant>> &, const std::function<QgsExpressionContext( const QVariant & )> & ) {}
 QgsExpressionTreeView *QgsExpressionBuilderWidget::expressionTree() const { return nullptr; }
 
