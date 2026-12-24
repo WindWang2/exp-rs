@@ -971,7 +971,20 @@ bool georeferenceModis(const QString& inputPath,
     if (progress)
         progress(0.2, QStringLiteral("Warping to %1").arg(dstCrs));
 
-    const bool ok = warpToCrs(sinuPath, absOut, dstCrs,
+    // #2762: the final warp used to write the target directly — a cancel or
+    // warp failure destroyed any previous product at absOut and left a
+    // half-written GeoTIFF behind. Stage the warp output exactly like
+    // assignModisSinusoidalGeoref and stackToGeoTiff already do, and publish
+    // only after the warp and the final close succeed; the staged object
+    // discards itself on every failure path.
+    auto staged = sicnu::processing::makeStagedRasterOutput(absOut, errorMessage);
+    if (!staged) {
+        if (!tempSinu.isEmpty())
+            QFile::remove(tempSinu);
+        return false;
+    }
+
+    const bool ok = warpToCrs(sinuPath, staged->stagedPath(), dstCrs,
                               resampling.isEmpty() ? QStringLiteral("bilinear") : resampling,
                               errorMessage, [&](double f, const QString& msg) {
                                   if (progress)
@@ -981,9 +994,14 @@ bool georeferenceModis(const QString& inputPath,
     if (!tempSinu.isEmpty())
         QFile::remove(tempSinu);
 
-    if (ok && progress)
+    if (!ok)
+        return false;
+    if (!staged->publish(errorMessage))
+        return false;
+
+    if (progress)
         progress(1.0, QStringLiteral("MODIS georeference complete"));
-    return ok;
+    return true;
 }
 
 QStringList defaultLandsatOpticalBands()
