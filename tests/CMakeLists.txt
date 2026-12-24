@@ -5972,6 +5972,7 @@ endif()
 
 # Workspace Governance 3.0 — persistent governance store.
 sicnu_add_test(test_governance_store TIMEOUT 300)
+sicnu_add_test(test_secret_locator_store TIMEOUT 300)
 
 # Track 13 R4 governance mirror consistency: reference-family chain walk,
 # planted dangling-reference surfacing, fingerprint lookup convention.
