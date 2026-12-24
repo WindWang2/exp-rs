@@ -1,4 +1,5 @@
 #include "python_plugin_host.h"
+#include <mutex>
 
 #include "python_plugin_adapter.h"
 #include "python_worker_process_pool.h"
@@ -49,7 +50,15 @@ PythonPluginHost::PythonPluginHost( int poolSize, QObject *parent )
   : QObject( parent )
   , m_poolSize( poolSize )
 {
-  sicnu::jobs::JobEngine::instance().registerExecutor( "py:", &runPythonPrefixJob );
+  // X-EN-05-F13: the executor is a stateless free function — it resolves
+  // adapters through the process-global registry and captures no host
+  // state, so the entry is process-lifetime by design and registration is
+  // idempotent-once rather than per-host (re-registration used to churn
+  // the same value on every construction).
+  static std::once_flag executorRegistered;
+  std::call_once( executorRegistered, [] {
+    sicnu::jobs::JobEngine::instance().registerExecutor( "py:", &runPythonPrefixJob );
+  } );
 }
 
 PythonPluginHost::~PythonPluginHost()
