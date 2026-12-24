@@ -94,3 +94,15 @@ CTR: AES-256-CTR(key = PBKDF2(hex(encRoot), "", 1 轮)（openssl 后端内部，
 ## D-12 口令来源（CLI）：交互 stdin（无回显）或环境变量 `SICNU_EXPORT_VAULT_PASSWORD`
 
 不接受命令行明文参数（default 5 / gate 5）。非交互（stdin 非 tty）且无环境变量 → 缺口令，exit 6。对话框场景走 ExportCryptoDialog 内存传递，不落盘。
+
+## D-13 对话框离屏测试文件（第 5 个测试文件）
+
+GOAL Write scope 列了 4 个测试文件，但 gate 3 明文要求"ExportCryptoDialog 离屏用例通过"——没有测试文件就没有离屏用例。新增 `tests/test_export_crypto_dialog.cpp`（仓库既有 `sicnu_add_dialog_test` 范式，headless QApplication）作为 gate 3 的必要实现载体，记此裁决。同批的 `tests/cli_outputs_crypto_shim` 目标是 D-5（shim）的落点。
+
+## D-14 Dock 调用点落位：窗口菜单（main_window_docks.cpp 既有模式）
+
+main_window_docks.cpp 的既有模式即"窗口菜单 + toggleViewAction/action"（copilot dock 行）。GOAL 限定唯一调用点必须在本文件 → 「加密导出包…」action 挂 窗口 菜单（main_window_menus.cpp 不在 Write scope，虽未被开放 PR 持有也不越界）。若后续 track 想挪到 文件/工具 菜单，改一行即可。
+
+## D-15 桥接 TU 的编译归属：src/app 的 sicnu_geo_rs_shell（文件仍在 src/agent/）
+
+GOAL 预想"src/agent/CMakeLists.txt 注册"，但构建事实：`mcp_server.cpp` 编译进 **app 库 sicnu_geo_rs_shell**（src/app/CMakeLists.txt:406），sicnu_agent 不含 McpServer 符号 ⇒ 桥接 TU 挂 sicnu_agent 链接失败（undefined McpServer/*，首个全量构建已暴露）。文件按 GOAL 写在 `src/agent/mcp_http_bridge.{h,cpp}` 不动，编译注册移到 sicnu_geo_rs_shell（紧邻其依赖；Qt6::Network 已在该目标链接集内）。src/app/CMakeLists.txt 未被任何开放 PR 持有；test_mcp_http_bridge 仍源内联两个 TU，不受影响。GOAL Write scope 的"src/agent/CMakeLists.txt 仅注册"按事实修正为"sicnu_geo_rs_shell 注册"，记此裁决。

@@ -1,4 +1,37 @@
-## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
+## [Unreleased] - Outputs encryption & MCP HTTP (zcode/outputs-encryption-and-mcp-http-202612)
+
+GOAL 04: the two deferred items of outputs phases 1–4 land. Password-protected
+export vaults (`sicnu.export-vault/1`) and MCP Streamable HTTP on loopback.
+Decision record: ADR 0217; security/usage docs:
+`docs/security/export-encryption.md`, `docs/cli/outputs.md`,
+`docs/agent/mcp-resources.md`.
+
+- **导出加密**: Qt-free container core `src/processing/framework/output_crypto.{h,cpp}`
+  — PBKDF2-HMAC-SHA256 (600k rounds), HMAC-SHA256 header+file MACs
+  (Encrypt-then-MAC: wrong password and tampering both fail closed before any
+  plaintext is written), AES-256-CTR via a pluggable backend whose default
+  drives the system `openssl` tool (key in env, never argv; typed refusal when
+  absent — no home-grown cipher). Plaintext header lists name/size/sha256 so a
+  vault's listing is readable without the password. Streaming 64 KiB, 8 GiB
+  per file, memory flat.
+- **编排与 CLI**: `export_archive.{h,cpp}` reconnects the restored tree to the
+  `sicnu.output-manifest/1` chain (`verifyExportedTree`; manifest mismatch →
+  exit 2, vault auth failure → exit 3, backend missing → exit 5). `outputs
+  pack|unpack` in `src/cli/outputs_crypto_commands.cpp` (dispatch wiring into
+  cli_commands.cpp is a follow-up — that file is in open PR #2863; a
+  macro-gated shim exercises the identical command code, `ctest -R
+  cli_outputs_crypto`).
+- **Dock 入口**: 「窗口 → 加密导出包…」 opens `ExportCryptoDialog` (password +
+  confirm + strength hint, nothing persisted; fields wiped on close).
+- **MCP Streamable HTTP（回环）**: `src/agent/mcp_http_bridge.{h,cpp}` — a
+  QTcpServer on 127.0.0.1 only driving `McpServer` through its virtual
+  transport seams (no mcp_server changes): POST/GET-SSE/DELETE, OS-entropy
+  `Mcp-Session-Id` reusing the phase-3 subscription session key, Origin
+  validation, 8 MiB body cap, 90 s SSE idle, non-loopback binds refused in
+  the API. Entry wiring (`--mcp-http`) is a follow-up (main.cpp is in open
+  PR #2870); `ctest -R test_mcp_http_bridge`.
+
+# [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
 
 GOAL 02: the desktop finally keeps working after a bad event — autosave,
 crash recovery, one-shot safe mode, recent projects / start page and a

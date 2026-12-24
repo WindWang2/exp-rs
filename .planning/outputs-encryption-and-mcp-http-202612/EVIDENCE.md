@@ -104,19 +104,40 @@
 
 ## Phase 2（WP B — ExportArchive + CLI）
 
-（待填）
+### 构建
+
+- `cmake --build --preset linux-dev --target test_export_archive` → exit 0。
+- TDD 红绿：manifest 链断言失败 → 根因 `verifyExportedTree` 契约为"空串=成功"，编排层归一化为 "ok" → 修 → 绿。
+
+### 门禁（gate 2 前半）
+
+- `QT_QPA_PLATFORM=offscreen ctest -R "^test_export_archive" -j1` → **100% tests passed out of 4**（exit 0）：manifest 链回接（verdict ok）、篡改过的 manifest 链如实上报（vault 仍 ok、verdict 非.ok 且含文件名）、verify/list 透传 typed 结果与合计、无 manifest 目录打包（manifestChecked=false）。
+- `cli_outputs_crypto`（python 子进程套件）与 shim 目标：**100% tests passed out of 1**（31 项子断言全 ok，exit 0）。构建期修复三例：(1) shim 目标缺 `src/sdk` include（exprs/exit_codes.h）→ 注册补路径；(2) shim main 参数求值顺序 + argv 索引双重错误（std::move 先于 takeFirst 求值 → sub 空；循环自 i=2 起跳过 argv[1] → sub 吞掉首个实参）→ hoist sub + 循环自 i=1；(3) 测试断言错位——`--json` 模式错误走 envelope 的 error_details（E-3/E-5 code 断言），四元组 stderr 断言改在非 json 文本模式验证（含 `[E-3:EXECUTION_FAILURE]` 前缀与 openssl 提示）。门禁要点：缺参 → exit 6 ✓、错误口令 → exit 3（json envelope + 文本四元组双模式）✓、PATH="" 后端缺失 → exit 5 ✓、manifest 链失败 → exit 2 ✓、口令不出现在 argv/stdout/stderr ✓。
+- gate 2 汇总：`QT_QPA_PLATFORM=offscreen ctest -R "test_export_archive|cli_outputs_crypto" -j1` → 两个族全部 100% passed。
 
 ## Phase 3（WP C — ExportCryptoDialog）
 
-（待填）
+- 代码：`src/app/dialogs/export_crypto_dialog.{h,cpp}`（runPack 纯函数化、按钮侧反馈；objectName 测试缝）；`src/app/main_window_docks.cpp` 单一调用点（照本文件既有 窗口菜单+toggleViewAction 模式，加「加密导出包…」action）；`src/app/CMakeLists.txt` 注册两行。
+- 测试注册：`sicnu_add_dialog_test(test_export_crypto_dialog …)`（仓库既有的离屏对话框测试函数）。
+- 翻译：`/usr/lib/qt6/bin/lupdate -no-obsolete -locations none …`（与 scripts/check_translation_freshness.py 相同调用）→ `sicnu_zh_CN.ts` +21 条；补 zh_CN 翻译并移除 unfinished 属性 → **FRESHNESS GATE: PASS (unfinished=0, new messages=0)**，exit 0。
+- 测试执行：待全量构建后追加（app 层对话框测试依赖 sicnu_gui/app 链）。
 
 ## Phase 4（WP D — McpHttpBridge）
 
-（待填）
+- 代码：`src/agent/mcp_http_bridge.{h,cpp}`（HttpServer = McpServer 子类覆写 protected-virtual send*；QTcpServer 仅回环；会话/Origin/上限/SSE 全语义）。
+- **编译归属修正（DECISIONS D-15）**：`mcp_server.cpp` 编译进 app 库 sicnu_geo_rs_shell（src/app/CMakeLists.txt:406），sicnu_agent 无 McpServer 符号 ⇒ 桥接 TU 改挂 sicnu_geo_rs_shell（文件仍在 src/agent/）。
+- 测试注册：test_mcp_http_bridge（镜像 test_mcp_server 注册块 + 桥 TU + Qt6::Network，TEST_PREFIX D15 前缀）。
+- TDD 红绿（全量构建期暴露）：include 路径 agent/ 前缀；listen(0,&err) 重载歧义 → 显式 LocalHost；Catch2 matcher 需 std::string；**close() 双重删除**（abort 同步触发 disconnected 处理器已 delete）→ 驱动式清理；**陈旧会话 400→404**（规范 MUST）→ hasSessionHeader 优先判定；431 补"完整头块超限"分支；413 测试改为声明 Content-Length 但不传输（同强制点，避开 RST 竞态）；SSE 等待谓词内累积读取（processEvents 驱动同线程两端）。
+- **门禁（gate 4）**：`QT_QPA_PLATFORM=offscreen ctest -R "^test_mcp_http_bridge" -j1` → **100% tests passed out of 7**（exit 0）：initialize（200 + Mcp-Session-Id + protocolVersion）与 tools/list 往返、notifications/initialized 202、会话规则（缺失 400/未知 404/二次 initialize 400）、DELETE 后旧会话 404、真实 resources/subscribe → notifyOutputEvent → SSE `event: message` 通知、第二 SSE 流 503、8 MiB 上限 413、非回环绑定（10.0.0.5 与 AnyIPv4）类型化拒绝、未知端点 404、parse error 400（-32700）、恶意 Origin 403、超限头 431、坏协议版本头 400。
 
 ## Phase 5（文档 + 认证）
 
-（待填）
+- `docs/security/export-encryption.md`（新）：格式、标准算法表、后端理由、口令纪律、退出码映射、与 manifest 链关系。
+- `docs/adr/0217-export-vault-and-mcp-http.md`（新）：六条决策 + 后果（含人工决策项：进程内审计密码库）。
+- `docs/cli/outputs.md`：新增「加密导出包」一节 + Tests 段补两族。
+- `docs/agent/mcp-resources.md`：新增「HTTP 传输」一节；OUT_OF_SCOPE 原两条勾销/收敛表述。
+- `CHANGELOG.md`：顶部 [Unreleased] 段。
+- 存在性断言两条命令：Phase 7 末尾执行。
 
 ## Phase 6（交叉复核）
 

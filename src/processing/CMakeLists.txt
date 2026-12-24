@@ -207,6 +207,9 @@ add_library(sicnu_processing SHARED
     # Outputs encryption track (GOAL 04 / WP-A): sicnu.export-vault/1 —
     # password-protected export vault (Qt-free container core + backend seam).
     framework/output_crypto.cpp
+    # GOAL 04 / WP-B: export directory ↔ vault orchestration (manifest chain
+    # reconnect via output_export's public verifyExportedTree).
+    framework/export_archive.cpp
     # WP-E retention evaluation — production caller: `outputs purge` (CLI).
     framework/output_retention.cpp
     framework/collection_import_service.cpp

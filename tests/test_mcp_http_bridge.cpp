@@ -1,0 +1,450 @@
+// test_mcp_http_bridge.cpp — MCP Streamable HTTP transport, loopback only
+// (GOAL 04 / WP-D; gate 4). Real TCP on 127.0.0.1 random ports: initialize
+// and tools/list roundtrips, notification over SSE (via the public
+// notifyOutputEvent seam after a real resources/subscribe), session rules
+// (400/404), DELETE teardown, 8 MiB body cap, non-loopback binding refusal,
+// Origin validation, endpoint/parse errors, header cap.
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "agent/mcp_http_bridge.h"
+#include "agent/mcp_server.h"
+
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QEventLoop>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTcpSocket>
+
+#include <cstring>
+#include <string>
+
+using Catch::Matchers::ContainsSubstring;
+
+namespace
+{
+
+QCoreApplication *ensureApp()
+{
+    if ( QCoreApplication::instance() == nullptr )
+    {
+        static int argc = 1;
+        static char name[] = "test_mcp_http_bridge";
+        static char *argv[] = { name, nullptr };
+        return new QCoreApplication( argc, argv );
+    }
+    return qobject_cast<QCoreApplication *>( QCoreApplication::instance() );
+}
+
+template<typename Pred>
+bool waitUntil( Pred predicate, int timeoutMs = 5000 )
+{
+    QDeadlineTimer deadline( timeoutMs );
+    while ( !predicate() && !deadline.hasExpired() )
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+    return predicate();
+}
+
+struct HttpReply
+{
+    bool connected = false;
+    int status = 0;
+    QByteArray rawHeaders;
+    QByteArray body;
+    bool hasHeader( const char *name ) const
+    {
+        return rawHeaders.toLower().contains( QByteArray( name ).toLower() + ":" );
+    }
+    QString header( const char *name ) const
+    {
+        for ( const QByteArray &line : rawHeaders.split( '\n' ) )
+        {
+            const int colon = line.indexOf( ':' );
+            if ( colon > 0 && line.left( colon ).trimmed().compare( name, Qt::CaseInsensitive ) == 0 )
+                return QString::fromLatin1( line.mid( colon + 1 ).trimmed() );
+        }
+        return QString();
+    }
+};
+
+/// One blocking loopback HTTP request. Returns whatever arrived (a reply
+/// with connected=false when the server closed before answering).
+HttpReply httpRequest( quint16 port, const QByteArray &request, int timeoutMs = 5000,
+                       bool readUntilClose = false )
+{
+    HttpReply reply;
+    QTcpSocket socket;
+    socket.connectToHost( QHostAddress::LocalHost, port );
+    // the bridge lives in THIS thread: its QTcpServer only accepts and reads
+    // when the thread's event loop spins, so plain waitFor* on the client
+    // socket would starve it — drive everything through processEvents
+    reply.connected = waitUntil( [&] {
+        return socket.state() == QTcpSocket::ConnectedState;
+    }, 2000 );
+    if ( !reply.connected )
+        return reply;
+    socket.write( request );
+    socket.flush();
+
+    QDeadlineTimer deadline( timeoutMs );
+    QByteArray received;
+    while ( !deadline.hasExpired() )
+    {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+        received += socket.readAll();
+        const int headerEnd = received.indexOf( "\r\n\r\n" );
+        if ( headerEnd >= 0 )
+        {
+            const QByteArray head = received.left( headerEnd );
+            bool okLength = false;
+            const qint64 contentLength = [&] {
+                for ( const QByteArray &line : head.split( '\n' ) )
+                {
+                    const int colon = line.indexOf( ':' );
+                    if ( colon > 0 && line.left( colon ).trimmed().compare( "Content-Length",
+                                                                            Qt::CaseInsensitive ) == 0 )
+                        return line.mid( colon + 1 ).trimmed().toLongLong( &okLength );
+                }
+                return -1LL;
+            }();
+            const int statusStart = head.indexOf( ' ' );
+            reply.status = head.mid( statusStart + 1, 3 ).toInt();
+            reply.rawHeaders = head;
+            if ( readUntilClose )
+            {
+                if ( socket.state() == QTcpSocket::UnconnectedState || !socket.isOpen() )
+                    break;
+                continue;
+            }
+            if ( okLength && contentLength >= 0 &&
+                 received.size() >= headerEnd + 4 + contentLength )
+            {
+                reply.body = received.mid( headerEnd + 4, static_cast<int>( contentLength ) );
+                break;
+            }
+            if ( !okLength && socket.state() != QTcpSocket::ConnectedState )
+                break; // stream ended without Content-Length (SSE teardown)
+        }
+        else if ( socket.state() == QTcpSocket::UnconnectedState )
+        {
+            break;
+        }
+    }
+    const int headerEnd = received.indexOf( "\r\n\r\n" );
+    if ( headerEnd >= 0 )
+    {
+        reply.rawHeaders = received.left( headerEnd );
+        const int statusStart = reply.rawHeaders.indexOf( ' ' );
+        reply.status = reply.rawHeaders.mid( statusStart + 1, 3 ).toInt();
+        reply.body = received.mid( headerEnd + 4 );
+    }
+    socket.disconnectFromHost();
+    return reply;
+}
+
+QByteArray postRequest( const QByteArray &path, const QByteArray &body,
+                        const QList<QPair<QByteArray, QByteArray>> &extra = {} )
+{
+    QByteArray request;
+    request += "POST " + path + " HTTP/1.1\r\n";
+    request += "Host: 127.0.0.1\r\n";
+    request += "Content-Type: application/json\r\n";
+    request += "Accept: application/json, text/event-stream\r\n";
+    request += "Content-Length: " + QByteArray::number( body.size() ) + "\r\n";
+    for ( const auto &header : extra )
+        request += header.first + ": " + header.second + "\r\n";
+    request += "\r\n";
+    request += body;
+    return request;
+}
+
+QByteArray simplePost( const QByteArray &body, const QString &sessionId = QString() )
+{
+    QList<QPair<QByteArray, QByteArray>> extra;
+    if ( !sessionId.isEmpty() )
+        extra.append( { QByteArrayLiteral( "Mcp-Session-Id" ), sessionId.toLatin1() } );
+    return postRequest( "/mcp", body, extra );
+}
+
+QJsonDocument parseJson( const QByteArray &body )
+{
+    return QJsonDocument::fromJson( body );
+}
+
+} // namespace
+
+TEST_CASE( "initialize and tools/list roundtrip over loopback HTTP",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    QString bindError;
+    REQUIRE( bridge.listen( QHostAddress::LocalHost, 0, &bindError ) );
+    REQUIRE( bindError.isEmpty() );
+    REQUIRE( bridge.port() > 0 );
+    REQUIRE_FALSE( bridge.sessionActive() );
+
+    // initialize → 200 + Mcp-Session-Id + result
+    const HttpReply initReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}})" ) );
+    REQUIRE( initReply.status == 200 );
+    REQUIRE( initReply.hasHeader( "Mcp-Session-Id" ) );
+    const QString sessionId = initReply.header( "Mcp-Session-Id" );
+    REQUIRE( sessionId.size() >= 32 );
+    REQUIRE( sessionId == bridge.sessionId() );
+    REQUIRE( bridge.sessionActive() );
+    const QJsonDocument initJson = parseJson( initReply.body );
+    REQUIRE( initJson.isObject() );
+    REQUIRE( initJson.object().value( "result" ).isObject() );
+    REQUIRE( initJson.object().value( "result" ).toObject().value( "protocolVersion" ).toString()
+                 == "2024-11-05" );
+
+    // notifications/initialized → 202, no body
+    const HttpReply initedReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","method":"notifications/initialized"})", sessionId ) );
+    REQUIRE( initedReply.status == 202 );
+
+    // tools/list roundtrip with the session
+    const HttpReply toolsReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})", sessionId ) );
+    REQUIRE( toolsReply.status == 200 );
+    const QJsonDocument toolsJson = parseJson( toolsReply.body );
+    REQUIRE( toolsJson.isObject() );
+    REQUIRE( toolsJson.object().value( "id" ) == 2 );
+    REQUIRE( toolsJson.object().value( "result" ).toObject().value( "tools" ).isArray() );
+
+    bridge.close();
+    REQUIRE( bridge.port() == 0 );
+}
+
+TEST_CASE( "session rules: missing → 400, unknown → 404, second initialize → 400",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    // requests before any session are rejected 400
+    const HttpReply early = httpRequest(
+        bridge.port(), simplePost( R"({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}})" ) );
+    REQUIRE( early.status == 400 );
+
+    const HttpReply initReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" ) );
+    REQUIRE( initReply.status == 200 );
+    const QString sessionId = initReply.header( "Mcp-Session-Id" );
+    REQUIRE( !sessionId.isEmpty() );
+
+    // unknown session id → 404
+    const HttpReply unknown = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})",
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" ) );
+    REQUIRE( unknown.status == 404 );
+
+    // a second initialize while a session is live → 400
+    const HttpReply again = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":3,"method":"initialize","params":{}})", sessionId ) );
+    REQUIRE( again.status == 400 );
+
+    bridge.close();
+}
+
+TEST_CASE( "DELETE ends the session; later requests answer 404", "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    const HttpReply initReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" ) );
+    REQUIRE( initReply.status == 200 );
+    const QString sessionId = initReply.header( "Mcp-Session-Id" );
+
+    bool ended = false;
+    QObject::connect( &bridge, &McpHttpBridge::sessionEnded,
+                      [&]( const QString & ) { ended = true; } );
+
+    const HttpReply deleteReply = httpRequest(
+        bridge.port(),
+        "DELETE /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nMcp-Session-Id: " + sessionId.toLatin1()
+            + "\r\nContent-Length: 0\r\n\r\n" );
+    REQUIRE( deleteReply.status == 200 );
+    REQUIRE( ended );
+    REQUIRE( bridge.sessionId().isEmpty() );
+
+    // the dead session no longer works
+    const HttpReply after = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})", sessionId ) );
+    REQUIRE( after.status == 404 );
+
+    bridge.close();
+}
+
+TEST_CASE( "server notifications reach the SSE channel (subscribe → notifyOutputEvent)",
+           "[mcp_http_bridge][sse]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    const HttpReply initReply = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" ) );
+    REQUIRE( initReply.status == 200 );
+    const QString sessionId = initReply.header( "Mcp-Session-Id" );
+
+    // real subscription over HTTP (session key rebound by the bridge)
+    const HttpReply subscribeReply = httpRequest(
+        bridge.port(),
+        simplePost(
+            R"({"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"exp-rs://outputs/exec-http-1"}})",
+            sessionId ) );
+    REQUIRE( subscribeReply.status == 200 );
+    const QJsonDocument subscribed = parseJson( subscribeReply.body );
+    REQUIRE( subscribed.object().value( "result" ).isObject() );
+
+    // open the SSE channel
+    QTcpSocket sse;
+    sse.connectToHost( QHostAddress::LocalHost, bridge.port() );
+    REQUIRE( sse.waitForConnected( 2000 ) );
+    sse.write( "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nMcp-Session-Id: "
+               + sessionId.toLatin1() + "\r\n\r\n" );
+    sse.flush();
+    REQUIRE( waitUntil( [&] { return sse.bytesAvailable() > 0; } ) );
+    const QByteArray sseHead = sse.readAll();
+    REQUIRE( sseHead.startsWith( "HTTP/1.1 200" ) );
+    REQUIRE( sseHead.contains( "text/event-stream" ) );
+
+    // a second stream is refused (single-client transport)
+    const HttpReply secondStream = httpRequest(
+        bridge.port(),
+        "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nMcp-Session-Id: "
+            + sessionId.toLatin1() + "\r\n\r\n" );
+    REQUIRE( secondStream.status == 503 );
+
+    // drive a REAL server notification through the public seam
+    sicnu::agent::OutputResourceEvent event;
+    event.uri = "exp-rs://outputs/exec-http-1/asset-http-1";
+    event.kind = "created";
+    event.executionId = "exec-http-1";
+    event.assetId = "asset-http-1";
+    bridge.server()->notifyOutputEvent( event );
+
+    // accumulate inside the wait predicate: processEvents() drives both the
+    // server socket writes and the client-side delivery
+    QByteArray sseData;
+    REQUIRE( waitUntil(
+        [&] {
+            sseData += sse.readAll();
+            return sseData.contains( "notifications/resources" );
+        },
+        8000 ) );
+    REQUIRE( sseHead.startsWith( "HTTP/1.1 200" ) );
+    REQUIRE( sseData.contains( "event: message" ) );
+    REQUIRE( sseData.contains( "notifications/resources/updated" ) );
+    REQUIRE( sseData.contains( "exp-rs://outputs/exec-http-1/asset-http-1" ) );
+    sse.disconnectFromHost();
+
+    bridge.close();
+}
+
+TEST_CASE( "8 MiB body cap answers 413", "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    // The cap is enforced at header-parse time (Content-Length), before any
+    // body byte is read or stored. The client therefore declares the
+    // oversized body and holds the bytes back — sending all 8 MiB+1 would
+    // race the server's response against a TCP reset from unread data and
+    // say nothing about the enforcement point.
+    QList<QPair<QByteArray, QByteArray>> none;
+    const QByteArray oversizedBody( 8 * 1024 * 1024 + 1, 'x' );
+    QByteArray oversizedHead = postRequest( "/mcp", oversizedBody );
+    // keep the declared Content-Length but do not transmit the body
+    const int headEnd = oversizedHead.indexOf( "\r\n\r\n" );
+    REQUIRE( headEnd > 0 );
+    const HttpReply reply = httpRequest( bridge.port(), oversizedHead.left( headEnd + 4 ), 15000 );
+    REQUIRE( reply.status == 413 );
+
+    bridge.close();
+}
+
+TEST_CASE( "non-loopback binding is refused, typed", "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    QString error;
+    REQUIRE_FALSE( bridge.listen( QHostAddress( "10.0.0.5" ), 0, &error ) );
+    REQUIRE_THAT( error.toStdString(), ContainsSubstring( "loopback" ) );
+    REQUIRE( bridge.port() == 0 );
+
+    QString anyError;
+    REQUIRE_FALSE( bridge.listen( QHostAddress::AnyIPv4, 0, &anyError ) );
+    REQUIRE_THAT( anyError.toStdString(), ContainsSubstring( "loopback" ) );
+
+    // the loopback binding still works afterwards
+    REQUIRE( bridge.listen( 0 ) );
+    REQUIRE( bridge.port() > 0 );
+    bridge.close();
+}
+
+TEST_CASE( "transport errors: unknown endpoint, parse error, bad origin, oversized headers",
+           "[mcp_http_bridge]" )
+{
+    ensureApp();
+    McpHttpBridge bridge;
+    REQUIRE( bridge.listen( 0 ) );
+
+    // unknown endpoint
+    const HttpReply wrongPath = httpRequest(
+        bridge.port(),
+        simplePost( R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})" ) );
+    // (simplePost posts /mcp — build a wrong-path request explicitly)
+    const HttpReply notFound = httpRequest(
+        bridge.port(),
+        postRequest( "/other", R"({"jsonrpc":"2.0","id":1,"method":"initialize"})" ) );
+    REQUIRE( notFound.status == 404 );
+    Q_UNUSED( wrongPath );
+
+    // parse error → 400
+    const HttpReply badJson = httpRequest( bridge.port(), postRequest( "/mcp", "{not json" ) );
+    REQUIRE( badJson.status == 400 );
+    REQUIRE( parseJson( badJson.body ).object().value( "error" ).toObject().value( "code" ) == -32700 );
+
+    // hostile origin (DNS rebinding shape) → 403
+    QList<QPair<QByteArray, QByteArray>> evil;
+    evil.append( { QByteArrayLiteral( "Origin" ), QByteArrayLiteral( "http://evil.example:80" ) } );
+    const HttpReply originReply = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", R"({"jsonrpc":"2.0","id":1,"method":"initialize"})", evil ) );
+    REQUIRE( originReply.status == 403 );
+
+    // oversized headers → 431
+    QByteArray junkHeader( 20 * 1024, 'a' );
+    const HttpReply bigHeaders = httpRequest(
+        bridge.port(),
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Junk: " + junkHeader + "\r\n\r\n", 5000 );
+    REQUIRE( bigHeaders.status == 431 );
+
+    // malformed protocol-version header → 400
+    QList<QPair<QByteArray, QByteArray>> badVersion;
+    badVersion.append( { QByteArrayLiteral( "MCP-Protocol-Version" ), QByteArrayLiteral( "banana" ) } );
+    const HttpReply versionReply = httpRequest(
+        bridge.port(),
+        postRequest( "/mcp", R"({"jsonrpc":"2.0","id":1,"method":"initialize"})", badVersion ) );
+    REQUIRE( versionReply.status == 400 );
+
+    bridge.close();
+}

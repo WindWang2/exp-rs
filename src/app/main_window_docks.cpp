@@ -30,6 +30,7 @@
 #include "app/agent_ops/agent_ops_control_center_dock.h"  // R29-T03 WP09
 #include "app/dialogs/data_doctor_dialog.h"  // track 02 WP A
 #include "app/dialogs/runtime_observability_dialog.h"  // track 02 WP C
+#include "app/dialogs/export_crypto_dialog.h"  // outputs encryption track 04 WP C
 #include "agent/workspace_state.h"
 #include "widgets/spectral_profile_widget.h"
 #include "widgets/spectral_workbench_panel.h"
@@ -991,6 +992,18 @@ void QgisDesktopWindow::setupRibbonAndTaskPanel()
     // chrome right-click popup via createPopupMenu automatically).
     if ( m_windowMenu )
         m_windowMenu->addAction( agentCopilotDock->toggleViewAction() );
+
+    // Outputs encryption track (GOAL 04 / WP-C): pack an export directory
+    // into a password-protected sicnu.export-vault/1 vault (this file owns
+    // the one permitted call point; see the track planning notes).
+    if ( m_windowMenu )
+    {
+        QAction *exportVaultAction = m_windowMenu->addAction( tr( "加密导出包…" ) );
+        connect( exportVaultAction, &QAction::triggered, this, [this] {
+            ExportCryptoDialog dialog( this );
+            dialog.exec();
+        } );
+    }
 
     // Auto-display normally presents committed assets. The explicit result
     // action also loads through the active view when auto-display is unavailable.
