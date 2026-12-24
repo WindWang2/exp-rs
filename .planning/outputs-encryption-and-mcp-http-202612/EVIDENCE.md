@@ -52,7 +52,55 @@
 
 ## Phase 1（WP A — OutputCrypto）
 
-（进行中，见下方追加）
+### 后端实证（DECISIONS D-2 探测，2026-12-25）
+
+- `openssl version` → OpenSSL 4.1.1；`enc -aes-256-ctr -nosalt -pbkdf2 -iter 1 -md sha256 -pass env:VAR` + 显式 `-iv` → 往返 exit 0、同参数两次加密逐字节相同；**不带 `-iv` 时 IV 随机且不落盘**（两次密文不同、跨进程解密失败）——显式 `-iv` 必需，nonce 即 IV。
+- 错误口令解密 exit 0 + 静默废料（CTR 无内建完整性）→ 由 HMAC 认证层拦截（EtM 设计成立）。
+- 吞吐：256 MiB / 0.22 s ≈ 1.2 GB/s（8 GiB ≈ 7 s）。
+
+### 构建
+
+- `cmake --preset linux-dev` → exit 0（首次 configure 39.6 s；警告为既有 SQLite/ author warnings，非本 track 引入）。
+- `cmake --build --preset linux-dev --target test_output_crypto` → exit 0（最终态；中间红均为 TDD 循环内诊断，见下）。
+
+### TDD 循环记录（红→绿）
+
+1. SHA-256 向量：百万 'a' 期望串**测试侧写错**（把 FIPS 另一条 448-bit 向量的尾串接错）；Python hashlib 真值 `cdc76e5c…c7112cd0` 与实现输出一致 → 改测试。其余 3 条向量一次通过。
+2. PBKDF2 向量：40 字节向量的期望串**测试侧写错**；Python `hashlib.pbkdf2_hmac` 真值与实现输出一致 → 改测试。c=1/2/4096 与多块路径通过。
+3. HMAC RFC 4231（case 1/2/6 + 流式分片）一次通过（midstate 缓存实现）。
+4. 容器布局错位：实现侧 `kPreambleBytes=16` 与实际布局 12+4 不一致（读端取到 JSON 首字节当长度）→ 修常量。
+5. base64 解码不容忍第二个 `=`（mac/salt 全部解码失败 → BAD_HEADER）→ 重写解码器（dataChars 计数）。
+6. 头 JSON 长度循环依赖：offset 数字进位改变头长，首个 pack 用第一轮长度写前缀 → 头截断；且 mac 依赖密文 → **格式修正：mac 移出 JSON、入容器条目尾部；offsets 不动点迭代（≤8 轮）**（DECISIONS D-11 已更新）。
+7. `readHeader` 未把解析结果拷给 out 参 → 修。
+8. structure 测试截断量 100B 落入头区（小容器）→ 改 30B 只截条目区。
+9. 测试硬编码 size 34 → 实际 36 → 改 strlen。
+10. SecureBytes move 测试在 wipe 后 move（donor 已空）→ 改测试逻辑。
+
+### 终态门禁（gate 1）
+
+- `cd .build/linux-dev && QT_QPA_PLATFORM=offscreen ctest -R "test_output_crypto" -j1` → **100% tests passed out of 16**（exit 0）。覆盖：FIPS 180-4 / RFC 4231 / RFC 8018 发布向量、往返（混合树+嵌套+空文件+UTF-8 名）、错误口令 typed AUTH_FAILED、六区域单字节篡改逐一检出、截断/坏魔数/坏版本 typed、拒绝覆盖/缺失源目录、空目录、symlink 跳过且不跟随、头声明 KDF 参数被兑现、后端不可用 typed BackendUnavailable、后端名不匹配拒 unpack、默认后端探测可用、SecureBytes 清零/禁拷贝、64 MiB 大文件 RSS 增量 < 64 MiB + 摘要一致。
+
+### 口令派生计时（GOAL default 4：≤ 1 s）
+
+- 同一代码 -O0：2751 ms（bulk-padding 优化后；优化前 3198 ms）；**-O2：549 ms ✓**。测试守卫：NDEBUG 构建断言 < 2500 ms，Debug 构建断言 < 8000 ms（注释说明 1 s 预算属优化构建）。
+- 测试内 Debug 计时实测 ~3.2 s（-g1 -O0，共享 16 核宿主）。
+
+### git status --porcelain（WP A commit 前，完整输出）
+
+```
+ M .planning/outputs-encryption-and-mcp-http-202612/DECISIONS.md
+ M .planning/outputs-encryption-and-mcp-http-202612/EVIDENCE.md
+ M src/processing/CMakeLists.txt
+ M tests/CMakeLists.txt
+?? src/processing/framework/output_crypto.h
+?? src/processing/framework/output_crypto.cpp
+?? tests/test_output_crypto.cpp
+```
+
+### 预算记账（Phase 1）
+
+- 工具调用 ≈ 40；触及文件：output_crypto.{h,cpp}、test_output_crypto.cpp、两个 CMakeLists、DECISIONS/EVIDENCE。
+- 包线 84M：正常范围内。
 
 ## Phase 2（WP B — ExportArchive + CLI）
 

@@ -15,8 +15,8 @@ autonomy=full：全部决策在此记录，不向用户提问。每条含"选项
 ## D-2 密钥交付与逐文件密钥：环境变量（hex），拒绝 argv 明文
 
 - **选项**：(a) `openssl -K <hexkey> -iv <hexiv>`（argv 明文，`ps` 可见）；(b) `-pass env:<VAR>` + openssl 端确定性再派生；(c) 0600 临时密钥文件。
-- **取舍**：**(b)**。`SICNU_EXPORT_VAULT_KEK` 环境变量传 hex 编码的**逐文件加密子密钥**（非口令、非主密钥）；openssl 侧 `enc -aes-256-ctr -nosalt -pbkdf2 -iter 1 -md sha256 -pass env:VAR`（全熵 256-bit 输入经一次标准 PBKDF2 轮做密钥确认性再派生，确定性、可复现）。argv 永不出现密钥/口令（gate 5 兼容）；环境变量仅同用户可读（/proc/PID/environ），且传的是派生子密钥。nonce 参与子密钥派生（`encKey_i = HMAC(encRoot, "SICNU vault enc" ‖ le64(i) ‖ nonce)`），故 openssl 自派生 IV 的确定性不削弱唯一性。临时文件路径 (c) 淘汰（密钥落盘风险）。
-- 待实证：`openssl enc -nosalt -pbkdf2 -iter 1` 组合在系统 OpenSSL（4.1.1）上可用（Phase 1 TDD 首个失败用例即验证；若不可用则改 `openssl kdf` 不可行（kdf 的 pass 仅 argv）→ 回退到单进程内 PBKDF2 后仍用 (b) 的 env 形状，且如实记录差异）。
+- **取舍**：**(b)**，**已实证**（Phase 1 开工探测，见 EVIDENCE Phase 1）：`SICNU_EXPORT_VAULT_KEK` 环境变量传 hex 编码的 encRoot 子密钥（非口令、非主密钥），nonce 作为**显式 `-iv` hex** 进 argv（IV 非机密，容器头本来就存）。openssl 侧命令：`enc -aes-256-ctr -nosalt -pbkdf2 -iter 1 -md sha256 -pass env:VAR -iv <hexnonce>`。**探测教训**：不带 `-iv` 时 OpenSSL 4.1.1 每次调用随机生成 IV 且不落盘（两次同参数加密密文不同、跨进程解密失败）——显式 `-iv` 必需；显式 `-iv` 后同参数两次加密逐字节相同、往返正确。错误口令在 CTR 下 exit 0 + 静默废料（预期，由 HMAC 认证层拦截）。吞吐 256 MiB / 0.22 s ≈ 1.2 GB/s（8 GiB ≈ 7 s，满足 default 4）。argv 永不出现密钥/口令（gate 5 兼容）；环境变量仅同用户可读（/proc/PID/environ），且传的是派生子密钥而非口令。临时文件路径 (c) 淘汰（密钥落盘风险）。
+- 简化记录：逐文件子密钥派生被裁掉（YAGNI）——encRoot 固定 + 每文件随机 nonce 作 IV 即满足 NIST SP 800-38A 的 CTR 唯一性要求；头 MAC 与文件 MAC 用 macRoot + 域分隔前缀（"SICNU vault hdr" / "SICNU vault fil"）。
 - 依据：GOAL default 5（口令不进命令行）、gate 5；对抗审查关注点（口令进 argv/日志）。
 
 ## D-3 ADR 编号：0217
@@ -69,20 +69,24 @@ autonomy=full：全部决策在此记录，不向用户提问。每条含"选项
 ## D-11 容器格式定案（sicnu.export-vault/1）
 
 ```
-preamble (16B): magic "SICNUVLT" | u16le version=1 | u16le flags=0
-u32le headerJsonLen
-header JSON (UTF-8, 明文):
-  schema "sicnu.export-vault/1", kdf {name "PBKDF2-HMAC-SHA256", iterations 600000, salt b64(16B)},
-  cipher {backend "openssl-enc-aes-256-ctr", kdfConfirm {name "PBKDF2-HMAC-SHA256", iterations 1, salt "" }},
-  files [ {name(相对, 正斜杠), size, sha256(64hex), nonce b64(16B), mac b64(32B), offset, bytes} … ]
+preamble (12B): magic "SICNUVLT"(8) | u16le version=1 | u16le flags=0
+u32le headerJsonLen（偏移 12..15）
+header JSON (UTF-8, 明文, 无任何密文派生字段):
+  schema "sicnu.export-vault/1", version 1,
+  kdf {name "PBKDF2-HMAC-SHA256", iterations 600000, salt b64(16B)},
+  cipher {backend "openssl-enc-aes-256-ctr"},
+  files [ {name(相对, 正斜杠), size, sha256(64hex), nonce b64(16B), offset, bytes} … ]
 headerMac (32B) = HMAC-SHA256(macRoot, "SICNU vault hdr" ‖ headerJsonBytes)
-逐文件: 密文(size 字节) ‖ 文件MAC(32B)，文件MAC = HMAC(macKey_i, "SICNU vault fil" ‖ le64(i) ‖ headerEntryBytes ‖ 密文)
+逐文件(容器体内): 密文(size 字节) ‖ 文件MAC(32B)
+文件MAC = HMAC(macRoot, "SICNU vault fil" ‖ le64(i) ‖ le64(nameLen) ‖ name ‖ le64(size) ‖ sha256hex ‖ nonce ‖ 密文)
 master = PBKDF2-HMAC-SHA256(口令, salt, iterations, 64B); encRoot = [0:32), macRoot = [32:64)
-encKey_i = HMAC-SHA256(encRoot, "SICNU vault enc" ‖ le64(i) ‖ nonce)
+CTR: AES-256-CTR(key = PBKDF2(hex(encRoot), "", 1 轮)（openssl 后端内部，确定性），IV = nonce_i)
 ```
 
+- **实现期修正记录**：(1) per-file mac **不进头 JSON**——mac 依赖密文，头里放它会让头长度与密文结果循环依赖（首个构建已暴露：头被截断）。mac 存于容器内每条目尾部，头部因此"永不依赖密码学输出"。(2) 头长度含 offset 数字位数 → pack 用不动点迭代（≤8 轮收敛）。
+
 - 名单/大小/sha256 明文在头（不解密可校验清单与结构）；密文与条目经双重 MAC 绑定（头 MAC 锚定条目，文件 MAC 锚定密文）——任一字节篡改必然检出（gate 1）。
-- nonce 每文件 16B 随机（QRandomGenerator::system() 等价物：Qt-free 用 OS 熵 —— `/dev/urandom`/BCrypt/`getrandom`，经统一 `randomBytes()` 辅助）。
+- nonce 每文件 16B 随机（Qt-free OS 熵：POSIX getentropy / Windows rand_s，经统一 `randomBytes()` 辅助），直接作该文件 CTR 的 IV（D-2 实证：显式 `-iv` 必需）。
 - 空文件合法（0 字节密文 + MAC）；文件名拒绝绝对路径 / `..` / 空名（解包防穿越）。
 - 流式：SHA/HMAC 64 KiB 分块增量；磁盘流水（pack: openssl -in 明文 -out 密文临时 → 分块并入容器；unpack: 密文块 HMAC 先验证，认证通过才解密落盘）；内存 O(64 KiB)，单文件 ≤ 8 GiB 与内存无关（gate 1/GOAL default 4）。
 - 口令清零：KeyMaterial 析构/wipe() 用 volatile 写零（best-effort，QString 拷贝不可控处如实记录）。

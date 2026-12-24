@@ -2097,6 +2097,22 @@ target_include_directories(test_output_archived_read PRIVATE
 )
 sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived_read::")
 
+# Outputs encryption track (GOAL 04 / WP-A): sicnu.export-vault/1 container
+# core. Qt-free — source-inlines only the new TU (Catch2 + jsoncpp).
+add_executable(test_output_crypto
+  test_output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+)
+target_link_libraries(test_output_crypto PRIVATE
+  Catch2::Catch2WithMain
+  jsoncpp
+)
+target_include_directories(test_output_crypto PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_crypto TEST_PREFIX "test_output_crypto::")
+
 # Outputs management phase 4 (WP B): export-as-convert — cog/pngw/kmz via
 # the existing kernels, provenance manifest fields, typed per-entry
 # failures, no-CRS degradation. Source-inlines the framework TUs and links

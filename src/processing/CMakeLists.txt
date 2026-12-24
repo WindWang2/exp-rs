@@ -204,6 +204,9 @@ add_library(sicnu_processing SHARED
     # seam shared by agent tools, MCP resources, the Dock panel and the CLI.
     framework/output_catalog.cpp
     framework/output_export.cpp
+    # Outputs encryption track (GOAL 04 / WP-A): sicnu.export-vault/1 —
+    # password-protected export vault (Qt-free container core + backend seam).
+    framework/output_crypto.cpp
     # WP-E retention evaluation — production caller: `outputs purge` (CLI).
     framework/output_retention.cpp
     framework/collection_import_service.cpp
