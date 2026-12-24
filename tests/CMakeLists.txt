@@ -22199,6 +22199,9 @@ add_test(NAME test_catch_forwarding
     -DWRAPPER=${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake
     -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/catch_forwarding
     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_catch_forwarding.cmake)
+# X-BUILD-01-F05: the script test ran without any timeout — a wedged
+# execute_process inside it held the whole ctest queue forever.
+set_tests_properties(test_catch_forwarding PROPERTIES TIMEOUT 120)
 
 # ── R30-T07 (experiment reproduction / Studio / teaching) registration block ─
 # Core leaf regressions: atomic bounded session IO, typed metric cells and
