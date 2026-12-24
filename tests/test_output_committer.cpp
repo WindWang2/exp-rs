@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <QScopeGuard>
 
 #include <QDir>
 #include <QFile>
@@ -310,6 +311,9 @@ TEST_CASE( "A committed vector output registers with the vector provider",
       dir.filePath( QStringLiteral( "stable.shp" ) ).toUtf8().constData(),
       GDAL_OF_VECTOR, nullptr, nullptr, nullptr );
   REQUIRE( stable != nullptr );
+  // X-EN-01-F05: close rides scope exit — a failing REQUIRE below must not
+  // leak the handle.
+  const auto stableGuard = qScopeGuard( [&] { GDALClose( stable ); } );
   OGRLayerH stableLayer = GDALDatasetGetLayer( stable, 0 );
   REQUIRE( stableLayer != nullptr );
   CHECK( OGR_L_GetFeatureCount( stableLayer, TRUE ) == 2 );
@@ -318,7 +322,6 @@ TEST_CASE( "A committed vector output registers with the vector provider",
   REQUIRE( feature != nullptr );
   CHECK( OGR_F_GetFieldIndex( feature, "class" ) >= 0 );
   OGR_F_Destroy( feature );
-  GDALClose( stable );
 }
 
 TEST_CASE( "A committed output defaults to opt-in display (no signal unless asked)",

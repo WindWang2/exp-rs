@@ -1,5 +1,6 @@
 // util/canonical_json.cpp — deterministic canonical JSON serialization.
 #include "canonical_json.h"
+#include <atomic>
 
 #include "sha256.h"
 
@@ -122,10 +123,27 @@ ClassicNumericLocale::ClassicNumericLocale()
     // uselocale() switches per-thread without touching the process locale;
     // the classic locale is created once per process (thread-safe static
     // init) and lives as long as the digest contract does.
-    static locale_t classic =
-        newlocale( LC_NUMERIC_MASK, "C", static_cast<locale_t>( nullptr ) );
-    if ( classic )
-        previousLocale = uselocale( classic );
+    // X-EN-05-F14: a first-call failure must not be cached forever — the
+    // pin would silently never apply and canonical text would follow the
+    // thread's ambient LC_NUMERIC. Retry per construction; concurrent
+    // winners race harmlessly through the CAS (loser frees its locale).
+    static std::atomic<locale_t> classic{ static_cast<locale_t>( nullptr ) };
+    locale_t loc = classic.load( std::memory_order_acquire );
+    if ( !loc )
+    {
+        loc = newlocale( LC_NUMERIC_MASK, "C", static_cast<locale_t>( nullptr ) );
+        if ( loc )
+        {
+            locale_t expected = static_cast<locale_t>( nullptr );
+            if ( !classic.compare_exchange_strong( expected, loc, std::memory_order_acq_rel ) )
+            {
+                freelocale( loc );
+                loc = expected;
+            }
+        }
+    }
+    if ( loc )
+        previousLocale = uselocale( loc );
 }
 
 ClassicNumericLocale::~ClassicNumericLocale()
