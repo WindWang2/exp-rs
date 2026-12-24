@@ -21,7 +21,9 @@
 #include <QTimer>
 #include <QtTest>
 
-#include <unistd.h>
+#ifndef _WIN32
+#include <unistd.h> // POSIX-only fault-injection lane (geteuid guard below)
+#endif
 
 namespace
 {

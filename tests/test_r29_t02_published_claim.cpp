@@ -13,6 +13,7 @@
 // from the same two-band fixture the operator reads (normalized difference
 // of NIR/red); the operator's output is compared against that closed form,
 // never against itself.
+#include "support/exprs_test_env.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -354,7 +355,7 @@ TEST_CASE( "ResumableTileRun R8: an unverifiable marker demotes to a rebuild "
     using namespace sicnu::runtime::chunk;
     const std::filesystem::path base =
         std::filesystem::temp_directory_path()
-        / ( "sicnu-r29-t02-r8-" + std::to_string( ::getpid() ) );
+        / ( "sicnu-r29-t02-r8-" + std::to_string( exprs_test::localPid() ) );
     std::error_code ec;
     std::filesystem::remove_all( base, ec );
     std::filesystem::create_directories( base, ec );

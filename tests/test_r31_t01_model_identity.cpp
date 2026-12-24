@@ -140,7 +140,14 @@ float inferScalar( const ModelRuntimePtr &session, float value )
 
 namespace {
 struct HttpAllowPrivateEnv {
-  HttpAllowPrivateEnv() { setenv("SICNU_HTTP_ALLOW_PRIVATE", "1", 1); }
+  HttpAllowPrivateEnv()
+  {
+#ifdef _WIN32
+    _putenv_s("SICNU_HTTP_ALLOW_PRIVATE", "1");
+#else
+    setenv("SICNU_HTTP_ALLOW_PRIVATE", "1", 1);
+#endif
+  }
 } gHttpAllowPrivateEnv;
 }
 TEST_CASE( "R31-T01 WP15: directed unload understands package and load identities",
