@@ -629,6 +629,11 @@ void QgsSvgParametersModel::removeParameters( const QModelIndexList &indexList )
   for ( const int row : rows )
     mParameters.removeAt( row );
   endResetModel();
+  // #2831: rowsInserted/rowsRemoved/dataChanged all forward to
+  // parametersChanged, but a model RESET emits none of them — deleting
+  // parameters left the symbol layer rendering the pre-delete set until some
+  // unrelated edit happened to re-emit. Notify explicitly.
+  emit parametersChanged( parameters() );
 }
 
 void QgsSvgParametersModel::setLayer( QgsVectorLayer *layer )
