@@ -52,7 +52,12 @@ Report: REVIEW_LOG.md "Review 1" (findings R1-F01…R1-F09 + authoritative dispo
 
 | Round | Sites | Tests | ctest result | Commit |
 | --- | --- | --- | --- | --- |
-| R1 | 0 code sites; scanner + baseline re-scope | scanner self-test (synthetic) | n/a (no code change yet) | pending |
+| R1 | 0 code sites; scanner + baseline re-scope | scanner self-test (synthetic) | n/a (no code change yet) | 0d3f75c593 |
+| R2 | 8: python_script_operator:163 (pin+catch), solution_registry:71, style_spec:75, contract_descriptor:104, graph_assembly:43, contract_inventory_main:64, canonical_metadata:478, output_catalog:361 (migrate ×7) | tests/test_agent_jsonio_sites.cpp (4), test_contracts_jsonio_sites.cpp (6), test_geospatial_jsonio_sites.cpp (3), test_processing_jsonio_sites.cpp (3), test_operators_jsonio_sites.cpp (2, source contract) = 18 cases | RED (pre-migration): 9 failed / 9 passed — every depth-bomb/contract case failed via escaping Json::Exception or terminate; every equivalence case passed. GREEN (post-migration): `ctest -R '_jsonio_sites' -j1` → **100% passed out of 18**. Regression: `ctest -R 'test_io_canonical_metadata|test_output_catalog' -j1` → 100% passed out of 31. Scanner: unbounded_sites 13 → 5 | (this commit) |
+
+R2 build facts: first full build of the test closure (qgis_core + sicnu libs, -j2 preset-pinned); test registration needed explicit TEST_PREFIX (bare sicnu_add_test names do not contain the binary name — the R2/track-16 finding recorded in sicnu_add_sdk_test's comment); inventory `--out` writes the snapshot then exits 0/1 by findings (test accepts both); OutputCatalog index adoption requires the same record snapshot in the loading catalog.
+
+R2 seams: cartography via registry singletons (`setDirectory`+`reload`+`loadProblems`, corpus docs as truth source); contracts via `ContractDescriptor::toJson`, `buildLiveGraph` on a synthetic root, and the `contract_inventory` binary in `--out`/`--check` mode (genex-injected path); geospatial via exported `rasterMetadataFromJsonText`; processing via `OutputCatalog` save/load round trip; operators via source contract (parse function is anonymous-namespace, input written by an external Python process — behavioral drive requires the managed Python environment probe, not available in linux-dev tests; recorded in DECISIONS D-012).
 
 ## OUT_OF_SCOPE
 

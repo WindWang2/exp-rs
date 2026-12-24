@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "graph_assembly.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "scientific_contract.h"
 
 #include "command_ref_scanner.h"
@@ -26,13 +28,19 @@ namespace sicnu::contracts {
 
 namespace {
 
+// #2862: bounded read — the slurp used to be unbounded and only the parse
+// was checked; a planted huge file must not be buffered whole. 4 MiB covers
+// the largest repo data document (data/contracts/contract_graph.snap.json at
+// 456 KB) with headroom.
+constexpr std::size_t kMaxDataDocumentBytes = 4 * 1024 * 1024;
+
 std::string readFile( const std::string &path )
 {
-    std::ifstream in( path, std::ios::binary );
-    if ( !in )
+    std::string bytes;
+    std::string error;
+    if ( !sicnu::jsonio::readFileBounded( path, bytes, &error, kMaxDataDocumentBytes ) )
         return {};
-    return std::string( std::istreambuf_iterator<char>( in ),
-                        std::istreambuf_iterator<char>() );
+    return bytes;
 }
 
 bool readJson( const std::string &path, Json::Value &out )
@@ -40,10 +48,8 @@ bool readJson( const std::string &path, Json::Value &out )
     const std::string text = readFile( path );
     if ( text.empty() )
         return false;
-    Json::CharReaderBuilder b;
     std::string errs;
-    std::istringstream is( text );
-    return Json::parseFromStream( b, is, &out, &errs );
+    return sicnu::jsonio::parseBounded( text, out, &errs, 128, kMaxDataDocumentBytes );
 }
 
 std::string compactJson( const Json::Value &value )

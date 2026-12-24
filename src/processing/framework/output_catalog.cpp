@@ -2,6 +2,8 @@
 
 #include "platform/portable.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <json/json.h>
 
 #include <algorithm>
@@ -354,13 +356,18 @@ bool OutputCatalog::loadIndex( const std::string &path )
   m_indexValid = false;
   m_indexStaleRequested = true; // pessimistic: cleared on a trusted load
 
-  std::ifstream in( path, std::ios::binary );
-  if ( !in )
+  // #2862: bounded read + bounded parse. The index loader's own contract is
+  // "must answer stale, never throw" — parseBounded keeps jsoncpp's depth
+  // exception in-band, and the read no longer buffers an unbounded file
+  // whole. 16 MiB matches the batch-manifest read discipline.
+  constexpr std::size_t kIndexMaxBytes = 16 * 1024 * 1024;
+  std::string bytes;
+  std::string readError;
+  if ( !sicnu::jsonio::readFileBounded( path, bytes, &readError, kIndexMaxBytes ) )
     return false;
   Json::Value root;
-  Json::CharReaderBuilder builder;
   std::string errors;
-  if ( !Json::parseFromStream( builder, in, &root, &errors ) || !root.isObject() )
+  if ( !sicnu::jsonio::parseBounded( bytes, root, &errors, 128, kIndexMaxBytes ) || !root.isObject() )
     return false;
   // Untrusted file: typed getters only — jsoncpp's asString() THROWS on a
   // type mismatch, and an index loader must answer "stale", never throw.

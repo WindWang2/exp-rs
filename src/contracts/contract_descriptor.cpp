@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "contract_descriptor.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <set>
 #include <sstream>
@@ -101,11 +103,12 @@ Json::Value paramToJson( const ContractParam &p )
         o["required"] = true;
     if ( p.hasDefault )
     {
-        Json::CharReaderBuilder rb;
-        std::string errs;
+        // #2862: descriptor default values are authored strings, but the
+        // bounded reader caps depth and bytes and keeps jsoncpp exceptions
+        // in-band — an unparseable default degrades to the documented
+        // raw-string fallback instead of escaping the projection.
         Json::Value dv;
-        std::istringstream is( p.defaultValue );
-        if ( Json::parseFromStream( rb, is, &dv, &errs ) )
+        if ( sicnu::jsonio::parseBounded( p.defaultValue, dv, nullptr, 128 ) )
             o["default"] = dv;
         else
             o["default"] = p.defaultValue;

@@ -33,9 +33,9 @@ Scope: independent recount of CharReaderBuilder sites across the 60 track files,
 | 2 | cartography/solution_registry.cpp:71 | SEMI | migrate-parseBounded (128, keep 512 KiB cap) |
 | 3 | cartography/style_spec.cpp:75 | SEMI | migrate-parseBounded (128, keep 512 KiB cap) |
 | 4 | copilot_tool_gate.h:200 | UNTRUSTED | migrate-parseBounded (keep 64, 1 MiB — aligns dispatcher cap) |
-| 5 | harness/capability_catalog.cpp:434 | SEMI | migrate-parseBounded (128, keep 4 MiB) — consolidate local readJsonFileBounded |
-| 6 | harness/capability_knowledge.cpp:105 | SEMI | migrate-parseBounded (128, keep 4 MiB) |
-| 7 | harness/capability_relations.cpp:117 | SEMI | migrate-parseBounded (128, keep 4 MiB) |
+| 5 | harness/capability_catalog.cpp:434 | SEMI | keep (local readJsonFileBounded already pin-128 + 4 MiB double-cap + catch = parseBounded-equivalent; migration would reword load-problem text consumed by existing tests) |
+| 6 | harness/capability_knowledge.cpp:105 | SEMI | keep (same readJsonFileBounded helper shape as #5) |
+| 7 | harness/capability_relations.cpp:117 | SEMI | keep (same readJsonFileBounded helper shape as #5) |
 | 8 | spatial_tools/explain_step_tool.cpp:386 | TRUSTED | stackLimit-pinned (add 128) |
 | 9 | spatial_tools/mission_tools.cpp:41 | TRUSTED | stackLimit-pinned (add 128) |
 | 10 | spatial_tools/temporal_workspace_tools.cpp:602 | UNTRUSTED | migrate-parseBounded (keep 64, keep 8 MiB) |
@@ -62,8 +62,8 @@ Scope: independent recount of CharReaderBuilder sites across the 60 track files,
 | 31 | faultlab/fault_scenario.cpp:556 | UNTRUSTED | keep (failIfExtra+noComments, 4 MiB) |
 | 32 | geospatial/metadata/canonical_metadata.cpp:478 | SEMI | migrate-parseBounded (128, 1 MiB — metadata sidecars) |
 | 33 | grader/grader_json.cpp:240 | UNTRUSTED | keep (failIfExtra+noComments strictness; input is Qt-reserialized bytes) |
-| 34 | help/help_content_store.cpp:326 | SEMI | migrate-parseBounded (keep 64, 1 MiB) + bounded read (readAll unbounded; largest 100 KB) |
-| 35 | help/terminology_provider.cpp:84 | SEMI | migrate-parseBounded (keep 64, 1 MiB) + bounded read (largest 86 KB) |
+| 34 | help/help_content_store.cpp:326 | SEMI | keep-builder (failIfExtra+rejectDupKeys not replicable; pin 64 stays) + add 1 MiB read cap (readAll unbounded; largest 100 KB) |
+| 35 | help/terminology_provider.cpp:84 | SEMI | keep-builder (failIfExtra+rejectDupKeys) + add 1 MiB read cap |
 | 36 | lab/session_store.cpp:87 | SEMI | migrate-parseBounded (keep 64, 16 MiB) + bounded read (slurp unbounded) |
 | 37 | lab_pack/lab_pack.cpp:243 | UNTRUSTED | migrate-parseBounded (keep 128, 16 MiB explicit) |
 | 38 | operators/runtime/python_script_operator.cpp:163 | UNTRUSTED | stackLimit-pinned + catch added (keep rejectDupKeys/failIfExtra/noComments + 64 KiB) |
@@ -92,7 +92,7 @@ Scope: independent recount of CharReaderBuilder sites across the 60 track files,
 | 61 | workflow/ir2_registry_node_executor.cpp:41 | TRUSTED | keep (1024 justified: matches Qt parse depth ceiling; catch + fail-closed) |
 | 62 | workflow/workflow_checkpoint.cpp:49 | UNTRUSTED | keep (pin 128 + catch + kMaxCheckpointDocumentBytes cap — fully defended) |
 
-Counts: migrate 36 · pin 4 · pin+catch 1 · keep 16 · no-change 1 (comment-only). "pending options check" rows finalize at migration time; any keep-flip gets recorded in DECISIONS.
+Counts (final): migrate 33 · pin 4 · pin+catch 1 · keep+cap 2 · keep 19 · no-change 1 (comment-only). Options-check flips recorded: help×2 → keep-builder+cap (failIfExtra/rejectDupKeys), capability×3 → keep (equivalent local helper).
 
 ## Review 2 — subagent #2 adversarial (migrations)
 

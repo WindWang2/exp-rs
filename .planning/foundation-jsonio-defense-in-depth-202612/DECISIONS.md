@@ -62,3 +62,9 @@ Sites already bounded are kept when `parseBounded` cannot replicate their builde
 | output_catalog index | process-written index file | 16 MiB |
 | lab/recipe/teaching docs | `.labspec.json` / recipe docs | 1 MiB (recipes), 256 KiB–1 MiB per site evidence at migration |
 
+## D-012 · 2026-12-25 · python_script_operator verified by source contract, not behavioral test
+
+- `readStatistics` lives in an anonymous namespace inside `sicnu::operators::python`; its caller chain runs `PythonScriptOperator::run`, which requires a full managed-Python environment probe (`PythonEnvironmentManager::probe`) — not available in linux-dev test binaries (`SICNU_EMBED_PYTHON=OFF`, CMakeCache :850). Compiling the .cpp into a test TU would duplicate the static `REGISTER_RS_OPERATOR` registration and crash at static init.
+- Options: (a) move readStatistics out of the anonymous namespace for testability; (b) verify structurally.
+- **Taken: (b)** — the site's disposition is stackLimit-pinned (+catch), not parseBounded-migrated, so gate 3's two behavioral cases do not apply to it; coverage is (i) the scanner (pin countable, gate 1) and (ii) a source-contract test (`tests/test_operators_jsonio_sites.cpp`, the repo's existing `sicnu_add_source_contract_test` lane) asserting the pin and the catch ordering inside `readStatistics`. Moving a function out of an anonymous namespace purely for tests was rejected as surface growth without behavioral need (AGENTS.md YAGNI).
+

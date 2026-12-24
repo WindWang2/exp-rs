@@ -24167,6 +24167,22 @@ sicnu_add_test(test_verification_wave4_lattice TEST_PREFIX "test_verification_wa
 target_link_libraries(test_verification_wave4_lattice PRIVATE sicnu_verification)
 sicnu_link_jsoncpp(test_verification_wave4_lattice)
 
+# JSON I/O defense-in-depth (#2862): per-site parse equivalence + depth-bomb
+# typed rejection for the migrated CharReaderBuilder sites; one Catch2 TU per
+# module, all selectable via `ctest -R _jsonio_sites`.
+sicnu_add_test(test_agent_jsonio_sites TEST_PREFIX "test_agent_jsonio_sites::")
+sicnu_link_jsoncpp(test_agent_jsonio_sites)
+sicnu_add_test(test_contracts_jsonio_sites TEST_PREFIX "test_contracts_jsonio_sites::")
+target_link_libraries(test_contracts_jsonio_sites PRIVATE sicnu_contracts)
+sicnu_link_jsoncpp(test_contracts_jsonio_sites)
+target_compile_definitions(test_contracts_jsonio_sites PRIVATE
+  SICNU_CONTRACT_INVENTORY_BINARY="$<TARGET_FILE:contract_inventory>")
+add_dependencies(test_contracts_jsonio_sites contract_inventory)
+sicnu_add_io_test(test_geospatial_jsonio_sites)
+sicnu_add_test(test_processing_jsonio_sites TEST_PREFIX "test_processing_jsonio_sites::")
+sicnu_link_jsoncpp(test_processing_jsonio_sites)
+sicnu_add_source_contract_test(test_operators_jsonio_sites)
+
 
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever

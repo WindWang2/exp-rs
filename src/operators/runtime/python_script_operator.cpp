@@ -164,10 +164,26 @@ Json::Value readStatistics( const QString &path )
   builder["allowComments"] = false;
   builder["rejectDupKeys"] = true;
   builder["failIfExtra"] = true;
+  // #2862: the statistics file is written by an external Python process
+  // (untrusted input). jsoncpp THROWS past a stack limit; the operator
+  // boundary must turn that into the typed error below, never an escaping
+  // exception or a stack overflow. Pinned, not inherited: the jsoncpp
+  // default stackLimit is version-dependent (1000 on 1.9.5/1.9.6, 256 on
+  // 1.9.8).
+  builder["stackLimit"] = 128;
   const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   Json::Value result;
   std::string error;
-  if ( !reader->parse( bytes.constData(), bytes.constData() + bytes.size(), &result, &error ) || !result.isObject() )
+  bool parsed = false;
+  try
+  {
+    parsed = reader->parse( bytes.constData(), bytes.constData() + bytes.size(), &result, &error );
+  }
+  catch ( const std::exception & )
+  {
+    parsed = false;
+  }
+  if ( !parsed || !result.isObject() )
     throw RSOperatorError( ErrorCode::InvalidInputData, "Python result is not a JSON object" );
   return result;
 }
