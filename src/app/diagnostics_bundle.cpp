@@ -3,6 +3,7 @@
 // live trace sink, fault-registry snapshot, redacted log tails and the
 // build identity. Every textual member passes redactText before it is
 // written; the manifest is written last and lists the members it covers.
+#include "agent/harness/jsonio.h"
 #include <system_error>
 #include "geospatial/util/atomic_fs.h"
 #include "app/diagnostics_bundle.h"
@@ -198,12 +199,13 @@ Json::Value metricsFromTraceSink( long long limit )
         record["run"] = event.run;
         record["event"] = event.event;
         record["status"] = event.status;
-        Json::CharReaderBuilder builder;
         Json::Value detail;
         const std::string document = std::string( "{ \"detail\": " ) + event.detail + " }";
         std::string error;
-        std::istringstream stream( document );
-        if ( Json::parseFromStream( builder, stream, &detail, &error ) )
+        // Bounded parse (X-IO-01-F04): trace detail strings can carry
+        // externally-derived content; deep nesting must degrade to the raw
+        // string fallback, never terminate the support-bundle export.
+        if ( sicnu::jsonio::parseBounded( document, detail, &error ) )
             record["detail"] = detail["detail"];
         else
             record["detail"] = event.detail;

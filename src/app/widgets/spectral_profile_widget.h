@@ -1,6 +1,7 @@
 // src/app/widgets/spectral_profile_widget.h
 #pragma once
 
+#include <optional>
 #include <QWidget>
 #include <QVector>
 #include <QString>
@@ -138,8 +139,10 @@ private:
     void finalizeProfile();
     /// Project/map CRS → layer CRS (identity when the two agree). Pure
     /// computation: it stays on the GUI thread even when the band reads do
-    /// not (#1561).
-    QgsPointXY toLayerCrs( const QgsPointXY &point, QgsRasterLayer *layer ) const;
+    /// not (#1561). X-IO-02-F03: nullopt when the transform FAILS — callers
+    /// must abort the extraction instead of sampling the untransformed map
+    /// coordinate as if it were a layer coordinate.
+    std::optional<QgsPointXY> toLayerCrs( const QgsPointXY &point, QgsRasterLayer *layer ) const;
     /// Starts the off-GUI-thread sampling for a network-backed source.
     void startRemoteSampling( const QString &source, const QgsPointXY &point,
                               QgsRasterLayer *layer );
@@ -153,6 +156,9 @@ private:
 
     QgsPointXY m_point;
     QPointer<QgsRasterLayer> m_rasterLayer;
+    /// User-visible extraction failure (e.g. CRS transform refused) — shown
+    /// in place of the chart until the next successful or attempted sample.
+    QString m_errorMessage;
     QString m_rasterLayerId;
 
     // Cached GDAL dataset handle — avoids reopening on every click

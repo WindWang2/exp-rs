@@ -653,3 +653,34 @@ TEST_CASE( "pruneMirror removes UTF-8 orphans and refuses unsafe entries",
 
   CHECK( verifyMirror( fix.mirrorDir ).ok == 4 );
 }
+
+TEST_CASE( "verify and prune refuse a missing manifest with surviving chunks (X-IO-02-F10)",
+           "[io][fabric][mirror][verify][utc12]" )
+{
+  Fixture fix( "missing_manifest" );
+  const MirrorReport report = fix.materialize();
+  REQUIRE( report.mirrored == 4 );
+  REQUIRE( fix.chunkFiles().size() == 4 );
+
+  // Lose the manifest — the torn-write/external-deletion state. The chunks
+  // are evidence of an unknown mirror state, not garbage.
+  std::filesystem::remove( fix.mirrorDir + "/manifest.json" );
+
+  const MirrorVerifyReport verify = verifyMirror( fix.mirrorDir );
+  CHECK( verify.manifestUnreadable );
+  CHECK( verify.entriesChecked == 0 );
+
+  MirrorPruneOptions options;
+  const MirrorPruneReport prune = pruneMirror( fix.mirrorDir, options );
+  CHECK( prune.manifestUnreadable );
+  // Fail closed: every chunk survives — nothing is deleted against the
+  // unknown state.
+  CHECK( fix.chunkFiles().size() == 4 );
+
+  // A missing manifest with NO chunks is still a legitimate empty mirror:
+  // prune proceeds and reports nothing to do.
+  Fixture empty( "missing_manifest_empty" );
+  std::filesystem::create_directories( empty.mirrorDir + "/chunks" );
+  const MirrorPruneReport emptyPrune = pruneMirror( empty.mirrorDir, options );
+  CHECK( !emptyPrune.manifestUnreadable );
+}

@@ -1,6 +1,7 @@
 // crash_record.cpp — implementation of the crash record contract (see
 // crash_record.h). The crash-path section is deliberately primitive:
 // fixed buffers, snprintf, clock_gettime, open/write/close only.
+#include "agent/harness/jsonio.h"
 #include "platform/portable.h"
 #include "crash_record.h"
 
@@ -98,12 +99,14 @@ bool fileExists( const std::string &path )
 
 std::string readFileOrEmpty( const std::string &path )
 {
-  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
-  if ( !in )
+  // Bounded read (X-IO-01-F02): the session markers are small by contract,
+  // and an oversized or unreadable file must degrade to the empty-content
+  // path — never slurp unbounded bytes into the startup recovery chain.
+  std::string out;
+  std::string error;
+  if ( !sicnu::jsonio::readFileBounded( path, out, &error ) )
     return std::string();
-  std::ostringstream buffer;
-  buffer << in.rdbuf();
-  return buffer.str();
+  return out;
 }
 
 std::string joinPath( const std::string &dir, const char *fileName )
@@ -147,11 +150,8 @@ bool CrashRecord::armSession( const std::string &sessionDir, const std::string &
     readFileOrEmpty( joinPath( sessionDir, kSessionLiveFile ) );
   if ( !existing.empty() )
   {
-    Json::CharReaderBuilder readerBuilder;
-    readerBuilder[ "collectComments" ] = false;
-    std::istringstream stream( existing );
     std::string errors;
-    Json::parseFromStream( readerBuilder, stream, &root, &errors );
+    sicnu::jsonio::parseBounded( existing, root, &errors );
   }
   if ( !root.isObject() )
     root = Json::Value( Json::objectValue );
@@ -200,11 +200,8 @@ CrashRecord::StartupDetection CrashRecord::detectAtStartup( const std::string &s
     if ( !liveBytes.empty() )
     {
       Json::Value live;
-      Json::CharReaderBuilder builder;
-      builder[ "collectComments" ] = false;
-      std::istringstream stream( liveBytes );
       std::string errors;
-      if ( Json::parseFromStream( builder, stream, &live, &errors ) && live.isObject() &&
+      if ( sicnu::jsonio::parseBounded( liveBytes, live, &errors ) && live.isObject() &&
            live[ "currentProjectPath" ].isString() )
         result.liveProjectPath = live[ "currentProjectPath" ].asString();
     }
@@ -238,11 +235,8 @@ bool CrashRecord::updateSessionProject( const std::string &sessionDir,
   const std::string existing = readFileOrEmpty( livePath );
   if ( !existing.empty() )
   {
-    Json::CharReaderBuilder builder;
-    builder[ "collectComments" ] = false;
-    std::istringstream stream( existing );
     std::string errors;
-    Json::parseFromStream( builder, stream, &root, &errors );
+    sicnu::jsonio::parseBounded( existing, root, &errors );
   }
   if ( !root.isObject() )
   {
@@ -358,11 +352,8 @@ CrashRecordData CrashRecord::parseCrashRecord( const std::string &bytes )
     return data;
   }
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  builder[ "collectComments" ] = false;
-  std::istringstream stream( bytes );
   std::string errors;
-  if ( !Json::parseFromStream( builder, stream, &root, &errors ) || !root.isObject() )
+  if ( !sicnu::jsonio::parseBounded( bytes, root, &errors ) || !root.isObject() )
   {
     // The record EXISTS but was torn or foreign: the crash still happened,
     // so the detection stands with whatever fields survived.

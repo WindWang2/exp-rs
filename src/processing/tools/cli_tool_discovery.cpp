@@ -9,7 +9,9 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonParseError>
 #include <QObject>
+#include <QDebug>
 #include <QRegularExpression>
 
 namespace
@@ -153,7 +155,26 @@ QSet<QString> customToolCommands()
         if ( !file.open( QIODevice::ReadOnly ) )
             continue;
 
-        const QJsonObject obj = QJsonDocument::fromJson( file.readAll() ).object();
+        // X-IO-01-F07: a malformed manifest must not vanish silently — the
+        // user dropped a file into data/tools/custom expecting a tool, so a
+        // parse failure is surfaced as a warning naming the file.
+        constexpr qint64 kMaxManifestBytes = 256 * 1024;
+        const QByteArray bytes = file.read( kMaxManifestBytes + 1 );
+        QJsonParseError parseError;
+        const QJsonDocument doc = QJsonDocument::fromJson( bytes, &parseError );
+        if ( bytes.size() > kMaxManifestBytes )
+        {
+            qWarning().noquote() << "cli tool manifest exceeds the 256 KiB bound, skipped:"
+                                 << fileInfo.absoluteFilePath();
+            continue;
+        }
+        if ( parseError.error != QJsonParseError::NoError || !doc.isObject() )
+        {
+            qWarning().noquote() << "cli tool manifest is not valid JSON, skipped:"
+                                 << fileInfo.absoluteFilePath() << parseError.errorString();
+            continue;
+        }
+        const QJsonObject obj = doc.object();
         const QString command = obj.value( QStringLiteral( "command" ) ).toString();
         if ( !command.isEmpty() )
             commands.insert( command );

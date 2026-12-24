@@ -53,7 +53,14 @@ Json::Value loadRegionsFileJson( const std::string &path )
   if ( !file.open( QIODevice::ReadOnly ) )
     throw RSOperatorError( ErrorCode::FileNotFound,
                            "regions_file not readable: " + path );
-  const QByteArray bytes = file.readAll();
+  // X-IO-01-F05: the byte cap only protects the parse if the READ is
+  // bounded too — readAll() would slurp an unbounded file before the cap
+  // can refuse it. Regions files are small by contract; 64 MiB is generous.
+  constexpr qint64 kMaxRegionBytes = 64 * 1024 * 1024;
+  const QByteArray bytes = file.read( kMaxRegionBytes + 1 );
+  if ( bytes.size() > kMaxRegionBytes )
+    throw RSOperatorError( ErrorCode::InvalidParameter,
+                           "regions_file exceeds the 64 MiB size bound" );
   // #2759: bounded parse — depth pin + byte cap.
   std::string errs;
   Json::Value root;

@@ -83,13 +83,15 @@ protected:
                     }
                     catch ( const QgsCsException & )
                     {
-                        // swarm-review PROC-F-3: a swallowed transform failure let the
-                        // geometry keep its SOURCE CRS and silently corrupt every
-                        // downstream spatial computation. Report and skip the feature
-                        // (same policy as vector_extract_by_location).
-                        if ( feedback )
-                            feedback->reportError( QObject::tr( "Failed to transform feature %1 geometry" ).arg( overlayFeat.id() ) );
-                        continue;
+                        // X-IO-02-F08: skipping a broken overlay feature is NOT
+                        // a safe degradation for clip — every missing piece of
+                        // the clip boundary leaves output areas unclipped, and
+                        // a feedback error does not fail the task, so the
+                        // partial result surfaced as a complete success. The
+                        // honest contract is to fail the algorithm.
+                        throw QgsProcessingException(
+                            QObject::tr( "Failed to transform overlay feature %1 geometry — refusing to publish a partial clip" )
+                                .arg( overlayFeat.id() ) );
                     }
                 }
                 if ( clipGeom.isNull() )
