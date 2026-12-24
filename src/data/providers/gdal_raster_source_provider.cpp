@@ -439,16 +439,40 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
   QString openPath = normalizedPath;
   if ( remote && isNetworkRasterSource( normalizedPath ) )
   {
-    const bool httpLike =
+    // #2790: the safe-open gate must not key on the OUTERMOST spelling only —
+    // composite VSI chains (/vsizip//vsicurl/http://…, /vsitar/…) carry the
+    // URL innermost and used to walk straight past every check below into a
+    // raw GDALOpen. Unwrap by locating the last http(s) marker in the whole
+    // chain: the URL is always the innermost component, and the host — the
+    // only part the private check needs — is unaffected by whatever
+    // archive-member path may trail it.
+    const QString lowerPath = normalizedPath.toLower();
+    int urlPos = lowerPath.lastIndexOf( QLatin1String( "https://" ) );
+    const int httpPos = lowerPath.lastIndexOf( QLatin1String( "http://" ) );
+    if ( httpPos > urlPos )
+      urlPos = httpPos;
+    // A LEADING /vsicurl/ or /vsicurl_streaming/ wrapper is the flat case the
+    // safe-open path already handles — "nested" means further wrappers
+    // (zip/tar/gzip/…) sit outside or inside the chain.
+    constexpr qsizetype kStreamingLen = static_cast<qsizetype>( sizeof( "/vsicurl_streaming/" ) ) - 1;
+    constexpr qsizetype kVsicurlLen = static_cast<qsizetype>( sizeof( "/vsicurl/" ) ) - 1;
+    const bool leadingStreaming = normalizedPath.startsWith( QLatin1String( "/vsicurl_streaming/" ), Qt::CaseInsensitive );
+    const bool leadingVsicurl = normalizedPath.startsWith( QLatin1String( "/vsicurl/" ), Qt::CaseInsensitive );
+    const bool flatVsicurl = ( leadingStreaming && urlPos == kStreamingLen )
+                             || ( leadingVsicurl && urlPos == kVsicurlLen );
+    const bool vsiWrapped = normalizedPath.startsWith( QLatin1String( "/vsi" ), Qt::CaseInsensitive );
+    const bool nestedHttp = urlPos > 0 && vsiWrapped && !flatVsicurl;
+    const bool flatHttp =
       normalizedPath.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive )
       || normalizedPath.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive )
-      || normalizedPath.startsWith( QLatin1String( "/vsicurl/" ), Qt::CaseInsensitive )
-      || normalizedPath.startsWith( QLatin1String( "/vsicurl_streaming/" ), Qt::CaseInsensitive );
-    if ( httpLike )
+      || leadingVsicurl
+      || leadingStreaming;
+    if ( flatHttp || nestedHttp )
     {
+      const QString innerUrl = nestedHttp ? normalizedPath.mid( urlPos ) : normalizedPath;
       // Always refuse private/loopback/cloud-metadata (deny-by-default), even
       // when the process policy is off — matches safeRemoteRasterPath.
-      if ( sicnu::geo::offline::isPrivateHost( normalizedPath.toStdString() ) )
+      if ( sicnu::geo::offline::isPrivateHost( innerUrl.toStdString() ) )
       {
         resolved.state = AssetState::Missing;
         resolved.capabilities = AssetCapability::Relocatable;
@@ -465,20 +489,51 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
       if ( sicnu::geo::offline::blockPrivateNetworks()
            || sicnu::geo::RemoteRangeCache::installed() )
       {
-        sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();
-        const auto safe =
-          sicnu::geo::remote::safeRemoteRasterPath( normalizedPath.toStdString() );
-        if ( !safe.ok() )
+        if ( nestedHttp )
         {
-          resolved.state = AssetState::Missing;
-          resolved.capabilities = AssetCapability::Relocatable;
-          return Result<internal::ResolvedSource>::success(
-            std::move( resolved ),
-            { Diagnostic{ QString::fromUtf8( safe.code() ),
-                          QString::fromStdString( safe.message ),
-                          DiagnosticSeverity::Warning } } );
+          // A composite chain cannot be rewritten onto the cache path
+          // (which bytes belong to the archive is unknowable before the
+          // central directory is read). With the process policy engaged the
+          // inner /vsicurl/ fetch is re-routed through the guarded transport
+          // at the VSI layer, so the direct composite open is the guarded
+          // open; with only the cache installed the chain would ride GDAL's
+          // own unguarded handler — refuse closed instead.
+          if ( !sicnu::geo::offline::blockPrivateNetworks() )
+          {
+            resolved.state = AssetState::Missing;
+            resolved.capabilities = AssetCapability::Relocatable;
+            return Result<internal::ResolvedSource>::success(
+              std::move( resolved ),
+              { Diagnostic{ QStringLiteral( "remote.open.guard_unavailable" ),
+                            QStringLiteral( "composite VSI remote path cannot ride the guarded transport without the process policy" ),
+                            DiagnosticSeverity::Warning } } );
+          }
         }
-        openPath = QString::fromStdString( safe.path );
+        else
+        {
+          sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();
+          // #2791: safeRemoteRasterPath only strips the plain /vsicurl/
+          // prefix — feeding it the streaming spelling made every legitimate
+          // public streaming source bounce off the scheme gate. Strip it here;
+          // the range cache materializes full random access anyway, so nothing
+          // streaming-specific is lost through the guarded path.
+          QString safeInput = normalizedPath;
+          if ( safeInput.startsWith( QLatin1String( "/vsicurl_streaming/" ), Qt::CaseInsensitive ) )
+            safeInput = safeInput.mid( kStreamingLen );
+          const auto safe =
+            sicnu::geo::remote::safeRemoteRasterPath( safeInput.toStdString() );
+          if ( !safe.ok() )
+          {
+            resolved.state = AssetState::Missing;
+            resolved.capabilities = AssetCapability::Relocatable;
+            return Result<internal::ResolvedSource>::success(
+              std::move( resolved ),
+              { Diagnostic{ QString::fromUtf8( safe.code() ),
+                            QString::fromStdString( safe.message ),
+                            DiagnosticSeverity::Warning } } );
+          }
+          openPath = QString::fromStdString( safe.path );
+        }
       }
     }
   }
