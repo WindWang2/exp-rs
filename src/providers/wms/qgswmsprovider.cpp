@@ -4822,8 +4822,21 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
 
 void QgsWmsImageDownloadHandler::cacheReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
-  Q_UNUSED( bytesReceived )
   Q_UNUSED( bytesTotal )
+  // Hard aggregate byte cap (#2845): the full response is buffered and then
+  // handed to QImage::fromData — an unbounded stream balloons memory twice
+  // (raw bytes, then decoded pixels). 256 MiB covers print-resolution
+  // GetMap rasters with headroom; anything beyond is treated as hostile or
+  // broken and aborted before the decode ever happens.
+  constexpr qint64 kMaxImageBytes = 256LL * 1024 * 1024;
+  if ( bytesReceived > kMaxImageBytes )
+  {
+    QgsMessageLog::logMessage( tr( "Map request aborted: response exceeded the %1 byte safety cap (URL: %2)" )
+                               .arg( kMaxImageBytes )
+                               .arg( mCacheReply->url().toString( QUrl::RemoveUserInfo ) ), tr( "WMS" ) );
+    mCacheReply->abort();
+    return;
+  }
   QgsDebugMsgLevel( u"%1 of %2 bytes of map downloaded."_s.arg( bytesReceived ).arg( bytesTotal < 0 ? QString( "unknown number of" ) : QString::number( bytesTotal ) ), 2 );
 }
 
@@ -5377,6 +5390,17 @@ void QgsWmsLegendDownloadHandler::finished()
 
 void QgsWmsLegendDownloadHandler::progressed( qint64 recv, qint64 tot )
 {
+  // Hard aggregate byte cap (#2845): legend graphics are kilobyte-scale
+  // images — the buffered response goes straight into QImage decoding, so
+  // an unbounded stream must never reach it. 16 MiB is orders beyond any
+  // legitimate legend.
+  constexpr qint64 kMaxLegendBytes = 16LL * 1024 * 1024;
+  if ( recv > kMaxLegendBytes && mReply )
+  {
+    mReply->abort(); // stop accumulation NOW — deleteLater inside sendError defers
+    sendError( tr( "Legend download aborted: response exceeded the %1 byte safety cap" ).arg( kMaxLegendBytes ) );
+    return;
+  }
   emit progress( recv, tot );
 }
 

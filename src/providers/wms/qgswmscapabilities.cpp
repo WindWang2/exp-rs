@@ -2671,6 +2671,18 @@ void QgsWmsCapabilitiesDownload::abort()
 
 void QgsWmsCapabilitiesDownload::capabilitiesReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
+  // Hard aggregate byte cap (#2845): a hostile or compromised service can
+  // stream an unbounded document — the inactivity timer does not bound
+  // total bytes, and the full buffer goes straight into XML DOM parsing.
+  // 64 MiB is two orders above real-world capabilities documents.
+  constexpr qint64 kMaxCapabilitiesBytes = 64LL * 1024 * 1024;
+  if ( bytesReceived > kMaxCapabilitiesBytes )
+  {
+    mError = tr( "Download of capabilities failed:\nresponse exceeded the %1 byte safety cap" )
+               .arg( kMaxCapabilitiesBytes );
+    mCapabilitiesReply->abort(); // finished() fires with OperationCanceledError
+    return;
+  }
   QString message = tr( "%1 of %2 bytes of capabilities downloaded." ).arg( bytesReceived ).arg( bytesTotal < 0 ? u"unknown number of"_s : QString::number( bytesTotal ) );
   QgsDebugMsgLevel( message, 2 );
   emit statusChanged( message );
@@ -2814,8 +2826,13 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
       if ( errorMessage.isEmpty() )
         errorMessage = mCapabilitiesReply->errorString();
 
-      mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
-      QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+      // A byte-cap abort already wrote the precise refusal — do not paper
+      // over it with the cancellation phrase (#2845).
+      if ( mError.isEmpty() )
+      {
+        mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
+        QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+      }
       mHttpCapabilitiesResponse.clear();
     }
   }
