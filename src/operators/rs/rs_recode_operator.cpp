@@ -264,6 +264,25 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
         throw RSOperatorError(ErrorCode::GdalError,
                               "Failed to open label raster: " + inputPath);
     }
+    // #2769: a declared finite band NoData is a non-class sentinel, not a
+    // label. Pixels carrying it skip the mapping and the output-range scan,
+    // pass through unmapped, and the output re-declares the sentinel — a
+    // Byte background class must never be recoded into a nominal class for
+    // downstream statistics/training. Same int-range guard as the majority
+    // filter (#700): a float-domain sentinel (-3.4e38) cannot pass through
+    // an integral label raster and stays unhandled.
+    bool hasDeclaredNoData = false;
+    const double declaredNoData = inDs.bandNoDataValue(1, &hasDeclaredNoData);
+    const bool excludeDeclared = hasDeclaredNoData && std::isfinite(declaredNoData)
+        && declaredNoData >= static_cast<double>(std::numeric_limits<int>::min())
+        && declaredNoData <= static_cast<double>(std::numeric_limits<int>::max());
+    const int declaredNoDataLabel =
+        excludeDeclared ? static_cast<int>(declaredNoData) : 0;
+    auto isNoData = [&](float fv) -> bool {
+        return excludeDeclared && std::isfinite(fv)
+            && static_cast<int>(fv) == declaredNoDataLabel
+            && fv == static_cast<float>(declaredNoDataLabel);
+    };
     const int width = inDs.width();
     const int height = inDs.height();
     const int blockRows = std::max(1, std::min(256, height));
@@ -308,6 +327,8 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
                                       "Failed to read label band: " + inputPath);
             }
             for (size_t i = 0; i < n; ++i) {
+                if (isNoData(block[i]))
+                    continue; // sentinel pixels are not classes (#2769)
                 const int v = mapLabel(toLabel(block[i]));
                 outMin = std::min(outMin, static_cast<double>(v));
                 outMax = std::max(outMax, static_cast<double>(v));
@@ -326,6 +347,16 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
         gdt = GDT_Int32;
     else if (outMax > 255.0)
         gdt = GDT_UInt16;
+    // The sentinel passes through unmapped, so the dtype must represent it
+    // even though it is not a class and did not vote in the range scan
+    // (#2769) — otherwise a wide sentinel (e.g. 65535) would truncate into a
+    // narrow class-derived output type and corrupt every NoData pixel.
+    if (excludeDeclared) {
+        if (declaredNoData < 0.0 || declaredNoData > 65535.0)
+            gdt = GDT_Int32;
+        else if (declaredNoData > 255.0 && gdt == GDT_Byte)
+            gdt = GDT_UInt16;
+    }
 
     QVector<QRgb> colorTable;
     loadRasterColorTable(QString::fromStdString(inputPath), colorTable);
@@ -357,6 +388,19 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     if (gdt == GDT_Byte) {
         output.setBandColorTable(1, colorTable); // palette only for Byte output
     }
+    // Re-declare the sentinel in the output metadata (#2769): chained
+    // consumers (statistics, change detection, a second recode) must keep
+    // excluding background pixels instead of reading them as a class. The
+    // dtype-widening above guarantees the value survives the output type.
+    if (excludeDeclared) {
+        const double outTypeMax = (gdt == GDT_Byte) ? 255.0
+                            : (gdt == GDT_UInt16) ? 65535.0
+                            : static_cast<double>(std::numeric_limits<int>::max());
+        const double outTypeMin = (gdt == GDT_Int32)
+                            ? static_cast<double>(std::numeric_limits<int>::min()) : 0.0;
+        if (declaredNoData >= outTypeMin && declaredNoData <= outTypeMax)
+            output.setBandNoDataValue(1, declaredNoData);
+    }
 
     // Pass 2: stream the mapping and write the output blocks. Any failure or
     // cancel must not leave a partial raster at the output path (#647).
@@ -387,15 +431,21 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
             const void *pixels = nullptr;
             if (gdt == GDT_Byte) {
                 for (size_t i = 0; i < n; ++i)
-                    u8Block[i] = static_cast<quint8>(mapLabel(toLabel(block[i])));
+                    u8Block[i] = isNoData(block[i])
+                        ? static_cast<quint8>(declaredNoDataLabel)
+                        : static_cast<quint8>(mapLabel(toLabel(block[i])));
                 pixels = u8Block.data();
             } else if (gdt == GDT_UInt16) {
                 for (size_t i = 0; i < n; ++i)
-                    u16Block[i] = static_cast<quint16>(mapLabel(toLabel(block[i])));
+                    u16Block[i] = isNoData(block[i])
+                        ? static_cast<quint16>(declaredNoDataLabel)
+                        : static_cast<quint16>(mapLabel(toLabel(block[i])));
                 pixels = u16Block.data();
             } else {
                 for (size_t i = 0; i < n; ++i)
-                    outBlock[i] = mapLabel(toLabel(block[i]));
+                    outBlock[i] = isNoData(block[i])
+                        ? declaredNoDataLabel
+                        : mapLabel(toLabel(block[i]));
                 pixels = outBlock.data();
             }
             // writeTile writes floats; typed label blocks go through the raw
