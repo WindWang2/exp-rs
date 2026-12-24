@@ -366,14 +366,20 @@ TEST_CASE( "import preflight does not refuse a directory product root",
   QDir().mkdir( safe + "/GRANULE/L1C_T31TCJ/IMG_DATA" );
   // The three core constituents the adapter verifies: manifest.safe, the
   // product-level MTD, and at least one measurement file.
-  for ( const QString &core :
-        { safe + "/manifest.safe", safe + "/MTD_MSIL1C.xml",
-          safe + "/GRANULE/L1C_T31TCJ/MTD_TL.xml",
-          safe + "/GRANULE/L1C_T31TCJ/IMG_DATA/T31TCJ_20260901T103021_B04.jp2" } )
+  // Adapter checks: manifest.safe exists, MTD parses as real XML (Expat via
+  // scanXml throws on binary garbage), and B02 core blue band exists for Complete.
+  const QList<QPair<QString, QByteArray>> files = {
+      { safe + "/manifest.safe", QByteArrayLiteral( "<?xml version=\"1.0\"?><manifest/>" ) },
+      { safe + "/MTD_MSIL1C.xml", QByteArrayLiteral( "<?xml version=\"1.0\"?><Product><product_type>S2MSI1C</product_type></Product>" ) },
+      { safe + "/GRANULE/L1C_T31TCJ/MTD_TL.xml", QByteArrayLiteral( "<?xml version=\"1.0\"?><MTD/>" ) },
+      { safe + "/GRANULE/L1C_T31TCJ/IMG_DATA/T31TCJ_20260901T103021_B02.jp2", QByteArrayLiteral( "\x00\x00\x00\x0cjP  \r\n\x87\n" ) },
+      { safe + "/GRANULE/L1C_T31TCJ/IMG_DATA/T31TCJ_20260901T103021_B04.jp2", QByteArrayLiteral( "\x00\x00\x00\x0cjP  \r\n\x87\n" ) },
+  };
+  for ( const auto &entry : files )
   {
-    QFile file( core );
+    QFile file( entry.first );
     REQUIRE( file.open( QIODevice::WriteOnly ) );
-    file.write( QByteArrayLiteral( "\x00\x00\x00\x0cjP  \r\n\x87\n" ) );
+    REQUIRE( file.write( entry.second ) == entry.second.size() );
     file.close();
   }
 

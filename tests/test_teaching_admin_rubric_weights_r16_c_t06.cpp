@@ -68,7 +68,8 @@ QJsonObject stageCriterion( const QString &id, double maxPoints )
         { QStringLiteral( "criterionId" ), id },
         { QStringLiteral( "maxPoints" ), maxPoints },
         { QStringLiteral( "kind" ), QStringLiteral( "stage" ) },
-        { QStringLiteral( "evidenceKey" ), QStringLiteral( "process.stage" ) },
+        // stage evidenceKeys double as stageKey references and must be unique per criterion.
+        { QStringLiteral( "evidenceKey" ), QStringLiteral( "process.stage." ) + id },
         { QStringLiteral( "stage" ),
           QJsonObject{ { QStringLiteral( "expectedState" ), QStringLiteral( "completed" ) },
                         { QStringLiteral( "minDistinct" ), 1 } } },

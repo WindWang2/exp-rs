@@ -71,7 +71,7 @@ bool PythonPluginHost::ensurePool( QString *errorOut )
   // Resolve worker_daemon.py from common layouts: installed app, source tree
   // relative to the binary, and cwd when developing from the repo root.
   const QString appDir = QCoreApplication::applicationDirPath();
-  const QStringList candidates = {
+  QStringList candidates = {
     QDir( appDir ).filePath( QStringLiteral( "../share/sicnu_geo_rs/scripts/worker_daemon.py" ) ),
     QDir( appDir ).filePath( QStringLiteral( "share/sicnu_geo_rs/scripts/worker_daemon.py" ) ),
     QDir( appDir ).filePath( QStringLiteral( "scripts/worker_daemon.py" ) ),
@@ -80,6 +80,11 @@ bool PythonPluginHost::ensurePool( QString *errorOut )
     QDir::current().filePath( QStringLiteral( "src/python/scripts/worker_daemon.py" ) ),
     QDir::current().filePath( QStringLiteral( "../src/python/scripts/worker_daemon.py" ) ),
   };
+  // Uninstalled build-tree test runs sit three levels below the checkout;
+  // resolve worker_daemon.py via the injected source root when present.
+  const QString sourceRoot = qEnvironmentVariable( "SICNU_SOURCE_DIR" );
+  if ( !sourceRoot.isEmpty() )
+    candidates.prepend( QDir( sourceRoot ).filePath( QStringLiteral( "src/python/scripts/worker_daemon.py" ) ) );
   QString scriptPath;
   for ( const QString &candidate : candidates )
   {

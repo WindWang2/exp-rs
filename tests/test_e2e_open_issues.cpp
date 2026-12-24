@@ -831,6 +831,10 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
     // Issue #778: Raw pointers and 150ms cache returned deleted QgsMapLayer instances.
     ensureApp();
     SelectionContext context;
+    // SelectionContext projects canvas current layer/count (and tree selection);
+    // attach a real QgsMapCanvas so a project layer enters the projection.
+    QgsMapCanvas canvas;
+    context.attachCanvas( &canvas );
     const auto snap = context.snapshot();
     CHECK( snap.layerCount == 0 );
     CHECK_FALSE( snap.hasRaster );
@@ -847,6 +851,8 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
                                        QStringLiteral( "doomed" ), QStringLiteral( "memory" ) );
     REQUIRE( doomed->isValid() );
     QgsProject::instance()->addMapLayer( doomed );
+    canvas.setLayers( { doomed } );
+    canvas.setCurrentLayer( doomed );
     context.refreshNow();
     const auto withLayer = context.snapshot();
     CHECK( withLayer.layerCount >= 1 );
@@ -855,6 +861,7 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
     // Deleting through the project emits layersWillBeRemoved/layerWillBeRemoved
     // first — the tombstone path the fix added.
     QgsProject::instance()->removeMapLayer( doomed );
+    canvas.setLayers( {} );
     context.refreshNow();
     const auto afterDelete = context.snapshot();
     CHECK( afterDelete.layerCount == 0 );

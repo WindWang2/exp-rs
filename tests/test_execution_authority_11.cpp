@@ -111,7 +111,6 @@ const std::set<std::string> &schedulerAllowlist()
         "src/runtime/observability/trace.h",
         "src/sdk/exprs/ipc_channel.cpp",
         "src/sdk/exprs/ipc_channel.h",
-        "src/sdk/exprs/plugin_registry.h",
         "src/sdk/exprs/plugin_snapshot.cpp",
         "src/sdk/exprs/plugin_snapshot.h",
         "src/teaching_admin/batch_assessment.cpp",
@@ -141,6 +140,14 @@ const std::set<std::string> &schedulerDebtBaseline()
         // anyone noticing — same family as #2341). Each needs migration or a
         // sanctioned-architecture ruling; deleting a construct must drop the
         // entry here (stale-check enforced).
+        // Linked-issue UI worker-thread debt landed 2026-12-17/18 (tracked, not
+        // sanctioned architecture — migrate to JobEngine to remove each entry):
+        // #2312 (b6345ed1d0) std::thread for band-statistics scan:
+        "src/agent/raster_display_service.cpp",
+        // #2646 (3771ac2418) QtConcurrent::run for notification center tasks:
+        "src/app/dialogs/notification_center_dialog.cpp",
+        // #2666 (1252da2dcb) QtConcurrent::run for task rehydration:
+        "src/app/obia/rs_obia_main_window.cpp",
     };
     return debt;
 }
@@ -222,8 +229,9 @@ TEST_CASE( "Scheduler-forming constructs are frozen to the audited allowlist", "
     const fs::path srcRoot = fs::path( CMAKE_SOURCE_DIR ) / "src";
     REQUIRE( fs::exists( srcRoot ) );
 
+    // std::thread::id is a thread-identifier type, never a thread/scheduler construct.
     static const std::regex pattern(
-        R"(std::thread\b|std::jthread\b|QThreadPool|QtConcurrent::|std::async\s*\(|QThread::create|new\s+QThread\b|pthread_create|CreateThread\s*\()" );
+        R"(std::thread\b(?!\s*::)|std::jthread\b|QThreadPool|QtConcurrent::|std::async\s*\(|QThread::create|new\s+QThread\b|pthread_create|CreateThread\s*\()" );
     std::set<std::string> hits;
     scanDirectory( srcRoot, srcRoot, pattern, hits );
 

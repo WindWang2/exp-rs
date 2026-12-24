@@ -25,10 +25,15 @@ TEST_CASE( "hyphen key spellings are redacted (#1762)", "[r27t03][redaction]" )
 
     CHECK_FALSE( isSecretKey( "api_version" ) );
     CHECK_FALSE( isSecretKey( "band_ratio" ) );
-    // "tokenize" contains "token" — the legacy substring behavior redacted
-    // it too; substring semantics are unchanged in this fix (false
-    // positives fail safe).
-    CHECK( isSecretKey( "tokenize" ) );
+    // 5cf0127d3f: bare "token" matches only standalone "token" or "_token"
+    // suffix so usage metadata (max_tokens, token_count) stays visible.
+    // "tokenize" is neither. (needs-contract-review: legacy substring
+    // expectation updated to the tokenMetadata exclusion contract.)
+    CHECK( isSecretKey( "token" ) );
+    CHECK( isSecretKey( "session_token" ) );
+    CHECK_FALSE( isSecretKey( "tokenize" ) );
+    CHECK_FALSE( isSecretKey( "max_tokens" ) );
+    CHECK_FALSE( isSecretKey( "token_count" ) );
 }
 
 TEST_CASE( "secret-shaped values are redacted under innocent keys (#1762)",

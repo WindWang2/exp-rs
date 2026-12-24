@@ -726,6 +726,10 @@ TEST_CASE( "Short-job drain scales without the pre-8.0 admission cliff",
         // O(n) allTasks() poll loop inside the window inflated the 10k ratio
         // with test-side cost. The verification snapshot below is NOT timed.
         engine.waitUntilIdleForTests( 600000 );
+        // Record the timed endpoint HERE (at engine idle) — the allTasks()
+        // verification poll below is deliberately outside the timed window
+        // per the comment above.
+        const auto idleReached = std::chrono::steady_clock::now();
 
         const auto drainDeadline = std::chrono::steady_clock::now()
                                    + std::chrono::seconds( 60 );
@@ -753,7 +757,7 @@ TEST_CASE( "Short-job drain scales without the pre-8.0 admission cliff",
 
         const auto elapsedMs =
             std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - start ).count();
+                idleReached - start ).count();
         INFO( "drained " << n << " jobs in " << elapsedMs << " ms" );
         REQUIRE( terminal == ids.size() ); // no stranded tasks
         REQUIRE( completed == ids.size() ); // and none failed/canceled

@@ -115,6 +115,9 @@ void RsResultSummary::clear()
     m_operatorId.clear();
     m_elapsedMs = -1;
     m_fromCache = false;
+    m_statusLine->clear();
+    m_metrics->clear();
+    m_warnings->clear();
     m_statusLine->hide();
     m_metrics->hide();
     m_warnings->hide();
