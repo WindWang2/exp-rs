@@ -242,3 +242,92 @@ M  src/processing/algorithms/sar/sar_speckle.cpp
 - Phase 4b：2026-12-24，约 25 分钟 wall clock，~18 次工具调用，触及文件 3 个
   （scripts/report_bundle_dependencies.py、tests/test_scripts_ocr_p1_2796.cpp 新建、
   tests/CMakeLists.txt）。
+
+## Phase 5 — WP E 收尾（2026-12-24）
+
+### Completion gate 定向复验（Phase 5 时点）
+
+`QT_QPA_PLATFORM=offscreen`，`.build/linux-dev`，全部实测：
+
+| Gate 命令 | 结果 |
+|---|---|
+| `ctest -R '_ocr_p1_(2762\|2767\|2768\|2772\|2797)' -j1` | **100% tests passed out of 7** |
+| `ctest -R '_ocr_p1_(2763\|2769\|2798)' -j1` | **100% tests passed out of 3** |
+| `ctest -R '_ocr_p1_(2782\|2799\|2783)' -j1` | **100% tests passed out of 4** |
+| `ctest -R '_ocr_p1_(2761\|2777\|2784\|2785\|2786\|2787\|2818\|2819)' -j1` | **100% tests passed out of 6** |
+| `ctest -R '_ocr_p1_2796' -j1` | **100% tests passed out of 1** |
+
+21 个定向用例（每条 issue 一个）全绿。同脚本既有测试
+`bundle dependencies: entries are sorted without a dead type branch [R1-scripts-P3-31]`（test_scripts_swarm_w4_76，本 track 首次在本 worktree 构建该目标）→ Passed。
+
+### 存在性断言（runbook 第 6 步实现，Phase 5 预执行）
+
+```
+断言 1（skills 路径）: 输出为空（无 MISSING），exit 0
+断言 2（docs/review/planning 路径）: 输出为空（无 MISSING），exit 0
+```
+
+### 硬性自查
+
+```
+git diff --name-only origin/master -- .github   → 无输出（未触碰 workflows）
+grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/.../GOAL.md | grep -vc "grep -E" → 0
+grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/.../PR_BODY.md CHANGELOG.md → 无命中（exit 1）
+```
+
+### WP E 交付物
+
+- `PR_BODY.md`：21 行处置表（20 × fixed，1 × deferred-owned-by-2863（#2773），
+  `open` 状态行数 = 0），顶部声明「未使用 CI，验收全部来自本地命令」。
+- `CHANGELOG.md`：顶部新增 `[Unreleased] - Output transactions, input trust &
+  evidence honesty (zcode/security-output-transactions-and-contracts-202612)` 小节。
+- #2773 处置：`deferred-owned-by-2863`（D-002，BASELINE OWNED_BY_OPEN_PR 表 +
+  PR_BODY 处置表行 21），未触碰 `python_environment.cpp`（`git diff origin/master --
+  src/operators/runtime/python_environment.cpp` → 空）。
+
+### 预算节
+
+- Phase 5：2026-12-24，约 40 分钟 wall clock，~25 次工具调用，触及文件：
+  `.planning/.../PR_BODY.md`（新建）、`CHANGELOG.md`、`.planning/.../EVIDENCE.md`。
+
+### Gate 5 广谱定向套件与 master 归因（2026-12-24，独立 master worktree 实证）
+
+套件命令：`QT_QPA_PLATFORM=offscreen ctest -R 'operator|classification|benchmark|first_divergence|plugin|workflow_builder|obia' -j1`
+
+- 第一轮发现 77 个 `*_NOT_BUILT` 目标（发现桩存在但本 worktree 从未构建二进制，ctest 报 `Not Run`）。分两批用 `cmake --build . --target <targets> -j2` 全部构建（BUILD_EXIT=0；构建期间实测 load 3.04/16 核、RSS 约 30%，未触发 -j1 降级）。
+- 全部目标就位后完整跑（日志 `/tmp/broad_suite_phase5c.log`）：**252 个用例，245 passed，0 NOT_BUILT，7 Failed（97% passed）**，Total Test time 117.79 s，ctest exit 8。
+- 其中 `otb base: command log redacts URI credentials [R1-operators-P3-19]` 起初在本分支失败、在 master 通过：根因 = #2768 的新契约对「OTB 退出码 0 但未写出声明的 `-out` 文件」fail-closed（这正是 #2768 要修的病态静默成功），而 `tests/test_operators_swarm_w4_36.cpp` 的假 CLI 桩脚本只 `exit 0` 不写输出。修复测试桩使其按真实 OTB 行为写出 `-out`（commit `da540baa2a`），重跑该用例与 timeout-alias 用例均 Passed，广谱套件中亦不再失败。
+- 其余 **7 条失败在 origin/master（8de0c23f44）逐条复现且断言行号完全一致**。方法：在 `../exp-rs-master-baseline-202612` 建 detached worktree（HEAD = `8de0c23f44`），`cmake --preset linux-dev`（CONFIGURE_EXIT=0），独立构建对应测试目标（BUILD_EXIT=0）后运行：
+
+| # | 用例名 | master 失败位置 | 本分支失败位置 | 归属 |
+|---|---|---|---|---|
+| 1 | `test_experiment_benchmark_r4::benchmark coverage record names every skip reason and sums to unmatched_prediction_rows (#1582)` | `test_experiment_benchmark_r4.cpp:226/231/236/242` | 同左（逐行相同） | master 既有红（track 01 簇；#2785 新口径未改 coverage 字段，Phase 4 全量 stash 实验同证） |
+| 2 | `classification promotion maps raw values to class codes` | `test_platform7_library.cpp:153` | `test_platform7_library.cpp:153` | master 既有红（本 track 未触碰该文件/其被测模块） |
+| 3 | `terrain operators accept a legacy undeclared input with a warning` | `test_sar_radiometric_state.cpp:607` | `test_sar_radiometric_state.cpp:607` | master 既有红（607 行号未因本 track 新增用例偏移） |
+| 4 | `test_quality_mosaic_operator::QualityMosaic maps NaN-only bands back to the declared output NoData (#2103)` | `test_quality_mosaic_operator.cpp:430` | `test_quality_mosaic_operator.cpp:430` | master 既有红（本 track 未触碰 mosaic） |
+| 5 | `concurrent infer on one shared plugin session is serialized` | `test_plugin_model_bridge.cpp:128`（`REQUIRE(session)` 展开为 0） | `test_plugin_model_bridge.cpp:128` | master 既有红（确定性复现，非 flake；本 track 未改模型桥） |
+| 6 | `test_operators_swarm_p2_misc::F-S-operators-rs-07-02: recode refuses palette targets outside 16-bit range` | `test_operators_swarm_p2_misc.cpp:106`（抛 `recoded class ids must be in [0, 65535]`） | 同左 | master 既有红：`d25e785fa7`（已在 origin/master）加入 `[0,65535]` 目标上界，而 master 自带测试仍期望 INT_MAX 通过；与 #2769（NoData 旁路，本例输入无 NoData）无关 |
+| 7 | `D19 hermetic foundry→benchmark→experiment chain` | `test_d19_foundry_benchmark_chain.cpp:156`（`addAnnotation` 返回 false） | `test_d19_foundry_benchmark_chain.cpp:156` | master 既有红（在 benchmark 运行前的 `addAnnotation` 即失败） |
+
+### 预算节（Phase 5 追加）
+
+- Phase 5 构建/归因部分追加：2026-12-24 02:20–03:05，~20 次工具调用，新增触及文件：
+  `tests/test_operators_swarm_w4_36.cpp`（测试桩对齐 #2768 契约，已单独 commit `da540baa2a`）。
+  临时 detached worktree `../exp-rs-master-baseline-202612` 用于 master 归因（按 AGENTS.md §1.3 不使用 `--force` 移除）。
+
+### Completion gate 3 接口签名记录
+
+- origin/master 旧签名（`src/sdk/exprs/plugin_registry.h:138` 声明 + `:864` 实现）：
+  `const LoadedPlugin *loaded(const std::string&)`（`git grep -n 'vector<LoadedPlugin>' origin/master -- src/sdk/exprs/plugin_registry.h` → `:332 std::vector<LoadedPlugin> mLoaded;`，返回其内部元素裸指针）。
+- 本 worktree 新签名（`src/sdk/exprs/plugin_registry.h:144`）：
+  `std::optional<LoadedPlugin> loaded( const std::string &pluginId ) const;`
+  不再以裸指针形式返回；返回锁内取的值快照。两个调用方已同步：
+  `src/app/main_window.cpp`、`src/app/dialogs/plugin_manager_dialog.cpp`。
+
+### WP E git status --porcelain（commit 前）
+
+```
+ M .planning/security-output-transactions-and-contracts-202612/EVIDENCE.md
+ M .planning/security-output-transactions-and-contracts-202612/PR_BODY.md (新增)
+ M CHANGELOG.md
+```
