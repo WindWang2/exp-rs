@@ -56,15 +56,18 @@ DEFAULT_EXCLUDE_LABELS = "SLOW|LONG_RUN|tier=platform"
 CATEGORY_PATTERNS: list[tuple[str, list[str]]] = [
     ("fixture-path", [
         r"\.build/tests/data",
+        r"artifact not found:.*tests/data",
+        r"missing_artifact",
+        r"worker script not found:.*tests/data",
         r"test_infer_identity\.onnx",
         r"py_worker_fake",
-        r"adversarial.*corpus",
-        r"No such file or directory.*tests/data",
+        r"identityModelPath",
+        r"corpus.*schema",
     ]),
     ("source-root-env", [
         r"SICNU_SOURCE_DIR",
+        r"REQUIRE\(\s*in\.good\(\)\s*\)",
         r"readRepoFile",
-        r"\bin\.good\(\)",
     ]),
     ("python-env", [
         r"SRE module mismatch",
@@ -72,20 +75,19 @@ CATEGORY_PATTERNS: list[tuple[str, list[str]]] = [
         r"Fatal Python error",
         r"ModuleNotFoundError",
         r"No module named",
-        r"python\.environment_busy",
-        r"packaging",
+        r"ImportError",
+        r"python\.environment",
     ]),
     ("host/perf", [
-        r"RSS\b",
-        r"ballpark",
-        r"RPC SHA",
-        r"Permission.*denied.*root",
+        r"\bballpark\b",
+        r"rssGrowth",
+        r"RSS.*budget",
+        r"private / loopback",
     ]),
     ("host-ui", [
-        r"fontId",
+        r"fontId\s*>=\s*0",
         r"QFontDatabase",
-        r"icon.*not.*found",
-        r"offscreen",
+        r"offscreen.*font",
     ]),
 ]
 CATEGORY_FALLBACK = "product-baseline"
@@ -189,16 +191,35 @@ def parse_chunk_log(text: str, base: dict) -> dict:
                "skipped": 0, "not_run": 0, "killed": base["killed"],
                "exit": base["exit"], "wall_sec": base["wall_sec"],
                "summary_line_failed": None, "count_mismatch": None}
-    # Status line shapes (ctest 4.x, -j1 progress output):
-    #   Test #217: name .....   Passed    0.02 sec
-    #   Test #218: name .......***Failed    0.02 sec   (dots attach to status)
-    #   Test #219: name .......***Timeout (600.01 seconds) / ***Not Run
-    #   Test #220: name .......***Exception: SegFault … / ***Exit Code: …
-    # Dot padding is optional-attached; the name may itself contain dots, so
-    # the status is captured explicitly and trailing dots are stripped from
-    # the name afterwards.
-    line_re = re.compile(r"Test\s+#(\d+):\s*(.*?)\.?\.*"
-                         r"(Passed|\*\*\*.+?)(?:\s{2,}(.*\S))?\s*$")
+    # ctest 4.x status lines (progress prefix optional):
+    #   " 17/200 Test #217: <name> ......   Passed    0.02 sec"
+    #   " 15/200 Test #425: <name> ......***Failed    0.15 sec"
+    #   " 50/200 Test #3505: <name> ....Subprocess aborted***Exception:   0.15 sec"
+    #   "  ... Test #...: <name> ......***Timeout (600.01 seconds)"
+    #   "  ... Test #...: <name> ......***Skipped" / "***Not Run" / "***Exit Code: N"
+    # Dots (>=3) delimit the name column so legitimate trailing dots in names
+    # survive; an optional crash descriptor ("Subprocess aborted") precedes
+    # the *** marker and belongs to status, never to the test name.
+    line_re = re.compile(
+        r"Test\s+#(\d+):\s*(.*?)\.{3,}\s*"
+        r"((?:[A-Za-z]+\s+\w+\s*)?(?:\*{3}[A-Za-z ]+|Passed))(.*)$")
+    # ctest prints a test's failure output right after its status line and
+    # before the next `        Start N:` / next `Test #` line. Collect bodies
+    # so classification sees the assertion text, not just `***Failed`.
+    bodies: dict[str, list[str]] = {}
+    current_name: str | None = None
+    start_re = re.compile(r"^\s*(?:\d+/\d+\s+Test\s+#\d+:|Start\s+\d+:)")
+    for line in text.splitlines():
+        m = line_re.search(line)
+        if m:
+            current_name = m.group(2).strip()
+            bodies.setdefault(current_name, [])
+        elif current_name is not None:
+            if start_re.match(line):
+                current_name = None
+            else:
+                bodies[current_name].append(line)
+
     failures: list[dict] = []
     seen_names: set[str] = set()
     for line in text.splitlines():
@@ -215,29 +236,34 @@ def parse_chunk_log(text: str, base: dict) -> dict:
         match = line_re.search(line)
         if not match:
             continue
-        _idx, name, status = match.groups()
-        name = name.strip().rstrip(".").strip()
+        name, status = match.group(2).strip(), match.group(3)
         if name in seen_names:
             continue
+        seen_names.add(name)
         if status == "Passed":
             summary["passed"] += 1
-            seen_names.add(name)
             continue
         if status.startswith("***Skipped") or status == "Skipped":
             summary["skipped"] += 1
-            seen_names.add(name)
             continue
         if "Not Run" in status:
             summary["not_run"] += 1
-            seen_names.add(name)
             continue
-        how = status.strip("*").split()[0].rstrip(":").lower() or "failed"
+        star = status.find("***")
+        how = (status[star + 3:] if star >= 0 else status).split()[0].rstrip(":").lower() or "failed"
         summary["failed"] += 1
-        seen_names.add(name)
+        body_lines = [l.strip() for l in bodies.get(name, []) if l.strip()]
+        # Drop Catch2 banner noise so the excerpt leads with the assertion.
+        signal_lines = [l for l in body_lines
+                        if not l.startswith(("Filters:", "Randomness seeded",
+                                             "~~~~", "Run with -?", "------",
+                                             "....", "======")) and
+                        "is a Catch2" not in l]
+        excerpt = " | ".join(signal_lines[:8])[:500]
         failures.append({"name": name,
                          "how": how,
-                         "detail": status.strip()[:400],
-                         "category": classify(status)})
+                         "detail": excerpt or status.strip()[:200],
+                         "category": classify(name + "\n" + "\n".join(body_lines))})
     if summary["summary_line_failed"] is not None and \
             summary["summary_line_failed"] != summary["failed"]:
         # Parsing discrepancy: keep the parsed list, flag for manual review.
@@ -289,7 +315,8 @@ def aggregate(log_root: Path, chunk_metas: list[dict]) -> dict:
         for failure in meta["failures"]:
             total["failures"].append({
                 "chunk": meta["chunk"], "name": failure["name"],
-                "how": failure["how"], "category": failure["category"]})
+                "how": failure["how"], "category": failure["category"],
+                "detail": failure.get("detail", "")})
     buckets: dict[str, int] = {}
     for failure in total["failures"]:
         buckets[failure["category"]] = buckets.get(failure["category"], 0) + 1
@@ -319,7 +346,7 @@ def main() -> int:
     log_root.mkdir(parents=True, exist_ok=True)
     summary_path = args.json or log_root / "summary.json"
 
-    if not args.aggregate_only:
+    if not (args.aggregate_only or args.reparse):
         for chunk in parse_chunk_selection(args.chunks, chunk_count):
             start = chunk * args.chunk_size + 1
             end = min((chunk + 1) * args.chunk_size, count)
@@ -376,6 +403,8 @@ def main() -> int:
           f"({total['killed_chunks']} chunk(s) killed, "
           f"{total['wall_sec']:.1f} s)")
     print("categories:", json.dumps(total["categories"], ensure_ascii=False))
+    if args.aggregate_only or args.reparse:
+        return EXIT_OK
     red = total["failed"] + total["not_run"] + total["killed_chunks"]
     return EXIT_OK if red == 0 else EXIT_FAILURE
 
