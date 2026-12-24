@@ -28,6 +28,9 @@ target_link_libraries(sicnu_python_isolated PUBLIC
     Sicnu::data
     qgis_core
     qgis_gui
+    # #2838: the worker spawn consumes the shared environment baseline
+    # (exprs::baselineChildEnvironment) — the SDK leaf is Qt-free and static.
+    sicnu_sdk
 )
 
 # Linkable into shared libs (sicnu_core's PluginHost under SICNU_EMBED_PYTHON).

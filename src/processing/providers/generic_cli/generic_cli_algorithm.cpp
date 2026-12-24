@@ -1,5 +1,6 @@
 // generic_cli_algorithm.cpp — Generic CLI tool wrapper for user-defined tools
 #include "generic_cli_algorithm.h"
+#include "exprs/external_process.h"
 #include "processing/algorithm_help_catalog.h"
 #include "tools/tool_path_manager.h"
 
@@ -371,9 +372,34 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     QProcess proc;
     proc.setProcessChannelMode(QProcess::MergedChannels);
 
+    // #2838: user-defined tools are arbitrary binaries whose definitions can
+    // ship inside shared projects — full inheritance would hand them every
+    // credential in the host environment. Start from the ExternalProcess
+    // whitelist baseline, pass through documented NON-CREDENTIAL toolchain
+    // configuration (GDAL/PROJ data paths, the loader path the OTB bundle
+    // extends below), and treat full inheritance as an explicit opt-in
+    // recorded in the tool definition itself.
+    const QProcessEnvironment systemEnv = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env;
+    if ( m_config.value( QStringLiteral( "inherit_environment" ) ).toBool() )
+    {
+        env = systemEnv;
+    }
+    else
+    {
+        for ( const auto &entry : exprs::baselineChildEnvironment() )
+            env.insert( QString::fromStdString( entry.first ), QString::fromStdString( entry.second ) );
+        for ( const QString &name : { QStringLiteral( "GDAL_DATA" ), QStringLiteral( "GDAL_DRIVER_PATH" ),
+                                      QStringLiteral( "PROJ_LIB" ), QStringLiteral( "PROJ_DATA" ),
+                                      QStringLiteral( "LD_LIBRARY_PATH" ) } )
+        {
+            if ( systemEnv.contains( name ) )
+                env.insert( name, systemEnv.value( name ) );
+        }
+    }
+
     if ( rawCommand.startsWith( QStringLiteral( "otbcli" ) ) )
     {
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         if ( const QString bundleDir = ToolPathManager::instance().otbBundleDir(); !bundleDir.isEmpty() )
         {
             env.insert( QStringLiteral( "OTB_APPLICATION_PATH" ),
@@ -388,8 +414,8 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
                         libPath + ( ldPath.isEmpty() ? QString() : listSep + ldPath ) );
             env.insert( QStringLiteral( "LC_NUMERIC" ), QStringLiteral( "C" ) );
         }
-        proc.setProcessEnvironment( env );
     }
+    proc.setProcessEnvironment( env );
 
     proc.start(command, args);
 

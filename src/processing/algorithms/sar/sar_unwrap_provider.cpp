@@ -1,5 +1,6 @@
 // sar_unwrap_provider.cpp — see sar_unwrap_provider.h
 #include "sar_unwrap_provider.h"
+#include "exprs/external_process.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -174,6 +175,19 @@ UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest 
 
     // --- Run (poll-wait: timeout + cooperative cancel) ------------------
     QProcess process;
+    // #2838: the provider is a user-selected arbitrary binary — whitelist
+    // baseline unless the caller explicitly opts into full inheritance.
+    if ( request.inheritEnvironment )
+    {
+        process.setProcessEnvironment( QProcessEnvironment::systemEnvironment() );
+    }
+    else
+    {
+        QProcessEnvironment env;
+        for ( const auto &entry : exprs::baselineChildEnvironment() )
+            env.insert( QString::fromStdString( entry.first ), QString::fromStdString( entry.second ) );
+        process.setProcessEnvironment( env );
+    }
     process.setProgram( bin );
     process.setArguments( args );
     process.setWorkingDirectory( scratch.path() );

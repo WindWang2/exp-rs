@@ -5,6 +5,7 @@
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/provider_wire.h"
 #include "sdk/exprs/path_policy.h"
+#include "sdk/exprs/external_process.h"
 
 #include <QElapsedTimer>
 #include <QDir>
@@ -70,6 +71,34 @@ class PythonWorkerSession final : public IModelRuntime
       m_process = std::make_unique<QProcess>();
       if ( !m_workingDir.empty() )
         m_process->setWorkingDirectory( QString::fromStdString( m_workingDir ) );
+      // #2838: the worker loads third-party model artifacts and runs them in
+      //-process — full inheritance would hand it every credential the host
+      // carries. Start from the ExternalProcess whitelist baseline and pass
+      // through documented NON-CREDENTIAL runtime configuration only.
+      // SICNU_WORKER_INHERIT_ENV=1 is the explicit deployment opt-in for
+      // environments whose inference stacks genuinely need host variables
+      // (custom credential injection for hub clients, proprietary runtimes).
+      const QProcessEnvironment systemEnv = QProcessEnvironment::systemEnvironment();
+      QProcessEnvironment env;
+      if ( qEnvironmentVariableIntValue( "SICNU_WORKER_INHERIT_ENV" ) == 1 )
+      {
+        env = systemEnv;
+      }
+      else
+      {
+        for ( const auto &entry : exprs::baselineChildEnvironment() )
+          env.insert( QString::fromStdString( entry.first ), QString::fromStdString( entry.second ) );
+        for ( const QString &name : { QStringLiteral( "LD_LIBRARY_PATH" ),
+                                      QStringLiteral( "HF_HOME" ), QStringLiteral( "TORCH_HOME" ),
+                                      QStringLiteral( "HF_ENDPOINT" ) } )
+        {
+          if ( systemEnv.contains( name ) )
+            env.insert( name, systemEnv.value( name ) );
+        }
+        if ( systemEnv.contains( QStringLiteral( "CUDA_VISIBLE_DEVICES" ) ) )
+          env.insert( QStringLiteral( "CUDA_VISIBLE_DEVICES" ),
+                      systemEnv.value( QStringLiteral( "CUDA_VISIBLE_DEVICES" ) ) );
+      }
       // Platform 9.0 (M1): the worker sees EXACTLY the device the registry's
       // resolution picked — CUDA_VISIBLE_DEVICES renumbers it to 0 inside the
       // process, so a worker that asks ORT for cuda:0 cannot land on another
@@ -77,14 +106,12 @@ class PythonWorkerSession final : public IModelRuntime
       // INHERITED mask (deployment-side device restriction) is respected and
       // never clobbered — the worker keeps the deployment's visibility.
       if ( m_resolvedCudaIndex >= 0
-           && !QProcessEnvironment::systemEnvironment().contains(
-                QStringLiteral( "CUDA_VISIBLE_DEVICES" ) ) )
+           && !systemEnv.contains( QStringLiteral( "CUDA_VISIBLE_DEVICES" ) ) )
       {
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         env.insert( QStringLiteral( "CUDA_VISIBLE_DEVICES" ),
                     QString::number( m_resolvedCudaIndex ) );
-        m_process->setProcessEnvironment( env );
       }
+      m_process->setProcessEnvironment( env );
       m_process->setProgram( QString::fromStdString( m_interpreter ) );
       m_process->setArguments( { QString::fromStdString( m_workerScript ) } );
       m_process->start();
