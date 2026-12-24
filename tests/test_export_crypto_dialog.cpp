@@ -20,6 +20,13 @@
 namespace
 {
 
+/// done() is protected; the wipe-on-close contract needs a test seam.
+class TestableExportCryptoDialog : public ExportCryptoDialog
+{
+public:
+    void closeForTest() { done( QDialog::Accepted ); }
+};
+
 void ensureQtApplication()
 {
     if ( QApplication::instance() != nullptr )
@@ -50,7 +57,7 @@ TEST_CASE( "ExportCryptoDialog strength hint, confirmation gate, pack path and w
     }
     const QString vaultPath = dir.filePath( QStringLiteral( "export.vault" ) );
 
-    ExportCryptoDialog dialog;
+    TestableExportCryptoDialog dialog;
     auto *passwordEdit = dialog.findChild<QLineEdit *>( QStringLiteral( "passwordEdit" ) );
     auto *confirmEdit = dialog.findChild<QLineEdit *>( QStringLiteral( "confirmPasswordEdit" ) );
     auto *packButton = dialog.findChild<QPushButton *>( QStringLiteral( "packVaultButton" ) );
@@ -111,7 +118,7 @@ TEST_CASE( "ExportCryptoDialog strength hint, confirmation gate, pack path and w
     // 不记忆口令: closing the dialog wipes both fields
     passwordEdit->setText( QStringLiteral( "leaving-secret" ) );
     confirmEdit->setText( QStringLiteral( "leaving-secret" ) );
-    dialog.done( QDialog::Accepted );
+    dialog.closeForTest();
     CHECK( dialog.password().isEmpty() );
     CHECK( dialog.confirmedPassword().isEmpty() );
 }

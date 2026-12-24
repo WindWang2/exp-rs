@@ -11170,7 +11170,8 @@ sicnu_add_dialog_test(test_apply_mask_dialog
 # Outputs encryption track (GOAL 04 / WP-C): ExportCryptoDialog offscreen —
 # strength hint, confirm gate, real ExportArchive pack path, password wipe.
 sicnu_add_dialog_test(test_export_crypto_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/export_crypto_dialog.cpp
+  TEST_PREFIX "test_export_crypto_dialog::"
+  SOURCES ${CMAKE_SOURCE_DIR}/src/app/dialogs/export_crypto_dialog.cpp
 )
 
 # Spectral library matching dialog — SAM-ranked match table + save round trip

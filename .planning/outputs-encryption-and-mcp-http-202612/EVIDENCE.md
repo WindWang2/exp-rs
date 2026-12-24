@@ -120,7 +120,7 @@
 - 代码：`src/app/dialogs/export_crypto_dialog.{h,cpp}`（runPack 纯函数化、按钮侧反馈；objectName 测试缝）；`src/app/main_window_docks.cpp` 单一调用点（照本文件既有 窗口菜单+toggleViewAction 模式，加「加密导出包…」action）；`src/app/CMakeLists.txt` 注册两行。
 - 测试注册：`sicnu_add_dialog_test(test_export_crypto_dialog …)`（仓库既有的离屏对话框测试函数）。
 - 翻译：`/usr/lib/qt6/bin/lupdate -no-obsolete -locations none …`（与 scripts/check_translation_freshness.py 相同调用）→ `sicnu_zh_CN.ts` +21 条；补 zh_CN 翻译并移除 unfinished 属性 → **FRESHNESS GATE: PASS (unfinished=0, new messages=0)**，exit 0。
-- 测试执行：待全量构建后追加（app 层对话框测试依赖 sicnu_gui/app 链）。
+- **门禁（gate 3）**：`QT_QPA_PLATFORM=offscreen ctest -R "^test_export_crypto_dialog" -j1` → **100% tests passed out of 1**（强度提示 弱/强 更新、不匹配禁用 Pack、runPack 真实打包（entryCount=1、vault 落盘）、缺源目录 typed IoError、done() 后双口令字段清空）。构建期修复两例：done() protected → 测试子类 closeForTest() 缝；sicnu_add_dialog_test 需 TEST_PREFIX（D15 前缀机制）。日志检查：`grep -i 'password' export_crypto_dialog.cpp | grep -cE "qDebug|qWarning|qInfo|qCritical"` → **0** ✓。翻译门禁 PASS（见 Phase 5）。
 
 ## Phase 4（WP D — McpHttpBridge）
 
