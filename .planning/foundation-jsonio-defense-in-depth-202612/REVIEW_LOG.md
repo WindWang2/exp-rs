@@ -45,7 +45,7 @@ Scope: independent recount of CharReaderBuilder sites across the 60 track files,
 | 13 | agentbench/case_schema.cpp:298 | SEMI | migrate-parseBounded (128, 256 KiB default — corpus ≤3 KiB/file) |
 | 14 | agentbench/fake_agent.cpp:71 | SEMI | migrate-parseBounded (128, 256 KiB) |
 | 15 | agentbench/suite.cpp:76 | SEMI | migrate-parseBounded (128, 256 KiB) |
-| 16 | agentbench/trace.cpp:235 | SEMI | migrate-parseBounded (128, 256 KiB) |
+| 16 | agentbench/trace.cpp:235 | SEMI | migrate-parseBounded (128, 64 MiB — D-013 flip: the parser's own 100000-step budget admits tens-of-MB docs; a 256 KiB cap re-classes budget-scale traces as malformed before the typed budget check) |
 | 17 | app/main_window_workbench.cpp:749 | TRUSTED | stackLimit-pinned (add 128) |
 | 18 | app/stac_client.cpp:167 | UNTRUSTED | migrate-parseBounded (keep 64, 8 MiB — aligns STAC result cap) |
 | 19 | app/teaching/lab_cockpit_dock.cpp:353 | SEMI | migrate-parseBounded (keep 256, keep 16 MiB) — pending options check |
@@ -54,7 +54,7 @@ Scope: independent recount of CharReaderBuilder sites across the 60 track files,
 | 22 | app/workbench/temporal_workbench_panel.cpp:45 | SEMI | migrate-parseBounded (keep 64, 256 KiB) |
 | 23 | app/workflow/pipeline_editor_dock.cpp:266 | UNTRUSTED | migrate-parseBounded (keep 256, keep 16 MiB) — pending options check |
 | 24 | cli/cli_agent_ops_commands.cpp:48 | UNTRUSTED | migrate-parseBounded (128, 256 KiB) |
-| 25 | cli/cli_agent_ops_commands.cpp:85 | SEMI/UNTRUSTED | migrate-parseBounded (128, keep 1 MiB) |
+| 25 | cli/cli_agent_ops_commands.cpp:85 | SEMI/UNTRUSTED | keep (resolved: already fully bounded on master — 1 MiB read cap + collectComments=false + stackLimit 128 + catch; migration would be pure churn. The parseRefs site at :48 was migrated) |
 | 26 | contracts/contract_descriptor.cpp:104 | SEMI | migrate-parseBounded (128, 256 KiB) |
 | 27 | contracts/graph_assembly.cpp:43 | SEMI | migrate-parseBounded (128, 4 MiB — largest repo data file 456 KB) + bounded read |
 | 28 | contracts/tool/contract_inventory_main.cpp:64 | SEMI | migrate-parseBounded (128, 1 MiB — snapshots) |
@@ -87,13 +87,14 @@ Scope: independent recount of CharReaderBuilder sites across the 60 track files,
 | 55 | teaching/lab_draft_store.cpp:50 | SEMI | keep (failIfExtra, caller cap) |
 | 56 | teaching/lab_session_state.cpp:235 | SEMI | keep (failIfExtra) |
 | 57 | teaching/verdict_stamp.cpp:115 | SEMI/UNTRUSTED | keep (failIfExtra) |
-| 58 | verify/verify_pack.cpp:132 | SEMI/UNTRUSTED | migrate-parseBounded (128, 1 MiB) — pending locale check (keep only if locale pin == parseBounded behavior) |
-| 59 | verify/verify_types.cpp:762 | SEMI/UNTRUSTED | migrate-parseBounded (128, 1 MiB) — same locale check |
+| 58 | verify/verify_pack.cpp:132 | SEMI/UNTRUSTED | keep (resolved locale check: allowComments=false + ClassicNumericLocale pin + stackLimit 128 + catch — the locale discipline is not replicable by parseBounded; already bounded on master) |
+| 59 | verify/verify_types.cpp:762 | SEMI/UNTRUSTED | keep (same resolved locale check as #58) |
 | 60 | verify_adapters/bounded_io.cpp:99 | SEMI | keep (exemplar local bounded parser; upstream readFileBounded caps) |
 | 61 | workflow/ir2_registry_node_executor.cpp:41 | TRUSTED | keep (1024 justified: matches Qt parse depth ceiling; catch + fail-closed) |
 | 62 | workflow/workflow_checkpoint.cpp:49 | UNTRUSTED | keep (pin 128 + catch + kMaxCheckpointDocumentBytes cap — fully defended) |
 
-Counts (final): migrate 33 · pin 4 · pin+catch 1 · keep+cap 2 · keep 19 · no-change 1 (comment-only). Options-check flips recorded: help×2 → keep-builder+cap (failIfExtra/rejectDupKeys), capability×3 → keep (equivalent local helper).
+Counts (final, file-level, cross-checked against `git diff origin/master`): migrated-parseBounded 35 · stackLimit-pinned 4 · pin+catch 1 · keep+read-cap 2 · keep 17 · no-change 1 (comment-only) = 60 files.
+Options-check flips recorded: help×2 → keep-builder+read-cap (failIfExtra/rejectDupKeys not replicable), capability×3 → keep (local readJsonFileBounded already parseBounded-equivalent), verify×2 (#58/#59) → keep (ClassicNumericLocale pin + allowComments=false not replicable), cli token-file site (#25) → keep (already pin+catch+1 MiB on master), agentbench trace cap 256 KiB → 64 MiB (D-013).
 
 ## Review 2 — subagent #2 adversarial (migrations)
 
