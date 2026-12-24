@@ -106,3 +106,11 @@ WP A 与 WP B 共享 `run_record_export.{h,cpp}`（GOAL 头部规则：新方法
 - store `list()` 中途 CORRUPT 静默截断——同文件被持有；聚合层已加守卫兜底（D-24），根因修复归属后续 track（P2）。
 - `history export`/`prune` 的 argv 分发接线（cli_commands.cpp 被 #2863 持有）——PR_BODY 后续项第 1 条。
 - gate `ctest` 二进制缺失时 fail 文案误标"空选择"（宿主按 GOAL 必有 ctest，not-executed 语义不受影响）——P3 后续。
+
+## Phase 7 终态（2026-12-25）
+
+| Claim | Command | Result |
+| --- | --- | --- |
+| 最终 gate（Phase 7 修复提交后的提交态） | `bash scripts/local-gate.sh --fast` | **exit 0** · 7 步全 PASS · ctest matched 53（含新增公式注入/溯源列回归）· node 142：132 pass / 0 fail / 10 诚实 skip · lifecycle not-executed 单列 |
+| 双审终态 | REVIEW_LOG.md | P0=0 · P1=0 · P2×5（fixed 4 + false-positive 1）· P3×9（fixed 6 + justified 3）；`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` → 0 |
+| git status（终态提交前） | `git status --porcelain` | 空（全部已提交） |
