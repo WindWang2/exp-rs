@@ -258,3 +258,31 @@ TEST_CASE( "RemoteSourceCache bookkeeping is conservative", "[remote_cache][stal
     cache.forget( QStringLiteral( "http://x/y.tif" ) );
     REQUIRE( cache.recordedToken( QStringLiteral( "http://x/y.tif" ) ).isEmpty() );
 }
+
+// X-EN-06-F12: percent-encoded credential keys must not evade stripping, in
+// either the URL keying or a URL-shaped validator token.
+TEST_CASE( "RemoteSourceCache strips percent-encoded credential material", "[remote_cache][credential]" )
+{
+    QTemporaryDir dir;
+    ArtifactStore store;
+    QString err;
+    REQUIRE( store.open( dir.filePath( "store.sqlite3" ), &err ) );
+    RemoteSourceCache cache( store );
+
+    // "%74oken" decodes to "token"; "X-Amz%2DSignature" to "X-Amz-Signature".
+    const QString signedUrl = QStringLiteral(
+        "http://x/y.tif?%74oken=SECRET1&X-Amz%2DSignature=SECRET2&plain=1" );
+    cache.recordKnownGood( signedUrl, QStringLiteral( "etag-9" ) );
+
+    // The persisted logical key must carry no credential material — a lookup
+    // by the unsigned spelling of the same object finds the record.
+    const auto record = store.latestByLogicalKey(
+        QStringLiteral( "remote-source/http://x/y.tif?plain=1" ) );
+    REQUIRE( record );
+
+    // A URL-shaped token is stored credential-stripped.
+    cache.recordKnownGood( QStringLiteral( "http://x/z.tif" ),
+                           QStringLiteral( "http://x/z.tif?X-Amz%2DSignature=SECRET3" ) );
+    const QString stored = cache.recordedToken( QStringLiteral( "http://x/z.tif" ) );
+    REQUIRE( !stored.contains( QStringLiteral( "SECRET3" ) ) );
+}

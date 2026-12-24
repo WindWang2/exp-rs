@@ -767,7 +767,7 @@ class CacheStore
       return RangeDiskBlockStore::identityBasis( entry->requestUrl, identity.validator.hasStrongEtag(),
                                                  identity.validator.etag, identity.hasSize,
                                                  identity.sizeBytes, identity.validator.lastModified,
-                                                 blockSize );
+                                                 blockSize, entry->credentialContext );
     }
 
     /// Fills missing blocks of [firstBlock,lastBlock] from the checksummed
@@ -841,7 +841,7 @@ class CacheStore
         const RemoteSourceIdentity &identity = entry->identity;
         basis = RangeDiskBlockStore::identityBasis(
           entry->requestUrl, identity.validator.hasStrongEtag(), identity.validator.etag,
-          identity.hasSize, identity.sizeBytes, identity.validator.lastModified, blockSize );
+          identity.hasSize, identity.sizeBytes, identity.validator.lastModified, blockSize, entry->credentialContext );
       }
       if ( basis.empty() )
         return;

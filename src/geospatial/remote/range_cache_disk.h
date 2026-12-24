@@ -79,7 +79,7 @@ class RangeDiskBlockStore
     /// offsets, silently, with a valid per-block checksum.
     static std::string identityBasis( const std::string &requestUrl, bool hasStrongEtag,
                                       const std::string &etag, bool hasSize, std::uint64_t sizeBytes,
-                                      const std::string &lastModified, std::uint64_t blockSize );
+                                      const std::string &lastModified, std::uint64_t blockSize, const std::string &credentialContext = std::string() );
 
     /// Reads one block. Returns false on any miss/corruption (corrupt files
     /// are unlinked). `expectedSize` tolerates an EOF-clamped final block.

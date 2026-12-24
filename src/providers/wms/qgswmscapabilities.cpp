@@ -2705,16 +2705,26 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
         emit statusChanged( tr( "Capabilities request redirected." ) );
 
         const QUrl &toUrl = redirect.toUrl();
+        // X-EN-06-F13: the self-loop check below only catches A→A. Rotating
+        // chains (A→B→A or fresh URLs each time) re-issued forever — hops
+        // ride the request chain and the budget is hard.
+        constexpr QNetworkRequest::Attribute kHopsAttribute =
+          static_cast<QNetworkRequest::Attribute>( QNetworkRequest::User + 42 );
+        constexpr int kMaxHops = 5;
+        const int hops = mCapabilitiesReply->request().attribute( kHopsAttribute, 0 ).toInt();
         mCapabilitiesReply->request();
-        if ( toUrl == mCapabilitiesReply->url() )
+        if ( toUrl == mCapabilitiesReply->url() || hops >= kMaxHops )
         {
-          mError = tr( "Redirect loop detected:\n%1" ).arg( toUrl.toString() );
+          mError = hops >= kMaxHops
+            ? tr( "Redirect chain exceeded %1 hops." ).arg( kMaxHops )
+            : tr( "Redirect loop detected:\n%1" ).arg( toUrl.toString() );
           QgsMessageLog::logMessage( mError, tr( "WMS" ) );
           mHttpCapabilitiesResponse.clear();
         }
         else
         {
           QNetworkRequest request( toUrl );
+          request.setAttribute( kHopsAttribute, hops + 1 );
           QgsSetRequestInitiatorClass( request, u"QgsWmsCapabilitiesDownload"_s );
           // #2753: re-applying authorization on a CROSS-origin redirect would
           // replay the connection's Basic/authcfg secret to the redirect

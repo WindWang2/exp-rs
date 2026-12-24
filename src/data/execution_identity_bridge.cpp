@@ -58,6 +58,11 @@ struct SessionEntry
 {
   QString token;
   std::chrono::steady_clock::time_point lastChecked{};
+  // X-EN-06-F11: concurrent probes for one path complete in arbitrary order —
+  // a slow probe of OLD content must not overwrite a fast probe of NEW
+  // content. Entries carry their probe's start time; a store loses to any
+  // entry whose probe started later.
+  std::chrono::steady_clock::time_point probeStarted{};
 };
 
 struct SessionCache
@@ -78,19 +83,25 @@ struct SessionCache
     }
     return false;
   }
-  void store( const QString &path, const QString &token )
+  // Returns false when a newer probe already landed for this path — the
+  // caller should treat the existing entry as authoritative.
+  bool store( const QString &path, const QString &token,
+              const std::chrono::steady_clock::time_point &probeStarted )
   {
     for ( auto it = entries.begin(); it != entries.end(); ++it )
     {
       if ( it->first == path )
       {
+        if ( it->second.probeStarted > probeStarted )
+          return false; // newer knowledge already cached — stale probe loses
         entries.erase( it );
         break;
       }
     }
-    entries.push_front( { path, SessionEntry{ token, std::chrono::steady_clock::now() } } );
+    entries.push_front( { path, SessionEntry{ token, std::chrono::steady_clock::now(), probeStarted } } );
     if ( entries.size() > kSessionCacheCapacity )
       entries.pop_back();
+    return true;
   }
   void drop( const QString &path )
   {
@@ -115,6 +126,7 @@ SessionCache &sessionCache()
 /// lock, return the token. Caller must NOT hold the cache mutex.
 QString probeAndStore( const QString &canonicalPath )
 {
+  const auto probeStarted = std::chrono::steady_clock::now();
   QString token;
   try
   {
@@ -137,8 +149,14 @@ QString probeAndStore( const QString &canonicalPath )
     std::lock_guard<std::mutex> lock( sessionCache().mutex );
     if ( token.isEmpty() )
       sessionCache().drop( canonicalPath ); // no identity ⇒ no vouch; re-probe next time
-    else
-      sessionCache().store( canonicalPath, token );
+    else if ( !sessionCache().store( canonicalPath, token, probeStarted ) )
+    {
+      // A probe that started later already published newer knowledge — honor
+      // it rather than the stale token this probe observed.
+      SessionEntry newer;
+      if ( sessionCache().find( canonicalPath, &newer ) )
+        token = newer.token;
+    }
   }
   return token;
 }
