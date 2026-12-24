@@ -1,0 +1,109 @@
+// JSON I/O defense-in-depth (#2862): parse equivalence + depth-bomb typed
+// rejection for the recipes-module CharReaderBuilder sites migrated to
+// sicnu::jsonio::parseBounded (lab_document.cpp parseLabDocument,
+// lab_source.cpp loadRegistry, scientific_recipe.cpp parseRecipeJson).
+#include <catch2/catch_test_macros.hpp>
+
+#include "recipes/lab_document.h"
+#include "recipes/lab_source.h"
+#include "recipes/scientific_recipe.h"
+
+#include <filesystem>
+#include <fstream>
+#include <json/json.h>
+#include <string>
+
+namespace
+{
+
+std::string deepNestedArray( int depth )
+{
+  std::string text;
+  for ( int i = 0; i < depth; ++i )
+    text += '[';
+  text += '1';
+  for ( int i = 0; i < depth; ++i )
+    text += ']';
+  return text;
+}
+
+std::string readFileText( const std::filesystem::path &path )
+{
+  std::ifstream in( path, std::ios::binary );
+  std::ostringstream buffer;
+  buffer << in.rdbuf();
+  return buffer.str();
+}
+
+void writeFile( const std::filesystem::path &path, const std::string &text )
+{
+  std::ofstream out( path, std::ios::binary | std::ios::trunc );
+  REQUIRE( static_cast<bool>( out ) );
+  out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+}
+
+} // namespace
+
+TEST_CASE( "parseLabDocument projects the committed lab01 document and refuses depth bombs",
+           "[recipes][jsonio_sites][lab_document]" )
+{
+  const std::string doc =
+      readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/labs/lab01_image_enhancement.lab.json" );
+  REQUIRE( !doc.empty() );
+
+  sicnu::recipes::LabDocument out;
+  sicnu::recipes::LabDocumentError error;
+  REQUIRE( sicnu::recipes::parseLabDocument( doc, "lab01_image_enhancement.lab.json", out, &error ) );
+  CHECK( error.reason.empty() );
+  CHECK( out.sourcePath == "lab01_image_enhancement.lab.json" );
+  // The fingerprint is the document bytes' FNV-1a — parse must not alter it.
+  CHECK( out.sourceFingerprint == sicnu::recipes::fnv1a64Hex( doc ) );
+
+  sicnu::recipes::LabDocument bombOut;
+  sicnu::recipes::LabDocumentError bombError;
+  REQUIRE_FALSE( sicnu::recipes::parseLabDocument( deepNestedArray( 500 ), "bomb", bombOut, &bombError ) );
+  CHECK( bombError.reason.find( "invalid JSON" ) != std::string::npos );
+}
+
+TEST_CASE( "parseRecipeJson preserves a well-formed recipe value and refuses depth bombs",
+           "[recipes][jsonio_sites][scientific_recipe]" )
+{
+  const std::string text = R"({"recipe_id": "probe", "stages": [{"op": "rs:recode"}]})";
+  Json::Value out;
+  std::string error;
+  REQUIRE( sicnu::recipes::parseRecipeJson( text, out, &error ) );
+  CHECK( error.empty() );
+  CHECK( out["recipe_id"].asString() == "probe" );
+  CHECK( out["stages"].size() == 1 );
+
+  Json::Value bombOut;
+  std::string bombError;
+  REQUIRE_FALSE( sicnu::recipes::parseRecipeJson( deepNestedArray( 500 ), bombOut, &bombError ) );
+  CHECK( !bombError.empty() );
+}
+
+TEST_CASE( "loadLabDirectory degrades a depth-bombed registry to registry-absent semantics",
+           "[recipes][jsonio_sites][lab_source]" )
+{
+  // The registry parse failure must be indistinguishable from an
+  // empty-canonical registry ("registry absent"): the shipped lab directory
+  // resolves identically, with no crash and no injected errors.
+  const std::string labsDir = std::string( CMAKE_SOURCE_DIR ) + "/data/labs";
+  const std::filesystem::path tempDir = std::filesystem::temp_directory_path();
+  const std::filesystem::path validRegistry = tempDir / "jsonio_labregistry_valid.json";
+  const std::filesystem::path bombRegistry = tempDir / "jsonio_labregistry_bomb.json";
+  writeFile( validRegistry, R"({"schema": "sicnu.lab-registry/1", "canonical": {}})" );
+  writeFile( bombRegistry, deepNestedArray( 500 ) );
+
+  std::vector<sicnu::recipes::LabDocumentError> validErrors;
+  const std::vector<sicnu::recipes::LabSourceEntry> validEntries =
+      sicnu::recipes::loadLabDirectory( labsDir, validRegistry.string(), validErrors );
+  std::vector<sicnu::recipes::LabDocumentError> bombErrors;
+  std::vector<sicnu::recipes::LabSourceEntry> bombEntries;
+  REQUIRE_NOTHROW( bombEntries =
+                       sicnu::recipes::loadLabDirectory( labsDir, bombRegistry.string(), bombErrors ) );
+  REQUIRE( bombEntries.size() == validEntries.size() );
+  REQUIRE( bombErrors.size() == validErrors.size() );
+  for ( size_t i = 0; i < bombEntries.size(); ++i )
+    CHECK( bombEntries[i].canonicalId == validEntries[i].canonicalId );
+}

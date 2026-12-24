@@ -1,6 +1,8 @@
 // src/recipes/lab_source.cpp
 #include "recipes/lab_source.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "recipes/recipe_diagnostics.h"
 
 #include <json/json.h>
@@ -160,25 +162,16 @@ RegistryView loadRegistry( const fs::path &registryPath )
   if ( text.empty() )
     return view;
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  // Pinned + caught (scientific_recipe.cpp discipline; same shape as the
-  // other registry-scan parsers hardened under #1607): jsoncpp THROWS out of
-  // parse() on a stackLimit violation, and lab-registry.json is untrusted
-  // scan input — an over-deep document degrades to "registry absent", never
-  // a crash.
-  builder["stackLimit"] = 256;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   std::string errors;
-  try
-  {
-    if ( !reader->parse( text.data(), text.data() + text.size(), &root, &errors ) ||
-         !root.isObject() || !root["canonical"].isObject() )
-      return view;
-  }
-  catch ( const std::exception & )
-  {
+  // Pinned via #2862 (scientific_recipe.cpp discipline; same shape as the
+  // other registry-scan parsers hardened under #1607): the shared bounded
+  // reader pins depth 256 with the 16 MiB registry cap — lab-registry.json
+  // is untrusted scan input, and an over-deep or oversized document degrades
+  // to "registry absent", never a crash.
+  if ( !sicnu::jsonio::parseBounded( text, root, &errors, 256,
+                                     static_cast<std::size_t>( kMaxRegistryBytes ) ) ||
+       !root.isObject() || !root["canonical"].isObject() )
     return view;
-  }
 
   for ( const std::string &canonicalId : root["canonical"].getMemberNames() )
   {

@@ -5,6 +5,8 @@
 
 #include "scientific_state/asset_state_json.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -1064,24 +1066,10 @@ bool assetStateFromJson( const std::string &text, RemoteSensingAssetState &out,
                          AssetStateError &error )
 {
     Json::Value doc;
-    Json::CharReaderBuilder builder;
-    // Untrusted-input discipline (repo convention): bound the recursion stack
-    // and surface jsoncpp exceptions as typed errors.
-    builder["stackLimit"] = 128;
-    Json::CharReader *reader = builder.newCharReader();
-    bool parsed = false;
-    // jsoncpp throws (rather than returning false) on over-deep documents;
-    // untrusted input must surface as a typed error, never an exception.
-    try
-    {
-        parsed = reader->parse( text.data(), text.data() + text.size(), &doc, nullptr );
-    }
-    catch ( const Json::Exception & )
-    {
-        parsed = false;
-    }
-    delete reader;
-    if ( !parsed )
+    // Untrusted-input discipline (repo convention) via #2862: the shared
+    // bounded reader pins the recursion stack (128), caps bytes (1 MiB), and
+    // surfaces jsoncpp exceptions as the typed MalformedJson error below.
+    if ( !sicnu::jsonio::parseBounded( text, doc, nullptr, 128, 1024 * 1024 ) )
     {
         error.code = StateErrorCode::MalformedJson;
         error.message = "document is not valid JSON";

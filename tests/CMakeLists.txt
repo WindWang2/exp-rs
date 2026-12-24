@@ -24185,6 +24185,23 @@ sicnu_add_source_contract_test(test_operators_jsonio_sites)
 sicnu_add_test(test_agentbench_jsonio_sites TEST_PREFIX "test_agentbench_jsonio_sites::")
 target_link_libraries(test_agentbench_jsonio_sites PRIVATE Sicnu::agentbench)
 sicnu_link_jsoncpp(test_agentbench_jsonio_sites)
+# JSON I/O defense-in-depth R5 batch: lab / scientific_state / recipes /
+# lab_pack / preflight per-site tests.
+sicnu_add_test(test_lab_jsonio_sites TEST_PREFIX "test_lab_jsonio_sites::")
+target_link_libraries(test_lab_jsonio_sites PRIVATE sicnu_lab_runtime)
+sicnu_link_jsoncpp(test_lab_jsonio_sites)
+sicnu_add_test(test_scientific_state_jsonio_sites TEST_PREFIX "test_scientific_state_jsonio_sites::")
+target_link_libraries(test_scientific_state_jsonio_sites PRIVATE sicnu_scientific_state)
+sicnu_link_jsoncpp(test_scientific_state_jsonio_sites)
+sicnu_add_test(test_recipes_jsonio_sites TEST_PREFIX "test_recipes_jsonio_sites::")
+target_link_libraries(test_recipes_jsonio_sites PRIVATE sicnu_recipes)
+sicnu_link_jsoncpp(test_recipes_jsonio_sites)
+sicnu_add_test(test_lab_pack_jsonio_sites TEST_PREFIX "test_lab_pack_jsonio_sites::")
+target_link_libraries(test_lab_pack_jsonio_sites PRIVATE sicnu_lab_pack)
+sicnu_link_jsoncpp(test_lab_pack_jsonio_sites)
+sicnu_add_test(test_preflight_jsonio_sites TEST_PREFIX "test_preflight_jsonio_sites::")
+target_link_libraries(test_preflight_jsonio_sites PRIVATE sicnu_preflight)
+sicnu_link_jsoncpp(test_preflight_jsonio_sites)
 add_executable(test_cli_jsonio_sites test_cli_jsonio_sites.cpp)
 target_link_libraries(test_cli_jsonio_sites PRIVATE
   Catch2::Catch2WithMain
