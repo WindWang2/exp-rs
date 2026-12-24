@@ -144,7 +144,11 @@ TEST_CASE( "DatasetStore: latestAnnotationTip picks the newest chain tip [F-S-da
                          classOf( QStringLiteral( "forest" ) ) };
     REQUIRE( store.saveLabelSchema( schema ).has_value() );
 
-    const QString sampleId = SampleId::generate().toString();
+    // The versioned annotation contract refuses labels for samples the
+    // version does not contain — the fixture must actually enrol it.
+    SampleRecord targetSample = patchSample( versionId );
+    const QString sampleId = targetSample.sampleId();
+    REQUIRE( store.addSamples( { targetSample } ).has_value() );
     auto revisionOne = [ & ]( const QString &annotationId, const QString &classCode,
                               const QDateTime &created ) {
         AnnotationRecord annotation;
@@ -177,11 +181,11 @@ TEST_CASE( "DatasetStore: latestAnnotationTip picks the newest chain tip [F-S-da
 
     // The revision-ascending scan's limit=1 returns the OLDEST chain tip;
     // the current-label API must return the newest.
-    const QVector<AnnotationRecord> ascending = store.annotationsOfSample( sampleId, 1 );
+    const QVector<AnnotationRecord> ascending = store.annotationsOfSample( sampleId, versionId.toString(), 1 );
     REQUIRE( ascending.size() == 1 );
     CHECK( ascending.first().annotationId() == older.annotationId() );
 
-    const std::optional<AnnotationRecord> tip = store.latestAnnotationTip( sampleId );
+    const std::optional<AnnotationRecord> tip = store.latestAnnotationTip( sampleId, versionId.toString() );
     REQUIRE( tip.has_value() );
     CHECK( tip->annotationId() == newer.annotationId() );
     CHECK( tip->classCode() == QStringLiteral( "forest" ) );
