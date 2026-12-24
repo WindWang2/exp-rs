@@ -17,6 +17,7 @@ dry-run 不删/--apply 执行/--older-than/--apply+dry-run 冲突/固定豁免):
           --dry-run, --older-than parsing, --apply executes (deleted count,
           rows gone from the store), pinned rows survive --apply
 """
+import csv
 import json
 import os
 import sqlite3
@@ -111,9 +112,11 @@ def main():
     csv_text = open(out_csv).read() if os.path.exists(out_csv) else ""
     check("export csv has a header row", csv_text.startswith("executionId,algorithmId"),
           csv_text[:80])
-    # text mode already translated CRLF -> LF; rows = newlines - header.
-    check("export csv rows match json", csv_text.count("\n") - 1 == rows,
-          f"csv={csv_text.count(chr(10)) - 1} json={rows}")
+    # csv.reader is quote-aware: logTail cells may embed newlines, so a
+    # raw newline count would misreport (review 2-P3).
+    csv_rows = list(csv.reader(csv_text.splitlines()))
+    check("export csv rows match json", len(csv_rows) - 1 == rows,
+          f"csv={len(csv_rows) - 1} json={rows}")
     check("export csv ids match json",
           all(rid in csv_text for rid in record_ids if rid), str(record_ids))
     check("export csv paths are basename-reduced", "/data/fixtures" not in csv_text)

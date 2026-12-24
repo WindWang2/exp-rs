@@ -21,6 +21,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -730,17 +731,26 @@ void RunHistoryDialog::rerun()
 void RunHistoryDialog::exportRuns()
 {
     // The projected records are the export source in BOTH modes — a filtered
-    // export exports exactly what the panel shows (GOAL WP B).
+    // export exports exactly what the panel shows (GOAL WP B). The aggregate
+    // export carries per-row project provenance (review 2-P2) so a cross-
+    // project export keeps rows distinguishable.
     std::vector<sicnu::run_history::RunRecord> records;
-    const QString source =
-        m_allProjectsCheck->isChecked() ? tr( "all projects" ) : m_openStorePath;
+    std::vector<std::string> projectLabels;
+    // Non-localized schema value: sicnu.run-history-export/1's source rides
+    // the file, so it must not drift with the UI language.
+    const std::string source =
+        m_allProjectsCheck->isChecked() ? std::string( "all-projects" )
+                                        : m_openStorePath.toStdString();
     if ( m_allProjectsCheck->isChecked() )
     {
         for ( int row = 0; row < m_aggregateModel->rowCount(); ++row )
         {
             if ( const sicnu::run_history::AggregateRunRecord *entry =
                      m_aggregateModel->recordAtRow( row ) )
+            {
                 records.push_back( entry->record );
+                projectLabels.push_back( entry->projectLabel );
+            }
         }
     }
     else
@@ -756,15 +766,25 @@ void RunHistoryDialog::exportRuns()
     if ( dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty() )
         return;
     const QString path = dialog.selectedFiles().first();
-    const std::string format =
-        dialog.selectedNameFilter().contains( QLatin1String( "CSV" ),
-                                              Qt::CaseInsensitive )
-            ? "csv"
-            : "json";
+    // Extension decides when present; the selected filter is the fallback
+    // for extension-less paths (review 2-P3).
+    const QFileInfo pathInfo( path );
+    std::string format;
+    const QString suffix = pathInfo.suffix().toLower();
+    if ( suffix == QLatin1String( "csv" ) )
+        format = "csv";
+    else if ( suffix == QLatin1String( "json" ) )
+        format = "json";
+    else
+        format = dialog.selectedNameFilter().contains( QLatin1String( "CSV" ),
+                                                       Qt::CaseInsensitive )
+                     ? "csv"
+                     : "json";
 
     const sicnu::run_history::RunHistoryExportResult result =
-        sicnu::run_history::exportRunHistory( records, format, path.toStdString(),
-                                              source.toStdString() );
+        sicnu::run_history::exportRunHistory(
+            records, format, path.toStdString(), source,
+            m_allProjectsCheck->isChecked() ? &projectLabels : nullptr );
     if ( !result.ok )
     {
         emit actionFeedback( tr( "Export failed: %1" )

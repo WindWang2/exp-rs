@@ -23,6 +23,14 @@ history prune  <project.qgz|.qgs|.governance.db> [--older-than=<days>]
 discipline of the family; `prune --apply` is the family's only deliberate
 write, and it is transactional per store.
 
+> Wiring note (GOAL 05 D-9): the argv dispatch branch for `export`/`prune`
+> lives in `src/cli/cli_commands.cpp`, which was held by open PR #2863 at
+> track time — until that wiring lands, the two verbs are exercised through
+> the command functions directly (tests/cli_history_export_fixture) and the
+> real binary answers them with `E-6:INVALID_INPUT` "unknown history
+> subcommand". This doc describes the published surface those commands
+> already implement.
+
 A project document argument resolves through the governance facade
 (`<project>.governance.db`, the same derivation the asset panels use); a
 `.db` path is taken verbatim. The family opens the resolved store with
@@ -89,7 +97,7 @@ object is the plan plus `mode: dry-run|apply` and, on apply, `deleted`.
 | case | exit | symbol |
 |---|---|---|
 | success | 0 | — |
-| missing/unknown subcommand, missing target, unreadable target, missing `--execution`, unknown execution, bad `--limit`/`--from-ms`/`--to-ms`, missing `--format`/unknown format/missing `--out` (export), bad `--older-than`, `--apply` + `--dry-run` together, missing store file, store present but unreadable, failed (rolled-back) prune | 6 | `E-6:INVALID_INPUT` |
+| missing/unknown subcommand, missing target, unreadable target, missing `--execution`, unknown execution, bad `--limit`/`--from-ms`/`--to-ms`, missing `--format`/unknown format/missing `--out` (export), bad `--older-than`, `--apply` + `--dry-run` together, missing store file, store present but unreadable, failed (rolled-back) prune, unwritable/creatable export destination | 6 | `E-6:INVALID_INPUT` |
 
 Unreadable input files are `InvalidInput` (6) — the same failure class
 keeps the same code across the published table and the `outputs` family.

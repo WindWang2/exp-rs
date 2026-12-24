@@ -80,3 +80,20 @@
 ## D-21 · 提交切分
 - 事实：WP A/B 共享新文件与注册块，按 hunks 拆分 commit 易错且无信息增益。
 - 取定：A+B 一次 commit，C、D 各一次（共 3 次 + 首次 planning commit）。runbook 第 3 步"每个工作包 commit 一次"的意图（增量可回溯）由三次提交与 EVIDENCE 小节承担。
+
+## D-22 · 聚合导出携带项目归属（review 2-P2 修复）
+- 取定：`exportRunsJson/Csv/RunHistory` 追加可选 `projectLabels`（与 records 等长）；JSON 逐记录加 additive `"project"` 成员，CSV 追加尾列 `project`；仅聚合视图导出传入。`sicnu.run-history-export/1` 的 additive 演进不破坏既有消费。
+
+## D-23 · CSV 公式注入中性化（review 2-P2 修复）
+- 取定：csvCell 对首字符 `= + - @ TAB CR` 加 `'` 前缀（先例：`csvSafeCell`，cli/lab_batch_runner.cpp + scripts/run_classroom_batch.py::csv_safe；classroom-safety 13.0 的同一规则与字符集）。
+
+## D-24 · 聚合部分读守卫（review 2-P2 修复）
+- 取定：聚合对每册在**无收窄筛选**时比对 `counts().total` 与返回行数（受 perVolumeLimit 截断取 min），短少即整册转 unreadable 并给出 "partial read" 错误。根因（store list() 中途 CORRUPT 静默截断）在被持有的 run_record_store.cpp，本层守卫是可落地的唯一修复位；收窄筛选下期望行数不可知，不做误报。
+- review 2-P2（prune 失败路径句柄泄漏）：**复核为误报**——现码 `sqlite3_step` 失败不 break，`sqlite3_finalize` 在两分支后必达（run_record_export.cpp:311-335），prepare 失败分支 stmt 为空无需 finalize；全 finalize 后 `sqlite3_close` 无 BUSY。REVIEW_LOG 记录反证。
+
+## D-25 · gate `--skip` 与 P3 处置
+- `--skip` 的依据：GOAL autonomy default 2（不可用项 not-executed 且整体退出码不变）+ 操作者显式选择（每步打印 SKIP，头部文档警示 `--skip build` 测的是陈旧产物）。PLAN.md 已声明。
+- `--tests` 覆盖语义：修正 PLAN.md 措辞（后值覆盖），gate 头部本就写 "overrides"。
+- `export 目标不可写` 归 E-6：bad-argument 视角可辩护；history.md 退出码表补该 case。
+- export `source` 值改字面量 `all-projects`（schema 值不随 UI 语言漂移）；GUI 导出格式扩展名优先；python e2e 行数改 csv.reader；gate not-executed 在 summary 单列状态、/tmp 日志加 `$$`。
+- AggregateOptions `0 = unbounded` 生产未用：保留（--fast 的默认常量与测试 maxVolumes=2 都经它；语义即文档）。

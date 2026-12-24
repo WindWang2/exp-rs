@@ -571,8 +571,6 @@ void QgisDesktopWindow::setupDockWidgets()
                  } );
         connect( panel, &sicnu::app::RunHistoryDialog::actionFeedback,
                  this, [ this ]( const QString &message )
-                 { statusBar()->showMessage( message, 5000 ); } );        connect( panel, &sicnu::app::RunHistoryDialog::actionFeedback,
-                 this, [ this ]( const QString &message )
                  { statusBar()->showMessage( message, 5000 ); } );
         // "All projects" jump (GOAL 05 WP A): open the aggregate row's
         // owning project through the regular project-open path.

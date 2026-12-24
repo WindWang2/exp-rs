@@ -87,3 +87,22 @@ WP A 与 WP B 共享 `run_record_export.{h,cpp}`（GOAL 头部规则：新方法
 | gate 第一次 `--fast` 挂起（0 字节日志、无子进程、CPU 空转 ~10 分钟）→ 根因：参数解析 `--fast)/--full)/` 分支无 `shift`，`while` 永不推进 | 修复为每个分支显式 shift（commit b86f69d990）；`-h|--help` 同步 shift 后 usage |
 | gate 第二次 `--fast` 进入 8,281 边的全量构建（default=all 目标；共享宿主上以小时计）→ 与 GOAL"构建受影响目标"不符 | build 步骤改为 `--fast/--targets` 构建受影响目标集（run-history 面 + cli + host + parity），`--full` 保留全量；commit 待本次 |
 | 兄弟 track 并行构建共存 | 本 track pkill 模式 `ninja -j 2 -j2` 仅匹配自家调用（兄弟调用无尾部 `-j2`），未误伤；load 全程 < 4（触发线 24） |
+
+## Phase 5 收尾（2026-12-25 05:2x）
+
+| Claim | Command | Result |
+| --- | --- | --- |
+| gate 4 正例（--fast 全绿） | `bash scripts/local-gate.sh --fast` | **exit 0** · configure PASS / build PASS（受影响目标集）/ ctest PASS（51 例）/ node PASS（142 中 132 pass · 0 fail · 10 诚实 skip）/ translations PASS / words PASS / github PASS；`model-runtime-lifecycle: not-executed (file arrives with open PR #2868)` 单列 |
+| gate 4 反例（空选择拒绝） | `bash scripts/local-gate.sh --fast --tests '__no_such_test__'` | **exit 1** · `[gate] ctest: FAIL` + `空选择: the -R regex '__no_such_test__' matches 0 tests — refusing to pass`（规范审查 #3 实测复验一致） |
+| gate 7 | `git diff --name-only origin/master -- .github` | 空输出 |
+| gate 8 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | 0 |
+| gate 9 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | 0 |
+| 存在性断言 1 | runbook 第 5 步两条命令 | 断言 1 无输出（exit 0）；断言 2 仅 `MISSING: .planning/pi-sdk-1-11-and-probe-readiness-202612/PR_BODY.md` —— GOAL 明文的**条件引用**（"若该 track 的 PR 正文已落盘；否则读 PR #2868 正文"），该文件确未落盘，按 GOAL 回退读 PR #2868 正文（Phase 0 已执行），非断链 |
+| Phase 7 修复后回归 | `ctest -R 'test_run_record_export\|cli_history_export\|test_run_history_cross_project'` | **21/21** |
+
+## OUT_OF_SCOPE（范围外发现）
+
+- store `paramSummaryToJson` 持久化不写 additive `pathReduced`（重启后的记录 rerunDrifts 无法标注 basename 漂移）——`run_record_store.cpp` 被 #2863 持有；值本身已缩减，导出脱敏不受影响（P2，PR_BODY 已列）。
+- store `list()` 中途 CORRUPT 静默截断——同文件被持有；聚合层已加守卫兜底（D-24），根因修复归属后续 track（P2）。
+- `history export`/`prune` 的 argv 分发接线（cli_commands.cpp 被 #2863 持有）——PR_BODY 后续项第 1 条。
+- gate `ctest` 二进制缺失时 fail 文案误标"空选择"（宿主按 GOAL 必有 ctest，not-executed 语义不受影响）——P3 后续。

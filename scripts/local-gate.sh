@@ -17,7 +17,10 @@
 #                                         # a selection that matches NOTHING fails
 #                                         # the gate (empty selection never passes)
 #   scripts/local-gate.sh --skip <step>   # skip one step (configure|build|ctest|
-#                                         # node|translations|words|github)
+#                                         # node|translations|words|github).
+#                                         # Operator-explicit choice — every
+#                                         # skipped step prints SKIP; beware
+#                                         # --skip build tests STALE artifacts
 #
 # Exit codes: 0 = all executed checks passed · 1 = at least one check failed ·
 # 2 = usage error. A check whose tool is unavailable on this host prints
@@ -76,6 +79,7 @@ skipped() {
 }
 
 pass()  { SUMMARY_ORDER+=("$1"); SUMMARY_STATE["$1"]="PASS"; printf '[gate] %s: PASS\n' "$1"; }
+notexec() { SUMMARY_ORDER+=("$1"); SUMMARY_STATE["$1"]="NOT-EXECUTED (accepted)"; printf '[gate] %s: not-executed (tool unavailable on this host)\n' "$1"; }
 fail()  { SUMMARY_ORDER+=("$1"); SUMMARY_STATE["$1"]="FAIL"; FAILED_STEPS="$FAILED_STEPS $1"; printf '[gate] %s: FAIL\n' "$1"; }
 note()  { printf '[gate]   %s\n' "$1"; }
 skip_step() { SUMMARY_ORDER+=("$1"); SUMMARY_STATE["$1"]="SKIP"; printf '[gate] %s: SKIP (--skip)\n' "$1"; }
@@ -94,12 +98,12 @@ elif [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
   note "already configured ($BUILD_DIR)"
 else
   echo "[gate] configure: cmake --preset $PRESET"
-  if cmake --preset "$PRESET" > /tmp/local-gate-configure.log 2>&1; then
+  if cmake --preset "$PRESET" > /tmp/local-gate-$$-configure.log 2>&1; then
     pass configure
   else
     fail configure
-    note "configure failed; tail of /tmp/local-gate-configure.log:"
-    tail -20 /tmp/local-gate-configure.log | sed 's/^/[gate]     /'
+    note "configure failed; tail of /tmp/local-gate-$$-configure.log:"
+    tail -20 /tmp/local-gate-$$-configure.log | sed 's/^/[gate]     /'
   fi
 fi
 
@@ -141,12 +145,12 @@ else
       JOBS=1; note "resource guard: load > 1.5x cores -> -j1"
     fi
   fi
-  if cmake --build --preset "$PRESET" "${BUILD_ARGS[@]}" -- -j"$JOBS" > /tmp/local-gate-build.log 2>&1; then
+  if cmake --build --preset "$PRESET" "${BUILD_ARGS[@]}" -- -j"$JOBS" > /tmp/local-gate-$$-build.log 2>&1; then
     pass build
   else
     fail build
-    note "build failed; tail of /tmp/local-gate-build.log:"
-    grep -E "error:|FAILED:" /tmp/local-gate-build.log | head -20 | sed 's/^/[gate]     /'
+    note "build failed; tail of /tmp/local-gate-$$-build.log:"
+    grep -E "error:|FAILED:" /tmp/local-gate-$$-build.log | head -20 | sed 's/^/[gate]     /'
   fi
 fi
 
@@ -175,12 +179,12 @@ else
   else
     note "matched $MATCHES test(s)"
     if QT_QPA_PLATFORM=offscreen ctest --preset "$PRESET" -j1 -R "$TEST_REGEX" \
-        --output-on-failure > /tmp/local-gate-ctest.log 2>&1; then
+        --output-on-failure > /tmp/local-gate-$$-ctest.log 2>&1; then
       pass ctest
     else
       fail ctest
-      note "ctest failed; tail of /tmp/local-gate-ctest.log:"
-      grep -E "Failed|FAILED:|\*\*\*" /tmp/local-gate-ctest.log | head -20 | sed 's/^/[gate]     /'
+      note "ctest failed; tail of /tmp/local-gate-$$-ctest.log:"
+      grep -E "Failed|FAILED:|\*\*\*" /tmp/local-gate-$$-ctest.log | head -20 | sed 's/^/[gate]     /'
     fi
   fi
 fi
@@ -195,11 +199,11 @@ if [ "$MODE" = "full" ]; then
   else
     echo "[gate] ctest-full: the whole suite (SLOW; not part of --fast)"
     if QT_QPA_PLATFORM=offscreen ctest --preset "$PRESET" -j1 \
-        --output-on-failure > /tmp/local-gate-ctest-full.log 2>&1; then
+        --output-on-failure > /tmp/local-gate-$$-ctest-full.log 2>&1; then
       pass ctest-full
     else
       fail ctest-full
-      grep -E "Failed|FAILED:|\*\*\*" /tmp/local-gate-ctest-full.log | head -20 | sed 's/^/[gate]     /'
+      grep -E "Failed|FAILED:|\*\*\*" /tmp/local-gate-$$-ctest-full.log | head -20 | sed 's/^/[gate]     /'
     fi
   fi
 fi
@@ -208,11 +212,11 @@ fi
 if skipped node; then
   skip_step node
 elif ! command -v node >/dev/null 2>&1; then
-  pass node
+  notexec node
   note "not-executed: node unavailable on this host"
 else
   echo "[gate] node: node --test --test-concurrency=1 pi/test/*.test.mjs"
-  NODE_LOG=/tmp/local-gate-node.log
+  NODE_LOG=/tmp/local-gate-$$-node.log
   : > "$NODE_LOG"
   if node --test --test-concurrency=1 pi/test/*.test.mjs >> "$NODE_LOG" 2>&1; then
     pass node
@@ -241,7 +245,7 @@ fi
 if skipped translations; then
   skip_step translations
 elif ! command -v python3 >/dev/null 2>&1; then
-  pass translations
+  notexec translations
   note "not-executed: python3 unavailable on this host"
 else
   echo "[gate] translations: python scripts/check_translation_freshness.py --repo-root ."
@@ -260,7 +264,7 @@ if skipped words; then
 else
   PLANNING_DIR=$( ls -d .planning/run-history-cross-project-and-bridge-sync-202612 2>/dev/null || true )
   if [ -z "$PLANNING_DIR" ]; then
-    pass words
+    notexec words
     note "not-executed: no track planning directory found (outside a track worktree?)"
   else
     HITS=$( grep -E "尽量|适当|必要时|合理|充分|酌情" "$PLANNING_DIR"/*.md 2>/dev/null \

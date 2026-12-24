@@ -97,14 +97,20 @@ struct RunHistoryExportResult
 /// Serializes @p records as the JSON form: {"schema":
 /// "sicnu.run-history-export/1", "generatedAtMs": …, "source": @p source,
 /// "count": N, "records": [record.toJson()…]} (record schema fields exactly).
+/// @p projectLabels (optional, same length as @p records) adds an additive
+/// "project" member per record — the aggregate view's provenance, so a
+/// cross-project export keeps rows distinguishable (GOAL 05 review 2-P2).
 Json::Value exportRunsJson( const std::vector<RunRecord> &records,
-                            const std::string &source, long long generatedAtMs );
+                            const std::string &source, long long generatedAtMs,
+                            const std::vector<std::string> *projectLabels = nullptr );
 
 /// Serializes @p records as the CSV form: one header row with the record
 /// fields in schema order, then one RFC 4180 row per record. Array/object /
 /// summary fields (paramSummary, parentExecutionIds, metrics) ride as JSON
 /// text cells; path-like values stay the sanitized ones from the record.
-std::string exportRunsCsv( const std::vector<RunRecord> &records );
+/// @p projectLabels adds a trailing "project" column (see exportRunsJson).
+std::string exportRunsCsv( const std::vector<RunRecord> &records,
+                           const std::vector<std::string> *projectLabels = nullptr );
 
 /// Writes @p records in @p format ("csv" | "json") to @p outPath — the
 /// operator-provided destination (GOAL autonomy default 5: the export file
@@ -113,7 +119,8 @@ std::string exportRunsCsv( const std::vector<RunRecord> &records );
 RunHistoryExportResult exportRunHistory( const std::vector<RunRecord> &records,
                                          const std::string &format,
                                          const std::string &outPath,
-                                         const std::string &source );
+                                         const std::string &source,
+                                         const std::vector<std::string> *projectLabels = nullptr );
 
 // ── Prune (sicnu.run-history-prune-plan/1, GOAL 05 WP B) ─────────────────
 

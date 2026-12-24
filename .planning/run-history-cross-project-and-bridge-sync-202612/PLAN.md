@@ -42,7 +42,7 @@ CLI（`src/cli/history_commands.{h,cpp}`）：
 
 ## 工作包 D — 本地一键门禁（Phase 4）
 
-`scripts/local-gate.sh`（bash，Linux 为主；参数：`--fast` | `--full`、`--tests <regex>` 可多次、`--skip <step>`）：
+`scripts/local-gate.sh`（bash，Linux 为主；参数：`--fast` | `--full`、`--tests <regex>`（后值覆盖）、`--targets <list>`、`--skip <step>`）：
 1. 配置：`cmake --preset linux-dev`（已配置则跳过，exit 0 判定）
 2. 构建受影响目标：`cmake --build --preset linux-dev`（-j2 硬约束；--full 构建全量）
 3. 定向 ctest：`ctest --preset linux-dev -j1 -R <受影响族>`（--fast 默认族 = 本 track 影响面 + 冒烟族；--tests 覆盖默认；--tests 给定但 ctest 匹配 0 → 失败（空选择拒绝通过））

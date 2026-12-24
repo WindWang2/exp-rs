@@ -294,6 +294,60 @@ TEST_CASE( "exportRunHistory writes the operator path and rejects bad calls",
     CHECK_FALSE( noPath.ok );
 }
 
+TEST_CASE( "csv cells neutralize spreadsheet formula prefixes",
+           "[run_record_export]" )
+{
+    std::vector<RunRecord> records;
+    RunRecord hostile = makeRecord( "task-1", "=cmd|'/c calc'!A1", "completed", 1000 );
+    records.push_back( hostile );
+    RunRecord leading = makeRecord( "task-2", "-2+3", "completed", 2000 );
+    records.push_back( leading );
+
+    const std::string csv = sicnu::run_history::exportRunsCsv( records );
+    // The apostrophe must be the FIRST character (same rule as csvSafeCell).
+    CHECK( csv.find( "'=cmd|'/c calc'!A1" ) != std::string::npos );
+    CHECK( csv.find( "'-2+3" ) != std::string::npos );
+    CHECK( csv.find( "\r\n=cmd" ) == std::string::npos );
+}
+
+TEST_CASE( "project provenance rides the aggregate export (additive /1)",
+           "[run_record_export]" )
+{
+    const std::string dir = uniqueDir();
+    const std::string db = seedStore( dir, "proj", {
+        makeRecord( "task-1", "rs:ndvi", "completed", 1000 ),
+        makeRecord( "task-2", "rs:pca", "failed", 2000 ),
+    } );
+    RunRecordStore store;
+    REQUIRE( store.openReadOnly( db ) );
+    const std::vector<RunRecord> records = store.list( RunRecordFilter{} );
+    store.close();
+    REQUIRE( records.size() == 2 );
+
+    const std::vector<std::string> labels{ "alpha", "beta" };
+    const Json::Value document =
+        sicnu::run_history::exportRunsJson( records, db, 7, &labels );
+    CHECK( document["records"][0]["project"].asString() == "alpha" );
+    CHECK( document["records"][1]["project"].asString() == "beta" );
+    // Without labels the additive member is absent (single-store exports
+    // keep the exact record schema).
+    const Json::Value plain = sicnu::run_history::exportRunsJson( records, db, 7 );
+    CHECK( plain["records"][0].isMember( "project" ) == false );
+
+    const std::string csv = sicnu::run_history::exportRunsCsv( records, &labels );
+    CHECK( csv.find( ",project\r\n" ) != std::string::npos );
+    CHECK( csv.find( ",alpha" ) != std::string::npos );
+
+    const std::string out = ( fs::path( dir ) / "labeled.json" ).string();
+    const RunHistoryExportResult result = sicnu::run_history::exportRunHistory(
+        records, "json", out, db, &labels );
+    REQUIRE( result.ok );
+    // Styled JSON writes "key" : "value" — check member and value apart.
+    const std::string written = fileText( out );
+    CHECK( written.find( "\"project\"" ) != std::string::npos );
+    CHECK( written.find( "alpha" ) != std::string::npos );
+}
+
 TEST_CASE( "prune plans are read-only, pin-exempt and default to 90 days",
            "[run_record_export]" )
 {

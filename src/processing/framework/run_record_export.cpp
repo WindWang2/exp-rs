@@ -56,6 +56,30 @@ AggregateResult aggregateRunHistory( const std::vector<AggregateVolume> &volumes
         if ( options.perVolumeLimit > 0 )
             filter.limit = options.perVolumeLimit;
         entry.records = store.list( filter );
+        // Silent-partial-read guard (review 2-P2): the store's list() stops
+        // quietly on a mid-scan corruption (run_record_store.cpp — held by an
+        // open PR). With no narrowing filter the expected row count is known
+        // exactly, so a shortfall is reported instead of shown as complete.
+        const bool narrowing = !filter.statuses.empty() || !filter.algorithms.empty()
+                               || !filter.surfaces.empty() || filter.fromMs > 0
+                               || filter.toMs > 0 || !filter.search.empty();
+        if ( !narrowing )
+        {
+            const long long total = store.counts().total;
+            const long long expected =
+                options.perVolumeLimit > 0 ? std::min( total, options.perVolumeLimit )
+                                           : total;
+            if ( static_cast<long long>( entry.records.size() ) < expected )
+            {
+                entry.error = "partial read: storage layer returned "
+                              + std::to_string( entry.records.size() ) + " of "
+                              + std::to_string( expected )
+                              + " rows (mid-scan corruption?)";
+                entry.records.clear();
+                result.volumes.push_back( std::move( entry ) );
+                continue;
+            }
+        }
         entry.readable = true;
         for ( const RunRecord &record : entry.records )
             result.merged.push_back( { record, volume.projectPath, volume.projectLabel } );
@@ -82,13 +106,34 @@ namespace
 {
 
 /// RFC 4180: quote a cell when it contains separator, quote, CR or LF; a
-/// quote inside doubles up.
+/// quote inside doubles up. A leading = + - @ TAB CR would turn the cell
+/// into a spreadsheet formula, so it is prefixed with an apostrophe — the
+/// same rule and character set as csvSafeCell (cli/lab_batch_runner.cpp,
+/// classroom-safety 13.0; scripts/run_classroom_batch.py::csv_safe). The
+/// apostrophe must be the FIRST character or the rest still parses.
 std::string csvCell( const std::string &raw )
 {
-    if ( raw.find_first_of( ",\"\r\n" ) == std::string::npos )
-        return raw;
+    std::string safe = raw;
+    if ( !safe.empty() )
+    {
+        switch ( safe[0] )
+        {
+            case '=':
+            case '+':
+            case '-':
+            case '@':
+            case '\t':
+            case '\r':
+                safe = "'" + safe;
+                break;
+            default:
+                break;
+        }
+    }
+    if ( safe.find_first_of( ",\"\r\n" ) == std::string::npos )
+        return safe;
     std::string cell = "\"";
-    for ( const char ch : raw )
+    for ( const char ch : safe )
     {
         if ( ch == '"' )
             cell += "\"\"";
@@ -135,21 +180,28 @@ std::string joinStringArray( const std::vector<std::string> &values )
 } // namespace
 
 Json::Value exportRunsJson( const std::vector<RunRecord> &records,
-                            const std::string &source, long long generatedAtMs )
+                            const std::string &source, long long generatedAtMs,
+                            const std::vector<std::string> *projectLabels )
 {
     Json::Value document( Json::objectValue );
     document["schema"] = "sicnu.run-history-export/1";
     document["generatedAtMs"] = epochMsToJson( generatedAtMs );
     document["source"] = source;
     Json::Value rows( Json::arrayValue );
-    for ( const RunRecord &record : records )
-        rows.append( record.toJson() );
+    for ( size_t i = 0; i < records.size(); ++i )
+    {
+        Json::Value row = records[i].toJson();
+        if ( projectLabels && i < projectLabels->size() )
+            row["project"] = ( *projectLabels )[i]; // additive /1 provenance
+        rows.append( row );
+    }
     document["count"] = static_cast<Json::Int64>( records.size() );
     document["records"] = rows;
     return document;
 }
 
-std::string exportRunsCsv( const std::vector<RunRecord> &records )
+std::string exportRunsCsv( const std::vector<RunRecord> &records,
+                           const std::vector<std::string> *projectLabels )
 {
     static const char *const kColumns[] = { "executionId", "algorithmId",
                                             "paramSummary", "status",
@@ -164,9 +216,12 @@ std::string exportRunsCsv( const std::vector<RunRecord> &records )
             csv += ',';
         csv += column;
     }
+    if ( projectLabels )
+        csv += ",project";
     csv += "\r\n";
-    for ( const RunRecord &record : records )
+    for ( size_t i = 0; i < records.size(); ++i )
     {
+        const RunRecord &record = records[i];
         const Json::Value json = record.toJson();
         const auto cell = [ &json ]( const char *key )
         {
@@ -187,6 +242,12 @@ std::string exportRunsCsv( const std::vector<RunRecord> &records )
         csv += csvCell( std::to_string( record.pinnedAtMs ) ); csv += ',';
         csv += csvCell( record.logTail ); csv += ',';
         csv += csvCell( writeCompact( record.metrics ) );
+        if ( projectLabels )
+        {
+            csv += ',';
+            csv += csvCell( i < projectLabels->size() ? ( *projectLabels )[i]
+                                                      : std::string() );
+        }
         csv += "\r\n";
     }
     return csv;
@@ -195,7 +256,8 @@ std::string exportRunsCsv( const std::vector<RunRecord> &records )
 RunHistoryExportResult exportRunHistory( const std::vector<RunRecord> &records,
                                          const std::string &format,
                                          const std::string &outPath,
-                                         const std::string &source )
+                                         const std::string &source,
+                                         const std::vector<std::string> *projectLabels )
 {
     RunHistoryExportResult result;
     if ( format != "csv" && format != "json" )
@@ -214,11 +276,11 @@ RunHistoryExportResult exportRunHistory( const std::vector<RunRecord> &records,
     if ( format == "csv" )
     {
         result.rows = static_cast<long long>( records.size() );
-        bytes = exportRunsCsv( records );
+        bytes = exportRunsCsv( records, projectLabels );
     }
     else
     {
-        const Json::Value document = exportRunsJson( records, source, now );
+        const Json::Value document = exportRunsJson( records, source, now, projectLabels );
         result.rows = static_cast<long long>( records.size() );
         bytes = Json::writeString( Json::StreamWriterBuilder(), document );
     }
