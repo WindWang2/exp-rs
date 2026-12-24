@@ -174,10 +174,7 @@ ArtifactVerification verifyArtifact( const std::string &path,
   {
     OGRRegisterAll();
     std::unique_ptr<GDALDataset> ds(
-      // X-EN-01-F03: GDAL_OF_UNIQUE — verification must not share underlying
-      // handle state with layers or other callers that have the same
-      // artifact open; shared handles cross-contaminate errors and IO.
-      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_VECTOR | GDAL_OF_UNIQUE ) );
+      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_VECTOR ) );
     const bool opened = ds != nullptr;
     addCheck( result.checks, "opens", opened, error_codes::kOutputInvalid );
     if ( opened )
@@ -213,7 +210,7 @@ ArtifactVerification verifyArtifact( const std::string &path,
     static const bool kDrivers = [] { GDALAllRegister(); return true; }();
     ( void )kDrivers;
     std::unique_ptr<GDALDataset> ds(
-      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_RASTER | GDAL_OF_UNIQUE ) );
+      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_RASTER ) );
     const bool opened = ds != nullptr;
     addCheck( result.checks, "opens", opened, error_codes::kOutputInvalid );
     if ( opened )

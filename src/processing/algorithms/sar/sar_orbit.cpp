@@ -52,8 +52,15 @@ void Wgs84::ecefToGeodetic( double x, double y, double z,
     const double lat = std::atan2( z + eps2 * b * sinT * sinT * sinT,
                                    p - kEcc2 * kSemiMajor * cosT * cosT * cosT );
     const double sinLat = std::sin( lat );
+    const double cosLat = std::cos( lat );
     const double n = kSemiMajor / std::sqrt( 1.0 - kEcc2 * sinLat * sinLat );
-    const double height = p / std::cos( lat ) - n;
+    // EN-03-F11: at the exact poles p and cos(lat) both vanish — the
+    // canonical p/cos(lat)-n form degenerates to 0/0=NaN. Near the poles
+    // the z-parametrization z=(n(1-e²)+h)sin(lat) rearranged for h is
+    // perfectly conditioned (|sin(lat)|≈1); near the equator the p-form is.
+    const double height = std::fabs( sinLat ) >= std::fabs( cosLat )
+                              ? z / sinLat - n * ( 1.0 - kEcc2 )
+                              : p / cosLat - n;
     *latDeg = lat * kRadToDeg;
     *lonDeg = lon * kRadToDeg;
     *heightM = height;

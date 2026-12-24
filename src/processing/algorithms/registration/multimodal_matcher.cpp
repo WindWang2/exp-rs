@@ -280,8 +280,11 @@ double normalizedMutualInformation(const Window& a, const Window& b, int dy, int
                 continue;
             const double av = a.data[static_cast<std::size_t>(y) * side + x];
             const double bv = b.data[static_cast<std::size_t>(by) * side + bx];
-            if (std::isnan(av) || std::isnan(bv))
-                continue; // cannot happen post-extraction; belt and braces
+            // EN-03-F05: ±Inf rides through extraction intact — the ratio
+            // cast below would convert Inf/NaN to int (UB) before the clamp
+            // can engage, so non-finite samples are excluded here.
+            if (!std::isfinite(av) || !std::isfinite(bv))
+                continue;
             int ib = static_cast<int>((av - aLo) / (aHi - aLo) * (kBins - 1));
             int jb = static_cast<int>((bv - bLo) / (bHi - bLo) * (kBins - 1));
             ib = std::max(0, std::min(kBins - 1, ib));

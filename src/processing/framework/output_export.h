@@ -221,6 +221,9 @@ struct ManifestEntry
   long long bytes = 0;
   std::string sha256;
   std::string status;
+  /// Delivery format wire name ("cog"/"pngw"/"kmz"); empty for native
+  /// copies and for manifests written before the format key existed.
+  std::string format;
 };
 
 struct Manifest
