@@ -721,6 +721,12 @@ sicnu::data::Result<SplitManifest> SplitManifest::fromJson( const QJsonObject &j
             splitError( QStringLiteral( "non-strict determinism requires a note" ) ) );
     }
 
+    // X-DATA-01-F16: duplicate sample ids and out-of-domain folds used to
+    // pass validation — a hand-built or imported manifest could assign one
+    // sample to train and test simultaneously (silent leakage) or carry
+    // fold values outside the -1/0..n-1 domain. Both are malformed input,
+    // not legal degenerate cases.
+    QSet<QString> seenSampleIds;
     for ( const auto &value : json.value( QStringLiteral( "assignments" ) ).toArray() )
     {
         const QJsonObject item = value.toObject();
@@ -729,8 +735,13 @@ sicnu::data::Result<SplitManifest> SplitManifest::fromJson( const QJsonObject &j
         const auto role = splitRoleFromString( item.value( QStringLiteral( "role" ) ).toString() );
         if ( assignment.sampleId.isEmpty() || !role )
             return Result::failure( splitError( QStringLiteral( "assignment malformed" ) ) );
+        if ( seenSampleIds.contains( assignment.sampleId ) )
+            return Result::failure( splitError( QStringLiteral( "duplicate sample_id in assignments" ) ) );
+        seenSampleIds.insert( assignment.sampleId );
         assignment.role = *role;
         assignment.fold = item.value( QStringLiteral( "fold" ) ).toInt( -1 );
+        if ( assignment.fold < -1 )
+            return Result::failure( splitError( QStringLiteral( "assignment fold out of domain" ) ) );
         manifest.m_assignments.append( assignment );
     }
     if ( manifest.m_assignments.isEmpty() )

@@ -1,4 +1,5 @@
 #include <catch2/catch_approx.hpp>
+#include "support/qsettings_redirect.h"
 #include <catch2/catch_test_macros.hpp>
 #include <QApplication>
 #include <QCoreApplication>
@@ -8,6 +9,11 @@
 #include "rs_classify_session_state.h"
 
 using Catch::Approx;
+
+// X-BUILD-01-F04: parallel ctest runs of this binary used to share the
+// default QSettings root with every sibling process — redirect before any
+// case touches settings.
+static exprs_test::QSettingsUserRootRedirect s_settingsRedirect;
 
 namespace {
   int argc = 1;

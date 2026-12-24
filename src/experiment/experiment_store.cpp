@@ -162,23 +162,54 @@ bool ExperimentStore::open( const QString &dbPath, QString *errorOut )
     }
     // Schema gate BEFORE DDL (read-only forward tolerance must not mutate a
     // newer store via CREATE TABLE IF NOT EXISTS / index rebuilds).
+    // X-DATA-01-F13: the version probe used to treat every failure as
+    // "fresh DB" — an I/O error, corruption or an unexpected layout
+    // silently fell through to DDL, which could then stamp the CURRENT
+    // schema version over an unknown state. Distinguish the honest
+    // fresh case (exp_meta absent from sqlite_master) from probe
+    // failures, which fail closed. The close runs OUTSIDE the impl-mutex
+    // scope: close() takes that same non-recursive mutex itself.
+    bool schemaProbeFailed = false;
+    QString schemaProbeError;
     {
         QMutexLocker lock( &m_impl->mutex );
-        Stmt stmt( db, QStringLiteral( "SELECT value FROM exp_meta WHERE key='schema_version'" ) );
-        if ( stmt && stmt.stepRow() )
+        Stmt metaProbe( db, QStringLiteral(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='exp_meta'" ) );
+        if ( !metaProbe )
         {
-            const QString existing = stmt.text( 0 );
-            if ( !existing.isEmpty()
-                 && existing != QLatin1String( kExperimentStoreSchemaVersion ) )
+            schemaProbeFailed = true;
+            schemaProbeError = QStringLiteral( "experiment store schema probe failed; refusing to open read-write" );
+        }
+        else if ( metaProbe.stepRow() )
+        {
+            Stmt stmt( db, QStringLiteral( "SELECT value FROM exp_meta WHERE key='schema_version'" ) );
+            if ( !stmt )
             {
-                m_impl->readOnly = true;
-                if ( errorOut )
-                    *errorOut = QStringLiteral(
-                        "experiment schema %1 is newer than supported (%2); opened read-only" )
-                                    .arg( existing, QLatin1String( kExperimentStoreSchemaVersion ) );
-                return true;
+                schemaProbeFailed = true;
+                schemaProbeError = QStringLiteral( "experiment store schema_version unreadable; refusing to open read-write" );
+            }
+            else if ( stmt.stepRow() )
+            {
+                const QString existing = stmt.text( 0 );
+                if ( !existing.isEmpty()
+                     && existing != QLatin1String( kExperimentStoreSchemaVersion ) )
+                {
+                    m_impl->readOnly = true;
+                    if ( errorOut )
+                        *errorOut = QStringLiteral(
+                            "experiment schema %1 is newer than supported (%2); opened read-only" )
+                                        .arg( existing, QLatin1String( kExperimentStoreSchemaVersion ) );
+                    return true;
+                }
             }
         }
+    }
+    if ( schemaProbeFailed )
+    {
+        if ( errorOut )
+            *errorOut = schemaProbeError;
+        close();
+        return false;
     }
     if ( !m_impl->exec(
              "CREATE TABLE IF NOT EXISTS exp_meta("

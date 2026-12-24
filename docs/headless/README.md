@@ -23,6 +23,8 @@ row without a dispatch branch) fails the suite.
 | `catalog` | `export <dir>` |
 | `project` | `info`, `validate`, `health`, `search`, `migrate`, `relink`, `lineage`, `import`, `export-manifest`, `audit` (each `<file.qgz\|.qgs>`) |
 | `data` | `inspect`, `doctor`, `probe`, `capabilities`, `product describe`, `plan`, `stac <dataset>`, `identity <url>`, `cache status\|clear\|<url> [--bytes N]`, `cube plan\|window <spec.json> [-o out.tif]`, `mirror materialize\|stats …` |
+| `data-doctor` | `run <path…>`, `report <in> --format html\|json --out <path>` |
+| `history` | `list`, `show --execution=task-N` — run-record history over a project or governance DB |
 | `data-providers` | (lists registered providers) |
 | `dataset` | `create`, `inspect`, `validate`, `diff`, `stats`, `list`, `version`, `label-schema`, `split`, `leakage` |
 | `experiment` | `create`, `inspect`, `compare`, `list`, `run` |

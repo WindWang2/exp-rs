@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include "support/qsettings_redirect.h"
 #include <QApplication>
 #include <QCoreApplication>
 #include <QSettings>
@@ -7,6 +8,11 @@
 #include <QWidget>
 
 #include "rs_georeferencing_session.h"
+
+// X-BUILD-01-F04: parallel ctest runs of this binary used to share the
+// default QSettings root with every sibling process — redirect before any
+// case touches settings.
+static exprs_test::QSettingsUserRootRedirect s_settingsRedirect;
 
 namespace {
   int argc = 1;
