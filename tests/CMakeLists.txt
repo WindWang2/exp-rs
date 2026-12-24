@@ -5807,6 +5807,12 @@ target_link_libraries(test_data_platform_surface PRIVATE Sicnu::experiment Sicnu
 sicnu_add_test(test_platform7_library TIMEOUT 600 RUN_SERIAL TRUE)
 target_link_libraries(test_platform7_library PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
 
+# Wave 7 (#2865 companion): product-side pin of the promotion generation_config
+# contract (the committed platform7 fixture predates it; fixture update owned
+# by PR #2869).
+sicnu_add_test(test_dataset_wave7_promotion TIMEOUT 300)
+target_link_libraries(test_dataset_wave7_promotion PRIVATE Sicnu::dataset SQLite::SQLite3)
+
 # Platform 8.0 MLOps bridge core: execution→experiment lifecycle recording
 # (truthful states, pins, stale reconciliation). Light target; the workflow
 # adapter E2E lives in test_mlops8_e2e.
@@ -8853,6 +8859,12 @@ if(TARGET sicnu_operators)
   # behavioral gates, derived-product semantics, DN LUT calibration and the
   # end-to-end chain provenance oracle.
   sicnu_add_test(test_sar_radiometric_state)
+
+  # Wave 7 (#2865 companion): the #1165 linear-power domain-assumption contract
+  # for both terrain operators, including the declared-sigma0 leg that
+  # rs_sar_terrain_correction missed (the committed radiometric-state file is
+  # owned by PR #2871).
+  sicnu_add_test(test_sar_wave7_domain_assumed)
 
   # Platform 3.0 feature cube contract.
   sicnu_add_test(test_feature_cube)
