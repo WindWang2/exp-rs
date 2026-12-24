@@ -30,10 +30,13 @@ std::string defaultPluginHostWorkerPath()
 {
     std::filesystem::path exePath;
 #ifdef _WIN32
-    char buffer[ MAX_PATH ];
-    const DWORD size = ::GetModuleFileNameA( nullptr, buffer, MAX_PATH );
-    if ( size > 0 && size < MAX_PATH )
-        exePath = std::filesystem::path( buffer ).parent_path();
+    // #2783: the ANSI module query lossy-transcodes every non-ASCII install
+    // directory (localized user dirs are the norm). Query wide and convert
+    // through UTF-8 — the internal path contract — instead of the code page.
+    wchar_t buffer[ 32768 ];
+    const DWORD size = ::GetModuleFileNameW( nullptr, buffer, 32768 );
+    if ( size > 0 && size < 32768 )
+        exePath = std::filesystem::path( std::wstring( buffer, size ) ).parent_path();
 #else
     std::error_code ec;
     exePath = std::filesystem::read_symlink( "/proc/self/exe", ec ).parent_path();
@@ -43,9 +46,15 @@ std::string defaultPluginHostWorkerPath()
     if ( exePath.empty() )
         return {};
 #ifdef _WIN32
-    return ( exePath / "exprs_plugin_host_worker.exe" ).generic_string();
+    {
+        const std::u8string leaf = ( exePath / "exprs_plugin_host_worker.exe" ).generic_u8string();
+        return std::string( reinterpret_cast<const char *>( leaf.data() ), leaf.size() );
+    }
 #else
-    return ( exePath / "exprs_plugin_host_worker" ).generic_string();
+    {
+        const std::u8string leaf = ( exePath / "exprs_plugin_host_worker" ).generic_u8string();
+        return std::string( reinterpret_cast<const char *>( leaf.data() ), leaf.size() );
+    }
 #endif
 }
 

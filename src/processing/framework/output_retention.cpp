@@ -324,8 +324,8 @@ bool writeJsonFileAtomically( const std::string &path, const Json::Value &doc, s
 {
     const std::string text = Json::writeString( Json::StreamWriterBuilder(), doc ) + "\n";
     const fs::path target = portable::pathFromUtf8( path );
-    const fs::path temp = target.parent_path() /
-                          ( target.filename().string() + ".tmp-" + std::to_string( portable::pid() ) );
+    fs::path temp = target;
+    temp += ".tmp-" + std::to_string( portable::pid() );
     {
         std::ofstream out( temp, std::ios::binary | std::ios::trunc );
         if ( !out )
@@ -577,7 +577,7 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
         {
             if ( !previousManifestBytes.empty() )
             {
-                std::ofstream restoreOut( result.manifestPath, std::ios::binary | std::ios::trunc );
+                std::ofstream restoreOut( portable::pathFromUtf8( result.manifestPath ), std::ios::binary | std::ios::trunc );
                 restoreOut.write( previousManifestBytes.data(),
                                   static_cast<std::streamsize>( previousManifestBytes.size() ) );
             }
@@ -625,6 +625,13 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
         if ( !sizeEc )
             row.bytes = realBytes;
         row.sha256 = sha256HexFile( portable::pathToUtf8( target ) );
+        // #2766 fail-closed: a moved file that cannot be hashed (vanishing
+        // media, ACP-mangled path before the portable conversion, IO fault)
+        // must not enter the manifest as an "ok" row — its empty digest
+        // could never verify, making the archive unexportable after the
+        // fact. Roll the batch back instead.
+        if ( row.sha256.empty() )
+            return rollback( "io", "moved file could not be hashed: " + portable::pathToUtf8( target ) );
     }
 
     // Batch manifest (export-manifest vocabulary; `outputs verify` works on
@@ -633,9 +640,9 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     // replace cannot exist — pre-existing cold targets are refused), so
     // verify keeps describing earlier batches too. Previous bytes are
     // staged for exact restoration on rollback (R2-3).
-    const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
+    const std::string manifestPath = portable::pathToUtf8( portable::pathFromUtf8( coldRoot ) / "manifest.json" );
     {
-        std::ifstream previousIn( manifestPath, std::ios::binary );
+        std::ifstream previousIn( portable::pathFromUtf8( manifestPath ), std::ios::binary );
         if ( previousIn )
             previousManifestBytes.assign( ( std::istreambuf_iterator<char>( previousIn ) ),
                                           std::istreambuf_iterator<char>() );
@@ -765,7 +772,7 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
                 portable::pathFromUtf8( coldRoot ) / "manifest.json" );
             // Byte-exact, non-atomic rewrite — same idiom as the archive
             // rollback's manifest restore above.
-            std::ofstream restoreOut( manifestToRestore, std::ios::binary | std::ios::trunc );
+            std::ofstream restoreOut( portable::pathFromUtf8( manifestToRestore ), std::ios::binary | std::ios::trunc );
             restoreOut.write( previousManifestBytes.data(),
                               static_cast<std::streamsize>( previousManifestBytes.size() ) );
             restoreOut.close();
@@ -867,9 +874,9 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
             missingColdFiles.insert( row.coldRelativePath );
         remaining.push_back( std::move( row ) );
     }
-    const std::string manifestPath = ( portable::pathFromUtf8( coldRoot ) / "manifest.json" ).string();
+    const std::string manifestPath = portable::pathToUtf8( portable::pathFromUtf8( coldRoot ) / "manifest.json" );
     {
-        std::ifstream previousIn( manifestPath, std::ios::binary );
+        std::ifstream previousIn( portable::pathFromUtf8( manifestPath ), std::ios::binary );
         if ( previousIn )
         {
             previousManifestExisted = true;

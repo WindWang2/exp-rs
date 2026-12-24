@@ -1,6 +1,7 @@
 // crash_record.cpp — implementation of the crash record contract (see
 // crash_record.h). The crash-path section is deliberately primitive:
 // fixed buffers, snprintf, clock_gettime, open/write/close only.
+#include "platform/portable.h"
 #include "crash_record.h"
 
 #include "autosave_store.h" // writeFileSyncAtomic + session file helpers
@@ -66,7 +67,10 @@ char g_altStack[ kAltStackBytes ];
 /// behaviorally identical at the syscall level).
 int crashOpen( const char *path )
 {
-  return ::_open( path, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, 0644 );
+  // #2839: the path contract is UTF-8 — the narrow CRT open decodes through
+  // the ANSI code page, so a Chinese session directory read as missing.
+  return ::_wopen( sicnu::portable::wideFromUtf8( path ).c_str(),
+                   _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, 0644 );
 }
 void crashClose( int fd ) { ::_close( fd ); }
 int crashWrite( int fd, const char *data, unsigned len ) { return ::_write( fd, data, len ); }
@@ -88,13 +92,13 @@ int crashWrite( int fd, const char *data, size_t len )
 
 bool fileExists( const std::string &path )
 {
-  struct stat st;
-  return ::stat( path.c_str(), &st ) == 0 && S_ISREG( st.st_mode );
+  std::error_code ec;
+  return std::filesystem::is_regular_file( sicnu::portable::pathFromUtf8( path ), ec ) && !ec;
 }
 
 std::string readFileOrEmpty( const std::string &path )
 {
-  std::ifstream in( path, std::ios::binary );
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !in )
     return std::string();
   std::ostringstream buffer;
@@ -168,7 +172,12 @@ bool CrashRecord::markCleanExit( const std::string &sessionDir )
   bool clean = true;
   for ( const char *name : { kSessionLiveFile, kCrashRecordFile } )
   {
-    if ( ::unlink( joinPath( sessionDir, name ).c_str() ) != 0 && errno != ENOENT )
+    // ENOENT-equivalent semantics of the old unlink check: filesystem remove
+    // reports "missing" as a non-error false, so any error_code IS a real
+    // failure (the Windows-wide boundary rides pathFromUtf8, #2839).
+    std::error_code rmEc;
+    std::filesystem::remove( sicnu::portable::pathFromUtf8( joinPath( sessionDir, name ) ), rmEc );
+    if ( rmEc )
       clean = false;
   }
   return clean;
@@ -258,13 +267,19 @@ bool CrashRecord::archiveCrashRecord( const std::string &sessionDir )
 #if defined( _WIN32 )
   // std::filesystem::rename does not overwrite on Windows — drop the old
   // archive first (the newest crash replaces it, review F-18).
-  std::filesystem::remove( archivePath, std::error_code{} );
+  {
+    std::error_code archiveRmEc;
+    std::filesystem::remove( sicnu::portable::pathFromUtf8( archivePath ), archiveRmEc );
+  }
 #endif
   std::error_code ec;
-  std::filesystem::rename( crashPath, archivePath, ec );
-  if ( ec && std::filesystem::exists( crashPath ) )
+  std::filesystem::rename( sicnu::portable::pathFromUtf8( crashPath ), sicnu::portable::pathFromUtf8( archivePath ), ec );
+  if ( ec && std::filesystem::exists( sicnu::portable::pathFromUtf8( crashPath ) ) )
     return false;
-  ::unlink( joinPath( sessionDir, kSessionLiveFile ).c_str() );
+  {
+    std::error_code liveRmEc;
+    std::filesystem::remove( sicnu::portable::pathFromUtf8( joinPath( sessionDir, kSessionLiveFile ) ), liveRmEc );
+  }
   return !fileExists( crashPath );
 }
 

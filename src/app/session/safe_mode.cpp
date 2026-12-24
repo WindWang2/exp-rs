@@ -2,6 +2,8 @@
 // safe_mode.h). Pure file + atomics; the engagement actions themselves
 // (offline gate, preference override, plugin skip) live at the call sites
 // that own those seams (main.cpp / main_window.cpp).
+#include <filesystem>
+#include "platform/portable.h"
 #include "safe_mode.h"
 
 #include "autosave_store.h" // writeFileSyncAtomic
@@ -33,8 +35,8 @@ std::atomic<bool> g_safeModeActive{ false };
 
 bool fileExists( const std::string &path )
 {
-  struct stat st;
-  return ::stat( path.c_str(), &st ) == 0 && S_ISREG( st.st_mode );
+  std::error_code ec;
+  return std::filesystem::is_regular_file( sicnu::portable::pathFromUtf8( path ), ec ) && !ec;
 }
 
 std::string joinPath( const std::string &dir, const char *fileName )
@@ -109,7 +111,7 @@ SafeModeRequest SafeMode::readRequestMarker( const std::string &sessionDir )
   if ( path.empty() || !fileExists( path ) )
     return request;
 
-  std::ifstream in( path, std::ios::binary );
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !in )
     return request;
   std::ostringstream buffer;
@@ -137,7 +139,9 @@ bool SafeMode::clearRequestMarker( const std::string &sessionDir )
 {
   if ( sessionDir.empty() )
     return false;
-  if ( ::unlink( requestMarkerPath( sessionDir ).c_str() ) != 0 && errno != ENOENT )
+  std::error_code rmEc;
+  std::filesystem::remove( sicnu::portable::pathFromUtf8( requestMarkerPath( sessionDir ) ), rmEc );
+  if ( rmEc )
     return false;
   return true;
 }

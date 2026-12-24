@@ -10,6 +10,8 @@
 
 #include <condition_variable>
 #include <cstdlib>
+#include "platform/portable.h"
+
 #include <cstring>
 #include <map>
 #include <string>
@@ -134,7 +136,12 @@ std::shared_ptr<PluginHostProcessSession> PluginHostProcessSession::spawn(
         return {};
     }
 #ifdef _WIN32
-    const DWORD attributes = ::GetFileAttributesA( options.workerPath.c_str() );
+    // #2783: workerPath is UTF-8 by contract — GetFileAttributesA decodes it
+    // through the ANSI code page, so every non-ASCII install path read as
+    // missing. Widen through UTF-8 -> UTF-16 like the CreateProcessW call
+    // below already does.
+    const std::wstring wideWorkerPath = sicnu::portable::wideFromUtf8( options.workerPath );
+    const DWORD attributes = ::GetFileAttributesW( wideWorkerPath.c_str() );
     if ( attributes == INVALID_FILE_ATTRIBUTES )
     {
         diagnostics.add( PluginDiagnosticCode::HostProcessUnavailable,
