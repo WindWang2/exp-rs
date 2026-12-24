@@ -27,7 +27,29 @@
 
 ## FAST_SUITE — 基线复跑（R1）
 
-（待 R1 回填）
+（待 R1 回填；基线 = 接续第六波已清偿状态后的本机全量复跑，见 D-010）
+
+## 接续执行记录（2026-12-25 00:00–01:00）
+
+| 断言 | 命令 | 结果 |
+| --- | --- | --- |
+| 运行器 cherry-pick | `git cherry-pick 7cca517203 c3bd2b6e6e a3cc58ac62` | 3 提交落位（406c3b8778/b8abc0a810/737a16a147），仅 `scripts/dev/run_fast_suite.py` |
+| 11 提交 cherry-pick | `/tmp/cherry_pick_11.sh`（逐提交 cherry-pick + .planning 冲突丢弃 + 排除文件回退 + amend） | 11/11 落位：d698fd2c81/5df691737a/6aef135117/5bb68fd4cf/bef643985f/efc5a7eaad/4811c470c2/c764891241/c540997fe9/50914a371d/88d09bb8f8；**0 冲突**（.planning/ 文件按 D-002 丢弃） |
+| 排除文件回退验证 | `git diff --quiet 8de0c23f44 HEAD -- <file>` × 11 | 11/11 OK（与 origin/master 逐字节一致） |
+| 第六波 planning 目录 | `ls .planning/ \| grep foundation-fast` | 仅本 track 目录（-b），无第六波目录 |
+| `.github` 零改动 | `git diff --name-only 8de0c23f44 HEAD -- .github` | 空，0 行（gate 6 预检通过） |
+| 未提交改动拆分与采纳 | `git apply --check /tmp/adopt_src.diff /tmp/adopt_tests.diff` → apply → commit | `3f3a56e582`，34 文件 +337/−69；排除 `src/agent/agent_copilot_dock_widget.cpp`（PR 并集）与 `tests/test_r31_t01_model_identity.cpp`（PR 并集） |
+| 构建中断 ×2 | `ninja: build stopped: interrupted by user.`（外部信号，非本 track；00:29 汇编器段错误一次 + 00:53 外部中断一次） | 均断点续跑成功；详见下方构建节 |
+| 重配置并入 cherry-pick | 重启构建后 ninja 自动触发 CMake reconfigure（log 首行为 "-- Test harness env (#730)..."） | tests/CMakeLists.txt 与 cmake/SicnuTestEnv.cmake 的变更已进 manifest |
+
+## 构建（接续树）
+
+| 项 | 值 |
+| --- | --- |
+| 命令 | `cmake --build --preset linux-dev`（Ninja，-j2 preset 钉定） |
+| 资源采样 | `.build/build_resources.log`（60 s 间隔；采样器一度被误清理后重启） |
+| 并行竞争 | 宿主另有其它 track 构建（观测 4 × cc1plus，load 3.4–6.2，阈值 24 未触发降级） |
+| 状态 | 进行中（pass 2：重配置 + cherry-pick 增量；pass 1 的 qgis_core 等 src/core 目标未受 cherry-pick 影响、对象复用） |
 
 ## 轮次表
 
