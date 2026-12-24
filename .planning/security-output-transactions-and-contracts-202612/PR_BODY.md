@@ -6,10 +6,17 @@
 > master 只读（分支自 `origin/master` = `8de0c23f44` 分出）；force push 禁止；
 > 本 PR 创建后不合并、不读取检查状态。
 
-与开放 PR 的文件级比对见 BASELINE.md「OWNED_BY_OPEN_PR」表：#2863/#2864 的认领
-issue 与本 track 21 条零交集；重叠文件中仅
-`src/operators/runtime/python_environment.cpp`（#2773）按 GOAL 指定处置为
-deferred，其余修复位点与 #2863 的 parseBounded hunks 不相交（逐 hunk 核对）。
+与开放 PR 的文件级比对见 BASELINE.md「OWNED_BY_OPEN_PR」表：Phase 0（00:22–00:38）时仅有
+#2863/#2864 两个开放 PR，认领交集为 0。
+
+> **⚠️ 合并前必读：与本分支创建后新出现的开放 PR 重叠**
+>
+> - **#2869**（`zcode/p1-batch3-202612` → base `zcode/p1-batch2-202612`，栈式叠在 #2864/#2863 之上，**未合入 master**，创建于 `2026-12-24T01:56:41Z`（= 本地 `09:56:41 +0800`），晚于 Phase 0 约 9.4 小时，且晚于本分支全部 20 条修复的提交时间 `01:42`–`02:29` 本地）在正文中认领并实现了本 track 21 条中的 **13 条**：`#2761 #2763 #2767 #2768 #2772 #2782 #2784 #2785 #2786 #2787 #2797 #2798 #2799`。本分支对它们的实现已独立红→绿验证完成，未因一个未合并的后至 PR 销毁已完成工作（裁决与备选分析见 `DECISIONS.md` **D-012**）。两边有 22 个文件 hunk 区间直接重叠，**合并时大概率冲突，请维护者二选一或择一合并**。
+> - **#2761 存在语义分歧**：本分支用 `effectiveBandRadiometricState(src, band)` 写 dataset 级状态；#2869 用新增 `speckleOutputStateToken(src, band)`（混合波段不写 dataset 级 token）并另改 `rs_sar_speckle_operator.cpp` 写 band-map。合并时须二选一。
+> - **仅本 PR 提供的修复（#2869 未覆盖）**：`#2762`（MODIS warp 输出事务化）、`#2769`（recode NoData）、`#2777`（CN BandID 归一）、`#2783`（Windows worker 宽字符路径）、`#2796`（ELF 解析有界化）、`#2818`/`#2819`（OBIA busy 与拒绝回滚）。#2773 仍按 GOAL 指定 `deferred-owned-by-2863`。
+> - **与 #2866 / #2867 / #2868 的文本插入重叠**（若它们先合入 master）：`.gitignore` 白名单段（取并集即可）、`CHANGELOG.md` 顶部 `[Unreleased]` 小节（上下并存即可）、`tests/CMakeLists.txt`（hunk 区间不相交）。
+
+下表「状态」指**本 PR 分支自身**对该 issue 的处置结果。
 
 ## Issue 处置表（21 行，每行有且仅有一个状态）
 

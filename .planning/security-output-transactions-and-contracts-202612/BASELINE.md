@@ -133,3 +133,11 @@ Captured: 2026-12-24 · worktree `../exp-rs-security-output-transactions-and-con
 - `tests/test_obia_operators.cpp:456`（#2798）
 - `tests/test_app_swarm_w4_21.cpp:561`（#2818，仅源码字符串匹配）
 - raster_resample / native_clip（#2767）：无既有行为测试（`git grep` 确认）
+
+---
+
+## 勘误与基线后外部变化（Phase 6 审查 #1 后追加；上方 Phase 0 快照原文保留）
+
+1. **行 28 `catalog_service.cpp`**：#2863 在该文件的实际 hunk 是 #2759 `readJsonFile` 的 `parseBounded` 迁移（非「#2774 collection 过滤修复」，后者在 `src/geospatial/catalog/asset_query.cpp`）。本分支未修改该文件。（R1-03）
+2. **行 19/22 计数笔误**：#2863 正文实际列 14 个 P0 编号 + 18 个不同 P1 编号；与本 track 21 条交集仍为 0。（R1-04）
+3. **行 18/21-22 开放 PR 快照时效**：Phase 0（00:22–00:38）时只有 #2863/#2864，重叠为 0 属实。此后（按 UTC `createdAt` 换算本地 UTC+8）新出现 #2866（本地 `03:06`）/ #2867（本地 `04:54`）/ #2868（本地 `04:56`）与 **#2869**（`2026-12-24T01:56:41Z` = 本地 `09:56:41`，认领 21 条中的 13 条，base 为未合并的 `zcode/p1-batch2-202612`）——均晚于 Phase 0（本地 `00:22–00:38`）与当时 `gh pr list` 结果；#2869 甚至晚于本分支 20 条修复的全部提交（本地 `01:42`–`02:29`）。处置与冲突预案见 DECISIONS **D-012 / D-013** 及 PR_BODY 顶部披露。
