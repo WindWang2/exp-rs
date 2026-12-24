@@ -163,7 +163,7 @@ TEST_CASE( "classification promotion maps raw values to class codes",
         if ( sample.kind() != SampleKind::Polygon )
             continue;
         ++polygonSamples;
-        const auto tips = fx.store.annotationsOfSample( sample.sampleId() );
+        const auto tips = fx.store.annotationsOfSample( sample.sampleId(), fx.versionId.toString() );
         REQUIRE( tips.size() == 1 );
         promotedCodes.append( tips.first().classCode() );
         // The class code is ontology-backed: the annotation names the schema
@@ -304,7 +304,7 @@ TEST_CASE( "segmentation and annotation promotion record provenance",
 
     // Both the object's own annotation and this one name the governing
     // ontology, so every stored class code stays resolvable.
-    const auto existingTips = fx.store.annotationsOfSample( existingId );
+    const auto existingTips = fx.store.annotationsOfSample( existingId, fx.versionId.toString() );
     REQUIRE( existingTips.size() == 1 );
     CHECK( existingTips.first().labelSchemaId() == schema.schemaId() );
     CHECK( existingTips.first().classCode() == QStringLiteral( "water" ) );
@@ -317,7 +317,7 @@ TEST_CASE( "segmentation and annotation promotion record provenance",
         if ( sample.kind() != SampleKind::Object )
             continue;
         ++objectSamples;
-        const auto segTips = fx.store.annotationsOfSample( sample.sampleId() );
+        const auto segTips = fx.store.annotationsOfSample( sample.sampleId(), fx.versionId.toString() );
         REQUIRE( segTips.size() == 1 );
         CHECK( segTips.first().labelSchemaId() == schema.schemaId() );
     }

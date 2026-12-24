@@ -279,8 +279,12 @@ class DatasetStore
     /// Full revision history, revision 1 first.
     QVector<AnnotationRecord> annotationHistory( const QString &annotationId,
         QString *scanError = nullptr ) const;
-    /// Current (tip) annotations targeting one sample, revision-ascending.
+    /// Current (tip) annotations targeting one sample WITHIN one dataset
+    /// version, revision-ascending. The version binding is mandatory (#2784):
+    /// sample ids may be reused across derived versions, and an unversioned
+    /// scan mixes newer-version labels into the audited version.
     QVector<AnnotationRecord> annotationsOfSample( const QString &sampleId,
+                                                   const QString &datasetVersionId,
                                                    qint64 limit = 1000,
         QString *scanError = nullptr ) const;
     /// Newest tip annotation among all chains targeting one sample
@@ -288,6 +292,7 @@ class DatasetStore
     /// Callers wanting "the current label" must use this: annotationsOfSample
     /// is revision-ascending, so limit=1 returns the OLDEST chain tip.
     std::optional<AnnotationRecord> latestAnnotationTip( const QString &sampleId,
+                                                          const QString &datasetVersionId,
                                                           QString *scanError = nullptr ) const;
 
     // --- split manifests & leakage reports (goal §18/§19) -----------------------

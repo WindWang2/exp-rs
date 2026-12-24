@@ -689,7 +689,7 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
         for ( const auto &sample : page.value().samples )
         {
             samples.append( sample );
-            const auto annotations = store.annotationsOfSample( sample.sampleId() );
+            const auto annotations = store.annotationsOfSample( sample.sampleId(), versionId.toString() );
             for ( const auto &annotation : annotations )
             {
                 if ( !annotation.classCode().isEmpty() )
@@ -1225,7 +1225,7 @@ QVector<SampleCatalogRow> loadCatalogRows( DatasetStore &store, const DatasetVer
             row.year = prov.value( QStringLiteral( "year" ) ).toInt();
             row.quality = prov.value( QStringLiteral( "quality" ) ).toString();
             const std::optional<AnnotationRecord> tip =
-                store.latestAnnotationTip( sample.sampleId() );
+                store.latestAnnotationTip( sample.sampleId(), versionId.toString() );
             if ( tip )
             {
                 row.labelSource = tip->sourceType();
