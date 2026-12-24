@@ -172,8 +172,8 @@ TEST_CASE( "Data-defined dialogs tolerate selected rules without symbols", "[gui
   ensureApp();
   std::unique_ptr<QgsMarkerSymbol> marker( QgsMarkerSymbol::createSimple( {} ) );
   marker->setDataDefinedSize( QgsProperty::fromExpression( "2+3" ) );
-  QgsDataDefinedSizeDialog size( { nullptr, marker.get() }, nullptr );
-  QgsDataDefinedRotationDialog rotation( { nullptr, marker.get() }, nullptr );
+  QgsDataDefinedSizeDialog size( { marker.get() }, nullptr );
+  QgsDataDefinedRotationDialog rotation( { marker.get() }, nullptr );
 
   // Construction must neither drop the seeded size expression nor invent a
   // rotation override — the exact expression string, not mere isActive(),
