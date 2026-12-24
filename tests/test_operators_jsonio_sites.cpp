@@ -117,3 +117,15 @@ TEST_CASE( "plugin_package trust store uses the shared bounded reader",
   CHECK( window.find( "Json::CharReaderBuilder" ) == std::string::npos );
   CHECK( window.find( "parseFromStream" ) == std::string::npos );
 }
+
+TEST_CASE( "lab_cockpit_dock loadJsonFile uses the shared bounded reader",
+           "[app][jsonio_sites][lab_cockpit_dock]" )
+{
+  const std::string source = readSource( "src/app/teaching/lab_cockpit_dock.cpp" );
+  const std::size_t site = source.find( "Json::Value LabCockpitDock::loadJsonFile" );
+  REQUIRE( site != std::string::npos );
+  const std::string window = source.substr( site, source.find( "findAvailabilityLabSlice" ) - site );
+  REQUIRE( window.find( "sicnu::jsonio::parseBounded" ) != std::string::npos );
+  CHECK( window.find( "Json::CharReaderBuilder" ) == std::string::npos );
+  CHECK( window.find( "reader->parse" ) == std::string::npos );
+}

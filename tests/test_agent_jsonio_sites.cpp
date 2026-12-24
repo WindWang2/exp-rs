@@ -8,6 +8,7 @@
 
 #include "agent/cartography/solution_registry.h"
 #include "agent/cartography/style_spec.h"
+#include "agent/autonomy/autonomy_policy.h"
 #include "agent/copilot_tool_gate.h"
 #include "agent/spatial_tools/temporal_workspace_tools.h"
 #include "agent/spatial_tools/vector_inspect_tool.h"
@@ -320,11 +321,36 @@ TEST_CASE( "copilot gate degrades a depth-bombed argument blob to the unexpanded
            "[agent][jsonio_sites][copilot_tool_gate]" )
 {
   const std::string bomb( 500, '[' );
-  Json::Value arguments( Json::Value( bomb ) );
+  const Json::Value arguments{ Json::Value{ bomb } };
   Json::Value decoded;
   REQUIRE_NOTHROW( decoded = sicnu::agent::copilot_gate::decodeStringArguments( arguments ) );
   // The model-controlled text degrades to the unexpanded string form, never
-  // an escaping exception.
+  // an escaping exception. (Braced init: the parenthesized form is a vexing
+  // parse — GCC declares a function, and the function-to-pointer-to-bool
+  // conversion then feeds the gate Json::Value(true) instead of the blob.)
   CHECK( decoded.isString() );
   CHECK( decoded.asString() == bomb );
+}
+
+TEST_CASE( "parseAutonomyPolicyJson projects a minimal policy document through the bounded reader",
+           "[agent][jsonio_sites][autonomy_policy]" )
+{
+  const std::string doc = R"({"schema": "sicnu.autonomy-policy/1"})";
+  const sicnu::agent::autonomy::AutonomyPolicyParseResult ok = sicnu::agent::autonomy::parseAutonomyPolicyJson( doc );
+  // The parse succeeded: no parse-failure marker among the typed errors.
+  bool parseFailed = false;
+  for ( const std::string &e : ok.errors )
+    if ( e == "policy.json.parse_failed" )
+      parseFailed = true;
+  CHECK_FALSE( parseFailed );
+}
+
+TEST_CASE( "parseAutonomyPolicyJson turns a depth bomb into the typed parse-failure marker",
+           "[agent][jsonio_sites][autonomy_policy]" )
+{
+  const std::string bomb( 500, '[' );
+  const sicnu::agent::autonomy::AutonomyPolicyParseResult result =
+      sicnu::agent::autonomy::parseAutonomyPolicyJson( bomb );
+  REQUIRE_FALSE( result.errors.empty() );
+  CHECK( result.errors.front() == "policy.json.parse_failed" );
 }
