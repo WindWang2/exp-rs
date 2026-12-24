@@ -277,6 +277,21 @@ Json::Value RsSarSpeckleOperator::run(const Json::Value& params,
         context.reportProgress(0.1 + 0.85 * (b + 1) / bandCount, "Filtered band");
     }
 
+    // Propagate the per-band radiometric-state contract (#2761): a filtered
+    // band keeps its own sigma0/gamma0 identity, so the output of a mixed
+    // geocode product carries the band map describing the bands actually
+    // filtered. All-band mode copies the input map verbatim (1:1 order);
+    // single-band mode writes the one selected band's state.
+    const QString inputMap = sicnu::sar::datasetMeta( src, sicnu::sar::kGeocodeBandStatesKey ).trimmed();
+    if ( !inputMap.isEmpty() )
+    {
+        QStringList outStates;
+        for ( int ob = 0; ob < bandCount; ++ob )
+            outStates.append( sicnu::sar::effectiveBandRadiometricState( src, firstBand + ob ) );
+        dst.setMetadataItem( QString::fromLatin1( sicnu::sar::kGeocodeBandStatesKey ),
+                             outStates.join( QLatin1Char( ',' ) ) );
+    }
+
     QString error;
     if (!dst.closeWithError(&error)) {
         throw RSOperatorError(ErrorCode::GdalError, "Failed to finalize output: " +
