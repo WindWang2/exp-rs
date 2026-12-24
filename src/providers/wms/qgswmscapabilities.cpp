@@ -55,6 +55,10 @@ bool QgsWmsSettings::parseUri( const QString &uriString )
   }
 
   mAuth.mHttpHeaders = uri.httpHeaders();
+  // Scope the credentials to the service they were configured for (#2843):
+  // operation URLs inside capabilities are attacker-controlled input, and
+  // without this the authcfg/basic material would follow them onto any host.
+  mAuth.mReferenceUrl = uri.param( u"url"_s );
   mXyz = false; // assume WMS / WMTS
 
   if ( uri.hasParam( u"interpretation"_s ) )

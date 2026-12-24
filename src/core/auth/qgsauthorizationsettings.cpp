@@ -28,8 +28,31 @@ QgsAuthorizationSettings::QgsAuthorizationSettings( const QString &userName, con
   , mAuthCfg( authcfg )
 {}
 
+namespace
+{
+  // scheme+host+effective-port — default ports normalize so
+  // http://h and http://h:80 compare equal.
+  bool sameServiceOrigin( const QUrl &a, const QUrl &b )
+  {
+    const auto portOf = []( const QUrl &u ) {
+      if ( u.port() != -1 )
+        return u.port();
+      return u.scheme().compare( u"https"_s, Qt::CaseInsensitive ) == 0 ? 443 : 80;
+    };
+    return a.scheme().compare( b.scheme(), Qt::CaseInsensitive ) == 0
+           && a.host().compare( b.host(), Qt::CaseInsensitive ) == 0
+           && portOf( a ) == portOf( b );
+  }
+}
+
 bool QgsAuthorizationSettings::setAuthorization( QNetworkRequest &request ) const
 {
+  if ( !mReferenceUrl.isEmpty() && !sameServiceOrigin( QUrl( mReferenceUrl ), request.url() ) )
+  {
+    QgsDebugError( u"authorization suppressed: request origin %1 differs from the service origin the credentials were configured for"_s
+                   .arg( request.url().host() ) );
+    return true; // not an error — the request proceeds WITHOUT credentials
+  }
   if ( !mAuthCfg.isEmpty() ) // must be non-empty value
   {
 #ifdef HAVE_AUTH

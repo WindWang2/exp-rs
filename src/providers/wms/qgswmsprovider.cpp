@@ -65,6 +65,7 @@
 #include <QJsonArray>
 #include <QNetworkDiskCache>
 #include <QNetworkProxy>
+#include <QHostAddress>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
@@ -331,17 +332,82 @@ QgsWmsProvider *QgsWmsProvider::clone() const
   return provider;
 }
 
+
+namespace
+{
+  /// #2843: capabilities documents are UNTRUSTED remote input — an
+  /// OnlineResource pointing at loopback/private/link-local space turns
+  /// rendering, identify or legend fetches into second-order SSRF (the
+  /// 169.254.169.254 metadata endpoint being the canonical target). The
+  /// user-TYPED service URL stays unrestricted: intranet WMS is legitimate.
+  /// Mirrors geospatial/remote/offline_gate.cpp's non-resolving check;
+  /// vendored qgis_core cannot link first-party code, so the literal
+  /// parsing lives here deliberately — keep the two implementations in sync.
+  bool wmsCapabilitiesHostIsSafe( const QString &href )
+  {
+    const QUrl url = QUrl::fromUserInput( href );
+    const QString host = url.host().toLower();
+    if ( host.isEmpty() )
+      return false;
+    if ( host == u"localhost"_s || host.endsWith( u".localhost"_s )
+         || host.endsWith( u".local"_s ) || host.endsWith( u".internal"_s )
+         || host.endsWith( u".lan"_s ) || host.endsWith( u".home"_s ) )
+      return false;
+    const QHostAddress address( host );
+    if ( !address.isNull() )
+    {
+      if ( address.isLoopback() || address.isLinkLocal() || address.isMulticast()
+           || address.isBroadcast() )
+        return false;
+      // Private ranges Qt does not classify: IPv4 10/8, 172.16/12,
+      // 192.168/16, CGNAT 100.64/10, unspecified 0.0.0.0; IPv6 fc00::/7.
+      if ( address.protocol() == QAbstractSocket::IPv4Protocol )
+      {
+        const quint32 v4 = address.toIPv4Address();
+        const quint8 a = static_cast<quint8>( v4 >> 24 );
+        const quint8 b = static_cast<quint8>( v4 >> 16 );
+        if ( a == 0 || a == 10 || ( a == 172 && b >= 16 && b <= 31 )
+             || ( a == 192 && b == 168 ) || ( a == 100 && b >= 64 && b <= 127 ) )
+          return false;
+      }
+      else if ( address.protocol() == QAbstractSocket::IPv6Protocol )
+      {
+        const Q_IPV6ADDR v6 = address.toIPv6Address();
+        if ( ( v6[0] & 0xfe ) == 0xfc ) // fc00::/7 unique-local
+          return false;
+      }
+    }
+    return true;
+  }
+} // namespace
+
 QString QgsWmsProvider::getMapUrl() const
 {
-  return mCaps.mCapabilities.capability.request.getMap.dcpType.isEmpty() ? mSettings.mBaseUrl
-                                                                         : prepareUri( mCaps.mCapabilities.capability.request.getMap.dcpType.front().http.get.onlineResource.xlinkHref );
+  if ( mCaps.mCapabilities.capability.request.getMap.dcpType.isEmpty() )
+    return mSettings.mBaseUrl;
+  const QString href = mCaps.mCapabilities.capability.request.getMap.dcpType.front().http.get.onlineResource.xlinkHref;
+  if ( !wmsCapabilitiesHostIsSafe( href ) )
+  {
+    QgsMessageLog::logMessage( tr( "WMS capabilities GetMap OnlineResource points at a non-public host and was refused: %1" )
+                               .arg( QUrl( href ).host() ), tr( "WMS" ) );
+    return mSettings.mBaseUrl; // safe degradation to the user-typed service URL
+  }
+  return prepareUri( href );
 }
 
 
 QString QgsWmsProvider::getFeatureInfoUrl() const
 {
-  return mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.isEmpty() ? mSettings.mBaseUrl
-                                                                                 : prepareUri( mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.front().http.get.onlineResource.xlinkHref );
+  if ( mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.isEmpty() )
+    return mSettings.mBaseUrl;
+  const QString href = mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.front().http.get.onlineResource.xlinkHref;
+  if ( !wmsCapabilitiesHostIsSafe( href ) )
+  {
+    QgsMessageLog::logMessage( tr( "WMS capabilities GetFeatureInfo OnlineResource points at a non-public host and was refused: %1" )
+                               .arg( QUrl( href ).host() ), tr( "WMS" ) );
+    return mSettings.mBaseUrl;
+  }
+  return prepareUri( href );
 }
 
 QString QgsWmsProvider::getTileUrl() const
@@ -353,7 +419,14 @@ QString QgsWmsProvider::getTileUrl() const
   }
   else
   {
-    return prepareUri( mCaps.mCapabilities.capability.request.getTile.dcpType.front().http.get.onlineResource.xlinkHref );
+    const QString href = mCaps.mCapabilities.capability.request.getTile.dcpType.front().http.get.onlineResource.xlinkHref;
+    if ( !wmsCapabilitiesHostIsSafe( href ) )
+    {
+      QgsMessageLog::logMessage( tr( "WMS capabilities GetTile OnlineResource points at a non-public host and was refused: %1" )
+                                 .arg( QUrl( href ).host() ), tr( "WMS" ) );
+      return QString();
+    }
+    return prepareUri( href );
   }
 }
 
@@ -451,6 +524,16 @@ QString QgsWmsProvider::getLegendGraphicUrl() const
     }
   }
 
+  // Every source above is capabilities-derived untrusted input (#2843) —
+  // style legendURLs, the GetLegendGraphic operation href and WMTS
+  // legendURLs alike. An empty return simply means "no legend", which the
+  // callers already render as absence.
+  if ( !url.isEmpty() && !wmsCapabilitiesHostIsSafe( url ) )
+  {
+    QgsMessageLog::logMessage( tr( "WMS legend URL points at a non-public host and was refused: %1" )
+                               .arg( QUrl( url ).host() ), tr( "WMS" ) );
+    return QString();
+  }
   return url.isEmpty() ? url : prepareUri( url );
 }
 
