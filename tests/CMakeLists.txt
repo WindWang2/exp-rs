@@ -12490,7 +12490,9 @@ add_executable(test_final_challenge
   test_final_challenge.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_empty_state_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/log_panel.cpp
+  ${CMAKE_SOURCE_DIR}/docs/design/ui/svg-icons/icons.qrc
 )
+set_target_properties(test_final_challenge PROPERTIES AUTORCC ON)
 target_link_libraries(test_final_challenge PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
