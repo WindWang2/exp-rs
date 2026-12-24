@@ -11,6 +11,7 @@
  *   * the headless store resolution follows SICNU_MCP_WORKSPACE
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -140,7 +141,7 @@ TEST_CASE( "spatial:notifications resolves the MCP workspace store",
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     sicnu::app::NotificationStore::instance().close();
-    setenv( "SICNU_MCP_WORKSPACE", dir.path().toUtf8().constData(), 1 );
+    exprs_test::setEnv( "SICNU_MCP_WORKSPACE", dir.path().toUtf8().constData() );
 
     sicnu::agent::spatial_tools::NotificationsTool tool;
     const auto result = tool.execute( Json::Value( Json::objectValue ) );
@@ -150,6 +151,6 @@ TEST_CASE( "spatial:notifications resolves the MCP workspace store",
         std::filesystem::path( dir.path().toStdString() )
         / ".exp-rs-governance" / "mcp.governance.db" ) );
 
-    unsetenv( "SICNU_MCP_WORKSPACE" );
+    exprs_test::unsetEnv( "SICNU_MCP_WORKSPACE" );
     sicnu::app::NotificationStore::instance().close();
 }

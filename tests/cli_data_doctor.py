@@ -235,16 +235,34 @@ def main():
         sigint_ok = False
         envelope = None
         for delay in (2.0, 1.0):
+            # Windows: Popen.send_signal(SIGINT) raises ValueError — the CRT
+            # only routes console control events, so the child spawns in its
+            # own process group and the interrupt rides CTRL_C_EVENT (which
+            # the CRT surfaces as SIGINT to the std::signal handler).
+            popen_kwargs = {}
+            if sys.platform == "win32":
+                popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
             proc = subprocess.Popen(
                 [cli, "data-doctor", "run", *slow_files, "--json"],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-            time.sleep(delay)
-            proc.send_signal(signal.SIGINT)
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                **popen_kwargs)
             try:
-                out, _ = proc.communicate(timeout=300)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                out, _ = proc.communicate()
+                time.sleep(delay)
+                if sys.platform == "win32":
+                    os.kill(proc.pid, signal.CTRL_C_EVENT)
+                else:
+                    proc.send_signal(signal.SIGINT)
+                try:
+                    out, _ = proc.communicate(timeout=300)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    out, _ = proc.communicate()
+            finally:
+                # A raising interrupt path must not leak a still-running CLI
+                # beyond the test's temporary directory teardown.
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
             envelope = None
             for line in (out or "").splitlines():
                 line = line.strip()

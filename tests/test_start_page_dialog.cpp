@@ -5,6 +5,7 @@
 // the store path seam (the dialog reads RecentProjects::list(sessionDataDir())
 // — the test redirects QSettings-free AppDataLocation through the
 // QStandardPaths test override).
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "session/start_page_dialog.h"
@@ -35,11 +36,30 @@ QApplication *ensureApp()
     int fake_argc = 1;
     char fake_argv_0[] = "test_start_page_dialog";
     char *fake_argv[] = { fake_argv_0, nullptr };
-    QCoreApplication::setOrganizationName( QStringLiteral( "SICNU" ) );
+    // Cross-platform profile isolation (#2816): XDG_DATA_HOME is read by the
+    // Linux implementation only — Windows/macOS would keep writing the real
+    // user profile. Test mode redirects every platform's AppDataLocation,
+    // and the pid-unique org keeps parallel ctest processes out of each
+    // other's stores. The dialog derives its session dir from the same
+    // org/app + QStandardPaths the production code queries.
+    QCoreApplication::setOrganizationName(
+        QStringLiteral( "SICNU-startpage-%1" ).arg( QCoreApplication::applicationPid() ) );
     QCoreApplication::setApplicationName( QStringLiteral( "SICNU GEO RS" ) );
+    QStandardPaths::setTestModeEnabled( true );
     app = new QApplication( fake_argc, fake_argv );
   }
   return static_cast<QApplication *>( QCoreApplication::instance() );
+}
+
+
+/// Session dir as the dialog computes it — test mode + unique org make this
+/// an isolated per-process location on every platform.
+std::string testSessionDir()
+{
+  return ( std::filesystem::path(
+               QStandardPaths::writableLocation( QStandardPaths::AppDataLocation ).toStdString() )
+           / "session" )
+      .string();
 }
 
 std::filesystem::path makeTempDir( const char *tag )
@@ -47,7 +67,7 @@ std::filesystem::path makeTempDir( const char *tag )
   static std::atomic<int> counter{ 0 };
   const auto base = std::filesystem::temp_directory_path() / "sicnu-start-page-tests";
   std::filesystem::create_directories( base );
-  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+  const auto dir = base / ( tag + std::to_string( exprs_test::localPid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
   return dir;
@@ -67,13 +87,7 @@ using namespace sicnu::app::session;
 TEST_CASE( "start page: all four entries fire their signals", "[start_page]" )
 {
   ensureApp();
-  // Keep the dialog off the test host's REAL profile (review #2 F-20):
-  // every case in this binary redirects before constructing the dialog.
-  {
-    const auto home = makeTempDir( "home0" );
-    qputenv( "XDG_DATA_HOME", ( home / "data" ).string().c_str() );
-  }
-
+  // Profile isolation is process-wide (test mode + unique org in ensureApp).
   SECTION( "新建工程" )
   {
     StartPageDialog dialog;
@@ -111,16 +125,15 @@ TEST_CASE( "start page: all four entries fire their signals", "[start_page]" )
 TEST_CASE( "start page: recent list renders entries with missing marks", "[start_page]" )
 {
   ensureApp();
-  // Redirect AppDataLocation so the dialog's sessionDataDir() reads the
-  // test store: sessionDataDir() re-queries QStandardPaths per call, and on
-  // Linux AppDataLocation honours XDG_DATA_HOME read-time (test mode is
-  // deliberately NOT enabled — it would pin the base to ~/.qttest and
-  // ignore the override).
+  // testSessionDir() derives the same QStandardPaths location the dialog's
+  // sessionDataDir() re-queries per call — redirected process-wide by test
+  // mode + the unique org, on every platform.
   const auto home = makeTempDir( "home" );
-  qputenv( "XDG_DATA_HOME", ( home / "data" ).string().c_str() );
-  const std::string sessionDir = ( home / "data" / "SICNU" / "SICNU GEO RS" / "session" )
-                                   .string();
+  const std::string sessionDir = testSessionDir();
   std::filesystem::create_directories( sessionDir );
+  // The portable seam is process-wide (test mode + org), so sibling cases
+  // share one store — start from empty or counts accumulate across cases.
+  RecentProjects::clear( sessionDir );
 
   const auto projects = home / "projects";
   std::filesystem::create_directories( projects );
@@ -151,10 +164,9 @@ TEST_CASE( "start page: pinned entries sort first and carry the star", "[start_p
 {
   ensureApp();
   const auto home = makeTempDir( "home2" );
-  qputenv( "XDG_DATA_HOME", ( home / "data" ).string().c_str() );
-  const std::string sessionDir = ( home / "data" / "SICNU" / "SICNU GEO RS" / "session" )
-                                   .string();
+  const std::string sessionDir = testSessionDir();
   std::filesystem::create_directories( sessionDir );
+  RecentProjects::clear( sessionDir );
 
   const auto projects = home / "projects";
   std::filesystem::create_directories( projects );
@@ -179,11 +191,9 @@ TEST_CASE( "start page: pinned entries sort first and carry the star", "[start_p
 TEST_CASE( "start page: empty recent list shows the hint", "[start_page]" )
 {
   ensureApp();
-  const auto home = makeTempDir( "home3" );
-  qputenv( "XDG_DATA_HOME", ( home / "data" ).string().c_str() );
-  const std::string sessionDir = ( home / "data" / "SICNU" / "SICNU GEO RS" / "session" )
-                                   .string();
+  const std::string sessionDir = testSessionDir();
   std::filesystem::create_directories( sessionDir );
+  RecentProjects::clear( sessionDir );
 
   StartPageDialog dialog;
   auto *list = dialog.findChild<QListWidget *>( "startPageRecentList" );

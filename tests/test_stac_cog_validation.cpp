@@ -14,6 +14,11 @@
   from the KERNEL, distinct from the no-COG-asset dialog case).
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
+#include <atomic>
+#include <QHostAddress>
+#include <QTcpSocket>
+#include <QTcpServer>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
@@ -128,51 +133,58 @@ class OneShotJsonServer
   public:
     OneShotJsonServer()
     {
-      m_listener = socket( AF_INET, SOCK_STREAM, 0 );
-      sockaddr_in address{};
-      address.sin_family = AF_INET;
-      address.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
-      address.sin_port = 0;
-      ( void ) ::bind( m_listener, reinterpret_cast<sockaddr *>( &address ), sizeof( address ) );
-      ( void ) ::listen( m_listener, 1 );
-      socklen_t length = sizeof( address );
-      ( void ) ::getsockname( m_listener, reinterpret_cast<sockaddr *>( &address ), &length );
-      m_port = ntohs( address.sin_port );
+      // QTcpServer loopback — cross-platform by construction (the POSIX
+      // socket fixture this replaces could not compile under MSVC at all).
+      // waitForNewConnection blocks inside the serve thread, no event loop
+      // needed anywhere.
+      if ( !m_server.listen( QHostAddress::LocalHost, 0 ) )
+        return; // port stays 0 → the client side fails fast and noisily
+      m_port = m_server.serverPort();
       m_thread = std::thread( [this] { serveOne(); } );
     }
     ~OneShotJsonServer()
     {
+      m_stop.store( true );
+      m_server.close(); // release the listener so a pending wait can end
       if ( m_thread.joinable() )
         m_thread.join();
-      if ( m_client >= 0 )
-        ( void ) ::close( m_client );
-      ( void ) ::close( m_listener );
     }
     std::string url() const { return "http://127.0.0.1:" + std::to_string( m_port ) + "/meta.json"; }
 
   private:
     void serveOne()
     {
-      m_client = ::accept( m_listener, nullptr, nullptr );
-      if ( m_client < 0 )
-        return;
-      char buffer[2048];
-      ( void ) ::recv( m_client, buffer, sizeof( buffer ), 0 );
-      const char *response =
-        "HTTP/1.1 200 OK\r\n"
-        "Content-Type: application/json\r\n"
-        "Content-Length: 2\r\n"
-        "Accept-Ranges: bytes\r\n"
-        "\r\n"
-        "{}";
-      ( void ) ::send( m_client, response, static_cast<int>( std::strlen( response ) ), 0 );
+      while ( !m_stop.load() )
+      {
+        if ( !m_server.waitForNewConnection( 100 ) )
+          continue; // timeout slice — re-check the stop flag
+        QTcpSocket *client = m_server.nextPendingConnection();
+        if ( !client )
+          continue;
+        client->waitForReadyRead( 2000 );
+        ( void ) client->readAll(); // drain the request line/headers
+        static const char response[] =
+          "HTTP/1.1 200 OK\r\n"
+          "Content-Type: application/json\r\n"
+          "Content-Length: 2\r\n"
+          "Accept-Ranges: bytes\r\n"
+          "\r\n"
+          "{}";
+        client->write( response, sizeof( response ) - 1 );
+        client->flush();
+        client->waitForBytesWritten( 2000 );
+        client->disconnectFromHost();
+        delete client;
+        return; // one-shot by contract
+      }
     }
 
-    int m_listener = -1;
-    int m_client = -1;
+    QTcpServer m_server;
     int m_port = 0;
+    std::atomic<bool> m_stop{ false };
     std::thread m_thread;
 };
+
 /// RAII env override for SICNU_COG_ALLOW_PRIVATE (the loopback fixture
 /// needs it; production code reads the variable per call, no caching).
 class ScopedEnvFlag
@@ -183,14 +195,14 @@ class ScopedEnvFlag
     {
       if ( mHadValue )
         mOldValue = std::getenv( name );
-      setenv( name, value, 1 );
+      exprs_test::setEnv( name, value );
     }
     ~ScopedEnvFlag()
     {
       if ( mHadValue )
-        setenv( mName.c_str(), mOldValue.c_str(), 1 );
+        exprs_test::setEnv( mName.c_str(), mOldValue.c_str() );
       else
-        unsetenv( mName.c_str() );
+        exprs_test::unsetEnv( mName.c_str() );
     }
     ScopedEnvFlag( const ScopedEnvFlag & ) = delete;
     ScopedEnvFlag &operator=( const ScopedEnvFlag & ) = delete;
