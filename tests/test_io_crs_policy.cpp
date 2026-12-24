@@ -190,12 +190,15 @@ TEST_CASE( "projected bounds transform covers the source envelope", "[io][crs][t
 
 TEST_CASE( "transform between incompatible CRS declarations surfaces TransformFailed", "[io][crs][transform]" )
 {
+  // Two unbound-datums geographic CRS with different ellipsoids: PROJ either
+  // refuses without ballpark or resolves via ballpark geographic offset (on
+  // this PROJ version two LOCAL_CS resolve to non-ballpark identity noop).
   sicnu::geo::CrsInfo broken;
   broken.valid = true;
-  broken.wkt = "LOCAL_CS[\"Unknown\"]"; // no datum path to anything
+  broken.wkt = "GEOGCS[\"A\",DATUM[\"D1\",SPHEROID[\"S1\",6370000,0]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]";
   sicnu::geo::CrsInfo other;
   other.valid = true;
-  other.wkt = "LOCAL_CS[\"Something else\"]";
+  other.wkt = "GEOGCS[\"B\",DATUM[\"D2\",SPHEROID[\"S2\",6378137,298.257223563]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]";
   try
   {
     const sicnu::geo::Crs a = sicnu::geo::Crs::fromDatasetInfo( broken );

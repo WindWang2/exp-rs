@@ -82,7 +82,11 @@ TEST_CASE( "fault registry: payload is readable while armed", "[fault][registry]
     armFault( { "seam.write", Mode::NextN, 1, "truncated-bytes" } );
     REQUIRE( faultPayload( "seam.write" ) == "truncated-bytes" );
     writeThroughSeam( "z" );
-    REQUIRE( faultPayload( "seam.write" ).empty() ); // disarmed itself
+    // NextN disarmed itself: a further write succeeds without failing.
+    CHECK( writeThroughSeam( "z2" ) == "ok:z2" );
+    // firedPayloadMap contract (fault_registry.cpp): last fired payload stays
+    // readable so the production failure branch can read it after auto-disarm.
+    CHECK( faultPayload( "seam.write" ) == "truncated-bytes" );
 }
 
 TEST_CASE( "fault registry: RAII arming survives throwing assertions", "[fault][registry]" )

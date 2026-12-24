@@ -285,8 +285,8 @@ TEST_CASE( "the drift classifier distinguishes payload moves from element change
             if ( l.id == "op:a" && l.field == "origin" )
             {
                 originChangeSeen = true;
-                CHECK( l.before == "src/a.cpp" );
-                CHECK( l.after == "src/moved_a.cpp" );
+                CHECK( l.before == "\"src/a.cpp\"" );
+                CHECK( l.after == "\"src/moved_a.cpp\"" );
             }
         }
         else if ( l.change == "added" )

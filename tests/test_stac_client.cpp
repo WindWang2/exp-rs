@@ -45,7 +45,7 @@ TEST_CASE("STAC URL construction", "[agent][stac]")
         const QUrl url = StacClient::buildSearchUrl(
             QStringLiteral("https://example.com/stac"),
             QStringLiteral("sentinel-2"),
-            QStringLiteral("2023-01-01/2023-12-31"),
+            QStringLiteral("2023-01-01T00:00:00Z/2023-12-31T00:00:00Z"),
             QStringList{QStringLiteral("-180"), QStringLiteral("-90"),
                         QStringLiteral("180"), QStringLiteral("90")},
             50);

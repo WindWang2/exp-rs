@@ -143,12 +143,20 @@ Json::Value PluginIndex::build( const std::vector<std::string> &directories,
 Json::Value PluginIndex::applyPins( const Json::Value &index,
                                     const std::map<std::string, std::string> &pinnedVersions )
 {
+    if ( !index.isObject() || !index.isMember( "plugins" )
+         || !index["plugins"].isArray() )
+        return index; // no plugin array to annotate: return index untouched
     Json::Value annotated = index;
     Json::Value plugins = annotated["plugins"];
     for ( Json::Value &plugin : plugins )
     {
-        if ( !plugin.isObject() || !plugin["id"].isString() || !plugin["version"].isString() )
-            continue; // hand-edited index entry: leave untouched, never throw
+        // jsoncpp non-const operator[] inserts missing keys even when only
+        // read for a type check; use non-mutating get() so malformed entries
+        // are left byte-for-byte untouched (fuzz oracle and comment contract).
+        if ( !plugin.isObject()
+             || !plugin.get( "id", Json::Value() ).isString()
+             || !plugin.get( "version", Json::Value() ).isString() )
+            continue;
         const std::string id = plugin["id"].asString();
         const auto pin = pinnedVersions.find( id );
         if ( pin == pinnedVersions.end() )
