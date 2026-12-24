@@ -179,6 +179,12 @@ struct CachedManifest
   Json::Value value;
   std::uint64_t size = 0;
   std::int64_t mtime = 0;
+  // X-EN-06-F16: the inode joins the key — a cross-process REPLACE of the
+  // manifest lands on a fresh inode even when size/mtime are preserved,
+  // so the stale snapshot can no longer pose as current. (An in-place
+  // rewrite that also preserves size+mtime is a deliberately adversarial
+  // act outside this cache's honesty contract.)
+  std::uint64_t inode = 0;
 };
 std::mutex g_manifestCacheMutex;
 std::map<std::string, CachedManifest> g_manifestCache;
@@ -193,10 +199,12 @@ Json::Value manifestSnapshot( const std::string &mirrorDirectory )
     return Json::Value( Json::objectValue );
   const std::uint64_t size = static_cast<std::uint64_t>( statBuffer.st_size );
   const std::int64_t mtime = static_cast<std::int64_t>( statBuffer.st_mtime );
+  const std::uint64_t inode = static_cast<std::uint64_t>( statBuffer.st_ino );
   {
     std::lock_guard<std::mutex> lock( g_manifestCacheMutex );
     const auto it = g_manifestCache.find( path );
-    if ( it != g_manifestCache.end() && it->second.size == size && it->second.mtime == mtime )
+    if ( it != g_manifestCache.end() && it->second.size == size && it->second.mtime == mtime &&
+         it->second.inode == inode )
       return it->second.value;
   }
   Json::Value parsed = readManifest( mirrorDirectory );
@@ -210,7 +218,7 @@ Json::Value manifestSnapshot( const std::string &mirrorDirectory )
   // needs the few directories this process replays from.
   if ( g_manifestCache.size() > 8 )
     g_manifestCache.clear();
-  g_manifestCache[path] = CachedManifest { parsed, size, mtime };
+  g_manifestCache[path] = CachedManifest { parsed, size, mtime, inode };
   return parsed;
 }
 

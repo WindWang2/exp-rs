@@ -460,6 +460,10 @@ std::optional<Manifest> parseManifestJson( const std::string &jsonText )
          !jsonString( entry, "sha256", parsed.sha256 ) ||
          !jsonString( entry, "status", parsed.status ) )
       return std::nullopt;
+    // format is optional in older manifests; absent means native.
+    parsed.format = entry.isMember( "format" ) && entry["format"].isString()
+                        ? entry["format"].asString()
+                        : std::string();
     manifest.entries.push_back( parsed );
   }
   const Json::Value &summary = root["summary"];
@@ -808,6 +812,16 @@ std::string verifyExportedTree( const std::string &manifestPath )
     std::error_code ec;
     if ( !fs::is_regular_file( file, ec ) )
       return "missing exported file: " + entry.file;
+    // X-DATA-01-F11: a pngw export is only complete with its world file —
+    // the manifest lists the PNG but the georeferencing rides the .pgw
+    // companion; a deleted or tampered one must fail verification.
+    if ( entry.format == "pngw" )
+    {
+      fs::path pgw = file;
+      pgw.replace_extension( ".pgw" );
+      if ( !fs::is_regular_file( pgw, ec ) )
+        return "missing world file companion: " + pgw.filename().string();
+    }
 
     // Phase-2 (WP C): a split entry points at its volume manifest — verify
     // every volume (size + sha256) and that the volumes sum to the entry's

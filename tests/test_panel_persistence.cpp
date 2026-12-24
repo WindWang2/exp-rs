@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
+#include <QCoreApplication>
+#include <QStandardPaths>
 #include <QSettings>
 #include <QMainWindow>
 #include <QDockWidget>
@@ -54,6 +56,13 @@ static QApplication *ensureApp()
         static char *argv[] = { appName, nullptr };
         new QApplication(argc, argv);
     }
+    // X-BUILD-01-F07: pin a pid-unique organization AND test-mode standard
+    // paths — a bare IniFormat switch still read/wrote the developer's real
+    // settings hive, so parallel or repeated runs polluted each other and
+    // the host profile.
+    QCoreApplication::setOrganizationName(
+        QStringLiteral("sicnu-test-panel-persistence-%1").arg(QCoreApplication::applicationPid()));
+    QStandardPaths::setTestModeEnabled(true);
     return static_cast<QApplication*>(qApp);
 }
 
