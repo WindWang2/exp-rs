@@ -455,15 +455,20 @@ AwaitStatus PythonIpcServer::sendRequestSync( const QString &method, const QJson
 {
   result = QJsonObject();
   isError = false;
-  if ( !hasClient() )
-  {
-    return AwaitStatus::NoClient;
-  }
-
   if ( QThread::currentThread() == thread() )
   {
+    // Home thread: reading the socket here is same-thread access, so the
+    // fast no-client pre-check is sound.
+    if ( !hasClient() )
+    {
+      return AwaitStatus::NoClient;
+    }
     return sendRequestAndAwait( method, params, result, isError, timeoutMs );
   }
+  // X-EN-05-F04: worker threads must NOT pre-read hasClient() — m_socket is
+  // a home-thread object and the cross-thread read raced its destruction.
+  // The client-presence decision is made inside the marshalled send below,
+  // on the home thread where the read is defined.
 
   // Worker thread (#649): only the SEND is marshalled onto the server's home
   // thread (the socket is a home-thread object and the marshalled lambda is
@@ -480,6 +485,7 @@ AwaitStatus PythonIpcServer::sendRequestSync( const QString &method, const QJson
     bool done = false;
     bool responded = false;
     bool disconnected = false;
+    bool noClient = false; // home thread found no connected client at send time
     int reqId = -1; // valid (>= 0) once the home thread has sent the request
     bool cancelled = false;
     QJsonObject result;
@@ -499,6 +505,14 @@ AwaitStatus PythonIpcServer::sendRequestSync( const QString &method, const QJson
       QMutexLocker lock( &ctx->mutex );
       ctx->done = true;
       ctx->disconnected = true;
+      ctx->waitCond.wakeAll();
+      return;
+    }
+    if ( !weakServer->hasClient() )
+    {
+      QMutexLocker lock( &ctx->mutex );
+      ctx->noClient = true;
+      ctx->done = true;
       ctx->waitCond.wakeAll();
       return;
     }
@@ -561,8 +575,24 @@ AwaitStatus PythonIpcServer::sendRequestSync( const QString &method, const QJson
   }
   disconnect( disconnectConn );
 
-  const bool eraseCallback = !ctx->responded && ctx->reqId >= 0;
-  const int reqId = ctx->reqId;
+  // X-EN-05-F05: snapshot under the mutex. The home-thread response callback
+  // writes ctx->responded/result/isError under the same lock and can still
+  // fire until the erase below lands — the unlocked reads here used to race
+  // those writes.
+  bool snappedResponded = false;
+  bool snappedIsError = false;
+  bool snappedNoClient = false;
+  int reqId = -1;
+  QJsonObject snappedResult;
+  {
+    QMutexLocker lock( &ctx->mutex );
+    snappedResponded = ctx->responded;
+    snappedIsError = ctx->isError;
+    snappedNoClient = ctx->noClient;
+    snappedResult = ctx->result;
+    reqId = ctx->reqId;
+  }
+  const bool eraseCallback = !snappedResponded && reqId >= 0;
   if ( eraseCallback )
   {
     // m_callbacks lives on the home thread; marshal the erase (fire-and-
@@ -573,10 +603,10 @@ AwaitStatus PythonIpcServer::sendRequestSync( const QString &method, const QJson
   }
 
   AwaitStatus status = AwaitStatus::Ok;
-  if ( ctx->responded )
+  if ( snappedResponded )
   {
-    result = ctx->result;
-    isError = ctx->isError;
+    result = snappedResult;
+    isError = snappedIsError;
     status = AwaitStatus::Ok;
   }
   else if ( ctx->cancelled )
@@ -586,6 +616,10 @@ AwaitStatus PythonIpcServer::sendRequestSync( const QString &method, const QJson
   else if ( timedOut )
   {
     status = AwaitStatus::Timeout;
+  }
+  else if ( snappedNoClient )
+  {
+    status = AwaitStatus::NoClient;
   }
   else
   {

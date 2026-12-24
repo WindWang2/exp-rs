@@ -195,12 +195,16 @@ void LocalWorkerPool::teardownWorker( std::unique_ptr<Worker> worker )
     {
         workerWriteLine( *worker->process, sicnu::runtime::worker::makeShutdownRequest() );
         worker->process->waitForFinished( 1000 );
-        if ( worker->process->state() == QProcess::Running )
-        {
-            // 8.0 WP-C: group/job-wide kill ladder (covers operator-spawned
-            // helper processes a plain QProcess::kill would orphan).
-            worker->guard.terminateTree( *worker->process );
-        }
+    }
+    if ( worker->process )
+    {
+        // X-EN-03-F04: unconditional — a leader that already exited (on its
+        // own or through the graceful shutdown above) leaves its process
+        // GROUP behind; operator-spawned helpers inside it kept running when
+        // terminateTree was only reached for a live leader. terminateTree
+        // sweeps the group for a dead leader and runs the kill ladder for a
+        // live one.
+        worker->guard.terminateTree( *worker->process );
     }
     // #1764 / RIO-2: the torn-down worker's lease entry dies with its
     // process. Quarantine stickiness is per PROCESS lifetime by design —
@@ -287,7 +291,21 @@ std::unique_ptr<LocalWorkerPool::Worker> LocalWorkerPool::spawnWorker()
         worker->process.reset();
         return nullptr; // cannot spawn: caller reports / retries lazily
     }
-    worker->guard.armAfterStart( *worker->process );
+    // X-EN-03-F05: containment arming is fail-closed. On Windows a nested
+    // job, resource pressure or platform restriction can fail
+    // CreateJobObject/SetInformationJobObject/OpenProcess/
+    // AssignProcessToJobObject — running the worker anyway means cancel and
+    // shutdown degrade to leader-only kills and the operator's helpers
+    // escape. An uncontained worker must not serve: kill it and report the
+    // spawn as failed (same contract as the cannot-spawn path above).
+    if ( !worker->guard.armAfterStart( *worker->process ) )
+    {
+        worker->process->kill();
+        worker->process->waitForFinished( 3000 );
+        m_leases.reset( worker->leaseId );
+        worker->process.reset();
+        return nullptr;
+    }
     // Spawn-time health check: the first frame must be a ready/v1 handshake.
     // "caps" (7.0) is recorded for routing/diagnostics; its absence is fine.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 30 );
@@ -351,11 +369,10 @@ void LocalWorkerPool::retireWorker( std::unique_ptr<Worker> worker )
         {
             workerWriteLine( *worker->process, sicnu::runtime::worker::makeShutdownRequest() );
             worker->process->waitForFinished( 3000 );
-            if ( worker->process->state() == QProcess::Running )
-            {
-                worker->guard.terminateTree( *worker->process );
-            }
         }
+        // X-EN-03-F04: unconditional — see teardownWorker. A cooperative or
+        // already-dead leader does not imply a dead process group.
+        worker->guard.terminateTree( *worker->process );
         // #1764: same lease release as teardownWorker — a retired worker's
         // id must leave the tracker with the process.
         m_leases.reset( worker->leaseId );

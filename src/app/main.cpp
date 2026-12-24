@@ -8,6 +8,7 @@
  * - Native QGIS rendering performance
  */
 
+#include <QThreadPool>
 #include <QApplication>
 #include <QGuiApplication>
 #include <QTimer>
@@ -429,6 +430,13 @@ int main(int argc, char *argv[])
         sicnu::agent::AgentServices::instance().setWorkspaceService( nullptr );
         mcpWorkspaceService.reset();
         mcpDataManager.reset();
+        // X-UI-07-F02: standard teardown before the QApplication dies.
+        // QtConcurrent stragglers joined here still see a live Qt/QGIS
+        // world; exitQgis runs the auth/provider/GDAL cleanup while the
+        // application object exists — both used to fall into static
+        // destruction against a dead Qt.
+        QThreadPool::globalInstance()->waitForDone( 5000 );
+        QgsApplication::exitQgis();
         delete app;
         return result;
     }
@@ -926,6 +934,10 @@ int main(int argc, char *argv[])
         sicnu::app::session::SafeMode::clearRequestMarker( sessionDir );
     }
     delete logFile;
+    // X-UI-07-F02: same standard teardown as the MCP chain — drain the
+    // global pool and run exitQgis while the application object lives.
+    QThreadPool::globalInstance()->waitForDone( 5000 );
+    QgsApplication::exitQgis();
     delete app;
     return result;
 }
