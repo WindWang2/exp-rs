@@ -388,6 +388,141 @@ bool saveArchiveLedger( const std::string &ledgerPath, const ArchiveLedger &ledg
     return writeJsonFileAtomically( ledgerPath, ledgerToJson( ledger ), &error );
 }
 
+namespace
+{
+
+/// Crash-recovery journal for the archive transaction (#2837): written
+/// BEFORE the first file move, deleted only after the ledger commit
+/// lands. A journal surviving process death means the transaction state
+/// is ambiguous — files may be cold but untracked.
+std::string archiveJournalPath( const std::string &coldRoot )
+{
+    return portable::pathToUtf8( portable::pathFromUtf8( coldRoot ) / ".archive-journal.json" );
+}
+
+Json::Value archiveJournalToJson( const std::vector<std::pair<std::string, std::string>> &planned,
+                                  const std::string &direction )
+{
+    Json::Value doc( Json::objectValue );
+    doc["schema"] = "sicnu.archive-journal/1";
+    doc["direction"] = direction;
+    Json::Value rows( Json::arrayValue );
+    for ( const auto &[original, target] : planned )
+    {
+        Json::Value row( Json::objectValue );
+        row["original"] = original;
+        row["target"] = target;
+        rows.append( row );
+    }
+    doc["rows"] = rows;
+    return doc;
+}
+
+/// Resolve a surviving journal exactly once. Rollback recovery: files the
+/// crash stranded in the cold dir move back to their original locations —
+/// the pre-transaction state — so no output can exist as a cold file the
+/// ledger does not track. Returns true when the journal is fully resolved
+/// (or absent); false leaves it in place for the next attempt, and the
+/// caller refuses to start a new batch on top of unresolved state.
+bool recoverArchiveJournal( const std::string &coldRoot, const ArchiveLedger &ledger, std::string *error )
+{
+    const std::string journalPath = archiveJournalPath( coldRoot );
+    std::error_code ec;
+    if ( !fs::exists( portable::pathFromUtf8( journalPath ), ec ) )
+        return true;
+
+    std::ifstream in( portable::pathFromUtf8( journalPath ), std::ios::binary );
+    Json::Value doc;
+    if ( !( in >> doc ) || !doc.isObject() || doc["schema"].asString() != "sicnu.archive-journal/1" )
+    {
+        *error = "archive journal is malformed: " + journalPath;
+        return false;
+    }
+
+    // A ledger already carrying these rows means the crash happened after
+    // the commit but before journal deletion — the transaction is DONE.
+    const std::string direction = doc["direction"].asString();
+    const bool isRestore = direction == "restore";
+
+    bool unresolvedMoves = false;
+    std::vector<std::pair<std::string, std::string>> toRollBack;
+    for ( const Json::Value &row : doc["rows"] )
+    {
+        const std::string original = row["original"].asString();
+        const std::string target = row["target"].asString();
+        if ( original.empty() || target.empty() )
+        {
+            *error = "archive journal row malformed in " + journalPath;
+            return false;
+        }
+        // Ledger hit → already committed, nothing to resolve.
+        bool committed = false;
+        for ( const auto &entry : ledger.entries )
+        {
+            const std::string ledgerTarget =
+                portable::pathToUtf8( portable::pathFromUtf8( ledger.coldDir ) /
+                                      portable::pathFromUtf8( entry.coldRelativePath ) );
+            if ( ledgerTarget == target && entry.originalPath == original )
+            {
+                committed = true;
+                break;
+            }
+        }
+        const bool atTarget = fs::exists( portable::pathFromUtf8( target ), ec );
+        const bool atOriginal = fs::exists( portable::pathFromUtf8( original ), ec );
+        if ( isRestore )
+        {
+            // Restore removes entries from the ledger at commit. A row still
+            // PRESENT in the ledger was never committed as restored — its
+            // pre-transaction state is COLD, so a file stranded at original
+            // moves back. Rows already absent completed before the crash.
+            if ( !committed )
+                continue; // fully restored pre-crash — nothing to resolve
+            if ( atOriginal && !atTarget )
+                toRollBack.emplace_back( original, target );
+        }
+        else
+        {
+            // Archive adds entries at commit: a row already present means
+            // the transaction completed — nothing to resolve.
+            if ( committed )
+                continue;
+            if ( atTarget && !atOriginal )
+                toRollBack.emplace_back( original, target ); // stranded cold file
+        }
+        // anything else (unmoved, or operator already intervened) needs no action
+    }
+
+    for ( const auto &[original, target] : toRollBack )
+    {
+        // archive recovery: target(cold) → original; restore recovery: original → target(cold)
+        const std::string &from = isRestore ? original : target;
+        const std::string &to = isRestore ? target : original;
+        std::error_code moveEc;
+        const fs::path parent = portable::pathFromUtf8( to ).parent_path();
+        if ( !parent.empty() )
+            fs::create_directories( parent, moveEc );
+        fs::rename( portable::pathFromUtf8( from ), portable::pathFromUtf8( to ), moveEc );
+        if ( moveEc )
+        {
+            unresolvedMoves = true;
+            *error = "crash recovery could not move " + from + " back to " + to + ": " + moveEc.message();
+        }
+    }
+    if ( unresolvedMoves )
+        return false;
+
+    fs::remove( portable::pathFromUtf8( journalPath ), ec );
+    if ( ec )
+    {
+        *error = "crash recovery completed but the journal cannot be deleted: " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
 ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
                               const ArchiveRequest &request,
                               const std::string &ledgerPath )
@@ -555,6 +690,20 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
                        "; restore its entries or clear the ledger first";
         return result;
     }
+    // Crash recovery before ANY new transaction (#2837): a surviving
+    // journal means the last batch died mid-transaction. Refuse to stack a
+    // new transaction on unresolved state.
+    {
+        std::string recoveryError;
+        if ( !recoverArchiveJournal( coldRoot, ledger, &recoveryError ) )
+        {
+            result.errorCode = "crash-recovery";
+            result.error = "unresolved archive journal: " + recoveryError +
+                           "; inspect the cold dir manually or restore ledger consistency first";
+            return result;
+        }
+    }
+
     std::vector<std::string> createdDirs;
     std::vector<std::pair<std::string, std::string>> moved; // <from, to>
     // The manifest bytes that existed before this batch (empty = none);
@@ -573,6 +722,10 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
                 result.rolledBack++;
         }
         removeCreatedDirsBestEffort( createdDirs, coldRoot );
+        {
+            std::error_code journalEc;
+            fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );
+        }
         if ( !result.manifestPath.empty() )
         {
             if ( !previousManifestBytes.empty() )
@@ -593,6 +746,26 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
         result.manifestSha256.clear();
         return result;
     };
+
+    // Write-ahead intent journal: from this point until the ledger commit
+    // deletes it, a crash leaves recoverable evidence of every planned move.
+    // The cold root itself may not exist yet on a first-ever archive — the
+    // journal cannot be written into a missing directory.
+    {
+        std::error_code coldEc;
+        fs::create_directories( portable::pathFromUtf8( coldRoot ), coldEc );
+        if ( coldEc )
+            return rollback( "io", "cannot create the cold dir " + coldRoot + ": " + coldEc.message() );
+    }
+    {
+        std::vector<std::pair<std::string, std::string>> planned;
+        for ( const ArchiveFileResult &row : result.archived )
+            planned.emplace_back( row.originalPath,
+                                  portable::pathToUtf8( portable::pathFromUtf8( coldRoot ) /
+                                                        portable::pathFromUtf8( row.coldRelativePath ) ) );
+        if ( !writeJsonFileAtomically( archiveJournalPath( coldRoot ), archiveJournalToJson( planned, "archive" ), nullptr ) )
+            return rollback( "journal", "cannot write the archive intent journal — refusing to move files unjournalled" );
+    }
 
     for ( ArchiveFileResult &row : result.archived )
     {
@@ -698,6 +871,14 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
     if ( !saveArchiveLedger( ledgerPath, ledger ) )
         return rollback( "ledger", "cannot save " + ledgerPath );
 
+    // Commit point passed: the transaction is durable, the journal is
+    // vestigial. A crash between here and deletion is harmless — recovery
+    // finds every row already in the ledger and just removes the journal.
+    {
+        std::error_code journalEc;
+        fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );
+    }
+
     result.ok = true;
     return result;
 }
@@ -755,6 +936,18 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
     }
 
     const std::string coldRoot = portable::absolutePathUtf8( ledger.coldDir );
+    // Same crash-recovery gate as archive (#2837): a surviving journal means
+    // the last transaction (either direction) died incomplete — resolve or
+    // refuse before touching anything.
+    {
+        std::string recoveryError;
+        if ( !recoverArchiveJournal( coldRoot, ledger, &recoveryError ) )
+        {
+            result.errorCode = "crash-recovery";
+            result.error = "unresolved archive journal: " + recoveryError;
+            return result;
+        }
+    }
     std::vector<std::pair<std::string, std::string>> moved; // <cold, original>
     // Cold-manifest bytes before this restore (staged below, right before
     // the rewrite). If the ledger save fails AFTER the manifest was
@@ -795,6 +988,10 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
             else
                 result.rolledBack++;
         }
+        {
+            std::error_code journalEc;
+            fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );
+        }
         result.errorCode = stage;
         result.error += detail.empty() ? std::string() : ("; " + detail);
         result.restored.clear();
@@ -816,6 +1013,27 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
             return result;
         }
     }
+    // Write-ahead restore journal: rows in canonical (original, target)
+    // form — the recovery direction flag decides which side is "home".
+    {
+        std::error_code coldEc;
+        fs::create_directories( portable::pathFromUtf8( coldRoot ), coldEc );
+    }
+    {
+        std::vector<std::pair<std::string, std::string>> planned;
+        for ( const ArchiveLedgerEntry *entry : selected )
+            planned.emplace_back( entry->originalPath,
+                                  portable::pathToUtf8( ( portable::pathFromUtf8( coldRoot ) /
+                                                          portable::pathFromUtf8( entry->coldRelativePath ) )
+                                                          .lexically_normal() ) );
+        if ( !writeJsonFileAtomically( archiveJournalPath( coldRoot ), archiveJournalToJson( planned, "restore" ), nullptr ) )
+        {
+            result.errorCode = "journal";
+            result.error = "cannot write the restore intent journal — refusing to move files unjournalled";
+            return result;
+        }
+    }
+
     for ( const ArchiveLedgerEntry *entry : selected )
     {
         // Traversal guard (adversarial-review target): the recorded
@@ -898,6 +1116,13 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
     ledger.entries = std::move( kept );
     if ( !saveArchiveLedger( ledgerPath, ledger ) )
         return rollback( "ledger", "cannot save " + ledgerPath );
+
+    // Commit point passed: the restore is durable, the journal is vestigial
+    // (recovery would find every row absent from the ledger and skip it).
+    {
+        std::error_code journalEc;
+        fs::remove( portable::pathFromUtf8( archiveJournalPath( coldRoot ) ), journalEc );
+    }
 
     result.ok = true;
     return result;
