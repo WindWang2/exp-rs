@@ -7,6 +7,8 @@
 
 #include "stac_client.h"
 
+#include "app/teaching/lab_operator_launch.h"
+
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -68,4 +70,47 @@ TEST_CASE( "selectCogHref keeps depth-64 items parseable (pin equals the reader 
   // 64 wrapper levels, still within the bounded reader's acceptance.
   const QString href = StacClient::selectCogHref( stacItemWithNoiseDepth( 30 ) );
   REQUIRE( href == QStringLiteral( "/vsicurl/https://example.org/a.tif" ) );
+}
+
+TEST_CASE( "prepareLabOperatorLaunch rejects a depth-bombed params document with the typed parse issue",
+           "[app][jsonio_sites][lab_operator_launch]" )
+{
+  const std::string bomb( 500, '[' );
+  const sicnu::app::teaching::LabOperatorLaunchPlan plan =
+      sicnu::app::teaching::prepareLabOperatorLaunch( QStringLiteral( "rs:recode" ),
+                                                      QString::fromStdString( bomb ) );
+  REQUIRE_FALSE( plan.ok );
+  REQUIRE_FALSE( plan.issuesZh.empty() );
+  // The refusal is the parse issue (user-typed params), never a crash.
+  CHECK( plan.issuesZh.front().find( "不是合法 JSON" ) != std::string::npos );
+}
+
+TEST_CASE( "prepareLabOperatorLaunch moves past params parsing for a well-formed document",
+           "[app][jsonio_sites][lab_operator_launch]" )
+{
+  // Valid JSON object: the parse succeeds and the flow reaches operator
+  // validation — a knowingly-unknown operator id is a registry refusal, not
+  // a parse refusal.
+  const sicnu::app::teaching::LabOperatorLaunchPlan plan =
+      sicnu::app::teaching::prepareLabOperatorLaunch( QStringLiteral( "rs:recode" ),
+                                                      QStringLiteral( "{\"x\": 1}" ) );
+  REQUIRE_FALSE( plan.ok );
+  REQUIRE_FALSE( plan.issuesZh.empty() );
+  CHECK( plan.issuesZh.front().find( "不是合法 JSON" ) == std::string::npos );
+}
+
+TEST_CASE( "parseLabPrefillParams projects a well-formed prefill document and refuses depth bombs",
+           "[app][jsonio_sites][lab_operator_launch]" )
+{
+  std::string error;
+  const Json::Value ok = sicnu::app::teaching::parseLabPrefillParams(
+      QStringLiteral( "{\"band\": 2}" ), &error );
+  REQUIRE( error.empty() );
+  CHECK( ok.isObject() );
+  CHECK( ok["band"].asInt() == 2 );
+
+  const Json::Value bomb = sicnu::app::teaching::parseLabPrefillParams(
+      QString::fromStdString( std::string( 500, '[' ) ), &error );
+  CHECK( bomb.isNull() );
+  CHECK_FALSE( error.empty() );
 }

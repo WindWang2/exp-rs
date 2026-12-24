@@ -8,6 +8,7 @@
 
 #include "agent/cartography/solution_registry.h"
 #include "agent/cartography/style_spec.h"
+#include "agent/copilot_tool_gate.h"
 #include "agent/spatial_tools/temporal_workspace_tools.h"
 #include "agent/spatial_tools/vector_inspect_tool.h"
 #include "data/data_manager.h"
@@ -303,4 +304,27 @@ TEST_CASE( "TemporalIngestStacTool parses a well-formed STAC result file through
   // parse refusal).
   REQUIRE_FALSE( result.success );
   CHECK( result.error.rfind( "invalid STAC result JSON", 0 ) != 0 );
+}
+
+TEST_CASE( "copilot gate decodes a string-encoded argument blob through the bounded reader",
+           "[agent][jsonio_sites][copilot_tool_gate]" )
+{
+  Json::Value arguments( Json::Value( "{\"mode\": \"otsu\", \"levels\": 4}" ) );
+  const Json::Value decoded = sicnu::agent::copilot_gate::decodeStringArguments( arguments );
+  CHECK( decoded.isObject() );
+  CHECK( decoded["mode"].asString() == "otsu" );
+  CHECK( decoded["levels"].asInt() == 4 );
+}
+
+TEST_CASE( "copilot gate degrades a depth-bombed argument blob to the unexpanded string",
+           "[agent][jsonio_sites][copilot_tool_gate]" )
+{
+  const std::string bomb( 500, '[' );
+  Json::Value arguments( Json::Value( bomb ) );
+  Json::Value decoded;
+  REQUIRE_NOTHROW( decoded = sicnu::agent::copilot_gate::decodeStringArguments( arguments ) );
+  // The model-controlled text degrades to the unexpanded string form, never
+  // an escaping exception.
+  CHECK( decoded.isString() );
+  CHECK( decoded.asString() == bomb );
 }

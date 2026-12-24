@@ -68,3 +68,8 @@ Sites already bounded are kept when `parseBounded` cannot replicate their builde
 - Options: (a) move readStatistics out of the anonymous namespace for testability; (b) verify structurally.
 - **Taken: (b)** — the site's disposition is stackLimit-pinned (+catch), not parseBounded-migrated, so gate 3's two behavioral cases do not apply to it; coverage is (i) the scanner (pin countable, gate 1) and (ii) a source-contract test (`tests/test_operators_jsonio_sites.cpp`, the repo's existing `sicnu_add_source_contract_test` lane) asserting the pin and the catch ordering inside `readStatistics`. Moving a function out of an anonymous namespace purely for tests was rejected as surface growth without behavioral need (AGENTS.md YAGNI).
 
+
+## D-013 · 2026-12-25 · trace.cpp byte cap 64 MiB (not the 256 KiB default)
+
+- The existing test "trace parser enforces the step-count budget (#1932)" builds a 100001-step trace (~tens of MB serialized) and requires the typed `agentbench.trace_invalid` budget refusal — a legitimate-shaped document. The R4 256 KiB default cap re-classed it as `trace_malformed` before the budget check (failure caught by the R4 regression run, per Autonomy default #2).
+- **Taken: 64 MiB cap for `parseTrace`**, sized to admit any document within the parser's own 100000-entry step budget (trace.cpp:316). Depth pin 128 unchanged. The other three agentbench sites keep 256 KiB (corpus ≤3 KiB/file; suite/case/script docs have no equivalent large-budget envelope).

@@ -24182,16 +24182,34 @@ sicnu_add_io_test(test_geospatial_jsonio_sites)
 sicnu_add_test(test_processing_jsonio_sites TEST_PREFIX "test_processing_jsonio_sites::")
 sicnu_link_jsoncpp(test_processing_jsonio_sites)
 sicnu_add_source_contract_test(test_operators_jsonio_sites)
+sicnu_add_test(test_agentbench_jsonio_sites TEST_PREFIX "test_agentbench_jsonio_sites::")
+target_link_libraries(test_agentbench_jsonio_sites PRIVATE Sicnu::agentbench)
+sicnu_link_jsoncpp(test_agentbench_jsonio_sites)
+add_executable(test_cli_jsonio_sites test_cli_jsonio_sites.cpp)
+target_link_libraries(test_cli_jsonio_sites PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_cli_agent_ops
+  sicnu_agent_ops
+)
+target_include_directories(test_cli_jsonio_sites PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_cli_jsonio_sites TEST_PREFIX "test_cli_jsonio_sites::")
 # app-layer stac_client.cpp has a Q_OBJECT wrapper class — same recipe as
 # test_stac_client.cpp (compile the one source, no sicnu_app link).
 add_executable(test_app_jsonio_sites
   test_app_jsonio_sites.cpp
   ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/teaching/lab_operator_launch.cpp
 )
 target_link_libraries(test_app_jsonio_sites PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   Sicnu::Geospatial
+  sicnu_processing
+  sicnu_operators
   jsoncpp
 )
 target_include_directories(test_app_jsonio_sites PRIVATE

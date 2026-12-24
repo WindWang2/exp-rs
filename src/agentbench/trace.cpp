@@ -1,6 +1,8 @@
 // src/agentbench/trace.cpp
 #include "trace.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "json_numbers.h"
 #include "wire_parse.h"
 
@@ -232,13 +234,15 @@ TraceParse parseTrace( const std::string &jsonText )
 {
 	TraceParse result;
 
-	Json::CharReaderBuilder builder;
-	builder["collectComments"] = false;
-	builder["stackLimit"] = 128;
-	std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+	// #2862: shared bounded reader (collectComments=false + stackLimit 128).
+	// The byte cap is 64 MiB, not the 256 KiB default: the parser's own
+	// step budget below admits 100000-entry traces (#1932), whose
+	// serialized size can reach tens of MB — a tighter cap would re-class
+	// budget-scale documents as malformed before the typed budget check.
+	// Same typed refusal for depth bombs; never an escaping throw.
 	Json::Value root;
 	std::string parseErrors;
-	if ( !reader->parse( jsonText.data(), jsonText.data() + jsonText.size(), &root, &parseErrors ) )
+	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors, 128, 64 * 1024 * 1024 ) )
 	{
 		Json::Value details{Json::objectValue};
 		details["reason"] = parseErrors;

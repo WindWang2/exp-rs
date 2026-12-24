@@ -1,6 +1,8 @@
 // src/agentbench/suite.cpp
 #include "suite.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "fake_agent.h"
 #include "wire_parse.h"
 
@@ -73,13 +75,12 @@ SuiteParse parseSuite( const std::string &jsonText )
 {
 	SuiteParse result;
 
-	Json::CharReaderBuilder builder;
-	builder["collectComments"] = false;
-	builder["stackLimit"] = 128;
-	std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+	// #2862: shared bounded reader (collectComments=false + stackLimit 128 +
+	// 256 KiB byte cap — the committed corpus is <=3 KiB/file). Same typed
+	// refusal; the depth bomb is a parse failure, never an escaping throw.
 	Json::Value root;
 	std::string parseErrors;
-	if ( !reader->parse( jsonText.data(), jsonText.data() + jsonText.size(), &root, &parseErrors ) )
+	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors ) )
 	{
 		Json::Value details{Json::objectValue};
 		details["reason"] = parseErrors;

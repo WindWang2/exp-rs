@@ -9,6 +9,7 @@
 #include "cli_commands.h"
 
 #include "agent/harness/harness_error.h"
+#include "agent/harness/jsonio.h"
 #include "agent/tools/agent_session_adapter.h"
 #include "agent_ops/ops_driver.h"
 #include "exprs/exit_codes.h"
@@ -45,19 +46,10 @@ bool isKnownAction( const QString &action )
 Json::Value parseRefs( const QString &raw, bool *ok )
 {
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    builder["stackLimit"] = 128;
     std::string error;
-    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    const std::string text = qstr( raw );
-    try
-    {
-        *ok = reader->parse( text.data(), text.data() + text.size(), &parsed, &error );
-    }
-    catch ( const Json::Exception & )
-    {
-        *ok = false;
-    }
+    // #2862: shared bounded reader (pinned depth 128, 256 KiB cap — argv
+    // scale). The depth throw is caught inside the helper.
+    *ok = sicnu::jsonio::parseBounded( qstr( raw ), parsed, &error, 128 );
     return parsed;
 }
 

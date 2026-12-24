@@ -1,6 +1,8 @@
 // src/app/teaching/lab_operator_launch.cpp
 #include "lab_operator_launch.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "processing/framework/algorithm_descriptor.h"
 #include "processing/framework/atomic_algorithm_adapter.h"
 #include "processing/framework/schema_validator.h"
@@ -19,23 +21,11 @@ Json::Value parseParamsDocument( const QString &paramsJson, std::string &error )
 {
   Json::Value root;
   if ( paramsJson.trimmed().isEmpty() ) return Json::Value( Json::objectValue );
-  Json::CharReaderBuilder builder;
-  // #1607 discipline (R20-05): pinned stackLimit + typed catch — typed
-  // operator params are user input, and jsoncpp THROWS past the nesting
-  // limit; the refusal stays a parse error, never a crash.
-  builder["stackLimit"] = 256;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  const std::string bytes = paramsJson.toStdString();
-  try
-  {
-    if ( !reader->parse( bytes.data(), bytes.data() + bytes.size(), &root, &error ) )
-      return Json::Value();
-  }
-  catch ( const std::exception &e )
-  {
-    error = e.what();
+  // #1607 discipline (R20-05) via #2862: typed operator params are user
+  // input — the shared bounded reader (pinned depth 256, 256 KiB cap for
+  // UI-typed documents) keeps the refusal a parse error, never a crash.
+  if ( !sicnu::jsonio::parseBounded( paramsJson.toStdString(), root, &error, 256 ) )
     return Json::Value();
-  }
   return root;
 }
 
@@ -143,22 +133,10 @@ Json::Value absolutizeLabInputPaths( const Json::Value &params, const QString &d
 Json::Value parseLabPrefillParams( const QString &paramsJson, std::string *error )
 {
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  // #1607 discipline (R20-05): same pin + typed catch as parseParamsDocument.
-  builder["stackLimit"] = 256;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  const std::string bytes = paramsJson.toStdString();
+  // #1607 discipline (R20-05) via #2862: same bounded reader as
+  // parseParamsDocument (pinned depth 256, 256 KiB cap).
   std::string localError;
-  bool parsed = false;
-  try
-  {
-    parsed = reader->parse( bytes.data(), bytes.data() + bytes.size(), &root, &localError );
-  }
-  catch ( const std::exception &e )
-  {
-    localError = e.what();
-  }
-  if ( !parsed ) {
+  if ( !sicnu::jsonio::parseBounded( paramsJson.toStdString(), root, &localError, 256 ) ) {
     if ( error ) *error = localError;
     return Json::Value();
   }
