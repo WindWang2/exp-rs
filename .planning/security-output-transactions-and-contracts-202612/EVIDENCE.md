@@ -558,3 +558,21 @@ grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z
 
 - Phase 6（三份只读子代理审查与落盘）：2026-12-24 约 10:00–10:35（含构建与并行审查），子代理工具调用分别 24 / 117 / 62 次（子代理只读未改文件）；主代理同步完成 master 既有失败归因（2 次临时 master detached worktree）与 WP E 收尾，主代理工具调用约 35 次。
 - Phase 7（审查修复红→绿循环与 runbook）：2026-12-24 10:10–11:30，主代理工具调用约 85 次；源码改动触及 24 个 `src` 文件 + `tests` 下 16 个测试文件与 `tests/CMakeLists.txt`（含三轮审查测试修正、sidecar/容差契约完善），规划文档更新 5 个。
+
+### 7. Phase 7 收尾补充（master `test_rs_operators` 实证与分支二进制复原验证）
+
+`test_rs_operators` 的 4 条非 Gate-5 正则内失败已在**同一次 `8de0c23f44` 源码（detached 临时切换、增量构建 `MASTER_INCR_BUILD_RC=0`）二进制**上实证：
+- 方法：Phase 7 提交（`9024c63928`，工作区完全干净 `porcelain=0`）后，同一 shell 命令内 `git checkout --detach 8de0c23f44` → `cmake --build . --target test_rs_operators -j2`（rc=0）→ 运行完整 `test_rs_operators` → 立即 `git checkout zcode/security-output-transactions-and-contracts-202612`（`REATTACH_RC=0`）。结束后核验 `branch=zcode/security-output-transactions-and-contracts-202612`、`HEAD=9024c63928`、`porcelain=0`。
+- master（`8de0c23f44`）完整运行结果（原始终端摘录）：
+```
+../../tests/test_rs_operators.cpp:411: FAILED:
+../../tests/test_rs_operators.cpp:3283: FAILED:
+../../tests/test_rs_operators.cpp:3995: FAILED:
+../../tests/test_rs_operators.cpp:4659: FAILED:
+test cases:    86 |    82 passed | 4 failed
+assertions: 18728 | 18724 passed | 4 failed
+```
+- 对照：本分支完整运行为 `87 cases | 83 passed | 4 failed`（多出的 1 个 case 即新增的 `_ocr_p1_2769`，实测 PASS；4 条失败行号 `:411/:3283/:3995/:4659` 与 master **完全一致**）。
+- 分支二进制复原验证：回到分支后重跑增量构建 `cmake --build . --parallel 2 --target <17 个测试目标> sicnu_geo_rs -- -k 0` → **`BRANCH_RESTORE_BUILD_RC=0`、编译 error 数 = 0**；随后实测五个 Gate 家族与全 `_ocr_p1_` 集合 → **12/3/4/10/1/30 全部 100% passed**（保证提交前磁盘上的二进制全部来自分支源码，不残留 master 产物）。
+
+`git fetch origin && git rebase origin/master`（`9024c63928` 提交后按 runbook 第 4 步实跑）：fetch 无异常（exit 0）；rebase 输出「当前分支 zcode/security-output-transactions-and-contracts-202612 是最新的」（origin/master 仍为 `8de0c23f44`，无新提交），exit 0。
