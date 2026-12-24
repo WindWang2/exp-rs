@@ -977,3 +977,7 @@ r6_dev.cmd
 !.planning/feature-session-resilience-202612/
 .planning/feature-session-resilience-202612/*
 !.planning/feature-session-resilience-202612/*.md
+# GOAL 05 run-history cross-project + bridge sync track planning notes (markdown only).
+!.planning/run-history-cross-project-and-bridge-sync-202612/
+.planning/run-history-cross-project-and-bridge-sync-202612/*
+!.planning/run-history-cross-project-and-bridge-sync-202612/*.md
