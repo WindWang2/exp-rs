@@ -23,6 +23,7 @@
 #include "app/workbench/dataset_experiment_panel.h"
 #include "experiment/evaluation.h"
 #include "experiment/experiment_store.h"
+#include <QJsonValue>
 
 using sicnu::app::DatasetExperimentPanel;
 using sicnu::experiment::EvaluationProtocol;

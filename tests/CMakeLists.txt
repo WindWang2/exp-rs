@@ -723,6 +723,7 @@ add_executable(test_algorithm_meta_primary_kind
 target_link_libraries(test_algorithm_meta_primary_kind PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
+  sicnu_geospatial
 )
 sicnu_link_jsoncpp(test_algorithm_meta_primary_kind)
 target_include_directories(test_algorithm_meta_primary_kind PRIVATE
@@ -13447,7 +13448,9 @@ add_executable(test_recipe_output_extensions test_recipe_output_extensions.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_actions.cpp)
 target_link_libraries(test_recipe_output_extensions PRIVATE
   Catch2::Catch2WithMain
-  Qt6::Core)
+  Qt6::Core
+  sicnu_agent
+)
 target_include_directories(test_recipe_output_extensions PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR})
@@ -23762,25 +23765,27 @@ endif()
 # Issue sweep 2026-12-08: W6b build-ci/script regression suites. These are
 # intentionally Qt-only source-contract lanes: most findings pin deterministic
 # script/CMake/data text contracts and must not link the application monolith.
-foreach(_sicnu_w6b_index RANGE 1 56)
-  if(_sicnu_w6b_index LESS 10)
-    set(_sicnu_w6b_suffix "0${_sicnu_w6b_index}")
-  else()
-    set(_sicnu_w6b_suffix "${_sicnu_w6b_index}")
-  endif()
-  set(_sicnu_w6b_test "test_buildci_swarm_w6b_${_sicnu_w6b_suffix}")
+# Explicit literal test names (behaviour identical to the former RANGE
+# loop, with if(EXISTS) kept) so text scanners also see literal stems.
+foreach(_sicnu_w6b_test IN ITEMS
+    test_buildci_swarm_w6b_01 test_buildci_swarm_w6b_02 test_buildci_swarm_w6b_03 test_buildci_swarm_w6b_04
+    test_buildci_swarm_w6b_06 test_buildci_swarm_w6b_07 test_buildci_swarm_w6b_08 test_buildci_swarm_w6b_12
+    test_buildci_swarm_w6b_16 test_buildci_swarm_w6b_21 test_buildci_swarm_w6b_22 test_buildci_swarm_w6b_23
+    test_buildci_swarm_w6b_24 test_buildci_swarm_w6b_25 test_buildci_swarm_w6b_26 test_buildci_swarm_w6b_27
+    test_buildci_swarm_w6b_28 test_buildci_swarm_w6b_29 test_buildci_swarm_w6b_30 test_buildci_swarm_w6b_31
+    test_buildci_swarm_w6b_32 test_buildci_swarm_w6b_33 test_buildci_swarm_w6b_34 test_buildci_swarm_w6b_35
+    test_buildci_swarm_w6b_36 test_buildci_swarm_w6b_37 test_buildci_swarm_w6b_38 test_buildci_swarm_w6b_39
+    test_buildci_swarm_w6b_40 test_buildci_swarm_w6b_41 test_buildci_swarm_w6b_42 test_buildci_swarm_w6b_43
+    test_buildci_swarm_w6b_44 test_buildci_swarm_w6b_45 test_buildci_swarm_w6b_46 test_buildci_swarm_w6b_47
+    test_buildci_swarm_w6b_48 test_buildci_swarm_w6b_49 test_buildci_swarm_w6b_50 test_buildci_swarm_w6b_51
+    test_buildci_swarm_w6b_52 test_buildci_swarm_w6b_53 test_buildci_swarm_w6b_54 test_buildci_swarm_w6b_55
+    test_mixed_swarm_w6b_09 test_mixed_swarm_w6b_18 test_mixed_swarm_w6b_56 test_buildcitests_swarm_w6b_10
+    test_buildcitests_swarm_w6b_13 test_buildcitests_swarm_w6b_14 test_buildcitests_swarm_w6b_15 test_buildcitests_swarm_w6b_17
+    test_buildcitests_swarm_w6b_19 test_buildcitests_swarm_w6b_20 test_vendored_swarm_w6b_05 test_vendored_swarm_w6b_11
+)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_test}.cpp")
     sicnu_add_source_contract_test(${_sicnu_w6b_test})
   endif()
-  # A few build/root-CMake clusters are classified as mixed, build-ci-tests,
-  # or vendored by the sweep planner even though their regression is still a
-  # Qt-only source contract.
-  foreach(_sicnu_w6b_prefix IN ITEMS test_mixed test_buildcitests test_vendored)
-    set(_sicnu_w6b_alt_test "${_sicnu_w6b_prefix}_swarm_w6b_${_sicnu_w6b_suffix}")
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_alt_test}.cpp")
-      sicnu_add_source_contract_test(${_sicnu_w6b_alt_test})
-    endif()
-  endforeach()
 endforeach()
 
 # W4 cluster-specific link augmentations. The lazy registration above uses the
@@ -24043,6 +24048,7 @@ target_include_directories(test_mcp_resources_subscribe PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
+set_target_properties(test_mcp_resources_subscribe PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_mcp_resources_subscribe TEST_PREFIX "test_mcp_resources_subscribe::")
 
 # Outputs management phase-3 (GOAL 05 三期 / WP-B): subscription session-key
@@ -24078,6 +24084,7 @@ target_include_directories(test_mcp_resources_sessions PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
+set_target_properties(test_mcp_resources_sessions PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_mcp_resources_sessions TEST_PREFIX "test_mcp_resources_sessions::")
 
 # Outputs management phase-2 (GOAL 05 二期 / WP-B): persistent reverse index

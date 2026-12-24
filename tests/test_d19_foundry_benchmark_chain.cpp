@@ -2,6 +2,8 @@
 // Dataset Foundry → Benchmark → Experiment pin chain (no Qt GUI).
 #include <catch2/catch_test_macros.hpp>
 
+#include <QJsonObject>
+
 #include "agent/data_platform_tools.h"
 #include "dataset/annotation.h"
 #include "dataset/dataset_manifest.h"

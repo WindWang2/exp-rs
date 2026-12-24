@@ -257,6 +257,7 @@ TEST_CASE( "mission_context set active workflow shared identity", "[d18][mission
 
 
 #include <QDomDocument>
+#include <QJsonArray>
 
 TEST_CASE( "mission XML dual-write round-trip beside sidecar", "[d18][mission][persist]" )
 {

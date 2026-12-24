@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
+#include <QJsonValue>
 
 namespace
 {

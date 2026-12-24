@@ -497,7 +497,14 @@ TEST_CASE( "stale reconciliation closes dead executions from checkpoint evidence
     // enable() already ran the reconciliation pass (the decisions closed
     // the two dead executions below); an immediate second pass must observe
     // idempotency — the runs are terminal now, so nothing is stale anymore.
-    REQUIRE( monitor->reconcileStaleRuns().isEmpty() );
+    {
+        const auto secondPass = monitor->reconcileStaleRuns();
+        std::string summary;
+        for ( const auto &d : secondPass )
+            summary += d.action.toStdString() + ":" + d.detail.toStdString() + " | ";
+        INFO( "second pass decisions: " << summary );
+        REQUIRE( secondPass.isEmpty() );
+    }
 
     // Hoist the listRuns() result: iterating a member chain of a call
     // temporary in the range initializer ends the temporary's scope before
