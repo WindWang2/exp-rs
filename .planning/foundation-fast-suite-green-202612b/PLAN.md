@@ -2,24 +2,45 @@
 
 主计划 = GOAL 的 Phase/Work package 表（逐字见 GOAL.md）。本文件记录接续第六波后的具体执行序。
 
-## 接续策略（D-002）
+## 接续策略（D-002，2026-12-25 修订为 D-010 实施序）
 
 ```
-Phase 0（本轮）: worktree + configure + 全量构建(master) + #2865 复现 + 首次 commit
-R1: cherry-pick 3 个运行器提交(7cca517203,c3bd2b6e6e,a3cc58ac62) → --dry-run → 全量基线复跑(第 1/2 次)
-    → 与第六波 354 条表/dispositions.json 对账 → BASELINE 权威表
-R2: WP-B #2865：src/dataset/sample_promotion.* + 2 个 SAR terrain 算子修复
-    + tests/test_dataset_wave7_promotion.cpp + tests/test_sar_wave7_domain_assumed.cpp（先红后绿）
-R3: cherry-pick 迁移与清偿提交（777055e8a7 起共 11 个）→ 回退 D-003 的 11 个排除文件 →
-    重建 → 第六波各轮定向复验（每轮表逐条抽验）→ 失守项记 deferred-owned-by-<PR#>
-R4–R9: 剩余 product-baseline（第六波 dispositions 中 status != fixed 的 ~108 条 − D-003 失守项）
-    按模块分轮逐条归因修复（diagnosing-bugs + tdd 协议）
-R10: 第六波未提交 38 文件逐文件评估（D-008）
-R11: 收口：InspectorHost 复核（D-006）+ 悬挂/环境项终审
-Phase 5: 收尾全量复跑(第 2/2 次) + CHANGELOG + 存在性断言
-Phase 6: 3 只读子代理审查 → REVIEW_LOG.md
+Phase 0（完成）: worktree + configure + 首次 commit（8cd6ec3473）
+接续（完成）:   cherry-pick 运行器 3 提交 + 清偿 11 提交（0 冲突，11 排除文件回退）
+              + 未提交 34 文件采纳（3f3a56e582，D-011）+ wave7 两个测试文件与注册
+构建 pass 2:    ninja 自动 reconfigure + 增量（运行中；与其它 track 并发构建竞争）
+R1: 构建完成 → ctest -N + #2865 复现（红，捕获断言原文）+ --dry-run
+    → 全量基线复跑（第 1/2 次，--max-chunk-minutes 60）→ 与 dispositions 对账
+R2 (WP-B): SAR correction 分支嵌套修复（test 先红后绿）+ sample_promotion.h 契约注释同步
+    + ctest '_wave7_' 绿 + owned sar 测试转绿；platform7 4 例记 deferred-owned-by-#2869
+R3–R8: actionable ~30 条分轮（每轮一个模块簇；diagnosing-bugs + tdd 协议）：
+    - rs 算子簇: kmeans/spectral_index/sparse_unmixing/quality_mosaic/band_ratio/temporal_smooth
+    - processing 算法簇: hillshade/terrain_flow/phenology/mosaic_quality/endmember/image_fusion
+    - sar_coregistration 簇 (2 条)
+    - run_record regex SIGABRT + process_network_policy SIGSEGV
+    - agentbench (2) + checkpoint-stamp + session-stop-reason + async-dialog F7
+    - cartography-dock-gating + http-timeout-margin + context-budget + recipe-intent (3, 需契约裁定)
+R9–R10: D-003 失守项定级（python_worker/benchmark_runner/notifications_tool 等回退导致的
+    回归 → deferred-owned-by-#2870/#2869/#2867）+ needs-owner 三选一收尾
+R11: 不可本机处置终审（data/** 写范围外 8 条、cmake/SicnuCatchAddTests 1 条、pi 1 条、
+    #2863 占用 6 条、InspectorHost 7 条、wms/task_center/multimodal/recode/network_probe 等
+    PR 占用项）→ PR_BODY 三张表定稿
+R12: InspectorHost 复核（D-006）+ 收尾全量复跑（第 2/2 次）+ CHANGELOG + 存在性断言
+Phase 6: 子代理 #2 对抗审查 + #3 Standards 审查 → REVIEW_LOG.md
 Phase 7: 复核修复 + rebase + push + gh pr create
 ```
+
+## 资源边界（ Phase 0 实测）
+
+- PR 并集 335 文件（audit #1）；IN-UNION 关键产品文件：task_center.cpp、wms 系列、
+  workflow_run_coordinator.*、rs_recode_operator.cpp、multimodal_matcher.cpp、
+  run_record_store.cpp、network_probe.cpp → 对应失败项 deferred-owned-by-<PR#>。
+- 可修簇文件实测 free：src/operators/rs/{kmeans,sparse_unmixing,spectral_index,quality_mosaic,
+  band_ratio,temporal_smooth}_operator.cpp、src/processing/algorithms/{terrain_analysis,
+  quality_mosaic,endmember_extraction,image_fusion}.cpp、temporal/temporal_fit.cpp、
+  sar/sar_coregistration.cpp、src/geospatial/remote/process_network_policy.cpp、
+  src/processing/framework/run_record.cpp、src/workflow/{workflow_run,workflow_checkpoint}.cpp、
+  src/agentbench/**、src/teaching_admin/**、src/session/**。
 
 ## 每轮内循环协议（GOAL 逐字）
 
