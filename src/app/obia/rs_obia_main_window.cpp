@@ -597,6 +597,7 @@ bool RsObiaMainWindow::loadRasterFile( const QString &path )
     m_hierarchyFinePath.clear();
     m_hierarchyCoarsePath.clear();
     m_hierarchyParentsPath.clear();
+    discardPendingScratch(); // a new raster invalidates any in-flight generation
     if ( auto *ls = findChild<QSpinBox *>( "levelSpin" ) )
         ls->setValue( 0 );
     if ( auto *cs = findChild<QSpinBox *>( "classifyLevelSpin" ) )
@@ -661,9 +662,10 @@ long RsObiaMainWindow::startSegmentationTask( const SegmentOptions &opts )
     if ( isBusy() )
         return -1;
 
-    m_segLabelsPath = scratchPath( QStringLiteral( "seg_labels.tif" ) );
+    m_pendingSegLabelsPath = scratchPath(
+        QStringLiteral( "seg_labels_g%1.tif" ).arg( ++m_scratchSequence ) );
     Json::Value params = RsObiaOperatorAdapter::buildSegmentParams( opts );
-    params["output"] = m_segLabelsPath.toStdString();
+    params["output"] = m_pendingSegLabelsPath.toStdString();
 
     auto *progress = new QProgressDialog(
         tr( "Segmenting (rs:obia_segment, engine=%1)..." ).arg( opts.engine ),
@@ -736,6 +738,36 @@ void RsObiaMainWindow::pollIfAlreadyTerminal( long taskId )
     }
 }
 
+void RsObiaMainWindow::adoptPendingScratch()
+{
+    // #2819: the confirmed generation becomes canonical; the replaced files
+    // are removed so the scratch dir does not accumulate dead generations.
+    const auto adopt = []( QString &canonical, QString &pending ) {
+        if ( pending.isEmpty() )
+            return;
+        if ( !canonical.isEmpty() && canonical != pending )
+            QFile::remove( canonical );
+        canonical = pending;
+        pending.clear();
+    };
+    adopt( m_segLabelsPath, m_pendingSegLabelsPath );
+    adopt( m_hierarchyFinePath, m_pendingHierarchyFinePath );
+    adopt( m_hierarchyCoarsePath, m_pendingHierarchyCoarsePath );
+    adopt( m_hierarchyParentsPath, m_pendingHierarchyParentsPath );
+}
+
+void RsObiaMainWindow::discardPendingScratch()
+{
+    // #2819: a rejected/failed generation never becomes visible state.
+    for ( QString *pending : { &m_pendingSegLabelsPath, &m_pendingHierarchyFinePath,
+                               &m_pendingHierarchyCoarsePath, &m_pendingHierarchyParentsPath } )
+    {
+        if ( !pending->isEmpty() )
+            QFile::remove( *pending );
+        pending->clear();
+    }
+}
+
 QString RsObiaMainWindow::scratchPath( const QString &fileName )
 {
     if ( !m_scratch )
@@ -772,6 +804,12 @@ void RsObiaMainWindow::finishPendingUi()
         ls->setEnabled( true );
 }
 
+bool RsObiaMainWindow::isBusy() const
+{
+    return m_pendingTaskId >= 0
+           || ( m_rehydrateWatcher && m_rehydrateWatcher->isRunning() );
+}
+
 bool RsObiaMainWindow::startRehydration( PendingOp op, bool usedOtb )
 {
     // UI-16-F03 (#2310): the rehydration reads (whole label rasters, feature
@@ -780,11 +818,13 @@ bool RsObiaMainWindow::startRehydration( PendingOp op, bool usedOtb )
     if ( m_rehydrateWatcher && m_rehydrateWatcher->isRunning() )
         return false; // one rehydration at a time; a second means chain corruption
     const quint64 generation = ++m_rehydrateGeneration;
-    const QString segPath = m_segLabelsPath;
+    const QString segPath = op == PendingOp::Segmentation ? m_pendingSegLabelsPath
+                                                          : m_segLabelsPath;
     const QString featuresCsv = m_pendingFeaturesCsv;
-    const QString finePath = m_hierarchyFinePath;
-    const QString coarsePath = m_hierarchyCoarsePath;
-    const QString parentsPath = m_hierarchyParentsPath;
+    const bool hierarchyInFlight = op == PendingOp::Hierarchy;
+    const QString finePath = hierarchyInFlight ? m_pendingHierarchyFinePath : m_hierarchyFinePath;
+    const QString coarsePath = hierarchyInFlight ? m_pendingHierarchyCoarsePath : m_hierarchyCoarsePath;
+    const QString parentsPath = hierarchyInFlight ? m_pendingHierarchyParentsPath : m_hierarchyParentsPath;
 
     auto worker = [op, usedOtb, generation, segPath, featuresCsv,
                    finePath, coarsePath, parentsPath]() -> RehydrateResult {
@@ -853,6 +893,7 @@ void RsObiaMainWindow::onRehydrateFinished()
     }
     if ( !result.ok )
     {
+        discardPendingScratch();
         QMessageBox::warning( this, tr( "Error" ),
                               result.error.isEmpty() ? tr( "Failed to read operator outputs" ) : result.error );
         updateStatusLabel();
@@ -865,7 +906,15 @@ void RsObiaMainWindow::onRehydrateFinished()
         {
             m_pendingSegMap = result.segMap;
             m_pendingFeaturesLevel = 0;
-            startFeaturesTask( -1, /*afterHierarchyBuild=*/false );
+            if ( startFeaturesTask( -1, /*afterHierarchyBuild=*/false ) < 0 )
+            {
+                const QString err = tr( "Could not start object-feature extraction on the segmentation labels." );
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA, err );
+                QMessageBox::warning( this, tr( "Error" ), err );
+                m_pendingSegMap = RsSegmentMap();
+                discardPendingScratch();
+                updateStatusLabel();
+            }
             return;
         }
         case PendingOp::SegmentFeatures:
@@ -883,12 +932,13 @@ void RsObiaMainWindow::onRehydrateFinished()
             if ( startFeaturesTask( 0, /*afterHierarchyBuild=*/true ) < 0 )
             {
                 const QString err = tr( "Could not start object-feature extraction on the hierarchy labels (%1)." )
-                                        .arg( m_hierarchyFinePath.isEmpty()
+                                        .arg( m_pendingHierarchyFinePath.isEmpty()
                                                   ? tr( "no fine labels raster" )
-                                                  : m_hierarchyFinePath );
+                                                  : m_pendingHierarchyFinePath );
                 SICNU_LOG_ERROR( SicnuLogTags::OBIA, err );
                 QMessageBox::warning( this, tr( "Error" ), err );
                 m_pendingHierarchy.clear();
+                discardPendingScratch();
                 updateStatusLabel();
             }
             return;
@@ -1030,6 +1080,7 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
         m_pendingHierarchy.clear();
         m_pendingFeaturesCsv.clear();
         m_pendingUncertaintyCsv.clear();
+        discardPendingScratch();
     }
     finishPendingUi();
 
@@ -1057,25 +1108,45 @@ void RsObiaMainWindow::onObiaTaskUpdated( const sicnu::AlgorithmTaskInfo &info )
             // UI-16-F03: rehydration of the label raster happens on a pool
             // thread; the chain continues in onRehydrateFinished().
             m_pendingSegUsedOtb = payload.get( "engine", "" ).asString() == "otb";
-            startRehydration( PendingOp::Segmentation, m_pendingSegUsedOtb );
+            if ( !startRehydration( PendingOp::Segmentation, m_pendingSegUsedOtb ) )
+            {
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA,
+                                 tr( "Rehydration for %1 did not start; result chain dropped." ).arg( QStringLiteral( "Segmentation" ) ) );
+                updateStatusLabel();
+            }
             return;
         }
 
         case PendingOp::SegmentFeatures:
         {
-            startRehydration( PendingOp::SegmentFeatures, false );
+            if ( !startRehydration( PendingOp::SegmentFeatures, false ) )
+            {
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA,
+                                 tr( "Rehydration for %1 did not start; result chain dropped." ).arg( QStringLiteral( "SegmentFeatures" ) ) );
+                updateStatusLabel();
+            }
             return;
         }
 
         case PendingOp::Hierarchy:
         {
-            startRehydration( PendingOp::Hierarchy, false );
+            if ( !startRehydration( PendingOp::Hierarchy, false ) )
+            {
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA,
+                                 tr( "Rehydration for %1 did not start; result chain dropped." ).arg( QStringLiteral( "Hierarchy" ) ) );
+                updateStatusLabel();
+            }
             return;
         }
 
         case PendingOp::HierarchyFeatures:
         {
-            startRehydration( PendingOp::HierarchyFeatures, false );
+            if ( !startRehydration( PendingOp::HierarchyFeatures, false ) )
+            {
+                SICNU_LOG_ERROR( SicnuLogTags::OBIA,
+                                 tr( "Rehydration for %1 did not start; result chain dropped." ).arg( QStringLiteral( "HierarchyFeatures" ) ) );
+                updateStatusLabel();
+            }
             return;
         }
 
@@ -1198,10 +1269,12 @@ void RsObiaMainWindow::applySegmentationResult(
 {
     if ( !confirmTrainingLabelReset( tr( "Applying a new segmentation" ) ) )
     {
+        discardPendingScratch();
         statusBar()->showMessage( tr( "Segmentation result discarded; training labels kept" ), 5000 );
         return;
     }
 
+    adoptPendingScratch();
     mSegMap = segMap;
     mSegStats = std::move( stats );
     mSegmentLabels.clear();
@@ -1298,9 +1371,16 @@ long RsObiaMainWindow::startFeaturesTask( int level, bool afterHierarchyBuild )
     // calls this with afterHierarchyBuild=true before applyHierarchyResult
     // sets mHasHierarchy, so levelLabelsPath(0) would still return the
     // (possibly empty) flat seg_labels path — use the fine raster directly.
+    // In the segmentation-build chain the new generation is still pending
+    // adoption (applySegmentationResult runs only after features arrive), so
+    // a flat in-flight extraction must read the pending raster, not the
+    // canonical path of the previous generation.
     const QString labelsPath = afterHierarchyBuild
-                                   ? m_hierarchyFinePath
-                                   : ( level < 0 ? m_segLabelsPath : levelLabelsPath( level ) );
+                                   ? m_pendingHierarchyFinePath
+                                   : ( level < 0
+                                           ? ( !m_pendingSegLabelsPath.isEmpty() ? m_pendingSegLabelsPath
+                                                                                 : m_segLabelsPath )
+                                           : levelLabelsPath( level ) );
     if ( labelsPath.isEmpty() || mRasterPath.isEmpty() )
         return -1;
 
@@ -1352,10 +1432,12 @@ void RsObiaMainWindow::applyHierarchyResult( RsObjectHierarchy hierarchy,
 {
     if ( !confirmTrainingLabelReset( tr( "Applying a new hierarchy" ) ) )
     {
+        discardPendingScratch();
         statusBar()->showMessage( tr( "Hierarchy result discarded; training labels kept" ), 5000 );
         return;
     }
 
+    adoptPendingScratch();
     mHierarchy = std::move( hierarchy );
     mHierarchyStats.clear();
     mHierarchyStats[activeLevel] = stats;
@@ -1452,9 +1534,10 @@ long RsObiaMainWindow::startHierarchyTask( int spatialRadius, double rangeRadius
     if ( isBusy() || mRasterPath.isEmpty() )
         return -1;
 
-    m_hierarchyFinePath = scratchPath( QStringLiteral( "hier_fine.tif" ) );
-    m_hierarchyCoarsePath = scratchPath( QStringLiteral( "hier_coarse.tif" ) );
-    m_hierarchyParentsPath = scratchPath( QStringLiteral( "hier_parents.csv" ) );
+    const int generation = ++m_scratchSequence;
+    m_pendingHierarchyFinePath = scratchPath( QStringLiteral( "hier_fine_g%1.tif" ).arg( generation ) );
+    m_pendingHierarchyCoarsePath = scratchPath( QStringLiteral( "hier_coarse_g%1.tif" ).arg( generation ) );
+    m_pendingHierarchyParentsPath = scratchPath( QStringLiteral( "hier_parents_g%1.csv" ).arg( generation ) );
 
     auto *progress = new QProgressDialog(
         tr( "Building 2-level hierarchy (rs:obia_hierarchy: MeanShift + Watershed)..." ),
@@ -1470,7 +1553,8 @@ long RsObiaMainWindow::startHierarchyTask( int spatialRadius, double rangeRadius
     m_pendingProgress = progress;
 
     const Json::Value params = RsObiaOperatorAdapter::buildHierarchyBuildParams(
-        mRasterPath, m_hierarchyFinePath, m_hierarchyCoarsePath, m_hierarchyParentsPath,
+        mRasterPath, m_pendingHierarchyFinePath, m_pendingHierarchyCoarsePath,
+        m_pendingHierarchyParentsPath,
         spatialRadius, rangeRadius, minRegionSize, watershedThreshold );
     return submitOperatorTask( QStringLiteral( "rs:obia_hierarchy" ), params,
                                tr( "OBIA hierarchical segment" ) );

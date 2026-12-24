@@ -88,7 +88,12 @@ class RsObiaMainWindow : public QMainWindow
       Export,             // gdal:polygonize
     };
 
-    bool isBusy() const { return m_pendingTaskId >= 0; }
+    // #2818: busy covers the whole asynchronous pipeline — the TaskCenter
+    // task AND the pool-thread rehydration that follows it. Task completion
+    // clears m_pendingTaskId while fromGeoTIFF/CSV parsing is still running;
+    // admitting a new task in that window reuses the scratch files the old
+    // worker is reading.
+    bool isBusy() const;
     long pendingTaskId() const { return m_pendingTaskId; }
     PendingOp pendingOp() const { return m_pendingOp; }
     void cancelActiveTask();
@@ -197,6 +202,20 @@ class RsObiaMainWindow : public QMainWindow
     QString m_hierarchyFinePath;               // hierarchy level 0 labels
     QString m_hierarchyCoarsePath;             // hierarchy level 1 labels
     QString m_hierarchyParentsPath;            // fine→parent CSV
+    // #2819: in-flight task outputs live under unique per-generation names
+    // in these PENDING members and are adopted into the canonical members
+    // above only after the user confirms the training-label reset. Before
+    // this split, starting a segmentation overwrote the canonical paths
+    // immediately, so choosing "keep old labels" at the confirmation left
+    // the window pointing at the new rasters with the old segment ids —
+    // classify/export silently disagreed with the display.
+    QString m_pendingSegLabelsPath;
+    QString m_pendingHierarchyFinePath;
+    QString m_pendingHierarchyCoarsePath;
+    QString m_pendingHierarchyParentsPath;
+    int m_scratchSequence = 0;
+    void adoptPendingScratch();
+    void discardPendingScratch();
     QString m_pendingFeaturesCsv;              // features CSV being produced
     QString m_pendingUncertaintyCsv;           // entropy CSV being produced
     RsSegmentMap m_pendingSegMap;              // rehydrated during the chain
