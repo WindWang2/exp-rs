@@ -1,5 +1,6 @@
 // generic_cli_algorithm.cpp — Generic CLI tool wrapper for user-defined tools
-#include "data/governance/secret_locator_store.h"
+#include "processing/framework/worker_process_guard.h"
+#include "core/sicnu_url_redaction.h"
 #include "generic_cli_algorithm.h"
 #include "exprs/external_process.h"
 #include "processing/algorithm_help_catalog.h"
@@ -368,7 +369,7 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     QString cmdLine = command + " " + args.join(" ");
     if (feedback)
         // Same credential redaction as the GDAL wrapper (X-EN-03-F07).
-        feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::data::secretlocator::redactLocatorForDisplay(cmdLine)));
+        feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::urlredaction::redactLocatorForDisplay(cmdLine)));
     QgsMessageLog::logMessage(cmdLine, "generic_cli", Qgis::MessageLevel::Info);
 
     QProcess proc;
@@ -419,6 +420,11 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     }
     proc.setProcessEnvironment( env );
 
+    // X-EN-03-F03: a user-defined generic-cli command can spawn helpers of
+    // its own; terminate()/kill() on the direct child alone would leave the
+    // tree writing outputs after a cancel or timeout. Contain the tree.
+    sicnu::processing::WorkerProcessGuard containment;
+    containment.attach( proc );
     proc.start(command, args);
 
     if (!proc.waitForStarted(5000)) {
@@ -428,6 +434,7 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
         QgsMessageLog::logMessage(err, "generic_cli", Qgis::MessageLevel::Critical);
         throw QgsProcessingException(err);
     }
+    containment.armAfterStart( proc );
 
     // Watchdog (#618): an external tool that hangs must not block its worker
     // thread forever. Default 30 minutes; tools may declare timeout_seconds.
@@ -476,19 +483,16 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
 
     while (proc.state() == QProcess::Running) {
         if (feedback && feedback->isCanceled()) {
-            // Grace ladder: terminate (SIGTERM) first so the tool can flush
-            // multi-GB outputs, escalate to kill after a grace period (#618).
-            proc.terminate();
-            if (!proc.waitForFinished(5000))
-                proc.kill();
+            // Tree-wide grace ladder (X-EN-03-F03): terminateTree signals
+            // the whole process group/job — SIGTERM first so the tool can
+            // flush multi-GB outputs, escalating to the hard kill (#618).
+            containment.terminateTree( proc );
             const QString err = QObject::tr("Tool execution canceled by user.");
             feedback->reportError(err);
             throw QgsProcessingException(err);
         }
         if (watchdog.elapsed() > timeoutMs) {
-            proc.terminate();
-            if (!proc.waitForFinished(5000))
-                proc.kill();
+            containment.terminateTree( proc );
             QString err = QObject::tr("Tool timed out after %1 s and was terminated.")
                               .arg(timeoutMs / 1000);
             const QString diagnostics = diagnosticsTail();

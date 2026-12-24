@@ -1155,8 +1155,18 @@ std::vector<StacClient::ItemFetchResult> StacClient::fetchItemsConcurrent(
   }
   std::vector<std::thread> pool;
   pool.reserve( static_cast<std::size_t>( workers ) - 1 );
-  for ( int i = 0; i < workers - 1; ++i )
-    pool.emplace_back( run );
+  // X-EN-05-F09: thread construction failure under resource pressure must
+  // not destroy joinable threads (std::terminate). Whatever started is
+  // joined below; the caller thread runs the worker regardless, so the
+  // fan-out degrades towards serial completion.
+  try
+  {
+    for ( int i = 0; i < workers - 1; ++i )
+      pool.emplace_back( run );
+  }
+  catch ( const std::exception & )
+  {
+  }
   run();
   for ( std::thread &worker : pool )
     worker.join();

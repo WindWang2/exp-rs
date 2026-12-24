@@ -1708,6 +1708,24 @@ class RangeCacheHandle final : public VSIVirtualHandle
         else
           transportFailed = true;
       }
+      catch ( const std::exception &unexpected )
+      {
+        // X-EN-05-F03: a non-GeoError escaping here (bad_alloc, an internal
+        // logic error deep in the transport) MUST NOT skip the
+        // fetchInProgress reset below — every concurrent waiter on this
+        // resource would hang forever. Degrade to the same fallback the
+        // transport-failure path uses; the cache is never a correctness
+        // gate.
+        CPLError( CE_Failure, CPLE_AppDefined,
+                  "vsirangecache: unexpected fetch exception: %s", unexpected.what() );
+        transportFailed = true;
+      }
+      catch ( ... )
+      {
+        CPLError( CE_Failure, CPLE_AppDefined,
+                  "vsirangecache: unknown fetch exception" );
+        transportFailed = true;
+      }
 
       fetchLock.lock();
       mEntry->fetchInProgress = false;

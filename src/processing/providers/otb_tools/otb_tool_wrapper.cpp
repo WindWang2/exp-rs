@@ -1,4 +1,5 @@
 // src/processing/providers/otb_tools/otb_tool_wrapper.cpp
+#include "core/sicnu_url_redaction.h"
 #include "otb_tool_wrapper.h"
 #include "tools/tool_path_manager.h"
 
@@ -170,8 +171,8 @@ QString OtbToolWrapper::commandLinePreview( const QVariantMap &parameters,
 bool OtbToolWrapper::runOtbApplication(const QString &program, const QStringList &args, QgsProcessingFeedback *feedback)
 {
     QString cmdLine = program + " " + args.join(" ");
-    if (feedback) feedback->pushInfo(QObject::tr("Running: %1").arg(cmdLine));
-    SICNU_LOG_INFO( SicnuLogTags::OTB, cmdLine );
+    if (feedback) feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::urlredaction::redactLocatorForDisplay(cmdLine)));
+    SICNU_LOG_INFO( SicnuLogTags::OTB, sicnu::urlredaction::redactLocatorForDisplay(cmdLine) );
 
     QProcess proc;
     proc.setProcessChannelMode(QProcess::MergedChannels);

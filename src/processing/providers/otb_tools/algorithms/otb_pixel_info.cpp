@@ -86,6 +86,7 @@ QVariantMap OtbPixelInfoAlgorithm::processAlgorithm(const QVariantMap &parameter
     QElapsedTimer watchdog;
     watchdog.start();
     const qint64 timeoutMs = 60 * 60 * 1000; // OTB composites can be long
+    constexpr qint64 kMaxCapturedStdoutBytes = 1024 * 1024; // X-EN-03-F06
     QByteArray allOutput;
     while (proc.state() == QProcess::Running) {
         if (feedback && feedback->isCanceled()) {
@@ -106,6 +107,17 @@ QVariantMap OtbPixelInfoAlgorithm::processAlgorithm(const QVariantMap &parameter
         QByteArray output = proc.readAllStandardOutput();
         if (!output.isEmpty()) {
             allOutput.append(output);
+            if (allOutput.size() > kMaxCapturedStdoutBytes) {
+                // X-EN-03-F06: a tool flooding stdout would otherwise grow
+                // this buffer without bound for the whole run. The payload
+                // is the result contract, so truncation is not an option —
+                // kill the tool and fail the run.
+                proc.terminate();
+                if (!proc.waitForFinished(3000))
+                    proc.kill();
+                throw QgsProcessingException(
+                    QObject::tr("Tool produced more than 1 MiB of output — run aborted (output flood protection)."));
+            }
             if (feedback)
                 feedback->pushInfo(QString::fromUtf8(output));
         }

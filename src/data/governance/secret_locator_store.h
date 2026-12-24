@@ -48,13 +48,6 @@ bool storeSecret( const QString &storeKey, const QString &realLocator );
 /// otherwise returns \a locator unchanged.
 QString resolveLocator( const QString &locator );
 
-/// Display-grade redaction for logs and feedback (X-EN-03-F07): every
-/// credential-ish query value and the userinfo is replaced by `***` —
-/// human-readable, NOT resolvable, no store involvement. Applied to any
-/// free text that may embed URLs, scanning whitespace-separated tokens;
-/// non-URL tokens pass through unchanged.
-QString redactLocatorForDisplay( const QString &text );
-
 /// Absolute path of the secure-store file (test support + documentation).
 QString secureStorePath();
 

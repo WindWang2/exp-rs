@@ -2,6 +2,7 @@
 // redaction purity/determinism, secure-store round trip, read-path
 // resolution, and the governance-store write funnel never persisting a
 // credential verbatim.
+#include "core/sicnu_url_redaction.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "data/governance/governance_store.h"
@@ -122,7 +123,7 @@ TEST_CASE( "the governance store never persists credential material verbatim",
 TEST_CASE( "display redaction strips credentials from embedded URLs in free text",
            "[governance][secretlocator]" )
 {
-    using sicnu::data::secretlocator::redactLocatorForDisplay;
+    using sicnu::urlredaction::redactLocatorForDisplay;
     const QString cmd = QStringLiteral(
         "gdal_translate /vsicurl/https://user:passw0rd@bucket.s3.amazonaws.com/a.tif?X-Amz-Signature=deadbeef&plain=keep out.tif" );
     const QString redacted = redactLocatorForDisplay( cmd );

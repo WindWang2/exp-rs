@@ -1,5 +1,5 @@
 // src/processing/providers/gdal_tools/gdal_tool_wrapper.cpp
-#include "data/governance/secret_locator_store.h"
+#include "core/sicnu_url_redaction.h"
 #include "gdal_tool_wrapper.h"
 #include "tools/tool_path_manager.h"
 
@@ -86,8 +86,8 @@ bool runGdalToolWithError( const QString &program, const QStringList &args,
     // Credentials must never reach logs (X-EN-03-F07): /vsicurl/ sources
     // can carry userinfo or presigning query tokens, and feedback text is
     // mirrored into QGIS/SICNU logs.
-    if (feedback) feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::data::secretlocator::redactLocatorForDisplay(cmdLine)));
-    SICNU_LOG_INFO( SicnuLogTags::GDAL, sicnu::data::secretlocator::redactLocatorForDisplay( cmdLine ) );
+    if (feedback) feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::urlredaction::redactLocatorForDisplay(cmdLine)));
+    SICNU_LOG_INFO( SicnuLogTags::GDAL, sicnu::urlredaction::redactLocatorForDisplay( cmdLine ) );
 
     QProcess proc;
     proc.setProcessChannelMode(QProcess::MergedChannels);

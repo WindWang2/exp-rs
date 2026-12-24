@@ -140,8 +140,18 @@ std::vector<CogBatchItem> validateCogBatch(
 
   std::vector<std::thread> threads;
   threads.reserve( workers - 1 );
-  for ( unsigned i = 1; i < workers; ++i )
-    threads.emplace_back( worker );
+  // X-EN-05-F07: thread construction can fail under resource pressure, and
+  // destroying a joinable thread is std::terminate — an uncatchable process
+  // death mid-batch. Whatever started is joined below; work distribution is
+  // atomic, so a smaller fan-out simply degrades towards serial completion.
+  try
+  {
+    for ( unsigned i = 1; i < workers; ++i )
+      threads.emplace_back( worker );
+  }
+  catch ( const std::exception & )
+  {
+  }
   worker(); // the calling thread is one of the workers
   for ( std::thread &thread : threads )
     thread.join();
