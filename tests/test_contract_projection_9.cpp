@@ -76,29 +76,6 @@ const std::vector<AllowEntry> kAllowedUndeclaredReads = {
     { "python:run_script", "cancelled", "environment-manager status" },
     { "python:run_script", "error_message", "environment-manager status" },
     { "python:run_script", "timed_out", "environment-manager status" },
-    // #1737: the change-detection family reads the chunked-fabric execution
-    // substrate parameters (dd73df1775 — chunkedMode/resumeStateBase/
-    // scratchRoot) through the shared run helper. They are execution-plane
-    // knobs, not science parameters; the schemas under-declare them. The
-    // drift was masked from 10-26 by the BCT-04 compile break.
-    { "rs:change_cva", "chunkedMode", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_cva", "resumeStateBase", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_cva", "scratchRoot", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_detection", "chunkedMode", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_detection", "resumeStateBase", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_detection", "scratchRoot", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_difference", "chunkedMode", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_difference", "resumeStateBase", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_difference", "scratchRoot", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_mad", "chunkedMode", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_mad", "resumeStateBase", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_mad", "scratchRoot", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_normalized_difference", "chunkedMode", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_normalized_difference", "resumeStateBase", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_normalized_difference", "scratchRoot", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_ratio", "chunkedMode", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_ratio", "resumeStateBase", "chunked-fabric execution substrate (#1737)" },
-    { "rs:change_ratio", "scratchRoot", "chunked-fabric execution substrate (#1737)" },
     // rs:obia_classify consumes a nested feature-selection sub-object; the
     // shared helper takes that sub-object as its Json::Value parameter, so
     // the scanner attributes its keys to the params root (over-approximation
@@ -142,6 +119,65 @@ const std::vector<AllowEntry> kAllowedUndeclaredReads = {
     { "rs:quality_mosaic", "timeScaleDays", "per-input sub-object (mosaic inputs array)" },
     { "rs:quality_mosaic", "viewAngleDeg", "per-input sub-object (mosaic inputs array)" },
     { "rs:quality_mosaic", "viewScaleDeg", "per-input sub-object (mosaic inputs array)" },
+    // cartography MapSpec helper bodies: subscripts are on MapSpec / result
+    // sub-objects (out["output"], spec["pages"], page["children"], ...), not on
+    // the top-level params root. Shared helpers in composition.cpp /
+    // cartography_tools.cpp are followed by the scanner into sub-objects.
+    { "cartography:compose", "applicability", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "applies_to", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "children", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "condition_context", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "contrast", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "font", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "id", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "map_frames", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "output", "result-document subscript (out[\"output\"]/root[\"output\"]), not params" },
+    { "cartography:compose", "page", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "pages", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "raster", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "rect_mm", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "source_component", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "style", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "text", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "uncertainty", "cartography MapSpec sub-object helper field" },
+    { "cartography:compose", "vector", "cartography MapSpec sub-object helper field" },
+    { "cartography:export", "output", "result-document subscript (out[\"output\"]/root[\"output\"]), not params" },
+    { "cartography:preflight", "applicability", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "applies_to", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "children", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "condition_context", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "contrast", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "font", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "id", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "map_frames", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "output", "result-document subscript (out[\"output\"]/root[\"output\"]), not params" },
+    { "cartography:preflight", "page", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "raster", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "rect_mm", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "source_component", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "style", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "text", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "uncertainty", "cartography MapSpec sub-object helper field" },
+    { "cartography:preflight", "vector", "cartography MapSpec sub-object helper field" },
+    { "cartography:produce", "output", "result-document subscript (out[\"output\"]/root[\"output\"]), not params" },
+    { "cartography:repair", "applicability", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "applies_to", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "children", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "condition_context", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "contrast", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "font", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "id", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "map_frames", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "output", "result-document subscript (out[\"output\"]/root[\"output\"]), not params" },
+    { "cartography:repair", "page", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "pages", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "raster", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "rect_mm", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "source_component", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "style", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "text", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "uncertainty", "cartography MapSpec sub-object helper field" },
+    { "cartography:repair", "vector", "cartography MapSpec sub-object helper field" },
 };
 
 const std::vector<AllowEntry> kAllowedDeadParams = {
@@ -214,6 +250,12 @@ const std::vector<AllowEntry> kAllowedDeadParams = {
     { "io:cube_plan", "*", "query params read via fabricIntentFromJson (geospatial fabric)" },
     { "io:cube_window", "*", "query params read via fabricIntentFromJson (geospatial fabric)" },
     { "io:cache_prefetch", "*", "query params read via fabricIntentFromJson (geospatial fabric)" },
+    // cartography:export reads layout/format/directory through the
+    // requireString(key) lambda (params[key] dynamic subscript at
+    // cartography_operators.cpp:395), which the literal-key scanner cannot bind.
+    { "cartography:export", "directory", "requireString(key) lambda capture" },
+    { "cartography:export", "format", "requireString(key) lambda capture" },
+    { "cartography:export", "layout", "requireString(key) lambda capture" },
 };
 
 const std::vector<AllowEntry> kAllowedUnresolved = {
@@ -261,6 +303,18 @@ const std::vector<AllowEntry> kAllowedUnresolved = {
     // #1187: generic Json→Qt converter traverses value[key] — an object
     // walk, not a params key.
     { "rs:stack_register", "*", "generic Json→Qt converter object traversal (value[key])" },
+    // cartography run bodies use requireString(key) with variable params[key]
+    // subscript (cartography_operators.cpp:396) — dynamic key the scanner marks
+    // unresolved rather than silently dropping.
+    { "cartography:compose", "*", "requireString(key) dynamic params[key] subscript" },
+    { "cartography:export", "*", "requireString(key) dynamic params[key] subscript" },
+    { "cartography:preflight", "*", "requireString(key) dynamic params[key] subscript" },
+    { "cartography:repair", "*", "requireString(key) dynamic params[key] subscript" },
+    // rs:atmospheric_dos1/2 classes live in rs_atmospheric_aliases.h with
+    // schema()/run() defined out-of-line in rs_atmospheric_aliases.cpp, while
+    // registration is in rs_operators_init.cpp — scanner cannot bind bodies.
+    { "rs:atmospheric_dos1", "*", "out-of-line schema/run in rs_atmospheric_aliases.cpp" },
+    { "rs:atmospheric_dos2", "*", "out-of-line schema/run in rs_atmospheric_aliases.cpp" },
 };
 
 bool allowed( const std::vector<AllowEntry> &list, const std::string &op,

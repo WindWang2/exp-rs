@@ -24157,6 +24157,14 @@ target_include_directories(test_results_panel_preview_dnd PRIVATE
 )
 sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)
 
+# #2319 wave4: shared result-lattice adoption corpus — the algebra seams
+# (status_lattice delegation, agent_loop aggregate, lab vacuous-grade refusal)
+# plus the lattice header's own properties. Plain C++ core, no GUI paths.
+sicnu_add_test(test_verification_wave4_lattice TEST_PREFIX "test_verification_wave4_lattice::")
+target_link_libraries(test_verification_wave4_lattice PRIVATE sicnu_verification)
+sicnu_link_jsoncpp(test_verification_wave4_lattice)
+
+
 # Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
 # configure time for every executable. The test suite embeds no QML, and on the
 # Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
@@ -24170,14 +24178,6 @@ foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
     set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
   endif()
 endforeach()
-
-# #2319 wave4: shared result-lattice adoption corpus — the algebra seams
-# (status_lattice delegation, agent_loop aggregate, lab vacuous-grade refusal)
-# plus the lattice header's own properties. Plain C++ core, no GUI paths.
-sicnu_add_test(test_verification_wave4_lattice TEST_PREFIX "test_verification_wave4_lattice::")
-target_link_libraries(test_verification_wave4_lattice PRIVATE sicnu_verification)
-sicnu_link_jsoncpp(test_verification_wave4_lattice)
-
 
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever

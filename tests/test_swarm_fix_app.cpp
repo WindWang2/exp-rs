@@ -86,6 +86,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <QElapsedTimer>
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <chrono>
+#include <thread>
+
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -350,6 +356,19 @@ TEST_CASE( "APP-R-2: canvas Run syncs the canvas definition into the runtime ses
   // driven by the canvas definition, not by a stale session snapshot.
   canvas->pipelineScene()->removeNode( QStringLiteral( "step_b" ) );
   controller.cancelActiveRun();
+  // #2295: cancelActiveRun keeps m_runInFlight armed until terminal callback;
+  // pump the event loop so the terminal handler lands before re-submitting
+  // (otherwise runFullWorkflow refuses duplicate submission by design).
+  {
+    QElapsedTimer appCancelClock;
+    appCancelClock.start();
+    while ( controller.isRunInFlight() && appCancelClock.elapsed() < 3000 )
+    {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+      std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+  }
+  CHECK_FALSE( controller.isRunInFlight() );
   idleSteps.clear();
   controller.runFullWorkflow();
   CHECK( idleSteps.contains( QStringLiteral( "step_a" ) ) );
@@ -388,7 +407,8 @@ TEST_CASE( "APP-S-2: cancelActiveRun keeps the tracked ids armed for the termina
                     [&messages]( const QString &m ) { messages << m; } );
 
   controller.cancelActiveRun();
-  CHECK_FALSE( controller.isRunInFlight() );
+  // #2295: in-flight stays armed while terminal record is still pending.
+  CHECK( controller.isRunInFlight() );
   // Pre-fix the ids were cleared here, so a terminal record that raced the
   // cancel (Canceled, or Completed when the work finished first) could no
   // longer match onTaskUpdated and its commit / artifact registration was
