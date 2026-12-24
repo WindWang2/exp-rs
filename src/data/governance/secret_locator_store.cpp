@@ -139,4 +139,70 @@ QString resolveLocator( const QString &locator )
     return real.isEmpty() ? locator : real;
 }
 
+
+namespace
+{
+
+QString redactOneUrlForDisplay( const QString &urlText )
+{
+    // A leading /vsicurl/ prefix would make QUrl treat the token as a
+    // relative path — parse the bare URL and re-attach the prefix.
+    QString prefix;
+    QString bare = urlText;
+    if ( bare.startsWith( QStringLiteral( "/vsicurl/" ) ) )
+    {
+        prefix = bare.left( bare.indexOf( QStringLiteral( "http" ) ) );
+        bare = bare.mid( prefix.size() );
+    }
+    QUrl url( bare );
+    bool touched = false;
+    if ( !url.userInfo().isEmpty() )
+    {
+        url.setUserInfo( QStringLiteral( "***" ) );
+        touched = true;
+    }
+    const QUrlQuery query( url );
+    QList<QPair<QString, QString>> items;
+    for ( const auto &[key, value] : query.queryItems() )
+    {
+        if ( isSecretKey( key ) && !value.isEmpty() )
+        {
+            items.append( { key, QStringLiteral( "***" ) } );
+            touched = true;
+        }
+        else
+        {
+            items.append( { key, value } );
+        }
+    }
+    if ( !touched )
+        return urlText;
+    QUrlQuery rewritten;
+    rewritten.setQueryItems( items );
+    url.setQuery( rewritten );
+    return prefix + url.toString();
+}
+
+} // namespace
+
+QString redactLocatorForDisplay( const QString &text )
+{
+    // Token-wise scan: command lines embed URLs as whitespace-separated
+    // arguments. /vsicurl/ prefixes stay attached — the URL begins at the
+    // first occurrence of a scheme marker.
+    QString result = text;
+    static const QRegularExpression urlLike(
+        QStringLiteral( R"regex((?:/vsicurl/)?https?://[^\s"']+)regex" ) );
+    QRegularExpressionMatchIterator it = urlLike.globalMatch( text );
+    QStringList replacements;
+    while ( it.hasNext() )
+    {
+        const QString found = it.next().captured( 0 );
+        const QString redacted = redactOneUrlForDisplay( found );
+        if ( redacted != found )
+            result.replace( found, redacted );
+    }
+    return result;
+}
+
 } // namespace sicnu::data::secretlocator

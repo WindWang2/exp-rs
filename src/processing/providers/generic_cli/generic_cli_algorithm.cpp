@@ -1,4 +1,5 @@
 // generic_cli_algorithm.cpp — Generic CLI tool wrapper for user-defined tools
+#include "data/governance/secret_locator_store.h"
 #include "generic_cli_algorithm.h"
 #include "exprs/external_process.h"
 #include "processing/algorithm_help_catalog.h"
@@ -366,7 +367,8 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
 
     QString cmdLine = command + " " + args.join(" ");
     if (feedback)
-        feedback->pushInfo(QObject::tr("Running: %1").arg(cmdLine));
+        // Same credential redaction as the GDAL wrapper (X-EN-03-F07).
+        feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::data::secretlocator::redactLocatorForDisplay(cmdLine)));
     QgsMessageLog::logMessage(cmdLine, "generic_cli", Qgis::MessageLevel::Info);
 
     QProcess proc;

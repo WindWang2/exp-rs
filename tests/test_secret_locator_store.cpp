@@ -118,3 +118,20 @@ TEST_CASE( "the governance store never persists credential material verbatim",
         REQUIRE( row->sourceKey == QStringLiteral( "http-cog|" ) + real );
     }
 }
+
+TEST_CASE( "display redaction strips credentials from embedded URLs in free text",
+           "[governance][secretlocator]" )
+{
+    using sicnu::data::secretlocator::redactLocatorForDisplay;
+    const QString cmd = QStringLiteral(
+        "gdal_translate /vsicurl/https://user:passw0rd@bucket.s3.amazonaws.com/a.tif?X-Amz-Signature=deadbeef&plain=keep out.tif" );
+    const QString redacted = redactLocatorForDisplay( cmd );
+    REQUIRE( !redacted.contains( QStringLiteral( "deadbeef" ) ) );
+    REQUIRE( !redacted.contains( QStringLiteral( "passw0rd" ) ) );
+    REQUIRE( redacted.contains( QStringLiteral( "plain=keep" ) ) );
+    REQUIRE( redacted.contains( QStringLiteral( "out.tif" ) ) );
+    REQUIRE( redacted.contains( QStringLiteral( "gdal_translate" ) ) );
+    // non-URL text passes through untouched
+    REQUIRE( redactLocatorForDisplay( QStringLiteral( "plain command with no urls" ) ) ==
+             QStringLiteral( "plain command with no urls" ) );
+}

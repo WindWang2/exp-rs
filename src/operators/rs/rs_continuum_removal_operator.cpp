@@ -353,7 +353,15 @@ Json::Value RsContinuumRemovalOperator::run( const Json::Value &params, RSOperat
         }
     }
 
-    GDALClose( outDs );
+    // Flush/close failure is a WRITE failure (X-IO-02-F06): disk-full or
+    // driver flush errors surface only here, after all per-block RasterIO
+    // succeeded. Publishing anyway would ship a silently truncated raster.
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outGuard.ds = nullptr;
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "GDALClose failed flushing continuum-removal output — refusing to publish" );
+    }
     outGuard.ds = nullptr;
     sicnu::geo::atomic_fs::fsyncFile( stagedOutputPath );
     sicnu::geo::atomic_fs::publishStagedFile( stagedOutputPath, outputPath );

@@ -71,17 +71,19 @@ namespace SpectralLibraryScale
         static bool build( const SpectralLibrary::Library &library, MatchIndex *out );
 
         const SpectralLibrary::Library *library() const { return m_library; }
-        Stats lastStats() const { return m_lastStats; }
-
         /// Ranked matches for one query spectrum; identical semantics to
         /// SpectralLibrary::matchSpectrum(spectrum, spectrumWavelengths,
         /// library, nodata) — same entries scored, same scores, same order —
         /// subject to @p options (top-K truncation after ranking).
+        /// X-EN-05-F15: per-call statistics go to @p outStats (optional)
+        /// instead of shared mutable state, so concurrent queries on one
+        /// index are data-race-free.
         std::vector<SpectralLibrary::MatchScore> match(
             const std::vector<float> &spectrum,
             const std::vector<float> &spectrumWavelengths,
             const Options &options = {},
-            float nodata = SpectralClassification::kNoDataSentinel ) const;
+            float nodata = SpectralClassification::kNoDataSentinel,
+            Stats *outStats = nullptr ) const;
 
     private:
         struct Bucket
@@ -95,7 +97,6 @@ namespace SpectralLibraryScale
         };
         const SpectralLibrary::Library *m_library = nullptr;
         std::vector<Bucket> m_buckets;
-        mutable Stats m_lastStats;
 
         std::vector<float> resampleQueryToBucket( const std::vector<float> &spectrum,
                                                   const std::vector<float> &spectrumWavelengths,

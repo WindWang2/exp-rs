@@ -111,12 +111,12 @@ TEST_CASE( "MatchIndex matches brute force exactly across grids, sentinels and s
     REQUIRE( MatchIndex::build( library, &index ) );
 
     auto brute = matchSpectrum( query, gridA, library );
-    auto scaled = index.match( query, gridA );
+    Stats stats;
+    auto scaled = index.match( query, gridA, {}, SpectralClassification::kNoDataSentinel, &stats );
     expectSameMatches( brute, scaled );
 
     // Machine-independent scale evidence: exactly two distinct non-query
     // grids were resampled (B and C), not 200 entries.
-    const Stats stats = index.lastStats();
     REQUIRE( stats.resamplesPerformed == 2 );
     REQUIRE( stats.resamplesAvoided == 198 );
     REQUIRE( stats.entriesPrescreened == 0 ); // full scoring path scored everything
@@ -125,7 +125,8 @@ TEST_CASE( "MatchIndex matches brute force exactly across grids, sentinels and s
     // Prescreened top-K path: identical prefix, less work.
     Options topK;
     topK.topK = 10;
-    auto scaledTop = index.match( query, gridA, topK );
+    Stats topStats;
+    auto scaledTop = index.match( query, gridA, topK, SpectralClassification::kNoDataSentinel, &topStats );
     REQUIRE( scaledTop.size() == 10 );
     for ( int i = 0; i < 10; ++i )
     {
@@ -137,7 +138,6 @@ TEST_CASE( "MatchIndex matches brute force exactly across grids, sentinels and s
         REQUIRE( scaledTop[static_cast<size_t>( i )].divergence ==
                  brute[static_cast<size_t>( i )].divergence );
     }
-    const Stats topStats = index.lastStats();
     REQUIRE( topStats.resamplesPerformed == 2 );
     REQUIRE( topStats.entriesPrescreened == 1202 ); // every comparable entry
     REQUIRE( topStats.entriesScored == 10 );        // only the kept prefix
@@ -171,9 +171,10 @@ TEST_CASE( "MatchIndex skips incomparable buckets like brute force (no query gri
 
     MatchIndex index;
     REQUIRE( MatchIndex::build( library, &index ) );
-    auto scaled = index.match( query, {} );
+    Stats statsEmptyGrid;
+    auto scaled = index.match( query, {}, {}, SpectralClassification::kNoDataSentinel, &statsEmptyGrid );
     expectSameMatches( brute, scaled );
-    REQUIRE( index.lastStats().resamplesPerformed == 0 );
+    REQUIRE( statsEmptyGrid.resamplesPerformed == 0 );
 
     // WITH the query grid the 2-band grid-B entry becomes comparable too;
     // the grid-less 2-band entry stays incomparable (both paths skip it).
@@ -216,9 +217,10 @@ TEST_CASE( "MatchIndex Gaussian resampling path matches brute force (FWHM grids)
     REQUIRE( MatchIndex::build( library, &index ) );
     auto brute = matchSpectrum( query, gridA, library );
     REQUIRE( brute.size() == 5 );
-    auto scaled = index.match( query, gridA );
+    Stats statsOneBucket;
+    auto scaled = index.match( query, gridA, {}, SpectralClassification::kNoDataSentinel, &statsOneBucket );
     expectSameMatches( brute, scaled );
-    REQUIRE( index.lastStats().resamplesPerformed == 1 ); // one B bucket
+    REQUIRE( statsOneBucket.resamplesPerformed == 1 ); // one B bucket
 }
 
 TEST_CASE( "MatchIndex build and match guards", "[spectral][library][scale]" )
@@ -323,10 +325,9 @@ TEST_CASE( "MatchIndex scales to a 10k-entry library without per-query full "
     REQUIRE( MatchIndex::build( library, &index ) );
 
     const auto brute = matchSpectrum( query, gridA, library );
-    const auto scaled = index.match( query, gridA );
+    Stats stats;
+    const auto scaled = index.match( query, gridA, {}, SpectralClassification::kNoDataSentinel, &stats );
     expectSameMatches( brute, scaled );
-
-    const Stats stats = index.lastStats();
     REQUIRE( stats.resamplesPerformed == 2 ); // B and C, NOT 1000 entries
     REQUIRE( stats.resamplesAvoided == 998 );
     REQUIRE( stats.entriesScored == static_cast<int>( brute.size() ) );
@@ -334,7 +335,8 @@ TEST_CASE( "MatchIndex scales to a 10k-entry library without per-query full "
     // Top-K prefix: identical ranking and values, only the prefix scored.
     Options topK;
     topK.topK = 25;
-    const auto scaledTop = index.match( query, gridA, topK );
+    Stats topStats;
+    const auto scaledTop = index.match( query, gridA, topK, SpectralClassification::kNoDataSentinel, &topStats );
     REQUIRE( scaledTop.size() == 25 );
     for ( int i = 0; i < 25; ++i )
     {
@@ -346,7 +348,7 @@ TEST_CASE( "MatchIndex scales to a 10k-entry library without per-query full "
         REQUIRE( scaledTop[static_cast<size_t>( i )].divergence ==
                  brute[static_cast<size_t>( i )].divergence );
     }
-    const Stats topStats = index.lastStats();
+
     REQUIRE( topStats.resamplesPerformed == 2 );
     REQUIRE( topStats.entriesPrescreened == 10000 );
     REQUIRE( topStats.entriesScored == 25 );
