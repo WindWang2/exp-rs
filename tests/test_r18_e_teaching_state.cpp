@@ -21,6 +21,7 @@
       carries at least one row, so an empty pass is a forgery, not a record.
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
 #include "teaching/lab_feedback_projection.h"
 #include "teaching/lab_session_state.h"
 
@@ -28,7 +29,6 @@
 
 #include <json/json.h>
 
-#include <unistd.h>
 
 #include <filesystem>
 #include <fstream>
@@ -92,7 +92,7 @@ std::filesystem::path tempDir()
 {
   static int sequence = 0;
   auto dir = std::filesystem::temp_directory_path()
-    / ( "r18e_teaching_" + std::to_string( ::getpid() ) + "_"
+    / ( "r18e_teaching_" + std::to_string( exprs_test::localPid() ) + "_"
         + std::to_string( ++sequence ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );

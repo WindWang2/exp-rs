@@ -2,6 +2,7 @@
 // safe-mode state: marker write/read/clear, one-shot consumption, backend
 // override preservation across the marker (crash-safe restore), corrupted
 // marker tolerance, process flag round trip. Links Catch2 + Sicnu::session_core.
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/session/safe_mode.h"
@@ -11,7 +12,6 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 
 namespace
 {
@@ -21,7 +21,7 @@ std::filesystem::path makeTempDir( const char *tag )
   static std::atomic<int> counter{ 0 };
   const auto base = std::filesystem::temp_directory_path() / "sicnu-safe-mode-tests";
   std::filesystem::create_directories( base );
-  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+  const auto dir = base / ( tag + std::to_string( exprs_test::localPid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
   return dir;
@@ -30,6 +30,25 @@ std::filesystem::path makeTempDir( const char *tag )
 } // namespace
 
 using namespace sicnu::app::session;
+
+
+namespace
+{
+void portableSetEnv( const char *name, const char *value )
+{
+#ifdef _WIN32
+  if ( value )
+    _putenv_s( name, value );
+  else
+    _putenv_s( name, "" );
+#else
+  if ( value )
+    ::setenv( name, value, 1 );
+  else
+    ::unsetenv( name );
+#endif
+}
+} // namespace
 
 TEST_CASE( "request marker round trip and one-shot consumption", "[safe_mode]" )
 {
@@ -122,13 +141,13 @@ TEST_CASE( "engagement channels", "[safe_mode]" )
 
   SECTION( "environment channel reads SICNU_SAFE_MODE (real env)" )
   {
-    ::setenv( "SICNU_SAFE_MODE", "1", 1 );
+    portableSetEnv( "SICNU_SAFE_MODE", "1" );
     REQUIRE( SafeMode::engagedFromEnvironment() );
-    ::setenv( "SICNU_SAFE_MODE", "0", 1 );
+    portableSetEnv( "SICNU_SAFE_MODE", "0" );
     REQUIRE_FALSE( SafeMode::engagedFromEnvironment() );
-    ::setenv( "SICNU_SAFE_MODE", "", 1 );
+    portableSetEnv( "SICNU_SAFE_MODE", "" );
     REQUIRE_FALSE( SafeMode::engagedFromEnvironment() );
-    ::unsetenv( "SICNU_SAFE_MODE" );
+    portableSetEnv( "SICNU_SAFE_MODE" , nullptr );
   }
 
   SECTION( "process flag round trip" )
