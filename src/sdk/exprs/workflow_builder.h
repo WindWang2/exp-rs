@@ -19,9 +19,13 @@ namespace exprs {
 class WorkflowStepBuilder
 {
 public:
-    /// Binds to a step inside the owning document (jsoncpp element
-    /// references stay stable across sibling appends).
-    explicit WorkflowStepBuilder( Json::Value *step ) : mStep( step ) {}
+    /// Binds to the step at @p index inside the owning document's steps
+    /// array. The document pointer + index — never the element address — is
+    /// the stable identity: jsoncpp is free to reallocate the array on
+    /// sibling appends, and an element pointer captured before a later
+    /// append dangles (#2799).
+    WorkflowStepBuilder( Json::Value *document, Json::ArrayIndex index )
+        : mDocument( document ), mIndex( index ) {}
 
     WorkflowStepBuilder &withTitle( const std::string &title );
     WorkflowStepBuilder &withKind( const std::string &kind );   ///< operator|interactive|review|composite
@@ -33,10 +37,11 @@ public:
     WorkflowStepBuilder &withArtifactOnSuccess( const std::string &port );
     WorkflowStepBuilder &withResourceEstimateMb( int megabytes );
 
-    Json::Value &json() const { return *mStep; }
+    Json::Value &json() const { return ( *mDocument )["steps"][mIndex]; }
 
 private:
-    Json::Value *mStep = nullptr;
+    Json::Value *mDocument = nullptr;
+    Json::ArrayIndex mIndex = 0;
 };
 
 class WorkflowBuilder
