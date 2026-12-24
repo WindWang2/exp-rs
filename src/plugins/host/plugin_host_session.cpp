@@ -9,7 +9,10 @@
 #include "exprs/version.h"
 
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
+#include <map>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -275,14 +278,40 @@ bool PluginHostProcessSession::spawnWorkerProcess( PluginDiagnosticLog &diagnost
                                         PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inheritList,
                                         sizeof( inheritList ), nullptr, nullptr );
 
+    // #2838: the worker executes third-party plugin code — a nullptr
+    // environment block hands it every credential in the host environment.
+    // Pass the same whitelist baseline ExternalProcess uses (PATH,
+    // USERPROFILE, TEMP, LANG, SystemRoot — the last is mandatory for the
+    // loader itself) as an explicit sorted Unicode block.
+    std::map<std::wstring, std::wstring> baselineEnv;
+    for ( const wchar_t *name : { L"PATH", L"USERPROFILE", L"TEMP", L"LANG", L"SystemRoot" } )
+    {
+        const DWORD len = ::GetEnvironmentVariableW( name, nullptr, 0 );
+        if ( len == 0 )
+            continue;
+        std::wstring value( len, L'\0' );
+        ::GetEnvironmentVariableW( name, value.data(), len );
+        value.resize( len > 0 ? len - 1 : 0 ); // terminating NUL is counted in len
+        baselineEnv[std::wstring( name )] = value;
+    }
+    std::wstring envBlock;
+    for ( const auto &entry : baselineEnv )
+    {
+        envBlock.append( entry.first );
+        envBlock.push_back( L'=' );
+        envBlock.append( entry.second );
+        envBlock.push_back( L'\0' );
+    }
+    envBlock.push_back( L'\0' );
+
     PROCESS_INFORMATION processInfo;
     ZeroMemory( &processInfo, sizeof( processInfo ) );
     const BOOL created =
         attributesOk
             ? ::CreateProcessW( nullptr, commandWide.data(), nullptr, nullptr, TRUE,
                                 CREATE_SUSPENDED | CREATE_NO_WINDOW
-                                    | EXTENDED_STARTUPINFO_PRESENT,
-                                nullptr, nullptr, &startupInfo.StartupInfo, &processInfo )
+                                    | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                                nullptr, envBlock.data(), &startupInfo.StartupInfo, &processInfo )
             : FALSE;
     if ( attributesOk )
         ::DeleteProcThreadAttributeList( startupInfo.lpAttributeList );
@@ -404,6 +433,25 @@ bool PluginHostProcessSession::spawnWorkerProcess( PluginDiagnosticLog &diagnost
     std::vector<char> execWrite( fdWrite.begin(), fdWrite.end() );
     execWrite.push_back( '\0' );
 
+    // #2838: the worker executes third-party plugin code — handing it the
+    // full host environment leaks every API key/token the host carries.
+    // Build the same whitelist baseline ExternalProcess uses (PATH/HOME/
+    // TMPDIR/LANG), computed BEFORE fork because the child must stay
+    // allocation-free between fork and exec. Pointer tables are filled only
+    // after the backing strings are final (reallocation would dangle them).
+    std::vector<std::string> envStrings;
+    for ( const char *name : { "PATH", "HOME", "TMPDIR", "LANG" } )
+    {
+        if ( const char *value = std::getenv( name ) )
+            envStrings.push_back( std::string( name ) + "=" + value );
+    }
+    std::vector<char *> childEnvp;
+    childEnvp.reserve( envStrings.size() + 1 );
+    for ( std::string &entry : envStrings )
+        childEnvp.push_back( entry.data() );
+    childEnvp.push_back( nullptr );
+    char *const childArgv[] = { execPath.data(), execRead.data(), execWrite.data(), nullptr };
+
     // Parent-side memory-ceiling sanity: a request above the hard limit
     // would silently apply no bound in the child.
     if ( memoryLimit > 0 )
@@ -458,8 +506,7 @@ bool PluginHostProcessSession::spawnWorkerProcess( PluginDiagnosticLog &diagnost
             addressSpace.rlim_max = static_cast<rlim_t>( memoryLimit );
             ::setrlimit( RLIMIT_AS, &addressSpace );
         }
-        ::execl( execPath.data(), execPath.data(), execRead.data(), execWrite.data(),
-                 static_cast<char *>( nullptr ) );
+        ::execve( execPath.data(), const_cast<char *const *>( childArgv ), childEnvp.data() );
         ::_exit( 127 );
     }
     // Host-side ends never leak into later spawns: their FD_CLOEXEC mark

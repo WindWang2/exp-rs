@@ -81,39 +81,6 @@ const char *kEntrypoint = "libisolation_plugin.dll";
 const char *kEntrypoint = "libisolation_plugin.dylib";
 #else
 const char *kEntrypoint = "libisolation_plugin.so";
-
-/// Restore a POSIX process environment variable even when a REQUIRE exits
-/// the crash/orphan scenario before its success-path unsetenv().
-class ScopedPosixEnvVar
-{
-public:
-    explicit ScopedPosixEnvVar( const char *name )
-        : mName( name )
-    {
-        if ( const char *current = std::getenv( name ) )
-        {
-            mHadValue = true;
-            mOldValue = current;
-        }
-    }
-    ~ScopedPosixEnvVar()
-    {
-        if ( mHadValue )
-            ::setenv( mName.c_str(), mOldValue.c_str(), 1 );
-        else
-            ::unsetenv( mName.c_str() );
-    }
-
-    ScopedPosixEnvVar( const ScopedPosixEnvVar & ) = delete;
-    ScopedPosixEnvVar &operator=( const ScopedPosixEnvVar & ) = delete;
-
-    int set( const std::string &value ) { return ::setenv( mName.c_str(), value.c_str(), 1 ); }
-
-private:
-    std::string mName;
-    bool mHadValue = false;
-    std::string mOldValue;
-};
 #endif
 
 /// Minimal sink: collects operator proxy factories (all the test needs);
@@ -723,18 +690,18 @@ TEST_CASE( "process-group cleanup takes worker-spawned grandchildren with the wo
     };
 
     // Scenario 1: GRACEFUL unload. The fixture writes the grandchild pid to
-    // $SICNU_ISO_SPAWN_MARKER (read by the WORKER, so set before load).
+    // the markerPath operator parameter — the worker runs on a whitelist
+    // environment (#2838), so host env vars no longer reach it.
     pid_t firstChild = -1;
     {
         Stack stack;
         auto &registry = PluginRegistry::instance();
         const std::string marker = ( std::filesystem::path( stack.tempDir ) / "spawn.pid" ).generic_string();
-        ScopedPosixEnvVar spawnMarkerEnv( "SICNU_ISO_SPAWN_MARKER" );
-        REQUIRE( spawnMarkerEnv.set( marker ) == 0 );
         REQUIRE( loadOrExplain( kPluginId ) );
 
         Json::Value params( Json::objectValue );
         params["childSeconds"] = 60;
+        params["markerPath"] = marker;
         Json::Value result = runOperator( stack, "test:iso-spawn", params );
         REQUIRE( result["success"].asBool() );
         REQUIRE( result["supported"].asBool() );
@@ -756,12 +723,11 @@ TEST_CASE( "process-group cleanup takes worker-spawned grandchildren with the wo
         Stack stack;
         auto &registry = PluginRegistry::instance();
         const std::string marker = ( std::filesystem::path( stack.tempDir ) / "spawn.pid" ).generic_string();
-        ScopedPosixEnvVar spawnMarkerEnv( "SICNU_ISO_SPAWN_MARKER" );
-        REQUIRE( spawnMarkerEnv.set( marker ) == 0 );
         REQUIRE( loadOrExplain( kPluginId ) );
 
         Json::Value params( Json::objectValue );
         params["childSeconds"] = 60;
+        params["markerPath"] = marker;
         Json::Value result = runOperator( stack, "test:iso-spawn", params );
         REQUIRE( result["success"].asBool() );
         pid_t child = -1;
