@@ -29,6 +29,14 @@
 
 （待 R1 回填；基线 = 接续第六波已清偿状态后的本机全量复跑，见 D-010）
 
+## R3+ 预诊断记录（构建等待期，只读代码分析；每条待基线复现后按内循环协议执行）
+
+| 条目 | 预诊断（代码证据） | 拟处置 |
+| --- | --- | --- |
+| hillshadeMultidirectional NoData (#2094) | `terrain_analysis.cpp:809-848`：`valid[]` 仅跟踪**中心** NoData（:824-827），未跟踪方向级梯度证据缺失（PROC-A2-4，hillshade.cpp:107 返回 nodata）；sentinel/8 累加 8 次浮点漂移 → -99999.890625 ≠ 精确 sentinel。头注释（:817-823）已声明该契约但代码未实现 | 产品修复：方向级 `isNoDataValue(shade[i])` → fullEvidence 清零 → 终态写精确 nodata；oracle = 既有 test_r33_t01_hillshade_nodata（红→绿） |
+| rs:temporal_smooth 输出 NoData | 产品自 `bd96a42f01`（Platform 3.0）钉 NaN nodata（:395），且帮助文本明文 "NaN gaps stay NaN"（:218/:99）；测试值断言 -9999.0 由 `7b38017431`（W6 test-oracle sweep）追加——产品从未交付过 -9999.0 | 契约漂移、产品侧自洽 → 修测试断言 NaN 契约（test_r24_a_e2e_temporal.cpp:155，文件不在 PR 并集）+ needs-contract-review |
+| #2865 SAR | `rs_sar_terrain_correction_operator.cpp:325-331` DOMAIN_ASSUMED 写嵌套在 OkUndeclared 分支内；flatten:374-381 在分支外（正确）。双代理独立证实 | R2 修复（un-nest）+ test_sar_wave7_domain_assumed 红→绿 |
+
 ## 接续执行记录（2026-12-25 00:00–01:00）
 
 | 断言 | 命令 | 结果 |
