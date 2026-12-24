@@ -117,6 +117,9 @@ else
     note "mode --full: building ALL targets"
   else
     if [ -z "$TARGETS_OVERRIDE" ]; then
+      # Consumers of every --fast step: the ctest families' binaries, the CLI
+      # binary the python e2e drives and the MCP host the node e2e drives.
+      # The GUI app binary feeds no gate step and costs the whole app shell.
       TARGETS_OVERRIDE="test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host"
     fi
     BUILD_ARGS=( --target $TARGETS_OVERRIDE )
