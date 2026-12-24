@@ -4,6 +4,7 @@
 // against the bundle contents BEFORE any document is trusted. Import
 // installs the recorded run as evidence under status Created — a store that
 // never observed the execution never fabricates a terminal lifecycle.
+#include "geospatial/util/atomic_fs.h"
 #include "reproduction_bundle_import.h"
 
 #include <cmath>
@@ -1085,9 +1086,11 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
                             .arg( entry.fileName(), destination ) );
                     continue;
                 }
-                if ( QFileInfo::exists( destination ) && options.overwriteExistingData )
-                    QFile::remove( destination );
-                if ( stagedFile.rename( destination ) )
+                // Atomic replace (X-DATA-01-F10): the remove-before-rename
+                // this replaces destroyed the previous data whenever the
+                // rename then failed (locks, permissions, cross-volume).
+                if ( sicnu::geo::atomic_fs::renameReplaceQuiet( staged.toUtf8().toStdString(),
+                                                                destination.toUtf8().toStdString() ) )
                     ++report.relocatedFiles;
                 else
                 {

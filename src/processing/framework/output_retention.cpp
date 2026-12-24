@@ -1,4 +1,6 @@
 // output_retention.cpp — see output_retention.h for the contract.
+#include <stdexcept>
+#include "geospatial/util/atomic_fs.h"
 #include "processing/framework/output_retention.h"
 
 #include "agent/harness/jsonio.h"
@@ -730,9 +732,25 @@ ArchiveResult archiveOutputs( const std::vector<OutputRecord> &records,
         {
             if ( !previousManifestBytes.empty() )
             {
-                std::ofstream restoreOut( portable::pathFromUtf8( result.manifestPath ), std::ios::binary | std::ios::trunc );
-                restoreOut.write( previousManifestBytes.data(),
-                                  static_cast<std::streamsize>( previousManifestBytes.size() ) );
+                // Atomic restore (X-EN-04-F25): even inside rollback, the
+                // manifest rewrite must not truncate-in-place — a crash
+                // mid-restore would otherwise destroy the very evidence the
+                // rollback exists to preserve.
+                const std::string bytesCopy = previousManifestBytes;
+                try
+                {
+                    sicnu::geo::atomic_fs::writeFileAtomic( result.manifestPath,
+                                                            [&bytesCopy]( const std::string &staged ) {
+                        std::ofstream restoreOut( portable::pathFromUtf8( staged ), std::ios::binary | std::ios::trunc );
+                        restoreOut.write( bytesCopy.data(), static_cast<std::streamsize>( bytesCopy.size() ) );
+                        restoreOut.close();
+                        if ( !restoreOut )
+                            throw std::runtime_error( "manifest rollback rewrite failed" );
+                    } );
+                }
+                catch ( const std::exception & )
+                {
+                }
             }
             else
             {
@@ -963,14 +981,24 @@ RestoreResult restoreOutputs( const std::vector<std::string> &assetIds,
         {
             const std::string manifestToRestore = portable::pathToUtf8(
                 portable::pathFromUtf8( coldRoot ) / "manifest.json" );
-            // Byte-exact, non-atomic rewrite — same idiom as the archive
-            // rollback's manifest restore above.
-            std::ofstream restoreOut( portable::pathFromUtf8( manifestToRestore ), std::ios::binary | std::ios::trunc );
-            restoreOut.write( previousManifestBytes.data(),
-                              static_cast<std::streamsize>( previousManifestBytes.size() ) );
-            restoreOut.close();
-            if ( !restoreOut )
+            // Atomic rewrite (X-EN-04-F25): a crash mid-restore must not
+            // destroy the manifest evidence the rollback exists to preserve.
+            const std::string bytesCopy = previousManifestBytes;
+            try
+            {
+                sicnu::geo::atomic_fs::writeFileAtomic( manifestToRestore,
+                                                        [&bytesCopy]( const std::string &staged ) {
+                    std::ofstream restoreOut( portable::pathFromUtf8( staged ), std::ios::binary | std::ios::trunc );
+                    restoreOut.write( bytesCopy.data(), static_cast<std::streamsize>( bytesCopy.size() ) );
+                    restoreOut.close();
+                    if ( !restoreOut )
+                        throw std::runtime_error( "manifest rollback rewrite failed" );
+                } );
+            }
+            catch ( const std::exception & )
+            {
                 result.error += "; rollback failed to restore the cold manifest " + manifestToRestore;
+            }
         }
         else if ( manifestRewritten )
         {

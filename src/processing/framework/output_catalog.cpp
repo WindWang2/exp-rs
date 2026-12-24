@@ -1,3 +1,5 @@
+#include <stdexcept>
+#include "geospatial/util/atomic_fs.h"
 #include "processing/framework/output_catalog.h"
 
 #include "platform/portable.h"
@@ -321,28 +323,27 @@ bool OutputCatalog::saveIndex( const std::string &path ) const
 
   // Atomic write: temp sibling + rename (a torn index must never be
   // trusted by the next loader).
-  const std::filesystem::path target( path );
-  const std::filesystem::path temp = target.string() + ".tmp";
+  // Atomic publish through the canonical primitive (X-EN-04-F15): the
+  // staged path is unique per save (no fixed-.tmp collision between
+  // concurrent savers) and the commit rename REPLACES atomically on both
+  // platforms — no window where the target is absent or half-written.
+  const std::string text = Json::writeString( Json::StreamWriterBuilder(), root );
+  // writeFileAtomic contract: throwing inside the writer discards the
+  // staging and skips publication; returning normally publishes.
+  try
   {
-    std::ofstream out( temp, std::ios::binary | std::ios::trunc );
-    if ( !out )
-      return false;
-    const std::string text = Json::writeString( Json::StreamWriterBuilder(), root );
-    out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
-    if ( !out )
-    {
+    sicnu::geo::atomic_fs::writeFileAtomic( path, [&text]( const std::string &staged ) {
+      std::ofstream out( staged, std::ios::binary | std::ios::trunc );
+      if ( !out )
+        throw std::runtime_error( "cannot open staged catalog index" );
+      out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
       out.close();
-      std::error_code ignored;
-      std::filesystem::remove( temp, ignored );
-      return false;
-    }
+      if ( !out )
+        throw std::runtime_error( "short write to staged catalog index" );
+    } );
   }
-  std::error_code ec;
-  std::filesystem::rename( temp, target, ec );
-  if ( ec )
+  catch ( const std::exception & )
   {
-    std::error_code ignored;
-    std::filesystem::remove( temp, ignored );
     return false;
   }
   return true;

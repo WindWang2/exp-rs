@@ -21,6 +21,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -263,19 +264,23 @@ Json::Value RsMnfOperator::run(const Json::Value& params, RSOperatorContext& con
         MnfTransform::modelToJson(model, QString::fromStdString(inputPath),
                                   QString::fromStdString(Json::writeString(builder, paramLog)),
                                   QDateTime::currentMSecsSinceEpoch(), modelJson);
-        QFile artifactFile(QString::fromStdString(transformOut));
-        if (!artifactFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        // Atomic artifact write (X-EN-04-F21): the transform artifact is
+        // load-bearing for the whole chain — an interrupted overwrite must
+        // keep the previous artifact intact rather than leaving half JSON.
+        QSaveFile artifactFile(QString::fromStdString(transformOut));
+        if (!artifactFile.open(QIODevice::WriteOnly))
             throw RSOperatorError(ErrorCode::FileNotWritable,
                                   "Cannot write transform artifact: " + transformOut);
         const QByteArray artifactBytes = QJsonDocument(modelJson).toJson(QJsonDocument::Compact);
         if (artifactFile.write(artifactBytes) != artifactBytes.size())
         {
-            artifactFile.close();
-            QFile::remove(QString::fromStdString(transformOut));
+            artifactFile.cancelWriting();
             throw RSOperatorError(ErrorCode::FileNotWritable,
                                   "Short write to transform artifact: " + transformOut);
         }
-        artifactFile.close();
+        if (!artifactFile.commit())
+            throw RSOperatorError(ErrorCode::FileNotWritable,
+                                  "Cannot commit transform artifact: " + transformOut);
     }
 
     // Pass 3: apply the forward transform, writing the top-k components.

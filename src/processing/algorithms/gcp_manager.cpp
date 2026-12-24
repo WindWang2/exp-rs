@@ -2,6 +2,7 @@
 #include "processing/algorithms/gcp_manager.h"
 
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -445,8 +446,11 @@ double GcpManager::computeGlobalRmse() const
 
 bool GcpManager::saveToCsv(const QString& filePath) const
 {
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+    // Atomic save (X-EN-04-F23): an interrupted overwrite must leave the
+    // previous GCP file intact — ground control points are expensive
+    // manual work product.
+    QSaveFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
         return false;
     QTextStream stream(&file);
     stream << "id,source_x,source_y,target_x,target_y,residual_x,residual_y,residual_total,enabled\n";
@@ -456,11 +460,13 @@ bool GcpManager::saveToCsv(const QString& filePath) const
                << ',' << numberToString(pt.residualX) << ',' << numberToString(pt.residualY)
                << ',' << numberToString(pt.residualTotal) << ',' << (pt.enabled ? "1" : "0") << '\n';
     }
-    // A truncated CSV on a full disk must not report success: flush and
-    // surface stream/file errors (short writes used to pass silently).
     stream.flush();
-    return stream.status() == QTextStream::Ok
-           && file.error() == QFileDevice::NoError;
+    if (stream.status() != QTextStream::Ok)
+    {
+        file.cancelWriting();
+        return false;
+    }
+    return file.commit();
 }
 
 bool GcpManager::loadFromCsv(const QString& filePath)

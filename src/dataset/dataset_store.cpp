@@ -551,25 +551,35 @@ sicnu::data::Result<void> DatasetStore::deleteDataset( const DatasetId &datasetI
                                                QStringLiteral( "dataset %1 does not exist" )
                                                    .arg( datasetId.toString() ) ) );
     }
+    if ( !m_impl->begin( nullptr ) )
+        return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),
+                                           QStringLiteral( "cannot begin transaction" ) ) );
     // A dataset with non-draft versions is never row-deleted: references from
     // runs/lineage outlive the caller's intention. Deprecate instead.
+    // The check MUST run inside the write transaction (X-DATA-01-F04):
+    // outside it, another connection could promote the last draft in the
+    // window between the probe and BEGIN, and the cascade below would then
+    // delete a freshly committed version with all its samples and splits.
     {
         Stmt committed( m_impl->db, QStringLiteral(
             "SELECT COUNT(*) FROM dataset_versions WHERE dataset_id=? AND status!='draft'" ) );
         if ( !committed )
+        {
+            m_impl->rollback();
             return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
                                                committed.error( m_impl->db ) ) );
+        }
         committed.bind( 1, datasetId.toString() );
         if ( committed.stepRow() && committed.i64( 0 ) > 0 )
+        {
+            m_impl->rollback();
             return Result::failure( storeDiag(
                 QStringLiteral( "dataset.delete_refused" ),
                 QStringLiteral( "dataset %1 has non-draft versions; deprecate instead" )
                     .arg( datasetId.toString() ) ) );
+        }
     }
 
-    if ( !m_impl->begin( nullptr ) )
-        return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),
-                                           QStringLiteral( "cannot begin transaction" ) ) );
     {
         // Draft rows of this dataset may carry samples/annotations and the
         // later facet/quality/split tables (#1173); a header-only delete would

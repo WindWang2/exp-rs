@@ -3,6 +3,8 @@
 // live trace sink, fault-registry snapshot, redacted log tails and the
 // build identity. Every textual member passes redactText before it is
 // written; the manifest is written last and lists the members it covers.
+#include <system_error>
+#include "geospatial/util/atomic_fs.h"
 #include "app/diagnostics_bundle.h"
 
 #include "app/notification_store.h"  // notificationNowMs (review R2-1)
@@ -391,31 +393,28 @@ std::string packZip( const std::vector<std::pair<std::string, std::string>> &ent
 
 bool writeAtomically( const std::filesystem::path &target, const std::string &bytes )
 {
-    const std::filesystem::path temporary =
-        target.parent_path()
-        / ( target.filename().string() + ".tmp-" + std::to_string( sicnu::portable::pid() ) + "-"
-            + std::to_string( sicnu::app::notificationNowMs() % 1000000 ) );
+    // Canonical atomic publish (X-EN-04-F11): the previous implementation
+    // removed the target BEFORE renaming the staging file — a rename
+    // failure (or crash) in that window destroyed the old diagnostics
+    // bundle permanently. atomic_fs renames with atomic-replace semantics
+    // on both platforms: either the old file or the new file, never none.
+    try
     {
-        std::ofstream out( temporary, std::ios::binary | std::ios::trunc );
-        if ( !out )
-            return false;
-        out << bytes;
-        out.close();
-        if ( !out )
-        {
-            std::error_code ignored;
-            std::filesystem::remove( temporary, ignored );
-            return false;
-        }
+        sicnu::geo::atomic_fs::writeFileAtomic(
+            sicnu::portable::pathToUtf8( target ), [&bytes]( const std::string &staged ) {
+                std::ofstream out( staged, std::ios::binary | std::ios::trunc );
+                if ( !out )
+                    throw std::system_error( std::make_error_code( std::errc::io_error ),
+                                             "cannot open staged diagnostics bundle" );
+                out << bytes;
+                out.close();
+                if ( !out )
+                    throw std::system_error( std::make_error_code( std::errc::io_error ),
+                                             "short write to staged diagnostics bundle" );
+            } );
     }
-    std::error_code removeError;
-    std::filesystem::remove( target, removeError ); // absent target is fine
-    std::error_code renameError;
-    std::filesystem::rename( temporary, target, renameError );
-    if ( renameError )
+    catch ( const std::exception & )
     {
-        std::error_code ignored;
-        std::filesystem::remove( temporary, ignored );
         return false;
     }
     return true;

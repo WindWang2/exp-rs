@@ -8,6 +8,7 @@
  * from "failed tool" via summary.errors, not the exit code.
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include "data_doctor_commands.h"
 
 #include "app/diagnostics_bundle.h"  // GOAL 02 WP-B support bundle core
@@ -168,7 +169,10 @@ int reportSubcommand( const QString &inputPath, const QString &format, const QSt
                            "produce one with: data-doctor run <paths> --json > report.json" );
     }
 
-    std::ofstream out( outPath.toStdString(), std::ios::binary );
+    // UTF-8 command-line paths must survive on Windows regardless of the
+    // active code page (X-EN-04-F03) — portable::pathFromUtf8 decodes the
+    // bytes as UTF-8 instead of ACP.
+    std::ofstream out( sicnu::portable::pathFromUtf8( outPath.toStdString() ), std::ios::binary );
     if ( !out.is_open() )
     {
         return usageError( io, "data-doctor report",
