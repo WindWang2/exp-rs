@@ -82,7 +82,10 @@ int runSubcommand( const QStringList &paths, int timeoutSeconds, const CliIO &io
     std::vector<std::string> stdPaths;
     stdPaths.reserve( paths.size() );
     for ( const QString &path : paths )
-        stdPaths.push_back( path.toStdString() );
+        // X-EN-04-F09: UTF-8 bytes — the doctor batch decodes through
+        // portable::pathFromUtf8; a narrow toStdString() mangles non-ASCII
+        // dataset paths on Windows before the first open.
+        stdPaths.push_back( path.toUtf8().toStdString() );
 
     sicnu::geo::DoctorBatchOptions options;
     options.perFileTimeoutSeconds = timeoutSeconds;
@@ -334,11 +337,14 @@ int doctorBundleSubcommand( const QString &target, const CliIO &io )
     }
 
     sicnu::app::bundle::BundleOptions options;
-    options.stagingDir = staging.path().toStdString();
-    options.targetZip = target.toStdString();
+    // X-EN-04-F09: UTF-8 boundary (the bundle builder decodes through
+    // portable::pathFromUtf8) — a narrow toStdString() mangles non-ASCII
+    // staging paths on Windows.
+    options.stagingDir = staging.path().toUtf8().toStdString();
+    options.targetZip = target.toUtf8().toStdString();
     options.installationPrefix = QDir::cleanPath(
         QCoreApplication::applicationDirPath() + QStringLiteral( "/.." ) )
-        .toStdString();
+        .toUtf8().toStdString();
     options.version = QCoreApplication::applicationVersion().toStdString();
     // GOAL WP-B "日志尾部": the redacted trace tails ride in the bundle
     // when tracing is enabled (review R3-2).

@@ -341,11 +341,16 @@ void NotificationCenterDialog::createSupportBundle()
         return;
     }
     sicnu::app::bundle::BundleOptions options;
-    options.stagingDir = staging->path().toStdString();
-    options.targetZip = target.toStdString();
+    // X-EN-04-F09: the BundleOptions string fields carry UTF-8 bytes.
+    // toStdString() on a QString is the process ANSI code page on Windows —
+    // a Chinese staging/target path would arrive mangled. toUtf8() is
+    // byte-exact on every platform, and the fs::path conversion inside the
+    // bundle builder decodes through portable::pathFromUtf8.
+    options.stagingDir = staging->path().toUtf8().toStdString();
+    options.targetZip = target.toUtf8().toStdString();
     options.installationPrefix = QDir::cleanPath(
         QCoreApplication::applicationDirPath() + QStringLiteral( "/.." ) )
-        .toStdString();
+        .toUtf8().toStdString();
     options.version = QCoreApplication::applicationVersion().toStdString();
     options.logFilePaths = sicnu::app::bundle::defaultTraceLogPaths();
 
