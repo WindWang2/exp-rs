@@ -8,12 +8,23 @@
 
 #include "agent/cartography/solution_registry.h"
 #include "agent/cartography/style_spec.h"
+#include "agent/spatial_tools/temporal_workspace_tools.h"
+#include "agent/spatial_tools/vector_inspect_tool.h"
+#include "data/data_manager.h"
+#include "processing/algorithms/temporal/temporal_workspace.h"
 
 #include <QDir>
 #include <QFile>
 #include <QString>
+#include <QCoreApplication>
 #include <QTemporaryDir>
 
+#include <cpl_vsi.h>
+#include <gdal_priv.h>
+#include <ogrsf_frmts.h>
+#include <ogr_spatialref.h>
+
+#include <json/json.h>
 #include <string>
 
 namespace
@@ -150,4 +161,146 @@ TEST_CASE( "StyleRegistry rejects a depth bomb with a recorded load problem inst
   REQUIRE( depthBombReported );
   REQUIRE( registry.find( QStringLiteral( "style.aoi-boundary" ) ).isObject() );
   REQUIRE( registry.find( QStringLiteral( "style.probe-depthbomb" ) ).isNull() );
+}
+
+namespace
+{
+
+void ensureGdalDrivers()
+{
+  static const bool kRegistered = [] {
+    GDALAllRegister();
+    OGRRegisterAll();
+    return true;
+  }();
+  ( void )kRegistered;
+}
+
+// Same recipe as test_spatial_tools.cpp's createTestVector: a small EPSG:4326
+// point layer whose per-feature geometry goes through the tool's GeoJSON
+// embed path (the migrated parse site in vector_inspect_tool.cpp).
+std::string createJsonioProbeVector( const QString &path )
+{
+  ensureGdalDrivers();
+  GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GeoJSON" );
+  REQUIRE( driver != nullptr );
+  GDALDataset *ds = driver->Create( path.toUtf8().constData(), 0, 0, 0, GDT_Unknown, nullptr );
+  REQUIRE( ds != nullptr );
+
+  OGRSpatialReference srs;
+  srs.importFromEPSG( 4326 );
+  OGRLayer *layer = ds->CreateLayer( "points", &srs, wkbPoint, nullptr );
+  REQUIRE( layer != nullptr );
+
+  OGRFieldDefn nameField( "name", OFTString );
+  layer->CreateField( &nameField );
+
+  OGRFeature *feature = OGRFeature::CreateFeature( layer->GetLayerDefn() );
+  feature->SetField( "name", "probe" );
+  OGRPoint point( 116.0, 39.0 );
+  feature->SetGeometry( &point );
+  REQUIRE( layer->CreateFeature( feature ) == OGRERR_NONE );
+  OGRFeature::DestroyFeature( feature );
+
+  GDALClose( ds );
+  return path.toStdString();
+}
+
+void plantTextDoc( const QString &dirPath, const QString &name, const std::string &text )
+{
+  QFile planted( QDir( dirPath ).filePath( name ) );
+  REQUIRE( planted.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+  planted.write( text.data(), static_cast<qint64>( text.size() ) );
+}
+
+} // namespace
+
+TEST_CASE( "VectorInspectTool embeds GDAL geometry through the bounded reader",
+           "[agent][jsonio_sites][vector_inspect]" )
+{
+  QTemporaryDir dir;
+  const std::string path = createJsonioProbeVector( dir.filePath( "probe.geojson" ) );
+
+  sicnu::agent::spatial_tools::VectorInspectTool tool;
+  Json::Value input( Json::objectValue );
+  input["path"] = path;
+  input["max_features"] = 1;
+
+  const auto result = tool.execute( input );
+  REQUIRE( result.success );
+  REQUIRE( result.output["layers"].isArray() );
+  const Json::Value layer = result.output["layers"][0];
+  REQUIRE( layer["sampleFeatures"].isArray() );
+  REQUIRE( layer["sampleFeatures"].size() == 1 );
+  // The geometry was parsed (embedded as an object, not the raw-string
+  // fallback) — the migrated bounded parse accepts real GDAL GeoJSON.
+  CHECK( layer["sampleFeatures"][0]["geometry"].isObject() );
+  CHECK( layer["sampleFeatures"][0]["geometry"]["type"].asString() == "Point" );
+}
+
+TEST_CASE( "TemporalIngestStacTool rejects a depth-bombed STAC result with a typed failure",
+           "[agent][jsonio_sites][temporal_ingest]" )
+{
+  if ( !QCoreApplication::instance() )
+  {
+    static int argc = 1;
+    static char appArg[] = "test_agent_jsonio_sites";
+    static char *argv[] = { appArg };
+    static QCoreApplication app( argc, argv );
+  }
+  QTemporaryDir dir;
+  plantTextDoc( dir.path(), "deep.json",
+                std::string( 500, '[' ) + "1" + std::string( 500, ']' ) );
+
+  sicnu::data::DataManager dm;
+  sicnu::temporal::setWorkspaceCatalog( &dm );
+  struct WorkspaceCatalogReset
+  {
+    ~WorkspaceCatalogReset() { sicnu::temporal::setWorkspaceCatalog( nullptr ); }
+  } workspaceCatalogReset;
+
+  sicnu::agent::spatial_tools::TemporalIngestStacTool tool;
+  Json::Value input( Json::objectValue );
+  input["result"] = QDir( dir.path() ).filePath( "deep.json" ).toStdString();
+  input["name"] = "probe";
+
+  // Depth 500 exceeds the pinned 64: the parse is a typed refusal (this was
+  // already true before the parseBounded migration — preservation test).
+  const auto result = tool.execute( input );
+  REQUIRE_FALSE( result.success );
+  CHECK( result.errorCode == "INVALID_PARAMETER" );
+  CHECK( result.error.rfind( "invalid STAC result JSON", 0 ) == 0 );
+}
+
+TEST_CASE( "TemporalIngestStacTool parses a well-formed STAC result file through the bounded reader",
+           "[agent][jsonio_sites][temporal_ingest]" )
+{
+  if ( !QCoreApplication::instance() )
+  {
+    static int argc = 1;
+    static char appArg[] = "test_agent_jsonio_sites";
+    static char *argv[] = { appArg };
+    static QCoreApplication app( argc, argv );
+  }
+  QTemporaryDir dir;
+  plantTextDoc( dir.path(), "empty.json", R"({"type":"FeatureCollection","features":[]})" );
+
+  sicnu::data::DataManager dm;
+  sicnu::temporal::setWorkspaceCatalog( &dm );
+  struct WorkspaceCatalogReset
+  {
+    ~WorkspaceCatalogReset() { sicnu::temporal::setWorkspaceCatalog( nullptr ); }
+  } workspaceCatalogReset;
+
+  sicnu::agent::spatial_tools::TemporalIngestStacTool tool;
+  Json::Value input( Json::objectValue );
+  input["result"] = QDir( dir.path() ).filePath( "empty.json" ).toStdString();
+  input["name"] = "probe";
+
+  const auto result = tool.execute( input );
+  // The parse itself succeeded: the tool moved past the reader into STAC
+  // validation (an empty features array is a validation refusal, not a
+  // parse refusal).
+  REQUIRE_FALSE( result.success );
+  CHECK( result.error.rfind( "invalid STAC result JSON", 0 ) != 0 );
 }

@@ -24182,6 +24182,25 @@ sicnu_add_io_test(test_geospatial_jsonio_sites)
 sicnu_add_test(test_processing_jsonio_sites TEST_PREFIX "test_processing_jsonio_sites::")
 sicnu_link_jsoncpp(test_processing_jsonio_sites)
 sicnu_add_source_contract_test(test_operators_jsonio_sites)
+# app-layer stac_client.cpp has a Q_OBJECT wrapper class — same recipe as
+# test_stac_client.cpp (compile the one source, no sicnu_app link).
+add_executable(test_app_jsonio_sites
+  test_app_jsonio_sites.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+)
+target_link_libraries(test_app_jsonio_sites PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::Geospatial
+  jsoncpp
+)
+target_include_directories(test_app_jsonio_sites PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_app_jsonio_sites PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_app_jsonio_sites TEST_PREFIX "test_app_jsonio_sites::")
 
 
 # Modal-watchdog injection sweep (#2355): every test executable that links both

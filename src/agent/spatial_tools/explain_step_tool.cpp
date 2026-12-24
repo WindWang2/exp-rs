@@ -383,7 +383,10 @@ private:
       StepExplanationViewModel::fromExplanation( outcome.explanation );
 
     const std::string canonical = sicnu::explain::stepExplanationToCanonicalJson( outcome.explanation );
-    const Json::CharReaderBuilder readerBuilder;
+    Json::CharReaderBuilder readerBuilder;
+    // #2862: the canonical text is process-generated (trusted), but the
+    // recursion bound is pinned explicitly — never inherited defaults.
+    readerBuilder["stackLimit"] = 128;
     const std::unique_ptr<Json::CharReader> reader( readerBuilder.newCharReader() );
     Json::Value explanationJson;
     std::string parseError;

@@ -1,6 +1,8 @@
 // src/agent/spatial_tools/temporal_workspace_tools.cpp
 #include "temporal_workspace_tools.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "data/data_manager.h"
 #include "data/temporal_workspace_types.h"
 #include "processing/algorithms/temporal/temporal_collection.h"
@@ -596,29 +598,19 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
       return SpatialToolResult::failure( "cannot open STAC result document: " +
                                            input["result"].asString(),
                                          "DATA_IO", "io" );
-    // #1155: workspace file, but the depth-bomb class is the same — bound
-    // the reader recursion and catch jsoncpp's limit exception so a hostile
-    // document is a typed failure instead of a stack overflow.
-    Json::CharReaderBuilder readerBuilder;
-    readerBuilder[ "stackLimit" ] = 64;
-    std::unique_ptr<Json::CharReader> reader( readerBuilder.newCharReader() );
-    Json::Value parsed;
-    std::string parseError;
     constexpr qint64 kMaxStacResultBytes = 8LL * 1024LL * 1024LL;
     if ( file.size() > kMaxStacResultBytes )
       return SpatialToolResult::failure( "STAC result document exceeds the 8 MiB input bound",
                                          "INVALID_PARAMETER", "validation" );
     const QByteArray raw = file.readAll();
-    bool parsedOk = false;
-    try
-    {
-      parsedOk = reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &parseError );
-    }
-    catch ( const Json::Exception & )
-    {
-      parsedOk = false;
-    }
-    if ( !parsedOk )
+    Json::Value parsed;
+    std::string parseError;
+    // #1155: workspace file, but the depth-bomb class is the same. #2862:
+    // shared bounded reader (pinned depth 64, byte cap aligned with the
+    // 8 MiB input bound) — a hostile document stays a typed failure instead
+    // of a stack overflow or an escaping exception.
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                       parsed, &parseError, 64, 8 * 1024 * 1024 ) )
       return SpatialToolResult::failure( "invalid STAC result JSON: " + parseError,
                                          "INVALID_PARAMETER", "validation" );
     searchResponse = std::move( parsed );
