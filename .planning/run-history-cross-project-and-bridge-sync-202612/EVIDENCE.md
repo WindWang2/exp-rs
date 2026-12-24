@@ -28,3 +28,54 @@
 ## git status --porcelain（各工作包 commit 前）
 
 （待各工作包小节粘贴）
+
+## Phase 1–4 实现证据（2026-12-25 03:57–04:13）
+
+| Claim | Command | Result |
+| --- | --- | --- |
+| configure（含新源注册） | `cmake --preset linux-dev` | exit 0（首次 exit 1 = RED：run_history_aggregate_model.cpp 尚不存在，TDD red 记录） |
+| configure 退出码（首次成功） | 同上 | **exit 0**（.build/linux-dev） |
+| 资源守卫 | `uptime`/`free -m`/`ps aux` 每 ≥60s 采样 | load 2.77–3.52（16 核，触发线 24）· build RSS 0.2 GB · 未触发降 j1，全程 -j2 |
+| pi 1.11.0 安装 | `npm install`（pi/） | exit 0 · `node -e …package.json…version` → `1.11.0` |
+| lockfile 同步 | `grep devDependencies pi/package-lock.json` | `1.11.0` |
+| 漂移守卫 | `node --test --test-concurrency=1 pi/test/no_drift.test.mjs` | exit 0 · 4 pass / 0 fail |
+| Node 全套件（1.11.0） | `node --test --test-concurrency=1 pi/test/*.test.mjs` | exit 0 · **142 tests：127 pass / 0 fail / 15 skip** |
+| r40 无版本闸门测试对 1.11.0 | `node --test pi/test/r40_c_e2e_pi_1_7… r40_c_agent_dir_isolation…` | 2/2 pass（`--agent-dir` 行为不变；e2e 主体因 host 未构建 skip，诚实标注） |
+| r44 诚实 skip（host 缺失期） | `node --test pi/test/r44_c_e2e_pi_1_11.test.mjs` | skip reason: `pi 1.11.0 CLI or surface_mcp_host missing (cli 1.11.0 / host missing)` |
+| lifecycle 测试不在 master | `git ls-tree origin/master pi/product-runtime/test/ \| grep -c model-runtime` → 0 | local-gate 按文件存在性 not-executed 单列（D-19） |
+| git status（WP A–D 实现后、commit 前） | `git status --porcelain` | 16 M + 12 ??（完整列表见上方会话记录；全部在 Write scope 内） |
+
+## git status --porcelain（WP A–D，2026-12-25 04:13）
+
+```
+ M .planning/run-history-cross-project-and-bridge-sync-202612/DECISIONS.md
+ M docs/adr/README.md
+ M docs/agents/goal-template.md
+ M docs/cli/history.md
+ M docs/ui-architecture.md
+ M pi/README.md
+ M pi/package-lock.json
+ M pi/package.json
+ M src/app/CMakeLists.txt
+ M src/app/dialogs/run_history_dialog.cpp
+ M src/app/dialogs/run_history_dialog.h
+ M src/app/main_window_docks.cpp
+ M src/cli/history_commands.cpp
+ M src/cli/history_commands.h
+ M src/processing/CMakeLists.txt
+ M tests/CMakeLists.txt
+?? pi/test/r44_c_e2e_pi_1_11.test.mjs
+?? scripts/local-gate.sh
+?? src/app/run_history/run_history_aggregate_model.cpp
+?? src/app/run_history/run_history_aggregate_model.h
+?? src/processing/framework/run_record_export.cpp
+?? src/processing/framework/run_record_export.h
+?? tests/cli_history_export.py
+?? tests/cli_history_export_cli_io.cpp
+?? tests/cli_history_export_fixture.cpp
+?? tests/test_run_history_cross_project.cpp
+?? tests/test_run_record_export.cpp
+```
+
+### 提交切分说明（runbook 第 3 步的偏差记录）
+WP A 与 WP B 共享 `run_record_export.{h,cpp}`（GOAL 头部规则：新方法全落新文件）与同一 dialog/测试注册块 → 两者**合并为一次 commit**（A+B），C、D 各自独立 commit。记 DECISIONS D-21。

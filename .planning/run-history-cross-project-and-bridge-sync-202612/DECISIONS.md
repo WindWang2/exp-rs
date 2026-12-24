@@ -45,3 +45,38 @@
 
 ## D-12 · local-gate 的受影响测试默认族（--fast）
 - 取定：`--fast` 默认 ctest -R `'test_run_record|test_run_record_store|test_run_history|test_run_rerun|test_run_history_cross_project|test_run_record_export|cli_history_export|cli_history|test_theme_selector_parity'` + Node 套件 + 翻译新鲜度 + 不可判定词 + .github 零改动；`--full` 追加全量 ctest。`--tests` 参数覆盖默认族；给定 regex 在 ctest 中匹配 0 个测试 → 该步 FAIL（空选择拒绝通过）。依据：GOAL completion gate 4 的空选择反例。
+
+## D-13 · run_record_store.h 的声明追加范围
+- 事实：实现全部落在新文件 `run_record_export.{h,cpp}` 后，`run_record_store.h` 无需任何改动（聚合/导出/清理都不需要动 RunRecordStore 类面）。
+- 取定：**不追加**。依据：GOAL 头部"只在 run_record_store.h 追加声明"是许可而非义务；零改动进一步缩小与 #2863 的冲突面。
+
+## D-14 · 聚合模型列布局
+- 备选：(a) Project 列放第 0 列；(b) 追加为最后一列（索引 7）。
+- 取定：**(b)**。依据：共享的 RunHistoryDelegate 按 `RunHistoryModel::Status`(=1)/`Pinned`(=6) 列索引绘制；把 Project 放前面会移位绘制且需改 delegate（#2867 不持有 delegate，但改动面无谓扩大）。列 = 既有 7 列 + Project(7)，delegate 零改动。
+
+## D-15 · 聚合视图轮询
+- 备选：(a) 1s 轮询照跑聚合；(b) 聚合模式下停轮询，切换/筛选变化时显式刷新。
+- 取定：**(b)**。依据：单次聚合预算 ≤2s，1s 轮询会造成堆积；聚合是只读快照（GOAL Mission），filter/toggle 触发已覆盖筛选需求。showEvent 同理只在单册视图恢复轮询。
+
+## D-16 · 聚合视图 count 标注
+- 取定：`"%1 runs · N project(s) unreadable"`（n>0，tr 复数形式）/ `"%1 runs · N project(s)"`（n=0）。依据：GOAL"损坏册跳过并在界面标注不可读"；复数走 Qt tr %n。
+
+## D-17 · WP B 的 CLI e2e 驱动方式
+- 事实：`cli_commands.cpp`（分发）被 #2863 持有 → 接线为后续项 → 真实二进制暂不可达 `history export|prune`；`CliIO::finish/reportProgress/reportLog` 定义在被持有的 cli_commands.cpp，但 `extractGlobalFlags` 内联于 cli_commands.h。
+- 备选：(a) fixture 内重写 envelope writer；(b) 镜像 TU + 源码漂移守卫；(c) 把整个 cli_commands.cpp 编进 fixture。
+- 取定：**(b)**。`cli_history_export_cli_io.cpp` 逐字镜像三个 CliIO 成员，`test_run_record_export.cpp` 的 drift_guard 用例逐函数（规范化空白后）比对 `src/cli/cli_commands.cpp` 原文——fixture 驱动的就是真实命令体 + 真实 envelope 字节，镜像漂移立即红灯。(c) 的链接闭包（GDAL/help/Geospatial/…）脆弱性不成比例。
+
+## D-18 · cli_history_export.py 的播种
+- 取定：fixture 增加 `seed <db>` 模式，经真实 RunRecordStore API 建库播种（schema 由实现保证）；ctest 走 FIXTURES_SETUP（照 cli_history 范式），python 侧 db 缺失时自播（本地可独立复跑）。e2e 的 pin 再验证：apply 前额外 pin 一条旧记录，断言其幸存（"plan 后 pin 的记录仍不被删"）。
+
+## D-19 · model-runtime-lifecycle.test.mjs 在本地门禁中的处理
+- 事实：该文件在 origin/master 上**不存在**——它随未合并的 PR #2868 进入树。
+- 取定：local-gate 的 Node 套件步骤在文件存在时纳入、不存在时输出 `not-executed (file arrives with open PR #2868)` 单列且不改整体退出码；#2868 合入后自动纳入。依据：GOAL autonomy default 2（不可用项 not-executed 单列）+ No-CI 口径下不能依赖未合并 PR 的文件。
+
+## D-20 · 聚合数据来源不含会话目录全量扫描
+- 备选：(a) 扫描磁盘上全部 *.governance.db；(b) 最近工程列表（RecentProjects）+ 当前工作区。
+- 取定：**(b)**。依据：GOAL Work package A"来源 = 最近工程列表"；磁盘扫描会聚合到用户已遗忘/已删除工程，语义与隐私都不对；RecentProjects 自带 20 条上限 + missing 标记。
+
+## D-21 · 提交切分
+- 事实：WP A/B 共享新文件与注册块，按 hunks 拆分 commit 易错且无信息增益。
+- 取定：A+B 一次 commit，C、D 各一次（共 3 次 + 首次 planning commit）。runbook 第 3 步"每个工作包 commit 一次"的意图（增量可回溯）由三次提交与 EVIDENCE 小节承担。
