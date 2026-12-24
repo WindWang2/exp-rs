@@ -216,3 +216,10 @@ grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z
 ## Phase 7（修复 + Rebase + PR）
 
 （待填——审查发现修复后追加）
+
+## 终态（runbook 第 7-8 步）
+
+- 提交序列（rebase 后基于 origin/master 8de0c23f44，无漂移）：`c75f5331ff` → `b40115ddf5` → `b4019fcb93` → `0b834043bd` → `081de0283e` → `927a370372`（Phase 7 修复，16 文件 +637/-70）。
+- `git push -u origin zcode/outputs-encryption-and-mcp-http-202612` → exit 0（新分支，无 hook/BLOCKED 错误，未重试）。
+- `gh pr create --base master --head zcode/outputs-encryption-and-mcp-http-202612 --title "feat: 口令保护的导出包（sicnu.export-vault/1）与 MCP Streamable HTTP 传输（本地回环）" --body-file .planning/outputs-encryption-and-mcp-http-202612/PR_BODY.md` → **PR https://github.com/WindWang2/exp-rs/pull/2873**。
+- Do not merge。未执行任何 `gh run` / `gh pr checks` / 检查状态读取（硬规则）。
