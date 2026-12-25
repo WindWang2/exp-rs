@@ -242,7 +242,10 @@ def check(repo: Path, build_dir: Path | None, text_links: bool = True) -> dict:
     missing = sorted(set(libs) - set(owner) - set(excluded))
     for t in missing:
         problems.append(f"library target '{t}' ({libs[t].relative_to(repo)}) is not in any module")
-    extra = sorted((set(owner) | set(excluded)) - set(libs))
+    # Excluded targets are exempt from the text-wiring existence check: e.g.
+    # _sicnu_operators is created by pybind11_add_module, which the text
+    # parser does not expand (the configure-time check sees the real target).
+    extra = sorted(set(owner) - set(libs))
     for t in extra:
         problems.append(f"registered target '{t}' is not a library target under src/")
 

@@ -820,6 +820,10 @@
     {
       "target": "processing_plugin",
       "reason": "loadable Qt plugin module (dlopen at runtime), not a link-time library module"
+    },
+    {
+      "target": "_sicnu_operators",
+      "reason": "pybind11 Python extension module target (optional Python bindings, MODULE library), not a link-time library module"
     }
   ]
 }
