@@ -17,6 +17,8 @@
 
 #include "scientific_state/model_sidecar.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <json/json.h>
 
 #include <cmath>
@@ -46,22 +48,12 @@ bool parseClassifierSidecarJson( const std::string &text, const std::string &sid
     error = AssetStateError{};
 
     Json::Value root;
-    Json::CharReaderBuilder builder;
-    // Untrusted-input discipline: bound the recursion stack so depth bombs
-    // fail as a parse error instead of exhausting the machine.
-    builder[ "stackLimit" ] = 128;
-    Json::CharReader *reader = builder.newCharReader();
-    bool parsed = false;
-    try
-    {
-        parsed = reader->parse( text.data(), text.data() + text.size(), &root, nullptr );
-    }
-    catch ( const Json::Exception & )
-    {
-        parsed = false;
-    }
-    delete reader;
-    if ( !parsed )
+    // Untrusted-input discipline via #2862: the shared bounded reader bounds
+    // the recursion stack (128) and caps bytes (4 MiB — above what the
+    // 4096-entry class budget can produce; master had no byte bound) so
+    // depth bombs fail as the typed parse error below instead of
+    // exhausting the machine.
+    if ( !sicnu::jsonio::parseBounded( text, root, nullptr, 128, 4 * 1024 * 1024 ) )
         return fail( error, StateErrorCode::MalformedJson, "sidecar is not valid JSON" );
     if ( !root.isObject() )
         return fail( error, StateErrorCode::MalformedJson, "sidecar is not a JSON object" );

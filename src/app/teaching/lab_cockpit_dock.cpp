@@ -1,4 +1,6 @@
 #include "lab_cockpit_dock.h"
+
+#include "agent/harness/jsonio.h"
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
@@ -350,21 +352,14 @@ Json::Value LabCockpitDock::loadJsonFile( const QString &path ) const
   const QByteArray bytes = f.read( kMaxJsonDocumentBytes + 1 );
   if ( bytes.size() > kMaxJsonDocumentBytes ) return Json::Value();
   Json::Value root;
-  Json::CharReaderBuilder b;
-  // #1607 discipline (R20-05): a hand-editable persisted document — pin the
-  // nesting bound and catch the reader's throw as an empty (refused) doc.
-  b["stackLimit"] = 256;
   std::string errs;
-  std::unique_ptr<Json::CharReader> reader( b.newCharReader() );
-  try
-  {
-    if ( !reader->parse( bytes.constData(), bytes.constData() + bytes.size(), &root, &errs ) )
-      return Json::Value();
-  }
-  catch ( const std::exception & )
-  {
+  // #1607 discipline (R20-05) via #2862: a hand-editable persisted document —
+  // the shared bounded reader pins the nesting bound (256) within the
+  // existing 16 MiB read cap; the depth throw dies inside the helper and the
+  // refusal stays the empty (refused) doc.
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                     root, &errs, 256, 16 * 1024 * 1024 ) )
     return Json::Value();
-  }
   return root;
 }
 

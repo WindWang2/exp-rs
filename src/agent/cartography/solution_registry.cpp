@@ -1,6 +1,8 @@
 // src/agent/cartography/solution_registry.cpp
 #include "solution_registry.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "design_tokens.h"
 
 #include <QDir>
@@ -67,10 +69,13 @@ bool parseJsonFile( const QString &path, Json::Value *out, QString *error )
                  .arg( kMaxDocumentBytes / 1024 );
     return false;
   }
-  std::istringstream stream( bytes.toStdString() );
-  Json::CharReaderBuilder builder;
   std::string parseErrors;
-  if ( !Json::parseFromStream( builder, stream, out, &parseErrors ) )
+  // #2862: solution documents load from an on-disk directory that may hold
+  // corrupted or hand-edited files — route through the shared bounded reader
+  // (pinned stackLimit + byte cap, exceptions in-band) instead of an
+  // unpinned parseFromStream.
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                     *out, &parseErrors, 128, kMaxDocumentBytes ) )
   {
     if ( error )
       *error = QStringLiteral( "%1: %2" ).arg( path, QString::fromStdString( parseErrors ) );

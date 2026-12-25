@@ -1,6 +1,8 @@
 // src/agentbench/case_schema.cpp
 #include "case_schema.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "failure_taxonomy.h"
 #include "json_numbers.h"
 #include "wire_parse.h"
@@ -295,17 +297,13 @@ CaseParse parseCase( const std::string &jsonText )
 {
 	CaseParse result;
 
-	Json::CharReaderBuilder builder;
-	builder["collectComments"] = false;
-	// Structural defense in depth: the corpus is trusted repo data, but the
-	// reader still gets an explicit depth bound (the repo has a history of
-	// jsoncpp depth bombs — see issues #1154/#1155; we simply do not rely on
-	// defaults anywhere new).
-	builder["stackLimit"] = 128;
-	std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+	// #2862: shared bounded reader (collectComments=false + stackLimit 128 +
+	// 16 MiB byte cap — parameter-grade, master had none; the committed corpus
+	// is <=3 KiB/file). Same typed
+	// refusal; the depth bomb is a parse failure, never an escaping throw.
 	Json::Value root;
 	std::string parseErrors;
-	if ( !reader->parse( jsonText.data(), jsonText.data() + jsonText.size(), &root, &parseErrors ) )
+	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors, 128, 16 * 1024 * 1024 ) )
 	{
 		Json::Value details{Json::objectValue};
 		details["reason"] = parseErrors;

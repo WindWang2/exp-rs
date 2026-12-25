@@ -1,6 +1,8 @@
 // src/recipes/lab_document.cpp
 #include "recipes/lab_document.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "recipes/lab_source.h" // fnv1a64Hex
 
 #include <json/json.h>
@@ -335,24 +337,15 @@ bool parseLabDocument( const std::string &jsonText, const std::string &path,
                        LabDocument &out, LabDocumentError *error )
 {
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  builder["collectComments"] = false;
-  builder["stackLimit"] = 256;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   std::string errors;
-  // jsoncpp signals a stackLimit violation by THROWING out of parse()
-  // rather than returning false (scientific_recipe.cpp documents the same
-  // shape); the lab directory is a scan surface, so the refusal dies here
-  // as a typed parse failure (#1607).
-  try
-  {
-    if ( !reader->parse( jsonText.data(), jsonText.data() + jsonText.size(), &root, &errors ) )
-      return fail( path, "invalid JSON: " + errors, error );
-  }
-  catch ( const std::exception &e )
-  {
-    return fail( path, "invalid JSON: " + std::string( e.what() ), error );
-  }
+  // #2862: shared bounded reader (pinned depth 256; byte cap = the file
+  // reader's own 16 MiB budget, kMaxLabDocumentBytes — master admitted every
+  // document that passed that read gate, so the parse must not be stricter,
+  // D-017). The depth throw dies inside the helper as the typed parse
+  // failure (#1607).
+  if ( !sicnu::jsonio::parseBounded( jsonText, root, &errors, 256,
+                                     static_cast<std::size_t>( kMaxLabDocumentBytes ) ) )
+    return fail( path, "invalid JSON: " + errors, error );
   if ( !root.isObject() )
     return fail( path, "root must be an object", error );
 

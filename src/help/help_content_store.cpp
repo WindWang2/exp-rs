@@ -321,6 +321,15 @@ void HelpContentStore::loadJsonFile( const QString &path, HelpRegistry &out, QSt
         errors << QStringLiteral( "cannot open %1" ).arg( path );
         return;
     }
+    // #2862 (R1-F06): bounded read — help files load on the startup path and
+    // readAll() used to buffer anything on disk whole; 1 MiB covers the
+    // largest committed help document (~100 KB) with headroom.
+    constexpr qint64 kMaxHelpDocumentBytes = 1024 * 1024;
+    if ( file.size() > kMaxHelpDocumentBytes )
+    {
+      errors << QStringLiteral( "%1 exceeds the 1 MiB help content bound" ).arg( path );
+      return;
+    }
     const QByteArray bytes = file.readAll();
 
     Json::CharReaderBuilder builder;

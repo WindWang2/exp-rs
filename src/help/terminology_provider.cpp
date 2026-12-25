@@ -215,6 +215,14 @@ TerminologyProvider::LoadResult TerminologyProvider::loadFromFile( const QString
         result.errors << QStringLiteral( "cannot open glossary file: %1" ).arg( path );
         return result;
     }
+    // #2862 (R1-F06): bounded read — 1 MiB covers the largest committed
+    // glossary (~86 KB) with headroom.
+    constexpr qint64 kMaxGlossaryBytes = 1024 * 1024;
+    if ( file.size() > kMaxGlossaryBytes )
+    {
+        result.errors << QStringLiteral( "%1 exceeds the 1 MiB glossary bound" ).arg( path );
+        return result;
+    }
     return loadFromJson( file.readAll(), path );
 }
 

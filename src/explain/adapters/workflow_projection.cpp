@@ -29,7 +29,10 @@ Json::Value qJsonObjectToJsoncpp( const QJsonObject &object )
   const QByteArray bytes = document.toJson( QJsonDocument::Compact );
   Json::Value parsed;
   const std::string text = bytes.toStdString();
-  const Json::CharReaderBuilder builder;
+  Json::CharReaderBuilder builder;
+  // #2862: process-generated QJson re-serialization (trusted) — pin the
+  // recursion bound explicitly.
+  builder["stackLimit"] = 128;
   const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   std::string error;
   if ( !reader->parse( text.data(), text.data() + text.size(), &parsed, &error ) )

@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "exprs/plugin_snapshot.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <limits>
@@ -472,30 +474,43 @@ bool verifyPluginSnapshot( const std::string &snapshotDir,
         error = "snapshot has no completion marker (partial or legacy copy)";
         return false;
     }
-    std::ifstream input( sicnu::portable::pathFromUtf8( markerPath ) );
-    if ( !input )
+    std::string doc;
+    // #2862: bounded read (64 KiB — the marker is a flat
+    // {pluginId, files, bytes} document) replaces the unbounded rdbuf slurp;
+    // the size is checked first and a stream that cannot report its size or
+    // rewind (a non-seekable path) is refused, so the slurp is bounded by
+    // construction. The file is opened through portable::pathFromUtf8 —
+    // non-ASCII snapshot paths must resolve on Windows too (jsonio.h's
+    // readFileBounded opens the narrow path).
     {
-        error = "snapshot marker is unreadable";
-        return false;
-    }
-    Json::Value marker;
-    Json::CharReaderBuilder builder;
-    builder["stackLimit"] = 32;
-    std::string parseError;
-    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    try
-    {
-        std::stringstream buffer;
-        buffer << input.rdbuf();
-        const std::string doc = buffer.str();
-        if ( !reader->parse( doc.data(), doc.data() + doc.size(), &marker, &parseError )
-             || !marker.isObject() )
+        std::ifstream input( sicnu::portable::pathFromUtf8( markerPath ),
+                             std::ios::binary | std::ios::ate );
+        if ( !input.good() )
         {
-            error = "snapshot marker does not parse";
+            error = "snapshot marker is unreadable: cannot open";
             return false;
         }
+        if ( input.tellg() > std::streamoff( 64 * 1024 ) )
+        {
+            error = "snapshot marker is unreadable: exceeds the 64 KiB cap";
+            return false;
+        }
+        input.seekg( 0 );
+        if ( !input.good() )
+        {
+            error = "snapshot marker is unreadable: cannot rewind";
+            return false;
+        }
+        std::stringstream buffer;
+        buffer << input.rdbuf();
+        doc = buffer.str();
     }
-    catch ( ... )
+    Json::Value marker;
+    // #2862: shared bounded reader — depth pin 32 preserved; a depth bomb or
+    // oversized marker is the typed "does not parse" refusal below, never a
+    // crash or an escaping exception.
+    if ( !sicnu::jsonio::parseBounded( doc, marker, nullptr, 32, 64 * 1024 ) ||
+         !marker.isObject() )
     {
         error = "snapshot marker does not parse";
         return false;

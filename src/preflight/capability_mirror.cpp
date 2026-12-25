@@ -1,5 +1,7 @@
 #include "preflight/capability_mirror.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -21,24 +23,14 @@ constexpr std::uintmax_t kMaxMirrorDocumentBytes = 4 * 1024 * 1024;
 
 Json::Value parseText( const std::string &text, std::string &errors )
 {
-    Json::CharReaderBuilder builder;
-    builder["collectComments"] = false;
-    builder["stackLimit"] = 1000;
+    // #2862: shared bounded reader. The 1000 pin sat at jsoncpp's
+    // version-dependent default (no effective bound) and the parseFromStream
+    // return value was never checked — both fixed: depth 128, byte cap
+    // kMaxMirrorDocumentBytes, failures typed through errors + a null Value.
     Json::Value parsed;
-    std::stringstream stream( text );
-    // The reader can THROW (e.g. a nesting bomb trips the stack limit as a
-    // Json::Exception); mirror files are content, and the refusal must stay
-    // typed — an escaping exception would take the whole projection down
-    // instead of failing it closed (same discipline as grader_json) (#1450).
-    try
-    {
-        Json::parseFromStream( builder, stream, &parsed, &errors );
-    }
-    catch ( const Json::Exception &exception )
-    {
-        parsed = Json::Value();
-        errors = std::string( "unparseable mirror document: " ) + exception.what();
-    }
+    if ( !sicnu::jsonio::parseBounded( text, parsed, &errors, 128,
+                                       static_cast<std::size_t>( kMaxMirrorDocumentBytes ) ) )
+        return Json::Value();
     return parsed;
 }
 

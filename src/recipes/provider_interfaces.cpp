@@ -1,6 +1,8 @@
 // src/recipes/provider_interfaces.cpp
 #include "recipes/provider_interfaces.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <json/json.h>
 
 #include <algorithm>
@@ -106,23 +108,15 @@ void collectIds( const fs::path &dir, std::vector<std::string> &ids )
       continue;
 
     Json::Value doc;
-    Json::CharReaderBuilder builder;
-    builder["collectComments"] = false;
-    // Pinned + caught (scientific_recipe.cpp discipline): jsoncpp THROWS on a
-    // stackLimit violation, and sidecar directories are untrusted scan input
-    // — an over-deep document is skipped like an unparseable one (#1607).
-    builder["stackLimit"] = 256;
     std::string errors;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    try
-    {
-      if ( !reader->parse( text.data(), text.data() + text.size(), &doc, &errors ) )
-        continue;
-    }
-    catch ( const std::exception & )
-    {
+    // Pinned via #2862 (scientific_recipe.cpp discipline): the shared bounded
+    // reader pins depth 256 with the existing 16 MiB sidecar cap — sidecar
+    // directories are untrusted scan input, and an over-deep document is
+    // skipped like an unparseable one (#1607). The depth throw dies inside
+    // the helper.
+    if ( !sicnu::jsonio::parseBounded( text, doc, &errors, 256,
+                                       static_cast<std::size_t>( kMaxSidecarBytes ) ) )
       continue;
-    }
     collectDocIds( doc, ids );
   }
 }

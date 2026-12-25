@@ -3,6 +3,10 @@
  ***************************************************************************/
 #include "exprs/ipc_envelope.h"
 
+#include "agent/harness/jsonio.h"
+
+#include <limits>
+
 namespace exprs {
 
 Json::Value IpcError::toJson() const
@@ -289,36 +293,20 @@ bool decodeEnvelope( const Json::Value &json, Envelope &envelope, std::string &e
 bool decodeEnvelopePayload( const std::string &payload, Envelope &envelope, std::string &error )
 {
     Json::Value json;
-    Json::CharReaderBuilder builder;
-    // A frame payload is UNTRUSTED peer input, and jsoncpp's default builder
-    // does not bound its own recursion usefully: a ~1.7 KB payload nested
-    // 866 levels deep overflows the reader thread's stack (SIGSEGV, not a
-    // typed reject) even though every documented cap was respected. The bound
-    // is therefore set explicitly — jsoncpp's stackLimit setting exists for
-    // exactly this hardening. Envelope messages are shallow by design (large
-    // artifacts travel as workspace-contained file references, never as raw
-    // JSON), so this bound has ~4x headroom over the deepest legal message
-    // (the ui-event value depth cap in exprs/plugin_ui_schema.h plus the
-    // envelope wrapper) while staying far below any thread's real crash depth.
-    builder[ "stackLimit" ] = 128;
-    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
     std::string parseError;
-    // The reader THROWS (not returns false) when the depth bound is exceeded,
-    // so the parse is guarded: a hostile frame must produce a typed E6002
-    // refusal on the reader thread, never an escaping exception.
-    try
+    // #2862: a frame payload is UNTRUSTED peer input — the shared bounded
+    // reader pins the recursion depth (128). The byte bound belongs to the
+    // framing layer, which already admitted this payload against the
+    // NEGOTIATED per-direction cap (IpcFrameLimits, both sides): a decoder
+    // cap here would sit below that quota and refuse legal responses — a
+    // ~1 MiB result under a 4 MiB response quota (test_plugin_host_process
+    // "protocol 1.2 directional caps", D-017). Depth here, bytes there. A
+    // hostile frame produces the typed E6002 refusal below on the reader
+    // thread, never an escaping exception or a stack overflow.
+    if ( !sicnu::jsonio::parseBounded( payload, json, &parseError, 128,
+                                       std::numeric_limits<std::size_t>::max() ) )
     {
-        if ( !reader->parse( payload.data(), payload.data() + payload.size(), &json,
-                             &parseError ) )
-        {
-            error = "frame payload is not valid JSON: " + parseError + " (E6002)";
-            return false;
-        }
-    }
-    catch ( const Json::Exception &exception )
-    {
-        error = std::string( "frame payload is not valid JSON: " ) + exception.what()
-                + " (E6002)";
+        error = "frame payload is not valid JSON: " + parseError + " (E6002)";
         return false;
     }
     return decodeEnvelope( json, envelope, error );
