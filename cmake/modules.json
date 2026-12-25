@@ -1,0 +1,825 @@
+{
+  "schema": "sicnu.modules/1",
+  "description": "SICNU GEO RS module partition (single source of truth for cmake/SicnuModules.cmake, scripts/dev/modules.py and scripts/dev/build_module.py). Layers: dependencies point to the same or a lower layer; the module graph is acyclic. Each module owns a set of CMake library targets under src/.",
+  "layers": [
+    {
+      "rank": 0,
+      "name": "platform",
+      "description": "Platform & upstream base: QGIS core/native and Qt-free leaf libraries (platform, geospatial, contracts, operators_core, grader, recipes, repair_planner, faultlab, ui)."
+    },
+    {
+      "rank": 1,
+      "name": "foundation",
+      "description": "Foundation libraries: runtime, sdk, data, lab/lab_pack, verification, qgis_gui."
+    },
+    {
+      "rank": 2,
+      "name": "engine",
+      "description": "Domain & engine: dataset, processing, operators, analysis, scientific_state, preflight, python, planner, suitability, teaching_admin."
+    },
+    {
+      "rank": 3,
+      "name": "services",
+      "description": "Services: task_center, workflow, jobs, experiment, study, display, help, explain, science_context, app_help."
+    },
+    {
+      "rank": 4,
+      "name": "application",
+      "description": "Application services: agent, plugins, cli, session, core_bridge, experiment_studio, teaching, workflow_runtime, app_agent_ops."
+    },
+    {
+      "rank": 5,
+      "name": "shell",
+      "description": "Application shell: app_shell, app_classify, app_georef, app_obia."
+    }
+  ],
+  "modules": [
+    {
+      "name": "contracts",
+      "layer": 0,
+      "directory": "src/contracts",
+      "targets": [
+        "sicnu_contracts"
+      ],
+      "depends_on": [],
+      "description": "Contract inventory: versioned contract descriptors + snapshot generator support."
+    },
+    {
+      "name": "faultlab",
+      "layer": 0,
+      "directory": "src/faultlab",
+      "targets": [
+        "sicnu_faultlab"
+      ],
+      "depends_on": [],
+      "description": "Fault lab: deterministic fault injection harness."
+    },
+    {
+      "name": "geospatial",
+      "layer": 0,
+      "directory": "src/geospatial",
+      "targets": [
+        "sicnu_geospatial"
+      ],
+      "depends_on": [],
+      "description": "Qt-free geospatial I/O foundation: canonical metadata, CRS policy, reader/writer contracts, certified formats, remote fetch + range cache."
+    },
+    {
+      "name": "grader",
+      "layer": 0,
+      "directory": "src/grader",
+      "targets": [
+        "sicnu_grader"
+      ],
+      "depends_on": [],
+      "description": "Process-aware experiment grader (Qt-free leaf)."
+    },
+    {
+      "name": "operators_core",
+      "layer": 0,
+      "directory": "src/operators",
+      "targets": [
+        "sicnu_operators_core"
+      ],
+      "depends_on": [],
+      "description": "RSOperator framework core: operator base, JSON params, model catalog (the leaf operators and processing both consume)."
+    },
+    {
+      "name": "platform",
+      "layer": 0,
+      "directory": "src/platform",
+      "targets": [
+        "sicnu_platform"
+      ],
+      "depends_on": [],
+      "description": "Durable sidecar/atomic-fs leaf (Qt-free): the single sidecar write authority."
+    },
+    {
+      "name": "qgis_core",
+      "layer": 0,
+      "directory": "src/core",
+      "targets": [
+        "qgis_core"
+      ],
+      "depends_on": [],
+      "description": "QGIS core (vendored upstream): core classes, providers/wms, geometry, expression, layout, providers."
+    },
+    {
+      "name": "qgis_native",
+      "layer": 0,
+      "directory": "src/native",
+      "targets": [
+        "qgis_native"
+      ],
+      "depends_on": [],
+      "description": "QGIS native platform integration (vendored upstream)."
+    },
+    {
+      "name": "recipes",
+      "layer": 0,
+      "directory": "src/recipes",
+      "targets": [
+        "sicnu_recipes"
+      ],
+      "depends_on": [],
+      "description": "Scientific recipe compiler: LabSpec -> versioned ScientificRecipe."
+    },
+    {
+      "name": "repair_planner",
+      "layer": 0,
+      "directory": "src/repair_planner",
+      "targets": [
+        "sicnu_repair_planner"
+      ],
+      "depends_on": [],
+      "description": "Scientific repair planner: explicit, auditable repair candidate plans."
+    },
+    {
+      "name": "ui",
+      "layer": 0,
+      "directory": "src/app",
+      "targets": [
+        "sicnu_ui_language"
+      ],
+      "depends_on": [],
+      "description": "UI language/translation strings."
+    },
+    {
+      "name": "data",
+      "layer": 1,
+      "directory": "src/data",
+      "targets": [
+        "sicnu_data"
+      ],
+      "depends_on": [
+        "geospatial",
+        "platform",
+        "runtime"
+      ],
+      "description": "Data Manager: Data Asset identity, revision, leases, relocation, GDAL/OGR source providers."
+    },
+    {
+      "name": "lab",
+      "layer": 1,
+      "directory": "src/lab",
+      "targets": [
+        "sicnu_lab_runtime"
+      ],
+      "depends_on": [
+        "platform"
+      ],
+      "description": "Lab runtime."
+    },
+    {
+      "name": "lab_pack",
+      "layer": 1,
+      "directory": "src/lab_pack",
+      "targets": [
+        "sicnu_lab_pack"
+      ],
+      "depends_on": [
+        "grader"
+      ],
+      "description": "sicnu.lab-pack/1 data pack contract parser/validator (Qt-free leaf)."
+    },
+    {
+      "name": "qgis_gui",
+      "layer": 1,
+      "directory": "src/gui",
+      "targets": [
+        "qgis_gui"
+      ],
+      "depends_on": [
+        "qgis_core",
+        "qgis_native"
+      ],
+      "description": "QGIS GUI library (vendored upstream): map canvas, map tools, layer tree, dialogs."
+    },
+    {
+      "name": "runtime",
+      "layer": 1,
+      "directory": "src/runtime",
+      "targets": [
+        "sicnu_runtime"
+      ],
+      "depends_on": [
+        "platform"
+      ],
+      "description": "Execution runtime: chunked tile pipeline, GPU plane, telemetry/fault registry, worker protocol."
+    },
+    {
+      "name": "sdk",
+      "layer": 1,
+      "directory": "src/sdk",
+      "targets": [
+        "sicnu_sdk"
+      ],
+      "depends_on": [
+        "platform"
+      ],
+      "description": "Headless/plugin SDK: plugin discovery/loader/registry, external process, IPC framing, workflow schema/builder."
+    },
+    {
+      "name": "verification",
+      "layer": 1,
+      "directory": "src/verify",
+      "targets": [
+        "sicnu_verifier",
+        "sicnu_verify_adapters",
+        "sicnu_verify_adapters_gdal",
+        "sicnu_verification"
+      ],
+      "depends_on": [
+        "contracts",
+        "geospatial"
+      ],
+      "description": "Unified Scientific Verifier (ADR 0172): verifier, verify adapters (+ gdal), result lattice."
+    },
+    {
+      "name": "analysis",
+      "layer": 2,
+      "directory": "src/analysis",
+      "targets": [
+        "qgis_analysis",
+        "sicnu_spectral_analysis"
+      ],
+      "depends_on": [
+        "geospatial",
+        "platform",
+        "processing",
+        "qgis_core"
+      ],
+      "description": "QGIS analysis (vendored) + spectral analysis library."
+    },
+    {
+      "name": "dataset",
+      "layer": 2,
+      "directory": "src/dataset",
+      "targets": [
+        "sicnu_dataset"
+      ],
+      "depends_on": [
+        "data",
+        "runtime"
+      ],
+      "description": "Dataset foundation: SQLite store for datasets/versions/samples/splits, label schemas, fingerprints, leakage/fold audits."
+    },
+    {
+      "name": "operators",
+      "layer": 2,
+      "directory": "src/operators",
+      "targets": [
+        "sicnu_operators"
+      ],
+      "depends_on": [
+        "analysis",
+        "data",
+        "geospatial",
+        "operators_core",
+        "processing",
+        "runtime",
+        "sdk"
+      ],
+      "description": "RSOperator families (rs:, gdal:, otb:, opencv:) + operator runtime providers."
+    },
+    {
+      "name": "planner",
+      "layer": 2,
+      "directory": "src/planner",
+      "targets": [
+        "sicnu_planner",
+        "sicnu_planner_live"
+      ],
+      "depends_on": [
+        "contracts",
+        "preflight"
+      ],
+      "description": "Planner: plan proposals/validation (+ live planner)."
+    },
+    {
+      "name": "preflight",
+      "layer": 2,
+      "directory": "src/preflight",
+      "targets": [
+        "sicnu_preflight",
+        "sicnu_preflight_state_adapter"
+      ],
+      "depends_on": [
+        "data",
+        "scientific_state"
+      ],
+      "description": "Scientific preflight engine: typed findings + versioned PreflightReport (+ state adapter)."
+    },
+    {
+      "name": "processing",
+      "layer": 2,
+      "directory": "src/processing",
+      "targets": [
+        "sicnu_processing",
+        "sicnu_run_history_core",
+        "sicnu_temporal_timeline"
+      ],
+      "depends_on": [
+        "data",
+        "geospatial",
+        "operators_core",
+        "platform",
+        "qgis_core",
+        "runtime",
+        "sdk"
+      ],
+      "description": "Processing framework: algorithms, GDAL/OTB/CLI wrappers, registry, run history core, temporal timeline."
+    },
+    {
+      "name": "python",
+      "layer": 2,
+      "directory": "src/python",
+      "targets": [
+        "sicnu_python_isolated"
+      ],
+      "depends_on": [
+        "data",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "sdk"
+      ],
+      "description": "Isolated Python plugin host (out-of-process workers, IPC, app interface bridge)."
+    },
+    {
+      "name": "scientific_state",
+      "layer": 2,
+      "directory": "src/scientific_state",
+      "targets": [
+        "sicnu_scientific_state",
+        "sicnu_scientific_state_gdal",
+        "sicnu_scientific_state_catalog"
+      ],
+      "depends_on": [
+        "data"
+      ],
+      "description": "Scientific state store (+ gdal, catalog)."
+    },
+    {
+      "name": "suitability",
+      "layer": 2,
+      "directory": "src/suitability",
+      "targets": [
+        "sicnu_suitability"
+      ],
+      "depends_on": [
+        "data",
+        "dataset"
+      ],
+      "description": "Scene/dataset suitability assessor."
+    },
+    {
+      "name": "teaching_admin",
+      "layer": 2,
+      "directory": "src/teaching_admin",
+      "targets": [
+        "sicnu_teaching_admin"
+      ],
+      "depends_on": [
+        "data",
+        "geospatial",
+        "grader",
+        "lab_pack",
+        "platform"
+      ],
+      "description": "Teacher authoring & assessment console: batch assessment, rubric weights, grader CLI."
+    },
+    {
+      "name": "app_help",
+      "layer": 3,
+      "directory": "src/app/help",
+      "targets": [
+        "sicnu_help_gui"
+      ],
+      "depends_on": [
+        "help"
+      ],
+      "description": "Help GUI layer."
+    },
+    {
+      "name": "display",
+      "layer": 3,
+      "directory": "src/app",
+      "targets": [
+        "sicnu_qgis_display",
+        "sicnu_notification_core"
+      ],
+      "depends_on": [
+        "data",
+        "geospatial",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "runtime",
+        "task_center"
+      ],
+      "description": "Display Manager + notification core: display views, display layers, notifications."
+    },
+    {
+      "name": "experiment",
+      "layer": 3,
+      "directory": "src/experiment",
+      "targets": [
+        "sicnu_experiment",
+        "sicnu_experiment_capsule",
+        "sicnu_experiment_bridge",
+        "sicnu_experiment_debugger"
+      ],
+      "depends_on": [
+        "dataset",
+        "platform",
+        "runtime",
+        "workflow"
+      ],
+      "description": "Experiment foundation: run identity/recording, metrics/evaluation, comparison, lineage, reproduction bundles, promotion (+capsule/bridge/debugger)."
+    },
+    {
+      "name": "explain",
+      "layer": 3,
+      "directory": "src/explain",
+      "targets": [
+        "sicnu_explain",
+        "sicnu_explain_adapters"
+      ],
+      "depends_on": [
+        "operators",
+        "workflow"
+      ],
+      "description": "Explain engine: machine facts + authored guidance + explain adapters."
+    },
+    {
+      "name": "help",
+      "layer": 3,
+      "directory": "src/help",
+      "targets": [
+        "sicnu_help",
+        "sicnu_help_adapters"
+      ],
+      "depends_on": [
+        "data",
+        "operators"
+      ],
+      "description": "Help registry + help adapters."
+    },
+    {
+      "name": "jobs",
+      "layer": 3,
+      "directory": "src/jobs",
+      "targets": [
+        "sicnu_jobs"
+      ],
+      "depends_on": [
+        "operators",
+        "runtime"
+      ],
+      "description": "Job engine: bounded job log buffer, job lifecycle."
+    },
+    {
+      "name": "science_context",
+      "layer": 3,
+      "directory": "src/science_context",
+      "targets": [
+        "sicnu_science_context"
+      ],
+      "depends_on": [
+        "planner",
+        "recipes",
+        "scientific_state"
+      ],
+      "description": "Science context assembly over planner/recipes/scientific_state."
+    },
+    {
+      "name": "study",
+      "layer": 3,
+      "directory": "src/study",
+      "targets": [
+        "sicnu_study",
+        "sicnu_study_bridge"
+      ],
+      "depends_on": [
+        "experiment",
+        "geospatial",
+        "platform",
+        "task_center"
+      ],
+      "description": "Parameter sensitivity & uncertainty studio (+ bridge)."
+    },
+    {
+      "name": "task_center",
+      "layer": 3,
+      "directory": "src/processing",
+      "targets": [
+        "sicnu_task_center"
+      ],
+      "depends_on": [
+        "data",
+        "geospatial",
+        "jobs",
+        "processing",
+        "qgis_core",
+        "runtime",
+        "workflow"
+      ],
+      "description": "Task Center: the single execution authority for long-running tasks and its workflow executor."
+    },
+    {
+      "name": "workflow",
+      "layer": 3,
+      "directory": "src/workflow",
+      "targets": [
+        "sicnu_workflow"
+      ],
+      "depends_on": [
+        "data",
+        "operators",
+        "platform",
+        "runtime"
+      ],
+      "description": "Workflow core: workflow document/IR, run coordinator, builtin definitions."
+    },
+    {
+      "name": "agent",
+      "layer": 4,
+      "directory": "src/agent",
+      "targets": [
+        "sicnu_agent",
+        "sicnu_autonomy",
+        "sicnu_agent_loop",
+        "sicnu_agent_ops",
+        "sicnu_agentbench"
+      ],
+      "depends_on": [
+        "data",
+        "dataset",
+        "display",
+        "experiment",
+        "explain",
+        "help",
+        "lab_pack",
+        "operators",
+        "planner",
+        "platform",
+        "preflight",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "repair_planner",
+        "runtime",
+        "science_context",
+        "sdk",
+        "suitability",
+        "task_center",
+        "verification",
+        "workflow"
+      ],
+      "description": "AI agent infrastructure: MCP server, LLM copilot, unified Agent Tool Catalog, spatial tools, cartography, harness."
+    },
+    {
+      "name": "app_agent_ops",
+      "layer": 4,
+      "directory": "src/app/agent_ops",
+      "targets": [
+        "sicnu_agent_ops_ui"
+      ],
+      "depends_on": [
+        "agent",
+        "experiment"
+      ],
+      "description": "Agent ops UI layer."
+    },
+    {
+      "name": "cli",
+      "layer": 4,
+      "directory": "src/cli",
+      "targets": [
+        "sicnu_lab_batch",
+        "sicnu_cli_agent_ops",
+        "sicnu_cli_batch",
+        "sicnu_lab_report",
+        "sicnu_lab_self_check"
+      ],
+      "depends_on": [
+        "agent",
+        "data",
+        "experiment",
+        "operators",
+        "platform",
+        "processing",
+        "sdk"
+      ],
+      "description": "CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries."
+    },
+    {
+      "name": "core_bridge",
+      "layer": 4,
+      "directory": "src/core",
+      "targets": [
+        "sicnu_core"
+      ],
+      "depends_on": [
+        "display",
+        "python",
+        "qgis_core"
+      ],
+      "description": "sicnu_core facade library (QGIS core bridge + plugin host)."
+    },
+    {
+      "name": "experiment_studio",
+      "layer": 4,
+      "directory": "src/experiment_studio",
+      "targets": [
+        "sicnu_experiment_studio",
+        "sicnu_experiment_studio_live"
+      ],
+      "depends_on": [
+        "agent",
+        "experiment",
+        "faultlab",
+        "platform",
+        "study"
+      ],
+      "description": "Experiment exploration studio projection leaf (+ live)."
+    },
+    {
+      "name": "plugins",
+      "layer": 4,
+      "directory": "src/plugins",
+      "targets": [
+        "sicnu_plugins_framework",
+        "sicnu_plugins_hostprocess"
+      ],
+      "depends_on": [
+        "agent",
+        "operators",
+        "operators_core",
+        "processing",
+        "sdk"
+      ],
+      "description": "Plugin platform: lifecycle/adapter framework + out-of-process host process."
+    },
+    {
+      "name": "session",
+      "layer": 4,
+      "directory": "src/app",
+      "targets": [
+        "sicnu_session_core",
+        "sicnu_session_map"
+      ],
+      "depends_on": [
+        "display",
+        "qgis_core",
+        "qgis_gui"
+      ],
+      "description": "Session layer: session core, session map."
+    },
+    {
+      "name": "teaching",
+      "layer": 4,
+      "directory": "src/teaching",
+      "targets": [
+        "sicnu_teaching"
+      ],
+      "depends_on": [
+        "agent",
+        "lab",
+        "platform"
+      ],
+      "description": "Teaching layer: course policy, lab runtime integration, teaching orchestration."
+    },
+    {
+      "name": "workflow_runtime",
+      "layer": 4,
+      "directory": "src/workflow",
+      "targets": [
+        "sicnu_workflow_runtime"
+      ],
+      "depends_on": [
+        "agent",
+        "processing",
+        "task_center",
+        "workflow"
+      ],
+      "description": "Workflow runtime executor (top of the workflow stack; depends on agent + task_center + workflow)."
+    },
+    {
+      "name": "app_classify",
+      "layer": 5,
+      "directory": "src/app/classification",
+      "targets": [
+        "qgis_app_classify"
+      ],
+      "depends_on": [
+        "analysis",
+        "jobs",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "session",
+        "task_center",
+        "workflow",
+        "workflow_runtime"
+      ],
+      "description": "Classification app layer (qgis_app_classify)."
+    },
+    {
+      "name": "app_georef",
+      "layer": 5,
+      "directory": "src/app/georeferencer",
+      "targets": [
+        "qgis_app_georef"
+      ],
+      "depends_on": [
+        "analysis",
+        "jobs",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "session",
+        "task_center",
+        "workflow",
+        "workflow_runtime"
+      ],
+      "description": "Georeferencer app layer (qgis_app_georef)."
+    },
+    {
+      "name": "app_obia",
+      "layer": 5,
+      "directory": "src/app/obia",
+      "targets": [
+        "qgis_app_obia"
+      ],
+      "depends_on": [
+        "analysis",
+        "app_classify",
+        "jobs",
+        "operators",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "session",
+        "task_center"
+      ],
+      "description": "OBIA app layer (qgis_app_obia)."
+    },
+    {
+      "name": "app_shell",
+      "layer": 5,
+      "directory": "src/app",
+      "targets": [
+        "sicnu_geo_rs_shell"
+      ],
+      "depends_on": [
+        "agent",
+        "analysis",
+        "app_agent_ops",
+        "app_classify",
+        "app_georef",
+        "app_help",
+        "app_obia",
+        "core_bridge",
+        "dataset",
+        "display",
+        "experiment",
+        "experiment_studio",
+        "geospatial",
+        "jobs",
+        "operators",
+        "plugins",
+        "processing",
+        "python",
+        "qgis_core",
+        "qgis_gui",
+        "qgis_native",
+        "runtime",
+        "sdk",
+        "session",
+        "study",
+        "task_center",
+        "teaching",
+        "teaching_admin",
+        "workflow",
+        "workflow_runtime"
+      ],
+      "description": "Application shell: main window, docks, workbench host, dialogs (sicnu_geo_rs_shell)."
+    }
+  ],
+  "excluded_targets": [
+    {
+      "target": "exprs_sdk",
+      "reason": "INTERFACE header-only SDK target (no compiled sources); exported by the sdk module"
+    },
+    {
+      "target": "layer_tree_plugin",
+      "reason": "loadable Qt plugin module (dlopen at runtime), not a link-time library module"
+    },
+    {
+      "target": "processing_plugin",
+      "reason": "loadable Qt plugin module (dlopen at runtime), not a link-time library module"
+    }
+  ]
+}

@@ -3,6 +3,17 @@
 Canonical map after the 2026-07-19 reorganization (Approach A).  
 Design note: [superpowers/specs/2026-07-19-repo-layout-reorg-design.md](superpowers/specs/2026-07-19-repo-layout-reorg-design.md).
 
+## Modules
+
+The build is organized as **modules** declared in [`cmake/modules.json`](../cmake/modules.json)
+(51 modules, 6 layers: platform → foundation → engine → services → application → shell).
+Each module owns one or more CMake library targets; dependencies point to the same or a lower
+layer and the module graph is acyclic. `cmake/SicnuModules.cmake` validates the registry and the
+actual link graph at configure time and adds one aggregate target `module_<name>` per module;
+`scripts/dev/build_module.py <module>` builds a single module (and optionally its declared deps);
+`scripts/dev/modules.py check` validates the registry. The full map, layer table and dependency
+graph live in [architecture/module-map.md](architecture/module-map.md).
+
 ## Root (keep lean)
 
 | Path | Role |
