@@ -296,7 +296,13 @@ FeatureMatcher::estimateHomographyRansac(const std::vector<std::pair<double, dou
             if (denom <= std::numeric_limits<double>::epsilon()) {
                 iterBudget = iter; // all-inlier sample found
             } else {
-                const double needed = std::log(1.0 - std::clamp(confidence, 0.0, 0.9999)) /
+                // EN-01-F15: std::clamp passes NaN straight through (both
+                // comparisons are false), so a NaN confidence made
+                // needed=NaN and the ceil-to-int conversion below UB. A
+                // non-finite confidence carries no usable meaning — treat
+                // it as the conservative high end instead of crashing.
+                const double safeConfidence = std::isfinite(confidence) ? confidence : 0.9999;
+                const double needed = std::log(1.0 - std::clamp(safeConfidence, 0.0, 0.9999)) /
                                       std::log(std::clamp(denom, 1e-12, 1.0));
                 iterBudget = std::min(std::max(1, maxIters), std::max(iter, static_cast<int>(std::ceil(needed))));
             }

@@ -1,5 +1,6 @@
-// history_commands.cpp — see history_commands.h. `history list` and
-// `history show` over the Qt-free RunRecordStore; the ADR 0211 envelope
+// history_commands.cpp — see history_commands.h. `history list|show` plus
+// the GOAL 05 WP B `history export` / `history prune` over the Qt-free
+// RunRecordStore and the run_record_export module; the ADR 0211 envelope
 // comes from CliIO::finish exactly like the `outputs` family. The command
 // family never creates or appends: the resolved store file must already
 // exist (the application creates the additive table on its first run); a
@@ -16,7 +17,11 @@
 
 #include <json/json.h>
 
+#include <memory>
+#include <optional>
+
 #include "data/governance/workspace_service.h"
+#include "processing/framework/run_record_export.h"
 #include "processing/framework/run_record_store.h"
 
 using namespace sicnu::cli;
@@ -26,10 +31,12 @@ namespace
 {
 
 constexpr const char *kHistoryUsage =
-    "history <list|show> <project.qgz|.qgs|.governance.db> [options] "
+    "history <list|show|export|prune> <project.qgz|.qgs|.governance.db> [options] "
     "(history list [--status=completed|failed|canceled] [--algorithm=<id>] "
     "[--surface=gui|cli|mcp|pi] [--from-ms=N] [--to-ms=N] [--search=<text>] "
-    "[--limit=N] | history show --execution=task-N)";
+    "[--limit=N] | history show --execution=task-N | history export "
+    "--format=csv|json --out=<path> [list filters] | history prune "
+    "[--older-than=<days>] [--dry-run|--apply])";
 
 int invalidUsage( const CliIO &io, const QString &reason, const QString &actual )
 {
@@ -99,24 +106,78 @@ Json::Value recordJson( const sicnu::run_history::RunRecord &record )
     return json;
 }
 
-} // namespace
-
-int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliIO &io )
+/// The one filter grammar shared by `history list` and `history export` —
+/// a filtered export must parse exactly like the list it mirrors.
+/// Returns the finished exit code on invalid usage, std::nullopt on success.
+std::optional<int> parseHistoryFilter( const QStringList &args, const CliIO &io,
+                                       sicnu::run_history::RunRecordFilter &filter )
 {
-    extractGlobalFlags( args );
-    if ( sub != QLatin1String( "list" ) && sub != QLatin1String( "show" ) )
-        return invalidUsage( io,
-                             QStringLiteral( "unknown history subcommand" ),
-                             sub.isEmpty() ? QStringLiteral( "(none)" ) : sub );
+    if ( const QString status = argValue( args, QStringLiteral( "--status" ) ); !status.isEmpty() )
+        filter.statuses = { status.toStdString() };
+    if ( const QString algorithm = argValue( args, QStringLiteral( "--algorithm" ) ); !algorithm.isEmpty() )
+        filter.algorithms = { algorithm.toStdString() };
+    if ( const QString surface = argValue( args, QStringLiteral( "--surface" ) ); !surface.isEmpty() )
+        filter.surfaces = { surface.toStdString() };
+    bool hasFrom = false;
+    if ( const QString from = argValue( args, QStringLiteral( "--from-ms" ), &hasFrom ); hasFrom )
+    {
+        bool ok = false;
+        const long long parsed = from.toLongLong( &ok );
+        if ( !ok )
+        {
+            invalidUsage( io, QStringLiteral( "--from-ms expects an integer (epoch ms)" ), from );
+            return exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+        }
+        filter.fromMs = parsed;
+    }
+    bool hasTo = false;
+    if ( const QString to = argValue( args, QStringLiteral( "--to-ms" ), &hasTo ); hasTo )
+    {
+        bool ok = false;
+        const long long parsed = to.toLongLong( &ok );
+        if ( !ok )
+        {
+            invalidUsage( io, QStringLiteral( "--to-ms expects an integer (epoch ms)" ), to );
+            return exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+        }
+        filter.toMs = parsed;
+    }
+    filter.search = argValue( args, QStringLiteral( "--search" ) ).toStdString();
+    bool hasLimit = false;
+    if ( const QString limit = argValue( args, QStringLiteral( "--limit" ), &hasLimit ); hasLimit )
+    {
+        bool ok = false;
+        const long long parsed = limit.toLongLong( &ok );
+        if ( !ok || parsed < 0 )
+        {
+            invalidUsage( io, QStringLiteral( "--limit expects a non-negative integer" ), limit );
+            return exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+        }
+        filter.limit = parsed; // 0 = unbounded
+    }
+    return std::nullopt;
+}
 
+/// The shared open-and-resolve preamble of every read-only history command:
+/// target exists, store path resolves and exists, openReadOnly succeeds.
+/// Returns the opened store on success (exitCode 0); otherwise nullptr and
+/// the finished exit code.
+std::unique_ptr<sicnu::run_history::RunRecordStore>
+openHistoryStore( const QStringList &args, const CliIO &io, QString &storePath, int &exitCode )
+{
     const QString target = positionalTarget( args );
     if ( target.isEmpty() )
-        return invalidUsage( io, QStringLiteral( "a project or governance DB path is required" ),
-                             QStringLiteral( "(missing)" ) );
+    {
+        exitCode = invalidUsage( io, QStringLiteral( "a project or governance DB path is required" ),
+                                 QStringLiteral( "(missing)" ) );
+        return nullptr;
+    }
     if ( !QFileInfo::exists( target ) )
-        return invalidUsage( io, QStringLiteral( "history target does not exist" ), target );
-
-    const QString storePath = resolveStorePath( target );
+    {
+        exitCode = invalidUsage( io, QStringLiteral( "history target does not exist" ), target );
+        return nullptr;
+    }
+    storePath = resolveStorePath( target );
     // The history family never creates: a missing store means the project has
     // no run history yet — a usage error, not a store failure (review 2-P1-3;
     // the application creates the additive table on its first run).
@@ -127,17 +188,40 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
         details.expected = "an existing governance DB with run history";
         details.actual = storePath.toStdString();
         details.hint = "run the algorithm once from the application to establish run history";
-        return io.finish( false, "history", Json::Value( Json::nullValue ),
-                          details.exitCode, {},
-                          QStringLiteral( "run history store does not exist: %1" )
-                              .arg( storePath )
-                              .toStdString(),
-                          &details );
+        exitCode = io.finish( false, "history", Json::Value( Json::nullValue ),
+                              details.exitCode, {},
+                              QStringLiteral( "run history store does not exist: %1" )
+                                  .arg( storePath )
+                                  .toStdString(),
+                              &details );
+        return nullptr;
     }
-    sicnu::run_history::RunRecordStore store;
+    auto store = std::make_unique<sicnu::run_history::RunRecordStore>();
     std::string error;
-    if ( !store.openReadOnly( storePath.toStdString(), &error ) )
-        return storeFailure( io, error );
+    if ( !store->openReadOnly( storePath.toStdString(), &error ) )
+    {
+        exitCode = storeFailure( io, error );
+        return nullptr;
+    }
+    return store;
+}
+
+} // namespace
+
+int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliIO &io )
+{
+    extractGlobalFlags( args );
+    if ( sub != QLatin1String( "list" ) && sub != QLatin1String( "show" ) )
+        return invalidUsage( io,
+                             QStringLiteral( "unknown history subcommand" ),
+                             sub.isEmpty() ? QStringLiteral( "(none)" ) : sub );
+
+    QString storePath;
+    int exitCode = 0;
+    const std::unique_ptr<sicnu::run_history::RunRecordStore> store =
+        openHistoryStore( args, io, storePath, exitCode );
+    if ( !store )
+        return exitCode;
 
     if ( sub == QLatin1String( "show" ) )
     {
@@ -147,7 +231,7 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
             return invalidUsage( io, QStringLiteral( "history show requires --execution=task-N" ),
                                  found ? QStringLiteral( "(empty)" )
                                        : QStringLiteral( "(missing)" ) );
-        const std::optional<sicnu::run_history::RunRecord> record = store.find( executionId.toStdString() );
+        const std::optional<sicnu::run_history::RunRecord> record = store->find( executionId.toStdString() );
         if ( !record.has_value() )
         {
             sicnu::cli::CliErrorDetails details;
@@ -166,47 +250,119 @@ int sicnu::cli::commandHistory( const QString &sub, QStringList args, const CliI
 
     // history list
     sicnu::run_history::RunRecordFilter filter;
-    if ( const QString status = argValue( args, QStringLiteral( "--status" ) ); !status.isEmpty() )
-        filter.statuses = { status.toStdString() };
-    if ( const QString algorithm = argValue( args, QStringLiteral( "--algorithm" ) ); !algorithm.isEmpty() )
-        filter.algorithms = { algorithm.toStdString() };
-    if ( const QString surface = argValue( args, QStringLiteral( "--surface" ) ); !surface.isEmpty() )
-        filter.surfaces = { surface.toStdString() };
-    bool hasFrom = false;
-    if ( const QString from = argValue( args, QStringLiteral( "--from-ms" ), &hasFrom ); hasFrom )
-    {
-        bool ok = false;
-        const long long parsed = from.toLongLong( &ok );
-        if ( !ok )
-            return invalidUsage( io, QStringLiteral( "--from-ms expects an integer (epoch ms)" ), from );
-        filter.fromMs = parsed;
-    }
-    bool hasTo = false;
-    if ( const QString to = argValue( args, QStringLiteral( "--to-ms" ), &hasTo ); hasTo )
-    {
-        bool ok = false;
-        const long long parsed = to.toLongLong( &ok );
-        if ( !ok )
-            return invalidUsage( io, QStringLiteral( "--to-ms expects an integer (epoch ms)" ), to );
-        filter.toMs = parsed;
-    }
-    filter.search = argValue( args, QStringLiteral( "--search" ) ).toStdString();
-    bool hasLimit = false;
-    if ( const QString limit = argValue( args, QStringLiteral( "--limit" ), &hasLimit ); hasLimit )
-    {
-        bool ok = false;
-        const long long parsed = limit.toLongLong( &ok );
-        if ( !ok || parsed < 0 )
-            return invalidUsage( io, QStringLiteral( "--limit expects a non-negative integer" ), limit );
-        filter.limit = parsed; // 0 = unbounded
-    }
+    if ( const std::optional<int> invalid = parseHistoryFilter( args, io, filter ) )
+        return *invalid;
 
-    const std::vector<sicnu::run_history::RunRecord> records = store.list( filter );
+    const std::vector<sicnu::run_history::RunRecord> records = store->list( filter );
     Json::Value data( Json::objectValue );
     Json::Value rows( Json::arrayValue );
     for ( const sicnu::run_history::RunRecord &record : records )
         rows.append( recordJson( record ) );
     data["records"] = rows;
     data["count"] = static_cast<Json::Int64>( records.size() );
+    return io.finish( true, "history", data, 0, {}, {}, nullptr );
+}
+
+int sicnu::cli::commandHistoryExport( QStringList args, const CliIO &io )
+{
+    extractGlobalFlags( args );
+    bool formatFound = false;
+    const QString format = argValue( args, QStringLiteral( "--format" ), &formatFound );
+    if ( !formatFound || ( format != QLatin1String( "csv" ) && format != QLatin1String( "json" ) ) )
+        return invalidUsage( io, QStringLiteral( "history export requires --format=csv|json" ),
+                             formatFound ? format : QStringLiteral( "(missing)" ) );
+    bool outFound = false;
+    const QString out = argValue( args, QStringLiteral( "--out" ), &outFound );
+    if ( !outFound || out.isEmpty() )
+        return invalidUsage( io, QStringLiteral( "history export requires --out=<path> — the export lands only where you explicitly point it" ),
+                             outFound ? QStringLiteral( "(empty)" ) : QStringLiteral( "(missing)" ) );
+
+    sicnu::run_history::RunRecordFilter filter;
+    if ( const std::optional<int> invalid = parseHistoryFilter( args, io, filter ) )
+        return *invalid;
+
+    QString storePath;
+    int exitCode = 0;
+    const std::unique_ptr<sicnu::run_history::RunRecordStore> store =
+        openHistoryStore( args, io, storePath, exitCode );
+    if ( !store )
+        return exitCode;
+
+    const std::vector<sicnu::run_history::RunRecord> records = store->list( filter );
+    const sicnu::run_history::RunHistoryExportResult result =
+        sicnu::run_history::exportRunHistory( records, format.toStdString(),
+                                              out.toStdString(),
+                                              storePath.toStdString() );
+    if ( !result.ok )
+        return storeFailure( io, result.error );
+
+    Json::Value data( Json::objectValue );
+    data["format"] = format.toStdString();
+    data["out"] = out.toStdString();
+    data["rows"] = static_cast<Json::Int64>( result.rows );
+    data["bytes"] = static_cast<Json::Int64>( result.bytes.size() );
+    return io.finish( true, "history", data, 0, {}, {}, nullptr );
+}
+
+int sicnu::cli::commandHistoryPrune( QStringList args, const CliIO &io )
+{
+    extractGlobalFlags( args );
+    long long olderThanDays = sicnu::run_history::RunHistoryPrunePlan::kDefaultOlderThanDays;
+    bool hasOlder = false;
+    if ( const QString older = argValue( args, QStringLiteral( "--older-than" ), &hasOlder ); hasOlder )
+    {
+        bool ok = false;
+        const long long parsed = older.toLongLong( &ok );
+        if ( !ok || parsed <= 0 )
+            return invalidUsage( io, QStringLiteral( "--older-than expects a positive integer (days)" ), older );
+        olderThanDays = parsed;
+    }
+    // Dry-run is the default; execution requires the explicit --apply (GOAL
+    // autonomy default 5). The two modes are mutually exclusive.
+    const bool apply = args.contains( QLatin1String( "--apply" ) );
+    const bool dryRun = args.contains( QLatin1String( "--dry-run" ) );
+    if ( apply && dryRun )
+        return invalidUsage( io, QStringLiteral( "--apply and --dry-run are mutually exclusive" ),
+                             QStringLiteral( "--apply --dry-run" ) );
+
+    QString storePath;
+    int exitCode = 0;
+    std::unique_ptr<sicnu::run_history::RunRecordStore> store =
+        openHistoryStore( args, io, storePath, exitCode );
+    if ( !store )
+        return exitCode;
+    store.reset(); // the plan/apply paths manage their own connections
+
+    const sicnu::run_history::RunHistoryPrunePlan plan =
+        sicnu::run_history::planRunHistoryPrune( storePath.toStdString(), olderThanDays,
+                                                 sicnu::run_history::runRecordNowMs() );
+    if ( !plan.readable )
+        return storeFailure( io, plan.error );
+
+    Json::Value data( Json::objectValue );
+    data["schema"] = sicnu::run_history::RunHistoryPrunePlan::kSchema;
+    data["db"] = plan.dbPath;
+    data["older_than_days"] = static_cast<Json::Int64>( plan.olderThanDays );
+    data["cutoff_ms"] = static_cast<Json::Int64>( plan.cutoffMs );
+    data["total"] = static_cast<Json::Int64>( plan.total );
+    data["pinned"] = static_cast<Json::Int64>( plan.pinned );
+    Json::Value candidates( Json::arrayValue );
+    for ( const std::string &executionId : plan.candidates )
+        candidates.append( executionId );
+    data["candidates"] = candidates;
+    data["candidate_count"] = static_cast<Json::Int64>( plan.candidates.size() );
+
+    if ( !apply )
+    {
+        data["mode"] = "dry-run";
+        return io.finish( true, "history", data, 0, {}, {}, nullptr );
+    }
+
+    const sicnu::run_history::RunHistoryPruneResult result =
+        sicnu::run_history::applyRunHistoryPrune( plan );
+    if ( !result.ok )
+        return storeFailure( io, result.error );
+    data["mode"] = "apply";
+    data["deleted"] = static_cast<Json::Int64>( result.deleted );
     return io.finish( true, "history", data, 0, {}, {}, nullptr );
 }

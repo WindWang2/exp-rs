@@ -2,6 +2,7 @@
 // QTcpServer loopback fake implementing the exp-rs-infer/1 wire contract:
 // known-answer inference, HTTP error mapping, transport failure mapping and
 // protocol-mismatch refusal. All through the SAME ModelRuntimeRegistry seam.
+#include <QThread>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -435,7 +436,7 @@ TEST_CASE( "http provider stops receiving at max_body_mb instead of buffering th
 
 // R31-T01 WP18: the provider's own thread/IO contracts, which the error-
 // mapping cases above never touch.
-TEST_CASE( "http provider refuses on a thread without an event dispatcher",
+TEST_CASE( "http provider marshals worker threads onto the session dispatcher",
            "[models][http][r31t01]" )
 {
   ( void )ensureApp();
@@ -455,21 +456,40 @@ TEST_CASE( "http provider refuses on a thread without an event dispatcher",
   inputs.push_back( NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
 
   std::string message;
+  std::vector<NamedTensor> workerOutputs;
+  std::atomic<bool> workerDone{ false };
   std::thread worker( [ & ] {
     try
     {
-      session->inferNamed( inputs, {} );
+      workerOutputs = session->inferNamed( inputs, {} );
     }
     catch ( const std::exception &e )
     {
       message = e.what();
     }
+    workerDone.store( true );
   } );
+  // The loopback server lives on THIS thread: joining bare would starve its
+  // event delivery and the marshalled request times out — in production the
+  // main thread keeps pumping while JobEngine workers infer. Emulate that.
+  const QDeadlineTimer joinDeadline( 10000 );
+  while ( !workerDone.load() && !joinDeadline.hasExpired() )
+  {
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+    QThread::msleep( 1 );
+  }
   worker.join();
-  CHECK( server.requestsServed == 0 ); // refused before any dispatch
-  CHECK( !message.empty() );
-  CHECK( message.find( "event-dispatcher" ) != std::string::npos );
-  // The session stays usable on a dispatcher thread after the refusal.
+  REQUIRE( workerDone.load() );
+  // Marshalling contract (#2807): a dispatcher-less worker thread is NOT
+  // refused — the forward is marshalled onto the session-owned dispatcher
+  // thread, so the loopback IS contacted exactly once and the result is as
+  // correct as a direct dispatcher-thread call. The historical refusal
+  // assertion dated from before the dispatcher thread existed.
+  CHECK( message.empty() );
+  CHECK( server.requestsServed == 1 );
+  REQUIRE( workerOutputs.size() == 1 );
+  CHECK( workerOutputs[0].second.dataFloat32()[0] == Catch::Approx( 1.0f ) );
+  // The session stays directly usable on a dispatcher thread afterwards.
   const auto outputs = session->inferNamed( inputs, {} );
   REQUIRE( outputs.size() == 1 );
   CHECK( outputs[0].second.dataFloat32()[0] == Catch::Approx( 1.0f ) );

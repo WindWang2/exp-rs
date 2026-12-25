@@ -11,6 +11,7 @@
     exportCogBatchReport with the badge state machine intact
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
@@ -136,14 +137,14 @@ class ScopedEnvFlag
     {
       if ( mHadValue )
         mOldValue = std::getenv( name );
-      setenv( name, value, 1 );
+      exprs_test::setEnv( name, value );
     }
     ~ScopedEnvFlag()
     {
       if ( mHadValue )
-        setenv( mName.c_str(), mOldValue.c_str(), 1 );
+        exprs_test::setEnv( mName.c_str(), mOldValue.c_str() );
       else
-        unsetenv( mName.c_str() );
+        exprs_test::unsetEnv( mName.c_str() );
     }
     ScopedEnvFlag( const ScopedEnvFlag & ) = delete;
     ScopedEnvFlag &operator=( const ScopedEnvFlag & ) = delete;
@@ -389,4 +390,31 @@ TEST_CASE( "StacBrowserDialog item batch validates EVERY asset of one item",
   // The item's badge reflects its FIRST asset's verdict (pass), consistent
   // with the badge column's single-verdict contract.
   CHECK( dialog.cogBadgeForRow( 0 ) == dialog.tr( "pass" ) );
+}
+
+TEST_CASE( "exported batch report redacts presigned credentials from urls (#2850)",
+           "[stac_cog_batch][json][p1-2850]" )
+{
+  sicnu::geo::CogBatchItem item;
+  item.url = "https://acct.blob.core.windows.net/ct.tif?sv=2021-08-06&sig=SECRETKEY%2Fabc&se=2030";
+  item.state = "ready";
+  const Json::Value doc = sicnu::geo::cogBatchReportToJson( { item } );
+  const std::string exported = doc["items"][0]["url"].asString();
+  CHECK( exported.find( "SECRETKEY" ) == std::string::npos );
+  CHECK( exported.find( "sig=***" ) != std::string::npos );
+  // The in-memory item keeps the raw locator for the fetch path.
+  CHECK( item.url.find( "SECRETKEY" ) != std::string::npos );
+}
+
+TEST_CASE( "CogRemoteReport::toJson redacts userinfo and tokens (#2850)",
+           "[stac_cog_batch][json][p1-2850]" )
+{
+  sicnu::geo::CogRemoteReport report;
+  report.url = "https://user:pass@example.com/cog.tif?token=abc123secret";
+  report.state = "ready";
+  const Json::Value json = report.toJson();
+  const std::string exported = json["url"].asString();
+  CHECK( exported.find( "pass" ) == std::string::npos );
+  CHECK( exported.find( "abc123secret" ) == std::string::npos );
+  CHECK( report.url.find( "abc123secret" ) != std::string::npos );
 }

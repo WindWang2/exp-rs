@@ -342,9 +342,11 @@ public:
         result["childPid"] = static_cast<Json::Int64>( pid );
         result["childSeconds"] = childSeconds;
         // Keep the pid findable for the orphan check even after a crash of
-        // the worker: persist it next to the workDir-free params space.
-        const char *marker = std::getenv( "SICNU_ISO_SPAWN_MARKER" );
-        if ( marker && *marker )
+        // the worker. The marker path arrives as an operator parameter —
+        // the worker runs on a whitelist environment (#2838), so a hidden
+        // host env-var channel no longer exists.
+        const std::string marker = params.get( "markerPath", "" ).asString();
+        if ( !marker.empty() )
         {
             std::ofstream out( marker, std::ios::trunc );
             out << pid << "\n";

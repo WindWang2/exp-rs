@@ -26,6 +26,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -135,7 +136,14 @@ public:
     /// Ids of currently loaded plugins (order = load order).
     std::vector<std::string> loadedPluginIds() const;
     /// Loaded handle for a plugin (nullptr when not loaded).
-    const LoadedPlugin *loaded( const std::string &pluginId ) const;
+    /// Returns a COPY of the loaded entry. The registry's vector storage is
+    /// reallocated by concurrent load/unload the moment the registry mutex is
+    /// released, so the element address this used to return dangled for any
+    /// caller that outlived the lookup instant (#2782). The copy is cheap
+    /// (a few pointers + one shared_ptr) and stays meaningful for immediate
+    /// contribution access; the pointed-to plugin code itself is still
+    /// lifecycle-protected by the unload drain/barrier, not by this copy.
+    std::optional<LoadedPlugin> loaded( const std::string &pluginId ) const;
     /// Unloads a loaded plugin (quiesce → revoke contributions → shutdown →
     /// dlclose). Waits up to @p timeoutMs (0 = SICNU_PLUGIN_UNLOAD_TIMEOUT_MS,
     /// default 30 s) for in-flight executions; a busy plugin is REFUSED with

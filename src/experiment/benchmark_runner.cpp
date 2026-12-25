@@ -145,7 +145,8 @@ Result<BenchmarkResult> BenchmarkResult::fromJson( const QJsonObject &json )
 QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
                                                   const QStringList &metricNames,
                                                   const QString &scope,
-                                                  qint64 abstentions )
+                                                  qint64 abstentions,
+                                                  qint64 missingEvaluable )
 {
     QVector<MetricResult> out;
     const QString defVer = QStringLiteral( "exp-rs.evaluation/1" );
@@ -167,8 +168,11 @@ QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
     // diagonal stays matrix-pure (per-class metrics are untouched); the
     // DENOMINATOR grows by the abstained predictions, so a model that
     // answers nothing scores ~0 instead of the scored-only fraction.
+    // #2785: truth rows with no prediction at all extend the denominator
+    // the same way abstentions do — a model evaluated on 1% of the truth
+    // must not score the accuracy of that 1%.
     const qint64 scored = matrix.total();
-    const qint64 denominator = scored + abstentions;
+    const qint64 denominator = scored + abstentions + missingEvaluable;
     const double headlineAccuracy =
         denominator > 0 ? matrix.overallAccuracy() * double( scored ) / double( denominator )
                         : 0.0;
@@ -454,6 +458,28 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
             ++truthRowsWithoutMatrixCell;
     }
 
+    // #2785: evaluable truth rows with NO prediction row at all count as
+    // headline errors. Abstained/ignored/unknown-label rows are excluded
+    // here — abstentions already ride their own denominator term and
+    // protocol-ignored labels are excluded from all denominators — so the
+    // strict subset is: known, non-ignored truth label, and no prediction
+    // row for the sample.
+    QSet<QString> predictionIds;
+    predictionIds.reserve( request.predictions.size() );
+    for ( const BenchmarkPrediction &pred : request.predictions )
+        predictionIds.insert( pred.sampleId );
+    qint64 missingEvaluable = 0;
+    for ( const BenchmarkTruth &truth : request.truths )
+    {
+        if ( matchedIds.contains( truth.sampleId ) || predictionIds.contains( truth.sampleId ) )
+            continue;
+        if ( labelIndex.value( truth.truthClass, -1 ) < 0 )
+            continue;
+        if ( def.protocol().ignoreLabels().contains( truth.truthClass ) )
+            continue;
+        ++missingEvaluable;
+    }
+
     if ( matched == 0 )
     {
         return Result<BenchmarkResult>::success( failResult(
@@ -498,12 +524,13 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
     coverage.insert( QStringLiteral( "predictions_skipped_by_ignore_labels" ),
                      predictionsIgnoredByLabel );
     coverage.insert( QStringLiteral( "predictions_abstained" ), predictionsAbstained );
+    coverage.insert( QStringLiteral( "missing_evaluable_predictions" ), missingEvaluable );
     rawMetrics.insert( QStringLiteral( "coverage" ), coverage );
     result.setRawMetrics( rawMetrics );
     result.metrics() =
         metricResultsFromConfusion( matrix, def.metricNames(),
                                     QStringLiteral( "subset:%1" ).arg( def.protocol().subset() ),
-                                    predictionsAbstained );
+                                    predictionsAbstained, missingEvaluable );
 
     // Honest reproducibility gaps — never fabricate a score.
     QStringList gaps;

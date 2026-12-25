@@ -129,6 +129,17 @@ DataProjectSerializer::write(QDomDocument &document,
         QStringLiteral("The QGIS project document has no root element")));
   }
 
+  // #2758: run the downgrade preflight BEFORE touching the document.
+  // QgsProject::writeProject cannot abort the save, so removing the
+  // extension nodes first and refusing afterwards still overwrote the
+  // project with the governed state stripped — permanent data loss even
+  // though the caller reported failure.
+  {
+    const data::Result<void> preflight = canWrite(context);
+    if (!preflight)
+      return preflight;
+  }
+
   for (QDomElement existing =
            root.firstChildElement(QString::fromLatin1(extensionName));
        !existing.isNull();) {

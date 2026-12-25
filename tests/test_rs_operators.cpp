@@ -4118,6 +4118,55 @@ TEST_CASE("apply_mask requires the dimension contract when georeferencing is mis
     }
 }
 
+TEST_CASE("recode preserves declared finite NoData as a non-class sentinel (#2769)", "[operators][rs][recode][nodata]") {
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+
+    constexpr int W = 4;
+    constexpr int H = 4;
+    const QString inputPath = tmp.path() + "/labels_declared.tif";
+    std::array<double, 6> gt = {0, 1, 0, 0, 0, -1};
+    GDALDatasetH ds = createOutputTiff(inputPath, W, H, 1, GDT_Byte, gt, QString());
+    REQUIRE(ds != nullptr);
+    std::vector<quint8> labels(W * H, 1);
+    labels[0] = 255; // declared background sentinel below
+    labels[5] = 255;
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Write, 0, 0, W, H,
+                         labels.data(), W, H, GDT_Byte, 0, 0) == CE_None);
+    REQUIRE(GDALSetRasterNoDataValue(GDALGetRasterBand(ds, 1), 255.0) == CE_None);
+    GDALClose(ds);
+
+    auto op = RSOperatorRegistry::instance().create("rs:recode");
+    REQUIRE(op != nullptr);
+    Json::Value params(Json::objectValue);
+    params["input"] = inputPath.toStdString();
+    const QString outputPath = tmp.path() + "/recoded_declared.tif";
+    params["output"] = outputPath.toStdString();
+    Json::Value map(Json::objectValue);
+    map["1"] = 2;
+    params["recode_map"] = map;
+
+    RSOperatorContext ctx;
+    REQUIRE_NOTHROW(op->run(params, ctx));
+    REQUIRE(QFile::exists(outputPath));
+
+    GDALDatasetH out = GDALOpen(outputPath.toUtf8().constData(), GA_ReadOnly);
+    REQUIRE(out != nullptr);
+    int hasNoData = 0;
+    const double outNoData = GDALGetRasterNoDataValue(GDALGetRasterBand(out, 1), &hasNoData);
+    // RED on master: no NoData was declared on output, and the 255 pixels
+    // were recoded/statisticized as a nominal class.
+    CHECK(hasNoData != 0);
+    CHECK(outNoData == Catch::Approx(255.0));
+    std::vector<quint8> outLabels(W * H, 0);
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(out, 1), GF_Read, 0, 0, W, H,
+                         outLabels.data(), W, H, GDT_Byte, 0, 0) == CE_None);
+    GDALClose(out);
+    CHECK(outLabels[0] == 255); // sentinel passes through unmapped
+    CHECK(outLabels[5] == 255);
+    CHECK(outLabels[1] == 2);   // real classes recode normally
+}
+
 TEST_CASE("recode refuses non-integer label values instead of casting sentinels", "[operators][rs][recode][hardening16]") {
     QTemporaryDir tmp;
     REQUIRE(tmp.isValid());

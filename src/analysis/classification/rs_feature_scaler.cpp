@@ -1,5 +1,6 @@
 #include "rs_feature_scaler.h"
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -100,11 +101,19 @@ bool RsFeatureScaler::saveJson( const QString &path ) const
 {
   if ( !mFitted )
     return false;
-  QFile f( path );
-  if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // Atomic save (X-EN-04-F24): full write check + staged commit — a short
+  // or interrupted write must neither report success nor destroy the old
+  // scaler.
+  QSaveFile f( path );
+  if ( !f.open( QIODevice::WriteOnly ) )
     return false;
-  f.write( QJsonDocument( toJson() ).toJson( QJsonDocument::Compact ) );
-  return true;
+  const QByteArray payload = QJsonDocument( toJson() ).toJson( QJsonDocument::Compact );
+  if ( f.write( payload ) != payload.size() )
+  {
+    f.cancelWriting();
+    return false;
+  }
+  return f.commit();
 }
 
 bool RsFeatureScaler::loadJson( const QString &path )

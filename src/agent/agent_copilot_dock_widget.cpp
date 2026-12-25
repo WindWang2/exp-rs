@@ -32,6 +32,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QStandardPaths>
@@ -750,10 +751,14 @@ void AgentCopilotDockWidget::onConversationExportRequested(
   // explicitly picks; cancelling exports nothing.
   const QString path = QFileDialog::getSaveFileName( this, tr( "Export conversation" ), suggested, filter );
   if ( path.isEmpty() ) return;
-  QFile file( path );
-  if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // Atomic export with a real write check (X-EN-04-F20): overwriting an
+  // existing export must neither destroy it on failure nor report success
+  // for a short write.
+  QSaveFile file( path );
+  if ( !file.open( QIODevice::WriteOnly ) )
   { appendRefusalNotice( tr( "Cannot write %1" ).arg( path ) ); return; }
-  file.write( payload );
+  if ( file.write( payload ) != payload.size() || !file.commit() )
+  { file.cancelWriting(); appendRefusalNotice( tr( "Cannot write %1" ).arg( path ) ); return; }
   appendRefusalNotice( tr( "Exported conversation %1 to %2" ).arg( conversationId.left( 13 ), path ) );
 }
 

@@ -66,6 +66,7 @@ class SICNU_AGENT_EXPORT NativeConversationRuntime final : public AgentConversat
     QString m_reasoning;
     QString m_responseError;
     quint64 m_epoch = 0;
+    quint64 m_requestSerial = 0;
     int m_modelRequests = 0;
     int m_toolAttempts = 0;
     bool m_ready = false;

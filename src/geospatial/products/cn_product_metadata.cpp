@@ -865,7 +865,7 @@ ProductMetadata parseCresdaXml( const std::string &xmlPath, const CnProductIdent
     if ( bandIt == record.end() )
       continue;
     BandCalibration calibration;
-    calibration.band = bandIt->second;
+    calibration.band = normalizeCnBandId( bandIt->second );
     const auto readRecord = [ & ] ( const char *key, bool &flag, double &out ) {
       const auto it = record.find( key );
       double parsed = 0.0;

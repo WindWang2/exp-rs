@@ -361,7 +361,16 @@ QVector<int> RsSimpleSegmenter::quantize( const float *data, size_t n, int bins,
     }
 
     QVector<int> result( n );
-    const float scale = ( bins - 1 ) / ( vmax - vmin );
+    // Guard the scale itself (X-EN-02-F02): a finite-but-extreme vmin/vmax
+    // pair can overflow the subtraction to inf, making scale zero/NaN; the
+    // multiply below would then produce NaN and float→int conversion of
+    // NaN is undefined behavior — the per-bin clamp cannot save it because
+    // the UB happens in the cast itself. A degenerate or non-finite range
+    // quantizes every valid pixel into the middle bin instead.
+    const float range = vmax - vmin;
+    const float scale = ( std::isfinite( range ) && range > 0.0f )
+                            ? ( bins - 1 ) / range
+                            : 0.0f;
     for ( size_t i = 0; i < n; ++i )
     {
         if ( isVoid( data[i] ) )

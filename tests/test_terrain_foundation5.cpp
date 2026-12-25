@@ -506,3 +506,91 @@ TEST_CASE( "Zevenbergen-Thorne mixed derivative on the saddle z = x·y",
   REQUIRE( prof2[c2] == Catch::Approx( 8.0 / 17.0 ).margin( 1e-6 ) );
   REQUIRE( plan2[c2] == Catch::Approx( -8.0 / 17.0 ).margin( 1e-6 ) );
 }
+
+// ---------------------------------------------------------- #2749/#2750 ----
+
+TEST_CASE( "rs:terrain_landform refuses out-of-int-range numeric radii before conversion (#2749)",
+           "[terrain][landform][p0-2749]" )
+{
+  using namespace sicnu::testing;
+  using namespace sicnu::operators;
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  constexpr int kW = 4;
+  constexpr int kH = 4;
+  sicnu::testing::RsSyntheticRasterBuilder b( kW, kH, 1 );
+  b.withGeoTransform( 0.0, 1.0, static_cast<double>( kH ), -1.0 );
+  for ( int y = 0; y < kH; ++y )
+    for ( int x = 0; x < kW; ++x )
+      b.withPixel( 1, x, y, static_cast<float>( x + y ) );
+  const QString demPath = b.writeToDisk( dir.filePath( "dem.tif" ) );
+  REQUIRE( !demPath.isEmpty() );
+
+  auto op = RSOperatorRegistry::instance().create( "rs:terrain_landform" );
+  REQUIRE( op != nullptr );
+
+  // inner_radius = 1e300: converting to int before validation was UB; now a
+  // typed refusal.
+  {
+    RSOperatorContext context;
+    Json::Value params( Json::objectValue );
+    params["input"] = demPath.toStdString();
+    params["output"] = dir.filePath( "lf.tif" ).toStdString();
+    params["product"] = "landform_class";
+    params["inner_radius"] = 1e300;
+    REQUIRE_THROWS( op->run( params, context ) );
+  }
+  // geomorphon search_radius = 1e300: same conversion hazard.
+  {
+    RSOperatorContext context;
+    Json::Value params( Json::objectValue );
+    params["input"] = demPath.toStdString();
+    params["output"] = dir.filePath( "gm.tif" ).toStdString();
+    params["product"] = "geomorphon";
+    params["search_radius"] = 1e300;
+    REQUIRE_THROWS( op->run( params, context ) );
+  }
+  // radii list carrying INT_MAX: parses in int range; the kernel caps the
+  // window at the raster extent instead of overflowing x+r — must complete.
+  {
+    RSOperatorContext context;
+    Json::Value params( Json::objectValue );
+    params["input"] = demPath.toStdString();
+    params["output"] = dir.filePath( "tpi.tif" ).toStdString();
+    params["product"] = "tpi_multiscale";
+    params["radii"] = "2147483647";
+    REQUIRE_NOTHROW( op->run( params, context ) );
+  }
+}
+
+TEST_CASE( "rs:terrain_solar refuses out-of-range day_of_year before conversion (#2750)",
+           "[terrain][solar][p0-2750]" )
+{
+  using namespace sicnu::testing;
+  using namespace sicnu::operators;
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  constexpr int kW = 4;
+  constexpr int kH = 4;
+  sicnu::testing::RsSyntheticRasterBuilder b( kW, kH, 1 );
+  b.withCrs( "EPSG:32650" );
+  b.withGeoTransform( 0.0, 1.0, static_cast<double>( kH ), -1.0 );
+  for ( int y = 0; y < kH; ++y )
+    for ( int x = 0; x < kW; ++x )
+      b.withPixel( 1, x, y, static_cast<float>( x + y ) );
+  const QString demPath = b.writeToDisk( dir.filePath( "dem.tif" ) );
+  REQUIRE( !demPath.isEmpty() );
+
+  auto op = RSOperatorRegistry::instance().create( "rs:terrain_solar" );
+  REQUIRE( op != nullptr );
+
+  RSOperatorContext context;
+  Json::Value params( Json::objectValue );
+  params["input"] = demPath.toStdString();
+  params["output"] = dir.filePath( "shadow.tif" ).toStdString();
+  params["product"] = "shadow_duration";
+  // 1e300 truncating to int was UB (#2750) ahead of the downstream [1,366]
+  // check; the typed refusal must surface first.
+  params["day_of_year"] = 1e300;
+  REQUIRE_THROWS( op->run( params, context ) );
+}

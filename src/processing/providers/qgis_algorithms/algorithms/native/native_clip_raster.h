@@ -6,6 +6,7 @@
 #include <memory>
 #include <processing/qgsprocessingalgorithm.h>
 #include "processing/algorithm_help_catalog.h"
+#include "processing/gdal/staged_raster_output.h"
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingoutputs.h>
 #include <qgsrasterlayer.h>
@@ -78,7 +79,15 @@ protected:
         if ( nCols <= 0 || nRows <= 0 )
             throw QgsProcessingException( QObject::tr( "Invalid extent for clipping" ) );
 
-        QgsRasterFileWriter writer( dest );
+        // Staged publication (#2767): a cancelled or failed clip must not
+        // leave a partial product at the target nor destroy the previous
+        // result there — same contract as raster_clip.
+        QString stageError;
+        auto staged = sicnu::processing::makeStagedRasterOutput( dest, &stageError );
+        if ( !staged )
+            throw QgsProcessingException(
+              QObject::tr( "Could not stage clipped raster: %1" ).arg( stageError ) );
+        QgsRasterFileWriter writer( staged->stagedPath() );
         writer.setOutputFormat( "GTiff" );
 
         auto pipe = std::make_unique<QgsRasterPipe>();
@@ -95,6 +104,9 @@ protected:
 
         if ( err != Qgis::RasterFileWriterResult::Success )
             throw QgsProcessingException( QObject::tr( "Error writing clipped raster" ) );
+        if ( !staged->publish( &stageError ) )
+            throw QgsProcessingException(
+              QObject::tr( "Could not publish clipped raster: %1" ).arg( stageError ) );
 
         feedback->setProgress( 100 );
 

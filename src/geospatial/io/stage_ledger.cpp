@@ -4,6 +4,7 @@
   attach-existing and orphan sweep.
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/io/stage_ledger.h"
 
 #include "geospatial/io/param_guard.h"
@@ -262,10 +263,9 @@ StageRecord readStageLedger( const std::string &finalPath )
     throw GeoError( ErrorCode::IoError, "stage ledger: cannot open " + ledgerPath );
   std::string text( ( std::istreambuf_iterator<char>( file ) ), std::istreambuf_iterator<char>() );
   Json::Value json;
-  Json::CharReaderBuilder builder;
-  const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   std::string error;
-  if ( !reader->parse( text.data(), text.data() + text.size(), &json, &error ) )
+  // #2759: bounded parse — depth pin + byte cap.
+  if ( !sicnu::jsonio::parseBounded( text, json, &error, 128, 64 * 1024 * 1024 ) )
   {
     Json::Value details;
     details["parse_error"] = error;

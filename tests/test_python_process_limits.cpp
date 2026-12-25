@@ -2,6 +2,7 @@
 
 #include "exprs/external_process.h"
 
+#include <cstdlib>
 #include <string>
 
 #ifndef SICNU_TEST_PYTHON_EXECUTABLE
@@ -87,4 +88,43 @@ TEST_CASE( "A memory-limited Python process still honors cancellation",
     REQUIRE_FALSE( result.timedOut );
     REQUIRE_FALSE( result.exitedCleanly() );
     REQUIRE( result.durationMs < 10000 );
+}
+
+TEST_CASE( "child environment is the whitelist baseline unless inheritance is opted in (#2838)",
+           "[python][external][environment]" )
+{
+    // The host carries a marker credential; a default spawn must not leak it
+    // into the child, while the baseline PATH must survive. Opt-in full
+    // inheritance restores visibility — the documented escape hatch.
+    constexpr const char *kMarker = "SICNU_TEST_SECRET_2838";
+#ifdef _WIN32
+    REQUIRE( ::_putenv( "SICNU_TEST_SECRET_2838=hunter2" ) == 0 );
+#else
+    REQUIRE( ::setenv( kMarker, "hunter2", 1 ) == 0 );
+#endif
+    const std::string code =
+        "import os\n"
+        "secret = os.environ.get('SICNU_TEST_SECRET_2838')\n"
+        "path = os.environ.get('PATH')\n"
+        "print('secret=' + ('present' if secret else 'absent')\n"
+        "      + ' path=' + ('present' if path else 'absent'), flush=True)\n";
+    auto request = pythonRequest( code );
+
+    const auto baseline = exprs::ExternalProcess::run( request );
+    INFO( baseline.error << "\n" << baseline.stdErr );
+    REQUIRE( baseline.exitedCleanly() );
+    REQUIRE( baseline.stdOut.find( "secret=absent" ) != std::string::npos );
+    REQUIRE( baseline.stdOut.find( "path=present" ) != std::string::npos );
+
+    request.inheritEnvironment = true;
+    const auto inherited = exprs::ExternalProcess::run( request );
+    INFO( inherited.error << "\n" << inherited.stdErr );
+    REQUIRE( inherited.exitedCleanly() );
+    REQUIRE( inherited.stdOut.find( "secret=present" ) != std::string::npos );
+
+#ifdef _WIN32
+    ::_putenv( "SICNU_TEST_SECRET_2838=" );
+#else
+    ::unsetenv( kMarker );
+#endif
 }

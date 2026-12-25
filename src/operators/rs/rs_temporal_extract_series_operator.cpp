@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <climits>
 #include <cstdint>
 #include <limits>
 #include <vector>
@@ -54,8 +55,14 @@ bool mapToPixel( const std::array<double, 6> &gt, double mx, double my, int *col
   const double fy = ( my - gt[3] ) / gt[5];
   if ( !std::isfinite( fx ) || !std::isfinite( fy ) )
     return false;
-  *col = static_cast<int>( std::floor( fx ) );
-  *row = static_cast<int>( std::floor( fy ) );
+  // A finite but huge coordinate must not be converted unchecked: truncating
+  // an out-of-range double to int is UB (#2747). Saturating preserves the
+  // semantics callers rely on — any value at the int extremes fails their
+  // [0,width) x [0,height) inside test, exactly like the true coordinate.
+  const double fc = std::floor( fx );
+  const double fr = std::floor( fy );
+  *col = fc > INT_MAX ? INT_MAX : fc < INT_MIN ? INT_MIN : static_cast<int>( fc );
+  *row = fr > INT_MAX ? INT_MAX : fr < INT_MIN ? INT_MIN : static_cast<int>( fr );
   return true;
 }
 

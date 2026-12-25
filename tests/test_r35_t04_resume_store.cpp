@@ -5,6 +5,7 @@
 // (WP10). The tile/journal file formats are re-encoded HERE with an
 // independent FNV-1a — the fixtures never reuse the production writer on the
 // code paths under test.
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "runtime/chunk/disk_tile_store.h"
@@ -22,7 +23,6 @@
 #include <vector>
 
 #if !defined( _WIN32 )
-#include <unistd.h>
 #endif
 
 using namespace sicnu::runtime::chunk;
@@ -73,7 +73,7 @@ std::filesystem::path tempDir( const char *tag )
     if ( ec )
         base = std::filesystem::current_path();
     const auto dir = base / ( "sicnu-r35t04-" + std::string( tag ) + "-"
-                              + std::to_string( ::getpid() ) + "-"
+                              + std::to_string( exprs_test::localPid() ) + "-"
                               + std::to_string( counter.fetch_add( 1 ) ) );
     std::filesystem::create_directories( dir, ec );
     return dir;

@@ -59,8 +59,8 @@ bool instantInRange( const std::string &recordUtc, const std::string &startUtc, 
   return true;
 }
 
-/// The record's effective temporal window for range filters: the single
-/// instant, else [start, end] overlap semantics.
+} // namespace
+
 bool temporalOverlap( const AssetRecord &record, const std::string &startUtc, const std::string &endUtc )
 {
   if ( startUtc.empty() && endUtc.empty() )
@@ -91,6 +91,9 @@ bool temporalOverlap( const AssetRecord &record, const std::string &startUtc, co
   }
   return false; // undated: absence is not evidence
 }
+
+namespace
+{
 
 std::string normalizedOrNull( const std::string &verbatim )
 {
@@ -456,6 +459,10 @@ AssetRecord assetRecordFromStacItem( const StacItem &item, const std::string &re
 {
   AssetRecord record;
   record.id = item.id;
+  // #2774: without this the collectionEquals filter compared its needle
+  // against a permanently empty haystack and every collection-scoped query
+  // silently returned nothing.
+  record.collection = item.collection;
   record.datetime = item.datetime;
   record.datetimeUtc = item.datetimeUtc;
   record.startUtc = item.startDatetimeUtc;

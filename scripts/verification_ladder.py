@@ -277,10 +277,17 @@ def target_identity(build_dir: Path, target: str, current_sha: str) -> str:
 
 def ctest_registration_identity(build_dir: Path, current_sha: str) -> str:
     """Identity for a ctest pass: source revision plus the generated ctest
-    registration content (including Catch2 discovery include files)."""
+    registration content (including Catch2 discovery include files) AND the
+    file identity of every artifact the registrations execute (#2795).
+    Registration content alone cannot see a rebuild: editing a test body and
+    recompiling keeps CTestTestfile.cmake byte-identical, so a resumed lane
+    used to report passes for binaries that never ran. Every quoted add_test
+    argument that resolves to a real file — test executables, python scripts,
+    even the interpreter — contributes path+size+mtime to the identity."""
     digest = hashlib.sha256()
     digest.update(f"ctest\0{current_sha}\0".encode("ascii", "replace"))
     count = 0
+    referenced: set[Path] = set()
     for base, dirnames, filenames in os.walk(build_dir):
         dirnames.sort()
         filenames.sort()
@@ -297,7 +304,22 @@ def ctest_registration_identity(build_dir: Path, current_sha: str) -> str:
             digest.update(str(len(data)).encode("ascii") + b"\0")
             digest.update(data)
             count += 1
-    digest.update(f"registrations:{count}\0".encode("ascii"))
+            text = data.decode("utf-8", "surrogateescape")
+            tokens: list[str] = []
+            for invocation in re.findall(r"add_test\(([^)]*)\)", text):
+                tokens.extend(re.findall(r'"([^"]+)"', invocation)[1:])
+            # Catch2 discovery includes carry the executable in bracket
+            # syntax (TEST_EXECUTABLE [==[/path/to/binary]==]), not add_test.
+            tokens.extend(re.findall(r"\[={0,3}\[([^\[\]]+)\]={0,3}\]", text))
+            for token in tokens:
+                candidate = Path(token)
+                if candidate.is_file():
+                    referenced.add(candidate)
+    artifact_count = 0
+    for artifact in sorted(referenced, key=lambda p: p.as_posix()):
+        if _add_file_stat(digest, artifact):
+            artifact_count += 1
+    digest.update(f"registrations:{count}\0artifacts:{artifact_count}\0".encode("ascii"))
     return digest.hexdigest()
 
 

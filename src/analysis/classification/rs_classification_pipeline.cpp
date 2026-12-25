@@ -636,7 +636,18 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
     }
     catch ( ... )
     {
-      qWarning() << "KMeans Hungarian remap failed, using un-remapped cluster IDs";
+      // X-IO-02-F11: this block only runs for SUPERVISED KMeans (it is
+      // guarded by non-empty trainX/trainY), so raw cluster IDs are never a
+      // legitimate fallback here — they are arbitrary labels that would be
+      // published as if they were class IDs. (The unsupervised raw-ID
+      // product is legitimate precisely because no training labels exist
+      // and this block never runs.) Fail the run instead of fabricating a
+      // mislabeled product.
+      result.error = RsClassificationPipelineResult::Error::TrainingFailed;
+      result.errorMessage = QStringLiteral(
+        "KMeans cluster-to-class remapping failed — refusing to publish raw cluster IDs as class labels" );
+      SICNU_LOG_ERROR( SicnuLogTags::Classification, result.errorMessage );
+      return result;
     }
   }
 
@@ -713,11 +724,10 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
   {
     if ( !config.backend->save( config.modelSavePath ) )
     {
-      // The backend may have overwritten/rewritten the main YAML before its
-      // internal sidecars failed — remove the main file so a stale sidecar
-      // can never pair with a new model (same invariant as the sidecar
-      // failure branch below).
-      QFile::remove( config.modelSavePath );
+      // Backends publish transactionally (#2794/#2841): a failed save leaves
+      // any pre-existing model generation byte-intact, so there is nothing
+      // partial to remove here — deleting the target would only destroy the
+      // surviving old model.
       result.error = RsClassificationPipelineResult::Error::ModelSaveFailed;
       result.errorMessage = QStringLiteral( "Failed to save classifier model: %1" )
                               .arg( config.modelSavePath );

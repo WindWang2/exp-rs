@@ -1068,6 +1068,34 @@ int execvpeCompat( const char *file, char *const argv[], char *const envp[] )
 #endif
 
 
+} // namespace
+
+std::vector<std::pair<std::string, std::string>> baselineChildEnvironment()
+{
+    std::vector<std::pair<std::string, std::string>> entries;
+#ifdef _WIN32
+    for ( const char *name : { "PATH", "USERPROFILE", "TEMP", "LANG" } )
+#else
+    for ( const char *name : { "PATH", "HOME", "TMPDIR", "LANG" } )
+#endif
+    {
+        if ( const char *value = std::getenv( name ) )
+            entries.emplace_back( name, value );
+    }
+#ifdef _WIN32
+    // SystemRoot is required by Windows runtime services used by Python's
+    // SSL and pip bootstrap; the inherited casing is preserved on Windows
+    // itself (this branch also runs under POSIX cross-tests).
+    if ( const char *value = std::getenv( "SystemRoot" ) )
+        entries.emplace_back( "SystemRoot", value );
+    else if ( const char *upper = std::getenv( "SYSTEMROOT" ) )
+        entries.emplace_back( "SYSTEMROOT", upper );
+#endif
+    return entries;
+}
+
+namespace {
+
 /// Builds the final child environment: minimal baseline (PATH, HOME, TMPDIR,
 /// LANG) + explicit entries, or the full parent environment when
 /// inheritEnvironment is set (env blocks commonly carry credentials, so full
@@ -1102,13 +1130,7 @@ std::vector<std::string> childEnvironment( const ExternalProcessRequest &request
         return envp;
     }
 
-    std::vector<std::pair<std::string, std::string>> entries;
-    for ( const char *name : { "PATH", "HOME", "TMPDIR", "LANG" } )
-    {
-        const char *value = std::getenv( name );
-        if ( value )
-            entries.emplace_back( name, value );
-    }
+    std::vector<std::pair<std::string, std::string>> entries = baselineChildEnvironment();
     if ( request.environment.isObject() )
     {
         for ( const std::string &name : request.environment.getMemberNames() )

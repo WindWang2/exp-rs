@@ -92,12 +92,21 @@ StackSolution StackRegistrator::solveTranslations(const std::vector<QString>& sc
             throw std::invalid_argument("stack registrator: observation references unknown scene");
         if (e.fromId == e.toId)
             continue; // self-observation carries no constraint
+        // EN-03-F07: finite-validation up front — a non-finite confidence
+        // or measurement propagates through the normal equations into
+        // Inf/NaN pivots that slip past the degeneracy check below, and a
+        // huge-but-finite confidence can overflow the weight product to
+        // Inf the same way.
+        if (!std::isfinite(e.tx) || !std::isfinite(e.ty) || !std::isfinite(e.confidence))
+            throw std::invalid_argument("stack registrator: non-finite observation input");
         IndexedEdge ie;
         ie.from = index[e.fromId];
         ie.to = index[e.toId];
         ie.tx = e.tx;
         ie.ty = e.ty;
         ie.weight = observationWeight(e);
+        if (!std::isfinite(ie.weight))
+            throw std::invalid_argument("stack registrator: observation weight overflows");
         if (ie.weight > kEps)
             edges.push_back(ie);
     }
@@ -233,6 +242,16 @@ StackSolution StackRegistrator::solveTranslations(const std::vector<QString>& sc
             x[static_cast<std::size_t>(r)] = acc / A[static_cast<std::size_t>(r) * dim + r];
         }
     }
+
+    // EN-03-F07: finite-check the solution itself — even with validated
+    // inputs the elimination can degenerate numerically for ill-conditioned
+    // systems, and a NaN/Inf offset must never report Success.
+    if (solvable)
+        for (int i = 0; i < dim; ++i)
+            if (!std::isfinite(x[static_cast<std::size_t>(i)])) {
+                solvable = false;
+                break;
+            }
 
     if (!solvable) {
         sol.status = RegistrationStatus::Refused;

@@ -2,6 +2,7 @@
  * src/plugins/framework/plugin_ui_schema_host.cpp
  ***************************************************************************/
 #include "plugin_ui_schema_host.h"
+#include <QDebug>
 
 #include "exprs/plugin_ui_schema.h"
 
@@ -88,7 +89,26 @@ void PluginUiSchemaRenderer::deliveryLoop()
         }
         Json::Value response;
         if ( delegate )
-            response = delegate->invoke( pending.event );
+        {
+            // X-EN-05-F06: the delegate is plugin/custom code invoked on the
+            // delivery thread — an escaping exception (resource exhaustion
+            // inside the delegate, a custom delegate's logic error) exits
+            // the thread function, which is std::terminate for the whole
+            // process. Absorb it into a null response: the event simply
+            // produces no state update.
+            try
+            {
+                response = delegate->invoke( pending.event );
+            }
+            catch ( const std::exception &error )
+            {
+                qWarning() << "plugin UI delegate invoke failed:" << error.what();
+            }
+            catch ( ... )
+            {
+                qWarning() << "plugin UI delegate invoke failed: unknown exception";
+            }
+        }
         // The production delegate returns the runtime's result envelope
         // ({ok, response:{state?...}}); the state lives one level down
         // (issue #1040 — reading result["state"] silently dropped every

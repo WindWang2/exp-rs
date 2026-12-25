@@ -69,6 +69,11 @@ bool tpiMultiscale( const float *dem, int width, int height, float nodata,
     for ( std::size_t s = 0; s < radiiCells.size(); ++s )
     {
         const int r = radiiCells[s];
+        // Window edges clamp to the raster bounds below, so any radius beyond
+        // the raster extent produces windows identical to the extent itself —
+        // capping is exact, and it keeps x+r / y+r clear of signed overflow
+        // for radii as extreme as INT_MAX (#2749).
+        const int rc = std::min( r, std::max( width, height ) );
         const std::size_t stride = static_cast<std::size_t>( width ) + 1;
         std::vector<double> sumZ( stride * ( static_cast<std::size_t>( height ) + 1 ), 0.0 );
         std::vector<double> sumZ2( stride * ( static_cast<std::size_t>( height ) + 1 ), 0.0 );
@@ -116,10 +121,10 @@ bool tpiMultiscale( const float *dem, int width, int height, float nodata,
                     stdTpi = nodata;
                     continue;
                 }
-                const int x0 = std::max( 0, x - r );
-                const int y0 = std::max( 0, y - r );
-                const int x1 = std::min( width - 1, x + r );
-                const int y1 = std::min( height - 1, y + r );
+                const int x0 = std::max( 0, x - rc );
+                const int y0 = std::max( 0, y - rc );
+                const int x1 = std::min( width - 1, x + rc );
+                const int y1 = std::min( height - 1, y + rc );
                 const double count = windowSum( sumN, x0, y0, x1, y1 ) - 1.0;
                 if ( count < 1.0 )
                 {
@@ -239,7 +244,12 @@ bool geomorphon( const float *dem, int width, int height, float nodata,
     const double minCell = std::min( cellSizeX, cellSizeY );
     const double startDist = ( static_cast<double>( params.flatRadiusCells ) + 1.0 )
                              * minCell;
-    const double maxDist = static_cast<double>( params.searchRadiusCells ) * minCell;
+    // A ray break on the first out-of-raster sample, so no cell is ever
+    // sampled past the raster diagonal — capping the march there is exact and
+    // keeps x + t*ux/cellSizeX inside int range even for huge radii (#2749).
+    const double rasterDiagonal = std::hypot( width * cellSizeX, height * cellSizeY );
+    const double maxDist = std::min( static_cast<double>( params.searchRadiusCells ) * minCell,
+                                     rasterDiagonal + minCell );
 
     std::vector<int> code( 8, 0 );
     for ( int y = 0; y < height; ++y )

@@ -1,3 +1,4 @@
+#include "geospatial/util/atomic_fs.h"
 #include "task_center.h"
 
 #include <QCoreApplication>
@@ -5552,18 +5553,16 @@ bool materializeCachedArtifacts( const QList<ServeTransfer> &transfers,
         QFile::remove( stale );
     for ( const ServeTransfer &transfer : staged )
     {
-        // POSIX rename replaces atomically; on Windows rename fails when the
-        // destination exists — fall back to remove-then-rename there (the
-        // non-atomic window is a platform limitation, the old naked
-        // remove+copy had it on every platform).
-        if ( !QFile::rename( transfer.tmp, transfer.dst ) )
+        // Atomic replace on both platforms (X-EN-04-F14):
+        // renameReplaceQuiet is rename(2)/MoveFileExW(REPLACE_EXISTING) —
+        // the destination is never absent, and a failed publish leaves the
+        // previous output untouched. The remove-then-rename fallback it
+        // replaces could lose the old target entirely.
+        if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( transfer.tmp.toUtf8().toStdString(),
+                                                         transfer.dst.toUtf8().toStdString() ) )
         {
-            QFile::remove( transfer.dst );
-            if ( !QFile::rename( transfer.tmp, transfer.dst ) )
-            {
-                cleanupStaged();
-                return false;
-            }
+            cleanupStaged();
+            return false;
         }
     }
     return true;

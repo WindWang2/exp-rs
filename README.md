@@ -101,12 +101,17 @@ sudo ./scripts/install_deps.sh
 
 ## Build
 
+X-DOC-01-F03: 仓库内严禁自建 `build` 目录；构建与测试统一走预设
+（输出落在 `.build/<preset>`，并行上限 2 已内置于预设）：
+
 ```bash
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
-./sicnu_geo_rs
+cmake --preset linux-dev
+cmake --build --preset linux-dev
+ctest --preset linux-dev          # 可选：跑测试
+./.build/linux-dev/sicnu_geo_rs
 ```
+
+Windows 使用 `pwsh -File scripts/build.ps1 -Test`（见下）。
 
 ## Windows（离线机房部署）
 

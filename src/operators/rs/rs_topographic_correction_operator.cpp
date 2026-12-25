@@ -79,8 +79,8 @@ void readHaloWindow( GdalDatasetWrapper &ds, int band, int xOff, int yOff,
                                    std::to_string( yOff ) + ")" );
     // Core position inside the padded buffer (row-temp because
     // readBandWindow writes contiguously while buffer rows sit at stride bw).
-    const int dstX = halo + ( xOff - rx0 );
-    const int dstY = halo + ( yOff - ry0 );
+    const int dstX = halo + ( rx0 - xOff );
+    const int dstY = halo + ( ry0 - yOff );
     {
         std::vector<float> tmp( static_cast<size_t>( readW ) * readH );
         if ( !ds.readBandWindow( band, rx0, ry0, readW, readH, tmp.data() ) )

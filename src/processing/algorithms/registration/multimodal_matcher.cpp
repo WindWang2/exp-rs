@@ -280,8 +280,11 @@ double normalizedMutualInformation(const Window& a, const Window& b, int dy, int
                 continue;
             const double av = a.data[static_cast<std::size_t>(y) * side + x];
             const double bv = b.data[static_cast<std::size_t>(by) * side + bx];
-            if (std::isnan(av) || std::isnan(bv))
-                continue; // cannot happen post-extraction; belt and braces
+            // EN-03-F05: ±Inf rides through extraction intact — the ratio
+            // cast below would convert Inf/NaN to int (UB) before the clamp
+            // can engage, so non-finite samples are excluded here.
+            if (!std::isfinite(av) || !std::isfinite(bv))
+                continue;
             int ib = static_cast<int>((av - aLo) / (aHi - aLo) * (kBins - 1));
             int jb = static_cast<int>((bv - bLo) / (bHi - bLo) * (kBins - 1));
             ib = std::max(0, std::min(kBins - 1, ib));
@@ -328,6 +331,11 @@ double normalizedMutualInformation(const Window& a, const Window& b, int dy, int
 ScanResult mutualInfoScan(const Window& srcWin, const Window& dstWin, int radius)
 {
     ScanResult res;
+    // #2764: a radius at or beyond the window side already yields an empty
+    // scan through the margin guard below, so capping there first is exact —
+    // and it keeps radius+1 / 2*margin free of signed overflow for inputs
+    // as extreme as INT_MAX.
+    radius = std::min(radius, srcWin.side);
     const int margin = radius + 1;
     if (2 * margin >= srcWin.side)
         return res;
@@ -389,6 +397,8 @@ double zeroMeanNcc(const Window& a, const Window& b, int dy, int dx, int margin)
 ScanResult nccScan(const Window& srcWin, const Window& dstWin, int radius)
 {
     ScanResult res;
+    // #2764: same overflow discipline as mutualInfoScan.
+    radius = std::min(radius, srcWin.side);
     const int margin = radius + 1;
     if (2 * margin >= srcWin.side)
         return res;

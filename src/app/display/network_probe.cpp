@@ -6,7 +6,11 @@
 
 #include <qgsapplication.h>
 #include <qgsauthmanager.h>
+#include <qgsblockingnetworkrequest.h>
+#include <qgsfeedback.h>
 #include <qgsnetworkaccessmanager.h>
+#include "geospatial/remote/offline_gate.h"
+
 #include <qgsnetworkreply.h>
 
 namespace sicnu::display
@@ -116,6 +120,37 @@ QgisNetworkProbe::probe( data::RemoteMapService service,
 
   const QString authConfigId = options.value( QStringLiteral( "authConfigId" ) );
 
+  // #2842: the registration probe is an SSRF surface — anyone who can submit
+  // a RemoteMap SourceDescriptor could probe cloud-metadata or intranet
+  // targets through the victim's session (and a 2xx XYZ answer even marks
+  // them Ready). Only http(s) services may be probed at all, and
+  // private/loopback/link-local/metadata hosts are refused unless the user
+  // explicitly opts in (intranet labs) — same idiom as
+  // SICNU_HTTP_ALLOW_PRIVATE / SICNU_STAC_ALLOW_PRIVATE.
+  {
+    const QUrl parsed( url );
+    const QString scheme = parsed.scheme().toLower();
+    if ( scheme != QLatin1String( "http" ) && scheme != QLatin1String( "https" ) )
+    {
+      outcome.state = data::AssetState::Error;
+      return outcome;
+    }
+    static const bool allowPrivate = [] {
+      const QByteArray raw = qgetenv( "SICNU_REMOTEMAP_ALLOW_PRIVATE" );
+      const QByteArray value = raw.trimmed().toLower();
+      return value == "1" || value == "true" || value == "yes" || value == "on";
+    }();
+    if ( !allowPrivate && // Non-resolving on purpose: the probe is connect-and-see — an
+      // unresolvable name errors out as Offline on its own, a blocking
+      // getaddrinfo must not stall this GUI-thread caller, and the rebinding
+      // residue is a documented transport-layer concern.
+      sicnu::geo::offline::isPrivateHostNonResolving( url.toStdString() ) )
+    {
+      outcome.state = data::AssetState::Error;
+      return outcome;
+    }
+  }
+
   if ( service == data::RemoteMapService::Wms ||
        service == data::RemoteMapService::Wmts )
   {
@@ -182,6 +217,13 @@ QgisNetworkProbe::probe( data::RemoteMapService service,
 /// GUI thread inside registerSource, so this caps the worst-case block.
 constexpr int kProbeTimeoutMs = 3000;
 
+/// #2846: hard response-byte budget for probe downloads. blockingGet buffers
+/// the whole reply before returning, so a malicious capabilities endpoint
+/// could push unbounded memory into the GUI thread within the 3 s timeout;
+/// cancelling mid-stream through the feedback is the only honest bound.
+/// 8 MiB is far beyond any legitimate WMS/WMTS capabilities document.
+constexpr qint64 kMaxProbeBodyBytes = 8 * 1024 * 1024;
+
 class QgsBlockingCapabilitiesFetcher final : public CapabilitiesFetcher
 {
   public:
@@ -190,22 +232,41 @@ class QgsBlockingCapabilitiesFetcher final : public CapabilitiesFetcher
     {
       QNetworkRequest request{ QUrl( url ) };
       request.setTransferTimeout( kProbeTimeoutMs );
-      // QgsNetworkAccessManager::blockingGet applies the authConfigId via
-      // QgsAuthManager and blocks until the reply returns (safe on the GUI
-      // thread). It returns a content snapshot, not a live QNetworkReply.
-      const QgsNetworkReplyContent reply =
-          QgsNetworkAccessManager::instance()->blockingGet( request, authConfigId );
+      // QgsBlockingNetworkRequest applies the authConfigId via QgsAuthManager
+      // and blocks until the reply returns (safe on the GUI thread) — the
+      // same contract as blockingGet, plus a downloadProgress hook we use to
+      // abort once the byte budget is exceeded instead of buffering the full
+      // response first.
+      QgsBlockingNetworkRequest blocking;
+      blocking.setAuthCfg( authConfigId );
+      QgsFeedback feedback;
+      QObject::connect( &blocking, &QgsBlockingNetworkRequest::downloadProgress,
+                        &feedback, [&feedback]( qint64 bytesReceived, qint64 ) {
+                          if ( bytesReceived > kMaxProbeBodyBytes )
+                            feedback.cancel();
+                        } );
+      blocking.get( request, false, &feedback );
+      const QgsNetworkReplyContent reply = blocking.reply();
       if ( reply.error() != QNetworkReply::NoError &&
            reply.attribute( QNetworkRequest::HttpStatusCodeAttribute ).isNull() )
       {
         // No HTTP status means no reply arrived (timeout / DNS / connection
-        // refused) — the service is unreachable, not erroring.
+        // refused / budget-aborted before headers) — the service is
+        // unreachable, not erroring.
         return std::nullopt;
       }
       CapabilitiesResponse response;
       response.httpStatus =
           reply.attribute( QNetworkRequest::HttpStatusCodeAttribute ).toInt();
       response.body = reply.content();
+      if ( response.body.size() > kMaxProbeBodyBytes )
+      {
+        // Belt and braces behind the progress-abort (a cache-hit reply never
+        // re-travels the progress signal): an over-budget body is never
+        // parsed — dropping it makes the service read as malformed, which is
+        // the honest verdict for a server ignoring reasonable bounds.
+        response.body.clear();
+      }
       response.contentType =
           QString::fromUtf8( reply.rawHeader( QByteArrayLiteral( "Content-Type" ) ) );
       return response;

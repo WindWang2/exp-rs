@@ -68,7 +68,30 @@ QJsonObject loadBundleJson( const QString &bundleDir, const QString &name, bool 
     *ok = file.open( QIODevice::ReadOnly );
     if ( !*ok )
         return {};
-    return QJsonDocument::fromJson( file.readAll() ).object();
+    // #2789: the checksum pass streams its members, but this load used to
+    // readAll() them whole — a checksums-valid bundle with a GB-sized
+    // run_config/environment member OOMed the validate/compare path. Apply
+    // the same metadata budget as the importer: size precheck, read max+1,
+    // refuse beyond the cap, and never parse unchecked bytes.
+    if ( file.size() > kMaxBundleMetadataBytes )
+    {
+        *ok = false;
+        return {};
+    }
+    const QByteArray raw = file.read( kMaxBundleMetadataBytes + 1 );
+    if ( raw.size() > kMaxBundleMetadataBytes )
+    {
+        *ok = false;
+        return {};
+    }
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson( raw, &parseError );
+    if ( parseError.error != QJsonParseError::NoError || !doc.isObject() )
+    {
+        *ok = false;
+        return {};
+    }
+    return doc.object();
 }
 
 /// Records a hard export failure in the typed errors channel while keeping
@@ -406,17 +429,26 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     runConfig.insert( QStringLiteral( "experiment_id" ), run.experimentId() );
     runConfig.insert( QStringLiteral( "algorithm_id" ), run.algorithmId() );
     runConfig.insert( QStringLiteral( "algorithm_version" ), run.algorithmVersion() );
-    runConfig.insert( QStringLiteral( "parameters" ),
-                      RunEnvironment::redactSecretKeys( run.parameters() ) );
+    const QJsonObject redactedParameters = RunEnvironment::redactSecretKeys( run.parameters() );
+    runConfig.insert( QStringLiteral( "parameters" ), redactedParameters );
     // Identity pins the validator (and any consumer) needs at minimum.
     runConfig.insert( QStringLiteral( "dataset_version_id" ), run.datasetVersionId() );
     runConfig.insert( QStringLiteral( "dataset_fingerprint" ), run.datasetFingerprint() );
     runConfig.insert( QStringLiteral( "split_manifest_id" ), run.splitManifestId() );
     runConfig.insert( QStringLiteral( "split_fingerprint" ), run.splitFingerprint() );
-    runConfig.insert( QStringLiteral( "config_hash" ), run.configHash() );
+    // #2788: the hashes must bind what the bundle actually CONTAINS. Hashing
+    // the unredacted parameters while exporting the redacted ones made every
+    // secret-bearing run unimportable — the importer faithfully recomputes
+    // over the redacted set and the fingerprints never matched. These hashes
+    // are integrity pins, not signatures (the algorithm is public and the
+    // inputs ride along), so deriving them from the exported redacted
+    // parameters costs no verification strength.
+    runConfig.insert( QStringLiteral( "config_hash" ), runConfigHash( redactedParameters ) );
+    RunExecutionIdentity exportedIdentity = run.executionIdentity();
+    exportedIdentity.parameters = redactedParameters;
     runConfig.insert(
         QStringLiteral( "execution_fingerprint" ),
-        runExecutionFingerprint( run.executionIdentity() ) );
+        runExecutionFingerprint( exportedIdentity ) );
     runConfig.insert( QStringLiteral( "result_fingerprint" ), run.resultFingerprint() );
     runConfig.insert( QStringLiteral( "seed" ), qint64( run.seed() ) );
     // Lossless seed pin for consumers: JSON numbers only round-trip through

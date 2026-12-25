@@ -1,6 +1,7 @@
 /***************************************************************************
  * rs_obia_common.cpp  —  see rs_obia_common.h
  ***************************************************************************/
+#include "agent/harness/jsonio.h"
 #include "rs_obia_common.h"
 
 #include "geospatial/util/atomic_fs.h"
@@ -25,10 +26,9 @@ Json::Value objectParam(const Json::Value& params, const std::string& key) {
         return v;
     if (v.isString() && !v.asString().empty()) {
         Json::Value parsed;
-        Json::CharReaderBuilder builder;
-        std::string errors;
-        std::istringstream stream(v.asString());
-        if (!Json::parseFromStream(builder, stream, &parsed, &errors) || !parsed.isObject())
+        // #2759: bounded parse — an unbounded recursive parse of a hostile
+        // string-encoded object SIGSEGVs past any catch.
+        if (!sicnu::jsonio::parseBounded(v.asString(), parsed, nullptr, 128, 16 * 1024 * 1024) || !parsed.isObject())
             throw RSOperatorError(ErrorCode::InvalidParameter,
                                   "`" + key + "` must be a JSON object (optionally string-encoded)");
         return parsed;

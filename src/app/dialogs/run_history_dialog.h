@@ -10,7 +10,11 @@
     tail and the captured metrics (all read-only plain text — no rich-text
     injection surface, ui-architecture §5.1 rule);
   * pin/unpin (pinned rows survive the store's rolling cap) and the output
-    link that jumps to the copilot 产物 Outputs tab for the same execution.
+    link that jumps to the copilot 产物 Outputs tab for the same execution;
+  * the read-only "All projects" view (GOAL 05 WP A): aggregation across the
+    per-project governance-DB volumes, a trailing Project column, the
+    unreadable-volume annotation, disabled write actions and the
+    jump-to-project seam.
 
   The only writes are pin flags the user produced — no kernel state
   (ui-architecture §2 panel ownership). Polls only while visible
@@ -49,11 +53,13 @@ namespace sicnu::run_history
 {
 struct RunRecord;
 struct RunRecordFilter;
+struct AggregateVolume;
 }
 
 namespace sicnu::app
 {
 
+class RunHistoryAggregateModel;
 class RunHistoryModel;
 
 class RunHistoryDialog : public QWidget
@@ -73,6 +79,14 @@ class RunHistoryDialog : public QWidget
     /// the list. Public for the offscreen dialog test, like the
     /// notification center's refreshForTests().
     void refreshForTests();
+
+    // ── Cross-project "All projects" view (GOAL 05 WP A) ─────────────────
+    /// Overrides where the aggregate volumes come from (tests inject their
+    /// own; the default derives the session's recent projects plus the
+    /// current store — defaultAggregateVolumes). Read-only: the aggregate
+    /// never writes any volume.
+    void setAggregateVolumesProvider(
+        std::function<std::vector<sicnu::run_history::AggregateVolume>()> provider );
 
     // ── One-click rerun (GOAL 04 WP C) ──────────────────────────────────
     /// Parameters reconstructed from the sanitized summary (numbers/booleans
@@ -104,6 +118,9 @@ class RunHistoryDialog : public QWidget
     /// Emitted after pin/unpin (or a failed store re-open) so the dock
     /// creator can surface it on the status bar.
     void actionFeedback( const QString &message );
+    /// The jump link was activated for an aggregate row — the dock creator
+    /// routes it to opening the row's owning project.
+    void jumpToProjectRequested( const QString &projectPath );
 
   private slots:
     void refresh();
@@ -113,6 +130,15 @@ class RunHistoryDialog : public QWidget
     /// non-empty — shows the difference list for confirmation before
     /// delegating to submitRerun() (GOAL autonomy default 2).
     void rerun();
+    /// Exports the currently projected records (single view: the store under
+    /// the active filter; aggregate view: the aggregated rows) to an
+    /// operator-chosen path as CSV or JSON (GOAL 05 WP B).
+    void exportRuns();
+    /// Builds the prune plan for the current store (dry-run), shows it for
+    /// confirmation with cancel as default, and applies it only on explicit
+    /// acceptance. Aggregate mode refuses: cross-project deletion is outside
+    /// the read-only aggregation boundary (DECISIONS D-4).
+    void pruneRuns();
 
   private:
     void applyFilters();
@@ -125,7 +151,15 @@ class RunHistoryDialog : public QWidget
     QString currentSurfaceFilter() const;
     long long currentFromMs() const;
     QString currentAlgorithmFilter() const;
+    /// The single-project refresh (the pre-aggregate refresh body).
+    void refreshSingle();
+    /// The read-only cross-project refresh ("All projects" checked).
+    void refreshAggregate();
+    /// The table's selection model is replaced on every model swap — the
+    /// selection/details connections are (re)established here.
+    void connectTableSelection();
 
+    QCheckBox *m_allProjectsCheck = nullptr;
     QLineEdit *m_searchEdit = nullptr;
     QComboBox *m_statusCombo = nullptr;
     QComboBox *m_algorithmCombo = nullptr;
@@ -134,14 +168,20 @@ class RunHistoryDialog : public QWidget
     QLabel *m_countLabel = nullptr;
     QTableView *m_table = nullptr;
     RunHistoryModel *m_model = nullptr;
+    RunHistoryAggregateModel *m_aggregateModel = nullptr;
     QTreeWidget *m_paramsTree = nullptr;
     QPlainTextEdit *m_logTail = nullptr;
     QPlainTextEdit *m_metrics = nullptr;
     QPushButton *m_pinButton = nullptr;
     QPushButton *m_rerunButton = nullptr;
     QPushButton *m_outputsButton = nullptr;
+    QPushButton *m_exportButton = nullptr;
+    QPushButton *m_pruneButton = nullptr;
+    QPushButton *m_jumpButton = nullptr;
     QTimer *m_refreshTimer = nullptr;
     std::function<std::string()> m_storePathProvider;
+    std::function<std::vector<sicnu::run_history::AggregateVolume>()>
+        m_aggregateVolumesProvider;
     QString m_openStorePath;
     QStyledItemDelegate *m_delegate = nullptr;
 };

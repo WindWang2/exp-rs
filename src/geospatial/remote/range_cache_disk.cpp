@@ -303,7 +303,8 @@ std::string RangeDiskBlockStore::identityBasis( const std::string &requestUrl, b
                                                 const std::string &etag, bool hasSize,
                                                 std::uint64_t sizeBytes,
                                                 const std::string &lastModified,
-                                                std::uint64_t blockSize )
+                                                std::uint64_t blockSize,
+                                                const std::string &credentialContext )
 {
   // Strong ETag only (byte-level provability). Size + Last-Modified is NOT
   // accepted for the disk layer (#1228 / #1186): HTTP Last-Modified is
@@ -315,7 +316,11 @@ std::string RangeDiskBlockStore::identityBasis( const std::string &requestUrl, b
   (void) sizeBytes;
   (void) lastModified;
   if ( hasStrongEtag && !etag.empty() )
-    return "etag\n" + requestUrl + "\n" + etag + "\nbs=" + std::to_string( blockSize );
+    // X-EN-06-F10: the credential window is part of the on-disk identity —
+    // an origin may serve different bytes under one strong ETag to two
+    // principals; without the context both windows would share disk blocks.
+    return "etag\n" + requestUrl + "\n" + etag + "\nbs=" + std::to_string( blockSize ) +
+           "\ncc=" + credentialContext;
   return std::string();
 }
 

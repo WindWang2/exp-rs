@@ -67,6 +67,7 @@ class InspectorHost : public QWidget
     Q_OBJECT
   public:
     explicit InspectorHost( QWidget *parent = nullptr );
+    ~InspectorHost() override;
 
     /// The host does not take ownership of sections beyond parenting.
     void registerSection( InspectorSection *section );

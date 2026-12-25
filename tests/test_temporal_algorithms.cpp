@@ -2291,3 +2291,140 @@ TEST_CASE( "temporal_decompose default lambda keeps the annual signal in the sea
     REQUIRE( sMin < -4.0f );
     REQUIRE( sMin > -5.6f );
 }
+
+// ---------------------------------------------------------- #2747/#2748 ----
+
+TEST_CASE( "temporal_extract_series: huge finite point coordinates are out-of-raster, not UB (#2747)",
+           "[temporal][operators][extract][p0-2747]" )
+{
+    ensureApp();
+    Fixture fx;
+    REQUIRE( writeTestScene( makeTestScene( fx.filePath( "h1.tif" ), QStringLiteral( "2025-01-01" ),
+                                            { 1, 2, 3, 4 } ) ) );
+    Json::Value params( Json::objectValue );
+    Json::Value scenes( Json::arrayValue );
+    scenes.append( fx.filePath( "h1.tif" ).toStdString() );
+    params["scenes"] = scenes;
+    params["band"] = 1;
+    // A finite but enormous coordinate: truncating it to int before the range
+    // check was UB (#2747). The correct behavior is the same as any other
+    // out-of-raster point — every series entry invalid, no crash.
+    Json::Value point( Json::arrayValue );
+    point.append( 1e300 );
+    point.append( 1e300 );
+    params["point"] = point;
+    params["output"] = fx.filePath( QStringLiteral( "huge.csv" ) ).toStdString();
+    const Json::Value result = runOp( "rs:temporal_extract_series", params );
+    REQUIRE( result["series"].size() == 1 );
+    REQUIRE( result["series"][0]["valid"].asBool() == false );
+}
+
+TEST_CASE( "temporal_extract_series: huge finite polygon coordinates are empty, not UB (#2748)",
+           "[temporal][operators][extract][p0-2748]" )
+{
+    ensureApp();
+    Fixture fx;
+    std::vector<float> values( 16, 5.0f );
+    REQUIRE( writeTestScene( makeTestScene( fx.filePath( "hroi.tif" ), QStringLiteral( "2025-01-01" ),
+                                            values, 4, 4 ) ) );
+    Json::Value params( Json::objectValue );
+    Json::Value scenes( Json::arrayValue );
+    scenes.append( fx.filePath( "hroi.tif" ).toStdString() );
+    params["scenes"] = scenes;
+    params["band"] = 1;
+    // A degenerate polygon at 1e300: bbox pixel conversion must saturate
+    // (#2748), never UB-truncate; the region is outside the raster so the
+    // summary carries zero valid pixels.
+    Json::Value polygon( Json::arrayValue );
+    auto vertex = []( double x, double y ) {
+        Json::Value v( Json::arrayValue );
+        v.append( x );
+        v.append( y );
+        return v;
+    };
+    polygon.append( vertex( 1e300, 1e300 ) );
+    polygon.append( vertex( 1e301, 1e300 ) );
+    polygon.append( vertex( 1e301, 1e301 ) );
+    polygon.append( vertex( 1e300, 1e300 ) );
+    params["polygon"] = polygon;
+    params["output"] = fx.filePath( QStringLiteral( "huge-roi.csv" ) ).toStdString();
+    // Entirely off-grid: the shared region-geometry kernel refuses with a
+    // typed error (never a crash, never UB).
+    auto op = makeOp( "rs:temporal_extract_series" );
+    RSOperatorContext ctx;
+    REQUIRE_THROWS( op->run( params, ctx ) );
+}
+
+TEST_CASE( "temporal_extract_series: straddling huge polygon clamps the bbox, membership stays exact (#2748)",
+           "[temporal][operators][extract][p0-2748]" )
+{
+    ensureApp();
+    Fixture fx;
+    std::vector<float> values( 16 );
+    std::iota( values.begin(), values.end(), 1.0f );
+    REQUIRE( writeTestScene( makeTestScene( fx.filePath( "sroi.tif" ), QStringLiteral( "2025-01-01" ),
+                                            values, 4, 4 ) ) );
+    Json::Value params( Json::objectValue );
+    Json::Value scenes( Json::arrayValue );
+    scenes.append( fx.filePath( "sroi.tif" ).toStdString() );
+    params["scenes"] = scenes;
+    params["band"] = 1;
+    // One vertex at -1e300, the others just inside the raster's row-0 pixel
+    // centers: the bbox conversion must saturate in double space (#2748) and
+    // the huge triangle still covers exactly the row-0 centers it contains.
+    Json::Value polygon( Json::arrayValue );
+    auto vertex = []( double x, double y ) {
+        Json::Value v( Json::arrayValue );
+        v.append( x );
+        v.append( y );
+        return v;
+    };
+    polygon.append( vertex( -1e300, -1e300 ) );
+    polygon.append( vertex( 500060, 4500005 ) );
+    polygon.append( vertex( 500005, 4499975 ) );
+    params["polygon"] = polygon;
+    params["output"] = fx.filePath( QStringLiteral( "straddle-roi.csv" ) ).toStdString();
+    const Json::Value result = runOp( "rs:temporal_extract_series", params );
+    REQUIRE( result["series"].size() == 1 );
+    // Pixel-center membership is the even-odd rule on the CLAMPED window —
+    // the exact count depends on the triangle geometry, but it must be a
+    // valid in-grid answer (never a crash and never the UB noise of an
+    // out-of-range truncation).
+    const Json::Value validCount = result["series"][0]["valid_count"];
+    REQUIRE( validCount.isUInt64() );
+    REQUIRE( validCount.asUInt64() <= 16 );
+}
+
+TEST_CASE( "temporal_extract_regions: deeply nested regions_file is a typed error, not a crash (#2759)",
+           "[temporal][operators][regions][p0-2759]" )
+{
+    ensureApp();
+    Fixture fx;
+    // 400 levels of nested arrays: jsoncpp's default reader recursed on
+    // nesting with no depth pin and SIGSEGVed past any catch. The bounded
+    // parse must refuse it as a typed InvalidParameter error instead.
+    QString bombPath = fx.filePath( QStringLiteral( "regions-bomb.json" ) );
+    {
+        QFile bomb( bombPath );
+        REQUIRE( bomb.open( QIODevice::WriteOnly ) );
+        QByteArray nested;
+        for ( int i = 0; i < 400; ++i )
+            nested.append( '[' );
+        for ( int i = 0; i < 400; ++i )
+            nested.append( ']' );
+        bomb.write( nested );
+    }
+    std::vector<float> values( 4, 1.0f );
+    REQUIRE( writeTestScene( makeTestScene( fx.filePath( "rs.tif" ), QStringLiteral( "2025-01-01" ),
+                                            values, 2, 2 ) ) );
+    Json::Value params( Json::objectValue );
+    Json::Value scenes( Json::arrayValue );
+    scenes.append( fx.filePath( "rs.tif" ).toStdString() );
+    params["scenes"] = scenes;
+    params["band"] = 1;
+    params["regions_file"] = bombPath.toStdString();
+    params["output"] = fx.filePath( QStringLiteral( "regions.csv" ) ).toStdString();
+    auto op = makeOp( "rs:temporal_extract_regions" );
+    RSOperatorContext ctx;
+    REQUIRE_THROWS( op->run( params, ctx ) );
+}

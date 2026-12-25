@@ -23,7 +23,13 @@ static QString readRepoText( const QString &relativePath )
 {
   QFile file( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( relativePath ) );
   if ( !file.open( QIODevice::ReadOnly ) )
+  {
+    // X-TE-01-F01: fail closed — an unreadable repo file used to yield an
+    // empty string, which passes every negative-assertion pin
+    // (REQUIRE(!contains)) and fails every positive one in confusing ways.
+    FAIL( "readRepoText cannot open repo file: " + relativePath.toStdString() );
     return {};
+  }
   return QString::fromUtf8( file.readAll() );
 }
 

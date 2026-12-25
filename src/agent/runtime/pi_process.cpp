@@ -478,7 +478,13 @@ struct PiProcess::Private
     failCheckpoint( QStringLiteral( "CHECKPOINT_SESSION_FAILED" ), false );
     if ( !alive ) return;
     emit owner->failed( code, QStringLiteral( "The managed Pi process could not complete its verified session." ) );
-    if ( process && process->state() != QProcess::NotRunning ) process->kill();
+    // X-EN-03-F03: tree-wide termination through the guard — the managed
+    // process can spawn helpers that a direct kill() would orphan.
+    if ( process && process->state() != QProcess::NotRunning )
+    {
+      if ( guard ) guard->terminateTree( *process, 100, 1000 );
+      else { process->kill(); process->waitForFinished( 1000 ); }
+    }
     else finish();
   }
 
@@ -736,7 +742,9 @@ struct PiProcess::Private
     guard->attach( *process );
     const quint64 current = epoch;
     QObject::connect( process, &QProcess::started, owner, [this, current, cwd] {
-      if ( epoch != current || state != State::Starting ) { process->kill(); return; }
+      // X-EN-03-F03: POSIX containment arms at spawn (attach), so the guard
+      // already covers the group here; pre-arm Windows falls back inside.
+      if ( epoch != current || state != State::Starting ) { guard->terminateTree( *process, 100, 1000 ); return; }
       if ( !guard->armAfterStart( *process, 1024ULL * 1024 * 1024 ) ) { fail( QStringLiteral( "containment_unavailable" ) ); return; }
       auto profile = config.profile;
       profile.insert( QStringLiteral( "apiKey" ), QString::fromUtf8( config.apiKey ) );
@@ -933,7 +941,10 @@ void PiProcess::close()
     d->stoppedBeforeInitialize = true;
     d->setState( State::Closing );
     d->timer.start( d->config.closeTimeoutMs );
-    d->process->kill();
+    // X-EN-03-F03: tree-wide even while Starting — the child may already
+    // have spawned helpers before its started signal arrived.
+    if ( d->guard ) d->guard->terminateTree( *d->process, 100, 1000 );
+    else d->process->kill();
     return;
   }
   if ( !d->run.isEmpty() ) d->send( QStringLiteral( "cancel" ), d->run );

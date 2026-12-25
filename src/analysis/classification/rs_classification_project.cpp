@@ -1,6 +1,7 @@
 #include "rs_classification_project.h"
 
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -49,15 +50,19 @@ bool RsClassificationProject::save( const QString &path,
   if ( data.sourceRasterMtime > 0 )
     root.insert( QStringLiteral( "sourceRasterMtime" ), data.sourceRasterMtime );
 
-  QFile f( path );
-  if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // Atomic save: a crash or full disk mid-write must never destroy the
+  // pre-existing project — QSaveFile stages the bytes and commits with a
+  // rename, so the old file survives any failure (X-EN-04-F17).
+  QSaveFile f( path );
+  if ( !f.open( QIODevice::WriteOnly ) )
     return false;
   const QByteArray bytes = QJsonDocument( root ).toJson( QJsonDocument::Indented );
-  const qint64 written = f.write( bytes );
-  f.close();
-  // A short or failed write (disk full, io error) must not be reported as a
-  // successful save — the truncated project file would lose the session.
-  return written == bytes.size() && f.error() == QFile::NoError;
+  if ( f.write( bytes ) != bytes.size() )
+  {
+    f.cancelWriting();
+    return false;
+  }
+  return f.commit();
 }
 
 bool RsClassificationProject::load( const QString &path,

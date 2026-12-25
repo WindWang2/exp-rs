@@ -120,6 +120,11 @@ bool PluginAgentToolProvider::hasExecutor( const std::string &toolId )
 Json::Value PluginAgentToolProvider::execute( const std::string &toolId,
                                               const Json::Value &params )
 {
+    // #2756: lease declared BEFORE the tool pointer so destruction order
+    // releases every plugin-owned shared_ptr while the lease is still held —
+    // a lease outliving the pointer would let unload's waitIdle() pass and
+    // dlclose() the plugin binary before the control-block deleter runs.
+    PluginExecutionBarrier::LeasePtr lease;
     std::shared_ptr<exprs::IPluginAgentToolV1> tool;
     std::string ownerPluginId;
     {
@@ -138,31 +143,34 @@ Json::Value PluginAgentToolProvider::execute( const std::string &toolId,
             failure["error"] = error;
             return failure;
         }
-        tool = iterator->second;
         const auto owner = executorOwners().find( toolId );
         if ( owner != executorOwners().end() )
             ownerPluginId = owner->second;
-    }
-    // Execution barrier (#747): refuse (typed) while the owning plugin is
-    // draining/unloaded instead of entering plugin code that may be gone.
-    // The lease covers the whole tool->execute window.
-    PluginExecutionBarrier::LeasePtr lease;
-    if ( !ownerPluginId.empty() )
-    {
-        lease = PluginExecutionBarrier::instance().acquire( ownerPluginId );
-        if ( !lease )
+        // Execution barrier (#747): refuse (typed) while the owning plugin is
+        // draining/unloaded instead of entering plugin code that may be gone.
+        // The lease is acquired BEFORE copying the plugin-owned shared_ptr
+        // (#2756): copying first left a window where unload could finish
+        // waitIdle() + dlclose() and the later lease failure/path would
+        // destruct the shared_ptr into unmapped memory. acquire() never
+        // blocks, so holding the registry mutex across it cannot deadlock.
+        if ( !ownerPluginId.empty() )
         {
-            Json::Value failure( Json::objectValue );
-            failure["success"] = false;
-            Json::Value error( Json::objectValue );
-            error["message"] = "plugin agent tool '" + toolId
-                               + "' is unavailable (plugin is unloading or was unloaded)";
-            error["code"] = "PLUGIN_UNAVAILABLE";
-            error["category"] = "runtime";
-            error["retryable"] = false;
-            failure["error"] = error;
-            return failure;
+            lease = PluginExecutionBarrier::instance().acquire( ownerPluginId );
+            if ( !lease )
+            {
+                Json::Value failure( Json::objectValue );
+                failure["success"] = false;
+                Json::Value error( Json::objectValue );
+                error["message"] = "plugin agent tool '" + toolId
+                                   + "' is unavailable (plugin is unloading or was unloaded)";
+                error["code"] = "PLUGIN_UNAVAILABLE";
+                error["category"] = "runtime";
+                error["retryable"] = false;
+                failure["error"] = error;
+                return failure;
+            }
         }
+        tool = iterator->second;
     }
     try
     {

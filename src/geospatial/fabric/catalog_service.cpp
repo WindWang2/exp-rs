@@ -5,6 +5,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/fabric/catalog_service.h"
 
 #include "geospatial/fabric/object_store.h"
@@ -269,24 +270,33 @@ bool recordMatchesTemporal( const AssetRecord &record, const CatalogQuery &query
 {
   if ( query.temporalStartUtc.empty() && query.temporalEndUtc.empty() )
     return true;
-  if ( record.datetimeUtc.empty() )
-    return false;   // absence is not evidence — same doctrine as asset_query
-  const InstantParse instant = parseIso8601Instant( record.datetimeUtc );
-  if ( !instant.ok )
-    return false;
-  if ( !query.temporalStartUtc.empty() )
+  if ( !record.datetimeUtc.empty() )
   {
-    const InstantParse start = parseIso8601Instant( query.temporalStartUtc );
-    if ( start.ok && instant.epochNanos < start.epochNanos )
+    // Point instants keep the catalog's half-open [start, end) contract —
+    // instantInRange's inclusive end is asset_query doctrine, not ours.
+    const InstantParse instant = parseIso8601Instant( record.datetimeUtc );
+    if ( !instant.ok )
       return false;
+    if ( !query.temporalStartUtc.empty() )
+    {
+      const InstantParse start = parseIso8601Instant( query.temporalStartUtc );
+      if ( start.ok && instant.epochNanos < start.epochNanos )
+        return false;
+    }
+    if ( !query.temporalEndUtc.empty() )
+    {
+      const InstantParse end = parseIso8601Instant( query.temporalEndUtc );
+      if ( end.ok && instant.epochNanos >= end.epochNanos )
+        return false;   // end is exclusive (half-open intervals)
+    }
+    return true;
   }
-  if ( !query.temporalEndUtc.empty() )
-  {
-    const InstantParse end = parseIso8601Instant( query.temporalEndUtc );
-    if ( end.ok && instant.epochNanos >= end.epochNanos )
-      return false;   // end is exclusive (half-open intervals)
-  }
-  return true;
+  // #2775: a range-only STAC item (start/end without a point datetime) must
+  // match queries overlapping its acquisition window instead of being
+  // dropped as undated.
+  if ( !record.startUtc.empty() || !record.endUtc.empty() )
+    return temporalOverlap( record, query.temporalStartUtc, query.temporalEndUtc );
+  return false;   // undated: absence is not evidence — same doctrine as asset_query
 }
 
 bool recordMatchesBbox( const AssetRecord &record, const CatalogQuery &query )
@@ -497,11 +507,11 @@ Json::Value readJsonFile( const std::string &path )
     throw GeoError( ErrorCode::InvalidMetadata,
                     "readJsonFile: file size changed while reading; refusing: " + path );
   text.resize( bytesRead > 0 ? static_cast<std::size_t>( bytesRead ) : 0 );
-  Json::CharReaderBuilder builder;
-  std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  // #2759: bounded parse — jsoncpp's default reader recurses on nesting
+  // with no depth pin, so a few hundred levels of nested arrays SIGSEGVed
+  // the CLI past any catch. 16 MiB matches the read cap enforced above.
   Json::Value parsed;
-  if ( !reader->parse( text.data(), text.data() + text.size(), &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( text, parsed, nullptr, 128, 16 * 1024 * 1024 ) )
     throw GeoError( ErrorCode::InvalidMetadata, "readJsonFile: invalid JSON in " + path );
   return parsed;
 }

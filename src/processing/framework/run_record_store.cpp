@@ -2,6 +2,7 @@
 // SQLite-backed sicnu.run-record/1 history (additive sicnu_run_record table
 // in the workspace governance DB) with a volatile memory-only fallback, plus
 // the terminal-state hook machinery shared by every execution surface.
+#include "agent/harness/jsonio.h"
 #include "processing/framework/run_record_store.h"
 
 #include "processing/framework/execution_id.h"
@@ -67,18 +68,20 @@ std::vector<RunParamValue> readParamSummary( sqlite3_stmt *stmt, int index )
     const std::string raw = columnText( stmt, index );
     if ( raw.empty() )
         return summary;
-    const Json::Value parsed = [&raw]
-    {
-        Json::Value value;
-        Json::Reader reader;
-        reader.parse( raw, value ); // legacy Reader is fine for our own rows
-        return value;
-    }();
+    // #2852: rows can be corrupted, hand-edited, or written by an older
+    // schema — the reader must be total: bounded parse (the legacy Reader
+    // has no depth pin and can SIGSEGV) and per-field type gates (a bare
+    // asString() on an object/array throws Json::LogicError past the GUI).
+    Json::Value parsed;
+    if ( !sicnu::jsonio::parseBounded( raw, parsed, nullptr, 128, 16 * 1024 * 1024 ) )
+        return summary;
     if ( !parsed.isArray() )
         return summary;
     for ( const Json::Value &item : parsed )
     {
         if ( !item.isObject() )
+            continue;
+        if ( !item["name"].isString() || !item["type"].isString() || !item["value"].isString() )
             continue;
         RunParamValue entry;
         entry.name = item["name"].asString();
@@ -95,9 +98,10 @@ std::vector<std::string> readParentIds( sqlite3_stmt *stmt, int index )
     const std::string raw = columnText( stmt, index );
     if ( raw.empty() )
         return parents;
-    Json::Reader reader;
+    // #2852: bounded parse — same corrupted-row discipline as the summary.
     Json::Value parsed;
-    reader.parse( raw, parsed );
+    if ( !sicnu::jsonio::parseBounded( raw, parsed, nullptr, 128, 16 * 1024 * 1024 ) )
+        return parents;
     if ( !parsed.isArray() )
         return parents;
     for ( const Json::Value &parent : parsed )
@@ -123,9 +127,10 @@ RunRecord readRecord( sqlite3_stmt *stmt )
     const std::string metricsRaw = columnText( stmt, 11 );
     if ( !metricsRaw.empty() )
     {
-        Json::Reader reader;
+        // #2852: bounded parse — deep nesting in a metrics row must not
+        // crash history refreshes.
         Json::Value parsed;
-        if ( reader.parse( metricsRaw, parsed ) && parsed.isObject() )
+        if ( sicnu::jsonio::parseBounded( metricsRaw, parsed, nullptr, 128, 16 * 1024 * 1024 ) && parsed.isObject() )
             record.metrics = parsed;
     }
     return record;
@@ -188,9 +193,16 @@ std::map<long, std::string> &surfaceNotes()
 
 void emitWarning( const std::string &message )
 {
-    std::lock_guard<std::mutex> lock( hookMutex() );
-    if ( warningSink() )
-        warningSink()( message );
+    // X-EN-05-F12: copy the sink under the lock, invoke outside it — a
+    // callback that re-enters the hook setters or noteTaskSurface() would
+    // otherwise self-deadlock on the non-recursive hook mutex.
+    std::function<void( const std::string & )> sink;
+    {
+        std::lock_guard<std::mutex> lock( hookMutex() );
+        sink = warningSink();
+    }
+    if ( sink )
+        sink( message );
 }
 
 } // namespace
@@ -373,11 +385,13 @@ void RunRecordStore::ensureOpenLocked()
         return;
     m_openAttempted = true;
     std::string path;
+    std::function<std::string()> provider;
     {
         std::lock_guard<std::mutex> hookLock( hookMutex() );
-        if ( pathProvider() )
-            path = pathProvider()();
+        provider = pathProvider();
     }
+    if ( provider )
+        path = provider();
     if ( path.empty() )
         return; // headless process without a provider stays session-local
     std::string error;

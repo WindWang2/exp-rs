@@ -1,6 +1,10 @@
 // src/python/isolated/python_worker_process.cpp
 #include "python_worker_process.h"
 
+#include "sdk/exprs/external_process.h"
+
+#include <QProcessEnvironment>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -125,6 +129,34 @@ bool PythonWorkerProcess::startWorker( const QString &socketName, const QString 
 
   QStringList args;
   args << workerScript << QStringLiteral( "--socket" ) << socketName;
+
+  // #2838: the daemon executes managed script payloads — full inheritance
+  // would hand them every credential the host carries. Whitelist baseline
+  // plus documented non-credential runtime configuration; the deployment
+  // opt-in for full inheritance is SICNU_WORKER_INHERIT_ENV=1 (parity with
+  // the model-inference worker).
+  {
+    const QProcessEnvironment systemEnv = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env;
+    if ( qEnvironmentVariableIntValue( "SICNU_WORKER_INHERIT_ENV" ) == 1 )
+    {
+      env = systemEnv;
+    }
+    else
+    {
+      for ( const auto &entry : exprs::baselineChildEnvironment() )
+        env.insert( QString::fromStdString( entry.first ), QString::fromStdString( entry.second ) );
+      for ( const QString &name : { QStringLiteral( "LD_LIBRARY_PATH" ),
+                                    QStringLiteral( "HF_HOME" ), QStringLiteral( "TORCH_HOME" ),
+                                    QStringLiteral( "HF_ENDPOINT" ),
+                                    QStringLiteral( "CUDA_VISIBLE_DEVICES" ) } )
+      {
+        if ( systemEnv.contains( name ) )
+          env.insert( name, systemEnv.value( name ) );
+      }
+    }
+    m_process->setProcessEnvironment( env );
+  }
 
   ensureSignalsConnected();
   m_process->start( pythonExec, args );

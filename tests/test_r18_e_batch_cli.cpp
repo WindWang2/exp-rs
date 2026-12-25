@@ -9,6 +9,7 @@
   links are refused visibly in the summary, never graded, never vanished.
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "cli/lab_batch_runner.h"
@@ -19,7 +20,6 @@
 #include <QString>
 #include <QStringList>
 
-#include <unistd.h>
 
 #include <filesystem>
 
@@ -31,7 +31,7 @@ namespace
 std::filesystem::path tempRoot()
 {
   auto dir = std::filesystem::temp_directory_path()
-    / ( "r18e_batch_cli_" + std::to_string( ::getpid() ) );
+    / ( "r18e_batch_cli_" + std::to_string( exprs_test::localPid() ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
   return dir;

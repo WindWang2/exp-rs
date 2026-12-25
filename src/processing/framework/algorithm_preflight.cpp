@@ -1,4 +1,5 @@
 // src/processing/framework/algorithm_preflight.cpp
+#include "platform/portable.h"
 #include "algorithm_preflight.h"
 
 #include "atomic_algorithm_registry.h"
@@ -103,7 +104,7 @@ Json::Value probeRasterDataset( const std::string &path )
   if ( requiresLocal )
   {
     std::error_code ec;
-    const bool exists = std::filesystem::exists( qlocalPath.toStdString(), ec ) && !ec;
+    const bool exists = std::filesystem::exists( sicnu::portable::pathFromUtf8( qlocalPath.toStdString() ), ec ) && !ec;
     info["exists"] = exists;
     if ( !exists )
       return info;
@@ -351,7 +352,7 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
         const QString localPath = QgsDataSourceResolver::localPath( qpath );
         std::error_code ec;
         info["exists"] =
-          std::filesystem::exists( localPath.toStdString(), ec ) && !ec;
+          std::filesystem::exists( sicnu::portable::pathFromUtf8( localPath.toStdString() ), ec ) && !ec;
         if ( info["exists"].asBool() )
         {
           // Filesystem existence is not evidence: probe the vector source

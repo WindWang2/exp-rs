@@ -92,10 +92,22 @@ void GenericCliProvider::loadToolsFromDirectory(const QString &dir)
             continue;
         }
 
-        // Create and register the algorithm
+        // Create and register the algorithm. initAlgorithm() inside
+        // addAlgorithm() throws QgsProcessingException for a malformed tool
+        // (e.g. an unknown parameter type) — a single broken user JSON must be
+        // logged and skipped here, never terminate application startup (#2746).
+        // The throw happens before addAlgorithm() takes ownership, so the
+        // algorithm is still ours to delete.
         auto *algorithm = new GenericCliAlgorithm(config, id());
-        if ( !addAlgorithm(algorithm) ) {
-            // addAlgorithm() rejects duplicates without taking ownership
+        try {
+            if ( !addAlgorithm(algorithm) ) {
+                // addAlgorithm() rejects duplicates without taking ownership
+                delete algorithm;
+            }
+        } catch ( const QgsProcessingException &e ) {
+            QgsMessageLog::logMessage(
+                QObject::tr("Skipping tool %1 in %2: %3").arg(toolId, fileInfo.fileName(), e.what()),
+                QStringLiteral("generic_cli"), Qgis::MessageLevel::Warning);
             delete algorithm;
         }
     }

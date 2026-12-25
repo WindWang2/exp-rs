@@ -47,6 +47,13 @@ struct PortDescriptor
   /// True when the port accepts/emits an array of items (e.g. band list).
   bool isArray = false;
   DataType itemType = DataType::Any;
+  /// Array cardinality constraints from the schema's minItems/maxItems
+  /// (X-IO-02-F05). Without them an empty or short array passed validation
+  /// even when the schema pinned an exact arity (gdal:clip extent is 4).
+  bool hasMinItems = false;
+  int minItems = 0;
+  bool hasMaxItems = false;
+  int maxItems = 0;
 
   /// True only for a declared file artifact, never for a value/report output.
   bool producesFile = false;

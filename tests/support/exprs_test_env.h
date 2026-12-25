@@ -18,6 +18,26 @@ namespace exprs_test {
 /// Cross-platform pid, resolved locally so NO sdk dependency (header or
 /// link) is imposed on consumers: the isolation helpers here are included by
 /// parity/shell targets whose include path and link set carry no sicnu_sdk.
+/// Cross-platform environment mutation (MSVC has no setenv/unsetenv;
+/// _putenv_s covers both roles, an empty value being the documented erase).
+inline void setEnv( const char *name, const char *value )
+{
+#ifdef _WIN32
+    ::_putenv_s( name, value );
+#else
+    ::setenv( name, value, 1 );
+#endif
+}
+
+inline void unsetEnv( const char *name )
+{
+#ifdef _WIN32
+    ::_putenv_s( name, "" );
+#else
+    ::unsetenv( name );
+#endif
+}
+
 inline long localPid()
 {
 #ifdef _WIN32

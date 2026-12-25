@@ -290,7 +290,16 @@ void SpectralProfileWidget::startRemoteSampling( const QString &source, const Qg
     // point that replaces the chart state (setProfile, setSpectrum, clear,
     // layer removal) bumps it, so a stale landing can never overwrite a newer
     // request's result.
-    const QgsPointXY layerPoint = toLayerCrs( point, layer );
+    const std::optional<QgsPointXY> layerPoint = toLayerCrs( point, layer );
+    if ( !layerPoint )
+    {
+        resetProfileState();
+        m_layerName = layer->name();
+        m_errorMessage = tr( "Cannot transform the clicked point into the layer CRS — no profile extracted" );
+        update();
+        return;
+    }
+    m_errorMessage.clear();
     const QString layerName = layer->name();
     const quint64 generation = ++m_samplingGeneration;
     const QPointer<SpectralProfileWidget> self( this );
@@ -303,7 +312,7 @@ void SpectralProfileWidget::startRemoteSampling( const QString &source, const Qg
             ProfileSample sample;
             if ( !self )
                 return sample; // widget died mid-flight: nothing to land on
-            sample = sampleProfileGdal( source, layerPoint );
+            sample = sampleProfileGdal( source, *layerPoint );
             sample.generation = generation;
             return sample;
         } ) );
@@ -502,6 +511,7 @@ void SpectralProfileWidget::resetProfileState()
     m_bandLabels.clear();
     m_wavelengths.clear();
     m_fwhm.clear();
+    m_errorMessage.clear();
     m_hasData = false;
     m_minValue = (std::numeric_limits<double>::max)();
     m_maxValue = std::numeric_limits<double>::lowest();
@@ -524,11 +534,10 @@ void SpectralProfileWidget::finalizeProfile()
         .arg( m_values.size() ).arg( anyValid ) );
 }
 
-QgsPointXY SpectralProfileWidget::toLayerCrs( const QgsPointXY &point, QgsRasterLayer *layer ) const
+std::optional<QgsPointXY> SpectralProfileWidget::toLayerCrs( const QgsPointXY &point, QgsRasterLayer *layer ) const
 {
-    QgsPointXY srcPt = point;
     if ( !layer )
-        return srcPt;
+        return point;
     const QgsCoordinateReferenceSystem srcCrs = QgsProject::instance() ? QgsProject::instance()->crs() : QgsCoordinateReferenceSystem();
     const QgsCoordinateReferenceSystem dstCrs = layer->crs();
     if ( srcCrs.isValid() && dstCrs.isValid() && srcCrs != dstCrs )
@@ -536,14 +545,18 @@ QgsPointXY SpectralProfileWidget::toLayerCrs( const QgsPointXY &point, QgsRaster
       try
       {
         QgsCoordinateTransform ct( srcCrs, dstCrs, QgsProject::instance() );
-        srcPt = ct.transform( point );
+        return ct.transform( point );
       }
       catch ( ... )
       {
-        // Keep original point on transform failure.
+        // X-IO-02-F03: a failed transform must NOT degrade to the raw map
+        // coordinate — that point is in the wrong CRS and samples wrong
+        // pixels, with the range check powerless to catch every projection
+        // combination. Refuse; the caller surfaces the failure.
+        return std::nullopt;
       }
     }
-    return srcPt;
+    return point;
 }
 
 void SpectralProfileWidget::extractProfile( const QgsPointXY &point, QgsRasterLayer *layer )
@@ -579,7 +592,16 @@ void SpectralProfileWidget::extractProfile( const QgsPointXY &point, QgsRasterLa
     if ( GDALGetGeoTransform( dataset, adfGeoTransform ) != CE_None )
         return;
 
-    const QgsPointXY srcPt = toLayerCrs( point, layer );
+    const std::optional<QgsPointXY> layerPt = toLayerCrs( point, layer );
+    if ( !layerPt )
+    {
+        resetProfileState();
+        m_errorMessage = tr( "Cannot transform the clicked point into the layer CRS — no profile extracted" );
+        update();
+        return;
+    }
+    m_errorMessage.clear();
+    const QgsPointXY srcPt = *layerPt;
     double x = srcPt.x();
     double y = srcPt.y();
     if ( std::abs( adfGeoTransform[1] ) < 1e-12 || std::abs( adfGeoTransform[5] ) < 1e-12 )
@@ -678,9 +700,11 @@ void SpectralProfileWidget::paintEvent( QPaintEvent *event )
         painter.setPen( palette().color( QPalette::PlaceholderText ) );
         painter.setFont( QFont( "sans-serif", 11 ) );
         painter.drawText( rect(), Qt::AlignCenter,
-                          m_rasterLayer
-                              ? tr( "No valid pixel data at this location" )
-                              : tr( "Click on a raster layer to view spectral profile" ) );
+                          !m_errorMessage.isEmpty()
+                              ? m_errorMessage
+                              : m_rasterLayer
+                                    ? tr( "No valid pixel data at this location" )
+                                    : tr( "Click on a raster layer to view spectral profile" ) );
         return;
     }
 

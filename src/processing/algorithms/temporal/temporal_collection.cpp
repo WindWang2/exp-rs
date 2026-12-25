@@ -1,4 +1,5 @@
 // src/processing/algorithms/temporal/temporal_collection.cpp
+#include "agent/harness/jsonio.h"
 #include "temporal_collection.h"
 
 #include "spatiotemporal_contracts.h"
@@ -777,11 +778,10 @@ bool TemporalCollection::load( const QString &filePath, TemporalCollection *out,
     return false;
   }
   const QByteArray raw = f.readAll();
-  Json::CharReaderBuilder readerBuilder;
-  std::unique_ptr<Json::CharReader> reader( readerBuilder.newCharReader() );
+  // #2759: bounded parse — depth pin + byte cap.
   Json::Value v;
   std::string parseErr;
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &v, &parseErr ) )
+  if ( !sicnu::jsonio::parseBounded( std::string_view( raw.constData(), static_cast<std::size_t>( raw.size() ) ), v, &parseErr, 128, 64 * 1024 * 1024 ) )
   {
     if ( error )
       *error = QStringLiteral( "invalid collection JSON: %1" ).arg( QString::fromStdString( parseErr ) );

@@ -155,8 +155,18 @@ std::vector<DoctorBatchItem> runBatchConcurrent(
     workers = hardware;
   std::vector<std::thread> threads;
   threads.reserve( workers - 1 );
-  for ( unsigned i = 1; i < workers; ++i )
-    threads.emplace_back( worker );
+  // X-EN-05-F08: thread construction can fail under resource pressure, and
+  // destroying a joinable thread is std::terminate. Whatever started is
+  // joined below; atomic work distribution degrades the fan-out towards
+  // serial completion instead of failing the batch.
+  try
+  {
+    for ( unsigned i = 1; i < workers; ++i )
+      threads.emplace_back( worker );
+  }
+  catch ( const std::exception & )
+  {
+  }
   worker(); // the calling thread is one of the workers
   for ( std::thread &thread : threads )
     thread.join();

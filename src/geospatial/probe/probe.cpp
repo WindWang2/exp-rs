@@ -170,30 +170,14 @@ Json::Value ProductDescriptor::toJson() const
   return json;
 }
 
-namespace {
-// F-S-geospatial-07-03 (#2162): credential-bearing URLs must not reach tool
-// or CLI output; scrub the userinfo segment (scheme://user:pass@ → scheme://).
-std::string withoutUrlCredentials( const std::string &value )
-{
-  const std::size_t schemeEnd = value.find( "://" );
-  if ( schemeEnd == std::string::npos )
-    return value;
-  const std::size_t at = value.find( '@', schemeEnd + 3 );
-  const std::size_t slash = value.find( '/', schemeEnd + 3 );
-  if ( at == std::string::npos || ( slash != std::string::npos && at > slash ) )
-    return value;
-  const std::size_t colon = value.find( ':', schemeEnd + 3 );
-  if ( colon == std::string::npos || colon > at )
-    return value; // scheme://user@host — no password part
-  return value.substr( 0, schemeEnd + 3 ) + "[REDACTED]@" + value.substr( at + 1 );
-}
-} // namespace
-
 Json::Value ProbeResult::toJson() const
 {
   Json::Value json;
-  json["path"] = withoutUrlCredentials( path );
-  json["display_path"] = withoutUrlCredentials( displayPath );
+  // #2776: the serialized path is an export/log artifact — display() masks
+  // userinfo (token-only forms included) and credential-shaped query values
+  // (X-Amz-Signature/SAS/...), while local paths pass through unchanged.
+  json["path"] = ResourceUri::parse( path ).display();
+  json["display_path"] = ResourceUri::parse( displayPath ).display();
   json["resource_kind"] = resourceKindName( resourceKind );
   json["decided_by"] = probeStageName( decidedBy );
   json["signature"] = fileSignatureName( signature );

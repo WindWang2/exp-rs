@@ -126,6 +126,20 @@ Json::Value RsSarCalibrateOperator::run(const Json::Value& params,
     const QString sensor = QString::fromStdString( getString( params, "sensor", "" ) );
     const double incidenceDeg = getDouble(params, "incidenceDeg", 0.0);
 
+    // EN-11-F06: physical/finite validation up front — extreme-but-finite
+    // or non-finite calibration constants flow into the DN kernel and
+    // produce all-NaN/Inf radiometry that still reports success. A is a
+    // divisor, noise a non-negative power, incidence an angle.
+    if ( !std::isfinite( calibrationA ) || calibrationA <= 0.0 )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "calibrationA must be finite and positive" );
+    if ( !std::isfinite( noiseLinear ) || noiseLinear < 0.0 )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "noiseLinear must be finite and non-negative" );
+    if ( !std::isfinite( incidenceDeg ) || incidenceDeg < 0.0 || incidenceDeg > 90.0 )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "incidenceDeg must be finite within [0, 90]" );
+
     GdalDatasetWrapper src;
     if (!src.open(QString::fromStdString(inputPath))) {
         throw RSOperatorError(ErrorCode::InvalidInputData,

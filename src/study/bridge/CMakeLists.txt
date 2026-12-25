@@ -21,6 +21,9 @@ target_link_libraries(sicnu_study_bridge
     Qt6::Core
     Sicnu::study
     sicnu_task_center
+  PRIVATE
+    # #2840: atomic publish primitive for the overwrite commit path.
+    Sicnu::Geospatial
 )
 
 # jsoncpp is used in the adapter body only (committed-payload conversion); the

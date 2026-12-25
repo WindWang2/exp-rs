@@ -1,6 +1,7 @@
 /***************************************************************************
  * rs_job_panel.cpp — Task Center projection: 详情 / 右键 / 加载到主图
  ***************************************************************************/
+#include "agent/harness/jsonio.h"
 #include "rs_job_panel.h"
 
 #include "design_tokens.h"
@@ -436,11 +437,10 @@ QString RsJobPanel::prettyJsonValue( const Json::Value &v )
 
 QString RsJobPanel::prettyJson( const std::string &jsonText )
 {
+  // #2824: bounded parse — job payloads can be plugin-controlled; a deep
+  // document must fall back to the raw text, never crash the panel.
   Json::Value root;
-  Json::CharReaderBuilder rb;
-  std::string errs;
-  std::istringstream iss( jsonText );
-  if ( !Json::parseFromStream( rb, iss, &root, &errs ) )
+  if ( !sicnu::jsonio::parseBounded( jsonText, root, nullptr, 128, 16 * 1024 * 1024 ) )
     return QString::fromStdString( jsonText );
   return prettyJsonValue( root );
 }

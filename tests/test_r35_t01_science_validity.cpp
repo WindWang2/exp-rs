@@ -6,6 +6,7 @@
 // exactly-requested-or-fail endmember contract (PPI typed seam) and the
 // finite-row-only FCLS QA denominator.
 #include <catch2/catch_test_macros.hpp>
+#include <QScopeGuard>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <QDir>
@@ -181,13 +182,15 @@ TEST_CASE("processMnfFile ordering is invariant under a global unit rescale (WP0
     const QString b = d.filePath(QStringLiteral("mnf_scale_b.tif"));
     {
         GDALDatasetH src = reopenReadOnly(a);
+        // X-EN-01-F05: close rides scope exit — a failing REQUIRE in the
+        // read loop must not leak the handle.
+        const auto srcGuard = qScopeGuard( [&] { if ( src ) GDALClose( src ); } );
         const int W = GDALGetRasterXSize(src), H = GDALGetRasterYSize(src);
         std::array<double, 6> gt = {0, 1, 0, 0, 0, -1};
         std::vector<std::vector<float>> bands(3, std::vector<float>(W * H));
         for (int band = 1; band <= 3; ++band)
             REQUIRE(GDALRasterIO(GDALGetRasterBand(src, band), GF_Read, 0, 0, W, H,
                                  bands[band - 1].data(), W, H, GDT_Float32, 0, 0) == CE_None);
-        GDALClose(src);
         for (auto &band : bands)
             for (float &v : band)
                 v *= 100.0f;

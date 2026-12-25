@@ -48,16 +48,13 @@ bool RsClassifierNormalBayes::save( const QString &path ) const
   // it before the refusal.
   if ( mClassLabels.isEmpty() )
     return false;
-  if ( !RsClassifierCvBackend<cv::ml::NormalBayesClassifier>::save( path ) )
-    return false;
   // #1175: stamp the pair so a torn sidecar cannot load as "legacy empty".
-  if ( !sicnu::classification::labels_sidecar::writePair(
-         path, RsClassOrder::toJson( mClassLabels ) ) )
-  {
-    QFile::remove( path );
-    return false;
-  }
-  return true;
+  // #2841: model and pair stage+publish as one rollback-protected group.
+  return sicnu::classification::labels_sidecar::writeModelAndPair(
+           path, RsClassOrder::toJson( mClassLabels ),
+           [this]( const QString &stagedPath ) {
+             return RsClassifierCvBackend<cv::ml::NormalBayesClassifier>::save( stagedPath );
+           } );
 }
 
 bool RsClassifierNormalBayes::load( const QString &path )

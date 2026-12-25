@@ -540,6 +540,30 @@ TEST_CASE("cn_products: Declared calibration is carried verbatim", "[cn][calibra
         REQUIRE(b4->gain == Catch::Approx(0.88));
         REQUIRE(b4->bias == Catch::Approx(-2.0));
     }
+
+    SECTION("numeric BandID per-band calibration canonicalizes to B<n> (#2777)") {
+        // CRESDA sidecars in the wild spell per-band calibration ordinals as
+        // plain numbers while the inventory uses the same numeric form. The
+        // inventory path canonicalizes through normalizeCnBandId; the
+        // calibration path must apply the SAME normalization or the
+        // coefficient never pairs with its band and evaluateCalibration
+        // refuses a valid declared calibration.
+        const CnFixturePaths fixture = makeGaofenPmsDir(
+            QDir(tmp.path()),
+            {"<BandCalibration><BandID>1</BandID><Gain>0.55</Gain></BandCalibration>",
+             "<BandCalibration><BandID>2</BandID><Gain>0.66</Gain></BandCalibration>",
+             "<BandCalibration><BandID>3</BandID><Gain>0.77</Gain></BandCalibration>",
+             "<BandCalibration><BandID>4</BandID><Gain>0.88</Gain><Offset>-2.0</Offset></BandCalibration>"});
+        const ProductMetadata metadata = readProductMetadataAuto(fixture.msXml.toStdString());
+        REQUIRE(metadata.bandCalibration.size() == 4);
+        const sicnu::geo::BandCalibration *b1 = findCalibration(metadata, "B1");
+        REQUIRE(b1 != nullptr);
+        REQUIRE(b1->gain == Catch::Approx(0.55));
+        const sicnu::geo::BandCalibration *b4 = findCalibration(metadata, "B4");
+        REQUIRE(b4 != nullptr);
+        REQUIRE(b4->gain == Catch::Approx(0.88));
+        REQUIRE(b4->bias == Catch::Approx(-2.0));
+    }
 }
 
 TEST_CASE("cn_products: rs:gaofen_import stacks roles, sun geometry and calibration", "[cn][operators][gaofen]")

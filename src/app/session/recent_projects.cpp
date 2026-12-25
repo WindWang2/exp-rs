@@ -1,5 +1,6 @@
 // recent_projects.cpp — implementation of the Qt-free recent-projects store
 // (see recent_projects.h).
+#include "platform/portable.h"
 #include "recent_projects.h"
 
 #include "autosave_store.h" // writeFileSyncAtomic
@@ -28,13 +29,13 @@ namespace
 
 bool fileExists( const std::string &path )
 {
-  struct stat st;
-  return ::stat( path.c_str(), &st ) == 0 && S_ISREG( st.st_mode );
+  std::error_code ec;
+  return std::filesystem::is_regular_file( sicnu::portable::pathFromUtf8( path ), ec ) && !ec;
 }
 
 std::string readFileOrEmpty( const std::string &path )
 {
-  std::ifstream in( path, std::ios::binary );
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !in )
     return std::string();
   std::ostringstream buffer;
@@ -146,7 +147,7 @@ bool RecentProjects::recordOpen( const std::string &sessionDir,
   // entry (review #2 F-05).
   std::error_code canonicalEc;
   const std::string canonicalProject =
-    std::filesystem::weakly_canonical( projectPath, canonicalEc ).string();
+    sicnu::portable::pathToUtf8( std::filesystem::weakly_canonical( sicnu::portable::pathFromUtf8( projectPath ), canonicalEc ) );
   const std::string dedupeKey = canonicalEc ? projectPath : canonicalProject;
   std::vector<RecentProjectEntry> deduped;
   deduped.reserve( entries.size() + 1 );
@@ -156,7 +157,7 @@ bool RecentProjects::recordOpen( const std::string &sessionDir,
     std::error_code entryEc;
     const std::string entryKey = entry.path == projectPath
       ? dedupeKey
-      : ( std::filesystem::weakly_canonical( entry.path, entryEc ).string() );
+      : ( sicnu::portable::pathToUtf8( std::filesystem::weakly_canonical( sicnu::portable::pathFromUtf8( entry.path ), entryEc ) ) );
     const std::string key = entryEc ? entry.path : entryKey;
     if ( key == dedupeKey )
     {
@@ -226,7 +227,9 @@ bool RecentProjects::clear( const std::string &sessionDir )
   const std::string storePath = storePathFor( sessionDir );
   if ( storePath.empty() )
     return false;
-  if ( ::unlink( storePath.c_str() ) != 0 && errno != ENOENT )
+  std::error_code rmEc;
+  std::filesystem::remove( sicnu::portable::pathFromUtf8( storePath ), rmEc );
+  if ( rmEc )
     return false;
   return true;
 }

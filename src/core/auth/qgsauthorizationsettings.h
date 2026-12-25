@@ -55,6 +55,15 @@ class CORE_EXPORT QgsAuthorizationSettings
 
     //! Authentication configuration ID
     QString mAuthCfg;
+
+    //! Reference service URL the credentials are scoped to. When non-empty,
+    //! setAuthorization refuses to attach ANY credential material (authcfg,
+    //! basic, auth headers) to a request whose origin differs — credentials
+    //! configured for one service must never follow untrusted redirect or
+    //! capabilities-derived URLs onto foreign origins (second-order SSRF
+    //! credential leak). Empty preserves the historical attach-everywhere
+    //! behavior for non-service-scoped consumers.
+    QString mReferenceUrl;
 };
 
 #endif // QGSAUTHORIZATIONSETTINGS_H

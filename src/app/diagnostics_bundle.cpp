@@ -3,6 +3,9 @@
 // live trace sink, fault-registry snapshot, redacted log tails and the
 // build identity. Every textual member passes redactText before it is
 // written; the manifest is written last and lists the members it covers.
+#include "agent/harness/jsonio.h"
+#include <system_error>
+#include "geospatial/util/atomic_fs.h"
 #include "app/diagnostics_bundle.h"
 
 #include "app/notification_store.h"  // notificationNowMs (review R2-1)
@@ -107,11 +110,12 @@ std::string literalReplace( std::string text, const std::string &needle,
 
 std::string homePath()
 {
-    const char *home = getenv( "HOME" );
-    if ( home && *home )
+    // X-EN-04-F09: portable::envUtf8 — a narrow getenv returns ANSI bytes on
+    // Windows, mangling non-ASCII profile roots before any path use.
+    const std::string home = sicnu::portable::envUtf8( "HOME" );
+    if ( !home.empty() )
         return home;
-    const char *profile = getenv( "USERPROFILE" );
-    return ( profile && *profile ) ? profile : std::string();
+    return sicnu::portable::envUtf8( "USERPROFILE" );
 }
 
 std::string jsonToCompactText( const Json::Value &json )
@@ -138,9 +142,9 @@ bool writeMember( const std::filesystem::path &stagingDir, const std::string &na
     BundleMember member;
     member.name = name;
     member.bytes = static_cast<long long>( bytes.size() );
-    member.sha256 = sicnu::outputs::sha256HexFile( target.string() );
+    member.sha256 = sicnu::outputs::sha256HexFile( sicnu::portable::pathToUtf8( target ) );
     manifest.files.push_back( member );
-    members.push_back( { name, target.string() } );
+    members.push_back( { name, sicnu::portable::pathToUtf8( target ) } );
     return true;
 }
 
@@ -196,12 +200,13 @@ Json::Value metricsFromTraceSink( long long limit )
         record["run"] = event.run;
         record["event"] = event.event;
         record["status"] = event.status;
-        Json::CharReaderBuilder builder;
         Json::Value detail;
         const std::string document = std::string( "{ \"detail\": " ) + event.detail + " }";
         std::string error;
-        std::istringstream stream( document );
-        if ( Json::parseFromStream( builder, stream, &detail, &error ) )
+        // Bounded parse (X-IO-01-F04): trace detail strings can carry
+        // externally-derived content; deep nesting must degrade to the raw
+        // string fallback, never terminate the support-bundle export.
+        if ( sicnu::jsonio::parseBounded( document, detail, &error ) )
             record["detail"] = detail["detail"];
         else
             record["detail"] = event.detail;
@@ -274,8 +279,8 @@ std::string readGitSha( const std::string &repoRoot )
 {
     if ( repoRoot.empty() )
         return {};
-    const std::filesystem::path head = std::filesystem::path( repoRoot ) / ".git" / "HEAD";
-    const std::string headText = readTextFile( head.string() );
+    const std::filesystem::path head = sicnu::portable::pathFromUtf8( repoRoot ) / ".git" / "HEAD";
+    const std::string headText = readTextFile( sicnu::portable::pathToUtf8( head ) );
     const std::string prefix = "ref: ";
     if ( headText.rfind( "gitdir:", 0 ) == 0 )
         return {}; // worktree pointer: resolving it leaks the main-repo path
@@ -287,7 +292,7 @@ std::string readGitSha( const std::string &repoRoot )
     }
     std::string ref = headText.substr( prefix.size() );
     ref.erase( ref.find_last_not_of( " \n\r\t" ) + 1 );
-    return readTextFile( ( std::filesystem::path( repoRoot ) / ".git" / ref ).string() );
+    return readTextFile( sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( repoRoot ) / ".git" / ref ) );
 }
 
 // ---------------------------------------------------------------------------
@@ -391,31 +396,28 @@ std::string packZip( const std::vector<std::pair<std::string, std::string>> &ent
 
 bool writeAtomically( const std::filesystem::path &target, const std::string &bytes )
 {
-    const std::filesystem::path temporary =
-        target.parent_path()
-        / ( target.filename().string() + ".tmp-" + std::to_string( sicnu::portable::pid() ) + "-"
-            + std::to_string( sicnu::app::notificationNowMs() % 1000000 ) );
+    // Canonical atomic publish (X-EN-04-F11): the previous implementation
+    // removed the target BEFORE renaming the staging file — a rename
+    // failure (or crash) in that window destroyed the old diagnostics
+    // bundle permanently. atomic_fs renames with atomic-replace semantics
+    // on both platforms: either the old file or the new file, never none.
+    try
     {
-        std::ofstream out( temporary, std::ios::binary | std::ios::trunc );
-        if ( !out )
-            return false;
-        out << bytes;
-        out.close();
-        if ( !out )
-        {
-            std::error_code ignored;
-            std::filesystem::remove( temporary, ignored );
-            return false;
-        }
+        sicnu::geo::atomic_fs::writeFileAtomic(
+            sicnu::portable::pathToUtf8( target ), [&bytes]( const std::string &staged ) {
+                std::ofstream out( staged, std::ios::binary | std::ios::trunc );
+                if ( !out )
+                    throw std::system_error( std::make_error_code( std::errc::io_error ),
+                                             "cannot open staged diagnostics bundle" );
+                out << bytes;
+                out.close();
+                if ( !out )
+                    throw std::system_error( std::make_error_code( std::errc::io_error ),
+                                             "short write to staged diagnostics bundle" );
+            } );
     }
-    std::error_code removeError;
-    std::filesystem::remove( target, removeError ); // absent target is fine
-    std::error_code renameError;
-    std::filesystem::rename( temporary, target, renameError );
-    if ( renameError )
+    catch ( const std::exception & )
     {
-        std::error_code ignored;
-        std::filesystem::remove( temporary, ignored );
         return false;
     }
     return true;
@@ -435,9 +437,9 @@ std::vector<std::string> defaultTraceLogPaths()
     if ( !flag || !( flag[0] == '1' || flag[0] == 't' || flag[0] == 'T' ) )
         return {};
     std::filesystem::path dir;
-    if ( const char *configured = getenv( "SICNU_TRACE_DIR" );
-         configured && *configured )
-        dir = std::filesystem::path( configured );
+    const std::string configuredDir = sicnu::portable::envUtf8( "SICNU_TRACE_DIR" );
+    if ( !configuredDir.empty() )
+        dir = sicnu::portable::pathFromUtf8( configuredDir );
     else
     {
         std::error_code ec;
@@ -452,7 +454,7 @@ std::vector<std::string> defaultTraceLogPaths()
             dir / ( "exp-trace.ndjson" + std::string( suffix ) );
         std::error_code ec;
         if ( std::filesystem::exists( candidate, ec ) && !ec )
-            paths.push_back( candidate.string() );
+            paths.push_back( sicnu::portable::pathToUtf8( candidate ) );
     }
     return paths;
 }
@@ -527,7 +529,7 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
     manifest.generatedAtMs = sicnu::app::notificationNowMs();
 
     const std::filesystem::path stagingDir =
-        std::filesystem::path( options.stagingDir );
+        sicnu::portable::pathFromUtf8( options.stagingDir );
     std::error_code fsError;
     std::filesystem::create_directories( stagingDir, fsError );
     if ( fsError )
@@ -587,28 +589,28 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
     {
         std::filesystem::path appData;
 #if defined( _WIN32 )
-        const char *appdataEnv = std::getenv( "APPDATA" );
-        if ( appdataEnv && *appdataEnv )
-            appData = std::filesystem::path( appdataEnv );
+        const std::string appdataEnv = sicnu::portable::envUtf8( "APPDATA" );
+        if ( !appdataEnv.empty() )
+            appData = sicnu::portable::pathFromUtf8( appdataEnv );
 #elif defined( __APPLE__ )
-        const char *homeEnv = std::getenv( "HOME" );
-        if ( homeEnv && *homeEnv )
-            appData = std::filesystem::path( homeEnv ) / "Library"
+        const std::string homeEnv = sicnu::portable::envUtf8( "HOME" );
+        if ( !homeEnv.empty() )
+            appData = sicnu::portable::pathFromUtf8( homeEnv ) / "Library"
                       / "Application Support";
 #else
-        const char *xdg = std::getenv( "XDG_DATA_HOME" );
-        if ( xdg && *xdg )
-            appData = std::filesystem::path( xdg );
+        const std::string xdg = sicnu::portable::envUtf8( "XDG_DATA_HOME" );
+        if ( !xdg.empty() )
+            appData = sicnu::portable::pathFromUtf8( xdg );
         else
         {
-            const char *homeEnv = std::getenv( "HOME" );
-            if ( homeEnv && *homeEnv )
-                appData = std::filesystem::path( homeEnv ) / ".local" / "share";
+            const std::string homeEnv = sicnu::portable::envUtf8( "HOME" );
+            if ( !homeEnv.empty() )
+                appData = sicnu::portable::pathFromUtf8( homeEnv ) / ".local" / "share";
         }
 #endif
         const std::string sessionDir = appData.empty()
             ? std::string()
-            : ( appData / "SICNU" / "SICNU GEO RS" / "session" ).string();
+            : sicnu::portable::pathToUtf8( appData / "SICNU" / "SICNU GEO RS" / "session" );
         bool crashRecordStaged = false;
         if ( !sessionDir.empty() )
         {
@@ -616,8 +618,8 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
                   { "crash-record.json", "crash-record-last.json" } )
             {
                 const std::filesystem::path recordPath =
-                    std::filesystem::path( sessionDir ) / recordName;
-                const std::string bytes = readTextFile( recordPath.string() );
+                    sicnu::portable::pathFromUtf8( sessionDir ) / recordName;
+                const std::string bytes = readTextFile( sicnu::portable::pathToUtf8( recordPath ) );
                 if ( bytes.empty() )
                     continue;
                 addMember( recordName, bytes, true );
@@ -682,9 +684,9 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
     for ( const char *receipt : kReceipts )
     {
         const std::filesystem::path path =
-            std::filesystem::path( options.installationPrefix ) / "share"
+            sicnu::portable::pathFromUtf8( options.installationPrefix ) / "share"
             / "sicnu-geo-rs" / receipt;
-        const std::string text = readTextFile( path.string() );
+        const std::string text = readTextFile( sicnu::portable::pathToUtf8( path ) );
         if ( text.empty() )
             manifest.missing.push_back(
                 std::string( "receipts/" ) + receipt + " (file not found)" );
@@ -719,8 +721,8 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
             manifest.missing.push_back( logPath + " (unreadable)" );
             continue;
         }
-        std::filesystem::path source = std::filesystem::path( logPath );
-        const std::string name = "logs/" + source.filename().string() + ".tail.log";
+        std::filesystem::path source = sicnu::portable::pathFromUtf8( logPath );
+        const std::string name = "logs/" + sicnu::portable::pathToUtf8( source.filename() ) + ".tail.log";
         addMember( name, tailLines( text, options.logTailLines ), true );
     }
 
@@ -745,7 +747,7 @@ BundleOutcome prepareSupportBundle( const BundleOptions &options )
         for ( const BundleOutcome::Member &member : outcome.members )
             entries.emplace_back( member.name, readTextFile( member.path ) );
         const std::string zip = packZip( entries );
-        const std::filesystem::path zipTarget = std::filesystem::path( options.targetZip );
+        const std::filesystem::path zipTarget = sicnu::portable::pathFromUtf8( options.targetZip );
         std::error_code parentError;
         std::filesystem::create_directories( zipTarget.parent_path(), parentError );
         if ( !writeAtomically( zipTarget, zip ) )

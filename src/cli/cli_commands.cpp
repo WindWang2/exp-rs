@@ -2362,10 +2362,9 @@ int commandData( QStringList args, const CliIO &io )
                               {}, "cannot read prefetch spec: " + specPath );
         Json::Value spec;
         {
-            Json::CharReaderBuilder builder;
+            // #2759: bounded parse — depth pin + byte cap.
             std::string errors;
-            std::stringstream specStream( specText );
-            if ( !Json::parseFromStream( builder, specStream, &spec, &errors ) )
+            if ( !sicnu::jsonio::parseBounded( specText, spec, &errors, 128, 64 * 1024 * 1024 ) )
                 return io.finish( false, "data", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
                                   {}, "invalid prefetch spec JSON: " + errors );
         }
@@ -2748,10 +2747,9 @@ int commandData( QStringList args, const CliIO &io )
                                   {}, "cannot read cube spec: " + specPath );
             Json::Value spec;
             {
-                Json::CharReaderBuilder builder;
+                // #2759: bounded parse — depth pin + byte cap.
                 std::string errors;
-                std::stringstream specStream( specText );
-                if ( !Json::parseFromStream( builder, specStream, &spec, &errors ) )
+                if ( !sicnu::jsonio::parseBounded( specText, spec, &errors, 128, 64 * 1024 * 1024 ) )
                     return io.finish( false, "data", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
                                       {}, "invalid cube spec JSON: " + errors );
             }
@@ -2895,10 +2893,9 @@ int commandData( QStringList args, const CliIO &io )
                                       {}, "cannot read mirror spec: " + specPath );
                 Json::Value spec;
                 {
-                    Json::CharReaderBuilder builder;
+                    // #2759: bounded parse — depth pin + byte cap.
                     std::string errors;
-                    std::stringstream specStream( specText );
-                    if ( !Json::parseFromStream( builder, specStream, &spec, &errors ) )
+                    if ( !sicnu::jsonio::parseBounded( specText, spec, &errors, 128, 64 * 1024 * 1024 ) )
                         return io.finish( false, "data", {},
                                           exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
                                           {}, "invalid mirror spec JSON: " + errors );

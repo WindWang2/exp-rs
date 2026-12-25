@@ -11,6 +11,7 @@
   CROSS_TRACK_FINDINGS.md CT-1.)
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "teaching/lab_completion_ledger.h"
@@ -20,7 +21,6 @@
 
 #include <json/json.h>
 
-#include <unistd.h>
 
 #include <filesystem>
 #include <fstream>
@@ -66,7 +66,7 @@ Json::Value passingGradeTranscript()
 std::filesystem::path tempDir( const char *tag )
 {
   auto dir = std::filesystem::temp_directory_path()
-    / ( std::string( "r18e_ledger_" ) + tag + "_" + std::to_string( ::getpid() ) );
+    / ( std::string( "r18e_ledger_" ) + tag + "_" + std::to_string( exprs_test::localPid() ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
   return dir;

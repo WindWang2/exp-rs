@@ -6,6 +6,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/stac/stac_mapper.h"
 
 #include "geospatial/crs/crs_policy.h"
@@ -86,6 +87,10 @@ StacItem StacItem::parse( const Json::Value &item )
   StacItem parsed;
   parsed.id = requireString( item, "id", "stac_item" );
   parsed.stacVersion = optionalString( item, "stac_version" );
+  // #2774: the top-level collection id is the ONLY collection fact a STAC
+  // item carries — dropping it here made every downstream collection filter
+  // compare against an empty string.
+  parsed.collection = optionalString( item, "collection" );
 
   const Json::Value &properties = item["properties"];
   if ( !properties.isObject() )
@@ -215,10 +220,10 @@ StacItem StacItem::parse( const Json::Value &item )
 StacItem StacItem::parseText( const std::string &jsonText )
 {
   Json::Value parsed;
-  Json::CharReaderBuilder builder;
-  std::istringstream stream( jsonText );
+  // #2759: bounded parse — a deeply nested item SIGSEGVed the default
+  // recursive reader past any catch.
   std::string errors;
-  if ( !Json::parseFromStream( builder, stream, &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( jsonText, parsed, &errors, 128, 64 * 1024 * 1024 ) )
     throw GeoError( ErrorCode::InvalidArgument, "STAC item is not valid JSON: " + errors );
   return parse( parsed );
 }
@@ -245,6 +250,8 @@ Json::Value StacItem::toJson() const
   item["type"] = "Feature";
   item["stac_version"] = stacVersion.empty() ? "1.0.0" : stacVersion;
   item["id"] = id;
+  if ( !collection.empty() )
+    item["collection"] = collection;
   Json::Value extensions( Json::arrayValue );
   if ( !epsg.empty() )
     extensions.append( "https://stac-extensions.github.io/projection/v1.1.0/schema.json" );

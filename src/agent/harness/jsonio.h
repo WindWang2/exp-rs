@@ -8,6 +8,7 @@
 // No Qt and no extra link edge, so processing, the app, and the harness can
 // share it.
 
+#include "platform/portable.h"
 #include <json/json.h>
 
 #include <cstddef>
@@ -26,7 +27,9 @@ inline std::string_view bytesOf( const char *data, long long size )
 }
 
 inline bool parseBounded( std::string_view bytes, Json::Value &out, std::string *error,
-                          int stackLimit = 128, std::size_t maxBytes = 256 * 1024 )
+                          int stackLimit = 128, std::size_t maxBytes = 256 * 1024,
+                          bool rejectDupKeys = false, bool failIfExtra = false,
+                          bool allowComments = true )
 {
   if ( bytes.size() > maxBytes )
   {
@@ -36,7 +39,13 @@ inline bool parseBounded( std::string_view bytes, Json::Value &out, std::string 
   }
   Json::CharReaderBuilder builder;
   builder["collectComments"] = false;
+  if ( !allowComments )
+    builder["allowComments"] = false;
   builder["stackLimit"] = stackLimit;
+  if ( rejectDupKeys )
+    builder["rejectDupKeys"] = true;
+  if ( failIfExtra )
+    builder["failIfExtra"] = true;
   const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   const char *begin = bytes.data();
   // string_view::data() may be nullptr when empty. jsoncpp wants a range.
@@ -70,7 +79,9 @@ inline bool parseBounded( std::string_view bytes, Json::Value &out, std::string 
 inline bool readFileBounded( const std::string &path, std::string &out, std::string *error,
                              std::size_t maxBytes = 256 * 1024 )
 {
-  std::ifstream input( path, std::ios::binary );
+  // UTF-8 path bytes — narrow ifstream construction would decode them
+  // through the ANSI code page on Windows (X-EN-04-F07).
+  std::ifstream input( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !input )
   {
     if ( error )

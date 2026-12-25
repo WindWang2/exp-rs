@@ -41,7 +41,6 @@ bool MatchIndex::build( const SpectralLibrary::Library &library, MatchIndex *out
 
     out->m_library = &library;
     out->m_buckets.clear();
-    out->m_lastStats = Stats{};
 
     // Buckets keyed by EXACT (band count, grid bytes) — a linear scan over the
     // (small) bucket list with full vector equality, so correctness never
@@ -134,10 +133,18 @@ std::vector<float> MatchIndex::resampleQueryToBucket(
 
 std::vector<SpectralLibrary::MatchScore> MatchIndex::match(
     const std::vector<float> &spectrum, const std::vector<float> &spectrumWavelengths,
-    const Options &options, float nodata ) const
+    const Options &options, float nodata, Stats *outStats ) const
 {
     std::vector<SpectralLibrary::MatchScore> scores;
-    m_lastStats = Stats{};
+    Stats stats;
+    // Copy-out on every return path — the counters accumulate through the
+    // whole scan, so no single early exit may skip publication.
+    struct StatsCopyOut
+    {
+        Stats *out;
+        Stats &src;
+        ~StatsCopyOut() { if ( out ) *out = src; }
+    } copyOut{ outStats, stats };
     if ( !m_library || spectrum.empty() )
         return scores;
 
@@ -174,12 +181,12 @@ std::vector<SpectralLibrary::MatchScore> MatchIndex::match(
                 // The whole bucket is incomparable — exactly like the
                 // brute-force path, which would attempt (and fail) one
                 // resample per entry.
-                m_lastStats.resamplesAvoided +=
+                stats.resamplesAvoided +=
                     static_cast<int>( bucket.entryIndices.size() );
                 continue;
             }
-            ++m_lastStats.resamplesPerformed;
-            m_lastStats.resamplesAvoided += static_cast<int>( bucket.entryIndices.size() ) - 1;
+            ++stats.resamplesPerformed;
+            stats.resamplesAvoided += static_cast<int>( bucket.entryIndices.size() ) - 1;
         }
 
         for ( std::size_t m = 0; m < bucket.entryIndices.size(); ++m )
@@ -203,7 +210,7 @@ std::vector<SpectralLibrary::MatchScore> MatchIndex::match(
                     SpectralClassification::spectralDivergence( queryEff.data(), entryData,
                                                                 bucket.bands, nodata );
                 scores.push_back( std::move( score ) );
-                ++m_lastStats.entriesScored;
+                ++stats.entriesScored;
             }
             else
             {
@@ -240,7 +247,7 @@ std::vector<SpectralLibrary::MatchScore> MatchIndex::match(
                 }
                 candidate.angleDegrees = angleDegrees;
                 candidates.push_back( candidate );
-                ++m_lastStats.entriesPrescreened;
+                ++stats.entriesPrescreened;
             }
         }
     }
@@ -330,7 +337,7 @@ std::vector<SpectralLibrary::MatchScore> MatchIndex::match(
         score.divergence = SpectralClassification::spectralDivergence(
             queryEff.data(), entry.spectrum.data(), bucket.bands, nodata );
         scores.push_back( std::move( score ) );
-        ++m_lastStats.entriesScored;
+        ++stats.entriesScored;
     }
     return scores;
 }

@@ -110,6 +110,11 @@ Json::Value RsSarDisplacementOperator::run( const Json::Value &params, RSOperato
     const std::string outputPath = requireString( params, "output" );
     const int band = getInt( params, "band", 1 );
     double wavelengthUm = getDouble( params, "wavelengthUm", 0.0 );
+    // EN-11-F06: NaN slips the `<= 0` fallback below (the comparison is
+    // false), then non-finite wavelengths poison the phase-to-metric scale
+    // silently — non-finite input is a contract violation, not a fallback.
+    if ( !std::isfinite( wavelengthUm ) )
+        throw RSOperatorError( ErrorCode::InvalidParameter, "wavelengthUm must be finite" );
     const double warnThreshold = getDouble( params, "warnThreshold", 0.02 );
     if ( !( warnThreshold >= 0.0 && warnThreshold <= 1.0 ) )
         throw RSOperatorError( ErrorCode::InvalidParameter, "warnThreshold must be in [0, 1]" );

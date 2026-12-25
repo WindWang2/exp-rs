@@ -5,6 +5,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
+#include "agent/harness/jsonio.h"
 #include "geospatial/fabric/mirror.h"
 
 #include "geospatial/fabric/object_store.h"
@@ -123,13 +124,37 @@ Json::Value readManifest( const std::string &mirrorDirectory )
     // whole mirror payload (fail closed, same as a corrupt parse).
     return Json::Value();
   std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-  Json::CharReaderBuilder builder;
-  std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  // #2759: bounded parse (depth pin + byte cap) — an unbounded recursive
+  // parse of a hostile manifest SIGSEGVs past any catch.
   Json::Value parsed;
-  if ( !reader->parse( text.data(), text.data() + text.size(), &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( text, parsed, nullptr, 128, 64 * 1024 * 1024 ) )
     return Json::Value();   // corrupt manifest — caller counts the skip
   return parsed;
+}
+
+/// True when the chunks directory holds at least one regular file.
+/// X-IO-02-F10: decides whether a MISSING manifest means "empty mirror"
+/// (no chunks — nothing at stake) or "unknown state" (chunks present — the
+/// manifest may have been lost, so the payload is evidence, not garbage).
+bool chunksDirHasAnyFile( const std::string &mirrorDirectory )
+{
+  const std::string chunkDir = mirrorDirectory + "/" + kMirrorChunkDir;
+  std::error_code ec;
+  for ( std::filesystem::directory_iterator it( sicnu::portable::pathFromUtf8( chunkDir ), ec ), end;
+        !ec && it != end; it.increment( ec ) )
+  {
+    std::error_code statusEc;
+    if ( std::filesystem::is_regular_file( it->symlink_status( statusEc ) ) && !statusEc )
+      return true;
+  }
+  return false;
+}
+
+/// True when the manifest file itself is absent (vs present-but-empty).
+bool manifestFileMissing( const std::string &mirrorDirectory )
+{
+  VSIStatBufL statBuffer;
+  return VSIStatL( ( mirrorDirectory + "/" + kMirrorManifest ).c_str(), &statBuffer ) != 0;
 }
 
 /// Serialize for publication under the same 64 MiB bound the reader enforces:
@@ -154,6 +179,12 @@ struct CachedManifest
   Json::Value value;
   std::uint64_t size = 0;
   std::int64_t mtime = 0;
+  // X-EN-06-F16: the inode joins the key — a cross-process REPLACE of the
+  // manifest lands on a fresh inode even when size/mtime are preserved,
+  // so the stale snapshot can no longer pose as current. (An in-place
+  // rewrite that also preserves size+mtime is a deliberately adversarial
+  // act outside this cache's honesty contract.)
+  std::uint64_t inode = 0;
 };
 std::mutex g_manifestCacheMutex;
 std::map<std::string, CachedManifest> g_manifestCache;
@@ -168,10 +199,12 @@ Json::Value manifestSnapshot( const std::string &mirrorDirectory )
     return Json::Value( Json::objectValue );
   const std::uint64_t size = static_cast<std::uint64_t>( statBuffer.st_size );
   const std::int64_t mtime = static_cast<std::int64_t>( statBuffer.st_mtime );
+  const std::uint64_t inode = static_cast<std::uint64_t>( statBuffer.st_ino );
   {
     std::lock_guard<std::mutex> lock( g_manifestCacheMutex );
     const auto it = g_manifestCache.find( path );
-    if ( it != g_manifestCache.end() && it->second.size == size && it->second.mtime == mtime )
+    if ( it != g_manifestCache.end() && it->second.size == size && it->second.mtime == mtime &&
+         it->second.inode == inode )
       return it->second.value;
   }
   Json::Value parsed = readManifest( mirrorDirectory );
@@ -185,7 +218,7 @@ Json::Value manifestSnapshot( const std::string &mirrorDirectory )
   // needs the few directories this process replays from.
   if ( g_manifestCache.size() > 8 )
     g_manifestCache.clear();
-  g_manifestCache[path] = CachedManifest { parsed, size, mtime };
+  g_manifestCache[path] = CachedManifest { parsed, size, mtime, inode };
   return parsed;
 }
 
@@ -807,6 +840,14 @@ MirrorVerifyReport verifyMirror( const std::string &mirrorDirectory )
   MirrorVerifyReport report;
   const Json::Value manifest = manifestSnapshot( mirrorDirectory );
   if ( manifest.isNull() || !manifest.isObject() )
+  {
+    report.manifestUnreadable = true;
+    return report;
+  }
+  // X-IO-02-F10: missing manifest + surviving chunks = unknown state, not a
+  // clean empty mirror — report it unreadable so callers don't read
+  // entriesChecked=0 as a passing verification.
+  if ( manifestFileMissing( mirrorDirectory ) && chunksDirHasAnyFile( mirrorDirectory ) )
   {
     report.manifestUnreadable = true;
     return report;
@@ -1608,6 +1649,16 @@ MirrorPruneReport pruneMirror( const std::string &mirrorDirectory,
     // parse would delete payloads it never saw. (A MISSING manifest parses
     // to the empty object — an empty mirror, where every chunk file is
     // orphan and the pass below cleans it.)
+    report.manifestUnreadable = true;
+    return report;
+  }
+  // X-IO-02-F10: a MISSING manifest is only a legitimate empty mirror when
+  // no chunk files exist. Chunks without a manifest are an unknown state —
+  // the manifest may have been lost after the payload was published — so
+  // automatic orphan destruction is refused (fail closed); the operator
+  // repairs or discards the mirror explicitly.
+  if ( manifestFileMissing( mirrorDirectory ) && chunksDirHasAnyFile( mirrorDirectory ) )
+  {
     report.manifestUnreadable = true;
     return report;
   }

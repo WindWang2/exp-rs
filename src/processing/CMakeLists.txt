@@ -177,6 +177,8 @@ add_library(sicnu_processing SHARED
     features/feature_cube.cpp
 
     framework/input_validator.cpp
+    framework/worker_process_guard.h
+    framework/worker_process_guard.cpp
     framework/algorithm_engine.cpp
     framework/algorithm_descriptor.cpp
     framework/schema_validator.cpp
@@ -383,6 +385,8 @@ add_library(sicnu_run_history_core STATIC
     framework/run_record.h
     framework/run_record_store.cpp
     framework/run_record_store.h
+    framework/run_record_export.cpp
+    framework/run_record_export.h
 )
 add_library(Sicnu::run_history_core ALIAS sicnu_run_history_core)
 target_include_directories(sicnu_run_history_core PUBLIC
@@ -416,8 +420,6 @@ add_library(sicnu_task_center STATIC
     framework/fused_chain.cpp
     framework/local_worker_host.cpp
     framework/worker_process_io.h
-    framework/worker_process_guard.h
-    framework/worker_process_guard.cpp
     framework/local_worker_pool.h
     framework/local_worker_pool.cpp
     framework/worker_execution_route.h

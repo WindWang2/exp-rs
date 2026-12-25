@@ -20,6 +20,7 @@
 #include <cstring>
 #include <fstream>
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -450,10 +451,23 @@ void checkFilesystem( EnvDoctorReport &report )
 
   // Unicode path roundtrip: classroom machines and Chinese student data hit
   // this constantly (package C). Probed under temp, cleaned up on all paths.
+  // #2752: the leaf MUST be unpredictable. remove_all below recursively
+  // deletes whatever this path resolves to — a fixed predictable name would
+  // silently wipe anything a user, a crashed earlier run, or another process
+  // left in the shared temp directory. pid + random_device entropy mirrors
+  // the staging-leaf discipline in util/atomic_fs.cpp.
+  static thread_local std::mt19937_64 unicodeRng{ [] {
+    std::random_device rd;
+    return std::mt19937_64{ rd() };
+  }() };
+  const std::string uniqueSuffix =
+    "-" + currentProcessId() + "-" + std::to_string( unicodeRng() );
 #ifdef _WIN32
-  const std::filesystem::path unicodeDir = temp / L"中文目录_诊断";
+  const std::filesystem::path unicodeDir =
+    temp / ( std::wstring( L"中文目录_诊断" ) + std::wstring( uniqueSuffix.begin(), uniqueSuffix.end() ) );
 #else
-  const std::filesystem::path unicodeDir = temp / "\xE4\xB8\xAD\xE6\x96\x87\xE7\x9B\xAE\xE5\xBD\x95_\xE8\xAF\x8A\xE6\x96\xAD";
+  const std::filesystem::path unicodeDir =
+    temp / ( std::string( "\xE4\xB8\xAD\xE6\x96\x87\xE7\x9B\xAE\xE5\xBD\x95_\xE8\xAF\x8A\xE6\x96\xAD" ) + uniqueSuffix );
 #endif
   const std::string unicodeFailure = probeWritable( unicodeDir, probed );
   Json::Value ud;

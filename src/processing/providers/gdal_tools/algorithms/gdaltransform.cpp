@@ -1,4 +1,5 @@
 // src/processing/providers/gdal_tools/algorithms/gdaltransform.cpp
+#include "core/sicnu_url_redaction.h"
 #include "gdaltransform.h"
 #include "tools/tool_path_manager.h"
 
@@ -123,9 +124,9 @@ QVariantMap GdalTransformAlgorithm::processAlgorithm(const QVariantMap &paramete
 
     const QString cmdLine = program + " " + args.join(" ");
     if (feedback) {
-        feedback->pushInfo(QObject::tr("Running: %1").arg(cmdLine));
+        feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::urlredaction::redactLocatorForDisplay(cmdLine)));
     }
-    SICNU_LOG_INFO(SicnuLogTags::GDAL, cmdLine);
+    SICNU_LOG_INFO(SicnuLogTags::GDAL, sicnu::urlredaction::redactLocatorForDisplay(cmdLine));
 
     QProcess proc;
     proc.setProcessChannelMode(QProcess::SeparateChannels);
@@ -159,6 +160,7 @@ QVariantMap GdalTransformAlgorithm::processAlgorithm(const QVariantMap &paramete
     // read inside the poll loop (forwarding to the log is not enough — the
     // post-loop residue is empty on the normal timing, so OUTPUT was written
     // empty and the run still reported success, #2218).
+    constexpr qint64 kMaxCapturedStdoutBytes = 1024 * 1024; // X-EN-03-F06
     QByteArray stdoutData;
     while (proc.state() == QProcess::Running) {
         if (feedback && feedback->isCanceled()) {
@@ -186,12 +188,22 @@ QVariantMap GdalTransformAlgorithm::processAlgorithm(const QVariantMap &paramete
             throw QgsProcessingException(err);
         }
         proc.waitForReadyRead(100);
-        const QByteArray output = proc.readAllStandardOutput();
+        QByteArray output = proc.readAllStandardOutput();
         if (!output.isEmpty()) {
             stdoutData.append(output);
-            if (feedback) {
-                feedback->pushInfo(QString::fromUtf8(output));
+            if (stdoutData.size() > kMaxCapturedStdoutBytes) {
+                // X-EN-03-F06: a tool flooding stdout would otherwise grow
+                // this buffer without bound for the whole run. The payload
+                // is the result contract, so truncation is not an option —
+                // kill the tool and fail the run.
+                proc.terminate();
+                if (!proc.waitForFinished(3000))
+                    proc.kill();
+                throw QgsProcessingException(
+                    QObject::tr("Tool produced more than 1 MiB of output — run aborted (output flood protection)."));
             }
+            if (feedback)
+                feedback->pushInfo(QString::fromUtf8(output));
         }
     }
 

@@ -1,5 +1,6 @@
 // src/operators/runtime/provenance_verify.cpp — consumer-side provenance
 // verification (see the header for the contract).
+#include "agent/harness/jsonio.h"
 #include "operators/runtime/provenance_verify.h"
 
 #include "operators/framework/model_readiness.h"
@@ -154,10 +155,10 @@ ProvenanceVerdict verifyProductProvenance( const std::string &outputPath,
   sidecarFile.close();
 
   Json::Value prov;
-  Json::CharReaderBuilder builder;
-  const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  // #2759: bounded parse — a deeply nested sidecar SIGSEGVed the default
+  // recursive reader past any catch.
   std::string parseErrors;
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &prov, &parseErrors ) )
+  if ( !sicnu::jsonio::parseBounded( std::string_view( raw.constData(), static_cast<std::size_t>( raw.size() ) ), prov, &parseErrors, 128, 16 * 1024 * 1024 ) )
   {
     verdict.state = ProvenanceVerdict::State::MalformedSidecar;
     verdict.detail = "provenance sidecar is not valid JSON: " + parseErrors;

@@ -9,6 +9,7 @@
 #include "operators/framework/rs_schema.h"
 #include "processing/algorithms/spectral_classification.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <gdal.h>
 
@@ -221,14 +222,19 @@ Json::Value RsContinuumRemovalOperator::run( const Json::Value &params, RSOperat
     std::vector<float> bandScratch( maxTilePixels );
     std::vector<float> bandTile( maxTilePixels );
 
+    // Staged publication (#2797): write the full product beside the target
+    // and atomically publish it only after a successful close — a cancel or
+    // I/O failure must never destroy a pre-existing output at outputPath.
+    const std::string stagedOutputPath =
+        sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath );
     QString outErr;
-    GDALDatasetH outDs = createOutputTiff( QString::fromStdString( outputPath ), width, height,
+    GDALDatasetH outDs = createOutputTiff( QString::fromStdString( stagedOutputPath ), width, height,
                                           bandCount, static_cast<int>( GDT_Float32 ),
                                           ds.geoTransform(), ds.projection(), &outErr );
     if ( !outDs )
         throw RSOperatorError( ErrorCode::FileNotWritable,
                               "Failed to create output raster: " + outErr.toStdString() );
-    DatasetFileGuard outGuard{ outDs, QString::fromStdString( outputPath ), false };
+    DatasetFileGuard outGuard{ outDs, QString::fromStdString( stagedOutputPath ), false };
 
     // Output tagging is CONDITIONAL (#473): when any input band declared
     // NoData, or a void spectrum was actually produced, the output declares
@@ -347,8 +353,18 @@ Json::Value RsContinuumRemovalOperator::run( const Json::Value &params, RSOperat
         }
     }
 
-    GDALClose( outDs );
+    // Flush/close failure is a WRITE failure (X-IO-02-F06): disk-full or
+    // driver flush errors surface only here, after all per-block RasterIO
+    // succeeded. Publishing anyway would ship a silently truncated raster.
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outGuard.ds = nullptr;
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "GDALClose failed flushing continuum-removal output — refusing to publish" );
+    }
     outGuard.ds = nullptr;
+    sicnu::geo::atomic_fs::fsyncFile( stagedOutputPath );
+    sicnu::geo::atomic_fs::publishStagedFile( stagedOutputPath, outputPath );
     outGuard.committed = true;
     ds.close();
     context.reportProgress( 1.0, "Continuum removal complete" );

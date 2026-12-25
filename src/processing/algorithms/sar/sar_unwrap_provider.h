@@ -70,6 +70,11 @@ struct UnwrapProviderRequest
     QString workDir;                      ///< scratch parent (caller-owned)
     /// Returns true when the caller wants the call aborted (polled).
     std::function<bool()> cancelQuery;
+    /// Full host-environment inheritance (#2838). Default false: the child
+    /// is a user-selected arbitrary binary and receives only the
+    /// ExternalProcess whitelist baseline; true is the explicit opt-in for
+    /// providers whose deployments genuinely need host variables.
+    bool inheritEnvironment = false;
 };
 
 struct UnwrapProviderResult

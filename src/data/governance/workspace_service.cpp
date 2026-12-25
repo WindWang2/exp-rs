@@ -1,5 +1,6 @@
 // workspace_service.cpp — see workspace_service.h for the contract.
 #include "workspace_service.h"
+#include "secret_locator_store.h"
 
 #include "asset_types.h"
 #include "artifact_store.h"

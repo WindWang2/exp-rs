@@ -4,6 +4,8 @@
 #include "framework/execution_plane.h"
 #include "framework/task_center.h"
 
+#include "geospatial/util/atomic_fs.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -139,29 +141,24 @@ class ExecutionPlaneSubmission : public StudySubmission
             outCommitError = "study.commit_mkdir_failed";
             return false;
         }
-        // Stage the copy INSIDE the target directory, then rename within the
-        // same directory (atomic on POSIX — a previous output at the target
-        // survives a failed rename; the Windows fallback retries once after
-        // removing the target, accepting the narrow tear window there).
-        const QString staged = targetInfo.absoluteFilePath() + QStringLiteral( ".study-staging" );
-        QFile::remove( staged );
-        if ( !QFile::copy( temporary, staged ) )
+        // Stage the copy INSIDE the target directory under a UNIQUE name,
+        // then publish with an atomic-or-false rename. #2840: the fixed
+        // ".study-staging" leaf let concurrent points at the same target
+        // delete each other's staging, and the Windows fallback removed the
+        // old output BEFORE the retry — a failed second rename or a crash in
+        // between lost both generations. renameReplaceQuiet is
+        // rename(2)/ReplaceFileW: the old target survives any failure.
+        const std::string staged = sicnu::geo::atomic_fs::reservedStagedPathFor( m_outputTarget.toStdString() );
+        const QString stagedQ = QString::fromStdString( staged );
+        if ( !QFile::copy( temporary, stagedQ ) )
         {
+            sicnu::geo::atomic_fs::removeFileQuiet( staged );
             outCommitError = "study.commit_copy_failed";
             return false;
         }
-        if ( !QFile::rename( staged, m_outputTarget ) )
+        if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( staged, m_outputTarget.toStdString() ) )
         {
-#ifdef Q_OS_WIN
-            QFile::remove( m_outputTarget );
-            if ( QFile::rename( staged, m_outputTarget ) )
-            {
-                QFile::remove( temporary );
-                outCommittedPath = m_outputTarget.toStdString();
-                return true;
-            }
-#endif
-            QFile::remove( staged );
+            sicnu::geo::atomic_fs::removeFileQuiet( staged );
             outCommitError = "study.commit_rename_failed";
             return false;
         }

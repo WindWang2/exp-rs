@@ -364,3 +364,96 @@ TEST_CASE( "rs:topographic_correction refuses mismatched grids and bad geometry"
   params["solar_zenith"] = 95.0;
   REQUIRE_THROWS_AS( op->run( params, context ), RSOperatorError );
 }
+
+TEST_CASE( "rs:topographic_correction multi-tile halo is exact across the 256px boundary (#2751)",
+           "[topo][operator][e2e][p0-2751]" )
+{
+  // Regression for the flipped halo-copy sign: interior tiles wrote the
+  // DEM neighbourhood two floats past each padded row end (heap corruption)
+  // and read a misaligned gradient window. Single-tile scenes never hit it
+  // because rx0 == xOff makes both sign variants coincide — this scene is
+  // 300px wide so the operator tiles vertically through x = 256.
+  using namespace sicnu::testing;
+  using namespace sicnu::operators;
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  const QString demPath = dir.filePath( "dem.tif" );
+  const QString reflPath = dir.filePath( "refl.tif" );
+  const QString outPath = dir.filePath( "corrected.tif" );
+
+  constexpr int kW = 300;
+  constexpr int kH = 20;
+  constexpr double kK = 0.002;
+  RsSyntheticRasterBuilder demBuilder( kW, kH, 1 );
+  demBuilder.withCrs( "EPSG:32650" );
+  demBuilder.withGeoTransform( 0.0, 30.0, 540.0, -30.0 );
+  for ( int y = 0; y < kH; ++y )
+    for ( int x = 0; x < kW; ++x )
+      demBuilder.withPixel( 1, x, y, static_cast<float>( 0.5 * kK * x * x ) );
+  REQUIRE( !demBuilder.writeToDisk( demPath ).isEmpty() );
+
+  const double zen = 30.0;
+  const double az = 90.0;
+  std::vector<double> truthCosi( static_cast<size_t>( kW ) * kH, 0.0 );
+  for ( int y = 0; y < kH; ++y )
+    for ( int x = 0; x < kW; ++x )
+    {
+      float k9[9];
+      for ( int dy = -1; dy <= 1; ++dy )
+        for ( int dx = -1; dx <= 1; ++dx )
+        {
+          const int xx = std::min( kW - 1, std::max( 0, x + dx ) );
+          const int yy = std::min( kH - 1, std::max( 0, y + dy ) );
+          k9[( dy + 1 ) * 3 + ( dx + 1 )] =
+            static_cast<float>( 0.5 * kK * xx * xx );
+        }
+      double dzdx = 0.0;
+      double dzdy = 0.0;
+      hornGradient( k9, 30.0, 30.0, &dzdx, &dzdy );
+      double slopeDeg = 0.0;
+      double aspectDeg = 0.0;
+      slopeAspectDeg( dzdx, dzdy, &slopeDeg, &aspectDeg );
+      truthCosi[static_cast<size_t>( y ) * kW + x] = illuminationCosine( slopeDeg, aspectDeg, zen, az );
+    }
+
+  RsSyntheticRasterBuilder reflBuilder( kW, kH, 1 );
+  reflBuilder.withCrs( "EPSG:32650" );
+  reflBuilder.withGeoTransform( 0.0, 30.0, 540.0, -30.0 );
+  for ( int y = 0; y < kH; ++y )
+    for ( int x = 0; x < kW; ++x )
+    {
+      const float v = static_cast<float>( 0.1 + 0.5 * truthCosi[static_cast<size_t>( y ) * kW + x] );
+      reflBuilder.withPixel( 1, x, y, v );
+    }
+  REQUIRE( !reflBuilder.writeToDisk( reflPath ).isEmpty() );
+
+  auto op = RSOperatorRegistry::instance().create( "rs:topographic_correction" );
+  REQUIRE( op != nullptr );
+
+  Json::Value params( Json::objectValue );
+  params["input"] = reflPath.toStdString();
+  params["dem"] = demPath.toStdString();
+  params["output"] = outPath.toStdString();
+  params["method"] = "c_correction";
+  params["solar_zenith"] = zen;
+  params["solar_azimuth"] = az;
+
+  RSOperatorContext context;
+  Json::Value result;
+  REQUIRE_NOTHROW( result = op->run( params, context ) );
+  REQUIRE( result["output"].asString() == outPath.toStdString() );
+
+  GdalDatasetWrapper outDs;
+  REQUIRE( outDs.open( outPath ) );
+  std::vector<float> pixels( static_cast<size_t>( kW ) * kH );
+  REQUIRE( outDs.readBandWindow( 1, 0, 0, kW, kH, pixels.data() ) );
+
+  // The exactness must hold EVERYWHERE — the tile seam at x = 256 included.
+  const float expected = static_cast<float>( 0.1 + 0.5 * cosd( 30.0 ) );
+  for ( int y = 0; y < kH; ++y )
+    for ( int x = 0; x < kW; ++x )
+    {
+      const float v = pixels[static_cast<size_t>( y ) * kW + x];
+      REQUIRE( v == Catch::Approx( expected ).margin( 2e-4f ) );
+    }
+}

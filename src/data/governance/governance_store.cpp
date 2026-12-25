@@ -1,5 +1,6 @@
 // governance_store.cpp — see governance_store.h for the contract.
 #include "governance_store.h"
+#include "secret_locator_store.h"
 
 #include "data/query_cursor.h"
 #include "runtime/observability/fault_point.h"
@@ -622,7 +623,22 @@ struct GovernanceStore::Impl
         GovernedAsset a;
         a.assetId = s.text( 0 );
         a.sourceKey = s.text( 1 );
-        a.canonicalSource = s.text( 2 );
+        // Reverse the persistence-time redaction (#2849): rows holding a
+        // sicnu-ref marker resolve back to the real locator through the
+        // secure store. Consumers never see the redacted form in memory.
+        {
+            const QString persisted = s.text( 2 );
+            const QString resolved = sicnu::data::secretlocator::resolveLocator( persisted );
+            // Keep the in-memory pair consistent: when the canonical locator
+            // resolves, the sourceKey's redacted suffix resolves with it, so
+            // consumers comparing providerKey|canonicalSource never mismatch.
+            if ( resolved != persisted && a.sourceKey.endsWith( persisted ) )
+            {
+                a.sourceKey.chop( persisted.size() );
+                a.sourceKey += resolved;
+            }
+            a.canonicalSource = resolved;
+        }
         a.kind = s.text( 3 );
         a.state = s.text( 4 );
         a.persistence = s.text( 5 );
@@ -1031,8 +1047,53 @@ Result<void> GovernanceStore::upsertAsset( const GovernedAsset &asset )
     return upsertAssets( { asset } );
 }
 
-Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &assets )
+namespace
 {
+
+/// Persistence-time secret separation (#2849). Rewrites  asset in place:
+/// a canonicalSource carrying presigning credentials is replaced by its
+/// deterministic redacted identity and the real locator is filed in the
+/// user-local secure store. The sourceKey embeds the canonical locator as
+/// a suffix (provider|canonical by construction) — the same substitution
+/// keeps it consistent AND secret-free. Fails closed: when the secure
+/// store cannot be written the caller must not persist anything, since
+/// the alternative is either leaking the secret into SQLite or silently
+/// dropping it and breaking reopen.
+[[nodiscard]] bool sanitizeAssetSecrets( GovernedAsset &asset, QString *error )
+{
+    using namespace sicnu::data::secretlocator;
+    if ( !locatorHasEmbeddedSecret( asset.canonicalSource ) )
+        return true;
+    QString storeKey;
+    const QString redacted = redactLocator( asset.canonicalSource, &storeKey );
+    if ( storeKey.isEmpty() || !storeSecret( storeKey, asset.canonicalSource ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "secure store unavailable — refusing to persist a credential-bearing locator" );
+        return false;
+    }
+    if ( asset.sourceKey.endsWith( asset.canonicalSource ) )
+    {
+        asset.sourceKey.chop( asset.canonicalSource.size() );
+        asset.sourceKey += redacted;
+    }
+    asset.canonicalSource = redacted;
+    return true;
+}
+
+} // namespace
+
+Result<void> GovernanceStore::upsertAssets( const QVector<GovernedAsset> &requested )
+{
+    // Secret separation (#2849): sanitize BEFORE anything durable happens.
+    QVector<GovernedAsset> assets = requested;
+    for ( GovernedAsset &asset : assets )
+    {
+        QString sanitizeError;
+        if ( !sanitizeAssetSecrets( asset, &sanitizeError ) )
+            return Result<void>::failure( govDiag( QStringLiteral( "store.secret_store" ), sanitizeError ) );
+    }
+
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
         return Result<void>::failure( govDiag( QStringLiteral( "store.closed" ), QStringLiteral( "governance store not open" ) ) );

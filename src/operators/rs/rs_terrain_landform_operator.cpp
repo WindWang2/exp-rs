@@ -19,6 +19,7 @@
 
 #include <array>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -330,11 +331,17 @@ Json::Value RsTerrainLandformOperator::run( const Json::Value &params,
         if ( product == "landform_class" )
         {
             TerrainLandform::LandformClassParams p;
-            const int inner = static_cast<int>( getDouble( params, "inner_radius", 3.0 ) );
-            const int outer = static_cast<int>( getDouble( params, "outer_radius", 15.0 ) );
-            if ( inner <= 0 || outer <= 0 )
+            // Validate in double space BEFORE the int conversion: a huge
+            // finite radius would otherwise truncate as UB (#2749).
+            const double innerD = getDouble( params, "inner_radius", 3.0 );
+            const double outerD = getDouble( params, "outer_radius", 15.0 );
+            if ( !std::isfinite( innerD ) || !std::isfinite( outerD )
+                 || innerD < 1.0 || outerD < 1.0
+                 || innerD > INT_MAX || outerD > INT_MAX )
                 throw RSOperatorError( ErrorCode::InvalidParameter,
-                                       "inner_radius/outer_radius must be positive" );
+                                       "inner_radius/outer_radius must be positive integers in int range" );
+            const int inner = static_cast<int>( innerD );
+            const int outer = static_cast<int>( outerD );
             const double flatSlope = getDouble( params, "flat_slope_deg", 5.0 );
             if ( !std::isfinite( flatSlope ) || flatSlope < 0.0 || flatSlope >= 90.0 )
                 throw RSOperatorError( ErrorCode::InvalidParameter,
@@ -367,13 +374,18 @@ Json::Value RsTerrainLandformOperator::run( const Json::Value &params,
         else // geomorphon
         {
             TerrainLandform::GeomorphonParams p;
-            const int search = static_cast<int>( getDouble( params, "search_radius", 20.0 ) );
-            const int flat = static_cast<int>( getDouble( params, "flat_radius", 2.0 ) );
+            const double searchD = getDouble( params, "search_radius", 20.0 );
+            const double flatD = getDouble( params, "flat_radius", 2.0 );
             const double thresh = getDouble( params, "flat_thresh_deg", 2.0 );
-            if ( search <= 0 || flat < 0 || !std::isfinite( thresh ) || thresh < 0.0
+            if ( !std::isfinite( searchD ) || !std::isfinite( flatD )
+                 || searchD < 1.0 || flatD < 0.0
+                 || searchD > INT_MAX || flatD > INT_MAX
+                 || !std::isfinite( thresh ) || thresh < 0.0
                  || thresh >= 90.0 )
                 throw RSOperatorError( ErrorCode::InvalidParameter,
                                        "invalid geomorphon parameters" );
+            const int search = static_cast<int>( searchD );
+            const int flat = static_cast<int>( flatD );
             p.searchRadiusCells = search;
             p.flatRadiusCells = flat;
             p.flatThreshDeg = thresh;

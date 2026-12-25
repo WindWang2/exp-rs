@@ -10,6 +10,7 @@
 #include "processing/algorithms/spectral_unmixing.h"
 #include "processing/algorithms/nodata_utils.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "geospatial/util/atomic_fs.h"
 #include "rs_spectral_reference_input.h"
 #include "rs_partial_output_guard.h"
 
@@ -140,36 +141,51 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
     const int tileWidth = 512;
     const int tileHeight = 512;
 
+    // Staged publication (#2797 family): both rasters are written beside
+    // their targets and publish as one rollback-protected member group only
+    // after a successful close — a failure or cancel must never destroy
+    // pre-existing products at either path.
+    const std::string stagedOutputPath =
+        sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath );
     GdalDatasetWrapper outDataset;
-    if (!outDataset.create(QString::fromStdString(outputPath), width, height, nEndmembers, GDT_Float32,
+    if (!outDataset.create(QString::fromStdString(stagedOutputPath), width, height, nEndmembers, GDT_Float32,
                            ds.geoTransform(), ds.projection()))
+    {
+        sicnu::geo::atomic_fs::removeFileQuiet( stagedOutputPath );
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to create output abundance dataset: " + outputPath);
+    }
 
-    QStringList guardedPaths{ QString::fromStdString(outputPath) };
+    QStringList guardedPaths{ QString::fromStdString(stagedOutputPath) };
     const std::string errorPath = getString(params, "errorOut", "");
+    const std::string stagedErrorPath =
+        errorPath.empty() ? std::string()
+                          : sicnu::geo::atomic_fs::reservedStagedPathFor( errorPath );
     if (!errorPath.empty())
-        guardedPaths.append(QString::fromStdString(errorPath));
+        guardedPaths.append(QString::fromStdString(stagedErrorPath));
     PartialOutputGuard partialGuard(guardedPaths);
 
     for (int e = 0; e < nEndmembers; ++e)
         outDataset.setBandNoDataValue(e + 1, std::numeric_limits<float>::quiet_NaN());
 
+    // Close the GDAL handles before the guard removes paths: a removal while
+    // a dataset is open is a sharing violation on Windows (fail-open there).
+    // Registered BEFORE the errorOut create — a throw there unwinds through
+    // the guard, and without the close-first hook the abundance dataset was
+    // still open when its path was removed (#2772).
     GdalDatasetWrapper errorDataset;
+    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
+        outDataset.closeWithError(nullptr);
+        errorDataset.closeWithError(nullptr);
+    });
     if (!errorPath.empty())
     {
-        if (!errorDataset.create(QString::fromStdString(errorPath), width, height, 1, GDT_Float32,
+        if (!errorDataset.create(QString::fromStdString(stagedErrorPath), width, height, 1, GDT_Float32,
                                  ds.geoTransform(), ds.projection()))
             throw RSOperatorError(ErrorCode::FileNotWritable,
                                   "Failed to create error output dataset: " + errorPath);
         errorDataset.setBandNoDataValue(1, std::numeric_limits<float>::quiet_NaN());
     }
-    // Close the GDAL handles before the guard removes paths: a removal while
-    // a dataset is open is a sharing violation on Windows (fail-open there).
-    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
-        outDataset.closeWithError(nullptr);
-        errorDataset.closeWithError(nullptr);
-    });
 
     std::vector<float> tilePixels(tileWidth * tileHeight * static_cast<size_t>(nBands));
     std::vector<float> bandData(tileWidth * tileHeight);
@@ -286,6 +302,16 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
                                       ? "Failed to finalize reconstruction-error raster"
                                       : errorCloseError.toStdString());
     }
+    // errorOut (dependent) first, abundance (completeness marker) last.
+    sicnu::geo::atomic_fs::fsyncFile( stagedOutputPath );
+    std::vector<std::pair<std::string, std::string>> members;
+    if ( !errorPath.empty() )
+    {
+        sicnu::geo::atomic_fs::fsyncFile( stagedErrorPath );
+        members.emplace_back( stagedErrorPath, errorPath );
+    }
+    members.emplace_back( stagedOutputPath, outputPath );
+    sicnu::geo::atomic_fs::publishStagedMembers( members );
     partialGuard.disarm();
 
     context.reportProgress(1.0, "Spectral unmixing complete");

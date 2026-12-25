@@ -211,7 +211,7 @@ TEST_CASE( "7.0 preprocess clamp/pad and coverage gate parse + validate", "[mode
 
 TEST_CASE( "7.0 runtime.provider parses and is framework-checked", "[models][manifest7]" )
 {
-  setenv( "SICNU_HTTP_ALLOW_PRIVATE", "1", 1 );
+  qputenv( "SICNU_HTTP_ALLOW_PRIVATE", "1" );
   const auto httpModel = parseOk( R"({
       "name": "m7-remote", "task": "segmentation", "framework": "http",
       "runtime": { "provider": { "url": "http://127.0.0.1:9/infer",
@@ -230,12 +230,12 @@ TEST_CASE( "7.0 runtime.provider parses and is framework-checked", "[models][man
       "name": "m7-nourl", "task": "t", "framework": "http",
       "runtime": { "provider": { "timeout_ms": 1 } } })",
                  "framework 'http' requires runtime.provider.url" );
-  unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  qunsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
   expectRefusal( R"({
       "name": "m7-privateurl", "task": "t", "framework": "http",
       "runtime": { "provider": { "url": "http://127.0.0.1:9/infer" } } })",
                  "private / loopback / link-local host" );
-  setenv( "SICNU_HTTP_ALLOW_PRIVATE", "1", 1 );
+  qputenv( "SICNU_HTTP_ALLOW_PRIVATE", "1" );
   expectRefusal( R"({
       "name": "m7-noscript", "task": "t", "framework": "python",
       "runtime": { "provider": { } } })",

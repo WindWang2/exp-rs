@@ -55,6 +55,10 @@ bool QgsWmsSettings::parseUri( const QString &uriString )
   }
 
   mAuth.mHttpHeaders = uri.httpHeaders();
+  // Scope the credentials to the service they were configured for (#2843):
+  // operation URLs inside capabilities are attacker-controlled input, and
+  // without this the authcfg/basic material would follow them onto any host.
+  mAuth.mReferenceUrl = uri.param( u"url"_s );
   mXyz = false; // assume WMS / WMTS
 
   if ( uri.hasParam( u"interpretation"_s ) )
@@ -1834,18 +1838,27 @@ void QgsWmsCapabilities::parseTileSetProfile( const QDomElement &element )
   tileLayer.setLinks.insert( matrixSet.identifier, setLink );
   mTileLayersSupported.append( tileLayer );
 
-  int i = 0;
-  for ( const QString &rS : std::as_const( resolutions ) )
+  // #2754: a malformed WMS-C TileSet can carry NO bounding box — Q_ASSERT is
+  // compiled out of release builds, so at( 0 ) was out-of-bounds in production.
+  if ( tileLayer.boundingBoxes.isEmpty() )
   {
-    double r = rS.toDouble();
-    tileMatrix.identifier = QString::number( i );
-    Q_ASSERT( tileLayer.boundingBoxes.size() == 1 );
-    tileMatrix.matrixWidth = std::ceil( tileLayer.boundingBoxes.at( 0 ).box.width() / tileMatrix.tileWidth / r );
-    tileMatrix.matrixHeight = std::ceil( tileLayer.boundingBoxes.at( 0 ).box.height() / tileMatrix.tileHeight / r );
-    tileMatrix.topLeft = QgsPointXY( tileLayer.boundingBoxes.at( 0 ).box.xMinimum(), tileLayer.boundingBoxes.at( 0 ).box.yMinimum() + tileMatrix.matrixHeight * tileMatrix.tileHeight * r );
-    tileMatrix.tres = r;
-    matrixSet.tileMatrices.insert( r, tileMatrix );
-    i++;
+    QgsDebugMsgLevel( u"WMS-C TileSet '%1' has no bounding box; skipping tile matrix computation"_s.arg( tileLayer.identifier ), 2 );
+  }
+  else
+  {
+    int i = 0;
+    for ( const QString &rS : std::as_const( resolutions ) )
+    {
+      double r = rS.toDouble();
+      tileMatrix.identifier = QString::number( i );
+      const QgsWmsBoundingBoxProperty &bbox = tileLayer.boundingBoxes.at( 0 );
+      tileMatrix.matrixWidth = std::ceil( bbox.box.width() / tileMatrix.tileWidth / r );
+      tileMatrix.matrixHeight = std::ceil( bbox.box.height() / tileMatrix.tileHeight / r );
+      tileMatrix.topLeft = QgsPointXY( bbox.box.xMinimum(), bbox.box.yMinimum() + tileMatrix.matrixHeight * tileMatrix.tileHeight * r );
+      tileMatrix.tres = r;
+      matrixSet.tileMatrices.insert( r, tileMatrix );
+      i++;
+    }
   }
 
   mTileMatrixSets.insert( matrixSet.identifier, matrixSet );
@@ -2489,6 +2502,10 @@ bool QgsWmsCapabilities::detectTileLayerBoundingBox( QgsWmtsTileLayer &tileLayer
       continue;
 
     // take most coarse tile matrix ...
+    // #2755: an empty tileMatrices map has no element before constEnd() —
+    // the decrement itself was UB, before any comparison could guard it.
+    if ( tmsIt->tileMatrices.isEmpty() )
+      continue;
     QMap<double, QgsWmtsTileMatrix>::const_iterator tmIt = --tmsIt->tileMatrices.constEnd();
     if ( tmIt == tmsIt->tileMatrices.constEnd() )
       continue;
@@ -2658,6 +2675,18 @@ void QgsWmsCapabilitiesDownload::abort()
 
 void QgsWmsCapabilitiesDownload::capabilitiesReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
+  // Hard aggregate byte cap (#2845): a hostile or compromised service can
+  // stream an unbounded document — the inactivity timer does not bound
+  // total bytes, and the full buffer goes straight into XML DOM parsing.
+  // 64 MiB is two orders above real-world capabilities documents.
+  constexpr qint64 kMaxCapabilitiesBytes = 64LL * 1024 * 1024;
+  if ( bytesReceived > kMaxCapabilitiesBytes )
+  {
+    mError = tr( "Download of capabilities failed:\nresponse exceeded the %1 byte safety cap" )
+               .arg( kMaxCapabilitiesBytes );
+    mCapabilitiesReply->abort(); // finished() fires with OperationCanceledError
+    return;
+  }
   QString message = tr( "%1 of %2 bytes of capabilities downloaded." ).arg( bytesReceived ).arg( bytesTotal < 0 ? u"unknown number of"_s : QString::number( bytesTotal ) );
   QgsDebugMsgLevel( message, 2 );
   emit statusChanged( message );
@@ -2676,24 +2705,57 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
         emit statusChanged( tr( "Capabilities request redirected." ) );
 
         const QUrl &toUrl = redirect.toUrl();
+        // X-EN-06-F13: the self-loop check below only catches A→A. Rotating
+        // chains (A→B→A or fresh URLs each time) re-issued forever — hops
+        // ride the request chain and the budget is hard.
+        constexpr QNetworkRequest::Attribute kHopsAttribute =
+          static_cast<QNetworkRequest::Attribute>( QNetworkRequest::User + 42 );
+        constexpr int kMaxHops = 5;
+        const int hops = mCapabilitiesReply->request().attribute( kHopsAttribute, 0 ).toInt();
         mCapabilitiesReply->request();
-        if ( toUrl == mCapabilitiesReply->url() )
+        if ( toUrl == mCapabilitiesReply->url() || hops >= kMaxHops )
         {
-          mError = tr( "Redirect loop detected:\n%1" ).arg( toUrl.toString() );
+          mError = hops >= kMaxHops
+            ? tr( "Redirect chain exceeded %1 hops." ).arg( kMaxHops )
+            : tr( "Redirect loop detected:\n%1" ).arg( toUrl.toString() );
           QgsMessageLog::logMessage( mError, tr( "WMS" ) );
           mHttpCapabilitiesResponse.clear();
         }
         else
         {
           QNetworkRequest request( toUrl );
+          request.setAttribute( kHopsAttribute, hops + 1 );
           QgsSetRequestInitiatorClass( request, u"QgsWmsCapabilitiesDownload"_s );
-          if ( !mAuth.setAuthorization( request ) )
+          // #2753: re-applying authorization on a CROSS-origin redirect would
+          // replay the connection's Basic/authcfg secret to the redirect
+          // target host. Credentials are only re-applied when scheme, host
+          // and effective port all match the reply's origin; the redirect
+          // itself is still followed unauthenticated.
+          const QUrl fromUrl = mCapabilitiesReply->url();
+          const auto effectivePort = []( const QUrl &url ) -> int
+          {
+            if ( url.port( -1 ) != -1 )
+              return url.port( -1 );
+            if ( url.scheme().compare( u"https"_s, Qt::CaseInsensitive ) == 0 )
+              return 443;
+            if ( url.scheme().compare( u"http"_s, Qt::CaseInsensitive ) == 0 )
+              return 80;
+            return -1;
+          };
+          const bool sameOrigin = toUrl.scheme().compare( fromUrl.scheme(), Qt::CaseInsensitive ) == 0
+                                  && toUrl.host().compare( fromUrl.host(), Qt::CaseInsensitive ) == 0
+                                  && effectivePort( toUrl ) == effectivePort( fromUrl );
+          if ( sameOrigin && !mAuth.setAuthorization( request ) )
           {
             mHttpCapabilitiesResponse.clear();
             mError = tr( "Download of capabilities failed:\nnetwork request update failed for authentication config" );
             QgsMessageLog::logMessage( mError, tr( "WMS" ) );
             emit downloadFinished();
             return;
+          }
+          if ( !sameOrigin )
+          {
+            QgsMessageLog::logMessage( tr( "Capabilities request redirected to a different origin (%1); credentials not forwarded" ).arg( toUrl.host() ), tr( "WMS" ) );
           }
           request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
           request.setAttribute( QNetworkRequest::CacheLoadControlAttribute, mForceRefresh ? QNetworkRequest::AlwaysNetwork : QNetworkRequest::PreferCache );
@@ -2705,7 +2767,7 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
           QgsDebugMsgLevel( u"redirected getcapabilities:\n%1 forceRefresh=%2"_s.arg( redirect.toString() ).arg( mForceRefresh ), 2 );
           mCapabilitiesReply = QgsNetworkAccessManager::instance()->get( request );
 
-          if ( !mAuth.setAuthorizationReply( mCapabilitiesReply ) )
+          if ( sameOrigin && !mAuth.setAuthorizationReply( mCapabilitiesReply ) )
           {
             mHttpCapabilitiesResponse.clear();
             mCapabilitiesReply->deleteLater();
@@ -2778,8 +2840,13 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
       if ( errorMessage.isEmpty() )
         errorMessage = mCapabilitiesReply->errorString();
 
-      mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
-      QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+      // A byte-cap abort already wrote the precise refusal — do not paper
+      // over it with the cancellation phrase (#2845).
+      if ( mError.isEmpty() )
+      {
+        mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
+        QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+      }
       mHttpCapabilitiesResponse.clear();
     }
   }

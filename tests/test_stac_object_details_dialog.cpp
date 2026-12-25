@@ -52,10 +52,15 @@ TEST_CASE( "STAC thumbnail href cannot inject markup", "[stac][details]" )
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     const QString href = dir.path() + QStringLiteral( "/thumb.png\"><h1>injected<x x=\"" );
+#ifndef _WIN32
+    // Windows forbids `"`<`>` in file names, so the payload file cannot exist
+    // there. That costs no coverage: the assertion targets HTML escaping of
+    // the href STRING, and the generation path never checks file existence.
     QFile file( href );
     REQUIRE( file.open( QIODevice::WriteOnly ) );
     file.write( QByteArray::fromBase64( "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" ) );
     file.close();
+#endif
 
     QgsStacAsset asset( href, QStringLiteral( "thumb" ), QString(),
                         QStringLiteral( "image/png" ), { QStringLiteral( "thumbnail" ) } );

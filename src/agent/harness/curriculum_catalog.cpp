@@ -185,7 +185,7 @@ void CurriculumCatalog::setDirectory( const std::string &directory )
 
 std::string CurriculumCatalog::directory() const
 {
-    return mDirectory.empty() ? defaultDataRoot( "curriculum" ).string() : mDirectory;
+    return mDirectory.empty() ? sicnu::portable::pathToUtf8( defaultDataRoot( "curriculum" ) ) : mDirectory;
 }
 
 void CurriculumCatalog::setPaths( const CurriculumPaths &paths )
@@ -201,8 +201,8 @@ CurriculumPaths CurriculumCatalog::paths() const
 CurriculumPaths CurriculumCatalog::effectivePaths() const
 {
     CurriculumPaths effective = mPaths;
-    if ( effective.labsDir.empty() ) effective.labsDir = defaultDataRoot( "labs" ).string();
-    if ( effective.packsDir.empty() ) effective.packsDir = ( std::filesystem::path( effective.labsDir ) / "packs" ).string();
+    if ( effective.labsDir.empty() ) effective.labsDir = sicnu::portable::pathToUtf8( defaultDataRoot( "labs" ) );
+    if ( effective.packsDir.empty() ) effective.packsDir = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( effective.labsDir ) / "packs" );
     return effective;
 }
 
@@ -212,7 +212,7 @@ std::string resolveLabReference( const std::string &labId, const CurriculumPaths
     std::error_code ec;
 
     // 1. direct labspec document
-    const std::filesystem::path labspec = std::filesystem::path( paths.labsDir ) / ( labId + ".lab.json" );
+    const std::filesystem::path labspec = sicnu::portable::pathFromUtf8( paths.labsDir ) / ( labId + ".lab.json" );
     if ( std::filesystem::is_regular_file( labspec, ec ) )
     {
         std::string error;
@@ -228,7 +228,7 @@ std::string resolveLabReference( const std::string &labId, const CurriculumPaths
     }
 
     // 2. lab-registry canonical / alias
-    const std::filesystem::path registryPath = std::filesystem::path( paths.labsDir ) / "lab-registry.json";
+    const std::filesystem::path registryPath = sicnu::portable::pathFromUtf8( paths.labsDir ) / "lab-registry.json";
     if ( std::filesystem::is_regular_file( registryPath, ec ) )
     {
         std::string error;
@@ -247,7 +247,7 @@ std::string resolveLabReference( const std::string &labId, const CurriculumPaths
                 if ( entry["source"].isString() )
                 {
                     const std::filesystem::path source =
-                        std::filesystem::path( paths.labsDir ) / std::filesystem::path( entry["source"].asString() ).filename();
+                        sicnu::portable::pathFromUtf8( paths.labsDir ) / std::filesystem::path( entry["source"].asString() ).filename();
                     if ( std::filesystem::is_regular_file( source, ec ) )
                     {
                         std::string sourceError;
@@ -461,7 +461,7 @@ void validateCurriculumManifest( const Json::Value &manifest, const CurriculumPa
                     // the owning track's territory, referenced read-only.
                     std::error_code ec;
                     const std::filesystem::path registryPath =
-                        std::filesystem::path( paths.labsDir ) / "lab-registry.json";
+                        sicnu::portable::pathFromUtf8( paths.labsDir ) / "lab-registry.json";
                     bool declared = false;
                     if ( std::filesystem::is_regular_file( registryPath, ec ) )
                     {
@@ -495,7 +495,7 @@ void validateCurriculumManifest( const Json::Value &manifest, const CurriculumPa
                         }
                         std::error_code ec;
                         const std::filesystem::path packPath =
-                            std::filesystem::path( paths.packsDir ) / ( pack.asString() + ".pack.json" );
+                            sicnu::portable::pathFromUtf8( paths.packsDir ) / ( pack.asString() + ".pack.json" );
                         bool present = false;
                         if ( std::filesystem::is_regular_file( packPath, ec ) )
                         {

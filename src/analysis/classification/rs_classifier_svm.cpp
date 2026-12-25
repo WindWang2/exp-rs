@@ -1,10 +1,13 @@
 // rs_classifier_svm.cpp — Phase 10A Task 10.8 + F12 one-vs-rest decision scores.
 
 #include "rs_classifier_svm.h"
+
+#include "geospatial/util/atomic_fs.h"
 #include "rs_class_order.h"
 #include "sicnu_logging.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -153,45 +156,100 @@ cv::Mat RsClassifierSvm::decisionScores( const cv::Mat &X ) const
 
 bool RsClassifierSvm::save( const QString &path ) const
 {
-  if ( !RsClassifierCvBackend<cv::ml::SVM>::save( path ) )
-    return false;
-  if ( !mEnableOvR || mOvrModels.isEmpty() )
-    return true;
-
-  // OvR ensembles are part of the model's contract: persist next to the
-  // main model. Unlike the RF/MLP labels sidecar this is NOT best-effort —
-  // a saved OvR model without its ensemble would silently lose
-  // decisionScores() on reload (fail closed instead).
-  QJsonObject obj;
-  obj.insert( QStringLiteral( "version" ), 1 );
-  obj.insert( QStringLiteral( "classIds" ), RsClassOrder::toJsonArray( mClassLabels ) );
-  QJsonArray signs;
-  for ( int s : mOvrSigns )
-    signs.append( s );
-  obj.insert( QStringLiteral( "signs" ), signs );
-  QFile jsonFile( path + QStringLiteral( ".ovr.json" ) );
-  if ( !jsonFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
-    return false;
-  jsonFile.write( QJsonDocument( obj ).toJson( QJsonDocument::Compact ) );
-  jsonFile.close();
-
-  for ( int c = 0; c < mOvrModels.size(); ++c )
+  // Transactional ensemble publication (#2794): the main YAML, the OvR index
+  // and every per-class OvR model stage beside their targets and publish as
+  // one rollback-protected member group. Any mid-write failure (disk full,
+  // cv exception) discards staged bytes only — a pre-existing model
+  // generation at these paths survives intact, and no truncated fragment
+  // can ever pair with another generation.
+  const QString mainPath = path;
+  const std::string stagedMain =
+      sicnu::geo::atomic_fs::reservedStagedPathFor( mainPath.toStdString() );
+  if ( !RsClassifierCvBackend<cv::ml::SVM>::save( QString::fromStdString( stagedMain ) ) )
   {
-    const QString ovrPath = path + QStringLiteral( ".ovr%1.yaml" ).arg( c );
-    try
+    sicnu::geo::atomic_fs::removeFileQuiet( stagedMain );
+    return false;
+  }
+
+  std::vector<std::pair<std::string, std::string>> members;
+  std::vector<std::string> stagedPaths{ stagedMain };
+  const auto discardAll = [&stagedPaths] {
+    for ( const std::string &staged : stagedPaths )
+      sicnu::geo::atomic_fs::removeFileQuiet( staged );
+  };
+
+  if ( mEnableOvR && !mOvrModels.isEmpty() )
+  {
+    // OvR ensembles are part of the model's contract: persist next to the
+    // main model. Unlike the RF/MLP labels sidecar this is NOT best-effort —
+    // a saved OvR model without its ensemble would silently lose
+    // decisionScores() on reload (fail closed instead).
+    QJsonObject obj;
+    obj.insert( QStringLiteral( "version" ), 1 );
+    obj.insert( QStringLiteral( "classIds" ), RsClassOrder::toJsonArray( mClassLabels ) );
+    QJsonArray signs;
+    for ( int s : mOvrSigns )
+      signs.append( s );
+    obj.insert( QStringLiteral( "signs" ), signs );
+    const QString ovrJsonPath = path + QStringLiteral( ".ovr.json" );
+    const std::string stagedOvrJson =
+        sicnu::geo::atomic_fs::stagedPathFor( ovrJsonPath.toStdString() );
+    const QByteArray ovrBytes = QJsonDocument( obj ).toJson( QJsonDocument::Compact );
+    QFile jsonFile( QString::fromStdString( stagedOvrJson ) );
+    const bool jsonOk = jsonFile.open( QIODevice::WriteOnly | QIODevice::Truncate )
+                        && jsonFile.write( ovrBytes ) == ovrBytes.size();
+    if ( jsonOk )
+      jsonFile.close();
+    if ( !jsonOk || jsonFile.error() != QFileDevice::NoError )
     {
-      mOvrModels[c]->save( ovrPath.toStdString() );
-    }
-    catch ( const cv::Exception &e )
-    {
-      // Leave no partial ensemble behind: an old model reloaded from the
-      // fragments plus the new main YAML would be a silently mismatched pair.
-      qWarning() << "SvmBackend::save — OvR model error:" << e.what();
-      QFile::remove( path + QStringLiteral( ".ovr.json" ) );
-      for ( int prev = 0; prev <= c; ++prev )
-        QFile::remove( path + QStringLiteral( ".ovr%1.yaml" ).arg( prev ) );
+      qWarning() << "SvmBackend::save — failed to write the OvR index completely";
+      discardAll();
       return false;
     }
+    stagedPaths.push_back( stagedOvrJson );
+    members.emplace_back( stagedOvrJson, ovrJsonPath.toStdString() );
+
+    for ( int c = 0; c < mOvrModels.size(); ++c )
+    {
+      const QString ovrPath = path + QStringLiteral( ".ovr%1.yaml" ).arg( c );
+      const std::string stagedOvr =
+          sicnu::geo::atomic_fs::reservedStagedPathFor( ovrPath.toStdString() );
+      try
+      {
+        // cv::Algorithm::save returns void here — failure is an exception OR
+        // a silently missing/empty product, so the staged bytes are verified
+        // after the call (#2794).
+        mOvrModels[c]->save( stagedOvr );
+        const QFileInfo written( QString::fromStdString( stagedOvr ) );
+        if ( !written.exists() || written.size() <= 0 )
+        {
+          qWarning() << "SvmBackend::save — OvR model" << c << "produced no content";
+          discardAll();
+          return false;
+        }
+      }
+      catch ( const cv::Exception &e )
+      {
+        qWarning() << "SvmBackend::save — OvR model error:" << e.what();
+        discardAll();
+        return false;
+      }
+      stagedPaths.push_back( stagedOvr );
+      members.emplace_back( stagedOvr, ovrPath.toStdString() );
+    }
+  }
+
+  // Dependents first, the main YAML last as the completeness marker.
+  members.emplace_back( stagedMain, mainPath.toStdString() );
+  try
+  {
+    sicnu::geo::atomic_fs::publishStagedMembers( members );
+  }
+  catch ( const std::exception &e )
+  {
+    qWarning() << "SvmBackend::save — publication failed:" << e.what();
+    discardAll();
+    return false;
   }
   return true;
 }
