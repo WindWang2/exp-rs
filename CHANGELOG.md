@@ -67,6 +67,47 @@ chunked driver answers "is the full fast suite green?".
   17 need files outside the write scope (`data/**` regeneration etc.); per-item
   reasons in the PR tables. No CI was used — every acceptance fact is a local
   command + exit code (`.planning/foundation-fast-suite-green-202612b/EVIDENCE.md`).
+## [Unreleased] - Network & credential hardening (zcode/security-network-and-credentials-202612)
+
+GOAL 03: the OCR-deep-audit P1s in the network-boundary cluster that open PRs
+#2863/#2864 did not claim — SSRF trust boundary, receive-stage response byte
+caps, URL redaction — plus the behavior contract table. 11 fixed,
+#2847 deferred to track 04 (native conversation runtime untouched).
+
+- **SSRF 信任边界**: GDAL safe-open gate judges the unwrapped innermost
+  http(s) URL — nested `/vsizip//vsicurl/http://…` no longer dials private
+  hosts on the policy-off library path (#2790); `/vsicurl_streaming/` is
+  normalized to the bare URL before the safe-open contract and the guarded
+  branch rebuilds `openPath` as outer wrappers + safe path (#2791); the ops
+  session channel's autonomy gate no longer trusts the wire domain — course
+  policy binds via `AutonomyPolicyHolder` with explicit-injection priority
+  (#2760).
+- **响应接收上限**: CPL HTTP fetch enforces the byte budget mid-transfer via
+  a `CPLHTTPFetchEx` write callback (abort at budget, peak ≈ budget) (#2778);
+  GetCapabilities carries an 8 MiB receive cap incl. the redirected hop
+  (#2779); a single-instant WMS-T time URI builds a start==end request
+  instead of reading `timeParts.at(1)` out of bounds (#2780); a WMTS
+  TileMatrixSet with zero tile matrices is rejected at construction with a
+  typed error, with `sample()`/`identify()` hardened (#2781); RemoteMap
+  capabilities parsing gets body ≤ 8 MiB + DOCTYPE/ENTITY refusal + DOM
+  depth ≤ 64 gates (#2846).
+- **URL 脱敏**: `sicnu::url::redact()` is the single redaction entry (thin
+  delegate over `ResourceUri::display()`); probe `toJson()` (#2776) and the
+  governance persistence sinks — SQLite locator row + repro bundle
+  `inputs.json` (#2849) — emit redacted locators; WMS manual redirects carry
+  authorization only when same-origin (capabilities, identify, gettile,
+  repeated tile request, legend; #2863 idiom) (#2844).
+- **行为契约**: `docs/security/network-boundaries.md` — 15 network entry
+  points × policy × cap, process-level layers, opt-in switches, historical
+  credential detection/cleanup SQL, residuals.
+- Phase 6 adversarial-review hardening: GDAL's `/vsicurl?url=` option form
+  and beyond-bound nested spellings can no longer bypass the safe-open gate
+  (fail-closed `unwrap_depth_exceeded`); `/vsirangecache/`-wrapped spellings
+  no longer reassemble double-wrapped; WMS redirect guards anchor on the
+  ORIGINAL authority, so a two-hop chain cannot re-enable credentials.
+- Regression suite: 11 Catch2 binaries (CTest names contain
+  `_ocr_p1_<issue>`); all network fixtures loopback-only (random ports,
+  scripted responses), no real endpoints.
 
 ## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
 

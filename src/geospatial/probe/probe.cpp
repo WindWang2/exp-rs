@@ -11,6 +11,7 @@
 #include "geospatial/cog/cog_validator.h"
 #include "geospatial/gdal_guard.h"
 #include "geospatial/metadata/canonical_metadata.h"
+#include "geospatial/util/url_redaction.h"
 
 #include "platform/portable.h"
 
@@ -173,11 +174,13 @@ Json::Value ProductDescriptor::toJson() const
 Json::Value ProbeResult::toJson() const
 {
   Json::Value json;
-  // #2776: the serialized path is an export/log artifact — display() masks
-  // userinfo (token-only forms included) and credential-shaped query values
-  // (X-Amz-Signature/SAS/...), while local paths pass through unchanged.
-  json["path"] = ResourceUri::parse( path ).display();
-  json["display_path"] = ResourceUri::parse( displayPath ).display();
+  // OCR P1 #2776: the probe result is tool/CLI output users copy, log and
+  // journal — the raw path may carry token-only userinfo or presigned
+  // signature queries. sicnu::url::redact() keeps the URL readable while
+  // masking userinfo and credential-shaped query values; local paths pass
+  // through unchanged.
+  json["path"] = sicnu::url::redact( path );
+  json["display_path"] = sicnu::url::redact( displayPath );
   json["resource_kind"] = resourceKindName( resourceKind );
   json["decided_by"] = probeStageName( decidedBy );
   json["signature"] = fileSignatureName( signature );
@@ -402,8 +405,11 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
           // not a COG; the corruption itself is reported by the caller's
           // error path or stays a probe note.
           result.isCog = false;
+          // CPL/GDAL error text can embed the raw resource spelling — keep
+          // diagnostics on the same redaction contract as the URI fields
+          // (Phase 6 adversarial review P2-8).
           note( result.diagnostics, probeStageName( ProbeStage::GdalDriver ),
-                std::string( "COG validation skipped: " ) + error.what() );
+                "COG validation skipped: " + sicnu::url::redact( error.what() ) );
         }
       }
 
@@ -492,7 +498,7 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
     catch ( const GeoError &error )
     {
       note( result.diagnostics, probeStageName( ProbeStage::Metadata ),
-            std::string( "metadata inspection skipped: " ) + error.what() );
+            "metadata inspection skipped: " + sicnu::url::redact( error.what() ) );
     }
   }
 

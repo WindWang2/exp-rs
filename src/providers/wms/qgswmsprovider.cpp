@@ -335,6 +335,29 @@ QgsWmsProvider::~QgsWmsProvider()
   QgsDebugMsgLevel( u"deconstructing."_s, 4 );
 }
 
+//! OCR P1 #2844: a manual redirect may only carry the connection's
+//! authentication when it stays on the original authority — scheme, host and
+//! effective port (defaulted per scheme). Cross-origin hops are followed
+//! unauthenticated; re-applying Basic/authcfg credentials on them would leak
+//! the secret to the redirect target. Same idiom as the capabilities-hop
+//! guard (OCR P1 #2844/#2753, open PR #2863).
+static bool wmsRedirectSameOrigin( const QUrl &fromUrl, const QUrl &toUrl )
+{
+  const auto effectivePort = []( const QUrl &url ) -> int
+  {
+    if ( url.port( -1 ) != -1 )
+      return url.port( -1 );
+    if ( url.scheme().compare( u"https"_s, Qt::CaseInsensitive ) == 0 )
+      return 443;
+    if ( url.scheme().compare( u"http"_s, Qt::CaseInsensitive ) == 0 )
+      return 80;
+    return -1;
+  };
+  return toUrl.scheme().compare( fromUrl.scheme(), Qt::CaseInsensitive ) == 0
+         && toUrl.host().compare( fromUrl.host(), Qt::CaseInsensitive ) == 0
+         && effectivePort( toUrl ) == effectivePort( fromUrl );
+}
+
 //! Returns the destination extent in image coordinate of a tile image defined by its extent
 static QRect destinationRect( const QgsRectangle &destinationExtent, const QRectF &tileImageExtent, int imagePixelWidth )
 {
@@ -774,6 +797,16 @@ bool QgsWmsProvider::setImageCrs( QString const &crs )
     if ( !mTileLayer || !mTileMatrixSet )
     {
       appendError( ERR( tr( "Tile layer or tile matrix set not found" ) ) );
+      return false;
+    }
+    // OCR P1 #2781: an existing-but-EMPTY TileMatrixSet passed the null
+    // checks above yet left mNativeResolutions empty; sample() then read
+    // mNativeResolutions.at( 0 ) and identify() walked an empty matrix map
+    // with an uninitialized iterator — both UB in release. A set without
+    // matrices cannot serve tiles: reject at construction.
+    if ( mTileMatrixSet->tileMatrices.isEmpty() )
+    {
+      appendError( ERR( tr( "Tile matrix set '%1' declares no tile matrices" ).arg( mSettings.mTileMatrixSetId ) ) );
       return false;
     }
   }
@@ -1481,15 +1514,15 @@ void QgsWmsProvider::addWmstParameters( QUrlQuery &query )
     if ( uri.contains( u"time"_s ) && !uri.value( u"time"_s ).toString().isEmpty() )
     {
       QString time = uri.value( u"time"_s ).toString();
-      QStringList timeParts = time.split( '/' );
-
-      // WMS-T allows a single instant as well as a start/end interval;
-      // reading timeParts.at( 1 ) unconditionally was out-of-bounds on the
-      // single-value form (#2780).
-      const QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
+      // OCR P1 #2780: a WMS-T time URI may be a single instant — split()
+      // then an unguarded at( 1 ) read out of bounds on exactly that legal
+      // shape (assert abort in debug, OOB read in release). One value means
+      // start == end; anything else keeps the interval form.
+      const QStringList timeParts = time.split( '/' );
+      const QDateTime start = QDateTime::fromString( timeParts.value( 0 ), Qt::ISODateWithMs );
       const QDateTime end = timeParts.size() > 1
-                                ? QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs )
-                                : start;
+                            ? QDateTime::fromString( timeParts.value( 1 ), Qt::ISODateWithMs )
+                            : start;
 
       range = QgsDateTimeRange( start, end );
     }
@@ -1574,15 +1607,14 @@ QString QgsWmsProvider::calculateWmtsTimeDimensionValue() const
     if ( uri.contains( u"time"_s ) && !uri.value( u"time"_s ).toString().isEmpty() )
     {
       QString time = uri.value( u"time"_s ).toString();
-      QStringList timeParts = time.split( '/' );
-
-      // WMS-T allows a single instant as well as a start/end interval;
-      // reading timeParts.at( 1 ) unconditionally was out-of-bounds on the
-      // single-value form (#2780).
-      const QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
+      // OCR P1 #2780: same single-instant fix as addWmstParameters above —
+      // one time value means start == end, never at( 1 ) on a one-element
+      // list.
+      const QStringList timeParts = time.split( '/' );
+      const QDateTime start = QDateTime::fromString( timeParts.value( 0 ), Qt::ISODateWithMs );
       const QDateTime end = timeParts.size() > 1
-                                ? QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs )
-                                : start;
+                            ? QDateTime::fromString( timeParts.value( 1 ), Qt::ISODateWithMs )
+                            : start;
 
       range = QgsDateTimeRange( start, end );
     }
@@ -3466,9 +3498,10 @@ double QgsWmsProvider::sample( const QgsPointXY &point, int band, bool *ok, cons
   Qgis::DataType bandDataType = sourceDataType( band );
   if ( mSettings.mTiled && mTileMatrixSet && ( bandDataType != Qgis::DataType::UnknownDataType && bandDataType != Qgis::DataType::ARGB32 && bandDataType != Qgis::DataType::ARGB32_Premultiplied ) )
   {
+    // OCR P1 #2781: release builds cannot lean on the container invariants —
+    // an empty resolution list must be a typed miss, not at( 0 ) UB.
     if ( mNativeResolutions.isEmpty() )
     {
-      QgsDebugError( u"sample() on a tile layer without tile matrices (#2781)"_s );
       return std::numeric_limits<double>::quiet_NaN();
     }
     const double maximumNativeResolution = mNativeResolutions.at( 0 );
@@ -3699,6 +3732,13 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
 
     const QgsWmtsTileMatrix *tm = nullptr;
 
+    // OCR P1 #2781: the asserts below compile out in release — an empty
+    // matrix map must return a typed identify failure instead of running
+    // `it = prev` on an uninitialized iterator.
+    if ( !mTileMatrixSet || mTileMatrixSet->tileMatrices.isEmpty() )
+    {
+      return QgsRasterIdentifyResult( QGS_ERROR( tr( "Tile matrix set declares no tile matrices" ) ) );
+    }
     Q_ASSERT( mTileMatrixSet );
     Q_ASSERT( !mTileMatrixSet->tileMatrices.isEmpty() );
 
@@ -3851,6 +3891,11 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
     QgsDebugMsgLevel( u"getfeatureinfo: %1"_s.arg( requestUrl.toString() ), 2 );
     QNetworkRequest request( requestUrl );
     request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
+    // OCR P1 #2844 (Phase 6 adversarial review): carry the ORIGINAL authority
+    // on the request (propagated across redirect hops below) — anchoring the
+    // same-origin check on the previous hop would re-enable credentials after
+    // an attacker-side second hop.
+    request.setAttribute( QNetworkRequest::User, requestUrl );
     QgsSetRequestInitiatorClass( request, u"QgsWmsProvider"_s );
     QgsSetRequestInitiatorId( request, u"identify %1,%2"_s.arg( point.x() ).arg( point.y() ) );
     mSettings.authorization().setAuthorization( request );
@@ -4267,14 +4312,31 @@ void QgsWmsProvider::identifyReplyFinished()
       QgsDebugMsgLevel( u"identify request redirected to %1"_s.arg( redirect.toString() ), 2 );
 
       const int redirectHops = redirectHopsInRequest( mIdentifyReply->request() ) + 1;
+      // OCR P1 #2844: only re-authenticate a redirect that stays on the
+      // ORIGINAL authority (carried on the request since the initial hop) —
+      // a cross-origin hop is followed unauthenticated, never handed the
+      // GetFeatureInfo credentials. Anchoring on the previous hop would let
+      // a second, attacker-side hop re-enable credentials.
+      const QUrl originalUrl = mIdentifyReply->request().attribute( QNetworkRequest::User ).value<QUrl>();
+      const bool sameOrigin = wmsRedirectSameOrigin( originalUrl.isEmpty() ? mIdentifyReply->url() : originalUrl,
+                                                     redirect.toUrl() );
+
       mIdentifyReply->deleteLater();
 
       QgsDebugMsgLevel( u"redirected getfeatureinfo: %1"_s.arg( redirect.toString() ), 2 );
       QNetworkRequest request( redirect.toUrl() );
       countRedirectHop( request, redirectHops );
       request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
+      request.setAttribute( QNetworkRequest::User, originalUrl );
       mIdentifyReply = QgsNetworkAccessManager::instance()->get( request );
-      mSettings.authorization().setAuthorizationReply( mIdentifyReply );
+      if ( sameOrigin )
+      {
+        mSettings.authorization().setAuthorizationReply( mIdentifyReply );
+      }
+      else
+      {
+        QgsMessageLog::logMessage( tr( "GetFeatureInfo request redirected to a different origin (%1); credentials not forwarded" ).arg( redirect.toUrl().host() ), tr( "WMS" ) );
+      }
       mIdentifyReply->setProperty( "eventLoop", QVariant::fromValue( qobject_cast<QObject *>( loop ) ) );
       connect( mIdentifyReply, &QNetworkReply::finished, this, &QgsWmsProvider::identifyReplyFinished );
       return;
@@ -5133,10 +5195,24 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
           finish();
         return;
       }
+      // OCR P1 #2844: only re-authenticate a redirect that stays on the
+      // ORIGINAL authority — the TileUrl attribute is set at the initial
+      // tile request and propagated across hops, so it anchors the chain
+      // origin; anchoring on the previous hop would let a second,
+      // attacker-side hop re-enable credentials.
+      const bool sameOrigin = wmsRedirectSameOrigin( tileUrl.isEmpty() ? reply->url() : tileUrl,
+                                                     redirect.toUrl() );
       QNetworkRequest request( redirect.toUrl() );
       countRedirectHop( request, redirectHopsInRequest( reply->request() ) + 1 );
       QgsSetRequestInitiatorClass( request, u"QgsWmsTiledImageDownloadHandler"_s );
-      mAuth.setAuthorization( request );
+      if ( sameOrigin )
+      {
+        mAuth.setAuthorization( request );
+      }
+      else
+      {
+        QgsMessageLog::logMessage( tr( "Tile request redirected to a different origin (%1); credentials not forwarded" ).arg( redirect.toUrl().host() ), tr( "WMS" ) );
+      }
       request.setRawHeader( "Accept", "*/*" );
       request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
       request.setAttribute( QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache );
@@ -5344,7 +5420,19 @@ void QgsWmsTiledImageDownloadHandler::repeatTileRequest( QNetworkRequest const &
     return;
   }
 
-  mAuth.setAuthorization( request );
+  // OCR P1 #2844: a retry of a REDIRECTED tile request must not hand the
+  // credentials to the redirect target — re-authenticate only when the retry
+  // URL stays on the original tile's authority (the TileUrl attribute
+  // carries the pre-redirect URL).
+  const QUrl originalTileUrl = oldRequest.attribute( static_cast<QNetworkRequest::Attribute>( TileUrl ) ).value<QUrl>();
+  if ( originalTileUrl.isEmpty() || wmsRedirectSameOrigin( originalTileUrl, request.url() ) )
+  {
+    mAuth.setAuthorization( request );
+  }
+  else
+  {
+    QgsMessageLog::logMessage( tr( "Tile retry redirected to a different origin (%1); credentials not forwarded" ).arg( request.url().host() ), tr( "WMS" ) );
+  }
   if ( stat.errors < 100 )
   {
     QgsMessageLog::logMessage( tr( "repeat tileRequest %1 tile %2(retry %3)" ).arg( tileReqNo ).arg( tileNo ).arg( retry ), tr( "WMS" ), Qgis::MessageLevel::Info );
@@ -5444,15 +5532,30 @@ void QgsWmsLegendDownloadHandler::startUrl( const QUrl &url )
 
   QgsDebugMsgLevel( u"legend url: %1"_s.arg( url.toString() ), 2 );
 
+  // OCR P1 #2844: only authenticate a hop that stays on the legend fetch's
+  // original authority (mInitialUrl) — a cross-origin redirect is followed
+  // unauthenticated, never handed the Basic/authcfg credentials.
+  const bool sameOrigin = wmsRedirectSameOrigin( mInitialUrl, url );
+
   QNetworkRequest request( url );
   QgsSetRequestInitiatorClass( request, u"QgsWmsLegendDownloadHandler"_s );
-  mSettings.authorization().setAuthorization( request );
+  if ( sameOrigin )
+  {
+    mSettings.authorization().setAuthorization( request );
+  }
+  else
+  {
+    QgsMessageLog::logMessage( tr( "Legend request redirected to a different origin (%1); credentials not forwarded" ).arg( url.host() ), tr( "WMS" ) );
+  }
   request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
   request.setAttribute( QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache );
   request.setAttribute( QNetworkRequest::CacheSaveControlAttribute, true );
 
   mReply = mNetworkAccessManager.get( request );
-  mSettings.authorization().setAuthorizationReply( mReply );
+  if ( sameOrigin )
+  {
+    mSettings.authorization().setAuthorizationReply( mReply );
+  }
 
   connect( mReply, &QNetworkReply::errorOccurred, this, &QgsWmsLegendDownloadHandler::errored );
 

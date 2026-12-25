@@ -1,6 +1,8 @@
 #include "remote_map_capabilities_parser.h"
 
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <QRegularExpression>
 #include <QStringList>
@@ -13,6 +15,80 @@ namespace sicnu::display
 
 namespace
 {
+
+// OCR P1 #2846: the registration probe hands untrusted capabilities bodies
+// straight to QDomDocument. The parse-side gates bound what a hostile origin
+// can make the parser do: a body size ceiling, a DTD/entity refusal (WMS and
+// WMTS capabilities never carry a DOCTYPE — entity expansion is the classic
+// XML bomb), and a DOM nesting-depth ceiling. The receive-stage byte cap on
+// the blockingGet transport lives in network_probe.cpp (open PR #2864); these
+// gates hold on whatever body reaches the parser.
+constexpr qint64 kMaxCapabilitiesBytes = 8ll * 1024 * 1024;
+constexpr int kMaxXmlDepth = 64;
+
+bool exceedsBodyBudget( const QByteArray &xml )
+{
+  return xml.size() > kMaxCapabilitiesBytes;
+}
+
+/// ASCII case-insensitive scan for DTD markers. Only the prolog region can
+/// carry them in a well-formed document, but a hostile body need not be
+/// well-formed yet — scan the whole buffer, it is one bounded pass.
+bool prologCarriesDtd( const QByteArray &xml )
+{
+  const char *needleDoctype = "<!doctype";
+  const char *needleEntity = "<!entity";
+  const int size = xml.size();
+  for ( int i = 0; i < size; ++i )
+  {
+    char c = xml[i] | 0x20; // lowercase ASCII; harmless for the '<'/'!' gates
+    if ( c != '<' )
+      continue;
+    if ( i + 9 > size )
+      break;
+    // Each needle compares over its own length — a fixed 9-byte window read
+    // the terminator of the 8-byte "<!entity" and could never match it
+    // (Phase 6 adversarial review P2-5).
+    bool doctype = true;
+    bool entity = true;
+    for ( int j = 1; j < 9; ++j )
+    {
+      const char lc = xml[i + j] | 0x20;
+      doctype = doctype && lc == needleDoctype[j];
+    }
+    for ( int j = 1; j < 8; ++j )
+    {
+      const char lc = xml[i + j] | 0x20;
+      entity = entity && lc == needleEntity[j];
+    }
+    if ( doctype || entity )
+      return true;
+  }
+  return false;
+}
+
+/// Iterative depth check: a hostile deep document must not overflow this
+/// probe's stack either. True once any element nests deeper than `limit`.
+bool exceedsXmlDepth( const QDomElement &root, int limit )
+{
+  std::vector<std::pair<QDomElement, int>> stack;
+  stack.emplace_back( root, 0 );
+  while ( !stack.empty() )
+  {
+    const QDomElement element = stack.back().first;
+    const int depth = stack.back().second;
+    stack.pop_back();
+    if ( depth > limit )
+      return true;
+    for ( QDomElement child = element.firstChildElement();
+          !child.isNull();
+          child = child.nextSiblingElement() )
+    {
+      stack.emplace_back( child, depth + 1 );
+    }
+  }
+  return false;
+}
 
 /// Returns the local part of a possibly-prefixed tag name ("ows:Identifier" ->
 /// "Identifier"). QDomElement::tagName() preserves the prefix as written.
@@ -160,6 +236,10 @@ data::RemoteMapStructure parseWmsCapabilities( const QByteArray &xml )
   data::RemoteMapStructure structure;
   structure.service = data::RemoteMapService::Wms;
 
+  // OCR P1 #2846: size / DTD / depth gates ahead of the DOM build.
+  if ( exceedsBodyBudget( xml ) || prologCarriesDtd( xml ) )
+    return structure;
+
   QDomDocument doc;
   QString errorMsg;
   int errorLine = 0;
@@ -170,6 +250,8 @@ data::RemoteMapStructure parseWmsCapabilities( const QByteArray &xml )
   // A WMS Capabilities root is <WMS_Capabilities> (1.3.0) or
   // <WMT_MS_Capabilities> (1.1.1).
   const QDomElement root = doc.documentElement();
+  if ( exceedsXmlDepth( root, kMaxXmlDepth ) )
+    return structure;
   const QString rootName = root.tagName().toLower();
   if ( rootName != QStringLiteral( "wms_capabilities" ) &&
        rootName != QStringLiteral( "wmt_ms_capabilities" ) )
@@ -224,6 +306,10 @@ data::RemoteMapStructure parseWmtsCapabilities( const QByteArray &xml )
   data::RemoteMapStructure structure;
   structure.service = data::RemoteMapService::Wmts;
 
+  // OCR P1 #2846: same gates as the WMS parse above.
+  if ( exceedsBodyBudget( xml ) || prologCarriesDtd( xml ) )
+    return structure;
+
   QDomDocument doc;
   QString errorMsg;
   int errorLine = 0;
@@ -232,6 +318,8 @@ data::RemoteMapStructure parseWmtsCapabilities( const QByteArray &xml )
     return structure;
 
   const QDomElement root = doc.documentElement();
+  if ( exceedsXmlDepth( root, kMaxXmlDepth ) )
+    return structure;
   // A WMTS Capabilities root is <Capabilities> under the WMTS namespace. We do
   // not require the namespace URI (services vary); the local name is enough for
   // a reachability+metadata parse.

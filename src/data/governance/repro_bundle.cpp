@@ -5,6 +5,7 @@
 
 #include "data_asset.h"
 #include "data_manager.h"
+#include "geospatial/util/url_redaction.h"
 
 #include "geospatial/util/atomic_fs.h"
 #include "platform/portable.h"
@@ -151,7 +152,11 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
         input.insert( QStringLiteral( "assetId" ), snapshot.id().toString() );
         input.insert( QStringLiteral( "kind" ), assetKindName( snapshot.kind() ) );
         input.insert( QStringLiteral( "displayName" ), snapshot.displayName() );
-        input.insert( QStringLiteral( "locator" ), snapshot.source().canonicalSource );
+        // OCR P1 #2849: inputs.json is a SHAREABLE artifact — a presigned
+        // locator would leak a long-lived credential into every bundle. The
+        // redacted identity keeps the URL readable; local paths are identity.
+        input.insert( QStringLiteral( "locator" ),
+                      QString::fromStdString( sicnu::url::redact( snapshot.source().canonicalSource.toStdString() ) ) );
         input.insert( QStringLiteral( "revision" ), ( qint64 ) snapshot.revision().value() );
         const std::optional<GovernedAsset> row = m_service.store().assetById( snapshot.id().toString() );
         if ( row )
