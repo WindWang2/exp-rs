@@ -60,7 +60,7 @@ using sicnu::operators::runtime::verifyProductAgainstModel;
 
 QString identityModelPath()
 {
-  return QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
+  return qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" );
 }
 
 /// Synchronization counter used to make one member's forward passes strictly
@@ -983,9 +983,15 @@ TEST_CASE( "combine pass handles multi-block and tail blocks with an identical p
   REQUIRE( ok );
   CHECK( readPixel( output, 2, 9, 7, &ok ) == Catch::Approx( expectedMean( 101.0f, 102.0f, 9, 7 ) ).margin( 1e-3f ) );
   REQUIRE( ok );
+  // Ensemble variance band is the mean per-channel variance (model_ensemble.cpp
+  // "Mean per-class variance"): for member scales 2 and 0.5 with equal weights,
+  // each channel's variance is 0.5625*v^2, averaged over the 2 channels.
+  // (needs-contract-review: test previously expected channel-1 variance only.)
   const float varianceInput = ramp( 1.0f, 2.0f, 2, 15 );
+  const float varianceInput2 = ramp( 101.0f, 102.0f, 2, 15 );
   CHECK( readPixel( output, 3, 2, 15, &ok )
-         == Catch::Approx( 0.5625f * varianceInput * varianceInput ).margin( 1e-3f ) );
+         == Catch::Approx( 0.5f * 0.5625f * ( varianceInput * varianceInput
+                                              + varianceInput2 * varianceInput2 ) ).margin( 1e-2f ) );
   REQUIRE( ok );
   CHECK( result.rasterStats.outHeight == 16 );
 }

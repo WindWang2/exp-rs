@@ -219,6 +219,13 @@ VectorWriter VectorWriter::create( const std::string &targetPath, const std::str
     layerCreationOptions.push_back( options.layerCreationOptions.c_str() );
     layerCreationOptions.push_back( nullptr );
   }
+  else if ( options.driver == "CSV" && geometryType != wkbNone )
+  {
+    // Without GEOMETRY=AS_WKT the GDAL CSV driver creates a wkbNone table and
+    // rejects (or drops) every geometry. Persist coordinates as WKT instead.
+    layerCreationOptions.push_back( "GEOMETRY=AS_WKT" );
+    layerCreationOptions.push_back( nullptr );
+  }
 
   // From the moment the raw dataset exists until the VectorWriter object
   // below takes ownership, EVERY failure path must close the handle AND
@@ -491,10 +498,13 @@ void VectorWriter::writeFeature( const Json::Value &attributes, const std::strin
           throw GeoError( ErrorCode::InvalidArgument, "writeFeature: invalid geometry WKT", details );
         }
       }
-      const OGRErr error = OGR_F_SetGeometryDirectly( feature, geometry );
+      // OGR_F_SetGeometryDirectly consumes and destroys the geometry even on
+      // failure, so destroying it again in the error branch double-frees.
+      // Use copying OGR_F_SetGeometry and release our handle exactly once.
+      const OGRErr error = OGR_F_SetGeometry( feature, geometry );
+      OGR_G_DestroyGeometry( geometry );
       if ( error != OGRERR_NONE )
       {
-        OGR_G_DestroyGeometry( geometry );
         throw GeoError( ErrorCode::WriteFailed, "writeFeature: geometry attach failed" );
       }
     }

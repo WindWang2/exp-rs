@@ -35,7 +35,19 @@ QString defaultComponentsDir()
     const QString base = qEnvironmentVariable( "SICNU_CARTOGRAPHY_DIR" );
     return base;
   }
-  return QDir::current().filePath( QStringLiteral( "data/cartography" ) );
+  const QString cwdDefault = QDir::current().filePath( QStringLiteral( "data/cartography" ) );
+  if ( QDir( cwdDefault ).exists() )
+    return cwdDefault;
+  // Build-tree / CTest runs execute from <build>/tests where relative
+  // data/cartography does not exist; fall back to injected source root.
+  const QString srcRoot = qEnvironmentVariable( "SICNU_SOURCE_DIR" );
+  if ( !srcRoot.isEmpty() )
+  {
+    const QString srcData = QDir( srcRoot ).filePath( QStringLiteral( "data/cartography" ) );
+    if ( QDir( srcData ).exists() )
+      return srcData;
+  }
+  return cwdDefault;
 }
 
 bool parseJsonFile( const QString &path, Json::Value *out, QString *error )

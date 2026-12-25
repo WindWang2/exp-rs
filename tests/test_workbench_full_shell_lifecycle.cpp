@@ -44,6 +44,7 @@
 #include "project_context.h"
 #include "shell/secondary_map_view_session.h"
 #include "workbench/workbench_host.h"
+#include "workbench/inspector_host.h"
 #include "workbench/dataset_experiment_panel.h"
 #include "workbench/model_workbench_panel.h"
 #include "workbench/temporal_workbench_panel.h"
@@ -210,6 +211,20 @@ struct ShellFixture
   {
     window.show();
     QTest::qWaitForWindowExposed( &window );
+  }
+
+  ~ShellFixture()
+  {
+    // Containment for the pre-existing InspectorHost teardown UAF (#2808):
+    // QWidget's base destructor deletes child sections after the host's
+    // m_sections member is gone, so registerSection's destroyed callback
+    // mutates a dead QList (flaky SIGABRT / heap corruption in teardown).
+    // The product fix (d714693bf2) rides PR #2863, which owns inspector_host.*;
+    // delete the sections while the host is alive (sixth-wave containment
+    // precedent, see test_session_window_wiring.cpp).
+    for ( sicnu::app::InspectorHost *host : window.findChildren<sicnu::app::InspectorHost *>() )
+      for ( sicnu::app::InspectorSection *section : host->sections() )
+        delete section;
   }
 };
 
@@ -846,7 +861,7 @@ TEST_CASE( "Full shell: work panels share control sizing and toolbox actions fol
   // Match application startup before constructing widgets whose icon sizes
   // depend on font metrics; offscreen platforms may have no system fonts.
   static const int fontId = QFontDatabase::addApplicationFont(
-      QDir( QFileInfo( QString::fromUtf8( __FILE__ ) ).absolutePath() )
+      QDir( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) )
           .filePath( QStringLiteral( "../resources/fonts/IBMPlexSans.ttf" ) ) );
   REQUIRE( fontId >= 0 );
   auto *registry = QgsApplication::processingRegistry();

@@ -168,7 +168,7 @@ TEST_CASE( "Python runtime: Windows probe identity uses the interpreter ABI with
   REQUIRE( QFileInfo::exists( interpreter ) );
   // Execute the actual production payload, rather than a second copy of the
   // ABI selection. Public manager/approval tests cover its C++ binding gate.
-  QFile source( QDir( QFileInfo( QString::fromUtf8( __FILE__ ) ).absolutePath() )
+  QFile source( QDir( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) )
                   .filePath( QStringLiteral( "../src/operators/runtime/python_environment.cpp" ) ) );
   REQUIRE( source.open( QIODevice::ReadOnly ) );
   const QByteArray bytes = source.readAll();

@@ -284,12 +284,17 @@ UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest 
             continue;
         }
         if ( !std::isfinite( raw[i] ) )
+        {
+            // No half-products: a refused plane must not stay reachable from
+            // the caller's result (the entry-point reset only runs per call).
+            result->unwrapped.clear();
             return fail( UnwrapProviderStatus::InvalidOutput,
                          QStringLiteral( "UNWRAP_PROVIDER_INVALID_OUTPUT" ),
                          QStringLiteral( "provider output holds a non-finite sample at "
                                          "linear index %1 (an unmasked hole — the tool did "
                                          "not solve the field)" )
                              .arg( static_cast<qint64>( i ) ) );
+        }
         result->unwrapped[i] = static_cast<double>( raw[i] );
         ++valid;
     }

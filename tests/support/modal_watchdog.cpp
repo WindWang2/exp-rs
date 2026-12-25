@@ -33,6 +33,9 @@
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include <QApplication>
+#include <QCoreApplication>
+#include <QPointer>
+#include <QThread>
 #include <QDialog>
 #include <QMessageBox>
 #include <QPushButton>
@@ -53,7 +56,7 @@ namespace sicnu::test::modalwatchdog
     constexpr int kPollMs = 1500;
 
     std::string g_caseName;
-    QWidget *g_lastModal = nullptr;
+    QPointer<QWidget> g_lastModal = nullptr;
     int g_sightings = 0;
 
     void answerStuckModal( QWidget *modal )
@@ -79,6 +82,13 @@ namespace sicnu::test::modalwatchdog
 
     void poll()
     {
+      auto *app = qobject_cast<QApplication *>( QCoreApplication::instance() );
+      if ( app == nullptr || QThread::currentThread() != app->thread() )
+      {
+        g_lastModal = nullptr;
+        g_sightings = 0;
+        return;
+      }
       QWidget *modal = QApplication::activeModalWidget();
       if ( modal == nullptr )
       {
@@ -116,7 +126,11 @@ namespace sicnu::test::modalwatchdog
           // run. The timer fires inside whatever event loop is spinning,
           // including the nested loop of a stuck modal exec().
           static QTimer *timer = nullptr;
-          if ( timer == nullptr && qApp != nullptr )
+          // qApp is a static_cast macro that is non-null even for a plain
+          // QCoreApplication; guard with qobject_cast or activeModalWidget()
+          // dereferences non-GUI application state and segfaults.
+          if ( timer == nullptr &&
+               qobject_cast<QApplication *>( QCoreApplication::instance() ) != nullptr )
           {
             // Deferred until a QApplication exists — fixtures create it after
             // the first case has already started.

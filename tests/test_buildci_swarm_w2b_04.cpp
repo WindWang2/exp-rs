@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
+#include <QJsonValue>
 
 TEST_CASE( "yolo airplane template declares its detection contract", "[buildci][w2b_04][models]" )
 {

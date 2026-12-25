@@ -14,6 +14,7 @@
 #include <cpl_vsi.h>
 #include <cpl_vsi_virtual.h>
 
+#include <atomic>
 #include <cerrno>
 #include <cstring>
 #include <mutex>
@@ -41,6 +42,15 @@ enum class Mode
   RefuseAll,                ///< /vsicurl? option form
   HostCheckOnly,            ///< /vsiwebhdfs/
 };
+
+#if SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED
+// GDAL >= 3.13 destroys the stock handler when installHooks() re-assigns its
+// prefix, so a PolicyHandler must never forward to the handler it replaced.
+constexpr bool kOriginalAlive = false;
+#else
+// Older GDAL never deletes a replaced handler: the stock handler stays valid.
+constexpr bool kOriginalAlive = true;
+#endif
 
 bool isHttpUrl( const std::string &url )
 {
@@ -73,7 +83,7 @@ class PolicyHandler final : public VSIFilesystemHandler
     OpenResult Open( const char *pszFilename, const char *pszAccess, bool bSetError,
                      CSLConstList papszOptions ) override
     {
-      if ( !offline::blockPrivateNetworks() )
+      if ( stockReachable() )
         return mOriginal->Open( pszFilename, pszAccess, bSetError, papszOptions );
       std::string target;
       if ( !admit( pszFilename, target ) )
@@ -84,7 +94,9 @@ class PolicyHandler final : public VSIFilesystemHandler
         errno = EACCES;
         return OpenResult{};
       }
-      if ( mMode == Mode::HostCheckOnly )
+      // HostCheckOnly passes public hosts to the stock (unpinned) transport;
+      // without a stock handler they take the guarded range cache instead.
+      if ( mMode == Mode::HostCheckOnly && kOriginalAlive )
         return mOriginal->Open( pszFilename, pszAccess, bSetError, papszOptions );
       ensureGuardedRangeCache();
       const std::string cached = RemoteRangeCache::cachedPath( target );
@@ -103,7 +115,7 @@ class PolicyHandler final : public VSIFilesystemHandler
 
     int Stat( const char *pszFilename, VSIStatBufL *pStatBuf, int nFlags ) override
     {
-      if ( !offline::blockPrivateNetworks() )
+      if ( stockReachable() )
         return mOriginal->Stat( pszFilename, pStatBuf, nFlags );
       std::string target;
       if ( !admit( pszFilename, target ) )
@@ -111,7 +123,7 @@ class PolicyHandler final : public VSIFilesystemHandler
         errno = ENOENT;
         return -1;
       }
-      if ( mMode == Mode::HostCheckOnly )
+      if ( mMode == Mode::HostCheckOnly && kOriginalAlive )
         return mOriginal->Stat( pszFilename, pStatBuf, nFlags );
       ensureGuardedRangeCache();
       const std::string cached = RemoteRangeCache::cachedPath( target );
@@ -119,33 +131,42 @@ class PolicyHandler final : public VSIFilesystemHandler
     }
 
     // Listing / metadata go to the origin through the ORIGINAL (unguarded)
-    // transport — under the policy they answer "unknown" instead.
+    // transport — under the policy they answer "unknown" instead (and so they
+    // do whenever no stock handler survives).
     char **ReadDirEx( const char *pszDirname, int nMaxFiles ) override
     {
-      return offline::blockPrivateNetworks() ? nullptr : mOriginal->ReadDirEx( pszDirname, nMaxFiles );
+      return stockReachable() ? mOriginal->ReadDirEx( pszDirname, nMaxFiles ) : nullptr;
     }
     char **SiblingFiles( const char *pszFilename ) override
     {
-      return offline::blockPrivateNetworks() ? nullptr : mOriginal->SiblingFiles( pszFilename );
+      return stockReachable() ? mOriginal->SiblingFiles( pszFilename ) : nullptr;
     }
     char **GetFileMetadata( const char *pszFilename, const char *pszDomain,
                             CSLConstList papszOptions ) override
     {
-      return offline::blockPrivateNetworks() ? nullptr
-                                             : mOriginal->GetFileMetadata( pszFilename, pszDomain, papszOptions );
+      return stockReachable() ? mOriginal->GetFileMetadata( pszFilename, pszDomain, papszOptions )
+                                : nullptr;
     }
     char *GetSignedURL( const char *pszFilename, CSLConstList papszOptions ) override
     {
-      return offline::blockPrivateNetworks() ? nullptr : mOriginal->GetSignedURL( pszFilename, papszOptions );
+      return stockReachable() ? mOriginal->GetSignedURL( pszFilename, papszOptions ) : nullptr;
     }
-    // Pure, network-free answers forward unchanged.
-    int IsCaseSensitive( const char *pszFilename ) override { return mOriginal->IsCaseSensitive( pszFilename ); }
+    // Pure, network-free answers forward unchanged while the stock handler
+    // exists; otherwise the base-class answers for a case-sensitive, remote,
+    // readable filesystem.
+    int IsCaseSensitive( const char *pszFilename ) override
+    {
+      return kOriginalAlive ? mOriginal->IsCaseSensitive( pszFilename ) : TRUE;
+    }
     int HasOptimizedReadMultiRange( const char *pszPath ) override
     {
-      return offline::blockPrivateNetworks() ? FALSE : mOriginal->HasOptimizedReadMultiRange( pszPath );
+      return stockReachable() ? mOriginal->HasOptimizedReadMultiRange( pszPath ) : FALSE;
     }
-    const char *GetActualURL( const char *pszFilename ) override { return mOriginal->GetActualURL( pszFilename ); }
-    const char *GetOptions() override { return mOriginal->GetOptions(); }
+    const char *GetActualURL( const char *pszFilename ) override
+    {
+      return kOriginalAlive ? mOriginal->GetActualURL( pszFilename ) : nullptr;
+    }
+    const char *GetOptions() override { return kOriginalAlive ? mOriginal->GetOptions() : nullptr; }
     // GDAL 3.12 declares this one const (cpl_vsi_virtual.h) while its
     // neighbours are not; the qualifier is version-selected in gdal_compat.h
     // so the override compiles against Ubuntu CI's 3.8 (non-const) and
@@ -153,11 +174,21 @@ class PolicyHandler final : public VSIFilesystemHandler
     // and dropping `override` instead would silently shadow the base.
     bool IsLocal( const char *pszPath ) SICNU_GDAL_VSI_ISLOCAL_CONST override
     {
-      return mOriginal->IsLocal( pszPath );
+      return kOriginalAlive ? mOriginal->IsLocal( pszPath ) : false;
     }
-    bool SupportsRead( const char *pszPath ) override { return mOriginal->SupportsRead( pszPath ); }
+    bool SupportsRead( const char *pszPath ) override
+    {
+      return kOriginalAlive ? mOriginal->SupportsRead( pszPath ) : true;
+    }
 
   private:
+    /// True when the stock handler may be forwarded to: it survived
+    /// installation (older GDAL) and the policy is off.
+    static bool stockReachable()
+    {
+      return kOriginalAlive && !offline::blockPrivateNetworks();
+    }
+
     /// Policy verdict for one spelling; \a target receives the http(s) URL.
     bool admit( const char *pszFilename, std::string &target ) const
     {
@@ -169,11 +200,15 @@ class PolicyHandler final : public VSIFilesystemHandler
       target = name.substr( mPrefix.size() );
       if ( !isHttpUrl( target ) )
         return false; // ftp:// and friends have no guarded transport here
-      return !offline::isPrivateHost( target );
+      // The host check is the policy's; with the policy off the re-routed
+      // read is simply a read (the range cache drops its own guard too).
+      return !offline::blockPrivateNetworks() || !offline::isPrivateHost( target );
     }
 
     std::string mPrefix;
-    VSIFilesystemHandler *mOriginal; // owned by GDAL (InstallHandler replaced, never deleted)
+    // Owned by GDAL. Destroyed by InstallHandler on GDAL >= 3.13
+    // (kOriginalAlive == false: never dereferenced there).
+    VSIFilesystemHandler *mOriginal;
     Mode mMode;
 };
 
@@ -195,6 +230,25 @@ CPLHTTPResult *policyFetch( const char *pszURL, CSLConstList papszOptions, GDALP
 }
 
 std::once_flag g_hooksOnce;
+std::atomic<bool> g_hooksInstalled{ false };
+
+#if SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED
+// Without a stock handler the hooks read through the range cache in BOTH
+// policy states, so on this GDAL the cache's own host guard follows the
+// policy: relaxed while disengaged, guarded again on the next engage. The
+// cache decides by the configuration it was installed with, so a switch
+// re-installs it (dropping cached bytes).
+std::atomic<bool> g_cacheRelaxed{ false };
+
+void reinstallRangeCache( bool blockPrivateNetworks )
+{
+  RemoteRangeCache::uninstall();
+  RangeCacheConfig config;
+  config.blockPrivateNetworks = blockPrivateNetworks;
+  RemoteRangeCache::install( config );
+  g_cacheRelaxed.store( !blockPrivateNetworks );
+}
+#endif
 
 void installHooks()
 {
@@ -241,6 +295,7 @@ void installHooks()
   // httpFetch and no longer depend on this process callback alone; the
   // overrider edit stays deferred to keep the vendored QGIS surface stable.
   CPLHTTPSetFetchCallback( policyFetch, nullptr );
+  g_hooksInstalled.store( true );
 }
 
 } // namespace
@@ -249,11 +304,19 @@ void engageProcessPrivateNetworkBlocking()
 {
   offline::setBlockPrivateNetworks( true );
   std::call_once( g_hooksOnce, installHooks );
+#if SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED
+  if ( g_cacheRelaxed.load() )
+    reinstallRangeCache( true );
+#endif
 }
 
 void disengageProcessPrivateNetworkBlocking()
 {
   offline::setBlockPrivateNetworks( false );
+#if SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED
+  if ( g_hooksInstalled.load() && !g_cacheRelaxed.load() )
+    reinstallRangeCache( false );
+#endif
 }
 
 bool processPrivateNetworkBlockingEngaged()

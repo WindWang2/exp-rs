@@ -14,6 +14,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "narrow targets: ctest registration command names are unique [R1-scripts-P3-18]",
            "[scripts][w4_63][narrowtargets]" )
@@ -42,6 +43,7 @@ print('registration-command-names-unique-ok')
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();
@@ -84,6 +86,7 @@ print('helper-discovery-binding-ok')
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe, tempDir.path() } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();

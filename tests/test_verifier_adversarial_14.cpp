@@ -522,8 +522,27 @@ TEST_CASE( "adversarial G-8e: the evidence-byte budget distrusts an oversized re
     fat.params["expect"]["numeric_domain"] = hugeDomain;
     spec.checks.push_back( fat );
 
-    const StateDomainProvider provider;
-    const VerificationReport report = runSpec( spec, stateOnlyInputs( provider ) );
+    // StateInvariant echoes numeric_domain into evidence.expected. A matching
+    // huge domain from the provider lets the check PASS on equal domains while
+    // producing >256-byte evidence -> budget turns non-failing check Indeterminate.
+    // (needs-contract-review: previously overwrote expected domain on a provider
+    // reporting "linear", which made the check itself Fail and hit the deliberate
+    // anti-laundering rule in check_runner.cpp.)
+    struct HugeDomainProvider : StateProvider
+    {
+        std::string domain;
+        Availability tryGet( const std::string &subject, StateSnapshot &out,
+                             std::string & ) const override
+        {
+            if ( subject != "probe0" )
+                return Availability::Missing;
+            out.numericDomain = domain;
+            return Availability::Found;
+        }
+    };
+    HugeDomainProvider hugeProvider;
+    hugeProvider.domain = hugeDomain;
+    const VerificationReport report = runSpec( spec, stateOnlyInputs( hugeProvider ) );
 
     REQUIRE( report.results.size() == 1 );
     REQUIRE( report.results[0].status == CheckStatus::Indeterminate );
@@ -535,6 +554,15 @@ TEST_CASE( "adversarial G-8e: the evidence-byte budget distrusts an oversized re
     const std::vector<std::string> &codes = report.outcome.failureCodes;
     REQUIRE( std::find( codes.begin(), codes.end(), failure_codes::kBudgetExceeded ) !=
              codes.end() );
+
+    // Anti-laundering companion: when the underlying check genuinely FAILS
+    // (provider reports "linear" != hugeDomain), oversized evidence must NOT
+    // launder Fail into Indeterminate (check_runner.cpp keeps worst verdict).
+    const StateDomainProvider linearProvider;
+    const VerificationReport failReport = runSpec( spec, stateOnlyInputs( linearProvider ) );
+    REQUIRE( failReport.results.size() == 1 );
+    CHECK( failReport.results[0].status == CheckStatus::Fail );
+    CHECK( failReport.budgetUsage.exceeded );
 }
 
 // ---------------------------------------------------------------------------

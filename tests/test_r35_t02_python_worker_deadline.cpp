@@ -64,7 +64,7 @@ struct RegistryReset
 
 std::string dataDir()
 {
-  return ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data" ) ).toStdString();
+  return ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data" ) ).toStdString();
 }
 
 ModelInfo makeWorkerModel( const QTemporaryDir &dir, const std::string &workerScript,
@@ -88,7 +88,7 @@ ModelInfo makeWorkerModel( const QTemporaryDir &dir, const std::string &workerSc
   model.runtime.provider.timeoutMs = timeoutMs;
   // Anchor for relative worker scripts; ours are absolute, but the manifest
   // directory still fences them (resolveModelWorkerScript).
-  model.sourceManifest = ( QFileInfo( __FILE__ ).absolutePath()
+  model.sourceManifest = ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" )
                            + QStringLiteral( "/data/manifest.json" ) )
                            .toStdString();
   return model;

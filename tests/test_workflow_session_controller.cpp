@@ -2,6 +2,12 @@
 #include <catch2/catch_session.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <QElapsedTimer>
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <chrono>
+#include <thread>
+
 #include <QApplication>
 
 #include <memory>
@@ -68,7 +74,7 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun resets state cleanly when 
   CHECK( controller.activePipelineId() == -1 );
   CHECK( controller.pendingTaskId() == -1 );
 
-  // Idempotent second cancel
+  // Idempotent second cancel (idle: hadTrackedWork == false clears immediately)
   controller.cancelActiveRun();
   CHECK_FALSE( controller.isRunInFlight() );
   CHECK( controller.activePipelineId() == -1 );
@@ -94,14 +100,20 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun cancels in-flight pipeline
   const QString sessionId = controller.openTool( QStringLiteral( "lab.preprocess.optical" ) );
   REQUIRE( !sessionId.isEmpty() );
 
+  QStringList runMsgs;
+  QObject::connect( &controller, &WorkflowSessionController::statusMessage,
+                    [&]( const QString &m ) { runMsgs.append( m ); } );
   controller.runFullWorkflow();
+  INFO( "pipeline=" << controller.activePipelineId() << " task=" << controller.pendingTaskId()
+        << " lastMsg=" << ( runMsgs.isEmpty() ? std::string() : runMsgs.last().toStdString() ) );
   REQUIRE( controller.isRunInFlight() );
   const long pipelineBefore = controller.activePipelineId();
   const long taskBefore = controller.pendingTaskId();
   CHECK( ( pipelineBefore >= 0 || taskBefore >= 0 ) );
   controller.cancelActiveRun();
-  CHECK_FALSE( controller.isRunInFlight() );
-  // swarm-review APP-S-2: cancelling only REQUESTS the cancel now. The
+  // #2295: cancelling only requests cancel; m_runInFlight stays armed until
+  // the terminal callback clears it (preventing mid-cancel re-submission).
+  CHECK( controller.isRunInFlight() );
   // tracked ids stay armed so the terminal callback (Canceled, or Completed
   // when the work finished before the cancel landed) still matches
   // onTaskUpdated and can commit the result / register the artifact. Clearing
@@ -128,7 +140,18 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun cancels in-flight pipeline
 
   // Safe idempotent cancel
   controller.cancelActiveRun();
-  CHECK_FALSE( controller.isRunInFlight() );
+  CHECK( controller.isRunInFlight() ); // #2295 idempotent cancel while terminal pending
+  {
+    QElapsedTimer cancelClock;
+    cancelClock.start();
+    while ( controller.isRunInFlight() && cancelClock.elapsed() < 3000 )
+    {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+      std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+  }
+  INFO( "after pump: pipeline=" << controller.activePipelineId() << " task=" << controller.pendingTaskId() );
+  CHECK_FALSE( controller.isRunInFlight() ); // terminal callback clears flag
 }
 
 // Restored regression home (#595): SchemaFormBuilder must round-trip ARRAY
@@ -237,10 +260,31 @@ TEST_CASE( "runFullWorkflow and runUpToNode refuse duplicate submission while in
 
         // The guard is recoverable, not a dead end: cancel re-arms submission.
         controller.cancelActiveRun();
+        // #2295: still armed immediately after cancel request...
+        REQUIRE( controller.isRunInFlight() );
+  {
+    QElapsedTimer cancelClock;
+    cancelClock.start();
+    while ( controller.isRunInFlight() && cancelClock.elapsed() < 3000 )
+    {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+      std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+  }
+        // ...then released by the terminal callback, re-arming submission.
         REQUIRE_FALSE( controller.isRunInFlight() );
         controller.runFullWorkflow();
         REQUIRE( controller.isRunInFlight() );
         controller.cancelActiveRun();
+  {
+    QElapsedTimer cancelClock;
+    cancelClock.start();
+    while ( controller.isRunInFlight() && cancelClock.elapsed() < 3000 )
+    {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+      std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+  }
         REQUIRE_FALSE( controller.isRunInFlight() );
     }
 }

@@ -115,6 +115,16 @@ void requirePlausibleWindow(GdalDatasetWrapper &outDs, int x, int y, int w, int 
 
 TEST_CASE("ImageFusion Benchmark: Bounded Memory & Performance", "[fusion][perf]") {
     ensureGdalInit();
+    // GDAL's block cache defaults to 5 % of physical RAM and retains every
+    // written output block, so on a large host the cache alone exceeds the
+    // growth bound below while the fusion itself retains only tile state.
+    // Cap the cache for this measurement; the process-wide limit goes back
+    // afterwards.
+    struct RestoreCacheMax {
+        GIntBig previous;
+        ~RestoreCacheMax() { GDALSetCacheMax64( previous ); }
+    } restoreCacheMax { GDALGetCacheMax64() };
+    GDALSetCacheMax64( 32 * 1024 * 1024 );
 
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
@@ -132,11 +142,6 @@ TEST_CASE("ImageFusion Benchmark: Bounded Memory & Performance", "[fusion][perf]
     const std::vector<std::string> methods = {"linear", "brovey", "ihs", "pca", "gram_schmidt"};
     const std::vector<int> sizes = {256, 1024, 2048};
 
-    // Peak-RSS baseline before the benchmark loop; the streaming implementation
-    // must keep total growth far below a full-raster materialization of the
-    // largest size (2048^2 x 4 bands x 4 B ≈ 64 MiB per full-raster buffer).
-    const double rssBaseline = getPeakRssMb();
-
     // Warm-up run to load dynamic libraries and GDAL cache
     {
         const QString warmPan = dir.filePath("warm_pan.tif");
@@ -149,6 +154,12 @@ TEST_CASE("ImageFusion Benchmark: Bounded Memory & Performance", "[fusion][perf]
             ImageFusion::processNativeFusion(warmPan, warmMs, warmOut, warmParams, &warmErr);
         }
     }
+
+    // Peak-RSS baseline AFTER warm-up and immediately before the benchmark loop
+    // (getPeakRssMb reads VmHWM, a monotonic high-water mark: taking it before
+    // warm-up charged the warm-up's library/GDAL-cache peak to the loop).
+    // The streaming implementation must keep growth below one full 2048^2x4 buffer.
+    const double rssBaseline = getPeakRssMb();
 
     for (const int size : sizes) {
         const QString panPath = dir.filePath(QString("pan_%1.tif").arg(size));

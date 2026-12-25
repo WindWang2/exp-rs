@@ -14,6 +14,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "benchmark harness: cancelling polls are paced and the workdir is cleaned [R1-scripts-P3-08]",
            "[scripts][w4_56][bench]" )
@@ -43,6 +44,7 @@ print('poll-paced-ok')
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();

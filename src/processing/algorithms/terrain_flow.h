@@ -14,7 +14,8 @@
 //   * flowDirections: D8 steepest descent over the FILLED surface (pass the
 //     fillDepressions output). Direction codes are the ESRI powers-of-two
 //     (E=1, SE=2, S=4, SW=8, W=16, NW=32, N=64, NE=64*2=128 — see the table
-//     below), 0 = sink/undefined (no lower neighbour, flat, or NoData).
+//     below), 0 = sink/undefined (no lower neighbour, or flat); a NoData
+//     cell carries the @a nodata sentinel.
 //     Steepness compares (z − z_nb)/distance with distance in cells
 //     (1 orthogonal, sqrt(2) diagonal); equal steepness resolves to the
 //     first neighbour in the fixed E,SE,S,SW,W,NW,N,NE order (deterministic).

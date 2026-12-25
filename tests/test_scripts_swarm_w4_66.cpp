@@ -13,12 +13,14 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "mutation_checks: trailing --filter is a usage error [R1-scripts-P3-27]",
            "[scripts][w4_66]" )
 {
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "scripts/dev/tests/mutation_checks.py" ),
                    QStringLiteral( "--filter" ) } );

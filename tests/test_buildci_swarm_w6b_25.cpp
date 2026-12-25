@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QString>
+#include <QJsonValue>
 
 TEST_CASE( "contract graph snapshot origins omit unstable source line numbers [F-O-data-contracts-02-02]",
            "[buildci][w6b_25][contracts]" )

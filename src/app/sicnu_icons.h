@@ -62,6 +62,7 @@ inline const QString kErSe = QStringLiteral( ":/icons/er_se" ); // er_se
 inline const QString kExLode = QStringLiteral( ":/icons/ex_lode" ); // ex_lode
 inline const QString kExOrt = QStringLiteral( ":/icons/ex_ort" ); // ex_ort
 inline const QString kExOrtM = QStringLiteral( ":/icons/ex_ort_m_" ); // ex_ort_m_
+inline const QString kExperimentStudio = QStringLiteral( ":/icons/experiment_studio" ); // experiment_studio
 inline const QString kExtrCtBNd = QStringLiteral( ":/icons/extr_ct_b_nd" ); // extr_ct_b_nd
 inline const QString kExtrCtByMSk = QStringLiteral( ":/icons/extr_ct_by_m_sk" ); // extr_ct_by_m_sk
 inline const QString kFeTureExtrCt = QStringLiteral( ":/icons/fe_ture_extr_ct" ); // fe_ture_extr_ct
@@ -90,8 +91,16 @@ inline const QString kIdentify = QStringLiteral( ":/icons/identify" ); // identi
 inline const QString kInterOlTion = QStringLiteral( ":/icons/inter_ol_tion" ); // inter_ol_tion
 inline const QString kLYerMNGer = QStringLiteral( ":/icons/l_yer_m_n_ger" ); // l_yer_m_n_ger
 inline const QString kLYerStCk = QStringLiteral( ":/icons/l_yer_st_ck" ); // l_yer_st_ck
+inline const QString kLabCockpit = QStringLiteral( ":/icons/lab_cockpit" ); // lab_cockpit
 inline const QString kLegend = QStringLiteral( ":/icons/legend" ); // legend
 inline const QString kLegendPNel = QStringLiteral( ":/icons/legend_p_nel" ); // legend_p_nel
+inline const QString kLinkCenter = QStringLiteral( ":/icons/link_center" ); // link_center
+inline const QString kLinkCursor = QStringLiteral( ":/icons/link_cursor" ); // link_cursor
+inline const QString kLinkGroup = QStringLiteral( ":/icons/link_group" ); // link_group
+inline const QString kLinkScale = QStringLiteral( ":/icons/link_scale" ); // link_scale
+inline const QString kLinkUndo = QStringLiteral( ":/icons/link_undo" ); // link_undo
+inline const QString kLinkUnlinkAll = QStringLiteral( ":/icons/link_unlink_all" ); // link_unlink_all
+inline const QString kLinkVisibility = QStringLiteral( ":/icons/link_visibility" ); // link_visibility
 inline const QString kLocTionPin = QStringLiteral( ":/icons/loc_tion_pin" ); // loc_tion_pin
 inline const QString kLogViewer = QStringLiteral( ":/icons/log_viewer" ); // log_viewer
 inline const QString kMActionAddPart = QStringLiteral( ":/icons/mActionAddPart" ); // mActionAddPart
@@ -122,6 +131,9 @@ inline const QString kMeSureAre = QStringLiteral( ":/icons/me_sure_are_" ); // m
 inline const QString kMeSureDist = QStringLiteral( ":/icons/me_sure_dist" ); // me_sure_dist
 inline const QString kMerge = QStringLiteral( ":/icons/merge" ); // merge
 inline const QString kMetDT = QStringLiteral( ":/icons/met_d_t_" ); // met_d_t_
+inline const QString kMissionResume = QStringLiteral( ":/icons/mission_resume" ); // mission_resume
+inline const QString kMissionRetry = QStringLiteral( ":/icons/mission_retry" ); // mission_retry
+inline const QString kMissionTimeline = QStringLiteral( ":/icons/mission_timeline" ); // mission_timeline
 inline const QString kModelBuilder = QStringLiteral( ":/icons/model_builder" ); // model_builder
 inline const QString kModelEvL = QStringLiteral( ":/icons/model_ev_l" ); // model_ev_l
 inline const QString kMoreOTions = QStringLiteral( ":/icons/more_o_tions" ); // more_o_tions
@@ -193,6 +205,7 @@ inline const QString kSubsetCli = QStringLiteral( ":/icons/subset_cli_" ); // su
 inline const QString kTBle = QStringLiteral( ":/icons/t_ble" ); // t_ble
 inline const QString kTaskCancel = QStringLiteral( ":/icons/task_cancel" ); // task_cancel
 inline const QString kTaskRun = QStringLiteral( ":/icons/task_run" ); // task_run
+inline const QString kTeachingAdmin = QStringLiteral( ":/icons/teaching_admin" ); // teaching_admin
 inline const QString kTerrInProfile = QStringLiteral( ":/icons/terr_in_profile" ); // terr_in_profile
 inline const QString kTherL = QStringLiteral( ":/icons/ther_l" ); // ther_l
 inline const QString kTiECoOsite = QStringLiteral( ":/icons/ti_e_co_osite" ); // ti_e_co_osite
@@ -269,6 +282,7 @@ inline const QList<QPair<QString, QString>> kAliasCensus = {
     { QStringLiteral( "ex_lode" ), kExLode },
     { QStringLiteral( "ex_ort" ), kExOrt },
     { QStringLiteral( "ex_ort_m_" ), kExOrtM },
+    { QStringLiteral( "experiment_studio" ), kExperimentStudio },
     { QStringLiteral( "extr_ct_b_nd" ), kExtrCtBNd },
     { QStringLiteral( "extr_ct_by_m_sk" ), kExtrCtByMSk },
     { QStringLiteral( "fe_ture_extr_ct" ), kFeTureExtrCt },
@@ -297,8 +311,16 @@ inline const QList<QPair<QString, QString>> kAliasCensus = {
     { QStringLiteral( "inter_ol_tion" ), kInterOlTion },
     { QStringLiteral( "l_yer_m_n_ger" ), kLYerMNGer },
     { QStringLiteral( "l_yer_st_ck" ), kLYerStCk },
+    { QStringLiteral( "lab_cockpit" ), kLabCockpit },
     { QStringLiteral( "legend" ), kLegend },
     { QStringLiteral( "legend_p_nel" ), kLegendPNel },
+    { QStringLiteral( "link_center" ), kLinkCenter },
+    { QStringLiteral( "link_cursor" ), kLinkCursor },
+    { QStringLiteral( "link_group" ), kLinkGroup },
+    { QStringLiteral( "link_scale" ), kLinkScale },
+    { QStringLiteral( "link_undo" ), kLinkUndo },
+    { QStringLiteral( "link_unlink_all" ), kLinkUnlinkAll },
+    { QStringLiteral( "link_visibility" ), kLinkVisibility },
     { QStringLiteral( "loc_tion_pin" ), kLocTionPin },
     { QStringLiteral( "log_viewer" ), kLogViewer },
     { QStringLiteral( "mActionAddPart" ), kMActionAddPart },
@@ -329,6 +351,9 @@ inline const QList<QPair<QString, QString>> kAliasCensus = {
     { QStringLiteral( "me_sure_dist" ), kMeSureDist },
     { QStringLiteral( "merge" ), kMerge },
     { QStringLiteral( "met_d_t_" ), kMetDT },
+    { QStringLiteral( "mission_resume" ), kMissionResume },
+    { QStringLiteral( "mission_retry" ), kMissionRetry },
+    { QStringLiteral( "mission_timeline" ), kMissionTimeline },
     { QStringLiteral( "model_builder" ), kModelBuilder },
     { QStringLiteral( "model_ev_l" ), kModelEvL },
     { QStringLiteral( "more_o_tions" ), kMoreOTions },
@@ -400,6 +425,7 @@ inline const QList<QPair<QString, QString>> kAliasCensus = {
     { QStringLiteral( "t_ble" ), kTBle },
     { QStringLiteral( "task_cancel" ), kTaskCancel },
     { QStringLiteral( "task_run" ), kTaskRun },
+    { QStringLiteral( "teaching_admin" ), kTeachingAdmin },
     { QStringLiteral( "terr_in_profile" ), kTerrInProfile },
     { QStringLiteral( "ther_l" ), kTherL },
     { QStringLiteral( "ti_e_co_osite" ), kTiECoOsite },

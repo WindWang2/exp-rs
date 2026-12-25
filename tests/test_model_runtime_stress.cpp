@@ -122,7 +122,7 @@ ModelInfo stressModel( const std::string &name, const std::string &artifactPath 
 std::string distinctArtifact( const QTemporaryDir &dir, const std::string &name )
 {
   const QString source =
-    QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
+    qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" );
   QFile in( source );
   if ( !in.open( QIODevice::ReadOnly ) )
     return {};

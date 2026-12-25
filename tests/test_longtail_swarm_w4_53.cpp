@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "snapshot diff ref: wrongly typed schema members raise ValueError not AttributeError [R1-_longtail-P3-47]",
            "[longtail][w4_53][verification12]" )
@@ -31,6 +32,7 @@ TEST_CASE( "snapshot diff ref: wrongly typed schema members raise ValueError not
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "tools/verification12/snapshot_diff_ref.py" ),
                    tmp.filePath( QStringLiteral( "recorded.json" ) ),

@@ -665,8 +665,15 @@ TEST_CASE( "rs:sar_coregister estimates and applies a synthetic global shift",
     const double slope = 0.2;
     auto field = [&]( int band, int x, int y ) -> cfloat {
         (void)band;
-        const unsigned lcg = ( 1103515245u * static_cast<unsigned>( y * w + x + 1 ) + 12345u );
-        const double amp = 0.75 + 0.5 * ( ( lcg >> 16 ) % 1024 ) / 1024.0;
+        // Sparse scatterers on a zero background: magnitude NCC is
+        // uncentred, so a low-contrast white-noise amplitude correlates at
+        // ~0.98 for EVERY shift and no patch clears the best/second peak gate
+        // (#2159). Scatterers on a 13 px grid are farther apart than the ±6
+        // search reaches, so only the true shift overlaps them (an 8 px grid
+        // aliased: shift -6 matched as well); with no background every other
+        // shift scores exactly zero, which also keeps the sub-pixel
+        // refinement idle — the shift lands on the exact integer.
+        const double amp = ( x % 13 == 3 && y % 13 == 3 ) ? 5.0 : 0.0;
         const double phase = slope * x + 0.1 * y;
         return cfloat( static_cast<float>( amp * std::cos( phase ) ),
                        static_cast<float>( amp * std::sin( phase ) ) );
@@ -697,6 +704,9 @@ TEST_CASE( "rs:sar_coregister estimates and applies a synthetic global shift",
     REQUIRE( result["confidentPatches"].asInt64() >= 3 );
 
     // The resampled slave must now agree with the master in the interior.
+    // The compared quantity is the complex sample itself, not arg(): the
+    // background samples are exactly zero and arg() is undefined there (the
+    // sign of a zero does not even survive the resample: 0 + (-0) is +0).
     GdalDatasetWrapper mds;
     REQUIRE( mds.open( master ) );
     std::vector<cfloat> mplane( static_cast<size_t>( w ) * h );
@@ -709,7 +719,8 @@ TEST_CASE( "rs:sar_coregister estimates and applies a synthetic global shift",
         for ( int x = 4; x < w - 4; x += 3 )
         {
             const size_t i = static_cast<size_t>( y ) * w + x;
-            REQUIRE( std::arg( splane[i] ) == Approx( std::arg( mplane[i] ) ).margin( 1e-3 ) );
+            REQUIRE( splane[i].real() == Approx( mplane[i].real() ).margin( 1e-5 ) );
+            REQUIRE( splane[i].imag() == Approx( mplane[i].imag() ).margin( 1e-5 ) );
         }
 }
 

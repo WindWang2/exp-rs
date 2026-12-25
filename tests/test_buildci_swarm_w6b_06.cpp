@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include "support/host_python_process.h"
 #include <QString>
 #include <QTemporaryDir>
 
@@ -45,6 +46,7 @@ QByteArray runSnapshotDiffRef( const QByteArray &recorded, const QByteArray &liv
   }
 
   QProcess process;
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "tools/verification12/snapshot_diff_ref.py" ),

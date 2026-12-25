@@ -1,13 +1,17 @@
 {
   "goal_pattern": {
-    "intent": "image_fusion",
+    "intent": "preprocess",
     "keywords_en": [],
     "keywords_zh": [],
     "modality": "optical"
   },
   "preflight": {
-    "required_assets": [],
-    "required_operators": []
+    "required_assets": [
+      "data/samples/landsat_sample.tif"
+    ],
+    "required_operators": [
+      "rs:image_fusion"
+    ]
   },
   "recipe_id": "lab.lab07_image_fusion",
   "required_assets": [
@@ -36,6 +40,9 @@
       ]
     },
     {
+      "depends_on": [
+        "understand_fusion"
+      ],
       "id": "brovey",
       "index": 1,
       "kind": "operator",
@@ -58,6 +65,9 @@
       ]
     },
     {
+      "depends_on": [
+        "brovey"
+      ],
       "id": "ihs",
       "index": 2,
       "kind": "operator",
@@ -81,6 +91,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "ihs"
+      ],
       "human_only": true,
       "id": "reflect_1",
       "index": 3,
@@ -89,6 +102,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_1"
+      ],
       "human_only": true,
       "id": "reflect_2",
       "index": 4,
@@ -97,6 +113,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_2"
+      ],
       "human_only": true,
       "id": "reflect_3",
       "index": 5,

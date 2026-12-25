@@ -254,7 +254,7 @@ TEST_CASE( "layout:align_items and distribute_items reposition items", "[layout]
   for ( int i = 0; i < 3; ++i )
   {
     const std::string addInput = R"({"layout":"Align","type":"label","properties":{"x":)" +
-                                 std::to_string( 10 + i * 20 ) + R"(,"y":)" + std::to_string( 10 + i * 25 ) + R"(}})";
+                                 std::to_string( 10 + i * 20 ) + R"(,"y":)" + std::to_string( i == 0 ? 10 : ( i == 1 ? 20 : 65 ) ) + R"(}})";
     auto added = run( "layout:add_item", addInput );
     REQUIRE( added.success );
     ids.push_back( QString::fromStdString( added.output["id"].asString() ) );

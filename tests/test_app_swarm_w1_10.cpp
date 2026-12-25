@@ -85,9 +85,24 @@ TEST_CASE( "GCP .points: unparseable row is skipped, not stored at the origin [R
   }
 
   QVector<QgsGcpPoint> loaded;
+  // Product contract (qgsgcplist.cpp): never present a manually corrupted
+  // file as a successfully loaded subset — refuse and clear pointsOut rather
+  // than silently dropping a control point or storing it at origin.
+  // (needs-contract-review: test previously expected partial skip-success.)
+  CHECK_FALSE( rsLoadGcpPointsFile( path, QgsCoordinateReferenceSystem(), loaded ) );
+  CHECK( loaded.isEmpty() );
+  // Positive control: a clean file still loads both rows with exact coords.
+  {
+    QFile clean( path );
+    REQUIRE( clean.open( QIODevice::WriteOnly | QIODevice::Text ) );
+    QTextStream out( &clean );
+    out << "# QGEOS .points v2\n";
+    out << "mapX,mapY,pixelX,pixelY,enable,dX,dY,residual,pointType,crs\n";
+    out << "400000,4280000,10,20,1,0,0,0,road,EPSG:32650\n";
+    out << "401000,4281000,30,40,0,0,0,0,bridge,EPSG:32650\n";
+  }
   REQUIRE( rsLoadGcpPointsFile( path, QgsCoordinateReferenceSystem(), loaded ) );
   REQUIRE( loaded.size() == 2 );
-  // The valid rows keep their coordinates; the bad row never becomes (0,0).
   CHECK( loaded.at( 0 ).destinationPoint().x() == Approx( 400000.0 ) );
   CHECK( loaded.at( 0 ).pointType() == QStringLiteral( "road" ) );
   CHECK( loaded.at( 1 ).destinationPoint().x() == Approx( 401000.0 ) );

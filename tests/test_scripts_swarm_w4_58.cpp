@@ -12,6 +12,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "lab registry gate: malformed steps are typed violations [F-O-data-labs-02-01]",
            "[scripts][w4_58][labs]" )
@@ -56,6 +57,7 @@ print('step-shape-gate-ok')
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe } );
   REQUIRE( process.waitForFinished( 60000 ) );
   INFO( "stderr: " << process.readAllStandardError().toStdString() );
@@ -84,6 +86,7 @@ print('labspec-schema-versioned-steps-ok')
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe } );
   REQUIRE( process.waitForFinished( 60000 ) );
   INFO( "stderr: " << process.readAllStandardError().toStdString() );
@@ -125,6 +128,7 @@ print('corruption-gate-ok')
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();

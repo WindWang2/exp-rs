@@ -990,6 +990,22 @@ TEST_CASE( "M2-Challenge-1: Scratch tile sweeping and preservation matrix",
             REQUIRE( preTiles > 0 );
         }
 
+        // Header contract (resumable_tile_run.h:149): cleanupAfterPublish drops
+        // THIS run's tile directory only — it must NOT touch a sibling run's
+        // deliberately preserved scratch. Clear the premise-proof run's rt-*
+        // dirs here so orphanedTiles below measures THIS run's cleanup of its
+        // own 48 freshly written tiles. (needs-contract-review: previously
+        // counted the pre run's leftover .tl files as main-run orphans.)
+        int removedPreDirs = 0;
+        for ( const auto &entry : std::filesystem::directory_iterator( dir ) )
+            if ( entry.is_directory() &&
+                 entry.path().filename().generic_string().rfind( "rt-", 0 ) == 0 )
+            {
+                std::filesystem::remove_all( entry.path() );
+                ++removedPreDirs;
+            }
+        REQUIRE( removedPreDirs > 0 );
+
         *kernelCounter = 0;
         const auto res = runChunkedOperator( "test:challenge_sweep_def", Json::Value( Json::objectValue ),
                                              ctx, customPart,

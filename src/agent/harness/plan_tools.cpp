@@ -160,7 +160,11 @@ Json::Value renameDuplicateStepIds( Json::Value &plan, const std::string &suffix
 Json::Value dropDanglingOutputs( Json::Value &plan )
 {
   Json::Value actions( Json::arrayValue );
-  if ( !plan.isObject() || !plan["steps"].isArray() || !plan["outputs"].isArray() )
+  // isMember guards are required BEFORE operator[]: non-const Json::Value::operator[]
+  // inserts a null "outputs" member on absent keys, which readAgentPlan then refuses
+  // as present-but-non-array on the next repair pass.
+  if ( !plan.isObject() || !plan.isMember( "steps" ) || !plan.isMember( "outputs" )
+       || !plan["steps"].isArray() || !plan["outputs"].isArray() )
     return actions;
   std::set<std::string> stepIds;
   for ( const Json::Value &step : plan["steps"] )

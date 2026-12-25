@@ -33,7 +33,7 @@ TEST_CASE( "lab pack sensor truth matches generated SAR and hyperspectral fixtur
 
   CHECK( script.contains( QStringLiteral( "before/after pair plus 2-band " ) ) );
   CHECK( script.contains( QStringLiteral( "before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change" ) ) );
-  CHECK( script.contains( QStringLiteral( "hyperspectral scene 128x128 with 10 bands in the VNIR range" ) ) );
+  CHECK( script.contains( QStringLiteral( "hyperspectral scene 256x256 with 10 bands in the VNIR range" ) ) ); // #2460
   CHECK_FALSE( script.contains( QStringLiteral( "before/after pair plus 6-scene " ) ) );
   CHECK_FALSE( script.contains( QStringLiteral( "hyperspectral scene 256x256 with N bands" ) ) );
 }

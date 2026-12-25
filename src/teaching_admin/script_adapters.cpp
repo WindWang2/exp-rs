@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QMutex>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <algorithm>
 
@@ -29,6 +30,15 @@ namespace
 bool interpreterStarts( const QString &program )
 {
     QProcess probe;
+    // Probe the candidate's OWN stdlib, not the harness's embedded-Python
+    // stdlib: CTest pins PYTHONHOME/PYTHONPATH for the CMake-linked runtime,
+    // which breaks a different host python's `import re` (SRE mismatch) and
+    // would wrongly reject a working interpreter (#1474 probe purpose).
+    QProcessEnvironment probeEnv = QProcessEnvironment::systemEnvironment();
+    probeEnv.remove( QStringLiteral( "PYTHONHOME" ) );
+    probeEnv.remove( QStringLiteral( "PYTHONPATH" ) );
+    probeEnv.remove( QStringLiteral( "PYTHONEXECUTABLE" ) );
+    probe.setProcessEnvironment( probeEnv );
     probe.start( program, QStringList{ QStringLiteral( "-c" ), QStringLiteral( "import re" ) } );
     if ( !probe.waitForStarted( 3000 ) )
         return false;

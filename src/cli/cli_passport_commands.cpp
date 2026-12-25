@@ -102,8 +102,15 @@ int commandPassport( QStringList args, const CliIO &io )
     bool diffPresent = false;
     const QString diffPath = takeValue( args, QStringLiteral( "--diff" ), &diffPresent );
     bool pathPresent = false;
-    const QString path = takeValue( args, QStringLiteral( "--path" ), &pathPresent );
+    QString path = takeValue( args, QStringLiteral( "--path" ), &pathPresent );
 
+    // Accept a single positional input file as well as --path <file>.
+    if ( ( !pathPresent || path.isEmpty() ) && args.size() == 1
+         && !args.first().startsWith( QStringLiteral( "--" ) ) )
+    {
+        path = args.takeFirst();
+        pathPresent = true;
+    }
     if ( !pathPresent || path.isEmpty() )
         return passportError( io, "--path <file> is required",
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ) );
@@ -123,7 +130,7 @@ int commandPassport( QStringList args, const CliIO &io )
         sicnu::state::collectDatasetFacts( path.toStdString(), &collectError );
     if ( !facts.has_value() )
         return passportError( io,
-                              collectError.code + ": " + collectError.detail,
+                              path.toStdString() + ": " + collectError.code + ": " + collectError.detail,
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
                               collectError.path );
 

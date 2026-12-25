@@ -672,7 +672,9 @@ TEST_CASE( "R32-T02 WP02: an all-NoData raster publishes NoData everywhere with 
   const TileInferenceStats stats =
     engine.run( path.toStdString(), {}, out.toStdString(), context, feather );
 
-  CHECK( stats.tilesSkippedNoData == 2 );
+  // 1 tile served as the probe forward, 1 skipped without forward (skip
+  // counter excludes the probe forward, so 1+1 do not double-count).
+  CHECK( stats.tilesSkippedNoData == 1 );
   CHECK( stats.tilesProcessed <= 1 );
   REQUIRE( stats.outBands == 4 );
   REQUIRE( QFile::exists( out ) );

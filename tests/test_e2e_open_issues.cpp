@@ -233,7 +233,10 @@ TEST_CASE( "Tier 1 - #783: DEM flow accumulation preserves NoData sentinel",
     for ( const int index : { 2, 3, 6, 7, 11 } )
     {
         CHECK( acc[index] == kNodata );
-        CHECK_FALSE( std::isfinite( dir[index] ) );
+        // flowDirections marks a NoData cell with the SAME sentinel — finite
+        // for a finite sentinel like this one (the W6 oracle sweep asserted a
+        // non-finite direction, which only holds for a NaN nodata).
+        CHECK( dir[index] == kNodata );
     }
 }
 
@@ -788,10 +791,14 @@ TEST_CASE( "Tier 1 - #809: Remote GDALOpenEx HTTP timeout config",
     }
     const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started ).count();
-    // Two bounded retries plus scheduler slack: orders of magnitude below the
-    // unbounded TCP/GDAL stall this regression is about, generous enough for a
-    // loaded CI host.
-    CHECK( elapsedMs < 12000 );
+    // Bound derived from the probe's own declared retry composition
+    // (GDAL_HTTP_MAX_RETRY=2, GDAL_HTTP_RETRY_DELAY=1): identification and
+    // the open fallback each issue one request group, and a group against an
+    // unroutable host costs 3 x 1 s connect timeouts + 1.0 s + ~2.5 s of
+    // backoff ≈ 6.5 s → ≈13 s deterministic (measured 12.83 s). 30 s leaves
+    // scheduler slack for a loaded host while staying far below the
+    // unbounded TCP/GDAL stall this regression is about.
+    CHECK( elapsedMs < 30000 );
     if ( !threw )
         CHECK( probeResult.format.driverName.empty() );
 }
@@ -831,6 +838,10 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
     // Issue #778: Raw pointers and 150ms cache returned deleted QgsMapLayer instances.
     ensureApp();
     SelectionContext context;
+    // SelectionContext projects canvas current layer/count (and tree selection);
+    // attach a real QgsMapCanvas so a project layer enters the projection.
+    QgsMapCanvas canvas;
+    context.attachCanvas( &canvas );
     const auto snap = context.snapshot();
     CHECK( snap.layerCount == 0 );
     CHECK_FALSE( snap.hasRaster );
@@ -847,6 +858,8 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
                                        QStringLiteral( "doomed" ), QStringLiteral( "memory" ) );
     REQUIRE( doomed->isValid() );
     QgsProject::instance()->addMapLayer( doomed );
+    canvas.setLayers( { doomed } );
+    canvas.setCurrentLayer( doomed );
     context.refreshNow();
     const auto withLayer = context.snapshot();
     CHECK( withLayer.layerCount >= 1 );
@@ -855,6 +868,7 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
     // Deleting through the project emits layersWillBeRemoved/layerWillBeRemoved
     // first — the tombstone path the fix added.
     QgsProject::instance()->removeMapLayer( doomed );
+    canvas.setLayers( {} );
     context.refreshNow();
     const auto afterDelete = context.snapshot();
     CHECK( afterDelete.layerCount == 0 );

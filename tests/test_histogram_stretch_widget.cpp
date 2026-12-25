@@ -710,8 +710,9 @@ TEST_CASE("HistogramStretchWidget resetStretch", "[gui][histogram]") {
     REQUIRE(narrowedRenderer != nullptr);
     const QgsContrastEnhancement *narrowed = narrowedRenderer->redContrastEnhancement();
     REQUIRE(narrowed != nullptr);
-    REQUIRE(narrowed->minimumValue() == Catch::Approx(narrowedMin));
-    REQUIRE(narrowed->maximumValue() == Catch::Approx(narrowedMax));
+    // Spin boxes have setDecimals(2): compare against the rounded spin values.
+    REQUIRE(narrowed->minimumValue() == Catch::Approx(minSpin->value()));
+    REQUIRE(narrowed->maximumValue() == Catch::Approx(maxSpin->value()));
 
     widget.resetStretch();
 

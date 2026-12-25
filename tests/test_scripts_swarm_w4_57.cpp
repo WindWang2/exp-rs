@@ -20,6 +20,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include <QJsonValue>
 
 TEST_CASE( "capability knowledge tool: corrupt sidecar aborts gen-meta instead of silent regeneration [R1-scripts-P3-11]",
            "[scripts][w4_57][capability]" )

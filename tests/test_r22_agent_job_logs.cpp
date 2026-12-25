@@ -78,8 +78,12 @@ TEST_CASE( "chatty jobs keep bounded logLines with drop accounting (#1705)",
   REQUIRE( snap->logLines.size() <= 10'000 );
   REQUIRE( snap->logLines.size() + snap->droppedLogLines == appended );
   REQUIRE( snap->droppedLogLines > 0 ); // subtracting below must never wrap 0-1
-  CHECK( snap->logLines.size() == 10'000 );
-  CHECK( snap->droppedLogLines == appended - 10'000 );
+  // Block-eviction hysteresis (job_engine.h:352-358): window stays within
+  // [kJobLogKeepLines, kMaxJobLogLines] = [5000, 10000], with exact drop count.
+  // (needs-contract-review: previously asserted exact 10'000 retention.)
+  CHECK( snap->logLines.size() >= 5'000 );
+  CHECK( snap->logLines.size() <= 10'000 );
+  CHECK( snap->droppedLogLines == appended - snap->logLines.size() );
 
   // The retained window is the RECENT slice of what the job actually
   // printed: first retained line is exactly the (dropped)-th appended

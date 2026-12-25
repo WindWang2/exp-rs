@@ -152,7 +152,12 @@ TEST_CASE( "rs:temporal_smooth E2E: dated stack to smoothed bands, reproducible"
     bool hasNoData = false;
     const double noData = out.bandNoDataValue( 1, &hasNoData );
     CHECK( hasNoData );
-    CHECK( noData == Catch::Approx( -9999.0 ) );
+    // The operator declares NaN as the output NoData: a gap the fit cannot
+    // bridge is written as NaN ("NaN gaps stay NaN unless the fit can bridge
+    // them" — operator help), so the scenes' gap mask is carried as NaN
+    // rather than as the scenes' numeric sentinel. (The W6 oracle sweep had
+    // pinned -9999.0 here; the operator has declared NaN since Platform 3.0.)
+    CHECK( std::isnan( noData ) );
     CHECK( QgsCoordinateReferenceSystem::fromWkt( out.projection() ).authid()
            == QStringLiteral( "EPSG:32648" ) );
     const std::array<double, 6> gt = out.geoTransform();

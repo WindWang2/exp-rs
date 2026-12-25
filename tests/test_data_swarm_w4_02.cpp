@@ -12,6 +12,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "spectral library check: single-entry families report a validation problem [R1-data-P3-01]", "[data][w4_02][spectral]" )
 {
@@ -33,6 +34,7 @@ print('single-family-ok')
 )py" );
 
   QProcess process;
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe, scriptPath } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();
@@ -62,6 +64,7 @@ print('generator-schema-ok')
 )py" );
 
   QProcess process;
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe, scriptPath, schemaPath } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();

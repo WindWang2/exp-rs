@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "function template generator: operator variants survive list quoting [R1-scripts-P3-17]",
            "[scripts][w4_75]" )
@@ -44,6 +45,7 @@ TEST_CASE( "function template generator: operator variants survive list quoting 
   const QString outputPath = root.filePath( QStringLiteral( "help.cpp" ) );
   QProcess process;
   process.setWorkingDirectory( dir.path() );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "scripts/process_function_template.py" ) ),
                    outputPath } );

@@ -427,5 +427,13 @@ TEST_CASE("QualityMosaic maps NaN-only bands back to the declared output NoData 
     REQUIRE(out.readBandData(1, band0.data(), 4, 4));
     REQUIRE(out.readBandData(2, band1.data(), 4, 4));
     CHECK(band0[0] == Catch::Approx(100.0f));
-    CHECK(band1[0] == Catch::Approx(-9999.0f));
+    // The composite may blend sensors whose bands use different finite
+    // sentinels, so it declares NaN — the one value no product band carries
+    // as data — as its output NoData (3a66cd7338). The NaN-only pixel is
+    // therefore NoData through the band's own declaration.
+    bool hasNoData = false;
+    const double declared = out.bandNoDataValue(2, &hasNoData);
+    REQUIRE(hasNoData);
+    CHECK(std::isnan(declared));
+    CHECK(std::isnan(band1[0]));
 }

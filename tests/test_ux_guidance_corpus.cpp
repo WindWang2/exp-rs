@@ -114,20 +114,24 @@ TEST_CASE( "corpus: unknown codes get the honest fallback, not a guess",
 
 // ── scenario: disabled command over an empty workspace ─────────────────────
 
-TEST_CASE( "corpus: rs.spectralIndex disabled over empty workspace explains and suggests",
+// Contract drift (needs-contract-review): rs.spectralIndex moved to
+// workflowRasterTool (task panel picks its input); scenario now uses
+// rs.contrastStretch which still declares the rasterTool predicate. All
+// guidance assertions keep their strength.
+TEST_CASE( "corpus: rs.contrastStretch disabled over empty workspace explains and suggests",
            "[ux-corpus][availability]" )
 {
     composed();
     const ContextualGuidance g = ContextualHelpResolver::resolve(
-        emptyWorkspace(), nullptr, QStringLiteral( "rs.spectralIndex" ) );
+        emptyWorkspace(), nullptr, QStringLiteral( "rs.contrastStretch" ) );
 
     CHECK_FALSE( g.available );
     CHECK_FALSE( g.unavailableReason.isEmpty() );
     CHECK( g.unavailableReasonCode == QStringLiteral( "raster.selected" ) );
     CHECK( g.suggestedCommandId == QStringLiteral( "layer.addRaster" ) );
     CHECK_FALSE( g.detailHelpId.isEmpty() );
-    CHECK( g.detailHelpId == QStringLiteral( "command.rs.spectralIndex" ) );
-    checkNoLeak( QStringList{ g.shortTip, g.unavailableReason }, "rs.spectralIndex disabled" );
+    CHECK( g.detailHelpId == QStringLiteral( "command.rs.contrastStretch" ) );
+    checkNoLeak( QStringList{ g.shortTip, g.unavailableReason }, "rs.contrastStretch disabled" );
 }
 
 // ── scenario: command without an availability predicate ────────────────────

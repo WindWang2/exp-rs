@@ -845,8 +845,10 @@ TEST_CASE( "Scale gates: catalog load, facet search and the solution pipeline st
   QTemporaryDir instDir;
   REQUIRE( instDir.isValid() );
   const QString boundRaster = instDir.filePath( QStringLiteral( "primary.tif" ) );
-  REQUIRE( QFile::copy( QString::fromStdString( ( sourceDir() / "data/test.tif" ).string() ),
-                        boundRaster ) );
+  REQUIRE( QFile::copy(
+    QDir( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) )
+      .filePath( QStringLiteral( "tests/fixtures/lab/terrain_slope_reference.tif" ) ),
+    boundRaster ) );
   const auto instStart = tclock::now();
   sicnu::agent::harness::HarnessError error;
   Json::Value bindings( Json::objectValue );

@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -22,6 +23,8 @@
 #include "operators/runtime/model_runtime.h"
 #include "plugins/framework/plugin_execution_barrier.h"
 #include "plugins/framework/plugin_model_runtime_bridge.h"
+#include "exprs/plugin_registry.h"
+#include "exprs/version.h"
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -86,6 +89,61 @@ struct BridgeFixture
 
     BridgeFixture()
     {
+        // registerPluginModelRuntime's factory lambda calls PluginRegistry::
+        // ensureLoaded(pluginId) on first acquisition. Register a pure-manifest
+        // plugin record for org.bridge.test so ensureLoaded() resolves through
+        // the real registry without dlopen, and restore options on teardown.
+        m_savedOptions = exprs::PluginRegistry::instance().options();
+        const QString dirPath = m_pluginDir.filePath( QStringLiteral( "org.bridge.test" ) );
+        REQUIRE( QDir().mkpath( dirPath ) );
+        QFile manifest( dirPath + QStringLiteral( "/plugin.json" ) );
+        REQUIRE( manifest.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+        const std::string json =
+            "{\n"
+            "  \"manifest_version\": 1,\n"
+            "  \"id\": \"org.bridge.test\",\n"
+            "  \"name\": \"Bridge Test Plugin\",\n"
+            "  \"version\": \"1.0.0\",\n"
+            "  \"api_version\": \"" EXP_RS_PLUGIN_API_VERSION "\",\n"
+            "  \"abi_version\": 1,\n"
+            "  \"entrypoint_kind\": \"manifest\",\n"
+            "  \"capabilities\": [],\n"
+            "  \"permissions\": []\n"
+            "}\n";
+        REQUIRE( manifest.write( json.data(), static_cast<qint64>( json.size() ) )
+                 == static_cast<qint64>( json.size() ) );
+        manifest.close();
+
+        exprs::PluginRegistryOptions opts = m_savedOptions;
+        opts.roots.push_back( m_pluginDir.path().toStdString() );
+        // Test-only plugin is not in any host allow-list (SICNU_PLUGIN_ALLOW).
+        opts.policy.allowedPluginIds.clear();
+        exprs::PluginRegistry::instance().configure( opts );
+        const bool loadedBridge = exprs::PluginRegistry::instance().load( "org.bridge.test" );
+        std::string bridgeDiagInfo;
+        if ( !loadedBridge )
+        {
+            exprs::PluginRecord rec;
+            const bool hasRec = exprs::PluginRegistry::instance().copyRecord( "org.bridge.test", rec );
+            std::string firstDiag;
+            if ( hasRec && !rec.diagnostics.items().empty() )
+                firstDiag = rec.diagnostics.items().front().message + " @" + rec.diagnostics.items().front().field;
+            std::ostringstream os;
+            const exprs::PluginDiagnosticLog diagLog = exprs::PluginRegistry::instance().diagnostics();
+            for ( const auto &dg : diagLog.items() )
+                if ( dg.file.find( "bridge.test" ) != std::string::npos
+                     || dg.message.find( "bridge" ) != std::string::npos )
+                    os << "[scanDiag: " << dg.field << " " << dg.message << "] ";
+            os << "hasRec=" << hasRec
+               << " state=" << ( hasRec ? static_cast<int>( rec.state ) : -1 )
+               << " path=" << ( hasRec ? rec.manifestPath : std::string() )
+               << " diag=" << firstDiag;
+            bridgeDiagInfo = os.str();
+        }
+        INFO( "bridge load detail: " << bridgeDiagInfo );
+        REQUIRE( loadedBridge );
+        REQUIRE( exprs::PluginRegistry::instance().ensureLoaded( "org.bridge.test" ) );
+
         sicnu::plugins::storePluginModelRuntimeFactory(
             "bridgefw", "org.bridge.test",
             [ this ]( const exprs::PluginModelRequestV1 &, std::string & )
@@ -101,6 +159,8 @@ struct BridgeFixture
     {
         ModelRuntimeRegistry::instance().releaseAll();
         sicnu::plugins::clearPluginModelRuntimeFactory( "bridgefw" );
+        exprs::PluginRegistry::instance().unload( "org.bridge.test" );
+        exprs::PluginRegistry::instance().configure( m_savedOptions );
     }
 
     /// One shared session acquired through the REAL registry seam (the same
@@ -130,6 +190,10 @@ struct BridgeFixture
     }
 
     std::string scratch;
+
+private:
+    QTemporaryDir m_pluginDir;
+    exprs::PluginRegistryOptions m_savedOptions;
 };
 
 } // namespace

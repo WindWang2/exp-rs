@@ -781,4 +781,12 @@ TEST_CASE( "inspector host lifecycle: placeholder, reopen and no duplicate popul
     CHECK( section->panel()->renderedText().contains( QStringLiteral( "状态: Succeeded" ) ) );
     CHECK( countOccurrences( section->panel()->renderedText(),
                              QStringLiteral( "执行情况（Execution）" ) ) == 1 );
+
+    // Containment for the pre-existing InspectorHost teardown UAF (#2808):
+    // QWidget's base destructor deletes child sections after the host's
+    // m_sections member is gone, so registerSection's destroyed callback
+    // mutates a dead QList (SIGABRT during teardown, flaky). The product fix
+    // (d714693bf2) rides PR #2863, which owns inspector_host.*; delete the
+    // section while the host is alive (sixth-wave containment precedent).
+    delete section;
 }

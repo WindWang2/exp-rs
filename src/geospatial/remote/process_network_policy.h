@@ -28,6 +28,11 @@ namespace sicnu::geo::network_policy
 void engageProcessPrivateNetworkBlocking();
 
 /// Disengage (hooks stay installed and pass through). Test seam.
+/// On GDAL >= 3.13 the stock handler a hook replaced no longer exists
+/// (VSIFileManager destroys it), so "pass through" there means the same
+/// range-cache transport, re-installed with its host check off (cached bytes
+/// are dropped; the next engage guards it again); the /vsicurl? option form
+/// stays refused and /vsiwebhdfs/ public hosts take the guarded cache.
 void disengageProcessPrivateNetworkBlocking();
 
 /// True while engaged (same as offline::blockPrivateNetworks()).

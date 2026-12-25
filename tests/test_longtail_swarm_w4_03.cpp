@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 static QString readRepoText( const QString &relativePath )
 {
@@ -80,6 +81,7 @@ print('published-message-ok')
 )py" );
 
   QProcess process;
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe, pluginPath } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();

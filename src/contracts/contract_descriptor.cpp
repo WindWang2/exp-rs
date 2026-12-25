@@ -60,12 +60,21 @@ bool parseParam( const std::string &key, const Json::Value &p,
     if ( p.isMember( "enum" ) && p["enum"].isArray() )
         for ( const auto &e : p["enum"] )
         {
-            if ( !e.isString() )
+            if ( e.isString() )
             {
-                error = "param '" + key + "' enum members must be strings";
+                out.enumValues.push_back( e.asString() );
+            }
+            else if ( e.isNumeric() && ( out.type == "integer" || out.type == "number" ) )
+            {
+                // JSON Schema permits numeric enum domains on numeric types;
+                // enumValues is vector<string> so store canonical JSON text.
+                out.enumValues.push_back( jsonToString( e ) );
+            }
+            else
+            {
+                error = "param '" + key + "' enum members must be strings (or numeric for numeric types)";
                 return false;
             }
-            out.enumValues.push_back( e.asString() );
         }
     if ( p.isMember( "minimum" ) || p.isMember( "maximum" ) )
     {

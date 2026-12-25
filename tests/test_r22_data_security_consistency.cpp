@@ -482,6 +482,8 @@ struct PromotionFixture
     s.sourceDetail = QJsonObject{
       { QStringLiteral( "model_id" ), QStringLiteral( "r22-repro" ) },
       { QStringLiteral( "model_digest" ), QStringLiteral( "cafe1234" ) },
+      { QStringLiteral( "threshold" ), 0.5 },
+      { QStringLiteral( "generation_config" ), QJsonObject{ { QStringLiteral( "mode" ), QStringLiteral( "r22-fixture" ) } } },
     };
     return s;
   }

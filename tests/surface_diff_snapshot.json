@@ -453,7 +453,7 @@
             "description" : "Exact memory-policy facet: 'streaming', 'multipass_streaming', 'full_raster', ... Optional.",
             "type" : "string"
           },
-          "modalities" :
+          "modalities" : 
           {
             "description" : "Comma-separated modality facets; ANY-of alternative to modality. Optional.",
             "type" : "string"
@@ -1136,6 +1136,11 @@
             "description" : "Comma-separated sensors",
             "type" : "string"
           },
+          "split_manifest_id" : 
+          {
+            "description" : "Split manifest id whose assignments populate split_role (required for split_role filtering to match anything)",
+            "type" : "string"
+          },
           "split_role" : 
           {
             "description" : "Comma-separated split roles",
@@ -1411,6 +1416,11 @@
           "b" : 
           {
             "description" : "Second run id",
+            "type" : "string"
+          },
+          "dataset_db" : 
+          {
+            "description" : "Optional dataset store database for label-schema compatibility",
             "type" : "string"
           },
           "experiment_db" : 
@@ -1830,6 +1840,7 @@
           "cutline" : 
           {
             "description" : "Vector cutline (shapefile/geojson/gpkg). Optional if extent is set.",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           },
@@ -1845,6 +1856,7 @@
           "input" : 
           {
             "description" : "Input raster to clip",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -1857,7 +1869,9 @@
           "output" : 
           {
             "description" : "Output clipped raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -1896,6 +1910,7 @@
           "dem" : 
           {
             "description" : "Digital Elevation Model raster (optional)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -1913,6 +1928,7 @@
           "input" : 
           {
             "description" : "Input raster with RPC or GCP metadata",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -1925,7 +1941,9 @@
           "output" : 
           {
             "description" : "Output orthorectified raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -1970,17 +1988,21 @@
           "ms" : 
           {
             "description" : "Multispectral raster (to be sharpened)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "Panchromatic raster (high resolution)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           }
@@ -2026,13 +2048,16 @@
           "input" : 
           {
             "description" : "Single-band label or class raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output polygon vector (.shp/.gpkg)",
-            "type" : "string"
+            "format" : "shp",
+            "type" : "string",
+            "x-ui-type" : "vector"
           }
         },
         "required" : 
@@ -2062,6 +2087,7 @@
           "input" : 
           {
             "description" : "Input raster to reproject",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -2074,11 +2100,14 @@
           "output" : 
           {
             "description" : "Output reprojected raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "reference" : 
           {
             "description" : "Reference raster whose grid (CRS, pixel size, extent) the output aligns to (optional; overrides dstCrs and targetResolution)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -2130,6 +2159,7 @@
           "input" : 
           {
             "description" : "Raster path (modified in place)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -2318,13 +2348,16 @@
           "input" : 
           {
             "description" : "Input raster path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "srcCrsOverride" : 
           {
@@ -2370,13 +2403,16 @@
           "input" : 
           {
             "description" : "Input dataset (raster or vector)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output dataset path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -2463,7 +2499,9 @@
           "output" : 
           {
             "description" : "Output GeoTIFF path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "query" : 
           {
@@ -2496,6 +2534,12 @@
         "description" : "Read-only structured dataset diagnostics: readability, driver, CRS, geotransform, nodata, band metadata, scale/offset, overviews, geometry, encoding, sidecars and remote access.",
         "properties" : 
         {
+          "includeRemoteProbe" : 
+          {
+            "default" : false,
+            "description" : "Probe remote origin identity and cacheability",
+            "type" : "boolean"
+          },
           "includeStatistics" : 
           {
             "default" : false,
@@ -2505,6 +2549,7 @@
           "input" : 
           {
             "description" : "Dataset path to diagnose",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           }
@@ -2536,6 +2581,7 @@
           "input" : 
           {
             "description" : "Dataset path (raster, vector or multidimensional)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           }
@@ -2588,13 +2634,16 @@
           "input" : 
           {
             "description" : "Input raster path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output COG path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "overviews" : 
           {
@@ -2639,6 +2688,7 @@
           "input" : 
           {
             "description" : "Target dataset (update-capable driver required)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -2674,13 +2724,16 @@
           "input" : 
           {
             "description" : "Input raster path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -2730,6 +2783,7 @@
           "input" : 
           {
             "description" : "Multidimensional source (HDF/NetCDF/VRT)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -2797,13 +2851,16 @@
           "input" : 
           {
             "description" : "Input raster path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -2870,6 +2927,7 @@
           "input" : 
           {
             "description" : "Input vector path",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           },
@@ -2881,7 +2939,9 @@
           "output" : 
           {
             "description" : "Output vector path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "targetCrs" : 
           {
@@ -2922,6 +2982,7 @@
           "input" : 
           {
             "description" : "Dataset to verify",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           }
@@ -2965,13 +3026,16 @@
           "input" : 
           {
             "description" : "Input raster path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -3042,13 +3106,16 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster file path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "threshold1" : 
           {
@@ -3091,6 +3158,7 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3103,7 +3171,9 @@
           "output" : 
           {
             "description" : "Output raster file path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "sigma" : 
           {
@@ -3140,6 +3210,7 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3152,7 +3223,9 @@
           "output" : 
           {
             "description" : "Output raster file path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -3183,6 +3256,7 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3195,7 +3269,9 @@
           "output" : 
           {
             "description" : "Output raster file path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -3226,6 +3302,7 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3238,7 +3315,9 @@
           "output" : 
           {
             "description" : "Output raster file path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -3281,6 +3360,7 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3293,7 +3373,9 @@
           "output" : 
           {
             "description" : "Output raster file path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -3313,7 +3395,51 @@
       {
         "$schema" : "http://json-schema.org/draft-07/schema#",
         "description" : "Pan-sharpen a multispectral image with a panchromatic image (OTB).",
-        "properties" : {},
+        "properties" : 
+        {
+          "max_runtime_s" : 
+          {
+            "description" : "Optional maximum OTB runtime in seconds; takes precedence over timeout_s and timeout. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
+          "ms" : 
+          {
+            "description" : "Multispectral raster input file path",
+            "format" : "raster",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "output" : 
+          {
+            "description" : "Pan-sharpened output raster file path",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "pan" : 
+          {
+            "description" : "Panchromatic raster input file path",
+            "format" : "raster",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "timeout" : 
+          {
+            "description" : "Optional legacy alias for the OTB runtime timeout in seconds. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
+          "timeout_s" : 
+          {
+            "description" : "Optional OTB runtime timeout in seconds, used when max_runtime_s is absent. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          }
+        },
+        "required" : 
+        [
+          "ms",
+          "output",
+          "pan"
+        ],
         "title" : "OTB Bundle To Perfect Sensor",
         "type" : "object"
       },
@@ -3331,6 +3457,7 @@
           "input" : 
           {
             "description" : "Input raster file path (or use 'inputs' for multiple rasters)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3343,16 +3470,32 @@
             },
             "type" : "array"
           },
+          "max_runtime_s" : 
+          {
+            "description" : "Optional maximum OTB runtime in seconds; takes precedence over timeout_s and timeout. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
           "output" : 
           {
             "description" : "Output statistics XML file",
-            "type" : "string"
+            "format" : "xml",
+            "type" : "object"
           },
           "ram" : 
           {
             "default" : 256,
             "description" : "Available RAM in MB for processing (default 256)",
             "type" : "integer"
+          },
+          "timeout" : 
+          {
+            "description" : "Optional legacy alias for the OTB runtime timeout in seconds. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
+          "timeout_s" : 
+          {
+            "description" : "Optional OTB runtime timeout in seconds, used when max_runtime_s is absent. Finite values are clamped to [1, 604800].",
+            "type" : "number"
           }
         },
         "required" : 
@@ -3395,6 +3538,7 @@
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3405,6 +3549,11 @@
             "maximum" : 10000.0,
             "minimum" : 1.0,
             "type" : "integer"
+          },
+          "max_runtime_s" : 
+          {
+            "description" : "Optional maximum OTB runtime in seconds; takes precedence over timeout_s and timeout. Finite values are clamped to [1, 604800].",
+            "type" : "number"
           },
           "minRegionSize" : 
           {
@@ -3417,7 +3566,9 @@
           "output" : 
           {
             "description" : "Output vector file (mode=vector) or raster file (mode=raster)",
-            "type" : "string"
+            "format" : "shp",
+            "type" : "string",
+            "x-ui-type" : "vector"
           },
           "outputMode" : 
           {
@@ -3485,6 +3636,16 @@
             "maximum" : 1.0,
             "minimum" : 0.0001,
             "type" : "number"
+          },
+          "timeout" : 
+          {
+            "description" : "Optional legacy alias for the OTB runtime timeout in seconds. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
+          "timeout_s" : 
+          {
+            "description" : "Optional OTB runtime timeout in seconds, used when max_runtime_s is absent. Finite values are clamped to [1, 604800].",
+            "type" : "number"
           }
         },
         "required" : 
@@ -3511,12 +3672,12 @@
             "default" : 1.0,
             "description" : "SVM cost parameter C",
             "maximum" : 1000000000000.0,
-            "minimum" : 0.0,
             "type" : "number"
           },
           "input" : 
           {
             "description" : "Input raster file path",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3539,9 +3700,15 @@
             "description" : "Vector attribute field containing class labels",
             "type" : "string"
           },
+          "max_runtime_s" : 
+          {
+            "description" : "Optional maximum OTB runtime in seconds; takes precedence over timeout_s and timeout. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
           "output" : 
           {
             "description" : "Output model file path (.txt or .xml)",
+            "format" : "txt",
             "type" : "string"
           },
           "stats" : 
@@ -3549,9 +3716,20 @@
             "description" : "Optional image statistics XML file from ComputeImagesStatistics",
             "type" : "string"
           },
+          "timeout" : 
+          {
+            "description" : "Optional legacy alias for the OTB runtime timeout in seconds. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
+          "timeout_s" : 
+          {
+            "description" : "Optional OTB runtime timeout in seconds, used when max_runtime_s is absent. Finite values are clamped to [1, 604800].",
+            "type" : "number"
+          },
           "vector" : 
           {
             "description" : "Training vector layer with class labels",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           }
@@ -3647,7 +3825,9 @@
           "output" : 
           {
             "description" : "Absolute path to a new workspace GeoTIFF; published only after successful validation",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "parameters" : 
           {
@@ -3704,12 +3884,14 @@
           "background" : 
           {
             "description" : "Optional independent background raster for the background statistics (same band count; a differing wavelength grid is resampled onto the scene grid \u2014 no spatial co-registration required)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3730,7 +3912,9 @@
           "output" : 
           {
             "description" : "Single-band detection score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "target" : 
           {
@@ -3750,7 +3934,8 @@
         "required" : 
         [
           "input",
-          "output"
+          "output",
+          "target"
         ],
         "title" : "ACE Detector",
         "type" : "object"
@@ -3775,17 +3960,21 @@
           "input" : 
           {
             "description" : "Raster to align",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Aligned raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "reference" : 
           {
             "description" : "Reference raster defining the exact target grid (CRS, origin, resolution, extent)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -3846,12 +4035,14 @@
           "input" : 
           {
             "description" : "Product raster to mask (multi-band)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "mask" : 
           {
             "description" : "Binary mask raster (band 1, value > 0 = masked)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3864,7 +4055,9 @@
           "output" : 
           {
             "description" : "Output raster with masked pixels set to NoData",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -3914,6 +4107,7 @@
           "input" : 
           {
             "description" : "Input optical raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3938,7 +4132,9 @@
           "output" : 
           {
             "description" : "Output corrected raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -3966,21 +4162,10 @@
             "description" : "1-based band number",
             "type" : "integer"
           },
-          "bias" : 
-          {
-            "default" : 0.0,
-            "description" : "Radiance bias (optional; resolved from metadata when omitted)",
-            "type" : "number"
-          },
-          "gain" : 
-          {
-            "default" : 1.0,
-            "description" : "Radiance gain (optional; resolved from metadata when omitted)",
-            "type" : "number"
-          },
           "input" : 
           {
             "description" : "Input optical raster (raw DN product)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -3992,7 +4177,9 @@
           "output" : 
           {
             "description" : "Output surface reflectance raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4026,21 +4213,10 @@
             "description" : "1-based band number",
             "type" : "integer"
           },
-          "bias" : 
-          {
-            "default" : 0.0,
-            "description" : "Radiance bias (optional; resolved from metadata when omitted)",
-            "type" : "number"
-          },
-          "gain" : 
-          {
-            "default" : 1.0,
-            "description" : "Radiance gain (optional; resolved from metadata when omitted)",
-            "type" : "number"
-          },
           "input" : 
           {
             "description" : "Input optical raster (raw DN product)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4052,7 +4228,9 @@
           "output" : 
           {
             "description" : "Output surface reflectance raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4077,13 +4255,16 @@
           "input" : 
           {
             "description" : "Input multi-band optical raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output surface reflectance raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4113,13 +4294,16 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output single-band raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4169,6 +4353,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4194,7 +4379,9 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "redBand" : 
           {
@@ -4226,26 +4413,29 @@
         {
           "f_geo" : 
           {
-            "default" : 0.0,
+            "default" : "0",
             "description" : "Geometric kernel weight (scalar applied to all bands, or one per band)",
-            "type" : "number"
+            "type" : "string"
           },
           "f_vol" : 
           {
-            "default" : 0.0,
+            "default" : "0",
             "description" : "Volumetric kernel weight (scalar applied to all bands, or one per band)",
-            "type" : "number"
+            "type" : "string"
           },
           "input" : 
           {
             "description" : "Reflectance raster to normalize",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Normalized reflectance raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "ref_relative_azimuth" : 
           {
@@ -4308,12 +4498,14 @@
           "background" : 
           {
             "description" : "Optional independent background raster for the background statistics (same band count; a differing wavelength grid is resampled onto the scene grid \u2014 no spatial co-registration required)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4341,7 +4533,9 @@
           "output" : 
           {
             "description" : "Single-band detection score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "target" : 
           {
@@ -4361,7 +4555,8 @@
         "required" : 
         [
           "input",
-          "output"
+          "output",
+          "target"
         ],
         "title" : "CEM Detector",
         "type" : "object"
@@ -4409,12 +4604,14 @@
           "inputA" : 
           {
             "description" : "Before-date raster (co-registered with inputB)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "inputB" : 
           {
             "description" : "After-date raster (co-registered with inputA)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4426,7 +4623,9 @@
           "output" : 
           {
             "description" : "Output change-probability stack path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4453,6 +4652,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4483,6 +4683,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4504,9 +4705,32 @@
             "description" : "1-based band on before image (overrides band)",
             "type" : "integer"
           },
+          "chunkedMode" : 
+          {
+            "default" : "resumable",
+            "description" : "Chunked execution mode",
+            "enum" : 
+            [
+              "resumable",
+              "pipeline"
+            ],
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Output change raster",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "resumeStateBase" : 
+          {
+            "description" : "Optional durable resume-state base path for chunked execution",
+            "type" : "string"
+          },
+          "scratchRoot" : 
+          {
+            "description" : "Optional scratch root for chunked tile state",
             "type" : "string"
           }
         },
@@ -4533,6 +4757,7 @@
           "after" : 
           {
             "description" : "After-date 2-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4551,6 +4776,7 @@
           "before" : 
           {
             "description" : "Before-date 2-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4580,7 +4806,9 @@
           "output" : 
           {
             "description" : "Output change angle or quadrant raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4606,6 +4834,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4636,6 +4865,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4656,6 +4886,17 @@
             "default" : 0,
             "description" : "1-based band on before image (overrides band)",
             "type" : "integer"
+          },
+          "chunkedMode" : 
+          {
+            "default" : "resumable",
+            "description" : "Chunked execution mode",
+            "enum" : 
+            [
+              "resumable",
+              "pipeline"
+            ],
+            "type" : "string"
           },
           "cleanup" : 
           {
@@ -4707,13 +4948,25 @@
           "output" : 
           {
             "description" : "Output change raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "percentile" : 
           {
             "default" : 90.0,
             "description" : "Percentile for thresholdMethod=percentile (0-100)",
             "type" : "number"
+          },
+          "resumeStateBase" : 
+          {
+            "description" : "Optional durable resume-state base path for chunked execution",
+            "type" : "string"
+          },
+          "scratchRoot" : 
+          {
+            "description" : "Optional scratch root for chunked tile state",
+            "type" : "string"
           },
           "statisticalK" : 
           {
@@ -4764,6 +5017,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4794,6 +5048,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4815,9 +5070,32 @@
             "description" : "1-based band on before image (overrides band)",
             "type" : "integer"
           },
+          "chunkedMode" : 
+          {
+            "default" : "resumable",
+            "description" : "Chunked execution mode",
+            "enum" : 
+            [
+              "resumable",
+              "pipeline"
+            ],
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Output change raster",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "resumeStateBase" : 
+          {
+            "description" : "Optional durable resume-state base path for chunked execution",
+            "type" : "string"
+          },
+          "scratchRoot" : 
+          {
+            "description" : "Optional scratch root for chunked tile state",
             "type" : "string"
           }
         },
@@ -4844,12 +5122,14 @@
           "after" : 
           {
             "description" : "After-date multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "before" : 
           {
             "description" : "Before-date multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4868,7 +5148,9 @@
           "output" : 
           {
             "description" : "Output IR-MAD Chi-Square change raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4894,6 +5176,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4912,6 +5195,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -4930,7 +5214,9 @@
           "output" : 
           {
             "description" : "Output log ratio change raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -4956,6 +5242,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -4986,6 +5273,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -5007,9 +5295,32 @@
             "description" : "1-based band on before image (overrides band)",
             "type" : "integer"
           },
+          "chunkedMode" : 
+          {
+            "default" : "resumable",
+            "description" : "Chunked execution mode",
+            "enum" : 
+            [
+              "resumable",
+              "pipeline"
+            ],
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Output change raster",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "resumeStateBase" : 
+          {
+            "description" : "Optional durable resume-state base path for chunked execution",
+            "type" : "string"
+          },
+          "scratchRoot" : 
+          {
+            "description" : "Optional scratch root for chunked tile state",
             "type" : "string"
           }
         },
@@ -5036,6 +5347,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -5066,6 +5378,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -5087,9 +5400,32 @@
             "description" : "1-based band on before image (overrides band)",
             "type" : "integer"
           },
+          "chunkedMode" : 
+          {
+            "default" : "resumable",
+            "description" : "Chunked execution mode",
+            "enum" : 
+            [
+              "resumable",
+              "pipeline"
+            ],
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Output change raster",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "resumeStateBase" : 
+          {
+            "description" : "Optional durable resume-state base path for chunked execution",
+            "type" : "string"
+          },
+          "scratchRoot" : 
+          {
+            "description" : "Optional scratch root for chunked tile state",
             "type" : "string"
           }
         },
@@ -5116,6 +5452,7 @@
           "after" : 
           {
             "description" : "After-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -5146,6 +5483,7 @@
           "before" : 
           {
             "description" : "Before-date raster",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -5167,9 +5505,32 @@
             "description" : "1-based band on before image (overrides band)",
             "type" : "integer"
           },
+          "chunkedMode" : 
+          {
+            "default" : "resumable",
+            "description" : "Chunked execution mode",
+            "enum" : 
+            [
+              "resumable",
+              "pipeline"
+            ],
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Output change raster",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "resumeStateBase" : 
+          {
+            "description" : "Optional durable resume-state base path for chunked execution",
+            "type" : "string"
+          },
+          "scratchRoot" : 
+          {
+            "description" : "Optional scratch root for chunked tile state",
             "type" : "string"
           }
         },
@@ -5196,19 +5557,23 @@
           "after" : 
           {
             "description" : "After-date multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "before" : 
           {
             "description" : "Before-date multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output spectral angle change raster (radians)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -5254,6 +5619,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5265,7 +5631,8 @@
           "output" : 
           {
             "description" : "Output JSON artifact path (.json)",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "tta" : 
           {
@@ -5323,7 +5690,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -5365,13 +5734,16 @@
           "input" : 
           {
             "description" : "Input 0/1 mask raster (normalize with rs:threshold_raster first)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -5396,13 +5768,16 @@
           "input" : 
           {
             "description" : "Multi-band reflectance raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Continuum-removed raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -5428,11 +5803,14 @@
           {
             "default" : 2.0,
             "description" : "PercentClip: percentage trimmed at each end",
+            "maximum" : 50.0,
+            "minimum" : 0.0,
             "type" : "number"
           },
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5453,14 +5831,16 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "piecewisePoints" : 
           {
             "description" : "Piecewise control points [[in, out], ...] in [-oo, +oo]",
-            "items" :
+            "items" : 
             {
-              "items" :
+              "items" : 
               {
                 "type" : "number"
               },
@@ -5469,11 +5849,11 @@
               "type" : "array"
             },
             "type" : "array",
-            "x-rs-contract" :
+            "x-rs-contract" : 
             {
-              "itemSchema" :
+              "itemSchema" : 
               {
-                "items" :
+                "items" : 
                 {
                   "type" : "number"
                 },
@@ -5487,6 +5867,8 @@
           {
             "default" : 2.0,
             "description" : "StdDev: stretch to mean +/- K * sigma",
+            "maximum" : 100.0,
+            "minimum" : 0.0,
             "type" : "number"
           }
         },
@@ -5539,6 +5921,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5556,8 +5939,10 @@
           },
           "output" : 
           {
-            "description" : "Output path",
-            "type" : "string"
+            "description" : "Output vector path (.gpkg | .geojson | .shp)",
+            "format" : "vector",
+            "type" : "string",
+            "x-ui-type" : "vector"
           },
           "tta" : 
           {
@@ -5613,6 +5998,7 @@
           "input" : 
           {
             "description" : "Input optical raster (raw Digital Numbers)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5624,7 +6010,9 @@
           "output" : 
           {
             "description" : "Output spectral radiance raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -5680,6 +6068,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5691,7 +6080,9 @@
           "output" : 
           {
             "description" : "Output path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "tta" : 
           {
@@ -5745,7 +6136,8 @@
           "output" : 
           {
             "description" : "Output spectral table artifact",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "ppiCounts" : 
           {
@@ -5789,11 +6181,13 @@
           "endmembersOut" : 
           {
             "description" : "Optional path for the endmember set as a typed spectral-table artifact (exp-rs:spectral-table) consumable by downstream workflow steps",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5838,6 +6232,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5850,7 +6245,9 @@
           "output" : 
           {
             "description" : "Output EVI raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "red" : 
           {
@@ -5895,13 +6292,16 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -5927,6 +6327,7 @@
           "input" : 
           {
             "description" : "Input raster (a feature cube is recommended; plain rasters get synthetic band ids band_1..N)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -5951,7 +6352,9 @@
           "output" : 
           {
             "description" : "Output normalized feature cube (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -6000,13 +6403,16 @@
           "input" : 
           {
             "description" : "Input feature cube (a plain raster works; its bands expose synthetic ids band_1..N)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output feature cube subset (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "roles" : 
           {
@@ -6061,11 +6467,14 @@
           "output" : 
           {
             "description" : "Output feature cube raster (Float32, one band per feature)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "reference" : 
           {
             "description" : "Optional reference grid: every input must match its dimensions and CRS exactly. When omitted, all inputs must share the grid of features[0].",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           }
@@ -6109,13 +6518,16 @@
           "input" : 
           {
             "description" : "Input 0/1 mask raster (normalize with rs:threshold_raster first)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -6146,13 +6558,16 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "stat" : 
           {
@@ -6168,6 +6583,12 @@
               "range"
             ],
             "type" : "string"
+          },
+          "tile_size" : 
+          {
+            "default" : 256,
+            "description" : "Streaming tile side length in pixels (16..4096)",
+            "type" : "integer"
           },
           "window" : 
           {
@@ -6210,6 +6631,7 @@
           "ms" : 
           {
             "description" : "Low-resolution multispectral raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6225,11 +6647,14 @@
           "output" : 
           {
             "description" : "Output fused raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "High-resolution panchromatic raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6281,6 +6706,7 @@
           "ms" : 
           {
             "description" : "Low-resolution multispectral raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6296,11 +6722,14 @@
           "output" : 
           {
             "description" : "Output fused raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "High-resolution panchromatic raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6352,6 +6781,7 @@
           "ms" : 
           {
             "description" : "Low-resolution multispectral raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6367,11 +6797,14 @@
           "output" : 
           {
             "description" : "Output fused raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "High-resolution panchromatic raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6423,6 +6856,7 @@
           "ms" : 
           {
             "description" : "Low-resolution multispectral raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6438,11 +6872,14 @@
           "output" : 
           {
             "description" : "Output fused raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "High-resolution panchromatic raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6494,6 +6931,7 @@
           "ms" : 
           {
             "description" : "Low-resolution multispectral raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6509,11 +6947,14 @@
           "output" : 
           {
             "description" : "Output fused raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "High-resolution panchromatic raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6573,7 +7014,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -6618,7 +7061,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -6693,6 +7138,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6726,7 +7172,9 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "sigma" : 
           {
@@ -6827,6 +7275,7 @@
           "ms" : 
           {
             "description" : "Low-resolution multispectral raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6842,11 +7291,14 @@
           "output" : 
           {
             "description" : "Output fused raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pan" : 
           {
             "description" : "High-resolution panchromatic raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6923,6 +7375,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -6943,7 +7396,9 @@
           "output" : 
           {
             "description" : "Output inference raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "tta" : 
           {
@@ -7001,6 +7456,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7019,7 +7475,9 @@
           "output" : 
           {
             "description" : "Output class map (Byte GeoTIFF)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scale" : 
           {
@@ -7064,7 +7522,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7089,7 +7549,8 @@
           "libraryPath" : 
           {
             "description" : "Validated spectral library JSON (data/spectral format)",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "materials" : 
           {
@@ -7109,7 +7570,8 @@
           "output" : 
           {
             "description" : "Subset library JSON",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "sensor" : 
           {
@@ -7154,16 +7616,36 @@
             "description" : "1-based input band",
             "type" : "integer"
           },
+          "extremum" : 
+          {
+            "default" : "max",
+            "description" : "Local extremum test",
+            "enum" : 
+            [
+              "max",
+              "min"
+            ],
+            "type" : "string"
+          },
           "input" : 
           {
             "description" : "Input raster (NoData pixels excluded from window statistics)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
+          },
+          "tile_size" : 
+          {
+            "default" : 256,
+            "description" : "Streaming tile side length in pixels (16..4096)",
+            "type" : "integer"
           },
           "window" : 
           {
@@ -7211,6 +7693,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7235,12 +7718,16 @@
           "output" : 
           {
             "description" : "Local RX score raster (NaN = unscored)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "qualityOut" : 
           {
             "description" : "Optional per-pixel background valid-sample count raster (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7265,6 +7752,7 @@
           "input" : 
           {
             "description" : "Input single-band classification label raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7277,7 +7765,9 @@
           "output" : 
           {
             "description" : "Output majority-filtered raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7301,12 +7791,14 @@
           "background" : 
           {
             "description" : "Optional independent background raster for the background statistics (same band count; a differing wavelength grid is resampled onto the scene grid \u2014 no spatial co-registration required)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7327,7 +7819,9 @@
           "output" : 
           {
             "description" : "Single-band detection score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "target" : 
           {
@@ -7347,7 +7841,8 @@
         "required" : 
         [
           "input",
-          "output"
+          "output",
+          "target"
         ],
         "title" : "Matched Filter",
         "type" : "object"
@@ -7372,13 +7867,16 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output MNDWI raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "swir" : 
           {
@@ -7409,6 +7907,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7421,12 +7920,15 @@
           "output" : 
           {
             "description" : "Output MNF components raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "transformOut" : 
           {
             "description" : "Optional path for the MNF transform model artifact (exp-rs:mnf-transform) consumed by rs:mnf_inverse",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           }
         },
         "required" : 
@@ -7460,33 +7962,41 @@
           "errorOut" : 
           {
             "description" : "Optional reconstruction-error raster (RMSE of the dropped components)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "MNF components raster (raster mode)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Reconstructed band-space raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "spectrumOut" : 
           {
             "description" : "Converted spectrum table path (spectrum mode)",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "spectrumRef" : 
           {
             "description" : "Spectral-table artifact with one MNF-space spectrum (spectrum mode; converts it back to band space)",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "transform" : 
           {
             "description" : "MNF transform model artifact (exp-rs:mnf-transform) from rs:mnf transformOut",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           }
         },
         "required" : 
@@ -7522,7 +8032,9 @@
           "output" : 
           {
             "description" : "Georeferenced output GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -7587,7 +8099,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7629,6 +8143,7 @@
           "input" : 
           {
             "description" : "Input 0/1 mask raster (normalize with rs:threshold_raster first)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7654,7 +8169,9 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7688,7 +8205,9 @@
           "output" : 
           {
             "description" : "Output mosaic GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7713,6 +8232,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7725,7 +8245,9 @@
           "output" : 
           {
             "description" : "Output NDBI raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "swir" : 
           {
@@ -7756,6 +8278,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7768,7 +8291,9 @@
           "output" : 
           {
             "description" : "Output NDVI raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "red" : 
           {
@@ -7805,6 +8330,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7817,7 +8343,9 @@
           "output" : 
           {
             "description" : "Output NDWI raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -7884,12 +8412,14 @@
           "input" : 
           {
             "description" : "Multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "labels" : 
           {
             "description" : "Existing segment label raster (UInt32) \u2014 skip internal segmentation; required with segmentClasses (e.g. rs:obia_segment output)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -7934,12 +8464,16 @@
           "output" : 
           {
             "description" : "Object-based class map (Byte/UInt16)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputUncertainty" : 
           {
             "description" : "Optional per-segment CSV (segment_id, entropy, class_id)",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "quantizeBins" : 
           {
@@ -7996,6 +8530,7 @@
           "training" : 
           {
             "description" : "Training polygons with class ids",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           }
@@ -8031,19 +8566,23 @@
           "input" : 
           {
             "description" : "Source raster (spectral bands)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "labels" : 
           {
             "description" : "Segment label raster (UInt32, 0 = nodata)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Per-segment feature CSV",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           }
         },
         "required" : 
@@ -8086,18 +8625,21 @@
           "input" : 
           {
             "description" : "Source multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "labelsCoarse" : 
           {
             "description" : "Rehydrate mode: existing coarse label raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "labelsFine" : 
           {
             "description" : "Rehydrate mode: existing fine label raster (skips OTB; outputs* ignored)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8148,27 +8690,37 @@
           "outputClass" : 
           {
             "description" : "Optional class raster (requires training)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputCoarse" : 
           {
             "description" : "Optional coarse-level label raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputFine" : 
           {
             "description" : "Fine-level label raster (UInt32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputParents" : 
           {
             "description" : "Optional fine\u2192parent CSV",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "outputUncertainty" : 
           {
             "description" : "Optional per-segment CSV (segment_id, entropy, class_id)",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "parents" : 
           {
@@ -8219,6 +8771,7 @@
           "training" : 
           {
             "description" : "Optional training polygons",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           },
@@ -8256,12 +8809,14 @@
           "input" : 
           {
             "description" : "Source raster (georeferences the polygons)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "labels" : 
           {
             "description" : "Segment label raster (UInt32)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8274,11 +8829,14 @@
           "output" : 
           {
             "description" : "Labeled segments CSV (segment_id,class_id)",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "training" : 
           {
             "description" : "Training polygons with an integer class field",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           }
@@ -8328,6 +8886,7 @@
           "input" : 
           {
             "description" : "Input raster to segment",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8346,7 +8905,9 @@
           "output" : 
           {
             "description" : "Output label raster (UInt32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "quantizeBins" : 
           {
@@ -8401,6 +8962,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8435,7 +8997,9 @@
           "output" : 
           {
             "description" : "Single-band detection score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "target" : 
           {
@@ -8455,7 +9019,9 @@
         "required" : 
         [
           "input",
-          "output"
+          "interference",
+          "output",
+          "target"
         ],
         "title" : "OSP Detector",
         "type" : "object"
@@ -8474,6 +9040,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8486,7 +9053,9 @@
           "output" : 
           {
             "description" : "Output PCA components raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -8511,6 +9080,7 @@
           "after" : 
           {
             "description" : "After-date thematic raster (classification)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8529,6 +9099,7 @@
           "before" : 
           {
             "description" : "Before-date thematic raster (classification)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8556,7 +9127,9 @@
           "output" : 
           {
             "description" : "Change-type map (UInt16: before * classCount + after)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -8599,13 +9172,16 @@
           "input" : 
           {
             "description" : "Input 0/1 mask raster (normalize with rs:threshold_raster first)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -8647,6 +9223,7 @@
           "input" : 
           {
             "description" : "Raster containing the QA band",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8668,7 +9245,9 @@
           "output" : 
           {
             "description" : "Output mask raster (UInt8, 1 = masked)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "qa_band" : 
           {
@@ -8748,7 +9327,9 @@
           "output" : 
           {
             "description" : "Output mosaic GeoTIFF (tiled, deflate)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "overviews" : 
           {
@@ -8813,6 +9394,7 @@
           "input" : 
           {
             "description" : "Input raster (DN values)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8824,7 +9406,9 @@
           "output" : 
           {
             "description" : "Output calibrated raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "unit" : 
           {
@@ -8861,12 +9445,14 @@
           "cloud_mask" : 
           {
             "description" : "Optional binary mask raster (1 = obscured, QaMask convention) on the same grid",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Reflectance raster to evaluate (any band count; flags are per band)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8885,7 +9471,9 @@
           "output" : 
           {
             "description" : "Output uint16 flag raster (one band per input band; 0 = clean)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "qa_radsat_band" : 
           {
@@ -8938,6 +9526,7 @@
           "input" : 
           {
             "description" : "Reference raster \u2014 donates the output grid, CRS and geotransform",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8949,7 +9538,9 @@
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "value" : 
           {
@@ -8960,6 +9551,7 @@
           "vector" : 
           {
             "description" : "Vector dataset whose geometries are burned",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           }
@@ -8987,6 +9579,7 @@
           "input" : 
           {
             "description" : "Input single-band classification label raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -8998,7 +9591,9 @@
           "output" : 
           {
             "description" : "Output recoded raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "recode" : 
           {
@@ -9051,7 +9646,9 @@
           "output" : 
           {
             "description" : "Registered output GeoTIFF (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "reference" : 
           {
@@ -9125,6 +9722,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -9136,7 +9734,9 @@
           "output" : 
           {
             "description" : "Output path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "tta" : 
           {
@@ -9180,13 +9780,16 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Resampled raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -9240,13 +9843,16 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output RX score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -9271,7 +9877,9 @@
           "angleOut" : 
           {
             "description" : "Optional per-pixel minimum-angle/divergence raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "bands" : 
           {
@@ -9285,6 +9893,7 @@
           "input" : 
           {
             "description" : "Multi-band raster to classify",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -9316,7 +9925,9 @@
           "output" : 
           {
             "description" : "Classified raster (class id per pixel)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "refs" : 
           {
@@ -9380,12 +9991,14 @@
           "incidenceRaster" : 
           {
             "description" : "Optional per-pixel local incidence angle raster in degrees (band 1, same grid as input)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Input SAR raster (sigma0/gamma0/beta0, linear power or dB)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -9407,7 +10020,9 @@
           "output" : 
           {
             "description" : "Output converted raster (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputDomain" : 
           {
@@ -9488,6 +10103,7 @@
           "input" : 
           {
             "description" : "Input SAR raster (DN or amplitude)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -9504,7 +10120,9 @@
           "output" : 
           {
             "description" : "Output calibrated sigma0 raster (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputDomain" : 
           {
@@ -9582,6 +10200,7 @@
           "inputA" : 
           {
             "description" : "First SAR scene (before, co-registered)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -9592,6 +10211,7 @@
           "inputB" : 
           {
             "description" : "Second SAR scene (after, co-registered)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -9619,7 +10239,9 @@
           "output" : 
           {
             "description" : "Output binary change mask raster (UInt8)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "percentile" : 
           {
@@ -9686,6 +10308,7 @@
           "master" : 
           {
             "description" : "Master (reference) complex SLC raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -9697,14 +10320,16 @@
           },
           "minPeakRatio" : 
           {
-            "default" : 0.90000000000000002,
-            "description" : "Best/second-best NCC ratio for a confident patch (0\u20131]",
+            "default" : 1.2,
+            "description" : "Best/second-best NCC ratio for a confident patch (>= 1; the kernel compares best/second directly)",
             "type" : "number"
           },
           "output" : 
           {
             "description" : "Resampled slave raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "patchSize" : 
           {
@@ -9733,6 +10358,7 @@
           "slave" : 
           {
             "description" : "Slave (secondary) complex SLC raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -9765,6 +10391,7 @@
           "master" : 
           {
             "description" : "Master complex (CFloat32) SLC raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -9789,12 +10416,16 @@
           "offsetFieldOutput" : 
           {
             "description" : "Optional 3-band Float32 offset field (dx, dy pixels; peakRatio confidence), lattice-node resolution",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Aligned slave raster path (CFloat32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "patchSize" : 
           {
@@ -9817,6 +10448,7 @@
           "slave" : 
           {
             "description" : "Slave complex (CFloat32) SLC raster (same grid as the master)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -9856,13 +10488,16 @@
           "input" : 
           {
             "description" : "Unwrapped phase raster (radians)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output displacement raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "warnThreshold" : 
           {
@@ -9925,13 +10560,16 @@
           "input" : 
           {
             "description" : "Calibrated dual-pol SAR raster (VV and VH bands)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output feature raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "vh_band" : 
           {
@@ -9975,19 +10613,23 @@
           "dem" : 
           {
             "description" : "DEM raster \u2014 geodetic or projected, north-up; defines the output map grid",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Calibrated SAR raster (sigma0 power); its grid is azimuth/range, defined by the declared timing contract. Legacy undeclared rasters run under the documented sigma0/linear assumption; DN or beta0 legacy content produces wrong products (calibrate first, rs:sar_calibrate)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resampling" : 
           {
@@ -10024,7 +10666,9 @@
           "coherenceOutput" : 
           {
             "description" : "Optional output coherence raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "coherenceWindow" : 
           {
@@ -10047,6 +10691,7 @@
           "master" : 
           {
             "description" : "Master (reference) complex SLC raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -10059,11 +10704,14 @@
           "output" : 
           {
             "description" : "Output complex interferogram path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "slave" : 
           {
             "description" : "Slave (secondary) complex SLC raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -10106,7 +10754,9 @@
           "displacementOutput" : 
           {
             "description" : "Optional epochCount-band displacement stack (m; band 1 = reference epoch, all zeros; NaN outside the reference component)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "epochTemporalYears" : 
           {
@@ -10155,12 +10805,16 @@
           "rmsOutput" : 
           {
             "description" : "Optional fit RMS residual raster (m; NaN where unsolved)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "velocityOutput" : 
           {
             "description" : "Output linear velocity raster (m/year)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -10210,7 +10864,8 @@
           "outputFile" : 
           {
             "description" : "Optional JSON sidecar path for the pair table + component map",
-            "type" : "string"
+            "format" : "json",
+            "type" : "object"
           },
           "referenceIdx" : 
           {
@@ -10272,13 +10927,16 @@
           "input" : 
           {
             "description" : "Complex (CFloat32) interferogram raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output filtered phasor raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "window" : 
           {
@@ -10340,13 +10998,16 @@
           "input" : 
           {
             "description" : "Full-pol complex (CFloat32) SAR raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "vhBand" : 
           {
@@ -10402,6 +11063,7 @@
           "inputA" : 
           {
             "description" : "First SAR scene (co-registered)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -10412,6 +11074,7 @@
           "inputB" : 
           {
             "description" : "Second SAR scene (co-registered)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -10433,7 +11096,9 @@
           "output" : 
           {
             "description" : "Output pair-metric raster (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputType" : 
           {
@@ -10487,6 +11152,7 @@
           "dem" : 
           {
             "description" : "DEM raster (Float32, metres ABOVE the WGS84 ellipsoid; must share the interferogram CRS and fully cover its extent)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -10499,6 +11165,7 @@
           "interferogram" : 
           {
             "description" : "Complex (CFloat32) interferogram raster (same-grid pair product)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -10510,7 +11177,9 @@
           "output" : 
           {
             "description" : "Output residual complex interferogram path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "slaveOrbitStates" : 
           {
@@ -10520,7 +11189,9 @@
           "topoPhaseOutput" : 
           {
             "description" : "Optional Float32 topographic-phase diagnostics raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "wavelengthUm" : 
           {
@@ -10581,6 +11252,7 @@
           "input" : 
           {
             "description" : "Input SAR intensity raster (calibrated sigma0 recommended)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -10627,7 +11299,9 @@
           "output" : 
           {
             "description" : "Output despeckled raster (Float32)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "polarizations" : 
           {
@@ -10710,7 +11384,9 @@
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -10783,7 +11459,9 @@
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -10814,6 +11492,7 @@
           "dem" : 
           {
             "description" : "Co-registered DEM covering the exact same grid (radar geometry)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -10865,6 +11544,7 @@
           "input" : 
           {
             "description" : "Input sigma0 raster (linear power). Legacy undeclared rasters are processed under the documented sigma0/linear assumption; DN or beta0 legacy content produces a wrong gamma0 (calibrate first, rs:sar_calibrate)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -10891,8 +11571,10 @@
           },
           "output" : 
           {
-            "description" : "Output terrain correction raster (Float32 + optional Byte mask)",
-            "type" : "string"
+            "description" : "Output terrain correction raster (Float32; optional 0/1/255 mask band)",
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "polarizations" : 
           {
@@ -10917,12 +11599,12 @@
       "name" : "rs:sar_terrain_correction"
     },
     {
-      "description" : "Radiometric terrain flattening: sigma0 to gamma0 (sigma0\u00b7cos\u03b80/cos\u03b8i) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).",
+      "description" : "Radiometric terrain flattening: sigma0 to gamma0 (sigma0\u00b7sin\u03b8i/sin\u03b80) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).",
       "family" : "rs",
       "inputSchema" : 
       {
         "$schema" : "http://json-schema.org/draft-07/schema#",
-        "description" : "Radiometric terrain flattening: sigma0 to gamma0 (sigma0\u00b7cos\u03b80/cos\u03b8i) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).",
+        "description" : "Radiometric terrain flattening: sigma0 to gamma0 (sigma0\u00b7sin\u03b8i/sin\u03b80) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).",
         "properties" : 
         {
           "band" : 
@@ -10934,6 +11616,7 @@
           "dem" : 
           {
             "description" : "Co-registered DEM covering the exact same grid (radar geometry)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -10973,6 +11656,7 @@
           "input" : 
           {
             "description" : "Input sigma0 raster (linear power). Legacy undeclared rasters are processed under the documented sigma0/linear assumption; DN or beta0 legacy content produces a wrong gamma0 (calibrate first, rs:sar_calibrate)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -11000,7 +11684,9 @@
           "output" : 
           {
             "description" : "Output 2-band raster: gamma0 (band 1) + validity mask (band 2, 1/0/255)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "polarizations" : 
           {
@@ -11036,6 +11722,7 @@
           "dem" : 
           {
             "description" : "DEM raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11083,7 +11770,9 @@
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "product" : 
           {
@@ -11146,6 +11835,7 @@
           "input" : 
           {
             "description" : "Input SAR intensity raster (calibrated sigma0 recommended)",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -11165,7 +11855,9 @@
           "output" : 
           {
             "description" : "Output texture raster, one Float32 band per measure",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "polarizations" : 
           {
@@ -11222,13 +11914,16 @@
           "input" : 
           {
             "description" : "Complex (CFloat32) interferogram raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output unwrapped phase raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "provider" : 
           {
@@ -11265,6 +11960,7 @@
           "qualityInput" : 
           {
             "description" : "Optional coherence raster guiding the unwrap",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           }
@@ -11272,8 +11968,7 @@
         "required" : 
         [
           "input",
-          "output",
-          "qualityInput"
+          "output"
         ],
         "title" : "InSAR Phase Unwrap",
         "type" : "object"
@@ -11292,6 +11987,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11304,7 +12000,9 @@
           "output" : 
           {
             "description" : "Output SAVI raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "red" : 
           {
@@ -11373,6 +12071,7 @@
           "input" : 
           {
             "description" : "Input raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11384,7 +12083,9 @@
           "output" : 
           {
             "description" : "Output path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "tta" : 
           {
@@ -11431,19 +12132,23 @@
           "input" : 
           {
             "description" : "Multi-band image for spectral stats",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "labels" : 
           {
             "description" : "Segment/class label raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output CSV path",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           }
         },
         "required" : 
@@ -11483,7 +12188,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "resolution" : 
           {
@@ -11537,6 +12244,7 @@
           "input" : 
           {
             "description" : "Input 0/1 mask raster (normalize with rs:threshold_raster first)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11549,7 +12257,9 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -11579,6 +12289,7 @@
           "input" : 
           {
             "description" : "Optional raster whose dataset metadata receives the SICNU_SUN_* / SICNU_EARTH_SUN_* keys (in-place update; read-only sources are refused)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11659,11 +12370,14 @@
           "errorOut" : 
           {
             "description" : "Optional per-pixel reconstruction-error raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Multi-band raster to unmix",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11696,7 +12410,9 @@
           "output" : 
           {
             "description" : "Abundance raster (one band per atom)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "sumToOnePenalty" : 
           {
@@ -11706,7 +12422,7 @@
           },
           "tolerance" : 
           {
-            "default" : 0.0,
+            "default" : 1e-08,
             "description" : "Relative iterate change stopping rule",
             "type" : "number"
           }
@@ -11751,13 +12467,16 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Band-subset raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "wavelengthMax" : 
           {
@@ -11794,6 +12513,7 @@
           "input" : 
           {
             "description" : "Multi-band reflectance raster (bands in wavelength order)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11806,7 +12526,9 @@
           "output" : 
           {
             "description" : "Output derivative raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "wavelengths" : 
           {
@@ -11883,6 +12605,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11892,14 +12615,22 @@
             "description" : "1-based NIR band number (optional; when omitted, resolved from the input's product band roles)",
             "type" : "integer"
           },
+          "offset" : 
+          {
+            "description" : "additive offset in stored-value space; physical = (stored - offset) * scale / unit-reflectance normalization",
+            "type" : "number"
+          },
           "output" : 
           {
             "description" : "Output single-band index raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "postfire" : 
           {
             "description" : "Optional post-fire raster path for dNBR computation",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -11956,13 +12687,16 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "output" : 
           {
             "description" : "Output resampled raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "sourceWavelengths" : 
           {
@@ -12026,6 +12760,7 @@
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -12046,7 +12781,9 @@
           "output" : 
           {
             "description" : "Label raster (Float32; -9999 where unlabelled/invalid)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "refs" : 
           {
@@ -12065,7 +12802,9 @@
           "scoreOut" : 
           {
             "description" : "Optional best-hybrid-score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -12098,6 +12837,7 @@
           "input" : 
           {
             "description" : "Single-band spectral score raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -12115,7 +12855,9 @@
           "output" : 
           {
             "description" : "Single-band fused score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "radius" : 
           {
@@ -12177,11 +12919,14 @@
           "errorOut" : 
           {
             "description" : "Optional per-pixel reconstruction-error raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Multi-band raster to unmix",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -12213,7 +12958,9 @@
           "output" : 
           {
             "description" : "Abundance raster (one band per endmember)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -12295,6 +13042,7 @@
           "input" : 
           {
             "description" : "Multi-band image to classify",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -12333,7 +13081,9 @@
           "output" : 
           {
             "description" : "Output class map GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "probabilityOutput" : 
           {
@@ -12369,6 +13119,7 @@
           "training" : 
           {
             "description" : "Training polygons (required unless modelIn is set)",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           },
@@ -12412,12 +13163,14 @@
           "background" : 
           {
             "description" : "Optional independent background raster for the background statistics (same band count; a differing wavelength grid is resampled onto the scene grid \u2014 no spatial co-registration required)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Input multi-band raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -12459,7 +13212,9 @@
           "output" : 
           {
             "description" : "Single-band detection score raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "target" : 
           {
@@ -12479,7 +13234,9 @@
         "required" : 
         [
           "input",
-          "output"
+          "interference",
+          "output",
+          "target"
         ],
         "title" : "TCIMF Detector",
         "type" : "object"
@@ -12573,7 +13330,9 @@
           "output" : 
           {
             "description" : "Anomaly GeoTIFF (bands: anomaly, baseline_mean, baseline_n)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -12693,7 +13452,9 @@
           "output" : 
           {
             "description" : "Breakpoints GeoTIFF (bands: break_count[, break_date_1..k,] slope_seg_1..k+1, rmse)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "outputBreakDates" : 
           {
@@ -12798,7 +13559,9 @@
           "output" : 
           {
             "description" : "Composite GeoTIFF (bands: composite, valid_count, quality)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "period" : 
           {
@@ -12928,7 +13691,9 @@
           "output" : 
           {
             "description" : "Decomposition GeoTIFF (band groups per component: <component>_<date>)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -13047,7 +13812,9 @@
           "output" : 
           {
             "description" : "Region \u00d7 date CSV table (region_id,date,t_days,mean,min,max,stddev,median,valid_count)",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "regions" : 
           {
@@ -13142,7 +13909,9 @@
           "output" : 
           {
             "description" : "Series CSV (time + value or ROI statistics)",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "point" : 
           {
@@ -13262,7 +14031,9 @@
           "output" : 
           {
             "description" : "Gap-filled GeoTIFF (one band per scene date: filled_<date>, plus filled_count)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "provenance_output" : 
           {
@@ -13404,7 +14175,9 @@
           "output" : 
           {
             "description" : "Segmentation GeoTIFF: breaks_count, break_day_k, break_mag_k, slope_first, slope_last, rmse, r2, valid_count (+ onset_day, recovery_days when direction != none)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "recoveryTolerance" : 
           {
@@ -13531,7 +14304,9 @@
           "output" : 
           {
             "description" : "Harmonic-fit GeoTIFF (bands: fitted per date, rmse, r2[, coefficients])",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "robust" : 
           {
@@ -13628,7 +14403,9 @@
           "output" : 
           {
             "description" : "Index-series GeoTIFF (band per date)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -13756,7 +14533,9 @@
           "output" : 
           {
             "description" : "Selection GeoTIFF: selected_harmonics, selected_max_breaks, selected_params, selected_score, valid_count",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "penalty" : 
           {
@@ -13876,7 +14655,9 @@
           "output" : 
           {
             "description" : "3-band monitoring raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -13986,7 +14767,9 @@
           "output" : 
           {
             "description" : "Phenology GeoTIFF (bands: sos, pos, eos [day-of-year], los [days], amplitude, base, integral [index units], greenup_rate, senescence_rate [index units/day], greenup_mid_doy, senescence_mid_doy [day-of-year])",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "provenance" : 
           {
@@ -14164,7 +14947,9 @@
           "output" : 
           {
             "description" : "Phenology GeoTIFF: cycle_count, refusal_count, cycle{k}_sos, cycle{k}_pos, cycle{k}_eos, cycle{k}_los, cycle{k}_amplitude, cycle{k}_valid for k = 1..maxCyclesPerYear (day metrics as median-of-seasons doy; NaN = refused/absent)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -14287,7 +15072,9 @@
           "output" : 
           {
             "description" : "Region feature CSV (one row per region; missing = nan)",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "regions" : 
           {
@@ -14459,7 +15246,9 @@
           "output" : 
           {
             "description" : "Regularized GeoTIFF (one reg_<date> band per calendar point, plus valid_count and filled_count provenance bands)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -14498,7 +15287,7 @@
         {
           "grid_tolerance" : 
           {
-            "default" : 0.0,
+            "default" : 1.0000000000000001e-09,
             "description" : "Absolute per-coefficient geotransform tolerance for the shared-grid check (default 1e-9 \u2014 effectively exact equality)",
             "maximum" : 1.0,
             "minimum" : 0.0,
@@ -14507,6 +15296,7 @@
           "optical" : 
           {
             "description" : "Optical temporal feature raster (e.g. rs:temporal_phenology or rs:temporal_sen_trend output) \u2014 already coregistered to the SAR grid",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -14519,11 +15309,14 @@
           "output" : 
           {
             "description" : "Fused feature stack GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "sar" : 
           {
             "description" : "SAR temporal feature raster (e.g. rs:sar_temporal_stats output) on the same pixel grid",
+            "format" : "raster",
             "type" : "string",
             "x-rs-contract" : 
             {
@@ -14679,7 +15472,9 @@
           "output" : 
           {
             "description" : "Attribution GeoTIFF: breaks_count, break_kind_k (0=none,1=trend,2=seasonal,3=both,4=untestable), break_day_k, break_mag_k, break_seasonal_shift_k, break_pvalue_k, [mag_ci_lo_1..k then mag_ci_hi_1..k when compute_ci], rmse, r2, valid_count",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "robust" : 
           {
@@ -14786,7 +15581,9 @@
           "output" : 
           {
             "description" : "Sen trend GeoTIFF (bands: slope, intercept, z, p_value, n [, slope_ci_lo, slope_ci_hi])",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "provenance" : 
           {
@@ -14925,7 +15722,9 @@
           "output" : 
           {
             "description" : "Smoothed GeoTIFF (one band per scene date: smoothed_<date>)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "provenance" : 
           {
@@ -15051,7 +15850,9 @@
           "output" : 
           {
             "description" : "Summary GeoTIFF (one band per statistic)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "scenes" : 
           {
@@ -15138,7 +15939,9 @@
           "output" : 
           {
             "description" : "Trend GeoTIFF (bands: slope [per day], intercept, r2, n, rmse)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "provenance" : 
           {
@@ -15192,6 +15995,7 @@
           "input" : 
           {
             "description" : "Input DEM raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15204,7 +16008,9 @@
           "output" : 
           {
             "description" : "Output terrain product raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "product" : 
           {
@@ -15279,6 +16085,7 @@
           "input" : 
           {
             "description" : "DEM raster",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15291,7 +16098,9 @@
           "output" : 
           {
             "description" : "Output raster path",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "pour_points" : 
           {
@@ -15369,6 +16178,7 @@
           "input" : 
           {
             "description" : "DEM raster (projected CRS recommended)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15387,7 +16197,9 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "product" : 
           {
@@ -15449,6 +16261,7 @@
           "input" : 
           {
             "description" : "DEM raster (projected CRS recommended)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15466,7 +16279,9 @@
           "output" : 
           {
             "description" : "Output raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "product" : 
           {
@@ -15531,6 +16346,7 @@
           "input" : 
           {
             "description" : "DEM raster (projected CRS recommended)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15559,7 +16375,9 @@
           "output" : 
           {
             "description" : "Output visibility raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "product" : 
           {
@@ -15634,6 +16452,7 @@
           "input" : 
           {
             "description" : "Input single-band raster to threshold",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15646,7 +16465,9 @@
           "output" : 
           {
             "description" : "Output binary mask raster (UInt8)",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "percentile" : 
           {
@@ -15702,12 +16523,14 @@
           "dem" : 
           {
             "description" : "DEM raster on the same grid as the input (blocking grid-compatibility check)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
           "input" : 
           {
             "description" : "Reflectance raster (multi-band) to correct",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15726,7 +16549,9 @@
           "output" : 
           {
             "description" : "Output corrected reflectance raster",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           },
           "solar_azimuth" : 
           {
@@ -15776,6 +16601,7 @@
           "input" : 
           {
             "description" : "Value raster (CRS + north-up geotransform define the sampling grid)",
+            "format" : "raster",
             "type" : "string",
             "x-ui-type" : "raster"
           },
@@ -15793,11 +16619,14 @@
           "output" : 
           {
             "description" : "Output CSV path",
-            "type" : "string"
+            "format" : "csv",
+            "type" : "string",
+            "x-ui-type" : "table"
           },
           "vector" : 
           {
             "description" : "Zone polygons (OGR dataset)",
+            "format" : "vector",
             "type" : "string",
             "x-ui-type" : "vector"
           },
@@ -15850,7 +16679,9 @@
           "output" : 
           {
             "description" : "Output multi-band GeoTIFF",
-            "type" : "string"
+            "format" : "tif",
+            "type" : "string",
+            "x-ui-type" : "raster"
           }
         },
         "required" : 
@@ -16004,7 +16835,7 @@
       "name" : "asset:inspect"
     },
     {
-      "description" : "List generated outputs (artifacts committed by runs) with execution id, asset id, path, size, state (temp/committed/archived/orphaned) and completion time. Filters: executionId, time window (fromMs/toMs), state, kind. Paginated (limit <= 100).",
+      "description" : "List generated outputs (artifacts committed by runs) with execution id, asset id, path, size, state (temp/committed/archived/archived-missing/orphaned) and completion time. Archived outputs list their cold-dir copy. Filters: executionId, time window (fromMs/toMs), state, kind. Paginated (limit <= 100).",
       "family" : "asset",
       "inputSchema" : 
       {
@@ -16225,7 +17056,7 @@
       "name" : "cartography:diff_templates"
     },
     {
-      "description" : "Bounded explanation of WHY a document composes the way it does: for one item_id (or one page), the solver decisions and violations that touch it, its unsat cores, and its preflight findings. Pure evidence report \u2014 nothing is modified. Input: {mapspec, item_id?} \u2192 {item_id, solver: {decisions, violated, unsat_cores}, quality_issues}.",
+      "description" : "Bounded explanation of WHY a document composes the way it does: for one item_id, the solver decisions and violations that touch it, its unsat cores, and its preflight findings. Pure evidence report \u2014 nothing is modified. Input: {mapspec, item_id} \u2192 {item_id, solver: {decisions, violated, unsat_cores}, quality_issues}.",
       "family" : "cartography",
       "inputSchema" : 
       {
@@ -16242,14 +17073,15 @@
         },
         "required" : 
         [
-          "mapspec"
+          "mapspec",
+          "item_id"
         ],
         "type" : "object"
       },
       "name" : "cartography:explain"
     },
     {
-      "description" : "Governed atomic export of a composed layout (png|pdf|svg, dpi 72..1200). png supports page selection on this QGIS build; pdf/svg always export all pages and REFUSE a declared page selection. The file is written to a temp file, verified, hashed (sha256) and renamed \u2014 a failed export leaves no partial file. Font substitutions are reported as diagnostics. Input: {layout, format, directory, file_name?, dpi?, pages?} \u2192 {ok, path, sha256, bytes, diagnostics}.",
+      "description" : "Governed atomic export of a composed layout (png|pdf|svg, dpi 72..1200). png supports page selection on this QGIS build; pdf/svg always export all pages and REFUSE a declared page selection. The file is written to a temp file, verified, hashed (sha256) and renamed \u2014 a failed export leaves no partial file. Font substitutions are reported as diagnostics. Input: {layout, format, directory, file_name?, dpi?, pages?} \u2192 {ok, cancelled, path, sha256, bytes, page_paths, diagnostics}. page_paths is the exact delivered-file list (multi-page png orders it by page).",
       "family" : "cartography",
       "inputSchema" : 
       {
@@ -16426,10 +17258,20 @@
             "description" : "Substring over id and description",
             "type" : "string"
           },
+          "limit" : 
+          {
+            "description" : "Page size (1..50).",
+            "type" : "integer"
+          },
           "medium" : 
           {
             "description" : "Medium facet: screen|a4|a3|a0|report|atlas",
             "type" : "string"
+          },
+          "offset" : 
+          {
+            "description" : "Page offset into the filtered catalog.",
+            "type" : "integer"
           },
           "purpose" : 
           {
@@ -16438,7 +17280,7 @@
           },
           "task" : 
           {
-            "description" : "Task facet (classification|change|sar|vegetation|agriculture|water|disaster|terrain|time-series|accuracy|publication) or a suitable_tasks substring",
+            "description" : "Task facet (classification|change|sar|vegetation|agriculture|water|disaster|terrain|time-series|accuracy|publication|uncertainty) or a suitable_tasks substring",
             "type" : "string"
           }
         },
@@ -17324,10 +18166,30 @@
             "description" : "(save) last analysis document.",
             "type" : "object"
           },
+          "decisions" : 
+          {
+            "description" : "(save) decision records accumulated so far.",
+            "type" : "array"
+          },
+          "failed_attempts" : 
+          {
+            "description" : "(save) failed attempt records accumulated so far.",
+            "type" : "array"
+          },
+          "goal" : 
+          {
+            "description" : "(save) session goal text.",
+            "type" : "string"
+          },
           "input_facts" : 
           {
             "description" : "(save) slot facts documents \u2014 file identities are derived for staleness checking.",
             "type" : "object"
+          },
+          "intent" : 
+          {
+            "description" : "(save) current intent text.",
+            "type" : "string"
           },
           "ir" : 
           {
@@ -17338,6 +18200,16 @@
           {
             "description" : "(save) {run_id, plan_id, plan_fingerprint, ...}.",
             "type" : "object"
+          },
+          "refusals" : 
+          {
+            "description" : "(save) refusal records accumulated so far.",
+            "type" : "array"
+          },
+          "repairs" : 
+          {
+            "description" : "(save) repair records accumulated so far.",
+            "type" : "array"
           },
           "session_id" : 
           {
@@ -18156,6 +19028,48 @@
       "name" : "spatial:list_models"
     },
     {
+      "description" : "List the notification center history (read-only): alerts from runtime observability thresholds, Data Doctor batch checks, retention dry-runs and Task Center failures. Supports source / severity / unacknowledged filters and a limit. Never appends, acknowledges or clears.",
+      "family" : "spatial",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "limit" : 
+          {
+            "description" : "most recent N alerts (default 100)",
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "severities" : 
+          {
+            "description" : "filter by severity (info, warning, error); empty = all",
+            "items" : 
+            {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "sources" : 
+          {
+            "description" : "filter by alert source (observability, data-doctor, retention, task-center); empty = all",
+            "items" : 
+            {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "unacknowledgedOnly" : 
+          {
+            "description" : "only alerts not yet acknowledged",
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "name" : "spatial:notifications"
+    },
+    {
       "description" : "Inspect a raster file (GeoTIFF, ENVI, Sentinel-2/Landsat products, any GDAL-readable source) without loading pixels into memory: size, band count, CRS, pixel size, extent, per-band data type, nodata, semantic band roles (SICNU_BAND_ROLE), wavelength/FWHM, product metadata, radiometric state, and optional per-band statistics (stats=true). Use this before choosing algorithms or building workflows.",
       "family" : "spatial",
       "inputSchema" : 
@@ -18189,6 +19103,11 @@
       {
         "properties" : 
         {
+          "bbox" : 
+          {
+            "description" : "Optional spatial filter [minx, miny, maxx, maxy] in the layer CRS",
+            "type" : "array"
+          },
           "fields" : 
           {
             "description" : "Optional field names to include (default: first 8)",
@@ -18789,12 +19708,17 @@
       "name" : "template:describe"
     },
     {
-      "description" : "Instantiates a template into a MapSpec draft and reports what composition + preflight would say \u2014 without registering a layout. Use to check slot content/params before committing.",
+      "description" : "Instantiates a template into a MapSpec draft and reports what composition + preflight would say \u2014 without registering a layout. Use to check slot content/params before committing. Input: {template, params?, condition_context?}.",
       "family" : "template",
       "inputSchema" : 
       {
         "properties" : 
         {
+          "condition_context" : 
+          {
+            "description" : "Runtime context for visible_if/content_if/page_if conditions.",
+            "type" : "object"
+          },
           "params" : 
           {
             "type" : "object"
@@ -19105,6 +20029,11 @@
       {
         "properties" : 
         {
+          "bands" : 
+          {
+            "description" : "Optional collection-wide band index list applied to entries that carry no per-scene bands.",
+            "type" : "array"
+          },
           "descriptor" : 
           {
             "description" : "Path to a temporal collection descriptor JSON file",
@@ -19117,6 +20046,11 @@
           "scenes" : 
           {
             "description" : "Scene entries: path strings or {path, time?, bands?, mask_band?, quality_band?}",
+            "type" : "array"
+          },
+          "times" : 
+          {
+            "description" : "Optional collection-wide time axis (ISO strings), one per scene, applied to entries that carry no per-scene time.",
             "type" : "array"
           }
         },

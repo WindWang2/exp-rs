@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "export lab map MCP: empty content and broken pipe are typed failures [R1-scripts-P3-28]",
            "[scripts][w4_69]" )
@@ -100,6 +101,7 @@ run_scenario("empty", EmptyClient)
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { dir.filePath( QStringLiteral( "check_export.py" ) ),
                    QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "scripts" ) ),

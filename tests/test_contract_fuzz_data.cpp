@@ -40,7 +40,7 @@ QJsonObject validManifest()
     QJsonArray entries;
     QJsonObject entry;
     entry.insert( QStringLiteral( "kind" ), QStringLiteral( "asset" ) );
-    entry.insert( QStringLiteral( "ref_id" ), QStringLiteral( "asset-1" ) );
+    entry.insert( QStringLiteral( "ref_id" ), QStringLiteral( "6ba7b810-9dad-11d1-80b4-00c04fd430c9" ) );
     entries.append( entry );
     json.insert( QStringLiteral( "entries" ), entries );
 

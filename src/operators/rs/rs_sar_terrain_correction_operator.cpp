@@ -323,12 +323,16 @@ Json::Value RsSarTerrainCorrectionOperator::run(const Json::Value& params,
     // with the artifact).
     dst.setMetadataItem("SICNU_RADIOMETRIC_STATE", "gamma0");
     if ( stateCheck == sicnu::sar::SarStateCheck::OkUndeclared )
-    {
         dst.setMetadataItem("SICNU_SAR_STATE_ASSUMED", "sigma0_legacy_undeclared");
-        // #1165: numeric-domain assumption provenance (see terrain_flatten).
-        if ( sicnu::sar::readDomain( src ).isEmpty() )
-            dst.setMetadataItem("SICNU_SAR_DOMAIN_ASSUMED", "linear_power");
-    }
+    // #1165: the numeric domain carries the same assumption provenance as in
+    // terrain_flatten, independently of the calibration declaration — a
+    // legacy raster with no SICNU_SAR_DOMAIN is processed as linear power
+    // whether it declares sigma0 or nothing at all, and a legacy dB product
+    // would be exponentially mis-scaled under that assumption (downstream
+    // guards can see and warn on the flag). #2865: this write used to sit
+    // inside the undeclared branch, so a declared-sigma0 input lost it.
+    if ( declaredDomain.isEmpty() )
+        dst.setMetadataItem("SICNU_SAR_DOMAIN_ASSUMED", "linear_power");
     // Propagate the resolved scene geometry (chainability with
     // rs:sar_terrain_masks); default-sourced guesses are NOT stamped —
     // including the 90° look azimuth the default heading derives (R25-A

@@ -93,6 +93,33 @@ Json::Value RsBandRatioOperator::run(const Json::Value& params,
                               "Input raster not found: " + inputPath);
     }
 
+    // A band number outside the input is the caller's parameter error, not a
+    // computation failure: refuse it typed before the kernel runs (the
+    // kernel only reports false, which the tail below types as
+    // ComputationError).
+    {
+        GdalDatasetWrapper probe;
+        if (!probe.open(QString::fromStdString(inputPath))) {
+            throw RSOperatorError(ErrorCode::InvalidInputData,
+                                  "Cannot open input raster: " + inputPath);
+        }
+        const int bandCount = probe.bandCount();
+        const QVector<int> participating =
+            mode == "ihs"
+                ? QVector<int>{getInt(params, "redBand", 1), getInt(params, "greenBand", 2),
+                               getInt(params, "blueBand", 3)}
+                : QVector<int>{getInt(params, "numeratorBand", 1),
+                               getInt(params, "denominatorBand", 2)};
+        for (const int band : participating) {
+            if (band < 1 || band > bandCount) {
+                throw RSOperatorError(
+                    ErrorCode::OutOfRange,
+                    "Band " + std::to_string(band) + " is outside the 1-" +
+                        std::to_string(bandCount) + " range of the input");
+            }
+        }
+    }
+
     context.throwIfCancelled();
     context.reportProgress(0.1, mode == "ihs" ? "Running IHS transform"
                                               : "Running band ratio");

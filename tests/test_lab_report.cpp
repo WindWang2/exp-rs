@@ -162,6 +162,11 @@ struct ReportFixture
         run.setAlgorithmVersion( QStringLiteral( "2.1" ) );
         QJsonObject parameters;
         parameters.insert( QStringLiteral( "index" ), QStringLiteral( "ndvi" ) );
+        // Attribution only promotes a join to "exact" with positive operator
+        // evidence (lab_report.cpp); declare the step's operator in parameters.
+        QJsonObject stepEntry;
+        stepEntry.insert( QStringLiteral( "operator" ), QStringLiteral( "rs:spectral_index" ) );
+        parameters.insert( QStringLiteral( "steps" ), QJsonArray{ stepEntry } );
         parameters.insert( QStringLiteral( "password" ), QString::fromUtf8( kPlantedPassword ) );
         run.setParameters( parameters );
         run.setDatasetVersionId( datasetVersionId );

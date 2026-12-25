@@ -991,6 +991,7 @@ TEST_CASE( "Eval: bounded plan repair fixes structure and stays advisory on scie
     bad["schema_version"] = "2.0";
     bad["kind"] = "execution_plan";
     bad["plan_id"] = "plan-repair-eval-2";
+    bad["intent"] = "ndvi"; // readAgentPlan requires known intent vocabulary
     Json::Value steps2( Json::arrayValue );
     Json::Value s;
     s["id"] = "magic";
@@ -1000,6 +1001,7 @@ TEST_CASE( "Eval: bounded plan repair fixes structure and stays advisory on scie
     Json::Value input2;
     input2["plan"] = bad;
     const SpatialToolResult advisory = callTool( "harness:repair_plan", input2 );
+    INFO( "advisory repair error: " << advisory.errorCode << " " << advisory.error );
     REQUIRE( advisory.success );
     CHECK( !advisory.output["compilable"].asBool() );
     CHECK( advisory.output["issues"].size() >= 1 );
@@ -1051,6 +1053,7 @@ TEST_CASE( "Eval: repair of a compiled plan supersedes its stale compiler proven
     Json::Value input;
     input["plan"] = plan;
     const SpatialToolResult repaired = callTool( "harness:repair_plan", input );
+    INFO( "repaired provenance error: " << repaired.errorCode << " " << repaired.error );
     REQUIRE( repaired.success );
     REQUIRE( repaired.output["compilable"].asBool() );
     REQUIRE( repaired.output["repair_log"].size() >= 1 );

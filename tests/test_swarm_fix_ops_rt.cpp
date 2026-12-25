@@ -77,7 +77,7 @@ using sicnu::operators::runtime::RequestedDevice;
 
 QString identityModelPath()
 {
-  return QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
+  return qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" );
 }
 
 /// Forward-counting identity provider: members would succeed if the run were

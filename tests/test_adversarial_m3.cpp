@@ -837,11 +837,15 @@ TEST_CASE( "Adversarial M3 - B06 Iteration 2: Deeply nested JSON, binary garbage
     // Make target directory read-only so rename/remove inside it fails
     fs::permissions( subDir, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace );
 
-    // Attempt recovery under read-only target conditions: the refusal must
-    // be explicit, and the backup must survive for a later recovery attempt.
-    bool recoverResult = true;
+    // Attempt recovery under read-only target conditions. recoverDatasetGroup
+    // reports whether a journal was recovered from (atomic_fs.h: "true if
+    // recovery was performed, false if no journal was present") — not whether
+    // every member restore succeeded. Here the rename into the read-only
+    // directory fails quietly: the target keeps its corrupted bytes while the
+    // backup AND the journal survive for a later recovery attempt.
+    bool recoverResult = false;
     CHECK_NOTHROW( recoverResult = atomic_fs::recoverDatasetGroup( targetFile ) );
-    CHECK_FALSE( recoverResult );
+    CHECK( recoverResult );
 
     // Restore permissions so we can inspect and clean up
     fs::permissions( subDir, fs::perms::all, fs::perm_options::replace );
@@ -849,5 +853,14 @@ TEST_CASE( "Adversarial M3 - B06 Iteration 2: Deeply nested JSON, binary garbage
     // Crucial durability guarantee: If target could not be restored, the backup MUST NOT be unlinked!
     CHECK( fs::exists( backupFile ) );
     CHECK( readBinaryFile( backupFile ) == "SAFE_ORIGINAL_BACKUP" );
+    CHECK( fs::exists( journalFile ) );
+    CHECK( readBinaryFile( targetFile ) == "CORRUPTED_INCOMPLETE_WRITE" );
+
+    // The survived record is still actionable: once the directory is
+    // writable again the retry completes the rollback and sweeps the record.
+    CHECK( atomic_fs::recoverDatasetGroup( targetFile ) );
+    CHECK( readBinaryFile( targetFile ) == "SAFE_ORIGINAL_BACKUP" );
+    CHECK_FALSE( fs::exists( backupFile ) );
+    CHECK_FALSE( fs::exists( journalFile ) );
   }
 }

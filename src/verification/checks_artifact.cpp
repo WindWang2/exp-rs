@@ -59,6 +59,7 @@ std::vector<std::string> mirroredFactKeys()
         "dates",
         "feature_count",
         "geometry_type",
+        "source_kind",
     };
 }
 

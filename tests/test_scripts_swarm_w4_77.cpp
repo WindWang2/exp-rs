@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "verification ladder: unknown lanes fail before --until filtering [R1-scripts-P3-29]",
            "[scripts][w4_77]" )
@@ -30,6 +31,7 @@ TEST_CASE( "verification ladder: unknown lanes fail before --until filtering [R1
   environment.remove( QStringLiteral( "CMAKE_BUILD_PARALLEL_LEVEL" ) );
   process.setProcessEnvironment( environment );
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( [&] { auto e = process.processEnvironment(); e.remove( QStringLiteral( "PYTHONHOME" ) ); e.remove( QStringLiteral( "PYTHONPATH" ) ); return e; }() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "scripts/verification_ladder.py" ),
                    QStringLiteral( "--build-dir" ), dir.path(),

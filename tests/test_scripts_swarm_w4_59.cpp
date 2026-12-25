@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "mcp stdio check: failure path kills and reaps a SIGTERM-ignoring child [R1-scripts-P3-12]",
            "[scripts][w4_59][mcp]" )
@@ -55,6 +56,7 @@ print('child-reaped-ok')
 
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe } );
   REQUIRE( process.waitForFinished( 150000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();

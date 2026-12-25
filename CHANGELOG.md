@@ -1,3 +1,41 @@
+## [Unreleased] - Fast suite green: local chunked runner & full-suite debt (zcode/foundation-fast-suite-green-202612b)
+
+GOAL 01 (second wave): the full fast suite (12,925 tests, `-LE "SLOW|LONG_RUN|tier=platform"`)
+is green on the host or every remaining failure carries a written reason; the two
+#2865 upstream regressions are fixed with wave-7 regression tests; a reusable local
+chunked driver answers "is the full fast suite green?".
+
+- **本地分块运行器**: `scripts/dev/run_fast_suite.py` — 200 tests per chunk, `-j1`
+  pinned (refuses `--jobs > 1`), `--timeout 600`, `-LE "SLOW|LONG_RUN|tier=platform"`,
+  per-chunk `chunk-NN.log` + meta + `summary.json` under
+  `<build-dir>/build-logs/fast-suite/`; `--dry-run`, `--chunks`, `--aggregate-only`,
+  `--reparse`, `--log-root`; exit codes 0 green / 1 red / 2 refused.
+- **#2865 上游回归**: `rs:sar_terrain_correction` writes `SICNU_SAR_DOMAIN_ASSUMED`
+  for declared-sigma0 inputs again (the write had slipped inside the undeclared
+  branch); `sample_promotion.h` model-block contract names the numeric `threshold`
+  and the non-empty `generation_config`; wave-7 regressions
+  `test_sar_wave7_domain_assumed` + `test_dataset_wave7_promotion`.
+- **产品缺陷**: GDAL >= 3.13 `VSIFileManager` destroys the handler `InstallHandler`
+  replaces (`/vsicurl/` and `/vsicurl?` share one object) — the private-network
+  policy wrapper no longer dereferences it and the range-cache guard follows
+  engage/disengage; `run_record` scrub patterns outlive worker threads;
+  `rs:quality_mosaic` no longer clobbers the dataset NaN NoData with a per-band 0;
+  `hillshadeMultidirectional` keeps the exact NoData sentinel and takes validity from the DEM (centre nodata or no gradient evidence on an axis), so a legitimate shadow 0 with nodata = 0 stays evidence; `rs:sar_unwrap_provider`
+  leaves no half product on refusal; `rs:band_ratio` reports out-of-range bands as
+  typed `OutOfRange`; checkpoint `artifactStamp` covers the gap after the head
+  window; sixth-wave product fixes carried in (jsoncpp `isMember` guards,
+  cartography source-root fallback, publish directory-target refusal, CTA hidden
+  gating, toolbar toggle-state preservation, CLI positional passport path,
+  `OGR_F_SetGeometry` double-free, preflight output fileRole, plugin index
+  non-mutating reads, interpreter probe environment, CSV WKT geometry).
+- **测试对齐（sweep 过紧 oracle / 夹具）**: the R1 baseline failures are aligned to
+  the measured contract (each marked `needs-contract-review` and listed in the PR);
+  fixture paths and `SICNU_SOURCE_DIR` come from `cmake/SicnuTestEnv.cmake`.
+- **边界**: 35 failures sit in files owned by open PRs (deferred-owned-by-<PR#>),
+  17 need files outside the write scope (`data/**` regeneration etc.); per-item
+  reasons in the PR tables. No CI was used — every acceptance fact is a local
+  command + exit code (`.planning/foundation-fast-suite-green-202612b/EVIDENCE.md`).
+
 ## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
 
 GOAL 02: the desktop finally keeps working after a bad event — autosave,

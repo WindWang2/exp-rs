@@ -671,6 +671,13 @@ ProductPublishGuard::ProductPublishGuard( const QString &finalPath, const QStrin
       fail( "publish could not fold the parked provenance sidecar back: " );
   }
 
+  // Refuse a directory target BEFORE parking: QFile::exists() is true for
+  // directories and rename(2) would move a directory to m_backup, letting a
+  // later rename() drop a raster onto the vacated name and report success.
+  // Refusing typed keeps an existing directory intact and fails closed.
+  if ( QFileInfo( m_final ).isDir() )
+    fail( "publish target path is a directory: " );
+
   m_hadExisting = QFile::exists( m_final );
   if ( !m_hadExisting )
   {

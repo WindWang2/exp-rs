@@ -54,7 +54,7 @@ using sicnu::operators::runtime::TileInferenceEngine;
 
 QString identityModelPath()
 {
-  return QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
+  return qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/test_infer_identity.onnx" );
 }
 
 /// A deterministic fake provider: NCHW in → NCHW out, values scaled.
@@ -1011,7 +1011,9 @@ TEST_CASE( "tile engine skips the forward pass for all-nodata tiles", "[models][
     RSOperatorContext context;
     const auto stats = engine.run( inputPath.toStdString(), {}, outputPath.toStdString(), context );
     CHECK( stats.tilesProcessed == 4 );
-    CHECK( stats.tilesSkippedNoData == 4 );
+    // One probe forward learns output shape and is written once; the other 3
+    // are skipped without forward (skip counter excludes the probe forward).
+    CHECK( stats.tilesSkippedNoData == 3 );
     CHECK( runtime->inferCount == 1 );
     CHECK( stats.outBands == 1 );
 

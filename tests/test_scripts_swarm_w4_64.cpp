@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "resource_guard: staged name collisions are not lock conflicts [R1-scripts-P3-21]",
            "[scripts][w4_64]" )
@@ -47,6 +48,7 @@ print(f"reason={info.get('reason', '')}")
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { dir.filePath( QStringLiteral( "check_resource_guard.py" ) ),
                    QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "scripts/dev" ) ),

@@ -89,13 +89,22 @@ QString artifactStamp( const QString &path )
     QByteArray fingerprint = f.read( kStampWindowBytes );
     if ( size > 2 * kStampWindowBytes )
     {
-        // Fixed-stride interior sampling: stride is chosen so every sample
-        // offset lands strictly inside [head window, tail window).
+        // Fixed-stride interior sampling. The middle windows start at the
+        // head window's edge and end at the tail window's, so no gap opens
+        // right after the head (a same-stat swap in [head, first sample)
+        // used to be adopted as graded). They tile the interior while it is
+        // narrower than their combined width and spread evenly once wider.
         const qint64 interior = size - 2 * kStampWindowBytes;
-        const qint64 stride = interior / ( kStampMiddleWindows + 1 );
-        for ( int i = 1; i <= kStampMiddleWindows; ++i )
+        const qint64 stride =
+            interior <= kStampMiddleWindows * kStampWindowBytes
+                ? kStampWindowBytes
+                : ( interior - kStampWindowBytes ) / ( kStampMiddleWindows - 1 );
+        for ( int i = 0; i < kStampMiddleWindows; ++i )
         {
-            if ( !f.seek( kStampWindowBytes + i * stride ) )
+            const qint64 offset = kStampWindowBytes + i * stride;
+            if ( offset + kStampWindowBytes > size - kStampWindowBytes )
+                break; // the tail window takes over
+            if ( !f.seek( offset ) )
                 return QString();
             fingerprint += f.read( kStampWindowBytes );
         }

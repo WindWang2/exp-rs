@@ -63,7 +63,7 @@ ModelInfo makeWorkerModel( const QTemporaryDir &dir, const std::string &workerSc
   // The manifest path anchors relative worker scripts; point it at the
   // tests/data directory so the shipped workers resolve.
   model.sourceManifest =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/manifest.json" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/manifest.json" ) )
       .toStdString();
   return model;
 }
@@ -100,7 +100,7 @@ TEST_CASE( "python worker known answer through the registry seam", "[models][pyt
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_fake.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_fake.py" ) )
       .toStdString();
   const ModelInfo model = makeWorkerModel( dir, script );
   std::string error;
@@ -132,7 +132,7 @@ TEST_CASE( "python worker errors surface the worker's own message", "[models][py
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_fake.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_fake.py" ) )
       .toStdString();
   const ModelInfo model = makeWorkerModel( dir, script, "poison.bin" );
   std::string error;
@@ -159,7 +159,7 @@ TEST_CASE( "worker death maps to ProviderCrash", "[models][python]" )
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_crash.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_crash.py" ) )
       .toStdString();
   const ModelInfo model = makeWorkerModel( dir, script );
   std::string error;
@@ -223,7 +223,7 @@ TEST_CASE( "worker handshake capabilities override the provider defaults",
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_caps.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_caps.py" ) )
       .toStdString();
   const ModelInfo model = makeWorkerModel( dir, script, "caps-weights.bin" );
   std::string error;
@@ -262,7 +262,7 @@ TEST_CASE( "shared python worker session survives concurrent probes of its negot
   // atomic load).
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_crash.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_crash.py" ) )
       .toStdString();
   const ModelInfo model = makeWorkerModel( dir, script, "probe-hammer-weights.bin" );
   std::string error;
@@ -375,7 +375,7 @@ TEST_CASE( "manifest with a foreign interpreter is refused at acquire", "[models
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_fake.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_fake.py" ) )
       .toStdString();
   ModelInfo model = makeWorkerModel( dir, script, "foreign-interp.bin" );
   model.runtime.provider.interpreter = "/bin/sh";
@@ -425,7 +425,7 @@ TEST_CASE( "a manifest with no interpreter launches the harness-pinned one",
   }
 
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_fake.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_fake.py" ) )
       .toStdString();
   ModelInfo model = makeWorkerModel( dir, script, "pinned-interp.bin" );
 
@@ -536,7 +536,7 @@ TEST_CASE( "a malformed wire answer is output-invalid, never a phantom crash",
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/py_worker_garbage.py" ) )
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" ) + QStringLiteral( "/data/py_worker_garbage.py" ) )
       .toStdString();
   const ModelInfo model = makeWorkerModel( dir, script );
   std::string error;
@@ -584,7 +584,7 @@ TEST_CASE( "a garbage line followed by a crash is a crash-mid-line, not a forfei
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath()
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" )
       + QStringLiteral( "/data/py_worker_garbage_crash_once.py" ) )
       .toStdString();
   // One-shot marker: the FIRST worker prints a complete garbage line and
@@ -653,7 +653,7 @@ TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
   ( void )ensureApp();
   QTemporaryDir dir;
   const std::string script =
-    ( QFileInfo( __FILE__ ).absolutePath()
+    ( qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" )
       + QStringLiteral( "/data/py_worker_slow_start.py" ) )
       .toStdString();
   ModelInfo model = makeWorkerModel( dir, script, "slowstart.bin" );

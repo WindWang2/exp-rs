@@ -15,6 +15,7 @@
 #include <QApplication>
 #include <QListWidget>
 #include <QMenu>
+#include <QKeyEvent>
 #include <QSettings>
 #include <QTimer>
 
@@ -136,10 +137,35 @@ TEST_CASE( "favorite toggling writes settings a rebuilt panel reads back",
     }
     REQUIRE( target != nullptr );
 
-    QTimer::singleShot( 0, [] {
-        auto *menu = qobject_cast<QMenu *>( QApplication::activePopupWidget() );
-        if ( menu && !menu->actions().isEmpty() )
-            menu->actions().first()->trigger();
+    // Offscreen popup activation is not guaranteed before the nested exec
+    // loop starts: poll for the visible QMenu and trigger Favorite once shown.
+    // A 5 s failsafe closes any menu so the test can never hang on menu.exec().
+    QTimer menuDriver;
+    menuDriver.setInterval( 20 );
+    QObject::connect( &menuDriver, &QTimer::timeout, [ &menuDriver ] {
+        for ( QWidget *w : QApplication::topLevelWidgets() )
+        {
+            auto *menu = qobject_cast<QMenu *>( w );
+            if ( menu && menu->isVisible() && !menu->actions().isEmpty() )
+            {
+                menuDriver.stop();
+                QAction *act = menu->actions().first();
+                menu->setActiveAction( act );
+                // QMenu::exec returns an action via its keyboard/mouse activation
+                // path (plain QAction::trigger leaves exec open until close()).
+                QKeyEvent press( QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier );
+                QCoreApplication::sendEvent( menu, &press );
+                if ( menu->isVisible() )
+                    menu->close();
+                return;
+            }
+        }
+    } );
+    menuDriver.start();
+    QTimer::singleShot( 5000, [] {
+        for ( QWidget *w : QApplication::topLevelWidgets() )
+            if ( auto *menu = qobject_cast<QMenu *>( w ) )
+                menu->close();
     } );
     emit list->customContextMenuRequested( list->visualItemRect( target ).center() );
     QCoreApplication::processEvents();

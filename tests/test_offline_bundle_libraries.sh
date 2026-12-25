@@ -1,6 +1,10 @@
 #!/bin/sh
 # #1749: installed and fallback Linux bundles carry nested project libraries.
 set -eu
+# External python3 inside the bundle scripts is a host interpreter; CTest's
+# embedded-Python PYTHONHOME/PYTHONPATH/PYTHONEXECUTABLE pins belong to the
+# build's 3.12 runtime and break child interpreters (SRE MAGIC / prefix lookup).
+unset PYTHONHOME PYTHONPATH PYTHONEXECUTABLE
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 sandbox=$(mktemp -d "${TMPDIR:-/tmp}/sicnu-bundle-libs.XXXXXX")
 trap 'rm -rf "$sandbox"' EXIT HUP INT TERM

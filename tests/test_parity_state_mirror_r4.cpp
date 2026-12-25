@@ -318,11 +318,15 @@ TEST_CASE( "SW-1: spectral panel renders the loaded table identity",
   QTemporaryDir tmp;
   REQUIRE( tmp.isValid() );
   const QString tablePath = tmp.filePath( QStringLiteral( "table.json" ) );
-  {
-    QFile f( tablePath );
-    REQUIRE( f.open( QIODevice::WriteOnly ) );
-    f.write( R"({"kind":"exp-rs:spectral-table","version":1,"id":"probe","license":"CC0","citation":"parity-r4 fixture","bandCount":2,"spectra":[[0.1,0.2],[0.3,0.4],[0.5,0.6]]})" );
-  }
+  SpectralTable::Table fixture;
+  fixture.id = QStringLiteral( "probe" );
+  fixture.bandCount = 2;
+  fixture.spectra = {{ 0.1f, 0.2f }, { 0.3f, 0.4f }, { 0.5f, 0.6f }};
+  fixture.license = QStringLiteral( "CC0" );
+  fixture.citation = QStringLiteral( "parity-r4 fixture" );
+  fixture.provenance.createdAtMs = 1700000000000;
+  QString saveError;
+  REQUIRE( SpectralTable::save( fixture, tablePath, &saveError ) );
 
   SpectralTable::Table table;
   QString loaderError;
@@ -370,11 +374,16 @@ TEST_CASE( "SW-3: spectrum selection projects id and index",
   QTemporaryDir tmp;
   REQUIRE( tmp.isValid() );
   const QString tablePath = tmp.filePath( QStringLiteral( "table.json" ) );
-  {
-    QFile f( tablePath );
-    REQUIRE( f.open( QIODevice::WriteOnly ) );
-    f.write( R"({"kind":"exp-rs:spectral-table","version":1,"id":"probe","license":"CC0","citation":"parity-r4 fixture","bandCount":1,"spectra":[[1.0],[2.0],[3.0]]})" );
-  }
+  SpectralTable::Table fixture;
+  fixture.id = QStringLiteral( "probe" );
+  fixture.bandCount = 1;
+  fixture.spectra = {{ 1.0f }, { 2.0f }, { 3.0f }};
+  fixture.license = QStringLiteral( "CC0" );
+  fixture.citation = QStringLiteral( "parity-r4 fixture" );
+  fixture.provenance.createdAtMs = 1700000000000;
+  QString saveError;
+  fixture.labels = { QStringLiteral( "s0" ), QStringLiteral( "s1" ), QStringLiteral( "row-two" ) };
+  REQUIRE( SpectralTable::save( fixture, tablePath, &saveError ) );
   SpectralWorkbenchPanel panel;
   REQUIRE( panel.setTablePath( tablePath ) );
 
@@ -382,7 +391,8 @@ TEST_CASE( "SW-3: spectrum selection projects id and index",
   REQUIRE( spy.isValid() );
   panel.selectSpectrum( 2 );
   CHECK( spy.count() == 1 );
-  CHECK( spy.at( 0 ).at( 0 ).toString() == QStringLiteral( "probe" ) );
+  // spectrumSelected(label, index) emits the row label (header :48), not table id.
+  CHECK( spy.at( 0 ).at( 0 ).toString() == QStringLiteral( "row-two" ) );
   CHECK( spy.at( 0 ).at( 1 ).toInt() == 2 );
 
   // Out-of-range selection is a no-op, not a wraparound.
