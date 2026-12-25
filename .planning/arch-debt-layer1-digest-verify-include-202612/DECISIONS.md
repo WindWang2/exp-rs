@@ -1,0 +1,33 @@
+# DECISIONS — arch-debt-layer1-digest-verify-include-202612
+
+Format: D-NNN · decision · options considered · taken default · trigger. Autonomy defaults from the GOAL are applied without re-listing; only track-specific resolutions are recorded here.
+
+## D-001 · Dev preset = `linux-dev` (not `build-dev`)
+GOAL "Build entry" names development preset `build-dev`; `CMakePresets.json` on this host declares `[base, linux-dev, win-dev, dev-default, offline-lab, ci-fast, ci-full, sanitizer-debug, release-package]`. Options: (a) refuse as UNDETERMINED, (b) use `linux-dev`. Taken: (b) — `linux-dev` is the development preset on Linux (AGENTS.md §2, PR #2876 evidence); `build-dev` does not exist. Configure exit code recorded once in EVIDENCE.md.
+
+## D-002 · Digest distribution = compile-shared-source (no new link edges, no `depends_on` changes)
+The migration makes ~15 targets call `sicnu::digest` symbols. Options: (a) link `sicnu_platform` into each affected target + add `depends_on` edges in `modules.json`; (b) compile `src/platform/digest.cpp` directly into each target (the repo's established pattern for exactly this file: REVIEW.md §1 "sha256.cpp 被 3 个 target 重复编译"; `sicnu_verifier`/`sicnu_verification` CMake comments mandate direct compilation to preserve their zero-downstream-link discipline; `sicnu_verifier` has a FATAL_ERROR guard allowing jsoncpp only). Taken: (b). GOAL write scope reads "各模块的 CMakeLists.txt（仅 include 目录声明）"; under reading (a) the mission would be impossible for guard-protected leaves (linking `sicnu_platform` into `sicnu_verifier` breaks its recorded guard), and would require `modules.json` `depends_on` edits beyond the "仅因模块合并" allowance. Option (b) changes exactly one source line per affected target — the minimum-churn reading that keeps configure validation, layer guards, and the registry untouched. Object-code duplication of the digest TU is strictly smaller than the status quo ante (12 impl files → 1 impl compiled N ways).
+
+## D-003 · Wrapper vs delete per legacy header
+Completion gate 1 greps `(class|struct|namespace) [A-Za-z_]*(Sha256|SHA256)` — any legacy `class Sha256`/`class LabSha256` declaration outside `src/platform` fails it. Taken: headers without class declarations (`faultlab`, `planner`, `preflight`, `repair`, `verify_sha256`) keep their function APIs as header-only inline wrappers (zero caller churn); headers WITH class declarations (`geospatial/util/sha256.h`, `grader_sha256.h`, `lab/sha256.h`) are deleted or class-stripped and their streaming call sites switch to `sicnu::digest::Sha256` (method names `update`/`finalizeHex` already match; `grader::Sha256::hexDigest()` call sites rename to `finalizeHex()` — 5 sites, semantics identical).
+
+## D-004 · `artifact_digest` and the three in-file impls switch to `sicnu::digest`
+`artifact_digest.cpp` uses `QCryptographicHash` (Qt). Options: (a) leave it (Qt is an authority, not a repo copy); (b) switch to `sicnu::digest` file streaming. Taken: (b) — the GOAL names `artifact_digest.{h,cpp}` in write scope explicitly; header API (`artifactSha256Hex`, `isSha256Hex`) unchanged; 1 MiB chunking preserved. Same treatment for the in-file implementations: `output_crypto.cpp` (public function signatures unchanged; HMAC/PBKDF2 rebuilt on copyable `sicnu::digest::Sha256` midstates — performance parity because midstate copy + 1 block per compress equals their cached-midstate compression count), `output_export.cpp` (file-local helpers keep names, delegate), `repair_approval.cpp` (local `Sha256Core`+HMAC internals delegate), `plugin_package.cpp` (local class → `sicnu::digest::Sha256`).
+
+## D-005 · `verify_sha256.{h,cpp}` re-points to `platform/digest.h`
+It already delegates (to `sicnu::geo::sha256Hex`); the target of the delegation changes; signatures unchanged.
+
+## D-006 · Qt `QCryptographicHash` one-shot callers stay
+`agent/runtime/conversation_checkpoint_store.cpp`, `agent/runtime/python_approval_snapshot.cpp`, `operators/runtime/python_environment.cpp` call Qt's SHA-256 for one-shot strings. They are not in-repo algorithm copies, not in GOAL write scope, and switching them adds churn without removing an implementation. Completion gate 1's grep does not match them. Out of scope; recorded as §6-adjacent debt (mixed authorities) for a later wave.
+
+## D-007 · explain/preflight links to `sicnu_verifier` untouched
+Both link `sicnu_verifier` while including zero verify headers (grep evidence in BASELINE §2a). Removing the links would be unrelated churn; WP B keeps them working through the compat target.
+
+## D-008 · WP B authority/compat shape
+GOAL default names `src/verification` the authority. In-repo notices (ADR 0172, #1601 split text in `src/verify/CMakeLists.txt` and `src/verification/CMakeLists.txt`) called `src/verify` "the verifier authority" — superseded by the GOAL default; the ADR-0218 record documents the flip and the reasons (result_lattice + "empty → Indeterminate" semantics live on the verification side; the shared algebra already converged there via #2319). `src/verify` becomes the forwarding layer (headers moved to `src/verification/`, forwarding headers left behind); `src/verify_adapters` stays a separate adapter layer (its CMake contract says adapters live outside the core; moving it would exceed "独有功能迁入权威一侧"). `sicnu_verifier` remains as the compat link target so `verify_adapters`/`explain`/`preflight` links keep resolving; its jsoncpp-only guard is rewritten to reflect the compat role (guard text tied to the leaf-authority role that ends with this merge).
+
+## D-009 · WP C privacy policy
+`public_headers` globs declared per module in `cmake/modules.json` (new optional field, validation extended in `check_includes.py` — NOT in `SicnuModules.cmake`, whose configure-time scope the GOAL limits to link edges). Default for undeclared modules: top-level `*.h` of the module directory. Upstream modules (`qgis_core`, `qgis_gui`, `qgis_native`) declared all-public. De-facto cross-module interfaces (BASELINE §3 census: 153 headers, 392 sites) are declared public — declaring reality beats mass-moving headers; genuinely private sites (REVIEW §2 clusters: `internal/`, `*_impl.h`, app/python internals) are fixed in place; anything needing structural redesign or carrying cycle risk goes to the deferred table with reasons (GOAL autonomy default 2).
+
+## D-010 · Budget tracking
+Token budgets per phase are allocations, not meters the agent can read. Tracking proxy: EVIDENCE.md run records (R0–Rn) with clock time + commands + files touched per phase; a phase exceeding its 1.5× allocation gets an explicit budget line. Total-budget exhaustion is judged by phase progress against the allocation table (360M total, 96/112/64/34/18/14 split).

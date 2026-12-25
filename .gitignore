@@ -1015,3 +1015,8 @@ r6_dev.cmd
 !.planning/modularize-project-202612/
 .planning/modularize-project-202612/*
 !.planning/modularize-project-202612/*.md
+
+# arch-debt-layer1 track planning notes (markdown only; logs stay local).
+!.planning/arch-debt-layer1-digest-verify-include-202612/
+.planning/arch-debt-layer1-digest-verify-include-202612/*
+!.planning/arch-debt-layer1-digest-verify-include-202612/*.md
