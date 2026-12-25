@@ -296,4 +296,9 @@ class RsObiaMainWindow : public QMainWindow
     quint64 m_rehydrateGeneration = 0;
     bool startRehydration( PendingOp op, bool usedOtb );
     void onRehydrateFinished();
+
+    // White-box test seam (tests/test_obia_main_window.cpp): pending/confirmed
+    // path bookkeeping and the rehydration watcher are private state the
+    // contract suite inspects directly.
+    friend struct RsObiaWindowTestAccess;
 };

@@ -605,7 +605,7 @@ TEST_CASE( "event-sink replay tolerates re-entrant channel calls", "[ipc][channe
     REQUIRE( state->installed.load() );
     installer.join();
     REQUIRE( state->reentered.load() );
-    REQUIRE( delivered.load() == 3 );
+    REQUIRE( state->delivered.load() == 3 );
     REQUIRE_FALSE( host->isOpen() );
 
     worker.close();

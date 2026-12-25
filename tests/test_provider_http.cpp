@@ -457,7 +457,6 @@ TEST_CASE( "http provider marshals worker threads onto the session dispatcher",
   std::vector<NamedTensor> inputs;
   inputs.push_back( NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
 
-  std::vector<NamedTensor> outputs;
   std::string message;
   std::vector<NamedTensor> workerOutputs;
   std::atomic<bool> workerDone{ false };
