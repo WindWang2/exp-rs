@@ -298,7 +298,9 @@ Json::Value RsTemporalSummaryOperator::run( const Json::Value &params, RSOperato
         // even count: average the two central order statistics
         const float lower = *std::max_element( begin, begin + cnt / 2 );
         const float upper = *std::min_element( begin + cnt / 2, begin + cnt );
-        return 0.5f * ( lower + upper );
+        // EN-13-F13: two finite floats near ±FLT_MAX overflow the midpoint
+        // sum to ±Inf in float arithmetic — compute the average in double.
+        return static_cast<float>( ( static_cast<double>( lower ) + upper ) * 0.5 );
       } );
     }
     for ( size_t i = 0; i < pixels; ++i )

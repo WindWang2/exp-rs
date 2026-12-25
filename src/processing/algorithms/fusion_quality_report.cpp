@@ -361,6 +361,18 @@ FusionQualityReport evaluateFusionQuality( const std::vector<const float *> &deg
                                            int width, int height, double scaleRatio,
                                            const FusionQualityThresholds &thresholds )
 {
+    // EN-01-F17: a non-finite or non-positive scale ratio poisons ERGAS
+    // silently — NaN compares false against every threshold, so the report
+    // would carry no violation at all. Reject it up front through the same
+    // violation channel as the other degenerate inputs.
+    if ( !std::isfinite( scaleRatio ) || scaleRatio <= 0.0 )
+    {
+        FusionQualityReport report;
+        report.violations.push_back( "invalid scale ratio for ERGAS" );
+        report.passed = false;
+        return report;
+    }
+
     // Degenerate inputs surface as violations through the same finalize path.
     if ( degradedFusedBands.size() != originalMsBands.size() || degradedFusedBands.empty() ||
          width <= 0 || height <= 0 )
