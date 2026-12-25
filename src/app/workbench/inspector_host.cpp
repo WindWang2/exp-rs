@@ -32,6 +32,21 @@ InspectorHost::InspectorHost( QWidget *parent )
     m_stack->addWidget( m_placeholder );
 }
 
+InspectorHost::~InspectorHost()
+{
+    // #2808: sections are parented to this host, so they are destroyed from
+    // the QObject base destructor — after m_sections and every other member
+    // is already gone. Their destroyed() lambdas capture `this` and touch
+    // m_sections, i.e. a genuine use-after-destruction at teardown. Unhook
+    // them here, while the members still exist.
+    for ( InspectorSection *section : m_sections )
+    {
+        if ( section )
+            disconnect( section, nullptr, this, nullptr );
+    }
+    m_sections.clear();
+}
+
 void InspectorHost::registerSection( InspectorSection *section )
 {
     if ( !section || m_sections.contains( section ) )

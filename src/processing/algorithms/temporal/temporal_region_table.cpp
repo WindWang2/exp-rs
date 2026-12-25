@@ -193,9 +193,12 @@ bool buildRegionGeometry( const RegionRef &region, int regionIndex,
                    .arg( region.id );
       return false;
     }
-    const int c = static_cast<int>( std::floor( col ) );
-    const int r = static_cast<int>( std::floor( row ) );
-    if ( c < 0 || r < 0 || c >= gridWidth || r >= gridHeight )
+    // Range-test in double space BEFORE converting: truncating a huge finite
+    // double to int is UB (#2748). Pixel membership is floor(col) in
+    // [0,width) x [0,height), which is exactly col in [0,width) etc. in
+    // double space; once this check passes the casts below are provably in
+    // range.
+    if ( col < 0.0 || row < 0.0 || col >= gridWidth || row >= gridHeight )
     {
       if ( error )
         *error = QStringLiteral( "region '%1': point [%2, %3] falls outside the "
@@ -203,6 +206,8 @@ bool buildRegionGeometry( const RegionRef &region, int regionIndex,
                    .arg( region.id ).arg( region.x ).arg( region.y );
       return false;
     }
+    const int c = static_cast<int>( std::floor( col ) );
+    const int r = static_cast<int>( std::floor( row ) );
     out->xOff = c;
     out->yOff = r;
     out->w = 1;
@@ -241,14 +246,17 @@ bool buildRegionGeometry( const RegionRef &region, int regionIndex,
                  .arg( region.id );
     return false;
   }
-  int xOff = static_cast<int>( std::floor( std::min( c0, c1 ) ) );
-  int yOff = static_cast<int>( std::floor( std::min( r0, r1 ) ) );
-  int xEnd = static_cast<int>( std::ceil( std::max( c0, c1 ) ) );
-  int yEnd = static_cast<int>( std::ceil( std::max( r0, r1 ) ) );
-  xOff = std::clamp( xOff, 0, gridWidth );
-  xEnd = std::clamp( xEnd, 0, gridWidth );
-  yOff = std::clamp( yOff, 0, gridHeight );
-  yEnd = std::clamp( yEnd, 0, gridHeight );
+  // Floor/ceil and clamp in double space first: a huge finite vertex would
+  // otherwise truncate to int as UB before the clamp ever runs (#2748). After
+  // clamping to the grid the casts are provably in range.
+  const double xOffD = std::clamp( std::floor( std::min( c0, c1 ) ), 0.0, static_cast<double>( gridWidth ) );
+  const double yOffD = std::clamp( std::floor( std::min( r0, r1 ) ), 0.0, static_cast<double>( gridHeight ) );
+  const double xEndD = std::clamp( std::ceil( std::max( c0, c1 ) ), 0.0, static_cast<double>( gridWidth ) );
+  const double yEndD = std::clamp( std::ceil( std::max( r0, r1 ) ), 0.0, static_cast<double>( gridHeight ) );
+  const int xOff = static_cast<int>( xOffD );
+  const int yOff = static_cast<int>( yOffD );
+  const int xEnd = static_cast<int>( xEndD );
+  const int yEnd = static_cast<int>( yEndD );
   const int w = xEnd - xOff;
   const int h = yEnd - yOff;
   if ( w <= 0 || h <= 0 )

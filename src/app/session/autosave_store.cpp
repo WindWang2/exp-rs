@@ -1,5 +1,6 @@
 // autosave_store.cpp — Qt-free implementation of the autosave sidecar
 // contract (see autosave_store.h for the crash-or-valid ordering).
+#include "agent/harness/jsonio.h"
 #include "autosave_store.h"
 
 #include <json/json.h>
@@ -58,12 +59,11 @@ std::string completeBaseNameOf( const std::string &path )
 
 Json::Value parseJson( const std::string &bytes, std::string *errorOut )
 {
+  // #2824: bounded parse — a corrupted/deeply nested session file must not
+  // SIGSEGV startup recovery past any catch.
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  builder[ "collectComments" ] = false;
-  std::istringstream stream( bytes );
   std::string errors;
-  const bool ok = Json::parseFromStream( builder, stream, &root, &errors );
+  const bool ok = sicnu::jsonio::parseBounded( bytes, root, &errors, 128, 8 * 1024 * 1024 );
   if ( !ok && errorOut )
     *errorOut = errors;
   return root;

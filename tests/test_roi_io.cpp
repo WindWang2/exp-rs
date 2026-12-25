@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -94,4 +95,45 @@ TEST_CASE( "RoiIO: UTM source CRS round-trip preserves meters", "[classify][roi]
   REQUIRE( bb.yMinimum() == Approx( 3500000.0 ).margin( 1e-3 ) );
   REQUIRE( bb.xMaximum() == Approx( 500100.0 ).margin( 1e-3 ) );
   REQUIRE( bb.yMaximum() == Approx( 3500100.0 ).margin( 1e-3 ) );
+}
+
+TEST_CASE( "RoiIO: re-export over an existing group stays consistent and leaves no staged debris (#2792)",
+           "[classify][roi][io][p0-2792]" )
+{
+  QTemporaryDir tmp;
+  REQUIRE( tmp.isValid() );
+  const QString path = tmp.path() + QStringLiteral( "/rois.shp" );
+
+  RsRoiCollection first;
+  first.setClassDef( RsClassDef( 1, QStringLiteral( "Forest" ), QColor( "#2da44e" ) ) );
+  first.appendRoi( RsRoi( 1,
+                          QgsGeometry::fromWkt( QStringLiteral( "POLYGON((0 0,10 0,10 10,0 10,0 0))" ) ),
+                          QVector<quint64>{} ) );
+  REQUIRE( RsRoiIO::save( path, first ) );
+
+  // Second generation: different classes, different geometry count. Before
+  // the transactional export the overwrite truncated the old group in place
+  // — any mid-write failure destroyed the restorable set.
+  RsRoiCollection second;
+  second.setClassDef( RsClassDef( 7, QStringLiteral( "Urban" ), QColor( "#cf222e" ) ) );
+  second.appendRoi( RsRoi( 7,
+                           QgsGeometry::fromWkt( QStringLiteral( "POLYGON((20 20,30 20,30 30,20 30,20 20))" ) ),
+                           QVector<quint64>{} ) );
+  second.appendRoi( RsRoi( 7,
+                           QgsGeometry::fromWkt( QStringLiteral( "POLYGON((40 40,50 40,50 50,40 50,40 40))" ) ),
+                           QVector<quint64>{} ) );
+  REQUIRE( RsRoiIO::save( path, second ) );
+
+  RsRoiCollection loaded;
+  REQUIRE( RsRoiIO::load( path, loaded ) );
+  REQUIRE( loaded.size() == 2 );
+  REQUIRE( loaded.at( 0 ).classId() == 7 );
+  REQUIRE( loaded.classDefs().size() == 1 );
+  REQUIRE( loaded.classDef( 7 ).name() == QStringLiteral( "Urban" ) );
+
+  // The transactional staging must clean up after itself: no ".tmp" staged
+  // siblings may survive a successful publish.
+  const QStringList entries = QDir( tmp.path() ).entryList( QDir::Files );
+  for ( const QString &entry : entries )
+    REQUIRE_FALSE( entry.contains( QStringLiteral( ".tmp" ) ) );
 }

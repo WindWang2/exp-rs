@@ -14,7 +14,7 @@
 #include <string>
 
 #include <json/json.h>
-#include <unistd.h>
+#include "platform/portable.h"
 
 namespace
 {
@@ -25,7 +25,7 @@ std::filesystem::path makeTempDir( const char *tag )
   const auto base =
     std::filesystem::temp_directory_path() / "sicnu-autosave-tests";
   std::filesystem::create_directories( base );
-  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+  const auto dir = base / ( tag + std::to_string( sicnu::portable::pid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
   return dir;

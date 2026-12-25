@@ -678,9 +678,12 @@ Json::Value detectorSchema( const std::string &displayName, const std::string &d
     outputs["output"] = makeRasterParam( "output", "Output raster path" );
 
     Json::Value root = makeRootSchema( displayName, description, props, outputs );
-    std::vector<std::string> required { "input", "output", "target" };
-    if ( withInterference )
-        required.push_back( "interference" );
+    // #2771: target/interference must NOT be schema-required — the runtime
+    // resolveSpectralReference() accepts three mutually exclusive sources
+    // (inline, artifact ref, library) and already throws a typed error when
+    // none resolve. Requiring the inline spelling here made every legal
+    // reference-only call fail dispatcher validation before run().
+    std::vector<std::string> required { "input", "output" };
     root["required"] = makeRequired( required );
     return root;
 }

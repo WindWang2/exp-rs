@@ -1,6 +1,7 @@
 /***************************************************************************
  * schema_form_builder.cpp  —  schema JSON → validated Qt form widgets
  ***************************************************************************/
+#include "agent/harness/jsonio.h"
 #include "schema_form_builder.h"
 
 #include "help/help_id.h"
@@ -2093,11 +2094,11 @@ void SchemaFormBuilder::collectFields( const QVector<Field> &fields,
           // the raw text (validate() flags unparsable bodies).
           const std::string body = field.plainEdit->toPlainText().toStdString();
           Json::Value parsed;
-          Json::CharReaderBuilder builder;
-          std::string errors;
-          std::istringstream stream( body );
+          // #2851: user-pasted JSON is attacker-controlled input at a GUI
+          // slot — bounded parse (depth pin + 1 MiB cap), never an escape
+          // out of the slot through jsoncpp recursion or a thrown exception.
           if ( !body.empty()
-               && Json::parseFromStream( builder, stream, &parsed, &errors ) )
+               && sicnu::jsonio::parseBounded( body, parsed, nullptr, 128, 1024 * 1024 ) )
             out[key] = parsed;
           else
             out[key] = body;
@@ -2248,10 +2249,10 @@ void SchemaFormBuilder::validateFields(
         if ( body.empty() )
           break;
         Json::Value parsed;
-        Json::CharReaderBuilder builder;
+        // #2851: bounded parse — a deep paste must surface as a validation
+        // error inside the form, never as a crash of the desktop process.
         std::string errors;
-        std::istringstream stream( body );
-        if ( !Json::parseFromStream( builder, stream, &parsed, &errors ) )
+        if ( !sicnu::jsonio::parseBounded( body, parsed, &errors, 128, 1024 * 1024 ) )
           issues.append( { field.path,
                            tr( "%1 is not valid JSON: %2" )
                                .arg( field.name,

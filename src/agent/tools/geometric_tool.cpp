@@ -166,6 +166,11 @@ QJsonObject GeometricTool::parameterSchema() const
     QJsonObject radiusProp;
     radiusProp.insert("type", QStringLiteral("integer"));
     radiusProp.insert("description", QStringLiteral("Fine-level search radius in px."));
+    // #2764: schema-side bound — a radius past the largest possible window
+    // can never scan, and an unbounded int (up to INT_MAX) used to drive
+    // signed overflow inside the matcher kernel.
+    radiusProp.insert("minimum", 1.0);
+    radiusProp.insert("maximum", 256.0);
     QJsonObject foldsProp;
     foldsProp.insert("type", QStringLiteral("integer"));
     foldsProp.insert("description", QStringLiteral("select_model k-fold count (>= 2)."));
@@ -465,6 +470,12 @@ QJsonObject GeometricTool::multimodalRegister(const QString& sourceImagePath,
     // "auto" (default) stays Auto.
     if (windowSize > 0)
         options.windowSize = windowSize;
+    // #2764: refuse absurd radii at the boundary (typed) instead of letting
+    // them degrade every window to an empty scan. The kernel additionally
+    // caps at the window side, so the matcher is safe for any int either way.
+    if (searchRadius > 256)
+        return envelope(false, action,
+                        QStringLiteral("search_radius must not exceed 256 px."));
     if (searchRadius > 0)
         options.searchRadius = searchRadius;
 

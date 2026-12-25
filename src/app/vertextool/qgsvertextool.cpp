@@ -410,6 +410,18 @@ void QgsVertexTool::projectLayerWillBeRemoved( QgsMapLayer *layer )
   }
   if ( selectionChanged )
     setHighlightedVertices( mSelectedVertices );
+
+  // #2825: the endpoint hover state carries the same raw layer pointer.
+  // Deleting a layer while the mouse merely HOVERS its endpoint used to
+  // leave mMouseAtEndpoint dangling — the next canvas move re-entered
+  // cachedGeometry() on the destroyed layer. Mirror the reset the mouse
+  // machinery itself performs when the hover ends.
+  if ( mMouseAtEndpoint && mMouseAtEndpoint->layer == vlayer )
+  {
+    mMouseAtEndpoint.reset();
+    mEndpointMarkerCenter.reset();
+    mEndpointMarker->setVisible( false );
+  }
 }
 
 void QgsVertexTool::addDragBand( const QgsPointXY &v1, const QgsPointXY &v2 )

@@ -98,3 +98,35 @@ TEST_CASE( "Generic CLI duplicates preserve the first definition across refreshe
         provider.refreshAlgorithms();
     }
 }
+
+TEST_CASE( "Generic CLI tool with unknown parameter type is skipped, not fatal", "[processing][generic_cli][p0-2746]" )
+{
+    // Regression for #2746: an unknown parameter `type` in a user tool JSON made
+    // initAlgorithm() throw through addAlgorithm() with no catch anywhere in the
+    // startup chain, terminating the GUI/CLI. The provider load boundary must
+    // log and skip the broken tool instead.
+    QTemporaryDir directory;
+    REQUIRE( directory.isValid() );
+
+    QJsonObject badParam;
+    badParam["name"] = "input";
+    badParam["type"] = "rasteer";  // typo: not a known type
+    badParam["description"] = "mistyped parameter type";
+    QJsonObject tool;
+    tool["id"] = "broken_unknown_type_tool";
+    tool["name"] = "Broken Tool";
+    tool["command"] = "unused_probe_command";
+    tool["args"] = QJsonArray{ "--help" };
+    tool["parameters"] = QJsonArray{ badParam };
+
+    QFile file( directory.filePath( "broken_unknown_type_tool.json" ) );
+    REQUIRE( file.open( QIODevice::WriteOnly ) );
+    file.write( QJsonDocument( tool ).toJson() );
+    file.close();
+
+    GenericCliProvider provider( directory.path() );
+    REQUIRE_NOTHROW( provider.load() );
+    // The broken tool must not be registered; valid shipped tools still load.
+    CHECK( provider.algorithm( "broken_unknown_type_tool" ) == nullptr );
+    CHECK( provider.algorithm( "gdal2tiles" ) != nullptr );
+}

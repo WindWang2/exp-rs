@@ -1095,6 +1095,19 @@ void ExperimentStudioDock::retireLiveStudyForShutdown()
     // TaskCenter, plugins, widgets, Qt or QGIS. The destructor repeats the
     // same idempotent transfer if a dock is closed outside process shutdown.
     finishLiveStudyThread();
+
+    // #2757: the fault-teaching worker retires only inside its completion
+    // lambda — a dock destroyed (or a process exiting) before that lambda
+    // runs would destruct a still-joinable std::thread member and terminate
+    // the process. The worker captures only a QPointer + value copies, so
+    // its ownership can move to the registry exactly like the live worker;
+    // the completion lambda then no-ops on the dead guard. Idempotent: a
+    // null unique_ptr transfer is a no-op.
+    if ( m_faultRunThread )
+    {
+        retireStudyThread( std::move( m_faultRunThread ) );
+        m_faultRunThread.reset();
+    }
 }
 
 void ExperimentStudioDock::openLiveStore()

@@ -7,6 +7,8 @@
 #include "dialogs/dialog_utils.h"
 #include "notification_store.h"
 
+#include "geospatial/util/atomic_fs.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -186,19 +188,38 @@ void RecoveryDialog::onRecover()
     const QString target = chooseSaveAsPath();
     if ( target.isEmpty() )
       return;
-    // The chooser already had the user confirm an existing target —
-    // QFile::copy refuses to overwrite, so remove it first (review #2 F-07).
-    if ( QFile::exists( target ) )
-      QFile::remove( target );
-    if ( !QFile::exists( sidecarCopy ) ||
-         QFile::copy( sidecarCopy, target ) )
-    {
-      m_recoveryProjectPath = target;
-    }
-    else
+    // #2820: never delete the user's existing target before the copy
+    // provably succeeds, and never treat a MISSING source as success
+    // (the old `!QFile::exists(sidecarCopy) ||` arm did exactly that and
+    // still reported "Autosave copy recovered"). Stage the copy beside the
+    // target and publish atomically; any failure leaves the old target
+    // untouched and keeps the dialog open.
+    if ( !QFile::exists( sidecarCopy ) )
     {
       QMessageBox::warning( this, tr( "Session recovery" ),
+                            tr( "The autosave copy no longer exists:\n%1" ).arg( sidecarCopy ) );
+      return;
+    }
+    const QString staged = QString::fromStdString(
+      sicnu::geo::atomic_fs::reservedStagedPathFor( target.toStdString() ) );
+    if ( !QFile::copy( sidecarCopy, staged ) )
+    {
+      QFile::remove( staged );
+      QMessageBox::warning( this, tr( "Session recovery" ),
                             tr( "Cannot copy the autosave copy to:\n%1" ).arg( target ) );
+      return;
+    }
+    try
+    {
+      sicnu::geo::atomic_fs::publishStagedFile( staged.toStdString(), target.toStdString() );
+      m_recoveryProjectPath = target;
+    }
+    catch ( const std::exception &e )
+    {
+      QFile::remove( staged );
+      QMessageBox::warning( this, tr( "Session recovery" ),
+                            tr( "Cannot copy the autosave copy to:\n%1\n%2" )
+                              .arg( target, QString::fromUtf8( e.what() ) ) );
       return;
     }
   }
@@ -248,19 +269,42 @@ void RecoveryDialog::onViewDiagnostics()
       text += tr( "\n\nRecent notifications (≤%1):\n" )
                 .arg( m_context.record.notifications.size() );
       for ( const auto &note : m_context.record.notifications )
+      {
+        // #2822: a corrupted record can carry non-object entries or
+        // wrong-typed fields — a bare asString() throws Json::LogicError
+        // out of the GUI slot. Degrade to a placeholder, never crash.
+        if ( !note.isObject() )
+        {
+          text += QStringLiteral( "- [?] %1\n" ).arg( tr( "unreadable notification entry" ) );
+          continue;
+        }
+        const auto fieldText = []( const Json::Value &v ) -> QString {
+          return v.isString() ? QString::fromStdString( v.asString() ) : QStringLiteral( "?" );
+        };
         text += QStringLiteral( "- [%1] %2 %3\n" )
-                  .arg( note[ "severity" ].asString().c_str(),
-                        note[ "title" ].asString().c_str(),
-                        note[ "detail" ].asString().c_str() );
+                  .arg( fieldText( note[ "severity" ] ),
+                        fieldText( note[ "title" ] ),
+                        fieldText( note[ "detail" ] ) );
+      }
     }
     if ( m_context.record.tasks.isArray() )
     {
       text += tr( "\nRecent tasks (≤%1):\n" )
                 .arg( m_context.record.tasks.size() );
       for ( const auto &task : m_context.record.tasks )
+      {
+        if ( !task.isObject() )
+        {
+          text += QStringLiteral( "- %1\n" ).arg( tr( "unreadable task entry" ) );
+          continue;
+        }
+        const auto fieldText = []( const Json::Value &v ) -> QString {
+          return v.isString() ? QString::fromStdString( v.asString() ) : QStringLiteral( "?" );
+        };
         text += QStringLiteral( "- %1 (%2)\n" )
-                  .arg( task[ "name" ].asString().c_str(),
-                        task[ "status" ].asString().c_str() );
+                  .arg( fieldText( task[ "name" ] ),
+                        fieldText( task[ "status" ] ) );
+      }
     }
   }
   else if ( m_context.state == CrashRecord::StartupState::Crashed )
