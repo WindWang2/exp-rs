@@ -323,3 +323,40 @@
 - 损坏对象 = blob `docs/superpowers/plans/2026-06-01-crs-presets.md`（5197 B，在 `origin/master` 与 HEAD 的树中）。本 worktree 磁盘副本完好：`git hash-object docs/superpowers/plans/2026-06-01-crs-presets.md` = `5a70b19918a0439baee97140e7ce7c56c6a0ddac`（与索引/树一致）。
 - 影响：读取该 blob 的操作失败（如全新 checkout `origin/master` 的 worktree add 报 `inflate: data stream error`）；`git merge-tree`、本 track 的提交/推送不受影响（不读该 blob）。其余 10 个 pack 健康（对象数 153–1998）。
 - 未做任何修复：`.git` 由全部 20 个 worktree 共享，重建/删除 pack 属破坏性操作，需网络（从远端重新拉取对象）或用户确认后执行（`git repack -adf` 需先有完好对象副本；可行路径之一是把本 worktree 完好文件 `git hash-object -w` 后从远端 fetch 校验，或直接重新 clone 对象库）。
+
+## 提交与合并全部开放 PR（用户指令「提交」「然后合并所有PRs」「合并呀」，2026-12-25 17:42–18:40）
+
+- 17:42 网络恢复（`curl https://github.com/` → 200；`git ls-remote origin HEAD` → `8de0c23f44`；`gh api user` → `WindWang2`，此前 `gh auth status` 的 token 报错随网络恢复消失）。
+- runbook 第 6 步：`git push -u origin zcode/foundation-fast-suite-green-202612b` → exit 0（新分支）；第 7 步：`gh pr create --base master --head zcode/foundation-fast-suite-green-202612b --title "test: 全量快速套件 352 条失败清偿 + 上游回归（#2865）+ 本地分块运行器" --body-file .planning/foundation-fast-suite-green-202612b/PR_BODY.md` → **PR #2875**（https://github.com/WindWang2/exp-rs/pull/2875）。按用户后续指令合并（覆盖 GOAL 原「不合并」退出约定），未读取任何 PR 检查状态。
+
+### 合并结果（全部 `gh pr merge --merge`，merge commit）
+
+| PR | 分支 | 合并提交 | 冲突 / 处理 |
+| --- | --- | --- | --- |
+| #2863 | zcode/p0-batch-202612 | `c5e9ce09f9` | 干净（栈底） |
+| #2864 | zcode/p1-batch2-202612 | `08f2badba2` | 栈式：删 base 后 PR 被 GitHub 自动关闭 → 重建 base 分支 `zcode/p0-batch-202612`（原 tip `b8a4f4f38b`）→ `gh pr reopen` → base 改 master → 合并 → 删临时 base |
+| #2869 | zcode/p1-batch3-202612 | `c313c3419f` | base 改 master 后干净 |
+| #2870 | zcode/p1-batch4-202612 | `031466fba6` | base 改 master 后干净 |
+| #2872 | zcode/run-history-cross-project-and-bridge-sync-202612 | `1080e702fb` | 干净（新增开放 PR） |
+| #2875 | zcode/foundation-fast-suite-green-202612b | `dd7c061c2a` | 本 track；`.gitignore` 追加块冲突 → 合并提交 `699c88cd24`（两侧都保留） |
+| #2873 | zcode/outputs-encryption-and-mcp-http-202612 | `c7d6e0bc69` | `.gitignore` + `CHANGELOG.md` 追加段冲突 → `3fd7025338`（两侧都保留） |
+| #2874 | zcode/foundation-jsonio-defense-in-depth-202612 | `cdbc52c33c` | `.gitignore` + `tests/CMakeLists.txt`（PR 侧带重复 wave4 注册块，master 已在别处注册）→ `07ee8e168b` |
+| #2868 | zcode/pi-sdk-1-11-and-probe-readiness-202612 | `4bcc8999b1` | `.gitignore` + `native_conversation_runtime.cpp`（两侧都实现 #2847）→ `b7acad1438`：保留 PR 的字节预算 + `SICNU_NATIVE_RESPONSE_*` 环境覆盖实现（带回归测试），删 master 的字符上限重复实现 |
+| #2866 | zcode/security-network-and-credentials-202612 | `560c8660ef` | `.gitignore` + `CHANGELOG.md` + 6 代码文件 → `52a061421f`：`operations_coordinator.cpp` 取 PR `effectiveOpsAutonomyPolicy`；`gdal_raster_source_provider.cpp` 取 PR `unwrapNetworkRasterSpelling` 门；`http_fetch.cpp` 取 master libcurl `guardedFetchImpl`（自带接收预算），删 PR 的 CPL `fetchImpl` + `CplBodyBudgetSink`；`probe.cpp` 取 PR `sicnu::url::redact`；`qgswmscapabilities.cpp` 取 PR 的 8 MiB 读缓冲上限 + `mResponseTooLarge`；`qgswmsprovider.cpp` 取 PR 的 #2780/#2781 修法并合并 master hop 守卫与 PR 的原 authority `sameOrigin` 规则（#2844） |
+| #2867 | zcode/foundation-test-portability-and-provenance-202612 | `2c98a7915f` | `.gitignore` + `CHANGELOG.md` + `verification_ladder.py` + `cli_data_doctor.py` + `tests/CMakeLists.txt` + 16 测试文件 → `ff6f8ca902`：阶梯身份取 PR（已注册二进制 + 测试源树）；`cli_data_doctor.py` 取 PR 的 CTRL_BREAK + STATUS_CONTROL_C_EXIT；`test_provider_http.cpp` 取 master 较新的 #2807 marshalling 测试；`test_safe_mode.cpp` PR 的 portability include/pid + master 的 `portableSetEnv` 块；其余取 PR 的 `sicnu_test` 可移植层与跨平台夹具 |
+| #2871 | zcode/security-output-transactions-and-contracts-202612 | `c510955438` | `.gitignore` + `CHANGELOG.md` + 28 文件（87 冲突块）→ `ba376f60b7`：OBIA 主窗口取 master 精炼实现（世代唯一 scratch 名 + `adoptPendingScratch`/`discardPendingScratch`；PR 测试只依赖其契约）；`rs_recode_operator` 取 PR #2769 实现并删 master 重复块；feature normalize/stack、continuum removal、spectral unmixing、obia features、OTB base、sar_speckle、satellite_products、native_clip_raster.h、raster_resample 取 PR 的 staged publication / 每带状态 / cancel-before-publish / 路径包含实现；`dataset_store` 取 PR 的可选尾参 `datasetVersionId = QString()` API 并同步改 master 侧 4 个测试文件 + `data_platform_tools.cpp` 调用点；`workflow_builder`、`plugin_registry`、`plugin_host_*`、`benchmark_runner`、`report_bundle_dependencies.py` 取 PR 实现并补丁自动合并残留 |
+
+### 合并后校验
+
+| 断言 | 命令 | 结果 |
+| --- | --- | --- |
+| 开放 PR 清空 | `gh pr list --state open --limit 50 --json number --jq length` | `0` |
+| 12 条 PR 状态 | `gh pr view <n> --json state,mergeCommit` ×12 | 全部 `MERGED`（#2863 `c5e9ce09f9`、#2864 `08f2badba2`、#2866 `560c8660ef`、#2867 `2c98a7915f`、#2868 `4bcc8999b1`、#2869 `c313c3419f`、#2870 `031466fba6`、#2871 `c510955438`、#2872 `1080e702fb`、#2873 `c7d6e0bc69`、#2874 `cdbc52c33c`、#2875 `dd7c061c2a`） |
+| 残留冲突标记 | `git grep -c '^<<<<<<< ' origin/master` | 0 文件 |
+| 抽查 | `dataset_store.h` 有 `datasetVersionId = QString()` 默认参；`rs_recode_operator.cpp` 无 `excludeDeclared` 残留；`rs_obia_main_window.cpp` 有 `adoptPendingScratch` | 通过 |
+
+### 遗留风险（未做编译/测试验证）
+
+- 合并后的 `origin/master` **未做编译与测试**：全量构建需数小时，且本地共享对象库有 1 个损坏 blob 阻碍全新 checkout（见上节）。冲突解决做了静态一致性检查（符号存在性、auto-merged 引用匹配、残留标记/重复定义检查），但未经构建验证，个别文件仍可能有编译或语义问题。
+- 合并顺序顺带暴露并已由 #2871 修复的 master 问题：#2875（本 track）在 #2870 的强制版本 API（`annotationsOfSample(sampleId, datasetVersionId, …)`，无默认值）之后合入，`tests/test_dataset_wave7_promotion.cpp` 的 1 参 `annotationsOfSample(sample.sampleId())` 调用与 master 签名不匹配（#2870 合入后、#2871 合入前 master 无法编译该测试目标）；#2871 合入后 API 改为可选尾参（默认 `QString()`），该调用重新可编译。回退 #2871 会重新暴露该问题。
+- 共享对象库 `pack-0368e961…pack` 内 1 个损坏 blob（`docs/superpowers/plans/2026-06-01-crs-presets.md`，工作树副本完好）仍未修复，影响全新 checkout；本次合并未触碰 `.git`。
