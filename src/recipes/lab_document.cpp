@@ -338,10 +338,13 @@ bool parseLabDocument( const std::string &jsonText, const std::string &path,
 {
   Json::Value root;
   std::string errors;
-  // #2862: shared bounded reader (pinned depth 256, 1 MiB byte cap — lab
-  // documents are authored docs and the directory is a scan surface). The
-  // depth throw dies inside the helper as the typed parse failure (#1607).
-  if ( !sicnu::jsonio::parseBounded( jsonText, root, &errors, 256, 1024 * 1024 ) )
+  // #2862: shared bounded reader (pinned depth 256; byte cap = the file
+  // reader's own 16 MiB budget, kMaxLabDocumentBytes — master admitted every
+  // document that passed that read gate, so the parse must not be stricter,
+  // D-017). The depth throw dies inside the helper as the typed parse
+  // failure (#1607).
+  if ( !sicnu::jsonio::parseBounded( jsonText, root, &errors, 256,
+                                     static_cast<std::size_t>( kMaxLabDocumentBytes ) ) )
     return fail( path, "invalid JSON: " + errors, error );
   if ( !root.isObject() )
     return fail( path, "root must be an object", error );

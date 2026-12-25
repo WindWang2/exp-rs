@@ -37,20 +37,37 @@ pin). Everything else routes through the helper.
 | **Semi-trusted** | on-disk state/journal/manifest/sidecar files the process wrote (disk damage, hand edits, cross-version drift) | same as untrusted |
 | **Trusted** | strings this process just serialized (`QJsonDocument::toJson` re-reads, canonical re-parses) | at minimum pin `builder["stackLimit"] = 128`; catch only if the boundary must stay typed |
 
-Byte caps: 256 KiB default; 1 MiB for metadata/glossary/sidecar/registry/protocol
+Byte caps: 256 KiB default; 1 MiB for metadata/glossary/sidecar/registry
 documents whose committed corpora reach ~100–500 KB; 16 MiB for parameter-grade
-payloads and pack/index documents; 64 MiB for `agentbench` traces only (the
-parser's own 100000-step budget admits tens-of-MB documents — a tighter cap
-would re-class budget-scale documents as malformed before the typed budget
-check, see DECISIONS D-013). Any cap larger than the default needs a recorded
-justification and a measured legitimate-load size.
+payloads, pack/index documents and any document that scales with user data;
+256 MiB for `agentbench` traces only (the parser's 100000-step budget has no
+per-step size bound — a tighter cap would re-class budget-scale documents as
+malformed before the typed budget check, DECISIONS D-013/D-017). Any cap
+larger than the default needs a recorded justification and a measured
+legitimate-load size.
 
-Protocol-facing caps (`ipc_envelope` decode at 1 MiB, `worker_protocol` frames
-at 1 MiB) deliberately sit below the transports' negotiated frame bounds
-(`maxFrameBytes` defaults to 32 MiB). That is producer discipline: a result
-larger than 1 MiB must never be packed into a single envelope or frame — raise
-these caps only together with the framing contract, or an oversized message
-becomes a channel-fatal refusal instead of a per-message one. On-disk reads
+**A migrated site's byte cap is never stricter than the bound the code
+already enforced.** Before choosing a cap, read what master did on that path
+(a read cap, a size check, a framing quota — or nothing):
+
+- an input a framing layer already admits against a negotiated cap gets *no*
+  decoder cap — the negotiated cap is the bound, and a decoder cap below it
+  refuses legal traffic;
+- a cap master enforced is kept at master's value;
+- where master had none and the document scales with user data (stored
+  descriptors, state/passport files, generated snapshots, pasted operator
+  params), take the parameter-grade class (16 MiB) — a too-small cap is a
+  silent data-loading failure, not a defense.
+
+Protocol-facing decoders: `ipc_envelope` carries no byte cap at all — the
+framing layer admits each payload against the negotiated per-direction cap
+(`IpcFrameLimits`, read and write side); an earlier 1 MiB decoder cap refused
+the ~1 MiB plugin response that `test_plugin_host_process` "protocol 1.2
+directional caps" sends under a 4 MiB quota. `worker_protocol` frames have no
+framing bound upstream, so the decoder is the only byte bound and sits at the
+repo's frame hard ceiling (`kMaxFrameBytes`, 32 MiB — a value mirror of
+`IpcFrameLimits::maxFrameBytes`, because the runtime layer does not include the
+sdk header; raise both together if the ceiling ever changes). On-disk reads
 that may hold non-ASCII user paths must open through
 `sicnu::portable::pathFromUtf8` (jsonio.h's `readFileBounded` opens the narrow
 string path, which does not resolve wide paths on Windows).

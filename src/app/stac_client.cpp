@@ -169,10 +169,11 @@ QString StacClient::selectCogHref(const QJsonObject &stacItemFeature)
     // #1793 discipline (R1 S2): this parses a CATALOG-CONTROLLED document —
     // a hostile nesting bomb must be a typed refusal, never a jsoncpp throw
     // aborting the GUI inside the load slot. #2862: shared bounded reader
-    // (pinned depth 64, 8 MiB cap aligned with temporal_workspace_tools).
+    // (pinned depth 64; 16 MiB parameter-grade cap — master had none here,
+    // so the bound must stay above any catalog item, D-017).
     if (!sicnu::jsonio::parseBounded(
             sicnu::jsonio::bytesOf(text.constData(), text.size()),
-            parsed, &parseErrors, 64, 8 * 1024 * 1024))
+            parsed, &parseErrors, 64, 16 * 1024 * 1024))
         return {};
     return QString::fromStdString(sicnu::geo::StacClient::selectCogVsicurlHref(parsed));
 }

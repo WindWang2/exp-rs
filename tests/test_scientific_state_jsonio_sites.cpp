@@ -74,3 +74,21 @@ TEST_CASE( "parseClassifierSidecarJson projects a minimal sidecar and refuses de
   CHECK( bombError.code == sicnu::state::StateErrorCode::MalformedJson );
   CHECK( bombError.message == "sidecar is not valid JSON" );
 }
+
+TEST_CASE( "assetStateFromJson admits a state document above 1 MiB (a state scales with its notes)",
+           "[scientific_state][jsonio_sites][asset_state_json]" )
+{
+  // #2862 D-017: nothing caps the note count and the passport CLI reads the
+  // file uncapped on master; an earlier 1 MiB cap refused such a passport as
+  // malformed JSON. The canonical writer produces the document.
+  sicnu::state::RemoteSensingAssetState state{};
+  for ( int i = 0; i < 6000; ++i )
+    state.notes.push_back( { "probe.note", "assets." + std::to_string( i ), std::string( 200, 'd' ) } );
+  const std::string text = sicnu::state::serializeState( state );
+  REQUIRE( text.size() > 1024 * 1024 );
+
+  sicnu::state::RemoteSensingAssetState parsed{};
+  sicnu::state::AssetStateError error;
+  REQUIRE( sicnu::state::assetStateFromJson( text, parsed, error ) );
+  CHECK( parsed.notes.size() == 6000 );
+}

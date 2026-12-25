@@ -22,9 +22,12 @@ Json::Value parseParamsDocument( const QString &paramsJson, std::string &error )
   Json::Value root;
   if ( paramsJson.trimmed().isEmpty() ) return Json::Value( Json::objectValue );
   // #1607 discipline (R20-05) via #2862: typed operator params are user
-  // input — the shared bounded reader (pinned depth 256, 256 KiB cap for
-  // UI-typed documents) keeps the refusal a parse error, never a crash.
-  if ( !sicnu::jsonio::parseBounded( paramsJson.toStdString(), root, &error, 256 ) )
+  // input — the shared bounded reader (pinned depth 256; 16 MiB
+  // parameter-grade cap: master had none, so the bound must not cut below
+  // anything a user could paste, D-017) keeps the refusal a parse error,
+  // never a crash.
+  if ( !sicnu::jsonio::parseBounded( paramsJson.toStdString(), root, &error, 256,
+                                     16 * 1024 * 1024 ) )
     return Json::Value();
   return root;
 }
@@ -134,9 +137,10 @@ Json::Value parseLabPrefillParams( const QString &paramsJson, std::string *error
 {
   Json::Value root;
   // #1607 discipline (R20-05) via #2862: same bounded reader as
-  // parseParamsDocument (pinned depth 256, 256 KiB cap).
+  // parseParamsDocument (pinned depth 256, 16 MiB parameter-grade cap).
   std::string localError;
-  if ( !sicnu::jsonio::parseBounded( paramsJson.toStdString(), root, &localError, 256 ) ) {
+  if ( !sicnu::jsonio::parseBounded( paramsJson.toStdString(), root, &localError, 256,
+                                     16 * 1024 * 1024 ) ) {
     if ( error ) *error = localError;
     return Json::Value();
   }

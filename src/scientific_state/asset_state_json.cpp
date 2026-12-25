@@ -1067,9 +1067,11 @@ bool assetStateFromJson( const std::string &text, RemoteSensingAssetState &out,
 {
     Json::Value doc;
     // Untrusted-input discipline (repo convention) via #2862: the shared
-    // bounded reader pins the recursion stack (128), caps bytes (1 MiB), and
-    // surfaces jsoncpp exceptions as the typed MalformedJson error below.
-    if ( !sicnu::jsonio::parseBounded( text, doc, nullptr, 128, 1024 * 1024 ) )
+    // bounded reader pins the recursion stack (128), caps bytes (16 MiB,
+    // parameter-grade — a state document scales with its asset count and
+    // the passport CLI reads it uncapped), and surfaces jsoncpp exceptions
+    // as the typed MalformedJson error below.
+    if ( !sicnu::jsonio::parseBounded( text, doc, nullptr, 128, 16 * 1024 * 1024 ) )
     {
         error.code = StateErrorCode::MalformedJson;
         error.message = "document is not valid JSON";

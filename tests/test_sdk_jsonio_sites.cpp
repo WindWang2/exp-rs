@@ -121,11 +121,15 @@ TEST_CASE( "plugin discovery scan treats a depth-bombed index cache exactly like
   CHECK( emptyRecords.empty() );
 }
 
-TEST_CASE( "decodeEnvelopePayload bounds the payload at 1 MiB with the typed E6002 refusal",
+TEST_CASE( "decodeEnvelopePayload leaves the byte bound to the framing layer: a flood-size response decodes",
            "[sdk][jsonio_sites][ipc_envelope]" )
 {
-  // Shallow and byte-legal — the SIZE is the offense. A payload just under
-  // the cap still decodes, so the bound is pinned from both sides.
+  // Regression lock (#2862, D-017): master's decoder had no byte cap. An
+  // earlier 1 MiB cap here refused the ~1 MiB plugin response that
+  // test_plugin_host_process "protocol 1.2 directional caps" sends under a
+  // 4 MiB response quota. The framing layer admits a payload against the
+  // negotiated cap on both sides, so the decoder must not carry a cap of its
+  // own — only the depth bound applies (depth-bomb case above).
   const auto makePayload = []( std::size_t paddingBytes ) {
     exprs::Ipc::Envelope envelope;
     envelope.type = exprs::Ipc::MessageType::Request;
@@ -134,19 +138,20 @@ TEST_CASE( "decodeEnvelopePayload bounds the payload at 1 MiB with the typed E60
     envelope.params["padding"] = std::string( paddingBytes, 'x' );
     return Json::writeString( Json::StreamWriterBuilder(), exprs::Ipc::encodeEnvelope( envelope ) );
   };
-  const std::string under = makePayload( 1024 * 1024 - 256 );
-  const std::string over = makePayload( 1024 * 1024 );
-  REQUIRE( under.size() <= 1024 * 1024 );
-  REQUIRE( over.size() > 1024 * 1024 );
-
   exprs::Ipc::Envelope decoded;
   std::string error;
-  REQUIRE( exprs::Ipc::decodeEnvelopePayload( under, decoded, error ) );
-  CHECK( decoded.params["padding"].asString().size() == 1024 * 1024 - 256 );
 
-  REQUIRE_FALSE( exprs::Ipc::decodeEnvelopePayload( over, decoded, error ) );
-  CHECK( error.find( "E6002" ) != std::string::npos );
-  CHECK( error.find( "1048576-byte bound" ) != std::string::npos );
+  // The negotiated-path test's exact size.
+  const std::string flood = makePayload( 1024 * 1024 );
+  REQUIRE( flood.size() > 1024 * 1024 );
+  REQUIRE( exprs::Ipc::decodeEnvelopePayload( flood, decoded, error ) );
+  CHECK( decoded.params["padding"].asString().size() == 1024 * 1024 );
+
+  // Just under the 4 MiB response quota that test negotiates.
+  const std::string quota = makePayload( 4 * 1024 * 1024 - 256 );
+  REQUIRE( quota.size() <= 4 * 1024 * 1024 );
+  REQUIRE( exprs::Ipc::decodeEnvelopePayload( quota, decoded, error ) );
+  CHECK( decoded.params["padding"].asString().size() == 4 * 1024 * 1024 - 256 );
 }
 
 TEST_CASE( "verifyPluginSnapshot refuses a marker larger than the 64 KiB read cap",

@@ -55,20 +55,27 @@ TEST_CASE( "parseFrame refuses malformed and non-object peer frames",
   CHECK_FALSE( sicnu::runtime::worker::parseFrame( "", parsed ) );
 }
 
-TEST_CASE( "parseFrame bounds the frame at 1 MiB and refuses a larger one as a protocol violation",
+TEST_CASE( "parseFrame bounds the frame at the 32 MiB ceiling and refuses a larger one as a protocol violation",
            "[runtime][jsonio_sites][worker_protocol]" )
 {
-  // Shallow and byte-legal — the SIZE is the offense. A frame just under the
-  // cap still parses, so the bound is pinned from both sides (without the
-  // cap this over-cap frame is a perfectly valid run request).
+  // The line reader upstream has no framing bound, so the decoder is the only
+  // byte bound — and it sits at the repo's frame hard ceiling, not lower: an
+  // earlier 1 MiB cap here had no basis on master (which had no byte bound)
+  // and would have refused any larger legal frame (#2862, D-017). A frame
+  // just under the ceiling still parses, so the bound is pinned from both
+  // sides.
   const auto makeFrame = []( std::size_t paddingBytes ) {
     return std::string( R"({"v":1,"op":"run","jobId":"job-1","padding":")" ) +
            std::string( paddingBytes, 'x' ) + R"("})";
   };
-  const std::string under = makeFrame( 1024 * 1024 - 256 );
-  const std::string over = makeFrame( 1024 * 1024 );
-  REQUIRE( under.size() <= 1024 * 1024 );
-  REQUIRE( over.size() > 1024 * 1024 );
+  const std::size_t cap = sicnu::runtime::worker::kMaxFrameBytes;
+  // Pin the value, not just the mechanism: a re-tightened cap would otherwise
+  // move both sides of this case along with it and stay green (R5-N1).
+  REQUIRE( cap == 32u * 1024u * 1024u );
+  const std::string under = makeFrame( cap - 256 );
+  const std::string over = makeFrame( cap );
+  REQUIRE( under.size() <= cap );
+  REQUIRE( over.size() > cap );
 
   Json::Value parsed;
   REQUIRE( sicnu::runtime::worker::parseFrame( under, parsed ) );

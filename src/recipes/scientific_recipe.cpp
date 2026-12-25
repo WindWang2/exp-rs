@@ -39,11 +39,14 @@ std::string serializeRecipe( const Json::Value &recipe )
 
 bool parseRecipeJson( const std::string &text, Json::Value &out, std::string *error )
 {
-  // #2862: shared bounded reader (pinned depth 256, 1 MiB byte cap). The
-  // registry scanner reaches here from static initialization (#1465): the
-  // depth throw dies inside the helper as the typed parse failure.
+  // #2862: shared bounded reader (pinned depth 256; 16 MiB byte cap — the
+  // budget the registry reader admits before calling here, recipe_registry.cpp
+  // kMaxRecipeBytes, so a document that passed the read gate is never refused
+  // as malformed; master had no parse-side cap, D-017). The registry scanner
+  // reaches here from static initialization (#1465): the depth throw dies
+  // inside the helper as the typed parse failure.
   std::string errors;
-  if ( !sicnu::jsonio::parseBounded( text, out, &errors, 256, 1024 * 1024 ) )
+  if ( !sicnu::jsonio::parseBounded( text, out, &errors, 256, 16 * 1024 * 1024 ) )
   {
     if ( error )
       *error = errors;

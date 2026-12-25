@@ -5,6 +5,8 @@
 
 #include "agent/harness/jsonio.h"
 
+#include <limits>
+
 namespace exprs {
 
 Json::Value IpcError::toJson() const
@@ -293,12 +295,16 @@ bool decodeEnvelopePayload( const std::string &payload, Envelope &envelope, std:
     Json::Value json;
     std::string parseError;
     // #2862: a frame payload is UNTRUSTED peer input — the shared bounded
-    // reader pins the recursion depth (128) and caps bytes (1 MiB; envelope
-    // messages are shallow by design — large artifacts travel as
-    // workspace-contained file references, never as raw JSON). A hostile
-    // frame produces the typed E6002 refusal below on the reader thread,
-    // never an escaping exception or a stack overflow.
-    if ( !sicnu::jsonio::parseBounded( payload, json, &parseError, 128, 1024 * 1024 ) )
+    // reader pins the recursion depth (128). The byte bound belongs to the
+    // framing layer, which already admitted this payload against the
+    // NEGOTIATED per-direction cap (IpcFrameLimits, both sides): a decoder
+    // cap here would sit below that quota and refuse legal responses — a
+    // ~1 MiB result under a 4 MiB response quota (test_plugin_host_process
+    // "protocol 1.2 directional caps", D-017). Depth here, bytes there. A
+    // hostile frame produces the typed E6002 refusal below on the reader
+    // thread, never an escaping exception or a stack overflow.
+    if ( !sicnu::jsonio::parseBounded( payload, json, &parseError, 128,
+                                       std::numeric_limits<std::size_t>::max() ) )
     {
         error = "frame payload is not valid JSON: " + parseError + " (E6002)";
         return false;

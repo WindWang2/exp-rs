@@ -50,24 +50,46 @@ Sites already bounded are kept when `parseBounded` cannot replicate their builde
 
 - GOAL says "development preset `build-dev`"; `CMakePresets.json` has no such preset — the development preset is `linux-dev` (AGENTS.md §2 agrees). Configure ran `cmake --preset linux-dev` → exit 0. GOAL's name treated as a slip; recorded once here.
 
-## D-011 · 2026-12-25 · Byte-cap evidence table (repo measurements)
+## D-011 · 2026-12-25 · Byte-cap table (rewritten after the D-017 audit: master's bound vs the branch's)
 
-| Consumer | Largest legitimate input measured | Cap taken |
-| --- | --- | --- |
-| agentbench (case/suite/trace/script) | `data/agent/bench/` ≤3 KiB/file, 32 KiB total | 256 KiB (default) |
-| contracts/graph_assembly | `data/contracts/contract_graph.snap.json` 456 KB | 4 MiB |
-| help_content_store / terminology_provider / canonical_metadata | `data/help/diagnostics.json` 100 KB, `data/terms/rs_glossary.json` 86 KB | 1 MiB |
-| vectors (vector_inspect GeoJSON) | geometry JSON from user datasets, no repo bound | 16 MiB (参数级先例) |
-| lab packs (lab_pack) | pack documents, upstream unvalidated | 16 MiB explicit |
-| output_catalog index | process-written index file | 16 MiB |
-| lab/recipe/teaching docs | `.labspec.json` / recipe docs | 1 MiB (recipes), 256 KiB–1 MiB per site evidence at migration |
-| agent autonomy policy | committed policy documents | 1 MiB |
-| copilot tool-gate arguments | dispatcher cap `kMaxArgumentBytes` = 1 MiB (`agent_tool_host.cpp:49`) | 1 MiB（对齐 dispatcher） |
-| contract inventory snapshots | inventory snapshot documents | 1 MiB |
-| sdk IPC envelopes | negotiated frame bound `maxFrameBytes` = 32 MiB (`ipc_frame.h:33`); producer discipline keeps envelopes ≤ 1 MiB | 1 MiB（见文档协议注记） |
-| worker protocol frames | run-request/result payloads; producer discipline（上游行读无帽 —— OUT_OF_SCOPE） | 1 MiB（见文档协议注记） |
-| lab session documents | captured lab state（teaching sidecar 同档） | 16 MiB |
-| plugin snapshot marker | flat `{pluginId, files, bytes}` document | 64 KiB |
+The first version of this table recorded the caps as "kept" from an audit row without comparing them with master's code. This version lists, per site, master's effective pre-parse bound (read from `git show origin/master:<file>`), the bound this branch enforces, and the provenance. "kept" = identical to master; "parity" = master had none, branch has none; "new" = master had none, branch adds one (with the evidence that no legal input is refused).
+
+| Site | Master's bound | Branch bound | Provenance |
+| --- | --- | --- | --- |
+| cartography/solution_registry, style_spec | 512 KiB size check + capped read | 512 KiB | kept |
+| spatial_tools/temporal_workspace_tools (ingest) | 8 MiB file-size check | 8 MiB | kept |
+| app/teaching/lab_cockpit_dock | 16 MiB size check + capped read | 16 MiB | kept |
+| app/workflow/pipeline_editor_dock | 16 MiB `kMaxPipelineFileBytes` | 16 MiB | kept |
+| recipes/lab_document | 16 MiB read (`kMaxLabDocumentBytes`) | 16 MiB parse = the read gate | kept (the branch briefly carried a 1 MiB parse — D-017) |
+| recipes/lab_source (registry) | 16 MiB `kMaxRegistryBytes` | 16 MiB | kept |
+| recipes/provider_interfaces (sidecars) | 16 MiB `kMaxSidecarBytes` | 16 MiB | kept |
+| recipes/scientific_recipe | 16 MiB read (`recipe_registry.cpp` `kMaxRecipeBytes`) | 16 MiB parse = the read gate | kept (briefly 1 MiB — D-017) |
+| operators/runtime/python_script_operator | 64 KiB read cap | 64 KiB (builder kept) | kept |
+| preflight/capability_mirror | 4 MiB `file_size` check | 4 MiB | kept |
+| sdk/exprs/plugin_discovery | 1 MiB read loop | 1 MiB | kept |
+| sdk/exprs/plugin_package | 1 MiB `file_size` | 1 MiB | kept |
+| sdk/exprs/ipc_envelope (decode) | none — the framing layer enforces the negotiated cap on both sides | none | parity |
+| runtime/worker/worker_protocol (frames) | none (line reader uncapped, R1-F05) | 32 MiB `kMaxFrameBytes` | new — D-017 rule 6 (briefly 1 MiB) |
+| lab_pack | file paths 1 MiB (`loadFromFile`) / 16 MiB (teaching_admin); the bytes overload was uncapped | 16 MiB | new on the bytes overload only; ≥ both file paths |
+| contracts/graph_assembly | none (unbounded slurp) | 4 MiB | new — committed data ≤ 456 KB |
+| contracts/tool/contract_inventory_main | none | 4 MiB (contract-data lane) | new — the snapshot grows with the contract surface (briefly 1 MiB) |
+| processing/framework/output_catalog (index) | none | 16 MiB | new — process-written, grows with the record count |
+| lab/session_store | none (unbounded slurp) | 16 MiB pre-slurp check | new |
+| sdk/exprs/plugin_snapshot (marker) | none (unbounded slurp) | 64 KiB pre-slurp check | new — flat `{pluginId, files, bytes}` document |
+| help/help_content_store, terminology_provider | none (`readAll`) | 1 MiB read cap | new — committed corpora 100 KB / 86 KB |
+| agentbench case / script / suite | none | 16 MiB | new — committed corpus ≤ 3 KiB/file (briefly 256 KiB) |
+| agentbench trace | none (100000-step budget, no per-step size bound) | 256 MiB | new — sized so the byte cap cannot pre-empt the step budget (D-013, revised by D-017) |
+| app/stac_client (selectCogHref) | none | 16 MiB | new — in-memory catalog item (briefly 8 MiB) |
+| app/workbench/temporal_workbench_panel (descriptor) | none | 16 MiB | new — a stored descriptor scales with the collection |
+| app/teaching/lab_operator_launch ×2 | none | 16 MiB | new — user-pasted / prefilled operator params |
+| scientific_state/asset_state_json | none (passport CLI `readAll`) | 16 MiB | new — scales with the asset count (briefly 1 MiB) |
+| scientific_state/model_sidecar | none (4096-entry class budget) | 4 MiB | new — above what the entry budget can produce |
+| spatial_tools/vector_inspect_tool | none | 16 MiB per geometry | new — an over-cap geometry degrades to the documented raw-`geometryJson` fallback; the tool still succeeds |
+| agent/copilot_tool_gate | none | 1 MiB | new — the dispatcher rejects the same bytes upstream; no production caller today |
+| contracts/contract_descriptor (default value) | none | 256 KiB | new — schema-small |
+| cli/cli_agent_ops_commands (parseRefs) | none | 256 KiB | new — argv-bounded (128 KiB per argument on Linux, 32 767 chars on Windows) |
+| geospatial/metadata/canonical_metadata | none | 1 MiB | new — no production caller |
+| agent/autonomy/autonomy_policy | none | 1 MiB | new — committed policies are KB-scale; no production caller |
 
 ## D-012 · 2026-12-25 · python_script_operator verified by source contract, not behavioral test
 
@@ -100,3 +122,19 @@ Sites already bounded are kept when `parseBounded` cannot replicate their builde
 - Byte caps had behavioral coverage at only one site family (help ×2). Added both-sides oversize cases (just-under decodes, over-cap refuses) for IPC envelopes, worker frames, the snapshot marker and lab session documents — the same "shallow and byte-legal, the size is the offense" shape as the help cases — plus non-ASCII path round trips for the two D-015 sites.
 - A PR *merging* while its file stays unbounded is not statically detectable by the scanner; the control is procedural (the post-merge recheck list in `docs/development/json-io-boundaries.md`, remove the entry as each PR lands).
 - Adversarial round 2 follow-ups: a no-op `REQUIRE_NOTHROW` on a const getter removed from the SidecarOperatorCatalog case (the constructors are the throw boundary); temp-dir hygiene (`remove_all` before create) aligned across all new cases.
+
+## D-017 · 2026-12-25 · A migrated byte cap is never stricter than the evidence allows
+
+- Trigger: the supplementary consumer regression (502 tests outside the GOAL's gate-4 family that directly consume the changed code — not required, run because shared libraries changed) found `platform_tier_test_plugin_host_process` failing on this branch and passing on master's code. `decodeEnvelopePayload`'s new 1 MiB cap refused the ~1 MiB plugin response that `test_plugin_host_process` "protocol 1.2 directional caps" sends under a negotiated 4 MiB quota (`E6002 … JSON exceeds the 1048576-byte bound`).
+- Root cause, systematic: the baseline audit's disposition rows said "keep 128, keep 1 MiB" and nobody compared them with master's code. Master had `stackLimit 128` + catch and **no** byte cap there. Reviewer #2 then audited every migrated site against `git show origin/master`: 39 sites — 12 identical to master, 26 stricter, 0 looser; 3 of the stricter ones refused inputs master demonstrably admitted (the envelope above; `lab_document.cpp` with a 1 MiB parse behind master's 16 MiB read gate `kMaxLabDocumentBytes`; `scientific_recipe.cpp` with a 1 MiB parse behind `recipe_registry`'s 16 MiB read gate `kMaxRecipeBytes` — a document admitted by the read gate and refused by the parse on the same branch).
+- Rules adopted (in precedence order):
+  1. An input the framing layer already admits against a negotiated cap carries **no** decoder byte cap — the negotiated cap is the bound, and a decoder cap below it refuses legal traffic.
+  2. Where master enforced a cap, the branch keeps master's value exactly.
+  3. Where master had no cap and the input is platform- or schema-bounded (argv strings; a parameter default value; a flat completion marker; UI-prefilled operator params ≤ 13 KB), a small cap sits above that bound and refuses nothing legal.
+  4. Where master had no cap and the document scales with user data (stored collection descriptors, asset-state passports, inventory snapshots, user-pasted operator params, STAC items), the cap is the parameter-grade class — 16 MiB, 4 MiB inside the contract-data lane — never 256 KiB / 1 MiB: no measurement bounds those documents, and a too-small cap is a silent data-loading failure.
+  5. Budgeted documents are sized so the byte cap cannot pre-empt the budget: `agentbench` traces 256 MiB (100000 steps, no per-step size bound — at ~670 B/step a budget-scale trace already crosses 64 MiB), the classifier sidecar 4 MiB (4096 class entries).
+  6. A wire input with no framing bound of its own takes the repo's frame hard ceiling as its decoder cap: worker protocol frames 32 MiB (`kMaxFrameBytes` = `IpcFrameLimits::maxFrameBytes`).
+- Caps changed: ipc_envelope none (was 1 MiB) · worker_protocol 32 MiB (1 MiB) · lab_document = `kMaxLabDocumentBytes` (1 MiB) · scientific_recipe 16 MiB (1 MiB) · asset_state_json 16 MiB (1 MiB) · temporal_workbench_panel 16 MiB (256 KiB) · lab_operator_launch ×2 16 MiB (256 KiB) · stac_client 16 MiB (8 MiB) · contract_inventory_main 4 MiB (1 MiB) · model_sidecar 4 MiB (1 MiB) · agentbench case/script/suite 16 MiB (256 KiB) · agentbench trace 256 MiB (64 MiB). D-013's "64 MiB" is superseded by rule 5.
+- Kept, justified-stricter (reviewer P3): see the "new" rows of D-011.
+- Regression locks added (each sends a document well above the cap the earlier revision carried): flood-size envelope decodes (1 MiB and the 4 MiB quota shape) · worker frame both sides of 32 MiB · lab document 2 MiB · recipe 2 MiB · asset state > 1 MiB · operator params and prefill 1 MiB · STAC item > 8 MiB.
+- Process lesson (binding for later tracks): every "kept" claim in a disposition table is checked against master's code, never inherited from an audit row; and the required family regex is not sufficient evidence of no regression when shared libraries change — the consumer regression outside it is what surfaced this.

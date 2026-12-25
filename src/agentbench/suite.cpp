@@ -76,11 +76,12 @@ SuiteParse parseSuite( const std::string &jsonText )
 	SuiteParse result;
 
 	// #2862: shared bounded reader (collectComments=false + stackLimit 128 +
-	// 256 KiB byte cap — the committed corpus is <=3 KiB/file). Same typed
+	// 16 MiB byte cap — parameter-grade, master had none; the committed corpus
+	// is <=3 KiB/file). Same typed
 	// refusal; the depth bomb is a parse failure, never an escaping throw.
 	Json::Value root;
 	std::string parseErrors;
-	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors ) )
+	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors, 128, 16 * 1024 * 1024 ) )
 	{
 		Json::Value details{Json::objectValue};
 		details["reason"] = parseErrors;

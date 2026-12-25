@@ -42,6 +42,14 @@ namespace sicnu::runtime::worker
 
 constexpr const char *kWorkerProtocolVersion = "1";
 
+/// Byte bound for one protocol frame: the repo's frame hard ceiling
+/// (exprs/ipc_frame.h, IpcFrameLimits). The line reader upstream has no
+/// framing bound of its own, so the decoder is the only byte bound — and it
+/// must stay at the ceiling rather than shrink toward "shallow by design":
+/// a decoder cap below what a peer may legally send is a success-path
+/// regression (#2862, D-017).
+constexpr std::size_t kMaxFrameBytes = 32u * 1024u * 1024u;
+
 /// Capability tokens a worker may list in its ready frame (all optional; a
 /// host must work with any subset). Declared as strings so old binaries that
 /// never parse them stay byte-compatible.
@@ -165,13 +173,14 @@ inline std::string makeErrorFrame( const std::string &jobId, const std::string &
 inline bool parseFrame( const std::string &line, Json::Value &frame )
 {
     // #2862: the line is peer-controlled input — the shared bounded reader
-    // pins the recursion depth (128) and caps frame bytes (1 MiB; the
-    // documented protocol is shallow). A depth bomb or oversized frame is a
-    // protocol violation: false. jsoncpp's depth throw dies inside the
-    // helper — this header-inline is called from the worker entry point and
-    // the processing worker IO loop, neither of which catches around it.
+    // pins the recursion depth (128) and caps frame bytes at kMaxFrameBytes
+    // (master had no byte bound; the ceiling is the only documented frame
+    // size, so nothing legal is newly refused). A depth bomb or oversized
+    // frame is a protocol violation: false. jsoncpp's depth throw dies inside
+    // the helper — this header-inline is called from the worker entry point
+    // and the processing worker IO loop, neither of which catches around it.
     std::string errors;
-    if ( !sicnu::jsonio::parseBounded( line, frame, &errors, 128, 1024 * 1024 ) )
+    if ( !sicnu::jsonio::parseBounded( line, frame, &errors, 128, kMaxFrameBytes ) )
         return false;
     // isIntegral BEFORE asInt: asInt() throws/aborts on non-numeric values
     // (e.g. {"v":{}} or {"v":"1"}), so a malformed peer frame must not be

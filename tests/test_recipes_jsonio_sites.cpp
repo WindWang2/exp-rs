@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <json/json.h>
+#include <memory>
 #include <string>
 
 namespace
@@ -154,4 +155,41 @@ TEST_CASE( "SidecarOperatorCatalog skips a depth-bombed sidecar without crashing
 
   sicnu::recipes::SidecarOperatorCatalog bombCatalog( bombDir.string() );
   CHECK( bombCatalog.operatorIds().empty() );
+}
+
+TEST_CASE( "parseLabDocument admits a document between 1 MiB and the reader's 16 MiB budget",
+           "[recipes][jsonio_sites][lab_document]" )
+{
+  // #2862 D-017: master's read gate for lab documents is 16 MiB
+  // (kMaxLabDocumentBytes) and its parse had no byte bound; an earlier
+  // revision of this migration put a 1 MiB cap on the parse and silently cut
+  // the authored budget 16x. The committed document with one long field
+  // stands in for any such document.
+  const std::string committed =
+      readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/labs/lab01_image_enhancement.lab.json" );
+  Json::Value doc;
+  std::string parseError;
+  std::unique_ptr<Json::CharReader> reader( Json::CharReaderBuilder().newCharReader() );
+  REQUIRE( reader->parse( committed.data(), committed.data() + committed.size(), &doc, &parseError ) );
+  doc["objective"] = std::string( 2 * 1024 * 1024, 'x' );
+  const std::string inflated = Json::writeString( Json::StreamWriterBuilder(), doc );
+  REQUIRE( inflated.size() > 1024 * 1024 );
+
+  sicnu::recipes::LabDocument out;
+  sicnu::recipes::LabDocumentError error;
+  INFO( error.reason );
+  REQUIRE( sicnu::recipes::parseLabDocument( inflated, "lab01_image_enhancement.lab.json", out, &error ) );
+}
+
+TEST_CASE( "parseRecipeJson admits a document above 1 MiB: the registry reader admits 16 MiB",
+           "[recipes][jsonio_sites][scientific_recipe]" )
+{
+  // #2862 D-017: the registry reads recipes with a 16 MiB budget
+  // (recipe_registry.cpp kMaxRecipeBytes) and master's parse had no byte
+  // bound; a 1 MiB parse cap refused what the read gate had just admitted.
+  Json::Value out;
+  std::string error;
+  const std::string text = R"({"recipe_id": "probe", "padding": ")" + std::string( 2 * 1024 * 1024, 'x' ) + R"("})";
+  REQUIRE( sicnu::recipes::parseRecipeJson( text, out, &error ) );
+  CHECK( out["recipe_id"].asString() == "probe" );
 }

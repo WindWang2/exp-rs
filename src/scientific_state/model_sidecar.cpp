@@ -49,9 +49,11 @@ bool parseClassifierSidecarJson( const std::string &text, const std::string &sid
 
     Json::Value root;
     // Untrusted-input discipline via #2862: the shared bounded reader bounds
-    // the recursion stack (128) and caps bytes (1 MiB) so depth bombs fail
-    // as the typed parse error below instead of exhausting the machine.
-    if ( !sicnu::jsonio::parseBounded( text, root, nullptr, 128, 1024 * 1024 ) )
+    // the recursion stack (128) and caps bytes (4 MiB — above what the
+    // 4096-entry class budget can produce; master had no byte bound) so
+    // depth bombs fail as the typed parse error below instead of
+    // exhausting the machine.
+    if ( !sicnu::jsonio::parseBounded( text, root, nullptr, 128, 4 * 1024 * 1024 ) )
         return fail( error, StateErrorCode::MalformedJson, "sidecar is not valid JSON" );
     if ( !root.isObject() )
         return fail( error, StateErrorCode::MalformedJson, "sidecar is not a JSON object" );

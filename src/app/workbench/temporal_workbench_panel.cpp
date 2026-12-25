@@ -45,10 +45,13 @@ bool parseDescriptor( const QString &descriptor, sicnu::temporal::TemporalCollec
 {
     Json::Value root;
     std::string errors;
-    // #2862: shared bounded reader (pinned depth 64, 256 KiB cap for stored
-    // descriptors). jsoncpp's depth throw dies inside the helper; the typed
-    // failure surfaces as the descriptor error this slot displays.
-    if ( !sicnu::jsonio::parseBounded( descriptor.toUtf8().toStdString(), root, &errors, 64 ) )
+    // #2862: shared bounded reader (pinned depth 64; 16 MiB parameter-grade
+    // cap — a stored descriptor scales with the collection it records and
+    // master had no byte bound, D-017). jsoncpp's depth throw dies inside the
+    // helper; the typed failure surfaces as the descriptor error this slot
+    // displays.
+    if ( !sicnu::jsonio::parseBounded( descriptor.toUtf8().toStdString(), root, &errors, 64,
+                                       16 * 1024 * 1024 ) )
     {
         if ( error )
             *error = QString::fromStdString( errors );

@@ -235,14 +235,15 @@ TraceParse parseTrace( const std::string &jsonText )
 	TraceParse result;
 
 	// #2862: shared bounded reader (collectComments=false + stackLimit 128).
-	// The byte cap is 64 MiB, not the 256 KiB default: the parser's own
-	// step budget below admits 100000-entry traces (#1932), whose
-	// serialized size can reach tens of MB — a tighter cap would re-class
-	// budget-scale documents as malformed before the typed budget check.
+	// The byte cap is 256 MiB, not the 256 KiB default: the parser's own
+	// step budget below admits 100000-entry traces (#1932) with no per-step
+	// size bound — a tighter cap would re-class budget-scale documents as
+	// malformed before the typed budget check (at ~670 B/step such a trace
+	// already crosses 64 MiB; D-013, D-017).
 	// Same typed refusal for depth bombs; never an escaping throw.
 	Json::Value root;
 	std::string parseErrors;
-	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors, 128, 64 * 1024 * 1024 ) )
+	if ( !sicnu::jsonio::parseBounded( jsonText, root, &parseErrors, 128, 256 * 1024 * 1024 ) )
 	{
 		Json::Value details{Json::objectValue};
 		details["reason"] = parseErrors;

@@ -114,3 +114,41 @@ TEST_CASE( "parseLabPrefillParams projects a well-formed prefill document and re
   CHECK( bomb.isNull() );
   CHECK_FALSE( error.empty() );
 }
+
+// #2862 D-017: master had no byte bound at these sites, so a migrated cap must
+// not sit below anything a catalog or a user could legally supply. Each case
+// sends a document well above the cap an earlier revision of the migration
+// carried.
+TEST_CASE( "selectCogHref keeps an item above 8 MiB parseable (master had no byte bound)",
+           "[app][jsonio_sites][stac_client]" )
+{
+  QJsonObject item = stacItemWithNoiseDepth( 0 );
+  item.insert( QStringLiteral( "padding" ), QString( 8 * 1024 * 1024 + 64 * 1024, QChar( u'x' ) ) );
+  const QString href = StacClient::selectCogHref( item );
+  CHECK( href == QStringLiteral( "/vsicurl/https://example.org/a.tif" ) );
+}
+
+TEST_CASE( "prepareLabOperatorLaunch parses a params document above 256 KiB (master had no byte bound)",
+           "[app][jsonio_sites][lab_operator_launch]" )
+{
+  // The parse succeeds and the flow reaches operator validation — a
+  // knowingly-unknown operator id is a registry refusal, not a parse refusal.
+  const std::string params = R"({"x": ")" + std::string( 1024 * 1024, 'x' ) + R"("})";
+  const sicnu::app::teaching::LabOperatorLaunchPlan plan =
+      sicnu::app::teaching::prepareLabOperatorLaunch( QStringLiteral( "rs:recode" ),
+                                                      QString::fromStdString( params ) );
+  REQUIRE_FALSE( plan.ok );
+  REQUIRE_FALSE( plan.issuesZh.empty() );
+  CHECK( plan.issuesZh.front().find( "不是合法 JSON" ) == std::string::npos );
+}
+
+TEST_CASE( "parseLabPrefillParams parses a prefill document above 256 KiB (master had no byte bound)",
+           "[app][jsonio_sites][lab_operator_launch]" )
+{
+  std::string error;
+  const Json::Value ok = sicnu::app::teaching::parseLabPrefillParams(
+      QString::fromStdString( R"({"band": 2, "padding": ")" + std::string( 1024 * 1024, 'x' ) + R"("})" ),
+      &error );
+  CHECK( error.empty() );
+  CHECK_FALSE( ok.isNull() );
+}

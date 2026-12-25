@@ -142,6 +142,38 @@ Scope: the fix diff (working tree vs `578671e2c8`) — static analysis plus scan
 
 Per-finding verification (reviewer's words): R2-F01 fixed · R2-F02 fixed · R2-F03 fixed · R2-F04 fixed · R2-F05 / R3-F04 fixed · R2-F06 fixed where statically possible (residual declared procedural, D-016). Re-rating: none.
 
+## Review 4 — byte-cap equivalence audit (subagent #2, third pass) · 2026-12-25 · 305 s · 25 tool calls
+
+Trigger: the supplementary consumer regression run by the main agent (502 tests outside the GOAL's gate-4 family that directly consume the changed code) — `platform_tier_test_plugin_host_process` failed on the branch and passed on master's code. Reviewer #2 then audited every migrated site's byte bound against `git show origin/master`: 39 sites — 12 identical to master, 26 stricter, 0 looser. Rules adopted and per-site table: DECISIONS D-017 and D-011.
+
+| ID | Reviewer | Severity | Finding | Status |
+| --- | --- | --- | --- | --- |
+| R4-F01 | main agent (reproduction) + subagent #2 (BC-1) | P1 | `src/sdk/exprs/ipc_envelope.cpp` `decodeEnvelopePayload`: branch 1 MiB, master none. It refused the ~1 MiB plugin response of `test_plugin_host_process` "protocol 1.2 directional caps" under a negotiated 4 MiB quota (`E6002 … JSON exceeds the 1048576-byte bound`). Confirmed regression introduced by this track. | fixed — the decoder carries no byte cap; the framing layer's negotiated cap is the bound. Regression locks: 1 MiB flood shape and the 4 MiB quota shape decode |
+| R4-F02 | subagent #2 (BC-2) | P1 | `src/recipes/lab_document.cpp`: branch parse 1 MiB behind master's 16 MiB read gate `kMaxLabDocumentBytes` — every 1–16 MiB lab document master admitted was refused "invalid JSON". | fixed — parse cap = `kMaxLabDocumentBytes`; 2 MiB document case |
+| R4-F03 | subagent #2 (BC-3) | P1 | `src/recipes/scientific_recipe.cpp`: branch parse 1 MiB behind `recipe_registry`'s 16 MiB read gate — the read gate and the parse gate contradicted each other on the branch itself. | fixed — 16 MiB; 2 MiB document case |
+| R4-F04 | subagent #2 (BC-4) | P2 | `runtime/worker/worker_protocol.h` frames: branch 1 MiB, master none, upstream reader uncapped — a run request with large free-form params or a large result frame would fail the job. | fixed — 32 MiB `kMaxFrameBytes` (the repo's frame hard ceiling, D-017 rule 6); both-sides case |
+| R4-F05 | subagent #2 (BC-5) | P2 | `app/stac_client.cpp` `selectCogHref`: branch 8 MiB, master none; the "aligns temporal_workspace_tools" rationale cited a different site's bytes. | fixed — 16 MiB parameter-grade with the real rationale; > 8 MiB item case |
+| R4-F06 | subagent #2 (BC-6) | P2 | `app/teaching/lab_operator_launch.cpp` ×2: branch 256 KiB, master none — user-pasted operator params. | fixed — 16 MiB; 1 MiB params and prefill cases |
+| R4-F07 | subagent #2 (BC-7) | P2 | `app/workbench/temporal_workbench_panel.cpp`: branch 256 KiB, master none — a stored descriptor scales with the collection and nothing upstream caps it. | fixed — 16 MiB (workspace lane) |
+| R4-F08 | subagent #2 (BC-8) | P2 | `scientific_state/asset_state_json.cpp`: branch 1 MiB, master none; the passport CLI reads the file uncapped. | fixed — 16 MiB; > 1 MiB state case |
+| R4-F09 | subagent #2 (BC-9) | P2 | `contracts/tool/contract_inventory_main.cpp`: branch 1 MiB, master none; the committed snapshot is 456 KB on a growth path. | fixed — 4 MiB (contract-data lane, as `graph_assembly`) |
+| R4-F10 | subagent #2 (BC-10) | P2 | `agentbench` case / script / suite: branch 256 KiB, master none; "corpus ≤ 3 KiB" justified sufficiency, not equivalence. | fixed — 16 MiB parameter-grade |
+| R4-F11 | subagent #2 (BC-11) | P3 | `agentbench/trace.cpp`: 64 MiB could pre-empt the 100000-step budget (no per-step size bound; ~670 B per step already crosses 64 MiB). | fixed — 256 MiB (D-017 rule 5) |
+| R4-F12 | subagent #2 (BC-12, BC-13) | P3 | The "aligns the dispatcher" claim for the copilot gate is vacuous (no production caller; different bytes on a different path); `canonical_metadata`, `autonomy_policy`, `model_sidecar` have no production caller — their caps are latent policy. | fixed — relabelled "new" with the real reason in D-011; `model_sidecar` raised to 4 MiB for its 4096-entry budget |
+| R4-F13 | subagent #2 (BC-14, BC-15) | P3 | `vector_inspect`: an over-cap geometry degrades to the documented raw-`geometryJson` fallback (shape change only); `cli` parseRefs is argv-bounded. | justified — recorded in D-011 |
+| R4-F14 | subagent #2 (BC-16) | P3 | PR_BODY and D-011 described new caps as "保留" (kept) without a master-side comparison. | fixed — D-011 rewritten with master's bound per row; PR_BODY rows relabelled |
+
+### Review 4 closing verification — subagent #2 · 2026-12-25 · 75 s · 9 tool calls
+
+Scope: the D-017 diff (working tree vs `09004e1ecb`), item by item against the code, plus a final master-vs-branch pass on every changed site.
+
+| ID | Reviewer | Severity | Finding | Status |
+| --- | --- | --- | --- | --- |
+| R5-N1 | subagent #2 | P3 | The worker-frame case derives both sides from `kMaxFrameBytes` itself, so a later re-tightened cap would move the case along and stay green. | fixed — `REQUIRE( cap == 32u * 1024u * 1024u )` pins the value |
+| R5-N2 | subagent #2 | P3 | `kMaxFrameBytes` mirrors `IpcFrameLimits::maxFrameBytes` by value (runtime is sdk-free); a raised ceiling would leave the worker decoder behind. | fixed — recorded in `docs/development/json-io-boundaries.md` (raise both together) |
+
+Reviewer's verdict for the D-017 diff: **P0 = 0, P1 = 0** — "No site is still stricter than an evidenced-legal input. No cap is looser than a cap master enforced. No new test is vacuous or asserts a wrong bound." The 32 MiB worker bound was explicitly concurred with over the earlier "none" recommendation.
+
 ## Consolidated status
 
 | Review | P0 count | P1 count | P2 count | P3 count | Still unfixed |
@@ -149,5 +181,6 @@ Per-finding verification (reviewer's words): R2-F01 fixed · R2-F02 fixed · R2-
 | 1 — baseline audit (subagent #1) | 0 | 2 | 5 | 3 | R1-F05 only (out of this track's write scope — recorded OUT_OF_SCOPE in EVIDENCE) |
 | 2 — adversarial, rounds 1+2 (subagent #2) | 0 | 2 | 2 | 8 | 0 |
 | 3 — standards/spec (subagent #3) | 0 | 1 | 1 | 5 | 0 |
+| 4 — byte-cap equivalence audit (subagent #2 + main-agent consumer regression) | 0 | 3 | 7 | 4 | 0 |
 
-All P0 and P1 findings are fixed and verified by the post-fix build and test runs (EVIDENCE R8/R10).
+All P0 and P1 findings are fixed and verified by the post-fix build and test runs (EVIDENCE R8/R10). Review 4 is the reason the track runs a consumer regression outside the required family: review 2's "no P0/P1" verdict predated the byte-cap audit, and the confirmed regression was only reachable through tests the gate-4 regex does not select.

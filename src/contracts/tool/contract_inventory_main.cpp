@@ -52,8 +52,10 @@ std::string canonicalJson( const Json::Value &root )
 }
 
 // #2862: bounded read + bounded parse for snapshot and descriptor documents
-// (the largest committed snapshot is 456 KB; 1 MiB leaves headroom).
-constexpr std::size_t kMaxSnapshotDocumentBytes = 1024 * 1024;
+// (the largest committed snapshot is 456 KB and the artifact grows with the
+// contract surface; 4 MiB is the contract-data lane's bound, as in
+// graph_assembly — master had no bound here).
+constexpr std::size_t kMaxSnapshotDocumentBytes = 4 * 1024 * 1024;
 
 std::string readFile( const std::string &path )
 {
