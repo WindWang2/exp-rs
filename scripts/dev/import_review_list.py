@@ -33,7 +33,7 @@ LOCATION_RE = re.compile(
     r"^(?P<path>\S+\.(?:cpp|cc|h|hpp|py|cmake|txt|json|sh|qss|ui))(?::(?P<line>\d+(?:-\d+)?))?$"
 )
 
-TSV_HEADER = ["id", "level", "file", "line", "summary", "suggestion"]
+TSV_HEADER = ["id", "level", "file", "line", "extra_locations", "summary", "suggestion"]
 
 
 def parse_gist(text: str) -> list[dict[str, str]]:
@@ -50,13 +50,17 @@ def parse_gist(text: str) -> list[dict[str, str]]:
         if level not in ("P2", "P3"):
             raise ValueError(f"{fid}: unexpected level {level!r}")
         path, lineno = split_location(fid, location)
-        summary, suggestion = split_summary(fid, summary)
+        summary, suggestion, extra = split_summary(fid, summary, path, lineno)
         rows.append(
             {
                 "id": fid,
                 "level": level,
                 "file": path,
                 "line": lineno,
+                # Compound rows echo their location list (possibly several
+                # files, e.g. TE-16-F10 spans four) inside the summary cell;
+                # keep it verbatim so secondary files are not lost.
+                "extra_locations": extra,
                 "summary": summary,
                 "suggestion": suggestion,
             }
@@ -73,11 +77,12 @@ def split_location(fid: str, location: str) -> tuple[str, str]:
     return m.group("path"), m.group("line") or ""
 
 
-def split_summary(fid: str, summary: str) -> tuple[str, str]:
+def split_summary(fid: str, summary: str, path: str, lineno: str) -> tuple[str, str, str]:
     """Normalize compound rows (``ID / loc / problem / suggestion /``).
 
     Some gist rows repeat the id, location, then carry problem and suggested
     fix separated by `` / ``. Plain rows keep their summary verbatim.
+    Returns (summary, suggestion, extra_locations).
     """
     if summary.startswith(fid + " / "):
         parts = [p.strip() for p in summary.split(" / ") if p.strip()]
@@ -85,8 +90,11 @@ def split_summary(fid: str, summary: str) -> tuple[str, str]:
         if len(parts) >= 3:
             problem = " / ".join(parts[2:-1]) if len(parts) > 3 else parts[2]
             fix = parts[-1] if len(parts) > 3 else ""
-            return problem, fix
-    return summary, ""
+            echo = parts[1]
+            primary = f"{path}:{lineno}" if lineno else path
+            extra = echo if echo != primary else ""
+            return problem, fix.rstrip(" /").rstrip(), extra
+    return summary, "", ""
 
 
 def validate(rows: list[dict[str, str]]) -> None:
