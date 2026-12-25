@@ -6,6 +6,9 @@
 #include "data_asset.h"
 #include "data_manager.h"
 
+#include "geospatial/util/atomic_fs.h"
+#include "platform/portable.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -13,6 +16,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+
+#include <filesystem>
 
 #include <gdal.h>
 #include <gdal_version.h>
@@ -106,6 +111,29 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
         report.warnings.append( QStringLiteral( "output directory is empty" ) );
         return report;
     }
+    // #2836: never write a new bundle generation into a directory that
+    // already holds one — truncating inputs/workflows/manifest one file at a
+    // time left mixed generations on any I/O failure or crash. A non-empty
+    // target is refused outright (the issue-sanctioned fail-closed contract);
+    // an absent or empty target still exports, but entirely into a unique
+    // sibling staging directory that is renamed into place only after every
+    // byte landed.
+    const QString finalOutputDir = bundleOptions.outputDir;
+    const QDir finalDir( finalOutputDir );
+    if ( finalDir.exists() )
+    {
+        const QStringList occupants = finalDir.entryList( QDir::NoDotAndDotDot | QDir::AllEntries );
+        if ( !occupants.isEmpty() )
+        {
+            report.warnings.append(
+                QStringLiteral( "output directory %1 is not empty; refusing to overwrite an existing bundle generation" )
+                    .arg( finalOutputDir ) );
+            return report;
+        }
+    }
+    const QString stagingDir = QString::fromStdString(
+        sicnu::geo::atomic_fs::reservedStagedPathFor( finalOutputDir.toStdString() ) );
+    bundleOptions.outputDir = stagingDir;
     if ( !QDir().mkpath( bundleOptions.outputDir ) )
     {
         report.warnings.append( QStringLiteral( "cannot create %1" ).arg( bundleOptions.outputDir ) );
@@ -297,7 +325,31 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
     manifest.insert( QStringLiteral( "results" ), report.resultCount );
     writeJson( QDir( bundleOptions.outputDir ).filePath( QStringLiteral( "manifest.json" ) ), manifest, &report.warnings );
 
-    report.manifestPath = QDir( bundleOptions.outputDir ).filePath( QStringLiteral( "manifest.json" ) );
+    // Publish the staged generation. rename(2) replaces an empty target
+    // directory atomically; a never-existing target is a plain rename. Any
+    // failure keeps the staging tree for diagnostics and reports not-ok.
+    // The empty target (when present) is removed first — it carries no
+    // content, so the remove+rename window loses nothing.
+    std::error_code publishEc;
+    bool published = false;
+    if ( finalDir.exists() )
+        std::filesystem::remove( sicnu::portable::pathFromUtf8( finalOutputDir.toStdString() ), publishEc );
+    if ( !publishEc )
+    {
+        std::filesystem::rename( sicnu::portable::pathFromUtf8( stagingDir.toStdString() ),
+                                 sicnu::portable::pathFromUtf8( finalOutputDir.toStdString() ), publishEc );
+        published = !publishEc;
+    }
+    if ( !published )
+    {
+        report.warnings.append(
+            QStringLiteral( "cannot publish staged bundle from %1 to %2" ).arg( stagingDir, finalOutputDir ) );
+    }
+    else
+    {
+        bundleOptions.outputDir = finalOutputDir;
+    }
+    report.manifestPath = QDir( published ? finalOutputDir : stagingDir ).filePath( QStringLiteral( "manifest.json" ) );
     report.copiedBytes = copiedBytes;
     report.ok = report.warnings.isEmpty();
     m_service.audit( QStringLiteral( "export" ), QStringLiteral( "project.repro_bundle" ),

@@ -5,6 +5,8 @@
 
 #include "geospatial/cog/cog_remote.h"
 
+#include "geospatial/util/resource_uri.h"
+
 #include "geospatial/remote/offline_gate.h"
 #include "geospatial/remote/process_network_policy.h"
 #include "geospatial/remote/probe_remote.h"
@@ -74,7 +76,11 @@ bool sicnuEnvFlagEnabled( const char *name )
 Json::Value CogRemoteReport::toJson() const
 {
   Json::Value json;
-  json["url"] = url;
+  // #2850: the report is an export artifact users share and archive — the raw
+  // url can carry presigned tokens in userinfo or credential-shaped query
+  // values. display() is the redacted form; the raw locator stays memory-only
+  // on the fetch path.
+  json["url"] = ResourceUri::parse( url ).display();
   json["state"] = state;
   if ( !reason.empty() )
     json["reason"] = reason;

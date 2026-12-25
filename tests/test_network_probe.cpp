@@ -215,3 +215,50 @@ TEST_CASE( "QgisNetworkProbe with no fetcher reports Offline (NoNetworkProbe par
   CHECK( outcome.state == AssetState::Offline );
   CHECK( outcome.structure.service == RemoteMapService::Wms );
 }
+
+// ------------------------------------------------------------- #2842 ----
+
+TEST_CASE( "probe refuses cloud-metadata and private hosts before any request (#2842)",
+           "[network_probe][ssrf][p1-2842]" )
+{
+  StubFetcher fetcher;
+  fetcher.response.httpStatus = 200;
+  fetcher.response.body = kWmsCaps;
+  const QgisNetworkProbe probe( &fetcher );
+
+  for ( const QString &hostile : {
+         QStringLiteral( "http://169.254.169.254/latest/meta-data" ),
+         QStringLiteral( "http://127.0.0.1:8080/admin" ),
+         QStringLiteral( "http://192.168.1.1/wms" ),
+         QStringLiteral( "http://10.0.0.4/intranet" ) } )
+  {
+    const auto outcome = probe.probe( RemoteMapService::Wms, hostile, wmsOptions() );
+    REQUIRE( outcome.state == AssetState::Error );
+    // The refusal must happen BEFORE the network: the fetcher never ran.
+    REQUIRE( fetcher.lastUrl.isEmpty() );
+  }
+}
+
+TEST_CASE( "probe refuses non-http(s) schemes before any request (#2842)",
+           "[network_probe][ssrf][p1-2842]" )
+{
+  StubFetcher fetcher;
+  const QgisNetworkProbe probe( &fetcher );
+  const auto outcome = probe.probe( RemoteMapService::Wms,
+                                    QStringLiteral( "file:///etc/passwd" ), wmsOptions() );
+  REQUIRE( outcome.state == AssetState::Error );
+  REQUIRE( fetcher.lastUrl.isEmpty() );
+}
+
+TEST_CASE( "probe still reaches public http services (#2842 control)",
+           "[network_probe][ssrf][p1-2842]" )
+{
+  StubFetcher fetcher;
+  fetcher.response.httpStatus = 200;
+  fetcher.response.body = kWmsCaps;
+  const QgisNetworkProbe probe( &fetcher );
+  const auto outcome = probe.probe( RemoteMapService::Wms,
+                                    QStringLiteral( "https://tiles.example.com/wms" ), wmsOptions() );
+  REQUIRE( outcome.state == AssetState::Ready );
+  REQUIRE_FALSE( fetcher.lastUrl.isEmpty() );
+}

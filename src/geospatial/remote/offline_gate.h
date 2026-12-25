@@ -42,6 +42,16 @@ std::string refusalMessage( const std::string &source );
 /// Accepts bare host/IP, [host]:port, or URLs (http(s)://..., /vsicurl/..., etc.).
 bool isPrivateHost( const std::string &hostOrUrl );
 
+/// Non-resolving variant of isPrivateHost for connect-and-see surfaces
+/// (#2842): same literal/well-known-name parsing, but plain hostnames are
+/// never DNS-resolved — they pass unless the literal itself is private.
+/// Use ONLY where a failed connection is the natural outcome anyway (an
+/// unresolvable or private-resolving name simply errors out) and where a
+/// blocking getaddrinfo would stall a UI thread. The DNS-rebinding /
+/// private-A-record window this leaves open must be closed at the transport
+/// (pinning) layer, not here.
+bool isPrivateHostNonResolving( const std::string &hostOrUrl );
+
 /// Outcome of resolveForPinning().
 enum class HostPinStatus
 {

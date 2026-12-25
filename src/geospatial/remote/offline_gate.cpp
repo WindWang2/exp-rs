@@ -502,7 +502,9 @@ std::string refusalMessage( const std::string &source )
            "request without network access: " + source;
 }
 
-bool isPrivateHost( const std::string &hostOrUrl )
+namespace
+{
+bool isPrivateHostImpl( const std::string &hostOrUrl, bool resolveNames )
 {
     if ( hostOrUrl.empty() )
         return true;
@@ -596,6 +598,12 @@ bool isPrivateHost( const std::string &hostOrUrl )
     // a host that cannot be proven public is not public. The old
     // fall-through returned false here, so a resolver outage or a name
     // getaddrinfo could not answer was fetched (#1941).
+    // Connect-and-see surfaces (the remote-map probe, #2842) pass
+    // resolveNames=false: an unresolvable name simply fails to connect on
+    // its own (no SSRF), and a blocking DNS lookup must not run on that
+    // caller's UI thread. Their rebinding window is documented residual.
+    if ( !resolveNames )
+        return false;
     struct addrinfo hints;
     std::memset( &hints, 0, sizeof( hints ) );
     hints.ai_family = AF_UNSPEC;
@@ -641,6 +649,17 @@ bool isPrivateHost( const std::string &hostOrUrl )
     }
 
     return false;
+}
+} // namespace
+
+bool isPrivateHost( const std::string &hostOrUrl )
+{
+    return isPrivateHostImpl( hostOrUrl, true );
+}
+
+bool isPrivateHostNonResolving( const std::string &hostOrUrl )
+{
+    return isPrivateHostImpl( hostOrUrl, false );
 }
 
 HostPinStatus resolveForPinning( const std::string &host, int port,
