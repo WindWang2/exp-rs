@@ -303,3 +303,23 @@
 ### 17:31 复查（用户指令「提交」后再次尝试）
 
 `git ls-remote origin HEAD` → exit 128，同一 TLS 错误（`TLS connect error: error:0A000126:SSL routines::unexpected eof while reading`）。诊断：DNS 将 github.com 解析为 Clash TUN 的 fake-IP（`198.18.0.149` / `2001:2::94`）；`https://www.baidu.com` 200，而 `cloudflare.com` / `pypi.org` / `objects.githubusercontent.com` / `google.com` / `github.com` 直连与经本机 Clash 端口（`127.0.0.1:7890`，HTTP 与 SOCKS5 两种方式）均为 000 / TLS EOF；SSH 22 被 `198.18.0.149` 直接关闭 → **宿主代理的上游节点故障（外网整体不可达），非 git/gh 配置问题**。本地分支状态不变：HEAD `0df7d8c276`，工作树干净，`origin/master` = `8de0c23f44`（无新提交）。待代理恢复后按上节命令续推。
+
+## 合并全部 PR 的离线预演（2026-12-25 17:33–17:40，网络仍不可达）
+
+用户指令「然后合并所有PRs」时的状态：`https://github.com/` http=000、`git ls-remote origin HEAD` exit 128（同一 TLS EOF）→ push / `gh pr create` / 远端 merge 均无法执行。离线做了两件事：
+
+### 1. 顺序合并预演（`git merge-tree --write-tree` + `git commit-tree` 临时对象，未改任何分支/工作树）
+
+| 顺序 | 结果 |
+| --- | --- |
+| 栈序 #2863 → #2864 → #2869 → #2870 → #2866 → #2867 → #2868 → #2871 → 本 track | #2863/#2864/#2869/#2870 依次干净；**#2866 冲突**（`src/agent_ops/operations_coordinator.cpp`、`src/data/providers/gdal_raster_source_provider.cpp`、`src/geospatial/probe/probe.cpp`、`src/geospatial/remote/http_fetch.cpp`、`src/providers/wms/qgswmscapabilities.cpp`、`src/providers/wms/qgswmsprovider.cpp`）；对栈后状态单测：#2867 冲突（`scripts/verification_ladder.py` + 十余个 `tests/*.cpp`/`tests/*.py`）、#2868 冲突（`src/agent/runtime/native_conversation_runtime.cpp`）、#2871 冲突（`scripts/report_bundle_dependencies.py`、`src/agent/data_platform_tools.cpp`、`src/app/dialogs/plugin_manager_dialog.cpp`、`src/app/main_window.cpp`、`src/app/obia/*`、`src/dataset/dataset_store*`、`src/experiment/benchmark_runner*`、`src/geospatial/products/cn_product_metadata.cpp` 等）；**本 track 对栈后状态干净** |
+| 基主干四条先行 #2866 → #2867 → #2868 → #2871 → 栈 → 本 track | #2866 干净；#2867 冲突（`CHANGELOG.md`、`.gitignore`）；#2868（`.gitignore`）；#2871（`CHANGELOG.md`、`.gitignore`）；栈随后在 `qgswmscapabilities.cpp` / `probe.cpp` / `wmsprovider.cpp` / `http_fetch.cpp` / `operations_coordinator.cpp` / `gdal_raster_source_provider.cpp` 冲突；本 track（`CHANGELOG.md`、`.gitignore`） |
+
+结论：任一顺序都需要真实解冲突——`CHANGELOG.md` / `.gitignore` 为各 track 追加段（保留双方即可）；代码冲突集中在 #2866 与栈（#2869/#2870）之间（wms 能力解析、probe、http_fetch、operations_coordinator、gdal_raster_source_provider）及 #2867/#2871 与栈重叠的测试/脚本/产品文件。**网络恢复后建议序**：push 本 track → 建 PR → 合栈（#2863→#2864→#2869→#2870，后三者合前把 base 改回 master）→ 在各自 PR 分支上 `git merge origin/master` 解冲突（不 force push）→ 合 #2866/#2867/#2868/#2871 → 合本 track PR；每合一条重建 + 定向复验。
+
+### 2. 共享对象库损坏发现（`git fsck`）
+
+- `git fsck --no-dangling` → exit 1，仅 1 个对象损坏：`pack-0368e961c0ae9012e7cc6f4c86adb234e20833d8.pack`（334 MB，mtime **12-25 00:54**，与「watcher 自杀」事故同一时刻）`pack checksum mismatch`、`index CRC mismatch for object 5a70b19918a0439baee97140e7ce7c56c6a0ddac at offset 464083`、`inflate: data stream error (incorrect data check)`。
+- 损坏对象 = blob `docs/superpowers/plans/2026-06-01-crs-presets.md`（5197 B，在 `origin/master` 与 HEAD 的树中）。本 worktree 磁盘副本完好：`git hash-object docs/superpowers/plans/2026-06-01-crs-presets.md` = `5a70b19918a0439baee97140e7ce7c56c6a0ddac`（与索引/树一致）。
+- 影响：读取该 blob 的操作失败（如全新 checkout `origin/master` 的 worktree add 报 `inflate: data stream error`）；`git merge-tree`、本 track 的提交/推送不受影响（不读该 blob）。其余 10 个 pack 健康（对象数 153–1998）。
+- 未做任何修复：`.git` 由全部 20 个 worktree 共享，重建/删除 pack 属破坏性操作，需网络（从远端重新拉取对象）或用户确认后执行（`git repack -adf` 需先有完好对象副本；可行路径之一是把本 worktree 完好文件 `git hash-object -w` 后从远端 fetch 校验，或直接重新 clone 对象库）。
