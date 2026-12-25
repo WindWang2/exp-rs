@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "operators/framework/rs_operator.h"
+#include "geospatial/util/atomic_fs.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
@@ -561,6 +562,140 @@ TEST_CASE("OtbOperatorBase output scan treats .out input values as data", "[otb]
     CHECK(QFile::exists(partialPath));
 }
 
+namespace {
+
+class MockOtbFailOperator final : public OtbOperatorBase {
+public:
+    std::string name() const override { return "otb:mock_fail"; }
+    std::string group() const override { return "otb-test"; }
+    std::string description() const override { return "Mock OTB operator whose application exits non-zero without writing"; }
+    Json::Value schema() const override {
+        Json::Value props(Json::objectValue);
+        props["output"] = schema::makeOutputParam("output", "Output path");
+        return buildSchema("Mock Fail", description(), props, Json::Value(), {"output"});
+    }
+protected:
+    QString otbApplicationName() const override { return QStringLiteral("MockFail"); }
+    QStringList buildOtbArgs(const Json::Value& params, RSOperatorContext&) const override {
+        QStringList args;
+        args << QStringLiteral("-out") << QString::fromStdString(params["output"].asString());
+        return args;
+    }
+};
+
+} // namespace
+
+TEST_CASE("OTB failure cleanup never destroys a pre-existing output (_ocr_p1_2768)",
+          "[otb][cleanup][ocr_p1_2768]")
+{
+    // #2768: uncommitted failure cleanup used to rename/whatever the TARGET
+    // path itself, so a failed run that never wrote output destroyed the
+    // previous product there. Cleanup must only ever touch THIS run's staged
+    // file; the target is replaced by an atomic publish on success only.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    SECTION("child exits non-zero without writing: previous output untouched")
+    {
+        const QString scriptPath = tempDir.path() + QDir::separator() + QStringLiteral("otbcli_MockFail");
+        {
+            QFile script(scriptPath);
+            REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
+            QTextStream out(&script);
+            out << "#!/bin/sh\nexit 3\n";
+            script.close();
+        }
+        QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                              QFileDevice::ExeOwner | QFileDevice::ReadUser |
+                                              QFileDevice::WriteUser | QFileDevice::ExeUser);
+        const OtbPathPin pathPin(tempDir.path());
+
+        const QString outputPath = tempDir.path() + QDir::separator() + QStringLiteral("good_output.tif");
+        const QByteArray oldBytes = QByteArrayLiteral("PREVIOUS-PRODUCT-BYTES");
+        {
+            QFile oldFile(outputPath);
+            REQUIRE(oldFile.open(QIODevice::WriteOnly));
+            REQUIRE(oldFile.write(oldBytes) == oldBytes.size());
+        }
+
+        MockOtbFailOperator op;
+        RSOperatorContext ctx;
+        Json::Value params(Json::objectValue);
+        params["output"] = outputPath.toStdString();
+        bool caught = false;
+        try {
+            op.run(params, ctx);
+        } catch (const RSOperatorError& e) {
+            caught = true;
+            CHECK(e.code() == ErrorCode::OtbError);
+        }
+        REQUIRE(caught);
+
+        // The previous product is byte-identical; no partial rename happened.
+        QFile after(outputPath);
+        REQUIRE(after.open(QIODevice::ReadOnly));
+        REQUIRE(after.readAll() == oldBytes);
+        REQUIRE_FALSE(QFile::exists(outputPath + QStringLiteral(".partial")));
+    }
+
+    SECTION("timeout after the child wrote staged output: previous output untouched, partial kept")
+    {
+        const QString scriptPath = tempDir.path() + QDir::separator() + QStringLiteral("otbcli_MockTimeout");
+        {
+            QFile script(scriptPath);
+            REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
+            QTextStream out(&script);
+            out << "#!/bin/sh\n";
+            out << "OUT=\"\"\n";
+            out << "while [ $# -gt 0 ]; do\n";
+            out << "  if [ \"$1\" = \"-out\" ]; then OUT=\"$2\"; shift 2; else shift; fi\n";
+            out << "done\n";
+            out << "if [ -n \"$OUT\" ]; then\n";
+            out << "  echo 'partial content before timeout' > \"$OUT\"\n";
+            out << "fi\n";
+            out << "sleep 30\n";
+            script.close();
+        }
+        QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                              QFileDevice::ExeOwner | QFileDevice::ReadUser |
+                                              QFileDevice::WriteUser | QFileDevice::ExeUser);
+        const OtbPathPin pathPin(tempDir.path());
+
+        const QString outputPath = tempDir.path() + QDir::separator() + QStringLiteral("good_output2.tif");
+        const QString partialPath = outputPath + QStringLiteral(".partial");
+        const QByteArray oldBytes = QByteArrayLiteral("PREVIOUS-PRODUCT-BYTES-2");
+        {
+            QFile oldFile(outputPath);
+            REQUIRE(oldFile.open(QIODevice::WriteOnly));
+            REQUIRE(oldFile.write(oldBytes) == oldBytes.size());
+        }
+
+        MockOtbTimeoutOperator op;
+        RSOperatorContext ctx;
+        Json::Value params(Json::objectValue);
+        params["output"] = outputPath.toStdString();
+        params["timeout_s"] = 0.01;
+        bool caught = false;
+        try {
+            op.run(params, ctx);
+        } catch (const RSOperatorError& e) {
+            caught = true;
+            CHECK(e.code() == ErrorCode::ExternalProcessTimeout);
+        }
+        REQUIRE(caught);
+
+        // Previous product intact; the child's partial output is preserved
+        // under the conventional .partial forensics name.
+        QFile after(outputPath);
+        REQUIRE(after.open(QIODevice::ReadOnly));
+        REQUIRE(after.readAll() == oldBytes);
+        REQUIRE(QFile::exists(partialPath));
+        QFile partial(partialPath);
+        REQUIRE(partial.open(QIODevice::ReadOnly));
+        REQUIRE(partial.readAll().contains("partial content before timeout"));
+    }
+}
+
 TEST_CASE( "OTB segmentation enforces schema bounds before invoking a CLI", "[otb][schema-bounds]" )
 {
     class Probe : public OtbSegmentationOperator {
@@ -618,4 +753,115 @@ TEST_CASE( "OTB segmentation enforces schema bounds before invoking a CLI", "[ot
     base["spatialRadius"] = 0;
     try { op.run( base, context ); FAIL( "Out-of-range parameters must be rejected" ); }
     catch ( const RSOperatorError &error ) { CHECK( error.code() == ErrorCode::InvalidParameter ); }
+}
+
+namespace {
+class MockOtbExtNameOperator final : public OtbOperatorBase {
+public:
+    std::string name() const override { return "otb:mock_ext"; }
+    std::string group() const override { return "otb-test"; }
+    std::string description() const override { return "Mock OTB extended-filename probe"; }
+    Json::Value schema() const override {
+        Json::Value props(Json::objectValue);
+        props["output"] = schema::makeOutputParam("output", "Output path");
+        return buildSchema("Mock Ext", description(), props, Json::Value(), {"output"});
+    }
+protected:
+    QString otbApplicationName() const override { return QStringLiteral("MockExt"); }
+    QStringList buildOtbArgs(const Json::Value& params, RSOperatorContext&) const override {
+        return QStringList{ QStringLiteral("-out"), QString::fromStdString(params["output"].asString()) };
+    }
+};
+} // namespace
+
+TEST_CASE("staged group publish covers uppercase SHP sidecars and world files (_ocr_p1_2768)",
+          "[otb][cleanup][ocr_p1_2768]")
+{
+    // R2-05: sidecarsFor() matched kMainExtensions case-sensitively and put
+    // .tfw into appended names ("x.tif.tfw" instead of "x.tfw"), so a .SHP
+    // vector output or a GeoTIFF world file lost its sidecars on publish.
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    auto writeFile = [](const QString& path, const QByteArray& bytes) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+    };
+
+    SECTION("uppercase .SHP group publishes .shx and .dbf beside .SHP")
+    {
+        const QString stagedShp = tmp.filePath("vec.123.0.999.tmp.SHP");
+        const QString targetShp = tmp.filePath("seg.SHP");
+        const QString stagedStem = stagedShp.left(stagedShp.size() - 4);
+        const QString targetStem = targetShp.left(targetShp.size() - 4);
+        REQUIRE(writeFile(stagedShp, "shp"));
+        REQUIRE(writeFile(stagedStem + ".shx", "shx"));
+        REQUIRE(writeFile(stagedStem + ".dbf", "dbf"));
+        sicnu::geo::atomic_fs::publishStagedGroup(stagedShp.toStdString(), targetShp.toStdString());
+        CHECK(QFile::exists(targetShp));
+        CHECK(QFile::exists(targetStem + ".shx"));
+        CHECK(QFile::exists(targetStem + ".dbf"));
+        CHECK_FALSE(QFile::exists(stagedStem + ".shx"));
+    }
+
+    SECTION(".tif world file (.tfw on stem) and PAM (.aux.xml appended) both publish")
+    {
+        const QString stagedTif = tmp.filePath("w.123.0.456.tmp.tif");
+        const QString targetTif = tmp.filePath("world_out.tif");
+        const QString stagedStem = stagedTif.left(stagedTif.size() - 4);
+        const QString targetStem = targetTif.left(targetTif.size() - 4);
+        REQUIRE(writeFile(stagedTif, "tif"));
+        REQUIRE(writeFile(stagedStem + ".tfw", "1 0 0 1 0 0\n"));
+        REQUIRE(writeFile(stagedTif + ".aux.xml", "<PAMDataset/>"));
+        sicnu::geo::atomic_fs::publishStagedGroup(stagedTif.toStdString(), targetTif.toStdString());
+        CHECK(QFile::exists(targetTif));
+        CHECK(QFile::exists(targetStem + ".tfw"));
+        CHECK(QFile::exists(targetTif + ".aux.xml"));
+        CHECK_FALSE(QFile::exists(targetTif + ".tfw"));
+    }
+}
+
+TEST_CASE("OTB extended-filename query survives staged publication (_ocr_p1_2768)",
+          "[otb][cleanup][ocr_p1_2768]")
+{
+    // target "out.tif?&pixeltype=uint8" is a GDAL extended filename: the
+    // staged file on disk must be a pure filesystem name, the child receives
+    // the query suffix, and publish renames onto the real file path.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const QString scriptPath = tempDir.path() + QDir::separator() + QStringLiteral("otbcli_MockExt");
+    {
+        QFile script(scriptPath);
+        REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream out(&script);
+        out << "#!/bin/sh\n"
+               "OUT=\"\"\n"
+               "while [ $# -gt 0 ]; do\n"
+               "  if [ \"$1\" = \"-out\" ]; then OUT=\"$2\"; shift 2; else shift; fi\n"
+               "done\n"
+               "CLEAN=$(printf '%s' \"$OUT\" | cut -d '?' -f 1)\n"
+               "printf 'geotiff-bytes\\n' > \"$CLEAN\"\n"
+               "exit 0\n";
+        script.close();
+    }
+    QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                        QFileDevice::ExeOwner);
+    const OtbPathPin pathPin(tempDir.path());
+
+    const QString realTarget = tempDir.path() + QDir::separator() + QStringLiteral("out_ext.tif");
+    MockOtbExtNameOperator op;
+    RSOperatorContext ctx;
+    Json::Value params(Json::objectValue);
+    params["output"] = (realTarget + QStringLiteral("?&pixeltype=uint8")).toStdString();
+
+    Json::Value result;
+    try {
+        result = op.run(params, ctx);
+    } catch (const RSOperatorError& e) {
+        FAIL_CHECK("unexpected publish failure: " << e.what());
+    }
+    CHECK(result["output"].asString() == (realTarget + QStringLiteral("?&pixeltype=uint8")).toStdString());
+    CHECK(QFile::exists(realTarget));
+    const QFileInfoList entries = QDir(tempDir.path()).entryInfoList(QDir::Files);
+    for (const QFileInfo& fi : entries)
+        CHECK_FALSE(fi.fileName().contains(QLatin1Char('?')));
 }

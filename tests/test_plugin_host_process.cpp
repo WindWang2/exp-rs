@@ -5,7 +5,6 @@
 // recovery, hang → kill ladder, flood → frame cap, unload round-trip.
 #include <catch2/catch_test_macros.hpp>
 
-
 #include "exprs/plugin_host_runtime.h"
 #include "exprs/plugin_interface.h"
 #include "exprs/plugin_registry.h"
@@ -21,7 +20,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <future>
+#include <sstream>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -1751,4 +1752,52 @@ TEST_CASE( "record() snapshots stay valid across a refresh (issue #943)",
     CHECK( before->state == stateBefore );
     CHECK( registry.record( kPluginId ) != nullptr );
     REQUIRE( registry.unload( kPluginId ) );
+}
+
+// #2783: the Windows host-process worker used the ANSI GetModuleFileNameA /
+// GetFileAttributesA for default path discovery and the spawn pre-check,
+// while the actual spawn rides UTF-8 → UTF-16 CreateProcessW. Non-ASCII
+// install paths failed the ANSI pre-check ("worker binary not found") even
+// though the wide spawn would have launched. The Windows branches now use
+// the wide APIs through the platform UTF-8 boundary helpers; this suite pins
+// the contract on POSIX (the runtime branch actually executing here) and on
+// the source of the two Windows sites.
+TEST_CASE( "host-process worker path discovery keeps the UTF-8 boundary (_ocr_p1_2783)",
+           "[plugin][host-process][ocr_p1_2783]" )
+{
+    SECTION( "POSIX default discovery resolves beside this executable" )
+    {
+        const std::string worker = sicnu::plugins::defaultPluginHostWorkerPath();
+        REQUIRE( !worker.empty() );
+        const auto slash = worker.find_last_of( '/' );
+        REQUIRE( slash != std::string::npos );
+        REQUIRE( worker.substr( slash + 1 ) == "exprs_plugin_host_worker" );
+        // The parent is this test binary's directory (runtime output dir).
+        const std::string parent = worker.substr( 0, slash );
+        REQUIRE( !parent.empty() );
+    }
+
+    SECTION( "source contract: the two Windows sites use wide APIs" )
+    {
+        auto readRepo = []( const char *relative ) {
+            std::ifstream in( std::string( CMAKE_SOURCE_DIR ) + "/" + relative );
+            REQUIRE( in.good() );
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            return ss.str();
+        };
+        const std::string runtime =
+            readRepo( "src/plugins/host/plugin_host_process_runtime.cpp" );
+        const std::string session =
+            readRepo( "src/plugins/host/plugin_host_session.cpp" );
+
+        // Default discovery decodes through the wide API and returns UTF-8.
+        REQUIRE( runtime.find( "GetModuleFileNameW" ) != std::string::npos );
+        REQUIRE( runtime.find( "GetModuleFileNameA" ) == std::string::npos );
+        REQUIRE( runtime.find( "portable::pathToUtf8" ) != std::string::npos );
+        // The pre-check widens through the UTF-8 boundary helper.
+        REQUIRE( session.find( "GetFileAttributesW" ) != std::string::npos );
+        REQUIRE( session.find( "portable::widePathFromUtf8" ) != std::string::npos );
+        REQUIRE( session.find( "GetFileAttributesA" ) == std::string::npos );
+    }
 }

@@ -318,6 +318,8 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
         const auto exprsLoaded = exprs::PluginRegistry::instance().loadAllValidated();
         for ( const std::string &pluginIdStd : exprsLoaded ) {
             const QString pluginId = QString::fromStdString( pluginIdStd );
+            // #2782: value snapshot — the old internal-vector pointer could
+            // dangle against a concurrent lazy load / unload.
             const std::optional<exprs::LoadedPlugin> loaded =
                 exprs::PluginRegistry::instance().loaded( pluginIdStd );
             if ( loaded && loaded->uiContribution )

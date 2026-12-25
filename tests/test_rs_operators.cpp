@@ -4708,3 +4708,121 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
     REQUIRE(zs[1] == zs[3]);
     REQUIRE(zs[0] != zs[1]);
 }
+
+TEST_CASE("recode preserves a declared finite NoData as declared void (_ocr_p1_2769)",
+          "[operators][rs][recode][ocr_p1_2769]") {
+    // #2769: a GDAL-declared finite NoData (e.g. Byte 255) used to flow
+    // through toLabel as a plain class and participate in the dtype range
+    // scan, and the output carried no NoData declaration — background pixels
+    // silently became a real class. The sentinel must bypass the mapping and
+    // the range scan, pass through to the output, and be re-declared there.
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+
+    constexpr int W = 4;
+    constexpr int H = 4;
+    const QString inputPath = tmp.path() + "/labels_nd.tif";
+    std::array<double, 6> gt = {0, 1, 0, 0, 0, -1};
+    GDALDatasetH ds = createOutputTiff(inputPath, W, H, 1, GDT_Byte, gt, QString());
+    REQUIRE(ds != nullptr);
+    std::vector<float> labels(W * H, 1.0f);
+    labels[0] = 255.0f; // declared Byte NoData
+    labels[1] = 3.0f;   // unmapped non-NoData class
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Write, 0, 0, W, H,
+                         labels.data(), W, H, GDT_Float32, 0, 0) == CE_None);
+    GDALSetRasterNoDataValue(GDALGetRasterBand(ds, 1), 255.0);
+    GDALClose(ds);
+
+    auto op = RSOperatorRegistry::instance().create("rs:recode");
+    REQUIRE(op != nullptr);
+    Json::Value params(Json::objectValue);
+    params["input"] = inputPath.toStdString();
+    params["output"] = (tmp.path() + "/recoded_nd.tif").toStdString();
+    Json::Value map(Json::objectValue);
+    map["1"] = 2;
+    map["255"] = 7; // R3-03: sentinel MUST bypass mapping even when explicitly mapped
+    params["recode_map"] = map;
+
+    RSOperatorContext ctx;
+    REQUIRE_NOTHROW(op->run(params, ctx));
+
+    GDALDatasetH out = GDALOpen((tmp.path() + "/recoded_nd.tif").toUtf8().constData(),
+                                GA_ReadOnly);
+    REQUIRE(out != nullptr);
+    GDALRasterBandH band = GDALGetRasterBand(out, 1);
+    REQUIRE(band != nullptr);
+    // The output declares the sentinel.
+    int hasNd = 0;
+    const double nd = GDALGetRasterNoDataValue(band, &hasNd);
+    REQUIRE(hasNd);
+    REQUIRE(nd == 255.0);
+    // The sentinel pixel passed through unmapped and stays declared void.
+    std::vector<float> values(W * H, 0.0f);
+    REQUIRE(GDALRasterIO(band, GF_Read, 0, 0, W, H, values.data(), W, H,
+                         GDT_Float32, 0, 0) == CE_None);
+    REQUIRE(values[0] == 255.0f);
+    // Non-NoData pixels are mapped (1→2) or kept (3).
+    REQUIRE(values[2] == 2.0f);
+    REQUIRE(values[1] == 3.0f);
+    GDALClose(out);
+
+    // R3-03: a UInt16 NoData sentinel (60000) must not participate in the
+    // mapping or range scan either — output dtype follows the sentinel's
+    // representability (UInt16), and 60000 stays 60000 (map said 9).
+    const QString u16In = tmp.path() + "/u16_nd.tif";
+    GDALDatasetH u16 = createOutputTiff(u16In, W, H, 1, GDT_UInt16, gt, QString());
+    REQUIRE(u16 != nullptr);
+    std::vector<float> u16vals(W * H, 1.0f);
+    u16vals[0] = 60000.0f;
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(u16, 1), GF_Write, 0, 0, W, H,
+                         u16vals.data(), W, H, GDT_Float32, 0, 0) == CE_None);
+    GDALSetRasterNoDataValue(GDALGetRasterBand(u16, 1), 60000.0);
+    GDALClose(u16);
+
+    Json::Value u16Params(params);
+    const QString u16Out = tmp.path() + "/u16_recoded.tif";
+    u16Params["input"] = u16In.toStdString();
+    u16Params["output"] = u16Out.toStdString();
+    Json::Value u16Map(Json::objectValue);
+    u16Map["1"] = 2;
+    u16Map["60000"] = 9;
+    u16Params["recode_map"] = u16Map;
+    REQUIRE_NOTHROW(op->run(u16Params, ctx));
+
+    GDALDatasetH u16Read = GDALOpen(u16Out.toUtf8().constData(), GA_ReadOnly);
+    REQUIRE(u16Read != nullptr);
+    GDALRasterBandH u16Band = GDALGetRasterBand(u16Read, 1);
+    REQUIRE(GDALGetRasterDataType(u16Band) == GDT_UInt16);
+    int u16HasNd = 0;
+    REQUIRE(GDALGetRasterNoDataValue(u16Band, &u16HasNd) == 60000.0);
+    REQUIRE(u16HasNd);
+    std::vector<float> u16ReadVals(W * H, 0.0f);
+    REQUIRE(GDALRasterIO(u16Band, GF_Read, 0, 0, W, H, u16ReadVals.data(), W, H,
+                         GDT_Float32, 0, 0) == CE_None);
+    CHECK(u16ReadVals[0] == 60000.0f);
+    CHECK(u16ReadVals[2] == 2.0f);
+    GDALClose(u16Read);
+
+    // R3-02/R2-07: a huge float NoData (-3.4e38) cannot be represented by an
+    // integer label output — must keep the typed InvalidInputData refusal
+    // (never an overflowing static_cast<int> UB or a wrong declared sentinel).
+    const QString fIn = tmp.path() + "/float_sentinel.tif";
+    GDALDatasetH fDs = createOutputTiff(fIn, W, H, 1, GDT_Float32, gt, QString());
+    REQUIRE(fDs != nullptr);
+    std::vector<float> fvals(W * H, 1.0f);
+    fvals[0] = -3.4e38f;
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(fDs, 1), GF_Write, 0, 0, W, H,
+                         fvals.data(), W, H, GDT_Float32, 0, 0) == CE_None);
+    GDALSetRasterNoDataValue(GDALGetRasterBand(fDs, 1), -3.4e38);
+    GDALClose(fDs);
+
+    Json::Value fParams(params);
+    fParams["input"] = fIn.toStdString();
+    fParams["output"] = (tmp.path() + "/float_sentinel_out.tif").toStdString();
+    try {
+        (void)op->run(fParams, ctx);
+        FAIL("expected typed refusal for non-representable NoData sentinel");
+    } catch (const RSOperatorError &e) {
+        CHECK(e.code() == ErrorCode::InvalidInputData);
+    }
+}

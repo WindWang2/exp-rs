@@ -11,9 +11,11 @@
 #include "exprs/plugin_loader.h"
 #include "exprs/plugin_registry.h"
 #include "exprs/plugin_ui_schema.h"
+#include "platform/portable.h"
 
 #include <cstring>
 #include <filesystem>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -30,13 +32,25 @@ std::string defaultPluginHostWorkerPath()
 {
     std::filesystem::path exePath;
 #ifdef _WIN32
-    // #2783: the ANSI module query lossy-transcodes every non-ASCII install
-    // directory (localized user dirs are the norm). Query wide and convert
-    // through UTF-8 — the internal path contract — instead of the code page.
-    wchar_t buffer[ 32768 ];
-    const DWORD size = ::GetModuleFileNameW( nullptr, buffer, 32768 );
-    if ( size > 0 && size < 32768 )
-        exePath = std::filesystem::path( std::wstring( buffer, size ) ).parent_path();
+    // #2783: the ANSI module-file lookup corrupted non-ASCII install paths
+    // (an ACP-encoded lossy narrow buffer) long before the UTF-8 → UTF-16
+    // CreateProcessW spawn contract runs, and generic_string() would encode
+    // them right back through the ACP. Discover through the wide API and
+    // return the path via the single-source utf8 boundary helpers so a
+    // Chinese/any-Unicode install directory survives the whole trip.
+    for ( DWORD capacity = MAX_PATH; capacity <= 32768; capacity *= 2 )
+    {
+        std::vector<wchar_t> buffer( capacity, L'\0' );
+        const DWORD size = ::GetModuleFileNameW( nullptr, buffer.data(), capacity );
+        if ( size == 0 )
+            break;
+        if ( size < capacity )
+        {
+            exePath = std::filesystem::path(
+                          std::wstring( buffer.data(), size ) ).parent_path();
+            break;
+        }
+    }
 #else
     std::error_code ec;
     exePath = std::filesystem::read_symlink( "/proc/self/exe", ec ).parent_path();
@@ -46,10 +60,7 @@ std::string defaultPluginHostWorkerPath()
     if ( exePath.empty() )
         return {};
 #ifdef _WIN32
-    {
-        const std::u8string leaf = ( exePath / "exprs_plugin_host_worker.exe" ).generic_u8string();
-        return std::string( reinterpret_cast<const char *>( leaf.data() ), leaf.size() );
-    }
+    return portable::pathToUtf8( exePath / "exprs_plugin_host_worker.exe" );
 #else
     {
         const std::u8string leaf = ( exePath / "exprs_plugin_host_worker" ).generic_u8string();

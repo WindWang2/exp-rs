@@ -16,16 +16,13 @@
 
 namespace exprs {
 
+class WorkflowBuilder;
+
 class WorkflowStepBuilder
 {
 public:
-    /// Binds to the step at @p index inside the owning document's steps
-    /// array. The document pointer + index — never the element address — is
-    /// the stable identity: jsoncpp is free to reallocate the array on
-    /// sibling appends, and an element pointer captured before a later
-    /// append dangles (#2799).
-    WorkflowStepBuilder( Json::Value *document, Json::ArrayIndex index )
-        : mDocument( document ), mIndex( index ) {}
+    /// Binds to a step inside the owning document by INDEX. Must not
+    /// outlive its owning WorkflowBuilder.
 
     WorkflowStepBuilder &withTitle( const std::string &title );
     WorkflowStepBuilder &withKind( const std::string &kind );   ///< operator|interactive|review|composite
@@ -37,10 +34,13 @@ public:
     WorkflowStepBuilder &withArtifactOnSuccess( const std::string &port );
     WorkflowStepBuilder &withResourceEstimateMb( int megabytes );
 
-    Json::Value &json() const { return ( *mDocument )["steps"][mIndex]; }
+    Json::Value &json() const;
 
 private:
-    Json::Value *mDocument = nullptr;
+    friend class WorkflowBuilder;
+    WorkflowStepBuilder( WorkflowBuilder *owner, Json::ArrayIndex index );
+
+    WorkflowBuilder *mOwner = nullptr;
     Json::ArrayIndex mIndex = 0;
 };
 
@@ -66,6 +66,11 @@ public:
     Json::Value toValidatedJson( PluginDiagnosticLog &log ) const;
 
 private:
+    friend class WorkflowStepBuilder;
+    /// Re-resolves the step at @p index (throws std::out_of_range instead of
+    /// letting jsoncpp insert null entries for a stale index).
+    Json::Value &stepAt( Json::ArrayIndex index );
+
     Json::Value mDocument;
 };
 

@@ -27,6 +27,14 @@ import sys
 
 SCHEMA = "exp.bundle.deps.v1"
 
+# #2796: every length the parser reads is attacker-controlled header data. The
+# old parser passed raw 64-bit fields straight to read(): a corrupt bundle
+# with an extreme e_shentsize*e_shnum / sh_size drove multi-GB allocations or
+# an uncaught OverflowError/MemoryError instead of a typed "unparsed" entry.
+# Every read is now bounded against the actual file size plus sane caps.
+MAX_HEADER_TABLE_BYTES = 64 * 1024 * 1024
+MAX_SECTION_BYTES = 256 * 1024 * 1024
+
 
 def read_elf_needed(path):
     """Return (needed_list, elf_class) or (None, reason) when not parseable."""
@@ -51,6 +59,7 @@ def read_elf_needed(path):
     try:
         import os
         import struct
+        import os
         file_size = os.path.getsize(path)
         if is64:
             e_shoff, = struct.unpack_from("<Q", data, 0x28)
@@ -58,28 +67,23 @@ def read_elf_needed(path):
         else:
             e_shoff, = struct.unpack_from("<I", data, 0x20)
             e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 0x2E)
-        # Real binaries carry dozens of sections; 65535 is the ELF format's
-        # own escape hatch (SHN_LORESERVE) and far beyond legitimate use here.
-        if e_shnum == 0 or e_shnum > 65535 or e_shentsize < 16:
-            return None, "section header shape implausible"
-        table_bytes = e_shentsize * e_shnum
-        if e_shoff > file_size or table_bytes > file_size - e_shoff:
-            return None, "section table outside file bounds"
 
-        def bounded_read(fh, offset, size, what):
-            # One checked-read helper so every later length gets the same
-            # treatment: in-bounds against the file, and below a ceiling that
-            # no legitimate dependency-scan input can approach.
-            ceiling = 256 * 1024 * 1024
-            if size > ceiling:
-                raise ValueError("%s size %d exceeds sanity ceiling" % (what, size))
-            if offset > file_size or size > file_size - offset:
-                raise ValueError("%s outside file bounds" % what)
-            fh.seek(offset)
-            return fh.read(size)
+        def in_file(offset, length):
+            """A read of @p length bytes at @p offset must fit the file and the caps."""
+            if offset < 0 or length < 0 or length > MAX_SECTION_BYTES:
+                return False
+            if length == 0:
+                return True  # nothing is ever read; zero-sized sections are legal
+            return offset + length <= file_size
 
+        if e_shentsize <= 0:
+            return None, "degenerate section header entry size"
+        table_len = e_shentsize * e_shnum
+        if table_len > MAX_HEADER_TABLE_BYTES or e_shoff < 0 or e_shoff + table_len > file_size:
+            return None, "section header table out of bounds"
         with open(path, "rb") as fh:
-            raw = bounded_read(fh, e_shoff, table_bytes, "section table")
+            fh.seek(e_shoff)
+            raw = fh.read(table_len)
         sections = []
         for i in range(e_shnum):
             off = i * e_shentsize
@@ -89,6 +93,12 @@ def read_elf_needed(path):
             else:
                 sh_name, sh_type = struct.unpack_from("<II", raw, off)
                 sh_offset, sh_size = struct.unpack_from("<II", raw, off + 0x10)
+            # File-backed sections must lie inside the file (rejects corrupt
+            # sh_size fields before any sized read can happen). NOBITS (.bss)
+            # occupies no file space and empty sections are never read; the
+            # dynamic/string-table reads below re-check their own bounds.
+            if sh_type != 8 and not in_file(sh_offset, sh_size):
+                return None, "section out of bounds"
             sections.append((sh_name, sh_type, sh_offset, sh_size))
         # find .dynamic (type 6) and its linked string table via sh_link
         dyn = next((s for s in sections if s[1] == 6), None)
@@ -101,10 +111,16 @@ def read_elf_needed(path):
         if strtab_idx >= len(sections):
             return None, "section link out of range"
         _, _, str_off, str_size = sections[strtab_idx]
+        if not in_file(str_off, str_size):
+            return None, "section out of bounds"
         with open(path, "rb") as fh:
-            strtab = bounded_read(fh, str_off, str_size, "string table")
+            fh.seek(str_off)
+            strtab = fh.read(str_size)
+        if not in_file(dyn[2], dyn[3]):
+            return None, "section out of bounds"
         with open(path, "rb") as fh:
-            dyn_raw = bounded_read(fh, dyn[2], dyn[3], "dynamic section")
+            fh.seek(dyn[2])
+            dyn_raw = fh.read(dyn[3])
 
         def cstr(tab, pos):
             if pos >= len(tab):
@@ -128,7 +144,9 @@ def read_elf_needed(path):
             if tag == 1:  # DT_NEEDED
                 needed.append(cstr(strtab, val))
         return needed, "elf"
-    except (OSError, struct.error, IndexError, ValueError, OverflowError, MemoryError) as exc:
+    # #2796: overflow/allocation failures from hostile header fields degrade
+    # to the typed parse error, never to an uncaught exception.
+    except (OSError, struct.error, IndexError, OverflowError, MemoryError) as exc:
         return None, "parse error: %s" % exc
 
 
@@ -171,7 +189,10 @@ def main(argv=None):
             rel = os.path.relpath(path, bundle).replace(os.sep, "/")
             needed, kind = read_elf_needed(path)
             if needed is None:
-                if kind.startswith("parse error") or kind == "big-endian unsupported":
+                # #2796: everything that IS an ELF but failed its bounded
+                # parse surfaces as a typed unparsed entry; only genuine
+                # non-ELF files (and unreadable ones) are skipped silently.
+                if kind != "not ELF" and not kind.startswith("unreadable"):
                     entries.append({"file": rel, "status": "unparsed", "reason": kind})
                 continue
             scanned.append((rel, needed))

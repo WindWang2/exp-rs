@@ -889,3 +889,47 @@ TEST_CASE( "obia_segment otb adapter relabels all-void segments to nodata",
 }
 
 #endif // SICNU_HAS_OPENCV
+
+TEST_CASE("rs:obia_features rejects same-size labels on a different spatial grid (_ocr_p1_2798)",
+          "[obia][operator][features][validation][ocr_p1_2798]")
+{
+    // #2798: only the label raster's width/height used to be checked — a
+    // same-size grid shifted by one pixel (or carrying another CRS) was fed
+    // into per-pixel statistics, silently mis-mapping segment ids to source
+    // pixels. The grid contract (CRS + geotransform + size) is enforced via
+    // the shared compareGrids service.
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString input = createTestRaster(tmp.path(), 16, 16);
+    // Same 16x16 label pattern, but the geotransform origin is shifted one
+    // whole pixel east — a different spatial grid with identical dimensions.
+    const QString labels = [&] {
+        QVector<quint32> values(16 * 16);
+        for (int r = 0; r < 16; ++r)
+            for (int c = 0; c < 16; ++c)
+                values[r * 16 + c] = (c < 8) ? 1u : 2u;
+        GDALDriverH driver = GDALGetDriverByName("GTiff");
+        REQUIRE(driver != nullptr);
+        const QString path = tmp.path() + "/labels_shifted.tif";
+        GDALDatasetH ds = GDALCreate(driver, path.toUtf8().constData(), 16, 16, 1,
+                                     GDT_UInt32, nullptr);
+        REQUIRE(ds != nullptr);
+        REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Write, 0, 0, 16, 16,
+                             values.data(), 16, 16, GDT_UInt32, 0, 0) == CE_None);
+        // Source grid is {100, 1, 0, 200, 0, -1}; shift the origin one pixel.
+        double gt[6] = {101.0, 1.0, 0.0, 200.0, 0.0, -1.0};
+        GDALSetGeoTransform(ds, gt);
+        GDALClose(ds);
+        return path;
+    }();
+
+    RsObiaFeaturesOperator op;
+    RSOperatorContext ctx;
+    Json::Value params(Json::objectValue);
+    params["input"] = input.toStdString();
+    params["labels"] = labels.toStdString();
+    params["output"] = (tmp.path() + "/shifted.csv").toStdString();
+    REQUIRE_THROWS_AS(op.run(params, ctx), RSOperatorError);
+    // The typed refusal names the grid problem, and no statistics CSV exists.
+    CHECK_FALSE(QFile::exists(tmp.path() + "/shifted.csv"));
+}

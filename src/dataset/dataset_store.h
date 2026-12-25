@@ -279,21 +279,26 @@ class DatasetStore
     /// Full revision history, revision 1 first.
     QVector<AnnotationRecord> annotationHistory( const QString &annotationId,
         QString *scanError = nullptr ) const;
-    /// Current (tip) annotations targeting one sample WITHIN one dataset
-    /// version, revision-ascending. The version binding is mandatory (#2784):
-    /// sample ids may be reused across derived versions, and an unversioned
-    /// scan mixes newer-version labels into the audited version.
+    /// Current (tip) annotations targeting one sample, revision-ascending.
+    /// @p datasetVersionId scopes the query to one dataset version (#2784):
+    /// the annotations table's primary key is (dataset_version_id,
+    /// target_sample_id), so the SAME sample id can legitimately exist in
+    /// several versions and an unscoped query mixes newer-version labels into
+    /// another version's QA/leakage audit. Empty (legacy) keeps the old
+    /// union-across-versions semantics.
     QVector<AnnotationRecord> annotationsOfSample( const QString &sampleId,
                                                    const QString &datasetVersionId,
                                                    qint64 limit = 1000,
-        QString *scanError = nullptr ) const;
+        QString *scanError = nullptr,
+        const QString &datasetVersionId = QString() ) const;
     /// Newest tip annotation among all chains targeting one sample
     /// (created_ms descending, annotation_id as the deterministic tie-break).
     /// Callers wanting "the current label" must use this: annotationsOfSample
     /// is revision-ascending, so limit=1 returns the OLDEST chain tip.
+    /// @p datasetVersionId scopes the query like annotationsOfSample (#2784).
     std::optional<AnnotationRecord> latestAnnotationTip( const QString &sampleId,
-                                                          const QString &datasetVersionId,
-                                                          QString *scanError = nullptr ) const;
+                                                          QString *scanError = nullptr,
+                                                          const QString &datasetVersionId = QString() ) const;
 
     // --- split manifests & leakage reports (goal §18/§19) -----------------------
     /// Persists a split manifest as platform content. split.h's contract —

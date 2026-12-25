@@ -147,6 +147,60 @@ verification contracts refuse their illegal inputs typed.
   of reusing a stale pass (#2795); `#2837` (archive/restore commit ordering)
   reviewed — confirmed present, explicitly NOT covered by PR #2864, left
   for a later batch.
+## [Unreleased] - Output transactions, input trust & evidence honesty (zcode/security-output-transactions-and-contracts-202612)
+
+GOAL 02: the 21 unclaimed P1 defects from the 2026-12-23 OCR deep audit
+(#2861) — every raster/operator write path now publishes transactionally
+("staged → validate → atomic publish", ADR 0214 precedent), untrusted
+inputs are rejected with typed errors, and evidence-poor runs report
+Indeterminate / typed gaps instead of confident wrong verdicts.
+
+- **输出事务化**: #2762 modis_georeference reprojection warps to a staged
+  path and publishes only on success (cancel/failure leaves the old
+  output byte-identical); #2767 resample + native clip use staged
+  writers (clip gains cancel wiring); #2768 OTB operator outputs run on
+  staged paths and cleanup renames only staged files, never the real
+  target; #2772 spectral unmixing stages both abundance and error outputs,
+  registers the close-first guard before both dataset creates, and publishes
+  only after clean close (cancel/failure keeps prior outputs byte-identical);
+  #2797 continuum_removal /
+  feature_stack / feature_normalize create via `reservedStagedPathFor`,
+  publish sidecar-first, and failure paths remove staged files only.
+- **输入信任**: #2763 Landsat MTL `FILE_NAME_BAND_*` confined to the
+  scene directory (absolute paths / `..` / `/vsi` rejected, canonical
+  symlink containment, hostile entries fail closed); #2769 `rs:recode`
+  honors finite NoData (bypasses mapping + dtype range scan, output
+  NoData preserved, sentinel-representable dtype policy); #2798
+  `rs:obia_features` typed refusal when the labels grid
+  (CRS/geotransform) mismatches the raster.
+- **生命周期与宿主**: #2782 `PluginRegistry::loaded()` returns a
+  `std::optional<LoadedPlugin>` snapshot instead of an interior pointer;
+  #2799 `WorkflowStepBuilder` holds owner + step index instead of a
+  jsoncpp element pointer (no UAF across `addStep` reallocation);
+  #2783 Windows plugin host worker discovery via wide APIs
+  (`GetModuleFileNameW` / `GetFileAttributesW`), internal paths stay
+  UTF-8.
+- **证据诚实性**: #2761 SAR speckle declares per-band radiometric state
+  (`effectiveBandRadiometricState`); #2777 CN numeric BandID normalized
+  on the calibration path; #2784 dataset annotation queries are scoped
+  by `dataset_version_id`; #2785 benchmark denominators count truth rows
+  without a confusion-matrix cell; #2786/#2787 first-divergence and
+  profile analysis refuse identity/equivalence without verifiable output
+  digests and report the evidence gap instead; #2818/#2819 the OBIA
+  window's busy contract covers rehydration and a refused apply keeps
+  the last confirmed label paths (pending/confirmed separation).
+- **脚本加固**: #2796 the ELF dependency reporter bounds every read
+  against the real file size (64 MiB header-table / 256 MiB section
+  caps); corrupt bundles degrade to typed `unparsed` entries instead of
+  multi-GB allocations or uncaught OverflowError/MemoryError.
+- #2773 (managed-python `QLockFile` false busy) is deferred-owned-by
+  #2863 (file overlap in that open PR; its hunk does not touch the
+  defect).
+- Regression proof: every issue carries a red→green Catch2 case tagged
+  `_ocr_p1_<issue>`; targeted families
+  `ctest -R '_ocr_p1_(2761|2762|2763|2767|2768|2769|2772|2777|2782|2783|2784|2785|2786|2787|2796|2797|2798|2799|2818|2819)' -j1`
+  → 100% passed (evidence in
+  `.planning/security-output-transactions-and-contracts-202612/EVIDENCE.md`).
 
 ## [Unreleased] - Session resilience (zcode/feature-session-resilience-202612)
 

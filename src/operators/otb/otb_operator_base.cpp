@@ -7,6 +7,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
+#include "geospatial/util/atomic_fs.h"
 #include "geospatial/util/resource_uri.h"
 #include "geospatial/util/atomic_fs.h"
 #include "processing/tools/tool_path_manager.h"
@@ -83,6 +84,44 @@ Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& c
                               "No arguments generated for OTB application: " + appName.toStdString());
     }
 
+    // #2768: the child must never write the final targets directly. Every
+    // output parameter is rewritten to a reserved staged path next to its
+    // target; a clean exit publishes each staged file atomically, and any
+    // uncommitted outcome only ever touches the staged copy — a failed or
+    // cancelled run can no longer rename/destroy the previous product at the
+    // target. Output parameter NAMES only: an input value such as
+    // `/tmp/scene.out` is data, not a flag, and must not be rewritten
+    // (swarm-review OPS-RT-3 / #1944 — "-out", "-mode.vector.out",
+    // "-mode.raster.out", "-io.out" all match the name scan).
+    QStringList stagedArgs = args;
+    QVector<std::pair<QString, QString>> stagedOutputs;
+    for (int i = 0; i < stagedArgs.size(); ++i) {
+        QString inlineValue;
+        if (!parseOtbOutputParameter(stagedArgs.at(i), &inlineValue))
+            continue;
+        QString target;
+        int targetIndex = -1;
+        if (stagedArgs.at(i).contains(QLatin1Char('='))) {
+            target = inlineValue;
+            targetIndex = i;
+        } else if (i + 1 < stagedArgs.size()) {
+            target = stagedArgs.at(i + 1);
+            targetIndex = i + 1;
+        }
+        // GDAL extended filenames put driver options after '?': stage and
+        // publish only the pure file path, pass the query through to OTB
+        // (QFile/publish APIs cannot resolve a literal '?' in a staged name).
+        const int qPos = target.indexOf(QLatin1Char('?'));
+        const QString fileTarget = qPos >= 0 ? target.left(qPos) : target;
+        const QString querySuffix = qPos >= 0 ? target.mid(qPos) : QString();
+        if (fileTarget.isEmpty())
+            continue;
+        const QString stagedFile = QString::fromStdString(
+            sicnu::geo::atomic_fs::reservedStagedPathFor(fileTarget.toStdString()));
+        stagedArgs[targetIndex] = stagedFile + querySuffix;
+        stagedOutputs.append({stagedFile, fileTarget});
+    }
+
     const QString program = ToolPathManager::instance().otbToolPath(appName);
 
     if (program.isEmpty()) {
@@ -101,9 +140,9 @@ Json::Value OtbOperatorBase::run(const Json::Value& params, RSOperatorContext& c
     }
 
     context.logInfo("Executing OTB application: otbcli_" + appName.toStdString());
-    context.logInfo("Command: " + redactedCommandLine(program, args).toStdString());
+    context.logInfo("Command: " + redactedCommandLine(program, stagedArgs).toStdString());
 
-    if (!runOtbProcess(program, args, context, params)) {
+    if (!runOtbProcess(program, stagedArgs, stagedOutputs, context, params)) {
         throw RSOperatorError(ErrorCode::OtbError,
                               "OTB application '" + appName.toStdString() + "' failed. "
                               "Check the execution log for details.",
@@ -170,6 +209,7 @@ Json::Value OtbOperatorBase::buildSchema(const std::string& title,
 }
 
 bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& args,
+                                    const QVector<std::pair<QString, QString>>& stagedOutputs,
                                     RSOperatorContext& context, const Json::Value& params) {
     QProcess proc;
     proc.setProcessChannelMode(QProcess::MergedChannels);
@@ -217,66 +257,7 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
 
     maxRuntimeMs = std::clamp(maxRuntimeMs, kMinSafeRuntimeMs, kMaxSafeRuntimeMs);
 
-    // Best-effort output cleanup (#647): OTB applications write their product
-    // at their output parameter. On cancellation or a non-zero exit the truncated
-    // file must be removed instead of left looking like a result.
-    // swarm-review OPS-RT-3: the parameter is not always spelled "-out" —
-    // Segmentation writes "-mode.vector.out"/"-mode.raster.out" and
-    // TrainImagesClassifier "-io.out", so the literal "-out" scan missed them
-    // and left truncated products behind on cancel/failure. Match output
-    // parameter NAMES only: an input value such as `/tmp/scene.out` is data,
-    // not a flag, and must not redirect cleanup at the following argument
-    // (R1-operators-P2-03 / #1944).
-    // F09: Partial outputs are preserved under a .partial extension for
-    // diagnostics and forensics rather than discarded, but never exposed as
-    // a valid product.
-    // #2768: the child never sees the final target path. It writes a reserved
-    // STAGED path in the target directory and the product group is published
-    // only after a clean exit — a failed/cancelled/timed-out run leaves a
-    // pre-existing product at the target untouched (previously OutputCleanup
-    // renamed or even deleted it because it could not tell the old product
-    // apart from this round's partial output).
-    QString outputPath;
-    int outputValueIndex = -1;
-    bool outputInline = false;
-    for (int i = 0; i < args.size(); ++i) {
-        QString inlineValue;
-        if (!parseOtbOutputParameter(args.at(i), &inlineValue))
-            continue;
-        if (args.at(i).contains(QLatin1Char('='))) {
-            outputPath = inlineValue;
-            outputValueIndex = i;
-            outputInline = true;
-            break;
-        }
-        if (i + 1 < args.size()) {
-            outputPath = args.at(i + 1);
-            outputValueIndex = i + 1;
-            break;
-        }
-    }
-    QString stagedOutputPath;
-    QStringList effectiveArgs = args;
-    // OTB extended filenames append write directives after '?' (e.g.
-    // "out.tif?gdal:co:TILED=YES"); the query is not part of the on-disk
-    // name. Staging keys off the base path and the query rides along so the
-    // child applies the same creation options to the staged artifact.
-    const int queryPos = outputPath.indexOf(QLatin1Char('?'));
-    const QString outputBasePath = queryPos >= 0 ? outputPath.left(queryPos) : outputPath;
-    const QString outputQuery = queryPos >= 0 ? outputPath.mid(queryPos) : QString();
-    if (!outputBasePath.isEmpty() && outputValueIndex >= 0) {
-        stagedOutputPath = QString::fromStdString(
-            sicnu::geo::atomic_fs::reservedStagedPathFor(outputBasePath.toStdString()));
-        if (outputInline) {
-            const QString token = effectiveArgs.at(outputValueIndex);
-            effectiveArgs[outputValueIndex] =
-                token.left(token.indexOf(QLatin1Char('=')) + 1) + stagedOutputPath + outputQuery;
-        } else {
-            effectiveArgs[outputValueIndex] = stagedOutputPath + outputQuery;
-        }
-    }
-
-    proc.start(program, effectiveArgs);
+    proc.start(program, args);
 
     if (!proc.waitForStarted(10000)) {
         throw RSOperatorError(ErrorCode::OtbError,
@@ -284,31 +265,41 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
     }
 
     QString accumulatedOutput;
+
+    // Best-effort output cleanup (#647): on cancellation or a non-zero exit a
+    // truncated file must not be left looking like a result.
+    // F09: Partial outputs are preserved under a .partial extension for
+    // diagnostics and forensics rather than discarded, but never exposed as
+    // a valid product.
+    // #2768: the child wrote STAGED paths only (run() rewrote every output
+    // parameter), so cleanup moves this run's staged copies to the
+    // conventional "<target>.partial" forensics name and NEVER touches the
+    // previous product at the target itself.
     struct OutputCleanup {
-        QString path;
-        QString targetPath;
+        const QVector<std::pair<QString, QString>> &pairs;
         bool committed = false;
         ~OutputCleanup() {
-            if (!path.isEmpty() && !committed && QFile::exists(path)) {
-                // The staged artifact is the only thing this round may have
-                // written; the target product is never touched (#2768). The
-                // F09 forensics contract still lands the partial beside the
-                // TARGET name so it stays discoverable — the .partial sibling
-                // is diagnostic residue, never a product, and rotating an
-                // older .partial matches the pre-staging behavior.
-                const QString partialPath =
-                    (targetPath.isEmpty() ? path : targetPath) + QStringLiteral(".partial");
-                if (QFile::exists(partialPath))
-                    QFile::remove(partialPath);
-                if (!QFile::rename(path, partialPath)) {
-                    QFile::remove(path);
+            if (committed)
+                return;
+            for (const auto &pair : pairs) {
+                const QString &staged = pair.first;
+                if (QFile::exists(staged)) {
+                    const QString partialPath = pair.second + QStringLiteral(".partial");
+                    if (QFile::exists(partialPath))
+                        QFile::remove(partialPath);
+                    if (!QFile::rename(staged, partialPath)) {
+                        sicnu::geo::atomic_fs::discardStaged(staged.toStdString());
+                    }
                 }
+                // R2-09: clean staged sidecars too so failed runs leave no
+                // ".tmp" sidecar files in the user's output directory.
+                for (const std::string &sc :
+                     sicnu::geo::atomic_fs::sidecarsFor(staged.toStdString()))
+                    sicnu::geo::atomic_fs::removeFileQuiet(sc);
             }
         }
     };
-    // Cleanup only ever moves/removes the STAGED artifact — never the target
-    // product itself.
-    OutputCleanup cleanup{ stagedOutputPath, outputBasePath };
+    OutputCleanup cleanup{ stagedOutputs };
 
     // Watchdog + graceful cancel ladder (#693, ports the #618 provider-wrapper
     // pattern from otb_tool_wrapper.cpp): cancellation must not just throw and
@@ -415,17 +406,20 @@ bool OtbOperatorBase::runOtbProcess(const QString& program, const QStringList& a
         throw; // the OutputCleanup destructor removes the partial product
     }
 
-    if (!stagedOutputPath.isEmpty()
-        && sicnu::geo::atomic_fs::fileExists(stagedOutputPath.toStdString())) {
-        // Zero-exit success with a real product: publish the staged group
-        // (main file last, sidecar family included) onto the target. A
-        // publish failure escapes through the same cleanup path — the
-        // complete-but-unpublished staged artifact is preserved as .partial
-        // and the target keeps its previous contents. (A zero exit without a
-        // product file keeps the pre-#2768 lenient contract — some apps treat
-        // the output as optional.)
-        sicnu::geo::atomic_fs::publishStagedGroup(stagedOutputPath.toStdString(),
-                                                  outputBasePath.toStdString());
+    // #2768: clean exit — publish every staged output onto its target
+    // atomically (sidecar group included). A failed publish restores the
+    // targets, discards the staged copy, and reports a typed error; the
+    // previous products at the targets are never left destroyed.
+    for (const auto &pair : stagedOutputs) {
+        try {
+            sicnu::geo::atomic_fs::publishStagedGroup(pair.first.toStdString(),
+                                                      pair.second.toStdString());
+        } catch (const sicnu::geo::GeoError &e) {
+            sicnu::geo::atomic_fs::discardStaged(pair.first.toStdString());
+            throw RSOperatorError(ErrorCode::FileNotWritable,
+                                  "Failed to publish OTB output '" + pair.second.toStdString()
+                                      + "': " + e.what());
+        }
     }
     cleanup.committed = true;
     return true;

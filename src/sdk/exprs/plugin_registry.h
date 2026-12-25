@@ -135,14 +135,12 @@ public:
     std::vector<std::string> loadAllValidated();
     /// Ids of currently loaded plugins (order = load order).
     std::vector<std::string> loadedPluginIds() const;
-    /// Loaded handle for a plugin (nullptr when not loaded).
-    /// Returns a COPY of the loaded entry. The registry's vector storage is
-    /// reallocated by concurrent load/unload the moment the registry mutex is
-    /// released, so the element address this used to return dangled for any
-    /// caller that outlived the lookup instant (#2782). The copy is cheap
-    /// (a few pointers + one shared_ptr) and stays meaningful for immediate
-    /// contribution access; the pointed-to plugin code itself is still
-    /// lifecycle-protected by the unload drain/barrier, not by this copy.
+    /// Loaded handle for a plugin (empty when not loaded). The returned
+    /// LoadedPlugin is a VALUE SNAPSHOT taken under the registry lock
+    /// (#2782): the registry's internal vector can be reallocated by a
+    /// background lazy load or shrunk by an unload at any time, so a raw
+    /// element pointer could not survive past this call — dereferencing it
+    /// raced use-after-free. Callers that need freshness re-query.
     std::optional<LoadedPlugin> loaded( const std::string &pluginId ) const;
     /// Unloads a loaded plugin (quiesce → revoke contributions → shutdown →
     /// dlclose). Waits up to @p timeoutMs (0 = SICNU_PLUGIN_UNLOAD_TIMEOUT_MS,

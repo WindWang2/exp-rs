@@ -396,7 +396,7 @@ TEST_CASE( "annotation chains append-only, store-enforced", "[dataset][annotatio
     const auto tip = store.annotationTip( annotationId );
     REQUIRE( tip.has_value() );
     CHECK( tip->revision() == 2 );
-    CHECK( store.annotationsOfSample( v1.targetSampleId(), versionId ).size() == 1 );
+    CHECK( store.annotationsOfSample( v1.targetSampleId(), 1000, nullptr, versionId ).size() == 1 );
 }
 
 TEST_CASE( "annotationTip distinguishes corruption from absence", "[dataset][annotation][store]" )

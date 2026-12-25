@@ -5,7 +5,19 @@
 
 #include "exprs/workflow_schema.h"
 
+#include <stdexcept>
+
 namespace exprs {
+
+WorkflowStepBuilder::WorkflowStepBuilder( WorkflowBuilder *owner, Json::ArrayIndex index )
+    : mOwner( owner ), mIndex( index ) {}
+
+Json::Value &WorkflowStepBuilder::json() const
+{
+    // Re-resolve on EVERY access (#2799): the element address observed at
+    // addStep() time is invalidated by any later append.
+    return mOwner->stepAt( mIndex );
+}
 
 WorkflowStepBuilder &WorkflowStepBuilder::withTitle( const std::string &title )
 {
@@ -103,7 +115,19 @@ WorkflowStepBuilder WorkflowBuilder::addStepOfKind( const std::string &id,
         step["kind"] = kind;
     Json::Value &steps = mDocument["steps"];
     steps.append( step );
-    return WorkflowStepBuilder( &mDocument, steps.size() - 1 );
+    // #2799: bind by INDEX — a captured element pointer would dangle at the
+    // very next append.
+    return WorkflowStepBuilder( this, static_cast<Json::ArrayIndex>( steps.size() - 1 ) );
+}
+
+Json::Value &WorkflowBuilder::stepAt( Json::ArrayIndex index )
+{
+    Json::Value &steps = mDocument["steps"];
+    // Refuse a stale index (e.g. builder kept across owner reassignment):
+    // steps[index] on jsoncpp would silently append null elements to reach it.
+    if ( index >= steps.size() )
+        throw std::out_of_range( "WorkflowStepBuilder: step index out of range" );
+    return steps[index];
 }
 
 WorkflowBuilder &WorkflowBuilder::withWorkspaceKind( const std::string &kind )

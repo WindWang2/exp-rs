@@ -1006,3 +1006,7 @@ r6_dev.cmd
 !.planning/foundation-test-portability-and-provenance-202612/
 .planning/foundation-test-portability-and-provenance-202612/*
 !.planning/foundation-test-portability-and-provenance-202612/*.md
+# Security/output-transactions track (GOAL 02: OCR 未认领 P1 — 输出事务化 · 输入信任 · 生命周期 · 证据诚实性) planning notes (markdown only).
+!.planning/security-output-transactions-and-contracts-202612/
+.planning/security-output-transactions-and-contracts-202612/*
+!.planning/security-output-transactions-and-contracts-202612/*.md

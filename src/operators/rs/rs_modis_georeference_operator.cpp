@@ -131,6 +131,7 @@ Json::Value RsModisGeoreferenceOperator::run(const Json::Value& p, RSOperatorCon
         });
 
     if (!ok) {
+        context.throwIfCancelled(); // preserve Cancelled code over ComputationError
         throw RSOperatorError(
             ErrorCode::ComputationError,
             err.isEmpty() ? "MODIS georeference failed" : err.toStdString());

@@ -7,6 +7,7 @@
 
 #include "exprs/ipc_stream.h"
 #include "exprs/version.h"
+#include "platform/portable.h"
 
 #include <condition_variable>
 #include <cstdlib>
@@ -136,12 +137,13 @@ std::shared_ptr<PluginHostProcessSession> PluginHostProcessSession::spawn(
         return {};
     }
 #ifdef _WIN32
-    // #2783: workerPath is UTF-8 by contract — GetFileAttributesA decodes it
-    // through the ANSI code page, so every non-ASCII install path read as
-    // missing. Widen through UTF-8 -> UTF-16 like the CreateProcessW call
-    // below already does.
-    const std::wstring wideWorkerPath = sicnu::portable::wideFromUtf8( options.workerPath );
-    const DWORD attributes = ::GetFileAttributesW( wideWorkerPath.c_str() );
+    // #2783: the ANSI attribute pre-check read the UTF-8 worker path through
+    // the process ACP, so any non-ASCII install/spawn path failed the
+    // pre-check with INVALID_FILE_ATTRIBUTES even though CreateProcessW
+    // (which correctly widens) would have launched it. Decode through the
+    // same UTF-8 boundary helper the spawn contract uses.
+    const DWORD attributes = ::GetFileAttributesW(
+        portable::widePathFromUtf8( options.workerPath ).c_str() );
     if ( attributes == INVALID_FILE_ATTRIBUTES )
     {
         diagnostics.add( PluginDiagnosticCode::HostProcessUnavailable,

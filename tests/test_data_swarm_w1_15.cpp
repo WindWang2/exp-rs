@@ -181,11 +181,11 @@ TEST_CASE( "DatasetStore: latestAnnotationTip picks the newest chain tip [F-S-da
 
     // The revision-ascending scan's limit=1 returns the OLDEST chain tip;
     // the current-label API must return the newest.
-    const QVector<AnnotationRecord> ascending = store.annotationsOfSample( sampleId, versionId.toString(), 1 );
+    const QVector<AnnotationRecord> ascending = store.annotationsOfSample( sampleId, 1, nullptr, versionId.toString() );
     REQUIRE( ascending.size() == 1 );
     CHECK( ascending.first().annotationId() == older.annotationId() );
 
-    const std::optional<AnnotationRecord> tip = store.latestAnnotationTip( sampleId, versionId.toString() );
+    const std::optional<AnnotationRecord> tip = store.latestAnnotationTip( sampleId, nullptr, versionId.toString() );
     REQUIRE( tip.has_value() );
     CHECK( tip->annotationId() == newer.annotationId() );
     CHECK( tip->classCode() == QStringLiteral( "forest" ) );
@@ -353,4 +353,75 @@ TEST_CASE( "SamplePromoter: promotePair refuses an invalid source [F-S-dataset-0
     REQUIRE_FALSE( promoted.diagnostics().isEmpty() );
     CHECK( promoted.diagnostics().first().code
            == QStringLiteral( "dataset.promotion_invalid_source" ) );
+}
+
+TEST_CASE( "DatasetStore: annotation queries are version-scoped across reused sample ids (_ocr_p1_2784)",
+           "[dataset][annotation][ocr_p1_2784]" )
+{
+    // #2784: the annotations table's primary key is (dataset_version_id,
+    // target_sample_id) — the SAME sample id legitimately exists in several
+    // versions, and the unscoped queries let a newer version's labels flow
+    // into another version's QA catalog / leakage audit (classBySample and
+    // pseudo-label state poisoned by the wrong version).
+    QTemporaryDir dir;
+    DatasetStore store;
+    DatasetVersionId v1;
+    DatasetVersionId v2;
+    makeDraft( store, dir, &v1 );
+    makeDraft( store, dir, &v2 );
+
+    LabelSchema schema;
+    schema.setSchemaId( LabelSchemaId::generate().toString() );
+    schema.setVersion( 1 );
+    auto classOf = []( const QString &code ) {
+        LabelClass labelClass;
+        labelClass.setStableId( LabelSchemaId::generate().toString() );
+        labelClass.setCode( code );
+        return labelClass;
+    };
+    schema.classes() = { classOf( QStringLiteral( "cropland" ) ),
+                         classOf( QStringLiteral( "urban" ) ) };
+    REQUIRE( store.saveLabelSchema( schema ).has_value() );
+
+    // The same sample id in BOTH versions.
+    const QString sampleId = SampleId::generate().toString();
+    SampleRecord v1Sample = patchSample( v1 );
+    v1Sample.setSampleId( sampleId );
+    SampleRecord v2Sample = patchSample( v2 );
+    v2Sample.setSampleId( sampleId );
+    // One batch targets one draft version (store batch rule) — add per version.
+    REQUIRE( store.addSamples( QVector<SampleRecord>{ v1Sample } ).has_value() );
+    REQUIRE( store.addSamples( QVector<SampleRecord>{ v2Sample } ).has_value() );
+
+    // Only v2 carries a label — and it must stay in v2.
+    AnnotationRecord v2Annotation;
+    v2Annotation.setAnnotationId( QStringLiteral( "00000000-0000-4000-8000-00000000000a" ) );
+    v2Annotation.setTargetSampleId( sampleId );
+    v2Annotation.setDatasetVersionId( v2.toString() );
+    v2Annotation.setRevision( 1 );
+    v2Annotation.setSourceType( AnnotationSourceType::Human );
+    v2Annotation.setLabelSchemaId( schema.schemaId() );
+    v2Annotation.setLabelSchemaVersion( 1 );
+    v2Annotation.setClassCode( QStringLiteral( "urban" ) );
+    v2Annotation.setAuthorRole( QStringLiteral( "annotator" ) );
+    v2Annotation.setCreatedAtUtc( QDateTime( QDate( 2026, 3, 1 ), QTime( 0, 0 ), Qt::UTC ) );
+    REQUIRE( store.addAnnotation( v2Annotation ).has_value() );
+
+    // Version-scoped queries: v1 sees nothing, v2 sees its own label.
+    const QVector<AnnotationRecord> v1Annotations =
+        store.annotationsOfSample( sampleId, 1000, nullptr, v1.toString() );
+    REQUIRE( v1Annotations.isEmpty() );
+    const std::optional<AnnotationRecord> v1Tip =
+        store.latestAnnotationTip( sampleId, nullptr, v1.toString() );
+    REQUIRE_FALSE( v1Tip.has_value() );
+
+    const std::optional<AnnotationRecord> v2Tip =
+        store.latestAnnotationTip( sampleId, nullptr, v2.toString() );
+    REQUIRE( v2Tip.has_value() );
+    CHECK( v2Tip->classCode() == QStringLiteral( "urban" ) );
+
+    // The legacy unscoped form keeps its union-across-versions semantics.
+    const std::optional<AnnotationRecord> unscoped = store.latestAnnotationTip( sampleId );
+    REQUIRE( unscoped.has_value() );
+    CHECK( unscoped->classCode() == QStringLiteral( "urban" ) );
 }
