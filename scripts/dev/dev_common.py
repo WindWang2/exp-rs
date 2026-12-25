@@ -75,14 +75,14 @@ def run(argv: list[str], cwd: Path | None = None, timeout: float | None = 120.0,
     )
 
 
-def run_streamed(argv: list[str], env: dict[str, str] | None = None
-                 ) -> subprocess.CompletedProcess:
+def run_streamed(argv: list[str], env: dict[str, str] | None = None,
+                 cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Run argv with the caller's stdout/stderr inherited.
 
     Used by the resource guard so build output reaches the agent's terminal
     live instead of being buffered and dropped.
     """
-    return subprocess.run(argv, env=env)
+    return subprocess.run(argv, env=env, cwd=str(cwd) if cwd else None)
 
 
 def run_git(git_dir: Path | None, args: list[str], retries: int = 3,

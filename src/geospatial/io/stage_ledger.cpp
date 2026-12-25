@@ -4,7 +4,7 @@
   attach-existing and orphan sweep.
  ***************************************************************************/
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/io/stage_ledger.h"
 
 #include "geospatial/io/param_guard.h"

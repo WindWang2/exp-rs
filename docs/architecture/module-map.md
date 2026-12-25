@@ -20,6 +20,10 @@ after changing `cmake/modules.json`.
 - **Link edges**: every `target_link_libraries` edge between two modules must be a declared
   `depends_on` edge of the linking module; the configure step writes the actual edges to
   `<build>/sicnu-module-graph.json` and validates them.
+- **Includes**: `scripts/dev/modules.py includes` reports cross-module `#include` edges whose
+  target module is not in the including module's declared `depends_on` closure (burn-down report,
+  not a configure gate). Header-only includes such as `platform/jsonio.h` are declared in
+  `depends_on` without adding a link edge.
 
 ## Building a module
 
@@ -43,8 +47,8 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | ---: | --- | --- |
 | 0 | **platform** | contracts, faultlab, geospatial, grader, operators_core, platform, qgis_core, qgis_native, recipes, repair_planner, ui |
 | 1 | **foundation** | data, lab, lab_pack, qgis_gui, runtime, sdk, verification |
-| 2 | **engine** | analysis, dataset, operators, planner, preflight, processing, python, scientific_state, suitability, teaching_admin |
-| 3 | **services** | app_help, display, experiment, explain, help, jobs, science_context, study, task_center, workflow |
+| 2 | **engine** | analysis, dataset, operators, planner, preflight, processing, scientific_state, suitability, teaching_admin |
+| 3 | **services** | app_help, display, experiment, explain, help, jobs, python, science_context, study, task_center, workflow |
 | 4 | **application** | agent, app_agent_ops, cli, core_bridge, experiment_studio, plugins, session, teaching, workflow_runtime |
 | 5 | **shell** | app_classify, app_georef, app_obia, app_shell |
 
@@ -52,20 +56,20 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 
 | Module | Layer | Directory | Targets | Depends on | Description |
 | --- | ---: | --- | --- | --- | --- |
-| `contracts` | 0 | `src/contracts` | `sicnu_contracts` | — | Contract inventory: versioned contract descriptors + snapshot generator support. |
+| `contracts` | 0 | `src/contracts` | `sicnu_contracts` | `platform` | Contract inventory: versioned contract descriptors + snapshot generator support. |
 | `faultlab` | 0 | `src/faultlab` | `sicnu_faultlab` | — | Fault lab: deterministic fault injection harness. |
-| `geospatial` | 0 | `src/geospatial` | `sicnu_geospatial` | — | Qt-free geospatial I/O foundation: canonical metadata, CRS policy, reader/writer contracts, certified formats, remote fetch + range cache. |
+| `geospatial` | 0 | `src/geospatial` | `sicnu_geospatial` | `platform` | Qt-free geospatial I/O foundation: canonical metadata, CRS policy, reader/writer contracts, certified formats, remote fetch + range cache. |
 | `grader` | 0 | `src/grader` | `sicnu_grader` | — | Process-aware experiment grader (Qt-free leaf). |
 | `operators_core` | 0 | `src/operators` | `sicnu_operators_core` | — | RSOperator framework core: operator base, JSON params, model catalog (the leaf operators and processing both consume). |
 | `platform` | 0 | `src/platform` | `sicnu_platform` | — | Durable sidecar/atomic-fs leaf (Qt-free): the single sidecar write authority. |
 | `qgis_core` | 0 | `src/core` | `qgis_core` | — | QGIS core (vendored upstream): core classes, providers/wms, geometry, expression, layout, providers. |
 | `qgis_native` | 0 | `src/native` | `qgis_native` | — | QGIS native platform integration (vendored upstream). |
-| `recipes` | 0 | `src/recipes` | `sicnu_recipes` | — | Scientific recipe compiler: LabSpec -> versioned ScientificRecipe. |
+| `recipes` | 0 | `src/recipes` | `sicnu_recipes` | `platform` | Scientific recipe compiler: LabSpec -> versioned ScientificRecipe. |
 | `repair_planner` | 0 | `src/repair_planner` | `sicnu_repair_planner` | — | Scientific repair planner: explicit, auditable repair candidate plans. |
 | `ui` | 0 | `src/app` | `sicnu_ui_language` | — | UI language/translation strings. |
 | `data` | 1 | `src/data` | `sicnu_data` | `geospatial`, `platform`, `runtime` | Data Manager: Data Asset identity, revision, leases, relocation, GDAL/OGR source providers. |
 | `lab` | 1 | `src/lab` | `sicnu_lab_runtime` | `platform` | Lab runtime. |
-| `lab_pack` | 1 | `src/lab_pack` | `sicnu_lab_pack` | `grader` | sicnu.lab-pack/1 data pack contract parser/validator (Qt-free leaf). |
+| `lab_pack` | 1 | `src/lab_pack` | `sicnu_lab_pack` | `grader`, `platform` | sicnu.lab-pack/1 data pack contract parser/validator (Qt-free leaf). |
 | `qgis_gui` | 1 | `src/gui` | `qgis_gui` | `qgis_core`, `qgis_native` | QGIS GUI library (vendored upstream): map canvas, map tools, layer tree, dialogs. |
 | `runtime` | 1 | `src/runtime` | `sicnu_runtime` | `platform` | Execution runtime: chunked tile pipeline, GPU plane, telemetry/fault registry, worker protocol. |
 | `sdk` | 1 | `src/sdk` | `sicnu_sdk` | `platform` | Headless/plugin SDK: plugin discovery/loader/registry, external process, IPC framing, workflow schema/builder. |
@@ -76,7 +80,6 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `planner` | 2 | `src/planner` | `sicnu_planner`, `sicnu_planner_live` | `contracts`, `preflight` | Planner: plan proposals/validation (+ live planner). |
 | `preflight` | 2 | `src/preflight` | `sicnu_preflight`, `sicnu_preflight_state_adapter` | `data`, `scientific_state` | Scientific preflight engine: typed findings + versioned PreflightReport (+ state adapter). |
 | `processing` | 2 | `src/processing` | `sicnu_processing`, `sicnu_run_history_core`, `sicnu_temporal_timeline` | `data`, `geospatial`, `operators_core`, `platform`, `qgis_core`, `runtime`, `sdk` | Processing framework: algorithms, GDAL/OTB/CLI wrappers, registry, run history core, temporal timeline. |
-| `python` | 2 | `src/python` | `sicnu_python_isolated` | `data`, `processing`, `qgis_core`, `qgis_gui`, `sdk` | Isolated Python plugin host (out-of-process workers, IPC, app interface bridge). |
 | `scientific_state` | 2 | `src/scientific_state` | `sicnu_scientific_state`, `sicnu_scientific_state_gdal`, `sicnu_scientific_state_catalog` | `data` | Scientific state store (+ gdal, catalog). |
 | `suitability` | 2 | `src/suitability` | `sicnu_suitability` | `data`, `dataset` | Scene/dataset suitability assessor. |
 | `teaching_admin` | 2 | `src/teaching_admin` | `sicnu_teaching_admin` | `data`, `geospatial`, `grader`, `lab_pack`, `platform` | Teacher authoring & assessment console: batch assessment, rubric weights, grader CLI. |
@@ -86,13 +89,14 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `explain` | 3 | `src/explain` | `sicnu_explain`, `sicnu_explain_adapters` | `operators`, `workflow` | Explain engine: machine facts + authored guidance + explain adapters. |
 | `help` | 3 | `src/help` | `sicnu_help`, `sicnu_help_adapters` | `data`, `operators` | Help registry + help adapters. |
 | `jobs` | 3 | `src/jobs` | `sicnu_jobs` | `operators`, `runtime` | Job engine: bounded job log buffer, job lifecycle. |
+| `python` | 3 | `src/python` | `sicnu_python_isolated` | `data`, `display`, `jobs`, `processing`, `qgis_core`, `qgis_gui`, `sdk` | Isolated Python plugin host (out-of-process workers, IPC, app interface bridge). |
 | `science_context` | 3 | `src/science_context` | `sicnu_science_context` | `planner`, `recipes`, `scientific_state` | Science context assembly over planner/recipes/scientific_state. |
 | `study` | 3 | `src/study` | `sicnu_study`, `sicnu_study_bridge` | `experiment`, `geospatial`, `platform`, `task_center` | Parameter sensitivity & uncertainty studio (+ bridge). |
 | `task_center` | 3 | `src/processing` | `sicnu_task_center` | `data`, `geospatial`, `jobs`, `processing`, `qgis_core`, `runtime`, `workflow` | Task Center: the single execution authority for long-running tasks and its workflow executor. |
 | `workflow` | 3 | `src/workflow` | `sicnu_workflow` | `data`, `operators`, `platform`, `runtime` | Workflow core: workflow document/IR, run coordinator, builtin definitions. |
 | `agent` | 4 | `src/agent` | `sicnu_agent`, `sicnu_autonomy`, `sicnu_agent_loop`, `sicnu_agent_ops`, `sicnu_agentbench` | `data`, `dataset`, `display`, `experiment`, `explain`, `help`, `lab_pack`, `operators`, `planner`, `platform`, `preflight`, `processing`, `qgis_core`, `qgis_gui`, `repair_planner`, `runtime`, `science_context`, `sdk`, `suitability`, `task_center`, `verification`, `workflow` | AI agent infrastructure: MCP server, LLM copilot, unified Agent Tool Catalog, spatial tools, cartography, harness. |
 | `app_agent_ops` | 4 | `src/app/agent_ops` | `sicnu_agent_ops_ui` | `agent`, `experiment` | Agent ops UI layer. |
-| `cli` | 4 | `src/cli` | `sicnu_lab_batch`, `sicnu_cli_agent_ops`, `sicnu_cli_batch`, `sicnu_lab_report`, `sicnu_lab_self_check` | `agent`, `data`, `experiment`, `operators`, `platform`, `processing`, `sdk` | CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries. |
+| `cli` | 4 | `src/cli` | `sicnu_lab_batch`, `sicnu_cli_agent_ops`, `sicnu_cli_batch`, `sicnu_lab_report`, `sicnu_lab_self_check` | `agent`, `data`, `experiment`, `operators`, `platform`, `plugins`, `processing`, `python`, `sdk` | CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries. |
 | `core_bridge` | 4 | `src/core` | `sicnu_core` | `display`, `python`, `qgis_core` | sicnu_core facade library (QGIS core bridge + plugin host). |
 | `experiment_studio` | 4 | `src/experiment_studio` | `sicnu_experiment_studio`, `sicnu_experiment_studio_live` | `agent`, `experiment`, `faultlab`, `platform`, `study` | Experiment exploration studio projection leaf (+ live). |
 | `plugins` | 4 | `src/plugins` | `sicnu_plugins_framework`, `sicnu_plugins_hostprocess` | `agent`, `operators`, `operators_core`, `processing`, `sdk` | Plugin platform: lifecycle/adapter framework + out-of-process host process. |
@@ -103,6 +107,8 @@ Each module also has an aggregate CMake target `module_<name>` (e.g. `module_pro
 | `app_georef` | 5 | `src/app/georeferencer` | `qgis_app_georef` | `analysis`, `jobs`, `processing`, `qgis_core`, `qgis_gui`, `session`, `task_center`, `workflow`, `workflow_runtime` | Georeferencer app layer (qgis_app_georef). |
 | `app_obia` | 5 | `src/app/obia` | `qgis_app_obia` | `analysis`, `app_classify`, `jobs`, `operators`, `processing`, `qgis_core`, `qgis_gui`, `session`, `task_center` | OBIA app layer (qgis_app_obia). |
 | `app_shell` | 5 | `src/app` | `sicnu_geo_rs_shell` | `agent`, `analysis`, `app_agent_ops`, `app_classify`, `app_georef`, `app_help`, `app_obia`, `core_bridge`, `dataset`, `display`, `experiment`, `experiment_studio`, `geospatial`, `jobs`, `operators`, `plugins`, `processing`, `python`, `qgis_core`, `qgis_gui`, `qgis_native`, `runtime`, `sdk`, `session`, `study`, `task_center`, `teaching`, `teaching_admin`, `workflow`, `workflow_runtime` | Application shell: main window, docks, workbench host, dialogs (sicnu_geo_rs_shell). |
+
+Excluded targets (not modules): `exprs_sdk`, `layer_tree_plugin`, `processing_plugin`, `_sicnu_operators`.
 
 ## Dependency graph
 
@@ -137,7 +143,6 @@ graph LR
     planner
     preflight
     processing
-    python
     scientific_state
     suitability
     teaching_admin
@@ -149,6 +154,7 @@ graph LR
     explain
     help
     jobs
+    python
     science_context
     study
     task_center
@@ -171,6 +177,96 @@ graph LR
     app_obia
     app_shell
   end
+  contracts --> platform
+  geospatial --> platform
+  recipes --> platform
+  data --> geospatial
+  data --> platform
+  data --> runtime
+  lab --> platform
+  lab_pack --> grader
+  lab_pack --> platform
+  qgis_gui --> qgis_core
+  qgis_gui --> qgis_native
+  runtime --> platform
+  sdk --> platform
+  verification --> contracts
+  verification --> geospatial
+  analysis --> geospatial
+  analysis --> platform
+  analysis --> processing
+  analysis --> qgis_core
+  dataset --> data
+  dataset --> runtime
+  operators --> analysis
+  operators --> data
+  operators --> geospatial
+  operators --> operators_core
+  operators --> processing
+  operators --> runtime
+  operators --> sdk
+  planner --> contracts
+  planner --> preflight
+  preflight --> data
+  preflight --> scientific_state
+  processing --> data
+  processing --> geospatial
+  processing --> operators_core
+  processing --> platform
+  processing --> qgis_core
+  processing --> runtime
+  processing --> sdk
+  scientific_state --> data
+  suitability --> data
+  suitability --> dataset
+  teaching_admin --> data
+  teaching_admin --> geospatial
+  teaching_admin --> grader
+  teaching_admin --> lab_pack
+  teaching_admin --> platform
+  app_help --> help
+  display --> data
+  display --> geospatial
+  display --> processing
+  display --> qgis_core
+  display --> qgis_gui
+  display --> runtime
+  display --> task_center
+  experiment --> dataset
+  experiment --> platform
+  experiment --> runtime
+  experiment --> workflow
+  explain --> operators
+  explain --> workflow
+  help --> data
+  help --> operators
+  jobs --> operators
+  jobs --> runtime
+  python --> data
+  python --> display
+  python --> jobs
+  python --> processing
+  python --> qgis_core
+  python --> qgis_gui
+  python --> sdk
+  science_context --> planner
+  science_context --> recipes
+  science_context --> scientific_state
+  study --> experiment
+  study --> geospatial
+  study --> platform
+  study --> task_center
+  task_center --> data
+  task_center --> geospatial
+  task_center --> jobs
+  task_center --> processing
+  task_center --> qgis_core
+  task_center --> runtime
+  task_center --> workflow
+  workflow --> data
+  workflow --> operators
+  workflow --> platform
+  workflow --> runtime
   agent --> data
   agent --> dataset
   agent --> display
@@ -193,12 +289,40 @@ graph LR
   agent --> task_center
   agent --> verification
   agent --> workflow
-  analysis --> geospatial
-  analysis --> platform
-  analysis --> processing
-  analysis --> qgis_core
   app_agent_ops --> agent
   app_agent_ops --> experiment
+  cli --> agent
+  cli --> data
+  cli --> experiment
+  cli --> operators
+  cli --> platform
+  cli --> plugins
+  cli --> processing
+  cli --> python
+  cli --> sdk
+  core_bridge --> display
+  core_bridge --> python
+  core_bridge --> qgis_core
+  experiment_studio --> agent
+  experiment_studio --> experiment
+  experiment_studio --> faultlab
+  experiment_studio --> platform
+  experiment_studio --> study
+  plugins --> agent
+  plugins --> operators
+  plugins --> operators_core
+  plugins --> processing
+  plugins --> sdk
+  session --> display
+  session --> qgis_core
+  session --> qgis_gui
+  teaching --> agent
+  teaching --> lab
+  teaching --> platform
+  workflow_runtime --> agent
+  workflow_runtime --> processing
+  workflow_runtime --> task_center
+  workflow_runtime --> workflow
   app_classify --> analysis
   app_classify --> jobs
   app_classify --> processing
@@ -217,7 +341,6 @@ graph LR
   app_georef --> task_center
   app_georef --> workflow
   app_georef --> workflow_runtime
-  app_help --> help
   app_obia --> analysis
   app_obia --> app_classify
   app_obia --> jobs
@@ -257,113 +380,5 @@ graph LR
   app_shell --> teaching_admin
   app_shell --> workflow
   app_shell --> workflow_runtime
-  cli --> agent
-  cli --> data
-  cli --> experiment
-  cli --> operators
-  cli --> platform
-  cli --> processing
-  cli --> sdk
-  core_bridge --> display
-  core_bridge --> python
-  core_bridge --> qgis_core
-  data --> geospatial
-  data --> platform
-  data --> runtime
-  dataset --> data
-  dataset --> runtime
-  display --> data
-  display --> geospatial
-  display --> processing
-  display --> qgis_core
-  display --> qgis_gui
-  display --> runtime
-  display --> task_center
-  experiment --> dataset
-  experiment --> platform
-  experiment --> runtime
-  experiment --> workflow
-  experiment_studio --> agent
-  experiment_studio --> experiment
-  experiment_studio --> faultlab
-  experiment_studio --> platform
-  experiment_studio --> study
-  explain --> operators
-  explain --> workflow
-  help --> data
-  help --> operators
-  jobs --> operators
-  jobs --> runtime
-  lab --> platform
-  lab_pack --> grader
-  operators --> analysis
-  operators --> data
-  operators --> geospatial
-  operators --> operators_core
-  operators --> processing
-  operators --> runtime
-  operators --> sdk
-  planner --> contracts
-  planner --> preflight
-  plugins --> agent
-  plugins --> operators
-  plugins --> operators_core
-  plugins --> processing
-  plugins --> sdk
-  preflight --> data
-  preflight --> scientific_state
-  processing --> data
-  processing --> geospatial
-  processing --> operators_core
-  processing --> platform
-  processing --> qgis_core
-  processing --> runtime
-  processing --> sdk
-  python --> data
-  python --> processing
-  python --> qgis_core
-  python --> qgis_gui
-  python --> sdk
-  qgis_gui --> qgis_core
-  qgis_gui --> qgis_native
-  runtime --> platform
-  science_context --> planner
-  science_context --> recipes
-  science_context --> scientific_state
-  scientific_state --> data
-  sdk --> platform
-  session --> display
-  session --> qgis_core
-  session --> qgis_gui
-  study --> experiment
-  study --> geospatial
-  study --> platform
-  study --> task_center
-  suitability --> data
-  suitability --> dataset
-  task_center --> data
-  task_center --> geospatial
-  task_center --> jobs
-  task_center --> processing
-  task_center --> qgis_core
-  task_center --> runtime
-  task_center --> workflow
-  teaching --> agent
-  teaching --> lab
-  teaching --> platform
-  teaching_admin --> data
-  teaching_admin --> geospatial
-  teaching_admin --> grader
-  teaching_admin --> lab_pack
-  teaching_admin --> platform
-  verification --> contracts
-  verification --> geospatial
-  workflow --> data
-  workflow --> operators
-  workflow --> platform
-  workflow --> runtime
-  workflow_runtime --> agent
-  workflow_runtime --> processing
-  workflow_runtime --> task_center
-  workflow_runtime --> workflow
 ```
+

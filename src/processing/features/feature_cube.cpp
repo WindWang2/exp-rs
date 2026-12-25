@@ -1,5 +1,5 @@
 // src/processing/features/feature_cube.cpp
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "feature_cube.h"
 
 #include "processing/gdal/gdal_dataset_wrapper.h"

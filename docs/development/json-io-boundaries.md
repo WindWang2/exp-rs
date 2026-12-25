@@ -12,7 +12,7 @@ process, and its *default* stack limit is version-dependent (1000 on
 
 ## The shared helper
 
-`src/agent/harness/jsonio.h` (header-only, no Qt, no extra link edge) is the
+`src/platform/jsonio.h` (header-only, no Qt, no extra link edge) is the
 one deep seam for bounded parsing:
 
 - `sicnu::jsonio::parseBounded(bytes, out, &error, stackLimit = 128, maxBytes = 256 * 1024)`
@@ -111,7 +111,7 @@ the #2862 track. After those PRs merge, each must satisfy this document:
 `stackLimit` pinned (or `parseBounded`), byte caps on reads, typed failures —
 then delete its entry from the scanner's `OPEN_PR_OWNED` set.
 
-`src/agent/data_platform_tools.cpp` · `src/agent/harness/jsonio.h` ·
+`src/agent/data_platform_tools.cpp` · `src/platform/jsonio.h` ·
 `src/agent/spatial_tools/governance_tools.cpp` · `src/app/diagnostics_bundle.cpp` ·
 `src/app/session/autosave_store.cpp` · `src/app/session/crash_record.cpp` ·
 `src/app/session/recent_projects.cpp` · `src/app/session/safe_mode.cpp` ·

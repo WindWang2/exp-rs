@@ -1,7 +1,7 @@
 // src/agentbench/suite.cpp
 #include "suite.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "fake_agent.h"
 #include "wire_parse.h"

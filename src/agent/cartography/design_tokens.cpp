@@ -1,7 +1,7 @@
 // src/agent/cartography/design_tokens.cpp
 #include "design_tokens.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "style_spec.h"
 

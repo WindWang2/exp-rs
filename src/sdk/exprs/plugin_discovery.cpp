@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "exprs/plugin_discovery.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <algorithm>
 #include <cstdint>

@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 
 #include <cstdio>

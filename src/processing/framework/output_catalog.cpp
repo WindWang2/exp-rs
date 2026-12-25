@@ -4,7 +4,7 @@
 
 #include "platform/portable.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <json/json.h>
 

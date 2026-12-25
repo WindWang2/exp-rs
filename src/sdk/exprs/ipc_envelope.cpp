@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "exprs/ipc_envelope.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <limits>
 

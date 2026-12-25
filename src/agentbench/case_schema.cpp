@@ -1,7 +1,7 @@
 // src/agentbench/case_schema.cpp
 #include "case_schema.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "failure_taxonomy.h"
 #include "json_numbers.h"

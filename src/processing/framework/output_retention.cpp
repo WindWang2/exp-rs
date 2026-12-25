@@ -3,7 +3,7 @@
 #include "geospatial/util/atomic_fs.h"
 #include "processing/framework/output_retention.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "platform/portable.h"
 #include "processing/framework/output_export.h"
 

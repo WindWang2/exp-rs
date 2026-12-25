@@ -1,7 +1,7 @@
 // src/agent/cartography/cartography_tools.cpp
 #include "cartography_tools.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "../contracts/spatial_contracts.h"
 #include "../harness/recipe_catalog.h"

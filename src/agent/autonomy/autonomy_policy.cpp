@@ -1,7 +1,7 @@
 // src/agent/autonomy/autonomy_policy.cpp
 #include "agent/autonomy/autonomy_policy.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "agent/autonomy/autonomy_decision.h"
 

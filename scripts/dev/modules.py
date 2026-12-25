@@ -352,6 +352,8 @@ def include_report(repo: Path, data: dict) -> dict:
                 cand = (src_root / inc).resolve()
                 if not cand.is_file():
                     continue
+            if cand.parent == f.parent:
+                continue  # same-directory include (e.g. a .cpp compiled into another module's target)
             try:
                 trel = cand.relative_to(repo).as_posix()
             except ValueError:
@@ -385,6 +387,84 @@ def graph_markdown(data: dict) -> str:
         for dep in m.get("depends_on", []):
             lines.append(f"  {m['name']} --> {dep}")
     lines.append("```")
+    return "\n".join(lines)
+
+
+def module_map_markdown(data: dict) -> str:
+    """Full docs/architecture/module-map.md content generated from the registry."""
+    mods = sorted(data.get("modules", []), key=lambda m: (m.get("layer", 0), m["name"]))
+    excluded = data.get("excluded_targets", [])
+    excl_names = ", ".join(f"`{e['target']}`" for e in excluded)
+    lines: list[str] = [
+        "# Module map — SICNU GEO RS",
+        "",
+        "The module partition is declared in [`cmake/modules.json`](../../cmake/modules.json) — the single",
+        "machine-readable truth shared by CMake (`cmake/SicnuModules.cmake`, configure-time validation and",
+        "the `module_<name>` aggregate targets), [`scripts/dev/modules.py`](../../scripts/dev/modules.py)",
+        "(`check`/`list`/`show`/`closure`/`graph`) and [`scripts/dev/build_module.py`](../../scripts/dev/build_module.py).",
+        "",
+        "This file is generated from the registry — do not edit the tables by hand; regenerate with",
+        "`python3 scripts/dev/modules.py graph --format markdown > docs/architecture/module-map.md`",
+        "after changing `cmake/modules.json`.",
+        "",
+        "## Rules",
+        "",
+        "- A **module** owns a set of CMake library targets under `src/` (one directory or a small group of",
+        "  related directories). `exprs_sdk` (INTERFACE) and the dlopen plugins (`layer_tree_plugin`,",
+        "  `processing_plugin`) are listed in `excluded_targets` with a reason.",
+        "- **Layers**: a module may only depend on modules in the **same or a lower layer**; the module",
+        "  dependency graph must be **acyclic**. Both are enforced at configure time by",
+        "  `cmake/SicnuModules.cmake` (configure fails on drift) and by `scripts/dev/modules.py check`.",
+        "- **Link edges**: every `target_link_libraries` edge between two modules must be a declared",
+        "  `depends_on` edge of the linking module; the configure step writes the actual edges to",
+        "  `<build>/sicnu-module-graph.json` and validates them.",
+        "- **Includes**: `scripts/dev/modules.py includes` reports cross-module `#include` edges whose",
+        "  target module is not in the including module's declared `depends_on` closure (burn-down report,",
+        "  not a configure gate). Header-only includes such as `platform/jsonio.h` are declared in",
+        "  `depends_on` without adding a link edge.",
+        "",
+        "## Building a module",
+        "",
+        "```bash",
+        "cmake --preset linux-dev                                # configure once",
+        "python3 scripts/dev/build_module.py platform            # one module's targets only",
+        "python3 scripts/dev/build_module.py processing --with-deps   # + declared depends_on closure",
+        "python3 scripts/dev/build_module.py --list              # all modules",
+        "cmake --build --preset linux-dev --target module_engine # aggregate CMake target per module",
+        "python3 scripts/dev/modules.py check                    # validate registry vs build graph",
+        "python3 scripts/dev/modules.py closure engine           # dependency-first closure",
+        "```",
+        "",
+        "Each module also has an aggregate CMake target `module_<name>` (e.g. `module_processing`);",
+        "`cmake --build --preset linux-dev --target module_<name>` builds exactly the targets the module owns",
+        "(CMake resolves their dependencies).",
+        "",
+        "## Layers",
+        "",
+        "| Rank | Layer | Modules |",
+        "| ---: | --- | --- |",
+    ]
+    for layer in sorted(data.get("layers", []), key=lambda x: x.get("rank", 0)):
+        rank = layer.get("rank")
+        names = ", ".join(m["name"] for m in mods if m.get("layer") == rank)
+        lines.append(f"| {rank} | **{layer.get('name')}** | {names} |")
+    lines += [
+        "",
+        "## Modules",
+        "",
+        "| Module | Layer | Directory | Targets | Depends on | Description |",
+        "| --- | ---: | --- | --- | --- | --- |",
+    ]
+    for m in mods:
+        tgts = ", ".join(f"`{t}`" for t in m.get("targets", [])) or "—"
+        deps = ", ".join(f"`{d}`" for d in m.get("depends_on", [])) or "—"
+        desc = str(m.get("description", "")).replace("|", "\\|")
+        lines.append(
+            f"| `{m['name']}` | {m.get('layer')} | `{m.get('directory')}` | {tgts} | {deps} | {desc} |"
+        )
+    if excluded:
+        lines += ["", f"Excluded targets (not modules): {excl_names}."]
+    lines += ["", "## Dependency graph", "", graph_markdown(data), ""]
     return "\n".join(lines)
 
 
@@ -435,7 +515,7 @@ def main(argv: list[str] | None = None) -> int:
                     [" -> ".join(order)])
             return dc.EXIT_OK
         if args.command == "graph":
-            print(graph_markdown(data))
+            print(module_map_markdown(data) if args.format == "markdown" else graph_markdown(data))
             return dc.EXIT_OK
         if args.command == "includes":
             result = include_report(repo, data)

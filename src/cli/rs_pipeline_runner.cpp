@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "rs_pipeline_runner.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "processing/framework/task_center.h"
 #include "processing/algorithms/temporal/temporal_workspace.h"

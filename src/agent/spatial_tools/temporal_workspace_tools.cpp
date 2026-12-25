@@ -1,7 +1,7 @@
 // src/agent/spatial_tools/temporal_workspace_tools.cpp
 #include "temporal_workspace_tools.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "data/data_manager.h"
 #include "data/temporal_workspace_types.h"

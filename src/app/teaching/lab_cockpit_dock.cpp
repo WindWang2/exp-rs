@@ -1,6 +1,6 @@
 #include "lab_cockpit_dock.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include <algorithm>
 #include <cstdlib>
 #include <memory>

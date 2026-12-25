@@ -1,7 +1,7 @@
 /***************************************************************************
  * rs_recode_operator.cpp  —  Class recode RSOperator
  ***************************************************************************/
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "rs_recode_operator.h"
 
 #include "rs_post_process.h"

@@ -1,7 +1,7 @@
 // src/agent/harness/recipe_tools.cpp
 #include "recipe_tools.h"
 
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include "agent_plan.h"
 #include "contracts/spatial_contracts.h"

@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "temporal_workbench_panel.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "temporal_scene_model.h"
 

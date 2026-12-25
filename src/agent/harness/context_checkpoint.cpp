@@ -1,6 +1,6 @@
 // src/agent/harness/context_checkpoint.cpp
 #include "context_checkpoint.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include "platform/durable_sidecar.h"
 

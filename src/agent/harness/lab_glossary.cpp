@@ -1,6 +1,6 @@
 // src/agent/harness/lab_glossary.cpp
 #include "lab_glossary.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include <QCoreApplication>
 #include <QDir>

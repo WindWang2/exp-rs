@@ -5,7 +5,7 @@
 
 #include "scientific_state/asset_state_json.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <algorithm>
 #include <cmath>

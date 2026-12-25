@@ -1,7 +1,7 @@
 // src/app/workflow/pipeline_editor_dock.cpp
 #include "pipeline_editor_dock.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <QVBoxLayout>
 #include <QFileDialog>

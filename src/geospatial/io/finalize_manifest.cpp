@@ -4,7 +4,7 @@
   sidecar) for atomically published datasets.
  ***************************************************************************/
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/io/finalize_manifest.h"
 
 #include "geospatial/io/param_guard.h"

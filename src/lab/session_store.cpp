@@ -4,7 +4,7 @@
 
 #include "session_store.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "platform/durable_sidecar.h"
 #include "platform/portable.h"

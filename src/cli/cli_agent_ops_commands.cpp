@@ -9,7 +9,7 @@
 #include "cli_commands.h"
 
 #include "agent/harness/harness_error.h"
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "agent/tools/agent_session_adapter.h"
 #include "agent_ops/ops_driver.h"
 #include "exprs/exit_codes.h"

@@ -1,6 +1,6 @@
 // src/agent/harness/recipe_catalog.cpp
 #include "recipe_catalog.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 #include "recipe_substitution.h"
 
 #include "agent_plan.h"

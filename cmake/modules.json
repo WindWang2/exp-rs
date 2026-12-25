@@ -15,12 +15,12 @@
     {
       "rank": 2,
       "name": "engine",
-      "description": "Domain & engine: dataset, processing, operators, analysis, scientific_state, preflight, python, planner, suitability, teaching_admin."
+      "description": "Domain & engine: dataset, processing, operators, analysis, scientific_state, preflight, planner, suitability, teaching_admin."
     },
     {
       "rank": 3,
       "name": "services",
-      "description": "Services: task_center, workflow, jobs, experiment, study, display, help, explain, science_context, app_help."
+      "description": "Services: task_center, workflow, jobs, experiment, study, display, help, explain, science_context, app_help, python."
     },
     {
       "rank": 4,
@@ -41,7 +41,9 @@
       "targets": [
         "sicnu_contracts"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "platform"
+      ],
       "description": "Contract inventory: versioned contract descriptors + snapshot generator support."
     },
     {
@@ -61,7 +63,9 @@
       "targets": [
         "sicnu_geospatial"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "platform"
+      ],
       "description": "Qt-free geospatial I/O foundation: canonical metadata, CRS policy, reader/writer contracts, certified formats, remote fetch + range cache."
     },
     {
@@ -121,7 +125,9 @@
       "targets": [
         "sicnu_recipes"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "platform"
+      ],
       "description": "Scientific recipe compiler: LabSpec -> versioned ScientificRecipe."
     },
     {
@@ -178,7 +184,8 @@
         "sicnu_lab_pack"
       ],
       "depends_on": [
-        "grader"
+        "grader",
+        "platform"
       ],
       "description": "sicnu.lab-pack/1 data pack contract parser/validator (Qt-free leaf)."
     },
@@ -331,22 +338,6 @@
       "description": "Processing framework: algorithms, GDAL/OTB/CLI wrappers, registry, run history core, temporal timeline."
     },
     {
-      "name": "python",
-      "layer": 2,
-      "directory": "src/python",
-      "targets": [
-        "sicnu_python_isolated"
-      ],
-      "depends_on": [
-        "data",
-        "processing",
-        "qgis_core",
-        "qgis_gui",
-        "sdk"
-      ],
-      "description": "Isolated Python plugin host (out-of-process workers, IPC, app interface bridge)."
-    },
-    {
       "name": "scientific_state",
       "layer": 2,
       "directory": "src/scientific_state",
@@ -480,6 +471,24 @@
       "description": "Job engine: bounded job log buffer, job lifecycle."
     },
     {
+      "name": "python",
+      "layer": 3,
+      "directory": "src/python",
+      "targets": [
+        "sicnu_python_isolated"
+      ],
+      "depends_on": [
+        "data",
+        "display",
+        "jobs",
+        "processing",
+        "qgis_core",
+        "qgis_gui",
+        "sdk"
+      ],
+      "description": "Isolated Python plugin host (out-of-process workers, IPC, app interface bridge)."
+    },
+    {
       "name": "science_context",
       "layer": 3,
       "directory": "src/science_context",
@@ -609,7 +618,9 @@
         "experiment",
         "operators",
         "platform",
+        "plugins",
         "processing",
+        "python",
         "sdk"
       ],
       "description": "CLI: sicnu_geo_rs_cli, sicnu_worker and lab CLI libraries."

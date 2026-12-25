@@ -4,7 +4,7 @@
 
 #include "geospatial/stac/publish/stac_item_writer.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/cog/cog_validator.h"
 #include "geospatial/raster/raster_reader.h"
 #include "geospatial/stac/stac_mapper.h"

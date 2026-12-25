@@ -1,7 +1,7 @@
 // crash_record.cpp — implementation of the crash record contract (see
 // crash_record.h). The crash-path section is deliberately primitive:
 // fixed buffers, snprintf, clock_gettime, open/write/close only.
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "platform/portable.h"
 #include "crash_record.h"
 

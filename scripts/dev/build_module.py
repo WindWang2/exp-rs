@@ -82,6 +82,9 @@ def closure(data: dict, name: str) -> list[str]:
 
 def targets_for(data: dict, name: str, with_deps: bool) -> list[str]:
     mods = module_map(data)
+    if name not in mods:
+        known = ", ".join(sorted(mods))
+        raise dc.ToolError(f"unknown module '{name}' (known: {known})", dc.EXIT_REFUSED)
     names = closure(data, name) if with_deps else [name]
     targets: list[str] = []
     for n in names:

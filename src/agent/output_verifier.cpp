@@ -1,6 +1,6 @@
 #include "output_verifier.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "lab_grader_kernels.h"
 

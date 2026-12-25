@@ -22,7 +22,7 @@
 
 #include <json/json.h>
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include <QString>
 #include <QStringList>
 #include <QSet>

@@ -1,7 +1,7 @@
 /***************************************************************************
  * rs_job_panel.cpp — Task Center projection: 详情 / 右键 / 加载到主图
  ***************************************************************************/
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "rs_job_panel.h"
 
 #include "design_tokens.h"

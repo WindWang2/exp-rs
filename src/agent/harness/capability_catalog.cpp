@@ -1,6 +1,6 @@
 // src/agent/harness/capability_catalog.cpp
 #include "capability_catalog.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include "processing/framework/algorithm_descriptor.h"
 

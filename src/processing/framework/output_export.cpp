@@ -25,7 +25,7 @@
 #include <sstream>
 #include <vector>
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include <set>
 #include <thread>
 #include <vector>

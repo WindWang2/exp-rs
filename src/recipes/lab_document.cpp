@@ -1,7 +1,7 @@
 // src/recipes/lab_document.cpp
 #include "recipes/lab_document.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "recipes/lab_source.h" // fnv1a64Hex
 

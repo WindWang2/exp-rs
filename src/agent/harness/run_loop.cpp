@@ -1,7 +1,7 @@
 // src/agent/harness/run_loop.cpp
 #include "run_loop.h"
 
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include "agent_plan.h"
 #include "evidence.h"

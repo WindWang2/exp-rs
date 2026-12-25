@@ -1,7 +1,7 @@
 // src/lab_pack/lab_pack.cpp — sicnu.lab-pack/1 loader + verifier (Qt-free).
 #include "lab_pack.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "grader/grader_sha256.h"
 
