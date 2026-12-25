@@ -299,3 +299,7 @@
   git push -u origin zcode/foundation-fast-suite-green-202612b
   gh pr create --base master --head zcode/foundation-fast-suite-green-202612b --title "test: 全量快速套件 352 条失败清偿 + 上游回归（#2865）+ 本地分块运行器" --body-file .planning/foundation-fast-suite-green-202612b/PR_BODY.md
   ```
+
+### 17:31 复查（用户指令「提交」后再次尝试）
+
+`git ls-remote origin HEAD` → exit 128，同一 TLS 错误（`TLS connect error: error:0A000126:SSL routines::unexpected eof while reading`）。诊断：DNS 将 github.com 解析为 Clash TUN 的 fake-IP（`198.18.0.149` / `2001:2::94`）；`https://www.baidu.com` 200，而 `cloudflare.com` / `pypi.org` / `objects.githubusercontent.com` / `google.com` / `github.com` 直连与经本机 Clash 端口（`127.0.0.1:7890`，HTTP 与 SOCKS5 两种方式）均为 000 / TLS EOF；SSH 22 被 `198.18.0.149` 直接关闭 → **宿主代理的上游节点故障（外网整体不可达），非 git/gh 配置问题**。本地分支状态不变：HEAD `0df7d8c276`，工作树干净，`origin/master` = `8de0c23f44`（无新提交）。待代理恢复后按上节命令续推。
