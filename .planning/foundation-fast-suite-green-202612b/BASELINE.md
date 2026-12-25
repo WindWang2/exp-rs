@@ -83,7 +83,8 @@ assertions: 404 | 403 passed | 1 failed
 
 | 测试名 | 环境事实条件（如"无 GPU""无网络""非 Windows"） | 代码位置 |
 | --- | --- | --- |
-| （截至首次 commit：本 track 新增跳过 = 0；第六波已提交内容亦未新增历史失败条件跳过） | — | — |
+ | `test_r31_t02_core` · `R31-T02 core: ExternalProcess live Python GDAL/NumPy 4x3 GeoTIFF NDVI` | 两条解释器都实测探测失败：CTest 钉住的 `SICNU_PYTHON_EXECUTABLE` 跑 `-I -B -c "from osgeo import gdal; import numpy"` 非干净退出，且 `PATH` 上的宿主 `python3` 同一探测也失败 → 本机无任何带 GDAL Python 绑定的解释器（环境事实，非历史失败）。任一解释器可用则照常运行（宿主可用时改用宿主解释器）。随 cherry-pick `d698fd2c81` 进入（第六波 python-env 清偿） | `tests/test_r31_t02_core.cpp:650`（探测在同文件 `:635–649`） |
+| — | **以"历史失败"为条件的跳过：0**（`git diff 8de0c23f44 HEAD -- tests cmake` 中新增的 `SKIP(`/`SUCCEED()`/`QSKIP` 仅上表 1 处，`grep -in "skip\|succeed()\|qskip"` 逐条核对，其余命中为 tile `tilesSkippedNoData` 计数与 bandRole `outcome == "skipped"` 断言，非跳过逻辑） | — |
 
 ## OWNED_BY_OPEN_PR（2026-12-25 实测，331 文件）
 
@@ -1584,7 +1585,7 @@ assertions: 404 | 403 passed | 1 failed
 | 354 | python-env | test_python_runtime_packaging | PYTHONEXECUTABLE 被子进程继承，uv python 误定位 prefix 输出非 JSON 前缀行 | 已清偿（R4）：外部 python3 子进程剥 PYTHON* pin / 回退宿主带 osgeo 解释器 |
 
 
-## R1 权威逐条表（2026-12-25 本机全量复跑，91 条；由 chunk meta × 处置台账生成，`matched=91 / unmatched=0`；批次 1–7 定稿版，R2 整二进制验证后更新）
+## R1 权威逐条表（2026-12-25 本机全量复跑，91 条；由 chunk meta × 处置台账生成，`matched=91 / unmatched=0`；批次 1–8 定稿版）
 ### fixed-product (8)
 
 | # | 基线用例 | 处置 | 备注 |
@@ -1598,7 +1599,7 @@ assertions: 404 | 403 passed | 1 failed
 | 7 | test_teaching_admin_checkpoint_stamp_r16_c_t06::checkpoint stamp rejects a middle-only content swap (fixed-stride interior sampling) | batch 6 | first interior sample sat at head + interior/7, leaving [64 KiB, head + stride) unfingerprinted; a same-stat swap there was adopted as graded — middle windows now start at the head window's edge |
 | 8 | test_r25_c_workflow_resume_diagnostics::pipeline_id status carries the resumable advisory for live tracked runs | batch 5 | recordTerminalRun -> scrubSecretText used function-local static regexes destroyed at exit while a worker thread still scrubbed (SIGABRT in _M_node); patterns now outlive the threads |
 
-### fixed-test (29)
+### fixed-test (33)
 
 | # | 基线用例 | 处置 | 备注 |
 | --- | --- | --- | --- |
@@ -1624,13 +1625,17 @@ assertions: 404 | 403 passed | 1 failed
 | 20 | test_mosaic_quality::Quality: no dimensions provided -> neutral score | batch 2 · needs-contract-review | neutral = 0.5 since 2eb3809a08 |
 | 21 | test_agentbench_corpus::the whole pack grades end-to-end with the pinned summary | batch 5 | #2432 renamed the scenario to classification/transient; stale key |
 | 22 | test_agentbench_corpus::pack digests are stable across double runs and pinned | batch 5 | #2432 changed the pack; digest re-pinned 0xa4dd8ae617b26266 (stability check unchanged) |
-| 23 | r5::sar_coregister output declares its NaN resampling voids | batch 6+7 | same fixture as the platform10 E2E (no confident patch after #2159); sparse scatterers on a 13 px grid, zero background (D-021); the NaN-void declaration oracle is unchanged |
-| 24 | r24_b_metamorphic::a valid tail batch survives trailing all-NoData tiles (R24-B, R1 tail-batch fix) | batch 5 | sweep 7b38017431 added an x>=48 override that makes the checked strip class 2 while the assertions (and comment) expect classes 0 and 1 there |
-| 25 | r24_b_metamorphic::classification labels are invariant under tile size, feathering and re-runs (R24-B metamorphic) | batch 5 | sweep 7b38017431 required three classes from a two-class formula; fixture made the three-class scene its comment describes |
-| 26 | rs:temporal_smooth E2E: dated stack to smoothed bands, reproducible | batch 1 · needs-contract-review · A6 | operator declares NaN output NoData since Platform 3.0; sweep pinned -9999.0 |
-| 27 | test_r25_d_cartography_dock::export and produce gating follows draft/composed readiness | batch 5 · needs-contract-review | gating derives from live facts since a1029d69d9 (layout must exist); handoff section now covers both the missing-layout block and the composed-layout enable |
-| 28 | a scene without NIR blocks preflight and the session refuses to execute | batch 5 · needs-contract-review | plan-stage refusal INVALID_PLAN is the long-standing contract (draft.valid=false before any preflight stage); sweep 53365ee384 pinned PREFLIGHT_BLOCKED unrun |
-| 29 | test_buildci_swarm_w6b_47::lab pack sensor truth matches generated SAR and hyperspectral fixtures [F-O-scripts-03-07] | batch 6 | #2460 aligned the generator (256x256 hyperspectral scene); test pinned the pre-fix phrase |
+| 23 | Full shell: saved layout state that cannot be restored is dropped, not retried forever | batch 8 | #2808 InspectorHost teardown UAF (fix d714693bf2 rides PR #2863, which owns inspector_host.*): test-side containment — the full-shell fixture deletes the host's sections while the host is alive (sixth-wave precedent; tests/test_workbench_full_shell_lifecycle.cpp) |
+| 24 | Dataset, experiment and run catalogs page beyond the first 500 rows | batch 8 | #2808 InspectorHost teardown UAF (fix d714693bf2 rides PR #2863, which owns inspector_host.*): test-side containment — the full-shell fixture deletes the host's sections while the host is alive (sixth-wave precedent; tests/test_workbench_full_shell_lifecycle.cpp) |
+| 25 | test_parity_async_late_arrival_r4::AS-5: layer auto-load announced before Save As does not land after it | batch 8 | #2808 InspectorHost teardown UAF (fix d714693bf2 rides PR #2863): test-side containment in the ShellFixture destructor (sixth-wave precedent; tests/test_parity_async_late_arrival_r4.cpp) |
+| 26 | test_parity_restore_failsafe_r4::RE-2: truncated layout blob is dropped and the shell stays usable | batch 8 | #2808 InspectorHost teardown UAF (fix d714693bf2 rides PR #2863): test-side containment in the ShellFixture destructor (sixth-wave precedent; tests/test_parity_restore_failsafe_r4.cpp) |
+| 27 | r5::sar_coregister output declares its NaN resampling voids | batch 6+7 | same fixture as the platform10 E2E (no confident patch after #2159); sparse scatterers on a 13 px grid, zero background (D-021); the NaN-void declaration oracle is unchanged |
+| 28 | r24_b_metamorphic::a valid tail batch survives trailing all-NoData tiles (R24-B, R1 tail-batch fix) | batch 5 | sweep 7b38017431 added an x>=48 override that makes the checked strip class 2 while the assertions (and comment) expect classes 0 and 1 there |
+| 29 | r24_b_metamorphic::classification labels are invariant under tile size, feathering and re-runs (R24-B metamorphic) | batch 5 | sweep 7b38017431 required three classes from a two-class formula; fixture made the three-class scene its comment describes |
+| 30 | rs:temporal_smooth E2E: dated stack to smoothed bands, reproducible | batch 1 · needs-contract-review · A6 | operator declares NaN output NoData since Platform 3.0; sweep pinned -9999.0 |
+| 31 | test_r25_d_cartography_dock::export and produce gating follows draft/composed readiness | batch 5 · needs-contract-review | gating derives from live facts since a1029d69d9 (layout must exist); handoff section now covers both the missing-layout block and the composed-layout enable |
+| 32 | a scene without NIR blocks preflight and the session refuses to execute | batch 5 · needs-contract-review | plan-stage refusal INVALID_PLAN is the long-standing contract (draft.valid=false before any preflight stage); sweep 53365ee384 pinned PREFLIGHT_BLOCKED unrun |
+| 33 | test_buildci_swarm_w6b_47::lab pack sensor truth matches generated SAR and hyperspectral fixtures [F-O-scripts-03-07] | batch 6 | #2460 aligned the generator (256x256 hyperspectral scene); test pinned the pre-fix phrase |
 
 ### wave7 (2)
 
@@ -1639,21 +1644,16 @@ assertions: 404 | 403 passed | 1 failed
 | 1 | model-assisted promotion without generation_config is refused with a typed diagnostic (#2865) |  | own wave7 case 2 fixture bug (single rule, two raw regions); fixed with the case |
 | 2 | terrain operators persist the linear-power assumption for a declared-sigma0 input (#2865) | batch 1 · B1 | red→green with B1 |
 
-### deferred-owned-by-2863 (11)
+### deferred-owned-by-2863 (6)
 
 | # | 基线用例 | 处置 | 备注 |
 | --- | --- | --- | --- |
 | 1 | RPC golden: synthetic non-trivial warp matches captured SHA256 |  | src/processing/algorithms/registration/multimodal_matcher.cpp (also #2870) |
 | 2 | cn_products: Sensor profile registry is the band-truth authority |  | src/geospatial/products/sensor_profile.cpp |
 | 3 | cn_fixtures: golden products parse to their recorded metadata |  | src/geospatial/products/sensor_profile.cpp |
-| 4 | Full shell: saved layout state that cannot be restored is dropped, not retried forever |  | #2808 InspectorHost teardown UAF; fix d714693bf2 rides PR #2863 |
-| 5 | Dataset, experiment and run catalogs page beyond the first 500 rows |  | #2808 InspectorHost destroyed-lambda UAF (QList<InspectorSection*> removeAll after host destruction); fix d714693bf2 rides PR #2863 |
-| 6 | Full shell: work panels share control sizing and toolbox actions follow selection |  | #2808 InspectorHost teardown UAF; fix d714693bf2 rides PR #2863 |
-| 7 | test_parity_async_late_arrival_r4::AS-5: layer auto-load announced before Save As does not land after it |  | #2808 InspectorHost teardown race (passes in isolation, SIGABRT after the body under ctest); fix rides PR #2863 |
-| 8 | test_parity_restore_failsafe_r4::RE-2: truncated layout blob is dropped and the shell stays usable |  | #2808 InspectorHost teardown crash during dock-widget destruction (reproduces in isolation); fix rides PR #2863 |
-| 9 | WFC-3: the data family refuses unknown flags and a trailing value flag |  | src/cli/cli_commands.cpp: '--bytes' missing-value message should say 'needs a value' like '--max-bytes' |
-| 10 | test_r30_t07_gui::R30-T07 G3: matrix shows typed missing metrics and navigable pages |  | src/app/experiment_studio/experiment_studio_dock.cpp |
-| 11 | test_operators_swarm_p2_misc::F-S-operators-rs-07-02: recode refuses palette targets outside 16-bit range |  | src/operators/rs/rs_recode_operator.cpp (also #2870, #2871) |
+| 4 | WFC-3: the data family refuses unknown flags and a trailing value flag |  | src/cli/cli_commands.cpp: '--bytes' missing-value message should say 'needs a value' like '--max-bytes' |
+| 5 | test_r30_t07_gui::R30-T07 G3: matrix shows typed missing metrics and navigable pages |  | src/app/experiment_studio/experiment_studio_dock.cpp |
+| 6 | test_operators_swarm_p2_misc::F-S-operators-rs-07-02: recode refuses palette targets outside 16-bit range |  | src/operators/rs/rs_recode_operator.cpp (also #2870, #2871) |
 
 ### deferred-owned-by-2864 (1)
 
@@ -1730,3 +1730,9 @@ assertions: 404 | 403 passed | 1 failed
 | 15 | test_i18n_string_audit |  | hard_en=1: agent_copilot_dock_widget.cpp:688 findChild(..., QStringLiteral("outputsFilterEdit")) is an object-name lookup the scanner (scripts/audit_i18n_strings.py) counts as hard-coded English; came with 9d5bc3be8e on master — fix is a scanner whitelist (scripts/) or a reworded lookup in the #2870-owned file |
 | 16 | test_xui02_theme_scaling_bypass |  | rs_classify_flowchart_widget.cpp stylesheet_font 5 -> 0: debt repaid, tools/X-UI-02/baseline.json must be updated in the same commit (tools/ is outside the write scope) |
 | 17 | test_catch_forwarding |  | cmake/SicnuCatchAddTests.cmake discovery probe registers failure-cmake_DISCOVERY_FAILED |
+
+### deferred-qgis-vendored (1)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | Full shell: work panels share control sizing and toolbox actions follow selection | batch 8 | src/gui/processing/qgsprocessingalgorithmdialogbase.cpp:468 (QGIS GUI zone, read-only): moveShortHelpToTab deletes mButtonCollapse — a child of splitter->handle(1) — AFTER mTabWidget->addTab(textShortHelp) reparented the help browser out of the splitter and QSplitter destroyed that handle: double free in QObject::~QObject (SIGSEGV at buildParameterWidgets after 31/32 assertions). Introduced by sweep 6f82436040 (in master). Fix: QPointer<QToolButton> mButtonCollapse, or delete before addTab / deleteLater |

@@ -105,6 +105,8 @@
 | R1 | 全量快速套件基线（第 1/2 次全量复跑） | 无代码改动 | `python3 scripts/dev/run_fast_suite.py`：65 块 / 12925，12799 通过 / 91 失败 / 35 跳过 / 0 not_run / 0 killed，6059.6 s；逐条台账 matched=91 | 91 条逐条定级（D-020） |
 | R2 | 批次 1–6：产品修复 7 + 测试修复 + wave7 回归 + recipe 参考对齐 | D-009 / D-015…D-020 | 重建 exit 0（11:26:39）；整二进制验证发现 3 处尾差 | 续修 |
 | R2b | 批次 7：quality mosaic nodata、R4-03 解除后重装缓存、coregister 夹具 13 px/零背景 + 复数 oracle | D-021 | 重建 exit 0（11:59:38）+ `--target test_sar_platform10` 3/3；62 二进制：57 全绿，5 个余留 12 条全部为 deferred-owned-by-PR / out-of-write-scope（见「修复后整二进制验证」节） | commit |
+| R-final | 收尾全量复跑（第 2/2 次） | 无代码改动（e4efd6c1c3 树上） | `run_fast_suite.py --max-chunk-minutes 60 --log-root …/fast-suite-final`：65 块 / 12925，12836 通过 / 54 失败 / 35 跳过 / 0 not_run / 0 killed，5895.0 s；R1 91 → 42 转绿 / 49 仍失败 / 5 新失败 | 对账 + 批次 8 |
+| R-batch8 | 批次 8 尾修：W4-44 hillshade 结构性掩码（产品）+ 4 文件 InspectorHost containment（测试） | D-022 | 重建 exit 0（14:22:35，1037 步）；定向复验：W4-44 11/11、#2094 2/2、terrain 家族全绿、`test_explain_step_panel` 16/16 ×2、ctest 5 条 containment 用例 5/5、`test_rs_operators` 83/86（3 已知 deferred）；余留 48 条全部有书面理由 | commit |
 
 ## FAST_SUITE — 修复后整二进制验证（R2，2026-12-25 11:26–12:25）
 
@@ -149,3 +151,104 @@
 ### R2 全绿二进制 — B. 同库旁证（R1 无失败，确认本 track 产品改动无回归）
 
 `test_io_range_cache`（39/39，331 断言）、`test_io_remote_range`（7/7）、`test_r27_t02_safe_remote`、`test_r27_t04_network_policy_gui`（`process_network_policy` / range cache 消费者）；`test_terrain`、`test_terrain_hydrology`、`test_terrain_foundation5`、`test_r24_a_terrain_flow_flats`、`test_r25_a_terrain_flow_precision`（terrain 家族）；`test_sar_operators`、`test_sar_coregistration`（SAR 家族）；`test_band_ratio`、`test_rs_band_tools_operators`、`test_band_role_combo`（波段比 typed 错误）；`test_run_record`、`test_run_record_store`、`test_run_history_dialog`（run_record 静态 regex，D-020 ②）；`test_fused_chain`（退出前汇合 worker，4/4，66 断言）；`test_recipe_validator`、`test_recipe_schema`、`test_r25_c_workflow_resume_diagnostics`、`test_execution_plane_9`（17 通过 + 1 skipped，为套件自带 skip）。
+
+## Phase 6 — 审查执行记录（2026-12-25 12:36–13:10）
+
+| 项 | 记录 |
+| --- | --- |
+| 子代理 #2（对抗审查） | 启动即被提供方限额终止：`[1308] 已达到 5 小时的使用上限。您的限额将在 2026-12-25 14:39:47 重置。` 未产出内容 |
+| 子代理 #3（Standards/Spec） | 同上，同一错误终止 |
+| 回退（GOAL Operating envelope） | 「子代理失败或返回空：主代理内联完成该项审查，记 EVIDENCE.md，不追加名额」→ 主代理内联完成 #2/#3，写入 REVIEW_LOG.md（覆盖范围、结论、P2/P3 发现表） |
+| 结论 | 两份审查均无 P0/P1；P2 justified ×3、P3 justified ×7、P3 fixed ×1（PLAN.md 回填实际执行序）；gate 7 grep → 0 |
+
+## FAST_SUITE — 收尾全量复跑（第 2/2 次，2026-12-25 12:16–14:03）
+
+| 项 | 值 |
+| --- | --- |
+| 命令 | `python3 scripts/dev/run_fast_suite.py --max-chunk-minutes 60 --log-root .build/linux-dev/build-logs/fast-suite-final` |
+| 日志 | `.build/linux-dev/build-logs/fast-suite-final/`：65 × `chunk-NN.log` + `chunk-NN.meta.json` + `summary.json`；stdout 副本 `.build/linux-dev/build-logs/fast-suite-final.stdout` |
+| 计数 | 65 块 / 12925 条：**12836 通过 / 54 失败 / 35 跳过 / 0 Not Run / 0 killed**；墙钟 5895.0 s |
+| 逐块完整性 | 每块 `passed+failed+skipped+not_run == total`（65/65）；`count_mismatch` 全空；`killed=0`；最大块墙钟 657.84 s（chunk 47，含 2 个 300 s timeout）< 40 min |
+| 跳过集合 | R1 与终跑同名 35 条（套件既有 opt-in/环境门：OTB 运行时、Pi SDK/Node、Python 审批/运行时、`SICNU_SCALE_11` 等）；新增跳过 0；历史失败条件跳过 = 0 |
+| 资源采样 | `.build/build_resources_final.log`（60 s 间隔；load 峰值 < 4，可用内存 ≥ 52 GB，无降级触发） |
+| 对账命令 | `python3 /tmp/patches/final_compare.py .build/linux-dev/build-logs/fast-suite .build/linux-dev/build-logs/fast-suite-final --md /tmp/patches/final_vs_r1.md`（R1 meta 存档 `.build/evidence/r1-metas/`） |
+
+### 对账（R1 91 → 终跑 54）
+
+| 分组 | 条数 | 说明 |
+| --- | --- | --- |
+| R1 失败 → 转绿 | 42 | fixed-product 8 / fixed-test 29 / wave7 2（批次 1–7 清偿）+ 2863 家族 flaky 转绿 3（`Dataset, experiment and run catalogs…`、`Full shell: saved layout state…`、`AS-5: layer auto-load…`；批次 8 containment 纳入） |
+| R1 失败 → 仍失败 | 49 | deferred-owned-by-PR 32（#2863 ×8 → 批次 8 后 ×6、#2864 ×1、#2867 ×7、#2868 ×2、#2869 ×5、#2870 ×4、#2871 ×5）+ out-of-write-scope 17 |
+| 终跑新失败 | 5 | 见下表（批次 8 全部处置） |
+
+### 终跑新失败 5 条 → 批次 8 处置（D-022）
+
+| 用例 | 症状（终跑日志） | 根因 | 处置 | 验证（批次 8 定向复验） |
+| --- | --- | --- | --- | --- |
+| `test_processing_swarm_w4_44::W4-44 multidirectional hillshade validity is independent of nodata value zero` | `REQUIRE(out[4] != 0.0f)` → `0.0f != 0.0f`（chunk-60） | 批次 1 #2094 修法把 `shade[i] == nodata` 当「该方向无梯度证据」；hillshade 合法值域 [0,1]，nodata=0 时合法阴影 0 被误判 | 产品修复 `terrain_analysis.cpp`：结构性有效掩码（中心 nodata 或某轴两邻皆 nodata，与 `hillshade()` 输出 nodata 的充要条件同构且与方位角无关）在 8 方向循环前一次求出 | `test_processing_swarm_w4_44` 11/11（87 断言）；`test_r33_t01_hillshade_nodata` 2/2（166 断言）；`test_terrain_foundation5` 14/14（277 断言）；`test_rs_operators` 83/86（3 条为已知 deferred-owned-by-2871）；`test_terrain`/`test_terrain_hydrology`/`test_r24_a_terrain_flow_flats`/`test_r25_a_terrain_flow_precision` 全绿 |
+| `test_explain_step_panel::inspector host lifecycle: placeholder, reopen and no duplicate population` | 14/14 断言通过后 teardown SIGABRT（chunk-08） | #2808 InspectorHost teardown UAF（`src/app/workbench/inspector_host.*` 归 PR #2863，修复 `d714693bf2` 在其分支） | 测试侧 containment：用例末尾 `delete section;`（host 存活时触发 destroyed 回调） | 直接运行 `test_explain_step_panel` ×2：16/16（163 断言），exit 0 |
+| `Full shell: icon resources are linked into the shared shell` | teardown SIGABRT，`corrupted double-linked list`（chunk-47） | 同上 | 测试侧 containment：`ShellFixture::~ShellFixture` 先删 host 的 sections | ctest（真实 CTest 环境）`-R` 命中 5 条 containment 用例：5/5 Passed，exit 0；`test_workbench_full_shell_lifecycle` 14/15 通过 |
+| `Full shell: model device filters are truthful and status is prominent` | SIGABRT → ctest `***Timeout 300.36 sec`（chunk-47） | 同上 | 同上 | ctest（真实 CTest 环境）`-R` 命中 5 条 containment 用例：5/5 Passed，exit 0；`test_workbench_full_shell_lifecycle` 14/15 通过 |
+| `Full shell: right workbenches share tabs and temporal summary is managed` | SIGABRT → ctest `***Timeout 300.36 sec`（chunk-47） | 同上 | 同上 | ctest（真实 CTest 环境）`-R` 命中 5 条 containment 用例：5/5 Passed，exit 0；`test_workbench_full_shell_lifecycle` 14/15 通过 |
+
+同家族、R1 已失败且终跑仍失败的 2 条（`Full shell: work panels share control sizing and toolbox actions follow selection`、`test_parity_restore_failsafe_r4::RE-2: truncated layout blob is dropped and the shell stays usable`）在批次 8 一并纳入 containment（`tests/test_workbench_full_shell_lifecycle.cpp`、`tests/test_parity_restore_failsafe_r4.cpp`）；`test_parity_async_late_arrival_r4.cpp` 的 AS-5 同夹具同处置。产品文件 `inspector_host.*` 全程未触碰（`git diff 8de0c23f44 HEAD -- src/app/workbench/` 为空）。
+
+### 批次 8 新发现：`Full shell: work panels share control sizing and toolbox actions follow selection` → `deferred-qgis-vendored`
+
+批次 8 containment 后该条仍失败（R1 起即失败，R1 台账误记为 2863 家族）。gdb 符号化根因：`QgisProcessingAlgorithmDialogBase::moveShortHelpToTab()`（`src/gui/processing/qgsprocessingalgorithmdialogbase.cpp:468`）在 `mTabWidget->addTab(textShortHelp, title)` 把帮助浏览器移出 splitter 之后才 `delete mButtonCollapse`——而 `mButtonCollapse` 是 `splitter->handle(1)` 的子对象，QSplitter 在帮助浏览器离开时已销毁该 handle（连带按钮）→ 双重释放（`QObject::~QObject` SIGSEGV，31/32 断言）。该文件位于 GOAL 只读区（`src/gui` QGIS 上游代码，本分支 0 改动；`delete mButtonCollapse` 由 master 的 sweep `6f82436040` 引入）→ 记 `deferred-qgis-vendored`，修复建议写入 EVIDENCE OUT_OF_SCOPE 与 PR_BODY 表 2（`QPointer<QToolButton> mButtonCollapse`，或把 delete 移到 addTab 之前）。
+
+### 终跑后余留失败（批次 8 定向复验后）= 48 条
+
+| 表 | 类别 | 条数 | 备注 |
+| --- | --- | --- | --- |
+| PR_BODY 表 2 | out-of-write-scope | 17 | `data/**`、`docs/**`、`resources/**`、`pi/**`、`tools/**`、`cmake/SicnuCatchAddTests.cmake` |
+| PR_BODY 表 2 | deferred-qgis-vendored | 1 | `src/gui` dialog base double free（上节） |
+| PR_BODY 表 3 | deferred-owned-by-PR | 30 | #2863 ×6、#2864 ×1、#2867 ×7、#2868 ×2、#2869 ×5、#2870 ×4、#2871 ×5 |
+
+逐条类别、复现命令与理由见 PR_BODY 与 BASELINE「R1 权威逐条表」。批次 8 后的完整树状态（`git status --porcelain` 粘贴）：
+
+```
+ M .planning/foundation-fast-suite-green-202612b/BASELINE.md
+ M .planning/foundation-fast-suite-green-202612b/DECISIONS.md
+ M .planning/foundation-fast-suite-green-202612b/EVIDENCE.md
+ M .planning/foundation-fast-suite-green-202612b/PLAN.md
+ M .planning/foundation-fast-suite-green-202612b/REVIEW_LOG.md
+ M CHANGELOG.md
+ M src/processing/algorithms/terrain_analysis.cpp
+ M tests/test_explain_step_panel.cpp
+ M tests/test_parity_async_late_arrival_r4.cpp
+ M tests/test_parity_restore_failsafe_r4.cpp
+ M tests/test_workbench_full_shell_lifecycle.cpp
+?? data/spectral/tools/__pycache__/
+```
+
+## OUT_OF_SCOPE（范围外发现，GOAL autonomy default 6）
+
+| # | 级别 | 发现 | 位置 | 为何范围外 | 建议 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | P0 | `InspectorHost` teardown UAF（#2808）：`m_sections` 成员先于 `QWidget` 基类析构，`destroyed` lambda 改写已析构的 `QList`；表现为 teardown SIGABRT（终跑 `test_explain_step_panel::inspector host lifecycle…` 14/14 断言通过后 abort） | `src/app/workbench/inspector_host.{h,cpp}` | 文件归开放 PR #2863 所有（修复 `d714693bf2` 在其分支上）；D-006 不改 | 随 #2863 合入后复核；本 track 仅按第六波 containment 先例在非 PR 占用的测试文件显式先删 section（见 EVIDENCE 终跑节） |
+| 2 | P1 | `QgsProcessingAlgorithmDialogBase::moveShortHelpToTab` double free: `delete mButtonCollapse` (child of `splitter->handle(1)`) runs after `mTabWidget->addTab(textShortHelp)` reparented the help browser out of the splitter and QSplitter destroyed that handle — SIGSEGV in `QObject::~QObject` when an algorithm dialog with short help opens from the toolbox (introduced by sweep `6f82436040`, in master) | `src/gui/processing/qgsprocessingalgorithmdialogbase.cpp:468` | `src/gui` QGIS GUI 区只读（GOAL：发现记 `deferred-qgis-vendored`） | `QPointer<QToolButton> mButtonCollapse`，或把 `delete mButtonCollapse` 移到 `addTab` 之前 / 改 `deleteLater()` |
+| 3 | P1 | `data/agent/scientific_recipes/*.json` 仍是 pre-`1c68d9ab11` 的 intent（`test_recipe_equivalence`、`test_teaching_foundation_e2e` 漂移） | `data/agent/scientific_recipes/` | `data/**` 写范围外 | 用 recipe 编译器重新导出并提交（与 `tests/data/scientific_recipes/reference/*` 同契约，D-017） |
+| 4 | P1 | `data/processing/algorithm_meta/*.json` 与 registry 描述符漂移（#707/#729） | `data/processing/algorithm_meta/` | `data/**` 写范围外 | `sicnu_geo_rs_cli --export-catalog data/processing/algorithm_meta` |
+| 5 | P2 | 契约快照漂移（`contract_graph.snap.json` / `determinism_census.snap.json` / contract inventory） | `data/contracts/` | `data/**` 写范围外 | `contract_inventory --source-root <repo> --out data/contracts/…`、`--census-out …`（`test_contract_platform_9`/`test_snapshot_gate_r4` 的 FAIL 文本给出精确命令） |
+| 6 | P2 | `data/help/commands.json` 缺 `command.layer.relocate`；CLI 文档表 / help registry 与实现漂移 | `data/help/`、`docs/` | 写范围外 | 重新生成 help 数据与参考页 |
+| 7 | P2 | `docs/labs/*.md` 再生成漂移；`docs/generated/help` 参考页漂移 | `docs/` | 写范围外 | `scripts/gen_lab_docs.py` / help 参考页生成器 |
+| 8 | P2 | `data/benchmarks/spatial_scientist_tasks.json` 的 wf-001..008 `"host": "TaskPanel"` 是字符串，#2314 的 typed host 校验拒绝 | `data/benchmarks/` | `data/**` 写范围外 | 改数据为 typed host 词表值 |
+| 9 | P2 | `pi/exp-rs-spatial.ts` 的 tool-domain 列表缺 `mission` | `pi/` | `pi/**` 只读 | 在 Pi 适配器补 `mission` |
+| 10 | P3 | `test_i18n_string_audit` `hard_en=1` 误报：`findChild(..., QStringLiteral("outputsFilterEdit"))` 是对象名查找 | `scripts/audit_i18n_strings.py` + `src/agent/agent_copilot_dock_widget.cpp:688`（#2870） | 两者均在写范围外 | 扫描器识别对象名查找，或改名 |
+| 11 | P3 | `test_xui02_theme_scaling_bypass`：`rs_classify_flowchart_widget.cpp` stylesheet_font 5→0 已还债，`tools/X-UI-02/baseline.json` 未同提交更新 | `tools/` | 写范围外 | 与 widget 改动同提交更新基线 |
+| 12 | P3 | `test_catch_forwarding`：`cmake/SicnuCatchAddTests.cmake` 的 discovery probe 注册了 `failure-cmake_DISCOVERY_FAILED` | `cmake/SicnuCatchAddTests.cmake` | 写范围外（仅 `SicnuTestEnv.cmake` 可写） | 修 probe 或一致地注册失败条目 |
+| 13 | P3 | QSS Empty State and Widget Contrast Analysis | `resources/*.qss` | 写范围外 | 复核主题对比度 |
+| 14 | P3 | 30 条失败位于开放 PR 占用文件（按 PR：#2863 ×6、#2864 ×1、#2867 ×7、#2868 ×2、#2869 ×5、#2870 ×4、#2871 ×5） | 见表 3 | 归属开放 PR | 各 PR 合入后 rebase 复核 |
+
+## 收尾认证（runbook 第 5 步 + Completion gate 6/7/8，2026-12-25 14:45）
+
+| 断言 | 命令 | 结果 |
+| --- | --- | --- |
+| 存在性断言 1（skills 路径） | `for f in .planning/foundation-fast-suite-green-202612b/GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"; done \| tr -d '\r' \| sort -u \| while read p; do test -e "$p" \|\| echo "MISSING: $p"; done` | 输出为空（0 行） |
+| 存在性断言 2（docs/review/planning 路径） | `grep -ohE '\`docs/agents/[a-z-]+\.md\`\|\`review/[A-Z_]+\.(md\|csv)\`\|\`\.planning/[a-z0-9-]+/[A-Z_]+\.md\`' .planning/…/GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md \| tr -d '\r\`' \| sort -u \| while read p; do test -e "$p" \|\| echo "MISSING: $p"; done` | 输出为空（0 行） |
+| gate 6 `.github` | `git diff --name-only origin/master -- .github` | 空（0 行） |
+| gate 7 | `grep -cE '\| P0 \||\| P1 \|.*open' .planning/foundation-fast-suite-green-202612b/REVIEW_LOG.md` | `0` |
+| gate 8 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/foundation-fast-suite-green-202612b/GOAL.md \| grep -vc "grep -E"` | `0` |
+| gate 1 | `python3 scripts/dev/run_fast_suite.py --dry-run`（Phase 0 记录：`fast suite: 12925 tests -> 65 chunks of 200`，exit 0） | 通过 |
+| gate 5 | 新增跳过 1 处（环境事实探测，BASELINE 跳过登记表）；以历史失败为条件 = 0 | 通过 |

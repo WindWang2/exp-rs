@@ -31,6 +31,7 @@
 #include "support/qsettings_redirect.h"
 
 #include "main_window.h"
+#include "workbench/inspector_host.h"
 #include "processing/framework/task_center.h"
 #include "widgets/progress_dialog.h"
 #include "widgets/rs_scan_pool.h"
@@ -252,6 +253,19 @@ struct ShellFixture
   {
     window.show();
     QTest::qWaitForWindowExposed( &window );
+  }
+
+  ~ShellFixture()
+  {
+    // Containment for the pre-existing InspectorHost teardown UAF (#2808):
+    // QWidget's base destructor deletes child sections after the host's
+    // m_sections member is gone, so registerSection's destroyed callback
+    // mutates a dead QList (flaky SIGABRT in teardown). The product fix
+    // (d714693bf2) rides PR #2863, which owns inspector_host.*; delete the
+    // sections while the host is alive (sixth-wave containment precedent).
+    for ( sicnu::app::InspectorHost *host : window.findChildren<sicnu::app::InspectorHost *>() )
+      for ( sicnu::app::InspectorSection *section : host->sections() )
+        delete section;
   }
 };
 

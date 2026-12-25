@@ -54,3 +54,13 @@ Phase 7: 复核修复 + rebase + push + gh pr create
 | 复用提交弱化 oracle | 子代理 #2 对全部继承改动做对抗审查（重点：跳过条件、契约漂移项、断言强度） |
 | 基线复跑与第六波 354 条不一致 | 以本机为准回填 BASELINE，差异逐条记 EVIDENCE.md |
 | #2865 测试文件被 PR 占用 | 产品侧修复 + wave7 回归用例；既有测试依赖记 PR_BODY |
+
+## 实际执行序（定稿，2026-12-25）
+
+- Phase 0：worktree + configure + GOAL/BASELINE 落盘（8cd6ec3473）。
+- 接续（D-002/D-010/D-011）：cherry-pick 第六波运行器 3 提交 + 清偿 11 提交（排除 11 个 PR 并集文件回退）+ 未提交 34 文件采纳（3f3a56e582）+ wave7 两个测试文件与注册。
+- R1（第 1/2 次全量复跑）：65 块 / 12925 / 12799 通过 / 91 失败 / 35 跳过 / 6060 s；91 条逐条定级（D-020，BASELINE「R1 权威逐条表」）。
+- R2–R11 实际压缩为 7 个补丁批次（全部落在单提交 `e4efd6c1c3`）：批次 1–6 = 产品修复 7 + 测试修复 + wave7 回归 + recipe 参考对齐；批次 7 = 整二进制验证暴露的 3 处尾差（quality mosaic nodata、R4-03 解除后重装缓存、coregister 夹具/oracle，D-021）。逐条归因与验证见 EVIDENCE「修复后整二进制验证（R2）」节。
+- R12：InspectorHost 复核（D-006：`d714693bf2` 在 PR #2863，未碰 `inspector_host.*`；终跑暴露的 `test_explain_step_panel` 新失败走第六波 containment 先例，见 EVIDENCE 终跑节）+ 终跑（第 2/2 次）+ CHANGELOG + 存在性断言。
+- Phase 6：子代理 #2/#3 均因提供方限额启动即失败 → 主代理内联完成（REVIEW_LOG #2/#3），P0/P1 = 0。
+- Phase 7：PR_BODY 四表 + rebase 复核 + push + `gh pr create`（不合并、不读检查状态）。
