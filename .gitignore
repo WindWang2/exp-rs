@@ -998,3 +998,7 @@ r6_dev.cmd
 !.planning/pi-sdk-1-11-and-probe-readiness-202612/
 .planning/pi-sdk-1-11-and-probe-readiness-202612/*
 !.planning/pi-sdk-1-11-and-probe-readiness-202612/*.md
+# Network & credentials security track (GOAL 03: SSRF trust boundary / response byte caps / URL redaction) planning notes (markdown only).
+!.planning/security-network-and-credentials-202612/
+.planning/security-network-and-credentials-202612/*
+!.planning/security-network-and-credentials-202612/*.md

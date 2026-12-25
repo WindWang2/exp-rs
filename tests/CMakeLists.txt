@@ -10064,6 +10064,127 @@ target_include_directories(test_data_source_providers PRIVATE
 )
 sicnu_discover_tests(test_data_source_providers)
 
+# OCR P1 #2790/#2791 — GDAL safe-open gate vs nested /vsicurl/ and
+# /vsicurl_streaming/ spellings (loopback-only behavioral proof).
+qt_add_executable(test_data_providers_ocr_p1_2790
+  test_data_providers_ocr_p1_2790.cpp
+)
+target_link_libraries(test_data_providers_ocr_p1_2790 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Network
+  sicnu_data
+)
+target_include_directories(test_data_providers_ocr_p1_2790 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_data_providers_ocr_p1_2790 TEST_PREFIX "test_data_providers_ocr_p1_2790::")
+
+qt_add_executable(test_data_providers_ocr_p1_2791
+  test_data_providers_ocr_p1_2791.cpp
+)
+target_link_libraries(test_data_providers_ocr_p1_2791 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Network
+  sicnu_data
+)
+target_include_directories(test_data_providers_ocr_p1_2791 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_data_providers_ocr_p1_2791 TEST_PREFIX "test_data_providers_ocr_p1_2791::")
+
+# OCR P1 #2778 — the unguarded CPL HTTP path must enforce the byte budget
+# during the transfer (loopback fixture with byte accounting).
+sicnu_add_io_test(test_io_remote_ocr_p1_2778 SKIP_RETURN_CODE 77)
+target_sources(test_io_remote_ocr_p1_2778 PRIVATE support/http_range_server.cpp)
+
+# OCR P1 #2846 — parse-side body/DOCTYPE/depth gates for the registration
+# probe's capabilities parsing.
+qt_add_executable(test_remote_map_parser_ocr_p1_2846
+  test_remote_map_parser_ocr_p1_2846.cpp
+)
+target_link_libraries(test_remote_map_parser_ocr_p1_2846 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::qgis_display
+)
+target_include_directories(test_remote_map_parser_ocr_p1_2846 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_remote_map_parser_ocr_p1_2846 TEST_PREFIX "test_remote_map_parser_ocr_p1_2846::")
+
+# OCR P1 #2779/#2780/#2781 — WMS capabilities receive-stage byte cap,
+# WMS-T single-instant time, and WMTS empty TileMatrixSet rejection.
+qt_add_executable(test_wms_capabilities_ocr_p1_2779
+  test_wms_capabilities_ocr_p1_2779.cpp
+)
+target_link_libraries(test_wms_capabilities_ocr_p1_2779 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+)
+target_include_directories(test_wms_capabilities_ocr_p1_2779 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_wms_capabilities_ocr_p1_2779 TEST_PREFIX "test_wms_capabilities_ocr_p1_2779::")
+
+qt_add_executable(test_wms_provider_ocr_p1_2780
+  test_wms_provider_ocr_p1_2780.cpp
+)
+target_link_libraries(test_wms_provider_ocr_p1_2780 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+)
+target_include_directories(test_wms_provider_ocr_p1_2780 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_wms_provider_ocr_p1_2780 TEST_PREFIX "test_wms_provider_ocr_p1_2780::")
+
+qt_add_executable(test_wms_provider_ocr_p1_2781
+  test_wms_provider_ocr_p1_2781.cpp
+)
+target_link_libraries(test_wms_provider_ocr_p1_2781 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+)
+target_include_directories(test_wms_provider_ocr_p1_2781 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_wms_provider_ocr_p1_2781 TEST_PREFIX "test_wms_provider_ocr_p1_2781::")
+
+qt_add_executable(test_wms_redirect_ocr_p1_2844
+  test_wms_redirect_ocr_p1_2844.cpp
+)
+target_link_libraries(test_wms_redirect_ocr_p1_2844 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+)
+target_include_directories(test_wms_redirect_ocr_p1_2844 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_wms_redirect_ocr_p1_2844 TEST_PREFIX "test_wms_redirect_ocr_p1_2844::")
+
+# OCR P1 #2776/#2849 — URL redaction through sicnu::url::redact() at the
+# probe output and the governance persistence sinks.
+qt_add_executable(test_geospatial_probe_ocr_p1_2776
+  test_geospatial_probe_ocr_p1_2776.cpp
+)
+target_sources(test_geospatial_probe_ocr_p1_2776 PRIVATE support/http_range_server.cpp)
+target_link_libraries(test_geospatial_probe_ocr_p1_2776 PRIVATE
+  Catch2::Catch2WithMain
+  Sicnu::Geospatial
+)
+target_include_directories(test_geospatial_probe_ocr_p1_2776 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_geospatial_probe_ocr_p1_2776 TEST_PREFIX "test_geospatial_probe_ocr_p1_2776::")
+
+sicnu_add_test(test_governance_ocr_p1_2849 TIMEOUT 300)
+
 # QGIS Display Manager tests — independent QGIS layer instances per Data Asset
 qt_add_executable(test_qgis_display_manager
   test_qgis_display_manager.cpp
@@ -13222,6 +13343,15 @@ target_link_libraries(test_agent_ops_core PRIVATE
   sicnu_agent_ops
 )
 sicnu_discover_tests(test_agent_ops_core TEST_PREFIX "test_agent_ops_core::")
+
+# OCR P1 #2760 — the ops session channel must honor the installed course
+# policy and ignore the model-reachable wire domain.
+add_executable(test_agent_ops_ocr_p1_2760 test_agent_ops_ocr_p1_2760.cpp)
+target_link_libraries(test_agent_ops_ocr_p1_2760 PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_agent_ops
+)
+sicnu_discover_tests(test_agent_ops_ocr_p1_2760 TEST_PREFIX "test_agent_ops_ocr_p1_2760::")
 
 # Milestone 3: TaskCenterExecutor Seam & Admission Convergence
 add_executable(test_agent_ops_task_center_executor

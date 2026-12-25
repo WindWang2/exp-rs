@@ -3,6 +3,8 @@
 
 #include "agent_ops/repair_approval.h"
 
+#include "agent/autonomy/autonomy_holder.h"
+
 #include <cassert>
 #include <thread>
 #include <algorithm>
@@ -70,6 +72,44 @@ sicnu::agent_loop::SessionPolicy launchPolicy(const OpsRunRequest &request)
     return policy;
 }
 
+/// OCR P1 #2760: the ops session channel is driven by model-reachable
+/// arguments, so its autonomy policy must resolve like the harness gate does.
+/// An explicitly injected Dependencies::autonomyPolicy is a host-trusted seam
+/// and stays authoritative (existing test contract); the untouched default —
+/// what production assembly constructs, byte-identical to
+/// AutonomyPolicyHolder::researchDefaultPolicy() — defers to the course
+/// policy installed in the holder instead of freezing the research default.
+/// Comparing field-by-field against the research default distinguishes
+/// "never set" from "host set it to the same values" without inventing a
+/// flag: an explicit research-default injection resolves to the same policy
+/// through the holder anyway.
+sicnu::agent::autonomy::AutonomyPolicy effectiveOpsAutonomyPolicy(
+    const OperationsCoordinator::Dependencies &deps)
+{
+    using namespace sicnu::agent::autonomy;
+    const AutonomyPolicy &injected = deps.autonomyPolicy;
+    const AutonomyPolicy researchDefault = AutonomyPolicyHolder::researchDefaultPolicy();
+    const bool untouched =
+        injected.hasLevel == researchDefault.hasLevel &&
+        injected.level == researchDefault.level &&
+        injected.mode == researchDefault.mode &&
+        injected.source == researchDefault.source &&
+        !injected.hasMaxLevel && injected.overrides.empty();
+    if (!untouched)
+        return injected;
+    return AutonomyPolicyHolder::instance().effectivePolicy({});
+}
+
+/// OCR P1 #2760: the wire domain is model-controlled (ops_driver even
+/// defaults an omitted one to "research"), so it must never scope the gate —
+/// a lab student could re-scope themselves out of the structural rule by
+/// claiming a research domain. The ops channel has no host-injected lab
+/// binding and no teacher credential, so its callers are uncredentialed and
+/// stay on the research surface; a teaching deployment enforces its execution
+/// limits through the installed course policy resolved above. (#2301 applies
+/// the same rule to the role field.)
+constexpr const char *kTrustedOpsDomain = "research";
+
 /// The autonomy gate both launch paths share: a fresh launch ("ops:run") and
 /// a continued one ("ops:resume") pass the SAME gate — a resumed session can
 /// execute exactly like a fresh launch, so refusing one and not the other
@@ -80,13 +120,13 @@ bool gateLaunchAutonomy(const OperationsCoordinator::Dependencies &deps, const c
 {
     OpsAutonomyRequest ar;
     ar.mutateKind = ops_mutate::kExecute;
-    ar.domain = request.domain;
+    ar.domain = kTrustedOpsDomain;
     // #2301: request.role is writable by the caller, including a model tool
     // argument. "teacher" must not lift the lab-student execution ban.
     ar.role.clear();
     ar.intent = request.session.intent;
     ar.actionKey = actionKey;
-    const auto gate = gateMutatingOp(effectiveOpsPolicy(deps.autonomyPolicy), ar);
+    const auto gate = gateMutatingOp(effectiveOpsAutonomyPolicy(deps), ar);
     if (gate.allowed)
         return true;
     reasonCode = gate.reasonCode;
@@ -727,7 +767,9 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
 
         RecoveryContext ctx;
         ctx.budgets = request.budgets;
-        ctx.domain = request.domain;
+        // Same rule as gateLaunchAutonomy (#2760): the wire domain never
+        // scopes the recovery gates.
+        ctx.domain = kTrustedOpsDomain;
         // Same rule as gateLaunchAutonomy: a request role is not a credential.
         ctx.role.clear();
         ctx.intent = request.session.intent;
@@ -736,7 +778,7 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
         ctx.humanApprovedRepair = pendingApproval;
         ctx.approvedFindingsDigest = approvedPlanId;
         ctx.approvalNowMs = approvalNowMs();
-        ctx.autonomyPolicy = mDeps.autonomyPolicy;
+        ctx.autonomyPolicy = effectiveOpsAutonomyPolicy(mDeps);
         ctx.replanCount = 0;
         for (const auto &s : result.summary.stages)
             if (s == "replan")

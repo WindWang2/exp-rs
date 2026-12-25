@@ -2577,6 +2577,13 @@ Qgis::RasterInterfaceCapabilities QgsWmsCapabilities::identifyCapabilities() con
 
 // -----------------
 
+/// OCR P1 #2779: hard byte ceiling for a GetCapabilities answer (success or
+/// error body). The reply's read buffer is capped at this size and the
+/// progress handler aborts once the answer grows past it, so a hostile
+/// origin can never buffer more than this — the limit binds at the RECEIVE
+/// stage, not after readAll().
+constexpr qint64 kMaxCapabilitiesResponseBytes = 8ll * 1024 * 1024;
+
 QgsWmsCapabilitiesDownload::QgsWmsCapabilitiesDownload( bool forceRefresh, QObject *parent )
   : QObject( parent )
   , mIsAborted( false )
@@ -2653,6 +2660,10 @@ bool QgsWmsCapabilitiesDownload::downloadCapabilities()
     QgsMessageLog::logMessage( mError, tr( "WMS" ) );
     return false;
   }
+  // OCR P1 #2779: the capabilities budget binds at the RECEIVE stage — a
+  // reply whose read buffer is capped stops pulling bytes off the socket, so
+  // a hostile origin can never buffer more than the limit here.
+  mCapabilitiesReply->setReadBufferSize( kMaxCapabilitiesResponseBytes );
   connect( mCapabilitiesReply, &QNetworkReply::finished, this, &QgsWmsCapabilitiesDownload::capabilitiesReplyFinished, Qt::DirectConnection );
   connect( mCapabilitiesReply, &QNetworkReply::downloadProgress, this, &QgsWmsCapabilitiesDownload::capabilitiesReplyProgress, Qt::DirectConnection );
 
@@ -2675,16 +2686,18 @@ void QgsWmsCapabilitiesDownload::abort()
 
 void QgsWmsCapabilitiesDownload::capabilitiesReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
-  // Hard aggregate byte cap (#2845): a hostile or compromised service can
-  // stream an unbounded document — the inactivity timer does not bound
-  // total bytes, and the full buffer goes straight into XML DOM parsing.
-  // 64 MiB is two orders above real-world capabilities documents.
-  constexpr qint64 kMaxCapabilitiesBytes = 64LL * 1024 * 1024;
-  if ( bytesReceived > kMaxCapabilitiesBytes )
+  // OCR P1 #2779: a reply whose read buffer is capped stops READING past the
+  // budget but never finishes on its own, and downloadProgress stalls at the
+  // buffered byte count (headers included, so slightly below the nominal
+  // cap) — abort here so an oversized capabilities answer terminates with the
+  // typed limit error instead of stalling until the transfer timeout. The
+  // small slack only ever clips an answer within one header-block of the
+  // cap; a legit body that size is conservative-refused, same contract as
+  // the exactly-budget truncation rule.
+  if ( mCapabilitiesReply && bytesReceived >= kMaxCapabilitiesResponseBytes - 4096 )
   {
-    mError = tr( "Download of capabilities failed:\nresponse exceeded the %1 byte safety cap" )
-               .arg( kMaxCapabilitiesBytes );
-    mCapabilitiesReply->abort(); // finished() fires with OperationCanceledError
+    mResponseTooLarge = true;
+    mCapabilitiesReply->abort();
     return;
   }
   QString message = tr( "%1 of %2 bytes of capabilities downloaded." ).arg( bytesReceived ).arg( bytesTotal < 0 ? u"unknown number of"_s : QString::number( bytesTotal ) );
@@ -2726,12 +2739,16 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
           QNetworkRequest request( toUrl );
           request.setAttribute( kHopsAttribute, hops + 1 );
           QgsSetRequestInitiatorClass( request, u"QgsWmsCapabilitiesDownload"_s );
-          // #2753: re-applying authorization on a CROSS-origin redirect would
-          // replay the connection's Basic/authcfg secret to the redirect
-          // target host. Credentials are only re-applied when scheme, host
-          // and effective port all match the reply's origin; the redirect
-          // itself is still followed unauthenticated.
-          const QUrl fromUrl = mCapabilitiesReply->url();
+          // OCR P1 #2844 (same root cause as #2753, fixed for the capabilities
+          // hop by open PR #2863 — its guard is adopted verbatim so the two
+          // branches converge): re-applying authorization on a CROSS-origin
+          // redirect would replay the connection's Basic/authcfg secret to
+          // the redirect target host. Credentials are only re-applied when
+          // scheme, host and effective port all match the ORIGINAL authority
+          // (mBaseUrl — anchoring on the previous hop would let a second,
+          // attacker-side hop re-enable credentials); the redirect itself is
+          // still followed unauthenticated.
+          const QUrl fromUrl = QUrl( mBaseUrl );
           const auto effectivePort = []( const QUrl &url ) -> int
           {
             if ( url.port( -1 ) != -1 )
@@ -2766,6 +2783,8 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
 
           QgsDebugMsgLevel( u"redirected getcapabilities:\n%1 forceRefresh=%2"_s.arg( redirect.toString() ).arg( mForceRefresh ), 2 );
           mCapabilitiesReply = QgsNetworkAccessManager::instance()->get( request );
+          // OCR P1 #2779: the redirected hop carries the same receive-stage cap.
+          mCapabilitiesReply->setReadBufferSize( kMaxCapabilitiesResponseBytes );
 
           if ( sameOrigin && !mAuth.setAuthorizationReply( mCapabilitiesReply ) )
           {
@@ -2819,35 +2838,55 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
         QgsDebugMsgLevel( u"Capabilities reply was cached:\n%1"_s.arg( fromCache ), 2 );
 #endif
 
-        mHttpCapabilitiesResponse = mCapabilitiesReply->readAll();
-
-        if ( mHttpCapabilitiesResponse.isEmpty() )
+        // OCR P1 #2779: an origin that ANNOUNCES an oversized answer is
+        // refused without buffering it at all.
+        const QVariant announcedLength = mCapabilitiesReply->header( QNetworkRequest::ContentLengthHeader );
+        if ( announcedLength.isValid() && announcedLength.toLongLong() > kMaxCapabilitiesResponseBytes )
         {
-          mError = tr( "Capabilities are empty:\n%1" ).arg( mCapabilitiesReply->errorString() );
+          mError = tr( "Download of capabilities failed:\nannounced response length %1 exceeds the %2-byte capabilities limit" )
+                     .arg( announcedLength.toLongLong() ).arg( kMaxCapabilitiesResponseBytes );
+          QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+          mHttpCapabilitiesResponse.clear();
+        }
+        else
+        {
+          mHttpCapabilitiesResponse = mCapabilitiesReply->readAll();
+
+          if ( mHttpCapabilitiesResponse.isEmpty() )
+          {
+            mError = tr( "Capabilities are empty:\n%1" ).arg( mCapabilitiesReply->errorString() );
+          }
         }
       }
     }
     else
     {
-      const QString contentType = mCapabilitiesReply->header( QNetworkRequest::ContentTypeHeader ).toString();
-
-      QString errorMessage;
-      if ( contentType.startsWith( "text/plain"_L1 ) )
-        errorMessage = mCapabilitiesReply->readAll();
-      else
-        errorMessage = mCapabilitiesReply->attribute( QNetworkRequest::HttpReasonPhraseAttribute ).toString();
-
-      if ( errorMessage.isEmpty() )
-        errorMessage = mCapabilitiesReply->errorString();
-
-      // A byte-cap abort already wrote the precise refusal — do not paper
-      // over it with the cancellation phrase (#2845).
-      if ( mError.isEmpty() )
+      // OCR P1 #2779: the progress handler cut an over-budget answer —
+      // report the typed limit, not the bare operation-canceled text.
+      if ( mResponseTooLarge )
       {
+        mError = tr( "Download of capabilities failed:\nresponse exceeded the %1-byte capabilities limit and was cut mid-transfer" )
+                   .arg( kMaxCapabilitiesResponseBytes );
+        QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+        mHttpCapabilitiesResponse.clear();
+      }
+      else
+      {
+        const QString contentType = mCapabilitiesReply->header( QNetworkRequest::ContentTypeHeader ).toString();
+
+        QString errorMessage;
+        if ( contentType.startsWith( "text/plain"_L1 ) )
+          errorMessage = mCapabilitiesReply->readAll();
+        else
+          errorMessage = mCapabilitiesReply->attribute( QNetworkRequest::HttpReasonPhraseAttribute ).toString();
+
+        if ( errorMessage.isEmpty() )
+          errorMessage = mCapabilitiesReply->errorString();
+
         mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
         QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+        mHttpCapabilitiesResponse.clear();
       }
-      mHttpCapabilitiesResponse.clear();
     }
   }
 
