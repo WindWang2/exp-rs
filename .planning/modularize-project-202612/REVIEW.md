@@ -52,12 +52,13 @@
 | 0 | platform | contracts, faultlab, geospatial, grader, operators_core, platform, qgis_core, qgis_native, recipes, repair_planner, ui |
 | 1 | foundation | data, lab, lab_pack, qgis_gui, runtime, sdk, verification |
 | 2 | engine | analysis, dataset, operators, planner, preflight, processing, python, scientific_state, suitability, teaching_admin |
-| 3 | services | app_help, display, explain, experiment, help, jobs, science_context, study, task_center, workflow |
+| 3 | services | app_help, display, explain, experiment, help, jobs, python, science_context, study, task_center, workflow |
 | 4 | application | agent, app_agent_ops, cli, core_bridge, experiment_studio, plugins, session, teaching, workflow_runtime |
 | 5 | shell | app_classify, app_georef, app_obia, app_shell |
 
 - 覆盖：51 模块拥有 79 个库 target；`exprs_sdk`（INTERFACE）、`layer_tree_plugin`/`processing_plugin`（dlopen 插件）列 `excluded_targets` 并写明理由。
-- 模块级链接边 226 条（文本解析，实际以 configure 期 `LINK_LIBRARIES` 校验为准），无环、全部指向同层或更低层。
+- 模块级链接边 223 条（configure 期实际 `LINK_LIBRARIES` 解析；文本解析 226 条），无环、全部指向同层或更低层。
+- `python` 初始在 L2；因它 include L3 的 `display`/`jobs` 头且反向依赖只有 L4 `core_bridge`/L5 `app_shell`，按 D-007 移到 L3（`engine` 少 1、`services` 多 1）。
 - 与目录 1:1 的模块保留目录名；`qgis_core`/`qgis_native`/`qgis_gui` 为上游代码（只做边界声明，不改源码）。
 
 ## 5. 本轮落地的模块化机制
@@ -71,6 +72,6 @@
 
 ## 6. 边界修复与遗留债务
 
-本轮修复：① 模块系统与按模块构建（上节）；② `agent/harness/jsonio.h` → `src/platform/jsonio.h`（Qt-free 叶子；71 个文件 include，原属最高层 `agent`，是 10 个直接 include 2-cycle 的根因；迁移后这些环消失）；③ 合并后 master 的两处编译断点（`dataset_store.h` 重复参数、`operations_coordinator.cpp` 的 optional 策略类型）。
+本轮修复：① 模块系统与按模块构建（上节）；② `agent/harness/jsonio.h` → `src/platform/jsonio.h`（Qt-free 叶子；71 个文件 include，原属最高层 `agent`，是 10 个直接 include 2-cycle 的根因；迁移后这些环消失，共更新 96 个文件/文档/扫描脚本）；③ 合并后 master 的 8 处编译断点（R2/R4）；④ include 方向违规从 77 条（19 对）降到 **0**：`platform` 头文件依赖按 D-003 在 `geospatial/recipes/contracts/lab_pack` 声明，`cli → plugins/python` 声明，`python` 移到 L3 并声明 `display/jobs`（D-007）。
 
 记录在案、未在本轮修复的架构债务（后续按模块推进）：`qgis_core`/`qgis_gui` 巨石与 66% LOC；`operators ↔ processing` 141 文件双向 include；`qgis_analysis → sicnu_processing`；`sicnu_core → app/python`；`plugins_framework → agent`；`data/dataset/experiment → runtime`；58 条前向引用（root 顺序）；跨目录源文件编译与 8 份 sha256 重复实现；`src/verify` 与 `src/verification` 双验证核心；测试 9 库重栈 451 个 + 265 个直接编译生产源码的测试；include 隐私无强制（`${CMAKE_SOURCE_DIR}/src` 全局 include 根）。
