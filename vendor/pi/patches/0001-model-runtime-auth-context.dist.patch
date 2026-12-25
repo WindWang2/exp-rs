@@ -1,15 +1,15 @@
 --- a/dist/core/model-runtime.js
 +++ b/dist/core/model-runtime.js
-@@ -66,7 +66,7 @@
-     providerAvailabilitySeq = new Map();
-     availabilityError;
+@@ -68,7 +68,7 @@
      credentialOperations = new Map();
+     /** Aborted by dispose(), so a replaced runtime starts no new OAuth refresh. */
+     lifetime = new AbortController();
 -    constructor(credentials, config, modelsPath, modelsStore, providers, modelNetworkEnabled) {
 +    constructor(credentials, config, modelsPath, modelsStore, providers, modelNetworkEnabled, authContext) {
          this.credentials = credentials;
          this.config = config;
          this.modelsPath = modelsPath;
-@@ -74,7 +74,7 @@
+@@ -76,7 +76,7 @@
          this.defaultBuiltins = new Map(providers.map((provider) => [provider.id, provider]));
          for (const [providerId, provider] of this.defaultBuiltins)
              this.builtins.set(providerId, provider);
@@ -18,7 +18,7 @@
          this.rebuildProviders();
      }
      static async create(options = {}) {
-@@ -98,7 +98,7 @@
+@@ -100,7 +100,7 @@
              }
              return withRemoteCatalog(provider, options.catalogBaseUrl, builtinModelDataGeneratedAt);
          });
@@ -27,14 +27,14 @@
          runtime.configureRadiusProviders();
          runtime.rebuildProviders();
          const refreshFromNetwork = runtime.modelNetworkEnabled && options.allowModelNetwork === true;
-@@ -779,4 +779,4 @@
+@@ -815,4 +815,4 @@
          return model && !isVirtualModel(model) ? model : undefined;
      }
  }
 -//# sourceMappingURL=model-runtime.js.map
-\ 文件末尾没有换行符
+\ No newline at end of file
 +// Source map omitted for the audited exp-rs AuthContext patch.
-\ 文件末尾没有换行符
+\ No newline at end of file
 --- a/dist/core/model-runtime.d.ts
 +++ b/dist/core/model-runtime.d.ts
 @@ -1,9 +1,11 @@
@@ -50,11 +50,11 @@
      authPath?: string;
      modelsPath?: string | null;
      modelsStore?: ModelsStore;
-@@ -147,4 +149,4 @@
+@@ -166,4 +168,4 @@
      /** A catalog chat model that is not virtual. */
      getPhysicalModel(providerId: string, modelId: string): Model<Api> | undefined;
  }
 -//# sourceMappingURL=model-runtime.d.ts.map
-\ 文件末尾没有换行符
+\ No newline at end of file
 +// Source map omitted for the audited exp-rs AuthContext patch.
-\ 文件末尾没有换行符
+\ No newline at end of file

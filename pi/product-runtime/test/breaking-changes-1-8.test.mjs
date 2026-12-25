@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { PI_VERSION } from "../version.mjs";
 
 const WRAPPER_MODULES = [
   "controlled-session.mjs",
@@ -68,13 +69,13 @@ test("upstream breaking changes (1.8.0, 1.10.0) stay outside the product wrapper
   assert.ok(!wrapper.includes("reachesTools"), "the wrapper must not call the codemode reachesTools API");
   assert.ok(wrapper.includes('"codemode"'), "the exclusion list must keep codemode denied");
 
-  // The installed closure must be the pinned 1.10.0 release carrying the
-  // exact signatures these proofs rely on.
+  // The installed closure must be the pinned release (version.mjs single
+  // source) carrying the exact signatures these proofs rely on.
   const sdkPackage = JSON.parse(await readFile(path.join(nodeModules, "@earendil-works", "pi-coding-agent", "package.json"), "utf8"));
-  assert.equal(sdkPackage.version, "1.10.0");
+  assert.equal(sdkPackage.version, PI_VERSION);
   const extensionsDts = await readFile(path.join(nodeModules, "@earendil-works", "pi-coding-agent", "dist", "core", "extensions", "types.d.ts"), "utf8");
   assert.match(extensionsDts, /registerPendingNamespace\(namespace: ToolNamespace, ready: Promise<unknown>\): void/,
-    "installed 1.10.0 must expose registerPendingNamespace for the external bridge");
+    "installed SDK must expose registerPendingNamespace for the external bridge");
   const sessionManagerDts = await readFile(path.join(nodeModules, "@earendil-works", "pi-coding-agent", "dist", "core", "session-manager.d.ts"), "utf8");
   assert.match(sessionManagerDts, /static open\(path: string, sessionDir\?: string/,
     "installed SDK must expose the open(path, sessionDir?) signature the breaking change describes");

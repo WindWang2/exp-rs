@@ -191,4 +191,35 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
     REQUIRE( ps1.contains( QLatin1String( "exit 3" ) ) );
     REQUIRE( ps1.contains( QLatin1String( "$(if ($failed) { 2 } else { 0 })" ) ) );
   }
+
+  // The Windows-form fail-closed fixes from the empty-pass review (O1/O2/O3/O4)
+  // are locked here too: the -SelfTest entry only runs where pwsh exists, so a
+  // non-Windows host otherwise has no guard against these defects returning.
+  SECTION( "windows form fail-closed invariants are locked" )
+  {
+    // O2: the delivery filter is the single-sourced comma-free wildcard prefix
+    // (a comma-containing Catch2 name parses as several filters, "No tests ran").
+    REQUIRE( ps1.contains( QLatin1String( "$script:DeliveryHarnessFilter = 'Approved Python GUI calls deliver*'" ) ) );
+    REQUIRE( !QRegularExpression( QStringLiteral( "-ArgumentList\\s+'Approved[^']*'" ) ).match( ps1 ).hasMatch() );
+    // O1: the managed-env root is prepared via the prepare harness before the
+    // four-way delivery starts.
+    REQUIRE( ps1.contains( QLatin1String( "test_python_agent_mvp.exe" ) ) );
+    const int preparePos = ps1.indexOf( QLatin1String( "Python agent prepares an environment and delivers a verified NDVI change mask" ) );
+    const int deliveryPos = ps1.indexOf( QLatin1String( "Start-Process -FilePath $harnessExe" ) );
+    REQUIRE( preparePos >= 0 );
+    REQUIRE( deliveryPos > preparePos );
+    // O4: Pi combos are required and the exact four-way inventory fails closed.
+    REQUIRE( ps1.contains( QLatin1String( "$driverEnv['SICNU_TEST_REQUIRE_PI'] = '1'" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "$script:RequiredScreenshotNames" ) ) );
+    for ( const char *image : { "fourway-en-native.png", "fourway-en-pi.png",
+                                "fourway-zh_CN-native.png", "fourway-zh_CN-pi.png" } )
+      REQUIRE( ps1.contains( QString::fromLatin1( image ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "did not produce the exact four-way screenshot inventory" ) ) );
+    // O3: the report platform is host-derived, never a hardcoded literal.
+    REQUIRE( ps1.contains( QLatin1String( "function Get-HostPlatform" ) ) );
+    REQUIRE( ps1.contains( QLatin1String( "platform        = Get-HostPlatform" ) ) );
+    REQUIRE( !ps1.contains( QLatin1String( "platform        = 'windows'" ) ) );
+    // The -SelfTest entry exercises these invariants where pwsh exists.
+    REQUIRE( ps1.contains( QLatin1String( "[switch]$SelfTest" ) ) );
+  }
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
 import { redactCheckpoint } from "../protocol.mjs";
-import { CheckpointError } from "../checkpoint.mjs";
+import { CheckpointError, CHECKPOINT_PI_VERSION } from "../checkpoint.mjs";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const bindings = {
@@ -19,7 +19,7 @@ const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2
 // assistant toolCall round, the host toolResult, and a final assistant turn.
 function baseCheckpoint() {
   return {
-    schema: "sicnu.pi-checkpoint/1", piVersion: "1.10.0",
+    schema: "sicnu.pi-checkpoint/1", piVersion: CHECKPOINT_PI_VERSION,
     checkpointId: "cp-1", conversationId: bindings.conversationId, projectId: bindings.projectId,
     completedRunId: "run-1", toolRevision: bindings.toolRevision,
     sdkReceiptSha256: bindings.sdkReceiptSha256, systemPromptSha256: bindings.systemPromptSha256,

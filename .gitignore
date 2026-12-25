@@ -994,3 +994,7 @@ r6_dev.cmd
 !.planning/foundation-jsonio-defense-in-depth-202612/
 .planning/foundation-jsonio-defense-in-depth-202612/*
 !.planning/foundation-jsonio-defense-in-depth-202612/*.md
+# Pi SDK 1.11 upgrade + Windows probe readiness track planning notes (markdown only).
+!.planning/pi-sdk-1-11-and-probe-readiness-202612/
+.planning/pi-sdk-1-11-and-probe-readiness-202612/*
+!.planning/pi-sdk-1-11-and-probe-readiness-202612/*.md

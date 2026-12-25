@@ -61,7 +61,7 @@ QByteArray checkpointJson( const ConversationCheckpointBinding &ids )
         { QStringLiteral( "message" ), QJsonObject{ { QStringLiteral( "role" ), QStringLiteral( "assistant" ) },
                                                       { QStringLiteral( "content" ), QStringLiteral( "Fixture answer" ) } } } };
     const QJsonObject document{ { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) },
-        { QStringLiteral( "piVersion" ), QStringLiteral( "1.10.0" ) },
+        { QStringLiteral( "piVersion" ), QStringLiteral( "1.11.0" ) },
         { QStringLiteral( "checkpointId" ), QStringLiteral( "checkpoint-1" ) },
         { QStringLiteral( "completedRunId" ), QStringLiteral( "run-1" ) },
         { QStringLiteral( "projectId" ), ids.projectId },

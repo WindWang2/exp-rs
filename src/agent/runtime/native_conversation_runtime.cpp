@@ -16,15 +16,29 @@ constexpr int kMaxModelRequests = 16;
 constexpr int kMaxToolAttempts = 32;
 constexpr int kMaxPendingTools = 16;
 constexpr qsizetype kMaxToolResultBytes = 512 * 1024;
-// #2847: per-line and per-tool-argument caps alone cannot bound a stream of
-// small legal chunks — the aggregate content/reasoning buffers and the
-// whole response need their own ceilings. 2M chars/channel (~4 MiB of
-// UTF-16 each) is far beyond any legitimate answer (~400k chars for a
-// 100k-token response); 10 minutes wall clock is far beyond interactive
-// use while still bounding a drip-fed infinite stream (the transfer
-// timeout is an INACTIVITY timer and never fires on steady small chunks).
-constexpr qsizetype kMaxAggregateResponseChars = 2 * 1024 * 1024;
-constexpr int kMaxResponseWallClockMs = 10 * 60 * 1000;
+// #2847: a hostile or broken endpoint can keep the stream alive with tiny
+// legal SSE lines, so the per-line and inactivity bounds alone never stop a
+// runaway response. Each single model response is bounded by an aggregate
+// content/reasoning byte budget and a total wall-clock deadline.
+constexpr qint64 kMaxResponseBytes = 16 * 1024 * 1024;
+constexpr int kResponseDeadlineMs = 10 * 60 * 1000;
+
+/// Overrides for the per-response budgets (#2847); the defaults above stay the
+/// product behavior. Mirrors the SICNU_LLM_TRANSFER_TIMEOUT_MS idiom: a valid
+/// positive value replaces the default; anything else keeps it.
+qint64 configuredResponseMaxBytes()
+{
+  bool ok = false;
+  const int value = qEnvironmentVariableIntValue( "SICNU_NATIVE_RESPONSE_MAX_BYTES", &ok );
+  return ok && value > 0 ? static_cast<qint64>( value ) : kMaxResponseBytes;
+}
+
+int configuredResponseDeadlineMs()
+{
+  bool ok = false;
+  const int value = qEnvironmentVariableIntValue( "SICNU_NATIVE_RESPONSE_DEADLINE_MS", &ok );
+  return ok && value > 0 ? value : kResponseDeadlineMs;
+}
 
 QJsonObject toolError( const QString &code )
 {
@@ -37,6 +51,12 @@ QJsonObject toolError( const QString &code )
 NativeConversationRuntime::NativeConversationRuntime( QObject *parent )
   : AgentConversationRuntime( parent ), m_client( new LlmStreamingClient( this ) )
 {
+  m_responseTimer.setSingleShot( true );
+  connect( &m_responseTimer, &QTimer::timeout, this, [this] {
+    // Fires on the event loop, never inside the transport's signal stack.
+    if ( !m_active || !m_transportActive ) return;
+    finishRun( false, tr( "Native model response exceeded its total time limit." ) );
+  } );
   connect( m_client, &LlmStreamingClient::usageReceived, this, [this]( const QJsonObject &usage ) {
     if ( !m_active || !m_transportActive ) return;
     const QString run = m_runId;
@@ -44,27 +64,25 @@ NativeConversationRuntime::NativeConversationRuntime( QObject *parent )
   } );
   connect( m_client, &LlmStreamingClient::contentTokenReceived, this, [this]( const QString &text ) {
     if ( !m_active || !m_transportActive ) return;
-    if ( m_content.size() + text.size() > kMaxAggregateResponseChars )
+    const qint64 bytes = static_cast<qint64>( text.toUtf8().size() );
+    if ( m_responseBytes + bytes > m_responseByteLimit )
     {
-      // Cancel on the next loop turn — aborting inside the transport's own
-      // token emission would unwind finished/error synchronously through
-      // this handler. Until the cancel lands, further over-cap tokens hit
-      // this same branch without appending, so memory stays bounded.
-      m_responseError = tr( "Native model content exceeded the aggregate size limit." );
-      QTimer::singleShot( 0, m_client, [client = m_client] { client->cancel(); } );
+      exceedResponseLimit();
       return;
     }
+    m_responseBytes += bytes;
     m_content += text;
     emit contentDelta( m_runId, text );
   } );
   connect( m_client, &LlmStreamingClient::reasoningTokenReceived, this, [this]( const QString &text ) {
     if ( !m_active || !m_transportActive ) return;
-    if ( m_reasoning.size() + text.size() > kMaxAggregateResponseChars )
+    const qint64 bytes = static_cast<qint64>( text.toUtf8().size() );
+    if ( m_responseBytes + bytes > m_responseByteLimit )
     {
-      m_responseError = tr( "Native model reasoning exceeded the aggregate size limit." );
-      QTimer::singleShot( 0, m_client, [client = m_client] { client->cancel(); } );
+      exceedResponseLimit();
       return;
     }
+    m_responseBytes += bytes;
     m_reasoning += text;
     emit reasoningDelta( m_runId, text );
   } );
@@ -185,20 +203,11 @@ void NativeConversationRuntime::sendNextResponse()
   m_responseError.clear();
   m_batch.clear();
   m_batchPublished = false;
+  m_responseBytes = 0;
+  m_responseByteLimit = configuredResponseMaxBytes();
+  m_responseTimer.start( configuredResponseDeadlineMs() );
   m_transportActive = true;
   const quint64 epoch = m_epoch;
-  // Total wall-clock deadline per model request (#2847): the transfer timeout
-  // only measures silence, so a hostile endpoint drip-feeding small chunks
-  // would otherwise hold the run open forever. The serial guard keeps a
-  // stale deadline from killing the NEXT request after this one completes.
-  const quint64 requestSerial = ++m_requestSerial;
-  QTimer::singleShot( kMaxResponseWallClockMs, this, [this, epoch, requestSerial] {
-    if ( m_active && m_transportActive && m_epoch == epoch && m_requestSerial == requestSerial )
-    {
-      m_responseError = tr( "Native model response exceeded the total time limit." );
-      m_client->cancel();
-    }
-  } );
   QPointer<NativeConversationRuntime> alive( this );
   const QString run = m_runId;
   emit responseStarted( run );
@@ -273,6 +282,23 @@ void NativeConversationRuntime::collectRefusal( const QJsonObject &detail )
   // Only the transport's controlled reason code is a diagnostic. Do not
   // forward raw model names/argument text that might echo a secret.
   emit toolCallRefused( m_runId, { { QStringLiteral( "reason" ), detail.value( QStringLiteral( "reason" ) ).toString() } } );
+}
+
+void NativeConversationRuntime::exceedResponseLimit()
+{
+  // Called from inside the transport's parse stack: record the typed failure
+  // and leave the stack before the terminal settles the run. The silent
+  // transport cancellation stops further tokens; the queued finishRun is the
+  // explicit terminal (cancel() itself emits none). The message is captured
+  // by value so a later transport error cannot rewrite the attribution
+  // between the exceed point and the queued settle.
+  const QString failure = tr( "Native model response exceeded its aggregate size limit." );
+  m_responseError = failure;
+  const quint64 epoch = m_epoch;
+  m_client->cancel();
+  QTimer::singleShot( 0, this, [this, epoch, failure] {
+    if ( m_active && m_epoch == epoch ) finishRun( false, failure );
+  } );
 }
 
 QJsonObject NativeConversationRuntime::assistantMessage() const
@@ -383,6 +409,7 @@ void NativeConversationRuntime::finishRun( bool aborted, const QString &error )
   ++m_epoch;
   m_active = false;
   m_transportActive = false;
+  m_responseTimer.stop();
   m_advanceScheduled = false;
   m_batchPublished = false;
   m_dispatchingBatch = false;
