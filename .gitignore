@@ -1010,3 +1010,8 @@ r6_dev.cmd
 !.planning/security-output-transactions-and-contracts-202612/
 .planning/security-output-transactions-and-contracts-202612/*
 !.planning/security-output-transactions-and-contracts-202612/*.md
+
+# Modularization track planning notes (markdown only).
+!.planning/modularize-project-202612/
+.planning/modularize-project-202612/*
+!.planning/modularize-project-202612/*.md
