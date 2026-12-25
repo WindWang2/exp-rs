@@ -252,3 +252,50 @@
 | gate 8 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/foundation-fast-suite-green-202612b/GOAL.md \| grep -vc "grep -E"` | `0` |
 | gate 1 | `python3 scripts/dev/run_fast_suite.py --dry-run`（Phase 0 记录：`fast suite: 12925 tests -> 65 chunks of 200`，exit 0） | 通过 |
 | gate 5 | 新增跳过 1 处（环境事实探测，BASELINE 跳过登记表）；以历史失败为条件 = 0 | 通过 |
+
+## 收尾报告 — runbook 第 9 步（2026-12-25 14:40–14:45）
+
+**结论：本地工作全部完成并提交；runbook 第 6 步 `git push` 被宿主网络故障阻塞（TLS 连接失败），第 7 步 `gh pr create` 无法执行（GitHub API 不可达）。按 runbook 第 9 步记录并停止。**
+
+### 已完成轮次
+
+| 轮 | 内容 | 提交 |
+| --- | --- | --- |
+| Phase 0 | worktree + configure + GOAL/BASELINE 落盘 | 8cd6ec3473 等 |
+| 接续 | 第六波 14 提交 cherry-pick + 34 文件采纳 | 406c3b8778 … 3f3a56e582 |
+| R1 | 全量基线（第 1/2 次）：65 块 / 12925 / 12799 通过 / 91 失败 / 35 跳过 / 6060 s；91 条逐条定级 | — |
+| R2–R11（批次 1–7） | 产品修复 8 + 测试修复 29 + wave7 2 + recipe 参考对齐；重建 exit 0；整二进制 62 个：57 全绿 | `e4efd6c1c3` |
+| R-final | 收尾全量复跑（第 2/2 次）：65 块 / 12925 / 12836 通过 / 54 失败 / 35 跳过 / 0 Not Run / 0 killed / 5895.0 s | — |
+| Phase 6 | 子代理 #2/#3 配额失败 → 主代理内联完成（REVIEW_LOG #2/#3，P0/P1 = 0） | — |
+| R-batch8 | W4-44 hillshade 结构性掩码（产品）+ 4 文件 InspectorHost containment（测试）；定向复验全绿（W4-44 11/11、#2094 2/2、`test_explain_step_panel` 16/16 ×2、ctest containment 5/5） | `6fdfe401df` |
+| Phase 7（本地部分） | PR_BODY 四表 + CHANGELOG + 存在性断言（两条均空输出）+ gate 6/7/8 复跑（0/0/0） | `6fdfe401df` |
+
+### 清偿现状
+
+- R1 91 条：43 条已清偿（fixed-product 8、fixed-test 33、wave7 2）；48 条有书面理由（PR_BODY 表 2：out-of-write-scope 17 + deferred-qgis-vendored 1；表 3：deferred-owned-by-PR 30）。
+- 收尾全量复跑（`e4efd6c1c3` 树）54 失败 = R1 余留 49 + 新失败 5；批次 8 定向修复并复验其中 6 条（新失败 5 条中的 5 条 + R1 余留 RE-2）→ 树终态余留 48 条（同上三表）。
+- gate 1/2/5/6/7/8 已通过并留证；gate 4：终跑 failed = 54，每条均落在 PR_BODY 表 2/表 3 中（类别、复现命令、理由齐备）。
+
+### 失败步骤原文与退出码
+
+| 步骤 | 命令 | 退出码 | stderr 原文 |
+| --- | --- | --- | --- |
+| runbook 第 6 步（第一次） | `git push -u origin zcode/foundation-fast-suite-green-202612b` | 128 | `致命错误：无法访问 'https://github.com/WindWang2/exp-rs.git/'：TLS connect error: error:0A000126:SSL routines::unexpected eof while reading` |
+| runbook 第 6 步（重试） | 同上 | 128 | 同上（不含 hook/BLOCKED 字样，按 runbook 不再重试） |
+| rebase 前 fetch | `git fetch origin` ×3 | 128 | 同上 |
+| 远端探测 | `git ls-remote origin HEAD` | 128 | 同上 |
+| 连通性探测 | `curl -sS -o /dev/null -w '%{http_code}' https://github.com/` | 35 | `curl: (35) TLS connect error: error:0A000126:SSL routines::unexpected eof while reading`（http=000）；`https://api.github.com/` 同为 000 |
+| gh 认证 | `gh auth status` | 1 | `X Failed to log in to github.com account WindWang2 (keyring)` / `The token in keyring is invalid.` |
+| gh API | `gh api user --jq .login` | 1 | `Get "https://api.github.com/user": EOF` |
+| runbook 第 7 步 | `gh pr create …` | — | 未执行（GitHub API 不可达） |
+
+### 当前分支状态（可推送时直接续跑）
+
+- HEAD = `6fdfe401df`（`zcode/foundation-fast-suite-green-202612b`），工作树干净；基线 `origin/master` = `8de0c23f44`（最后一次成功 fetch 12:14：master 未前进，无需 rebase）。
+- `PR_BODY.md` 已就绪（`.planning/foundation-fast-suite-green-202612b/PR_BODY.md`，含四张表与「未使用 CI，验收全部来自本地命令」声明）。
+- 网络恢复后的续跑命令：
+  ```
+  git fetch origin && git rebase origin/master
+  git push -u origin zcode/foundation-fast-suite-green-202612b
+  gh pr create --base master --head zcode/foundation-fast-suite-green-202612b --title "test: 全量快速套件 352 条失败清偿 + 上游回归（#2865）+ 本地分块运行器" --body-file .planning/foundation-fast-suite-green-202612b/PR_BODY.md
+  ```
