@@ -446,12 +446,12 @@ TEST_CASE( "dataset store: corrupt annotation rows surface through scanError [F-
     CHECK_FALSE( historyError.isEmpty() );
 
     QString tipsError;
-    const auto tips = store.annotationsOfSample( sample.sampleId(), versionId, 100, &tipsError );
+    const auto tips = store.annotationsOfSample( sample.sampleId(), 100, &tipsError, versionId );
     CHECK( tips.isEmpty() );
     CHECK_FALSE( tipsError.isEmpty() );
 
     QString tipError;
-    const auto tip = store.latestAnnotationTip( sample.sampleId(), versionId, &tipError );
+    const auto tip = store.latestAnnotationTip( sample.sampleId(), &tipError, versionId );
     CHECK_FALSE( tip.has_value() );
     CHECK_FALSE( tipError.isEmpty() );
 }

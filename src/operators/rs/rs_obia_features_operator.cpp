@@ -11,12 +11,14 @@
 #include "analysis/segmentation/rs_segment_features.h"
 #include "analysis/segmentation/rs_segment_map.h"
 
+#include "data/raster_grid_compat.h"
 #include "geospatial/util/atomic_fs.h"
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "processing/gdal/gdal_grid_compat.h"
 
 #include <QFile>
 #include <QString>
@@ -111,10 +113,12 @@ Json::Value RsObiaFeaturesOperator::run(const Json::Value& params, RSOperatorCon
     if (bands.empty())
         throw RSOperatorError(ErrorCode::InvalidParameter, "No bands selected");
 
-    // Grid alignment (#2798): the label raster must cover the SAME pixels as
-    // the source — equal dimensions alone are not a pixel-grid match. A
-    // same-size labels raster shifted by one pixel or reprojected to another
-    // CRS used to pass here and silently mis-assigned segment spectra.
+    // Grid alignment: the label raster must cover the same pixels as the
+    // source — the same dimensions AND the same spatial grid (CRS +
+    // geotransform, shared compareGrids service, ADR-0065 / A4). Same size
+    // alone is not the same grid (#2798): a label raster shifted by one
+    // pixel (or carrying another CRS) silently mis-mapped segment ids to
+    // source pixels and poisoned every extracted statistic.
     GdalDatasetWrapper labelsDs;
     if (!labelsDs.open(QString::fromStdString(labelsPath)))
         throw RSOperatorError(ErrorCode::GdalError, "Failed to open labels");
@@ -123,47 +127,16 @@ Json::Value RsObiaFeaturesOperator::run(const Json::Value& params, RSOperatorCon
                               "Labels grid (" + std::to_string(labelsDs.width()) + "x" +
                                   std::to_string(labelsDs.height()) +
                               ") does not match the source raster (" +
-                                  std::to_string(ds.width()) + "x" + std::to_string(ds.height()) + ")");
+                              std::to_string(ds.width()) + "x" + std::to_string(ds.height()) + ")");
     {
-        const std::array<double, 6> srcGt = ds.geoTransform();
-        const std::array<double, 6> lblGt = labelsDs.geoTransform();
-        double scale = 0.0;
-        for ( int i : {0, 1, 3, 4} )
-            scale = std::max( scale, std::abs( srcGt[i] ) );
-        const double tol = 1e-9 * std::max( 1.0, scale );
-        for ( int i = 0; i < 6; ++i )
-        {
-            if ( std::abs( srcGt[i] - lblGt[i] ) > tol )
-            {
-                labelsDs.close();
-                throw RSOperatorError( ErrorCode::InvalidInputData,
-                                       "Labels geotransform does not match the source raster - "
-                                       "same dimensions are not the same pixel grid" );
-            }
-        }
-        const QString srcWkt = ds.projection();
-        const QString lblWkt = labelsDs.projection();
-        if ( srcWkt.isEmpty() != lblWkt.isEmpty() )
-        {
+        const data::GridCompatReport report = data::compareGrids(
+            sicnu::processing::gridFromDataset(ds), sicnu::processing::gridFromDataset(labelsDs));
+        if (!report.compatible()) {
+            std::string reason = "labels are not on the source raster's pixel grid";
+            if (const auto primary = report.primaryBlocking())
+                reason += ": " + primary->message.toStdString();
             labelsDs.close();
-            throw RSOperatorError( ErrorCode::InvalidInputData,
-                                   "Labels CRS does not match the source raster (one side is unreferenced)" );
-        }
-        if ( !srcWkt.isEmpty() )
-        {
-            OGRSpatialReferenceH srcCrs = OSRNewSpatialReference( srcWkt.toUtf8().constData() );
-            OGRSpatialReferenceH lblCrs = OSRNewSpatialReference( lblWkt.toUtf8().constData() );
-            const bool same = srcCrs && lblCrs && OSRIsSame( srcCrs, lblCrs );
-            if ( srcCrs )
-                OSRDestroySpatialReference( srcCrs );
-            if ( lblCrs )
-                OSRDestroySpatialReference( lblCrs );
-            if ( !same )
-            {
-                labelsDs.close();
-                throw RSOperatorError( ErrorCode::InvalidInputData,
-                                       "Labels CRS does not match the source raster" );
-            }
+            throw RSOperatorError(ErrorCode::InvalidInputData, reason);
         }
     }
     labelsDs.close();

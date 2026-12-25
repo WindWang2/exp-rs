@@ -63,7 +63,17 @@ void writeFakeOtbCli(const QTemporaryDir& tempDir) {
     const QString program = tempDir.filePath(QStringLiteral("otbcli_TimeoutProbe"));
     QFile script(program);
     REQUIRE(script.open(QIODevice::WriteOnly | QIODevice::Text));
-    REQUIRE(script.write("#!/bin/sh\nexit 0\n") != -1);
+    // Real OTB writes its declared -out target on success; the staged
+    // publish contract (#2768) fails a run whose output file is missing.
+    const char* scriptText =
+        "#!/bin/sh\n"
+        "prev=\n"
+        "for arg in \"$@\"; do\n"
+        "  if [ \"$prev\" = \"-out\" ]; then : > \"$arg\"; fi\n"
+        "  prev=$arg\n"
+        "done\n"
+        "exit 0\n";
+    REQUIRE(script.write(scriptText) != -1);
     script.close();
     REQUIRE(QFile::setPermissions(program,
                                   QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));

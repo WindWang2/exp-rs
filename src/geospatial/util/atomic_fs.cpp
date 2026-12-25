@@ -364,30 +364,53 @@ bool removeFileQuiet( const std::string &path )
 
 std::vector<std::string> sidecarsFor( const std::string &mainPath )
 {
-  // Shapefile-family sidecars share the .shp stem (X.shp → X.shx/X.dbf/...);
-  // everything else (world files, PAM, ESRI XML) appends to the full name.
-  static const char *kReplacedSuffixes[] = { ".shx", ".dbf", ".prj", ".qpj", ".cpg", ".sbn", ".sbx", ".qix" };
-  // ".sicnu-manifest.json" (io/finalize_manifest.h) joins the appended
-  // family so the finalize manifest rides the group transaction:
-  // published sidecar-first, cleaned by discardStaged, swept with the group.
-  static const char *kAppendedSuffixes[] = { ".shp.xml", ".tfw", ".aux", ".aux.xml", ".jpw", ".jgw",
+  // Shapefile-family sidecars and world files share the main file's stem
+  // (X.shp → X.shx/X.dbf, X.tif → X.tfw); PAM (.aux.xml), external overviews
+  // (.ovr) and the finalize manifest (.sicnu-manifest.json) append to the
+  // full name. Main extension matching is case-insensitive (X.SHP works),
+  // and both lower/upper shapefile sidecar spellings sit at fixed list
+  // positions so staged and target vectors stay index-aligned (#2768).
+  static const char *kStemSuffixes[] = { ".shx", ".SHX", ".dbf", ".DBF", ".prj", ".PRJ",
+                                         ".qpj", ".cpg", ".sbn", ".sbx", ".qix" };
+  static const char *kAppendedSuffixes[] = { ".aux", ".aux.xml", ".ovr",
                                              ".sicnu-manifest.json" };
 
+  auto asciiLower = []( std::string s ) {
+    for ( char &c : s )
+      if ( c >= 'A' && c <= 'Z' )
+        c = static_cast<char>( c - 'A' + 'a' );
+    return s;
+  };
+
   std::string stem = mainPath;
-  static const char *kMainExtensions[] = { ".shp", ".gpkg", ".tif", ".nc" };
+  std::string lowerExt;
+  static const char *kMainExtensions[] = { ".shp", ".gpkg", ".tif", ".nc", ".jpg", ".jpeg" };
   for ( const char *mainExtension : kMainExtensions )
   {
-    if ( mainPath.size() > strlen( mainExtension )
-         && mainPath.compare( mainPath.size() - strlen( mainExtension ), strlen( mainExtension ), mainExtension ) == 0 )
+    const std::size_t extLen = strlen( mainExtension );
+    if ( mainPath.size() > extLen
+         && asciiLower( mainPath.substr( mainPath.size() - extLen ) ) == mainExtension )
     {
-      stem = mainPath.substr( 0, mainPath.size() - strlen( mainExtension ) );
+      stem = mainPath.substr( 0, mainPath.size() - extLen );
+      lowerExt = mainExtension;
       break;
     }
   }
 
   std::vector<std::string> sidecars;
-  for ( const char *suffix : kReplacedSuffixes )
+  for ( const char *suffix : kStemSuffixes )
     sidecars.push_back( stem + suffix );
+  // Conditional entries keyed ONLY on lowerExt (identical for staged and
+  // target of a group), never on file existence — keeps index pairing exact.
+  if ( lowerExt == ".shp" )
+    sidecars.push_back( stem + ".shp.xml" );
+  if ( lowerExt == ".tif" )
+    sidecars.push_back( stem + ".tfw" );
+  else if ( lowerExt == ".jpg" || lowerExt == ".jpeg" )
+  {
+    sidecars.push_back( stem + ".jgw" );
+    sidecars.push_back( stem + ".jpw" );
+  }
   for ( const char *suffix : kAppendedSuffixes )
     sidecars.push_back( mainPath + suffix );
   return sidecars;

@@ -146,7 +146,7 @@ QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
                                                   const QStringList &metricNames,
                                                   const QString &scope,
                                                   qint64 abstentions,
-                                                  qint64 missingEvaluable )
+                                                  qint64 missingPredictions )
 {
     QVector<MetricResult> out;
     const QString defVer = QStringLiteral( "exp-rs.evaluation/1" );
@@ -168,11 +168,11 @@ QVector<MetricResult> metricResultsFromConfusion( const ConfusionMatrix &matrix,
     // diagonal stays matrix-pure (per-class metrics are untouched); the
     // DENOMINATOR grows by the abstained predictions, so a model that
     // answers nothing scores ~0 instead of the scored-only fraction.
-    // #2785: truth rows with no prediction at all extend the denominator
-    // the same way abstentions do — a model evaluated on 1% of the truth
-    // must not score the accuracy of that 1%.
+    // #2785: unmatched EVALUABLE truth rows (passed as abstentions +
+    // non-abstention missingPredictions) count as wrong too — without them
+    // a model answering 1 of 100 truth rows correctly scored 1.0.
     const qint64 scored = matrix.total();
-    const qint64 denominator = scored + abstentions + missingEvaluable;
+    const qint64 denominator = scored + abstentions + missingPredictions;
     const double headlineAccuracy =
         denominator > 0 ? matrix.overallAccuracy() * double( scored ) / double( denominator )
                         : 0.0;
@@ -450,12 +450,19 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
     }
 
     // Truth rows that contributed no matrix cell: either no prediction row
-    // exists for the sample, or its prediction was skipped above.
+    // exists for the sample, or its prediction was skipped above. Also count
+    // the EVALUABLE subset (non-empty label, not on ignoreLabels): evaluation.h
+    // excludes ignored/unlabelled rows from ALL metric denominators.
     qint64 truthRowsWithoutMatrixCell = 0;
+    qint64 unmatchedEvaluableTruthRows = 0;
     for ( const BenchmarkTruth &truth : request.truths )
     {
-        if ( !matchedIds.contains( truth.sampleId ) )
-            ++truthRowsWithoutMatrixCell;
+        if ( matchedIds.contains( truth.sampleId ) )
+            continue;
+        ++truthRowsWithoutMatrixCell;
+        if ( !truth.truthClass.isEmpty() && labelIndex.contains( truth.truthClass )
+             && !def.protocol().ignoreLabels().contains( truth.truthClass ) )
+            ++unmatchedEvaluableTruthRows;
     }
 
     // #2785: evaluable truth rows with NO prediction row at all count as
@@ -528,9 +535,16 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
     rawMetrics.insert( QStringLiteral( "coverage" ), coverage );
     result.setRawMetrics( rawMetrics );
     result.metrics() =
-        metricResultsFromConfusion( matrix, def.metricNames(),
-                                    QStringLiteral( "subset:%1" ).arg( def.protocol().subset() ),
-                                    predictionsAbstained, missingEvaluable );
+        metricResultsFromConfusion(
+            matrix, def.metricNames(),
+            QStringLiteral( "subset:%1" ).arg( def.protocol().subset() ),
+            predictionsAbstained,
+            // Abstained rows are already inside unmatchedEvaluableTruthRows
+            // (abstention skips before matchedIds.insert) — pass ONLY the
+            // non-abstention remainder so each row is counted exactly once.
+            unmatchedEvaluableTruthRows > predictionsAbstained
+                ? unmatchedEvaluableTruthRows - predictionsAbstained
+                : 0 );
 
     // Honest reproducibility gaps — never fabricate a score.
     QStringList gaps;

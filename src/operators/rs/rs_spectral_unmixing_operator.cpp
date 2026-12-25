@@ -13,6 +13,7 @@
 #include "geospatial/util/atomic_fs.h"
 #include "rs_spectral_reference_input.h"
 #include "rs_partial_output_guard.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <gdal.h>
 
