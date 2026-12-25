@@ -979,7 +979,6 @@ QVector<AnnotationRecord> DatasetStore::annotationHistory( const QString &annota
 }
 
 QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &sampleId,
-                                                             const QString &datasetVersionId,
                                                              qint64 limit,
     QString *scanError,
     const QString &datasetVersionId ) const

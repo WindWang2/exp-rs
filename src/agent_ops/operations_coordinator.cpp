@@ -76,27 +76,14 @@ sicnu::agent_loop::SessionPolicy launchPolicy(const OpsRunRequest &request)
 /// arguments, so its autonomy policy must resolve like the harness gate does.
 /// An explicitly injected Dependencies::autonomyPolicy is a host-trusted seam
 /// and stays authoritative (existing test contract); the untouched default —
-/// what production assembly constructs, byte-identical to
-/// AutonomyPolicyHolder::researchDefaultPolicy() — defers to the course
+/// what production assembly constructs, nullopt — defers to the course
 /// policy installed in the holder instead of freezing the research default.
-/// Comparing field-by-field against the research default distinguishes
-/// "never set" from "host set it to the same values" without inventing a
-/// flag: an explicit research-default injection resolves to the same policy
-/// through the holder anyway.
 sicnu::agent::autonomy::AutonomyPolicy effectiveOpsAutonomyPolicy(
     const OperationsCoordinator::Dependencies &deps)
 {
     using namespace sicnu::agent::autonomy;
-    const AutonomyPolicy &injected = deps.autonomyPolicy;
-    const AutonomyPolicy researchDefault = AutonomyPolicyHolder::researchDefaultPolicy();
-    const bool untouched =
-        injected.hasLevel == researchDefault.hasLevel &&
-        injected.level == researchDefault.level &&
-        injected.mode == researchDefault.mode &&
-        injected.source == researchDefault.source &&
-        !injected.hasMaxLevel && injected.overrides.empty();
-    if (!untouched)
-        return injected;
+    if ( deps.autonomyPolicy.has_value() )
+        return *deps.autonomyPolicy;
     return AutonomyPolicyHolder::instance().effectivePolicy({});
 }
 

@@ -342,7 +342,7 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
     QString outErr;
     if (!out.create(stagedOutPath, width, height, bandCount,
                     static_cast<int>(GDT_Float32), refTransform, refProjection, &outErr)) {
-        sicnu::geo::atomic_fs::removeFileQuiet( stagedOutPath );
+        sicnu::geo::atomic_fs::removeFileQuiet( stagedOutPath.toStdString() );
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "failed to create output: " + outErr.toStdString());
     }

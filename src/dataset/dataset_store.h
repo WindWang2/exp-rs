@@ -287,7 +287,6 @@ class DatasetStore
     /// another version's QA/leakage audit. Empty (legacy) keeps the old
     /// union-across-versions semantics.
     QVector<AnnotationRecord> annotationsOfSample( const QString &sampleId,
-                                                   const QString &datasetVersionId,
                                                    qint64 limit = 1000,
         QString *scanError = nullptr,
         const QString &datasetVersionId = QString() ) const;
