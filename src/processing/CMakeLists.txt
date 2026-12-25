@@ -385,6 +385,8 @@ add_library(sicnu_run_history_core STATIC
     framework/run_record.h
     framework/run_record_store.cpp
     framework/run_record_store.h
+    framework/run_record_export.cpp
+    framework/run_record_export.h
 )
 add_library(Sicnu::run_history_core ALIAS sicnu_run_history_core)
 target_include_directories(sicnu_run_history_core PUBLIC

@@ -23,8 +23,8 @@ in-product runtime disables those built-ins (no Shell, arbitrary file I/O,
 arbitrary extensions, or Codemode). The external extension below still owns
 its own stdio transport so a standalone Pi CLI can drive exp-rs without
 relying on Pi's built-in MCP client — that ownership is what the drift guard
-(`test/no_drift.test.mjs`) and the r41/r42 e2e pin (r41 is the frozen 1.8.0
-record; r42 pins the current 1.10.0 CLI). Loading with an isolated
+(`test/no_drift.test.mjs`) and the per-release e2e pin (r40/r41/r42 are the
+frozen 1.7.0 / 1.8.0 / 1.10.0 records; r44 pins the current 1.11.0 CLI). Loading with an isolated
 configuration directory (`PI_CODING_AGENT_DIR`, or the `--agent-dir`
 flag) keeps the CLI's settings, auth and sessions out of the user-level
 `~/.pi`; `docs/agent/pi-external-bridge.md` records the full contract. The
@@ -96,7 +96,10 @@ registered and rejects with the reason when they will not come (missing
 binary, failed startup). Older CLIs (≤1.9) silently skip the declaration.
 `exprs_status` reports the state as `pending namespace [exprs]:
 pending|resolved|rejected` (text and `details.pendingNamespace`), and
-`pi/test/r42_c_e2e_pi_1_10.test.mjs` covers both outcomes on the real CLI.
+`pi/test/r42_c_e2e_pi_1_10.test.mjs` covers both outcomes on the real CLI;
+`pi/test/r44_c_e2e_pi_1_11.test.mjs` re-pins the same lifecycle against
+1.11.0 (r42 stays frozen as the 1.10.0 record and skips honestly once the
+devDependency moves on).
 
 Known naming-contract limitation: upstream matches *pending calls* by the
 strict `<namespace>__<tool>` prefix (pi-codemode `pendingNamespaceOf`).
@@ -106,6 +109,30 @@ these tools yet; the declaration still makes the window visible/queryable
 and carries the rejection path. Renaming the surface to `exprs__` touches
 `mcp_bridge.ts` (owned by the outputs-management track) and is a recorded
 follow-up, not a silent gap.
+
+### Compatibility with Pi 1.11.0 (GOAL 05 WP C)
+
+The bridge's test-time devDependency (`pi/package.json`) pins the standalone
+CLI exactly: `@earendil-works/pi-coding-agent@1.11.0` (npm registry
+`dist-tags.latest` at track time, 2026-12-25; `dist.integrity`
+`sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA==`;
+`pi/package-lock.json` is committed so the closure cannot float). 1.11.0 is
+a source-compatible release for this extension:
+
+- the extension's single CLI API surface, the optional
+  `pi.registerPendingNamespace?.(` declaration, still exists (the optional
+  chain keeps ≤1.9 CLIs skipping it silently);
+- the `--agent-dir` / `--mode json` / `-e` / `-p` CLI flags the e2e drives
+  behave unchanged — `r40_c_agent_dir_isolation` and `r40_c_e2e_pi_1_7`
+  carry no version gate and run against 1.11.0 directly, green;
+- the pending-namespace lifecycle re-verifies end to end through
+  `r44_c_e2e_pi_1_11.test.mjs` (resolved + rejected outcomes) on the real
+  CLI with an isolated `PI_CODING_AGENT_DIR`;
+- the drift guard (`no_drift.test.mjs`) and the parity/snapshot suites are
+  source-pinned and stay green without changes.
+
+The vendored in-product runtime (fragment 1 above) is locked separately
+under `vendor/pi/` and is not affected by this devDependency bump.
 
 | Variable | Default | Meaning |
 |---|---|---|

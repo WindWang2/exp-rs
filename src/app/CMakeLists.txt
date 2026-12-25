@@ -339,6 +339,8 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/run_history_dialog.h
     run_history/run_history_model.cpp
     run_history/run_history_model.h
+    run_history/run_history_aggregate_model.cpp
+    run_history/run_history_aggregate_model.h
     run_history/run_history_delegate.cpp
     run_history/run_history_delegate.h
     dialogs/runtime_observability_dialog.cpp

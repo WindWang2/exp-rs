@@ -165,7 +165,9 @@ mode=review-only  write-access=<目录清单>  src-access=read-only
 4. 每个 Phase commit 后执行 `git fetch origin && git rebase origin/master`；冲突时
    加载 `.agents/skills/resolving-merge-conflicts/SKILL.md`，其验证步骤按本 GOAL 的
    Tests 行执行。
-5. 本地验证按 Build resources 硬约束执行；输出进 EVIDENCE.md。
+5. 本地验证按 Build resources 硬约束执行；输出进 EVIDENCE.md。本机可跑的
+   全部检查也可用一键门禁 `bash scripts/local-gate.sh --fast` 串起来执行
+   （GOAL 05 引入；空选择拒绝通过，退出码 0/1/2）。
 6. 最后提交前执行存在性断言（见"存在性断言"一节），结果粘进 EVIDENCE.md。
 7. `git push -u origin zcode/<slug>`。失败时：stderr 原文记入 EVIDENCE.md；若错误含
    hook/BLOCKED 字样，原样重试一次；仍失败则跳到第 10 步写收尾报告并停止
