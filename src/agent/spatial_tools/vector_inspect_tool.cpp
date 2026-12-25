@@ -1,6 +1,8 @@
 // src/agent/spatial_tools/vector_inspect_tool.cpp
 #include "vector_inspect_tool.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <ogr_api.h>
 #include <ogrsf_frmts.h>
 
@@ -202,11 +204,15 @@ Json::Value describeLayer( OGRLayer *layer, int maxFeatures )
           // Embed as a JSON object, not an escaped string — assigning the
           // raw text would double-encode (every quote/backslash escaped) and
           // cost ~2x bytes per feature. Raw string only as parse fallback.
+          // #2862: the geometry text is GDAL's serialization of a
+          // user-opened dataset (semi-trusted content) — shared bounded
+          // reader (pinned depth 128, 16 MiB cap for large legitimate
+          // geometries), fallback to the raw string kept.
           Json::Value geomVal;
           std::string parseErr;
-          const std::unique_ptr<Json::CharReader> reader(
-            Json::CharReaderBuilder{}.newCharReader() );
-          if ( reader->parse( geojson, geojson + std::strlen( geojson ), &geomVal, &parseErr ) )
+          if ( sicnu::jsonio::parseBounded(
+                 sicnu::jsonio::bytesOf( geojson, static_cast<long long>( std::strlen( geojson ) ) ),
+                 geomVal, &parseErr, 128, 16 * 1024 * 1024 ) )
             f["geometry"] = std::move( geomVal );
           else
             f["geometryJson"] = geojson;

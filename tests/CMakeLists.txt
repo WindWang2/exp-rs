@@ -24426,6 +24426,83 @@ foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
   endif()
 endforeach()
 
+# JSON I/O defense-in-depth (#2862): per-site parse equivalence + depth-bomb
+# typed rejection for the migrated CharReaderBuilder sites; one Catch2 TU per
+# module, all selectable via `ctest -R _jsonio_sites`.
+sicnu_add_test(test_agent_jsonio_sites TEST_PREFIX "test_agent_jsonio_sites::")
+sicnu_link_jsoncpp(test_agent_jsonio_sites)
+sicnu_add_test(test_contracts_jsonio_sites TEST_PREFIX "test_contracts_jsonio_sites::")
+target_link_libraries(test_contracts_jsonio_sites PRIVATE sicnu_contracts)
+sicnu_link_jsoncpp(test_contracts_jsonio_sites)
+target_compile_definitions(test_contracts_jsonio_sites PRIVATE
+  SICNU_CONTRACT_INVENTORY_BINARY="$<TARGET_FILE:contract_inventory>")
+add_dependencies(test_contracts_jsonio_sites contract_inventory)
+sicnu_add_io_test(test_geospatial_jsonio_sites)
+sicnu_add_test(test_processing_jsonio_sites TEST_PREFIX "test_processing_jsonio_sites::")
+sicnu_link_jsoncpp(test_processing_jsonio_sites)
+sicnu_add_source_contract_test(test_operators_jsonio_sites)
+sicnu_add_test(test_agentbench_jsonio_sites TEST_PREFIX "test_agentbench_jsonio_sites::")
+target_link_libraries(test_agentbench_jsonio_sites PRIVATE Sicnu::agentbench)
+sicnu_link_jsoncpp(test_agentbench_jsonio_sites)
+# JSON I/O defense-in-depth R5 batch: lab / scientific_state / recipes /
+# lab_pack / preflight per-site tests.
+sicnu_add_test(test_lab_jsonio_sites TEST_PREFIX "test_lab_jsonio_sites::")
+target_link_libraries(test_lab_jsonio_sites PRIVATE sicnu_lab_runtime)
+sicnu_link_jsoncpp(test_lab_jsonio_sites)
+sicnu_add_test(test_scientific_state_jsonio_sites TEST_PREFIX "test_scientific_state_jsonio_sites::")
+target_link_libraries(test_scientific_state_jsonio_sites PRIVATE sicnu_scientific_state)
+sicnu_link_jsoncpp(test_scientific_state_jsonio_sites)
+sicnu_add_test(test_recipes_jsonio_sites TEST_PREFIX "test_recipes_jsonio_sites::")
+target_link_libraries(test_recipes_jsonio_sites PRIVATE sicnu_recipes)
+sicnu_link_jsoncpp(test_recipes_jsonio_sites)
+sicnu_add_test(test_lab_pack_jsonio_sites TEST_PREFIX "test_lab_pack_jsonio_sites::")
+target_link_libraries(test_lab_pack_jsonio_sites PRIVATE sicnu_lab_pack)
+sicnu_link_jsoncpp(test_lab_pack_jsonio_sites)
+sicnu_add_test(test_preflight_jsonio_sites TEST_PREFIX "test_preflight_jsonio_sites::")
+target_link_libraries(test_preflight_jsonio_sites PRIVATE sicnu_preflight)
+sicnu_link_jsoncpp(test_preflight_jsonio_sites)
+sicnu_add_test(test_help_jsonio_sites TEST_PREFIX "test_help_jsonio_sites::")
+target_link_libraries(test_help_jsonio_sites PRIVATE sicnu_help)
+sicnu_link_jsoncpp(test_help_jsonio_sites)
+sicnu_add_sdk_test(test_sdk_jsonio_sites TEST_PREFIX "test_sdk_jsonio_sites::")
+sicnu_add_test(test_runtime_jsonio_sites TEST_PREFIX "test_runtime_jsonio_sites::")
+sicnu_link_jsoncpp(test_runtime_jsonio_sites)
+add_executable(test_cli_jsonio_sites test_cli_jsonio_sites.cpp)
+target_link_libraries(test_cli_jsonio_sites PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_cli_agent_ops
+  sicnu_agent_ops
+)
+target_include_directories(test_cli_jsonio_sites PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_cli_jsonio_sites TEST_PREFIX "test_cli_jsonio_sites::")
+# app-layer stac_client.cpp has a Q_OBJECT wrapper class — same recipe as
+# test_stac_client.cpp (compile the one source, no sicnu_app link).
+add_executable(test_app_jsonio_sites
+  test_app_jsonio_sites.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/teaching/lab_operator_launch.cpp
+)
+target_link_libraries(test_app_jsonio_sites PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::Geospatial
+  sicnu_processing
+  sicnu_operators
+  jsoncpp
+)
+target_include_directories(test_app_jsonio_sites PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_app_jsonio_sites PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_app_jsonio_sites TEST_PREFIX "test_app_jsonio_sites::")
+
+
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever
 # registration flavor it used — several heavy shell tests (the worst offenders)

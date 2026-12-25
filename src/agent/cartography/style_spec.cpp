@@ -1,6 +1,8 @@
 // src/agent/cartography/style_spec.cpp
 #include "style_spec.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "design_tokens.h"
 
 #include <QColor>
@@ -71,10 +73,12 @@ bool parseJsonFile( const QString &path, Json::Value *out, QString *error )
                  .arg( kMaxDocumentBytes / 1024 );
     return false;
   }
-  std::istringstream stream( bytes.toStdString() );
-  Json::CharReaderBuilder builder;
   std::string parseErrors;
-  if ( !Json::parseFromStream( builder, stream, out, &parseErrors ) )
+  // #2862: same bounded-reader discipline as solution_registry.cpp — style
+  // spec files are on-disk content; depth and bytes are capped, exceptions
+  // stay in-band.
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                     *out, &parseErrors, 128, kMaxDocumentBytes ) )
   {
     if ( error )
       *error = QStringLiteral( "%1: %2" ).arg( path, QString::fromStdString( parseErrors ) );

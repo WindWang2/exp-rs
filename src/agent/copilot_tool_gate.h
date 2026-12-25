@@ -21,6 +21,8 @@
 #include "agent/tool_catalog/workspace_containment.h"
 
 #include <json/json.h>
+
+#include "agent/harness/jsonio.h"
 #include <QString>
 #include <QStringList>
 #include <QSet>
@@ -197,24 +199,14 @@ inline Json::Value decodeStringArguments( const Json::Value &arguments )
 {
     if ( arguments.isString() )
     {
-        Json::CharReaderBuilder builder;
-        builder["collectComments"] = false;
-        builder["stackLimit"] = 64;
-        std::string errors;
         Json::Value decoded;
         const std::string text = arguments.asString();
-        std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-        try
-        {
-            if ( reader->parse( text.data(), text.data() + text.size(), &decoded, &errors ) )
-                return decoded;
-        }
-        catch ( const std::exception & )
-        {
-            // jsoncpp reports an exceeded stack limit by throwing. Model-controlled
-            // argument text must degrade to the unexpanded string form, never
-            // escape the gate as an exception.
-        }
+        // #2862: shared bounded reader (pinned depth 64, 1 MiB cap aligned
+        // with the dispatcher's argument budget). Model-controlled argument
+        // text degrades to the unexpanded string form on any refusal —
+        // jsoncpp's depth throw is caught inside the helper.
+        if ( sicnu::jsonio::parseBounded( text, decoded, nullptr, 64, 1024 * 1024 ) )
+            return decoded;
     }
     return arguments;
 }

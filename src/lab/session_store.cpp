@@ -4,6 +4,8 @@
 
 #include "session_store.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "platform/durable_sidecar.h"
 #include "platform/portable.h"
 
@@ -80,19 +82,30 @@ bool sessionPathFromId( const std::string &rootDir, const std::string &sessionId
   return true;
 }
 
-std::unique_ptr<Json::CharReader> makeStrictReader()
-{
-  // Same hardening discipline as the plugin manifests: a depth bomb is a
-  // typed rejection, not a crash (unlike the legacy unbounded reader).
-  Json::CharReaderBuilder builder;
-  builder[ "stackLimit" ] = 64;
-  builder[ "collectComments" ] = false;
-  return std::unique_ptr<Json::CharReader>( builder.newCharReader() );
-}
-
 bool readJsonFile( const std::string &path, Json::Value &out, std::string &error )
 {
-  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
+  // #2862: shared bounded reader + bounded read. The istreambuf slurp used
+  // to buffer the whole file before any check; now the size is checked
+  // first (16 MiB — session documents carry captured lab state, same lane
+  // as the teaching sidecar caps) and a stream that cannot report its size
+  // or rewind (a non-seekable path) is refused, so the slurp is bounded by
+  // construction; the parse runs through the shared reader: pinned depth
+  // 64, comments off, a depth bomb degrading to the typed corruption
+  // refusal below, never an escaping Json::Exception. The file is opened
+  // through portable::pathFromUtf8 — non-ASCII session paths must resolve
+  // on Windows too (jsonio.h's readFileBounded opens the narrow path).
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary | std::ios::ate );
+  if ( !in.good() )
+  {
+    error = "cannot read file";
+    return false;
+  }
+  if ( in.tellg() > std::streamoff( 16 * 1024 * 1024 ) )
+  {
+    error = "session document exceeds the 16 MiB cap";
+    return false;
+  }
+  in.seekg( 0 );
   if ( !in.good() )
   {
     error = "cannot read file";
@@ -101,23 +114,9 @@ bool readJsonFile( const std::string &path, Json::Value &out, std::string &error
   std::string bytes( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
   Json::Value doc;
   std::string parseErrors;
-  // jsoncpp's stackLimit contract is an exception, not a false return
-  // (json/reader.h: "Exceeding stackLimit ... will cause an exception") — a
-  // session file is untrusted on-disk content, so the parse is guarded like
-  // lab_pack/grader_json: a depth bomb degrades to the typed corruption
-  // refusal below, never an escaping Json::RuntimeError.
-  try
+  if ( !sicnu::jsonio::parseBounded( bytes, doc, &parseErrors, 64, 16 * 1024 * 1024 ) )
   {
-    if ( !makeStrictReader()->parse( bytes.data(), bytes.data() + bytes.size(), &doc,
-                                     &parseErrors ) )
-    {
-      error = "invalid JSON: " + parseErrors;
-      return false;
-    }
-  }
-  catch ( const Json::Exception &exception )
-  {
-    error = std::string( "invalid JSON: " ) + exception.what();
+    error = "invalid JSON: " + parseErrors;
     return false;
   }
   out = std::move( doc );

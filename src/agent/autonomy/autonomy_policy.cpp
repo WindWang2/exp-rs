@@ -1,6 +1,8 @@
 // src/agent/autonomy/autonomy_policy.cpp
 #include "agent/autonomy/autonomy_policy.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "agent/autonomy/autonomy_decision.h"
 
 #include <algorithm>
@@ -194,23 +196,11 @@ AutonomyPolicyParseResult parseAutonomyPolicy( const Json::Value &doc )
 AutonomyPolicyParseResult parseAutonomyPolicyJson( const std::string &text )
 {
     Json::Value doc;
-    Json::CharReaderBuilder builder;
-    builder["collectComments"] = false;
-    builder["stackLimit"] = 64;
-    std::string errors;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    bool parsed = false;
-    try
-    {
-        parsed = reader->parse( text.data(), text.data() + text.size(), &doc, &errors );
-    }
-    catch ( const std::exception & )
-    {
-        // jsoncpp reports an exceeded stack limit by throwing. Policy text is
-        // caller-controlled input, so depth overflow is a typed parse failure,
-        // never an exception escaping the parser boundary.
-    }
-    if ( !parsed )
+    // #2862: shared bounded reader (pinned depth 64 preserved, 1 MiB byte cap
+    // — policy documents are small authored JSON). Policy text is
+    // caller-controlled input: the depth throw dies inside the helper, so
+    // depth overflow stays the typed parse failure below.
+    if ( !sicnu::jsonio::parseBounded( text, doc, nullptr, 64, 1024 * 1024 ) )
     {
         AutonomyPolicyParseResult result;
         result.errors.emplace_back( "policy.json.parse_failed" );

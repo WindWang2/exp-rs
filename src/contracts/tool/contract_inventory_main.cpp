@@ -18,6 +18,8 @@
 #include "contracts/snapshot_diff.h"
 #include "contracts/text_scan.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <operators/framework/rs_operator_registry.h>
 #include <operators/rs/rs_operators_init.h>
 
@@ -49,22 +51,26 @@ std::string canonicalJson( const Json::Value &root )
     return out;
 }
 
+// #2862: bounded read + bounded parse for snapshot and descriptor documents
+// (the largest committed snapshot is 456 KB and the artifact grows with the
+// contract surface; 4 MiB is the contract-data lane's bound, as in
+// graph_assembly — master had no bound here).
+constexpr std::size_t kMaxSnapshotDocumentBytes = 4 * 1024 * 1024;
+
 std::string readFile( const std::string &path )
 {
-    std::ifstream in( path, std::ios::binary );
-    if ( !in )
+    std::string bytes;
+    std::string error;
+    if ( !sicnu::jsonio::readFileBounded( path, bytes, &error, kMaxSnapshotDocumentBytes ) )
         return {};
-    return std::string( std::istreambuf_iterator<char>( in ),
-                        std::istreambuf_iterator<char>() );
+    return bytes;
 }
 
 bool parseJsonDocument( const std::string &text, Json::Value &out,
                         std::string &error )
 {
-    Json::CharReaderBuilder builder;
     std::string errs;
-    std::istringstream input( text );
-    if ( !Json::parseFromStream( builder, input, &out, &errs ) )
+    if ( !sicnu::jsonio::parseBounded( text, out, &errs, 128, kMaxSnapshotDocumentBytes ) )
     {
         error = errs;
         return false;

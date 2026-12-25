@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "exprs/plugin_discovery.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -135,27 +137,14 @@ Json::Value loadIndex( const std::string &root )
     if ( input.bad() || document.size() > 1024 * 1024 )
         return Json::Value( Json::nullValue );
     Json::Value parsed;
-    // Bounded reader: the index is a cache file that anything on the machine
-    // can rewrite, and an unbounded parse of a deeply nested document
-    // stack-overflows the scanning thread instead of being ignored.
-    Json::CharReaderBuilder builder;
-    builder[ "allowComments" ] = true;
-    builder[ "stackLimit" ] = 128;
     std::string parseError;
-    const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    // Guarded: the reader THROWS when the depth bound is exceeded — a rewritten
-    // cache file must be ignored, not crash the scanning thread.
-    try
-    {
-        if ( !reader->parse( document.data(), document.data() + document.size(), &parsed,
-                             &parseError )
-             || !parsed.isObject() )
-            return Json::Value( Json::nullValue );
-    }
-    catch ( const Json::Exception & )
-    {
+    // #2862: bounded reader — the index is a cache file that anything on the
+    // machine can rewrite; a deeply nested document is ignored (null cache ⇒
+    // full rescan), never crashes the scanning thread. The depth throw dies
+    // inside the helper.
+    if ( !sicnu::jsonio::parseBounded( document, parsed, &parseError, 128, 1024 * 1024 ) ||
+         !parsed.isObject() )
         return Json::Value( Json::nullValue );
-    }
     return parsed;
 }
 

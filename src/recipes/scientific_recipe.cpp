@@ -1,6 +1,8 @@
 // src/recipes/scientific_recipe.cpp
 #include "recipes/scientific_recipe.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <json/json.h>
 
 #include <algorithm>
@@ -37,32 +39,17 @@ std::string serializeRecipe( const Json::Value &recipe )
 
 bool parseRecipeJson( const std::string &text, Json::Value &out, std::string *error )
 {
-  Json::CharReaderBuilder builder;
-  builder["collectComments"] = false;
-  // Bound nesting: lab/recipe files are authored, but the parser is also the
-  // entry point for registry scans — a depth cap costs nothing.
-  builder["stackLimit"] = 256;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  // #2862: shared bounded reader (pinned depth 256; 16 MiB byte cap — the
+  // budget the registry reader admits before calling here, recipe_registry.cpp
+  // kMaxRecipeBytes, so a document that passed the read gate is never refused
+  // as malformed; master had no parse-side cap, D-017). The registry scanner
+  // reaches here from static initialization (#1465): the depth throw dies
+  // inside the helper as the typed parse failure.
   std::string errors;
-  // jsoncpp signals a stackLimit violation by THROWING out of parse()
-  // rather than returning false (the passport parser documents and catches
-  // exactly this shape, asset_state_json.cpp). The registry is a directory
-  // scanner over untrusted files, and refreshRecipes is reached from the
-  // default broker's static initialization — the throw must die here as a
-  // typed parse failure (#1465).
-  try
-  {
-    if ( !reader->parse( text.data(), text.data() + text.size(), &out, &errors ) )
-    {
-      if ( error )
-        *error = errors;
-      return false;
-    }
-  }
-  catch ( const std::exception &e )
+  if ( !sicnu::jsonio::parseBounded( text, out, &errors, 256, 16 * 1024 * 1024 ) )
   {
     if ( error )
-      *error = e.what();
+      *error = errors;
     return false;
   }
   return true;

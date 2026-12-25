@@ -747,6 +747,9 @@ void QgisDesktopWindow::setupWorkbenchInfrastructure()
                     QJsonDocument( summary ).toJson( QJsonDocument::Compact );
                 Json::Value missionJson;
                 Json::CharReaderBuilder builder;
+                // #2862: process-generated QJson re-serialization (trusted)
+                // — pin the recursion bound explicitly.
+                builder["stackLimit"] = 128;
                 std::string errs;
                 const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
                 if ( reader->parse( bytes.constData(), bytes.constData() + bytes.size(),

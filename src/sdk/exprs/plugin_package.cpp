@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "exprs/plugin_package.h"
 
+#include "agent/harness/jsonio.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -523,25 +525,16 @@ bool verifyManifestTrust( const std::string &userRoot, const std::string &stagin
         return false;
     }
     std::ifstream input( nativeStorePath, std::ios::binary );
+    std::string storeText( ( std::istreambuf_iterator<char>( input ) ),
+                           std::istreambuf_iterator<char>() );
     Json::Value store;
-    Json::CharReaderBuilder builder;
-    builder["stackLimit"] = 16;
-    builder["collectComments"] = false;
     std::string parseError;
-    bool parsed = false;
-    try
-    {
-        parsed = Json::parseFromStream( builder, input, &store, &parseError );
-    }
-    catch ( const std::exception &exception )
-    {
-        // jsoncpp reports an exceeded stackLimit by throwing even though
-        // parseFromStream otherwise reports malformed input in-band. A hostile
-        // trust store must close the install path, never terminate it.
-        error = std::string( "invalid trusted manifest store: " ) + exception.what();
-        return false;
-    }
-    if ( !parsed || !store.isObject() )
+    // #2862: shared bounded reader — the store was stat-capped at 1 MiB
+    // above, so the slurp is bounded; depth pin 16 preserved. A hostile
+    // trust store closes the install path via the typed refusal below,
+    // never terminates it.
+    if ( !sicnu::jsonio::parseBounded( storeText, store, &parseError, 16, 1024 * 1024 ) ||
+         !store.isObject() )
     {
         error = "invalid trusted manifest store: " + parseError;
         return false;

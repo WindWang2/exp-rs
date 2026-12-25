@@ -3,6 +3,8 @@
 // single data/transport authority; this file only marshals Qt signals).
 #include "stac_client.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "geospatial/stac/stac_client.h"
 
 #include <QCoreApplication>
@@ -162,25 +164,17 @@ QString StacClient::selectCogHref(const QJsonObject &stacItemFeature)
 {
     const QJsonDocument doc(stacItemFeature);
     const QByteArray text = doc.toJson(QJsonDocument::Compact);
-    const std::string parseText(text.constData(), static_cast<std::size_t>(text.size()));
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    builder["collectComments"] = false;
+    std::string parseErrors;
     // #1793 discipline (R1 S2): this parses a CATALOG-CONTROLLED document —
     // a hostile nesting bomb must be a typed refusal, never a jsoncpp throw
-    // aborting the GUI inside the load slot. Pinned bound + typed catch.
-    builder["stackLimit"] = 64;
-    std::string parseErrors;
-    std::istringstream stream(parseText);
-    try
-    {
-        if (!Json::parseFromStream(builder, stream, &parsed, &parseErrors))
-            return {};
-    }
-    catch (const std::exception &)
-    {
+    // aborting the GUI inside the load slot. #2862: shared bounded reader
+    // (pinned depth 64; 16 MiB parameter-grade cap — master had none here,
+    // so the bound must stay above any catalog item, D-017).
+    if (!sicnu::jsonio::parseBounded(
+            sicnu::jsonio::bytesOf(text.constData(), text.size()),
+            parsed, &parseErrors, 64, 16 * 1024 * 1024))
         return {};
-    }
     return QString::fromStdString(sicnu::geo::StacClient::selectCogVsicurlHref(parsed));
 }
 

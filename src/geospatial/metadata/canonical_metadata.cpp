@@ -8,6 +8,8 @@
 
 #include "geospatial/metadata/canonical_metadata.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "geospatial/gdal_guard.h"
 #include "geospatial/util/resource_uri.h"
 #include "geospatial/util/atomic_fs.h"
@@ -475,10 +477,12 @@ RasterMetadata RasterMetadata::fromJson( const Json::Value &json )
 RasterMetadata rasterMetadataFromJsonText( const std::string &jsonText, Json::Value *errors )
 {
   Json::Value parsed;
-  Json::CharReaderBuilder builder;
-  std::istringstream stream( jsonText );
   std::string parseErrors;
-  if ( !Json::parseFromStream( builder, stream, &parsed, &parseErrors ) )
+  // #2862: metadata sidecar text is content from disk/records — the bounded
+  // reader pins the recursion depth (128), caps bytes (1 MiB; the largest
+  // committed metadata-adjacent document is ~100 KB), and keeps jsoncpp
+  // exceptions in-band as the error channel this function already documents.
+  if ( !sicnu::jsonio::parseBounded( jsonText, parsed, &parseErrors, 128, 1024 * 1024 ) )
   {
     if ( errors )
       *errors = Json::Value( parseErrors );
