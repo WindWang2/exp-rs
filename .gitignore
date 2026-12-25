@@ -1015,3 +1015,8 @@ r6_dev.cmd
 !.planning/modularize-project-202612/
 .planning/modularize-project-202612/*
 !.planning/modularize-project-202612/*.md
+# Foundation test-debt P2/P3 burn track planning notes (markdown + list table only).
+!.planning/foundation-test-debt-p2p3-burn-202612b/
+.planning/foundation-test-debt-p2p3-burn-202612b/*
+!.planning/foundation-test-debt-p2p3-burn-202612b/*.md
+!.planning/foundation-test-debt-p2p3-burn-202612b/*.tsv
