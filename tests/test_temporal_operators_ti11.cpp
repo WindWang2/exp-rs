@@ -393,9 +393,16 @@ TEST_CASE( "phenology_multi: double-cropping pixel reports two cycles, "
     INFO( "counts=" << counts[0] << "," << counts[1]
                     << " refusals=" << refusals[0] << "," << refusals[1] );
     // Pixel 0: a complete double-cropping pixel — cycles 1 and 2 exist.
-    CHECK( counts[0] == 2.0f );
     CHECK( c1Valid[0] == 1.0f );
     CHECK( c2Valid[0] == 1.0f );
+    // cycle_count counts the distinct cycle indices over the harvest years,
+    // and a cycle's harvest year is the calendar year of its LAST in-window
+    // sample (temporal_fit.h PhenologyCycle). At 16-day sampling the 2021-10
+    // peak's window runs to the 2022-01-04 sample, so that cycle is ranked
+    // into 2022, which then holds three cycles (indices 0, 1, 2): two
+    // calendar cycles per year, three distinct indices overall.
+    CHECK( readBand( out, 20 )[0] == 1.0f );  // cycle3_valid
+    CHECK( counts[0] == 3.0f );
     // The gapped pixel refused ≥1 window; refused cycles carry NaN metrics.
     CHECK( refusals[1] >= 1.0f );
     // No fabricated metrics anywhere: valid=0 cycles carry NaN POS.

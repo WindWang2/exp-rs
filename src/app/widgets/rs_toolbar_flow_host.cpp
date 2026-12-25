@@ -84,6 +84,17 @@ void RsToolbarFlowHost::setProductToolbars( const QList<QToolBar *> &bars )
 void RsToolbarFlowHost::applyVisibility( const QHash<QToolBar *, bool> &wantByBar )
 {
   ensureChips();
+  // Preserve each toggleViewAction's check state across frame visibility and
+  // reflow: QToolBar syncs spontaneous Show/visibility changes into its
+  // toggleViewAction, while the flow host's contract is hands-off on actions
+  // (restoring via setChecked does not re-hide the toolbar).
+  QHash<QAction *, bool> savedToggleStates;
+  for ( Chip &c : m_chips )
+  {
+    if ( c.tb && c.tb->toggleViewAction() )
+      savedToggleStates.insert( c.tb->toggleViewAction(),
+                                c.tb->toggleViewAction()->isChecked() );
+  }
   for ( Chip &c : m_chips )
   {
     if ( !c.tb )
@@ -91,15 +102,10 @@ void RsToolbarFlowHost::applyVisibility( const QHash<QToolBar *, bool> &wantByBa
     c.visible = wantByBar.value( c.tb, false );
     if ( c.frame )
       c.frame->setVisible( c.visible );
-    if ( c.tb )
-    {
-      if ( c.visible )
-        c.tb->show();
-      else
-        c.tb->hide();
-    }
   }
   reflow();
+  for ( auto it = savedToggleStates.begin(); it != savedToggleStates.end(); ++it )
+    it.key()->setChecked( it.value() );
 }
 
 void RsToolbarFlowHost::ensureChips()
@@ -143,6 +149,9 @@ void RsToolbarFlowHost::ensureChips()
 
     lay->addWidget( drag );
     lay->addWidget( c.tb, 1 );
+    // Shown once at chip creation; thereafter visibility is driven by the
+    // chip frame only so toggleViewAction check state is never rewritten.
+    c.tb->show();
     lay->addWidget( resize );
 
     c.frame = frame;
@@ -288,8 +297,7 @@ void RsToolbarFlowHost::reflow()
     c->frame->setGeometry( x, row * rowHeight(), placeW, rowHeight() );
     c->frame->show();
     c->frame->raise();
-    if ( c->tb )
-      c->tb->show();
+
 
     x += placeW + kSpacing;
     maxRow = qMax( maxRow, row );

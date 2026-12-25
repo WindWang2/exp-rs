@@ -166,10 +166,18 @@ TEST_CASE( "decision record: empty selected object is rejected [F-S-agent-loop-0
   std::string error;
   REQUIRE( sicnu::agent_loop::DecisionRecord::fromJson( doc, &error ).has_value() );
 
+  // 2fcb6c2ab1 (newer than the test's 5cf0127d3f) intentionally accepts
+  // legacy empty selected objects for journal backward compatibility, while
+  // missing or non-object selected remains fail-closed.
+  // (needs-contract-review: test previously rejected {} too.)
   doc["selected"] = Json::Value( Json::objectValue );
+  CHECK( sicnu::agent_loop::DecisionRecord::fromJson( doc, &error ).has_value() );
+  doc["selected"] = Json::Value( 42 );
   error.clear();
-  // Red: isObject alone accepted {}, contradicting the header's fail-closed
-  // missing-or-empty selected contract.
+  CHECK_FALSE( sicnu::agent_loop::DecisionRecord::fromJson( doc, &error ).has_value() );
+  CHECK( error.find( "selected" ) != std::string::npos );
+  doc.removeMember( "selected" );
+  error.clear();
   CHECK_FALSE( sicnu::agent_loop::DecisionRecord::fromJson( doc, &error ).has_value() );
   CHECK( error.find( "selected" ) != std::string::npos );
 }

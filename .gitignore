@@ -981,3 +981,7 @@ r6_dev.cmd
 !.planning/run-history-cross-project-and-bridge-sync-202612/
 .planning/run-history-cross-project-and-bridge-sync-202612/*
 !.planning/run-history-cross-project-and-bridge-sync-202612/*.md
+# Foundation fast-suite green track (GOAL 01b) planning notes (markdown only).
+!.planning/foundation-fast-suite-green-202612b/
+.planning/foundation-fast-suite-green-202612b/*
+!.planning/foundation-fast-suite-green-202612b/*.md

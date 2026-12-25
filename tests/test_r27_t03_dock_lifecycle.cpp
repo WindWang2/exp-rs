@@ -180,7 +180,8 @@ TEST_CASE("r27/t03 dock: armRepairApproval is honest about garbage (#1760)",
     noNonce["coordinator_id"] = Json::Int64(1);
     noNonce["issued_at_ms"] = Json::Int64(1000);
     noNonce["expires_at_ms"] = Json::Int64(6000);
-    noNonce["digest"] = "0123456789abcdef";
+    // validateRepairApprovalTokenShape requires a 64-hex-char MAC field.
+    noNonce["digest"] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     CHECK(dock.armRepairApproval(noNonce, 1000) == "APPROVAL_MALFORMED");
 
     Json::Value fatWindow = noNonce;

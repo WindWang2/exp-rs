@@ -192,10 +192,17 @@ TEST_CASE( "Tool catalog export stays within the context budget", "[agent][catal
     // convention as the 160→176 raise. The lower bound keeps the budget
     // honest in both directions: a silent catalog shrink must be noticed
     // as loudly as a growth.
-    const size_t budgetBytes = 288 * 1024;
+    // wave7 fast-suite baseline (2026-12): re-measured 297,193 bytes (~290 KiB,
+    // 191 operators). No rs: operator id was added since the 288 KiB raise
+    // (119 operator headers in rs_operators_init.cpp then and now) and every
+    // entry stays under the 6 KiB per-operator ceiling (largest 4,430 B), so
+    // the +28.8 KB is distributed per-entry growth of the validation
+    // descriptions — raised to 320 KiB (~+10% headroom), lower bound to 278
+    // KiB by the same ratio (250/288).
+    const size_t budgetBytes = 320 * 1024;
     const std::vector<ToolSize> sizes = rankedToolSizes( tools );
     INFO( topOffendersReport( sizes, 15, kPerOperatorBudgetBytes, budgetBytes ) );
-    REQUIRE( full.size() > 250 * 1024 );
+    REQUIRE( full.size() > 278 * 1024 );
     REQUIRE( full.size() < budgetBytes );
 
     // Compact discovery layer (id/name/group/purpose only) must be meaningfully

@@ -92,11 +92,21 @@ TEST_CASE( "export and produce gating follows draft/composed readiness", "[r25d]
     spec["layout_name"] = "handoff-map";
     spec["kind"] = "map_spec";
     spec["spec_version"] = 1;
+
+    // Gating is derived from live facts: a handoff name without a layout in
+    // the project stays blocked, with the reason naming the missing layout.
     dock.adoptSpec( spec );
     CHECK( dock.currentMapSpec()["layout_name"].asString() == "handoff-map" );
+    CHECK_FALSE( exportBtn->isEnabled() );
+    CHECK( exportBtn->toolTip().contains( QStringLiteral( "handoff-map" ) ) );
+
+    // A real handoff names a layout the workflow composed earlier.
+    REQUIRE( sicnu::agent::layout_tools::LayoutService::instance().createLayout( QStringLiteral( "handoff-map" ) ) != nullptr );
+    dock.refreshActionStates();
     CHECK( exportBtn->isEnabled() );
     // The enabled tooltip is the action description, not a blocker reason.
     CHECK_FALSE( exportBtn->toolTip().contains( QStringLiteral( "Compose a layout first" ) ) );
+    sicnu::agent::layout_tools::LayoutService::instance().deleteLayout( QStringLiteral( "handoff-map" ) );
   }
 
   SECTION( "no map layers disables the draft actions with a reason" )

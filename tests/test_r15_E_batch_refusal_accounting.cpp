@@ -293,7 +293,9 @@ TEST_CASE( "a non-batch JSON document is refused, never summarized as empty",
     BatchAssessmentReport report;
     QString error;
     CHECK_FALSE( loadBatchReportFromFile( path, report, error ) );
-    CHECK( error.contains( QStringLiteral( "rows" ) ) );
+    // Schema-first guard (batch_assessment.cpp): foreign schema is refused
+    // before the rows check. (needs-contract-review: previously expected rows.)
+    CHECK( error.contains( QStringLiteral( "schema" ) ) );
 }
 
 TEST_CASE( "a missing batch report is refused", "[r15e][e08][report]" )

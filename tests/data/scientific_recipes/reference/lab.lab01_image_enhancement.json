@@ -1,13 +1,19 @@
 {
   "goal_pattern": {
-    "intent": "image_enhancement",
+    "intent": "preprocess",
     "keywords_en": [],
     "keywords_zh": [],
     "modality": "optical"
   },
   "preflight": {
-    "required_assets": [],
-    "required_operators": []
+    "required_assets": [
+      "data/samples/landsat_sample.tif"
+    ],
+    "required_operators": [
+      "opencv:gaussian_blur",
+      "opencv:sobel",
+      "rs:contrast_stretch"
+    ]
   },
   "recipe_id": "lab.lab01_image_enhancement",
   "required_assets": [
@@ -37,6 +43,9 @@
       ]
     },
     {
+      "depends_on": [
+        "load_data"
+      ],
       "id": "stretch",
       "index": 1,
       "kind": "operator",
@@ -58,6 +67,9 @@
       ]
     },
     {
+      "depends_on": [
+        "stretch"
+      ],
       "id": "smooth",
       "index": 2,
       "kind": "operator",
@@ -80,6 +92,9 @@
       ]
     },
     {
+      "depends_on": [
+        "smooth"
+      ],
       "id": "edges",
       "index": 3,
       "kind": "operator",
@@ -104,6 +119,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "edges"
+      ],
       "human_only": true,
       "id": "reflect_1",
       "index": 4,
@@ -112,6 +130,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_1"
+      ],
       "human_only": true,
       "id": "reflect_2",
       "index": 5,
@@ -120,6 +141,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_2"
+      ],
       "human_only": true,
       "id": "reflect_3",
       "index": 6,

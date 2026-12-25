@@ -15,6 +15,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QJsonValue>
 
 TEST_CASE( "release-package preset pins per-config IPO and testPresets cover test-enabled presets [R1-build-ci-tests-P3-19]",
            "[buildcitests][w6b_10][cmake]" )

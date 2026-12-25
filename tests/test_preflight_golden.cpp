@@ -55,6 +55,10 @@ SlotFacts baseScene()
     f.width = 1000;
     f.height = 1000;
     f.radiometricUnit = "surface_reflectance";
+    // quality_mask revision 2 (cloud cover is a required fact for optical scenes):
+    // declare the scene as clear-sky so quality_mask does not add SPF_QUALITY_UNKNOWN.
+    f.hasCloudCover = true;
+    f.cloudCoverPercent = 2.0;
     f.noDataPolicy = "declared";
     BandFacts red;
     red.index = 1;

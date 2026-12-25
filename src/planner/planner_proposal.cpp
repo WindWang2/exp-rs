@@ -268,7 +268,10 @@ ProposalOutcome validateProposal( const Json::Value &proposalDoc, const Scientif
             }
             if ( !input.assetRef.empty() && operatorContract
                  && !operatorContract->inputDomain.empty()
-                 && operatorContract->inputDomain != "any" )
+                 && operatorContract->inputDomain != "any"
+                 // "none" (kNumericDomains): operator consumes no raster numeric
+                 // domain (e.g. importFamily) — not an asset domain constraint.
+                 && operatorContract->inputDomain != "none" )
             {
                 const auto it = currentDomain.find( input.assetRef );
                 const std::string actual =

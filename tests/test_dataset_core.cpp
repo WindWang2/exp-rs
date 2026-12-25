@@ -18,6 +18,7 @@
 #include "data/query_cursor.h"
 
 #include <QJsonArray>
+#include <string>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -35,8 +36,24 @@ using namespace sicnu::dataset;
 namespace
 {
 
+template <typename T>
+std::string diagInfo( const T &r )
+{
+    if constexpr ( requires { r.diagnostics(); } )
+    {
+        std::string s;
+        for ( const auto &d : r.diagnostics() )
+            s += d.code.toStdString() + ": " + d.message.toStdString() + " | ";
+        return s.empty() ? std::string( "(no diagnostics)" ) : s;
+    }
+    else
+    {
+        return {};
+    }
+}
+
 DatasetManifest makeManifest( const QString &datasetId, const QString &versionId,
-                              const QString &entryRef = QStringLiteral( "asset-a" ) )
+                              const QString &entryRef = QStringLiteral( "11111111-2222-4333-8444-5555555555a1" ) )
 {
     DatasetManifest manifest;
     manifest.setDatasetId( datasetId );
@@ -102,7 +119,10 @@ TEST_CASE( "dataset ids round-trip strictly", "[dataset][core]" )
     const DatasetId generated = DatasetId::generate();
     REQUIRE( !generated.isNull() );
     const auto parsed = DatasetId::fromString( generated.toString() );
-    REQUIRE( parsed.has_value() );
+    {
+      INFO( diagInfo( parsed ) );
+      REQUIRE( parsed.has_value() );
+    }
     CHECK( *parsed == generated );
 
     // Malformed text is a parse failure, never a silent null id.
@@ -144,7 +164,11 @@ TEST_CASE( "manifest serializes canonically and validates strictly", "[dataset][
            kDatasetManifestSerializationVersion );
 
     const auto parsed = DatasetManifest::fromJson( json );
-    REQUIRE( parsed.has_value() );
+    INFO( diagInfo( parsed ) );
+    {
+      INFO( diagInfo( parsed ) );
+      REQUIRE( parsed.has_value() );
+    }
     CHECK( parsed.value() == manifest );
 
     // Foreign schema version is rejected loudly, not coerced.
@@ -229,7 +253,10 @@ TEST_CASE( "version lifecycle: draft → stage → commit is atomic and immutabl
     // manifest parses; our draft manifest is valid, but the CONTRACT under
     // test here is stage→commit.
     const auto staged = store.stageVersion( versionId );
-    REQUIRE( staged.has_value() );
+    {
+      INFO( diagInfo( staged ) );
+      REQUIRE( staged.has_value() );
+    }
 
     const auto committed = store.commitVersion( versionId );
     REQUIRE( committed.has_value() );
@@ -285,13 +312,17 @@ TEST_CASE( "committed versions are immutable but child drafts carry lineage",
 
     const auto v1Id = DatasetVersionId::generate();
     REQUIRE( store.createDraftVersion( makeManifest( datasetId.toString(), v1Id.toString() ) ).has_value() );
-    REQUIRE( store.stageVersion( v1Id ).has_value() );
+    {
+      const auto stageRes1 = store.stageVersion( v1Id );
+      INFO( diagInfo( stageRes1 ) );
+      REQUIRE( stageRes1.has_value() );
+    }
     REQUIRE( store.commitVersion( v1Id ).has_value() );
 
     // Edit = new draft child version with parent link (never in-place).
     DatasetManifest v2 = makeManifest( datasetId.toString(), DatasetVersionId::generate().toString() );
     v2.setParentVersionId( v1Id.toString() );
-    v2.entries().first().refId = QStringLiteral( "asset-b" );
+    v2.entries().first().refId = QStringLiteral( "11111111-2222-4333-8444-5555555555b1" );
     const auto v2Draft = store.createDraftVersion( v2, QStringLiteral( "relabel ROI 7" ) );
     REQUIRE( v2Draft.has_value() );
     CHECK( v2Draft.value().parentVersionId() == v1Id.toString() );
@@ -537,7 +568,11 @@ TEST_CASE( "interrupted staging is reported by staleStagedDrafts", "[dataset][st
 
     const auto stagedId = DatasetVersionId::generate();
     REQUIRE( store.createDraftVersion( makeManifest( datasetId.toString(), stagedId.toString() ) ).has_value() );
-    REQUIRE( store.stageVersion( stagedId ).has_value() );
+    {
+      const auto stageRes2 = store.stageVersion( stagedId );
+      INFO( diagInfo( stageRes2 ) );
+      REQUIRE( stageRes2.has_value() );
+    }
 
     const auto draftId = DatasetVersionId::generate();
     REQUIRE( store.createDraftVersion( makeManifest( datasetId.toString(), draftId.toString() ) ).has_value() );
@@ -646,7 +681,11 @@ TEST_CASE( "version tags pin committed content without touching fingerprints",
                      makeManifest( datasetId.toString(), v1.toString() ),
                      QStringLiteral( "initial import" ) )
                  .has_value() );
-    REQUIRE( store.stageVersion( v1 ).has_value() );
+    {
+      const auto stageRes3 = store.stageVersion( v1 );
+      INFO( diagInfo( stageRes3 ) );
+      REQUIRE( stageRes3.has_value() );
+    }
     const auto committedV1 = store.commitVersion( v1 );
     REQUIRE( committedV1.has_value() );
     const QString fingerprintV1 = committedV1->fingerprint();
@@ -705,7 +744,11 @@ TEST_CASE( "version tags pin committed content without touching fingerprints",
     DatasetManifest v2Manifest = makeManifest( datasetId.toString(), v2.toString() );
     v2Manifest.setParentVersionId( v1.toString() );
     REQUIRE( store.createDraftVersion( v2Manifest ).has_value() );
-    REQUIRE( store.stageVersion( v2 ).has_value() );
+    {
+      const auto stageRes4 = store.stageVersion( v2 );
+      INFO( diagInfo( stageRes4 ) );
+      REQUIRE( stageRes4.has_value() );
+    }
     REQUIRE( store.commitVersion( v2 ).has_value() );
     REQUIRE( store.addVersionTag( datasetId, QStringLiteral( "release-1" ), v2 ).has_value() );
     const auto tags = store.versionTags( datasetId );
@@ -1107,7 +1150,10 @@ TEST_CASE( "strict QA report JSON parsing rejects foreign schema and empty "
     json.insert( QStringLiteral( "categories" ), categories );
 
     const auto parsed = DatasetQaReport::fromJson( json );
-    REQUIRE( parsed.has_value() );
+    {
+      INFO( diagInfo( parsed ) );
+      REQUIRE( parsed.has_value() );
+    }
     CHECK( parsed->categories().at( 0 ).verdict == AuditVerdict::Pass );
 
     // Foreign schema version fails typed.
@@ -1136,7 +1182,10 @@ TEST_CASE( "Multipolygon parsing selects the first exterior and reports every ri
   int rings = 0;
   const auto parsed = parseWktPolygon(
     "MULTIPOLYGON(((0 0, 4 0, 4 4, 0 0),(1 1, 2 1, 2 2, 1 1)),((10 10, 11 10, 11 11, 10 10)))", &rings );
-  REQUIRE( parsed.has_value() );
+  {
+    INFO( diagInfo( parsed ) );
+    REQUIRE( parsed.has_value() );
+  }
   CHECK( rings == 3 );
   CHECK( parsed->ring.size() == 4 );
   CHECK( parsed->minX() == 0 );

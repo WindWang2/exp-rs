@@ -2073,8 +2073,16 @@ std::vector<std::string> check_link_closure( const RepoModel &m )
         {
             if ( cmd.name != "target_link_libraries" && cmd.name != "link_libraries" )
                 continue;
-            for ( const std::string &tok : split_args( cmd.args ) )
+            const auto linkArgs = split_args( cmd.args );
+            for ( std::size_t argIdx = 0; argIdx < linkArgs.size(); ++argIdx )
             {
+                // First argument of target_link_libraries is the target
+                // receiving links, never a library name; guarding `if(TARGET
+                // x)` with an optional target must not report `x` as a phantom
+                // library. (link_libraries has no target argument.)
+                if ( cmd.name == "target_link_libraries" && argIdx == 0 )
+                    continue;
+                const std::string &tok = linkArgs[argIdx];
                 if ( scope_kw.count( tok ) )
                     continue;
                 if ( tok.find( "::" ) != std::string::npos )

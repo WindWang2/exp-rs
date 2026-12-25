@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "audit i18n strings: --auto without ripgrep fails clean, no dead regex, no leaked handle [R1-scripts-P3-10]",
            "[scripts][w4_54][i18n]" )
@@ -31,6 +32,7 @@ TEST_CASE( "audit i18n strings: --auto without ripgrep fails clean, no dead rege
   QProcess process;
   process.setProcessEnvironment( env );
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( [&] { auto e = process.processEnvironment(); e.remove( QStringLiteral( "PYTHONHOME" ) ); e.remove( QStringLiteral( "PYTHONPATH" ) ); return e; }() );
   process.start( python, { QStringLiteral( "scripts/audit_i18n_strings.py" ),
                            QStringLiteral( "--auto" ) } );
   REQUIRE( process.waitForFinished( 60000 ) );

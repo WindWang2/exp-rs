@@ -444,7 +444,9 @@ TEST_CASE( "PresetCatalogWidget provides built-in remote sensing workflow recipe
     if ( p.id == "preset_landsat_ndvi_change" )
     {
       foundLandsat = true;
-      REQUIRE( p.definition.steps.size() == 4 );
+      // 2eb3809a08 added t2 NDVI step s3b so s4's ndvi_t2_raster input has a
+      // producer (5 steps now). (needs-contract-review)
+      REQUIRE( p.definition.steps.size() == 5 );
     }
     else if ( p.id == "preset_dem_terrain_slope" )
     {

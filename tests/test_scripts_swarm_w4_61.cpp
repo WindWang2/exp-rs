@@ -14,6 +14,7 @@
 #include <QString>
 
 #include <string>
+#include "support/host_python_process.h"
 
 TEST_CASE( "translation freshness parser: quoted CMake arguments preserve the lupdate scope [R1-scripts-P3-15]",
            "[scripts][w4_61][i18n]" )
@@ -42,6 +43,7 @@ print('cmake-scope-parse-ok')
 
   QProcess process;
   process.setWorkingDirectory( QString::fromUtf8( CMAKE_SOURCE_DIR ) );
+  process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
   process.start( QStringLiteral( "python3" ),
                  { QStringLiteral( "-c" ), probe, tempDir.path() } );
   REQUIRE( process.waitForFinished( 60000 ) );

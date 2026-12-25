@@ -99,9 +99,11 @@ QString makePointCsv( const QString &path, int count = 25 )
     QFile file( path );
     REQUIRE( file.open( QIODevice::WriteOnly | QIODevice::Text ) );
     QTextStream stream( &file );
-    stream << "lon,lat\n";
+    // WKT column: GDAL CSV only exposes geometry via WKT or explicit open
+    // options (bare lon,lat headers open as wkbNone with empty extent).
+    stream << "WKT\n";
     for ( int i = 0; i < count; ++i )
-        stream << ( 100.0 + i * 0.01 ) << ',' << ( 30.0 + i * 0.01 ) << '\n';
+        stream << "POINT (" << ( 100.0 + i * 0.01 ) << ' ' << ( 30.0 + i * 0.01 ) << ")\n";
     file.close();
     return path;
 }

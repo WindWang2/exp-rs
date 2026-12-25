@@ -5,6 +5,7 @@
 
 #include <QFile>
 #include <QTemporaryDir>
+#include <QJsonObject>
 
 using namespace sicnu::study;
 

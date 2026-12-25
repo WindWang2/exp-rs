@@ -374,6 +374,19 @@ TEST_CASE( "TaskCenter completes fused members with the tail payload",
     engine.clearExecutors();
     engine.setMaxWorkers( 2 );
     sicnu::TaskCenter::instance().shutdownForTests();
+    // Join the center/engine worker threads before this case's process
+    // leaves: a worker still recording terminal state would otherwise run
+    // into function-local static std::regex objects that exit() has already
+    // destroyed (run_record scrubSecretText -> SIGABRT after "All tests
+    // passed").
+    struct WorkersJoin
+    {
+        ~WorkersJoin()
+        {
+            sicnu::TaskCenter::instance().shutdownForTests();
+            sicnu::jobs::JobEngine::instance().shutdownForTests();
+        }
+    } workersJoin;
     sicnu::operators::RSOperatorRegistry::instance();
     sicnu::operators::rs::installRsOperatorProvider();
     sicnu::processing::AtomicAlgorithmRegistry::instance().initialize();

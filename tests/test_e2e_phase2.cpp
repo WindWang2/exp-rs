@@ -329,7 +329,9 @@ TEST_CASE("Tier 1 - OBIA: GLCM texture statistics extraction", "[e2e][tier1][obi
     const QString rasterPath = tmp.path() + "/glcm_input.tif";
     constexpr int W = 16, H = 16;
     RsSyntheticRasterBuilder builder(W, H, 1);
-    builder.withCheckerboard(1, 2, 10.0f, 90.0f);
+    // squareSize=1 pixel: every distance-1 neighbor alternates tone (2x2 blocks
+    // made half of distance-1 neighbors identical, giving ~4 equiprobable cells).
+    builder.withCheckerboard(1, 1, 10.0f, 90.0f);
     REQUIRE(!builder.writeToDisk(rasterPath).isEmpty());
 
     QVector<quint32> labels(W * H, 1); // 1 single segment covering entire checkerboard

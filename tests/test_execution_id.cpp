@@ -51,16 +51,15 @@ TEST_CASE( "ExecutionId rejects malformed wire forms", "[execution_id]" )
     CHECK_FALSE( ExecutionId::fromWire( wire ).has_value() );
 }
 
-TEST_CASE( "ExecutionId accepts the lenient historical forms", "[execution_id]" )
+TEST_CASE( "ExecutionId normalizes leading zeros and rejects non-digit grammar", "[execution_id]" )
 {
-  // Historical parse semantics: toLong is strtol-shaped — leading
-  // whitespace is skipped ("task- 42" -> 42) and leading zeros parse
-  // ("task-007" -> 7); trailing garbage is rejected ("task-1.5" stays in
-  // the malformed list). toWire() normalizes on the way out (hand-built
-  // forms were never canonical).
+  // Byte-frozen wire grammar (execution_id.h): leading zeros remain accepted
+  // and normalize in toWire(); leading whitespace/sign are outside the frozen
+  // grammar and must be rejected (needs-contract-review: test previously
+  // pinned strtol whitespace skipping).
   const auto leadingSpace = ExecutionId::fromWire( QStringLiteral( "task- 42" ) );
-  REQUIRE( leadingSpace.has_value() );
-  CHECK( leadingSpace->taskId() == 42 );
+  CHECK_FALSE( leadingSpace.has_value() );
+  CHECK_FALSE( ExecutionId::fromWire( QStringLiteral( "task-+42" ) ).has_value() );
 
   const auto leadingZeros = ExecutionId::fromWire( QStringLiteral( "task-007" ) );
   REQUIRE( leadingZeros.has_value() );

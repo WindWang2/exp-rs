@@ -248,16 +248,21 @@ TEST_CASE( "RsMultiresSegmenter: Compactness vs smoothness effect", "[obia][segm
     {
         for ( int c = 0; c < w; ++c )
         {
-            // Elongated horizontal bar with slight noise
-            bool inBar = ( r >= 12 && r < 20 );
-            buffer[r * w + c] = inBar ? ( 100.0f + static_cast<float>( c % 3 ) * 5.0f ) : 20.0f;
+            // L-shaped object on a uniform background — the scene where the
+            // two shape terms disagree. Compactness penalises the non-convex
+            // outline (perimeter / sqrt(area)); smoothness forgives it
+            // (perimeter / bounding box). A straight bar cannot separate
+            // them: its outcome is fixed by the spectral boundary alone.
+            const bool vertical = ( c >= 8 && c < 14 && r >= 8 && r < 24 );
+            const bool horizontal = ( r >= 18 && r < 24 && c >= 8 && c < 24 );
+            buffer[r * w + c] = ( vertical || horizontal ) ? 60.0f : 20.0f;
         }
     }
     const float *bandData[1] = { buffer.data() };
 
     // Compactness heavy (w_comp = 0.95): penalizes elongated boundary relative to sqrt(area)
     RsMultiresParams compParams;
-    compParams.scale = 18.0;
+    compParams.scale = 10.0;
     compParams.shapeWeight = 0.6;
     compParams.compactnessWeight = 0.95;
     compParams.minRegionSize = 1;
@@ -267,7 +272,7 @@ TEST_CASE( "RsMultiresSegmenter: Compactness vs smoothness effect", "[obia][segm
 
     // Smoothness heavy (w_comp = 0.05): allows elongated bounding-box aligned shapes
     RsMultiresParams smoothParams;
-    smoothParams.scale = 18.0;
+    smoothParams.scale = 10.0;
     smoothParams.shapeWeight = 0.6;
     smoothParams.compactnessWeight = 0.05;
     smoothParams.minRegionSize = 1;
@@ -279,7 +284,10 @@ TEST_CASE( "RsMultiresSegmenter: Compactness vs smoothness effect", "[obia][segm
     // implementation that drops compactnessWeight entirely leaves these equal.
     CHECK( compMap.segmentCount() > 0 );
     CHECK( smoothMap.segmentCount() > 0 );
-    CHECK( compMap.segmentCount() != smoothMap.segmentCount() );
+    // Measured on this scene: 5 segments compactness-heavy vs 3 smoothness-
+    // heavy, stable for scale 8..12 — compactness splits the non-convex
+    // corner that smoothness merges away.
+    CHECK( compMap.segmentCount() > smoothMap.segmentCount() );
 }
 
 TEST_CASE( "RsMultiresSegmenter: Multi-band vs single-band segmentation", "[obia][segmentation][mrs][multiband]" )

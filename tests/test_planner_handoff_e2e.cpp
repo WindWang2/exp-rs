@@ -310,6 +310,9 @@ TEST_CASE( "Hostile proposals are rejected before any lowering can borrow author
         const ProposalOutcome outcome =
             validateProposal( forged, project( scenario, true ).goal,
                               project( scenario, true ).context, providers );
+        UNSCOPED_INFO( "forged rejection: " << outcome.rejection.code << " | "
+                        << ( outcome.rejection.reasons.empty() ? std::string()
+                                                               : outcome.rejection.reasons.front() ) );
         REQUIRE( outcome.accepted ); // content was lawful...
         REQUIRE( outcome.plan.planId == result.primary()->planId ); // ...identity was NOT taken
         REQUIRE( outcome.plan.planId != "plan-forged-by-attacker" );

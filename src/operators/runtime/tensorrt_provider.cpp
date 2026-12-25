@@ -267,6 +267,7 @@ class TensorRtRuntime final : public IModelRuntime
       struct CudaFreeGuard
       {
         void *ptr = nullptr;
+        CudaFreeGuard() = default;
         ~CudaFreeGuard()
         {
           if ( ptr )

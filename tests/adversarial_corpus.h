@@ -114,15 +114,13 @@ class AdversarialCorpus
     std::vector<AdversarialSample> mSamples;
 };
 
-/// The corpus path, resolved from THIS header's location in the source
-/// tree (__FILE__ is the header's own path including its filename — the
-/// filename component must be stripped before "../data" can resolve).
+/// The corpus path, rooted at the CMake-injected source tree (SICNU_SOURCE_DIR
+/// environment variable from cmake/SicnuTestEnv.cmake) so it does not depend on
+/// the CTest working directory or relative __FILE__ spelling.
 inline std::string adversarialCorpusPath()
 {
-    const std::string here( __FILE__ );
-    const std::string::size_type slash = here.find_last_of( "/\\" );
-    const std::string dir = slash == std::string::npos ? std::string() : here.substr( 0, slash );
-    return dir + "/data/harness_adversarial_corpus.json";
+    return qEnvironmentVariable( "SICNU_SOURCE_DIR" ).toStdString()
+        + "/tests/data/harness_adversarial_corpus.json";
 }
 
 } // namespace sicnu::testing

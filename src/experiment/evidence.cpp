@@ -148,7 +148,13 @@ Result<QJsonObject> EvidenceProjector::summarize( const Input &input )
     // Environment: where it ran (always captured by the recorder, but an
     // assembled-by-hand run may lack it).
     {
-        const bool hasEnvironment = !run.environment().toJson().isEmpty();
+        // RunEnvironment::toJson() always emits the "fields" and
+        // "env_variables" keys even when empty, so isEmpty() on the outer
+        // object is never true. Test whether any environment content exists.
+        const QJsonObject envJson = run.environment().toJson();
+        const bool hasEnvironment =
+            !envJson.value( QStringLiteral( "fields" ) ).toObject().isEmpty()
+            || !envJson.value( QStringLiteral( "env_variables" ) ).toObject().isEmpty();
         completeness.dimensions.append( dimension(
             QStringLiteral( "environment" ), hasEnvironment,
             QStringLiteral( "no environment snapshot recorded" ) ) );

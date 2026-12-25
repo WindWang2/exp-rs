@@ -171,12 +171,15 @@ std::string scrubSecretText( const std::string &text )
   // Key/value assignments inside URIs, connection strings and log lines;
   // the stem must be directly followed by the separator so ordinary words
   // ("tokenize=") are untouched.
-  static const std::regex kAssignment(
+  // The terminal hook runs on worker threads that can outlive main(); a
+  // function-local static is destroyed at exit while such a thread is still
+  // scrubbing, so the patterns are deliberately leaked to outlive them.
+  static const std::regex &kAssignment = *new std::regex(
       "(password|passwd|pwd|token|secret|api[_-]?key|authorization)"
       "[ \\t]*[:=][ \\t]*[^\\s,&\"']+",
       std::regex::icase );
   // URI user info: scheme://user:secret@host — keep scheme and user.
-  static const std::regex kUserInfo( "(:\\/\\/[^/\\s:@]+:)[^/\\s@]+@" );
+  static const std::regex &kUserInfo = *new std::regex( "(:\\/\\/[^/\\s:@]+:)[^/\\s@]+@" );
   std::string scrubbed = std::regex_replace( text, kAssignment, "$1=[redacted]" );
   scrubbed = std::regex_replace( scrubbed, kUserInfo, "$1[redacted]@" );
   return scrubbed;

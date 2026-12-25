@@ -69,7 +69,7 @@ QString fixturePath(const QString &relative) {
       relative == QLatin1String("phr_xs.tif")) {
     return syntheticSample(relative);
   }
-  const QString here = QFileInfo(__FILE__).absolutePath();
+  const QString here = qEnvironmentVariable( "SICNU_SOURCE_DIR" ) + QStringLiteral( "/tests" );
   return QFileInfo(here + QStringLiteral("/../data/") + relative)
       .absoluteFilePath();
 }

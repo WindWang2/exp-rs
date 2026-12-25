@@ -288,10 +288,15 @@ TEST_CASE( "#1744 loader rejects windows on the passing side or straddling the b
     CHECK( GradingRubric::fromJson(
                windowRubricJson( "at_most", 1.0, 0.0, 1.0, 1.4 ), err )
                .has_value() );
-    // Equals/Range ignore the window — loading stays permissive there.
-    CHECK( GradingRubric::fromJson(
-               windowRubricJson( "equals", 0.85, 0.0, 0.60, 0.70 ), err )
-               .has_value() );
+    // 80ee411448 refuses linearWindow on equals/range (applicable to
+    // at_least/at_most only). (needs-contract-review: test predated the rule.)
+    CHECK_FALSE( GradingRubric::fromJson(
+                     windowRubricJson( "equals", 0.85, 0.0, 0.60, 0.70 ), err )
+                     .has_value() );
+    // equals WITHOUT linearWindow still loads cleanly.
+    Json::Value equalsNoWindow = windowRubricJson( "equals", 0.85, 0.0, 0.60, 0.70 );
+    equalsNoWindow["dimensions"][0]["criteria"][0]["metric"].removeMember( "linearWindow" );
+    CHECK( GradingRubric::fromJson( equalsNoWindow, err ).has_value() );
 }
 
 // ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <QJsonValue>
 
 using namespace sicnu::dataset;
 using namespace sicnu::experiment;

@@ -448,6 +448,12 @@ TEST_CASE( "stale reconciliation closes dead executions from checkpoint evidence
         WorkflowRun run;
         WorkflowDefinition def;
         def.id = "stale_def";
+        // Coverage contract (3c628c6404): a checkpoint's step plans must
+        // cover its definition exactly, so the evidence run carries the one
+        // definition step its single plan names.
+        StepDef first;
+        first.id = "first";
+        def.steps = { first };
         run.setDefinition( def );
         REQUIRE( run.setRunId( runId.toStdString() ) );
         run.forceSetState( state );
@@ -497,7 +503,14 @@ TEST_CASE( "stale reconciliation closes dead executions from checkpoint evidence
     // enable() already ran the reconciliation pass (the decisions closed
     // the two dead executions below); an immediate second pass must observe
     // idempotency — the runs are terminal now, so nothing is stale anymore.
-    REQUIRE( monitor->reconcileStaleRuns().isEmpty() );
+    {
+        const auto secondPass = monitor->reconcileStaleRuns();
+        std::string summary;
+        for ( const auto &d : secondPass )
+            summary += d.action.toStdString() + ":" + d.detail.toStdString() + " | ";
+        INFO( "second pass decisions: " << summary );
+        REQUIRE( secondPass.isEmpty() );
+    }
 
     // Hoist the listRuns() result: iterating a member chain of a call
     // temporary in the range initializer ends the temporary's scope before

@@ -233,7 +233,10 @@ TEST_CASE( "Bounded rendering: cap + truthful truncation sentinel",
 
     panel.setStandaloneRowCap( 3 );
     panel.refresh();
-    REQUIRE( panel.rowCount() == 3 );
+    // DataManagerPanel::rowCount() is topLevelItemCount() INCLUDING the
+    // truncation sentinel (header doc + line 205: 3 data rows + 1 sentinel).
+    // (needs-contract-review: line 236 previously omitted the sentinel.)
+    REQUIRE( panel.rowCount() == 4 );
     panel.setStandaloneRowCap( 20000 );
     panel.refresh();
     REQUIRE( panel.rowCount() == 5 );

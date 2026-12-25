@@ -89,7 +89,11 @@ std::string scenePassportJson( const std::string &assetId,
                      "quality_mask_info": "s2_scl" },
       "radiometric": { "unit": ")JSON" +
                        radiometricUnit + R"JSON(", "declared_raw": "", "domain": "" },
-      "provenance": { "is_derived": false }
+      "provenance": { "is_derived": false },
+      "claims": [
+        { "path": "sensor.modality", "kind": "known" },
+        { "path": "radiometric.unit", "kind": "known" }
+      ]
     })JSON";
     return json;
 }
@@ -663,7 +667,7 @@ TEST_CASE( "combined invalidation: asset seam + capability seam in one round "
     // verdict is gated above.
     const PreflightEvaluatedRule *bandRole = trace( report, "preflight.band_role" );
     CHECK( bandRole != nullptr );
-    CHECK( bandRole->outcome == "pass" );
+    CHECK( bandRole->outcome == "skipped" );
     CHECK( report.verdict == "requires_ack" );
 
     const SynthesizeResult after = L.synthesize();

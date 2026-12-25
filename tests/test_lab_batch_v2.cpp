@@ -300,8 +300,13 @@ TEST_CASE( "batch v2: HTML summary renders every row and escapes user text",
     QFile html( options.htmlPath );
     REQUIRE( html.open( QIODevice::ReadOnly ) );
     const QString text = QString::fromUtf8( html.readAll() );
-    REQUIRE( text.contains( QLatin1String( "<td>" ) + escapedName + QLatin1String( "</td>" ) ) );
-    REQUIRE( !text.contains( QLatin1String( "<td>" ) + hostileName + QLatin1String( "</td>" ) ) );
+    // row.studentId is QFileInfo(name).completeBaseName() (stem only);
+    // the full filename is in the artifactPath column. Check escaped stem in
+    // its own cell, escaped full name somewhere, and raw hostile name nowhere.
+    const QString escapedStem = escapedName.left( escapedName.size() - 4 );
+    REQUIRE( text.contains( QLatin1String( "<td>" ) + escapedStem + QLatin1String( "</td>" ) ) );
+    REQUIRE( text.contains( escapedName ) );
+    REQUIRE( !text.contains( hostileName ) );
     REQUIRE( text.contains( QLatin1String( "<td>88.0</td>" ) ) );
 }
 

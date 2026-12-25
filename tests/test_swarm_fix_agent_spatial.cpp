@@ -481,6 +481,7 @@ TEST_CASE( "A zero-band raster yields a null band handle (AG-C-3/AG-C-4 precondi
     // driver in this GDAL produces an openable 0-band raster (GTiff, VRT, HFA
     // and ERS all refuse to create one), so the precondition is anchored here
     // and the tool-level failure contracts are covered by the other cases.
+    SpatialToolRegistry::instance().registerBuiltinTools();
     ensureGdalDrivers();
     GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "MEM" );
     REQUIRE( driver != nullptr );
@@ -503,6 +504,7 @@ TEST_CASE( "A zero-band raster yields a null band handle (AG-C-3/AG-C-4 precondi
         "<VRTDataset rasterXSize=\"4\" rasterYSize=\"4\"></VRTDataset>\n" ) );
     const auto assessed = callTool( "spatial:assess_result",
                                     params( { { "target", vrt.toStdString() } } ) );
+    INFO( "assessed error: " << assessed.error << " code=" << assessed.errorCode );
     CHECK_FALSE( assessed.success );
     CHECK( assessed.errorCode == "UNSUPPORTED" );
     CHECK( assessed.errorCategory == "validation" );

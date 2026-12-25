@@ -323,6 +323,11 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
   std::vector<std::pair<std::string, Json::Value>> probedRasters; // name, info
   for ( const auto &port : desc.inputs )
   {
+    // Output destinations (SicnuFileRole == "output") are paths to write, not
+    // input datasets to open (PortDescriptor::fileRole contract). They stay in
+    // desc.inputs so parameter presence/type validation still covers them.
+    if ( port.fileRole == "output" )
+      continue;
     if ( port.type != DataType::Raster && port.type != DataType::Vector )
       continue;
     if ( !params.isMember( port.name ) )
@@ -413,6 +418,8 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
   bool sameGridRequested = false;
   for ( const auto &port : desc.inputs )
   {
+    if ( port.fileRole == "output" )
+      continue;
     if ( port.rsContract.isObject() && port.rsContract.isMember( "gridRelation" )
          && port.rsContract["gridRelation"].isString()
          && port.rsContract["gridRelation"].asString() == "same-grid" )
@@ -494,7 +501,7 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
   // Band-count contract (x-rs-contract bands.min).
   for ( const auto &port : desc.inputs )
   {
-    if ( !port.rsContract.isObject() || !params.isMember( port.name ) )
+    if ( port.fileRole == "output" || !port.rsContract.isObject() || !params.isMember( port.name ) )
       continue;
     const auto &contract = port.rsContract;
     if ( !contract.isMember( "bands" ) || !contract["bands"].isObject() )

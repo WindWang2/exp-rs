@@ -619,11 +619,15 @@ void QgisDesktopWindow::setupDockWidgets()
         // action is owned by the dock, reachable through its objectName.
         if ( QDockWidget *notificationDock =
                  findChild<QDockWidget *>( QStringLiteral( "NotificationCenterDock" ) ) )
+        {
             m_windowMenu->addAction( notificationDock->toggleViewAction() );
+        }
         // Run History — same no-member objectName pattern (GOAL 04 WP B).
         if ( QDockWidget *runHistoryDock =
                  findChild<QDockWidget *>( QStringLiteral( "RunHistoryDock" ) ) )
+        {
             m_windowMenu->addAction( runHistoryDock->toggleViewAction() );
+        }
         // Task panel dock is created after setupDockWidgets (setupRibbonAndTaskPanel);
         // its toggle action is added there once the dock exists.
         m_windowMenu->addSeparator();

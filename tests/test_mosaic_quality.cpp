@@ -81,7 +81,10 @@ TEST_CASE( "Quality: no dimensions provided -> neutral score",
            "[processing][mosaic][quality]" )
 {
     const auto r = QualityScorer::score( SceneQualityInput {}, allOn, {} );
-    CHECK( r.score == 1.0 );
+    // Neutral means neither the best nor the worst evidence: a scene without
+    // any quality dimension scores 0.5 (QualityScorer, 2eb3809a08) instead
+    // of winning on absent evidence.
+    CHECK( r.score == 0.5 );
     CHECK_FALSE( r.clamped );
 }
 

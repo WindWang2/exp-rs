@@ -173,6 +173,32 @@ std::string resultTextOf(const CountingServer::Sent &sent)
 
 } // namespace
 
+namespace {
+bool jsonValuesEquivalent( const Json::Value &a, const Json::Value &b )
+{
+    if ( a.isNumeric() && b.isNumeric() )
+        return a.asDouble() == b.asDouble();
+    if ( a.type() != b.type() )
+        return false;
+    if ( a.isObject() )
+    {
+        const auto ka = a.getMemberNames(), kb = b.getMemberNames();
+        if ( ka != kb ) return false;
+        for ( const auto &k : ka )
+            if ( !jsonValuesEquivalent( a[k], b[k] ) ) return false;
+        return true;
+    }
+    if ( a.isArray() )
+    {
+        if ( a.size() != b.size() ) return false;
+        for ( Json::ArrayIndex i = 0; i < a.size(); ++i )
+            if ( !jsonValuesEquivalent( a[i], b[i] ) ) return false;
+        return true;
+    }
+    return a == b;
+}
+} // namespace
+
 TEST_CASE("parse faults answer -32700 instead of crashing or silence", "[surface][protocol][r4]")
 {
     CountingServer s;
@@ -579,6 +605,8 @@ TEST_CASE("every projected inputSchema survives the jsoncpp <-> QJsonDocument ro
         const QByteArray qtWire = doc.toJson(QJsonDocument::Compact);
         Json::Value qtBack;
         REQUIRE(reader->parse(qtWire.constData(), qtWire.constData() + qtWire.size(), &qtBack, &errors));
-        REQUIRE(Json::writeString(builder, qtBack) == once);
+        // QJsonDocument round-trip preserves JSON values; Qt serializes integral
+        // doubles like 0 as 0.0, so compare values/structure not lexical text.
+        REQUIRE(jsonValuesEquivalent(qtBack, back));
     }
 }

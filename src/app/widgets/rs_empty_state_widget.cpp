@@ -98,7 +98,9 @@ void RsEmptyStateWidget::setupUi( const QIcon &icon,
     m_actionButton = new QPushButton( this );
     m_actionButton->setObjectName( QStringLiteral( "rsEmptyStateBtn" ) );
     SicnuUi::styleActionButton( *m_actionButton, SicnuUi::ActionTone::Primary );
-    connect( m_actionButton, &QPushButton::clicked, this, &RsEmptyStateWidget::actionClicked );
+    // Gate emission on CTA visibility: synthetic clicks on a hidden CTA must not fire.
+    connect( m_actionButton, &QPushButton::clicked, this,
+             [this]() { if ( isActionVisible() ) emit actionClicked(); } );
     m_mainLayout->addWidget( m_actionButton, 0, Qt::AlignCenter );
 
     // Populate initial values

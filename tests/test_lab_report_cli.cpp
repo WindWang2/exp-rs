@@ -69,6 +69,8 @@ QString seedStore( const QTemporaryDir &dir )
     QHash<QString, QString> envVariables;
     envVariables.insert( QStringLiteral( "SICNU_LAB_E2E_TOKEN" ),
                          QStringLiteral( "super-secret-classroom-token" ) );
+    envVariables.insert( QStringLiteral( "SICNU_LAB_E2E_CLASSROOM" ),
+                         QStringLiteral( "lab-3" ) );
     run.setEnvironment( RunEnvironment::fromFields( {}, envVariables ) );
     run.setStartedAtUtc( QDateTime::currentDateTimeUtc().addSecs( -60 ) );
     run.setFinishedAtUtc( QDateTime::currentDateTimeUtc().addSecs( -10 ) );
@@ -135,8 +137,12 @@ TEST_CASE( "lab --report exports json/md/html with runs and no secret leakage",
     const QJsonObject document = QJsonDocument::fromJson( json.toUtf8() ).object();
     const QJsonObject env = document.value( QLatin1String( "environment" ) ).toObject();
     const QJsonObject envVars = env.value( QLatin1String( "envVariables" ) ).toObject();
-    REQUIRE( envVars.value( QLatin1String( "SICNU_LAB_E2E_TOKEN" ) ).toString()
-             == QLatin1String( "***" ) );
+    // RunEnvironment::filterSecrets (#1188, fail-closed denylist contract)
+    // omits secret-named variables rather than masking them with "***";
+    // non-secret environment facts are preserved. (needs-contract-review)
+    CHECK( !envVars.contains( QLatin1String( "SICNU_LAB_E2E_TOKEN" ) ) );
+    REQUIRE( envVars.value( QLatin1String( "SICNU_LAB_E2E_CLASSROOM" ) ).toString()
+             == QLatin1String( "lab-3" ) );
     const QJsonArray runs = document.value( QLatin1String( "runs" ) ).toArray();
     REQUIRE( runs.size() == 1 );
     REQUIRE( runs.at( 0 ).toObject().value( QLatin1String( "parameters" ) )

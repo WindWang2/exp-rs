@@ -20,6 +20,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QJsonValue>
 
 #ifndef CMAKE_SOURCE_DIR
 #define CMAKE_SOURCE_DIR "."

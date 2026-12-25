@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QString>
+#include <QJsonValue>
 
 namespace
 {
