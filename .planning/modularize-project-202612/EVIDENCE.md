@@ -70,4 +70,5 @@
 | 迁移相关单测 | 直接运行 `test_jsonio`、`test_exprs_ipc`、`test_provider_http`、`test_agent/contracts/geospatial/cli/app/agentbench_jsonio_sites` | 全部 exit 0（`test_jsonio` 6/6、`test_exprs_ipc` 29/29、`test_provider_http` 9/9、sites 全绿） |
 | 合并语义冲突（OBIA） | `test_obia_main_window`：`_ocr_p1_2819` 第 3 步 `cancelActiveTask` 后 `pendingSegPath` 非空 | 原因：`cancelActiveTask` 缺 `discardPendingScratch()`（PR #2871 的 9024c63928 有 `discardAllPendingLabelPaths()`，另一 PR 的 1ef2696b26 重构实现时丢了该调用）。补回 `discardPendingScratch();` → `test_obia_main_window` **120 assertions / 14 cases 全绿** |
 | dev 工具测试 | `python3 -m unittest discover -s scripts/dev/tests -t scripts/dev` | **91 tests OK**（49.1 s） |
-| `module_registry` ctest | `ctest --preset linux-dev -N -R '^module_registry$'`（PRE_TEST 发现全量 1669 测试，后台） | 进行中；注册与直接命令见上 |
+| `module_registry` ctest | `ctest --preset linux-dev -R '^module_registry$' -j1 --output-on-failure` | **1/1 Passed**（test 4.29 s；含 PRE_TEST 发现总 405.8 s），exit 0 |
+| 最终全量构建 | `cmake --build --preset linux-dev`（OBIA 修复后重链接 1259 步） | **exit 0**（19:53，`[1259/1259] Linking CXX executable tests/test_app_jsonio_sites`） |
