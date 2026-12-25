@@ -5,6 +5,7 @@
 // fallback with its warning sink, the four-surface terminal hook (gui/cli/
 // mcp/pi — GOAL completion gate 1) with dispatcher surface notes, and the
 // real TaskCenter integration path.
+#include "support/exprs_test_env.h"
 #include <catch2/catch_session.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "support/task_center_lifecycle.h"
@@ -23,7 +24,6 @@
 #include <string>
 #include <vector>
 
-#include <unistd.h>
 
 #include "processing/framework/run_record_store.h"
 #include "processing/framework/task_center.h"
@@ -46,7 +46,7 @@ std::string uniqueDbPath()
 {
     return ( std::filesystem::temp_directory_path()
              / ( "sicnu-run-record-test-"
-                 + std::to_string( static_cast<int>( ::getpid() ) ) + "-"
+                 + std::to_string( exprs_test::localPid() ) + "-"
                  + std::to_string( g_dbCounter++ ) + ".db" ) )
         .string();
 }

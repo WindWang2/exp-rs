@@ -1731,6 +1731,16 @@ target_include_directories(test_cartography_production_11 PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )
+# X-TE-01-F03: custom-main targets link Catch2::Catch2 rather than
+# Catch2WithMain, so the exit-drain/crash-report objects riding the
+# WithMain interface never entered this binary — the static Task Center
+# used to shut its JobEngine down inside static destruction, after
+# exitQgis() and ~QgsApplication, with no drain in the process at all.
+if(TARGET sicnu_test_crash_report)
+  target_sources(test_cartography_production_11 PRIVATE
+    $<TARGET_OBJECTS:sicnu_test_crash_report>)
+  add_dependencies(test_cartography_production_11 sicnu_test_crash_report)
+endif()
 sicnu_discover_tests(test_cartography_production_11)
 
 # D3 lab content expansion track: lab-chain integrity tests (pipeline JSON ->
@@ -5972,6 +5982,7 @@ endif()
 
 # Workspace Governance 3.0 — persistent governance store.
 sicnu_add_test(test_governance_store TIMEOUT 300)
+sicnu_add_test(test_secret_locator_store TIMEOUT 300)
 
 # Track 13 R4 governance mirror consistency: reference-family chain walk,
 # planted dangling-reference surfacing, fingerprint lookup convention.
@@ -9640,20 +9651,9 @@ target_include_directories(test_input_validator PRIVATE
 )
 sicnu_discover_tests(test_input_validator)
 
-# Processing Dialogs tests
-add_executable(test_processing_dialogs test_processing_dialogs.cpp)
-target_link_libraries(test_processing_dialogs PRIVATE
-  Catch2::Catch2WithMain
-  Qt6::Core
-  Qt6::Gui
-  Qt6::Widgets
-  sicnu_data
-)
-target_include_directories(test_processing_dialogs PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_BINARY_DIR}
-)
-sicnu_discover_tests(test_processing_dialogs)
+# X-TE-01-F08: test_processing_dialogs was a retired fixture whose only
+# case SKIPped — registration and file removed; real coverage lives in
+# test_processing_dialog.cpp and the dialog-specific suites.
 
 # Dialog Edge Cases tests
 add_executable(test_dialog_edge_cases test_dialog_edge_cases.cpp)
@@ -22199,6 +22199,9 @@ add_test(NAME test_catch_forwarding
     -DWRAPPER=${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake
     -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/catch_forwarding
     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_catch_forwarding.cmake)
+# X-BUILD-01-F05: the script test ran without any timeout — a wedged
+# execute_process inside it held the whole ctest queue forever.
+set_tests_properties(test_catch_forwarding PROPERTIES TIMEOUT 120)
 
 # ── R30-T07 (experiment reproduction / Studio / teaching) registration block ─
 # Core leaf regressions: atomic bounded session IO, typed metric cells and
@@ -22934,6 +22937,9 @@ sicnu_add_platform_tier_alias(test_portability_source_contract)
 sicnu_add_platform_tier_alias(test_plugin_host_process)
 sicnu_add_platform_tier_alias(test_workflow_run_lock_r4)
 sicnu_add_platform_tier_alias(test_agent_ops_ui_smoke)
+# #2833: without this alias the macOS tier3 step never executed the 12
+# cli_batch cases — the ctest regex matched a Catch2 TAG, not any test name.
+sicnu_add_platform_tier_alias(test_cli_batch_manifest)
 
 # =========================================================================
 # goal-01 foundation-hardening (R2+): swarm P2 regression cases, issue #2163

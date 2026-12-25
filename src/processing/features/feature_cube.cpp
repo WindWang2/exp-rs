@@ -10,6 +10,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <sstream>
 #include <QJsonDocument>
@@ -119,24 +120,20 @@ bool featureBandFromJson( const Json::Value &v, int index, FeatureBand *out, QSt
 
 bool writeSidecar( const QString &sidecarPath, const QString &json )
 {
-  QFile f( sidecarPath );
-  if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  // Atomic write (X-EN-04-F19): the sidecar gates raster-contract
+  // usability, so a crash mid-overwrite must leave the OLD sidecar in
+  // place, not a truncated one. QSaveFile stages + renames; on failure the
+  // staging file is discarded and the previous sidecar is untouched.
+  QSaveFile f( sidecarPath );
+  if ( !f.open( QIODevice::WriteOnly ) )
     return false;
-  // write() >= 0 accepts SHORT writes (partial JSON sidecar): require the
-  // full payload and a clean flush/close, and remove the partial file on
-  // any failure so no plausible-looking sidecar survives (#1043 contract).
   const QByteArray payload = json.toUtf8();
-  f.write( payload );
-  f.flush();
-  f.close();
-  const bool wroteAll = f.size() == static_cast<qint64>( payload.size() )
-                        && f.error() == QFileDevice::NoError;
-  if ( !wroteAll )
+  if ( f.write( payload ) != payload.size() )
   {
-    f.remove();
+    f.cancelWriting();
     return false;
   }
-  return true;
+  return f.commit();
 }
 } // namespace
 

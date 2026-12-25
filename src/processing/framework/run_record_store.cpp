@@ -193,9 +193,16 @@ std::map<long, std::string> &surfaceNotes()
 
 void emitWarning( const std::string &message )
 {
-    std::lock_guard<std::mutex> lock( hookMutex() );
-    if ( warningSink() )
-        warningSink()( message );
+    // X-EN-05-F12: copy the sink under the lock, invoke outside it — a
+    // callback that re-enters the hook setters or noteTaskSurface() would
+    // otherwise self-deadlock on the non-recursive hook mutex.
+    std::function<void( const std::string & )> sink;
+    {
+        std::lock_guard<std::mutex> lock( hookMutex() );
+        sink = warningSink();
+    }
+    if ( sink )
+        sink( message );
 }
 
 } // namespace
@@ -378,11 +385,13 @@ void RunRecordStore::ensureOpenLocked()
         return;
     m_openAttempted = true;
     std::string path;
+    std::function<std::string()> provider;
     {
         std::lock_guard<std::mutex> hookLock( hookMutex() );
-        if ( pathProvider() )
-            path = pathProvider()();
+        provider = pathProvider();
     }
+    if ( provider )
+        path = provider();
     if ( path.empty() )
         return; // headless process without a provider stays session-local
     std::string error;

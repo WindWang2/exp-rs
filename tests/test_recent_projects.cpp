@@ -1,6 +1,7 @@
 // test_recent_projects.cpp — GOAL 02 WP-C contract suite for the Qt-free
 // recent-projects store: dedupe, 20-entry rolling cap, pin protection,
 // missing-file marking at read time, corrupted-store tolerance.
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/session/recent_projects.h"
@@ -9,7 +10,6 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 
 namespace
 {
@@ -19,7 +19,7 @@ std::filesystem::path makeTempDir( const char *tag )
   static std::atomic<int> counter{ 0 };
   const auto base = std::filesystem::temp_directory_path() / "sicnu-recent-tests";
   std::filesystem::create_directories( base );
-  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+  const auto dir = base / ( tag + std::to_string( exprs_test::localPid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
   return dir;

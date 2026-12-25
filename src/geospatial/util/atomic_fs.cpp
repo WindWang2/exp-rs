@@ -500,22 +500,33 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
     Json::Value json;
     std::string err;
     // #2759: bounded parse — depth pin + byte cap.
+    // X-DATA-01-F15: a corrupt journal is rollback EVIDENCE, not noise —
+    // deleting it would let readers accept a mixed-generation publish as
+    // clean. Fail closed and keep the file, matching the unreadable and
+    // oversize branches above.
     if ( !sicnu::jsonio::parseBounded( text, json, &err, 128, 64 * 1024 * 1024 ) )
     {
-      removeFileQuiet( journalPath );
-      return false;
+      Json::Value details;
+      details["journal"] = journalPath;
+      details["parse_error"] = err;
+      throw GeoError( ErrorCode::IoError,
+                      "atomic fs journal is corrupt; journal kept for manual recovery", details );
     }
 
     if ( !json.isObject() )
     {
-      removeFileQuiet( journalPath );
-      return false;
+      Json::Value details;
+      details["journal"] = journalPath;
+      throw GeoError( ErrorCode::IoError,
+                      "atomic fs journal is not an object; journal kept for manual recovery", details );
     }
 
     if ( !json.isMember( "members" ) || !json["members"].isArray() )
     {
-      removeFileQuiet( journalPath );
-      return false;
+      Json::Value details;
+      details["journal"] = journalPath;
+      throw GeoError( ErrorCode::IoError,
+                      "atomic fs journal lacks a members array; journal kept for manual recovery", details );
     }
 
     const Json::Value members = json["members"];

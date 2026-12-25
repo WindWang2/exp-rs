@@ -4,6 +4,7 @@
 #include "rs_operation_logger.h"
 
 #include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 #include <QDateTime>
 
@@ -143,7 +144,9 @@ std::string RSOperationLogger::toCsv() const {
 
 bool RSOperationLogger::exportToFile(const std::string& filePath, std::string* errorMessage) const {
     const QString qPath = QString::fromStdString(filePath);
-    QFile file(qPath);
+    // Atomic export (X-EN-04-F22): overwriting an existing log must never
+    // destroy the previous copy on crash/full disk.
+    QSaveFile file(qPath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (errorMessage) *errorMessage = "Cannot open file for writing: " + filePath;
         return false;
@@ -160,8 +163,14 @@ bool RSOperationLogger::exportToFile(const std::string& filePath, std::string* e
         out << QString::fromStdString(jsonStr);
     }
 
+    out.flush();
     if (out.status() != QTextStream::Ok) {
+        file.cancelWriting();
         if (errorMessage) *errorMessage = "Failed to write to file: " + filePath;
+        return false;
+    }
+    if (!file.commit()) {
+        if (errorMessage) *errorMessage = "Failed to commit file: " + filePath;
         return false;
     }
     return true;

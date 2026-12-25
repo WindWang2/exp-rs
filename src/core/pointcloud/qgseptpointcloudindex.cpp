@@ -411,7 +411,22 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptPointCloudIndex::nodeData( QgsPointClo
     else if ( mDataType == "zstandard"_L1 )
     {
       const QString filename = u"%1/ept-data/%2.zst"_s.arg( mUrlDirectoryPart, n.toString() );
-      block = QgsEptDecoder::decompressZStandard( filename, attributes(), requestAttributes, scale(), offset(), filterExpression, filterRect );
+      // #2828: when the hierarchy knows this node's point count, tighten the
+      // decoder's output ceiling to exactly what the binary layout can hold
+      // (count x point record size) — a frame expanding beyond that is never
+      // this node. Unknown counts fall back to the decoder's absolute ceiling.
+      const qint64 nodePoints = mHierarchy.value( n, -1 );
+      qsizetype maxOutput = 256LL * 1024 * 1024;
+      if ( nodePoints > 0 )
+      {
+        // One record of slack: decompressBinary_ tolerates trailing bytes
+        // (integer-division count), so a node with padding must not trip the
+        // ceiling — the bomb gap between one record and 256 MiB is still closed.
+        const qint64 exact = ( nodePoints + 1 ) * static_cast<qint64>( attributes().pointRecordSize() );
+        if ( exact > 0 && exact < maxOutput )
+          maxOutput = static_cast<qsizetype>( exact );
+      }
+      block = QgsEptDecoder::decompressZStandard( filename, attributes(), requestAttributes, scale(), offset(), filterExpression, filterRect, maxOutput );
     }
     else if ( mDataType == "laszip"_L1 )
     {

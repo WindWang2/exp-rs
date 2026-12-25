@@ -1,6 +1,7 @@
 // workspace_catalog.cpp — see workspace_catalog.h for the contract.
 #include <QReadWriteLock>
 #include "workspace_catalog.h"
+#include "governance/secret_locator_store.h"
 
 #include "runtime/observability/fault_point.h"
 
@@ -166,7 +167,19 @@ struct WorkspaceCatalog::Impl
         CatalogAsset a;
         a.assetId = s.text( 0 );
         a.sourceKey = s.text( 1 );
-        a.canonicalSource = s.text( 2 );
+        {
+            const QString persisted = s.text( 2 );
+            const QString resolved = sicnu::data::secretlocator::resolveLocator( persisted );
+            // Keep the in-memory pair consistent: when the canonical locator
+            // resolves, the sourceKey's redacted suffix resolves with it, so
+            // consumers comparing providerKey|canonicalSource never mismatch.
+            if ( resolved != persisted && a.sourceKey.endsWith( persisted ) )
+            {
+                a.sourceKey.chop( persisted.size() );
+                a.sourceKey += resolved;
+            }
+            a.canonicalSource = resolved;
+        }
         a.kind = s.text( 3 );
         a.state = s.text( 4 );
         a.persistence = s.text( 5 );
@@ -292,8 +305,46 @@ Result<void> WorkspaceCatalog::upsertAsset( const CatalogAsset &asset )
     return upsertAssets( { asset } );
 }
 
-Result<void> WorkspaceCatalog::upsertAssets( const QVector<CatalogAsset> &assets )
+namespace
 {
+
+/// Same persistence-time secret separation as the governance store (#2849):
+/// redact credential-bearing locators, file the real bytes in the secure
+/// store, keep sourceKey consistent. Fail-closed.
+[[nodiscard]] bool sanitizeCatalogAssetSecrets( CatalogAsset &asset, QString *error )
+{
+    using namespace sicnu::data::secretlocator;
+    if ( !locatorHasEmbeddedSecret( asset.canonicalSource ) )
+        return true;
+    QString storeKey;
+    const QString redacted = redactLocator( asset.canonicalSource, &storeKey );
+    if ( storeKey.isEmpty() || !storeSecret( storeKey, asset.canonicalSource ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "secure store unavailable — refusing to persist a credential-bearing locator" );
+        return false;
+    }
+    if ( asset.sourceKey.endsWith( asset.canonicalSource ) )
+    {
+        asset.sourceKey.chop( asset.canonicalSource.size() );
+        asset.sourceKey += redacted;
+    }
+    asset.canonicalSource = redacted;
+    return true;
+}
+
+} // namespace
+
+Result<void> WorkspaceCatalog::upsertAssets( const QVector<CatalogAsset> &requested )
+{
+    QVector<CatalogAsset> assets = requested;
+    for ( CatalogAsset &asset : assets )
+    {
+        QString sanitizeError;
+        if ( !sanitizeCatalogAssetSecrets( asset, &sanitizeError ) )
+            return Result<void>::failure( catalogDiag( QStringLiteral( "catalog.secret_store" ), sanitizeError ) );
+    }
+
     QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
     if ( !m_impl )
         return Result<void>::failure( catalogDiag( QStringLiteral( "catalog.closed" ),

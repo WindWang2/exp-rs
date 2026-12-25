@@ -55,6 +55,10 @@ bool QgsWmsSettings::parseUri( const QString &uriString )
   }
 
   mAuth.mHttpHeaders = uri.httpHeaders();
+  // Scope the credentials to the service they were configured for (#2843):
+  // operation URLs inside capabilities are attacker-controlled input, and
+  // without this the authcfg/basic material would follow them onto any host.
+  mAuth.mReferenceUrl = uri.param( u"url"_s );
   mXyz = false; // assume WMS / WMTS
 
   if ( uri.hasParam( u"interpretation"_s ) )
@@ -2671,6 +2675,18 @@ void QgsWmsCapabilitiesDownload::abort()
 
 void QgsWmsCapabilitiesDownload::capabilitiesReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
+  // Hard aggregate byte cap (#2845): a hostile or compromised service can
+  // stream an unbounded document — the inactivity timer does not bound
+  // total bytes, and the full buffer goes straight into XML DOM parsing.
+  // 64 MiB is two orders above real-world capabilities documents.
+  constexpr qint64 kMaxCapabilitiesBytes = 64LL * 1024 * 1024;
+  if ( bytesReceived > kMaxCapabilitiesBytes )
+  {
+    mError = tr( "Download of capabilities failed:\nresponse exceeded the %1 byte safety cap" )
+               .arg( kMaxCapabilitiesBytes );
+    mCapabilitiesReply->abort(); // finished() fires with OperationCanceledError
+    return;
+  }
   QString message = tr( "%1 of %2 bytes of capabilities downloaded." ).arg( bytesReceived ).arg( bytesTotal < 0 ? u"unknown number of"_s : QString::number( bytesTotal ) );
   QgsDebugMsgLevel( message, 2 );
   emit statusChanged( message );
@@ -2689,16 +2705,26 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
         emit statusChanged( tr( "Capabilities request redirected." ) );
 
         const QUrl &toUrl = redirect.toUrl();
+        // X-EN-06-F13: the self-loop check below only catches A→A. Rotating
+        // chains (A→B→A or fresh URLs each time) re-issued forever — hops
+        // ride the request chain and the budget is hard.
+        constexpr QNetworkRequest::Attribute kHopsAttribute =
+          static_cast<QNetworkRequest::Attribute>( QNetworkRequest::User + 42 );
+        constexpr int kMaxHops = 5;
+        const int hops = mCapabilitiesReply->request().attribute( kHopsAttribute, 0 ).toInt();
         mCapabilitiesReply->request();
-        if ( toUrl == mCapabilitiesReply->url() )
+        if ( toUrl == mCapabilitiesReply->url() || hops >= kMaxHops )
         {
-          mError = tr( "Redirect loop detected:\n%1" ).arg( toUrl.toString() );
+          mError = hops >= kMaxHops
+            ? tr( "Redirect chain exceeded %1 hops." ).arg( kMaxHops )
+            : tr( "Redirect loop detected:\n%1" ).arg( toUrl.toString() );
           QgsMessageLog::logMessage( mError, tr( "WMS" ) );
           mHttpCapabilitiesResponse.clear();
         }
         else
         {
           QNetworkRequest request( toUrl );
+          request.setAttribute( kHopsAttribute, hops + 1 );
           QgsSetRequestInitiatorClass( request, u"QgsWmsCapabilitiesDownload"_s );
           // #2753: re-applying authorization on a CROSS-origin redirect would
           // replay the connection's Basic/authcfg secret to the redirect
@@ -2814,8 +2840,13 @@ void QgsWmsCapabilitiesDownload::capabilitiesReplyFinished()
       if ( errorMessage.isEmpty() )
         errorMessage = mCapabilitiesReply->errorString();
 
-      mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
-      QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+      // A byte-cap abort already wrote the precise refusal — do not paper
+      // over it with the cancellation phrase (#2845).
+      if ( mError.isEmpty() )
+      {
+        mError = tr( "Download of capabilities failed:\n%1" ).arg( errorMessage );
+        QgsMessageLog::logMessage( mError, tr( "WMS" ) );
+      }
       mHttpCapabilitiesResponse.clear();
     }
   }

@@ -86,7 +86,7 @@ bool gateLaunchAutonomy(const OperationsCoordinator::Dependencies &deps, const c
     ar.role.clear();
     ar.intent = request.session.intent;
     ar.actionKey = actionKey;
-    const auto gate = gateMutatingOp(deps.autonomyPolicy, ar);
+    const auto gate = gateMutatingOp(effectiveOpsPolicy(deps.autonomyPolicy), ar);
     if (gate.allowed)
         return true;
     reasonCode = gate.reasonCode;

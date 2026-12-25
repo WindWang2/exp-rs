@@ -767,7 +767,7 @@ class CacheStore
       return RangeDiskBlockStore::identityBasis( entry->requestUrl, identity.validator.hasStrongEtag(),
                                                  identity.validator.etag, identity.hasSize,
                                                  identity.sizeBytes, identity.validator.lastModified,
-                                                 blockSize );
+                                                 blockSize, entry->credentialContext );
     }
 
     /// Fills missing blocks of [firstBlock,lastBlock] from the checksummed
@@ -841,7 +841,7 @@ class CacheStore
         const RemoteSourceIdentity &identity = entry->identity;
         basis = RangeDiskBlockStore::identityBasis(
           entry->requestUrl, identity.validator.hasStrongEtag(), identity.validator.etag,
-          identity.hasSize, identity.sizeBytes, identity.validator.lastModified, blockSize );
+          identity.hasSize, identity.sizeBytes, identity.validator.lastModified, blockSize, entry->credentialContext );
       }
       if ( basis.empty() )
         return;
@@ -1400,9 +1400,15 @@ class RangeCacheHandle final : public VSIVirtualHandle
         mPosition += static_cast<std::uint64_t>( readBytes );
         return readBytes;
       }
-      catch ( const std::exception & )
+      catch ( const std::exception &readError )
       {
+        // X-IO-02-F01: a silent 0-byte return is indistinguishable from EOF
+        // to the driver — a truncated read mid-file would be misread as a
+        // clean end of data. Raise a CPLError so the error state is
+        // queryable through CPLGetLastErrorType on every GDAL version
+        // (the legacy handle interface has no Error() override).
         mError = true;
+        CPLError( CE_Failure, CPLE_FileIO, "vsirangecache read failed: %s", readError.what() );
         return 0;
       }
     }
@@ -1434,9 +1440,15 @@ class RangeCacheHandle final : public VSIVirtualHandle
         mPosition += static_cast<std::uint64_t>( items ) * nSize;
         return items;
       }
-      catch ( const std::exception & )
+      catch ( const std::exception &readError )
       {
+        // X-IO-02-F01: a silent 0-byte return is indistinguishable from EOF
+        // to the driver — a truncated read mid-file would be misread as a
+        // clean end of data. Raise a CPLError so the error state is
+        // queryable through CPLGetLastErrorType on every GDAL version
+        // (the legacy handle interface has no Error() override).
         mError = true;
+        CPLError( CE_Failure, CPLE_FileIO, "vsirangecache read failed: %s", readError.what() );
         return 0;
       }
     }
@@ -1695,6 +1707,24 @@ class RangeCacheHandle final : public VSIVirtualHandle
           policyRefused = true;
         else
           transportFailed = true;
+      }
+      catch ( const std::exception &unexpected )
+      {
+        // X-EN-05-F03: a non-GeoError escaping here (bad_alloc, an internal
+        // logic error deep in the transport) MUST NOT skip the
+        // fetchInProgress reset below — every concurrent waiter on this
+        // resource would hang forever. Degrade to the same fallback the
+        // transport-failure path uses; the cache is never a correctness
+        // gate.
+        CPLError( CE_Failure, CPLE_AppDefined,
+                  "vsirangecache: unexpected fetch exception: %s", unexpected.what() );
+        transportFailed = true;
+      }
+      catch ( ... )
+      {
+        CPLError( CE_Failure, CPLE_AppDefined,
+                  "vsirangecache: unknown fetch exception" );
+        transportFailed = true;
       }
 
       fetchLock.lock();

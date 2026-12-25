@@ -382,7 +382,10 @@ std::string sha256HexBytes( const char *data, size_t length )
 
 std::string sha256HexFile( const std::string &path )
 {
-  std::ifstream in( path, std::ios::binary );
+  // #2766: path is UTF-8 — a bare ifstream decodes it through the ANSI code
+  // page on Windows and the digest comes back empty for every non-ASCII
+  // cold-copy path.
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !in )
     return {};
   Sha256Context ctx;
@@ -457,6 +460,10 @@ std::optional<Manifest> parseManifestJson( const std::string &jsonText )
          !jsonString( entry, "sha256", parsed.sha256 ) ||
          !jsonString( entry, "status", parsed.status ) )
       return std::nullopt;
+    // format is optional in older manifests; absent means native.
+    parsed.format = entry.isMember( "format" ) && entry["format"].isString()
+                        ? entry["format"].asString()
+                        : std::string();
     manifest.entries.push_back( parsed );
   }
   const Json::Value &summary = root["summary"];
@@ -493,7 +500,8 @@ std::string sha256HexSourceRange( const std::string &path, long long offset, lon
 {
   if ( length < 0 || offset < 0 )
     return {};
-  std::ifstream in( path, std::ios::binary );
+  // #2766: UTF-8 boundary — see sha256HexFile.
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !in )
     return {};
   in.seekg( offset, std::ios::beg );
@@ -637,8 +645,8 @@ SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sour
     {
       // The written prefix must equal the source prefix byte-for-byte:
       // compare digests of the SAME source range against the part file.
-      const std::string partDigest = sha256HexFile( partPath.string() );
-      const std::string sourceDigest = sha256HexSourceRange( sourcePath.string(), offset, existing );
+      const std::string partDigest = sha256HexFile( sicnu::portable::pathToUtf8( partPath ) );
+      const std::string sourceDigest = sha256HexSourceRange( sicnu::portable::pathToUtf8( sourcePath ), offset, existing );
       if ( !sourceDigest.empty() && sourceDigest == partDigest )
       {
         if ( existing == expected )
@@ -663,7 +671,7 @@ SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sour
             outcome.error = copyError;
             return outcome;
           }
-          const std::string digest = sha256HexFile( partPath.string() );
+          const std::string digest = sha256HexFile( sicnu::portable::pathToUtf8( partPath ) );
           Json::Value part( Json::objectValue );
           part["index"] = index;
           part["file"] = name;
@@ -701,7 +709,7 @@ SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sour
       outcome.error = copyError;
       return outcome;
     }
-    const std::string digest = sha256HexFile( partPath.string() );
+    const std::string digest = sha256HexFile( sicnu::portable::pathToUtf8( partPath ) );
     if ( digest.empty() )
     {
       outcome.error = "cannot hash volume: " + name;
@@ -804,6 +812,16 @@ std::string verifyExportedTree( const std::string &manifestPath )
     std::error_code ec;
     if ( !fs::is_regular_file( file, ec ) )
       return "missing exported file: " + entry.file;
+    // X-DATA-01-F11: a pngw export is only complete with its world file —
+    // the manifest lists the PNG but the georeferencing rides the .pgw
+    // companion; a deleted or tampered one must fail verification.
+    if ( entry.format == "pngw" )
+    {
+      fs::path pgw = file;
+      pgw.replace_extension( ".pgw" );
+      if ( !fs::is_regular_file( pgw, ec ) )
+        return "missing world file companion: " + pgw.filename().string();
+    }
 
     // Phase-2 (WP C): a split entry points at its volume manifest — verify
     // every volume (size + sha256) and that the volumes sum to the entry's
@@ -843,7 +861,7 @@ std::string verifyExportedTree( const std::string &manifestPath )
         const long long partSize = static_cast<long long>( fs::file_size( partPath, ec ) );
         if ( ec || partSize != part.bytes )
           return "size mismatch for split volume " + part.file;
-        const std::string partDigest = sha256HexFile( partPath.string() );
+        const std::string partDigest = sha256HexFile( sicnu::portable::pathToUtf8( partPath ) );
         if ( partDigest.empty() || partDigest != part.sha256 )
           return "sha256 mismatch for split volume " + part.file;
         sum += part.bytes;
@@ -1105,6 +1123,18 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.error = "invalid split size: must be positive bytes (0 disables split mode)";
     return result;
   }
+  // #2834: split volumes stream NATIVE bytes and never pass through the
+  // delivery-format conversion below — accepting split+format used to
+  // silently ship untransformed volumes while the CLI report still claimed
+  // format=cog/pngw/…. Refuse the combination closed until the pipeline
+  // learns to convert before splitting.
+  if ( options.splitSizeBytes > 0 && options.format != ExportFormat::Native )
+  {
+    result.status = ExportStatus::InvalidDestination;
+    result.error = "invalid combination: split volumes carry native bytes only; "
+                   "--format conversion is not applied in split mode";
+    return result;
+  }
   const bool splitMode = options.splitSizeBytes > 0;
   const fs::path destDir = sicnu::portable::pathFromUtf8( destDirText );
   std::error_code ec;
@@ -1200,10 +1230,11 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       // guessed size would be worse than charging none; the byte gate still
       // applies to every measurable source.
       std::error_code measureEc;
-      const fs::file_status sourceStatus = fs::symlink_status( record.path, measureEc );
+      const fs::file_status sourceStatus =
+        fs::symlink_status( sicnu::portable::pathFromUtf8( record.path ), measureEc );
       if ( measureEc || !fs::is_regular_file( sourceStatus ) )
         continue;
-      const auto measured = fs::file_size( record.path, measureEc );
+      const auto measured = fs::file_size( sicnu::portable::pathFromUtf8( record.path ), measureEc );
       if ( measureEc )
         continue;
       accounted = static_cast<long long>( measured );
@@ -1368,7 +1399,8 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     std::error_code fileEc;
     // symlink_status does not follow. is_regular_file(path) would, and
     // copy_file would then copy a target outside the asset tree.
-    const fs::file_status sourceStatus = fs::symlink_status( record.path, fileEc );
+    const fs::file_status sourceStatus =
+      fs::symlink_status( sicnu::portable::pathFromUtf8( record.path ), fileEc );
     if ( fileEc || !fs::is_regular_file( sourceStatus ) )
     {
       entry.ok = false;
@@ -1379,7 +1411,8 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       continue;
     }
 
-    const long long size = static_cast<long long>( fs::file_size( record.path, fileEc ) );
+    const long long size =
+      static_cast<long long>( fs::file_size( sicnu::portable::pathFromUtf8( record.path ), fileEc ) );
     if ( fileEc )
     {
       entry.ok = false;
@@ -1397,7 +1430,7 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       // volumes; on cancel the staging tree is RETAINED (complete volumes
       // only) so a later --resume continues from validated bytes.
       const SplitWriteOutcome outcome =
-          writeSplitArtifact( record.path, size, staging, entry.fileName,
+          writeSplitArtifact( sicnu::portable::pathFromUtf8( record.path ), size, staging, entry.fileName,
                               options.splitSizeBytes, options.resume, options.shouldStop );
       result.resumedParts += outcome.resumed;
       result.rejectedParts += outcome.rejected;
@@ -1440,7 +1473,8 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     }
 
     std::error_code copyEc;
-    fs::copy_file( record.path, staging / entry.fileName, fs::copy_options::overwrite_existing, copyEc );
+    fs::copy_file( sicnu::portable::pathFromUtf8( record.path ), staging / entry.fileName,
+                   fs::copy_options::overwrite_existing, copyEc );
     if ( copyEc )
     {
       entry.ok = false;

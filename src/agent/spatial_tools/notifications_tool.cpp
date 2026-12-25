@@ -5,6 +5,7 @@
 // governance store ($SICNU_MCP_WORKSPACE/.exp-rs-governance/
 // mcp.governance.db, temp-dir fallback) because main.cpp sits outside this
 // track's write scope.
+#include "platform/portable.h"
 #include "notifications_tool.h"
 
 #include "app/notification_store.h"
@@ -29,15 +30,18 @@ namespace
 /// resolves via the same temp APIs as temp_directory_path).
 std::string resolveNotificationsDbPath()
 {
-    const char *workspace = getenv( "SICNU_MCP_WORKSPACE" );
+    // UTF-8 end to end (X-EN-04-F08): narrow getenv lossy-transcodes
+    // non-ASCII workspace paths through the ANSI code page on Windows, and
+    // fs::path::string() would re-encode them the same wrong way.
+    const std::string workspace = sicnu::portable::envUtf8( "SICNU_MCP_WORKSPACE" );
     std::filesystem::path storeDir;
-    if ( workspace && *workspace )
-        storeDir = std::filesystem::path( workspace ) / ".exp-rs-governance";
+    if ( !workspace.empty() )
+        storeDir = sicnu::portable::pathFromUtf8( workspace ) / ".exp-rs-governance";
     else
         storeDir = std::filesystem::temp_directory_path() / "exp-rs-governance";
     std::error_code ec;
     std::filesystem::create_directories( storeDir, ec ); // mkpath semantics
-    return ( storeDir / "mcp.governance.db" ).string();
+    return sicnu::portable::pathToUtf8( storeDir / "mcp.governance.db" );
 }
 
 } // namespace

@@ -33,8 +33,16 @@ def id_to_filename(algorithm_id: str) -> str:
 
 def load_manifest(root: str) -> dict:
     path = os.path.join(root, "data", "processing", "toolbox_manifest.json")
+    # X-IO-01-F08: byte-capped read + decoded error instead of a raw
+    # traceback dump for corrupt or bloated input.
     with open(path, "r", encoding="utf-8") as handle:
-        return json.load(handle)
+        text = handle.read(64 * 1024 * 1024 + 1)
+    if len(text) > 64 * 1024 * 1024:
+        raise SystemExit(f"error: {path} exceeds the 64 MiB manifest bound")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"error: {path} is not valid JSON: {exc}")
 
 
 def sidecar_paths(root: str) -> list:

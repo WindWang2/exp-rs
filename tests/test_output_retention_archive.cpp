@@ -670,3 +670,116 @@ TEST_CASE( "archive refuses originals that live inside the cold dir (self-archiv
     REQUIRE( refused.errorCode == "invalid-path" );
     REQUIRE( fs::exists( fs::path( inside.path ) ) );
 }
+
+TEST_CASE( "a surviving archive journal rolls stranded cold files back before the next batch",
+           "[outputs][retention_archive]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    // Craft the exact post-crash state: the file was moved into the cold
+    // dir, the journal naming the move survives, but the ledger never
+    // committed (no ledger entry for it).
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    fs::create_directories( coldDir + "/exec-crash" );
+    {
+        std::ofstream stranded( coldDir + "/exec-crash/stranded.tif" );
+        stranded << "cold bytes";
+    }
+    REQUIRE( !fs::exists( dir.filePath( "stranded.tif" ).toStdString() ) );
+    {
+        std::ofstream journal( coldDir + "/.archive-journal.json" );
+        journal << "{\"schema\":\"sicnu.archive-journal/1\",\"direction\":\"archive\","
+                   "\"rows\":[{\"original\":\"" << dir.filePath( "stranded.tif" ).toStdString()
+                << "\",\"target\":\"" << coldDir << "/exec-crash/stranded.tif\"}]}";
+    }
+
+    // A fresh archive batch must first resolve the crash state.
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "exec-new", "asset-new", "new.tif", "fresh" ) );
+    const sicnu::outputs::ArchiveResult result =
+        sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) );
+
+    REQUIRE( result.ok );
+    // Recovery moved the stranded file back home (pre-transaction state).
+    REQUIRE( fs::exists( dir.filePath( "stranded.tif" ).toStdString() ) );
+    REQUIRE( !fs::exists( coldDir + "/exec-crash/stranded.tif" ) );
+    // The journal is gone — resolved state must not linger.
+    REQUIRE( !fs::exists( coldDir + "/.archive-journal.json" ) );
+    // And the new batch itself completed normally.
+    REQUIRE( result.archived.size() == 1 );
+}
+
+TEST_CASE( "a vestigial journal over a committed ledger is just cleaned up",
+           "[outputs][retention_archive]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    // Complete a normal archive first.
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "exec-a", "asset-a", "a.tif", "aaa" ) );
+    const sicnu::outputs::ArchiveResult first =
+        sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) );
+    REQUIRE( first.ok );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    const std::string coldFile = coldDir + "/" + first.archived.front().coldRelativePath;
+
+    // Simulate the crash window: ledger committed, journal not yet deleted.
+    {
+        std::ofstream journal( coldDir + "/.archive-journal.json" );
+        journal << "{\"schema\":\"sicnu.archive-journal/1\",\"direction\":\"archive\","
+                   "\"rows\":[{\"original\":\"" << dir.filePath( "a.tif" ).toStdString()
+                << "\",\"target\":\"" << coldFile << "\"}]}";
+    }
+
+    std::vector<sicnu::outputs::OutputRecord> records2;
+    records2.push_back( makeRecord( dir, "exec-b", "asset-b", "b.tif", "bbb" ) );
+    const sicnu::outputs::ArchiveResult second =
+        sicnu::outputs::archiveOutputs( records2, makeRequest( dir ), ledgerPathFor( dir ) );
+
+    REQUIRE( second.ok );
+    // The committed file stays cold — recovery must NOT roll back a
+    // transaction that actually completed.
+    REQUIRE( fs::exists( coldFile ) );
+    REQUIRE( !fs::exists( dir.filePath( "a.tif" ).toStdString() ) );
+    REQUIRE( !fs::exists( coldDir + "/.archive-journal.json" ) );
+}
+
+TEST_CASE( "a surviving restore journal moves stranded originals back into the cold dir",
+           "[outputs][retention_archive]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+
+    // Archive normally, then craft the restore-crash state: the file is
+    // back at its original path, the ledger still lists it cold, and a
+    // restore journal survives.
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( dir, "exec-r", "asset-r", "r.tif", "rrr" ) );
+    const sicnu::outputs::ArchiveResult first =
+        sicnu::outputs::archiveOutputs( records, makeRequest( dir ), ledgerPathFor( dir ) );
+    REQUIRE( first.ok );
+    const std::string coldDir = dir.filePath( "cold" ).toStdString();
+    const std::string coldFile = coldDir + "/" + first.archived.front().coldRelativePath;
+
+    fs::rename( coldFile, dir.filePath( "r.tif" ).toStdString() );
+    {
+        std::ofstream journal( coldDir + "/.archive-journal.json" );
+        journal << "{\"schema\":\"sicnu.archive-journal/1\",\"direction\":\"restore\","
+                   "\"rows\":[{\"original\":\"" << dir.filePath( "r.tif" ).toStdString()
+                << "\",\"target\":\"" << coldFile << "\"}]}";
+    }
+
+    // Any archive/restore operation now triggers recovery: the stranded
+    // original returns to the cold dir (the pre-restore state).
+    std::vector<sicnu::outputs::OutputRecord> records2;
+    records2.push_back( makeRecord( dir, "exec-r2", "asset-r2", "r2.tif", "r2" ) );
+    const sicnu::outputs::ArchiveResult second =
+        sicnu::outputs::archiveOutputs( records2, makeRequest( dir ), ledgerPathFor( dir ) );
+
+    REQUIRE( second.ok );
+    REQUIRE( fs::exists( coldFile ) );
+    REQUIRE( !fs::exists( dir.filePath( "r.tif" ).toStdString() ) );
+    REQUIRE( !fs::exists( coldDir + "/.archive-journal.json" ) );
+}

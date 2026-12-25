@@ -1,5 +1,6 @@
 // src/agent_ops/autonomy_ops_gate.cpp
 #include "agent_ops/autonomy_ops_gate.h"
+#include "agent/autonomy/autonomy_holder.h"
 #include "agent/autonomy/autonomy_capability.h"
 
 namespace sicnu::agent_ops {
@@ -35,6 +36,14 @@ OpsAutonomyVerdict gateMutatingOp(const sicnu::agent::autonomy::AutonomyPolicy &
     verdict.allowed =
         verdict.decision.kind == sicnu::agent::autonomy::AutonomyDecisionKind::Allow;
     return verdict;
+}
+
+sicnu::agent::autonomy::AutonomyPolicy effectiveOpsPolicy(
+    const std::optional<sicnu::agent::autonomy::AutonomyPolicy> &injected)
+{
+    if (injected.has_value())
+        return *injected;
+    return sicnu::agent::autonomy::AutonomyPolicyHolder::instance().effectivePolicy({});
 }
 
 } // namespace sicnu::agent_ops

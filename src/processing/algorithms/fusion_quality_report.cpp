@@ -1,5 +1,6 @@
 // fusion_quality_report.cpp — F15 Package F implementation (ADR 0163).
 #include "fusion_quality_report.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include "processing/algorithms/pansharpening.h"
 
@@ -360,6 +361,18 @@ FusionQualityReport evaluateFusionQuality( const std::vector<const float *> &deg
                                            int width, int height, double scaleRatio,
                                            const FusionQualityThresholds &thresholds )
 {
+    // EN-01-F17: a non-finite or non-positive scale ratio poisons ERGAS
+    // silently — NaN compares false against every threshold, so the report
+    // would carry no violation at all. Reject it up front through the same
+    // violation channel as the other degenerate inputs.
+    if ( !std::isfinite( scaleRatio ) || scaleRatio <= 0.0 )
+    {
+        FusionQualityReport report;
+        report.violations.push_back( "invalid scale ratio for ERGAS" );
+        report.passed = false;
+        return report;
+    }
+
     // Degenerate inputs surface as violations through the same finalize path.
     if ( degradedFusedBands.size() != originalMsBands.size() || degradedFusedBands.empty() ||
          width <= 0 || height <= 0 )
@@ -433,26 +446,15 @@ bool writeTextFileAtomic( const std::string &path, const std::string &content,
     }
     file.close();
 
-    // POSIX ::rename replaces the target atomically (no reader-visible gap).
-    if ( file.rename( qPath ) )
+    // EN-01-F04: atomic replace on every platform — the Windows fallback
+    // this supersedes removed the old report before renaming, so a failed
+    // rename destroyed the previous artifact.
+    if ( sicnu::geo::atomic_fs::renameReplaceQuiet( tmpPath.toUtf8().toStdString(), path ) )
         return true;
-    // Windows-style fallback: rename cannot replace an existing file there,
-    // so remove it first (a brief non-atomic window is unavoidable on that
-    // platform and only when the target already existed).
-    if ( QFile::exists( qPath ) && !QFile::remove( qPath ) )
-    {
-        if ( errorMessage )
-            *errorMessage = "cannot replace existing " + path;
-        return false;
-    }
-    if ( !file.rename( qPath ) )
-    {
-        QFile::remove( tmpPath );
-        if ( errorMessage )
-            *errorMessage = "rename " + tmpPath.toStdString() + " -> " + path + " failed";
-        return false;
-    }
-    return true;
+    QFile::remove( tmpPath );
+    if ( errorMessage )
+        *errorMessage = "rename " + tmpPath.toStdString() + " -> " + path + " failed";
+    return false;
 }
 
 } // namespace rs::fusion

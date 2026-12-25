@@ -8,6 +8,7 @@
  * from "failed tool" via summary.errors, not the exit code.
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include "data_doctor_commands.h"
 
 #include "app/diagnostics_bundle.h"  // GOAL 02 WP-B support bundle core
@@ -81,7 +82,10 @@ int runSubcommand( const QStringList &paths, int timeoutSeconds, const CliIO &io
     std::vector<std::string> stdPaths;
     stdPaths.reserve( paths.size() );
     for ( const QString &path : paths )
-        stdPaths.push_back( path.toStdString() );
+        // X-EN-04-F09: UTF-8 bytes — the doctor batch decodes through
+        // portable::pathFromUtf8; a narrow toStdString() mangles non-ASCII
+        // dataset paths on Windows before the first open.
+        stdPaths.push_back( path.toUtf8().toStdString() );
 
     sicnu::geo::DoctorBatchOptions options;
     options.perFileTimeoutSeconds = timeoutSeconds;
@@ -168,7 +172,10 @@ int reportSubcommand( const QString &inputPath, const QString &format, const QSt
                            "produce one with: data-doctor run <paths> --json > report.json" );
     }
 
-    std::ofstream out( outPath.toStdString(), std::ios::binary );
+    // UTF-8 command-line paths must survive on Windows regardless of the
+    // active code page (X-EN-04-F03) — portable::pathFromUtf8 decodes the
+    // bytes as UTF-8 instead of ACP.
+    std::ofstream out( sicnu::portable::pathFromUtf8( outPath.toStdString() ), std::ios::binary );
     if ( !out.is_open() )
     {
         return usageError( io, "data-doctor report",
@@ -330,11 +337,14 @@ int doctorBundleSubcommand( const QString &target, const CliIO &io )
     }
 
     sicnu::app::bundle::BundleOptions options;
-    options.stagingDir = staging.path().toStdString();
-    options.targetZip = target.toStdString();
+    // X-EN-04-F09: UTF-8 boundary (the bundle builder decodes through
+    // portable::pathFromUtf8) — a narrow toStdString() mangles non-ASCII
+    // staging paths on Windows.
+    options.stagingDir = staging.path().toUtf8().toStdString();
+    options.targetZip = target.toUtf8().toStdString();
     options.installationPrefix = QDir::cleanPath(
         QCoreApplication::applicationDirPath() + QStringLiteral( "/.." ) )
-        .toStdString();
+        .toUtf8().toStdString();
     options.version = QCoreApplication::applicationVersion().toStdString();
     // GOAL WP-B "日志尾部": the redacted trace tails ride in the bundle
     // when tracing is enabled (review R3-2).

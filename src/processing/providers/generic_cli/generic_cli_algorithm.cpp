@@ -1,5 +1,8 @@
 // generic_cli_algorithm.cpp — Generic CLI tool wrapper for user-defined tools
+#include "processing/framework/worker_process_guard.h"
+#include "core/sicnu_url_redaction.h"
 #include "generic_cli_algorithm.h"
+#include "exprs/external_process.h"
 #include "processing/algorithm_help_catalog.h"
 #include "tools/tool_path_manager.h"
 
@@ -365,15 +368,41 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
 
     QString cmdLine = command + " " + args.join(" ");
     if (feedback)
-        feedback->pushInfo(QObject::tr("Running: %1").arg(cmdLine));
+        // Same credential redaction as the GDAL wrapper (X-EN-03-F07).
+        feedback->pushInfo(QObject::tr("Running: %1").arg(sicnu::urlredaction::redactLocatorForDisplay(cmdLine)));
     QgsMessageLog::logMessage(cmdLine, "generic_cli", Qgis::MessageLevel::Info);
 
     QProcess proc;
     proc.setProcessChannelMode(QProcess::MergedChannels);
 
+    // #2838: user-defined tools are arbitrary binaries whose definitions can
+    // ship inside shared projects — full inheritance would hand them every
+    // credential in the host environment. Start from the ExternalProcess
+    // whitelist baseline, pass through documented NON-CREDENTIAL toolchain
+    // configuration (GDAL/PROJ data paths, the loader path the OTB bundle
+    // extends below), and treat full inheritance as an explicit opt-in
+    // recorded in the tool definition itself.
+    const QProcessEnvironment systemEnv = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env;
+    if ( m_config.value( QStringLiteral( "inherit_environment" ) ).toBool() )
+    {
+        env = systemEnv;
+    }
+    else
+    {
+        for ( const auto &entry : exprs::baselineChildEnvironment() )
+            env.insert( QString::fromStdString( entry.first ), QString::fromStdString( entry.second ) );
+        for ( const QString &name : { QStringLiteral( "GDAL_DATA" ), QStringLiteral( "GDAL_DRIVER_PATH" ),
+                                      QStringLiteral( "PROJ_LIB" ), QStringLiteral( "PROJ_DATA" ),
+                                      QStringLiteral( "LD_LIBRARY_PATH" ) } )
+        {
+            if ( systemEnv.contains( name ) )
+                env.insert( name, systemEnv.value( name ) );
+        }
+    }
+
     if ( rawCommand.startsWith( QStringLiteral( "otbcli" ) ) )
     {
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         if ( const QString bundleDir = ToolPathManager::instance().otbBundleDir(); !bundleDir.isEmpty() )
         {
             env.insert( QStringLiteral( "OTB_APPLICATION_PATH" ),
@@ -388,9 +417,14 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
                         libPath + ( ldPath.isEmpty() ? QString() : listSep + ldPath ) );
             env.insert( QStringLiteral( "LC_NUMERIC" ), QStringLiteral( "C" ) );
         }
-        proc.setProcessEnvironment( env );
     }
+    proc.setProcessEnvironment( env );
 
+    // X-EN-03-F03: a user-defined generic-cli command can spawn helpers of
+    // its own; terminate()/kill() on the direct child alone would leave the
+    // tree writing outputs after a cancel or timeout. Contain the tree.
+    sicnu::processing::WorkerProcessGuard containment;
+    containment.attach( proc );
     proc.start(command, args);
 
     if (!proc.waitForStarted(5000)) {
@@ -400,6 +434,7 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
         QgsMessageLog::logMessage(err, "generic_cli", Qgis::MessageLevel::Critical);
         throw QgsProcessingException(err);
     }
+    containment.armAfterStart( proc );
 
     // Watchdog (#618): an external tool that hangs must not block its worker
     // thread forever. Default 30 minutes; tools may declare timeout_seconds.
@@ -448,19 +483,16 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
 
     while (proc.state() == QProcess::Running) {
         if (feedback && feedback->isCanceled()) {
-            // Grace ladder: terminate (SIGTERM) first so the tool can flush
-            // multi-GB outputs, escalate to kill after a grace period (#618).
-            proc.terminate();
-            if (!proc.waitForFinished(5000))
-                proc.kill();
+            // Tree-wide grace ladder (X-EN-03-F03): terminateTree signals
+            // the whole process group/job — SIGTERM first so the tool can
+            // flush multi-GB outputs, escalating to the hard kill (#618).
+            containment.terminateTree( proc );
             const QString err = QObject::tr("Tool execution canceled by user.");
             feedback->reportError(err);
             throw QgsProcessingException(err);
         }
         if (watchdog.elapsed() > timeoutMs) {
-            proc.terminate();
-            if (!proc.waitForFinished(5000))
-                proc.kill();
+            containment.terminateTree( proc );
             QString err = QObject::tr("Tool timed out after %1 s and was terminated.")
                               .arg(timeoutMs / 1000);
             const QString diagnostics = diagnosticsTail();

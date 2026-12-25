@@ -908,3 +908,149 @@ TEST_CASE( "repeat verdict marks when the twin scan hits its cap",
         CHECK( !verdict.value().twinScanCapped );
     }
 }
+
+// #2788: parameters carrying credential-shaped keys are redacted at the
+// export boundary — and the exported config_hash/execution_fingerprint must
+// bind the REDACTED set the bundle actually contains. Hashing the unredacted
+// parameters made every secret-bearing run unimportable (the importer
+// recomputes over the redacted pins and the identity gate refused its own
+// honest export).
+TEST_CASE( "bundle export of secret-bearing parameters round-trips through import",
+           "[experiment][bundle][r4][redaction]" )
+{
+    QTemporaryDir dir;
+    DatasetStore datasets;
+    ExperimentStore experiments;
+    REQUIRE( datasets.open( dir.filePath( QStringLiteral( "datasets.db" ) ) ) );
+    REQUIRE( experiments.open( dir.filePath( QStringLiteral( "experiments.db" ) ) ) );
+
+    const DatasetId datasetId = DatasetId::generate();
+    REQUIRE( datasets.createDataset( datasetId, QStringLiteral( "lc" ) ).has_value() );
+    DatasetManifest manifest;
+    manifest.setDatasetId( datasetId.toString() );
+    manifest.setVersionId( DatasetVersionId::generate().toString() );
+    const auto draft = datasets.createDraftVersion( manifest );
+    REQUIRE( draft.has_value() );
+    const DatasetVersionId versionId =
+        DatasetVersionId::fromString( draft->versionId() ).value_or( DatasetVersionId{} );
+    REQUIRE( datasets.stageVersion( versionId ).has_value() );
+    const auto committed = datasets.commitVersion( versionId );
+    REQUIRE( committed.has_value() );
+
+    Experiment experiment;
+    experiment.setExperimentId( QStringLiteral( "exp-r4-secret" ) );
+    experiment.setName( QStringLiteral( "secret params" ) );
+    REQUIRE( experiments.upsertExperiment( experiment ).has_value() );
+
+    ExperimentRun run = makeRun( QStringLiteral( "run-secret" ), QStringLiteral( "exp-r4-secret" ) );
+    run.setDatasetVersionId( committed->versionId() );
+    run.setDatasetFingerprint( committed->fingerprint() );
+    QJsonObject parameters;
+    parameters.insert( QStringLiteral( "threshold" ), 0.5 );
+    parameters.insert( QStringLiteral( "auth_token" ), QStringLiteral( "supersecret-value" ) );
+    run.setParameters( parameters );
+    run.setStatus( RunStatus::Created );
+    REQUIRE( experiments.upsertRun( run ).has_value() );
+    run.setStatus( RunStatus::Running );
+    REQUIRE( experiments.upsertRun( run ).has_value() );
+    run.setStatus( RunStatus::Completed );
+    run.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+    REQUIRE( experiments.upsertRun( run ).has_value() );
+
+    ReproductionBundleExporter exporter( experiments, datasets );
+    ReproductionBundleOptions exportOptions;
+    exportOptions.outputDir = dir.filePath( QStringLiteral( "bundle-secret" ) );
+    exportOptions.currentSoftwareRevision = QStringLiteral( "test" );
+    const auto exportReport = exporter.exportRun( QStringLiteral( "run-secret" ), exportOptions );
+    REQUIRE( exportReport.ok );
+
+    // The plaintext secret never leaves the store boundary.
+    QFile configFile( QDir( exportReport.bundlePath ).filePath( QStringLiteral( "run_config.json" ) ) );
+    REQUIRE( configFile.open( QIODevice::ReadOnly ) );
+    const QByteArray configBytes = configFile.readAll();
+    configFile.close();
+    CHECK( !configBytes.contains( "supersecret-value" ) );
+
+    // The identity gate accepts the bundle's own self-consistent pins.
+    ExperimentStore target;
+    REQUIRE( target.open( dir.filePath( QStringLiteral( "target-secret.db" ) ) ) );
+    Experiment home;
+    home.setExperimentId( QStringLiteral( "exp-r4-secret-dst" ) );
+    home.setName( QStringLiteral( "destination" ) );
+    REQUIRE( target.upsertExperiment( home ).has_value() );
+    ReproductionBundleImporter importer( target );
+    ReproductionBundleImportOptions importOptions;
+    importOptions.bundleDir = exportReport.bundlePath;
+    importOptions.targetExperimentId = QStringLiteral( "exp-r4-secret-dst" );
+    const auto importReport = importer.importRun( importOptions );
+    if ( !importReport.ok )
+    {
+        for ( const QString &warning : importReport.warnings )
+            INFO( warning.toStdString() );
+    }
+    CHECK( importReport.ok );
+}
+
+// #2789: a checksums-valid bundle whose metadata member exceeds the metadata
+// budget must be refused by the validate path — not read whole into memory.
+TEST_CASE( "validateBundle refuses oversized metadata members",
+           "[experiment][bundle][r4][resource]" )
+{
+    QTemporaryDir dir;
+    DatasetStore datasets;
+    ExperimentStore experiments;
+    REQUIRE( datasets.open( dir.filePath( QStringLiteral( "datasets.db" ) ) ) );
+    REQUIRE( experiments.open( dir.filePath( QStringLiteral( "experiments.db" ) ) ) );
+
+    const DatasetId datasetId = DatasetId::generate();
+    REQUIRE( datasets.createDataset( datasetId, QStringLiteral( "lc" ) ).has_value() );
+    DatasetManifest manifest;
+    manifest.setDatasetId( datasetId.toString() );
+    manifest.setVersionId( DatasetVersionId::generate().toString() );
+    const auto draft = datasets.createDraftVersion( manifest );
+    REQUIRE( draft.has_value() );
+    const DatasetVersionId versionId =
+        DatasetVersionId::fromString( draft->versionId() ).value_or( DatasetVersionId{} );
+    REQUIRE( datasets.stageVersion( versionId ).has_value() );
+    const auto committed = datasets.commitVersion( versionId );
+    REQUIRE( committed.has_value() );
+
+    Experiment experiment;
+    experiment.setExperimentId( QStringLiteral( "exp-r4-big" ) );
+    experiment.setName( QStringLiteral( "oversized member" ) );
+    REQUIRE( experiments.upsertExperiment( experiment ).has_value() );
+
+    ExperimentRun run = makeRun( QStringLiteral( "run-big" ), QStringLiteral( "exp-r4-big" ) );
+    run.setDatasetVersionId( committed->versionId() );
+    run.setDatasetFingerprint( committed->fingerprint() );
+    run.setStatus( RunStatus::Created );
+    REQUIRE( experiments.upsertRun( run ).has_value() );
+    run.setStatus( RunStatus::Running );
+    REQUIRE( experiments.upsertRun( run ).has_value() );
+    run.setStatus( RunStatus::Completed );
+    run.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+    REQUIRE( experiments.upsertRun( run ).has_value() );
+
+    ReproductionBundleExporter exporter( experiments, datasets );
+    ReproductionBundleOptions exportOptions;
+    exportOptions.outputDir = dir.filePath( QStringLiteral( "bundle-big" ) );
+    exportOptions.currentSoftwareRevision = QStringLiteral( "test" );
+    const auto exportReport = exporter.exportRun( QStringLiteral( "run-big" ), exportOptions );
+    REQUIRE( exportReport.ok );
+
+    // Inflate run_config.json beyond the metadata budget, then re-forge the
+    // checksums so the integrity gate passes and only the size gate can stop it.
+    {
+        QFile big( QDir( exportReport.bundlePath ).filePath( QStringLiteral( "run_config.json" ) ) );
+        REQUIRE( big.open( QIODevice::WriteOnly ) );
+        const QByteArray chunk( 1024 * 1024, 'x' );
+        for ( long long written = 0; written < sicnu::experiment::kMaxBundleMetadataBytes + 1;
+              written += chunk.size() )
+            REQUIRE( big.write( chunk ) == chunk.size() );
+        big.close();
+    }
+    REQUIRE( reForgeChecksums( exportReport.bundlePath ) );
+
+    const auto validation = exporter.validateBundle( exportReport.bundlePath, {} );
+    CHECK( validation.level == ReproductionLevel::Impossible );
+}

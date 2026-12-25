@@ -67,11 +67,15 @@ Prepare the runtime explicitly on the packaging host, then configure the
 release preset:
 
 ```text
-python scripts/prepare_python_runtime.py --destination build-release/python-runtime
+python scripts/prepare_python_runtime.py --destination .build/release-package/python-runtime
 cmake --preset release-package
-cmake --build build-release --parallel 2
 cmake --build --preset release-package
 ```
+
+X-DOC-01-F04: the preset's binaryDir is `.build/release-package` (inherited
+from base: `${sourceDir}/.build/${presetName}`) — the runtime must land in
+`python-runtime` under it, and the build step is the preset form; the
+earlier `build-release` spelling configured one tree and built another.
 
 The preparation step verifies the pinned archive hash, preserves the upstream
 runtime/license files, and downloads only binary wheels accepted by the bundled

@@ -25,6 +25,9 @@
  ***************************************************************************/
 
 #include "qgswmsprovider.h"
+// X-EN-06-F14: display-grade credential redaction for URLs in
+// error/log text — query-embedded API tokens must never reach the log.
+#include "sicnu_url_redaction.h"
 
 #include <ogr_api.h>
 
@@ -65,6 +68,7 @@
 #include <QJsonArray>
 #include <QNetworkDiskCache>
 #include <QNetworkProxy>
+#include <QHostAddress>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
@@ -86,7 +90,32 @@ using namespace Qt::StringLiterals;
 #include <QFile>
 #include <QDir>
 #include <memory>
+
+
 #endif
+
+namespace
+{
+// X-EN-06-F13: manual redirect following had no hop bound — a service
+// ping-ponging distinct 302 Locations looped a request forever. Hops ride
+// the request chain in a custom attribute; past the budget the follow is
+// refused and the completion path treats it as a terminal error.
+constexpr QNetworkRequest::Attribute kRedirectHopsAttribute =
+  static_cast<QNetworkRequest::Attribute>( QNetworkRequest::User + 42 );
+constexpr int kMaxRedirectHops = 5;
+
+// Accepts the originating request — both QNetworkReply and
+// QgsTileDownloadManagerReply (not a QNetworkReply) expose one.
+int redirectHopsInRequest( const QNetworkRequest &original )
+{
+  return original.attribute( kRedirectHopsAttribute, 0 ).toInt();
+}
+
+void countRedirectHop( QNetworkRequest &request, int hops )
+{
+  request.setAttribute( kRedirectHopsAttribute, hops );
+}
+} // namespace
 
 #define ERR( message ) QGS_ERROR_MESSAGE( message, "WMS provider" )
 #define QGS_ERROR( message ) QgsError( message, "WMS provider" )
@@ -331,17 +360,82 @@ QgsWmsProvider *QgsWmsProvider::clone() const
   return provider;
 }
 
+
+namespace
+{
+  /// #2843: capabilities documents are UNTRUSTED remote input — an
+  /// OnlineResource pointing at loopback/private/link-local space turns
+  /// rendering, identify or legend fetches into second-order SSRF (the
+  /// 169.254.169.254 metadata endpoint being the canonical target). The
+  /// user-TYPED service URL stays unrestricted: intranet WMS is legitimate.
+  /// Mirrors geospatial/remote/offline_gate.cpp's non-resolving check;
+  /// vendored qgis_core cannot link first-party code, so the literal
+  /// parsing lives here deliberately — keep the two implementations in sync.
+  bool wmsCapabilitiesHostIsSafe( const QString &href )
+  {
+    const QUrl url = QUrl::fromUserInput( href );
+    const QString host = url.host().toLower();
+    if ( host.isEmpty() )
+      return false;
+    if ( host == u"localhost"_s || host.endsWith( u".localhost"_s )
+         || host.endsWith( u".local"_s ) || host.endsWith( u".internal"_s )
+         || host.endsWith( u".lan"_s ) || host.endsWith( u".home"_s ) )
+      return false;
+    const QHostAddress address( host );
+    if ( !address.isNull() )
+    {
+      if ( address.isLoopback() || address.isLinkLocal() || address.isMulticast()
+           || address.isBroadcast() )
+        return false;
+      // Private ranges Qt does not classify: IPv4 10/8, 172.16/12,
+      // 192.168/16, CGNAT 100.64/10, unspecified 0.0.0.0; IPv6 fc00::/7.
+      if ( address.protocol() == QAbstractSocket::IPv4Protocol )
+      {
+        const quint32 v4 = address.toIPv4Address();
+        const quint8 a = static_cast<quint8>( v4 >> 24 );
+        const quint8 b = static_cast<quint8>( v4 >> 16 );
+        if ( a == 0 || a == 10 || ( a == 172 && b >= 16 && b <= 31 )
+             || ( a == 192 && b == 168 ) || ( a == 100 && b >= 64 && b <= 127 ) )
+          return false;
+      }
+      else if ( address.protocol() == QAbstractSocket::IPv6Protocol )
+      {
+        const Q_IPV6ADDR v6 = address.toIPv6Address();
+        if ( ( v6[0] & 0xfe ) == 0xfc ) // fc00::/7 unique-local
+          return false;
+      }
+    }
+    return true;
+  }
+} // namespace
+
 QString QgsWmsProvider::getMapUrl() const
 {
-  return mCaps.mCapabilities.capability.request.getMap.dcpType.isEmpty() ? mSettings.mBaseUrl
-                                                                         : prepareUri( mCaps.mCapabilities.capability.request.getMap.dcpType.front().http.get.onlineResource.xlinkHref );
+  if ( mCaps.mCapabilities.capability.request.getMap.dcpType.isEmpty() )
+    return mSettings.mBaseUrl;
+  const QString href = mCaps.mCapabilities.capability.request.getMap.dcpType.front().http.get.onlineResource.xlinkHref;
+  if ( !wmsCapabilitiesHostIsSafe( href ) )
+  {
+    QgsMessageLog::logMessage( tr( "WMS capabilities GetMap OnlineResource points at a non-public host and was refused: %1" )
+                               .arg( QUrl( href ).host() ), tr( "WMS" ) );
+    return mSettings.mBaseUrl; // safe degradation to the user-typed service URL
+  }
+  return prepareUri( href );
 }
 
 
 QString QgsWmsProvider::getFeatureInfoUrl() const
 {
-  return mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.isEmpty() ? mSettings.mBaseUrl
-                                                                                 : prepareUri( mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.front().http.get.onlineResource.xlinkHref );
+  if ( mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.isEmpty() )
+    return mSettings.mBaseUrl;
+  const QString href = mCaps.mCapabilities.capability.request.getFeatureInfo.dcpType.front().http.get.onlineResource.xlinkHref;
+  if ( !wmsCapabilitiesHostIsSafe( href ) )
+  {
+    QgsMessageLog::logMessage( tr( "WMS capabilities GetFeatureInfo OnlineResource points at a non-public host and was refused: %1" )
+                               .arg( QUrl( href ).host() ), tr( "WMS" ) );
+    return mSettings.mBaseUrl;
+  }
+  return prepareUri( href );
 }
 
 QString QgsWmsProvider::getTileUrl() const
@@ -353,7 +447,14 @@ QString QgsWmsProvider::getTileUrl() const
   }
   else
   {
-    return prepareUri( mCaps.mCapabilities.capability.request.getTile.dcpType.front().http.get.onlineResource.xlinkHref );
+    const QString href = mCaps.mCapabilities.capability.request.getTile.dcpType.front().http.get.onlineResource.xlinkHref;
+    if ( !wmsCapabilitiesHostIsSafe( href ) )
+    {
+      QgsMessageLog::logMessage( tr( "WMS capabilities GetTile OnlineResource points at a non-public host and was refused: %1" )
+                                 .arg( QUrl( href ).host() ), tr( "WMS" ) );
+      return QString();
+    }
+    return prepareUri( href );
   }
 }
 
@@ -451,6 +552,16 @@ QString QgsWmsProvider::getLegendGraphicUrl() const
     }
   }
 
+  // Every source above is capabilities-derived untrusted input (#2843) —
+  // style legendURLs, the GetLegendGraphic operation href and WMTS
+  // legendURLs alike. An empty return simply means "no legend", which the
+  // callers already render as absence.
+  if ( !url.isEmpty() && !wmsCapabilitiesHostIsSafe( url ) )
+  {
+    QgsMessageLog::logMessage( tr( "WMS legend URL points at a non-public host and was refused: %1" )
+                               .arg( QUrl( url ).host() ), tr( "WMS" ) );
+    return QString();
+  }
   return url.isEmpty() ? url : prepareUri( url );
 }
 
@@ -1345,7 +1456,7 @@ QUrl QgsWmsProvider::createRequestUrlWMS( const QgsRectangle &viewExtent, int pi
 
   url.setQuery( query );
 
-  QgsDebugMsgLevel( u"getmap: %1"_s.arg( url.toString() ), 2 );
+  QgsDebugMsgLevel( u"getmap: %1"_s.arg( sicnu::urlredaction::redactLocatorForDisplay( url.toString() ) ), 2 );
   return url;
 }
 
@@ -4151,14 +4262,16 @@ void QgsWmsProvider::identifyReplyFinished()
   if ( mIdentifyReply->error() == QNetworkReply::NoError )
   {
     QVariant redirect = mIdentifyReply->attribute( QNetworkRequest::RedirectionTargetAttribute );
-    if ( !QgsVariantUtils::isNull( redirect ) )
+    if ( !QgsVariantUtils::isNull( redirect ) && redirectHopsInRequest( mIdentifyReply->request() ) < kMaxRedirectHops )
     {
       QgsDebugMsgLevel( u"identify request redirected to %1"_s.arg( redirect.toString() ), 2 );
 
+      const int redirectHops = redirectHopsInRequest( mIdentifyReply->request() ) + 1;
       mIdentifyReply->deleteLater();
 
       QgsDebugMsgLevel( u"redirected getfeatureinfo: %1"_s.arg( redirect.toString() ), 2 );
       QNetworkRequest request( redirect.toUrl() );
+      countRedirectHop( request, redirectHops );
       request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
       mIdentifyReply = QgsNetworkAccessManager::instance()->get( request );
       mSettings.authorization().setAuthorizationReply( mIdentifyReply );
@@ -4196,7 +4309,7 @@ void QgsWmsProvider::identifyReplyFinished()
   {
     //mIdentifyResult = tr( "ERROR: GetFeatureInfo failed" );
     mErrorFormat = u"text/plain"_s;
-    mError = tr( "Map getfeatureinfo error: %1 [%2]" ).arg( mIdentifyReply->errorString(), mIdentifyReply->url().toString() );
+    mError = tr( "Map getfeatureinfo error: %1 [%2]" ).arg( mIdentifyReply->errorString(), sicnu::urlredaction::redactLocatorForDisplay( mIdentifyReply->url().toString() ) );
     emit statusChanged( mError );
     QgsMessageLog::logMessage( mError, tr( "WMS" ) );
   }
@@ -4440,7 +4553,7 @@ QUrl QgsWmsProvider::getLegendGraphicFullURL( double scale, const QgsRectangle &
 
   if ( isUrlForWMTS( dataSourceUri() ) )
   {
-    QgsDebugMsgLevel( QString( "getlegendgraphicrequest: %1" ).arg( url.toString() ), 2 );
+    QgsDebugMsgLevel( QString( "getlegendgraphicrequest: %1" ).arg( sicnu::urlredaction::redactLocatorForDisplay( url.toString() ) ), 2 );
     return url;
   }
 
@@ -4496,7 +4609,7 @@ QUrl QgsWmsProvider::getLegendGraphicFullURL( double scale, const QgsRectangle &
   }
   url.setQuery( query );
 
-  QgsDebugMsgLevel( u"getlegendgraphicrequest: %1"_s.arg( url.toString() ), 2 );
+  QgsDebugMsgLevel( u"getlegendgraphicrequest: %1"_s.arg( sicnu::urlredaction::redactLocatorForDisplay( url.toString() ) ), 2 );
   return QUrl( url );
 }
 
@@ -4733,10 +4846,25 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
     QVariant redirect = mCacheReply->attribute( QNetworkRequest::RedirectionTargetAttribute );
     if ( !QgsVariantUtils::isNull( redirect ) )
     {
+      if ( redirectHopsInRequest( mCacheReply->request() ) >= kMaxRedirectHops )
+      {
+        // Redirect loop (X-EN-06-F13): a service rotating distinct
+        // Locations would otherwise re-issue forever — fail the request in
+        // the same shape the error path below does.
+        QgsMessageLog::logMessage( tr( "Map request error: redirect chain exceeded %1 hops (URL: %2)" )
+                                   .arg( kMaxRedirectHops )
+                                   .arg( sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
+        mCacheReply->deleteLater();
+        mCacheReply = nullptr;
+        finish();
+        return;
+      }
+      const int redirectHops = redirectHopsInRequest( mCacheReply->request() ) + 1;
       mCacheReply->deleteLater();
 
       QgsDebugMsgLevel( u"redirected getmap: %1"_s.arg( redirect.toString() ), 2 );
       QNetworkRequest request( redirect.toUrl() );
+      countRedirectHop( request, redirectHops );
       request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
       mCacheReply = QgsNetworkAccessManager::instance()->get( request );
       connect( mCacheReply, &QNetworkReply::finished, this, &QgsWmsImageDownloadHandler::cacheReplyFinished );
@@ -4748,7 +4876,7 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
     {
       QVariant phrase = mCacheReply->attribute( QNetworkRequest::HttpReasonPhraseAttribute );
 
-      QgsMessageLog::logMessage( tr( "Map request error (Status: %1; Reason phrase: %2; URL: %3)" ).arg( status.toInt() ).arg( phrase.toString(), mCacheReply->url().toString() ), tr( "WMS" ) );
+      QgsMessageLog::logMessage( tr( "Map request error (Status: %1; Reason phrase: %2; URL: %3)" ).arg( status.toInt() ).arg( phrase.toString(), sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
 
       mCacheReply->deleteLater();
       mCacheReply = nullptr;
@@ -4768,19 +4896,19 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
     }
     else if ( contentType.startsWith( "image/"_L1, Qt::CaseInsensitive ) || contentType.compare( "application/octet-stream"_L1, Qt::CaseInsensitive ) == 0 )
     {
-      QgsMessageLog::logMessage( tr( "Returned image is flawed [Content-Type: %1; URL: %2]" ).arg( contentType, mCacheReply->url().toString() ), tr( "WMS" ) );
+      QgsMessageLog::logMessage( tr( "Returned image is flawed [Content-Type: %1; URL: %2]" ).arg( contentType, sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
     }
     else
     {
       QString errorTitle, errorText;
       if ( contentType.compare( "text/xml"_L1, Qt::CaseInsensitive ) == 0 && QgsWmsProvider::parseServiceExceptionReportDom( text, errorTitle, errorText ) )
       {
-        QgsMessageLog::logMessage( tr( "Map request error (Title: %1; Error: %2; URL: %3)" ).arg( errorTitle, errorText, mCacheReply->url().toString() ), tr( "WMS" ) );
+        QgsMessageLog::logMessage( tr( "Map request error (Title: %1; Error: %2; URL: %3)" ).arg( errorTitle, errorText, sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
       }
       else
       {
         QgsMessageLog::
-          logMessage( tr( "Map request error (Status: %1; Response: %2; Content-Type: %3; URL: %4)" ).arg( status.toInt() ).arg( QString::fromUtf8( text ), contentType, mCacheReply->url().toString() ), tr( "WMS" ) );
+          logMessage( tr( "Map request error (Status: %1; Response: %2; Content-Type: %3; URL: %4)" ).arg( status.toInt() ).arg( QString::fromUtf8( text ), contentType, sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
       }
 
       mCacheReply->deleteLater();
@@ -4805,7 +4933,7 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
       stat.errors++;
       if ( stat.errors < 100 )
       {
-        QgsMessageLog::logMessage( tr( "Map request failed [error: %1 url: %2]" ).arg( mCacheReply->errorString(), mCacheReply->url().toString() ), tr( "WMS" ) );
+        QgsMessageLog::logMessage( tr( "Map request failed [error: %1 url: %2]" ).arg( mCacheReply->errorString(), sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
       }
       else if ( stat.errors == 100 )
       {
@@ -4822,8 +4950,21 @@ void QgsWmsImageDownloadHandler::cacheReplyFinished()
 
 void QgsWmsImageDownloadHandler::cacheReplyProgress( qint64 bytesReceived, qint64 bytesTotal )
 {
-  Q_UNUSED( bytesReceived )
   Q_UNUSED( bytesTotal )
+  // Hard aggregate byte cap (#2845): the full response is buffered and then
+  // handed to QImage::fromData — an unbounded stream balloons memory twice
+  // (raw bytes, then decoded pixels). 256 MiB covers print-resolution
+  // GetMap rasters with headroom; anything beyond is treated as hostile or
+  // broken and aborted before the decode ever happens.
+  constexpr qint64 kMaxImageBytes = 256LL * 1024 * 1024;
+  if ( bytesReceived > kMaxImageBytes )
+  {
+    QgsMessageLog::logMessage( tr( "Map request aborted: response exceeded the %1 byte safety cap (URL: %2)" )
+                               .arg( kMaxImageBytes )
+                               .arg( sicnu::urlredaction::redactLocatorForDisplay( mCacheReply->url().toString() ) ), tr( "WMS" ) );
+    mCacheReply->abort();
+    return;
+  }
   QgsDebugMsgLevel( u"%1 of %2 bytes of map downloaded."_s.arg( bytesReceived ).arg( bytesTotal < 0 ? QString( "unknown number of" ) : QString::number( bytesTotal ) ), 2 );
 }
 
@@ -4983,7 +5124,17 @@ void QgsWmsTiledImageDownloadHandler::tileReplyFinished()
     QVariant redirect = reply->attribute( QNetworkRequest::RedirectionTargetAttribute );
     if ( !QgsVariantUtils::isNull( redirect ) )
     {
+      if ( redirectHopsInRequest( reply->request() ) >= kMaxRedirectHops )
+      {
+        mReplies.removeOne( reply );
+        reply->deleteLater();
+        QgsDebugMsgLevel( u"gettile redirect chain exceeded %1 hops — dropped"_s.arg( kMaxRedirectHops ), 2 );
+        if ( mReplies.isEmpty() )
+          finish();
+        return;
+      }
       QNetworkRequest request( redirect.toUrl() );
+      countRedirectHop( request, redirectHopsInRequest( reply->request() ) + 1 );
       QgsSetRequestInitiatorClass( request, u"QgsWmsTiledImageDownloadHandler"_s );
       mAuth.setAuthorization( request );
       request.setRawHeader( "Accept", "*/*" );
@@ -5377,6 +5528,17 @@ void QgsWmsLegendDownloadHandler::finished()
 
 void QgsWmsLegendDownloadHandler::progressed( qint64 recv, qint64 tot )
 {
+  // Hard aggregate byte cap (#2845): legend graphics are kilobyte-scale
+  // images — the buffered response goes straight into QImage decoding, so
+  // an unbounded stream must never reach it. 16 MiB is orders beyond any
+  // legitimate legend.
+  constexpr qint64 kMaxLegendBytes = 16LL * 1024 * 1024;
+  if ( recv > kMaxLegendBytes && mReply )
+  {
+    mReply->abort(); // stop accumulation NOW — deleteLater inside sendError defers
+    sendError( tr( "Legend download aborted: response exceeded the %1 byte safety cap" ).arg( kMaxLegendBytes ) );
+    return;
+  }
   emit progress( recv, tot );
 }
 

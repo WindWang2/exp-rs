@@ -8,6 +8,7 @@
 // No Qt and no extra link edge, so processing, the app, and the harness can
 // share it.
 
+#include "platform/portable.h"
 #include <json/json.h>
 
 #include <cstddef>
@@ -78,7 +79,9 @@ inline bool parseBounded( std::string_view bytes, Json::Value &out, std::string 
 inline bool readFileBounded( const std::string &path, std::string &out, std::string *error,
                              std::size_t maxBytes = 256 * 1024 )
 {
-  std::ifstream input( path, std::ios::binary );
+  // UTF-8 path bytes — narrow ifstream construction would decode them
+  // through the ANSI code page on Windows (X-EN-04-F07).
+  std::ifstream input( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !input )
   {
     if ( error )

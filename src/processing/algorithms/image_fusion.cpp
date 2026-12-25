@@ -86,6 +86,12 @@ QVector<QVector<float>> ImageFusion::linearWeighted(
     // Clamp panWeight to [0,1] — the ms weights are clamped below, and the
     // equal-weight default (1 - panWeight) assumes the same domain; an
     // out-of-range panWeight used to flow into the fusion unclamped (R18-A).
+    // EN-02-F11: clamp does not intercept NaN — a NaN panWeight would
+    // poison every fused pixel while the run still reports success.
+    // Non-finite weights carry no physical meaning; fall back to the
+    // equal-weight default rather than publishing a NaN product.
+    if ( !std::isfinite( panWeight ) )
+        panWeight = 0.5f;
     panWeight = std::clamp(panWeight, 0.0f, 1.0f);
 
     // Build default weights if not provided (equal weight per band)
@@ -113,6 +119,12 @@ QVector<QVector<float>> ImageFusion::linearWeighted(
                 .arg( msWeights.size() ).arg( nBands )
                 .arg( paddedBands ).arg( defaultMsWeight ) );
     }
+
+    // EN-02-F11: per-element finite check — a NaN/Inf entry in msWeights
+    // poisons its whole band while neighboring bands still look fine.
+    for ( int b = 0; b < weights.size(); ++b )
+        if ( !std::isfinite( weights[b] ) )
+            weights[b] = 0.0f;
 
     SICNU_LOG_INFO( SicnuLogTags::Algorithms,
         QString("Linear weighted fusion: %1 bands, %2x%3, panWeight=%4")

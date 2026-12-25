@@ -83,7 +83,13 @@ jobs:
 
       - name: Build test subset
         # -j2: see the tier3 note in ci.yml — 7GB runners OOM with more.
-        run: cmake --build build-mac --target ${{ inputs.targets }} --parallel 2
+        # X-BUILD-01-F06: the input travels through the environment — direct
+        # template interpolation placed the text inside the shell command,
+        # where $(...) and backticks in it would execute. Word splitting is
+        # intended (multiple targets); expansion is not.
+        env:
+          TARGETS_INPUT: ${{ inputs.targets }}
+        run: cmake --build build-mac --target $TARGETS_INPUT --parallel 2
 
       - name: Run tier=platform subset
         env:
@@ -93,10 +99,14 @@ jobs:
           SICNU_MODELS_DIR: ${{ github.workspace }}/models
         # Label-driven (goal-01 R1): executes exactly the tier=platform
         # membership, with the optional input regex as a further filter.
+        env:
+          TEST_REGEX_INPUT: ${{ inputs.test_regex }}
         run: |
           args=(--test-dir build-mac -L tier=platform -j 1 --timeout 600 --output-on-failure --no-tests=error)
-          if [ -n "${{ inputs.test_regex }}" ]; then
-            args+=(-R "${{ inputs.test_regex }}")
+          # X-BUILD-01-F06: even inside double quotes, a template-interpolated
+          # $(...) would execute — the value must arrive as data.
+          if [ -n "$TEST_REGEX_INPUT" ]; then
+            args+=(-R "$TEST_REGEX_INPUT")
           fi
           ctest "${args[@]}"
 

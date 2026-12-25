@@ -636,7 +636,18 @@ RsClassificationPipelineResult RsClassificationPipeline::run(
     }
     catch ( ... )
     {
-      qWarning() << "KMeans Hungarian remap failed, using un-remapped cluster IDs";
+      // X-IO-02-F11: this block only runs for SUPERVISED KMeans (it is
+      // guarded by non-empty trainX/trainY), so raw cluster IDs are never a
+      // legitimate fallback here — they are arbitrary labels that would be
+      // published as if they were class IDs. (The unsupervised raw-ID
+      // product is legitimate precisely because no training labels exist
+      // and this block never runs.) Fail the run instead of fabricating a
+      // mislabeled product.
+      result.error = RsClassificationPipelineResult::Error::TrainingFailed;
+      result.errorMessage = QStringLiteral(
+        "KMeans cluster-to-class remapping failed — refusing to publish raw cluster IDs as class labels" );
+      SICNU_LOG_ERROR( SicnuLogTags::Classification, result.errorMessage );
+      return result;
     }
   }
 

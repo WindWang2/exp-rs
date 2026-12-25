@@ -1,5 +1,6 @@
 // band_tools.cpp — File-level orchestration for the small band tools.
 #include "band_tools.h"
+#include "processing/gdal/staged_raster_output.h"
 
 #include "processing/algorithms/image_enhancement.h"
 #include "processing/algorithms/satellite_products.h"
@@ -58,7 +59,13 @@ bool BandTools::processBandRatioFile( const QString &sourcePath, const QString &
     // Stream only the involved band pair (BIP tiles) — O(tile) memory, so the
     // legacy dialog's 2 GiB soft cap (silent rejection of large scenes) is gone.
     const std::vector<int> pair = { numeratorBand, denominatorBand };
-    GdalStreamingOutput dst( outputPath, src.width(), src.height(), 1, GDT_Float32,
+    // EN-01-F03: stream into a staged sibling and publish atomically —
+    // direct-to-target streaming truncated the previously published
+    // artifact at outputPath on any cancel or IO failure.
+    auto staged = sicnu::processing::makeStagedRasterOutput( outputPath, errorMessage );
+    if ( !staged )
+        return false;
+    GdalStreamingOutput dst( staged->stagedPath(), src.width(), src.height(), 1, GDT_Float32,
                              src.geoTransform(), src.projection() );
     if ( !dst.isOpen() )
         return fail( errorMessage, QStringLiteral( "无法创建输出栅格。" ) );
@@ -99,6 +106,8 @@ bool BandTools::processBandRatioFile( const QString &sourcePath, const QString &
     QString closeError;
     if ( !dst.closeWithError( &closeError ) )
         return fail( errorMessage, closeError );
+    if ( !staged->publish( errorMessage ) )
+        return false;
     return true;
 }
 
@@ -123,7 +132,13 @@ bool BandTools::processRgbToIhsFile( const QString &sourcePath, const QString &o
     const float ndG = bandNodata( src, greenBand );
     const float ndB = bandNodata( src, blueBand );
 
-    GdalStreamingOutput dst( outputPath, src.width(), src.height(), 3, GDT_Float32,
+    // EN-01-F03: stream into a staged sibling and publish atomically —
+    // direct-to-target streaming truncated the previously published
+    // artifact at outputPath on any cancel or IO failure.
+    auto staged = sicnu::processing::makeStagedRasterOutput( outputPath, errorMessage );
+    if ( !staged )
+        return false;
+    GdalStreamingOutput dst( staged->stagedPath(), src.width(), src.height(), 3, GDT_Float32,
                              src.geoTransform(), src.projection() );
     if ( !dst.isOpen() )
         return fail( errorMessage, QStringLiteral( "无法创建输出栅格。" ) );
@@ -160,6 +175,8 @@ bool BandTools::processRgbToIhsFile( const QString &sourcePath, const QString &o
     QString closeError;
     if ( !dst.closeWithError( &closeError ) )
         return fail( errorMessage, closeError );
+    if ( !staged->publish( errorMessage ) )
+        return false;
     return true;
 }
 
@@ -185,7 +202,13 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
     // Pure band copy: stream each requested band tile-by-tile into its output
     // plane (georeference copied from the source; output Float32, matching the
     // legacy single-band dialog path).
-    GdalStreamingOutput dst( outputPath, src.width(), src.height(), bands.size(), GDT_Float32,
+    // EN-01-F03: stream into a staged sibling and publish atomically —
+    // direct-to-target streaming truncated the previously published
+    // artifact at outputPath on any cancel or IO failure.
+    auto staged = sicnu::processing::makeStagedRasterOutput( outputPath, errorMessage );
+    if ( !staged )
+        return false;
+    GdalStreamingOutput dst( staged->stagedPath(), src.width(), src.height(), bands.size(), GDT_Float32,
                              src.geoTransform(), src.projection() );
     if ( !dst.isOpen() )
         return fail( errorMessage, QStringLiteral( "无法创建输出栅格。" ) );
@@ -253,6 +276,8 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
     QString closeError;
     if ( !dst.closeWithError( &closeError ) )
         return fail( errorMessage, closeError );
+    if ( !staged->publish( errorMessage ) )
+        return false;
     return true;
 }
 
@@ -266,7 +291,13 @@ bool BandTools::processContrastStretchFile( const QString &sourcePath, const QSt
         return fail( errorMessage, QStringLiteral( "无法打开输入栅格。" ) );
 
     const int bandCount = src.bandCount();
-    GdalStreamingOutput dst( outputPath, src.width(), src.height(), bandCount, GDT_Float32,
+    // EN-01-F03: stream into a staged sibling and publish atomically —
+    // direct-to-target streaming truncated the previously published
+    // artifact at outputPath on any cancel or IO failure.
+    auto staged = sicnu::processing::makeStagedRasterOutput( outputPath, errorMessage );
+    if ( !staged )
+        return false;
+    GdalStreamingOutput dst( staged->stagedPath(), src.width(), src.height(), bandCount, GDT_Float32,
                              src.geoTransform(), src.projection() );
     if ( !dst.isOpen() )
         return fail( errorMessage, QStringLiteral( "无法创建输出栅格。" ) );
@@ -303,5 +334,7 @@ bool BandTools::processContrastStretchFile( const QString &sourcePath, const QSt
     QString closeError;
     if ( !dst.closeWithError( &closeError ) )
         return fail( errorMessage, closeError );
+    if ( !staged->publish( errorMessage ) )
+        return false;
     return true;
 }

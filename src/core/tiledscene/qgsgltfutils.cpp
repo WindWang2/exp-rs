@@ -81,11 +81,22 @@ bool QgsGltfUtils::accessorToMapCoordinates(
 
   const std::size_t elementSize = 3 * sizeof( float );
   const std::size_t stride = bv.byteStride ? bv.byteStride : elementSize;
-  if ( bv.byteOffset > b.data.size() || accessor.byteOffset > b.data.size() - bv.byteOffset
-       || ( accessor.count > 0
-            && ( accessor.count - 1 ) * stride + elementSize > b.data.size() - bv.byteOffset - accessor.byteOffset ) )
+  if ( bv.byteOffset > b.data.size() || accessor.byteOffset > b.data.size() - bv.byteOffset )
   {
     // A malformed buffer view must not be read past its buffer.
+    return false;
+  }
+  // #2829: the span check must be overflow-immune — a hostile accessor can
+  // pair a huge count with a large stride so (count-1)*stride wraps size_t
+  // and the multiplication form passes vacuously, after which resize(count)
+  // either allocates unboundedly or throws across the render boundary.
+  // Division form: element i occupies [i*stride, i*stride+elementSize), so
+  // the count is valid iff (count-1)*stride + elementSize <= available.
+  const std::size_t available = b.data.size() - bv.byteOffset - accessor.byteOffset;
+  if ( accessor.count > 0
+       && ( available < elementSize
+            || accessor.count - 1 > ( available - elementSize ) / stride ) )
+  {
     return false;
   }
 
@@ -174,9 +185,15 @@ bool QgsGltfUtils::extractTextureCoordinates( const tinygltf::Model &model, int 
 
   const std::size_t elementSize = 2 * sizeof( float );
   const std::size_t stride = bv.byteStride ? bv.byteStride : elementSize;
-  if ( bv.byteOffset > b.data.size() || accessor.byteOffset > b.data.size() - bv.byteOffset
-       || ( accessor.count > 0
-            && ( accessor.count - 1 ) * stride + elementSize > b.data.size() - bv.byteOffset - accessor.byteOffset ) )
+  if ( bv.byteOffset > b.data.size() || accessor.byteOffset > b.data.size() - bv.byteOffset )
+  {
+    return false;
+  }
+  // #2829: overflow-immune span check, same shape as the VEC3 variant above.
+  const std::size_t available = b.data.size() - bv.byteOffset - accessor.byteOffset;
+  if ( accessor.count > 0
+       && ( available < elementSize
+            || accessor.count - 1 > ( available - elementSize ) / stride ) )
   {
     return false;
   }

@@ -12,6 +12,7 @@
 #include "agent/autonomy/autonomy_decision.h"
 #include "agent/autonomy/autonomy_policy.h"
 
+#include <optional>
 #include <string>
 
 namespace sicnu::agent_ops {
@@ -34,6 +35,14 @@ struct OpsAutonomyVerdict {
 
 /// Map ops mutate kind → assistance capability for the autonomy engine.
 std::string capabilityForMutate(const std::string &mutateKind);
+
+/// The policy a gate decision must evaluate (#2760): an explicitly injected
+/// override (tests, bespoke hosts) wins; a nullopt dependency means the LIVE
+/// installed policy — course/labspec layers land in the holder after the
+/// production wiring is assembled, so freezing researchDefaultPolicy at
+/// construction time silently bypasses them.
+sicnu::agent::autonomy::AutonomyPolicy effectiveOpsPolicy(
+    const std::optional<sicnu::agent::autonomy::AutonomyPolicy> &injected);
 
 OpsAutonomyVerdict gateMutatingOp(const sicnu::agent::autonomy::AutonomyPolicy &policy,
                                   const OpsAutonomyRequest &request);

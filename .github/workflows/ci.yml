@@ -821,7 +821,13 @@ jobs:
       - name: Run macOS platform-sensitive tests (#1682)
         # --timeout 1800: the default for cases without their own TIMEOUT
         # (see the Tier 1 note).
-        run: ctest --test-dir build-mac -R "test_platform_portability|test_portability_source_contract|cli_batch" --output-on-failure --timeout 1800
+        # #2833: select by the tier=platform label, not name regexes — the
+        # cli_batch token only ever matched a Catch2 tag, silently running
+        # zero of the 12 cli_batch cases while the job stayed green. The
+        # label covers exactly the platform_tier_* aliases (incl. the new
+        # cli_batch one); --no-tests=error turns an empty selection into a
+        # failure instead of a silent pass.
+        run: ctest --test-dir build-mac -L "tier=platform" --no-tests=error --output-on-failure --timeout 1800
 
       # #1682/#1697: pure-shell guard suite (no compiled test binaries, so it
       # fits the build-seam time budget) — pins the .sh bundle path against

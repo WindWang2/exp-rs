@@ -1,4 +1,5 @@
 // governance_tools.cpp — see governance_tools.h for the contract.
+#include "geospatial/util/atomic_fs.h"
 #include "governance_tools.h"
 
 #include "mcp_resources.h"
@@ -1456,17 +1457,11 @@ bool zipExportedDirectory( const QString &dir, const QString &zipPath, QString *
             *error = QStringLiteral( "zip failed for %1" ).arg( zipPath );
         return false;
     }
-    const QFileInfo targetInfo( zipPath );
-    if ( targetInfo.exists() && !QFile::remove( zipPath ) )
-    {
-        // Leave the temp archive in place and name it: the fresh deliverable
-        // survives even though the replace failed.
-        if ( error )
-            *error = QStringLiteral( "cannot replace existing zip %1 (fresh archive kept at %2)" )
-                         .arg( zipPath, tempZip );
-        return false;
-    }
-    if ( !QFile::rename( tempZip, zipPath ) )
+    // Atomic replace (X-EN-04-F16): publishing the fresh archive must never
+    // pass through a state where the previous deliverable is already deleted
+    // — renameReplaceQuiet is rename(2)/MoveFileExW(REPLACE_EXISTING).
+    if ( !sicnu::geo::atomic_fs::renameReplaceQuiet( tempZip.toUtf8().toStdString(),
+                                                     zipPath.toUtf8().toStdString() ) )
     {
         if ( error )
             *error = QStringLiteral( "cannot publish zip %1 (fresh archive kept at %2)" )

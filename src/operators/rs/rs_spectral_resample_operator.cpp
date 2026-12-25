@@ -378,7 +378,15 @@ Json::Value RsSpectralResampleOperator::run(const Json::Value& params,
         GDALSetMetadataItem(GDALGetRasterBand(outDs, t + 1), "WAVELENGTH", meta, nullptr);
         GDALSetMetadataItem(GDALGetRasterBand(outDs, t + 1), "WAVELENGTH_UNITS", "nm", nullptr);
     }
-    GDALClose(outDs);
+    // Flush/close failure is a WRITE failure (same root as X-IO-02-F06):
+    // a driver flush error here means the output is silently truncated —
+    // the guard must not mark it committed.
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outGuard.ds = nullptr;
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "GDALClose failed flushing spectral-resample output — refusing to commit" );
+    }
     outGuard.ds = nullptr;
     outGuard.committed = true;
     ds.close();

@@ -55,7 +55,14 @@ Json::Value runInLocalWorker( const QString &workerProgram,
     process.start( QIODevice::ReadWrite );
     if ( !process.waitForStarted( 5000 ) )
         throw std::runtime_error( "worker protocol: cannot start " + workerProgram.toStdString() );
-    guard.armAfterStart( process );
+    // X-EN-03-F05: fail closed — an uncontained worker (Windows job-object
+    // failure) would escape every cancel/timeout as leader-only kills.
+    if ( !guard.armAfterStart( process ) )
+    {
+        process.kill();
+        process.waitForFinished( 3000 );
+        throw std::runtime_error( "worker protocol: cannot contain " + workerProgram.toStdString() );
+    }
 
     const auto deadline = std::chrono::steady_clock::now() + timeout;
 

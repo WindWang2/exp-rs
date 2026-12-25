@@ -567,27 +567,34 @@ TEST_CASE( "event-sink replay tolerates re-entrant channel calls", "[ipc][channe
     // all three events are parked in the pending queue.
     REQUIRE( host->request( "echo", {}, 2000 ).status == IpcChannel::Outcome::Status::Ok );
 
-    std::atomic<int> delivered{ 0 };
-    std::atomic<bool> reentered{ false };
-    std::atomic<bool> installed{ false };
-    std::thread installer( [&] {
-        host->setEventSink( [&]( const Ipc::Envelope & ) {
-            if ( delivered.fetch_add( 1 ) == 0 )
+    // X-EN-05-F11: the state lives on the heap — the detach escape below
+    // abandons a possibly-merely-slow installer, and stack-owned atomics
+    // would be written after the TEST_CASE frame unwinds (UB).
+    struct InstallerState
+    {
+        std::atomic<int> delivered{ 0 };
+        std::atomic<bool> reentered{ false };
+        std::atomic<bool> installed{ false };
+    };
+    const auto state = std::make_shared<InstallerState>();
+    std::thread installer( [state, &host, hostRaw] {
+        host->setEventSink( [state, hostRaw]( const Ipc::Envelope & ) {
+            if ( state->delivered.fetch_add( 1 ) == 0 )
             {
                 // Re-enter the channel from inside a replayed callback: both
                 // calls take the channel state lock and self-deadlocked when
                 // the replay still ran under it (PR #1469 review finding).
                 (void) hostRaw->protocolFailure();
                 hostRaw->close();
-                reentered = true;
+                state->reentered = true;
             }
         } );
-        installed = true;
+        state->installed = true;
     } );
 
-    for ( int waited = 0; waited < 100 && !installed.load(); ++waited )
+    for ( int waited = 0; waited < 100 && !state->installed.load(); ++waited )
         std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) );
-    if ( !installed.load() )
+    if ( !state->installed.load() )
     {
         // Pre-fix deadlock: leave the wedged thread and the channel (it
         // holds the state lock; joining or destroying either would hang)
@@ -595,9 +602,9 @@ TEST_CASE( "event-sink replay tolerates re-entrant channel calls", "[ipc][channe
         installer.detach();
         host.release();
     }
-    REQUIRE( installed.load() );
+    REQUIRE( state->installed.load() );
     installer.join();
-    REQUIRE( reentered.load() );
+    REQUIRE( state->reentered.load() );
     REQUIRE( delivered.load() == 3 );
     REQUIRE_FALSE( host->isOpen() );
 
@@ -909,7 +916,11 @@ TEST_CASE( "seeded fuzz: random raw frames never crash the frame reader",
         for ( size_t i = 0; i < size; ++i )
             garbage.push_back( static_cast<char>( next() % 256 ) );
         std::string error;
-        (void)writeRawFrame( *a, garbage, error );
+        // X-TE-01-F07: a failed write or a read timeout used to pass green —
+        // the loop asserted nothing per iteration. The reader end of this
+        // in-process pipe always drains within the deadline, so a write
+        // failure or a Timeout status is a genuine defect, not fuzz noise.
+        REQUIRE( writeRawFrame( *a, garbage, error ) );
 
         std::string payload;
         // Bounded read; Ok/TooLarge/Eof/Error are all acceptable outcomes,
@@ -917,7 +928,7 @@ TEST_CASE( "seeded fuzz: random raw frames never crash the frame reader",
         IpcFrameLimits limits;
         limits.maxFrameBytes = 64 * 1024;
         const IpcFrame::ReadStatus status = IpcFrame::read( *b, payload, limits, 20, error );
-        (void)status;
+        CHECK( status != IpcFrame::ReadStatus::Timeout );
     }
 }
 

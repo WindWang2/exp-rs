@@ -2,6 +2,7 @@
 // contract (see autosave_store.h for the crash-or-valid ordering).
 #include "agent/harness/jsonio.h"
 #include "autosave_store.h"
+#include "platform/portable.h"
 
 #include <json/json.h>
 
@@ -57,6 +58,40 @@ std::string completeBaseNameOf( const std::string &path )
   return base;
 }
 
+#if defined( _WIN32 )
+// #2821/#2835: the contract on every string path in this file is UTF-8, but
+// the CRT narrow entry points (open/stat/unlink/rename/MoveFileExA) decode
+// them through the ANSI code page — every Chinese project path read as
+// missing or corrupted. Widen once at the boundary; the POSIX branches stay
+// byte-transparent.
+int openUtf8( const std::string &path, int flags )
+{
+  return ::_wopen( sicnu::portable::wideFromUtf8( path ).c_str(), flags | _O_BINARY, _S_IREAD | _S_IWRITE );
+}
+int unlinkUtf8( const std::string &path )
+{
+  return ::_wunlink( sicnu::portable::wideFromUtf8( path ).c_str() );
+}
+bool moveFileReplaceUtf8( const std::string &from, const std::string &to )
+{
+  return ::MoveFileExW( sicnu::portable::wideFromUtf8( from ).c_str(),
+                        sicnu::portable::wideFromUtf8( to ).c_str(), MOVEFILE_REPLACE_EXISTING ) != 0;
+}
+#else
+int openUtf8( const std::string &path, int flags )
+{
+  return ::open( path.c_str(), flags, 0644 );
+}
+int unlinkUtf8( const std::string &path )
+{
+  return ::unlink( path.c_str() );
+}
+bool moveFileReplaceUtf8( const std::string &from, const std::string &to )
+{
+  return ::rename( from.c_str(), to.c_str() ) == 0;
+}
+#endif
+
 Json::Value parseJson( const std::string &bytes, std::string *errorOut )
 {
   // #2824: bounded parse — a corrupted/deeply nested session file must not
@@ -81,15 +116,8 @@ std::string compactJson( const Json::Value &root )
 /// OS stat follow).
 bool isRegularFile( const std::string &path )
 {
-  struct stat st;
-#if defined( _WIN32 )
-  if ( ::stat( path.c_str(), &st ) != 0 )
-    return false;
-#else
-  if ( ::stat( path.c_str(), &st ) != 0 )
-    return false;
-#endif
-  return S_ISREG( st.st_mode );
+  std::error_code ec;
+  return std::filesystem::is_regular_file( sicnu::portable::pathFromUtf8( path ), ec ) && !ec;
 }
 
 } // namespace
@@ -118,7 +146,7 @@ bool writeFileSyncAtomic( const std::string &targetPath, const std::string &byte
     return false;
 
   // O_EXCL: a concurrent writer of the same target must not share our temp.
-  const int fd = ::open( tempTemplate, O_WRONLY | O_CREAT | O_EXCL | O_TRUNC, 0644 );
+  const int fd = openUtf8( tempTemplate, O_WRONLY | O_CREAT | O_EXCL | O_TRUNC );
   if ( fd < 0 )
     return false;
 
@@ -131,7 +159,7 @@ bool writeFileSyncAtomic( const std::string &targetPath, const std::string &byte
       if ( errno == EINTR )
         continue;
       ::close( fd );
-      ::unlink( tempTemplate );
+      unlinkUtf8( tempTemplate );
       return false;
     }
     off += static_cast<size_t>( n );
@@ -139,26 +167,25 @@ bool writeFileSyncAtomic( const std::string &targetPath, const std::string &byte
   if ( ::fsync( fd ) != 0 )
   {
     ::close( fd );
-    ::unlink( tempTemplate );
+    unlinkUtf8( tempTemplate );
     return false;
   }
   if ( ::close( fd ) != 0 )
   {
-    ::unlink( tempTemplate );
+    unlinkUtf8( tempTemplate );
     return false;
   }
 
 #if defined( _WIN32 )
   // MoveFileEx with REPLACE_EXISTING is the closest Windows analogue of a
-  // single-syscall overwrite rename.
-  const bool replaced =
-    ::MoveFileExA( tempTemplate, targetPath.c_str(), MOVEFILE_REPLACE_EXISTING ) != 0;
+  // single-syscall overwrite rename. The W form: both paths are UTF-8.
+  const bool replaced = moveFileReplaceUtf8( tempTemplate, targetPath );
 #else
-  const bool replaced = ::rename( tempTemplate, targetPath.c_str() ) == 0;
+  const bool replaced = moveFileReplaceUtf8( tempTemplate, targetPath );
 #endif
   if ( !replaced )
   {
-    ::unlink( tempTemplate );
+    unlinkUtf8( tempTemplate );
     return false;
   }
 #if !defined( _WIN32 )
@@ -214,7 +241,7 @@ AutosaveWriteResult AutosaveStore::invalidateSidecar( const std::string &project
     result.error = "invalid project path";
     return result;
   }
-  if ( ::unlink( statePath.c_str() ) != 0 && errno != ENOENT )
+  if ( unlinkUtf8( statePath ) != 0 && errno != ENOENT )
   {
     result.error = std::string( "cannot invalidate marker: " ) + std::strerror( errno );
     return result;
@@ -264,7 +291,7 @@ AutosaveWriteResult AutosaveStore::writeSidecar( const std::string &projectPath,
   }
 
   std::error_code ec;
-  std::filesystem::create_directories( dir, ec );
+  std::filesystem::create_directories( sicnu::portable::pathFromUtf8( dir ), ec );
   if ( ec )
   {
     result.error = "cannot create " + dir + ": " + ec.message();
@@ -314,7 +341,7 @@ AutosaveReadResult AutosaveStore::readSidecar( const std::string &projectPath )
     return result;
   }
 
-  std::ifstream in( statePath, std::ios::binary );
+  std::ifstream in( sicnu::portable::pathFromUtf8( statePath ), std::ios::binary );
   if ( !in )
   {
     result.status = AutosaveReadStatus::Corrupted;
@@ -363,8 +390,8 @@ bool AutosaveStore::clearSidecar( const std::string &projectPath )
   if ( dir == projectPath || dir + "/" == projectPath )
     return false;
   std::error_code ec;
-  std::filesystem::remove_all( dir, ec );
-  return !ec && !std::filesystem::exists( dir );
+  std::filesystem::remove_all( sicnu::portable::pathFromUtf8( dir ), ec );
+  return !ec && !std::filesystem::exists( sicnu::portable::pathFromUtf8( dir ) );
 }
 
 } // namespace sicnu::app::session

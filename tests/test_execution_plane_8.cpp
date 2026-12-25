@@ -38,6 +38,7 @@
 #include "processing/framework/local_worker_host.h"
 
 #include <QCoreApplication>
+#include <QScopeGuard>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -1194,6 +1195,15 @@ TEST_CASE( "Worker cancel escalation reaps SIGTERM-immune helper processes",
         {
             workerOutcome = e.what();
         }
+    } );
+    // X-UI-07-F08: a REQUIRE failure before the join unwinds through the
+    // joinable thread's destructor — std::terminate instead of a test
+    // failure. The guard cancels and joins on every exit path; cancellation
+    // is exactly what this test exercises, so the join stays bounded.
+    auto joinGuard = qScopeGuard( [&] {
+        cancelRequest.store( true );
+        if ( runThread.joinable() )
+            runThread.join();
     } );
 
     // Wait for the helper to publish its pid, then request cancellation.

@@ -421,9 +421,16 @@ QString resourceIdentity( const QString &url )
     {
         const QUrlQuery query( parsed );
         const auto items = query.queryItems( QUrl::FullyEncoded );
+        // X-EN-06-F12: keys arrive percent-encoded under FullyEncoded — a
+        // presigner emitting "%74oken" or "X-Amz%2DSignature" would sail
+        // past the matcher. Decode before comparing.
+        const auto decodedKey = []( const QString &encoded ) -> QString
+        {
+            return QUrl::fromPercentEncoding( encoded.toUtf8() );
+        };
         bool signedUrl = false;
         for ( const auto &item : items )
-            signedUrl = signedUrl || sicnu::geo::isCredentialQueryKey( item.first.toStdString() );
+            signedUrl = signedUrl || sicnu::geo::isCredentialQueryKey( decodedKey( item.first ).toStdString() );
         // Companions of a signature that rotate with it (expiry/date/scope);
         // stripped only when the URL is actually signed.
         static const QSet<QString> kSigningCompanions = {
@@ -436,8 +443,8 @@ QString resourceIdentity( const QString &url )
         QUrlQuery kept;
         for ( const auto &item : items )
         {
-            const QString lower = item.first.toLower();
-            const bool drop = sicnu::geo::isCredentialQueryKey( item.first.toStdString() ) ||
+            const QString lower = decodedKey( item.first ).toLower();
+            const bool drop = sicnu::geo::isCredentialQueryKey( decodedKey( item.first ).toStdString() ) ||
                               ( signedUrl && ( lower.startsWith( QLatin1String( "x-amz-" ) ) ||
                                                lower.startsWith( QLatin1String( "x-goog-" ) ) ||
                                                kSigningCompanions.contains( lower ) ) );
@@ -465,10 +472,17 @@ QString validatorKey( const QString &url )
 }
 } // namespace
 
-bool RemoteSourceCache::recordKnownGood( const QString &url, const QString &token )
+bool RemoteSourceCache::recordKnownGood( const QString &url, const QString &tokenArg )
 {
     if ( url.isEmpty() )
         return false;
+    // X-EN-06-F12: the token is persisted verbatim — when a caller derives it
+    // from the (possibly presigned) URL, signing material would land in the
+    // artifact store. Sanitize up front so the churn comparison and the
+    // persisted value share one canonical form.
+    const QString token = tokenArg.contains( QStringLiteral( "://" ) )
+        ? resourceIdentity( tokenArg )
+        : tokenArg;
     const QString key = validatorKey( url );
     if ( const auto existing = m_store.latestByLogicalKey( key ) )
     {

@@ -44,8 +44,9 @@ struct RecoveryContext {
     /// with its trusted host-clock snapshot; callers cannot supply approval
     /// time authority.
     long long approvalNowMs = 0;
-    sicnu::agent::autonomy::AutonomyPolicy autonomyPolicy{
-        sicnu::agent::autonomy::AutonomyPolicyHolder::researchDefaultPolicy()};
+    /// Injected policy override; nullopt resolves the live installed policy
+    /// at every gate decision (#2760 — see OperationsCoordinator).
+    std::optional<sicnu::agent::autonomy::AutonomyPolicy> autonomyPolicy;
 };
 
 class RecoveryBridge {

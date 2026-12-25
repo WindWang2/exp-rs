@@ -1497,6 +1497,11 @@ bool QgsAttributesFormLayoutModel::dropMimeData( const QMimeData *data, Qt::Drop
 
       // Build editor element from XML and add/insert it to parent
       std::unique_ptr<QgsAttributeEditorElement> editor( QgsAttributeEditorElement::create( childElem, mLayer->id(), mLayer->fields(), QgsReadWriteContext() ) );
+      // #2832: the factory returns nullptr for element tags outside its
+      // supported list — dereferencing that through the loader crashed on
+      // malformed or externally constructed drop XML.
+      if ( !editor )
+        continue;
       beginInsertRows( parent, row + rows, row + rows );
       loadAttributeEditorElementItem( editor.get(), itemForIndex( parent ), row + rows );
       endInsertRows();

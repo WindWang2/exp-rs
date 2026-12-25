@@ -327,7 +327,7 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         // empty ledger leaves the collection unchanged.
         sicnu::outputs::ArchiveLedger ledgerOverlay;
         if ( sicnu::outputs::loadArchiveLedger(
-                 projectPath.toStdString() + ".output-archive.json", ledgerOverlay ) &&
+                 projectPath.toUtf8().toStdString() + ".output-archive.json", ledgerOverlay ) &&
              !ledgerOverlay.entries.empty() )
         {
             const std::vector<sicnu::outputs::OutputRecord> overlaid =
@@ -862,11 +862,14 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         }
 
         sicnu::outputs::ArchiveRequest request;
-        request.coldDir = dest.toStdString();
+        // X-EN-04-F10: UTF-8 boundary — archiveOutputs decodes coldDir
+        // through portable::pathFromUtf8; the narrow conversion mangled
+        // non-ASCII cold directories on Windows.
+        request.coldDir = dest.toUtf8().toStdString();
         request.nowMs = nowMs;
         request.force = force;
         request.dryRun = dryRun;
-        const std::string ledgerPath = projectPath.toStdString() + ".output-archive.json";
+        const std::string ledgerPath = projectPath.toUtf8().toStdString() + ".output-archive.json";
         const sicnu::outputs::ArchiveResult result = sicnu::outputs::archiveOutputs(
             std::vector<sicnu::outputs::OutputRecord>( selected.cbegin(), selected.cend() ),
             request, ledgerPath );
@@ -1082,7 +1085,7 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         if ( assetIds.empty() )
             return invalidUsage( io, sub, usage, QStringLiteral( "--asset=<id>[,...] is required" ) );
 
-        const std::string ledgerPath = projectPath.toStdString() + ".output-archive.json";
+        const std::string ledgerPath = projectPath.toUtf8().toStdString() + ".output-archive.json";
         sicnu::outputs::RestoreRequest request;
         request.nowMs = QDateTime::currentMSecsSinceEpoch();
         const sicnu::outputs::RestoreResult result =

@@ -8,6 +8,8 @@
 
 #include "agent_ops/ops_driver.h"
 #include "agent/harness/harness_error.h"
+#include "agent/harness/harness_actions.h"
+#include "agent/harness/lab_copilot.h"
 #include "agent/harness/plan_tools.h"
 #include "agent/autonomy/autonomy_projection.h"
 #include "agent/harness/recipe_catalog.h"  // track 02 WP B: prompts projection
@@ -4225,6 +4227,41 @@ QVariantMap McpServer::handleAgentSession(const QVariantMap &arguments)
                     QStringLiteral("validation"));
             sanitized.insert(QStringLiteral("journal_directory"), resolved);
         }
+    }
+    // #2760: domain and role decide the ops autonomy gate, so they are
+    // trust-transition fields — derive them HERE at the model boundary
+    // exactly like harness:execute_plan does, never from model-controlled
+    // wire values:
+    //   - a teacher/admin claim is honored only with the host-injected
+    //     credential and degrades to student otherwise;
+    //   - a self-declared or credential-stripped student executes in the
+    //     lab domain (the structural execution ban applies);
+    //   - only a credential-valid teacher may carry an explicit wire
+    //     domain; every other caller gets the derived default.
+    {
+        const Json::Value gateInput = sicnu::processing::variantToJsonValue(sanitized);
+        std::string role;
+        if (gateInput.isMember("role") && gateInput["role"].isString())
+            role = sicnu::agent::harness::normalizeLabRole(gateInput["role"].asString());
+        const bool credentialed = sicnu::agent::harness::teacherCredentialValid(gateInput);
+        const bool strippedInstructor =
+            role != "student" && !role.empty() && !credentialed;
+        if (strippedInstructor)
+            role = "student";
+        std::string domain = "agent";
+        if (role == "student")
+            domain = "lab";
+        else if (credentialed && gateInput.isMember("domain") &&
+                 gateInput["domain"].isString() && !gateInput["domain"].asString().empty())
+            domain = gateInput["domain"].asString();
+        sanitized.insert(QStringLiteral("domain"), QString::fromStdString(domain));
+        if (role.empty())
+            sanitized.remove(QStringLiteral("role"));
+        else
+            sanitized.insert(QStringLiteral("role"), QString::fromStdString(role));
+        // The credential itself never travels further down — the ops layer
+        // consumes only the derived scope.
+        sanitized.remove(QStringLiteral("teacher_token"));
     }
     const Json::Value args = sicnu::processing::variantToJsonValue(sanitized);
     // R29-T03 WP06: control availability during long runs. run/resume drive

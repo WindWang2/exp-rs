@@ -124,7 +124,12 @@ bool ratioRaster( const GdalDatasetWrapper &a, int bandA, const GdalDatasetWrapp
             continue;
           }
           const double r = ratioValue( va, vb, params );
-          out[idx] = std::isfinite( r ) ? static_cast<float>( r ) : kNan;
+          // EN-03-F09: a finite double outside the float range would
+          // overflow to Inf in the cast — linear-power output semantics
+          // promise finite-or-nodata, never Inf.
+          out[idx] = ( std::isfinite( r ) && std::fabs( r ) <= std::numeric_limits<float>::max() )
+                         ? static_cast<float>( r )
+                         : kNan;
         }
       }
       if ( !dst.writeTile( 1, geom, out.data() ) )

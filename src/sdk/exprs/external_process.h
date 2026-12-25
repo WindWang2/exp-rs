@@ -107,6 +107,16 @@ bool programInSearchPath( const std::string &program, const std::string &searchP
                           char separator,
                           const std::function<bool( const std::string & )> &isExecutable );
 
+/// The documented child-environment baseline as NAME=VALUE entries:
+/// PATH/HOME/TMPDIR/LANG on POSIX, PATH/USERPROFILE/TEMP/LANG/SystemRoot
+/// on Windows. Every spawn path that executes arbitrary or semi-trusted
+/// code (plugin workers, user-defined CLI tools, model workers) must
+/// start from this baseline rather than full inheritance — environment
+/// blocks commonly carry credentials (#2838). Full inheritance stays an
+/// explicit opt-in at each site. Qt-based spawn sites convert the entries
+/// into QProcessEnvironment locally (this SDK is Qt-free).
+std::vector<std::pair<std::string, std::string>> baselineChildEnvironment();
+
 class ExternalProcess
 {
 public:

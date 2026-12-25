@@ -75,6 +75,16 @@ void applyConstraints( PortDescriptor &port, const Json::Value &pObj )
     port.hasMaximum = true;
     port.maximum = pObj["maximum"].asDouble();
   }
+  if ( pObj.isMember( "minItems" ) && pObj["minItems"].isInt() )
+  {
+    port.hasMinItems = true;
+    port.minItems = pObj["minItems"].asInt();
+  }
+  if ( pObj.isMember( "maxItems" ) && pObj["maxItems"].isInt() )
+  {
+    port.hasMaxItems = true;
+    port.maxItems = pObj["maxItems"].asInt();
+  }
   if ( pObj.isMember( "x-rs-contract" ) && pObj["x-rs-contract"].isObject() )
     port.rsContract = pObj["x-rs-contract"];
 }

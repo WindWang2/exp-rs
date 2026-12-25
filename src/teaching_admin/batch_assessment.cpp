@@ -839,8 +839,20 @@ BatchAssessmentReport runBatchAssessment( const BatchAssessmentConfig &cfg, cons
     {
         std::vector<std::thread> pool;
         pool.reserve( static_cast<std::size_t>( workers ) );
-        for ( int w = 0; w < workers; ++w )
-            pool.emplace_back( worker );
+        // X-EN-05-F10: thread construction failure under resource pressure
+        // must not destroy joinable threads (std::terminate). Work claiming
+        // is atomic, so a partial pool simply processes the batch with less
+        // parallelism — every item is still completed or typed-cancelled.
+        try
+        {
+            for ( int w = 0; w < workers; ++w )
+                pool.emplace_back( worker );
+        }
+        catch ( const std::exception & )
+        {
+        }
+        if ( pool.empty() )
+            worker(); // no thread could be created at all — complete serially here
         for ( auto &t : pool )
             t.join();
     }

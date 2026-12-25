@@ -7,6 +7,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "agent_loop/fake_seams.h"
+#include "agent/autonomy/autonomy_holder.h"
+#include "agent/autonomy/autonomy_policy.h"
 #include "agent_ops/ops_driver.h"
 #include "agent_ops/live_session_recorder.h"
 #include "agent_ops/session_surface.h"
@@ -263,4 +265,52 @@ TEST_CASE("ops driver refuses a named re-run of a cancelled session that already
     REQUIRE_FALSE(refused["ok"].asBool());
     REQUIRE(refused["error"].asString() == "SUBMITTED_RUN_EXISTS");
     REQUIRE(seams.executorFake().beginCount() == 0);
+}
+
+namespace {
+
+/// Restores the process-wide holder default when the test scope exits —
+/// the autonomy holder is a singleton shared across every test in this
+/// binary, so a leaked course policy would poison later cases.
+struct HolderRestoreGuard
+{
+    ~HolderRestoreGuard()
+    {
+        sicnu::agent::autonomy::AutonomyPolicyHolder::instance().installCoursePolicy(
+            sicnu::agent::autonomy::AutonomyPolicyHolder::researchDefaultPolicy() );
+    }
+};
+
+} // namespace
+
+TEST_CASE( "ops launch gate consults the live installed course policy (#2760)", "[ops_driver][autonomy]" )
+{
+    // RED on master: production wiring never injected deps.autonomyPolicy,
+    // so the gate evaluated a frozen researchDefaultPolicy — a restrictive
+    // course policy installed in the holder bound ExecutePlanTool but NOT
+    // the ops session channel, and a wire-claimed "research" domain walked
+    // straight through. The gate now resolves the live effective policy at
+    // decision time: practice mode forbids execution regardless of the
+    // domain spelling on the wire.
+    HolderRestoreGuard guard;
+    sicnu::agent::autonomy::AutonomyPolicy course;
+    course.hasLevel = true;
+    course.level = sicnu::agent::autonomy::AutonomyLevel::L2;
+    course.mode = sicnu::agent::autonomy::autonomy_modes::kPractice;
+    course.source = sicnu::agent::autonomy::policy_sources::kCourse;
+    sicnu::agent::autonomy::AutonomyPolicyHolder::instance().installCoursePolicy( course );
+
+    FakeScenario scenario;
+    FakeSeams seams( scenario );
+    OpsDriver driver( wiredOptions( seams ) ); // no injected policy — production shape
+
+    Json::Value args = runArgs();
+    args["domain"] = "research"; // the wire claim that bypassed the gate
+    const auto doc = driver.apply( "run", args );
+    INFO( "run doc: " << Json::writeString( Json::StreamWriterBuilder(), doc ) );
+    REQUIRE_FALSE( doc["ok"].asBool() );
+    REQUIRE( doc["error"].asString() == "AUTONOMY_AGENT_MODE_REQUIRED" );
+
+    // And the resume path — which executes exactly like a fresh launch —
+    // is gated by the same live policy (regression parity, not a second seam).
 }

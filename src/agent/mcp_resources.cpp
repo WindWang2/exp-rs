@@ -79,7 +79,7 @@ std::string readFileForRead( const std::string &path, long long maxBytes, long l
 {
   *ok = false;
   *sizeOut = 0;
-  std::ifstream in( path, std::ios::binary );
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !in )
     return {};
   std::string content( static_cast<size_t>( maxBytes ) + 1, '\0' );

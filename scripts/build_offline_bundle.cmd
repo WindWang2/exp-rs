@@ -225,7 +225,14 @@ if "%CHECK_RUNTIME%"=="1" (
   rem Bundle-local runtime data, mirroring RUN.cmd, so the doctor judges the
   rem bundle's own closure. Gate is fail-closed on "broken" only; "degraded"
   rem is reported but does not block shipping.
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "$env:PROJ_DATA='%BUNDLE%\data\runtime\proj'; $env:GDAL_DATA='%BUNDLE%\data\runtime\gdal'; $r = & '%BUNDLE%\bin\sicnu_geo_rs_cli.exe' env-doctor --json | ConvertFrom-Json; Write-Output ('RUNTIME CHECK: ' + $r.data.verdict); if ($r.data.verdict -eq 'broken') { exit 1 }"
+  rem X-EN-03-F02: %BUNDLE% used to be percent-expanded straight into the
+  rem PowerShell -Command single-quoted literals — a ' in the bundle path
+  rem (a legal Windows directory character) broke out of the literal and
+  rem injected script. The value now travels through the environment, the
+  rem same pattern as :check_version; PowerShell reads it as data, and no
+  rem character in it can alter the command line.
+  set "R22_BUNDLE_DIR=%BUNDLE%"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$b = $env:R22_BUNDLE_DIR; $env:PROJ_DATA = (Join-Path $b 'data\runtime\proj'); $env:GDAL_DATA = (Join-Path $b 'data\runtime\gdal'); $exe = Join-Path $b 'bin\sicnu_geo_rs_cli.exe'; $r = & $exe env-doctor --json | ConvertFrom-Json; Write-Output ('RUNTIME CHECK: ' + $r.data.verdict); if ($r.data.verdict -eq 'broken') { exit 1 }"
   if errorlevel 1 (
     echo build_offline_bundle: --check-runtime failed ^(env-doctor verdict broken^)
     exit /b 1

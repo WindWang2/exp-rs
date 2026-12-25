@@ -11,6 +11,7 @@
     exportCogBatchReport with the badge state machine intact
  ***************************************************************************/
 
+#include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
@@ -136,14 +137,14 @@ class ScopedEnvFlag
     {
       if ( mHadValue )
         mOldValue = std::getenv( name );
-      setenv( name, value, 1 );
+      exprs_test::setEnv( name, value );
     }
     ~ScopedEnvFlag()
     {
       if ( mHadValue )
-        setenv( mName.c_str(), mOldValue.c_str(), 1 );
+        exprs_test::setEnv( mName.c_str(), mOldValue.c_str() );
       else
-        unsetenv( mName.c_str() );
+        exprs_test::unsetEnv( mName.c_str() );
     }
     ScopedEnvFlag( const ScopedEnvFlag & ) = delete;
     ScopedEnvFlag &operator=( const ScopedEnvFlag & ) = delete;

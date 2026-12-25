@@ -109,7 +109,31 @@ bool WorkerProcessGuard::armAfterStart( QProcess &process, quint64 processMemory
 bool WorkerProcessGuard::terminateTree( QProcess &process, int graceWaitMs, int killWaitMs )
 {
     if ( process.state() != QProcess::Running )
+    {
+#if !defined( Q_OS_WIN )
+        // X-EN-03-F04: an exited leader does NOT imply an exited group —
+        // operator-spawned grandchildren survive inside the process group
+        // the leader created with setsid. The pgid stays valid while any
+        // member lives, so sweep it here; every caller's early-exit path
+        // (retireWorker skips terminateTree unless the leader still runs,
+        // and this very early-return served the shutdown paths) relied on
+        // this function doing nothing for a dead leader, which leaked the
+        // helpers. SIGTERM-then-SIGKILL mirrors the live-leader ladder;
+        // the pid-reuse residual is the same one already documented in the
+        // graceful path (a freshly reaped pid recycled as a group leader
+        // within milliseconds).
+        if ( m_armed )
+        {
+            const qint64 pid = process.processId();
+            if ( pid > 0 )
+            {
+                ::kill( static_cast<pid_t>( -pid ), SIGTERM );
+                ::kill( static_cast<pid_t>( -pid ), SIGKILL );
+            }
+        }
+#endif
         return true;
+    }
 
 #if defined( Q_OS_WIN )
     const HANDLE job = m_platformHandle ? static_cast<HANDLE>( m_platformHandle ) : nullptr;

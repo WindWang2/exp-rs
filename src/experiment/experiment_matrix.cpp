@@ -500,20 +500,30 @@ Result<MatrixAggregate> MatrixAggregator::aggregate(
         {
             MetricAggregate stats;
             stats.runCount = it.value().size();
-            double sum = 0.0;
             stats.min = it.value().first();
             stats.max = it.value().first();
+            // EN-26-F10: Welford accumulation — the naive sum-then-divide
+            // overflowed to an inf mean for extreme-but-finite samples
+            // (two 1e308 metrics), and the naive squared-deviation pass then
+            // produced a NaN stddev, which inverted Pareto ordering against
+            // finite cells. Welford's online form never materializes the
+            // overflowing intermediate sums.
+            double mean = 0.0;
+            double m2 = 0.0;
+            long long count = 0;
             for ( const double value : it.value() )
             {
-                sum += value;
                 stats.min = std::min( stats.min, value );
                 stats.max = std::max( stats.max, value );
+                if ( !std::isfinite( value ) )
+                    continue;
+                ++count;
+                const double delta = value - mean;
+                mean += delta / static_cast<double>( count );
+                m2 += delta * ( value - mean );
             }
-            stats.mean = sum / stats.runCount;
-            double squared = 0.0;
-            for ( const double value : it.value() )
-                squared += ( value - stats.mean ) * ( value - stats.mean );
-            stats.populationStdDev = std::sqrt( squared / stats.runCount );
+            stats.mean = count > 0 ? mean : 0.0;
+            stats.populationStdDev = count > 0 ? std::sqrt( m2 / static_cast<double>( count ) ) : 0.0;
             cellAggregate.metrics.insert( it.key(), stats );
         }
 

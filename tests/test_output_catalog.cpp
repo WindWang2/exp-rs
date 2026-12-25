@@ -59,6 +59,25 @@ std::string readFile( const std::filesystem::path &path )
 
 } // namespace
 
+
+namespace
+{
+// Minimal JSON string escaping for hand-built manifests — Windows native
+// paths carry backslashes which are invalid JSON escapes raw.
+std::string jsonEscape( const std::string &in )
+{
+  std::string out;
+  out.reserve( in.size() + 8 );
+  for ( const char c : in )
+  {
+    if ( c == '\\' || c == '"' )
+      out += '\\';
+    out += c;
+  }
+  return out;
+}
+} // namespace
+
 TEST_CASE( "OutputCatalog filters by execution id", "[outputs][catalog]" )
 {
   sicnu::outputs::OutputCatalog catalog;
@@ -512,7 +531,7 @@ TEST_CASE( "verifyExportedTree refuses manifest file names that escape the tree"
   std::filesystem::create_directories( exported );
   writeFile( exported / "manifest.json",
              R"({"schema": "sicnu.output-manifest/1", "destination": ")" +
-                 exported.string() +
+                 jsonEscape( exported.string() ) +
                  R"(", "entries": [{"assetId": "x", "executionId": "task-1", )"
                  R"("file": "../governed/secret.tif", "sourcePath": "p", "bytes": 18, )"
                  R"("sha256": "00", "status": "ok"}], )"

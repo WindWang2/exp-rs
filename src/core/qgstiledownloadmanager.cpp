@@ -105,6 +105,19 @@ void QgsTileDownloadManagerWorker::queueUpdated()
       request.setAttribute( QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy );
       it->networkReply = QgsNetworkAccessManager::instance()->get( request );
       connect( it->networkReply, &QNetworkReply::finished, it->objWorker, &QgsTileDownloadManagerReplyWorkerObject::replyFinished );
+      // Hard aggregate byte cap (#2845): QNetworkReply buffers the whole
+      // response internally and the finished handler then hands it to image
+      // decoders — a hostile endpoint streaming an unbounded "tile" would
+      // balloon memory before any size sanity could apply. Tiles are small
+      // by design; 64 MiB is far beyond legitimate use for every consumer
+      // of this shared manager (WMS/XYZ/vector tiles).
+      connect( it->networkReply, &QNetworkReply::downloadProgress, it->objWorker,
+               [reply = it->networkReply]( qint64 bytesReceived, qint64 )
+        {
+          constexpr qint64 kMaxTileBytes = 64LL * 1024 * 1024;
+          if ( bytesReceived > kMaxTileBytes )
+            reply->abort();
+        } );
 
       ++mManager->mStats.networkRequestsStarted;
     }

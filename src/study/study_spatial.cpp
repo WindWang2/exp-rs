@@ -68,8 +68,12 @@ QJsonObject SpatialDifferenceSummary::toJson() const
 Result<SpatialDifferenceSummary> SpatialDifferenceSummary::fromJson( const QJsonObject &json )
 {
     const QJsonValue version = json.value( QStringLiteral( "schema_version" ) );
+    // Compare in the double domain (X-EN-02-F04): narrowing a huge finite
+    // integral double to int is undefined behavior — the floor check above
+    // already guarantees integrality, so a direct double comparison is the
+    // whole contract.
     if ( !version.isDouble() || std::floor( version.toDouble() ) != version.toDouble()
-         || static_cast<int>( version.toDouble() ) != kSpatialSummarySchemaVersion )
+         || version.toDouble() != static_cast<double>( kSpatialSummarySchemaVersion ) )
         return Result<SpatialDifferenceSummary>::failure( spatialError(
             QStringLiteral( "study.spatial_unsupported_version" ),
             QStringLiteral( "spatial summary requires schema_version %1" )

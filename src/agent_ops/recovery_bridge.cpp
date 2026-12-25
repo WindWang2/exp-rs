@@ -164,7 +164,7 @@ Json::Value RecoveryBridge::projectRepairPlan(const OpDiagnostic &diagnostic,
     execReq.intent = ctx.intent;
     execReq.actionKey = "ops:run";
     const sicnu::repair::RepairPolicyContext policyContext{
-        ctx.domain, ctx.role, gateMutatingOp(ctx.autonomyPolicy, execReq).allowed,
+        ctx.domain, ctx.role, gateMutatingOp(effectiveOpsPolicy(ctx.autonomyPolicy), execReq).allowed,
         ctx.humanApprovedRepair};
 
     sicnu::repair::RepairPlannerOutcome outcome;
@@ -327,7 +327,7 @@ RecoveryDecision RecoveryBridge::decide(const OpDiagnostic &diagnostic,
         req.role = ctx.role;
         req.intent = ctx.intent;
         req.actionKey = "ops:retry";
-        const auto gate = gateMutatingOp(ctx.autonomyPolicy, req);
+        const auto gate = gateMutatingOp(effectiveOpsPolicy(ctx.autonomyPolicy), req);
         out.autonomyAllowed = gate.allowed;
         out.autonomyReasonCode = gate.reasonCode;
         if (!gate.allowed)
@@ -450,7 +450,7 @@ RecoveryDecision RecoveryBridge::decide(const OpDiagnostic &diagnostic,
         if (riskRank(evidenceRisk) > riskRank(gateRisk))
             gateRisk = evidenceRisk;
         req.riskClass = gateRisk;
-        const auto gate = gateMutatingOp(ctx.autonomyPolicy, req);
+        const auto gate = gateMutatingOp(effectiveOpsPolicy(ctx.autonomyPolicy), req);
         out.autonomyAllowed = gate.allowed;
         out.autonomyReasonCode = gate.reasonCode;
         if (!gate.allowed)
@@ -479,7 +479,7 @@ RecoveryDecision RecoveryBridge::decide(const OpDiagnostic &diagnostic,
     req.role = ctx.role;
     req.intent = ctx.intent;
     req.actionKey = "ops:replan";
-    const auto gate = gateMutatingOp(ctx.autonomyPolicy, req);
+    const auto gate = gateMutatingOp(effectiveOpsPolicy(ctx.autonomyPolicy), req);
     out.autonomyAllowed = gate.allowed;
     out.autonomyReasonCode = gate.reasonCode;
     if (!gate.allowed)

@@ -184,7 +184,15 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptDecoder::decompressBinary(
 
 /* *************************************************************************************** */
 
-QByteArray decompressZtdStream( const QByteArray &dataCompressed )
+// #2828: strict output ceiling for zstd frame decoding. A hostile or
+// corrupt high-ratio frame otherwise grows the process without bound — the
+// input can be a few KB while the output is gigabytes. Legitimate EPT nodes
+// are single-digit MiB (spec guidance is ~100k points/node), so 256 MiB is
+// generous headroom; callers that know the node's hierarchy point count
+// pass the exact tighter bound instead.
+constexpr qsizetype kEptZstdDefaultMaxOutputBytes = 256LL * 1024 * 1024;
+
+QByteArray decompressZtdStream( const QByteArray &dataCompressed, qsizetype maxOutputBytes = kEptZstdDefaultMaxOutputBytes )
 {
   if ( dataCompressed.isEmpty() )
     return QByteArray();
@@ -221,7 +229,16 @@ QByteArray decompressZtdStream( const QByteArray &dataCompressed )
     }
 
     if ( outBuf.pos > 0 )
+    {
+      if ( dataUncompressed.size() + static_cast<qsizetype>( outBuf.pos ) > maxOutputBytes )
+      {
+        // Decompression bomb refused (#2828): output beyond the strict
+        // ceiling is never a legitimate node.
+        ZSTD_freeDStream( strm );
+        return QByteArray();
+      }
       dataUncompressed.append( chunk.constData(), static_cast<qsizetype>( outBuf.pos ) );
+    }
 
     if ( outBuf.pos == 0 && inBuf.pos == inputPosBefore )
     {
@@ -245,7 +262,8 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptDecoder::decompressZStandard(
   const QgsVector3D &offset,
   QgsPointCloudExpression &filterExpression,
   QgsRectangle &filterRect
-)
+,
+  qsizetype maxOutputBytes)
 {
   if ( !QFile::exists( filename ) )
     return nullptr;
@@ -256,7 +274,7 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptDecoder::decompressZStandard(
     return nullptr;
 
   const QByteArray dataCompressed = f.readAll();
-  const QByteArray dataUncompressed = decompressZtdStream( dataCompressed );
+  const QByteArray dataUncompressed = decompressZtdStream( dataCompressed, maxOutputBytes );
   return decompressBinary_( dataUncompressed, attributes, requestedAttributes, scale, offset, filterExpression, filterRect );
 }
 
@@ -268,9 +286,10 @@ std::unique_ptr<QgsPointCloudBlock> QgsEptDecoder::decompressZStandard(
   const QgsVector3D &offset,
   QgsPointCloudExpression &filterExpression,
   QgsRectangle &filterRect
-)
+,
+  qsizetype maxOutputBytes)
 {
-  const QByteArray dataUncompressed = decompressZtdStream( data );
+  const QByteArray dataUncompressed = decompressZtdStream( data, maxOutputBytes );
   return decompressBinary_( dataUncompressed, attributes, requestedAttributes, scale, offset, filterExpression, filterRect );
 }
 

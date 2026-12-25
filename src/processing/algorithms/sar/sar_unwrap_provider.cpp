@@ -1,5 +1,7 @@
 // sar_unwrap_provider.cpp — see sar_unwrap_provider.h
+#include "processing/framework/worker_process_guard.h"
 #include "sar_unwrap_provider.h"
+#include "exprs/external_process.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -174,26 +176,58 @@ UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest 
 
     // --- Run (poll-wait: timeout + cooperative cancel) ------------------
     QProcess process;
+    // #2838: the provider is a user-selected arbitrary binary — whitelist
+    // baseline unless the caller explicitly opts into full inheritance.
+    if ( request.inheritEnvironment )
+    {
+        process.setProcessEnvironment( QProcessEnvironment::systemEnvironment() );
+    }
+    else
+    {
+        QProcessEnvironment env;
+        for ( const auto &entry : exprs::baselineChildEnvironment() )
+            env.insert( QString::fromStdString( entry.first ), QString::fromStdString( entry.second ) );
+        process.setProcessEnvironment( env );
+    }
     process.setProgram( bin );
     process.setArguments( args );
     process.setWorkingDirectory( scratch.path() );
     process.setProcessChannelMode( QProcess::MergedChannels );
+    // X-EN-03-F03: the provider is a user-selected arbitrary binary that can
+    // spawn helpers of its own — raw kill()/terminate() would end only the
+    // direct child and leave the helpers writing into scratch. Contain the
+    // tree (POSIX process group / Windows job object) so cancel and timeout
+    // end the whole tree.
+    sicnu::processing::WorkerProcessGuard containment;
+    containment.attach( process );
     process.start();
     if ( process.state() == QProcess::NotRunning )
         return fail( UnwrapProviderStatus::Failed, QStringLiteral( "UNWRAP_PROVIDER_FAILED" ),
                      QStringLiteral( "provider could not start: %1" )
                          .arg( process.errorString() ) );
+    containment.armAfterStart( process );
 
     const qint64 deadlineMs = static_cast<qint64>( request.timeoutMs );
     const QDateTime started = QDateTime::currentDateTimeUtc();
     bool timedOut = false;
+    // X-EN-03-F06: the child drains continuously into a bounded tail buffer.
+    // QProcess otherwise accumulates the provider's whole stdout/stderr in
+    // memory for the entire run — a chatty provider floods the host.
+    QByteArray outputTail;
+    constexpr qsizetype kOutputTailBytes = 4096;
+    const auto drainOutput = [&process, &outputTail, kOutputTailBytes]() {
+        const QByteArray chunk = process.readAll();
+        if ( chunk.isEmpty() )
+            return;
+        outputTail.append( chunk );
+        if ( outputTail.size() > kOutputTailBytes )
+            outputTail.remove( 0, outputTail.size() - kOutputTailBytes );
+    };
     while ( process.state() != QProcess::NotRunning )
     {
         if ( request.cancelQuery && request.cancelQuery() )
         {
-            process.kill();
-            if ( !process.waitForFinished( 5000 ) )
-                process.terminate();
+            containment.terminateTree( process );
             return fail( UnwrapProviderStatus::Cancelled, QStringLiteral( "CANCELLED" ),
                          QStringLiteral( "unwrap provider cancelled by the caller; scratch "
                                          "removed" ) );
@@ -201,13 +235,13 @@ UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest 
         if ( started.msecsTo( QDateTime::currentDateTimeUtc() ) > deadlineMs )
         {
             timedOut = true;
-            process.kill();
-            if ( !process.waitForFinished( 5000 ) )
-                process.terminate();
+            containment.terminateTree( process );
             break;
         }
+        drainOutput();
         process.waitForFinished( 50 );
     }
+    drainOutput();
 
     if ( timedOut )
         return fail( UnwrapProviderStatus::Timeout,
@@ -220,7 +254,8 @@ UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest 
     {
         // OEM/ANSI child bytes must not be decoded as the ACP (#1228 / #1186):
         // providers may emit UTF-8 diagnostics (paths, Chinese labels).
-        const QString tail = QString::fromUtf8( process.readAll() ).right( 512 );
+        outputTail.append( process.readAll() );
+        const QString tail = QString::fromUtf8( outputTail ).right( 512 );
         return fail( UnwrapProviderStatus::Failed, QStringLiteral( "UNWRAP_PROVIDER_FAILED" ),
                      QStringLiteral( "provider '%1' exited abnormally (code %2)%3" )
                          .arg( request.providerName )

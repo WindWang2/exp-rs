@@ -60,6 +60,8 @@ namespace QgsEptDecoder
     const QgsVector3D &offset,
     QgsPointCloudExpression &filterExpression,
     QgsRectangle &filterRect
+,
+    qsizetype maxOutputBytes = 256LL * 1024 * 1024 ///< strict output ceiling (#2828); pass the hierarchy-derived exact bound when known
   );
   std::unique_ptr<QgsPointCloudBlock> decompressZStandard(
     const QByteArray &data,
@@ -69,6 +71,8 @@ namespace QgsEptDecoder
     const QgsVector3D &offset,
     QgsPointCloudExpression &filterExpression,
     QgsRectangle &filterRect
+,
+    qsizetype maxOutputBytes = 256LL * 1024 * 1024 ///< strict output ceiling (#2828); pass the hierarchy-derived exact bound when known
   );
 }; //namespace QgsEptDecoder
 

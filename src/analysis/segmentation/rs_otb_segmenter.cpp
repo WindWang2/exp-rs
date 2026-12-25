@@ -1,4 +1,5 @@
 // rs_otb_segmenter.cpp — OTB CLI adapter (MeanShift + Watershed, raster mode).
+#include "core/sicnu_url_redaction.h"
 #include "rs_otb_segmenter.h"
 
 #include "sicnu_logging.h"
@@ -182,7 +183,7 @@ RsSegmenterResult RsOtbSegmenter::segment(
 
     const QString cmdLine = program + QLatin1Char( ' ' ) + args.join( QLatin1Char( ' ' ) );
     SICNU_LOG_INFO( SicnuLogTags::Segmentation,
-                    QStringLiteral( "RsOtbSegmenter: %1" ).arg( cmdLine ) );
+                    QStringLiteral( "RsOtbSegmenter: %1" ).arg( sicnu::urlredaction::redactLocatorForDisplay( cmdLine ) ) );
 
     QProcess proc;
     proc.setProcessChannelMode( QProcess::MergedChannels );

@@ -46,3 +46,12 @@ authentication hooks are the provider's responsibility using the existing
 auth/settings mechanisms. The default child-process environment baseline
 exists precisely so secrets in the parent environment do not leak into
 external tools.
+
+Every spawn path that executes arbitrary or semi-trusted code starts from
+the shared baseline (`exprs::baselineChildEnvironment`): plugin host
+workers, user-defined Generic CLI tools, SAR unwrap providers, and the
+Python workers. Full inheritance is always an explicit opt-in, never the
+default: plugin manifests and Generic CLI tool definitions declare
+`inherit_environment: true`; the Python workers honour the deployment
+variable `SICNU_WORKER_INHERIT_ENV=1` for inference stacks that genuinely
+need host variables.

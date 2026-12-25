@@ -1,6 +1,7 @@
 /***************************************************************************
  * exprs/plugin_index.cpp
  ***************************************************************************/
+#include "platform/portable.h"
 #include "exprs/plugin_index.h"
 
 #include "exprs/plugin_discovery.h"
@@ -69,7 +70,7 @@ std::vector<PluginIndexEntry> PluginIndex::scan( const std::vector<std::string> 
     for ( const std::string &directory : directories )
     {
         std::error_code iteratorError;
-        fs::directory_iterator iterator( fs::path( directory ), iteratorError );
+        fs::directory_iterator iterator( sicnu::portable::pathFromUtf8( directory ), iteratorError );
         if ( iteratorError )
         {
             if ( skipped )
@@ -80,10 +81,10 @@ std::vector<PluginIndexEntry> PluginIndex::scan( const std::vector<std::string> 
         {
             if ( !entry.is_directory( iteratorError ) || iteratorError )
                 continue;
-            const std::string name = entry.path().filename().generic_string();
+            const std::string name = sicnu::portable::pathToUtf8( entry.path().filename() );
             if ( name.empty() || name.front() == '.' )
                 continue;
-            const std::string manifestPath = entry.path().generic_string() + "/plugin.json";
+            const std::string manifestPath = sicnu::portable::pathToUtf8( entry.path() ) + "/plugin.json";
             PluginDiagnostic parseError;
             PluginManifest manifest;
             if ( !loadManifestFromFile( manifestPath, manifest, parseError ) )
@@ -96,7 +97,7 @@ std::vector<PluginIndexEntry> PluginIndex::scan( const std::vector<std::string> 
             item.id = manifest.id;
             item.version = manifest.version;
             item.title = manifest.name;
-            item.path = entry.path().generic_string();
+            item.path = sicnu::portable::pathToUtf8( entry.path() );
             item.compatible = isCompatible( manifest, item.reason );
             entries.push_back( std::move( item ) );
         }

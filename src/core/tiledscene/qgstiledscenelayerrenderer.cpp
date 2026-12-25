@@ -947,7 +947,7 @@ void QgsTiledSceneLayerRenderer::renderLinePrimitive(
       {
         const unsigned short *usPtrPrimitive = reinterpret_cast< const unsigned short * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += 3 * bvPrimitive.byteStride;
+          primitivePtr += 2 * bvPrimitive.byteStride; // #2830: a line is TWO indices — 3x stride misaligned every line after the first and walked off the buffer
         else
           primitivePtr += 2 * sizeof( unsigned short );
 
@@ -958,7 +958,7 @@ void QgsTiledSceneLayerRenderer::renderLinePrimitive(
       {
         const unsigned char *usPtrPrimitive = reinterpret_cast< const unsigned char * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += 3 * bvPrimitive.byteStride;
+          primitivePtr += 2 * bvPrimitive.byteStride; // #2830: a line is TWO indices — 3x stride misaligned every line after the first and walked off the buffer
         else
           primitivePtr += 2 * sizeof( unsigned char );
 
@@ -969,7 +969,7 @@ void QgsTiledSceneLayerRenderer::renderLinePrimitive(
       {
         const unsigned int *uintPtrPrimitive = reinterpret_cast< const unsigned int * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += 3 * bvPrimitive.byteStride;
+          primitivePtr += 2 * bvPrimitive.byteStride; // #2830: a line is TWO indices — 3x stride misaligned every line after the first and walked off the buffer
         else
           primitivePtr += 2 * sizeof( unsigned int );
 

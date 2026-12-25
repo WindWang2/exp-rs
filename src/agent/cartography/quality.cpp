@@ -872,12 +872,20 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
           {
             const double ratio = std::max( insetArea / targetArea, targetArea / insetArea );
             if ( ratio > 100.0 )
+            {
+              // double→int conversion of an out-of-range or non-finite
+              // ratio is UB (X-EN-02-F03): extreme-but-finite extents can
+              // overflow the area product to inf. Cap the displayed value —
+              // the warning's meaning is unchanged beyond three digits.
+              const double shown = std::min( ratio, 999999.0 );
               issues.push_back( issue(
                 "MAP_LOCATOR_MISMATCH", "warning",
                 inset["id"].asString() + ": locator extent differs from the target frame by ~" +
-                  std::to_string( static_cast<int>( ratio ) ) +
+                  std::to_string( static_cast<int>( shown ) ) +
+                  ( ratio > 999999.0 ? "+" : "" ) +
                   "× — the extent indicator will be unreadable at render scale",
                 false, inset["id"].asString(), nullptr ) );
+            }
           }
         }
       }
