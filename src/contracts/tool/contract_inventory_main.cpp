@@ -18,7 +18,7 @@
 #include "contracts/snapshot_diff.h"
 #include "contracts/text_scan.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <operators/framework/rs_operator_registry.h>
 #include <operators/rs/rs_operators_init.h>

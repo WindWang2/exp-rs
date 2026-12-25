@@ -1,6 +1,6 @@
 // src/agent/harness/evidence.cpp
 #include "evidence.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include "harness_error.h"
 #include "harness_verification.h"

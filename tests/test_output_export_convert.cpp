@@ -12,7 +12,7 @@
 
 #include "gdal.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/cog/cog_validator.h"
 #include "processing/framework/output_export.h"
 #include "processing/framework/output_retention.h"

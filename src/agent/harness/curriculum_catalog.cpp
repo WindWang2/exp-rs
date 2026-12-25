@@ -2,7 +2,7 @@
 #include "agent/harness/curriculum_catalog.h"
 
 #include "agent/harness/curriculum_progress.h"
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "platform/portable.h"
 

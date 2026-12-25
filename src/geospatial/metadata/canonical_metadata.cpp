@@ -8,7 +8,7 @@
 
 #include "geospatial/metadata/canonical_metadata.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "geospatial/gdal_guard.h"
 #include "geospatial/util/resource_uri.h"

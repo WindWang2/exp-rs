@@ -3,7 +3,7 @@
 // single data/transport authority; this file only marshals Qt signals).
 #include "stac_client.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "geospatial/stac/stac_client.h"
 

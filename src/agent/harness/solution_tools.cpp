@@ -8,7 +8,7 @@
 #include "../contracts/spatial_contracts.h"
 #include "agent_plan.h"
 #include "harness_error.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 #include "recipe_catalog.h"
 
 namespace sicnu::agent::harness {

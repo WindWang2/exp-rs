@@ -1,6 +1,6 @@
 // src/agent/harness/harness_actions.cpp
 #include "harness_actions.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include <json/json.h>
 

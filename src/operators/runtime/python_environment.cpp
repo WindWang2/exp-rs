@@ -1,4 +1,4 @@
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "operators/runtime/python_environment.h"
 #include "operators/runtime/python_managed_site_path.h"
 

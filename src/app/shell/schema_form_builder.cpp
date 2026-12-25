@@ -1,7 +1,7 @@
 /***************************************************************************
  * schema_form_builder.cpp  —  schema JSON → validated Qt form widgets
  ***************************************************************************/
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "schema_form_builder.h"
 
 #include "help/help_id.h"

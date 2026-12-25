@@ -1,7 +1,7 @@
 // src/recipes/provider_interfaces.cpp
 #include "recipes/provider_interfaces.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <json/json.h>
 

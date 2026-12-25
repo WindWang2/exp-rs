@@ -1,7 +1,7 @@
 // src/recipes/scientific_recipe.cpp
 #include "recipes/scientific_recipe.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <json/json.h>
 

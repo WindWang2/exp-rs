@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "contract_descriptor.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <algorithm>
 #include <set>

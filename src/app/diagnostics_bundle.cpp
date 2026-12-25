@@ -3,7 +3,7 @@
 // live trace sink, fault-registry snapshot, redacted log tails and the
 // build identity. Every textual member passes redactText before it is
 // written; the manifest is written last and lists the members it covers.
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include <system_error>
 #include "geospatial/util/atomic_fs.h"
 #include "app/diagnostics_bundle.h"

@@ -1,7 +1,7 @@
 // src/agent/harness/lab_diagnostics.cpp
 #include "lab_diagnostics.h"
 
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include "harness_actions.h"
 

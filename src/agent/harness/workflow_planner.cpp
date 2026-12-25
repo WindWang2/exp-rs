@@ -8,7 +8,7 @@
 #include "provenance_projection.h"
 #include "recipe_catalog.h"
 #include "workflow_facts.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 #include "../spatial_tools/spatial_tool.h"
 
 #include <QFile>

@@ -56,7 +56,7 @@ CXX_SUFFIXES = {".cpp", ".cc", ".h", ".hpp", ".cxx", ".hh"}
 OPEN_PR_OWNED = frozenset(
     {
         "src/agent/data_platform_tools.cpp",
-        "src/agent/harness/jsonio.h",
+        "src/platform/jsonio.h",
         "src/agent/spatial_tools/governance_tools.cpp",
         "src/app/diagnostics_bundle.cpp",
         "src/app/session/autosave_store.cpp",

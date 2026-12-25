@@ -1,7 +1,7 @@
 // src/agent/cartography/solution_registry.cpp
 #include "solution_registry.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "design_tokens.h"
 

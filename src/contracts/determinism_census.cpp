@@ -15,7 +15,7 @@
 #include "determinism_census.h"
 #include "scientific_contract.h"
 #include "text_scan.h"
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <algorithm>
 #include <cctype>

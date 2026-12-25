@@ -11,7 +11,7 @@
   compatibility is explicit — never silent, never fatal).
  ***************************************************************************/
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/products/sensor_profile.h"
 
 #include "geospatial/common.h"

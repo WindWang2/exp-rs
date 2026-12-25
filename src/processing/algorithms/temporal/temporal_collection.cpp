@@ -1,5 +1,5 @@
 // src/processing/algorithms/temporal/temporal_collection.cpp
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "temporal_collection.h"
 
 #include "spatiotemporal_contracts.h"

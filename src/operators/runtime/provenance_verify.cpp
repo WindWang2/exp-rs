@@ -1,6 +1,6 @@
 // src/operators/runtime/provenance_verify.cpp — consumer-side provenance
 // verification (see the header for the contract).
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "operators/runtime/provenance_verify.h"
 
 #include "operators/framework/model_readiness.h"

@@ -1,7 +1,7 @@
 // src/agent/spatial_tools/vector_inspect_tool.cpp
 #include "vector_inspect_tool.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <ogr_api.h>
 #include <ogrsf_frmts.h>

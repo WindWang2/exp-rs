@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "rs_inference_operator.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"

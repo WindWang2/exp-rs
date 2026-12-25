@@ -17,7 +17,7 @@
 
 #include "scientific_state/model_sidecar.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <json/json.h>
 

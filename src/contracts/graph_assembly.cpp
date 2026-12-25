@@ -3,7 +3,7 @@
  ***************************************************************************/
 #include "graph_assembly.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "scientific_contract.h"
 

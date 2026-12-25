@@ -1,7 +1,7 @@
 // src/app/teaching/lab_operator_launch.cpp
 #include "lab_operator_launch.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "processing/framework/algorithm_descriptor.h"
 #include "processing/framework/atomic_algorithm_adapter.h"

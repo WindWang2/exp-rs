@@ -1,7 +1,7 @@
 // src/agent/cartography/export_manifest.cpp
 #include "export_manifest.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "data/execution_fingerprint.h"
 

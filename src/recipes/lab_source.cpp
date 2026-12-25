@@ -1,7 +1,7 @@
 // src/recipes/lab_source.cpp
 #include "recipes/lab_source.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "recipes/recipe_diagnostics.h"
 

@@ -6,7 +6,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/util/atomic_fs.h"
 
 #include "platform/portable.h"

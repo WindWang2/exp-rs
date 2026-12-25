@@ -5,7 +5,7 @@
   Copyright            : (C) 2026 SICNU GEO RS
  ***************************************************************************/
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "geospatial/fabric/mirror.h"
 
 #include "geospatial/fabric/object_store.h"

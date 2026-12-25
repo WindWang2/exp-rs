@@ -1,5 +1,5 @@
 // src/operators/rs/rs_temporal_region_features_operator.cpp
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "rs_temporal_region_features_operator.h"
 
 #include "operators/framework/rs_json_params.h"

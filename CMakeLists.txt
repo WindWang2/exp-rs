@@ -1029,6 +1029,13 @@ add_subdirectory(tools)
 include(SicnuSharedLinkGuard)
 sicnu_apply_shared_link_guard()
 
+# Module registry validation + per-module build targets (cmake/modules.json):
+# coverage of src/** library targets, layered acyclic depends_on, actual link
+# edges ⊆ declared edges; creates the `module_<name>` aggregate targets and
+# <build>/sicnu-module-graph.json. See docs/architecture/module-map.md.
+include(SicnuModules)
+sicnu_apply_module_registry()
+
 # SICNU_GEO_RS: Unit tests (Catch2)
 if(ENABLE_TESTS)
     enable_testing()

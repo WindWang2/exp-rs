@@ -1,7 +1,7 @@
 // lab_spec_loader.cpp — LabSpec parsing and structural validation
 #include "lab_spec_loader.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "processing/framework/runtime_paths.h"
 

@@ -15,7 +15,7 @@
 
 #include <json/json.h>
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <memory>
 #include <string>

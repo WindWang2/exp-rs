@@ -1,7 +1,7 @@
 /***************************************************************************
  * rs_obia_common.cpp  —  see rs_obia_common.h
  ***************************************************************************/
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "rs_obia_common.h"
 
 #include "geospatial/util/atomic_fs.h"

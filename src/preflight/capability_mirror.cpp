@@ -1,6 +1,6 @@
 #include "preflight/capability_mirror.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <algorithm>
 #include <cctype>

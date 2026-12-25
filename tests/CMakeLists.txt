@@ -24723,3 +24723,18 @@ if(TARGET sicnu_test_modal_watchdog)
     endif()
   endforeach()
 endif()
+
+# Module registry gate: validates cmake/modules.json against the configured
+# build graph (coverage of src/** library targets, layered acyclic depends_on,
+# actual link edges ⊆ declared edges; see cmake/SicnuModules.cmake).
+set(_sicnu_py_module_registry ${Python_EXECUTABLE})
+if(NOT _sicnu_py_module_registry)
+  set(_sicnu_py_module_registry python3)
+endif()
+add_test(
+  NAME module_registry
+  COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/scripts/dev/modules.py check
+          --build-dir ${CMAKE_BINARY_DIR} --json
+)
+set_tests_properties(module_registry PROPERTIES TIMEOUT 120 LABELS FAST)
+sicnu_set_test_env(module_registry)

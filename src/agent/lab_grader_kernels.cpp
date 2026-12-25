@@ -9,7 +9,7 @@
 #include "geospatial/raster/raster_reader.h"
 #include "mapspec/mapspec.h"
 #include "cartography/quality.h"
-#include "harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <QCryptographicHash>
 #include <QDir>

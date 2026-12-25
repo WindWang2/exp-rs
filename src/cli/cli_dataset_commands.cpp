@@ -1,7 +1,7 @@
 // cli_dataset_commands.cpp — dataset/experiment/reproduce CLI groups.
 #include "cli_dataset_commands.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "cli_commands.h"
 #include "exprs/exit_codes.h"
 

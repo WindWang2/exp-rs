@@ -1,6 +1,6 @@
 // src/agent/harness/lab_spec.cpp
 #include "lab_spec.h"
-#include "jsonio.h"
+#include "platform/jsonio.h"
 
 #include <QCoreApplication>
 #include <QDir>

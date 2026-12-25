@@ -11,7 +11,7 @@
 #include "output_committer.h"
 #include "data/data_manager.h"
 #include "exprs/path_policy.h"
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QPointer>

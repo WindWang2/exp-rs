@@ -1,7 +1,7 @@
 // src/agentbench/trace.cpp
 #include "trace.h"
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include "json_numbers.h"
 #include "wire_parse.h"

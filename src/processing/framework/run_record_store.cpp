@@ -2,7 +2,7 @@
 // SQLite-backed sicnu.run-record/1 history (additive sicnu_run_record table
 // in the workspace governance DB) with a volatile memory-only fallback, plus
 // the terminal-state hook machinery shared by every execution surface.
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "processing/framework/run_record_store.h"
 
 #include "processing/framework/execution_id.h"

@@ -1,6 +1,6 @@
 // autosave_store.cpp — Qt-free implementation of the autosave sidecar
 // contract (see autosave_store.h for the crash-or-valid ordering).
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "autosave_store.h"
 #include "platform/portable.h"
 

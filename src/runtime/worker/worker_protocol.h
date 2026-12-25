@@ -31,7 +31,7 @@
 
 #include <json/json.h>
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 
 #include <cmath>
 #include <string>

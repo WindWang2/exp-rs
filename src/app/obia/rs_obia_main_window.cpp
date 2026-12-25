@@ -1051,6 +1051,7 @@ void RsObiaMainWindow::cancelActiveTask()
         m_pendingFeaturesCsv.clear();
         m_pendingUncertaintyCsv.clear();
         m_pendingRoiLabels.clear();
+        discardPendingScratch(); // R2-13: cancel clears the pending path bookkeeping
         ++m_rehydrateGeneration; // invalidate any in-flight rehydration completion
         finishPendingUi();
         statusBar()->showMessage( tr( "OBIA task cancelled" ), 3000 );

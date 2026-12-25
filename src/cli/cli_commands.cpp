@@ -10,7 +10,7 @@
 
 #include <cpl_vsi.h>
 
-#include "agent/harness/jsonio.h"
+#include "platform/jsonio.h"
 #include "data/import_preflight.h"
 
 #include "geospatial/doctor/data_doctor.h"
