@@ -38,6 +38,40 @@ Baseline captured: 2026-12-25 · `origin/master` = `8de0c23f442541b1599363d40c25
 
 - #2743 逐条 chunk 日志（`/tmp/fast_suite_logs2/` 等）已不存在；其 EVIDENCE 留存逐条清单仅覆盖前 24 块（46 条 product-baseline）。**本机复跑（WP A 运行器首次运行）为本 track 逐条表的权威来源**（Autonomy default 1），差异记 EVIDENCE.md。
 
+## #2865 失败断言原文（Phase 0 步骤 6，2026-12-25 09:14，构建树 = 接续树，产品码 == master）
+
+`cd .build/linux-dev/tests && QT_QPA_PLATFORM=offscreen ./test_platform7_library` → exit 42：
+
+```
+../../tests/test_platform7_library.cpp:153: FAILED:
+  REQUIRE( promoted.has_value() )
+../../tests/test_platform7_library.cpp:240: FAILED:
+  REQUIRE( promoted.has_value() )
+../../tests/test_platform7_library.cpp:290: FAILED:
+  REQUIRE( promoted.has_value() )
+../../tests/test_platform7_library.cpp:355: FAILED:
+  REQUIRE( promoted.has_value() )
+test cases:  19 | 15 passed | 4 failed
+assertions: 270 | 266 passed | 4 failed
+```
+
+`QT_QPA_PLATFORM=offscreen ./test_sar_radiometric_state` → exit 42：
+
+```
+../../tests/test_sar_radiometric_state.cpp:607: FAILED:
+  REQUIRE( metaItem( declaredOut, "SICNU_SAR_DOMAIN_ASSUMED" ) == "linear_power" )
+with expansion:
+  "" == "linear_power"
+test cases:  16 | 15 passed | 1 failed
+assertions: 404 | 403 passed | 1 failed
+```
+
+归因（主代理与子代理 #1 独立定位一致）：
+- platform7：产品契约正确。`src/dataset/annotation.cpp:150-188`（`validateAnnotation`）要求 ModelAssisted/Weak/Pseudo 注解的 `sourceDetail` 含非空 `generation_config`；master 的 `tests/test_platform7_library.cpp:105-119` `DraftFixture::source()` 只有 model_id/model_digest/threshold。`requireDraftVersion`（`sample_promotion.cpp:61-73`）无缺陷（4/19 的失败形态与"所有 draft 路径都会失败"不自洽）。测试文件归开放 PR #2869 → 修 fixture 这一步 `deferred-owned-by-#2869`；本 track 以 `tests/test_dataset_wave7_promotion.cpp` 从产品侧钉住契约。
+- SAR：产品缺陷。`src/operators/rs/rs_sar_terrain_correction_operator.cpp:325-331` 把 `SICNU_SAR_DOMAIN_ASSUMED` 的写入嵌套在 `stateCheck == OkUndeclared` 分支内；declared-sigma0（无 domain）输入走 `Ok` 分支被跳过。`rs_sar_terrain_flatten_operator.cpp:374-381` 的写入在分支外（正确）。测试文件归开放 PR #2871（其补丁只在文件尾追加 #2761 用例，未触及本用例）→ 产品侧修复在本 track，回归用例 `tests/test_sar_wave7_domain_assumed.cpp`。
+
+字面 gate 命令 `ctest -R 'test_platform7_library|test_sar_radiometric_state'` → `No tests were found!!!`（0 命中，见 D-012）。
+
 ## 第六波 track 的本机复跑参考表（2026-12-24，同宿主同基线 `8de0c23f44`）
 
 - 第六波（`zcode/foundation-fast-suite-green-202612`，未推送）基线复跑：**12919 total / 12530 passed / 354 failed / 35 skipped / 0 not run**，总 wall 5433.5 s（65/65 块）。
