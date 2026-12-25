@@ -2197,6 +2197,84 @@ target_include_directories(test_output_archived_read PRIVATE
 )
 sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived_read::")
 
+# Outputs encryption track (GOAL 04 / WP-A): sicnu.export-vault/1 container
+# core. Qt-free — source-inlines only the new TU (Catch2 + jsoncpp).
+add_executable(test_output_crypto
+  test_output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+)
+target_link_libraries(test_output_crypto PRIVATE
+  Catch2::Catch2WithMain
+  jsoncpp
+)
+target_include_directories(test_output_crypto PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_crypto TEST_PREFIX "test_output_crypto::")
+
+# Outputs encryption track (GOAL 04 / WP-B): ExportArchive orchestration —
+# vault roundtrip + restored-manifest chain. Same source-inlining + link
+# shape as test_mcp_resources, plus the two new framework TUs.
+add_executable(test_export_archive
+  test_export_archive.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
+)
+target_link_libraries(test_export_archive PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial # output_export's conversion kernels (see test_output_catalog)
+)
+target_include_directories(test_export_archive PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
+
+# Outputs encryption track (GOAL 04 / WP-B): `outputs pack|unpack` CLI shim —
+# compiles the PRODUCTION outputs_crypto_commands.cpp with a macro-gated
+# main() because cli_commands.cpp (the real dispatch) is owned by open PR
+# #2863. cli_outputs_crypto.py drives it as a subprocess (cli_outputs.py
+# paradigm); the follow-up wiring swaps the shim for the real CLI with zero
+# command-code changes.
+add_executable(cli_outputs_crypto_shim
+  ${CMAKE_SOURCE_DIR}/src/cli/outputs_crypto_commands.cpp
+)
+target_compile_definitions(cli_outputs_crypto_shim PRIVATE SICNU_CLI_CRYPTO_SHIM=1)
+target_link_libraries(cli_outputs_crypto_shim PRIVATE
+  Qt6::Core
+  sicnu_processing
+  jsoncpp
+)
+target_include_directories(cli_outputs_crypto_shim PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/sdk
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(cli_outputs_crypto_shim PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+set(_sicnu_py_cli_crypto ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_crypto)
+  set(_sicnu_py_cli_crypto python3)
+endif()
+add_test(
+  NAME cli_outputs_crypto
+  COMMAND ${_sicnu_py_cli_crypto}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_crypto.py
+          $<TARGET_FILE:cli_outputs_crypto_shim>
+)
+set_tests_properties(cli_outputs_crypto PROPERTIES
+  TIMEOUT 300
+  LABELS FAST
+)
+sicnu_set_test_env(cli_outputs_crypto)
+
 # Outputs management phase 4 (WP B): export-as-convert — cog/pngw/kmz via
 # the existing kernels, provenance manifest fields, typed per-entry
 # failures, no-CRS degradation. Source-inlines the framework TUs and links
@@ -4105,6 +4183,57 @@ target_include_directories(test_mcp_server PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_server)
+
+# Outputs encryption track (GOAL 04 / WP-D): Streamable HTTP transport —
+# same registration shape as test_mcp_server (source-inlined server TU),
+# plus the bridge TU and Qt6::Network. Loopback sockets only.
+add_executable(test_mcp_http_bridge
+  test_mcp_http_bridge.cpp
+  ../src/agent/mcp_server.cpp
+  ../src/agent/mcp_http_bridge.cpp
+  ../src/app/shell/processing_job_adapter.cpp
+)
+target_link_libraries(test_mcp_http_bridge PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Network
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_http_bridge PRIVATE sicnu_operators)
+endif()
+if(TARGET jsoncpp)
+  target_link_libraries(test_mcp_http_bridge PRIVATE jsoncpp)
+elseif(PkgConfig_FOUND)
+  pkg_check_modules(JSONCPP_BRIDGE QUIET jsoncpp)
+  if(JSONCPP_BRIDGE_FOUND)
+    target_include_directories(test_mcp_http_bridge PRIVATE ${JSONCPP_BRIDGE_INCLUDE_DIRS})
+    target_link_libraries(test_mcp_http_bridge PRIVATE ${JSONCPP_BRIDGE_LIBRARIES})
+  else()
+    target_link_libraries(test_mcp_http_bridge PRIVATE jsoncpp)
+  endif()
+else()
+  target_link_libraries(test_mcp_http_bridge PRIVATE jsoncpp)
+endif()
+target_include_directories(test_mcp_http_bridge PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+# D15 prefix so the gate regex `ctest -R test_mcp_http_bridge` selects the
+# discovered cases (same mechanism as the other new-registration tests).
+sicnu_discover_tests(test_mcp_http_bridge TEST_PREFIX "test_mcp_http_bridge::")
 
 # Track 02 WP B — MCP prompts surface (recipe-catalog projection).
 add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
@@ -11142,6 +11271,13 @@ sicnu_add_dialog_test(test_change_detection_dialog
 # Apply-mask dialog — operator JSON assembly from widget state
 sicnu_add_dialog_test(test_apply_mask_dialog
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/apply_mask_dialog.cpp
+)
+
+# Outputs encryption track (GOAL 04 / WP-C): ExportCryptoDialog offscreen —
+# strength hint, confirm gate, real ExportArchive pack path, password wipe.
+sicnu_add_dialog_test(test_export_crypto_dialog
+  TEST_PREFIX "test_export_crypto_dialog::"
+  SOURCES ${CMAKE_SOURCE_DIR}/src/app/dialogs/export_crypto_dialog.cpp
 )
 
 # Spectral library matching dialog — SAM-ranked match table + save round trip

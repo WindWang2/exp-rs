@@ -166,6 +166,37 @@ purges while the project is not open elsewhere.
 | archive or restore IO failure (batch rolled back) / ledger failure | 3 (`E-3:EXECUTION_FAILURE`) |
 | archive invalid state (already archived / orphaned / no selection / duplicate or existing cold target) / restore unknown asset or existing restore target | 6 (`E-6:INVALID_INPUT`) |
 
+## 加密导出包 (outputs pack / outputs unpack)
+
+Outputs encryption track (GOAL 04). Packs an export directory into a single
+password-protected `sicnu.export-vault/1` container, and unpacks it back —
+re-verifying the restored `manifest.json` through the existing
+`verifyExportedTree` chain. Format and threat model:
+[docs/security/export-encryption.md](../security/export-encryption.md).
+
+```
+outputs pack   <dir> --out=<vault.vault> [--iterations=N]
+outputs unpack <vault.vault> --dest=<dir>
+```
+
+- The password is read from `SICNU_EXPORT_VAULT_PASSWORD` or, when stdin is
+  a terminal, an echo-disabled prompt (`pack` asks twice to confirm). It
+  never appears in argv, logs, or on disk.
+- Exit codes (ADR 0211): usage/missing argument/missing source → 6;
+  wrong password or tampered container (typed `AUTH_FAILED` — wrong
+  password and tampering are deliberately indistinguishable) → 3; missing
+  cipher backend (`openssl` tool absent) → 5; unpack ok but the restored
+  manifest chain fails → 2; success → 0.
+- `pack` refuses an existing `<vault>` (E-6); `unpack` refuses an existing
+  `<--dest>` directory (E-3) and never writes a plaintext byte before the
+  whole container authenticates.
+- Dispatch wiring note: until open PR #2863 (cli_commands.cpp) merges, the
+  real `sicnu_geo_rs_cli` does not route `pack|unpack` yet — the command
+  implementation ships now (`outputs_crypto_commands.cpp`) and is exercised
+  end-to-end by `ctest -R cli_outputs_crypto` through the
+  `cli_outputs_crypto_shim` test executable, which compiles the exact
+  production command file.
+
 ## Tests
 
 `ctest -R cli_outputs` (subprocess e2e over the real `sicnu_geo_rs_cli`
@@ -230,4 +261,7 @@ projection, restore). Core contracts: `test_output_catalog_index`
 (reverse index), `test_output_export_split_resume` (volumes, resume,
 resume-rejected), `test_output_retention_archive` (archive/restore
 actions: atomic move, batch rollback, referenced refusal, budget,
-ledger round trip, traversal guard, overlay).
+ledger round trip, traversal guard, overlay). The vault layer adds
+`ctest -R test_output_crypto` (FIPS/RFC vectors, roundtrip, tamper,
+typed failures, streaming memory ceiling) and
+`ctest -R test_export_archive` (manifest-chain reconnect).

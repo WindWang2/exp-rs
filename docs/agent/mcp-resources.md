@@ -209,8 +209,52 @@ instances never collide and connection teardown
 pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs`
 (push, fallback, backpressure).
 
+## HTTP 传输（本地回环，Streamable HTTP）
+
+Outputs encryption track (GOAL 04 / WP-D). Besides stdio, the MCP server can
+now be driven over MCP Streamable HTTP **on loopback only** through
+`McpHttpBridge` (`src/agent/mcp_http_bridge.{h,cpp}`, `QTcpServer` on
+`127.0.0.1`; entry wiring `--mcp-http <port>` lands in `main.cpp` after open
+PR #2870 merges):
+
+- Single MCP endpoint (`/mcp`): `POST` carries one JSON-RPC message and
+  answers `application/json` (or 202 for notifications/responses); `GET`
+  with `Accept: text/event-stream` opens the single server→client SSE
+  channel; `DELETE` ends the session.
+- Sessions: the id is minted from OS entropy in the `initialize` response
+  (`Mcp-Session-Id`), required on every later request (missing → 400,
+  unknown/terminated → 404), and **rebinds the phase-3 subscription session
+  key** — the same `exp-rs://outputs` subscriptions work over both
+  transports, and `DELETE`/teardown drops only this session's rows.
+- Resource notifications ride the SSE channel
+  (`notifications/resources/updated`, coalesced `list_changed` unchanged);
+  POST-processed notifications are relayed to the SSE stream per the
+  single-stream delivery rule.
+- Loopback posture (by design, documented): no authentication, one client
+  session at a time, Origin header validated (DNS-rebinding MUST), 8 MiB
+  request-body cap (413), 16 KiB header cap (431), SSE idle closes at
+  90 s, and the bridge **refuses any non-loopback bind address in the API
+  itself** — there is no option to listen elsewhere.
+- HTTP edge behavior, for client implementers: `Transfer-Encoding: chunked`
+  requests are rejected with 400 (loopback clients send `Content-Length`);
+  a second concurrent SSE stream is refused with 503 (single-channel
+  design); an `MCP-Protocol-Version` header, when present, must name a
+  supported revision (`2024-11-05`, `2025-03-26`, `2025-06-18`) or the
+  request is rejected with 400 per the spec's invalid-or-unsupported MUST;
+  other methods than `POST`/`GET`/`DELETE` get 405 with an `Allow` header;
+  conflicting duplicate `Content-Length` headers or body bytes beyond the
+  declared length are 400 (no pipelining); past 16 concurrent connections a
+  503 is answered; a client that stops reading its SSE stream is dropped at
+  a 4 MiB server backlog (it reconnects and resubscribes).
+- Crash recovery: a client that died without `DELETE` does not wedge the
+  server — a **header-less** `initialize` replaces the orphaned session
+  (the old id starts answering 404 immediately); re-initializing with the
+  live session id stays a spec 400.
+
 ## Out of scope (recorded)
 
-- Multi-session/network transports for subscriptions (the session-key
-  seam exists; only the stdio session exists).
-- Export encryption (no crypto primitive in-repo; GOAL default 6).
+- Multi-session/network transports beyond the loopback single-client
+  transport above (authentication, multiple concurrent sessions).
+- ~~Export encryption (no crypto primitive in-repo; GOAL default 6)~~ →
+  closed by GOAL 04: `sicnu.export-vault/1` (see
+  [docs/security/export-encryption.md](../security/export-encryption.md)).
