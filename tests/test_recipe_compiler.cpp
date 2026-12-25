@@ -75,7 +75,9 @@ TEST_CASE( "Happy path: lab02 compiles to a full ScientificRecipe", "[compiler]"
 
   REQUIRE( r["schema"].asString() == "sicnu.scientific_recipe/1" );
   REQUIRE( r["recipe_id"].asString() == "lab.lab02_spectral_analysis" );
-  REQUIRE( r["goal_pattern"]["intent"].asString() == "spectral_analysis" );
+  // Harness intent vocabulary (canonicalHarnessIntent): a spectral-analysis
+  // lab compiles to the executable intent "ndvi".
+  REQUIRE( r["goal_pattern"]["intent"].asString() == "ndvi" );
   REQUIRE( r["goal_pattern"]["modality"].asString() == "optical" );
 
   // teaching origin

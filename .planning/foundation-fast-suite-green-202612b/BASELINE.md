@@ -1582,3 +1582,151 @@ assertions: 404 | 403 passed | 1 failed
 | 352 | product-baseline | test_r23_b_provider_stub_compile | :CudaFreeGuard::CudaFreeGuard(const sicnu::operators::runtime::{anonymous}::TensorRtRuntime::infer(const cv::Mat&)::CudaFreeGuard&)’ (delete | 已清偿（R11d-part1）：产品修复：src/operators/runtime/tensorrt_provider.cpp CudaFreeGuard 补 CudaFreeGuard() = default |
 | 353 | product-baseline | test_catch_forwarding | n-202612/tests/cmake/test_catch_forwarding.cmake:35 (catch_discover_tests_impl) CMake Error at /home/kevin/projects/rs-studio/exp-rs-foundat | 未清偿 · needs-owner-out-of-scope：Catch2 转发发现占位脚本用 set(_placeholder_script ...) 拼接多行使第 2 行以 ";" 开头，cmake -P 报 unqu（命令与完整理由见 PR_BODY） |
 | 354 | python-env | test_python_runtime_packaging | PYTHONEXECUTABLE 被子进程继承，uv python 误定位 prefix 输出非 JSON 前缀行 | 已清偿（R4）：外部 python3 子进程剥 PYTHON* pin / 回退宿主带 osgeo 解释器 |
+
+
+## R1 权威逐条表（2026-12-25 本机全量复跑，91 条；由 chunk meta × 处置台账生成，`matched=91 / unmatched=0`；批次 1–7 定稿版，R2 整二进制验证后更新）
+### fixed-product (8)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | hillshadeMultidirectional keeps exact NoData and the 8-way mean (#2094) | batch 1 · B3 | per-direction evidence tracking (PROC-A2-4 sentinel accumulated /8 → 1-ULP drift) |
+| 2 | Provider failures crash/truncate/NaN leave typed errors and no half-products | batch 1 · B4 | NaN-hole refusal left result.unwrapped populated (half-product) |
+| 3 | terrain operators accept a legacy undeclared input with a warning | batch 1 · B1 | #2865: DOMAIN_ASSUMED write nested in the undeclared branch of rs_sar_terrain_correction |
+| 4 | test_r15_B_geodata_persistence::R4-03: the engaged policy covers httpFetch, identity, /vsicurl/ and CPLHTTPFetch | batch 4 | use-after-free: GDAL >= 3.13 destroys the handler InstallHandler replaces (/vsicurl/ and /vsicurl? share one object); wrapper forwarded to it on disengage and in the pure forwards; on GDAL >= 3.13 the hooks read through the range cache in both policy states, so the cache guard now follows the policy (relaxed on disengage, guarded again on engage) |
+| 5 | test_quality_mosaic_operator::QualityMosaic maps NaN-only bands back to the declared output NoData (#2103) | batch 7 | GeoTIFF keeps ONE NoData per dataset: the provenance band's per-band 0 replaced the data bands' NaN declaration on re-open (NaN gaps undeclared, zero-valued pixels read as NoData) — the override is gone; the test also aligns the pixel oracle to the NaN contract (3a66cd7338) |
+| 6 | test_verification_failure_11::F3: out-of-range band index is a typed parameter refusal | batch 1 · B5 | rs:band_ratio typed out-of-range bands as ComputationError |
+| 7 | test_teaching_admin_checkpoint_stamp_r16_c_t06::checkpoint stamp rejects a middle-only content swap (fixed-stride interior sampling) | batch 6 | first interior sample sat at head + interior/7, leaving [64 KiB, head + stride) unfingerprinted; a same-stat swap there was adopted as graded — middle windows now start at the head window's edge |
+| 8 | test_r25_c_workflow_resume_diagnostics::pipeline_id status carries the resumable advisory for live tracked runs | batch 5 | recordTerminalRun -> scrubSecretText used function-local static regexes destroyed at exit while a worker thread still scrubbed (SIGABRT in _M_node); patterns now outlive the threads |
+
+### fixed-test (29)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | test_adversarial_m3::Adversarial M3 - B06 Iteration 2: Deeply nested JSON, binary garbage, and permission edge cases | batch 1 · needs-contract-review · A3 | W6 sweep 7b38017431 asserted a 'refuse=false' semantic recoverDatasetGroup never had |
+| 2 | test_r35_t03_data_io_catalog::oversized and unreadable candidates are typed skips, never parses or crashes | batch 1 · needs-contract-review · A4 | unreadable root is a typed OpenFailed since 71f30a8d67 |
+| 3 | Tool catalog export stays within the context budget | batch 1 · needs-contract-review · A5 | re-measured 297,193 B / 191 operators; raised 288→320 KiB with attribution (the test's own protocol) |
+| 4 | ImageFusion Benchmark: Bounded Memory & Performance | batch 3 · needs-contract-review | GDAL block cache (5 % of RAM) retains written blocks: 148 MiB growth; capped via GDALSetCacheMax64(32 MiB) -> all 12135 assertions pass, RSS flat across sizes |
+| 5 | rs:sar_coregister estimates and applies a synthetic global shift | batch 7 | uncentred magnitude NCC cannot discriminate the LCG white-noise amplitude the W6 sweep pinned (#2159 peak gate); fixture moved into the kernel's documented sparse-scatterer domain: 13 px grid (an 8 px grid aliased at shift -6 inside the +/-6 search) on a zero background, which keeps the sub-pixel refinement idle (dx/dy exactly 2/-1); oracle compares complex samples because arg() is undefined at zero amplitude (D-021) |
+| 6 | stale reconciliation closes dead executions from checkpoint evidence | batch 2 · needs-contract-review | W1-39 coverage contract: fixture plan named a step absent from the definition |
+| 7 | TaskCenter completes fused members with the tail payload | batch 2 | missing teardown: worker threads outlived the case's process exit (static regex UAF) |
+| 8 | checkpoint publish fault point: crash between write and rename leaves no partial state (M6) | batch 2 · needs-contract-review | W1-39 coverage contract (3c628c6404): fixture had no step plans for a 2-step definition |
+| 9 | RsMultiresSegmenter: Compactness vs smoothness effect | batch 3 · needs-contract-review | straight-bar fixture cannot separate the shape terms (3 == 3 by construction); L-shaped fixture 5 vs 3, stable for scale 8..12 (harness-measured) |
+| 10 | phenologyThreshold keeps metrics consistent across a year boundary (wrapped season) | batch 4 · needs-contract-review | sweep 7b38017431 pinned los == 72 on a fixture whose t axis is not a day offset |
+| 11 | phenology_multi: double-cropping pixel reports two cycles, gapped pixel reports refusals | batch 3 · needs-contract-review | harvest-year cycle ranking (temporal_fit.h PhenologyCycle): sweep 53365ee384 pinned 2 unrun; documented contract yields 3 distinct indices on this fixture |
+| 12 | Spectral 11 chain: PPI table -> analysis -> sparse unmixing keeps provenance | batch 4 · needs-contract-review | convergedFraction is a diagnostic fraction in [0,1]; sweep 7b38017431's 0.5 bar has no contract basis (measured 0.326 at documented defaults 2000 it / 1e-8) |
+| 13 | OrthorectificationDialog rapid layer switches keep only the freshest verdict (F7) | batch 3 · needs-contract-review | GTiff drops an incomplete RPC domain on close (GDAL 3.13.4 C-API experiment); complete 14-key domain persists (16 items on reopen) |
+| 14 | Tier 1 - #783: DEM flow accumulation preserves NoData sentinel | batch 2 · needs-contract-review | flowDirections marks NoData cells with the (finite) sentinel; sweep asserted non-finite |
+| 15 | Tier 1 - #809: Remote GDALOpenEx HTTP timeout config | batch 3 · needs-contract-review | bound below the probe's own declared composition: 2 request groups x (3x1 s + 1.0 s + 2.4 s backoff) = 12.83 s measured (deterministic); bound 12 s -> 30 s |
+| 16 | Happy path: lab02 compiles to a full ScientificRecipe | batch 4 · needs-contract-review | intent is harness vocabulary since 1c68d9ab11 (pinned by test_mixed_swarm_w4_49); lab02 spectral_analysis -> ndvi |
+| 17 | Compiled labs ≡ hand-authored reference recipes | batch 4 · needs-contract-review | references predate the contract: no depends_on, empty preflight, lab-slug intent; three contract fields aligned, rest hand-authored |
+| 18 | Equivalence is asymmetric-proof: diffs are caught | batch 4 · needs-contract-review | positive control needs the aligned reference (same drift as above) |
+| 19 | auto-resume of a transient failure is bounded by the repair ledger (#2320) | batch 4 | poll race: the resumed pipeline re-fails on a worker; the next poll saw it Running and the policy correctly stayed silent (passes 5/5 in isolation) |
+| 20 | test_mosaic_quality::Quality: no dimensions provided -> neutral score | batch 2 · needs-contract-review | neutral = 0.5 since 2eb3809a08 |
+| 21 | test_agentbench_corpus::the whole pack grades end-to-end with the pinned summary | batch 5 | #2432 renamed the scenario to classification/transient; stale key |
+| 22 | test_agentbench_corpus::pack digests are stable across double runs and pinned | batch 5 | #2432 changed the pack; digest re-pinned 0xa4dd8ae617b26266 (stability check unchanged) |
+| 23 | r5::sar_coregister output declares its NaN resampling voids | batch 6+7 | same fixture as the platform10 E2E (no confident patch after #2159); sparse scatterers on a 13 px grid, zero background (D-021); the NaN-void declaration oracle is unchanged |
+| 24 | r24_b_metamorphic::a valid tail batch survives trailing all-NoData tiles (R24-B, R1 tail-batch fix) | batch 5 | sweep 7b38017431 added an x>=48 override that makes the checked strip class 2 while the assertions (and comment) expect classes 0 and 1 there |
+| 25 | r24_b_metamorphic::classification labels are invariant under tile size, feathering and re-runs (R24-B metamorphic) | batch 5 | sweep 7b38017431 required three classes from a two-class formula; fixture made the three-class scene its comment describes |
+| 26 | rs:temporal_smooth E2E: dated stack to smoothed bands, reproducible | batch 1 · needs-contract-review · A6 | operator declares NaN output NoData since Platform 3.0; sweep pinned -9999.0 |
+| 27 | test_r25_d_cartography_dock::export and produce gating follows draft/composed readiness | batch 5 · needs-contract-review | gating derives from live facts since a1029d69d9 (layout must exist); handoff section now covers both the missing-layout block and the composed-layout enable |
+| 28 | a scene without NIR blocks preflight and the session refuses to execute | batch 5 · needs-contract-review | plan-stage refusal INVALID_PLAN is the long-standing contract (draft.valid=false before any preflight stage); sweep 53365ee384 pinned PREFLIGHT_BLOCKED unrun |
+| 29 | test_buildci_swarm_w6b_47::lab pack sensor truth matches generated SAR and hyperspectral fixtures [F-O-scripts-03-07] | batch 6 | #2460 aligned the generator (256x256 hyperspectral scene); test pinned the pre-fix phrase |
+
+### wave7 (2)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | model-assisted promotion without generation_config is refused with a typed diagnostic (#2865) |  | own wave7 case 2 fixture bug (single rule, two raw regions); fixed with the case |
+| 2 | terrain operators persist the linear-power assumption for a declared-sigma0 input (#2865) | batch 1 · B1 | red→green with B1 |
+
+### deferred-owned-by-2863 (11)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | RPC golden: synthetic non-trivial warp matches captured SHA256 |  | src/processing/algorithms/registration/multimodal_matcher.cpp (also #2870) |
+| 2 | cn_products: Sensor profile registry is the band-truth authority |  | src/geospatial/products/sensor_profile.cpp |
+| 3 | cn_fixtures: golden products parse to their recorded metadata |  | src/geospatial/products/sensor_profile.cpp |
+| 4 | Full shell: saved layout state that cannot be restored is dropped, not retried forever |  | #2808 InspectorHost teardown UAF; fix d714693bf2 rides PR #2863 |
+| 5 | Dataset, experiment and run catalogs page beyond the first 500 rows |  | #2808 InspectorHost destroyed-lambda UAF (QList<InspectorSection*> removeAll after host destruction); fix d714693bf2 rides PR #2863 |
+| 6 | Full shell: work panels share control sizing and toolbox actions follow selection |  | #2808 InspectorHost teardown UAF; fix d714693bf2 rides PR #2863 |
+| 7 | test_parity_async_late_arrival_r4::AS-5: layer auto-load announced before Save As does not land after it |  | #2808 InspectorHost teardown race (passes in isolation, SIGABRT after the body under ctest); fix rides PR #2863 |
+| 8 | test_parity_restore_failsafe_r4::RE-2: truncated layout blob is dropped and the shell stays usable |  | #2808 InspectorHost teardown crash during dock-widget destruction (reproduces in isolation); fix rides PR #2863 |
+| 9 | WFC-3: the data family refuses unknown flags and a trailing value flag |  | src/cli/cli_commands.cpp: '--bytes' missing-value message should say 'needs a value' like '--max-bytes' |
+| 10 | test_r30_t07_gui::R30-T07 G3: matrix shows typed missing metrics and navigable pages |  | src/app/experiment_studio/experiment_studio_dock.cpp |
+| 11 | test_operators_swarm_p2_misc::F-S-operators-rs-07-02: recode refuses palette targets outside 16-bit range |  | src/operators/rs/rs_recode_operator.cpp (also #2870, #2871) |
+
+### deferred-owned-by-2864 (1)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | ProjectContext default create() builds its own probe (production path) |  | src/app/display/network_probe.cpp (also #2870) |
+
+### deferred-owned-by-2867 (7)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | http provider refuses on a thread without an event dispatcher |  | tests/test_provider_http.cpp; fix = pump the main loop (sixth wave ef7ce5d345 hunk) |
+| 2 | Short-job drain scales without the pre-8.0 admission cliff |  | src/processing/framework/task_center.cpp (also #2870) |
+| 3 | resume journal folds duplicates and reuses committed tiles |  | tests/test_r35_t04_resume_store.cpp (sixth wave fixed it via product runKey(); file PR-owned) |
+| 4 | resume journal torn tail truncates and resumes |  | tests/test_r35_t04_resume_store.cpp (sixth wave fixed it via product runKey(); file PR-owned) |
+| 5 | resume journal content-complete unterminated tail still truncates |  | tests/test_r35_t04_resume_store.cpp (sixth wave fixed it via product runKey(); file PR-owned) |
+| 6 | executor cancel reaches the engine and reports a cancelled outcome |  | src/workflow/workflow_run_coordinator.cpp |
+| 7 | test_r31_t01_model_identity::R31-T01 WP15: directed unload understands package and load identities |  | tests/test_r31_t01_model_identity.cpp |
+
+### deferred-owned-by-2868 (2)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | build wiring drift: test TUs include the Qt classes they use |  | tests/test_conversation_{fork_export,list}.cpp <QJsonValue> includes (sixth wave c357415ee6 hunk) |
+| 2 | build wiring drift: Q_OBJECT embeds have moc output available |  | tests/test_conversation_{fork_export,list}.cpp <QJsonValue> includes (sixth wave c357415ee6 hunk) |
+
+### deferred-owned-by-2869 (5)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | test_experiment_benchmark_r4::benchmark coverage record names every skip reason and sums to unmatched_prediction_rows (#1582) |  | src/experiment/benchmark_runner.cpp (also #2871); fix = labels from the truth vocabulary only (sixth wave c357415ee6 hunk) |
+| 2 | classification promotion maps raw values to class codes |  | tests/test_platform7_library.cpp fixture lacks generation_config (#2865); 2-line fix = sixth wave hunk in 9242e16009 |
+| 3 | class-coded promotion without a schema is refused |  | same fixture (platform7) |
+| 4 | segmentation and annotation promotion record provenance |  | same fixture (platform7) |
+| 5 | bounds-only segmentation objects keep their producing asset ref (#1449) |  | same fixture (platform7) |
+
+### deferred-owned-by-2870 (4)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | "#r18B a live worker that stops accepting writes fails the session closed — no stale answer for the next caller" |  | src/operators/runtime/python_worker_provider.cpp; fix = drain loop (sixth wave 5bb68fd4cf hunk); #2870's patch does not include it |
+| 2 | r32_t05_dock::"#2073: a dock without project context refuses honestly and stays recoverable" |  | fix lives in src/agent/agent_copilot_dock_widget.cpp (sixth-wave refused-prompt RAII WIP) |
+| 3 | r32_t05_dock::"#2074: a destroyed DataManager owner cannot be dereferenced through the dock" |  | fix lives in src/agent/agent_copilot_dock_widget.cpp (sixth-wave refused-prompt RAII WIP) |
+| 4 | schema_drift_scan |  | src/agent/spatial_tools/notifications_tool.cpp (sixth wave ebd2470664 hunk) |
+
+### deferred-owned-by-2871 (5)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | rs:infer runs an identity ONNX model end-to-end |  | tests/test_rs_operators.cpp __FILE__ fixture path (sixth wave 777055e8a7 hunk) |
+| 2 | RS endmember PPI ignores large sentinel NoData (#467) |  | tests/test_rs_operators.cpp: zero-variance fixture refused since #2370 (f2c7f82382); fixture needs variance |
+| 3 | Spectral index refuses degenerate positional duplicate bands (NBR on 4-band stack) |  | tests/test_rs_operators.cpp: the shared resolver refuses out-of-range positional bands before the degeneracy guard |
+| 4 | RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5-1) |  | tests/test_rs_operators.cpp fixture is not init-independent (3 of 6 init pairs reach local optima) |
+| 5 | DatasetStore: latestAnnotationTip picks the newest chain tip [F-S-dataset-02-01] |  | tests/test_data_swarm_w1_15.cpp (sixth-wave fixture fix) |
+
+### out-of-write-scope (17)
+
+| # | 基线用例 | 处置 | 备注 |
+| --- | --- | --- | --- |
+| 1 | Shipped algorithm_meta sidecars agree with the registry descriptors (#707, #729) |  | data/processing/algorithm_meta/*.json regeneration |
+| 2 | Spatial Scientist Benchmark suite |  | data/benchmarks/spatial_scientist_tasks.json wf-001..008 carry "host": "TaskPanel" (string); #2314 typed host validation rejects it — fix is a data edit |
+| 3 | Generated lab documentation is in sync (zero diff) |  | docs/labs regeneration |
+| 4 | QSS Empty State and Widget Contrast Analysis |  | resources/*.qss (theme) — verify |
+| 5 | the documented CLI command table matches the implemented surface |  | docs — verify |
+| 6 | Help ↔ registry: no phantom and no uncovered commands (#869 class) |  | help registry data — verify |
+| 7 | Contract snapshot is fresh (byte-compare against live graph) |  | generated contract snapshot under data/ — verify |
+| 8 | Committed artifacts are drift-free vs a fresh compile |  | data/agent/scientific_recipes/*.json carry pre-1c68d9ab11 intents; regeneration writes data/ |
+| 9 | Shell command ids all have help knowledge |  | command.layer.relocate missing from data/help/commands.json |
+| 10 | Committed reference pages match regeneration byte-for-byte (zero-diff) |  | docs/generated/help regeneration |
+| 11 | committed contract graph snapshot mirrors the live surface |  | data/contracts snapshot |
+| 12 | committed snapshots equal the fresh generation byte-for-byte |  | data/ snapshot (command layer.relocate node) |
+| 13 | the mission family is wired into every surface |  | pi/exp-rs-spatial.ts tool-domain list lacks mission; pi/** is read-only |
+| 14 | teaching_foundation_e2e: E2E: shipped labs compile, validate and match the committed artifacts |  | data/agent/scientific_recipes/*.json carry pre-1c68d9ab11 intents; regeneration writes data/ |
+| 15 | test_i18n_string_audit |  | hard_en=1: agent_copilot_dock_widget.cpp:688 findChild(..., QStringLiteral("outputsFilterEdit")) is an object-name lookup the scanner (scripts/audit_i18n_strings.py) counts as hard-coded English; came with 9d5bc3be8e on master — fix is a scanner whitelist (scripts/) or a reworded lookup in the #2870-owned file |
+| 16 | test_xui02_theme_scaling_bypass |  | rs_classify_flowchart_widget.cpp stylesheet_font 5 -> 0: debt repaid, tools/X-UI-02/baseline.json must be updated in the same commit (tools/ is outside the write scope) |
+| 17 | test_catch_forwarding |  | cmake/SicnuCatchAddTests.cmake discovery probe registers failure-cmake_DISCOVERY_FAILED |

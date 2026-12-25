@@ -448,6 +448,12 @@ TEST_CASE( "stale reconciliation closes dead executions from checkpoint evidence
         WorkflowRun run;
         WorkflowDefinition def;
         def.id = "stale_def";
+        // Coverage contract (3c628c6404): a checkpoint's step plans must
+        // cover its definition exactly, so the evidence run carries the one
+        // definition step its single plan names.
+        StepDef first;
+        first.id = "first";
+        def.steps = { first };
         run.setDefinition( def );
         REQUIRE( run.setRunId( runId.toStdString() ) );
         run.forceSetState( state );

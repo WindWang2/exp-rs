@@ -23,6 +23,7 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -163,9 +164,7 @@ TEST_CASE( "a valid tail batch survives trailing all-NoData tiles "
             continue;
           }
           const double t = ( x + y ) / 160.0;
-          row[x] = x >= 48
-                       ? ( band == 1 ? 0.2f : ( band == 2 ? 0.1f : 0.7f ) )
-                       : ( band == 1 ? float( 1.0 - t ) : ( band == 2 ? float( t ) : float( t * 0.5 ) ) );
+          row[x] = band == 1 ? float( 1.0 - t ) : ( band == 2 ? float( t ) : float( t * 0.5 ) );
         }
         REQUIRE( ds->GetRasterBand( band )
                      ->RasterIO( GF_Write, 0, y, 97, 1, row.data(), 97, 1, GDT_Float32, 0,
@@ -253,9 +252,12 @@ TEST_CASE( "classification labels are invariant under tile size, feathering "
         for ( int x = 0; x < 96; ++x )
         {
           // Three class regions with a diagonal boundary so tile seams
-          // cross class boundaries (the interesting case for stitching).
+          // cross class boundaries (the interesting case for stitching):
+          // band 1 wins for t < 1/3, band 3 for 1/3 < t < 2/3, band 2 beyond.
           const double t = ( x + y ) / 160.0;
-          row[x] = band == 1 ? float( 1.0 - t ) : ( band == 2 ? float( t ) : float( t * 0.5 ) );
+          row[x] = band == 1  ? float( 1.0 - t )
+                   : band == 2 ? float( t )
+                               : float( 1.0 - 2.0 * std::abs( t - 0.5 ) );
         }
         REQUIRE( ds->GetRasterBand( band )
                      ->RasterIO( GF_Write, 0, y, 96, 1, row.data(), 96, 1, GDT_Float32, 0,

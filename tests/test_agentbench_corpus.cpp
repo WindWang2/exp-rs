@@ -173,7 +173,9 @@ TEST_CASE( "the whole pack grades end-to-end with the pinned summary", "[agentbe
 	CHECK( recovery["optical/ndvi-transient"] == 1.0 );
 	CHECK( recovery["temporal/gap-fill-transient"] == 1.0 );
 	CHECK( recovery["map/publisher-transient"] == 1.0 );
-	CHECK( recovery["classification/ensemble-transient"] == 1.0 );
+	// #2432 aligned the scenario with its contract: the case is
+	// classification/transient now (the file followed: classification-transient.json).
+	CHECK( recovery["classification/transient"] == 1.0 );
 }
 
 TEST_CASE( "pack digests are stable across double runs and pinned", "[agentbench][corpus]" )
@@ -187,7 +189,7 @@ TEST_CASE( "pack digests are stable across double runs and pinned", "[agentbench
 
 	// Version pin: bump suite.json's version consciously when these change.
 	CHECK( suite().version == "1.1.1" );
-	CHECK( fnv1a64( first.report->packDigest ) == 0x9428846e1d3f0771ull ); // rs14 pack v1.1.1 — 20+4 suite metadata convergence
+	CHECK( fnv1a64( first.report->packDigest ) == 0xa4dd8ae617b26266ull ); // rs14 pack v1.1.1 — #2432 scenario renames (was 0x9428846e1d3f0771 before the corpus alignment)
 	for ( const SuiteCaseResult &entry : first.report->cases )
 	{
 		if ( entry.caseId == "optical/ndvi-basic" && entry.sourceKind == "script" )

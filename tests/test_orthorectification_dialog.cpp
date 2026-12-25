@@ -374,9 +374,33 @@ TEST_CASE( "OrthorectificationDialog rapid layer switches keep only the freshest
     QString err;
     REQUIRE( writeGdalOutput( raster, 2, 2, bands, gt, QStringLiteral( "EPSG:32650" ), &err ) );
     REQUIRE( writeGdalOutput( rpcRaster, 2, 2, bands, gt, QStringLiteral( "EPSG:32650" ), &err ) );
+    // A complete RPC domain (the shape warper_test_helpers.h writes): the
+    // GTiff driver only persists a domain it can serialize into the
+    // RPCCoefficient tag — a lone RPC_HEIGHT_OFFSET key is accepted
+    // in-session and silently dropped on close.
     GDALDatasetH rpcDs = GDALOpen( rpcRaster.toUtf8().constData(), GA_Update );
     REQUIRE( rpcDs != nullptr );
-    REQUIRE( GDALSetMetadataItem( rpcDs, "RPC_HEIGHT_OFFSET", "0", "RPC" ) == CE_None );
+    char **rpcMetadata = nullptr;
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LINE_OFF", "1" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "SAMP_OFF", "1" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LAT_OFF", "39.0" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LONG_OFF", "116.0" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "HEIGHT_OFF", "0" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LINE_SCALE", "1" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "SAMP_SCALE", "1" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LAT_SCALE", "0.001" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LONG_SCALE", "0.001" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "HEIGHT_SCALE", "1000" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LINE_NUM_COEFF",
+                                   "0 1 0 0.5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "LINE_DEN_COEFF",
+                                   "1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "SAMP_NUM_COEFF",
+                                   "0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" );
+    rpcMetadata = CSLSetNameValue( rpcMetadata, "SAMP_DEN_COEFF",
+                                   "1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" );
+    REQUIRE( GDALSetMetadata( rpcDs, rpcMetadata, "RPC" ) == CE_None );
+    CSLDestroy( rpcMetadata );
     GDALClose( rpcDs );
 
     QgsRasterLayer first( raster, QStringLiteral( "first" ) );

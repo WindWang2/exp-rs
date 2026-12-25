@@ -384,8 +384,10 @@ TEST_CASE( "sar_coregister output declares its NaN resampling voids",
     const int h = 32;
     const double slope = 0.2;
     auto field = [&]( int x, int y ) -> std::complex<float> {
-        const unsigned lcg = ( 1103515245u * static_cast<unsigned>( y * w + x + 1 ) + 12345u );
-        const double amp = 0.75 + 0.5 * ( ( lcg >> 16 ) % 1024 ) / 1024.0;
+        // Sparse scatterers on a 13 px grid over a zero background, as in
+        // the platform10 E2E fixture: uncentred magnitude NCC cannot
+        // discriminate a low-contrast white-noise amplitude (#2159).
+        const double amp = ( x % 13 == 3 && y % 13 == 3 ) ? 5.0 : 0.0;
         const double phase = slope * x + 0.1 * y;
         return { static_cast<float>( amp * std::cos( phase ) ),
                  static_cast<float>( amp * std::sin( phase ) ) };

@@ -284,7 +284,20 @@ TEST_CASE( "oversized and unreadable candidates are typed skips, never parses or
   fs::create_directories( linkRoot + "/catalog.json" );
   writeFile( linkRoot + "/stray.json", itemJson( "stray-item", "MSI" ) );
   const CatalogService linkService = openCatalogService( linkRoot );
-  CHECK( linkService.searchAll( {} ).records.empty() );
+  // Since the W1-18 hardening (71f30a8d67) that typed failure is reported
+  // from search itself: a root whose only candidate is unreadable raises
+  // OpenFailed instead of answering a silently empty catalog.
+  try
+  {
+    const CatalogService::SearchAllResult rejected = linkService.searchAll( {} );
+    FAIL( "an unreadable catalog root must be a typed failure, got "
+          << rejected.records.size() << " record(s)" );
+  }
+  catch ( const GeoError &error )
+  {
+    CHECK( error.code() == ErrorCode::OpenFailed );
+    CHECK( std::string( error.what() ).find( "unreadable" ) != std::string::npos );
+  }
 }
 
 // --- WP05: bounded directory walks ------------------------------------------

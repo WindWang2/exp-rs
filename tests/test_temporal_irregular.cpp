@@ -543,8 +543,11 @@ TEST_CASE( "phenologyThreshold keeps metrics consistent across a year "
     for ( int i = 0; i < n; ++i )
     {
         doyOf[i] = doys[i];
-        t[i] = static_cast<double>( i ) * 10.0; // sample order = time order
+        // Day offsets from the first sample: LOS runs on this axis, so it has
+        // to agree with the day-of-year column (10 days per sample made the
+        // 340->47 season 45 "days" long).
         const int d = doys[i];
+        t[i] = d >= 300 ? static_cast<double>( d - 300 ) : static_cast<double>( 65 + d );
         const int wd = d >= 330 ? d - 330 : d + ( 365 - 330 ); // 0-based wrapped
         const double frac = wd <= 50 ? wd / 50.0 : std::max( 0.0, 1.0 - ( wd - 50 ) / 40.0 );
         y[i] = static_cast<float>( 0.2 + 0.7 * frac );

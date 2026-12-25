@@ -359,8 +359,9 @@ bool watershedLabels( const float *dir, int width, int height,
             const size_t nIdx = static_cast<size_t>( ny ) * width + nx;
             if ( ( *labels )[nIdx] != 0.0f )
                 continue;
-            // NoData neighbours carry a NaN direction (flowDirections marks
-            // them 0/NaN outside the routing graph) — skip before the
+            // NoData neighbours carry the NoData sentinel in their direction
+            // cell (flowDirections keeps them outside the routing graph) —
+            // skip before the
             // float→int cast, whose range must also be validated (#853:
             // finite-but-huge dir values are UB, isfinite alone is not
             // enough).

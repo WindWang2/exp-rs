@@ -1064,8 +1064,11 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
         gt[i] = plan.gridTransform[static_cast<size_t>( i )];
     GDALSetGeoTransform( outDs, gt );
     GDALSetProjection( outDs, plan.crsWkt.c_str() );
-    if ( provenance )
-        GDALSetRasterNoDataValue( GDALGetRasterBand( outDs, outBands ), 0 );
+    // The provenance band keeps the dataset-wide declaration. GeoTIFF stores
+    // ONE NoData value per dataset: a per-band 0 here replaced the data
+    // bands' declaration on re-open, so their NaN gaps stopped being declared
+    // (and zero-valued pixels read as NoData). "0 = unfilled" is the
+    // provenance encoding, not a NoData marker.
 
     if ( !overviewFactors.empty() )
     {

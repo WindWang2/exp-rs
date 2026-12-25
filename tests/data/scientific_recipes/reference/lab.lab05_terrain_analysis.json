@@ -1,13 +1,17 @@
 {
   "goal_pattern": {
-    "intent": "terrain_analysis",
+    "intent": "terrain",
     "keywords_en": [],
     "keywords_zh": [],
     "modality": ""
   },
   "preflight": {
-    "required_assets": [],
-    "required_operators": []
+    "required_assets": [
+      "data/samples/dem_sample.tif"
+    ],
+    "required_operators": [
+      "rs:terrain_analysis"
+    ]
   },
   "recipe_id": "lab.lab05_terrain_analysis",
   "required_assets": [
@@ -37,6 +41,9 @@
       ]
     },
     {
+      "depends_on": [
+        "load_dem"
+      ],
       "id": "hillshade",
       "index": 1,
       "kind": "operator",
@@ -58,6 +65,9 @@
       ]
     },
     {
+      "depends_on": [
+        "hillshade"
+      ],
       "id": "slope",
       "index": 2,
       "kind": "operator",
@@ -80,6 +90,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "slope"
+      ],
       "human_only": true,
       "id": "reflect_1",
       "index": 3,
@@ -88,6 +101,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_1"
+      ],
       "human_only": true,
       "id": "reflect_2",
       "index": 4,
@@ -96,6 +112,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_2"
+      ],
       "human_only": true,
       "id": "reflect_3",
       "index": 5,

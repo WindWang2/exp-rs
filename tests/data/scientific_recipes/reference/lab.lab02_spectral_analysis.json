@@ -13,14 +13,19 @@
     "grading_pipeline": "data/pipelines/landsat_ndvi.json"
   },
   "goal_pattern": {
-    "intent": "spectral_analysis",
+    "intent": "ndvi",
     "keywords_en": [],
     "keywords_zh": [],
     "modality": "optical"
   },
   "preflight": {
-    "required_assets": [],
-    "required_operators": []
+    "required_assets": [
+      "data/samples/landsat_sample.tif"
+    ],
+    "required_operators": [
+      "rs:band_math",
+      "rs:spectral_index"
+    ]
   },
   "recipe_id": "lab.lab02_spectral_analysis",
   "required_assets": [
@@ -52,6 +57,9 @@
     {
       "action": "identifyFeatures",
       "boundary": "ui_action",
+      "depends_on": [
+        "load"
+      ],
       "human_only": true,
       "id": "profiles",
       "index": 1,
@@ -64,6 +72,9 @@
       ]
     },
     {
+      "depends_on": [
+        "profiles"
+      ],
       "id": "ndvi",
       "index": 2,
       "kind": "operator",
@@ -88,6 +99,9 @@
       ]
     },
     {
+      "depends_on": [
+        "ndvi"
+      ],
       "id": "ratio",
       "index": 3,
       "kind": "operator",
@@ -112,6 +126,9 @@
     {
       "action": "openComparisonDialog",
       "boundary": "ui_action",
+      "depends_on": [
+        "ratio"
+      ],
       "human_only": true,
       "id": "compare",
       "index": 4,
@@ -125,6 +142,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "compare"
+      ],
       "human_only": true,
       "id": "reflect_1",
       "index": 5,
@@ -133,6 +153,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_1"
+      ],
       "human_only": true,
       "id": "reflect_2",
       "index": 6,
@@ -141,6 +164,9 @@
     },
     {
       "boundary": "reflection",
+      "depends_on": [
+        "reflect_2"
+      ],
       "human_only": true,
       "id": "reflect_3",
       "index": 7,

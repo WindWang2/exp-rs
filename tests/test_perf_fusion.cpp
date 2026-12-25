@@ -115,6 +115,16 @@ void requirePlausibleWindow(GdalDatasetWrapper &outDs, int x, int y, int w, int 
 
 TEST_CASE("ImageFusion Benchmark: Bounded Memory & Performance", "[fusion][perf]") {
     ensureGdalInit();
+    // GDAL's block cache defaults to 5 % of physical RAM and retains every
+    // written output block, so on a large host the cache alone exceeds the
+    // growth bound below while the fusion itself retains only tile state.
+    // Cap the cache for this measurement; the process-wide limit goes back
+    // afterwards.
+    struct RestoreCacheMax {
+        GIntBig previous;
+        ~RestoreCacheMax() { GDALSetCacheMax64( previous ); }
+    } restoreCacheMax { GDALGetCacheMax64() };
+    GDALSetCacheMax64( 32 * 1024 * 1024 );
 
     QTemporaryDir dir;
     REQUIRE(dir.isValid());

@@ -52,7 +52,8 @@ struct PromotionSource
     /// What kind of evidence produced the labels.
     AnnotationSourceType annotationSource = AnnotationSourceType::ModelAssisted;
     /// For ModelAssisted/Weak/Pseudo labels this MUST carry the model block
-    /// ("model_id", "model_digest", "threshold") — validateAnnotation enforces.
+    /// ("model_id", "model_digest", a numeric "threshold" in [0,1] and a
+    /// non-empty "generation_config") — validateAnnotation enforces.
     QJsonObject sourceDetail;
     /// Workflow/operator identity + parameter hash + software revision.
     QJsonObject workflowProvenance;

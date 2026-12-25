@@ -23,6 +23,9 @@
 //   SICNU_GDAL_VSI_ISLOCAL_CONST            (>= 3.12: VSIFilesystemHandler::
 //                                            IsLocal() is a const member —
 //                                            empty qualifier before that)
+//   SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED (>= 3.13: VSIFileManager
+//                                            stores std::shared_ptr and
+//                                            destroys a re-assigned handler)
 //
 // The header is SELF-CONTAINED apart from <gdal_version.h> (which defines
 // GDAL_VERSION_NUM / GDAL_COMPUTE_VERSION): including it must not force a
@@ -72,4 +75,14 @@
 #define SICNU_GDAL_INT64_DATATYPES 1
 #else
 #define SICNU_GDAL_INT64_DATATYPES 0
+#endif
+
+// GDAL 3.13 moved VSIFileManager's handler table to std::shared_ptr: the
+// handler whose prefix is re-assigned by InstallHandler() is destroyed right
+// there (verified against v3.12.0/v3.13.0 port/cpl_vsil_virtual.h and an ASan
+// run on 3.13.4). Before 3.13 a replaced handler stayed alive, unowned.
+#if GDAL_VERSION_NUM >= GDAL_COMPUTE_VERSION( 3, 13, 0 )
+#define SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED 1
+#else
+#define SICNU_GDAL_VSI_REPLACED_HANDLER_DESTROYED 0
 #endif

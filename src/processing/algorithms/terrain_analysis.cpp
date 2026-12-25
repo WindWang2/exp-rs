@@ -837,8 +837,17 @@ bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, i
             return false;
         for ( size_t i = 0; i < n; ++i )
         {
-            if ( valid[i] )
-                out[i] += shade[i] / 8.0f; // evidence was evaluated independently of nodata
+            if ( !valid[i] )
+                continue;
+            // A valid centre that lacks gradient evidence in THIS direction
+            // gets the sentinel from hillshade() (PROC-A2-4): it has no full
+            // 8-direction mean, so it leaves the accumulation for good and
+            // carries nodata — accumulating sentinel/8 copies would drift off
+            // the sentinel by ULPs.
+            if ( sicnu::rs::isNoDataValue( shade[i], nodata ) )
+                valid[i] = 0;
+            else
+                out[i] += shade[i] / 8.0f;
         }
     }
     for ( size_t i = 0; i < n; ++i )

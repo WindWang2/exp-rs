@@ -28,9 +28,26 @@
 - 降级阈值：RSS > 70%（62 GB ≈ 43.4 GB）或 load > 24（16 核 × 1.5）；两者均可测（Linux 宿主）→ 无 not-executed 事项。
 - 采样数据：`.build/build_resources.log`。
 
-## FAST_SUITE — 基线复跑（R1）
+## FAST_SUITE — 基线复跑（R1，2026-12-25 09:15–10:56）
 
-（待 R1 回填；基线 = 接续第六波已清偿状态后的本机全量复跑，见 D-010）
+| 项 | 值 |
+| --- | --- |
+| 命令 | `python3 scripts/dev/run_fast_suite.py --max-chunk-minutes 60`（内部：`ctest --test-dir .build/linux-dev -LE "SLOW\|LONG_RUN\|tier=platform" -I <start>,<end>,1 -j1 --timeout 600 --output-on-failure`，每块 200 条） |
+| 结果（`build-logs/fast-suite/summary.json`） | **65 块 / 12925 条：12799 passed / 91 failed / 35 skipped / 0 not_run / 0 killed；wall 6059.6 s** |
+| 分类（运行器） | product-baseline 90 · host/perf 1 |
+| 与 #2743 基线对账 | 12813 → 12925（+112：#2744 新目标 + 第六波/本 track wave7 两目标 6 例）；失败 352 → **91** |
+| 与第六波 dispositions 对账 | 第六波 354 条 dict 中 284 条已随 11 提交 + WIP 采纳落在本分支；其 70 条"未清偿"中，PR 占用文件回退导致复现者归入 `deferred-owned-by-<PR#>`，其余 91 条逐条见 BASELINE.md「R1 权威逐条表」 |
+| 计数自洽 | 每块 `count_mismatch` 均为 null；`passed+failed+skipped+not_run == total` 逐块成立 |
+
+本机 R1 失败 91 条的处置分布（`python3 /tmp/patches/reconcile.py`，matched=91 / unmatched=0）：
+
+| 类别 | 条数 |
+| --- | --- |
+| fixed-product（本 track 修产品） | 7 |
+| fixed-test（夹具/断言对齐现契约，其中 needs-contract-review 见逐条表） | 30 |
+| wave7（本 track 自有回归用例的夹具缺陷） | 2 |
+| deferred-owned-by-2863 / 2864 / 2867 / 2868 / 2869 / 2870 / 2871 | 11 / 1 / 7 / 2 / 5 / 4 / 5 |
+| out-of-write-scope（data/ · docs/ · pi/ · resources/ · scripts/ · tools/ · cmake/SicnuCatchAddTests） | 17 |
 
 ## R3+ 预诊断记录（构建等待期，只读代码分析；每条待基线复现后按内循环协议执行）
 
@@ -85,3 +102,50 @@
 | 轮 | 模块 / 类别 | 改动与归因 | 验证（本地命令 + 结果） | 结果 |
 | --- | --- | --- | --- | --- |
 | Phase 0 | 基线审计 + 接续决策 | D-001…D-009 落盘 | 见 Phase 0 表 | 首次 commit |
+| R1 | 全量快速套件基线（第 1/2 次全量复跑） | 无代码改动 | `python3 scripts/dev/run_fast_suite.py`：65 块 / 12925，12799 通过 / 91 失败 / 35 跳过 / 0 not_run / 0 killed，6059.6 s；逐条台账 matched=91 | 91 条逐条定级（D-020） |
+| R2 | 批次 1–6：产品修复 7 + 测试修复 + wave7 回归 + recipe 参考对齐 | D-009 / D-015…D-020 | 重建 exit 0（11:26:39）；整二进制验证发现 3 处尾差 | 续修 |
+| R2b | 批次 7：quality mosaic nodata、R4-03 解除后重装缓存、coregister 夹具 13 px/零背景 + 复数 oracle | D-021 | 重建 exit 0（11:59:38）+ `--target test_sar_platform10` 3/3；62 二进制：57 全绿，5 个余留 12 条全部为 deferred-owned-by-PR / out-of-write-scope（见「修复后整二进制验证」节） | commit |
+
+## FAST_SUITE — 修复后整二进制验证（R2，2026-12-25 11:26–12:25）
+
+说明：本节是定向验证，不是全量复跑（全量第 2/2 次见下一节）。目的是在提交前确认每个被改动的测试二进制整体仍绿（修复本身 + 同二进制内的旁证用例）。
+
+| 项 | 值 |
+| --- | --- |
+| 构建 1 | 批次 1–6 后 `cmake --build --preset linux-dev -- -k 0` → exit 0（11:26:39） |
+| 构建 2 | 批次 7 尾修后同命令 → exit 0（11:59:38，`1281/1281`；`.build/evidence/r2/build_r2_exit.txt`，日志 `/tmp/build_r2.log`） |
+| 构建 3 | coregister oracle 定稿后 `cmake --build --preset linux-dev --target test_sar_platform10` → 3/3 步 OK |
+| 并行度 | preset 钉定 `-j2`；资源采样 `.build/build_resources_r2.log`（60 s 间隔；采样期间未触发降级阈值） |
+| 验证命令 | `.build/evidence/r2/verify_final.sh`：直接运行 62 个受影响 Catch2 二进制（`QT_QPA_PLATFORM=offscreen`，`timeout 900`，`tests/` 与构建根两处查找） |
+| 汇总 | `.build/evidence/r2/final/summary.txt`；逐二进制日志同目录 `<binary>.log` |
+
+### R2 结果总览
+
+62 个二进制：**57 全绿**，5 个有余留失败（12 条用例，全部已在 R1 台账定级为 deferred-owned-by-PR 或 out-of-write-scope，本 track 不可写）。
+
+| 二进制 | 用例 | 余留失败 | 定级 |
+| --- | --- | --- | --- |
+| `test_platform7_library` | 19 | 4（`:153` `:240` `:290` `:355` `promoted.has_value()`） | deferred-owned-by-2869（夹具在 PR #2869 占用的 `tests/test_platform7_library.cpp`；产品侧 #2865 修复已落，本 track 新增 wave7 用例 3/3 覆盖同一契约） |
+| `test_rs_operators` | 86 | 3（`:3283` 零方差夹具、`:3995` NBR 退化守卫次序、`:4659` 初值非独立） | deferred-owned-by-2871（`tests/test_rs_operators.cpp`） |
+| `test_r35_t04_resume_store` | 14 | 3（`:265` `:279` `:295` `tilesReused == 1`） | deferred-owned-by-2867（`tests/test_r35_t04_resume_store.cpp`） |
+| `test_recipe_equivalence` | 6 | 1（`:171` 已提交产物 vs 新编译漂移） | out-of-write-scope（`data/**` 产物再生成） |
+| `test_teaching_foundation_e2e` | 4 | 1（`:202` 同上漂移） | out-of-write-scope（`data/**`） |
+
+### R2 全绿二进制 — A. R1 失败项的直接清偿
+
+| 二进制 | 结果 | R1 失败用例 → 处置 |
+| --- | --- | --- |
+| `test_sar_radiometric_state` | 16/16，404 断言 | #2865 SAR `SICNU_SAR_DOMAIN_ASSUMED`（产品修复：`rs_sar_terrain_correction_operator.cpp` 写出解除嵌套） |
+| `test_sar_platform10` | 12/12，2838 断言 | `rs:sar_coregister estimates and applies a synthetic global shift`（夹具 + oracle，D-021） |
+| `test_r5_nodata_contracts` | 8/8，376 断言 | `sar_coregister output declares its NaN resampling voids`（同上夹具） |
+| `test_quality_mosaic_operator` | 6/6，2036 断言 | `maps NaN-only bands back to the declared output NoData (#2103)`（产品修复：去掉溯源带的 nodata 覆盖，D-021） |
+| `test_mosaic_quality` | 全绿 | `no dimensions provided -> neutral score`（对齐现契约 0.5，needs-contract-review） |
+| `test_r15_B_geodata_persistence` | 20/20，8311 断言 | `R4-03`（SIGSEGV = 产品 UAF，D-015；解除策略后重装缓存，D-021） |
+| `test_sar_unwrap_provider` | 全绿 | `Provider failures crash/truncate/NaN leave typed errors…`（产品修复：拒绝分支清空 `unwrapped`） |
+| `test_r33_t01_hillshade_nodata` | 全绿 | `hillshadeMultidirectional keeps exact NoData and the 8-way mean (#2094)`（产品修复） |
+
+其余 R1 失败项（fixed-test 批次 1–6、`test_adversarial_m3`、`test_r35_t03_data_io_catalog`、`test_catalog_size`、`test_perf_fusion`、`test_e2e_open_issues`、`test_execution_plane_9`、`test_mlops8_e2e`、`test_obia_segmentation`、`test_orthorectification_dialog`、`test_temporal_operators_ti11`、`test_spectral_pipeline_11`、`test_temporal_irregular`、`test_r24_a_e2e_temporal`、`test_r24_b_metamorphic`、`test_agentbench_corpus`、`test_r25_d_cartography_dock`、`test_r28_t03_production_seams`、`test_harness_loop_termination`、`test_recipe_compiler`、`test_teaching_admin_*`、`test_buildci_swarm_w6b_47`、`test_verification_failure_11`）所在二进制全部 exit 0；归因见 BASELINE.md「R1 权威逐条表」与 D-016/D-017/D-019/D-020。
+
+### R2 全绿二进制 — B. 同库旁证（R1 无失败，确认本 track 产品改动无回归）
+
+`test_io_range_cache`（39/39，331 断言）、`test_io_remote_range`（7/7）、`test_r27_t02_safe_remote`、`test_r27_t04_network_policy_gui`（`process_network_policy` / range cache 消费者）；`test_terrain`、`test_terrain_hydrology`、`test_terrain_foundation5`、`test_r24_a_terrain_flow_flats`、`test_r25_a_terrain_flow_precision`（terrain 家族）；`test_sar_operators`、`test_sar_coregistration`（SAR 家族）；`test_band_ratio`、`test_rs_band_tools_operators`、`test_band_role_combo`（波段比 typed 错误）；`test_run_record`、`test_run_record_store`、`test_run_history_dialog`（run_record 静态 regex，D-020 ②）；`test_fused_chain`（退出前汇合 worker，4/4，66 断言）；`test_recipe_validator`、`test_recipe_schema`、`test_r25_c_workflow_resume_diagnostics`、`test_execution_plane_9`（17 通过 + 1 skipped，为套件自带 skip）。

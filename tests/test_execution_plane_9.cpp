@@ -1084,6 +1084,18 @@ TEST_CASE( "checkpoint publish fault point: crash between write and rename leave
     run.setDefinition( def );
     REQUIRE( run.setRunId( prefix + "_run" ) );
     run.forceSetState( WorkflowRunState::Running );
+    // Coverage contract (3c628c6404): a checkpoint's step plans must cover
+    // its definition exactly, so the saved generations carry one plan per
+    // definition step and the surviving file stays loadable.
+    StepPlan firstPlan;
+    firstPlan.stepId = "first";
+    firstPlan.operatorId = prefix + ":first";
+    firstPlan.status = "Running";
+    StepPlan secondPlan;
+    secondPlan.stepId = "second";
+    secondPlan.operatorId = prefix + ":second";
+    secondPlan.status = "Pending";
+    run.setStepPlans( { firstPlan, secondPlan } );
 
     using namespace sicnu::runtime::observability::fault;
     AllDisarmedGuard disarmGuard;

@@ -308,6 +308,12 @@ TEST_CASE( "auto-resume of a transient failure is bounded by the repair ledger (
             CHECK( !fired );
             CHECK( doc.get( "repair_attempts", 0 ).asInt() >= 3 );
         }
+        // The resumed pipeline re-runs on a worker: let it fail before the
+        // next poll. Until it does, the run id resolves to a Running pipeline
+        // and the policy (correctly) stays silent — on a loaded host that
+        // race dropped the third fire.
+        if ( fired )
+            waitTerminal( fx.coordinator, fx.coordinator.pipelineIdForRun( runId ) );
         fires += fired ? 1 : 0;
     }
     CHECK( fires == 3 );

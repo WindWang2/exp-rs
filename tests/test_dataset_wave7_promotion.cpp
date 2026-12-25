@@ -170,7 +170,13 @@ TEST_CASE( "model-assisted promotion without generation_config is refused with a
     DraftFixture fx;
     SamplePromoter promoter( fx.store );
     const auto schema = twoClassSchema();
-    QVector<ClassCodeRule> rules = { { 7, QStringLiteral( "water" ) } };
+    // Both regions map: the ONLY thing wrong with this source is the absent
+    // generation_config, so the refusal has to come from the annotation
+    // contract (a single rule would trip promotion_unmapped_values first).
+    QVector<ClassCodeRule> rules = {
+        { 7, QStringLiteral( "water" ) },
+        { 9, QStringLiteral( "forest" ) },
+    };
 
     const auto refused =
         promoter.promoteClassification( fx.versionId, fx.source( false ), rules, twoRegions(), &schema );
@@ -178,6 +184,11 @@ TEST_CASE( "model-assisted promotion without generation_config is refused with a
     const auto diagnostics = refused.diagnostics();
     REQUIRE( !diagnostics.isEmpty() );
     CHECK( diagnostics.first().message.contains( QStringLiteral( "generation_config" ) ) );
+    bool reportsPartialWrite = false;
+    for ( const auto &diagnostic : diagnostics )
+        reportsPartialWrite =
+            reportsPartialWrite || diagnostic.code == QStringLiteral( "dataset.promotion_partial" );
+    CHECK( reportsPartialWrite );
 
     // The refusal is reported truthfully as a partial write (the documented
     // #1702 doctrine: samples commit first, the annotation failure carries
