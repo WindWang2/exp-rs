@@ -11,7 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 namespace
 {
@@ -21,7 +21,7 @@ std::filesystem::path makeTempDir( const char *tag )
   static std::atomic<int> counter{ 0 };
   const auto base = std::filesystem::temp_directory_path() / "sicnu-crash-tests";
   std::filesystem::create_directories( base );
-  const auto dir = base / ( tag + std::to_string( ::getpid() ) + "-" +
+  const auto dir = base / ( tag + std::to_string( sicnu_test::pid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
   return dir;

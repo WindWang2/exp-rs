@@ -88,6 +88,16 @@ surface ∈ {gui, cli, mcp, pi}, pinnedAtMs, plus additive `logTail`
   runner (out of write scope). MCP-server-process records stay session-local
   unless the process opts into a governance DB (mcp_server.cpp is outside
   this track's write scope).
+  **Both closed by GOAL 05 (`zcode/foundation-test-portability-and-
+  provenance-202612`, ADR follow-up section update):** (1) the submission
+  surface now rides `WorkflowDefinition::surface` (closed vocabulary, set by
+  the CLI pipeline runner — including the resume path — and consumed at the
+  single TaskCenter write point; empty keeps the machinery fallback, and the
+  tag never touches scheduling, priority or approval); (2) `McpServer::start`
+  installs the process-wide store-path provider (`AgentServices::
+  workspaceService` → governance DB), so MCP-process records persist across
+  sessions with the memory-only fallback intact when no workspace is open.
+  Regressions: `test_processing_ocr_p1_surface`, `test_agent_ocr_p1_mcp_persist`.
 - Related work: GOAL 05's `sicnu.output-index/1` (executionId → assetIds)
   provides the live output view; the record keeps only the at-terminal
   count snapshot, and the panel links to the authoritative panel instead of

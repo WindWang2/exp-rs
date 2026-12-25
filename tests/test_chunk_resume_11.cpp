@@ -625,7 +625,7 @@ TEST_CASE( "REAL process crash: committed tiles survive a hard kill (R2)",
     // exit code (70 = killed after k committed tiles).
     const std::string setVars =
 #if defined( _WIN32 )
-        "set SICNU_TEST_CRASH_AFTER=7&& set \"SICNU_TEST_SCRATCH_ROOT=" + scratchRoot +
+        "set \"SICNU_TEST_CRASH_AFTER=7\"&& set \"SICNU_TEST_SCRATCH_ROOT=" + scratchRoot +
         "\"&& set \"SICNU_TEST_STATE_BASE=" + statePath + "\"&& set \"SICNU_TEST_OUTPUT=" +
         childOut + "\"&& \"" + exe + "\"";
 #else

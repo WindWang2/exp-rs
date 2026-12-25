@@ -89,8 +89,11 @@ class WorkflowRunCoordinator : public QObject {
     /// still exists on disk are NOT re-executed — their outputs are resolved
     /// into the remaining steps' placeholder parameters ($stepId.port), a new
     /// tracked pipeline is submitted for the rest. Returns its pipelineId or
-    /// -1 (@a error explains why).
-    long resumeRun( const std::string &runId, QString *error = nullptr );
+    /// -1 (@a error explains why). @p surface carries the resubmitted steps'
+    /// run-history provenance (closed vocabulary {gui, cli, mcp, pi}); empty
+    /// keeps the machinery fallback — pure provenance, never scheduling.
+    long resumeRun( const std::string &runId, QString *error = nullptr,
+                    const std::string &surface = {} );
 
     /// Cancel a tracked run's pipeline (delegates to TaskCenter::cancelPipeline;
     /// the run state rolls up from the step outcomes).
@@ -161,7 +164,8 @@ class WorkflowRunCoordinator : public QObject {
   private:
     /// Resume body. Every exit drains pending notifications outside m_mutex.
     long resumeRunImpl( const std::string &runId, QString *error,
-                        const std::function<void( long )> &beforeHandover = {} );
+                        const std::function<void( long )> &beforeHandover = {},
+                        const std::string &surface = {} );
 
   public:
     /// Emitted on tracked-run lifecycle transitions — Running when a tracked

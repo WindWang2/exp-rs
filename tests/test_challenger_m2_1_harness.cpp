@@ -2,6 +2,8 @@
 // Empirical Challenger Stress Harness for Milestone 2 Resumability & Exactly-Once Invariants
 // Authored by challenger_m2_1
 
+#include "support/sicnu_test_portability.h"
+
 #include "operators/framework/chunk_error_bridge.h"
 #include "operators/framework/chunked_run.h"
 #include "operators/framework/rs_operator_context.h"
@@ -126,7 +128,7 @@ std::filesystem::path createTempDir( const char *tag )
         base = std::filesystem::current_path();
     static std::atomic<unsigned> counter{ 0 };
     const auto dir = base / ( "challenger-m2-" + std::string( tag ) + "-"
-                              + std::to_string( ::getpid() ) + "-"
+                              + std::to_string( sicnu_test::pid() ) + "-"
                               + std::to_string( counter.fetch_add( 1 ) ) );
     std::filesystem::create_directories( dir, ec );
     return dir;

@@ -22,7 +22,7 @@
 
 #include <json/json.h>
 
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 #include <filesystem>
 #include <fstream>
@@ -47,7 +47,7 @@ Json::Value parse( const std::string &text )
 std::filesystem::path tempDir()
 {
   auto dir = std::filesystem::temp_directory_path()
-    / ( "r18e_golden_" + std::to_string( ::getpid() ) );
+    / ( "r18e_golden_" + std::to_string( sicnu_test::pid() ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
   return dir;

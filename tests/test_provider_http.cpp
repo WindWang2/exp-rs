@@ -440,10 +440,12 @@ TEST_CASE( "http provider marshals worker threads onto the session dispatcher",
            "[models][http][r31t01]" )
 {
   ( void )ensureApp();
-  // The exchange drives a QNetworkAccessManager through the CALLING thread's
-  // event dispatcher. A plain std::thread (JobEngine worker shape) has none:
-  // the timer could never fire and the request would hang forever. The
-  // provider must refuse typed instead of hanging — no endpoint is contacted.
+  // A plain std::thread (JobEngine worker shape) carries no Qt event
+  // dispatcher, so an in-place QNetworkAccessManager exchange could never
+  // pump socket notifications. The CURRENT contract (#2807) marshals such
+  // calls onto the session-owned dispatcher thread instead of refusing them:
+  // the worker call succeeds, the loopback endpoint serves exactly the
+  // marshalled request, and the result travels back to the calling thread.
   LoopbackInferServer server;
   QTemporaryDir dir;
   ModelInfo model =
@@ -455,6 +457,7 @@ TEST_CASE( "http provider marshals worker threads onto the session dispatcher",
   std::vector<NamedTensor> inputs;
   inputs.push_back( NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
 
+  std::vector<NamedTensor> outputs;
   std::string message;
   std::vector<NamedTensor> workerOutputs;
   std::atomic<bool> workerDone{ false };
@@ -493,6 +496,10 @@ TEST_CASE( "http provider marshals worker threads onto the session dispatcher",
   const auto outputs = session->inferNamed( inputs, {} );
   REQUIRE( outputs.size() == 1 );
   CHECK( outputs[0].second.dataFloat32()[0] == Catch::Approx( 1.0f ) );
+  // The session stays usable inline on a thread that has a dispatcher.
+  const auto inlineOutputs = session->inferNamed( inputs, {} );
+  REQUIRE( inlineOutputs.size() == 1 );
+  CHECK( inlineOutputs[0].second.dataFloat32()[0] == Catch::Approx( 1.0f ) );
 }
 
 TEST_CASE( "http provider cancel lands at the next request and recovery follows clearCancel",

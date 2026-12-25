@@ -27,6 +27,10 @@
 
 #include <json/json.h>
 
+#include <cstdlib>
+
+#include "support/sicnu_test_portability.h"
+
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -137,14 +141,14 @@ class ScopedEnvFlag
     {
       if ( mHadValue )
         mOldValue = std::getenv( name );
-      exprs_test::setEnv( name, value );
+      sicnu_test::setEnv( name, value );
     }
     ~ScopedEnvFlag()
     {
       if ( mHadValue )
-        exprs_test::setEnv( mName.c_str(), mOldValue.c_str() );
+        sicnu_test::setEnv( mName, mOldValue );
       else
-        exprs_test::unsetEnv( mName.c_str() );
+        sicnu_test::unsetEnv( mName );
     }
     ScopedEnvFlag( const ScopedEnvFlag & ) = delete;
     ScopedEnvFlag &operator=( const ScopedEnvFlag & ) = delete;
