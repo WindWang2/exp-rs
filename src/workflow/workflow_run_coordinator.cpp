@@ -1108,9 +1108,10 @@ WorkflowRunCoordinator::RecoveryReport WorkflowRunCoordinator::recoverAtStartup(
     return report;
 }
 
-long WorkflowRunCoordinator::resumeRun( const std::string &runId, QString *error )
+long WorkflowRunCoordinator::resumeRun( const std::string &runId, QString *error,
+                                        const std::string &surface )
 {
-    return resumeRunImpl( runId, error );
+    return resumeRunImpl( runId, error, {}, surface );
 }
 
 long WorkflowRunCoordinator::resumeRunForTests( const std::string &runId, QString *error,
@@ -1120,7 +1121,8 @@ long WorkflowRunCoordinator::resumeRunForTests( const std::string &runId, QStrin
 }
 
 long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *error,
-                                            const std::function<void( long )> &beforeHandover )
+                                            const std::function<void( long )> &beforeHandover,
+                                            const std::string &surface )
 {
     // Declared before the guards below so notifications can re-enter without
     // holding m_mutex or the per-run resuming guard (#860).
@@ -1515,6 +1517,11 @@ long WorkflowRunCoordinator::resumeRunImpl( const std::string &runId, QString *e
         run->forceSetState( WorkflowRunState::Running );
     // The submission is a TEMPORARY run whose envelope names this run, so a
     // crash-leftover ghost is elected against the original (Track 13).
+    // The CALLER's surface rides the resubmitted definition (ADR 0213
+    // follow-up): the CLI resume runner passes "cli"; every other caller
+    // (GUI recovery of any run) keeps the empty machinery fallback, exactly
+    // like master. Provenance only — never scheduling.
+    remaining.surface = surface;
     const long pipelineId = startTrackedPipeline( remaining, /*autoLoad=*/true, runId );
     if ( pipelineId < 0 )
     {

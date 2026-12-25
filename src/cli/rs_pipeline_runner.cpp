@@ -628,6 +628,11 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJsonChecked( const Jso
 
   // Tracked submission (#697): CLI pipelines persist per-transition
   // checkpoints and are resumable after an interrupted run.
+  // ADR 0213 follow-up: every step of a CLI-initiated pipeline records its
+  // run-history surface as "cli" — the provenance tag rides the definition
+  // into TaskCenter's terminal write (pure provenance; scheduling, priority
+  // and approval are untouched).
+  def.surface = "cli";
   const long pipelineId = sicnu::workflow::WorkflowRunCoordinator::instance().startTrackedPipeline(
       def, /*autoLoad=*/false );
   if ( pipelineId < 0 )
@@ -1121,7 +1126,9 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::resumeRun( const std::string 
     m_monitor->optInResume( QString::fromStdString( runId ) );
 
   QString resumeError;
-  const long pipelineId = coordinator.resumeRun( runId, &resumeError );
+  // Same surface provenance as the fresh submission path: a resumed CLI
+  // pipeline is still CLI-initiated (ADR 0213 follow-up).
+  const long pipelineId = coordinator.resumeRun( runId, &resumeError, "cli" );
   if ( pipelineId < 0 )
   {
     result.errorMessage = "Cannot resume run " + runId + ": "

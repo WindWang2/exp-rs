@@ -6,9 +6,9 @@
 #include <catch2/catch_test_macros.hpp>
 #ifdef _WIN32
 #include "exprs/msvc_posix_shim.h"
-#else
-#include <unistd.h>
 #endif
+
+#include "support/sicnu_test_portability.h"
 
 #include "agent_loop/decision_record.h"
 #include "agent_loop/fake_seams.h"
@@ -42,7 +42,7 @@ namespace {
 std::string uniqueTemp(const char *tag)
 {
     auto base = std::filesystem::temp_directory_path() /
-                (std::string("r32_t05_ops_") + tag + "." + std::to_string(::getpid()));
+                (std::string("r32_t05_ops_") + tag + "." + std::to_string(sicnu_test::pid()));
     std::filesystem::remove_all(base);
     std::filesystem::create_directories(base);
     return sicnu::portable::pathToUtf8(base);
@@ -257,7 +257,7 @@ struct ScratchGuard
     explicit ScratchGuard(const std::string &leaf)
         : path(sicnu::portable::pathToUtf8(
               std::filesystem::temp_directory_path() /
-              sicnu::portable::pathFromUtf8(leaf + "." + std::to_string(::getpid()))))
+              sicnu::portable::pathFromUtf8(leaf + "." + std::to_string(sicnu_test::pid()))))
     {
         std::error_code ec;
         std::filesystem::remove_all(sicnu::portable::pathFromUtf8(path), ec);
@@ -512,9 +512,9 @@ TEST_CASE("plugin packages cover every payload file and support an external trus
         {
             const auto restore = [](const char *name, const std::string &value) {
                 if (value.empty())
-                    ::unsetenv(name);
+                    sicnu_test::unsetEnv(name);
                 else
-                    ::setenv(name, value.c_str(), 1);
+                    sicnu_test::setEnv(name, value);
             };
             restore("SICNU_PLUGIN_USER_ROOT", root);
             restore("SICNU_PLUGIN_TRUST_STORE", store);
@@ -525,9 +525,9 @@ TEST_CASE("plugin packages cover every payload file and support an external trus
     ScratchGuard scratch("r32_t05_trust_store");
     const std::string userRoot = scratch.path + "/plugins";
     const std::string trustStore = scratch.path + "/trusted.json";
-    ::setenv("SICNU_PLUGIN_USER_ROOT", userRoot.c_str(), 1);
-    ::setenv("SICNU_PLUGIN_TRUST_STORE", trustStore.c_str(), 1);
-    ::setenv("SICNU_PLUGIN_REQUIRE_TRUST", "0", 1);
+    sicnu_test::setEnv("SICNU_PLUGIN_USER_ROOT", userRoot);
+    sicnu_test::setEnv("SICNU_PLUGIN_TRUST_STORE", trustStore);
+    sicnu_test::setEnv("SICNU_PLUGIN_REQUIRE_TRUST", "0");
 
     const std::string source = scratch.path + "/org.r32.t05";
     std::filesystem::create_directories(sicnu::portable::pathFromUtf8(source));
@@ -554,7 +554,7 @@ TEST_CASE("plugin packages cover every payload file and support an external trus
         std::ofstream store(sicnu::portable::pathFromUtf8(trustStore), std::ios::trunc);
         store << "{\"org.r32.t05\":\"" << std::string(64, '0') << "\"}";
     }
-    ::setenv("SICNU_PLUGIN_REQUIRE_TRUST", "1", 1);
+    sicnu_test::setEnv("SICNU_PLUGIN_REQUIRE_TRUST", "1");
     log = PluginDiagnosticLog();
     REQUIRE_FALSE(PluginPackage::install(source, installed, log));
     REQUIRE(log.hasErrors());
@@ -585,9 +585,9 @@ TEST_CASE("deep trusted-manifest stores fail closed without throwing", "[r32t05]
         {
             const auto restore = [](const char *name, const std::string &value) {
                 if (value.empty())
-                    ::unsetenv(name);
+                    sicnu_test::unsetEnv(name);
                 else
-                    ::setenv(name, value.c_str(), 1);
+                    sicnu_test::setEnv(name, value);
             };
             restore("SICNU_PLUGIN_USER_ROOT", root);
             restore("SICNU_PLUGIN_TRUST_STORE", store);
@@ -598,9 +598,9 @@ TEST_CASE("deep trusted-manifest stores fail closed without throwing", "[r32t05]
     ScratchGuard scratch("r32_t05_deep_trust_store");
     const std::string userRoot = scratch.path + "/plugins";
     const std::string trustStore = scratch.path + "/trusted.json";
-    ::setenv("SICNU_PLUGIN_USER_ROOT", userRoot.c_str(), 1);
-    ::setenv("SICNU_PLUGIN_TRUST_STORE", trustStore.c_str(), 1);
-    ::setenv("SICNU_PLUGIN_REQUIRE_TRUST", "0", 1);
+    sicnu_test::setEnv("SICNU_PLUGIN_USER_ROOT", userRoot);
+    sicnu_test::setEnv("SICNU_PLUGIN_TRUST_STORE", trustStore);
+    sicnu_test::setEnv("SICNU_PLUGIN_REQUIRE_TRUST", "0");
 
     const std::string source = scratch.path + "/org.r32.t05";
     std::filesystem::create_directories(sicnu::portable::pathFromUtf8(source));

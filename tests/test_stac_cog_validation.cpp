@@ -27,8 +27,12 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTcpServer>
+#include <QTcpSocket>
 
+#include <atomic>
 #include <cstring>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -40,6 +44,9 @@
 #include "geospatial/raster/raster_writer.h"
 #include "geospatial/convert/raster_convert.h"
 #include "support/http_range_server.h"
+#include <cstdlib>
+
+#include "support/sicnu_test_portability.h"
 
 #include <qgsapplication.h>
 #include <qgsmapcanvas.h>
@@ -133,56 +140,56 @@ class OneShotJsonServer
   public:
     OneShotJsonServer()
     {
-      // QTcpServer loopback — cross-platform by construction (the POSIX
-      // socket fixture this replaces could not compile under MSVC at all).
-      // waitForNewConnection blocks inside the serve thread, no event loop
-      // needed anywhere.
-      if ( !m_server.listen( QHostAddress::LocalHost, 0 ) )
-        return; // port stays 0 → the client side fails fast and noisily
+      REQUIRE( m_server.listen( QHostAddress::LocalHost ) );
       m_port = m_server.serverPort();
-      m_thread = std::thread( [this] { serveOne(); } );
+      // QTcpServer instead of raw sockets so the fixture links on the
+      // canonical Windows toolchain too (#2814). Serving runs on a
+      // dedicated thread with BLOCKING socket waits: the COG validator's
+      // not-applicable probe drives its connection without spinning the
+      // test's event loop, so a signal-driven fixture would answer nothing
+      // (the validator would see "unreachable" — observed, then fixed).
+      m_thread = std::thread( [this] {
+        while ( !m_stop.load() )
+        {
+          if ( m_server.waitForNewConnection( 200 ) )
+          {
+            if ( QTcpSocket *socket = m_server.nextPendingConnection() )
+            {
+              socket->waitForReadyRead( 5000 ); // drain the request head
+              socket->write( m_response );
+              socket->waitForBytesWritten( 5000 );
+              socket->disconnectFromHost();
+              if ( socket->state() != QTcpSocket::UnconnectedState )
+                socket->waitForDisconnected( 5000 );
+              delete socket;
+              return;
+            }
+          }
+        }
+      } );
     }
     ~OneShotJsonServer()
     {
       m_stop.store( true );
-      m_server.close(); // release the listener so a pending wait can end
       if ( m_thread.joinable() )
         m_thread.join();
+      m_server.close();
     }
     std::string url() const { return "http://127.0.0.1:" + std::to_string( m_port ) + "/meta.json"; }
 
   private:
-    void serveOne()
-    {
-      while ( !m_stop.load() )
-      {
-        if ( !m_server.waitForNewConnection( 100 ) )
-          continue; // timeout slice — re-check the stop flag
-        QTcpSocket *client = m_server.nextPendingConnection();
-        if ( !client )
-          continue;
-        client->waitForReadyRead( 2000 );
-        ( void ) client->readAll(); // drain the request line/headers
-        static const char response[] =
-          "HTTP/1.1 200 OK\r\n"
-          "Content-Type: application/json\r\n"
-          "Content-Length: 2\r\n"
-          "Accept-Ranges: bytes\r\n"
-          "\r\n"
-          "{}";
-        client->write( response, sizeof( response ) - 1 );
-        client->flush();
-        client->waitForBytesWritten( 2000 );
-        client->disconnectFromHost();
-        delete client;
-        return; // one-shot by contract
-      }
-    }
-
     QTcpServer m_server;
-    int m_port = 0;
-    std::atomic<bool> m_stop{ false };
     std::thread m_thread;
+    std::atomic<bool> m_stop{ false };
+    int m_port = 0;
+    static constexpr const char *m_response =
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: application/json\r\n"
+      "Content-Length: 2\r\n"
+      "Accept-Ranges: bytes\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "{}";
 };
 
 /// RAII env override for SICNU_COG_ALLOW_PRIVATE (the loopback fixture
@@ -195,14 +202,14 @@ class ScopedEnvFlag
     {
       if ( mHadValue )
         mOldValue = std::getenv( name );
-      exprs_test::setEnv( name, value );
+      sicnu_test::setEnv( name, value );
     }
     ~ScopedEnvFlag()
     {
       if ( mHadValue )
-        exprs_test::setEnv( mName.c_str(), mOldValue.c_str() );
+        sicnu_test::setEnv( mName, mOldValue );
       else
-        exprs_test::unsetEnv( mName.c_str() );
+        sicnu_test::unsetEnv( mName );
     }
     ScopedEnvFlag( const ScopedEnvFlag & ) = delete;
     ScopedEnvFlag &operator=( const ScopedEnvFlag & ) = delete;

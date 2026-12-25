@@ -67,6 +67,14 @@ containment, custom-tool trust gate — there is no second policy system.
 Normal non-destructive scientific work stays fully automatic: an agent never
 needs approval for `read_only` / `creates_artifact` tools.
 
+Network-adjacent hazard for `network`-class work: remote hrefs can embed
+presigned-query or userinfo credentials (`X-Amz-Signature=`, `sig=`,
+`user:token@host`). Agents pass such URLs to import tools verbatim but must
+not restate the signed query in any persistent field — see
+`pi/knowledge/spatial-algorithm-guide.md` ("Remote URLs can carry
+credentials") and `docs/security/network-boundaries.md` (#2849 credential
+redaction and boundary contract, landing with the security track).
+
 ## Error contract (Phase 12)
 
 Every harness failure surfaces as a typed `HarnessError`:

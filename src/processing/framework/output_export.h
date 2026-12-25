@@ -22,6 +22,11 @@ struct ArchiveLedger; // output_retention.h — phase-4 archived-source verifica
 ///   InvalidDestination — the destination already exists or is not a
 ///                    directory we may create; NOTHING is created.
 ///   IoError        — the staging directory could not be created/renamed.
+///   SplitFormatConflict — splitSizeBytes > 0 with format != Native was
+///                    requested (#2834): the split branch does not convert,
+///                    so the combination would silently deliver native
+///                    volumes under a foreign format label; NOTHING is
+///                    created.
 enum class ExportStatus
 {
   Success,
@@ -29,6 +34,7 @@ enum class ExportStatus
   TooLarge,
   InvalidDestination,
   IoError,
+  SplitFormatConflict,
 };
 
 /// Wire name for an ExportStatus (stable across tool/CLI/Dock surfaces).

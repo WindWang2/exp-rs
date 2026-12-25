@@ -50,6 +50,13 @@ struct WorkflowDefinition {
   HostKind host = HostKind::TaskPanel;
   std::string workspaceKind; // classify | georef | obia | empty
   std::vector<StepDef> steps;
+  /// Submission-surface provenance for the pipeline steps' run-history
+  /// records (ADR 0213 follow-up): closed vocabulary {gui, cli, mcp, pi},
+  /// set by the submitting entry point (CLI pipeline runner → "cli").
+  /// Empty = the machinery/unknown fallback (records as gui, DECISIONS D-08
+  /// of the run-history track). Pure provenance: it never touches
+  /// scheduling, priority or approval.
+  std::string surface;
 };
 
 struct CanRunResult {

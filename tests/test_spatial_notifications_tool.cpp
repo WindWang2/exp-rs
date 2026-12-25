@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <filesystem>
 
+#include "support/sicnu_test_portability.h"
 #include "agent/spatial_tools/notifications_tool.h"
 #include "app/notification_store.h"
 
@@ -141,7 +142,7 @@ TEST_CASE( "spatial:notifications resolves the MCP workspace store",
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     sicnu::app::NotificationStore::instance().close();
-    exprs_test::setEnv( "SICNU_MCP_WORKSPACE", dir.path().toUtf8().constData() );
+    sicnu_test::setEnv( "SICNU_MCP_WORKSPACE", dir.path().toUtf8().constData() );
 
     sicnu::agent::spatial_tools::NotificationsTool tool;
     const auto result = tool.execute( Json::Value( Json::objectValue ) );
@@ -151,6 +152,6 @@ TEST_CASE( "spatial:notifications resolves the MCP workspace store",
         std::filesystem::path( dir.path().toStdString() )
         / ".exp-rs-governance" / "mcp.governance.db" ) );
 
-    exprs_test::unsetEnv( "SICNU_MCP_WORKSPACE" );
+    sicnu_test::unsetEnv( "SICNU_MCP_WORKSPACE" );
     sicnu::app::NotificationStore::instance().close();
 }

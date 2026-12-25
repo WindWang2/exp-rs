@@ -4673,6 +4673,11 @@ long TaskCenter::submitPipeline( const sicnu::workflow::WorkflowDefinition &def,
             long taskId = m_nextTaskId++;
             AlgorithmTaskInfo info;
             info.taskId = taskId;
+            // ADR 0213 follow-up: the submitting entry point's surface tag
+            // (e.g. the CLI pipeline runner sets "cli") rides the definition
+            // into every step's run record; empty keeps the D-08 machinery
+            // fallback. Provenance only — never scheduling/priority/approval.
+            info.source = QString::fromStdString( def.surface );
             info.algorithmId = QString::fromStdString( step->operatorId );
             info.algorithmName = step->title.empty() ? QString::fromStdString( step->operatorId )
                                                      : QString::fromStdString( step->title );
