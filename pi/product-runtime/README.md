@@ -5,7 +5,7 @@ Current owner: the in-product Qt sidecar (`PiProcess` /
 wrapper only. See `docs/development/pi-product-agent/` for the current
 architecture. The P0–P3 sections below remain the stage write-ups.
 
-This module assembles the pinned, patched Pi 1.10.0 SDK using explicit model,
+This module assembles the pinned, patched Pi 1.11.0 SDK using explicit model,
 memory-only settings/credentials/session storage, an empty resource loader,
 and only the host tool definitions supplied by the caller. It neither starts
 `exp-rs --mcp` nor executes Python or filesystem tools. The Qt host already
