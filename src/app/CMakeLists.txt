@@ -337,6 +337,10 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/notification_center_dialog.h
     dialogs/run_history_dialog.cpp
     dialogs/run_history_dialog.h
+    # Outputs encryption track (GOAL 04 / WP-C): password input for
+    # sicnu.export-vault/1 packing (calls ExportArchive).
+    dialogs/export_crypto_dialog.cpp
+    dialogs/export_crypto_dialog.h
     run_history/run_history_model.cpp
     run_history/run_history_model.h
     run_history/run_history_aggregate_model.cpp
@@ -402,6 +406,11 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
 
     # MCP server (src/agent) + STAC client (app-local)
     ${CMAKE_SOURCE_DIR}/src/agent/mcp_server.cpp
+    # Outputs encryption track (GOAL 04 / WP-D): Streamable HTTP transport on
+    # loopback — registered here because its McpServer link dependency
+    # compiles into this library (src/agent/CMakeLists.txt cannot link it).
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.cpp
+    ${CMAKE_SOURCE_DIR}/src/agent/mcp_http_bridge.h
     stac_client.cpp
     stac_client.h
 

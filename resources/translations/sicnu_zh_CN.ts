@@ -1809,6 +1809,89 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     </message>
 </context>
 <context>
+    <name>ExportCryptoDialog</name>
+    <message>
+        <source>Password-Protected Export Vault</source>
+        <translation>加密导出包</translation>
+    </message>
+    <message>
+        <source>Export directory to pack (e.g. an asset export)</source>
+        <translation>要打包的导出目录</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Source directory:</source>
+        <translation>源目录：</translation>
+    </message>
+    <message>
+        <source>Destination .vault file</source>
+        <translation>目标 .vault 文件</translation>
+    </message>
+    <message>
+        <source>Vault file:</source>
+        <translation>包文件：</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>口令：</translation>
+    </message>
+    <message>
+        <source>Confirm password:</source>
+        <translation>确认口令：</translation>
+    </message>
+    <message>
+        <source>Strength:</source>
+        <translation>强度：</translation>
+    </message>
+    <message>
+        <source>The password encrypts the vault (PBKDF2, 600k rounds). It is never stored or logged — if it is lost, the vault cannot be opened.</source>
+        <translation>口令用于加密导出包（PBKDF2，60 万轮）。口令不会被存储或记录——一旦遗失，导出包将无法打开。</translation>
+    </message>
+    <message>
+        <source>Pack Vault</source>
+        <translation>打包导出包</translation>
+    </message>
+    <message>
+        <source>Vault written (%1 files). The password is not stored anywhere — keep it safe.</source>
+        <translation>导出包已写入（%1 个文件）。口令不会在任何地方保存——请妥善保管。</translation>
+    </message>
+    <message>
+        <source>Packing failed: %1</source>
+        <translation>打包失败：%1</translation>
+    </message>
+    <message>
+        <source>Select the export directory</source>
+        <translation>选择导出目录</translation>
+    </message>
+    <message>
+        <source>Select the vault file</source>
+        <translation>选择导出包文件</translation>
+    </message>
+    <message>
+        <source>Export vault (*.vault)</source>
+        <translation>导出包 (*.vault)</translation>
+    </message>
+    <message>
+        <source>—</source>
+        <translation>—</translation>
+    </message>
+    <message>
+        <source>强 (strong)</source>
+        <translation>强</translation>
+    </message>
+    <message>
+        <source>中 (medium)</source>
+        <translation>中</translation>
+    </message>
+    <message>
+        <source>弱 (weak)</source>
+        <translation>弱</translation>
+    </message>
+</context>
+<context>
     <name>ExtractBandDialog</name>
     <message>
         <source>Inputs and Band Selection</source>
@@ -25077,27 +25160,27 @@ Remove anyway?</source>
         <translation>全部算法</translation>
     </message>
     <message>
-        <source>Algorithm &apos;%1&apos; is no longer registered</source>
+        <source>Algorithm '%1' is no longer registered</source>
         <translation>算法“%1”已不再注册</translation>
     </message>
     <message>
-        <source>Input &apos;%1&apos; was recorded as %2 — not reproducible; rerun omits it</source>
+        <source>Input '%1' was recorded as %2 — not reproducible; rerun omits it</source>
         <translation>输入“%1”记录为 %2——不可复原；重跑将省略该输入</translation>
     </message>
     <message>
-        <source>Input &apos;%1&apos; was recorded redacted; rerun omits it</source>
+        <source>Input '%1' was recorded redacted; rerun omits it</source>
         <translation>输入“%1”在记录中已脱敏；重跑将省略该输入</translation>
     </message>
     <message>
-        <source>Input &apos;%1&apos; was recorded as the file name &apos;%2&apos; — confirm the data source in the current workspace</source>
+        <source>Input '%1' was recorded as the file name '%2' — confirm the data source in the current workspace</source>
         <translation>输入“%1”仅记录了文件名“%2”——请确认当前工作区中的数据源</translation>
     </message>
     <message>
-        <source>Missing required input &apos;%1&apos;</source>
+        <source>Missing required input '%1'</source>
         <translation>缺少必需输入“%1”</translation>
     </message>
     <message>
-        <source>Input &apos;%1&apos; expects a path, recorded as %2</source>
+        <source>Input '%1' expects a path, recorded as %2</source>
         <translation>输入“%1”应为路径，记录值为 %2</translation>
     </message>
     <message>
@@ -25647,6 +25730,10 @@ If display / processing references exist, their presentations are removed cascad
     <message>
         <source>Dropped stale task auto-load: %1</source>
         <translation>已丢弃过期任务的自动加载：%1</translation>
+    </message>
+    <message>
+        <source>加密导出包…</source>
+        <translation>加密导出包…</translation>
     </message>
     <message>
         <source>The workflow editor is not available; the plan cannot be shown.</source>
@@ -100702,7 +100789,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请等待当前运行结束后再切换会话。</translation>
     </message>
     <message>
-        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before switching conversations.</source>
+        <source>Wait for this conversation's native tasks to reach a terminal state before switching conversations.</source>
         <translation>请等待该会话的原生任务到达终态后再切换会话。</translation>
     </message>
     <message>
@@ -100710,7 +100797,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请等待当前运行结束后再分支会话。</translation>
     </message>
     <message>
-        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before branching.</source>
+        <source>Wait for this conversation's native tasks to reach a terminal state before branching.</source>
         <translation>请等待该会话的原生任务到达终态后再分支。</translation>
     </message>
     <message>
