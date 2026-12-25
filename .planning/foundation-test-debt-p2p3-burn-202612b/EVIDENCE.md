@@ -31,7 +31,17 @@
 
 ### 配置（Build entry）
 
-- `cmake --preset linux-dev` → 退出码：见「构建日志」节。
+- `cmake --preset linux-dev` → 退出码 **0**（`Generating done (36.1s)`，CONFIGURE_EXIT=0 记录于 /tmp/te_configure3.log:9753）
+- 第 1 次尝试：configure 挂起于 Catch2 FetchContent git clone（宿主 git 协议出站阻断）→ 终止（DECISIONS D-008）
+- 第 2 次尝试：`FETCHCONTENT_SOURCE_DIR_CATCH2` 误用环境变量传法，仍去 clone → 终止；该变量须为 CMake 缓存参数（勘误已记 D-008）
+- 第 3 次尝试：`cmake --preset linux-dev -DFETCHCONTENT_SOURCE_DIR_CATCH2=/home/kevin/projects/rs-studio/main/.build/linux-dev/_deps/catch2-src` → 退出码 0
+- 附带影响：track 04（exp-rs-foundation-derived-data-resync-202612）的 configure 与本 track 卡在同一 clone；第 1 次 pkill 按内容模式（catch2-populate-gitclone）连带终止了它的进程树（幂等可重跑；其后的重启非本 track 所为，第二次本 track 仅精确 kill 自身 PID）
+
+### 构建日志
+
+- 资源监控：`/tmp/te_resmon.sh` → `/tmp/te_build_monitor.log`（60s 周期 load1/rss%，MON_PID 3843748）
+- 批次：`/tmp/te_batch_{aa,ab,ac,ad}`（每批 44 个目标；来自 `/tmp/te_targets.txt`，176 个 = 177 文件 − 1 个未注册 smoke 脚本）
+- 批次 aa：`cmake --build --preset linux-dev --target <44 targets>` → 进行中（/tmp/te_build_aa.log）
 
 ## 构建日志
 
