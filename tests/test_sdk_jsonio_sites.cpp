@@ -9,6 +9,7 @@
 #include "exprs/ipc_envelope.h"
 #include "exprs/plugin_discovery.h"
 #include "exprs/plugin_snapshot.h"
+#include "platform/portable.h"
 
 #include <cstdio>
 
@@ -118,4 +119,67 @@ TEST_CASE( "plugin discovery scan treats a depth-bombed index cache exactly like
   const std::vector<exprs::PluginRecord> emptyRecords =
       exprs::PluginDiscovery::scan( options, emptyLog );
   CHECK( emptyRecords.empty() );
+}
+
+TEST_CASE( "decodeEnvelopePayload bounds the payload at 1 MiB with the typed E6002 refusal",
+           "[sdk][jsonio_sites][ipc_envelope]" )
+{
+  // Shallow and byte-legal — the SIZE is the offense. A payload just under
+  // the cap still decodes, so the bound is pinned from both sides.
+  const auto makePayload = []( std::size_t paddingBytes ) {
+    exprs::Ipc::Envelope envelope;
+    envelope.type = exprs::Ipc::MessageType::Request;
+    envelope.id = 7;
+    envelope.method = "manifest.list";
+    envelope.params["padding"] = std::string( paddingBytes, 'x' );
+    return Json::writeString( Json::StreamWriterBuilder(), exprs::Ipc::encodeEnvelope( envelope ) );
+  };
+  const std::string under = makePayload( 1024 * 1024 - 256 );
+  const std::string over = makePayload( 1024 * 1024 );
+  REQUIRE( under.size() <= 1024 * 1024 );
+  REQUIRE( over.size() > 1024 * 1024 );
+
+  exprs::Ipc::Envelope decoded;
+  std::string error;
+  REQUIRE( exprs::Ipc::decodeEnvelopePayload( under, decoded, error ) );
+  CHECK( decoded.params["padding"].asString().size() == 1024 * 1024 - 256 );
+
+  REQUIRE_FALSE( exprs::Ipc::decodeEnvelopePayload( over, decoded, error ) );
+  CHECK( error.find( "E6002" ) != std::string::npos );
+  CHECK( error.find( "1048576-byte bound" ) != std::string::npos );
+}
+
+TEST_CASE( "verifyPluginSnapshot refuses a marker larger than the 64 KiB read cap",
+           "[sdk][jsonio_sites][plugin_snapshot]" )
+{
+  // Shallow and byte-legal — the SIZE is the offense; the refusal comes from
+  // the pre-slurp size check, before any read proportional to the file.
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / ( "jsonio_snapshot_oversize_" + std::to_string( ::clock() ) );
+  std::filesystem::remove_all( dir );
+  writeFile( dir / std::filesystem::path( exprs::kPluginSnapshotMarker ),
+             R"({"pluginId": "probe.plugin", "padding": ")" + std::string( 64 * 1024, 'x' ) + R"("})" );
+
+  std::string error;
+  REQUIRE_FALSE( exprs::verifyPluginSnapshot( dir.string(), "probe.plugin", error ) );
+  CHECK( error == "snapshot marker is unreadable: exceeds the 64 KiB cap" );
+}
+
+TEST_CASE( "verifyPluginSnapshot resolves a non-ASCII snapshot directory path",
+           "[sdk][jsonio_sites][plugin_snapshot]" )
+{
+  // R2-F02: the marker read opens through portable::pathFromUtf8 (a narrow
+  // std::string open does not resolve non-ASCII paths on Windows). "实验" is
+  // spelled as explicit UTF-8 bytes (compiler-source-encoding independent)
+  // and the directory is rendered with pathToUtf8 — never path::string().
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() /
+      ( "jsonio_snapshot_\xe5\xae\x9e\xe9\xaa\x8c_" + std::to_string( ::clock() ) );
+  std::filesystem::remove_all( dir );
+  writeFile( dir / std::filesystem::path( exprs::kPluginSnapshotMarker ),
+             R"({"pluginId": "probe.plugin", "files": 0, "bytes": 0})" );
+
+  std::string error;
+  REQUIRE( exprs::verifyPluginSnapshot( sicnu::portable::pathToUtf8( dir ), "probe.plugin", error ) );
+  CHECK( error.empty() );
 }

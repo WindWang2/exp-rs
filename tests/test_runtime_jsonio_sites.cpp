@@ -54,3 +54,23 @@ TEST_CASE( "parseFrame refuses malformed and non-object peer frames",
   CHECK_FALSE( sicnu::runtime::worker::parseFrame( "[1, 2, 3]", parsed ) );
   CHECK_FALSE( sicnu::runtime::worker::parseFrame( "", parsed ) );
 }
+
+TEST_CASE( "parseFrame bounds the frame at 1 MiB and refuses a larger one as a protocol violation",
+           "[runtime][jsonio_sites][worker_protocol]" )
+{
+  // Shallow and byte-legal — the SIZE is the offense. A frame just under the
+  // cap still parses, so the bound is pinned from both sides (without the
+  // cap this over-cap frame is a perfectly valid run request).
+  const auto makeFrame = []( std::size_t paddingBytes ) {
+    return std::string( R"({"v":1,"op":"run","jobId":"job-1","padding":")" ) +
+           std::string( paddingBytes, 'x' ) + R"("})";
+  };
+  const std::string under = makeFrame( 1024 * 1024 - 256 );
+  const std::string over = makeFrame( 1024 * 1024 );
+  REQUIRE( under.size() <= 1024 * 1024 );
+  REQUIRE( over.size() > 1024 * 1024 );
+
+  Json::Value parsed;
+  REQUIRE( sicnu::runtime::worker::parseFrame( under, parsed ) );
+  REQUIRE_FALSE( sicnu::runtime::worker::parseFrame( over, parsed ) );
+}

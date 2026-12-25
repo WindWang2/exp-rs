@@ -45,6 +45,16 @@ would re-class budget-scale documents as malformed before the typed budget
 check, see DECISIONS D-013). Any cap larger than the default needs a recorded
 justification and a measured legitimate-load size.
 
+Protocol-facing caps (`ipc_envelope` decode at 1 MiB, `worker_protocol` frames
+at 1 MiB) deliberately sit below the transports' negotiated frame bounds
+(`maxFrameBytes` defaults to 32 MiB). That is producer discipline: a result
+larger than 1 MiB must never be packed into a single envelope or frame — raise
+these caps only together with the framing contract, or an oversized message
+becomes a channel-fatal refusal instead of a per-message one. On-disk reads
+that may hold non-ASCII user paths must open through
+`sicnu::portable::pathFromUtf8` (jsonio.h's `readFileBounded` opens the narrow
+string path, which does not resolve wide paths on Windows).
+
 ## Adding or changing a parse site
 
 1. Classify the input by the table above (trace one or two callers; write the

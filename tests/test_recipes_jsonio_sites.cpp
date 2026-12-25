@@ -114,6 +114,7 @@ TEST_CASE( "SidecarOperatorCatalog collects ids from a real capability sidecar t
 {
   const std::filesystem::path dir = std::filesystem::temp_directory_path() /
                                     ( "jsonio_sidecar_" + std::to_string( ::clock() ) );
+  std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
   writeFile( dir / "probe.json",
              readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/agent/capabilities/classify.json" ) );
@@ -125,12 +126,32 @@ TEST_CASE( "SidecarOperatorCatalog collects ids from a real capability sidecar t
 TEST_CASE( "SidecarOperatorCatalog skips a depth-bombed sidecar without crashing",
            "[recipes][jsonio_sites][provider_interfaces]" )
 {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() /
-                                    ( "jsonio_sidecar_bomb_" + std::to_string( ::clock() ) );
-  std::filesystem::create_directories( dir );
-  writeFile( dir / "bomb.json", deepNestedArray( 500 ) );
+  // The skip must be distinguishable, not vacuous (R2-F03): a directory
+  // holding both the committed sidecar and a bomb still collects the valid
+  // ids — the bomb is skipped, not fatal — and a bomb-only directory yields
+  // nothing. (collectDocIds only reads top-level "id" fields, so a bare
+  // nested-array bomb parses-to-nothing as well as refusing; the observable
+  // contract is that the scan survives and the valid sidecar survives.)
+  // The constructors are the throw boundary: a depth bomb that escaped
+  // parseBounded would surface here as an uncaught exception, so the
+  // assertions below only need to pin the value-level contract.
+  const std::filesystem::path mixedDir = std::filesystem::temp_directory_path() /
+                                         ( "jsonio_sidecar_mixed_" + std::to_string( ::clock() ) );
+  std::filesystem::remove_all( mixedDir );
+  std::filesystem::create_directories( mixedDir );
+  writeFile( mixedDir / "good.json",
+             readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/agent/capabilities/classify.json" ) );
+  writeFile( mixedDir / "bomb.json", deepNestedArray( 500 ) );
 
-  sicnu::recipes::SidecarOperatorCatalog catalog;
-  sicnu::recipes::SidecarOperatorCatalog bombCatalog( dir.string() );
+  const std::filesystem::path bombDir = std::filesystem::temp_directory_path() /
+                                        ( "jsonio_sidecar_bomb_" + std::to_string( ::clock() ) );
+  std::filesystem::remove_all( bombDir );
+  std::filesystem::create_directories( bombDir );
+  writeFile( bombDir / "bomb.json", deepNestedArray( 500 ) );
+
+  sicnu::recipes::SidecarOperatorCatalog mixedCatalog( mixedDir.string() );
+  CHECK_FALSE( mixedCatalog.operatorIds().empty() );
+
+  sicnu::recipes::SidecarOperatorCatalog bombCatalog( bombDir.string() );
   CHECK( bombCatalog.operatorIds().empty() );
 }

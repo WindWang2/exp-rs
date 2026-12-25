@@ -275,7 +275,8 @@ bool PipelineEditorDock::readPipelineDefinitionFile( const QString &filePath,
          16 * 1024 * 1024 ) )
   {
     if ( errorOut )
-      *errorOut = QString::fromStdString( errs );
+      *errorOut = QObject::tr( "Refused to parse %1: %2" )
+                      .arg( filePath, QString::fromStdString( errs ) );
     return false;
   }
   return true;

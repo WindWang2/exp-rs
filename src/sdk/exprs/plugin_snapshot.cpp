@@ -475,13 +475,35 @@ bool verifyPluginSnapshot( const std::string &snapshotDir,
         return false;
     }
     std::string doc;
-    std::string readError;
     // #2862: bounded read (64 KiB — the marker is a flat
-    // {pluginId, files, bytes} document) replaces the unbounded rdbuf slurp.
-    if ( !sicnu::jsonio::readFileBounded( markerPath, doc, &readError, 64 * 1024 ) )
+    // {pluginId, files, bytes} document) replaces the unbounded rdbuf slurp;
+    // the size is checked first and a stream that cannot report its size or
+    // rewind (a non-seekable path) is refused, so the slurp is bounded by
+    // construction. The file is opened through portable::pathFromUtf8 —
+    // non-ASCII snapshot paths must resolve on Windows too (jsonio.h's
+    // readFileBounded opens the narrow path).
     {
-        error = "snapshot marker is unreadable: " + readError;
-        return false;
+        std::ifstream input( sicnu::portable::pathFromUtf8( markerPath ),
+                             std::ios::binary | std::ios::ate );
+        if ( !input.good() )
+        {
+            error = "snapshot marker is unreadable: cannot open";
+            return false;
+        }
+        if ( input.tellg() > std::streamoff( 64 * 1024 ) )
+        {
+            error = "snapshot marker is unreadable: exceeds the 64 KiB cap";
+            return false;
+        }
+        input.seekg( 0 );
+        if ( !input.good() )
+        {
+            error = "snapshot marker is unreadable: cannot rewind";
+            return false;
+        }
+        std::stringstream buffer;
+        buffer << input.rdbuf();
+        doc = buffer.str();
     }
     Json::Value marker;
     // #2862: shared bounded reader — depth pin 32 preserved; a depth bomb or

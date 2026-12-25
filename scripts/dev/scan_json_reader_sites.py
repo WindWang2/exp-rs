@@ -13,11 +13,22 @@ Scope and method:
     matching, so a comment that mentions CharReaderBuilder is never a hit
     (e.g. scientific_state/model_sidecar.h's header doc block).
   * A construction site is BOUNDED when the region between this construction
-    and the next one (capped at 60 lines) contains `stackLimit`. Otherwise
-    UNBOUNDED.
+    and the next one (capped at 60 lines) assigns the builder's
+    `["stackLimit"]` setting (any subscript spelling). Otherwise UNBOUNDED.
+    A bare `stackLimit` identifier in that region (a parameter, a local)
+    does NOT count — only the setting subscript does.
   * Deprecated `Json::Reader` constructions are reported as an informational
     counter (never part of the exit-code decision; migration tracked
     separately per docs/development/json-io-boundaries.md).
+  * With --exclude-owned-by-open-prs, an OPEN_PR_OWNED entry whose file is
+    gone or no longer constructs a builder is reported as STALE-EXCLUDED
+    (drop the entry); it never changes the exit code.
+
+Known limits (kept deliberately simple — a regex audit, not a parser):
+  * `Json::CharReaderBuilder` must be spelled on one line; an alias
+    (`using Builder = Json::CharReaderBuilder;`) counts as one site and its
+    later constructions are invisible.
+  * Raw string literals (R"()") are not masked.
 
 Usage:
     python scripts/dev/scan_json_reader_sites.py --root src
@@ -82,6 +93,9 @@ OPEN_PR_OWNED = frozenset(
 
 BUILDER_RE = re.compile(r"\bJson::CharReaderBuilder\b")
 LEGACY_READER_RE = re.compile(r"\bJson::Reader\b")
+# The stackLimit SETTING subscript — `builder["stackLimit"]`, `builder[ "stackLimit" ]`,
+# `settings_['stackLimit']` — not a bare identifier of that name.
+PIN_RE = re.compile(r"""\[\s*["']stackLimit["']\s*\]""")
 SITE_WINDOW_LINES = 60
 
 
@@ -173,7 +187,7 @@ def unbounded_sites(masked: list[str]) -> list[int]:
         end = hits[idx + 1] if idx + 1 < len(hits) else start + SITE_WINDOW_LINES
         end = min(end, start + SITE_WINDOW_LINES)
         region = "\n".join(masked[start - 1 : end])
-        if "stackLimit" not in region:
+        if not PIN_RE.search(region):
             unbounded.append(start)
     return unbounded
 
@@ -223,8 +237,13 @@ def main(argv: list[str] | None = None) -> int:
         for rel in sorted(OPEN_PR_OWNED):
             path = repo_root / rel
             if not path.is_file():
+                print(f"STALE-EXCLUDED {rel} (file is gone — drop the entry)")
                 continue
-            for lineno in unbounded_sites(read_masked(path)):
+            masked = read_masked(path)
+            if not construction_lines(masked):
+                print(f"STALE-EXCLUDED {rel} (no CharReaderBuilder left — drop the entry)")
+                continue
+            for lineno in unbounded_sites(masked):
                 excluded_unbounded.append((rel, lineno))
 
     for rel, lineno in unbounded:

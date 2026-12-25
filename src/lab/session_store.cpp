@@ -85,18 +85,33 @@ bool sessionPathFromId( const std::string &rootDir, const std::string &sessionId
 bool readJsonFile( const std::string &path, Json::Value &out, std::string &error )
 {
   // #2862: shared bounded reader + bounded read. The istreambuf slurp used
-  // to buffer the whole file before any check; now the read is capped (16
-  // MiB — session documents carry captured lab state, same lane as the
-  // teaching sidecar caps) and the parse runs through the shared reader:
-  // pinned depth 64, comments off, a depth bomb degrading to the typed
-  // corruption refusal below, never an escaping Json::Exception.
-  std::string bytes;
-  std::string readError;
-  if ( !sicnu::jsonio::readFileBounded( path, bytes, &readError, 16 * 1024 * 1024 ) )
+  // to buffer the whole file before any check; now the size is checked
+  // first (16 MiB — session documents carry captured lab state, same lane
+  // as the teaching sidecar caps) and a stream that cannot report its size
+  // or rewind (a non-seekable path) is refused, so the slurp is bounded by
+  // construction; the parse runs through the shared reader: pinned depth
+  // 64, comments off, a depth bomb degrading to the typed corruption
+  // refusal below, never an escaping Json::Exception. The file is opened
+  // through portable::pathFromUtf8 — non-ASCII session paths must resolve
+  // on Windows too (jsonio.h's readFileBounded opens the narrow path).
+  std::ifstream in( sicnu::portable::pathFromUtf8( path ), std::ios::binary | std::ios::ate );
+  if ( !in.good() )
   {
     error = "cannot read file";
     return false;
   }
+  if ( in.tellg() > std::streamoff( 16 * 1024 * 1024 ) )
+  {
+    error = "session document exceeds the 16 MiB cap";
+    return false;
+  }
+  in.seekg( 0 );
+  if ( !in.good() )
+  {
+    error = "cannot read file";
+    return false;
+  }
+  std::string bytes( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
   Json::Value doc;
   std::string parseErrors;
   if ( !sicnu::jsonio::parseBounded( bytes, doc, &parseErrors, 64, 16 * 1024 * 1024 ) )
