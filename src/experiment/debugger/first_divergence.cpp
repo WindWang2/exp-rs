@@ -284,7 +284,38 @@ Result<FirstDivergenceReport> analyzeImpl(
         // their pins: without step evidence on both sides the report would
         // assert equivalence from identity alone, so evidence-less pairs
         // fall through to the availability gate's honest "incomplete".
-        report.verdict = QStringLiteral( "identical" );
+        // #2786: the same honesty applies to UNVERIFIABLE output evidence —
+        // two executions whose output digests are empty or recorded in the
+        // unknown mode carry nothing comparable, so their identity documents
+        // agree vacuously. Require every shared step to hold comparable
+        // output identity before the shortcut may fire; otherwise the pair
+        // is incomplete with an explicit evidence gap, mirroring the
+        // per-step Unknown rules below.
+        QHash<QString, const StepSnapshot *> studentStepById;
+        for ( const StepSnapshot &step : student.steps() )
+            studentStepById.insert( step.stepId, &step );
+        bool outputsVerifiable = true;
+        for ( const StepSnapshot &refStep : reference.steps() )
+        {
+            const StepSnapshot *studentStep = studentStepById.value( refStep.stepId );
+            if ( !studentStep
+                 || refStep.outputDigest.isEmpty() || studentStep->outputDigest.isEmpty()
+                 || refStep.digestMode != studentStep->digestMode
+                 || refStep.digestMode == QLatin1String( kDigestModeUnknown ) )
+            {
+                outputsVerifiable = false;
+                break;
+            }
+        }
+        if ( outputsVerifiable )
+        {
+            report.verdict = QStringLiteral( "identical" );
+            return Result<FirstDivergenceReport>::success( report );
+        }
+        report.verdict = QStringLiteral( "incomplete" );
+        report.evidenceGaps
+            << QStringLiteral( "identity documents agree but at least one step carries an empty or "
+                               "unknown-mode output digest — the executions cannot be verified identical" );
         return Result<FirstDivergenceReport>::success( report );
     }
 
@@ -762,7 +793,32 @@ Result<FirstDivergenceReport> analyzeImpl(
         // Only additive student-side steps beyond the reference process.
         // They are informational: listed as findings, and hasFirstDivergence
         // stays false — the shared process produced matching outputs.
-        report.verdict = QStringLiteral( "equivalent" );
+        // #2787: "equivalent" must rest on at least one VERIFIED-equal shared
+        // output. A profile acceptance is a declaration, not evidence — when
+        // every matched step's output verification is Unknown (digest-less
+        // or incomparable evidence) the honest verdict is incomplete, with
+        // the acceptances recorded as auxiliary evidence only.
+        bool anyVerifiedEqual = false;
+        for ( auto it = outputVerify.constBegin(); it != outputVerify.constEnd(); ++it )
+        {
+            if ( it.value() == Verify::Equal )
+            {
+                anyVerifiedEqual = true;
+                break;
+            }
+        }
+        if ( anyVerifiedEqual )
+        {
+            report.verdict = QStringLiteral( "equivalent" );
+        }
+        else
+        {
+            report.verdict = QStringLiteral( "incomplete" );
+            report.evidenceGaps
+                << QStringLiteral( "no shared step carries verified-equal output evidence "
+                                   "(digests empty or not comparable) — the additive-path acceptances "
+                                   "are declarations, not verification" );
+        }
         for ( const Walking &entry : additional )
             report.additionalFindings.append( entry.finding );
     }

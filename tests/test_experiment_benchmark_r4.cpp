@@ -131,6 +131,49 @@ TEST_CASE( "distinct rows still evaluate to the exact known answer (r4 control)"
     CHECK( sawOa );
 }
 
+TEST_CASE( "missing predictions extend the accuracy denominator (#2785)",
+           "[experiment][benchmark][r4]" )
+{
+    // 100 truths but only ONE prediction row, and it is correct: before the
+    // fix the headline accuracy read 1.0 because the denominator counted
+    // only scored rows — a model missing 99% of the truth could top the
+    // ranking. The evaluatable-but-unpredicted rows now extend the
+    // denominator like abstentions do.
+    BenchmarkRunRequest request;
+    request.definition = makeDefinition();
+    request.definition.metricNames() = QStringList{ QStringLiteral( "overall_accuracy" ),
+                                                    QStringLiteral( "accuracy_scored_only" ) };
+    request.modelId = QStringLiteral( "model-a" );
+    for ( int i = 0; i < 100; ++i )
+        request.truths.append( truthRow( QStringLiteral( "s%1" ).arg( i ),
+                                         QStringLiteral( "water" ) ) );
+    request.predictions.append( predictionRow( QStringLiteral( "s0" ),
+                                               QStringLiteral( "water" ) ) );
+
+    const auto result = BenchmarkRunner::run( request );
+    REQUIRE( result.has_value() );
+    CHECK( result->status() == BenchmarkRunStatus::Completed );
+    bool sawOa = false;
+    bool sawScoredOnly = false;
+    for ( const MetricResult &metric : result->metrics() )
+    {
+        if ( metric.name == QLatin1String( "overall_accuracy" ) )
+        {
+            sawOa = true;
+            CHECK( metric.value == Catch::Approx( 0.01 ).epsilon( 1e-12 ) );
+        }
+        if ( metric.name == QLatin1String( "accuracy_scored_only" ) )
+        {
+            sawScoredOnly = true;
+            // The scored-only control still reports the 1/1 perfect slice —
+            // the two views of the run are both honest and now distinct.
+            CHECK( metric.value == Catch::Approx( 1.0 ).epsilon( 1e-12 ) );
+        }
+    }
+    CHECK( sawOa );
+    CHECK( sawScoredOnly );
+}
+
 TEST_CASE( "benchmark coverage record exposes a low match rate instead of"
            " silently completing (#1582)",
            "[experiment][benchmark][r4]" )

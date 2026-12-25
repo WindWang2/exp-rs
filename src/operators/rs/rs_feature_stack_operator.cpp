@@ -10,11 +10,14 @@
 #include "data/raster_grid_compat.h"
 #include "processing/features/feature_cube.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "geospatial/util/atomic_fs.h"
 #include "processing/gdal/gdal_window_read.h"
 
 #include <gdal.h>
 
 #include <QFile>
+#include <QRandomGenerator>
+#include <QDir>
 #include <QFileInfo>
 #include <QString>
 
@@ -323,10 +326,19 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
 
     // --- Create the output cube --------------------------------------------
     context.reportProgress(0.05, "Creating feature cube output");
+    // Staged publication (#2797): the raster is written beside the target and
+    // the feature-contract sidecar is written inside a unique sibling staging
+    // directory under its FINAL leaf name (the dataset embeds only the leaf —
+    // see writeFeatureCubeMetadata), then both publish as one rollback-protected
+    // member group. A cancel or I/O failure never destroys a pre-existing
+    // product at outputPath.
+    const std::string stagedOutputPath =
+        sicnu::geo::atomic_fs::reservedStagedPathFor( outputPath );
     GdalDatasetWrapper out;
     QString outErr;
-    if (!out.create(QString::fromStdString(outputPath), width, height, bandCount,
+    if (!out.create(QString::fromStdString(stagedOutputPath), width, height, bandCount,
                     static_cast<int>(GDT_Float32), refTransform, refProjection, &outErr)) {
+        sicnu::geo::atomic_fs::removeFileQuiet( stagedOutputPath );
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "failed to create output: " + outErr.toStdString());
     }
@@ -342,7 +354,7 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
                 QFile::remove( QString::fromStdString( path ) );
             }
         }
-    } outputCleanup{out, outputPath};
+    } outputCleanup{out, stagedOutputPath};
 
     for (int b = 0; b < bandCount; ++b) {
         out.setBandNoDataValue(b + 1, hasNodata[b] ? nodataRaw[b]
@@ -367,7 +379,7 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
                 if (!sicnu::processing::readClampedWindow(src, sources[b].band, x, y, w, h,
                                                           0, tileBuffer)) {
                     out.close();
-                    QFile::remove(QString::fromStdString(outputPath));
+                    QFile::remove(QString::fromStdString(stagedOutputPath));
                     throw RSOperatorError(ErrorCode::GdalError,
                                           "failed reading band " +
                                               std::to_string(sources[b].band) + " from " +
@@ -387,7 +399,7 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
                 }
                 if (!out.writeBandWindow(b + 1, x, y, w, h, tileBuffer.data())) {
                     out.close();
-                    QFile::remove(QString::fromStdString(outputPath));
+                    QFile::remove(QString::fromStdString(stagedOutputPath));
                     throw RSOperatorError(ErrorCode::GdalError,
                                           "failed writing cube band " +
                                               std::to_string(b + 1));
@@ -444,12 +456,44 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
     }
 
     // The contract must ride on the open dataset (before close); oversized
-    // contracts spill to the conventional sidecar next to the output.
-    const QString sidecar = QString::fromStdString(outputPath) + QStringLiteral(".features.json");
-    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, sidecar)) {
+    // contracts spill to the conventional sidecar. The spill write targets a
+    // unique sibling staging directory so the final location never carries a
+    // partial or wrong-generation sidecar; the dataset embeds only the leaf
+    // name, which is the final conventional one.
+    const QString finalSidecar =
+        QString::fromStdString( outputPath ) + QStringLiteral( ".features.json" );
+    const QString outDir = QFileInfo( QString::fromStdString( outputPath ) ).absolutePath();
+    const QString sidecarLeaf = QFileInfo( finalSidecar ).fileName();
+    QString stagingDirPath;
+    for ( int attempt = 0; attempt < 8 && stagingDirPath.isEmpty(); ++attempt )
+    {
+        const QString candidate = outDir + QStringLiteral( "/.fstg-%1" ).arg(
+            QString::number( QRandomGenerator::global()->generate64(), 16 ) );
+        if ( QDir().mkdir( candidate ) )
+            stagingDirPath = candidate;
+    }
+    if ( stagingDirPath.isEmpty() )
+    {
         out.close();
-        QFile::remove(QString::fromStdString(outputPath));
-        QFile::remove(sidecar);
+        QFile::remove( QString::fromStdString( stagedOutputPath ) );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "failed to create a staging directory beside " + outputPath );
+    }
+    struct StagingDirCleanup
+    {
+        QString path;
+        bool armed = true;
+        ~StagingDirCleanup()
+        {
+            if ( armed && !path.isEmpty() )
+                QDir( path ).removeRecursively();
+        }
+    } stagingDirCleanup{ stagingDirPath, true };
+
+    const QString stagedSidecar = QDir( stagingDirPath ).filePath( sidecarLeaf );
+    if (!sicnu::features::writeFeatureCubeMetadata(out.dataset(), contract, stagedSidecar)) {
+        out.close();
+        QFile::remove(QString::fromStdString(stagedOutputPath));
         throw RSOperatorError(ErrorCode::GdalError,
                               "failed to write the feature cube contract onto " + outputPath);
     }
@@ -458,10 +502,26 @@ Json::Value RsFeatureStackOperator::run(const Json::Value& params,
 
     QString closeErr;
     if (!out.closeWithError(&closeErr)) {
-        QFile::remove(QString::fromStdString(outputPath));
+        QFile::remove(QString::fromStdString(stagedOutputPath));
         throw RSOperatorError(ErrorCode::GdalError,
                               "output flush failed (disk full?): " + closeErr.toStdString());
     }
+
+    // Group publication: sidecar (dependent) first, raster (completeness
+    // marker) last, rollback-protected. An inline-only contract produces no
+    // sidecar — publishStagedMembers skips the missing staged member, and a
+    // stale sidecar from a previous generation must not survive beside the
+    // new raster, so it is removed after a successful publish.
+    sicnu::geo::atomic_fs::fsyncFile( stagedOutputPath );
+    std::vector<std::pair<std::string, std::string>> members;
+    if ( QFile::exists( stagedSidecar ) )
+        members.emplace_back( stagedSidecar.toStdString(), finalSidecar.toStdString() );
+    members.emplace_back( stagedOutputPath, outputPath );
+    sicnu::geo::atomic_fs::publishStagedMembers( members );
+    if ( !QFile::exists( stagedSidecar ) )
+        QFile::remove( finalSidecar );
+    stagingDirCleanup.armed = false;
+    QDir( stagingDirPath ).removeRecursively();
 
     Json::Value result(Json::objectValue);
     result["output"] = outputPath;

@@ -318,7 +318,7 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
         const auto exprsLoaded = exprs::PluginRegistry::instance().loadAllValidated();
         for ( const std::string &pluginIdStd : exprsLoaded ) {
             const QString pluginId = QString::fromStdString( pluginIdStd );
-            const exprs::LoadedPlugin *loaded =
+            const std::optional<exprs::LoadedPlugin> loaded =
                 exprs::PluginRegistry::instance().loaded( pluginIdStd );
             if ( loaded && loaded->uiContribution )
                 uiHost->attachCollectedUi(

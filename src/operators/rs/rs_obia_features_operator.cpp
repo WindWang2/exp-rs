@@ -22,6 +22,11 @@
 #include <QString>
 #include <QTextStream>
 
+#include <ogr_spatialref.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -106,9 +111,10 @@ Json::Value RsObiaFeaturesOperator::run(const Json::Value& params, RSOperatorCon
     if (bands.empty())
         throw RSOperatorError(ErrorCode::InvalidParameter, "No bands selected");
 
-    // Grid alignment: the label raster must cover the same pixels as the
-    // source (both dimensions equal; CRS/geotransform equality is implied by
-    // the producing segmentation step).
+    // Grid alignment (#2798): the label raster must cover the SAME pixels as
+    // the source — equal dimensions alone are not a pixel-grid match. A
+    // same-size labels raster shifted by one pixel or reprojected to another
+    // CRS used to pass here and silently mis-assigned segment spectra.
     GdalDatasetWrapper labelsDs;
     if (!labelsDs.open(QString::fromStdString(labelsPath)))
         throw RSOperatorError(ErrorCode::GdalError, "Failed to open labels");
@@ -117,7 +123,49 @@ Json::Value RsObiaFeaturesOperator::run(const Json::Value& params, RSOperatorCon
                               "Labels grid (" + std::to_string(labelsDs.width()) + "x" +
                                   std::to_string(labelsDs.height()) +
                               ") does not match the source raster (" +
-                              std::to_string(ds.width()) + "x" + std::to_string(ds.height()) + ")");
+                                  std::to_string(ds.width()) + "x" + std::to_string(ds.height()) + ")");
+    {
+        const std::array<double, 6> srcGt = ds.geoTransform();
+        const std::array<double, 6> lblGt = labelsDs.geoTransform();
+        double scale = 0.0;
+        for ( int i : {0, 1, 3, 4} )
+            scale = std::max( scale, std::abs( srcGt[i] ) );
+        const double tol = 1e-9 * std::max( 1.0, scale );
+        for ( int i = 0; i < 6; ++i )
+        {
+            if ( std::abs( srcGt[i] - lblGt[i] ) > tol )
+            {
+                labelsDs.close();
+                throw RSOperatorError( ErrorCode::InvalidInputData,
+                                       "Labels geotransform does not match the source raster - "
+                                       "same dimensions are not the same pixel grid" );
+            }
+        }
+        const QString srcWkt = ds.projection();
+        const QString lblWkt = labelsDs.projection();
+        if ( srcWkt.isEmpty() != lblWkt.isEmpty() )
+        {
+            labelsDs.close();
+            throw RSOperatorError( ErrorCode::InvalidInputData,
+                                   "Labels CRS does not match the source raster (one side is unreferenced)" );
+        }
+        if ( !srcWkt.isEmpty() )
+        {
+            OGRSpatialReferenceH srcCrs = OSRNewSpatialReference( srcWkt.toUtf8().constData() );
+            OGRSpatialReferenceH lblCrs = OSRNewSpatialReference( lblWkt.toUtf8().constData() );
+            const bool same = srcCrs && lblCrs && OSRIsSame( srcCrs, lblCrs );
+            if ( srcCrs )
+                OSRDestroySpatialReference( srcCrs );
+            if ( lblCrs )
+                OSRDestroySpatialReference( lblCrs );
+            if ( !same )
+            {
+                labelsDs.close();
+                throw RSOperatorError( ErrorCode::InvalidInputData,
+                                       "Labels CRS does not match the source raster" );
+            }
+        }
+    }
     labelsDs.close();
 
     context.reportProgress(0.02, "Loading label map");

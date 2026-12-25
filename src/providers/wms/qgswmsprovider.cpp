@@ -632,13 +632,23 @@ bool QgsWmsProvider::setImageCrs( QString const &crs )
         mSettings.mImageMimeType = mTileLayer->formats.value( 0 );
       }
 
-      QList<double> keys = mTileMatrixSet->tileMatrices.keys();
+      // A TileMatrixSet without a single TileMatrix is malformed (#2781):
+      // every tiled code path (sample/identify/tile fetch) indexes the matrix
+      // list or the resolution list. Reject it here instead of asserting or
+      // dereferencing empty containers at runtime.
+      if ( mTileMatrixSet->tileMatrices.isEmpty() )
+      {
+        QgsDebugError( u"Tile matrix set '%1' contains no tile matrices."_s.arg( mSettings.mTileMatrixSetId ) );
+        mTileMatrixSet = nullptr;
+      }
+
+      QList<double> keys = mTileMatrixSet ? mTileMatrixSet->tileMatrices.keys() : QList<double>();
       std::sort( keys.begin(), keys.end() );
       for ( double key : std::as_const( keys ) )
       {
         mNativeResolutions << key;
       }
-      if ( !mTileMatrixSet->tileMatrices.empty() )
+      if ( mTileMatrixSet && !mTileMatrixSet->tileMatrices.empty() )
       {
         setProperty( "tileWidth", mTileMatrixSet->tileMatrices.first().tileWidth );
         setProperty( "tileHeight", mTileMatrixSet->tileMatrices.first().tileHeight );
@@ -1362,8 +1372,13 @@ void QgsWmsProvider::addWmstParameters( QUrlQuery &query )
       QString time = uri.value( u"time"_s ).toString();
       QStringList timeParts = time.split( '/' );
 
-      QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
-      QDateTime end = QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs );
+      // WMS-T allows a single instant as well as a start/end interval;
+      // reading timeParts.at( 1 ) unconditionally was out-of-bounds on the
+      // single-value form (#2780).
+      const QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
+      const QDateTime end = timeParts.size() > 1
+                                ? QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs )
+                                : start;
 
       range = QgsDateTimeRange( start, end );
     }
@@ -1450,8 +1465,13 @@ QString QgsWmsProvider::calculateWmtsTimeDimensionValue() const
       QString time = uri.value( u"time"_s ).toString();
       QStringList timeParts = time.split( '/' );
 
-      QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
-      QDateTime end = QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs );
+      // WMS-T allows a single instant as well as a start/end interval;
+      // reading timeParts.at( 1 ) unconditionally was out-of-bounds on the
+      // single-value form (#2780).
+      const QDateTime start = QDateTime::fromString( timeParts.at( 0 ), Qt::ISODateWithMs );
+      const QDateTime end = timeParts.size() > 1
+                                ? QDateTime::fromString( timeParts.at( 1 ), Qt::ISODateWithMs )
+                                : start;
 
       range = QgsDateTimeRange( start, end );
     }
@@ -3335,6 +3355,11 @@ double QgsWmsProvider::sample( const QgsPointXY &point, int band, bool *ok, cons
   Qgis::DataType bandDataType = sourceDataType( band );
   if ( mSettings.mTiled && mTileMatrixSet && ( bandDataType != Qgis::DataType::UnknownDataType && bandDataType != Qgis::DataType::ARGB32 && bandDataType != Qgis::DataType::ARGB32_Premultiplied ) )
   {
+    if ( mNativeResolutions.isEmpty() )
+    {
+      QgsDebugError( u"sample() on a tile layer without tile matrices (#2781)"_s );
+      return std::numeric_limits<double>::quiet_NaN();
+    }
     const double maximumNativeResolution = mNativeResolutions.at( 0 );
     const double xMin = point.x() - std::fmod( point.x(), maximumNativeResolution );
     const double yMin = point.y() - std::fmod( point.y(), maximumNativeResolution );
@@ -3565,6 +3590,12 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
 
     Q_ASSERT( mTileMatrixSet );
     Q_ASSERT( !mTileMatrixSet->tileMatrices.isEmpty() );
+
+    if ( !mTileMatrixSet || mTileMatrixSet->tileMatrices.isEmpty() )
+    {
+      QgsDebugError( u"identify() on a tile layer without tile matrices (#2781)"_s );
+      return QgsRasterIdentifyResult( QGS_ERROR( tr( "Tile matrix set contains no tile matrices" ) ) );
+    }
 
     QMap<double, QgsWmtsTileMatrix> &m = mTileMatrixSet->tileMatrices;
 

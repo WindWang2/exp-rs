@@ -235,6 +235,36 @@ void enhancedLeeTile( const GdalBlockStream::Tile &tile, const float *haloBuf, f
   }
 }
 
+
+namespace
+{
+// #2761: the output state token must describe the band actually filtered,
+// not the dataset-level default. A mixed geocode product (band map with
+// differing entries) cannot be described by ONE dataset token at all —
+// callers write the band map instead and leave the token absent.
+QString speckleOutputStateToken( const GdalDatasetWrapper &src, int band1Based )
+{
+  const QString map = datasetMeta( src, kGeocodeBandStatesKey ).trimmed();
+  if ( !map.isEmpty() )
+  {
+    const QStringList parts = map.split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
+    QString first;
+    bool uniform = true;
+    for ( const QString &part : parts )
+    {
+      const QString token = part.trimmed().toLower();
+      if ( first.isEmpty() )
+        first = token;
+      else if ( token != first )
+        uniform = false;
+    }
+    if ( !uniform )
+      return QString(); // mixed: dataset-level token would lie
+  }
+  return effectiveBandRadiometricState( src, band1Based );
+}
+} // anonymous namespace
+
 bool speckleRaster( const GdalDatasetWrapper &src, int band,
                     const SpeckleParams &params, float nodata,
                     const QStringList &companionPaths,
@@ -386,7 +416,7 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
     // declared state so the output still re-ingests as the same product (and
     // the re-calibration guard keeps protecting it). Derived products keep
     // their derived token — a filtered pair metric is still a pair metric.
-    const QString declaredState = recognizedSarState( src );
+    const QString declaredState = speckleOutputStateToken( src, band );
     writeSarOutputMetadata( dst, declaredState, QStringLiteral( "linear_power" ),
                             polarizations, sensor, 0.0, 0.0 );
     if ( !declaredState.isEmpty() )
@@ -461,7 +491,7 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
   {
     // State propagation (canonical calibration tokens and derived product
     // tokens alike — a filtered pair metric is still a pair metric).
-    const QString declaredState = recognizedSarState( src );
+    const QString declaredState = speckleOutputStateToken( src, band );
     writeSarOutputMetadata( dst, declaredState, QStringLiteral( "linear_power" ),
                             polarizations, sensor, 0.0, 0.0 );
     if ( !declaredState.isEmpty() )
