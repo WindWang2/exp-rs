@@ -171,6 +171,39 @@ HTML_TAG_RE = re.compile(r"<[^>]*>")
 C_ESCAPE_RE = re.compile(r"\\.")
 MACHINE_KEY_RE = re.compile(r"[A-Za-z0-9_./:@-]+")
 
+# Object-name property access — findChild<T>( "name" ), setObjectName( "name" )
+# and the objectName() == "name" comparison — stamps or matches the widget's
+# objectName, a machine identifier by definition, never rendered copy. Narrow
+# on purpose: only the lookup's own argument span is exempt, so the same
+# statement's user-visible sink arguments keep their classification (the
+# single-statement `if (auto *w = findChild<...>(...)) w->setText(x);` idiom).
+OBJECT_NAME_CALL_RE = re.compile(r"\b(?:findChild\s*<[^<>]*>|setObjectName)\s*(?=\()")
+OBJECTNAME_EQ_RE = re.compile(r"\bobjectName\s*\(\s*\)\s*==\s*")
+
+
+def object_name_lookup_spans(stmt: str) -> list[tuple[int, int]]:
+    """Spans covering object-name literal arguments inside one statement."""
+    spans: list[tuple[int, int]] = []
+    for m in OBJECT_NAME_CALL_RE.finditer(stmt):
+        start = stmt.find("(", m.end() - 1)
+        if start == -1:
+            continue
+        depth = 0
+        for k in range(start, len(stmt)):
+            if stmt[k] == "(":
+                depth += 1
+            elif stmt[k] == ")":
+                depth -= 1
+                if depth == 0:
+                    spans.append((start, k + 1))
+                    break
+    # `x->objectName() == "name"` — the object name is the literal after ==.
+    for m in OBJECTNAME_EQ_RE.finditer(stmt):
+        lm = STRING_LIT_RE.search(stmt, m.end())
+        if lm:
+            spans.append(lm.span())
+    return spans
+
 
 def looks_like_text(lit: str) -> bool:
     """Bare-literal heuristic: ids, paths and resource keys are not UI copy."""
@@ -251,14 +284,17 @@ def classify_file(path: Path) -> dict:
                         counts["tr_wrapped_en"] += 1
                 continue
             concat = is_concat(stmt, uv.end())
-            for x in lits:
+            exempt = object_name_lookup_spans(stmt)
+            for lm in STRING_LIT_RE.finditer(stmt):
+                x = lm.group(0)
+                a, b = lm.span()
                 if HAN_RE.search(x):
                     counts["hard_zh"] += 1
                     findings.append({"line": ln, "class": "hard_zh", "text": x[:90]})
                 elif concat:
                     counts["fmt_concat"] += 1
                     findings.append({"line": ln, "class": "fmt_concat", "text": x[:90]})
-                elif looks_like_text(x):
+                elif looks_like_text(x) and not any(s <= a and b <= e for s, e in exempt):
                     counts["hard_en"] += 1
                     findings.append({"line": ln, "class": "hard_en", "text": x[:90]})
             continue
@@ -405,6 +441,24 @@ def selftest() -> int:
         r8 = classify_file(p8)
         if r8["counts"]["hard_en"] != 1:
             print(f"SELFTEST FAIL fmt_cyr: {r8['counts']}")
+            ok = False
+        # Object-name lookups are widget identifiers, not rendered copy: a
+        # findChild argument / objectName comparison shares one statement with
+        # a user-visible sink (single-statement if) but must not count as
+        # hard_en (agent_copilot_dock_widget.cpp "outputsFilterEdit").
+        p10 = Path(td) / "objname.cpp"
+        p10.write_text(
+            'void o(const QString &text) {\n'
+            '  if ( QLineEdit *filter = panel->findChild<QLineEdit *>( QStringLiteral( "outputsFilterEdit" ) ) )\n'
+            '    filter->setText( text );\n'
+            '  if ( panel->objectName() == "outputsFilterEdit" )\n'
+            '    panel->setText( text );\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        r10 = classify_file(p10)
+        if r10["counts"]["hard_en"] != 0:
+            print(f"SELFTEST FAIL objname: {r10['counts']}")
             ok = False
         # Placeholder-only templates are exempt in the printf spelling too.
         if not is_pure_format_template( "%s: %d" ) or is_pure_format_template( "x %1" ):
