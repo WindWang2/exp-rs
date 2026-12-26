@@ -35,6 +35,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #ifndef SICNU_TEST_CLI
 #error "SICNU_TEST_CLI must point at sicnu_geo_rs_cli"
 #endif
@@ -50,7 +52,7 @@ struct RunResult
     std::string output;     // stdout
     std::string stderrText; // stderr (captured only when a scratch dir is given)
     std::string allText;    // stdout + stderr (password-leak sweep)
-    std::string command;    // the exact popen command (diagnostics only)
+    std::string invocation; // the CLI words that ran (diagnostics only)
 };
 
 std::string shellQuote( const std::string &text )
@@ -64,18 +66,21 @@ std::string shellQuote( const std::string &text )
 /// is pinned to empty unless @p env supplies it, so a developer shell that
 /// happens to export SICNU_EXPORT_VAULT_PASSWORD cannot change the outcome.
 /// stdin is /dev/null: the password prompt must take the non-interactive
-/// E-6 path, never block on a terminal.
+/// E-6 path, never block on a terminal. Diagnostics record the invocation
+/// without the env prefix, so no env VALUE — the password included — is
+/// ever printed by a failing assertion.
 RunResult runCli( const std::string &args, const std::vector<std::string> &env = {},
                   const std::filesystem::path &scratch = {}, const std::string &name = "run" )
 {
     std::string command = "env " + shellQuote( std::string( kPasswordEnv ) + "=" );
     for ( const std::string &entry : env )
         command += " " + shellQuote( entry );
-    command += " " + shellQuote( SICNU_TEST_CLI ) + " " + args + " </dev/null";
-    if ( !scratch.empty() )
-        command += " 2>" + shellQuote( ( scratch / ( name + ".stderr" ) ).string() );
-    else
-        command += " 2>/dev/null";
+    const std::string invocation =
+        shellQuote( SICNU_TEST_CLI ) + " " + args + " </dev/null"
+        + ( scratch.empty()
+                ? " 2>/dev/null"
+                : " 2>" + shellQuote( ( scratch / ( name + ".stderr" ) ).string() ) );
+    command += " " + invocation;
     FILE *pipe = ::popen( command.c_str(), "r" );
     REQUIRE( pipe != nullptr );
     char buffer[4096];
@@ -92,7 +97,7 @@ RunResult runCli( const std::string &args, const std::vector<std::string> &env =
                                   std::istreambuf_iterator<char>() );
     }
     result.allText = result.output + result.stderrText;
-    result.command = command;
+    result.invocation = invocation;
     return result;
 }
 
@@ -125,7 +130,7 @@ Json::Value requireErrorEnvelope( const std::string &args, int expectedExit,
     const Json::Value envelope = parseEnvelope( result.output );
     if ( result.exitCode != expectedExit || !envelope.isObject() )
         FAIL( "`" << args << "`: exit " << result.exitCode << " (expected " << expectedExit
-                   << ")\ncommand: " << result.command << "\nstdout: " << result.output
+                   << ")\ninvocation: " << result.invocation << "\nstdout: " << result.output
                    << "\nstderr: " << result.stderrText );
     REQUIRE( envelope.get( "ok", true ).asBool() == false );
     REQUIRE( envelope.get( "command", "" ).asString() == "outputs" );
@@ -178,9 +183,11 @@ bool contains( const std::string &haystack, const std::string &needle )
     return haystack.find( needle ) != std::string::npos;
 }
 
+/// A scratch dir whose name carries the pid (concurrent runs cannot collide).
 std::filesystem::path scratchDir( const char *name )
 {
-    const std::filesystem::path tmp = std::filesystem::temp_directory_path() / name;
+    const std::filesystem::path tmp = std::filesystem::temp_directory_path()
+                                      / ( std::string( name ) + "-" + std::to_string( ::getpid() ) );
     std::filesystem::remove_all( tmp );
     std::filesystem::create_directories( tmp );
     return tmp;

@@ -34,7 +34,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -397,9 +397,22 @@ test(
   { skip: realApp ? false : `sicnu_geo_rs binary missing — NOT_EXECUTED here`, timeout: 120000 },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "r45-real-entry-"));
+    // Isolated HOME/XDG roots: the desktop binary must not touch the
+    // developer's real profile or QSettings while a test drives it.
+    const home = join(dir, "home");
+    mkdirSync(home, { recursive: true });
     const child = spawn(realApp, ["--mcp-http", "0"], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, QT_QPA_PLATFORM: "offscreen", SICNU_MCP_WORKSPACE: dir },
+      env: {
+        ...process.env,
+        QT_QPA_PLATFORM: "offscreen",
+        SICNU_MCP_WORKSPACE: dir,
+        HOME: home,
+        XDG_CONFIG_HOME: join(home, ".config"),
+        XDG_DATA_HOME: join(home, ".local", "share"),
+        XDG_CACHE_HOME: join(home, ".cache"),
+        XDG_STATE_HOME: join(home, ".local", "state"),
+      },
     });
     // Keep the stderr pipe drained (an unread pipe fills at 64 KiB and then
     // blocks the server) and retain a tail for failure diagnostics.
@@ -408,12 +421,22 @@ test(
     child.stderr.on("data", (chunk) => {
       stderrTail = (stderrTail + chunk).slice(-2000);
     });
-    // Resolves when the child has exited (bounded), so the test never leaves
-    // a server process behind.
+    // SIGTERM, then SIGKILL if the server ignores it — both waits bounded,
+    // so the test never leaves the process behind whatever went wrong.
     const exited = new Promise((resolve) => child.once("exit", () => resolve()));
+    const exitedWithin = (ms) =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), ms);
+        exited.then(() => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+      });
     const waitForExit = async () => {
       child.kill("SIGTERM");
-      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 10000))]);
+      if (await exitedWithin(10000)) return;
+      child.kill("SIGKILL");
+      await exitedWithin(10000);
     };
     try {
       const port = await new Promise((resolve, reject) => {

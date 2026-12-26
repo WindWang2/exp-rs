@@ -85,9 +85,7 @@ surface ∈ {gui, cli, mcp, pi}, pinnedAtMs, plus additive `logTail`
    schema) is skipped and reported — never fatal, never written. Aggregated
    rows are a view-layer projection (`AggregateRunRecord` = record + project
    path/label) and are never persisted; write actions (pin/rerun/prune) stay
-   on the single-project view. (Placed verbatim from the
-   "Pending ADR amendment" holding section in `docs/adr/README.md`, which
-   this placement retires.)
+   on the single-project view.
 
 ## Consequences
 

@@ -29,6 +29,9 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <system_error>
+
+#include <unistd.h>
 
 #ifndef SICNU_TEST_CLI
 #error "SICNU_TEST_CLI must point at sicnu_geo_rs_cli"
@@ -116,22 +119,27 @@ Json::Value runEnvelope( const std::string &args, int expectedExit,
 }
 
 /// A fresh scratch dir holding a seeded four-record store (real store API).
+/// The dir name carries the pid, so concurrent runs cannot collide; the seed
+/// outcome is checked by the test body, not here — an assertion inside a
+/// constructor would skip the destructor and leak the dir.
 struct SeededStore
 {
     std::filesystem::path dir;
     std::string db;
+    int seedExit = -1;
 
-    explicit SeededStore( const char *name ) : dir( std::filesystem::temp_directory_path() / name )
+    explicit SeededStore( const char *name )
+        : dir( std::filesystem::temp_directory_path()
+               / ( std::string( name ) + "-" + std::to_string( ::getpid() ) ) )
     {
         std::filesystem::remove_all( dir );
         std::filesystem::create_directories( dir );
         db = ( dir / "dispatch.governance.db" ).string();
-        const int seedExit = runCommand( shellQuote( SICNU_TEST_HISTORY_FIXTURE ) + " seed "
-                                             + shellQuote( db ),
-                                         nullptr );
-        REQUIRE( seedExit == 0 );
+        seedExit = runCommand( shellQuote( SICNU_TEST_HISTORY_FIXTURE ) + " seed "
+                                   + shellQuote( db ),
+                               nullptr );
     }
-    ~SeededStore() { std::filesystem::remove_all( dir ); }
+    ~SeededStore() { std::error_code ec; std::filesystem::remove_all( dir, ec ); }
 };
 
 int listCount( const SeededStore &store )
@@ -153,6 +161,7 @@ TEST_CASE( "history family vocabulary names export and prune over the real CLI",
            "[cli][history][dispatch]" )
 {
     SeededStore store( "cli-history-dispatch-vocab" );
+    REQUIRE( store.seedExit == 0 );
 
     // Unknown subcommand → E-6 whose `expected` carries the whole family
     // usage (the CLI 3.0 discovery surface for subcommands).
@@ -171,6 +180,7 @@ TEST_CASE( "history export over the real CLI: both formats are the same sanitize
            "[cli][history][dispatch]" )
 {
     SeededStore store( "cli-history-dispatch-export" );
+    REQUIRE( store.seedExit == 0 );
     const std::string qdb = shellQuote( store.db );
 
     // Usage errors → E-6 (ADR 0211).
@@ -212,6 +222,7 @@ TEST_CASE( "history prune over the real CLI: dry-run by default, --apply is expl
            "[cli][history][dispatch]" )
 {
     SeededStore store( "cli-history-dispatch-prune" );
+    REQUIRE( store.seedExit == 0 );
     const std::string qdb = shellQuote( store.db );
     REQUIRE( listCount( store ) == 4 );
 

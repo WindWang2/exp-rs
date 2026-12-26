@@ -133,7 +133,10 @@ single `/mcp` endpoint (an empty or root path is normalized onto `/mcp`;
 the server answers any other path with 404 `unknown endpoint`). Anything
 else is a typed `HTTP_ENDPOINT_INVALID` failure at the first
 request; the bridge never silently falls back to spawning a child. The
-server side is the loopback-only `McpHttpBridge`
+loopback check is on the URL text: `localhost` is resolved by the operating
+system's resolver, so a host that maps that name off loopback is outside the
+bridge's control — the `127.0.0.1` form is the one to use where that
+matters. The server side is the loopback-only `McpHttpBridge`
 (`docs/agent/mcp-resources.md` § HTTP 传输): one `/mcp` endpoint, the
 session id minted at `initialize` and required afterwards, `DELETE` on
 `bridge.stop()`.

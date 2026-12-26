@@ -160,6 +160,17 @@ export type Pending = {
   timer: NodeJS.Timeout;
 };
 
+/** fetch options of one HTTP transport call. `redirect: "error"` is part of
+ * the type: every call goes through McpBridge.httpFetchInit, so no call site
+ * can opt into following a redirect off the loopback endpoint. */
+type HttpFetchInit = {
+  method: "POST" | "DELETE";
+  redirect: "error";
+  headers: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+};
+
 /** MCP ids contain ":" which some providers reject; sanitize for Pi/OpenAI.
  * Lives beside the bridge (not in the extension shell) so the mapping is
  * importable — and therefore contract-testable — from node --test
@@ -456,7 +467,7 @@ export class McpBridge {
     // GOAL 01 WP D: HTTP transport — "start" is the initialize handshake
     // over POST (no child to spawn). A misconfigured endpoint rejects here
     // with the typed HTTP_ENDPOINT_INVALID error.
-    if (this.httpEndpoint || this.httpConfigError) {
+    if (this.httpSelected) {
       if (this.httpInitialized) return Promise.resolve();
       if (this.starting) return this.starting;
       this.starting = this.httpStart().finally(() => {
@@ -886,7 +897,7 @@ export class McpBridge {
     // GOAL 01 WP D: HTTP transport — the session handshake substitutes for
     // the spawn; everything else mirrors the stdio flow (fast path when the
     // generation is initialized, otherwise queue on start()).
-    if (this.httpEndpoint || this.httpConfigError) {
+    if (this.httpSelected) {
       if (this.httpInitialized && !this.starting) {
         return this.httpSendRequest(method, params, signal);
       }
@@ -1033,7 +1044,7 @@ export class McpBridge {
     // dropped by the server with a note (loopback single-session posture);
     // resources/updated consumers fall back to polling, exactly like a
     // push-less stdio server (r43 fallback).
-    if (this.httpEndpoint) {
+    if (this.httpSelected) {
       this.httpSendNotification(method, params);
       return;
     }
@@ -1074,7 +1085,7 @@ export class McpBridge {
     // an orphaned loopback session, which the server reaps via the
     // crash-recovery rule (a header-less initialize replaces it) — the same
     // posture as a stdio client dying without a clean EOF.
-    if (this.httpEndpoint || this.httpConfigError) {
+    if (this.httpSelected) {
       this.httpStop();
       return;
     }
@@ -1094,7 +1105,7 @@ export class McpBridge {
    * child would leak. */
   killNow(): void {
     // GOAL 01 WP D: HTTP transport has no child to kill.
-    if (this.httpEndpoint || this.httpConfigError) return;
+    if (this.httpSelected) return;
     const child = this.child;
     if (!child || this.exited) return;
     try {
@@ -1107,7 +1118,7 @@ export class McpBridge {
   /** True when the child process is alive (for exprs_status liveness). */
   get alive(): boolean {
     // GOAL 01 WP D: an initialized HTTP session is the liveness analog.
-    if (this.httpEndpoint || this.httpConfigError) {
+    if (this.httpSelected) {
       return this.httpInitialized && !this.stopped;
     }
     return !!this.child && !this.exited;
@@ -1139,10 +1150,38 @@ export class McpBridge {
   // capabilities, onGeneration) mirrors spawnAndInitialize so the shell's
   // drift detection works unchanged over HTTP.
 
-  /** Session headers for a post-initialize request (empty until the
-   * initialize response minted the session). */
-  private httpSessionHeaders(): Record<string, string> {
-    return this.httpSessionId ? { "Mcp-Session-Id": this.httpSessionId } : {};
+  /** True when the env var selected the HTTP transport — with a valid
+   * endpoint or with a rejected value (the HTTP branch then fails typed). The
+   * one predicate every transport switch consults; unset means stdio. */
+  private get httpSelected(): boolean {
+    return Boolean(this.httpEndpoint || this.httpConfigError);
+  }
+
+  /** Headers of every JSON-RPC POST: the session id rides each request once
+   * the initialize response minted it (none until then). */
+  private httpJsonHeaders(): Record<string, string> {
+    return {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...(this.httpSessionId ? { "Mcp-Session-Id": this.httpSessionId } : {}),
+    };
+  }
+
+  /** fetch options for every HTTP transport call — the single place the
+   * loopback invariant is enforced on the wire: fetch follows redirects by
+   * default, so a 307/308 answered by whatever listens on the loopback port
+   * would re-send this request's body to a non-loopback location. A redirect
+   * is a transport error instead. */
+  private httpFetchInit(
+    method: HttpFetchInit["method"],
+    headers: Record<string, string>,
+    body?: string,
+    signal?: AbortSignal,
+  ): HttpFetchInit {
+    const init: HttpFetchInit = { method, redirect: "error", headers };
+    if (body !== undefined) init.body = body;
+    if (signal) init.signal = signal;
+    return init;
   }
 
   /** One HTTP POST carrying one JSON-RPC message. Enforces the same
@@ -1180,21 +1219,10 @@ export class McpBridge {
       controller.abort();
     }, timeoutMs);
     try {
-      const response = await fetch(this.httpEndpoint!, {
-        method: "POST",
-        // Loopback-only is a transport invariant, not just an env check: fetch
-        // follows redirects by default, so a 307/308 answered by whatever
-        // listens on the loopback port would re-send this request's body to a
-        // non-loopback location. A redirect is a transport error instead.
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-          ...this.httpSessionHeaders(),
-        },
-        body: payload,
-        signal: controller.signal,
-      });
+      const response = await fetch(
+        this.httpEndpoint!,
+        this.httpFetchInit("POST", this.httpJsonHeaders(), payload, controller.signal),
+      );
       const sessionId = response.headers.get("mcp-session-id");
       const text = await response.text();
       let body: any = null;
@@ -1411,18 +1439,11 @@ export class McpBridge {
       );
       return;
     }
-    fetch(this.httpEndpoint!, {
-      method: "POST",
-      redirect: "error", // loopback-only is a transport invariant
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        ...this.httpSessionHeaders(),
+    fetch(this.httpEndpoint!, this.httpFetchInit("POST", this.httpJsonHeaders(), payload)).catch(
+      (err) => {
+        console.error(`exp-rs bridge: notification ${method} failed: ${err?.message ?? err}`);
       },
-      body: payload,
-    }).catch((err) => {
-      console.error(`exp-rs bridge: notification ${method} failed: ${err?.message ?? err}`);
-    });
+    );
   }
 
   /** HTTP stop: end the server-side session with DELETE and reset the
@@ -1437,11 +1458,7 @@ export class McpBridge {
     this.child = null;
     activeBridges.delete(this);
     if (endpoint && session) {
-      fetch(endpoint, {
-        method: "DELETE",
-        redirect: "error", // loopback-only is a transport invariant
-        headers: { "Mcp-Session-Id": session },
-      })
+      fetch(endpoint, this.httpFetchInit("DELETE", { "Mcp-Session-Id": session }))
         .then((response) => {
           if (!response.ok && response.status !== 404) {
             console.error(

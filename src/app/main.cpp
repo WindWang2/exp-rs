@@ -186,8 +186,14 @@ int main(int argc, char *argv[])
                 return EXIT_FAILURE;
             }
             const QString portText = QString::fromLatin1(argv[++i]);
-            bool portOk = false;
-            const unsigned long parsedPort = portText.toULong(&portOk);
+            // Digits only: the port is a decimal literal, not a number a
+            // QString numeric conversion would coerce — "+80" or " 80" is
+            // refused, never silently bound.
+            bool digitsOnly = !portText.isEmpty();
+            for (const QChar c : portText)
+                digitsOnly = digitsOnly && c.isDigit();
+            bool portOk = digitsOnly;
+            const unsigned long parsedPort = digitsOnly ? portText.toULong(&portOk) : 0;
             if (!portOk || parsedPort > 65535) {
                 std::fputs("sicnu_geo_rs: --mcp-http expects a port in 0..65535\n", stderr);
                 return EXIT_FAILURE;
