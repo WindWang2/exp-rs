@@ -172,7 +172,11 @@ QByteArray sampleCheckpointPayload( const ConversationCheckpointBinding &binding
   };
   const QJsonObject doc{
     { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) },
-    { QStringLiteral( "piVersion" ), QStringLiteral( "1.8.0" ) },
+    // Pin-drift note: the store admits exactly kPinnedPiVersion (full) and
+    // kLegacyPiVersion (history-only) — currently 1.11.0/1.10.0; anything
+    // else is refused as unsupported. Keep this fixture on the pinned
+    // version or the very first saveCompleted dies at admission.
+    { QStringLiteral( "piVersion" ), QStringLiteral( "1.11.0" ) },
     { QStringLiteral( "checkpointId" ), QStringLiteral( "ckpt-1" ) },
     { QStringLiteral( "completedRunId" ), QStringLiteral( "run-1" ) },
     { QStringLiteral( "projectId" ), binding.projectId },
