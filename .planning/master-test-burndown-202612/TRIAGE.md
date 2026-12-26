@@ -85,3 +85,19 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 ### 方法论教训
 - 审计/测试陈旧率高：多族 oracle 指向已被刻意重设计的行为（resolver、zero-variance），核销 = oracle 更新非生产修复
 - 实证树快速通道价值持续：test_rs_operators 大二进制构建 ~10min 一波
+
+
+## 批次 4/5 与派生数据核销波
+
+### 已修复推送
+- **mixed_w4_23/38 source-pin**：oracle 跟踪刻意重设计（parseBounded 原语 #2862、interference 非 schema-required #2771）——实证绿 106/12 + 75/4
+- **promotion ×4**：`#2865` 刻意加固要求 ModelAssisted 注记带非空 generation_config——fixture 陈旧，补 promotion pipeline 参数为诚实配置。**单 fixture 修复治愈全部 4 例**，311 断言/19 例绿
+
+### 重大核销：派生数据族全 FRESH
+合并后 master 本地全量检查：`scientific-recipes/algorithm-meta/contract-snapshots/help-surface/labs-docs` 等**全部 FRESH**。旧基线 ~19 个派生漂移门禁失败系 pre-merge 漂移，`#2877` 再同步已治愈——待新鲜 CI 确认即可核销。注意 checker 的 "family shrank/unlistable" 报告在构建树过渡态下可瞬态假阳性，重跑即消。
+
+### kmeans scale（#4720）调查排除清单
+- ✅ scaler.fit/transform 实现正确（population std，kMinStd 兜底）
+- ✅ pipeline tile 预测应用 cfg.scaler（rs_classification_pipeline.cpp:1211）
+- ✅ maxSamples=0 语义 = 全像素
+- ❓ 残余嫌疑：cv::kmeans 迭代+even-row 确定性 seeding 的局部最优——z 空间全局最优 {A,C}/{B,D} 但 Lloyd 迭代不保证全局。需后端 seeding 轨迹分析，非机械修复
