@@ -5,7 +5,8 @@
 // listing) is checkable without decrypting.
 //
 // Standard building blocks only (no home-grown primitives):
-//   SHA-256 (FIPS 180-4, self-implemented like output_export.cpp's),
+//   SHA-256 (FIPS 180-4, via the repository's single platform/digest
+//   implementation — ADR 0218),
 //   HMAC-SHA256 (RFC 2104), PBKDF2-HMAC-SHA256 (RFC 8018, default 600000
 //   iterations), AES-256-CTR (NIST SP 800-38A) via the pluggable cipher
 //   backend, Encrypt-then-MAC composition. Qt has no block cipher, so the
@@ -200,8 +201,8 @@ std::unique_ptr<OutputCryptoBackend> makeDefaultCryptoBackend();
 // Exposed for published-vector tests (test_output_crypto.cpp) and reuse; the
 // container entry points only consume them through derive/mac paths below.
 
-/// One-shot SHA-256 over @p length bytes (FIPS 180-4, self-implemented — the
-/// same precedent as output_export.cpp's own SHA-256).
+/// One-shot SHA-256 over @p length bytes (FIPS 180-4, via the repository's
+/// single platform/digest implementation — ADR 0218).
 void sha256Bytes( const uint8_t *data, size_t length, uint8_t out[32] );
 
 /// Streaming SHA-256 of a file in 64 KiB chunks; false when the file cannot
@@ -211,15 +212,15 @@ bool sha256FileBytes( const std::string &path, uint8_t out[32] );
 /// HMAC-SHA256 (RFC 2104) with cached ipad/opad midstates: construction is
 /// O(key), every update() is O(data), any split of the byte stream yields
 /// the same digest.
-class HmacSha256
+class Hmac
 {
 public:
     /// @p keyLen may exceed the 64-byte block (RFC 2104 long-key path).
-    HmacSha256( const uint8_t *key, size_t keyLen );
-    HmacSha256( const SecureBytes &key );
-    ~HmacSha256();
-    HmacSha256( const HmacSha256 & ) = delete;
-    HmacSha256 &operator=( const HmacSha256 & ) = delete;
+    Hmac( const uint8_t *key, size_t keyLen );
+    Hmac( const SecureBytes &key );
+    ~Hmac();
+    Hmac( const Hmac & ) = delete;
+    Hmac &operator=( const Hmac & ) = delete;
     void update( const void *data, size_t length );
     void final( uint8_t out[32] );
 
@@ -227,6 +228,11 @@ private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 };
+
+/// Historical name (pre-ADR 0218). HMAC-SHA256 is an HMAC construction over
+/// the single digest, not a second SHA-256 implementation; the alias keeps
+/// every call site and published-vector test unchanged.
+using HmacSha256 = Hmac;
 
 /// PBKDF2-HMAC-SHA256 (RFC 8018) with midstate caching (600000 iterations
 /// defaults well under a second on one core).

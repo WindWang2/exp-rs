@@ -10,7 +10,7 @@
 #include "geospatial/io/param_guard.h"
 #include "geospatial/metadata/canonical_metadata.h"
 #include "geospatial/util/atomic_fs.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "geospatial/util/time_normalization.h"
 
 #include <algorithm>
@@ -67,7 +67,7 @@ std::string datasetSha256Hex( const std::string &path )
   std::ifstream file( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !file )
     throw GeoError( ErrorCode::IoError, "digest: cannot open " + path );
-  Sha256 digest;
+  sicnu::digest::Sha256 digest;
   std::vector<char> chunk( kDigestChunkBytes );
   while ( file )
   {
@@ -78,7 +78,7 @@ std::string datasetSha256Hex( const std::string &path )
   }
   if ( file.bad() )
     throw GeoError( ErrorCode::IoError, "digest: read failed for " + path );
-  return toHex( digest.finalize() );
+  return sicnu::digest::toHex( digest.finalize() );
 }
 
 std::string finalizeManifestPath( const std::string &mainPath )

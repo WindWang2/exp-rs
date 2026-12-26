@@ -19,7 +19,8 @@
     metadata inspector. A missing manifest is a FAILED verification
     (fail-closed) — callers who deal with legacy files must say so via
     allowMissingManifest and get the absence reported either way.
-  * Digests use sicnu::geo::Sha256 (the platform's only hash authority).
+  * Digests use sicnu::digest::Sha256 (the repository's single hash
+  * authority, ADR 0218).
  ***************************************************************************/
 
 #ifndef SICNU_GEOSPATIAL_IO_FINALIZE_MANIFEST_H

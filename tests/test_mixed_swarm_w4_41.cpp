@@ -276,13 +276,14 @@ TEST_CASE( "preflight tool surface parses subject-scoped acknowledgements",
     } );
 }
 
-TEST_CASE( "preflight sha256 remains the canonical-implementation candidate with correct constants",
+TEST_CASE( "the single digest implementation keeps the FIPS 180-4 constants",
            "[mixed][w4_41][preflight]" )
 {
-    // F-S-preflight-02-01: consolidation is cross-file; pin that the owned
-    // implementation keeps the FIPS 180-4 initial state and round constants
-    // so any future shared authority can diff the copies against it.
-    const std::string cpp = readRepoText( "src/preflight/sha256.cpp" );
+    // F-S-preflight-02-01: pin that the digest implementation keeps the
+    // FIPS 180-4 initial state and round constants. ADR 0218 retired the
+    // per-module copies (preflight/sha256.cpp among them); the pin now
+    // guards the one shared authority they all converged on.
+    const std::string cpp = readRepoText( "src/platform/digest.cpp" );
     requireAll( cpp, {
         "0x6a09e667", "0xbb67ae85", "0x3c6ef372", "0xa54ff53a",
         "0x510e527f", "0x9b05688c", "0x1f83d9ab", "0x5be0cd19",

@@ -8,7 +8,7 @@
 #include "geospatial/remote/range_cache_disk.h"
 
 #include "geospatial/util/atomic_fs.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -75,7 +75,7 @@ std::string blockFileName( const std::string &basisHash, std::uint64_t blockInde
 std::vector<unsigned char> serializeBlock( const std::string &basisHash, std::uint64_t blockIndex,
                                            const unsigned char *data, std::size_t size )
 {
-  Sha256 integrity;
+  sicnu::digest::Sha256 integrity;
   integrity.update( basisHash );
   integrity.update( std::to_string( blockIndex ) );
   integrity.update( data, size );
@@ -124,7 +124,7 @@ ParsedBlock parseBlock( const std::string &basisHash, const std::vector<unsigned
   // Integrity: the stored digest must recompute over (basis, index, data).
   const unsigned char *storedDigest = raw.data() + 20;
   const unsigned char *data = raw.data() + 4 + 8 + 8 + 32;
-  Sha256 integrity;
+  sicnu::digest::Sha256 integrity;
   integrity.update( basisHash );
   integrity.update( std::to_string( parsed.blockIndex ) );
   integrity.update( data, parsed.dataSize );
@@ -340,7 +340,7 @@ bool RangeDiskBlockStore::readBlock( const std::string &basis, std::uint64_t blo
     std::lock_guard<std::mutex> lock( state.mutex );
     directory = state.directory; // configure() may reassign it concurrently
   }
-  const std::string basisHash = sha256Hex( basis );
+  const std::string basisHash = sicnu::digest::sha256Hex( basis );
   // Path values stay UTF-8 bytes by repo convention: pathToUtf8 (never
   // fs::path::string(), which re-encodes into the Windows ANSI code page),
   // and the C file API goes through fileOpenUtf8 so the open widens back to
@@ -429,7 +429,7 @@ void RangeDiskBlockStore::putBlock( const std::string &basis, std::uint64_t bloc
     std::lock_guard<std::mutex> lock( state.mutex );
     if ( !state.enabled )
       return;
-    const std::string basisHash = sha256Hex( basis );
+    const std::string basisHash = sicnu::digest::sha256Hex( basis );
     const std::string finalName = blockFileName( basisHash, blockIndex );
     const fs::path directory = sicnu::portable::pathFromUtf8( state.directory );
     const std::string unique = std::to_string( currentProcessId() ) + "." +
@@ -440,7 +440,7 @@ void RangeDiskBlockStore::putBlock( const std::string &basis, std::uint64_t bloc
     finalPath = sicnu::portable::pathToUtf8( directory / sicnu::portable::pathFromUtf8( finalName ) );
   }
 
-  const std::string basisHash = sha256Hex( basis ); // recomputed: cheap vs. shared state
+  const std::string basisHash = sicnu::digest::sha256Hex( basis ); // recomputed: cheap vs. shared state
   const std::vector<unsigned char> serialized = serializeBlock( basisHash, blockIndex, data, size );
 
   std::FILE *file = sicnu::portable::fileOpenUtf8( tempPath, "wb" );

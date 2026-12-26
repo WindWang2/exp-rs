@@ -110,6 +110,59 @@ and carries the rejection path. Renaming the surface to `exprs__` touches
 `mcp_bridge.ts` (owned by the outputs-management track) and is a recorded
 follow-up, not a silent gap.
 
+### HTTP transport (`EXP_RS_MCP_HTTP`, GOAL 01 wiring follow-up)
+
+By default the extension spawns `exp-rs --mcp` and speaks JSON-RPC over
+stdio. Setting `EXP_RS_MCP_HTTP` switches `McpBridge` to MCP Streamable
+HTTP **inside the same class** (the transport stays one implementation;
+`pi/test/no_drift.test.mjs` keeps it that way):
+
+```bash
+# start the server on a fixed loopback port...
+sicnu_geo_rs --mcp-http 8765 &
+# ...or port 0 (random); the resolved port is printed as one stdout line:
+sicnu_geo_rs --mcp-http 0 &        # → {"mcp_http_port": 53291}
+export EXP_RS_MCP_HTTP=http://127.0.0.1:53291
+pi                                  # the extension now drives HTTP, not stdio
+```
+
+Accepted forms are exactly `http://127.0.0.1:<port>`, `http://localhost:<port>`
+and `http://[::1]:<port>` — loopback only, explicit port, `http` scheme.
+The value names the server's **origin**: the bridge posts to that server's
+single `/mcp` endpoint (an empty or root path is normalized onto `/mcp`;
+the server answers any other path with 404 `unknown endpoint`). Anything
+else is a typed `HTTP_ENDPOINT_INVALID` failure at the first
+request; the bridge never silently falls back to spawning a child. The
+loopback check is on the URL text: `localhost` is resolved by the operating
+system's resolver, so a host that maps that name off loopback is outside the
+bridge's control — the `127.0.0.1` form is the one to use where that
+matters. The server side is the loopback-only `McpHttpBridge`
+(`docs/agent/mcp-resources.md` § HTTP 传输): one `/mcp` endpoint, the
+session id minted at `initialize` and required afterwards, `DELETE` on
+`bridge.stop()`.
+
+Known shape differences over HTTP (all deliberate, documented): the bridge
+opens **no SSE channel**, so server→client push (`resources/updated`) is
+dropped server-side with a note and consumers fall back to polling — the
+same degradation a push-less stdio server exercises (`r43` fallback); a
+`bridge.stop()` inside the process-exit hook cannot await the `DELETE`, so
+an orphaned loopback session may survive until the server's crash-recovery
+rule reaps it (a header-less `initialize` replaces it). Loopback-only is a
+**transport invariant**, not just an env check: every request is sent with
+`redirect: "error"`, so a 307/308 answered by whatever listens on the
+loopback port can never forward the request body elsewhere. Failure
+semantics mirror the stdio path's typed contract: a server-originated
+JSON-RPC error passes through untyped and keeps the session; a request past
+its deadline is `REQUEST_TIMEOUT` and sends `notifications/cancelled`; a
+server that went away (connection refused, dropped connection) answers
+`CHILD_EXITED` (retryable) and the next request re-initializes — the
+lazy-respawn analog. `exprs_status` reports `transport: http|stdio` (and
+`details.transport`) so the active transport is observable.
+`pi/test/r45_c_http_transport.test.mjs` pins these floors: endpoint parsing,
+stdio-unchanged (env unset), HTTP roundtrip + DELETE against a strict
+stand-in of the endpoint contract, the four failure semantics, and the real
+`--mcp-http 0` entry (honest skip when the binary is not built).
+
 ### Compatibility with Pi 1.11.0 (GOAL 05 WP C)
 
 The bridge's test-time devDependency (`pi/package.json`) pins the standalone

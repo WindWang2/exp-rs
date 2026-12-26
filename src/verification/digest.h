@@ -1,10 +1,10 @@
 /***************************************************************************
   digest.h — the single hashing seam of the verification core (Slice A)
 
-  The repo already has exactly one SHA-256 implementation
-  (src/geospatial/util/sha256.h) and policy requires there be exactly one. So
-  this header deliberately contains NO hash code; it only decides WHAT gets
-  hashed.
+  The repo has exactly one SHA-256 implementation
+  (src/platform/digest.{h,cpp}, ADR 0218) and policy requires there be
+  exactly one. So this header deliberately contains NO hash code; it only
+  decides WHAT gets hashed.
 
   That decision is the whole point of the file. Hashing jsoncpp's default
   writer output would hash member insertion order and platform float

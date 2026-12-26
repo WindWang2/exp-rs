@@ -20,7 +20,7 @@
 #include "exprs/plugin_package.h"
 #include "exprs/plugin_snapshot.h"
 #include "exprs/version.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "platform/portable.h"
 
 #include <cctype>
@@ -554,7 +554,7 @@ TEST_CASE("plugin packages cover every payload file and support an external trus
                                 std::ios::binary);
     const std::string manifestBytes((std::istreambuf_iterator<char>(manifestInput)),
                                     std::istreambuf_iterator<char>());
-    const std::string digest = sicnu::geo::sha256Hex(manifestBytes);
+    const std::string digest = sicnu::digest::sha256Hex(manifestBytes);
     {
         std::ofstream store(sicnu::portable::pathFromUtf8(trustStore), std::ios::trunc);
         store << "{\"org.r32.t05\":\"" << digest << "\"}";

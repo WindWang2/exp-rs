@@ -80,6 +80,9 @@
 #include "session/safe_mode.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "agent/mcp_server.h"
+#include "agent/mcp_http_bridge.h"
+#include "app/shell/processing_job_adapter.h"
+#include "processing/framework/run_record_store.h"
 #include "agent/cartography/cartography_operators.h"
 #include "agent/workspace_state.h"
 #include "agent/tools/agent_session_adapter.h"
@@ -165,10 +168,37 @@ int main(int argc, char *argv[])
     sicnu::data::installGeospatialInputIdentityResolver();
 
     bool mcpMode = false;
+    bool mcpHttpMode = false;
+    unsigned mcpHttpPort = 0;
     bool toolQueryMode = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--mcp") == 0) {
             mcpMode = true;
+        }
+        else if (strcmp(argv[i], "--mcp-http") == 0) {
+            // MCP Streamable HTTP transport (ADR 0217, wiring follow-up):
+            // `--mcp-http <port>`, 0 = pick a random free port; the resolved
+            // port is announced as one JSON line on stdout. Loopback-only by
+            // design — this entry takes no address argument.
+            mcpHttpMode = true;
+            if (i + 1 >= argc) {
+                std::fputs("usage: sicnu_geo_rs --mcp-http <port> (0 = random free port)\n", stderr);
+                return EXIT_FAILURE;
+            }
+            const QString portText = QString::fromLatin1(argv[++i]);
+            // Digits only: the port is a decimal literal, not a number a
+            // QString numeric conversion would coerce — "+80" or " 80" is
+            // refused, never silently bound.
+            bool digitsOnly = !portText.isEmpty();
+            for (const QChar c : portText)
+                digitsOnly = digitsOnly && c.isDigit();
+            bool portOk = digitsOnly;
+            const unsigned long parsedPort = digitsOnly ? portText.toULong(&portOk) : 0;
+            if (!portOk || parsedPort > 65535) {
+                std::fputs("sicnu_geo_rs: --mcp-http expects a port in 0..65535\n", stderr);
+                return EXIT_FAILURE;
+            }
+            mcpHttpPort = static_cast<unsigned>(parsedPort);
         }
         else if (strcmp(argv[i], "--export-tools") == 0
                  || strcmp(argv[i], "--export-openai-tools") == 0
@@ -184,7 +214,7 @@ int main(int argc, char *argv[])
     // Heap-allocated to avoid destructor crash during DSO cleanup. Machine-readable
     // tool queries must work on display-less hosts just like --mcp, so they use
     // the non-GUI application path as well.
-    QgsApplication *app = new QgsApplication(argc, argv, !( mcpMode || toolQueryMode ));
+    QgsApplication *app = new QgsApplication(argc, argv, !( mcpMode || mcpHttpMode || toolQueryMode ));
     app->setApplicationName("SICNU GEO RS");
     app->setApplicationDisplayName(QStringLiteral("RS Studio"));
     app->setApplicationVersion("1.0");
@@ -316,7 +346,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (mcpMode) {
+    if (mcpMode || mcpHttpMode) {
         std::cerr << "Initializing MCP Mode..." << std::endl;
         // Review P1-1/P1-2: resolve the workspace sandbox (default-deny: an
         // unset SICNU_MCP_WORKSPACE falls back to the CWD, or
@@ -401,6 +431,46 @@ int main(int argc, char *argv[])
         // command, and the desktop Control Center — productionAgentOpsDriver
         // owns the process-lifetime seams/driver/provider.
         int result = 0;
+        if ( mcpHttpMode ) {
+            // Streamable HTTP transport (ADR 0217 wiring follow-up): the
+            // bridge owns a transport-adapted McpServer; the stdio start()
+            // seam is NOT used (no StdinReader), so the two public headless
+            // services start() performs are registered here explicitly —
+            // dependency injection at the host, not a new authority in the
+            // bridge.
+            McpHttpBridge bridge;
+            bridge.server()->setDataManager( mcpDataManager.get() );
+            bridge.server()->setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
+            ProcessingJobAdapter::registerProcessingJobExecutor();
+            // Same provider the stdio start() installs (mcp_server.cpp — the
+            // verbatim twin), so MCP sessions persist run records per
+            // workspace on this transport too.
+            sicnu::run_history::setRunRecordStorePathProvider( []() -> std::string {
+              sicnu::workspace::WorkspaceService *service =
+                  sicnu::agent::AgentServices::instance().workspaceService();
+              if ( !service || !service->isStoreOpen() )
+                  return {};
+              return service->storePath().toStdString();
+            } );
+            QString bindError;
+            // Loopback only — the bridge refuses any other address in the
+            // API itself; this entry passes 127.0.0.1 explicitly.
+            if ( !bridge.listen( QHostAddress::LocalHost,
+                                 static_cast<quint16>( mcpHttpPort ), &bindError ) ) {
+                std::fputs( "sicnu_geo_rs: --mcp-http could not bind loopback: ", stderr );
+                std::fputs( bindError.toUtf8().constData(), stderr );
+                std::fputs( "\n", stderr );
+                result = EXIT_FAILURE;
+            } else {
+                std::printf( "{\"mcp_http_port\": %u}\n", static_cast<unsigned>( bridge.port() ) );
+                std::fflush( stdout );
+                result = app->exec();
+            }
+            // The bridge closes the listener, every connection and the
+            // session in its destructor. End its lifetime before shutting
+            // down the engines and before deleting QApplication.
+        }
+        else
         {
             McpServer server;
             server.setDataManager( mcpDataManager.get() );

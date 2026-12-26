@@ -11,8 +11,9 @@
 #   sicnu_verify_adapters       — pure C++20 + jsoncpp + sicnu_verifier
 #   sicnu_verify_adapters_gdal  — adds the grid probe over Sicnu::Geospatial
 #
-# The verifier leaf itself keeps its zero-dependency discipline: these
-# adapters live OUTSIDE src/verify by contract (see src/verify/CMakeLists.txt).
+# The verifier core itself stays dependency-light (jsoncpp + contracts):
+# these adapters live OUTSIDE the core's directories by contract (see
+# src/verification/CMakeLists.txt and the src/verify forwarding layer).
 
 add_library( sicnu_verify_adapters STATIC
     bounded_io.cpp
@@ -31,8 +32,9 @@ set_target_properties( sicnu_verify_adapters PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
 
-# jsoncpp arrives transitively through sicnu_verifier's PUBLIC link; the
-# adapter layer links the leaf, never around it.
+# jsoncpp arrives transitively through sicnu_verifier's PUBLIC link (the
+# compat target forwards to sicnu_verification); the adapter layer links the
+# core, never around it.
 target_link_libraries( sicnu_verify_adapters PUBLIC sicnu_verifier )
 
 # Layer guard — LAST so it observes every link declared above: the adapter

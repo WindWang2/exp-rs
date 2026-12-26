@@ -6,6 +6,8 @@
 // primitive (DECISIONS D-1).
 #include "processing/framework/output_crypto.h"
 
+#include "platform/digest.h"
+
 #include <json/json.h>
 
 #include <algorithm>
@@ -49,135 +51,13 @@ constexpr size_t kMaxVaultEntries = 100000;
 constexpr char kHdrDomain[] = "SICNU vault hdr";
 constexpr char kFilDomain[] = "SICNU vault fil";
 
-// ── SHA-256 core (FIPS 180-4) ──────────────────────────────────────────────
-
-constexpr uint32_t kK[64] = {
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-};
-
-inline uint32_t rotr( uint32_t x, unsigned n )
-{
-    return ( x >> n ) | ( x << ( 32 - n ) );
-}
-
-struct Sha256Core
-{
-    uint32_t h[8];
-    uint64_t totalLen = 0;
-    uint8_t buffer[kShaBlock];
-    size_t bufLen = 0;
-
-    void init()
-    {
-        h[0] = 0x6a09e667;
-        h[1] = 0xbb67ae85;
-        h[2] = 0x3c6ef372;
-        h[3] = 0xa54ff53a;
-        h[4] = 0x510e527f;
-        h[5] = 0x9b05688c;
-        h[6] = 0x1f83d9ab;
-        h[7] = 0x5be0cd19;
-        totalLen = 0;
-        bufLen = 0;
-    }
-
-    static void compress( uint32_t state[8], const uint8_t block[64] )
-    {
-        uint32_t w[64];
-        for ( int i = 0; i < 16; ++i )
-        {
-            w[i] = ( uint32_t( block[i * 4] ) << 24 ) | ( uint32_t( block[i * 4 + 1] ) << 16 ) |
-                   ( uint32_t( block[i * 4 + 2] ) << 8 ) | uint32_t( block[i * 4 + 3] );
-        }
-        for ( int i = 16; i < 64; ++i )
-        {
-            const uint32_t s0 = rotr( w[i - 15], 7 ) ^ rotr( w[i - 15], 18 ) ^ ( w[i - 15] >> 3 );
-            const uint32_t s1 = rotr( w[i - 2], 17 ) ^ rotr( w[i - 2], 19 ) ^ ( w[i - 2] >> 10 );
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-        uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
-        uint32_t e = state[4], f = state[5], g = state[6], hh = state[7];
-        for ( int i = 0; i < 64; ++i )
-        {
-            const uint32_t s1 = rotr( e, 6 ) ^ rotr( e, 11 ) ^ rotr( e, 25 );
-            const uint32_t ch = ( e & f ) ^ ( ~e & g );
-            const uint32_t t1 = hh + s1 + ch + kK[i] + w[i];
-            const uint32_t s0 = rotr( a, 2 ) ^ rotr( a, 13 ) ^ rotr( a, 22 );
-            const uint32_t maj = ( a & b ) ^ ( a & c ) ^ ( b & c );
-            const uint32_t t2 = s0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
-        }
-        state[0] += a;
-        state[1] += b;
-        state[2] += c;
-        state[3] += d;
-        state[4] += e;
-        state[5] += f;
-        state[6] += g;
-        state[7] += hh;
-    }
-
-    void absorb( const uint8_t *data, size_t length )
-    {
-        totalLen += length;
-        while ( length > 0 )
-        {
-            if ( bufLen == 0 && length >= kShaBlock )
-            {
-                compress( h, data );
-                data += kShaBlock;
-                length -= kShaBlock;
-                continue;
-            }
-            const size_t take = std::min( length, kShaBlock - bufLen );
-            std::memcpy( buffer + bufLen, data, take );
-            bufLen += take;
-            data += take;
-            length -= take;
-            if ( bufLen == kShaBlock )
-            {
-                compress( h, buffer );
-                bufLen = 0;
-            }
-        }
-    }
-
-    /// Standard padding + last blocks. The core is NOT reusable after final.
-    void finish( uint8_t out[32] )
-    {
-        const uint64_t bitLen = totalLen * 8;
-        // 0x80 + zero padding + 8-byte length, appended in one absorb.
-        const size_t padLen = ( bufLen < 56 ) ? ( 56 - bufLen ) : ( 120 - bufLen );
-        uint8_t tail[72];
-        std::memset( tail, 0, sizeof( tail ) );
-        tail[0] = 0x80;
-        for ( int i = 0; i < 8; ++i )
-            tail[padLen + i] = static_cast<uint8_t>( bitLen >> ( 56 - i * 8 ) );
-        absorb( tail, padLen + 8 );
-        for ( int i = 0; i < 8; ++i )
-        {
-            out[i * 4] = static_cast<uint8_t>( h[i] >> 24 );
-            out[i * 4 + 1] = static_cast<uint8_t>( h[i] >> 16 );
-            out[i * 4 + 2] = static_cast<uint8_t>( h[i] >> 8 );
-            out[i * 4 + 3] = static_cast<uint8_t>( h[i] );
-        }
-    }
-};
-
+// ── SHA-256 (FIPS 180-4) via the repository's single implementation ───────
+//
+// The compression function used to live here (with an absorb() fast path and
+// raw word-array midstate plumbing). ADR 0218 converges every digest in the
+// repo on sicnu::digest::Sha256; the HMAC/PBKDF2 midstate trick survives by
+// copying the small streaming object after update(key block) — the same
+// one-block-per-compression cost as the cached-word form.
 // ── HMAC-SHA256 (RFC 2104) with cached midstates ───────────────────────────
 
 } // namespace
@@ -186,12 +66,11 @@ struct Sha256Core
 // member type inside an anonymous namespace would create a distinct
 // internal-linkage type and leave unique_ptr<Impl> staring at an incomplete
 // type (caught by the first build).
-struct HmacSha256::Impl
+struct Hmac::Impl
 {
-    Sha256Core inner;
-    Sha256Core outer;
-    uint32_t innerMid[8];
-    uint32_t outerMid[8];
+    sicnu::digest::Sha256 innerBase; // midstate after update(ipad)
+    sicnu::digest::Sha256 outerBase; // midstate after update(opad)
+    sicnu::digest::Sha256 inner;     // working copy of innerBase
     bool finished = false;
 
     void setKey( const uint8_t *key, size_t keyLen )
@@ -216,17 +95,11 @@ struct HmacSha256::Impl
             ipad[i] = block[i] ^ 0x36;
             opad[i] = block[i] ^ 0x5c;
         }
-        inner.init();
-        Sha256Core::compress( inner.h, ipad );
-        std::memcpy( innerMid, inner.h, sizeof( innerMid ) );
-        inner.totalLen = kShaBlock;
-        inner.bufLen = 0;
-
-        outer.init();
-        Sha256Core::compress( outer.h, opad );
-        std::memcpy( outerMid, outer.h, sizeof( outerMid ) );
-        outer.totalLen = kShaBlock;
-        outer.bufLen = 0;
+        innerBase = sicnu::digest::Sha256{};
+        innerBase.update( ipad, kShaBlock );
+        outerBase = sicnu::digest::Sha256{};
+        outerBase.update( opad, kShaBlock );
+        inner = innerBase;
 
         secureZero( block, sizeof( block ) );
         secureZero( ipad, sizeof( ipad ) );
@@ -235,7 +108,7 @@ struct HmacSha256::Impl
 
     void update( const uint8_t *data, size_t length )
     {
-        inner.absorb( data, length );
+        inner.update( data, length );
     }
 
     void finish( uint8_t out[32] )
@@ -248,72 +121,66 @@ struct HmacSha256::Impl
         }
         finished = true;
         uint8_t digest[32];
-        inner.finish( digest );
-        std::memcpy( outer.h, outerMid, sizeof( outerMid ) );
-        outer.totalLen = kShaBlock;
-        outer.bufLen = 0;
-        outer.absorb( digest, 32 );
-        outer.finish( out );
+        inner.finalize( digest );
+        sicnu::digest::Sha256 outer = outerBase;
+        outer.update( digest, 32 );
+        outer.finalize( out );
         secureZero( digest, sizeof( digest ) );
     }
 };
 
-HmacSha256::HmacSha256( const uint8_t *key, size_t keyLen )
+
+Hmac::Hmac( const uint8_t *key, size_t keyLen )
     : m_impl( std::make_unique<Impl>() )
 {
     m_impl->setKey( key, keyLen );
 }
 
-HmacSha256::HmacSha256( const SecureBytes &key )
-    : HmacSha256( key.data(), key.size() )
+Hmac::Hmac( const SecureBytes &key )
+    : Hmac( key.data(), key.size() )
 {
 }
 
-void HmacSha256::update( const void *data, size_t length )
+void Hmac::update( const void *data, size_t length )
 {
     m_impl->update( static_cast<const uint8_t *>( data ), length );
 }
 
-void HmacSha256::final( uint8_t out[32] )
+void Hmac::final( uint8_t out[32] )
 {
     m_impl->finish( out );
 }
 
-HmacSha256::~HmacSha256() = default;
+Hmac::~Hmac() = default;
 
 namespace
 {
 
 // ── PBKDF2-HMAC-SHA256 (RFC 8018) ──────────────────────────────────────────
 
-/// One HMAC evaluation with midstate reuse: inner = compress(innerMid, msg),
-/// outer = compress(outerMid, innerDigest||pad). msg must be ≤ 55 bytes so
-/// the inner digest fits one padded block (true for PBKDF2: messages are the
-/// 32-byte U values, or salt||i for the first round when salt is short —
-/// handled by the generic path below).
-void hmacMid( const uint32_t innerMid[8], const uint32_t outerMid[8], const uint8_t *msg,
-              size_t msgLen, uint8_t out[32] )
+/// One HMAC evaluation with midstate reuse: the midstate is the small
+/// streaming object copied after update(key block) — same compression count
+/// as the former raw-word form (inner = pad block + one padded message
+/// block). msg must be ≤ 55 bytes so the inner digest fits one padded block
+/// (true for PBKDF2: messages are the 32-byte U values, or salt||i for the
+/// first round when salt is short — handled by the generic path below).
+void hmacMid( const sicnu::digest::Sha256 &innerMid, const sicnu::digest::Sha256 &outerMid,
+              const uint8_t *msg, size_t msgLen, uint8_t out[32] )
 {
-    Sha256Core core;
-    std::memcpy( core.h, innerMid, sizeof( core.h ) );
-    core.totalLen = kShaBlock;
-    core.bufLen = 0;
-    core.absorb( msg, msgLen );
+    sicnu::digest::Sha256 inner = innerMid;
+    inner.update( msg, msgLen );
     uint8_t digest[32];
-    core.finish( digest );
-
-    std::memcpy( core.h, outerMid, sizeof( core.h ) );
-    core.totalLen = kShaBlock;
-    core.bufLen = 0;
-    core.absorb( digest, 32 );
-    core.finish( out );
+    inner.finalize( digest );
+    sicnu::digest::Sha256 outer = outerMid;
+    outer.update( digest, 32 );
+    outer.finalize( out );
     secureZero( digest, sizeof( digest ) );
 }
 
 void pbkdf2Block( const uint8_t *password, size_t passwordLen, const uint8_t *salt, size_t saltLen,
                   uint32_t iterations, uint32_t blockIndex, uint8_t out[32] )
 {
-    // Midstate setup per block (same ipad/opad math as HmacSha256::Impl).
+    // Midstate setup per block (same ipad/opad math as Hmac::Impl).
     uint8_t block[kShaBlock];
     if ( passwordLen > kShaBlock )
     {
@@ -332,20 +199,10 @@ void pbkdf2Block( const uint8_t *password, size_t passwordLen, const uint8_t *sa
         ipad[i] = block[i] ^ 0x36;
         opad[i] = block[i] ^ 0x5c;
     }
-    uint32_t innerMid[8];
-    uint32_t outerMid[8];
-    {
-        Sha256Core core;
-        core.init();
-        Sha256Core::compress( core.h, ipad );
-        std::memcpy( innerMid, core.h, sizeof( innerMid ) );
-    }
-    {
-        Sha256Core core;
-        core.init();
-        Sha256Core::compress( core.h, opad );
-        std::memcpy( outerMid, core.h, sizeof( outerMid ) );
-    }
+    sicnu::digest::Sha256 innerMid;
+    innerMid.update( ipad, kShaBlock );
+    sicnu::digest::Sha256 outerMid;
+    outerMid.update( opad, kShaBlock );
     secureZero( block, sizeof( block ) );
     secureZero( ipad, sizeof( ipad ) );
     secureZero( opad, sizeof( opad ) );
@@ -383,10 +240,8 @@ void pbkdf2Block( const uint8_t *password, size_t passwordLen, const uint8_t *sa
 
 void sha256Bytes( const uint8_t *data, size_t length, uint8_t out[32] )
 {
-    Sha256Core core;
-    core.init();
-    core.absorb( data, length );
-    core.finish( out );
+    const auto digest = sicnu::digest::sha256Bytes( data, length );
+    std::memcpy( out, digest.data(), 32 );
 }
 
 bool sha256FileBytes( const std::string &path, uint8_t out[32] )
@@ -394,21 +249,22 @@ bool sha256FileBytes( const std::string &path, uint8_t out[32] )
     std::ifstream in( path, std::ios::binary );
     if ( !in )
         return false;
-    Sha256Core core;
-    core.init();
+    sicnu::digest::Sha256 hash;
     std::vector<char> chunk( kIoChunk );
     while ( in.good() )
     {
         in.read( chunk.data(), static_cast<std::streamsize>( chunk.size() ) );
         const size_t got = static_cast<size_t>( in.gcount() );
         if ( got > 0 )
-            core.absorb( reinterpret_cast<const uint8_t *>( chunk.data() ), got );
+            hash.update( chunk.data(), got );
     }
     if ( !in.eof() )
         return false;
-    core.finish( out );
+    const auto digest = hash.finalize();
+    std::memcpy( out, digest.data(), 32 );
     return true;
 }
+
 
 void pbkdf2HmacSha256( const uint8_t *password, size_t passwordLen, const uint8_t *salt,
                        size_t saltLen, uint32_t iterations, uint8_t *out, size_t outLen )

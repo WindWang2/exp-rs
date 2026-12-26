@@ -15,7 +15,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include "geospatial/remote/remote_identity_token.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "geospatial/util/time_normalization.h"
 
 #include "support/http_range_server.h"
@@ -50,7 +50,7 @@ SICNU_OFFLINE_GUARD()
 TEST_CASE( "SHA-256 matches the FIPS 180-4 known-answer vectors",
            "[io][identity][sha256]" )
 {
-  using sicnu::geo::sha256Hex;
+  using sicnu::digest::sha256Hex;
   // "" → e3b0c442...
   REQUIRE( sha256Hex( "" ) ==
            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
@@ -61,11 +61,11 @@ TEST_CASE( "SHA-256 matches the FIPS 180-4 known-answer vectors",
   REQUIRE( sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ) ==
            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
   // A million 'a' via the streaming interface exercises multi-block updates.
-  sicnu::geo::Sha256 hash;
+  sicnu::digest::Sha256 hash;
   const std::string chunk( 1000, 'a' );
   for ( int i = 0; i < 1000; ++i )
     hash.update( chunk );
-  REQUIRE( sicnu::geo::toHex( hash.finalize() ) ==
+  REQUIRE( sicnu::digest::toHex( hash.finalize() ) ==
            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0" );
 }
 

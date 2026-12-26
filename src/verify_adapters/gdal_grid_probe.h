@@ -24,7 +24,7 @@
 // scale/offset, and never follows a nodata "fix" — stored values only.
 #pragma once
 
-#include "verify/verify_context.h"
+#include "verification/verify_context.h"
 
 #include <optional>
 #include <string>

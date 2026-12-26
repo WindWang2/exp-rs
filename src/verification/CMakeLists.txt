@@ -1,22 +1,21 @@
-# src/verification — parallel verifier core: the module ADR 0172's decision
-# text originally named; superseded by src/verify — see split notice below.
+# src/verification — the verification core (ADR 0218).
 #
-# Split notice (#1601): the verifier authority is src/verify (target
-# sicnu_verifier) — the src/verify_adapters provider TUs include its headers
-# and the hardening recon names it the master authority. This directory is the
-# parallel core ADR 0172's decision text names: no production TU includes its
-# headers and it is wired only for its test suite (tests/CMakeLists.txt, the
-# test_verifier_* lanes). Both verifier cores compile the same shared sha256
-# source; their type systems and production roles remain separate.
+# One compiled home for the repository's verifiers: the three-valued
+# scientific check packs (RS14-10: status_lattice + result_lattice) AND the
+# ADR 0172 experiment verifier (engine, spec/report serde, packs, levels,
+# locale, render, projections) that used to compile into the src/verify leaf.
+# src/verify keeps forwarding headers plus the sicnu_verifier compat target
+# (see src/verify/CMakeLists.txt). Each side keeps its own namespace and wire
+# formats; what they share is the verdict algebra and the single digest.
 #
 # Three-valued verification (Pass / Fail / Indeterminate) over declared
 # expectations. Plain C++20 + jsoncpp; deliberately NO Qt, no QGIS, no I/O, no
 # clock, no threads — the module must be usable from the CLI and testable
 # headless, and a report has to be byte-reproducible across runs.
 #
-# Beyond jsoncpp this library compiles src/geospatial/util/sha256.cpp into
-# itself so it does not grow another digest implementation or a downstream
-# library dependency.
+# Beyond jsoncpp this library compiles src/platform/digest.cpp into itself
+# so it does not grow another digest implementation or a downstream library
+# dependency (ADR 0218).
 
 add_library( sicnu_verification STATIC
     # --- core semantics: the lattice, the closed code table, canonical bytes
@@ -48,8 +47,19 @@ add_library( sicnu_verification STATIC
     render_teaching.cpp
     render_agent.cpp
 
+    # --- the ADR 0172 experiment verifier (moved from src/verify, ADR 0218)
+    verify_status.cpp
+    verify_locale.cpp
+    verify_error_codes.cpp
+    verify_types.cpp
+    verify_engine.cpp
+    verify_pack.cpp
+    verify_levels.cpp
+    verify_render.cpp
+    projections.cpp
+
     # --- the repository's single sha256, compiled in (see header comment)
-    ${CMAKE_SOURCE_DIR}/src/geospatial/util/sha256.cpp
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 
 target_include_directories( sicnu_verification PUBLIC ${CMAKE_SOURCE_DIR}/src )
@@ -57,6 +67,10 @@ target_include_directories( sicnu_verification PUBLIC ${CMAKE_SOURCE_DIR}/src )
 set_target_properties( sicnu_verification PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
+    # The ADR 0172 verifier objects (moved here from sicnu_verifier) reach
+    # SHARED consumers through sicnu_verify_adapters(_gdal) — the
+    # libsicnu_agent composer — so they must be PIC, as that leaf was (R21-E).
+    POSITION_INDEPENDENT_CODE ON
 )
 
 # packs_builtin.cpp derives packs from the scientific-contract registry, which
@@ -83,3 +97,22 @@ else()
         target_link_libraries( sicnu_verification PUBLIC jsoncpp_lib )
     endif()
 endif()
+
+# Layer guard — deliberately LAST in this file so it observes every link
+# declared above. The verifier core stays dependency-light (jsoncpp +
+# sicnu_contracts): facts arrive through the probe interfaces in
+# verify_context.h; any sicnu/Qt/GDAL link would couple the verification
+# contract to a second authority and re-create the
+# workflow_run_coordinator library cycle the header forbids. This is the
+# tripwire the former src/verify leaf carried (ADR 0172, ADR 0218); the
+# contracts link is the one addition, and it reads the pack registry.
+# Adding a link below this guard defeats it — keep new links in the
+# resolution block above and let this check judge them.
+get_target_property( SICNU_VERIFICATION_LINK_LIBRARIES sicnu_verification LINK_LIBRARIES )
+set( SICNU_VERIFICATION_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_contracts ${JSONCPP_LIBRARIES} )
+foreach( SICNU_VERIFICATION_LINK IN LISTS SICNU_VERIFICATION_LINK_LIBRARIES )
+    if ( NOT SICNU_VERIFICATION_LINK IN_LIST SICNU_VERIFICATION_ALLOWED_LINKS )
+        message( FATAL_ERROR
+            "sicnu_verification must link jsoncpp + sicnu_contracts only — found '${SICNU_VERIFICATION_LINK}' (dependency-light core, ADR 0172 / ADR 0218)" )
+    endif()
+endforeach()

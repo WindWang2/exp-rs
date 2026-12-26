@@ -5,9 +5,9 @@
 #include "fs_artifact_probe.h"
 #include "gdal_grid_probe.h"
 
-#include "verify/verify_engine.h"
-#include "verify/verify_status.h"
-#include "verify/verify_types.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_status.h"
+#include "verification/verify_types.h"
 
 namespace sicnu::verify_adapters
 {

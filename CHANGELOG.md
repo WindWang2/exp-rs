@@ -1,3 +1,30 @@
+## [Unreleased] - Wiring closeout: outputs pack/unpack, history export/prune, --mcp-http entry (zcode/wiring-debts-202612)
+
+GOAL 01: five pieces delivered on 12-25 but unreachable from their entry
+points are wired, each with an end-to-end test from the real CLI binary or
+the real program entry. Command bodies are unchanged; no new feature surface.
+Usage docs: `docs/cli/outputs.md`, `docs/cli/history.md`,
+`docs/agent/mcp-resources.md`, `docs/headless/README.md`, `pi/README.md`.
+
+- **CLI 接线**: `sicnu_geo_rs_cli outputs pack|unpack` and `history
+  export|prune` now route from the real dispatcher (`cli_commands.cpp`).
+  `outputs_crypto_commands.cpp` joins the `sicnu_geo_rs_cli` target — it had
+  been compiled only into the test shim, so the two follow-ups recorded
+  above are now reachable. Password source is unchanged
+  (`SICNU_EXPORT_VAULT_PASSWORD` or an echo-disabled prompt, never argv);
+  `history prune` stays a dry-run plan unless `--apply` is given.
+- **`--mcp-http <port>` 入口**: `sicnu_geo_rs --mcp-http <port>` starts the
+  loopback-only `McpHttpBridge` with the same data manager, workspace sandbox
+  and processing / run-record wiring as `--mcp`; `0` picks a random port and
+  the resolved port is printed as one stdout JSON line
+  (`{"mcp_http_port": N}`). The port token is a decimal literal in
+  0..65535; anything else is a startup usage error.
+- **桥接 HTTP 传输**: `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>` switches the
+  external Pi extension's bridge to MCP Streamable HTTP (loopback only;
+  redirects refused); unset keeps the stdio path unchanged.
+- **ADR 0213**: the "跨项目视图" section moves from the README holding area
+  into the ADR.
+
 ## [Unreleased] - Test debt P2/P3 burn (#2859, 191 items) (zcode/foundation-test-debt-p2p3-burn-202612b)
 
 Track branch `zcode/foundation-test-debt-p2p3-burn-202612b` addresses all 191 OCR

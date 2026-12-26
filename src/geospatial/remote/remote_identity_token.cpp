@@ -9,7 +9,7 @@
 
 #include "geospatial/remote/remote_source_validator.h"
 #include "geospatial/util/resource_uri.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 
 #include <cctype>
 
@@ -143,7 +143,7 @@ std::string remoteIdentityToken( const std::string &url,
   if ( basis.empty() )
     return std::string();
   return std::string( kRemoteIdentityTokenPrefix ) + ":v1:" +
-         sha256Hex( basis );
+         sicnu::digest::sha256Hex( basis );
 }
 
 std::string remoteIdentityTokenFromIdentity( const std::string &url,
@@ -152,7 +152,7 @@ std::string remoteIdentityTokenFromIdentity( const std::string &url,
   const std::string basis = basisFromIdentity( url, identity );
   if ( basis.empty() )
     return std::string();
-  return std::string( kRemoteIdentityTokenPrefix ) + ":v1:" + sha256Hex( basis );
+  return std::string( kRemoteIdentityTokenPrefix ) + ":v1:" + sicnu::digest::sha256Hex( basis );
 }
 
 std::string remoteIdentityUrlBasis( const std::string &url )

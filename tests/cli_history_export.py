@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """cli_history_export.py — GOAL 05 WP B: `history export` / `history prune`
 e2e over the REAL command functions + the REAL ADR 0211 envelope writer
-(via cli_history_export_fixture; the dispatch branch in cli_commands.cpp is
-held by an open PR, so the fixture substitutes only the argv dispatch — the
-command bodies, the envelope and the exit codes are the published surface).
+(via cli_history_export_fixture; the argv dispatch branch landed in the
+GOAL 01 wiring follow-up and is pinned over the real sicnu_geo_rs_cli by
+tests/test_cli_history_dispatch.cpp — the fixture continues to substitute
+only the argv dispatch for this command-body contract).
 
     usage: cli_history_export.py <fixture-binary> <fixture-db>
 

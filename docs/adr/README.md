@@ -233,28 +233,6 @@ and new-code review track). Numbering is unique — verified by
 | 0211 | [`0211-cli-error-contract-vs-agent-envelope-adapter.md`](0211-cli-error-contract-vs-agent-envelope-adapter.md) | ADR 0211: CLI error contract vs the agent/MCP error envelope — adapter first, versioned bump later |
 | agent | [`agent-atomic-audit.md`](agent-atomic-audit.md) | ADR 0121 / Agent Atomic Audit: Algorithm Atomicity Audit & Primitive Decomposition |
 
-## Pending ADR amendment (blocked by an open PR)
-
-`docs/adr/0213-run-history-record.md` is held by open PR #2867
-(foundation-test-portability-and-provenance-202612), so the
-run-history-cross-project-and-bridge-sync-202612 track records its planned
-"跨项目视图" (cross-project view) section here instead of editing the ADR.
-When #2867 merges, append this section to the ADR under "Decision" and drop
-this entry:
-
-**跨项目视图（GOAL 05 WP A）.** The per-project sharding of
-`sicnu_run_record` stays authoritative; a read-only aggregation
-(`aggregateRunHistory`, `run_record_export.{h,cpp}`) merges the recent
-projects' governance DBs (session recent-projects + the open workspace,
-deduped, ≤30 volumes, newest 1,000 rows per volume) into one
-newest-first view. Every volume opens with `openReadOnly` semantics
-(`SQLITE_OPEN_READONLY` + `query_only`, no file/table/WAL creation, gov_meta
-forward-tolerance); an unreadable volume (corruption, missing table, newer
-schema) is skipped and reported — never fatal, never written. Aggregated
-rows are a view-layer projection (`AggregateRunRecord` = record + project
-path/label) and are never persisted; write actions (pin/rerun/prune) stay
-on the single-project view.
-
 ## Related survey assets (review/r6, 2026-12-03 census)
 
 The 12-03 full-tree survey lives in `review/r6/`; its four censuses are the
