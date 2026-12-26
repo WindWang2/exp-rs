@@ -445,7 +445,9 @@ def selftest() -> int:
         # Object-name lookups are widget identifiers, not rendered copy: a
         # findChild argument / objectName comparison shares one statement with
         # a user-visible sink (single-statement if) but must not count as
-        # hard_en (agent_copilot_dock_widget.cpp "outputsFilterEdit").
+        # hard_en (agent_copilot_dock_widget.cpp "outputsFilterEdit"). The
+        # exemption is the lookup's own argument span only: a real copy
+        # literal handed to the sink in the same statement still counts.
         p10 = Path(td) / "objname.cpp"
         p10.write_text(
             'void o(const QString &text) {\n'
@@ -453,11 +455,13 @@ def selftest() -> int:
             '    filter->setText( text );\n'
             '  if ( panel->objectName() == "outputsFilterEdit" )\n'
             '    panel->setText( text );\n'
+            '  if ( QLineEdit *other = panel->findChild<QLineEdit *>( QStringLiteral( "outputsFilterEdit" ) ) )\n'
+            '    other->setText( "Export" );\n'
             '}\n',
             encoding="utf-8",
         )
         r10 = classify_file(p10)
-        if r10["counts"]["hard_en"] != 0:
+        if r10["counts"]["hard_en"] != 1:
             print(f"SELFTEST FAIL objname: {r10['counts']}")
             ok = False
         # Placeholder-only templates are exempt in the printf spelling too.

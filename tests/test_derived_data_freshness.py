@@ -92,8 +92,9 @@ def main() -> int:
               f"exit {code}")
 
     # 4. Usage errors: a selection naming nothing the chain knows must never
-    #    pass — neither an unknown name nor an effectively empty list.
-    for selection in ("__no_such_category__", ",", " , "):
+    #    pass — neither an unknown name, nor an empty list in any spelling,
+    #    nor an explicitly empty --only (only omitting --only selects all).
+    for selection in ("__no_such_category__", ",", " , ", ""):
         with fixture(0) as td:
             code, _ = chain(Path(td), "--only", selection)
             check(f"selection {selection!r} is rejected with exit 2", code == 2,
@@ -112,8 +113,10 @@ def main() -> int:
         code, report = chain(Path(td), "--only", "labs-docs")
         step = report.get("categories", {}).get("labs-docs", {}).get("steps", [{}])[0]
         check("missing generator script exits 1", code == 1, f"exit {code}")
+        # The interpreter names the file it could not open on every platform;
+        # its errno wording is platform-specific and must not be asserted on.
         check("missing generator script is reported as not runnable",
-              step.get("ok") is False and "No such file" in step.get("output_tail", ""),
+              step.get("ok") is False and "gen_lab_docs.py" in step.get("output_tail", ""),
               f"step: {step}")
     with fixture(0) as td:
         code, report = chain(Path(td), "--only", "scientific-recipes")

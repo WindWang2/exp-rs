@@ -22,7 +22,7 @@
 # Exit codes: 0 = every selected category fresh; 1 = at least one stale or
 # failed check (a category whose binary, script or build tree is missing is
 # reported stale with a build hint — never skipped silently); 2 = usage error
-# (unknown or empty --only selection).
+# (an --only selection that is empty or names an unknown category).
 #
 # The ctest-backed categories need the corresponding test binaries; configure +
 # build them via `cmake --preset linux-dev` first. QT_QPA_PLATFORM=offscreen
@@ -317,9 +317,9 @@ def main() -> int:
         help="emit the report as JSON on stdout",
     )
     parser.add_argument(
-        "--only", default="",
-        help="comma-separated category selection (default: all); unknown or "
-             "empty selection is rejected with exit 2",
+        "--only", default=None,
+        help="comma-separated category selection (default: all); a selection "
+             "that is empty or names an unknown category exits 2",
     )
     parser.add_argument(
         "--repo-root", default=str(REPO_ROOT),
@@ -334,7 +334,7 @@ def main() -> int:
 
     selected = (
         [c.strip() for c in args.only.split(",") if c.strip()]
-        if args.only else list(CATEGORIES)
+        if args.only is not None else list(CATEGORIES)
     )
     unknown = [c for c in selected if c not in CATEGORIES]
     if unknown:

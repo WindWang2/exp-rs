@@ -59,6 +59,11 @@ std::string readFileBytes( const fs::path &path )
 
 int main( int argc, char **argv )
 {
+  if ( argc < 2 )
+  {
+    std::cerr << "usage: regen_scientific_recipes <repo-root> [--check]\n";
+    return 2;
+  }
   bool checkOnly = false;
   for ( int i = 2; i < argc; ++i )
   {
@@ -71,12 +76,12 @@ int main( int argc, char **argv )
       return 2;
     }
   }
-  if ( argc < 2 )
+  const std::string root = argv[1];
+  if ( root.rfind( "--", 0 ) == 0 ) // the repo root was omitted
   {
     std::cerr << "usage: regen_scientific_recipes <repo-root> [--check]\n";
     return 2;
   }
-  const std::string root = argv[1];
   const fs::path artifactsDir = fs::path( root ) / "data/agent/scientific_recipes";
   if ( !fs::is_directory( artifactsDir ) )
   {
