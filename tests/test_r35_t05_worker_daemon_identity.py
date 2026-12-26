@@ -75,9 +75,23 @@ class ProxyRequestIdentityTest(unittest.TestCase):
     """WP11: request/response correlation across timeouts and late answers."""
 
     def setUp(self):
+        # TE-16-F14: restore original module-level proxy state after each test
+        # (addCleanup runs even when an assertion fails) so sibling modules in
+        # the same interpreter never observe leaked buffers/sequence numbers.
+        self._saved_proxy_state = (
+            worker_daemon._pending_proxy_buf,
+            worker_daemon._pending_proxy_lines,
+            worker_daemon._proxy_request_seq,
+        )
+        self.addCleanup(self._restore_proxy_state)
         worker_daemon._pending_proxy_buf = b""
         worker_daemon._pending_proxy_lines = []
         worker_daemon._proxy_request_seq = 10000
+
+    def _restore_proxy_state(self):
+        worker_daemon._pending_proxy_buf = self._saved_proxy_state[0]
+        worker_daemon._pending_proxy_lines = self._saved_proxy_state[1]
+        worker_daemon._proxy_request_seq = self._saved_proxy_state[2]
 
     @staticmethod
     def sent_ids(sock):
@@ -165,9 +179,23 @@ class StrictUtf8FramingTest(unittest.TestCase):
     """WP13: complete lines must decode strictly — no U+FFFD laundering."""
 
     def setUp(self):
+        # TE-16-F14: restore original module-level proxy state after each test
+        # (addCleanup runs even when an assertion fails) so sibling modules in
+        # the same interpreter never observe leaked buffers/sequence numbers.
+        self._saved_proxy_state = (
+            worker_daemon._pending_proxy_buf,
+            worker_daemon._pending_proxy_lines,
+            worker_daemon._proxy_request_seq,
+        )
+        self.addCleanup(self._restore_proxy_state)
         worker_daemon._pending_proxy_buf = b""
         worker_daemon._pending_proxy_lines = []
         worker_daemon._proxy_request_seq = 10000
+
+    def _restore_proxy_state(self):
+        worker_daemon._pending_proxy_buf = self._saved_proxy_state[0]
+        worker_daemon._pending_proxy_lines = self._saved_proxy_state[1]
+        worker_daemon._proxy_request_seq = self._saved_proxy_state[2]
 
     def test_invalid_utf8_line_is_dropped_not_rewritten(self):
         # 0xff can never appear in legal UTF-8. The old errors="replace"

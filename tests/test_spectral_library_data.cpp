@@ -593,19 +593,20 @@ TEST_CASE( "Directional physics invariants hold across classes",
     const Library lib = loadBuiltin();
     const Entry &healthy = entryById( lib, QStringLiteral( "vegetation-healthy-canopy" ) );
     const Entry &stressed = entryById( lib, QStringLiteral( "vegetation-stressed-canopy" ) );
+    const Entry &snow = entryById( lib, QStringLiteral( "snow-fresh" ) );
+    const Entry &turbid = entryById( lib, QStringLiteral( "water-turbid-sediment" ) );
+    const Entry &clear = entryById( lib, QStringLiteral( "water-clear-deep" ) );
+    // TE-17-F12: bounds guard must precede every spectrum[i] subscript below.
+    for ( const Entry *entry : { &healthy, &stressed, &snow, &turbid, &clear } )
+        REQUIRE( entry->spectrum.size() > 360 );
     CHECK( stressed.spectrum[52] > healthy.spectrum[52] );   // 660nm: stress raises red
     CHECK( stressed.spectrum[88] < healthy.spectrum[88] );   // 840nm: stress lowers NIR
     CHECK( stressed.spectrum[360] > healthy.spectrum[360] ); // 2200nm: stress raises SWIR
     CHECK( healthy.spectrum[200] < 0.5 * healthy.spectrum[88] ); // 1400nm leaf-water band
 
-    const Entry &snow = entryById( lib, QStringLiteral( "snow-fresh" ) );
     CHECK( snow.spectrum[88] > 0.8f );  // 840nm: still bright
     CHECK( snow.spectrum[190] < 0.05f ); // 1350nm: ice-absorption collapse
 
-    const Entry &turbid = entryById( lib, QStringLiteral( "water-turbid-sediment" ) );
-    const Entry &clear = entryById( lib, QStringLiteral( "water-clear-deep" ) );
-    for ( const Entry *entry : { &healthy, &stressed, &snow, &turbid, &clear } )
-        REQUIRE( entry->spectrum.size() > 360 );
     CHECK( turbid.spectrum[52] > 5 * clear.spectrum[52] );   // 660nm: sediment raises red
     CHECK( turbid.spectrum[52] > turbid.spectrum[16] );      // 660nm above 480nm
 }

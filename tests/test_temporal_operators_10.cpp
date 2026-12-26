@@ -573,6 +573,9 @@ TEST_CASE( "temporal region operators: growing triangular windows preserve stati
         const QStringList header = lines.first().split( ',' );
         const int meanColumn = header.indexOf( "mean" );
         REQUIRE( meanColumn >= 0 );
+        const int countColumn = header.indexOf( "valid_count" );
+        if ( extraction )
+            REQUIRE( countColumn >= 0 );
         for ( int row = 1; row < lines.size(); ++row )
         {
             const QStringList cols = lines[row].split( ',' );
@@ -580,7 +583,10 @@ TEST_CASE( "temporal region operators: growing triangular windows preserve stati
             CHECK( cols[meanColumn].toDouble() == Approx( expected ) );
             if ( extraction )
             {
-                const int count = cols[header.indexOf( "valid_count" )].toInt();
+                // TE-18-F05: renamed/dropped valid_count column returns -1 above
+                // and must fail here instead of indexing cols[-1].
+                REQUIRE( countColumn < cols.size() );
+                const int count = cols[countColumn].toInt();
                 if ( cols[0] == "point" )
                     CHECK( count == 1 );
                 else

@@ -78,16 +78,18 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
-| R11 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R10 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R9 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R8 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R7 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R6 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R5 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R4 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
-| R3 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
+| R12 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=144 | 见下方逐文件命令与结果 | 已记录 |
+| R11 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=131 | 见下方逐文件命令与结果 | 已记录 |
+| R10 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=119 | 见下方逐文件命令与结果 | 已记录 |
+| R9 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=105 | 见下方逐文件命令与结果 | 已记录 |
+| R8 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=92 | 见下方逐文件命令与结果 | 已记录 |
+| R7 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=79 | 见下方逐文件命令与结果 | 已记录 |
+| R6 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=66 | 见下方逐文件命令与结果 | 已记录 |
+| R5 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=55 | 见下方逐文件命令与结果 | 已记录 |
+| R4 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=45 | 见下方逐文件命令与结果 | 已记录 |
+| R3 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=31 | 见下方逐文件命令与结果 | 已记录 |
 | R2 | 包B/基线红 | TE-01-F04/F06/F07、TE-03-F02/F05/F09、TE-04-F03/F11、TE-07-F05/F15、TE-11-F05/F13、TE-13-F05、TE-14-F01/F06、TE-16-F05（16 条 fixed）+ 基线红 L01/L02/L03/L04/L05/L06/L07/L08/L10 | 16 fixed（文件全 100%）+ 9 基线红修复 + 2 产品修复 | `ctest --preset linux-dev --tests-from-file /tmp/te_names_r2.txt -j1 --timeout 600` → exit 0，176/176 passed（/tmp/te_junit_r2.xml）；`ctest -R '_te_p2p3_' -j1` → 100% passed (1 test) | 绿 |
+| R1 | 清单导入+非代码预处置 | 16 条非代码项（详见 BASELINE.md §2 与 commit 908917d1b4） | 16 条非代码处置；累计 fixed=0 | 清单 `import_review_list.py --check` exit 0；见 Phase 0/1 commit | 已记录 |
 
 
 ### R2 轮详情
@@ -519,6 +521,66 @@ M  tests/test_runtime_observability_dialog.cpp
 | `test_roi_spectrum_tool` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r11.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r11.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R12 明细（r12）
+
+**R12 范围（15 条 = 13 fixed + 1 wontfix-with-reason + 1 needs-product-track）**：`TE-12-F05, TE-16-F14, TE-17-F04, TE-17-F05, TE-17-F10, TE-17-F12, TE-17-F13, TE-17-F14, TE-17-F15, TE-17-F16, TE-18-F01, TE-18-F04, TE-18-F05, TE-18-F06, TE-19-F02`（精确等于 `plan["R12"]`）。本轮结束后台账 191 条全部非 `open`（`open` 状态 = 0）。
+
+**构建命令与结果**：
+`CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --build --preset linux-dev --target test_r30_t01_science_e2e test_selection_context test_scientific_planner_ir test_scripts_swarm_w4_69 test_spectral_library_data test_startup_loaders test_stac_publish test_shortcut_editor test_verification_failure_11 test_temporal_operators_10 test_workflow_run_coordinator test_mcp_prompts_schema -j 2`
+→ 退出码 0（`[36/36] Linking CXX executable tests/test_r30_t01_science_e2e`，36 步全部完成；构建前 load1=3.04 < 24，`/tmp/te_resmon.sh` 60s 资源监视在运行；完整日志 `/tmp/te_r12_build.log`）。
+
+**Python 测试本地验证（显式 ctest 命令）**：
+- `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -R '^r35_t05_worker_daemon_identity$' -j1` → 退出码 0，`1/1 Test #3579: r35_t05_worker_daemon_identity ... Passed 0.06 sec`，`100% tests passed out of 1`（日志 `/tmp/te_r12_py_ctest.log`）
+- `python3 -I /tmp/te_verify_files.py r12_py ctest r35_t05_worker_daemon_identity` → 记录组 `r35_t05_worker_daemon_identity` total=1 passed=1 failed=0 skipped=0（`skipped <= baseline_skips=0`）。
+
+**非代码项理由摘要**：
+- `TE-17-F14` `wontfix-with-reason`：Windows 目录 ACL 与 root/CAP_DAC_OVERRIDE 绕过目录写权限位属 OS 事实（与 TE-07-F16/TE-16-F15 同族口径一致）；本机 Linux uid=1000 非 root 下完整负向断言执行且通过，不转 SKIP、不伪造假故障。
+- `TE-18-F04` `needs-product-track`：fuzz 结构体字段与断言显式以 `wrongTypeOnRequired` 划定必填项类型严格拒绝、可选项允许缺省回退的契约；`layout:create` 对非字符串 optional `page_size` 回退 `"A4"` 是该契约允许的产品默认策略，若要收紧为可选参数严格拒绝属跨工具产品输入校验策略变更（详见 DECISIONS D-018）。
+
+**过程如实记录**：首次调用 `te_verify_files.py` 时 shell 为 zsh（无 `mapfile`），空数组展开成单个空字符串参数导致 `ctest --tests-from-file` 收到空行文件、1524 个用例均未运行（`passed=0`）并在 store 写入 1 条空组名记录；发现后立即从 `/tmp/te_file_runs.json` 删除该条无效记录并用 12 个显式目标名重新执行下表真实复跑（`exit=0`）。另发现 `te_log_round.py` 原从静态 `review_list.tsv` 统计 `fixed_n` 恒为 0，已改为从 `/tmp/te_ledger.json` 取真实 `fixed` 数，并从各轮 commit 的 `BASELINE.md` 精确重算修正 EVIDENCE 轮次表 R3–R11 历史累计值及补入 R1 行。最终 `te_check_fixed.py` 对全部 144 个 `fixed` 条目对应的 139 个目标组校验 `failed==0` 且 `skipped<=baseline_skips` → **0 违规**。
+
+**本机验证状态说明**：R12 后完成内循环 R11/R12 两轮，按 runbook 第 3 步执行 `git fetch origin && git rebase origin/master`（结果见下方追加记录或 git 日志）。完整 191 行处置表已同步至 `PR_BODY.md`（`grep -cE '^\| TE-'` = 191，状态列 `open` = 0，含「未使用 CI，验收全部来自本地命令」）。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/DECISIONS.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/PR_BODY.md
+M  tests/agent/test_mcp_prompts_schema.cpp
+M  tests/test_r30_t01_science_e2e.cpp
+M  tests/test_r35_t05_worker_daemon_identity.py
+M  tests/test_scientific_planner_ir.cpp
+M  tests/test_scripts_swarm_w4_69.cpp
+M  tests/test_selection_context.cpp
+M  tests/test_shortcut_editor.cpp
+M  tests/test_spectral_library_data.cpp
+M  tests/test_stac_publish.cpp
+M  tests/test_startup_loaders.cpp
+M  tests/test_temporal_operators_10.cpp
+M  tests/test_verification_failure_11.cpp
+M  tests/test_workflow_run_coordinator.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_r30_t01_science_e2e` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_selection_context` | 16 | 16 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_scientific_planner_ir` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_scripts_swarm_w4_69` | 1 | 1 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_spectral_library_data` | 29 | 29 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_startup_loaders` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_stac_publish` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_shortcut_editor` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_verification_failure_11` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_temporal_operators_10` | 12 | 12 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_workflow_run_coordinator` | 14 | 14 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+| `test_mcp_prompts_schema` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r12.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r12.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r12.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

@@ -507,5 +507,8 @@ TEST_CASE( "SelectionContext: identical pipeline node announcements do not resch
   // wait — absence of a third emission is the oracle (#1751 review decision),
   // a condition wait would pass trivially at t=0.
   ctx.notifyPipelineNodeSelection( QStringLiteral( "n1" ) );
-REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 2; }, 5000 ) );
+  // spy.count() is already 2 here, so qWaitFor(count==2) returned at t=0.
+  // Bounded fixed negative-oracle window (2x the 150 ms debounce interval).
+  QTest::qWait( 300 );
+  CHECK( spy.count() == 2 );
 }

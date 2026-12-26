@@ -87,9 +87,15 @@ struct Fixture
 
 bool pathInsideDir( const fs::path &candidate, const fs::path &root )
 {
-    const auto candidateText = candidate.lexically_normal().string();
-    const auto rootText = root.lexically_normal().string();
-    return candidateText.rfind( rootText, 0 ) == 0;
+    // TE-17-F15: compare path components so "/root/foo2/x" is not treated as
+    // inside "/root/foo" (string rfind prefix matched sibling directories).
+    const fs::path c = candidate.lexically_normal();
+    const fs::path r = root.lexically_normal();
+    auto rit = r.begin();
+    for ( auto it = c.begin(); it != c.end() && rit != r.end(); ++it, ++rit )
+        if ( *it != *rit )
+            return false;
+    return rit == r.end();
 }
 
 } // namespace

@@ -8,6 +8,7 @@
 //      (kernels) → GDAL reopen verification (pixels, dtype, geotransform).
 //   C. evaluation inputs → metrics → JSON → re-read/consume, including the
 //      historical-record compatibility shapes.
+#include <catch2/catch_message.hpp>
 #include "experiment/evaluation.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
@@ -336,28 +337,38 @@ TEST_CASE( "E2E-A/mem: a budgeted burn window decouples peak RSS from the ROI bb
   // Chunked with a 1M-pixel window budget: the MEM band stays ≤ ~1 MB and
   // the result must equal the legacy single-window burn bit-for-bit.
   bool okChunked = false;
-  qint64 hwmBefore = currentVmHwmKb();
+  const qint64 hwmChunkedStart = currentVmHwmKb();
   const QSet<quint64> chunked = RsPixelRasterizer::rasterize(
     line, gt, W, H, &okChunked, std::function<bool()> {}, nullptr,
     qint64 { 1000 } * 1000 );
-  const qint64 hwmChunked = currentVmHwmKb() - hwmBefore;
+  const qint64 hwmChunkedEnd = currentVmHwmKb();
   REQUIRE( okChunked );
   REQUIRE( chunked.size() == H );
   REQUIRE( std::all_of( chunked.cbegin(), chunked.cend(),
                         [W]( quint64 index ) { return index / W == index % W; } ) );
 
   bool okLegacy = false;
-  hwmBefore = currentVmHwmKb();
+  const qint64 hwmLegacyStart = currentVmHwmKb();
   const QSet<quint64> legacy = RsPixelRasterizer::rasterize( line, gt, W, H, &okLegacy );
-  const qint64 hwmLegacy = currentVmHwmKb() - hwmBefore;
+  const qint64 hwmLegacyEnd = currentVmHwmKb();
   REQUIRE( okLegacy );
   CHECK( legacy == chunked );
 
+  // TE-12-F05: on non-Linux hosts /proc/self/status has no VmHWM and both
+  // samples returned -1, producing a fabricated 0 KB delta that passed <limit.
+  // Only assert the ceiling on real readings; report unavailability via WARN.
+  const bool hwmAvailable = hwmChunkedStart >= 0 && hwmChunkedEnd >= 0
+                            && hwmLegacyStart >= 0 && hwmLegacyEnd >= 0;
+  const qint64 hwmChunked = hwmAvailable ? hwmChunkedEnd - hwmChunkedStart : -1;
+  const qint64 hwmLegacy = hwmAvailable ? hwmLegacyEnd - hwmLegacyStart : -1;
   // Observable memory statement: the budgeted burn's peak stays far below
   // the legacy bbox-sized band (138 MB), while outputs stay identical.
   INFO( "VmHWM chunked burn: " << hwmChunked << " KB; legacy burn: " << hwmLegacy
                                << " KB; bbox band: " << ( qint64( W ) * H / 1024 ) << " KB" );
-  CHECK( hwmChunked < ( qint64( W ) * H / 1024 ) / 4 );
+  if ( hwmAvailable )
+    CHECK( hwmChunked < ( qint64( W ) * H / 1024 ) / 4 );
+  else
+    WARN( "VmHWM unavailable on this platform (no /proc/self/status VmHWM); peak-RSS ceiling reported via WARN rather than a 0 KB false pass" );
 }
 
 // --- E2E B: labels → post-process operators → GDAL reopen -------------------------

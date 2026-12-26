@@ -72,7 +72,11 @@ QKeySequenceEdit *editorFor( QDialog &dialog, const char *objectName )
 
 QPushButton *buttonFor( QDialog &dialog, const char *objectName )
 {
-  return dialog.findChild<QPushButton *>( objectName );
+  // TE-17-F16: objectName drift must fail as a Catch2 assertion, not segfault
+  // at buttonFor(...)->click().
+  QPushButton *button = dialog.findChild<QPushButton *>( objectName );
+  REQUIRE( button != nullptr );
+  return button;
 }
 
 } // namespace

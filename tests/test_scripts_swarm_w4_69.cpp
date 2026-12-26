@@ -120,4 +120,10 @@ run_scenario("empty", EmptyClient)
   CHECK( stdoutText.contains( QStringLiteral( "empty_system_exit=True" ) ) );
   CHECK( stdoutText.contains( QStringLiteral( "empty_no_layout=True" ) ) );
   CHECK( stdoutText.contains( QStringLiteral( "empty_index_error=False" ) ) );
+  // TE-17-F10: pin all 10 emitted discriminators so the scenarios cannot pass
+  // via the wrong failure kind (raw BrokenPipeError / IndexError / layout path).
+  CHECK( stdoutText.contains( QStringLiteral( "broken_index_error=False" ) ) );
+  CHECK( stdoutText.contains( QStringLiteral( "broken_no_layout=False" ) ) );
+  CHECK( stdoutText.contains( QStringLiteral( "empty_broken_pipe_type=False" ) ) );
+  CHECK( stdoutText.contains( QStringLiteral( "empty_closed_stdin=False" ) ) );
 }
