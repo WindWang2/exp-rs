@@ -2272,29 +2272,13 @@ target_include_directories(test_export_archive PRIVATE
 sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
 
 
-# Outputs encryption track (GOAL 04 / WP-B): `outputs pack|unpack` CLI shim —
-# compiles the PRODUCTION outputs_crypto_commands.cpp with a macro-gated
-# main() because cli_commands.cpp (the real dispatch) is owned by open PR
-# #2863. cli_outputs_crypto.py drives it as a subprocess (cli_outputs.py
-# paradigm); the follow-up wiring swaps the shim for the real CLI with zero
-# command-code changes.
-add_executable(cli_outputs_crypto_shim
-  ${CMAKE_SOURCE_DIR}/src/cli/outputs_crypto_commands.cpp
-)
-target_compile_definitions(cli_outputs_crypto_shim PRIVATE SICNU_CLI_CRYPTO_SHIM=1)
-target_link_libraries(cli_outputs_crypto_shim PRIVATE
-  Qt6::Core
-  sicnu_processing
-  jsoncpp
-)
-target_include_directories(cli_outputs_crypto_shim PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/src/sdk
-  ${CMAKE_BINARY_DIR}
-)
-set_target_properties(cli_outputs_crypto_shim PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-)
+# Outputs encryption `outputs pack|unpack` contract suite: the command body is
+# linked into the real sicnu_geo_rs_cli (upstream cli_commands.cpp routes
+# pack/unpack), and outputs_crypto_commands.cpp includes cli_commands.h while
+# providing its own shim-only CliIO definitions — so a standalone shim target
+# cannot satisfy Rule 11 companion pairing (cli_commands.cpp lives in the real
+# CLI target). Drive the REAL sicnu_geo_rs_cli here alongside the upstream C++
+# dispatch suite below (test_cli_outputs_crypto_dispatch).
 set(_sicnu_py_cli_crypto ${Python_EXECUTABLE})
 if(NOT _sicnu_py_cli_crypto)
   set(_sicnu_py_cli_crypto python3)
@@ -2303,7 +2287,7 @@ add_test(
   NAME cli_outputs_crypto
   COMMAND ${_sicnu_py_cli_crypto}
           ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_crypto.py
-          $<TARGET_FILE:cli_outputs_crypto_shim>
+          $<TARGET_FILE:sicnu_geo_rs_cli>
 )
 set_tests_properties(cli_outputs_crypto PROPERTIES
   TIMEOUT 300
@@ -24828,7 +24812,7 @@ add_test(
   NAME include_root_policy
   COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/tests/test_include_root_policy.py
 )
-set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS FAST)
+set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS SLOW)
 sicnu_set_test_env(include_root_policy)
 # GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
 # REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store

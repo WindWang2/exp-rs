@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """cli_outputs_crypto.py — outputs encryption track (GOAL 04 / WP-B).
 
-Drives the cli_outputs_crypto_shim executable over `outputs pack` /
-`outputs unpack` (subprocess, envelope + ADR 0211 exit codes — the same
-harness shape as cli_outputs.py). The shim compiles the production
-outputs_crypto_commands.cpp, so everything exercised here is the exact
-command implementation behind the real CLI dispatch. The dispatch hop
-itself (cli_commands.cpp → commandOutputsCrypto) landed in the GOAL 01
-wiring follow-up and is pinned end-to-end over the real sicnu_geo_rs_cli
-binary by tests/test_cli_outputs_crypto_dispatch.cpp; this suite remains
-the command-body contract over the shim.
+Drives the real sicnu_geo_rs_cli binary over `outputs pack` / `outputs unpack`
+(subprocess, envelope + ADR 0211 exit codes). With `outputs pack|unpack` now
+routed in cli_commands.cpp and outputs_crypto_commands.cpp linked into the real
+CLI, running the contract suite against the real CLI covers both the command
+body and the production dispatch (and avoids a standalone shim target that
+violates build-wiring Rule 11 companion pairing); upstream's
+test_cli_outputs_crypto_dispatch additionally pins the dispatch hop in C++.
 
-    usage: cli_outputs_crypto.py <shim-binary>
+    usage: cli_outputs_crypto.py <sicnu_geo_rs_cli-binary>
 
 Checked families:
   pack    usage errors (missing dir / missing --out / missing source /
@@ -22,12 +20,6 @@ Checked families:
           PATH) → 5; manifest chain failure → 2
   secrets password env is honored and never echoed into argv/stdout
 """
-import json
-import os
-import subprocess
-import sys
-import tempfile
-
 EXIT_OK = 0
 EXIT_VALIDATION_FAILURE = 2
 EXIT_EXECUTION_FAILURE = 3
@@ -51,7 +43,7 @@ def run_cli(cli, *args, env_extra=None, stdin=None):
     if env_extra:
         env.update(env_extra)
     proc = subprocess.run(
-        [cli, *args], capture_output=True, text=True, timeout=240, env=env,
+        [cli, 'outputs', *args], capture_output=True, text=True, timeout=240, env=env,
         input=stdin,
     )
     envelope = None
@@ -91,7 +83,7 @@ def write_manifest(dir_path, files):
 
 def main():
     if len(sys.argv) < 2:
-        print("usage: cli_outputs_crypto.py <shim-binary>")
+        print("usage: cli_outputs_crypto.py <sicnu_geo_rs_cli-binary>")
         return 2
     cli = os.path.abspath(sys.argv[1])
 
