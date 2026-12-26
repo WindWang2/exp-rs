@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "georeferencing",
+    "intent" : "preprocess",
     "keywords_en" : [ "georeferencing", "image" ],
     "keywords_zh" : [ "影像配准（几何校正）" ],
     "modality" : "optical"

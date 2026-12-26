@@ -27,7 +27,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "spectral_analysis",
+    "intent" : "ndvi",
     "keywords_en" : [ "analysis", "spectral" ],
     "keywords_zh" : [ "NDVI", "spectral signature", "光谱指数与波段运算" ],
     "modality" : "optical"

@@ -52,7 +52,7 @@ spec_version 5 起文档可携带 output 块（formats/dpi/dir）声明交付面
 |------|------|------|
 | `data/labs/_tmp/out/lab11/ndvi_composite_mean.tif` | 栅格 | 合成 NDVI：林地 0.65–0.85、水体 -0.20–0.00、扰动地块被采伐拉低；见判分意图 K1 |
 | `data/labs/_tmp/out/lab11/thematic_mask.tif` | 栅格 | 专题掩膜 UInt8 {0,1}，有植被覆盖占比 ∈ [80%, 95%]（Otsu 分开水体/低值与植被覆盖）；见判分意图 K2 |
-| `rs:threshold_raster 步骤统计` | 文件 | Otsu 阈值 ∈ [-0.05, 0.5] 且 masked 比例自洽；见判分意图 K3 |
+| `data/labs/_tmp/out/lab11/threshold_stats.json` | 文件 | Otsu 阈值 ∈ [-0.05, 0.5] 且 masked 比例自洽；见判分意图 K3 |
 | `data/labs/mapspecs/lab11_thematic_map.mapspec.json` | 文件 | MapSpec 通过 validate（零问题）与 preflight（五要素零缺失）；见判分意图 K4 |
 | `data/labs/_tmp/out/lab11/map/` | 文件 | 导出 PNG 为 A4 横向 @200dpi，非空；见判分意图 K5 |
 

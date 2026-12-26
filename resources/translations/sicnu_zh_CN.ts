@@ -25732,7 +25732,7 @@ If display / processing references exist, their presentations are removed cascad
         <translation>已丢弃过期任务的自动加载：%1</translation>
     </message>
     <message>
-        <source>加密导出包…</source>
+        <source>Encrypted Export Vault…</source>
         <translation>加密导出包…</translation>
     </message>
     <message>

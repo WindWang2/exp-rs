@@ -72,7 +72,7 @@
           "array" : true,
           "item_type" : "string",
           "name" : "interference",
-          "required" : true,
+          "required" : false,
           "type" : "string"
         },
         {
@@ -101,7 +101,7 @@
           "array" : true,
           "item_type" : "string",
           "name" : "target",
-          "required" : true,
+          "required" : false,
           "type" : "string"
         },
         {
