@@ -460,13 +460,16 @@ void QgsProcessingAlgorithmDialogBase::moveShortHelpToTab( const QString &title 
     textShortHelp->document()->setDefaultStyleSheet( QString() );
     textShortHelp->setHtml( formatHelp( mAlgorithm.get() ) );
     textShortHelp->setWordWrapMode( QTextOption::WrapAtWordBoundaryOrAnywhere );
-    mTabWidget->addTab( textShortHelp, title );
 
     // ANTIGRAVITY: the collapse button is a child of the splitter handle.
-    // Once the help browser leaves the splitter that handle may be destroyed,
-    // so do not retain a dangling button pointer.
+    // addTab() below reparents the help browser out of the splitter, and
+    // QSplitter then destroys that handle — deleting the button AFTER the
+    // reparent is a double free (#2875, sweep 6f82436040). Delete it BEFORE
+    // the move so the handle's destructor never sees it a second time.
     delete mButtonCollapse;
     mButtonCollapse = nullptr;
+
+    mTabWidget->addTab( textShortHelp, title );
   }
 }
 

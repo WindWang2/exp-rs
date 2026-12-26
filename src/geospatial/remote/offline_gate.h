@@ -90,9 +90,17 @@ enum class HostPinStatus
 /// verified against curl 8.21 lib/dnscache.c Curl_loadhostpairs). The caller
 /// must keep the strings alive until the transfer is set up and free the
 /// slist afterwards.
+/// When @p callerGuardSupplied is true (httpFetch has a non-null redirectGuard
+/// or the process policy is on), the caller's guard has already resolved and
+/// judged this hop; a private answer in THIS separate resolution means DNS
+/// rebinding between the two lookups and is refused (PrivateAddress).
+/// When false (no caller guard, process policy off), this is the single
+/// resolution and its addresses are pinned into CURLOPT_RESOLVE for libcurl,
+/// so loopback development origins are pinned without a rebinding window.
 HostPinStatus resolveForPinning( const std::string &host, int port,
                                  std::vector<std::string> &entries,
-                                 std::string &errorMessage );
+                                 std::string &errorMessage,
+                                 bool callerGuardSupplied = false );
 
 /// GDAL-level backstop: CPL_VSIL_CURL_ALLOWED_EXTENSIONS is set to an
 /// impossible extension so every network /vsi* open fails fast ("does not

@@ -120,10 +120,12 @@ struct RunHarness
     }
     std::filesystem::path runDir() const
     {
-        // The run directory is namespaced by the state-path hash since #1766
-        // (single-owner scratch isolation): ask the run itself for the
-        // authoritative key instead of replicating the derivation here.
-        const ResumableTileRun probe( spec, makeConfig() );
+        // #1766 single-owner contract: the product derives the scratch run
+        // directory from the identity key PLUS a statePath hash suffix
+        // (ResumableTileRun::runKey()). Derive the fixture's tile directory
+        // through that public accessor so committed tiles land where the run
+        // actually looks for them.
+        ResumableTileRun probe( spec, makeConfig() );
         return std::filesystem::path( scratchRoot ) / probe.runKey();
     }
 

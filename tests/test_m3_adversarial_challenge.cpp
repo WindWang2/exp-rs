@@ -100,13 +100,55 @@ static QString readThemeSource( const QString &relativePath )
 
 static QColor qssTokenColor( const QString &qss, const QString &token )
 {
-    const int tokenPos = qss.indexOf( QStringLiteral( "\n * " ) + token );
-    REQUIRE( tokenPos >= 0 );
-    const int hashPos = qss.indexOf( QLatin1Char( '#' ), tokenPos + token.size() );
-    REQUIRE( hashPos > tokenPos );
-    const QColor color( qss.mid( hashPos, 7 ) );
-    REQUIRE( color.isValid() );
-    return color;
+    // Both shipped stylesheets carry a token header comment, in two layouts:
+    // styles.qss puts one token per line (" * surface.panel    #FFFFFF"),
+    // while styles-dark.qss groups tokens with '·' separators on shared lines
+    // ("surface.canvas #1A1D23 · surface.panel #1E2229 · ...", that way since
+    // the file's creation in 04e997426a). The old "\n * <token>" search matched
+    // only the light layout and never even reached the dark contrast numbers.
+    // Scan the leading comment for "<token> <blanks> #RRGGBB" with exact token
+    // boundaries — still read straight from the stylesheet, never hard-coded.
+    const int commentEnd = qss.indexOf( QStringLiteral( "*/" ) );
+    REQUIRE( commentEnd > 0 );
+    const QString header = qss.left( commentEnd );
+    const auto isBlank = []( QChar c ) { return c == QLatin1Char( ' ' ) || c == QLatin1Char( '\t' ); };
+
+    int from = 0;
+    while ( true )
+    {
+        const int pos = header.indexOf( token, from );
+        if ( pos < 0 )
+            break;
+        const bool leftOk = pos == 0
+                            || header.at( pos - 1 ).isSpace()
+                            || header.at( pos - 1 ) == QLatin1Char( '*' )
+                            || header.at( pos - 1 ) == QChar( 0x00B7 ); // '·'
+        int cursor = pos + token.size();
+        const bool sepOk = cursor < header.size() && isBlank( header.at( cursor ) );
+        while ( cursor < header.size() && isBlank( header.at( cursor ) ) )
+            ++cursor;
+        const bool hashOk = cursor + 7 <= header.size()
+                            && header.at( cursor ) == QLatin1Char( '#' );
+        from = pos + 1;
+        if ( !( leftOk && sepOk && hashOk ) )
+            continue;
+        const QString hex = header.mid( cursor, 7 );
+        bool hexOk = true;
+        for ( int k = 1; k < hex.size(); ++k )
+        {
+            const QChar c = hex.at( k );
+            hexOk = hexOk && ( ( c >= QLatin1Char( '0' ) && c <= QLatin1Char( '9' ) )
+                               || ( c >= QLatin1Char( 'a' ) && c <= QLatin1Char( 'f' ) )
+                               || ( c >= QLatin1Char( 'A' ) && c <= QLatin1Char( 'F' ) ) );
+        }
+        if ( !hexOk )
+            continue;
+        const QColor color( hex );
+        REQUIRE( color.isValid() );
+        return color;
+    }
+    FAIL( "token not found in stylesheet header comment" );
+    return QColor();
 }
 
 static QColor qssPrimaryButtonTextColor( const QString &qss )

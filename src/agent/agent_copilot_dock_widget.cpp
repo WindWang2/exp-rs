@@ -1247,6 +1247,19 @@ void AgentCopilotDockWidget::onSendClicked()
 void AgentCopilotDockWidget::sendPrompt( const QString &promptText )
 {
   if ( m_isStreaming || promptText.trimmed().isEmpty() ) return;
+  // #2073/#2074 recovery contract: a refused prompt stays with the user
+  // ("The prompt stays with the user instead of leaking into a pending
+  // replay"). The interactive onSendClicked path clears the input box only
+  // once m_isStreaming is true, so it keeps its text naturally; this helper
+  // gives programmatic sendPrompt(text) callers (and refusal paths reached
+  // after setContext cleared the box, e.g. onClearClicked) the same
+  // guarantee on EVERY refusal exit below. Restores only into an EMPTY box —
+  // text the user typed is never overwritten. Restores the behaviour
+  // pinned by the #2073/#2074 tests (a060fa3d2c), lost in sweep 64f8a43629.
+  const auto keepPromptWithUser = [this, &promptText]() {
+    if ( m_inputEdit && m_inputEdit->toPlainText().isEmpty() )
+      m_inputEdit->setPlainText( promptText );
+  };
   // Sending a new instruction explicitly returns from older history to the
   // current turn. Subsequent manual scrolling can pause following again.
   m_followLatest = true;
@@ -1263,36 +1276,36 @@ void AgentCopilotDockWidget::sendPrompt( const QString &promptText )
     // before any run state exists and keep the prompt recoverable instead
     // of reporting a busy agent and leaking a pending prompt.
     appendRefusalNotice( tr( "Open or create a project before sending a request to the agent." ) );
-    return;
+    keepPromptWithUser(); return;
   }
   const auto catalog = m_toolHost->catalogSnapshot();
   if ( !catalog.error.isEmpty() )
   {
     appendRefusalNotice( catalog.error );
-    return;
+    keepPromptWithUser(); return;
   }
   const bool pi = isPiBackend();
   if ( pi )
   {
     refreshConversationIdentity();
     if ( m_piResetRequired )
-    { appendRefusalNotice( tr( "Restore a saved conversation or clear this conversation before starting another request." ) ); return; }
+    { appendRefusalNotice( tr( "Restore a saved conversation or clear this conversation before starting another request." ) ); keepPromptWithUser(); return; }
     if ( m_piSessionActive && ( !m_runtime->isReady() || m_toolRevision != catalog.revision ) )
-    { appendRefusalNotice( tr( "The conversation or tool catalog changed. Clear the conversation before continuing." ) ); return; }
+    { appendRefusalNotice( tr( "The conversation or tool catalog changed. Clear the conversation before continuing." ) ); keepPromptWithUser(); return; }
     if ( !m_piSessionActive )
     {
       if ( !prepareCheckpointBinding( catalog.revision ) )
-      { appendRefusalNotice( tr( "The Pi installation receipt is unavailable. No work was started." ) ); return; }
+      { appendRefusalNotice( tr( "The Pi installation receipt is unavailable. No work was started." ) ); keepPromptWithUser(); return; }
       const auto saved = checkpointStore().load( m_checkpointBinding );
       if ( !saved.error.isEmpty() )
-      { appendRefusalNotice( tr( "The saved conversation could not be read. Clear the conversation to start a new one." ) ); return; }
+      { appendRefusalNotice( tr( "The saved conversation could not be read. Clear the conversation to start a new one." ) ); keepPromptWithUser(); return; }
       if ( !saved.checkpointJson.isEmpty() || !saved.interruptedRunId.isEmpty() )
-      { appendRefusalNotice( tr( "A saved conversation is available. Restore it, or clear the conversation to start a new one." ) ); return; }
+      { appendRefusalNotice( tr( "A saved conversation is available. Restore it, or clear the conversation to start a new one." ) ); keepPromptWithUser(); return; }
     }
   }
   const QString submittedText = pi ? promptWithWorkspaceContext( promptText ) : promptText;
   if ( pi && submittedText.toUtf8().size() > 64 * 1024 )
-  { appendRefusalNotice( tr( "The instruction and shared workspace context are too large. Reduce them before sending." ) ); return; }
+  { appendRefusalNotice( tr( "The instruction and shared workspace context are too large. Reduce them before sending." ) ); keepPromptWithUser(); return; }
   m_currentRunId = QUuid::createUuid().toString( QUuid::WithoutBraces );
   m_submittedTaskIds.clear();
   m_submittedPipelineIds.clear();

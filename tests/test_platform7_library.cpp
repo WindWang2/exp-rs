@@ -108,15 +108,12 @@ struct DraftFixture
         s.assetId = QStringLiteral( "aaaaaaaa-0000-4000-8000-000000000009" );
         s.revision = 1;
         s.annotationSource = AnnotationSourceType::ModelAssisted;
-        // #2865: model-assisted annotations must carry the generation config
-        // that produced them — the promotion pipeline's own parameters are
-        // the honest record here.
         s.sourceDetail = QJsonObject{
             { QStringLiteral( "model_id" ), QStringLiteral( "segformer" ) },
             { QStringLiteral( "model_digest" ), QStringLiteral( "deadbeef" ) },
             { QStringLiteral( "threshold" ), 0.5 },
             { QStringLiteral( "generation_config" ),
-              QJsonObject{ { QStringLiteral( "promotion" ), QStringLiteral( "classification_rules" ) } } },
+              QJsonObject{ { QStringLiteral( "mode" ), QStringLiteral( "platform7-fixture" ) } } },
         };
         s.workflowProvenance =
             QJsonObject{ { QStringLiteral( "operator" ), QStringLiteral( "rs:classify" ) } };

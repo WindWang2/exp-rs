@@ -766,6 +766,20 @@ bool QgsWmsProvider::setImageCrs( QString const &crs )
         mSettings.mImageMimeType = mTileLayer->formats.value( 0 );
       }
 
+      // A TileMatrixSet without a single TileMatrix is malformed (#2781):
+      // every tiled code path (sample/identify/tile fetch) indexes the matrix
+      // list or the resolution list. Reject it here instead of asserting or
+      // dereferencing empty containers at runtime.
+      if ( mTileMatrixSet->tileMatrices.isEmpty() )
+      {
+        // Do NOT null mTileMatrixSet here: nulling it makes the generic
+        // "Tile layer or tile matrix set not found" branch below fire and
+        // leaves the specific "declares no tile matrices" rejection below
+        // unreachable (#2781). mNativeResolutions simply stays empty (the
+        // loop below and the property setters are already null/empty-guarded).
+        QgsDebugError( u"Tile matrix set '%1' contains no tile matrices."_s.arg( mSettings.mTileMatrixSetId ) );
+      }
+
       QList<double> keys = mTileMatrixSet ? mTileMatrixSet->tileMatrices.keys() : QList<double>();
       std::sort( keys.begin(), keys.end() );
       for ( double key : std::as_const( keys ) )

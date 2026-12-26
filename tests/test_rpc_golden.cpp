@@ -18,18 +18,26 @@
 // the oracle.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
+#include <string>
 #include <QSize>
 #include <QTemporaryDir>
 #include <QVector>
 
 #include <gdal.h>
+#include <gdal_alg.h>
 #include <gdal_priv.h>
+#include <gdalwarper.h>
+#include <cpl_string.h>
+#include <ogr_spatialref.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -102,5 +110,92 @@ TEST_CASE( "RPC golden: synthetic non-trivial warp matches captured SHA256",
 
   INFO( "output SHA256: " << outSha.toStdString() );
   INFO( "golden SHA256: " << goldSha.toStdString() );
-  REQUIRE( outSha == goldSha );
+  REQUIRE( outSha.toStdString() == goldSha.toStdString() );
+
+  // Geometric contract (independent of file-byte encoding): the warped raster
+  // must be north-up WGS84 degrees on the 0.001-degree grid and match an
+  // independent GDAL GenImgProj warp driven directly by the source's RPC
+  // metadata (no QgsRpcGcpTransformer / QgsImageWarper code on the oracle side).
+  GDALDataset *outDs = static_cast<GDALDataset *>( GDALOpen( out.toUtf8().constData(), GA_ReadOnly ) );
+  REQUIRE( outDs != nullptr );
+  const auto closeOut = qScopeGuard( [outDs] { GDALClose( outDs ); } );
+
+  double gt[6] = {};
+  REQUIRE( GDALGetGeoTransform( outDs, gt ) == CE_None );
+  CHECK( gt[1] == Catch::Approx( 0.001 ).margin( 1e-12 ) );
+  CHECK( gt[5] == Catch::Approx( -0.001 ).margin( 1e-12 ) );
+  CHECK( gt[2] == 0.0 );
+  CHECK( gt[4] == 0.0 );
+  const OGRSpatialReference *srs = outDs->GetSpatialRef();
+  REQUIRE( srs != nullptr );
+  const char *epsg = srs->GetAuthorityCode( "EPSG" );
+  if ( !epsg )
+    epsg = srs->GetAuthorityCode( nullptr );
+  REQUIRE( epsg != nullptr );
+  CHECK( std::string( epsg ) == "4326" );
+
+  const int W = GDALGetRasterXSize( outDs );
+  const int H = GDALGetRasterYSize( outDs );
+  REQUIRE( W > 0 );
+  REQUIRE( H > 0 );
+
+  GDALDataset *srcDs = static_cast<GDALDataset *>( GDALOpen( src.toUtf8().constData(), GA_ReadOnly ) );
+  REQUIRE( srcDs != nullptr );
+  const auto closeSrc = qScopeGuard( [srcDs] { GDALClose( srcDs ); } );
+
+  GDALDriverH memDrv = GDALGetDriverByName( "MEM" );
+  REQUIRE( memDrv != nullptr );
+  GDALDatasetH refDs = GDALCreate( memDrv, "", W, H, 1, GDT_Byte, nullptr );
+  REQUIRE( refDs != nullptr );
+  const auto closeRef = qScopeGuard( [refDs] { GDALClose( refDs ); } );
+  REQUIRE( GDALSetGeoTransform( refDs, gt ) == CE_None );
+  REQUIRE( GDALSetProjection( refDs, GDALGetProjectionRef( outDs ) ) == CE_None );
+
+  char **rpcOpts = nullptr;
+  rpcOpts = CSLSetNameValue( rpcOpts, "RPC_DEM", dem.toUtf8().constData() );
+  rpcOpts = CSLSetNameValue( rpcOpts, "RPC_DEMINTERPOLATION", "bilinear" );
+  void *refTransformer = GDALCreateGenImgProjTransformer2( srcDs, refDs, rpcOpts );
+  CSLDestroy( rpcOpts );
+  REQUIRE( refTransformer != nullptr );
+
+  GDALWarpOptions *psOpts = GDALCreateWarpOptions();
+  REQUIRE( psOpts != nullptr );
+  psOpts->hSrcDS = srcDs;
+  psOpts->hDstDS = refDs;
+  psOpts->nBandCount = 1;
+  psOpts->panSrcBands = static_cast<int *>( CPLMalloc( sizeof( int ) ) );
+  psOpts->panDstBands = static_cast<int *>( CPLMalloc( sizeof( int ) ) );
+  psOpts->panSrcBands[0] = 1;
+  psOpts->panDstBands[0] = 1;
+  psOpts->pfnTransformer = GDALGenImgProjTransform;
+  psOpts->pTransformerArg = refTransformer;
+  psOpts->eResampleAlg = GRA_Bilinear;
+
+  GDALWarpOperation op;
+  const CPLErr initErr = op.Initialize( psOpts );
+  CPLErr warpErr = CE_Failure;
+  if ( initErr == CE_None )
+    warpErr = op.ChunkAndWarpImage( 0, 0, W, H );
+  psOpts->pTransformerArg = nullptr; // GDALDestroyWarpOptions does not free pTransformerArg
+  GDALDestroyWarpOptions( psOpts );
+  GDALDestroyGenImgProjTransformer( refTransformer );
+
+  REQUIRE( initErr == CE_None );
+  REQUIRE( warpErr == CE_None );
+
+  std::vector<uint8_t> warpedPixels( static_cast<size_t>( W ) * H );
+  std::vector<uint8_t> refPixels( static_cast<size_t>( W ) * H );
+  REQUIRE( GDALRasterIO( GDALGetRasterBand( outDs, 1 ), GF_Read, 0, 0, W, H,
+                         warpedPixels.data(), W, H, GDT_Byte, 0, 0 ) == CE_None );
+  REQUIRE( GDALRasterIO( GDALGetRasterBand( refDs, 1 ), GF_Read, 0, 0, W, H,
+                         refPixels.data(), W, H, GDT_Byte, 0, 0 ) == CE_None );
+
+  const auto [minIt, maxIt] = std::minmax_element( warpedPixels.begin(), warpedPixels.end() );
+  CHECK( static_cast<int>( *maxIt ) - static_cast<int>( *minIt ) > 32 );
+
+  int maxDiff = 0;
+  for ( size_t i = 0; i < warpedPixels.size(); ++i )
+    maxDiff = std::max( maxDiff, std::abs( static_cast<int>( warpedPixels[i] )
+                                          - static_cast<int>( refPixels[i] ) ) );
+  CHECK( maxDiff == 0 );
 }

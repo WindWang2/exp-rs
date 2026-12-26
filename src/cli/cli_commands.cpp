@@ -2528,8 +2528,8 @@ int commandData( QStringList args, const CliIO &io )
                 // ADR 0159 dry-run: constituent graph + budget-capped sha256,
                 // purely read-only over the source product.
                 qint64 hashBudget = 268435456;
-                bool budgetMissingValue = false;
                 bool budgetInvalid = false;
+                bool budgetMissingValue = false;
                 // swarm-review WFC-3: the loop bound used to be `i + 1 < size`,
                 // so a --hash-budget in LAST position was never visited — the
                 // typed "needs a value" error below was unreachable and the
@@ -2542,6 +2542,7 @@ int commandData( QStringList args, const CliIO &io )
                     if ( i + 1 >= args.size() || args[i + 1].startsWith( QStringLiteral( "--" ) ) )
                     {
                         budgetMissingValue = true;
+                        budgetInvalid = true;
                         break;
                     }
                     bool parsedOk = false;
@@ -2551,14 +2552,11 @@ int commandData( QStringList args, const CliIO &io )
                     args.removeAt( i );
                     break;
                 }
-                if ( budgetMissingValue )
-                    return io.finish( false, "data", {},
-                                      exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                                      {}, "--hash-budget needs a value" );
                 if ( budgetInvalid )
                     return io.finish( false, "data", {},
                                       exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                                      {}, "--hash-budget must be a positive integer" );
+                                      {}, budgetMissingValue ? "--hash-budget needs a value"
+                                                             : "--hash-budget must be a positive integer" );
                 if ( const int refused = rejectUnknownCliFlag( args, io, "data",
                                                                "product plan [--hash-budget N]" ) )
                     return refused;
@@ -3038,7 +3036,7 @@ int commandData( QStringList args, const CliIO &io )
                 if ( i + 1 >= args.size() || args[i + 1].startsWith( QStringLiteral( "--" ) ) )
                     return io.finish( false, "data", {},
                                       exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                                      {}, "--bytes needs a value" );
+                                      {}, "--bytes needs a value (1..67108864)" );
                 bool parsed = false;
                 const std::uint64_t value = args[i + 1].toULongLong( &parsed );
                 if ( !parsed || value == 0 || value > 64ull * 1024 * 1024 )

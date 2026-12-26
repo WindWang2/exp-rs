@@ -61,6 +61,9 @@ const std::set<std::string> &schedulerAllowlist()
         "src/agent/widgets/results_panel_widget.cpp",
         "src/app/agent_ops/agent_ops_control_center_dock.cpp",
         "src/app/agent_ops/agent_ops_control_center_dock.h",
+        // Bounded shutdown drain only: QThreadPool::globalInstance()->waitForDone(5000)
+        // in main.cpp's exit path — does not create threads or schedule work.
+        "src/app/main.cpp",
         "src/app/dialogs/async_gdal_runner.cpp",
         "src/app/experiment_studio/experiment_studio_dock.cpp",
         "src/app/experiment_studio/experiment_studio_dock.h",

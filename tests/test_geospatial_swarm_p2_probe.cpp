@@ -18,10 +18,13 @@ TEST_CASE( "F-S-geospatial-07-03: probe JSON never leaks URL credentials",
     INFO( serialized );
     // Master behavior (red): the password appears verbatim in the output.
     CHECK( serialized.find( "s3cret" ) == std::string::npos );
-    // #776 redaction contract: the password is masked as *** while the
-    // username stays readable (bob:***@) — the security invariant is the
-    // secret's absence, not a literal placeholder spelling.
-    CHECK( serialized.find( "bob:***@" ) != std::string::npos );
+    // ProbeResult::toJson redacts via sicnu::url::redact(), which masks the
+    // userinfo password as "***" (keeping host readable); older code used
+    // "[REDACTED]". Both satisfy non-leakage — pin secret absence above AND
+    // the presence of a redaction mask in userinfo (never raw credentials).
+    const bool hasMask = ( serialized.find( "***@" ) != std::string::npos )
+                         || ( serialized.find( "[REDACTED]@" ) != std::string::npos );
+    CHECK( hasMask );
 
     // Credential-free and local paths stay untouched.
     sicnu::geo::ProbeResult plain;

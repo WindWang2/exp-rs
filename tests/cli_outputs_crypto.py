@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """cli_outputs_crypto.py — outputs encryption track (GOAL 04 / WP-B).
 
-Drives the real sicnu_geo_rs_cli binary over `outputs pack` /
-`outputs unpack` (subprocess, envelope + ADR 0211 exit codes — the same
-harness shape as cli_outputs.py). The shim that predated the dispatch
-wiring is retired: every invocation now crosses the production dispatch
-hop (cli_commands.cpp → commandOutputsCrypto), so this suite is the
-command-body contract end-to-end. tests/test_cli_outputs_crypto_dispatch.cpp
-pins the dispatch wiring itself.
+Drives the real sicnu_geo_rs_cli binary over `outputs pack` / `outputs unpack`
+(subprocess, envelope + ADR 0211 exit codes). With `outputs pack|unpack` now
+routed in cli_commands.cpp and outputs_crypto_commands.cpp linked into the real
+CLI, running the contract suite against the real CLI covers both the command
+body and the production dispatch (and avoids a standalone shim target that
+violates build-wiring Rule 11 companion pairing); upstream's
+test_cli_outputs_crypto_dispatch additionally pins the dispatch hop in C++.
 
     usage: cli_outputs_crypto.py <sicnu_geo_rs_cli-binary>
 
@@ -48,11 +48,8 @@ def run_cli(cli, *args, env_extra=None, stdin=None):
     env.pop("SICNU_EXPORT_VAULT_PASSWORD", None)
     if env_extra:
         env.update(env_extra)
-    # The binary is the real sicnu_geo_rs_cli: every invocation goes through
-    # the production `outputs` dispatch hop (cli_commands.cpp) the same way
-    # the operator-facing CLI does.
     proc = subprocess.run(
-        [cli, "outputs", *args], capture_output=True, text=True, timeout=240, env=env,
+        [cli, 'outputs', *args], capture_output=True, text=True, timeout=240, env=env,
         input=stdin,
     )
     envelope = None
@@ -92,7 +89,7 @@ def write_manifest(dir_path, files):
 
 def main():
     if len(sys.argv) < 2:
-        print("usage: cli_outputs_crypto.py <shim-binary>")
+        print("usage: cli_outputs_crypto.py <sicnu_geo_rs_cli-binary>")
         return 2
     cli = os.path.abspath(sys.argv[1])
 
