@@ -190,12 +190,18 @@ outputs unpack <vault.vault> --dest=<dir>
 - `pack` refuses an existing `<vault>` (E-6); `unpack` refuses an existing
   `<--dest>` directory (E-3) and never writes a plaintext byte before the
   whole container authenticates.
-- Dispatch wiring note: until open PR #2863 (cli_commands.cpp) merges, the
-  real `sicnu_geo_rs_cli` does not route `pack|unpack` yet — the command
-  implementation ships now (`outputs_crypto_commands.cpp`) and is exercised
-  end-to-end by `ctest -R cli_outputs_crypto` through the
-  `cli_outputs_crypto_shim` test executable, which compiles the exact
-  production command file.
+- Dispatch: `outputs pack|unpack` route through `cli_commands.cpp` to
+  `commandOutputsCrypto` (wiring follow-up, GOAL 01); the command TU is
+  compiled into `sicnu_geo_rs_cli`. For usage, run a verb with no arguments:
+  `sicnu_geo_rs_cli outputs pack` answers `E-6:INVALID_INPUT` with the
+  verb's usage line in `error_details.expected` (the CLI 3.0 convention).
+  Note `outputs --help` does **not** list the family: any `--help` is
+  answered by the global Unified Help projection before command dispatch.
+  The command implementation itself is `outputs_crypto_commands.cpp`,
+  exercised end-to-end over the real CLI by
+  `test_cli_outputs_crypto_dispatch` and over the command body by
+  `ctest -R cli_outputs_crypto` (the shim compiles the exact production
+  command file).
 
 ## Tests
 

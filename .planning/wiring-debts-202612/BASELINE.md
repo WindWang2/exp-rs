@@ -37,6 +37,7 @@ Captured: 2026-12-25 (Asia/Shanghai) · worktree `/home/kevin/projects/rs-studio
 - `history_commands.h:21`：`int commandHistory(const QString &sub, QStringList args, const CliIO &io)` — 仅 list/show；`:27` `int commandHistoryExport(QStringList args, const CliIO &io)`；`:33` `int commandHistoryPrune(QStringList args, const CliIO &io)` — 两者自取 global flags、自解析 target/`--format/--out/--older-than/--dry-run/--apply`。**签名与路由层完全匹配，无需适配**。
 - 退出码映射（ADR 0211，命令体内已实现）：outputs crypto — usage/缺参/不可读 → 6，口令错/篡改/IO → 3，后端缺失 → 5，还原 manifest 失败 → 2；history — `invalidUsage`/`storeFailure` → 6，export 写失败 → 6。
 - `SICNU_CLI_CRYPTO_SHIM`（outputs_crypto_commands.cpp:463-493）：`#ifdef` 包裹的测试 `main()`，构造 CliIO 后与真实路由同形地调用 `commandOutputsCrypto`；真实二进制接线后 shim 保留（tests/CMakeLists.txt:2255 注册不动）。
+- **目标源列表（盘点更正，构建时发现——Phase 0 首版漏查）**：`src/cli/CMakeLists.txt:9-30` 的 `add_executable(sicnu_geo_rs_cli …)` 列出 `outputs_commands.cpp/.h`、`history_commands.cpp/.h` 等每个命令族 TU，但**不含 `outputs_crypto_commands.cpp`**——该 TU 在 origin/master 上只被编进测试专用 `cli_outputs_crypto_shim`（全仓库 CMake 引用仅 tests/CMakeLists.txt:2256 一处）。因此"接一行路由"本身不足以让真实 CLI 链接：路由必须同时把该 TU 加入 CLI 目标（否则 `undefined reference to sicnu::cli::commandOutputsCrypto`——本 track 构建实测，处置见 DECISIONS D-12）。`history export/prune` 无此问题（命令体在已入列的 `history_commands.cpp` 内）。`mcp_http_bridge.cpp` 编入 `sicnu_geo_rs_shell`（src/app/CMakeLists.txt:412，与 `mcp_server.cpp` 同处），`sicnu_geo_rs` 链接该库——入口侧无源列表缺口。
 
 ### 2.3 `src/app/main.cpp` 的 `--mcp` 启动序列
 
@@ -99,8 +100,29 @@ on the single-project view.
 
 ## 3 · 本机复现欠账（GOAL Phase 0 第 6 步）
 
-（真实二进制构建完成后回填本节；构建后台进行中。）
+**执行时机的如实说明**：本节的运行时复现不是在 Phase 0 当下做的。新 worktree 的首次全量构建（`qgis_core` + `qgis_gui` 从零编，共享宿主争用）直到 CLI TU 时，接线改动已在磁盘上，所以不存在"接线前"的二进制可跑；Phase 0 当时能确立的是**静态复现**（§1 的 grep）。运行时复现改在 12-26 以 **RED run** 补做：把 `src/cli/cli_commands.cpp`、`src/app/main.cpp` 临时换回 `HEAD`（= origin/master 内容，`git diff --stat` 对这两个文件为空即确认），重建两个二进制后执行下列命令，再恢复接线版重建。`outputs_crypto_commands.cpp` 仍在 CLI 目标里（源列表改动不回退），因此唯一变量就是**路由**。二进制路径 `.build/linux-dev/sicnu_geo_rs_cli`（= GOAL 文中的 `build-dev/src/cli/…`，见 D-1），环境 `QT_QPA_PLATFORM=offscreen`、stdin=`/dev/null`。
 
-- `sicnu_geo_rs_cli outputs --help` → 预期不含 `pack`（待构建）
-- `sicnu_geo_rs_cli history --help` → 预期不含 `export`（待构建）
-- `sicnu_geo_rs --help` → 预期无 `--mcp-http`（待构建）
+| 命令（接线前二进制） | 实际输出（截断） | 退出码 |
+| --- | --- | --- |
+| `sicnu_geo_rs_cli outputs --help` | `Usage: .build/linux-dev/sicnu_geo_rs_cli [options]` / `Unified Help 6.0 CLI projections (same metadata as the GUI).` — 顶层全局帮助，**不含** `pack`/`unpack` | 0 |
+| `sicnu_geo_rs_cli outputs pack --json` | `{"api_version":"3.0","command":"outputs","data":null,"error":"unknown subcommand 'pack'","error_details":{"actual":"unknown subcommand 'pack'","code":"E-6:INVALID_INPUT","expected":"usage: outputs <list\|export\|verify\|purge\|archive\|restore> …` | 6 |
+| `sicnu_geo_rs_cli outputs unpack --json` | 同形，`"error":"unknown subcommand 'unpack'"` | 6 |
+| `sicnu_geo_rs_cli history export <seeded db> --format=json --out=<p> --json` | `{"…"command":"history","data":null,"error":"unknown history subcommand","error_details":{"actual":"export","code":"E-6:INVALID_INPUT","expected":"usage: history <list\|show\|export\|prune> …`；`<p>` **未创建** | 6 |
+| `sicnu_geo_rs_cli history prune <seeded db> --json` | 同形，`"actual":"prune"` | 6 |
+| 对照：`sicnu_geo_rs_cli history list <seeded db> --json` | `{"…"data":{"count":4,"records":[…` — 同一个夹具库，既有动词正常 | 0 |
+| `sicnu_geo_rs --help` | **not-executed（接线前二进制）**。接线后二进制上观察到一次：无任何 help 处理，直接启动 offscreen GUI，被 `timeout 20` 终止（exit 124）；已核对 `~/.config`、`~/.local/share`、`~/.cache` 近 15 分钟零文件变更，无副作用。 | — |
+| `sicnu_geo_rs --mcp-http 0`（经 `test_mcp_http_entry` 第 1 用例驱动） | 旧二进制不认识 `--mcp-http`，按普通启动拉起 GUI（stderr 出现 `Application path not initialized`、`UI language: zh_CN`），60 s 内无端口公告 → 用例失败 | 用例 FAILED |
+
+夹具库由 `cli_history_export_fixture seed` 经真实 store API 建立（4 条记录）。RED run 中 GUI 进程运行在隔离的 `HOME`/`XDG_*` 下（旧二进制往隔离 HOME 写了 3 个状态文件——若用真实 HOME 这些就是对本机用户环境的改动），结束后已 SIGTERM 清理并核对无 `--mcp-http` 残留进程。
+
+**接线后同一组命令的对照**（同一二进制路径，恢复接线版后）：
+
+| 命令 | 实际输出（截断） | 退出码 |
+| --- | --- | --- |
+| `sicnu_geo_rs_cli outputs --help` | **与接线前逐字相同**（全局帮助；`--help` 在分发前被 `runHelpProjections` 消费——见 D-13） | 0 |
+| `sicnu_geo_rs_cli outputs pack --json` | `{"…"error":"missing source directory","error_details":{"actual":"missing source directory","code":"E-6:INVALID_INPUT","expected":"usage: outputs pack <dir> --out=<vault> [--iterations=N]"…` | 6 |
+| `sicnu_geo_rs_cli outputs unpack --json` | `"expected":"usage: outputs unpack <vault> --dest=<dir>"` | 6 |
+| `sicnu_geo_rs_cli outputs pack <src> --out=<v> --json`（口令经环境变量） | `ok:true`，`data.entries = 3` | 0 |
+| `sicnu_geo_rs_cli history export <db> --format=json --out=<p>` | `ok:true`，`data.rows = 4`，`<p>` 创建 | 0 |
+| `sicnu_geo_rs_cli history prune <db>` | `ok:true`，`data.mode = "dry-run"`，`candidate_count = 1`，库内记录数不变（4） | 0 |
+| `sicnu_geo_rs --mcp-http 0` | 冷启动到端口公告 **803–804 ms**，stdout 一行 `{"mcp_http_port": N}`；initialize → 200 + `Mcp-Session-Id`；SIGTERM 后退出，同端口可立即重新拉起 | — |

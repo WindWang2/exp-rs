@@ -2285,6 +2285,21 @@ set_tests_properties(cli_outputs_crypto PROPERTIES
 )
 sicnu_set_test_env(cli_outputs_crypto)
 
+# GOAL 01 WP A (wiring follow-up): `outputs pack|unpack` routed through the
+# REAL sicnu_geo_rs_cli dispatch — popen()/WEXITSTATUS CLI-spawn fixture as
+# test_cli_exit_codes_r4. POSIX-only (popen), like that family.
+if(NOT WIN32)
+  sicnu_add_test(test_cli_outputs_crypto_dispatch TEST_PREFIX "test_cli_outputs_crypto_dispatch::")
+  target_link_libraries(test_cli_outputs_crypto_dispatch PRIVATE
+    sicnu_sdk
+    sicnu_plugins_framework
+  )
+  target_compile_definitions(test_cli_outputs_crypto_dispatch PRIVATE
+    SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
+  )
+  add_dependencies(test_cli_outputs_crypto_dispatch sicnu_geo_rs_cli)
+endif()
+
 # Outputs management phase 4 (WP B): export-as-convert — cog/pngw/kmz via
 # the existing kernels, provenance manifest fields, typed per-entry
 # failures, no-CRS degradation. Source-inlines the framework TUs and links
