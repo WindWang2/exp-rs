@@ -134,3 +134,10 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 
 ### 构建树陷阱移交
 - 部分测试二进制输出在构建根 `.build/linux-dev/` 而非 `tests/` 子目录（io_range_cache/io_remote_range/geospatial 族）——批跑前用 `fd` 定位
+
+
+## remote_probe 精确 narrowing（战役外 `#2842/#2846` 交互）
+
+- **已修复**：两例补 `SICNU_REMOTEMAP_ALLOW_PRIVATE=1` opt-in（`#2842` SSRF 守卫刻意阻断 loopback，测试 fixture 正属被拦形态）。第一例（stub fetcher 接线证明）因此转绿——隔离与全量运行均绿
+- **残余**：第二例（production path 实况 loopback fetch）从 Error(7) 推进到 **Offline(5)**——过了守卫但 QgsBlockingCapabilitiesFetcher 实况抓取无 HTTP status。排除清单：代理环境无、LoopbackWmsServer fixture 健康、qgsblockingnetworkrequest 近期仅 dead-store 清理、test_network_probe 单元族全绿但**无一例用真 blocking fetcher 打 loopback**——实况抓取路径无单元覆盖。残余嫌疑：`#2846` byte-budget feedback 接线（downloadProgress lambda 取消语义）、Qt setTransferTimeout 与 vendored blocking 实现交互、QgsSettings 代理残留
+- **移交建议**：最小复现 = 写一只用真 QgsBlockingCapabilitiesFetcher 打 loopback 的单元测试，在 test_network_probe 里跑——若绿则问题在 ProjectContext 集成路径，若红则 `#2846` 接线本体

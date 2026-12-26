@@ -203,6 +203,12 @@ class LoopbackWmsServer
 TEST_CASE( "ProjectContext wires the NetworkProbe so a reachable WMS registers Ready",
            "[project_context][remote_probe]" )
 {
+  // #2842: the probe refuse-closed on private/loopback hosts by default;
+  // this suite's loopback server is exactly the SSRF shape the guard blocks,
+  // so the wiring proof opts in explicitly (the static latch reads the env
+  // once, hence before the first probe in the process).
+  qputenv( "SICNU_REMOTEMAP_ALLOW_PRIVATE", "1" );
+
   ensureQgisApplication();
   QgsProject *project = QgsProject::instance();
   project->clear();
@@ -244,6 +250,12 @@ TEST_CASE( "ProjectContext wires the NetworkProbe so a reachable WMS registers R
 TEST_CASE( "ProjectContext default create() builds its own probe (production path)",
            "[project_context][remote_probe]" )
 {
+  // #2842: the probe refuse-closed on private/loopback hosts by default;
+  // this suite's loopback server is exactly the SSRF shape the guard blocks,
+  // so the wiring proof opts in explicitly (the static latch reads the env
+  // once, hence before the first probe in the process).
+  qputenv( "SICNU_REMOTEMAP_ALLOW_PRIVATE", "1" );
+
   // The production create() (no injected probe) builds a QgisNetworkProbe on a
   // QgsBlockingCapabilitiesFetcher. We can't exercise it against live HTTP
   // here, but we assert the construction succeeds and the context is usable —
