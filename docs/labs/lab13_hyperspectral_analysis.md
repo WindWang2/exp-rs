@@ -63,7 +63,7 @@ SAM 把像元谱与参考谱的夹角作为相似度：θ = arccos(⟨x,e⟩/(�
 | 产物 | 类型 | 说明 |
 |------|------|------|
 | `data/labs/_tmp/out/lab10/mnf_components.tif` | 栅格 | MNF 4 分量按 SNR 有序：分量 1 类间分离度 > 分量 4；见判分意图 H1 |
-| `rs:endmember_extraction JSON 结果` | 文件 | PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异；见判分意图 H2 |
+| `data/labs/_tmp/out/lab10/ppi_result.json` | 文件 | PPI 3 条端元谱与库谱对照：SAM 角均值 ≤ 15°、单条最大 ≤ 25°，indices 互异；见判分意图 H2 |
 | `data/labs/_tmp/out/lab10/sam_labels.tif` | 栅格 | SAM 纯区精度 ≥ 95%，SID ≥ 90%；见判分意图 H3/H4 |
 | `data/labs/_tmp/out/lab10/abundances.tif` | 栅格 | 解混纯区自家丰度 ≥ 0.9、丰度和≈1（\|sum−1\|≤0.05）、过渡带渐变还原、meanError ≤ 0.02；见判分意图 H5 |
 | `data/labs/pipelines/lab10_hyperspectral_analysis.pipeline.json` | 文件 | 管道内联 refs/endmembers 与光谱库逐值一致（零漂移）；见判分意图 H6 |

@@ -82,7 +82,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "hyperspectral_analysis",
+    "intent" : "preprocess",
     "keywords_en" : [ "analysis", "hyperspectral", "mnf", "ppi", "sam", "sid" ],
     "keywords_zh" : 
     [
@@ -113,7 +113,7 @@
     {
       "id" : "primary",
       "kind" : "file",
-      "note" : "128×128、10 波段 VNIR 合成场景（水体/植被/裸土三端元 + 线性混合过渡带，σ=0.004（约一个量化步长）噪声，1/255 量化）；光谱真值库 data/labs/spectral-library/lab10_sicnu_library.json（sicnu-spectral-library v1 格式，平台原生可读）。规格由 D1 离线生成；本地验证用 scripts/gen_lab_fixtures.py hyperspectral",
+      "note" : "128×128、10 波段 VNIR 合成场景（水体/植被/裸土三端元 + 线性混合过渡带，σ=0.004（约一个量化步长）噪声，随后按 round(x·255)/255 量化到 1/255 步长；该量化会把小于约 0.002 的值（包括库谱水体 NIR 0.001）舍入为 0）；光谱真值库 data/labs/spectral-library/lab10_sicnu_library.json（sicnu-spectral-library v1 格式，平台原生可读）。规格由 D1 离线生成；本地验证用 scripts/gen_lab_fixtures.py hyperspectral",
       "predicate" : 
       {
         "must_exist" : true,
@@ -214,7 +214,7 @@
     {
       "boundary" : "reflection",
       "depends_on" : [ "reflection_2" ],
-      "hint" : "1/255 量化在小反射率端（水体 NIR 0.001）对分布形状的影响",
+      "hint" : "1/255 量化会把水体 NIR 0.001 舍入为 0，改变分布质量归一化；先思考正谱下限处理",
       "human_only" : true,
       "id" : "reflection_3",
       "index" : 8,
@@ -267,7 +267,7 @@
       "rs:sam_classify — 光谱匹配分类，metric=sam 与 metric=sid 各跑一次",
       "rs:spectral_unmixing — 约束最小二乘线性解混：逐端元丰度 + 重构误差"
     ],
-    "prerequisite_knowledge" : [ "lab2_spectral_analysis（光谱曲线概念）" ],
+    "prerequisite_knowledge" : [ "lab02_spectral_analysis（光谱曲线概念）" ],
     "principle_headings" : 
     [
       "高光谱数据与混合像元问题",
@@ -276,7 +276,7 @@
       "SAM 与 SID：两种光谱匹配度量",
       "线性解混与约束最小二乘"
     ],
-    "source_fingerprint" : "4512d4773bdfa902",
+    "source_fingerprint" : "dfdeffb5955d3861",
     "source_path" : "data/labs/lab10_hyperspectral_analysis.labspec.json",
     "source_schema" : "sicnu.labspec.v1",
     "spec_version" : 2,

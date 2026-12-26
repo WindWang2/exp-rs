@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "image_fusion",
+    "intent" : "preprocess",
     "keywords_en" : [ "fusion", "image" ],
     "keywords_zh" : [ "影像融合" ],
     "modality" : "optical"
