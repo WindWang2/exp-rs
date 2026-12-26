@@ -618,6 +618,11 @@ TEST_CASE( "Layout tools scale to 500 items without quadratic blowups", "[layout
   REQUIRE( fuzzyEquals( first->itemOpacity(), 0.55 ) );
 
   INFO( "list 500 items: " << listMs << " ms; read: " << readMs << " ms; edit: " << editMs << " ms" );
+  // TE-07-F22: generous CI-safe wall bounds — quadratic rescans at 500 items
+  // take seconds-to-minutes while normal timings are single-digit ms.
+  CHECK( listMs < 10000 );
+  CHECK( readMs < 5000 );
+  CHECK( editMs < 10000 );
   CHECK( props.isMember( "width" ) );
   CHECK( props.isMember( "height" ) );
   CHECK( applied.contains( QStringLiteral( "opacity" ) ) );

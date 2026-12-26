@@ -118,8 +118,9 @@ bool pumpUntil( Predicate predicate, int timeoutMs = 5000 )
     timer.start();
     while ( !predicate() && timer.elapsed() < timeoutMs )
     {
+        // TE-07-F12: pure bounded event-loop pump (processEvents with a
+        // 20 ms budget already yields for events/timers) — no fixed msleep.
         QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
-        QThread::msleep( 1 );
     }
     return predicate();
 }

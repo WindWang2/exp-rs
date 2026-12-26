@@ -185,6 +185,12 @@ TEST_CASE( "r16-c-t05: unicode store root round-trips and read-only roots fail t
 {
   // Unicode root: the student-facing store root may contain non-ASCII path
   // components (locale homes); save/load/list must be byte-stable there.
+#ifdef _WIN32
+  // TE-07-F07: NTFS directory ACLs do not enforce POSIX owner_write bits set
+  // via std::filesystem::permissions — skip explicitly on Windows rather
+  // than exercising an inapplicable permission-bit premise.
+  SKIP( "POSIX directory write-permission bit premise not enforced on Windows" );
+#endif
   const std::string root = makeRoot( "unicode_实验室根目录" );
   {
     sicnu::lab::LabSessionStore store( root );

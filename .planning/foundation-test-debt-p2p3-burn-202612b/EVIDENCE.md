@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R8 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R7 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R6 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R5 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
@@ -341,6 +342,51 @@ M  tests/test_io_fidelity.cpp
 | `test_io_fidelity` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r7.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r7.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R8 明细（r8）
+
+R8 按预分配 16 条执行（13 fixed + 3 非代码：TE-16-F11 deferred-owned-by-04 因该文件 L11 派生数据漂移归 04 且 data/** 只读，TE-05-F06 not-reproduced 因现有 oracle 已接受非抛出快速返回，TE-07-F14 wontfix-with-reason 因超时分支故意保留对象存活防 UAF 的设计注释）。TE-07-F26 保留全部 #1751 qWait 观察窗并将 6 处 REQUIRE(true) 换成图层表一致性断言；TE-07-F24 注入显式 completedAt 去掉 qWait(20)。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_harness_loop_termination.cpp
+M  tests/test_histogram_stretch_widget.cpp
+M  tests/test_io_paths.cpp
+M  tests/test_job_engine.cpp
+M  tests/test_lab_batch.cpp
+M  tests/test_lab_session_store_r16_c_t05.cpp
+M  tests/test_layout_tools.cpp
+M  tests/test_lineage_graph.cpp
+M  tests/test_linux_install_smoke.py
+M  tests/test_longtail_swarm_w4_03.cpp
+M  tests/test_longtail_swarm_w4_53.cpp
+M  tests/test_maptool_layer_guard.cpp
+M  tests/test_mixed_swarm_w1_20.cpp
+M  tests/test_mixed_swarm_w4_25.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_io_paths` | 16 | 16 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_job_engine` | 35 | 35 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_lab_session_store_r16_c_t05` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_longtail_swarm_w4_03` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_longtail_swarm_w4_53` | 1 | 1 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_harness_loop_termination` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_histogram_stretch_widget` | 15 | 15 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_lab_batch` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_layout_tools` | 16 | 16 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_lineage_graph` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_maptool_layer_guard` | 7 | 7 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_mixed_swarm_w4_25` | 17 | 17 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_mixed_swarm_w1_20` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r8.log` |
+| `test_linux_install_smoke` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_smoke_run.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r8.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r8.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

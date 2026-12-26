@@ -19,6 +19,8 @@
 // verification failures feed proposals, so alternating the failing check
 // code alternates the signature, exactly the production shape of "repair
 // attempted, world changed, failed differently".
+#include <filesystem>
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -86,6 +88,29 @@ void registerFailingExecutor( const std::string &operatorId, const std::string &
 }
 
 /// Single-step pipeline whose only step runs @a operatorId.
+std::string termScratchPrefix()
+{
+    struct ScratchRoot
+    {
+        std::string prefix;
+        ScratchRoot()
+        {
+            const auto dir = std::filesystem::temp_directory_path() /
+                ( "sicnu_harness_term_" + std::to_string( std::random_device{}() ) );
+            std::error_code ec;
+            std::filesystem::create_directories( dir, ec );
+            prefix = dir.string() + "/";
+        }
+        ~ScratchRoot()
+        {
+            std::error_code ec;
+            std::filesystem::remove_all( std::filesystem::path( prefix ).parent_path(), ec );
+        }
+    };
+    static const ScratchRoot root; // TE-07-F10
+    return root.prefix;
+}
+
 WorkflowDefinition singleStepDefinition( const std::string &prefix, const std::string &operatorId )
 {
     WorkflowDefinition def;
@@ -96,7 +121,7 @@ WorkflowDefinition singleStepDefinition( const std::string &prefix, const std::s
     step.title = "Only step";
     step.kind = StepKind::Operator;
     step.operatorId = operatorId;
-    step.params["output"] = "/tmp/" + prefix + "_out.tif";
+    step.params["output"] = termScratchPrefix() + prefix + "_out.tif";
     def.steps.push_back( step );
     return def;
 }
@@ -177,7 +202,7 @@ TEST_CASE( "diagnose budget exhausts after five actionable rounds (#2320)",
         prefix + ":ok",
         [prefix]( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) {
             Json::Value r( Json::objectValue );
-            r["output"] = "/tmp/" + prefix + "_first.tif";
+            r["output"] = termScratchPrefix() + prefix + "_first.tif";
             return r;
         } );
     registerFailingExecutor( prefix + ":fail", "input dataset not found: missing.tif" );
@@ -189,14 +214,14 @@ TEST_CASE( "diagnose budget exhausts after five actionable rounds (#2320)",
     first.title = "First";
     first.kind = StepKind::Operator;
     first.operatorId = prefix + ":ok";
-    first.params["output"] = "/tmp/" + prefix + "_first.tif";
+    first.params["output"] = termScratchPrefix() + prefix + "_first.tif";
     StepDef second;
     second.id = "second";
     second.title = "Second";
     second.kind = StepKind::Operator;
     second.operatorId = prefix + ":fail";
     second.params["input"] = "$first.output";
-    second.params["output"] = "/tmp/" + prefix + "_second.tif";
+    second.params["output"] = termScratchPrefix() + prefix + "_second.tif";
     StepConnection conn;
     conn.fromStepId = "first";
     conn.fromPort = "output";
@@ -216,7 +241,7 @@ TEST_CASE( "diagnose budget exhausts after five actionable rounds (#2320)",
     // alternates the proposal signature, so the repeated-error guard stays
     // silent and every round consumes one unit of budget — exactly the
     // production shape of repair-attempted-but-failed-differently.
-    const std::string outputPath = "/tmp/" + prefix + "_first.tif";
+    const std::string outputPath = termScratchPrefix() + prefix + "_first.tif";
     const char *codes[] = { sicnu::agent::harness::error_codes::kCrsMismatch,
                             sicnu::agent::harness::error_codes::kOutputInvalid };
     bool sawExhausted = false;

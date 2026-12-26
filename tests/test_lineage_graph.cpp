@@ -60,7 +60,8 @@ QString syntheticSample( const QString &name )
 
 AssetId commitAsset( QTemporaryDir &dir, OutputCommitter &committer, DataManager &manager,
                      const QString &stableName, const QString &taskReference,
-                     const QVector<DerivationInput> &inputs = {} )
+                     const QVector<DerivationInput> &inputs = {},
+                     const QDateTime &completedAt = QDateTime() )
 {
     AlgorithmOutputRequest request;
     request.kind = AssetKind::Raster;
@@ -80,7 +81,7 @@ AssetId commitAsset( QTemporaryDir &dir, OutputCommitter &committer, DataManager
     // without a stamp collection falls back to the governance row's
     // updatedAtMs, which the single mirrorAllAssets pass ties for ALL
     // rows (row order would then decide, not commit time).
-    derivation.completedAtUtc = QDateTime::currentDateTimeUtc();
+    derivation.completedAtUtc = completedAt.isValid() ? completedAt : QDateTime::currentDateTimeUtc();
     request.derivation = derivation;
 
     const sicnu::CommitResult result = committer.commit( request );
@@ -230,14 +231,14 @@ TEST_CASE( "lineage graph defaults to the most recent run and folds beyond the c
     DataManager manager;
     OutputCommitter committer( &manager );
 
-    commitAsset( dir, committer, manager, QStringLiteral( "older_run.tif" ), QStringLiteral( "task-20" ) );
-    // The most-recent-run default orders by completedAtMs — under load the
-    // wall clock can tie across back-to-back commits and invert the pick.
-    // A short wait makes "older vs recent" a fact, not a coin flip.
-    QTest::qWait( 20 );
+    // TE-07-F24: inject explicit completedAt stamps instead of racing the
+    // wall clock with qWait(20) — deterministic even with coarse clocks/NTP.
+    const QDateTime baseStamp = QDateTime::fromMSecsSinceEpoch( 1700000000000LL, Qt::UTC );
+    commitAsset( dir, committer, manager, QStringLiteral( "older_run.tif" ), QStringLiteral( "task-20" ),
+                 {}, baseStamp );
     for ( int i = 0; i < 5; ++i )
         commitAsset( dir, committer, manager, QStringLiteral( "recent_%1.tif" ).arg( i ),
-                     QStringLiteral( "task-21" ) );
+                     QStringLiteral( "task-21" ), {}, baseStamp.addSecs( 60 + i * 5 ) );
 
     sicnu::workspace::WorkspaceService workspace;
     REQUIRE( workspace.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );

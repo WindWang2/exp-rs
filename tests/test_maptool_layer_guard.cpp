@@ -208,6 +208,23 @@ void resetProject()
 }
 } // namespace
 
+namespace
+{
+struct LayerRemovalProbe
+{
+    QString removedId;
+    qsizetype expectedRemaining;
+    explicit LayerRemovalProbe( const QgsMapLayer *layer )
+        : removedId( layer->id() ),
+          expectedRemaining( QgsProject::instance()->mapLayers().size() - 1 ) {}
+    void verify() const
+    {
+        CHECK( QgsProject::instance()->mapLayer( removedId ) == nullptr );
+        CHECK( QgsProject::instance()->mapLayers().size() == expectedRemaining );
+    }
+};
+} // namespace
+
 TEST_CASE( "deletepart: layer deleted between press and release is a no-op (#2283)", "[layerguard]" )
 {
   ensureQgisApplication();
@@ -231,6 +248,7 @@ TEST_CASE( "deletepart: layer deleted between press and release is a no-op (#228
 
   // Mid-interaction deletion — the production path: project removal destroys
   // the layer synchronously and the canvas drops its own reference.
+  const LayerRemovalProbe removalProbe( layer );
   QgsProject::instance()->removeMapLayer( layer->id() );
   QTest::qWait( 20 );
 
@@ -239,7 +257,7 @@ TEST_CASE( "deletepart: layer deleted between press and release is a no-op (#228
   auto release = releaseEvent( &canvas, center );
   tool.canvasReleaseEvent( &release );
   QTest::qWait( 20 );
-  REQUIRE( true );
+  removalProbe.verify(); // TE-07-F26
 }
 
 TEST_CASE( "deletering: layer deleted between press and release is a no-op (#2283)", "[layerguard]" )
@@ -262,13 +280,14 @@ TEST_CASE( "deletering: layer deleted between press and release is a no-op (#228
   auto press = pressEvent( &canvas, center );
   tool.canvasPressEvent( &press );
 
+  const LayerRemovalProbe removalProbe( layer );
   QgsProject::instance()->removeMapLayer( layer->id() );
   QTest::qWait( 20 );
 
   auto release = releaseEvent( &canvas, center );
   tool.canvasReleaseEvent( &release );
   QTest::qWait( 20 );
-  REQUIRE( true );
+  removalProbe.verify(); // TE-07-F26
 }
 
 TEST_CASE( "trimextend: limit layer dying between the two presses is validated (#2316)", "[layerguard]" )
@@ -293,6 +312,7 @@ TEST_CASE( "trimextend: limit layer dying between the two presses is validated (
   auto press1 = pressEvent( &canvas, onLine );
   tool.canvasPressEvent( &press1 );
 
+  const LayerRemovalProbe removalProbe( layer );
   QgsProject::instance()->removeMapLayer( layer->id() );
   QTest::qWait( 20 );
 
@@ -304,7 +324,7 @@ TEST_CASE( "trimextend: limit layer dying between the two presses is validated (
   auto release = releaseEvent( &canvas, onLine );
   tool.canvasReleaseEvent( &release );
   QTest::qWait( 20 );
-  REQUIRE( true );
+  removalProbe.verify(); // TE-07-F26
 }
 
 TEST_CASE( "offsetcurve: layer deleted after capture cancels cleanly (#2316)", "[layerguard]" )
@@ -333,6 +353,7 @@ TEST_CASE( "offsetcurve: layer deleted after capture cancels cleanly (#2316)", "
   tool.canvasReleaseEvent( &release1 );
   QTest::qWait( 20 );
 
+  const LayerRemovalProbe removalProbe( layer );
   QgsProject::instance()->removeMapLayer( layer->id() );
   QTest::qWait( 20 );
 
@@ -346,7 +367,7 @@ TEST_CASE( "offsetcurve: layer deleted after capture cancels cleanly (#2316)", "
   auto release2 = releaseEvent( &canvas, offLine );
   tool.canvasReleaseEvent( &release2 );
   QTest::qWait( 20 );
-  REQUIRE( true );
+  removalProbe.verify(); // TE-07-F26
 }
 
 TEST_CASE( "featurearray: layer dying mid-drag abandons the copy (#2316)", "[layerguard]" )
@@ -375,6 +396,7 @@ TEST_CASE( "featurearray: layer dying mid-drag abandons the copy (#2316)", "[lay
   tool.canvasReleaseEvent( &release1 );
   QTest::qWait( 20 );
 
+  const LayerRemovalProbe removalProbe( layer );
   QgsProject::instance()->removeMapLayer( layer->id() );
   QTest::qWait( 20 );
 
@@ -386,7 +408,7 @@ TEST_CASE( "featurearray: layer dying mid-drag abandons the copy (#2316)", "[lay
   auto release2 = releaseEvent( &canvas, away );
   tool.canvasReleaseEvent( &release2 );
   QTest::qWait( 20 );
-  REQUIRE( true );
+  removalProbe.verify(); // TE-07-F26
 }
 
 TEST_CASE( "select menu actions survive layer destruction (#2285 #2286)", "[layerguard]" )
@@ -407,6 +429,7 @@ TEST_CASE( "select menu actions survive layer destruction (#2285 #2286)", "[laye
   QMenu menu;
   actions.populateMenu( &menu );
 
+  const LayerRemovalProbe removalProbe( layer );
   QgsProject::instance()->removeMapLayer( layer->id() );
   QTest::qWait( 40 ); // let any queued search completion land on the dead layer
 
@@ -421,7 +444,7 @@ TEST_CASE( "select menu actions survive layer destruction (#2285 #2286)", "[laye
       action->trigger();
   }
   QTest::qWait( 20 );
-  REQUIRE( true );
+  removalProbe.verify(); // TE-07-F26
 }
 
 TEST_CASE( "addfeature: no digitizing vector layer typed-refuses instead of crashing (#2284)", "[layerguard]" )

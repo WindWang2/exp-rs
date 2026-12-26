@@ -13,6 +13,8 @@
     * operator help tolerates foreign-typed schema members.
  ***************************************************************************/
 
+#include <vector>
+#include <random>
 #include "geospatial/common.h"
 #include "geospatial/remote/http_fetch.h"
 #include "geospatial/remote/offline_gate.h"
@@ -49,7 +51,17 @@ namespace
 
 std::string scratch( const char *name )
 {
-  const fs::path dir = fs::temp_directory_path() / "sicnu_mixed_w1_20" / name;
+  // TE-08-F03: per-process root (fs::temp_directory_path, never hardcoded /tmp)
+  // so overlapping processes never remove each other's fixtures; exit cleanup.
+  static const fs::path procRoot =
+      fs::temp_directory_path() / ( "sicnu_mixed_w1_20_" + std::to_string( std::random_device{}() ) );
+  struct RootCleaner
+  {
+    fs::path root;
+    ~RootCleaner() { std::error_code ec; fs::remove_all( root, ec ); }
+  };
+  static RootCleaner cleaner{ procRoot };
+  const fs::path dir = procRoot / name;
   std::error_code ec;
   fs::remove_all( dir, ec );
   fs::create_directories( dir );
