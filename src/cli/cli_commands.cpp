@@ -3397,6 +3397,12 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
         // Run history center (GOAL 04 WP C): read-only list/show over the
         // persisted sicnu.run-record/1 store.
         const QString sub = args.isEmpty() ? QString() : args.takeFirst();
+        // GOAL 05 WP B wiring follow-up: the export/prune verbs route to
+        // their own entry points; list/show stay on the family dispatcher.
+        if ( sub == QLatin1String( "export" ) )
+            return sicnu::cli::commandHistoryExport( std::move( args ), io );
+        if ( sub == QLatin1String( "prune" ) )
+            return sicnu::cli::commandHistoryPrune( std::move( args ), io );
         return sicnu::cli::commandHistory( sub, std::move( args ), io );
     }
     if ( command == "catalog" )

@@ -24753,3 +24753,15 @@ add_test(
 )
 set_tests_properties(module_registry PROPERTIES TIMEOUT 120 LABELS FAST)
 sicnu_set_test_env(module_registry)
+
+# GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
+# REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
+# API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.
+if(NOT WIN32)
+  sicnu_add_test(test_cli_history_dispatch TEST_PREFIX "test_cli_history_dispatch::")
+  target_compile_definitions(test_cli_history_dispatch PRIVATE
+    SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
+    SICNU_TEST_HISTORY_FIXTURE="$<TARGET_FILE:cli_history_export_fixture>"
+  )
+  add_dependencies(test_cli_history_dispatch sicnu_geo_rs_cli cli_history_export_fixture)
+endif()
