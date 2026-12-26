@@ -24776,6 +24776,8 @@ if(NOT WIN32)
     SICNU_TEST_APP="$<TARGET_FILE:sicnu_geo_rs>"
   )
   add_dependencies(test_mcp_http_entry sicnu_geo_rs)
+endif()
+
 # Derived-data freshness chain (GOAL 04): scripts/dev/check_derived_freshness.py
 # answers "is the committed derived data fresh?" in one command (pre-PR tool;
 # the per-category drift gates above stay the suite's enforcement). This test
