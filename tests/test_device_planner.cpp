@@ -89,7 +89,12 @@ ModelInfo makeModel( const QTemporaryDir &dir, const std::string &name, int esti
   model.runtime.cpuFallback = cpuFallback;
   const QString path = dir.filePath( QString::fromStdString( name + ".bin" ) );
   QFile file( path );
-  REQUIRE( file.open( QIODevice::WriteOnly ) );
+  // makeModel is also called on worker threads (concurrent ledger test);
+  // Catch2 assertion macros are NOT thread-safe (their stdout redirect
+  // crashes in a worker thread even when the assertion passes). Throw a
+  // plain exception and have the caller re-check on the main thread.
+  if ( !file.open( QIODevice::WriteOnly ) )
+    throw std::runtime_error( "makeModel: cannot create model fixture file" );
   file.write( QByteArray( "weights-" ) + QByteArray::number( static_cast<qulonglong>( estimatedVramMb ) ) );
   file.close();
   model.resolvedArtifactPath = path.toStdString();
@@ -363,28 +368,37 @@ TEST_CASE( "concurrent acquire/release respects the ledger bound", "[models][pla
   registry.setMaxCachedSessions( 16 );
 
   std::atomic<bool> overCommitted{ false };
+  std::atomic<bool> workerFailed{ false };
   std::atomic<int> admitted{ 0 };
   std::vector<std::thread> threads;
   for ( int t = 0; t < 4; ++t )
   {
     threads.emplace_back( [ &, t] {
-      for ( int i = 0; i < 10; ++i )
+      try
       {
-        const ModelInfo model = makeModel( dir, "conc-" + std::to_string( t ) + "-" +
-                                                    std::to_string( i ), 40 );
-        std::string error;
-        if ( auto session = registry.acquire( model, RequestedDevice::autoDetect(), &error ) )
+        for ( int i = 0; i < 10; ++i )
         {
-          if ( registry.vramLedger().reservedMb( 0 ) > 100 )
-            overCommitted.store( true );
-          ++admitted;
-          registry.release( "planner7", model.contentDigest );
+          const ModelInfo model = makeModel( dir, "conc-" + std::to_string( t ) + "-" +
+                                                      std::to_string( i ), 40 );
+          std::string error;
+          if ( auto session = registry.acquire( model, RequestedDevice::autoDetect(), &error ) )
+          {
+            if ( registry.vramLedger().reservedMb( 0 ) > 100 )
+              overCommitted.store( true );
+            ++admitted;
+            registry.release( "planner7", model.contentDigest );
+          }
         }
+      }
+      catch ( ... )
+      {
+        workerFailed.store( true );
       }
     } );
   }
   for ( auto &thread : threads )
     thread.join();
+  REQUIRE_FALSE( workerFailed.load() );
   CHECK_FALSE( overCommitted.load() );
   CHECK( registry.vramLedger().reservedMb( 0 ) <= 100 );
   // The stress above is only meaningful if admission actually happened —

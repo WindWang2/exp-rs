@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>

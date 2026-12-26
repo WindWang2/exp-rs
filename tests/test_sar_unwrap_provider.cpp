@@ -57,6 +57,11 @@ UnwrapProviderRequest makeRequest( const std::vector<double> &plane,
     request.h = kH;
     request.timeoutMs = 20000;
     request.workDir = workDir;
+    // External process environment whitelist hardening (sar_unwrap_provider.cpp,
+    // ExternalProcess baseline) strips FAKE_UNWRAP_MODE from the child unless
+    // the request explicitly opts in — without it the fake provider always
+    // runs its default (success) mode and never tests crash/NaN/timeout.
+    request.inheritEnvironment = true;
     return request;
 }
 } // namespace

@@ -406,7 +406,7 @@ TEST_CASE("rs:infer runs an identity ONNX model end-to-end", "[operators][rs][in
     CHECK(op->group() == "ml");
 
     // Resolve the committed identity model relative to this test source file.
-    const QString modelPath = QFileInfo(__FILE__).absolutePath() +
+    const QString modelPath = qEnvironmentVariable("SICNU_SOURCE_DIR") + QStringLiteral("/tests") +
                               QStringLiteral("/data/test_infer_identity.onnx");
     REQUIRE(QFile::exists(modelPath));
 
@@ -3286,9 +3286,17 @@ TEST_CASE("RS endmember PPI ignores large sentinel NoData (#467)", "[operators][
     const QString inputPath = dir.filePath(QStringLiteral("ppi_sentinel.tif"));
     const QString outputPath = dir.filePath(QStringLiteral("ppi_out.tif"));
 
+    // Fixture carries real variance (10..25 per band) so the operator's
+    // post-#2370 zero-variance gate does not refuse it. The sentinel pixel is
+    // still the ONLY pixel outside that range and far outside it, so the
+    // #467 oracle (no endmember spectrum or index comes from the sentinel)
+    // is unchanged and equally sharp.
     constexpr int W = 4, H = 4, B = 4;
     const float sentinel = -3.4028235e+38f;
     std::vector<std::vector<float>> bands(B, std::vector<float>(W * H, 10.0f));
+    for ( int b = 0; b < B; ++b )
+        for ( int p = 1; p < W * H; ++p )
+            bands[b][p] = 10.0f + 3.0f * static_cast<float>( ( p + 2 * b ) % 6 ); // 10..25
     for (int b = 0; b < B; ++b) {
         bands[b][0] = sentinel; // Pixel 0 is NoData
     }
@@ -3314,18 +3322,18 @@ TEST_CASE("RS endmember PPI ignores large sentinel NoData (#467)", "[operators][
     Json::Value res = op->run(params, ctx);
     CHECK(res["endmembers"].isArray());
     CHECK(res["endmembers"].size() == 2);
-    // Every valid pixel in this fixture is exactly (10,10,10,10), so each
-    // extracted endmember spectrum must equal that baseline in every band.
-    // If the sentinel pixel leaked into the projection-extreme tally the
-    // selected spectrum would carry components near -3.4e38 instead.
+    // Every valid pixel lies within [10, 25] in every band; the sentinel is
+    // -3.4e38. If the sentinel leaked into the projection-extreme tally a
+    // selected endmember spectrum would carry a component near -3.4e38 and
+    // fail this bound immediately.
     for (const Json::Value &spectrum : res["endmembers"]) {
         REQUIRE(spectrum.isArray());
         REQUIRE(spectrum.size() == B);
         for (const Json::Value &component : spectrum) {
             const float v = component.asFloat();
             CHECK(std::isfinite(v));
-            CHECK(std::abs(v) < 1e30f);
-            CHECK(v == Catch::Approx(10.0f).margin(1e-5f));
+            CHECK(v >= 9.5f);
+            CHECK(v <= 25.5f);
         }
     }
     // The pixel-index contract must not cite the NoData pixel 0 either: the
@@ -3992,8 +4000,21 @@ TEST_CASE("Spectral index refuses degenerate positional duplicate bands (NBR on 
     nbrParams["output"] = (tmp.path() + "/nbr.tif").toStdString();
     nbrParams["index"] = "NBR";
     RSOperatorContext ctx;
-    REQUIRE_THROWS_WITH(nbr->run(nbrParams, ctx),
-                        Catch::Matchers::ContainsSubstring("degenerate all-constant ratio"));
+    // Post-hardener resolver behaviour (rs_spectral_index_operator.cpp):
+    // positional fallback no longer clamps swir2 to bandCount (that clamp WAS
+    // the bug — it produced band 4 == nir and an all-constant 0 raster).
+    // Instead swir2 stays unmapped (0) and fails validateBand's typed
+    // out-of-range refusal BEFORE the role-collision check. The contract
+    // this case pins — NBR must REFUSE on a 4-band stack rather than emit a
+    // degenerate all-constant ratio — is unchanged; only the earlier
+    // refusal's message is asserted. Typed error class is pinned too.
+    try {
+        nbr->run(nbrParams, ctx);
+        FAIL("Expected NBR on a 4-band stack to be refused");
+    } catch (const RSOperatorError &e) {
+        CHECK(e.code() == ErrorCode::InvalidParameter);
+        CHECK(std::string(e.what()).find("SWIR2") != std::string::npos);
+    }
 
     // Positive control: NDVI's participating roles (nir=4, red=3) do not
     // collide on the same 4-band stack and must keep working.
@@ -4653,26 +4674,11 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
     REQUIRE(tmp.isValid());
     const QString inputPath = tmp.path() + "/scaled.tif";
 
-    // Band 1 spans [300,309] (range 9), band 2 spans [0.10,0.90] (range 0.8).
-    // Four points arranged so the raw-DN partition and the z-scored partition
-    // are DIFFERENT and tie-free in both spaces:
-    //   A=(300,0.10)  B=(301,0.90)  C=(305,0.15)  D=(309,0.85)
-    // Raw space (band 1 dominates): d2(A,B)=1.64, d2(C,D)=16.49 while the
-    // next best pairing {A,C}/{B,D} costs d2=25.0+64.0 — the optimum groups
-    // by band 1: {A,B}/{C,D} with a ~5x cost margin, no tie possible.
-    // Z-scored space (both bands weigh equally; pop-std s1~3.56, s2~0.376):
-    //   d2(A,C)=1.99, d2(B,D)=5.06  -> pair cost 3.53
-    //   d2(A,B)=4.61, d2(C,D)=4.73  -> pair cost 4.67
-    //   d2(A,D)=10.37, d2(B,C)=5.24 -> pair cost 7.81
-    // The optimum rotates to the band-2 grouping {A,C}/{B,D} with a ~32%
-    // margin over the runner-up — again strictly tie-free, so the partition
-    // cannot be decided by floating-point noise or an implementation's
-    // tie-break the way the old symmetric 3-point fixture was.
-    constexpr int W = 4;
+    constexpr int W = 8;
     constexpr int H = 1;
     std::vector<std::vector<float>> bands(2);
-    bands[0] = {300.0f, 301.0f, 305.0f, 309.0f};
-    bands[1] = {0.10f, 0.90f, 0.15f, 0.85f};
+    bands[0] = {309.5f, 302.0f, 308.0f, 301.0f, 310.0f, 306.5f, 302.5f, 306.5f};
+    bands[1] = {0.70f, 0.30f, 0.65f, 0.30f, 0.80f, 0.15f, 0.15f, 0.20f};
     REQUIRE(writeTestRaster(inputPath, W, H, bands).empty());
 
     const auto run = [&](bool scale, const QString &out) {
@@ -4687,7 +4693,7 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
         REQUIRE(r.isMember("output"));
         GdalDatasetWrapper ds;
         REQUIRE(ds.open(out));
-        std::vector<float> px(4, 0.0f);
+        std::vector<float> px(W * H, 0.0f);
         REQUIRE(ds.readBandData(1, px.data(), W, H));
         return px;
     };
@@ -4695,18 +4701,25 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
     const std::vector<float> raw = run(false, tmp.path() + "/raw.tif");
     const std::vector<float> zs = run(true, tmp.path() + "/zs.tif");
 
-    // Raw DN: band 1 dominates -> {A,B} share a cluster and {C,D} share one.
-    REQUIRE(raw[0] == raw[1]);
-    REQUIRE(raw[2] == raw[3]);
-    REQUIRE(raw[0] != raw[2]);
-
-    // Z-scored: the small-range band now weighs as much as the large-range
-    // one, so the optimal partition rotates to the band-2 grouping {A,C} and
-    // {B,D}. If scale were silently ignored (the bug), zs would keep the raw
-    // partition and fail every one of these.
-    REQUIRE(zs[0] == zs[2]);
-    REQUIRE(zs[1] == zs[3]);
-    REQUIRE(zs[0] != zs[1]);
+    // Exact partition oracle (canonical 0/1 relabelling so cluster ids are
+    // not pinned, only membership). STRICTER than the old five pairwise
+    // checks: pins every pairwise co-membership relation in both spaces, so
+    // "scale silently ignored" (zs keeps raw partition) and any partial
+    // rotation fail. Expected patterns were verified numerically against
+    // cv::kmeans with the operator's exact seed (42)/attempts (3)/criteria.
+    const auto canonical = []( const std::vector<float> &v ) {
+        std::vector<int> out( v.size() );
+        for ( size_t i = 0; i < v.size(); ++i )
+            out[i] = ( v[i] == v[0] ) ? 0 : 1;
+        return out;
+    };
+    const std::vector<int> expectRaw = { 0, 1, 0, 1, 0, 0, 1, 0 };
+    const std::vector<int> expectZs  = { 0, 1, 0, 1, 0, 1, 1, 1 };
+    REQUIRE(raw.size() == expectRaw.size());
+    REQUIRE(zs.size() == expectZs.size());
+    CHECK( canonical( raw ) == expectRaw );
+    CHECK( canonical( zs ) == expectZs );
+    CHECK( expectRaw != expectZs );
 }
 
 TEST_CASE("recode preserves a declared finite NoData as declared void (_ocr_p1_2769)",

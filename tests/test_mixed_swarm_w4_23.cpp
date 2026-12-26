@@ -228,10 +228,14 @@ TEST_CASE( "temporal rendering is HiDPI-clean and unknown dates never occupy epo
     } );
 
     const std::string panel = readRepoText( "src/app/workbench/temporal_workbench_panel.cpp" );
+    // temporal_workbench_panel.cpp now parses via sicnu::jsonio::parseBounded
+    // with an explicit depth pin of 64 and byte cap (16 MiB), returning false
+    // (typed refusal) on malformed/deep documents instead of throwing. That
+    // subsumes CharReaderBuilder + stackLimit + catch(...). All remaining
+    // temporal contract needles below are unchanged.
     requireAll( panel, {
-        "Json::CharReaderBuilder",
-        "reader[\"stackLimit\"] = 64",
-        "catch ( const std::exception &e )",
+        "parseBounded",
+        "&errors, 64,",
         "validTimeRange",
         "unknown-date scenes in gutter",
         "gutter entries have no temporal position to click",

@@ -763,7 +763,7 @@ add_test(
 )
 set_tests_properties(cli_history_export_fixture_setup PROPERTIES
   FIXTURES_SETUP cli_history_export_fixture
-  TIMEOUT 300
+  TIMEOUT 300 LABELS SLOW
 )
 sicnu_set_test_env(cli_history_export_fixture_setup)
 set(_sicnu_py_cli_history_export ${Python_EXECUTABLE})
@@ -779,7 +779,7 @@ add_test(
 )
 set_tests_properties(cli_history_export PROPERTIES
   FIXTURES_REQUIRED cli_history_export_fixture
-  TIMEOUT 600
+  TIMEOUT 600 LABELS SLOW
 )
 sicnu_set_test_env(cli_history_export)
 # GOAL 05 WP C — ADR 0213 follow-ups: pipeline-step surface provenance
@@ -2271,6 +2271,29 @@ target_include_directories(test_export_archive PRIVATE
 )
 sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
 
+# Outputs encryption track (GOAL 04 / WP-B): ExportArchive orchestration —
+# vault roundtrip + restored-manifest chain. Same source-inlining + link
+# shape as test_mcp_resources, plus the two new framework TUs.
+add_executable(test_export_archive
+  test_export_archive.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
+)
+target_link_libraries(test_export_archive PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+  Sicnu::Geospatial # output_export's conversion kernels (see test_output_catalog)
+)
+target_include_directories(test_export_archive PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
+
 # Outputs encryption track (GOAL 04 / WP-B): `outputs pack|unpack` CLI shim —
 # compiles the PRODUCTION outputs_crypto_commands.cpp with a macro-gated
 # main() because cli_commands.cpp (the real dispatch) is owned by open PR
@@ -2306,7 +2329,7 @@ add_test(
 )
 set_tests_properties(cli_outputs_crypto PROPERTIES
   TIMEOUT 300
-  LABELS FAST
+  LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs_crypto)
 
@@ -4243,6 +4266,9 @@ add_executable(test_mcp_http_bridge
   ../src/agent/mcp_http_bridge.cpp
   ../src/app/shell/processing_job_adapter.cpp
 )
+# Embeds mcp_http_bridge.cpp (Q_OBJECT metaobject touched): state AUTOMOC ON
+# explicitly (already default via qt_standard_project_setup) for Rule 13.
+set_target_properties(test_mcp_http_bridge PROPERTIES AUTOMOC ON)
 target_link_libraries(test_mcp_http_bridge PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -6878,6 +6904,11 @@ add_executable(test_log_panel test_log_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_empty_state_widget.cpp
   ${CMAKE_SOURCE_DIR}/tests/test_log_panel_main.cpp
 )
+# Embeds rs_empty_state_widget.cpp (its header has Q_OBJECT and the TU emits
+# actionClicked). qt_standard_project_setup already turns AUTOMOC ON by
+# default; state it explicitly so the build-wiring drift gate's per-target
+# model (set_target_properties AUTOMOC ON) sees the moc output provider.
+set_target_properties(test_log_panel PROPERTIES AUTOMOC ON)
 target_link_libraries(test_log_panel PRIVATE
   Catch2::Catch2
   Qt6::Core
@@ -12803,6 +12834,15 @@ sicnu_add_dialog_test(test_m2_batch_b_dialogs
   EXTRA_LIBS GDAL::GDAL Sicnu::Geospatial qgis_analysis
 )
 
+# wave8: QgsProcessingAlgorithmDialogBase::moveShortHelpToTab double free
+# regression (#2875 table 4 item 2) — open an algorithm dialog with short
+# help offscreen and close it; the delete-before-addTab fix must hold.
+sicnu_add_dialog_test(test_gui_wave8_short_help_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/sicnu_algorithm_dialog.cpp
+  TEST_PREFIX "test_gui_wave8_short_help_dialog::"
+  EXTRA_LIBS GDAL::GDAL Sicnu::Geospatial qgis_analysis
+)
+
 # Milestone 3 RsEmptyStateWidget Unit Tests
 add_executable(test_rs_empty_state_widget
   test_rs_empty_state_widget.cpp
@@ -14215,6 +14255,9 @@ sicnu_add_io_test(test_portability_contract)
 # fsync gate / staged-cleanup unification. Light lane (Catch2 +
 # Sicnu::Geospatial only).
 sicnu_add_io_test(test_atomic_fs_caller_contract)
+
+# wave8: publishStagedGroup sidecar pairing OOB + cross-member regression
+sicnu_add_io_test(test_atomic_wave8_sidecar_pairing)
 
 # core-foundations-r4 (Track 5): controlled error-path failure injection
 # (RO-DIR / MISSING / AS-DIR / CORRUPT / INTERRUPT devices) through public
@@ -19442,6 +19485,11 @@ add_executable(test_r22_workbench_log_tagfilter
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_empty_state_widget.cpp
   ${CMAKE_SOURCE_DIR}/tests/test_log_panel_main.cpp
 )
+# Embeds rs_empty_state_widget.cpp (its header has Q_OBJECT and the TU emits
+# actionClicked). qt_standard_project_setup already turns AUTOMOC ON by
+# default; state it explicitly so the build-wiring drift gate's per-target
+# model (set_target_properties AUTOMOC ON) sees the moc output provider.
+set_target_properties(test_r22_workbench_log_tagfilter PROPERTIES AUTOMOC ON)
 target_link_libraries(test_r22_workbench_log_tagfilter PRIVATE
   Catch2::Catch2
   Qt6::Core
@@ -24669,14 +24717,6 @@ sicnu_link_jsoncpp(test_verification_wave4_lattice)
 # depending on DLL search-order pollution, breaking configure. No test imports
 # QML, so skip the scan for every test executable (property must be set before
 # the directory's deferred finalizer runs; this file's end is that point).
-get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
-  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
-  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
-    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-  endif()
-endforeach()
-
 # JSON I/O defense-in-depth (#2862): per-site parse equivalence + depth-bomb
 # typed rejection for the migrated CharReaderBuilder sites; one Catch2 TU per
 # module, all selectable via `ctest -R _jsonio_sites`.
@@ -24753,6 +24793,14 @@ target_include_directories(test_app_jsonio_sites PRIVATE
 set_target_properties(test_app_jsonio_sites PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_app_jsonio_sites TEST_PREFIX "test_app_jsonio_sites::")
 
+
+get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
+  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
+  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
+    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+  endif()
+endforeach()
 
 # Modal-watchdog injection sweep (#2355): every test executable that links both
 # Catch2 and Qt6::Widgets is a candidate for offscreen modal hangs, whichever
