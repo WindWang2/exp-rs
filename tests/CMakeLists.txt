@@ -24765,3 +24765,15 @@ if(NOT WIN32)
   )
   add_dependencies(test_cli_history_dispatch sicnu_geo_rs_cli cli_history_export_fixture)
 endif()
+
+# GOAL 01 WP C (wiring follow-up): the program entry `sicnu_geo_rs
+# --mcp-http <port>` starts the loopback-only Streamable HTTP transport —
+# child-process e2e (launch, initialize roundtrip, SIGTERM, port release).
+# Loopback connections only. POSIX-only (fork/exec + sockets).
+if(NOT WIN32)
+  sicnu_add_test(test_mcp_http_entry TEST_PREFIX "test_mcp_http_entry::")
+  target_compile_definitions(test_mcp_http_entry PRIVATE
+    SICNU_TEST_APP="$<TARGET_FILE:sicnu_geo_rs>"
+  )
+  add_dependencies(test_mcp_http_entry sicnu_geo_rs)
+endif()

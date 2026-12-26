@@ -211,11 +211,22 @@ pi/test/r43_push_fallback.test.mjs pi/test/r43_push_storm.test.mjs`
 
 ## HTTP 传输（本地回环，Streamable HTTP）
 
-Outputs encryption track (GOAL 04 / WP-D). Besides stdio, the MCP server can
-now be driven over MCP Streamable HTTP **on loopback only** through
-`McpHttpBridge` (`src/agent/mcp_http_bridge.{h,cpp}`, `QTcpServer` on
-`127.0.0.1`; entry wiring `--mcp-http <port>` lands in `main.cpp` after open
-PR #2870 merges):
+Outputs encryption track (GOAL 04 / WP-D); program entry wired in GOAL 01.
+Besides stdio, the MCP server can be driven over MCP Streamable HTTP **on
+loopback only** through `McpHttpBridge`
+(`src/agent/mcp_http_bridge.{h,cpp}`, `QTcpServer` on `127.0.0.1`):
+
+```bash
+sicnu_geo_rs --mcp-http 8765 &     # fixed port
+sicnu_geo_rs --mcp-http 0 &        # random port; stdout announces
+                                   # {"mcp_http_port": 53291} (one JSON line)
+```
+
+The entry takes no address argument — it always binds `127.0.0.1` (the
+bridge refuses any non-loopback bind in the API itself). Missing or
+non-numeric port values are a startup-time usage error. The Pi bridge
+connects to such a server by exporting `EXP_RS_MCP_HTTP=http://127.0.0.1:<port>`
+(see `pi/README.md` § HTTP transport).
 
 - Single MCP endpoint (`/mcp`): `POST` carries one JSON-RPC message and
   answers `application/json` (or 202 for notifications/responses); `GET`
