@@ -74,6 +74,20 @@ surface ∈ {gui, cli, mcp, pi}, pinnedAtMs, plus additive `logTail`
    JSON from the same document (credential-like keys masked,
    machine-absolute paths reduced to basenames, URL schemes preserved). The
    export payload reaches only an operator-chosen file.
+8. **跨项目视图（GOAL 05 WP A）.** The per-project sharding of
+   `sicnu_run_record` stays authoritative; a read-only aggregation
+   (`aggregateRunHistory`, `run_record_export.{h,cpp}`) merges the recent
+   projects' governance DBs (session recent-projects + the open workspace,
+   deduped, ≤30 volumes, newest 1,000 rows per volume) into one
+   newest-first view. Every volume opens with `openReadOnly` semantics
+   (`SQLITE_OPEN_READONLY` + `query_only`, no file/table/WAL creation, gov_meta
+   forward-tolerance); an unreadable volume (corruption, missing table, newer
+   schema) is skipped and reported — never fatal, never written. Aggregated
+   rows are a view-layer projection (`AggregateRunRecord` = record + project
+   path/label) and are never persisted; write actions (pin/rerun/prune) stay
+   on the single-project view. (Placed verbatim from the
+   "Pending ADR amendment" holding section in `docs/adr/README.md`, which
+   this placement retires.)
 
 ## Consequences
 
