@@ -150,8 +150,7 @@ TEST_CASE( "truncated GeoPackage opens as a typed failure, not a crash", "[io][g
   GDALDriverH gpkg = GDALGetDriverByName( "GPKG" );
   if ( !gpkg )
   {
-    WARN( "GPKG driver not available; truncated-GPKG contract skipped (profile stays honest)" );
-    return;
+    SKIP( "GPKG driver not available; truncated-GPKG contract skipped (profile stays honest)" );
   }
   const std::string dir = scratch( "truncated_gpkg" );
   const std::string path = ( fs::path( dir ) / "pts.gpkg" ).string();

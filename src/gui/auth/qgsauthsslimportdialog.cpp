@@ -62,6 +62,7 @@
 
 #include "ui_qgsauthsslimporterrors.h"
 #include "qgsauthsslimportdialog.h"
+#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsauthcertificateinfo.h"
@@ -100,7 +101,7 @@ QgsAuthSslImportDialog::QgsAuthSslImportDialog( QWidget *parent )
     setupUi( this );
     connect( btnCertPath, &QToolButton::clicked, this, &QgsAuthSslImportDialog::btnCertPath_clicked );
     QStyle *style = QApplication::style();
-    lblWarningIcon->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( 48, 48 ) );
+    lblWarningIcon->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( QgsGuiUtils::scaleIconSize( 48 ), QgsGuiUtils::scaleIconSize( 48 ) ) );
     lblWarningIcon->setSizePolicy( QSizePolicy::Fixed, QSizePolicy::Fixed );
 
     closeButton()->setDefault( false );

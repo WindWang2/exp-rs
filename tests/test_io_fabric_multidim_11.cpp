@@ -106,8 +106,7 @@ TEST_CASE( "multidim plans slice by instants and named ranges, executing through
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim 11 suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim 11 suite self-skipped" );
   }
   const std::string dir = scratchDir( "cube" );
   const std::string store = writeCube( dir, "cube.nc" );
@@ -170,8 +169,7 @@ TEST_CASE( "multidim slice refusals are typed and honest",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim 11 suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim 11 suite self-skipped" );
   }
   const std::string dir = scratchDir( "cube2" );
   const std::string store = writeCube( dir, "cube2.nc" );
@@ -338,8 +336,7 @@ TEST_CASE( "time-less [band,y,x] stores execute windows with the correct cols (#
 #ifndef _WIN32
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim 11 suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim 11 suite self-skipped" );
   }
   const std::string dir = scratchDir( "notime_exec" );
   const std::string path = ( fs::path( dir ) / "notime.nc" ).string();

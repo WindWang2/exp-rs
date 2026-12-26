@@ -1,6 +1,7 @@
 // recent_projects.cpp — implementation of the Qt-free recent-projects store
 // (see recent_projects.h).
 #include "platform/portable.h"
+#include "platform/jsonio.h"
 #include "recent_projects.h"
 
 #include "autosave_store.h" // writeFileSyncAtomic
@@ -48,11 +49,7 @@ Json::Value parseOrEmpty( const std::string &bytes )
   if ( bytes.empty() )
     return Json::Value();
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  builder[ "collectComments" ] = false;
-  std::istringstream stream( bytes );
-  std::string errors;
-  if ( !Json::parseFromStream( builder, stream, &root, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( bytes, root, nullptr ) )
     return Json::Value();
   return root;
 }

@@ -16,6 +16,7 @@
 
 #include "ui_qgsauthauthoritieseditor.h"
 #include "qgsauthauthoritieseditor.h"
+#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsauthcertificateinfo.h"
@@ -531,7 +532,7 @@ void QgsAuthAuthoritiesEditor::editDefaultTrustPolicy()
 
   QLabel *lblwarn = new QLabel( dlg );
   QStyle *style = QApplication::style();
-  lblwarn->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( 48, 48 ) );
+  lblwarn->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( QgsGuiUtils::scaleIconSize( 48 ), QgsGuiUtils::scaleIconSize( 48 ) ) );
   lblwarn->setSizePolicy( QSizePolicy::Fixed, QSizePolicy::Fixed );
   hlayout->addWidget( lblwarn );
 
@@ -578,9 +579,10 @@ void QgsAuthAuthoritiesEditor::editDefaultTrustPolicy()
 
   dlg->setLayout( layout );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( 400, 200 );
-  dlg->setMinimumSize( 400, 200 );
-  dlg->setMaximumSize( 500, 300 );
+  dlg->resize( QgsGuiUtils::scaleIconSize( 400 ), QgsGuiUtils::scaleIconSize( 200 ) );
+  dlg->setMinimumSize( QgsGuiUtils::scaleIconSize( 400 ), QgsGuiUtils::scaleIconSize( 200 ) );
+  // no maximum: PEM/dn content outgrows any hardcoded cap on small-font or
+  // high-DPI setups — the user must be able to enlarge the dialog
   if ( dlg->exec() )
   {
     const QgsAuthCertUtils::CertTrustPolicy trustpolicy( ( QgsAuthCertUtils::CertTrustPolicy ) cmbpolicy->currentData().toInt() );

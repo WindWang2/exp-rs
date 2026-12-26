@@ -14,6 +14,7 @@
  ***************************************************************************/
 
 #include "qgslistwidgetwrapper.h"
+#include "qgsguiutils.h"
 
 #include "qgsattributeform.h"
 #include "qgslistwidget.h"
@@ -53,7 +54,7 @@ QWidget *QgsListWidgetWrapper::createWidget( QWidget *parent )
   if ( isInTable( parent ) )
   {
     // if to be put in a table, set a decent size
-    ret->setMinimumSize( QSize( 320, 110 ) );
+    ret->setMinimumSize( QSize( QgsGuiUtils::scaleIconSize( 320 ), QgsGuiUtils::scaleIconSize( 110 ) ) );
   }
   return ret;
 }

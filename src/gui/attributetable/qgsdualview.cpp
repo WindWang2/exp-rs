@@ -14,6 +14,7 @@
  ***************************************************************************/
 
 #include "qgsdualview.h"
+#include "qgsguiutils.h"
 
 #include "qgsactionmanager.h"
 #include "qgsactionmenu.h"
@@ -214,7 +215,7 @@ void QgsDualView::initAttributeForm( const QgsFeature &feature )
 
   // This is an arbitrary yet small value to fix issue GH #50181
   // the default value is 0.
-  mAttributeForm->setMinimumWidth( 200 );
+  mAttributeForm->setMinimumWidth( QgsGuiUtils::scaleIconSize( 200 ) );
 
   setAttributeTableConfig( mLayer->attributeTableConfig() );
 

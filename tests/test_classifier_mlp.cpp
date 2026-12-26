@@ -38,7 +38,7 @@ TEST_CASE( "RsMlpBackend: Factory creation and prediction probabilities",
     REQUIRE( !backend->isFitted() );
     REQUIRE( backend->predict( predX ).empty() );
     REQUIRE( backend->predictProbabilities( predX ).empty() );
-    SUCCEED( "fit() correctly refused the NaN-model (known OpenCV 5.0.0 ANN_MLP issue)" );
+    SKIP( "fit() correctly refused the NaN-model (known OpenCV 5.0.0 ANN_MLP issue)" );
     return;
   }
 
@@ -83,7 +83,7 @@ TEST_CASE( "RsMlpBackend: arbitrary (0-based & sparse) class ids round-trip",
   {
     // OpenCV 5.0.0 ANN_MLP NaN-model path — fit() must refuse to claim fitted.
     REQUIRE( !clf.isFitted() );
-    SUCCEED( "fit() correctly refused the NaN-model (known OpenCV 5.0.0 ANN_MLP issue)" );
+    SKIP( "fit() correctly refused the NaN-model (known OpenCV 5.0.0 ANN_MLP issue)" );
     return;
   }
 
@@ -147,7 +147,7 @@ TEST_CASE( "RsMlpBackend: single-class classOrder stays strictly ascending and r
     // OpenCV 5.0.0 ANN_MLP NaN-model refusal: unfitted => empty order,
     // which the sidecar writer skips — no corruption either way.
     REQUIRE( backend->classOrder().isEmpty() );
-    SUCCEED( "fit() refused the single-class model (known OpenCV 5.0.0 ANN_MLP issue)" );
+    SKIP( "fit() refused the single-class model (known OpenCV 5.0.0 ANN_MLP issue)" );
     return;
   }
   REQUIRE( backend->isFitted() );

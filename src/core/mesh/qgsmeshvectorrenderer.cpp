@@ -167,7 +167,9 @@ bool QgsMeshVectorArrowRenderer::calcVectorLineEnd(
       const double maxShaftLength = mContext.convertToPainterUnits( mCfg.arrowSettings().maxShaftLength(), Qgis::RenderUnit::Millimeters );
       const double minVal = mMinMag;
       const double maxVal = mMaxMag;
-      const double k = ( magnitude - minVal ) / ( maxVal - minVal );
+      // a constant field has maxVal == minVal — every arrow gets the
+      // minimum shaft length rather than a NaN scale
+      const double k = qgsDoubleNear( maxVal, minVal ) ? 0.0 : ( magnitude - minVal ) / ( maxVal - minVal );
       const double L = minShaftLength + k * ( maxShaftLength - minShaftLength );
       xDist = cosAlpha * L;
       yDist = sinAlpha * L;

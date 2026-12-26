@@ -121,10 +121,12 @@ QString QgsRelationReferenceSearchWidgetWrapper::createExpression( QgsSearchWidg
 
     default:
     {
+      // single quotes inside the value would break out of the string
+      // literal — double them per SQL escaping
       if ( flags & EqualTo )
-        return fieldName + "='" + v.toString() + '\'';
+        return fieldName + "='" + QString( v.toString() ).replace( QLatin1Char( '\'' ), u"''"_s ) + '\'';
       else if ( flags & NotEqualTo )
-        return fieldName + "<>'" + v.toString() + '\'';
+        return fieldName + "<>'" + QString( v.toString() ).replace( QLatin1Char( '\'' ), u"''"_s ) + '\'';
       break;
     }
   }

@@ -121,8 +121,7 @@ TEST_CASE( "multidim listing is lazy and variable-aware", "[io][multidim]" )
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim suite self-skipped" );
   }
   const std::string path = writeCube( scratch( "lazy" ), "cube.nc" );
 
@@ -255,8 +254,7 @@ TEST_CASE( "coordinate axes are captured and resolve value-based slices",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim suite self-skipped" );
   }
   const std::string path = writeCube( scratch( "coords" ), "axis.nc" );
   auto view = sicnu::geo::MultidimView::open( path );
@@ -302,8 +300,7 @@ TEST_CASE( "windowed slices read only the requested extent",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim suite self-skipped" );
   }
   const std::string path = writeCube( scratch( "window" ), "cube.nc" );
   auto view = sicnu::geo::MultidimView::open( path );
@@ -332,8 +329,7 @@ TEST_CASE( "missing values are counted against the declared _FillValue",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — multidim suite self-skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim suite self-skipped" );
   }
   const std::string path = writeCubeWithMissing( scratch( "missing" ), "lst.nc" );
   auto view = sicnu::geo::MultidimView::open( path );
@@ -410,8 +406,7 @@ TEST_CASE( "string datetime axes are captured and resolve by label or instant",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — string-axis suite skipped" );
-    return;
+    SKIP( "netCDF driver not present — string-axis suite skipped" );
   }
   const std::string dir = scratch( "string_time" );
   const std::string path = writeCubeWithStringTime( dir, "eo_cube.nc" );
@@ -460,8 +455,7 @@ TEST_CASE( "EO cube workflow: instant selection, bounded window, dimension fidel
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not present — EO cube workflow skipped" );
-    return;
+    SKIP( "netCDF driver not present — EO cube workflow skipped" );
   }
   const std::string dir = scratch( "eo_workflow" );
   const std::string path = writeCubeWithStringTime( dir, "eo_cube.nc" );
@@ -522,8 +516,7 @@ TEST_CASE( "cube descriptors resolve CF-relative numeric time axes",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver unavailable — cube suite skipped" );
-    return;
+    SKIP( "netCDF driver unavailable — cube suite skipped" );
   }
   const std::string dir = scratch( "cube9" );
   const std::string path = writeCube( dir, "numeric.nc" );
@@ -559,15 +552,13 @@ TEST_CASE( "cube descriptors resolve string datetime axes to normalized instants
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver unavailable — cube suite skipped" );
-    return;
+    SKIP( "netCDF driver unavailable — cube suite skipped" );
   }
   const std::string dir = scratch( "cube9" );
   const std::string path = writeCubeWithStringTime( dir, "strings.nc" );
   if ( path.empty() )
   {
-    WARN( "netCDF-4 container unavailable — string-axis cube suite skipped" );
-    return;
+    SKIP( "netCDF-4 container unavailable — string-axis cube suite skipped" );
   }
 
   sicnu::geo::MultidimView view = sicnu::geo::MultidimView::open( path );
@@ -617,8 +608,7 @@ TEST_CASE( "multidim view opens NetCDF via file URI (SEC-09)",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver unavailable — skipping MultidimView file URI test" );
-    return;
+    SKIP( "netCDF driver unavailable — skipping MultidimView file URI test" );
   }
   const std::string dir = scratch( "sec09_uri" );
   const std::string rawPath = writeCube( dir, "cube_uri.nc" );

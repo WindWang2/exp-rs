@@ -15,6 +15,7 @@
  ***************************************************************************/
 
 #include "qgsauthsslerrorsdialog.h"
+#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsauthcertificateinfo.h"
@@ -59,7 +60,7 @@ QgsAuthSslErrorsDialog::QgsAuthSslErrorsDialog( QNetworkReply *reply, const QLis
   connect( btnChainCAs, &QToolButton::clicked, this, &QgsAuthSslErrorsDialog::btnChainCAs_clicked );
   connect( grpbxSslErrors, &QgsCollapsibleGroupBoxBasic::collapsedStateChanged, this, &QgsAuthSslErrorsDialog::grpbxSslErrors_collapsedStateChanged );
   QStyle *style = QApplication::style();
-  lblWarningIcon->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( 48, 48 ) );
+  lblWarningIcon->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( QgsGuiUtils::scaleIconSize( 48 ), QgsGuiUtils::scaleIconSize( 48 ) ) );
   lblWarningIcon->setSizePolicy( QSizePolicy::Fixed, QSizePolicy::Fixed );
 
   lblErrorsText->setStyleSheet( u"QLabel{ font-weight: bold; }"_s );

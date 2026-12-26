@@ -14,6 +14,7 @@
  ***************************************************************************/
 
 #include "qgskeyvaluewidgetwrapper.h"
+#include "qgsguiutils.h"
 
 #include "qgsattributeform.h"
 #include "qgskeyvaluewidget.h"
@@ -55,7 +56,7 @@ QWidget *QgsKeyValueWidgetWrapper::createWidget( QWidget *parent )
     ret->setFrameShape( QFrame::StyledPanel );
     QHBoxLayout *layout = new QHBoxLayout( ret );
     layout->addWidget( new QgsKeyValueWidget( ret ) );
-    ret->setMinimumSize( QSize( 320, 110 ) );
+    ret->setMinimumSize( QSize( QgsGuiUtils::scaleIconSize( 320 ), QgsGuiUtils::scaleIconSize( 110 ) ) );
     return ret;
   }
   else

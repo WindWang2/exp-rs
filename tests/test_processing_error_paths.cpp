@@ -322,6 +322,6 @@ TEST_CASE( "GCP CSV export fails on a full device instead of reporting success",
     rs::core::GcpManager manager;
     CHECK( !manager.saveToCsv( QStringLiteral( "/dev/full" ) ) );
 #else
-    SUCCEED( "POSIX-only oracle (/dev/full)" );
+    SKIP( "POSIX-only oracle (/dev/full)" );
 #endif
 }

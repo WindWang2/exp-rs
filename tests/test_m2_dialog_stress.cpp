@@ -646,13 +646,22 @@ TEST_CASE("M2 Batch B Dialogs Structure and Reset Verification", "[m2][batch_b][
 // TEST 3: Rapid Instantiation & Destruction Lifecycle Stress
 // ============================================================================
 
+// leak oracle for the lifecycle sections: deferred-delete flush, then count
+// top-level widgets. A dialog that leaks itself (or a child top-level) past
+// destruction leaves the count elevated.
+static int flushAndCountTopLevelWidgets()
+{
+    QCoreApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
+    QCoreApplication::processEvents();
+    return static_cast<int>( QApplication::topLevelWidgets().size() );
+}
 TEST_CASE("M2 Dialogs Rapid Lifecycle Instantiation & Destruction Stress", "[m2][stress][lifecycle]")
 {
     constexpr int ITERATIONS = 20;
 
     SECTION("Rapid Lifecycle: Batch A")
     {
-        for (int i = 0; i < ITERATIONS; ++i)
+        const auto pass = []
         {
             { AtmosphericDialog d; }
             { RadiometricCalibrationDialog d; }
@@ -665,13 +674,17 @@ TEST_CASE("M2 Dialogs Rapid Lifecycle Instantiation & Destruction Stress", "[m2]
             { BandMathDialog d; }
             { ExtractBandDialog d; }
             { QaMaskDialog d; }
-        }
-        REQUIRE(true);
+        };
+        pass(); // warm-up: first construction may install one-time caches/singletons
+        const int baseline = flushAndCountTopLevelWidgets();
+        for (int i = 0; i < ITERATIONS; ++i)
+            pass();
+        CHECK( flushAndCountTopLevelWidgets() <= baseline );
     }
 
     SECTION("Rapid Lifecycle: Batch B (Part 1)")
     {
-        for (int i = 0; i < ITERATIONS; ++i)
+        const auto pass = []
         {
             { OrthorectificationDialog d; }
             { MosaicDialog d; }
@@ -681,13 +694,17 @@ TEST_CASE("M2 Dialogs Rapid Lifecycle Instantiation & Destruction Stress", "[m2]
             { PostClassificationDialog d; }
             { TerrainDialog d; }
             { ApplyMaskDialog d; }
-        }
-        REQUIRE(true);
+        };
+        pass();
+        const int baseline = flushAndCountTopLevelWidgets();
+        for (int i = 0; i < ITERATIONS; ++i)
+            pass();
+        CHECK( flushAndCountTopLevelWidgets() <= baseline );
     }
 
     SECTION("Rapid Lifecycle: Batch B (Part 2)")
     {
-        for (int i = 0; i < ITERATIONS; ++i)
+        const auto pass = []
         {
             { BatchProcessingDialog d; }
             { ProductImportDialog d; }
@@ -699,8 +716,12 @@ TEST_CASE("M2 Dialogs Rapid Lifecycle Instantiation & Destruction Stress", "[m2]
             { RsPostProcessDialog d(RsPostProcessDialog::Algorithm::Sieve); }
             { RsSiftDialog d; }
             { RsTemplateMatchDialog d; }
-        }
-        REQUIRE(true);
+        };
+        pass();
+        const int baseline = flushAndCountTopLevelWidgets();
+        for (int i = 0; i < ITERATIONS; ++i)
+            pass();
+        CHECK( flushAndCountTopLevelWidgets() <= baseline );
     }
 }
 

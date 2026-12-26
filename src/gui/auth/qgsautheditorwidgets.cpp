@@ -16,6 +16,7 @@
 
 #include "ui_qgsauthmethodplugins.h"
 #include "qgsautheditorwidgets.h"
+#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsauthcertificatemanager.h"
@@ -134,7 +135,7 @@ void QgsAuthEditorWidgets::btnCertManager_clicked()
 {
   QgsAuthCertManager *dlg = new QgsAuthCertManager( this );
   dlg->setWindowModality( Qt::ApplicationModal );
-  dlg->resize( 750, 500 );
+  dlg->resize( QgsGuiUtils::scaleIconSize( 750 ), QgsGuiUtils::scaleIconSize( 500 ) );
   dlg->exec();
   dlg->deleteLater();
 }
@@ -143,7 +144,7 @@ void QgsAuthEditorWidgets::btnAuthPlugins_clicked()
 {
   QgsAuthMethodPlugins *dlg = new QgsAuthMethodPlugins( this );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( 675, 500 );
+  dlg->resize( QgsGuiUtils::scaleIconSize( 675 ), QgsGuiUtils::scaleIconSize( 500 ) );
   dlg->exec();
   dlg->deleteLater();
 }

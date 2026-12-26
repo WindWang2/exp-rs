@@ -863,7 +863,7 @@ QgsSymbolSelectorDialog::QgsSymbolSelectorDialog( QgsSymbol *symbol, QgsStyle *s
 
   connect( mSelectorWidget, &QgsPanelWidget::panelAccepted, this, &QDialog::reject );
 
-  mSelectorWidget->setMinimumSize( 460, 560 );
+  mSelectorWidget->setMinimumSize( QgsGuiUtils::scaleIconSize( 460 ), QgsGuiUtils::scaleIconSize( 560 ) );
   setObjectName( u"SymbolSelectorDialog"_s );
   QgsGui::enableAutoGeometryRestore( this );
 

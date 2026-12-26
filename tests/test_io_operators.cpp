@@ -667,14 +667,12 @@ TEST_CASE( "dual-capability drivers route by input kind (netCDF raster export pr
   GDALDriverH nc = GDALGetDriverByName( "netCDF" );
   if ( !nc )
   {
-    WARN( "netCDF driver not available; routing proof skipped (profile stays honest)" );
-    return;
+    SKIP( "netCDF driver not available; routing proof skipped (profile stays honest)" );
   }
   const sicnu::geo::io::VectorTargetCheck check = sicnu::geo::io::checkVectorWriteTarget( "netCDF" );
   if ( !check.usable )
   {
-    WARN( "netCDF not create-capable in this build; routing proof skipped" );
-    return;
+    SKIP( "netCDF not create-capable in this build; routing proof skipped" );
   }
   CHECK( check.alsoRaster ); // the premise of the dual-capability hazard
 

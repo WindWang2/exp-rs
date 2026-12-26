@@ -14,6 +14,7 @@
  ***************************************************************************/
 
 #include "qgsdoublespinbox.h"
+#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsexpression.h"
@@ -50,7 +51,8 @@ QgsDoubleSpinBox::QgsDoubleSpinBox( QWidget *parent )
   setLineEdit( mLineEdit );
 
   const QSize msz = minimumSizeHint();
-  setMinimumSize( msz.width() + CLEAR_ICON_SIZE + 9 + frameWidth() * 2 + 2, std::max( msz.height(), CLEAR_ICON_SIZE + frameWidth() * 2 + 2 ) );
+  const int clearIconSize = QgsGuiUtils::scaleIconSize( CLEAR_ICON_SIZE );
+  setMinimumSize( msz.width() + clearIconSize + 9 + frameWidth() * 2 + 2, std::max( msz.height(), clearIconSize + frameWidth() * 2 + 2 ) );
 
   connect( mLineEdit, &QgsFilterLineEdit::cleared, this, &QgsDoubleSpinBox::clear );
   connect( this, static_cast<void ( QDoubleSpinBox::* )( double )>( &QDoubleSpinBox::valueChanged ), this, &QgsDoubleSpinBox::changed );

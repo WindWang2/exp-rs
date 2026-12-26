@@ -163,8 +163,7 @@ TEST_CASE( "verifier evidence: identical input is byte-identical",
 {
     if ( !projDataAvailable() )
     {
-        WARN( "PROJ database not locatable on this host — lane not testable here" );
-        return;
+        SKIP( "PROJ database not locatable on this host — lane not testable here" );
     }
     const auto first = grade( "ndvi_basics", "ndvi_basics_reference.tif" );
     const auto second = grade( "ndvi_basics", "ndvi_basics_reference.tif" );

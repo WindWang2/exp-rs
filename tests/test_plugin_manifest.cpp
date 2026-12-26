@@ -825,8 +825,7 @@ TEST_CASE( "entrypoint containment (issue #756)", "[plugin][validator][containme
     {
         if ( linkError )
         {
-            WARN( "symlinks unsupported on this platform; section skipped" );
-            return;
+            SKIP( "symlinks unsupported on this platform; section skipped" );
         }
         auto [ok, log] = validateInDir( manifestWithEntrypoint( "sub/liblink.so" ) );
         REQUIRE_FALSE( ok );

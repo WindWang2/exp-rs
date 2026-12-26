@@ -14,6 +14,7 @@
  ***************************************************************************/
 
 #include "qgsattributeform.h"
+#include "qgsguiutils.h"
 
 #include "qgsactionwidgetwrapper.h"
 #include "qgsapplication.h"
@@ -2213,7 +2214,8 @@ void QgsAttributeForm::init()
       QLabel *label = new QLabel( labelText );
       label->setToolTip( QgsFieldModel::fieldToolTipExtended( field, mLayer ) );
       QSvgWidget *i = new QSvgWidget();
-      i->setFixedSize( 18, 18 );
+      const int constraintIconSize = QgsGuiUtils::scaleIconSize( 18 );
+      i->setFixedSize( constraintIconSize, constraintIconSize );
 
       if ( mLayer->editFormConfig().dataDefinedFieldProperties( fieldName ).hasProperty( QgsEditFormConfig::DataDefinedProperty::Alias ) )
       {

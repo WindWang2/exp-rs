@@ -2257,10 +2257,7 @@ Json::Value qPreflightBatchToJson( const QJsonObject &object, bool *ok )
     // direction must still be explicit.
     const QByteArray raw = QJsonDocument( object ).toJson( QJsonDocument::Compact );
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::string errors;
-    std::istringstream stream( raw.toStdString() );
-    const bool parsedOk = Json::parseFromStream( builder, stream, &parsed, &errors );
+    const bool parsedOk = sicnu::jsonio::parseBounded( std::string_view( raw.constData(), static_cast<std::size_t>( raw.size() ) ), parsed, nullptr );
     if ( ok )
         *ok = parsedOk;
     return parsed;
