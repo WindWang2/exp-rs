@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "mosaic",
+    "intent" : "preprocess",
     "keywords_en" : [ "image", "mosaic" ],
     "keywords_zh" : [ "影像镶嵌" ],
     "modality" : "optical"

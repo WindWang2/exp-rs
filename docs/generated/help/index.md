@@ -1,6 +1,6 @@
 # 帮助索引（自动生成）
 
-> 共 2218 个主题。
+> 共 2253 个主题。
 
 ## 未分类
 
@@ -14,6 +14,7 @@
 - `command.layer.attributeTable` — command.layer.attributeTable
 - `command.layer.newVector` — command.layer.newVector
 - `command.layer.properties` — command.layer.properties
+- `command.layer.relocate` — command.layer.relocate
 - `command.layer.remove` — command.layer.remove
 - `command.layer.saveEdits` — command.layer.saveEdits
 - `command.layer.toggleEditing` — command.layer.toggleEditing
@@ -86,110 +87,6 @@
 - `command.workflow.run` — command.workflow.run
 - `command.workflow.save` — command.workflow.save
 - `command.workflow.stop` — command.workflow.stop
-- `diagnostic.dataset.label.conflict` — 标注冲突
-- `diagnostic.dataset.label.duplicate_annotation` — 重复标注
-- `diagnostic.dataset.label.empty` — 样本缺少标签
-- `diagnostic.dataset.label.invalid_geometry` — 样本几何无效
-- `diagnostic.dataset.label.multipart` — 多部件样本
-- `diagnostic.dataset.label.outside_raster` — 样本超出影像范围
-- `diagnostic.dataset.label.tiny_polygon` — 过小样本图斑
-- `diagnostic.dataset.label.unknown_class` — 未知类别标签
-- `diagnostic.dataset.leakage.augmentation_parent_leakage` — 增强样本泄漏
-- `diagnostic.dataset.leakage.buffer_overlap` — 缓冲区重叠泄漏
-- `diagnostic.dataset.leakage.distance_below_threshold` — 样本间距过小
-- `diagnostic.dataset.leakage.exact_duplicate` — 完全重复样本泄漏
-- `diagnostic.dataset.leakage.overlapping_patch` — 重叠切片泄漏
-- `diagnostic.dataset.leakage.pre_post_pair_leakage` — 前后配对泄漏
-- `diagnostic.dataset.leakage.pseudo_label_parent_leakage` — 伪标签泄漏
-- `diagnostic.dataset.leakage.same_event_crossing` — 同事件跨集泄漏
-- `diagnostic.dataset.leakage.same_parent_polygon` — 同源图斑泄漏
-- `diagnostic.dataset.leakage.same_source_object` — 同源对象泄漏
-- `diagnostic.dataset.leakage.same_source_scene` — 同景泄漏
-- `diagnostic.dataset.leakage.same_temporal_group_crossing` — 同时相组跨集泄漏
-- `diagnostic.dataset.leakage.temporal_future_leakage` — 时间前瞻泄漏
-- `diagnostic.geospatial.cancelled` — 已取消
-- `diagnostic.geospatial.corrupt_data` — 数据损坏
-- `diagnostic.geospatial.driver_missing` — 驱动缺失
-- `diagnostic.geospatial.fidelity_loss` — 保真度损失
-- `diagnostic.geospatial.incompatible` — 网格/类型不可调和
-- `diagnostic.geospatial.invalid_argument` — 调用参数无效
-- `diagnostic.geospatial.invalid_crs` — 坐标系无效
-- `diagnostic.geospatial.invalid_metadata` — 元数据损坏
-- `diagnostic.geospatial.io_error` — 系统 I/O 错误
-- `diagnostic.geospatial.missing_crs` — 缺少坐标系
-- `diagnostic.geospatial.network_error` — 网络错误
-- `diagnostic.geospatial.not_found` — 资源不存在
-- `diagnostic.geospatial.open_failed` — 数据打开失败
-- `diagnostic.geospatial.permission_denied` — 权限被拒绝
-- `diagnostic.geospatial.resource_exhausted` — 资源耗尽
-- `diagnostic.geospatial.timeout` — 超时
-- `diagnostic.geospatial.transform_failed` — 坐标变换失败
-- `diagnostic.geospatial.unsupported` — 不支持的操作
-- `diagnostic.geospatial.unsupported_format` — 不支持的格式
-- `diagnostic.geospatial.unsupported_product` — 不支持的产品系列
-- `diagnostic.geospatial.write_failed` — 写入失败
-- `diagnostic.harness.band_role_unresolved` — 波段角色无法解析
-- `diagnostic.harness.calibration_mismatch` — 定标状态不一致
-- `diagnostic.harness.cancelled` — 任务已取消
-- `diagnostic.harness.crs_mismatch` — 坐标系不一致
-- `diagnostic.harness.entity_ambiguous` — 实体引用不唯一
-- `diagnostic.harness.execution_failed` — 执行失败
-- `diagnostic.harness.grid_mismatch` — 格网不一致
-- `diagnostic.harness.identity_mismatch` — 身份钉扎不一致
-- `diagnostic.harness.insufficient_memory` — 内存不足
-- `diagnostic.harness.intent_ambiguous` — 科学意图不明确
-- `diagnostic.harness.invalid_parameter` — 参数不合法
-- `diagnostic.harness.invalid_plan` — 计划不合法
-- `diagnostic.harness.invalid_radiometry` — 辐射状态不符合要求
-- `diagnostic.harness.map_preflight_failed` — 制图预检未通过
-- `diagnostic.harness.modality_mismatch` — 数据模态不匹配
-- `diagnostic.harness.model_incompatible` — 模型不兼容
-- `diagnostic.harness.model_not_ready` — 模型未就绪
-- `diagnostic.harness.not_supported` — 不支持的操作
-- `diagnostic.harness.output_invalid` — 输出校验未通过
-- `diagnostic.harness.path_outside_workspace` — 路径越出工作区
-- `diagnostic.harness.polarization_mismatch` — 极化不匹配
-- `diagnostic.harness.preflight_blocked` — 科学预检阻断
-- `diagnostic.harness.time_order_invalid` — 时间顺序不合法
-- `diagnostic.harness.tool_not_found` — 工具未找到
-- `diagnostic.harness.training_invalid` — 训练样本不合法
-- `diagnostic.harness.transient_failure` — 暂时性失败
-- `diagnostic.harness.workflow_not_found` — 工作流未找到
-- `diagnostic.operator.already_running` — 算子已在运行
-- `diagnostic.operator.cancelled` — 算子已取消
-- `diagnostic.operator.computation_error` — 计算错误
-- `diagnostic.operator.corrupt_artifact_data` — 持久化工件损坏（摘要/框架校验失败）
-- `diagnostic.operator.device_unavailable` — 推理设备不可用
-- `diagnostic.operator.directory_not_found` — 目录不存在
-- `diagnostic.operator.external_process_failed` — 外部进程失败
-- `diagnostic.operator.external_process_timeout` — 外部进程超时
-- `diagnostic.operator.file_not_found` — 文件不存在
-- `diagnostic.operator.file_not_readable` — 文件不可读
-- `diagnostic.operator.file_not_writable` — 输出不可写
-- `diagnostic.operator.gdal_error` — GDAL 错误
-- `diagnostic.operator.invalid_enum_value` — 枚举值无效
-- `diagnostic.operator.invalid_input_data` — 输入数据不合法
-- `diagnostic.operator.invalid_parameter` — 算子参数无效
-- `diagnostic.operator.missing_required_parameter` — 缺少必填参数
-- `diagnostic.operator.not_initialized` — 算子未初始化
-- `diagnostic.operator.open_cv_error` — OpenCV 错误
-- `diagnostic.operator.otb_error` — OTB 错误
-- `diagnostic.operator.out_of_range` — 参数超出范围
-- `diagnostic.operator.qgis_processing_error` — QGIS 处理错误
-- `diagnostic.operator.resource_budget_exceeded` — 执行资源预算耗尽（无可用降级步骤）
-- `diagnostic.operator.runtime_provider_failed` — 运行时提供者失败
-- `diagnostic.operator.type_mismatch` — 参数类型不匹配
-- `diagnostic.operator.unknown` — 未知算子错误
-- `diagnostic.preflight.align_to_reference` — 未对齐参考格网
-- `diagnostic.preflight.calibrate_consistently` — 定标一致性检查
-- `diagnostic.preflight.inspect_bands` — 波段检查提示
-- `diagnostic.preflight.model_compatibility_checked` — 模型兼容性提示
-- `diagnostic.preflight.nodata_declared` — NoData 未声明
-- `diagnostic.preflight.normalize_radiometry` — 辐射归一化建议
-- `diagnostic.preflight.reproject_to_reference` — 未重投影到参考 CRS
-- `diagnostic.preflight.select_matching_polarization` — 极化选择不匹配
-- `diagnostic.rs.sar.geometry.missing_look_direction` — SAR 视线方向无法确定
-- `diagnostic.rs.sar.speckle.intensity_expected` — 斑点滤波要求强度域数据
 
 ## 数据与工程
 
@@ -219,6 +116,8 @@
 
 - `concept.rs.sar_geometry` — SAR 几何：侧视、入射角与叠掩
 - `concept.rs.speckle` — SAR 相干斑点 (Speckle)
+- `diagnostic.rs.sar.geometry.missing_look_direction` — SAR 视线方向无法确定
+- `diagnostic.rs.sar.speckle.intensity_expected` — 斑点滤波要求强度域数据
 
 ## 时序分析
 
@@ -538,7 +437,31 @@
 - `concept.term.whiskbroom_scanner` — 摆扫式扫描仪（whiskbroom scanner）
 - `concept.term.wien_s_displacement_law` — 维恩位移定律（Wien's displacement law）
 
-## 错误与诊断
+## 数据集
+
+- `diagnostic.dataset.label.conflict` — 标注冲突
+- `diagnostic.dataset.label.duplicate_annotation` — 重复标注
+- `diagnostic.dataset.label.empty` — 样本缺少标签
+- `diagnostic.dataset.label.invalid_geometry` — 样本几何无效
+- `diagnostic.dataset.label.multipart` — 多部件样本
+- `diagnostic.dataset.label.outside_raster` — 样本超出影像范围
+- `diagnostic.dataset.label.tiny_polygon` — 过小样本图斑
+- `diagnostic.dataset.label.unknown_class` — 未知类别标签
+- `diagnostic.dataset.leakage.augmentation_parent_leakage` — 增强样本泄漏
+- `diagnostic.dataset.leakage.buffer_overlap` — 缓冲区重叠泄漏
+- `diagnostic.dataset.leakage.distance_below_threshold` — 样本间距过小
+- `diagnostic.dataset.leakage.exact_duplicate` — 完全重复样本泄漏
+- `diagnostic.dataset.leakage.overlapping_patch` — 重叠切片泄漏
+- `diagnostic.dataset.leakage.pre_post_pair_leakage` — 前后配对泄漏
+- `diagnostic.dataset.leakage.pseudo_label_parent_leakage` — 伪标签泄漏
+- `diagnostic.dataset.leakage.same_event_crossing` — 同事件跨集泄漏
+- `diagnostic.dataset.leakage.same_parent_polygon` — 同源图斑泄漏
+- `diagnostic.dataset.leakage.same_source_object` — 同源对象泄漏
+- `diagnostic.dataset.leakage.same_source_scene` — 同景泄漏
+- `diagnostic.dataset.leakage.same_temporal_group_crossing` — 同时相组跨集泄漏
+- `diagnostic.dataset.leakage.temporal_future_leakage` — 时间前瞻泄漏
+
+## 环境
 
 - `diagnostic.env.data_dir_missing` — SICNU_DATA_DIR 指向的目录不存在
 - `diagnostic.env.data_dir_unresolved` — 未定位到运行时数据目录
@@ -552,6 +475,33 @@
 - `diagnostic.env.temp_not_writable` — 临时目录不可写
 - `diagnostic.env.temp_unresolved` — 系统临时目录无法解析
 - `diagnostic.env.unicode_path_failed` — 中文路径读写失败
+
+## 地理空间
+
+- `diagnostic.geospatial.cancelled` — 已取消
+- `diagnostic.geospatial.corrupt_data` — 数据损坏
+- `diagnostic.geospatial.driver_missing` — 驱动缺失
+- `diagnostic.geospatial.fidelity_loss` — 保真度损失
+- `diagnostic.geospatial.incompatible` — 网格/类型不可调和
+- `diagnostic.geospatial.invalid_argument` — 调用参数无效
+- `diagnostic.geospatial.invalid_crs` — 坐标系无效
+- `diagnostic.geospatial.invalid_metadata` — 元数据损坏
+- `diagnostic.geospatial.io_error` — 系统 I/O 错误
+- `diagnostic.geospatial.missing_crs` — 缺少坐标系
+- `diagnostic.geospatial.network_error` — 网络错误
+- `diagnostic.geospatial.not_found` — 资源不存在
+- `diagnostic.geospatial.open_failed` — 数据打开失败
+- `diagnostic.geospatial.permission_denied` — 权限被拒绝
+- `diagnostic.geospatial.resource_exhausted` — 资源耗尽
+- `diagnostic.geospatial.timeout` — 超时
+- `diagnostic.geospatial.transform_failed` — 坐标变换失败
+- `diagnostic.geospatial.unsupported` — 不支持的操作
+- `diagnostic.geospatial.unsupported_format` — 不支持的格式
+- `diagnostic.geospatial.unsupported_product` — 不支持的产品系列
+- `diagnostic.geospatial.write_failed` — 写入失败
+
+## 脚手架
+
 - `diagnostic.harness.acquisition_dates_missing` — 缺少获取日期
 - `diagnostic.harness.autonomy_agent_mode_required` — 需要 Agent 模式（科研域执行）
 - `diagnostic.harness.autonomy_course_cap` — 达到课程自治上限
@@ -562,43 +512,109 @@
 - `diagnostic.harness.autonomy_override_denied` — 自治覆盖被拒绝
 - `diagnostic.harness.autonomy_unknown_capability` — 未知的自治能力标识
 - `diagnostic.harness.band_identity_mismatch` — 波段角色不匹配
+- `diagnostic.harness.band_role_unresolved` — 波段角色无法解析
 - `diagnostic.harness.baseline_no_zero_doppler_master` — 主影像缺少零多普勒元数据
 - `diagnostic.harness.baseline_no_zero_doppler_slave` — 从影像缺少零多普勒元数据
 - `diagnostic.harness.baseline_state_interpolation_failed` — 轨道状态向量插值失败
+- `diagnostic.harness.calibration_mismatch` — 定标状态不一致
+- `diagnostic.harness.cancelled` — 任务已取消
 - `diagnostic.harness.categorical_mismatch` — 类别体系不一致
 - `diagnostic.harness.complex_bands_required` — 需要复数波段输入
 - `diagnostic.harness.coregistration_failed` — 配准失败
+- `diagnostic.harness.crs_mismatch` — 坐标系不一致
 - `diagnostic.harness.dataset_not_found` — 数据集未找到
 - `diagnostic.harness.dates_not_ascending` — 日期未按升序排列
 - `diagnostic.harness.dem_crs_mismatch` — DEM 坐标系与影像不一致
 - `diagnostic.harness.dem_extent_insufficient` — DEM 范围不足
 - `diagnostic.harness.dem_grid_unsupported` — DEM 网格形式不受支持
+- `diagnostic.harness.entity_ambiguous` — 实体引用不唯一
+- `diagnostic.harness.execution_failed` — 执行失败
 - `diagnostic.harness.fact_conflict` — 事实冲突
 - `diagnostic.harness.grid_crs_missing` — 输入缺少 CRS
+- `diagnostic.harness.grid_mismatch` — 格网不一致
+- `diagnostic.harness.identity_mismatch` — 身份钉扎不一致
+- `diagnostic.harness.insufficient_memory` — 内存不足
+- `diagnostic.harness.intent_ambiguous` — 科学意图不明确
+- `diagnostic.harness.invalid_parameter` — 参数不合法
+- `diagnostic.harness.invalid_plan` — 计划不合法
+- `diagnostic.harness.invalid_radiometry` — 辐射状态不符合要求
 - `diagnostic.harness.io_error` — 输入/输出错误
+- `diagnostic.harness.map_preflight_failed` — 制图预检未通过
+- `diagnostic.harness.modality_mismatch` — 数据模态不匹配
+- `diagnostic.harness.model_incompatible` — 模型不兼容
+- `diagnostic.harness.model_not_ready` — 模型未就绪
 - `diagnostic.harness.network_inversion_epoch_limit` — 反演历元数超限
 - `diagnostic.harness.network_inversion_pair_limit` — 反演配对数超限
 - `diagnostic.harness.network_inversion_pattern_blowup` — 时序反演解算发散
 - `diagnostic.harness.network_inversion_rank_deficient` — 反演矩阵秩亏
 - `diagnostic.harness.nondeterministic_chain` — 链路包含非确定性步骤
+- `diagnostic.harness.not_supported` — 不支持的操作
 - `diagnostic.harness.numeric_domain_chain` — 数值域链冲突
 - `diagnostic.harness.orbit_epoch_mismatch` — 轨道历元不匹配
 - `diagnostic.harness.orbit_segment_invalid` — 轨道弧段无效
 - `diagnostic.harness.output_identity_mismatch` — 输出身份不匹配
+- `diagnostic.harness.output_invalid` — 输出校验未通过
 - `diagnostic.harness.output_path_collision` — 输出路径冲突
 - `diagnostic.harness.pair_graph_disconnected` — 配对图不连通
+- `diagnostic.harness.path_outside_workspace` — 路径越出工作区
+- `diagnostic.harness.polarization_mismatch` — 极化不匹配
+- `diagnostic.harness.preflight_blocked` — 科学预检阻断
 - `diagnostic.harness.resource_over_budget` — 资源超出预算
 - `diagnostic.harness.scene_truth_invalid` — 场景真值无效
 - `diagnostic.harness.temporal_calendar_conflict` — 时间日历冲突
 - `diagnostic.harness.temporal_misalignment` — 时间基准不对齐
+- `diagnostic.harness.time_order_invalid` — 时间顺序不合法
+- `diagnostic.harness.tool_not_found` — 工具未找到
 - `diagnostic.harness.topo_phase_metadata_missing` — 地形相位元数据缺失
 - `diagnostic.harness.topo_phase_orbit_coverage` — 轨道覆盖不足以去地形相位
+- `diagnostic.harness.training_invalid` — 训练样本不合法
+- `diagnostic.harness.transient_failure` — 暂时性失败
 - `diagnostic.harness.unwrap_provider_failed` — 外部解缠 provider 执行失败
 - `diagnostic.harness.unwrap_provider_invalid_output` — 外部解缠 provider 输出无效
 - `diagnostic.harness.unwrap_provider_timeout` — 外部解缠 provider 超时
 - `diagnostic.harness.unwrap_provider_unavailable` — 相位解缠提供者不可用
 - `diagnostic.harness.wavelength_incompatible` — 波长不兼容
+- `diagnostic.harness.workflow_not_found` — 工作流未找到
+
+## 算子
+
+- `diagnostic.operator.already_running` — 算子已在运行
+- `diagnostic.operator.cancelled` — 算子已取消
+- `diagnostic.operator.computation_error` — 计算错误
+- `diagnostic.operator.corrupt_artifact_data` — 持久化工件损坏（摘要/框架校验失败）
+- `diagnostic.operator.device_unavailable` — 推理设备不可用
+- `diagnostic.operator.directory_not_found` — 目录不存在
+- `diagnostic.operator.external_process_failed` — 外部进程失败
+- `diagnostic.operator.external_process_timeout` — 外部进程超时
+- `diagnostic.operator.file_not_found` — 文件不存在
+- `diagnostic.operator.file_not_readable` — 文件不可读
+- `diagnostic.operator.file_not_writable` — 输出不可写
+- `diagnostic.operator.gdal_error` — GDAL 错误
+- `diagnostic.operator.invalid_enum_value` — 枚举值无效
+- `diagnostic.operator.invalid_input_data` — 输入数据不合法
+- `diagnostic.operator.invalid_parameter` — 算子参数无效
+- `diagnostic.operator.missing_required_parameter` — 缺少必填参数
+- `diagnostic.operator.not_initialized` — 算子未初始化
+- `diagnostic.operator.open_cv_error` — OpenCV 错误
+- `diagnostic.operator.otb_error` — OTB 错误
+- `diagnostic.operator.out_of_range` — 参数超出范围
 - `diagnostic.operator.policy_refused` — 算子被策略拒绝执行
+- `diagnostic.operator.qgis_processing_error` — QGIS 处理错误
+- `diagnostic.operator.resource_budget_exceeded` — 执行资源预算耗尽（无可用降级步骤）
+- `diagnostic.operator.runtime_provider_failed` — 运行时提供者失败
+- `diagnostic.operator.type_mismatch` — 参数类型不匹配
+- `diagnostic.operator.unknown` — 未知算子错误
+
+## 预检
+
+- `diagnostic.preflight.align_to_reference` — 未对齐参考格网
+- `diagnostic.preflight.calibrate_consistently` — 定标一致性检查
+- `diagnostic.preflight.inspect_bands` — 波段检查提示
+- `diagnostic.preflight.model_compatibility_checked` — 模型兼容性提示
+- `diagnostic.preflight.nodata_declared` — NoData 未声明
+- `diagnostic.preflight.normalize_radiometry` — 辐射归一化建议
+- `diagnostic.preflight.reproject_to_reference` — 未重投影到参考 CRS
+- `diagnostic.preflight.select_matching_polarization` — 极化选择不匹配
 
 ## gdal-geometry
 
@@ -641,6 +657,12 @@
 - `parameter.gdal.pansharpen.ms` — ms
 - `parameter.gdal.pansharpen.output` — output
 - `parameter.gdal.pansharpen.pan` — pan
+- `parameter.otb.bundle_to_perfect_sensor.max_runtime_s` — max_runtime_s
+- `parameter.otb.bundle_to_perfect_sensor.ms` — ms
+- `parameter.otb.bundle_to_perfect_sensor.output` — output
+- `parameter.otb.bundle_to_perfect_sensor.pan` — pan
+- `parameter.otb.bundle_to_perfect_sensor.timeout` — timeout
+- `parameter.otb.bundle_to_perfect_sensor.timeout_s` — timeout_s
 - `parameter.rs.fusion_brovey.blueIdx` — blueIdx
 - `parameter.rs.fusion_brovey.greenIdx` — greenIdx
 - `parameter.rs.fusion_brovey.ms` — ms
@@ -748,6 +770,7 @@
 - `parameter.io.cube_window.output` — output
 - `parameter.io.cube_window.query` — query
 - `parameter.io.cube_window.window` — window
+- `parameter.io.doctor.includeRemoteProbe` — includeRemoteProbe
 - `parameter.io.doctor.includeStatistics` — includeStatistics
 - `parameter.io.doctor.input` — input
 - `parameter.io.inspect.includeStatistics` — includeStatistics
@@ -841,14 +864,20 @@
 - `operator.otb.svm_classification` — OTB SVM Classification (Training)
 - `parameter.otb.compute_images_statistics.input` — input
 - `parameter.otb.compute_images_statistics.inputs` — inputs
+- `parameter.otb.compute_images_statistics.max_runtime_s` — max_runtime_s
 - `parameter.otb.compute_images_statistics.output` — output
 - `parameter.otb.compute_images_statistics.ram` — ram
+- `parameter.otb.compute_images_statistics.timeout` — timeout
+- `parameter.otb.compute_images_statistics.timeout_s` — timeout_s
 - `parameter.otb.svm_classification.C` — C
 - `parameter.otb.svm_classification.input` — input
 - `parameter.otb.svm_classification.kernel` — kernel
 - `parameter.otb.svm_classification.labelField` — labelField
+- `parameter.otb.svm_classification.max_runtime_s` — max_runtime_s
 - `parameter.otb.svm_classification.output` — output
 - `parameter.otb.svm_classification.stats` — stats
+- `parameter.otb.svm_classification.timeout` — timeout
+- `parameter.otb.svm_classification.timeout_s` — timeout_s
 - `parameter.otb.svm_classification.vector` — vector
 
 ## otb-segmentation
@@ -858,6 +887,7 @@
 - `parameter.otb.meanshift_segmentation.filter` — filter
 - `parameter.otb.meanshift_segmentation.input` — input
 - `parameter.otb.meanshift_segmentation.maxIterations` — maxIterations
+- `parameter.otb.meanshift_segmentation.max_runtime_s` — max_runtime_s
 - `parameter.otb.meanshift_segmentation.minRegionSize` — minRegionSize
 - `parameter.otb.meanshift_segmentation.output` — output
 - `parameter.otb.meanshift_segmentation.outputMode` — outputMode
@@ -868,6 +898,8 @@
 - `parameter.otb.meanshift_segmentation.spatialRadius` — spatialRadius
 - `parameter.otb.meanshift_segmentation.startRadius` — startRadius
 - `parameter.otb.meanshift_segmentation.threshold` — threshold
+- `parameter.otb.meanshift_segmentation.timeout` — timeout
+- `parameter.otb.meanshift_segmentation.timeout_s` — timeout_s
 
 ## python
 
@@ -1043,6 +1075,7 @@
 - `parameter.rs.spectral_index.index` — index
 - `parameter.rs.spectral_index.input` — input
 - `parameter.rs.spectral_index.nir` — nir
+- `parameter.rs.spectral_index.offset` — offset
 - `parameter.rs.spectral_index.output` — output
 - `parameter.rs.spectral_index.postfire` — postfire
 - `parameter.rs.spectral_index.red` — red
@@ -1143,15 +1176,11 @@
 - `parameter.rs.atmospheric_correction.method` — method
 - `parameter.rs.atmospheric_correction.output` — output
 - `parameter.rs.atmospheric_dos1.band` — band
-- `parameter.rs.atmospheric_dos1.bias` — bias
-- `parameter.rs.atmospheric_dos1.gain` — gain
 - `parameter.rs.atmospheric_dos1.input` — input
 - `parameter.rs.atmospheric_dos1.metadata_path` — metadata_path
 - `parameter.rs.atmospheric_dos1.output` — output
 - `parameter.rs.atmospheric_dos2.airmass` — airmass
 - `parameter.rs.atmospheric_dos2.band` — band
-- `parameter.rs.atmospheric_dos2.bias` — bias
-- `parameter.rs.atmospheric_dos2.gain` — gain
 - `parameter.rs.atmospheric_dos2.input` — input
 - `parameter.rs.atmospheric_dos2.metadata_path` — metadata_path
 - `parameter.rs.atmospheric_dos2.output` — output
@@ -1352,7 +1381,10 @@
 - `parameter.rs.change_cva.band` — band
 - `parameter.rs.change_cva.before` — before
 - `parameter.rs.change_cva.beforeBand` — beforeBand
+- `parameter.rs.change_cva.chunkedMode` — chunkedMode
 - `parameter.rs.change_cva.output` — output
+- `parameter.rs.change_cva.resumeStateBase` — resumeStateBase
+- `parameter.rs.change_cva.scratchRoot` — scratchRoot
 - `parameter.rs.change_cva_angle.after` — after
 - `parameter.rs.change_cva_angle.afterBand1` — afterBand1
 - `parameter.rs.change_cva_angle.afterBand2` — afterBand2
@@ -1366,6 +1398,7 @@
 - `parameter.rs.change_detection.band` — band
 - `parameter.rs.change_detection.before` — before
 - `parameter.rs.change_detection.beforeBand` — beforeBand
+- `parameter.rs.change_detection.chunkedMode` — chunkedMode
 - `parameter.rs.change_detection.cleanup` — cleanup
 - `parameter.rs.change_detection.cleanupIterations` — cleanupIterations
 - `parameter.rs.change_detection.makeMask` — makeMask
@@ -1373,6 +1406,8 @@
 - `parameter.rs.change_detection.minAreaPixels` — minAreaPixels
 - `parameter.rs.change_detection.output` — output
 - `parameter.rs.change_detection.percentile` — percentile
+- `parameter.rs.change_detection.resumeStateBase` — resumeStateBase
+- `parameter.rs.change_detection.scratchRoot` — scratchRoot
 - `parameter.rs.change_detection.statisticalK` — statisticalK
 - `parameter.rs.change_detection.threshold` — threshold
 - `parameter.rs.change_detection.thresholdMethod` — thresholdMethod
@@ -1381,7 +1416,10 @@
 - `parameter.rs.change_difference.band` — band
 - `parameter.rs.change_difference.before` — before
 - `parameter.rs.change_difference.beforeBand` — beforeBand
+- `parameter.rs.change_difference.chunkedMode` — chunkedMode
 - `parameter.rs.change_difference.output` — output
+- `parameter.rs.change_difference.resumeStateBase` — resumeStateBase
+- `parameter.rs.change_difference.scratchRoot` — scratchRoot
 - `parameter.rs.change_irmad.after` — after
 - `parameter.rs.change_irmad.before` — before
 - `parameter.rs.change_irmad.convThreshold` — convThreshold
@@ -1399,19 +1437,28 @@
 - `parameter.rs.change_mad.band` — band
 - `parameter.rs.change_mad.before` — before
 - `parameter.rs.change_mad.beforeBand` — beforeBand
+- `parameter.rs.change_mad.chunkedMode` — chunkedMode
 - `parameter.rs.change_mad.output` — output
+- `parameter.rs.change_mad.resumeStateBase` — resumeStateBase
+- `parameter.rs.change_mad.scratchRoot` — scratchRoot
 - `parameter.rs.change_normalized_difference.after` — after
 - `parameter.rs.change_normalized_difference.afterBand` — afterBand
 - `parameter.rs.change_normalized_difference.band` — band
 - `parameter.rs.change_normalized_difference.before` — before
 - `parameter.rs.change_normalized_difference.beforeBand` — beforeBand
+- `parameter.rs.change_normalized_difference.chunkedMode` — chunkedMode
 - `parameter.rs.change_normalized_difference.output` — output
+- `parameter.rs.change_normalized_difference.resumeStateBase` — resumeStateBase
+- `parameter.rs.change_normalized_difference.scratchRoot` — scratchRoot
 - `parameter.rs.change_ratio.after` — after
 - `parameter.rs.change_ratio.afterBand` — afterBand
 - `parameter.rs.change_ratio.band` — band
 - `parameter.rs.change_ratio.before` — before
 - `parameter.rs.change_ratio.beforeBand` — beforeBand
+- `parameter.rs.change_ratio.chunkedMode` — chunkedMode
 - `parameter.rs.change_ratio.output` — output
+- `parameter.rs.change_ratio.resumeStateBase` — resumeStateBase
+- `parameter.rs.change_ratio.scratchRoot` — scratchRoot
 - `parameter.rs.change_sam.after` — after
 - `parameter.rs.change_sam.before` — before
 - `parameter.rs.change_sam.output` — output
@@ -1774,10 +1821,13 @@
 - `parameter.rs.focal_stats.input` — input
 - `parameter.rs.focal_stats.output` — output
 - `parameter.rs.focal_stats.stat` — stat
+- `parameter.rs.focal_stats.tile_size` — tile_size
 - `parameter.rs.focal_stats.window` — window
 - `parameter.rs.local_extrema.band` — band
+- `parameter.rs.local_extrema.extremum` — extremum
 - `parameter.rs.local_extrema.input` — input
 - `parameter.rs.local_extrema.output` — output
+- `parameter.rs.local_extrema.tile_size` — tile_size
 - `parameter.rs.local_extrema.window` — window
 - `parameter.rs.morphology.band` — band
 - `parameter.rs.morphology.connectivity` — connectivity

@@ -172,6 +172,25 @@
     ]
   },
   {
+    "id": "command.layer.relocate",
+    "purpose": "图层的数据文件被移动或改名后，把图层重新指向新的文件路径，并保留符号化与图层状态。",
+    "prerequisites": [
+      "已选中一个图层",
+      "新的数据文件路径可访问"
+    ],
+    "suggestedNextAction": "缩放到图层范围检查显示效果",
+    "related": [
+      "command.layer.properties",
+      "command.layer.zoomTo"
+    ],
+    "keywords": [
+      "重定位",
+      "数据源",
+      "路径",
+      "relocate"
+    ]
+  },
+  {
     "id": "command.layer.remove",
     "purpose": "从工程移除不再需要的图层，保持工作区整洁。删除的只是引用，不会删除磁盘文件。",
     "prerequisites": [

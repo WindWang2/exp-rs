@@ -82,7 +82,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "sar_processing",
+    "intent" : "sar_change",
     "keywords_en" : [ "processing", "sar" ],
     "keywords_zh" : 
     [
@@ -267,7 +267,9 @@
     "prerequisite_knowledge" : 
     [
       "lab1_image_enhancement（空间滤波概念）",
-      "lab4_change_detection（光学变化检测，作对照）"
+      "lab4_change_detection（光学变化检测，作对照）",
+      "lab01_image_enhancement（空间滤波概念）",
+      "lab04_change_detection（光学变化检测，作对照）"
     ],
     "principle_headings" : 
     [

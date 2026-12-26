@@ -209,6 +209,9 @@
 ### parameter.io.cube_window.window
 
 
+### parameter.io.doctor.includeRemoteProbe
+
+
 ### parameter.io.doctor.includeStatistics
 
 
@@ -440,16 +443,43 @@
 ### parameter.opencv.sobel.output
 
 
+### parameter.otb.bundle_to_perfect_sensor.max_runtime_s
+
+
+### parameter.otb.bundle_to_perfect_sensor.ms
+
+
+### parameter.otb.bundle_to_perfect_sensor.output
+
+
+### parameter.otb.bundle_to_perfect_sensor.pan
+
+
+### parameter.otb.bundle_to_perfect_sensor.timeout
+
+
+### parameter.otb.bundle_to_perfect_sensor.timeout_s
+
+
 ### parameter.otb.compute_images_statistics.input
 
 
 ### parameter.otb.compute_images_statistics.inputs
 
 
+### parameter.otb.compute_images_statistics.max_runtime_s
+
+
 ### parameter.otb.compute_images_statistics.output
 
 
 ### parameter.otb.compute_images_statistics.ram
+
+
+### parameter.otb.compute_images_statistics.timeout
+
+
+### parameter.otb.compute_images_statistics.timeout_s
 
 
 ### parameter.otb.meanshift_segmentation.ccExpression
@@ -462,6 +492,9 @@
 
 
 ### parameter.otb.meanshift_segmentation.maxIterations
+
+
+### parameter.otb.meanshift_segmentation.max_runtime_s
 
 
 ### parameter.otb.meanshift_segmentation.minRegionSize
@@ -494,6 +527,12 @@
 ### parameter.otb.meanshift_segmentation.threshold
 
 
+### parameter.otb.meanshift_segmentation.timeout
+
+
+### parameter.otb.meanshift_segmentation.timeout_s
+
+
 ### parameter.otb.svm_classification.C
 
 
@@ -506,10 +545,19 @@
 ### parameter.otb.svm_classification.labelField
 
 
+### parameter.otb.svm_classification.max_runtime_s
+
+
 ### parameter.otb.svm_classification.output
 
 
 ### parameter.otb.svm_classification.stats
+
+
+### parameter.otb.svm_classification.timeout
+
+
+### parameter.otb.svm_classification.timeout_s
 
 
 ### parameter.otb.svm_classification.vector
@@ -638,20 +686,12 @@
 - 单位：波段序号
 - 推荐值：确认该波段的定标增益/偏置与元数据一致后再校正。
 
-### parameter.rs.atmospheric_dos1.bias
-
-- 含义：辐亮度偏置；缺省时从产品元数据解析。
-
-### parameter.rs.atmospheric_dos1.gain
-
-- 含义：辐亮度增益；缺省时从产品元数据解析。
-- 单位：W·m⁻²·sr⁻¹·μm⁻¹ / DN
-
 ### parameter.rs.atmospheric_dos1.input
 
 
 ### parameter.rs.atmospheric_dos1.metadata_path
 
+- 含义：Landsat *_MTL.txt 或 Sentinel-2 MTD_*.xml 元数据路径；缺省时从输入旁自动探测。DOS1/DOS2 不接受 gain/bias 辐亮度覆盖参数，反射率定标系数必须来自元数据。
 
 ### parameter.rs.atmospheric_dos1.output
 
@@ -660,12 +700,6 @@
 
 
 ### parameter.rs.atmospheric_dos2.band
-
-
-### parameter.rs.atmospheric_dos2.bias
-
-
-### parameter.rs.atmospheric_dos2.gain
 
 
 ### parameter.rs.atmospheric_dos2.input
@@ -809,7 +843,16 @@
 ### parameter.rs.change_cva.beforeBand
 
 
+### parameter.rs.change_cva.chunkedMode
+
+
 ### parameter.rs.change_cva.output
+
+
+### parameter.rs.change_cva.resumeStateBase
+
+
+### parameter.rs.change_cva.scratchRoot
 
 
 ### parameter.rs.change_cva_angle.after
@@ -853,6 +896,9 @@
 ### parameter.rs.change_detection.beforeBand
 
 
+### parameter.rs.change_detection.chunkedMode
+
+
 ### parameter.rs.change_detection.cleanup
 
 
@@ -883,6 +929,12 @@
 - 单位：百分比
 - 推荐值：关注显著变化时 95–99。
 
+### parameter.rs.change_detection.resumeStateBase
+
+
+### parameter.rs.change_detection.scratchRoot
+
+
 ### parameter.rs.change_detection.statisticalK
 
 - 含义：统计阈值的 σ 倍数。
@@ -890,11 +942,11 @@
 
 ### parameter.rs.change_detection.threshold
 
-- 含义：固定阈值（fixed 模式）。
+- 含义：固定阈值（thresholdMethod=manual 时生效）。
 
 ### parameter.rs.change_detection.thresholdMethod
 
-- 含义：阈值策略：manual（手动阈值）、statistical（均值+k·σ）、percentile（百分位）、otsu（自动最大化类间方差）。
+- 含义：阈值策略：manual（手动固定阈值）、statistical（均值+k·σ）、percentile（百分位）、otsu（自动最大化类间方差）。
 - 推荐值：无先验时用 otsu 或 statistical 起步，再按目视/样本微调。
 
 ### parameter.rs.change_difference.after
@@ -912,7 +964,16 @@
 ### parameter.rs.change_difference.beforeBand
 
 
+### parameter.rs.change_difference.chunkedMode
+
+
 ### parameter.rs.change_difference.output
+
+
+### parameter.rs.change_difference.resumeStateBase
+
+
+### parameter.rs.change_difference.scratchRoot
 
 
 ### parameter.rs.change_irmad.after
@@ -966,7 +1027,16 @@
 ### parameter.rs.change_mad.beforeBand
 
 
+### parameter.rs.change_mad.chunkedMode
+
+
 ### parameter.rs.change_mad.output
+
+
+### parameter.rs.change_mad.resumeStateBase
+
+
+### parameter.rs.change_mad.scratchRoot
 
 
 ### parameter.rs.change_normalized_difference.after
@@ -984,7 +1054,16 @@
 ### parameter.rs.change_normalized_difference.beforeBand
 
 
+### parameter.rs.change_normalized_difference.chunkedMode
+
+
 ### parameter.rs.change_normalized_difference.output
+
+
+### parameter.rs.change_normalized_difference.resumeStateBase
+
+
+### parameter.rs.change_normalized_difference.scratchRoot
 
 
 ### parameter.rs.change_ratio.after
@@ -1002,7 +1081,16 @@
 ### parameter.rs.change_ratio.beforeBand
 
 
+### parameter.rs.change_ratio.chunkedMode
+
+
 ### parameter.rs.change_ratio.output
+
+
+### parameter.rs.change_ratio.resumeStateBase
+
+
+### parameter.rs.change_ratio.scratchRoot
 
 
 ### parameter.rs.change_sam.after
@@ -1279,6 +1367,9 @@
 
 
 ### parameter.rs.focal_stats.stat
+
+
+### parameter.rs.focal_stats.tile_size
 
 
 ### parameter.rs.focal_stats.window
@@ -1602,10 +1693,16 @@
 ### parameter.rs.local_extrema.band
 
 
+### parameter.rs.local_extrema.extremum
+
+
 ### parameter.rs.local_extrema.input
 
 
 ### parameter.rs.local_extrema.output
+
+
+### parameter.rs.local_extrema.tile_size
 
 
 ### parameter.rs.local_extrema.window
@@ -3145,6 +3242,9 @@
 
 - 含义：近红外波段（如 Sentinel-2 B8）。
 
+### parameter.rs.spectral_index.offset
+
+
 ### parameter.rs.spectral_index.output
 
 
@@ -4446,8 +4546,8 @@
 
 ### parameter.rs.topographic_correction.method
 
-- 含义：correction 模型：cosine（简单余弦）、c（经验 C）、scs+c（太阳-冠层-传感器）、minnaert（非朗伯参数）。
-- 推荐值：植被区常用 scs+c；minnaert 参数按波段回归。
+- 含义：correction 模型：cosine（简单余弦）、c_correction（经验 C）、minnaert（非朗伯参数）。
+- 推荐值：植被区常用 c_correction；minnaert 参数按波段回归。
 
 ### parameter.rs.topographic_correction.output
 

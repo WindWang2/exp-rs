@@ -81,7 +81,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "cartographic_mapping",
+    "intent" : "preprocess",
     "keywords_en" : [ "cartographic", "mapping" ],
     "keywords_zh" : 
     [
@@ -91,12 +91,17 @@
       "合规五要素",
       "实验11：制图出图——专题数据生产与合规地图排版"
     ],
-    "modality" : "cartography"
+    "modality" : ""
   },
   "preflight" : 
   {
     "required_assets" : [ "data/labs/data-specs/lab11_cartographic_mapping.json" ],
-    "required_operators" : [ "rs:temporal_composite" ]
+    "required_operators" : 
+    [
+      "rs:temporal_composite",
+      "rs:temporal_index_series",
+      "rs:threshold_raster"
+    ]
   },
   "recipe_id" : "lab.lab14_cartographic_mapping",
   "required_assets" : 
@@ -248,7 +253,7 @@
       "MapSpec：把排版写成文档",
       "交付治理：声明 vs 导出"
     ],
-    "source_fingerprint" : "137abf2f0e74b9c1",
+    "source_fingerprint" : "9bac5907cbd1ff7b",
     "source_path" : "data/labs/lab11_cartographic_mapping.labspec.json",
     "source_schema" : "sicnu.labspec.v1",
     "spec_version" : 2,

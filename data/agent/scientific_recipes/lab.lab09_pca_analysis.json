@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "pca_analysis",
+    "intent" : "preprocess",
     "keywords_en" : [ "analysis", "component", "pca", "principal" ],
     "keywords_zh" : [ "主成分分析" ],
     "modality" : "optical"
