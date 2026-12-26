@@ -1,7 +1,8 @@
 // src/verify_adapters/lab_verify_composer.h — R21-E (#1601): composed
 // scientific verification for ONE teaching lab artifact.
 //
-// The ADR 0172 authority (src/verify, target sicnu_verifier) was wired only
+// The ADR 0172 authority (then src/verify, target sicnu_verifier; now
+// src/verification, ADR 0218) was wired only
 // into test lanes: no production TU linked it, so the "one verification
 // truth" never reached a student or teacher report. This composer is the
 // production bridge on the adapter side: it builds the default teaching

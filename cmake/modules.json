@@ -231,7 +231,6 @@
       "layer": 1,
       "directory": "src/verify",
       "targets": [
-        "sicnu_verifier",
         "sicnu_verify_adapters",
         "sicnu_verify_adapters_gdal",
         "sicnu_verification"
@@ -835,6 +834,10 @@
     {
       "target": "_sicnu_operators",
       "reason": "pybind11 Python extension module target (optional Python bindings, MODULE library), not a link-time library module"
+    },
+    {
+      "target": "sicnu_verifier",
+      "reason": "INTERFACE compat alias (no compiled sources) forwarding to sicnu_verification since ADR 0218; src/verify is a header-only forwarding layer"
     }
   ]
 }

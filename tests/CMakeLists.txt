@@ -13474,6 +13474,17 @@ target_link_libraries(test_verifier_schema PRIVATE
 )
 sicnu_discover_tests(test_verifier_schema TEST_PREFIX "test_verifier_schema::")
 
+# ADR 0218 verification-core merge pin: one lattice behind three spellings,
+# fail-closed engine verdicts, pack rejection and digest refusals, exercised
+# THROUGH the src/verify forwarding headers. Light target like the other
+# verifier lanes: the sicnu_verifier compat target + Catch2 only.
+add_executable(test_verify_core_unification test_verify_core_unification.cpp)
+target_link_libraries(test_verify_core_unification PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_verifier
+)
+sicnu_discover_tests(test_verify_core_unification TEST_PREFIX "test_verify_core_unification::")
+
 # Unified Scientific Verifier engine completion (#1191 slices B..G): check
 # dispatch, packs, two-level rollup, renders, projections and the
 # adversarial battery. All light targets: sicnu_verifier + Catch2 + jsoncpp

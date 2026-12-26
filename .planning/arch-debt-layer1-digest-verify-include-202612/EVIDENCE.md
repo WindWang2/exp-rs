@@ -27,6 +27,8 @@ Resource guard: build not started in R0; `-j2` cap + RSS/load checks apply from 
 
 ### OUT_OF_SCOPE (REVIEW §6 remainder — later waves)
 
+Additional pre-existing failures surfaced by the WP B run (proven against a base-commit control, see R2): 3 × `build wiring drift` — `cli_outputs_crypto_shim` embeds `outputs_crypto_commands.cpp` without `cli_commands.cpp`; three OCR/conversation test TUs use `QJsonValue` without the include; three test targets embed `Q_OBJECT` classes with AUTOMOC off. Structural follow-up from this track: `src/data/internal/network_probe.h` is a documented cross-module seam that should move to a public name (D-021); shared declared directories (`src/app`, `src/operators`, `src/processing`, `src/workflow`) leave unpaired headers without an owner.
+
 `qgis_core`/`qgis_gui` monoliths (66% LOC); `operators ↔ processing` bidirectional includes; `qgis_analysis → sicnu_processing`; `sicnu_core → app/python`; `plugins_framework → agent`; `data/dataset/experiment → runtime`; 58 root-order forward references; cross-directory source compilation (beyond the digest TU consolidation in WP A); test 9-lib heavy stack (451) + 265 source-compiling tests; Qt `QCryptographicHash` one-shot callers (D-006). No P0 found in Phase 0.
 
 Pre-existing red tests found by the WP A run (fail on the base commit `33dbcba457`, see R1): 3 × `test_io_range_cache` (x-en-06 `21d05d5afe` changed the disk identity basis and the two origin-behaviour contracts without updating the suite), `test_teaching_foundation_e2e` (committed lab recipe `intent` drift), `test_output_export_ocr_p1_2834` (#2834 guard returns `InvalidDestination` where the test expects `SplitFormatConflict`).
@@ -256,7 +258,203 @@ Everything except the eight untracked WP B/C files is the WP A commit (added by 
 
 ## R2 — WP B (verify core merge)
 
-(filled during Phase 2)
+What moved: nine translation units (`projections`, `verify_engine`, `verify_error_codes`, `verify_levels`, `verify_locale`, `verify_pack`, `verify_render`, `verify_status`, `verify_types`) and eleven headers from `src/verify/` to `src/verification/` with `git mv`, content unchanged; eleven one-line forwarding headers written at the old paths; `src/verify/CMakeLists.txt` rewritten to `add_library( sicnu_verifier INTERFACE )` + link to `sicnu_verification`; `sicnu_verification` gains the nine sources and `POSITION_INDEPENDENT_CODE ON`; registry: `sicnu_verifier` leaves `verification.targets` and is listed in `excluded_targets`; the nine production `#include "verify/..."` lines in `src/verify_adapters` now name `verification/...`; `tests/test_verify_core_unification` registered after `test_verifier_schema`; comments the move falsified updated (`faultlab/util/canonical_json.cpp`, `verify_adapters/CMakeLists.txt`, `lab_verify_composer.h`). Design rationale: D-008, D-019.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `python3 /tmp/wpb_apply.py` (validate-then-apply patcher: every anchor asserted before the first edit) | 0 | phase 1 "all anchors and preconditions valid", then 20 renames, 11 forwarding headers, 13 patched files |
+| `cmake --preset linux-dev` (reconfigure) | 0 | `SicnuModules: 51 modules, 223 cross-module link edges validated` — identical count to the WP A configure; the INTERFACE alias is accepted under `excluded_targets` |
+| `ninja -n <92 targets>` (dry run) | 0 | 2940 steps planned: the ninja deps log still had no entries for the objects of the previous pass, so every target in the set recompiles once |
+| probe: `ninja -j 2 test_digest_unification` (122 steps), then `ninja -n test_digest_unification` | 0 / — | after one real pass `ninja: no work to do` — the deps log is written again (1.56 MB → 1.71 MB); the previous pass had left no entries behind |
+| `setsid nohup env CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --build --preset linux-dev --target <92 targets>` (5 libraries + 86 test executables; detached so a session restart cannot kill it) | 0 | 2795/2795 steps, 0 `FAILED`, no `premature end of file` warning; `.ninja_deps` 7.0 MB written 11:20:26; the build survived a session restart during the run |
+| `ninja -n <the same 92 targets>` (after the pass) | 0 | `ninja: no work to do` — incremental builds are back for this closure (`ninja -n` over `all` still lists 8380 never-rebuilt steps outside it, as expected) |
+
+Gate 2, per registry module touched by this track (`CMAKE_BUILD_PARALLEL_LEVEL=2`; every module is up to date, so each run is a no-op that ends in exit 0):
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `build_module.py platform` | 0 | built module platform: sicnu_platform (exit 0) |
+| `build_module.py geospatial` | 0 | built module geospatial: sicnu_geospatial (exit 0) |
+| `build_module.py faultlab` | 0 | built module faultlab: sicnu_faultlab (exit 0) |
+| `build_module.py grader` | 0 | built module grader: sicnu_grader (exit 0) |
+| `build_module.py lab` | 0 | built module lab: sicnu_lab_runtime (exit 0) |
+| `build_module.py lab_pack` | 0 | built module lab_pack: sicnu_lab_pack (exit 0) |
+| `build_module.py planner` | 0 | built module planner: sicnu_planner, sicnu_planner_live (exit 0) |
+| `build_module.py preflight` | 0 | built module preflight: sicnu_preflight, sicnu_preflight_state_adapter (exit 0) |
+| `build_module.py repair_planner` | 0 | built module repair_planner: sicnu_repair_planner (exit 0) |
+| `build_module.py verification` | 0 | built module verification: sicnu_verify_adapters, sicnu_verify_adapters_gdal, sicnu_verification (exit 0) |
+| `build_module.py science_context` | 0 | built module science_context: sicnu_science_context (exit 0) |
+| `build_module.py teaching` | 0 | built module teaching: sicnu_teaching (exit 0) |
+| `build_module.py sdk` | 0 | built module sdk: sicnu_sdk (exit 0) |
+| `build_module.py processing` | 0 | built module processing: sicnu_processing, sicnu_run_history_core, sicnu_temporal_timeline (exit 0) |
+| `build_module.py operators` | 0 | built module operators: sicnu_operators (exit 0) |
+| `build_module.py agent` | 0 | built module agent: sicnu_agent, sicnu_autonomy, sicnu_agent_loop, sicnu_agent_ops, sicnu_agentbench (exit 0) |
+
+`src/verify` and `src/verify_adapters` belong to the registry module `verification`; `src/agent_ops` to `agent` — they have no module names of their own (the two `unknown module` refusals in the raw log are that naming mistake, not build failures).
+
+### R2 — WP B tests
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 --tests-from-file /tmp/wpb_testnames.txt --output-on-failure` — every case of the 73 rebuilt executables (the verifier lanes, the adapters, `test_build_wiring_drift`, the new pin, plus the WP A set relinked against the changed libraries) | 8 | **929 passed / 8 failed out of 937**, 882.15 s (the wiring-drift oracle alone is 11 cases × ~60 s) |
+| `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 -R 'verify\|verification\|lattice\|repro_bundle'` (gate 3, verbatim) | 0 | **100% passed out of 81** |
+| `ctest -R test_verify_core_unification -j1` (subset of the run above) | — | 6 / 6 passed |
+| `cmake --build --preset linux-dev --target <the 11 `local-gate.sh --fast` targets>` | 0 | 158/158 steps, 0 `FAILED` |
+
+The gate-3 command needed one correction on my side before it could mean anything: its first run came back 77 passed / 4 "Not Run" — `test_r32_t02_provenance_verify`, `test_science_verification_10`, `test_r33_t04_verify_roundtrip` and `test_r28_t03_verification_matrix` reported as `<name>_NOT_BUILT`. That suffix is CTest's name for "this test's executable does not exist in the build dir": the four targets are real, match the regex, and one of them (`test_r33_t04_verify_roundtrip`) includes three `verify/` headers — they had simply never been built in this build dir since the deps-log loss, and my "header-including tests" list had missed them (their ctest command ends in `_NOT_BUILT`, so the executable-name join dropped them). Built (16 steps, exit 0) and re-run: 81/81. A test that was never going to run is not a pass; recording the first run here so the 81 is not mistaken for a first attempt.
+
+`result_lattice` touchpoints — not reduced: at base 7 files reference it (agent harness ×2, agent_loop session seams, the header itself, `status_lattice.cpp`, `src/verify/verify_status.cpp`, `tests/test_verification_wave4_lattice.cpp`); now the same seven — `verify_status.cpp` counts from `src/verification/` — plus the new pin test and the `src/verification/CMakeLists.txt` comment. Inside `src/verification`: 2 files → 4.
+
+### R2 — the eight failures
+
+Five are the R1 failures (three `test_io_range_cache`, `teaching_foundation_e2e`, `test_output_export_ocr_p1_2834`) — same cases, same messages, proven there against the base commit. The other three are new to this run only because `test_build_wiring_drift` was not in the WP A target set:
+
+| Case | Why it fails on the base commit | Evidence |
+| --- | --- | --- |
+| `build wiring drift: embedded sources' companion bodies are provided` | `cli_outputs_crypto_shim` embeds `outputs_crypto_commands.cpp`, which uses `cli_commands.h` whose body `cli_commands.cpp` is neither embedded nor linked | **Baseline control run.** The oracle bakes `CMAKE_SOURCE_DIR` in at compile time, so the identical test source (unmodified by this track: `git diff 33dbcba457 -- tests/test_build_wiring_drift.cpp` is empty) was compiled against a `git archive 33dbcba457` export of the base commit (18,055 files under `/tmp`, outside the tree and the build dir) and linked with the already-built Catch2 libraries. Whole-binary runs: base **12 cases / 9 passed / 3 failed, 85 assertions / 82 / 3**; current tree identical totals. The failure sections, with paths unwrapped and both roots normalised, differ only in the order of two entries inside the second message (directory iteration order) |
+| `… test TUs include the Qt classes they use` | `tests/test_scripts_ocr_p1_2796.cpp`, `test_conversation_fork_export.cpp`, `test_conversation_list.cpp` use `QJsonValue` without including `<QJsonValue>` | same control run |
+| `… Q_OBJECT embeds have moc output available` | `test_log_panel`, `test_mcp_http_bridge`, `test_r22_workbench_log_tagfilter` embed `Q_OBJECT` classes with AUTOMOC off | same control run |
+
+None of the cited files is in this track's diff. Not fixed (D-017); listed under OUT_OF_SCOPE.
+
+Per-executable counts for the 937-case run:
+
+| Executable | Cases | Passed | Failed |
+| --- | --- | --- | --- |
+| `test_agent_ops_core` | 49 | 49 | 0 |
+| `test_artifact_store` | 13 | 13 | 0 |
+| `test_build_wiring_drift` | 12 | 9 | 3 |
+| `test_digest_unification` | 6 | 6 | 0 |
+| `test_export_archive` | 4 | 4 | 0 |
+| `test_exprs_plugin_loader` | 39 | 39 | 0 |
+| `test_exprs_plugin_system` | 16 | 16 | 0 |
+| `test_faultlab` | 45 | 45 | 0 |
+| `test_faultlab_params_r8` | 5 | 5 | 0 |
+| `test_grader_adapters` | 12 | 12 | 0 |
+| `test_grader_engine` | 17 | 17 | 0 |
+| `test_grader_render` | 6 | 6 | 0 |
+| `test_grader_schema` | 14 | 14 | 0 |
+| `test_grader_wave5_alternatives` | 3 | 3 | 0 |
+| `test_io_fabric_object_store` | 8 | 8 | 0 |
+| `test_io_fabric_replay_11` | 3 | 3 | 0 |
+| `test_io_finalize_manifest` | 4 | 4 | 0 |
+| `test_io_identity` | 8 | 8 | 0 |
+| `test_io_range_cache` | 39 | 36 | 3 |
+| `test_lab_pack_boundaries_r4` | 31 | 31 | 0 |
+| `test_lab_runtime` | 27 | 27 | 0 |
+| `test_mixed_swarm_w4_41` | 18 | 18 | 0 |
+| `test_mixed_swarm_w4_49` | 25 | 25 | 0 |
+| `test_model_catalog_v2` | 24 | 24 | 0 |
+| `test_model_runtime` | 27 | 27 | 0 |
+| `test_operator_determinism_digest` | 12 | 12 | 0 |
+| `test_output_archived_read` | 8 | 8 | 0 |
+| `test_output_catalog` | 19 | 19 | 0 |
+| `test_output_catalog_index` | 7 | 7 | 0 |
+| `test_output_committer` | 14 | 14 | 0 |
+| `test_output_crypto` | 18 | 18 | 0 |
+| `test_output_export_convert` | 9 | 9 | 0 |
+| `test_output_export_ocr_p1_2834` | 1 | 0 | 1 |
+| `test_output_export_split_resume` | 7 | 7 | 0 |
+| `test_output_retention` | 8 | 8 | 0 |
+| `test_output_retention_archive` | 19 | 19 | 0 |
+| `test_output_verifier` | 6 | 6 | 0 |
+| `test_preflight_engine` | 17 | 17 | 0 |
+| `test_preflight_render` | 8 | 8 | 0 |
+| `test_preflight_report_schema` | 10 | 10 | 0 |
+| `test_product_import_plan11` | 9 | 9 | 0 |
+| `test_r32_t05_ops_sdk` | 8 | 8 | 0 |
+| `test_r33_t04_verdict_stamp` | 4 | 4 | 0 |
+| `test_repair_planner_completion` | 38 | 38 | 0 |
+| `test_repair_planner_schema` | 8 | 8 | 0 |
+| `test_scientific_planner_vocab` | 5 | 5 | 0 |
+| `test_swarm_fix_tail` | 11 | 11 | 0 |
+| `test_teaching_foundation_e2e` | 4 | 3 | 1 |
+| `test_verification_env_12` | 3 | 3 | 0 |
+| `test_verification_failure_11` | 5 | 5 | 0 |
+| `test_verification_metamorphic_11` | 6 | 6 | 0 |
+| `test_verification_numeric_reference_11` | 5 | 5 | 0 |
+| `test_verification_wave4_lattice` | 11 | 11 | 0 |
+| `test_verifier_adversarial` | 14 | 14 | 0 |
+| `test_verifier_adversarial_14` | 20 | 20 | 0 |
+| `test_verifier_checks_14` | 30 | 30 | 0 |
+| `test_verifier_core_14` | 8 | 8 | 0 |
+| `test_verifier_drift_14` | 3 | 3 | 0 |
+| `test_verifier_engine` | 17 | 17 | 0 |
+| `test_verifier_levels` | 9 | 9 | 0 |
+| `test_verifier_numeric` | 5 | 5 | 0 |
+| `test_verifier_packs` | 5 | 5 | 0 |
+| `test_verifier_packs_14` | 10 | 10 | 0 |
+| `test_verifier_provenance` | 3 | 3 | 0 |
+| `test_verifier_r16a_14` | 11 | 11 | 0 |
+| `test_verifier_render` | 6 | 6 | 0 |
+| `test_verifier_render_14` | 11 | 11 | 0 |
+| `test_verifier_robustness_r4` | 10 | 10 | 0 |
+| `test_verifier_schema` | 16 | 16 | 0 |
+| `test_verify_adapters` | 10 | 10 | 0 |
+| `test_verify_adapters_grid` | 5 | 5 | 0 |
+| `test_verify_chain_locale_matrix` | 3 | 3 | 0 |
+| `test_verify_core_unification` | 6 | 6 | 0 |
+
+### R2 — `git status --porcelain` at the WP B commit
+
+The WP B commit is every line except six: `docs/repo-layout.md`, ADR 0218, `scripts/dev/check_includes.py`, `tests/test_include_root_policy.py` and `INCLUDE_INVENTORY.md` belong to WP C and follow in the next commit. The eleven `??` forwarding headers under `src/verify/` are the new one-line files at the moved headers' old paths.
+
+```text
+ M .planning/arch-debt-layer1-digest-verify-include-202612/DECISIONS.md
+ M .planning/arch-debt-layer1-digest-verify-include-202612/EVIDENCE.md
+ M cmake/modules.json
+ M docs/repo-layout.md
+ M src/faultlab/util/canonical_json.cpp
+ M src/verification/CMakeLists.txt
+R  src/verify/projections.cpp -> src/verification/projections.cpp
+R  src/verify/projections.h -> src/verification/projections.h
+R  src/verify/verify_context.h -> src/verification/verify_context.h
+R  src/verify/verify_engine.cpp -> src/verification/verify_engine.cpp
+R  src/verify/verify_engine.h -> src/verification/verify_engine.h
+R  src/verify/verify_error_codes.cpp -> src/verification/verify_error_codes.cpp
+R  src/verify/verify_error_codes.h -> src/verification/verify_error_codes.h
+R  src/verify/verify_levels.cpp -> src/verification/verify_levels.cpp
+R  src/verify/verify_levels.h -> src/verification/verify_levels.h
+R  src/verify/verify_locale.cpp -> src/verification/verify_locale.cpp
+R  src/verify/verify_locale.h -> src/verification/verify_locale.h
+R  src/verify/verify_pack.cpp -> src/verification/verify_pack.cpp
+R  src/verify/verify_pack.h -> src/verification/verify_pack.h
+R  src/verify/verify_render.cpp -> src/verification/verify_render.cpp
+R  src/verify/verify_render.h -> src/verification/verify_render.h
+R  src/verify/verify_sha256.h -> src/verification/verify_sha256.h
+R  src/verify/verify_status.cpp -> src/verification/verify_status.cpp
+R  src/verify/verify_status.h -> src/verification/verify_status.h
+R  src/verify/verify_types.cpp -> src/verification/verify_types.cpp
+R  src/verify/verify_types.h -> src/verification/verify_types.h
+ M src/verify/CMakeLists.txt
+ M src/verify_adapters/CMakeLists.txt
+ M src/verify_adapters/bounded_io.cpp
+ M src/verify_adapters/checkpoint_state_view.h
+ M src/verify_adapters/fs_artifact_probe.cpp
+ M src/verify_adapters/fs_artifact_probe.h
+ M src/verify_adapters/gdal_grid_probe.h
+ M src/verify_adapters/lab_verify_composer.cpp
+ M src/verify_adapters/lab_verify_composer.h
+ M src/verify_adapters/provenance_sidecar_view.h
+ M tests/CMakeLists.txt
+?? .planning/arch-debt-layer1-digest-verify-include-202612/INCLUDE_INVENTORY.md
+?? docs/adr/0218-single-digest-and-verify-core.md
+?? scripts/dev/check_includes.py
+?? src/verify/projections.h
+?? src/verify/verify_context.h
+?? src/verify/verify_engine.h
+?? src/verify/verify_error_codes.h
+?? src/verify/verify_levels.h
+?? src/verify/verify_locale.h
+?? src/verify/verify_pack.h
+?? src/verify/verify_render.h
+?? src/verify/verify_sha256.h
+?? src/verify/verify_status.h
+?? src/verify/verify_types.h
+?? tests/test_include_root_policy.py
+?? tests/test_verify_core_unification.cpp
+```
+
 
 ## R3 — WP C (include root)
 
