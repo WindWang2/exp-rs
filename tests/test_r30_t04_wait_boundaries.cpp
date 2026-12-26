@@ -189,7 +189,8 @@ TEST_CASE( "W2+W3+W4: timeout boundaries on unknown, running and live tasks",
   // --- W2: unknown id → not-found snapshot, immediately, for any timeout.
   for ( const auto timeout : { std::chrono::milliseconds( 0 ),
                                std::chrono::milliseconds( -5 ),
-                               std::chrono::milliseconds( 100 ) } )
+                               std::chrono::milliseconds( 100 ),
+                               std::chrono::milliseconds( 2000 ) } ) // TE-13-F08
   {
     const auto started = std::chrono::steady_clock::now();
     const sicnu::AlgorithmTaskInfo notFound = center.waitForTask( -424242, timeout );
@@ -197,7 +198,7 @@ TEST_CASE( "W2+W3+W4: timeout boundaries on unknown, running and live tasks",
                            std::chrono::steady_clock::now() - started )
                            .count();
     CHECK( notFound.taskId == -1 ); // truthful not-found, not a fabricated record
-    CHECK( elapsed < 400 );
+    CHECK( elapsed < 400 ); // a regression parking 2000 ms exceeds 400 ms (TE-13-F08)
   }
 
   // --- live task for W3/W4.

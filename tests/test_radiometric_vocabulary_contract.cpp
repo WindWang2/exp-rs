@@ -48,9 +48,14 @@ TEST_CASE( "Every operator-written radiometric token is known to the platform vo
     // Manifest eo.calibration_state vocabulary (model_catalog.h).
     { QStringLiteral( "indices" ), "model_manifest" },
     // Visual-only pan-sharpening products (e.g. Brovey fusion).
-    { QStringLiteral( "non_radiometric_visual" ), "rs_image_fusion_brovey" },
+    { V::canonicalToken( exp_radiometric::RadiometricUnit::NonRadiometricVisual ),
+      "rs_image_fusion_brovey" },
     { QStringLiteral( "NonRadiometric_Visual" ), "rs_image_fusion_brovey_alias" },
   };
+
+  // TE-16-F09: keep an explicit literal assertion on the canonical spelling
+  // alongside the canonicalToken()-derived contract above.
+  CHECK( V::isKnownToken( QStringLiteral( "non_radiometric_visual" ) ) );
 
   for ( const Writer &w : writers )
   {

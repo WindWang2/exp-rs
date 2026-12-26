@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R11 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R10 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R9 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R8 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
@@ -477,6 +478,47 @@ M  tests/test_r30_t03_import_selection.cpp
 | `test_r30_t03_import_selection` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r10.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r10.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R11 明细（r11）
+
+R11 按预分配 16 个 ID 执行（12 fixed + 4 非代码，IDs 与计划一致）。TE-15-F01 在注册行补 SKIP_RETURN_CODE 77（tests/CMakeLists.txt wrapper 原生支持），实测正常环境 9/9 通过且 SICNU_FORCE_OFFLINE=1 下 9 个全显示 (Skipped)、ctest 退出码 0。TE-13-F09 经首版 progressCalls==0 实测出规划阶段有一次 0.05 进度回调后，按文件自身 0.05→0.90 GDAL 缩放契约改为精确断言不越过 0.05 规划点，复测 3/3 通过。另 4 个非代码项中 TE-15-F02 归 needs-product-track（需队列等待者计数 seam）。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/CMakeLists.txt
+M  tests/test_r30_t03_vrt_prepare_control.cpp
+M  tests/test_r30_t04_wait_boundaries.cpp
+M  tests/test_r30_t06_history_action_parity.cpp
+M  tests/test_r31_t01_result_semantics.cpp
+M  tests/test_r32_t05_ops_sdk.cpp
+M  tests/test_r33_t01_hillshade_nodata.cpp
+M  tests/test_r33_t01_median_large.cpp
+M  tests/test_radiometric_vocabulary_contract.cpp
+M  tests/test_recipe_operator_contract.cpp
+M  tests/test_roi_spectrum_tool.cpp
+M  tests/test_runtime_observability_dialog.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_r31_t01_result_semantics` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r30_t06_history_action_parity` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r30_t04_wait_boundaries` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r30_t03_vrt_prepare_control` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r33_t01_median_large` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r32_t05_ops_sdk` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r33_t01_hillshade_nodata` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_r33_t02_wire_admission` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_recipe_operator_contract` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_runtime_observability_dialog` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_radiometric_vocabulary_contract` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+| `test_roi_spectrum_tool` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r11.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r11.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r11.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

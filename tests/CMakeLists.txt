@@ -23140,7 +23140,7 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
         ${CMAKE_SOURCE_DIR}/tests
         ${CMAKE_BINARY_DIR}
     )
-    sicnu_discover_tests(test_r33_t02_wire_admission TEST_PREFIX "r33_t02_wire::")
+    sicnu_discover_tests(test_r33_t02_wire_admission TEST_PREFIX "r33_t02_wire::" SKIP_RETURN_CODE 77)
 endif()
 
 # ── R33-T05: AgentOps/Mission persistence, recovery and delivery gates ──

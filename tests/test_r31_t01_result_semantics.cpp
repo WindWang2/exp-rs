@@ -1,3 +1,4 @@
+#include <QScopeGuard>
 #include <catch2/catch_test_macros.hpp>
 
 #include "jobs/job_engine.h"
@@ -195,10 +196,14 @@ TEST_CASE( "R31-T01 WP02: mixed value reports never become output assets",
 
   auto &center = sicnu::TaskCenter::instance();
   QStringList autoLoadPaths;
-  QObject::connect( &center, &sicnu::TaskCenter::layerAutoLoadRequested,
-                    [&autoLoadPaths]( const QString &path, long ) {
-                      autoLoadPaths.append( path );
-                    } );
+  const QMetaObject::Connection autoLoadConn = QObject::connect(
+      &center, &sicnu::TaskCenter::layerAutoLoadRequested,
+      [&autoLoadPaths]( const QString &path, long ) { autoLoadPaths.append( path ); } );
+  // TE-13-F03: disconnect on scope exit (and BEFORE autoLoadPaths destructs
+  // since guard declared after it) — later cases must never invoke a lambda
+  // referencing a destroyed stack QStringList.
+  const auto disconnectAutoLoad = qScopeGuard( [&autoLoadConn] { QObject::disconnect( autoLoadConn ); } );
+  ( void )disconnectAutoLoad;
 
   const long taskId = center.enqueueTask( QStringLiteral( "r31:mixed_report" ), {},
                                           true, sicnu::TaskPriority::Normal, {}, true );
@@ -246,10 +251,14 @@ TEST_CASE( "R31-T01 WP02: multiple declared outputs keep every named identity",
 
   auto &center = sicnu::TaskCenter::instance();
   QStringList autoLoadPaths;
-  QObject::connect( &center, &sicnu::TaskCenter::layerAutoLoadRequested,
-                    [&autoLoadPaths]( const QString &path, long ) {
-                      autoLoadPaths.append( path );
-                    } );
+  const QMetaObject::Connection autoLoadConn = QObject::connect(
+      &center, &sicnu::TaskCenter::layerAutoLoadRequested,
+      [&autoLoadPaths]( const QString &path, long ) { autoLoadPaths.append( path ); } );
+  // TE-13-F03: disconnect on scope exit (and BEFORE autoLoadPaths destructs
+  // since guard declared after it) — later cases must never invoke a lambda
+  // referencing a destroyed stack QStringList.
+  const auto disconnectAutoLoad = qScopeGuard( [&autoLoadConn] { QObject::disconnect( autoLoadConn ); } );
+  ( void )disconnectAutoLoad;
   const QVariantMap params{
     { QStringLiteral( "output" ), QStringLiteral( "/tmp/primary.tif" ) },
     { QStringLiteral( "confidence" ), QStringLiteral( "/tmp/confidence.tif" ) },

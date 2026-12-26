@@ -136,6 +136,10 @@ TEST_CASE( "recipe steps name live operators with in-vocabulary literal params",
     catalog.setDirectory( std::string( CMAKE_SOURCE_DIR ) + "/data/agent/recipes" );
     const int loaded = catalog.reload();
     REQUIRE( loaded > 0 );
+    // TE-16-F03: a corrupt / oversize / wrong-version / bad-id shipped recipe
+    // is written into loadProblems() while reload() continues with the rest —
+    // checking only loaded > 0 silently accepted partial catalogs.
+    CHECK( catalog.loadProblems().empty() );
 
     // Live schemas, keyed by operator id. Created once; the registry is a
     // process-wide singleton and schema() is pure.

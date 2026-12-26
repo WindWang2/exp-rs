@@ -20,8 +20,6 @@ using Catch::Approx;
 
 namespace
 {
-constexpr float kNoData = -9999.0f;
-
 /// A 7×7 fixture with a centre peak: exercises lit, shadow and slope faces
 /// plus a NoData hole. Sentinel chosen NOT divisible by 8 in float32 to
 /// pin the drift regression (the issue's -99999.9 class of sentinels).
