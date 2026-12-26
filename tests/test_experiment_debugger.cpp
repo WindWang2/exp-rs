@@ -1076,16 +1076,21 @@ TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal 
     ExperimentRun stuRun = makeStoredRun( QStringLiteral( "run-stu" ) );
     auto withProfile = FirstDivergenceAnalyzer::analyze( refRun, stuRun, refSnap, stuSnap, profile );
     REQUIRE( withProfile.has_value() );
-    // #2787: the threeStep fixture records NO output digests, so the walk
-    // cannot verify any output — the rule acceptance used to be treated as
-    // sufficient and the verdict came back "equivalent" with no evidence
-    // gap. The honest verdict without verified output evidence is
-    // "incomplete" with a named gap; the accepted rule is never a
-    // substitute for an output check.
-    REQUIRE( withProfile->verdict == QStringLiteral( "incomplete" ) );
+    // The accepted match never masks reality: it is recorded as an
+    // alternative-path finding naming the rule, and with the digests
+    // stamped equal above and nothing else differing the verdict is
+    // "equivalent" (firstDivergence stays empty). The digest-less
+    // contract lives in the twin case below. (A merge once flipped this
+    // phase to expect "incomplete" on a stale no-digests premise —
+    // contradictory with the stamping loop it followed.)
+    REQUIRE( withProfile->verdict == QStringLiteral( "equivalent" ) );
     REQUIRE( !withProfile->hasFirstDivergence );
-    REQUIRE( !withProfile->evidenceGaps.isEmpty() );
-    REQUIRE( withProfile->evidenceGaps.first().contains( QStringLiteral( "verified-equal output" ) ) );
+    bool phase1RuleRecorded = false;
+    for ( const DivergenceFinding &finding : withProfile->additionalFindings )
+        if ( finding.kind == DivergenceKind::EquivalentAlternativePath
+             && finding.equivalenceRuleId == QStringLiteral( "stretch-group" ) )
+            phase1RuleRecorded = true;
+    REQUIRE( phase1RuleRecorded );
 
     // With verifiable, EQUAL output digests on the shared steps the same
     // profile-accepted difference is genuinely "equivalent" (firstDivergence

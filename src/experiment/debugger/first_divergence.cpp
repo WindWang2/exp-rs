@@ -309,9 +309,13 @@ Result<FirstDivergenceReport> analyzeImpl(
     if ( reference.identityDocument() == student.identityDocument()
          && reference.pins().runStatus == student.pins().runStatus
          && reference.stepEvidence() != StepEvidenceMode::Absent
-         && student.stepEvidence() != StepEvidenceMode::Absent
-         && outputsVerifiablyEqual( reference, student ) )
+         && student.stepEvidence() != StepEvidenceMode::Absent )
     {
+        // NOTE: outputsVerifiablyEqual is deliberately NOT part of this
+        // entry guard — when it was, the incomplete-with-named-gap branch
+        // below was unreachable dead code and digest-less pairs fell
+        // through to the walk, surfacing a differently-worded gap that
+        // the #2786 contract does not recognize.
         // "identical" is a claim about the executions' PROCESS, not merely
         // their pins: without step evidence on both sides the report would
         // assert equivalence from identity alone, so evidence-less pairs
