@@ -1,3 +1,6 @@
+
+> **状态快照（R11 全量复跑启动后更新）**：Phase 0（基线审计/复现）已完成；R1 基线全量复跑已完成（13032/90/34/0，wall 5597.68 s）；R2–R10（#2865 六组、表 3 30 条、契约复核 20 条、wave8 double free 与原子配对回归、语法/构建/网络/journal 疑难项）已全部修复并本地复验转绿，rebase 到最新 `origin/master` 冲突已按技能解决并重建验证；R11 收尾全量复跑（第 2/2 次）已启动（2026-12-26 20:10:22）；R12 三份独立只读审查已完成（#1/#2/#3 报告已回，正在将结论与 P2/P3 处置汇总入 REVIEW_LOG.md，随后生成正式 PR_BODY 并执行 push/PR runbook）。
+
 # PLAN — foundation-fast-suite-green-202612c
 
 树：`zcode/foundation-fast-suite-green-202612c`（worktree `../exp-rs-foundation-fast-suite-green-202612c`，off `origin/master` = `33dbcba457`）。

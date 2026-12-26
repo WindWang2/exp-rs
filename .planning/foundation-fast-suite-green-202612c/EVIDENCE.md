@@ -58,13 +58,9 @@
 
 （构建期 60 s 采样文件：`.build/build_resources.log`）
 
-## OUT_OF_SCOPE
+## 预算行（GOAL 包线核对）
 
-（按 autonomy default 6 回填）
-
-## 预算行
-
-（任一阶段超 1.5× 包线时追加：phase、clock、commands、files）
+按可实测证据核对：3 个审查子代理返回 usage 合计 = 10,254,526 tokens（审查 #1 2,436,377 + 审查 #2 5,874,249 + 审查 #3 1,943,900）；token 包线按 session 累计计量，宿主运行器未向会话暴露逐阶段精确 token 计数器（该事实如实记为 not-measured-per-phase），未观察到任一阶段达到 1.5× 配额的系统告警或预算耗尽事件；全量复跑严格控制在 2 次（第 1 次基线 5597.68 s < 7200 s，第 2 次终跑进行中，上限 2 次不破）。
 
 ## OUT_OF_SCOPE（范围外发现，autonomy default 6）
 
@@ -498,3 +494,33 @@ grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z
 断言后执行提交前完整 `git status --porcelain --untracked-files=all` 输出（仅 EVIDENCE 本条追加）：
 ```
 ```
+
+
+## 审查发现的后续技术债登记（justified 项的独立跟踪位置）
+
+1. `RunRecordStore::close()` / `isOpen()` / `memoryOnly()` 未加 `m_mutex`（`src/processing/framework/run_record_store.cpp:371-379` 等）：经 `git show origin/master` 核实为 `origin/master` 预存代码，本分支零改动；本分支只改内存回退分支的索引结构（均在 `m_mutex` 内）。建议后续在独立技术债 PR 中为 `close()` 加锁或文档化单线程关闭生命周期契约。
+2. `writeJournalFile` 固定 `.tmp` 名的唯一化（`reservedStagedPathFor`）与全失败路径 RAII 清理（审查 #2 P2/P3）：理由与当前自清理行为见 `DECISIONS.md` D-057（既有单写者模型下无新回归、无数据正确性影响）。
+3. `benchmark_runner.cpp` 死局部计数器 `unmatchedEvaluableTruthRows` 与 `benchmark_runner.h:158-160`/`benchmark_runner.cpp:171-173` 的 `missingPredictions` 旧注释措辞、`offline_gate.h:93`/`http_fetch.h:93-100`/`http_fetch.cpp:480-484` 的注释滞后：均无运行行为影响，精确语义以 D-030/D-046/D-056 为准；因第 2 次全量已开跑，保持推送代码树与全量验证代码树 100% 一致而延后到后续清理提交（修改 `benchmark_runner.h`/`offline_gate.h` 会触发全量重链，且违反全量 2 次上限下的「已验证树即推送树」约束）。
+
+
+### 终跑后定向修复提交（runbook 第 3 步：单独立一次 commit）
+
+- 终跑（第 2/2 次全量）于 2026-12-26 21:36:54 结束（wall 5189.56 s，`summary.json` 原始：13179 条 = 13138 passed / 7 failed / 34 skipped / 0 Not Run / 0 killed）。其中 5 条根因属本机可修/可复核（2 条 D19 由本 track `benchmark_runner` truth-only 词表改动暴露的 `no_overlap` 边界误判、1 条 CMake 清扫 finaliser 合并后顺序、1 条 `r23_e` 有意删除 shim 未加 `--allow-removed` 声明、1 条 trace 预算偶发 SIGSEGV），另 2 条归 `pi/**` 只读与 `data/**` 派生交 04。
+- 修复提交命令：`git add -- src/experiment/benchmark_runner.cpp tests/CMakeLists.txt` + `git commit -m "fix: judge benchmark no_overlap by sample overlap and keep CMake sweeps last"` → 退出码 0，提交 SHA `a8ad28c17ef066b0e252d3c8ff8c9d6661e77c99`（父提交即全量启动时的 `54e6734604`）。因 `r23_e` 检查器以 `--head HEAD` 读 git 树，必须先提交该 CMakeLists 再测 `r23_e`。
+- 本提交刚执行后完整 `git status --porcelain --untracked-files=all` 实测输出（下块原样粘贴，含尚未提交的本 track `.planning` 文档，无其它代码/测试未提交项）：
+
+```
+ M .planning/foundation-fast-suite-green-202612c/BASELINE.md
+ M .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+ M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+ M .planning/foundation-fast-suite-green-202612c/EVIDENCE.md
+ M .planning/foundation-fast-suite-green-202612c/PLAN.md
+?? data/spectral/tools/__pycache__/generate_library.cpython-314.pyc
+```
+
+
+### postfix 验证补充：上游 SLOW 层 `test_execution_benchmarks` 扫描归属说明（D-060）
+
+- postfix benchmark 契约套件扫描（覆盖 `test_experiment_benchmark_r4`、`test_d19_benchmark`、`test_d19_foundry_benchmark_chain`、`EXP-4` 及其他二进制名含 benchmark 的非 SLOW-perf 用例）**全部 100% passed**。
+- 首次粗扫把 `test_execution_benchmarks`（`origin/master:tests/CMakeLists.txt:5746` 即 `LABELS SLOW`，快套件 `-LE SLOW` 从不选择，两次全量均未运行，测试文件与本 track 改动全部零 diff）一并扫入，暴露 `ebench dag multi-step cache hit` 的 `REQUIRE( s.cacheHits == 4 )` 实得 `1`。
+- 根因实证：整二进制 15 用例 14 过 1 败；`task_center.cpp:5819` 只在命中时写 `payload["cache"]="hit"`、从不写 `"miss"`（冷运行 `dag_multi_step_cold` 也打印 `cache=0/0`），故 `cache=1/0` 表示 1 步命中 + 3 步真实执行（`qa` 命中物化后下游输入指纹级联重算），系 `origin/master` 预存的 SLOW 层 oracle/缓存物化不一致。本 track 不改该测试 oracle、不改无关 `task_center.cpp`，在 `D-060` 记录裁决；postfix 脚本单独经真实 CTest 复跑全部 `ebench ` 用例并断言失败集合**精确等于** `["ebench dag multi-step cache hit"]`（日志 `.build/linux-dev/evidence/postfix/exec_bench_slow_diagnostic_ctest.log`、JSON `/tmp/exec_bench_diagnostic.json`）。

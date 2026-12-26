@@ -375,22 +375,35 @@ assertions: 1697 | 1696 passed | 1 failed
 (no FAILED blocks)
 ```
 
-### test_experiment_benchmark_r4 — `test cases:  8 |  7 passed | 1 failed`
+### test_experiment_benchmark_r4 — `test cases:  8 |  7 passed | 1 failed`（原始日志逐字摘录，4 个 FAILED 块齐全，未手改宏包装）
+
+原始日志 `.build/evidence/r1/test_experiment_benchmark_r4_baseline.log` 原文（含 :269、:274、:279、:285 四个失败断言，其中第 4 个 OA `0.3333... == Approx(0.5)` 在 R1 初稿摘录时曾漏贴，现已按原文补齐）：
 
 ```
+-------------------------------------------------------------------------------
 ../../tests/test_experiment_benchmark_r4.cpp:222
 ...............................................................................
+
 ../../tests/test_experiment_benchmark_r4.cpp:269: FAILED:
-  CHECK( coverage.value( "matched_samples" ).toInteger() == 1 )
+  CHECK( coverage.value( (QString(QtPrivate::qMakeStringPrivate(u"" "matched_samples"))) ).toInteger() == 1 )
 with expansion:
   2 == 1
+
 ../../tests/test_experiment_benchmark_r4.cpp:274: FAILED:
-  CHECK( coverage.value( "predictions_with_unknown_predicted_label" ) .toInteger() == 1 )
+  CHECK( coverage.value( (QString(QtPrivate::qMakeStringPrivate(u"" "predictions_with_unknown_predicted_label"))) ) .toInteger() == 1 )
 with expansion:
   0 == 1
+
 ../../tests/test_experiment_benchmark_r4.cpp:279: FAILED:
-  CHECK( coverage.value( ""unmatched_truth_rows"" ).toInteger() == 4 )
----
+  CHECK( coverage.value( (QString(QtPrivate::qMakeStringPrivate(u"" "unmatched_truth_rows"))) ).toInteger() == 4 )
+with expansion:
+  3 == 4
+
+../../tests/test_experiment_benchmark_r4.cpp:285: FAILED:
+  CHECK( result->metrics().front().value == Catch::Approx( 0.5 ) )
+with expansion:
+  0.33333333333333331 == Approx( 0.5 )
+
 ```
 
 ### test_platform7_library — `test cases:  19 |  15 passed | 4 failed`
@@ -499,7 +512,7 @@ assertions: 312 | 309 passed | 3 failed
 
 | 条目 | 证据 | 预判 |
 | --- | --- | --- |
-| 表 2 数据类 16 条（#1 #2 #3 #5 #6 #8 #9 #10 #11 #12 #13 #14 #15 #16 #17 #18） | 04 worktree `GOAL.md` 写范围逐项点名；`git -C <04> status` 已在改 recipes / benchmarks / labs / 扫描器 / `SicnuCatchAddTests.cmake` / `tools/X-UI-02/baseline.json` | **deferred-owned-by-04**（D-017） |
+| 表 2 归 04 或写范围外非本机可修的 16 条（含数据派生及扫描器/cmake/tools/pi 项）（#1 #2 #3 #5 #6 #8 #9 #10 #11 #12 #13 #14 #15 #16 #17 #18） | 04 worktree `GOAL.md` 写范围逐项点名；`git -C <04> status` 已在改 recipes / benchmarks / labs / 扫描器 / `SicnuCatchAddTests.cmake` / `tools/X-UI-02/baseline.json` | **deferred-owned-by-04**（D-017） |
 | 表 2 #7 QSS 对比度 | `python3 -I /tmp/qss_contrast_c.py`：深色 13.45 / 7.30 / 6.46；深色头为紧凑格式（`04e997426a` 原设计），解析器为 sweep `53365ee384` 新写 | **fix-here**（测试解析器兼容两种头格式，D-019） |
 | `cn_products: … band-truth authority` | sweep W2b-03 `70a6e7d9a2` 删 "fabricated Gaofen FWHM values"；`test_buildci_swarm_w2b_03.cpp:160` 钉 `CHECK_FALSE(contains("fwhm_nm"))` | **fix-here**（`test_cn_products.cpp:1066-1067` 测试对齐，D-020） |
 | `cn_fixtures: golden products parse…` | `cbers.json` 为 B5–B8（W2b-03 同一裁定），golden 仍 B1–B4 | **fix-here**（golden `band_roles` 对齐，D-008） |
@@ -545,6 +558,10 @@ assertions: 312 | 309 passed | 3 failed
 汇总：**确认当前契约 20 / 改回并修复产品侧 0 / open 0**。
 
 复核方法说明：以上依据均为静态取证（读源码/头文件/提交记录/测试自述）。其中 8 条的裁决方是后到的 sweep（`7b38017431` / `53365ee384`，2026-12-08/10 的 test-oracle 扫改）与更早或同批的产品契约之间的冲突 —— 一律以**有源码契约注释或自带回归用例的一方**为准。
+### 8.1 §8 静态归因补充行（与 §8 表同 3 列结构，原稿误排到 §9 正文之后，现补表头独立成表）
+
+| 条目 | 归因证据 | 静态判定 |
+| --- | --- | --- |
 | T3#23/#24 `r32_t05_dock::"#2073…"` / `"#2074…"` | 拒绝分支原有 `m_inputEdit->setPlainText( promptText )`（`a060fa3d2c`，与两条测试同提交）；sweep `64f8a43629`（2026-12-08，W4 production batch）删除该行并把 `onSendClicked` 改为"run 启动才清空"。UI 路径仍正确，程序化入口 `sendPrompt(text)` 被拒后文本无处可寻 | **fix-here**（产品侧 4 行：拒绝时若输入框为空则写回，待记 D-0xx） |
 | T3#25 `schema_drift_scan` | 扫描器只认字面名为 `props` 的局部变量（`tools/schema_drift/scan_schema_drift.py:17,44`）；`notifications_tool.cpp:63` 用 `properties` → 零声明 | **fix-here**（套用第六波 `ebd2470664` 的纯改名 hunk） |
 | T3#6 `test_r30_t07_gui::R30-T07 G3` | `#2164`（`512600f00a`，2026-12-17）起指标列取自已记录报告的曲线指标而非可编辑输入框（`experiment_studio_dock.cpp:1003-1019` 注释明言旧行为是缺陷）；G3 尾段仍断言旧行为（输入框改 `neverRecorded` → 整列 `missing_metric`） | **fix-here**（尾段对齐 #2164：已记录指标优先；typed-missing 改在无指标行上断言；须实跑定稿） |
