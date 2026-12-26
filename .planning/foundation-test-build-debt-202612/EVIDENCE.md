@@ -41,6 +41,21 @@
 | R2 | `test_fixture_outputs_framework`（5 源）+ `test_fixture_digest_crypto`（2 源） | 13 个 outputs/crypto 族目标 | hits 174→168；1027→986 | stash 前建（9848 步 exit 0）→ pop 后建 **exit 0** | 13/13 rc=0 | 13/13 rc=0，用例集差集 0 | ✓ |
 | R2b | `test_fixture_run_history`（4 源） | 3 个 run-history 目标 | hits 168→164；986→974 | 链接面迭代 3 轮（+Qt6::Widgets、+qgis_core、+TaskCenter 全栈）后 **exit 0** | 3/3 rc=0 | 3/3 rc=0，用例集差集 0 | ✓ |
 | R3 | `test_fixture_workbench_shell`（21 源 + 10 moc 头）+ `test_fixture_agent_tools`（4 源） | 48 个消费者（36 直链 + 4 gate-helper + 3 mission-helper + 3 d15 foreach + r33_paging + recipe→agent 夹具） | hits 164→139；974→769 | 前建 47/48 可跑；后建修复链：+Qt6::Xml（workbench/agent 夹具）、help_gui 档序（D-019）→ **exit 0** | 47/48 rc=0（`test_mission_runtime_parity` rc=42 = 基线红：5/6 过，source-pin 断言 `pi/exp-rs-spatial.ts` 工具清单——前后一致，归属 master 既有） | 46/48 rc=0，2 基线红前后一致；用例集差集 0（48/48） | （本节下方） |
+| R4 | `test_fixture_app_shell`（22 独占源 + 23 moc 输入；dialog-7 保持归属 test_fixture_dialog——D-022 成员互斥） | 112 个消费者（121 候选 − 暂缓 stress − 7 幻影 − 2 基线坏构建豁免） | hits 139→111；769→447 | 后相修复链（每步实测）：configure moc 路径冲突（D-022 去重）→ qt6_wrap_cpp 目标顺序 → 老式 moc include 解析（D-023）→ 双夹具依赖序（D-019 扩充）→ **112 目标中 110 构建成功** | 前态（=master 配方）：**51/112 构建失败**（基线坏构建，master 既有 AUTOMOC/链接缺陷）、2 基线红运行（surface_snapshot_gen rc=2、batch_processing_dialog rc=42）、59 rc=0 | **108/112 rc=0**（含 50 个前态构建失败目标被夹具库修复转绿）；4 个非零中 2×基线红运行（前后同码）、2×基线坏构建（前后同为失败，错误细节见下）；有效对比的 60 目标用例集差集 0 | （本节下方） |
+
+### R4 基线坏构建清单（51 个，master 既有、前后同为失败或不适用；夹具库修复 49 个）
+
+`test_adversarial_m5`（RsScanPool vtable 未定义）、`test_interactive_session_contract`（GuiJobHandle staticMetaObject 未定义）、mcp 家族（surface_mcp_host、surface_snapshot_gen、test_capability_surface_parity、test_mcp_prompts* 等，McpServer 符号）、classification 家族（test_classification_task_center/window/e2e、test_classify_workflow_controller、test_r26_workbench_classification_ux、test_obia_* 等）、widget/对话框家族（test_scan_pool、test_crs_selector、test_histogram_*、test_roi_*、test_r27_t04_* ×7、test_labspec、test_guided_*、test_batch_processing_dialog、test_preferences_dialog、test_product_import_dialog、test_stac_client、test_view_link、test_visual_analytics、test_workbench_enum_provider、test_workflow_* 等）。证据：`/tmp/tbd-build-r4-before.log`（51 处 FAILED，R3 态 = master 配方）；修复证据：`/tmp/tbd-build-r4-after3.log`（仅 2 处 FAILED 残留）。
+
+### R4 残留 2 个构建失败（基线坏构建，前后同态）
+
+- `test_obia_main_window`：before = `gui_job_adapter.cpp` 的 `vtable for GuiJobHandle` 未定义（master 配方自身 AUTOMOC 缺陷）；after = `libqgis_app_classify.a` 内 `qgsclassificationmainwindow.o` 引用 GuiJobHandle/RsScanPool 符号、档序在夹具之前（同一失败类，源为该目标 master 配方从未正确链接）
+- `surface_mcp_host`：前后均为 `McpServer::McpServer/start/dtor` 未定义（其 master 配方引用 McpServer 但从未成功链接）
+- 两者 per-target rc 前后一致（127==127，gate 5 满足）；PR_BODY 基线红表收录
+
+### R4 假绿事故与教训（DECISIONS D-022/D-023）
+
+transformer v1 归因错串 → git revert 重做；configure 级 moc 路径冲突（双夹具重复 moc 同一头）导致 3 轮"构建"实际跑在陈旧二进制上（rc 全等是假证据）——**教训：任何前后对比前必须先确认本轮构建真实成功（FAILED 计数 + 目标 mtime）**。
 
 ### R3 证据明细
 
