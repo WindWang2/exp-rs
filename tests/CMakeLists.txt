@@ -10916,6 +10916,7 @@ set_tests_properties(cli_outputs PROPERTIES
   TIMEOUT 600
   LABELS SLOW
 )
+set_tests_properties(cli_outputs PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs)
 # Phase-4 WP C: `outputs publish` e2e over the real CLI binary (same
 # fixture; ordered after cli_outputs_archive, whose restore puts the
@@ -10936,6 +10937,7 @@ set_tests_properties(cli_outputs_publish PROPERTIES
   TIMEOUT 600
   LABELS SLOW
 )
+set_tests_properties(cli_outputs_publish PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs_publish)
 
 # Run history center track (GOAL 04 / WP-C): `history` CLI e2e. The fixture
@@ -11033,6 +11035,7 @@ set_tests_properties(cli_outputs_split PROPERTIES
   LABELS SLOW
   TIMEOUT 600
 )
+set_tests_properties(cli_outputs_split PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs_split)
 
 # Outputs management phase-3 (GOAL 05 三期 / WP-C): `outputs archive` /
@@ -11051,6 +11054,7 @@ set_tests_properties(cli_outputs_archive PROPERTIES
   LABELS SLOW
   TIMEOUT 600
 )
+set_tests_properties(cli_outputs_archive PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs_archive)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer

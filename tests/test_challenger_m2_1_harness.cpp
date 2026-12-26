@@ -611,8 +611,13 @@ void testTornJournalRecovery()
             TileRunCancelSource cancel;
             // expected: ChunkCancelled propagates out of execute(); anything
             // else is a real defect and must fail the test, not vanish.
+            // TE-03-F09: catch flag pinned — if execute() swallowed
+            // ChunkCancelled and returned normally the old empty catch body
+            // let the case pass without the cancellation ever surfacing.
+            bool sawCancelled = false;
             try { run.execute( cancel, cb ); }
-            catch ( const ChunkCancelled & ) {}
+            catch ( const ChunkCancelled & ) { sawCancelled = true; }
+            HARNESS_ASSERT( sawCancelled, "ChunkCancelled must propagate out of execute()" );
 
         }
 

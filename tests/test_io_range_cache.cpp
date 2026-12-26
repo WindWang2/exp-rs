@@ -33,6 +33,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -122,6 +123,29 @@ struct InstalledDiskStore
   ~InstalledDiskStore() { RangeDiskBlockStore::configure( std::string(), 0 ); }
   InstalledDiskStore( const InstalledDiskStore & ) = delete;
   InstalledDiskStore &operator=( const InstalledDiskStore & ) = delete;
+};
+
+/// Joins a reader thread on EVERY exit path (TE-07-F05). A REQUIRE failing
+/// while the thread was still joinable used to unwind into std::terminate:
+/// the process aborted and the real diagnosis never printed. @p wake releases
+/// a thread parked inside a cache fetch first (the cancel veto), so the join
+/// is bounded by the product's own timeouts instead of hanging.
+struct JoinReaderOnExit
+{
+  std::thread &thread;
+  std::function<void()> wake;
+  JoinReaderOnExit( std::thread &t, std::function<void()> w = {} )
+    : thread( t ), wake( std::move( w ) ) {}
+  ~JoinReaderOnExit()
+  {
+    if ( !thread.joinable() )
+      return;
+    if ( wake )
+      wake();
+    thread.join();
+  }
+  JoinReaderOnExit( const JoinReaderOnExit & ) = delete;
+  JoinReaderOnExit &operator=( const JoinReaderOnExit & ) = delete;
 };
 
 } // namespace
@@ -396,21 +420,40 @@ TEST_CASE( "an oversized range-ignoring origin fails with typed errors, never wr
 
   RangeCacheConfig config;
   config.blockSize = 32 * 1024;
+  // The oracle below relies on the byte budget cutting every answer off:
+  // the fixture is ~4 MB, so budget it explicitly instead of relying on the
+  // 64 MiB default (which never bites and silently voided the case).
+  config.maxSingleFetchBytes = 64 * 1024;
+  config.maxCacheBytes = 256 * 1024;
   InstalledCache guard( config );
 
-  // The byte budget aborts every answer of this origin before ranged reads
-  // could be satisfied: the layer must fail LOUDLY (typed error), never
-  // serve fabricated or shifted bytes.
+  // Budget-cut answers must never become fabricated or shifted cache bytes.
+  // The product's correctness gate is "the cache is never a correctness
+  // gate": it either raises a typed GeoError or serves the read through the
+  // direct /vsicurl/ fallback. What it must NEVER do is answer out of a
+  // half-inserted 64 KiB run — so a non-throwing read is checked byte-for-byte
+  // against the local file AND proven to have come via fallback.
+  bool typedFailure = false;
+  std::vector<double> got;
   try
   {
     RasterReader reader = RasterReader::open( RemoteRangeCache::cachedPath( server.url() ) );
-    if ( reader.isOpen() )
-      ( void ) reader.readWindow( { 1 }, { 0, 0, 64, 64 } );
-    FAIL( "expected a typed failure for an unservable origin" );
+    REQUIRE( reader.isOpen() );
+    got = reader.readWindow( { 1 }, { 128, 128, 64, 64 } );
   }
   catch ( const GeoError & )
   {
-    SUCCEED( "typed failure surfaced" );
+    typedFailure = true;
+  }
+  if ( typedFailure )
+  {
+    SUCCEED( "typed failure surfaced for the budget-cut origin" );
+  }
+  else
+  {
+    RasterReader local = RasterReader::open( dir + "/scene.tif" );
+    CHECK( got == local.readWindow( { 1 }, { 128, 128, 64, 64 } ) );
+    CHECK( RemoteRangeCache::telemetryJson()["fallback_reads"].asUInt64() > 0 );
   }
 }
 
@@ -617,6 +660,7 @@ TEST_CASE( "mid-range connection reset degrades to the fallback without wrong by
   // hit the reset and must degrade to the direct /vsicurl/ fallback — the
   // bytes the reader sees are still the origin's, never garbage.
   std::vector<double> head, deep;
+  const int rangedBefore = server.rangedResponses();
   {
     RasterReader reader = RasterReader::open( cachedPath );
     REQUIRE( reader.isOpen() );
@@ -625,7 +669,15 @@ TEST_CASE( "mid-range connection reset degrades to the fallback without wrong by
   }
   CHECK( head == local.readWindow( { 1 }, { 0, 0, 128, 128 } ) );
   CHECK( deep == local.readWindow( { 1 }, { 0, 512, 256, 128 } ) );
-  CHECK( RemoteRangeCache::telemetryJson()["fallback_reads"].asUInt64() > 0 );
+  // Two honest recoveries exist for a transient RST: degrade to /vsicurl/
+  // (fallback_reads > 0) OR the bounded transport retry (maxRetries = 1 by
+  // default; #2778 streams every fetch through the guarded write callback
+  // and retries there) re-issuing the ranged GET to a recovered origin.
+  // Either way the reset must not poison the stream or fabricate bytes.
+  const bool recoveredByFallbackOrRetry =
+    RemoteRangeCache::telemetryJson()["fallback_reads"].asUInt64() > 0
+    || server.rangedResponses() > rangedBefore + 1;
+  CHECK( recoveredByFallbackOrRetry );
   // The reset fault itself fired (not merely some unrelated fallback).
   CHECK( server.resetFired() );
 }
@@ -1052,14 +1104,21 @@ TEST_CASE( "disk identityBasis requires a strong ETag (LM alone is refused)",
   const std::string etagBasis = RangeDiskBlockStore::identityBasis(
     "https://Example.COM:443/a.tif", true, "\"v1\"", true, 100, "Mon, 01 Jan 2024 00:00:00 GMT",
     64ull * 1024 );
-  CHECK( etagBasis == "etag\nhttps://Example.COM:443/a.tif\n\"v1\"\nbs=65536" );
+  CHECK( etagBasis == "etag\nhttps://Example.COM:443/a.tif\n\"v1\"\nbs=65536\ncc=" );
 
   // A geometry change must NOT reuse the old basis: the same URL+ETag under
   // a different blockSize is a different key (old-layout files unreachable).
   const std::string etagBasis128 = RangeDiskBlockStore::identityBasis(
     "https://Example.COM:443/a.tif", true, "\"v1\"", true, 100, "Mon, 01 Jan 2024 00:00:00 GMT",
     128ull * 1024 );
-  CHECK( etagBasis128 == "etag\nhttps://Example.COM:443/a.tif\n\"v1\"\nbs=131072" );
+  CHECK( etagBasis128 == "etag\nhttps://Example.COM:443/a.tif\n\"v1\"\nbs=131072\ncc=" );
+  // X-EN-06-F10: the credential context is part of the on-disk identity so two
+  // principals sharing one strong ETag never share disk blocks.
+  const std::string principalBasis = RangeDiskBlockStore::identityBasis(
+    "https://Example.COM:443/a.tif", true, "\"v1\"", true, 100, "Mon, 01 Jan 2024 00:00:00 GMT",
+    64ull * 1024, "user-A" );
+  CHECK( principalBasis == "etag\nhttps://Example.COM:443/a.tif\n\"v1\"\nbs=65536\ncc=user-A" );
+  CHECK( principalBasis != etagBasis );
   CHECK( etagBasis != etagBasis128 );
 
   const std::string lmOnly = RangeDiskBlockStore::identityBasis(
@@ -1484,6 +1543,7 @@ TEST_CASE( "a fetch cancelled MID-FLIGHT never publishes its bytes",
     deep = reader.readWindow( { 1 }, { 0, 512, 128, 128 } );
     readDone.store( true );
   } );
+  const JoinReaderOnExit joinSlowReader( slowReader, [&] { RemoteRangeCache::cancelFetches( server.url() ); } );
   // Wait until a request BEYOND the open phase arrives — the body fetch is
   // then provably in flight (the Slow origin holds it ~3 s) — and cancel
   // while it runs, so the discard-after-fetch path is what gets tested.
@@ -1738,6 +1798,7 @@ TEST_CASE( "a retry's backoff sleep releases the in-flight admission slot",
     }
     aDone.store( true );
   } );
+  const JoinReaderOnExit joinReaderA( readerThreadA, [&] { RemoteRangeCache::cancelFetches( serverA.url() ); } );
   // Wait until the scripted 500 was consumed — requestCount counts at
   // request ARRIVAL, so a short settle lets the (instant, bodiless) 500
   // response finish: A is then inside its ~2.5 s backoff window, holding
@@ -1817,6 +1878,7 @@ TEST_CASE( "a fetch cancelled during retry backoff exits promptly",
     }
     readDone.store( true );
   } );
+  const JoinReaderOnExit joinSlowRead( slowRead, [&] { RemoteRangeCache::cancelFetches( server.url() ); } );
   // The scripted 500 lands; the retry enters its ~4 s backoff sleep.
   REQUIRE( sicnu_test::waitUntil(
       [&server, &requestsAfterOpen] { return server.requestCount() > requestsAfterOpen; },

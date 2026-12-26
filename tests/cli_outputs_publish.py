@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 EXIT_OK = 0
 EXIT_VALIDATION_FAILURE = 2
@@ -61,8 +62,10 @@ def main():
         check("fixture exists", False, project)
         return 1
 
-    tmp = os.path.join(os.path.dirname(fixture_dir), "cli-outputs-publish-tmp")
-    os.makedirs(tmp, exist_ok=True)
+    # TE-01-F07: private per-run directory — an interrupted previous run can
+    # no longer leave a stale publish-ok target behind that trips the
+    # existing-destination refusal branch.
+    tmp = tempfile.mkdtemp(prefix="cli-outputs-publish-")
     try:
 
         # ---------- usage errors (E-6 = ADR 0211 usage code) ----------

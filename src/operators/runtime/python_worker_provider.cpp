@@ -238,7 +238,26 @@ class PythonWorkerSession final : public IModelRuntime
         }
         const QByteArray line = QJsonDocument( request ).toJson( QJsonDocument::Compact ) + '\n';
         m_process->write( line );
-        if ( !m_process->waitForBytesWritten( m_timeoutMs ) )
+        // waitForBytesWritten() reports PROGRESS, not completion (Qt: "a
+        // payload of buffered data was written"). With the worker's stdin pipe
+        // full the first pipe-sized chunk already satisfies it, so the R18-B
+        // write-deadline branch below never ran: a worker that stopped
+        // draining stdin surfaced as a plain read timeout instead (observed on
+        // Qt 6.12: true after 0 ms with 5 MiB still pending). Drain the whole
+        // request inside ONE overall deadline.
+        QElapsedTimer writeClock;
+        writeClock.start();
+        bool writeTimedOut = false;
+        while ( m_process->bytesToWrite() > 0 )
+        {
+          const qint64 remaining = m_timeoutMs - writeClock.elapsed();
+          if ( remaining <= 0 || !m_process->waitForBytesWritten( static_cast<int>( remaining ) ) )
+          {
+            writeTimedOut = true;
+            break;
+          }
+        }
+        if ( writeTimedOut )
         {
           // Only a DEAD worker is restartable — a live-but-stuck worker is a
           // hang, and replaying into it could double-execute the forward.

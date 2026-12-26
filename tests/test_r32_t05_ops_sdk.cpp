@@ -39,15 +39,6 @@ using namespace exprs;
 
 namespace {
 
-std::string uniqueTemp(const char *tag)
-{
-    auto base = std::filesystem::temp_directory_path() /
-                (std::string("r32_t05_ops_") + tag + "." + std::to_string(sicnu_test::pid()));
-    std::filesystem::remove_all(base);
-    std::filesystem::create_directories(base);
-    return sicnu::portable::pathToUtf8(base);
-}
-
 OpsRunRequest ndviRequest()
 {
     OpsRunRequest req;

@@ -78,7 +78,44 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
-| （待填） | | | | | |
+| R2 | 包B/基线红 | TE-01-F04/F06/F07、TE-03-F02/F05/F09、TE-04-F03/F11、TE-07-F05/F15、TE-11-F05/F13、TE-13-F05、TE-14-F01/F06、TE-16-F05（16 条 fixed）+ 基线红 L01/L02/L03/L04/L05/L06/L07/L08/L10 | 16 fixed（文件全 100%）+ 9 基线红修复 + 2 产品修复 | `ctest --preset linux-dev --tests-from-file /tmp/te_names_r2.txt -j1 --timeout 600` → exit 0，176/176 passed（/tmp/te_junit_r2.xml）；`ctest -R '_te_p2p3_' -j1` → 100% passed (1 test) | 绿 |
+
+
+### R2 轮详情
+
+- 产品侧修复（2 处，均 ≤40 行实质改动，且经全量 `git worktree status` 比对不在任何并行 track 工作区的已修改文件中）：
+  1. `src/geospatial/util/atomic_fs.cpp`（L03/L08 相关）：`sidecarsForPair` 条件项按配对双方扩展名并集取键，消除 staged `x.shp` 对无扩展名 target 时向量长度不齐导致的 `targetSidecars[i]`/`hadTarget[i]` 越界（SIGABRT）。回归用例：`TE-07-F15 regression _te_p2p3_: ...`（并入 `test_io_atomic_failures.cpp`，满足 gate 5 的 `ctest -R '_te_p2p3_'`）。注：排查过程中确认 `.tfw` 是词干型 sidecar（`scene.tif`→`scene.tfw`），测试原先写的 `scene.tif.tfw` 不是产品读取的位置——L08 因此同时修正了 fixture 路径。
+  2. `src/operators/runtime/python_worker_provider.cpp`（L07）：排空写缓冲循环（`while (bytesToWrite() > 0)` 共用 `m_timeoutMs` 总预算）。最小 Qt 6.12.1 实证（/tmp/te_qt_probe）：`write(5MiB)` 后单次 `waitForBytesWritten(1500)` 在 0ms 返回 true，剩余 5,177,345 字节未写。既有失败用例 `#r18B a live worker...` 即红→绿回归用例（R18-B 消息断言 :698-699 现已通过）。
+- 复跑命令与结果：
+  - `CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --build --preset linux-dev --target <...>` → exit 0（/tmp/te_build_r2a.log、/tmp/te_build_r2b.log）
+  - `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r2.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r2.xml` → **exit 0，100% tests passed out of 176**（13 个 C++ 目标全部用例 + `cli_outputs_fixture_setup`/`cli_doctor_bundle`/`cli_outputs`/`cli_outputs_publish`/`cli_outputs_archive`/`cli_outputs_split`）
+  - `test_r15_B_geodata_persistence`（仅改 L08 fixture 行，TE-11-F12 不标 fixed）：与 `test_io_atomic_failures` 同批 `-j1` 运行 36 用例 → 35 通过 / 1 失败（唯一失败为环境相关的 L09 R3-10，已按 not-fixed 如实记录于 BASELINE §3.1；/tmp/te_run_r2a2.log）。该文件未关联任何 `fixed` 条目。
+  - `python scripts/dev/import_review_list.py --check` → 退出码 0（191 条）；`ctest -R '_te_p2p3_' -j1` → 100% tests passed out of 1。
+- 本轮 commit 前 `git status --porcelain` 完整输出：
+```
+ M .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+ M src/geospatial/util/atomic_fs.cpp
+ M src/operators/runtime/python_worker_provider.cpp
+ M tests/CMakeLists.txt
+ M tests/cli_doctor_bundle.py
+ M tests/cli_outputs.py
+ M tests/cli_outputs_publish.py
+ M tests/test_autosave_store.cpp
+ M tests/test_canvas_teardown_r4.cpp
+ M tests/test_challenger_m2_1_harness.cpp
+ M tests/test_cli_batch_manifest.cpp
+ M tests/test_contract_cross_surface_11.cpp
+ M tests/test_io_atomic_failures.cpp
+ M tests/test_io_range_cache.cpp
+ M tests/test_provider_python.cpp
+ M tests/test_r15_B_geodata_persistence.cpp
+ M tests/test_r15_C_provider_degradation.cpp
+ M tests/test_r30_t07_gui.cpp
+ M tests/test_r32_t05_ops_sdk.cpp
+ M tests/test_r33_t01_sentinels.cpp
+ M tests/test_science_context_broker.cpp
+```
+
 
 ## OUT_OF_SCOPE
 
