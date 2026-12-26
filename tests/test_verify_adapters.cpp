@@ -14,7 +14,7 @@
 // the host can switch to — the canonical text is the digest input, and a
 // comma-decimal host must not be able to diverge from a dot-decimal one.
 //
-// Light target: sicnu_verify_adapters + sicnu_verifier + sicnu_teaching +
+// Light target: sicnu_verify_adapters + sicnu_verification + sicnu_teaching +
 // Catch2 + jsoncpp; no Qt, no GDAL.
 
 #include <json/json.h>
@@ -30,11 +30,11 @@
 #include <vector>
 
 #include "teaching/lab_feedback_projection.h"
-#include "verify/projections.h"
-#include "verify/verify_engine.h"
-#include "verify/verify_error_codes.h"
-#include "verify/verify_sha256.h"
-#include "verify/verify_types.h"
+#include "verification/projections.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_sha256.h"
+#include "verification/verify_types.h"
 #include "verify_adapters/bounded_io.h"
 #include "verify_adapters/checkpoint_state_view.h"
 #include "verify_adapters/fs_artifact_probe.h"

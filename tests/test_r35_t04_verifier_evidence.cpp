@@ -6,10 +6,10 @@
 // remaining parts are copied and sorted).
 #include <catch2/catch_test_macros.hpp>
 
-#include "verify/verify_engine.h"
-#include "verify/verify_error_codes.h"
-#include "verify/verify_pack.h"
-#include "verify/verify_types.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_pack.h"
+#include "verification/verify_types.h"
 
 #include <json/json.h>
 

@@ -27,13 +27,29 @@ Policy: every capability claim maps to a local command + exit code, or is marked
 | residual wrapper refs | `git grep -n -E 'faultlab/util/sha256\|grader_sha256\|"lab/sha256' -- src tests scripts docs` | 0 (hits only) | only `docs/adr/0218` line 24 (historical record; ADR gets the WP D follow-up section) |
 | residual legacy symbols | `git grep -n -E 'sicnu::(faultlab\|grader\|lab)::sha256Hex' -- src tests` | 1 (no hits) | clean |
 | module builds | `python3 -I -B scripts/dev/build_module.py faultlab` / `grader` / `lab` / `teaching` | 0 / 0 / 0 / 0 | sequential, preset parallelism (-j2 family) |
-| test-target build | `cmake --build --preset linux-dev --target test_digest_unification test_faultlab test_grader_engine test_grader_schema test_r33_t04_verdict_stamp test_swarm_fix_tail test_teaching_foundation_e2e test_verify_chain_locale_matrix` | (recorded on completion) | first-time worktree build of qgis_core/gui closure (3769 steps) |
-| resource log | 60 s sampler → `/tmp/l2-rss.log` (worktree-external) | — | load sampled; RSS sampler under-counted (compilers short-lived under ccache) — load trigger never approached (max 1-min load 6.2 vs 16 cores; -j1 trigger is >24), `-j2` kept throughout |
+| test-target build | `cmake --build --preset linux-dev --target <8 targets>` | 0 (after 2 fix-ups) | first pass failed twice: unqualified `sha256Hex` left at `test_grader_schema.cpp:129`; `test_grader_engine.cpp` lacked `platform/digest.h` (include added). Both fixed; rebuild clean |
+| targeted suites | `ctest -R 'test_digest_unification\|test_faultlab\|test_grader_engine\|test_grader_schema\|test_r33_t04_verdict_stamp\|test_swarm_fix_tail\|test_teaching_foundation_e2e\|test_verify_chain_locale_matrix' -j1` | 0 | **55/56 passed**; the one failure is `test_faultlab_params_r8_NOT_BUILT` — a separate executable outside the build list; built separately and run at binary level: "All tests passed (85 assertions in 5 test cases)" → effective 56/56. Its ctest discovery registers no case names (pre-existing infra quirk, noted) |
+| gate-1 glob (literal) | `git ls-files 'src/*/sha256.*' 'src/*/grader_sha256.*'` | 0 | output: `src/preflight/sha256.h` only — the out-of-scope wrapper kept per D-002 (glob also misses the two-level `src/faultlab/util/…` path by construction); PR_BODY carries the note |
+| commits | WP A `a1125a06dd` → rebased; prep `d702bdcf55` (--direction gate + two new test files) → rebased onto `origin/master` (5 new upstream commits) | 0 | `git rebase origin/master` → "成功变基" 3/3, no conflicts |
+| resource log | 60 s sampler → `/tmp/l2-rss.log` | — | 1-min load peaked ~6.2 (vs 16 cores; -j1 trigger of >24 never approached) → `-j2` kept throughout; RSS sampler under-counted short-lived ccache children — recorded as a measurement limitation, load trigger used instead |
 | baseline-violation movement | `python3 -I -B scripts/dev/modules.py includes` | 0 | before: 3 violating pairs (faultlab/grader/repair_planner→platform); after WP A edits: faultlab→platform 1 (canonical_json.cpp), grader→platform 2, repair_planner 1; same-layer L0→L0 → direction-legal (D-008); deps burn-down remains informational and out of scope |
 
-Files touched (17): src/faultlab/{faultlab.h, util/canonical_json.cpp}, src/grader/{grader_engine.cpp, grader_types.cpp}, src/lab/spec_runtime.cpp, src/teaching/{verdict_stamp.cpp, verdict_stamp.h (comment pin)}, tests/{test_digest_unification, test_faultlab, test_grader_engine, test_grader_schema, test_r33_t04_verdict_stamp, test_swarm_fix_tail, test_teaching_foundation_e2e, test_verify_chain_locale_matrix}.cpp; deleted: 3 wrapper headers. `git status --porcelain` snapshot appended below at commit time.
+Files touched (17): src/faultlab/{faultlab.h, util/canonical_json.cpp}, src/grader/{grader_engine.cpp, grader_types.cpp}, src/lab/spec_runtime.cpp, src/teaching/{verdict_stamp.cpp, verdict_stamp.h (comment pin)}, tests/{test_digest_unification, test_faultlab, test_grader_engine, test_grader_schema, test_r33_t04_verdict_stamp, test_swarm_fix_tail, test_teaching_foundation_e2e, test_verify_chain_locale_matrix}.cpp; deleted: 3 wrapper headers. `git status --porcelain` snapshot at commit: see commit `a1125a06dd` (rebased) — 17 modified, 3 deleted.
 
-## Phase 2 — WP B (filled when done)
+## Phase 2 — WP B (2026-12-27)
+
+| Claim | Command | Exit | Result |
+| --- | --- | --- | --- |
+| forwarding includes rewritten | python rewrite with per-file counts (`#include "verify/` → `#include "verification/`) | — | 61 lines / 17 test files (matches BASELINE §2 census exactly); residuals only in the new pin test's `__has_include` literals |
+| src/verify deleted | `git rm -r src/verify` | 0 | 12 entries; `ls src/verify` → "没有那个文件或目录" |
+| `sicnu_verifier` consumers retargeted | verify_adapters CMakeLists (PUBLIC link + guard + comments), tests/CMakeLists.txt 14 link tokens (regex-count asserted) + 4 comments, root CMakeLists `add_subdirectory(src/verify)` removed (D-010 mandatory reference fix), 13 stale comment mentions in touched test files | — | repo-wide `git grep sicnu_verifier` → only historical-narrative comments remain (root CMakeLists note, preflight "precedent", verification "moved from", lab_verify_composer.h, explain's forbidden-link string guard — string compare, target absence harmless per D-007) |
+| registry | verification module `directory` → `src/verification`, public_headers `["*.h","src/verify_adapters/lab_verify_composer.h"]`, `sicnu_verifier` removed from excluded_targets | — | `modules.py check --no-text-links` → OK, `modules=51 layers=6 library_targets=81 link_edges=223` (one fewer target: the deleted alias) |
+| configure (twice) | `cmake --preset linux-dev` | 1 → 0 | first run failed at root `CMakeLists.txt:873 add_subdirectory(src/verify)` (caught and fixed); second run green |
+| module build | `build_module.py verification` | 0 | sicnu_verification + both adapters targets |
+| test target build | 8 verifier lanes + 7 `_14` lanes + robustness_r4 + r16a_14 + the 10 rewritten-lane executables + `sicnu_agent` | 0 all | agent relink picks up adapters→verification link change |
+| suites | `ctest -R '<verifier family>' -j1` (three passes; widened build list until nothing NOT_BUILT) | 0 | **100% passed out of 239** incl. the new `test_verify_forwarding_removed` |
+| result_lattice ≥ baseline | `git grep -l -F result_lattice -- src \| wc -l` | 0 | 7 files ≥ baseline 6 (gate 2 third clause) |
+| gate-2 tree check | `git ls-tree -r --name-only HEAD -- src/verify` → 0 entries | — | confirmed at commit time |
 
 ## Phase 3 — WP C (filled when done)
 

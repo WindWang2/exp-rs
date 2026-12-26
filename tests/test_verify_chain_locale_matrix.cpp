@@ -30,11 +30,11 @@
 #include "platform/digest.h"
 #include "science_context/broker.h"
 #include "suitability/suitability_report.h"
-#include "verify/verify_engine.h"
-#include "verify/verify_levels.h"
-#include "verify/verify_pack.h"
-#include "verify/verify_sha256.h"
-#include "verify/verify_types.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_levels.h"
+#include "verification/verify_pack.h"
+#include "verification/verify_sha256.h"
+#include "verification/verify_types.h"
 
 #include <json/json.h>
 

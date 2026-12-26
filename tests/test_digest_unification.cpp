@@ -24,7 +24,7 @@
 #include "preflight/sha256.h"
 #include "processing/framework/output_crypto.h"
 #include "repair_planner/repair_sha256.h"
-#include "verify/verify_sha256.h"
+#include "verification/verify_sha256.h"
 
 #include <algorithm>
 #include <cstdint>

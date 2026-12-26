@@ -3,7 +3,7 @@
 // Unified Scientific Verifier (ADR 0172) — Slice E: pack strict serde,
 // budgets and deterministic composition.
 //
-// Light target: links sicnu_verifier + Catch2 + jsoncpp only.
+// Light target: links sicnu_verification + Catch2 + jsoncpp only.
 
 #include <json/json.h>
 
@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "verify/verify_pack.h"
-#include "verify/verify_types.h"
+#include "verification/verify_pack.h"
+#include "verification/verify_types.h"
 
 using namespace sicnu::verify;
 

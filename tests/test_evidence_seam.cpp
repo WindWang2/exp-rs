@@ -5,13 +5,13 @@
 // verifier_verdict taxonomy kind exists for exactly that) but never re-runs
 // verification, and each module keeps its own digest authority. Composition
 // happens HERE, above the leaves — sicnu_grader itself does not link
-// sicnu_verifier (CMake layer guards in src/grader + src/explain enforce
+// sicnu_verification (CMake layer guards in src/grader + src/explain enforce
 // that; this binary is the only place both leaves meet).
 //
-// Light lane: Catch2 + sicnu_grader + sicnu_verifier, no Qt/QGIS.
+// Light lane: Catch2 + sicnu_grader + sicnu_verification, no Qt/QGIS.
 #include "grader/grader_types.h"
 
-#include "verify/verify_types.h"
+#include "verification/verify_types.h"
 
 #include <catch2/catch_test_macros.hpp>
 

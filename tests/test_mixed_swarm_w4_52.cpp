@@ -14,9 +14,9 @@
 #include <optional>
 #include <string>
 
-#include "verify/verify_engine.h"
-#include "verify/verify_error_codes.h"
-#include "verify/verify_types.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_types.h"
 #include "verify_adapters/bounded_io.h"
 #include "workflow/pipeline_run_coordinator.h"
 #include "workflow/workflow_checkpoint.h"

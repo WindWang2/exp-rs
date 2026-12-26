@@ -6,7 +6,7 @@
 // resource bounds and the mutation oracles that prove the tests can kill a
 // wrong implementation.
 //
-// Light target: links sicnu_verifier + Catch2 + jsoncpp only.
+// Light target: links sicnu_verification + Catch2 + jsoncpp only.
 
 #include <json/json.h>
 
@@ -20,11 +20,11 @@
 #include <string>
 #include <vector>
 
-#include "verify/projections.h"
-#include "verify/verify_engine.h"
-#include "verify/verify_error_codes.h"
-#include "verify/verify_levels.h"
-#include "verify/verify_types.h"
+#include "verification/projections.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_levels.h"
+#include "verification/verify_types.h"
 
 using namespace sicnu::verify;
 

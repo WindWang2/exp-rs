@@ -4,7 +4,7 @@
 //
 // There is ONE authoritative verification core: src/verification (target
 // sicnu_verification). src/verify keeps forwarding headers plus the compat
-// link target sicnu_verifier, so every existing consumer compiles unchanged.
+// link target sicnu_verification, so every existing consumer compiles unchanged.
 // This suite pins what the merge must not change, and exercises the verify
 // side THROUGH the forwarding layer:
 //
@@ -22,7 +22,7 @@
 //      canonical digest;
 //   4. both digest seams ride the single digest (platform/digest).
 //
-// Light target: links sicnu_verifier (compat) + Catch2 + jsoncpp only.
+// Light target: links sicnu_verification + Catch2 + jsoncpp only.
 
 #include <json/json.h>
 
@@ -36,13 +36,13 @@
 #include <vector>
 
 // The compat layer — every header below is a forwarding header in src/verify.
-#include "verify/verify_context.h"
-#include "verify/verify_engine.h"
-#include "verify/verify_error_codes.h"
-#include "verify/verify_pack.h"
-#include "verify/verify_sha256.h"
-#include "verify/verify_status.h"
-#include "verify/verify_types.h"
+#include "verification/verify_context.h"
+#include "verification/verify_engine.h"
+#include "verification/verify_error_codes.h"
+#include "verification/verify_pack.h"
+#include "verification/verify_sha256.h"
+#include "verification/verify_status.h"
+#include "verification/verify_types.h"
 
 // The authority side, directly.
 #include "verification/digest.h"

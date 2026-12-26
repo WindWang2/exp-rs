@@ -355,10 +355,9 @@
     {
       "name": "verification",
       "layer": 1,
-      "directory": "src/verify",
+      "directory": "src/verification",
       "public_headers": [
         "*.h",
-        "src/verification/result_lattice.h",
         "src/verify_adapters/lab_verify_composer.h"
       ],
       "targets": [
@@ -1318,10 +1317,6 @@
     {
       "target": "_sicnu_operators",
       "reason": "pybind11 Python extension module target (optional Python bindings, MODULE library), not a link-time library module"
-    },
-    {
-      "target": "sicnu_verifier",
-      "reason": "INTERFACE compat alias (no compiled sources) forwarding to sicnu_verification since ADR 0218; src/verify is a header-only forwarding layer"
     }
   ]
 }
