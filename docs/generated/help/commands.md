@@ -65,6 +65,13 @@
 - 前提：已选中一个图层
 - 相关主题：command.layer.zoomTo
 
+## command.layer.relocate（command.layer.relocate）
+
+- 用途：图层的数据文件被移动或改名后，把图层重新指向新的文件路径，并保留符号化与图层状态。
+- 前提：已选中一个图层；新的数据文件路径可访问
+- 建议下一步：缩放到图层范围检查显示效果
+- 相关主题：command.layer.properties、command.layer.zoomTo
+
 ## command.layer.remove（command.layer.remove）
 
 - 用途：从工程移除不再需要的图层，保持工作区整洁。删除的只是引用，不会删除磁盘文件。

@@ -1012,7 +1012,7 @@ void QgisDesktopWindow::setupRibbonAndTaskPanel()
     // the one permitted call point; see the track planning notes).
     if ( m_windowMenu )
     {
-        QAction *exportVaultAction = m_windowMenu->addAction( tr( "加密导出包…" ) );
+        QAction *exportVaultAction = m_windowMenu->addAction( tr( "Encrypted Export Vault…" ) );
         connect( exportVaultAction, &QAction::triggered, this, [this] {
             ExportCryptoDialog dialog( this );
             dialog.exec();

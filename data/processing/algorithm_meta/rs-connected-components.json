@@ -2,7 +2,7 @@
   "gpu" : false,
   "id" : "rs:connected_components",
   "input" : "raster",
-  "notes" : "Two-pass union-find labeling with raster-order compact labels; output 0 = background/NoData. FullRaster contract.",
+  "notes" : "Two-pass union-find labeling with raster-order compact labels; background and NoData pixels are NaN NoData, labels are 1..componentCount. FullRaster contract.",
   "output" : "raster",
   "tags" : 
   [

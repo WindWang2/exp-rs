@@ -1020,3 +1020,7 @@ r6_dev.cmd
 !.planning/arch-debt-layer1-digest-verify-include-202612/
 .planning/arch-debt-layer1-digest-verify-include-202612/*
 !.planning/arch-debt-layer1-digest-verify-include-202612/*.md
+# Derived-data resync track (GOAL 04: 派生数据再同步与新鲜度门禁 — 科学配方/能力元数据/契约快照/帮助页/实验室文档) planning notes (markdown only).
+!.planning/foundation-derived-data-resync-202612/
+.planning/foundation-derived-data-resync-202612/*
+!.planning/foundation-derived-data-resync-202612/*.md

@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "image_enhancement",
+    "intent" : "preprocess",
     "keywords_en" : [ "enhancement", "filtering", "image", "spatial" ],
     "keywords_zh" : [ "影像增强与空间滤波" ],
     "modality" : "optical"

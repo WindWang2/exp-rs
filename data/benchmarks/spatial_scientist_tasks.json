@@ -707,7 +707,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -737,7 +737,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -784,7 +784,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -813,7 +813,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -873,7 +873,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -904,7 +904,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -942,7 +942,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {
@@ -971,7 +971,7 @@
     "workflow": {
      "id": "bench-wf",
      "title": "Bench",
-     "host": "TaskPanel",
+     "host": 0,
      "workspaceKind": "empty",
      "steps": [
       {

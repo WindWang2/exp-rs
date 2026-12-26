@@ -1,6 +1,6 @@
 {
   "id" : "python:run_script",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "tags" : 
   [

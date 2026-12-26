@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "change_detection",
+    "intent" : "change",
     "keywords_en" : [ "change", "detection" ],
     "keywords_zh" : [ "变化检测" ],
     "modality" : "optical"

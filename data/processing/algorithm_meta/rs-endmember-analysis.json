@@ -1,6 +1,6 @@
 {
   "id" : "rs:endmember_analysis",
-  "input" : "",
+  "input" : "json",
   "output" : "json",
   "tags" : 
   [

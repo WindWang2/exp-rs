@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "terrain_analysis",
+    "intent" : "terrain",
     "keywords_en" : [ "analysis", "terrain" ],
     "keywords_zh" : [ "地形分析" ],
     "modality" : ""

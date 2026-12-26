@@ -14,7 +14,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "classification",
+    "intent" : "classify",
     "keywords_en" : [ "classification", "image", "remote", "sensing" ],
     "keywords_zh" : [ "遥感影像分类" ],
     "modality" : "optical"
