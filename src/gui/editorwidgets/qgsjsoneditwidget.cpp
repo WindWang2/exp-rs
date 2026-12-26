@@ -207,7 +207,7 @@ void QgsJsonEditWidget::codeEditorJsonIndicatorClicked( int line, int index, Qt:
 
   const int position = mCodeEditorJson->positionFromLineIndex( line, index );
   const int clickableLinkListIndex = mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_INDICATORVALUEAT, SCINTILLA_UNDERLINE_INDICATOR_INDEX, position );
-  if ( clickableLinkListIndex <= 0 )
+  if ( clickableLinkListIndex <= 0 || clickableLinkListIndex > mClickableLinkList.size() )
     return;
 
   QDesktopServices::openUrl( mClickableLinkList.at( clickableLinkListIndex - 1 ) );
@@ -219,7 +219,7 @@ void QgsJsonEditWidget::codeEditorJsonDwellStart( int position, int x, int y )
   Q_UNUSED( y )
 
   const int clickableLinkListIndex = mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_INDICATORVALUEAT, SCINTILLA_UNDERLINE_INDICATOR_INDEX, position );
-  if ( clickableLinkListIndex <= 0 )
+  if ( clickableLinkListIndex <= 0 || clickableLinkListIndex > mClickableLinkList.size() )
     return;
 
   QToolTip::showText( QCursor::pos(), tr( "%1\nCTRL + click to follow link" ).arg( mClickableLinkList.at( clickableLinkListIndex - 1 ) ) );
@@ -236,6 +236,9 @@ void QgsJsonEditWidget::codeEditorJsonDwellEnd( int position, int x, int y )
 void QgsJsonEditWidget::refreshTreeView( const QJsonDocument &jsonDocument )
 {
   mTreeWidget->clear();
+  mClickableLinkList.clear();
+  mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_SETINDICATORCURRENT, SCINTILLA_UNDERLINE_INDICATOR_INDEX );
+  mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_INDICATORCLEARRANGE, 0, mCodeEditorJson->length() );
   mEnableUrlHighlighting = true;
 
   if ( jsonDocument.isNull() )
@@ -319,13 +322,17 @@ void QgsJsonEditWidget::refreshTreeViewItem( QTreeWidgetItem *treeWidgetItem, co
     case QJsonValue::String:
     {
       const QString jsonValueString = jsonValue.toString();
-      if ( !mEnableUrlHighlighting || QUrl( jsonValueString ).scheme().isEmpty() )
+      const QUrl url( jsonValueString );
+      const QString scheme = url.scheme().toLower();
+      if ( !mEnableUrlHighlighting || ( scheme != "http"_L1 && scheme != "https"_L1 ) )
       {
         refreshTreeViewItemValue( treeWidgetItem, jsonValueString, QgsCodeEditor::color( QgsCodeEditorColorScheme::ColorRole::DoubleQuote ) );
       }
       else
       {
-        QLabel *label = new QLabel( QString( "<a href='%1'>%1</a>" ).arg( jsonValueString ) );
+        const QString escapedHref = QString::fromUtf8( url.toEncoded() ).toHtmlEscaped();
+        const QString escapedText = jsonValueString.toHtmlEscaped();
+        QLabel *label = new QLabel( u"<a href=\"%1\">%2</a>"_s.arg( escapedHref, escapedText ) );
         label->setOpenExternalLinks( true );
         label->setFont( monospaceFont() );
         mTreeWidget->setItemWidget( treeWidgetItem, static_cast<int>( TreeWidgetColumn::Value ), label );

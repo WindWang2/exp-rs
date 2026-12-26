@@ -579,9 +579,8 @@ void QgsAttributesFormLayoutView::onItemDoubleClicked( const QModelIndex &index 
       expressionWidgetBox->layout()->addWidget( editExpressionButton );
       layout->addWidget( htmlCode );
       QScrollArea *htmlPreviewBox = new QgsScrollArea();
-      htmlPreviewBox->setLayout( new QGridLayout );
-      htmlPreviewBox->setMinimumWidth( 200 );
-      htmlPreviewBox->layout()->addWidget( htmlWrapper->widget() );
+      htmlPreviewBox->setWidgetResizable( true );
+      htmlPreviewBox->setWidget( htmlWrapper->widget() );
       //emit to load preview for the first time
       emit htmlCode->textChanged();
       htmlSplitter->addWidget( htmlPreviewBox );

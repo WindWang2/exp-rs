@@ -24,6 +24,8 @@
 #include "qgsauthimportcertdialog.h"
 #include "qgsauthmanager.h"
 #include "qgsauthtrustedcasdialog.h"
+#include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgslogger.h"
 #include "qgssettings.h"
 #include "qgssettingsregistrygui.h"
@@ -531,7 +533,8 @@ void QgsAuthAuthoritiesEditor::editDefaultTrustPolicy()
 
   QLabel *lblwarn = new QLabel( dlg );
   QStyle *style = QApplication::style();
-  lblwarn->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( 48, 48 ) );
+  const int iconSize = QgsGuiUtils::scaleIconSize( 48 );
+  lblwarn->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( iconSize, iconSize ) );
   lblwarn->setSizePolicy( QSizePolicy::Fixed, QSizePolicy::Fixed );
   hlayout->addWidget( lblwarn );
 
@@ -577,10 +580,9 @@ void QgsAuthAuthoritiesEditor::editDefaultTrustPolicy()
   connect( buttonBox, &QDialogButtonBox::rejected, dlg, &QWidget::close );
 
   dlg->setLayout( layout );
+  dlg->setObjectName( u"QgsAuthDefaultTrustPolicyDialog"_s );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( 400, 200 );
-  dlg->setMinimumSize( 400, 200 );
-  dlg->setMaximumSize( 500, 300 );
+  QgsGui::enableAutoGeometryRestore( dlg );
   if ( dlg->exec() )
   {
     const QgsAuthCertUtils::CertTrustPolicy trustpolicy( ( QgsAuthCertUtils::CertTrustPolicy ) cmbpolicy->currentData().toInt() );

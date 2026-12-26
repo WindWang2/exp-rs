@@ -457,7 +457,7 @@ Qgis::FieldDuplicatePolicy QgsAttributeTypeDialog::duplicatePolicy() const
 void QgsAttributeTypeDialog::setDuplicatePolicy( Qgis::FieldDuplicatePolicy policy )
 {
   mDuplicatePolicyComboBox->setCurrentIndex( mDuplicatePolicyComboBox->findData( QVariant::fromValue( policy ) ) );
-  updateSplitPolicyLabel();
+  updateDuplicatePolicyLabel();
 }
 
 void QgsAttributeTypeDialog::setMergePolicy( Qgis::FieldDomainMergePolicy policy )

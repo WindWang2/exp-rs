@@ -212,10 +212,6 @@ void QgsDualView::initAttributeForm( const QgsFeature &feature )
     mAttributeEditor->layout()->addWidget( mAttributeForm );
   }
 
-  // This is an arbitrary yet small value to fix issue GH #50181
-  // the default value is 0.
-  mAttributeForm->setMinimumWidth( 200 );
-
   setAttributeTableConfig( mLayer->attributeTableConfig() );
 
   connect( mAttributeForm, &QgsAttributeForm::widgetValueChanged, this, &QgsDualView::featureFormAttributeChanged );
@@ -551,7 +547,7 @@ void QgsDualView::insertRecentlyUsedDisplayExpression( const QString &expression
   {
     for ( int i = 0; index + i < actions.length(); ++i )
     {
-      QAction *action = actions.at( index );
+      QAction *action = actions.at( index + i );
       if ( action->text() == expression || i >= 9 )
       {
         if ( action == mLastDisplayExpressionAction )
@@ -1110,7 +1106,9 @@ void QgsDualView::resizeAllColumns()
     {
       for ( int i = 0; i < colCount; i++ )
       {
-        config.setColumnWidth( i, width );
+        const int sourceCol = config.mapVisibleColumnToIndex( i );
+        if ( sourceCol >= 0 )
+          config.setColumnWidth( sourceCol, width );
       }
       setAttributeTableConfig( config );
     }

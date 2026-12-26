@@ -891,7 +891,14 @@ QString QgsExpressionFinder::findAndSelectActiveExpression( QPlainTextEdit *, co
 
 // --- QgsExpressionBuilderWidget additional stubs ---
 void QgsExpressionBuilderWidget::showEvent( QShowEvent *e ) { QWidget::showEvent( e ); }
-bool QgsExpressionBuilderWidget::parserError() const { return true; }
+bool QgsExpressionBuilderWidget::parserError() const
+{
+  const QString text = property( "_qgs_expression" ).toString().trimmed();
+  if ( text.isEmpty() )
+    return false;
+  const QgsExpression exp( text );
+  return exp.hasParserError();
+}
 const QList<QgsExpressionItem *> QgsExpressionBuilderWidget::findExpressions( const QString & ) { return {}; }
 void QgsExpressionBuilderWidget::autosave() {}
 void QgsExpressionBuilderWidget::editSelectedUserExpression() {}

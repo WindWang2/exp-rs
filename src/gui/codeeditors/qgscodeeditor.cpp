@@ -22,6 +22,7 @@
 #include "qgscodeeditorhistorydialog.h"
 #include "qgsfontutils.h"
 #include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgssettings.h"
 #include "qgssettingsentryimpl.h"
 #include "qgsshortcutsmanager.h"
@@ -540,7 +541,7 @@ void QgsCodeEditor::setSciWidget()
   setAutoCompletionThreshold( 2 );
   setAutoCompletionSource( QsciScintilla::AcsAPIs );
 
-  markerDefine( QgsApplication::getThemePixmap( "console/iconSyntaxErrorConsoleParams.svg", lexerColor( QgsCodeEditorColorScheme::ColorRole::Error ), lexerColor( QgsCodeEditorColorScheme::ColorRole::ErrorBackground ), 16 ), MARKER_NUMBER );
+  markerDefine( QgsApplication::getThemePixmap( "console/iconSyntaxErrorConsoleParams.svg", lexerColor( QgsCodeEditorColorScheme::ColorRole::Error ), lexerColor( QgsCodeEditorColorScheme::ColorRole::ErrorBackground ), QgsGuiUtils::scaleIconSize( 16 ) ), MARKER_NUMBER );
 }
 
 void QgsCodeEditor::setTitle( const QString &title )
