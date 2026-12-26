@@ -475,3 +475,26 @@ Total Test time (real) =   3.16 sec
 ```
  M .planning/foundation-fast-suite-green-202612c/EVIDENCE.md
 ```
+
+
+## 存在性断言（runbook 第 5 步，最终全量前提交前执行；最终结果将在最后一次规划提交前复跑追加）
+
+断言 1 命令（`docs/agents/goal-template.md` 原文，`<本 GOAL.md>` 替换为 `.planning/foundation-fast-suite-green-202612c/GOAL.md`）：
+```
+for f in .planning/foundation-fast-suite-green-202612c/GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do
+  grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"
+done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+结果：退出码 0，stdout **空输出（无 `MISSING:` 行）**，stderr 空（声明：`test -e` 全命中，缺失数 = 0）。
+
+断言 2 命令：
+```
+grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' \
+  .planning/foundation-fast-suite-green-202612c/GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md \
+  | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+结果：退出码 0，stdout **空输出（无 `MISSING:` 行）**，stderr 空（声明：提取路径全部存在，缺失数 = 0）。
+
+断言后执行提交前完整 `git status --porcelain --untracked-files=all` 输出（仅 EVIDENCE 本条追加）：
+```
+```
