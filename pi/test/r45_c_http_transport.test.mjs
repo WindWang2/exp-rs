@@ -1,26 +1,33 @@
 /**
  * R45 — GOAL 01 WP D (wiring follow-up): the bridge's OPTIONAL Streamable
- * HTTP transport. EXP_RS_MCP_HTTP (form `http://127.0.0.1:<port>`) switches
- * McpBridge from spawning `--mcp` children to POSTing the single /mcp
- * endpoint; unset means stdio, byte-for-byte unchanged.
+ * HTTP transport. EXP_RS_MCP_HTTP (form `http://127.0.0.1:<port>`, the
+ * server's ORIGIN) switches McpBridge from spawning `--mcp` children to
+ * POSTing that server's single /mcp endpoint; unset means stdio,
+ * byte-for-byte unchanged.
  *
- * Four floors, mirroring the GOAL's WP-D deliverable:
+ * Floors, mirroring the GOAL's WP-D deliverable:
  *   1. endpoint parsing: loopback-only, explicit-port, typed rejection of
  *      everything else (the bridge must NEVER silently fall back to stdio
  *      on a misconfigured value);
  *   2. stdio path unchanged: with the env unset the bridge still spawns the
  *      fake stdio server and completes a request (the transport branch must
  *      not perturb the default path — no_drift's "one implementation");
- *   3. HTTP roundtrip: initialize (session id minted), tools/list with the
- *      session header, notification POST, DELETE on stop — against an
- *      in-process stub implementing the same endpoint contract as
- *      McpHttpBridge (docs/agent/mcp-resources.md);
- *   4. real entry e2e: `sicnu_geo_rs --mcp-http 0` + the bridge over the
+ *   3. HTTP roundtrip against an in-process STRICT stub of the McpHttpBridge
+ *      endpoint contract (docs/agent/mcp-resources.md): initialize (session
+ *      minted), session header on later requests, notification POST, DELETE
+ *      on stop;
+ *   4. failure semantics: server-originated JSON-RPC errors pass through
+ *      untyped; a deadline is REQUEST_TIMEOUT + notifications/cancelled; a
+ *      dead server is the lazy-respawn analog (typed, retryable, next request
+ *      re-initializes); a redirect is refused (loopback-only is a transport
+ *      invariant, not just an env check);
+ *   5. real entry e2e: `sicnu_geo_rs --mcp-http 0` + the bridge over the
  *      REAL C++ server. Skips honestly when the binary is missing (the
  *      C++-side entry contract is pinned by tests/test_mcp_http_entry.cpp).
  *
  * Loopback only, per the track envelope — nothing here connects anywhere
- * but 127.0.0.1.
+ * but 127.0.0.1 (the redirect test's target is a second LOOPBACK listener,
+ * so even a broken guard never sends traffic off-loopback).
  *
  * Run: node --test pi/test/r45_c_http_transport.test.mjs
  */
@@ -45,6 +52,8 @@ const appCandidates = [
 ];
 const realApp = appCandidates.find((candidate) => candidate && existsSync(candidate)) ?? "";
 
+const JSON_TYPE = { "Content-Type": "application/json" };
+
 function spawnCount(counterPath) {
   try {
     return readFileSync(counterPath, "utf8").split("\n").filter((l) => l.trim() === "1").length;
@@ -61,6 +70,117 @@ function withHttpEnv(value, fn) {
     .finally(() => {
       delete process.env[HTTP_TRANSPORT_ENV];
     });
+}
+
+/** In-process STAND-IN for McpHttpBridge's endpoint contract, as strict as
+ * the real server: one /mcp endpoint (anything else → 404 "unknown
+ * endpoint", mcp_http_bridge.cpp `pendingPath != endpointPath`), session
+ * minted at initialize, notifications → 202, DELETE → 200. A permissive stub
+ * (any path accepted) hid a real client bug until the real-entry test ran. */
+function makeStub() {
+  const seen = {
+    paths: new Set(),
+    generations: 0,
+    initializeWithoutSession: false,
+    sessionHeader: "",
+    deleteWithSession: "",
+    initializedNotification: false,
+    cancelled: [],
+  };
+  const server = createServer((req, res) => {
+    const requestUrl = new URL(req.url, "http://127.0.0.1");
+    seen.paths.add(`${req.method} ${requestUrl.pathname}`);
+    if (requestUrl.pathname !== "/mcp") {
+      res.writeHead(404, JSON_TYPE);
+      res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32601, message: "unknown endpoint" },
+        }),
+      );
+      return;
+    }
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      if (req.method === "DELETE") {
+        seen.deleteWithSession = String(req.headers["mcp-session-id"] ?? "");
+        res.writeHead(200, JSON_TYPE);
+        res.end('{"ok":true}');
+        return;
+      }
+      if (req.method !== "POST") {
+        res.writeHead(405, { Allow: "POST, GET, DELETE" });
+        res.end();
+        return;
+      }
+      const message = JSON.parse(body);
+      if (message.method === "notifications/cancelled") seen.cancelled.push(message.params?.requestId);
+      if (message.method === "initialize") {
+        seen.generations++;
+        seen.initializeWithoutSession = req.headers["mcp-session-id"] === undefined;
+        res.writeHead(200, {
+          ...JSON_TYPE,
+          // 64 visible-ASCII chars, like the real server's OS-entropy id
+          "Mcp-Session-Id": `stub-session-${String(seen.generations).padEnd(51, "0")}`,
+        });
+        res.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: {
+              protocolVersion: "2024-11-05",
+              capabilities: {},
+              serverInfo: { name: "r45-stub", version: `0.0.${seen.generations}` },
+            },
+          }),
+        );
+        return;
+      }
+      if (message.id === undefined) {
+        // notification → 202, no body (McpHttpBridge contract)
+        if (message.method === "notifications/initialized") seen.initializedNotification = true;
+        res.writeHead(202);
+        res.end();
+        return;
+      }
+      seen.sessionHeader = String(req.headers["mcp-session-id"] ?? "");
+      if (message.method === "tools/hang") return; // never answers (deadline test)
+      if (message.method === "tools/error") {
+        res.writeHead(200, JSON_TYPE);
+        res.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            error: { code: -32601, message: "stub: no such tool", data: { k: 1 } },
+          }),
+        );
+        return;
+      }
+      res.writeHead(200, JSON_TYPE);
+      res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { tools: [{ name: "stub:tool" }] },
+        }),
+      );
+    });
+  });
+  return {
+    server,
+    seen,
+    listen: (port = 0) =>
+      new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server.address().port))),
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
 }
 
 test("endpoint parsing accepts only loopback http URLs with an explicit port", () => {
@@ -85,6 +205,9 @@ test("endpoint parsing accepts only loopback http URLs with an explicit port", (
   for (const raw of [
     "http://10.0.0.5:9", // non-loopback IP
     "http://example.invalid:9", // hostname
+    "http://127.0.0.1:80@example.invalid", // loopback text is only the userinfo
+    "http://0.0.0.0:8765", // unspecified address, not a loopback name
+    "http://localhost.:8765", // trailing-dot form is not whitelisted
     "https://127.0.0.1:8765", // wrong scheme
     "http://127.0.0.1", // no port
     "ftp://127.0.0.1:9",
@@ -132,91 +255,9 @@ test("with the env unset the stdio path is unchanged (spawn + roundtrip)", async
   }
 });
 
-test("EXP_RS_MCP_HTTP drives a Streamable HTTP endpoint end to end (stub)", async () => {
-  const seen = {
-    initializeWithoutSession: false,
-    sessionHeader: "",
-    deleteWithSession: "",
-    notificationPost: false,
-    requestPath: new Set(),
-  };
-  const server = createServer((req, res) => {
-    // The real server (McpHttpBridge) serves exactly ONE endpoint and
-    // answers any other path with 404 "unknown endpoint"
-    // (mcp_http_bridge.cpp: `pendingPath != endpointPath`). Mirror that
-    // contract: a permissive stub here accepted a client posting to `/` and
-    // hid the bug until the real-entry test ran against the C++ server.
-    const requestUrl = new URL(req.url, "http://127.0.0.1");
-    if (requestUrl.pathname !== "/mcp") {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32601, message: "unknown endpoint" },
-        }),
-      );
-      return;
-    }
-    seen.requestPath.add(`${req.method} ${requestUrl.pathname}`);
-    const sessionHeader = req.headers["mcp-session-id"];
-    let body = "";
-    req.on("data", (chunk) => {
-      body += chunk;
-    });
-    req.on("end", () => {
-      if (req.method === "DELETE") {
-        seen.deleteWithSession = String(sessionHeader ?? "");
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end('{"ok":true}');
-        return;
-      }
-      if (req.method !== "POST") {
-        res.writeHead(405, { Allow: "POST, GET, DELETE" });
-        res.end();
-        return;
-      }
-      const message = JSON.parse(body);
-      if (message.method === "initialize") {
-        seen.initializeWithoutSession = sessionHeader === undefined;
-        res.writeHead(200, {
-          "Content-Type": "application/json",
-          "Mcp-Session-Id": "stub-session-0123456789abcdef0123456789abcdef",
-        });
-        res.end(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: message.id,
-            result: {
-              protocolVersion: "2024-11-05",
-              capabilities: {},
-              serverInfo: { name: "r45-stub", version: "0.0.1" },
-            },
-          }),
-        );
-        return;
-      }
-      if (String(message.id ?? "") === "" || message.id === undefined) {
-        // notification → 202, no body (McpHttpBridge contract)
-        seen.notificationPost = seen.notificationPost || message.method === "notifications/initialized";
-        res.writeHead(202);
-        res.end();
-        return;
-      }
-      // everything else: require the session header, answer JSON-RPC
-      seen.sessionHeader = String(sessionHeader ?? "");
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: message.id,
-          result: { tools: [{ name: "stub:tool" }] },
-        }),
-      );
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const port = server.address().port;
+test("EXP_RS_MCP_HTTP drives a Streamable HTTP endpoint end to end (strict stub)", async () => {
+  const stub = makeStub();
+  const port = await stub.listen();
   try {
     await withHttpEnv(`http://127.0.0.1:${port}`, async () => {
       const bridge = new McpBridge("no-binary-needed", []);
@@ -226,19 +267,128 @@ test("EXP_RS_MCP_HTTP drives a Streamable HTTP endpoint end to end (stub)", asyn
       assert.equal(bridge.protocolVersion, "2024-11-05");
       assert.equal(bridge.generations, 1);
       assert.equal(bridge.alive, true);
-      assert.ok(seen.initializeWithoutSession, "initialize POST carries no session header");
-      assert.match(seen.sessionHeader, /^stub-session-/, "later requests carry the minted session");
-      assert.ok(seen.notificationPost, "notifications/initialized rode a POST");
+      assert.ok(stub.seen.initializeWithoutSession, "initialize POST carries no session header");
+      assert.match(stub.seen.sessionHeader, /^stub-session-/, "later requests carry the minted session");
+      assert.ok(stub.seen.initializedNotification, "notifications/initialized rode a POST");
       bridge.stop();
       assert.equal(bridge.alive, false);
       // DELETE is fire-and-forget; give the event loop a beat, then assert.
       await new Promise((resolve) => setTimeout(resolve, 100));
-      assert.equal(seen.deleteWithSession, "stub-session-0123456789abcdef0123456789abcdef");
+      assert.equal(stub.seen.deleteWithSession, `stub-session-${"1".padEnd(51, "0")}`);
       // Every message rode the single /mcp endpoint (origin-only env value).
-      assert.deepEqual([...seen.requestPath], ["POST /mcp", "DELETE /mcp"]);
+      assert.deepEqual([...stub.seen.paths], ["POST /mcp", "DELETE /mcp"]);
     });
   } finally {
-    server.close();
+    await stub.close();
+  }
+});
+
+test("a server-originated JSON-RPC error passes through untyped and keeps the session", async () => {
+  const stub = makeStub();
+  const port = await stub.listen();
+  try {
+    await withHttpEnv(`http://127.0.0.1:${port}`, async () => {
+      const bridge = new McpBridge("no-binary-needed", []);
+      await assert.rejects(
+        bridge.request("tools/error", {}),
+        (err) => err?.code === -32601 && err?.data?.k === 1 && err?.bridgeError === undefined,
+      );
+      // The session survived: the next request answers without a re-initialize.
+      const tools = await bridge.request("tools/list", {});
+      assert.ok(Array.isArray(tools.tools));
+      assert.equal(bridge.generations, 1);
+      bridge.stop();
+    });
+  } finally {
+    await stub.close();
+  }
+});
+
+test("a request past its deadline is REQUEST_TIMEOUT and cancels server-side work", async () => {
+  const stub = makeStub();
+  const port = await stub.listen();
+  try {
+    await withHttpEnv(`http://127.0.0.1:${port}`, async () => {
+      const bridge = new McpBridge("no-binary-needed", [], { requestTimeoutMs: 300 });
+      await assert.rejects(
+        bridge.request("tools/hang", {}),
+        (err) =>
+          err?.bridgeError === BRIDGE_ERRORS.REQUEST_TIMEOUT && err?.retryable === true,
+      );
+      // notifications/cancelled is fire-and-forget; give the event loop a beat.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      assert.ok(stub.seen.cancelled.length >= 1, "the deadline sent notifications/cancelled");
+      // A deadline does not invalidate the session (unlike a dead server).
+      assert.equal(bridge.alive, true);
+      bridge.stop();
+    });
+  } finally {
+    await stub.close();
+  }
+});
+
+test("a dead server is the lazy-respawn analog: typed, retryable, next request re-initializes", async () => {
+  const stub = makeStub();
+  const port = await stub.listen();
+  try {
+    await withHttpEnv(`http://127.0.0.1:${port}`, async () => {
+      const bridge = new McpBridge("no-binary-needed", []);
+      await bridge.request("tools/list", {});
+      assert.equal(bridge.generations, 1);
+
+      await stub.close(); // the server behind the endpoint goes away
+      await assert.rejects(
+        bridge.request("tools/list", {}),
+        (err) => err?.bridgeError === BRIDGE_ERRORS.CHILD_EXITED && err?.retryable === true,
+      );
+      assert.equal(bridge.alive, false, "the dropped session is no longer live");
+
+      await stub.listen(port); // a new server takes the same port (new session)
+      const tools = await bridge.request("tools/list", {});
+      assert.ok(Array.isArray(tools.tools));
+      assert.equal(bridge.generations, 2, "the request re-initialized onto the new server");
+      bridge.stop();
+    });
+  } finally {
+    await stub.close();
+  }
+});
+
+test("a redirect is refused: loopback-only is a transport invariant", async () => {
+  // The "off-limits" target is itself a LOOPBACK listener, so even a broken
+  // guard never sends traffic off-loopback — it just makes the canary ring.
+  let canaryHits = 0;
+  const canary = createServer((req, res) => {
+    canaryHits++;
+    res.writeHead(200, JSON_TYPE);
+    res.end("{}");
+  });
+  const canaryPort = await new Promise((resolve) => canary.listen(0, "127.0.0.1", resolve)).then(
+    () => canary.address().port,
+  );
+  const redirector = createServer((req, res) => {
+    res.writeHead(307, { Location: `http://127.0.0.1:${canaryPort}/mcp` });
+    res.end();
+  });
+  const redirectorPort = await new Promise((resolve) => redirector.listen(0, "127.0.0.1", resolve)).then(
+    () => redirector.address().port,
+  );
+  try {
+    await withHttpEnv(`http://127.0.0.1:${redirectorPort}`, async () => {
+      const bridge = new McpBridge("no-binary-needed", []);
+      await assert.rejects(
+        bridge.start(),
+        (err) => err?.bridgeError === BRIDGE_ERRORS.RESTART_FAILED && err?.retryable === true,
+      );
+      assert.equal(bridge.alive, false);
+      bridge.stop();
+    });
+    assert.equal(canaryHits, 0, "the redirected request must never be followed");
+  } finally {
+    redirector.closeAllConnections();
+    canary.closeAllConnections();
+    redirector.close();
+    canary.close();
   }
 });
 
@@ -297,7 +447,9 @@ test(
         });
         child.once("exit", (code) => {
           clearTimeout(deadline);
-          reject(new Error(`entry exited (code ${code}) before announcing a port; stderr tail:\n${stderrTail}`));
+          reject(
+            new Error(`entry exited (code ${code}) before announcing a port; stderr tail:\n${stderrTail}`),
+          );
         });
       });
       await withHttpEnv(`http://127.0.0.1:${port}`, async () => {

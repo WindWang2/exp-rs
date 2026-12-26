@@ -144,12 +144,21 @@ dropped server-side with a note and consumers fall back to polling — the
 same degradation a push-less stdio server exercises (`r43` fallback); a
 `bridge.stop()` inside the process-exit hook cannot await the `DELETE`, so
 an orphaned loopback session may survive until the server's crash-recovery
-rule reaps it (a header-less `initialize` replaces it). `exprs_status`
-reports `transport: http|stdio` (and `details.transport`) so the active
-transport is observable. `pi/test/r45_c_http_transport.test.mjs` pins the
-four floors: endpoint parsing, stdio-unchanged (env unset), HTTP roundtrip
-+ DELETE against the endpoint contract, and the real `--mcp-http 0` entry
-(honest skip when the binary is not built).
+rule reaps it (a header-less `initialize` replaces it). Loopback-only is a
+**transport invariant**, not just an env check: every request is sent with
+`redirect: "error"`, so a 307/308 answered by whatever listens on the
+loopback port can never forward the request body elsewhere. Failure
+semantics mirror the stdio path's typed contract: a server-originated
+JSON-RPC error passes through untyped and keeps the session; a request past
+its deadline is `REQUEST_TIMEOUT` and sends `notifications/cancelled`; a
+server that went away (connection refused, dropped connection) answers
+`CHILD_EXITED` (retryable) and the next request re-initializes — the
+lazy-respawn analog. `exprs_status` reports `transport: http|stdio` (and
+`details.transport`) so the active transport is observable.
+`pi/test/r45_c_http_transport.test.mjs` pins these floors: endpoint parsing,
+stdio-unchanged (env unset), HTTP roundtrip + DELETE against a strict
+stand-in of the endpoint contract, the four failure semantics, and the real
+`--mcp-http 0` entry (honest skip when the binary is not built).
 
 ### Compatibility with Pi 1.11.0 (GOAL 05 WP C)
 

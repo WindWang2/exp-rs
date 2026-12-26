@@ -101,3 +101,12 @@ undefined reference to `sicnu::cli::commandOutputsCrypto(QString const&, QList<Q
 **取 (b)**：env 值的语义是"服务端的 origin"（与 GOAL default 1 的形态一致）；显式路径不被静默改写（用户指向别的端点是明确选择，服务端会用同样的 404 如实回答）。落在 `parseHttpEndpoint` 里，一处。
 
 **配套**：r45 的 stub 改为严格（仅 `/mcp`，其它路径回 C++ 同款 404），并断言请求路径集合恰为 `["POST /mcp", "DELETE /mcp"]`；解析用例增加路径归一化断言；`pi/README.md` 写明"值是 origin，桥接打它的 `/mcp`"。
+
+## D-15 桥接 HTTP 传输的两处加固：拒绝重定向；传输失败 = 惰性重生的 HTTP 等价物
+
+**发现方式**：自查（读 code-review skill 时按对抗视角过桥接的 HTTP 分支），在 Phase 6 子代理启动之前。
+
+1. **重定向**。三处 `fetch` 原先都没设 `redirect`，而 fetch 默认跟随重定向：回环端口上监听的一方（服务端本身，或任何占着该端口的本地进程）只要回 307/308，桥接就会把请求体**重新发往非回环地址**——违反 GOAL default 5"桥接 HTTP 分支只连接回环地址"。env 值的回环校验只约束了初始 URL，约束不了跳转。**取**：三处 fetch 一律 `redirect: "error"`，重定向即传输错误（"回环only"是传输不变量，不只是配置校验）。r45 以**回环 canary** 作重定向目标验证（即使守卫失效，流量也不会出回环，只会让 canary 响）。
+2. **传输失败的分类**。原 `httpSendRequest` 的 `catch` 靠 `err.name === "TimeoutError"` 分类，且 try 块把传输调用与协议判定（404 / 非 200 / JSON-RPC error）混在一起；外部 abort 的传递依赖 `AbortSignal.any`（Node ≥ 20.3 才有，缺失时静默降级为不可中止）。**取**：`httpPostMessage` 用显式 `AbortController` + 可清除的定时器 + 外部 signal 监听（任何 Node ≥ 18 行为一致；settled 后定时器与监听必释放，不钉住事件循环），由 `outcome.timedOut` 显式报告是否超时；`httpSendRequest` 的 try/catch **只包住传输调用**——落进 catch 的只会是传输层失败：外部 abort → `ABORTED` + `notifications/cancelled`；超时 → `REQUEST_TIMEOUT` + `notifications/cancelled`（会话保留）；其余（连接被拒、断连、重定向）→ 丢弃会话、typed `CHILD_EXITED` retryable，下一次请求重新 initialize（stdio 惰性重生的等价物）。已在 fetch 之前 typed 抛出的（如 `PAYLOAD_TOO_LARGE`）原样透传。
+
+**配套**：r45 从 5 个用例扩到 9 个——新增 JSON-RPC 错误透传且会话保留、超时 + 服务端取消、服务端死掉后恢复（generations 1 → 2）、重定向被拒（canary 0 命中）；解析用例加 `http://127.0.0.1:80@example.invalid`（回环文本只是 userinfo）、`http://0.0.0.0:…`、`http://localhost.:…` 三个非回环变形。`pi/README.md` 的 HTTP 传输节写明这两点。
