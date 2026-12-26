@@ -79,3 +79,35 @@
 | --- | --- | --- | --- |
 | 会话边界 SIGINT 中断 pass 1 | `BUILD_EXIT=130 at=00:30:52`，`ninja: build stopped: interrupted by user.`（@3430/12521） | `ps` 无残留构建进程；会话中断时宿主回收旧会话任务进程组 | 改用 `setsid nohup` 脱离会话的编排器；pass 2 `BUILD_EXIT=0 at=10:28:04`（`ninja` 无 `FAILED:`） |
 | 构建 #2 链接 `libqgis_gui` 报 `.dynstr` 偏移 | `/usr/bin/ld: src/gui/libqgis_gui.so.1.0.0: invalid string offset 279091845 >= 12815950 for section '.dynstr'`（`INC_BUILD_2_EXIT=1 at=13:07:39`，仅此 1 个 `FAILED:`） | `readelf --dyn-syms -W src/gui/libqgis_gui.so.1.0.0` → **exit 0**（`.so` 磁盘文件完好）；同库在其余目标链接中均成功；磁盘余量 270 GB | 不删库直接重跑 `cmake --build --preset linux-dev` 续链 → 接 `verify_wave8_fixes.sh` |
+
+## 定向验证轮 1（build #3 exit 0 之后，2026-12-26 13:08–13:22）
+
+构建 #3（续接 `#2` 的瞬时 `ld` 故障）`INC_BUILD_3_EXIT=0 at=13:08:58`（日志 `/tmp/inc_build_3.log`）。随后 `/tmp/verify_wave8_fixes.sh` 串行跑 44 个直接二进制 + 字面 ctest gate（原始日志 `.build/linux-dev/evidence/r2/`）。
+
+### 直接二进制结果（注意：直接运行二进制不经 CTest `ENVIRONMENT_MODIFICATION`，未自动带 `SICNU_SOURCE_DIR`）
+
+- **36/44 二进制 exit 0（全绿）**，包括 **#2865 的 8 个目标二进制全部 exit 0 全绿**：
+  `test_platform7_library`(19/19, 311 断言)、`test_sar_radiometric_state`(18/18, 449)、`test_experiment_benchmark_r4`(8/8, 57)、`test_r31_t01_model_identity`(1/1, 22)、`test_r35_t04_resume_store`(14/14, 321)、`test_cn_products`(30/30, 1720)、`test_cn_product_fixtures`(3/3, 282)、`test_dataset_core`(22/22, 539)。
+- 同样全绿：`test_io_atomic_failures`(15/15)、`test_adversarial_m3`(6/6)、`test_atomic_fs_caller_contract`(18/18)、`test_sar_unwrap_provider`(4/4)、`test_runtime_pool_recovery_r5`(15/15)、`test_operators_swarm_p2_misc`(2/2)、`test_swarm_fix_workflow_cli`(8/8)、`test_m3_adversarial_challenge`(9/9)、`test_swarm_fix_experiment`(7/7)、`test_experiment_debugger`(64/64)、`test_r30_t07_gui`(12/12)、`test_dem_z_offset`(1/1)、`test_cli_batch_manifest`(12/12)、`test_execution_authority_11`(4/4)、`test_io_remote_range`(7/7)、`test_geospatial_swarm_p2_probe`、`test_geospatial_swarm_w4_33`、`test_mixed_swarm_w4_23`、`test_mixed_swarm_w4_38`、`test_wms_provider_ocr_p1_2781`、`test_output_export_ocr_p1_2834`、`test_r31_t02_core`(5/5)、`test_device_planner`(11/11)、`test_r28_t03_production_seams`(7/7，含 `executor cancel`)、`test_surface_snapshot`(7/7，18151 断言，快照经官方 `surface_snapshot_regen` 再生成)、`test_gui_wave8_short_help_dialog`(4 断言)、`test_atomic_wave8_sidecar_pairing`(12 断言)。
+
+### 字面 ctest gate（真实 CTest 环境）
+
+| 命令 | 结果 |
+| --- | --- |
+| `QT_QPA_PLATFORM=offscreen ctest --test-dir .build/linux-dev -R 'test_platform7_library\|test_sar_radiometric_state\|test_experiment_benchmark_r4\|test_r31_t01_model_identity\|test_r35_t04_resume_store\|test_cn_products\|test_cn_product_fixtures\|test_dataset_core' -j1` | **exit 0（100% passed, 9/9）**（`gate1_ctest.exit`）；另 6 个无 target 前缀的目标由上面整二进制 exit 0 覆盖 |
+| `ctest -R '_wave8_' -j1` | exit 0（2/2），但只匹配到 `test_atomic_wave8_sidecar_pairing` 2 条 —— GUI wave8 用例因无 TEST_PREFIX 未被 `_wave8_` 匹配 → D-035 补 TEST_PREFIX 后在轮 2 复验 |
+| `ctest -R '^Full shell: work panels share control sizing and toolbox actions follow selection$' -j1` | **exit 0（1/1 Passed，2.05 s）**（`gate4_fullshell_ctest.log`） |
+| `ctest -R '^schema_drift_scan$...' -j1` | `schema_drift_scan` **Passed**；`test_i18n_string_audit` 与 `test_catch_forwarding` 仍失败（均归 04，分别由 04 的扫描器与 `SicnuCatchAddTests.cmake` 修复） |
+
+### 轮 1 中 8 个非全绿二进制的复核结论
+
+| 二进制 | 轮 1 直接跑结果 | 复核归因与处置 |
+| --- | --- | --- |
+| `test_provider_python` | 9 failed | **缺 `SICNU_SOURCE_DIR` 环境造成的假失败**（报错 `python worker script not found: /tests/data/py_worker_fake.py`，前缀为空）——轮 2 带 `SICNU_SOURCE_DIR` 复跑 |
+| `test_workbench_full_shell_lifecycle` | 13/15（2 failed） | `Full shell: work panels...` 在 ctest 下已通过；另 2 条中 `fontId=-1` 同样因缺 `SICNU_SOURCE_DIR` 找不到字体文件；`saved layout state` 带弹窗用例轮 2 在 ctest 环境复验 |
+| `test_rs_operators` | 86/88（2 failed） | infer 因缺 `SICNU_SOURCE_DIR` 找不到 onnx（带 env 即恢复）；kmeans 失败是因为批 2 脚本用旧字符串覆盖掉了尾部断言更新 → 批 9 已正确替换并复跑 |
+| `test_project_context_remote_probe` | 1/2 | 非环境假失败：实证 #2846 后 `QgsBlockingNetworkRequest` 阻塞主线程导致主线程 `QTcpServer` 不响应 → D-036 测试服务器改独立线程 |
+| `test_io_range_cache` | 38/39（1 failed） | `oversized` 的预算/回退契约对齐（D-039）；其余两条（ETag `cc=`、mid-range reset）与 R3-10 无关项已转绿 |
+| `test_build_wiring_drift` | 9/12（3 failed） | ① 我自己引入的 `sicnu_cli_commands_testlib` 连锁 Rule 11 → D-038 改接真 CLI、彻底删除 shim 与临时库；② `test_scripts_ocr_p1_2796.cpp` 缺 `<QJsonValue>` → 批 9 已加；③ `test_mcp_http_bridge` AUTOMOC 显式声明 → 批 9 已加 |
+| `test_r15_B_geodata_persistence` | 19/20（1 failed） | `R3-10` 实证为 `resolveForPinning` 域名私网拒绝未按 policy off 放行 → D-037 产品侧门控修复 |
+| `test_rpc_golden` | 0/1 | SHA256 哈希仍不匹配（符合预期，待几何核验后处置） |
