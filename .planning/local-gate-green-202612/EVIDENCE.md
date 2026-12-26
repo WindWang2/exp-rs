@@ -57,7 +57,7 @@
 ## WP-E 收尾
 
 - `docs/agents/goal-template.md` runbook 第 5 步补一句：not-executed 行不改退出码、`--strict` 用法。
-- **最终门禁（WP-E 树，rebase 前）**：`bash scripts/local-gate.sh --fast` → **exit 0，七步全 PASS（不带 --skip）**：
+- **最终门禁（已 rebase 到 origin/master=9117f5d06d 的终树；分支唯一的 rebase 先于全部 WP 提交）**：`bash scripts/local-gate.sh --fast` → **exit 0，七步全 PASS（不带 --skip）**：
   ```
   [gate] configure      PASS
   [gate] build          PASS        (affected targets 含 test_cli_history_dispatch，增量构建)
@@ -69,38 +69,8 @@
   [gate] exit=0
   ```
   完整日志 `/tmp/lgg-gate-final.log`。基线对照：同 worktree 冷检出时 exit 1（ctest+node+translations，BASELINE §3b）。
-- Phase 7 修复/rebase 后将按 Completion gate 1 复跑一次并以该次为准。
-- 存在性断言（goal-template 原文两条，GOAL.md + docs/agents/*.md + AGENTS.md + CLAUDE.md）：两条输出均为空 → **通过**。
-- `git status --porcelain`（WP-E commit 前）：` M docs/agents/goal-template.md`、`?? .planning/local-gate-green-202612/{PR_BODY.md,EVIDENCE.md,REVIEW_LOG.md,BASELINE.md…}`（规划档案随最后提交入库）。
-
-## WP-B lifecycle 前置判定
-
-（回填）
-
-## WP-C 翻译新鲜度清零
-
-（回填）
-
-## WP-D 词表对齐
-
-（回填）
-
-## WP-E 收尾
-
-- `docs/agents/goal-template.md` runbook 第 5 步补一句：not-executed 行不改退出码、`--strict` 用法。
-- **最终门禁（WP-E 树，rebase 前）**：`bash scripts/local-gate.sh --fast` → **exit 0，七步全 PASS（不带 --skip）**：
-  ```
-  [gate] configure      PASS
-  [gate] build          PASS        (affected targets 含 test_cli_history_dispatch，增量构建)
-  [gate] ctest          PASS        (matched 56 test(s)——新构建的 dispatch 二进制贡献 2 条真实用例)
-  [gate] node           PASS        (主套件 151/136/0/15；model-runtime-lifecycle: skipped (prerequisite … unmet — reported, not failed))
-  [gate] translations   PASS
-  [gate] words          PASS
-  [gate] github         PASS
-  [gate] exit=0
-  ```
-  完整日志 `/tmp/lgg-gate-final.log`。基线对照：同 worktree 冷检出时 exit 1（ctest+node+translations，BASELINE §3b）。
-- Phase 7 修复/rebase 后将按 Completion gate 1 复跑一次并以该次为准。
+- **审查修复轮（Phase 7）**：自测扩至 **19 checks**（lifecycle 缺文件 → `node-lifecycle` NOT-EXECUTED、`--strict` 对其非 0、夹具谓词改 `path.isAbsolute`）；直跑 19/19 exit 0 + `ctest -R test_local_gate_semantics` Passed（1.08 s）；空选择诊断直跑复核仍报 `空选择`（健康树）；`--strict` 人造 not-executed（坏 wrapper）非 0 复核通过。
+- Phase 7 在审查修复后删除 `.build` 以冷检出口径复跑一次（Mission 的"干净检出"最强证据），结果记于本节末尾。
 - 存在性断言（goal-template 原文两条，GOAL.md + docs/agents/*.md + AGENTS.md + CLAUDE.md）：两条输出均为空 → **通过**。
 - `git status --porcelain`（WP-E commit 前）：` M docs/agents/goal-template.md`、`?? .planning/local-gate-green-202612/{PR_BODY.md,EVIDENCE.md,REVIEW_LOG.md,BASELINE.md…}`（规划档案随最后提交入库）。
 
@@ -113,3 +83,4 @@
 | 信息 | 完成门禁 5 的正则 `algorithm_meta|descriptor|capability` 匹配 10 个测试二进制，冷树上 6 个以 `_NOT_BUILT` 记失败（与成因④同类缺口，但属验收命令而非门禁默认配置）。本 track 已全部构建验证。 | 背景记录 |
 | 信息 | 门禁 node 步在 lifecycle 失败时 summary 会出现两行 `node`（`fail node` 被调用两次的历史行为）；修复后常规路径（skip/单次失败）不再双行，仅在主套件与 lifecycle 同时失败时出现。属展示层瑕疵，超出 Write scope 三项授权，未改。 | 已记录，未修改 |
 | 信息 | `ctest -R 'algorithm_meta|descriptor|capability'` 之外的 words 步硬编码目录（D-11）与 `<cmd> --help` 到达命令族的待裁决策（#2878 遗留）均维持原状。 | 不变 |
+| 信息 | `data/benchmarks/spatial_scientist_tasks.json` 含 `"task": "building extraction"`（带空格，不在词表）——benchmark 夹具，不进 `AlgorithmDescriptorValidator` 校验路径；若未来 benchmark 任务流入校验器需留意（审查 #2）。 | 已记录，无需修复 |

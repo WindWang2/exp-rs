@@ -180,9 +180,21 @@ elif [ "${SUMMARY_STATE[build]:-}" = "FAIL" ] || [ "${SUMMARY_STATE[configure]:-
 else
   echo "[gate] ctest: QT_QPA_PLATFORM=offscreen ctest --preset $PRESET -j1 -R '$TEST_REGEX'"
   # Empty-selection guard FIRST (GOAL completion gate 4): a selection that
-  # matches zero tests is a mistake, never a pass.
-  MATCHES=$( QT_QPA_PLATFORM=offscreen ctest --preset "$PRESET" -N -R "$TEST_REGEX" 2>/dev/null | grep -c 'Test *#' )
-  if [ "${MATCHES:-0}" -eq 0 ]; then
+  # matches zero tests is a mistake, never a pass. A ctest -N that fails
+  # outright (unconfigured/corrupt build tree) is a DIFFERENT failure and
+  # gets its own diagnosis instead of masquerading as an empty selection
+  # (review #2).
+  CTEST_N_LOG=/tmp/local-gate-$$-ctest-n.log
+  if QT_QPA_PLATFORM=offscreen ctest --preset "$PRESET" -N -R "$TEST_REGEX" > "$CTEST_N_LOG" 2>&1; then
+    MATCHES=$( grep -c 'Test *#' "$CTEST_N_LOG" )
+  else
+    MATCHES=""
+  fi
+  if [ -z "$MATCHES" ]; then
+    fail ctest
+    note "ctest registry unavailable: ctest -N exited non-zero (build tree configured?)"
+    tail -3 "$CTEST_N_LOG" | sed 's/^/[gate]     /'
+  elif [ "$MATCHES" -eq 0 ]; then
     fail ctest
     note "空选择: the -R regex '$TEST_REGEX' matches 0 tests — refusing to pass"
   else
@@ -255,32 +267,27 @@ else
       grep -E "^✖|not ok" "$LIFECYCLE_LOG" | head -5 | sed 's/^/[gate]     /'
     fi
   else
-    note "model-runtime-lifecycle: not-executed (test file not present in this tree)"
+    notexec node-lifecycle
+    note "not-executed: model-runtime-lifecycle (test file not present in this tree)"
   fi
 fi
 
 # ── step 5: translation freshness ─────────────────────────────────────────
-# Same candidate list as check_translation_freshness.py's find_lupdate(): the
-# gate refuses to even start the checker when the tool is absent, so "tool
-# unavailable" honors the not-executed contract above (exit 2 from the
-# checker — its documented environment-error code — maps to not-executed too).
-translations_tool_available() {
-  command -v lupdate >/dev/null 2>&1 \
-    || [ -f /usr/lib/qt6/bin/lupdate ] \
-    || [ -f /usr/lib/qt6/bin/lupdate-qt6 ]
-}
-
+# The checker is the single source of truth for tool detection: its
+# find_lupdate() resolves $LUPDATE first (no existence check), then fixed
+# candidate paths, then PATH, and its documented environment-error exit (2)
+# covers "no lupdate findable" plus unreadable inputs. Mapping exit 2 to
+# not-executed here is therefore the whole "tool unavailable" contract —
+# keeping a second candidate list in the gate would only drift from the
+# checker's resolution order (review #2 P2).
 if skipped translations; then
   skip_step translations
 elif ! command -v python3 >/dev/null 2>&1; then
   notexec translations
   note "not-executed: python3 unavailable on this host"
-elif ! translations_tool_available; then
-  notexec translations
-  note "not-executed: lupdate unavailable on this host"
 else
   echo "[gate] translations: python scripts/check_translation_freshness.py --repo-root ."
-  I18N_LOG=/tmp/local-gate-i18n.log
+  I18N_LOG=/tmp/local-gate-$$-i18n.log
   python3 scripts/check_translation_freshness.py --repo-root . > "$I18N_LOG" 2>&1
   I18N_RC=$?
   if [ "$I18N_RC" -eq 0 ]; then

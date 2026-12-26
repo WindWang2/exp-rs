@@ -126,10 +126,11 @@ EOF
 # 5a. lifecycle skips on unmet prerequisite (mirrors the shipped test's
 #     contract: marker line + t.skip, exit 0)
 cat > "$SBX/pi/product-runtime/test/model-runtime-lifecycle.test.mjs" <<'EOF'
+import path from "node:path";
 import test from "node:test";
 test("lifecycle fixture", async (t) => {
   const v = process.env.SICNU_TEST_PI_NODE_MODULES;
-  if (!v || !(v.startsWith("/") || v.startsWith("\\\\"))) {
+  if (!v || !path.isAbsolute(v)) {
     console.log("# SKIP reason=prerequisite-unmet var=SICNU_TEST_PI_NODE_MODULES");
     t.skip("prerequisite SICNU_TEST_PI_NODE_MODULES unmet");
     return;
@@ -142,6 +143,19 @@ RC=$?
 check_exit "lifecycle skip keeps node green" 0 eq "$RC"
 printf '%s\n' "$OUT" | grep -q "model-runtime-lifecycle: skipped" \
   && ok "lifecycle skip reported as skipped" || bad "lifecycle skip not reported as skipped"
+
+# 5c. lifecycle test file missing -> node-lifecycle NOT-EXECUTED (strict-countable)
+rm -f "$SBX/pi/product-runtime/test/model-runtime-lifecycle.test.mjs"
+OUT=$( cd "$SBX" && PATH="$FULL_PATH" bash scripts/local-gate.sh --fast \
+      --skip configure,build,ctest,translations,words,github 2>&1 )
+RC=$?
+check_exit "lifecycle file missing keeps gate green" 0 eq "$RC"
+printf '%s\n' "$OUT" | grep -q "node-lifecycle.*NOT-EXECUTED" \
+  && ok "lifecycle file missing registers node-lifecycle not-executed" || bad "lifecycle file missing not registered"
+OUT=$( cd "$SBX" && PATH="$FULL_PATH" bash scripts/local-gate.sh --fast --strict \
+      --skip configure,build,ctest,translations,words,github 2>&1 )
+RC=$?
+check_exit "--strict exits 1 on lifecycle file missing" 1 eq "$RC"
 
 # 5b. lifecycle failure still fails the step
 cat > "$SBX/pi/product-runtime/test/model-runtime-lifecycle.test.mjs" <<'EOF'

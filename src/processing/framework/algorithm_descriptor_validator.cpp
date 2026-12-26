@@ -32,10 +32,12 @@ const std::set<std::string> kKnownTaskFamilies = {
   "temporal-monitoring", "texture-analysis", "tiling", "unmixing", "visibility"
 };
 
-// Spelling twins: minority spelling -> canonical family above. change-detection
-// wins 10:4 over change_detection; raster_cleanup wins 28:1 over
-// raster-cleanup (top-level sidecars + capability copies + runtime descriptors
-// vs one toolbox sidecar).
+// Spelling twins: minority spelling -> canonical family above. Canonical =
+// majority of actual task-value occurrences under data/ + src/ (one grep:
+// git grep -hE '"task" *: *"[^"]*"|meta\["task"\] *= *"[^"]*"' -- data src):
+// change-detection 7 vs change_detection 3; raster_cleanup 14 vs
+// raster-cleanup 1. Decision notes D-6/D-14 record per-source splits; every
+// scope agrees on the direction.
 const std::unordered_map<std::string, std::string> kTaskFamilyAliases = {
   { "change_detection", "change-detection" },
   { "raster-cleanup", "raster_cleanup" }

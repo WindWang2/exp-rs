@@ -21,7 +21,7 @@
 
 | Commit | 内容 |
 | --- | --- |
-| `c94151e0d3` | **门禁脚本语义（WP A）**：node 步把 lifecycle 的「前置未满足」（测试打印 `# SKIP reason=prerequisite-unmet` 标记行 + exit 0）与真实断言失败分开计数——skip 只报告、不失败；translations 步加 lupdate 可用性预检（与 checker 的 `find_lupdate()` 同候选清单），checker exit 2（其文档化的环境错误契约）映射为 `not-executed`；新增 `--strict` 把所有 not-executed 步计为失败（默认关闭）；默认构建目标列表补 `test_cli_history_dispatch`（成因④的最小修复，其依赖已在列表内）；新文件 `tests/test_local_gate_semantics.sh`（CTest `LABELS FAST`）以 16 条检查锁定 通过/失败/工具缺失/空选择 四种退出路径与 lifecycle 的 skip-vs-fail 分账——沙箱隔离、不触发构建 |
+| `c94151e0d3` + 复核修复 | **门禁脚本语义（WP A）**：node 步把 lifecycle 的「前置未满足」（测试打印 `# SKIP reason=prerequisite-unmet` 标记行 + exit 0）与真实断言失败分开计数——skip 只报告、不失败；translations 步以 checker exit 2（其文档化的环境错误契约，含 `find_lupdate()` 的 `$LUPDATE` 优先解析）映射为 `not-executed`——checker 是工具检测的唯一权威，门禁不持有第二份候选清单（审查 #2 P2 后从预检改为单一机制）；lifecycle 测试文件缺失注册 `node-lifecycle` NOT-EXECUTED 行（`--strict` 可计）；`ctest -N` 失败与空选择分 diagnostics；新增 `--strict` 把所有 not-executed 步计为失败（默认关闭）；i18n 日志加 `$$`；默认构建目标列表补 `test_cli_history_dispatch`（成因④的最小修复，其依赖已在列表内）；新文件 `tests/test_local_gate_semantics.sh`（CTest `LABELS FAST`）以 **19 条检查**锁定 通过/失败/工具缺失/空选择 四种退出路径与 lifecycle 的 skip/fail/缺文件 分账——沙箱隔离、不触发构建 |
 | `70daf16e76` | **lifecycle 前置如实 skip（WP B）**：`SICNU_TEST_PI_NODE_MODULES` 未设/空/非绝对路径 → 打印标记行与变量名、`t.skip()`、exit 0（与原 assert 完全同面的谓词；变量已设但路径损坏仍照常运行并如实失败——前置声明了但不成立必须响） |
 | `c4a3fd8722` | **翻译新鲜度清零（WP C）**：经 `sicnu_i18n_update` 目标（与构建同参的 lupdate）再生成后逐条填入 17 条中文译文（术语逐条对照 .ts 既有同 context 条目；`%1`/换行/破折号原样保留）；过期条目由 `-no-obsolete` 移除 |
 | `57d881f675` | **任务分类法词表对齐（WP D）**：`kKnownTaskFamilies` 26 → 68 成员（运行时被拒的 22 种 + sidecar 实际使用的 20 种，只增不删）；两组拼写孪生经两键别名表归一，规范写法 = 仓库内实际 task 值多数派（`change_detection`→`change-detection`，4:10；`raster-cleanup`→`raster_cleanup`，1:28）；行为级测试锁定「合法族名通过 / 别名归一 / 错拼仍拒」。`data/**` 与 `src/operators/**` **零改动** |
@@ -29,10 +29,12 @@
 
 ## Verification（全部本地命令，2026-12-27）
 
+第 1 条的最终采信记录见 EVIDENCE「WP-E」：审查修复完成后在删除 `.build` 的冷检出口径复跑（补齐"干净检出 exit 0"的最强证据；暖树复跑与基线冷构建失败已先行在案）。
+
 | # | 命令 | 结果 |
 | --- | --- | --- |
 | 1 | `bash scripts/local-gate.sh --fast`（本分支最终树，不带 `--skip`） | **exit 0**（摘要见 EVIDENCE「WP-E」；基线为 exit 1：ctest+node+translations） |
-| 2 | `ctest -R test_local_gate_semantics -j1` | Passed（16 checks；直跑与 ctest 双绿） |
+| 2 | `ctest -R test_local_gate_semantics -j1` | Passed（19 checks；直跑与 ctest 双绿） |
 | 3 | `bash scripts/local-gate.sh --fast --strict`（人为制造 not-executed：`LUPDATE=<坏 wrapper>`） | exit 1 |
 | 4 | `node --test pi/product-runtime/test/model-runtime-lifecycle.test.mjs`（缺前置） | exit 0，输出含 `skipped` 与 `SICNU_TEST_PI_NODE_MODULES` |
 | 5 | `python3 scripts/check_translation_freshness.py --repo-root .` | PASS（unfinished=0，new messages=0；再生成幂等） |
@@ -40,7 +42,7 @@
 | 7 | `.build/linux-dev/sicnu_geo_rs_cli --export-catalog <tmp>` | **exit 0**（基线 6），59 sidecars |
 | 8 | `ctest -R 'algorithm_meta|descriptor|capability' -j1` | 100% tests passed（37 tests） |
 | 9 | `git diff --name-only origin/master -- .github` | 无输出 |
-| 10 | `git diff --name-only origin/master` × #2882 开放 PR 文件清单 | 无交集（共享面仅 `.gitignore`/`tests/CMakeLists.txt` 的追加块，已 rebase） |
+| 10 | `git diff --name-only origin/master` × #2882 开放 PR 文件清单 | **实质无交集**：字面共享面仅 `.gitignore`（双方按 runbook 各自追加的白名单块，不同区块、rebase 无冲突）；其余 0 交集（以审查时点 #2882 当前 11 文件清单复核，DECISIONS D-17） |
 | 11 | `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` | 0 |
 | 12 | 存在性断言两条（goal-template 原文） | 输出为空 |
 
@@ -55,7 +57,7 @@
 
 ## Review
 
-三份独立审查（Phase 0 基线审计子代理 + Phase 6 对抗审查 + Standards/Completion-gate 审查）结论见 `.planning/local-gate-green-202612/REVIEW_LOG.md`：**P0 = 0，P1 = 0**，P2/P3 均已修复或已说明。
+三份独立审查（Phase 0 基线审计子代理 + Phase 6 对抗审查 + Standards/Completion-gate 审查，全部只读）结论见 `.planning/local-gate-green-202612/REVIEW_LOG.md`：**P0 = 0，P1 = 0**；P2 ×1（translations 预检与 checker 解析顺序不一致）与 P3 ×6（lifecycle 缺文件分支的 strict 语义、空选择诊断混同、i18n 日志无 `$$`、注释计数口径不可复现、EVIDENCE 编辑残迹、两处 Write-scope 扩张未记录）**全部已修复**；其余为信息级记录。对抗审查的实证面（skip 谓词同面性、变量名一致性、17 条译文逐条语义比对、词表差集空、--strict 语义、目标↔正则锁步）均"已查无发现"。
 
 ## 本机未验证项（如实）
 

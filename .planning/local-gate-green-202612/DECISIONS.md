@@ -30,6 +30,8 @@ Autonomy default 2 规定：未翻译源串属于 #2882 正在改动的文件 �
 
 Autonomy default 1："取两者中在仓库里出现次数多的为规范写法"。盘点（任务族名这一命名空间内，**不含**算子 ID `rs:change_detection`——那是另一命名空间，其 21 处引用不参与族名拼法计数）：作为 taskFamily 值，`change-detection` = 3（算子字面量 ×2：`rs_change_detection_operator.cpp:132`、`rs_change_primitives.cpp:680`；sidecar ×1），`change_detection` = 1（`rs_model_task_operators.cpp:548`）。多数派 + sidecar（`data/**` 本 track 只读、不可改写）与词表现值都用连字符 → **规范 = `change-detection`，别名 = `change_detection`**（校验器内归一映射，`src/operators/` 不在 Write scope、一字不动）。
 
+> **口径附注（审查 #2）**：代码注释与 D-14 采用统一可复现口径（`data/`+`src/` 的 task 值出现次数）：change 对 7:3、raster 对 14:1；本条最初引用的分层计数（含 capability/ 副本）方向一致，仅口径不同。
+
 ## D-7 · `solar_terrain`、`landform_classification` 照原样纳入词表
 
 两个族名带下划线但无连字符孪生体，不属"拼写错误"（Autonomy default 2 的例子是 `clsasification` 这类错拼）；描述符与 sidecar 实际用词如此，且 `src/operators/` 不可改 → 按实际用词纳入词表。
@@ -41,6 +43,8 @@ skip 条件收紧为：`SICNU_TEST_PI_NODE_MODULES` **未定义、空串、或�
 ## D-9 · 门禁 translations 步的 not-executed 判定
 
 `check_translation_freshness.py` exit 2 = 环境错误（lupdate 缺失、输入不可读）→ 门禁记 `notexec translations`（not-executed，不改退出码）；exit 1 = 真实门禁失败 → `fail translations`；exit 0 → PASS。门禁步自身先探测工具（与 node 步 `command -v` 风格一致：`command -v lupdate` 或 `/usr/lib/qt6/bin/lupdate{,-qt6}` 任一在位），缺工具直接 notexec，不再启动子进程。自测里用 `LUPDATE=/nonexistent`（`find_lupdate` 首选 `$LUPDATE`）模拟"工具缺失"路径，不依赖真实缺工具的宿主。
+
+> **审查 #2 P2 后修订**：门禁步内的工具预检被**删除**——预检候选清单缺 `$LUPDATE` 分支，与 checker 解析顺序不一致，构成第二份会漂移的清单。exit 2 → notexec 成为"工具不可用"的唯一机制（checker 的 `find_lupdate()` 是工具检测唯一权威）。自测的坏-wrapper 情形（exit 2）与 python3-缺失情形（门禁自带 notexec）继续锁定该契约。
 
 ## D-10 · `--strict` 的语义
 
@@ -65,3 +69,11 @@ skip 条件收紧为：`SICNU_TEST_PI_NODE_MODULES` **未定义、空串、或�
 ## D-15 · 词表扩容的成员集合 = 运行时被拒集合 ∪ sidecar 实际用词集合
 
 成员新增 42：① 运行时 `--export-catalog` 实测被拒的 22 种（23 减去走别名的 `change_detection`）——这是 Mission（exit 6 → 0）的硬需求；② sidecar 实际使用而词表外、运行时未验证的 20 种（conversion inspection texture-analysis mosaic interpolation feature-extraction band-math tiling terrain-analysis reprojection raster-algebra pansharpening overview-building metadata-editing index-building filtering distance-analysis data-management coordinate-conversion atmospheric-correction）——GOAL 原文"纳入描述符与 sidecar 实际使用的族名"。②当前不被校验器触达，属 GOAL 明文要求而非 YAGNI 违例（校验器是封闭词表的唯一持有者，纳入后未来 provider 注册这些描述符时不再复发）。现词表 26 项**只增不删**（删除未被授权，且 `temporal`/`spectral` 等项被别的调用面引用风险未知）。总计 68 成员 + 2 别名。
+
+## D-16 · 行为级词表用例落在 `tests/test_descriptor_outputs.cpp`（Write scope 的一处经论证扩张）
+
+GOAL Write scope 未枚举该文件，但 GOAL Skills 表对 Phase 4 明确要求 TDD："词表对齐先写'合法族名被拒'的失败用例"。备选落点与取舍：① `test_processing_swarm_w4_46.cpp` 有 validator 相关用例但全是源码文本断言（requireSourceContains），加行为用例需新增描述符构造与校验器链接，与其文件定位不符；② 新建专用测试文件——违反"最小改动"；③ `test_descriptor_outputs.cpp` 已构建真实 AlgorithmDescriptor（含 `AlgorithmDescriptorBuilder`）并链接 processing 框架，加一个最小描述符探针（id + taskFamily）零新增依赖。取 ③。红相实测：修改前 canonical/alias 两节 FAILED（test_descriptor_outputs.cpp:169/175），修改后 Passed。
+
+## D-17 · #2882 文件清单二次漂移的复核（defer 与交集声明再确认）
+
+Phase 6 期间（审查 #3）发现 #2882 清单从 27 文件缩至 11 文件（去掉 `cli_commands.cpp`、`benchmark_runner.cpp`、`output_export.cpp`、`qgswmsprovider.cpp`、`tests/CMakeLists.txt` 等，新增 `rs_classifier_kmeans.cpp`、`output_crypto.cpp`、两个 fixture 等）。取默认：以**审查时点的当前清单**重验两个结论——① 17 条未翻译串所在 10 文件零命中（defer 集仍为空，D-5 维持）；② 本 track diff 与 #2882 的字面交集 = {`.gitignore` }（双方按 runbook 各自追加的白名单块，不同区块、rebase 无冲突）。PR_BODY 的表述据此从"无交集"改为"实质无交集（共享面 `.gitignore` 为不同区块）"。

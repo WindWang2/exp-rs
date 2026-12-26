@@ -26,6 +26,8 @@ Baseline captured: 2026-12-26 · worktree `../exp-rs-local-gate-green-202612` ·
 
 与 Write scope 的实质交集：**无**。共享注册面（两边都会追加行）：`.gitignore`、`tests/CMakeLists.txt`。停止条件（某开放 PR 覆盖 Mission ≥ 50%）不触发。
 
+> **Phase 6 更新（D-17）**：#2882 清单其后缩至 11 文件（去掉 `tests/CMakeLists.txt`、`output_export.cpp` 等；新增 `rs_classifier_kmeans.cpp`、`output_crypto.cpp` 等）。以当前清单复核：17 条翻译源串文件仍零命中（defer 集为空）；本 track diff 的字面交集仅 `.gitignore`（不同区块）。上表保留为 Phase 0 时点快照。
+
 ## 3 · 门禁失败的本机复现（原始输出）
 
 ### 3a · 前置
