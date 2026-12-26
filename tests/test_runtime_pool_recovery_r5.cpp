@@ -74,7 +74,8 @@ struct FixtureEnv
         // that point INTO THE DELETED temporary directory and silently
         // redirect any later worker spawn in this process.
         for ( const char *name : { "SICNU_FAKE_WORKER_PIDFILE", "SICNU_FAKE_WORKER_LOG",
-                                   "SICNU_FAKE_WORKER_MODE", "SICNU_FAKE_WORKER_STDERR" } )
+                                   "SICNU_FAKE_WORKER_MODE", "SICNU_FAKE_WORKER_STDERR",
+                                   "SICNU_WORKER_INHERIT_ENV" } )
         {
             PriorEnv prior;
             prior.name = QByteArray( name );
@@ -94,6 +95,13 @@ struct FixtureEnv
             qputenv( "SICNU_FAKE_WORKER_STDERR", QByteArray( stderrMarker ) );
         else
             qunsetenv( "SICNU_FAKE_WORKER_STDERR" );
+        // #2838 hardened the worker spawn to a credential-safe environment
+        // whitelist, which strips the SICNU_FAKE_WORKER_* instrumentation
+        // channel and leaves the fixture worker unconfigured (never logging
+        // "connected"). The documented deployment opt-in restores full
+        // inheritance for these recovery oracles — env filtering is not the
+        // contract under test here.
+        qputenv( "SICNU_WORKER_INHERIT_ENV", "1" );
     }
 
     ~FixtureEnv()
