@@ -989,18 +989,6 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.error = "invalid split size: must be positive bytes (0 disables split mode)";
     return result;
   }
-  // #2834: split volumes stream NATIVE bytes and never pass through the
-  // delivery-format conversion below — accepting split+format used to
-  // silently ship untransformed volumes while the CLI report still claimed
-  // format=cog/pngw/…. Refuse the combination closed until the pipeline
-  // learns to convert before splitting.
-  if ( options.splitSizeBytes > 0 && options.format != ExportFormat::Native )
-  {
-    result.status = ExportStatus::InvalidDestination;
-    result.error = "invalid combination: split volumes carry native bytes only; "
-                   "--format conversion is not applied in split mode";
-    return result;
-  }
   const bool splitMode = options.splitSizeBytes > 0;
   if ( splitMode && options.format != ExportFormat::Native )
   {

@@ -1015,6 +1015,11 @@ r6_dev.cmd
 !.planning/modularize-project-202612/
 .planning/modularize-project-202612/*
 !.planning/modularize-project-202612/*.md
+# Master test burn-down track planning notes (markdown only).
+!.planning/master-test-burndown-202612/
+.planning/master-test-burndown-202612/*
+!.planning/master-test-burndown-202612/*.md
+
 # Foundation test-debt P2/P3 burn track planning notes (markdown + list table only).
 !.planning/foundation-test-debt-p2p3-burn-202612b/
 .planning/foundation-test-debt-p2p3-burn-202612b/*

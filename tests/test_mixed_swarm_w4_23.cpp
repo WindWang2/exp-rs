@@ -229,9 +229,8 @@ TEST_CASE( "temporal rendering is HiDPI-clean and unknown dates never occupy epo
 
     const std::string panel = readRepoText( "src/app/workbench/temporal_workbench_panel.cpp" );
     requireAll( panel, {
-        "Json::CharReaderBuilder",
-        "reader[\"stackLimit\"] = 64",
-        "catch ( const std::exception &e )",
+        "sicnu::jsonio::parseBounded",
+        "16 * 1024 * 1024",
         "validTimeRange",
         "unknown-date scenes in gutter",
         "gutter entries have no temporal position to click",

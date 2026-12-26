@@ -1063,8 +1063,10 @@ TEST_CASE("cn_products: Sensor profile registry is the band-truth authority",
     REQUIRE(pms.bands[0].wavelengthNm == Catch::Approx(485.0));
     REQUIRE(pms.bands[0].hasCenterWavelengthNm);
     REQUIRE(pms.bands[0].centerWavelengthNm == Catch::Approx(485.0));
-    REQUIRE(pms.bands[0].hasFwhmNm);
-    REQUIRE(pms.bands[0].fwhmNm == Catch::Approx(70.0));
+    // W2b-03 removed the fabricated FWHM values outright: the published
+    // figures were spectral-range widths, and the registry records no FWHM
+    // rather than a wrong one. The honest contract is absence.
+    REQUIRE_FALSE(pms.bands[0].hasFwhmNm);
     REQUIRE(pms.bands[0].spectralRangeUm == "0.45-0.52");
     // Constituents declare what a complete product carries.
     REQUIRE(std::find(pms.constituents.begin(), pms.constituents.end(), "rpc_rpb")
