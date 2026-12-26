@@ -93,7 +93,11 @@ function(catch_discover_tests_impl)
       if(NOT _ctest_file)
         message(FATAL_ERROR "SicnuCatchAddTests: no CTEST_FILE for ${_SICNU_TEST_EXECUTABLE}")
       endif()
-      set(_placeholder_script
+      # string(CONCAT), not a multi-argument set(): set(var "a" "b" "c")
+      # list-joins the fragments with ';' and corrupts the emitted fragment
+      # with stray semicolons (";set_tests_properties...") — a parse error
+      # when CTest includes it (test_catch_forwarding).
+      string(CONCAT _placeholder_script
         "add_test([==[${_placeholder}]==] [==[${_SICNU_TEST_EXECUTABLE}]==] --list-tests)\n"
         "set_tests_properties([==[${_placeholder}]==] PROPERTIES WORKING_DIRECTORY "
         "[==[${_SICNU_TEST_WORKING_DIR}]==])\n")

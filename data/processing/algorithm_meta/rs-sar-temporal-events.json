@@ -1,7 +1,7 @@
 {
   "gpu" : false,
   "id" : "rs:sar_temporal_events",
-  "input" : "",
+  "input" : "raster",
   "output" : "raster",
   "tags" : 
   [

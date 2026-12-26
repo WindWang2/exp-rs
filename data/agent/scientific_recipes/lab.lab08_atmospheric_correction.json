@@ -10,7 +10,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "atmospheric_correction",
+    "intent" : "preprocess",
     "keywords_en" : [ "atmospheric", "correction" ],
     "keywords_zh" : [ "大气校正" ],
     "modality" : "optical"

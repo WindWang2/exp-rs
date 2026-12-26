@@ -470,15 +470,13 @@ TEST_CASE( "committed contract graph snapshot mirrors the live surface",
     // Every rs: record must be welded into the graph snapshot (132 = the
     // 10.0 surface + the census-2.0 coverage sweep).
     CHECK( contractsInGraph >= 132 );
-    // The scanner-scope gap that used to exempt the six cartography: adapters
-    // is closed: #2474 regenerated the snapshot with operator nodes for them
-    // (compose, preflight, validate, repair, export, produce). Every
-    // first-party contract record is welded in now — a record without a node
-    // is a lost node again, not a documented exception. Name every stray so a
-    // regression reads as "which node vanished" instead of a bare boolean.
+    // The former KNOWN scanner-scope gap is closed: the operator scanner
+    // covers src/agent/cartography since the 2026-12-09 sweep, and the six
+    // cartography: adapters (compose / preflight / validate / repair /
+    // export / produce) are welded into the snapshot since #2474. Every
+    // first-party contract record carries an operator node — a record
+    // without one is a regression, never a known gap.
     for ( const std::string &id : graphMissing )
-    {
-        INFO( "contract record without a graph operator node: " << id );
-        CHECK( false );
-    }
+        UNSCOPED_INFO( "contract record without a graph operator node: " << id );
+    CHECK( graphMissing.empty() );
 }

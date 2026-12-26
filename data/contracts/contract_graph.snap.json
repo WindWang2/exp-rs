@@ -1244,6 +1244,12 @@
       "to" : "command.layer.properties"
     },
     {
+      "from" : "layer.relocate",
+      "kind" : "command_help",
+      "origin" : "data/help/commands.json",
+      "to" : "command.layer.relocate"
+    },
+    {
       "from" : "layer.remove",
       "kind" : "command_help",
       "origin" : "data/help/commands.json",
@@ -4938,6 +4944,11 @@
       "origin" : "command_defs.cpp"
     },
     {
+      "id" : "layer.relocate",
+      "kind" : "command",
+      "origin" : "command_defs.cpp"
+    },
+    {
       "id" : "layer.remove",
       "kind" : "command",
       "origin" : "command_defs.cpp"
@@ -6664,6 +6675,11 @@
     },
     {
       "id" : "command.layer.properties",
+      "kind" : "help_topic",
+      "origin" : "data/help/commands.json"
+    },
+    {
+      "id" : "command.layer.relocate",
       "kind" : "help_topic",
       "origin" : "data/help/commands.json"
     },

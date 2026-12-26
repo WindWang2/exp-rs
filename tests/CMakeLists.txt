@@ -24743,3 +24743,20 @@ add_test(
 )
 set_tests_properties(module_registry PROPERTIES TIMEOUT 120 LABELS FAST)
 sicnu_set_test_env(module_registry)
+
+# Derived-data freshness chain (GOAL 04): scripts/dev/check_derived_freshness.py
+# answers "is the committed derived data fresh?" in one command (pre-PR tool;
+# the per-category drift gates above stay the suite's enforcement). This test
+# is the chain's hermetic self-test — verdict follows the data: fresh ⇒ 0,
+# stale ⇒ 1, unknown/empty selection ⇒ 2 — against a throwaway repo root.
+# Category generators and regeneration commands: docs/development/derived-data.md.
+if(Python_EXECUTABLE)
+  add_test(NAME test_derived_data_freshness
+    COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_derived_data_freshness.py")
+  # Seconds-scale and build-tree independent: stays a FAST-tier gate
+  # (a TIMEOUT in [300, 900] would need LABELS SLOW — w6b_55).
+  set_tests_properties(test_derived_data_freshness PROPERTIES
+    TIMEOUT 120
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+  )
+endif()

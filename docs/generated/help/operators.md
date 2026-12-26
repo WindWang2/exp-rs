@@ -1078,7 +1078,7 @@ DEM terrain correction product: terrain-flattened gamma0 with a layover/shadow v
 
 ## SAR Terrain Flattening（operator.rs.sar_terrain_flatten）
 
-Radiometric terrain flattening: sigma0 to gamma0 (sigma0·cosθ0/cosθi) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).
+Radiometric terrain flattening: sigma0 to gamma0 (sigma0·sinθi/sinθ0) using a co-registered DEM in radar geometry. Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).
 
 **原理**：按真实散射面积把 sigma0 归一化为参考椭球/局部入射几何下的 Γ⁰，消除坡面辐射畸变。
 

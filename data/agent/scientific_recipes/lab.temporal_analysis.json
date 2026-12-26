@@ -53,7 +53,7 @@
   },
   "goal_pattern" : 
   {
-    "intent" : "temporal_analysis",
+    "intent" : "temporal",
     "keywords_en" : [ "analysis", "ndvi", "temporal" ],
     "keywords_zh" : 
     [
@@ -63,7 +63,7 @@
       "时序栈",
       "物候参数"
     ],
-    "modality" : "temporal"
+    "modality" : ""
   },
   "preflight" : 
   {

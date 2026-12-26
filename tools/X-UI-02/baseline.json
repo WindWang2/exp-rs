@@ -11,7 +11,7 @@
   },
   "src/app/classification/rs_classify_flowchart_widget.cpp": {
    "fixed_font": 0,
-   "stylesheet_font": 5
+   "stylesheet_font": 0
   },
   "src/app/georeferencer/qgsresidualplotitem.cpp": {
    "fixed_font": 1,
