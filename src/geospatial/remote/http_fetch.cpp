@@ -484,7 +484,8 @@ HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions
       std::vector<std::string> pins;
       std::string pinError;
       const auto pinStatus =
-        offline::resolveForPinning( urlHostOf( current ), urlPortOf( current ), pins, pinError );
+        offline::resolveForPinning( urlHostOf( current ), urlPortOf( current ), pins, pinError,
+                                    static_cast<bool>( options.redirectGuard ) );
       if ( pinStatus == offline::HostPinStatus::PrivateAddress )
       {
         curl_slist_free_all( requestHeaders );

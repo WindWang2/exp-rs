@@ -64,7 +64,7 @@ Json::Value NotificationsTool::inputSchema() const
 {
     Json::Value schema;
     schema["type"] = "object";
-    Json::Value properties( Json::objectValue );
+    Json::Value props( Json::objectValue );
 
     Json::Value sources;
     sources["type"] = "array";
@@ -72,28 +72,28 @@ Json::Value NotificationsTool::inputSchema() const
     sources["description"] = "filter by alert source (observability, "
                              "data-doctor, retention, task-center); "
                              "empty = all";
-    properties["sources"] = sources;
+    props["sources"] = sources;
 
     Json::Value severities;
     severities["type"] = "array";
     severities["items"]["type"] = "string";
     severities["description"] = "filter by severity (info, warning, error); "
                                 "empty = all";
-    properties["severities"] = severities;
+    props["severities"] = severities;
 
     Json::Value unacknowledgedOnly;
     unacknowledgedOnly["type"] = "boolean";
     unacknowledgedOnly["description"] = "only alerts not yet acknowledged";
-    properties["unacknowledgedOnly"] = unacknowledgedOnly;
+    props["unacknowledgedOnly"] = unacknowledgedOnly;
 
     Json::Value limit;
     limit["type"] = "integer";
     limit["minimum"] = 1;
     limit["maximum"] = 1000;
     limit["description"] = "most recent N alerts (default 100)";
-    properties["limit"] = limit;
+    props["limit"] = limit;
 
-    schema["properties"] = properties;
+    schema["properties"] = props;
     return schema;
 }
 

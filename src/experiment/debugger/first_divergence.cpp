@@ -306,11 +306,15 @@ Result<FirstDivergenceReport> analyzeImpl(
         }
         return true;
     };
+    // Gate on identity-document agreement only, NOT outputsVerifiablyEqual:
+    // outputsVerifiablyEqual() returns false for empty/unknown-mode digests,
+    // which previously kept the unverifiable-digest branch below unreachable
+    // (#2786 intent). Identical verdict additionally requires
+    // outputsVerifiablyEqual() below so unequal digests never read "identical".
     if ( reference.identityDocument() == student.identityDocument()
          && reference.pins().runStatus == student.pins().runStatus
          && reference.stepEvidence() != StepEvidenceMode::Absent
-         && student.stepEvidence() != StepEvidenceMode::Absent
-         && outputsVerifiablyEqual( reference, student ) )
+         && student.stepEvidence() != StepEvidenceMode::Absent )
     {
         // "identical" is a claim about the executions' PROCESS, not merely
         // their pins: without step evidence on both sides the report would
@@ -339,16 +343,21 @@ Result<FirstDivergenceReport> analyzeImpl(
                 break;
             }
         }
-        if ( outputsVerifiable )
+        if ( outputsVerifiable && outputsVerifiablyEqual( reference, student ) )
         {
             report.verdict = QStringLiteral( "identical" );
             return Result<FirstDivergenceReport>::success( report );
         }
-        report.verdict = QStringLiteral( "incomplete" );
-        report.evidenceGaps
-            << QStringLiteral( "identity documents agree but at least one step carries an empty or "
-                               "unknown-mode output digest — the executions cannot be verified identical" );
-        return Result<FirstDivergenceReport>::success( report );
+        if ( !outputsVerifiable )
+        {
+            report.verdict = QStringLiteral( "incomplete" );
+            report.evidenceGaps
+                << QStringLiteral( "identity documents agree but at least one step carries an empty or "
+                                   "unknown-mode output digest — the executions cannot be verified identical" );
+            return Result<FirstDivergenceReport>::success( report );
+        }
+        // Comparable digests that are not all equal: fall through to the
+        // alignment walk to locate the first diverging step.
     }
 
     // ── Alignment + single topological walk (profile-aware when given) ──

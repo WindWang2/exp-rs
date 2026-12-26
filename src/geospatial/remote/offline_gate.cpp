@@ -664,7 +664,8 @@ bool isPrivateHostNonResolving( const std::string &hostOrUrl )
 
 HostPinStatus resolveForPinning( const std::string &host, int port,
                                  std::vector<std::string> &entries,
-                                 std::string &errorMessage )
+                                 std::string &errorMessage,
+                                 bool callerGuardSupplied )
 {
     entries.clear();
     errorMessage.clear();
@@ -748,13 +749,22 @@ HostPinStatus resolveForPinning( const std::string &host, int port,
     }
 
     bool privateFound = false;
+    // Two distinct cases:
+    //  - process policy on, OR caller supplied redirectGuard: the guard already
+    //    resolved and judged this hop, so a private answer in this second
+    //    lookup is a rebinding between the two lookups -> refuse (#1485).
+    //  - process policy off and NO caller guard (e.g. range-cache open probe
+    //    for a loopback dev origin): this lookup is the only one and its
+    //    addresses are pinned straight into CURLOPT_RESOLVE below -> no
+    //    TOCTOU window, pin loopback honestly like the IP-literal branch above.
+    const bool refuseResolvedPrivate = blockPrivateNetworks() || callerGuardSupplied;
     std::string addresses;
-    for ( struct addrinfo *p = res; p != nullptr && !privateFound; p = p->ai_next )
+    for ( struct addrinfo *p = res; p != nullptr; p = p->ai_next )
     {
         if ( p->ai_family == AF_INET )
         {
             auto *sa = reinterpret_cast<struct sockaddr_in *>( p->ai_addr );
-            if ( isPrivateIpv4( ntohl( sa->sin_addr.s_addr ) ) )
+            if ( refuseResolvedPrivate && isPrivateIpv4( ntohl( sa->sin_addr.s_addr ) ) )
             {
                 privateFound = true;
                 break;
@@ -763,7 +773,8 @@ HostPinStatus resolveForPinning( const std::string &host, int port,
         else if ( p->ai_family == AF_INET6 )
         {
             auto *sa6 = reinterpret_cast<struct sockaddr_in6 *>( p->ai_addr );
-            if ( isPrivateIpv6( reinterpret_cast<const unsigned char *>( &sa6->sin6_addr ) ) )
+            if ( refuseResolvedPrivate
+                 && isPrivateIpv6( reinterpret_cast<const unsigned char *>( &sa6->sin6_addr ) ) )
             {
                 privateFound = true;
                 break;
