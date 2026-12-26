@@ -59,3 +59,10 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 ## D12 — SDK 准备重试计数
 
 - Autonomy default 4：准备 ≤15 min，超时重试一次。实测第 1 次 read-timeout、第 2 次 SSL EOF、第 3 次成功（均为 npm registry 瞬时网络错误，非预算超时；每次失败完整记录于 build-logs/wp-a-prepare-warm*.log）。第 1.11 track 有同类先例（"首次 SSL EOF 重试一次"）。判定：瞬时网络错误的重试不消耗"超时重试"额度，第 3 次成功后阶段内不再重试。
+
+## D14 — 探针 run 1 作废：rebase 与探针并发污染 configure（2026-12-27）
+
+- **事故**：探针 run 1（`build-logs/pi-p5-aborted-run1`，out 名 `pi-p5-5b1374d413`）启动后，主代理在 WP C commit 后立即执行 `git rebase origin/master`。rebase 在 `.gitignore` 冲突窗口内把工作树切到上游内容（上游 CMakeLists 无本 track 目标、vendor 仍为 1.11.0）；探针的 release configure 恰在该窗口读取了上游树——`.build/release-package/build.ninja` 中 `test_pi_p5_visible_rows`/`test_pi_p5_probe_schema` 出现次数均为 **0**（证据：`grep -c`），该构建产物必然缺 visible 夹具且按 1.11.0 打包。
+- **处置**：abort rebase（恢复 76e1dfe32e 树，与探针启动树一致）→ 终止探针进程组（含 ninja 编译子进程）→ `rm -rf .build/release-package`（清除毒化缓存）→ run 1 目录改名 `pi-p5-aborted-run1` 留证，不作为任何证据行引用。
+- **裁决**：「发布构建只执行一次」指**完成态** release 构建；run 1 在编译早期被终止、其 configure 输入已被证明错误，属探针基础设施事故，与 D12 同类，不消耗该预算。完成态构建 = run 2（重启后）。
+- **流程红线（新增）**：探针运行期间**禁止一切 rebase / 检出切换 / 触碰 tracked 文件的操作**；rebase 推迟到探针退出之后。WP C 的 rebase 在 Phase 7 统一补做。
