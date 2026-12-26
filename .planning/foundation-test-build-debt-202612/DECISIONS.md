@@ -1,0 +1,33 @@
+# DECISIONS — foundation-test-build-debt-202612
+
+Autonomy=full：所有裁决在此登记（选项 + 采用的默认）。
+
+## D-001 · 构建预设名映射
+GOAL 写的 development preset `build-dev` 在 `CMakePresets.json` 中不存在（预设集：base/linux-dev/win-dev/dev-default/offline-lab/ci-fast/ci-full/sanitizer-debug/release-package）。AGENTS.md §2 与 presets 均指向 `linux-dev`，binaryDir = `.build/linux-dev`。选项：(a) 新增 build-dev 预设（超 Write scope，拒绝）；(b) 映射到 `linux-dev`（采纳）。→ GOAL 中所有 `build-dev` / `-C build-dev` 一律按 `.build/linux-dev` 执行。
+
+## D-002 · 债务口径：解析器而非 raw grep
+GOAL 的 249/44 等数字来自文本出现口径，会把 helper 定义体与注释计入、且不区分目标归属。Autonomy default #1 已定解析器为准。Phase 0 实测：236 唯一源 / 1,115 次目标级编译 / 168 个 ≥2 命中；`rs_scan_pool.cpp` 真实被 66 个目标编译（非 44）。BASELINE §3.1 有逐项对账。
+
+## D-003 · gate 3（ctest -N 用例集合）的落地口径
+`catch_discover_tests` 是 PRE_TEST：用例枚举需二进制已构建；GOAL 同时禁止全量构建 1,669 个二进制。选项：(a) 全量构建后做全树 ctest -N（与 GOAL 资源规则冲突，拒绝）；(b) 三层口径（采纳）：① 构建图目标名集合 Phase0 vs 收尾差集为空（ninja -t targets）；② 已构建二进制集合一致的前提下 ctest -N json-v1 名称集合差集为空；③ 每轮改动目标夹具库前后各一次 ctest -N + 实跑比对。BASELINE §6 存档。
+
+## D-004 · 暂缓集合按 Phase 0 实测重建
+#2882 文件清单已从 GOAL 撰写时的 22 个增长到 ~100 个（24 个测试 `.cpp`，GOAL 列举的 15 个已被部分合入/替换）；新增 #2917 触及 `tests/CMakeLists.txt`。处理：暂缓集合以 `gh pr view 2882 --json files` 的实测清单为准（BASELINE §2）；`test_descriptor_outputs`（#2917 唯一测试 .cpp）谨慎起见一并暂缓。
+
+## D-005 · 夹具库实现形态：STATIC（非 OBJECT）
+选项：(a) OBJECT 库经 `$<TARGET_OBJECTS:>` 注入（tests 文件头部注释记录过 OBJECT + AUTOMOC OFF 的坑，且 genex 注入无 target 级依赖边，历史教训在 sicnu_test_crash_report）；(b) STATIC 库 + 普通 `target_link_libraries`（采纳）。理由：STATIC 链接语义与"直接编译进二进制"对消费端完全同构（按需拉对象、符号解析顺序一致），依赖边自动建立，AUTOMOC ON 可用，不需要改动每个消费目标的注入方式。`--whole-archive` 不使用。
+
+## D-006 · 夹具库 AUTOMOC 与包含路径
+对话框族源是 Qt GUI 对象（Q_OBJECT），原测试目标以 `AUTOMOC ON` + `target_include_directories(${CMAKE_SOURCE_DIR}/src …)` 编译它们。夹具库设 `AUTOMOC ON`、同源 include 目录（`src/`、`src/stubs` 等）、`CMAKE_SOURCE_DIR` 定义，确保宏展开与原编译逐字一致。
+
+## D-007 · 桩与夹具库的关系
+Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` 不含这些源对应的桩）。`mcp_server.cpp` 组的消费目标带支持桩（interaction 假工具等），但桩属于测试目标侧而非源侧——夹具库只收生产源；若某组实测存在"必须与源同库编译"的桩（链接期冲突），按 Autonomy default #2 回退并评估 `needs-source-seam`。
+
+## D-008 · 每轮范围与构建目标集
+每轮 = 一个分组（或 ≤12 个测试目标）。轮内构建 = 该轮全部改动目标（夹具库前后各一次）。跨轮不重复构建未改动目标。轮预算 30 分钟超时 → 记 EVIDENCE.md + 轮末重试一次。
+
+## D-009 · 消费目标改法
+把源列表中的生产 `.cpp` 行删除，目标已链接的库列表追加 `test_fixture_<group>`。`sicnu_add_dialog_test` 的固定列表行从 helper 体内移除（helper 签名不变——`EXTRA_LIBS`/`SOURCES` 等既有参数全部保留），helper 体内改为 `target_link_libraries(${NAME} PRIVATE test_fixture_dialog)` 等价物；helper 的既有调用点零改动。
+
+## D-010 · 债务计数对"1 次目标"的源不动
+168 个 ≥2 命中是工作清单；68 个单目标源保持原样（把它们也搬进夹具库只会增加一层间接而无收益，且把"单目标源"也算债会无限扩张清单口径）。脚本 `--min-count` 默认 2 锁定该口径。
