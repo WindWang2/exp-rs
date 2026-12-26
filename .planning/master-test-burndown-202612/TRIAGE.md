@@ -177,3 +177,31 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 ### 方法论新增
 - **判别实验模式**：当测试/fixture/传输三层纠缠时，用最小独立 binary 打正常服务器二分（本次证明传输健康→锁定 oracle）——`g++ 直链 libsicnu_geospatial.a -lcurl -ljsoncpp -lgdal` 秒级构建
 - oracle 陈旧率持续高企：本波 4/5 修复为 oracle 跟踪刻意演进而非生产缺陷
+
+
+## #2883 合并后重和解（batch 17-18, 2026-12-26）
+
+并行 PR `#2883`（Antigravity, 全量快速套件余留清零）与本战役**收敛重复修复**——
+双方独立实破同一批根因：benchmark `#2785` 计数（对方语义更优：矩阵轴不掺
+幽灵类）、output_export split 死分支、wms_provider 置空抢先、cli needs-value、
+threaded loopback fixture（连 `#2846` QWaitCondition 归因都一致）、experiment
+debugger 死守卫、r31 系列。合并策略：冲突面全取对方（master 权威），独有
+价值存活：kmeans attempts 3→10（对方未触碰实现）、gdal_errors CWD 修复、
+cbers B5-B8 领域裁决、crypto shim 死代码删除（对方仅退役 target）。
+
+**合并态验证全绿**（offscreen, 12552 目标全量构建后）：
+experiment_debugger 575/64、benchmark_r4 57/8、remote_probe 24/2、r31_t02
+255/5、r31_t01 22/1、r35_t04 321/14、cn_product_fixtures 282/3、
+runtime_pool_recovery 221/15、wiring_drift 85/12、gdal_errors 15/8、
+cli_outputs_crypto 端到端全绿。rs:infer 单败为 `SICNU_SOURCE_DIR` 环境
+变量假阳性（手动调用缺 ctest harness 注入），带变量重跑 28/1 绿。
+
+**batch 18 增量**：macOS Tier-3 编译修复——`output_crypto.cpp` getentropy()
+仅引 `<unistd.h>`，macOS 独占 `<sys/random.h>` 声明（master 预存缺陷，
+`#2883` CI 实证）。上节"残余深水"1-4 项全部由 `#2883` 覆盖关闭；
+唯一杂交事故为 test_experiment_debugger 测试体拼接不连贯，已整体取
+`#2883` 连贯版。
+
+**战役终态**：94 基线 = 修复实证 ~30 + `#2883` 收敛覆盖 ~40 + 核销候选
+~24。剩余闸门：新鲜 master CI（核销确认）+ macOS leg（batch 18 修复
+待 CI 实证）。
