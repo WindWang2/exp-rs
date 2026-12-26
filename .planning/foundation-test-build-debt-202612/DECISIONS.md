@@ -49,3 +49,14 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 
 ## D-016 · 审计修复轨迹
 子代理 #1 审出 2 个 P0（bare 操作数解引用、include 处理）。修复过程中引入过一个回归（PARSE_ARGV 前缀在 strip 之前计算 → 前缀错位），由即时 diff（old/new JSON 对账）发现并当场修复；教训：每改解析器必跑 --file 抽样套（atmospheric_dialog/temporal_time/gdal_dataset_wrapper/mission_run_authority 四个探针已记入 EVIDENCE）。
+
+## D-017 · 夹具库构建清单（R1/R2b 实测教训汇总）
+每个 Qt 夹具组必须满足：
+1. `AUTOMOC OFF` + `qt6_wrap_cpp(... TARGET <fixture>)`，moc 清单 = **实现体 .cpp 在夹具内**的 Q_OBJECT 头（跨界头如 `task_center.h`/`data_manager.h` 的实现体在生产库 → 不入夹具 moc 清单，其 moc 符号仍由生产库供给，保持现状语义）。
+2. 夹具链接其源所 include 的 Qt 模块（R2b 实测：run_history_dialog.h 需 QWidget → Qt6::Widgets 必须在夹具链接面）。
+3. include 目录复刻消费方编译表面（`src`、`src/app`、`CMAKE_BINARY_DIR`）。
+4. `CMAKE_SOURCE_DIR` 定义 PUBLIC 或 PRIVATE 与消费方一致。
+5. 后台命令链一律绝对路径（R2b 首次 after 构建因相对 `cd` 失败而静默跳过；且 stale 二进制的 rc=0 是假证据——重跑前必须核对二进制 mtime）。
+
+## D-018 · R3 夹具边界：workbench_shell 与 agent_tools 分立
+`test_fixture_workbench_shell`（21 个 `src/app/workbench/*.cpp` + 10 个同实现体 Q_OBJECT 头）服务异构消费集（33+ 目标，按需拉对象）；`test_fixture_agent_tools`（mission_tools/spatial_tool_registry/spatial_contracts/harness_actions 4 个 agent 源）服务 mission 门禁族。mission 门禁（17 源列表经 include 变量）改链两个夹具 + 保留其剩余直接源（`SICNU_MISSION_RUNTIME_SOURCES_FULL` 变量本身不动语义——门禁 helper 的源列表参数改为"夹具链接 + 差集直接编译"或者整表搬移，按轮内实测决定）。

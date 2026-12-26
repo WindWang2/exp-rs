@@ -726,15 +726,59 @@ sicnu_add_dialog_test(test_notification_center_dialog
   TEST_PREFIX "test_notification_center_dialog::"
 )
 
+# Test fixture library (test-build-debt track): the run-history panel cluster
+# (dialog + model/delegate/aggregate model) shared by the three run-history
+# dialog tests. Same per-header moc pattern as test_fixture_dialog.
+set(TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.h
+  ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.h
+  ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.h
+  ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.h
+)
+qt6_wrap_cpp(TEST_FIXTURE_RUN_HISTORY_MOC_SRCS
+  ${TEST_FIXTURE_RUN_HISTORY_MOC_HEADERS}
+  TARGET test_fixture_run_history
+)
+add_library(test_fixture_run_history STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
+  ${TEST_FIXTURE_RUN_HISTORY_MOC_SRCS}
+)
+set_target_properties(test_fixture_run_history PROPERTIES AUTOMOC OFF)
+# Compile/link surface mirrors what sicnu_add_dialog_test consumers use for
+# these sources (Qt + qgis + the shell-stack libraries the panel touches).
+target_link_libraries(test_fixture_run_history PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Concurrent
+  qgis_core
+  qgis_gui
+  sicnu_jobs
+  sicnu_operators
+  sicnu_task_center
+  sicnu_processing
+  sicnu_data
+  Sicnu::run_history_core
+  Sicnu::session_core
+)
+target_include_directories(test_fixture_run_history PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_fixture_run_history PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
 # GOAL 04 WP B — run history panel (offscreen, thin shell over the Qt-free
 # run-history core): newest-first projection, search + the four filters,
 # details pane, pin and the outputs link seam.
 sicnu_add_dialog_test(test_run_history_dialog
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
-  SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
-          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
-          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
-  EXTRA_LIBS Sicnu::run_history_core
+  EXTRA_LIBS test_fixture_run_history
+             Sicnu::run_history_core
              Sicnu::session_core
   TEST_PREFIX "test_run_history_dialog::"
 )
@@ -743,11 +787,8 @@ sicnu_add_dialog_test(test_run_history_dialog
 # drift against the current descriptor, and the resubmission through
 # TaskCenter (the original seam) with the rerun landing as its own record.
 sicnu_add_dialog_test(test_run_rerun
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
-  SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
-          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
-          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
-  EXTRA_LIBS Sicnu::run_history_core
+  EXTRA_LIBS test_fixture_run_history
+             Sicnu::run_history_core
              Sicnu::session_core
   TEST_PREFIX "test_run_rerun::"
 )
@@ -757,11 +798,8 @@ sicnu_add_dialog_test(test_run_rerun
 # projects" toggle (model swap, unreadable annotation, write lock-out, the
 # jump-to-project seam).
 sicnu_add_dialog_test(test_run_history_cross_project
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/run_history_dialog.cpp
-  SOURCES ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_model.cpp
-          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_delegate.cpp
-          ${CMAKE_SOURCE_DIR}/src/app/run_history/run_history_aggregate_model.cpp
-  EXTRA_LIBS Sicnu::run_history_core
+  EXTRA_LIBS test_fixture_run_history
+             Sicnu::run_history_core
              Sicnu::session_core
   TEST_PREFIX "test_run_history_cross_project::"
 )
