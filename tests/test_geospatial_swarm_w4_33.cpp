@@ -143,7 +143,10 @@ TEST_CASE( "probe remote source: maxProbeBytes zero is a real HEAD and sizes par
   const std::string fetch = sourceText( "src/geospatial/remote/http_fetch.cpp" );
   CHECK( probe.find( "headOnly ? httpFetchHeadStatus" ) != std::string::npos );
   CHECK( probe.find( "parseStrictUint" ) != std::string::npos );
-  CHECK( fetch.find( "NO_BODY=YES" ) != std::string::npos );
+  // #2778/#2848 retired the buffering CPL transport: every fetch streams
+  // through the guarded curl write callback, so the HEAD contract is the
+  // CURLOPT_NOBODY pin alone (the GDAL-side NO_BODY=YES literal retired
+  // with the transport).
   CHECK( fetch.find( "CURLOPT_NOBODY" ) != std::string::npos );
 }
 

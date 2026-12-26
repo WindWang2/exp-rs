@@ -141,3 +141,12 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 - **已修复**：两例补 `SICNU_REMOTEMAP_ALLOW_PRIVATE=1` opt-in（`#2842` SSRF 守卫刻意阻断 loopback，测试 fixture 正属被拦形态）。第一例（stub fetcher 接线证明）因此转绿——隔离与全量运行均绿
 - **残余**：第二例（production path 实况 loopback fetch）从 Error(7) 推进到 **Offline(5)**——过了守卫但 QgsBlockingCapabilitiesFetcher 实况抓取无 HTTP status。排除清单：代理环境无、LoopbackWmsServer fixture 健康、qgsblockingnetworkrequest 近期仅 dead-store 清理、test_network_probe 单元族全绿但**无一例用真 blocking fetcher 打 loopback**——实况抓取路径无单元覆盖。残余嫌疑：`#2846` byte-budget feedback 接线（downloadProgress lambda 取消语义）、Qt setTransferTimeout 与 vendored blocking 实现交互、QgsSettings 代理残留
 - **移交建议**：最小复现 = 写一只用真 QgsBlockingCapabilitiesFetcher 打 loopback 的单元测试，在 test_network_probe 里跑——若绿则问题在 ProjectContext 集成路径，若红则 `#2846` 接线本体
+
+
+## io_remote_range 深 narrowing（强线索移交）
+
+- 失败现象：probe.httpStatus 既非 200 亦非 0；fixture 服务器日志 `[SRV] 404 for path ` ——**路径为空**
+- 已排除：ResourceUri::parse/canonical 对 `http://127.0.0.1:PORT/fixture.tif` 完全正确（最小探针实证：kind=4 host/path/query 无误）；循环重定向守卫/probe_remote 逻辑表面正确
+- 空路径的含义：请求行出现两个连续空格（`GET  HTTP/1.1`）或 fixture 读到不完整请求头。两个待查方向：(a) httpFetch 内 host-pinning CURLOPT_RESOLVE 与 URL 重写交互（`#2778/#2848` curl 迁移后）；(b) fixture server 的读取在 curl 8.x 分段发送下吞掉首段——若 (b) 则 fixture 本身需 tolerance 修复
+- 最小复现资产：`/tmp/uriprobe.cpp` 模式（g++ 直链 libsicnu_geospatial.a）可秒级验证任何 URL 处理假设
+- 注：CI 与本地同败 = 真断裂非环境
