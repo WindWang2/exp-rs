@@ -1037,3 +1037,7 @@ r6_dev.cmd
 !.planning/foundation-fast-suite-green-202612c/
 .planning/foundation-fast-suite-green-202612c/*
 !.planning/foundation-fast-suite-green-202612c/*.md
+# Local-gate-green track (GOAL 01: 本地门禁转绿 — lifecycle 前置如实跳过/翻译新鲜度清零/任务分类法词表对齐/门禁脚本可判定性) planning notes (markdown only).
+!.planning/local-gate-green-202612/
+.planning/local-gate-green-202612/*
+!.planning/local-gate-green-202612/*.md
