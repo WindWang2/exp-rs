@@ -1063,8 +1063,15 @@ TEST_CASE("cn_products: Sensor profile registry is the band-truth authority",
     REQUIRE(pms.bands[0].wavelengthNm == Catch::Approx(485.0));
     REQUIRE(pms.bands[0].hasCenterWavelengthNm);
     REQUIRE(pms.bands[0].centerWavelengthNm == Catch::Approx(485.0));
-    REQUIRE(pms.bands[0].hasFwhmNm);
-    REQUIRE(pms.bands[0].fwhmNm == Catch::Approx(70.0));
+    // W2b-03 data ruling (70a6e7d9a2, 2026-12-08): the Gaofen FWHM values in
+    // gaofen.json were derived from spectral-range widths, not published FWHM
+    // ("the fabricated Gaofen FWHM values are gone" — STATE.md W2b-03), and
+    // were removed. sensor_profile.h:42 defines fwhm as "documented FWHM
+    // (never a range width)". The registry therefore declares NO fwhm for
+    // GF-1 PMS, pinned by test_buildci_swarm_w2b_03.cpp
+    // ("sensor profiles use published identifiers and real FWHM data").
+    // Spectral range itself stays explicit and asserted right below.
+    CHECK_FALSE(pms.bands[0].hasFwhmNm);
     REQUIRE(pms.bands[0].spectralRangeUm == "0.45-0.52");
     // Constituents declare what a complete product carries.
     REQUIRE(std::find(pms.constituents.begin(), pms.constituents.end(), "rpc_rpb")

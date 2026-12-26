@@ -476,10 +476,13 @@ TEST_CASE( "executor cancel reaches the engine and reports a cancelled outcome",
                     result["output"] = "/tmp/r28t03_slow_never_completes.tif";
                     return result;
                 }
-                std::atomic< int > *mSlices;
+                // Hold the shared_ptr (not a raw pointer) so the counter outlives
+                // the worker thread even when poll() returns on the cancelled run
+                // state before this operator has exited run().
+                std::shared_ptr< std::atomic< int > > mSlices;
             };
             auto op = std::make_unique< SlowOperator >();
-            op->mSlices = slicesDone.get();
+            op->mSlices = slicesDone;
             return op;
         } );
     const auto unregisterSlow = qScopeGuard( [] {

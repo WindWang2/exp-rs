@@ -23,9 +23,13 @@
 #include <json/json.h>
 
 #include <functional>
+#include <list>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 struct sqlite3;
@@ -137,7 +141,21 @@ class RunRecordStore
     sqlite3 *m_db = nullptr;
     std::string m_dbPath;
     /// Memory-only fallback (m_db == nullptr), same semantics, capped too.
-    std::vector<RunRecord> m_memory;
+    /// list + id/unpinned indexes make dedup, find/pin/unpin and oldest-unpinned
+    /// eviction O(1)/O(log N) instead of an O(N) scan plus vector erase/move per
+    /// completed short job (quadratic drain cliff once m_memory hits the cap).
+    using MemoryRowIt = std::list<RunRecord>::iterator;
+    using UnpinnedIndex =
+        std::multimap<std::pair<long long, long long>, MemoryRowIt>;
+    struct MemoryEntry
+    {
+        MemoryRowIt row;
+        UnpinnedIndex::iterator unpinnedIt{};
+        bool inUnpinned = false;
+    };
+    std::list<RunRecord> m_memory;
+    std::unordered_map<std::string, MemoryEntry> m_memoryById;
+    UnpinnedIndex m_memoryUnpinned;
     bool m_openAttempted = false;
 };
 

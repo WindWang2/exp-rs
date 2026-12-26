@@ -266,7 +266,6 @@ TraceParse parseTrace( const std::string &jsonText )
 	}
 
 	AgentTrace trace;
-	trace.raw = root;
 
 	if ( !isNonEmptyString( root["trace_id"] ) )
 	{
@@ -494,6 +493,11 @@ TraceParse parseTrace( const std::string &jsonText )
 		return result;
 	}
 
+	// Populate the raw document copy only on a validated success path:
+	// rejected documents (e.g. >100000 steps over the budget) otherwise
+	// deep-copy and immediately re-destroy a 100k-entry Json tree in trace.raw,
+	// doubling peak heap churn for a payload no caller receives.
+	trace.raw = std::move( root );
 	result.parsed = std::move( trace );
 	return result;
 }

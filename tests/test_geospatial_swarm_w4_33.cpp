@@ -143,8 +143,10 @@ TEST_CASE( "probe remote source: maxProbeBytes zero is a real HEAD and sizes par
   const std::string fetch = sourceText( "src/geospatial/remote/http_fetch.cpp" );
   CHECK( probe.find( "headOnly ? httpFetchHeadStatus" ) != std::string::npos );
   CHECK( probe.find( "parseStrictUint" ) != std::string::npos );
-  CHECK( fetch.find( "NO_BODY=YES" ) != std::string::npos );
-  CHECK( fetch.find( "CURLOPT_NOBODY" ) != std::string::npos );
+  // httpFetch now drives libcurl directly: HEAD is expressed through
+  // `if ( headRequest ) curl_easy_setopt( handle, CURLOPT_NOBODY, 1L );`
+  // (http_fetch.cpp) rather than a "NO_BODY=YES" config literal.
+  CHECK( fetch.find( "CURLOPT_NOBODY, 1L" ) != std::string::npos );
 }
 
 TEST_CASE( "offline gate source: private-host resolution failure stays fail-closed [R1-geospatial-P3-32]",

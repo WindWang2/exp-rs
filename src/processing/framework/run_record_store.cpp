@@ -410,12 +410,21 @@ long long RunRecordStore::append( const RunRecord &record )
         // Memory-only fallback: same dedup + cap semantics, session lifetime.
         // First write wins — identical to the DB path (a repeated terminal
         // write is the idempotence backstop, not new information).
-        for ( size_t i = 0; i < m_memory.size(); ++i )
-        {
-            if ( m_memory[i].executionId == record.executionId )
-                return static_cast<long long>( i ) + 1;
-        }
+        const auto found = m_memoryById.find( record.executionId );
+        if ( found != m_memoryById.end() )
+            return static_cast<long long>(
+                       std::distance( m_memory.begin(), found->second.row ) )
+                   + 1;
         m_memory.push_back( record );
+        MemoryRowIt rowIt = std::prev( m_memory.end() );
+        MemoryEntry entry{ rowIt, UnpinnedIndex::iterator(), false };
+        if ( rowIt->pinnedAtMs == 0 )
+        {
+            entry.unpinnedIt = m_memoryUnpinned.emplace(
+                std::make_pair( rowIt->finishedAtMs, rowIt->startedAtMs ), rowIt );
+            entry.inUnpinned = true;
+        }
+        m_memoryById.emplace( record.executionId, entry );
         trimLocked();
         return static_cast<long long>( m_memory.size() );
     }
@@ -501,22 +510,17 @@ void RunRecordStore::trimLocked()
     if ( !m_db )
     {
         // Evict oldest UNPINNED first (pinned rows survive; GOAL default 4).
+        // Tie order among equal (finishedAtMs, startedAtMs) is multimap insertion
+        // order, matching the previous first-index tie rule for appended rows.
         while ( static_cast<long long>( m_memory.size() ) > kMaxRecords )
         {
-            auto victim = m_memory.end();
-            for ( auto it = m_memory.begin(); it != m_memory.end(); ++it )
-            {
-                if ( it->pinnedAtMs != 0 )
-                    continue;
-                if ( victim == m_memory.end()
-                     || it->finishedAtMs < victim->finishedAtMs
-                     || ( it->finishedAtMs == victim->finishedAtMs
-                          && it->startedAtMs < victim->startedAtMs ) )
-                    victim = it;
-            }
-            if ( victim == m_memory.end() )
+            if ( m_memoryUnpinned.empty() )
                 return; // everything pinned — keep (pinned volume is bounded by usage)
-            m_memory.erase( victim );
+            const auto uIt = m_memoryUnpinned.begin();
+            MemoryRowIt rowIt = uIt->second;
+            m_memoryUnpinned.erase( uIt );
+            m_memoryById.erase( rowIt->executionId );
+            m_memory.erase( rowIt );
         }
         return;
     }
@@ -665,10 +669,10 @@ std::optional<RunRecord> RunRecordStore::find( const std::string &executionId ) 
     std::lock_guard<std::mutex> lock( m_mutex );
     if ( !m_db )
     {
-        for ( const RunRecord &row : m_memory )
-            if ( row.executionId == executionId )
-                return row;
-        return std::nullopt;
+        const auto it = m_memoryById.find( executionId );
+        if ( it == m_memoryById.end() )
+            return std::nullopt;
+        return *it->second.row;
     }
     sqlite3_stmt *stmt = nullptr;
     std::optional<RunRecord> found;
@@ -696,13 +700,17 @@ bool RunRecordStore::pin( const std::string &executionId, long long atMs )
     std::lock_guard<std::mutex> lock( m_mutex );
     if ( !m_db )
     {
-        for ( RunRecord &row : m_memory )
-            if ( row.executionId == executionId )
-            {
-                row.pinnedAtMs = atMs;
-                return true;
-            }
-        return false;
+        const auto it = m_memoryById.find( executionId );
+        if ( it == m_memoryById.end() )
+            return false;
+        MemoryEntry &entry = it->second;
+        entry.row->pinnedAtMs = atMs;
+        if ( entry.inUnpinned )
+        {
+            m_memoryUnpinned.erase( entry.unpinnedIt );
+            entry.inUnpinned = false;
+        }
+        return true;
     }
     sqlite3_stmt *stmt = nullptr;
     bool updated = false;
@@ -725,13 +733,19 @@ bool RunRecordStore::unpin( const std::string &executionId )
     std::lock_guard<std::mutex> lock( m_mutex );
     if ( !m_db )
     {
-        for ( RunRecord &row : m_memory )
-            if ( row.executionId == executionId )
-            {
-                row.pinnedAtMs = 0;
-                return true;
-            }
-        return false;
+        const auto it = m_memoryById.find( executionId );
+        if ( it == m_memoryById.end() )
+            return false;
+        MemoryEntry &entry = it->second;
+        entry.row->pinnedAtMs = 0;
+        if ( !entry.inUnpinned )
+        {
+            entry.unpinnedIt = m_memoryUnpinned.emplace(
+                std::make_pair( entry.row->finishedAtMs, entry.row->startedAtMs ),
+                entry.row );
+            entry.inUnpinned = true;
+        }
+        return true;
     }
     sqlite3_stmt *stmt = nullptr;
     bool updated = false;

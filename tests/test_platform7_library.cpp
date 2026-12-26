@@ -112,6 +112,8 @@ struct DraftFixture
             { QStringLiteral( "model_id" ), QStringLiteral( "segformer" ) },
             { QStringLiteral( "model_digest" ), QStringLiteral( "deadbeef" ) },
             { QStringLiteral( "threshold" ), 0.5 },
+            { QStringLiteral( "generation_config" ),
+              QJsonObject{ { QStringLiteral( "mode" ), QStringLiteral( "platform7-fixture" ) } } },
         };
         s.workflowProvenance =
             QJsonObject{ { QStringLiteral( "operator" ), QStringLiteral( "rs:classify" ) } };

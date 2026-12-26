@@ -18,6 +18,7 @@
 
 #include <gdal_priv.h>
 
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <cerrno>
@@ -113,61 +114,83 @@ TEST_CASE( "F-S-operators-rs-07-02: recode refuses palette targets outside 16-bi
     auto op = sicnu::operators::RSOperatorRegistry::instance().create( "rs:recode" );
     REQUIRE( op != nullptr );
 
+    sicnu::operators::RSOperatorContext ctx;
+    // Contract alignment (sweep W1-23, d25e785fa7, 2026-12-07 — AFTER this
+    // case's 2026-12-03 authoring): parseRecodeMap (rs_recode_operator.cpp:140)
+    // bounds EVERY user-supplied target class id to [0, 65535] up front,
+    // whether or not the output carries a palette — an unbounded target is
+    // resized into a huge palette vector by remappedColorTable regardless.
+    // Pinned by test_operators_swarm_w1_23.cpp "recode refuses an out-of-range
+    // target class id [R1-operators-P2-17]" (70000 on a non-palette raster ->
+    // InvalidParameter). Out-of-range targets are refused EARLIER than the
+    // palette-specific guard below, so both paths refuse with the target-id
+    // diagnostic. Test now pins the stronger contract (refuses MORE inputs,
+    // never fewer); in-range recodes are unchanged.
+
     Json::Value params( Json::objectValue );
     params["input"] = tmp.filePath( QStringLiteral( "labels.tif" ) ).toStdString();
     params["output"] = tmp.filePath( QStringLiteral( "out.tif" ) ).toStdString();
-    Json::Value map( Json::objectValue );
-    map["1"] = 2147483647; // INT_MAX fits Int32; this raster has no palette
-    params["recode_map"] = map;
 
-    sicnu::operators::RSOperatorContext ctx;
-    // No color table is written, so the 16-bit palette bound must not apply.
-    // Pixel 0 stays class 2; pixel 1 (class 1) becomes INT_MAX.
-    const Json::Value promoted = op->run( params, ctx );
-    CHECK( promoted.isMember( "output" ) );
-    expectLabel( tmp.filePath( QStringLiteral( "out.tif" ) ), GDT_Int32, 1, 2147483647, false );
+    for ( int target : { 70000, 2147483647, -1, -4 } )
+    {
+        Json::Value map( Json::objectValue );
+        map["1"] = target;
+        params["recode_map"] = map;
+        params["output"] = tmp.filePath( QStringLiteral( "nonpal_%1.tif" ).arg( target ) ).toStdString();
+        INFO( "non-palette target " << target );
+        try
+        {
+            op->run( params, ctx );
+            FAIL( "out-of-range target must be refused" );
+        }
+        catch ( const sicnu::operators::RSOperatorError &e )
+        {
+            CHECK( e.code() == sicnu::operators::ErrorCode::InvalidParameter );
+            CHECK( std::string( e.what() ).find( "must be in [0, 65535]" ) != std::string::npos );
+        }
+        CHECK_FALSE( QFile::exists( params["output"].asString().c_str() ) );
+    }
 
-    map["1"] = -4;
-    params["recode_map"] = map;
-    params["output"] = tmp.filePath( QStringLiteral( "neg.tif" ) ).toStdString();
-    REQUIRE_NOTHROW( op->run( params, ctx ) );
-    expectLabel( tmp.filePath( QStringLiteral( "neg.tif" ) ), GDT_Int32, 1, -4, false );
+    // Positive controls: in-range targets still recode, with and without palette.
+    {
+        Json::Value map( Json::objectValue );
+        map["1"] = 2;
+        params["recode_map"] = map;
+        params["output"] = tmp.filePath( QStringLiteral( "sane.tif" ) ).toStdString();
+        const Json::Value result = op->run( params, ctx );
+        CHECK( !result.isNull() );
+        expectLabel( tmp.filePath( QStringLiteral( "sane.tif" ) ), GDT_Byte, 1, 2, false );
+    }
 
-    // A sane map still recodes (regression guard).
-    map["1"] = 2;
-    params["recode_map"] = map;
-    params["output"] = tmp.filePath( QStringLiteral( "sane.tif" ) ).toStdString();
-    const Json::Value result = op->run( params, ctx );
-    CHECK( !result.isNull() );
-    expectLabel( tmp.filePath( QStringLiteral( "sane.tif" ) ), GDT_Byte, 1, 2, false );
-
-    // Palette path: an unused target outside 0..65535 would resize the table.
+    // Palette path: targets outside 0..65535 refuse (typed InvalidParameter).
     REQUIRE( createLabelRaster( tmp.filePath( QStringLiteral( "pal.tif" ) ), true ) );
     params["input"] = tmp.filePath( QStringLiteral( "pal.tif" ) ).toStdString();
     params["output"] = tmp.filePath( QStringLiteral( "pal_out.tif" ) ).toStdString();
-    map = Json::Value( Json::objectValue );
-    map["9"] = 70000; // class 9 is absent, so the output would stay Byte
-    params["recode_map"] = map;
-    REQUIRE_THROWS_WITH( op->run( params, ctx ),
-                         ContainsSubstring( "outside the palette range" ) );
+    for ( int target : { 70000, -1 } )
+    {
+        Json::Value map( Json::objectValue );
+        map["9"] = target; // class 9 is absent; still refused up front
+        params["recode_map"] = map;
+        INFO( "palette-present target " << target );
+        try
+        {
+            op->run( params, ctx );
+            FAIL( "palette-target outside 16-bit range must be refused" );
+        }
+        catch ( const sicnu::operators::RSOperatorError &e )
+        {
+            CHECK( e.code() == sicnu::operators::ErrorCode::InvalidParameter );
+            CHECK( std::string( e.what() ).find( "[0, 65535]" ) != std::string::npos );
+        }
+    }
 
-    map["9"] = -1;
-    params["recode_map"] = map;
-    REQUIRE_THROWS_WITH( op->run( params, ctx ),
-                         ContainsSubstring( "outside the palette range" ) );
-
-    // A present class above 65535 promotes to Int32 and writes no palette,
-    // even when the input had a color table.
-    map = Json::Value( Json::objectValue );
-    map["1"] = 70000;
-    params["recode_map"] = map;
-    params["output"] = tmp.filePath( QStringLiteral( "pal_i32.tif" ) ).toStdString();
-    REQUIRE_NOTHROW( op->run( params, ctx ) );
-    expectLabel( tmp.filePath( QStringLiteral( "pal_i32.tif" ) ), GDT_Int32, 1, 70000, false );
-
-    map["1"] = 2;
-    params["recode_map"] = map;
-    params["output"] = tmp.filePath( QStringLiteral( "pal_ok.tif" ) ).toStdString();
-    REQUIRE_NOTHROW( op->run( params, ctx ) );
-    expectLabel( tmp.filePath( QStringLiteral( "pal_ok.tif" ) ), GDT_Byte, 1, 2, true );
+    // In-range map on a palette input keeps the palette (GDT_Byte, colour table).
+    {
+        Json::Value map( Json::objectValue );
+        map["1"] = 2;
+        params["recode_map"] = map;
+        params["output"] = tmp.filePath( QStringLiteral( "pal_ok.tif" ) ).toStdString();
+        REQUIRE_NOTHROW( op->run( params, ctx ) );
+        expectLabel( tmp.filePath( QStringLiteral( "pal_ok.tif" ) ), GDT_Byte, 1, 2, true );
+    }
 }

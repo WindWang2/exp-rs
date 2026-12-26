@@ -92,9 +92,12 @@ TEST_CASE( "remote probe reports reachability, size and range support",
 
   const RemoteProbeResult probe = probeRemote( server.url() );
   CHECK( probe.reachable );
-  // Some GDAL builds leave nStatus = 0 on success (no status line is
-  // exposed through CPLHTTPResult); reachability is the contract here.
-  CHECK( ( probe.httpStatus == 200 || probe.httpStatus == 0 ) );
+  // Default maxProbeBytes > 0 makes the probe a RANGED GET (bytes=0-...,
+  // probe_remote.cpp:133), which a range-capable origin answers with
+  // 206 Partial Content. HEAD-style answers give 200 (or 0 when the transport
+  // omits a status line). The reachability/size/range assertions below are
+  // unchanged.
+  CHECK( ( probe.httpStatus == 200 || probe.httpStatus == 206 || probe.httpStatus == 0 ) );
   CHECK( probe.acceptsRanges );
   CHECK( probe.hasSize );
   CHECK( probe.sizeBytes == payload.size() );

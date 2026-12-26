@@ -478,22 +478,37 @@ void writeJournalFile( const std::string &journalPath, const std::string &mainTa
   builder["indentation"] = "";
   const std::string text = Json::writeString( builder, root );
 
-  std::ofstream out( sicnu::portable::nativeFilePathFromUtf8( journalPath ), std::ios::binary | std::ios::trunc );
+  // Stage into a sibling temp file and rename over journalPath atomically:
+  // truncating journalPath directly lets kill -9 between open(trunc) and the
+  // write leave an empty or half-written journal on disk. Atomic replace means
+  // any crash instant observes either the previous complete journal or the
+  // new complete journal — a half-written temp never replaces the fsynced
+  // rollback record, and an ENOSPC write never clobbers a good journal.
+  const std::string tmpPath = journalPath + ".tmp";
+  std::ofstream out( sicnu::portable::nativeFilePathFromUtf8( tmpPath ), std::ios::binary | std::ios::trunc );
   if ( !out )
     throw GeoError( ErrorCode::IoError, "cannot write atomic fs journal: " + journalPath );
   out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
   out.flush();
   out.close();
-  // #1701: a journal that hit ENOSPC mid-write is a truncated JSON that
-  // recoverFromJournalFile() parses as invalid and DELETES — silently
-  // discarding the group's only rollback record. The write must be proven,
-  // not assumed: a failed stream is an error while the targets are still
-  // untouched, exactly like the open failure above.
+  // #1701: a journal that hit ENOSPC mid-write is a truncated JSON that must
+  // never replace a good journal on disk. The write must be proven, not
+  // assumed: a failed stream is an error (and temp cleanup) while the targets
+  // and any previous journal are still untouched.
   if ( !out.good() )
+  {
+    removeFileQuiet( tmpPath );
     throw GeoError( ErrorCode::IoError,
                     "atomic fs journal write did not complete (stream error): " + journalPath );
+  }
 
-  fsyncFile( journalPath );
+  fsyncFile( tmpPath );
+  if ( !renameReplaceQuiet( tmpPath, journalPath ) )
+  {
+    removeFileQuiet( tmpPath );
+    throw GeoError( ErrorCode::IoError,
+                    "cannot publish atomic fs journal: " + journalPath );
+  }
   // The journal's directory entry must survive the same crash as the file
   // contents; otherwise a power loss can leave the rollback record absent
   // even though its bytes were fsynced. Best-effort like publish renames:
@@ -671,6 +686,7 @@ bool recoverFromJournalFile( const std::string &journalPath, bool isCommitted )
     }
 
     removeFileQuiet( journalPath );
+    removeFileQuiet( journalPath + ".tmp" ); // reclaim any writer temp left by a kill -9 before rename
     return true;
   }
   catch ( const GeoError & )

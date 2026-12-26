@@ -120,7 +120,13 @@ struct RunHarness
     }
     std::filesystem::path runDir() const
     {
-        return std::filesystem::path( scratchRoot ) / ( "rt-" + identityKey );
+        // #1766 single-owner contract: the product derives the scratch run
+        // directory from the identity key PLUS a statePath hash suffix
+        // (ResumableTileRun::runKey()). Derive the fixture's tile directory
+        // through that public accessor so committed tiles land where the run
+        // actually looks for them.
+        ResumableTileRun probe( spec, makeConfig() );
+        return std::filesystem::path( scratchRoot ) / probe.runKey();
     }
 
     void writeJournal( const std::string &body )

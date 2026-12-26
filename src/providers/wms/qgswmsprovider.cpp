@@ -772,8 +772,12 @@ bool QgsWmsProvider::setImageCrs( QString const &crs )
       // dereferencing empty containers at runtime.
       if ( mTileMatrixSet->tileMatrices.isEmpty() )
       {
+        // Do NOT null mTileMatrixSet here: nulling it makes the generic
+        // "Tile layer or tile matrix set not found" branch below fire and
+        // leaves the specific "declares no tile matrices" rejection below
+        // unreachable (#2781). mNativeResolutions simply stays empty (the
+        // loop below and the property setters are already null/empty-guarded).
         QgsDebugError( u"Tile matrix set '%1' contains no tile matrices."_s.arg( mSettings.mTileMatrixSetId ) );
-        mTileMatrixSet = nullptr;
       }
 
       QList<double> keys = mTileMatrixSet ? mTileMatrixSet->tileMatrices.keys() : QList<double>();

@@ -1051,16 +1051,10 @@ TEST_CASE( "Slice D: operator group rule accepts a different but declared-equal 
     StepEvidence studentEvidence = threeStep( { QStringLiteral( "prep" ), QStringLiteral( "classify" ) },
                                               { QStringLiteral( "rs:histogram_equalize" ), QStringLiteral( "rs:classify" ) } );
     studentEvidence.planSignature = QStringLiteral( "other-plan" );
-    // #2787: "equivalent" requires verified-equal output evidence — stamp
-    // matching digests so this case keeps covering the acceptance contract
-    // (the digest-less twin below pins the honest "incomplete").
-    for ( int i = 0; i < refEvidence.steps.size(); ++i )
-    {
-        refEvidence.steps[i].outputDigest = QStringLiteral( "dddd%1" ).arg( i );
-        refEvidence.steps[i].digestMode = QLatin1String( kDigestModeSha256Hex );
-        studentEvidence.steps[i].outputDigest = QStringLiteral( "dddd%1" ).arg( i );
-        studentEvidence.steps[i].digestMode = QLatin1String( kDigestModeSha256Hex );
-    }
+    // Keep the evidence digest-less HERE: the first assertion block below
+    // pins the #2787 digest-less refusal ("incomplete" + "verified-equal output"
+    // gap). The "equivalent" block further down stamps its own digests on
+    // refEvidence/studentEvidence before building refSnap2/stuSnap2.
 
     InMemoryEvidenceSource refSource, stuSource;
     RunSnapshot refSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), refEvidence );

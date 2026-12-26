@@ -375,14 +375,13 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
             labels.append( truth.truthClass );
         }
     }
-    for ( const BenchmarkPrediction &pred : request.predictions )
-    {
-        if ( !pred.predictedClass.isEmpty() && !labelSet.contains( pred.predictedClass ) )
-        {
-            labelSet.insert( pred.predictedClass );
-            labels.append( pred.predictedClass );
-        }
-    }
+    // Semantic arbitration (see .planning/foundation-fast-suite-green-202612c/
+    // DECISIONS.md D-010): the vocabulary is the TRUTH side only. Prediction
+    // classes outside it must not widen the matrix — they are counted as
+    // `predictions_with_unknown_predicted_label` skips below, exactly what
+    // the #1582 coverage record names. Folding them into the label set made
+    // that skip reason unreachable dead code and silently graded
+    // hallucinated classes as false positives of the matched truth class.
     labels.sort();
 
     ConfusionMatrix matrix( labels, labels.size() );
@@ -449,20 +448,14 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
         ++matched;
     }
 
-    // Truth rows that contributed no matrix cell: either no prediction row
-    // exists for the sample, or its prediction was skipped above. Also count
-    // the EVALUABLE subset (non-empty label, not on ignoreLabels): evaluation.h
-    // excludes ignored/unlabelled rows from ALL metric denominators.
+    // Truth rows that contributed no matrix cell (no prediction row for the
+    // sample, or its prediction was skipped above) feed coverage.unmatched_truth_rows.
     qint64 truthRowsWithoutMatrixCell = 0;
-    qint64 unmatchedEvaluableTruthRows = 0;
     for ( const BenchmarkTruth &truth : request.truths )
     {
         if ( matchedIds.contains( truth.sampleId ) )
             continue;
         ++truthRowsWithoutMatrixCell;
-        if ( !truth.truthClass.isEmpty() && labelIndex.contains( truth.truthClass )
-             && !def.protocol().ignoreLabels().contains( truth.truthClass ) )
-            ++unmatchedEvaluableTruthRows;
     }
 
     // #2785: evaluable truth rows with NO prediction row at all count as
@@ -487,7 +480,18 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
         ++missingEvaluable;
     }
 
-    if ( matched == 0 )
+    // The no_overlap gate is about SAMPLE-ID overlap (as its code/message
+    // state), not confusion-matrix cell count: sample rows may overlap while
+    // every prediction is skipped by the coverage/protocol rules (unknown
+    // predicted label, ignore labels, abstention). With truth-only vocabulary
+    // (#1582), failing such runs as Failed made Completed-run comparison and
+    // seed summaries drop them (D19); they complete with honest skip coverage
+    // and zero-denominator-safe metrics instead.
+    qint64 overlappingSampleIds = 0;
+    for ( const BenchmarkTruth &truth : request.truths )
+        if ( predictionIds.contains( truth.sampleId ) )
+            ++overlappingSampleIds;
+    if ( overlappingSampleIds == 0 )
     {
         return Result<BenchmarkResult>::success( failResult(
             def, QStringLiteral( "experiment.benchmark_no_overlap" ),
@@ -539,12 +543,14 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
             matrix, def.metricNames(),
             QStringLiteral( "subset:%1" ).arg( def.protocol().subset() ),
             predictionsAbstained,
-            // Abstained rows are already inside unmatchedEvaluableTruthRows
-            // (abstention skips before matchedIds.insert) — pass ONLY the
-            // non-abstention remainder so each row is counted exactly once.
-            unmatchedEvaluableTruthRows > predictionsAbstained
-                ? unmatchedEvaluableTruthRows - predictionsAbstained
-                : 0 );
+            // #2785 missing predictions: evaluable truth rows with NO
+            // prediction row at all (missingEvaluable above). Rows whose
+            // prediction existed but was SKIPPED by protocol ignore labels
+            // (either side — EXP-4, evaluation.h:216) or by unknown
+            // predicted label / unknown truth label are excluded from ALL
+            // metric denominators, never folded into missingPredictions;
+            // abstentions carry their own denominator term above.
+            missingEvaluable );
 
     // Honest reproducibility gaps — never fabricate a score.
     QStringList gaps;

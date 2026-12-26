@@ -73,8 +73,16 @@ struct FixtureEnv
         // the destructor must restore it, otherwise each case leaks variables
         // that point INTO THE DELETED temporary directory and silently
         // redirect any later worker spawn in this process.
+        // #2838 hardening: PythonWorkerProcess::startWorker spawns workers
+        // with an ExternalProcess whitelist environment unless the explicit
+        // opt-in SICNU_WORKER_INHERIT_ENV=1 is set — which strips every
+        // SICNU_FAKE_WORKER_* knob this fake-worker fixture drives (the
+        // worker then never logs "connected" and never writes its pidfile).
+        // Opt into full inheritance for this fake-worker harness and restore
+        // on teardown like the other variables.
         for ( const char *name : { "SICNU_FAKE_WORKER_PIDFILE", "SICNU_FAKE_WORKER_LOG",
-                                   "SICNU_FAKE_WORKER_MODE", "SICNU_FAKE_WORKER_STDERR" } )
+                                   "SICNU_FAKE_WORKER_MODE", "SICNU_FAKE_WORKER_STDERR",
+                                   "SICNU_WORKER_INHERIT_ENV" } )
         {
             PriorEnv prior;
             prior.name = QByteArray( name );
@@ -83,6 +91,7 @@ struct FixtureEnv
             m_priors.push_back( prior );
         }
 
+        qputenv( "SICNU_WORKER_INHERIT_ENV", "1" );
         logPath = dir.filePath( QStringLiteral( "worker.log" ) );
         qputenv( "SICNU_FAKE_WORKER_PIDFILE", dir.filePath( QStringLiteral( "worker.pid" ) ).toUtf8() );
         qputenv( "SICNU_FAKE_WORKER_LOG", logPath.toUtf8() );

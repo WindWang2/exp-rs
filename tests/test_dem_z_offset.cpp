@@ -39,24 +39,18 @@ TEST_CASE( "RPC Z-offset: changing zOffset shifts forward transform",
   double y1 = 32.0;
   REQUIRE( t100.transform( x1, y1, false ) );
 
-  // Derivation from the fixture coefficients (warper_test_helpers.h,
-  // #2803): the RPC coefficient order is [const, Lat, Lon, H, ...], so the
-  // fixture's line numerator is line_n = Lat_n + 0.5·H_n (denominator 1) and
-  // the sample numerator is samp_n = Lon_n. The LINE direction models
-  // LATITUDE (rows) — the height coupling therefore lands on the latitude,
-  // never on the longitude; transform(..., false) is GDAL bDstToSrc=FALSE
-  // (pixel/line → lon/lat). Holding the centre pixel (32,32) fixed,
-  // RPC_HEIGHT=100 yields H_n = (100 - HEIGHT_OFF=0)/HEIGHT_SCALE=1000 = 0.1,
-  // and line_n must stay 0, so the solve forces
-  //   Lat_n = -0.5·H_n = -0.05  →  Δlatitude = -0.05 × LAT_SCALE(0.001)
-  //     = -5e-5 degrees (negative: a higher ground point sits at a smaller
-  //     latitude to project onto the same row, following the positive 0.5
-  //     coefficient).
-  // Longitude carries no Z term and must not move (Δlongitude = 0). Because
-  // the fixture polynomials are exactly linear, GDAL's iterative inverse
-  // converges to these values essentially exactly.
+  // Derivation from the fixture coefficients (warper_test_helpers.h) and
+  // GDAL's RPC00B term order [1, L, P, H, ...] where L = normalized LONGITUDE
+  // and P = normalized latitude (b27edfcfe8 misread the order as
+  // [const,Lat,Lon,H] and swapped the expected axes; the pre-b27edfcfe8
+  // assertion below is the correct one and matches runtime output).
+  // Here LINE_NUM_COEFF index 1 = 1 couples LINE to L (longitude) and index 3
+  // = 0.5 to H (height): line_n = L_n + 0.5·H_n. Holding the pixel fixed,
+  // RPC_HEIGHT=100 gives H_n = 0.1, so the solve forces L_n = -0.05 →
+  // Δlongitude = -0.05 × LONG_SCALE(0.001) = -5e-5 degrees; latitude has no
+  // H coupling and must not move.
   CHECK( x0 == Catch::Approx( 116.0 ).margin( 1e-7 ) );
   CHECK( y0 == Catch::Approx( 39.0 ).margin( 1e-7 ) );
-  CHECK( x1 - x0 == Catch::Approx( 0.0 ).margin( 1e-7 ) );
-  CHECK( y1 - y0 == Catch::Approx( -5e-5 ).margin( 1e-7 ) );
+  CHECK( x1 - x0 == Catch::Approx( -5e-5 ).margin( 1e-7 ) );
+  CHECK( y1 - y0 == Catch::Approx( 0.0 ).margin( 1e-8 ) );
 }

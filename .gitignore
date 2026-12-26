@@ -1033,3 +1033,7 @@ r6_dev.cmd
 !.planning/foundation-derived-data-resync-202612/
 .planning/foundation-derived-data-resync-202612/*
 !.planning/foundation-derived-data-resync-202612/*.md
+# foundation-fast-suite-green-202612c track planning notes (markdown only; logs stay local).
+!.planning/foundation-fast-suite-green-202612c/
+.planning/foundation-fast-suite-green-202612c/*
+!.planning/foundation-fast-suite-green-202612c/*.md
