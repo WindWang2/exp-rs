@@ -205,3 +205,31 @@ cli_outputs_crypto 端到端全绿。rs:infer 单败为 `SICNU_SOURCE_DIR` 环�
 **战役终态**：94 基线 = 修复实证 ~30 + `#2883` 收敛覆盖 ~40 + 核销候选
 ~24。剩余闸门：新鲜 master CI（核销确认）+ macOS leg（batch 18 修复
 待 CI 实证）。
+
+## 2026-12-26 深审 issue 战役段（第二波）
+
+### 单点 issue：全部清零
+#2884-#2915 区间全部 CLOSED（含并行流 #2916 收敛合并）。#2862 jsoncpp 已闭：
+8 个无 pin 站点迁移 parseBounded，其余 30+ 站点实证已 pin stackLimit 合规。
+
+### Ledger shard 处置账目
+| shard | 总量 | 已处置 | 状态 |
+|---|---|---|---|
+| #2856 support | 7 | 7（5修+2已愈核实） | **CLOSED** |
+| #2858 vendored | 26 | 15（12修+3已愈） | OPEN，剩 11（深上游/策略裁决类） |
+| #2855 agent core | 26 | 8 修 | OPEN，剩 18（并发架构/契约深修） |
+| #2857 app | 28 | 抽样 4 中 3 已愈——已修比例高，待全量核 | OPEN |
+| #2854 engine | 463 | 未启动 | OPEN |
+| #2859 tests | 191 | 前 test-debt 战役已大部处理（#2880） | OPEN 待核销 |
+| #2860 xcut | 125 | 未启动 | OPEN |
+| #2861 索引 | - | meta | OPEN |
+
+### 关键观察
+1. **已修比例高**：抽样显示 ledger 条目相当比例已被各前序战役治愈（support 2/7、vendored 3/15、app 3/4 抽样）——实际剩余质量远小于名义条数。
+2. **并行流收敛 ×2**：#2883、#2916 两波同题并行实现均已合入 master 并 reconciled——合并策略=master 优先+独占修复重放，全部验证存活。
+3. 修复模式分布：oracle 跟踪刻意演进 > 真生产缺陷 ≈ 加固碰撞。
+
+### 剩余高价值线索
+- vendored 残 11：zip 炸弹尺寸策略需裁决、vectortile 拖放契约、饼图 NaN 类别等
+- agent 残 18：diagnose_run 并发 race、mtime digest TOCTOU、GUI 线程重 IO 架构项
+- engine 463 未勘探——建议按文件热度分批
