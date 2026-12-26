@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "processing/framework/atomic_algorithm_adapter.h"
+#include "processing/framework/algorithm_descriptor_validator.h"
 #include "operators/rs/rs_segment_stats_operator.h"
 #include "operators/rs/rs_endmember_extraction_operator.h"
 #include "operators/rs/rs_spectral_index_operator.h"
@@ -140,5 +141,45 @@ TEST_CASE( "Descriptor input ports carry type/range/array constraints", "[proces
     const AlgorithmDescriptor changeDesc = AlgorithmDescriptorBuilder::buildFromRsOperator( *changeOp );
     const Json::Value changeSchema = changeDesc.toInputSchema();
     REQUIRE( changeSchema["properties"].isMember( "percentile" ) );
+  }
+}
+
+TEST_CASE( "Task-family vocabulary accepts families in descriptor/sidecar use",
+           "[processing][descriptor][taskfamily]" )
+{
+  // Minimal descriptor: identity plus the agent task family under test. All
+  // other validator checks stay in their default (passing) state.
+  auto probe = []( const char *family )
+  {
+    AlgorithmDescriptor desc;
+    desc.id = "rs:vocab_probe";
+    desc.agentMetadata.taskFamily = family;
+    return AlgorithmDescriptorValidator::validateDescriptor( desc, false );
+  };
+
+  SECTION( "canonical families used by shipped descriptors validate" )
+  {
+    for ( const char *family : { "sar-insar", "raster_cleanup", "target-detection",
+                                 "conversion", "texture-analysis", "change-detection" } )
+    {
+      const auto report = probe( family );
+      INFO( "family: " << family );
+      for ( const auto &issue : report.issues )
+        INFO( "issue: " << issue.message );
+      REQUIRE( report.ok );
+    }
+  }
+
+  SECTION( "spelling-twin aliases normalize to their canonical family" )
+  {
+    REQUIRE( probe( "change_detection" ).ok );   // -> change-detection
+    REQUIRE( probe( "raster-cleanup" ).ok );     // -> raster_cleanup
+    REQUIRE( probe( "CHANGE-DETECTION" ).ok );   // case-folded lookup
+  }
+
+  SECTION( "unknown junk families stay rejected (closed vocabulary)" )
+  {
+    // Misspelled and never used by any descriptor/sidecar: still fail-closed.
+    REQUIRE_FALSE( probe( "clsasification" ).ok );
   }
 }

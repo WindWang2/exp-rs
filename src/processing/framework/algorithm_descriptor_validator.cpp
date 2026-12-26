@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <regex>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace sicnu::processing {
@@ -14,7 +15,30 @@ const std::set<std::string> kKnownTaskFamilies = {
   "spectral", "filter", "geometry", "index", "indices", "composite",
   "summary", "trend", "anomaly", "extraction", "inference", "fusion",
   "correction", "calibration", "resample", "io", "statistics", "analysis",
-  "vectorization", "quality-masking", "index-computation", "rasterization"
+  "vectorization", "quality-masking", "index-computation", "rasterization",
+  // Families in actual descriptor/sidecar use (local-gate-green-202612 WP D).
+  // Canonical spellings follow majority repo-wide task-value usage; the
+  // minority spellings of the two twins below live in kTaskFamilyAliases.
+  "anomaly-detection", "atmospheric-correction", "band-math", "conversion",
+  "coordinate-conversion", "data-management", "detection",
+  "distance-analysis", "embedding", "endmember-analysis",
+  "feature-engineering", "feature-extraction", "filtering", "hydrology",
+  "index-building", "inspection", "interpolation", "landform_classification",
+  "metadata-editing", "mosaic", "overview-building", "pansharpening",
+  "python-execution", "radiometric-normalization", "raster-algebra",
+  "raster-vector", "raster_cleanup", "regression", "reprojection",
+  "sar-feature-engineering", "sar-geometry", "sar-insar", "sar-polarimetry",
+  "sar-temporal", "solar_terrain", "target-detection", "terrain-analysis",
+  "temporal-monitoring", "texture-analysis", "tiling", "unmixing", "visibility"
+};
+
+// Spelling twins: minority spelling -> canonical family above. change-detection
+// wins 10:4 over change_detection; raster_cleanup wins 28:1 over
+// raster-cleanup (top-level sidecars + capability copies + runtime descriptors
+// vs one toolbox sidecar).
+const std::unordered_map<std::string, std::string> kTaskFamilyAliases = {
+  { "change_detection", "change-detection" },
+  { "raster-cleanup", "raster_cleanup" }
 };
 
 const std::set<std::string> kValidModalities = {
@@ -71,7 +95,11 @@ DescriptorValidationReport AlgorithmDescriptorValidator::validateDescriptor( con
   }
   else if ( !tf.empty() )
   {
-    if ( kKnownTaskFamilies.find( toLower( tf ) ) == kKnownTaskFamilies.end() )
+    std::string normalized = toLower( tf );
+    const auto alias = kTaskFamilyAliases.find( normalized );
+    if ( alias != kTaskFamilyAliases.end() )
+      normalized = alias->second;
+    if ( kKnownTaskFamilies.find( normalized ) == kKnownTaskFamilies.end() )
     {
       report.addError( "agentMetadata.taskFamily",
                        "unknown task family '" + tf + "'" );
