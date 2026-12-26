@@ -112,3 +112,25 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 ### 领域裁决待决（移交）
 - **cn_fixtures cbers4_mux_inpe**：fixture XML 真实产品编号 bands 1-4，W2b-03 将注册表纠正为官方编号 B5-B8——两者皆"真"但解析契约断裂。架构上 WFI note 已预见此 mismatch（"unresolved ids degrade to unknown, never guesses"）。正确解可能是乘积本地编号→官方 band 的别名解析层，属特性工作非测试修复。需 INPE 文档裁定官方编号真相
 - 同族 WFI 编号问题可能连坐
+
+
+## 实证分拣终波（本地全量构建完成后权威数据）
+
+### 核销候选（本地全绿，待新鲜 CI 确认）
+- **test_io_range_cache**：334 断言/39 例全绿——CI 失败疑环境性（私网守卫/harness 张力）
+- 派生数据全族（前波结论）：`#2877` 已治愈
+
+### 实证为真待修（按线索充分度排序）
+1. **build wiring drift ×3**（test_build_wiring_drift）：
+   - embed-companion：`cli_outputs_crypto_shim` 故意自供 CliIO 定义不链 cli_commands.cpp（文档化架构，`#2878` 后真 CLI 已接管 pack/unpack 但 shim 作为 command-body contract 保留）——gate 需原则性豁免或 shim 退役裁决
+   - test-TU-includes 与 Q_OBJECT-moc 两项未勘，疑 `#2876` modularize 真漂移
+2. **experiment_debugger ×2**：Slice C `#2786` digest-less pipelines 应判 incomplete（gapNamed false）；Slice D `#2787` operator group verdict 同族——比较/裁决逻辑契约断裂
+3. **project_context_remote_probe**：WMS 探针 AssetState 7（错误态）vs Ready，structure invalid——与战役 X-EN-06 WMS 改动族（凭据/重定向/缓存）时间交叠，**战役 collateral 嫌疑最高**
+4. **test_io_remote_range×1 / geospatial_w4_33×1 / p2_probe×1**：实证复现未勘
+5. **r31_t01**：模型注册表 cachedSessionCount 2vs1 + directed reload 身份未换——真回归
+6. **kmeans scale**：TRIAGE 前文排除清单，残余嫌疑 cv::kmeans seeding 局部最优
+7. **EXP-4/benchmark_r4**：`#2785` 计数语义裁决点（ unmatched 行计错误 vs 预测侧忽略豁免）——契约决策前置
+8. **cn_fixtures cbers**：INPE 产品编号 1-4 vs 官方 B5-B8 领域裁决
+
+### 构建树陷阱移交
+- 部分测试二进制输出在构建根 `.build/linux-dev/` 而非 `tests/` 子目录（io_range_cache/io_remote_range/geospatial 族）——批跑前用 `fd` 定位
