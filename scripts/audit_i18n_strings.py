@@ -171,13 +171,14 @@ HTML_TAG_RE = re.compile(r"<[^>]*>")
 C_ESCAPE_RE = re.compile(r"\\.")
 MACHINE_KEY_RE = re.compile(r"[A-Za-z0-9_./:@-]+")
 
-# Object-name property access — findChild<T>( "name" ), setObjectName( "name" )
-# and the objectName() == "name" comparison — stamps or matches the widget's
-# objectName, a machine identifier by definition, never rendered copy. Narrow
-# on purpose: only the lookup's own argument span is exempt, so the same
-# statement's user-visible sink arguments keep their classification (the
-# single-statement `if (auto *w = findChild<...>(...)) w->setText(x);` idiom).
-OBJECT_NAME_CALL_RE = re.compile(r"\b(?:findChild\s*<[^<>]*>|setObjectName)\s*(?=\()")
+# Object-name property access — findChild<T>( "name" ), findChildren<T>( "name" ),
+# setObjectName( "name" ) and the objectName() == "name" comparison — stamps or
+# matches the widget's objectName, a machine identifier by definition, never
+# rendered copy. Narrow on purpose: only the lookup's own argument span is
+# exempt, so the same statement's user-visible sink arguments keep their
+# classification (the single-statement `if (auto *w = findChild<...>(...)) w->setText(x);`
+# idiom).
+OBJECT_NAME_CALL_RE = re.compile(r"\b(?:findChild(?:ren)?\s*<[^<>]*>|setObjectName)\s*(?=\()")
 OBJECTNAME_EQ_RE = re.compile(r"\bobjectName\s*\(\s*\)\s*==\s*")
 
 
@@ -457,8 +458,9 @@ def selftest() -> int:
             '    panel->setText( text );\n'
             '  if ( QLineEdit *other = panel->findChild<QLineEdit *>( QStringLiteral( "outputsFilterEdit" ) ) )\n'
             '    other->setText( "Export" );\n'
-            '}\n',
-            encoding="utf-8",
+            '  for ( QLineEdit *edit : panel->findChildren<QLineEdit *>( QStringLiteral( "outputsFilterEdit" ) ) )\n'
+            '    edit->setText( text );\n'
+            '}\n',            encoding="utf-8",
         )
         r10 = classify_file(p10)
         if r10["counts"]["hard_en"] != 1:

@@ -203,7 +203,8 @@ def check_pi_bridge_domains(repo: Path) -> list[dict]:
     step = {
         "step": "mission is wired into the MCP allow-list and the Pi bridge",
         "cmd": "grep '\"mission:\"' in src/agent/tool_catalog/surface_registry.cpp; "
-               "grep 'mission' in EXP_RS_TOOL_CATEGORIES block of pi/exp-rs-spatial.ts",
+               "read the default list behind process.env.EXP_RS_TOOL_CATEGORIES ?? … "
+               "in pi/exp-rs-spatial.ts",
         "exit_code": 0,
         "ok": True,
         "output_tail": "",
@@ -217,12 +218,16 @@ def check_pi_bridge_domains(repo: Path) -> list[dict]:
         problems.append(f"cannot read {registry_path}: {exc}")
     try:
         ts = ts_path.read_text(encoding="utf-8")
-        at = ts.find("EXP_RS_TOOL_CATEGORIES")
-        block = ts[at:at + 600] if at >= 0 else ""
-        if not block:
-            problems.append("EXP_RS_TOOL_CATEGORIES block not found in pi/exp-rs-spatial.ts")
-        elif not re.search(r"\bmission\b", block):
-            problems.append("EXP_RS_TOOL_CATEGORIES lacks 'mission'")
+        # The bridge's default category list is the literal behind the `??`
+        # fallback of its environment override; anything else on the subject
+        # (doc comments, tool descriptions) is not the list.
+        default = re.search(
+            r'process\.env\.EXP_RS_TOOL_CATEGORIES\s*\?\?\s*"([^"]*)"', ts)
+        if not default:
+            problems.append("EXP_RS_TOOL_CATEGORIES default list not found "
+                            "(declaration shape changed) in pi/exp-rs-spatial.ts")
+        elif "mission" not in [c.strip() for c in default.group(1).split(",")]:
+            problems.append("EXP_RS_TOOL_CATEGORIES default list lacks 'mission'")
     except OSError as exc:
         problems.append(f"cannot read {ts_path}: {exc}")
     if problems:
@@ -260,7 +265,26 @@ def check_contract_snapshots(repo: Path, build_dir: Path) -> list[dict]:
     return steps
 
 
-def run_ctest_family(title: str, build_dir: Path, regex: str) -> dict:
+def count_ctest_gates(ctest: str, build_dir: Path, regex: str) -> int | None:
+    """Gates a -R selection lists, or None when ctest could not list them."""
+    try:
+        proc = subprocess.run(
+            [ctest, "-N", "-R", regex, "--no-tests=error"],
+            cwd=str(build_dir),
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+            capture_output=True, text=True, timeout=60,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return sum(1 for line in proc.stdout.splitlines()
+               if re.match(r"\s*Test\s+#\d+:", line))
+
+
+def run_ctest_family(
+    title: str, build_dir: Path, regex: str, min_gates: int,
+) -> dict:
     ctest = shutil.which("ctest")
     if not ctest or not (build_dir / "CTestTestfile.cmake").is_file():
         return {
@@ -269,6 +293,21 @@ def run_ctest_family(title: str, build_dir: Path, regex: str) -> dict:
             "exit_code": 2,
             "ok": False,
             "output_tail": "configure first: cmake --preset linux-dev",
+        }
+    # A family regex of alternatives keeps matching after one of its gates is
+    # renamed or unregistered: count the gates before trusting a green run
+    # over whatever is left of the family.
+    listed = count_ctest_gates(ctest, build_dir, regex)
+    if listed is None or listed < min_gates:
+        found = "an unlistable number" if listed is None else str(listed)
+        return {
+            "step": title,
+            "cmd": f"ctest -R '{regex}'",
+            "exit_code": 2,
+            "ok": False,
+            "output_tail": f"family shrank: expected at least {min_gates} gate(s), "
+                           f"the selection lists {found} — a gate was renamed, "
+                           "unregistered or not built",
         }
     return run_step(
         title,
@@ -284,6 +323,7 @@ def check_scientific_recipes(build_dir: Path) -> list[dict]:
             "recipes drift-free vs fresh compile (byte gate)",
             build_dir,
             r"drift-free vs a fresh compile|teaching_foundation_e2e: E2E: shipped labs compile",
+            min_gates=2,
         ),
     ]
 
@@ -294,6 +334,7 @@ def check_algorithm_meta(build_dir: Path) -> list[dict]:
             "algorithm_meta sidecars agree with registry descriptors",
             build_dir,
             r"sidecars agree with the registry descriptors|D8 drift: derived sidecar fields match live descriptors",
+            min_gates=2,
         ),
     ]
 
@@ -304,6 +345,7 @@ def check_help_surface(build_dir: Path) -> list[dict]:
             "help/CLI surface parity + reference pages zero-diff",
             build_dir,
             r"no phantom and no uncovered commands|Shell command ids all have help knowledge|reference pages match regeneration byte-for-byte|documented CLI command table matches the implemented surface",
+            min_gates=4,
         ),
     ]
 
