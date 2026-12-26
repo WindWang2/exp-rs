@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QPixmap>
+#include <limits>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
 
@@ -91,8 +92,11 @@ QImage renderRasterThumbnail( const QString &path, int maxEdge )
 
     // Contrast stretch on the downsampled window (robust for both Byte and
     // Float rasters); a flat band renders mid-gray.
-    float minValue = samples[0];
-    float maxValue = samples[0];
+    // seeding from samples[0] poisons the stretch when that first pixel is
+    // NaN/Inf (corner NoData is common) — seed with neutral infinities and
+    // let the finite scan below establish the real range
+    float minValue = std::numeric_limits<float>::infinity();
+    float maxValue = -std::numeric_limits<float>::infinity();
     for ( const float value : samples )
     {
         if ( !std::isfinite( value ) )

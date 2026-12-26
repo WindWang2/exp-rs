@@ -65,7 +65,10 @@ Json::Value boundedFilter( const Json::Value &filters )
   {
     if ( out.size() >= 16 )
       break;
-    out.append( entry.isString() ? entry.asString().substr( 0, 64 ) : std::string() );
+    // non-string entries must not degrade to the empty string — an empty
+    // tag matches every tool downstream, silently disabling the filter
+    if ( entry.isString() )
+      out.append( entry.asString().substr( 0, 64 ) );
   }
   return out;
 }

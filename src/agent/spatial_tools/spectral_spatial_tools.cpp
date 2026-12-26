@@ -94,7 +94,17 @@ namespace exp_agent
         if ( const char *wl = band->GetMetadataItem( "WAVELENGTH" ) )
         {
           bool ok = false;
-          const double nm = QString::fromUtf8( wl ).toDouble( &ok );
+          double nm = QString::fromUtf8( wl ).toDouble( &ok );
+          // external products may declare units other than nm — 0.66 µm is
+          // 660 nm, not 0.66 nm
+          if ( ok )
+          {
+            const QString units = QString::fromUtf8( band->GetMetadataItem( "WAVELENGTH_UNITS" ) ? band->GetMetadataItem( "WAVELENGTH_UNITS" ) : "" ).trimmed().toLower();
+            if ( units == u"um" || units == u"µm" || units == u"micrometers" || units == u"microns" )
+              nm *= 1000.0;
+            else if ( units == u"m" || units == u"meters" || units == u"metres" )
+              nm *= 1e9;
+          }
           ( *wavelengthsNm )[b - 1] = ok && nm > 0.0 ? nm : 0.0;
         }
       }
@@ -253,6 +263,8 @@ namespace exp_agent
     const bool wavelengthGrid = n >= 2 && wavelengthsNm.size() == n &&
                                 std::all_of( wavelengthsNm.begin(), wavelengthsNm.end(),
                                              []( double nm ) { return nm > 0.0; } ) &&
+                                std::is_sorted( wavelengthsNm.begin(), wavelengthsNm.end() ) &&
+                                std::adjacent_find( wavelengthsNm.begin(), wavelengthsNm.end() ) == wavelengthsNm.end() &&
                                 wavelengthsNm.back() > wavelengthsNm.front();
     out["continuum_valid"] = wavelengthGrid;
     if ( wavelengthGrid )
