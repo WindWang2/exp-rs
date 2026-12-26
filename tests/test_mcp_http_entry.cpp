@@ -442,7 +442,10 @@ TEST_CASE( "program entry --mcp-http with a missing or malformed port refuses to
             std::_Exit( 127 );
         }
         child.adopt( pid );
-        const int status = child.reap( std::chrono::seconds( 30 ), std::chrono::seconds( 10 ) );
+        // A refusal returns before the QGIS application is constructed
+        // (milliseconds); the bounds keep the whole table under the default
+        // ctest timeout even if every child hung and ignored SIGTERM.
+        const int status = child.reap( std::chrono::seconds( 10 ), std::chrono::seconds( 10 ) );
         INFO( "port token: " << ( token ? "'" + std::string( token ) + "'" : "<missing>" ) );
         REQUIRE( status != -1 );
         REQUIRE( WIFEXITED( status ) );
