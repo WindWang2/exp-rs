@@ -403,3 +403,75 @@ cba34a61fd chore(planning): 202612c ledger round 0c
 b68c548c48 chore(planning): 202612c — 04-track yield (D-017/018), QSS + fwhm attribution (D-019/020), table-3 static pre-check, 20-row contract review
 f9dff5c408 chore(planning): foundation-fast-suite-green-202612c — GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE + gitignore whitelist
 ```
+
+### 构建 #8（rebase 后）瞬时 `ld` 段错误续跑记录
+
+| 事件 | 原始输出 | 诊断证据 | 处置 |
+| --- | --- | --- | --- |
+| rebase 后构建 #8 pass 1 在 `[2628/3793]` 链接 `test_chunk_graph` 时 `ld` SIGSEGV | `collect2: fatal error: ld 以信号 11 [段错误], core dumped 退出`（`INC_BUILD_8_EXIT=1 at=19:09:20`；全日志 `error:` 编译错误 0 条，唯一 `FAILED:` 为此链接） | `CMakeCache` 核实 `CMAKE_HOME_DIRECTORY` 为本 worktree；宿主同时有另一 worktree（`exp-rs-master-burndown-202612`）的并行 `-j2` 链接在跑（不同 cwd，互不共享构建目录）；内存余量 > 48 GB | 不删任何库，直接增量续跑 |
+| 构建 #8 pass 2 在 `[43/1165]` 链接另一目标 `test_lab_report` 时再次 `ld` SIGSEGV | 同样仅 1 个 `FAILED:`（`test_lab_report`），`ld` SIGSEGV，`INC_BUILD_8B_EXIT=1 at=19:10:47` | 随即前台单独执行 `cmake --build . --target test_lab_report -- -j1` → **exit 0，3.26 s 完成链接**（证明库文件完好、非特定 TU 语义错误，而是并发链接触发的 binutils 2.47 `ld` 偶发段错误） | 保持 GOAL 要求的 `-j2`（load ~4.5 < 24、RSS ~18%），启动最多 10 趟自动续跑编排器：遇真实 `error:` 立即停止，仅遇 `ld` signal 11 瞬时崩溃则记录后继续下一趟，全过后自动执行 rebase 后全家族定向 CTest 验证（脚本 `/tmp/build8_retry_and_verify.sh`） |
+
+
+## rebase 后定向收口验证汇总（构建 #8 通过后，最终全量复跑前）
+
+- 构建 #8（rebase 后）经瞬时 `ld` signal 11 续跑 3 趟完成：`PASS_3_EXIT=0`（`ALL_BUILD_PASSES_OK after pass 3 at=2026-12-26 19:29:35`），`cmake --preset linux-dev` 后续增量配置 `rc=0`（54.3s）、增量构建 `rc=0`（26.4s）。构建期 60s 资源采样落盘于 `.build/build_resources_r8.log`、`r8b.log`、`r8c.log`。
+- 复验范围：rebase 后全修改家族 569 条 CTest + 字面 gate，初轮仅 2 条失败（上游 shim Rule 11 与上游 `include_root_policy` SLOW 标签），修复后再复验全部转绿：
+
+| 验证命令（`QT_QPA_PLATFORM=offscreen`） | 结果 | 原始日志 |
+| --- | --- | --- |
+| `ctest -R '^cli_outputs_crypto$' -j1 --timeout 120` | 1/1 Passed（37.65 s，SLOW 标签），exit 0 | 终端实测输出（`cli_outputs_crypto` 驱动真实 `sicnu_geo_rs_cli`） |
+| `ctest -R '^build wiring drift: embedded sources' -j1 --timeout 180` | 2/2 Passed（61.90 s + 64.95 s），exit 0 | 终端实测输出 |
+| `test_build_wiring_drift` 整二进制（CTest env/cwd） | exit 0，All tests passed（12/12 用例，118.9 s） | `.build/linux-dev/evidence/final_fixes/build_wiring_binary.log` |
+| `ctest -R 'minute-scale direct add_test' -j1`（`test_buildci_swarm_w6b_55`） | exit 0，`100% tests passed` | `.build/linux-dev/evidence/final_fixes/slow_label_gate_ctest.log` |
+| `ctest -R 'test_cli_outputs_crypto_dispatch' -j1` | exit 0，`100% tests passed` | `.build/linux-dev/evidence/final_fixes/cli_outputs_dispatch_ctest.log` |
+| `ctest -R 'test_i18n_string_audit\|test_catch_forwarding\|test_xui02_theme_scaling_bypass'`（569 组内逐条跑） | 三者全部 **Passed**（0.53 s / 0.02 s / 1.48 s） | `.build/linux-dev/evidence/rebased/chunk_030.log` |
+
+字面 gate 原样输出尾部（`.build/linux-dev/evidence/final_fixes/`）：
+- gate 1 命令 `ctest -R 'test_platform7_library|test_sar_radiometric_state|test_experiment_benchmark_r4|test_r31_t01_model_identity|test_r35_t04_resume_store|test_cn_products|test_cn_product_fixtures|test_dataset_core' -j1`：
+
+```
+    Start 11424: test_r31_t01_model_identity::R31-T01 WP15: directed unload understands package and load identities
+9/9 Test #11424: test_r31_t01_model_identity::R31-T01 WP15: directed unload understands package and load identities ..............................   Passed    1.23 sec
+
+100% tests passed out of 9
+
+Label Time Summary:
+FAST    =   1.47 sec*proc (9 tests)
+
+Total Test time (real) =   2.64 sec
+
+```
+- gate 4 `ctest -R '_wave8_' -j1`：
+
+```
+    Start 8023: test_atomic_wave8_sidecar_pairing::wave8: group publish treats stem world files (X.tif -> X.tfw) as group slots
+3/3 Test #8023: test_atomic_wave8_sidecar_pairing::wave8: group publish treats stem world files (X.tif -> X.tfw) as group slots ...............   Passed    0.02 sec
+
+100% tests passed out of 3
+
+Label Time Summary:
+FAST    =   0.43 sec*proc (3 tests)
+
+Total Test time (real) =   1.54 sec
+
+```
+- gate 4 `ctest -R '^Full shell: work panels share control sizing and toolbox actions follow selection$' -j1`：
+
+```
+    Start 9806: Full shell: work panels share control sizing and toolbox actions follow selection
+1/1 Test #9806: Full shell: work panels share control sizing and toolbox actions follow selection ...   Passed    2.04 sec
+
+100% tests passed out of 1
+
+Label Time Summary:
+FAST    =   2.04 sec*proc (1 test)
+
+Total Test time (real) =   3.16 sec
+
+```
+
+本段写入前完整 `git status --porcelain --untracked-files=all` 输出（除本 EVIDENCE 外全干净）：
+
+```
+ M .planning/foundation-fast-suite-green-202612c/EVIDENCE.md
+```
