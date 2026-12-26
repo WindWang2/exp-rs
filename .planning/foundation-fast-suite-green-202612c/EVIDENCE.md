@@ -360,3 +360,46 @@ M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
 ?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
 ?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
 ```
+
+
+## 轮次分批提交与 rebase 记录（runbook 第 3 步，rebase 后真实落盘）
+
+### 本轮代码/测试分批 commit（每批一次 `git commit`，随后规划快照 commit）
+- 代码/测试批 1（`#2865` 六组 + wave8 double free + wave8 原子配对回归）：提交信息与回放后 SHA 见下表第 13 条 `fix: close #2865 upstream regressions and short-help dialog double free`。
+- 代码/测试批 2（剩余产品缺陷修复）：`fix: repair product defects behind fast-suite residual failures`。
+- 代码/测试批 3（测试夹具/断言/构建接线/SLOW 标签/快照/wave8）：`test: align residual fast-suite oracles and fixtures to verified contracts`。
+- 规划快照批：`docs(planning): record round evidence, decisions and track notes`（commit 前后完整 `git status --porcelain` 中代码/测试均为空，只有本目录 `.md`）。
+
+### rebase 到 `origin/master`（每两轮 fetch + rebase 纪律的本轮执行）
+- 执行命令：`git fetch origin && git rebase origin/master` → 首次 replay 冲突按 `.agents/skills/resolving-merge-conflicts/SKILL.md` 逐文件读双方原始意图解决（**全程未 `--abort`、未 force push**）：
+  - `.gitignore`：保留上游 4 个 track 与本 track 的全部 `.planning` 白名单块（并集）。
+  - `src/geospatial/util/atomic_fs.cpp`：sidecar 槽位冲突段采用上游已合入的 `mainExtensionOf` + `sidecarsForPair(ownExt, peerExt)`（上游 `#2768` 同源修复）；保留本 track 自动合并成功的 `writeJournalFile` 原子 temp+rename 写入与恢复清理 `.tmp`。
+  - `src/operators/runtime/python_worker_provider.cpp`：上游 `59d009e095` 已合入同款 `bytesToWrite()` drain loop（含 `INT_MAX` 截断），整文件取上游侧。
+  - `tests/test_cli_batch_manifest.cpp`、`tests/test_io_range_cache.cpp`、`tests/test_r15_B_geodata_persistence.cpp`、`tests/test_r30_t07_gui.cpp`：上游已用更优/等价断言修好（含 REV-A07 每窗口回退计数增量、`oversized` 64 KiB 预算深窗口、`B13` stem `.tfw`、G3 `#2164` recorded-cell 钉定），整文件取上游侧（这 4 文件对本分支 diff = 0）。
+  - 本 track `.planning/foundation-fast-suite-green-202612c/` 内历史规划提交的 modify/add 冲突一律保留我方版本。
+  - 最终 `git rebase --continue` 成功退出（exit 0），rebase 目标 `origin/master = 8e5b6a3688e7c1130277ece256f0b22bb0d8bb0e`。
+- rebase 完成后完整 `git status --porcelain` 输出（原文粘贴，当时为空）：
+
+```
+```
+
+- rebase 后分支提交列表（`git log --oneline origin/master..HEAD`）：
+
+```
+271fa2feb0 docs(planning): record round evidence, decisions and track notes
+b05b60cb88 test: align residual fast-suite oracles and fixtures to verified contracts
+465176c6b2 fix: repair product defects behind fast-suite residual failures
+06162f8778 fix: close #2865 upstream regressions and short-help dialog double free
+95df636d33 chore(planning): 202612c — round-1 targeted verify (36/44 green, 8/8 #2865 green, gate1/fullshell ctest green), D-035..D-039
+cab6dd4f9f chore(planning): 202612c — record transient ld .dynstr fault (readelf clean) and resumed chain
+9f62ba1a90 chore(planning): 202612c ledger — syntax precheck caught 3 compile errors, build2+verify chain relaunched
+fa244b0e1d chore(planning): 202612c ledger — batches 4-8 applied (67 of 90 covered), chained build+verify armed
+9059a3574c chore(planning): 202612c EVIDENCE — FAST_SUITE baseline counts, skip-set subset check, wave8 red->green
+8d1f38dcb2 chore(planning): 202612c — R1 baseline (13032/90/34), #2865 gdb root-cause proof, D-026..D-034 (journal arbitration, atomic OOB, RPC axis revert, missingEvaluable)
+fc0a11d872 chore(planning): 202612c ledger round 0e — post-baseline patch bundles prepared and dry-verified
+158044aad0 chore(planning): 202612c — stripped sixth-wave hunk map + D-021..D-025 (dock/recodes/kmeans/PPI/NBR) + ledger
+cba34a61fd chore(planning): 202612c ledger round 0c
+20a509734b chore(planning): 202612c — table-3 static attribution (sweep collateral, SSRF guard opt-in, autogen false positive, drain-loop hunk scope)
+b68c548c48 chore(planning): 202612c — 04-track yield (D-017/018), QSS + fwhm attribution (D-019/020), table-3 static pre-check, 20-row contract review
+f9dff5c408 chore(planning): foundation-fast-suite-green-202612c — GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE + gitignore whitelist
+```
