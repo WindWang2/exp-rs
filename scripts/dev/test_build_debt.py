@@ -101,9 +101,23 @@ def read_commands(text: str) -> list[tuple[str, list[str]]]:
         if not m:
             continue  # stray closing paren of an if(...) expression etc.
         name = m.group(1).lower()
-        inner = entry[m.end(): entry.rindex(")")] if ")" in entry else entry[m.end():]
+        close = _last_unquoted_paren(entry)
+        inner = entry[m.end(): close] if close > m.end() else entry[m.end():]
         commands.append((name, tokenize(inner)))
     return commands
+
+
+def _last_unquoted_paren(text: str) -> int:
+    """Index of the last ')' outside double quotes (rindex is not quote-aware
+    and MATCHES regexes with a trailing ')' would truncate the token stream)."""
+    in_string = False
+    last = -1
+    for i, ch in enumerate(text):
+        if ch == '"' and (i == 0 or text[i - 1] != "\\"):
+            in_string = not in_string
+        elif ch == ")" and not in_string:
+            last = i
+    return last
 
 
 def tokenize(inner: str) -> list[str]:
@@ -140,9 +154,15 @@ class Interp:
         self.functions: dict[str, tuple[list[str], list[tuple[str, list[str]]]]] = {}
         # target -> ordered set of resolved repo-relative source paths
         self.target_sources: dict[str, list[str]] = defaultdict(list)
+        # target kind ("exe" | "lib") — the debt counts *test executables*
+        # only: fixture/support libraries (add_library) are the remedy this
+        # track builds, not consumers of the debt.
+        self.target_kind: dict[str, str] = {}
         # Every target name defined so far (add_executable/add_library/ALIAS);
         # backs if(TARGET x) evaluation.
         self.targets_seen: set[str] = set()
+        # include() cycle guard (resolved paths already processed).
+        self._included: set[str] = set()
 
     # ---- variable expansion -------------------------------------------
     def expand(self, token: str, scope: dict[str, list[str]] | None) -> str:
@@ -223,16 +243,85 @@ class Interp:
             if name == "endforeach":
                 i += 1
                 continue
+            if name == "while":
+                # No while() exists in this file today; skip the whole block
+                # rather than run a loop body once under loop state.
+                i = self._skip_block(commands, i, end, "while", "endwhile")
+                continue
+            if name in ("endwhile",):
+                i += 1
+                continue
             if name == "if":
                 i = self._run_if(commands, i, end, scope)
                 continue
-            if name in ("elseif", "else", "endif", "while", "endwhile"):
+            if name in ("elseif", "else", "endif"):
                 # Reached only when a block handler above already consumed
-                # its structure; stray ones (e.g. `while` bodies) are skipped.
+                # its structure; stray ones are skipped.
                 i += 1
+                continue
+            if name == "include":
+                i = self._run_include(tokens, scope) or i + 1
                 continue
             self._exec(name, tokens, scope)
             i += 1
+
+    @staticmethod
+    def _skip_block(
+        commands: list[tuple[str, list[str]]],
+        start: int,
+        end: int,
+        open_name: str,
+        close_name: str,
+    ) -> int:
+        depth = 1
+        i = start + 1
+        while i < end:
+            name = commands[i][0]
+            if name == open_name:
+                depth += 1
+            elif name == close_name:
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+            i += 1
+        return end
+
+    def _run_include(
+        self,
+        tokens: list[str],
+        scope: dict[str, list[str]],
+    ) -> None:
+        """Process include(<file>) when the expanded path names a real file.
+
+        Module-style includes (include(Catch)) and optional includes of
+        absent files are ignored — they only define helpers this dialect
+        does not need.  The included commands run in the caller's scope, so
+        its set() calls land where later expansions look (audit P0-2: the
+        mission-runtime gate sources ride include(SicnuMissionRuntimeSources)).
+        """
+        if not tokens:
+            return None
+        path = self.expand(tokens[0], scope)
+        if path.startswith("/"):
+            # ${CMAKE_SOURCE_DIR} expands to "" here, so "/cmake/x.cmake"
+            # is repo-root-relative in practice — try both readings.
+            candidates = [Path(path), REPO_ROOT / path.lstrip("/")]
+        else:
+            candidates = [
+                REPO_ROOT / "tests" / path,
+                REPO_ROOT / path,
+                REPO_ROOT / "cmake" / path,
+            ]
+        for cand in candidates:
+            if cand.is_file():
+                resolved = str(cand.resolve())
+                if resolved in self._included:
+                    return None
+                self._included.add(resolved)
+                sub = read_commands(cand.read_text(encoding="utf-8"))
+                self._run(sub, scope, 0, len(sub))
+                return None
+        return None
 
     def _run_if(
         self,
@@ -283,6 +372,24 @@ class Interp:
                 break
         return j + 1
 
+    def _deref(self, tok: str, scope: dict[str, list[str]] | None) -> str:
+        """Real-CMake operand semantics (audit P0-1): a bare token naming a
+        defined variable is dereferenced to its value; quoted literals are
+        indistinguishable after tokenization, so a bare token only derefs
+        when a variable of that exact name exists (this file always quotes
+        string literals, never names variables after test names)."""
+        if tok.startswith("$"):
+            return self.expand(tok, scope)
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", tok):
+            bound = None
+            if scope and tok in scope:
+                bound = scope[tok]
+            elif tok in self.globals:
+                bound = self.globals[tok]
+            if bound:
+                return " ".join(bound)
+        return tok
+
     def _eval_cond(
         self,
         tokens: list[str],
@@ -317,15 +424,15 @@ class Interp:
             name = self.expand(toks[1], scope)
             ev = name in self.targets_seen or None
         elif len(toks) >= 3 and toks[1] == "STREQUAL":
-            ev = self.expand(toks[0], scope) == self.expand(toks[2], scope)
+            ev = self._deref(toks[0], scope) == self._deref(toks[2], scope)
         elif len(toks) >= 3 and toks[1] == "MATCHES":
             try:
                 ev = re.search(self.expand(toks[2], scope),
-                               self.expand(toks[0], scope)) is not None
+                               self._deref(toks[0], scope)) is not None
             except re.error:
                 ev = None
         elif len(toks) == 1:
-            expanded = self.expand(toks[0], scope).strip()
+            expanded = self._deref(toks[0], scope).strip()
             if not expanded:
                 ev = False  # undefined/empty variable is false in CMake
             elif expanded.lower() in ("true", "on", "yes", "1"):
@@ -373,19 +480,23 @@ class Interp:
             return start + 1
         var = tokens[0]
         rest = tokens[1:]
+        # Expand item tokens up front: `${VAR}` items must not stay literal
+        # (audit P3-10), and both space- and semicolon-separated values occur.
+        def _items(toks: list[str]) -> list[str]:
+            out: list[str] = []
+            for tok in toks:
+                out.extend(p for p in re.split(r"[; \t]+", self.expand(tok, scope)) if p)
+            return out
         if rest and rest[0] == "IN":
             rest = rest[1:]
             if rest and rest[0] == "ITEMS":
-                items = rest[1:]
+                items = _items(rest[1:])
             elif rest and rest[0] == "LISTS":
-                items = []
-                for lst in rest[1:]:
-                    val = self.expand(lst, scope)
-                    items.extend(val.split())
+                items = _items(rest[1:])
             else:
-                items = rest
+                items = _items(rest)
         else:
-            items = rest
+            items = _items(rest)
         # Find the matching endforeach (nesting-aware).
         depth = 1
         i = start + 1
@@ -426,6 +537,11 @@ class Interp:
                 drop = set(tokens[2:])
                 scope[var] = [t for t in scope[var] if t not in drop]
             return
+        if name == "get_filename_component" and len(tokens) >= 2:
+            # Only ABSOLUTE/REALPATH modes appear here; keep the path as-is —
+            # _attribute relativizes repo-root-prefixed absolute paths.
+            scope[tokens[0]] = [self.expand(tokens[1], scope)]
+            return
         if name == "cmake_parse_arguments":
             self._parse_arguments(tokens, scope)
             return
@@ -434,6 +550,8 @@ class Interp:
             target = self.expand(tokens[0], scope)
             if name != "target_sources":
                 self.targets_seen.add(target)
+                self.target_kind[target] = ("lib" if name == "add_library"
+                                            else "exe")
                 if "ALIAS" in tokens[1:]:
                     alias_idx = tokens.index("ALIAS")
                     if alias_idx + 1 < len(tokens):
@@ -455,12 +573,21 @@ class Interp:
     def _parse_arguments(self, tokens: list[str], scope: dict[str, list[str]]) -> None:
         # Forms: cmake_parse_arguments(PREFIX OPTS ONE MULTI ${ARGN}) and
         # cmake_parse_arguments(PARSE_ARGV <n> PREFIX OPTS ONE MULTI ARGS...).
-        argv_index = 0
-        if tokens and tokens[0] == "PARSE_ARGV":
-            argv_index = int(tokens[1]) if len(tokens) > 1 and tokens[1].isdigit() else 0
-            tokens = tokens[2:]
         if not tokens:
             return
+        argv: list[str] = []
+        argn = scope.get("ARGN", [])
+        argv_all = scope.get("ARGV", [])
+        if tokens and tokens[0] == "PARSE_ARGV":
+            # PARSE_ARGV <n> slices the invocation's ARGV from index <n>
+            # (index 0 included — audit P3-11; a truthiness test dropped it).
+            argv_index = int(tokens[1]) if len(tokens) > 1 and tokens[1].isdigit() else 0
+            argv = argv_all[argv_index:]
+            tokens = tokens[2:]
+        else:
+            argv = list(argn)
+        # Prefix is computed AFTER the PARSE_ARGV strip (it is the keyword
+        # right behind PARSE_ARGV <n>, e.g. ARG).
         prefix = tokens[0]
 
         def bind(key: str, values: list[str]) -> None:
@@ -468,32 +595,30 @@ class Interp:
             if key == "UNPARSED_ARGUMENTS":
                 scope[f"{prefix}_UNPARSED"] = values
 
-        argv: list[str] = []
-        argn = scope.get("ARGN", [])
-        argv_all = scope.get("ARGV", [])
-        if argv_index:
-            argv = argv_all[argv_index:]
-        else:
-            argv = list(argn)
         options = tokens[1] if len(tokens) > 1 else ""
         one_value = (tokens[2].split(";") if len(tokens) > 2 else [])
         multi_value = (tokens[3].split(";") if len(tokens) > 3 else [])
         keywords = {options, *one_value, *multi_value} - {""}
 
+        seen_keywords: set[str] = set()
         unparsed: list[str] = []
         current_key: str | None = None
         buckets: dict[str, list[str]] = defaultdict(list)
         for tok in argv:
             if tok in keywords:
                 current_key = tok
+                seen_keywords.add(tok)
             elif current_key:
                 buckets[current_key].append(tok)
             else:
                 unparsed.append(tok)
         bind("UNPARSED_ARGUMENTS", unparsed)
+        # Options bind TRUE when seen (real cmake_parse_arguments semantics;
+        # audit P2-8).
         if options:
-            present = [k for k in options.split(";") if k and k in buckets]
-            bind(options, present)
+            for key in options.split(";"):
+                if key:
+                    bind(key, ["TRUE"] if key in seen_keywords else [])
         for key in one_value:
             if key:
                 bind(key, buckets.get(key, []))
@@ -515,6 +640,13 @@ class Interp:
             for piece in resolved.split():
                 if piece.endswith(".cpp") and self.is_production(piece):
                     norm = self.normalize(piece)
+                    # Sources reaching the parser through variables like
+                    # ${SICNU_MISSION_SRC_ROOT}/src/... arrive absolute;
+                    # relativize to the repo root so the production filter
+                    # and reporting keys stay repo-relative (audit P0-2).
+                    root_prefix = str(REPO_ROOT).rstrip("/") + "/"
+                    if norm.startswith(root_prefix):
+                        norm = norm[len(root_prefix):]
                     if norm not in self.target_sources[target]:
                         self.target_sources[target].append(norm)
 
@@ -526,6 +658,10 @@ class Interp:
 def compute_counts(interp: Interp) -> dict[str, list[str]]:
     by_source: dict[str, set[str]] = defaultdict(set)
     for target, sources in interp.target_sources.items():
+        # Only test executables are debt consumers; add_library targets are
+        # the shared fixture/support libraries this track consolidates into.
+        if interp.target_kind.get(target) != "exe":
+            continue
         for src in sources:
             by_source[src].add(target)
     return {src: sorted(tgts) for src, tgts in by_source.items()}

@@ -29,27 +29,33 @@
 
 #2917 → 暂缓目标（1）：`test_descriptor_outputs`。
 
-## 3. 债务清单（权威口径：`scripts/dev/test_build_debt.py`）
+## 3. 债务清单（权威口径：`scripts/dev/test_build_debt.py`，经子代理 #1 独立复算确认）
 
-Phase 0 脚本输出（对起点 `origin/master` 的 `tests/CMakeLists.txt`）：
+Phase 0 脚本输出（对起点 `origin/master` 的 `tests/CMakeLists.txt`；消费方只计**测试可执行目标**，`add_library`（夹具/支撑库）不算——D-013）：
 
-- 被测试目标直接编译的**唯一**生产 `.cpp`：**236**（目标级编译总次数 **1,115**）
-- 其中被 **≥ 2** 个测试目标编译（= 工作清单）：**168**
-- 仅被 1 个测试目标编译：68（单次编译无收敛收益，且多为刻意单测配套 → 不动，见语义盘点）
+- 被测试目标直接编译的**唯一**生产 `.cpp`：**250**（目标级编译总次数 **1,193**）
+- 其中被 **≥ 2** 个测试目标编译（= 工作清单）：**174**
+- 仅被 1 个测试目标编译：75（单次编译无收敛收益 → 不动，见语义盘点）
+- `src/geospatial/remote/range_cache_disk.cpp` 仅被库目标（非可执行）编译 → 出列
+
+独立复核（审计子代理 #1，自写第二解释器，见 REVIEW_LOG R-01）：250/1193/174 逐项一致；初版脚本的 2 个 P0（bare 变量操作数未解引用 → 漏 w4_44 的 11 源；`include(SicnuMissionRuntimeSources.cmake)` 未处理 → 漏 mission-runtime 门禁族 4×17 编译）已修复并复验。
 
 ### 3.1 与 GOAL 撰写时 raw-grep 口径（249）的差异
 
-GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——这是**文本出现**口径，把 helper 函数定义体里的源路径、注释里的提及都计入，且不区分目标归属。解析器口径（目标成员关系，Autonomy default #1）更准确，代表性对账：
+GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——**文本出现**口径。代表性对账（解析器修正后）：
 
-| 源 | GOAL raw-grep | 解析器（真实目标数） | 差异原因 |
+| 源 | GOAL raw-grep | 解析器（真实目标数） | 说明 |
 | --- | --- | --- | --- |
-| `src/app/widgets/rs_scan_pool.cpp` | 44 次文本出现 | **66 个目标** | `sicnu_add_dialog_test` 定义体 1 次 + 43 个直接站点文本出现 ≈ 44；但 helper 被 24 个目标调用 → 24+43−1(重叠) = 66 目标真实编译它 |
-| `src/app/shell/gui_job_adapter.cpp` | 31 | **54** | 同上（helper 族放大） |
-| `src/app/shell/processing_job_adapter.cpp` | 23（另一口径 35） | **57** | 同上 |
-| `src/processing/gdal/gdal_dataset_wrapper.cpp` | 12 | **11** | grep 的 12 = 11 个真实目标 + `sicnu_add_w4_44_algorithm_test` 定义体 1 次 |
-| 唯一文件总数 | 249 | **236** | grep 把注释提及/仅定义体出现的文件也计入唯一集 |
+| `src/app/widgets/rs_scan_pool.cpp` | 44 次文本出现 | **66 个目标** | 24 目标经 helper/仿写（23 helper 调用 + 1 个手工仿写目标 `test_parity_state_mirror_r4`）+ 42 个直接站点；文本出现 44 = helper 定义体 1 + 直接站点 43 |
+| `src/app/shell/gui_job_adapter.cpp` | 31 | **54** | 同上放大机制 |
+| `src/app/shell/processing_job_adapter.cpp` | 23/35 | **57** | 同上 |
+| `src/app/workbench/workbench_host.cpp` | 29 | **33** | raw-grep 漏掉 mission-runtime 门禁族 4 目标（经 `include` + 变量列表） |
+| `src/app/workbench/selection_context.cpp` | 27 | **31** | 同上 |
+| `src/processing/gdal/gdal_dataset_wrapper.cpp` | 12 | **12** | 巧合相等：11 直接 + 1 经 w4_44 helper（定义体 1 次 + 12 站点 = 13 文本出现） |
+| `src/agent/spatial_tools/mission_tools.cpp` 等 17 个 | 不在 GOAL 清单 | 各 4 目标 | GOAL 的 grep 抓不到 include 文件里的列表 |
+| 唯一文件总数 | 249（文本口径） | **250**（目标口径） | 大体一致但构成不同：grep 计入注释/定义体提及、漏掉 include 列表 |
 
-### 3.2 债务清单（次数 ≥ 2，降序，完整 168 条的 Top 40；全量见 `/tmp` 快照与脚本可复现输出）
+### 3.2 债务清单（次数 ≥ 2，降序；Top 30）
 
 ```
  66  src/app/widgets/rs_scan_pool.cpp
@@ -57,32 +63,32 @@ GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——这是**文本出
  54  src/app/shell/gui_job_adapter.cpp
  49  src/app/dialogs/dialog_utils.cpp
  43  src/app/dialogs/dialog_help_catalog.cpp
+ 33  src/app/workbench/workbench_host.cpp
+ 31  src/app/workbench/selection_context.cpp
  30  src/app/dialogs/raster_processing_dialog_base.cpp
- 29  src/app/workbench/workbench_host.cpp
  27  src/app/widgets/raster_layer_combo.cpp
- 27  src/app/workbench/selection_context.cpp
  25  src/agent/mcp_server.cpp
  15  src/app/shell/operator_preflight.cpp
+ 14  src/app/workbench/mission_stage.cpp
+ 13  src/app/workbench/object_identity.cpp
  13  src/workflow/workflow_ir_v2.cpp
  12  src/app/widgets/rs_empty_state_widget.cpp
+ 12  src/processing/gdal/gdal_dataset_wrapper.cpp
  11  src/app/widgets/crs_selector.cpp
  11  src/app/workbench/command_registry.cpp
  11  src/processing/framework/output_catalog.cpp
  11  src/processing/framework/output_export.cpp
  11  src/processing/framework/output_retention.cpp
- 11  src/processing/gdal/gdal_dataset_wrapper.cpp
- 10  src/app/workbench/mission_stage.cpp
+ 10  src/app/workbench/mission_context.cpp
  10  src/workflow/workflow_dag_analyzer.cpp
-  9  src/app/workbench/object_identity.cpp
+  9  src/app/workbench/mission_context_store.cpp
+  9  src/app/workbench/mission_projection.cpp
+  9  src/app/workbench/mission_timeline_model.cpp
   8  src/app/active_view_host.cpp
   8  src/runtime/observability/fault_registry.cpp
   7  src/app/preview/asset_preview_service.cpp
   7  src/app/shell/schema_form_builder.cpp
-  7  src/app/widgets/histogram_widget.cpp
-  7  src/workflow/plan_optimizer.cpp
-  6  src/app/editing/rs_edit_session.cpp
-  6  src/app/stac_client.cpp
-  …（复现：python3 scripts/dev/test_build_debt.py）
+  …（复现：python3 -I scripts/dev/test_build_debt.py）
 ```
 
 复现命令与退出码：`python3 -I scripts/dev/test_build_debt.py` → exit 1（命中 > 0，红）；`--json` → exit 0，全量 dump。
@@ -93,23 +99,23 @@ GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——这是**文本出
 
 | 源（次数） | 为什么被直接编译 | 桩/隔离需求 |
 | --- | --- | --- |
-| `rs_scan_pool.cpp` (66) | ① 24 目标经 `sicnu_add_dialog_test` 固定列表（对话框测试需要 ScanPool 的任务队列交互）；② 42 个直接站点（classification/ROI/workbench 家族的窗口部件测试各自罗列）。无桩。`tests/CMakeLists.txt:7620` 注释明言"Follow-up: extract a shared OBJECT/static lib (e.g. sicnu_app_shell)" | 无 |
+| `rs_scan_pool.cpp` (66) | ① 24 目标经 `sicnu_add_dialog_test` 固定列表或其手工仿写（`test_parity_state_mirror_r4`，tests/CMakeLists.txt:18448 手列同 7 源）；② 42 个直接站点（classification/ROI/workbench 家族）。无桩。`tests/CMakeLists.txt:7620` 注释明言"Follow-up: extract a shared OBJECT/static lib (e.g. sicnu_app_shell)" | 无 |
 | `processing_job_adapter.cpp` (57) | 同上双路径（helper 固定列表 + 直接站点）；异步对话框经它与 TaskCenter 通信 | 无 |
 | `gui_job_adapter.cpp` (54) | 同上 | 无 |
 | `dialog_utils.cpp` (49) | 同上 | 无 |
 | `dialog_help_catalog.cpp` (43) | 同上 | 无 |
-| `raster_processing_dialog_base.cpp` (30) | helper 固定列表 + `raster_processing_dialog_base` 自身的专项测试 | 无 |
-| `workbench_host.cpp` (29) | workbench 命令族测试直接罗列（ADR 0179 统一 shell），Qt Widgets + AUTOMOC，未入生产库因 `sicnu_geo_rs` 是可执行目标不可链接 | 无 |
+| `raster_processing_dialog_base.cpp` (30) | helper 固定列表 + 自身专项测试 | 无 |
+| `workbench_host.cpp` (33) | workbench 命令族测试直接罗列 + mission-runtime 门禁族 4 目标（经 `include(SicnuMissionRuntimeSources.cmake)` 的 `SICNU_MISSION_RUNTIME_SOURCES_FULL` 17 源列表） | 无 |
 | `raster_layer_combo.cpp` (27) | helper 固定列表 | 无 |
-| `selection_context.cpp` (27) | workbench 族直接罗列 | 无 |
-| `mcp_server.cpp` (25) | agent 族测试（interaction/tools/http_bridge）直接罗列；测试需在不拉起整个 `sicnu_agent` 单例栈的前提下实例化服务器对象 | 部分目标带 `tests/support` 桩（如 interaction 假工具）——夹具库须含同组桩 |
+| `selection_context.cpp` (31) | workbench 族直接罗列 + 门禁族 4 | 无 |
+| `mcp_server.cpp` (25) | agent 族测试（interaction/tools/http_bridge）直接罗列 | 部分目标带 `tests/support` 桩（如 interaction 假工具）——夹具库须含同组桩 |
 | `operator_preflight.cpp` (15) | shell 族直接罗列 | 无 |
-| `workflow_ir_v2.cpp` (13) | workflow 族（IR/plan/dag 分析）窄链接车道，刻意不链 `sicnu_workflow_runtime` 全库 | 无 |
+| `mission_stage.cpp` (14) / `object_identity.cpp` (13) / `mission_context*.cpp` (10/9) / `mission_projection.cpp` (9) | mission 族直接罗列 + 门禁族 4（同一 include 列表） | 无 |
+| `workflow_ir_v2.cpp` (13) | workflow 族窄链接车道，刻意不链 `sicnu_workflow_runtime` 全库 | 无 |
 | `rs_empty_state_widget.cpp` (12) | widget 族 | 无 |
-| `crs_selector.cpp` (11) | 对话框族直接站点 | 无 |
-| `command_registry.cpp` (11) | workbench 族 | 无 |
+| `gdal_dataset_wrapper.cpp` (12) | `sicnu_add_w4_44_algorithm_test` 窄车道固定列表（1 目标）+ 11 个直接站点 | 车道带 `-ffunction-sections -fdata-sections` + gc-sections |
+| `crs_selector.cpp` (11) / `command_registry.cpp` (11) | 对话框/workbench 族直接站点 | 无 |
 | `output_{catalog,export,retention}.cpp` (11×3) | outputs 三件套总是一起出现，11 个 outputs 族测试直接罗列 | 无 |
-| `gdal_dataset_wrapper.cpp` (11) | `sicnu_add_w4_44_algorithm_test` 窄车道固定列表 + 个别直接站点 | 车道带 `-ffunction-sections -fdata-sections` + gc-sections |
 
 结论：前 20 项**全部是无桩的纯 GUI/shell/框架源**，被直接编译的主因是"目标可执行文件（`sicnu_geo_rs`）不可链接 + helper 固定列表的历史惯例"，不是刻意的符号隔离。`mcp_server.cpp` 是唯一带桩配套的（夹具库分组时桩随组）。
 
@@ -117,21 +123,21 @@ GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——这是**文本出
 
 | 组名（`test_fixture_<group>`） | 成员源 | 消费目标（共性） |
 | --- | --- | --- |
-| `dialog`（R1） | helper 固定 7 源：`raster_layer_combo`、`raster_processing_dialog_base`、`processing_job_adapter`、`gui_job_adapter`、`dialog_help_catalog`、`dialog_utils`、`rs_scan_pool` | 24 个 `sicnu_add_dialog_test` 族目标 |
-| `outputs_framework` | `output_catalog`、`output_export`、`output_retention` | 11 个 outputs 族 |
-| `workbench_shell_a` | `workbench_host`、`selection_context`、`command_registry`、`object_identity`、`mission_stage` 等 workbench 簇 | workbench/r26 族 |
-| `agent_mcp` | `mcp_server` + 同组桩 | interaction/tools/http 族 |
+| `dialog`（R1） | helper 固定 7 源：`raster_layer_combo`、`raster_processing_dialog_base`、`processing_job_adapter`、`gui_job_adapter`、`dialog_help_catalog`、`dialog_utils`、`rs_scan_pool` | 24 个目标 = 23 个 `sicnu_add_dialog_test` 调用 + 1 个手工仿写（`test_parity_state_mirror_r4`） |
+| `outputs_framework` | `output_catalog`、`output_export`、`output_retention` | 11 个 outputs 族（Qt-free 车道，AUTOMOC OFF） |
+| `mission_runtime_gate` | `SICNU_MISSION_RUNTIME_SOURCES_FULL` 17 源（经 include 列表） | 4 个门禁目标（`sicnu_add_mission_runtime_test`） |
+| `run_history` | `run_history_dialog` + `run_history_{model,delegate,aggregate_model}` | 3 个 run-history 目标 |
 | `workflow_narrow` | `workflow_ir_v2`、`workflow_dag_analyzer`、`plan_optimizer`、`workflow_checkpoint/definition/run` 等 | workflow 窄车道族 |
+| `workbench_shell` | `workbench_host`、`selection_context`、`command_registry`、`object_identity`、`mission_*` 簇（多源一库按需拉取） | workbench/r26/mission 族（目标集互有差异，STATIC 按需拉对象语义保持逐目标链接集不变） |
+| `agent_mcp` | `mcp_server` + 同组桩观察 | interaction/tools/http 族 |
 | `pipeline_workflow` | `src/app/workflow/pipeline_{scene,canvas_widget,connection_item,node_item,port_item}` | 5 个 workflow 画布目标 |
 | `pipeline_app` | `src/app/pipeline/pipeline_{…同名 5 件}` | 2 个 pipeline 画布目标 |
-| `run_history` | `run_history_dialog` + `run_history_{model,delegate,aggregate_model}` | 3 个 run-history 目标 |
 | `experiment_studio` | `experiment_studio_dock`、`sensitivity_chart_widget`、`study_thread_registry` | 5 个目标 |
 | `python_host` | `qgis_python`、`sicnu_python_api`、`sicnu_python_runner` | 5 个目标 |
 | `display_stretch` | `display_stretch_{apply,resolve,types}` | 4 个目标 |
 | `panels` | `asset_catalog_index`、`data_manager_panel`、`temporal_analysis_dialog` | 5 个目标 |
 | `teaching` | `course_home_page`、`lab_cockpit_dock`、`lab_validate_service` | 2 个目标 |
-| `mission_runtime` | `mission_runtime_store`、`mission_timeline_bridge`、`mission_timeline_store` | 2 个目标 |
-| 其余中低频组 | 按解析器目标集聚类逐轮处理（116 个目标集等价类 → 合并为 ~40 个夹具组） | 各 2–9 个目标 |
+| 其余中低频组 | 按解析器目标集聚类逐轮处理（118 个目标集等价类 → 合并为 ~40 个夹具组） | 各 2–9 个目标 |
 
 分组实现策略（DECISIONS D-005）：夹具库 = `add_library(test_fixture_<group> STATIC <sources>)`，`AUTOMOC ON`（这些是 Qt/GUI 源，原测试目标就是 AUTOMOC ON 编译它们的）；消费目标改 `target_link_libraries(<t> PRIVATE test_fixture_<group>)` 并从源列表删除对应 `.cpp`。STATIC 只按需拉对象，跨组不膨胀二进制。
 

@@ -30,4 +30,22 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 把源列表中的生产 `.cpp` 行删除，目标已链接的库列表追加 `test_fixture_<group>`。`sicnu_add_dialog_test` 的固定列表行从 helper 体内移除（helper 签名不变——`EXTRA_LIBS`/`SOURCES` 等既有参数全部保留），helper 体内改为 `target_link_libraries(${NAME} PRIVATE test_fixture_dialog)` 等价物；helper 的既有调用点零改动。
 
 ## D-010 · 债务计数对"1 次目标"的源不动
-168 个 ≥2 命中是工作清单；68 个单目标源保持原样（把它们也搬进夹具库只会增加一层间接而无收益，且把"单目标源"也算债会无限扩张清单口径）。脚本 `--min-count` 默认 2 锁定该口径。
+168 个 ≥2 命中是工作清单；67 个单目标源保持原样（把它们也搬进夹具库只会增加一层间接而无收益，且把"单目标源"也算债会无限扩张清单口径）。脚本 `--min-count` 默认 2 锁定该口径。
+
+## D-011 · helper 体改造惠及全部 24 个家族目标（含暂缓的 test_m2_dialog_stress）
+`sicnu_add_dialog_test` 体内固定列表 → 夹具库是唯一不炸调用点的改法；test_m2_dialog_stress 经 helper 获得 `test_fixture_dialog` 链接（其 `.cpp` 与其源列表**调用行**均不动——#2882 实测不含 `tests/CMakeLists.txt`，冲突面为空）。其 bare-arg 附加源（batch_a/batch_b 的 19 个对话框源）仍走暂缓路径，不在本 track 改其调用行。
+
+## D-012 · 暂缓目标保持源列表不动
+暂缓集合（BASELINE §2）中目标的源列表调用行/`add_executable` 块一律不改；这些目标夹具库前后的构建与运行照做（证据完整性），但不作为消费方切换对象。
+
+## D-013 · 债务消费方 = 测试可执行目标
+度量意图是"改一处生产源要重编多少测试二进制"。`add_library`（本 track 新建的 `test_fixture_*` 与既有支撑库如 `sicnu_test_crash_report`）不是消费方——脚本只把 `add_executable` / `qt_add_executable` 目标计入计数。基线因该口径修正为 235/1114（`range_cache_disk.cpp` 仅被库目标编译，出列）；168 命中不变。此口径使 gate 2 的"命中数 0"在语义上严格成立：夹具库收敛后的源若仅剩"夹具库 + 1 个暂缓目标"的编译面，计数已 < 2。
+
+## D-014 · 夹具库链接顺序注记
+若未来某测试目标同时链接 `test_fixture_<g>` 与 `sicnu_geo_rs_shell`（后者已含部分同源，EXCLUDE_FROM_ALL，现无交集目标），夹具库应排在 shell 之前以保持"测试表面编译副本优先"的现状语义。已记入 docs/development/test-build-layout.md。
+
+## D-015 · if(TARGET x) 保持 union 语义（审计 F07 裁决）
+选项：(a) 预载 src/** 目标宇宙后做 definite 判定；(b) 保持 None→union（采纳）。理由：文件中起作用的守卫（`qgis_app_classify`、`sicnu_operators`）在真实 configure 为真，union 恰好覆盖现实；definite-False 化需要把解析器扩张到生产 CMake 图，超出脚本职责；union 的过归因方向恒定且偏保守（多算债 → 多修，不漏修）。
+
+## D-016 · 审计修复轨迹
+子代理 #1 审出 2 个 P0（bare 操作数解引用、include 处理）。修复过程中引入过一个回归（PARSE_ARGV 前缀在 strip 之前计算 → 前缀错位），由即时 diff（old/new JSON 对账）发现并当场修复；教训：每改解析器必跑 --file 抽样套（atmospheric_dialog/temporal_time/gdal_dataset_wrapper/mission_run_authority 四个探针已记入 EVIDENCE）。
