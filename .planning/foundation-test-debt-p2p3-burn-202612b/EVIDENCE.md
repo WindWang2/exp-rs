@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R5 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R4 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R3 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R2 | 包B/基线红 | TE-01-F04/F06/F07、TE-03-F02/F05/F09、TE-04-F03/F11、TE-07-F05/F15、TE-11-F05/F13、TE-13-F05、TE-14-F01/F06、TE-16-F05（16 条 fixed）+ 基线红 L01/L02/L03/L04/L05/L06/L07/L08/L10 | 16 fixed（文件全 100%）+ 9 基线红修复 + 2 产品修复 | `ctest --preset linux-dev --tests-from-file /tmp/te_names_r2.txt -j1 --timeout 600` → exit 0，176/176 passed（/tmp/te_junit_r2.xml）；`ctest -R '_te_p2p3_' -j1` → 100% passed (1 test) | 绿 |
@@ -219,6 +220,40 @@ M  tests/test_startup_loaders.cpp
 | `test_georef_window_rpc_mode` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r4.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r4.xml`（exit=0）
+
+
+
+### R5 明细（r5）
+
+R5 取预分配表 /tmp/te_rounds_plan.json 的 R5 16 条（实际 10 fixed + 6 非代码，非代码较计划多 3 条全部基于代码核实改判：TE-10-F03 需产品 quota setter seam 归 needs-product-track、TE-02-F07 产品无曲线完成信号归 wontfix-with-reason、TE-16-F04 避免 64MiB 快拷贝引入取消竞态假红归 wontfix-with-reason）。test_mapspec 为多文件二进制（test_cartography_templates.cpp 为其源），全二进制 248/248 通过。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/DECISIONS.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_agent_swarm_w4_11.cpp
+M  tests/test_analysis_swarm_w1_07.cpp
+M  tests/test_buildci_swarm_w6b_06.cpp
+M  tests/test_cartography_templates.cpp
+M  tests/test_core_swarm_w2_03.cpp
+M  tests/test_plugin_host_process.cpp
+M  tests/test_r33_t06_preview_identity.cpp
+M  tests/test_results_panel_preview_dnd.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_core_swarm_w2_03` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_plugin_host_process` | 37 | 37 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_r33_t06_preview_identity` | 15 | 15 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_results_panel_preview_dnd` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_analysis_swarm_w1_07` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_agent_swarm_w4_11` | 7 | 7 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_mapspec` | 248 | 248 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+| `test_buildci_swarm_w6b_06` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r5.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r5.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

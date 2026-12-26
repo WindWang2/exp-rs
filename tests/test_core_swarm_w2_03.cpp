@@ -192,14 +192,19 @@ TEST_CASE( "malformed auth config strings are refused without indexing out of bo
            "[core][w2_03][auth]" )
 {
     QgsAuthConfigSslServer config;
-    // Four sections: the old code read configlist.at(4).
+    // TE-04-F16: assert observable parse state, not just "no crash". Product
+    // returns before touching mSslPeerVerifyDepth on malformed input, and
+    // writes peerverify[1] into depth on a valid string.
+    config.setSslPeerVerifyDepth( 77 );
     config.loadConfigString( QStringLiteral( "4|||5|||TlsV1_2|||0" ) );
-    // Five sections but the peer-verify section has no depth field.
-    config.loadConfigString( QStringLiteral( "4|||5|||TlsV1_2|||0|||0" ) );
-    // A well-formed string still loads.
-    config.loadConfigString( QStringLiteral( "4|||5|||TlsV1_2|||0|||0~~2" ) );
+    CHECK( config.sslPeerVerifyDepth() == 77 ); // refused: state untouched
 
-    SUCCEED( "loadConfigString returned without an out-of-range read" );
+    config.setSslPeerVerifyDepth( 77 );
+    config.loadConfigString( QStringLiteral( "4|||5|||TlsV1_2|||0|||0" ) );
+    CHECK( config.sslPeerVerifyDepth() == 77 ); // refused: state untouched
+
+    config.loadConfigString( QStringLiteral( "4|||5|||TlsV1_2|||0|||0~~2" ) );
+    CHECK( config.sslPeerVerifyDepth() == 2 ); // loaded: depth field landed
 }
 
 TEST_CASE( "auth expansion flags do not overlap",
@@ -269,12 +274,12 @@ TEST_CASE( "ZIP extraction closes directory handles and skips garbage entries",
     const QString zipPath = work.filePath( QStringLiteral( "bundle.zip" ) );
 
     QList<ZipEntry> entries;
-    QList<ZipEntry> dirEntries;
     for ( int i = 0; i < 64; ++i )
     {
+        // TE-04-F17: removed unused dirEntries mirror list (dead local data);
+        // entries (and the fd leak check below) unchanged.
         ZipEntry dir;
         dir.name = QStringLiteral( "d%1/" ).arg( i ).toUtf8();
-        dirEntries << dir;
         entries << dir;
     }
     entries << ZipEntry{ QByteArray( "dir/file.txt" ), QByteArray( "hello" ) };

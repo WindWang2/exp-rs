@@ -280,6 +280,10 @@ TEST_CASE( "a drop inside the governed asset tree is refused",
     // The export core refused the overlap: nothing was written and the
     // refusal is surfaced (never a silent success).
     REQUIRE_FALSE( QFile::exists( insideTarget + QStringLiteral( "/guarded.tif" ) ) );
+    // TE-16-F13: real publish layout is insideTarget/outputs-export-*/... — assert
+    // that NO publication bundle directory appeared at all (zero artifacts).
+    CHECK( QDir( insideTarget ).entryList( { QStringLiteral( "outputs-export-*" ) },
+                                          QDir::Dirs | QDir::NoDotAndDotDot ).isEmpty() );
     auto *status = panel.findChild<QLabel *>( QStringLiteral( "outputsExportStatus" ) );
     REQUIRE( status != nullptr );
     REQUIRE( status->text().contains( QStringLiteral( "overlaps" ) ) );

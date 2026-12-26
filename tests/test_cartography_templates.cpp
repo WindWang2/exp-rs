@@ -312,7 +312,7 @@ TEST_CASE( "Catalog index drift: generated index matches the committed file",
   const QString path = QDir( SICNU_CARTOGRAPHY_DATA_DIR ).filePath( "index.json" );
   const Json::Value committed = readJson( path );
 
-  if ( qEnvironmentVariableIsSet( "SICNU_CARTOGRAPHY_REGENERATE_INDEX" ) )
+  if ( qEnvironmentVariable( "SICNU_CARTOGRAPHY_REGENERATE_INDEX" ) == QLatin1String( "1" ) ) // TE-03-F03
   {
     // Regeneration mode: write the fresh index and stop here. Comparing the
     // pre-write snapshot against the generated document would go red exactly
