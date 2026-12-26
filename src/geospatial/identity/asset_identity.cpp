@@ -9,7 +9,7 @@
 
 #include "geospatial/remote/remote_identity_token.h"
 #include "geospatial/util/resource_uri.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "platform/portable.h"
 
 #include <algorithm>
@@ -103,7 +103,7 @@ bool hashFilePrefix( const fs::path &path, std::uint64_t budget, std::string &he
   std::ifstream in( path, std::ios::binary );
   if ( !in )
     return false;
-  Sha256 hash;
+  sicnu::digest::Sha256 hash;
   unsigned char buffer[64 * 1024];
   std::uint64_t remaining = budget;
   bool anyRead = false;
@@ -131,7 +131,7 @@ bool hashFilePrefix( const fs::path &path, std::uint64_t budget, std::string &he
   const bool ok = anyRead && !sizeEc && ( remaining == 0 || hashedOut == fileSize );
   if ( !ok )
     return false;
-  hexOut = toHex( hash.finalize() );
+  hexOut = sicnu::digest::toHex( hash.finalize() );
   return true;
 }
 
@@ -177,9 +177,9 @@ LocalIdentityToken localIdentityToken( const std::string &path, const LocalIdent
   // basis stays injective.
   const std::string contentField =
     std::string( "content=" ) + ( contentHex.empty() ? "unhashed" : contentHex ) + "\n";
-  Sha256 basis;
+  sicnu::digest::Sha256 basis;
   basis.update( "li1-basis:v1\n" );
-  basis.update( "path=" + sha256Hex( result.canonicalPath ) + "\n" );
+  basis.update( "path=" + sicnu::digest::sha256Hex( result.canonicalPath ) + "\n" );
   basis.update( "size=" + std::to_string( facts.size ) + "\n" );
   basis.update( "mtime=" + std::to_string( facts.mtimeTicks ) + "\n" );
 #ifndef _WIN32
@@ -187,7 +187,7 @@ LocalIdentityToken localIdentityToken( const std::string &path, const LocalIdent
 #endif
   basis.update( contentField );
 
-  result.token = std::string( "li1:v1:" ) + toHex( basis.finalize() );
+  result.token = std::string( "li1:v1:" ) + sicnu::digest::toHex( basis.finalize() );
   result.strength = contentHex.empty() ? "metadata" : "content";
   return result;
 }
@@ -225,11 +225,11 @@ AssetIdentity qualifiedIdentity( const AssetIdentity &container, const std::stri
   identity.resourceKind = kind;
   if ( !container.provable() || qualifier.empty() )
     return identity; // unprovable container ⇒ unprovable subdataset
-  Sha256 basis;
+  sicnu::digest::Sha256 basis;
   basis.update( std::string( "subdataset-basis:v1\n" ) );
   basis.update( container.token + "\n" );
-  basis.update( "selector=" + sha256Hex( qualifier ) + "\n" );
-  identity.token = std::string( "sd1:v1:" ) + toHex( basis.finalize() );
+  basis.update( "selector=" + sicnu::digest::sha256Hex( qualifier ) + "\n" );
+  identity.token = std::string( "sd1:v1:" ) + sicnu::digest::toHex( basis.finalize() );
   identity.strength = container.strength;
   return identity;
 }

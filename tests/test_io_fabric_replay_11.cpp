@@ -19,7 +19,7 @@
 #include "geospatial/fabric/virtual_cube.h"
 #include "geospatial/remote/offline_gate.h"
 #include "geospatial/raster/raster_writer.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "support/http_s3_server.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -418,10 +418,10 @@ TEST_CASE( "manifest-named chunk files cannot escape the mirror and must prove t
     proven["index"] = Json::Value( Json::objectValue );
     proven["token-a"]["key-a"]["file"] = "ok.tif";
     proven["token-a"]["key-a"]["bytes"] = static_cast<Json::UInt64>( chunkBytes.size() );
-    proven["token-a"]["key-a"]["sha256"] = sha256Hex( chunkBytes );
+    proven["token-a"]["key-a"]["sha256"] = sicnu::digest::sha256Hex( chunkBytes );
     proven["token-a"]["key-r"]["file"] = "ok.tif";
     proven["token-a"]["key-r"]["bytes"] = 1;   // lies about the size
-    proven["token-a"]["key-r"]["sha256"] = sha256Hex( chunkBytes );
+    proven["token-a"]["key-r"]["sha256"] = sicnu::digest::sha256Hex( chunkBytes );
     writeManifest( proven );
     skipped.clear();
     CHECK( resolveMirrorHit( mirrorDir, "token-a", "key-a", &skipped ) == chunk );

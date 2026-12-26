@@ -101,7 +101,7 @@ writing an adapter over one of these — not inventing a new vocabulary:
 | `ArtifactProvider` | The closed `kFactKeys` table (`src/agent/harness/workflow_ir.cpp:41`), mirrored as `mirroredFactKeys()` | The `facts` object, keyed by that vocabulary |
 | `MetricProvider` | `experiment::MetricRecord` / `BenchmarkMetricDelta` (`src/experiment/evaluation.h:215`, `benchmark_definition.h:118`) | `MetricValue` (`value` + `unit`) |
 | `ProvenanceProvider` | `experiment::EvidenceCompleteness` (`src/experiment/evidence.h:35`) | `ProvenanceDimension` — the shape is mirrored on purpose, so the adapter moves fields rather than reinterpreting them (`providers.h:65-67`) |
-| `DigestProvider` | `data::ExecutionFingerprint` (`src/data/execution_fingerprint.h:79`) and `geospatial::sha256Hex` (`src/geospatial/util/sha256.h:56`) | `DigestRecord` (`algorithm` + `digest`) |
+| `DigestProvider` | `data::ExecutionFingerprint` (`src/data/execution_fingerprint.h:79`) and `sicnu::digest::sha256Hex` (`src/platform/digest.h:68`, ADR 0218) | `DigestRecord` (`algorithm` + `digest`) |
 
 Two consequences worth stating plainly:
 

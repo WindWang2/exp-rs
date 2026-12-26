@@ -3,7 +3,7 @@
 
 #include "platform/jsonio.h"
 
-#include "grader/grader_sha256.h"
+#include "platform/digest.h"
 
 #include <algorithm>
 #include <fstream>
@@ -90,7 +90,7 @@ std::string canonicalFileSha256( const std::filesystem::path &path, std::int64_t
   std::ifstream file( path, std::ios::binary );
   if ( !file.is_open() )
     return std::string();
-  grader::Sha256 hash;
+  sicnu::digest::Sha256 hash;  // ADR 0218: single SHA-256
   std::int64_t total = 0;
   char buffer[65536];
   bool pendingCR = false;
@@ -156,7 +156,7 @@ std::string canonicalFileSha256( const std::filesystem::path &path, std::int64_t
     return std::string();
   if ( bytesOut ) // null since the public digest-only entry (json_util.h delegate)
     *bytesOut = total;
-  return hash.hexDigest();
+  return hash.finalizeHex();
 }
 
 namespace

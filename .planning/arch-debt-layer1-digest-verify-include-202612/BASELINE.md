@@ -66,7 +66,6 @@ Captured: 2026-12-25 · worktree `../exp-rs-arch-debt-layer1-digest-verify-inclu
 | `operators/framework/artifact_digest.h` | operators/runtime/model_runtime.cpp, operators/runtime/tile_inference_engine.cpp | — |
 | `verify/verify_sha256.h` | verify_adapters/fs_artifact_probe.cpp; in-module: verify_levels.cpp, verify_pack.cpp, verify_types.cpp (relative `verify_sha256.h`) | test_verifier_schema, test_verify_adapters, test_verify_adapters_grid, test_verify_chain_locale_matrix |
 | `processing/framework/output_crypto.h` | processing/framework/export_archive.h | test_export_archive, test_output_crypto |
-| `planner/sha256_util.h` consumers compile `sicnu::digest` symbols via inline wrappers → `sicnu_science_context` also needs the digest TU | | |
 
 ### 1f. CMakeLists compiling a sha256 TUs (baseline)
 
@@ -107,7 +106,7 @@ Target `sicnu_verification` (STATIC). Links: `sicnu_contracts` (PRIVATE; packs_b
 | pack | verify_pack.{h,cpp} (bundle manifest verification) | pack.cpp/packs_builtin.{h,cpp} (check-pack composition) |
 | rendering | verify_render.{h,cpp}, projections.{h,cpp} | render_teaching.{h,cpp}, render_agent.{h,cpp} |
 
-Verdict semantics differ by design (two-valued verify engine vs three-valued Pass/Fail/Indeterminate lattice); convergence already happened at the algebra level via `result_lattice` (#2319). Feature tests must pin BOTH sides' verdicts on the shared algebra boundary.
+Both sides are three-valued (`sicnu::verify::VerificationStatus` and `sicnu::verification::LatticeVerdict` are each Pass / Fail / Indeterminate); what differs is API shape, namespace and wire formats, not the lattice. Convergence already happened at the algebra level via `result_lattice` (#2319 — `verify_status.cpp` delegates to it). Feature tests must pin BOTH sides' verdicts on the shared algebra boundary. [Corrected 2026-12-26: an earlier draft of this line called the verify engine "two-valued", which was wrong.]
 
 ## 3. Include-root status (Phase 0 step 7)
 

@@ -5,7 +5,7 @@
 #include "rs_product_import_plan.h"
 
 #include "rs_cn_import_operator.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "processing/algorithms/satellite_products.h"
 
 #include <QDir>
@@ -294,7 +294,7 @@ bool hashConstituent( const QString &path, qint64 budgetBytes, ConstituentReport
         report->note = file.errorString();
         return false;
     }
-    sicnu::geo::Sha256 sha;
+    sicnu::digest::Sha256 sha;
     qint64 hashed = 0;
     bool readFailed = false;
     constexpr qint64 kBlock = 65536;
@@ -319,7 +319,7 @@ bool hashConstituent( const QString &path, qint64 budgetBytes, ConstituentReport
     report->readable = true;
     report->hashedBytes = hashed;
     report->hashComplete = hashed >= report->bytes;
-    report->sha256Hex = sicnu::geo::toHex( sha.finalize() );
+    report->sha256Hex = sicnu::digest::toHex( sha.finalize() );
     report->digestScope = report->hashComplete
                             ? QStringLiteral( "file" )
                             : QStringLiteral( "first %1 bytes (declared budget cap)" ).arg( hashed );

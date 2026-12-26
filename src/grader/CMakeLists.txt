@@ -9,7 +9,8 @@
 
 set( SICNU_GRADER_SOURCES
   grader_error.cpp
-  grader_sha256.cpp
+  # ADR 0218: the repository's single SHA-256 (compiled in; leaf link graph unchanged).
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   grader_json.cpp
   grader_types.cpp
   grader_matcher.cpp

@@ -14,7 +14,7 @@
 #include "geospatial/raster/raster_writer.h"
 #include "geospatial/util/atomic_fs.h"
 #include "geospatial/util/resource_uri.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "geospatial/util/time_normalization.h"
 #include "platform/portable.h"
 
@@ -256,13 +256,13 @@ std::string fileSha256Hex( const std::string &path )
   VSILFILE *file = VSIFOpenL( path.c_str(), "rb" );
   if ( file == nullptr )
     return {};
-  Sha256 hash;
+  sicnu::digest::Sha256 hash;
   char buffer[64 * 1024];
   std::size_t read = 0;
   while ( ( read = VSIFReadL( buffer, 1, sizeof( buffer ), file ) ) > 0 )
     hash.update( buffer, read );
   VSIFCloseL( file );
-  return toHex( hash.finalize() );
+  return sicnu::digest::toHex( hash.finalize() );
 }
 
 #ifdef _WIN32
@@ -548,7 +548,7 @@ std::string fabricChunkMirrorKey( const std::string &identityToken, const std::s
                             "," + std::to_string( sourceWindow.yOff ) + "," +
                             std::to_string( sourceWindow.width ) + "," +
                             std::to_string( sourceWindow.height ) + "|" + bandSelector;
-  return sha256Hex( basis ).substr( 0, 32 );
+  return sicnu::digest::sha256Hex( basis ).substr( 0, 32 );
 }
 
 /// RIO-13 (#1803): a manifest carrying ANY 11.0-era signal demands the

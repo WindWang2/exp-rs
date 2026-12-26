@@ -21,6 +21,8 @@ add_library(sicnu_agent_ops STATIC
   session_surface.cpp
   ops_driver.cpp
   task_center_executor.cpp
+  # ADR 0218: approval MACs ride the repository's single SHA-256.
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 
 add_library(Sicnu::agent_ops ALIAS sicnu_agent_ops)

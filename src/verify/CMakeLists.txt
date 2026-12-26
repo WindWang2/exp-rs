@@ -13,8 +13,9 @@ add_library( sicnu_verifier STATIC
     verify_status.cpp
     verify_locale.cpp
     verify_error_codes.cpp
-    verify_sha256.cpp
-    ${CMAKE_SOURCE_DIR}/src/geospatial/util/sha256.cpp
+    # ADR 0218: the repository's single SHA-256 (compiled in; the leaf keeps
+    # its jsoncpp-only link discipline).
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     verify_types.cpp
     verify_engine.cpp
     verify_pack.cpp

@@ -3,6 +3,8 @@
 # No GUI, no network, no Control Center UI.
 
 add_library( sicnu_science_context STATIC
+    # ADR 0218: goal fingerprints ride the repository's single SHA-256.
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     agent_adapter.cpp
     asset_state_provider.cpp
     broker.cpp

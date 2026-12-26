@@ -14,9 +14,9 @@
 # clock, no threads — the module must be usable from the CLI and testable
 # headless, and a report has to be byte-reproducible across runs.
 #
-# Beyond jsoncpp this library compiles src/geospatial/util/sha256.cpp into
-# itself so it does not grow another digest implementation or a downstream
-# library dependency.
+# Beyond jsoncpp this library compiles src/platform/digest.cpp into itself
+# so it does not grow another digest implementation or a downstream library
+# dependency (ADR 0218).
 
 add_library( sicnu_verification STATIC
     # --- core semantics: the lattice, the closed code table, canonical bytes
@@ -49,7 +49,7 @@ add_library( sicnu_verification STATIC
     render_agent.cpp
 
     # --- the repository's single sha256, compiled in (see header comment)
-    ${CMAKE_SOURCE_DIR}/src/geospatial/util/sha256.cpp
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 
 target_include_directories( sicnu_verification PUBLIC ${CMAKE_SOURCE_DIR}/src )

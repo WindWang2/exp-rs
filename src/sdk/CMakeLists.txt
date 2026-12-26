@@ -29,6 +29,8 @@ set( EXPRS_SDK_SOURCES
   exprs/plugin_loader.cpp
   exprs/plugin_registry.cpp
   exprs/plugin_package.cpp
+  # ADR 0218: package digests ride the repository's single SHA-256.
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   exprs/plugin_snapshot.cpp
   exprs/external_process.cpp
   exprs/ipc_frame.cpp

@@ -5,6 +5,8 @@
 # Qt-free (jsoncpp + Sicnu::autonomy only) so Catch2 suites stay light.
 
 add_library(sicnu_teaching STATIC
+  # ADR 0218: verdict stamps ride the repository's single SHA-256.
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
   lab_status.cpp
   lab_status.h
   course_home_view_model.cpp

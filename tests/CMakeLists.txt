@@ -2212,6 +2212,7 @@ sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived
 add_executable(test_output_crypto
   test_output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 target_link_libraries(test_output_crypto PRIVATE
   Catch2::Catch2WithMain
@@ -2223,6 +2224,28 @@ target_include_directories(test_output_crypto PRIVATE
 )
 sicnu_discover_tests(test_output_crypto TEST_PREFIX "test_output_crypto::")
 
+# ADR 0218 digest unification: the single SHA-256 (platform/digest) against
+# FIPS 180-4 / RFC 4231 / RFC 7914 vectors, plus every legacy digest entry
+# point (faultlab/grader/lab/planner/preflight/repair/verify/outputs/
+# operators) pinned byte-equal on the same inputs. Qt-free — source-inlines
+# the platform digest, the vault crypto core and the (now Qt-free) artifact
+# digest TU (Catch2 + jsoncpp).
+add_executable(test_digest_unification
+  test_digest_unification.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/operators/framework/artifact_digest.cpp
+)
+target_link_libraries(test_digest_unification PRIVATE
+  Catch2::Catch2WithMain
+  jsoncpp
+)
+target_include_directories(test_digest_unification PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_digest_unification TEST_PREFIX "test_digest_unification::")
+
 # Outputs encryption track (GOAL 04 / WP-B): ExportArchive orchestration —
 # vault roundtrip + restored-manifest chain. Same source-inlining + link
 # shape as test_mcp_resources, plus the two new framework TUs.
@@ -2233,6 +2256,7 @@ add_executable(test_export_archive
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 target_link_libraries(test_export_archive PRIVATE
   Catch2::Catch2WithMain

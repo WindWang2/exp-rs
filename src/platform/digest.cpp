@@ -1,15 +1,25 @@
-/***************************************************************************
-  geospatial/util/sha256.cpp — FIPS 180-4 SHA-256 (self-contained).
-  ---------------------------
-  Begin                : 2026-09
-  Copyright            : (C) 2026 SICNU GEO RS
- ***************************************************************************/
+// platform/digest.cpp — the repository's single SHA-256 implementation
+// (ADR 0218).
+//
+// Lineage: the compression function, round constants, state layout and
+// update() are the former src/geospatial/util/sha256.cpp verbatim (the copy
+// pinned by the FIPS 180-4 known-answer vectors in test_io_identity), so
+// every former call site keeps byte-identical digests. Two deliberate
+// differences, both from ADR 0218 D-016 and both output-preserving:
+//   - finalize() feeds 0x80 + zero padding + bit length in ONE update()
+//     instead of one byte at a time (the per-byte form made PBKDF2 ~50%
+//     slower than the vault's retired core);
+//   - a raw-output finalize(unsigned char*) that does not allocate, so
+//     key-derivation paths never leave intermediate digests on the heap.
+// tests/test_digest_unification.cpp re-pins the vectors and every legacy
+// entry point against this file.
 
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 
+#include <algorithm>
 #include <cstring>
 
-namespace sicnu::geo
+namespace sicnu::digest
 {
 
 namespace
@@ -114,30 +124,42 @@ void Sha256::update( const void *data, std::size_t length )
   }
 }
 
-std::vector<unsigned char> Sha256::finalize()
+void Sha256::finalize( unsigned char *out32 )
 {
+  // Bit length of the ORIGINAL message — captured before the padding bytes
+  // enter the byte counter.
   const std::uint64_t bitLength = mTotalBytes * 8;
-  const unsigned char oneByte = 0x80;
-  update( &oneByte, 1 );
-  const unsigned char zeroByte = 0x00;
-  while ( mBufferUsed != 56 )
-    update( &zeroByte, 1 );
-  unsigned char lengthBytes[8];
+  // 0x80, zero padding up to 56 (mod 64) and the 64-bit big-endian length,
+  // fed in one update: 64 or 128 bytes depending on the buffered tail.
+  const std::size_t padLength = ( mBufferUsed < 56 ) ? ( 56 - mBufferUsed ) : ( 120 - mBufferUsed );
+  unsigned char tail[72];
+  std::memset( tail, 0, sizeof( tail ) );
+  tail[0] = 0x80;
   for ( int i = 0; i < 8; ++i )
-    lengthBytes[i] = static_cast<unsigned char>( bitLength >> ( 56 - i * 8 ) );
-  update( lengthBytes, 8 );
+    tail[padLength + i] = static_cast<unsigned char>( bitLength >> ( 56 - i * 8 ) );
+  update( tail, padLength + 8 );
 
-  std::vector<unsigned char> digest( 32 );
   for ( int i = 0; i < 8; ++i )
   {
-    digest[i * 4] = static_cast<unsigned char>( mState[i] >> 24 );
-    digest[i * 4 + 1] = static_cast<unsigned char>( mState[i] >> 16 );
-    digest[i * 4 + 2] = static_cast<unsigned char>( mState[i] >> 8 );
-    digest[i * 4 + 3] = static_cast<unsigned char>( mState[i] );
+    out32[i * 4] = static_cast<unsigned char>( mState[i] >> 24 );
+    out32[i * 4 + 1] = static_cast<unsigned char>( mState[i] >> 16 );
+    out32[i * 4 + 2] = static_cast<unsigned char>( mState[i] >> 8 );
+    out32[i * 4 + 3] = static_cast<unsigned char>( mState[i] );
   }
   // Reset for reuse.
   *this = Sha256();
+}
+
+std::vector<unsigned char> Sha256::finalize()
+{
+  std::vector<unsigned char> digest( 32 );
+  finalize( digest.data() );
   return digest;
+}
+
+std::string Sha256::finalizeHex()
+{
+  return toHex( finalize() );
 }
 
 std::vector<unsigned char> sha256Bytes( const void *data, std::size_t length )
@@ -145,6 +167,11 @@ std::vector<unsigned char> sha256Bytes( const void *data, std::size_t length )
   Sha256 hash;
   hash.update( data, length );
   return hash.finalize();
+}
+
+std::string sha256Hex( const void *data, std::size_t length )
+{
+  return toHex( sha256Bytes( data, length ) );
 }
 
 std::string toHex( const std::vector<unsigned char> &bytes )
@@ -160,9 +187,9 @@ std::string toHex( const std::vector<unsigned char> &bytes )
   return out;
 }
 
-std::string sha256Hex( const std::string &text )
+std::string sha256Hex( std::string_view text )
 {
   return toHex( sha256Bytes( text.data(), text.size() ) );
 }
 
-} // namespace sicnu::geo
+} // namespace sicnu::digest

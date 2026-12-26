@@ -1,33 +1,38 @@
 // src/operators/framework/artifact_digest.cpp
 #include "artifact_digest.h"
 
-#include <QCryptographicHash>
-#include <QFile>
-#include <QString>
-#include <QByteArrayView>
+#include "platform/digest.h"
 
 #include <cctype>
+#include <fstream>
 #include <vector>
 
 namespace sicnu::operators {
 
 std::string artifactSha256Hex( const std::string &path )
 {
-  QFile file( QString::fromStdString( path ) );
-  if ( !file.open( QIODevice::ReadOnly ) )
+  // The digest authority is sicnu::digest (ADR 0218); this file previously
+  // carried a QCryptographicHash pass over 1 MiB chunks — same chunk size,
+  // same lowercase hex, no Qt dependency.
+  std::ifstream file( path, std::ios::binary );
+  if ( !file )
     return std::string();
-  QCryptographicHash hash( QCryptographicHash::Sha256 );
+  sicnu::digest::Sha256 hash;
   std::vector<char> buffer( 1024 * 1024 );
   while ( true )
   {
-    const qint64 read = file.read( buffer.data(), static_cast<qint64>( buffer.size() ) );
-    if ( read < 0 )
+    file.read( buffer.data(), static_cast<std::streamsize>( buffer.size() ) );
+    const std::streamsize got = file.gcount();
+    if ( got < 0 )
       return std::string();
-    if ( read == 0 )
+    if ( got > 0 )
+      hash.update( buffer.data(), static_cast<std::size_t>( got ) );
+    if ( !file )
       break;
-    hash.addData( QByteArrayView( buffer.data(), static_cast<qsizetype>( read ) ) );
   }
-  return QString::fromLatin1( hash.result().toHex() ).toStdString();
+  if ( file.bad() )
+    return std::string();
+  return hash.finalizeHex();
 }
 
 bool isSha256Hex( const std::string &digest )

@@ -3,7 +3,7 @@
 # authority (durable_sidecar.h) — every sidecar-class durable write converges
 # here; dataset GROUP publishing stays in geo::atomic_fs. See
 # durable_sidecar.h for the two-layer contract.
-add_library(sicnu_platform STATIC durable_sidecar.cpp)
+add_library(sicnu_platform STATIC durable_sidecar.cpp digest.cpp)
 add_library(Sicnu::Platform ALIAS sicnu_platform)
 target_include_directories(sicnu_platform PUBLIC
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>
