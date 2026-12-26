@@ -5,8 +5,11 @@ Drives the cli_outputs_crypto_shim executable over `outputs pack` /
 `outputs unpack` (subprocess, envelope + ADR 0211 exit codes — the same
 harness shape as cli_outputs.py). The shim compiles the production
 outputs_crypto_commands.cpp, so everything exercised here is the exact
-command implementation the real CLI dispatch will call once open PR
-#2863 (cli_commands.cpp) merges and the wiring follow-up lands.
+command implementation behind the real CLI dispatch. The dispatch hop
+itself (cli_commands.cpp → commandOutputsCrypto) landed in the GOAL 01
+wiring follow-up and is pinned end-to-end over the real sicnu_geo_rs_cli
+binary by tests/test_cli_outputs_crypto_dispatch.cpp; this suite remains
+the command-body contract over the shim.
 
     usage: cli_outputs_crypto.py <shim-binary>
 

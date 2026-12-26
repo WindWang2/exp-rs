@@ -21,15 +21,11 @@ history prune  <project.qgz|.qgs|.governance.db> [--older-than=<days>]
 
 `history export` / `history prune` (GOAL 05 WP B) share the read-only open
 discipline of the family; `prune --apply` is the family's only deliberate
-write, and it is transactional per store.
-
-> Wiring note (GOAL 05 D-9): the argv dispatch branch for `export`/`prune`
-> lives in `src/cli/cli_commands.cpp`, which was held by open PR #2863 at
-> track time — until that wiring lands, the two verbs are exercised through
-> the command functions directly (tests/cli_history_export_fixture) and the
-> real binary answers them with `E-6:INVALID_INPUT` "unknown history
-> subcommand". This doc describes the published surface those commands
-> already implement.
+write, and it is transactional per store. Both verbs are routed in
+`src/cli/cli_commands.cpp` (wiring follow-up, GOAL 01) and exercised
+end-to-end over the real CLI by `test_cli_history_dispatch`; the command
+bodies stay pinned by `cli_history_export.py` through
+`tests/cli_history_export_fixture`.
 
 A project document argument resolves through the governance facade
 (`<project>.governance.db`, the same derivation the asset panels use); a

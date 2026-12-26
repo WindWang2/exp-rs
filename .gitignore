@@ -1016,6 +1016,10 @@ r6_dev.cmd
 .planning/modularize-project-202612/*
 !.planning/modularize-project-202612/*.md
 
+# Wiring debts track (01: outputs pack/unpack · history export/prune · --mcp-http 入口 · ADR 0213 落位 · 桥接 HTTP 客户端) planning notes (markdown only).
+!.planning/wiring-debts-202612/
+.planning/wiring-debts-202612/*
+!.planning/wiring-debts-202612/*.md
 # Derived-data resync track (GOAL 04: 派生数据再同步与新鲜度门禁 — 科学配方/能力元数据/契约快照/帮助页/实验室文档) planning notes (markdown only).
 !.planning/foundation-derived-data-resync-202612/
 .planning/foundation-derived-data-resync-202612/*
