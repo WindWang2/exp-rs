@@ -4,7 +4,7 @@
 >
 > **P0 (out of scope)：无。**
 >
-> **如实声明 —— `bash scripts/local-gate.sh --fast` 在本机为 exit 1**（见文末"未达成项"）。七个步骤里五个 PASS（configure / build / ctest / words / github），两个 FAIL 都与本 PR 的改动无关、且在 origin/master 上既已存在：`translations`（17 条其它 track 新增的源串未进 `.ts`）与 `node`（主套件 142 测试 0 fail；附加的 `model-runtime-lifecycle` 因本机没有 staging 流水线产出的锁定 SDK 而未能执行）。本 PR 自身的两条 Completion gate（下文）均为 100% passed。未使用 `--skip` 规避。
+> **如实声明 —— `bash scripts/local-gate.sh --fast` 在本机为 exit 1**（见文末"未达成项"）。七个步骤里五个 PASS（configure / build / ctest / words / github），两个 FAIL 都与本 PR 的改动无关：`translations`（17 条其它 track 新增的源串未进 `.ts`，逐条核对均存在于 origin/master）与 `node`（主套件 142 测试 0 fail；附加的 `model-runtime-lifecycle` 因本机没有 staging 流水线产出的锁定 SDK 而未能执行——该测试与 `pi/**` 相对 origin/master 零差，同一宿主上对 master 的结果相同）。本 PR 自身的两条 Completion gate（下文）均为 100% passed。未使用 `--skip` 规避。
 
 ## 做了什么
 

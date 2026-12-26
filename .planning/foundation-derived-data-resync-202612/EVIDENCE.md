@@ -257,3 +257,10 @@ rebase：`git fetch origin` 后 `origin/master` 仍为 `33dbcba457`（`git log 3
 | 7 | `.github` 零差；PR_BODY 声明；`local-gate.sh --fast` | `.github` 无输出 ✓；PR_BODY ✓；**local-gate exit 1**（translations / node 两步，均为基线既有或环境前置，见 Phase 5）→ **部分达成** |
 | 8 | 三份审查入 REVIEW_LOG，`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | **0**；P0 = 0、P1 = 0 |
 | 9 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | **0** |
+
+## PR runbook 第 6–7 步
+
+- `git push -u origin zcode/foundation-derived-data-resync-202612` → **exit 0**（`[new branch]`；无 hook 拦截，未重试，未 force push）。stderr 原文：`/tmp/rs_resync_push.log`。
+- `gh pr create --base master --head zcode/foundation-derived-data-resync-202612 --title "chore(data): 派生数据再同步 —— 科学配方、能力元数据、契约快照、帮助页与实验室文档，并加本地新鲜度检查" --body-file .planning/foundation-derived-data-resync-202612/PR_BODY.md` → **exit 0**，PR **#2877**：https://github.com/WindWang2/exp-rs/pull/2877 。
+- 未合并；未读取任何 PR 检查状态或 workflow 运行结果。worktree 保留至合并。
+- 收尾状态：Completion gate 1–6、8、9 达成；gate 7 部分达成（`.github` 零差 ✓、PR_BODY 声明 ✓、`local-gate --fast` exit 1 ✗——两个失败步均为基线既有/环境前置，见 Phase 5 与 D-14）。
