@@ -255,7 +255,7 @@ QDomElement QgsMeshMultiLevelsAveragingMethod::writeXml( QDomDocument &doc ) con
   QDomElement elem = doc.createElement( u"multi-vertical-layers-settings"_s );
   elem.setAttribute( u"start-layer-index"_s, startVerticalLevel() );
   elem.setAttribute( u"end-layer-index"_s, endVerticalLevel() );
-  elem.setAttribute( u"counted-from-top"_s, countedFromTop() ? 1 : 0 );
+  elem.setAttribute( u"counted-from-top"_s, countedFromTop() ? u"1"_s : u"0"_s );
   return elem;
 }
 
@@ -266,7 +266,7 @@ void QgsMeshMultiLevelsAveragingMethod::readXml( const QDomElement &elem )
   {
     mStartVerticalLevel = settings.attribute( u"start-layer-index"_s ).toInt();
     mEndVerticalLevel = settings.attribute( u"end-layer-index"_s ).toInt();
-    mCountedFromTop = settings.attribute( u"counted-from-top"_s ).toInt() != 0;
+    mCountedFromTop = settings.attribute( u"counted-from-top"_s, u"1"_s ).toInt() != 0;
     if ( mStartVerticalLevel > mEndVerticalLevel )
     {
       std::swap( mStartVerticalLevel, mEndVerticalLevel );
@@ -483,7 +483,7 @@ QDomElement QgsMeshRelativeHeightAveragingMethod::writeXml( QDomDocument &doc ) 
   QDomElement elem = doc.createElement( u"relative-height-settings"_s );
   elem.setAttribute( u"start-height"_s, startHeight() );
   elem.setAttribute( u"end-height"_s, endHeight() );
-  elem.setAttribute( u"counted-from-top"_s, countedFromTop() ? 1 : 0 );
+  elem.setAttribute( u"counted-from-top"_s, countedFromTop() ? u"1"_s : u"0"_s );
   return elem;
 }
 
@@ -494,7 +494,7 @@ void QgsMeshRelativeHeightAveragingMethod::readXml( const QDomElement &elem )
   {
     mStartHeight = settings.attribute( u"start-height"_s ).toDouble();
     mEndHeight = settings.attribute( u"end-height"_s ).toDouble();
-    mCountedFromTop = settings.attribute( u"counted-from-top"_s ).toInt() != 0;
+    mCountedFromTop = settings.attribute( u"counted-from-top"_s, u"1"_s ).toInt() != 0;
     if ( mStartHeight > mEndHeight )
     {
       std::swap( mStartHeight, mEndHeight );

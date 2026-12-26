@@ -649,8 +649,7 @@ TEST_CASE( "Registry executor confinement resolves symlinks inside the run direc
                                      linkEc );
     if ( linkEc )
     {
-        WARN( "symlink creation unavailable; confinement branch not exercised: " << linkEc.message() );
-        return;
+        SKIP( "symlink creation unavailable; confinement branch not exercised: " << linkEc.message() );
     }
 
     const QString smuggled = QDir( outsideDir ).filePath( QStringLiteral( "evil.out.tif" ) );

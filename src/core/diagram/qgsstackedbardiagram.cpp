@@ -224,6 +224,11 @@ void QgsStackedBarDiagram::renderDiagram( const QgsFeature &feature, QgsRenderCo
     return;
   }
 
+  if ( qgsDoubleNear( total, 0.0 ) )
+  {
+    return;
+  }
+
   double axisOffset = 0;
   if ( !negativeValues.isEmpty() )
   {

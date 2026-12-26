@@ -365,8 +365,7 @@ std::string writeCubeWithStringTime( const std::string &dir, const std::string &
   const int createStatus = nc_create( path.c_str(), NC_CLOBBER | NC_NETCDF4, &ncid );
   if ( createStatus != NC_NOERR )
   {
-    WARN( "netCDF-4 (HDF5) container unavailable (nc_create status " << createStatus << ") — string-axis suite skipped" );
-    return std::string();
+    SKIP( "netCDF-4 (HDF5) container unavailable (nc_create status " << createStatus << ") — string-axis suite skipped" );
   }
   REQUIRE( ncid != -1 );
   int timeId = -1, yId = -1, xId = -1;

@@ -398,20 +398,19 @@ void QgsProfilePlotRenderer::renderSubsectionsIndicator( QgsRenderContext &conte
 
   QTransform transform = computeRenderTransform( plotArea.width(), plotArea.height(), distanceMin, distanceMax, zMin, zMax );
 
-  QgsPointSequence points;
-  profileCurve->points( points );
-  QgsPoint firstPoint = points.takeFirst();
-  points.removeLast();
+  const int nPoints = profileCurve->numPoints();
 
   mSubsectionsSymbol->startRender( context );
   double accumulatedDistance = 0.;
-  for ( const QgsPoint &point : points )
+  for ( int i = 1; i < nPoints - 1; ++i )
   {
-    accumulatedDistance += point.distance( firstPoint );
+    const double segmentDistance = profileCurve->distanceBetweenVertices( QgsVertexId( 0, 0, i - 1 ), QgsVertexId( 0, 0, i ) );
+    if ( segmentDistance < 0 )
+      continue;
+    accumulatedDistance += segmentDistance;
     QPointF output = transform.map( QPointF( accumulatedDistance, 0. ) );
     QPolygonF polyLine( QVector<QPointF> { QPointF( output.x() + plotArea.left(), plotArea.top() ), QPointF( output.x() + plotArea.left(), plotArea.bottom() ) } );
     mSubsectionsSymbol->renderPolyline( polyLine, nullptr, context );
-    firstPoint = point;
   }
   mSubsectionsSymbol->stopRender( context );
 }

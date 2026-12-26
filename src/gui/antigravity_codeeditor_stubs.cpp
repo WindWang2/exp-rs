@@ -904,17 +904,11 @@ QString QgsExpressionFinder::findAndSelectActiveExpression( QPlainTextEdit *, co
 void QgsExpressionBuilderWidget::showEvent( QShowEvent *e ) { QWidget::showEvent( e ); }
 bool QgsExpressionBuilderWidget::parserError() const
 {
-  // same treatment as isExpressionValid() (#2826): the expression engine
-  // lives in qgis_core, so check the real parser state instead of the
-  // hardcoded true that contradicts every validation path. Empty text is
-  // not a parser error (upstream semantics).
-  // expressionText() is non-const upstream (it reads the editor widget
-  // property) — the read itself is observationally const
-  const QString text = const_cast<QgsExpressionBuilderWidget *>( this )->expressionText();
+  const QString text = property( "_qgs_expression" ).toString().trimmed();
   if ( text.isEmpty() )
     return false;
-  const QgsExpression expression( text );
-  return expression.hasParserError();
+  const QgsExpression exp( text );
+  return exp.hasParserError();
 }
 const QList<QgsExpressionItem *> QgsExpressionBuilderWidget::findExpressions( const QString & ) { return {}; }
 void QgsExpressionBuilderWidget::autosave() {}

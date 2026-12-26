@@ -221,12 +221,12 @@ QPointF QgsLayoutSnapper::snapPointsToGrid( const QList<QPointF> &points, double
     //calculate y offset to current page
     QPointF pagePoint = mLayout->pageCollection()->positionOnPage( point );
 
+    const QgsLayoutItemPage *page = mLayout->pageCollection()->page( mLayout->pageCollection()->pageNumberForPoint( point ) );
+    if ( !page )
+      continue;
+
     double yPage = pagePoint.y(); //y-coordinate relative to current page
-    // a layout with zero pages yields pageNumberForPoint() == -1 and
-    // page(-1) == nullptr — without a page there is no meaningful grid
-    // baseline, fall back to the origin rather than crashing.
-    const QgsLayoutItemPage *snapPage = mLayout->pageCollection()->page( mLayout->pageCollection()->pageNumberForPoint( point ) );
-    const double yAtTopOfPage = snapPage ? snapPage->pos().y() : 0.0;
+    double yAtTopOfPage = page->pos().y();
 
     //snap x coordinate
     double gridRes = mLayout->convertToLayoutUnits( grid.resolution() );

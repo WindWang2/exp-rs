@@ -166,15 +166,15 @@ QList<QAction *> QgsNetworkLoggerRequestGroup::actions( QObject *parent )
 
   QAction *copyAsCurlAction = new QAction( QObject::tr( "Copy As cURL" ), parent );
   QObject::connect( copyAsCurlAction, &QAction::triggered, copyAsCurlAction, [this] {
-    // POSIX single-quote escaping: end quote, escaped quote, reopen — an
-    // unescaped ' in a header/body/url breaks out of the quoting and can
-    // inject shell syntax into the pasted command
-    const auto shellQuote = []( const QString &text ) {
-      return QString( text ).replace( QLatin1Char( '\'' ), u"'\\''"_s );
+    const auto shellEscape = []( const QString &s ) -> QString {
+      QString escaped = s;
+      escaped.replace( '\'', u"'\\''"_s );
+      return escaped;
     };
+
     QString curlHeaders;
     for ( const QPair<QString, QString> &header : std::as_const( mHeaders ) )
-      curlHeaders += u"-H '%1: %2' "_s.arg( shellQuote( header.first ), shellQuote( header.second ) );
+      curlHeaders += u"-H '%1: %2' "_s.arg( shellEscape( header.first ), shellEscape( header.second ) );
 
     switch ( mOperation )
     {
@@ -198,20 +198,20 @@ QList<QAction *> QgsNetworkLoggerRequestGroup::actions( QObject *parent )
         break;
 
       case QNetworkAccessManager::CustomOperation:
-        curlHeaders += u"-X %1"_s.arg( mVerb );
+        curlHeaders += u"-X '%1'"_s.arg( shellEscape( mVerb ) );
         break;
 
       case QNetworkAccessManager::UnknownOperation:
         if ( !mVerb.isEmpty() )
-          curlHeaders += u"-X %1"_s.arg( mVerb );
+          curlHeaders += u"-X '%1'"_s.arg( shellEscape( mVerb ) );
         break;
     }
 
     QString curlData;
     if ( mOperation == QNetworkAccessManager::PostOperation || mOperation == QNetworkAccessManager::PutOperation || ( mOperation == QNetworkAccessManager::CustomOperation && !mData.isEmpty() ) )
-      curlData = u"--data '%1' "_s.arg( shellQuote( QString( mData ) ) );
+      curlData = u"--data '%1' "_s.arg( shellEscape( QString( mData ) ) );
 
-    QString curlCmd = u"curl '%1' %2 %3--compressed"_s.arg( shellQuote( mUrl.url() ), curlHeaders, curlData );
+    QString curlCmd = u"curl '%1' %2 %3--compressed"_s.arg( shellEscape( mUrl.url() ), curlHeaders, curlData );
     QApplication::clipboard()->setText( curlCmd );
   } );
   res << copyAsCurlAction;

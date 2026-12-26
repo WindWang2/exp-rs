@@ -14,11 +14,11 @@
  ***************************************************************************/
 
 #include "qgsspinbox.h"
-#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsexpression.h"
 #include "qgsfilterlineedit.h"
+#include "qgsguiutils.h"
 #include "qgslogger.h"
 
 #include <QLineEdit>
@@ -48,9 +48,10 @@ QgsSpinBox::QgsSpinBox( QWidget *parent )
   connect( mLineEdit, &QLineEdit::textEdited, this, &QgsSpinBox::textEdited );
   setLineEdit( mLineEdit );
 
-  const QSize msz = minimumSizeHint();
   const int clearIconSize = QgsGuiUtils::scaleIconSize( CLEAR_ICON_SIZE );
-  setMinimumSize( msz.width() + clearIconSize + 9 + frameWidth() * 2 + 2, std::max( msz.height(), clearIconSize + frameWidth() * 2 + 2 ) );
+  const int clearIconPadding = QgsGuiUtils::scaleIconSize( 9 );
+  const QSize msz = minimumSizeHint();
+  setMinimumSize( msz.width() + clearIconSize + clearIconPadding + frameWidth() * 2 + 2, std::max( msz.height(), clearIconSize + frameWidth() * 2 + 2 ) );
 
   connect( mLineEdit, &QgsFilterLineEdit::cleared, this, &QgsSpinBox::clear );
   connect( this, static_cast<void ( QSpinBox::* )( int )>( &QSpinBox::valueChanged ), this, &QgsSpinBox::changed );

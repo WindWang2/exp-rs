@@ -133,9 +133,8 @@ TEST_CASE( "Scale: opt-in synthetic scale bound stays green when enabled",
     const char *env = std::getenv( "EXP_MOSAIC_SCALE_E2E" );
     if ( !env || std::string( env ) != "1" )
     {
-        WARN( "EXP_MOSAIC_SCALE_E2E=1 not set; synthetic scale-bound check skipped "
+        SKIP( "EXP_MOSAIC_SCALE_E2E=1 not set; synthetic scale-bound check skipped "
               "(bounded logical gate covers the oracle)" );
-        return;
     }
     // 100 tiles per scene (1600x1600 at 40² windows): larger but bounded.
     auto scenes = twoSceneCorpus( 1600, 1600, 200, 0.9, 5.0 );

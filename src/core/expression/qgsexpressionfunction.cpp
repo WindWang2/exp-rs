@@ -2120,9 +2120,6 @@ static QVariant fcnValidateFeature( const QVariantList &values, const QgsExpress
   }
   else
   {
-    // the function is registered WITHOUT lazyEval, so values.at(0)
-    // already IS the evaluated layer id/name — the former getNode()+eval
-    // hop treated the string as an unevaluated AST node and always errored
     layer = values.at( 0 );
   }
 
@@ -2195,8 +2192,6 @@ static QVariant fcnValidateAttribute( const QVariantList &values, const QgsExpre
   }
   else
   {
-    // same as fcnValidateFeature: no lazyEval — values.at(1) is already
-    // the evaluated layer id/name, not an AST node
     layer = values.at( 1 );
   }
 

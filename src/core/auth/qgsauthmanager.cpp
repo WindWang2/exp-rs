@@ -1135,12 +1135,11 @@ void QgsAuthManager::updateConfigAuthMethods()
 #ifdef HAVE_AUTH
   ensureInitialized();
 
+  mConfigAuthMethods.clear();
+
   // Loop through all registered storages and get the auth methods
   const QList<QgsAuthConfigurationStorage *> storages { authConfigurationStorageRegistry()->readyStoragesWithCapability( Qgis::AuthConfigurationStorageCapability::ReadConfiguration ) };
   QStringList configIds;
-  // drop stale entries first: configs removed since the last rebuild must
-  // not keep answering authcfg lookups forever.
-  mConfigAuthMethods.clear();
   for ( QgsAuthConfigurationStorage *storage : std::as_const( storages ) )
   {
     const QgsAuthMethodConfigsMap configs = storage->authMethodConfigs();
@@ -3479,8 +3478,7 @@ bool QgsAuthManager::rebuildCertTrustCache()
       {
         ids.append( id );
         const QgsAuthCertUtils::CertTrustPolicy policy( it.value() );
-        if ( policy == QgsAuthCertUtils::CertTrustPolicy::Trusted
-             || policy == QgsAuthCertUtils::CertTrustPolicy::Untrusted )
+        if ( policy == QgsAuthCertUtils::CertTrustPolicy::Trusted || policy == QgsAuthCertUtils::CertTrustPolicy::Untrusted )
         {
           QStringList policyIds;
           if ( mCertTrustCache.contains( policy ) )

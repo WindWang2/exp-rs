@@ -17,6 +17,7 @@
 
 #include "qgsmeshlayer.h"
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <memory>
@@ -140,9 +141,6 @@ QgsMeshLayer *QgsMeshLayer::clone() const
   QgsMeshLayer *layer = new QgsMeshLayer( source(), name(), mProviderKey, options );
   QgsMapLayer::clone( layer );
 
-  // the constructor already parented a fresh elevation-properties object
-  // to the clone — delete it before overwriting or it leaks inside the
-  // layer's child-object tree for the layer's whole lifetime
   delete layer->mElevationProperties;
   layer->mElevationProperties = mElevationProperties->clone();
   layer->mElevationProperties->setParent( layer );
@@ -286,15 +284,16 @@ bool QgsMeshLayer::addDatasets( const QString &path, const QDateTime &defaultRef
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
-  // an invalid layer has no provider at all — treat it as non-temporal
-  // rather than dereferencing nullptr
-  const QgsDataProviderTemporalCapabilities *temporalCapabilities = dataProvider() ? dataProvider()->temporalCapabilities() : nullptr;
+  if ( !dataProvider() )
+    return false;
+
+  const QgsDataProviderTemporalCapabilities *temporalCapabilities = dataProvider()->temporalCapabilities();
   const bool isTemporalBefore = temporalCapabilities && temporalCapabilities->hasTemporalCapabilities();
   if ( mDatasetGroupStore->addPersistentDatasets( path ) )
   {
     mExtraDatasetUri.append( path );
     QgsMeshLayerTemporalProperties *temporalProperties = qobject_cast< QgsMeshLayerTemporalProperties * >( mTemporalProperties );
-    if ( !isTemporalBefore && temporalCapabilities->hasTemporalCapabilities() )
+    if ( temporalCapabilities && !isTemporalBefore && temporalCapabilities->hasTemporalCapabilities() )
     {
       mTemporalProperties->setDefaultsFromDataProviderTemporalCapabilities( temporalCapabilities );
 
@@ -746,6 +745,8 @@ void QgsMeshLayer::applyClassificationOnScalarSettings( const QgsMeshDatasetGrou
   {
     QgsColorRampShader colorRampShader = scalarSettings.colorRampShader();
     QgsColorRamp *colorRamp = colorRampShader.sourceColorRamp();
+    if ( !colorRamp )
+      return;
     const QStringList classes = meta.extraOptions()[u"classification"_s].split( u";;"_s );
 
     QString units;
@@ -779,7 +780,7 @@ void QgsMeshLayer::applyClassificationOnScalarSettings( const QgsMeshDatasetGrou
         if ( !boundClass.isEmpty() )
         {
           const double scalarValue = ( boundClass.first() + boundClass.last() ) / 2;
-          item.color = colorRamp ? colorRamp->color( ( scalarValue - minValue ) / diff ) : QColor();
+          item.color = colorRamp->color( ( scalarValue - minValue ) / diff );
           if ( i != 0 && i < bounds.count() - 1 ) //The first and last labels are treated after
           {
             item.label = QString( ( "%1 - %2 %3" ) ).arg( QString::number( boundClass.first() ) ).arg( QString::number( boundClass.last() ) ).arg( units );

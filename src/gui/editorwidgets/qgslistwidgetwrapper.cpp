@@ -14,11 +14,11 @@
  ***************************************************************************/
 
 #include "qgslistwidgetwrapper.h"
-#include "qgsguiutils.h"
 
 #include "qgsattributeform.h"
 #include "qgslistwidget.h"
 
+#include <QFontMetrics>
 #include <QString>
 
 #include "moc_qgslistwidgetwrapper.cpp"
@@ -53,8 +53,9 @@ QWidget *QgsListWidgetWrapper::createWidget( QWidget *parent )
 
   if ( isInTable( parent ) )
   {
-    // if to be put in a table, set a decent size
-    ret->setMinimumSize( QSize( QgsGuiUtils::scaleIconSize( 320 ), QgsGuiUtils::scaleIconSize( 110 ) ) );
+    // if to be put in a table, set a font-metrics-scaled size
+    const QFontMetrics fm = ret->fontMetrics();
+    ret->setMinimumSize( fm.horizontalAdvance( QLatin1Char( 'x' ) ) * 30, fm.lineSpacing() * 6 );
   }
   return ret;
 }

@@ -19,6 +19,7 @@
 
 #include "qgsannotationitemeditoperation.h"
 #include "qgsannotationitemnode.h"
+#include "qgslogger.h"
 #include "qgsmarkersymbol.h"
 #include "qgssymbol.h"
 #include "qgssymbollayerutils.h"
@@ -56,7 +57,7 @@ void QgsAnnotationMarkerItem::render( QgsRenderContext &context, QgsFeedback * )
     }
     catch ( QgsCsException & )
     {
-      // a single out-of-domain point must not abort the whole layer render
+      QgsDebugError( u"Error transforming annotation marker position"_s );
       return;
     }
     pt = QPointF( x, y );
@@ -205,7 +206,7 @@ QgsRectangle QgsAnnotationMarkerItem::boundingBox( QgsRenderContext &context ) c
     }
     catch ( QgsCsException & )
     {
-      // a single out-of-domain point must not abort the whole layer render
+      QgsDebugError( u"Error transforming annotation marker bounding box position"_s );
       return QgsRectangle();
     }
     pt = QPointF( x, y );

@@ -14,10 +14,11 @@
  ***************************************************************************/
 
 #include "qgskeyvaluewidgetwrapper.h"
-#include "qgsguiutils.h"
 
 #include "qgsattributeform.h"
 #include "qgskeyvaluewidget.h"
+
+#include <QFontMetrics>
 
 #include "moc_qgskeyvaluewidgetwrapper.cpp"
 
@@ -56,7 +57,8 @@ QWidget *QgsKeyValueWidgetWrapper::createWidget( QWidget *parent )
     ret->setFrameShape( QFrame::StyledPanel );
     QHBoxLayout *layout = new QHBoxLayout( ret );
     layout->addWidget( new QgsKeyValueWidget( ret ) );
-    ret->setMinimumSize( QSize( QgsGuiUtils::scaleIconSize( 320 ), QgsGuiUtils::scaleIconSize( 110 ) ) );
+    const QFontMetrics fm = ret->fontMetrics();
+    ret->setMinimumSize( fm.horizontalAdvance( QLatin1Char( 'x' ) ) * 30, fm.lineSpacing() * 6 );
     return ret;
   }
   else

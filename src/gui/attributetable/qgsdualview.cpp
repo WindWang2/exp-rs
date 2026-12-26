@@ -14,7 +14,6 @@
  ***************************************************************************/
 
 #include "qgsdualview.h"
-#include "qgsguiutils.h"
 
 #include "qgsactionmanager.h"
 #include "qgsactionmenu.h"
@@ -212,10 +211,6 @@ void QgsDualView::initAttributeForm( const QgsFeature &feature )
   {
     mAttributeEditor->layout()->addWidget( mAttributeForm );
   }
-
-  // This is an arbitrary yet small value to fix issue GH #50181
-  // the default value is 0.
-  mAttributeForm->setMinimumWidth( QgsGuiUtils::scaleIconSize( 200 ) );
 
   setAttributeTableConfig( mLayer->attributeTableConfig() );
 
@@ -1111,9 +1106,6 @@ void QgsDualView::resizeAllColumns()
     {
       for ( int i = 0; i < colCount; i++ )
       {
-        // the view reorders/hides columns — widths are keyed on SOURCE
-        // indexes, so map the visible position back the same way
-        // resizeColumn()/tableColumnResized() do
         const int sourceCol = config.mapVisibleColumnToIndex( i );
         if ( sourceCol >= 0 )
           config.setColumnWidth( sourceCol, width );

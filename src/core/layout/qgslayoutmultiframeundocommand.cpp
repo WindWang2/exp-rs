@@ -59,6 +59,8 @@ void QgsLayoutMultiFrameUndoCommand::saveState( QDomDocument &stateDoc ) const
 
   QgsLayoutMultiFrame *item = mLayout->multiFrameByUuid( mFrameUuid );
   Q_ASSERT_X( item, "QgsLayoutMultiFrameUndoCommand::saveState", "could not retrieve item for saving state" );
+  if ( !item )
+    return;
 
   if ( !item )
     return; // release builds: no state is better than a null dereference

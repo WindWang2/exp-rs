@@ -22,12 +22,11 @@ set -u
 
 export PATH="/c/Program Files/Git/usr/bin:/c/Program Files/Git/cmd:$PATH"
 
-# default build dir derives from this script's own checkout (the same
-# script-relative scheme as build_v12.cmd/configure_v12.cmd) instead of a
-# machine-specific absolute worktree path
-_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
-BUILD_DIR="${1:-$(cd "$_SCRIPT_DIR/../.." && pwd)/build-v12}"
-unset _SCRIPT_DIR
+# Default build dir is derived from this script's location (<repo>/tools/verification12),
+# matching build_v12.cmd / configure_v12.cmd, so no machine-specific worktree path is baked in.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BUILD_DIR="${1:-$REPO_ROOT/build-v12}"
 shift || true
 
 export PATH="/c/deps/Qt/6.8.0/msvc2022_64/bin:/c/deps/vcpkg/installed/x64-windows/debug/bin:/c/deps/vcpkg/installed/x64-windows/bin:/c/deps/qca-install/bin:/c/deps/kc-install/bin:$BUILD_DIR:$PATH"

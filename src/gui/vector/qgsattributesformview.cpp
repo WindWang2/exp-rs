@@ -579,8 +579,6 @@ void QgsAttributesFormLayoutView::onItemDoubleClicked( const QModelIndex &index 
       expressionWidgetBox->layout()->addWidget( editExpressionButton );
       layout->addWidget( htmlCode );
       QScrollArea *htmlPreviewBox = new QgsScrollArea();
-      // QScrollArea content must go through setWidget() — a plain layout on
-      // the scroll area bypasses the viewport and breaks scroll/size management
       htmlPreviewBox->setWidgetResizable( true );
       htmlPreviewBox->setWidget( htmlWrapper->widget() );
       //emit to load preview for the first time

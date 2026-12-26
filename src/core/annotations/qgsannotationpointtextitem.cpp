@@ -21,6 +21,7 @@
 #include "qgsannotationitemnode.h"
 #include "qgsapplication.h"
 #include "qgscalloutsregistry.h"
+#include "qgslogger.h"
 #include "qgsrendercontext.h"
 #include "qgstextrenderer.h"
 
@@ -61,7 +62,7 @@ void QgsAnnotationPointTextItem::render( QgsRenderContext &context, QgsFeedback 
     }
     catch ( QgsCsException & )
     {
-      // a single out-of-domain point must not abort the whole layer render
+      QgsDebugError( u"Error transforming annotation point text position"_s );
       return;
     }
     pt = QPointF( x, y );

@@ -16,7 +16,6 @@
 
 #include "ui_qgsauthauthoritieseditor.h"
 #include "qgsauthauthoritieseditor.h"
-#include "qgsguiutils.h"
 
 #include "qgsapplication.h"
 #include "qgsauthcertificateinfo.h"
@@ -25,6 +24,8 @@
 #include "qgsauthimportcertdialog.h"
 #include "qgsauthmanager.h"
 #include "qgsauthtrustedcasdialog.h"
+#include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgslogger.h"
 #include "qgssettings.h"
 #include "qgssettingsregistrygui.h"
@@ -532,7 +533,8 @@ void QgsAuthAuthoritiesEditor::editDefaultTrustPolicy()
 
   QLabel *lblwarn = new QLabel( dlg );
   QStyle *style = QApplication::style();
-  lblwarn->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( QgsGuiUtils::scaleIconSize( 48 ), QgsGuiUtils::scaleIconSize( 48 ) ) );
+  const int iconSize = QgsGuiUtils::scaleIconSize( 48 );
+  lblwarn->setPixmap( style->standardIcon( QStyle::SP_MessageBoxWarning ).pixmap( iconSize, iconSize ) );
   lblwarn->setSizePolicy( QSizePolicy::Fixed, QSizePolicy::Fixed );
   hlayout->addWidget( lblwarn );
 
@@ -578,11 +580,9 @@ void QgsAuthAuthoritiesEditor::editDefaultTrustPolicy()
   connect( buttonBox, &QDialogButtonBox::rejected, dlg, &QWidget::close );
 
   dlg->setLayout( layout );
+  dlg->setObjectName( u"QgsAuthDefaultTrustPolicyDialog"_s );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( QgsGuiUtils::scaleIconSize( 400 ), QgsGuiUtils::scaleIconSize( 200 ) );
-  dlg->setMinimumSize( QgsGuiUtils::scaleIconSize( 400 ), QgsGuiUtils::scaleIconSize( 200 ) );
-  // no maximum: PEM/dn content outgrows any hardcoded cap on small-font or
-  // high-DPI setups — the user must be able to enlarge the dialog
+  QgsGui::enableAutoGeometryRestore( dlg );
   if ( dlg->exec() )
   {
     const QgsAuthCertUtils::CertTrustPolicy trustpolicy( ( QgsAuthCertUtils::CertTrustPolicy ) cmbpolicy->currentData().toInt() );

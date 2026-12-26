@@ -219,8 +219,6 @@ void QgsTriangularMesh::finalizeTriangles()
   }
   if ( mTriangularMesh.faceCount() > 0 )
     mAverageTriangleSize /= mTriangularMesh.faceCount();
-  else
-    mAverageTriangleSize = 0;
 }
 
 QgsMeshVertex QgsTriangularMesh::nativeToTriangularCoordinates( const QgsMeshVertex &vertex ) const

@@ -80,9 +80,8 @@ TEST_CASE( "verifier evidence: graded report carries authority evidence", "[r21e
 {
     if ( !projDataAvailable() )
     {
-        WARN( "PROJ database not locatable on this host — grading cannot "
+        SKIP( "PROJ database not locatable on this host — grading cannot "
               "resolve CRS; lane not testable here (see R2 P1-2)" );
-        return;
     }
     const auto result = grade( "ndvi_basics", "ndvi_basics_reference.tif" );
     REQUIRE( result.graded );

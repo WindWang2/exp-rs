@@ -300,8 +300,6 @@ void QgsCreatePictureItemMapTool::cadCanvasPressEvent( QgsMapMouseEvent *event )
 
     if ( imagePath.isEmpty() )
     {
-      // the rubber band/points were already reset for the second click —
-      // leaving the CAD points in place strands the digitizing state
       cadDockWidget()->clearPoints();
       return; //canceled by the user
     }

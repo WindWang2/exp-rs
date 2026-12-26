@@ -582,8 +582,6 @@ bool QgsCircularString::isValid( QString &error, Qgis::GeometryValidityFlags fla
     error = QObject::tr( "CircularString has less than 3 points and is not empty." );
     return false;
   }
-  // OGC: every segment past the first adds TWO points, so a valid
-  // circular string always carries an ODD point count.
   if ( !isEmpty() && ( numPoints() % 2 == 0 ) )
   {
     error = QObject::tr( "CircularString has an even number of points." );

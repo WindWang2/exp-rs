@@ -656,12 +656,9 @@ void QgsMapToolSelectAnnotation::attemptSetSceneRect( QgsAnnotationItemRubberBan
 {
   if ( QgsAnnotationItem *annotationItem = annotationItemRubberBand->item() )
   {
-    // a degenerate (zero-width/height) annotation rubber band yields
-    // Inf/NaN ratios and poisons every remapped node coordinate below
-    if ( annotationItemRubberBand->boundingRect().width() <= 0 || annotationItemRubberBand->boundingRect().height() <= 0 )
-      return;
-    const double widthRatio = rect.width() / annotationItemRubberBand->boundingRect().width();
-    const double heightRatio = rect.height() / annotationItemRubberBand->boundingRect().height();
+    const QRectF rubberBandRect = annotationItemRubberBand->boundingRect();
+    const double widthRatio = rubberBandRect.width() > 0 ? rect.width() / rubberBandRect.width() : 1.0;
+    const double heightRatio = rubberBandRect.height() > 0 ? rect.height() / rubberBandRect.height() : 1.0;
     const double deltaX = rect.x() - annotationItemRubberBand->x() + 1;
     const double deltaY = rect.y() - annotationItemRubberBand->y() + 1;
     attemptMoveBy( annotationItemRubberBand, deltaX, deltaY );
@@ -678,10 +675,12 @@ void QgsMapToolSelectAnnotation::attemptSetSceneRect( QgsAnnotationItemRubberBan
     const QList<QgsAnnotationItemNode> itemNodes = annotationItem->nodesV2( context );
     for ( const QgsAnnotationItemNode &node : itemNodes )
     {
-      if ( boundingBox.width() <= 0 || boundingBox.height() <= 0 )
-        continue; // degenerate bounds: no meaningful relative position
-      const double modifiedX = modifiedBoundingBox.xMinimum() + modifiedBoundingBox.width() * ( ( node.point().x() - boundingBox.xMinimum() ) / boundingBox.width() );
-      const double modifiedY = modifiedBoundingBox.yMaximum() - modifiedBoundingBox.height() * ( ( boundingBox.yMaximum() - node.point().y() ) / boundingBox.height() );
+      const double modifiedX = boundingBox.width() > 0
+                                 ? modifiedBoundingBox.xMinimum() + modifiedBoundingBox.width() * ( ( node.point().x() - boundingBox.xMinimum() ) / boundingBox.width() )
+                                 : node.point().x();
+      const double modifiedY = boundingBox.height() > 0
+                                 ? modifiedBoundingBox.yMaximum() - modifiedBoundingBox.height() * ( ( boundingBox.yMaximum() - node.point().y() ) / boundingBox.height() )
+                                 : node.point().y();
       QgsPointXY modifiedPoint( modifiedX, modifiedY );
       QgsAnnotationItemEditOperationMoveNode operation( annotationItemRubberBand->itemId(), node.id(), QgsPoint( node.point() ), QgsPoint( modifiedPoint ) );
       switch ( annotationLayer->applyEditV2( &operation, context ) )

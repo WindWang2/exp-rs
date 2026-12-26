@@ -16,6 +16,7 @@
 #include "qgsrelationreferencesearchwidgetwrapper.h"
 
 #include "qgsapplication.h"
+#include "qgsexpression.h"
 #include "qgsfeaturefiltermodel.h"
 #include "qgsfields.h"
 #include "qgsproject.h"
@@ -121,12 +122,10 @@ QString QgsRelationReferenceSearchWidgetWrapper::createExpression( QgsSearchWidg
 
     default:
     {
-      // single quotes inside the value would break out of the string
-      // literal — double them per SQL escaping
       if ( flags & EqualTo )
-        return fieldName + "='" + QString( v.toString() ).replace( QLatin1Char( '\'' ), u"''"_s ) + '\'';
+        return fieldName + '=' + QgsExpression::quotedString( v.toString() );
       else if ( flags & NotEqualTo )
-        return fieldName + "<>'" + QString( v.toString() ).replace( QLatin1Char( '\'' ), u"''"_s ) + '\'';
+        return fieldName + "<>"_L1 + QgsExpression::quotedString( v.toString() );
       break;
     }
   }

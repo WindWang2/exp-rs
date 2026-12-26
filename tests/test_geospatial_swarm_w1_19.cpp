@@ -483,6 +483,6 @@ TEST_CASE( "RasterWriter refuses out-of-range Int8 values [F-S-geospatial-09-06]
   REQUIRE_THROWS_AS( writer.writeWindow( 1, { 0, 0, 4, 4 }, tooSmall.data() ), GeoError );
   writer.finalize();
 #else
-  WARN( "GDAL < 3.7 — Int8 fidelity case skipped" );
+  SKIP( "GDAL < 3.7 — Int8 fidelity case skipped" );
 #endif
 }

@@ -23,6 +23,7 @@
 #include "qgscodeeditorhistorydialog.h"
 #include "qgsfontutils.h"
 #include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgssettings.h"
 #include "qgssettingsentryimpl.h"
 #include "qgsshortcutsmanager.h"

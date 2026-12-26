@@ -2011,7 +2011,8 @@ QList<const QgsExpressionNode *> QgsExpressionNodeInOperator::nodes() const
 {
   QList<const QgsExpressionNode *> lst;
   lst << this;
-  lst += mNode->nodes();
+  if ( mNode )
+    lst += mNode->nodes();
   const QList< QgsExpressionNode * > nodeList = mList->list();
   for ( const QgsExpressionNode *n : nodeList )
     lst += n->nodes();
@@ -2111,9 +2112,12 @@ QList<const QgsExpressionNode *> QgsExpressionNodeBetweenOperator::nodes() const
 {
   QList<const QgsExpressionNode *> lst;
   lst << this;
-  lst += mNode->nodes();
-  lst += mLowerBound->nodes();
-  lst += mHigherBound->nodes();
+  if ( mNode )
+    lst += mNode->nodes();
+  if ( mLowerBound )
+    lst += mLowerBound->nodes();
+  if ( mHigherBound )
+    lst += mHigherBound->nodes();
   return lst;
 }
 

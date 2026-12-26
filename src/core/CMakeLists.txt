@@ -2516,6 +2516,7 @@ if(WITH_INTERNAL_SPATIALINDEX)
 
   check_function_exists(srand48 HAVE_SRAND48)
   check_function_exists(gettimeofday HAVE_GETTIMEOFDAY)
+  check_function_exists(bzero HAVE_BZERO)
   check_function_exists(memset HAVE_MEMSET)
   check_function_exists(memcpy HAVE_MEMCPY)
   check_function_exists(bcopy HAVE_BCOPY)

@@ -234,7 +234,8 @@ QgsDoubleRange QgsMeshLayerElevationProperties::calculateZRange( QgsMapLayer * )
     case Qgis::MeshElevationMode::FixedRangePerGroup:
     {
       if ( mRangePerGroup.isEmpty() )
-        return QgsDoubleRange(); // empty table: an inverted max/-max sentinel is worse than empty
+        return QgsDoubleRange();
+
       double lower = std::numeric_limits< double >::max();
       // numeric_limits::min() is the smallest POSITIVE value; a range of all
       // negative elevations needs -max() as the initial upper bound.

@@ -704,15 +704,14 @@ bool QgsMapBoxGlStyleConverter::parseLineLayer( const QVariantMap &jsonLayer, Qg
         }
         ddProperties.setProperty( QgsSymbolLayer::Property::CustomDash, QgsProperty::fromExpression( arrayExpression ) );
 
-        const QVariantList dashStops = jsonLineDashArray.toMap().value( u"stops"_s ).toList();
-        // a malformed style can carry line-dasharray as an object without
-        // usable stops — .first() on an empty list is an assertion/crash.
-        if ( dashStops.isEmpty() )
-          break;
-        const QVariantList dashSource = dashStops.first().toList().value( 1 ).toList();
-        for ( const QVariant &v : dashSource )
+        const QVariantList stops = jsonLineDashArray.toMap().value( u"stops"_s ).toList();
+        if ( !stops.isEmpty() )
         {
-          dashVector << v.toDouble() * lineWidth;
+          const QVariantList dashSource = stops.first().toList().value( 1 ).toList();
+          for ( const QVariant &v : dashSource )
+          {
+            dashVector << v.toDouble() * lineWidth;
+          }
         }
         break;
       }

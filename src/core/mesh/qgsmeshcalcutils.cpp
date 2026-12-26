@@ -606,8 +606,14 @@ void QgsMeshCalcUtils::expand( QgsMeshMemoryDatasetGroup &group1, const QgsMeshM
     {
       const std::shared_ptr<QgsMeshMemoryDataset> o0 = group1.memoryDatasets[0];
       Q_ASSERT( o0 );
+      if ( mTimes.isEmpty() )
+        return;
+
       for ( int i = 1; i < group2.datasetCount(); ++i )
       {
+        if ( !mIgnoreTime && i >= mTimes.size() )
+          break;
+
         const std::shared_ptr<QgsMeshMemoryDataset> o = copy( o0 );
 
         if ( mIgnoreTime )
