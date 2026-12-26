@@ -10607,11 +10607,11 @@ qt_add_executable(test_workflow_session_controller
   test_workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_connection_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
+  
+  
+  
+  
+  
 )
 target_link_libraries(test_workflow_session_controller PRIVATE
   Catch2::Catch2WithMain
@@ -10640,6 +10640,10 @@ sicnu_discover_tests(test_workflow_session_controller)
 target_link_libraries(test_workflow_session_controller PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_workflow_session_controller PRIVATE
+  test_fixture_workflow_canvas
 )
 
 qt_add_executable(test_classify_workflow_bridge
@@ -10970,11 +10974,11 @@ sicnu_add_dialog_test(test_dialog_wave3_pool_marshal
 
 qt_add_executable(test_agent_canvas_sync
   test_agent_canvas_sync.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_connection_item.cpp
+  
+  
+  
+  
+  
 )
 target_link_libraries(test_agent_canvas_sync PRIVATE
   Catch2::Catch2WithMain
@@ -10994,6 +10998,10 @@ target_include_directories(test_agent_canvas_sync PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app/workflow
 )
 sicnu_discover_tests(test_agent_canvas_sync)
+
+target_link_libraries(test_agent_canvas_sync PRIVATE
+  test_fixture_workflow_canvas
+)
 
 # Project persistence — SICNU Data identity plus standard QGIS presentation
 qt_add_executable(test_data_project_roundtrip
@@ -12578,11 +12586,11 @@ sicnu_discover_tests(test_workflow_pipeline)
 
 qt_add_executable(test_workflow_pipeline_ui
   test_workflow_pipeline_ui.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_connection_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
+  
+  
+  
+  
+  
   ${CMAKE_SOURCE_DIR}/src/app/workflow/preset_catalog_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_editor_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
@@ -12613,6 +12621,10 @@ sicnu_discover_tests(test_workflow_pipeline_ui)
 target_link_libraries(test_workflow_pipeline_ui PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_workflow_pipeline_ui PRIVATE
+  test_fixture_workflow_canvas
 )
 
 # Production Golden E2E Optical Remote Sensing Test
@@ -14436,7 +14448,7 @@ target_include_directories(test_contract_fuzz_io PRIVATE ${CMAKE_CURRENT_SOURCE_
 add_executable(test_contract_fuzz_lang
   test_contract_fuzz_lang.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/mapspec/mapspec_conditions.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/placeholder_grammar.cpp
+  
 )
 target_link_libraries(test_contract_fuzz_lang PRIVATE
   Catch2::Catch2WithMain
@@ -14459,6 +14471,10 @@ target_compile_definitions(test_contract_fuzz_lang PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 sicnu_discover_tests(test_contract_fuzz_lang)
+
+target_link_libraries(test_contract_fuzz_lang PRIVATE
+  test_fixture_workflow_narrow
+)
 
 # JobEngine concurrency/lifecycle stress (task E). Links the Qt-free static
 # sicnu_jobs (which PUBLIC-links sicnu_operators for the registry seam).
@@ -15560,7 +15576,11 @@ set(D17_CANVAS_SOURCES
 
 # --- Package A: Workflow IR 2.0
 sicnu_add_d17_test(test_workflow_ir_v2
-  SOURCES ${CMAKE_SOURCE_DIR}/src/workflow/workflow_ir_v2.cpp
+  SOURCES
+)
+
+target_link_libraries(test_workflow_ir_v2 PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- Package B: DAG analyzer
@@ -15573,74 +15593,102 @@ sicnu_add_d17_test(test_workflow_dag_analysis
 # digest authority — every target compiling that TU links it.)
 sicnu_add_d17_test(test_workflow_composition
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_composer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
+  
+  
+  
   LIBS sicnu_data
+)
+
+target_link_libraries(test_workflow_composition PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- Package C: contract checker + repair engine
 sicnu_add_d17_test(test_workflow_repair_rules
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/contract_checker.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_repair_engine.cpp
+  
+  
+)
+
+target_link_libraries(test_workflow_repair_rules PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- Package D: plan optimizer + cost estimator
 sicnu_add_d17_test(test_workflow_cost_estimator
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
+  
+  
   LIBS sicnu_data
+)
+
+target_link_libraries(test_workflow_cost_estimator PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- D18: IR2 port→param mapping + registry executor honesty (#1002/#1006)
 sicnu_add_d17_test(test_ir2_port_param_mapping
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_composer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_provenance.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  
+  
+  
+  
+  
+  
     ${CMAKE_SOURCE_DIR}/src/workflow/ir2_port_param_mapping.cpp
     ${CMAKE_SOURCE_DIR}/src/workflow/ir2_registry_node_executor.cpp
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network jsoncpp sicnu_operators sicnu_data
 )
 
+target_link_libraries(test_ir2_port_param_mapping PRIVATE
+  test_fixture_workflow_narrow
+)
+
 # --- Package E: run coordinator + checkpoints
 sicnu_add_d17_test(test_workflow_checkpoint_cache
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_composer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_provenance.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  
+  
+  
+  
+  
+  
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network sicnu_data
+)
+
+target_link_libraries(test_workflow_checkpoint_cache PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # R14-C FIX-2: #1448 Engine-2 lane — a failed TERMINAL checkpoint publish must
 # keep the run-ownership flock held (peer resume refused).
 sicnu_add_d17_test(test_r14_C_d17_terminal_persist
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_composer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_provenance.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  
+  
+  
+  
+  
+  
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network sicnu_data
+)
+
+target_link_libraries(test_r14_C_d17_terminal_persist PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- Package F: canvas
 sicnu_add_d17_test(test_pipeline_canvas_widget
   SOURCES ${D17_CANVAS_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_ir_v2.cpp
+  
   LIBS Qt6::Widgets
+)
+
+target_link_libraries(test_pipeline_canvas_widget PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- Package G: guided workbench (dual view)
@@ -15648,8 +15696,8 @@ sicnu_add_d17_test(test_guided_workflow_sync
   SOURCES ${D17_CANVAS_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/app/pipeline/guided_workflow_workbench.cpp
     ${CMAKE_SOURCE_DIR}/src/app/pipeline/labspec_workflow_lift.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_ir_v2.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_dag_analyzer.cpp
+  
+  
   LIBS Qt6::Widgets Qt6::Test jsoncpp
 )
 
@@ -15658,24 +15706,32 @@ target_link_libraries(test_guided_workflow_sync PRIVATE
   test_fixture_dialog
 )
 
+target_link_libraries(test_guided_workflow_sync PRIVATE
+  test_fixture_workflow_narrow
+)
+
 # --- Package H: agent orchestrator tool
 sicnu_add_d17_test(test_workflow_agent_tools
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/contract_checker.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_repair_engine.cpp
+  
+  
     ${CMAKE_SOURCE_DIR}/src/agent/tools/workflow_orchestrator_tool.cpp
   LIBS sicnu_operators
+)
+
+target_link_libraries(test_workflow_agent_tools PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # --- Package I: end-to-end (labs corpus needs the LabSpec loader -> jsoncpp)
 sicnu_add_d17_test(test_d17_workflow_pipeline_e2e
   SOURCES ${D17_ENGINE_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_composer.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_provenance.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.cpp
-    ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  
+  
+  
+  
+  
+  
     ${CMAKE_SOURCE_DIR}/src/app/pipeline/labspec_workflow_lift.cpp
     ${SICNU_FAULT_REGISTRY_SOURCE}
   LIBS Qt6::Widgets Qt6::Test Qt6::Network jsoncpp sicnu_data
@@ -15684,6 +15740,10 @@ sicnu_add_d17_test(test_d17_workflow_pipeline_e2e
 target_link_libraries(test_d17_workflow_pipeline_e2e PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_d17_workflow_pipeline_e2e PRIVATE
+  test_fixture_workflow_narrow
 )
 
 # Targets that compile pipeline_run_coordinator.cpp directly (instead of
@@ -15707,11 +15767,11 @@ endforeach()
 # sources are compiled directly so the suite stays independent of the
 # qgis/task_center chain (same pattern as the D17 targets above).
 add_executable(test_workflow_durability_13 test_workflow_durability_13.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_definition.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/placeholder_grammar.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_checkpoint.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  
+  
+  
+  
+  
   ${CMAKE_SOURCE_DIR}/src/geospatial/util/atomic_fs.cpp
   ${SICNU_FAULT_REGISTRY_SOURCE}
 )
@@ -15730,16 +15790,20 @@ target_include_directories(test_workflow_durability_13 PRIVATE
 )
 sicnu_discover_tests(test_workflow_durability_13)
 
+target_link_libraries(test_workflow_durability_13 PRIVATE
+  test_fixture_workflow_narrow
+)
+
 # Track 10 durability R4: lock-semantics + checkpoint-durability light lane
 # (same compiled-sources pattern as durability_13, plus the runtime fault
 # registry so the PRODUCTION workflow_checkpoint.write/.publish fault points
 # route through their real failure branches).
 add_executable(test_workflow_run_lock_r4 test_workflow_run_lock_r4.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_definition.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/placeholder_grammar.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_checkpoint.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  
+  
+  
+  
+  
   ${CMAKE_SOURCE_DIR}/src/geospatial/util/atomic_fs.cpp
   ${SICNU_FAULT_REGISTRY_SOURCE}
 )
@@ -17241,6 +17305,77 @@ target_include_directories(test_fixture_agent_tools PUBLIC
 target_compile_definitions(test_fixture_agent_tools PUBLIC
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
+# Test fixture library (test-build-debt track): test_fixture_workflow_narrow cluster.
+add_library(test_fixture_workflow_narrow STATIC
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_ir_v2.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_dag_analyzer.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_cost_estimator.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run_lock.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_composer.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_provenance.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/placeholder_grammar.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/contract_checker.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_checkpoint.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_definition.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_repair_engine.cpp
+  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_run.cpp
+)
+set_target_properties(test_fixture_workflow_narrow PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_workflow_narrow PRIVATE
+  Qt6::Core
+  Qt6::Network
+  sicnu_workflow_runtime
+  Sicnu::Platform
+)
+target_include_directories(test_fixture_workflow_narrow PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_fixture_workflow_narrow PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+set(TEST_FIXTURE_WF_NARROW_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/workflow/pipeline_run_coordinator.h
+)
+qt6_wrap_cpp(TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS} TARGET test_fixture_workflow_narrow)
+target_sources(test_fixture_workflow_narrow PRIVATE ${TEST_FIXTURE_WF_NARROW_MOC_HEADERS_SRCS})
+
+# Test fixture library (test-build-debt track): test_fixture_workflow_canvas cluster.
+add_library(test_fixture_workflow_canvas STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_connection_item.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
+)
+set_target_properties(test_fixture_workflow_canvas PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_workflow_canvas PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_workflow
+  sicnu_workflow_runtime
+  Sicnu::Platform
+)
+target_include_directories(test_fixture_workflow_canvas PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR})
+target_compile_definitions(test_fixture_workflow_canvas PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+set(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.h
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.h
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.h
+  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.h
+)
+qt6_wrap_cpp(TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS} TARGET test_fixture_workflow_canvas)
+target_sources(test_fixture_workflow_canvas PRIVATE ${TEST_FIXTURE_WF_CANVAS_MOC_HEADERS_SRCS})
+
 # Test fixture library (test-build-debt track): the app-shell surface
 # cluster (widgets / shell adapters / dialogs / panels / preview / STAC
 # browser / MCP server + bridge) that the dialog-family stragglers and the
@@ -18819,8 +18954,8 @@ sicnu_add_teaching_admin_test(test_teaching_authoring_failures_r4)
 # directly (the D17 pattern) so the lock exercises the real lineage code
 # without linking the sicnu_workflow shared library.
 add_executable(test_canonical_digest_parity test_canonical_digest_parity.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/plan_optimizer.cpp
-  ${CMAKE_SOURCE_DIR}/src/workflow/workflow_ir_v2.cpp
+  
+  
 )
 target_link_libraries(test_canonical_digest_parity PRIVATE
   Catch2::Catch2WithMain
@@ -18838,6 +18973,10 @@ set_target_properties(test_canonical_digest_parity PROPERTIES
   CXX_STANDARD_REQUIRED ON
 )
 sicnu_discover_tests(test_canonical_digest_parity TEST_PREFIX "test_canonical_digest_parity::")
+
+target_link_libraries(test_canonical_digest_parity PRIVATE
+  test_fixture_workflow_narrow
+)
 
 # hardening/r4-teaching-lab (Track 12): transcript parity residuals +
 # session-family failure paths (restore byte-stability, order invariance,
@@ -22327,11 +22466,11 @@ sicnu_discover_tests(test_swarm_fix_core TIMEOUT 300)
 # rewrite and the canvas↔runtime desync on Run).
 qt_add_executable(test_swarm_fix_app
   test_swarm_fix_app.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_connection_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
+  
+  
+  
+  
+  
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/georeferencer/rs_georef_params_panel.cpp
@@ -22374,6 +22513,10 @@ sicnu_discover_tests(test_swarm_fix_app TIMEOUT 300)
 target_link_libraries(test_swarm_fix_app PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_swarm_fix_app PRIVATE
+  test_fixture_workflow_canvas
 )
 
 # data/dataset foundations — DAT series (incl. the leakage-audit audited_checks
@@ -22588,11 +22731,11 @@ add_executable(test_r28_t04_workflow_panel_consistency
   test_r28_t04_workflow_panel_consistency.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/workflow_session_controller.cpp
   ${CMAKE_SOURCE_DIR}/src/app/shell/task_panel_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_port_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_connection_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_node_item.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_scene.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp)
+  
+  
+  
+  
+   )
 target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -22620,6 +22763,10 @@ sicnu_discover_tests(test_r28_t04_workflow_panel_consistency TIMEOUT 600 TEST_PR
 target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
   test_fixture_app_shell
   test_fixture_dialog
+)
+
+target_link_libraries(test_r28_t04_workflow_panel_consistency PRIVATE
+  test_fixture_workflow_canvas
 )
 # ── end R28-T04 registration ─────────────────────────────────────────────
 # --- begin R28-T05 (t05-workflow-teaching-delivery) registrations ---
@@ -24011,6 +24158,10 @@ sicnu_add_platform_tier_alias(test_platform_portability)
 sicnu_add_platform_tier_alias(test_portability_source_contract)
 sicnu_add_platform_tier_alias(test_plugin_host_process)
 sicnu_add_platform_tier_alias(test_workflow_run_lock_r4)
+
+target_link_libraries(test_workflow_run_lock_r4 PRIVATE
+  test_fixture_workflow_narrow
+)
 sicnu_add_platform_tier_alias(test_agent_ops_ui_smoke)
 # #2833: without this alias the macOS tier3 step never executed the 12
 # cli_batch cases — the ctest regex matched a Catch2 TAG, not any test name.
