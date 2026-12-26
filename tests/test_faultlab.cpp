@@ -16,7 +16,7 @@
 #include "faultlab/fault_transforms.h"
 #include "faultlab/fault_types.h"
 #include "faultlab/util/canonical_json.h"
-#include "faultlab/util/sha256.h"
+#include "platform/digest.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -385,12 +385,12 @@ TEST_CASE( "fault lab: canonical json is byte-stable across runs", "[faultlab]" 
 
 TEST_CASE( "fault lab: sha256 matches the FIPS 180-4 known answers", "[faultlab]" )
 {
-    CHECK( sha256Hex( "" ) ==
+    CHECK( sicnu::digest::sha256Hex( "" ) ==
            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
-    CHECK( sha256Hex( "abc" ) ==
+    CHECK( sicnu::digest::sha256Hex( "abc" ) ==
            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
     const std::string longMsg( 1000, 'a' );
-    CHECK( sha256Hex( longMsg ) ==
+    CHECK( sicnu::digest::sha256Hex( longMsg ) ==
            "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3" );
 }
 

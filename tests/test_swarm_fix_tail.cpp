@@ -42,7 +42,7 @@
 #include "explain/guidance_store.h"
 #include "faultlab/fault_expectations.h"
 #include "faultlab/fault_observables.h"
-#include "lab/sha256.h"
+#include "platform/digest.h"
 #include "planner/planner_core.h"
 #include "planner/scientific_plan.h"
 #include "scientific_state/asset_state_resolver.h"
@@ -702,7 +702,7 @@ TEST_CASE( "LT2-4: the verdict-stamp content digest covers every byte",
     const std::string digest = verdictArtifactContentDigest( artifact.string() );
     CHECK( digest.size() == 64 );
     // The digest IS the full-file sha256 — master hashed sampled windows.
-    CHECK( digest == sicnu::lab::sha256Hex( bytes ) );
+    CHECK( digest == sicnu::digest::sha256Hex( bytes ) );
 
     // Tampering between the old sample windows must trip drift.
     std::string tampered = bytes;
@@ -716,7 +716,7 @@ TEST_CASE( "LT2-4: the verdict-stamp content digest covers every byte",
     const VerdictStamp parsed = parseVerdictStamp( stamp );
     REQUIRE( parsed.parsed );
     CHECK( parsed.size == static_cast< unsigned long long >( tampered.size() ) );
-    CHECK( parsed.contentDigest == sicnu::lab::sha256Hex( tampered ) );
+    CHECK( parsed.contentDigest == sicnu::digest::sha256Hex( tampered ) );
 
     // An empty artifact has no bytes to bind: fail closed, never a match.
     const auto empty = dir / "empty.tif";

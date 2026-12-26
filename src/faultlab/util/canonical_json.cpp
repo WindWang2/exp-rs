@@ -2,7 +2,7 @@
 #include "canonical_json.h"
 #include <atomic>
 
-#include "sha256.h"
+#include "platform/digest.h"
 
 #include <cmath>
 #include <cstdio>
@@ -344,7 +344,7 @@ bool trySha256HexOf( const Json::Value &value, std::string &out, std::string &er
     {
         return false;
     }
-    out = sha256Hex( canonicalText );
+    out = sicnu::digest::sha256Hex( canonicalText );
     return true;
 }
 

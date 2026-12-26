@@ -31,8 +31,9 @@
 #include "grader/grader_engine.h"
 #include "grader/grader_error.h"
 #include "grader/grader_json.h"
-#include "grader/grader_sha256.h"
 #include "grader/grader_types.h"
+
+#include "platform/digest.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -1617,9 +1618,9 @@ TEST_CASE( "digests bind the graded documents; tampering breaks verification",
     // rubricDigest is the sha256 of the canonical rubric document.
     GraderError ignored;
     const std::string rubricCanon = canonicalizeJson( rubric.toJson(), ignored ).value();
-    CHECK( report.rubricDigest == sha256Hex( rubricCanon ) );
+    CHECK( report.rubricDigest == sicnu::digest::sha256Hex( rubricCanon ) );
     const std::string evidenceCanon = canonicalizeJson( evidence.toJson(), ignored ).value();
-    CHECK( report.evidenceDigest == sha256Hex( evidenceCanon ) );
+    CHECK( report.evidenceDigest == sicnu::digest::sha256Hex( evidenceCanon ) );
 
     // Tampering with any body member breaks verifyDigest.
     GradeReport tampered = report;

@@ -16,4 +16,3 @@
 #include "fault_transforms.h"
 #include "fault_types.h"
 #include "util/canonical_json.h"
-#include "util/sha256.h"

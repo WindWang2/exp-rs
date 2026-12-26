@@ -7,7 +7,6 @@
 //   stamp is now built from ONE streaming pass: digest and byte count come
 //   from the same stream, memory stays bounded, and any open/read failure
 //   yields an INVALID (empty) stamp.
-#include "lab/sha256.h"
 #include "platform/digest.h"
 #include "teaching/verdict_stamp.h"
 
@@ -45,7 +44,7 @@ TEST_CASE( "streaming sicnu::digest::Sha256 matches the one-shot digest across c
            "[teaching][verdict][r33t04]" )
 {
     using sicnu::digest::Sha256;  // ADR 0218: single SHA-256
-    using sicnu::lab::sha256Hex;
+    using sicnu::digest::sha256Hex;
 
     // Known-answer: FIPS 180-4 empty + "abc".
     CHECK( sha256Hex( "" ) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
@@ -92,7 +91,7 @@ TEST_CASE( "makeVerdictStamp size and digest come from the same single pass",
         // The stamped size is the file's REAL byte count — not a -1 cast
         // from a failed second-open tellg, and not a stale first-look size.
         CHECK( parsed.size == size );
-        CHECK( parsed.contentDigest == sicnu::lab::sha256Hex( bytes ) );
+        CHECK( parsed.contentDigest == sicnu::digest::sha256Hex( bytes ) );
         CHECK( parsed.summaryDigest == summary );
     }
 }

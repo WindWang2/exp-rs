@@ -1,6 +1,5 @@
 #include "teaching/verdict_stamp.h"
 
-#include "lab/sha256.h"
 #include "platform/digest.h"
 
 #include <json/json.h>
@@ -135,7 +134,7 @@ std::string verdictSummaryDigest( const std::string &summaryJson )
   Json::StreamWriterBuilder writer;
   writer["indentation"] = "";
   writer["commentStyle"] = "None";
-  return sicnu::lab::sha256Hex( Json::writeString( writer, doc ) );
+  return sicnu::digest::sha256Hex( Json::writeString( writer, doc ) );
 }
 
 } // namespace sicnu::teaching

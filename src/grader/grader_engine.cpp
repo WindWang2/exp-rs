@@ -18,7 +18,7 @@
 
 #include "grader/grader_json.h"
 #include "grader/grader_matcher.h"
-#include "grader/grader_sha256.h"
+#include "platform/digest.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,7 +45,7 @@ std::string digestOf( const Json::Value &document, GraderError &error )
     const auto canonical = canonicalizeJson( document, error );
     if ( !canonical )
         return {};
-    return sha256Hex( *canonical );
+    return sicnu::digest::sha256Hex( *canonical );
 }
 
 /// Forbidden evidence: any recorded item on the key violates.

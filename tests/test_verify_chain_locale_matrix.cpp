@@ -22,9 +22,7 @@
 
 #include <catch2/catch_message.hpp>
 
-#include "faultlab/util/sha256.h"
 #include "grader/grader_engine.h"
-#include "grader/grader_sha256.h"
 #include "grader/grader_types.h"
 #include "preflight/engine.h"
 #include "preflight/report.h"
@@ -615,9 +613,9 @@ TEST_CASE( "the four sha256 forks agree byte-for-byte over a boundary corpus",
         const auto &[name, bytes] = corpus[i];
         INFO( "corpus entry " << name );
         const std::string v = sicnu::verify::sha256Hex( bytes );
-        const std::string g = sicnu::grader::sha256Hex( bytes );
+        const std::string g = sicnu::digest::sha256Hex( bytes );
         const std::string p = sicnu::preflight::sha256Hex( bytes );
-        const std::string f = sicnu::faultlab::sha256Hex( bytes );
+        const std::string f = sicnu::digest::sha256Hex( bytes );
         CHECK( v == reference[i] );
         CHECK( g == reference[i] );
         CHECK( p == reference[i] );
@@ -634,11 +632,11 @@ TEST_CASE( "the four sha256 forks agree byte-for-byte over a boundary corpus",
     {
         CHECK( sicnu::verify::sha256Hex( "" ) ==
                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
-        CHECK( sicnu::grader::sha256Hex( "abc" ) ==
+        CHECK( sicnu::digest::sha256Hex( "abc" ) ==
                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
         CHECK( sicnu::preflight::sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ) ==
                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
-        CHECK( sicnu::faultlab::sha256Hex( "abc" ) ==
+        CHECK( sicnu::digest::sha256Hex( "abc" ) ==
                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
     }
 
@@ -664,9 +662,9 @@ TEST_CASE( "the four sha256 forks agree byte-for-byte over a boundary corpus",
             for ( const auto &[name, bytes] : corpus )
             {
                 INFO( "corpus entry " << name );
-                CHECK( sicnu::grader::sha256Hex( bytes ) == sicnu::verify::sha256Hex( bytes ) );
+                CHECK( sicnu::digest::sha256Hex( bytes ) == sicnu::verify::sha256Hex( bytes ) );
                 CHECK( sicnu::preflight::sha256Hex( bytes ) == sicnu::verify::sha256Hex( bytes ) );
-                CHECK( sicnu::faultlab::sha256Hex( bytes ) == sicnu::verify::sha256Hex( bytes ) );
+                CHECK( sicnu::digest::sha256Hex( bytes ) == sicnu::verify::sha256Hex( bytes ) );
             }
         }
     }
