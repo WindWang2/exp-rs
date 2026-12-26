@@ -142,7 +142,11 @@ void QgsPointCloudLayerUndoCommandChangeAttribute::undoRedoPrivate( bool isUndo 
     else
       index = mLayer->subIndexes().at( position ).index();
     QgsPointCloudEditingIndex *editIndex = dynamic_cast<QgsPointCloudEditingIndex *>( index.get() );
+    if ( !editIndex )
+      continue;
     QgsCopcPointCloudIndex *copcIndex = dynamic_cast<QgsCopcPointCloudIndex *>( editIndex->backingIndex().get() );
+    if ( !copcIndex )
+      continue;
 
     QtConcurrent::blockingMap( nodesData.keyValueBegin(), nodesData.keyValueEnd(), [editIndex, copcIndex, isUndo, attribute, newValue]( std::pair<QgsPointCloudNodeId, PerNodeData &> pair ) {
       QgsPointCloudNodeId node = pair.first;

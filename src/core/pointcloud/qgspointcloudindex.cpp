@@ -181,7 +181,7 @@ QgsPointCloudNode QgsAbstractPointCloudIndex::getNode( QgsPointCloudNodeId id ) 
   }
 
   QgsBox3D bounds = QgsPointCloudNode::bounds( mRootBounds, id );
-  return QgsPointCloudNode( id, pointCount, children, bounds.width() / mSpan, bounds );
+  return QgsPointCloudNode( id, pointCount, children, mSpan > 0 ? bounds.width() / mSpan : 0.0, bounds );
 }
 
 bool QgsAbstractPointCloudIndex::updateNodeData( const QHash<QgsPointCloudNodeId, QByteArray> & )

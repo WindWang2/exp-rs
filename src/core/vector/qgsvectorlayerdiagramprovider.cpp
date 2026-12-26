@@ -81,7 +81,15 @@ QList<QgsLabelFeature *> QgsVectorLayerDiagramProvider::labelFeatures( QgsRender
   {
     QgsCoordinateTransform extentTransform = mSettings.coordinateTransform();
     extentTransform.setBallparkTransformsAreAppropriate( true );
-    layerExtent = extentTransform.transformBoundingBox( context.extent(), Qgis::TransformDirection::Reverse );
+    try
+    {
+      layerExtent = extentTransform.transformBoundingBox( context.extent(), Qgis::TransformDirection::Reverse );
+    }
+    catch ( const QgsCsException & )
+    {
+      QgsDebugError( u"Could not transform diagram layer extent"_s );
+      return QList<QgsLabelFeature *>();
+    }
   }
 
   QgsFeatureRequest request;

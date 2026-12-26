@@ -143,10 +143,11 @@ void QgsVectorLayerUndoCommandChangeGeometry::undo()
   {
     // modify added features
     const QgsFeatureMap::iterator it = mBuffer->mAddedFeatures.find( mFid );
-    Q_ASSERT( it != mBuffer->mAddedFeatures.end() );
-    it.value().setGeometry( mOldGeom );
-
-    emit mBuffer->geometryChanged( mFid, mOldGeom );
+    if ( it != mBuffer->mAddedFeatures.end() )
+    {
+      it.value().setGeometry( mOldGeom );
+      emit mBuffer->geometryChanged( mFid, mOldGeom );
+    }
   }
   else
   {
@@ -176,7 +177,8 @@ void QgsVectorLayerUndoCommandChangeGeometry::redo()
   {
     // modify added features
     const QgsFeatureMap::iterator it = mBuffer->mAddedFeatures.find( mFid );
-    Q_ASSERT( it != mBuffer->mAddedFeatures.end() );
+    if ( it == mBuffer->mAddedFeatures.end() )
+      return;
     it.value().setGeometry( mNewGeom );
   }
   else
@@ -283,7 +285,8 @@ void QgsVectorLayerUndoCommandChangeAttribute::redo()
   {
     // updated added feature
     const QgsFeatureMap::iterator it = mBuffer->mAddedFeatures.find( mFid );
-    Q_ASSERT( it != mBuffer->mAddedFeatures.end() );
+    if ( it == mBuffer->mAddedFeatures.end() )
+      return;
     it.value().setAttribute( mFieldIndex, mNewValue );
   }
   else
