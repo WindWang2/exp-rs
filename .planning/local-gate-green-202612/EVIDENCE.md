@@ -10,7 +10,7 @@
 
 ## 构建期资源采样（60 s 间隔）
 
-（回填：/tmp/lgg-resource-log.txt 摘要）
+`/tmp/lgg-resource-log.txt`：覆盖基线门禁构建的前 35 分钟（采样器 35 轮 × 60 s 到期）；load1 峰值 8.17（< 1.5×16 核 = 24），mem 峰值 22%（< 70%）——门禁内置 -j1 触发器全程未触发，ninja 保持 -j2。采样窗未覆盖构建最后 ~10 分钟（该窗内负载呈下降趋势），如实标注；后续增量构建（WP-D 三次、复跑）无需采样（均 < 5 分钟、远低于触发线）。
 
 ## Phase 0 基线
 
@@ -24,9 +24,54 @@
 - 资源采样：前 35 分钟 load 峰值 8.17、mem ≤22%，门禁 -j1 触发器未触发；采样窗未覆盖构建尾段（采样器 35 轮到期），如实标注。
 - configure exit 0（见上节）；`origin/master` 在 Phase 0 期间前进至 `9117f5d06d`（#2883 合入，+28 提交），首次提交后即 rebase。
 
-## WP-A 门禁脚本语义
+## WP-A 门禁脚本语义（commit c94151e0d3）
 
-（回填）
+- TDD 红相（修改前，in-repo `bash tests/test_local_gate_semantics.sh`）：**16 checks 中 6 BAD**——strict ×2（当时 exit 2）、translations notexec ×2（当时 exit 1）、lifecycle-skip 摘要行缺失 ×1、tool-missing ×1（checker exit 2 被 fail）。
+- 修改后直跑：**16 passed / 0 failed / exit 0**。
+- `ctest -R test_local_gate_semantics -j1`（`LABELS FAST`）：**Passed**（0.85 s）。
+- `bash scripts/local-gate.sh --help`：usage 含 --strict 块与新退出码注释（sed 窗口 2,34p）。
+- ctest 环境注记：CTestCustom.cmake 在 ctest 进程级钉 `PYTHONHOME`/`PYTHONPATH`（3.12 前缀），对 distro python3.14 触发 SRE mismatch——自测的 `run_gate()` 以 `env -u PYTHONHOME -u PYTHONPATH` 还原门禁的真实普通 shell 环境。
+- `git status --porcelain`（commit 前）：` M scripts/local-gate.sh`、`?? tests/test_local_gate_semantics.sh`、` M tests/CMakeLists.txt`。
+
+## WP-B lifecycle 前置如实 skip（commit 70daf16e76）
+
+- `node --test pi/product-runtime/test/model-runtime-lifecycle.test.mjs`（缺前置）→ **exit 0**，输出含 `# SKIP reason=prerequisite-unmet var=SICNU_TEST_PI_NODE_MODULES` 与 `ℹ skipped 1`（`/tmp/lgg-lifecycle-skip.log`）。
+- 端到端：`bash scripts/local-gate.sh --fast --skip configure,build,ctest,translations,words,github` → **exit 0**；摘要含 `model-runtime-lifecycle: skipped (prerequisite SICNU_TEST_PI_NODE_MODULES unmet — reported, not failed)`；主套件 151/136/0/15（`/tmp/lgg-node-step-e2e.log`）。
+- 有前置路径：**not-executed**（宿主无 Pi SDK stage）。备齐命令：`SICNU_TEST_PI_NODE_MODULES=<锁定 node_modules 根，须含 @earendil-works/pi-coding-agent 与 @earendil-works/pi-ai> node --test pi/product-runtime/test/model-runtime-lifecycle.test.mjs`；变量已设但路径损坏时测试照常运行并如实失败（判定谓词与原 assert 完全同面）。
+
+## WP-C 翻译新鲜度清零（commit c4a3fd8722）
+
+- `cmake --build --preset linux-dev --target sicnu_i18n_update` → exit 0；diff = 17 条新 unfinished + 1 条过期条目移除（RunHistoryDialog 'all projects'，连同其旧译文）+ lupdate 的 `'`→`&apos;` 机械转义重写。
+- 17 条译文填入（context 定位、逐条精确匹配、每条恰好替换一次的断言通过）；填后文件内 `type="unfinished"` 计数 = **0**。
+- `python3 scripts/check_translation_freshness.py --repo-root .` → **exit 0，FRESHNESS GATE: PASS (unfinished=0<= 0, new messages=0)**；连续两次再生成后仍 PASS（lupdate 保留已译条目，幂等）。
+- `ctest -R test_theme_selector_parity -j1` → **4/4 Passed**。
+- deferred 表：**无**（17 条所在 10 个文件均不在 #2882/#2883 清单内，BASELINE §5 逐条映射）。
+
+## WP-D 词表对齐（commit 57d881f675）
+
+- TDD 红相：`ctest -R "Task-family vocabulary"` → FAILED（canonical 与 alias 两节被现词表拒绝）。
+- 修改后：**Passed**（0.25 s）；`ctest -R 'algorithm_meta|descriptor|capability' -j1` → **100% tests passed out of 37**（该正则共匹配 10 个测试二进制，冷树上另有 6 个 `_NOT_BUILT`，已全部构建后复跑）。
+- `./.build/linux-dev/sicnu_geo_rs_cli --export-catalog <tmp>` → **exit 0**（原 6），"Generated 59 catalog sidecars"（`/tmp/lgg-export-after.log`）。
+- 词表 26 → 68 成员 + 2 别名；`data/**`、`src/operators/**` 零改动（`git status` 仅校验器与测试两文件）。
+
+## WP-E 收尾
+
+- `docs/agents/goal-template.md` runbook 第 5 步补一句：not-executed 行不改退出码、`--strict` 用法。
+- **最终门禁（WP-E 树，rebase 前）**：`bash scripts/local-gate.sh --fast` → **exit 0，七步全 PASS（不带 --skip）**：
+  ```
+  [gate] configure      PASS
+  [gate] build          PASS        (affected targets 含 test_cli_history_dispatch，增量构建)
+  [gate] ctest          PASS        (matched 56 test(s)——新构建的 dispatch 二进制贡献 2 条真实用例)
+  [gate] node           PASS        (主套件 151/136/0/15；model-runtime-lifecycle: skipped (prerequisite … unmet — reported, not failed))
+  [gate] translations   PASS
+  [gate] words          PASS
+  [gate] github         PASS
+  [gate] exit=0
+  ```
+  完整日志 `/tmp/lgg-gate-final.log`。基线对照：同 worktree 冷检出时 exit 1（ctest+node+translations，BASELINE §3b）。
+- Phase 7 修复/rebase 后将按 Completion gate 1 复跑一次并以该次为准。
+- 存在性断言（goal-template 原文两条，GOAL.md + docs/agents/*.md + AGENTS.md + CLAUDE.md）：两条输出均为空 → **通过**。
+- `git status --porcelain`（WP-E commit 前）：` M docs/agents/goal-template.md`、`?? .planning/local-gate-green-202612/{PR_BODY.md,EVIDENCE.md,REVIEW_LOG.md,BASELINE.md…}`（规划档案随最后提交入库）。
 
 ## WP-B lifecycle 前置判定
 
@@ -42,8 +87,29 @@
 
 ## WP-E 收尾
 
-（回填）
+- `docs/agents/goal-template.md` runbook 第 5 步补一句：not-executed 行不改退出码、`--strict` 用法。
+- **最终门禁（WP-E 树，rebase 前）**：`bash scripts/local-gate.sh --fast` → **exit 0，七步全 PASS（不带 --skip）**：
+  ```
+  [gate] configure      PASS
+  [gate] build          PASS        (affected targets 含 test_cli_history_dispatch，增量构建)
+  [gate] ctest          PASS        (matched 56 test(s)——新构建的 dispatch 二进制贡献 2 条真实用例)
+  [gate] node           PASS        (主套件 151/136/0/15；model-runtime-lifecycle: skipped (prerequisite … unmet — reported, not failed))
+  [gate] translations   PASS
+  [gate] words          PASS
+  [gate] github         PASS
+  [gate] exit=0
+  ```
+  完整日志 `/tmp/lgg-gate-final.log`。基线对照：同 worktree 冷检出时 exit 1（ctest+node+translations，BASELINE §3b）。
+- Phase 7 修复/rebase 后将按 Completion gate 1 复跑一次并以该次为准。
+- 存在性断言（goal-template 原文两条，GOAL.md + docs/agents/*.md + AGENTS.md + CLAUDE.md）：两条输出均为空 → **通过**。
+- `git status --porcelain`（WP-E commit 前）：` M docs/agents/goal-template.md`、`?? .planning/local-gate-green-202612/{PR_BODY.md,EVIDENCE.md,REVIEW_LOG.md,BASELINE.md…}`（规划档案随最后提交入库）。
 
 ## OUT_OF_SCOPE（范围外发现）
 
-（回填）
+| 级别 | 发现 | 现状 |
+| --- | --- | --- |
+| P3 | `check_translation_freshness.py` 的 `find_lupdate()` 对 `$LUPDATE` 不做存在性检查即返回，指向不存在路径时 `subprocess` 抛 `FileNotFoundError`，`gate()` 只捕 `(RuntimeError, TimeoutExpired)` → python 以 exit 1 + traceback 退出，违背其自身"环境错误 = exit 2"契约。WP-A 自测因此改用其文档化的"坏 $LUPDATE wrapper（#2179）"情形制造 exit 2。文件不在 Write scope，未改。 | 已记录，未修改 |
+| 信息 | `src/operators/framework/model_catalog.cpp:1558-1561` 存在第二份词表 `eoTaskVocabulary()`（8 项、下划线风格）——模型目录命名空间，与 `kKnownTaskFamilies` 互不校验；解释了下划线族名（change_detection 等）的来源。 | 背景记录 |
+| 信息 | 完成门禁 5 的正则 `algorithm_meta|descriptor|capability` 匹配 10 个测试二进制，冷树上 6 个以 `_NOT_BUILT` 记失败（与成因④同类缺口，但属验收命令而非门禁默认配置）。本 track 已全部构建验证。 | 背景记录 |
+| 信息 | 门禁 node 步在 lifecycle 失败时 summary 会出现两行 `node`（`fail node` 被调用两次的历史行为）；修复后常规路径（skip/单次失败）不再双行，仅在主套件与 lifecycle 同时失败时出现。属展示层瑕疵，超出 Write scope 三项授权，未改。 | 已记录，未修改 |
+| 信息 | `ctest -R 'algorithm_meta|descriptor|capability'` 之外的 words 步硬编码目录（D-11）与 `<cmd> --help` 到达命令族的待裁决策（#2878 遗留）均维持原状。 | 不变 |
