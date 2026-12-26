@@ -12,9 +12,16 @@ import test from "node:test";
 
 const fixture = fileURLToPath(new URL("./model-runtime-lifecycle-fixture.mjs", import.meta.url));
 
-test("ModelRuntime create, dispose and credential-write durability on the pinned SDK", { timeout: 90000 }, async () => {
+test("ModelRuntime create, dispose and credential-write durability on the pinned SDK", { timeout: 90000 }, async (t) => {
   const nodeModules = process.env.SICNU_TEST_PI_NODE_MODULES;
-  assert.ok(nodeModules && path.isAbsolute(nodeModules), "Set SICNU_TEST_PI_NODE_MODULES to the locked node_modules root");
+  if (!nodeModules || !path.isAbsolute(nodeModules)) {
+    // Unmet prerequisite, not a regression: a host without the locked Pi SDK
+    // stage must skip honestly instead of failing the suite. scripts/local-gate.sh
+    // keys on the marker line below to report the skip separately from failures.
+    console.log("# SKIP reason=prerequisite-unmet var=SICNU_TEST_PI_NODE_MODULES");
+    t.skip("Set SICNU_TEST_PI_NODE_MODULES to the locked node_modules root (the @earendil-works stage) to run this test");
+    return;
+  }
   const temporaryRoot = path.resolve(tmpdir());
   const workspace = await mkdtemp(path.join(temporaryRoot, "sicnu-pi-lifecycle-"));
   try {
