@@ -158,9 +158,41 @@
 
 - `python3 scripts/dev/check_derived_freshness.py --json` → **exit 0**，`"ok": true`，9 个类别 10 步全部 FRESH，**耗时 60 s**（GOAL 上限 10 min）。报告：`/tmp/rs-resync-tools/freshness_final.json`。
 - `python3 scripts/dev/check_derived_freshness.py --only __no_such_category__` → exit 2（`unknown category selection`）；`--only ','` / `' , '` → exit 2（`empty category selection`）；合法子集 → exit 0。
-- `python3 tests/test_derived_data_freshness.py` → **18/18 checks passed**；经 ctest：`test_derived_data_freshness` Passed 0.48s。变异验证（临时目录副本，不动仓库）：恒返回 0 的变体 → 6 项 FAIL；放行未知/空选择的变体 → 4 项 FAIL。
+- 终版复跑（`048f0ce45b`）：`--json` → **exit 0，9 类别 10 步全 FRESH，69 s**（`freshness_after_review.json`）；每个 ctest 族先 `ctest -N` 计数并要求最少门数（配方 2 / 能力元数据 2 / 帮助面 4），不足报 `family shrank`。自测另钉住：显式空串 `--only ''` 为空选择（exit 2），布尔型 host 被拒。
+- `python3 tests/test_derived_data_freshness.py` → 首版 **18/18**；审查 #3 修正后 **19/19**；审查 #2 修正后（终版）**22/22 checks passed**。经 ctest：`test_derived_data_freshness` Passed。变异验证（临时目录副本，不动仓库）：恒返回 0 的变体 → 6 项 FAIL；放行未知/空选择的变体 → 4 项 FAIL；去掉 ctest 族门数守卫的变体 → 1 项 FAIL（21/22）。
 - `test -s docs/development/derived-data.md` → exit 0；类别表 9 行（≥ 5）。
 - 脚本内置 600 s 全局预算：每步超时取剩余预算，预算耗尽后的步骤报告为未运行（exit 124），整链不会超过 10 分钟。
+
+## Phase 5 — 收尾断言与 local-gate
+
+### 存在性断言（`docs/agents/goal-template.md` 两条命令，`<本 GOAL.md>` = 本 track GOAL.md）
+
+- 断言 1（技能引用）：输出为空（无 `MISSING`）。
+- 断言 2（`docs/agents` / `review` / `.planning` 引用）：输出为空（无 `MISSING`）。
+
+### gate 9
+
+`grep -E "尽量|适当|必要时|合理|充分|酌情" .planning/foundation-derived-data-resync-202612/GOAL.md | grep -vc "grep -E"` → **0**。
+
+### 末次快照复核（全部提交之后）
+
+`contract_inventory --source-root <repo> --check data/contracts/contract_graph.snap.json` → `snapshot up to date: nodes 1386 edges 589`（exit 0）；`--census-check data/contracts/determinism_census.snap.json` → `census snapshot up to date: entries 197`（exit 0）。
+
+### `bash scripts/local-gate.sh --fast` → **exit 1**（gate 7 的此项未达成，如实记录）
+
+日志：`/tmp/rs_resync_localgate.log`，结束于 2026-12-26T10:01:59+08:00。
+
+| 步骤 | 结果 | 说明 |
+| --- | --- | --- |
+| configure | PASS | 已配置 |
+| build | PASS | 默认目标集 88/88，`-j2` |
+| ctest | PASS | 默认族（run-history / cli_history / theme parity） |
+| node | **FAIL** | 主套件 `node --test pi/test/*.test.mjs`：**142 tests，128 pass，0 fail，14 skipped → PASS**。失败来自附加的 `pi/product-runtime/test/model-runtime-lifecycle.test.mjs`：`AssertionError: Set SICNU_TEST_PI_NODE_MODULES to the locked node_modules root` —— 需要 staging 流水线产出的打补丁锁定 SDK（`pi/product-runtime/README.md:41`；`scripts/pi_p5_release_probe.sh:398`），本机不存在、npm 缓存亦无。**未能执行（环境前置条件）**，与本 track 无关。归因证据：`git diff --name-only origin/master -- pi` 为空（0 个文件，该测试文件与 origin/master 逐字节相同），失败断言只读环境变量 `SICNU_TEST_PI_NODE_MODULES`（本机未设）——同一宿主上对 origin/master 运行的结果必然相同。另注：`local-gate.sh:240-256` 的注释承诺"文件不在时报告 not-executed"，但未处理"文件在、前置条件未满足"的情形，将其计为 FAIL。 |
+| translations | **FAIL** | `check_translation_freshness.py`：**17 个问题，全部在 origin/master 上既已存在**（逐条核对：源串存在于 origin/master 的扫描目录、且不在 origin/master 的已跟踪 `.ts` 中 → 17/17）。本 track 引入的唯一一条（`QgisDesktopWindow` / `Encrypted Export Vault…`）已随 `957afa58ec` 修复：修前 18 个问题 + 1 条本 track 相关过期告警，修后 17 个问题 + 0 条。 |
+| words | PASS | （脚本硬编码检查 `.planning/run-history-cross-project-and-bridge-sync-202612/`，非本 track 目录；本 track 的 gate 9 见上） |
+| github | PASS | `git diff --name-only origin/master -- .github` 为空 |
+
+**判定**：gate 7 的三项中，`.github` 零差 ✓、PR_BODY 声明 ✓、`local-gate --fast` 退出码 0 ✗（两个失败步均为基线既有/环境前置，不在本 track 写范围与 Mission 内；处置见 OUT_OF_SCOPE）。未使用 `--skip` 规避。
 
 ## 工作包提交记录（runbook 第 3–4 步）
 
@@ -173,14 +205,19 @@
 | `ed540c70ea` | WP-B③：帮助条目 + 参考页 + 契约图快照 + D-11 测试期望 | 15 行：` M` P/BASELINE.md、P/DECISIONS.md、P/EVIDENCE.md、cmake/SicnuCatchAddTests.cmake、data/benchmarks/spatial_scientist_tasks.json、scripts/audit_i18n_strings.py、src/app/main_window_docks.cpp、tests/CMakeLists.txt、tools/X-UI-02/baseline.json；`??` 同上 6 项 |
 | `efcee2afc3` | WP-C：五项零散数据债 | 10 行：` M` P/BASELINE.md、P/DECISIONS.md、P/EVIDENCE.md、tests/CMakeLists.txt；`??` 同上 6 项 |
 | `6942fd7f22` | WP-D：新鲜度检查链 + 自测 + 注册 + 文档 + 配方再生成工具 | 5 行：` M` P/BASELINE.md、P/DECISIONS.md、P/EVIDENCE.md；`??` P/PR_BODY.md、P/REVIEW_LOG.md |
+| `d013a5d33e` | 规划：WP-A..D 的证据、裁决与逐 commit 状态 | `??` P/PR_BODY.md、P/REVIEW_LOG.md |
+| `957afa58ec` | D-7 配套：zh_CN 目录条目随源串迁移（1 行替换） | 同上 |
+| `3041ebb96e` | 审查 #3（Standards/Spec）的 5 项修正 | ` M` P/DECISIONS.md、P/EVIDENCE.md；`??` 同上 |
+| `048f0ce45b` | 审查 #2（对抗）的 4 项修正；代码定稿 | 同上 |
 
-rebase：`git fetch origin` 后 `origin/master` 仍为 `33dbcba457`（`git log 33dbcba457..origin/master` 为空），分支基于其上，`git rebase origin/master` 为空操作（首次尝试因工作树含未提交的规划文件被拒，提交规划文件后重跑，结果见下）。
+rebase：`git fetch origin` 后 `origin/master` 仍为 `33dbcba457`（`git log 33dbcba457..origin/master` 为空），分支基于其上。首次 `git rebase origin/master` 因工作树含未提交的规划文件被拒；提交规划文件（`d013a5d33e`）后重跑 → `当前分支 … 是最新的`，**exit 0**。其后追加 `957afa58ec`（zh_CN 目录配套，见越界修改清单）；再次 `git fetch origin` 后 `origin/master` 未动，开放 PR 为 0。
 
 ## 越界修改清单（声明写范围之外，均有 DECISIONS 条目）
 
 | 文件 | 修改 | 依据 |
 | --- | --- | --- |
 | `src/app/main_window_docks.cpp`（1 行） | `tr("加密导出包…")` → `tr("Encrypted Export Vault…")` | D-7：`test_i18n_string_audit` 的第二条失败（基线后新回归），gate 2 要求必绿 |
+| `resources/translations/sicnu_zh_CN.ts`（1 行替换，commit `957afa58ec`） | 同一消息的 `<source>` 随源串迁移，译文保持 `加密导出包…` | D-7 的必然配套：不改则 zh_CN 下该菜单项变英文，且翻译新鲜度门禁多一条本 track 引入的失败 |
 | `tests/test_contract_cross_surface_11.cpp`（−10 +7） | 六元 `expectedMissing` 允许清单 → `graphMissing.empty()` | D-11：gate 1 正则点名该用例；期望自 2026-09-21 起过时 |
 | `tests/CMakeLists.txt`（+17） | 注册 `test_derived_data_freshness` | gate 4 要求 `ctest -R '_derived_'` 可运行该测试（GOAL 命名的新测试） |
 
@@ -192,7 +229,31 @@ rebase：`git fetch origin` 后 `origin/master` 仍为 `33dbcba457`（`git log 3
 | P2 | `test_buildci_swarm_w6b_55` 在 master 上为红：`cli_history_export_fixture_setup`（TIMEOUT 300 无 LABELS）、`cli_history_export`（TIMEOUT 600 无 LABELS）、`cli_outputs_crypto`（TIMEOUT 300 + `LABELS FAST`）违反"TIMEOUT ∈ [300,900] 须 `LABELS SLOW`/`LONG_RUN`"分层规则 | `tests/CMakeLists.txt`（origin/master :764-783、:2282-2285） | `ctest -R 'w6b_55.*minute-scale'` → Failed，`missingLabels = cli_history_export_fixture_setup, cli_history_export, cli_outputs_crypto` | 补 `LABELS SLOW`，或把 TIMEOUT 降到 < 300（改动测试分层属该两条 track 的语义） |
 | P3 | `QSS Empty State and Widget Contrast Analysis`：深色 QSS 令牌头自 2026-09-07（`04e997426a`）为单行紧凑格式，`qssTokenColor()` 按 `"\n * <token>"` 查找返回 -1 | `resources/styles-dark.qss:4-7`；`tests/test_m3_adversarial_challenge.cpp:101-104` | `ctest -R 'QSS Empty State'` → Failed | 把深色令牌头展开为每行一令牌（纯注释，无视觉影响），或让解析器兼容 `·` 分隔 |
 | P3 | `test_r16_E_help_parsing_robustness::huge fields and huge field names parse within bounds` 在宿主 Qt 6.12.1 下失败（合成输入：2 MiB title + 1 MiB 字段名） | `tests/test_r16_E_help_parsing_robustness.cpp:170-182` | `.build/linux-dev/test_r16_E_help_parsing_robustness` → exit 42，8/9 用例 | 确认目标 Qt 版本的 JSON 解析器对键长的上限；据此调整用例尺寸或解析策略 |
+| P2 | **翻译新鲜度门禁在 origin/master 上为红**：17 条已合并 track 新增的 `tr()` 源串未进 `resources/translations/sicnu_zh_CN.ts`（`DataDoctorDialog`×1、`QObject`×7、`RsObiaMainWindow`×2、`SpectralProfileWidget`×1、`NativeConversationRuntime`×2、`RecoveryDialog`×4），另有 1 条过期条目（`RunHistoryDialog` / `all projects`）。这使 `local-gate.sh --fast` 的 translations 步在任何基于当前 master 的分支上都失败 | `resources/translations/sicnu_zh_CN.ts` | `python3 scripts/check_translation_freshness.py --repo-root .` → exit 1，`FRESHNESS GATE: FAIL (17 problem(s))` | 各所属 track 运行 `cmake --build --target sicnu_i18n_update` 后补译文并清理过期条目；或单开一条翻译清偿 track |
+| P3 | `local-gate.sh --fast` 的 node 步在本机把"前置条件未满足"计为 FAIL：`model-runtime-lifecycle.test.mjs` 要求 `SICNU_TEST_PI_NODE_MODULES` 指向 staging 流水线产出的锁定 SDK，脚本注释承诺的 not-executed 分支只覆盖"文件不在" | `scripts/local-gate.sh:248-256`；`pi/product-runtime/test/model-runtime-lifecycle.test.mjs:16-17` | 无 staging SDK 的宿主上 `bash scripts/local-gate.sh --fast` → node 步 FAIL | 脚本在环境变量未设时打印 not-executed（与其注释一致），或由 CI/发布探测独占该测试 |
+| P3 | lab12 配方的 `teaching_origin.prerequisite_knowledge` 同时含 `lab1_image_enhancement（空间滤波概念）` 与 `lab01_image_enhancement（空间滤波概念）`：前者来自 D3 源 `data/labs/lab9_sar_processing.labspec.json:10`（实验室 id 少一个 0 的拼写错误；规范 id 为 `lab01_image_enhancement`），后者来自封装 `data/labs/lab12_sar_processing.lab.json:18`；`recipe_compiler.cpp:238` 在封装/源合并后追加先修条目且不去重。origin/master 的旧配方只含其一，再生成后两者并存 | `data/labs/lab9_sar_processing.labspec.json:10`；`src/recipes/recipe_compiler.cpp:238` | `grep -n 'lab1_image_enhancement\|lab01_image_enhancement' data/agent/scientific_recipes/lab.lab12_sar_processing.json` → 第 269、271 行 | 修正源里的实验室 id（并考虑让编译器对先修条目去重），再经生成器重新导出配方；不在本 track 手改生成物 |
+| P3 | 已提交的科学配方里，jsoncpp `StyledStreamWriter` 对容器值输出 `"key" : ⏎[`（冒号后留一个空格再换行）——origin/master 的全部 15 个配方文件都是这个形态（数百行）。`git diff --check` 会把本次 diff 中恰好新增的此类行报为尾随空白（`lab.lab14_cartographic_mapping.json:99`） | `data/agent/scientific_recipes/*.json`（生成器 `src/recipes/scientific_recipe.cpp` 的序列化器） | `git diff 33dbcba457..HEAD --check` → 1 处；`grep -cE ' +$'` 在 origin/master 的 15 个文件中均 > 0 | 生成物不手改（字节级门禁）；如需消除应改序列化器并接受 15 个文件的整体翻动，另立 track |
 | P3 | 历史文档引用不存在的导出器 `sicnu_recipe_compile` / `recipe_compile_main.cpp`（科学配方实为无 CLI，需进程内再生成）；`docs/teaching-reuse-report.md` 更自称"Generated by `sicnu_recipe_compile --report`… Do not hand-edit"——一个没有生成器的派生物 | `docs/recipes-integration.md:20`、`docs/teaching-reuse-report.md:3` | `find . -name 'recipe_compile_main.cpp'` → 无 | 更正文档指向 `docs/development/derived-data.md`；为 reuse report 补生成器或改为手工维护声明 |
 | P3 | `data/processing/algorithm_meta` 的规模口径：顶层 59 + capability/ 157 + `capability_relations.json` 1 + toolbox/ 50 = 267 | — | `ls` 计数 | 无需动作，仅口径说明 |
 
 未发现 P0。未改动 `src/core`、`src/gui`、`.github/**`、`cmake/modules.json`、`pi/**`。
+
+## 预算行（GOAL：phase 超 1.5× 分配时追加）
+
+- **Phase 2（WP-B，分配 112M）— 时钟超支**：构建 #1 于 03:41 因 GCC 瞬时 ICE 失败，主代理至 09:09 才发现（固定 `sleep` 轮询代替等待退出信号），**空耗约 5.5 小时墙钟**；其后 Phase 2 实际工作（构建 #2–#5、五类再生成、门禁）约 2 小时。已执行命令与触碰文件见 WP-B 表与"构建"节。纠正措施已落实（完成信号文件 + 前台有界等待）。token 用量无法在本机精确计量，不虚报数字。
+
+## Phase 7 — 复核发现处置与最终验证
+
+审查 #3 的 5 项修正 → `3041ebb96e`；审查 #2 的 4 项修正（含自测拦下的 `findChildren?` 正则缺陷，见 REVIEW_LOG）→ `048f0ce45b`。代码定稿于 `048f0ce45b`，其上运行全部 Completion gate：
+
+| gate | 命令 | 结果 |
+| --- | --- | --- |
+| 1 | `ctest --preset linux-dev -R 'drift-free\|match regeneration\|snapshot is fresh\|in sync\|no phantom\|agree with the registry\|mirrors the live surface\|equal the fresh generation\|documented CLI command table' -j1` | **exit 0，100% tests passed out of 9**（`FINAL_gate1.log`；#340、#645、#811、#860、#867、#927、#980、#1143、#1153 逐条 Passed） |
+| 2 | `ctest -R 'Spatial Scientist Benchmark\|test_i18n_string_audit\|test_xui02_theme_scaling_bypass\|test_catch_forwarding\|mission family' -j1` | **exit 0，100% tests passed out of 5**（`FINAL_gate2.log`；#345、#1039、#1869、#1874、#1894）；`rg '"host": "TaskPanel"'` 0 命中；`rg mission pi/exp-rs-spatial.ts` 命中第 128 行 |
+| 3 | 每个再生成文件对应一条生成命令 | 见 WP-B 表；`git diff --stat 33dbcba457..HEAD -- data docs/generated docs/labs` = 15 配方 + 13 能力元数据 + 1 契约图 + 1 帮助条目（手工）+ 4 参考页 + 2 实验室文档 + 1 benchmark（数据编辑，非生成）；无其它文件 |
+| 4 | `ctest -R '_derived_' -j1` | **exit 0，100% tests passed out of 4**（`FINAL_gate4.log`；`test_derived_data_freshness` + 既有的 `test_r23_b_derived_output_roles::…` ×3）。正则撞名说明：该既有目标未构建时 Catch2 会登记必然失败的 `_NOT_BUILT` 占位（局部构建的产物，非 master 上的失败），构建后即为 3 条真实用例。修正过的"生成器/检查器"及复现：`cmake/SicnuCatchAddTests.cmake`（`test_catch_forwarding`）、`scripts/audit_i18n_strings.py`（内置自测 `objname`）、`tests/test_contract_cross_surface_11.cpp` 的期望；**未修改任何派生数据生成器本体**。确定性见 WP-B 表 |
+| 5 | `python scripts/dev/check_derived_freshness.py --json`；`--only __no_such_category__` | exit 0（69 s，9 类别 FRESH）；exit 2 |
+| 6 | `test -s docs/development/derived-data.md` | exit 0；类别表 9 行 |
+| 7 | `.github` 零差；PR_BODY 声明；`local-gate.sh --fast` | `.github` 无输出 ✓；PR_BODY ✓；**local-gate exit 1**（translations / node 两步，均为基线既有或环境前置，见 Phase 5）→ **部分达成** |
+| 8 | 三份审查入 REVIEW_LOG，`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | **0**；P0 = 0、P1 = 0 |
+| 9 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | **0** |

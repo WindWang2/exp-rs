@@ -73,8 +73,21 @@ autonomy=full：所有"本应询问"的裁决记录于此（选项 + 采取的�
 - 选项：(a) 不入库，仅在文档描述进程内路径；(b) 入库为 `scripts/dev/regen_scientific_recipes.cpp`，按文档的一行 g++ 命令针对已构建的 `libsicnu_recipes.a` 按需编译；(c) 新增 CMake 目标/CLI 子命令。
 - 采取：**(b)**。理由：(a) 不满足可复现性；(c) 要动构建图与 `src/`（只读）且违反"不新增构建选项"。(b) 只在 `scripts/**` 增加一个约 190 行、与测试同路径的辅助源码，零构建图改动。已验证：文档命令编译 exit 0；对已再生成文件 `--check` 0 漂移；实跑 `0 regenerated, 15 unchanged` 且零文件变化；用法错误 exit 2。
 
+## D-14 不代拟其它 track 的 17 条译文；Completion gate 7 的 local-gate 项如实标为"部分达成"
+
+- 事实：`bash scripts/local-gate.sh --fast` 在本机 exit 1。两个失败步：(1) `translations` —— `check_translation_freshness.py` 报 17 条未翻译消息，逐条核对全部存在于 origin/master（源串在扫描目录里、`.ts` 里没有），分属 DataDoctor / 工具运行 / OBIA / 光谱剖面 / 原生对话运行时 / 会话恢复等 6 处功能，其中 session-resilience 等 track 仍有活跃 worktree；(2) `node` —— 主套件 142 测试 0 fail，附加的 `model-runtime-lifecycle` 因本机没有 staging 流水线产出的锁定 SDK 而未能执行（`pi/**` 相对 origin/master 零差）。
+- 选项：(a) 代拟 17 条中文译文并清理过期条目，使 gate 变绿；(b) 用 `--skip node,translations` 得到 exit 0；(c) 不动他人的 UI 文案，逐条举证其为基线既有，在 EVIDENCE 与 PR_BODY 顶部如实声明 gate 7 的该项未达成。
+- 采取：**(c)**。理由：(a) 超出 Mission 与写范围，属无关改动（AGENTS §3.3），译文需遵循项目术语表、应由各功能的作者把关，且可能与在途 track 冲突；(b) 是规避而非达成，违背 FAIL-honesty；(c) 让评审一眼看到真实状态。本 track 自己引入的那一条（`Encrypted Export Vault…`）已修（D-7 配套）。
+
+## D-15 审查驱动的加固：检查链对"门禁族缩水"失败关闭
+
+- 事实：对抗审查（#2）指出每个 ctest 族是一条"或"正则，某个门禁用例被改名或注销后其余备选仍匹配，族会静默少查一项却报 FRESH。
+- 选项：(a) 记为已知局限；(b) 先 `ctest -N` 清点并要求每族最少门数，不足即判不新鲜。
+- 采取：**(b)**。这条链存在的意义是"可以被信任的一条命令"，失败开放与它的目的相悖；代价是每族多一次 `ctest -N`（秒级）与三个最少门数常量（新增门禁不影响，丢门禁才报）。配套自测用假构建树钉住，并以去掉守卫的变异体验证自测能抓到。同批采纳：Pi 桥接检查去掉 600 字符魔数窗口、`findChildren` 纳入对象名豁免、自测的类别数与布尔 host 断言；Yoda 写法（`"name" == obj->objectName()`）语料无命中，不扩（YAGNI）。
+
 ## D-7 tr_zh_source 新回归：修 `main_window_docks.cpp`（声明写范围外，gate 必需）
 
 - 事实：复现发现 `test_i18n_string_audit` 在 `hard_en` 之外还有 `tr_zh_source=1`——`src/app/main_window_docks.cpp:1015` `tr("加密导出包…")`，由 outputs-encryption track 在 #2875 基线**之后**合入引入（#2875 只报 hard_en）。该文件不在本 track 声明写范围。
 - 选项：(a) 只记录不修（OUT_OF_SCOPE）；(b) 修（gate 2 要求该测试 100% passed）。
 - 采取：**(b)** `tr("Encrypted Export Vault…")`。理由：Completion gate 2 把 `test_i18n_string_audit` 列为必绿项，不修则 gate 不可达；该行是基线后回归而非基线遗留（不属于"本 track 明确排除的基线外内容"）；修复与 GOAL 对相邻 i18n 发现"改调用点"的授权同类且语义等价（菜单文案改英文源串，与其同 track 的 `export_crypto_dialog.cpp` 及本文件其余 81 处 tr_wrapped_en 约定一致）。PR_BODY 将如实声明此越界一行及理由。
+- **配套（后续发现）**：改源串后，已跟踪的 `resources/translations/sicnu_zh_CN.ts` 里原条目是"中文源串 → 相同中文译文"；不迁移则 (1) zh_CN 下该菜单项变英文、(2) 翻译新鲜度门禁多一条本 track 引入的失败。已就地迁移为 `Encrypted Export Vault…` → `加密导出包…`（lupdate 把新消息放在同一位置；译文不变）。该文件同样在声明写范围外，属 D-7 的必然配套，单独成 commit（`957afa58ec`）以便评审。其余 17 条翻译新鲜度问题为 origin/master 既有、分属其它 track，**不代拟译文**（范围外、术语风险、可能与在途 track 冲突），记 OUT_OF_SCOPE。
