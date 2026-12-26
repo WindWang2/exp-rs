@@ -141,12 +141,28 @@ GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——**文本出现**�
 
 分组实现策略（DECISIONS D-005）：夹具库 = `add_library(test_fixture_<group> STATIC <sources>)`，`AUTOMOC ON`（这些是 Qt/GUI 源，原测试目标就是 AUTOMOC ON 编译它们的）；消费目标改 `target_link_libraries(<t> PRIVATE test_fixture_<group>)` 并从源列表删除对应 `.cpp`。STATIC 只按需拉对象，跨组不膨胀二进制。
 
-## 5. 本机干跑基线（Phase 0 步骤 7）
+## 5. 本机干跑基线（Phase 0 步骤 7，实测）
 
-- 构建树：`.build/linux-dev`（preset `linux-dev`；GOAL 中的 `build-dev` 在本仓库不存在该预设名，实际映射见 DECISIONS D-001）。
-- configure：`CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --preset linux-dev` → **exit 0**（EVIDENCE.md §configure）。
-- R1 范围闭包构建（dialog 家族 23 目标，排除暂缓的 `test_m2_dialog_stress`）：后台 `ninja -j2` 进行中，完成后回填本节干跑数字（touch `rs_scan_pool.cpp` → `ninja -n` 的目标数/步骤数；对照组：touch 未被测试直接编译的生产源）。
-- 对照组源：待定（从未被任何测试目标直接编译的 `src/` 源，如 `src/core/spatialindex/...` 或某叶子工具源）——构建完成后选定并记录。
+- 构建树：`.build/linux-dev`（preset `linux-dev`；GOAL 中的 `build-dev` 在本仓库不存在该预设名，实际映射见 DECISIONS D-001）。configure exit 0。
+- 闭包构建：`ninja -j2`（bash 后台包装器，23 目标 + test_m2_dialog_stress 补建）→ **4101 步，exit 0**。
+- **基线干跑**（rs_scan_pool.cpp 被 24 个对话框族二进制直接编译时的"改一处要重编多少"）：
+
+```bash
+touch src/app/widgets/rs_scan_pool.cpp
+/usr/bin/ninja -n -C .build/linux-dev <23 个族目标，空格分隔>   # 干跑，不实际编译
+# → 94 步 = 23×(rs_scan_pool.o 编译 + AUTOMOC 重扫 + mocs_compilation.o 重编) + 23×链接
+#          + 2 步既有挂起噪声（libsicnu_contracts.a / libsicnu_agent.so）
+git restore src/app/widgets/rs_scan_pool.cpp
+```
+
+| 指标 | 基线（直接编译） | 夹具库后（预期） |
+| --- | --- | --- |
+| CXX object 编译步 | 46（23 源对象 + 23 mocs） | 2（夹具 1 对象 + 1 mocs） |
+| 归档/链接步 | 23 可执行链接 | 1 ar + 23 可执行链接 |
+| 总步数（含 2 噪声） | **94** | ≈ 29 |
+
+- **对照组**：`touch src/app/widgets/annotation_widget.cpp`（未被测试直接编译、不在本闭包图内）→ 同命令干跑 = 3 步（与干净树相同的挂起噪声，0 与本组相关）→ 证明干跑口径只反映本组依赖。注意：`git restore` 会刷新 mtime，对照前需 `touch -d` 把源 mtime 拨回旧值。
+- 工具链注意：本机前台 shell 为 zsh（变量不自动分词，需 `${=VAR}`）；后台任务包装器为 bash。`ninja` 一律用 `/usr/bin/ninja` 显式 `-j2`（交互别名 `ninja -j16` 禁用）。
 
 ## 6. 用例集合普查方法（gate 3 的可执行口径）
 

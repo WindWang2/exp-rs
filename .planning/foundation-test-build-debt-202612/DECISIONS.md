@@ -17,8 +17,8 @@ GOAL 的 249/44 等数字来自文本出现口径，会把 helper 定义体与�
 ## D-005 · 夹具库实现形态：STATIC（非 OBJECT）
 选项：(a) OBJECT 库经 `$<TARGET_OBJECTS:>` 注入（tests 文件头部注释记录过 OBJECT + AUTOMOC OFF 的坑，且 genex 注入无 target 级依赖边，历史教训在 sicnu_test_crash_report）；(b) STATIC 库 + 普通 `target_link_libraries`（采纳）。理由：STATIC 链接语义与"直接编译进二进制"对消费端完全同构（按需拉对象、符号解析顺序一致），依赖边自动建立，AUTOMOC ON 可用，不需要改动每个消费目标的注入方式。`--whole-archive` 不使用。
 
-## D-006 · 夹具库 AUTOMOC 与包含路径
-对话框族源是 Qt GUI 对象（Q_OBJECT），原测试目标以 `AUTOMOC ON` + `target_include_directories(${CMAKE_SOURCE_DIR}/src …)` 编译它们。夹具库设 `AUTOMOC ON`、同源 include 目录（`src/`、`src/stubs` 等）、`CMAKE_SOURCE_DIR` 定义，确保宏展开与原编译逐字一致。
+## D-006 · 夹具库 AUTOMOC 与包含路径（R1 实测修订）
+对话框族源是 Qt GUI 对象。初版夹具用 `AUTOMOC ON`——**实测失败**（4 个链接错误，`test_change_detection_dialog` 等）：AUTOMOC 把所有 moc 塞进单一 `mocs_compilation.cpp.o`，而消费者自己的 AUTOMOC 只为它们直接 include 的头生成部分 moc；其余 moc 符号（`GuiJobHandle::*` 信号、`RsScanPool` vtable 等）未定义 → 链接器拉入夹具的整体 `mocs_compilation.o` → 与消费者已有的 moc 强符号冲突。**修订**：夹具 `AUTOMOC OFF` + `qt6_wrap_cpp(... TARGET <fixture>)` 逐头生成独立 moc 对象——档拉取恢复逐对象粒度，消费者只补缺、不撞车。所有 Qt 夹具组沿用此模式（R2+ 的 workbench/mission 组同）。
 
 ## D-007 · 桩与夹具库的关系
 Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` 不含这些源对应的桩）。`mcp_server.cpp` 组的消费目标带支持桩（interaction 假工具等），但桩属于测试目标侧而非源侧——夹具库只收生产源；若某组实测存在"必须与源同库编译"的桩（链接期冲突），按 Autonomy default #2 回退并评估 `needs-source-seam`。

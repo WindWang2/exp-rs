@@ -33,10 +33,15 @@ needed-object static archives) while compiling each TU once.
    when a symbol needs them" semantics identical to a directly-compiled TU.
 
 2. **Compile surface must be replicated verbatim.** Whatever include dirs,
-   compile definitions (`CMAKE_SOURCE_DIR="..."`), and AUTOMOC state the
+   compile definitions (`CMAKE_SOURCE_DIR="..."`), and moc handling the
    consumers used when compiling these sources, the fixture library uses the
    same, exported `PUBLIC` where consumers still need it. Qt-free lanes get
    `AUTOMOC OFF` and no Qt link (see `test_fixture_outputs_framework`).
+   Qt-bearing lanes use `AUTOMOC OFF` + `qt6_wrap_cpp(... TARGET <fixture>)`
+   with one moc object per Q_OBJECT header — never plain `AUTOMOC ON`: its
+   single `mocs_compilation.cpp.o` collides at archive pull-in with the
+   partial mocs a consumer's own AUTOMOC still generates for headers it
+   includes directly (R1 finding, 4 link errors before the fix).
 
 3. **Helper families own their fixture.** `sicnu_add_dialog_test` no longer
    lists the seven app-shell/dialog sources; it links `test_fixture_dialog`.

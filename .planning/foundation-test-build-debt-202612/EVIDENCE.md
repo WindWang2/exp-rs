@@ -37,7 +37,22 @@
 
 | 轮 | 分组 | 改动目标 | 计数前→后 | 构建 exit | 测试前 | 测试后 | commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| （R1 进行中） | | | | | | | |
+| R1 | `test_fixture_dialog`（7 源；23 helper 调用 + 1 仿写 `test_parity_state_mirror_r4`） | 24 个对话框族目标 | 编译 1193→1027；`rs_scan_pool` 66→42；hits 174→174（其余为直接站点簇，后续轮处理） | 初版 AUTOMOC ON 失败（4 处 moc 双定义，见 D-006）→ `qt6_wrap_cpp` 逐头 moc 重建 **exit 0**（61 步） | 24/24 rc=0 | 24/24 rc=0，用例集差集 0 | （本节下方） |
+
+### R1 证据明细
+
+- 夹具库前运行：`QT_QPA_PLATFORM=offscreen timeout 900 ./tests/<t>` ×24 → 全部 rc=0（/tmp/tbd-run-before-summary.txt，每个 1–5s）
+- 夹具库前用例普查：`./tests/<t> --list-tests` ×24 → 24 份清单（/tmp/tbd-cases-<t>-before.txt）
+- 重建：`/usr/bin/ninja -j2 <24 目标>` → R1b exit 0（/tmp/tbd-build-r1b.log，61 步，0 FAILED）
+- 夹具库后运行：同命令 ×24 → 全部 rc=0（/tmp/tbd-run-after-summary.txt）
+- 用例集合比对：24 组 before/after diff 全空（`grep -c CASE-DIFF` → 0）
+- 干跑复测：`touch src/app/widgets/rs_scan_pool.cpp && ninja -n <族目标>` → **94 步 → 26 步**（1 对象 + 1 ar + 24 链接；基线为 23×4 步 + 2 噪声）
+- nm 抽查（gate 5）：`nm --defined-only tests/libtest_fixture_dialog.a | grep -c _ZN5sicnu3app10RsScanPoolC1Ev` → **1**（夹具内恰一次定义）；`nm -C tests/test_data_doctor_dialog | grep "T sicnu::app::RsScanPool::RsScanPool"` → 单一定义（来自夹具档拉取）
+- 债务脚本：`python3 -I scripts/dev/test_build_debt.py` → `250 (1027 target compilations)`、hits 174、`rs_scan_pool.cpp 42`
+
+## 挂起噪声说明
+
+干净树上有恒定 3 步挂起（`libsicnu_contracts.a` → `libsicnu_agent.so` → `test_parity_state_mirror_r4` 链接）——出现在所有干跑测量两侧，非本 track 改动引入；已从对比中双侧扣除叙述。
 
 ## OUT_OF_SCOPE（发现即记，不在本 track 处理）
 

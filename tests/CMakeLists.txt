@@ -479,6 +479,66 @@ function(sicnu_add_study_test NAME)
   sicnu_discover_tests(${NAME})
 endfunction()
 
+# Test fixture library (test-build-debt track): the app-shell/dialog
+# production sources that this helper and its hand-written mimic used to
+# compile into every consumer binary. Building them once keeps each dialog
+# test's link semantics identical (same sources, same include/define
+# surface; a STATIC archive pulls the same objects per binary) while a
+# one-line change to any of them no longer recompiles the whole family.
+#
+# MOC handling is deliberate: AUTOMOC would bundle every moc into one
+# mocs_compilation.cpp object, and consumers whose own AUTOMOC still
+# generates some of the same mocs (their own sources include these headers)
+# would collide with it at archive pull-in. qt6_wrap_cpp keeps one object
+# per header, so a consumer pulls exactly the mocs it is missing — same
+# granularity as the class objects themselves.
+set(TEST_FIXTURE_DIALOG_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.h
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/raster_layer_combo.h
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/raster_processing_dialog_base.h
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.h
+)
+qt6_wrap_cpp(TEST_FIXTURE_DIALOG_MOC_SRCS
+  ${TEST_FIXTURE_DIALOG_MOC_HEADERS}
+  TARGET test_fixture_dialog
+)
+add_library(test_fixture_dialog STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/raster_layer_combo.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/raster_processing_dialog_base.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/shell/processing_job_adapter.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
+  ${TEST_FIXTURE_DIALOG_MOC_SRCS}
+)
+set_target_properties(test_fixture_dialog PROPERTIES AUTOMOC OFF)
+# The compile surface replicates what the consumers used when they compiled
+# these sources themselves (include dirs, CMAKE_SOURCE_DIR define, the
+# libraries whose interface includes the sources' headers pull in).
+target_link_libraries(test_fixture_dialog PUBLIC
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Concurrent
+  qgis_core
+  qgis_gui
+  sicnu_jobs
+  sicnu_operators
+  sicnu_task_center
+  sicnu_processing
+  sicnu_data
+)
+target_include_directories(test_fixture_dialog PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_fixture_dialog PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
 # Helper function to add a Catch2 offscreen UI dialog test executable
 function(sicnu_add_dialog_test NAME)
   cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_DEFAULT_MAIN" "MAIN_SOURCE;TEST_PREFIX" "SOURCES;EXTRA_LIBS;EXTRA_INCLUDES")
@@ -496,13 +556,6 @@ function(sicnu_add_dialog_test NAME)
 
   add_executable(${NAME}
     ${_srcs}
-    ${CMAKE_SOURCE_DIR}/src/app/widgets/raster_layer_combo.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/raster_processing_dialog_base.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/shell/processing_job_adapter.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
   )
   set_target_properties(${NAME} PROPERTIES AUTOMOC ON)
 
@@ -513,6 +566,7 @@ function(sicnu_add_dialog_test NAME)
 
   target_link_libraries(${NAME} PRIVATE
     ${_catch_lib}
+    test_fixture_dialog
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
@@ -18447,13 +18501,6 @@ target_compile_definitions(test_parity_selection_authority_r4 PRIVATE
 
 add_executable(test_parity_state_mirror_r4
   test_parity_state_mirror_r4.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/shell/processing_job_adapter.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/raster_processing_dialog_base.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/widgets/raster_layer_combo.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_empty_state_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_result_summary.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/spectral_workbench_panel.cpp
@@ -18464,6 +18511,7 @@ add_executable(test_parity_state_mirror_r4
 )
 target_link_libraries(test_parity_state_mirror_r4 PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_dialog
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
