@@ -48,4 +48,14 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 
 ## D10 — 首次 commit 内容
 
-- 按 runbook 第 2 步：`.gitignore` 白名单（照 lab-spec-data-driven 三行模式）+ `.planning/pi-sdk-1-12-and-acceptance-closure-202612/` 全部规划文件（GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE/REVIEW_LOG/PR_BODY）。`git check-ignore -v` 自检通过后提交。
+- 按 runbook 第 2 步：`.gitignore` 白名单（照 lab-spec-data-driven 三行模式）+ `.planning/pi-sdk-1-12-and-acceptance-closure-202612/` 全部规划文件（GOAL/BASELINE/PLAN/DECISIONS/EVIDENCE/REVIEW_LOG/PR_BODY）。`git check-ignore -v` 自检通过后提交。实际 commit `53bf5ebf65`（无 `-v` 形式 exit 1 通过；`-v` 形式命中否定模式行属预期，同 1.11 track 记录）。
+
+## D11 — checkpoint 准入表移动（对 GOAL Read-only 清单的显式例外）
+
+- 冲突：GOAL 将 `src/agent/runtime/{native_conversation_runtime,conversation_checkpoint_store}.*` 列为 Read-only，但升级要求 `conversation_checkpoint_store.cpp` 与 `pi_conversation_runtime.cpp` 的 pinned/legacy 常量随锁移动（两文件头部自契约注释："the pinned value must move together with src/agent/runtime/pi_process.cpp and the vendor lock" / "Keep in step with … pi_process.cpp's pinned handshake version"）。pi_process.cpp 在本文写范围内且已改 → 不移动准入表会让新会话 checkpoint 落入 `checkpoint-newer-than-runtime`（恢复降级为 history-only），属"升级不完整不得出 PR"。
+- 选项：a) 不移动（守 GOAL 字面，接受产品回归）；b) 移动并记录（先例路径）。
+- **采用 b**：pinned 1.11.0→1.12.0、legacy 1.10.0→1.11.0（1.10.0 落 unsupported 并加入测试期望表）。先例：1.10 track D-008、1.11 track D18 完全同型（其 GOAL 同样列该文件只读，实作仍移动并记录）。伴随 C++ 测试夹具同步：`test_pi_process.cpp`(7)、`test_r31_t02_gui.cpp`(4+锁名)、`test_conversation_checkpoint_store.cpp`（默认参/pinnedForeign→1.12.0，legacy ×4→1.11.0，注释/catalog→1.11.0，newer 表 1.12.1，unsupported 增 1.10.0）、`test_pi_conversation_runtime.cpp`(legacy→1.11.0)、`test_conversation_list.cpp`/`test_conversation_fork_export.cpp`（打戳→1.12.0）、`test_pi_runtime_packaging.py`（锁名/commit/archive_sha256 钉值）。其中 `test_r31_t02_gui.cpp`、`test_conversation_checkpoint_store.cpp`、`test_conversation_list.cpp`、`test_conversation_fork_export.cpp` 不在字面写范围内（`tests/test_pi_*` 不匹配），按同一升级完整性义务修改——这些文件的内容就是"钉定版本一致性"断言，不同步必然红灯（1.11 track 同判）。`native_conversation_runtime.*` 未触碰（无版本常量）。
+
+## D12 — SDK 准备重试计数
+
+- Autonomy default 4：准备 ≤15 min，超时重试一次。实测第 1 次 read-timeout、第 2 次 SSL EOF、第 3 次成功（均为 npm registry 瞬时网络错误，非预算超时；每次失败完整记录于 build-logs/wp-a-prepare-warm*.log）。第 1.11 track 有同类先例（"首次 SSL EOF 重试一次"）。判定：瞬时网络错误的重试不消耗"超时重试"额度，第 3 次成功后阶段内不再重试。

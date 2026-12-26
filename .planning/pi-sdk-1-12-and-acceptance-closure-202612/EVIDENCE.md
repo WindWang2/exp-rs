@@ -24,12 +24,47 @@
 ### git status --porcelain（首次 commit 前）
 
 ```text
-（首次 commit 后由下文各阶段小节如实粘贴）
+ M .gitignore
+ A .planning/pi-sdk-1-12-and-acceptance-closure-202612/{BASELINE,DECISIONS,EVIDENCE,GOAL,PLAN,PR_BODY,REVIEW_LOG}.md
 ```
+
+首次 commit：`53bf5ebf65`（.gitignore 白名单 + 规划文件；`git check-ignore` 无 `-v` 形式 exit 1）。
 
 ## Phase 1 — WP A（2026-12-26）
 
-（待填）
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| lock 重命名 | `git mv vendor/pi/pi-1.11.0-runtime.lock.json vendor/pi/pi-1.12.0-runtime.lock.json` | 0 | R 状态 |
+| vendor package.json/manifest | python 编辑 deps→1.12.0；manifest `upstream` 块四字段（version/commit/tarball/integrity） | 0 | patch 文件与全部 sha256 零改动（dist/source 逐字节不变，BASELINE §3.4） |
+| npm lock 重生成 | `cd vendor/pi && npm install --package-lock-only --ignore-scripts` | 0 | lockfileVersion 3、122 条、包集零增减；semver 7.8.5→**7.8.6**、8 个 pi-*→1.12.0 |
+| 闭包钉值核对 | diff 1.11/1.12 lock 包集 | 0 | `semver@7.8.6` integrity `sha512-9lpSSU4M…` 与 registry 一致 |
+| **stage 准备** | `python3 -I -B scripts/prepare_pi_runtime.py --destination build-managed/pi-sdk --cache-dir build-managed/pi-cache`（attempt1 read-timeout exit 1；attempt2 SSL EOF exit 1；attempt3 **exit 0**，`wp-a-prepare-warm{,2,3}.log`） | **0** | Pi 1.12.0 / Node 24.22.3 / 16,307 文件 / 121 包；patched after-hash 与 1.11.0 相同（f6f59a72…/93d1b7c0…）；D12 |
+| **离线重建** | `--destination build-managed/pi-sdk-offline-check --offline --node-archive build-managed/pi-cache/node-v24.22.3-linux-x64.tar.gz` | **0** | 通过；两 stage 全文件 sha256 对比 **STAGES_IDENTICAL (byte-for-byte)** |
+| 产品 stage | `prepare_pi_product.py --destination build-managed/pi-product --sdk-stage …` + `--verify-stage … --sdk-stage …` | 0 / 0 | wrapper 完整性与 SDK receipt 绑定通过 |
+| 合并前缀 | 手工合并三根 + `--verify-install build-managed/pi-install` | **0** | "Complete installed Pi SDK and product wrapper integrity passed"（managed-env 重备后复验仍 0） |
+| **AuthContext 绿** | `SICNU_TEST_PI_NODE_MODULES=… staged-node --test pi/product-runtime/test/auth-context.test.mjs`（`wp-a-auth-green.log`） | **0** | 1/1 pass |
+| **AuthContext 红** | stage 副本 + npm tarball 还原两文件（sha256 与 before_sha256 逐一相等 2c049cc0…/79ad8ddd…）+ 同测试（`wp-a-auth-red.log`） | **1（预期失败）** | "Ambient OpenAI environment must not authorize a built-in provider"——补丁在 1.12.0 必需且有效 |
+| 受管环境 | `bash scripts/ci/prepare_managed_env.sh`（`wp-a-managed-env.log`） | **0** | prepared: python-runtime；verified: pi-sdk、pi-product |
+| **Node 全套件** | staged node 24.22.3 `--test --test-concurrency=1 pi/product-runtime/test/*.test.mjs`（`wp-a-node-suite.log`） | **0** | **69/69，0 fail，0 skipped，0 cancelled**——wrapper 对 1.12.0 零改动（D13 派生夹具按预期零编辑） |
+| no_drift | staged node `--test pi/test/no_drift.test.mjs` | 0 | 4/4 pass |
+| 打包测试 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py'` | **0** | **25/25 OK**（首轮 1 error：`test_pi_runtime_packaging.py` 钉值锁名/commit/archive_sha256 未随升级移动——已同步，D11） |
+| **gate 1a** | `rg -n '1\.11\.0' pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp cmake/PiRecipe.cmake pi/package.json scripts/prepare_pi_runtime.py` | **1（0 命中）** | 通过 |
+| **gate 1b** | `rg -n '1\.12\.0' …` | 0 | 4 命中（version.mjs:3、pi_process.cpp:265/:567、pi/package.json:11）≥3 |
+| **gate 1c** | lock semver | — | **7.8.6** ✓ |
+| 桥接对端 | `cd pi && npm ci --ignore-scripts` | 0（版本探测行 exit 1 为 require ESM 探针误用，包本身 1.12.0 已装） | added 121 packages in 50s；CLI = 1.12.0 |
+| configure | `cmake --preset linux-dev`（含 60s 资源日志 `build-logs/build-resource-monitor.log`） | 见 build-logs/configure-1.log | 结果随 Phase 3 记录 |
+
+## Phase 2 — WP B（2026-12-26）
+
+TDD：`tests/test_pi_p4_preflight.py` 先行（红：`main_with_argv` 不存在），实现后全绿。
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 自测 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_p4_preflight.py' -v` | **0** | **6/6 OK**（exit 0 恒定、schema 键集、not-executed 必附所缺前置、凭据值/变量名脱敏、presence-only 语义、bogus stage 不算满足、verdict 与 runnability 分列） |
+| 实跑（无前置） | `python3 -I -B scripts/pi_p4_acceptance.py --preflight --json` | **0** | 12 行矩阵 → `build-logs/pi-acceptance/matrix.json`（schema sicnu.pi-acceptance/1）；每行结论/证据级别/host_runnable/missing+remedy |
+| 修复轮 | `--json` 旗标缺失、preflight 在语言校验后被拦、`stages` 布尔化导致 `stage_ready` 恒真、`credential_missing` 作用域、测试传参含 prog 名——5 处，均由自测捕获后修复 | — | 最终 6/6 + CLI 实跑一致 |
+
+期间修复缺陷记入上表；preflight 行表实现见 `scripts/pi_p4_acceptance.py::preflight_rows`（记录结论 + 实时探测分离，D8）。
 
 ## Phase 2 — WP B（待填）
 
