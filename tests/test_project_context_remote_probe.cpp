@@ -16,6 +16,8 @@
 #include <QString>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QThread>
+#include <atomic>
 #include <QTemporaryDir>
 
 #include <vector>
@@ -146,56 +148,94 @@ SourceDescriptor wmsSourceAt( const QString &baseUrl )
 }
 
 /// Loopback HTTP fixture answering every GET with the canned WMS
-/// capabilities document. QTcpServer slots run on the main thread, which is
-/// exactly where QgsNetworkAccessManager::blockingGet spins its nested event
-/// loop inside the production fetch — no worker thread needed. One
-/// connection at a time is all the probe ever issues (the 1.1.1 fallback
-/// fires only on an unparseable 200, which this fixture never produces).
+/// capabilities document. The server MUST live on its own thread: the
+/// production probe fetches through QgsBlockingNetworkRequest, whose
+/// main-thread wait is a QWaitCondition sleep — NOT a nested event loop —
+/// so a main-thread server is never serviced while the probe is in flight
+/// and every probe times out with zero connections accepted. (The previous
+/// main-thread fixture documented the opposite assumption; it was written
+/// against a nested-event-loop model the vendored blocking request does
+/// not implement.)
 class LoopbackWmsServer
 {
+    class Worker : public QObject
+    {
+      public:
+        std::atomic<int> connections{ 0 };
+
+        void startServing( quint16 *portOut )
+        {
+          m_server = new QTcpServer( this );
+          if ( !m_server->listen( QHostAddress::LocalHost, 0 ) )
+          {
+            *portOut = 0;
+            return;
+          }
+          *portOut = m_server->serverPort();
+          QObject::connect( m_server, &QTcpServer::newConnection, this, [this]() {
+            while ( QTcpSocket *socket = m_server->nextPendingConnection() )
+            {
+              connections.fetch_add( 1 );
+              const auto respond = [socket]() {
+                if ( socket->bytesAvailable() <= 0 )
+                  return;
+                socket->readAll(); // consume the request head; the payload never varies
+                const QByteArray body = kWmsCaps;
+                QByteArray response = QByteArrayLiteral( "HTTP/1.1 200 OK\r\n"
+                                                         "Content-Type: text/xml\r\n"
+                                                         "Content-Length: " ) +
+                                      QByteArray::number( body.size() ) +
+                                      QByteArrayLiteral( "\r\nConnection: close\r\n\r\n" ) + body;
+                socket->write( response );
+                socket->flush();
+                socket->disconnectFromHost();
+              };
+              QObject::connect( socket, &QTcpSocket::readyRead, socket, respond );
+              // Data already buffered ahead of the connection acceptance never
+              // re-emits readyRead — answer it directly.
+              respond();
+            }
+          } );
+        }
+
+      private:
+        QTcpServer *m_server = nullptr;
+    };
+
   public:
     LoopbackWmsServer()
     {
-      m_server = new QTcpServer;
-      REQUIRE( m_server->listen( QHostAddress::LocalHost, 0 ) );
-      QObject::connect( m_server, &QTcpServer::newConnection, [this]() {
-        while ( QTcpSocket *socket = m_server->nextPendingConnection() )
-        {
-          ++m_connections;
-          const auto respond = [socket]() {
-            if ( socket->bytesAvailable() <= 0 )
-              return;
-            socket->readAll(); // consume the request head; the payload never varies
-            const QByteArray body = kWmsCaps;
-            QByteArray response = QByteArrayLiteral( "HTTP/1.1 200 OK\r\n"
-                                                     "Content-Type: text/xml\r\n"
-                                                     "Content-Length: " ) +
-                                  QByteArray::number( body.size() ) +
-                                  QByteArrayLiteral( "\r\nConnection: close\r\n\r\n" ) + body;
-            socket->write( response );
-            socket->flush();
-            socket->disconnectFromHost();
-          };
-          QObject::connect( socket, &QTcpSocket::readyRead, socket, respond );
-          // Data already buffered ahead of the connection acceptance never
-          // re-emits readyRead — answer it directly.
-          respond();
-        }
-      } );
+      m_worker = new Worker;
+      m_worker->moveToThread( &m_thread );
+      QObject::connect( &m_thread, &QThread::finished, m_worker, &QObject::deleteLater );
+      m_thread.start();
+      // BlockingQueuedConnection: create the server inside the worker thread
+      // (Qt object-affinity rules) and learn the port synchronously.
+      QMetaObject::invokeMethod( m_worker, [this]() {
+        quint16 p = 0;
+        m_worker->startServing( &p );
+        m_port = p;
+      }, Qt::BlockingQueuedConnection );
+      REQUIRE( m_port != 0 );
     }
 
-    ~LoopbackWmsServer() { delete m_server; }
+    ~LoopbackWmsServer()
+    {
+      m_thread.quit();
+      m_thread.wait();
+    }
 
     QString baseUrl() const
     {
-      return QStringLiteral( "http://127.0.0.1:%1/wms" ).arg( m_server->serverPort() );
+      return QStringLiteral( "http://127.0.0.1:%1/wms" ).arg( m_port );
     }
 
-    int connections() const { return m_connections; }
+    int connections() const { return m_worker->connections.load(); }
 
   private:
-    QTcpServer *m_server = nullptr;
-    int m_connections = 0;
+    QThread m_thread;
+    Worker *m_worker = nullptr;
+    quint16 m_port = 0;
 };
 
 } // namespace
