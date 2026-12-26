@@ -295,11 +295,204 @@ ba376f60b7 Merge branch 'master' into zcode/security-output-transactions-and-con
 a1029d69d9 fix(sweep): dispose W4 second-wave production clusters (295 findings)
 ```
 
-## 7. 本机基线全量复跑（R1）— 待 Phase 0 第 7 步后回填
+## 7. 本机基线全量复跑（R1）与 #2865 六组定向复现
 
-（占位：命令、summary.json 计数、逐条对号表、#2865 六组断言原文、35 条跳过登记）
+### 7.1 全量基线（第 1/2 次全量复跑）
 
+| 项 | 值 |
+| --- | --- |
+| 命令 | `python3 scripts/dev/run_fast_suite.py --max-chunk-minutes 60 --log-root .build/linux-dev/build-logs/fast-suite-baseline`（内部 ctest `-LE "SLOW\|LONG_RUN\|tier=platform" -j1 --timeout 600`） |
+| 前置构建 | `cmake --build --preset linux-dev` → **`BUILD_EXIT=0 at=10:28:04`**（log `/tmp/build_c_pass2.log` 无 `FAILED:` / `error:`） |
+| 结果 | **66 块 / 13156 条：13032 passed / 90 failed / 34 skipped / 0 Not Run / 0 killed**；墙钟 **5597.68 s**；`BASELINE_EXIT=1`（有失败，符合基线预期） |
+| 与前序终跑（#2875，12925 条 / 54 失败）差异 | 总数 12925 → 13156（+231：合入的 7 条 PR 带来的新用例）；失败 54 → **90**：前序 54 中 **9 转绿**、**45 仍失败**；**新增 45 条**（不在前序 54 内，多为新合入代码自带用例在本机失败） |
+| 跳过 | 35 → 34（合入 PR 调整了套件自带 opt-in/环境门） |
+| 逐块日志 | `.build/linux-dev/build-logs/fast-suite-baseline/chunk-00.log … chunk-65.log` + `.meta.json` + `summary.json`；stdout `/tmp/baseline_c.stdout` |
 
+前序 54 中**转绿的 9 条**（`already-fixed` 候选）：
+1. `DatasetStore: latestAnnotationTip picks the newest chain tip [F-S-dataset-02-01]`（#2871）
+2. `Full shell: icon resources are linked into the shared shell`
+3. `Full shell: model device filters are truthful and status is prominent`
+4. `Full shell: right workbenches share tabs and temporal summary is managed`
+5. `http provider refuses on a thread without an event dispatcher`
+6. `test_explain_step_panel::inspector host lifecycle: placeholder, reopen and no duplicate population`
+7. `test_parity_restore_failsafe_r4::RE-2: truncated layout blob is dropped and the shell stays usable`
+8. `test_processing_swarm_w4_44::W4-44 multidirectional hillshade validity is independent of nodata value zero`
+9. `the documented CLI command table matches the implemented surface`（**表 2 #17 从 deferred 变为已转绿！**）
+
+### 7.2 #2865 八目标定向复现（`QT_QPA_PLATFORM=offscreen ./<target>`，在 `.build/linux-dev/tests` 下）
+
+| 目标 | exit | 汇总 | 结论 |
+| --- | --- | --- | --- |
+| `test_platform7_library` | 42 | 19 例中 15 passed / 4 failed（270 断言 4 failed） | 失败在 :153 :240 :290 :355，与 #2865 一致 |
+| `test_sar_radiometric_state` | 0 | All tests passed | **已随 #2875 的产品修复在 master 转绿**（#2865 第 2 组 already-fixed） |
+| `test_experiment_benchmark_r4` | 42 | 8 例中 7 passed / 1 failed | coverage 用例在 :269 :274 :279 :285 失败（D-010 语义仲裁） |
+| `test_r31_t01_model_identity` | 42 | 1 例 0 passed / 1 failed | :192 `cachedSessionCount() == 1` 得 `2 == 1`；:195 `directedReloadA.get() != reloadA.get()` 失败（与 D-011 诊断一致） |
+| `test_r35_t04_resume_store` | 42 | 14 例中 11 passed / 3 failed | :264 :278 :294 `tilesReused == 1` 得 `0`（D-009 诊断） |
+| `test_cn_products` | 42 | 30 例中 29 passed / 1 failed | :1066 `pms.bands[0].hasFwhmNm` 得 false（D-020：W2b-03 裁定删除臆造 FWHM） |
+| `test_cn_product_fixtures` | 42 | 3 例中 2 passed / 1 failed | :337 `band != nullptr` 得 nullptr，messages `fixture: cbers4_mux_inpe.xml` / `band: B1`（D-008） |
+| `test_dataset_core` | 0 | All tests passed (539 assertions in 22 test cases) | **#2865 第 6 组 7 处失败在 master 已不复现**（`5df691737a` 等已带 `9242e16009` 的非占用文件修复） |
+
+原始日志：`.build/evidence/r1/<target>_baseline.log`（8 份）。
+
+### 7.3 断言原文（逐组）
+
+### test_cn_product_fixtures — `test cases:   3 |   2 passed | 1 failed`
+
+```
+../../tests/test_cn_product_fixtures.cpp:190
+...............................................................................
+../../tests/test_cn_product_fixtures.cpp:337: FAILED:
+  REQUIRE( band != nullptr )
+with expansion:
+  nullptr != nullptr
+with messages:
+  fixture: cbers4_mux_inpe.xml
+  band: B1
+===============================================================================
+test cases:   3 |   2 passed | 1 failed
+assertions: 275 | 274 passed | 1 failed
+---
+```
+
+### test_cn_products — `test cases:   30 |   29 passed | 1 failed`
+
+```
+../../tests/test_cn_products.cpp:1046
+...............................................................................
+../../tests/test_cn_products.cpp:1066: FAILED:
+  REQUIRE( pms.bands[0].hasFwhmNm )
+with expansion:
+  false
+===============================================================================
+test cases:   30 |   29 passed | 1 failed
+assertions: 1697 | 1696 passed | 1 failed
+---
+```
+
+### test_dataset_core — `All tests passed (539 assertions in 22 test cases)`
+
+```
+(no FAILED blocks)
+```
+
+### test_experiment_benchmark_r4 — `test cases:  8 |  7 passed | 1 failed`
+
+```
+../../tests/test_experiment_benchmark_r4.cpp:222
+...............................................................................
+../../tests/test_experiment_benchmark_r4.cpp:269: FAILED:
+  CHECK( coverage.value( "matched_samples" ).toInteger() == 1 )
+with expansion:
+  2 == 1
+../../tests/test_experiment_benchmark_r4.cpp:274: FAILED:
+  CHECK( coverage.value( "predictions_with_unknown_predicted_label" ) .toInteger() == 1 )
+with expansion:
+  0 == 1
+../../tests/test_experiment_benchmark_r4.cpp:279: FAILED:
+  CHECK( coverage.value( ""unmatched_truth_rows"" ).toInteger() == 4 )
+---
+```
+
+### test_platform7_library — `test cases:  19 |  15 passed | 4 failed`
+
+```
+../../tests/test_platform7_library.cpp:126
+...............................................................................
+../../tests/test_platform7_library.cpp:153: FAILED:
+  REQUIRE( promoted.has_value() )
+with expansion:
+  false
+---
+../../tests/test_platform7_library.cpp:218
+...............................................................................
+../../tests/test_platform7_library.cpp:240: FAILED:
+  REQUIRE( first.has_value() )
+with expansion:
+  false
+---
+../../tests/test_platform7_library.cpp:275
+...............................................................................
+../../tests/test_platform7_library.cpp:290: FAILED:
+  REQUIRE( promoted.has_value() )
+with expansion:
+  false
+---
+../../tests/test_platform7_library.cpp:335
+...............................................................................
+../../tests/test_platform7_library.cpp:355: FAILED:
+  REQUIRE( promoted.has_value() )
+with expansion:
+  false
+===============================================================================
+test cases:  19 |  15 passed | 4 failed
+assertions: 270 | 266 passed | 4 failed
+---
+```
+
+### test_r31_t01_model_identity — `test cases:  1 |  0 passed | 1 failed`
+
+```
+../../tests/test_r31_t01_model_identity.cpp:148
+...............................................................................
+../../tests/test_r31_t01_model_identity.cpp:192: FAILED:
+  CHECK( registry.cachedSessionCount() == 1 )
+with expansion:
+  2 == 1
+../../tests/test_r31_t01_model_identity.cpp:195: FAILED:
+  CHECK( directedReloadA.get() != reloadA.get() )
+with expansion:
+  0x000055f466a73b50 != 0x000055f466a73b50
+===============================================================================
+test cases:  1 |  0 passed | 1 failed
+---
+```
+
+### test_r35_t04_resume_store — `test cases:  14 |  11 passed | 3 failed`
+
+```
+../../tests/test_r35_t04_resume_store.cpp:254
+...............................................................................
+../../tests/test_r35_t04_resume_store.cpp:264: FAILED:
+  REQUIRE( out.result.tilesReused == 1 )
+with expansion:
+  0 == 1
+---
+../../tests/test_r35_t04_resume_store.cpp:270
+...............................................................................
+../../tests/test_r35_t04_resume_store.cpp:278: FAILED:
+  REQUIRE( out.result.tilesReused == 1 )
+with expansion:
+  0 == 1
+---
+../../tests/test_r35_t04_resume_store.cpp:282
+...............................................................................
+../../tests/test_r35_t04_resume_store.cpp:294: FAILED:
+  REQUIRE( out.result.tilesReused == 1 )
+with expansion:
+  0 == 1
+===============================================================================
+test cases:  14 |  11 passed | 3 failed
+assertions: 312 | 309 passed | 3 failed
+---
+```
+
+### test_sar_radiometric_state — `All tests passed (449 assertions in 18 test cases)`
+
+```
+(no FAILED blocks)
+```
+
+### 7.4 platform7 根因的 gdb 实证（否定 issue 正文的 `requireDraftVersion` 猜测）
+
+- 命令：`cd .build/linux-dev/tests && QT_QPA_PLATFORM=offscreen gdb -batch -q -ex 'break annotation.cpp:185' -ex 'run "classification promotion maps raw values to class codes"' -ex 'bt 6' --args ./test_platform7_library`（日志 `.build/evidence/r1/platform7_gdb.log`）
+- 断点命中栈：
+  ```
+  #0 sicnu::dataset::validateAnnotation() at ../../src/dataset/annotation.cpp:186
+  #1 sicnu::dataset::DatasetStore::addAnnotation() at ../../src/dataset/dataset_store_samples.cpp:714
+  #2 sicnu::dataset::SamplePromoter::promoteClassification() at ../../src/dataset/sample_promotion.cpp:283
+  #3 CATCH2_INTERNAL_TEST_0() at ../../tests/test_platform7_library.cpp:152
+  ```
+- 结论：失败点在 `addAnnotation` 写库阶段的 `validateAnnotation`（`annotation.cpp:180-187`：`weak/pseudo/model-assisted annotations must record a non-empty generation_config`），**不在** `requireDraftVersion`（`isMutable()` 判定没拒绝草稿版本）。根因 = 夹具 `DraftFixture::source()` 的 `sourceDetail` 缺 `generation_config`（sweep `1c68d9ab11` 加严契约后夹具未跟进；修复已被前序 cherry-pick 时按 PR 归属剥掉）。
 ## 8. 构建等待期静态预判（只读；基线复跑为权威，本节只是工作假设）
 
 每条给出"证据命令 → 预判"。`already-fixed` = 归属 PR 合入后树内已含修复；`fix-here` = 仍会红、落在本 track 写范围；`deferred-04` = 归 04。
