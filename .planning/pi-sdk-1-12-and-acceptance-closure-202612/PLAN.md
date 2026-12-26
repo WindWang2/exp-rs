@@ -58,6 +58,12 @@ TDD：先写失败断言（对 .sh 静态检查新步骤存在 + 新 harness 注
 
 GOAL Completion gate 1–12 逐条本地执行，输出入 EVIDENCE.md。含：AuthContext red/green、Node 套件、r46 e2e、no_drift、P4 fixture + local-service、dev 四组合、C++ ctest battery、Python 打包、探针实跑、脱敏扫描、存在性断言。
 
+Phase 5 终态回填清单（防漏）：
+1. `scripts/pi_p4_acceptance.py::preflight_rows` 的记录结论/证据级别与 Phase 5 实跑结果一致化（result_ui/bilingual 若探针 passed → 行 verdict 改 passed；offline_relocation 维持 partial + Windows not-executed 子句）。
+2. 重跑 `--preflight --json` 生成终态 matrix.json。
+3. 台账新节"本地验证"段落数值落定。
+4. EVIDENCE 矩阵逐行表 + P4-REAL 节 + default-flip + 脱敏断言 + 预算计量 + Completion gate 表。
+
 ## Phase 6 — 交叉复核
 
 三只读子代理（各一职责、不再派生）：

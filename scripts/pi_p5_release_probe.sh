@@ -65,6 +65,7 @@ STEP_RELOCATION='null'
 STEP_ISOLATION='null'
 STEP_COLD_START='null'
 STEP_DELIVERY='null'
+STEP_VISIBLE_ROWS='null'
 STEP_ERROR='null'
 PATH_ISOLATED='false'
 SYSTEM_NODE_FOUND='true'
@@ -106,6 +107,7 @@ write_report() {
     "isolation": $STEP_ISOLATION,
     "cold_start": $STEP_COLD_START,
     "delivery": $STEP_DELIVERY,
+    "visible_rows": $STEP_VISIBLE_ROWS,
     "error": $STEP_ERROR
   },
   "path_isolated": $PATH_ISOLATED,
@@ -484,11 +486,98 @@ PY
 fi
 write_report
 
+# ------------------------------------------------------- visible rows ------
+# The four-way harness proves result card + asset + mask oracle and the
+# applied-language labels. The "结果界面" row additionally requires the
+# result-card show-on-map CLICK and a real application-level exit/reopen, and
+# the "双语" row the localized failure dialog and the localized Python task
+# titles. The visible-rows harness (tests/test_pi_p5_visible_rows.cpp) drives
+# exactly those sub-items per language; the reopen leg is a SECOND process
+# reading the saved project, so "退出/重开仍可读取" is proven across processes.
+VISIBLE_STARTED=$SECONDS
+VISIBLE_EXE="$TEST_BUILD_DIR/tests/test_pi_p5_visible_rows"
+[ -x "$VISIBLE_EXE" ] || fail_probe "visible-row harness binary not found at $VISIBLE_EXE; build --test-build-dir (tests-enabled) first"
+VISIBLE_PROJ_ROOT="$RELOC_ROOT/visible project 验收"
+rm -rf "$VISIBLE_PROJ_ROOT"
+mkdir -p "$VISIBLE_PROJ_ROOT"
+VISIBLE_PROJ_FILE="$VISIBLE_PROJ_ROOT/visible-delivery.qgs"
+VISIBLE_EVIDENCE="$OUT_DIR/delivery-visible"
+rm -rf "$VISIBLE_EVIDENCE"
+mkdir -p "$VISIBLE_EVIDENCE"
+VISIBLE_RC=0
+for VISIBLE_LANG in en zh_CN; do
+  RAW_VISIBLE="$RELOC_ROOT/visible-raw-$VISIBLE_LANG-$ISOLATION_TAG.log"
+  env -i "${DELIVERY_ENV[@]}" \
+    "SICNU_TEST_PI_PRODUCT_PREFIX=$PI_PREFIX" \
+    "SICNU_PI_P5_VISIBLE_PHASE=deliver" \
+    "SICNU_PI_P5_VISIBLE_PROJECT=$VISIBLE_PROJ_FILE" \
+    "SICNU_PI_P5_VISIBLE_EVIDENCE=$RELOC_ROOT/visible-evidence-$VISIBLE_LANG" \
+    "SICNU_PI_P5_VISIBLE_LANG=$VISIBLE_LANG" \
+    "SICNU_PI_P5_VISIBLE_REQUIRE=1" \
+    "$VISIBLE_EXE" 'Visible P5 rows deliver*' \
+    > "$RAW_VISIBLE" 2>&1
+  VISIBLE_RC=$?
+  SCRUBBED_TAIL "$RAW_VISIBLE" "$OUT_DIR/delivery-visible-$VISIBLE_LANG-scrubbed.log"
+  rm -f "$RAW_VISIBLE"
+  if [ "$VISIBLE_RC" -ne 0 ]; then
+    REASON="visible-row deliver ($VISIBLE_LANG) failed; see $OUT_DIR/delivery-visible-$VISIBLE_LANG-scrubbed.log"
+    break
+  fi
+  RAW_REOPEN="$RELOC_ROOT/visible-reopen-raw-$VISIBLE_LANG-$ISOLATION_TAG.log"
+  env -i "${DELIVERY_ENV[@]}" \
+    "SICNU_TEST_PI_PRODUCT_PREFIX=$PI_PREFIX" \
+    "SICNU_PI_P5_VISIBLE_PHASE=reopen" \
+    "SICNU_PI_P5_VISIBLE_PROJECT=$VISIBLE_PROJ_FILE" \
+    "SICNU_PI_P5_VISIBLE_EVIDENCE=$RELOC_ROOT/visible-evidence-$VISIBLE_LANG" \
+    "SICNU_PI_P5_VISIBLE_LANG=$VISIBLE_LANG" \
+    "SICNU_PI_P5_VISIBLE_REQUIRE=1" \
+    "$VISIBLE_EXE" 'Visible P5 rows deliver*' \
+    > "$RAW_REOPEN" 2>&1
+  VISIBLE_RC=$?
+  SCRUBBED_TAIL "$RAW_REOPEN" "$OUT_DIR/delivery-visible-$VISIBLE_LANG-reopen-scrubbed.log"
+  rm -f "$RAW_REOPEN"
+  if [ "$VISIBLE_RC" -ne 0 ]; then
+    REASON="visible-row reopen ($VISIBLE_LANG) failed; see $OUT_DIR/delivery-visible-$VISIBLE_LANG-reopen-scrubbed.log"
+    break
+  fi
+  cp "$RELOC_ROOT/visible-evidence-$VISIBLE_LANG/"*.png "$VISIBLE_EVIDENCE/" \
+    || fail_probe "visible-row screenshot publish failed ($VISIBLE_LANG)"
+done
+if budget_exceeded "$VISIBLE_STARTED" 15 'visible-row delivery'; then fail_probe "$REASON"; fi
+if [ "$VISIBLE_RC" -eq 0 ]; then
+  # Exact 12-image inventory (4 four-way + 8 visible), fail closed.
+  SCREENSHOTS_JSON="$(
+    python3 -I -B - "$LANG_OUT" "$VISIBLE_EVIDENCE" <<'PY'
+import json, sys
+from pathlib import Path
+fourway = {path.name for path in sorted(Path(sys.argv[1]).glob("*.png"))}
+visible = {path.name for path in sorted(Path(sys.argv[2]).glob("*.png"))}
+expected_fourway = {"fourway-en-native.png", "fourway-en-pi.png",
+                    "fourway-zh_CN-native.png", "fourway-zh_CN-pi.png"}
+expected_visible = {f"visible-{lang}-{shot}.png"
+                    for lang in ("en", "zh_CN")
+                    for shot in ("task-titles", "show-on-map", "error-dialog", "reopened")}
+if fourway != expected_fourway:
+    raise RuntimeError(f"delivery did not produce the exact four-way screenshot inventory: {sorted(fourway)}")
+if visible != expected_visible:
+    raise RuntimeError(f"visible rows did not produce the exact screenshot inventory: {sorted(visible)}")
+paths = sorted(Path(sys.argv[1]).glob("*.png")) + sorted(Path(sys.argv[2]).glob("*.png"))
+print(json.dumps([str(path) for path in paths]))
+PY
+  )" || fail_probe "screenshot inventory failed"
+fi
+STEP_VISIBLE_ROWS="{\"harness\": \"Visible P5 rows deliver, display and reopen through the product Pi backend\", \"exit_code\": $VISIBLE_RC, \"languages\": [\"en\", \"zh_CN\"], \"evidence_dir\": \"$(json_escape "$VISIBLE_EVIDENCE")\"}"
+write_report
+
 # ---------------------------------------------------- acceptance rows ------
-if [ "$DELIVERY_OK" -eq 1 ]; then
-  ROW_SDK='passed (packaged CPython runtime + real sicnu.pi/1 protocol via the staged Pi 1.10.0 prefix + loopback model fixture; Pi payload bundling is Windows-only by cmake/PiRuntime.cmake; real StepFun tracked separately as P4-REAL)'
-  ROW_RESULT='partial (result card assetId + GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255; show-on-map click is not covered by this harness)'
-  ROW_BILINGUAL='passed (en + zh_CN within the four-way harness, applied-language checks)'
+if [ "$DELIVERY_OK" -eq 1 ] && [ "$VISIBLE_RC" -eq 0 ]; then
+  ROW_SDK='passed (packaged CPython runtime + real sicnu.pi/1 protocol via the staged Pi product prefix + loopback model fixture; Pi payload bundling is Windows-only by cmake/PiRuntime.cmake; real StepFun tracked separately as P4-REAL)'
+  ROW_RESULT='passed (four-way: result card assetId + GDAL 4x3 mask oracle 9 valid/4 changed/NoData 255 + result written to the project; visible-rows: show-on-map click loads the main canvas and a second process reads the saved project and re-displays the delivered asset)'
+  ROW_BILINGUAL='passed (four-way: en + zh_CN applied-language checks; visible-rows: localized Python task titles and the localized display-failure dialog in en and zh_CN)'
+elif [ "$DELIVERY_OK" -eq 1 ]; then
+  ROW_SDK='passed (packaged CPython runtime + real sicnu.pi/1 protocol via the staged Pi product prefix + loopback model fixture; Pi payload bundling is Windows-only by cmake/PiRuntime.cmake; real StepFun tracked separately as P4-REAL)'
+  ROW_RESULT="failed (four-way delivery passed; visible-rows sub-step failed — show-on-map click / project exit-reopen / task titles not proven: $REASON)"
+  ROW_BILINGUAL='failed (four-way labels passed; visible-rows bilingual sub-step failed — error dialog / task titles not proven)'
 else
   ROW_SDK='failed'
   ROW_RESULT='failed'

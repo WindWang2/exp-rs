@@ -144,3 +144,23 @@ checked by the probe's `-SelfTest` entry and locked statically by
 job; a Windows run remains `not-executed` until a human dispatches it and
 produces evidence, and only Windows evidence plus an `accepted` P4 can flip
 the default conversation backend.
+
+### Visible-row close-out (pi-sdk-1-12-and-acceptance-closure-202612)
+
+The probe now also drives `tests/test_pi_p5_visible_rows` — one extra harness
+per language (en, zh_CN), each as TWO processes: `deliver` (model-driven Pi
+delivery, localized Python task titles, result-card `agentShowResult` click
+through the shell's display seam, the localized display-failure dialog, then a
+project save) and `reopen` (a fresh process that reads the saved project,
+re-checks the delivered asset is registered and GDAL-readable, and displays it
+again). This closes the last "result_ui partial — show-on-map click is not
+covered" gap: a passing probe now records the result_ui and bilingual rows as
+`passed` with the sub-items named, and a failing visible-row sub-step records
+`failed` listing exactly which sub-items were not proven. The report gains a
+`visible_rows` lifecycle step and the enforced screenshot inventory grows to
+twelve PNGs (four-way four plus `visible-{en,zh_CN}-{task-titles,show-on-map,
+error-dialog,reopened}`); the task-titles shot grabs the run-monitor container
+only, so no published screenshot contains model text. The shared contract is
+locked by `tests/test_pi_p5_probe_schema` (step name, payload field set,
+per-form phase anchors, fail-closed inventory) and the per-row rerun commands
+live in `docs/development/pi-product-agent/acceptance-runbook.md`.

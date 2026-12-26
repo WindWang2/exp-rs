@@ -1,0 +1,97 @@
+# Pi 产品验收矩阵重跑手册（acceptance-runbook）
+
+任何宿主、任何新人按本手册可把方案第 9 节验收矩阵的每一行重跑一遍。判读口径与证据级别定义见
+`docs/superpowers/plans/2026-11-15-vendored-pi-product-agent.md` §9；每行当前结论见
+`docs/development/pi-product-agent/implementation-ledger.md` 最新一节与 track EVIDENCE 的逐行表。
+
+一条命令列出"这台机器还缺什么"：`python scripts/pi_p4_acceptance.py --preflight [--json]`
+（恒 exit 0；`--json` 另写机器可读矩阵 `build-logs/pi-acceptance/matrix.json`，schema
+`sicnu.pi-acceptance/1`：每行 `verdict`（记录结论）/ `evidence_level` / `evidence_anchor` /
+`host_runnable`（实时探测）/ `missing[]`（kind ∈ env|tool|stage|binary，每项带补齐命令）。
+凭据类变量按 presence-only 报告布尔，值与变量名永不落盘）。**先跑 preflight，缺什么按
+remedy 补什么，再跑对应行。**
+
+## 0. 宿主分级与一次性准备
+
+| 宿主 | 能跑的行 | 前置 |
+| --- | --- | --- |
+| Linux x86_64 构建机（本仓库惯例） | 除"Windows 发布形态"外全部 | cmake ≥3.25、Ninja、Qt6 依赖、system node（仅 configure 用）、bash |
+| Windows x64 + MSVC + pwsh ≥7.4 | 全部（含发布 ZIP 形态） | 同上 + MSVC/dumpbin |
+| 任意无云端凭据机器 | 真实 StepFun 行恒 `not-executed` | — |
+
+一次性 stage 准备（三 stage：CPython 3.12.16+wheels / Pi SDK / 产品 wrapper）：
+
+```bash
+bash scripts/ci/prepare_managed_env.sh          # ≤15 min/项；产物在 build-managed/
+python3 -I -B scripts/prepare_pi_runtime.py --destination build-managed/pi-sdk-offline-check \
+  --cache-dir build-managed/pi-cache --offline \
+  --node-archive build-managed/pi-cache/node-v24.22.3-linux-x64.tar.gz   # 离线重建自证
+```
+
+开发构建（tests-enabled，供全部 C++ 测试二进制）与发布构建分开：
+`cmake --preset linux-dev && cmake --build --preset linux-dev -j2`（硬约束：并行 ≤2；
+RSS>70% 或 load>1.5×核数时降 `-j1`；禁 `-j$(nproc)`）。
+
+## 1. 逐行重跑命令
+
+以下命令都在仓库根目录执行；`<sha>` = 当前 HEAD 短 SHA。Pi 后端行一律要求
+`SICNU_TEST_PI_PRODUCT_PREFIX` 指向**合并安装前缀**（装配方法见 §2）与
+`SICNU_TEST_PYTHON_ENV_ROOT` 指向受管 Python env 根（`test_python_agent_mvp` prepare 的输出）。
+
+| 行（方案 §9） | 命令 | 通过判读 | 证据落点 |
+| --- | --- | --- | --- |
+| SDK 与模型兼容 | `python3 -I -B scripts/pi_p4_acceptance.py --local-service --samples 3` | exit 0；报告 `status: passed`、`install_verified: true`、`pi_version` == `version.mjs` 的 PI_VERSION、五类覆盖布尔全 true | `build-logs/pi-p4-real/report-local-service.json` |
+| ├ P4-REAL（真实 StepFun，另列不混算） | `SICNU_PI_P4_ACCEPTANCE=1 SICNU_PI_P4_REAL=1 SICNU_PI_P4_LANGUAGE=en SICNU_PI_P4_EVIDENCE=… python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1 --real`（九个变量名见 `scripts/pi_p4_acceptance.py::_TEST_ENV_NAMES`；值只从环境读） | exit 0 + evidence JSON `status: passed`；缺前置时 exit 3 + `not-executed`（不是失败，如实缺） | `build-logs/pi-p4-real/report-en-real.json` |
+| 验收夹具（fixture 形态，双语各一次） | `python3 -I -B scripts/pi_p4_acceptance.py --language en --runs 1`（再 `--language zh_CN`） | exit 0；oracle 全过、`pi_version` 交叉断言通过 | `build-logs/pi-p4-real/report-<lang>.json` |
+| 默认行为收口 | staged node 跑 `pi/product-runtime/test/auth-context.test.mjs`（红侧：未补丁夹具先还原 `before_sha256` 两文件 → 期望非 0；绿侧：补丁 stage → exit 0）+ 全套件 | 红 exit≠0（ambient 授权数 ≠0）、绿 exit 0 | track EVIDENCE Phase 1 表 |
+| 宿主权威 / 审批 / NDVI | `SICNU_TEST_PYTHON_ENV_ROOT=… SICNU_TEST_PI_PRODUCT_PREFIX=… SICNU_PI_P4_SCREENSHOT_DIR=… ctest -R 'python_gui::Approved Python GUI calls deliver' -j1` | 100% passed；四图 `fourway-{en,zh_CN}-{native,pi}.png` 齐全；oracle 9/4、EPSG:32648、血缘 | `build-logs/ctest-gui-fourway.log` |
+| 取消/故障 | `QT_QPA_PLATFORM=offscreen ctest -R 'pi_process::|pi_conversation::|native_conversation' -j1` | 100% passed | `build-logs/ctest-gate4-cpp.log` |
+| 结果界面 / 双语（含可见行补齐） | `bash scripts/pi_p5_release_probe.sh --language en --out-dir build-logs/pi-p5-<sha>`（发布构建一次 + `--skip-build` 续跑） | exit ∈ {0,2}；`acceptance_rows.result_ui` 与 `bilingual` 不再因缺步骤而 partial——全过为 passed（子项明列），缺子步则 failed 并在行文本逐项列出；截图清单 12 张强制（fourway×4 + `visible-{en,zh_CN}-{task-titles,show-on-map,error-dialog,reopened}`×8） | `build-logs/pi-p5-<sha>/probe-report.json` + `delivery-visible/` |
+| 离线/搬迁 | 同上探针（搬迁/PATH 隔离/冷启动段）；Windows 形态 `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir … -TestBuildDir …` | `.path_isolated: true`、系统 node/npm/python 未找到、搬迁路径含空格+中文 | 同上 |
+| 依赖/许可 | `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 25/25 OK（receipt/recipe/补丁 hash/notices 三级链） | unittest 输出 |
+| 回归 | `ctest -R 'agent_backend::' -j1` + Node 套件 + 桥接 e2e（`node --test pi/test/r46_c_e2e_pi_1_12.test.mjs`，需 `pi/node_modules` 与 `surface_mcp_host`）+ `no_drift` | backend 2/2；Node 0 fail 0 skip；e2e 2/2（resolved+rejected）；no_drift 4/4 | 各 log |
+| （跨行）默认切换判定 | 仅记录，不执行：方案 §10 要求 **Windows 发布可见交付证据 + P4 accepted** 双条件 | 满足双条件前 `default-flip: not-executed`，默认保持 Native（`agent_copilot_dock_widget.cpp` 组合框回退值不改） | EVIDENCE `default-flip` 节 |
+
+## 2. 合并安装前缀装配（Pi 行的公共前置）
+
+```bash
+python3 -I -B scripts/prepare_pi_product.py --destination build-managed/pi-product --sdk-stage build-managed/pi-sdk
+rm -rf build-managed/pi-install
+mkdir -p build-managed/pi-install/share/sicnu-geo-rs build-managed/pi-install/libexec/sicnu-geo-rs
+cp build-managed/pi-sdk/share/sicnu-geo-rs/pi-runtime.json build-managed/pi-install/share/sicnu-geo-rs/
+cp build-managed/pi-product/share/sicnu-geo-rs/pi-product.json build-managed/pi-install/share/sicnu-geo-rs/
+for rel in libexec/sicnu-geo-rs/node libexec/sicnu-geo-rs/pi-agent share/sicnu-geo-rs/pi; do
+  cp -R "build-managed/pi-sdk/$rel" "build-managed/pi-install/$rel"; done
+cp -R build-managed/pi-product/libexec/sicnu-geo-rs/pi-product build-managed/pi-install/libexec/sicnu-geo-rs/
+python3 -I -B scripts/prepare_pi_product.py --verify-install build-managed/pi-install   # 必须 exit 0
+export SICNU_TEST_PI_PRODUCT_PREFIX="$PWD/build-managed/pi-install"
+```
+
+## 3. 可见行 harness 单独重跑（不跑整条探针时）
+
+```bash
+export SICNU_TEST_PI_PRODUCT_PREFIX=… SICNU_TEST_PYTHON_ENV_ROOT=…
+V=".build/linux-dev/tests/test_pi_p5_visible_rows"
+rm -rf /tmp/visible-proj && mkdir -p /tmp/visible-proj
+SICNU_PI_P5_VISIBLE_PHASE=deliver SICNU_PI_P5_VISIBLE_PROJECT=/tmp/visible-proj/p.qgs \
+SICNU_PI_P5_VISIBLE_EVIDENCE=/tmp/visible-en SICNU_PI_P5_VISIBLE_LANG=en \
+SICNU_PI_P5_VISIBLE_REQUIRE=1 "$V" 'Visible P5 rows deliver*'
+SICNU_PI_P5_VISIBLE_PHASE=reopen  …（同上，新进程）
+# zh_CN 重复两相；判读：exit 0 且 4 图/语言齐全（task-titles / show-on-map / error-dialog / reopened）
+```
+
+harness 子项：审批→交付（9/4 oracle）→ 任务标题本地化（`python:run_script`/`python:environment`
+registry displayName，zh≠en）→ 点击 `agentShowResult` → canvas 出层（shell 同款接线）→ 破坏文件
+再点击 → 双语错误弹窗（`Add to Display` / `添加到显示`）→ 存工程 → 新进程读工程 + GDAL 可读 + 再上图。
+截图策略：task-titles 抓 `runInspectorContainer`（不含聊天窗格 → 无模型文本，不需遮蔽）；其余三图
+为画布/弹窗，同此。
+
+## 4. 结果判定与记录纪律
+
+- 每行结论 ∈ {passed, partial, not-executed} 并注明证据级别（本机实跑 / fixture 级 / not-executed）；
+  更新两处：`implementation-ledger.md` 最新节 + track EVIDENCE 逐行表 + preflight 行表
+  （`scripts/pi_p4_acceptance.py::preflight_rows`，与证据锚点同步维护）。
+- `not-executed` 必须给所缺前置与补齐命令（preflight 输出即模板），禁止只写"环境不具备"。
+- 任何含模型文本的截图进 build-logs 前必须遮蔽（四组合四图走探针遮蔽步；visible 四类图按设计
+  不含模型文本）。
+- 证据文件脱敏红线：`rg -n -i 'sk-|api[_-]?key|Bearer ' <evidence>` 必须零命中（检查命令自身除外）。

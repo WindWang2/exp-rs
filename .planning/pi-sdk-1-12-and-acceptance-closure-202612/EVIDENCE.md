@@ -68,7 +68,26 @@ TDD：`tests/test_pi_p4_preflight.py` 先行（红：`main_with_argv` 不存在�
 
 ## Phase 2 — WP B（待填）
 
-## Phase 3 — WP C（待填）
+## Phase 3 — WP C（2026-12-26/27）
+
+TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：两形态缺 visible 行不变量 → 红），再实现 `.sh`/`.ps1`/harness。
+
+| 检查 | 命令 / 位置 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 新 harness | `tests/test_pi_p5_visible_rows.cpp`（deliver/reopen 双相、`SICNU_PI_P5_VISIBLE_*` 契约、shell 接线镜像 main_window_docks.cpp:1025-1035、QgisDesktopWindow tr 上下文、runInspectorContainer 截图无模型文本） | — | 代码就位 |
+| CMake 注册 | `tests/CMakeLists.txt`：`sicnu_add_test(test_pi_p5_visible_rows … TEST_PREFIX "visible_rows::")` + 同款 staged-prefix/钉版编译定义（D2/D11 伴随改动） | — | 代码就位 |
+| `.sh` 补齐 | visible-rows 步（en/zh × deliver/reopen 四进程）+ `STEP_VISIBLE_ROWS` + 12 图强制清单 + 子项驱动行判定（partial-"无步骤"表述移除） | — | `bash -n` 语法通过 |
+| `.ps1` 对齐 | 同款 visible 步 + `$script:VisibleScreenshotNames`(8) + `-SelfTest` 新不变量 + steps 块加 `visible_rows` | — | 静态（无 pwsh 宿主） |
+| 静态一致性 | python 双形态键集/锚点比对 | 0 | "STATIC PARITY OK (both forms aligned)" |
+| schema 锁扩展 | `test_pi_p5_probe_schema.cpp`：步名 +8 `visible_rows`、payload 键 {exit_code,harness,languages,evidence_dir}、新 SECTION"visible-row close-out invariants are locked in both forms" | — | ctest 见 Phase 5 |
+| 首轮构建 | `cmake --build --preset linux-dev --target test_pi_p5_visible_rows test_pi_p5_probe_schema -j2`（`wp-c-build.log`） | 1 | schema 测试三元运算符优先级编译错（`INFO(text == sh ? …)`）——加括号修复 |
+| 复建 | 同命令（`wp-c-build-2..10.log`，共 5 轮增量修复，全部由编译/实跑捕获） | 0 | 最终 0 error |
+| **schema ctest** | `QT_QPA_PLATFORM=offscreen ctest -R test_pi_p5_probe_schema -j1` | 0 | **1/1 Passed**（两形态 visible_rows 契约锁定） |
+| **visible-rows dev 实跑（四段）** | harness 直接驱动 en/zh × deliver/reopen（`wp-e-visible-*.log`） | **0** | **四段全 exit 0**；八图齐（`visible-{en,zh_CN}-{task-titles,show-on-map,error-dialog,reopened}.png`）；任务标题 zh=="运行 Python 脚本"≠en；错误弹窗标题/正文双语精确断言；promote→保存→跨进程 reopen→GDAL 可读→再上图 |
+| harness 首轮实跑暴露并修复 | ① catch2 INFO 三元优先级；② 交付输出落 QTemporaryDir 进程退出即删（改工程旁持久目录）；③ governance store 资产未随工程持久（补 mirrorAllAssets 断言 + promote seam + serializer writeProject/readProject 钩子——产品保存/打开路径 main_window.cpp:505 / project_session_boundary.cpp 4a-4b / cli_project_ops loadGovernedProject 同款） | — | 三处均为产品行为接线类缺陷，非 harness 宽松化 |
+| gate-4 C++ battery | `ctest -R 'pi_process::|pi_conversation::|test_pi_p5_probe_schema|conversation_store::|r31_t02_gui::|Native ' -j1`（SICNU_TEST_PI_NODE/NODE_MODULES/PRODUCT_PREFIX 注入） | 0 | **49/49，0 Skipped**（首轮缺 SICNU_TEST_PI_NODE 全 Skipped——ctest 记 100% passed 的假象已用复跑消除） |
+| dev 四组合 | `ctest -R 'python_gui::Approved Python GUI calls deliver' -j1`（受管 env + pi-install 前缀） | 0 | 1/1 passed；**精确四图** fourway-{en,zh_CN}-{native,pi}.png（1.12.0） |
+| backend 默认回归 | `ctest -R 'agent_backend::' -j1` | 0 | 2/2（native 默认 + 双向可达；default-flip 未触碰） |
 
 ## Phase 4 — WP D（待填）
 

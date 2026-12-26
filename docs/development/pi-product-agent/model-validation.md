@@ -98,3 +98,17 @@ needed no change — it reads `PI_VERSION` from `pi/product-runtime/version.mjs`
 (single source), so a report records `pi_version: 1.11.0` without edits. Real
 cloud sampling stays a separate `--real` row (credential variables unset on
 this host: `not-executed`).
+
+## Pinned-SDK 1.12.0 rerun and acceptance preflight (pi-sdk-1-12-and-acceptance-closure-202612)
+
+1.12.0 is a supply-chain security release (`semver` 7.8.5 → 7.8.6, GHSA-rfgr-cjwv-66j6)
+with no new API and no wrapper change; the same validation skeleton was rerun on
+the new pinned distribution (see the track EVIDENCE for every exit code). The
+driver grew one read-only addition: `scripts/pi_p4_acceptance.py --preflight
+[--json]` reports, per acceptance-matrix row, the recorded verdict with its
+evidence anchor, live host runnability, and every missing prerequisite with a
+remedy command; `--json` writes `build-logs/pi-acceptance/matrix.json` (schema
+`sicnu.pi-acceptance/1`). Credential variables are presence-only booleans there —
+values and credential variable names never reach an artifact, and a set-but-bogus
+stage path never counts as satisfied. `docs/development/pi-product-agent/
+acceptance-runbook.md` documents how to rerun every matrix row on any host.
