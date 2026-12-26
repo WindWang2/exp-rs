@@ -1,10 +1,9 @@
 // outputs_crypto_commands.h — `outputs pack` / `outputs unpack` CLI family
 // (outputs encryption track, GOAL 04 / WP-B). Same shape as
 // outputs_commands.h: one dispatcher, ADR 0211 exit codes, io.finish
-// envelope. Dispatch wiring lands in cli_commands.cpp AFTER open PR #2863
-// (which owns that file) merges — until then the test-only
-// cli_outputs_crypto_shim executable drives this entry point (see the
-// SICNU_CLI_CRYPTO_SHIM block at the bottom of outputs_crypto_commands.cpp).
+// envelope. Dispatch lives in cli_commands.cpp (`outputs pack|unpack` →
+// commandOutputsCrypto); tests/cli_outputs_crypto.py drives the real
+// sicnu_geo_rs_cli binary end-to-end.
 //
 //   outputs pack   <dir> --out=<vault.vault> [--iterations=N]
 //   outputs unpack <vault.vault> --dest=<dir>

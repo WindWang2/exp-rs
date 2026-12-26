@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """cli_outputs_crypto.py — outputs encryption track (GOAL 04 / WP-B).
 
-Drives the cli_outputs_crypto_shim executable over `outputs pack` /
+Drives the real sicnu_geo_rs_cli binary over `outputs pack` /
 `outputs unpack` (subprocess, envelope + ADR 0211 exit codes — the same
-harness shape as cli_outputs.py). The shim compiles the production
-outputs_crypto_commands.cpp, so everything exercised here is the exact
-command implementation behind the real CLI dispatch. The dispatch hop
-itself (cli_commands.cpp → commandOutputsCrypto) landed in the GOAL 01
-wiring follow-up and is pinned end-to-end over the real sicnu_geo_rs_cli
-binary by tests/test_cli_outputs_crypto_dispatch.cpp; this suite remains
-the command-body contract over the shim.
+harness shape as cli_outputs.py). The shim that predated the dispatch
+wiring is retired: every invocation now crosses the production dispatch
+hop (cli_commands.cpp → commandOutputsCrypto), so this suite is the
+command-body contract end-to-end. tests/test_cli_outputs_crypto_dispatch.cpp
+pins the dispatch wiring itself.
 
-    usage: cli_outputs_crypto.py <shim-binary>
+    usage: cli_outputs_crypto.py <sicnu_geo_rs_cli-binary>
 
 Checked families:
   pack    usage errors (missing dir / missing --out / missing source /
@@ -50,8 +48,11 @@ def run_cli(cli, *args, env_extra=None, stdin=None):
     env.pop("SICNU_EXPORT_VAULT_PASSWORD", None)
     if env_extra:
         env.update(env_extra)
+    # The binary is the real sicnu_geo_rs_cli: every invocation goes through
+    # the production `outputs` dispatch hop (cli_commands.cpp) the same way
+    # the operator-facing CLI does.
     proc = subprocess.run(
-        [cli, *args], capture_output=True, text=True, timeout=240, env=env,
+        [cli, "outputs", *args], capture_output=True, text=True, timeout=240, env=env,
         input=stdin,
     )
     envelope = None

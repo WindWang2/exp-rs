@@ -2271,29 +2271,11 @@ target_include_directories(test_export_archive PRIVATE
 )
 sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
 
-# Outputs encryption track (GOAL 04 / WP-B): `outputs pack|unpack` CLI shim —
-# compiles the PRODUCTION outputs_crypto_commands.cpp with a macro-gated
-# main() because cli_commands.cpp (the real dispatch) is owned by open PR
-# #2863. cli_outputs_crypto.py drives it as a subprocess (cli_outputs.py
-# paradigm); the follow-up wiring swaps the shim for the real CLI with zero
-# command-code changes.
-add_executable(cli_outputs_crypto_shim
-  ${CMAKE_SOURCE_DIR}/src/cli/outputs_crypto_commands.cpp
-)
-target_compile_definitions(cli_outputs_crypto_shim PRIVATE SICNU_CLI_CRYPTO_SHIM=1)
-target_link_libraries(cli_outputs_crypto_shim PRIVATE
-  Qt6::Core
-  sicnu_processing
-  jsoncpp
-)
-target_include_directories(cli_outputs_crypto_shim PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/src/sdk
-  ${CMAKE_BINARY_DIR}
-)
-set_target_properties(cli_outputs_crypto_shim PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-)
+# Outputs encryption track (GOAL 04 / WP-B): `outputs pack|unpack` —
+# cli_outputs_crypto.py drives the REAL sicnu_geo_rs_cli binary as a
+# subprocess (cli_outputs.py paradigm). The interim shim retired once the
+# dispatch wiring landed in cli_commands.cpp: the python harness now crosses
+# the production dispatch hop on every invocation.
 set(_sicnu_py_cli_crypto ${Python_EXECUTABLE})
 if(NOT _sicnu_py_cli_crypto)
   set(_sicnu_py_cli_crypto python3)
@@ -2302,7 +2284,7 @@ add_test(
   NAME cli_outputs_crypto
   COMMAND ${_sicnu_py_cli_crypto}
           ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_crypto.py
-          $<TARGET_FILE:cli_outputs_crypto_shim>
+          $<TARGET_FILE:sicnu_geo_rs_cli>
 )
 set_tests_properties(cli_outputs_crypto PROPERTIES
   TIMEOUT 300
@@ -4243,6 +4225,10 @@ add_executable(test_mcp_http_bridge
   ../src/agent/mcp_http_bridge.cpp
   ../src/app/shell/processing_job_adapter.cpp
 )
+# Embeds src/agent Q_OBJECT classes directly (mcp_http_bridge) — the global
+# automoc default covers it at build time, but the wiring-drift gate reads
+# per-target evidence, so declare it the way sicnu_add_test does.
+set_target_properties(test_mcp_http_bridge PROPERTIES AUTOMOC ON)
 target_link_libraries(test_mcp_http_bridge PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -6878,6 +6864,8 @@ add_executable(test_log_panel test_log_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_empty_state_widget.cpp
   ${CMAKE_SOURCE_DIR}/tests/test_log_panel_main.cpp
 )
+# Embeds src/app Q_OBJECT classes directly (rs_empty_state_widget, log_panel).
+set_target_properties(test_log_panel PROPERTIES AUTOMOC ON)
 target_link_libraries(test_log_panel PRIVATE
   Catch2::Catch2
   Qt6::Core
@@ -19442,6 +19430,8 @@ add_executable(test_r22_workbench_log_tagfilter
   ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_empty_state_widget.cpp
   ${CMAKE_SOURCE_DIR}/tests/test_log_panel_main.cpp
 )
+# Embeds src/app Q_OBJECT classes directly (rs_empty_state_widget, log_panel).
+set_target_properties(test_r22_workbench_log_tagfilter PROPERTIES AUTOMOC ON)
 target_link_libraries(test_r22_workbench_log_tagfilter PRIVATE
   Catch2::Catch2
   Qt6::Core
