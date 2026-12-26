@@ -8,7 +8,7 @@
 #include "geospatial/stac/stac_client.h"
 
 #include "geospatial/remote/offline_gate.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 
 #include <filesystem>
 #include <system_error>
@@ -527,7 +527,7 @@ std::string cacheKey( const std::string &method, const std::string &url, const J
   Json::StreamWriterBuilder writerBuilder;
   writerBuilder["indentation"] = "";
   const std::string bodyText = body.isNull() ? std::string() : Json::writeString( writerBuilder, body );
-  return method + "\n" + url + "\n" + sha256Hex( bodyText );
+  return method + "\n" + url + "\n" + sicnu::digest::sha256Hex( bodyText );
 }
 
 StacPage StacClient::executeSearch( const std::string &method, const std::string &url,

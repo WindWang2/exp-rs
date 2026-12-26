@@ -21,7 +21,7 @@
 
 #include "geospatial/products/cn_product_metadata.h"
 #include "geospatial/products/product_adapters.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/rs/rs_product_import_plan.h"
@@ -87,7 +87,7 @@ QString digestOf(const QString &path)
     const QByteArray all = file.readAll();
     file.close();
     return QString::fromStdString(
-        sicnu::geo::sha256Hex(std::string(all.constData(), static_cast<size_t>(all.size()))));
+        sicnu::digest::sha256Hex(std::string(all.constData(), static_cast<size_t>(all.size()))));
 }
 
 /// Writes a complete GF-1-style PMS product (sidecar + TIFF + RPC) under

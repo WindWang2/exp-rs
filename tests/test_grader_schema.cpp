@@ -12,6 +12,7 @@
 #include "grader/grader_error.h"
 #include "grader/grader_json.h"
 #include "grader/grader_sha256.h"
+#include "platform/digest.h"
 #include "grader/grader_types.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -81,38 +82,51 @@ TEST_CASE( "sha256 NIST vectors", "[grader][schema][sha]" )
     CHECK( sha256Hex( "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ) ==
            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
     // One million 'a' would be slow here; the streaming/one-shot identity
-    // plus multi-block vectors above are enough for this lane.
-    Sha256 stream;
+    // plus multi-block vectors above are enough for this lane. The streaming
+    // surface is sicnu::digest::Sha256 (ADR 0218 — the grader's local class
+    // is retired).
+    sicnu::digest::Sha256 stream;
     stream.update( "abcdbcde", 8 );
     stream.update( "cdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 48 );
-    CHECK( stream.hexDigest() == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
+    CHECK( stream.finalizeHex() == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
 }
 
-TEST_CASE( "sha256 streaming pins update-after-hexDigest as a silent no-op",
+TEST_CASE( "sha256 streaming: finalizeHex seals the emitted digest, then resets",
            "[grader][schema][sha]" )
 {
-    // BEHAVIOR PIN (R12-E F9): pins the current latent semantics of the
-    // streaming Sha256 — once hexDigest() finalizes the state, a later
-    // update() must leave the digest unchanged and a second hexDigest()
-    // must return the same string. Deliberate fail-quiet behavior: a future
-    // semantic change (exception, continued streaming, re-initialization)
-    // must update this pin explicitly.
-    Sha256 hasher;
+    // BEHAVIOR PIN (R12-E F9, updated by ADR 0218): the grader's local
+    // streaming Sha256 used to lock after hexDigest() (update-after-digest
+    // was a silent no-op). The repository's single implementation
+    // (sicnu::digest::Sha256) instead RESETS after finalizeHex(). No
+    // production grader call site ever fed data after a digest (one-shot
+    // forms or a single stream-then-digest pass only), so the caller-facing
+    // contract is unchanged and is what this pin now states: the emitted
+    // digest string is immutable, and a finalized instance starts a fresh,
+    // independent digest. A future semantic change must update this pin
+    // explicitly.
+    sicnu::digest::Sha256 hasher;
     hasher.update( "abc", 3 );
-    const std::string first = hasher.hexDigest();
+    const std::string first = hasher.finalizeHex();
     REQUIRE( first == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" );
+
+    // The sealed string never changes, no matter what happens to the
+    // instance afterwards.
     hasher.update( "tamper", 6 );
-    CHECK( hasher.hexDigest() == first );
+    CHECK( sicnu::digest::sha256Hex( "abc" ) == first );
 
-    // Same pin on a just-constructed (empty) stream: late data must not
-    // retroactively define the digest.
-    Sha256 emptyHasher;
-    const std::string emptyDigest = emptyHasher.hexDigest();
+    // Reset contract: the finalized instance hashed that late data as a
+    // fresh, independent digest — the opposite of the old silent no-op.
+    CHECK( hasher.finalizeHex() == sicnu::digest::sha256Hex( "tamper" ) );
+
+    // Reset contract on a just-finalized empty stream.
+    sicnu::digest::Sha256 emptyHasher;
+    const std::string emptyDigest = emptyHasher.finalizeHex();
+    REQUIRE( emptyDigest ==
+             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
     emptyHasher.update( "late data", 9 );
-    CHECK( emptyHasher.hexDigest() == emptyDigest );
+    CHECK( emptyHasher.finalizeHex() == sicnu::digest::sha256Hex( "late data" ) );
 
-    // Sanity: the no-op is about the finalized instance, not the algorithm —
-    // a fresh stream over the would-be tampered content really does differ.
+    // Sanity: a fresh stream over the would-be tampered content differs.
     CHECK( sha256Hex( "abctamper" ) != first );
 }
 

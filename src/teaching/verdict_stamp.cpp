@@ -1,6 +1,7 @@
 #include "teaching/verdict_stamp.h"
 
 #include "lab/sha256.h"
+#include "platform/digest.h"
 
 #include <json/json.h>
 
@@ -34,7 +35,7 @@ ArtifactDigest digestArtifactStreamed( const std::string &artifactPath )
   std::ifstream file( artifactPath, std::ios::binary );
   if ( !file.is_open() )
     return {};
-  sicnu::lab::LabSha256 hash;
+  sicnu::digest::Sha256 hash;
   unsigned long long total = 0;
   char buffer[ kDigestChunkBytes ];
   while ( file )

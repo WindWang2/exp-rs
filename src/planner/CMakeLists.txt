@@ -9,7 +9,8 @@
 
 add_library( sicnu_planner STATIC
     planner_vocab.cpp
-    sha256_util.cpp
+    # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     scientific_goal.cpp
     planning_context.cpp
     scientific_plan.cpp

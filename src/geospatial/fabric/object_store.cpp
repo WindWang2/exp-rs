@@ -12,7 +12,7 @@
 #include "geospatial/remote/remote_identity_token.h"
 #include "geospatial/remote/remote_source_validator.h"
 #include "geospatial/remote/vsi_object_identity.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 
 #include <cpl_conv.h>
 
@@ -362,16 +362,16 @@ std::string objectStoreCredentialContext( const std::string &vsiPrefix,
   // Field-tagged basis over the NON-secret shape only. The secret access
   // key is deliberately absent: the fingerprint separates PRINCIPALS, it
   // never becomes a credential itself.
-  Sha256 basis;
+  sicnu::digest::Sha256 basis;
   basis.update( "fabric-credctx:v1\n" );
-  basis.update( "prefix=" + sha256Hex( vsiPrefix ) + "\n" );
-  basis.update( "endpoint=" + sha256Hex( credentials.endpoint ) + "\n" );
-  basis.update( "keyid=" + sha256Hex( credentials.accessKeyId ) + "\n" );
+  basis.update( "prefix=" + sicnu::digest::sha256Hex( vsiPrefix ) + "\n" );
+  basis.update( "endpoint=" + sicnu::digest::sha256Hex( credentials.endpoint ) + "\n" );
+  basis.update( "keyid=" + sicnu::digest::sha256Hex( credentials.accessKeyId ) + "\n" );
   basis.update( std::string( "session=" ) + ( credentials.sessionToken.empty() ? "0" : "1" ) + "\n" );
   basis.update( std::string( "anonymous=" ) + ( credentials.anonymous ? "1" : "0" ) + "\n" );
   // 16 hex chars (64 bits) — collision separation for cache keys, not a
   // security boundary (a principal is free to share its own cache anyway).
-  return toHex( basis.finalize() ).substr( 0, 16 );
+  return sicnu::digest::toHex( basis.finalize() ).substr( 0, 16 );
 }
 
 std::string fabricCachedPath( const std::string &fetchablePath )

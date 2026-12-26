@@ -45,6 +45,9 @@ set(SICNU_OPERATORS_SOURCES
     framework/model_catalog.cpp
     framework/artifact_digest.cpp
     framework/chunked_run.cpp
+    # ADR 0218: the single SHA-256 (platform/digest) compiled in — keeps the
+    # artifact digest Qt-free without growing a downstream link.
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     runtime/python_environment.cpp
     runtime/python_script_operator.cpp
     runtime/python_environments.qrc

@@ -19,7 +19,8 @@ set(SICNU_GEOSPATIAL_SOURCES
     util/resource_uri.cpp
     util/url_redaction.cpp
     util/time_normalization.cpp
-    util/sha256.cpp
+    # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     remote/offline_gate.cpp
     remote/offline_gate.h
     remote/remote_identity_token.cpp

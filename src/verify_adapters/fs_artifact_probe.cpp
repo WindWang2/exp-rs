@@ -2,7 +2,7 @@
 #include "verify_adapters/fs_artifact_probe.h"
 
 #include "bounded_io.h"
-#include "verify/verify_sha256.h"
+#include "verification/verify_sha256.h"
 
 #include <algorithm>
 #include <cctype>

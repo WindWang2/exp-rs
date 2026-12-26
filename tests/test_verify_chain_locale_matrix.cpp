@@ -29,6 +29,7 @@
 #include "preflight/engine.h"
 #include "preflight/report.h"
 #include "preflight/sha256.h"
+#include "platform/digest.h"
 #include "science_context/broker.h"
 #include "suitability/suitability_report.h"
 #include "verify/verify_engine.h"
@@ -318,14 +319,16 @@ std::vector<std::string> verifyForkDigests( const std::vector<std::pair<std::str
     return digests;
 }
 
-/// Grader's streaming Sha256 over @p bytes fed in @p chunk -sized pieces
-/// (the last piece short or empty).
+/// The grader family's streaming digest over @p bytes fed in @p chunk -sized
+/// pieces (the last piece short or empty). sicnu::digest::Sha256 (ADR 0218)
+/// is the streaming surface lab_pack hashes pack files with; the grader's
+/// former local class is retired.
 std::string graderStreamingDigest( const std::string &bytes, std::size_t chunk )
 {
-    sicnu::grader::Sha256 hasher;
+    sicnu::digest::Sha256 hasher;
     for ( std::size_t off = 0; off < bytes.size(); off += chunk )
         hasher.update( bytes.data() + off, std::min( chunk, bytes.size() - off ) );
-    return hasher.hexDigest();
+    return hasher.finalizeHex();
 }
 
 } // namespace

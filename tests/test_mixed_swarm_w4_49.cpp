@@ -276,7 +276,8 @@ TEST_CASE( "W4-49 repair schema closes vocabularies and content-addresses plans"
   doc["plan_id"] = "srp-not-the-content-address";
   CHECK_FALSE( sicnu::repair::readRepairPlan( doc, parsed, error ) );
   CHECK( error.code == "invalid_document" );
-  requireSourceContains( "src/repair_planner/repair_sha256.cpp", "#include <algorithm>" );
+  // ADR 0218: the digest TU the repair planner rides is platform/digest.cpp.
+  requireSourceContains( "src/platform/digest.cpp", "#include <algorithm>" );
 }
 
 TEST_CASE( "W4-49 repair ledger records require matching content id shape", "[repair][w4-49]" )

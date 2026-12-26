@@ -209,6 +209,8 @@ add_library(sicnu_processing SHARED
     # Outputs encryption track (GOAL 04 / WP-A): sicnu.export-vault/1 —
     # password-protected export vault (Qt-free container core + backend seam).
     framework/output_crypto.cpp
+    # ADR 0218: vault/export digests ride the repository's single SHA-256.
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     # GOAL 04 / WP-B: export directory ↔ vault orchestration (manifest chain
     # reconnect via output_export's public verifyExportedTree).
     framework/export_archive.cpp

@@ -2212,6 +2212,7 @@ sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived
 add_executable(test_output_crypto
   test_output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 target_link_libraries(test_output_crypto PRIVATE
   Catch2::Catch2WithMain
@@ -2223,6 +2224,28 @@ target_include_directories(test_output_crypto PRIVATE
 )
 sicnu_discover_tests(test_output_crypto TEST_PREFIX "test_output_crypto::")
 
+# ADR 0218 digest unification: the single SHA-256 (platform/digest) against
+# FIPS 180-4 / RFC 4231 / RFC 7914 vectors, plus every legacy digest entry
+# point (faultlab/grader/lab/planner/preflight/repair/verify/outputs/
+# operators) pinned byte-equal on the same inputs. Qt-free — source-inlines
+# the platform digest, the vault crypto core and the (now Qt-free) artifact
+# digest TU (Catch2 + jsoncpp).
+add_executable(test_digest_unification
+  test_digest_unification.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+  ${CMAKE_SOURCE_DIR}/src/operators/framework/artifact_digest.cpp
+)
+target_link_libraries(test_digest_unification PRIVATE
+  Catch2::Catch2WithMain
+  jsoncpp
+)
+target_include_directories(test_digest_unification PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_digest_unification TEST_PREFIX "test_digest_unification::")
+
 # Outputs encryption track (GOAL 04 / WP-B): ExportArchive orchestration —
 # vault roundtrip + restored-manifest chain. Same source-inlining + link
 # shape as test_mcp_resources, plus the two new framework TUs.
@@ -2233,6 +2256,7 @@ add_executable(test_export_archive
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 target_link_libraries(test_export_archive PRIVATE
   Catch2::Catch2WithMain
@@ -13464,6 +13488,17 @@ target_link_libraries(test_verifier_schema PRIVATE
   sicnu_verifier
 )
 sicnu_discover_tests(test_verifier_schema TEST_PREFIX "test_verifier_schema::")
+
+# ADR 0218 verification-core merge pin: one lattice behind three spellings,
+# fail-closed engine verdicts, pack rejection and digest refusals, exercised
+# THROUGH the src/verify forwarding headers. Light target like the other
+# verifier lanes: the sicnu_verifier compat target + Catch2 only.
+add_executable(test_verify_core_unification test_verify_core_unification.cpp)
+target_link_libraries(test_verify_core_unification PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_verifier
+)
+sicnu_discover_tests(test_verify_core_unification TEST_PREFIX "test_verify_core_unification::")
 
 # Unified Scientific Verifier engine completion (#1191 slices B..G): check
 # dispatch, packs, two-level rollup, renders, projections and the
@@ -24754,6 +24789,16 @@ add_test(
 set_tests_properties(module_registry PROPERTIES TIMEOUT 120 LABELS FAST)
 sicnu_set_test_env(module_registry)
 
+# Include-root policy gate (ADR 0218): a module may only #include another
+# module's header when that module declared it public in cmake/modules.json
+# (per-module `public_headers`). scripts/dev/check_includes.py is the gate;
+# the test file unit-tests the checker's rules first, then runs it on the tree.
+add_test(
+  NAME include_root_policy
+  COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/tests/test_include_root_policy.py
+)
+set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS FAST)
+sicnu_set_test_env(include_root_policy)
 # GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
 # REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
 # API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.

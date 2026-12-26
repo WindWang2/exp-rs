@@ -8,6 +8,7 @@
 //   from the same stream, memory stays bounded, and any open/read failure
 //   yields an INVALID (empty) stamp.
 #include "lab/sha256.h"
+#include "platform/digest.h"
 #include "teaching/verdict_stamp.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -40,10 +41,10 @@ std::string patternBytes( std::size_t length )
 }
 } // namespace
 
-TEST_CASE( "streaming LabSha256 matches the one-shot digest across chunk boundaries",
+TEST_CASE( "streaming sicnu::digest::Sha256 matches the one-shot digest across chunk boundaries",
            "[teaching][verdict][r33t04]" )
 {
-    using sicnu::lab::LabSha256;
+    using sicnu::digest::Sha256;  // ADR 0218: single SHA-256
     using sicnu::lab::sha256Hex;
 
     // Known-answer: FIPS 180-4 empty + "abc".
@@ -56,7 +57,7 @@ TEST_CASE( "streaming LabSha256 matches the one-shot digest across chunk boundar
     for ( const std::size_t size : { 0u, 1u, 63u, 64u, 65u, 127u, 128u, 4096u } )
     {
         const std::string bytes = patternBytes( size );
-        LabSha256 streaming;
+        Sha256 streaming;
         // Feed in deliberately awkward sub-chunks to exercise buffering.
         std::size_t fed = 0;
         while ( fed < bytes.size() )

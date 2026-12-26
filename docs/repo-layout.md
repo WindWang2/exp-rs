@@ -11,8 +11,11 @@ Each module owns one or more CMake library targets; dependencies point to the sa
 layer and the module graph is acyclic. `cmake/SicnuModules.cmake` validates the registry and the
 actual link graph at configure time and adds one aggregate target `module_<name>` per module;
 `scripts/dev/build_module.py <module>` builds a single module (and optionally its declared deps);
-`scripts/dev/modules.py check` validates the registry. The full map, layer table and dependency
-graph live in [architecture/module-map.md](architecture/module-map.md).
+`scripts/dev/modules.py check` validates the registry. Each module also declares its public header
+surface (`public_headers`, ADR 0218): a module may `#include` another module's header only when that
+module declared it public; `scripts/dev/check_includes.py` is that gate (ctest `include_root_policy`),
+while `scripts/dev/modules.py includes` stays the include-direction burn-down report. The full map,
+layer table and dependency graph live in [architecture/module-map.md](architecture/module-map.md).
 
 ## Root (keep lean)
 
@@ -88,13 +91,15 @@ Runtime resolvers try `refs/qgis` first, then legacy `qgis_ref` and install `sha
 | `src/geospatial/` | `sicnu_geospatial` — Qt-free geospatial I/O foundation (ADR 0130/0134): canonical metadata, CRS policy, reader/writer contracts, certified format registry (`formats/`), COG validation (`cog/`), product adapters (`products/`), data doctor (`doctor/`), multidim semantics. |
 | `src/geospatial/stac/` | Qt-free STAC client + item mapper (ADR 0130, superseding ADR 0050's `src/app/` placement; the Qt browser-dialog client remains `src/app/stac_client.*`). |
 | `src/geospatial/remote/` | Remote I/O (ADR 0139): HTTP fetch, range cache (memory/disk), identity resolution + tokens, source validation. |
-| `src/geospatial/util/` | Qt-free helpers: `sha256`, URI identity (`resource_uri`), time normalization, atomic FS writes. |
+| `src/geospatial/util/` | Qt-free helpers: URI identity (`resource_uri`), time normalization, atomic FS writes. |
+| `src/platform/` | `sicnu_platform` — Qt-free leaf: durable sidecar writes, `portable.h`, header-only `jsonio.h`. `digest.{h,cpp}` is the repository's single SHA-256 implementation (`sicnu::digest`, ADR 0218): compiled into each consuming target, never linked as a second implementation. |
 | `src/operators/` | RSOperator framework: `framework/` (operator base, JSON params, operation logger, model catalog) + `rs:` / `gdal:` / `otb:` / `opencv:` / `io:` operator families, `python/` (pybind bindings), `runtime/` (model inference: ONNX Runtime / OpenCV DNN / HTTP providers, tile inference). |
 | `src/plugins/` | Plugin platform (ADR 0130 plugin lifecycle): lifecycle/adapter `framework/`, out-of-process `host/`, bundled `layer_tree/` + `processing/` plugins. |
 | `src/runtime/` | Execution runtime: chunked tile pipeline (`chunk/`), GPU plane (`gpu/`), telemetry + fault registry (`observability/`), worker protocol (`worker/`). |
 | `src/dataset/` | Dataset foundation (ADR 0134/0136): SQLite store for datasets/versions/samples/splits, label schemas, fingerprints, leakage/fold audits. |
 | `src/experiment/` | Experiment foundation (ADR 0137/0138/0143): run identity/recording, metrics + evaluation, comparison, lineage + reproduction bundles, promotion. |
-| `src/verification/` | Unified Scientific Verifier (ADR 0172): three-valued verdicts (`Pass`/`Fail`/`Indeterminate`) over declared expectations, so unavailable evidence never reads as success. Qt-free, QGIS-free, I/O-free; providers answer `Found`/`Missing`/`Refused`. Seven check families, closed 18-code table, content-addressed specs/reports, pack composition, teaching + agent renderers. |
+| `src/verification/` | Unified Scientific Verifier (ADR 0172): three-valued verdicts (`Pass`/`Fail`/`Indeterminate`) over declared expectations, so unavailable evidence never reads as success. Qt-free, QGIS-free, I/O-free; providers answer `Found`/`Missing`/`Refused`. Seven check families, closed 18-code table, content-addressed specs/reports, pack composition, teaching + agent renderers. Since ADR 0218 it is also the compiled home of the ADR 0172 experiment verifier (`sicnu::verify`: engine, spec/report serde, packs, levels) and of the shared verdict algebra `result_lattice`. |
+| `src/verify/` | Compat forwarding layer (ADR 0218): one-line forwarding headers to `src/verification/` plus the `sicnu_verifier` INTERFACE alias of `sicnu_verification`. New code includes `verification/<name>.h` and links `sicnu_verification`. |
 | `src/sdk/` | Headless/plugin SDK (`exprs/`): plugin discovery/loader/registry with manifests/permissions/quotas, safe external-process spawn, IPC framing, CLI exit-code contract, workflow schema/builder. |
 
 ## Icons

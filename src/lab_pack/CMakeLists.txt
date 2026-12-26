@@ -14,6 +14,8 @@ set( SICNU_LAB_PACK_SOURCES
 )
 
 add_library( sicnu_lab_pack STATIC ${SICNU_LAB_PACK_SOURCES} )
+# ADR 0218: canonical pack digests ride the repository's single SHA-256.
+set_property(TARGET sicnu_lab_pack APPEND PROPERTY SOURCES ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp)
 target_link_libraries( sicnu_lab_pack PUBLIC jsoncpp sicnu_grader )
 target_include_directories( sicnu_lab_pack PUBLIC ${CMAKE_SOURCE_DIR}/src )
 target_compile_features( sicnu_lab_pack PUBLIC cxx_std_20 )

@@ -18,7 +18,8 @@ add_library( sicnu_faultlab STATIC
     fault_transforms.cpp
     fault_types.cpp
     fault_scenario.cpp
-    util/sha256.cpp
+    # ADR 0218: the repository's single SHA-256 (compiled in; no new link).
+    ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
     util/canonical_json.cpp
 )
 

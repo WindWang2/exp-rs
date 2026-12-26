@@ -8,7 +8,7 @@
 
 #include "geospatial/io/finalize_manifest.h"
 #include "geospatial/common.h"
-#include "geospatial/util/sha256.h"
+#include "platform/digest.h"
 #include "platform/portable.h"
 
 #include <catch2/catch_test_macros.hpp>

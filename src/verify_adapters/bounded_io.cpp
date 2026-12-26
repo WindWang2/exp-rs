@@ -1,7 +1,7 @@
 // src/verify_adapters/bounded_io.cpp
 #include "verify_adapters/bounded_io.h"
 
-#include "verify/verify_locale.h"
+#include "verification/verify_locale.h"
 
 #include <fstream>
 #include <limits>
