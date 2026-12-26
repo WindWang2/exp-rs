@@ -20,15 +20,39 @@
 | 构建等待期归因（只读） | `python3 -I /tmp/qss_contrast_c.py resources/styles.qss resources/styles-dark.qss`；`git log -S"…" -- <file>`；`sed -n '323,331p' .planning/issues-sweep-20261206/STATE.md` | QSS：深色头紧凑格式为原设计（`04e997426a`），测试解析器为 sweep `53365ee384` 新写；深色对比度 13.45 / 7.30 / 6.46 全达标（D-019）。cn_products：W2b-03 sweep `70a6e7d9a2` 删除"fabricated Gaofen FWHM values"并带回归测试钉死 → 测试对齐而非数据修复（D-020） |
 | .gitignore 白名单 | `git check-ignore -v .planning/foundation-fast-suite-green-202612c/GOAL.md` | 无输出（exit 1 = 未被忽略 = 白名单生效） |
 
-## FAST_SUITE — 基线复跑（第 1/2 次）
+## FAST_SUITE — 基线复跑（第 1/2 次全量，2026-12-26 10:28–12:10）
 
-（待回填：命令、summary 计数、逐条对号、#2865 六组断言原文、跳过登记）
+| 项 | 值 |
+| --- | --- |
+| 命令 | `python3 scripts/dev/run_fast_suite.py --max-chunk-minutes 60 --log-root .build/linux-dev/build-logs/fast-suite-baseline`（由脱离会话的编排器在 `cmake --build --preset linux-dev` `BUILD_EXIT=0` 后自动启动） |
+| 结果（`summary.json`） | **66 块 / 13156 条：13032 passed / 90 failed / 34 skipped / 0 Not Run / 0 killed**；wall **5597.68 s**（`BASELINE_EXIT=1`） |
+| 逐块完整性 | 66/66 块 `passed+failed+skipped+not_run == total`；`count_mismatch` 全空；`killed=0` |
+| 逐块日志路径 | `.build/linux-dev/build-logs/fast-suite-baseline/chunk-00.log` … `chunk-65.log` + `chunk-NN.meta.json` + `summary.json`；stdout `/tmp/baseline_c.stdout`（`BASELINE_EXIT=1` 记录于 `/tmp/baseline_c_exit.txt`） |
+| 与 #2875 终跑对账（前 54 → 本机 90） | 前 54 中 **9 转绿**、**45 仍失败**；**新增 45 条**（前 54 之外，来自合入 7 条 PR 的新增测试或新改动）。总数 12925 → 13156（+231 用例）。对账脚本输出存 `/tmp/baseline_reconcile.json`（90 条逐条签名存 `/tmp/baseline90.json`） |
+| 跳过集合 | 34 条为前次 35 条的严格子集；唯一减少的是 `legacy processing dialog local-variable fixture retired`（被合入 PR 退役的用例）。**本 track 新增跳过 = 0**；以"历史失败"为条件的跳过 = 0 |
+| 测试总数增长来源 | 前序构建时 origin/master 为 `33dbcba45`，与 #2875 终跑（`e4efd6c1c3` 基于较早的 `8de0c23f44` + 其 track 内 wave7 目标）不同；合入的 PR 带入了新测试目标 |
+
+#2865 八目标基线定向复现（直接运行二进制，`QT_QPA_PLATFORM=offscreen`，原始输出在 `.build/evidence/r1/<target>_baseline.log`）：
+
+| 目标 | exit | 结果 | 断言原文位置 |
+| --- | --- | --- | --- |
+| `test_platform7_library` | 42 | 15/19（4 failed，4 assertions failed / 270） | BASELINE §7.3；gdb 实证 `validateAnnotation`（`annotation.cpp:186` `generation_config`） |
+| `test_sar_radiometric_state` | 0 | 全绿（#2875 的 DOMAIN_ASSUMED 产品修复已在 master） | — |
+| `test_experiment_benchmark_r4` | 42 | 7/8（1 failed：coverage） | BASELINE §7.3（`matched_samples` 2==1 等） |
+| `test_r31_t01_model_identity` | 42 | 0/1（`cachedSessionCount` 2==1） | BASELINE §7.3（:192、:195） |
+| `test_r35_t04_resume_store` | 42 | 11/14（3 failed：`tilesReused` 0==1） | BASELINE §7.3（:264、:278、:294） |
+| `test_cn_products` | 42 | 29/30（:1066 `hasFwhmNm` false） | BASELINE §7.3（D-020 W2b-03 裁定） |
+| `test_cn_product_fixtures` | 42 | 2/3（:337 `band != nullptr` cbers4 B1） | BASELINE §7.3（D-008 golden 滞后） |
+| `test_dataset_core` | 0 | 全绿（22 例 539 断言） | #2865 第 6 组已随上游合入转绿，无需本 track 改码 |
 
 ## 轮次表
 
 | 轮 | 内容 | 验证 | 结果 |
 | --- | --- | --- | --- |
 | Phase 0 | 复核 + 落盘 + 首次 commit | 见上表 | commit 1 |
+
+| R1 | 基线全量复跑 + #2865 八目标复现 | 见上节 | 13156 中 13032 通过 / 90 失败 / 34 跳过 | 90 条逐条分类处置中 |
+| R2 (wave8 gui 红→绿) | `src/gui` `moveShortHelpToTab` double free 修复 + 新用例 `test_gui_wave8_short_help_dialog` | `/tmp/wave8_red_green.sh`：master gui 源码跑 `test_gui_wave8_short_help_dialog` → exit **139 (SIGSEGV)**，符号栈落在 `qgsprocessingalgorithmdialogbase.cpp:468` `moveShortHelpToTab`（日志 `/tmp/wave8_evidence/red.log`）；套修复后重跑 → exit **0**，All tests passed (4 assertions)（`/tmp/wave8_evidence/green.log`） | 红→绿成立 | 待 ctest `_wave8_` 家族终验 |
 
 ## 资源采样
 
