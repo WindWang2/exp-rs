@@ -17,11 +17,16 @@ RsClassifierKMeans::RsClassifierKMeans( int k )
 // maxIter=100 — sufficient for convergence on typical RS pixel datasets.
 // eps=1e-4 — centre-shift tolerance for z-score / unit-variance features
 //            (Apply path standardises bands before fit). Still fine on raw DN.
-// attempts=3 — run the algorithm 3 times with different seeds and keep the
-//              best compactness result, balancing quality vs. runtime.
+// attempts=10 — k-means keeps the best-compactness run, so more attempts
+//               strictly improve quality at linear fit-time cost (trivial
+//               next to tile prediction). 3 was too few: with the pinned
+//               seed the r21-A scale-oracle fixture (4 samples, k=2)
+//               deterministically converged into the {A,B,C}/{D} local
+//               optimum (compactness 3.947 vs the global 3.526), making
+//               z-scored output indistinguishable from a scaling bug.
 static constexpr int kKMeansMaxIter   = 100;
 static constexpr double kKMeansEps    = 1e-4;
-static constexpr int kKMeansAttempts  = 3;
+static constexpr int kKMeansAttempts  = 10;
 
 // Deterministic seeding (R10-A/AN-4): cv::kmeans draws its kmeans++ initial
 // centres from OpenCV's thread-local global RNG. Without resetting it, a
