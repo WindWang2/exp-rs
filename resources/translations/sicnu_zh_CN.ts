@@ -1734,6 +1734,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>%1 个数据集：%2 个完成，%3 个已取消，%4 个超时 — %5 个错误，%6 个警告</translation>
     </message>
     <message>
+        <source>Data Doctor batch incomplete</source>
+        <translation>Data Doctor 批量体检未完成</translation>
+    </message>
+    <message>
         <source>cancelled</source>
         <translation>已取消</translation>
     </message>
@@ -22730,6 +22734,10 @@ Last frames:
         <translation>工具在 30 分钟后超时并被终止。</translation>
     </message>
     <message>
+        <source>Tool produced more than 1 MiB of output — run aborted (output flood protection).</source>
+        <translation>工具输出超过 1 MiB —— 运行已中止（输出洪泛保护）。</translation>
+    </message>
+    <message>
         <source>Tool crashed (killed by signal): %1</source>
         <translation>工具已崩溃（被信号终止）：%1</translation>
     </message>
@@ -22856,6 +22864,10 @@ Last frames:
     <message>
         <source>Skipping tool %1 in %2: duplicate id</source>
         <translation>跳过 %2 中的工具 %1：ID 重复</translation>
+    </message>
+    <message>
+        <source>Skipping tool %1 in %2: %3</source>
+        <translation>跳过 %2 中的工具 %1：%3</translation>
     </message>
     <message>
         <source>Custom Tools</source>
@@ -23426,6 +23438,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>已裁剪</translation>
     </message>
     <message>
+        <source>Failed to transform overlay feature %1 geometry — refusing to publish a partial clip</source>
+        <translation>变换叠加要素 %1 的几何失败 —— 拒绝发布不完整的裁剪结果</translation>
+    </message>
+    <message>
         <source>Failed to transform feature %1 geometry</source>
         <translation>转换要素 %1 的几何失败</translation>
     </message>
@@ -23460,6 +23476,10 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
     <message>
         <source>Could not create raster pipe</source>
         <translation>无法创建栅格管道</translation>
+    </message>
+    <message>
+        <source>Clip cancelled</source>
+        <translation>裁剪已取消</translation>
     </message>
     <message>
         <source>Error writing clipped raster</source>
@@ -23898,8 +23918,20 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>无效的重采样尺寸</translation>
     </message>
     <message>
+        <source>Could not stage resampled raster: %1</source>
+        <translation>无法暂存重采样栅格：%1</translation>
+    </message>
+    <message>
+        <source>Resample cancelled</source>
+        <translation>重采样已取消</translation>
+    </message>
+    <message>
         <source>Error writing resampled raster</source>
         <translation>写入重采样栅格时出错</translation>
+    </message>
+    <message>
+        <source>Could not publish resampled raster: %1</source>
+        <translation>无法发布重采样栅格：%1</translation>
     </message>
     <message>
         <source>Resample Raster</source>
@@ -25160,27 +25192,27 @@ Remove anyway?</source>
         <translation>全部算法</translation>
     </message>
     <message>
-        <source>Algorithm '%1' is no longer registered</source>
+        <source>Algorithm &apos;%1&apos; is no longer registered</source>
         <translation>算法“%1”已不再注册</translation>
     </message>
     <message>
-        <source>Input '%1' was recorded as %2 — not reproducible; rerun omits it</source>
+        <source>Input &apos;%1&apos; was recorded as %2 — not reproducible; rerun omits it</source>
         <translation>输入“%1”记录为 %2——不可复原；重跑将省略该输入</translation>
     </message>
     <message>
-        <source>Input '%1' was recorded redacted; rerun omits it</source>
+        <source>Input &apos;%1&apos; was recorded redacted; rerun omits it</source>
         <translation>输入“%1”在记录中已脱敏；重跑将省略该输入</translation>
     </message>
     <message>
-        <source>Input '%1' was recorded as the file name '%2' — confirm the data source in the current workspace</source>
+        <source>Input &apos;%1&apos; was recorded as the file name &apos;%2&apos; — confirm the data source in the current workspace</source>
         <translation>输入“%1”仅记录了文件名“%2”——请确认当前工作区中的数据源</translation>
     </message>
     <message>
-        <source>Missing required input '%1'</source>
+        <source>Missing required input &apos;%1&apos;</source>
         <translation>缺少必需输入“%1”</translation>
     </message>
     <message>
-        <source>Input '%1' expects a path, recorded as %2</source>
+        <source>Input &apos;%1&apos; expects a path, recorded as %2</source>
         <translation>输入“%1”应为路径，记录值为 %2</translation>
     </message>
     <message>
@@ -93985,12 +94017,20 @@ A new task will be created with the same parameters.</source>
         <translation>读取算子输出失败</translation>
     </message>
     <message>
+        <source>Could not start object-feature extraction on the segmentation labels.</source>
+        <translation>无法在分割标签上启动对象特征提取。</translation>
+    </message>
+    <message>
         <source>Could not start object-feature extraction on the hierarchy labels (%1).</source>
         <translation>无法在分级标签上启动对象特征提取（%1）。</translation>
     </message>
     <message>
         <source>no fine labels raster</source>
         <translation>缺少细层级标签栅格</translation>
+    </message>
+    <message>
+        <source>Rehydration for %1 did not start; result chain dropped.</source>
+        <translation>%1 的结果恢复未启动；结果链已丢弃。</translation>
     </message>
     <message>
         <source>Classification produced no output raster.</source>
@@ -95135,10 +95175,6 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Rerun rejected for %1</source>
         <translation>%1 的重跑被拒绝</translation>
-    </message>
-    <message>
-        <source>all projects</source>
-        <translation>全部项目</translation>
     </message>
     <message>
         <source>Export run history</source>
@@ -97337,6 +97373,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
 </context>
 <context>
     <name>SpectralProfileWidget</name>
+    <message>
+        <source>Cannot transform the clicked point into the layer CRS — no profile extracted</source>
+        <translation>无法将点击点变换到图层 CRS —— 未提取剖面</translation>
+    </message>
     <message>
         <source>No valid pixel data at this location</source>
         <translation>该位置没有有效像元数据</translation>
@@ -100789,7 +100829,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请等待当前运行结束后再切换会话。</translation>
     </message>
     <message>
-        <source>Wait for this conversation's native tasks to reach a terminal state before switching conversations.</source>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before switching conversations.</source>
         <translation>请等待该会话的原生任务到达终态后再切换会话。</translation>
     </message>
     <message>
@@ -100797,7 +100837,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>请等待当前运行结束后再分支会话。</translation>
     </message>
     <message>
-        <source>Wait for this conversation's native tasks to reach a terminal state before branching.</source>
+        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before branching.</source>
         <translation>请等待该会话的原生任务到达终态后再分支。</translation>
     </message>
     <message>
@@ -101389,6 +101429,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
 <context>
     <name>sicnu::agent::runtime::NativeConversationRuntime</name>
     <message>
+        <source>Native model response exceeded its total time limit.</source>
+        <translation>原生模型响应超出总时限。</translation>
+    </message>
+    <message>
         <source>Native model request failed.</source>
         <translation>原生模型请求失败。</translation>
     </message>
@@ -101415,6 +101459,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Native model returned a malformed tool call.</source>
         <translation>原生模型返回的工具调用格式不正确。</translation>
+    </message>
+    <message>
+        <source>Native model response exceeded its aggregate size limit.</source>
+        <translation>原生模型响应超出聚合大小上限。</translation>
     </message>
     <message>
         <source>Native model response reached its output limit.</source>
@@ -104267,10 +104315,24 @@ Reason: %2</source>
         <translation>QGIS 工程文件 (*.qgs);;所有文件 (*)</translation>
     </message>
     <message>
+        <source>The autosave copy no longer exists:
+%1</source>
+        <translation>自动保存副本已不存在：
+%1</translation>
+    </message>
+    <message>
         <source>Cannot copy the autosave copy to:
 %1</source>
         <translation>无法复制自动保存副本到：
 %1</translation>
+    </message>
+    <message>
+        <source>Cannot copy the autosave copy to:
+%1
+%2</source>
+        <translation>无法复制自动保存副本到：
+%1
+%2</translation>
     </message>
     <message>
         <source>Autosave copy recovered: %1</source>
@@ -104291,12 +104353,20 @@ Recent notifications (≤%1):
 </translation>
     </message>
     <message>
+        <source>unreadable notification entry</source>
+        <translation>不可读的通知条目</translation>
+    </message>
+    <message>
         <source>
 Recent tasks (≤%1):
 </source>
         <translation>
 最近任务（≤%1 条）：
 </translation>
+    </message>
+    <message>
+        <source>unreadable task entry</source>
+        <translation>不可读的任务条目</translation>
     </message>
     <message>
         <source>Crash record corrupted: %1</source>
