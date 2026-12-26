@@ -3033,7 +3033,7 @@ int commandData( QStringList args, const CliIO &io )
                 if ( i + 1 >= args.size() || args[i + 1].startsWith( QStringLiteral( "--" ) ) )
                     return io.finish( false, "data", {},
                                       exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                                      {}, "--bytes requires 1..67108864" );
+                                      {}, "--bytes needs a value" );
                 bool parsed = false;
                 const std::uint64_t value = args[i + 1].toULongLong( &parsed );
                 if ( !parsed || value == 0 || value > 64ull * 1024 * 1024 )

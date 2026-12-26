@@ -120,7 +120,11 @@ struct RunHarness
     }
     std::filesystem::path runDir() const
     {
-        return std::filesystem::path( scratchRoot ) / ( "rt-" + identityKey );
+        // The run directory is namespaced by the state-path hash since #1766
+        // (single-owner scratch isolation): ask the run itself for the
+        // authoritative key instead of replicating the derivation here.
+        const ResumableTileRun probe( spec, makeConfig() );
+        return std::filesystem::path( scratchRoot ) / probe.runKey();
     }
 
     void writeJournal( const std::string &body )
