@@ -9,6 +9,8 @@
 // Manifest documents are built through jsoncpp (not string concatenation) so
 // the declared contracts stay readable and the payloads cannot drift from
 // the code that intends them.
+#include <thread>
+#include <chrono>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -75,14 +77,22 @@ struct InferenceOrderGate
       completedInferences.notify_all();
     }
 
-    void waitForInferenceCount( int count )
+    void waitForInferenceCount( int count, int timeoutMs = 10000 )
     {
+      // TE-09-F07: atomic::wait had no deadline — if a peer member threw before
+      // completing `count` forwards, this worker stayed blocked forever while
+      // runMembersBounded joined it. Use a deadline; on expiry throw inside
+      // infer() (runMembersBounded catches infer exceptions, just like the
+      // injected member failures below) so the case fails cleanly.
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( timeoutMs );
       int observed = completedInferences.load( std::memory_order_acquire );
-      while ( observed < count )
+      while ( observed < count && std::chrono::steady_clock::now() < deadline )
       {
-        completedInferences.wait( observed );
+        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
         observed = completedInferences.load( std::memory_order_acquire );
       }
+      if ( observed < count )
+        throw std::runtime_error( "InferenceOrderGate timed out waiting for peer inferences" );
     }
 };
 

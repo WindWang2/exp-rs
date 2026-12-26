@@ -53,13 +53,11 @@ TEST_CASE("AppPaths::samplesDataDir resolves bundled lab datasets", "[paths][sam
   // runtime), so the directory may legitimately be absent — the contract under
   // test is "resolve-or-empty", not "always present". When a directory is
   // resolved it must be absolute.
+  // TE-09-F06: the checkout ships data/samples/ (manifest.template.json is
+  // committed there), so a healthy resolver must NOT return empty. An
+  // empty-SUCCEED branch masked an always-returns-empty regression.
   QString path = AppPaths::samplesDataDir();
-  if ( path.isEmpty() )
-  {
-    WARN( "samplesDataDir() correctly returned empty — no sample dir on disk" );
-    SUCCEED( "resolve-or-empty contract reached the documented empty branch" );
-    return;
-  }
+  REQUIRE_FALSE( path.isEmpty() );
   REQUIRE( QFileInfo( path ).isAbsolute() );
   const QDir samples( path );
   REQUIRE( samples.exists() );

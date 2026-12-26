@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R9 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R8 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R7 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R6 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
@@ -387,6 +388,50 @@ M  tests/test_mixed_swarm_w4_25.cpp
 | `test_linux_install_smoke` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_smoke_run.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r8.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r8.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R9 明细（r9）
+
+R9 按预分配 16 个 ID 执行（实际 13 fixed + 3 非代码，其中 TE-09-F05 因 >INT_MAX 像素需 ≥24 GiB 夹具改判 wontfix-with-reason）。如实记录三处测试侧证据边界：TE-10-F01 未设 real-model 凭据，本地运行走脚本默认 skip 出口（进程 exit 0、CTest 记 passed）且正则提取逻辑另用三种 driver 真实打印格式单测验证；TE-08-F06 属 _WIN32 条件块，Linux 本机验证全套 34/34 不受影响；TE-10-F05 首版误加整体 verdict 断言（未考虑输入引用文件本身带 blocker）已在当轮修正并复测 248/248。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_mcp_resources_sessions.cpp
+M  tests/test_mcp_resources_subscribe.cpp
+M  tests/test_mcp_server.cpp
+M  tests/test_mixed_swarm_w4_48.cpp
+M  tests/test_model_ensemble.cpp
+M  tests/test_model_runtime_stress.cpp
+M  tests/test_notification_store.cpp
+M  tests/test_obia_task_center.cpp
+M  tests/test_output_archived_read.cpp
+M  tests/test_output_catalog.cpp
+M  tests/test_paths.cpp
+M  tests/test_pi_p4_real_model.py
+M  tests/test_platform5.cpp
+M  tests/test_processing_swarm_w1_31.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_mcp_resources_subscribe` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_mcp_resources_sessions` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_mcp_server` | 34 | 34 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_mixed_swarm_w4_48` | 12 | 12 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_model_runtime_stress` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_paths` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_model_ensemble` | 16 | 16 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_output_catalog` | 19 | 19 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_output_archived_read` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_notification_store` | 13 | 13 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_obia_task_center` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_processing_swarm_w1_31` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+| `test_mapspec` | 248 | 248 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r9.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r9.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

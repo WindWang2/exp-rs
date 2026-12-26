@@ -176,10 +176,9 @@ TEST_CASE( "OBIA Task Center keeps cancellation running until the worker exits",
 
   REQUIRE( taskId > 0 );
 
-  // Wait until worker has started
-  for ( int i = 0; i < 6000 && !workerStarted->load(); ++i )
-  {
-  }
+  // Wait until worker has started (TE-09-F12: removed 6000-iteration empty
+  // busy-spin that only burned CPU and competed with the worker; bounded
+  // qWaitFor below already waits up to 5000 ms and fails on timeout).
   REQUIRE( QTest::qWaitFor( [&]() { return workerStarted->load(); }, 5000 ) );
   REQUIRE( sicnu::TaskCenter::instance().getTaskInfo( taskId ).status
            == sicnu::TaskStatus::Running );

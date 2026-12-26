@@ -48,7 +48,15 @@ class TestPiP4RealModel(unittest.TestCase):
             result.returncode, (0, 3),
             f"driver exit {result.returncode}\n{result.stdout}\n{result.stderr}",
         )
-        report_path = repo / "build-logs" / "pi-p4-real" / "report-en-real.json"
+        # TE-10-F01: driver writes report-en-real.json on its not-executed branch
+        # (line 693) but report-en.json on its executed completion branch (line 769).
+        # Parse the report path actually printed by THIS run (never a stale file
+        # from an earlier run, and never hardcoded to only one of the two names).
+        printed = re.findall(r"report:\s*(\S+?\.json)", result.stdout) + re.findall(
+            r"^P4 acceptance report:\s*(\S+?\.json)", result.stdout, re.M
+        )
+        self.assertTrue(printed, f"driver printed no report path:\n{result.stdout[-500:]}")
+        report_path = Path(printed[-1])
         self.assertTrue(report_path.is_file(), f"driver wrote no report at {report_path}")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(report.get("schema"), "sicnu.pi-p4-acceptance-report/1")

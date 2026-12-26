@@ -196,9 +196,20 @@ TEST_CASE( "one session's unsubscribe and drop leave the other session intact",
     server.setResourcesSessionId( QStringLiteral( "session-B" ) );
     subscribeOk( server, uri );
     server.setResourcesSessionId( QStringLiteral( "session-A" ) );
+    // TE-08-F05: give A a LIVE subscription before dropping — previously A's
+    // session was already empty, so making dropResourcesSession() a no-op
+    // still passed! Prove A's subscription is live, drop it, prove it is gone.
+    const QString uriA = QStringLiteral( "exp-rs://outputs/task-10/asset-3" );
+    subscribeOk( server, uriA );
+    server.notifyOutputEvent( makeEvent( "task-10", "asset-3", "updated" ) );
+    REQUIRE( updatedCount( server ) == 2 ); // pre-drop: A's uriA delivered (1 old + 1)
+
     server.dropResourcesSession();
+    server.notifyOutputEvent( makeEvent( "task-10", "asset-3", "updated" ) );
+    REQUIRE( updatedCount( server ) == 2 ); // A's uriA must NOT deliver after drop
+
     server.notifyOutputEvent( makeEvent( "task-9", "asset-2", "updated" ) );
-    REQUIRE( updatedCount( server ) == 2 ); // B's subscription still active
+    REQUIRE( updatedCount( server ) == 3 ); // B's subscription still active (+1)
 }
 
 TEST_CASE( "the per-session cap is keyed by the current connection",

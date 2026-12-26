@@ -294,28 +294,36 @@ TEST_CASE( "resources/subscribe round trip over JSON-RPC", "[agent][mcp_resource
     ensureApp();
     TestSubscribeServer server;
     initializeServer( server );
+    // TE-08-F04: reset sticky response flags BEFORE every request so a
+    // prior initialize/subscribe reply cannot satisfy this request's checks.
+    auto handle = [&server]( const QVariantMap &request ) {
+        server.gotResponse = false;
+        server.lastErrorCode = 0;
+        server.lastErrorMessage.clear();
+        server.testHandleRequest( request );
+    };
 
     SECTION( "subscribe answers an empty result; unsubscribe unknown → -32602" )
     {
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/subscribe" ),
+        handle(  rpcRequest( QStringLiteral( "resources/subscribe" ),
                                               { { "uri", "exp-rs://outputs/task-7" } } ) );
         REQUIRE( server.gotResponse );
         REQUIRE( server.lastResponse.isEmpty() );
         REQUIRE( server.lastErrorCode == 0 );
 
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/unsubscribe" ),
+        handle(  rpcRequest( QStringLiteral( "resources/unsubscribe" ),
                                               { { "uri", "exp-rs://outputs/task-9" } } ) );
         REQUIRE( server.lastErrorCode == -32602 );
         REQUIRE( server.lastErrorMessage.contains( "not subscribed" ) );
     }
     SECTION( "typed refusals: missing / malformed / recent uris" )
     {
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/subscribe" ) ) );
+        handle(  rpcRequest( QStringLiteral( "resources/subscribe" ) ) );
         REQUIRE( server.lastErrorCode == -32602 );
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/subscribe" ),
+        handle(  rpcRequest( QStringLiteral( "resources/subscribe" ),
                                               { { "uri", "file:///etc/passwd" } } ) );
         REQUIRE( server.lastErrorCode == -32602 );
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/subscribe" ),
+        handle(  rpcRequest( QStringLiteral( "resources/subscribe" ),
                                               { { "uri", "exp-rs://outputs/recent" } } ) );
         REQUIRE( server.lastErrorCode == -32602 );
         REQUIRE( server.lastErrorMessage.contains( "not subscribable" ) );
@@ -325,7 +333,7 @@ TEST_CASE( "resources/subscribe round trip over JSON-RPC", "[agent][mcp_resource
         bool capReached = false;
         for ( int i = 0; i < sicnu::agent::kMaxSubscriptionsPerSession + 1; ++i )
         {
-            server.testHandleRequest( rpcRequest(
+            handle(  rpcRequest(
                 QStringLiteral( "resources/subscribe" ),
                 { { "uri", QStringLiteral( "exp-rs://outputs/task-%1" ).arg( i ) } } ) );
             if ( server.lastErrorCode == -32602 )
@@ -339,11 +347,11 @@ TEST_CASE( "resources/subscribe round trip over JSON-RPC", "[agent][mcp_resource
     }
     SECTION( "unsubscribe after subscribe answers empty result again" )
     {
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/subscribe" ),
+        handle(  rpcRequest( QStringLiteral( "resources/subscribe" ),
                                               { { "uri", "exp-rs://outputs/task-7" } } ) );
         REQUIRE( server.gotResponse );
         server.gotResponse = false;
-        server.testHandleRequest( rpcRequest( QStringLiteral( "resources/unsubscribe" ),
+        handle(  rpcRequest( QStringLiteral( "resources/unsubscribe" ),
                                               { { "uri", "exp-rs://outputs/task-7" } } ) );
         REQUIRE( server.gotResponse );
     }

@@ -4,6 +4,8 @@
 // acknowledge-all / clear-acknowledged, the 1,000-record rolling cap
 // (oldest acknowledged dropped first), persistence across reopen and the
 // memory-only fallback when no governance DB is open.
+#include <thread>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/notification_store.h"
@@ -280,8 +282,17 @@ TEST_CASE( "filters combine source, severity, unacknowledged and limit",
 
 TEST_CASE( "instance() is a process-wide singleton", "[notifications][store]" )
 {
-    REQUIRE( &sicnu::app::NotificationStore::instance()
-             == &sicnu::app::NotificationStore::instance() );
+    // TE-09-F11: &instance() == &instance() is an identity tautology; observe
+    // from two independent threads and compare with the main-thread instance.
+    std::atomic<const void *> pA{ nullptr }, pB{ nullptr };
+    std::thread t1( [&pA] { pA.store( &sicnu::app::NotificationStore::instance() ); } );
+    std::thread t2( [&pB] { pB.store( &sicnu::app::NotificationStore::instance() ); } );
+    t1.join();
+    t2.join();
+    const void *mainPtr = &sicnu::app::NotificationStore::instance();
+    REQUIRE( pA.load() != nullptr );
+    REQUIRE( pA.load() == pB.load() );
+    REQUIRE( pA.load() == mainPtr );
 }
 
 TEST_CASE( "createdAtMs = 0 means wall-clock now", "[notifications][store]" )

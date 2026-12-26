@@ -2132,7 +2132,10 @@ TEST_CASE( "MCP Windows Unicode workspace survives repeated publication", "[agen
     namespace containment = sicnu::agent::tool_catalog::containment;
     const QString childBase = qEnvironmentVariable( "SICNU_TEST_MCP_UNICODE_BASE" );
     const QString suffix = QStringLiteral( "/\u79bb\u7ebf NDVI \u0416/workspace" );
-    if ( childBase.isEmpty() )
+    // TE-08-F06: enter the child branch ONLY when spawned by this test's parent
+    // (explicit sentinel), never merely because a developer pre-exported
+    // SICNU_TEST_MCP_UNICODE_BASE in their shell.
+    if ( qEnvironmentVariable( "SICNU_TEST_MCP_UNICODE_CHILD" ) != QLatin1String( "1" ) )
     {
         // QProcess builds a UTF-16 CreateProcessW environment block. Do not
         // use qputenv(UTF-8) to seed this regression: that hides the bug.
@@ -2146,6 +2149,7 @@ TEST_CASE( "MCP Windows Unicode workspace survives repeated publication", "[agen
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert( QStringLiteral( "SICNU_MCP_WORKSPACE" ), workspace );
         environment.insert( QStringLiteral( "SICNU_TEST_MCP_UNICODE_BASE" ), root.path() );
+        environment.insert( QStringLiteral( "SICNU_TEST_MCP_UNICODE_CHILD" ), QStringLiteral( "1" ) );
         environment.remove( QStringLiteral( "SICNU_MCP_ALLOW_REMOTE" ) );
 
         // This binary does not require an application instance, so obtain
