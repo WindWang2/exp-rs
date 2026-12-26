@@ -2114,6 +2114,7 @@ target_link_libraries(test_diagnostics_bundle_redaction PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   Sicnu::notification_core
+  ZLIB::ZLIB
 )
 target_include_directories(test_diagnostics_bundle_redaction PRIVATE
   ${CMAKE_SOURCE_DIR}/src

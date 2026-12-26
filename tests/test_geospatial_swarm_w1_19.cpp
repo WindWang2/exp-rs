@@ -271,6 +271,16 @@ TEST_CASE( "canonical metadata hides credentials in paths and subdatasets [F-S-g
   const std::string display = ResourceUri::parse( remote ).display();
   CHECK( display.find( "secret" ) == std::string::npos );
   CHECK( display.find( ":secret@" ) == std::string::npos );
+
+  // TE-06-F01: also exercise RasterMetadata::toJson() itself on credential-
+  // bearing path AND subdataset strings (not only ResourceUri::display()).
+  RasterMetadata remoteMeta = meta;
+  remoteMeta.path = remote;
+  remoteMeta.subdatasets = { "SUBDATASET_1_NAME=" + remote + ":band1" };
+  const std::string metaJson = remoteMeta.toJson().toStyledString();
+  CHECK( metaJson.find( "secret" ) == std::string::npos );
+  CHECK( metaJson.find( ":secret@" ) == std::string::npos );
+  CHECK( metaJson.find( "example.invalid" ) != std::string::npos ); // path still reported, redacted
 }
 
 TEST_CASE( "multidim metadata carries CRS and variable attributes [F-S-geospatial-06-04]",

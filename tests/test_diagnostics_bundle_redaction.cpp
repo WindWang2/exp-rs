@@ -15,6 +15,9 @@
     test_notification_store / test_output_retention)
  ***************************************************************************/
 
+#include <stdexcept>
+#include <cstring>
+#include <zlib.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDir>
@@ -100,6 +103,89 @@ bool memberBytesContain( const sicnu::app::bundle::BundleOutcome &outcome,
         if ( readFile( member.path ).find( needle ) != std::string::npos )
             return true;
     return false;
+}
+
+} // namespace
+
+
+namespace
+{
+
+uint16_t zipLe16( const char *p ) { return static_cast<uint16_t>( static_cast<unsigned char>( p[0] ) | ( static_cast<unsigned char>( p[1] ) << 8 ) ); }
+uint32_t zipLe32( const char *p ) { return zipLe16( p ) | ( static_cast<uint32_t>( zipLe16( p + 2 ) ) << 16 ); }
+
+// Read ALL entries of a zip archive (STORE=0 and DEFLATE=8) returning their
+// decompressed bytes concatenated plus a non-zero member count. Raw archive
+// bytes hide DEFLATE-compressed canaries; only decompression tests content.
+struct ZipContents
+{
+    std::string plain;
+    std::size_t members = 0;
+};
+
+ZipContents readZipDecompressed( const std::string &raw )
+{
+    if ( raw.size() < 22 )
+        throw std::runtime_error( "zip too small" );
+    const std::size_t searchStart = raw.size() > 65557 ? raw.size() - 65557 : 0;
+    std::size_t eocd = std::string::npos;
+    for ( std::size_t i = raw.size() - 22;; --i )
+    {
+        if ( zipLe32( raw.data() + i ) == 0x06054b50u )
+        {
+            eocd = i;
+            break;
+        }
+        if ( i == searchStart || i == 0 )
+            break;
+    }
+    if ( eocd == std::string::npos )
+        throw std::runtime_error( "zip EOCD not found" );
+    const uint16_t count = zipLe16( raw.data() + eocd + 10 );
+    std::size_t pos = zipLe32( raw.data() + eocd + 16 );
+    ZipContents out;
+    for ( uint16_t n = 0; n < count; ++n )
+    {
+        if ( pos + 46 > raw.size() || zipLe32( raw.data() + pos ) != 0x02014b50u )
+            throw std::runtime_error( "bad central directory record" );
+        const uint16_t method = zipLe16( raw.data() + pos + 10 );
+        const uint32_t compSize = zipLe32( raw.data() + pos + 20 );
+        const uint32_t uncompSize = zipLe32( raw.data() + pos + 24 );
+        const uint16_t nameLen = zipLe16( raw.data() + pos + 28 );
+        const uint16_t extraLen = zipLe16( raw.data() + pos + 30 );
+        const uint16_t commentLen = zipLe16( raw.data() + pos + 32 );
+        const uint32_t localOff = zipLe32( raw.data() + pos + 42 );
+        if ( localOff + 30 > raw.size() || zipLe32( raw.data() + localOff ) != 0x04034b50u )
+            throw std::runtime_error( "bad local file header" );
+        const std::size_t dataOff = localOff + 30 + zipLe16( raw.data() + localOff + 26 )
+                                    + zipLe16( raw.data() + localOff + 28 );
+        if ( dataOff + compSize > raw.size() )
+            throw std::runtime_error( "entry data out of bounds" );
+        ++out.members;
+        if ( method == 0 )
+        {
+            out.plain.append( raw, dataOff, compSize );
+        }
+        else if ( method == 8 )
+        {
+            std::string dst( uncompSize ? uncompSize : 1, '\0' );
+            z_stream zs{};
+            zs.next_in = reinterpret_cast<Bytef *>( const_cast<char *>( raw.data() + dataOff ) );
+            zs.avail_in = compSize;
+            zs.next_out = reinterpret_cast<Bytef *>( dst.data() );
+            zs.avail_out = uncompSize;
+            if ( inflateInit2( &zs, -MAX_WBITS ) != Z_OK )
+                throw std::runtime_error( "inflateInit2 failed" );
+            const int rc = inflate( &zs, Z_FINISH );
+            inflateEnd( &zs );
+            if ( rc != Z_STREAM_END || zs.total_out != uncompSize )
+                throw std::runtime_error( "inflate failed on zip entry" );
+            dst.resize( uncompSize );
+            out.plain.append( dst );
+        }
+        pos += 46 + nameLen + extraLen + commentLen;
+    }
+    return out;
 }
 
 } // namespace
@@ -385,7 +471,12 @@ TEST_CASE( "the packed zip carries no canary bytes either",
     // STORE entries keep the bytes plain, so a missing canary here pins the
     // whole pack path (cli_doctor_bundle.py additionally unpacks with
     // Python zipfile and checks every member).
-    CHECK( zipBytes.find( kCanaryKey ) == std::string::npos );
+    // TE-05-F11: check decompressed member bodies too — STORE-only raw scan
+    // misses a canary if the packer switches to DEFLATE (or compresses a leak).
+    const ZipContents contents = readZipDecompressed( zipBytes );
+    REQUIRE( contents.members > 0 );
+    REQUIRE( !contents.plain.empty() );
+    CHECK( contents.plain.find( kCanaryKey ) == std::string::npos );
     CHECK( zipBytes.find( "manifest.json" ) != std::string::npos );
     CHECK( zipBytes.find( "env-doctor.json" ) != std::string::npos );
     CHECK( zipBytes.find( "logs/exp-trace.ndjson.tail.log" ) != std::string::npos );

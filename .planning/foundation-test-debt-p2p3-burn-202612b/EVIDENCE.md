@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R7 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R6 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R5 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R4 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
@@ -296,6 +297,50 @@ M  tests/test_dialog_wave3_pool_marshal.cpp
 | `test_data_doctor_batch` | 12 | 12 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r6.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r6.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R7 明细（r7）
+
+R7 按计划 16 条执行（13 fixed + 3 非代码，与计划完全一致的 ID 集）。TE-05-F11 为覆盖 DEFLATE 压缩回归写了自包含 zlib zip 解压检查（仅在该目标注册块链接已有 ZLIB::ZLIB），TE-06-F04/F01 等 Windows 分支修复在 Linux 本机编译与 100% 复跑验证不受影响。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/CMakeLists.txt
+M  tests/test_data_swarm_w1_14.cpp
+M  tests/test_diagnostics_bundle_redaction.cpp
+M  tests/test_dual_viewport_sync.cpp
+M  tests/test_ensemble_scene.cpp
+M  tests/test_external_memory_10.cpp
+M  tests/test_fault_injection.cpp
+M  tests/test_fusion_quality_report.cpp
+M  tests/test_geometry.cpp
+M  tests/test_geospatial_swarm_w1_19.cpp
+M  tests/test_geospatial_swarm_w4_32.cpp
+M  tests/test_harness9_contracts.cpp
+M  tests/test_io_fabric_catalog.cpp
+M  tests/test_io_fidelity.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_data_swarm_w1_14` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_ensemble_scene` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_diagnostics_bundle_redaction` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_dual_viewport_sync` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_geospatial_swarm_w1_19` | 13 | 13 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_external_memory_10` | 11 | 11 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_fault_injection` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_geometry` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_fusion_quality_report` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_geospatial_swarm_w4_32` | 35 | 35 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_harness9_contracts` | 13 | 13 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_io_fabric_catalog` | 11 | 11 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+| `test_io_fidelity` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r7.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r7.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r7.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

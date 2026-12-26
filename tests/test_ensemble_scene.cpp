@@ -6,6 +6,7 @@
 // on weighted_mean (labels/confidence/mask), and the machine-independent
 // staging-compression evidence (deflate vs none: identical values, fewer
 // bytes).
+#include <stdexcept>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -246,22 +247,25 @@ float readPixel( const QString &path, int band, int x, int y )
 /// Reads every pixel of every band into a flat vector (NaN preserved).
 std::vector<float> readAllPixels( const QString &path, int bands, int width, int height )
 {
+  // TE-05-F09: fail loudly (throws -> Catch2 case failure) on open/band/read
+  // failure and release the dataset via RAII; previously a failed RasterIO
+  // silently inserted a vector of zeros into the comparison input.
   std::vector<float> values;
-  GDALDataset *ds = GDALDataset::Open( path.toUtf8().constData(), GA_ReadOnly );
+  const std::unique_ptr<GDALDataset, decltype( &GDALClose )> ds(
+      GDALDataset::Open( path.toUtf8().constData(), GA_ReadOnly ), &GDALClose );
   if ( !ds )
-    return values;
+    throw std::runtime_error( "readAllPixels: GDALDataset::Open failed for " + path.toStdString() );
   values.reserve( static_cast<std::size_t>( bands ) * width * height );
   for ( int b = 1; b <= bands; ++b )
   {
     std::vector<float> band( static_cast<std::size_t>( width ) * height, 0.0f );
     GDALRasterBand *rb = ds->GetRasterBand( b );
-    if ( rb )
-      rb->RasterIO( GF_Read, 0, 0, width, height, band.data(), width, height,
-                    GDT_Float32, 0, 0 );
+    if ( !rb || rb->RasterIO( GF_Read, 0, 0, width, height, band.data(), width, height,
+                              GDT_Float32, 0, 0 ) != CE_None )
+      throw std::runtime_error( "readAllPixels: band RasterIO failed" );
     values.insert( values.end(), band.begin(), band.end() );
   }
-  GDALClose( ds );
-  return values;
+  return values; // dataset closed by RAII guard
 }
 
 bool sameValues( const std::vector<float> &a, const std::vector<float> &b )

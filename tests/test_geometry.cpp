@@ -175,19 +175,22 @@ TEST_CASE( "edit buffer group retains rejected features until a repaired commit"
   const QString path = dir.filePath( QStringLiteral( "edits.gpkg" ) );
   GDALDriverH driver = GDALGetDriverByName( "GPKG" );
   REQUIRE( driver != nullptr );
-  GDALDatasetH dataset = GDALCreate( driver, path.toUtf8().constData(), 0, 0, 0, GDT_Unknown, nullptr );
-  REQUIRE( dataset != nullptr );
-  OGRLayerH table = GDALDatasetCreateLayer( dataset, "edits", nullptr, wkbPoint, nullptr );
-  REQUIRE( table != nullptr );
-  OGRFieldDefnH field = OGR_Fld_Create( "label_id", OFTInteger );
-  OGR_Fld_SetUnique( field, true );
-  REQUIRE( OGR_L_CreateField( table, field, false ) == OGRERR_NONE );
-  OGR_Fld_Destroy( field );
-  OGRFeatureH existing = OGR_F_Create( OGR_L_GetLayerDefn( table ) );
-  OGR_F_SetFieldInteger( existing, 0, 1 );
-  REQUIRE( OGR_L_CreateFeature( table, existing ) == OGRERR_NONE );
-  OGR_F_Destroy( existing );
-  GDALClose( dataset );
+  {
+    // TE-06-F05: RAII on dataset/field/feature handles so a failing REQUIRE
+    // (or OGR create failure) unwinds cleanly without leaking GDAL handles
+    // (which also keeps the .gpkg unlocked for QgsVectorLayer below).
+    struct DsGuard { GDALDatasetH h; ~DsGuard() { if ( h ) GDALClose( h ); } } ds{ GDALCreate( driver, path.toUtf8().constData(), 0, 0, 0, GDT_Unknown, nullptr ) };
+    REQUIRE( ds.h != nullptr );
+    OGRLayerH table = GDALDatasetCreateLayer( ds.h, "edits", nullptr, wkbPoint, nullptr );
+    REQUIRE( table != nullptr );
+    struct FldGuard { OGRFieldDefnH h; ~FldGuard() { if ( h ) OGR_Fld_Destroy( h ); } } field{ OGR_Fld_Create( "label_id", OFTInteger ) };
+    OGR_Fld_SetUnique( field.h, true );
+    REQUIRE( OGR_L_CreateField( table, field.h, false ) == OGRERR_NONE );
+    struct FeatGuard { OGRFeatureH h; ~FeatGuard() { if ( h ) OGR_F_Destroy( h ); } } existing{ OGR_F_Create( OGR_L_GetLayerDefn( table ) ) };
+    REQUIRE( existing.h != nullptr );
+    OGR_F_SetFieldInteger( existing.h, 0, 1 );
+    REQUIRE( OGR_L_CreateFeature( table, existing.h ) == OGRERR_NONE );
+  } // handles closed here before QgsVectorLayer opens the file
 
   QgsVectorLayer layer( path + QStringLiteral( "|layername=edits" ), QStringLiteral( "edits" ), QStringLiteral( "ogr" ) );
   REQUIRE( layer.isValid() );

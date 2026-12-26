@@ -344,6 +344,17 @@ TEST_CASE( "local STAC trees serve through the same query vocabulary — link-fo
   CHECK( fileService.searchAll( {} ).records.size() == 1 );
 }
 
+namespace
+{
+struct OfflineGuard
+{
+  OfflineGuard() { offline::setEnabled( true ); }
+  ~OfflineGuard() { offline::setEnabled( false ); }
+  OfflineGuard( const OfflineGuard & ) = delete;
+  OfflineGuard &operator=( const OfflineGuard & ) = delete;
+};
+} // namespace
+
 TEST_CASE( "the remote backend reuses the STAC client and refuses offline by type",
            "[io][fabric][catalog][remote]" )
 {
@@ -358,11 +369,7 @@ TEST_CASE( "the remote backend reuses the STAC client and refuses offline by typ
 
   // Offline: the remote backend refuses at OPEN (never a network attempt).
   {
-    struct OfflineGuard
-    {
-      OfflineGuard() { offline::setEnabled( true ); }
-      ~OfflineGuard() { offline::setEnabled( false ); }
-    } offlineGuard;
+    const OfflineGuard offlineGuard;
     REQUIRE_THROWS_AS( openCatalogService( server.url() ), GeoError );
   }
 
@@ -398,10 +405,9 @@ TEST_CASE( "the remote backend reuses the STAC client and refuses offline by typ
   CHECK( truncatedPage.next.hasMore );
 
   // Offline AFTER open: page fetches refuse too.
-  offline::setEnabled( true );
+  const OfflineGuard offlineGuard; // TE-07-F02: reused RAII guard — failure cannot leave offline gate on
   CatalogQuery query;
   REQUIRE_THROWS_AS( service.searchPage( query, {} ), GeoError );
-  offline::setEnabled( false );
 }
 
 TEST_CASE( "foreign-typed catalog JSON is skipped, never an untyped crash",

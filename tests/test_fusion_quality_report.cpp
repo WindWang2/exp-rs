@@ -317,6 +317,12 @@ TEST_CASE( "FusionQuality: atomic report write never leaves a truncated file",
         // error path can run; ignore it in the child so this tests cleanup,
         // not signal disposition.
         std::signal( SIGXFSZ, SIG_IGN );
+        // TE-06-F06: after fork() with Qt/QGIS background threads the child
+        // may inherit held locks and deadlock inside non-async-signal-safe
+        // code. SIGALRM's default disposition kills the process without
+        // running any user code -> parent waitpid never hangs forever, and
+        // WIFEXITED below fails the test cleanly.
+        ::alarm( 10 );
         rlimit limit{};
         limit.rlim_cur = 1024;
         limit.rlim_max = 1024;
