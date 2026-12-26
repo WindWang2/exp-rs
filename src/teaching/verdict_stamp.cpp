@@ -35,7 +35,7 @@ ArtifactDigest digestArtifactStreamed( const std::string &artifactPath )
   std::ifstream file( artifactPath, std::ios::binary );
   if ( !file.is_open() )
     return {};
-  sicnu::digest::Sha256 hash;  // ADR 0218: single SHA-256
+  sicnu::digest::Sha256 hash;
   unsigned long long total = 0;
   char buffer[ kDigestChunkBytes ];
   while ( file )

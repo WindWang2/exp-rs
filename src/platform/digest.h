@@ -2,13 +2,15 @@
 
 // platform/digest.h — the repository's single SHA-256 implementation (ADR 0218).
 //
-// Until this file existed the FIPS 180-4 algorithm was carried by twelve
-// copies (geospatial, faultlab, grader, lab, planner, preflight, repair,
-// verify, the verification core, the export vault, the export archive and
-// the plugin packager). One implementation means one thing to audit and one
-// place where two implementations could disagree. Every digest in the repo
-// converges here; the former sites are thin inline wrappers or direct
-// sicnu::digest call sites (ADR 0218 §migration).
+// Until this file existed the FIPS 180-4 algorithm was carried by eleven
+// copies (geospatial, faultlab, grader, lab, planner, preflight,
+// repair_planner, the repair-approval MAC, the export vault's HMAC/PBKDF2,
+// the export archive and the plugin packager). One implementation means one
+// thing to audit, and no two copies that can disagree. Every repo-owned
+// SHA-256 implementation converges here — the former sites are thin inline
+// wrappers or direct sicnu::digest call sites (ADR 0218, D1). Qt-side code
+// that asks QCryptographicHash for a digest is a caller of a library, not an
+// implementation, and is untouched.
 //
 // No Qt, no GDAL, no jsoncpp — a std-only leaf, so leaf libraries that must
 // not grow a downstream link compile digest.cpp directly into themselves

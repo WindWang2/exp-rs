@@ -6,6 +6,11 @@ modules in its declared `depends_on` closure). This tool checks VISIBILITY:
 a module may only `#include` another module's headers when that module has
 declared them public.
 
+Both spellings are read. A quoted `#include "x.h"` resolves relative to the
+including file and then against the include root `src/`; an angled
+`#include <x.h>` resolves against `src/` only. Headers reached through a
+per-target include directory (`src/core`, `external/`) are outside this gate.
+
 Public surface
 --------------
 Each module in `cmake/modules.json` may declare `public_headers`: a list of
@@ -76,7 +81,7 @@ import narrow_targets as nt  # noqa: E402
 REGISTRY_REL = Path("cmake") / "modules.json"
 UPSTREAM_ALL_PUBLIC = ("qgis_core", "qgis_gui", "qgis_native")
 DEFAULT_PUBLIC = ["*.h"]
-INC_RE = re.compile(r'^\s*#include\s+"([^"]+)"', re.M)
+INC_RE = re.compile(r'^\s*#include\s*(?:"(?P<quoted>[^"]+)"|<(?P<angled>[^>]+)>)', re.M)
 SRC_EXTS = (".cpp", ".h", ".hpp", ".cc", ".hh", ".cxx")
 HEADER_EXTS = (".h", ".hpp", ".hh")
 # Path shapes that declare "private" by naming convention.
@@ -264,8 +269,9 @@ def declared_family(directory: str, dir_mods: dict[str, set[str]]) -> set[str] |
 
 
 def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
-    """Evaluate every quoted include in src/** that resolves to a file under
-    src/. Returns the private-include sites plus the coverage counters."""
+    """Evaluate every quoted and angled include in src/** that resolves to a
+    file under src/. Returns the private-include sites plus the coverage
+    counters."""
     by_name = {m["name"]: m for m in registry.get("modules", [])}
     modules = registry.get("modules", [])
     dir_mods: dict[str, set[str]] = {}
@@ -282,12 +288,18 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
         mf = file_mod.get(rel)
         text = f.read_text(encoding="utf-8", errors="replace")
         for match in INC_RE.finditer(text):
-            inc = match.group(1)
-            cand = (f.parent / inc).resolve()
-            if not cand.is_file():
-                cand = (src_root / inc).resolve()
+            if match.group("quoted") is not None:
+                inc = match.group("quoted")
+                cand = (f.parent / inc).resolve()
                 if not cand.is_file():
-                    continue
+                    cand = (src_root / inc).resolve()
+            else:
+                # An angle include never resolves relative to the includer;
+                # the include root that reaches module headers is src/ itself.
+                inc = match.group("angled")
+                cand = (src_root / inc).resolve()
+            if not cand.is_file():
+                continue
             if cand.parent == f.parent:
                 continue  # same-directory include
             try:

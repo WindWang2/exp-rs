@@ -97,3 +97,22 @@ else()
         target_link_libraries( sicnu_verification PUBLIC jsoncpp_lib )
     endif()
 endif()
+
+# Layer guard — deliberately LAST in this file so it observes every link
+# declared above. The verifier core stays dependency-light (jsoncpp +
+# sicnu_contracts): facts arrive through the probe interfaces in
+# verify_context.h; any sicnu/Qt/GDAL link would couple the verification
+# contract to a second authority and re-create the
+# workflow_run_coordinator library cycle the header forbids. This is the
+# tripwire the former src/verify leaf carried (ADR 0172, ADR 0218); the
+# contracts link is the one addition, and it reads the pack registry.
+# Adding a link below this guard defeats it — keep new links in the
+# resolution block above and let this check judge them.
+get_target_property( SICNU_VERIFICATION_LINK_LIBRARIES sicnu_verification LINK_LIBRARIES )
+set( SICNU_VERIFICATION_ALLOWED_LINKS jsoncpp jsoncpp_lib sicnu_contracts ${JSONCPP_LIBRARIES} )
+foreach( SICNU_VERIFICATION_LINK IN LISTS SICNU_VERIFICATION_LINK_LIBRARIES )
+    if ( NOT SICNU_VERIFICATION_LINK IN_LIST SICNU_VERIFICATION_ALLOWED_LINKS )
+        message( FATAL_ERROR
+            "sicnu_verification must link jsoncpp + sicnu_contracts only — found '${SICNU_VERIFICATION_LINK}' (dependency-light core, ADR 0172 / ADR 0218)" )
+    endif()
+endforeach()

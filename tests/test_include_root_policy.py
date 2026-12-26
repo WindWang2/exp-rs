@@ -159,8 +159,9 @@ class Waivers(unittest.TestCase):
             self.assertEqual(ci.load_waivers(path)[0]["reason"], "cycle")
 
 
-class UnownedHeaders(unittest.TestCase):
-    """A header with no derivable owner is judged, never waved through."""
+class _ScanCase(unittest.TestCase):
+    """Shared miniature tree: two declared-directory families (src/app with
+    app_shell + display, src/processing with task_center) and bare headers."""
 
     REGISTRY = {"modules": [
         {"name": "app_shell", "directory": "src/app", "public_headers": ["*.h"]},
@@ -186,6 +187,10 @@ class UnownedHeaders(unittest.TestCase):
         for mod in registry["modules"]:
             mod["public_headers"] += extra.get(mod["name"], [])
         return registry
+
+
+class UnownedHeaders(_ScanCase):
+    """A header with no derivable owner is judged, never waved through."""
 
     def test_family_is_the_nearest_declared_directory(self):
         mods = {"src/app": {"app_shell", "display"}, "src/app/help": {"app_help"},
@@ -225,6 +230,32 @@ class UnownedHeaders(unittest.TestCase):
         res = ci.scan(self.tree(files), self.header({}), self.FILE_MOD)
         self.assertEqual(res["sites"], [])
         self.assertEqual(res["unmapped_target_public"], 1)
+
+
+class AngleIncludes(_ScanCase):
+    """`#include <x.h>` is judged like a quoted one, through the src/ root."""
+
+    def test_angle_include_is_judged(self):
+        files = {"src/app/icons.h": "#pragma once\n",                  # a declared directory's default surface
+                 "src/app/dialogs/help_catalog.h": "#pragma once\n",   # nested, on nobody's surface
+                 "src/processing/tc/x.cpp":
+                     '#include <app/icons.h>\n#include <app/dialogs/help_catalog.h>\n'}
+        res = ci.scan(self.tree(files), self.header({}), self.FILE_MOD)
+        self.assertEqual([s["header"] for s in res["sites"]], ["src/app/dialogs/help_catalog.h"])
+        self.assertEqual(res["unmapped_target_public"], 1)
+
+    def test_angle_include_never_resolves_relative_to_the_includer(self):
+        files = {"src/processing/tc/app/dialogs/help_catalog.h": "#pragma once\n",
+                 "src/processing/tc/x.cpp": '#include <app/dialogs/help_catalog.h>\n'}
+        res = ci.scan(self.tree(files), self.header({}), self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
+        self.assertEqual(res["unmapped_target_includes"], 0)
+
+    def test_system_and_third_party_angle_includes_are_out_of_scope(self):
+        files = {"src/processing/tc/x.cpp":
+                 "#include <string>\n#include <nlohmann/json.hpp>\n#include <qgsapplication.h>\n"}
+        res = ci.scan(self.tree(files), self.header({}), self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
 
 
 def run_repository_gate() -> int:

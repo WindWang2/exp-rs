@@ -90,7 +90,7 @@ std::string canonicalFileSha256( const std::filesystem::path &path, std::int64_t
   std::ifstream file( path, std::ios::binary );
   if ( !file.is_open() )
     return std::string();
-  sicnu::digest::Sha256 hash;  // ADR 0218: single SHA-256
+  sicnu::digest::Sha256 hash;
   std::int64_t total = 0;
   char buffer[65536];
   bool pendingCR = false;

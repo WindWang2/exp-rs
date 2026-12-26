@@ -2,6 +2,7 @@
 #include "artifact_digest.h"
 
 #include "platform/digest.h"
+#include "platform/portable.h"
 
 #include <cctype>
 #include <fstream>
@@ -13,8 +14,10 @@ std::string artifactSha256Hex( const std::string &path )
 {
   // The digest authority is sicnu::digest (ADR 0218); this file previously
   // carried a QCryptographicHash pass over 1 MiB chunks — same chunk size,
-  // same lowercase hex, no Qt dependency.
-  std::ifstream file( path, std::ios::binary );
+  // same lowercase hex, no Qt dependency. The path is UTF-8 bytes like every
+  // std::string path in the repo, so it goes through the portable boundary
+  // (QFile decoded UTF-8 itself; a bare std::string would not, on Windows).
+  std::ifstream file( sicnu::portable::pathFromUtf8( path ), std::ios::binary );
   if ( !file )
     return std::string();
   sicnu::digest::Sha256 hash;
