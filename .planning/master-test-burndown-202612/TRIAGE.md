@@ -65,3 +65,23 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 - runtime_pool_recovery_r5 全族 221/15 ✅（12 连败一根因：#2838 env whitelist）
 - output_export_ocr_p1_2834 28/1 ✅（合并残留双守卫死代码）
 - WFC-3 hash-budget+bytes 双站 ✅
+
+
+## 批次 3 实证波（光谱/wms/swarm/benchmark/promotion）
+
+### 已修复并推送
+- **PPI sentinel（#4697）**：fixture 本质零方差与 `#2370` 正当守卫冲突——fixture 引入微方差 [9.9,10.1]，断言收紧为分量区间证明。实证绿
+- **NBR 4-band degenerate（#4707）**：解析器刻意重设计（positionalFallbackBand 注释：无槽位返回 0 强制声明，clamp 是退化比率陷阱），测试 oracle 更新至 out-of-range。实证绿
+- **wms_provider_ocr_p1_2781**：前置守卫将空 tileMatrixSet 置 null 使通用错误抢先、typed #2781 分支成死代码——删前置置空。实证绿
+
+### 已归因待修（移交线索）
+- **kmeans scale（#4720，test_rs_operators.cpp:4718）**：zs 分组未旋转 = z-scoring 未生效。算子侧 scaler.fit+transform+cfg.scaler 三件套齐全（rs_kmeans_operator.cpp:344-370），断点在 pipeline 预测路径是否应用 cfg.scaler——查 rs_classification_pipeline.cpp tile 预测段
+- **promotion ×4（test_platform7_library）**：全部 `promoted.has_value()==false`——promoter 系统性拒绝。强嫌疑：战役 dataset_store F13 fail-closed 波及 schema 探测。查 sample_promotion.cpp 拒绝路径
+- **benchmark_r4（#1582 家族，与 EXP-4 同根）**：predictions_with_unknown_predicted_label 计 0（应 1）、matched 计 2（应 1）、unmatched_truth 计 3（应 4）——#2785 计数逻辑在全家族系统性失真。与 EXP-4 ignoreLabels 语义深水同一裁决点
+- **mixed_w4_23**：source-pin 测试找 "Json::CharReaderBuilder"——战役 JSON 迁移（nlohmann/sicnu::jsonio）后 oracle 陈旧。pin 更新至新原语
+- **mixed_w4_38**：source-pin 找 `required.push_back("interference")`——schema 构造风格演进。同上
+- **r31_t01**：cachedSessionCount 2 vs 1 + directed reload 身份未换——模型注册表真回归嫌疑（归因到 modularize-project 合并流？）
+
+### 方法论教训
+- 审计/测试陈旧率高：多族 oracle 指向已被刻意重设计的行为（resolver、zero-variance），核销 = oracle 更新非生产修复
+- 实证树快速通道价值持续：test_rs_operators 大二进制构建 ~10min 一波
