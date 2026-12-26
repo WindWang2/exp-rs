@@ -699,4 +699,17 @@ Six of nine met; the three that are not share one root — failures that exist o
 
 ## R6 — rebase + PR
 
-(filled during Phase 6)
+| Step | Exit | Result |
+| --- | --- | --- |
+| `git fetch origin && git rebase origin/master` after each of the five commits | 0 | every time: `origin/master` unchanged since `33dbcba457` ("当前分支 … 是最新的"); no conflict, no `resolving-merge-conflicts` needed. Once the rebase refused on an uncommitted `docs/repo-layout.md` (between WP B and WP C): stashed that one file, rebase up to date, stash popped |
+| final checks on HEAD | — | gate 1 grep → `src/platform/digest.h`; `.github` diff and status empty; ADR non-empty; gate 8 grep 0; 122 files, +5069 / −2609, 6 commits |
+| `git push -u origin zcode/arch-debt-layer1-digest-verify-include-202612` (no force) | 0 | `* [new branch] … -> zcode/arch-debt-layer1-digest-verify-include-202612`; no hook or BLOCKED message, so the single permitted retry was not needed |
+| `gh pr create --base master --head zcode/arch-debt-layer1-digest-verify-include-202612 --title "refactor: 架构债务第一层 —— 统一 SHA-256 实现、合并双验证核心、收紧跨模块 include" --body-file .planning/…/PR_BODY.md` | 0 | **https://github.com/WindWang2/exp-rs/pull/2879** |
+
+Not merged. No CI run or PR check status was read at any point. This section is the one commit made after the PR was opened: it records the push and the PR, and nothing else.
+
+### Closing summary
+
+- Work packages: all three implemented, built, tested, committed (A `df5cab7213`, B `77b9d02420`, C `c0d8a4b3d7`), then the review fixes `4bc492ba7b` and the planning records `48d34c8cda`.
+- Completion gate: six of nine met. Not met: 2 (targeted tests are not 100% because of base-commit failures), 5 (`local-gate.sh --fast` exits 1 on two steps that fail on the base commit too), 8 (one P1 not fixed — gate 2's cause). Each is evidenced against the base commit in R1, R2 and R4.
+- Left for the owner, recorded under OUT_OF_SCOPE: the eight base-commit test failures; the two red `local-gate` steps; whether to converge Qt-side SHA-256 callers (68 files, nine helper functions; D-023); `tools/sha256.{h,cpp}`; a README row for `check_includes.py`.
