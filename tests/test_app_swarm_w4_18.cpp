@@ -132,11 +132,18 @@ TEST_CASE( "ROI statistics distinguish rasterize failure from empty coverage [F-
     QgsRasterLayer raster( rasterPath, QStringLiteral( "two-band" ), QStringLiteral( "gdal" ) );
     REQUIRE( raster.isValid() );
 
-    auto *oldHook = RsPixelRasterizer::sForceRasterizeGeometriesFailure;
+    struct HookRestoreGuard
+    {
+        using HookSlot = decltype( &RsPixelRasterizer::sForceRasterizeGeometriesFailure );
+        using HookVal = decltype( RsPixelRasterizer::sForceRasterizeGeometriesFailure );
+        HookSlot slot;
+        HookVal prev;
+        ~HookRestoreGuard() { *slot = prev; }
+    } hookGuard{ &RsPixelRasterizer::sForceRasterizeGeometriesFailure,
+                 RsPixelRasterizer::sForceRasterizeGeometriesFailure };
     RsPixelRasterizer::sForceRasterizeGeometriesFailure = &forcedRasterizeFailure;
     const RsRoiStatsResult failed = RsRoiSemantics::bandStatsPreview(
       &raster, fullRasterRoi(), raster.crs(), {} );
-    RsPixelRasterizer::sForceRasterizeGeometriesFailure = oldHook;
 
     CHECK_FALSE( failed.ok );
     CHECK( failed.error.contains( QStringLiteral( "rasterization failed" ) ) );

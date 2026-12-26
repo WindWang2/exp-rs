@@ -4,6 +4,7 @@
 //                     syncZoom as ON, contradicting the documented safe
 //                     default OFF (cross-CRS zoom coupling scrambles pick
 //                     coordinates).
+#include <QFileInfo>
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/georeferencer/rs_georeferencing_session.h"
@@ -19,6 +20,19 @@ TEST_CASE( "F-S-app-georeferencer-04-01: first-run sync zoom defaults OFF",
     // temp INI tree so the case never touches the host user store.
     QTemporaryDir settingsDir;
     REQUIRE( settingsDir.isValid() );
+    const QSettings::Format prevFormat = QSettings::defaultFormat();
+    const QString prevIniDir =
+        QFileInfo( QSettings( QSettings::IniFormat, QSettings::UserScope, nullptr ).fileName() ).absolutePath();
+    struct SettingsScopeGuard
+    {
+        QSettings::Format fmt;
+        QString iniDir;
+        ~SettingsScopeGuard()
+        {
+            QSettings::setPath( QSettings::IniFormat, QSettings::UserScope, iniDir );
+            QSettings::setDefaultFormat( fmt );
+        }
+    } settingsGuard{ prevFormat, prevIniDir };
     QSettings::setDefaultFormat( QSettings::IniFormat );
     QSettings::setPath( QSettings::IniFormat, QSettings::UserScope, settingsDir.path() );
 
@@ -34,5 +48,5 @@ TEST_CASE( "F-S-app-georeferencer-04-01: first-run sync zoom defaults OFF",
     QSettings().setValue( QStringLiteral( "Georeferencer/ImageToMap/syncZoom" ), true );
     CHECK( session.restoreWorkflow( 0 ).syncZoom == true );
 
-    QSettings::setDefaultFormat( QSettings::NativeFormat );
+    // default format and IniFormat path restored by settingsGuard above
 }

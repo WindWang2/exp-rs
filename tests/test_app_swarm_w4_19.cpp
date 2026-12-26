@@ -180,6 +180,9 @@ TEST_CASE( "georef session explains a single-flight warp refusal [F-S-app-georef
     ++submissions;
     return 17L;
   };
+  // TE-02-F09: provide the fake cancel hook so session teardown cancels via
+  // the fake executor instead of touching real TaskCenter task id 17.
+  customExec.cancel = []( long taskId ) { return taskId == 17L; };
 
   RsGeoreferencingSession session( customExec );
   session.setSourceRasterPath( QStringLiteral( "/tmp/source.tif" ) );

@@ -12,6 +12,7 @@
   * sicnu::geo::appendDoctorAuditRecord — JSON-lines repair audit trail
  ***************************************************************************/
 
+#include <random>
 #include "geospatial/doctor/data_doctor.h"
 #include "geospatial/doctor/data_doctor_audit.h"
 #include "geospatial/doctor/data_doctor_batch.h"
@@ -32,10 +33,19 @@ namespace
 {
 std::string scratch( const std::string &name )
 {
-  const fs::path dir = fs::temp_directory_path() / "sicnu_test_data_doctor" / name;
+  // TE-05-F04: per-process root so overlapping test processes never share.
+  static const fs::path procRoot =
+      fs::temp_directory_path() / ( "sicnu_test_data_doctor_" + std::to_string( std::random_device{}() ) );
+  const fs::path dir = procRoot / name;
   std::error_code ec;
-  fs::remove_all( dir, ec ); // idempotent suites: start from a clean scratch
+  fs::remove_all( dir, ec );
   fs::create_directories( dir );
+  struct RootCleaner
+  {
+    fs::path root;
+    ~RootCleaner() { std::error_code ec; fs::remove_all( root, ec ); }
+  };
+  static RootCleaner cleaner{ procRoot };
   return dir.string();
 }
 

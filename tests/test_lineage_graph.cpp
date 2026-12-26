@@ -113,6 +113,27 @@ int countKind( const sicnu::agent::LineageGraphData &data, sicnu::agent::Lineage
 
 } // namespace
 
+namespace
+{
+struct LineageAppStateGuard
+{
+    QByteArray keychain = qgetenv( "SICNU_LLM_KEYCHAIN" );
+    QSettings::Format fmt = QSettings::defaultFormat();
+    QString org = QCoreApplication::organizationName();
+    QString app = QCoreApplication::applicationName();
+    ~LineageAppStateGuard()
+    {
+        if ( keychain.isNull() )
+            qunsetenv( "SICNU_LLM_KEYCHAIN" );
+        else
+            qputenv( "SICNU_LLM_KEYCHAIN", keychain );
+        QSettings::setDefaultFormat( fmt );
+        QCoreApplication::setOrganizationName( org );
+        QCoreApplication::setApplicationName( app );
+    }
+};
+}
+
 TEST_CASE( "lineage graph assembles the four node kinds from provenance",
            "[agent][lineage_graph]" )
 {
@@ -125,6 +146,7 @@ TEST_CASE( "lineage graph assembles the four node kinds from provenance",
     QSettings::setDefaultFormat( QSettings::IniFormat );
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     DataManager manager;
@@ -202,6 +224,7 @@ TEST_CASE( "lineage graph defaults to the most recent run and folds beyond the c
         new QApplication( argc, argv );
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     DataManager manager;
@@ -263,6 +286,7 @@ TEST_CASE( "lineage graph click-through emits nodeActivated", "[agent][lineage_g
         new QApplication( argc, argv );
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23
     sicnu::agent::LineageGraphData data;
     sicnu::agent::LineageGraphNode run;
     run.kind = sicnu::agent::LineageGraphNode::Kind::Run;
@@ -309,6 +333,7 @@ TEST_CASE( "lineage graph layout stays bounded at the node ceiling",
         new QApplication( argc, argv );
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23
 
     // 2,000-node model (the GOAL ceiling): setGraph + layout must be
     // bounded — well under a second on the CI floor, milliseconds locally.

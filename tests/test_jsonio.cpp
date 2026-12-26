@@ -1,3 +1,4 @@
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include "platform/jsonio.h"
@@ -52,8 +53,23 @@ TEST_CASE( "copyString rejects non-strings", "[jsonio]" )
 TEST_CASE( "readFileBounded refuses oversize and missing files", "[jsonio]" )
 {
   // Oversize: a small cap turns even a tiny file into a typed refusal.
-  const std::string path =
-    ( std::filesystem::temp_directory_path() / "jsonio_rf_test.json" ).string();
+  // TE-07-F17: process-unique temp dir with RAII removal (no fixed filename).
+  struct TempDirGuard
+  {
+    std::filesystem::path dir;
+    TempDirGuard()
+    {
+      dir = std::filesystem::temp_directory_path() /
+            ( "jsonio_rf_test_" + std::to_string( std::random_device{}() ) );
+      std::filesystem::create_directories( dir );
+    }
+    ~TempDirGuard()
+    {
+      std::error_code ec;
+      std::filesystem::remove_all( dir, ec );
+    }
+  } tempDir;
+  const std::string path = ( tempDir.dir / "rf.json" ).string();
   {
     std::ofstream out( path );
     out << std::string( 64, 'x' );
@@ -71,7 +87,7 @@ TEST_CASE( "readFileBounded refuses oversize and missing files", "[jsonio]" )
   error.clear();
   REQUIRE_FALSE( sicnu::jsonio::readFileBounded( path + ".missing", bytes, &error ) );
   REQUIRE_FALSE( error.empty() );
-  std::remove( path.c_str() );
+  // path and its directory removed by tempDir guard
 }
 
 TEST_CASE( "Or-family getters: absent and wrong-typed both fall back", "[jsonio]" )

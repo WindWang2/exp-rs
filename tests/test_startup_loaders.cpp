@@ -6,6 +6,9 @@
 // loaders run inside dock/application construction, so an escaped exception
 // is std::terminate at startup (the closed P0/P1 family #2269-#2282).
 
+#include <vector>
+#include <random>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -24,9 +27,26 @@ namespace {
 
 std::filesystem::path makeTempDir( const std::string &name )
 {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+  // TE-17-F07: per-run unique suffix + exit cleanup so overlapping runs or
+  // worktrees never share and delete the same directory.
+  static std::atomic<int> counter{ 0 };
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+      ( name + "_" + std::to_string( std::random_device{}() ) + "_" +
+        std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
+  struct Registry
+  {
+    std::vector<std::filesystem::path> dirs;
+    ~Registry()
+    {
+      std::error_code ec;
+      for ( const auto &d : dirs )
+        std::filesystem::remove_all( d, ec );
+    }
+  };
+  static Registry registry;
+  registry.dirs.push_back( dir );
   return dir;
 }
 

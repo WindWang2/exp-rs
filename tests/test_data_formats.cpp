@@ -1,4 +1,5 @@
 // Data Format tests — verify GDAL driver support for RS formats
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include <gdal.h>
@@ -80,9 +81,22 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
     // sidecar header in a temporary directory. This does not depend on large
     // optional samples under data/ and therefore exercises the read path on
     // every host.
-    const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "sicnu_envi_format_test";
-    std::filesystem::create_directories(dir);
+    struct TempDirGuard
+    {
+        std::filesystem::path dir;
+        TempDirGuard()
+        {
+            dir = std::filesystem::temp_directory_path() /
+                  ( "sicnu_envi_format_test_" + std::to_string( std::random_device{}() ) );
+            std::filesystem::create_directories( dir );
+        }
+        ~TempDirGuard()
+        {
+            std::error_code ec;
+            std::filesystem::remove_all( dir, ec );
+        }
+    } tempDir; // TE-05-F04
+    const std::filesystem::path dir = tempDir.dir;
     const std::filesystem::path dataPath = dir / "synthetic.dat";
     const std::filesystem::path headerPath = dir / "synthetic.hdr";
     std::filesystem::remove(dataPath);

@@ -22,6 +22,7 @@
       (R1-core-P2-173).
  ***************************************************************************/
 
+#include <QTemporaryDir>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -191,7 +192,9 @@ TEST_CASE( "exportAnimation rejects a template without placeholders",
     QgsMapSettings mapSettings;
     QgsTemporalUtils::AnimationExportSettings settings;
     settings.fileNameTemplate = QStringLiteral( "frame.png" );
-    settings.outputDirectory = QDir::tempPath() + QStringLiteral( "/w2_02_never_created" );
+    QTemporaryDir uniqueParent; // TE-04-F15: fresh parent guarantees target never pre-exists
+    REQUIRE( uniqueParent.isValid() );
+    settings.outputDirectory = uniqueParent.filePath( QStringLiteral( "w2_02_never_created" ) );
 
     QString error;
     CHECK_FALSE( QgsTemporalUtils::exportAnimation( mapSettings, settings, error, nullptr ) );

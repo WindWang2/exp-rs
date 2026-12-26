@@ -149,7 +149,18 @@ TEST_CASE( "#r14B HTTP inference refuses private endpoints without SICNU_HTTP_AL
   ModelRuntimeRegistry::instance().releaseAll();
   sicnu::operators::runtime::registerHttpProvider( ModelRuntimeRegistry::instance() );
 
-  const char *saved = std::getenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  struct PrivateEnvGuard
+  {
+    bool had = std::getenv( "SICNU_HTTP_ALLOW_PRIVATE" ) != nullptr;
+    std::string old = had ? std::getenv( "SICNU_HTTP_ALLOW_PRIVATE" ) : "";
+    ~PrivateEnvGuard()
+    {
+      if ( had )
+        setenv( "SICNU_HTTP_ALLOW_PRIVATE", old.c_str(), 1 );
+      else
+        unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+    }
+  } envGuard;  // TE-11-F09
   unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
 
   ModelInfo info;
@@ -165,10 +176,7 @@ TEST_CASE( "#r14B HTTP inference refuses private endpoints without SICNU_HTTP_AL
   INFO( "acquire refused: " << error );
   CHECK( error.find( "Private" ) != std::string::npos );
 
-  if ( saved )
-    setenv( "SICNU_HTTP_ALLOW_PRIVATE", saved, 1 );
-  else
-    unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  // env restored by envGuard
 }
 
 // ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@
 // test_exprs_ipc.cpp — this file adds the mutation corpus.
 //
 // Deterministic seeds + hard caps (≤512 B inputs, ≤200 iterations/seed).
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include "exprs/ipc_envelope.h"
@@ -1029,9 +1030,15 @@ TEST_CASE( "manifest file fuzz: loadManifestFromFile is total on hostile files",
     // plugin.json it likes. Depth bombs and wrong-typed payloads must be
     // typed ManifestInvalidJson / field errors, never a stack overflow or an
     // exception out of the loader.
-    const fs::path directory = fs::temp_directory_path() / "sicnu-fuzz-manifest";
+    // TE-04-F12: unique directory per run + RAII removal on exit.
+    struct DirGuard
+    {
+        fs::path path;
+        ~DirGuard() { std::error_code ec; fs::remove_all( path, ec ); }
+    } dirGuard{ fs::temp_directory_path() /
+                ( "sicnu-fuzz-manifest-" + std::to_string( std::random_device{}() ) ) };
+    const fs::path directory = dirGuard.path;
     std::error_code ec;
-    fs::remove_all( directory, ec );
     fs::create_directories( directory, ec );
     const std::string manifestPath = ( directory / "plugin.json" ).generic_string();
 

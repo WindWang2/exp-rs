@@ -106,6 +106,28 @@ TEST_CASE("AlgorithmEngine reads tool paths under the GUI settings identity (X-U
     // NOT match the GUI's, or the test proves nothing.
     const QString prevOrg = QCoreApplication::organizationName();
     const QString prevApp = QCoreApplication::applicationName();
+    // TE-02-F03: restore user QSettings and process identity on every exit
+    // path (an exception from initialize() used to strand them).
+    struct EngineEnvRestore
+    {
+        QSettings &s;
+        QVariant gdal, otb;
+        QString org, app;
+        ~EngineEnvRestore()
+        {
+            ToolPathManager::instance().setGdalPath(QString());
+            QCoreApplication::setOrganizationName(org);
+            QCoreApplication::setApplicationName(app);
+            if ( gdal.isValid() )
+                s.setValue(QStringLiteral("tools/gdalPath"), gdal);
+            else
+                s.remove(QStringLiteral("tools/gdalPath"));
+            if ( otb.isValid() )
+                s.setValue(QStringLiteral("tools/otbPath"), otb);
+            s.sync();
+        }
+    } envRestore{ guiSettings, prevGdal, prevOtb, prevOrg, prevApp };
+
     QCoreApplication::setOrganizationName(QStringLiteral("x-cli-org"));
     QCoreApplication::setApplicationName(QStringLiteral("x-cli-app"));
 
@@ -114,15 +136,5 @@ TEST_CASE("AlgorithmEngine reads tool paths under the GUI settings identity (X-U
     CHECK(ToolPathManager::instance().gdalToolPath(QStringLiteral("gdalinfo"))
           == tmp.filePath(QStringLiteral("gdalinfo")));
 
-    // Restore process-global state.
-    ToolPathManager::instance().setGdalPath(QString());
-    QCoreApplication::setOrganizationName(prevOrg);
-    QCoreApplication::setApplicationName(prevApp);
-    if (prevGdal.isValid())
-        guiSettings.setValue(QStringLiteral("tools/gdalPath"), prevGdal);
-    else
-        guiSettings.remove(QStringLiteral("tools/gdalPath"));
-    if (prevOtb.isValid())
-        guiSettings.setValue(QStringLiteral("tools/otbPath"), prevOtb);
-    guiSettings.sync();
+    // Process-global state restored by envRestore guard above.
 }

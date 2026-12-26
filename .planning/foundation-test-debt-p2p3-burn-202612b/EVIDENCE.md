@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R4 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R3 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R2 | 包B/基线红 | TE-01-F04/F06/F07、TE-03-F02/F05/F09、TE-04-F03/F11、TE-07-F05/F15、TE-11-F05/F13、TE-13-F05、TE-14-F01/F06、TE-16-F05（16 条 fixed）+ 基线红 L01/L02/L03/L04/L05/L06/L07/L08/L10 | 16 fixed（文件全 100%）+ 9 基线红修复 + 2 产品修复 | `ctest --preset linux-dev --tests-from-file /tmp/te_names_r2.txt -j1 --timeout 600` → exit 0，176/176 passed（/tmp/te_junit_r2.xml）；`ctest -R '_te_p2p3_' -j1` → 100% passed (1 test) | 绿 |
 
@@ -162,6 +163,62 @@ M  tests/test_workflow_checkpoint_cache.cpp
 | `test_lab_source` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r3.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r3.xml`（exit=0）
+
+
+
+### R4 明细（r4）
+
+R4 共 16 条。14 条 fixed 的文件（含 TE-16-F10 的 3 个仅出现于摘要次级位置的文件，已补建并先测基线 36/36）全部本机 100% 通过。另如实记录一次工程教训与纠正：首跑时应用脚本因 count 断言非原子中断，而换行分隔的 cmake 因 `--target $(cat 空文件)` 退化为默认全量构建；已立即按 PGID 精确终止本 track 进程组（未触碰其它 track），随后改用内存原子应用器 Applier（全校验通过才落盘）与 bash 数组非空 target 列表重跑成功。此教训写入 DECISIONS 备查。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_algorithm_engine.cpp
+M  tests/test_app_swarm_p2_georef.cpp
+M  tests/test_app_swarm_w4_18.cpp
+M  tests/test_app_swarm_w4_19.cpp
+M  tests/test_contract_census_11.cpp
+M  tests/test_contract_fuzz_payload.cpp
+M  tests/test_core_swarm_w2_02.cpp
+M  tests/test_data_doctor_batch.cpp
+M  tests/test_data_formats.cpp
+M  tests/test_jsonio.cpp
+M  tests/test_lineage_graph.cpp
+M  tests/test_r14_B_runtime_providers.cpp
+M  tests/test_r29_t04_completion_ledger_loop.cpp
+M  tests/test_r30_t05_journal_read_bound.cpp
+M  tests/test_recent_projects.cpp
+M  tests/test_recovery_dialog.cpp
+M  tests/test_run_record_store.cpp
+M  tests/test_safe_mode.cpp
+M  tests/test_startup_loaders.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_algorithm_engine` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_app_swarm_p2_georef` | 1 | 1 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_app_swarm_w4_18` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_app_swarm_w4_19` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_r14_B_runtime_providers` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_lineage_graph` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_recent_projects` | 7 | 7 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_recovery_dialog` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_run_record_store` | 11 | 11 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_safe_mode` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_r30_t05_journal_read_bound` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_r29_t04_completion_ledger_loop` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_jsonio` | 6 | 6 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_startup_loaders` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_contract_census_11` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_contract_fuzz_payload` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_core_swarm_w2_02` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_data_formats` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_data_doctor_batch` | 12 | 12 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+| `test_georef_window_rpc_mode` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r4.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r4.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r4.xml`（exit=0）
 
 
 ## OUT_OF_SCOPE
