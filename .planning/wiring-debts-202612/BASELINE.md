@@ -100,7 +100,7 @@ on the single-project view.
 
 ## 3 · 本机复现欠账（GOAL Phase 0 第 6 步）
 
-**执行时机的如实说明**：本节的运行时复现不是在 Phase 0 当下做的。新 worktree 的首次全量构建（`qgis_core` + `qgis_gui` 从零编，共享宿主争用）直到 CLI TU 时，接线改动已在磁盘上，所以不存在"接线前"的二进制可跑；Phase 0 当时能确立的是**静态复现**（§1 的 grep）。运行时复现改在 12-26 以 **RED run** 补做：把 `src/cli/cli_commands.cpp`、`src/app/main.cpp` 临时换回 `HEAD`（= origin/master 内容，`git diff --stat` 对这两个文件为空即确认），重建两个二进制后执行下列命令，再恢复接线版重建。`outputs_crypto_commands.cpp` 仍在 CLI 目标里（源列表改动不回退），因此唯一变量就是**路由**。二进制路径 `.build/linux-dev/sicnu_geo_rs_cli`（= GOAL 文中的 `build-dev/src/cli/…`，见 D-1），环境 `QT_QPA_PLATFORM=offscreen`、stdin=`/dev/null`。
+**执行时机的如实说明**：本节的运行时复现不是在 Phase 0 当下做的。新 worktree 的首次全量构建（`qgis_core` + `qgis_gui` 从零编，共享宿主争用）直到 CLI TU 时，接线改动已在磁盘上，所以不存在"接线前"的二进制可跑；Phase 0 当时能确立的是**静态复现**（§1 的 grep）。运行时复现改在 12-26 以 **RED run** 补做：把 `src/cli/cli_commands.cpp`、`src/app/main.cpp` 临时换回 `HEAD` 的版本——当时的 `HEAD` 是只含 planning 与 `.gitignore` 的骨架提交 `0e5b530ddb`，其两文件内容与 `origin/master` 相同（`git diff --stat 0e5b530ddb origin/master -- src/cli/cli_commands.cpp src/app/main.cpp` → 空；覆写后的 `git diff --stat` 为空只说明工作树与索引一致，"HEAD == origin/master"由前一条命令确立），重建两个二进制后执行下列命令，再恢复接线版重建。`outputs_crypto_commands.cpp` 仍在 CLI 目标里（源列表改动不回退），因此唯一变量就是**路由**。二进制路径 `.build/linux-dev/sicnu_geo_rs_cli`（= GOAL 文中的 `build-dev/src/cli/…`，见 D-1），环境 `QT_QPA_PLATFORM=offscreen`、stdin=`/dev/null`。
 
 | 命令（接线前二进制） | 实际输出（截断） | 退出码 |
 | --- | --- | --- |

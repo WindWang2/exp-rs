@@ -85,7 +85,7 @@ undefined reference to `sicnu::cli::commandOutputsCrypto(QString const&, QList<Q
 
 **本 track 就同一意图实际交付的发现面**（均在 Write scope 内，均有真实二进制断言）：
 
-- `outputs pack` / `outputs unpack`（无参）→ `E-6:INVALID_INPUT`，四元组 `error_details.expected` 即该动词的用法行（`usage: outputs pack <dir> --out=<vault> [--iterations=N]` / `usage: outputs unpack <vault.vault> --dest=<dir>`）——冒烟实测，`test_cli_outputs_crypto_dispatch` 的 usage 用例断言。
+- `outputs pack` / `outputs unpack`（无参）→ `E-6:INVALID_INPUT`，四元组 `error_details.expected` 即该动词的用法行（真实二进制输出：`"expected":"usage: outputs pack <dir> --out=<vault> [--iterations=N]"` / `usage: outputs unpack <vault> --dest=<dir>`——即 `usage: ` 前缀 + `outputs_crypto_commands.cpp:41-44` 的 `kUsagePack` / `kUsageUnpack` 常量）——冒烟实测，`test_cli_outputs_crypto_dispatch` 的 usage 用例断言。
 - `history frobnicate <db>` → `E-6`，`error_details.expected` 携带完整族 usage（`history <list|show|export|prune> …`，含 `history export` 与 `history prune` 行）——`test_cli_history_dispatch` 的 vocabulary 用例断言。
 - 草案中路由层的 `--help`/`-h` 分支**已删除**：从真实二进制不可达（仅 `outputs --help --json` 这类因全局投影 parse 失败而漏到分发的偶然组合才会触到），留着即是陷阱。
 - `docs/cli/outputs.md` 原稿中"`outputs --help` names both verbs"一句为不实陈述，已改为实际行为。
@@ -110,3 +110,47 @@ undefined reference to `sicnu::cli::commandOutputsCrypto(QString const&, QList<Q
 2. **传输失败的分类**。原 `httpSendRequest` 的 `catch` 靠 `err.name === "TimeoutError"` 分类，且 try 块把传输调用与协议判定（404 / 非 200 / JSON-RPC error）混在一起；外部 abort 的传递依赖 `AbortSignal.any`（Node ≥ 20.3 才有，缺失时静默降级为不可中止）。**取**：`httpPostMessage` 用显式 `AbortController` + 可清除的定时器 + 外部 signal 监听（任何 Node ≥ 18 行为一致；settled 后定时器与监听必释放，不钉住事件循环），由 `outcome.timedOut` 显式报告是否超时；`httpSendRequest` 的 try/catch **只包住传输调用**——落进 catch 的只会是传输层失败：外部 abort → `ABORTED` + `notifications/cancelled`；超时 → `REQUEST_TIMEOUT` + `notifications/cancelled`（会话保留）；其余（连接被拒、断连、重定向）→ 丢弃会话、typed `CHILD_EXITED` retryable，下一次请求重新 initialize（stdio 惰性重生的等价物）。已在 fetch 之前 typed 抛出的（如 `PAYLOAD_TOO_LARGE`）原样透传。
 
 **配套**：r45 从 5 个用例扩到 9 个——新增 JSON-RPC 错误透传且会话保留、超时 + 服务端取消、服务端死掉后恢复（generations 1 → 2）、重定向被拒（canary 0 命中）；解析用例加 `http://127.0.0.1:80@example.invalid`（回环文本只是 userinfo）、`http://0.0.0.0:…`、`http://localhost.:…` 三个非回环变形。`pi/README.md` 的 HTTP 传输节写明这两点。
+
+## D-16 受裁文件（二）：`CHANGELOG.md` 顶部新增本 track 一节
+
+**发现方式**：Phase 6 基线审计（子代理 #1，条目 D4）。
+
+**事实**：`CHANGELOG.md` 不在 GOAL 的 Write scope。仓库没有任何**成文**规则要求它（`docs/agents/goal-template.md`、PR 模板、`.agents/` 全部零命中），但合入主干的是逐 track 惯例——文件顶部连续 30 节都是 `## [Unreleased] - <标题> (zcode/<分支>)` 形式的 track 节，前序 track #2873 的 Phase 6 / 收尾提交正是以"关审查发现"补的 CHANGELOG（`927a370372`、`aeb4e916f6`）。并且 #2873 那一节写着 `outputs pack|unpack` 的分发接线与 `--mcp-http` 入口 "is a follow-up"：本 PR 合入后这两句即过时，若没有新增一节来承接，文件对产品现状的描述就是错的。
+
+**选项**：(a) 顶部新增一节（受裁，声明）；(b) 不动，只在 PR_BODY 给出可粘贴文本待裁；(c) 改写 #2873 那一节的过时句。
+
+**取 (a)**。理由与边界——它与 D-12 的"必要性"标准**不是**同一条依据：这一条依据的是零运行时影响 + 全仓一致先例 + 可无痕摘除。改动是纯新增的一节文档，不改任何既有行（(c) 不取：那是改写别的 track 的历史记录）；删掉这一节，本 PR 其余部分不受任何影响。与 D-13 的界线仍然成立：D-13 拒绝的是改变稳定契约的**行为**变更，本条不改变任何行为。**如实声明**：这是本 track 第二个受裁文件，reviewer 若不认可，删除该节即可，无需其它改动。(b) 的代价是 PR 缺惯例记录并多一轮往返。
+
+## D-17 Phase 6 审查发现的处置（逐条）
+
+三份审查均无 P0/P1。P2 全部修复；P3 逐条"修"或"不改 + 理由"。
+
+| 来源 | 发现 | 级别 | 处置 |
+| --- | --- | --- | --- |
+| #2 F1 | `test_mcp_http_entry` 在断言失败路径上留下孤儿子进程（只有成功路径会收）；缺参用例是无超时的 `waitpid` | P2 | **修**。`ChildGuard`（RAII：SIGTERM → 宽限 → SIGKILL → reap），pid 在 fork 后立即交给调用方作用域里的守卫，Catch2 展开栈时守卫析构；启动超时先收进程再 `FAIL`；全部等待有界 |
+| #2 F2 | 被测的桌面二进制继承开发者真实 `HOME` | P3 | **修**。fork 后、exec 前把 `HOME` 与四个 `XDG_*` 指到 scratch 下的 `home/`；r45 真实入口用例同样隔离；以时间标记核对真实 `~/.config`、`~/.local/share`、`~/.local/state`、`~/.cache` 零写入 |
+| #2 F3 | 三个新测试用固定临时目录名；`SeededStore` 构造函数内断言 | P3 | **修**。目录名带 pid；`seedExit` 改由用例体断言（构造函数内断言会跳过析构） |
+| #2 F4 | r45 真实入口用例只发 SIGTERM | P3 | **修**。10 s 未退出升 SIGKILL；等待定时器在进程退出时清除，不拖住事件循环 |
+| #2 F5 | 失败诊断会打印含口令字面量的完整 popen 命令 | P3 | **修**。诊断只记录不含 env 前缀的 invocation |
+| #2 F6 | 端口记号 `+80` / `" 80"` 被接受；`--mcp` 与 `--mcp-http` 的优先级没进用户文档 | P3 | **修**。入口只接受纯十进制字面量（Qt 探针坐实收紧前 `toULong("+80") = 80, ok`）；表驱动用例钉 8 种被拒记号；`docs/headless/README.md` 写明端口形态与优先级 |
+| #2 疑似项 | `localhost` 经操作系统解析器，回环校验管不到解析结果 | — | **记录**。`pi/README.md` HTTP 传输节写明：校验的是 URL 文本，在意时用 `127.0.0.1` 形态 |
+| #3 STD-1 | `main.cpp` 的 store-provider lambda 与 `mcp_server.cpp` 逐字孪生 | P3 | **不改**。`mcp_server.cpp` 在本 track 是 Read-only（D-7 已记录并注释指认孪生）；后续项 = 提到可写的头文件里做具名工厂 |
+| #3 STD-2 | HTTP 握手簿记镜像 stdio 路径 | P3 | **不改**。`no_drift` 守卫要求传输单实现、不新建文件；节首注释已写明镜像关系 |
+| #3 STD-3 | fetch 选项在三处重复构造 | P3 | **修**。`httpFetchInit`——`redirect: "error"` 进入返回类型，是全类唯一的 fetch 选项出口；`httpJsonHeaders` 收拢 POST 头 |
+| #3 STD-4 | `notify()` 的传输守卫与其余五处写法不一致 | P3 | **修**。`httpSelected` 单一谓词，六处统一 |
+| #3 STD-5 | 三个新测试各自定义 popen / shellQuote / parseEnvelope | P3 | **不改**。仓库先例就是逐文件自备（`test_cli_exit_codes_r4.cpp`）；共享头留待第四个用例出现 |
+| #3 SPEC-1/2/3 | PR_BODY 与 REVIEW_LOG 仍是占位；r45 计数写的 5/5 已过时 | P2 | **修**。终稿 |
+| #3 SPEC-4/5/6 | D-15 加固、`exprs_status` 的 `transport` 字段、缺参用例超出最小接线 | P3 | **保留**。依据分别是 default 5（桥接只连回环 → 必须拒绝重定向）、可观测性（HTTP 由环境变量启用后，用户需要知道生效的是哪种传输）、入口自身的参数校验（D-6）。均已记录 |
+| #1 C | ADR 0213 落位段落末尾多了一句出处说明 | P3 | **修**。删除该句，落位段落与原文逐字一致 |
+| #1 E | BASELINE §3 证明 "HEAD == origin/master" 的命令不严谨 | P3 | **修**。改为与骨架提交 `0e5b530ddb` 对比的命令 |
+| #1 D3–D6 | 前序后续项未被本 GOAL 覆盖也未被显式排除；CHANGELOG 惯例漏写 | P2/P3 | CHANGELOG → D-16；其余 → D-18 |
+| 自验（复验阶段） | r45 把 `EXP_RS_MCP_BIN`（全套件语义：用 `--mcp` 拉起的替身宿主）当作 GUI 二进制首选位置，替身宿主暴露给其它套件时真实入口用例拉错程序 | P3 | **修**。r45 只按构建路径定位桌面二进制；两种变量配置下均 9/9 |
+
+## D-18 前序 track 留下、但不属于本 GOAL 的后续项
+
+基线审计指出两条后续项既未被本 GOAL 覆盖，也未被显式排除。逐条处置，避免再次静默丢失：
+
+1. **进程内审计密码库引入**（#2873 DECISIONS D-1 的人工决策项）。**不做**：依据 Autonomy default 7（不新增第三方依赖），且该项本身标注为人工决策。现状不变——默认后端是系统 `openssl`，不可用时类型化拒绝。记入 EVIDENCE `OUT_OF_SCOPE`。
+2. **`pathReduced` 标志未被 store 持久化写出**（#2872 PR_BODY 的 P2 master 观察，"归属 #2863 之后的 track"）。**不做**：这是数据模型缺陷，不是入口接线欠账；值本身已缩减，导出脱敏不受影响。记入 EVIDENCE `OUT_OF_SCOPE` 并在 PR_BODY 的范围外清单列出。
+
+GOAL Mission 的判据是"功能已写完、用户到不了它"。这两条都不满足——一条是待人工决策的新增能力，一条是已可达功能上的标注缺陷——所以不并入本 track。
