@@ -1,4 +1,5 @@
 // Histogram Stretch Widget tests — verify UI controls and layer interaction
+#include <memory>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -117,8 +118,9 @@ bool pumpUntil( Predicate predicate, int timeoutMs = 5000 )
     timer.start();
     while ( !predicate() && timer.elapsed() < timeoutMs )
     {
+        // TE-07-F12: pure bounded event-loop pump (processEvents with a
+        // 20 ms budget already yields for events/timers) — no fixed msleep.
         QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
-        QThread::msleep( 1 );
     }
     return predicate();
 }
@@ -569,7 +571,9 @@ TEST_CASE("HistogramStretchWidget histogram equalization differs from linear str
     // equalized output for 34 is the fraction of samples <= 34, scaled to the
     // 8-bit display range.  A linear/range stretch is far below this value.
     std::vector<float> samples(16 * 16, 0.0f);
-    REQUIRE(layer->dataProvider()->block(1, layer->extent(), 16, 16) != nullptr);
+    // TE-07-F13: own the returned block so it is freed on every exit path.
+    const std::unique_ptr<QgsRasterBlock> probeBlock(layer->dataProvider()->block(1, layer->extent(), 16, 16));
+    REQUIRE(probeBlock != nullptr);
     GDALDatasetH rawDs = GDALOpen(samplePath("CCD1.dat").toUtf8().constData(), GA_ReadOnly);
     REQUIRE(rawDs != nullptr);
     REQUIRE(GDALRasterIO(GDALGetRasterBand(rawDs, 1), GF_Read, 0, 0, 16, 16,

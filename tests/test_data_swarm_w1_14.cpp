@@ -85,6 +85,20 @@ TEST_CASE( "Execution cache: invalidate/clear purge the persistent tier [F-S-dat
     // access: ensurePersistentTierLocked() latches the environment once.
     QTemporaryDir poolDir;
     REQUIRE( poolDir.isValid() );
+    // TE-05-F08: restore both env vars on every exit so later cases in this
+    // binary never see a deleted QTemporaryDir path or a forced cache flag.
+    struct EnvRestoreGuard
+    {
+        QByteArray prevFlag = qgetenv( "SICNU_ARTIFACT_CACHE" );
+        QByteArray prevDir = qgetenv( "SICNU_ARTIFACT_CACHE_DIR" );
+        const bool hadFlag = !prevFlag.isNull();
+        const bool hadDir = !prevDir.isNull();
+        ~EnvRestoreGuard()
+        {
+            if ( hadFlag ) qputenv( "SICNU_ARTIFACT_CACHE", prevFlag ); else qunsetenv( "SICNU_ARTIFACT_CACHE" );
+            if ( hadDir ) qputenv( "SICNU_ARTIFACT_CACHE_DIR", prevDir ); else qunsetenv( "SICNU_ARTIFACT_CACHE_DIR" );
+        }
+    } envGuard;
     qputenv( "SICNU_ARTIFACT_CACHE", "1" );
     qputenv( "SICNU_ARTIFACT_CACHE_DIR", poolDir.path().toUtf8() );
 

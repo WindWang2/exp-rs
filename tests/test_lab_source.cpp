@@ -1,4 +1,5 @@
 // test_lab_source.cpp — lab directory scan + lab-registry resolution
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include "recipes/lab_source.h"
@@ -95,8 +96,19 @@ TEST_CASE( "Registry resolves step-less wrappers to their D3 source", "[labsrc]"
 
 TEST_CASE( "A registered D3 alias does not compile beside its canonical stepped lab", "[labsrc]" )
 {
-  const fs::path root = fs::temp_directory_path() / "labsrc_alias_duplicate";
-  fs::remove_all( root );
+  struct TempRootGuard
+  {
+    fs::path root;
+    explicit TempRootGuard( const std::string &tag )
+      : root( fs::temp_directory_path() /
+              ( tag + "_" + std::to_string( std::random_device{}() ) ) )
+    {
+      fs::remove_all( root );
+      fs::create_directories( root );
+    }
+    ~TempRootGuard() { std::error_code ec; fs::remove_all( root, ec ); }
+  } tempGuard( "labsrc_alias_duplicate" );
+  const fs::path root = tempGuard.root;
   const fs::path labs = root / "data" / "labs";
 
   const std::string steppedWrapper = std::string( kSimpleLab ).replace(
@@ -121,13 +133,20 @@ TEST_CASE( "A registered D3 alias does not compile beside its canonical stepped 
   REQUIRE( entries.size() == 1 );
   CHECK( entries[0].canonicalId == "lab12_sar_processing" );
   CHECK( entries[0].sourcePath.find( "lab12_sar_processing.lab.json" ) != std::string::npos );
-  fs::remove_all( root );
 }
 
 TEST_CASE( "Step-less wrapper without registry stays an explicit gap", "[labsrc]" )
 {
-  const fs::path dir = fs::temp_directory_path() / "labsrc_noreg";
-  fs::remove_all( dir );
+  struct TempDirGuard
+  {
+    fs::path dir;
+    explicit TempDirGuard( const std::string &tag )
+      : dir( fs::temp_directory_path() /
+             ( tag + "_" + std::to_string( std::random_device{}() ) ) )
+    {}
+    ~TempDirGuard() { std::error_code ec; fs::remove_all( dir, ec ); }
+  } tempGuard( "labsrc_noreg" );
+  const fs::path dir = tempGuard.dir;
   write( dir / "lab12_sar_processing.lab.json", kWrapper );
 
   std::vector<LabDocumentError> errors;
@@ -234,10 +253,19 @@ TEST_CASE( "Over-deep lab-registry degrades to absent, not a throw", "[labsrc][r
 
 TEST_CASE( "Registry cannot resolve a source outside the repository", "[labsrc]" )
 {
-  const fs::path root = fs::temp_directory_path() / "labsrc_registry_containment";
-  const fs::path outside = root.parent_path() / "labsrc_registry_outside.labspec.json";
-  fs::remove_all( root );
-  fs::remove( outside );
+  struct ContainmentRootGuard
+  {
+    fs::path base;
+    ContainmentRootGuard()
+      : base( fs::temp_directory_path() /
+              ( "labsrc_containment_" + std::to_string( std::random_device{}() ) ) )
+    {
+      fs::create_directories( base );
+    }
+    ~ContainmentRootGuard() { std::error_code ec; fs::remove_all( base, ec ); }
+  } containmentGuard;
+  const fs::path root = containmentGuard.base / "root";
+  const fs::path outside = containmentGuard.base / "labsrc_registry_outside.labspec.json";
   const fs::path labs = root / "data" / "labs";
   write( labs / "lab12_sar_processing.lab.json", kWrapper );
   write( outside, kD3 );
@@ -256,6 +284,4 @@ TEST_CASE( "Registry cannot resolve a source outside the repository", "[labsrc]"
   CHECK_FALSE( entries[0].resolvedViaRegistry );
   REQUIRE( errors.size() == 1 );
   CHECK( errors[0].reason.find( "unresolved_registry_source" ) != std::string::npos );
-  fs::remove_all( root );
-  fs::remove( outside );
 }

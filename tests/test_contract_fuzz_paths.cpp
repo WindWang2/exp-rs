@@ -100,9 +100,14 @@ bool independentlyContained( const fs::path &root, const std::string &candidateT
 {
     try
     {
-        const fs::path candidate( std::u8string(
-            reinterpret_cast<const char8_t *>( candidateText.data() ),
-            candidateText.size() ) );
+        // TE-04-F10: char8_t is a distinct fundamental type — reading a char
+        // buffer through char8_t* via reinterpret_cast is strict-aliasing UB.
+        // Copy bytes explicitly instead (identical byte sequence, zero UB).
+        std::u8string u8;
+        u8.reserve( candidateText.size() );
+        for ( const char ch : candidateText )
+            u8.push_back( static_cast<char8_t>( static_cast<unsigned char>( ch ) ) );
+        const fs::path candidate( u8 );
         std::error_code ec;
         const fs::path canonicalRoot = fs::weakly_canonical( root, ec );
         if ( ec )

@@ -10,6 +10,7 @@
 //     transitive degradation: a fallback-less step on a dropped dependency is
 //     dropped (never an orphan consuming an intermediate nobody produces).
 
+#include "platform/portable.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
@@ -65,10 +66,17 @@ bool writeTextFile( const QString &path, const std::string &content )
 std::string selfExePath()
 {
 #if defined( _WIN32 )
-  char buffer[4096];
-  const DWORD length = GetModuleFileNameA( nullptr, buffer, sizeof( buffer ) );
-  if ( length > 0 && length < sizeof( buffer ) )
-    return std::string( buffer, length );
+  // Wide API + UTF-8 conversion: callers pass this to QString::fromStdString
+  // (UTF-8); GetModuleFileNameA returned ACP bytes which broke Chinese paths.
+  for ( DWORD capacity = MAX_PATH; capacity <= 32768; capacity *= 2 )
+  {
+    std::vector<wchar_t> buffer( capacity, L'\0' );
+    const DWORD size = ::GetModuleFileNameW( nullptr, buffer.data(), capacity );
+    if ( size == 0 )
+      break;
+    if ( size < capacity )
+      return sicnu::portable::utf8FromWide( std::wstring( buffer.data(), size ) );
+  }
   return {};
 #elif defined( __APPLE__ )
   std::vector<char> buffer( 4096 );

@@ -270,6 +270,7 @@ TEST_CASE( "rs:sar_network_inversion treats pair sentinels as missing (#2102)",
     REQUIRE( resultI["intersectDroppedPixels"].asInt64() == 1 );
     const std::vector<float> velocityI =
         readBand( QString::fromStdString( resultI["velocityOutput"].asString() ) );
+    REQUIRE( velocityI.size() == static_cast<size_t>( kN ) * kN ); // TE-14-F01
     REQUIRE( std::isnan( velocityI[0] ) );
     REQUIRE( velocityI[7] == Approx( 1e-3f ).margin( 1e-9f ) );
 }

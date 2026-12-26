@@ -213,9 +213,8 @@ TEST_CASE( "explain: analysis warnings never become causes [R1-agent-P3-49]",
     explain::ExplainRequest request = minimalExplainRequest( analysis );
     const Json::Value doc = explain::explainDecisionChain( request );
     // Warnings are advisory and never explain outcomes.
-    if ( doc.isMember( "causes" ) && doc["causes"].isArray() )
-    {
-        for ( const Json::Value &cause : doc["causes"] )
-            REQUIRE( cause["code"].asString() != "some_warning" );
-    }
+    REQUIRE( doc.isMember( "causes" ) ); // TE-02-F05: no silent skip when causes absent
+    REQUIRE( doc["causes"].isArray() );
+    for ( const Json::Value &cause : doc["causes"] )
+        CHECK( cause["code"].asString() != "some_warning" );
 }

@@ -2,6 +2,7 @@
 // output_export contract tests. These compile the framework TUs directly so
 // the suite stays Qt-free and fast (sicnu_add_io_test pattern, but the sources
 // under test live in sicnu_processing/framework — they carry no Qt includes).
+#include <system_error>
 #include <catch2/catch_test_macros.hpp>
 
 #include "framework/output_catalog.h"
@@ -75,6 +76,34 @@ std::string jsonEscape( const std::string &in )
     out += c;
   }
   return out;
+}
+} // namespace
+
+namespace
+{
+void makeDirSymlinkOrSkip( const std::filesystem::path &target, const std::filesystem::path &link )
+{
+    std::error_code ec;
+    std::filesystem::create_directory_symlink( target, link, ec );
+    if ( ec )
+    {
+        if ( ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted
+             || ec == std::errc::not_supported )
+            SKIP( "symlink creation privilege unavailable on this host" );
+        FAIL( "unexpected directory symlink creation error" );
+    }
+}
+void makeFileSymlinkOrSkip( const std::filesystem::path &target, const std::filesystem::path &link )
+{
+    std::error_code ec;
+    std::filesystem::create_symlink( target, link, ec );
+    if ( ec )
+    {
+        if ( ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted
+             || ec == std::errc::not_supported )
+            SKIP( "symlink creation privilege unavailable on this host" );
+        FAIL( "unexpected file symlink creation error" );
+    }
 }
 } // namespace
 
@@ -358,7 +387,7 @@ TEST_CASE( "a symlinked destination cannot smuggle an export into the governed t
   // /link → governed; the destination /link/out does not exist, so a lexical
   // comparison would see no overlap. The weakly-canonical check must.
   const auto link = dir / "link";
-  std::filesystem::create_directory_symlink( sourceDir, link );
+  makeDirSymlinkOrSkip( sourceDir, link );
   const auto smuggled = sicnu::outputs::exportOutputsToDirectory(
       { a }, ( link / "out" ).string(), {} );
   REQUIRE( smuggled.status == sicnu::outputs::ExportStatus::InvalidDestination );
@@ -368,7 +397,7 @@ TEST_CASE( "a symlinked destination cannot smuggle an export into the governed t
   // A dangling symlink destination cannot be classified safely: refuse
   // closed rather than guess.
   const auto dangling = dir / "dangling";
-  std::filesystem::create_directory_symlink( dir / "nowhere", dangling );
+  makeDirSymlinkOrSkip( dir / "nowhere", dangling );
   const auto unsafe = sicnu::outputs::exportOutputsToDirectory(
       { a }, ( dangling / "out" ).string(), {} );
   REQUIRE( unsafe.status == sicnu::outputs::ExportStatus::InvalidDestination );
@@ -425,7 +454,7 @@ TEST_CASE( "output_export does not copy a symlink source", "[outputs][export][sy
   const std::string secret = "SYMLINK-TARGET-SECRET-BYTES";
   writeFile( outside / "secret.tif", secret );
   std::filesystem::create_directories( sourceDir );
-  std::filesystem::create_symlink( outside / "secret.tif", sourceDir / "link.tif" );
+  makeFileSymlinkOrSkip( outside / "secret.tif", sourceDir / "link.tif" );
   writeFile( sourceDir / "plain.txt", "plain-ok" );
 
   sicnu::outputs::OutputRecord link = makeRecord( "task-1", "link", 1000 );
@@ -592,7 +621,7 @@ TEST_CASE( "output_export staging survives a symlink bait beside the destination
   // Dangling symlink bait sitting where staging leaves get created.
   const auto dest = dir / "out";
   std::filesystem::create_directory( dest.parent_path() );
-  std::filesystem::create_directory_symlink(
+  makeDirSymlinkOrSkip(
       dir / "nowhere", dest.parent_path() / ".exp-rs-export-bait" );
 
   const auto result = sicnu::outputs::exportOutputsToDirectory( { a }, dest.string(), {} );

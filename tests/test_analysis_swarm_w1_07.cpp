@@ -114,8 +114,11 @@ TEST_CASE( "MLP: a labels sidecar shorter than the network output is refused [F-
 
   if ( !trained.fit( X, y ) )
   {
-    // Known OpenCV 5.0.0 ANN_MLP all-NaN model: fit() refuses. Nothing to save.
-    SUCCEED( "fit() refused the model (known OpenCV 5.0.0 ANN_MLP issue)" );
+    // Known OpenCV 5.0.0 ANN_MLP all-NaN model: fit() refuses. Nothing to save,
+    // but the refusal itself must hold the backend's contract: unfitted after
+    // a refused fit (TE-02-F02 — never a bare SUCCEED).
+    CHECK_FALSE( trained.isFitted() );
+    SUCCEED( "fit() refused the model and backend is reported unfitted" );
     return;
   }
   REQUIRE( trained.save( modelPath ) );

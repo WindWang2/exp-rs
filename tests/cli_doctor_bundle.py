@@ -117,9 +117,12 @@ def main():
                         check(f"member {name} sha256 key present",
                               isinstance(entry.get("sha256"), str) and len(entry["sha256"]) == 64,
                               entry.get("sha256", "")[:16])
-                        check(f"member {name} sha256 verifiable",
-                              digest is not None and len(digest) == 64,
-                              "sha256 computed for size sanity")
+                        # TE-01-F04: comparing only len(digest)==64 was tautological —
+                        # hashlib always produces 64 hex chars. Verify integrity
+                        # against the manifest's declared digest.
+                        check(f"member {name} sha256 matches manifest",
+                              digest == entry.get("sha256"),
+                              f"actual={digest[:16]} manifest={str(entry.get('sha256', ''))[:16]}")
                 check("manifest redaction rules recorded",
                       isinstance(manifest.get("redaction"), list) and len(manifest["redaction"]) >= 1)
 

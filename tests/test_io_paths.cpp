@@ -4,6 +4,7 @@
   malformed datasets · symlinked sources.
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include "geospatial/metadata/canonical_metadata.h"
 #include "geospatial/raster/raster_reader.h"
 #include "geospatial/raster/raster_writer.h"
@@ -500,45 +501,45 @@ TEST_CASE( "FormatRegistry profileForPath sniffs a STAC marker only on a local j
 
   const fs::path item = fs::path( dir ) / "item.json";
   write( item, R"({"type":"Feature","stac_version":"1.0.0","id":"scene"})" );
-  const auto *stacItem = registry.profileForPath( item.string() );
+  const auto *stacItem = registry.profileForPath( sicnu::portable::pathToUtf8( item ) );
   REQUIRE( stacItem != nullptr );
   CHECK( stacItem->id == "STAC" );
-  const auto *stacFileUrl = registry.profileForPath( "file://" + item.string() );
+  const auto *stacFileUrl = registry.profileForPath( "file://" + sicnu::portable::pathToUtf8( item ) );
   REQUIRE( stacFileUrl != nullptr );
   CHECK( stacFileUrl->id == "STAC" );
 
   const fs::path catalog = fs::path( dir ) / "catalog.json";
   write( catalog, R"({"type":"Catalog","id":"root"})" );
-  const auto *stacCatalog = registry.profileForPath( catalog.string() );
+  const auto *stacCatalog = registry.profileForPath( sicnu::portable::pathToUtf8( catalog ) );
   REQUIRE( stacCatalog != nullptr );
   CHECK( stacCatalog->id == "STAC" );
 
   const fs::path collection = fs::path( dir ) / "collection.json";
   write( collection, R"({"type": "Collection", "id": "c"})" );
-  const auto *stacCollection = registry.profileForPath( collection.string() );
+  const auto *stacCollection = registry.profileForPath( sicnu::portable::pathToUtf8( collection ) );
   REQUIRE( stacCollection != nullptr );
   CHECK( stacCollection->id == "STAC" );
 
   // "Feature" alone is GeoJSON. A marker past the 8 KiB cap is not read.
   const fs::path feature = fs::path( dir ) / "feature.json";
   write( feature, R"({"type":"Feature","geometry":null,"properties":{}})" );
-  const auto *featureProfile = registry.profileForPath( feature.string() );
+  const auto *featureProfile = registry.profileForPath( sicnu::portable::pathToUtf8( feature ) );
   REQUIRE( featureProfile != nullptr );
   CHECK( featureProfile->id == "GeoJSON" );
 
   const fs::path features = fs::path( dir ) / "features.json";
   write( features, R"({"type":"FeatureCollection","features":[]})" );
-  const auto *plain = registry.profileForPath( features.string() );
+  const auto *plain = registry.profileForPath( sicnu::portable::pathToUtf8( features ) );
   REQUIRE( plain != nullptr );
   CHECK( plain->id == "GeoJSON" );
 
   const fs::path buried = fs::path( dir ) / "buried.json";
   write( buried, std::string( 9000, ' ' ) + "\"stac_version\"" );
-  const auto *buriedProfile = registry.profileForPath( buried.string() );
+  const auto *buriedProfile = registry.profileForPath( sicnu::portable::pathToUtf8( buried ) );
   REQUIRE( buriedProfile != nullptr );
   CHECK( buriedProfile->id == "GeoJSON" );
 
-  const auto *missing = registry.profileForPath( ( fs::path( dir ) / "absent.json" ).string() );
+  const auto *missing = registry.profileForPath( sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "absent.json" ) );
   REQUIRE( missing != nullptr );
   CHECK( missing->id == "GeoJSON" );
   const auto *remote = registry.profileForPath( "https://example.com/item.json" );
@@ -548,7 +549,7 @@ TEST_CASE( "FormatRegistry profileForPath sniffs a STAC marker only on a local j
   // A longer declared extension is not sniffed back into STAC.
   const fs::path zarr = fs::path( dir ) / "store.zarr.json";
   write( zarr, R"({"stac_version":"1.0.0"})" );
-  const auto *zarrProfile = registry.profileForPath( zarr.string() );
+  const auto *zarrProfile = registry.profileForPath( sicnu::portable::pathToUtf8( zarr ) );
   REQUIRE( zarrProfile != nullptr );
   CHECK( zarrProfile->id == "Zarr" );
 }

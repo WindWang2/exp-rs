@@ -10,6 +10,9 @@
 // `--allow-private-network` is the explicit, per-invocation opt-in.
 // `data cache prefetch` is driven over a one-item local STAC tree whose
 // asset href is the loopback fixture.
+#include <csignal>
+#include <chrono>
+#include <poll.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -59,18 +62,39 @@ std::vector<std::string> splitWords( const std::string &text )
 /// metacharacter is passed to exec as literal argv text.
 RunResult runCli( const std::string &args )
 {
+  // TE-11-F11: RAII for descriptors and spawn actions; bounded poll() read so
+  // a hung CLI (or a child that inherited stdout and never exits) cannot hang
+  // the suite forever. Any REQUIRE failure closes fds via guards and, after
+  // spawn, any timeout kills and reaps the child.
   int pipeFds[2] = { -1, -1 };
-  REQUIRE( ::pipe( pipeFds ) == 0 );
+  struct FdsGuard
+  {
+    int *fds;
+    ~FdsGuard()
+    {
+      if ( fds[0] >= 0 ) ::close( fds[0] );
+      if ( fds[1] >= 0 ) ::close( fds[1] );
+    }
+  } fdsGuard{ pipeFds };
+
+  if ( ::pipe( pipeFds ) != 0 )
+    FAIL( "pipe() failed for CLI runner" );
 
   posix_spawn_file_actions_t actions;
-  REQUIRE( posix_spawn_file_actions_init( &actions ) == 0 );
-  REQUIRE( posix_spawn_file_actions_adddup2( &actions, pipeFds[1], STDOUT_FILENO ) == 0 );
-  REQUIRE( posix_spawn_file_actions_addopen( &actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0 ) == 0 );
-  REQUIRE( posix_spawn_file_actions_addclose( &actions, pipeFds[0] ) == 0 );
-  REQUIRE( posix_spawn_file_actions_addclose( &actions, pipeFds[1] ) == 0 );
+  if ( posix_spawn_file_actions_init( &actions ) != 0 )
+    FAIL( "posix_spawn_file_actions_init failed" );
+  struct ActionsGuard { posix_spawn_file_actions_t *a; ~ActionsGuard() { posix_spawn_file_actions_destroy( a ); } }
+  actionsGuard{ &actions };
+
+  if ( posix_spawn_file_actions_adddup2( &actions, pipeFds[1], STDOUT_FILENO ) != 0
+       || posix_spawn_file_actions_addopen( &actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0 ) != 0
+       || posix_spawn_file_actions_addclose( &actions, pipeFds[0] ) != 0
+       || posix_spawn_file_actions_addclose( &actions, pipeFds[1] ) != 0 )
+    FAIL( "posix_spawn file actions setup failed" );
 
   std::vector<std::string> words = splitWords( std::string( SICNU_TEST_CLI ) + " " + args );
-  REQUIRE( words.size() >= 2 );
+  if ( words.size() < 2 )
+    FAIL( "CLI command words unexpectedly short" );
   std::vector<char *> argv;
   argv.reserve( words.size() + 1 );
   for ( std::string &word : words )
@@ -79,24 +103,61 @@ RunResult runCli( const std::string &args )
 
   pid_t pid = -1;
   const int spawnError = posix_spawnp( &pid, argv[0], &actions, nullptr, argv.data(), environ );
-  posix_spawn_file_actions_destroy( &actions );
-  REQUIRE( spawnError == 0 );
-  REQUIRE( ::close( pipeFds[1] ) == 0 );
+  if ( spawnError != 0 )
+    FAIL( "posix_spawnp failed for CLI" );
+  if ( ::close( pipeFds[1] ) == 0 )
+    pipeFds[1] = -1;
 
   char buffer[4096];
-  ssize_t readCount = 0;
   RunResult result;
-  while ( ( readCount = ::read( pipeFds[0], buffer, sizeof( buffer ) ) ) > 0 )
-    result.output.append( buffer, static_cast<size_t>( readCount ) );
-  REQUIRE( ::close( pipeFds[0] ) == 0 );
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 30 );
+  bool timedOut = false;
+  for ( ;; )
+  {
+    const auto now = std::chrono::steady_clock::now();
+    const auto remainingMs =
+      std::chrono::duration_cast<std::chrono::milliseconds>( deadline - now ).count();
+    if ( remainingMs <= 0 )
+    {
+      timedOut = true;
+      break;
+    }
+    struct pollfd pfd{};
+    pfd.fd = pipeFds[0];
+    pfd.events = POLLIN;
+    const int pr = ::poll( &pfd, 1, static_cast<int>( remainingMs > 2000 ? 2000 : remainingMs ) );
+    if ( pr < 0 )
+    {
+      if ( errno == EINTR )
+        continue;
+      break;
+    }
+    if ( pr == 0 )
+      continue;
+    if ( pfd.revents & ( POLLIN | POLLHUP | POLLERR ) )
+    {
+      const ssize_t n = ::read( pipeFds[0], buffer, sizeof( buffer ) );
+      if ( n > 0 )
+        result.output.append( buffer, static_cast<size_t>( n ) );
+      else if ( n == 0 )
+        break; // EOF — writer closed
+    }
+  }
+  if ( pipeFds[0] >= 0 && ::close( pipeFds[0] ) == 0 )
+    pipeFds[0] = -1;
 
+  if ( timedOut )
+    ::kill( pid, SIGKILL );
   int status = 0;
   pid_t waited = -1;
   do
   {
     waited = ::waitpid( pid, &status, 0 );
   } while ( waited < 0 && errno == EINTR );
-  REQUIRE( waited == pid );
+  if ( timedOut )
+    FAIL( "CLI timed out after 30 s (killed and reaped)" );
+  if ( waited != pid )
+    FAIL( "waitpid failed for CLI child" );
   result.exitCode = WIFEXITED( status ) ? WEXITSTATUS( status ) : -1;
   return result;
 }

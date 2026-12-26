@@ -7,6 +7,8 @@
 // definition's declaration order, resume placeholder resolution is port-aware
 // and shared with fresh dispatch, resolvedParams reflect what actually ran,
 // and a run owned by a live process cannot be resumed from another owner.
+#include <vector>
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -229,12 +231,12 @@ bool waitForDirEntry( const QString &path, const QStringList &patterns, int time
 /// Samples the read-only coordinator queries continuously until @p finished
 /// reports that the artificially delayed checkpoint operation is over. Unlike
 /// the former one-shot 80 ms sleep, this has no single vulnerable timing
-/// window: any mutex inversion inside the delayed operation is observed by
-/// one of the samples no matter when the worker is scheduled.
+/// window: any query blocked by a held m_mutex stalls for nearly the full
+/// ~400 ms artificial hold, so the maximum sample must stay well below 400 ms.
 void requireCoordinatorQueriesResponsive( WorkflowRunCoordinator &coordinator,
                                           const std::function<bool()> &finished )
 {
-    int samples = 0;
+    std::vector<long long> queryTimesMs;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( 2000 );
     while ( !finished() && std::chrono::steady_clock::now() < deadline )
     {
@@ -245,12 +247,21 @@ void requireCoordinatorQueriesResponsive( WorkflowRunCoordinator &coordinator,
         const auto queryMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                  std::chrono::steady_clock::now() - t0 )
                                  .count();
-        REQUIRE( queryMs < 100 );
-        ++samples;
+        queryTimesMs.push_back( queryMs );
         std::this_thread::yield();
     }
-    REQUIRE( samples > 0 );
+    REQUIRE( !queryTimesMs.empty() );
     REQUIRE( finished() );
+    // TE-18-F06 (review REV-A01): gate on the MAXIMUM sample, not the median —
+    // this loop spins and appends mostly 0 ms samples, so one ~400 ms m_mutex hold
+    // yields a single ~400 ms sample amid hundreds of 0 ms samples (median stays
+    // 0 and would mask the inversion). 250 ms tolerates single >100 ms scheduler
+    // preemption spikes while sitting 150 ms below the ~400 ms lock-hold window.
+    std::sort( queryTimesMs.begin(), queryTimesMs.end() );
+    const long long medianMs = queryTimesMs[queryTimesMs.size() / 2];
+    INFO( "samples=" << queryTimesMs.size() << " median query ms=" << medianMs
+                     << " max query ms=" << queryTimesMs.back() );
+    REQUIRE( queryTimesMs.back() < 250 );
 }
 
 } // namespace

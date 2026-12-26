@@ -16,6 +16,7 @@
 // RED stage: assertions use ONLY the baseline public API, so they compile and
 // fail cleanly on the baseline. Behaviour assertions needing the new
 // test-injection seam are added after the production fix.
+#include <gdal.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include <qgsapplication.h>
@@ -58,6 +59,20 @@ void ensureQgisApplication()
 QString writeArtifact( QTemporaryDir &dir, const QString &name )
 {
   const QString path = dir.filePath( name );
+  if ( name.endsWith( QStringLiteral( ".tif" ), Qt::CaseInsensitive ) )
+  {
+    // TE-13-F04: ".tif" rows used to contain literal "x" text — a raster
+    // loadRasterLayer() cannot open, while suffix-based artifactKind() still
+    // said Raster. Write an actual loadable 4x4 GeoTIFF so "real raster"
+    // parity tests exercise loadable products too.
+    GDALAllRegister();
+    GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+    REQUIRE( driver != nullptr );
+    GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), 4, 4, 1, GDT_Byte, nullptr );
+    REQUIRE( ds != nullptr );
+    GDALClose( ds );
+    return path;
+  }
   QFile file( path );
   REQUIRE( file.open( QIODevice::WriteOnly ) );
   REQUIRE( file.write( "x" ) == 1 );

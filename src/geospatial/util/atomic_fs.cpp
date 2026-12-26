@@ -362,7 +362,41 @@ bool removeFileQuiet( const std::string &path )
   return !ec;
 }
 
-std::vector<std::string> sidecarsFor( const std::string &mainPath )
+namespace
+{
+
+// Recognized dataset extension (lowercased) of @p mainPath, or "" when the
+// name carries none of the known raster/vector extensions.
+std::string mainExtensionOf( const std::string &mainPath )
+{
+  auto asciiLower = []( std::string s ) {
+    for ( char &c : s )
+      if ( c >= 'A' && c <= 'Z' )
+        c = static_cast<char>( c - 'A' + 'a' );
+    return s;
+  };
+  static const char *kMainExtensions[] = { ".shp", ".gpkg", ".tif", ".nc", ".jpg", ".jpeg" };
+  for ( const char *mainExtension : kMainExtensions )
+  {
+    const std::size_t extLen = strlen( mainExtension );
+    if ( mainPath.size() > extLen
+         && asciiLower( mainPath.substr( mainPath.size() - extLen ) ) == mainExtension )
+      return mainExtension;
+  }
+  return {};
+}
+
+// Sidecar candidates of @p mainPath. The conditional entries are keyed on
+// BOTH main extensions of a publish pair (own + peer), never on file
+// existence: the staged and target vectors then stay index-aligned even when
+// the staged spelling carries an extension the target lacks (or vice versa).
+// #2768 keyed them on each path's own extension, which only aligns while both
+// spellings share one: a staged "x.shp" onto an extensionless target made the
+// staged vector one entry longer than the target's and the staged-indexed
+// loops in publishStagedGroup() read past targetSidecars / hadTarget.
+std::vector<std::string> sidecarsForPair( const std::string &mainPath,
+                                          const std::string &ownExt,
+                                          const std::string &peerExt )
 {
   // Shapefile-family sidecars and world files share the main file's stem
   // (X.shp → X.shx/X.dbf, X.tif → X.tfw); PAM (.aux.xml), external overviews
@@ -374,39 +408,20 @@ std::vector<std::string> sidecarsFor( const std::string &mainPath )
                                          ".qpj", ".cpg", ".sbn", ".sbx", ".qix" };
   static const char *kAppendedSuffixes[] = { ".aux", ".aux.xml", ".ovr",
                                              ".sicnu-manifest.json" };
-
-  auto asciiLower = []( std::string s ) {
-    for ( char &c : s )
-      if ( c >= 'A' && c <= 'Z' )
-        c = static_cast<char>( c - 'A' + 'a' );
-    return s;
+  const std::string stem =
+    ownExt.empty() ? mainPath : mainPath.substr( 0, mainPath.size() - ownExt.size() );
+  const auto either = [&]( const char *extension ) {
+    return ownExt == extension || peerExt == extension;
   };
-
-  std::string stem = mainPath;
-  std::string lowerExt;
-  static const char *kMainExtensions[] = { ".shp", ".gpkg", ".tif", ".nc", ".jpg", ".jpeg" };
-  for ( const char *mainExtension : kMainExtensions )
-  {
-    const std::size_t extLen = strlen( mainExtension );
-    if ( mainPath.size() > extLen
-         && asciiLower( mainPath.substr( mainPath.size() - extLen ) ) == mainExtension )
-    {
-      stem = mainPath.substr( 0, mainPath.size() - extLen );
-      lowerExt = mainExtension;
-      break;
-    }
-  }
 
   std::vector<std::string> sidecars;
   for ( const char *suffix : kStemSuffixes )
     sidecars.push_back( stem + suffix );
-  // Conditional entries keyed ONLY on lowerExt (identical for staged and
-  // target of a group), never on file existence — keeps index pairing exact.
-  if ( lowerExt == ".shp" )
+  if ( either( ".shp" ) )
     sidecars.push_back( stem + ".shp.xml" );
-  if ( lowerExt == ".tif" )
+  if ( either( ".tif" ) )
     sidecars.push_back( stem + ".tfw" );
-  else if ( lowerExt == ".jpg" || lowerExt == ".jpeg" )
+  else if ( either( ".jpg" ) || either( ".jpeg" ) )
   {
     sidecars.push_back( stem + ".jgw" );
     sidecars.push_back( stem + ".jpw" );
@@ -414,6 +429,14 @@ std::vector<std::string> sidecarsFor( const std::string &mainPath )
   for ( const char *suffix : kAppendedSuffixes )
     sidecars.push_back( mainPath + suffix );
   return sidecars;
+}
+
+} // namespace
+
+std::vector<std::string> sidecarsFor( const std::string &mainPath )
+{
+  const std::string extension = mainExtensionOf( mainPath );
+  return sidecarsForPair( mainPath, extension, extension );
 }
 
 void discardStaged( const std::string &stagedMainPath )
@@ -782,8 +805,15 @@ void publishStagedGroup( const std::string &stagedMainPath, const std::string &t
   // Auto-recover any leftover journal from previous interrupted runs
   recoverDatasetGroup( targetMainPath );
 
-  const std::vector<std::string> stagedSidecars = sidecarsFor( stagedMainPath );
-  const std::vector<std::string> targetSidecars = sidecarsFor( targetMainPath );
+  // One suffix table for the pair: conditional entries are keyed on both
+  // main extensions, so the staged and target vectors are index-aligned even
+  // when the staged spelling carries no (or a different) extension.
+  const std::string stagedExtension = mainExtensionOf( stagedMainPath );
+  const std::string targetExtension = mainExtensionOf( targetMainPath );
+  const std::vector<std::string> stagedSidecars =
+    sidecarsForPair( stagedMainPath, stagedExtension, targetExtension );
+  const std::vector<std::string> targetSidecars =
+    sidecarsForPair( targetMainPath, targetExtension, stagedExtension );
 
   // #1701 (R2 hardening): sweep STALE member backups BEFORE the journal
   // names them — but never delete the last surviving copy. Two residue

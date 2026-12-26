@@ -1692,7 +1692,7 @@ TEST_CASE( "missing worker binary fails fast with a typed diagnostic (hardening 
     sicnu::plugins::PluginHostProcessSession::SpawnOptions options;
     options.workerPath = "/nonexistent/sicnu/exprs_plugin_host_worker_missing";
     options.pluginId = "org.exprs.test.missing-worker-p15";
-    options.handshakeTimeoutMs = 15000;
+    options.handshakeTimeoutMs = 3000; // TE-10-F08: structured budget for bound below
 
     exprs::PluginDiagnosticLog diagnostics;
     const auto started = std::chrono::steady_clock::now();
@@ -1706,7 +1706,7 @@ TEST_CASE( "missing worker binary fails fast with a typed diagnostic (hardening 
     // Fast typed refusal, with an order-of-magnitude margin below the full
     // handshake deadline. A regression to the wait-for-handshake path cannot
     // pass this bound (and would cost the full 15 s before failing).
-    CHECK( elapsedMs < 1000 );
+    CHECK( elapsedMs < options.handshakeTimeoutMs / 3 ); // TE-10-F08: derived from structured timeout
     bool typedFailure = false;
     for ( const PluginDiagnostic &item : diagnostics.items() )
     {

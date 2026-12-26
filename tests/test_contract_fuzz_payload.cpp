@@ -21,6 +21,7 @@
 // test_exprs_ipc.cpp — this file adds the mutation corpus.
 //
 // Deterministic seeds + hard caps (≤512 B inputs, ≤200 iterations/seed).
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include "exprs/ipc_envelope.h"
@@ -844,6 +845,7 @@ TEST_CASE( "plugin index fuzz: applyPins ignores hand-edited entries",
     CHECK( upgraded[ "plugins" ][ 0 ][ "pin" ].asString() == "upgrade" );
 
     // Hand-edited / hostile index entries: total, left untouched, no throw.
+    int objectPluginIterations = 0;
     for ( const uint64_t seed : { 71ull, 0x1D3A5ull } )
     {
         BoundedRandom random( seed );
@@ -854,9 +856,14 @@ TEST_CASE( "plugin index fuzz: applyPins ignores hand-edited entries",
             REQUIRE_NOTHROW( annotated = exprs::PluginIndex::applyPins(
                                  mutated, { { "com.example.plugin", "1.2.3" } } ) );
 
-            if ( mutated.isObject() && mutated["plugins"].isArray()
-                 && annotated.isObject() && annotated["plugins"].isArray() )
+            if ( mutated.isObject() && mutated["plugins"].isArray() )
             {
+                // TE-04-F04: when the INPUT is a valid object with plugins array,
+                // applyPins returning null / non-object / non-array plugins must
+                // fail loudly, never silently skip the body below.
+                REQUIRE( annotated.isObject() );
+                REQUIRE( annotated["plugins"].isArray() );
+                ++objectPluginIterations;
                 const Json::Value &beforePlugins = mutated["plugins"];
                 const Json::Value &afterPlugins = annotated["plugins"];
                 REQUIRE( afterPlugins.size() == beforePlugins.size() );
@@ -891,6 +898,7 @@ TEST_CASE( "plugin index fuzz: applyPins ignores hand-edited entries",
             }
         }
     }
+    CHECK( objectPluginIterations > 0 ); // corpus must exercise the branch (TE-04-F04)
 }
 
 TEST_CASE( "envelope and schema size boundary: caps do not reject legal input",
@@ -1029,9 +1037,15 @@ TEST_CASE( "manifest file fuzz: loadManifestFromFile is total on hostile files",
     // plugin.json it likes. Depth bombs and wrong-typed payloads must be
     // typed ManifestInvalidJson / field errors, never a stack overflow or an
     // exception out of the loader.
-    const fs::path directory = fs::temp_directory_path() / "sicnu-fuzz-manifest";
+    // TE-04-F12: unique directory per run + RAII removal on exit.
+    struct DirGuard
+    {
+        fs::path path;
+        ~DirGuard() { std::error_code ec; fs::remove_all( path, ec ); }
+    } dirGuard{ fs::temp_directory_path() /
+                ( "sicnu-fuzz-manifest-" + std::to_string( std::random_device{}() ) ) };
+    const fs::path directory = dirGuard.path;
     std::error_code ec;
-    fs::remove_all( directory, ec );
     fs::create_directories( directory, ec );
     const std::string manifestPath = ( directory / "plugin.json" ).generic_string();
 

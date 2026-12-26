@@ -342,10 +342,20 @@ TEST_CASE( "TPS bending energy matches the 8-pi WtKW identity",
 
     // The working set is bounded (2048 knots); over the cap refuses before
     // any O(n²)/O(n³) work.
+    // TE-10-F04: use 2049 NON-collinear knots on a 2D grid with a non-affine
+    // target mapping so removing the 2048 knot cap would let fit() SUCCEED.
+    // Collinear points failed for rank deficiency regardless of the cap.
     std::vector<std::pair<double, double>> tooMany;
+    std::vector<std::pair<double, double>> targets;
     tooMany.reserve( 2049 );
+    targets.reserve( 2049 );
     for ( int i = 0; i < 2049; ++i )
-        tooMany.emplace_back( i, 0.0 );
+    {
+        const double x = static_cast<double>( i % 46 );
+        const double y = static_cast<double>( i / 46 );
+        tooMany.emplace_back( x, y );
+        targets.emplace_back( x + 0.25 * x * y, y - 0.1 * x * y );
+    }
     rs::algorithms::TpsInterpolator overCap;
-    CHECK_FALSE( overCap.fit( tooMany, tooMany ) );
+    CHECK_FALSE( overCap.fit( tooMany, targets ) );
 }

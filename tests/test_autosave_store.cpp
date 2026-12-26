@@ -12,6 +12,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <json/json.h>
 #include "platform/portable.h"
@@ -28,6 +29,20 @@ std::filesystem::path makeTempDir( const char *tag )
   const auto dir = base / ( tag + std::to_string( sicnu::portable::pid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
+  // TE-03-F05: process-exit RAII removes every directory this run created,
+  // including ones belonging to cases that failed midway.
+  struct Registry
+  {
+    std::vector<std::filesystem::path> dirs;
+    ~Registry()
+    {
+      std::error_code ec;
+      for ( const auto &d : dirs )
+        std::filesystem::remove_all( d, ec );
+    }
+  };
+  static Registry registry;
+  registry.dirs.push_back( dir );
   return dir;
 }
 

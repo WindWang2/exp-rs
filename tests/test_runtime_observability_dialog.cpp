@@ -10,6 +10,7 @@
   * source-scan gate: the dialog source carries no destructive calls
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
@@ -145,7 +146,8 @@ TEST_CASE( "RuntimeObservabilityDialog exports the most recent metrics records",
   REQUIRE( dialog.exportMetrics( jsonPath, QStringLiteral( "json" ), 5 ) );
 
   {
-    std::ifstream csvIn( csvPath.toStdString(), std::ios::binary );
+    std::ifstream csvIn( sicnu::portable::pathFromUtf8( csvPath.toStdString() ), std::ios::binary ); // TE-16-F08
+    REQUIRE( csvIn.good() );
     const std::string csv( ( std::istreambuf_iterator<char>( csvIn ) ),
                            std::istreambuf_iterator<char>() );
     CHECK( csv.starts_with( "run,status,duration_ms,ts_ms,detail\r\n" ) );
@@ -156,7 +158,7 @@ TEST_CASE( "RuntimeObservabilityDialog exports the most recent metrics records",
     CHECK( csv.find( "noise-run" ) == std::string::npos ); // filter holds
   }
   {
-    std::ifstream jsonIn( jsonPath.toStdString(), std::ios::binary );
+    std::ifstream jsonIn( sicnu::portable::pathFromUtf8( jsonPath.toStdString() ), std::ios::binary ); // TE-16-F08
     REQUIRE( jsonIn.good() );
     Json::Value doc;
     Json::CharReaderBuilder builder;

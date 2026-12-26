@@ -8,6 +8,9 @@
 //   * a holder that DIES releases the lock at process death: after a REAL
 //     child hard-exit mid-run the parent deterministically resumes the
 //     journal (committed tiles reused, byte-equal output).
+#include <functional>
+#include <exception>
+#include <chrono>
 #include <catch2/catch_test_macros.hpp>
 
 #include "runtime/chunk/exclusive_path_lock.h"
@@ -237,9 +240,38 @@ TEST_CASE( "#1766 second execute on the same statePath fails closed while the fi
     cb.consume = []( const TilePayload & ) {};
     cb.publish = [] {};
 
+    // TE-11-F17: capture worker exceptions instead of letting them escape a
+    // std::thread (std::terminate), release the compute gate exactly once on
+    // EVERY exit path, and always join before unwinding past runner.
+    std::atomic<bool> releaseOnceFlag{ false };
+    auto releaseComputeOnce = [&releaseCompute, &releaseOnceFlag]() {
+        bool expected = false;
+        if ( releaseOnceFlag.compare_exchange_strong( expected, true ) )
+        {
+            try { releaseCompute.set_value(); } catch ( ... ) {}
+        }
+    };
+    std::exception_ptr workerError;
     TileRunCancelSource noCancel;
-    std::thread runner( [&] { first.execute( noCancel, cb ); } );
-    computeGate.wait(); // first.execute holds the lock inside compute
+    std::thread runner( [&] {
+        try { first.execute( noCancel, cb ); }
+        catch ( ... ) { workerError = std::current_exception(); }
+    } );
+    struct RunJoinGuard
+    {
+        std::function<void()> releaseFn;
+        std::thread &th;
+        ~RunJoinGuard()
+        {
+            releaseFn();
+            if ( th.joinable() )
+                th.join();
+        }
+    } runGuard{ releaseComputeOnce, runner };
+
+    // Bounded wait: worker exception before compute must fail cleanly, never hang.
+    const bool enteredOk = computeGate.wait_for( std::chrono::seconds( 10 ) )
+                           == std::future_status::ready;
 
     // Same process, second object, same statePath: typed refusal.
     ResumableTileRun second( lockSpec(), cfg );
@@ -253,8 +285,11 @@ TEST_CASE( "#1766 second execute on the same statePath fails closed while the fi
     CHECK_THROWS_AS( second.execute( noCancel, cb2 ), ChunkRunLockHeld );
     CHECK_THROWS_AS( second.abandon(), ChunkRunLockHeld );
 
-    releaseCompute.set_value();
+    releaseComputeOnce();
     runner.join();
+
+    REQUIRE( enteredOk );
+    REQUIRE( workerError == nullptr ); // worker finished without uncaught exception
 
     // Owner released: the second run may now take the state (marker already
     // written by the first ⇒ alreadyPublished, zero work).

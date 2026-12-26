@@ -82,7 +82,10 @@ print('published-message-ok')
 
   QProcess process;
   process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
-  process.start( QStringLiteral( "python3" ), { QStringLiteral( "-c" ), probe, pluginPath } );
+  // TE-07-F09: SICNU_PYTHON_EXECUTABLE is harness-injected (also on Windows
+  // where a `python3` alias often does not exist); fallback only outside CTest.
+  process.start( qEnvironmentVariable( "SICNU_PYTHON_EXECUTABLE", "python3" ),
+                 { QStringLiteral( "-c" ), probe, pluginPath } );
   REQUIRE( process.waitForFinished( 60000 ) );
   const std::string stderrText = process.readAllStandardError().toStdString();
   INFO( "stderr: " << stderrText );

@@ -128,15 +128,21 @@ TEST_CASE( "Manifest parsing rejects contract violations", "[cli_batch]" )
         const char *json;
         const char *expectedIn;
     };
+    // Every case carries a VALID non-empty task list unless the empty-array
+    // guard itself is under test: the product refuses an empty 'tasks' before
+    // the version / policy / variables checks (X-IO-02-F04 — running zero
+    // tasks would report success for doing nothing), so `"tasks": []` inputs
+    // never reached the check they were written for.
     const std::vector<Case> cases = {
         { R"( {"tasks": "nope"} )", "tasks" },
-        { R"( {"version": 2, "tasks": []} )", "version" },
-        { R"( {"policy": {"on_error": "explode"}, "tasks": []} )", "on_error" },
-        { R"( {"policy": {"typo": true}, "tasks": []} )", "policy key" },
-        { R"( {"policy": {"on_error": {"x":1}}, "tasks": []} )", "must be a string" },
+        { R"( {"tasks": []} )", "empty" },
+        { R"( {"version": 2, "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "version" },
+        { R"( {"policy": {"on_error": "explode"}, "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "on_error" },
+        { R"( {"policy": {"typo": true}, "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "policy key" },
+        { R"( {"policy": {"on_error": {"x":1}}, "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "must be a string" },
         { R"( {"polcy": {"on_error": "fail-fast"}, "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "unknown manifest key" },
         { R"( {"varibles": {"a": 1}, "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "unknown manifest key" },
-        { R"( {"variables": "x", "tasks": []} )", "variables" },
+        { R"( {"variables": "x", "tasks": [ {"id":"a","operator":"rs:x"} ]} )", "variables" },
         { R"( {"tasks": [ {"id":"a","operator":""} ]} )", "operator" },
         { R"( {"tasks": [ {"operator":"rs:x"} ]} )", "id" },
         { R"( {"tasks": [ {"id":"bad id!","operator":"rs:x"} ]} )", "id" },
@@ -428,9 +434,10 @@ TEST_CASE("params_file resolves beside a Unicode manifest and cannot escape it (
 {
     using namespace sicnu::cli::batch;
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path()
-        / sicnu::portable::pathFromUtf8("批次-manifest-" + std::to_string(std::random_device{}()));
-    fs::create_directories(root);
+    // RAII root: a failing REQUIRE between the writes and the former trailing
+    // remove_all() used to leak the Unicode directory (TE-04-F11).
+    ScopedTempDir tmp;
+    const fs::path root = tmp.root;
     const auto writeJson = [](const fs::path &path, const std::string &text) {
         writeTextFile(path, text);
     };
@@ -454,5 +461,4 @@ TEST_CASE("params_file resolves beside a Unicode manifest and cannot escape it (
     REQUIRE(escape.records.size() == 1);
     CHECK(escape.records[0].exitCode == 6);
     CHECK(escape.records[0].error.find("escapes manifest directory") != std::string::npos);
-    fs::remove_all(root);
 }

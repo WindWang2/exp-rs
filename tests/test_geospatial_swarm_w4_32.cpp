@@ -245,8 +245,10 @@ TEST_CASE( "vector inspect: cheap envelope is not upgraded to exact [F-S-geospat
   writeText( path, R"({"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[1,2]}}]})" );
   const VectorMetadata metadata = inspectVector( path );
   REQUIRE_FALSE( metadata.layers.empty() );
-  if ( metadata.layers.front().hasExtent )
-    CHECK_FALSE( metadata.layers.front().extentExact );
+  // TE-06-F08: a single-point GeoJSON must report an extent — guarding on
+  // hasExtent alone made a total extent-loss regression pass with 0 checks.
+  REQUIRE( metadata.layers.front().hasExtent );
+  CHECK_FALSE( metadata.layers.front().extentExact );
 }
 
 TEST_CASE( "vector inspect: exactness contract is conservative documentation [R1-geospatial-P3-18]",

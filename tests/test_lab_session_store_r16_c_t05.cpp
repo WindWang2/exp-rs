@@ -183,8 +183,8 @@ TEST_CASE( "r16-c-t05: session identity must stay coherent across a load",
 TEST_CASE( "r16-c-t05: unicode store root round-trips and read-only roots fail typed",
            "[lab_runtime][store][r16_c_t05][verification]" )
 {
-  // Unicode root: the student-facing store root may contain non-ASCII path
-  // components (locale homes); save/load/list must be byte-stable there.
+  // Unicode root: save/load/list must be byte-stable on EVERY platform
+  // (including Windows wide paths — never skipped for a permission premise).
   const std::string root = makeRoot( "unicode_实验室根目录" );
   {
     sicnu::lab::LabSessionStore store( root );
@@ -194,28 +194,39 @@ TEST_CASE( "r16-c-t05: unicode store root round-trips and read-only roots fail t
     REQUIRE( loaded.value.sessionId == session.sessionId );
     REQUIRE( store.listSessionIds().size() == 1 );
 
-    // Read-only LAB directory (the session file's own directory): a save
-    // must fail typed, leave the previous generation intact, and never
-    // leave a half-written file behind. The root itself stays traversable
-    // so loads keep working.
-    const std::string labDir = root + "/lab90_unicode";
-    std::filesystem::permissions( labDir, std::filesystem::perms::owner_read |
-                                             std::filesystem::perms::owner_exec |
-                                             std::filesystem::perms::group_read |
-                                             std::filesystem::perms::group_exec |
-                                             std::filesystem::perms::others_read |
-                                             std::filesystem::perms::others_exec );
-    auto advanced = loaded.value;
-    REQUIRE( sicnu::lab::recordExecutionRef( advanced, "artifact", "ref-2" ).ok );
-    const auto refused = store.save( advanced );
-    REQUIRE_FALSE( refused.ok );
-    REQUIRE( refused.diagnostics.front().code == "lab.session.io" );
+#ifndef _WIN32
+    // TE-07-F07 (review REV-A03): only the POSIX write-bit sub-block is gated
+    // (NTFS ACLs and root/CAP_DAC_OVERRIDE do not enforce owner_write bits),
+    // via plain scope guard — never a whole-case SKIP. RAII restores perms.
+    if ( ::geteuid() != 0 )
+    {
+      const std::string labDir = root + "/lab90_unicode";
+      struct DirPermGuard
+      {
+        std::string dir;
+        ~DirPermGuard()
+        {
+          std::error_code ec;
+          std::filesystem::permissions( dir, std::filesystem::perms::owner_all, ec );
+        }
+      } permGuard{ labDir };
+      std::filesystem::permissions( labDir, std::filesystem::perms::owner_read |
+                                               std::filesystem::perms::owner_exec |
+                                               std::filesystem::perms::group_read |
+                                               std::filesystem::perms::group_exec |
+                                               std::filesystem::perms::others_read |
+                                               std::filesystem::perms::others_exec );
+      auto advanced = loaded.value;
+      REQUIRE( sicnu::lab::recordExecutionRef( advanced, "artifact", "ref-2" ).ok );
+      const auto refused = store.save( advanced );
+      REQUIRE_FALSE( refused.ok );
+      REQUIRE( refused.diagnostics.front().code == "lab.session.io" );
 
-    const auto reloaded = store.load( session.sessionId, "fp-lab90_unicode" );
-    REQUIRE( reloaded.ok );
-    REQUIRE( reloaded.value.lastSeq == loaded.value.lastSeq );
-    std::error_code permEc;
-    std::filesystem::permissions( labDir, std::filesystem::perms::owner_all, permEc );
+      const auto reloaded = store.load( session.sessionId, "fp-lab90_unicode" );
+      REQUIRE( reloaded.ok );
+      REQUIRE( reloaded.value.lastSeq == loaded.value.lastSeq );
+    }
+#endif
   }
   std::filesystem::remove_all( root );
 }

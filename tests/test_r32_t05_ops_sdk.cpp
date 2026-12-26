@@ -39,15 +39,6 @@ using namespace exprs;
 
 namespace {
 
-std::string uniqueTemp(const char *tag)
-{
-    auto base = std::filesystem::temp_directory_path() /
-                (std::string("r32_t05_ops_") + tag + "." + std::to_string(sicnu_test::pid()));
-    std::filesystem::remove_all(base);
-    std::filesystem::create_directories(base);
-    return sicnu::portable::pathToUtf8(base);
-}
-
 OpsRunRequest ndviRequest()
 {
     OpsRunRequest req;
@@ -628,4 +619,18 @@ TEST_CASE("deep trusted-manifest stores fail closed without throwing", "[r32t05]
     REQUIRE_NOTHROW(installOk = PluginPackage::install(source, installed, log));
     CHECK_FALSE(installOk);
     CHECK(log.hasErrors());
+    // TE-14-F04: product builds `"invalid trusted manifest store: " + parseError`
+    // where parseError is EMPTY when parseBounded succeeded but !store.isObject()
+    // rejected the outer array. Assert the message carries a NON-EMPTY parseError
+    // suffix — proving the bounded reader (stackLimit) rejected depth 40 before
+    // the isObject() check could mask a stackLimit regression.
+    const std::string prefix = "invalid trusted manifest store: ";
+    bool sawParseErrorRefusal = false;
+    for ( const auto &item : log.items() )
+    {
+        const auto pos = item.message.find( prefix );
+        if ( pos != std::string::npos && pos + prefix.size() < item.message.size() )
+            sawParseErrorRefusal = true;
+    }
+    CHECK( sawParseErrorRefusal );
 }

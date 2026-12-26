@@ -4,6 +4,7 @@
   float→byte and silent CRS guessing are forbidden.
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include "geospatial/convert/raster_convert.h"
 #include "geospatial/cog/cog_presets.h"
 #include "geospatial/gdal_guard.h"
@@ -32,14 +33,14 @@ std::string scratch( const std::string &name )
   std::error_code ec;
   fs::remove_all( dir, ec ); // idempotent suites: start from a clean scratch
   fs::create_directories( dir );
-  return dir.string();
+  return sicnu::portable::pathToUtf8( dir ); // TE-07-F03: UTF-8 path strings
 }
 } // namespace
 
 TEST_CASE( "scale/offset/unit round-trip through GTiff conversions", "[io][fidelity][scaling]" )
 {
   const std::string dir = scratch( "scaling" );
-  const std::string source = ( fs::path( dir ) / "src.tif" ).string();
+  const std::string source = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "src.tif" );
   sicnu::geo::RasterBandSpec spec;
   spec.dtype = "Float32";
   spec.hasNoData = true;
@@ -60,7 +61,7 @@ TEST_CASE( "scale/offset/unit round-trip through GTiff conversions", "[io][fidel
   writer.finalize();
 
   // DEFLATE GTiff → GTiff keeps the calibration vocabulary exactly.
-  const std::string target = ( fs::path( dir ) / "out.tif" ).string();
+  const std::string target = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "out.tif" );
   sicnu::geo::TranslateOptions options;
   options.creationOptions = { "COMPRESS=DEFLATE" };
   sicnu::geo::translateRaster( source, target, options );
@@ -82,7 +83,7 @@ TEST_CASE( "scale/offset/unit round-trip through GTiff conversions", "[io][fidel
 
   // PNG (visualization) drops scale/offset: an Accessible-only profile — the
   // doctor must WARN, and conversion claims must not promise fidelity there.
-  const std::string png = ( fs::path( dir ) / "viz.png" ).string();
+  const std::string png = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "viz.png" );
   sicnu::geo::TranslateOptions toPng;
   toPng.outputFormat = "PNG";
   try
@@ -104,7 +105,7 @@ TEST_CASE( "scale/offset/unit round-trip through GTiff conversions", "[io][fidel
 TEST_CASE( "color table survives when the target dtype supports it", "[io][fidelity][palette]" )
 {
   const std::string dir = scratch( "palette" );
-  const std::string source = ( fs::path( dir ) / "classes.tif" ).string();
+  const std::string source = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "classes.tif" );
 
   // Author a Byte class raster with a palette through raw GDAL, then convert.
   {
@@ -130,7 +131,7 @@ TEST_CASE( "color table survives when the target dtype supports it", "[io][fidel
   }
 
   // Byte→Byte conversion keeps the palette.
-  const std::string target = ( fs::path( dir ) / "classes_copy.tif" ).string();
+  const std::string target = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "classes_copy.tif" );
   sicnu::geo::TranslateOptions options;
   options.creationOptions = { "COMPRESS=LZW" };
   sicnu::geo::translateRaster( source, target, options );
@@ -169,7 +170,7 @@ TEST_CASE( "float→byte narrowing never happens implicitly", "[io][fidelity][na
                    sicnu::geo::GeoError );
 
   const std::string dir = scratch( "narrowing" );
-  const std::string source = ( fs::path( dir ) / "f.tif" ).string();
+  const std::string source = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "f.tif" );
   sicnu::geo::RasterWriter writer = sicnu::geo::RasterWriter::create( source, 4, 4, { {} }, {} );
   sicnu::geo::RasterWindow full;
   full.width = 4;
@@ -178,7 +179,7 @@ TEST_CASE( "float→byte narrowing never happens implicitly", "[io][fidelity][na
   writer.writeWindow( 1, full, values.data() );
   writer.finalize();
 
-  const std::string target = ( fs::path( dir ) / "f_copy.tif" ).string();
+  const std::string target = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "f_copy.tif" );
   sicnu::geo::TranslateOptions defaultOptions;
   sicnu::geo::translateRaster( source, target, defaultOptions );
   sicnu::geo::RasterReader reader = sicnu::geo::RasterReader::open( target );
@@ -190,7 +191,7 @@ TEST_CASE( "float→byte narrowing never happens implicitly", "[io][fidelity][na
 TEST_CASE( "NaN fidelity: NaN nodata is preserved through lossless conversion", "[io][fidelity][nan]" )
 {
   const std::string dir = scratch( "nan" );
-  const std::string source = ( fs::path( dir ) / "nan.tif" ).string();
+  const std::string source = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "nan.tif" );
   sicnu::geo::RasterBandSpec spec;
   spec.dtype = "Float32";
   spec.hasNoData = true;
@@ -204,7 +205,7 @@ TEST_CASE( "NaN fidelity: NaN nodata is preserved through lossless conversion", 
   writer.writeWindow( 1, full, values.data() );
   writer.finalize();
 
-  const std::string target = ( fs::path( dir ) / "nan_copy.tif" ).string();
+  const std::string target = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "nan_copy.tif" );
       sicnu::geo::TranslateOptions lossless;
     lossless.creationOptions = { "COMPRESS=DEFLATE" };
     sicnu::geo::translateRaster( source, target, lossless );

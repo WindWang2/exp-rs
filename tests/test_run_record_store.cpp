@@ -45,11 +45,26 @@ int g_dbCounter = 0;
 
 std::string uniqueDbPath()
 {
-    return ( std::filesystem::temp_directory_path()
-             / ( "sicnu-run-record-test-"
-                 + std::to_string( static_cast<int>( sicnu_test::pid() ) ) + "-"
-                 + std::to_string( g_dbCounter++ ) + ".db" ) )
-        .string();
+    std::string path = ( std::filesystem::temp_directory_path()
+                         / ( "sicnu-run-record-test-"
+                             + std::to_string( static_cast<int>( sicnu_test::pid() ) ) + "-"
+                             + std::to_string( g_dbCounter++ ) + ".db" ) )
+                       .string();
+    // TE-16-F10: remove every DB file (and SQLite sidecars) at process exit.
+    struct DbRegistry
+    {
+        std::vector<std::string> paths;
+        ~DbRegistry()
+        {
+            std::error_code ec;
+            for ( const auto &p : paths )
+                for ( const char *suffix : { "", "-wal", "-shm", "-journal" } )
+                    std::filesystem::remove( p + suffix, ec );
+        }
+    };
+    static DbRegistry dbRegistry;
+    dbRegistry.paths.push_back( path );
+    return path;
 }
 
 RunRecord makeRecord( const std::string &executionId, const std::string &algorithmId,

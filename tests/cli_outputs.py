@@ -194,6 +194,12 @@ def main():
         # so the missing-source scenario removes the REAL committed file (the
         # export-success and verify assertions above already ran).
         committed_real = os.path.join(fixture_dir, "committed.tif")
+        # TE-01-F06: back up the shared committed artifact before removing it
+        # and restore it in `finally` (plus CTest RESOURCE_LOCK on all four
+        # fixture consumers) so a later test or parallel run never sees it gone.
+        committed_backup = os.path.join(tmp, "committed-backup.tif")
+        if os.path.exists(committed_real):
+            shutil.copy2(committed_real, committed_backup)
         if os.path.exists(committed_real):
             os.remove(committed_real)
         partial_project_dir = fixture_dir
@@ -276,6 +282,9 @@ def main():
             str(data)[:200],
         )
     finally:
+        if os.path.exists(os.path.join(tmp, "committed-backup.tif")):
+            shutil.copy2(os.path.join(tmp, "committed-backup.tif"),
+                         os.path.join(fixture_dir, "committed.tif"))
         shutil.rmtree(tmp, ignore_errors=True)
 
     if failures:

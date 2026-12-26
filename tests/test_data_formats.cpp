@@ -1,4 +1,6 @@
 // Data Format tests — verify GDAL driver support for RS formats
+#include "platform/portable.h"
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include <gdal.h>
@@ -80,9 +82,22 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
     // sidecar header in a temporary directory. This does not depend on large
     // optional samples under data/ and therefore exercises the read path on
     // every host.
-    const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "sicnu_envi_format_test";
-    std::filesystem::create_directories(dir);
+    struct TempDirGuard
+    {
+        std::filesystem::path dir;
+        TempDirGuard()
+        {
+            dir = std::filesystem::temp_directory_path() /
+                  ( "sicnu_envi_format_test_" + std::to_string( std::random_device{}() ) );
+            std::filesystem::create_directories( dir );
+        }
+        ~TempDirGuard()
+        {
+            std::error_code ec;
+            std::filesystem::remove_all( dir, ec );
+        }
+    } tempDir; // TE-05-F04
+    const std::filesystem::path dir = tempDir.dir;
     const std::filesystem::path dataPath = dir / "synthetic.dat";
     const std::filesystem::path headerPath = dir / "synthetic.hdr";
     std::filesystem::remove(dataPath);
@@ -90,7 +105,7 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
 
     GDALDriverH enviDriver = GDALGetDriverByName("ENVI");
     REQUIRE(enviDriver != nullptr);
-    GDALDatasetH created = GDALCreate(enviDriver, dataPath.string().c_str(),
+    GDALDatasetH created = GDALCreate(enviDriver, sicnu::portable::pathToUtf8( dataPath ).c_str(),
                                       2, 2, 1, GDT_Float32, nullptr);
     REQUIRE(created != nullptr);
     const float pixels[4] = {1.0f, 2.0f, 3.0f, 4.0f};
@@ -98,7 +113,7 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
                          const_cast<float *>(pixels), 2, 2, GDT_Float32, 0, 0) == CE_None);
     GDALClose(created);
 
-    GDALDatasetH ds = GDALOpen(dataPath.string().c_str(), GA_ReadOnly);
+    GDALDatasetH ds = GDALOpen(sicnu::portable::pathToUtf8( dataPath ).c_str(), GA_ReadOnly);
     REQUIRE(ds != nullptr);
     CHECK(GDALGetRasterXSize(ds) == 2);
     CHECK(GDALGetRasterYSize(ds) == 2);
@@ -115,7 +130,7 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
     // The .hdr sidecar is metadata, not the openable raster payload. Require
     // the fixture to have produced one before checking the negative leg.
     REQUIRE(std::filesystem::exists(headerPath));
-    GDALDatasetH headerOnly = GDALOpen(headerPath.string().c_str(), GA_ReadOnly);
+    GDALDatasetH headerOnly = GDALOpen(sicnu::portable::pathToUtf8( headerPath ).c_str(), GA_ReadOnly);
     CHECK(headerOnly == nullptr);
     if (headerOnly)
         GDALClose(headerOnly);

@@ -8,6 +8,7 @@
       option strings and drops non-JSON-safe defaults (R1-core-P2-119).
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "pointcloud/qgslazinfo.h"
@@ -63,11 +64,12 @@ TEST_CASE( "a truncated LAZ file is rejected before parsing",
     const QString path = dir.filePath( QStringLiteral( "truncated.laz" ) );
 
     {
-        std::ofstream out( path.toStdString(), std::ios::binary );
+        // TE-04-F02: fs::path overload uses wide file APIs on Windows.
+        std::ofstream out( sicnu::portable::pathFromUtf8( path.toStdString() ), std::ios::binary );
         out.write( "LAZ", 3 );
     }
 
-    std::ifstream file( path.toStdString(), std::ios::binary );
+    std::ifstream file( sicnu::portable::pathFromUtf8( path.toStdString() ), std::ios::binary );
     REQUIRE( file.is_open() );
 
     QgsLazInfo info = QgsLazInfo::fromFile( file );

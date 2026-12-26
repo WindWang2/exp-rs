@@ -13,6 +13,9 @@
 //
 // Pure C++ — no Qt, no GDAL.
 
+#include <vector>
+#include <random>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/writer.h>
@@ -31,12 +34,27 @@ namespace {
 
 std::string uniqueTempDir( const char *tag )
 {
+    static std::atomic<int> counter{ 0 };
     const fs::path base = fs::temp_directory_path() /
         ( std::string( "sicnu-r30t05-journal-" ) + tag + "-" +
-          std::to_string( std::hash<std::string>{}( tag ) ) );
+          std::to_string( std::random_device{}() ) + "-" +
+          std::to_string( counter.fetch_add( 1 ) ) );
     std::error_code ec;
     fs::remove_all( base, ec );
     fs::create_directories( base, ec );
+    // TE-13-F06: remove per-run directories at process exit.
+    struct DirCleanupRegistry
+    {
+        std::vector<fs::path> dirs;
+        ~DirCleanupRegistry()
+        {
+            std::error_code ec2;
+            for ( const auto &d : dirs )
+                fs::remove_all( d, ec2 );
+        }
+    };
+    static DirCleanupRegistry cleanupRegistry;
+    cleanupRegistry.dirs.push_back( base );
     return base.string();
 }
 

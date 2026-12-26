@@ -115,6 +115,8 @@ TEST_CASE( "findFile restores the process CWD when it finds a file",
            "[core][w2_01][fileutils]" )
 {
     const QString originalCwd = QDir::currentPath();
+    // TE-04-F13: restore CWD on exit even if findFile changed it and failed.
+    struct CwdGuard { QString cwd; ~CwdGuard() { QDir::setCurrent( cwd ); } } cwdGuard{ originalCwd };
 
     QTemporaryDir root;
     REQUIRE( root.isValid() );

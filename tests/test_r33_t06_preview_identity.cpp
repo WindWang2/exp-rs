@@ -162,13 +162,17 @@ void drainEvents( int ms = 400 )
 /// with setMaxThreadCount(1) this is a deterministic ordering barrier: the
 /// preview worker has posted its result but the service has not consumed it
 /// (we never spin the event loop here).
-void fence( QThreadPool &pool )
+bool fence( QThreadPool &pool, int timeoutMs = 10000 ) // TE-15-F03: bounded spin
 {
     QAtomicInt done( 0 );
     pool.start( [&done]() { done.storeRelease( 1 ); } );
-    while ( done.loadAcquire() == 0 )
+    QElapsedTimer timer;
+    timer.start();
+    while ( done.loadAcquire() == 0 && timer.elapsed() < timeoutMs )
         QThread::msleep( 1 );
+    const bool reached = done.loadAcquire() != 0;
     pool.waitForDone( 50 );
+    return reached;
 }
 
 } // namespace
@@ -452,7 +456,7 @@ TEST_CASE( "R33-T06 WP02: a file replaced mid-render is never cached under the "
 
     // Barrier: the worker has READ generation A and marshaled the result,
     // but the service has not consumed it yet (no event loop spin).
-    fence( pool );
+    REQUIRE( fence( pool ) ); // TE-15-F03
     REQUIRE( calls == 0 );
 
     // Generation B replaces A at the same path (different pixels AND size).
@@ -555,8 +559,14 @@ TEST_CASE( "R33-T06 WP02: a same-size rewrite is invalidated by its timestamp",
     // Rewrite in place at the same dimensions. Byte length stays identical for
     // an uncompressed GTiff, so only the mtime can invalidate the entry —
     // which is exactly the identity component this case pins.
-    QThread::msleep( 25 ); // mtime resolution is milliseconds
+    // TE-15-F04: do not rely on 25 ms mtime resolution on coarse filesystems
+    // (FAT/exFAT/network mounts) — set an explicit mtime 2 s later instead.
     makeGradientRaster( path, 64, 48 );
+    {
+        QFile stamp( path );
+        REQUIRE( stamp.open( QIODevice::ReadWrite ) ); // no O_TRUNC
+        REQUIRE( stamp.setFileTime( mtimeBefore.addSecs( 2 ), QFileDevice::FileModificationTime ) );
+    }
 
     const QFileInfo after( path );
     REQUIRE( after.size() == sizeBefore );
@@ -599,7 +609,7 @@ TEST_CASE( "R33-T06 WP02: Unicode paths and a deleted file keep identity honest"
                                 result = r;
                                 ++calls;
                             } );
-    fence( pool );
+    REQUIRE( fence( pool ) ); // TE-15-F03
     REQUIRE( QFile::remove( path ) );
     drainEvents();
     REQUIRE( calls == 1 );

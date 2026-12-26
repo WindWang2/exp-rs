@@ -60,7 +60,8 @@ QString syntheticSample( const QString &name )
 
 AssetId commitAsset( QTemporaryDir &dir, OutputCommitter &committer, DataManager &manager,
                      const QString &stableName, const QString &taskReference,
-                     const QVector<DerivationInput> &inputs = {} )
+                     const QVector<DerivationInput> &inputs = {},
+                     const QDateTime &completedAt = QDateTime() )
 {
     AlgorithmOutputRequest request;
     request.kind = AssetKind::Raster;
@@ -80,7 +81,7 @@ AssetId commitAsset( QTemporaryDir &dir, OutputCommitter &committer, DataManager
     // without a stamp collection falls back to the governance row's
     // updatedAtMs, which the single mirrorAllAssets pass ties for ALL
     // rows (row order would then decide, not commit time).
-    derivation.completedAtUtc = QDateTime::currentDateTimeUtc();
+    derivation.completedAtUtc = completedAt.isValid() ? completedAt : QDateTime::currentDateTimeUtc();
     request.derivation = derivation;
 
     const sicnu::CommitResult result = committer.commit( request );
@@ -113,6 +114,27 @@ int countKind( const sicnu::agent::LineageGraphData &data, sicnu::agent::Lineage
 
 } // namespace
 
+namespace
+{
+struct LineageAppStateGuard
+{
+    QByteArray keychain = qgetenv( "SICNU_LLM_KEYCHAIN" );
+    QSettings::Format fmt = QSettings::defaultFormat();
+    QString org = QCoreApplication::organizationName();
+    QString app = QCoreApplication::applicationName();
+    ~LineageAppStateGuard()
+    {
+        if ( keychain.isNull() )
+            qunsetenv( "SICNU_LLM_KEYCHAIN" );
+        else
+            qputenv( "SICNU_LLM_KEYCHAIN", keychain );
+        QSettings::setDefaultFormat( fmt );
+        QCoreApplication::setOrganizationName( org );
+        QCoreApplication::setApplicationName( app );
+    }
+};
+}
+
 TEST_CASE( "lineage graph assembles the four node kinds from provenance",
            "[agent][lineage_graph]" )
 {
@@ -121,6 +143,7 @@ TEST_CASE( "lineage graph assembles the four node kinds from provenance",
     static char *argv[] = { appName, nullptr };
     if ( !QCoreApplication::instance() )
         new QApplication( argc, argv );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23 (snapshot BEFORE any mutation)
     qputenv( "SICNU_LLM_KEYCHAIN", "0" );
     QSettings::setDefaultFormat( QSettings::IniFormat );
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
@@ -200,6 +223,7 @@ TEST_CASE( "lineage graph defaults to the most recent run and folds beyond the c
     static char *argv[] = { appName, nullptr };
     if ( !QCoreApplication::instance() )
         new QApplication( argc, argv );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23 (snapshot BEFORE any mutation)
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
     QTemporaryDir dir;
@@ -207,14 +231,14 @@ TEST_CASE( "lineage graph defaults to the most recent run and folds beyond the c
     DataManager manager;
     OutputCommitter committer( &manager );
 
-    commitAsset( dir, committer, manager, QStringLiteral( "older_run.tif" ), QStringLiteral( "task-20" ) );
-    // The most-recent-run default orders by completedAtMs — under load the
-    // wall clock can tie across back-to-back commits and invert the pick.
-    // A short wait makes "older vs recent" a fact, not a coin flip.
-    QTest::qWait( 20 );
+    // TE-07-F24: inject explicit completedAt stamps instead of racing the
+    // wall clock with qWait(20) — deterministic even with coarse clocks/NTP.
+    const QDateTime baseStamp = QDateTime::fromMSecsSinceEpoch( 1700000000000LL, Qt::UTC );
+    commitAsset( dir, committer, manager, QStringLiteral( "older_run.tif" ), QStringLiteral( "task-20" ),
+                 {}, baseStamp );
     for ( int i = 0; i < 5; ++i )
         commitAsset( dir, committer, manager, QStringLiteral( "recent_%1.tif" ).arg( i ),
-                     QStringLiteral( "task-21" ) );
+                     QStringLiteral( "task-21" ), {}, baseStamp.addSecs( 60 + i * 5 ) );
 
     sicnu::workspace::WorkspaceService workspace;
     REQUIRE( workspace.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );
@@ -261,6 +285,7 @@ TEST_CASE( "lineage graph click-through emits nodeActivated", "[agent][lineage_g
     static char *argv[] = { appName, nullptr };
     if ( !QCoreApplication::instance() )
         new QApplication( argc, argv );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23 (snapshot BEFORE any mutation)
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
     sicnu::agent::LineageGraphData data;
@@ -307,6 +332,7 @@ TEST_CASE( "lineage graph layout stays bounded at the node ceiling",
     static char *argv[] = { appName, nullptr };
     if ( !QCoreApplication::instance() )
         new QApplication( argc, argv );
+    const LineageAppStateGuard appStateGuard{}; // TE-07-F23 (snapshot BEFORE any mutation)
     QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-tests" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "lineage-graph" ) );
 

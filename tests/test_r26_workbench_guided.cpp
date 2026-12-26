@@ -223,9 +223,18 @@ TEST_CASE( "GuidedWorkflow: an uncreatable output directory aborts before submit
   QTemporaryDir dir;
   REQUIRE( dir.isValid() );
 
-  // Output under /proc can never be created — the operator would just fail
-  // again with a less actionable error.
-  const QString lab = QStringLiteral( R"( {
+  // TE-11-F16: instead of hardcoded /proc (missing on Windows), make output a
+  // child directory of an EXISTING REGULAR FILE — mkdir under a regular file
+  // fails with ENOTDIR on POSIX and ERROR_PATH_NOT_FOUND on Windows for ANY
+  // privilege level (root or elevated runner cannot bypass it).
+  const QString blockerFile = dir.filePath( QStringLiteral( "regular-file-blocker" ) );
+  {
+    QFile bf( blockerFile );
+    REQUIRE( bf.open( QIODevice::WriteOnly ) );
+    REQUIRE( bf.write( "x" ) == 1 );
+  }
+  const QString badOutput = QDir::fromNativeSeparators( blockerFile + QStringLiteral( "/output/labs/ndvi.tif" ) );
+  QString lab = QStringLiteral( R"( {
     "spec_version": 1,
     "id": "lab98_r26_probe",
     "title": "R26 Probe",
@@ -235,9 +244,10 @@ TEST_CASE( "GuidedWorkflow: an uncreatable output directory aborts before submit
       { "title": "Compute", "title_zh": "计算", "description_zh": "跑一步。",
         "operator_id": "rs:spectral_index",
         "params": { "input": "data/samples/landsat_sample.tif",
-                    "output": "/proc/r26/output/labs/ndvi.tif", "index": "NDVI" } }
+                    "output": "__BAD_OUTPUT__", "index": "NDVI" } }
     ]
   } )" );
+  lab.replace( QStringLiteral( "__BAD_OUTPUT__" ), badOutput );
 
   const RuntimeDataRootPin runtimeDataRootPin( dir );
   std::unique_ptr<GuidedWorkflowWidget> widget( makeWidgetWithLab( lab, dir ) );

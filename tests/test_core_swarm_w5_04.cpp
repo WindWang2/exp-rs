@@ -258,7 +258,11 @@ TEST_CASE( "directory browser uses the MiB branch before KiB [R1-core-P3-27]", "
 {
   const QString text = repoText( QStringLiteral( "src/core/browser/qgsdirectoryitem.cpp" ) );
   REQUIRE_FALSE( text.isEmpty() );
-  CHECK( text.indexOf( QStringLiteral( "1.048576e6" ) ) < text.indexOf( QStringLiteral( "fi.size() > 1024" ) ) );
+  const qsizetype miBPos = text.indexOf( QStringLiteral( "1.048576e6" ) );
+  const qsizetype kiBPos = text.indexOf( QStringLiteral( "fi.size() > 1024" ) );
+  REQUIRE( miBPos >= 0 ); // TE-04-F05: -1 (missing MiB branch) must fail, not compare less than
+  REQUIRE( kiBPos >= 0 );
+  CHECK( miBPos < kiBPos );
 }
 
 TEST_CASE( "browser relationship sort keys use a valid maximum UTF-16 unit [R1-core-P3-30]", "[core][w5-04]" )

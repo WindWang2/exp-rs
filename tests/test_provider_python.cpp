@@ -487,7 +487,19 @@ TEST_CASE( "manifest worker_script must stay inside the manifest directory", "[m
   CHECK_FALSE( resolveModelWorkerScript( "/abs/worker.py", "", &resolved, &reason ) );
   CHECK( reason.find( "sourceManifest" ) != std::string::npos );
 
-  const QByteArray savedWs = qgetenv( "SICNU_MCP_WORKSPACE" );
+  // TE-11-F05: restore the pre-existing workspace env (or its absence) on
+  // every exit path — the REQUIREs below used to skip the trailing restore.
+  struct WorkspaceEnvGuard
+  {
+    QByteArray saved = qgetenv( "SICNU_MCP_WORKSPACE" );
+    ~WorkspaceEnvGuard()
+    {
+      if ( saved.isNull() )
+        qunsetenv( "SICNU_MCP_WORKSPACE" );
+      else
+        qputenv( "SICNU_MCP_WORKSPACE", saved );
+    }
+  } workspaceEnvGuard;
   qputenv( "SICNU_MCP_WORKSPACE", root.path().toUtf8() );
   REQUIRE( QFile::exists( root.filePath( QStringLiteral( "elsewhere/evil.py" ) ) ) );
   // Absolute path inside the workspace is accepted.
@@ -499,10 +511,6 @@ TEST_CASE( "manifest worker_script must stay inside the manifest directory", "[m
   const bool outsideOrMissing = reason.find( "outside the workspace" ) != std::string::npos
                                 || reason.find( "not found" ) != std::string::npos;
   CHECK( outsideOrMissing );
-  if ( savedWs.isNull() )
-    qunsetenv( "SICNU_MCP_WORKSPACE" );
-  else
-    qputenv( "SICNU_MCP_WORKSPACE", savedWs );
 }
 
 TEST_CASE( "default model search never uses the working directory", "[models][catalog][security]" )
@@ -647,7 +655,7 @@ TEST_CASE( "wire failure classification pins the protocol families",
 // ---------------------------------------------------------------------------
 
 TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
-           "closed — no stale answer for the next caller",
+           "closed — no stale answer for the next caller _te_p2p3_",
            "[models][python][r18B]" )
 {
   ( void )ensureApp();

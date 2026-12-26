@@ -404,7 +404,7 @@ TEST_CASE( "Chain ③: TaskCenter produce renders real content and failures "
   REQUIRE( againTask > 0 );
   const auto againInfo = sicnu::TaskCenter::instance().waitForTask( againTask );
   CHECK( againInfo.status == sicnu::TaskStatus::Completed );
-  REQUIRE( okInfo.resultPayload.isMember( "artifact" ) );
+  REQUIRE( againInfo.resultPayload.isMember( "artifact" ) ); // TE-12-F06: guard THIS task, not okInfo
   const QString againArtifact = QString::fromStdString(
     againInfo.resultPayload["artifact"].asString() );
   CHECK( QFileInfo::exists( againArtifact ) );

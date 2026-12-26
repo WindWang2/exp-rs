@@ -180,6 +180,8 @@ TEST_CASE( "F4: pre-set cancellation surfaces as the typed Cancelled error",
         DYNAMIC_SECTION( id )
         {
             auto op = create( id );
+            // TE-18-F01: missing unregistered operator must fail cleanly, not deref null.
+            REQUIRE( op != nullptr );
             Json::Value p;
             p["input"] = raster.toStdString();
             p["output"] = dir.filePath( QStringLiteral( "f4_out.tif" ) ).toStdString();

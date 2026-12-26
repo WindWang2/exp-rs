@@ -237,7 +237,9 @@ TEST_CASE( "median ksize>5 runs an exact float32 selection median (#2088)",
         REQUIRE( writeRaster( in, dem, kN, kN ) );
         const QString outPath = tmp.filePath( "out_allnan.tif" );
         runMedian( in, outPath, 7 );
-        for ( float v : readRaster( outPath ) )
+        const std::vector<float> allNanOut = readRaster( outPath ); // TE-14-F02
+        REQUIRE( allNanOut.size() == static_cast<size_t>( kN ) * kN ); // empty read fails here
+        for ( float v : allNanOut )
             REQUIRE( std::isnan( v ) );
     }
 

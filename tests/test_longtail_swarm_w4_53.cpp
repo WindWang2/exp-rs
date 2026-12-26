@@ -33,7 +33,7 @@ TEST_CASE( "snapshot diff ref: wrongly typed schema members raise ValueError not
   QProcess process;
   process.setWorkingDirectory( QStringLiteral( CMAKE_SOURCE_DIR ) );
   process.setProcessEnvironment( sicnu::test::hostPythonEnvironment() );
-  process.start( QStringLiteral( "python3" ),
+  process.start( qEnvironmentVariable( "SICNU_PYTHON_EXECUTABLE", "python3" ), // TE-07-F09
                  { QStringLiteral( "tools/verification12/snapshot_diff_ref.py" ),
                    tmp.filePath( QStringLiteral( "recorded.json" ) ),
                    tmp.filePath( QStringLiteral( "live.json" ) ) } );

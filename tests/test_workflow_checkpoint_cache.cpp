@@ -450,6 +450,13 @@ TEST_CASE( "#1158: a cancel racing a resume is never swallowed into Succeeded no
         cancelerLive.store( true );
         coordinator.requestCancel();
     } );
+    // TE-18-F03: join on unwind too — a failed REQUIRE must not reach
+    // std::thread's destructor with a joinable thread (std::terminate).
+    struct ThreadJoinGuard
+    {
+        std::thread &t;
+        ~ThreadJoinGuard() { if ( t.joinable() ) t.join(); }
+    } cancelerJoinGuard{ canceler };
     REQUIRE( sicnu_test::waitUntil( [&cancelerLive] { return cancelerLive.load(); }, 10000,
                                     [] { return "canceler thread never started"; } ) );
     QThread::msleep( 100 ); // phase 1 lands; phase 2 waits for the pump

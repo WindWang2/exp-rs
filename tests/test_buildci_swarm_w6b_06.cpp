@@ -54,6 +54,11 @@ QByteArray runSnapshotDiffRef( const QByteArray &recorded, const QByteArray &liv
                    tmp.filePath( QStringLiteral( "live.json" ) ) } );
   if ( !process.waitForFinished( 60000 ) )
     return QByteArray();
+  // TE-03-F07: stdout bytes alone are not enough — snapshot_diff_ref.py exits
+  // 0 on a computed report and 2 on usage error; a non-zero exit (even after
+  // printing plausible text) must fail the contract check.
+  if ( process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 )
+    return QByteArray();
   return process.readAllStandardOutput();
 }
 } // namespace

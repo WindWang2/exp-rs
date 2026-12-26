@@ -6,6 +6,10 @@
 // loaders run inside dock/application construction, so an escaped exception
 // is std::terminate at startup (the closed P0/P1 family #2269-#2282).
 
+#include <QScopeGuard>
+#include <vector>
+#include <random>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -24,9 +28,26 @@ namespace {
 
 std::filesystem::path makeTempDir( const std::string &name )
 {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+  // TE-17-F07: per-run unique suffix + exit cleanup so overlapping runs or
+  // worktrees never share and delete the same directory.
+  static std::atomic<int> counter{ 0 };
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+      ( name + "_" + std::to_string( std::random_device{}() ) + "_" +
+        std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
+  struct Registry
+  {
+    std::vector<std::filesystem::path> dirs;
+    ~Registry()
+    {
+      std::error_code ec;
+      for ( const auto &d : dirs )
+        std::filesystem::remove_all( d, ec );
+    }
+  };
+  static Registry registry;
+  registry.dirs.push_back( dir );
   return dir;
 }
 
@@ -96,14 +117,25 @@ TEST_CASE( "cartography template registry: hostile descriptors are load problems
 
   auto &registry = sicnu::agent::cartography::TemplateRegistry::instance();
   registry.setDirectory( QString::fromStdString( dir.string() ) );
+  auto resetRegistry = qScopeGuard( [&]() { registry.setDirectory( QString() ); registry.reload(); } );
   REQUIRE_NOTHROW( registry.reload() );
   const QStringList problems = registry.loadProblems();
-  // The depth bomb and the wrong-typed id must not crash the load; whether
-  // each is recorded or skipped, loading completed (that's the contract).
+  // TE-17-F13: the header contract (#2315) is "record the broken file in load
+  // problems". Pin non-empty loadProblems naming both broken files and that
+  // neither hostile template is served by find().
+  REQUIRE_FALSE( problems.isEmpty() );
+  bool depthRecorded = false;
+  bool badIdRecorded = false;
+  for ( const QString &problem : problems )
+  {
+    depthRecorded = depthRecorded || problem.contains( QStringLiteral( "depth.template.json" ) );
+    badIdRecorded = badIdRecorded || problem.contains( QStringLiteral( "badid.template.json" ) );
+  }
+  CHECK( depthRecorded );
+  CHECK( badIdRecorded );
   CHECK( registry.templates().isArray() );
+  CHECK( registry.find( QStringLiteral( "bad" ) ).isNull() );
 
-  registry.setDirectory( {} );
-  registry.reload();
   std::filesystem::remove_all( dir );
 }
 
@@ -118,12 +150,23 @@ TEST_CASE( "capability knowledge: hostile catalog entries are load problems, nev
 
   auto &knowledge = sicnu::agent::harness::CapabilityKnowledge::instance();
   knowledge.setDirectory( dir.string() );
+  auto resetKnowledge = qScopeGuard( [&]() { knowledge.setDirectory( std::string() ); knowledge.reload(); } );
   REQUIRE_NOTHROW( knowledge.reload() );
-  // Load completed without a throw; wrong-shaped content must not be served
-  // as authoritative knowledge.
+  // TE-17-F13: silent drop without loadProblems() used to pass here. Require
+  // explicit load problems naming both broken files, and that wrong-shaped
+  // content is never served as authoritative knowledge.
+  const std::vector<std::string> problems = knowledge.loadProblems();
+  REQUIRE_FALSE( problems.empty() );
+  bool depthRecorded = false;
+  bool badTypesRecorded = false;
+  for ( const std::string &problem : problems )
+  {
+    depthRecorded = depthRecorded || problem.find( "depth.capability.json" ) != std::string::npos;
+    badTypesRecorded = badTypesRecorded || problem.find( "badtypes.capability.json" ) != std::string::npos;
+  }
+  CHECK( depthRecorded );
+  CHECK( badTypesRecorded );
   CHECK( knowledge.operatorsForIntent( "ndvi" ).empty() );
 
-  knowledge.setDirectory( {} );
-  knowledge.reload();
   std::filesystem::remove_all( dir );
 }

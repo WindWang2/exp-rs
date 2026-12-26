@@ -415,8 +415,8 @@ TEST_CASE( "D1: runLiveStudy refuses what validation refuses (never enqueues an 
     sicnu::experiment::ExperimentStore check;
     REQUIRE( check.open( storePath ) );
     const auto page = check.listRuns( QString(), QString(), QString(), 0, 100 );
-    if ( page )
-        CHECK( page.value().second.isEmpty() ); // nothing enqueued
+    REQUIRE( static_cast<bool>( page ) ); // TE-12-F07: listRuns error must fail, not skip check
+    CHECK( page.value().second.isEmpty() ); // nothing enqueued
     // The designer log carries the typed refusal, not a silent no-op.
     const auto logs = dock.findChildren<QPlainTextEdit *>();
     bool sawTypedRefusal = false;

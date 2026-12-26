@@ -153,6 +153,7 @@ TEST_CASE( "RsRoiSpectrumTool reports an ROI with no covered pixels as a failure
     canvas->setDestinationCrs( rasterLayer->crs() );
     canvas->setExtent( rasterLayer->extent() );
 
+    int callbackCount = 0; // TE-16-F12
     bool callbackFired = false;
     QVector<double> resultValues;
     QString resultLayerName;
@@ -162,6 +163,7 @@ TEST_CASE( "RsRoiSpectrumTool reports an ROI with no covered pixels as a failure
         canvas.get(), rasterLayer.get(),
         [&]( const QVector<double> &values, const QVector<double> &,
              const QVector<QString> &, const QString &layerName ) {
+            ++callbackCount;
             callbackFired = true;
             resultValues = values;
             resultLayerName = layerName;
@@ -189,7 +191,11 @@ TEST_CASE( "RsRoiSpectrumTool reports an ROI with no covered pixels as a failure
 
     REQUIRE( callbackFired );
     CHECK( resultValues.isEmpty() );
-    CHECK( resultLayerName != QStringLiteral( "roi_empty" ) );
+    // TE-16-F12: on failure product calls onResult({}, {}, {}, res.errorMessage)
+    // (rs_roi_spectrum_tool.cpp:161) — the 4th arg IS the error message, so pin
+    // the exact reason (not "any error except roi_empty") and count callbacks.
+    CHECK( resultLayerName == QStringLiteral( "The ROI covers no raster pixels" ) );
+    CHECK( callbackCount == 1 );
 }
 
 TEST_CASE( "GUI/MapTools: RsRoiSpectrumTool lifecycle and canvas destruction", "[gui][maptool]" )

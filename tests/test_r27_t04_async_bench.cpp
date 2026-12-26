@@ -184,8 +184,13 @@ TEST_CASE( "Recompute slot cost stays millisecond-scale (#1794 bench)",
     slotUs.push_back( t.nsecsElapsed() / 1000 );
     QThread::msleep( 40 ); // pace dispatches; landings replace curves
   }
-  // #1751: condition wait instead of a fixed settle sleep — pump until the
-  // final landing has replaced the curves (or fail naming the state).
+  // TE-11-F19: size()==4 still holds from the FIRST landing, so pumping on
+  // that predicate alone returns immediately while later recomputes are in
+  // flight. Clear curves directly on the widget (does NOT bump the window's
+  // recompute epoch, so the latest landing is NOT superseded) — now size()==4
+  // can only become true when the final recompute's landing arrives.
+  curves->setClassCurves( {} );
+  REQUIRE( curves->curves().isEmpty() );
   pumpUntil( [&] { return curves->curves().size() == 4; }, 30000 );
 
   fprintf(stderr, "[BENCH] recompute(1200x1200x3, 40 ROIs): slot p50=%.3fms p95=%.3fms; first landing e2e=%.1fms\n",

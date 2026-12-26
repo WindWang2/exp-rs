@@ -1,5 +1,6 @@
 // Regression/source-contract tests for issue-sweep cluster W4-48.
-// Intentionally NOT registered in tests/CMakeLists.txt for the sweep handoff.
+// Registered in tests/CMakeLists.txt (swarm static target list, runs under CTest);
+// the earlier "not registered for sweep handoff" note was stale (TE-08-F10).
 #include <catch2/catch_test_macros.hpp>
 
 #include <fstream>

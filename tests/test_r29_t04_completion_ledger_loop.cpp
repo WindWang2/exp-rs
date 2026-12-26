@@ -11,6 +11,7 @@
 //
 // A minimal offline course (2 modules, prerequisite chain) is seeded under
 // a temp SICNU_DATA_DIR; nothing here grades through a fake verdict.
+#include <random>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
@@ -58,7 +59,9 @@ struct CourseRoot
 
     explicit CourseRoot( const char *tag )
     {
-        root = fs::temp_directory_path() / ( std::string( "r29_t04_ledger_" ) + tag );
+        root = fs::temp_directory_path() /
+               ( std::string( "r29_t04_ledger_" ) + tag + "_" +
+                 std::to_string( std::random_device{}() ) ); // TE-12-F03
         fs::remove_all( root );
         fs::create_directories( root / "curriculum" );
         fs::create_directories( root / "labs" / "grading" );
@@ -161,6 +164,12 @@ struct CourseRoot
             GDALRasterIO( band, GF_Write, 0, y, 8, 1, const_cast<float *>( row ), 8, 1,
                           GDT_Float32, 0, 0 );
         GDALClose( ds );
+    }
+
+    ~CourseRoot() // TE-12-F03: never leak the curriculum tree on failure
+    {
+        std::error_code ec;
+        fs::remove_all( root, ec );
     }
 };
 

@@ -177,6 +177,23 @@ std::string stripCppComments( const std::string &text )
     State state = State::Normal;
     std::string out;
     out.reserve( text.size() );
+    // `"` at @p quote opens a raw string only when prefixed R, uR, UR, LR or
+    // u8R AND that prefix is not the tail of an identifier (TE-04-F03).
+    const auto rawStringStartsAt = [&text]( std::size_t quote ) {
+        if ( quote == 0 || text[quote - 1] != 'R' )
+            return false;
+        std::size_t prefix = quote - 1;
+        if ( prefix >= 2 && text[prefix - 1] == '8' && text[prefix - 2] == 'u' )
+            prefix -= 2;
+        else if ( prefix >= 1 &&
+                  ( text[prefix - 1] == 'u' || text[prefix - 1] == 'U' || text[prefix - 1] == 'L' ) )
+            prefix -= 1;
+        const char before = prefix == 0 ? '\0' : text[prefix - 1];
+        const bool identifierChar = ( before >= 'a' && before <= 'z' ) ||
+                                    ( before >= 'A' && before <= 'Z' ) ||
+                                    ( before >= '0' && before <= '9' ) || before == '_';
+        return !identifierChar;
+    };
     for ( std::size_t i = 0; i < text.size(); ++i )
     {
         const char c = text[i];
@@ -197,6 +214,31 @@ std::string stripCppComments( const std::string &text )
                 out.push_back( ' ' );
                 ++i;
                 state = State::BlockComment;
+            }
+            else if ( c == '"' && rawStringStartsAt( i ) )
+            {
+                // Raw string literal R"delim( … )delim" (C++11): its body may
+                // carry unescaped quotes, "//", "/*" and newlines. Entering
+                // State::String here ended the "string" at the body's first
+                // inner quote, after which a body "//" read as a line comment
+                // and swallowed the rest of the line — including live code.
+                const std::size_t open = text.find( '(', i + 1 );
+                const std::string delimiter =
+                    open == std::string::npos ? std::string() : text.substr( i + 1, open - i - 1 );
+                const std::size_t close =
+                    open != std::string::npos && delimiter.size() <= 16
+                        ? text.find( ')' + delimiter + '"', open + 1 )
+                        : std::string::npos;
+                if ( close != std::string::npos )
+                {
+                    const std::size_t end = close + delimiter.size() + 2; // ")" delim '"'
+                    out.append( text, i, end - i );                       // kept verbatim
+                    i = end - 1;
+                    break;
+                }
+                // Unterminated or malformed: fall back to the ordinary scan.
+                out.push_back( c );
+                state = State::String;
             }
             else
             {
@@ -244,6 +286,36 @@ std::string stripCppComments( const std::string &text )
         }
     }
     return out;
+}
+
+TEST_CASE( "TE-04-F03: the comment stripper keeps raw string literals verbatim",
+           "[crosssurface11][lexer]" )
+{
+    // Production shape (conversation_checkpoint_store.cpp): a regex raw string
+    // whose body carries quotes. The body below adds the two comment
+    // openers AFTER an inner quote — the old lexer ended the "string" at that
+    // quote and then read the body's "//" as a line comment, swallowing the
+    // rest of the line including the live code that followed the literal.
+    const std::string regex =
+        R"reg((?:^/(?<=[\s("'\[<{]))(?:[^/]|(?<=\s)/)*) // "inner" /* still body */)reg";
+    const std::string source =
+        "static const char *kPattern = R\"(" + regex + ")\"; // trailing note\n"
+        "int live = 1; // comment\n"
+        "/* block */ int after = 2;\n"
+        "const char *notRaw = FOO\"bar//baz\";\n"
+        "const char *u8raw = u8R\"xy(has \" and // inside)xy\";\n";
+    const std::string stripped = stripCppComments( source );
+
+    CHECK( stripped.find( "R\"(" + regex + ")\";" ) != std::string::npos );
+    CHECK( stripped.find( "// trailing note" ) == std::string::npos );
+    CHECK( stripped.find( "int live = 1;" ) != std::string::npos );
+    CHECK( stripped.find( "// comment" ) == std::string::npos );
+    CHECK( stripped.find( "/* block */" ) == std::string::npos );
+    CHECK( stripped.find( "int after = 2;" ) != std::string::npos );
+    // An identifier ending in R is NOT a raw-string prefix: the ordinary
+    // string scan keeps the literal and still strips what follows it.
+    CHECK( stripped.find( "FOO\"bar//baz\";" ) != std::string::npos );
+    CHECK( stripped.find( "u8R\"xy(has \" and // inside)xy\";" ) != std::string::npos );
 }
 
 /// Concatenated, comment-stripped agent sources. The scan is intentionally

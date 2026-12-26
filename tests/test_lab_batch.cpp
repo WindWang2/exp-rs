@@ -290,7 +290,7 @@ TEST_CASE( "batch CSV write failure stops the run instead of reporting success",
     CHECK( sicnu::cli::batchExitCodeFor( summary )
            == exprs::exitCodeValue( exprs::ExitCode::ExecutionFailure ) );
 #else
-    SUCCEED( "POSIX-only oracle (/dev/full)" );
+    SKIP( "POSIX-only oracle (/dev/full)" ); // TE-07-F18: report skipped, never fake pass
 #endif
 }
 

@@ -336,11 +336,11 @@ TEST_CASE( "publishStagedGroup restores the previous main bytes when the main "
 #endif
   if ( !crossDevice )
   {
-    // No second device to stage on: say so instead of asserting a branch
-    // that did not run.
-    WARN( "staging on a second device (e.g. /dev/shm) is unavailable: the "
+    // No second device to stage on: the branch under test did not run, so
+    // report a SKIP — a WARN + return used to count as a pass and let the
+    // main-backup restore coverage vanish silently on such hosts (TE-07-F15).
+    SKIP( "staging on a second device (e.g. /dev/shm) is unavailable: the "
           "main-backup restore branch is not exercised" );
-    return;
   }
 
   // Previous good group: main plus one sidecar.
@@ -534,6 +534,73 @@ TEST_CASE( "main-phase publish failure rolls published sidecars back to the"
   CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( stagedSidecar ) );
   CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( sidecarTarget + ".bak" ) );
   CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( target.string() + ".bak" ) );
+}
+
+TEST_CASE( "TE-07-F15 regression _te_p2p3_: staged and target sidecars pair across differing main extensions",
+           "[io][atomic][group][te_p2p3]" )
+{
+  // Regression for the baseline SIGABRT in publishStagedGroup(): sidecar
+  // candidate vectors were keyed on each path's OWN main extension, so a
+  // staged "x.shp" published onto a target with no recognized dataset
+  // extension produced a longer staged vector; the staged-indexed loop then
+  // indexed targetSidecars[i] / hadTarget[i] out of bounds. (The target's
+  // unconditional ".shp.xml" / ".tfw" rules also pair both ways when only one
+  // side's extension names them.)
+  const std::string dir = scratch( "te_p2p3_pair_alignment" );
+  const auto write = []( const std::string &path, const char *text ) {
+    std::ofstream out( path, std::ios::binary );
+    out << text;
+  };
+  const auto read = []( const std::string &path ) {
+    std::ifstream in( path, std::ios::binary );
+    return std::string( ( std::istreambuf_iterator<char>( in ) ),
+                        std::istreambuf_iterator<char>() );
+  };
+
+  // (a) staged carries .shp.xml (extension-keyed), target is extensionless:
+  // old code read targetSidecars[targetSidecars.size()] -> SIGABRT.
+  {
+    const std::string target = ( fs::path( dir ) / "plainblocker" ).string();
+    const std::string staged = ( fs::path( dir ) / "new.shp" ).string();
+    write( staged, "main-v1" );
+    write( ( fs::path( dir ) / "new.dbf" ).string(), "dbf-v1" );
+    write( ( fs::path( dir ) / "new.shp.xml" ).string(), "xml-v1" );
+    sicnu::geo::atomic_fs::publishStagedGroup( staged, target );
+    CHECK( read( target ) == "main-v1" );
+    CHECK( read( ( fs::path( dir ) / "plainblocker.dbf" ).string() ) == "dbf-v1" );
+    CHECK( read( ( fs::path( dir ) / "plainblocker.shp.xml" ).string() ) == "xml-v1" );
+    CHECK_FALSE( sicnu::geo::atomic_fs::hasPendingJournal( target ) );
+  }
+
+  // (b) staged and target both .tif via stagedPathFor(): stem .tfw world file
+  // pairs by stem (replaces extension rather than appending to full name).
+  {
+    const std::string target = ( fs::path( dir ) / "scene.tif" ).string();
+    const std::string worldFile = target.substr( 0, target.size() - 4 ) + ".tfw";
+    write( target, "gen-0" );
+    write( worldFile, "gen-0-tfw" );
+
+    // stagedPathFor() keeps ".tif" (scene.<pid>.<rand>.tif), so its stem .tfw
+    // replaces the extension rather than appending to the full file name.
+    std::string staged = sicnu::geo::atomic_fs::stagedPathFor( target );
+    const std::string stagedTfw = staged.substr( 0, staged.size() - 4 ) + ".tfw";
+    write( staged, "gen-1" );
+    write( stagedTfw, "gen-1-tfw" );
+    sicnu::geo::atomic_fs::publishStagedGroup( staged, target );
+    CHECK( read( target ) == "gen-1" );
+    CHECK( read( worldFile ) == "gen-1-tfw" );
+    CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( worldFile + ".bak" ) );
+    CHECK_FALSE( sicnu::geo::atomic_fs::hasPendingJournal( target ) );
+
+    // Next generation carries no .tfw: old world file removed by journal (#2162).
+    staged = sicnu::geo::atomic_fs::stagedPathFor( target );
+    write( staged, "gen-2" );
+    sicnu::geo::atomic_fs::publishStagedGroup( staged, target );
+    CHECK( read( target ) == "gen-2" );
+    CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( worldFile ) );
+    CHECK_FALSE( sicnu::geo::atomic_fs::fileExists( worldFile + ".bak" ) );
+    CHECK_FALSE( sicnu::geo::atomic_fs::hasPendingJournal( target ) );
+  }
 }
 
 TEST_CASE( "publishStagedMembers publishes dependents before main with backup restore",

@@ -3,6 +3,7 @@
 // reader's document contract (fixture-pinned), the contracts→artifact_facts
 // map fully covers the linked domain vocabulary, honest unknowns carry
 // warnings, state-less steps and empty plans refuse projection.
+#include <map>
 #include <catch2/catch_test_macros.hpp>
 
 #include "agent/harness/intent_vocabulary.h"
@@ -198,9 +199,26 @@ TEST_CASE( "goal kinds without a lawful intent project to empty intent with a wa
         return false;
     };
 
-    // Iterate the vocabulary authority itself. Pinning only measurement used
-    // to let detection/map_product regress to a silent empty intent; a future
-    // no-intent kind must enter this lane automatically.
+    // TE-17-F05: independent literal expectation tables (never compare against
+    // harnessIntentForGoalKind() — production mapping compared with itself
+    // passed even when classification/change/monitoring/temporal_analysis
+    // degraded to ""). Pin both the 4 mapped intents and the closed 3-member
+    // no-intent set, and require kGoalKinds to equal their disjoint union.
+    const std::map<std::string, std::string> expectedIntentByKind = {
+        { "classification", "classify" },
+        { "change", "change" },
+        { "monitoring", "temporal" },
+        { "temporal_analysis", "temporal" },
+    };
+    const std::set<std::string> expectedNoIntentKinds = {
+        "measurement", "detection", "map_product",
+    };
+    std::set<std::string> unionKinds = expectedNoIntentKinds;
+    for ( const auto &entry : expectedIntentByKind )
+        unionKinds.insert( entry.first );
+    const std::set<std::string> actualGoalKinds( kGoalKinds.begin(), kGoalKinds.end() );
+    REQUIRE( actualGoalKinds == unionKinds );
+
     for ( const std::string &goalKind : kGoalKinds )
     {
         INFO( "goal kind: " << goalKind );
@@ -211,7 +229,10 @@ TEST_CASE( "goal kinds without a lawful intent project to empty intent with a wa
         const Json::Value doc = projectPlanToIr( plan, &warnings, &error );
         REQUIRE( error.empty() );
         const std::string intent = doc["intent"].asString();
-        CHECK( intent == harnessIntentForGoalKind( goalKind ) );
+        const auto expectedIt = expectedIntentByKind.find( goalKind );
+        const std::string expectedIntent =
+            expectedIt != expectedIntentByKind.end() ? expectedIt->second : std::string();
+        CHECK( intent == expectedIntent );
 
         if ( !intent.empty() )
         {

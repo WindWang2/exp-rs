@@ -8,6 +8,7 @@
 //     ("virtual_raster.cancelled") and leaves the previous generation and
 //     its dependencies untouched;
 //   * a late cancel observed between inputs stops further warps.
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -201,7 +202,13 @@ TEST_CASE( "Cancelling VRT warp preparation is typed and keeps the previous "
   std::atomic<bool> cancelFlag{ true };
   sicnu::geo::ConvertProgress progress;
   progress.cancelFlag = &cancelFlag;
-  progress.report = []( double, const std::string & ) {};
+  double maxProgressFraction = 0.0;
+  bool sawWarpInputMessage = false;
+  progress.report = [ &maxProgressFraction, &sawWarpInputMessage ]( double fraction, const std::string &message ) {
+      maxProgressFraction = std::max( maxProgressFraction, fraction );
+      if ( message.find( "warped input" ) != std::string::npos )
+          sawWarpInputMessage = true;
+  };
 
   RegisterRequest request;
   request.source = snapshot->source();
@@ -213,6 +220,14 @@ TEST_CASE( "Cancelling VRT warp preparation is typed and keeps the previous "
     if ( d.code == QLatin1String( "virtual_raster.cancelled" ) )
       typedCancelled = true;
   CHECK( typedCancelled );
+  // TE-13-F09: inner GDAL warp callbacks are rescaled into the staged
+  // 0.05->0.90 sequence (case 1 contract above), while 0.05 is the planning
+  // point. Cancel before warp must never advance past 0.05, never emit
+  // "warped input", and never create new warp intermediates — catching a
+  // second warp that starts and only exits once inside GDAL on cancel flag.
+  CHECK( maxProgressFraction <= 0.05 + 1e-9 );
+  CHECK_FALSE( sawWarpInputMessage );
+  CHECK( warpIntermediates( vrtPath ).size() == generation1.size() );
 
   // The previous generation is COMPLETE: same bytes, dependencies on disk.
   REQUIRE( vrtFile.open( QIODevice::ReadOnly ) );

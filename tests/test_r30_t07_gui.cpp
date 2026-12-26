@@ -52,6 +52,10 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 #include <chrono>
 
+#if defined(Q_OS_UNIX)
+#include <unistd.h>
+#endif
+
 using sicnu::app::DatasetExperimentPanel;
 using sicnu::app::ExperimentStudioDock;
 
@@ -380,29 +384,75 @@ TEST_CASE( "R30-T07 G1: a dock-level save failure is surfaced, old document inta
         return f.readAll();
     }();
 
-    REQUIRE( QFile::remove( sessionPath ) );
-    REQUIRE( QDir().mkdir( sessionPath ) );
-    // Real control edit → invalidateDesignerDraft → savePersistedSession.
-    inputOf( &dock )->setText( raster + QStringLiteral( "-changed" ) );
-    CHECK_FALSE( dock.lastSessionSaveError().isEmpty() );
-    CHECK( dock.lastSessionSaveError().contains(
-        QStringLiteral( "experiment_studio.session_not_a_file" ) ) );
-    CHECK_FALSE( summaryOf( &dock )->text().contains( QStringLiteral( "Valid design" ) ) );
-    // A PRE-publish failure keeps the old document: the summary says so.
-    CHECK( summaryOf( &dock )->text().contains( QStringLiteral( "left intact" ) ) );
-    CHECK_FALSE( summaryOf( &dock )->text().contains(
-        QStringLiteral( "Re-open the Studio" ) ) );
+    // TE-13-F05 (review REV-A02/REV-S04): never delete sessionPath and write
+    // `before` back ourselves (that fabricated the byte-intact evidence). On
+    // POSIX non-root hosts use a read-only directory so sessionPath is never
+    // touched; on Windows ACLs or root (which bypass POSIX write bits) use a
+    // portable target-blocker lane that asserts only typed failure + summary
+    // and never claims byte identity of a file the test itself replaced.
+    bool canEnforceDirWriteBits = false;
+#if defined(Q_OS_UNIX)
+    canEnforceDirWriteBits = ( ::geteuid() != 0 );
+#endif
+    if ( canEnforceDirWriteBits )
+    {
+        const QString sessionDirPath = QFileInfo( sessionPath ).absolutePath();
+        const QFileDevice::Permissions priorPerms = QFile::permissions( sessionDirPath );
+        struct DirPermGuard
+        {
+            QString path;
+            QFileDevice::Permissions perms;
+            ~DirPermGuard() { QFile::setPermissions( path, perms ); }
+        } permGuard{ sessionDirPath, priorPerms };
+        REQUIRE( QFile::setPermissions( sessionDirPath,
+                                        QFileDevice::ReadOwner | QFileDevice::ExeOwner ) );
 
-    REQUIRE( QDir().rmdir( sessionPath ) );
-    QFile restored( sessionPath );
-    REQUIRE( restored.open( QIODevice::WriteOnly ) );
-    restored.write( before );
-    restored.close();
-    const auto reopened = sicnu::experiment_studio::loadStudioSessionFile( sessionPath );
-    REQUIRE( reopened.ok() );
-    CHECK( reopened.state.designerDraft.value( QStringLiteral( "draft_spec" ) )
-               .toObject().value( QStringLiteral( "algorithm_id" ) ).toString()
-           == QStringLiteral( "rs:threshold_raster" ) );
+        inputOf( &dock )->setText( raster + QStringLiteral( "-changed" ) );
+        CHECK_FALSE( dock.lastSessionSaveError().isEmpty() );
+        CHECK( dock.lastSessionSaveError().contains(
+            QStringLiteral( "experiment_studio.session_write_failed" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains( QStringLiteral( "Valid design" ) ) );
+        CHECK( summaryOf( &dock )->text().contains( QStringLiteral( "left intact" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains(
+            QStringLiteral( "Re-open the Studio" ) ) );
+
+        // Old file is STILL the file production left behind (never removed,
+        // never rewritten by the test): byte identity proves non-destruction.
+        QFile onDisk( sessionPath );
+        REQUIRE( onDisk.open( QIODevice::ReadOnly ) );
+        CHECK( onDisk.readAll() == before );
+        onDisk.close();
+        const auto reopened = sicnu::experiment_studio::loadStudioSessionFile( sessionPath );
+        REQUIRE( reopened.ok() );
+        CHECK( reopened.state.designerDraft.value( QStringLiteral( "draft_spec" ) )
+                   .toObject().value( QStringLiteral( "algorithm_id" ) ).toString()
+               == QStringLiteral( "rs:threshold_raster" ) );
+    }
+    else
+    {
+        const QString holdPath = sessionPath + QStringLiteral( ".blocker_backup" );
+        QFile::remove( holdPath );
+        REQUIRE( QFile::rename( sessionPath, holdPath ) );
+        struct DirBlockGuard
+        {
+            QString targetPath;
+            QString backupPath;
+            ~DirBlockGuard()
+            {
+                QDir().rmdir( targetPath );
+                QFile::rename( backupPath, targetPath );
+            }
+        } blockGuard{ sessionPath, holdPath };
+        REQUIRE( QDir().mkdir( sessionPath ) );
+
+        inputOf( &dock )->setText( raster + QStringLiteral( "-changed" ) );
+        CHECK_FALSE( dock.lastSessionSaveError().isEmpty() );
+        CHECK( dock.lastSessionSaveError().contains(
+            QStringLiteral( "experiment_studio.session_not_a_file" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains( QStringLiteral( "Valid design" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains(
+            QStringLiteral( "Re-open the Studio" ) ) );
+    }
 }
 
 TEST_CASE( "R30-T07 G2: editing a field invalidates the validated draft",
@@ -893,9 +943,18 @@ TEST_CASE( "R30-T07 G3: matrix shows typed missing metrics and navigable pages",
     CHECK( dock.matrixPage().selectedKeys.contains( page0Key ) );
     CHECK( table->selectionModel()->isRowSelected( 5, QModelIndex() ) );
 
-    // Change the selected metric to one the demo report never recorded:
-    // every cell must be an honest "missing" state, NEVER the other metric's
-    // number or a zero.
+    // #2164 contract: the metric column and export projection come from the
+    // RECORDED report's metric, NOT the editable metric field — editing the
+    // field after a run must NOT blank the whole column into "missing" or
+    // relabel it. Pin that directly: header and cells stay on the recorded
+    // metric (and genuinely carry recorded data, not a vacuous empty state).
+    const QString recordedHeader = table->horizontalHeaderItem( 4 )->text();
+    const QJsonObject recordedCell = dock.lastMetricCell( 0 );
+    REQUIRE_FALSE( recordedCell.isEmpty() );
+    REQUIRE( recordedCell.value( QStringLiteral( "kind" ) ).toString()
+             != QStringLiteral( "missing_metric" ) );
+    const QString recordedCellText = table->item( 0, 4 )->text();
+
     QLineEdit *metricEdit = nullptr;
     for ( QLineEdit *edit : dock.findChildren<QLineEdit *>() )
         if ( edit->text() == QStringLiteral( "maskedPercent" ) )
@@ -908,10 +967,10 @@ TEST_CASE( "R30-T07 G3: matrix shows typed missing metrics and navigable pages",
     const QJsonObject cell = dock.lastMetricCell( 0 );
     REQUIRE_FALSE( cell.isEmpty() );
     CHECK( cell.value( QStringLiteral( "kind" ) ).toString()
-           == QStringLiteral( "missing_metric" ) );
-    CHECK_FALSE( cell.contains( QStringLiteral( "value" ) ) );
-    CHECK( table->item( 0, 4 )->text().contains( QStringLiteral( "not recorded" ) ) );
-    CHECK( table->horizontalHeaderItem( 4 )->text().contains(
+           == recordedCell.value( QStringLiteral( "kind" ) ).toString() );
+    CHECK( table->item( 0, 4 )->text() == recordedCellText );
+    CHECK( table->horizontalHeaderItem( 4 )->text() == recordedHeader );
+    CHECK_FALSE( table->horizontalHeaderItem( 4 )->text().contains(
         QStringLiteral( "neverRecorded" ) ) );
     qunsetenv( "SICNU_UI_DEMO_MODE" );
 }

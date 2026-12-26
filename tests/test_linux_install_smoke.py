@@ -35,8 +35,10 @@ class LinuxInstallSmokeTest(unittest.TestCase):
 
     def run_smoke(self, qt=None):
         env = dict(os.environ, LD_LIBRARY_PATH="/poison/build/lib")
+        # TE-07-F08: bound external smoke script and fixture CLIs so a hang
+        # raises TimeoutExpired (unittest failure) instead of hanging forever.
         return subprocess.run(["bash", str(SCRIPT), str(self.prefix), str(self.qt) if qt is None else qt],
-                              env=env, capture_output=True, text=True, check=False)
+                              env=env, capture_output=True, text=True, check=False, timeout=30)
 
     def test_only_external_qt_is_supplied_even_with_spaces(self):
         result = self.run_smoke()

@@ -262,7 +262,16 @@ TEST_CASE( "ScratchLease digest streams in chunks without changing the hash (#14
 
 TEST_CASE( "DiskTileStore round-trips a payload and refuses corruption", "[scratch][lsee10][tilestore]" )
 {
-    ScratchRegistry registry( { tempRoot( "tilestore" ), 0 } );
+    const std::string tileRoot = tempRoot( "tilestore" );
+    // TE-06-F03: ScratchLease does not unlink finalized files on release; the
+    // 1 GiB + 112 byte sparse hostile file would survive every run. Remove
+    // the whole scratch root after the registry (declared after guard) dies.
+    struct ScratchRootCleanup
+    {
+        std::string root;
+        ~ScratchRootCleanup() { std::error_code ec; std::filesystem::remove_all( root, ec ); }
+    } scratchCleanup{ tileRoot };
+    ScratchRegistry registry( { tileRoot, 0 } );
     const TilePayload original = makePayload( 2, 7.5f );
     {
         auto lease = registry.acquire( "run-ts", "tile", 4096 );

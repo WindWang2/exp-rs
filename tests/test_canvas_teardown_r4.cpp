@@ -53,7 +53,10 @@ TEST_CASE( "Canvas teardown: used canvas with CRS extent deletes cleanly", "[tea
     canvas.resize( 300, 300 );
     canvas.mapSettings().setDestinationCrs( QgsCoordinateReferenceSystem( QStringLiteral( "EPSG:4326" ) ) );
     canvas.setExtent( QgsRectangle( 0, 0, 100, 100 ) );
-    REQUIRE( QTest::qWaitFor( [&]() { return guard.data() == &canvas; }, 5000 ) );
+    // TE-03-F02: the former qWaitFor(guard == &canvas) here was tautological
+    // (guard was assigned &canvas on the previous line and nothing mutates
+    // it). The real teardown oracle is guard.isNull() after scope exit below.
+    REQUIRE( guard.data() == &canvas );
   }
   // Destruction contract: object gone, no deferred callbacks into it.
   QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle

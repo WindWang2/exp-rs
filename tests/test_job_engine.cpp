@@ -986,10 +986,10 @@ TEST_CASE( "idle wait covers executor and context destruction", "[job][lifecycle
       armed = true;
     }
 
-    void waitUntilEntered()
+    bool waitUntilEntered( int timeoutMs = 10000 ) // TE-07-F06: bounded
     {
       std::unique_lock<std::mutex> lock( mutex );
-      cv.wait( lock, [this] { return entered; } );
+      return cv.wait_for( lock, std::chrono::milliseconds( timeoutMs ), [this] { return entered; } );
     }
 
     void release()
@@ -1030,7 +1030,25 @@ TEST_CASE( "idle wait covers executor and context destruction", "[job][lifecycle
   // Hold the terminal listener so the test can arm the executor destructor
   // gate before the worker leaves runOperatorJob(). The per-job body copy is
   // already gone by now; only the worker's local executor copy remains.
-  terminalSeen.get_future().wait();
+  // TE-07-F06: release notify and gate on EVERY exit path and bound the
+  // three formerly unbounded waits; timeouts fail via REQUIRE below AFTER
+  // releasing so a regression cannot deadlock EngineGuard destruction.
+  bool notifiedOnce = false;
+  auto releaseNotifyOnce = [&notifiedOnce, &allowNotifyReturn]() {
+      if ( !notifiedOnce )
+      {
+          notifiedOnce = true;
+          try { allowNotifyReturn.set_value(); } catch ( ... ) {}
+      }
+  };
+  struct ReleaseAllGuard
+  {
+      std::function<void()> fn;
+      ~ReleaseAllGuard() { fn(); }
+  } releaseAllGuard{ [&]() { releaseNotifyOnce(); gate->release(); } };
+
+  const bool termReady = terminalSeen.get_future().wait_for( std::chrono::seconds( 10 ) )
+                         == std::future_status::ready;
   const auto terminal = eng.snapshot( id );
   const bool succeeded = terminal.has_value() && terminal->state == JobState::Succeeded;
   gate->arm();
@@ -1040,17 +1058,21 @@ TEST_CASE( "idle wait covers executor and context destruction", "[job][lifecycle
     idleStarted.set_value();
     eng.waitUntilIdleForTests();
   } );
-  idleStarted.get_future().wait();
+  const bool idleStartReady = idleStarted.get_future().wait_for( std::chrono::seconds( 10 ) )
+                              == std::future_status::ready;
   const bool returnedBeforeNotify =
     idle.wait_for( std::chrono::milliseconds( 100 ) ) == std::future_status::ready;
 
-  allowNotifyReturn.set_value();
-  gate->waitUntilEntered();
+  releaseNotifyOnce();
+  const bool enteredGate = gate->waitUntilEntered( 10000 );
   const bool returnedBeforeDestruction =
     idle.wait_for( std::chrono::milliseconds( 100 ) ) == std::future_status::ready;
 
   // Always release before asserting so a regression cannot strand EngineGuard.
   gate->release();
+  REQUIRE( termReady );
+  REQUIRE( idleStartReady );
+  REQUIRE( enteredGate );
   REQUIRE( idle.wait_for( std::chrono::seconds( 5 ) ) == std::future_status::ready );
   idle.get();
   REQUIRE( succeeded );

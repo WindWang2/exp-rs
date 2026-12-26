@@ -440,6 +440,12 @@ TEST_CASE( "recipe search reports total matches and truncation truthfully", "[sc
         docs.push_back( d );
     }
     broker.recipes().setRecipes( docs );
+    // TE-16-F05: clear the global shared pointer on every exit path — a failed
+    // REQUIRE used to leave it dangling at the stack-local broker.
+    struct BrokerReset
+    {
+        ~BrokerReset() { agent_adapter::setSharedBrokerForTest( nullptr ); }
+    } resetBroker;
     agent_adapter::setSharedBrokerForTest( &broker );
 
     Json::Value args( Json::objectValue );
@@ -449,7 +455,6 @@ TEST_CASE( "recipe search reports total matches and truncation truthfully", "[sc
     REQUIRE( out["hits"].size() == 2 );
     REQUIRE( out["total"].asInt() == 7 );
     REQUIRE( out["truncated"].asBool() );
-    agent_adapter::setSharedBrokerForTest( nullptr );
 }
 
 TEST_CASE( "non-ASCII path hint redaction", "[science_context]" )

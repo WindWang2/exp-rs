@@ -210,12 +210,24 @@ TEST_CASE( "R15-C C11: a VRAM-budget refusal projects ResourceBudgetExceeded, no
     // nothing) and untested. This case drives a real over-budget model
     // through runModelInference and pins the projection. Env is restored on
     // every exit path — hardware() re-detects per call.
+    // TE-11-F13: restore the pre-existing env values on every exit path —
+    // unconditionally unsetting used to clobber values the caller had set.
     struct EnvRestore
     {
+        const QByteArray gpu = qgetenv( "SICNU_MODEL_GPU" );
+        const QByteArray vram = qgetenv( "SICNU_MODEL_VRAM_MB" );
+        const bool hadGpu = !gpu.isNull();
+        const bool hadVram = !vram.isNull();
         ~EnvRestore()
         {
-            qunsetenv( "SICNU_MODEL_GPU" );
-            qunsetenv( "SICNU_MODEL_VRAM_MB" );
+            if ( hadGpu )
+                qputenv( "SICNU_MODEL_GPU", gpu );
+            else
+                qunsetenv( "SICNU_MODEL_GPU" );
+            if ( hadVram )
+                qputenv( "SICNU_MODEL_VRAM_MB", vram );
+            else
+                qunsetenv( "SICNU_MODEL_VRAM_MB" );
         }
     } envRestore;
     qputenv( "SICNU_MODEL_GPU", "1" );        // a GPU host...

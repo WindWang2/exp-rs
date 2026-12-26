@@ -942,6 +942,18 @@ bool hasIssueCode( const sicnu::agent::harness::PreflightOutcome &outcome, const
   return false;
 }
 
+// TE-10-F05: issue message alone cannot distinguish warning vs error/blocked
+// (or advice) — pin the issue's severity field too.
+bool hasIssueWithSeverity( const sicnu::agent::harness::PreflightOutcome &outcome,
+                           const char *needle, const char *severity )
+{
+  for ( const auto &issue : outcome.issues )
+    if ( issue["message"].asString().find( needle ) != std::string::npos
+         && issue.get( "severity", "" ).asString() == severity )
+      return true;
+  return false;
+}
+
 } // namespace
 
 TEST_CASE( "Eval: preflight packs route the Platform 5.0 intents deterministically",
@@ -1093,7 +1105,17 @@ TEST_CASE( "Eval: empty temporal facts and degree-based windows degrade honestly
   partialFactsInput.temporalFacts["dates"].append( "2025-01-01" );
   partialFactsInput.temporalFacts["dates"].append( "2025-02-01" );
   const auto partialFacts = runScientificPreflight( "phenology", { partialFactsInput } );
-  CHECK( hasIssueCode( partialFacts, "scene_count missing" ) );
+  // Pin severity == "warning" on BOTH the issue and the machine-readable check
+  // for code TIME_ORDER_INVALID (partialFacts also carries an unrelated input
+  // blocker from the non-existent fixture reference, so overall verdict is
+  // "blocked" regardless — do not conflate overall verdict with this item).
+  CHECK( hasIssueWithSeverity( partialFacts, "scene_count missing", "warning" ) );
+  bool sawWarningCheck = false;
+  for ( const auto &check : partialFacts.checks )
+    if ( check.get( "code", "" ).asString() == "TIME_ORDER_INVALID"
+         && check.get( "severity", "" ).asString() == "warning" )
+      sawWarningCheck = true;
+  CHECK( sawWarningCheck ); // TE-10-F05: neither blocked(error) nor downgraded(ok/advice)
 
   // RED on master: a degree-based pixel size (EPSG:4326) was compared
   // RED on master: a degree-based pixel size (EPSG:4326) was compared

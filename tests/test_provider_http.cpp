@@ -564,11 +564,16 @@ TEST_CASE( "http provider times out a silent endpoint", "[models][http][r31t01]"
   std::vector<NamedTensor> inputs;
   inputs.push_back( NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
 
+  // TE-11-F04: Catch2 FAIL throws TestFailureException which derives from
+  // std::exception — throwing it inside a `catch (const std::exception&)` try
+  // gets caught by that very handler, losing the FAIL message and feeding it
+  // to the error classifier. Record normal return and assert after block.
+  bool returnedNormally = false;
   bool timedOut = false;
   try
   {
     session->inferNamed( inputs, {} );
-    FAIL( "expected the silent endpoint to time out" );
+    returnedNormally = true;
   }
   catch ( const std::exception &e )
   {
@@ -577,6 +582,7 @@ TEST_CASE( "http provider times out a silent endpoint", "[models][http][r31t01]"
     // from a crash (Platform 9.0 completion).
     CHECK( classifyInferenceError( e.what() ) == InferenceFailureKind::Timeout );
   }
+  CHECK_FALSE( returnedNormally ); // must not return normally
   CHECK( timedOut );
   CHECK( server.requestsServed >= 1 ); // the request did reach the wire
   CHECK( session->health().failures >= 1 );

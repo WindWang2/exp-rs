@@ -239,7 +239,9 @@ TEST_CASE( "B13: kill -9 at random points of group publish never leaves a mixed 
   const std::string dir = scratch( "b13_kill9" );
   const std::string target = ( fs::path( dir ) / "g.tif" ).string();
   const std::string aux = target + ".aux.xml";
-  const std::string tfw = target + ".tfw";
+  // World files are stem-keyed (g.tif -> g.tfw), matching sidecarsFor() and GDAL;
+  // target + ".tfw" ("g.tif.tfw") is never a staged/target sidecar of the group.
+  const std::string tfw = target.substr( 0, target.size() - 4 ) + ".tfw";
   writeText( target, "gen-0" );
   writeText( aux, "gen-0" );
   writeText( tfw, "gen-0" );
@@ -262,7 +264,11 @@ TEST_CASE( "B13: kill -9 at random points of group publish never leaves a mixed 
           const std::string text = "gen-" + std::to_string( round ) + "-" + std::to_string( gen );
           writeText( staged, text );
           writeText( staged + ".aux.xml", text );
-          writeText( staged + ".tfw", text );
+          // .tfw is a STEM sidecar (scene.tif -> scene.tfw), not an appended
+          // one: stagedPathFor keeps ".tif" (scene.<pid>.<rand>.tif), so its
+          // staged .tfw replaces the extension. Writing to "staged + .tfw"
+          // (…tif.tfw) created an unpaired file the publish never reads.
+          writeText( staged.substr( 0, staged.size() - 4 ) + ".tfw", text );
           atomic_fs::publishStagedGroup( staged, target );
         }
         catch ( ... )

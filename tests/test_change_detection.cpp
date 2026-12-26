@@ -741,7 +741,7 @@ TEST_CASE("MAD streaming peak memory is independent of raster size", "[processin
     }
 #endif
 #else
-    SUCCEED("RSS measurement requires Linux or macOS; no-op elsewhere");
+    SKIP("RSS measurement requires Linux or macOS; skipped elsewhere"); // TE-04-F06
 #endif
 }
 

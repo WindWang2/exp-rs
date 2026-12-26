@@ -4,6 +4,7 @@
 // seam is callable) and static source pins (where the defect is in a scanner,
 // CLI wiring path, or an already-fixed production expression). Every case
 // names the finding id whose failure it keeps visible.
+#include "platform/portable.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "contracts/contract_descriptor.h"
@@ -153,27 +154,29 @@ TEST_CASE( "contract exemptions: a present document requires the exemptions arra
 {
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
-    const std::filesystem::path root = dir.path().toStdString();
+    // TE-08-F02: build fs::path from UTF-8 via pathFromUtf8 (narrow path(std::string)
+    // is ACP on MSVC) and pass UTF-8 strings to the project loader.
+    const std::filesystem::path root = sicnu::portable::pathFromUtf8( dir.path().toStdString() );
     const std::filesystem::path contractsDir = root / "data" / "contracts";
     std::filesystem::create_directories( contractsDir );
     const std::filesystem::path file = contractsDir / "contract_exemptions.json";
 
     writeText( file, R"({"schema":"exp.contract_exemptions.v1"})" );
     std::string error;
-    auto exemptions = sicnu::contracts::loadContractExemptions( root.string(), error );
+    auto exemptions = sicnu::contracts::loadContractExemptions( sicnu::portable::pathToUtf8( root ), error );
     CHECK( exemptions.empty() );
     CHECK( error.find( "exemptions" ) != std::string::npos );
 
     writeText( file, R"({"schema":"exp.contract_exemptions.v1","exemptions":[]})" );
     error.clear();
-    exemptions = sicnu::contracts::loadContractExemptions( root.string(), error );
+    exemptions = sicnu::contracts::loadContractExemptions( sicnu::portable::pathToUtf8( root ), error );
     CHECK( exemptions.empty() );
     CHECK( error.empty() );
 
     writeText( file,
                R"({"schema":"exp.contract_exemptions.v1","exemptions":[{"operatorId":"gdal:x","reason":4,"evidence":"e"}]})" );
     error.clear();
-    exemptions = sicnu::contracts::loadContractExemptions( root.string(), error );
+    exemptions = sicnu::contracts::loadContractExemptions( sicnu::portable::pathToUtf8( root ), error );
     CHECK( exemptions.empty() );
     CHECK( error.find( "reason" ) != std::string::npos );
 }

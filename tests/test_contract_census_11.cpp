@@ -28,6 +28,7 @@
  * Offline, deterministic, bounded (one filesystem walk over src/, one
  * registry pass, no wall-clock assertions).
  ***************************************************************************/
+#include <random>
 #include "contracts/determinism_census.h"
 #include "contracts/scientific_contract.h"
 
@@ -351,7 +352,14 @@ TEST_CASE( "census scanner recovers a synthetic registration tree",
 TEST_CASE( "unknown scanned runtime literal never masquerades as bit exact",
            "[census11][scanner]" )
 {
-    const fs::path root = fs::temp_directory_path() / "sicnu-census-unknown-runtime-test";
+    // TE-04-F12: unique root per run + RAII cleanup for overlapping runs.
+    struct RootGuard
+    {
+        fs::path path;
+        ~RootGuard() { std::error_code ec; fs::remove_all( path, ec ); }
+    } rootGuard{ fs::temp_directory_path() /
+                 ( "sicnu-census-unknown-runtime-test-" + std::to_string( std::random_device{}() ) ) };
+    const fs::path root = rootGuard.path;
     fs::remove_all( root );
     fs::create_directories( root / "src" / "demo" );
     {

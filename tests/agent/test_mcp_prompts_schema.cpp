@@ -9,6 +9,8 @@
   * RecipeCatalog::slotArgumentSchema: the single projection authority
  ***************************************************************************/
 
+#include <filesystem>
+#include "platform/portable.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QJsonDocument>
@@ -247,7 +249,10 @@ TEST_CASE( "descriptionLocale prefers authored zh and falls back to en",
   "steps": [],
   "outputs": []
 })";
-    const std::string recipePath = ( dir.filePath( QStringLiteral( "schema_probe.json" ) ) ).toStdString();
+    // TE-19-F02: wide std::filesystem::path on MSVC so std::ofstream opens the
+    // Unicode path directly rather than reinterpreting UTF-8 bytes as ANSI.
+    const std::filesystem::path recipePath = sicnu::portable::pathFromUtf8(
+        dir.filePath( QStringLiteral( "schema_probe.json" ) ).toStdString() );
     {
         std::ofstream out( recipePath, std::ios::binary );
         out << recipeJson;

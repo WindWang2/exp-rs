@@ -213,7 +213,10 @@ TEST_CASE( "Dual viewport: 7. canvas destroyed during pending timer", "[app][dua
 
   // Firing further updates on primary with destroyed secondary should also safely no-op
   primary.setExtent( QgsRectangle( 30, 30, 40, 40 ) );
-  REQUIRE( QTest::qWaitFor( [&]() { return primary.extent().center().x() == Approx( 35.0 ).margin( 1e-3 ); }, 5000 ) );
+  // TE-05-F12: setExtent updates primary synchronously; qWaitFor on the value
+  // just set returned true at t=0. Assert the value directly — survival
+  // after secondary teardown is still the UAF oracle.
+  REQUIRE( primary.extent().center().x() == Approx( 35.0 ).margin( 1e-3 ) );
 }
 
 TEST_CASE( "Dual viewport: 8. rapid alternating source viewport events", "[app][dual_viewport]" )

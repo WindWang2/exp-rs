@@ -1,6 +1,7 @@
 // test_recent_projects.cpp — GOAL 02 WP-C contract suite for the Qt-free
 // recent-projects store: dedupe, 20-entry rolling cap, pin protection,
 // missing-file marking at read time, corrupted-store tolerance.
+#include <vector>
 #include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
@@ -23,6 +24,22 @@ std::filesystem::path makeTempDir( const char *tag )
   const auto dir = base / ( tag + std::to_string( sicnu_test::pid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
+  // TE-16-F10: remove every temp directory created by this run at exit.
+  struct Registry
+  {
+    std::vector<std::filesystem::path> dirs;
+    std::filesystem::path baseDir;
+    ~Registry()
+    {
+      std::error_code ec;
+      for ( const auto &d : dirs )
+        std::filesystem::remove_all( d, ec );
+      std::filesystem::remove( baseDir, ec );
+    }
+  };
+  static Registry registry;
+  registry.baseDir = base;
+  registry.dirs.push_back( dir );
   return dir;
 }
 

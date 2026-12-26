@@ -104,8 +104,7 @@ TEST_CASE( "Container preflight reports member spellings and keeps the "
   const QString container = dir.filePath( QStringLiteral( "cube.nc" ) );
   if ( !writeNetcdfContainer( container ) )
   {
-    WARN( "netCDF driver unavailable — container fixture skipped" );
-    return;
+    SKIP( "netCDF driver unavailable — container fixture skipped" ); // TE-13-F02
   }
 
   DataManager manager;
@@ -142,8 +141,7 @@ TEST_CASE( "A selected member prefights and imports through the same chain",
   const QString container = dir.filePath( QStringLiteral( "cube.nc" ) );
   if ( !writeNetcdfContainer( container ) )
   {
-    WARN( "netCDF driver unavailable — container fixture skipped" );
-    return;
+    SKIP( "netCDF driver unavailable — container fixture skipped" ); // TE-13-F02
   }
   const QString member =
     QStringLiteral( "NETCDF:\"%1\":Band1" ).arg( container );
@@ -227,8 +225,7 @@ TEST_CASE( "An import session carries an explicit member selection through "
   const QString container = dir.filePath( QStringLiteral( "cube.nc" ) );
   if ( !writeNetcdfContainer( container ) )
   {
-    WARN( "netCDF driver unavailable — container fixture skipped" );
-    return;
+    SKIP( "netCDF driver unavailable — container fixture skipped" ); // TE-13-F02
   }
   const QString member1 =
     QStringLiteral( "NETCDF:\"%1\":Band1" ).arg( container );
@@ -330,8 +327,7 @@ TEST_CASE( "A member of a not-yet-existing container registers once across "
   // dedup update path re-resolves it to Ready.
   if ( !writeNetcdfContainer( container ) )
   {
-    WARN( "netCDF driver unavailable — container fixture skipped" );
-    return;
+    SKIP( "netCDF driver unavailable — container fixture skipped" ); // TE-13-F02
   }
   const QString absolute =
     QStringLiteral( "NETCDF:\"%1\":Band1" ).arg( container );

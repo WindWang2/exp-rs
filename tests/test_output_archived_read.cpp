@@ -97,6 +97,34 @@ struct Fixture
 
 } // namespace
 
+namespace
+{
+void makeDirSymlinkOrSkip( const std::filesystem::path &target, const std::filesystem::path &link )
+{
+    std::error_code ec;
+    std::filesystem::create_directory_symlink( target, link, ec );
+    if ( ec )
+    {
+        if ( ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted
+             || ec == std::errc::not_supported )
+            SKIP( "symlink creation privilege unavailable on this host" );
+        FAIL( "unexpected directory symlink creation error" );
+    }
+}
+void makeFileSymlinkOrSkip( const std::filesystem::path &target, const std::filesystem::path &link )
+{
+    std::error_code ec;
+    std::filesystem::create_symlink( target, link, ec );
+    if ( ec )
+    {
+        if ( ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted
+             || ec == std::errc::not_supported )
+            SKIP( "symlink creation privilege unavailable on this host" );
+        FAIL( "unexpected file symlink creation error" );
+    }
+}
+} // namespace
+
 TEST_CASE( "archive ledger paths derive from the workspace store path",
            "[outputs][archived]" )
 {
@@ -205,7 +233,7 @@ TEST_CASE( "verifyColdCopy validates the cold copy against the cold manifest",
         const fs::path decoy = fs::path( fx.dir.filePath( "decoy.tif" ).toStdString() );
         fx.writeFile( decoy.string(), "decoy-with-right-length?" );
         fs::remove( cold );
-        fs::create_symlink( decoy, cold );
+        makeFileSymlinkOrSkip( decoy, cold );
         const ColdCopyStatus status = verifyColdCopy( ledger, *entry );
         CHECK_FALSE( status.present );
         CHECK_THAT( status.error, ContainsSubstring( "symlink" ) );

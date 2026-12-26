@@ -484,11 +484,14 @@ bool waitForLoadStart( LatchedProvider &provider, int attempts = 5000 )
 /// Bounded spin until the peer is observably WAITING on the in-flight load.
 /// Releasing the factory latch before this point would only test the ordinary
 /// post-insertion cache-hit path, leaving the same-key race unexercised.
-bool waitForCoalescedWait( ModelRuntimeRegistry &registry, int attempts = 5000 )
+bool waitForCoalescedWait( ModelRuntimeRegistry &registry, std::uint64_t baselineWaits,
+                           int attempts = 5000 ) // TE-09-F04
 {
     for ( int i = 0; i < attempts; ++i )
     {
-        if ( registry.poolStats().coalescedWaits > 0 )
+        // coalescedWaits is cumulative across the process and not reset by
+        // releaseAll(): require a NEW coalesced wait beyond the pre-case base.
+        if ( registry.poolStats().coalescedWaits > baselineWaits )
             return true;
         std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
     }
@@ -528,8 +531,9 @@ TEST_CASE( "same-key concurrent acquire: no false VRAM refusal, one ticket",
 
     ModelRuntimePtr second;
     std::string secondError;
+    const std::uint64_t coalescedBaseline = registry.poolStats().coalescedWaits; // TE-09-F04
     std::thread peer( [ & ] { second = registry.acquire( model, &secondError ); } );
-    REQUIRE( waitForCoalescedWait( registry ) );
+    REQUIRE( waitForCoalescedWait( registry, coalescedBaseline ) );
     releaseLatchedProvider( provider );
     loader.join();
     peer.join();
@@ -564,8 +568,9 @@ TEST_CASE( "same-key concurrent acquire on cpu loads the weights once",
     REQUIRE( waitForLoadStart( provider ) );
 
     ModelRuntimePtr second;
+    const std::uint64_t coalescedBaseline = registry.poolStats().coalescedWaits; // TE-09-F04
     std::thread peer( [ & ] { second = registry.acquire( model ); } );
-    REQUIRE( waitForCoalescedWait( registry ) );
+    REQUIRE( waitForCoalescedWait( registry, coalescedBaseline ) );
     releaseLatchedProvider( provider );
     loader.join();
     peer.join();
@@ -597,8 +602,9 @@ TEST_CASE( "a failed same-key load broadcasts its typed failure to waiters",
     REQUIRE( waitForLoadStart( provider ) );
 
     std::string peerError;
+    const std::uint64_t coalescedBaseline = registry.poolStats().coalescedWaits; // TE-09-F04
     std::thread peer( [ & ] { (void)registry.acquire( model, &peerError ); } );
-    REQUIRE( waitForCoalescedWait( registry ) );
+    REQUIRE( waitForCoalescedWait( registry, coalescedBaseline ) );
     releaseLatchedProvider( provider );
     loader.join();
     peer.join();

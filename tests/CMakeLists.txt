@@ -2114,6 +2114,7 @@ target_link_libraries(test_diagnostics_bundle_redaction PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
   Sicnu::notification_core
+  ZLIB::ZLIB
 )
 target_include_directories(test_diagnostics_bundle_redaction PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -5396,7 +5397,7 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
             ${CMAKE_SOURCE_DIR}/src
             ${CMAKE_BINARY_DIR}
         )
-        sicnu_discover_tests(test_provider_http)
+        sicnu_discover_tests(test_provider_http SKIP_RETURN_CODE 77)
     endif()
 endif()
 
@@ -10955,6 +10956,7 @@ set_tests_properties(cli_outputs PROPERTIES
   TIMEOUT 600
   LABELS SLOW
 )
+set_tests_properties(cli_outputs PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs)
 # Phase-4 WP C: `outputs publish` e2e over the real CLI binary (same
 # fixture; ordered after cli_outputs_archive, whose restore puts the
@@ -10975,6 +10977,7 @@ set_tests_properties(cli_outputs_publish PROPERTIES
   TIMEOUT 600
   LABELS SLOW
 )
+set_tests_properties(cli_outputs_publish PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs_publish)
 
 # Run history center track (GOAL 04 / WP-C): `history` CLI e2e. The fixture
@@ -11072,6 +11075,7 @@ set_tests_properties(cli_outputs_split PROPERTIES
   LABELS SLOW
   TIMEOUT 600
 )
+set_tests_properties(cli_outputs_split PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs_split)
 
 # Outputs management phase-3 (GOAL 05 三期 / WP-C): `outputs archive` /
@@ -11090,6 +11094,7 @@ set_tests_properties(cli_outputs_archive PROPERTIES
   LABELS SLOW
   TIMEOUT 600
 )
+set_tests_properties(cli_outputs_archive PROPERTIES RESOURCE_LOCK cli_outputs_fixture)
 sicnu_set_test_env(cli_outputs_archive)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
@@ -12515,7 +12520,7 @@ target_include_directories(test_r15_B_cli_private_network PRIVATE ${CMAKE_CURREN
 target_compile_definitions(test_r15_B_cli_private_network PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>")
 add_dependencies(test_r15_B_cli_private_network sicnu_geo_rs_cli)
-sicnu_discover_tests(test_r15_B_cli_private_network TEST_PREFIX "test_r15_B_cli_private_network::")
+sicnu_discover_tests(test_r15_B_cli_private_network TEST_PREFIX "test_r15_B_cli_private_network::" SKIP_RETURN_CODE 77)
 endif()
 
 
@@ -23185,7 +23190,7 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
         ${CMAKE_SOURCE_DIR}/tests
         ${CMAKE_BINARY_DIR}
     )
-    sicnu_discover_tests(test_r33_t02_wire_admission TEST_PREFIX "r33_t02_wire::")
+    sicnu_discover_tests(test_r33_t02_wire_admission TEST_PREFIX "r33_t02_wire::" SKIP_RETURN_CODE 77)
 endif()
 
 # ── R33-T05: AgentOps/Mission persistence, recovery and delivery gates ──

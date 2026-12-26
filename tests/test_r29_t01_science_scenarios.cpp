@@ -222,6 +222,22 @@ TEST_CASE( "scenario 1: ROI → validity → deterministic capped sampling → k
   // the same evaluation (determinism through sampling AND prediction).
   const RsTrainingDataResult res3 = runExtraction();
   REQUIRE( res3.ok );
+  // TE-12-F08: compare the re-extracted samples/labels directly with `res`
+  // (ypred2 equality alone is invariant to permutation-symmetric errors and
+  // never inspected res3's extracted rows/order).
+  REQUIRE( res3.X.rows == res.X.rows );
+  REQUIRE( res3.X.cols == res.X.cols );
+  REQUIRE( res3.y.rows == res.y.rows );
+  int extractionDiffs = 0;
+  for ( int r = 0; r < res.X.rows; ++r )
+  {
+    for ( int c = 0; c < res.X.cols; ++c )
+      if ( res3.X.at<float>( r, c ) != res.X.at<float>( r, c ) )
+        ++extractionDiffs;
+    if ( res3.y.at<int>( r, 0 ) != res.y.at<int>( r, 0 ) )
+      ++extractionDiffs;
+  }
+  CHECK( extractionDiffs == 0 );
   auto knn2 = std::make_unique<RsClassifierKnn>( 1 );
   REQUIRE( knn2->fit( Xtr, ytr ) );
   const cv::Mat ypred2 = knn2->predict( Xt );

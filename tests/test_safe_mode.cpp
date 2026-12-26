@@ -2,6 +2,7 @@
 // safe-mode state: marker write/read/clear, one-shot consumption, backend
 // override preservation across the marker (crash-safe restore), corrupted
 // marker tolerance, process flag round trip. Links Catch2 + Sicnu::session_core.
+#include <vector>
 #include "support/exprs_test_env.h"
 #include <catch2/catch_test_macros.hpp>
 
@@ -26,6 +27,22 @@ std::filesystem::path makeTempDir( const char *tag )
   const auto dir = base / ( tag + std::to_string( sicnu_test::pid() ) + "-" +
                             std::to_string( counter.fetch_add( 1 ) ) );
   std::filesystem::create_directories( dir );
+  // TE-16-F10: remove every temp directory created by this run at exit.
+  struct Registry
+  {
+    std::vector<std::filesystem::path> dirs;
+    std::filesystem::path baseDir;
+    ~Registry()
+    {
+      std::error_code ec;
+      for ( const auto &d : dirs )
+        std::filesystem::remove_all( d, ec );
+      std::filesystem::remove( baseDir, ec );
+    }
+  };
+  static Registry registry;
+  registry.baseDir = base;
+  registry.dirs.push_back( dir );
   return dir;
 }
 

@@ -316,6 +316,13 @@ TEST_CASE( "cancelRun reaches a running step and lands Canceled with the prefix 
             states << state;
         },
         Qt::DirectConnection );
+    // TE-18-F02: disconnect on every exit path — singleton coordinator must
+    // never retain a lambda capturing stack states/statesMutex after unwind.
+    struct ConnectionGuard
+    {
+        const QMetaObject::Connection &c;
+        ~ConnectionGuard() { QObject::disconnect( c ); }
+    } connectionGuard{ connection };
     REQUIRE( coordinator.cancelRun( pipelineId ) );
 
     const auto snapshot = CancelCoordinatorFixture::runToTerminal( coordinator, pipelineId );

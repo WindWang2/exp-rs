@@ -513,9 +513,15 @@ TEST_CASE( "data scale: path index stays consistent across every mutation",
     // Direction pin: inside the scratch cwd the relative spellings must HIT
     // their records, not vacuously miss — otherwise the agreement oracle above
     // proves nothing about relative-path handling.
-    CHECK( manager->findByPath( QStringLiteral( "one.tif" ) )->id() == a );
-    CHECK( manager->findByPath( QStringLiteral( "two.tif" ) )->id() == b );
-    CHECK( manager->findByPath( QStringLiteral( "./two.tif" ) )->id() == b );
+    const auto hitOne = manager->findByPath( QStringLiteral( "one.tif" ) );
+    REQUIRE( hitOne.has_value() ); // TE-05-F03: nullopt must fail cleanly, not dereference
+    CHECK( hitOne->id() == a );
+    const auto hitTwo = manager->findByPath( QStringLiteral( "two.tif" ) );
+    REQUIRE( hitTwo.has_value() );
+    CHECK( hitTwo->id() == b );
+    const auto hitDotTwo = manager->findByPath( QStringLiteral( "./two.tif" ) );
+    REQUIRE( hitDotTwo.has_value() );
+    CHECK( hitDotTwo->id() == b );
     CHECK_FALSE( manager->findByPath( QStringLiteral( "missing.tif" ) ).has_value() );
 
     // update: relocate moves an asset's canonical source; the index must drop
