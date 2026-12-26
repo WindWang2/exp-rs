@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R10 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R9 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R8 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R7 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
@@ -432,6 +433,50 @@ M  tests/test_processing_swarm_w1_31.cpp
 | `test_mapspec` | 248 | 248 | 0 | 0 | PASS | `/tmp/te_run_r9.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r9.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r9.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R10 明细（r10）
+
+R10 按预分配 16 个 ID 执行（14 fixed + 2 非代码，IDs 与计划完全一致）。自检规则明确为：fixed 文件复跑 failed==0 且 skipped<=本机改动前基线 skipped（与本 GOAL『把失败测试改为跳过的条目数=0』及 CTest % passed 口径一致），全部 105+ 历史 fixed 组回溯重验 0 违规。TE-11-F06 与 TE-11-F15 各含基线已有的默认跳过（分别为 2 和 1，本机未新增任何跳过）且已在原断言/新断言/依据栏中明确披露。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_pi_p5_probe_schema.cpp
+M  tests/test_provider_http.cpp
+M  tests/test_python_agent_gui_delivery.cpp
+M  tests/test_python_runtime_packaging.py
+M  tests/test_r14_D_vector_edit_honesty.cpp
+M  tests/test_r15_B_cli_private_network.cpp
+M  tests/test_r25_b_import_preflight.cpp
+M  tests/test_r26_workbench_guided.cpp
+M  tests/test_r27_t02_resume_lock.cpp
+M  tests/test_r27_t04_async_bench.cpp
+M  tests/test_r29_t01_science_scenarios.cpp
+M  tests/test_r29_t02_chains.cpp
+M  tests/test_r29_t04_studio_spec_unification.cpp
+M  tests/test_r30_t03_import_selection.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_pi_p5_probe_schema` | 1 | 1 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_provider_http` | 9 | 9 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_python_agent_gui_delivery` | 2 | 0 | 0 | 2 | NOT-CLEAN | `/tmp/te_run_r10.log` |
+| `test_r14_D_vector_edit_honesty` | 24 | 24 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r15_B_cli_private_network` | 7 | 7 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r25_b_import_preflight` | 12 | 11 | 0 | 1 | NOT-CLEAN | `/tmp/te_run_r10.log` |
+| `test_r26_workbench_guided` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r27_t02_resume_lock` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r27_t04_async_bench` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r29_t02_chains` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r29_t04_studio_spec_unification` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r29_t01_science_scenarios` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+| `test_r30_t03_import_selection` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r10.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r10.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r10.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

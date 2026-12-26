@@ -10,6 +10,7 @@
 // This source-contract test locks that agreement statically so neither form
 // can drift alone; it reads the two scripts as text and links no production
 // library.
+#include <QMap>
 #include <QFile>
 #include <QRegularExpression>
 #include <QSet>
@@ -52,10 +53,16 @@ QSet<QString> ps1ReportFields( const QString &text )
 // line as `"key": value`.
 QSet<QString> shReportFields( const QString &text )
 {
+  // TE-10-F06: scope to the report here-document body ONLY — scanning the
+  // whole script picked up "key": lines from other JSON fragments.
+  const int start = text.indexOf( QLatin1String( "cat > \"$OUT_DIR/probe-report.json\" <<EOF" ) );
+  REQUIRE( start >= 0 ); // here-doc anchor must exist
+  const int end = text.indexOf( QLatin1String( "\nEOF\n" ), start );
+  REQUIRE( end > start );
   QSet<QString> fields;
   const QRegularExpression keyPattern( QStringLiteral( "^\\s*\"([a-z_]+)\":" ),
                                        QRegularExpression::MultilineOption );
-  auto it = keyPattern.globalMatch( text );
+  auto it = keyPattern.globalMatch( text.mid( start, end - start ) );
   while ( it.hasNext() )
     fields.insert( it.next().captured( 1 ) );
   return fields;
@@ -87,8 +94,7 @@ QSet<QString> ps1StepFields( const QString &text, const QString &step )
   const QString anchor = QStringLiteral( "Set-Step $Report '%1' @{" ).arg( step );
   const QRegularExpression assignment( QRegularExpression::escape( anchor ) + "([\\s\\S]*?)\\}" );
   const auto match = assignment.match( text );
-  if ( !match.hasMatch() )
-    return {};
+  REQUIRE( match.hasMatch() ); // TE-10-F06: ps1 step anchor missing must fail loudly
   QSet<QString> fields;
   const QRegularExpression keyPattern( QStringLiteral( "([a-z0-9_]+)\\s*=" ) );
   auto it = keyPattern.globalMatch( match.captured( 1 ) );
@@ -167,6 +173,23 @@ TEST_CASE( "P5 probe report schema is shared across the Linux and Windows probe 
       INFO( "shell payload fields:" + QStringList( shFields.values() ).join( QStringLiteral( "," ) ).toStdString() );
       INFO( "powershell payload fields:" + QStringList( ps1Fields.values() ).join( QStringLiteral( "," ) ).toStdString() );
       REQUIRE_FALSE( shFields.isEmpty() );
+      static const QMap<QString, QStringList> requiredKeys = {
+        { QStringLiteral( "build" ), { "build_dir", "exit_code", "mode" } },
+        { QStringLiteral( "staging" ), { "exit_code", "sha256_sidecar", "zip", "zip_bytes" } },
+        { QStringLiteral( "relocation" ), { "exit_code", "path", "space_and_cjk" } },
+        { QStringLiteral( "isolation" ), { "child_path", "exit_code", "system_node_found", "system_npm_found", "system_python_found" } },
+        { QStringLiteral( "cold_start" ), { "exe", "exit_code", "seconds" } },
+        { QStringLiteral( "delivery" ), { "exit_code", "harness", "packaged_python", "pi_prefix" } },
+        { QStringLiteral( "error" ), { "exit_code", "message" } },
+      };
+      // TE-10-F06: shFields == ps1Fields alone passes if BOTH sides drop a
+      // lifecycle field together — assert canonical keys on each side too.
+      for ( const QString &key : requiredKeys.value( name ) )
+      {
+        INFO( name.toStdString() + " missing key " + key.toStdString() );
+        CHECK( shFields.contains( key ) );
+        CHECK( ps1Fields.contains( key ) );
+      }
       REQUIRE( shFields == ps1Fields );
     }
   }

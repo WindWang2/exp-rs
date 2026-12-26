@@ -56,9 +56,15 @@ class PythonRuntimePackagingTests(unittest.TestCase):
                     member = tarfile.TarInfo(name)
                     member.size = 1
                     output.addfile(member, io.BytesIO(b"x"))
+                # TE-11-F08: nest inside the PRIVATE temp dir so traversal
+                # targets land inside our private sandbox — never in shared
+                # system temp (pre-existing /tmp/escape or parallel runs).
+                sandbox = Path(directory) / "sandbox" / "nested"
+                sandbox.mkdir(parents=True)
                 with self.assertRaises((RuntimeError, tarfile.FilterError)):
-                    runtime.extract_runtime(archive, Path(directory) / "unpacked")
-                self.assertFalse((Path(directory).parent / "escape").exists())
+                    runtime.extract_runtime(archive, sandbox / "unpacked")
+                self.assertFalse((Path(directory) / "sandbox" / "escape").exists())
+                self.assertFalse((Path(directory) / "escape").exists())
 
     def test_archive_links_must_stay_inside_python(self):
         with tempfile.TemporaryDirectory() as directory:

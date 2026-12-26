@@ -27,6 +27,8 @@
 //   APP-8  pasteFeatures: "Pasted X of Y", no undo step when zero land
 //   APP-9A saveEdits: failed commit never falls through to "Edits saved"
 //   APP-9B RsJobPanel: Load requires loadable outputs; loads counted honestly
+#include <catch2/reporters/catch_reporter_event_listener.hpp>
+#include <catch2/reporters/catch_reporter_registrars.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
@@ -144,12 +146,32 @@ sicnu::data::AssetRevision requireAssetRevision( const sicnu::data::DataManager 
 /// a chain that outlives its case keeps the list alive (never writes through
 /// a dangling frame pointer) and a stale click stays a no-op on an already
 /// dismissed box.
+// TE-11-F10: epoch bumped before every Catch2 test case so leftover timers
+// from an earlier case can never click modals in a later case's nested loop.
+std::atomic<int> g_modalRecorderEpoch{ 0 };
+
+struct ModalRecorderEpochListener final : Catch::EventListenerBase
+{
+  explicit ModalRecorderEpochListener( Catch::IConfig const *config )
+    : Catch::EventListenerBase( config ) {}
+  void testCaseStarting( Catch::TestCaseInfo const & ) override
+  {
+    g_modalRecorderEpoch.fetch_add( 1, std::memory_order_relaxed );
+  }
+};
+
 void armModalRecorder( const std::shared_ptr<QStringList> &seen,
-                       QMessageBox::StandardButton button, int budget = 6 )
+                       QMessageBox::StandardButton button, int budget = 6,
+                       int epoch = -1 )
 {
   if ( budget <= 0 )
     return;
-  QTimer::singleShot( 0, ensureApp(), [seen, button, budget] {
+  if ( epoch < 0 )
+    epoch = g_modalRecorderEpoch.load( std::memory_order_relaxed );
+  const int expectedEpoch = epoch;
+  QTimer::singleShot( 0, ensureApp(), [seen, button, budget, expectedEpoch] {
+    if ( expectedEpoch != g_modalRecorderEpoch.load( std::memory_order_relaxed ) )
+      return;
     if ( QWidget *modal = QApplication::activeModalWidget() )
     {
       if ( QMessageBox *box = qobject_cast<QMessageBox *>( modal ) )
@@ -173,7 +195,7 @@ void armModalRecorder( const std::shared_ptr<QStringList> &seen,
         modal->close();
       }
     }
-    armModalRecorder( seen, button, budget - 1 );
+    armModalRecorder( seen, button, budget - 1, expectedEpoch );
   } );
 }
 
@@ -277,6 +299,8 @@ QList<QgsFeatureId> featureIdsOf( QgsVectorLayer *layer )
 }
 
 } // namespace
+
+CATCH_REGISTER_LISTENER( ModalRecorderEpochListener )
 
 // ── APP-1 ──────────────────────────────────────────────────────────────────
 
