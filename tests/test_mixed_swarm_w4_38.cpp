@@ -127,7 +127,9 @@ TEST_CASE("W4-38 terrain/spectral contracts use the implemented formulas and sch
     REQUIRE(flattenCpp.find("must be a finite numeric angle in degrees") != std::string::npos);
 
     const std::string detection = source("src/operators/rs/rs_spectral_detection_operators.cpp");
-    REQUIRE(detection.find("required.push_back( \"interference\" )") != std::string::npos);
+    // #2771 inverted the contract: interference is resolved at runtime from
+    // three mutually exclusive sources, so it must NOT be schema-required.
+    REQUIRE(detection.find("target/interference must NOT be schema-required") != std::string::npos);
     REQUIRE(detection.find("use rs:cem_detection instead") != std::string::npos);
 
     const std::string spectral = source("src/operators/rs/rs_spectral_index_operator.cpp");
