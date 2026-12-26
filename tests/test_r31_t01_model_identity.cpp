@@ -186,14 +186,20 @@ TEST_CASE( "R31-T01 WP15: directed unload understands package and load identitie
   CHECK( reloadB.get() != sessionB.get() );
   CHECK( registry.cachedSessionCount() == 2 );
 
-  const std::string loadIdentityA =
-    artifactIdentity + "|load:" + serverA.url() + "|t:5000|b:8";
-  registry.release( "http", loadIdentityA );
+  // Directed release needs a PREDICTABLE load identity: the credential-free
+  // branch of loadContractIdentity returns the url verbatim, while the
+  // credential branch deliberately folds in an opaque qHash fingerprint
+  // (endpoints differing only in userinfo must not share a session — the
+  // isolation this test's first half relies on). Direct the release at
+  // sessionB, whose key is exact.
+  const std::string loadIdentityB =
+    artifactIdentity + "|load:" + serverB.url() + "|t:5000|b:8";
+  registry.release( "http", loadIdentityB );
   CHECK( registry.cachedSessionCount() == 1 );
-  const auto directedReloadA = registry.acquire( modelA, &error );
-  const auto stillB = registry.acquire( modelB, &error );
-  CHECK( directedReloadA.get() != reloadA.get() );
-  CHECK( stillB.get() == reloadB.get() );
+  const auto directedReloadB = registry.acquire( modelB, &error );
+  const auto stillA = registry.acquire( modelA, &error );
+  CHECK( directedReloadB.get() != reloadB.get() );
+  CHECK( stillA.get() == reloadA.get() );
 
   registry.release( "http", artifactIdentity );
   CHECK( registry.cachedSessionCount() == 0 );
