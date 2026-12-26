@@ -339,7 +339,7 @@ QgsPolygon *QgsEllipse::orientedBoundingBox() const
   const QgsPoint p4 = q.at( 2 ).project( mSemiMinorAxis, mAzimuth - 90 );
 
   QgsLineString *ext = new QgsLineString();
-  ext->setPoints( QgsPointSequence() << p1 << p2 << p3 << p4 );
+  ext->setPoints( QgsPointSequence() << p1 << p2 << p3 << p4 << p1 );
 
   ombb->setExteriorRing( ext );
 

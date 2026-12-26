@@ -221,8 +221,12 @@ QPointF QgsLayoutSnapper::snapPointsToGrid( const QList<QPointF> &points, double
     //calculate y offset to current page
     QPointF pagePoint = mLayout->pageCollection()->positionOnPage( point );
 
+    const QgsLayoutItemPage *page = mLayout->pageCollection()->page( mLayout->pageCollection()->pageNumberForPoint( point ) );
+    if ( !page )
+      continue;
+
     double yPage = pagePoint.y(); //y-coordinate relative to current page
-    double yAtTopOfPage = mLayout->pageCollection()->page( mLayout->pageCollection()->pageNumberForPoint( point ) )->pos().y();
+    double yAtTopOfPage = page->pos().y();
 
     //snap x coordinate
     double gridRes = mLayout->convertToLayoutUnits( grid.resolution() );

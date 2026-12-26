@@ -59,7 +59,10 @@ Qgis::GeometryOperationResult QgsGeometryEditUtils::addRing( QgsAbstractGeometry
     polygonList.reserve( multiGeom->numGeometries() );
     for ( int i = 0; i < multiGeom->numGeometries(); ++i )
     {
-      polygonList.append( qgsgeometry_cast< QgsCurvePolygon * >( multiGeom->geometryN( i ) ) );
+      if ( QgsCurvePolygon *poly = qgsgeometry_cast< QgsCurvePolygon * >( multiGeom->geometryN( i ) ) )
+      {
+        polygonList.append( poly );
+      }
     }
   }
   else

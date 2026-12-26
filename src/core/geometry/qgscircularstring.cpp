@@ -582,6 +582,11 @@ bool QgsCircularString::isValid( QString &error, Qgis::GeometryValidityFlags fla
     error = QObject::tr( "CircularString has less than 3 points and is not empty." );
     return false;
   }
+  if ( !isEmpty() && ( numPoints() % 2 == 0 ) )
+  {
+    error = QObject::tr( "CircularString has an even number of points." );
+    return false;
+  }
   return QgsCurve::isValid( error, flags );
 }
 

@@ -217,6 +217,11 @@ void QgsStackedBarDiagram::renderDiagram( const QgsFeature &feature, QgsRenderCo
   if ( mApplySpacingAdjust )
     scaledMaxVal -= totalSpacing;
 
+  if ( qgsDoubleNear( total, 0.0 ) )
+  {
+    return;
+  }
+
   double axisOffset = 0;
   if ( !negativeValues.isEmpty() )
   {

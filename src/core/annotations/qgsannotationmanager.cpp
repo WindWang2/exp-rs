@@ -221,7 +221,7 @@ std::unique_ptr<QgsAnnotationItem> QgsAnnotationManager::convertToAnnotationItem
     QgsCoordinateTransform transform( svg->mapPositionCrs(), layer->crs(), transformContext );
     try
     {
-      transform.transform( mapPosition );
+      mapPosition = transform.transform( mapPosition );
     }
     catch ( QgsCsException & )
     {
@@ -262,7 +262,7 @@ std::unique_ptr<QgsAnnotationItem> QgsAnnotationManager::convertToAnnotationItem
     QgsCoordinateTransform transform( text->mapPositionCrs(), layer->crs(), transformContext );
     try
     {
-      transform.transform( mapPosition );
+      mapPosition = transform.transform( mapPosition );
     }
     catch ( QgsCsException & )
     {

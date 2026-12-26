@@ -19,6 +19,7 @@
 
 #include "qgsannotationitemeditoperation.h"
 #include "qgsannotationitemnode.h"
+#include "qgslogger.h"
 #include "qgsmarkersymbol.h"
 #include "qgssymbol.h"
 #include "qgssymbollayerutils.h"
@@ -50,7 +51,15 @@ void QgsAnnotationMarkerItem::render( QgsRenderContext &context, QgsFeedback * )
     double x = mPoint.x();
     double y = mPoint.y();
     double z = 0.0;
-    context.coordinateTransform().transformInPlace( x, y, z );
+    try
+    {
+      context.coordinateTransform().transformInPlace( x, y, z );
+    }
+    catch ( QgsCsException & )
+    {
+      QgsDebugError( u"Error transforming annotation marker position"_s );
+      return;
+    }
     pt = QPointF( x, y );
   }
   else
@@ -191,7 +200,15 @@ QgsRectangle QgsAnnotationMarkerItem::boundingBox( QgsRenderContext &context ) c
     double x = mPoint.x();
     double y = mPoint.y();
     double z = 0.0;
-    context.coordinateTransform().transformInPlace( x, y, z );
+    try
+    {
+      context.coordinateTransform().transformInPlace( x, y, z );
+    }
+    catch ( QgsCsException & )
+    {
+      QgsDebugError( u"Error transforming annotation marker bounding box position"_s );
+      return QgsRectangle();
+    }
     pt = QPointF( x, y );
   }
   else

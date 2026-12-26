@@ -410,7 +410,10 @@ bool QgsMapRendererTask::run()
 
         if ( !skipWorldFile )
         {
-          const QString worldFileName = info.absolutePath() + '/' + info.completeBaseName() + '.' + outputSuffix.at( 0 ) + outputSuffix.at( info.suffix().size() - 1 ) + 'w';
+          const QString worldFileSuffix = outputSuffix.isEmpty()
+                                            ? u"wld"_s
+                                            : QString( outputSuffix.at( 0 ) ) + outputSuffix.at( outputSuffix.size() - 1 ) + 'w';
+          const QString worldFileName = info.absolutePath() + '/' + info.completeBaseName() + '.' + worldFileSuffix;
           QFile worldFile( worldFileName );
 
           if ( worldFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) ) //don't use QIODevice::Text
