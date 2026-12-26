@@ -524,3 +524,113 @@ grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z
 - postfix benchmark 契约套件扫描（覆盖 `test_experiment_benchmark_r4`、`test_d19_benchmark`、`test_d19_foundry_benchmark_chain`、`EXP-4` 及其他二进制名含 benchmark 的非 SLOW-perf 用例）**全部 100% passed**。
 - 首次粗扫把 `test_execution_benchmarks`（`origin/master:tests/CMakeLists.txt:5746` 即 `LABELS SLOW`，快套件 `-LE SLOW` 从不选择，两次全量均未运行，测试文件与本 track 改动全部零 diff）一并扫入，暴露 `ebench dag multi-step cache hit` 的 `REQUIRE( s.cacheHits == 4 )` 实得 `1`。
 - 根因实证：整二进制 15 用例 14 过 1 败；`task_center.cpp:5819` 只在命中时写 `payload["cache"]="hit"`、从不写 `"miss"`（冷运行 `dag_multi_step_cold` 也打印 `cache=0/0`），故 `cache=1/0` 表示 1 步命中 + 3 步真实执行（`qa` 命中物化后下游输入指纹级联重算），系 `origin/master` 预存的 SLOW 层 oracle/缓存物化不一致。本 track 不改该测试 oracle、不改无关 `task_center.cpp`，在 `D-060` 记录裁决；postfix 脚本单独经真实 CTest 复跑全部 `ebench ` 用例并断言失败集合**精确等于** `["ebench dag multi-step cache hit"]`（日志 `.build/linux-dev/evidence/postfix/exec_bench_slow_diagnostic_ctest.log`、JSON `/tmp/exec_bench_diagnostic.json`）。
+
+
+## FAST_SUITE — 收尾全量复跑（第 2/2 次全量）
+
+| 项 | 值 |
+| --- | --- |
+| 命令 | `python3 scripts/dev/run_fast_suite.py --max-chunk-minutes 60 --log-root .build/linux-dev/build-logs/fast-suite-final`（由脱离会话脚本 `/tmp/run_final_suite.sh` 启动，`QT_QPA_PLATFORM=offscreen`、`CTEST_PARALLEL_LEVEL=1`） |
+| 四个计数（`summary.json` 原始终跑） | **passed = 13138 / failed = 7 / skipped = 34 / Not Run = 0**（total = 13179，chunks = 66，killed_chunks = 0） |
+| 本机复核余留未通过计数（终跑后定向复验） | 原始终跑 7 条中 2 条为复核余留未通过（均在表 2/移交04），其余已在最终构建上定向 CTest Passed（逐条见下方 7 行去向表） |
+| 总耗时 | wall = **5189.56 s**（`summary.json` 的 `wall_sec`；`FINAL_SUITE_EXIT` 见 `/tmp/final_suite_exit.txt`） |
+| 逐块日志路径 | `.build/linux-dev/build-logs/fast-suite-final/chunk-00.log … chunk-65.log（另含对应 chunk-NN.meta.json 与 summary.json；stdout 记录 /tmp/final_suite.stdout，编排器退出标记 FINAL_SUITE_EXIT=1 at=2026-12-26 21:36:54）` |
+| 逐块完整性 | 共 66 个 `.meta.json` 与 66 个 `.log` 一一对应；逐块 `passed+failed+skipped+not_run == total` 全部成立，`count_mismatch` 非空块列表 = `[]` |
+| 与 `summary.json` 对账（用 `run_fast_suite.py` 原 `line_re` 解析所有 chunk 日志状态行） | 解析得 passed=13138 / failed=7 / skipped=34 / not_run=0，与 `summary.json` **完全一致**（`parsed_matches_summary = True`） |
+| 跨块同名用例计数说明 | 终跑状态行共 13179 行（逐块求和与 `summary.json` 完全一致）。其中 Catch2 纯用例名 `Stage vocabulary is closed` 被 `test_context_checkpoint` 与 `test_recipe_validator` 两个不同二进制各注册一次（CTest #7539 与 #7025，终跑均 Passed），若跨块按名字建 dict 会合并成 13178 造成假差 1；逐块计数求和无此问题 |
+| 跳过集合核对（gate 7 旁证） | 基线 skipped = 34，终跑 skipped = 34；终跑新增 skipped 名单 = `[]`，基线有而终跑不再 skipped 的名单 = `[]`（均为环境事实条件跳过；本 track 代码/测试新增 SKIP 逻辑为 0） |
+| 全量所跑代码树与最终提交代码树一致性 | `git diff --name-only 54e67346 HEAD -- src tests CMakeLists.txt CMakePresets.json cmake` = `src/agentbench/trace.cpp
+src/experiment/benchmark_runner.cpp
+tests/CMakeLists.txt`（若非空则已附重构建与补验记录） |
+
+### 收尾剩余失败与 skip/分层说明（gate 6 明细表在下方与 PR_BODY 双份同步）
+
+- 收尾全量剩余失败共 **7** 条、Not Run **0** 条（明细及其「类别、复现命令、理由」在下方「收尾剩余失败明细表」完整列出，与 `PR_BODY.md` 表 2 / 移交 04 表逐行同源同值，无任何遗漏）。
+- 总数差异说明：基线 13156 条 → 终跑 13179 条（差 +23）。来源：① rebase 纳入上游 master 新增/删除测试；② 本 track 新增 wave8 目标（`test_gui_wave8_short_help_dialog` 1 个 CTest 用例 + `test_atomic_wave8_sidecar_pairing` 2 个 CTest 用例）；③ 4 个分钟级 `TIMEOUT ∈ [300,900]` 测试按上游 `w6b_55` 硬门禁改 `LABELS SLOW` 移出 `-LE SLOW` 选择集（不计入 skipped；这 4 个测试已逐个单独 CTest 实测全部 Passed，证明排除不掩盖失败）。
+
+
+### 终跑原始失败去向与剩余失败明细表（与 PR_BODY 逐字一致，满足类别、命令、理由）
+
+## 终跑原始失败去向明细（`summary.json` 全部 7 条失败逐条带类别、命令、理由）
+
+原始全量 `summary.json` 未被改写（保留 `failed = 7` 的真实运行记录）；下表「验证/复现命令」列对终跑后已修复/偶发复核项给出在最终构建上实测 Passed 的 CTest 命令与日志路径（日志在 EVIDENCE 对应路径，命令执行退出码均为 0），对本机复核仍失败项给出复现命令与归属理由。
+
+| # | 终跑原始失败用例 | 类别 | 验证/复现命令 | 理由与终跑后核验依据 |
+| --- | --- | --- | --- | --- |
+| 1 | `D19 benchmark compare and seed summary` | 终跑后已修复并定向复验 Passed（本 track 早期 benchmark 词表改动的连带边界回归） | `QT_QPA_PLATFORM=offscreen ctest -R '^(D19\ benchmark\ compare\ and\ seed\ summary)$' -j1 --timeout 150 --output-on-failure` | 根因：truth-only 词表使预测 `land` 按 #1582 正确 skip 后矩阵命中 `matched=0`，触发 `benchmark_runner.cpp` 以矩阵命中数为条件的 `benchmark_no_overlap`（报错文案本指无重叠样本 ID）误判 run 为 Failed。修复：`no_overlap` 改按 truths 与 predictions 的样本 ID 重叠数判定（样本重叠但预测全被 skip 时返回 Completed + 诚实 skip coverage + 分母为 0 安全指标），并清理死局部计数器。修复后 CTest 实测 Passed（另 `test_d19_benchmark` 整二进制全过、benchmark 全家族回归全过） |
+| 2 | `D19 hermetic foundry→benchmark→experiment chain` | 终跑后已修复并定向复验 Passed（同 D19 `no_overlap` 根因） | `QT_QPA_PLATFORM=offscreen ctest -R '^(D19\ hermetic\ foundry→benchmark→experiment\ chain)$' -j1 --timeout 150 --output-on-failure` | 同一根因：`foundry→benchmark` 链中翻转末样本预测后全标签不在 truth 词表/无矩阵格被误当样本无重叠。改为样本 ID 重叠判定后 run 正常 Completed，`service.compare` 两侧可比且 seed 聚合正常；修复后 CTest 实测 Passed（`test_d19_foundry_benchmark_chain` 整二进制亦全过；`:424` 导出 comparable 断言同步通过） |
+| 3 | `the mission family is wired into every surface` | out-of-write-scope (`pi/**` Read-only 只读区) | `QT_QPA_PLATFORM=offscreen ctest -R '^(the\ mission\ family\ is\ wired\ into\ every\ surface)$' -j1 --timeout 150 --output-on-failure` | `pi/exp-rs-spatial.ts` 的 tool-domain 列表缺 mission（`"meta,spatial,...,mission"` 字面检查失败）；GOAL Read-only 明列 `pi/**`，本 track 禁改，故本机不可处置 |
+| 4 | `test_agentbench_trace::trace parser enforces the step-count budget (#1932)` | 终跑后已修产品根因并 200/200 进程复验 Passed（提交 49c1fe4959ce） | `QT_QPA_PLATFORM=offscreen ctest -R '^(test_agentbench_trace::trace\ parser\ enforces\ the\ step\-count\ budget\ \(\#1932\))$' -j1 --timeout 150 --output-on-failure（另同二进制独立新进程连续复跑 200 次通过 200/200，明细 `/tmp/trace_200loop_details.json`）` | 根因（经 `coredumpctl` 保存的 3 个真实 coredump 离线 gdb 实证：PID 891528 / 941481 / 941408）：两次崩在预算早退析构 `AgentTrace` 的 `trace.raw` 成员（`libjsoncpp` `releasePayload` 读到被写坏的链接指针 `rax=0x10000000`），一次崩在 `trace.cpp:269` `trace.raw = root` 深拷贝（`dupPayload`）。`parseTrace` 原先在 line 269 就把整个含 100,001 步的 `root` 深拷进 `trace.raw`，到 line 318 才做 `steps.size() > 100000` 预算拒绝 —— 被拒绝的超预算文档平白多做一次 100k 步大数组深拷贝并立即析构该副本，在本机系统 `libjsoncpp 1.9.8` 链表节点处理上触发了偶发堆指针损坏（非确定性，ASLR 相关）。修复：把 `trace.raw = std::move(root)` 移到全部校验通过后的 `result.parsed = std::move(trace)` 前（`trace.raw` 在函数中段零读取），错误路径不再构造/销毁 `trace.raw` 副本且成功路径少一次深拷贝；预算错误码/`field=steps`/budget reason 逐字不变（测试 oracle 未改）。修复后原预算用例 CTest Passed，同二进制独立新进程连续 **200/200** 全部 exit 0（0 失败） |
+| 5 | `environment stamping is structural and the target-scan finaliser stays last` | 终跑后已修复并定向复验 Passed（合并 CMake 后清扫 finaliser 位置回归） | `QT_QPA_PLATFORM=offscreen ctest -R '^(environment\ stamping\ is\ structural\ and\ the\ target\-scan\ finaliser\ stays\ last)$' -j1 --timeout 150 --output-on-failure` | 根因：rebase 后上游新增 `test_cli_history_dispatch` 等注册块落在 QML 清扫块之后，`w2b_32` 要求 QML/modal 两个 finaliser 清扫在所有注册之后（`qmlPos` 后不得有 `sicnu_add_test(` 等）。修复：将 QML 与 modal watchdog 两个清扫块原样移到 `tests/CMakeLists.txt` 最末尾（不删不改任何测试注册内容），`qmlPos` 后三类注册调用数 = 0 且 `modalPos > qmlPos`。修复后 CTest Passed 且 `test_buildci_swarm_w2b_32` 整二进制全过 |
+| 6 | `test_buildci_swarm_w6b_01::w6b01 scientific-recipe preflight operators match executable stages` | 数据派生物/源规格对齐回退（04 再生成覆盖 #2480 手工对齐） | `QT_QPA_PLATFORM=offscreen ctest -R '^(test_buildci_swarm_w6b_01::w6b01\ scientific\-recipe\ preflight\ operators\ match\ executable\ stages)$' -j1 --timeout 150 --output-on-failure` | 测试比对 `data/agent/scientific_recipes/lab.lab14_cartographic_mapping.json` 内 `preflight.required_operators`（3 个：`rs:temporal_composite,rs:temporal_index_series,rs:threshold_raster`）与其 `stages` 中 `kind=="operator"` 阶段（1 个：`rs:temporal_composite`，其余含 temporal_index_series/threshold_raster 的步骤为 `human_only`）。#2480（`0deafe2b82`）曾专门手工修该 JSON preflight 并新增本测试钉死，04 的再生成提交 `650f20ecbf` 用编译器整体重生成覆盖了该手工对齐（编译器 `recipe_compiler.cpp:472-475` 把 `lab.requiredOperatorIds` 并入 preflight 以保持 `data` 编译 drift 门禁绿）。修复需要改 `data/**`（源 lab 规格或重生成配方 JSON），而 `data/**` 是 GOAL Read-only 交 04 区；本分支对该 JSON、`data/labs`、`src/recipes` 和 `tests/test_buildci_swarm_w6b_01.cpp` 全部零 diff，且 `Committed artifacts are drift-free` 与 `teaching_foundation_e2e` 在终跑中均绿，改编译器或弱化 14 绿 1 红的测试 oracle 都会破坏既有契约 → 正当 `deferred-owned-by-04` |
+| 7 | `r23_e_merge_registration_integrity` | 终跑后已修复并定向复验 Passed（有意删除目标未显式声明） | `QT_QPA_PLATFORM=offscreen ctest -R '^(r23_e_merge_registration_integrity)$' -j1 --timeout 150 --output-on-failure` | 根因：`r23_e` 防合并丢注册检查对 `HEAD` 相对 `origin/master` 丢失的 target 默认判为 merge-loss，报错原文给出有意删除声明参数 `--allow-removed`。`cli_outputs_crypto_shim` 是因 Rule 11 companion 检查有意删除的测试目标（D-052），在 `tests/CMakeLists.txt` 该测试 `add_test` 命令中显式加 `--allow-removed cli_outputs_crypto_shim` 声明后（先提交使 `HEAD` 含新 CMakeLists），检查器实测通过（命令原文已提交进 `HEAD`） |
+
+## 表 2 — 不可本机处置表（写范围外非 04 项）
+
+| # | 基线用例 | 类别 | 复现命令 | 理由 |
+| --- | --- | --- | --- | --- |
+| 1 | `the mission family is wired into every surface` | out-of-write-scope (`pi/**` Read-only 只读区) | `QT_QPA_PLATFORM=offscreen ctest -R '^(the\ mission\ family\ is\ wired\ into\ every\ surface)$' -j1 --timeout 150 --output-on-failure` | `pi/exp-rs-spatial.ts` 的 tool-domain 列表缺 mission（`"meta,spatial,...,mission"` 字面检查失败）；GOAL Read-only 明列 `pi/**`，本 track 禁改，故本机不可处置 |
+
+
+## 移交 04 清单（deferred-owned-by-04）
+
+下表状态列全部为 `deferred-owned-by-04`，每行含类别、复现命令与书面理由；覆盖收尾全量 `summary.json` 中所有归入该归属的失败（生成时脚本断言了与「表 2」合并后的失败名集合与终跑失败名集合**精确相等**）。
+
+| # | 基线用例 | 状态 | 类别 | 复现命令 | 理由 / 再生成指引 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `test_buildci_swarm_w6b_01::w6b01 scientific-recipe preflight operators match executable stages` | deferred-owned-by-04 | 数据派生物/源规格对齐回退（04 再生成覆盖 #2480 手工对齐） | `QT_QPA_PLATFORM=offscreen ctest -R '^(test_buildci_swarm_w6b_01::w6b01\ scientific\-recipe\ preflight\ operators\ match\ executable\ stages)$' -j1 --timeout 150 --output-on-failure` | 测试比对 `data/agent/scientific_recipes/lab.lab14_cartographic_mapping.json` 内 `preflight.required_operators`（3 个：`rs:temporal_composite,rs:temporal_index_series,rs:threshold_raster`）与其 `stages` 中 `kind=="operator"` 阶段（1 个：`rs:temporal_composite`，其余含 temporal_index_series/threshold_raster 的步骤为 `human_only`）。#2480（`0deafe2b82`）曾专门手工修该 JSON preflight 并新增本测试钉死，04 的再生成提交 `650f20ecbf` 用编译器整体重生成覆盖了该手工对齐（编译器 `recipe_compiler.cpp:472-475` 把 `lab.requiredOperatorIds` 并入 preflight 以保持 `data` 编译 drift 门禁绿）。修复需要改 `data/**`（源 lab 规格或重生成配方 JSON），而 `data/**` 是 GOAL Read-only 交 04 区；本分支对该 JSON、`data/labs`、`src/recipes` 和 `tests/test_buildci_swarm_w6b_01.cpp` 全部零 diff，且 `Committed artifacts are drift-free` 与 `teaching_foundation_e2e` 在终跑中均绿，改编译器或弱化 14 绿 1 红的测试 oracle 都会破坏既有契约 → 正当 `deferred-owned-by-04` |
+
+
+
+
+## 十条 Completion gate 逐项本地命令核验（终稿全部就位后实测）
+
+| Gate | 核验内容 | 本地命令 | 退出码 / stdout 关键值 | 结果 |
+| --- | --- | --- | --- | --- |
+| 1 | #2865 表 6 行且字面 ctest 100% passed | `QT_QPA_PLATFORM=offscreen ctest -R 'test_platform7_library\|test_sar_radiometric_state\|test_experiment_benchmark_r4\|test_r31_t01_model_identity\|test_r35_t04_resume_store\|test_cn_products\|test_cn_product_fixtures\|test_dataset_core' -j1  [rc=0, 6 rows]` | rc=0；Test  #3423: test_experiment_benchmark_r4::benchmark abstentions count once and ignore labels stay out of denominator (_ocr_p1_2785) .........   Passed    0.03 sec<br>    Start 11415: test_r31_t01_model_identity::R31-T01 WP15: directed unload understands package and load identities<br>9/9 Test #11415: test_r31_t01_model_identity::R31-T01 WP15: directed unload understands package and load identities ..............................   Passed    1.18 sec<br><br>100% tests passed out of 9<br><br>Label Time Summary:<br>FAST    =   1.43 sec*proc (9 tests)<br><br>Total Test time (real) =   2.58 sec<br> | PASS |
+| 2 | DECISIONS D-010 词表两种读法+所选侧+理由，coverage 用例本地 CTest 实测 Passed | `读 DECISIONS D-010/D-030 + QT_QPA_PLATFORM=offscreen ctest -R 'benchmark coverage record names every skip reason and sums to unmatched_prediction_rows' -j1` | rc=0；D-010 len=577, d010_ok=True, coverage live ctest rc=0 passed=True (终跑 chunk 亦 Passed=True); ['100% tests passed out of 1', '', 'Label Time Summary:', 'FAST    =   0.03 sec*proc (1 test)', '', 'Total Test time (real) =   1.13 sec'] | PASS |
+| 3 | 表 3 恰 30 行、状态域合法、open 状态行数=0 | `Python 解析表 3 第 3 列状态 + `\| open \|` 计数` | rc=0；rows=30, status==open 行数=0, '\| open \|' 出现次数=0 | PASS |
+| 4 | _wave8_ 与 Full shell 指定用例字面 ctest 100% passed | `ctest -R '_wave8_' -j1 ; ctest -R '^Full shell: work panels share control sizing and toolbox actions follow selection$' -j1` | rc=0；lots', '3/3 Test #8014: test_atomic_wave8_sidecar_pairing::wave8: group publish treats stem world files (X.tif -> X.tfw) as group slots ...............   Passed    0.02 sec', '', '100% tests passed out of 3', '', 'Label Time Summary:', 'FAST    =   0.40 sec*proc (3 tests)', '', 'Total Test time (real) =   1.54 sec']<br>fullshell: ['1/1 Test #9797: Full shell: work panels share control sizing and toolbox actions follow selection ...   Passed    1.95 sec', '', '100% tests passed out of 1', '', 'Label Time Summary:', 'FAST    =   1.95 sec*proc (1 test)', '', 'Total Test time (real) =   3.05 sec'] | PASS |
+| 5 | 契约复核 20 行各有结论与依据、open 状态行数=0 | `Python 解析契约复核第 3 列结论` | rc=0；rows=20, 结论列 open 行数=0, 结论=确认当前契约 行数=20 | PASS |
+| 6 | EVIDENCE FAST_SUITE 四计数+耗时+逐块日志路径，原始终跑每条失败与复核余留失败均有类别/命令/理由且余留在表2/移交04 | `核验 EVIDENCE FAST_SUITE 节去向表/余留表与 summary.json failures 集合` | rc=0；原始 failed=7 not_run=0；去向表覆盖 7/7；复核余留 2/2（余留全部在表2/移交04） | PASS |
+| 7 | git diff origin/master -- tests 无新增跳过、历史条件跳过=0 | `git diff origin/master -- tests \| 过滤新增 SKIP 逻辑` | rc=0；新增 SKIP/条件跳过行数=0，历史失败条件跳过行数=0；LABELS SLOW 4 项分层全部单独 CTest Passed=True | PASS |
+| 8 | PR_BODY 写明未使用 CI 且 .github、data docs/generated diff 为空 | `git diff --name-only origin/master -- .github ; git diff --name-only origin/master -- data docs/generated` | rc=0；PR_BODY 含声明=True；.github stdout=''；data/docs/generated stdout='' | PASS |
+| 9 | 三份审查入 REVIEW_LOG，gate 指定 grep -c 计数 = 0 | `grep -cE '\\| P0 \\|\|\\| P1 \\|.*open' /home/kevin/projects/rs-studio/exp-rs-foundation-fast-suite-green-202612c/.planning/foundation-fast-suite-green-202612c/REVIEW_LOG.md` | rc=1；stdout='0\n'（注意 GNU grep -c 计数为 0 时 stdout 打印 0、退出码 1，属标准语义） | PASS |
+| 10 | GOAL.md 不可判定词检查 = 0 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/foundation-fast-suite-green-202612c/GOAL.md \| grep -vc "grep -E"` | rc=1；stdout='0\n' | PASS |
+
+### gate 9 grep 命令与退出码补充说明（POSIX `grep -c` 标准语义）
+- 命令原文：`grep -cE '\| P0 \||\| P1 \|.*open' .planning/foundation-fast-suite-green-202612c/REVIEW_LOG.md`
+- 实测 **stdout = `"0\n"`（计数输出为 0）**；`returncode = 1`（GNU grep `-c` 在匹配计数为 0 时打印 `0` 并返回退出码 1 以表示「零匹配」，这是 grep 手册定义的标准行为 —— 门禁期望的计数 `0` 精确成立）。
+
+### gate 5 / gate 3 `open` 计数精确命令与输出
+- 契约复核「结论」列 = `open` 行数：0（数据行共 20 行，结论全为「确认当前契约」）。
+- 表 3「状态」列 = `open` 行数：0（数据行共 30 行，状态全部属于四种允许值）。
+
+### 最后提交前存在性断言复跑（runbook 第 5 步原文两条）
+- 命令 1（`docs/agents/goal-template.md` 原文，`<本 GOAL.md>` = `.planning/foundation-fast-suite-green-202612c/GOAL.md`）：退出码 0，stdout 为**空字符串**（无 `MISSING:` 行）。
+- 命令 2（同文件第二条）：退出码 0，stdout 为**空字符串**（无 `MISSING:` 行）。
+- 补充：在最后规划提交前又原样复跑一次（下方独立小节给出两次原样命令文本与输出）。
+
+最后提交前最后一次存在性断言原样命令与输出：
+- 命令 1：
+```
+for f in .planning/foundation-fast-suite-green-202612c/GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do
+  grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"
+done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+  退出码 = 0，stdout 原文 = `''`（空输出）。
+- 命令 2：
+```
+grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' \
+  .planning/foundation-fast-suite-green-202612c/GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md \
+  | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done
+```
+  退出码 = 0，stdout 原文 = `''`（空输出）。
+
+### 最后一次提交前完整 `git status --porcelain --untracked-files=all` 原样输出（仅本 track `.planning` 文档改动）
+
+```
+ M .planning/foundation-fast-suite-green-202612c/EVIDENCE.md
+ M .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+?? .planning/foundation-fast-suite-green-202612c/REVIEW_LOG.md
+```
