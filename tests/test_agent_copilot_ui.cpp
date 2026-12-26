@@ -787,6 +787,12 @@ TEST_CASE( "Copilot tool follow-ups preserve the OpenAI wire contract across rea
   profile.modelName = QStringLiteral( "wire-contract-fixture" );
   profile.id = QStringLiteral( "wire-contract-fixture" );
   profile.name = QStringLiteral( "Wire contract fixture" );
+  // TE-01-F08: restore prior active profile and registered tool on every exit.
+  const auto previousProfile = LlmConfigManager::activeProfile();
+  const auto restoreProfile = qScopeGuard( [previousProfile] { LlmConfigManager::setActiveProfile( previousProfile ); } );
+  const auto unregisterEcho = qScopeGuard( [] { InteractionToolRegistry::instance().unregisterTool( "view:get_state" ); } );
+  ( void )restoreProfile;
+  ( void )unregisterEcho;
   LlmConfigManager::setActiveProfile( profile );
   dock.sendPrompt( QStringLiteral( "Run the two local echo checks" ) );
   QElapsedTimer deadline;
@@ -802,7 +808,6 @@ TEST_CASE( "Copilot tool follow-ups preserve the OpenAI wire contract across rea
   }
   INFO( dock.runInspectorSummary().toStdString() );
   REQUIRE( dock.stopForProjectChange( 5000 ) );
-  InteractionToolRegistry::instance().unregisterTool( "view:get_state" );
   INFO( violations.join( QStringLiteral( "; " ) ).toStdString() );
   REQUIRE( requests.size() >= 2 );
   CHECK( violations.isEmpty() );
@@ -1274,11 +1279,18 @@ struct CheckpointNativeWorker
       result["status"] = "success";
       return result;
     }, {}, false );
-    REQUIRE( taskId > 0 );
-    REQUIRE( checkpointEventually( [this] {
+    // TE-01-F03: on ctor failure release and shut down before FAIL — a ctor
+    // throw never runs ~CheckpointNativeWorker, yet the job captures [this].
+    const bool startedOk = taskId > 0 && checkpointEventually( [this] {
       const auto info = center.getTaskInfo( taskId );
       return executions == 1 && !info.jobId.empty() && info.status == sicnu::TaskStatus::Running;
-    } ) );
+    } );
+    if ( !startedOk )
+    {
+      release = true;
+      center.shutdownForTests();
+      FAIL( "CheckpointNativeWorker job failed to reach Running state" );
+    }
   }
 
   ~CheckpointNativeWorker() { release = true; center.shutdownForTests(); }

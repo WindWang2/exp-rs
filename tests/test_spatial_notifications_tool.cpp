@@ -142,7 +142,13 @@ TEST_CASE( "spatial:notifications resolves the MCP workspace store",
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     sicnu::app::NotificationStore::instance().close();
-    sicnu_test::setEnv( "SICNU_MCP_WORKSPACE", dir.path().toUtf8().constData() );
+    // TE-17-F08: ScopedEnv restores a pre-existing SICNU_MCP_WORKSPACE (or
+    // unsets it) even when the REQUIREs below fail; store closed on exit too.
+    const sicnu_test::ScopedEnv workspaceEnv( "SICNU_MCP_WORKSPACE", dir.path().toUtf8().constData() );
+    struct StoreCloseGuard
+    {
+        ~StoreCloseGuard() { sicnu::app::NotificationStore::instance().close(); }
+    } storeGuard;
 
     sicnu::agent::spatial_tools::NotificationsTool tool;
     const auto result = tool.execute( Json::Value( Json::objectValue ) );
@@ -152,6 +158,5 @@ TEST_CASE( "spatial:notifications resolves the MCP workspace store",
         std::filesystem::path( dir.path().toStdString() )
         / ".exp-rs-governance" / "mcp.governance.db" ) );
 
-    sicnu_test::unsetEnv( "SICNU_MCP_WORKSPACE" );
-    sicnu::app::NotificationStore::instance().close();
+    // env and store restored by RAII guards above
 }

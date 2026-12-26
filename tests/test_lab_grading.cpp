@@ -20,6 +20,7 @@
 // Numeric expectations are closed forms (see tests/fixtures/lab/README.md and
 // the derivation notes in data/labs/grading/*.rules.json) — never "JSON
 // non-null" weak asserts (issue #814 precedent avoided).
+#include <memory>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -200,9 +201,11 @@ TEST_CASE( "lab_grading.wrong-answer corpus is discriminated below its declared 
 TEST_CASE( "lab_grading.temporal reference follows the data-spec Gaussian cropland curve", "[lab_grading][corpus][temporal]" )
 {
     GDALAllRegister();
-    GDALDatasetH ds = GDALOpen( fixturePath( "temporal_series_reference.tif" ).c_str(), GA_ReadOnly );
+    // TE-07-F20: RAII GDAL dataset — a failed REQUIRE no longer leaks it.
+    const std::unique_ptr<void, decltype( &GDALClose )> ds(
+        GDALOpen( fixturePath( "temporal_series_reference.tif" ).c_str(), GA_ReadOnly ), &GDALClose );
     REQUIRE( ds );
-    REQUIRE( GDALGetRasterCount( ds ) == 12 );
+    REQUIRE( GDALGetRasterCount( ds.get() ) == 12 );
 
     // One pixel at x=0/y=100 is cropland (zone 2) and outside the embedded
     // disturbance block. The values are the mid-month Gaussian curve from
@@ -216,13 +219,12 @@ TEST_CASE( "lab_grading.temporal reference follows the data-spec Gaussian cropla
     for ( int bandIndex = 1; bandIndex <= 12; ++bandIndex )
     {
         float value = 0.0f;
-        GDALRasterBandH band = GDALGetRasterBand( ds, bandIndex );
+        GDALRasterBandH band = GDALGetRasterBand( ds.get(), bandIndex );
         REQUIRE( band );
         REQUIRE( GDALRasterIO( band, GF_Read, 0, 100, 1, 1, &value, 1, 1, GDT_Float32, 0, 0 ) == CE_None );
         INFO( "band " << bandIndex << " cropland NDVI " << value );
         CHECK( value == Catch::Approx( expected[bandIndex - 1] ).margin( 1e-6 ) );
     }
-    GDALClose( ds );
 }
 
 TEST_CASE( "lab_grading.temporal reference scores 100 across the full winter window", "[lab_grading][corpus][temporal]" )
@@ -253,24 +255,28 @@ TEST_CASE( "lab_grading.sar fixtures use the projected change-detection grid", "
     GDALAllRegister();
     for ( const char *fixture : { "sar_change_groundtruth.tif", "sar_change_reference.tif" } )
     {
-        GDALDatasetH ds = GDALOpen( fixturePath( fixture ).c_str(), GA_ReadOnly );
+        // TE-07-F20: RAII dataset + SRS handles across the REQUIREs below.
+        const std::unique_ptr<void, decltype( &GDALClose )> ds(
+            GDALOpen( fixturePath( fixture ).c_str(), GA_ReadOnly ), &GDALClose );
         REQUIRE( ds );
         INFO( fixture );
-        CHECK( GDALGetRasterXSize( ds ) == 256 );
-        CHECK( GDALGetRasterYSize( ds ) == 256 );
+        CHECK( GDALGetRasterXSize( ds.get() ) == 256 );
+        CHECK( GDALGetRasterYSize( ds.get() ) == 256 );
         double gt[6] = {};
-        REQUIRE( GDALGetGeoTransform( ds, gt ) == CE_None );
+        REQUIRE( GDALGetGeoTransform( ds.get(), gt ) == CE_None );
         const double expectedGt[6] = { 500000.0, 10.0, 0.0, 3300000.0, 0.0, -10.0 };
         for ( int i = 0; i < 6; ++i )
             CHECK( gt[i] == Catch::Approx( expectedGt[i] ).margin( 1e-9 ) );
 
-        OGRSpatialReferenceH actual = OSRNewSpatialReference( GDALGetProjectionRef( ds ) );
-        OGRSpatialReferenceH expected = OSRNewSpatialReference( nullptr );
-        REQUIRE( OSRImportFromEPSG( expected, 32648 ) == OGRERR_NONE );
-        CHECK( OSRIsSame( actual, expected ) == TRUE );
-        OSRDestroySpatialReference( actual );
-        OSRDestroySpatialReference( expected );
-        GDALClose( ds );
+        struct SrsGuard
+        {
+            OGRSpatialReferenceH h;
+            ~SrsGuard() { if ( h ) OSRDestroySpatialReference( h ); }
+        };
+        SrsGuard actual{ OSRNewSpatialReference( GDALGetProjectionRef( ds.get() ) ) };
+        SrsGuard expected{ OSRNewSpatialReference( nullptr ) };
+        REQUIRE( OSRImportFromEPSG( expected.h, 32648 ) == OGRERR_NONE );
+        CHECK( OSRIsSame( actual.h, expected.h ) == TRUE );
     }
 }
 

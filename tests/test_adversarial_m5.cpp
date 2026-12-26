@@ -140,7 +140,15 @@ TEST_CASE( "Adversarial M5 - #797: Dedicated bounded thread pools prevent global
     } );
 
     // Wait until both bounded slots are active
-    REQUIRE( waitUntil( [&]() { return active.load() >= 2; }, 1000 ) );
+    if ( !waitUntil( [&]() { return active.load() >= 2; }, 1000 ) )
+    {
+        // TE-01-F02: release the two parked tasks BEFORE failing — hPool is
+        // shared and the running lambdas capture stack flags by reference.
+        hPoolSlot1Busy.store( false );
+        hPoolSlot2Busy.store( false );
+        hPool->waitForDone();
+        FAIL( "both bounded slots did not become active within 1s" );
+    }
 
     std::atomic<bool> globalExecuted{ false };
     QThreadPool::globalInstance()->start( [&]() {

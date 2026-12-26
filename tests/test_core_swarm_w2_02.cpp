@@ -203,15 +203,30 @@ TEST_CASE( "exportAnimation rejects a template without placeholders",
 TEST_CASE( "setTransformer replaces and releases the previous transformer",
            "[core][w2_02][property]" )
 {
-    QgsProperty property = QgsProperty::fromField( QStringLiteral( "field" ) );
+    // TE-04-F14: track destruction to prove "replaces AND releases".
+    struct TrackingTransformer : public QgsGenericNumericTransformer
+    {
+        bool *deletedFlag;
+        TrackingTransformer( bool *flag )
+            : QgsGenericNumericTransformer( 0.0, 1.0, 0.0, 10.0, 2.0 ), deletedFlag( flag ) {}
+        ~TrackingTransformer() override { *deletedFlag = true; }
+    };
+    bool firstDeleted = false;
+    bool secondDeleted = false;
+    {
+        QgsProperty property = QgsProperty::fromField( QStringLiteral( "field" ) );
 
-    auto *first = new QgsGenericNumericTransformer( 0.0, 1.0, 0.0, 10.0, 2.0 );
-    property.setTransformer( first );
-    CHECK( property.transformer() == first );
+        auto *first = new TrackingTransformer( &firstDeleted );
+        property.setTransformer( first );
+        CHECK( property.transformer() == first );
 
-    auto *second = new QgsGenericNumericTransformer( 1.0, 2.0, 0.0, 10.0, 2.0 );
-    property.setTransformer( second );
-    CHECK( property.transformer() == second );
+        auto *second = new TrackingTransformer( &secondDeleted );
+        property.setTransformer( second );
+        CHECK( property.transformer() == second );
+        CHECK( firstDeleted );        // replaced transformer was released
+        CHECK_FALSE( secondDeleted ); // live transformer is still owned
+    }
+    CHECK( secondDeleted ); // property destruction releases its transformer
 }
 
 TEST_CASE( "the HasGeometry filter matches spatial vector layers",

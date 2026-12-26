@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R3 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R2 | 包B/基线红 | TE-01-F04/F06/F07、TE-03-F02/F05/F09、TE-04-F03/F11、TE-07-F05/F15、TE-11-F05/F13、TE-13-F05、TE-14-F01/F06、TE-16-F05（16 条 fixed）+ 基线红 L01/L02/L03/L04/L05/L06/L07/L08/L10 | 16 fixed（文件全 100%）+ 9 基线红修复 + 2 产品修复 | `ctest --preset linux-dev --tests-from-file /tmp/te_names_r2.txt -j1 --timeout 600` → exit 0，176/176 passed（/tmp/te_junit_r2.xml）；`ctest -R '_te_p2p3_' -j1` → 100% passed (1 test) | 绿 |
 
 
@@ -115,6 +116,52 @@
  M tests/test_r33_t01_sentinels.cpp
  M tests/test_science_context_broker.cpp
 ```
+
+
+
+### R3 明细（r3）
+
+本轮 16 条：15 条 fixed（全部测试断言未削弱，涉及断言的条目均已在 BASELINE §2/§4 三栏登记），1 条 TE-07-F19 not-reproduced（QGIS 源码实证 removeMapLayer 已删除父对象为本 store 的图层，补 delete 实测 double-free，已回退并保持原文件不动）。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_adversarial_m5.cpp
+M  tests/test_agent_copilot_ui.cpp
+M  tests/test_core_swarm_w2_01.cpp
+M  tests/test_core_swarm_w2_02.cpp
+M  tests/test_histogram_stretch_widget.cpp
+M  tests/test_lab_grading.cpp
+M  tests/test_lab_source.cpp
+M  tests/test_r30_t02_cancel_isolation.cpp
+M  tests/test_r31_t01_workflow_resume.cpp
+M  tests/test_schema_form_4.cpp
+M  tests/test_session_window_wiring.cpp
+M  tests/test_spatial_notifications_tool.cpp
+M  tests/test_workflow_cancel.cpp
+M  tests/test_workflow_checkpoint_cache.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_adversarial_m5` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_agent_copilot_ui` | 18 | 18 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_core_swarm_w2_02` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_histogram_stretch_widget` | 15 | 15 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_lab_chains` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_lab_grading` | 23 | 23 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_schema_form_4` | 14 | 14 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_workflow_cancel` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_workflow_checkpoint_cache` | 46 | 46 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_r30_t02_cancel_isolation` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_r31_t01_workflow_resume` | 1 | 1 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_spatial_notifications_tool` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_session_window_wiring` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_core_swarm_w2_01` | 11 | 11 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+| `test_lab_source` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r3.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r3.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r3.xml`（exit=0）
 
 
 ## OUT_OF_SCOPE

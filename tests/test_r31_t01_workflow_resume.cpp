@@ -121,6 +121,15 @@ TEST_CASE( "R31-T01 WP05: a relative resume checkpoint keeps its identity across
   PipelineRunCoordinator resumed;
   QSemaphore started;
   QSemaphore release;
+  // TE-13-F07: release the gate and restore CWD on any failing exit path so
+  // the worker blocked in release.acquire() can finish before dtor/join.
+  const QString cwdBeforeSwitch = QDir::currentPath();
+  struct GateAndCwdGuard
+  {
+    QSemaphore &gate;
+    QString cwd;
+    ~GateAndCwdGuard() { gate.release(); QDir::setCurrent( cwd ); }
+  } gateGuard{ release, cwdBeforeSwitch };
   auto synthetic = makeSyntheticNodeExecutor();
   resumed.setExecutor( [&started, &release, synthetic](
                            const NodeFact &fact, const QHash<QString, QString> &inputs,

@@ -535,6 +535,14 @@ TEST_CASE( "Async check marks are dropped when the form dies mid-flight",
     // delivery path at all.
     std::atomic<bool> blockerStarted{ false };
     std::atomic<bool> releaseBlocker{ false };
+    // TE-16-F06: a failed REQUIRE below must still release the blocker and
+    // drain the single-thread pool before QThreadPool's destructor runs.
+    struct BlockerReleaseOnExit
+    {
+        std::atomic<bool> &flag;
+        QThreadPool &poolRef;
+        ~BlockerReleaseOnExit() { flag.store( true ); poolRef.waitForDone(); }
+    } blockerRelease{ releaseBlocker, pool };
     pool.start( [&] {
         blockerStarted.store( true );
         while ( !releaseBlocker.load() )

@@ -110,6 +110,7 @@ TEST_CASE( "safe mode session loads nothing", "[session_wiring][safe_mode]" )
 {
   ensureApp();
   setSafeModeActive( true );
+  struct SafeModeResetGuard { ~SafeModeResetGuard() { setSafeModeActive( false ); } } safeModeGuard;
   {
     WindowFixture fx;
     // The guard in the constructor skipped the legacy host entirely.

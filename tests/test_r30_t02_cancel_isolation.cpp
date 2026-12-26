@@ -303,6 +303,14 @@ TEST_CASE( "R30-T02: cancelling invocation A leaves invocation B untouched",
     {
     }
   } );
+  // TE-12-F04: on an unwinding REQUIRE cancel and join threadA before its
+  // destructor runs; on the normal path the explicit cancel+join below already ran.
+  struct CancelJoinGuard
+  {
+    std::atomic<bool> &flag;
+    std::thread &th;
+    ~CancelJoinGuard() { flag.store( true ); if ( th.joinable() ) th.join(); }
+  } cancelJoinGuard{ cancelA, threadA };
 
   // Wait until A's forward has ACTUALLY started (engine setup time is not
   // the axis under test) — then cancel mid-pass.
