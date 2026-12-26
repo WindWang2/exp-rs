@@ -270,11 +270,25 @@ QStringList ArtifactGC::removeFilesWithSidecars( const QStringList &filePaths, Q
       continue;
     }
 
+    // All-or-nothing across the companion set: once any delete has
+    // succeeded the only consistent end-state is "fully reaped", so later
+    // failures keep sweeping instead of resurrecting one sidecar into a
+    // half-visible artifact set. Restore is only whole again while nothing
+    // was deleted yet.
+    bool anyRemoved = false;
     for ( const StagedFile &stagedFile : staged )
     {
       if ( QFile::remove( stagedFile.staging ) )
       {
         removed.append( stagedFile.original );
+        anyRemoved = true;
+        continue;
+      }
+      if ( anyRemoved )
+      {
+        if ( errors )
+          errors->append( QStringLiteral( "%1: staged delete failed after partial reap; artifact set incomplete" )
+                              .arg( stagedFile.staging ) );
         continue;
       }
       if ( errors )

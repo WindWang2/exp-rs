@@ -80,7 +80,6 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
 
     std::size_t sampled = 0;
     std::size_t nodata = 0;
-    std::size_t nonFinite = 0;
     std::size_t finite = 0;
     for ( const int yOff : windowOrigins( metadata.height, windowH ) )
     {
@@ -100,8 +99,6 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
                     // passed for NaN-NoData rasters.
                     if ( sicnu::geo::bandSentinelMatches( band, value ) )
                         ++nodata;
-                    else if ( !std::isfinite( value ) )
-                        ++nonFinite;
                     if ( std::isfinite( value ) )
                         ++finite;
                 }

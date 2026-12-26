@@ -561,7 +561,10 @@ void WorkflowRunCoordinator::persistRun( PersistRequest request )
          && request.run->state() == WorkflowRunState::Completed )
     {
         ArtifactGC gc;
-        gc.sweepRun( *request.run, /*retainFinalOutputs=*/true );
+        const sicnu::workflow::GCSweepReport gcReport = gc.sweepRun( *request.run, /*retainFinalOutputs=*/true );
+        for ( const QString &gcError : gcReport.errors )
+            qWarning( "WorkflowRunCoordinator: artifact sweep incomplete for run %s — %s",
+                      request.run->runId().c_str(), gcError.toUtf8().constData() );
         WorkflowCheckpointManager::archiveCompletedRun(
             request.directory + QDir::separator()
                 + QStringLiteral( "checkpoint_%1.json" ).arg( QString::fromStdString( request.runId ) ),

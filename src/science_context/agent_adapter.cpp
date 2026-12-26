@@ -225,7 +225,10 @@ Json::Value scientificCapabilities( const Json::Value &argsIn )
     // Route once without the presentation cap so truncation is measured, not
     // hard-coded. Positive limits are applied below; non-positive limits keep
     // routeCapabilities' existing uncapped semantics.
-    q.limit = 0;
+    // Router treats non-positive as "default cap", not "uncapped": ask for
+    // one more than the presentation limit so truncation stays measurable,
+    // otherwise requests above the router default silently capped early.
+    q.limit = requestedLimit > 0 ? requestedLimit + 1 : 0;
     auto routed = routeCapabilities( q );
     bool capabilitiesTruncated = false;
     if ( requestedLimit > 0 && static_cast<int>( routed.entries.size() ) > requestedLimit )
