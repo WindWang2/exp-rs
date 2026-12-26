@@ -241,6 +241,7 @@ void QgsGradientColorRampDialog::btnInformation_pressed()
     return;
 
   QgsDialog *dlg = new QgsDialog( this );
+  dlg->setAttribute( Qt::WA_DeleteOnClose );
   QLabel *label = nullptr;
 
   // information table
@@ -263,9 +264,7 @@ void QgsGradientColorRampDialog::btnInformation_pressed()
   tableInfo->resizeColumnToContents( 0 );
   tableInfo->horizontalHeader()->setStretchLastSection( true );
   tableInfo->setRowCount( i );
-  tableInfo->setFixedHeight( tableInfo->rowHeight( 0 ) * i + 5 );
   dlg->layout()->addWidget( tableInfo );
-  dlg->resize( 600, 250 );
 
   dlg->layout()->addSpacing( 5 );
 
@@ -312,7 +311,6 @@ void QgsGradientColorRampDialog::btnInformation_pressed()
         file.close();
         dlg->layout()->addSpacing( 5 );
         dlg->layout()->addWidget( textEdit );
-        dlg->resize( 600, 500 );
       }
     }
   }

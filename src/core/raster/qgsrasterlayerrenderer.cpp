@@ -430,7 +430,7 @@ QgsRasterLayerRenderer::QgsRasterLayerRenderer( QgsRasterLayer *layer, QgsRender
 
         case Qgis::RasterElevationMode::RepresentsElevationSurface:
         {
-          if ( mPipe->renderer()->usesBands().contains( mElevationBand ) )
+          if ( mPipe->renderer()->usesBands().contains( mElevationBand ) && !qgsDoubleNear( mElevationScale, 0.0 ) )
           {
             // if layer has elevation settings and we are only rendering a slice of z values => we need to filter pixels by elevation
             if ( mPipe->renderer()->flags() & Qgis::RasterRendererFlag::UseNoDataForOutOfRangePixels )
@@ -452,7 +452,10 @@ QgsRasterLayerRenderer::QgsRasterLayerRenderer( QgsRasterLayer *layer, QgsRender
               nullRanges.append(
                 QgsRasterRange( adjustedUpper, std::numeric_limits<double>::max(), rendererContext.zRange().includeUpper() ? QgsRasterRange::BoundsType::IncludeMax : QgsRasterRange::BoundsType::IncludeMinAndMax )
               );
-              nuller->setOutputNoDataValue( mElevationBand, static_cast< int >( adjustedLower - 1 ) );
+              const double noDataCandidate = std::isfinite( adjustedLower )
+                ? std::clamp( adjustedLower - 1.0, static_cast<double>( std::numeric_limits<int>::min() ), static_cast<double>( std::numeric_limits<int>::max() ) )
+                : static_cast<double>( std::numeric_limits<int>::min() );
+              nuller->setOutputNoDataValue( mElevationBand, static_cast< int >( noDataCandidate ) );
               nuller->setNoData( mElevationBand, nullRanges );
 
               if ( !mPipe->insert( 1, nuller.release() ) )

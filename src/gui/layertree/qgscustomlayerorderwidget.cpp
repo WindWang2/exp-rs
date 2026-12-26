@@ -103,6 +103,9 @@ int CustomLayerOrderModel::rowCount( const QModelIndex & ) const
 
 QVariant CustomLayerOrderModel::data( const QModelIndex &index, int role ) const
 {
+  if ( !index.isValid() || index.row() < 0 || index.row() >= mOrder.count() )
+    return QVariant();
+
   const QString id = mOrder.at( index.row() );
 
   if ( role == Qt::DisplayRole )
@@ -123,7 +126,7 @@ QVariant CustomLayerOrderModel::data( const QModelIndex &index, int role ) const
   {
     QgsLayerTreeLayer *nodeLayer = mBridge->rootGroup()->findLayer( id );
     if ( nodeLayer )
-      return nodeLayer->isVisible();
+      return nodeLayer->isVisible() ? Qt::Checked : Qt::Unchecked;
   }
 
   return QVariant();
@@ -132,6 +135,9 @@ QVariant CustomLayerOrderModel::data( const QModelIndex &index, int role ) const
 bool CustomLayerOrderModel::setData( const QModelIndex &index, const QVariant &value, int role )
 {
   Q_UNUSED( value ); // Toggle
+  if ( !index.isValid() || index.row() < 0 || index.row() >= mOrder.count() )
+    return false;
+
   if ( role == Qt::CheckStateRole )
   {
     const QString id = mOrder.at( index.row() );

@@ -306,6 +306,9 @@ QVector<QgsProfileIdentifyResults> QgsPointCloudLayerProfileResults::identify( c
     return {};
   }
 
+  if ( qgsDoubleNear( mZScale, 0.0 ) || !mLayer || !mLayer->dataProvider() )
+    return {};
+
   // we have to adjust the elevation range to "undo" the z offset/z scale before we can hand to the provider
   const QgsDoubleRange providerElevationRange( ( elevationRange.lower() - mZOffset ) / mZScale, ( elevationRange.upper() - mZOffset ) / mZScale );
 
@@ -345,7 +348,7 @@ void QgsPointCloudLayerProfileResults::copyPropertiesFromGenerator( const QgsAbs
 QgsPointCloudLayerProfileGeneratorBase::QgsPointCloudLayerProfileGeneratorBase( QgsPointCloudLayer *layer, const QgsProfileRequest &request )
   : mLayer( layer )
   , mIndex( layer->index() )
-  , mSubIndexes( layer->dataProvider()->subIndexes() )
+  , mSubIndexes( layer->dataProvider() ? layer->dataProvider()->subIndexes() : QVector<QgsPointCloudSubIndex>() )
   , mLayerAttributes( layer->attributes() )
   , mRenderer( qgis::down_cast< QgsPointCloudLayerElevationProperties * >( layer->elevationProperties() )->respectLayerColors() && mLayer->renderer() ? mLayer->renderer()->clone() : nullptr )
   , mMaximumScreenError( qgis::down_cast< QgsPointCloudLayerElevationProperties * >( layer->elevationProperties() )->maximumScreenError() )

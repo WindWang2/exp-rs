@@ -31,14 +31,14 @@
 QgsSlider::QgsSlider( QWidget *parent )
   : QSlider( parent )
 {
-  setMinimumSize( QSize( 100, 40 ) );
+  setMinimumHeight( fontMetrics().height() * 2 );
   connect( this, &QSlider::valueChanged, this, &QgsSlider::onValueChanged );
 }
 
 QgsSlider::QgsSlider( Qt::Orientation orientation, QWidget *parent )
   : QSlider( orientation, parent )
 {
-  setMinimumSize( QSize( 100, 40 ) );
+  setMinimumHeight( fontMetrics().height() * 2 );
   connect( this, &QSlider::valueChanged, this, &QgsSlider::onValueChanged );
 }
 

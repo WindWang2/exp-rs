@@ -164,9 +164,12 @@ QgsColorRamp *QgsColorRampShader::createColorRamp() const
     // minimum and maximum values can fall outside the range of the item list
     const double min = minimumValue();
     const double max = maximumValue();
+    const double range = max - min;
     for ( int i = 0; i < count; i++ )
     {
-      const double offset = ( mColorRampItemList[i].value - min ) / ( max - min );
+      const double offset = !qgsDoubleNear( range, 0.0 )
+        ? ( mColorRampItemList[i].value - min ) / range
+        : static_cast<double>( i ) / ( count - 1 );
       if ( i == 0 )
       {
         ramp->setColor1( mColorRampItemList[i].color );

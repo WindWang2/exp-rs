@@ -56,11 +56,15 @@ QString formatNumber( double v )
 QVector<double> niceTicks( double min, double max, int maxTicks )
 {
     QVector<double> ticks;
-    if ( !( max > min ) )
+    if ( maxTicks <= 0 || !std::isfinite( min ) || !std::isfinite( max ) || !( max > min ) )
         return ticks;
     const double span = max - min;
+    if ( !std::isfinite( span ) || span <= 0.0 )
+        return ticks;
     double step = std::pow( 10.0, std::floor( std::log10( span / maxTicks ) ) );
-    for ( const double m : { 10.0, 5.0, 2.0, 1.0 } )
+    if ( !std::isfinite( step ) || step <= 0.0 )
+        return ticks;
+    for ( const double m : { 1.0, 2.0, 5.0, 10.0 } )
     {
         if ( span / ( step * m ) <= maxTicks )
         {
@@ -68,9 +72,19 @@ QVector<double> niceTicks( double min, double max, int maxTicks )
             break;
         }
     }
+    if ( !std::isfinite( step ) || step <= 0.0 )
+        return ticks;
     const double first = std::ceil( min / step ) * step;
-    for ( double t = first; t <= max + step * 1e-9; t += step )
+    if ( !std::isfinite( first ) )
+        return ticks;
+    const int maxIter = std::max( maxTicks * 4, 16 );
+    for ( int i = 0; i < maxIter; ++i )
+    {
+        const double t = first + i * step;
+        if ( t > max + step * 1e-9 )
+            break;
         ticks.append( t );
+    }
     return ticks;
 }
 

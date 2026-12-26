@@ -206,6 +206,8 @@ bool QgsEptPointCloudIndex::loadSchema( const QByteArray &dataJson )
     return false;
 
   mSpan = result.value( "span"_L1 ).toInt();
+  if ( mSpan <= 0 )
+    return false;
   mPointCount = result.value( "points"_L1 ).toDouble();
 
   // WKT

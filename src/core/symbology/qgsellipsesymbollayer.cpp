@@ -497,7 +497,7 @@ bool QgsEllipseSymbolLayer::writeSldMarker( QDomDocument &doc, QDomElement &elem
   QgsSymbolLayerUtils::createDisplacementElement( doc, graphicElem, offset );
 
   // store w/h factor in a <VendorOption>
-  const double widthHeightFactor = mSymbolWidth / mSymbolHeight;
+  const double widthHeightFactor = !qgsDoubleNear( mSymbolHeight, 0.0 ) ? ( mSymbolWidth / mSymbolHeight ) : 1.0;
   const QDomElement factorElem = QgsSymbolLayerUtils::createVendorOptionElement( doc, u"widthHeightFactor"_s, QString::number( widthHeightFactor ) );
   graphicElem.appendChild( factorElem );
   return true;
@@ -791,12 +791,12 @@ void QgsEllipseSymbolLayer::setSize( double size )
 {
   if ( mSymbolWidth >= mSymbolHeight )
   {
-    mSymbolHeight = mSymbolHeight * size / mSymbolWidth;
+    mSymbolHeight = !qgsDoubleNear( mSymbolWidth, 0.0 ) ? ( mSymbolHeight * size / mSymbolWidth ) : size;
     mSymbolWidth = size;
   }
   else
   {
-    mSymbolWidth = mSymbolWidth * size / mSymbolHeight;
+    mSymbolWidth = !qgsDoubleNear( mSymbolHeight, 0.0 ) ? ( mSymbolWidth * size / mSymbolHeight ) : size;
     mSymbolHeight = size;
   }
   QgsMarkerSymbolLayer::setSize( size );

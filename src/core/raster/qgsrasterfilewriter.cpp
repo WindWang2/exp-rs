@@ -268,7 +268,15 @@ Qgis::RasterFileWriterResult QgsRasterFileWriter::writeDataRaster(
       {
         QgsCoordinateTransform ct( projector->destinationCrs(), projector->sourceCrs(), transformContext );
         ct.setBallparkTransformsAreAppropriate( true );
-        outputExtentInSrcCrs = ct.transformBoundingBox( outputExtent );
+        try
+        {
+          outputExtentInSrcCrs = ct.transformBoundingBox( outputExtent );
+        }
+        catch ( const QgsCsException &e )
+        {
+          QgsDebugError( u"Could not transform output extent to source CRS: %1"_s.arg( e.what() ) );
+          outputExtentInSrcCrs = QgsRectangle();
+        }
       }
       if ( !srcProviderExtent.contains( outputExtentInSrcCrs ) &&
            ( std::fabs( srcProviderExtent.xMinimum() - outputExtentInSrcCrs.xMinimum() ) > geoTransform[1] / 2 ||

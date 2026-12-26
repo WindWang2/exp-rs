@@ -8,7 +8,6 @@ ProgressDialog::ProgressDialog(const QString &title, QWidget *parent)
     , m_autoClose(true)
 {
     setWindowTitle(title);
-    setMinimumWidth(400);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
     auto *mainLayout = new QVBoxLayout(this);

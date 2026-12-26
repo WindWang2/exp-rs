@@ -201,7 +201,10 @@ void ComparisonWidget::resizeEvent(QResizeEvent * /*event*/)
 void ComparisonWidget::mousePressEvent(QMouseEvent *event)
 {
     if (m_mode == ComparisonMode::SplitScreen && event->button() == Qt::LeftButton) {
-        m_splitPosition = event->position().x() * 100 / width();
+        if (width() <= 0) {
+            return;
+        }
+        m_splitPosition = std::clamp(static_cast<int>(event->position().x() * 100 / width()), 0, 100);
         m_splitSlider->setValue(m_splitPosition);
         update();
     }
@@ -210,7 +213,10 @@ void ComparisonWidget::mousePressEvent(QMouseEvent *event)
 void ComparisonWidget::mouseMoveEvent(QMouseEvent *event)
 {
     if (m_mode == ComparisonMode::SplitScreen && event->buttons() & Qt::LeftButton) {
-        m_splitPosition = event->position().x() * 100 / width();
+        if (width() <= 0) {
+            return;
+        }
+        m_splitPosition = std::clamp(static_cast<int>(event->position().x() * 100 / width()), 0, 100);
         m_splitSlider->setValue(m_splitPosition);
         update();
     }

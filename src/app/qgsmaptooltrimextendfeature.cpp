@@ -154,12 +154,19 @@ void QgsMapToolTrimExtendFeature::canvasMoveEvent( QgsMapMouseEvent *e )
         QgsPoint pLimit2Projected( pLimit2 );
         if ( !transform.isShortCircuited() )
         {
-          const QgsPointXY transformedP1 = transform.transform( pLimit1 );
-          const QgsPointXY transformedP2 = transform.transform( pLimit2 );
-          pLimit1Projected.setX( transformedP1.x() );
-          pLimit1Projected.setY( transformedP1.y() );
-          pLimit2Projected.setX( transformedP2.x() );
-          pLimit2Projected.setY( transformedP2.y() );
+          try
+          {
+            const QgsPointXY transformedP1 = transform.transform( pLimit1 );
+            const QgsPointXY transformedP2 = transform.transform( pLimit2 );
+            pLimit1Projected.setX( transformedP1.x() );
+            pLimit1Projected.setY( transformedP1.y() );
+            pLimit2Projected.setX( transformedP2.x() );
+            pLimit2Projected.setY( transformedP2.y() );
+          }
+          catch ( const QgsCsException & )
+          {
+            break;
+          }
         }
 
         // No need to trim/extend if segments are continuous

@@ -3,6 +3,7 @@
 
 #include "agent/harness/curriculum_catalog.h"
 #include "platform/jsonio.h"
+#include "platform/portable.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -46,11 +47,13 @@ std::set<std::string> labOperators( const std::string &labId, const std::string 
     std::filesystem::path docPath;
     if ( resolution == "labspec" )
     {
-        docPath = std::filesystem::path( labsDir ) / ( labId + ".lab.json" );
+        docPath = sicnu::portable::pathFromUtf8( labsDir )
+                  / sicnu::portable::pathFromUtf8( labId + ".lab.json" );
     }
     else if ( resolution == "registry" )
     {
-        const Json::Value registry = parseJsonFile( std::filesystem::path( labsDir ) / "lab-registry.json" );
+        const Json::Value registry =
+            parseJsonFile( sicnu::portable::pathFromUtf8( labsDir ) / "lab-registry.json" );
         const Json::Value canonical = registry["canonical"];
         if ( canonical.isObject() )
             for ( const auto &entryId : canonical.getMemberNames() )
@@ -62,8 +65,8 @@ std::set<std::string> labOperators( const std::string &labId, const std::string 
                         if ( alias.isString() && alias.asString() == labId ) matches = true;
                 if ( matches && entry["source"].isString() )
                 {
-                    docPath = std::filesystem::path( labsDir )
-                              / std::filesystem::path( entry["source"].asString() ).filename();
+                    docPath = sicnu::portable::pathFromUtf8( labsDir )
+                              / sicnu::portable::pathFromUtf8( entry["source"].asString() ).filename();
                     break;
                 }
             }
@@ -156,7 +159,8 @@ Json::Value buildAvailabilityReport( const Json::Value &manifest, const std::str
                         item["name"] = pack.asString();
                         std::error_code ec;
                         const std::filesystem::path packPath =
-                            std::filesystem::path( packsDir ) / ( pack.asString() + ".pack.json" );
+                            sicnu::portable::pathFromUtf8( packsDir )
+                            / sicnu::portable::pathFromUtf8( pack.asString() + ".pack.json" );
                         bool present = false;
                         if ( std::filesystem::is_regular_file( packPath, ec ) )
                         {

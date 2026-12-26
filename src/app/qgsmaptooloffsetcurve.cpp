@@ -255,7 +255,9 @@ void QgsMapToolOffsetCurve::applyOffset( double offset, Qt::KeyboardModifiers mo
               {
                 if ( ringIndex == mModifiedRing )
                 {
-                  newPoly.append( mModifiedGeometry.asPolygon().at( 0 ) );
+                  const QgsPolygonXY modifiedPoly = mModifiedGeometry.asPolygon();
+                  if ( !modifiedPoly.isEmpty() )
+                    newPoly.append( modifiedPoly.at( 0 ) );
                 }
                 else
                 {
@@ -307,7 +309,8 @@ void QgsMapToolOffsetCurve::applyOffset( double offset, Qt::KeyboardModifiers mo
             for ( ; ringIt != ringParts.constEnd(); ++ringIt )
             {
               // the different parts of the new rings cannot have rings themselves
-              newRings.append( ringIt->at( 0 ) );
+              if ( !ringIt->isEmpty() )
+                newRings.append( ringIt->at( 0 ) );
             }
             newPoly += newRings;
           }
@@ -332,7 +335,9 @@ void QgsMapToolOffsetCurve::applyOffset( double offset, Qt::KeyboardModifiers mo
       {
         if ( ringIndex == mModifiedRing )
         {
-          newPoly.append( mModifiedGeometry.asPolygon().at( 0 ) );
+          const QgsPolygonXY modifiedPoly = mModifiedGeometry.asPolygon();
+          if ( !modifiedPoly.isEmpty() )
+            newPoly.append( modifiedPoly.at( 0 ) );
         }
         else
         {

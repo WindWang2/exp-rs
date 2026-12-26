@@ -742,9 +742,10 @@ QgsAbstractDatabaseProviderConnection::QueryResult QgsOgrProviderConnection::exe
     bool hasMultipleGeometries { false };
 
     // The parser isn't perfect: GDAL may have a chance anyway
-    if ( !statement.hasParserError() )
+    if ( const QgsSQLStatement::NodeSelect *nodeSelect = !statement.hasParserError()
+           ? dynamic_cast<const QgsSQLStatement::NodeSelect *>( statement.rootNode() )
+           : nullptr )
     {
-      const QgsSQLStatement::NodeSelect *nodeSelect = dynamic_cast<const QgsSQLStatement::NodeSelect *>( statement.rootNode() );
       const QList<QgsSQLStatement::NodeSelectedColumn *> columnList { nodeSelect->columns() };
       const QList<QgsSQLStatement::NodeTableDef *> tableList { nodeSelect->tables() };
 
