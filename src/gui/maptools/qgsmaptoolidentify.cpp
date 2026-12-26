@@ -882,7 +882,7 @@ void QgsMapToolIdentify::closestPointAttributes(
 
   QString x;
   QString y;
-  formatCoordinate( closestPoint, x, y );
+  formatCoordinate( closestPointMapCrs, x, y );
   derivedAttributes.insert( tr( "Closest X" ), x );
   derivedAttributes.insert( tr( "Closest Y" ), y );
 
@@ -1158,7 +1158,7 @@ bool QgsMapToolIdentify::identifyRasterLayer(
 )
 {
   QgsDebugMsgLevel( "point = " + point.toString(), 2 );
-  if ( !layer )
+  if ( !layer || !layer->dataProvider() )
     return false;
 
   std::unique_ptr<QgsRasterDataProvider> dprovider( layer->dataProvider()->clone() );

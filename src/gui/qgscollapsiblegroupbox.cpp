@@ -18,6 +18,7 @@
 #include "qgscollapsiblegroupbox.h"
 
 #include "qgsapplication.h"
+#include "qgsguiutils.h"
 #include "qgslogger.h"
 #include "qgssettings.h"
 #include "qgsvariantutils.h"
@@ -69,9 +70,10 @@ void QgsCollapsibleGroupBoxBasic::init()
   mCollapseButton = new QgsGroupBoxCollapseButton( this );
   mCollapseButton->setObjectName( u"collapseButton"_s );
   mCollapseButton->setAutoRaise( true );
-  mCollapseButton->setFixedSize( 16, 16 );
-  // TODO set size (as well as margins) depending on theme, in updateStyle()
-  mCollapseButton->setIconSize( QSize( 12, 12 ) );
+  const int buttonSize = QgsGuiUtils::scaleIconSize( 16 );
+  mCollapseButton->setFixedSize( buttonSize, buttonSize );
+  const int iconSize = QgsGuiUtils::scaleIconSize( 12 );
+  mCollapseButton->setIconSize( QSize( iconSize, iconSize ) );
   mCollapseButton->setIcon( mCollapseIcon );
   // FIXME: This appears to mess up parent-child relationships and causes double-frees of children when destroying in Qt5.10, needs further investigation
   // See also https://github.com/qgis/QGIS/pull/6301

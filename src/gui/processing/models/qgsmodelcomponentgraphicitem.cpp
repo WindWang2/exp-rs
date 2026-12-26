@@ -123,7 +123,7 @@ const QgsProcessingModelAlgorithm *QgsModelComponentGraphicItem::model() const
 
 QgsModelGraphicsView *QgsModelComponentGraphicItem::view()
 {
-  if ( scene()->views().isEmpty() )
+  if ( !scene() || scene()->views().isEmpty() )
     return nullptr;
 
   return qobject_cast<QgsModelGraphicsView *>( scene()->views().first() );

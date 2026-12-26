@@ -20,6 +20,7 @@
 #include "qgscptcityarchive.h"
 #include "qgsdialog.h"
 #include "qgsgui.h"
+#include "qgsguiutils.h"
 #include "qgslogger.h"
 #include "qgssettings.h"
 #include "qgssymbollayerutils.h"
@@ -123,7 +124,7 @@ QgsCptCityColorRampDialog::QgsCptCityColorRampDialog( const QgsCptCityColorRamp 
   tabBar->blockSignals( true );
   tabBar->addTab( tr( "Selections by theme" ) );
   tabBar->addTab( tr( "All by author" ) );
-  cboVariantName->setIconSize( QSize( 100, 15 ) );
+  cboVariantName->setIconSize( QSize( QgsGuiUtils::scaleIconSize( 100 ), QgsGuiUtils::scaleIconSize( 15 ) ) );
   lblPreview->installEventFilter( this ); // mouse click on preview label shows svg render
 
   updateUi();
@@ -379,7 +380,6 @@ void QgsCptCityColorRampDialog::pbtnLicenseDetails_pressed()
   textEdit->insertPlainText( descText );
   textEdit->moveCursor( QTextCursor::Start );
 
-  dlg.resize( 600, 600 );
   dlg.exec();
 }
 

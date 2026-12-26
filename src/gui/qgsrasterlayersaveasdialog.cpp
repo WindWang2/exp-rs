@@ -562,13 +562,20 @@ void QgsRasterLayerSaveAsDialog::setResolution( double xRes, double yRes, const 
 
     QgsPointXY center = outputRectangle().center();
     QgsCoordinateTransform ct( srcCrs, outputCrs(), QgsProject::instance() );
-    QgsPointXY srsCenter = ct.transform( center, Qgis::TransformDirection::Reverse );
+    try
+    {
+      QgsPointXY srsCenter = ct.transform( center, Qgis::TransformDirection::Reverse );
 
-    QgsRectangle srcExtent( srsCenter.x() - xRes / 2, srsCenter.y() - yRes / 2, srsCenter.x() + xRes / 2, srsCenter.y() + yRes / 2 );
+      QgsRectangle srcExtent( srsCenter.x() - xRes / 2, srsCenter.y() - yRes / 2, srsCenter.x() + xRes / 2, srsCenter.y() + yRes / 2 );
 
-    QgsRectangle extent = ct.transform( srcExtent );
-    xRes = extent.width();
-    yRes = extent.height();
+      QgsRectangle extent = ct.transform( srcExtent );
+      xRes = extent.width();
+      yRes = extent.height();
+    }
+    catch ( const QgsCsException &e )
+    {
+      QgsDebugError( u"Transform error caught: %1"_s.arg( e.what() ) );
+    }
   }
   mXResolutionLineEdit->setText( QLocale().toString( xRes ) );
   mYResolutionLineEdit->setText( QLocale().toString( yRes ) );

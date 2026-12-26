@@ -265,9 +265,9 @@ void QgsStacItemDelegate::paint( QPainter *painter, const QStyleOptionViewItem &
 
   doc.setHtml( u"<div style='font-size:%1px'><span style='font-weight:bold;'>%2</span><br>%3<br><br><i>%4</i></div>"_s.arg(
     QString::number( textSize ),
-    index.data( QgsStacItemListModel::Role::Title ).toString(),
-    index.data( QgsStacItemListModel::Role::Collection ).toString(),
-    index.data( QgsStacItemListModel::Role::Formats ).toStringList().join( ", "_L1 )
+    index.data( QgsStacItemListModel::Role::Title ).toString().toHtmlEscaped(),
+    index.data( QgsStacItemListModel::Role::Collection ).toString().toHtmlEscaped(),
+    index.data( QgsStacItemListModel::Role::Formats ).toStringList().join( ", "_L1 ).toHtmlEscaped()
   ) );
   doc.setTextWidth( option.rect.width() - ( !icon.isNull() ? iconSize.width() + 4.375 * mRoundedRectSizePixels : 4.375 * mRoundedRectSizePixels ) );
 
@@ -278,7 +278,7 @@ void QgsStacItemDelegate::paint( QPainter *painter, const QStyleOptionViewItem &
 
   painter->translate( option.rect.left() + ( !icon.isNull() ? iconSize.width() + 3.125 * mRoundedRectSizePixels : 1.875 * mRoundedRectSizePixels ), option.rect.top() + 1.875 * mRoundedRectSizePixels );
   ctx.clip
-    = QRectF( 0, 0, option.rect.width() - ( !icon.isNull() ? iconSize.width() - 4.375 * mRoundedRectSizePixels : 3.125 * mRoundedRectSizePixels ), option.rect.height() - 3.125 * mRoundedRectSizePixels );
+    = QRectF( 0, 0, option.rect.width() - ( !icon.isNull() ? iconSize.width() + 4.375 * mRoundedRectSizePixels : 3.125 * mRoundedRectSizePixels ), option.rect.height() - 3.125 * mRoundedRectSizePixels );
   doc.documentLayout()->draw( painter, ctx );
   painter->restore();
 }

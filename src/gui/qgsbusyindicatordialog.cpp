@@ -32,7 +32,6 @@ QgsBusyIndicatorDialog::QgsBusyIndicatorDialog( const QString &message, QWidget 
   setWindowTitle( tr( "QGIS" ) );
   setLayout( new QVBoxLayout() );
   setWindowModality( Qt::WindowModal );
-  setMinimumWidth( 250 );
   mMsgLabel = new QLabel( mMessage );
   layout()->addWidget( mMsgLabel );
 

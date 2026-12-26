@@ -568,8 +568,6 @@ QgsSvgSelectorDialog::QgsSvgSelectorDialog( QWidget *parent, Qt::WindowFlags fl,
   connect( mButtonBox, &QDialogButtonBox::accepted, this, &QDialog::accept );
   connect( mButtonBox, &QDialogButtonBox::rejected, this, &QDialog::reject );
 
-  setMinimumSize( 480, 320 );
-
   // dialog's layout
   mLayout = new QVBoxLayout();
   mSvgSelector = new QgsSvgSelectorWidget( this );
@@ -577,6 +575,8 @@ QgsSvgSelectorDialog::QgsSvgSelectorDialog( QWidget *parent, Qt::WindowFlags fl,
 
   mLayout->addWidget( mButtonBox );
   setLayout( mLayout );
+
+  QgsGui::enableAutoGeometryRestore( this );
 }
 
 

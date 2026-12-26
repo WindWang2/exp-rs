@@ -1559,7 +1559,7 @@ QMenu *QgsLayoutLegendMenuProvider::createContextMenu()
 
   Qgis::LegendComponent currentStyle = QgsLegendRenderer::nodeLegendStyle( mView->currentNode(), mView->layerTreeModel() );
 
-  QActionGroup *styleGroup = new QActionGroup { mWidget };
+  QActionGroup *styleGroup = new QActionGroup { menu };
   styleGroup->setExclusive( true );
 
   QList<Qgis::LegendComponent> lst;
