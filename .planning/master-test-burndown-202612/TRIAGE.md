@@ -101,3 +101,14 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 - ✅ pipeline tile 预测应用 cfg.scaler（rs_classification_pipeline.cpp:1211）
 - ✅ maxSamples=0 语义 = 全像素
 - ❓ 残余嫌疑：cv::kmeans 迭代+even-row 确定性 seeding 的局部最优——z 空间全局最优 {A,C}/{B,D} 但 Lloyd 迭代不保证全局。需后端 seeding 轨迹分析，非机械修复
+
+
+## 批次 6：快照再生 + cn_products oracle
+
+### 已修复推送
+- **surface_snapshot ×3**：再生 diff 纯 `#2771` 契约（target 出 required）——合法表面演进，再生即正义。18151 断言/7 例绿
+- **cn_products fwhm**：W2b-03 诚实移除伪造 FWHM（公布值实为光谱范围宽度）——oracle 反转为记录缺失。1720 断言/30 例全绿
+
+### 领域裁决待决（移交）
+- **cn_fixtures cbers4_mux_inpe**：fixture XML 真实产品编号 bands 1-4，W2b-03 将注册表纠正为官方编号 B5-B8——两者皆"真"但解析契约断裂。架构上 WFI note 已预见此 mismatch（"unresolved ids degrade to unknown, never guesses"）。正确解可能是乘积本地编号→官方 band 的别名解析层，属特性工作非测试修复。需 INPE 文档裁定官方编号真相
+- 同族 WFI 编号问题可能连坐

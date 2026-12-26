@@ -3934,8 +3934,7 @@
         "required" : 
         [
           "input",
-          "output",
-          "target"
+          "output"
         ],
         "title" : "ACE Detector",
         "type" : "object"
@@ -4555,8 +4554,7 @@
         "required" : 
         [
           "input",
-          "output",
-          "target"
+          "output"
         ],
         "title" : "CEM Detector",
         "type" : "object"
@@ -7841,8 +7839,7 @@
         "required" : 
         [
           "input",
-          "output",
-          "target"
+          "output"
         ],
         "title" : "Matched Filter",
         "type" : "object"
@@ -9019,9 +9016,7 @@
         "required" : 
         [
           "input",
-          "interference",
-          "output",
-          "target"
+          "output"
         ],
         "title" : "OSP Detector",
         "type" : "object"
@@ -13234,9 +13229,7 @@
         "required" : 
         [
           "input",
-          "interference",
-          "output",
-          "target"
+          "output"
         ],
         "title" : "TCIMF Detector",
         "type" : "object"
@@ -18923,6 +18916,8 @@
           "search_radius" : 
           {
             "description" : "Fine-level search radius in px.",
+            "maximum" : 256.0,
+            "minimum" : 1.0,
             "type" : "integer"
           },
           "source_image_path" : 
