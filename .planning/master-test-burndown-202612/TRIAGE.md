@@ -150,3 +150,30 @@ environment stamping / test_buildci_w6b_55 tier labels / #6560 QSS
 - 空路径的含义：请求行出现两个连续空格（`GET  HTTP/1.1`）或 fixture 读到不完整请求头。两个待查方向：(a) httpFetch 内 host-pinning CURLOPT_RESOLVE 与 URL 重写交互（`#2778/#2848` curl 迁移后）；(b) fixture server 的读取在 curl 8.x 分段发送下吞掉首段——若 (b) 则 fixture 本身需 tolerance 修复
 - 最小复现资产：`/tmp/uriprobe.cpp` 模式（g++ 直链 libsicnu_geospatial.a）可秒级验证任何 URL 处理假设
 - 注：CI 与本地同败 = 真断裂非环境
+
+
+## 收官状态（批次 7-9 后）
+
+### 本波已推送修复
+- batch7：remote_probe 两例 opt-in `#2842` 私网守卫（case1 全绿，case2 过守卫残余 Offline 已 narrowing）
+- batch8：p2_probe `#776` 脱敏格式 pin + w4_33 CPL 退役 pin（25 例全绿）
+- batch9：**io_remote_range 根因实破**——传输层判别实验证明 probe 健康，oracle 系 CPL 时代遗物：curl 迁移后 probe 发诚实 Range 请求，fixture 正确回 206 而非 200。7 例全绿
+
+### 94 基线最终处置账目
+- **修复实证绿**：~30 例（runtime_pool×12、gdal×5、r35×3、output_export×3、adversarial×3、WFC-3、光谱×2、wms_provider、w4_23/38、promotion×4、surface_snapshot×3、cn_products、remote_probe 部分、io_remote_range、p2_probe、w4_33）
+- **核销候选**：~24（派生数据全族 ~19 + io_range_cache + wms_redirect 等本地全绿族）
+- **残余真失败**：~15 见下
+
+### 残余深水移交（全部有 narrowing）
+1. **build wiring drift ×3**：shim 自供给模式需 gate 豁免机制（meta-test 改造+kill-test 连坐，复杂）；另两项（TU-includes/moc）疑 `#2876` modularize 真漂移未勘
+2. **experiment_debugger ×2**：`#2786/#2787` verdict 契约（incomplete 判定断裂）
+3. **remote_probe case2**：过守卫后实况 fetch Offline——最小复现方案在案（真 fetcher 打 loopback 单元测试）
+4. **r31_t01**：模型注册表真回归（cachedSessionCount/身份）
+5. **kmeans scale**：cv::kmeans seeding 局部最优深水
+6. **EXP-4/benchmark_r4**：`#2785` 计数语义裁决点（需契约决策非编码）
+7. **cn_fixtures cbers**：INPE 编号领域裁决
+8. **wms_provider_ocr残余？**：已修 typed refusal——新鲜 CI 确认
+
+### 方法论新增
+- **判别实验模式**：当测试/fixture/传输三层纠缠时，用最小独立 binary 打正常服务器二分（本次证明传输健康→锁定 oracle）——`g++ 直链 libsicnu_geospatial.a -lcurl -ljsoncpp -lgdal` 秒级构建
+- oracle 陈旧率持续高企：本波 4/5 修复为 oracle 跟踪刻意演进而非生产缺陷
