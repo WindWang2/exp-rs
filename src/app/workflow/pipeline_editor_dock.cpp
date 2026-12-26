@@ -23,6 +23,7 @@
 #include <QUndoCommand>
 #include <QUndoStack>
 #include "app/sicnu_icons.h"
+#include "qgsguiutils.h"
 
 namespace sicnu::workflow::gui {
 namespace
@@ -106,7 +107,8 @@ void PipelineEditorDock::createToolBar()
 {
   mToolBar = new QToolBar( this );
   mToolBar->setObjectName( QStringLiteral( "rsPipelineToolBar" ) );
-  mToolBar->setIconSize( QSize( 16, 16 ) );
+  const int iconPx = QgsGuiUtils::scaleIconSize( 16 );
+  mToolBar->setIconSize( QSize( iconPx, iconPx ) );
 
   auto *newAct = mToolBar->addAction( QIcon( SicnuIcons::kFileNew ), tr( "New" ) );
   newAct->setToolTip( tr( "New Workflow" ) );

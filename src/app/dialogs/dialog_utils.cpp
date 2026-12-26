@@ -144,6 +144,9 @@ void stackToolFormRows( QFormLayout *form )
 
 void configureToolForm( QLayout *layout )
 {
+  if ( !layout )
+    return;
+
   if ( auto *form = qobject_cast<QFormLayout *>( layout ) )
   {
     stackToolFormRows( form );
@@ -358,8 +361,11 @@ QHBoxLayout *makeToolCheckRow( QCheckBox *check )
 
 QScrollArea *makeToolFormScroll( QWidget *body )
 {
-  configureToolForm( body->layout() );
-  configureToolCombos( body );
+  if ( body )
+  {
+    configureToolForm( body->layout() );
+    configureToolCombos( body );
+  }
 
   auto *scroll = new QScrollArea;
   scroll->setObjectName( QStringLiteral( "rsToolFormScroll" ) );

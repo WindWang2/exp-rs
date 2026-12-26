@@ -58,6 +58,10 @@ void QgsResidualPlotItem::paint( QPainter *painter, const QStyleOptionGraphicsIt
 
   const double widthMM = rect().width();
   const double heightMM = rect().height();
+  if ( mExtent.width() <= 0.0 || mExtent.height() <= 0.0 || widthMM <= 0.0 || heightMM <= 0.0 )
+  {
+    return;
+  }
 
   const QPen enabledPen( QColor( 255, 0, 0, 255 ), 0.3, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin );
   const QPen disabledPen( QColor( 255, 0, 0, 85 ), 0.2, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin );
@@ -116,44 +120,47 @@ void QgsResidualPlotItem::paint( QPainter *painter, const QStyleOptionGraphicsIt
   }
 
   //draw scale bar
-  double initialScaleBarWidth = 0;
-  double scaleBarWidthUnits = rect().width() / 5 / minMMPixelRatio;
+  if ( minMMPixelRatio > 0.0 && std::isfinite( minMMPixelRatio ) && minMMPixelRatio < std::numeric_limits<double>::max() )
+  {
+    double initialScaleBarWidth = 0;
+    double scaleBarWidthUnits = rect().width() / 5 / minMMPixelRatio;
 
-  int nDecPlaces;
-  if ( scaleBarWidthUnits <= 0 )
-  {
-    initialScaleBarWidth = rect().width() / 5;
-  }
-  else if ( scaleBarWidthUnits < 1 )
-  {
-    nDecPlaces = -std::floor( std::log10( scaleBarWidthUnits ) );
-    scaleBarWidthUnits *= std::pow( 10.0, nDecPlaces );
-    scaleBarWidthUnits = ( int ) ( scaleBarWidthUnits + 0.5 );
-    scaleBarWidthUnits /= std::pow( 10.0, nDecPlaces );
-    initialScaleBarWidth = scaleBarWidthUnits * minMMPixelRatio;
-  }
-  else if ( scaleBarWidthUnits > 0 )
-  {
-    nDecPlaces = static_cast<int>( std::log10( scaleBarWidthUnits ) );
-    scaleBarWidthUnits /= std::pow( 10.0, nDecPlaces );
-    scaleBarWidthUnits = ( int ) ( scaleBarWidthUnits + 0.5 );
-    scaleBarWidthUnits *= std::pow( 10.0, nDecPlaces );
-    initialScaleBarWidth = scaleBarWidthUnits * minMMPixelRatio;
-  }
+    if ( !std::isfinite( scaleBarWidthUnits ) || scaleBarWidthUnits <= 0.0 )
+    {
+      initialScaleBarWidth = rect().width() / 5;
+      scaleBarWidthUnits = 0.0;
+    }
+    else if ( scaleBarWidthUnits < 1.0 )
+    {
+      const int nDecPlaces = -static_cast<int>( std::floor( std::log10( scaleBarWidthUnits ) ) );
+      scaleBarWidthUnits *= std::pow( 10.0, nDecPlaces );
+      scaleBarWidthUnits = ( int ) ( scaleBarWidthUnits + 0.5 );
+      scaleBarWidthUnits /= std::pow( 10.0, nDecPlaces );
+      initialScaleBarWidth = scaleBarWidthUnits * minMMPixelRatio;
+    }
+    else
+    {
+      const int nDecPlaces = static_cast<int>( std::log10( scaleBarWidthUnits ) );
+      scaleBarWidthUnits /= std::pow( 10.0, nDecPlaces );
+      scaleBarWidthUnits = ( int ) ( scaleBarWidthUnits + 0.5 );
+      scaleBarWidthUnits *= std::pow( 10.0, nDecPlaces );
+      initialScaleBarWidth = scaleBarWidthUnits * minMMPixelRatio;
+    }
 
-  painter->setPen( QColor( 0, 0, 0 ) );
-  painter->drawLine( QPointF( 5, rect().height() - 5 ), QPointF( 5 + initialScaleBarWidth, rect().height() - 5 ) );
-  painter->drawLine( QPointF( 5, rect().height() - 5 ), QPointF( 5, rect().height() - 7 ) );
-  painter->drawLine( QPointF( 5 + initialScaleBarWidth, rect().height() - 5 ), QPointF( 5 + initialScaleBarWidth, rect().height() - 7 ) );
-  QFont scaleBarFont;
-  scaleBarFont.setPointSize( 9 );
-  if ( mConvertScaleToMapUnits )
-  {
-    QgsLayoutUtils::drawText( painter, QPointF( 5, rect().height() - 4 + QgsLayoutUtils::fontAscentMM( scaleBarFont ) ), u"%1 map units"_s.arg( scaleBarWidthUnits ), QFont() );
-  }
-  else
-  {
-    QgsLayoutUtils::drawText( painter, QPointF( 5, rect().height() - 4 + QgsLayoutUtils::fontAscentMM( scaleBarFont ) ), u"%1 pixels"_s.arg( scaleBarWidthUnits ), QFont() );
+    painter->setPen( QColor( 0, 0, 0 ) );
+    painter->drawLine( QPointF( 5, rect().height() - 5 ), QPointF( 5 + initialScaleBarWidth, rect().height() - 5 ) );
+    painter->drawLine( QPointF( 5, rect().height() - 5 ), QPointF( 5, rect().height() - 7 ) );
+    painter->drawLine( QPointF( 5 + initialScaleBarWidth, rect().height() - 5 ), QPointF( 5 + initialScaleBarWidth, rect().height() - 7 ) );
+    QFont scaleBarFont;
+    scaleBarFont.setPointSize( 9 );
+    if ( mConvertScaleToMapUnits )
+    {
+      QgsLayoutUtils::drawText( painter, QPointF( 5, rect().height() - 4 + QgsLayoutUtils::fontAscentMM( scaleBarFont ) ), u"%1 map units"_s.arg( scaleBarWidthUnits ), QFont() );
+    }
+    else
+    {
+      QgsLayoutUtils::drawText( painter, QPointF( 5, rect().height() - 4 + QgsLayoutUtils::fontAscentMM( scaleBarFont ) ), u"%1 pixels"_s.arg( scaleBarWidthUnits ), QFont() );
+    }
   }
 
   if ( frameEnabled() )

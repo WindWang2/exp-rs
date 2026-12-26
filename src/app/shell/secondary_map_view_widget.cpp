@@ -18,7 +18,6 @@ SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   : QWidget( parent )
 {
   setObjectName( QStringLiteral( "rsSecondaryMapView" ) );
-  setMinimumWidth( 280 );
 
   auto *root = new QVBoxLayout( this );
   root->setContentsMargins( 0, 0, 0, 0 );
@@ -27,7 +26,6 @@ SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   // Header chrome
   auto *header = new QWidget( this );
   header->setObjectName( QStringLiteral( "rsSecondaryMapViewHeader" ) );
-  header->setFixedHeight( 28 );
   auto *headerLay = new QHBoxLayout( header );
   headerLay->setContentsMargins( 8, 2, 4, 2 );
   headerLay->setSpacing( 4 );
@@ -66,8 +64,6 @@ SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   m_layerTreeModel->setFlag( QgsLayerTreeModel::ShowLegend, false );
   m_layerTreeView = new QgsLayerTreeView( body );
   m_layerTreeView->setModel( m_layerTreeModel );
-  m_layerTreeView->setMinimumWidth( 120 );
-  m_layerTreeView->setMaximumWidth( 220 );
   body->addWidget( m_layerTreeView );
 
   m_layerStore = new QgsMapLayerStore( this );
@@ -79,6 +75,7 @@ SecondaryMapViewWidget::SecondaryMapViewWidget( QWidget *parent )
   body->addWidget( m_canvas );
   body->setStretchFactor( 0, 0 );
   body->setStretchFactor( 1, 1 );
+  body->setSizes( { 180, 520 } );
 
   root->addWidget( body, 1 );
 

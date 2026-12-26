@@ -33,8 +33,6 @@ CommandPalette::CommandPalette( CommandRegistry *registry, QWidget *parent )
     setWindowTitle( tr( "Command Palette" ) );
     setModal( false );
     setWindowFlags( Qt::Dialog | Qt::FramelessWindowHint );
-    setMinimumSize( 520, 120 );
-    setMaximumHeight( 480 );
 
     auto *layout = new QVBoxLayout( this );
     layout->setContentsMargins( SicnuUi::Tokens::spacing( 2 ), SicnuUi::Tokens::spacing( 2 ),

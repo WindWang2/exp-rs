@@ -143,7 +143,8 @@ std::vector<std::unique_ptr<SharedMemorySegment>> migrateRasterInputToShm(
   // remaining type keeps the float32 conversion path (readBandData below).
   bool useNative = true;
   SharedMemorySegment::DType segDtype = SharedMemorySegment::DType::Float32;
-  switch ( ds.bandDataType( 1 ) )
+  const int firstBandType = ds.bandDataType( 1 );
+  switch ( firstBandType )
   {
     case GDT_Byte:
       segDtype = SharedMemorySegment::DType::UInt8;
@@ -163,6 +164,21 @@ std::vector<std::unique_ptr<SharedMemorySegment>> migrateRasterInputToShm(
     default:
       useNative = false; // Int16/etc. -> float32 conversion
       break;
+  }
+
+  // Verify all bands share the same native dtype; mixed-dtype datasets must
+  // fall back to Float32 conversion so every band matches segDtype/elemSize.
+  if ( useNative )
+  {
+    for ( int b = 2; b <= bands; ++b )
+    {
+      if ( ds.bandDataType( b ) != firstBandType )
+      {
+        useNative = false;
+        segDtype = SharedMemorySegment::DType::Float32;
+        break;
+      }
+    }
   }
 
   const size_t elemSize = SharedMemorySegment::dtypeSize( segDtype );

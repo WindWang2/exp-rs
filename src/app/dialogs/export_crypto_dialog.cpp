@@ -61,7 +61,6 @@ ExportCryptoDialog::ExportCryptoDialog( QWidget *parent )
 {
     setWindowTitle( tr( "Password-Protected Export Vault" ) );
     setModal( true );
-    setMinimumWidth( 420 );
 
     auto *layout = new QVBoxLayout( this );
 
