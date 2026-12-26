@@ -1050,4 +1050,9 @@ r6_dev.cmd
 # pi-sdk-1-12-and-acceptance-closure-202612 track planning notes (markdown only).
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/
 .planning/pi-sdk-1-12-and-acceptance-closure-202612/*
+
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md
+# arch-debt-layer2 track planning notes (markdown only; logs stay local).
+!.planning/arch-debt-layer2-wrappers-and-direction-202612/
+.planning/arch-debt-layer2-wrappers-and-direction-202612/*
+!.planning/arch-debt-layer2-wrappers-and-direction-202612/*.md
