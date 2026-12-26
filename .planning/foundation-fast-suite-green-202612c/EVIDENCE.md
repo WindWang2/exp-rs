@@ -111,3 +111,252 @@
 | `test_build_wiring_drift` | 9/12（3 failed） | ① 我自己引入的 `sicnu_cli_commands_testlib` 连锁 Rule 11 → D-038 改接真 CLI、彻底删除 shim 与临时库；② `test_scripts_ocr_p1_2796.cpp` 缺 `<QJsonValue>` → 批 9 已加；③ `test_mcp_http_bridge` AUTOMOC 显式声明 → 批 9 已加 |
 | `test_r15_B_geodata_persistence` | 19/20（1 failed） | `R3-10` 实证为 `resolveForPinning` 域名私网拒绝未按 policy off 放行 → D-037 产品侧门控修复 |
 | `test_rpc_golden` | 0/1 | SHA256 哈希仍不匹配（符合预期，待几何核验后处置） |
+
+
+
+## 轮次分批提交与 rebase 记录（runbook 第 3 步）
+
+
+### 批次提交 1：R2–R4（#2865 六组、语义裁决与 wave8 double free）
+- 提交命令：`git add -- <本批 9 个文件>` + `git commit -m "fix: close #2865 upstream regressions and short-help dialog double free"` → 退出码 0，HEAD = `78d96d6de4a5838ab1d7641ca0c8d10652efd188`
+- 提交前完整 `git status --porcelain --untracked-files=all` 输出：
+
+```
+M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+ M src/agent/agent_copilot_dock_widget.cpp
+ M src/agent/spatial_tools/notifications_tool.cpp
+ M src/cli/cli_commands.cpp
+ M src/experiment/benchmark_runner.cpp
+ M src/experiment/debugger/first_divergence.cpp
+ M src/geospatial/remote/http_fetch.cpp
+ M src/geospatial/remote/offline_gate.cpp
+ M src/geospatial/remote/offline_gate.h
+ M src/geospatial/util/atomic_fs.cpp
+ M src/gui/processing/qgsprocessingalgorithmdialogbase.cpp
+ M src/operators/runtime/python_worker_provider.cpp
+ M src/processing/framework/output_export.cpp
+ M src/processing/framework/run_record_store.cpp
+ M src/processing/framework/run_record_store.h
+ M src/providers/wms/qgswmsprovider.cpp
+ M tests/CMakeLists.txt
+ M tests/data/georef/golden/synthetic_rpc_warp.sha256
+ M tests/fixtures/cn_products/golden/cbers4_mux_inpe.json
+ M tests/surface_diff_snapshot.json
+ M tests/test_cli_batch_manifest.cpp
+ M tests/test_cn_products.cpp
+ M tests/test_conversation_fork_export.cpp
+ M tests/test_conversation_list.cpp
+ M tests/test_dem_z_offset.cpp
+ M tests/test_device_planner.cpp
+ M tests/test_execution_authority_11.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_geospatial_swarm_p2_probe.cpp
+ M tests/test_geospatial_swarm_w4_33.cpp
+ M tests/test_io_range_cache.cpp
+ M tests/test_io_remote_range.cpp
+ M tests/test_m3_adversarial_challenge.cpp
+ M tests/test_mixed_swarm_w4_23.cpp
+ M tests/test_mixed_swarm_w4_38.cpp
+ M tests/test_operators_swarm_p2_misc.cpp
+ M tests/test_platform7_library.cpp
+ M tests/test_project_context_remote_probe.cpp
+ M tests/test_r15_B_geodata_persistence.cpp
+ M tests/test_r28_t03_production_seams.cpp
+ M tests/test_r30_t07_gui.cpp
+ M tests/test_r31_t01_model_identity.cpp
+ M tests/test_r31_t02_core.cpp
+ M tests/test_r35_t04_resume_store.cpp
+ M tests/test_rpc_golden.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_runtime_pool_recovery_r5.cpp
+ M tests/test_sar_unwrap_provider.cpp
+ M tests/test_scripts_ocr_p1_2796.cpp
+?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+?? tests/test_atomic_wave8_sidecar_pairing.cpp
+?? tests/test_gui_wave8_short_help_dialog.cpp
+```
+
+- 提交后完整 `git status --porcelain --untracked-files=all` 输出（含其余待提交批次）：
+
+```
+M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+ M src/agent/agent_copilot_dock_widget.cpp
+ M src/agent/spatial_tools/notifications_tool.cpp
+ M src/cli/cli_commands.cpp
+ M src/experiment/debugger/first_divergence.cpp
+ M src/geospatial/remote/http_fetch.cpp
+ M src/geospatial/remote/offline_gate.cpp
+ M src/geospatial/remote/offline_gate.h
+ M src/geospatial/util/atomic_fs.cpp
+ M src/operators/runtime/python_worker_provider.cpp
+ M src/processing/framework/output_export.cpp
+ M src/processing/framework/run_record_store.cpp
+ M src/processing/framework/run_record_store.h
+ M src/providers/wms/qgswmsprovider.cpp
+ M tests/CMakeLists.txt
+ M tests/data/georef/golden/synthetic_rpc_warp.sha256
+ M tests/surface_diff_snapshot.json
+ M tests/test_cli_batch_manifest.cpp
+ M tests/test_conversation_fork_export.cpp
+ M tests/test_conversation_list.cpp
+ M tests/test_dem_z_offset.cpp
+ M tests/test_device_planner.cpp
+ M tests/test_execution_authority_11.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_geospatial_swarm_p2_probe.cpp
+ M tests/test_geospatial_swarm_w4_33.cpp
+ M tests/test_io_range_cache.cpp
+ M tests/test_io_remote_range.cpp
+ M tests/test_m3_adversarial_challenge.cpp
+ M tests/test_mixed_swarm_w4_23.cpp
+ M tests/test_mixed_swarm_w4_38.cpp
+ M tests/test_operators_swarm_p2_misc.cpp
+ M tests/test_project_context_remote_probe.cpp
+ M tests/test_r15_B_geodata_persistence.cpp
+ M tests/test_r28_t03_production_seams.cpp
+ M tests/test_r30_t07_gui.cpp
+ M tests/test_r31_t02_core.cpp
+ M tests/test_rpc_golden.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_runtime_pool_recovery_r5.cpp
+ M tests/test_sar_unwrap_provider.cpp
+ M tests/test_scripts_ocr_p1_2796.cpp
+?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+```
+
+
+### 批次提交 2：R5–R8（表 3 让位清偿、SSRF/网络门控、RunRecordStore 性能、原子写 journal 与 CLI 接线产品修复）
+- 提交命令：`git add -- <本批 13 个文件>` + `git commit -m "fix: repair product defects behind fast-suite residual failures"` → 退出码 0，HEAD = `3ad0818655606af8c2c56774d18709eaa37f0259`
+- 提交前完整 `git status --porcelain --untracked-files=all` 输出：
+
+```
+M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+ M src/agent/agent_copilot_dock_widget.cpp
+ M src/agent/spatial_tools/notifications_tool.cpp
+ M src/cli/cli_commands.cpp
+ M src/experiment/debugger/first_divergence.cpp
+ M src/geospatial/remote/http_fetch.cpp
+ M src/geospatial/remote/offline_gate.cpp
+ M src/geospatial/remote/offline_gate.h
+ M src/geospatial/util/atomic_fs.cpp
+ M src/operators/runtime/python_worker_provider.cpp
+ M src/processing/framework/output_export.cpp
+ M src/processing/framework/run_record_store.cpp
+ M src/processing/framework/run_record_store.h
+ M src/providers/wms/qgswmsprovider.cpp
+ M tests/CMakeLists.txt
+ M tests/data/georef/golden/synthetic_rpc_warp.sha256
+ M tests/surface_diff_snapshot.json
+ M tests/test_cli_batch_manifest.cpp
+ M tests/test_conversation_fork_export.cpp
+ M tests/test_conversation_list.cpp
+ M tests/test_dem_z_offset.cpp
+ M tests/test_device_planner.cpp
+ M tests/test_execution_authority_11.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_geospatial_swarm_p2_probe.cpp
+ M tests/test_geospatial_swarm_w4_33.cpp
+ M tests/test_io_range_cache.cpp
+ M tests/test_io_remote_range.cpp
+ M tests/test_m3_adversarial_challenge.cpp
+ M tests/test_mixed_swarm_w4_23.cpp
+ M tests/test_mixed_swarm_w4_38.cpp
+ M tests/test_operators_swarm_p2_misc.cpp
+ M tests/test_project_context_remote_probe.cpp
+ M tests/test_r15_B_geodata_persistence.cpp
+ M tests/test_r28_t03_production_seams.cpp
+ M tests/test_r30_t07_gui.cpp
+ M tests/test_r31_t02_core.cpp
+ M tests/test_rpc_golden.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_runtime_pool_recovery_r5.cpp
+ M tests/test_sar_unwrap_provider.cpp
+ M tests/test_scripts_ocr_p1_2796.cpp
+?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+```
+
+- 提交后完整 `git status --porcelain --untracked-files=all` 输出（含其余待提交批次）：
+
+```
+M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+ M tests/CMakeLists.txt
+ M tests/data/georef/golden/synthetic_rpc_warp.sha256
+ M tests/surface_diff_snapshot.json
+ M tests/test_cli_batch_manifest.cpp
+ M tests/test_conversation_fork_export.cpp
+ M tests/test_conversation_list.cpp
+ M tests/test_dem_z_offset.cpp
+ M tests/test_device_planner.cpp
+ M tests/test_execution_authority_11.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_geospatial_swarm_p2_probe.cpp
+ M tests/test_geospatial_swarm_w4_33.cpp
+ M tests/test_io_range_cache.cpp
+ M tests/test_io_remote_range.cpp
+ M tests/test_m3_adversarial_challenge.cpp
+ M tests/test_mixed_swarm_w4_23.cpp
+ M tests/test_mixed_swarm_w4_38.cpp
+ M tests/test_operators_swarm_p2_misc.cpp
+ M tests/test_project_context_remote_probe.cpp
+ M tests/test_r15_B_geodata_persistence.cpp
+ M tests/test_r28_t03_production_seams.cpp
+ M tests/test_r30_t07_gui.cpp
+ M tests/test_r31_t02_core.cpp
+ M tests/test_rpc_golden.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_runtime_pool_recovery_r5.cpp
+ M tests/test_sar_unwrap_provider.cpp
+ M tests/test_scripts_ocr_p1_2796.cpp
+?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+```
+
+
+### 批次提交 3：R5–R10 测试侧（夹具、断言、构建接线、SLOW 标签、surface 快照与原子配对 wave8）
+- 提交命令：`git add -- <本批 28 个文件>` + `git commit -m "test: align residual fast-suite oracles and fixtures to verified contracts"` → 退出码 0，HEAD = `f56eef0ab081ea4b0d316ee8e1f4510571b05cd5`
+- 提交前完整 `git status --porcelain --untracked-files=all` 输出：
+
+```
+M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+ M tests/CMakeLists.txt
+ M tests/data/georef/golden/synthetic_rpc_warp.sha256
+ M tests/surface_diff_snapshot.json
+ M tests/test_cli_batch_manifest.cpp
+ M tests/test_conversation_fork_export.cpp
+ M tests/test_conversation_list.cpp
+ M tests/test_dem_z_offset.cpp
+ M tests/test_device_planner.cpp
+ M tests/test_execution_authority_11.cpp
+ M tests/test_experiment_debugger.cpp
+ M tests/test_geospatial_swarm_p2_probe.cpp
+ M tests/test_geospatial_swarm_w4_33.cpp
+ M tests/test_io_range_cache.cpp
+ M tests/test_io_remote_range.cpp
+ M tests/test_m3_adversarial_challenge.cpp
+ M tests/test_mixed_swarm_w4_23.cpp
+ M tests/test_mixed_swarm_w4_38.cpp
+ M tests/test_operators_swarm_p2_misc.cpp
+ M tests/test_project_context_remote_probe.cpp
+ M tests/test_r15_B_geodata_persistence.cpp
+ M tests/test_r28_t03_production_seams.cpp
+ M tests/test_r30_t07_gui.cpp
+ M tests/test_r31_t02_core.cpp
+ M tests/test_rpc_golden.cpp
+ M tests/test_rs_operators.cpp
+ M tests/test_runtime_pool_recovery_r5.cpp
+ M tests/test_sar_unwrap_provider.cpp
+ M tests/test_scripts_ocr_p1_2796.cpp
+?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+```
+
+- 提交后完整 `git status --porcelain --untracked-files=all` 输出（含其余待提交批次）：
+
+```
+M .planning/foundation-fast-suite-green-202612c/DECISIONS.md
+?? .planning/foundation-fast-suite-green-202612c/CHANGELOG.md
+?? .planning/foundation-fast-suite-green-202612c/PR_BODY.md
+```
