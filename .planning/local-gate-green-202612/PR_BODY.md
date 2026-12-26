@@ -23,7 +23,7 @@
 | --- | --- |
 | `c94151e0d3` + 复核修复 | **门禁脚本语义（WP A）**：node 步把 lifecycle 的「前置未满足」（测试打印 `# SKIP reason=prerequisite-unmet` 标记行 + exit 0）与真实断言失败分开计数——skip 只报告、不失败；translations 步以 checker exit 2（其文档化的环境错误契约，含 `find_lupdate()` 的 `$LUPDATE` 优先解析）映射为 `not-executed`——checker 是工具检测的唯一权威，门禁不持有第二份候选清单（审查 #2 P2 后从预检改为单一机制）；lifecycle 测试文件缺失注册 `node-lifecycle` NOT-EXECUTED 行（`--strict` 可计）；`ctest -N` 失败与空选择分 diagnostics；新增 `--strict` 把所有 not-executed 步计为失败（默认关闭）；i18n 日志加 `$$`；默认构建目标列表补 `test_cli_history_dispatch`（成因④的最小修复，其依赖已在列表内）；新文件 `tests/test_local_gate_semantics.sh`（CTest `LABELS FAST`）以 **19 条检查**锁定 通过/失败/工具缺失/空选择 四种退出路径与 lifecycle 的 skip/fail/缺文件 分账——沙箱隔离、不触发构建 |
 | `70daf16e76` | **lifecycle 前置如实 skip（WP B）**：`SICNU_TEST_PI_NODE_MODULES` 未设/空/非绝对路径 → 打印标记行与变量名、`t.skip()`、exit 0（与原 assert 完全同面的谓词；变量已设但路径损坏仍照常运行并如实失败——前置声明了但不成立必须响） |
-| `c4a3fd8722` | **翻译新鲜度清零（WP C）**：经 `sicnu_i18n_update` 目标（与构建同参的 lupdate）再生成后逐条填入 17 条中文译文（术语逐条对照 .ts 既有同 context 条目；`%1`/换行/破折号原样保留）；过期条目由 `-no-obsolete` 移除 |
+| `c4a3fd8722` + 复核轮补译 | **翻译新鲜度清零（WP C）**：经 `sicnu_i18n_update` 目标（与构建同参的 lupdate）再生成后逐条填入中文译文（术语逐条对照 .ts 既有同 context 条目；`%1`/换行/破折号原样保留）；过期条目由 `-no-obsolete` 移除。GOAL 基线 17 条；track 期间主干前进（PR #2916 等又引入 1 条 `CircularString has an even number of points.`）→ 复核轮补译，累计 **18 条** |
 | `57d881f675` | **任务分类法词表对齐（WP D）**：`kKnownTaskFamilies` 26 → 68 成员（运行时被拒的 22 种 + sidecar 实际使用的 20 种，只增不删）；两组拼写孪生经两键别名表归一，规范写法 = 仓库内实际 task 值多数派（`change_detection`→`change-detection`，4:10；`raster-cleanup`→`raster_cleanup`，1:28）；行为级测试锁定「合法族名通过 / 别名归一 / 错拼仍拒」。`data/**` 与 `src/operators/**` **零改动** |
 | （本文档） | `docs/agents/goal-template.md` runbook 第 5 步补一句 `not-executed`/`--strict` 用法；`.planning/local-gate-green-202612/` 规划档案 |
 
@@ -33,7 +33,7 @@
 
 | # | 命令 | 结果 |
 | --- | --- | --- |
-| 1 | `bash scripts/local-gate.sh --fast`（本分支最终树，不带 `--skip`） | **exit 0**（摘要见 EVIDENCE「WP-E」；基线为 exit 1：ctest+node+translations） |
+| 1 | `bash scripts/local-gate.sh --fast`（**冷检出口径**：`rm -rf .build` 后复跑，不带 `--skip`；rebase 到 `c1025a7d6b`） | **exit 0，七步全 PASS**（configure 全新 + 3911 步全量编译 + 56 tests + node 151/0fail + lifecycle skipped + translations PASS；`/tmp/lgg-gate-cold.log`）。基线对照：同 worktree 冷检出时 **exit 1**（ctest+node+translations） |
 | 2 | `ctest -R test_local_gate_semantics -j1` | Passed（19 checks；直跑与 ctest 双绿） |
 | 3 | `bash scripts/local-gate.sh --fast --strict`（人为制造 not-executed：`LUPDATE=<坏 wrapper>`） | exit 1 |
 | 4 | `node --test pi/product-runtime/test/model-runtime-lifecycle.test.mjs`（缺前置） | exit 0，输出含 `skipped` 与 `SICNU_TEST_PI_NODE_MODULES` |
@@ -48,7 +48,7 @@
 
 ## deferred 表（属开放 PR #2882 的翻译条目）
 
-**无。** 17 条源串所在文件（`src/app/dialogs/data_doctor_dialog.cpp`、`src/app/session/recovery_dialog.cpp`、`src/app/obia/rs_obia_main_window.cpp`、`src/app/widgets/spectral_profile_widget.cpp`、`src/agent/runtime/native_conversation_runtime.cpp`、`src/processing/providers/{qgis_algorithms,generic_cli,gdal_tools}` 等）经逐条 `git grep` 映射后无一在 #2882 的文件清单内（映射记录：BASELINE §5）。
+**无。** 18 条源串所在文件（`src/app/dialogs/data_doctor_dialog.cpp`、`src/app/session/recovery_dialog.cpp`、`src/app/obia/rs_obia_main_window.cpp`、`src/app/widgets/spectral_profile_widget.cpp`、`src/agent/runtime/native_conversation_runtime.cpp`、`src/processing/providers/{qgis_algorithms,generic_cli,gdal_tools}` 等）经逐条 `git grep` 映射后无一在 #2882 的文件清单内（映射记录：BASELINE §5 与 Phase 6 D-17 复核；第 18 条所在文件 `src/core/geometry/qgscircularstring.cpp` 亦不在）。
 
 ## 范围外发现（未修改，详见 EVIDENCE「OUT_OF_SCOPE」）
 

@@ -71,6 +71,8 @@
   完整日志 `/tmp/lgg-gate-final.log`。基线对照：同 worktree 冷检出时 exit 1（ctest+node+translations，BASELINE §3b）。
 - **审查修复轮（Phase 7）**：自测扩至 **19 checks**（lifecycle 缺文件 → `node-lifecycle` NOT-EXECUTED、`--strict` 对其非 0、夹具谓词改 `path.isAbsolute`）；直跑 19/19 exit 0 + `ctest -R test_local_gate_semantics` Passed（1.08 s）；空选择诊断直跑复核仍报 `空选择`（健康树）；`--strict` 人造 not-executed（坏 wrapper）非 0 复核通过。
 - Phase 7 在审查修复后删除 `.build` 以冷检出口径复跑一次（Mission 的"干净检出"最强证据），结果记于本节末尾。
+- **冷检门禁（最终采信，2026-12-27 01:23）**：`rm -rf .build` 后 `bash scripts/local-gate.sh --fast` → **exit 0，七步全 PASS**。真实性核验：configure 全新执行（日志无 "already configured"）；build 日志 `/tmp/local-gate-196269-build.log` = **3911 步**（12 目标全量编译，含 `test_cli_history_dispatch`；ccache 命中使重编译加速、链接主导耗时——与 AGENTS.md §1.2 的跨 worktree 缓存共享一致，属宿主基础设施而非构建残留）；ctest matched 56 全绿；node 主套件 151/136/0/15 + lifecycle skipped；translations PASS。完整日志 `/tmp/lgg-gate-cold.log`。
+- **主干漂移的第 18 条源串（冷检前发现并补译）**：rebase 到 `c1025a7d6b`（PR #2916 等主干新提交）后，`check_translation_freshness.py` 报 1 条新串——`QObject` / "CircularString has an even number of points."（`src/core/geometry/qgscircularstring.cpp:587`，主干提交 de86f91679 引入）。译文 "CircularString 点数为偶数。"（对照同 context 邻串 "CircularString 少于 3 个点且不为空。" 的惯例）。再生成用与 `sicnu_i18n_update` 目标**逐字相同**的 lupdate 命令直跑（构建目录当时被冷检门禁的 configure 占用，cmake 目标不可用；EVIDENCE 如实记录）。填后 checker **PASS（unfinished=0, new=0）**；本轮累计补译 **18 条**（GOAL 基线 17 + 主干漂移 1，≤40 预算内）。defer 集仍为空（该文件不在 #2882 清单）。
 - 存在性断言（goal-template 原文两条，GOAL.md + docs/agents/*.md + AGENTS.md + CLAUDE.md）：两条输出均为空 → **通过**。
 - `git status --porcelain`（WP-E commit 前）：` M docs/agents/goal-template.md`、`?? .planning/local-gate-green-202612/{PR_BODY.md,EVIDENCE.md,REVIEW_LOG.md,BASELINE.md…}`（规划档案随最后提交入库）。
 

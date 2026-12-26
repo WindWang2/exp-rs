@@ -108,6 +108,7 @@ Baseline captured: 2026-12-26 · worktree `../exp-rs-local-gate-green-202612` ·
 | 15 | sicnu::app::session::RecoveryDialog | The autosave copy no longer exists:\n%1 | src/app/session/recovery_dialog.cpp | d52187a1af (#2820 #2822) |
 | 16 | sicnu::app::session::RecoveryDialog | unreadable notification entry | src/app/session/recovery_dialog.cpp | d52187a1af (#2820 #2822) |
 | 17 | sicnu::app::session::RecoveryDialog | unreadable task entry | src/app/session/recovery_dialog.cpp | d52187a1af (#2820 #2822) |
+| 18* | QObject | CircularString has an even number of points. | src/core/geometry/qgscircularstring.cpp | de86f91679（#2884-#2900 swarm；*track 期间主干前进引入，Phase 7 复核轮补译，同 context 邻串惯例） |
 
 - 过期条目（WARN，非致命）1 条：context=`RunHistoryDialog` source=`all projects`（再生成已不含；`-no-obsolete` 更新时移除）。
 - **defer 判定（D-5）**：上表 10 个文件无一在 #2882/#2883 文件清单内 → deferred 集为空。

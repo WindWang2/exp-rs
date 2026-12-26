@@ -12653,6 +12653,10 @@ Only the first 999 classes have been generated.</source>
         <translation>CircularString 少于 3 个点且不为空。</translation>
     </message>
     <message>
+        <source>CircularString has an even number of points.</source>
+        <translation>CircularString 点数为偶数。</translation>
+    </message>
+    <message>
         <source>Curve[%1]: %2</source>
         <translation>曲线[%1]: %2</translation>
     </message>
