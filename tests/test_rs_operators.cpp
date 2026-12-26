@@ -3288,8 +3288,13 @@ TEST_CASE("RS endmember PPI ignores large sentinel NoData (#467)", "[operators][
 
     constexpr int W = 4, H = 4, B = 4;
     const float sentinel = -3.4028235e+38f;
+    // Valid pixels carry a small real variance: the #2370 zero-variance
+    // refusal is correct behavior (no spectral diversity, no endmembers),
+    // so a constant fixture can no longer exercise the sentinel path.
     std::vector<std::vector<float>> bands(B, std::vector<float>(W * H, 10.0f));
     for (int b = 0; b < B; ++b) {
+        for (int i = 0; i < W * H; ++i)
+            bands[b][i] = 9.9f + 0.02f * static_cast<float>(i % 11);
         bands[b][0] = sentinel; // Pixel 0 is NoData
     }
     REQUIRE(writeTestRaster(inputPath, W, H, bands).empty());
@@ -3314,10 +3319,9 @@ TEST_CASE("RS endmember PPI ignores large sentinel NoData (#467)", "[operators][
     Json::Value res = op->run(params, ctx);
     CHECK(res["endmembers"].isArray());
     CHECK(res["endmembers"].size() == 2);
-    // Every valid pixel in this fixture is exactly (10,10,10,10), so each
-    // extracted endmember spectrum must equal that baseline in every band.
-    // If the sentinel pixel leaked into the projection-extreme tally the
-    // selected spectrum would carry components near -3.4e38 instead.
+    // Every valid pixel in this fixture lies in [9.9, 10.1]; any component
+    // outside that band (and a fortiori near -3.4e38) proves the sentinel
+    // pixel leaked into the projection-extreme tally.
     for (const Json::Value &spectrum : res["endmembers"]) {
         REQUIRE(spectrum.isArray());
         REQUIRE(spectrum.size() == B);
@@ -3325,7 +3329,8 @@ TEST_CASE("RS endmember PPI ignores large sentinel NoData (#467)", "[operators][
             const float v = component.asFloat();
             CHECK(std::isfinite(v));
             CHECK(std::abs(v) < 1e30f);
-            CHECK(v == Catch::Approx(10.0f).margin(1e-5f));
+            CHECK(v >= 9.8f);
+            CHECK(v <= 10.2f);
         }
     }
     // The pixel-index contract must not cite the NoData pixel 0 either: the
@@ -3347,8 +3352,13 @@ TEST_CASE("RS RX anomaly detection ignores large sentinel NoData (#470)", "[oper
 
     constexpr int W = 4, H = 4, B = 4;
     const float sentinel = -3.4028235e+38f;
+    // Valid pixels carry a small real variance: the #2370 zero-variance
+    // refusal is correct behavior (no spectral diversity, no endmembers),
+    // so a constant fixture can no longer exercise the sentinel path.
     std::vector<std::vector<float>> bands(B, std::vector<float>(W * H, 10.0f));
     for (int b = 0; b < B; ++b) {
+        for (int i = 0; i < W * H; ++i)
+            bands[b][i] = 9.9f + 0.02f * static_cast<float>(i % 11);
         bands[b][0] = sentinel; // Pixel 0 is NoData
     }
     // Make valid pixels have variation so covariance is not singular
@@ -3974,9 +3984,9 @@ TEST_CASE("Spectral index refuses degenerate positional duplicate bands (NBR on 
     REQUIRE(tmp.isValid());
 
     // 4-band stack: blue=1, green=2, red=3, nir=4. No SICNU_BAND_ROLE and no
-    // explicit band params, so NBR's swir2 positional fallback used to clamp
-    // to min(6, bandCount) = 4 == nir and produce an all-constant 0 raster
-    // with exit success.
+    // explicit band params: the positional resolver gives swir2 no slot on a
+    // 4-band input (clamping onto nir was the degenerate-ratio trap the
+    // redesign removed), so the run is refused before any ratio is computed.
     constexpr int W = 4;
     constexpr int H = 4;
     std::vector<std::vector<float>> bands(4);
@@ -3993,7 +4003,7 @@ TEST_CASE("Spectral index refuses degenerate positional duplicate bands (NBR on 
     nbrParams["index"] = "NBR";
     RSOperatorContext ctx;
     REQUIRE_THROWS_WITH(nbr->run(nbrParams, ctx),
-                        Catch::Matchers::ContainsSubstring("degenerate all-constant ratio"));
+                        Catch::Matchers::ContainsSubstring("out of range"));
 
     // Positive control: NDVI's participating roles (nir=4, red=3) do not
     // collide on the same 4-band stack and must keep working.
