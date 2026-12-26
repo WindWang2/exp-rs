@@ -24773,3 +24773,14 @@ add_test(
 )
 set_tests_properties(module_registry PROPERTIES TIMEOUT 120 LABELS FAST)
 sicnu_set_test_env(module_registry)
+
+# Include-root policy gate (ADR 0218): a module may only #include another
+# module's header when that module declared it public in cmake/modules.json
+# (per-module `public_headers`). scripts/dev/check_includes.py is the gate;
+# the test file unit-tests the checker's rules first, then runs it on the tree.
+add_test(
+  NAME include_root_policy
+  COMMAND ${_sicnu_py_module_registry} ${CMAKE_SOURCE_DIR}/tests/test_include_root_policy.py
+)
+set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS FAST)
+sicnu_set_test_env(include_root_policy)

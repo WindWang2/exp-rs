@@ -458,7 +458,41 @@ R  src/verify/verify_types.h -> src/verification/verify_types.h
 
 ## R3 — WP C (include root)
 
-(filled during Phase 3)
+What was built: `scripts/dev/check_includes.py` (the gate), `tests/test_include_root_policy.py` (its unit tests + the repository run, registered as ctest `include_root_policy`), a `public_headers` list in every one of the 51 registry modules, and the rule itself in ADR 0218 D3. Policy decisions: D-009, D-020, D-021.
+
+The gate was tightened once during the work, before anything was declared: the first version reported includes of headers with no derivable owner as an informational counter. That left a hole exactly where the registry is weakest — four declared directories are shared by two or more modules (`src/app`, `src/operators`, `src/processing`, `src/workflow`), so an unpaired header there had no owner and would have been free for anyone to include. The final rule (D-020) judges them: in-family includes are internal, anything else needs a declared surface. The numbers below are from the final rule.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `python3 scripts/dev/check_includes.py --json` — before any declaration (tree after WP B) | 1 | `cross_module_private_includes=1537` (1487 owned + 50 unowned-uncovered), `cross_module_includes=2325`, `unmapped_files=55`, `unowned_family_internal=57`, `unmapped_target_public=62`, `unmapped_includer_directives=59` |
+| proposal: `propose_public_headers.py` (reads the tree through the checker; one exact line per nested header another module already includes; prints private-by-name and unowned headers for an explicit decision) | 0 | 373 lines across 51 modules, 24 with nested lines; one private-by-name site (`data/internal/network_probe.h`) and eleven unowned cross-included headers listed for decision |
+| rehearsal of the registry edit on a copy of `cmake/modules.json` | 0 | +480 lines / 0 removed; parsed copy minus `public_headers` equals the original object |
+| `python3 scripts/dev/check_includes.py --json` — after the declarations | 0 | **`cross_module_private_includes=0`**, `unmapped_target_includes=0`, `waived_sites=0`, `stale_waivers=0`; `cross_module_includes=2325`, `unowned_family_internal=57`, `unmapped_target_public=112` |
+| audit of the declaration (ad hoc, checker internals) | — | 327 nested lines: 0 match no file, 0 are unused by every cross-module include — no stale glob, no dead public surface |
+| `cmake --preset linux-dev` | 0 | `SicnuModules: 51 modules, 223 cross-module link edges validated` — `SicnuModules.cmake` and `modules.py` read the keys they know and tolerate the new one; neither was edited |
+| `python3 scripts/dev/modules.py check` | 0 | `modules=51 layers=6 library_targets=82 link_edges=223` — OK |
+| `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 -R '^module_registry$'` | 0 | 100% passed out of 1 |
+| `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 -R '^include_root_policy$'` | 0 | 100% passed out of 1 — 21 unit tests (glob semantics, default vs explicit publicity, private-by-name, unowned-header family/claim rules, malformed declaration refusal, waivers) then the repository gate |
+| `python3 scripts/dev/modules.py graph --format markdown > docs/architecture/module-map.md` | 0 | 2 lines change (`verification` targets; `sicnu_verifier` in the excluded list); regenerating again and diffing against the file is clean |
+
+Gate 8 of the GOAL's completion list asks for the regex hit set of `git grep -l -E '(class|struct|namespace) [A-Za-z_]*(Sha256|SHA256)' -- src`: `src/platform/digest.h` only (checked on the working tree with `--untracked` before the WP A commit and again on the committed tree).
+
+### R3 — `git status --porcelain` at the WP C commit
+
+The WP C commit is this status in full: the registry, the two new files, the ctest registration, the regenerated module map, `docs/repo-layout.md` (Modules paragraph, `src/platform/` row, `src/geospatial/util/` row without `sha256`, `src/verification/` and `src/verify/` rows), ADR 0218, the 300-row include inventory and the three planning files.
+
+```text
+ M .planning/arch-debt-layer1-digest-verify-include-202612/BASELINE.md
+ M cmake/modules.json
+ M docs/architecture/module-map.md
+ M docs/repo-layout.md
+ M tests/CMakeLists.txt
+?? .planning/arch-debt-layer1-digest-verify-include-202612/INCLUDE_INVENTORY.md
+?? docs/adr/0218-single-digest-and-verify-core.md
+?? scripts/dev/check_includes.py
+?? tests/test_include_root_policy.py
+```
+
 
 ## R4 — docs + gate
 

@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""test_include_root_policy.py — ctest gate for the header-privacy policy
+(ADR 0218).
+
+Two jobs:
+
+  1. unit-test the pure rules of scripts/dev/check_includes.py (glob
+     semantics, default vs explicit publicity, private-by-name, waivers);
+  2. run the gate over the repository: every cross-module `#include` in
+     src/** must name a header the target module declared public in
+     cmake/modules.json, with zero active sites and zero stale waivers.
+
+Fast and build-independent (pure stdlib; a text scan + one CMake text parse).
+Exit 0 on pass, 1 on any failure.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts" / "dev"))
+
+import check_includes as ci  # noqa: E402
+import dev_common as dc  # noqa: E402
+
+CHECKER = REPO / "scripts" / "dev" / "check_includes.py"
+
+
+def matches(directory: str, pattern: str, header: str) -> bool:
+    return ci.glob_matches(directory, pattern, header)
+
+
+class GlobSemantics(unittest.TestCase):
+    def test_star_stays_inside_one_path_segment(self):
+        self.assertTrue(matches("src/m", "*.h", "src/m/a.h"))
+        self.assertTrue(matches("src/m", "sub/*.h", "src/m/sub/a.h"))
+        self.assertFalse(matches("src/m", "*.h", "src/m/sub/a.h"))
+        self.assertFalse(matches("src/m", "sub/*.h", "src/m/sub/deep/a.h"))
+
+    def test_double_star_crosses_separators(self):
+        self.assertTrue(matches("src/m", "**", "src/m/sub/deep/a.h"))
+        self.assertTrue(matches("src/m", "sub/**", "src/m/sub/deep/a.h"))
+        self.assertTrue(matches("src/m", "sub/**", "src/m/sub/a.h"))
+
+    def test_double_star_slash_matches_zero_segments(self):
+        self.assertTrue(matches("src/m", "**/*.h", "src/m/a.h"))
+        self.assertTrue(matches("src/m", "**/*.h", "src/m/sub/deep/a.h"))
+        self.assertFalse(matches("src/m", "**/*.h", "src/m/sub/deep/a.cpp"))
+
+    def test_question_matches_exactly_one_character(self):
+        self.assertTrue(matches("src/m", "a?c.h", "src/m/abc.h"))
+        self.assertFalse(matches("src/m", "a?c.h", "src/m/ab/c.h"))
+        self.assertFalse(matches("src/m", "a?c.h", "src/m/ac.h"))
+
+    def test_pattern_outside_module_directory_does_not_match(self):
+        self.assertFalse(matches("src/m", "*.h", "src/other/a.h"))
+        self.assertFalse(matches("src/m", "sub/*.h", "src/m/a.h"))
+
+    def test_src_anchored_pattern_ignores_module_directory(self):
+        # A module whose targets compile code stored outside its declared
+        # directory anchors the pattern at the repository root.
+        self.assertTrue(matches("src/verify", "src/verification/x.h", "src/verification/x.h"))
+        self.assertFalse(matches("src/verify", "src/verification/x.h", "src/other/x.h"))
+
+
+class PublicityRules(unittest.TestCase):
+    def module(self, name="m", directory="src/m", public=None):
+        mod = {"name": name, "directory": directory}
+        if public is not None:
+            mod["public_headers"] = public
+        return mod
+
+    def test_undeclared_module_exposes_top_level_headers_only(self):
+        mod = self.module()
+        self.assertTrue(ci.header_is_public("src/m/a.h", mod, [mod]))
+        self.assertFalse(ci.header_is_public("src/m/sub/a.h", mod, [mod]))
+        self.assertFalse(ci.header_is_public("src/other/a.h", mod, [mod]))
+
+    def test_declared_module_exposes_what_it_lists(self):
+        mod = self.module(public=["*.h", "sub/api.h"])
+        self.assertTrue(ci.header_is_public("src/m/a.h", mod, [mod]))
+        self.assertTrue(ci.header_is_public("src/m/sub/api.h", mod, [mod]))
+        self.assertFalse(ci.header_is_public("src/m/sub/helper.h", mod, [mod]))
+
+    def test_upstream_modules_are_all_public(self):
+        mod = self.module(name="qgis_core", directory="src/core")
+        self.assertTrue(ci.header_is_public("src/core/deep/nested/a.h", mod, [mod]))
+        self.assertEqual(ci.public_globs(mod), ["**"])
+
+    def test_private_by_name_is_private_by_default(self):
+        mod = self.module()
+        for header in ("src/m/internal/x.h", "src/m/sub/detail/y.h", "src/m/z_impl.h",
+                       "src/m/z_internal.h", "src/m/z_p.h", "src/m/private/w.h"):
+            with self.subTest(header=header):
+                self.assertFalse(ci.header_is_public(header, mod, [mod]))
+
+    def test_private_by_name_needs_an_explicit_line(self):
+        mod = self.module(public=["*.h"])
+        self.assertFalse(ci.header_is_public("src/m/internal/x.h", mod, [mod]))
+        explicit = self.module(public=["*.h", "internal/x.h"])
+        self.assertTrue(ci.header_is_public("src/m/internal/x.h", explicit, [explicit]))
+        # …and the exception does not leak to its siblings.
+        self.assertFalse(ci.header_is_public("src/m/internal/y.h", explicit, [explicit]))
+
+    def test_malformed_declaration_is_refused(self):
+        for bad in ("*.h", [], [""], [" *.h"], ["/src/m/a.h"], ["../x.h"], ["sub\\x.h"], [3]):
+            with self.subTest(declared=bad):
+                registry = {"modules": [dict(self.module(public=bad))]}
+                with self.assertRaises(dc.ToolError) as ctx:
+                    ci.validate_public_headers(registry)
+                self.assertEqual(ctx.exception.exit_code, dc.EXIT_REFUSED)
+        ci.validate_public_headers({"modules": [self.module(public=["*.h", "sub/**/x.hpp"])]})
+        ci.validate_public_headers({"modules": [self.module()]})  # undeclared is the default
+
+    def test_unknown_owner_is_public_only_when_some_module_covers_it(self):
+        shell = self.module(name="app_shell", directory="src/app")
+        processing = self.module(name="processing", directory="src/processing",
+                                 public=["*.h"])
+        mods = [shell, processing]
+        # top-level header of a declared directory: covered by the default rule
+        self.assertTrue(ci.header_is_public("src/app/icons.h", None, mods))
+        # nested header nobody declared: not covered
+        self.assertFalse(ci.header_is_public("src/processing/framework/util.h", None, mods))
+        declared = self.module(name="processing", directory="src/processing",
+                               public=["*.h", "framework/util.h"])
+        self.assertTrue(ci.header_is_public("src/processing/framework/util.h", None, [declared]))
+
+
+class Waivers(unittest.TestCase):
+    def test_no_file_means_no_waivers(self):
+        self.assertEqual(ci.load_waivers(None), [])
+
+    def test_unreadable_or_malformed_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "none.json"
+            with self.assertRaises(dc.ToolError) as ctx:
+                ci.load_waivers(missing)
+            self.assertEqual(ctx.exception.exit_code, dc.EXIT_FAILURE)
+
+            bad = Path(tmp) / "bad.json"
+            bad.write_text("{not json", encoding="utf-8")
+            with self.assertRaises(dc.ToolError):
+                ci.load_waivers(bad)
+
+            wrong_shape = Path(tmp) / "shape.json"
+            wrong_shape.write_text('{"site": "a"}', encoding="utf-8")
+            with self.assertRaises(dc.ToolError):
+                ci.load_waivers(wrong_shape)
+
+    def test_valid_waiver_file_is_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "deferred.json"
+            path.write_text(json.dumps([{"site": "a.cpp", "header": "src/x/y.h",
+                                         "reason": "cycle"}]), encoding="utf-8")
+            self.assertEqual(ci.load_waivers(path)[0]["reason"], "cycle")
+
+
+class UnownedHeaders(unittest.TestCase):
+    """A header with no derivable owner is judged, never waved through."""
+
+    REGISTRY = {"modules": [
+        {"name": "app_shell", "directory": "src/app", "public_headers": ["*.h"]},
+        {"name": "display", "directory": "src/app", "public_headers": ["*.h"]},
+        {"name": "task_center", "directory": "src/processing", "public_headers": ["*.h"]},
+    ]}
+    # only the includers need an owner for these cases; the header is unowned
+    FILE_MOD = {"src/app/shell/a.cpp": "app_shell", "src/processing/tc/x.cpp": "task_center",
+                "src/app/display/d.cpp": "display"}
+
+    def tree(self, files: dict) -> Path:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for rel, text in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return root
+
+    def header(self, extra: dict) -> dict:
+        registry = json.loads(json.dumps(self.REGISTRY))
+        for mod in registry["modules"]:
+            mod["public_headers"] += extra.get(mod["name"], [])
+        return registry
+
+    def test_family_is_the_nearest_declared_directory(self):
+        mods = {"src/app": {"app_shell", "display"}, "src/app/help": {"app_help"},
+                "src/processing": {"task_center"}}
+        self.assertEqual(ci.declared_family("src/app/dialogs", mods), {"app_shell", "display"})
+        self.assertEqual(ci.declared_family("src/app/help/x", mods), {"app_help"})
+        self.assertEqual(ci.declared_family("src/nowhere", mods), None)
+
+    def test_unowned_header_in_the_includers_own_directory_family_is_internal(self):
+        root = self.tree({"src/app/dialogs/help_catalog.h": "#pragma once\n",
+                          "src/app/shell/a.cpp": '#include "app/dialogs/help_catalog.h"\n',
+                          "src/app/display/d.cpp": '#include "app/dialogs/help_catalog.h"\n'})
+        res = ci.scan(root, self.header({}), self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
+        self.assertEqual(res["unowned_family_internal"], 2)
+
+    def test_unowned_header_from_outside_the_family_needs_a_claim(self):
+        files = {"src/app/dialogs/help_catalog.h": "#pragma once\n",
+                 "src/processing/tc/x.cpp": '#include "app/dialogs/help_catalog.h"\n'}
+        res = ci.scan(self.tree(files), self.header({}), self.FILE_MOD)
+        self.assertEqual(len(res["sites"]), 1)
+        self.assertEqual(res["sites"][0]["to_module"], "unowned")
+        self.assertEqual(res["sites"][0]["from_module"], "task_center")
+        self.assertEqual(res["unmapped_target_headers"], ["src/app/dialogs/help_catalog.h"])
+
+    def test_an_explicit_claim_covers_an_unowned_header(self):
+        files = {"src/app/dialogs/help_catalog.h": "#pragma once\n",
+                 "src/processing/tc/x.cpp": '#include "app/dialogs/help_catalog.h"\n'}
+        registry = self.header({"app_shell": ["dialogs/help_catalog.h"]})
+        res = ci.scan(self.tree(files), registry, self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
+        self.assertEqual(res["unmapped_target_includes"], 0)
+
+    def test_top_level_header_of_a_declared_directory_is_covered_by_the_default(self):
+        files = {"src/app/icons.h": "#pragma once\n",
+                 "src/processing/tc/x.cpp": '#include "app/icons.h"\n'}
+        res = ci.scan(self.tree(files), self.header({}), self.FILE_MOD)
+        self.assertEqual(res["sites"], [])
+        self.assertEqual(res["unmapped_target_public"], 1)
+
+
+def run_repository_gate() -> int:
+    proc = subprocess.run([sys.executable, str(CHECKER), "--json"],
+                          capture_output=True, text=True, timeout=300)
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        print("FAIL: checker did not emit JSON")
+        print(proc.stdout[-2000:], proc.stderr[-2000:])
+        return 1
+    if proc.returncode != 0 or data.get("cross_module_private_includes") != 0 \
+            or data.get("unmapped_target_includes") != 0:
+        print(f"FAIL: cross-module private includes remain "
+              f"(exit {proc.returncode}, sites {data.get('cross_module_private_includes')}, "
+              f"unowned {data.get('unmapped_target_includes')})")
+        for site in data.get("sites", [])[:25]:
+            print(f"  {site['file']}:{site['line']} -> {site['header']} ({site['to_module']})")
+        return 1
+    if data.get("stale_waivers"):
+        print(f"FAIL: {data['stale_waivers']} stale waiver(s): {data.get('stale')}")
+        return 1
+    print(f"OK: cross_module_private_includes=0 waived={data.get('waived_sites')} "
+          f"(cross_module_includes={data.get('cross_module_includes')}, "
+          f"unowned_family_internal={data.get('unowned_family_internal')}, "
+          f"unmapped_target_public={data.get('unmapped_target_public')}, "
+          f"unmapped_files={data.get('unmapped_files')}, "
+          f"unmapped_includer_directives={data.get('unmapped_includer_directives')})")
+    return 0
+
+
+def main() -> int:
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    unit = unittest.TextTestRunner(verbosity=1).run(suite)
+    if not unit.wasSuccessful():
+        return 1
+    return run_repository_gate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

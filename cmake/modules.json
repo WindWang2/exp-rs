@@ -38,6 +38,9 @@
       "name": "contracts",
       "layer": 0,
       "directory": "src/contracts",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_contracts"
       ],
@@ -50,6 +53,9 @@
       "name": "faultlab",
       "layer": 0,
       "directory": "src/faultlab",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_faultlab"
       ],
@@ -60,6 +66,56 @@
       "name": "geospatial",
       "layer": 0,
       "directory": "src/geospatial",
+      "public_headers": [
+        "*.h",
+        "cog/cog_batch.h",
+        "cog/cog_presets.h",
+        "cog/cog_remote.h",
+        "cog/cog_validator.h",
+        "convert/raster_convert.h",
+        "crs/crs_policy.h",
+        "doctor/data_doctor.h",
+        "doctor/data_doctor_audit.h",
+        "doctor/data_doctor_batch.h",
+        "doctor/data_doctor_report_render.h",
+        "doctor/env_doctor.h",
+        "fabric/catalog_service.h",
+        "fabric/mirror.h",
+        "fabric/prefetch.h",
+        "fabric/query_planner.h",
+        "formats/format_profiles.h",
+        "identity/asset_identity.h",
+        "io/cog_options.h",
+        "io/finalize_manifest.h",
+        "io/metadata_patch.h",
+        "io/param_guard.h",
+        "io/stage_ledger.h",
+        "io/subdataset_inventory.h",
+        "io/vector_interchange.h",
+        "metadata/canonical_metadata.h",
+        "probe/probe.h",
+        "products/cn_product_metadata.h",
+        "products/product_adapters.h",
+        "products/product_registry.h",
+        "products/sensor_profile.h",
+        "raster/raster_reader.h",
+        "raster/raster_writer.h",
+        "remote/http_fetch.h",
+        "remote/offline_gate.h",
+        "remote/process_network_policy.h",
+        "remote/range_cache.h",
+        "remote/remote_identity_resolver.h",
+        "remote/remote_identity_token.h",
+        "remote/remote_source_validator.h",
+        "remote/safe_remote_open.h",
+        "stac/publish/stac_item_writer.h",
+        "stac/stac_client.h",
+        "stac/stac_mapper.h",
+        "util/atomic_fs.h",
+        "util/resource_uri.h",
+        "util/url_redaction.h",
+        "vector/vector_reader.h"
+      ],
       "targets": [
         "sicnu_geospatial"
       ],
@@ -72,6 +128,9 @@
       "name": "grader",
       "layer": 0,
       "directory": "src/grader",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_grader"
       ],
@@ -82,6 +141,11 @@
       "name": "operators_core",
       "layer": 0,
       "directory": "src/operators",
+      "public_headers": [
+        "*.h",
+        "framework/rs_operator_context.h",
+        "framework/rs_operator_error.h"
+      ],
       "targets": [
         "sicnu_operators_core"
       ],
@@ -92,6 +156,9 @@
       "name": "platform",
       "layer": 0,
       "directory": "src/platform",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_platform"
       ],
@@ -102,6 +169,9 @@
       "name": "qgis_core",
       "layer": 0,
       "directory": "src/core",
+      "public_headers": [
+        "**"
+      ],
       "targets": [
         "qgis_core"
       ],
@@ -112,6 +182,9 @@
       "name": "qgis_native",
       "layer": 0,
       "directory": "src/native",
+      "public_headers": [
+        "**"
+      ],
       "targets": [
         "qgis_native"
       ],
@@ -122,6 +195,9 @@
       "name": "recipes",
       "layer": 0,
       "directory": "src/recipes",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_recipes"
       ],
@@ -134,6 +210,9 @@
       "name": "repair_planner",
       "layer": 0,
       "directory": "src/repair_planner",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_repair_planner"
       ],
@@ -144,6 +223,9 @@
       "name": "ui",
       "layer": 0,
       "directory": "src/app",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_ui_language"
       ],
@@ -154,6 +236,19 @@
       "name": "data",
       "layer": 1,
       "directory": "src/data",
+      "public_headers": [
+        "*.h",
+        "governance/governance_store.h",
+        "governance/governance_types.h",
+        "governance/import_center.h",
+        "governance/relink_service.h",
+        "governance/repro_bundle.h",
+        "governance/retention_records.h",
+        "governance/workspace_service.h",
+        "governance/workspace_validator.h",
+        "internal/network_probe.h",
+        "providers/gdal_raster_source_provider.h"
+      ],
       "targets": [
         "sicnu_data"
       ],
@@ -168,6 +263,9 @@
       "name": "lab",
       "layer": 1,
       "directory": "src/lab",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_lab_runtime"
       ],
@@ -180,6 +278,9 @@
       "name": "lab_pack",
       "layer": 1,
       "directory": "src/lab_pack",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_lab_pack"
       ],
@@ -193,6 +294,9 @@
       "name": "qgis_gui",
       "layer": 1,
       "directory": "src/gui",
+      "public_headers": [
+        "**"
+      ],
       "targets": [
         "qgis_gui"
       ],
@@ -206,6 +310,21 @@
       "name": "runtime",
       "layer": 1,
       "directory": "src/runtime",
+      "public_headers": [
+        "*.h",
+        "chunk/chunk_pipeline.h",
+        "chunk/memory_planner.h",
+        "chunk/resumable_tile_run.h",
+        "chunk/tile_run_contract.h",
+        "exec/execution_governor.h",
+        "observability/execution_telemetry.h",
+        "observability/fault_point.h",
+        "observability/fault_registry.h",
+        "observability/observability_export.h",
+        "observability/trace.h",
+        "worker/worker_lease.h",
+        "worker/worker_protocol.h"
+      ],
       "targets": [
         "sicnu_runtime"
       ],
@@ -218,6 +337,12 @@
       "name": "sdk",
       "layer": 1,
       "directory": "src/sdk",
+      "public_headers": [
+        "*.h",
+        "exprs/exit_codes.h",
+        "exprs/external_process.h",
+        "exprs/path_policy.h"
+      ],
       "targets": [
         "sicnu_sdk"
       ],
@@ -230,6 +355,11 @@
       "name": "verification",
       "layer": 1,
       "directory": "src/verify",
+      "public_headers": [
+        "*.h",
+        "src/verification/result_lattice.h",
+        "src/verify_adapters/lab_verify_composer.h"
+      ],
       "targets": [
         "sicnu_verify_adapters",
         "sicnu_verify_adapters_gdal",
@@ -245,6 +375,22 @@
       "name": "analysis",
       "layer": 2,
       "directory": "src/analysis",
+      "public_headers": [
+        "*.h",
+        "classification/rs_accuracy_assessment.h",
+        "classification/rs_classifier_backend_factory.h",
+        "segmentation/rs_class_raster.h",
+        "segmentation/rs_hierarchy_features.h",
+        "segmentation/rs_object_classify.h",
+        "segmentation/rs_object_hierarchy.h",
+        "segmentation/rs_otb_segmenter.h",
+        "segmentation/rs_parent_link.h",
+        "segmentation/rs_roi_labeler.h",
+        "segmentation/rs_segment_features.h",
+        "segmentation/rs_segment_map.h",
+        "segmentation/rs_segmenter_port.h",
+        "segmentation/rs_simple_segmenter.h"
+      ],
       "targets": [
         "qgis_analysis",
         "sicnu_spectral_analysis"
@@ -261,6 +407,9 @@
       "name": "dataset",
       "layer": 2,
       "directory": "src/dataset",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_dataset"
       ],
@@ -274,6 +423,22 @@
       "name": "operators",
       "layer": 2,
       "directory": "src/operators",
+      "public_headers": [
+        "*.h",
+        "framework/asset_index_pipeline.h",
+        "framework/chunk_error_bridge.h",
+        "framework/model_catalog.h",
+        "framework/rs_json_params.h",
+        "framework/rs_operation_logger.h",
+        "framework/rs_operator.h",
+        "framework/rs_operator_registry.h",
+        "framework/rs_schema.h",
+        "rs/rs_operators_init.h",
+        "rs/rs_product_import_plan.h",
+        "runtime/model_runtime.h",
+        "runtime/nvml_inventory.h",
+        "runtime/python_environment.h"
+      ],
       "targets": [
         "sicnu_operators"
       ],
@@ -292,6 +457,10 @@
       "name": "planner",
       "layer": 2,
       "directory": "src/planner",
+      "public_headers": [
+        "*.h",
+        "live/capability_live.h"
+      ],
       "targets": [
         "sicnu_planner",
         "sicnu_planner_live"
@@ -306,6 +475,9 @@
       "name": "preflight",
       "layer": 2,
       "directory": "src/preflight",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_preflight",
         "sicnu_preflight_state_adapter"
@@ -320,6 +492,155 @@
       "name": "processing",
       "layer": 2,
       "directory": "src/processing",
+      "public_headers": [
+        "*.h",
+        "algorithms/atmospheric_correction.h",
+        "algorithms/band_math.h",
+        "algorithms/band_tools.h",
+        "algorithms/brdf_normalization.h",
+        "algorithms/change_detection.h",
+        "algorithms/confusion_matrix.h",
+        "algorithms/endmember_analysis.h",
+        "algorithms/endmember_extraction.h",
+        "algorithms/feature_matcher.h",
+        "algorithms/fusion_quality_report.h",
+        "algorithms/gcp_manager.h",
+        "algorithms/geometric_transform.h",
+        "algorithms/image_enhancement.h",
+        "algorithms/image_enhancement_streaming.h",
+        "algorithms/image_fusion.h",
+        "algorithms/ir_mad_kernels.h",
+        "algorithms/math_utils.h",
+        "algorithms/mnf_transform.h",
+        "algorithms/mosaic_balancing.h",
+        "algorithms/mosaic_blend.h",
+        "algorithms/mosaic_plan.h",
+        "algorithms/mosaic_quality.h",
+        "algorithms/mosaic_seamline.h",
+        "algorithms/nodata_utils.h",
+        "algorithms/portable_random.h",
+        "algorithms/post_classification.h",
+        "algorithms/primitives/connected_components.h",
+        "algorithms/primitives/dense_linalg.h",
+        "algorithms/primitives/distance_transform.h",
+        "algorithms/primitives/morphology.h",
+        "algorithms/primitives/window.h",
+        "algorithms/qa_mask.h",
+        "algorithms/radiometric_calibration.h",
+        "algorithms/radiometric_qa.h",
+        "algorithms/registration/model_selector.h",
+        "algorithms/registration/multimodal_matcher.h",
+        "algorithms/registration/registration_quality.h",
+        "algorithms/registration/stack_registrator.h",
+        "algorithms/resampler.h",
+        "algorithms/sar/sar_baseline.h",
+        "algorithms/sar/sar_calibration.h",
+        "algorithms/sar/sar_complex.h",
+        "algorithms/sar/sar_coregistration.h",
+        "algorithms/sar/sar_dualpol.h",
+        "algorithms/sar/sar_geocoding.h",
+        "algorithms/sar/sar_insar.h",
+        "algorithms/sar/sar_metadata.h",
+        "algorithms/sar/sar_network_inversion.h",
+        "algorithms/sar/sar_orbit.h",
+        "algorithms/sar/sar_pair_network.h",
+        "algorithms/sar/sar_polsar.h",
+        "algorithms/sar/sar_ratio.h",
+        "algorithms/sar/sar_speckle.h",
+        "algorithms/sar/sar_temporal.h",
+        "algorithms/sar/sar_temporal_events.h",
+        "algorithms/sar/sar_terrain.h",
+        "algorithms/sar/sar_terrain_geometry.h",
+        "algorithms/sar/sar_texture.h",
+        "algorithms/sar/sar_topographic_phase.h",
+        "algorithms/sar/sar_unwrap_provider.h",
+        "algorithms/satellite_products.h",
+        "algorithms/solar_geometry.h",
+        "algorithms/spectral_anomaly.h",
+        "algorithms/spectral_cem.h",
+        "algorithms/spectral_classification.h",
+        "algorithms/spectral_derivative.h",
+        "algorithms/spectral_detection.h",
+        "algorithms/spectral_hybrid_similarity.h",
+        "algorithms/spectral_indices.h",
+        "algorithms/spectral_library.h",
+        "algorithms/spectral_local_rx.h",
+        "algorithms/spectral_osp.h",
+        "algorithms/spectral_resampling.h",
+        "algorithms/spectral_roi.h",
+        "algorithms/spectral_sparse_unmixing.h",
+        "algorithms/spectral_spatial_fusion.h",
+        "algorithms/spectral_table.h",
+        "algorithms/spectral_tcimf.h",
+        "algorithms/spectral_unmixing.h",
+        "algorithms/spectral_wavelength.h",
+        "algorithms/temporal/spatiotemporal_contracts.h",
+        "algorithms/temporal/temporal_band_roles.h",
+        "algorithms/temporal/temporal_calendar.h",
+        "algorithms/temporal/temporal_change.h",
+        "algorithms/temporal/temporal_collection.h",
+        "algorithms/temporal/temporal_fit.h",
+        "algorithms/temporal/temporal_fusion.h",
+        "algorithms/temporal/temporal_gapfill.h",
+        "algorithms/temporal/temporal_irregular.h",
+        "algorithms/temporal/temporal_monitoring.h",
+        "algorithms/temporal/temporal_preflight.h",
+        "algorithms/temporal/temporal_region_table.h",
+        "algorithms/temporal/temporal_selection.h",
+        "algorithms/temporal/temporal_stac_adapter.h",
+        "algorithms/temporal/temporal_stats.h",
+        "algorithms/temporal/temporal_stream.h",
+        "algorithms/temporal/temporal_time.h",
+        "algorithms/temporal/temporal_uncertainty.h",
+        "algorithms/temporal/temporal_workspace.h",
+        "algorithms/terrain_analysis.h",
+        "algorithms/terrain_flow.h",
+        "algorithms/terrain_hydrology.h",
+        "algorithms/terrain_landform.h",
+        "algorithms/terrain_solar.h",
+        "algorithms/terrain_viewshed.h",
+        "algorithms/topographic_correction.h",
+        "contracts/scientific_contracts.h",
+        "features/feature_cube.h",
+        "framework/algorithm_descriptor.h",
+        "framework/algorithm_descriptor_validator.h",
+        "framework/algorithm_engine.h",
+        "framework/algorithm_meta_store.h",
+        "framework/algorithm_preflight.h",
+        "framework/algorithm_search.h",
+        "framework/atomic_algorithm_adapter.h",
+        "framework/atomic_algorithm_registry.h",
+        "framework/collection_import_service.h",
+        "framework/execution_id.h",
+        "framework/export_archive.h",
+        "framework/json_params_converter.h",
+        "framework/output_catalog.h",
+        "framework/output_committer.h",
+        "framework/output_export.h",
+        "framework/output_retention.h",
+        "framework/provider_algorithm_adapter.h",
+        "framework/python_algorithm_adapter.h",
+        "framework/python_processing_provider_adapter.h",
+        "framework/resource_estimation.h",
+        "framework/run_record.h",
+        "framework/run_record_export.h",
+        "framework/run_record_store.h",
+        "framework/runtime_paths.h",
+        "framework/schema_validator.h",
+        "framework/tool_call_dispatcher.h",
+        "framework/worker_process_guard.h",
+        "gdal/gdal_block_stream.h",
+        "gdal/gdal_cell_geometry.h",
+        "gdal/gdal_dataset_wrapper.h",
+        "gdal/gdal_grid_compat.h",
+        "gdal/gdal_multiband_block_stream.h",
+        "gdal/gdal_window_read.h",
+        "providers/gdal_tools/provider.h",
+        "providers/otb_tools/provider.h",
+        "providers/qgis_algorithms/provider.h",
+        "src/agent/spatial_tools/temporal_spatial_tools.h",
+        "tools/tool_path_manager.h"
+      ],
       "targets": [
         "sicnu_processing",
         "sicnu_run_history_core",
@@ -340,6 +661,10 @@
       "name": "scientific_state",
       "layer": 2,
       "directory": "src/scientific_state",
+      "public_headers": [
+        "*.h",
+        "gdal/gdal_state_facts.h"
+      ],
       "targets": [
         "sicnu_scientific_state",
         "sicnu_scientific_state_gdal",
@@ -354,6 +679,9 @@
       "name": "suitability",
       "layer": 2,
       "directory": "src/suitability",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_suitability"
       ],
@@ -367,6 +695,9 @@
       "name": "teaching_admin",
       "layer": 2,
       "directory": "src/teaching_admin",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_teaching_admin"
       ],
@@ -383,6 +714,9 @@
       "name": "app_help",
       "layer": 3,
       "directory": "src/app/help",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_help_gui"
       ],
@@ -395,6 +729,11 @@
       "name": "display",
       "layer": 3,
       "directory": "src/app",
+      "public_headers": [
+        "*.h",
+        "display/qgis_display_manager.h",
+        "workbench/project_session_boundary.h"
+      ],
       "targets": [
         "sicnu_qgis_display",
         "sicnu_notification_core"
@@ -414,6 +753,22 @@
       "name": "experiment",
       "layer": 3,
       "directory": "src/experiment",
+      "public_headers": [
+        "*.h",
+        "bridge/execution_event_conversion.h",
+        "bridge/lab_report.h",
+        "bridge/lab_report_writers.h",
+        "bridge/lab_run_recorder.h",
+        "bridge/workflow_experiment_adapter.h",
+        "capsule/capsule_builder.h",
+        "capsule/capsule_document.h",
+        "capsule/capsule_io.h",
+        "capsule/capsule_readiness.h",
+        "debugger/evidence_source.h",
+        "debugger/first_divergence.h",
+        "debugger/run_snapshot.h",
+        "debugger/snapshot_builder.h"
+      ],
       "targets": [
         "sicnu_experiment",
         "sicnu_experiment_capsule",
@@ -432,6 +787,12 @@
       "name": "explain",
       "layer": 3,
       "directory": "src/explain",
+      "public_headers": [
+        "*.h",
+        "adapters/provenance_file_evidence.h",
+        "adapters/registry_operator_knowledge.h",
+        "adapters/workflow_projection.h"
+      ],
       "targets": [
         "sicnu_explain",
         "sicnu_explain_adapters"
@@ -446,6 +807,10 @@
       "name": "help",
       "layer": 3,
       "directory": "src/help",
+      "public_headers": [
+        "*.h",
+        "adapters/operator_help_source.h"
+      ],
       "targets": [
         "sicnu_help",
         "sicnu_help_adapters"
@@ -460,6 +825,9 @@
       "name": "jobs",
       "layer": 3,
       "directory": "src/jobs",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_jobs"
       ],
@@ -473,6 +841,11 @@
       "name": "python",
       "layer": 3,
       "directory": "src/python",
+      "public_headers": [
+        "*.h",
+        "isolated/python_plugin_adapter.h",
+        "isolated/python_plugin_host.h"
+      ],
       "targets": [
         "sicnu_python_isolated"
       ],
@@ -491,6 +864,9 @@
       "name": "science_context",
       "layer": 3,
       "directory": "src/science_context",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_science_context"
       ],
@@ -505,6 +881,10 @@
       "name": "study",
       "layer": 3,
       "directory": "src/study",
+      "public_headers": [
+        "*.h",
+        "bridge/study_execution_plane.h"
+      ],
       "targets": [
         "sicnu_study",
         "sicnu_study_bridge"
@@ -521,6 +901,14 @@
       "name": "task_center",
       "layer": 3,
       "directory": "src/processing",
+      "public_headers": [
+        "*.h",
+        "framework/agent_workflow_executor.h",
+        "framework/execution_plane.h",
+        "framework/output_committer_task_center.h",
+        "framework/task_center.h",
+        "src/workflow/workflow_run_coordinator.h"
+      ],
       "targets": [
         "sicnu_task_center"
       ],
@@ -539,6 +927,9 @@
       "name": "workflow",
       "layer": 3,
       "directory": "src/workflow",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_workflow"
       ],
@@ -554,6 +945,45 @@
       "name": "agent",
       "layer": 4,
       "directory": "src/agent",
+      "public_headers": [
+        "*.h",
+        "autonomy/autonomy_decision.h",
+        "autonomy/autonomy_policy.h",
+        "autonomy/autonomy_projection.h",
+        "cartography/cartography_operators.h",
+        "cartography/registry.h",
+        "harness/capability_catalog.h",
+        "harness/curriculum_availability.h",
+        "harness/curriculum_catalog.h",
+        "harness/curriculum_progress.h",
+        "harness/curriculum_registry_probe.h",
+        "harness/harness_actions.h",
+        "harness/harness_error.h",
+        "harness/lab_copilot.h",
+        "harness/plan_tools.h",
+        "harness/recipe_catalog.h",
+        "layout_tools/layout_service.h",
+        "spatial_tools/explain_step_tool.h",
+        "spatial_tools/governance_tools.h",
+        "spatial_tools/mission_tools.h",
+        "spatial_tools/spatial_tool.h",
+        "src/agent_ops/benchmark_adapter.h",
+        "src/agent_ops/operations_coordinator.h",
+        "src/agent_ops/ops_driver.h",
+        "src/agent_ops/ops_projection.h",
+        "src/agent_ops/ops_types.h",
+        "src/agent_ops/repair_approval.h",
+        "src/app/workbench/mission_run_authority.h",
+        "tool_catalog/agent_tool.h",
+        "tool_catalog/agent_tool_catalog.h",
+        "tool_catalog/meta_protocol_tools.h",
+        "tool_catalog/surface_progress.h",
+        "tool_catalog/surface_redaction.h",
+        "tool_catalog/surface_registry.h",
+        "tool_catalog/tool_provider.h",
+        "tool_catalog/workspace_containment.h",
+        "tools/agent_session_adapter.h"
+      ],
       "targets": [
         "sicnu_agent",
         "sicnu_autonomy",
@@ -591,6 +1021,9 @@
       "name": "app_agent_ops",
       "layer": 4,
       "directory": "src/app/agent_ops",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_agent_ops_ui"
       ],
@@ -604,6 +1037,9 @@
       "name": "cli",
       "layer": 4,
       "directory": "src/cli",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_lab_batch",
         "sicnu_cli_agent_ops",
@@ -628,6 +1064,10 @@
       "name": "core_bridge",
       "layer": 4,
       "directory": "src/core",
+      "public_headers": [
+        "*.h",
+        "src/app/python/sicnu_app_interface.h"
+      ],
       "targets": [
         "sicnu_core"
       ],
@@ -642,6 +1082,10 @@
       "name": "experiment_studio",
       "layer": 4,
       "directory": "src/experiment_studio",
+      "public_headers": [
+        "*.h",
+        "live/studio_live.h"
+      ],
       "targets": [
         "sicnu_experiment_studio",
         "sicnu_experiment_studio_live"
@@ -659,6 +1103,15 @@
       "name": "plugins",
       "layer": 4,
       "directory": "src/plugins",
+      "public_headers": [
+        "*.h",
+        "framework/data_provider_registry.h",
+        "framework/plugin_agent_tool_provider.h",
+        "framework/plugin_model_runtime_bridge.h",
+        "framework/plugin_runtime_host.h",
+        "framework/plugin_ui_host.h",
+        "framework/plugin_ui_schema_host.h"
+      ],
       "targets": [
         "sicnu_plugins_framework",
         "sicnu_plugins_hostprocess"
@@ -676,6 +1129,14 @@
       "name": "session",
       "layer": 4,
       "directory": "src/app",
+      "public_headers": [
+        "*.h",
+        "session/autosave_store.h",
+        "session/crash_record.h",
+        "session/recent_projects.h",
+        "session/safe_mode.h",
+        "shell/rs_session_map_workspace.h"
+      ],
       "targets": [
         "sicnu_session_core",
         "sicnu_session_map"
@@ -691,6 +1152,9 @@
       "name": "teaching",
       "layer": 4,
       "directory": "src/teaching",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_teaching"
       ],
@@ -705,6 +1169,9 @@
       "name": "workflow_runtime",
       "layer": 4,
       "directory": "src/workflow",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "sicnu_workflow_runtime"
       ],
@@ -720,6 +1187,9 @@
       "name": "app_classify",
       "layer": 5,
       "directory": "src/app/classification",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "qgis_app_classify"
       ],
@@ -740,6 +1210,9 @@
       "name": "app_georef",
       "layer": 5,
       "directory": "src/app/georeferencer",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "qgis_app_georef"
       ],
@@ -760,6 +1233,9 @@
       "name": "app_obia",
       "layer": 5,
       "directory": "src/app/obia",
+      "public_headers": [
+        "*.h"
+      ],
       "targets": [
         "qgis_app_obia"
       ],
@@ -780,6 +1256,10 @@
       "name": "app_shell",
       "layer": 5,
       "directory": "src/app",
+      "public_headers": [
+        "*.h",
+        "workbench/mission_runtime_store.h"
+      ],
       "targets": [
         "sicnu_geo_rs_shell"
       ],

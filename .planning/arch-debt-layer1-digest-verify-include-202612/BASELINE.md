@@ -122,6 +122,22 @@ Both sides are three-valued (`sicnu::verify::VerificationStatus` and `sicnu::ver
 
   Interpretation (drives WP C): the bulk are de-facto module interfaces (subdirectory headers consumed across modules) → declared public via `public_headers` globs; genuinely private surface (`internal/`, `*_impl.h`, app/python internals per REVIEW §2) is a small residue → fixed in place or deferred with reasons.
 
+### 3a. Outcome (WP C)
+
+The provisional census above under-counted: it skipped every file in an ambiguous directory. The gate as built derives ownership from target source lists first (then stem pairing, directory consensus, an unambiguous declared directory), so on the undeclared tree it sees **2325 cross-module `#include` directives and 1537 private sites** — 1487 on owned headers plus 50 on headers no module's surface covered. By target module before the declarations: processing 620, operators_core 329, geospatial 163, operators 78, agent 63, task_center 52, unowned 50, runtime 48. Largest module pairs: `operators → processing` 446, `operators → operators_core` 290, `app_shell → processing` 64.
+
+After the declarations (378 lines, 51 modules): `cross_module_private_includes=0`, `unmapped_target_includes=0`.
+
+**Deferred table (`--deferred` waivers): empty.** No site is waived. The one private-by-name site, `src/app/display/network_probe.h → src/data/internal/network_probe.h`, is a documented host/module seam and is declared as an explicit registry line under `data` instead (D-021).
+
+| Site | Header | Reason | Follow-up |
+| --- | --- | --- | --- |
+| — | — | no waived sites | — |
+
+Waiver format, should a later track need one: `[{"site": "<including file>", "header": "<included header>", "reason": "..."}]`; a waiver whose site no longer exists fails the gate.
+
+What the gate does not see, so nobody mistakes it for more than it is: `tests/` is not scanned (only `src/**`); angle includes and same-directory relative includes are skipped; 59 directives are written from the 55 files no registered target compiles (`unmapped_includer_directives`, counted, not attributed); headers in directories several modules declare have no owner and are judged by the family/claim rule (D-020) — 57 in-family includes and 112 covered by a declared surface today.
+
 ## 4. Module registry facts
 
 - `cmake/modules.json` schema `sicnu.modules/1`: 51 modules / 6 layers; `verification` module (L1) already owns all four verify targets (`sicnu_verifier`, `sicnu_verify_adapters`, `sicnu_verify_adapters_gdal`, `sicnu_verification`), directory `src/verify` — so WP B is intra-module consolidation (no registry merge needed).
