@@ -22,7 +22,11 @@ set -u
 
 export PATH="/c/Program Files/Git/usr/bin:/c/Program Files/Git/cmd:$PATH"
 
-BUILD_DIR="${1:-C:/Users/wangj.KEVIN/projects/exp-rs-worktrees/glm53-scientific-verification-12/build-v12}"
+# Default build dir is derived from this script's location (<repo>/tools/verification12),
+# matching build_v12.cmd / configure_v12.cmd, so no machine-specific worktree path is baked in.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BUILD_DIR="${1:-$REPO_ROOT/build-v12}"
 shift || true
 
 export PATH="/c/deps/Qt/6.8.0/msvc2022_64/bin:/c/deps/vcpkg/installed/x64-windows/debug/bin:/c/deps/vcpkg/installed/x64-windows/bin:/c/deps/qca-install/bin:/c/deps/kc-install/bin:$BUILD_DIR:$PATH"

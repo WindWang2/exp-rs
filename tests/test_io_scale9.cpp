@@ -165,7 +165,7 @@ TEST_CASE( "reader lifecycles keep the descriptor count bounded (M9)",
   // Destructors close what constructors opened: no drift beyond noise.
   CHECK( after <= before + 4 );
 #else
-  WARN( "descriptor accounting is POSIX-only — skipped" );
+  SKIP( "descriptor accounting is POSIX-only — skipped" );
 #endif
 }
 

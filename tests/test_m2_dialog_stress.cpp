@@ -25,6 +25,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QEvent>
+#include <QPointer>
+#include <QSet>
 
 #include "app/dialogs/raster_processing_dialog_base.h"
 #include "app/dialogs/dialog_utils.h"
@@ -86,6 +89,53 @@ void ensureRepoTestInputExists()
             f.write( "m2-dialog-test-input\n" );
         }
     }
+}
+
+// Lifecycle oracle for the rapid construct/destroy stress below (#2915).
+// Each iteration must (1) build a fully initialised dialog — a real QDialog
+// carrying its root layout and window title — and (2) destroy it completely:
+// a QPointer to it goes null, and once pending DeferredDelete events are
+// flushed no top-level widget survives that was not already there before.
+// No timing or size assumptions are involved, and nothing spins an event
+// loop, so the check cannot hang.
+QSet<QWidget *> topLevelWidgetSnapshot()
+{
+    const QWidgetList widgets = QApplication::topLevelWidgets();
+    return QSet<QWidget *>( widgets.begin(), widgets.end() );
+}
+
+template <typename Dialog, typename... Args>
+void stressDialogLifecycle( int iterations, Args &&...args )
+{
+    // Warm-up cycle: let any lazily created, process-lifetime top-level
+    // widget (style helpers, caches) appear before the baseline is taken.
+    {
+        Dialog warmUp( args... );
+    }
+    QCoreApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
+    const QSet<QWidget *> baseline = topLevelWidgetSnapshot();
+
+    for ( int i = 0; i < iterations; ++i )
+    {
+        QPointer<QDialog> guard;
+        {
+            Dialog dialog( args... );
+            guard = &dialog;
+            REQUIRE_FALSE( guard.isNull() );
+            CHECK( qobject_cast<QDialog *>( guard.data() ) != nullptr );
+            CHECK( dialog.layout() != nullptr );
+            CHECK_FALSE( dialog.windowTitle().isEmpty() );
+        }
+        CHECK( guard.isNull() );
+    }
+
+    QCoreApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
+    const QSet<QWidget *> after = topLevelWidgetSnapshot();
+    const QSet<QWidget *> leaked = after - baseline;
+    INFO( "top-level widgets left behind after destroying "
+          << Dialog::staticMetaObject.className() << ": " << leaked.size() );
+    CHECK( leaked.isEmpty() );
+    CHECK( after.size() <= baseline.size() );
 }
 
 void verifyNarrowToolDialog( QDialog &dialog )
@@ -652,55 +702,43 @@ TEST_CASE("M2 Dialogs Rapid Lifecycle Instantiation & Destruction Stress", "[m2]
 
     SECTION("Rapid Lifecycle: Batch A")
     {
-        for (int i = 0; i < ITERATIONS; ++i)
-        {
-            { AtmosphericDialog d; }
-            { RadiometricCalibrationDialog d; }
-            { ContrastStretchDialog d; }
-            { SpatialFilterDialog d; }
-            { SpeckleFilterDialog d; }
-            { SpectralIndexDialog d; }
-            { SpectralLibraryDialog d; }
-            { BandRatioDialog d; }
-            { BandMathDialog d; }
-            { ExtractBandDialog d; }
-            { QaMaskDialog d; }
-        }
-        REQUIRE(true);
+        stressDialogLifecycle<AtmosphericDialog>( ITERATIONS );
+        stressDialogLifecycle<RadiometricCalibrationDialog>( ITERATIONS );
+        stressDialogLifecycle<ContrastStretchDialog>( ITERATIONS );
+        stressDialogLifecycle<SpatialFilterDialog>( ITERATIONS );
+        stressDialogLifecycle<SpeckleFilterDialog>( ITERATIONS );
+        stressDialogLifecycle<SpectralIndexDialog>( ITERATIONS );
+        stressDialogLifecycle<SpectralLibraryDialog>( ITERATIONS );
+        stressDialogLifecycle<BandRatioDialog>( ITERATIONS );
+        stressDialogLifecycle<BandMathDialog>( ITERATIONS );
+        stressDialogLifecycle<ExtractBandDialog>( ITERATIONS );
+        stressDialogLifecycle<QaMaskDialog>( ITERATIONS );
     }
 
     SECTION("Rapid Lifecycle: Batch B (Part 1)")
     {
-        for (int i = 0; i < ITERATIONS; ++i)
-        {
-            { OrthorectificationDialog d; }
-            { MosaicDialog d; }
-            { FusionDialog d; }
-            { ChangeDetectionDialog d; }
-            { PcaDialog d; }
-            { PostClassificationDialog d; }
-            { TerrainDialog d; }
-            { ApplyMaskDialog d; }
-        }
-        REQUIRE(true);
+        stressDialogLifecycle<OrthorectificationDialog>( ITERATIONS );
+        stressDialogLifecycle<MosaicDialog>( ITERATIONS );
+        stressDialogLifecycle<FusionDialog>( ITERATIONS );
+        stressDialogLifecycle<ChangeDetectionDialog>( ITERATIONS );
+        stressDialogLifecycle<PcaDialog>( ITERATIONS );
+        stressDialogLifecycle<PostClassificationDialog>( ITERATIONS );
+        stressDialogLifecycle<TerrainDialog>( ITERATIONS );
+        stressDialogLifecycle<ApplyMaskDialog>( ITERATIONS );
     }
 
     SECTION("Rapid Lifecycle: Batch B (Part 2)")
     {
-        for (int i = 0; i < ITERATIONS; ++i)
-        {
-            { BatchProcessingDialog d; }
-            { ProductImportDialog d; }
-            { CrsPresetDialog d; }
-            { ComparisonDialog d; }
-            { HelpViewerDialog d; }
-            { PreferencesDialog d; }
-            { RsMergeClassesDialog d; }
-            { RsPostProcessDialog d(RsPostProcessDialog::Algorithm::Sieve); }
-            { RsSiftDialog d; }
-            { RsTemplateMatchDialog d; }
-        }
-        REQUIRE(true);
+        stressDialogLifecycle<BatchProcessingDialog>( ITERATIONS );
+        stressDialogLifecycle<ProductImportDialog>( ITERATIONS );
+        stressDialogLifecycle<CrsPresetDialog>( ITERATIONS );
+        stressDialogLifecycle<ComparisonDialog>( ITERATIONS );
+        stressDialogLifecycle<HelpViewerDialog>( ITERATIONS );
+        stressDialogLifecycle<PreferencesDialog>( ITERATIONS );
+        stressDialogLifecycle<RsMergeClassesDialog>( ITERATIONS );
+        stressDialogLifecycle<RsPostProcessDialog>( ITERATIONS, RsPostProcessDialog::Algorithm::Sieve );
+        stressDialogLifecycle<RsSiftDialog>( ITERATIONS );
+        stressDialogLifecycle<RsTemplateMatchDialog>( ITERATIONS );
     }
 }
 

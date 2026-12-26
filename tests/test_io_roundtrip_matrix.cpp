@@ -267,8 +267,7 @@ TEST_CASE( "matrix: NetCDF slice → GeoTIFF", "[io][roundtrip][netcdf][multidim
 {
   if ( !driverPresent( "netCDF" ) )
   {
-    WARN( "netCDF driver not present in this build — round-trip case self-skipped" );
-    return;
+    SKIP( "netCDF driver not present in this build — round-trip case self-skipped" );
   }
 
   const std::string dir = scratch( "netcdf" );
@@ -429,8 +428,7 @@ TEST_CASE( "matrix: GeoPackage → FlatGeobuf → GeoPackage preserves fidelity"
   REQUIRE( fgb );
   if ( !registry.driverAvailable( *fgb ) )
   {
-    WARN( "FlatGeobuf driver not available in this GDAL build — round-trip skipped (profile stays honest)" );
-    return;
+    SKIP( "FlatGeobuf driver not available in this GDAL build — round-trip skipped (profile stays honest)" );
   }
 
   const std::string dir = scratch( "fgb9" );

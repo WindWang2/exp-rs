@@ -97,8 +97,7 @@ TEST_CASE( "netCDF multi-variable inventory lists, classifies and projects",
 {
   if ( !netCdfAvailable() )
   {
-    WARN( "netCDF driver not available; inventory proof skipped (profile stays honest)" );
-    return;
+    SKIP( "netCDF driver not available; inventory proof skipped (profile stays honest)" );
   }
 
   const std::string dir = scratch( "nc" );

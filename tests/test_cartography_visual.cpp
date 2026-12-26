@@ -324,8 +324,7 @@ TEST_CASE( "Opt-in golden comparison against a reference directory",
   // are written on first run. Without the env var this test is a no-op.
   if ( !qEnvironmentVariableIsSet( "SICNU_CARTOGRAPHY_GOLDEN_DIR" ) )
   {
-    WARN( "golden comparison disabled (set SICNU_CARTOGRAPHY_GOLDEN_DIR)" );
-    return;
+    SKIP( "golden comparison disabled (set SICNU_CARTOGRAPHY_GOLDEN_DIR)" );
   }
   const QString goldenDir = qEnvironmentVariable( "SICNU_CARTOGRAPHY_GOLDEN_DIR" );
   QDir().mkpath( goldenDir );

@@ -686,8 +686,7 @@ TEST_CASE( "offline bundle verify adapter typed exit", "[teaching_admin][offline
     }
     if ( root.isEmpty() || !QFileInfo::exists( QDir( root ).filePath( QStringLiteral( "scripts/verify_bundle_manifest.py" ) ) ) )
     {
-        WARN( "verify_bundle_manifest.py not found; skipping adapter live call" );
-        return;
+        SKIP( "verify_bundle_manifest.py not found; skipping adapter live call" );
     }
     const auto r = verifyOfflineBundle( root, dir.path() );
     REQUIRE_FALSE( r.ok );
@@ -1035,8 +1034,7 @@ TEST_CASE( "operator catalog: repo capability sidecars are the real truth",
       QStringLiteral( "data/processing/algorithm_meta/capability" ) );
     if ( !QFileInfo::exists( QDir( capDir ).filePath( QStringLiteral( "rs-ndvi.json" ) ) ) )
     {
-        WARN( "repo capability sidecars not found; skipping registry truth check" );
-        return;
+        SKIP( "repo capability sidecars not found; skipping registry truth check" );
     }
     const auto cat = loadOperatorCatalog( capDir );
     REQUIRE( cat.operatorIds.size() > 50 ); // the registry is large, not a demo trio
@@ -1868,8 +1866,7 @@ TEST_CASE( "foundry drift check reuses gen_lab_packs.py --check contract",
     const QString python = resolveDefaultPythonInterpreter();
     if ( python == QLatin1String( "python3" ) && QStandardPaths::findExecutable( python ).isEmpty() )
     {
-        WARN( "python3 not available; skipping foundry drift adapter test" );
-        return;
+        SKIP( "python3 not available; skipping foundry drift adapter test" );
     }
     // in sync: exit 0
     {

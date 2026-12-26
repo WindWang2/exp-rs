@@ -328,8 +328,7 @@ TEST_CASE( "r14e discovery containment: symlinked entries are refused, not follo
     bobReport.close();
 
 #ifdef Q_OS_WIN
-    WARN( "symlink containment behavior is Unix-specific; Windows symlink creation requires elevated privileges" );
-    return;
+    SKIP( "symlink containment behavior is Unix-specific; Windows symlink creation requires elevated privileges" );
 #endif
 
     // bob/ is a symlink to a directory outside the submissions root.
