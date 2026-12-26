@@ -52,6 +52,10 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 #include <chrono>
 
+#if defined(Q_OS_UNIX)
+#include <unistd.h>
+#endif
+
 using sicnu::app::DatasetExperimentPanel;
 using sicnu::app::ExperimentStudioDock;
 
@@ -380,45 +384,75 @@ TEST_CASE( "R30-T07 G1: a dock-level save failure is surfaced, old document inta
         return f.readAll();
     }();
 
-    // TE-13-F05: inject a REAL pre-publish write failure WITHOUT touching the
-    // old document — make the session directory read-only so QSaveFile cannot
-    // create its sibling temp file. The old test deleted the old file, put a
-    // directory in its place, and afterwards wrote `before` back itself: the
-    // byte-intact check at the end then proved nothing about production.
-    const QString sessionDirPath = QFileInfo( sessionPath ).absolutePath();
-    const QFileDevice::Permissions writablePerms =
-        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
-    struct DirPermGuard
+    // TE-13-F05 (review REV-A02/REV-S04): never delete sessionPath and write
+    // `before` back ourselves (that fabricated the byte-intact evidence). On
+    // POSIX non-root hosts use a read-only directory so sessionPath is never
+    // touched; on Windows ACLs or root (which bypass POSIX write bits) use a
+    // portable target-blocker lane that asserts only typed failure + summary
+    // and never claims byte identity of a file the test itself replaced.
+    bool canEnforceDirWriteBits = false;
+#if defined(Q_OS_UNIX)
+    canEnforceDirWriteBits = ( ::geteuid() != 0 );
+#endif
+    if ( canEnforceDirWriteBits )
     {
-        QString path;
-        QFileDevice::Permissions perms;
-        ~DirPermGuard() { QFile::setPermissions( path, perms ); }
-    } permGuard{ sessionDirPath, writablePerms };
-    REQUIRE( QFile::setPermissions( sessionDirPath,
-                                    QFileDevice::ReadOwner | QFileDevice::ExeOwner ) );
+        const QString sessionDirPath = QFileInfo( sessionPath ).absolutePath();
+        const QFileDevice::Permissions priorPerms = QFile::permissions( sessionDirPath );
+        struct DirPermGuard
+        {
+            QString path;
+            QFileDevice::Permissions perms;
+            ~DirPermGuard() { QFile::setPermissions( path, perms ); }
+        } permGuard{ sessionDirPath, priorPerms };
+        REQUIRE( QFile::setPermissions( sessionDirPath,
+                                        QFileDevice::ReadOwner | QFileDevice::ExeOwner ) );
 
-    // Real control edit → invalidateDesignerDraft → savePersistedSession.
-    inputOf( &dock )->setText( raster + QStringLiteral( "-changed" ) );
-    CHECK_FALSE( dock.lastSessionSaveError().isEmpty() );
-    CHECK( dock.lastSessionSaveError().contains(
-        QStringLiteral( "experiment_studio.session_write_failed" ) ) );
-    CHECK_FALSE( summaryOf( &dock )->text().contains( QStringLiteral( "Valid design" ) ) );
-    // A PRE-publish failure keeps the old document: the summary says so.
-    CHECK( summaryOf( &dock )->text().contains( QStringLiteral( "left intact" ) ) );
-    CHECK_FALSE( summaryOf( &dock )->text().contains(
-        QStringLiteral( "Re-open the Studio" ) ) );
+        inputOf( &dock )->setText( raster + QStringLiteral( "-changed" ) );
+        CHECK_FALSE( dock.lastSessionSaveError().isEmpty() );
+        CHECK( dock.lastSessionSaveError().contains(
+            QStringLiteral( "experiment_studio.session_write_failed" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains( QStringLiteral( "Valid design" ) ) );
+        CHECK( summaryOf( &dock )->text().contains( QStringLiteral( "left intact" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains(
+            QStringLiteral( "Re-open the Studio" ) ) );
 
-    // The old file is STILL the file production left behind (never removed,
-    // never rewritten by the test): read it as-is and check byte identity.
-    QFile onDisk( sessionPath );
-    REQUIRE( onDisk.open( QIODevice::ReadOnly ) );
-    CHECK( onDisk.readAll() == before );
-    onDisk.close();
-    const auto reopened = sicnu::experiment_studio::loadStudioSessionFile( sessionPath );
-    REQUIRE( reopened.ok() );
-    CHECK( reopened.state.designerDraft.value( QStringLiteral( "draft_spec" ) )
-               .toObject().value( QStringLiteral( "algorithm_id" ) ).toString()
-           == QStringLiteral( "rs:threshold_raster" ) );
+        // Old file is STILL the file production left behind (never removed,
+        // never rewritten by the test): byte identity proves non-destruction.
+        QFile onDisk( sessionPath );
+        REQUIRE( onDisk.open( QIODevice::ReadOnly ) );
+        CHECK( onDisk.readAll() == before );
+        onDisk.close();
+        const auto reopened = sicnu::experiment_studio::loadStudioSessionFile( sessionPath );
+        REQUIRE( reopened.ok() );
+        CHECK( reopened.state.designerDraft.value( QStringLiteral( "draft_spec" ) )
+                   .toObject().value( QStringLiteral( "algorithm_id" ) ).toString()
+               == QStringLiteral( "rs:threshold_raster" ) );
+    }
+    else
+    {
+        const QString holdPath = sessionPath + QStringLiteral( ".blocker_backup" );
+        QFile::remove( holdPath );
+        REQUIRE( QFile::rename( sessionPath, holdPath ) );
+        struct DirBlockGuard
+        {
+            QString targetPath;
+            QString backupPath;
+            ~DirBlockGuard()
+            {
+                QDir().rmdir( targetPath );
+                QFile::rename( backupPath, targetPath );
+            }
+        } blockGuard{ sessionPath, holdPath };
+        REQUIRE( QDir().mkdir( sessionPath ) );
+
+        inputOf( &dock )->setText( raster + QStringLiteral( "-changed" ) );
+        CHECK_FALSE( dock.lastSessionSaveError().isEmpty() );
+        CHECK( dock.lastSessionSaveError().contains(
+            QStringLiteral( "experiment_studio.session_not_a_file" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains( QStringLiteral( "Valid design" ) ) );
+        CHECK_FALSE( summaryOf( &dock )->text().contains(
+            QStringLiteral( "Re-open the Studio" ) ) );
+    }
 }
 
 TEST_CASE( "R30-T07 G2: editing a field invalidates the validated draft",

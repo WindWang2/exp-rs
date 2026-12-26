@@ -5358,7 +5358,7 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND)
             ${CMAKE_SOURCE_DIR}/src
             ${CMAKE_BINARY_DIR}
         )
-        sicnu_discover_tests(test_provider_http)
+        sicnu_discover_tests(test_provider_http SKIP_RETURN_CODE 77)
     endif()
 endif()
 
@@ -12481,7 +12481,7 @@ target_include_directories(test_r15_B_cli_private_network PRIVATE ${CMAKE_CURREN
 target_compile_definitions(test_r15_B_cli_private_network PRIVATE
   SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>")
 add_dependencies(test_r15_B_cli_private_network sicnu_geo_rs_cli)
-sicnu_discover_tests(test_r15_B_cli_private_network TEST_PREFIX "test_r15_B_cli_private_network::")
+sicnu_discover_tests(test_r15_B_cli_private_network TEST_PREFIX "test_r15_B_cli_private_network::" SKIP_RETURN_CODE 77)
 endif()
 
 

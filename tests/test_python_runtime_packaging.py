@@ -63,8 +63,10 @@ class PythonRuntimePackagingTests(unittest.TestCase):
                 sandbox.mkdir(parents=True)
                 with self.assertRaises((RuntimeError, tarfile.FilterError)):
                     runtime.extract_runtime(archive, sandbox / "unpacked")
-                self.assertFalse((Path(directory) / "sandbox" / "escape").exists())
-                self.assertFalse((Path(directory) / "escape").exists())
+                # TE-11-F08 / review REV-A05: check every path in our private
+                # temp root for the member basename (no off-by-one guess).
+                leaked = list(Path(directory).rglob(Path(name).name))
+                self.assertFalse(leaked, f"archive wrote outside extraction root: {leaked}")
 
     def test_archive_links_must_stay_inside_python(self):
         with tempfile.TemporaryDirectory() as directory:

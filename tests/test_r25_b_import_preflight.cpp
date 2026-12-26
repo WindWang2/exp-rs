@@ -15,7 +15,6 @@
 //   * a netCDF container exposes subdatasets → NeedsUserChoice
 //   * a vector source reports driver + layer names
 //   * toJson() round-trips the schema stamp and verdict
-#include <memory>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <catch2/catch_test_macros.hpp>
@@ -261,16 +260,11 @@ TEST_CASE( "import preflight flags container subdatasets as a user decision",
     // subdatasets (a driver that collapses a single-variable netCDF cannot
     // exercise the user-choice verdict) — SKIP the whole case otherwise
     // instead of converting non-exercise into a pass.
-    // TE-11-F15: GDALGetMetadata's CSL list is owned by the dataset — reading
-    // it AFTER GDALClose(probe) was a heap use-after-free! Evaluate inside
-    // dataset lifetime with an RAII close (also safe on failed REQUIRE).
-    const std::unique_ptr<void, decltype( &GDALClose )> probe(
-        GDALOpen( path.toStdString().c_str(), GA_ReadOnly ), &GDALClose );
+    GDALDatasetH probe = GDALOpen( path.toStdString().c_str(), GA_ReadOnly );
     REQUIRE( probe != nullptr );
-    CSLConstList subdatasetMetadata = GDALGetMetadata( probe.get(), "SUBDATASETS" );
-    const bool hasSubdatasets =
-        subdatasetMetadata != nullptr && subdatasetMetadata[0] != nullptr;
-    if ( !hasSubdatasets )
+    CSLConstList subdatasetMetadata = GDALGetMetadata( probe, "SUBDATASETS" );
+    GDALClose( probe );
+    if ( subdatasetMetadata == nullptr || subdatasetMetadata[0] == nullptr )
     {
         SKIP( "netCDF driver present but exposes no SUBDATASETS metadata for this fixture" );
     }

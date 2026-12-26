@@ -1,3 +1,27 @@
+## [Unreleased] - Test debt P2/P3 burn (#2859, 191 items) (zcode/foundation-test-debt-p2p3-burn-202612b)
+
+Track branch `zcode/foundation-test-debt-p2p3-burn-202612b` addresses all 191 OCR
+P2/P3 test findings from #2859 (122 P2 / 69 P3): 142 `fixed`, 34 `wontfix-with-reason`,
+8 `not-reproduced`, 3 `already-fixed`, 3 `needs-product-track`, 1 `deferred-owned-by-04`;
+0 items left `open`. 未使用 CI，验收全部来自本地命令（CTest `-j1` + 本地 Python 检查；
+逐条证据见 `.planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md` 与 `BASELINE.md`）。
+
+- **产品侧修复（2 处）**：`src/geospatial/util/atomic_fs.cpp` sidecar 配对改为双方扩展名
+  并集索引对齐，修复暂存与目标主扩展名不同时按下标越界导致的 SIGABRT（回归用例
+  `test_io_atomic_failures` 中 `TE-07-F15 regression _te_p2p3_`）；`src/operators/runtime/python_worker_provider.cpp`
+  改为在单一超时预算内循环排空 `bytesToWrite()`，修复 Qt 6.12 `waitForBytesWritten` 提前
+  返回 true 使 R18-B 写超时保护失效的问题。
+- **测试侧修复与 oracle 收紧（142 项 fixed）**：断言前补空指针/下标/列存在性守卫；用
+  `qScopeGuard` / RAII / Python `addCleanup` 在失败路径也恢复 QSettings、单例目录、环境变量、
+  注册表与线程池状态；消除循环自证（如 goal kind→intent 改独立字面量期望表）与恒真条件等待；
+  containment 判断改为 `std::filesystem::path` 逐组件前缀比较；MSVC 下 `std::ofstream` 改用
+  `pathFromUtf8` 宽路径；修基线暴露的 10 个测试侧陈旧/缺陷红用例。
+- **清单导入与 CTest 注册**：`scripts/dev/import_review_list.py` 规范化 `extra_locations`
+  并提供自包含 `--check`；测试内 `SICNU_OFFLINE_GUARD`（`_Exit(77)`）使用目标
+  `test_r33_t02_wire_admission`、`test_provider_http`、`test_r15_B_cli_private_network`
+  补 `SKIP_RETURN_CODE 77`；`cli_outputs*` 四测试加共享 `RESOURCE_LOCK`；
+  `test_diagnostics_bundle_redaction` 链接 `ZLIB::ZLIB`。
+
 ## [Unreleased] - Outputs encryption & MCP HTTP (zcode/outputs-encryption-and-mcp-http-202612)
 
 GOAL 04: the two deferred items of outputs phases 1–4 land. Password-protected

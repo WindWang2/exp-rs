@@ -31,6 +31,14 @@ _REDACTIONS = [
 ]
 
 
+def extract_report_paths(stdout):
+    # Both driver formats contain "report: " (scripts/pi_p4_acceptance.py:695
+    # "P4 real acceptance not executed (report: <p>.json)" and :771
+    # "P4 acceptance report: <p>.json (status: ...)"). A single regex over the
+    # whole stdout returns matches in emission order (no findall concat order bug).
+    return re.findall(r"report:\s*(\S+?\.json)", stdout)
+
+
 class TestPiP4RealModel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -52,9 +60,7 @@ class TestPiP4RealModel(unittest.TestCase):
         # (line 693) but report-en.json on its executed completion branch (line 769).
         # Parse the report path actually printed by THIS run (never a stale file
         # from an earlier run, and never hardcoded to only one of the two names).
-        printed = re.findall(r"report:\s*(\S+?\.json)", result.stdout) + re.findall(
-            r"^P4 acceptance report:\s*(\S+?\.json)", result.stdout, re.M
-        )
+        printed = extract_report_paths(result.stdout)
         self.assertTrue(printed, f"driver printed no report path:\n{result.stdout[-500:]}")
         report_path = Path(printed[-1])
         self.assertTrue(report_path.is_file(), f"driver wrote no report at {report_path}")

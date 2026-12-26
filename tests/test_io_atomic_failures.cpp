@@ -572,8 +572,8 @@ TEST_CASE( "TE-07-F15 regression _te_p2p3_: staged and target sidecars pair acro
     CHECK_FALSE( sicnu::geo::atomic_fs::hasPendingJournal( target ) );
   }
 
-  // (b) reverse direction: staged extensionless onto a .tif target with a
-  // .tfw world file: the staged .tfw sits beside the staged main stem.
+  // (b) staged and target both .tif via stagedPathFor(): stem .tfw world file
+  // pairs by stem (replaces extension rather than appending to full name).
   {
     const std::string target = ( fs::path( dir ) / "scene.tif" ).string();
     const std::string worldFile = target.substr( 0, target.size() - 4 ) + ".tfw";

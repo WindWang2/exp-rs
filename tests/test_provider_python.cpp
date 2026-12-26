@@ -655,7 +655,7 @@ TEST_CASE( "wire failure classification pins the protocol families",
 // ---------------------------------------------------------------------------
 
 TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
-           "closed — no stale answer for the next caller",
+           "closed — no stale answer for the next caller _te_p2p3_",
            "[models][python][r18B]" )
 {
   ( void )ensureApp();

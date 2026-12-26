@@ -16,7 +16,6 @@
  ***************************************************************************/
 
 #include <stdexcept>
-#include <cstring>
 #include <zlib.h>
 #include <catch2/catch_test_macros.hpp>
 
@@ -173,7 +172,7 @@ ZipContents readZipDecompressed( const std::string &raw )
             zs.next_in = reinterpret_cast<Bytef *>( const_cast<char *>( raw.data() + dataOff ) );
             zs.avail_in = compSize;
             zs.next_out = reinterpret_cast<Bytef *>( dst.data() );
-            zs.avail_out = uncompSize;
+            zs.avail_out = uncompSize ? uncompSize : 1;
             if ( inflateInit2( &zs, -MAX_WBITS ) != Z_OK )
                 throw std::runtime_error( "inflateInit2 failed" );
             const int rc = inflate( &zs, Z_FINISH );

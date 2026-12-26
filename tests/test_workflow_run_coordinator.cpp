@@ -231,8 +231,8 @@ bool waitForDirEntry( const QString &path, const QStringList &patterns, int time
 /// Samples the read-only coordinator queries continuously until @p finished
 /// reports that the artificially delayed checkpoint operation is over. Unlike
 /// the former one-shot 80 ms sleep, this has no single vulnerable timing
-/// window: a mutex inversion inside the delayed operation stalls most
-/// samples in the window and shifts the median far above normal latency.
+/// window: any query blocked by a held m_mutex stalls for nearly the full
+/// ~400 ms artificial hold, so the maximum sample must stay well below 400 ms.
 void requireCoordinatorQueriesResponsive( WorkflowRunCoordinator &coordinator,
                                           const std::function<bool()> &finished )
 {
@@ -252,15 +252,16 @@ void requireCoordinatorQueriesResponsive( WorkflowRunCoordinator &coordinator,
     }
     REQUIRE( !queryTimesMs.empty() );
     REQUIRE( finished() );
-    // TE-18-F06: one >100 ms scheduler preemption on a loaded shared host used
-    // to fail a single arbitrary sample. A real mutex inversion spans the whole
-    // ~400 ms artificial hold and dominates the distribution, so gate on the
-    // median query latency (< 100 ms vs ~400 ms hold) instead of each sample.
+    // TE-18-F06 (review REV-A01): gate on the MAXIMUM sample, not the median —
+    // this loop spins and appends mostly 0 ms samples, so one ~400 ms m_mutex hold
+    // yields a single ~400 ms sample amid hundreds of 0 ms samples (median stays
+    // 0 and would mask the inversion). 250 ms tolerates single >100 ms scheduler
+    // preemption spikes while sitting 150 ms below the ~400 ms lock-hold window.
     std::sort( queryTimesMs.begin(), queryTimesMs.end() );
     const long long medianMs = queryTimesMs[queryTimesMs.size() / 2];
     INFO( "samples=" << queryTimesMs.size() << " median query ms=" << medianMs
                      << " max query ms=" << queryTimesMs.back() );
-    REQUIRE( medianMs < 100 );
+    REQUIRE( queryTimesMs.back() < 250 );
 }
 
 } // namespace

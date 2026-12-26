@@ -10,6 +10,7 @@
     * byte-for-byte equality with local reads
  ***************************************************************************/
 
+#include <map>
 #include "geospatial/remote/range_cache.h"
 #include "geospatial/remote/range_cache_disk.h"
 #include "geospatial/remote/http_fetch.h"
@@ -660,23 +661,40 @@ TEST_CASE( "mid-range connection reset degrades to the fallback without wrong by
   // hit the reset and must degrade to the direct /vsicurl/ fallback — the
   // bytes the reader sees are still the origin's, never garbage.
   std::vector<double> head, deep;
-  const int rangedBefore = server.rangedResponses();
+  // Review REV-A07: per-window evidence only — open() runs BEFORE we snapshot
+  // both telemetry and server request log, so open/metadata GETs and process-
+  // cumulative counters from earlier cases cannot pollute the observation.
+  const auto fallbackBefore = RemoteRangeCache::telemetryJson()["fallback_reads"].asUInt64();
+  std::size_t logSizeAfterOpen = 0;
   {
     RasterReader reader = RasterReader::open( cachedPath );
     REQUIRE( reader.isOpen() );
+    logSizeAfterOpen = server.requestLog().size();
     head = reader.readWindow( { 1 }, { 0, 0, 128, 128 } );
     deep = reader.readWindow( { 1 }, { 0, 512, 256, 128 } ); // ~512 KB into the file
   }
   CHECK( head == local.readWindow( { 1 }, { 0, 0, 128, 128 } ) );
   CHECK( deep == local.readWindow( { 1 }, { 0, 512, 256, 128 } ) );
   // Two honest recoveries exist for a transient RST: degrade to /vsicurl/
-  // (fallback_reads > 0) OR the bounded transport retry (maxRetries = 1 by
-  // default; #2778 streams every fetch through the guarded write callback
-  // and retries there) re-issuing the ranged GET to a recovered origin.
-  // Either way the reset must not poison the stream or fabricate bytes.
+  // (RangeCache fallback_reads delta > 0) OR transport-level retry below
+  // RangeCache telemetry (#2778 http_fetch/CPL retry inside fetchRangeOnce)
+  // re-issuing the SAME byte range to the origin (a range signature requested
+  // during read windows appears >= 2 times in the server's non-dedup request log).
+  const auto fallbackAfter = RemoteRangeCache::telemetryJson()["fallback_reads"].asUInt64();
+  const std::vector<std::string> logAfter = server.requestLog();
+  std::map<std::string, int> sigCounts;
+  for ( const auto &s : logAfter )
+    ++sigCounts[s];
+  bool sawRepeatedRangeRequest = false;
+  for ( std::size_t i = std::min( logSizeAfterOpen, logAfter.size() ); i < logAfter.size(); ++i )
+    if ( logAfter[i].find( "bytes=" ) != std::string::npos && sigCounts[logAfter[i]] >= 2 )
+      sawRepeatedRangeRequest = true;
   const bool recoveredByFallbackOrRetry =
-    RemoteRangeCache::telemetryJson()["fallback_reads"].asUInt64() > 0
-    || server.rangedResponses() > rangedBefore + 1;
+    fallbackAfter > fallbackBefore || sawRepeatedRangeRequest;
+  INFO( "fallbackDelta=" << ( fallbackAfter - fallbackBefore )
+                         << " repeatedRangeRequest=" << sawRepeatedRangeRequest
+                         << " requestLogSize=" << logAfter.size()
+                         << " logSizeAfterOpen=" << logSizeAfterOpen );
   CHECK( recoveredByFallbackOrRetry );
   // The reset fault itself fired (not merely some unrelated fallback).
   CHECK( server.resetFired() );

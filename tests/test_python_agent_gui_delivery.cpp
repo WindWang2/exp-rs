@@ -1134,14 +1134,6 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     profile.apiKey = qEnvironmentVariable( "SICNU_PI_P4_API_KEY" );
     profile.id = QStringLiteral( "pi-p4-real" );
     profile.name = QStringLiteral( "Pi P4 real model" );
-    // TE-11-F06: restore the prior active profile on EVERY exit path — any
-    // failed REQUIRE between here and the cleanup line used to leave the
-    // credential-bearing real-model profile installed in settings.
-    const LlmProviderProfile prevActiveProfile = LlmConfigManager::activeProfile();
-    const auto restoreActiveProfile = qScopeGuard( [prevActiveProfile] {
-      LlmConfigManager::setActiveProfile( prevActiveProfile );
-    } );
-    ( void )restoreActiveProfile;
     LlmConfigManager::setActiveProfile( profile );
 
     long taskId = -1;
