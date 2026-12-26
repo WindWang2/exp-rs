@@ -2528,6 +2528,7 @@ int commandData( QStringList args, const CliIO &io )
                 // ADR 0159 dry-run: constituent graph + budget-capped sha256,
                 // purely read-only over the source product.
                 qint64 hashBudget = 268435456;
+                bool budgetMissingValue = false;
                 bool budgetInvalid = false;
                 // swarm-review WFC-3: the loop bound used to be `i + 1 < size`,
                 // so a --hash-budget in LAST position was never visited — the
@@ -2540,7 +2541,7 @@ int commandData( QStringList args, const CliIO &io )
                         continue;
                     if ( i + 1 >= args.size() || args[i + 1].startsWith( QStringLiteral( "--" ) ) )
                     {
-                        budgetInvalid = true;
+                        budgetMissingValue = true;
                         break;
                     }
                     bool parsedOk = false;
@@ -2550,6 +2551,10 @@ int commandData( QStringList args, const CliIO &io )
                     args.removeAt( i );
                     break;
                 }
+                if ( budgetMissingValue )
+                    return io.finish( false, "data", {},
+                                      exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                                      {}, "--hash-budget needs a value" );
                 if ( budgetInvalid )
                     return io.finish( false, "data", {},
                                       exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
