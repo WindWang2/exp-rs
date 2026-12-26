@@ -27,7 +27,15 @@
 
 ### 资源监控
 
-- 触发器可测性：Linux 宿主，`uptime`/`free`/`ps` 可用（DECISIONS D-006），构建期间 60s 日志。
+- 触发器可测性：Linux 宿主，`uptime`/`/proc/meminfo` 可用（DECISIONS D-006），构建期间 60s 日志 → `/tmp/te_build_monitor.log`
+- 首版监控脚本 `free` 的 `Mem:` 解析在 zh_CN locale 下失效（输出 `内存：`）→ 改读 /proc/meminfo（已重启监控，MON_PID 3847623）；失效窗口（02:53-02:55）的 load 行仍有效
+- 观测：load1 3-6（阈值 24）、rss% 20-22（阈值 70）→ 未触发 -j1 降档
+
+### 审查与工具
+
+- 子代理 #1（只读基线审计）完成：6 节全 PASS、4 NOTE、0 FAIL → REVIEW_LOG.md 审查 #3；两条 NOTE（复合行装饰符/次级位置丢失）当轮修复（导入脚本 v2，`--check` 退出码 0 复验）
+- `ctest --preset linux-dev -N`（worktree 源根）→ 1744 tests（.py/模块等无需构建的注册已可见；Catch2 PRE_TEST 发现随各批构建增长）
+- .py CLI 测试依赖 `$<TARGET_FILE:sicnu_geo_rs_cli>` + `cli_outputs_fixture_setup`（FIXTURES_REQUIRED）→ 批次 ad 后补建 `sicnu_geo_rs_cli cli_outputs_fixture` 两个目标；基线运行时把 `cli_outputs_fixture_setup` 一并纳入正则
 
 ### 配置（Build entry）
 
@@ -46,6 +54,25 @@
 ## 构建日志
 
 （configure/build 输出摘要、资源日志位置、批次运行记录在此追加）
+
+### 本机基线运行（Phase 0 步骤 6）
+
+| 时间 | 命令 | 退出码 | 结果 |
+|---|---|---|---|
+| 02:53–03:49 | `cmake --build --preset linux-dev --target <批内目标>` ×4（42/42/42/40） | 0/0/0/0 | 4434+217+249+207 步；167 个可执行文件链接；`find` 核验 166/166 目标二进制存在（147 在 `.build/linux-dev/tests/`，19 在 `.build/linux-dev/`） |
+| ~03:50 | `cmake --build --preset linux-dev --target sicnu_geo_rs_cli cli_outputs_fixture` | 0 | .py CLI 测试依赖（`$<TARGET_FILE:sicnu_geo_rs_cli>` + `FIXTURES_REQUIRED cli_outputs_fixture`） |
+| 09:11 | `ctest --preset linux-dev --show-only=json-v1` | 0 | 3553 注册用例；映射到 166 个跟踪目标的用例 1985 个 |
+| 09:13:27–09:17:05 | 批 1（34 目标 / 355 用例）`--timeout 600 -j1` | 8 | 352 passed / 3 failed / 218s（/tmp/te_junit_b1.xml） |
+| 09:17:05–09:21:37 | 批 2（34 / 446） | 8 | 442 passed / 4 failed / 272s |
+| 09:21:37–09:28:34 | 批 3（34 / 634） | 8 | 633 passed / 1 failed / 417s |
+| 09:28:34–09:31:30 | 批 4（34 / 218） | 8 | 215 passed / 3 failed（含 1 别名）/ 176s |
+| 09:31:30–09:33:18 | 批 5（30 / 312，含 8 个 python 注册用例） | 8 | 311 passed / 1 failed / 108s |
+| 09:33:18–09:33:24 | 长超时集（20 用例，注册超时） | 0 | 20 passed / 6s |
+| — | `python3 /tmp/te_aggregate.py` 聚合 6 个 JUnit | 0 | **1985 = 1969 passed / 12 failed / 4 skipped；8 个目标带红**（逐目标表见 BASELINE.md §3.3） |
+
+- 退出码 8 = ctest "tests failed"，非 harness 故障；红用例清单与初判根因见 BASELINE.md §3.1
+- 资源日志（60s 采样，/tmp/te_build_monitor.log）：基线期间 load1 峰值 14.09、RSS 21–28%
+- 构建期首次尝试曾按"二进制在 `.build/linux-dev/<target>`"核验得 147 个 MISSING——实为路径假设错误（147 个在 `tests/` 子目录），非构建缺失；已用 `find` 实证纠正
 
 ## 轮次表（内循环）
 

@@ -209,7 +209,208 @@
 
 ## 3. 本机基线状态（清单测试目标定向运行）
 
-（Phase 0 分批运行后回填；每批 ≤ 40 目标，`-j1 --timeout 600`，`QT_QPA_PLATFORM=offscreen`）
+**执行记录**（2026-12-26 09:13:27 → 09:33:24，worktree HEAD `ba988b76e0`，测试源码未改动）：
+
+- 命令形态：`ctest --preset linux-dev --tests-from-file <精确用例名文件> -j1 --timeout 600 --output-on-failure --output-junit <xml>`（源根执行，`QT_QPA_PLATFORM=offscreen` 由 preset 注入）
+- 选择方式：按**精确用例名**而非 `-R` 正则——Catch2 用例名含 `#`、`:`、`()》、中文，正则易错且有长度上限（DECISIONS D-007 修订：`--show-only=json-v1` 取「用例→二进制」映射后用 `--tests-from-file`）
+- 分批：5 批，每批 ≤ 34 个目标（355 / 446 / 634 / 218 / 312 用例，用时 218 / 272 / 417 / 176 / 108 秒）+ 长超时集 20 用例（注册超时 2400/3600s 的用例按各自预算运行，用时 6 秒；DECISIONS D-013）
+- 资源：load1 峰值 14.09、RSS 21–28%（阈值 24 / 70%），未触发 -j1 降档
+
+**结果：1985 用例 = 1969 通过 / 12 失败 / 4 跳过；8 个目标带失败（11 个不同红用例，`platform_tier_test_cli_batch_manifest` 是同二进制同用例的平台层别名）。**
+
+### 3.1 本机失败清单（与清单"问题"是两件事；逐条诊断）
+
+| # | 目标 | 用例 | 初判根因 | 处置 |
+|---|---|---|---|---|
+| L01 | test_cli_batch_manifest | Manifest parsing rejects contract violations（+ platform_tier_ 别名） | 测试缺陷：产品 `cli_batch_runner.cpp:235-242` 有意先拒空 `tasks`（X-IO-02-F04），用例用 `"tasks": []` 构造，5 个 case 被空数组守卫遮蔽、命不中预期检查 | fixed（给这些 case 合法的非空 task，使被测检查可达） |
+| L02 | test_contract_cross_surface_11 | committed contract graph snapshot mirrors the live surface | 测试过时：`data/contracts/contract_graph.snap.json` 于 #2474（12-16）再生成后六个 `cartography:*` 已有 operator 节点，测试（12-07）的"已知缺口"豁免清单未同步 | fixed（数据侧较新且完整，不需 04 再生成；测试收紧为"全部焊接"） |
+| L03 | test_io_atomic_failures | main-phase publish failure rolls published sidecars back to the previous good group | **产品缺陷**：`src/geospatial/util/atomic_fs.cpp:835-837` 按 staged sidecar 下标遍历却索引按 target 定长的向量；staged `x.shp` 对无扩展名 target 时向量差 1 → 越界，libstdc++ 硬化下 SIGABRT（gdb 栈：`publishStagedGroup` :837） | fixed（产品修复 ≤40 行 + 回归用例；文件不在其它 track 写范围） |
+| L04 | test_io_range_cache | an oversized range-ignoring origin fails with typed errors, never wrong bytes | 测试缺陷：默认预算 64 MiB / 单次 8 MiB，~4 MB fixture 不触预算，"预算中止每次应答"前提不成立 | fixed（用例显式设小预算，不依赖默认值） |
+| L05 | test_io_range_cache | mid-range connection reset degrades to the fallback without wrong bytes | 诊断中：gdb dprintf 序列 `FETCH×3 → RESET → FETCH`，未进入 `fallbackRead`；字节正确 | 待定 |
+| L06 | test_io_range_cache | disk identityBasis requires a strong ETag (LM alone is refused) | 测试过时：X-EN-06-F10（#21d05d5afe，12-25）有意在磁盘身份基线追加 `\ncc=<credentialContext>`，期望串未同步 | fixed（同步期望并钉住 F10 意图） |
+| L07 | test_provider_python | #r18B a live worker that stops accepting writes fails the session closed | 诊断中 | 待定 |
+| L08 | test_r15_B_geodata_persistence | B13: kill -9 at random points of group publish never leaves a mixed generation | 诊断中（与 TE-11-F12 同一用例区域） | 待定 |
+| L09 | test_r15_B_geodata_persistence | R3-10: a guarded fetch's transport failure never degrades to the unguarded fallback | 诊断中（与 L05 同产品区域） | 待定 |
+| L10 | test_r30_t07_gui | R30-T07 G3: matrix shows typed missing metrics and navigable pages | 诊断中 | 待定 |
+| L11 | test_recipe_equivalence | Committed artifacts are drift-free vs a fresh compile | 诊断中（疑派生数据漂移 → 04） | 待定 |
+
+### 3.2 跳过（4，均 SKIP_RETURN_CODE=4）
+
+- `test_r25_b_import_preflight`：import preflight flags container subdatasets as a user decision（netCDF fixture 未暴露 SUBDATASETS → 显式 SKIP）
+- `test_execution_plane_9`：admission structures stay bounded and correct at 100k logical tasks
+- `test_python_agent_gui_delivery`：Approved Python GUI calls deliver the raster…；Pi acceptance drives one bilingual NDVI delivery…（未设 real-model 门控）
+
+### 3.3 逐目标结果（红目标在前）
+
+| 构建目标 | 用例数 | 通过 | 失败 | 跳过 | 秒 | 失败用例 |
+|---|---|---|---|---|---|---|
+| `test_cli_batch_manifest` | 13 | 11 | 2 | 0 | 4 | test_cli_batch_manifest::Manifest parsing rejects contract violations :: Failed \|\| platform_tier_test_cli_batch_manifest :: Failed **← 红** |
+| `test_contract_cross_surface_11` | 4 | 3 | 1 | 0 | 2 | committed contract graph snapshot mirrors the live surface :: Failed **← 红** |
+| `test_io_atomic_failures` | 15 | 14 | 1 | 0 | 1 | test_io_atomic_failures::main-phase publish failure rolls published sidecars back to the previous good group :: Subprocess aborted **← 红** |
+| `test_io_range_cache` | 39 | 36 | 3 | 0 | 36 | test_io_range_cache::an oversized range-ignoring origin fails with typed errors, never wrong bytes :: Failed \|\| test_io_range_cache::mid-range connection reset degrades to the fallback without wrong bytes :: Failed \|\| test_io_range_cache::disk identityBasis requires a strong ETag (LM alone is refused) :: Failed **← 红** |
+| `test_provider_python` | 15 | 14 | 1 | 0 | 21 | "#r18B a live worker that stops accepting writes fails the session closed — no stale answer for the next caller" :: Failed **← 红** |
+| `test_r15_B_geodata_persistence` | 20 | 18 | 2 | 0 | 1 | test_r15_B_geodata_persistence::B13: kill -9 at random points of group publish never leaves a mixed generation :: Failed \|\| test_r15_B_geodata_persistence::R3-10: a guarded fetch's transport failure never degrades to the unguarded fallback :: Failed **← 红** |
+| `test_r30_t07_gui` | 12 | 11 | 1 | 0 | 8 | test_r30_t07_gui::R30-T07 G3: matrix shows typed missing metrics and navigable pages :: Failed **← 红** |
+| `test_recipe_equivalence` | 6 | 5 | 1 | 0 | 0 | Committed artifacts are drift-free vs a fresh compile :: Failed **← 红** |
+| `(python 注册的 8 个 ctest)` | 8 | 8 | 0 | 0 | 18 |  |
+| `test_adversarial_m5` | 4 | 4 | 0 | 0 | 2 |  |
+| `test_agent_copilot_ui` | 18 | 18 | 0 | 0 | 13 |  |
+| `test_agent_swarm_w4_06` | 11 | 11 | 0 | 0 | 4 |  |
+| `test_agent_swarm_w4_11` | 7 | 7 | 0 | 0 | 2 |  |
+| `test_agent_swarm_w4_13` | 15 | 15 | 0 | 0 | 4 |  |
+| `test_algorithm_engine` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_analysis_swarm_w1_07` | 8 | 8 | 0 | 0 | 2 |  |
+| `test_app_swarm_p2_georef` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_app_swarm_w1_09` | 7 | 7 | 0 | 0 | 3 |  |
+| `test_app_swarm_w4_17` | 20 | 20 | 0 | 0 | 1 |  |
+| `test_app_swarm_w4_18` | 5 | 5 | 0 | 0 | 2 |  |
+| `test_app_swarm_w4_19` | 6 | 6 | 0 | 0 | 2 |  |
+| `test_autosave_store` | 6 | 6 | 0 | 0 | 0 |  |
+| `test_buildci_swarm_w2b_02` | 5 | 5 | 0 | 0 | 0 |  |
+| `test_buildci_swarm_w6b_06` | 5 | 5 | 0 | 0 | 0 |  |
+| `test_canvas_teardown_r4` | 5 | 5 | 0 | 0 | 2 |  |
+| `test_challenger_m2_1_harness` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_change_detection` | 42 | 42 | 0 | 0 | 18 |  |
+| `test_chunk_resume_11` | 8 | 8 | 0 | 0 | 3 |  |
+| `test_contract_census_11` | 9 | 9 | 0 | 0 | 119 |  |
+| `test_contract_fuzz_paths` | 4 | 4 | 0 | 0 | 0 |  |
+| `test_contract_fuzz_payload` | 10 | 10 | 0 | 0 | 0 |  |
+| `test_conversation_checkpoint_store` | 11 | 11 | 0 | 0 | 3 |  |
+| `test_conversation_list` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_core_swarm_w2_01` | 11 | 11 | 0 | 0 | 3 |  |
+| `test_core_swarm_w2_02` | 10 | 10 | 0 | 0 | 3 |  |
+| `test_core_swarm_w2_03` | 8 | 8 | 0 | 0 | 4 |  |
+| `test_core_swarm_w2_07` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_core_swarm_w2_09` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_core_swarm_w5_01` | 45 | 45 | 0 | 0 | 7 |  |
+| `test_core_swarm_w5_04` | 42 | 42 | 0 | 0 | 7 |  |
+| `test_data_doctor_dialog` | 6 | 6 | 0 | 0 | 5 |  |
+| `test_data_formats` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_data_scale` | 13 | 13 | 0 | 0 | 87 |  |
+| `test_data_swarm_w1_14` | 5 | 5 | 0 | 0 | 2 |  |
+| `test_diagnostics_bundle_redaction` | 8 | 8 | 0 | 0 | 2 |  |
+| `test_dialog_wave3_pool_marshal` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_dual_viewport_sync` | 9 | 9 | 0 | 0 | 3 |  |
+| `test_e2e_open_issues` | 44 | 44 | 0 | 0 | 27 |  |
+| `test_ensemble_scene` | 9 | 9 | 0 | 0 | 14 |  |
+| `test_execution_plane_9` | 18 | 17 | 0 | 1 | 5 |  |
+| `test_external_memory_10` | 11 | 11 | 0 | 0 | 3 |  |
+| `test_fault_injection` | 9 | 9 | 0 | 0 | 3 |  |
+| `test_fusion_quality_report` | 10 | 10 | 0 | 0 | 2 |  |
+| `test_geometry` | 8 | 8 | 0 | 0 | 2 |  |
+| `test_georef_window_rpc_mode` | 4 | 4 | 0 | 0 | 2 |  |
+| `test_geospatial_swarm_w1_19` | 13 | 13 | 0 | 0 | 0 |  |
+| `test_geospatial_swarm_w4_32` | 35 | 35 | 0 | 0 | 1 |  |
+| `test_gui_swarm_w5_16` | 34 | 34 | 0 | 0 | 7 |  |
+| `test_harness9_contracts` | 13 | 13 | 0 | 0 | 4 |  |
+| `test_harness_loop_termination` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_help_core` | 17 | 17 | 0 | 0 | 1 |  |
+| `test_histogram_stretch_widget` | 15 | 15 | 0 | 0 | 11 |  |
+| `test_interaction_tools` | 10 | 10 | 0 | 0 | 4 |  |
+| `test_io_fabric_catalog` | 11 | 11 | 0 | 0 | 0 |  |
+| `test_io_fidelity` | 4 | 4 | 0 | 0 | 0 |  |
+| `test_io_metadata_patch` | 6 | 6 | 0 | 0 | 0 |  |
+| `test_io_paths` | 16 | 16 | 0 | 0 | 1 |  |
+| `test_job_engine` | 35 | 35 | 0 | 0 | 40 |  |
+| `test_jsonio` | 6 | 6 | 0 | 0 | 0 |  |
+| `test_lab_batch` | 9 | 9 | 0 | 0 | 3 |  |
+| `test_lab_chains` | 4 | 4 | 0 | 0 | 2 |  |
+| `test_lab_grading` | 23 | 23 | 0 | 0 | 11 |  |
+| `test_lab_session_store_r16_c_t05` | 3 | 3 | 0 | 0 | 0 |  |
+| `test_lab_source` | 10 | 10 | 0 | 0 | 0 |  |
+| `test_layout_tools` | 16 | 16 | 0 | 0 | 9 |  |
+| `test_lineage_graph` | 4 | 4 | 0 | 0 | 1 |  |
+| `test_longtail_swarm_w4_03` | 2 | 2 | 0 | 0 | 0 |  |
+| `test_mapspec` | 248 | 248 | 0 | 0 | 133 |  |
+| `test_maptool_layer_guard` | 7 | 7 | 0 | 0 | 4 |  |
+| `test_mcp_prompts_schema` | 4 | 4 | 0 | 0 | 1 |  |
+| `test_mcp_resources_sessions` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_mcp_resources_subscribe` | 6 | 6 | 0 | 0 | 3 |  |
+| `test_mcp_server` | 34 | 34 | 0 | 0 | 13 |  |
+| `test_mixed_swarm_w1_20` | 8 | 8 | 0 | 0 | 0 |  |
+| `test_mixed_swarm_w1_28` | 8 | 8 | 0 | 0 | 3 |  |
+| `test_mixed_swarm_w2b_06` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_mixed_swarm_w4_01` | 8 | 8 | 0 | 0 | 0 |  |
+| `test_mixed_swarm_w4_25` | 17 | 17 | 0 | 0 | 55 |  |
+| `test_mixed_swarm_w4_48` | 12 | 12 | 0 | 0 | 0 |  |
+| `test_mixed_swarm_w4_52` | 8 | 8 | 0 | 0 | 2 |  |
+| `test_model_ensemble` | 16 | 16 | 0 | 0 | 16 |  |
+| `test_model_runtime_stress` | 6 | 6 | 0 | 0 | 3 |  |
+| `test_native_conversation_runtime` | 12 | 12 | 0 | 0 | 9 |  |
+| `test_notification_store` | 13 | 13 | 0 | 0 | 3 |  |
+| `test_obia_task_center` | 4 | 4 | 0 | 0 | 1 |  |
+| `test_object_hierarchy` | 41 | 41 | 0 | 0 | 9 |  |
+| `test_operators_swarm_w4_35` | 11 | 11 | 0 | 0 | 3 |  |
+| `test_output_catalog` | 19 | 19 | 0 | 0 | 1 |  |
+| `test_paths` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_pi_p5_probe_schema` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_platform_durable_sidecar` | 13 | 13 | 0 | 0 | 0 |  |
+| `test_plugin_host_process` | 37 | 37 | 0 | 0 | 109 |  |
+| `test_processing_swarm_w1_31` | 9 | 9 | 0 | 0 | 3 |  |
+| `test_processing_swarm_w4_43` | 24 | 24 | 0 | 0 | 0 |  |
+| `test_provider_http` | 9 | 9 | 0 | 0 | 12 |  |
+| `test_python_agent_gui_delivery` | 2 | 0 | 0 | 2 | 1 |  |
+| `test_python_output_discard` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_r14_B_runtime_providers` | 5 | 5 | 0 | 0 | 8 |  |
+| `test_r14_D_vector_edit_honesty` | 24 | 24 | 0 | 0 | 75 |  |
+| `test_r15_B_cli_private_network` | 7 | 7 | 0 | 0 | 9 |  |
+| `test_r15_C_provider_degradation` | 4 | 4 | 0 | 0 | 3 |  |
+| `test_r22_workbench_ui_contract` | 6 | 6 | 0 | 0 | 0 |  |
+| `test_r25_b_import_preflight` | 12 | 11 | 0 | 1 | 1 |  |
+| `test_r26_workbench_guided` | 3 | 3 | 0 | 0 | 5 |  |
+| `test_r27_t02_resume_lock` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_r27_t04_async_bench` | 3 | 3 | 0 | 0 | 12 |  |
+| `test_r27_t04_classification_orphan` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_r29_t01_science_scenarios` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_r29_t02_chains` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_r29_t04_completion_ledger_loop` | 3 | 3 | 0 | 0 | 2 |  |
+| `test_r29_t04_studio_spec_unification` | 5 | 5 | 0 | 0 | 3 |  |
+| `test_r30_t01_science_e2e` | 4 | 4 | 0 | 0 | 1 |  |
+| `test_r30_t02_cancel_isolation` | 4 | 4 | 0 | 0 | 5 |  |
+| `test_r30_t03_import_selection` | 4 | 4 | 0 | 0 | 1 |  |
+| `test_r30_t03_vrt_prepare_control` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_r30_t04_wait_boundaries` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_r30_t05_journal_read_bound` | 3 | 3 | 0 | 0 | 0 |  |
+| `test_r30_t06_history_action_parity` | 8 | 8 | 0 | 0 | 3 |  |
+| `test_r31_t01_result_semantics` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_r31_t01_workflow_resume` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_r32_t02_feather_rows` | 10 | 10 | 0 | 0 | 10 |  |
+| `test_r32_t05_ops_sdk` | 8 | 8 | 0 | 0 | 2 |  |
+| `test_r33_t01_hillshade_nodata` | 2 | 2 | 0 | 0 | 0 |  |
+| `test_r33_t01_median_large` | 2 | 2 | 0 | 0 | 1 |  |
+| `test_r33_t01_sentinels` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_r33_t02_wire_admission` | 9 | 9 | 0 | 0 | 6 |  |
+| `test_r33_t06_preview_identity` | 15 | 15 | 0 | 0 | 6 |  |
+| `test_r35_t04_chunk_contracts` | 16 | 16 | 0 | 0 | 5 |  |
+| `test_radiometric_transition` | 10 | 10 | 0 | 0 | 2 |  |
+| `test_radiometric_vocabulary_contract` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_recent_projects` | 7 | 7 | 0 | 0 | 0 |  |
+| `test_recipe_operator_contract` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_results_panel_preview_dnd` | 5 | 5 | 0 | 0 | 4 |  |
+| `test_roi_spectrum_tool` | 4 | 4 | 0 | 0 | 4 |  |
+| `test_runloop_recovery_r4` | 9 | 9 | 0 | 0 | 2 |  |
+| `test_runtime_observability_dialog` | 6 | 6 | 0 | 0 | 5 |  |
+| `test_schema_form_4` | 14 | 14 | 0 | 0 | 4 |  |
+| `test_science_context_broker` | 43 | 43 | 0 | 0 | 1 |  |
+| `test_scientific_planner_ir` | 8 | 8 | 0 | 0 | 0 |  |
+| `test_scripts_swarm_w4_69` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_selection_context` | 16 | 16 | 0 | 0 | 6 |  |
+| `test_session_window_wiring` | 4 | 4 | 0 | 0 | 7 |  |
+| `test_shortcut_editor` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_spatial_notifications_tool` | 4 | 4 | 0 | 0 | 1 |  |
+| `test_spectral_library_data` | 29 | 29 | 0 | 0 | 5 |  |
+| `test_spectral_library_dialog` | 1 | 1 | 0 | 0 | 0 |  |
+| `test_stac_cog_validation` | 8 | 8 | 0 | 0 | 6 |  |
+| `test_stac_publish` | 8 | 8 | 0 | 0 | 1 |  |
+| `test_startup_loaders` | 3 | 3 | 0 | 0 | 1 |  |
+| `test_surface_e2e` | 1 | 1 | 0 | 0 | 1 |  |
+| `test_temporal_operators_10` | 12 | 12 | 0 | 0 | 3 |  |
+| `test_tool_type_fuzz` | 1 | 1 | 0 | 0 | 1 |  |
+| `test_vendored_swarm_w6b_05` | 18 | 18 | 0 | 0 | 0 |  |
+| `test_verification_failure_11` | 5 | 5 | 0 | 0 | 1 |  |
+| `test_workflow_cancel` | 8 | 8 | 0 | 0 | 2 |  |
+| `test_workflow_checkpoint_cache` | 46 | 46 | 0 | 0 | 25 |  |
+| `test_workflow_run_coordinator` | 14 | 14 | 0 | 0 | 5 |  |
 
 ## 4. 断言变更台账（原断言 / 新断言 / 依据）
 
