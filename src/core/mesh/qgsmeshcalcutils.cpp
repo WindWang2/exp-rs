@@ -612,8 +612,11 @@ void QgsMeshCalcUtils::expand( QgsMeshMemoryDatasetGroup &group1, const QgsMeshM
 
         if ( mIgnoreTime )
           o->time = mTimes[0];
-        else
+        else if ( i < mTimes.size() )
           o->time = mTimes[i];
+        // else: inconsistent input times — keep the copied stamp rather
+        // than indexing out of bounds (mTimes is only in lockstep with
+        // dataset counts when every time-varying group agrees)
 
         group1.addDataset( o );
       }

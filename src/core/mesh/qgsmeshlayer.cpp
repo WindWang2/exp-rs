@@ -140,6 +140,10 @@ QgsMeshLayer *QgsMeshLayer::clone() const
   QgsMeshLayer *layer = new QgsMeshLayer( source(), name(), mProviderKey, options );
   QgsMapLayer::clone( layer );
 
+  // the constructor already parented a fresh elevation-properties object
+  // to the clone — delete it before overwriting or it leaks inside the
+  // layer's child-object tree for the layer's whole lifetime
+  delete layer->mElevationProperties;
   layer->mElevationProperties = mElevationProperties->clone();
   layer->mElevationProperties->setParent( layer );
 
@@ -208,7 +212,7 @@ QString QgsMeshLayer::loadDefaultStyle( bool &resultFlag )
     mRendererSettings.setActiveScalarDatasetGroup( 0 );
     // If the first dataset group has nan min/max, display the mesh to avoid nothing displayed
     const QgsMeshDatasetGroupMetadata &meta = datasetGroupMetadata( 0 );
-    if ( meta.maximum() == std::numeric_limits<double>::quiet_NaN() && meta.minimum() == std::numeric_limits<double>::quiet_NaN() )
+    if ( std::isnan( meta.maximum() ) && std::isnan( meta.minimum() ) )
       meshSettings.setEnabled( true );
   }
   else
@@ -282,8 +286,10 @@ bool QgsMeshLayer::addDatasets( const QString &path, const QDateTime &defaultRef
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
-  const QgsDataProviderTemporalCapabilities *temporalCapabilities = dataProvider()->temporalCapabilities();
-  const bool isTemporalBefore = temporalCapabilities->hasTemporalCapabilities();
+  // an invalid layer has no provider at all — treat it as non-temporal
+  // rather than dereferencing nullptr
+  const QgsDataProviderTemporalCapabilities *temporalCapabilities = dataProvider() ? dataProvider()->temporalCapabilities() : nullptr;
+  const bool isTemporalBefore = temporalCapabilities && temporalCapabilities->hasTemporalCapabilities();
   if ( mDatasetGroupStore->addPersistentDatasets( path ) )
   {
     mExtraDatasetUri.append( path );
@@ -773,7 +779,7 @@ void QgsMeshLayer::applyClassificationOnScalarSettings( const QgsMeshDatasetGrou
         if ( !boundClass.isEmpty() )
         {
           const double scalarValue = ( boundClass.first() + boundClass.last() ) / 2;
-          item.color = colorRamp->color( ( scalarValue - minValue ) / diff );
+          item.color = colorRamp ? colorRamp->color( ( scalarValue - minValue ) / diff ) : QColor();
           if ( i != 0 && i < bounds.count() - 1 ) //The first and last labels are treated after
           {
             item.label = QString( ( "%1 - %2 %3" ) ).arg( QString::number( boundClass.first() ) ).arg( QString::number( boundClass.last() ) ).arg( units );

@@ -142,6 +142,8 @@ void QgsMeshDatasetGroupStore::removeDatasetGroup( int index )
     eraseExtraDataset( group.second );
 
   reindexDatasetGroups();
+  if ( mDatasetGroupTreeRootItem )
+    mDatasetGroupTreeRootItem->remapDatasetGroupIndexesAfterRemoval( index );
 }
 
 void QgsMeshDatasetGroupStore::reindexDatasetGroups()

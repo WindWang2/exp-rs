@@ -59,7 +59,10 @@ Qgis::GeometryOperationResult QgsGeometryEditUtils::addRing( QgsAbstractGeometry
     polygonList.reserve( multiGeom->numGeometries() );
     for ( int i = 0; i < multiGeom->numGeometries(); ++i )
     {
-      polygonList.append( qgsgeometry_cast< QgsCurvePolygon * >( multiGeom->geometryN( i ) ) );
+      // mixed collections can carry points/lines — the cast yields nullptr
+      // for those and the within()/numInteriorRings() uses below crash on it
+      if ( QgsCurvePolygon *polygon = qgsgeometry_cast< QgsCurvePolygon * >( multiGeom->geometryN( i ) ) )
+        polygonList.append( polygon );
     }
   }
   else

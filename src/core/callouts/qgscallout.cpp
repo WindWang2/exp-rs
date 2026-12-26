@@ -157,11 +157,11 @@ void QgsCallout::render( QgsRenderContext &context, const QRectF &rect, const do
   QPainter *painter = context.painter();
   if ( context.rasterizedRenderingPolicy() != Qgis::RasterizedRenderingPolicy::ForceVector )
   {
-    const QPainter::CompositionMode blendMode = mBlendMode;
+    QPainter::CompositionMode blendMode = mBlendMode;
     if ( dataDefinedProperties().isActive( QgsCallout::Property::BlendMode ) )
     {
       context.expressionContext().setOriginalValueVariable( QString() );
-      mBlendMode = QgsSymbolLayerUtils::decodeBlendMode( dataDefinedProperties().valueAsString( QgsCallout::Property::BlendMode, context.expressionContext(), QString() ) );
+      blendMode = QgsSymbolLayerUtils::decodeBlendMode( dataDefinedProperties().valueAsString( QgsCallout::Property::BlendMode, context.expressionContext(), QString() ) );
     }
 
     painter->setCompositionMode( blendMode );

@@ -551,7 +551,7 @@ void QgsDualView::insertRecentlyUsedDisplayExpression( const QString &expression
   {
     for ( int i = 0; index + i < actions.length(); ++i )
     {
-      QAction *action = actions.at( index );
+      QAction *action = actions.at( index + i );
       if ( action->text() == expression || i >= 9 )
       {
         if ( action == mLastDisplayExpressionAction )
@@ -1110,7 +1110,12 @@ void QgsDualView::resizeAllColumns()
     {
       for ( int i = 0; i < colCount; i++ )
       {
-        config.setColumnWidth( i, width );
+        // the view reorders/hides columns — widths are keyed on SOURCE
+        // indexes, so map the visible position back the same way
+        // resizeColumn()/tableColumnResized() do
+        const int sourceCol = config.mapVisibleColumnToIndex( i );
+        if ( sourceCol >= 0 )
+          config.setColumnWidth( sourceCol, width );
       }
       setAttributeTableConfig( config );
     }

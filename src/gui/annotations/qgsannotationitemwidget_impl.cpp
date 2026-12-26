@@ -816,10 +816,16 @@ void QgsAnnotationRectangleTextItemWidget::sizeModeChanged()
         const QgsRectangle itemBounds = details->boundingBox();
         if ( QgsMapCanvas *canvas = context().mapCanvas() )
         {
-          const double centerX = ( itemBounds.center().x() - canvas->extent().xMinimum() ) / canvas->extent().width();
-          const double centerY = ( canvas->extent().yMaximum() - itemBounds.center().y() ) / canvas->extent().height();
-          mItem->setBounds( QgsRectangle::fromCenterAndSize( QgsPointXY( centerX, centerY ), 0.5, 0.5 ) );
-          mUpdateItemPosition = true;
+          // an empty canvas extent has zero width/height — dividing by it
+          // would write Inf/NaN into the relative bounds; skip the
+          // conversion (the item keeps its previous bounds).
+          if ( canvas->extent().width() > 0 && canvas->extent().height() > 0 )
+          {
+            const double centerX = ( itemBounds.center().x() - canvas->extent().xMinimum() ) / canvas->extent().width();
+            const double centerY = ( canvas->extent().yMaximum() - itemBounds.center().y() ) / canvas->extent().height();
+            mItem->setBounds( QgsRectangle::fromCenterAndSize( QgsPointXY( centerX, centerY ), 0.5, 0.5 ) );
+            mUpdateItemPosition = true;
+          }
         }
       }
 
@@ -1080,10 +1086,16 @@ void QgsAnnotationPictureItemWidget::sizeModeChanged()
         const QgsRectangle itemBounds = details->boundingBox();
         if ( QgsMapCanvas *canvas = context().mapCanvas() )
         {
-          const double centerX = ( itemBounds.center().x() - canvas->extent().xMinimum() ) / canvas->extent().width();
-          const double centerY = ( canvas->extent().yMaximum() - itemBounds.center().y() ) / canvas->extent().height();
-          mItem->setBounds( QgsRectangle::fromCenterAndSize( QgsPointXY( centerX, centerY ), 0.5, 0.5 ) );
-          mUpdateItemPosition = true;
+          // an empty canvas extent has zero width/height — dividing by it
+          // would write Inf/NaN into the relative bounds; skip the
+          // conversion (the item keeps its previous bounds).
+          if ( canvas->extent().width() > 0 && canvas->extent().height() > 0 )
+          {
+            const double centerX = ( itemBounds.center().x() - canvas->extent().xMinimum() ) / canvas->extent().width();
+            const double centerY = ( canvas->extent().yMaximum() - itemBounds.center().y() ) / canvas->extent().height();
+            mItem->setBounds( QgsRectangle::fromCenterAndSize( QgsPointXY( centerX, centerY ), 0.5, 0.5 ) );
+            mUpdateItemPosition = true;
+          }
         }
       }
 

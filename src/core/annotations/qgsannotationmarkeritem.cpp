@@ -50,7 +50,15 @@ void QgsAnnotationMarkerItem::render( QgsRenderContext &context, QgsFeedback * )
     double x = mPoint.x();
     double y = mPoint.y();
     double z = 0.0;
-    context.coordinateTransform().transformInPlace( x, y, z );
+    try
+    {
+      context.coordinateTransform().transformInPlace( x, y, z );
+    }
+    catch ( QgsCsException & )
+    {
+      // a single out-of-domain point must not abort the whole layer render
+      return;
+    }
     pt = QPointF( x, y );
   }
   else
@@ -191,7 +199,15 @@ QgsRectangle QgsAnnotationMarkerItem::boundingBox( QgsRenderContext &context ) c
     double x = mPoint.x();
     double y = mPoint.y();
     double z = 0.0;
-    context.coordinateTransform().transformInPlace( x, y, z );
+    try
+    {
+      context.coordinateTransform().transformInPlace( x, y, z );
+    }
+    catch ( QgsCsException & )
+    {
+      // a single out-of-domain point must not abort the whole layer render
+      return QgsRectangle();
+    }
     pt = QPointF( x, y );
   }
   else

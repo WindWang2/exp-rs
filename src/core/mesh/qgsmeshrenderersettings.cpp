@@ -220,7 +220,7 @@ void QgsMeshRendererScalarSettings::updateShader()
   mColorRampShader.setMaximumValue( mClassificationMaximum );
 
   if ( !mColorRampShader.isEmpty() )
-    mColorRampShader.classifyColorRamp( mColorRampShader.sourceColorRamp()->count(), 1, QgsRectangle(), nullptr );
+    mColorRampShader.classifyColorRamp( mColorRampShader.sourceColorRamp() ? mColorRampShader.sourceColorRamp()->count() : 0, 1, QgsRectangle(), nullptr );
 }
 
 

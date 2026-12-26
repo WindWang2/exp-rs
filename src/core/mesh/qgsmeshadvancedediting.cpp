@@ -306,7 +306,10 @@ bool QgsMeshEditRefineFaces::createNewBorderFaces( QgsMeshEditor *meshEditor, co
     QHash<int, FaceRefinement>::iterator itFace = facesRefinement.find( faceIndexToRefine );
 
     if ( itFace == facesRefinement.end() )
+    {
       Q_ASSERT( false ); // That could not happen
+      continue; // release builds must not dereference end()
+    }
 
     FaceRefinement &refinement = itFace.value();
 

@@ -83,7 +83,9 @@ std::unique_ptr< QgsClassificationMethod > QgsClassificationMethod::create( cons
   {
     QString format = labelFormatElem.attribute( u"format"_s, "%1" + u" - "_s + "%2" );
     int precision = labelFormatElem.attribute( u"labelprecision"_s, u"4"_s ).toInt();
-    bool trimTrailingZeroes = labelFormatElem.attribute( u"trimtrailingzeroes"_s, u"false"_s ) == "true"_L1;
+    // the writer serializes 1/0 while older drafts wrote true/false — accept both
+    const QString trimTrailingZeroesAttr = labelFormatElem.attribute( u"trimtrailingzeroes"_s, u"false"_s );
+    bool trimTrailingZeroes = trimTrailingZeroesAttr == "true"_L1 || trimTrailingZeroesAttr == "1"_L1;
     method->setLabelFormat( format );
     method->setLabelPrecision( precision );
     method->setLabelTrimTrailingZeroes( trimTrailingZeroes );

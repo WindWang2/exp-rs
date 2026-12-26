@@ -138,7 +138,7 @@ void QgsHtmlAnnotation::writeXml( QDomElement &elem, QDomDocument &doc, const Qg
   QDomElement formAnnotationElem = doc.createElement( u"HtmlAnnotationItem"_s );
   if ( !mHtmlFile.isEmpty() )
   {
-    formAnnotationElem.setAttribute( u"htmlfile"_s, sourceFile() );
+    formAnnotationElem.setAttribute( u"htmlfile"_s, context.pathResolver().writePath( sourceFile() ) );
   }
   else
   {
@@ -165,7 +165,7 @@ void QgsHtmlAnnotation::readXml( const QDomElement &itemElem, const QgsReadWrite
 
   if ( mWebPage )
   {
-    mHtmlFile = itemElem.attribute( u"htmlfile"_s, QString() );
+    mHtmlFile = context.pathResolver().readPath( itemElem.attribute( u"htmlfile"_s, QString() ) );
     if ( !mHtmlFile.isEmpty() )
     {
       setSourceFile( mHtmlFile );

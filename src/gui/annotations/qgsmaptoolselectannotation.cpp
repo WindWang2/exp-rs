@@ -656,6 +656,10 @@ void QgsMapToolSelectAnnotation::attemptSetSceneRect( QgsAnnotationItemRubberBan
 {
   if ( QgsAnnotationItem *annotationItem = annotationItemRubberBand->item() )
   {
+    // a degenerate (zero-width/height) annotation rubber band yields
+    // Inf/NaN ratios and poisons every remapped node coordinate below
+    if ( annotationItemRubberBand->boundingRect().width() <= 0 || annotationItemRubberBand->boundingRect().height() <= 0 )
+      return;
     const double widthRatio = rect.width() / annotationItemRubberBand->boundingRect().width();
     const double heightRatio = rect.height() / annotationItemRubberBand->boundingRect().height();
     const double deltaX = rect.x() - annotationItemRubberBand->x() + 1;
@@ -674,6 +678,8 @@ void QgsMapToolSelectAnnotation::attemptSetSceneRect( QgsAnnotationItemRubberBan
     const QList<QgsAnnotationItemNode> itemNodes = annotationItem->nodesV2( context );
     for ( const QgsAnnotationItemNode &node : itemNodes )
     {
+      if ( boundingBox.width() <= 0 || boundingBox.height() <= 0 )
+        continue; // degenerate bounds: no meaningful relative position
       const double modifiedX = modifiedBoundingBox.xMinimum() + modifiedBoundingBox.width() * ( ( node.point().x() - boundingBox.xMinimum() ) / boundingBox.width() );
       const double modifiedY = modifiedBoundingBox.yMaximum() - modifiedBoundingBox.height() * ( ( boundingBox.yMaximum() - node.point().y() ) / boundingBox.height() );
       QgsPointXY modifiedPoint( modifiedX, modifiedY );

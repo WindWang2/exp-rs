@@ -235,6 +235,11 @@ void QgsJsonEditWidget::codeEditorJsonDwellEnd( int position, int x, int y )
 
 void QgsJsonEditWidget::refreshTreeView( const QJsonDocument &jsonDocument )
 {
+  // refresh repopulates the link list and indicator ranges below — without
+  // resetting them, every edit keeps stacking stale links/indicators and
+  // ctrl+click opens whatever URL the index now aliases to
+  mClickableLinkList.clear();
+  mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_INDICATORCLEARRANGE, 0, mCodeEditorJson->length() );
   mTreeWidget->clear();
   mEnableUrlHighlighting = true;
 
@@ -325,7 +330,8 @@ void QgsJsonEditWidget::refreshTreeViewItem( QTreeWidgetItem *treeWidgetItem, co
       }
       else
       {
-        QLabel *label = new QLabel( QString( "<a href='%1'>%1</a>" ).arg( jsonValueString ) );
+        const QString escapedJsonValueString = jsonValueString.toHtmlEscaped();
+        QLabel *label = new QLabel( QString( "<a href='%1'>%1</a>" ).arg( escapedJsonValueString, escapedJsonValueString ) );
         label->setOpenExternalLinks( true );
         label->setFont( monospaceFont() );
         mTreeWidget->setItemWidget( treeWidgetItem, static_cast<int>( TreeWidgetColumn::Value ), label );

@@ -1138,6 +1138,9 @@ void QgsAuthManager::updateConfigAuthMethods()
   // Loop through all registered storages and get the auth methods
   const QList<QgsAuthConfigurationStorage *> storages { authConfigurationStorageRegistry()->readyStoragesWithCapability( Qgis::AuthConfigurationStorageCapability::ReadConfiguration ) };
   QStringList configIds;
+  // drop stale entries first: configs removed since the last rebuild must
+  // not keep answering authcfg lookups forever.
+  mConfigAuthMethods.clear();
   for ( QgsAuthConfigurationStorage *storage : std::as_const( storages ) )
   {
     const QgsAuthMethodConfigsMap configs = storage->authMethodConfigs();
@@ -1145,6 +1148,7 @@ void QgsAuthManager::updateConfigAuthMethods()
     {
       if ( !configIds.contains( config.id() ) )
       {
+        configIds.append( config.id() );
         mConfigAuthMethods.insert( config.id(), config.method() );
         QgsDebugMsgLevel( u"Stored auth config/methods:\n%1 %2"_s.arg( config.id(), config.method() ), 2 );
       }
@@ -3475,14 +3479,15 @@ bool QgsAuthManager::rebuildCertTrustCache()
       {
         ids.append( id );
         const QgsAuthCertUtils::CertTrustPolicy policy( it.value() );
-        if ( policy == QgsAuthCertUtils::CertTrustPolicy::Trusted )
+        if ( policy == QgsAuthCertUtils::CertTrustPolicy::Trusted
+             || policy == QgsAuthCertUtils::CertTrustPolicy::Untrusted )
         {
-          QStringList ids;
-          if ( mCertTrustCache.contains( QgsAuthCertUtils::Trusted ) )
+          QStringList policyIds;
+          if ( mCertTrustCache.contains( policy ) )
           {
-            ids = mCertTrustCache.value( QgsAuthCertUtils::Trusted );
+            policyIds = mCertTrustCache.value( policy );
           }
-          mCertTrustCache.insert( QgsAuthCertUtils::Trusted, ids << it.key() );
+          mCertTrustCache.insert( policy, policyIds << it.key() );
         }
       }
       else

@@ -388,10 +388,10 @@ void QgsMeshStreamField::addRandomTrace()
 void QgsMeshStreamField::addGriddedTraces( int dx, int dy )
 {
   int i = 0;
-  while ( i < mFieldSize.width() && mRenderContext.feedback() && !mRenderContext.feedback()->isCanceled() )
+  while ( i < mFieldSize.width() && ( !mRenderContext.feedback() || !mRenderContext.feedback()->isCanceled() ) )
   {
     int j = 0;
-    while ( j < mFieldSize.height() && mRenderContext.feedback() && !mRenderContext.feedback()->isCanceled() )
+    while ( j < mFieldSize.height() && ( !mRenderContext.feedback() || !mRenderContext.feedback()->isCanceled() ) )
     {
       addTrace( QPoint( i, j ) );
       j += dy;
@@ -1391,6 +1391,12 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( QgsM
   if ( !layer->triangularMesh() )
     layer->reload();
 
+  // invalid layers have neither provider nor mesh — every dereference
+  // below (metadata, nativeMesh counts) would crash; an empty generator
+  // simply animates nothing.
+  if ( !layer->dataProvider() || !layer->nativeMesh() )
+    return;
+
   QgsMeshDataBlock vectorDatasetValues;
   QgsMeshDataBlock scalarActiveFaceFlagValues;
   bool vectorDataOnVertices;
@@ -1399,7 +1405,7 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( QgsM
   QgsMeshDatasetIndex datasetIndex = layer->activeVectorDatasetAtTime( rendererContext.temporalRange() );
 
   // Find out if we can use cache up to date. If yes, use it and return
-  int datasetGroupCount = layer->dataProvider()->datasetGroupCount();
+  int datasetGroupCount = layer->dataProvider() ? layer->dataProvider()->datasetGroupCount() : 0;
   const QgsMeshRendererVectorSettings vectorSettings = layer->rendererSettings().vectorSettings( datasetIndex.group() );
   QgsMeshLayerRendererCache *cache = layer->rendererCache();
 

@@ -216,6 +216,13 @@ void QgsStackedBarDiagram::renderDiagram( const QgsFeature &feature, QgsRenderCo
   }
   if ( mApplySpacingAdjust )
     scaledMaxVal -= totalSpacing;
+  if ( qgsDoubleNear( total, 0.0 ) )
+  {
+    // every category evaluated to zero (or nothing survived evaluation) —
+    // the scalings below divide by total, and NaN/Inf painter coordinates
+    // are worse than drawing nothing at all.
+    return;
+  }
 
   double axisOffset = 0;
   if ( !negativeValues.isEmpty() )

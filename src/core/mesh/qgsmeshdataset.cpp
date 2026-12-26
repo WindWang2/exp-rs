@@ -603,6 +603,25 @@ void QgsMeshDatasetGroupTreeItem::removeChild( QgsMeshDatasetGroupTreeItem *item
   delete item;
 }
 
+void QgsMeshDatasetGroupTreeItem::remapDatasetGroupIndexesAfterRemoval( int removedIndex )
+{
+  // copy the list first: deleting a child unlinks it from mChildren in its destructor
+  const QList<QgsMeshDatasetGroupTreeItem *> childrenSnapshot = mChildren;
+  for ( QgsMeshDatasetGroupTreeItem *childItem : childrenSnapshot )
+  {
+    if ( childItem->mDatasetGroupIndex == removedIndex )
+      delete childItem;
+    else
+      childItem->remapDatasetGroupIndexesAfterRemoval( removedIndex );
+  }
+  if ( mDatasetGroupIndex > removedIndex )
+    --mDatasetGroupIndex;
+  // rebuild the lookup with the shifted keys
+  mDatasetGroupIndexToChild.clear();
+  for ( QgsMeshDatasetGroupTreeItem *childItem : std::as_const( mChildren ) )
+    mDatasetGroupIndexToChild[childItem->datasetGroupIndex()] = childItem;
+}
+
 QgsMeshDatasetGroupTreeItem *QgsMeshDatasetGroupTreeItem::child( int row ) const
 {
   if ( row >= 0 && row < mChildren.count() )
@@ -902,7 +921,7 @@ QgsMeshDataBlock QgsMeshMemoryDataset::areFacesActive( int faceIndex, int count 
   if ( active.isEmpty() || ( faceIndex < 0 ) || ( faceIndex + count > active.size() ) )
     ret.setValid( true );
   else
-    ret.setActive( active );
+    ret.setActive( active.mid( faceIndex, count ) );
   return ret;
 }
 

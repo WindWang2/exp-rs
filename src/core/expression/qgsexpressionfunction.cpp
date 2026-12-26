@@ -2120,11 +2120,10 @@ static QVariant fcnValidateFeature( const QVariantList &values, const QgsExpress
   }
   else
   {
-    //first node is layer id or name
-    QgsExpressionNode *node = QgsExpressionUtils::getNode( values.at( 0 ), parent );
-    ENSURE_NO_EVAL_ERROR
-    layer = node->eval( parent, context );
-    ENSURE_NO_EVAL_ERROR
+    // the function is registered WITHOUT lazyEval, so values.at(0)
+    // already IS the evaluated layer id/name — the former getNode()+eval
+    // hop treated the string as an unevaluated AST node and always errored
+    layer = values.at( 0 );
   }
 
   QgsFeature feature;
@@ -2196,11 +2195,9 @@ static QVariant fcnValidateAttribute( const QVariantList &values, const QgsExpre
   }
   else
   {
-    //first node is layer id or name
-    QgsExpressionNode *node = QgsExpressionUtils::getNode( values.at( 1 ), parent );
-    ENSURE_NO_EVAL_ERROR
-    layer = node->eval( parent, context );
-    ENSURE_NO_EVAL_ERROR
+    // same as fcnValidateFeature: no lazyEval — values.at(1) is already
+    // the evaluated layer id/name, not an AST node
+    layer = values.at( 1 );
   }
 
   QgsFeature feature;
