@@ -28,6 +28,10 @@
 #else
 #include <sys/wait.h>
 #include <unistd.h>
+// getentropy(3) is declared in <sys/random.h> on both glibc and macOS —
+// <unistd.h> does not expose it on macOS, where the vault nonce code
+// below failed to compile (Tier 3 macOS leg red on master).
+#include <sys/random.h>
 #endif
 
 namespace fs = std::filesystem;
