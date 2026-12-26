@@ -398,24 +398,13 @@ TEST_CASE( "committed contract graph snapshot mirrors the live surface",
     // Every rs: record must be welded into the graph snapshot (132 = the
     // 10.0 surface + the census-2.0 coverage sweep).
     CHECK( contractsInGraph >= 132 );
-    // KNOWN scanner-scope gap (documented, platform-9-owned surface): the
-    // graph's operator nodes come from OperatorParamScanner, which covers
-    // src/operators only and does not parse lambda registrations / inline
-    // schema bodies. The four io: fabric operators used to be absent for
-    // this reason but are registered src/operators sources, so the graph
-    // snapshot was regenerated with them (they are welded in now); the
-    // remaining gap is the cartography: adapters, whose tools are registered
-    // through lambdas / inline schema bodies the scanner does not parse.
-    // cartography:produce joined the set on master: it carries a contract
-    // record (determinism_census) but no operator node — the same
-    // scanner-scope gap as the other cartography: adapters.
-    // The missing set must be EXACTLY these six: growth means a new record
-    // lost its graph node.
-    std::set<std::string> expectedMissing = {
-        "cartography:compose",  "cartography:preflight", "cartography:validate",
-        "cartography:repair",   "cartography:export",    "cartography:produce",
-    };
+    // The former KNOWN scanner-scope gap is closed: the operator scanner
+    // covers src/agent/cartography since the 2026-12-09 sweep, and the six
+    // cartography: adapters (compose / preflight / validate / repair /
+    // export / produce) are welded into the snapshot since #2474. Every
+    // first-party contract record carries an operator node — a record
+    // without one is a regression, never a known gap.
     for ( const std::string &id : graphMissing )
-        CHECK( expectedMissing.erase( id ) == 1 );
-    CHECK( expectedMissing.empty() );
+        UNSCOPED_INFO( "contract record without a graph operator node: " << id );
+    CHECK( graphMissing.empty() );
 }
