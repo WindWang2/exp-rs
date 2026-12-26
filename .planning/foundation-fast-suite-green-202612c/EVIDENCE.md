@@ -72,3 +72,10 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 | P3 | `rs:recode` 的调色板范围检查不可达：`parseRecodeMap`（:131-148，sweep W1-23 `d25e785fa7`）已无条件拒绝越界目标，其后 :358-373 的 `dstId < 0 \|\| dstId > 65535` 分支与注释"does not apply when no color table will be written"均已过时 | `src/operators/rs/rs_recode_operator.cpp:358-373` | 与本 track 任何失败的修复无关（本 track 只对齐测试）；按 Surgical Changes 不动相邻代码 | 后续清理时删除死分支并改写注释 |
 | 2 | P3 | `rs:spectral_index` 位置回退未解析的角色以内部哨兵 0 进入 `validateBand`，用户看到 "SWIR2 band 0 is out of range (1-4)"（从未传过 0） | `src/operators/rs/rs_spectral_index_operator.cpp:470-476` | 同上；属诊断文案质量，非失败根因 | 未解析角色单独给出"该输入上无位置回退"的文案 |
+
+## 构建期故障记录（增量阶段，均为宿主/脚本层瞬时事件，非代码语义失败）
+
+| 事件 | 原始输出 | 诊断证据 | 处置 |
+| --- | --- | --- | --- |
+| 会话边界 SIGINT 中断 pass 1 | `BUILD_EXIT=130 at=00:30:52`，`ninja: build stopped: interrupted by user.`（@3430/12521） | `ps` 无残留构建进程；会话中断时宿主回收旧会话任务进程组 | 改用 `setsid nohup` 脱离会话的编排器；pass 2 `BUILD_EXIT=0 at=10:28:04`（`ninja` 无 `FAILED:`） |
+| 构建 #2 链接 `libqgis_gui` 报 `.dynstr` 偏移 | `/usr/bin/ld: src/gui/libqgis_gui.so.1.0.0: invalid string offset 279091845 >= 12815950 for section '.dynstr'`（`INC_BUILD_2_EXIT=1 at=13:07:39`，仅此 1 个 `FAILED:`） | `readelf --dyn-syms -W src/gui/libqgis_gui.so.1.0.0` → **exit 0**（`.so` 磁盘文件完好）；同库在其余目标链接中均成功；磁盘余量 270 GB | 不删库直接重跑 `cmake --build --preset linux-dev` 续链 → 接 `verify_wave8_fixes.sh` |
