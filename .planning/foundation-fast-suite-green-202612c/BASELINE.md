@@ -299,3 +299,56 @@ a1029d69d9 fix(sweep): dispose W4 second-wave production clusters (295 findings)
 
 （占位：命令、summary.json 计数、逐条对号表、#2865 六组断言原文、35 条跳过登记）
 
+
+## 8. 构建等待期静态预判（只读；基线复跑为权威，本节只是工作假设）
+
+每条给出"证据命令 → 预判"。`already-fixed` = 归属 PR 合入后树内已含修复；`fix-here` = 仍会红、落在本 track 写范围；`deferred-04` = 归 04。
+
+| 条目 | 证据 | 预判 |
+| --- | --- | --- |
+| 表 2 数据类 16 条（#1 #2 #3 #5 #6 #8 #9 #10 #11 #12 #13 #14 #15 #16 #17 #18） | 04 worktree `GOAL.md` 写范围逐项点名；`git -C <04> status` 已在改 recipes / benchmarks / labs / 扫描器 / `SicnuCatchAddTests.cmake` / `tools/X-UI-02/baseline.json` | **deferred-owned-by-04**（D-017） |
+| 表 2 #7 QSS 对比度 | `python3 -I /tmp/qss_contrast_c.py`：深色 13.45 / 7.30 / 6.46；深色头为紧凑格式（`04e997426a` 原设计），解析器为 sweep `53365ee384` 新写 | **fix-here**（测试解析器兼容两种头格式，D-019） |
+| `cn_products: … band-truth authority` | sweep W2b-03 `70a6e7d9a2` 删 "fabricated Gaofen FWHM values"；`test_buildci_swarm_w2b_03.cpp:160` 钉 `CHECK_FALSE(contains("fwhm_nm"))` | **fix-here**（`test_cn_products.cpp:1066-1067` 测试对齐，D-020） |
+| `cn_fixtures: golden products parse…` | `cbers.json` 为 B5–B8（W2b-03 同一裁定），golden 仍 B1–B4 | **fix-here**（golden `band_roles` 对齐，D-008） |
+| T3#5 `F-S-operators-rs-07-02` recode | sweep W1-23 `d25e785fa7`（12-07）"bounds target ids"；`test_operators_swarm_w1_23.cpp:125` 对无调色板栅栏断言 70000 → `InvalidParameter`；`parseRecodeMap`（:231）先于调色板检查拒绝 | **fix-here**（`test_operators_swarm_p2_misc.cpp` 测试对齐到有界契约，待记 D-0xx） |
+| T3#15 `build wiring drift: test TUs include…` | `grep -n "^#include <Q" tests/test_conversation_{fork_export,list}.cpp`：无 `<QJsonValue>`，而 :62 / :55 用 `QJsonValue::Null`；Rule 12（`test_build_wiring_drift.cpp:2882`）要求直接 include | **fix-here**（两文件各加一行） |
+| T3#16 `… Q_OBJECT embeds have moc output available` | `check_embed_automoc`（:2969）逐目标判定，静态无法定论 | 待基线 INFO 列表 |
+| T3#2 `WFC-3 … trailing value flag` | `src/cli/cli_commands.cpp:2647` 通用 `args[i] + " needs a value"` → `--bytes needs a value` | already-fixed（#2863）待基线确认 |
+| T3#10 `http provider refuses on a thread without an event dispatcher` | `tests/test_provider_http.cpp:439` 已被 #2867 改写为 "http provider marshals worker threads onto the session dispatcher"（#2807 契约） | 旧用例名不复存在 → 待基线确认 |
+| T3#30 `rs:infer runs an identity ONNX model end-to-end` | `tests/test_rs_operators.cpp:407` 仍用 `QFileInfo(__FILE__).absolutePath()`；第六波 `777055e8a7` 的迁移 hunk（→ `qEnvironmentVariable("SICNU_SOURCE_DIR") + "/tests"`）未进 master；master 的 `cmake/SicnuTestEnv.cmake:183-190` 已注入 `SICNU_SOURCE_DIR` | **fix-here**（套用该 hunk） |
+| T3#27 `RS endmember PPI ignores large sentinel NoData (#467)` | 夹具有效像素恒为 (10,10,10,10)；产品 `endmember_extraction.cpp:85` 自 #2370 拒绝零方差输入 | **fix-here**（夹具给受控方差；oracle 改为"端元谱 ∈ 有效像素取值集合、绝不引用 0 号像素"，须实跑定稿） |
+| T3#28 `RS kmeans scale=false…(AG5-1)` | 夹具只保证全局最优无平局，不保证初值无关（以 A、C 为初始中心会停在 {A,B}/{C,D} 局部最优） | **fix-here**（初值无关夹具或钉定 init；须实跑定稿） |
+| T3#29 `Spectral index refuses degenerate positional duplicate bands` | 产品 `rs_spectral_index_operator.cpp:438-459` 的退化守卫要求两角色解析到同一波段；位置回退不再钳位后 swir2 解析为 0 → `validateBand`（:470-476）先以 "SWIR2 band 0 is out of range" 拒绝 | **fix-here**（测试对齐为 typed 拒绝且点名 SWIR2；"band 0" 泄漏内部哨兵 → OUT_OF_SCOPE P3） |
+| T3#26 `DatasetStore: latestAnnotationTip picks the newest chain tip` | 当前树 `tests/test_data_swarm_w1_15.cpp:150-152` 已先 `addSamples` 再 `addAnnotation`（#2871 带入） | already-fixed 待基线确认 |
+| T3#16 / #25 / #1 / #6 / #7 / #8 / #9 / #22 / #23 / #24 | 静态无法定论（GUI / perf / 退出期 SIGABRT / 扫描器） | 待基线复现后归因 |
+
+## 9. 契约复核结论（R9–R10；20 条，逐条有据）
+
+复核问题：#2875 把这 20 条测试的断言对齐到了"当前实现的契约"——当前实现是否即设计意图？每条给出结论（**确认当前契约** / 改回并修复产品侧）与依据。依据取自：产品源码中的契约注释、头文件的契约文档、引入该行为的提交及其自带的回归用例、测试自身对夹具变化的说明。
+
+| # | 用例 | 结论 | 依据 |
+| --- | --- | --- | --- |
+| 1 | `Adversarial M3 - B06 Iteration 2` | 确认当前契约 | `src/geospatial/util/atomic_fs.h:143-147`：`recoverDatasetGroup` "Returns true if recovery was performed, false if no journal was present" —— 没有任何 refuse 语义；reader 侧闸门是另一函数 `throwIfInterruptedPublish`（R15-B B13，:124-129）。测试现断言 `recovered == true` 且 journal/备份清理（`test_adversarial_m3.cpp:369-374`）。sweep `7b38017431` 断言的是从未存在的语义 |
+| 2 | `Compiled labs ≡ hand-authored reference recipes` | 确认当前契约 | 参考配方须带配方 schema 的契约字段：`tests/data/scientific_recipes/reference/lab.lab02_spectral_analysis.json` 的 `preflight.required_assets` / `required_operators` 已填充、intent 走 `goal_pattern` 词表；旧参考先于该契约（无 depends_on、空 preflight、lab-slug intent） |
+| 3 | `Equivalence is asymmetric-proof: diffs are caught` | 确认当前契约 | 阳性对照需要与 #2 同样的对齐参考，否则对照比较的是参考文件的陈旧而非编译器差异 |
+| 4 | `Happy path: lab02 compiles to a full ScientificRecipe` | 确认当前契约 | intent 是 harness 词表，自 `1c68d9ab11`（2026-12-09）起；由 `tests/test_mixed_swarm_w4_49.cpp:82`（`goal_pattern.intent = "ndvi"`）与 :142 "W4-49 compiler emits harness intent vocabulary" 钉定 |
+| 5 | `ImageFusion Benchmark: Bounded Memory & Performance` | 确认当前契约 | 148 MiB 增长来自 GDAL 块缓存（默认 = 物理内存的 5%，随宿主内存变化）保留已写块，非产品泄漏；`tests/test_perf_fusion.cpp:123-127` 以 RAII 把缓存钉到 32 MiB 并在退出恢复。被测性质（算法自身 RSS 不随栅格尺寸增长）不变，且消除了对宿主内存的依赖 |
+| 6 | `OrthorectificationDialog rapid layer switches keep only the freshest verdict (F7)` | 确认当前契约 | 夹具真实性：GTiff 只持久化能序列化进 RPCCoefficient 的完整 RPC 域，孤立键关闭即丢（`tests/test_orthorectification_dialog.cpp:377-380` 注释）；改为写完整 14 键域。"只保留最新裁定"的 oracle 不变 |
+| 7 | `Quality: no dimensions provided -> neutral score` | 确认当前契约 | `src/processing/algorithms/mosaic_quality.cpp:52-54` 自 `2eb3809a08` 起明文 "No quality dimension provided: genuinely neutral 0.5, neither the best nor the worst quality evidence" |
+| 8 | `RsMultiresSegmenter: Compactness vs smoothness effect` | 确认当前契约 | 直条夹具按构造无法分离两个形状项（3 == 3），原断言从未检验过它声称的性质；L 形夹具才是两项分歧的场景（`tests/test_obia_segmentation.cpp:251-258`）。oracle 增强 |
+| 9 | `Spectral 11 chain: PPI table -> analysis -> sparse unmixing keeps provenance` | 确认当前契约 | `convergedFraction` 是 [0,1] 的诊断分数（`src/operators/rs/rs_sparse_unmixing_operator.h:28-29` 把它列在返回的诊断项里）；sweep `7b38017431` 的 0.5 门槛无契约依据（文档化默认 2000 it / 1e-8 下实测 0.326） |
+| 10 | `Tier 1 - #783: DEM flow accumulation preserves NoData sentinel` | 确认当前契约 | `flowDirections` 以（有限）哨兵标记 NoData 元素，被遮蔽元素保持哨兵（`tests/test_e2e_open_issues.cpp:206-240` 注释 "masked cells keep the sentinel"）；sweep 断言非有限值与 #783 的议题（NoData 不得被当作山脊）无关 |
+| 11 | `Tier 1 - #809: Remote GDALOpenEx HTTP timeout config` | 确认当前契约 | 上界 12 s → 30 s 的依据是探针自身声明的重试组成：2 个请求组 ×（3×1 s 连接超时 + 1.0 s + 退避）≈ 13 s 确定性（实测 12.83 s），见 `tests/test_e2e_open_issues.cpp:794-800` 注释。旧上界低于探针固有成本，任何代码健康状态下都不可能通过；30 s 仍远低于 #809 所针对的无界 TCP/GDAL 停滞 |
+| 12 | `Tool catalog export stays within the context budget` | 确认当前契约 | `tests/test_catalog_size.cpp:196-206`：预算 288 → 320 KiB（约 +10%）并按同比上调下界 250 → 278 KiB；逐算子上限 6 KiB 不变（最大项 4,430 B），增长来自逐条校验描述（297,193 B / 191 算子）。回归主护栏（逐项上限 + 防缩水下界）保留 |
+| 13 | `a scene without NIR blocks preflight and the session refuses to execute` | 确认当前契约 | 计划阶段拒绝 `INVALID_PLAN` 是长期契约：`draft.valid=false` 发生在任何 preflight 阶段之前（`tests/test_r28_t03_production_seams.cpp:252-300`，:43-49 注释）。sweep `53365ee384` 钉的 `PREFLIGHT_BLOCKED` 从未可达；现契约更早且更严 |
+| 14 | `checkpoint publish fault point: crash between write and rename leaves no partial state (M6)` | 确认当前契约 | W1-39 覆盖契约（`3c628c6404`，2026-12-08）：检查点的 step plans 必须恰好覆盖定义；旧夹具对 2 步定义不带任何 step plan（`tests/test_execution_plane_9.cpp:1087-1089`） |
+| 15 | `export and produce gating follows draft/composed readiness` | 确认当前契约 | 门控自 `a1029d69d9` 起取自活事实：导出需要已编译布局（`tests/test_r25_d_cartography_dock.cpp:84-87`：未布局时导出禁用且 tooltip 说明 "Compose"），布局后启用 |
+| 16 | `oversized and unreadable candidates are typed skips` | 确认当前契约 | W1-18 加固（`71f30a8d67`，2026-12-07）起，不可读的**根**从 search 抛 typed `OpenFailed`，而不是回答一个静默的空目录；非根的不可读候选仍是跳过（`tests/test_r35_t03_data_io_catalog.cpp:286-299`）。标题里的 "typed skips" 对根目录一例已不准确（为 typed failure，更严），断言正确 |
+| 17 | `phenologyThreshold keeps metrics consistent across a year boundary (wrapped season)` | 确认当前契约 | `src/processing/algorithms/temporal/temporal_fit.h:172-173`："a season that crosses the calendar-year boundary is one continuous range, not a wrapped doy window"；sweep `7b38017431` 钉的 `los == 72` 建立在一个 t 轴并非日偏移的夹具上 |
+| 18 | `phenology_multi: double-cropping pixel reports two cycles` | 确认当前契约 | 收割年循环排名：`temporal_fit.h:174-179` `PhenologyCycle::seasonYear` = "harvest year = calendar year of the window END"。标题的 "two cycles" 指像素每年两熟（`c1Valid` / `c2Valid` == 1 已断言）；`cycle_count == 3` 是 2021-10 峰的窗口延伸到 2022-01-04 样本后被归入 2022 的边界产物（`tests/test_temporal_operators_ti11.cpp:399-405` 注释）。sweep `53365ee384` 钉的 2 从未可达 |
+| 19 | `rs:temporal_smooth E2E: dated stack to smoothed bands, reproducible` | 确认当前契约 | 算子自 Platform 3.0（`bd96a42f01`，2026-09-05）起声明 NaN 输出 NoData：`src/operators/rs/rs_temporal_smooth_operator.cpp:395`，帮助文本 :99 / :218 "NaN gaps stay NaN"。sweep `7b38017431` 钉的 -9999.0 产品从未交付过 |
+| 20 | `stale reconciliation closes dead executions from checkpoint evidence` | 确认当前契约 | 同 #14 的 W1-39 覆盖契约：旧夹具的 plan 指向定义中不存在的 step（`tests/test_mlops8_e2e.cpp:451-453`） |
+
+汇总：**确认当前契约 20 / 改回并修复产品侧 0 / open 0**。
+
+复核方法说明：以上依据均为静态取证（读源码/头文件/提交记录/测试自述）。其中 8 条的裁决方是后到的 sweep（`7b38017431` / `53365ee384`，2026-12-08/10 的 test-oracle 扫改）与更早或同批的产品契约之间的冲突 —— 一律以**有源码契约注释或自带回归用例的一方**为准。
