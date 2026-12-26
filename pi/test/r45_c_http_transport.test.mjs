@@ -44,8 +44,11 @@ import { BRIDGE_ERRORS, HTTP_TRANSPORT_ENV, McpBridge, parseHttpEndpoint } from 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const fakeServer = join(here, "fake_mcp_server.mjs");
+// The desktop binary behind `--mcp-http <port>` is located by build path
+// only — NOT through EXP_RS_MCP_BIN: across this suite that variable names
+// whatever stands in for the server on `--mcp` (the surface_mcp_host test
+// binary, for the other e2e suites), and a stand-in has no HTTP entry.
 const appCandidates = [
-  process.env.EXP_RS_MCP_BIN ?? "",
   join(repoRoot, ".build", "linux-dev", "sicnu_geo_rs"),
   join(repoRoot, "build-dev", "sicnu_geo_rs"),
   join(repoRoot, "build", "sicnu_geo_rs"),
