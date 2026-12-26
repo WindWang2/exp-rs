@@ -51,7 +51,8 @@ class AgentToolCallCard final : public QFrame
       area->viewport()->setProperty( "rsSurface", "panel" );
       area->setWidgetResizable( true );
       area->setFrameShape( QFrame::NoFrame );
-      area->setMaximumHeight( 180 );
+      area->setMaximumHeight(
+          area->fontMetrics().lineSpacing() * 10 + area->frameWidth() * 2 + 12 );
       area->hide();
       m_details = new QLabel( initialStatus, area );
       m_details->setObjectName( QStringLiteral( "ToolCallCardDetails" ) );

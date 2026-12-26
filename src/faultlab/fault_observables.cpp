@@ -195,7 +195,11 @@ void measureExtras( const FaultGrid &grid, ObservableSet &out )
         double cellSize = 4.0;
         if ( extras.isMember( "leakage_cell_size" ) && extras["leakage_cell_size"].isNumeric() )
         {
-            cellSize = extras["leakage_cell_size"].asDouble();
+            const double candidate = extras["leakage_cell_size"].asDouble();
+            if ( std::isfinite( candidate ) && candidate > 0.0 )
+            {
+                cellSize = candidate;
+            }
         }
         std::vector<std::pair<double, double>> trainCells;
         std::vector<std::pair<double, double>> testCells;

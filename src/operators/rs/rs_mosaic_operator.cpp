@@ -252,6 +252,14 @@ Json::Value RsMosaicOperator::run(const Json::Value& params, RSOperatorContext& 
                     + "); resample the inputs to a common resolution before mosaicking");
         }
 
+        const bool xDirMismatch = (gt[1] * refPixelW <= 0.0);
+        if (xDirMismatch) {
+            throw RSOperatorError(
+                ErrorCode::InvalidInputData,
+                "Raster X-axis orientation mismatch between " + metaList[0].path + " and "
+                    + metaList[static_cast<size_t>(i)].path + "; resample/reproject to a common orientation before mosaicking");
+        }
+
         const bool yDirMismatch = (gt[5] * refPixelH <= 0.0);
         if (yDirMismatch) {
             throw RSOperatorError(
@@ -295,7 +303,7 @@ Json::Value RsMosaicOperator::run(const Json::Value& params, RSOperatorContext& 
     }
 
     std::array<double, 6> outGT{};
-    outGT[0] = unionMinX;
+    outGT[0] = (refPixelW < 0) ? unionMaxX : unionMinX;
     outGT[1] = refPixelW;
     outGT[2] = metaList[0].geotransform[2];
     outGT[3] = (refPixelH < 0) ? unionMaxY : unionMinY;
@@ -304,7 +312,9 @@ Json::Value RsMosaicOperator::run(const Json::Value& params, RSOperatorContext& 
 
     for (int i = 0; i < inputCount; ++i) {
         const auto& gt = metaList[static_cast<size_t>(i)].geotransform;
-        const double subX = (gt[0] - unionMinX) / std::abs(refPixelW);
+        const double subX = (refPixelW < 0)
+                                ? (unionMaxX - gt[0]) / std::abs(refPixelW)
+                                : (gt[0] - unionMinX) / std::abs(refPixelW);
         const double subY = (refPixelH < 0)
                                 ? (unionMaxY - gt[3]) / std::abs(refPixelH)
                                 : (gt[3] - unionMinY) / std::abs(refPixelH);

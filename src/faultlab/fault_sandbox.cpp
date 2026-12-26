@@ -1,6 +1,7 @@
 // fault_sandbox.cpp — the sandbox contract (see header).
 #include "fault_sandbox.h"
 
+#include "platform/portable.h"
 #include "util/canonical_json.h"
 
 #include <atomic>
@@ -36,7 +37,7 @@ std::string uniqueSandboxName()
 FaultResult<FaultSandbox> FaultSandbox::create( const std::string &root )
 {
     std::error_code ec;
-    fs::path base = root.empty() ? fs::temp_directory_path( ec ) : fs::path( root );
+    fs::path base = root.empty() ? fs::temp_directory_path( ec ) : sicnu::portable::pathFromUtf8( root );
     if ( ec )
     {
         return makeError<FaultSandbox>( "faultlab.sandbox_failed",
@@ -49,11 +50,12 @@ FaultResult<FaultSandbox> FaultSandbox::create( const std::string &root )
         if ( fs::create_directory( candidate, ec ) )
         {
             FaultSandbox sandbox;
-            sandbox.mPath = candidate.string();
+            sandbox.mPath = sicnu::portable::pathToUtf8( candidate );
             sandbox.mActive = true;
             return makeOk( std::move( sandbox ) );
         }
-        if ( ec && !fs::exists( candidate ) )
+        std::error_code existsEc;
+        if ( ec && !fs::exists( candidate, existsEc ) )
         {
             return makeError<FaultSandbox>( "faultlab.sandbox_failed",
                                             "cannot create the sandbox directory: " + ec.message() );
@@ -100,14 +102,14 @@ void FaultSandbox::cleanup()
         return;
     }
     std::error_code ec;
-    fs::remove_all( mPath, ec );
+    fs::remove_all( sicnu::portable::pathFromUtf8( mPath ), ec );
     mActive = false;
 }
 
 bool FaultSandbox::verifyNoResidue() const
 {
     std::error_code ec;
-    return !fs::exists( mPath, ec ) && !ec;
+    return !fs::exists( sicnu::portable::pathFromUtf8( mPath ), ec ) && !ec;
 }
 
 FaultGrid FaultSandbox::copyOf( const FaultGrid &source )

@@ -9,6 +9,7 @@
 #include "runtime/chunk/memory_planner.h"
 #include "runtime/exec/execution_governor.h"
 
+#include "platform/portable.h"
 #include "processing/framework/output_committer.h"
 #include <QFile>
 #include <QFileInfo>
@@ -186,15 +187,17 @@ ChunkedRunResult runResumable( const TileRunSpec &spec, RSOperatorContext &conte
                                const ChunkedRunOptions &options )
 {
     // GCC 16 rejects a ?: mixing filesystem::path and std::string operands —
-    // type both arms explicitly.
-    std::filesystem::path workDir = std::filesystem::path( context.workDir().empty()
-                                                               ? std::filesystem::temp_directory_path()
-                                                               : std::filesystem::path( context.workDir() ) );
+    // type both arms explicitly. Decode UTF-8 through pathFromUtf8/pathToUtf8
+    // so non-ASCII Windows paths survive round-trips (#2938).
+    std::filesystem::path workDir = context.workDir().empty()
+                                        ? std::filesystem::temp_directory_path()
+                                        : sicnu::portable::pathFromUtf8( context.workDir() );
     const std::string scratchRoot =
-        options.scratchRoot.empty() ? workDir.generic_string() : options.scratchRoot;
+        options.scratchRoot.empty() ? sicnu::portable::pathToUtf8( workDir ) : options.scratchRoot;
     const std::string stateBase =
         options.resumeStateBase.empty()
-            ? ( workDir / ( "chunked-" + tileRunIdentityKey( spec.identity ) ) ).generic_string()
+            ? sicnu::portable::pathToUtf8(
+                  workDir / sicnu::portable::pathFromUtf8( "chunked-" + tileRunIdentityKey( spec.identity ) ) )
             : options.resumeStateBase;
 
     ResumableTileRun::Config cfg;

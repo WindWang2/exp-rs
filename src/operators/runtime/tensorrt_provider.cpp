@@ -15,6 +15,7 @@
 #include "operators/runtime/tensorrt_provider.h"
 
 #include "operators/framework/rs_operator_error.h"
+#include "platform/portable.h"
 
 #ifdef SICNU_WITH_TENSORRT
 
@@ -95,7 +96,7 @@ class TensorRtRuntime final : public IModelRuntime
           *error = "cudaSetDevice failed for index " + std::to_string( m_cudaIndex );
         return false;
       }
-      std::ifstream file( enginePath, std::ios::binary );
+      std::ifstream file( sicnu::portable::pathFromUtf8( enginePath ), std::ios::binary );
       if ( !file )
       {
         if ( error )

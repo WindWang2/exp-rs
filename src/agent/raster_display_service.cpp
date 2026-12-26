@@ -22,10 +22,12 @@
 #include <QColor>
 #include <QDebug>
 #include <QFileInfo>
+#include <QFutureWatcher>
+#include <QThreadPool>
 #include <QVector>
+#include <QtConcurrent/QtConcurrentRun>
 #include <cmath>
 #include <memory>
-#include <thread>
 #include <vector>
 
 #include <gdal_priv.h>
@@ -33,6 +35,56 @@
 namespace sicnu::agent {
 
 namespace {
+
+struct ContrastBandStats
+{
+  int slot = 0;
+  int band = 0;
+  double minValue = 0.0;
+  double maxValue = 0.0;
+};
+
+// Bounded worker pool for read-only GDAL statistics scans (#2937): avoids
+// detached std::thread lifetime hazards and unbounded concurrent GDAL I/O.
+QThreadPool &contrastEnhancementPool()
+{
+  static struct Pool
+  {
+    QThreadPool pool;
+    Pool() { pool.setMaxThreadCount( 1 ); }
+  } instance;
+  return instance.pool;
+}
+
+std::vector<ContrastBandStats> computeContrastBandStats( const QString &source,
+                                                         const QVector<QPair<int, int>> &slotBands )
+{
+  std::vector<ContrastBandStats> stats;
+  GDALDatasetH ds = GDALOpenEx( source.toUtf8().constData(),
+                                GDAL_OF_RASTER | GDAL_OF_READONLY,
+                                nullptr, nullptr, nullptr );
+  if ( !ds )
+    return stats;
+
+  for ( const auto &slotBand : slotBands )
+  {
+    GDALRasterBandH band = GDALGetRasterBand( ds, slotBand.second );
+    if ( !band )
+      continue;
+    double minMax[2] = { 0.0, 0.0 };
+    // Approximate statistics: GDAL samples/overviews instead of scanning
+    // every pixel — the same bounded-work contract the old synchronous
+    // 250000-sample cap documented, now off the GUI thread.
+    if ( GDALComputeRasterMinMax( band, TRUE, minMax ) == CE_None
+         && std::isfinite( minMax[0] ) && std::isfinite( minMax[1] )
+         && minMax[1] > minMax[0] )
+    {
+      stats.push_back( { slotBand.first, slotBand.second, minMax[0], minMax[1] } );
+    }
+  }
+  GDALClose( ds );
+  return stats;
+}
 
 std::unique_ptr<QgsContrastEnhancement> createBandEnhancement( QgsRasterDataProvider *provider, int band )
 {
@@ -827,128 +879,93 @@ void RasterDisplayService::scheduleContrastEnhancementUpdate( QgsRasterLayer *la
     return;
 
   // The worker re-opens the source with its own GDAL handle — never touching
-  // the layer's provider, which the GUI thread may be rendering through.
-  // Lifetime note: the service effectively lives as long as the application;
-  // the QPointer guard additionally drops completion delivery once the
-  // service or the layer is gone.
+  // the layer's provider, QPointer guards, or `this` off the GUI thread.
+  // Parenting the QFutureWatcher to `this` guarantees that destroying the
+  // service disconnects completion delivery safely on the GUI thread (#2937).
   QPointer<QgsRasterLayer> layerGuard( layer );
-  QPointer<RasterDisplayService> selfGuard( this );
-  std::thread( [selfGuard, layerGuard, source, slotBands]() {
-    struct BandStats
-    {
-      int slot = 0;
-      int band = 0;
-      double minValue = 0.0;
-      double maxValue = 0.0;
-    };
-    std::vector<BandStats> stats;
-    GDALDatasetH ds = GDALOpenEx( source.toUtf8().constData(),
-                                  GDAL_OF_RASTER | GDAL_OF_READONLY,
-                                  nullptr, nullptr, nullptr );
-    if ( ds )
-    {
-      for ( const auto &slotBand : slotBands )
-      {
-        GDALRasterBandH band = GDALGetRasterBand( ds, slotBand.second );
-        if ( !band )
-          continue;
-        double minMax[2] = { 0.0, 0.0 };
-        // Approximate statistics: GDAL samples/overviews instead of scanning
-        // every pixel — the same bounded-work contract the old synchronous
-        // 250000-sample cap documented, now off the GUI thread.
-        if ( GDALComputeRasterMinMax( band, TRUE, minMax ) == CE_None
-             && std::isfinite( minMax[0] ) && std::isfinite( minMax[1] )
-             && minMax[1] > minMax[0] )
-        {
-          stats.push_back( { slotBand.first, slotBand.second, minMax[0], minMax[1] } );
-        }
-      }
-      GDALClose( ds );
-    }
-    if ( stats.empty() || !selfGuard )
-      return;
-    RasterDisplayService *service = selfGuard.data();
-    QMetaObject::invokeMethod(
-      service,
-      [service, layerGuard, stats = std::move( stats )]() {
-        if ( !layerGuard )
-          return;
-        QgsRasterLayer *liveLayer = layerGuard.data();
-        QgsRasterRenderer *renderer = liveLayer->renderer();
-        if ( !renderer )
-          return;
+  auto *watcher = new QFutureWatcher<std::vector<ContrastBandStats>>( this );
+  connect( watcher, &QFutureWatcher<std::vector<ContrastBandStats>>::finished, this,
+           [this, watcher, layerGuard]() {
+             watcher->deleteLater();
+             const std::vector<ContrastBandStats> stats = watcher->result();
+             if ( stats.empty() || !layerGuard )
+               return;
+             QgsRasterLayer *liveLayer = layerGuard.data();
+             QgsRasterRenderer *renderer = liveLayer->renderer();
+             if ( !renderer )
+               return;
 
-        // The getters hand out const pointers, so copy the existing
-        // enhancement, move the limits onto the copy and hand ownership back
-        // to the renderer slot — but only when the renderer still maps the
-        // slot to the band the statistics were computed for (the user may
-        // have changed the composite while the worker scanned).
-        const auto withLimits = []( const QgsContrastEnhancement *enhancement,
-                                    double minValue, double maxValue )
-          -> QgsContrastEnhancement * {
-          if ( !enhancement )
-            return nullptr;
-          auto *copy = new QgsContrastEnhancement( *enhancement );
-          copy->setMinimumValue( minValue );
-          copy->setMaximumValue( maxValue );
-          return copy;
-        };
+             // The getters hand out const pointers, so copy the existing
+             // enhancement, move the limits onto the copy and hand ownership back
+             // to the renderer slot — but only when the renderer still maps the
+             // slot to the band the statistics were computed for (the user may
+             // have changed the composite while the worker scanned).
+             const auto withLimits = []( const QgsContrastEnhancement *enhancement,
+                                         double minValue, double maxValue )
+               -> QgsContrastEnhancement * {
+               if ( !enhancement )
+                 return nullptr;
+               auto *copy = new QgsContrastEnhancement( *enhancement );
+               copy->setMinimumValue( minValue );
+               copy->setMaximumValue( maxValue );
+               return copy;
+             };
 
-        bool applied = false;
-        if ( auto *mbc = dynamic_cast<QgsMultiBandColorRenderer *>( renderer ) )
-        {
-          for ( const auto &bandStats : stats )
-          {
-            if ( bandStats.slot == 1 && mbc->redBand() == bandStats.band )
-            {
-              if ( auto *ce = withLimits( mbc->redContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
-              {
-                mbc->setRedContrastEnhancement( ce );
-                applied = true;
-              }
-            }
-            else if ( bandStats.slot == 2 && mbc->greenBand() == bandStats.band )
-            {
-              if ( auto *ce = withLimits( mbc->greenContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
-              {
-                mbc->setGreenContrastEnhancement( ce );
-                applied = true;
-              }
-            }
-            else if ( bandStats.slot == 3 && mbc->blueBand() == bandStats.band )
-            {
-              if ( auto *ce = withLimits( mbc->blueContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
-              {
-                mbc->setBlueContrastEnhancement( ce );
-                applied = true;
-              }
-            }
-          }
-        }
-        else if ( auto *gray = dynamic_cast<QgsSingleBandGrayRenderer *>( renderer ) )
-        {
-          for ( const auto &bandStats : stats )
-          {
-            if ( bandStats.slot == 0 && gray->grayBand() == bandStats.band )
-            {
-              if ( auto *ce = withLimits( gray->contrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
-              {
-                gray->setContrastEnhancement( ce );
-                applied = true;
-              }
-            }
-          }
-        }
-        if ( !applied )
-          return;
+             bool applied = false;
+             if ( auto *mbc = dynamic_cast<QgsMultiBandColorRenderer *>( renderer ) )
+             {
+               for ( const auto &bandStats : stats )
+               {
+                 if ( bandStats.slot == 1 && mbc->redBand() == bandStats.band )
+                 {
+                   if ( auto *ce = withLimits( mbc->redContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+                   {
+                     mbc->setRedContrastEnhancement( ce );
+                     applied = true;
+                   }
+                 }
+                 else if ( bandStats.slot == 2 && mbc->greenBand() == bandStats.band )
+                 {
+                   if ( auto *ce = withLimits( mbc->greenContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+                   {
+                     mbc->setGreenContrastEnhancement( ce );
+                     applied = true;
+                   }
+                 }
+                 else if ( bandStats.slot == 3 && mbc->blueBand() == bandStats.band )
+                 {
+                   if ( auto *ce = withLimits( mbc->blueContrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+                   {
+                     mbc->setBlueContrastEnhancement( ce );
+                     applied = true;
+                   }
+                 }
+               }
+             }
+             else if ( auto *gray = dynamic_cast<QgsSingleBandGrayRenderer *>( renderer ) )
+             {
+               for ( const auto &bandStats : stats )
+               {
+                 if ( bandStats.slot == 0 && gray->grayBand() == bandStats.band )
+                 {
+                   if ( auto *ce = withLimits( gray->contrastEnhancement(), bandStats.minValue, bandStats.maxValue ) )
+                   {
+                     gray->setContrastEnhancement( ce );
+                     applied = true;
+                   }
+                 }
+               }
+             }
+             if ( !applied )
+               return;
 
-        liveLayer->triggerRepaint();
-        if ( service->m_canvas )
-          service->m_canvas->refresh();
-        service->incrementRevision();
-      },
-      Qt::QueuedConnection );
-  } ).detach();
+             liveLayer->triggerRepaint();
+             if ( m_canvas )
+               m_canvas->refresh();
+             incrementRevision();
+           } );
+  watcher->setFuture( QtConcurrent::run( &contrastEnhancementPool(),
+    [source, slotBands]() { return computeContrastBandStats( source, slotBands ); } ) );
 }
 
 } // namespace sicnu::agent

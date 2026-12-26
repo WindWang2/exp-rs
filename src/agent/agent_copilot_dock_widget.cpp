@@ -1595,7 +1595,8 @@ void AgentCopilotDockWidget::appendPlanApprovalCard( const QJsonObject &planJson
   parameters->setAccessibleName( tr( "Workflow plan parameters" ) );
   parameters->setReadOnly( true );
   parameters->setPlainText( QString::fromUtf8( QJsonDocument( planJson ).toJson( QJsonDocument::Indented ) ) );
-  parameters->setMaximumHeight( 180 );
+  parameters->setMaximumHeight(
+      parameters->fontMetrics().lineSpacing() * 10 + parameters->frameWidth() * 2 + 12 );
   parameters->hide();
   layout->addWidget( review );
   layout->addWidget( parameters );
