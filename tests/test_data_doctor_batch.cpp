@@ -12,6 +12,7 @@
   * sicnu::geo::appendDoctorAuditRecord — JSON-lines repair audit trail
  ***************************************************************************/
 
+#include "platform/portable.h"
 #include <random>
 #include "geospatial/doctor/data_doctor.h"
 #include "geospatial/doctor/data_doctor_audit.h"
@@ -46,12 +47,12 @@ std::string scratch( const std::string &name )
     ~RootCleaner() { std::error_code ec; fs::remove_all( root, ec ); }
   };
   static RootCleaner cleaner{ procRoot };
-  return dir.string();
+  return sicnu::portable::pathToUtf8( dir ); // TE-05-F05: UTF-8 path for project APIs
 }
 
 std::string makeGoodTif( const std::string &dir )
 {
-  const std::string path = ( fs::path( dir ) / "good.tif" ).string();
+  const std::string path = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "good.tif" );
   sicnu::geo::RasterWindow full;
   full.width = 32;
   full.height = 32;
@@ -65,7 +66,7 @@ std::string makeGoodTif( const std::string &dir )
 
 std::string makeGarbageTif( const std::string &dir )
 {
-  const std::string path = ( fs::path( dir ) / "garbage.tif" ).string();
+  const std::string path = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "garbage.tif" );
   std::ofstream out( path, std::ios::binary );
   out << "this is not a tiff";
   return path;
@@ -77,7 +78,7 @@ TEST_CASE( "runBatch returns one completed doctor report per input, in order", "
   const std::string dir = scratch( "ordered" );
   const std::string good = makeGoodTif( dir );
   const std::string garbage = makeGarbageTif( dir );
-  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+  const std::string missing = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "absent.tif" );
 
   const std::vector<sicnu::geo::DoctorBatchItem> items =
     sicnu::geo::runBatch( { good, garbage, missing } );
@@ -119,7 +120,7 @@ TEST_CASE( "runBatch reports not-yet-started files as cancelled when the batch i
 {
   const std::string dir = scratch( "cancel" );
   const std::string good = makeGoodTif( dir );
-  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+  const std::string missing = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "absent.tif" );
 
   // Path-aware predicate: cancel exactly the missing file, leave the good one
   // untouched (its phase-boundary checks see "false" for their own path).
@@ -160,7 +161,7 @@ TEST_CASE( "batchReportToJson aggregates states, counts and doctor_version", "[d
   const std::string good = makeGoodTif( dir );
 
   const std::string garbage = makeGarbageTif( dir );
-  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+  const std::string missing = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "absent.tif" );
 
   sicnu::geo::DoctorBatchOptions options;
   options.perFileTimeoutSeconds = 0; // zero budget: everything examined times out
@@ -197,7 +198,7 @@ TEST_CASE( "runBatchConcurrent completes every input in input order with bounded
   const std::string dir = scratch( "concurrent_ordered" );
   const std::string good = makeGoodTif( dir );
   const std::string garbage = makeGarbageTif( dir );
-  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+  const std::string missing = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "absent.tif" );
 
   const std::vector<sicnu::geo::DoctorBatchItem> items =
     sicnu::geo::runBatchConcurrent( { good, garbage, missing }, {}, {}, 2 );
@@ -250,7 +251,7 @@ TEST_CASE( "runBatchConcurrent honours path-aware cancellation for not-yet-start
 {
   const std::string dir = scratch( "concurrent_cancel" );
   const std::string good = makeGoodTif( dir );
-  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+  const std::string missing = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "absent.tif" );
 
   const std::vector<sicnu::geo::DoctorBatchItem> items =
     sicnu::geo::runBatchConcurrent(
@@ -366,7 +367,7 @@ TEST_CASE( "appendDoctorAuditRecord writes one JSON line per repair action",
            "[doctor][audit]" )
 {
   const std::string dir = scratch( "audit" );
-  const std::string auditPath = ( fs::path( dir ) / "doctor-audit.jsonl" ).string();
+  const std::string auditPath = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( dir ) / "doctor-audit.jsonl" );
 
   sicnu::geo::DoctorAuditRecord first;
   first.operatorId = "io:build_overviews";

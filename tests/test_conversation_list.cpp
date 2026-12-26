@@ -34,7 +34,9 @@ void ensureApplication()
     static int argc = 1;
     static char applicationName[] = "test_conversation_list";
     static char *argv[] = { applicationName, nullptr };
-    static QApplication application( argc, argv );
+    // TE-04-F07: process-lifetime heap QApplication avoids atexit static
+    // destruction-order hazards with QGIS globals (repo test idiom).
+    static auto *application = new QApplication( argc, argv );
     ( void ) application;
 }
 

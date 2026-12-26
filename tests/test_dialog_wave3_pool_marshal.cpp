@@ -106,11 +106,16 @@ TEST_CASE( "doctor dialog destroyed mid-examination survives the pool landing",
     // ASan and corrupts the heap under glibc).
     REQUIRE( sicnu_test::waitUntil(
         [] {
-            // Pump first: waitUntil evaluates the predicate before waiting,
-            // so the drain work must live inside the predicate itself.
+            // TE-05-F02: the old predicate returned true on its first call
+            // (with a fixed 5 ms slice) even when the pool task was still
+            // running. Pump, wait for actual pool completion (bounded 20 ms
+            // per tick inside waitUntil's 10 s budget), then pump again so
+            // the queued marshal landing is delivered before exiting.
+            auto &pool = sicnu::app::RsScanPool::instance().pool();
             QCoreApplication::processEvents();
-            sicnu::app::RsScanPool::instance().pool().waitForDone( 5 );
-            return true;
+            const bool poolDrained = pool.waitForDone( 20 );
+            QCoreApplication::processEvents();
+            return poolDrained;
         },
         10000, [] { return "pool drains and queued marshal is delivered"; } ) );
     SUCCEED( "dialog destroyed mid-flight: landing dropped without touching freed memory" );

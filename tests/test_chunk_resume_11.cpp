@@ -12,6 +12,7 @@
 //    committed tiles — no unwinding, no cleanup, exactly a process death.
 //    The parent then proves: committed tiles are never recomputed, the
 //    output is byte-equal to the truth file, and publication happens once.
+#include <charconv>
 #include <catch2/catch_test_macros.hpp>
 
 #include "runtime/chunk/resumable_tile_run.h"
@@ -105,9 +106,11 @@ struct CrashChildRunner
         const std::string crashAfterStr( crashAfter );
         if ( crashAfterStr.find_first_not_of( "0123456789" ) != std::string::npos )
             std::_Exit( 65 );
-        const int k = std::atoi( crashAfter );
-        if ( k <= 0 )
-            std::_Exit( 65 );
+        int k = 0;
+        const auto parsed = std::from_chars( crashAfterStr.data(),
+                                            crashAfterStr.data() + crashAfterStr.size(), k );
+        if ( parsed.ec != std::errc() || parsed.ptr != crashAfterStr.data() + crashAfterStr.size() || k <= 0 )
+            std::_Exit( 65 ); // TE-04-F09: overflow / out-of-range rejected without atoi UB
 
         TileRunSpec spec = childSpec();
         ResumableTileRun::Config cfg;

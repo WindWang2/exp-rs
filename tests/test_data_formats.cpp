@@ -1,4 +1,5 @@
 // Data Format tests — verify GDAL driver support for RS formats
+#include "platform/portable.h"
 #include <random>
 #include <catch2/catch_test_macros.hpp>
 
@@ -104,7 +105,7 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
 
     GDALDriverH enviDriver = GDALGetDriverByName("ENVI");
     REQUIRE(enviDriver != nullptr);
-    GDALDatasetH created = GDALCreate(enviDriver, dataPath.string().c_str(),
+    GDALDatasetH created = GDALCreate(enviDriver, sicnu::portable::pathToUtf8( dataPath ).c_str(),
                                       2, 2, 1, GDT_Float32, nullptr);
     REQUIRE(created != nullptr);
     const float pixels[4] = {1.0f, 2.0f, 3.0f, 4.0f};
@@ -112,7 +113,7 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
                          const_cast<float *>(pixels), 2, 2, GDT_Float32, 0, 0) == CE_None);
     GDALClose(created);
 
-    GDALDatasetH ds = GDALOpen(dataPath.string().c_str(), GA_ReadOnly);
+    GDALDatasetH ds = GDALOpen(sicnu::portable::pathToUtf8( dataPath ).c_str(), GA_ReadOnly);
     REQUIRE(ds != nullptr);
     CHECK(GDALGetRasterXSize(ds) == 2);
     CHECK(GDALGetRasterYSize(ds) == 2);
@@ -129,7 +130,7 @@ TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
     // The .hdr sidecar is metadata, not the openable raster payload. Require
     // the fixture to have produced one before checking the negative leg.
     REQUIRE(std::filesystem::exists(headerPath));
-    GDALDatasetH headerOnly = GDALOpen(headerPath.string().c_str(), GA_ReadOnly);
+    GDALDatasetH headerOnly = GDALOpen(sicnu::portable::pathToUtf8( headerPath ).c_str(), GA_ReadOnly);
     CHECK(headerOnly == nullptr);
     if (headerOnly)
         GDALClose(headerOnly);

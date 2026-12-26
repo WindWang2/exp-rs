@@ -78,6 +78,7 @@
 
 | 轮次 | 包 | 条目 | 处置 | 验证 | 状态 |
 |---|---|---|---|---|---|
+| R6 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R5 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R4 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
 | R3 | 内循环 | 见 BASELINE.md §2 中对应条目与下方明细 | 本轮处置已入台账；累计 fixed=0 | 见下方逐文件命令与结果 | 已记录 |
@@ -254,6 +255,47 @@ M  tests/test_results_panel_preview_dnd.cpp
 | `test_buildci_swarm_w6b_06` | 5 | 5 | 0 | 0 | PASS | `/tmp/te_run_r5.log` |
 
 统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r5.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r5.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
+
+
+
+### R6 明细（r6）
+
+R6 按 /tmp/te_rounds_plan.json 的 R6 16 条执行（11 fixed + 5 非代码：TE-04-F19 全文件无 start( 实证 not-reproduced，TE-04-F18 数据竞争无 TSan 不宜压测归 wontfix，另 3 条 source-contract/刻意 ADR 偏差门家族 wontfix）。TE-03-F08 初版 ==10 暴露 fixture 实际 6 轮收敛（原注释过时），改为对 max_iterations=3 精确断言 ==3 验证中途预算停止，test_mapspec 248/248 复测通过。
+
+本轮 commit 前 `git status --porcelain` 完整输出（暂存后状态 M 为已暂存）：
+```
+M  .planning/foundation-test-debt-p2p3-burn-202612b/BASELINE.md
+M  .planning/foundation-test-debt-p2p3-burn-202612b/EVIDENCE.md
+M  tests/test_cartography_quality.cpp
+M  tests/test_change_detection.cpp
+M  tests/test_chunk_resume_11.cpp
+M  tests/test_contract_fuzz_paths.cpp
+M  tests/test_contract_fuzz_payload.cpp
+M  tests/test_conversation_list.cpp
+M  tests/test_core_swarm_w2_09.cpp
+M  tests/test_core_swarm_w5_04.cpp
+M  tests/test_data_doctor_batch.cpp
+M  tests/test_data_formats.cpp
+M  tests/test_data_scale.cpp
+M  tests/test_dialog_wave3_pool_marshal.cpp
+```
+
+| 目标/CTest 组 | 用例数 | 通过 | 失败 | 跳过 | 结果 | 日志 |
+|---|---|---|---|---|---|---|
+| `test_mapspec` | 248 | 248 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_core_swarm_w2_09` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_contract_fuzz_payload` | 10 | 10 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_core_swarm_w5_04` | 42 | 42 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_change_detection` | 42 | 42 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_conversation_list` | 1 | 1 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_chunk_resume_11` | 8 | 8 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_contract_fuzz_paths` | 4 | 4 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_dialog_wave3_pool_marshal` | 2 | 2 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_data_scale` | 13 | 13 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_data_formats` | 3 | 3 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+| `test_data_doctor_batch` | 12 | 12 | 0 | 0 | PASS | `/tmp/te_run_r6.log` |
+
+统一复跑命令：`QT_QPA_PLATFORM=offscreen ctest --preset linux-dev --tests-from-file /tmp/te_names_r6.txt -j1 --timeout 600 --output-on-failure --output-junit /tmp/te_junit_r6.xml`（上表每组均取该组最新一次复跑记录；`te_check_fixed.py` 已核验全部 fixed 组 failed=0 且 skipped=0）
 
 
 ## OUT_OF_SCOPE

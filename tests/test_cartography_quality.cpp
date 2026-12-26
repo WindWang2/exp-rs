@@ -604,8 +604,19 @@ TEST_CASE( "repair tool clamps max_iterations (1..10)", "[cartography][quality][
   highInput["max_iterations"] = 99;
   const auto highResult = ( *tool )->execute( highInput );
   REQUIRE( highResult.success );
-  INFO( "a non-converging repair must stop at the clamped ceiling of 10" );
+  INFO( "max_iterations=99 must not run past the clamped ceiling of 10" );
   CHECK( highResult.output["iterations"].asInt() <= 10 );
+  CHECK( highResult.output["iterations"].asInt() >= 1 );
+  // TE-03-F08: the 15-label swarm converges in 6 passes on current solver, so
+  // `<= 10` alone never proves the iteration budget is enforced mid-repair
+  // (and the comment's non-convergence premise was stale). Pin the budget
+  // stop directly with a budget below convergence: 3 must stop at exactly 3.
+  Json::Value midInput( Json::objectValue );
+  midInput["mapspec"] = swarm;
+  midInput["max_iterations"] = 3;
+  const auto midResult = ( *tool )->execute( midInput );
+  REQUIRE( midResult.success );
+  CHECK( midResult.output["iterations"].asInt() == 3 );
 }
 
 // ── #2302: mistyped mapspec input must meet validation, not the solver ─────
