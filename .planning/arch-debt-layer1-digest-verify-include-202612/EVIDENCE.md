@@ -27,6 +27,8 @@ Resource guard: build not started in R0; `-j2` cap + RSS/load checks apply from 
 
 ### OUT_OF_SCOPE (REVIEW §6 remainder — later waves)
 
+Decisions left to the owner (D-023): Qt remains a second provider of SHA-256 — 68 non-upstream files call `QCryptographicHash` at the base commit (57 for SHA-256), among them nine repo-defined helper functions (`teaching_admin/json_util.h` ×3, `agent/cartography` ×3, `agent/harness/workflow_ir.cpp`, `experiment` ×2); converging them means a sweep of four modules outside this track's write scope, all-or-nothing rather than piecemeal. `tools/sha256.{h,cpp}` (sample foundry) is a separate copy outside `src/`. `scripts/dev/README.md` has no row for `check_includes.py` (file outside the write scope).
+
 Additional pre-existing failures surfaced by the WP B run (proven against a base-commit control, see R2): 3 × `build wiring drift` — `cli_outputs_crypto_shim` embeds `outputs_crypto_commands.cpp` without `cli_commands.cpp`; three OCR/conversation test TUs use `QJsonValue` without the include; three test targets embed `Q_OBJECT` classes with AUTOMOC off. Structural follow-up from this track: `src/data/internal/network_probe.h` is a documented cross-module seam that should move to a public name (D-021); shared declared directories (`src/app`, `src/operators`, `src/processing`, `src/workflow`) leave unpaired headers without an owner.
 
 `qgis_core`/`qgis_gui` monoliths (66% LOC); `operators ↔ processing` bidirectional includes; `qgis_analysis → sicnu_processing`; `sicnu_core → app/python`; `plugins_framework → agent`; `data/dataset/experiment → runtime`; 58 root-order forward references; cross-directory source compilation (beyond the digest TU consolidation in WP A); test 9-lib heavy stack (451) + 265 source-compiling tests; Qt `QCryptographicHash` one-shot callers (D-006). No P0 found in Phase 0.
@@ -76,9 +78,7 @@ The two checkpoint failures were both mine, in test code:
 
 Why the failures looked alarming and were not: both computed values shared a long prefix with the (wrong) expected value — impossible for an unrelated digest. The prefix belonged to the true vector, which my memory had recalled only partially. The oracle settled the direction: implementation right, literals wrong.
 
-Why the failures looked alarming and were not: both computed values shared a long prefix with the (wrong) expected value — impossible for an unrelated digest. The prefix belonged to the true vector, which my memory had recalled only partially. The oracle settled the direction: implementation right, literals wrong.
-
-3. **ninja deps log (environment, recorded because it shaped the build plan).** Every build in this build dir started with `ninja: warning: premature end of file; recovering` — `.ninja_deps` had been truncated by the SIGKILLed builds of the session restarts, so ninja no longer trusted any recorded header dependency and rebuilt everything on every run (a clean 2,877-step rebuild was still followed by a 2,900-step `ninja -n`). `ninja -t recompact` repaired the file format (warning gone on the next dry run), but the entries after the old truncation point are gone: one more full pass is unavoidable, after which builds are incremental again. Builds are launched detached from here on so a session restart cannot kill ninja again.
+**Environment note — ninja deps log (recorded because it shaped the build plan).** Every build in this build dir started with `ninja: warning: premature end of file; recovering` — `.ninja_deps` had been truncated by the SIGKILLed builds of the session restarts, so ninja no longer trusted any recorded header dependency and rebuilt everything on every run (a clean 2,877-step rebuild was still followed by a 2,900-step `ninja -n`). `ninja -t recompact` repaired the file format (warning gone on the next dry run), but the entries after the old truncation point are gone: one more full pass is unavoidable, after which builds are incremental again. Builds are launched detached from here on so a session restart cannot kill ninja again.
 
 ### R1 — rebuild after D-016 and the targeted ctest run
 
@@ -496,11 +496,206 @@ The WP C commit is this status in full: the registry, the two new files, the cte
 
 ## R4 — docs + gate
 
-(filled during Phase 4)
+| Command | Exit | Result |
+| --- | --- | --- |
+| existence assertion 1 (`docs/agents/goal-template.md`): every `.agents/skills/*/SKILL.md` named in GOAL.md, the agent docs, `.agents/AGENTS.md`, `CLAUDE.md` exists | — | no `MISSING:` line |
+| existence assertion 2: every `docs/agents/*.md`, `review/*`, `.planning/<track>/*.md` named in the same files exists | — | no `MISSING:` line |
+| `test -s docs/adr/0218-single-digest-and-verify-core.md` | 0 | ADR 0218 written (62 lines), reconciled with what was actually built: the `finalize` signature and the single `string_view` overload, the measured — not asserted — performance parity, the INTERFACE alias in `excluded_targets`, PIC on `sicnu_verification`, and the final WP C rules |
+| `python3 scripts/dev/modules.py graph --format markdown \| diff -q - docs/architecture/module-map.md` | 0 | the committed module map equals the generator's output |
+| gate 9: `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | — | 0; the same grep over every planning file of this track: 0 |
+| gate 7: `git diff --name-only origin/master -- .github` and `git status --porcelain -- .github` | — | both empty |
+| `bash scripts/local-gate.sh --fast` (runbook step 5, on the final tree of WP C) | **1** | configure PASS · build PASS (11 affected targets, no-op) · ctest PASS (53 tests) · **node FAIL** · **translations FAIL** · words PASS · github PASS |
+| `bash scripts/local-gate.sh --fast` (rerun after the review fixes, on the tree of the last commit) | **1** | identical: configure · build · ctest (53) · words · github PASS; `node` FAIL (lifecycle test, environment variable unset) and `translations` FAIL (17 untranslated), the same two steps as below |
 
-## R5 — cross-review
+### R4 — the two failing gate steps are not this track's
 
-(filled during Phase 5)
+Completion gate 5 asks for `local-gate.sh --fast` → exit 0. It does not reach 0 on this host, and it would not on the untouched base commit either. Both failing steps are recorded here as they are; neither was skipped, patched or worked around.
+
+| Step | What failed | Why it is not this track's | Evidence |
+| --- | --- | --- | --- |
+| `node` | `pi/product-runtime/test/model-runtime-lifecycle.test.mjs`: `AssertionError: Set SICNU_TEST_PI_NODE_MODULES to the locked node_modules root`. The rest of the node suite passed: 142 tests, 128 pass, 0 fail, 14 skipped | a host precondition, not a code result: the test asserts an environment variable naming a staged pi SDK (`scripts/prepare_pi_runtime.py`, a network fetch). None is staged on this host (`build-managed/`, `/tmp/pi-installed-*`: absent). `local-gate.sh` runs the file whenever it exists (its comment: "arrives with open PR #2868 — run it when present") and has no not-executed branch for "SDK not staged" | `git diff --stat 33dbcba457 HEAD -- pi scripts/local-gate.sh` is empty; the test and its fixture exist at the base commit; the gate script at the base commit has the same run-when-present logic |
+| `translations` | `scripts/check_translation_freshness.py`: 17 new untranslated messages (`DataDoctorDialog`, `QObject` clip/resample strings, `RsObiaMainWindow`, `SpectralProfileWidget`, `NativeConversationRuntime`, `RecoveryDialog`) | strings of other features; this track adds no user-visible string and touches no `.ts` | **Control:** the same script run with `--repo-root` on the `git archive 33dbcba457` export → `FRESHNESS GATE: FAIL (17 problem(s))`; the sorted `FAIL:` lines are identical to the worktree run |
+
+Staging the pi SDK is a build operation on a read-only tree for this track, and translating other features' strings is not this track's to do; both are left as found and flagged in PR_BODY. What a reader can take from the gate run: every step that observes this track's changes (configure, build, ctest) is green, and the full-gate exit code is 1 for reasons outside the diff.
+
+Raw gate output:
+
+```text
+[gate] configure: PASS
+[gate]   already configured (/home/kevin/projects/rs-studio/exp-rs-arch-debt-layer1-digest-verify-include-202612/.build/linux-dev)
+[gate]   affected targets: test_run_history_cross_project test_run_record_export cli_history_export_fixture test_run_history_dialog test_run_rerun test_run_record test_run_record_store cli_history_fixture test_theme_selector_parity sicnu_geo_rs_cli surface_mcp_host
+[gate] build: cmake --build --preset linux-dev (parallelism 2)
+[gate] build: PASS
+[gate] ctest: QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 -R 'test_run_record|test_run_record_store|test_run_history|test_run_rerun|test_run_history_cross_project|test_run_record_export|cli_history_export|cli_history|test_theme_selector_parity'
+[gate]   matched 53 test(s)
+[gate] ctest: PASS
+[gate] node: node --test --test-concurrency=1 pi/test/*.test.mjs
+[gate] node: PASS
+[gate]   node suite: ℹ tests 142 ℹ pass 128 ℹ fail 0 ℹ skipped 14 
+[gate] node: FAIL
+[gate]   model-runtime-lifecycle: FAIL
+[gate] translations: python scripts/check_translation_freshness.py --repo-root .
+[gate] translations: FAIL
+[gate]     FAIL: new untranslated message (missing from tracked .ts): context='sicnu::agent::runtime::NativeConversationRuntime' source='Native model response exceeded its aggregate size limit.'
+[gate]     FAIL: new untranslated message (missing from tracked .ts): context='sicnu::agent::runtime::NativeConversationRuntime' source='Native model response exceeded its total time limit.'
+[gate]     FAIL: new untranslated message (missing from tracked .ts): context='sicnu::app::session::RecoveryDialog' source='Cannot copy the autosave copy to:
+[gate]     %1
+[gate]     %2'
+[gate]     FAIL: new untranslated message (missing from tracked .ts): context='sicnu::app::session::RecoveryDialog' source='The autosave copy no longer exists:
+[gate]     %1'
+[gate]     FAIL: new untranslated message (missing from tracked .ts): context='sicnu::app::session::RecoveryDialog' source='unreadable notification entry'
+[gate]     FAIL: new untranslated message (missing from tracked .ts): context='sicnu::app::session::RecoveryDialog' source='unreadable task entry'
+[gate]     FRESHNESS GATE: FAIL (17 problem(s))
+[gate] words: PASS
+[gate] github: PASS
+[gate] ── summary ──
+[gate] configure      PASS
+[gate] build          PASS
+[gate] ctest          PASS
+[gate] node           FAIL
+[gate] node           FAIL
+[gate] translations   FAIL
+[gate] words          PASS
+[gate] github         PASS
+[gate] failed steps: node translations
+[gate] exit=1 (0 all passed / 1 failures / 2 usage)
+```
+
+
+## R5 — cross-review and the fixes it caused
+
+Three read-only sub-agents reviewed the tree of `c0d8a4b3d7` (baseline audit replication, adversarial correctness, standards + spec + completion gate). Their findings, severities and dispositions are in REVIEW_LOG.md: P0 = 0; P1 = 5 rows, 4 fixed, 1 not fixed (the strict reading of completion gate 2); P2/P3 fixed or justified. The decisions behind the fixes are D-022 and D-023.
+
+What changed after the reviews:
+
+| Change | Why | Verified by |
+| --- | --- | --- |
+| `artifact_digest.cpp`: `std::ifstream file( sicnu::portable::pathFromUtf8( path ), std::ios::binary )` | review 2, P1 — the migration off `QFile` had dropped UTF-8 path decoding on Windows | rebuild; `test_digest_unification` file-digest case (covers `operators::artifactSha256Hex`) 6/6. No Windows run exists in this track |
+| `src/verification/CMakeLists.txt`: layer guard restored on `sicnu_verification` (jsoncpp + `sicnu_contracts` only) | review 2, P2 — the leaf's tripwire was deleted with its CMake file | `cmake --preset linux-dev` exit 0 |
+| `scripts/dev/check_includes.py`: angled `#include <…>` scanned, resolved against `src/` only | review 2, P2 — 36 cross-module angled includes were invisible | 3 unit tests added (24 total); undeclared tree 1542 sites (was 1537), declared tree 0 |
+| `src/platform/digest.h`, `src/verification/verify_sha256.h`: comments corrected | reviews 2 and 3, P3 — wrong count, a dangling ADR reference, a stale target name, an over-claim about Qt callers | rebuild |
+| `verdict_stamp.cpp`, `lab_pack.cpp`: trailing comments removed | review 3, P3 — beyond "include + namespace only" | rebuild |
+| `BASELINE.md` §1c, §2a, §3a, §4 corrected; `DECISIONS.md` D-007 / D-019 corrected | review 1, P1 + 3 × P2 — inventory errors | each marked "corrected after review #1" with the evidence |
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `cmake --preset linux-dev` | 0 | `SicnuModules: 51 modules, 223 cross-module link edges validated`; the restored guard passes (links are `sicnu_contracts`, `jsoncpp`) |
+| `cmake --build --preset linux-dev --target <107 targets: the 92 of R2 + the 11 gate targets + the 4 of the regex family>` (detached) | 0 | 298/298 steps, 0 `FAILED`; afterwards `ninja -n` on the same targets → `no work to do` |
+| `python3 -m unittest tests/test_include_root_policy.py` | 0 | 24 tests OK |
+| `QT_QPA_PLATFORM=offscreen ctest --preset linux-dev -j1 --tests-from-file /tmp/fix_testnames.txt --output-on-failure` — every case of the 86 executables rebuilt | 8 | **990 passed / 8 failed out of 998**, 850.27 s; the 8 are exactly the base-commit failures of R1 / R2, no new one |
+| `ctest -R 'verify\|verification\|lattice\|repro_bundle' -j1` | 0 | 100% passed out of 81 |
+| `ctest -R test_digest_unification -j1` | 0 | 6 / 6 |
+| `ctest -R '^(module_registry\|include_root_policy)$' -j1` | 0 | 2 / 2 |
+| `python3 scripts/dev/check_includes.py --json` | 0 | `cross_module_private_includes=0`, `unmapped_target_includes=0`, `cross_module_includes=2361` |
+| gate 8: `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | — | 0 — see REVIEW_LOG's own reading: one `P1` row is not fixed |
+
+Per-executable counts for the 998-case rerun (final tree):
+
+| Executable | Cases | Passed | Failed |
+| --- | --- | --- | --- |
+| `cli_history_export_fixture` | 1 | 1 | 0 |
+| `cli_history_fixture` | 1 | 1 | 0 |
+| `test_agent_ops_core` | 49 | 49 | 0 |
+| `test_artifact_store` | 13 | 13 | 0 |
+| `test_build_wiring_drift` | 12 | 9 | 3 |
+| `test_digest_unification` | 6 | 6 | 0 |
+| `test_export_archive` | 4 | 4 | 0 |
+| `test_exprs_plugin_loader` | 39 | 39 | 0 |
+| `test_exprs_plugin_system` | 16 | 16 | 0 |
+| `test_faultlab` | 45 | 45 | 0 |
+| `test_faultlab_params_r8` | 5 | 5 | 0 |
+| `test_grader_adapters` | 12 | 12 | 0 |
+| `test_grader_engine` | 17 | 17 | 0 |
+| `test_grader_render` | 6 | 6 | 0 |
+| `test_grader_schema` | 14 | 14 | 0 |
+| `test_grader_wave5_alternatives` | 3 | 3 | 0 |
+| `test_io_fabric_object_store` | 8 | 8 | 0 |
+| `test_io_fabric_replay_11` | 3 | 3 | 0 |
+| `test_io_finalize_manifest` | 4 | 4 | 0 |
+| `test_io_identity` | 8 | 8 | 0 |
+| `test_io_range_cache` | 39 | 36 | 3 |
+| `test_lab_pack_boundaries_r4` | 31 | 31 | 0 |
+| `test_lab_runtime` | 27 | 27 | 0 |
+| `test_mixed_swarm_w4_41` | 18 | 18 | 0 |
+| `test_mixed_swarm_w4_49` | 25 | 25 | 0 |
+| `test_model_catalog_v2` | 24 | 24 | 0 |
+| `test_model_runtime` | 27 | 27 | 0 |
+| `test_operator_determinism_digest` | 12 | 12 | 0 |
+| `test_output_archived_read` | 8 | 8 | 0 |
+| `test_output_catalog` | 19 | 19 | 0 |
+| `test_output_catalog_index` | 7 | 7 | 0 |
+| `test_output_committer` | 14 | 14 | 0 |
+| `test_output_crypto` | 18 | 18 | 0 |
+| `test_output_export_convert` | 9 | 9 | 0 |
+| `test_output_export_ocr_p1_2834` | 1 | 0 | 1 |
+| `test_output_export_split_resume` | 7 | 7 | 0 |
+| `test_output_retention` | 8 | 8 | 0 |
+| `test_output_retention_archive` | 19 | 19 | 0 |
+| `test_output_verifier` | 6 | 6 | 0 |
+| `test_preflight_engine` | 17 | 17 | 0 |
+| `test_preflight_render` | 8 | 8 | 0 |
+| `test_preflight_report_schema` | 10 | 10 | 0 |
+| `test_product_import_plan11` | 9 | 9 | 0 |
+| `test_r28_t03_verification_matrix` | 1 | 1 | 0 |
+| `test_r32_t02_provenance_verify` | 2 | 2 | 0 |
+| `test_r32_t05_ops_sdk` | 8 | 8 | 0 |
+| `test_r33_t04_verdict_stamp` | 4 | 4 | 0 |
+| `test_r33_t04_verify_roundtrip` | 2 | 2 | 0 |
+| `test_repair_planner_completion` | 38 | 38 | 0 |
+| `test_repair_planner_schema` | 8 | 8 | 0 |
+| `test_run_history_cross_project` | 8 | 8 | 0 |
+| `test_run_history_dialog` | 3 | 3 | 0 |
+| `test_run_record` | 8 | 8 | 0 |
+| `test_run_record_export` | 11 | 11 | 0 |
+| `test_run_record_store` | 11 | 11 | 0 |
+| `test_run_rerun` | 4 | 4 | 0 |
+| `test_science_verification_10` | 5 | 5 | 0 |
+| `test_scientific_planner_vocab` | 5 | 5 | 0 |
+| `test_swarm_fix_tail` | 11 | 11 | 0 |
+| `test_teaching_foundation_e2e` | 4 | 3 | 1 |
+| `test_theme_selector_parity` | 4 | 4 | 0 |
+| `test_verification_env_12` | 3 | 3 | 0 |
+| `test_verification_failure_11` | 5 | 5 | 0 |
+| `test_verification_metamorphic_11` | 6 | 6 | 0 |
+| `test_verification_numeric_reference_11` | 5 | 5 | 0 |
+| `test_verification_wave4_lattice` | 11 | 11 | 0 |
+| `test_verifier_adversarial` | 14 | 14 | 0 |
+| `test_verifier_adversarial_14` | 20 | 20 | 0 |
+| `test_verifier_checks_14` | 30 | 30 | 0 |
+| `test_verifier_core_14` | 8 | 8 | 0 |
+| `test_verifier_drift_14` | 3 | 3 | 0 |
+| `test_verifier_engine` | 17 | 17 | 0 |
+| `test_verifier_levels` | 9 | 9 | 0 |
+| `test_verifier_numeric` | 5 | 5 | 0 |
+| `test_verifier_packs` | 5 | 5 | 0 |
+| `test_verifier_packs_14` | 10 | 10 | 0 |
+| `test_verifier_provenance` | 3 | 3 | 0 |
+| `test_verifier_r16a_14` | 11 | 11 | 0 |
+| `test_verifier_render` | 6 | 6 | 0 |
+| `test_verifier_render_14` | 11 | 11 | 0 |
+| `test_verifier_robustness_r4` | 10 | 10 | 0 |
+| `test_verifier_schema` | 16 | 16 | 0 |
+| `test_verify_adapters` | 10 | 10 | 0 |
+| `test_verify_adapters_grid` | 5 | 5 | 0 |
+| `test_verify_chain_locale_matrix` | 3 | 3 | 0 |
+| `test_verify_core_unification` | 6 | 6 | 0 |
+
+### Where the completion gate honestly stands
+
+| Gate | Status | Why |
+| --- | --- | --- |
+| 1 one digest implementation | met | R1 |
+| 2 per-module build + targeted tests 100% | **not met** | builds 16/16 exit 0; tests 914/919 and 929/937 because of the base-commit failures |
+| 3 verification-core merge | met | 81/81; `result_lattice` touchpoints not reduced |
+| 4 include sites → 0 | met | 0, no waivers; registry and ctest gates green |
+| 5 `local-gate.sh --fast` exit 0 | **not met** | exit 1: `node` (pi SDK not staged on this host) and `translations` (17 untranslated strings), both reproduced on the base commit |
+| 6 docs + ADR | met | |
+| 7 PR_BODY statements + `.github` zero-diff | met | with the commit that carries this file |
+| 8 three reviews, P0/P1 = 0 | **not met as written** | three reviews written, P0 = 0, one P1 not fixed (gate 2's cause) |
+| 9 indeterminate words | met | 0 |
+
+Six of nine met; the three that are not share one root — failures that exist on the base commit and lie outside the write scope.
+
 
 ## R6 — rebase + PR
 

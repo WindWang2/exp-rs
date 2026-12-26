@@ -42,11 +42,19 @@ Captured: 2026-12-25 · worktree `../exp-rs-arch-debt-layer1-digest-verify-inclu
 | 12 | `src/agent_ops/repair_approval.cpp` (impl inside) | file-local `Sha256Core` + `sha256(data,len,out[32])` + file-local HMAC-SHA256 (FIPS 198-1) | independent local core (deliberate, comment-documented); switches internals to `sicnu::digest` (D-004). Compiled into `sicnu_agent_ops` (module `agent`) |
 | 13 | `src/verify/verify_sha256.{h,cpp}` (19) | `sicnu::verify::sha256Hex(string)` + `sha256Hex(const uchar*,len)` — **wrapper, no own impl**; delegates to `sicnu::geo::sha256Hex` | re-points to `platform/digest.h` (D-005) |
 
-### 1c. Qt `QCryptographicHash` one-shot callers (NOT repo SHA-256 implementations; out of unification scope — D-006)
+### 1c. Qt `QCryptographicHash` callers (NOT repo SHA-256 implementations; out of unification scope — D-006, D-023)
 
-- `src/agent/runtime/conversation_checkpoint_store.cpp` (`sha256(QByteArray)` → hex)
-- `src/agent/runtime/python_approval_snapshot.cpp` (same shape)
-- `src/operators/runtime/python_environment.cpp` (same shape)
+**Corrected after review #1.** Phase 0 listed three files — the three that happened to sit next to inventoried implementations. The class is much larger: at the base commit **68 non-upstream files under `src/` use `QCryptographicHash`, 57 of them for SHA-256** (`git grep -l -E 'QCryptographicHash::(Sha256|Sha2_256)' 33dbcba457 -- src`). Among them nine repo-defined helper functions, all thin wrappers over Qt's implementation:
+
+| Helper | File | Shape |
+| --- | --- | --- |
+| `sha256Hex(QByteArray)`, `sha256OfFile(QString, chunkBytes)`, `canonicalFileSha256(QString)` | `src/teaching_admin/json_util.h` | one-shot + 1 MiB chunked `QFile` |
+| `sha256OfFile`, `sha256OfBytes`, `sha256OfPath` | `src/agent/cartography/{export,export_manifest,produce}.cpp` | one-shot + chunked file |
+| `sha25616` | `src/agent/harness/workflow_ir.cpp` | one-shot, 16-hex truncation |
+| `capsuleSha256Hex`, `hashFileSha256` | `src/experiment/capsule/capsule_document.cpp`, `src/experiment/reproduction_bundle.cpp` | one-shot + chunked file |
+| `sha256(QByteArray)` | `src/agent/runtime/conversation_checkpoint_store.cpp`, `python_approval_snapshot.cpp`, `src/operators/runtime/python_environment.cpp` | one-shot (the three Phase 0 named) |
+
+They are callers of a library primitive, not implementations of the algorithm, and stay (D-023). `src/operators/framework/artifact_digest.{h,cpp}` was the one Qt-backed site the GOAL's write scope named, and it was migrated.
 
 ### 1d. Upstream (untouched per GOAL)
 
@@ -81,7 +89,7 @@ Captured: 2026-12-25 · worktree `../exp-rs-arch-debt-layer1-digest-verify-inclu
 
 Target `sicnu_verifier` (STATIC, PIC). **Hard layer guard (CMakeLists FATAL_ERROR): links `jsoncpp` only** — "dependency-free leaf … must never grow a downstream link" (workflow_run_coordinator cycle precedent). Sources: verify_status, verify_locale, verify_error_codes, verify_sha256, `${CMAKE_SOURCE_DIR}/src/geospatial/util/sha256.cpp` (compiled in directly), verify_types, verify_engine, verify_pack, verify_levels, verify_render, projections. Provider seam: `verify_context.h` (adapters implement it).
 
-**Production consumers**: `src/verify_adapters/**` only (bounded_io.cpp, fs_artifact_probe.{h,cpp}, checkpoint_state_view.h, provenance_sidecar_view.h, gdal_grid_probe.h, lab_verify_composer.cpp ×3). `src/explain` and `src/preflight` LINK `sicnu_verifier` but include **no** verify headers (grep: 0 hits) — link is transitive/vestigial, kept untouched (D-007).
+**Production consumers**: `src/verify_adapters/**` only (bounded_io.cpp, fs_artifact_probe.{h,cpp}, checkpoint_state_view.h, provenance_sidecar_view.h, gdal_grid_probe.h, lab_verify_composer.cpp ×3). `src/explain` LINKS `sicnu_verifier` but includes **no** verify headers (grep: 0 hits) — the link is vestigial, kept untouched (D-007). *(Corrected after review #1: Phase 0 also named `src/preflight`; it does not link the verifier — `sicnu_verifier` appears in `src/preflight/` only in a CMake comment, and its links are jsoncpp and `sicnu_data`.)*
 
 ### 2b. `src/verification` — three-valued scientific checks + shared verdict algebra (45 entries)
 
@@ -124,7 +132,9 @@ Both sides are three-valued (`sicnu::verify::VerificationStatus` and `sicnu::ver
 
 ### 3a. Outcome (WP C)
 
-The provisional census above under-counted: it skipped every file in an ambiguous directory. The gate as built derives ownership from target source lists first (then stem pairing, directory consensus, an unambiguous declared directory), so on the undeclared tree it sees **2325 cross-module `#include` directives and 1537 private sites** — 1487 on owned headers plus 50 on headers no module's surface covered. By target module before the declarations: processing 620, operators_core 329, geospatial 163, operators 78, agent 63, task_center 52, unowned 50, runtime 48. Largest module pairs: `operators → processing` 446, `operators → operators_core` 290, `app_shell → processing` 64.
+The provisional census above under-counted: it skipped every file in an ambiguous directory. The gate as built derives ownership from target source lists first (then stem pairing, directory consensus, an unambiguous declared directory), so on the undeclared tree it sees **2361 cross-module `#include` directives and 1542 private sites** — 1492 on owned headers plus 50 on headers no module's surface covered. (Quoted includes only: 2325 and 1537; the gate was extended to angled `#include <…>` after review #2 found them invisible — D-022.) By target module before the declarations: processing 620, operators_core 329, geospatial 163, operators 78, agent 63, task_center 52, unowned 50, runtime 48. Largest module pairs: `operators → processing` 446, `operators → operators_core` 290, `app_shell → processing` 64.
+
+Top private headers before the declarations — **corrected after review #1**: the Phase 0 ranking above (`atomic_fs.h` 52, `fault_point.h` 18, …) missed the largest ones because they sit in directories the provisional census skipped. Real ranking (final gate, 1542 sites / 327 headers): `operators/framework/rs_operator_error.h` 172, `operators/framework/rs_operator_context.h` 157, `processing/gdal/gdal_dataset_wrapper.h` 141, `geospatial/util/atomic_fs.h` 53, `processing/gdal/gdal_multiband_block_stream.h` 46, `processing/framework/resource_estimation.h` 39, `processing/framework/task_center.h` 33, `operators/framework/rs_operator_registry.h` 31, `processing/algorithms/sar/sar_metadata.h` 22.
 
 After the declarations (378 lines, 51 modules): `cross_module_private_includes=0`, `unmapped_target_includes=0`.
 
@@ -141,6 +151,6 @@ What the gate does not see, so nobody mistakes it for more than it is: `tests/` 
 ## 4. Module registry facts
 
 - `cmake/modules.json` schema `sicnu.modules/1`: 51 modules / 6 layers; `verification` module (L1) already owns all four verify targets (`sicnu_verifier`, `sicnu_verify_adapters`, `sicnu_verify_adapters_gdal`, `sicnu_verification`), directory `src/verify` — so WP B is intra-module consolidation (no registry merge needed).
-- Multi-module directories: `src/app` (ui, display, session, app_shell, app_help, app_agent_ops), `src/core` (qgis_core, core_bridge), `src/operators` (operators_core, operators), `src/workflow` (workflow, workflow_runtime), `src/processing` (processing, task_center) — WP C file→module mapping must disambiguate (target source lists first, longest unambiguous prefix second).
+- Multi-module directories: `src/app` (ui, display, session, app_shell), `src/core` (qgis_core, core_bridge), `src/operators` (operators_core, operators), `src/workflow` (workflow, workflow_runtime), `src/processing` (processing, task_center) — WP C file→module mapping must disambiguate. *(Corrected after review #1: Phase 0 also put `app_help` and `app_agent_ops` under `src/app`; they declare `src/app/help` and `src/app/agent_ops`, each the sole module of its directory.)* The mapping as built uses target source lists first, then stem pairing, directory consensus, an unambiguous declared directory — never a longest-prefix guess (D-020).
 - `platform` module: `sicnu_platform` STATIC, PIC, install-exported; header-only precedent `src/platform/jsonio.h` ("No Qt and no extra link edge") is the pattern for `src/platform/digest.h`.
 - Established leaf-library convention: compile a shared digest TU directly into the leaf target instead of adding a link edge (`sha256.cpp` compiled into 3 targets today; sicnu_verifier/sicnu_verification CMakeLists comments say so explicitly). WP A follows this convention (D-002) — zero new link edges, zero `depends_on` changes.
