@@ -20,6 +20,12 @@ Checked families:
           PATH) → 5; manifest chain failure → 2
   secrets password env is honored and never echoed into argv/stdout
 """
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
 EXIT_OK = 0
 EXIT_VALIDATION_FAILURE = 2
 EXIT_EXECUTION_FAILURE = 3
