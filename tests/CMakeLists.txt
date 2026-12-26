@@ -2309,6 +2309,21 @@ set_tests_properties(cli_outputs_crypto PROPERTIES
 )
 sicnu_set_test_env(cli_outputs_crypto)
 
+# GOAL 01 WP A (wiring follow-up): `outputs pack|unpack` routed through the
+# REAL sicnu_geo_rs_cli dispatch — popen()/WEXITSTATUS CLI-spawn fixture as
+# test_cli_exit_codes_r4. POSIX-only (popen), like that family.
+if(NOT WIN32)
+  sicnu_add_test(test_cli_outputs_crypto_dispatch TEST_PREFIX "test_cli_outputs_crypto_dispatch::")
+  target_link_libraries(test_cli_outputs_crypto_dispatch PRIVATE
+    sicnu_sdk
+    sicnu_plugins_framework
+  )
+  target_compile_definitions(test_cli_outputs_crypto_dispatch PRIVATE
+    SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
+  )
+  add_dependencies(test_cli_outputs_crypto_dispatch sicnu_geo_rs_cli)
+endif()
+
 # Outputs management phase 4 (WP B): export-as-convert — cog/pngw/kmz via
 # the existing kernels, provenance manifest fields, typed per-entry
 # failures, no-CRS degradation. Source-inlines the framework TUs and links
@@ -24784,6 +24799,30 @@ add_test(
 )
 set_tests_properties(include_root_policy PROPERTIES TIMEOUT 300 LABELS FAST)
 sicnu_set_test_env(include_root_policy)
+# GOAL 01 WP B (wiring follow-up): `history export|prune` routed through the
+# REAL sicnu_geo_rs_cli dispatch; the store is seeded through the real store
+# API via cli_history_export_fixture. POSIX-only (popen), like the r4 family.
+if(NOT WIN32)
+  sicnu_add_test(test_cli_history_dispatch TEST_PREFIX "test_cli_history_dispatch::")
+  target_compile_definitions(test_cli_history_dispatch PRIVATE
+    SICNU_TEST_CLI="$<TARGET_FILE:sicnu_geo_rs_cli>"
+    SICNU_TEST_HISTORY_FIXTURE="$<TARGET_FILE:cli_history_export_fixture>"
+  )
+  add_dependencies(test_cli_history_dispatch sicnu_geo_rs_cli cli_history_export_fixture)
+endif()
+
+# GOAL 01 WP C (wiring follow-up): the program entry `sicnu_geo_rs
+# --mcp-http <port>` starts the loopback-only Streamable HTTP transport —
+# child-process e2e (launch, initialize roundtrip, SIGTERM, port release).
+# Loopback connections only. POSIX-only (fork/exec + sockets).
+if(NOT WIN32)
+  sicnu_add_test(test_mcp_http_entry TEST_PREFIX "test_mcp_http_entry::")
+  target_compile_definitions(test_mcp_http_entry PRIVATE
+    SICNU_TEST_APP="$<TARGET_FILE:sicnu_geo_rs>"
+  )
+  add_dependencies(test_mcp_http_entry sicnu_geo_rs)
+endif()
+
 # Derived-data freshness chain (GOAL 04): scripts/dev/check_derived_freshness.py
 # answers "is the committed derived data fresh?" in one command (pre-PR tool;
 # the per-category drift gates above stay the suite's enforcement). This test

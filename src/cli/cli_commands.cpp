@@ -37,6 +37,7 @@
 #include "rs_pipeline_runner.h"
 #include "cli_project_ops.h"
 #include "outputs_commands.h"
+#include "outputs_crypto_commands.h"
 #include "history_commands.h"
 #include "cli_dataset_commands.h"
 #include "cli_lab_commands.h"
@@ -3383,6 +3384,12 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
         // Outputs management (GOAL 05): list/export/verify/purge over the
         // governed project seam.
         const QString sub = args.isEmpty() ? QString() : args.takeFirst();
+        // Outputs crypto vault (GOAL 04 WP-B wiring follow-up): the
+        // password-protected pack/unpack pair routes to its own family
+        // dispatcher; the password comes from SICNU_EXPORT_VAULT_PASSWORD
+        // or an echo-disabled prompt — never from argv.
+        if ( sub == QLatin1String( "pack" ) || sub == QLatin1String( "unpack" ) )
+            return sicnu::cli::commandOutputsCrypto( sub, std::move( args ), io );
         return sicnu::cli::commandOutputs( sub, std::move( args ), io );
     }
     if ( command == "history" )
@@ -3390,6 +3397,12 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
         // Run history center (GOAL 04 WP C): read-only list/show over the
         // persisted sicnu.run-record/1 store.
         const QString sub = args.isEmpty() ? QString() : args.takeFirst();
+        // GOAL 05 WP B wiring follow-up: the export/prune verbs route to
+        // their own entry points; list/show stay on the family dispatcher.
+        if ( sub == QLatin1String( "export" ) )
+            return sicnu::cli::commandHistoryExport( std::move( args ), io );
+        if ( sub == QLatin1String( "prune" ) )
+            return sicnu::cli::commandHistoryPrune( std::move( args ), io );
         return sicnu::cli::commandHistory( sub, std::move( args ), io );
     }
     if ( command == "catalog" )

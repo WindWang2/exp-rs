@@ -21,6 +21,8 @@ add_executable(sicnu_geo_rs_cli
     cli_project_ops.cpp
     outputs_commands.cpp
     outputs_commands.h
+    outputs_crypto_commands.cpp
+    outputs_crypto_commands.h
     history_commands.cpp
     history_commands.h
     rs_pipeline_runner.cpp

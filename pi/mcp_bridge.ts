@@ -73,6 +73,10 @@ export const BRIDGE_ERRORS = {
   /** Dispatch refused: the live generation's catalog comparison has not
    * settled (pending or failed); retry after the comparison lands. */
   SCHEMA_UNVERIFIED: "SCHEMA_UNVERIFIED",
+  /** GOAL 01 WP D: EXP_RS_MCP_HTTP names something that is not a loopback
+   * http URL. NOT retryable — the configuration itself is wrong, and the
+   * bridge deliberately does NOT fall back to spawning a child. */
+  HTTP_ENDPOINT_INVALID: "HTTP_ENDPOINT_INVALID",
 } as const;
 export type BridgeErrorCode = (typeof BRIDGE_ERRORS)[keyof typeof BRIDGE_ERRORS];
 
@@ -86,6 +90,57 @@ export function bridgeFailure(
   (err as any).bridgeError = code;
   (err as any).retryable = retryable;
   return err;
+}
+
+/** GOAL 01 WP D (wiring follow-up): when this env var names a loopback
+ * Streamable HTTP endpoint (`http://127.0.0.1:<port>`, `http://localhost:<port>`
+ * or `http://[::1]:<port>`), the bridge drives that endpoint instead of
+ * spawning `--mcp` child processes. Unset/empty → stdio, byte-for-byte
+ * unchanged. Anything else → a typed configuration error (never a silent
+ * fallback to spawning). */
+export const HTTP_TRANSPORT_ENV = "EXP_RS_MCP_HTTP";
+
+const HTTP_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/** Invariant: a valid loopback URL → {endpoint, error: null}; unset/empty →
+ * {endpoint: null, error: null} (stdio stays); anything else →
+ * {endpoint: null, error: <typed reason>}. */
+export function parseHttpEndpoint(
+  raw: string | undefined,
+): { endpoint: URL | null; error: string | null } {
+  if (raw === undefined || raw === "") return { endpoint: null, error: null };
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { endpoint: null, error: `${HTTP_TRANSPORT_ENV} is not a valid URL: ${raw}` };
+  }
+  if (url.protocol !== "http:") {
+    return {
+      endpoint: null,
+      error: `${HTTP_TRANSPORT_ENV} must be an http:// loopback URL (got ${url.protocol})`,
+    };
+  }
+  if (!HTTP_LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) {
+    return {
+      endpoint: null,
+      error: `${HTTP_TRANSPORT_ENV} must point at loopback (127.0.0.1, localhost, ::1); got ${url.hostname}`,
+    };
+  }
+  if (!url.port) {
+    return {
+      endpoint: null,
+      error: `${HTTP_TRANSPORT_ENV} must carry an explicit port (form: http://127.0.0.1:<port>)`,
+    };
+  }
+  // The env var names the server's ORIGIN. `sicnu_geo_rs --mcp-http` serves
+  // exactly one endpoint, /mcp (McpHttpBridge Options.endpointPath), and
+  // answers any other path with 404 "unknown endpoint" — so an empty or
+  // root path is normalized onto it (found by the real-entry test: the raw
+  // origin `http://127.0.0.1:<port>` posted to `/` and got that 404). An
+  // explicit non-root path is kept as given.
+  if (url.pathname === "" || url.pathname === "/") url.pathname = "/mcp";
+  return { endpoint: url, error: null };
 }
 
 /** Identity + drift report for one completed handshake (R25-C). The shell
@@ -103,6 +158,17 @@ export type Pending = {
   resolve: (value: any) => void;
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
+};
+
+/** fetch options of one HTTP transport call. `redirect: "error"` is part of
+ * the type: every call goes through McpBridge.httpFetchInit, so no call site
+ * can opt into following a redirect off the loopback endpoint. */
+type HttpFetchInit = {
+  method: "POST" | "DELETE";
+  redirect: "error";
+  headers: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
 };
 
 /** MCP ids contain ":" which some providers reject; sanitize for Pi/OpenAI.
@@ -290,6 +356,15 @@ export class McpBridge {
    * the shell's push vs fallback-polling choice (WP A). */
   private serverCapabilitiesValue: any = null;
 
+  /** GOAL 01 WP D: non-null when EXP_RS_MCP_HTTP selects the loopback
+   * Streamable HTTP transport; the stdio child fields stay null and none of
+   * the child paths run. A misconfigured value keeps this null and sets
+   * httpConfigError — requests fail typed instead of falling back. */
+  private httpEndpoint: URL | null = null;
+  private httpConfigError: string | null = null;
+  private httpSessionId: string | null = null;
+  private httpInitialized = false;
+
   readonly bin: string;
   readonly extraArgs: string[];
   readonly startupTimeoutMs: number;
@@ -311,6 +386,16 @@ export class McpBridge {
     this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
     this.onGeneration = options.onGeneration;
     this.onNotification = options.onNotification;
+    // GOAL 01 WP D: transport selection happens at construction so a bad
+    // EXP_RS_MCP_HTTP value fails every request typed (startError surfaces
+    // in exprs_status) instead of spawning a child nobody asked for.
+    const httpSelection = parseHttpEndpoint(process.env[HTTP_TRANSPORT_ENV]);
+    if (httpSelection.error) {
+      this.httpConfigError = httpSelection.error;
+      this.startError = httpSelection.error;
+    } else {
+      this.httpEndpoint = httpSelection.endpoint;
+    }
     installExitHook();
     activeBridges.add(this);
   }
@@ -378,6 +463,17 @@ export class McpBridge {
       return Promise.reject(
         bridgeFailure("exp-rs MCP bridge was stopped", BRIDGE_ERRORS.BRIDGE_STOPPED, false),
       );
+    }
+    // GOAL 01 WP D: HTTP transport — "start" is the initialize handshake
+    // over POST (no child to spawn). A misconfigured endpoint rejects here
+    // with the typed HTTP_ENDPOINT_INVALID error.
+    if (this.httpSelected) {
+      if (this.httpInitialized) return Promise.resolve();
+      if (this.starting) return this.starting;
+      this.starting = this.httpStart().finally(() => {
+        this.starting = null;
+      });
+      return this.starting;
     }
     if (this.starting) return this.starting;
     if (this.child && !this.exited) return Promise.resolve();
@@ -798,6 +894,24 @@ export class McpBridge {
     if (signal?.aborted) {
       return Promise.reject(bridgeFailure("Aborted during exp-rs tool call", BRIDGE_ERRORS.ABORTED, true));
     }
+    // GOAL 01 WP D: HTTP transport — the session handshake substitutes for
+    // the spawn; everything else mirrors the stdio flow (fast path when the
+    // generation is initialized, otherwise queue on start()).
+    if (this.httpSelected) {
+      if (this.httpInitialized && !this.starting) {
+        return this.httpSendRequest(method, params, signal);
+      }
+      return this.start().then(
+        () => this.httpSendRequest(method, params, signal),
+        (err) => {
+          throw bridgeFailure(
+            `exp-rs MCP server connect failed: ${err?.message ?? err}`,
+            err?.bridgeError ?? BRIDGE_ERRORS.RESTART_FAILED,
+            err?.retryable ?? true,
+          );
+        },
+      );
+    }
     if (this.child && !this.exited && !this.starting) {
       return this.sendRequest(this.child, method, params, signal);
     }
@@ -925,6 +1039,15 @@ export class McpBridge {
   }
 
   private notify(method: string, params: any): void {
+    // GOAL 01 WP D: HTTP transport — fire-and-forget POST (202), same
+    // outbound byte cap. No SSE channel is opened: server→client push is
+    // dropped by the server with a note (loopback single-session posture);
+    // resources/updated consumers fall back to polling, exactly like a
+    // push-less stdio server (r43 fallback).
+    if (this.httpSelected) {
+      this.httpSendNotification(method, params);
+      return;
+    }
     if (!this.child || this.exited) return;
     // R28-T03: the same outbound byte cap the request path enforces. A
     // notification that exceeds the server's line cap would draw an
@@ -956,6 +1079,16 @@ export class McpBridge {
       p.reject(err);
     }
     this.pending.clear();
+    // GOAL 01 WP D: HTTP transport — the DELETE closes the server-side
+    // session; there is no child to terminate. A DELETE that cannot run
+    // (process-exit hook, where timers/fetch callbacks never fire) leaves
+    // an orphaned loopback session, which the server reaps via the
+    // crash-recovery rule (a header-less initialize replaces it) — the same
+    // posture as a stdio client dying without a clean EOF.
+    if (this.httpSelected) {
+      this.httpStop();
+      return;
+    }
     const child = this.child;
     if (child && !alreadyExited) {
       // Destroying stdin first (inside terminateChild) makes the server
@@ -971,6 +1104,8 @@ export class McpBridge {
    * process-exit hook, where no timer can run and a SIGTERM-ignoring
    * child would leak. */
   killNow(): void {
+    // GOAL 01 WP D: HTTP transport has no child to kill.
+    if (this.httpSelected) return;
     const child = this.child;
     if (!child || this.exited) return;
     try {
@@ -982,6 +1117,10 @@ export class McpBridge {
 
   /** True when the child process is alive (for exprs_status liveness). */
   get alive(): boolean {
+    // GOAL 01 WP D: an initialized HTTP session is the liveness analog.
+    if (this.httpSelected) {
+      return this.httpInitialized && !this.stopped;
+    }
     return !!this.child && !this.exited;
   }
 
@@ -998,5 +1137,338 @@ export class McpBridge {
    * crash, retry is fine" from "the binary is crash-looping". */
   get fastCrashes(): number {
     return this.fastCrashCount;
+  }
+
+  // ── GOAL 01 WP D: Streamable HTTP transport (loopback only) ─────────────
+  // One POST per JSON-RPC message on the single /mcp endpoint; the session
+  // id comes from the initialize response's Mcp-Session-Id header and rides
+  // every later request; stop() DELETEs it. No SSE GET channel is opened:
+  // server→client push is dropped server-side (with a note) and consumers
+  // fall back to polling, the same degradation a stdio server without the
+  // resources subscribe capability already exercises (r43 fallback). The
+  // generation/handshake bookkeeping (serverInfo, protocolVersion,
+  // capabilities, onGeneration) mirrors spawnAndInitialize so the shell's
+  // drift detection works unchanged over HTTP.
+
+  /** True when the env var selected the HTTP transport — with a valid
+   * endpoint or with a rejected value (the HTTP branch then fails typed). The
+   * one predicate every transport switch consults; unset means stdio. */
+  private get httpSelected(): boolean {
+    return Boolean(this.httpEndpoint || this.httpConfigError);
+  }
+
+  /** Headers of every JSON-RPC POST: the session id rides each request once
+   * the initialize response minted it (none until then). */
+  private httpJsonHeaders(): Record<string, string> {
+    return {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...(this.httpSessionId ? { "Mcp-Session-Id": this.httpSessionId } : {}),
+    };
+  }
+
+  /** fetch options for every HTTP transport call — the single place the
+   * loopback invariant is enforced on the wire: fetch follows redirects by
+   * default, so a 307/308 answered by whatever listens on the loopback port
+   * would re-send this request's body to a non-loopback location. A redirect
+   * is a transport error instead. */
+  private httpFetchInit(
+    method: HttpFetchInit["method"],
+    headers: Record<string, string>,
+    body?: string,
+    signal?: AbortSignal,
+  ): HttpFetchInit {
+    const init: HttpFetchInit = { method, redirect: "error", headers };
+    if (body !== undefined) init.body = body;
+    if (signal) init.signal = signal;
+    return init;
+  }
+
+  /** One HTTP POST carrying one JSON-RPC message. Enforces the same
+   * outbound byte cap as stdio. The per-request deadline (@p timeoutMs) and
+   * an external @p signal both abort the fetch; which one fired is reported
+   * through @p outcome.timedOut so callers classify without sniffing error
+   * names. Only transport-level failures reject this promise (connection
+   * refused, redirect, dropped connection, deadline, abort) — HTTP statuses
+   * and bodies are returned for the caller to judge. The deadline timer and
+   * the abort listener are always released, so a settled request never pins
+   * the event loop. */
+  private async httpPostMessage(
+    message: any,
+    timeoutMs: number,
+    signal: AbortSignal | undefined,
+    outcome: { timedOut: boolean } = { timedOut: false },
+  ): Promise<{ status: number; sessionId: string | null; body: any; text: string }> {
+    const payload = JSON.stringify(message);
+    if (Buffer.byteLength(payload, "utf8") > MAX_OUTBOUND_LINE_BYTES) {
+      throw bridgeFailure(
+        `MCP request payload exceeds the ${MAX_OUTBOUND_LINE_BYTES}-byte cap ` +
+          `(method ${message?.method ?? "?"}); split the argument or use a file path`,
+        BRIDGE_ERRORS.PAYLOAD_TOO_LARGE,
+        false,
+      );
+    }
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      outcome.timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    try {
+      const response = await fetch(
+        this.httpEndpoint!,
+        this.httpFetchInit("POST", this.httpJsonHeaders(), payload, controller.signal),
+      );
+      const sessionId = response.headers.get("mcp-session-id");
+      const text = await response.text();
+      let body: any = null;
+      if (text) {
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = null;
+        }
+      }
+      return { status: response.status, sessionId, body, text };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
+  /** The HTTP initialize handshake: POST initialize (no session header —
+   * the response mints one), capture the handshake identity exactly like
+   * spawnAndInitialize, then POST notifications/initialized (202). */
+  private async httpStart(): Promise<void> {
+    if (this.httpConfigError) {
+      throw bridgeFailure(this.httpConfigError, BRIDGE_ERRORS.HTTP_ENDPOINT_INVALID, false);
+    }
+    this.httpSessionId = null;
+    this.httpInitialized = false;
+    this.startError = null;
+    const outcome = { timedOut: false };
+    let status = 0;
+    let sessionId: string | null = null;
+    let body: any = null;
+    let text = "";
+    try {
+      ({ status, sessionId, body, text } = await this.httpPostMessage(
+        {
+          jsonrpc: "2.0",
+          id: 0,
+          method: "initialize",
+          params: {
+            protocolVersion: "2024-11-05",
+            capabilities: {},
+            clientInfo: { name: "pi-exp-rs-spatial", version: "1.0.0" },
+          },
+        },
+        this.startupTimeoutMs,
+        undefined,
+        outcome,
+      ));
+    } catch (err) {
+      throw bridgeFailure(
+        outcome.timedOut
+          ? `exp-rs MCP HTTP endpoint ${this.httpEndpoint!.origin} did not initialize within ` +
+            `${this.startupTimeoutMs / 1000}s`
+          : `exp-rs MCP HTTP endpoint ${this.httpEndpoint!.origin} is unreachable: ` +
+            `${err instanceof Error ? err.message : String(err)}`,
+        BRIDGE_ERRORS.RESTART_FAILED,
+        true,
+      );
+    }
+    if (status !== 200) {
+      throw bridgeFailure(
+        `exp-rs MCP HTTP endpoint rejected initialize (HTTP ${status})` +
+          (text ? `: ${text.slice(0, 200)}` : "") +
+          (status === 404
+            ? ` — the server serves a single endpoint; is ${this.httpEndpoint!.pathname} its /mcp endpoint?`
+            : ""),
+        BRIDGE_ERRORS.RESTART_FAILED,
+        true,
+      );
+    }
+    if (!sessionId || sessionId.length < 32) {
+      throw bridgeFailure(
+        "exp-rs MCP HTTP endpoint did not mint a Mcp-Session-Id at initialize",
+        BRIDGE_ERRORS.STREAM_DESYNC,
+        true,
+      );
+    }
+    if (!body || typeof body !== "object" || body.error) {
+      throw bridgeFailure(
+        "exp-rs MCP HTTP endpoint returned no JSON-RPC result for initialize",
+        BRIDGE_ERRORS.STREAM_DESYNC,
+        true,
+      );
+    }
+    this.httpSessionId = sessionId;
+    // R25-C handshake identity — same fields the stdio path captures, so a
+    // generation over HTTP is comparable with one over stdio.
+    this.protocolVersionValue = body.result?.protocolVersion ?? null;
+    this.serverCapabilitiesValue = body.result?.capabilities ?? null;
+    const previousServerInfo = this.serverInfoValue;
+    this.serverInfoValue = body.result?.serverInfo ?? null;
+    this.generationsValue++;
+    this.fastCrashCount = 0; // R14-C FIX-4 analog: a completed handshake re-arms
+    this.httpInitialized = true;
+    // R25-C announce AFTER the handshake completes (contained callback, the
+    // same containment rules as the stdio path).
+    try {
+      const outcome = this.onGeneration?.({
+        generation: this.generationsValue,
+        serverInfo: this.serverInfoValue,
+        previousServerInfo,
+      }) as Promise<unknown> | undefined;
+      if (outcome && typeof (outcome as any).then === "function")
+        (outcome as Promise<unknown>).then(undefined, (err: unknown) => {
+          console.error(
+            "[exp-rs-spatial] onGeneration callback failed:",
+            err instanceof Error ? err.message : err,
+          );
+        });
+    } catch (err) {
+      console.error(
+        "[exp-rs-spatial] onGeneration callback failed:",
+        err instanceof Error ? err.message : err,
+      );
+    }
+    this.notify("notifications/initialized", {});
+  }
+
+  /** One correlated JSON-RPC request over POST. Mirrors sendRequest's
+   * timeout + abort semantics (notifications/cancelled stops server-side
+   * work, R18-C). The try/catch wraps ONLY the transport call, so everything
+   * it catches is a transport-level failure; protocol verdicts (HTTP status,
+   * JSON-RPC error) are judged after it and keep their own shape. */
+  private async httpSendRequest(method: string, params: any, signal?: AbortSignal): Promise<any> {
+    if (this.stopped) {
+      throw bridgeFailure("exp-rs MCP bridge was stopped", BRIDGE_ERRORS.BRIDGE_STOPPED, false);
+    }
+    if (signal?.aborted) {
+      throw bridgeFailure("Aborted during exp-rs tool call", BRIDGE_ERRORS.ABORTED, true);
+    }
+    const id = this.nextId++;
+    const outcome = { timedOut: false };
+    let reply: Awaited<ReturnType<McpBridge["httpPostMessage"]>>;
+    try {
+      reply = await this.httpPostMessage(
+        { jsonrpc: "2.0", id, method, params },
+        this.requestTimeoutMs,
+        signal,
+        outcome,
+      );
+    } catch (err) {
+      // Already-typed refusals thrown before the fetch (payload cap) pass through.
+      if ((err as any)?.bridgeError) throw err;
+      if (signal?.aborted) {
+        // External abort: stop server-side work too, same as stdio (#623/#645).
+        this.notify("notifications/cancelled", { requestId: id });
+        throw bridgeFailure("Aborted during exp-rs tool call", BRIDGE_ERRORS.ABORTED, true);
+      }
+      if (outcome.timedOut) {
+        // Same server-side stop-the-work rule as the stdio timeout.
+        this.notify("notifications/cancelled", { requestId: id });
+        throw bridgeFailure(`MCP request timed out: ${method}`, BRIDGE_ERRORS.REQUEST_TIMEOUT, true);
+      }
+      // Connection refused, a dropped connection or a redirect: the server
+      // behind the endpoint is gone, or is no longer the one this session
+      // was initialized against. The lazy-respawn analog — drop the session
+      // so the next request re-initializes, and answer typed + retryable.
+      this.httpSessionId = null;
+      this.httpInitialized = false;
+      throw bridgeFailure(
+        `exp-rs MCP HTTP request failed: ${err instanceof Error ? err.message : String(err)}`,
+        BRIDGE_ERRORS.CHILD_EXITED,
+        true,
+      );
+    }
+    const { status, body, text } = reply;
+    if (status === 404) {
+      // Session terminated server-side (server restarted or reaped): drop it
+      // so the next request re-initializes onto the new session.
+      this.httpSessionId = null;
+      this.httpInitialized = false;
+      throw bridgeFailure(
+        "exp-rs MCP HTTP session ended server-side (404); re-initializing on next use",
+        BRIDGE_ERRORS.CHILD_EXITED,
+        true,
+      );
+    }
+    if (status !== 200) {
+      throw bridgeFailure(
+        `exp-rs MCP HTTP request failed (HTTP ${status})` +
+          (text ? `: ${text.slice(0, 200)}` : ""),
+        BRIDGE_ERRORS.CHILD_EXITED,
+        true,
+      );
+    }
+    if (!body || typeof body !== "object") {
+      throw bridgeFailure(
+        `exp-rs MCP HTTP endpoint returned a non-JSON body for ${method}`,
+        BRIDGE_ERRORS.STREAM_DESYNC,
+        true,
+      );
+    }
+    if (body.error) {
+      // Server-originated JSON-RPC errors keep their own code/data (no bridge
+      // retyping), exactly like onLine does for stdio.
+      const err = new Error(body.error.message ?? JSON.stringify(body.error));
+      (err as any).code = body.error.code;
+      (err as any).data = body.error.data;
+      throw err;
+    }
+    return body.result;
+  }
+
+  /** Fire-and-forget notification POST (202 expected); failures surface on
+   * stderr and are never fatal — the payloads (notifications/cancelled,
+   * notifications/initialized) carry no awaited answer. */
+  private httpSendNotification(method: string, params: any): void {
+    if (!this.httpInitialized || this.stopped) return;
+    const payload = JSON.stringify({ jsonrpc: "2.0", method, params });
+    if (Buffer.byteLength(payload, "utf8") > MAX_OUTBOUND_LINE_BYTES) {
+      console.error(
+        `exp-rs bridge: dropping ${Buffer.byteLength(payload, "utf8")}-byte notification ` +
+          `${method} (over the ${MAX_OUTBOUND_LINE_BYTES}-byte cap)`,
+      );
+      return;
+    }
+    fetch(this.httpEndpoint!, this.httpFetchInit("POST", this.httpJsonHeaders(), payload)).catch(
+      (err) => {
+        console.error(`exp-rs bridge: notification ${method} failed: ${err?.message ?? err}`);
+      },
+    );
+  }
+
+  /** HTTP stop: end the server-side session with DELETE and reset the
+   * transport state. Fire-and-forget (same posture as stdio stop inside the
+   * process-exit hook); an orphaned loopback session is reaped by the
+   * server's crash-recovery rule. */
+  private httpStop(): void {
+    const endpoint = this.httpEndpoint;
+    const session = this.httpSessionId;
+    this.httpInitialized = false;
+    this.httpSessionId = null;
+    this.child = null;
+    activeBridges.delete(this);
+    if (endpoint && session) {
+      fetch(endpoint, this.httpFetchInit("DELETE", { "Mcp-Session-Id": session }))
+        .then((response) => {
+          if (!response.ok && response.status !== 404) {
+            console.error(
+              `exp-rs bridge: DELETE on ${endpoint.origin} answered HTTP ${response.status}`,
+            );
+          }
+        })
+        .catch(() => {
+          // loopback DELETE best-effort; the server reaps orphans.
+        });
+    }
   }
 }

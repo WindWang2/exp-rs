@@ -37,6 +37,7 @@ import { existsSync, statSync } from "node:fs";
 // the class, the constants, or the teardown hook reappear in this file.
 import {
   BRIDGE_ERRORS,
+  HTTP_TRANSPORT_ENV,
   McpBridge,
   MAX_RESULT_CHARS,
   bridgeFailure,
@@ -381,6 +382,13 @@ export default async function (pi: ExtensionAPI) {
   const categories = wantedCategories();
   const extraArgs = (process.env.EXP_RS_MCP_ARGS ?? "").split(" ").filter(Boolean);
   const bin = detectBinary();
+  // GOAL 01 WP D (wiring follow-up): EXP_RS_MCP_HTTP selects the loopback
+  // Streamable HTTP transport INSIDE McpBridge — the binary (and its
+  // absence) stops being the startup dependency; only the endpoint matters.
+  const httpTransport = Boolean(process.env[HTTP_TRANSPORT_ENV]);
+  const bridgeTarget = httpTransport
+    ? `${HTTP_TRANSPORT_ENV}=${process.env[HTTP_TRANSPORT_ENV]} (HTTP transport)`
+    : bin;
   /** MCP tool names registered with Pi for the CURRENT session (R25-C drift
    * detection — see catalogDrift above). */
   const registeredToolNames = new Set<string>();
@@ -1115,22 +1123,30 @@ export default async function (pi: ExtensionAPI) {
           `, unknown methods: ${pushStats.unknownMethods})`;
         const unmet: string[] = [];
         const nextActions: string[] = [];
-        if (!bin) {
+        if (!bin && !httpTransport) {
           unmet.push("exp-rs binary not found");
           nextActions.push(
             "build the project (build-dev/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp",
           );
         }
-        if (bin && !bridge.alive) {
+        if ((bin || httpTransport) && !bridge.alive) {
           if (bridge.fastCrashes >= 5) {
             unmet.push(`server crash-looping (${bridge.fastCrashes} fast crashes; lazy respawn disabled)`);
             nextActions.push("fix/rebuild the binary, then restart the Pi session");
           } else if (bridge.generations === 0) {
             unmet.push(`server failed to start: ${bridge.lastFailure ?? "unknown"}`);
-            nextActions.push("set EXP_RS_MCP_BIN or rebuild the project, then retry");
+            nextActions.push(
+              httpTransport
+                ? `check ${HTTP_TRANSPORT_ENV} (form http://127.0.0.1:<port>) and that the server runs with --mcp-http, then retry`
+                : "set EXP_RS_MCP_BIN or rebuild the project, then retry",
+            );
           } else {
             unmet.push(`server disconnected (generation ${bridge.generations} ended)`);
-            nextActions.push("the next tool call lazily respawns the server; restart the Pi session if it keeps crashing");
+            nextActions.push(
+              httpTransport
+                ? `the next tool call re-initializes the HTTP session; check the --mcp-http server process if it keeps failing`
+                : "the next tool call lazily respawns the server; restart the Pi session if it keeps crashing",
+            );
           }
         }
         if (catalogDrift.added.length || catalogDrift.changed.length || catalogDrift.removed.length) {
@@ -1162,6 +1178,7 @@ export default async function (pi: ExtensionAPI) {
           details: {
             connected: bridge.alive,
             binary: bin,
+            transport: httpTransport ? "http" : "stdio",
             pendingNamespace: { ...pendingNamespace },
             generation: bridge.generations,
             protocolVersion: bridge.protocolVersion,
@@ -1463,7 +1480,7 @@ export default async function (pi: ExtensionAPI) {
   registerStatusTool();
   registerResourcesTools();
   registerSubscriptionTools();
-  if (!bin) {
+  if (!bin && !httpTransport) {
     bridgeNote.text =
       "exp-rs bridge: no binary found. Build the project (build/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp.";
     return;
@@ -1532,13 +1549,15 @@ export default async function (pi: ExtensionAPI) {
     registerPromptTools();
     // R42-C: the startup window closes - every registered tool is now real.
     settlePendingNamespace?.();
-    bridgeNote.text = `startup: bridged ${count} tools from ${bin}`;
-    console.log(`[exp-rs-spatial] bridged ${count} tools from ${bin}`);
+    bridgeNote.text = `startup: bridged ${count} tools from ${bridgeTarget}`;
+    console.log(`[exp-rs-spatial] bridged ${count} tools from ${bridgeTarget}`);
   } catch (err: any) {
     // start() may have spawned a healthy child that then failed the tool
     // registration - tear it down so nothing leaks (#623).
     bridge.stop();
-    bridgeNote.text = `exp-rs bridge failed to start (${bin}): ${err?.message ?? err}. Set EXP_RS_MCP_BIN or rebuild the project.`;
+    bridgeNote.text = httpTransport
+      ? `exp-rs bridge failed to start (${bridgeTarget}): ${err?.message ?? err}. Check ${HTTP_TRANSPORT_ENV} (form http://127.0.0.1:<port>) and that the server runs with --mcp-http.`
+      : `exp-rs bridge failed to start (${bin}): ${err?.message ?? err}. Set EXP_RS_MCP_BIN or rebuild the project.`;
     console.error(`[exp-rs-spatial] ${bridgeNote.text}`);
     // R42-C: the tools will NOT come - settle the pending namespace with the
     // reason so consumers of the declaration see the rejection, not a hang.

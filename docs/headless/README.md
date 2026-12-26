@@ -111,6 +111,35 @@ rationale, the mapping, and the deprecation-gated path to a future
 `api_version` 4.0 envelope are recorded in
 [docs/adr/0211-cli-error-contract-vs-agent-envelope-adapter.md](../adr/0211-cli-error-contract-vs-agent-envelope-adapter.md).
 
+## MCP server entry (desktop binary)
+
+The desktop binary `sicnu_geo_rs` is the MCP server host. Two transports:
+
+| launch | transport | notes |
+|---|---|---|
+| `sicnu_geo_rs --mcp` | stdio | JSON-RPC on stdin/stdout (the classic Pi bridge path) |
+| `sicnu_geo_rs --mcp-http <port>` | MCP Streamable HTTP | loopback-only (`127.0.0.1`); `<port>` 0 = pick a random free port |
+
+`--mcp-http` announces the resolved port as one JSON line on stdout as soon
+as the listener is up:
+
+```json
+{"mcp_http_port": 53291}
+```
+
+The entry takes no address argument — it always binds `127.0.0.1`, and the
+underlying `McpHttpBridge` refuses any non-loopback bind in its API (see
+[docs/agent/mcp-resources.md](../agent/mcp-resources.md) § HTTP 传输 for the
+endpoint/session contract, and `pi/README.md` § HTTP transport for pointing
+the Pi extension at it via `EXP_RS_MCP_HTTP`). `<port>` is a decimal literal
+in `0..65535` — anything else (missing, signed, padded, hex, out of range)
+is a startup usage error: exit non-zero with one stderr line, before the
+QGIS application is constructed. Given together with `--mcp`, the HTTP
+transport wins; `--export-tools` / `--list-tools` keep their precedence over
+either MCP mode. The same headless dependency set as `--mcp` applies
+(workspace sandbox via `SICNU_MCP_WORKSPACE`, governance store, headless
+data tools only).
+
 ## Examples
 
 ```bash
