@@ -2193,18 +2193,58 @@ target_include_directories(test_spatial_notifications_tool PRIVATE
 )
 sicnu_discover_tests(test_spatial_notifications_tool TEST_PREFIX "test_spatial_notifications_tool::")
 
+# Test fixture library (test-build-debt track): the Qt-free outputs-framework
+# sources (catalog / export / retention + the MCP resources surface they
+# back) that eleven lane binaries each compiled for themselves. AUTOMOC OFF
+# (no Q_OBJECT in these TUs); the compile surface mirrors the narrow lanes:
+# Sicnu::Geospatial for output_export's conversion kernels, jsoncpp for the
+# catalog crypto, src/ + src/processing include roots.
+add_library(test_fixture_outputs_framework STATIC
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
+)
+set_target_properties(test_fixture_outputs_framework PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_outputs_framework PRIVATE
+  Sicnu::Geospatial
+)
+sicnu_link_jsoncpp(test_fixture_outputs_framework)
+target_include_directories(test_fixture_outputs_framework PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+)
+target_compile_definitions(test_fixture_outputs_framework PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
+# Test fixture library (test-build-debt track): the platform digest + vault
+# crypto pair shared by the encryption-track lanes. Kept separate from
+# test_fixture_outputs_framework so the Catch2+jsoncpp-only lanes do not
+# inherit a Sicnu::Geospatial link edge through $<LINK_ONLY> transit.
+add_library(test_fixture_digest_crypto STATIC
+  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
+)
+set_target_properties(test_fixture_digest_crypto PROPERTIES AUTOMOC OFF)
+sicnu_link_jsoncpp(test_fixture_digest_crypto)
+target_include_directories(test_fixture_digest_crypto PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+)
+target_compile_definitions(test_fixture_digest_crypto PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
 # Outputs management track (GOAL 05 / WP-A): Qt-free OutputCatalog +
 # output_export contract suite. Compiles the framework TUs directly so the
 # binary links only Catch2 + jsoncpp — no Qt, no QGIS.
 add_executable(test_output_catalog
   test_output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   # phase-4 (WP A): output_export now verifies archived sources via the retention core
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_catalog PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   jsoncpp
   # phase-7 (R2-x review fixes): output_export's conversion block calls the
   # geospatial kernels (makeCog/translateRaster/RasterReader) — Qt-free but
@@ -2222,13 +2262,10 @@ sicnu_discover_tests(test_output_catalog TEST_PREFIX "test_output_catalog::")
 # pagination, bounded blob reads, manifests). Qt Core only — no QGIS, no GUI.
 add_executable(test_mcp_resources
   test_mcp_resources.cpp
-  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_mcp_resources PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
@@ -2245,13 +2282,10 @@ sicnu_discover_tests(test_mcp_resources TEST_PREFIX "test_mcp_resources::")
 # pattern as test_mcp_resources / test_output_retention).
 add_executable(test_output_archived_read
   test_output_archived_read.cpp
-  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_archived_read PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
@@ -2266,11 +2300,10 @@ sicnu_discover_tests(test_output_archived_read TEST_PREFIX "test_output_archived
 # core. Qt-free — source-inlines only the new TU (Catch2 + jsoncpp).
 add_executable(test_output_crypto
   test_output_crypto.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
-  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 target_link_libraries(test_output_crypto PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_digest_crypto
   jsoncpp
 )
 target_include_directories(test_output_crypto PRIVATE
@@ -2287,12 +2320,11 @@ sicnu_discover_tests(test_output_crypto TEST_PREFIX "test_output_crypto::")
 # digest TU (Catch2 + jsoncpp).
 add_executable(test_digest_unification
   test_digest_unification.cpp
-  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/operators/framework/artifact_digest.cpp
 )
 target_link_libraries(test_digest_unification PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_digest_crypto
   jsoncpp
 )
 target_include_directories(test_digest_unification PRIVATE
@@ -2306,15 +2338,12 @@ sicnu_discover_tests(test_digest_unification TEST_PREFIX "test_digest_unificatio
 # shape as test_mcp_resources, plus the two new framework TUs.
 add_executable(test_export_archive
   test_export_archive.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
-  ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
 )
 target_link_libraries(test_export_archive PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
+  test_fixture_digest_crypto
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # output_export's conversion kernels (see test_output_catalog)
@@ -2370,12 +2399,10 @@ endif()
 # the geospatial kernels (GDAL transitively).
 add_executable(test_output_export_convert
   test_output_export_convert.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_export_convert PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial
@@ -2392,12 +2419,10 @@ sicnu_discover_tests(test_output_export_convert TEST_PREFIX "test_output_export_
 # and source-inlines the framework hashing seam.
 add_executable(test_stac_publish
   test_stac_publish.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_stac_publish PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial
@@ -2438,13 +2463,11 @@ sicnu_discover_tests(test_lineage_graph TEST_PREFIX "test_lineage_graph::")
 # record type rides QJsonObject).
 add_executable(test_output_retention
   test_output_retention.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
   ${CMAKE_SOURCE_DIR}/src/data/governance/retention_records.cpp
 )
 target_link_libraries(test_output_retention PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   sicnu_data
   jsoncpp
@@ -2464,12 +2487,10 @@ sicnu_discover_tests(test_output_retention TEST_PREFIX "test_output_retention::"
 # for QTemporaryDir only; the action core stays Qt-free.
 add_executable(test_output_retention_archive
   test_output_retention_archive.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_retention_archive PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
@@ -24616,13 +24637,11 @@ sicnu_discover_tests(test_mcp_resources_sessions TEST_PREFIX "test_mcp_resources
 # test_output_catalog: framework TUs compiled directly).
 add_executable(test_output_catalog_index
   test_output_catalog_index.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   # phase-4 (WP A): output_export now verifies archived sources via the retention core
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_catalog_index PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
@@ -24639,13 +24658,11 @@ sicnu_discover_tests(test_output_catalog_index TEST_PREFIX "test_output_catalog_
 # Same Qt-free recipe as test_output_catalog.
 add_executable(test_output_export_split_resume
   test_output_export_split_resume.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   # phase-4 (WP A): output_export now verifies archived sources via the retention core
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_export_split_resume PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial # phase-7: output_export's conversion kernels (see test_output_catalog)
@@ -24661,12 +24678,10 @@ sicnu_discover_tests(test_output_export_split_resume TEST_PREFIX "test_output_ex
 # (EXPORT_SPLIT_FORMAT_CONFLICT) at the export seam — same Qt-free recipe.
 add_executable(test_output_export_ocr_p1_2834
   test_output_export_ocr_p1_2834.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
 )
 target_link_libraries(test_output_export_ocr_p1_2834 PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_outputs_framework
   Qt6::Core
   jsoncpp
   Sicnu::Geospatial
