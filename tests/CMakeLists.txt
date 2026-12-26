@@ -2271,28 +2271,6 @@ target_include_directories(test_export_archive PRIVATE
 )
 sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
 
-# Outputs encryption track (GOAL 04 / WP-B): ExportArchive orchestration —
-# vault roundtrip + restored-manifest chain. Same source-inlining + link
-# shape as test_mcp_resources, plus the two new framework TUs.
-add_executable(test_export_archive
-  test_export_archive.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
-  ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
-)
-target_link_libraries(test_export_archive PRIVATE
-  Catch2::Catch2WithMain
-  Qt6::Core
-  jsoncpp
-  Sicnu::Geospatial # output_export's conversion kernels (see test_output_catalog)
-)
-target_include_directories(test_export_archive PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_BINARY_DIR}
-)
-sicnu_discover_tests(test_export_archive TEST_PREFIX "test_export_archive::")
 
 # Outputs encryption track (GOAL 04 / WP-B): `outputs pack|unpack` CLI shim —
 # compiles the PRODUCTION outputs_crypto_commands.cpp with a macro-gated
