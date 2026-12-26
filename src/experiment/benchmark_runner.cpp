@@ -375,6 +375,11 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
             labels.append( truth.truthClass );
         }
     }
+    // #1582: the unknown-predicted-label branch is keyed on the TRUTH
+    // vocabulary alone — capture it before prediction classes fold into the
+    // matrix axis below, or every prediction is trivially "known" and the
+    // counter is dead code.
+    const QSet<QString> truthLabelSet = labelSet;
     for ( const BenchmarkPrediction &pred : request.predictions )
     {
         if ( !pred.predictedClass.isEmpty() && !labelSet.contains( pred.predictedClass ) )
@@ -438,12 +443,15 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
             ++predictionsAbstained;
             continue;
         }
-        const int p = labelIndex.value( pred.predictedClass, -1 );
-        if ( p < 0 )
+        if ( !truthLabelSet.contains( pred.predictedClass ) )
         {
             ++predictionsWithUnknownPredictedLabel;
             continue;
         }
+        const int p = labelIndex.value( pred.predictedClass, -1 );
+        if ( p < 0 )
+            continue; // unreachable while the matrix axis covers the truth vocabulary
+
         matrix.increment( t, p );
         matchedIds.insert( pred.sampleId );
         ++matched;
@@ -539,12 +547,14 @@ Result<BenchmarkResult> BenchmarkRunner::run( const BenchmarkRunRequest &request
             matrix, def.metricNames(),
             QStringLiteral( "subset:%1" ).arg( def.protocol().subset() ),
             predictionsAbstained,
-            // Abstained rows are already inside unmatchedEvaluableTruthRows
-            // (abstention skips before matchedIds.insert) — pass ONLY the
-            // non-abstention remainder so each row is counted exactly once.
-            unmatchedEvaluableTruthRows > predictionsAbstained
-                ? unmatchedEvaluableTruthRows - predictionsAbstained
-                : 0 );
+            // missingEvaluable is the exact #2785 subset — evaluable truth
+            // rows with NO prediction row at all. The previous subtraction
+            // (unmatchedEvaluableTruthRows - predictionsAbstained) over-
+            // counted: rows whose predictions were skip-exempted for other
+            // reasons (unknown predicted/truth labels) stayed in the
+            // remainder although they already carry their own coverage
+            // counters, so x1-style rows were charged twice.
+            missingEvaluable );
 
     // Honest reproducibility gaps — never fabricate a score.
     QStringList gaps;
