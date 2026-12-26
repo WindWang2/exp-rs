@@ -58,8 +58,18 @@ A site matches on both file and header and must carry a reason. Waived sites
 are reported separately (`deferred`) and do not fail the gate; a waiver whose
 site no longer exists is stale and does fail the gate.
 
+Direction
+---------
+On top of visibility the gate judges include DIRECTION from the registry's
+`layers` (arch-debt-layer2): a module must not include a module in a HIGHER
+layer, and a same-layer include pair is a violation when the reverse include
+also exists (bidirectional). Downward and same-layer one-way includes stay
+legal. Direction violations always count toward the exit code; `--direction`
+prints the direction report in text mode and adds the `direction` section to
+`--json` output.
+
 Usage:
-    python scripts/dev/check_includes.py [--json] [--deferred FILE] [--registry FILE]
+    python scripts/dev/check_includes.py [--json] [--direction] [--deferred FILE] [--registry FILE]
 
 Exit codes (scripts/dev contract): 0 = no cross-module private include,
 1 = sites found (or a stale / unreadable waiver file), 2 = refused (no registry).
@@ -279,6 +289,7 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
         dir_mods.setdefault((m.get("directory") or "").rstrip("/"), set()).add(m["name"])
     src_root = repo / "src"
     sites: list[dict] = []
+    pair_counts: dict[tuple[str, str], int] = {}
     unmapped_targets: dict[str, int] = {}
     public_unknown = unmapped_includers = cross = family_internal = 0
     for f in sorted(src_root.rglob("*")):
@@ -327,6 +338,7 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
             if mt == mf:
                 continue  # intra-module
             cross += 1
+            pair_counts[(mf, mt)] = pair_counts.get((mf, mt), 0) + 1
             if mt in UPSTREAM_ALL_PUBLIC:
                 continue
             if header_is_public(trel, by_name[mt], modules):
@@ -335,12 +347,40 @@ def scan(repo: Path, registry: dict, file_mod: dict[str, str]) -> dict:
                           "header": trel, "from_module": mf, "to_module": mt})
     return {
         "sites": sites,
+        "pair_counts": pair_counts,
         "cross_module_includes": cross,
         "unmapped_includer_directives": unmapped_includers,
         "unowned_family_internal": family_internal,
         "unmapped_target_public": public_unknown,
         "unmapped_target_includes": sum(unmapped_targets.values()),
         "unmapped_target_headers": sorted(unmapped_targets),
+    }
+
+
+def direction_check(registry: dict, pair_counts: dict[tuple[str, str], int]) -> dict:
+    """Judge include direction from the registry's `layers` (arch-debt-layer2
+    autonomy default: a lower layer must not include a higher one, and a
+    same-layer include pair is a violation when it is bidirectional).
+    Upstream vendored modules have no layer rank of their own and are skipped
+    (their includes were already excluded from visibility judgement)."""
+    layers = {m["name"]: m["layer"] for m in registry.get("modules", [])}
+    upward: list[dict] = []
+    bidirectional: list[dict] = []
+    for (a, b), n in sorted(pair_counts.items()):
+        if a in UPSTREAM_ALL_PUBLIC or b in UPSTREAM_ALL_PUBLIC:
+            continue  # vendored upstream is all-public and outside the ranking
+        if layers[b] > layers[a]:
+            upward.append({"from": a, "to": b, "directives": n,
+                           "layer_from": layers[a], "layer_to": layers[b]})
+        elif layers[a] == layers[b] and (b, a) in pair_counts:
+            bidirectional.append({"from": a, "to": b, "directives": n,
+                                  "reverse": pair_counts[(b, a)]})
+    return {
+        "ok": not upward and not bidirectional,
+        "upward_includes": sum(u["directives"] for u in upward),
+        "bidirectional_pairs": len(bidirectional),
+        "upward": upward,
+        "bidirectional": bidirectional,
     }
 
 
@@ -388,18 +428,20 @@ def evaluate(repo: Path, registry: dict, waivers: list[dict]) -> dict:
     for s in active:
         key = (s["from_module"], s["to_module"])
         by_pair[key] = by_pair.get(key, 0) + 1
+    direction = direction_check(registry, scanned.get("pair_counts", {}))
     return {
-        "ok": not active and not stale,
+        "ok": not active and not stale and direction["ok"],
         "cross_module_private_includes": len(active),
         "waived_sites": len(deferred),
         "stale_waivers": len(stale),
         "unmapped_files": unmapped,
-        **{k: v for k, v in scanned.items() if k != "sites"},
+        **{k: v for k, v in scanned.items() if k not in ("sites", "pair_counts")},
         "pairs": [{"from": a, "to": b, "directives": n}
                   for (a, b), n in sorted(by_pair.items(), key=lambda kv: (-kv[1], kv[0]))],
         "sites": active,
         "deferred": deferred,
         "stale": stale,
+        "direction": direction,
     }
 
 
@@ -417,12 +459,25 @@ def _summary(result: dict) -> list[str]:
     text += [f"  deferred: {d['file']} -> {d['header']}: {d['reason']}" for d in result["deferred"]]
     text += [f"  stale waiver (site no longer exists): {s.get('site')} -> {s.get('header')}"
              for s in result["stale"]]
+    direction = result.get("direction") or {}
+    if direction:
+        text += [f"direction: upward_includes={direction['upward_includes']} "
+                 f"bidirectional_pairs={direction['bidirectional_pairs']} "
+                 f"ok={direction['ok']}"]
+        text += [f"  upward: {u['from']} (L{u['layer_from']}) -> {u['to']} (L{u['layer_to']}): "
+                 f"{u['directives']} directive(s)" for u in direction["upward"][:25]]
+        text += [f"  bidirectional same-layer pair: {b['from']} <-> {b['to']} "
+                 f"({b['directives']} + {b['reverse']} directive(s))"
+                 for b in direction["bidirectional"][:25]]
     return text
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cross-module header-privacy gate.")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--direction", action="store_true",
+                        help="print the include-direction report (the check itself "
+                             "is always on and fails the gate)")
     parser.add_argument("--deferred", type=Path, default=None,
                         help="JSON list of waived sites (site + header + reason)")
     parser.add_argument("--registry", type=Path, default=REGISTRY_REL)
