@@ -1062,7 +1062,9 @@ void QgsVectorLayerProperties::saveMultipleStylesAs()
             const QString suffixPart = fi.completeSuffix().isEmpty() ? QString() : ( '.' + fi.completeSuffix() );
             const QString safeBaseName = u"%1_%2"_s.arg( fi.completeBaseName(), QgsFileUtils::stringToSafeFilename( styleName ) );
             QString safePath = fi.absolutePath() + '/' + safeBaseName + suffixPart;
-            if ( styleIndex > 0 && stylesSelected.count() > 1 )
+            // the first style is not exempt: overwriting an existing file is
+            // silent data loss regardless of position in the selection
+            if ( stylesSelected.count() > 1 )
             {
               int i = 1;
               while ( QFile::exists( safePath ) )

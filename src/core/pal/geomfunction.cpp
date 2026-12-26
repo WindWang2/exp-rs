@@ -290,6 +290,11 @@ bool GeomFunction::reorderPolygon( std::vector<double> &x, std::vector<double> &
 
   std::vector< int > convexHull = convexHullId( pts, x, y );
 
+  // a fully collinear input degenerates the hull to 2 points — indexing
+  // convexHull[2] below would be out of bounds
+  if ( convexHull.size() < 3 )
+    return false;
+
   int inc = 0;
   if ( pts[convexHull[0]] < pts[convexHull[1]] && pts[convexHull[1]] < pts[convexHull[2]] )
     inc = 1;

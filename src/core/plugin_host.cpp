@@ -243,6 +243,16 @@ bool PluginHost::loadPythonPlugin(const QString &pluginDir)
         return false;
     }
 
+    // A Python plugin colliding with an already-loaded native plugin must
+    // not overwrite the registry entry: the native instance would leak
+    // (unique owner lost) and plugin(name) would silently rebind.
+    if ( m_plugins.contains( adapter->name() ) )
+    {
+        // host retains ownership — the adapter is reclaimed at unloadAll()
+        reportPluginFailure( QDir( pluginDir ).dirName(),
+                             QStringLiteral( "plugin name '%1' already registered" ).arg( adapter->name() ) );
+        return false;
+    }
     PluginInfo info;
     info.instance = adapter;
     info.loader = nullptr;

@@ -2985,7 +2985,17 @@ int QgsCoordinateReferenceSystem::syncDatabase()
       }
     }
 
+    // capture before destroy: a null list means the database QUERY failed,
+    // indistinguishable from a legitimately empty authority once flattened —
+    // and the empty-list SQL below deletes the authority's ENTIRE tbl_srs
+    // content. Skip this authority's sync instead of destroying data.
+    const bool codesQueryFailed = ( codes == nullptr );
     proj_string_list_destroy( codes );
+    if ( codesQueryFailed )
+    {
+      QgsDebugMsgLevel( u"proj_get_codes_from_database failed for authority '%1' — skipping CRS table sync"_s.arg( authority ), 2 );
+      continue;
+    }
 
     const QString sql = allCodes.isEmpty()
                         ? u"DELETE FROM tbl_srs WHERE auth_name='%1'"_s.arg( authority )
@@ -3269,7 +3279,9 @@ bool QgsCoordinateReferenceSystem::createFromProjObject( PJ *object )
     case PJ_TYPE_TEMPORAL_CRS:
     case PJ_TYPE_ENGINEERING_CRS:
     case PJ_TYPE_BOUND_CRS:
+#if PROJ_VERSION_MAJOR > 9 || ( PROJ_VERSION_MAJOR == 9 && PROJ_VERSION_MINOR >= 2 )
     case PJ_TYPE_DERIVED_PROJECTED_CRS:
+#endif
     case PJ_TYPE_OTHER_CRS:
       break;
 

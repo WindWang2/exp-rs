@@ -368,7 +368,11 @@ void QgsVectorTileUtils::loadSprites( const QVariantMap &styleDefinition, QgsMap
       }
       else if ( sprite.startsWith( '.'_L1 ) )
       {
-        const QUrl url( styleUrl.endsWith( '/'_L1 ) ? styleUrl : ( styleUrl + '/'_L1 ) );
+        // RFC 3986 resolution against the style URL itself: the final
+        // segment (style.json) is replaced by the relative reference. The
+        // old trailing-slash hack made the style FILE part of the base
+        // directory, resolving ./sprite to <dir>/style.json/sprite.
+        const QUrl url( styleUrl );
         return url.resolved( sprite ).toString();
       }
 
