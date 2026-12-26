@@ -946,10 +946,12 @@ void QgsDxfExport::writeEntitiesSymbolLevels( DxfLayerJob *job )
   // get iterator
   QgsFeatureRequest req;
   req.setSubsetOfAttributes( job->renderer->usedAttributes( ctx ), job->featureSource.fields() );
-  QgsCoordinateTransform ct( mMapSettings.destinationCrs(), job->crs, mMapSettings.transformContext() );
+  const QgsCoordinateTransform ct( job->crs, mMapSettings.destinationCrs(), mMapSettings.transformContext() );
+  QgsCoordinateTransform extentTransform = ct;
+  extentTransform.setBallparkTransformsAreAppropriate( true );
   try
   {
-    req.setFilterRect( ct.transform( mMapSettings.extent() ) );
+    req.setFilterRect( extentTransform.transformBoundingBox( mMapSettings.extent(), Qgis::TransformDirection::Reverse ) );
   }
   catch ( const QgsCsException & )
   {

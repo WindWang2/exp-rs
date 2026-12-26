@@ -155,8 +155,7 @@ TEST_CASE( "symlinked raster sources are readable through the link", "[io][paths
     fs::create_hard_link( fs::u8path( target ), fs::u8path( linkPath ), ec );
     if ( ec )
     {
-      WARN( "symlink/hardlink unavailable on this host — case self-skipped" );
-      return;
+      SKIP( "symlink/hardlink unavailable on this host — case self-skipped" );
     }
   }
   CHECK( sicnu::geo::inspectRaster( linkPath ).width == 4 );

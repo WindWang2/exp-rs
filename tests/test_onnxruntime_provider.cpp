@@ -557,8 +557,7 @@ TEST_CASE( "a forced CUDA acquisition on a CUDA-less host fails with a typed loa
     {
       OrtCUDAProviderOptions cudaOptions{};
       probe.AppendExecutionProvider_CUDA( cudaOptions );
-      WARN( "ORT build carries a CUDA EP — skipping the CUDA-less refusal test" );
-      return;
+      SKIP( "ORT build carries a CUDA EP — skipping the CUDA-less refusal test" );
     }
     catch ( const Ort::Exception & )
     {

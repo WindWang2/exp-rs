@@ -179,7 +179,7 @@ TEST_CASE( "CrossValidation: classes with fewer than k samples stay in every tra
   // Only the 10 class-1 samples rotate into the test halves (2 per fold).
   CHECK( testRows == 10 );
 #else
-  SUCCEED( "OpenCV backend stack unavailable" );
+  SKIP( "OpenCV backend stack unavailable" );
 #endif
 }
 
@@ -208,7 +208,7 @@ TEST_CASE( "CrossValidation: a fold whose backend fails is reported instead of s
   REQUIRE_FALSE( r.ok() );
   CHECK( r.errorMessage.contains( QStringLiteral( "Fold 2" ) ) );
 #else
-  SUCCEED( "OpenCV backend stack unavailable" );
+  SKIP( "OpenCV backend stack unavailable" );
 #endif
 }
 

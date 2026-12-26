@@ -300,6 +300,7 @@ void QgsCreatePictureItemMapTool::cadCanvasPressEvent( QgsMapMouseEvent *event )
 
     if ( imagePath.isEmpty() )
     {
+      cadDockWidget()->clearPoints();
       return; //canceled by the user
     }
 

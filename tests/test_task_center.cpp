@@ -1253,8 +1253,7 @@ TEST_CASE( "ResourceMonitor default sampler reports current (not peak) RSS",
     // gate is disabled; skip the residency assertions there (can't test).
     if ( baseline == 0 )
     {
-        WARN( "current RSS unavailable on this platform; skipping residency test" );
-        return;
+        SKIP( "current RSS unavailable on this platform; skipping residency test" );
     }
 
     // Allocate + touch a ~128 MiB block to force the pages resident.

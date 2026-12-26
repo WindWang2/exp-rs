@@ -830,7 +830,7 @@ TEST_CASE( "rs:obia_hierarchy rehydrates labels and classifies without OTB", "[o
 TEST_CASE( "rs:obia_hierarchy build mode still fails closed without OTB", "[obia][operator][hierarchy][otb]" )
 {
     if ( RsOtbSegmenter::isAvailable() )
-        SUCCEED( "OTB present; fail-closed path not exercised" );
+        SKIP( "OTB present; fail-closed path not exercised" );
     else
     {
         QTemporaryDir tmp;

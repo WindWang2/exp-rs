@@ -1072,7 +1072,7 @@ if (WITH_INTERNAL_POLY2TRI)
   include_directories(${CMAKE_SOURCE_DIR}/external/poly2tri)
 endif ()
 
-if(NOT LIBRARY_TYPE EQUAL STATIC)
+if(NOT LIBRARY_TYPE STREQUAL "STATIC")
   win32_version_info("QGIS Core Library" "qgis_core" QGIS_CORE_SRCS)
 endif()
 
@@ -2516,6 +2516,7 @@ if(WITH_INTERNAL_SPATIALINDEX)
 
   check_function_exists(srand48 HAVE_SRAND48)
   check_function_exists(gettimeofday HAVE_GETTIMEOFDAY)
+  check_function_exists(bzero HAVE_BZERO)
   check_function_exists(memset HAVE_MEMSET)
   check_function_exists(memcpy HAVE_MEMCPY)
   check_function_exists(bcopy HAVE_BCOPY)
@@ -2548,7 +2549,7 @@ if(WITH_INTERNAL_SPATIALINDEX)
   endif()
 
   if(HAVE_BZERO)
-    set_source_files_properties(${SIDX_SRCS} PROPERTIES COMPILE_FLAGS -DDHAVE_BZERO=1)
+    set_source_files_properties(${SIDX_SRCS} PROPERTIES COMPILE_FLAGS -DHAVE_BZERO=1)
   endif()
 
   if(HAVE_MEMSET)

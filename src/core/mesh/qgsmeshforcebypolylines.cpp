@@ -326,8 +326,13 @@ void QgsMeshEditForceByLine::interpolateZValueOnMesh( QgsPoint &point ) const
 
 void QgsMeshEditForceByLine::interpolateZValue( QgsMeshVertex &point, const QgsPoint &otherPoint1, const QgsPoint &otherPoint2 )
 {
-  double distPoint = point.distance( otherPoint1 );
   double totalDistance = otherPoint1.distance( otherPoint2 );
+  if ( qgsDoubleNear( totalDistance, 0.0 ) )
+  {
+    point.setZ( otherPoint1.z() );
+    return;
+  }
+  double distPoint = point.distance( otherPoint1 );
 
   point.setZ( otherPoint1.z() + ( otherPoint2.z() - otherPoint1.z() ) * distPoint / totalDistance );
 }

@@ -45,6 +45,7 @@ std::unique_ptr< QgsClassificationMethod > QgsClassificationStandardDeviation::c
   auto c = std::make_unique< QgsClassificationStandardDeviation >();
   copyBase( c.get() );
   c->mStdDev = mStdDev;
+  c->mEffectiveSymmetryPoint = mEffectiveSymmetryPoint;
   return c;
 }
 

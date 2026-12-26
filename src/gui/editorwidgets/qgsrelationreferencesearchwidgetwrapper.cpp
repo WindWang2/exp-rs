@@ -16,6 +16,7 @@
 #include "qgsrelationreferencesearchwidgetwrapper.h"
 
 #include "qgsapplication.h"
+#include "qgsexpression.h"
 #include "qgsfeaturefiltermodel.h"
 #include "qgsfields.h"
 #include "qgsproject.h"
@@ -122,9 +123,9 @@ QString QgsRelationReferenceSearchWidgetWrapper::createExpression( QgsSearchWidg
     default:
     {
       if ( flags & EqualTo )
-        return fieldName + "='" + v.toString() + '\'';
+        return fieldName + '=' + QgsExpression::quotedString( v.toString() );
       else if ( flags & NotEqualTo )
-        return fieldName + "<>'" + v.toString() + '\'';
+        return fieldName + "<>"_L1 + QgsExpression::quotedString( v.toString() );
       break;
     }
   }

@@ -17,6 +17,7 @@
 
 #include "qgsmeshlayer.h"
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <memory>
@@ -140,6 +141,7 @@ QgsMeshLayer *QgsMeshLayer::clone() const
   QgsMeshLayer *layer = new QgsMeshLayer( source(), name(), mProviderKey, options );
   QgsMapLayer::clone( layer );
 
+  delete layer->mElevationProperties;
   layer->mElevationProperties = mElevationProperties->clone();
   layer->mElevationProperties->setParent( layer );
 
@@ -208,7 +210,7 @@ QString QgsMeshLayer::loadDefaultStyle( bool &resultFlag )
     mRendererSettings.setActiveScalarDatasetGroup( 0 );
     // If the first dataset group has nan min/max, display the mesh to avoid nothing displayed
     const QgsMeshDatasetGroupMetadata &meta = datasetGroupMetadata( 0 );
-    if ( meta.maximum() == std::numeric_limits<double>::quiet_NaN() && meta.minimum() == std::numeric_limits<double>::quiet_NaN() )
+    if ( std::isnan( meta.maximum() ) && std::isnan( meta.minimum() ) )
       meshSettings.setEnabled( true );
   }
   else
@@ -282,13 +284,16 @@ bool QgsMeshLayer::addDatasets( const QString &path, const QDateTime &defaultRef
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
+  if ( !dataProvider() )
+    return false;
+
   const QgsDataProviderTemporalCapabilities *temporalCapabilities = dataProvider()->temporalCapabilities();
-  const bool isTemporalBefore = temporalCapabilities->hasTemporalCapabilities();
+  const bool isTemporalBefore = temporalCapabilities && temporalCapabilities->hasTemporalCapabilities();
   if ( mDatasetGroupStore->addPersistentDatasets( path ) )
   {
     mExtraDatasetUri.append( path );
     QgsMeshLayerTemporalProperties *temporalProperties = qobject_cast< QgsMeshLayerTemporalProperties * >( mTemporalProperties );
-    if ( !isTemporalBefore && temporalCapabilities->hasTemporalCapabilities() )
+    if ( temporalCapabilities && !isTemporalBefore && temporalCapabilities->hasTemporalCapabilities() )
     {
       mTemporalProperties->setDefaultsFromDataProviderTemporalCapabilities( temporalCapabilities );
 
@@ -740,6 +745,8 @@ void QgsMeshLayer::applyClassificationOnScalarSettings( const QgsMeshDatasetGrou
   {
     QgsColorRampShader colorRampShader = scalarSettings.colorRampShader();
     QgsColorRamp *colorRamp = colorRampShader.sourceColorRamp();
+    if ( !colorRamp )
+      return;
     const QStringList classes = meta.extraOptions()[u"classification"_s].split( u";;"_s );
 
     QString units;

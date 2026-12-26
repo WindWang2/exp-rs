@@ -704,10 +704,14 @@ bool QgsMapBoxGlStyleConverter::parseLineLayer( const QVariantMap &jsonLayer, Qg
         }
         ddProperties.setProperty( QgsSymbolLayer::Property::CustomDash, QgsProperty::fromExpression( arrayExpression ) );
 
-        const QVariantList dashSource = jsonLineDashArray.toMap().value( u"stops"_s ).toList().first().toList().value( 1 ).toList();
-        for ( const QVariant &v : dashSource )
+        const QVariantList stops = jsonLineDashArray.toMap().value( u"stops"_s ).toList();
+        if ( !stops.isEmpty() )
         {
-          dashVector << v.toDouble() * lineWidth;
+          const QVariantList dashSource = stops.first().toList().value( 1 ).toList();
+          for ( const QVariant &v : dashSource )
+          {
+            dashVector << v.toDouble() * lineWidth;
+          }
         }
         break;
       }

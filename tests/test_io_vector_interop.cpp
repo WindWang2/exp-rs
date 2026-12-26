@@ -314,8 +314,7 @@ TEST_CASE( "GeoParquet write round-trip preserves fields, nulls and geometry",
 {
   if ( !parquetWriteCapable() )
   {
-    WARN( "Parquet driver unavailable (or not create-capable) in this GDAL build — GeoParquet write certification skipped" );
-    return;
+    SKIP( "Parquet driver unavailable (or not create-capable) in this GDAL build — GeoParquet write certification skipped" );
   }
   const std::string dir = scratch( "parquet_write" );
   const std::string parquet = dir + "/sites.parquet"; // layer name == file stem
@@ -386,8 +385,7 @@ TEST_CASE( "GeoParquet write round-trip preserves a projected CRS and polygons",
 {
   if ( !parquetWriteCapable() )
   {
-    WARN( "Parquet driver unavailable — projected CRS certification skipped" );
-    return;
+    SKIP( "Parquet driver unavailable — projected CRS certification skipped" );
   }
   const std::string dir = scratch( "parquet_proj" );
   const std::string parquet = dir + "/zones.parquet"; // layer name == file stem (already matches)

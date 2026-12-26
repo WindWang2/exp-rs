@@ -88,7 +88,7 @@ TEST_CASE( "gradeViaCli refuses an over-budget transcript instead of grading it"
            "[teaching_admin][grader][r16_c_t06]" )
 {
 #ifdef Q_OS_WIN
-    SUCCEED( "POSIX-shell fake CLI — not runnable on Windows" );
+    SKIP( "POSIX-shell fake CLI — not runnable on Windows" );
 #else
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
@@ -111,7 +111,7 @@ TEST_CASE( "gradeViaCli grades a within-budget transcript normally (control)",
            "[teaching_admin][grader][r16_c_t06]" )
 {
 #ifdef Q_OS_WIN
-    SUCCEED( "POSIX-shell fake CLI — not runnable on Windows" );
+    SKIP( "POSIX-shell fake CLI — not runnable on Windows" );
 #else
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
@@ -137,7 +137,7 @@ TEST_CASE( "gradeViaCli still grades from stdout when the CLI writes no --out fi
     // a transcript that EXISTED and changed size mid-read is a typed
     // refusal; the missing-file path stays the documented fallback.
 #ifdef Q_OS_WIN
-    SUCCEED( "POSIX-shell fake CLI — not runnable on Windows" );
+    SKIP( "POSIX-shell fake CLI — not runnable on Windows" );
 #else
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );

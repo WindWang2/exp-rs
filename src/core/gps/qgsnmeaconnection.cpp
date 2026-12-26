@@ -106,7 +106,7 @@ void QgsNmeaConnection::processStringBuffer()
     {
       if ( dollarIndex != -1 )
       {
-        const QString substring = mStringBuffer.mid( dollarIndex, endSentenceIndex );
+        const QString substring = mStringBuffer.mid( dollarIndex, endSentenceIndex - dollarIndex );
         QByteArray ba = substring.toLocal8Bit();
         const thread_local QRegularExpression rxSentence( u"^\\$([A-Z]{2})([A-Z]{3})"_s );
         const QRegularExpressionMatch sentenceMatch = rxSentence.match( substring );

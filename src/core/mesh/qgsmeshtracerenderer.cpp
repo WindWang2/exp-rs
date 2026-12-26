@@ -388,10 +388,10 @@ void QgsMeshStreamField::addRandomTrace()
 void QgsMeshStreamField::addGriddedTraces( int dx, int dy )
 {
   int i = 0;
-  while ( i < mFieldSize.width() && mRenderContext.feedback() && !mRenderContext.feedback()->isCanceled() )
+  while ( i < mFieldSize.width() && ( !mRenderContext.feedback() || !mRenderContext.feedback()->isCanceled() ) )
   {
     int j = 0;
-    while ( j < mFieldSize.height() && mRenderContext.feedback() && !mRenderContext.feedback()->isCanceled() )
+    while ( j < mFieldSize.height() && ( !mRenderContext.feedback() || !mRenderContext.feedback()->isCanceled() ) )
     {
       addTrace( QPoint( i, j ) );
       j += dy;
@@ -1388,8 +1388,14 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator(
 QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( QgsMeshLayer *layer, const QgsRenderContext &rendererContext )
   : mRendererContext( rendererContext )
 {
+  if ( !layer || !layer->dataProvider() )
+    return;
+
   if ( !layer->triangularMesh() )
     layer->reload();
+
+  if ( !layer->triangularMesh() || !layer->nativeMesh() )
+    return;
 
   QgsMeshDataBlock vectorDatasetValues;
   QgsMeshDataBlock scalarActiveFaceFlagValues;
@@ -1403,7 +1409,7 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( QgsM
   const QgsMeshRendererVectorSettings vectorSettings = layer->rendererSettings().vectorSettings( datasetIndex.group() );
   QgsMeshLayerRendererCache *cache = layer->rendererCache();
 
-  if ( ( cache->mDatasetGroupsCount == datasetGroupCount ) && ( cache->mActiveVectorDatasetIndex == datasetIndex ) )
+  if ( cache && ( cache->mDatasetGroupsCount == datasetGroupCount ) && ( cache->mActiveVectorDatasetIndex == datasetIndex ) )
   {
     vectorDatasetValues = cache->mVectorDatasetValues;
     scalarActiveFaceFlagValues = cache->mVectorActiveFaceFlagValues;
@@ -1435,7 +1441,7 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( QgsM
 }
 
 QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( const QgsMeshVectorTraceAnimationGenerator &other )
-  : mParticleField( new QgsMeshParticleTracesField( *other.mParticleField ) )
+  : mParticleField( other.mParticleField ? std::make_unique<QgsMeshParticleTracesField>( *other.mParticleField ) : nullptr )
   , mRendererContext( other.mRendererContext )
   , mFPS( other.mFPS )
   , mVpixMax( other.mVpixMax )
@@ -1446,12 +1452,16 @@ QgsMeshVectorTraceAnimationGenerator::QgsMeshVectorTraceAnimationGenerator( cons
 
 void QgsMeshVectorTraceAnimationGenerator::seedRandomParticles( int count )
 {
+  if ( !mParticleField )
+    return;
   mParticleField->setParticlesCount( count );
   mParticleField->addRandomParticles();
 }
 
 QImage QgsMeshVectorTraceAnimationGenerator::imageRendered()
 {
+  if ( !mParticleField )
+    return QImage();
   mParticleField->moveParticles();
   return mParticleField->image();
 }
@@ -1480,26 +1490,32 @@ void QgsMeshVectorTraceAnimationGenerator::setParticlesLifeTime( double particle
 
 void QgsMeshVectorTraceAnimationGenerator::setParticlesColor( const QColor &c )
 {
-  mParticleField->setParticlesColor( c );
+  if ( mParticleField )
+    mParticleField->setParticlesColor( c );
 }
 
 void QgsMeshVectorTraceAnimationGenerator::setParticlesSize( double width )
 {
-  mParticleField->setParticleSize( width );
+  if ( mParticleField )
+    mParticleField->setParticleSize( width );
 }
 
 void QgsMeshVectorTraceAnimationGenerator::setTailFactor( double fct )
 {
-  mParticleField->setTailFactor( fct );
+  if ( mParticleField )
+    mParticleField->setTailFactor( fct );
 }
 
 void QgsMeshVectorTraceAnimationGenerator::setMinimumTailLength( int l )
 {
-  mParticleField->setMinTailLength( l );
+  if ( mParticleField )
+    mParticleField->setMinTailLength( l );
 }
 
 void QgsMeshVectorTraceAnimationGenerator::setTailPersitence( double p )
 {
+  if ( !mParticleField )
+    return;
   if ( p < 0 )
     p = 0;
   if ( p > 1 )
@@ -1509,7 +1525,7 @@ void QgsMeshVectorTraceAnimationGenerator::setTailPersitence( double p )
 
 QgsMeshVectorTraceAnimationGenerator &QgsMeshVectorTraceAnimationGenerator::operator=( const QgsMeshVectorTraceAnimationGenerator &other )
 {
-  mParticleField = std::make_unique<QgsMeshParticleTracesField>( *( other.mParticleField ) );
+  mParticleField = other.mParticleField ? std::make_unique<QgsMeshParticleTracesField>( *( other.mParticleField ) ) : nullptr;
   const_cast<QgsRenderContext &>( mRendererContext ) = other.mRendererContext;
   mFPS = other.mFPS;
   mVpixMax = other.mVpixMax;
@@ -1520,6 +1536,8 @@ QgsMeshVectorTraceAnimationGenerator &QgsMeshVectorTraceAnimationGenerator::oper
 
 void QgsMeshVectorTraceAnimationGenerator::updateFieldParameter()
 {
+  if ( !mParticleField )
+    return;
   double fieldTimeStep = mVpixMax / static_cast<double>( mFPS );
   double fieldLifeTime = mParticleLifeTime * mFPS * fieldTimeStep;
   mParticleField->setTimeStep( fieldTimeStep );

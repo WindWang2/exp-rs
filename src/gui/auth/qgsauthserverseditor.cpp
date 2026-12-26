@@ -23,6 +23,7 @@
 #include "qgsauthguiutils.h"
 #include "qgsauthmanager.h"
 #include "qgsauthsslimportdialog.h"
+#include "qgsgui.h"
 #include "qgslogger.h"
 #include "qgssettings.h"
 #include "qgssettingsregistrygui.h"
@@ -244,7 +245,7 @@ void QgsAuthServersEditor::btnAddServer_clicked()
 {
   QgsAuthSslImportDialog *dlg = new QgsAuthSslImportDialog( this );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( 580, 512 );
+  QgsGui::enableAutoGeometryRestore( dlg );
   if ( dlg->exec() )
   {
     refreshSslConfigsView();
@@ -344,7 +345,7 @@ void QgsAuthServersEditor::btnEditServer_clicked()
   QgsAuthSslConfigDialog *dlg = new QgsAuthSslConfigDialog( this, cert, hostport );
   dlg->sslCustomConfigWidget()->setConfigCheckable( false );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( 500, 500 );
+  QgsGui::enableAutoGeometryRestore( dlg );
   if ( dlg->exec() )
   {
     refreshSslConfigsView();

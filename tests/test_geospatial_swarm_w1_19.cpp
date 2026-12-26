@@ -289,8 +289,7 @@ TEST_CASE( "multidim metadata carries CRS and variable attributes [F-S-geospatia
   GDALAllRegister();
   if ( GDALGetDriverByName( "netCDF" ) == nullptr )
   {
-    WARN( "netCDF driver not present — multidim metadata case skipped" );
-    return;
+    SKIP( "netCDF driver not present — multidim metadata case skipped" );
   }
   const std::string path =
     netCdfCube( scratch( "multidim_meta" ) + "/cube.nc", 2, true,
@@ -316,8 +315,7 @@ TEST_CASE( "CF unit counts scale the resolved instants [F-S-geospatial-07-08]",
   GDALAllRegister();
   if ( GDALGetDriverByName( "netCDF" ) == nullptr )
   {
-    WARN( "netCDF driver not present — CF unit case skipped" );
-    return;
+    SKIP( "netCDF driver not present — CF unit case skipped" );
   }
   const std::string path =
     netCdfCube( scratch( "cf_units" ) + "/cube.nc", 2, false,
@@ -342,8 +340,7 @@ TEST_CASE( "bounded coordinate axes refuse index resolution [F-S-geospatial-07-0
   GDALAllRegister();
   if ( GDALGetDriverByName( "netCDF" ) == nullptr )
   {
-    WARN( "netCDF driver not present — bounded-axis case skipped" );
-    return;
+    SKIP( "netCDF driver not present — bounded-axis case skipped" );
   }
   const std::string path =
     netCdfCube( scratch( "bounded_axis" ) + "/cube.nc", 5000, false,
@@ -486,6 +483,6 @@ TEST_CASE( "RasterWriter refuses out-of-range Int8 values [F-S-geospatial-09-06]
   REQUIRE_THROWS_AS( writer.writeWindow( 1, { 0, 0, 4, 4 }, tooSmall.data() ), GeoError );
   writer.finalize();
 #else
-  WARN( "GDAL < 3.7 — Int8 fidelity case skipped" );
+  SKIP( "GDAL < 3.7 — Int8 fidelity case skipped" );
 #endif
 }

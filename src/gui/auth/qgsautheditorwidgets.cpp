@@ -23,6 +23,7 @@
 #include "qgsauthguiutils.h"
 #include "qgsauthmanager.h"
 #include "qgsauthmethodmetadata.h"
+#include "qgsgui.h"
 #include "qgshelp.h"
 #include "qgsnetworkaccessmanager.h"
 #include "qgssettings.h"
@@ -134,7 +135,7 @@ void QgsAuthEditorWidgets::btnCertManager_clicked()
 {
   QgsAuthCertManager *dlg = new QgsAuthCertManager( this );
   dlg->setWindowModality( Qt::ApplicationModal );
-  dlg->resize( 750, 500 );
+  QgsGui::enableAutoGeometryRestore( dlg );
   dlg->exec();
   dlg->deleteLater();
 }
@@ -143,7 +144,7 @@ void QgsAuthEditorWidgets::btnAuthPlugins_clicked()
 {
   QgsAuthMethodPlugins *dlg = new QgsAuthMethodPlugins( this );
   dlg->setWindowModality( Qt::WindowModal );
-  dlg->resize( 675, 500 );
+  QgsGui::enableAutoGeometryRestore( dlg );
   dlg->exec();
   dlg->deleteLater();
 }

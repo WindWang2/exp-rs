@@ -18,6 +18,7 @@
 #include "qgsattributetablemodel.h"
 #include "qgsfeaturelistmodel.h"
 #include "qgsfeatureselectionmodel.h"
+#include "qgsguiutils.h"
 #include "qgsvectorlayer.h"
 #include "qgsvectorlayereditbuffer.h"
 
@@ -40,7 +41,7 @@ QgsFeatureListViewDelegate::QgsFeatureListViewDelegate( QgsFeatureListModel *lis
 
 QgsFeatureListViewDelegate::Element QgsFeatureListViewDelegate::positionToElement( QPoint pos )
 {
-  if ( pos.x() > ICON_SIZE )
+  if ( pos.x() > QgsGuiUtils::scaleIconSize( ICON_SIZE ) )
   {
     return EditElement;
   }
@@ -68,7 +69,7 @@ void QgsFeatureListViewDelegate::setEditSelectionModel( QItemSelectionModel *edi
 QSize QgsFeatureListViewDelegate::sizeHint( const QStyleOptionViewItem &option, const QModelIndex &index ) const
 {
   Q_UNUSED( index )
-  const int height = ICON_SIZE;
+  const int height = QgsGuiUtils::scaleIconSize( ICON_SIZE );
   return QSize( option.rect.width(), std::max( height, option.fontMetrics.height() ) );
 }
 
@@ -103,7 +104,7 @@ void QgsFeatureListViewDelegate::paint( QPainter *painter, const QStyleOptionVie
   QPixmap icon = mFeatureSelectionModel->isSelected( index ) ? sSelectedIcon : sDeselectedIcon;
 
   // Scale up the icon if needed
-  if ( option.rect.height() > ICON_SIZE )
+  if ( option.rect.height() > QgsGuiUtils::scaleIconSize( ICON_SIZE ) )
   {
     icon = icon.scaledToHeight( option.rect.height(), Qt::SmoothTransformation );
   }

@@ -21,6 +21,7 @@
 #include "qgsannotationitemnode.h"
 #include "qgsapplication.h"
 #include "qgscalloutsregistry.h"
+#include "qgslogger.h"
 #include "qgsrendercontext.h"
 #include "qgstextrenderer.h"
 
@@ -55,7 +56,15 @@ void QgsAnnotationPointTextItem::render( QgsRenderContext &context, QgsFeedback 
     double x = mPoint.x();
     double y = mPoint.y();
     double z = 0.0;
-    context.coordinateTransform().transformInPlace( x, y, z );
+    try
+    {
+      context.coordinateTransform().transformInPlace( x, y, z );
+    }
+    catch ( QgsCsException & )
+    {
+      QgsDebugError( u"Error transforming annotation point text position"_s );
+      return;
+    }
     pt = QPointF( x, y );
   }
   else

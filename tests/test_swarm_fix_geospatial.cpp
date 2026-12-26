@@ -130,8 +130,7 @@ TEST_CASE( "GEO-1: OGR display-dialect geometry layers convert end to end",
 {
   if ( !driverPresent( "GPKG" ) || !driverPresent( "GeoJSON" ) )
   {
-    WARN( "GPKG/GeoJSON drivers unavailable on this GDAL build; case skipped" );
-    return;
+    SKIP( "GPKG/GeoJSON drivers unavailable on this GDAL build; case skipped" );
   }
   const std::string dir = scratch( "geo1_convert" );
 
@@ -183,8 +182,7 @@ TEST_CASE( "GEO-1: VectorWriter accepts every OGR display-dialect geometry name"
 {
   if ( !driverPresent( "GPKG" ) )
   {
-    WARN( "GPKG driver unavailable on this GDAL build; case skipped" );
-    return;
+    SKIP( "GPKG driver unavailable on this GDAL build; case skipped" );
   }
   const std::string dir = scratch( "geo1_names" );
   const std::vector<sicnu::geo::VectorFieldSpec> fields = { { "label", "String", 32 } };

@@ -397,8 +397,7 @@ void QgsAuthCertInfo::addFieldItem( QTreeWidgetItem *parent, const QString &fiel
   {
     QPlainTextEdit *pte = new QPlainTextEdit( value, treeDetails );
     pte->setReadOnly( true );
-    pte->setMinimumHeight( 75 );
-    pte->setMaximumHeight( 75 );
+    pte->setMinimumHeight( pte->fontMetrics().lineSpacing() * 4 );
     pte->moveCursor( QTextCursor::Start );
     if ( color.isValid() )
     {
@@ -662,8 +661,7 @@ void QgsAuthCertInfo::populateInfoPemTextSection()
 
   QPlainTextEdit *pte = new QPlainTextEdit( mCurrentQCert.toPem(), treeDetails );
   pte->setReadOnly( true );
-  pte->setMinimumHeight( 150 );
-  pte->setMaximumHeight( 150 );
+  pte->setMinimumHeight( pte->fontMetrics().lineSpacing() * 8 );
   pte->moveCursor( QTextCursor::Start );
   item->treeWidget()->setItemWidget( item, 0, pte );
 }

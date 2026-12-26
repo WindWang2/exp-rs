@@ -117,7 +117,7 @@ void QgsAnnotationPictureItem::renderInBounds( QgsRenderContext &context, const 
 bool QgsAnnotationPictureItem::writeXml( QDomElement &element, QDomDocument &document, const QgsReadWriteContext &context ) const
 {
   element.setAttribute( u"lockAspect"_s, mLockAspectRatio ? u"1"_s : u"0"_s );
-  element.setAttribute( u"path"_s, mPath );
+  element.setAttribute( u"path"_s, context.pathResolver().writePath( mPath ) );
   element.setAttribute( u"format"_s, qgsEnumValueToKey( mFormat ) );
   writeCommonProperties( element, document, context );
   return true;
@@ -133,7 +133,7 @@ bool QgsAnnotationPictureItem::readXml( const QDomElement &element, const QgsRea
   mLockAspectRatio = element.attribute( u"lockAspect"_s, u"1"_s ).toInt();
 
   const Qgis::PictureFormat format = qgsEnumKeyToValue( element.attribute( u"format"_s ), Qgis::PictureFormat::Unknown );
-  setPath( format, element.attribute( u"path"_s ) );
+  setPath( format, context.pathResolver().readPath( element.attribute( u"path"_s ) ) );
 
   readCommonProperties( element, context );
   return true;
