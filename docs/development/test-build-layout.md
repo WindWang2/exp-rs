@@ -58,6 +58,20 @@ needed-object static archives) while compiling each TU once.
    initialization that assumes per-binary copies) stays a direct consumer
    and is listed as `needs-source-seam` in the track that defers it.
 
+6. **Link-order invariants.** Static archives are scanned single-pass:
+   link the fixture AFTER the consumer's own static archives, so undefined
+   symbols those archives introduce can still be satisfied by pulling
+   fixture objects. Never link a fixture through
+   `$<LINK_LIBRARY:WHOLE_ARCHIVE,...>` / `--whole-archive` — whole-archive
+   would force duplicate strong symbols against consumers' own copies of
+   the same TUs/mocs. When one fixture member also lives in a production
+   library (e.g. `platform/digest.cpp` in both `test_fixture_digest_crypto`
+   and `Sicnu::Geospatial`), the fixture archive must come before that
+   production archive so the test-surface-compiled copy keeps winning, the
+   same rule that keeps the fixture ahead of `sicnu_geo_rs_shell` (whose
+   workbench TUs are compiled with shell-private defines the fixture does
+   not set — another reason the two copies must never both be pulled).
+
 ## Measurement & regression alarm
 
 ```bash

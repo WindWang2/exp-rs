@@ -767,6 +767,7 @@ target_link_libraries(test_fixture_run_history PRIVATE
 )
 target_include_directories(test_fixture_run_history PUBLIC
   ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
 target_compile_definitions(test_fixture_run_history PUBLIC
@@ -2639,8 +2640,9 @@ sicnu_discover_tests(test_toolbar_flow_host)
 # ── Workbench 5.0 contracts (workspace model / selection context / commands) ──
 add_executable(test_workbench_host
   test_workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
+)
+target_link_libraries(test_workbench_host PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_workbench_host PRIVATE
   Catch2::Catch2WithMain
@@ -2662,8 +2664,10 @@ sicnu_discover_tests(test_workbench_host)
 # ── Workbench 7.0 contracts (shutdown/switch policy over bench lifecycles) ──
 add_executable(test_workbench_shutdown_policy
   test_workbench_shutdown_policy.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/shutdown_policy.cpp
+)
+target_link_libraries(test_workbench_shutdown_policy PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_workbench_shutdown_policy PRIVATE
   Catch2::Catch2WithMain
@@ -2682,11 +2686,10 @@ sicnu_discover_tests(test_workbench_shutdown_policy)
 # ── Workbench 7.0: provenance inspector section over DataManager + WorkspaceService ──
 add_executable(test_provenance_section
   test_provenance_section.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/provenance_section.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_provenance_section PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_provenance_section PRIVATE
   Catch2::Catch2WithMain
@@ -2715,10 +2718,9 @@ add_executable(test_explain_step_panel
   test_explain_step_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/step_explanation_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/step_explanation_section.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_explain_step_panel PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_explain_step_panel PRIVATE
   Catch2::Catch2WithMain
@@ -2748,7 +2750,9 @@ sicnu_discover_tests(test_explain_step_panel TEST_PREFIX "test_explain_step_pane
 # ── Workbench 7.0: unified processing history projection (TaskCenter + runs) ──
 add_executable(test_processing_history_model
   test_processing_history_model.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.cpp
+)
+target_link_libraries(test_processing_history_model PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_processing_history_model PRIVATE
   Catch2::Catch2WithMain
@@ -2784,8 +2788,9 @@ sicnu_discover_tests(test_temporal_scene_model)
 
 add_executable(test_selection_context
   test_selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_selection_context PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_selection_context PRIVATE
   Catch2::Catch2WithMain
@@ -2807,9 +2812,9 @@ sicnu_discover_tests(test_selection_context)
 
 add_executable(test_command_registry
   test_command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_command_registry PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_command_registry PRIVATE
   Catch2::Catch2WithMain
@@ -2830,10 +2835,10 @@ sicnu_discover_tests(test_command_registry)
 
 add_executable(test_command_palette
   test_command_palette.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/command_palette.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_command_palette PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_command_palette PRIVATE
   Catch2::Catch2WithMain
@@ -2855,9 +2860,9 @@ sicnu_discover_tests(test_command_palette)
 
 add_executable(test_inspector_host
   test_inspector_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_inspector_host PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_inspector_host PRIVATE
   Catch2::Catch2WithMain
@@ -2896,11 +2901,9 @@ sicnu_discover_tests(test_sci_inspector)
 
 add_executable(test_adversarial_m4
   test_adversarial_m4.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
+)
+target_link_libraries(test_adversarial_m4 PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_adversarial_m4 PRIVATE
   Catch2::Catch2WithMain
@@ -6866,8 +6869,9 @@ sicnu_add_test(test_layer_tree_bridge)
 # Workbench 5.0 — layer state-sync contract (Milestone E)
 add_executable(test_layer_sync_contract
   test_layer_sync_contract.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_layer_sync_contract PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_layer_sync_contract PRIVATE
   Catch2::Catch2WithMain
@@ -11764,8 +11768,9 @@ sicnu_discover_tests(test_asset_preview_service)
 # Context facts + suggested next action (Professional Workbench 8.0, package C)
 add_executable(test_context_facts_8
   test_context_facts_8.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_context_facts_8 PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_context_facts_8 PRIVATE
   Catch2::Catch2WithMain
@@ -11871,9 +11876,9 @@ sicnu_discover_tests(test_shortcut_conflicts)
 # against the hidden-menubar vs window-hosted action contract.
 add_executable(test_shortcut_hosting
   test_shortcut_hosting.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_shortcut_hosting PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_shortcut_hosting PRIVATE
   Catch2::Catch2WithMain
@@ -11915,9 +11920,9 @@ sicnu_discover_tests(test_scan_pool)
 add_executable(test_plugin_ui_placement
   test_plugin_ui_placement.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/plugin_command_defs.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_plugin_ui_placement PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_plugin_ui_placement PRIVATE
   Catch2::Catch2WithMain
@@ -12011,8 +12016,9 @@ sicnu_discover_tests(test_workbench_enum_provider)
 add_executable(test_workbench_state_model
   test_workbench_state_model.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_state.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_workbench_state_model PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_workbench_state_model PRIVATE
   Catch2::Catch2
@@ -12496,11 +12502,9 @@ sicnu_discover_tests(test_e2e_phase2)
 # ---------------------------------------------------------------------------
 add_executable(test_e2e_open_issues
   test_e2e_open_issues.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
+)
+target_link_libraries(test_e2e_open_issues PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_e2e_open_issues PRIVATE
   Catch2::Catch2WithMain
@@ -14003,7 +14007,10 @@ sicnu_discover_tests(test_cartography_token_registry TEST_PREFIX "test_cartograp
 add_executable(test_recipe_output_extensions test_recipe_output_extensions.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/harness/recipe_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_error.cpp
-  ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_actions.cpp)
+)
+target_link_libraries(test_recipe_output_extensions PRIVATE
+  test_fixture_agent_tools
+)
 target_link_libraries(test_recipe_output_extensions PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -14110,9 +14117,6 @@ target_sources(test_help_coverage PRIVATE
   # availability fact adapter pulls ContextRules, whose implementation lives
   # in the shell sources — compile the trio here as well (workbench host
   # satisfies selection_context's dependency chain)
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
   # embed the help knowledge content (RCC init must live in the executable)
   ${CMAKE_SOURCE_DIR}/data/help/help_content.qrc
 )
@@ -14123,16 +14127,15 @@ target_include_directories(test_help_coverage PRIVATE
 target_compile_definitions(test_help_coverage PRIVATE
     CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-target_link_libraries(test_help_coverage PRIVATE Sicnu::help Sicnu::help_adapters Sicnu::help_gui sicnu_contracts)
+# Fixture last so single-pass archive resolution sees the help libraries'
+# undefined workbench symbols before the archive that satisfies them.
+target_link_libraries(test_help_coverage PRIVATE Sicnu::help Sicnu::help_adapters Sicnu::help_gui sicnu_contracts test_fixture_workbench_shell)
 
 # F20 UX guidance corpus: scenario table over the live help registry +
 # diagnostics catalog + contextual resolver. Same shape as test_help_coverage
 # (help_gui pulls the app-side adapter; the shell trio is compiled in).
 sicnu_add_test(test_ux_guidance_corpus)
 target_sources(test_ux_guidance_corpus PRIVATE
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
   ${CMAKE_SOURCE_DIR}/data/help/help_content.qrc
 )
 target_include_directories(test_ux_guidance_corpus PRIVATE
@@ -14142,7 +14145,9 @@ target_include_directories(test_ux_guidance_corpus PRIVATE
 target_compile_definitions(test_ux_guidance_corpus PRIVATE
     CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-target_link_libraries(test_ux_guidance_corpus PRIVATE Sicnu::help Sicnu::help_adapters Sicnu::help_gui)
+# Fixture last so single-pass archive resolution sees the help libraries'
+# undefined workbench symbols before the archive that satisfies them.
+target_link_libraries(test_ux_guidance_corpus PRIVATE Sicnu::help Sicnu::help_adapters Sicnu::help_gui test_fixture_workbench_shell)
 
 # =============================================================================
 # Verification / Observability / Performance Engineering 7.0
@@ -14670,12 +14675,12 @@ sicnu_discover_tests(test_i18n)
 # ── Workbench 10.0 — unified object identity + agent context projection ──
 add_executable(test_object_identity
   test_object_identity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
   # selection_context.cpp references WorkbenchHost; workbench_host.cpp is
   # Qt-only, so link the REAL implementation instead of stubbing it (the
   # out-of-tree targets were link-broken since the Workbench 5.0 seam).
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_object_identity PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_object_identity PRIVATE
   Catch2::Catch2WithMain
@@ -14701,14 +14706,11 @@ sicnu_discover_tests(test_object_identity)
 # D18 — MissionContext (Qt Core only + selection_context / object_identity)
 add_executable(test_mission_context
   test_mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
   # selection_context.cpp references WorkbenchHost (same pairing as
   # test_object_identity / test_mission_runtime_store).
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
+)
+target_link_libraries(test_mission_context PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_mission_context PRIVATE
   Catch2::Catch2WithMain
@@ -14737,18 +14739,11 @@ sicnu_discover_tests(test_mission_context)
 # relies on, and the poisoned-authority save refusal. Qt XML channel included.
 add_executable(test_mission_runtime_store
   test_mission_runtime_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_runtime_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_bridge.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_store.cpp
   # selection_context pulls ContextRules + WorkbenchHost (same pair as
   # test_workbench_host); mission_context pulls ContextRules helpers.
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
+)
+target_link_libraries(test_mission_runtime_store PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_mission_runtime_store PRIVATE
   Catch2::Catch2WithMain
@@ -14774,14 +14769,11 @@ sicnu_discover_tests(test_mission_runtime_store)
 
 add_executable(test_mission_e2e_scaffolding
   test_mission_e2e_scaffolding.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
   # selection_context.cpp references WorkbenchHost (same pairing as
   # test_object_identity / test_mission_runtime_store).
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
+)
+target_link_libraries(test_mission_e2e_scaffolding PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_mission_e2e_scaffolding PRIVATE
   Catch2::Catch2WithMain
@@ -14814,16 +14806,15 @@ sicnu_discover_tests(test_mission_e2e_scaffolding)
 # gates stay cheap to build and run. The desktop wiring and the MCP tool
 # provider live in the sicnu_geo_rs / sicnu_agent targets instead.
 # ---------------------------------------------------------------------------
-set(SICNU_MISSION_TASK_SPACE_SOURCES
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_projection.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.cpp
-)
+# test-build-debt: the former SICNU_MISSION_TASK_SPACE_SOURCES list
+# (mission_stage / mission_projection / mission_timeline_model) rides
+# test_fixture_workbench_shell now.
 
 function(sicnu_add_mission_test NAME)
-  add_executable(${NAME} ${NAME}.cpp ${SICNU_MISSION_TASK_SPACE_SOURCES})
+  add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
     Catch2::Catch2WithMain
+    test_fixture_workbench_shell
     Qt6::Core
   )
   target_include_directories(${NAME} PRIVATE
@@ -14851,14 +14842,9 @@ sicnu_add_mission_test(test_mission_scale_benchmark)
 add_executable(test_mission_timeline_surface
   test_mission_timeline_surface.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_panel.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_projection.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
+)
+target_link_libraries(test_mission_timeline_surface PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_mission_timeline_surface PRIVATE
   Catch2::Catch2WithMain
@@ -14885,7 +14871,9 @@ sicnu_discover_tests(test_mission_timeline_surface)
 
 add_executable(test_agent_workbench_context
   test_agent_workbench_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/agent_context_tool.cpp
+)
+target_link_libraries(test_agent_workbench_context PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_agent_workbench_context PRIVATE
   Catch2::Catch2WithMain
@@ -15612,10 +15600,10 @@ sicnu_add_test(test_classification_agent_tools TIMEOUT 120 TEST_PREFIX "test_cla
 foreach(_d15_g_test test_magic_wand_roi test_feature_scatter test_classification_studio_widget)
   add_executable(${_d15_g_test}
     ${_d15_g_test}.cpp
-    ${CMAKE_SOURCE_DIR}/src/app/workbench/classification_studio_widget.cpp
   )
   target_link_libraries(${_d15_g_test} PRIVATE
     Catch2::Catch2WithMain
+    test_fixture_workbench_shell
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
@@ -15746,10 +15734,11 @@ sicnu_discover_tests(test_r29_t04_studio_session_and_import TIMEOUT 300 TEST_PRE
 # History action identity + selection restore + multi-artifact pick (D2).
 add_executable(test_r29_t04_history_actions
   test_r29_t04_history_actions.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_panel.h
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.h
+)
+target_link_libraries(test_r29_t04_history_actions PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r29_t04_history_actions PRIVATE
   Catch2::Catch2WithMain
@@ -15773,8 +15762,10 @@ sicnu_discover_tests(test_r29_t04_history_actions TIMEOUT 120 TEST_PREFIX "test_
 # Run comparison through the experiment layer's authority (D3).
 add_executable(test_r29_t04_run_comparison
   test_r29_t04_run_comparison.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.h
+)
+target_link_libraries(test_r29_t04_run_comparison PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r29_t04_run_comparison PRIVATE
   Catch2::Catch2WithMain
@@ -16888,19 +16879,125 @@ target_include_directories(test_r35_t02_ensemble_acquire_cancel PRIVATE
 # which are QGIS-free by construction).
 # ---------------------------------------------------------------------------
 # #1186: shared with mission-runtime-gate (cmake/SicnuMissionRuntimeSources.cmake)
+# test-build-debt: SICNU_MISSION_RUNTIME_SOURCES_FULL (the 17-source gate list)
+# decomposes into test_fixture_workbench_shell + test_fixture_agent_tools below;
+# the tests-side set() line is gone because no tests target compiles the list
+# directly anymore (mission-runtime-gate's own CMakeLists still includes this
+# file and drives its own targets).
 set(SICNU_MISSION_SRC_ROOT "${CMAKE_SOURCE_DIR}")
 include("${CMAKE_SOURCE_DIR}/cmake/SicnuMissionRuntimeSources.cmake")
-set(SICNU_MISSION_RUNTIME_SOURCES ${SICNU_MISSION_RUNTIME_SOURCES_FULL})
+
+# Test fixture libraries (test-build-debt track): the workbench shell cluster
+# (21 app-shell/mission TUs) and the agent tool objects (mission tools,
+# spatial tool registry, contracts, harness actions) that the workbench
+# family and the mission-runtime gates each compiled for themselves. The
+# gate list SICNU_MISSION_RUNTIME_SOURCES (from
+# cmake/SicnuMissionRuntimeSources.cmake, shared with mission-runtime-gate's
+# own build) decomposes exactly into these two fixtures.
+# MOC: per-header objects via qt6_wrap_cpp for the Q_OBJECT headers whose
+# implementation TU lives in this fixture (D-017); headers implemented in
+# production libraries keep their mocs there.
+set(TEST_FIXTURE_WORKBENCH_SHELL_MOC_HEADERS
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/classification_studio_widget.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_panel.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.h
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.h
+)
+qt6_wrap_cpp(TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS
+  ${TEST_FIXTURE_WORKBENCH_SHELL_MOC_HEADERS}
+  TARGET test_fixture_workbench_shell
+)
+add_library(test_fixture_workbench_shell STATIC
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/agent_context_tool.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/classification_studio_widget.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/inspector_host.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_projection.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_run_authority.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_runtime_store.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_bridge.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_model.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_store.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_tool_authority.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_panel.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+  ${TEST_FIXTURE_WORKBENCH_SHELL_MOC_SRCS}
+)
+set_target_properties(test_fixture_workbench_shell PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_workbench_shell PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  Qt6::Concurrent
+  Qt6::Xml
+  qgis_core
+  qgis_gui
+  sicnu_data
+  sicnu_jobs
+  sicnu_task_center
+  sicnu_processing
+  sicnu_operators
+  sicnu_agent
+  Sicnu::Platform
+)
+target_include_directories(test_fixture_workbench_shell PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_fixture_workbench_shell PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
+add_library(test_fixture_agent_tools STATIC
+  ${CMAKE_SOURCE_DIR}/src/agent/spatial_tools/mission_tools.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/spatial_tools/spatial_tool_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/contracts/spatial_contracts.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/harness/harness_actions.cpp
+)
+set_target_properties(test_fixture_agent_tools PROPERTIES AUTOMOC OFF)
+target_link_libraries(test_fixture_agent_tools PRIVATE
+  Qt6::Core
+  Qt6::Xml
+  Sicnu::Platform
+)
+sicnu_link_jsoncpp(test_fixture_agent_tools)
+target_include_directories(test_fixture_agent_tools PUBLIC
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_fixture_agent_tools PUBLIC
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
 
 function(sicnu_add_mission_runtime_test NAME)
   # The mission-runtime test sources live in mission-runtime-gate/tests/ (not
   # tests/): a bare ${NAME}.cpp fails to configure. Pre-existing master
   # breakage (mission-runtime 13.0, PR #1139); repaired minimally here because
   # this branch's union tree must configure.
-  add_executable(${NAME} ${CMAKE_SOURCE_DIR}/mission-runtime-gate/tests/${NAME}.cpp
-                 ${SICNU_MISSION_RUNTIME_SOURCES})
+  # test-build-debt: the SICNU_MISSION_RUNTIME_SOURCES list now rides
+  # test_fixture_workbench_shell + test_fixture_agent_tools; the variable and
+  # its include stay for mission-runtime-gate's own CMakeLists.
+  add_executable(${NAME} ${CMAKE_SOURCE_DIR}/mission-runtime-gate/tests/${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
     Catch2::Catch2WithMain
+    test_fixture_workbench_shell
+    test_fixture_agent_tools
     Qt6::Core
     Qt6::Xml
     Qt6::Gui
@@ -17820,7 +17917,9 @@ sicnu_discover_tests(test_workbench_full_shell_lifecycle)
 # unregister/token semantics so session hosts release their tools.
 add_executable(test_spatial_tool_registration
   test_spatial_tool_registration.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/agent_context_tool.cpp
+)
+target_link_libraries(test_spatial_tool_registration PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_spatial_tool_registration PRIVATE
   Catch2::Catch2WithMain
@@ -18534,8 +18633,9 @@ sicnu_link_jsoncpp(test_parity_async_late_arrival_r4)
 
 add_executable(test_parity_selection_authority_r4
   test_parity_selection_authority_r4.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_parity_selection_authority_r4 PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_parity_selection_authority_r4 PRIVATE
   Catch2::Catch2WithMain
@@ -19518,9 +19618,9 @@ qt_add_executable(test_r22_workbench_view_tree
   test_r22_workbench_view_tree.cpp
   ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/layer_tree_menu.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_r22_workbench_view_tree PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r22_workbench_view_tree PRIVATE
   Catch2::Catch2WithMain
@@ -20444,9 +20544,9 @@ sicnu_add_teaching_admin_test(test_r25_e_adversarial_checkpoint)
 # test_command_registry).
 add_executable(test_r25_d_cartography_ux
   test_r25_d_cartography_ux.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_r25_d_cartography_ux PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r25_d_cartography_ux PRIVATE
   Catch2::Catch2WithMain
@@ -21573,12 +21673,9 @@ sicnu_discover_tests(test_r27_t04_pipeline_json)
 
 add_executable(test_r27_t04_mission_sidecar
   test_r27_t04_mission_sidecar.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
+)
+target_link_libraries(test_r27_t04_mission_sidecar PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r27_t04_mission_sidecar PRIVATE
   Catch2::Catch2WithMain
@@ -22807,8 +22904,10 @@ add_executable(test_r30_t07_gui
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.h
+)
+target_link_libraries(test_r30_t07_gui PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r30_t07_gui PRIVATE
   Catch2::Catch2WithMain
@@ -22902,10 +23001,11 @@ sicnu_discover_tests(test_r31_t01_output_recovery TIMEOUT 300 TEST_PREFIX "test_
 # Track-owned targets only; no existing target is renamed or reformatted.
 add_executable(test_r30_t06_history_action_parity
   test_r30_t06_history_action_parity.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_panel.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_panel.h
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workbench/processing_history_model.h
+)
+target_link_libraries(test_r30_t06_history_action_parity PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r30_t06_history_action_parity PRIVATE
   Catch2::Catch2WithMain
@@ -22930,9 +23030,9 @@ qt_add_executable(test_r30_t06_group_zoom
   test_r30_t06_group_zoom.cpp
   ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
   ${CMAKE_SOURCE_DIR}/src/app/layer_tree_menu.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/command_registry.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_r30_t06_group_zoom PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r30_t06_group_zoom PRIVATE
   Catch2::Catch2WithMain
@@ -23172,8 +23272,9 @@ sicnu_discover_tests(test_r32_t06_chart_and_symbology
 # test_selection_context) so the case stays cheap and self-contained.
 add_executable(test_r32_t06_selection_context_i18n
   test_r32_t06_selection_context_i18n.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
+)
+target_link_libraries(test_r32_t06_selection_context_i18n PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r32_t06_selection_context_i18n PRIVATE
   Catch2::Catch2
@@ -23320,10 +23421,10 @@ endif()
 # WP02: Qt model contract under QAbstractItemModelTester (Qt Core + Test).
 add_executable(test_r33_t05_mission_paging
   test_r33_t05_mission_paging.cpp
-  ${SICNU_MISSION_TASK_SPACE_SOURCES}
 )
 target_link_libraries(test_r33_t05_mission_paging PRIVATE
   Catch2::Catch2WithMain
+  test_fixture_workbench_shell
   Qt6::Core
   Qt6::Test
 )
@@ -23358,16 +23459,9 @@ sicnu_discover_tests(test_r33_t05_journal_bounds TEST_PREFIX "r33_t05_journal::"
 # source pairing as test_mission_runtime_store).
 add_executable(test_r33_t05_sidecar_recovery
   test_r33_t05_sidecar_recovery.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_runtime_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_context_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_stage.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_bridge.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/mission_timeline_store.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/selection_context.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/workbench_host.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/adapters.cpp
-  ${CMAKE_SOURCE_DIR}/src/app/workbench/object_identity.cpp
+)
+target_link_libraries(test_r33_t05_sidecar_recovery PRIVATE
+  test_fixture_workbench_shell
 )
 target_link_libraries(test_r33_t05_sidecar_recovery PRIVATE
   Catch2::Catch2WithMain

@@ -41,8 +41,11 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 ## D-013 · 债务消费方 = 测试可执行目标
 度量意图是"改一处生产源要重编多少测试二进制"。`add_library`（本 track 新建的 `test_fixture_*` 与既有支撑库如 `sicnu_test_crash_report`）不是消费方——脚本只把 `add_executable` / `qt_add_executable` 目标计入计数。基线因该口径修正为 235/1114（`range_cache_disk.cpp` 仅被库目标编译，出列）；168 命中不变。此口径使 gate 2 的"命中数 0"在语义上严格成立：夹具库收敛后的源若仅剩"夹具库 + 1 个暂缓目标"的编译面，计数已 < 2。
 
-## D-014 · 夹具库链接顺序注记
-若未来某测试目标同时链接 `test_fixture_<g>` 与 `sicnu_geo_rs_shell`（后者已含部分同源，EXCLUDE_FROM_ALL，现无交集目标），夹具库应排在 shell 之前以保持"测试表面编译副本优先"的现状语义。已记入 docs/development/test-build-layout.md。
+## D-014 · 同源双副本的链接顺序与差异注记（审计 R-02 扩充）
+若未来某测试目标同时链接 `test_fixture_<g>` 与 `sicnu_geo_rs_shell`（后者已含部分同源，EXCLUDE_FROM_ALL，现无交集目标），夹具库应排在 shell 之前以保持"测试表面编译副本优先"的现状语义。**R-02 扩充的三条事实**：
+1. `platform/digest.cpp` 同时存在于 `test_fixture_digest_crypto`、`Sicnu::Geospatial`（静态档）与 `sicnu_processing`（共享库）；`test_export_archive` 同时链接竞争档——今天 CMake 计算的档序让夹具副本被拉入（与 R2 前行为一致）；不变式：**夹具档必须排在生产档之前**。
+2. `sicnu_geo_rs_shell` 以三个 shell 私有宏（`SICNU_EMBED_PYTHON=1`、`SICNU_HAS_CLASSIFY=1`、`SICNU_HAS_OBIA=1`）编译其 workbench 源——与夹具的无宏编译**字节级不同**；当前零共链目标且无 TU 读这些宏，但未来共链时静默择一不再是"同一份代码的两份拷贝"而是"不同行为的两份拷贝"。
+3. R3 起 `test_fixture_workbench_shell` 私有链接 `sicnu_agent`（SHARED）→ 44 个此前不加载它的消费二进制经 `$<LINK_ONLY>` 传递继承该加载边并执行其 TU 静态初始化器（实例化点审计：SpatialToolRegistry 填充是 app 驱动、访问器为函数局部静态、门禁仅 `Q_OS_LINUX` 门控——静态低风险）。已接受并记录；回退路径：若某消费二进制出现初始化器行为差异，改为"夹具不链 sicnu_agent + 需要它的消费目标自行补链"。
 
 ## D-015 · if(TARGET x) 保持 union 语义（审计 F07 裁决）
 选项：(a) 预载 src/** 目标宇宙后做 definite 判定；(b) 保持 None→union（采纳）。理由：文件中起作用的守卫（`qgis_app_classify`、`sicnu_operators`）在真实 configure 为真，union 恰好覆盖现实；definite-False 化需要把解析器扩张到生产 CMake 图，超出脚本职责；union 的过归因方向恒定且偏保守（多算债 → 多修，不漏修）。
@@ -57,6 +60,9 @@ Phase 0 盘点：前 20 项债务源全部无桩（直译：`tests/support/**` �
 3. include 目录复刻消费方编译表面（`src`、`src/app`、`CMAKE_BINARY_DIR`）。
 4. `CMAKE_SOURCE_DIR` 定义 PUBLIC 或 PRIVATE 与消费方一致。
 5. 后台命令链一律绝对路径（R2b 首次 after 构建因相对 `cd` 失败而静默跳过；且 stale 二进制的 rc=0 是假证据——重跑前必须核对二进制 mtime）。
+
+## D-019 · 夹具链接的档序规则（R3 实测教训）
+静态档是**单遍**扫描的：夹具档必须排在消费方**自有静态档之后**（如 `Sicnu::help_gui`），否则后者引出的未定义 workbench 符号无法被已扫过的夹具档回填（`test_help_coverage`/`test_ux_guidance_corpus` 实测失败）。变换器规则：独立 `target_link_libraries(<t> PRIVATE test_fixture_<g>)` 调用必须插在消费方**最后一条**链接语句之后；一行式链接调用则在行尾追加。这也是禁止 whole-archive 的第二重理由（见 docs/development/test-build-layout.md）。
 
 ## D-018 · R3 夹具边界：workbench_shell 与 agent_tools 分立
 `test_fixture_workbench_shell`（21 个 `src/app/workbench/*.cpp` + 10 个同实现体 Q_OBJECT 头）服务异构消费集（33+ 目标，按需拉对象）；`test_fixture_agent_tools`（mission_tools/spatial_tool_registry/spatial_contracts/harness_actions 4 个 agent 源）服务 mission 门禁族。mission 门禁（17 源列表经 include 变量）改链两个夹具 + 保留其剩余直接源（`SICNU_MISSION_RUNTIME_SOURCES_FULL` 变量本身不动语义——门禁 helper 的源列表参数改为"夹具链接 + 差集直接编译"或者整表搬移，按轮内实测决定）。

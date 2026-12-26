@@ -20,5 +20,15 @@
 | R-01 | | | F11 | P3 | **fixed**：PARSE_ARGV 0 走 ARGV 分支 |
 | R-01 | | | F12 | P3 | **fixed**：`read_commands` 用引号感知的 `_last_unquoted_paren` |
 | R-01 | | | F13 | P3 | **fixed**：`while()` 块整体跳过（今日无实例） |
+| R-02 | 子代理 #2（对抗审查，隔离语义） | R1–R3 夹具库 CMake 文本 + 决策一致性 | F14 | P1 | **fixed/documented**：R3 经 `$<LINK_ONLY>` 给 44 个消费二进制新增 `sicnu_agent.so` 加载边（此前不加载）——静态初始化实例化点审计为低风险（SpatialToolRegistry app 驱动填充、访问器函数局部静态、门禁仅 Q_OS_LINUX 门控）；已写入 D-014 第 3 条并附回退路径 |
+| R-02 | | | F15 | P2 | **fixed**：`digest.cpp` 同时存在于夹具档、`Sicnu::Geospatial`（静态）与 `sicnu_processing`（共享）；`test_export_archive` 共链竞争档——"夹具档先于生产档"不变式写入 D-014 + docs 规则 6 |
+| R-02 | | | F16 | P2 | **fixed**：`sicnu_geo_rs_shell` 以 3 个 shell 私有宏编译 workbench 源（与夹具字节级不同）——写入 D-014 第 2 条 |
+| R-02 | | | F17 | P2 | **fixed**：`test_fixture_run_history` 补 `${CMAKE_SOURCE_DIR}/src/app` 包含（D-017 规则 3 对齐）并复验 3 目标 |
+| R-02 | | | F18 | P2 | **fixed**：R3 构建与前后运行证据补齐（48 目标 = 46 rc=0 + 2 基线红 parity 一致；构建期修复 Qt6::Xml ×2、help_gui 档序 ×2） |
+| R-02 | | | F19 | P3 | **fixed**：死变量 `set(SICNU_MISSION_RUNTIME_SOURCES …)` 删除并留注释 |
+| R-02 | | | F20 | P3 | **fixed**：BASELINE §4.2 的 `AUTOMOC ON` 陈述改为指向 D-006/D-017/D-019 |
+| R-02 | | | F21 | P3 | **fixed**：docs 规则 6 增补 whole-archive 永久禁令与档序不变式 |
+| R-02 | | | F22 | P3 | **fixed**：transformer 二次缺陷（独立链接调用插在消费方一行式链接语句之前 → help_gui 档序失败）——D-019 固化"最后一条链接语句之后"规则 |
+| R-02 | | 结论 | | | P0=0, P1=1（已文档化）；隔离语义保持：42 个夹具成员 TU 无宏依赖代码、moc 粒度复原、无源丢失、47/48 目标前后一致（1 个为基线红 parity） |
 
 审查 #1 结论：修复后脚本 250/1193/174 与独立第二解释器逐项一致（containment 精确，全部 delta 对账到具名 CMake 行）；6 个抽样目标的归属与 CMake 文本逐一相符。

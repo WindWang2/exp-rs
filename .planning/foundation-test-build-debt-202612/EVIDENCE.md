@@ -38,6 +38,18 @@
 | 轮 | 分组 | 改动目标 | 计数前→后 | 构建 exit | 测试前 | 测试后 | commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R1 | `test_fixture_dialog`（7 源；23 helper 调用 + 1 仿写 `test_parity_state_mirror_r4`） | 24 个对话框族目标 | 编译 1193→1027；`rs_scan_pool` 66→42；hits 174→174（其余为直接站点簇，后续轮处理） | 初版 AUTOMOC ON 失败（4 处 moc 双定义，见 D-006）→ `qt6_wrap_cpp` 逐头 moc 重建 **exit 0**（61 步） | 24/24 rc=0 | 24/24 rc=0，用例集差集 0 | （本节下方） |
+| R2 | `test_fixture_outputs_framework`（5 源）+ `test_fixture_digest_crypto`（2 源） | 13 个 outputs/crypto 族目标 | hits 174→168；1027→986 | stash 前建（9848 步 exit 0）→ pop 后建 **exit 0** | 13/13 rc=0 | 13/13 rc=0，用例集差集 0 | ✓ |
+| R2b | `test_fixture_run_history`（4 源） | 3 个 run-history 目标 | hits 168→164；986→974 | 链接面迭代 3 轮（+Qt6::Widgets、+qgis_core、+TaskCenter 全栈）后 **exit 0** | 3/3 rc=0 | 3/3 rc=0，用例集差集 0 | ✓ |
+| R3 | `test_fixture_workbench_shell`（21 源 + 10 moc 头）+ `test_fixture_agent_tools`（4 源） | 48 个消费者（36 直链 + 4 gate-helper + 3 mission-helper + 3 d15 foreach + r33_paging + recipe→agent 夹具） | hits 164→139；974→769 | 前建 47/48 可跑；后建修复链：+Qt6::Xml（workbench/agent 夹具）、help_gui 档序（D-019）→ **exit 0** | 47/48 rc=0（`test_mission_runtime_parity` rc=42 = 基线红：5/6 过，source-pin 断言 `pi/exp-rs-spatial.ts` 工具清单——前后一致，归属 master 既有） | 46/48 rc=0，2 基线红前后一致；用例集差集 0（48/48） | （本节下方） |
+
+### R3 证据明细
+
+- 前态：`git stash` → `ninja -j2 <48 目标>` exit 0 → 逐目标 `--list-tests` + 直跑（/tmp/tbd-r3-summary.txt：47/48 rc=0）
+- 后态迭代：① mission_runtime_store.h 需 QDomDocument → 夹具 +Qt6::Xml；② agent 夹具同链 +Qt6::Xml；③ `test_help_coverage`/`test_ux_guidance_corpus` 链接失败（help_gui.a 档序，D-019）→ 夹具链接移至行尾 → 逐目标复验 rc=0
+- 审计 R-02 后修复复验：run_history 夹具 +src/app 包含 → 3 目标重建 exit 0、3/3 rc=0、差集 0
+- nm 抽查（gate 5 第 2 批）：`test_workbench_host` 内 `sicnu::app::WorkbenchHost` vtable 单一定义（夹具档拉取）；`test_mission_runtime_persistence` 内 `SelectionContext` 符号来自夹具档（略详 EVIDENCE 附录）
+- 债务脚本（R3 后）：`python3 -I scripts/dev/test_build_debt.py` → `215 unique / 769 compilations / 139 hits`
+- 基线红归属：`test_mission_runtime_parity` 的 1 条失败断言为 master 既有的 source-pin（`fileContains("pi/exp-rs-spatial.ts", "meta,spatial,...")`），夹具库前后结果一致，不计入本 track
 
 ### R1 证据明细
 

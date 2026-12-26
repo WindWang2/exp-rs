@@ -139,7 +139,7 @@ GOAL 的数字来自 `git grep -o 'src/...cpp' | sort -u`——**文本出现**�
 | `teaching` | `course_home_page`、`lab_cockpit_dock`、`lab_validate_service` | 2 个目标 |
 | 其余中低频组 | 按解析器目标集聚类逐轮处理（118 个目标集等价类 → 合并为 ~40 个夹具组） | 各 2–9 个目标 |
 
-分组实现策略（DECISIONS D-005）：夹具库 = `add_library(test_fixture_<group> STATIC <sources>)`，`AUTOMOC ON`（这些是 Qt/GUI 源，原测试目标就是 AUTOMOC ON 编译它们的）；消费目标改 `target_link_libraries(<t> PRIVATE test_fixture_<group>)` 并从源列表删除对应 `.cpp`。STATIC 只按需拉对象，跨组不膨胀二进制。
+分组实现策略（DECISIONS D-005，经 R1 实测修订为 D-006/D-017）：夹具库 = `add_library(test_fixture_<group> STATIC <sources>)`，Qt 组一律 `AUTOMOC OFF` + `qt6_wrap_cpp` 逐头 moc（AUTOMOC ON 的单一 mocs_compilation.o 会在档拉取时与消费者自产 moc 冲突）；消费目标改 `target_link_libraries(<t> PRIVATE test_fixture_<group>)` 并从源列表删除对应 `.cpp`（链接行必须排在消费方自有静态档**之后**——D-019）。STATIC 只按需拉对象，跨组不膨胀二进制。
 
 ## 5. 本机干跑基线（Phase 0 步骤 7，实测）
 
