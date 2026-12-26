@@ -899,10 +899,10 @@ QgsMeshDataBlock QgsMeshMemoryDataset::datasetValues( bool isScalar, int valueIn
 QgsMeshDataBlock QgsMeshMemoryDataset::areFacesActive( int faceIndex, int count ) const
 {
   QgsMeshDataBlock ret( QgsMeshDataBlock::ActiveFlagInteger, count );
-  if ( active.isEmpty() || ( faceIndex < 0 ) || ( faceIndex + count > active.size() ) )
+  if ( active.isEmpty() || ( faceIndex < 0 ) || ( count < 0 ) || ( faceIndex + count > active.size() ) )
     ret.setValid( true );
   else
-    ret.setActive( active );
+    ret.setActive( active.mid( faceIndex, count ) );
   return ret;
 }
 

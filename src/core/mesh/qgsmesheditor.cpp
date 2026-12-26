@@ -228,9 +228,9 @@ bool QgsMeshEditor::isFaceGeometricallyCompatible( const QList<int> &vertexIndex
               }
               else
               {
+                hasToBeTest = true;
                 if ( vertInNewFace1 == -1 )
                   hasToBeTest &= vertInNewFace2 != index1 && vertInNewFace2 != index2;
-
 
                 if ( vertInNewFace2 == -1 )
                   hasToBeTest &= vertInNewFace1 != index1 && vertInNewFace1 != index2;
