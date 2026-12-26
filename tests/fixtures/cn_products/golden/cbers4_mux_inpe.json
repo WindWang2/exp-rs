@@ -17,9 +17,9 @@
     "orbit_id": "1234",
     "crs_hint": "UTM zone 22",
     "path_row": "364/75",
-    "declared_band_ids": ["B1", "B2", "B3", "B4"],
+    "declared_band_ids": ["B5", "B6", "B7", "B8"],
     "sidecar_generation": "cbers_inpe_metadata",
     "sidecar_root": "metadata"
   },
-  "band_roles": { "B1": "blue", "B2": "green", "B3": "red", "B4": "nir" }
+  "band_roles": { "B5": "blue", "B6": "green", "B7": "red", "B8": "nir" }
 }
