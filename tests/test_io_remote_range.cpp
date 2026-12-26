@@ -94,7 +94,10 @@ TEST_CASE( "remote probe reports reachability, size and range support",
   CHECK( probe.reachable );
   // Some GDAL builds leave nStatus = 0 on success (no status line is
   // exposed through CPLHTTPResult); reachability is the contract here.
-  CHECK( ( probe.httpStatus == 200 || probe.httpStatus == 0 ) );
+  // Since the #2778/#2848 curl migration the probe sends an honest Range
+  // request, so a range-capable fixture correctly answers 206 Partial
+  // Content rather than 200.
+  CHECK( ( probe.httpStatus == 200 || probe.httpStatus == 206 || probe.httpStatus == 0 ) );
   CHECK( probe.acceptsRanges );
   CHECK( probe.hasSize );
   CHECK( probe.sizeBytes == payload.size() );
