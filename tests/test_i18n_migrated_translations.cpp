@@ -125,6 +125,10 @@ TEST_CASE( "WP-B migrated strings resolve in the compiled zh_CN catalog", "[i18n
     { "sicnu::app::RunHistoryDialog", "All projects", "全部项目" },
     { "sicnu::app::RunHistoryModel", "Algorithm", "算法" },
     { "sicnu::app::RunHistoryAggregateModel", "Project", "项目" },
+    // Nested class without Q_OBJECT: tr() inside
+    // QgsFieldMappingModel::ExpressionContextGenerator resolves to the outer
+    // class static tr, so the runtime context stays "QgsFieldMappingModel".
+    { "QgsFieldMappingModel", "Field Mapping", "字段映射" },
   };
 
   for ( const Triple &t : triples )
