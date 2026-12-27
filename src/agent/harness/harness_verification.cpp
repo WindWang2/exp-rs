@@ -173,11 +173,11 @@ ArtifactVerification verifyArtifact( const std::string &path,
   if ( result.kind == "vector" )
   {
     OGRRegisterAll();
-    // GDAL_OF_UNIQUE (X-EN-01-F03): the artifact may already be open through
-    // a QGIS layer's shared handle; a plain read-only open can return that
-    // shared dataset, which the render thread may be using concurrently.
+    // X-EN-01-F03 needs no flag here: GDAL hands out an already-open shared
+    // dataset only to callers that pass GDAL_OF_SHARED, and this open does
+    // not, so it always gets a handle of its own.
     std::unique_ptr<GDALDataset> ds(
-      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_VECTOR | GDAL_OF_UNIQUE ) );
+      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_VECTOR ) );
     const bool opened = ds != nullptr;
     addCheck( result.checks, "opens", opened, error_codes::kOutputInvalid );
     if ( opened )
@@ -213,7 +213,7 @@ ArtifactVerification verifyArtifact( const std::string &path,
     static const bool kDrivers = [] { GDALAllRegister(); return true; }();
     ( void )kDrivers;
     std::unique_ptr<GDALDataset> ds(
-      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_RASTER | GDAL_OF_UNIQUE ) );
+      GDALDataset::Open( qpath.toUtf8().constData(), GDAL_OF_RASTER ) );
     const bool opened = ds != nullptr;
     addCheck( result.checks, "opens", opened, error_codes::kOutputInvalid );
     if ( opened )
