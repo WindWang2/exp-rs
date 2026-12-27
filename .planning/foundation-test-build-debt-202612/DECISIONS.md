@@ -99,3 +99,18 @@ R4 变换器从 `test_m2_dialog_stress` / `test_m2_batch_a_dialogs` / `test_r22_
 ## D-028 · 夹具间依赖在夹具层声明（R8 实测）
 CMake 对静态库依赖的发射顺序不等于链接列表顺序：dialog_forms 链接 `[app_shell, dialog]` 与 `[dialog, app_shell]` 两种写法，消费方链接行尾部均为 `dialog_forms > dialog > app_shell`，使最后被拉入的 app_shell 成员（引用 dialog 符号）无法解析。规则：**被引用方（上游）夹具在自身 `target_link_libraries` 中声明对供给方（下游）夹具的依赖**（app_shell → dialog；editing → atomic_fs；dialog_forms → app_shell + dialog），使下游档总是跟在上游档之后重发；消费方层面的双夹具块（R4 形态）保留为等价冗余。文档规则 6 已更新。
 
+## D-029 · `qt6_wrap_cpp(TARGET)` 的目录级 `SKIP_AUTOMOC` 副作用与根治（R9 实测）
+`qt6_wrap_cpp(... TARGET <fixture>)` 内部对每个输入执行 `set_source_files_properties(<头> PROPERTIES SKIP_AUTOMOC ON)`；源文件属性是**目录作用域**的，于是 tests/ 目录内所有目标的 AUTOMOC 都不再为该头生成 moc。只要还有任何目标直接编译该头的实现 `.cpp`（其 AUTOMOC 本来靠同名头扫描生成 moc），它就会链接失败（`vtable for X` / `X::signal()` 未定义）。实测：`test_app_swarm_w4_18` 经 `target_sources` 直接编译 6 个 editing 源，R9 把这些头交给夹具后链接失败；最小探针（/tmp/mocskip-probe，CMake 4.5.2 / Qt 6.12.1）复现：变体 A（wrap_cpp）另一目标失去 moc，变体 C（wrap_cpp 后复位 `SKIP_AUTOMOC OFF`）该目标恢复自带 moc 且无重复定义。选项：(a) 给每个受影响目标补挂夹具链接——静态扫描按"目标自身源直接 include"高估出 61 个目标，且留长期陷阱；(b) 复位源属性（采纳）：新增 `sicnu_test_fixture_moc()`（包裹 `qt6_wrap_cpp` 并对输入复位 `SKIP_AUTOMOC OFF`），11 处调用点改名。复位后未切换目标的 AUTOMOC 行为与 master 逐字节一致（按 CMake 文档，头扫描只覆盖"目标源文件中的头 + 同名头"；复核：无目标把夹具 moc 头显式列为源，亦无目标再直接编译夹具成员）。已切换消费者不产生重复定义：其自有对象（含自带 mocs）在链接行上位于夹具档之前，档按需拉取不会拉入已定义的 moc 对象。文档规则 2 同步。
+
+## D-030 · 真实目标口径修正（R9 实测）
+此前各轮的"真实目标"清单取自 `ninja -t targets all` 中 `tests/test_*` 路径，漏掉了 `RUNTIME_OUTPUT_DIRECTORY = ${CMAKE_BINARY_DIR}` 的目标（二进制在构建目录顶层，共 234 个可执行文件，如 `test_teaching_cockpit_smoke`、`cli_history_export_fixture`），以及非 `test_` 前缀的可执行文件（`benchmark_quality7`）。影响：R9 工作稿把 3 个 teaching 目标误判为幻影并撤回了其切换；债务清单漏记 teaching ×3、`mapspec_conditions.cpp`、`history_commands.cpp` 三簇。处置：口径改为"构建目录任意位置的可执行文件 basename"（/tmp/tbd-real-basenames.txt）；R9-b 恢复并补全这些切换；此前已提交轮次（R1–R8）未因此产生残留——修正口径后的两项审计（"丢了源的目标必须链接含该源的夹具"、"夹具成员不得再被直接编译"）在 R9 前的工作稿上仅多出本轮新增项。R10 收口构建按修正口径覆盖全部被切换目标。
+
+## D-031 · `rs_sample_erase_tool.cpp` 并入 editing 夹具（R9 实测）
+该源仅 1 个直接编译者（`test_edit_sample_tools`），按 D-010 本不搬移；但其头持有指向前置声明 `RsEditSession` 的 `QPointer`，该目标捆绑的 AUTOMOC TU 之所以能编译，是因为 `moc_rs_edit_session.cpp` 恰好排在同 TU 前面补全了类型；editing 源搬入夹具后它只剩自己的 moc，类型不完整而编译失败。处置：并入 `test_fixture_editing`，并对 `moc_rs_sample_brush_tool.cpp` / `moc_rs_sample_erase_tool.cpp` 两个 moc TU 设 `-include rs_edit_session.h`（消费方的捆绑 TU 靠顺序侥幸成立，逐头 moc TU 必须显式补全）。
+
+## D-032 · `layer_tree_menu.cpp` 独立成 `test_fixture_layer_tree_menu`（R9 实测）
+并入 `test_fixture_app_shell` 后，`test_r22_workbench_view_tree` / `test_r30_t06_group_zoom` 链接失败：该对象引用 `CommandRegistry::*`（workbench_shell 档在链接行上先于 app_shell 被扫过）。选项：(a) 让 app_shell 声明对 workbench_shell 的依赖（约 100 个 app_shell 消费者的链接行尾部与其 `$<LINK_ONLY>` 共享库加载边随之改变）；(b) 单源夹具，仅这 2 个消费者（本就链接三个夹具）受影响（采纳，AGENTS.md §3.3 外科手术式改动）。夹具链接 workbench_shell / app_shell / dialog，CMake 发射序为 `layer_tree_menu > app_shell > dialog > workbench_shell`，实测链接通过。
+
+## D-033 · 嵌入 Python lane 的 3 个目标保持直接编译（R9 实测）
+`test_python_engine` / `test_python_processing_provider` / `test_python_script_editor` 在 `if(SICNU_EMBED_PYTHON)` 内直接编译 `active_view_host.cpp`（app_shell 成员）。三者各自都编译 `qgis_python.cpp`（第 827 行使用 Qt4 时代的 `Qt::ConvertInvalidToNull`，Qt6 下无法编译），在 Qt6 lane 上本就不可构建；linux-dev 上为幻影，改动不可验证。处置：不改；随 D-024 的 python 簇一并列 needs-source-seam 表（落地夹具时须同时把它们改为链接 `test_fixture_app_shell`）。
+
