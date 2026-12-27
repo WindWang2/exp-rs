@@ -73,6 +73,26 @@ class WordcountStreamingTest(unittest.TestCase):
                     name,
                 )
 
+    def test_word_ending_on_chunk_boundary_then_blank_run(self):
+        # A token that ends exactly on the 1 MiB chunk boundary followed by a
+        # whole-chunk run of whitespace: the in-word flag must reset on the
+        # whitespace-only chunk, or the next chunk's first word is discounted
+        # as a continuation of a word that already ended.
+        mib = 1024 * 1024
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, blob in [
+                ("blank-nl.bin", b"x" * mib + b"\n" * mib + b"y"),
+                ("blank-sp.bin", b"x" * mib + b" " * mib + b"y z"),
+                ("blank-nl2.bin", b"x" * mib + b"\n" * (2 * mib) + b"y"),
+            ]:
+                path = Path(tmp) / name
+                path.write_bytes(blob)
+                proc = run_wordcount(path)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                result = json.loads(proc.stdout)
+                self.assertEqual(result["bytes"], len(blob), name)
+                self.assertEqual(result["words"], len(blob.split()), name)
+
     def test_missing_file_fails_closed(self):
         proc = run_wordcount("/nonexistent/wordcount-probe.bin")
         self.assertEqual(proc.returncode, 1)

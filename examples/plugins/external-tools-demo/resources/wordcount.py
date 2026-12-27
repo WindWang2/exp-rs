@@ -33,7 +33,10 @@ def main() -> int:
                     words += len(parts)
                     if in_word and not chunk[:1].isspace():
                         words -= 1  # continuation of the previous chunk's word
-                    in_word = not chunk[-1:].isspace()
+                # Refreshed on every chunk, whitespace-only ones included: a
+                # word ending exactly on a chunk boundary is closed by the
+                # blank chunk that follows, not carried into the next word.
+                in_word = not chunk[-1:].isspace()
     except OSError as exc:
         print(f"cannot read {path}: {exc}", file=sys.stderr)
         return 1
