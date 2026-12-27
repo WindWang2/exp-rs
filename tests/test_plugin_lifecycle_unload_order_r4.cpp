@@ -20,6 +20,9 @@
 #include "exprs/plugin_loader.h"
 #include "exprs/plugin_registry.h"
 #include "exprs/version.h"
+// Complete RSOperator for the unique_ptr<RSOperator> factory signatures
+// below (operators library split left this TU include-starved).
+#include "operators/framework/rs_operator.h"
 #include "support/exprs_test_env.h"
 
 #include <fstream>
