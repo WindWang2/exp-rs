@@ -30,7 +30,7 @@ ls docs/adr/ | grep -E '^[0-9]' | cut -d- -f1 | sort | uniq -d   → 0213
 ```
 
 - **编号文件全集**：201 份；**最高号 `0218-single-digest-and-verify-core.md`**。
-- **重复编号**：仅 `0213` —— `0213-run-history-record.md`（#2872，2026-12-25T09:45Z 合入）与 `0213-session-resilience.md`（#2744，2026-12-25T09:52Z 合入）。两份文件内容互不引用（`git grep` 无 `docs/adr/` 内命中）。合入先后可判定 → **Autonomy default 1 的字母序裁决不触发**，按合入时间保留 `0213-run-history-record.md` 用原号，`0213-session-resilience.md` 重编号。
+- **重复编号**：仅 `0213` —— `0213-run-history-record.md`（#2872，2026-12-25T09:45Z 合入）与 `0213-session-resilience.md`（#2744，2026-12-25T09:52Z 合入）。两份文件内容互不引用（`git grep` 无 `docs/adr/` 内命中）。**合入先后实际无法判定**（Phase 6 审查 F-1 修正）：GOAL 基线"#2872 12-25 09:45 早于 #2744 09:52"与证据矛盾——gh mergedAt：#2744 = 2026-12-21T15:07:19Z、#2872 = 2026-12-25T09:45:59Z；且 run-history ADR 的**进入 PR 是 #2742**（`gh pr view 2742 --json files` 含该文件），其 mergedAt 与 #2744 同秒（2026-12-21T15:07:19Z，批量合入、平行分支、无祖先关系：`git merge-base --is-ancestor 281507457a 63a620152e` → 非祖先）。→ **Autonomy default 2 字母序回退适用**：`0213-run-history-record.md`（r < s）保留 0213，`0213-session-resilience.md` 重编号——与 GOAL 写范围/gate 3/default 3 示例指定的落点一致。
 - **空号**：`0215`、`0216`（前两波预留未用）；另有历史性未发放号 `0011`、`0013`–`0023`、`0168`–`0170`、`0173`（dedup 前 de facto 缺口，README 起始注记已述 0179 起重编号史）。README 只需对 0215、0216 作"预留未用"说明（gate 5）；历史缺口随重写后的索引导语一并如实说明。
 - **README「Complete index」覆盖**：索引表止于 `0211` + 无编号文件 `agent-atomic-audit.md`；导语"generated 2026-12-09 … Numbering is unique — verified by …"为**已失效占位断言**（0213 撞号使其为假）。脚本比对结果：
 

@@ -6,10 +6,12 @@ the original number; later files were renumbered from 0179 upward.
 Filename and the first-line `# ADR NNNN` header were updated together;
 cross-references to renamed files were updated in place.
 
-A second collision — 0213, reserved by two fifth-wave tracks within seven
-minutes of each other — was resolved 2026-12-27 (docs-adr-ledger-truth
-track): the earlier-merged run-history ADR keeps 0213; the
-session-resilience ADR was renumbered to 0219 (slug unchanged, header notes
+A second collision — 0213, reserved by two fifth-wave tracks — was resolved
+2026-12-27 (docs-adr-ledger-truth track). The two files landed in the same
+batch-merge event (PRs #2742/#2744 share one mergedAt second, parallel
+branches, no ancestry), so merge order is undeterminable and the
+alphabetical tiebreak keeps `0213-run-history-record.md` at 0213;
+session-resilience was renumbered to 0219 (slug unchanged, header notes
 `renumbered from 0213`). Numbering is unique again; the check is
 `python scripts/dev/check_adr_ledger.py`.
 
@@ -44,8 +46,8 @@ verified by `python scripts/dev/check_adr_ledger.py` (exit 0 = no duplicate
 numbers, no numbered file missing from this section, no broken relative
 links). Earlier number gaps (0011, 0013–0023, 0168–0170, 0173) were never
 issued. **0215 and 0216 are 预留未用 (reserved, never issued)** — declared
-reserved by the fifth/sixth-wave GOALs and deliberately not backfilled: new
-ADRs take max + 1, never a historical gap number.
+reserved by earlier waves' GOALs and deliberately not backfilled: new ADRs
+take max + 1, never a historical gap number.
 
 | ADR | File | Title |
 | --- | --- | --- |

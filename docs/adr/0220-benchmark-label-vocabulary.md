@@ -1,6 +1,6 @@
 # ADR 0220: Benchmark coverage vocabulary — the truth side is authoritative
 
-Status: accepted (#2883, 2026-12). Transcribed from `.planning/foundation-fast-suite-green-202612c/DECISIONS.md` D-010 / D-030 and the same track's PR_BODY「语义裁决」#1, which is a working record, not the ledger — this file is the ledger entry.
+Status: accepted (#2883, 2026-12). Transcribed from `.planning/foundation-fast-suite-green-202612c/DECISIONS.md` D-010 / D-030 (vocabulary and denominator) plus D-058 (the `benchmark_no_overlap` sample-ID-overlap criterion, same track's PR_BODY「终跑原始失败去向明细」#1) and the same track's PR_BODY「语义裁决」#1 — working records, not the ledger; this file is the ledger entry.
 
 ## Context
 

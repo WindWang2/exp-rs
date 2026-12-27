@@ -107,9 +107,9 @@
 
 ## 接手清单
 
-1. **R6 的 ADR**（无主）：新建 `docs/adr/0219-benchmark-label-vocabulary.md` 固化 truth-only 词表语义，正文引用 D-010 / D-030 与 `test_experiment_benchmark_r4.cpp:222`。
+1. **R6 的 ADR**：已落 `docs/adr/0220-benchmark-label-vocabulary.md`（2026-12-27，`zcode/docs-adr-ledger-truth-202612`）——truth-only 词表语义固化，正文引用 D-010 / D-030 / D-058 与 `test_experiment_benchmark_r4.cpp:222`；不再无主。
 2. **#2882 合入时**：台账总表的三格（R1a 死块、R5 attempts、R7 夹具编号）随之改写；R5 需由其作者补跑其余引用 kmeans 的测试二进制。
-3. **0213 撞号**（范围外，登记）：两份 ADR 共用 0213 且 README 映射缺失，需按 AGENTS.md 的流程补登记。
+3. **0213 撞号**：已处置（2026-12-27，同 track）——会话韧性 ADR 重编号为 `0219-session-resilience.md`，映射入 `docs/adr/README.md`；编号唯一性与索引完整性可运行 `python scripts/dev/check_adr_ledger.py` 验证。
 4. **R3 观察**：实况 fetch 的单元级最小复现（`tests/test_network_probe.cpp` 内"真 fetcher 打 loopback"一例）仍无人编写。
 
 ## 由来的说明
