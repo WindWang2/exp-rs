@@ -28,16 +28,16 @@
 
 | 分片 | 分支 | worktree | 条目 | 状态 |
 |---|---|---|---|---|
-| agent | `zcode/swarm-fix-agent-202612-w1` | `exp-rs-swarm-agent-202612` | 26 + #2945（5 处） | 未验证（提交在分支上，未推送） |
-| app | `zcode/swarm-fix-app-202612-w1` | `exp-rs-swarm-app-202612` | 24 | 未验证（提交在分支上，未推送） |
+| agent | `zcode/swarm-fix-agent-202612-w1` | `exp-rs-swarm-agent-202612` | 26 + #2945（5 处） | PR #3010 — 11 修 / 13 早已修 / deferred 1、wontfix 2、not-reproduced 3、untouched 1；验证全绿 |
+| app | `zcode/swarm-fix-app-202612-w1` | `exp-rs-swarm-app-202612` | 24 | PR #3011 — 11 修 / 7 早已修 / deferred 5、not-reproduced 1；验证全绿 |
 | vendored | `zcode/swarm-fix-vendored-202612-w1` | `exp-rs-swarm-vendored-202612` | 12 | PR #3006 — 11 修 / 1 不修；验证全绿 |
 | processing | `zcode/swarm-fix-processing-202612-w1` | `exp-rs-swarm-processing-202612` | 26 | PR #3005 — 20 修 / 5 早已修 / 1 延后；验证全绿 |
 | operators | `zcode/swarm-fix-operators-202612-w1` | `exp-rs-swarm-operators-202612` | 26 | PR #3007 — 12 修 / 5 早已修 / 1 无法复现 / 8 未触及；验证全绿 |
 | geospatial | `zcode/swarm-fix-geospatial-202612-w1` | `exp-rs-swarm-geospatial-202612` | 26 | PR #3004 — 18 修 / 7 早已修 / 1 延后；验证全绿 |
-| scripts-build | `zcode/swarm-fix-scripts-build-202612-w1` | `exp-rs-swarm-scripts-202612` | 26 | 未验证（提交在分支上，未推送） |
-| tests-xcut | `zcode/swarm-fix-tests-xcut-202612-w1` | `exp-rs-swarm-tests-202612` | 15 + 3 条 #2859 尾项 | 未验证（提交在分支上，未推送） |
+| scripts-build | `zcode/swarm-fix-scripts-build-202612-w1` | `exp-rs-swarm-scripts-202612` | 26 | PR #3012 — 13 修 / 2 早已修 / deferred 1、untouched 10；验证全绿 |
+| tests-xcut | `zcode/swarm-fix-tests-xcut-202612-w1` | `exp-rs-swarm-tests-202612` | 17（15 条清单项 + 2 条 #2859 尾项） | PR #3008 — 4 修 / 9 早已修 / deferred 3、wontfix 1 |
 
-第一波指派条目合计 181（每片目标深度修复 ≤ 约 12 条，其余回滚到后续波次）。
+第一波各 PR 表格合计 **188 行**：起点池内 180 条、#2945 的 5 处、#2859 的 3 条产品侧尾项（每片目标深度修复 ≤ 约 12 条，其余回滚到后续波次）。
 
 ## 后续波次池（未指派）
 
@@ -73,9 +73,34 @@ src/cli 31、src/analysis 30、src/experiment 29、src/data 22、src/python 15�
 - vendored `3a7cd82733`：VD-09-F01 首轮**编译失败**——代理写了 Qt6 不存在的 `QList::removeDuplicates()`，改为就地去重。
 - operators `c3a842d375`：按文档流程用 `surface_snapshot_regen` 重新生成 `tests/surface_diff_snapshot.json`（3 条描述字符串变化）。
 
-未验证、未推送的 4 片（提交保留在各自分支上，状态未知）：app（24 条，9 个提交）、agent（26 条 + #2945，5 个提交）、scripts-build（26 条，6 个提交）、tests-xcut（15 条，4 个提交；其目标已构建成功但 ctest 尚未跑）。
+### 第二批（2026-12-28 00:10 – 01:10）
 
-**剩余池**：起点 622 − 已处置 82 = **540**（含上述 4 片未验证的 91 条与未指派的 179 条）+ #2945。
+同法（预热目录、串行、`-j2` 构建 / `-j1` ctest）验证剩余 4 片并开 PR：
+
+| 分片 | PR | 行 | fixed | already-fixed | 其他 | 验证 |
+|---|---|---|---|---|---|---|
+| tests-xcut | #3008 | 17 | 4 | 9 | deferred 3、wontfix 1 | 构建 0 失败；ctest 22/22；2 道门禁二进制直接运行 |
+| agent | #3010 | 31 | 11 | 13 | deferred 1、wontfix 2、not-reproduced 3、untouched 1 | 构建 0 失败；ctest 50/50；`Closes #2945` |
+| app | #3011 | 24 | 11 | 7 | deferred 5、not-reproduced 1 | 构建 0 失败（含主程序 `sicnu_geo_rs`）；ctest 34/34 |
+| scripts-build | #3012 | 26 | 13 | 2 | deferred 1、untouched 10 | 构建 0 失败；`cmake --preset linux-dev` exit 0；ctest 6/6（新脚本测试 + 命令面用例）；SFCGAL 探针复现；示例插件直接编译链接通过（`build-examples.sh` 在预热目录缺安装产物未能执行，RC=1） |
+| **合计** | | **98** | **39** | **31** | deferred 10、wontfix 3、not-reproduced 4、untouched 11 | |
+
+**第一波总计**：188 行，fixed 100 / already-fixed 48 / deferred 12 / wontfix 4 / not-reproduced 5 / untouched 19。
+
+编排者在代理提交之上追加的修正（第二批，均写进对应 PR）：
+
+- agent `88d90d2a39`：X-EN-01-F03 首轮**编译失败**——代理用的 `GDAL_OF_UNIQUE` 在本项目所链接的 GDAL 里不存在；还原两处 `GDALOpenEx` 标志，该项改记 not-reproduced。另补入漏掉的 X-EN-04-F01（untouched）行，`Closes #2945` 写进正文。
+- tests-xcut：无代码修正；PR 验证段按实况改写——定向 ctest 对该片是 "No tests were found"（退出码 0 但零用例），门禁二进制改为直接运行；`test_build_wiring_drift` 与 master 同红、违规集合与分片无关。
+- app：无代码修正；复核确认 `JobEngine::shutdown()` 返回"截止时仍在跑的线程数"、查询路径的 `app` 恒为 `QgsApplication`、版面导出边长检查此前一直拿 0.0 比较（死检查）。PR 正文明示：UI3-01-F15 的读取回退翻转了 a1029d69d9 台账里"旧设置有意不迁移"这一半决定（写入路径仍只写作用域键）。
+- scripts-build `08846fb633`：代理的两条 fixed 自带缺陷——(a) wordcount 的 `in_word` 只在含词的块上刷新，词正好结束在 1 MiB 块边界且后跟整块空白时下一个词被多减一次（3 个探针各少计 1，旧实现正确）；(b) `gen_lab_docs.load_labs` 在 `try` 之外 `read_text`，坏 UTF-8 仍是裸 traceback，且"字节上限"是整读后才比较长度。两处已修并补回归用例。`6c0cf935cf`：data-provider-demo 用的 `std::filesystem::u8path` 在 C++20 已弃用、每次编译告警，改为 `std::u8string` 构造。
+- PR 标题/概述与表格对账：#3006（10→11 修）、#3008（already-fixed 8→9）、#3010（12→11 修）已按表格更正。
+
+**剩余池**（机械计算：`REMAINING.tsv` 622 行 − 第一波表格覆盖且已处置的 161 行）= **461**，其中 19 条为第一波 untouched（EN-10 ×7、EN-31 ×6、EN-36-F04、EN-41 ×4、X-EN-04-F01），442 条未指派（见"后续波次池"）；子集已导出 `/tmp/swarm-state/REMAINING.wave2.tsv`。#2945 的 5 处全部在 #3010 内处置。
+
+### master 红门禁：`test_build_wiring_drift`（未修，超出本 swarm 范围）
+
+- master `12906c22f3`（含热修 #3003）上该门禁 **12 个用例中 4 个失败**，违规输出 248 行：`test_shell_component_bootstrap` / `test_component_framework` 未注册进 ctest；`sicnu_range_cache_disk_pid_guard` 的 jsoncpp 链接位置；新 OBJECT 库提供了伴生实现体；`tests/test_analysis_swarm_w1_07.cpp` 缺直接包含。来源是当日合入的 phase PR（#2993–#3001）。
+- 该二进制自身未注册进 ctest，需从 `.build/linux-dev/tests` 直接运行并设 `SICNU_SOURCE_DIR=<worktree>`；带不带分片违规集合相同，故不是分片引入。建议单开修复轨道。
 
 ### 事故与教训（2026-12-27 23:34–23:41）
 
@@ -84,3 +109,6 @@ src/cli 31、src/analysis 30、src/experiment 29、src/data 22、src/python 15�
 - **为什么复制 PCH 没用**：ninja 的依赖日志里没有复制进来的产物的记录，仍会重跑该边。
 - **处置**：改在预热过的单个构建目录里串行验证（检出分片分支 → 增量构建 → 定向 ctest），每片构建只编它改过的文件；并行度回到预设的 `-j2` / ctest `-j1`；本机同时还有其他会话在构建。
 - **教训**：(1) 多代理 swarm 在这台主机上**不能各自构建**——要么单个预热目录串行验证，要么全机级的构建互斥；(2) "只改代码不构建"的代理产出必须经过一次真实构建才能信：4 片里有 2 片首轮即失败（一处 Qt API 不存在、一处测试前提与 PROJ 实际行为不符）；(3) 代理报告的数字要机械复核（geospatial 草稿把 18 条 fixed 写成了 16）。
+(4) ctest 退出码 0 不等于跑了测试："No tests were found" 同样返回 0，必须看 `tests passed out of N` 那一行；`sicnu_discover_tests` 注册的是裸 Catch2 用例名，用目标名做 `-R` 选不中（`ctest -N -N` 也不打印命令行，按路径 grep 会误判"未注册"）。
+(5) 事后改动表格里的任何一行（还原、补行、改状态），标题与概述的计数就会漂移——开 PR 与收尾时各做一次"标题/概述 vs 表格"机械对账（本次查出 #3006、#3008、#3010 三处）。
+(6) 代理的 fixed 需要行为探针而不只是构建：scripts-build 的 13 条 fixed 里有 2 条自身逻辑错误（跨块少计、`except` 够不着解码错误），分片自带的测试恰好都碰不到。
