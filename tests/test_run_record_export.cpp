@@ -30,7 +30,7 @@
 #include <string>
 #include <vector>
 
-#include <unistd.h>
+#include "support/sicnu_test_portability.h"
 
 #include "cli/cli_commands.h"
 #include "cli/history_commands.h"
@@ -55,7 +55,7 @@ std::string uniqueDir()
 {
     return ( fs::temp_directory_path()
              / ( "sicnu-run-record-export-test-"
-                 + std::to_string( static_cast<int>( ::getpid() ) ) + "-"
+                 + std::to_string( sicnu_test::pid() ) + "-"
                  + std::to_string( g_dirCounter++ ) ) )
         .string();
 }
