@@ -74,8 +74,8 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 
 | 检查 | 命令 / 位置 | 退出码 | 结果 |
 | --- | --- | --- | --- |
-| 新 harness | `tests/test_pi_p5_visible_rows.cpp`（deliver/reopen 双相、`SICNU_PI_P5_VISIBLE_*` 契约、shell 接线镜像 main_window_docks.cpp:1025-1035、QgisDesktopWindow tr 上下文、runInspectorContainer 截图无模型文本） | — | 代码就位 |
-| CMake 注册 | `tests/CMakeLists.txt`：`sicnu_add_test(test_pi_p5_visible_rows … TEST_PREFIX "visible_rows::")` + 同款 staged-prefix/钉版编译定义（D2/D11 伴随改动） | — | 代码就位 |
+| 新 harness | `tests/test_pi_p5_visible_rows.cpp`（deliver/reopen 双相、`SICNU_PI_P5_VISIBLE_*` 契约、shell 接线镜像 main_window_docks.cpp:1025-1035、QgisDesktopWindow tr 上下文；任务标题走真实 `RsJobPanel` 行文本 + 任务表截图；画布离屏 show → 等 `renderComplete` → 抓图逐格对照掩膜文件） | — | 代码就位（D17 修正后） |
+| CMake 注册 | `tests/CMakeLists.txt`：`sicnu_add_test(test_pi_p5_visible_rows … TEST_PREFIX "visible_rows::")` + 链接产品同款 `sicnu_geo_rs_shell`（ActiveViewHost + RsJobPanel 所在库）+ 同款 staged-prefix/钉版编译定义（D2/D11/D17） | 0 | shell 库 linux-dev 首建 627 步 exit 0（`wp-c-shell-lib-build.log`） |
 | `.sh` 补齐 | visible-rows 步（en/zh × deliver/reopen 四进程）+ `STEP_VISIBLE_ROWS` + 12 图强制清单 + 子项驱动行判定（partial-"无步骤"表述移除） | — | `bash -n` 语法通过 |
 | `.ps1` 对齐 | 同款 visible 步 + `$script:VisibleScreenshotNames`(8) + `-SelfTest` 新不变量 + steps 块加 `visible_rows` | — | 静态（无 pwsh 宿主） |
 | 静态一致性 | python 双形态键集/锚点比对 | 0 | "STATIC PARITY OK (both forms aligned)" |
@@ -83,7 +83,9 @@ TDD：`tests/test_pi_p5_probe_schema.cpp` 新 SECTION 先行（失败断言：�
 | 首轮构建 | `cmake --build --preset linux-dev --target test_pi_p5_visible_rows test_pi_p5_probe_schema -j2`（`wp-c-build.log`） | 1 | schema 测试三元运算符优先级编译错（`INFO(text == sh ? …)`）——加括号修复 |
 | 复建 | 同命令（`wp-c-build-2..10.log`，共 5 轮增量修复，全部由编译/实跑捕获） | 0 | 最终 0 error |
 | **schema ctest** | `QT_QPA_PLATFORM=offscreen ctest -R test_pi_p5_probe_schema -j1` | 0 | **1/1 Passed**（两形态 visible_rows 契约锁定） |
-| **visible-rows dev 实跑（四段）** | harness 直接驱动 en/zh × deliver/reopen（`wp-e-visible-*.log`） | **0** | **四段全 exit 0**；八图齐（`visible-{en,zh_CN}-{task-titles,show-on-map,error-dialog,reopened}.png`）；任务标题 zh=="运行 Python 脚本"≠en；错误弹窗标题/正文双语精确断言；promote→保存→跨进程 reopen→GDAL 可读→再上图 |
+| visible-rows dev 实跑（修前，四段） | harness 直接驱动 en/zh × deliver/reopen（`wp-e-visible-*.log`，`build-logs/visible-dev/`） | 0 | 四段 exit 0、八图齐——但事后目检：画布四图字节相同白底、标题图无任务行（D17），**该轮截图不作为证据** |
+| **visible-rows dev 实跑（D17 修正后，四段）** | 探针同款 `env -i` 隔离环境直驱 en/zh × deliver/reopen（`build-logs/visible-dev3/log-*.log`） | **0** | **四段全 exit 0**：deliver 94 断言 / reopen 39 断言；真实 `RsJobPanel` 行文本 en=`Run Python script`/`Python environment`、zh=`运行 Python 脚本`/`Python 环境`；画布截图逐格对照交付掩膜（Pillow 独立复核：黑格 5 = 未变化有效像元 5，变化 4 + NoData 3 为白）；错误弹窗标题/正文双语精确断言 |
+| **fail-closed 负向实验** | 临时把空白 `QImage` 喂给 `requireCanvasShowsMask`（`build-logs/visible-dev-neg/log-en-deliver.log`） | **42（预期失败）** | `REQUIRE( unchangedColor != changedColor )` → `0 != 0`；随后还原最终版并复建（源文件 sha256 与还原前一致） |
 | harness 首轮实跑暴露并修复 | ① catch2 INFO 三元优先级；② 交付输出落 QTemporaryDir 进程退出即删（改工程旁持久目录）；③ governance store 资产未随工程持久（补 mirrorAllAssets 断言 + promote seam + serializer writeProject/readProject 钩子——产品保存/打开路径 main_window.cpp:505 / project_session_boundary.cpp 4a-4b / cli_project_ops loadGovernedProject 同款） | — | 三处均为产品行为接线类缺陷，非 harness 宽松化 |
 | gate-4 C++ battery | `ctest -R 'pi_process::|pi_conversation::|test_pi_p5_probe_schema|conversation_store::|r31_t02_gui::|Native ' -j1`（SICNU_TEST_PI_NODE/NODE_MODULES/PRODUCT_PREFIX 注入） | 0 | **49/49，0 Skipped**（首轮缺 SICNU_TEST_PI_NODE 全 Skipped——ctest 记 100% passed 的假象已用复跑消除） |
 | dev 四组合 | `ctest -R 'python_gui::Approved Python GUI calls deliver' -j1`（受管 env + pi-install 前缀） | 0 | 1/1 passed；**精确四图** fourway-{en,zh_CN}-{native,pi}.png（1.12.0） |

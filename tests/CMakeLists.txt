@@ -22918,13 +22918,12 @@ add_dependencies(test_python_agent_gui_delivery sicnu_i18n)
 # per-language delivery processes and enforces its screenshot inventory.
 # Same staged-prefix and pinned-version inputs as the four-way harness above.
 sicnu_add_test(test_pi_p5_visible_rows TIMEOUT 2200 LABELS LONG_RUN RUN_SERIAL TRUE TEST_PREFIX "visible_rows::")
-# The show-on-map proof constructs a real ActiveViewHost; the implementation
-# is compiled in exactly as test_active_view_host_data_context does, and the
-# project data/display authorities come from Sicnu::qgis_display.
-target_sources(test_pi_p5_visible_rows PRIVATE
-  ${CMAKE_SOURCE_DIR}/src/app/active_view_host.cpp
-)
-target_link_libraries(test_pi_p5_visible_rows PRIVATE GDAL::GDAL Qt6::Network sicnu_ui_language Sicnu::qgis_display)
+# The show-on-map proof constructs a real ActiveViewHost and the task-title
+# proof the real Task Center (RsJobPanel). Both live in the app shell static
+# library the product executable links (sicnu_geo_rs_shell) — the SAME link
+# test_workbench_full_shell_lifecycle uses, no embedded TU copy; the project
+# data/display authorities come from Sicnu::qgis_display.
+target_link_libraries(test_pi_p5_visible_rows PRIVATE GDAL::GDAL Qt6::Network sicnu_ui_language Sicnu::qgis_display sicnu_geo_rs_shell)
 target_compile_definitions(test_pi_p5_visible_rows PRIVATE
   SICNU_TEST_TRANSLATIONS_DIR="${CMAKE_BINARY_DIR}/resources/translations"
   SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"

@@ -66,3 +66,29 @@ autonomy=full：每个决策记录"选项 + 采用默认 + 依据"。后续追�
 - **处置**：abort rebase（恢复 76e1dfe32e 树，与探针启动树一致）→ 终止探针进程组（含 ninja 编译子进程）→ `rm -rf .build/release-package`（清除毒化缓存）→ run 1 目录改名 `pi-p5-aborted-run1` 留证，不作为任何证据行引用。
 - **裁决**：「发布构建只执行一次」指**完成态** release 构建；run 1 在编译早期被终止、其 configure 输入已被证明错误，属探针基础设施事故，与 D12 同类，不消耗该预算。完成态构建 = run 2（重启后）。
 - **流程红线（新增）**：探针运行期间**禁止一切 rebase / 检出切换 / 触碰 tracked 文件的操作**；rebase 推迟到探针退出之后。WP C 的 rebase 在 Phase 7 统一补做。
+
+## 编号说明
+
+本文件无 D13：PLAN.md Phase 1 第 10 条与 EVIDENCE.md Phase 1 所引 "D13" 均指 **1.11 track**（`.planning/pi-sdk-1-11-and-probe-readiness-202612/DECISIONS.md`）的 D13"测试夹具版本从 `PI_VERSION` 派生"。本文件自 D14 续排、不复用 13，以免两 track 的引用混淆（复核 #3 RISK-11）。
+
+## D15 — 探针 run 2 的发布构建超预算判定与 `--skip-build` 续跑（2026-12-27）
+
+- 事实：run 2 的 `cmake --build … --target package -j2` 完成态成功（`[4256/4257] CPack … generated`，0 error，`build-logs/pi-p5-run2-09d6959f0d/probe-build.log`），耗时 104 min；探针在构建**成功之后**才执行 `budget_exceeded 90`，判 infrastructure error → exit 1（报告 `steps.error.message`）。构建期间同宿主另有其它 worktree 的 ninja 在跑（会话内 `pgrep` 可见），属宿主争用，非本 track 改动所致（本 track 对发布内容的改动仅 vendor lock 名与版本常量）。
+- 选项：a) 上调探针 90 min 预算后整体重跑（重做发布构建，违反"发布构建仅一次"，且属放宽既有守卫）；b) 不改预算，`--skip-build` 复用该完成态构建续跑剩余生命周期步骤（报告 build 步如实记 `mode: reused`）；c) 以 exit 1 交付并把 result_ui/bilingual 留为 partial。
+- **采用 b**：PLAN Phase 3 第 5 条本就规定"探针全链路（`--skip-build` 复用同一次 release 构建）"。超预算事实原样记入 EVIDENCE，不改守卫、不隐瞒。
+
+## D16 — `pi/README.md` 的陈旧 1.11.0 散文（Write scope 之外，不改）
+
+- 复核 #1 发现：`pi/README.md:27/101/166-180` 仍述 "r44 pins the current 1.11.0 CLI" 与 1.11.0 integrity；`pi/product-runtime/README.md:8` 仍述 "Pi 1.11.0 SDK"。
+- 处置：`pi/product-runtime/README.md` 在 Write scope 内 → 改为 1.12.0；`pi/README.md` **不在** Write scope（写入该散文的 7474463a61 属 1.11 track 的 GOAL 05 写范围）→ 不改，列入 PR body"已知后续项"并给出待改行号。散文非功能钉值，gate 1 版本断言不受影响。
+
+## D17 — 可见行证据质量修正（自查 P1）：空画布截图与无任务行的标题截图（2026-12-27）
+
+- 发现（探针 run 2 续跑 passed 之后逐图目检 + sha256）：`visible-*-show-on-map.png` 与 `visible-*-reopened.png` 四图 sha256 全等且为空白白底——画布从未 `show()`，`QWidget::grab()` 抓到的是空后备存储；`visible-*-task-titles.png` 只含折叠的 run monitor 头部（"运行监视器 — <id>"），不含任何任务标题。且原标题断言走 `QCoreApplication::translate("RsJobPanel", taskName)`，而 `taskTitle()`（`src/app/shell/rs_job_panel.cpp:153`）在 `jobRequest.title` 非空时原样显示、不翻译——断言路径与面板实际渲染路径不保证一致。
+- 处置：
+  - ① **画布**：离屏 `show()`，等待画布自身 `QgsMapCanvas::renderComplete`（30 s 超时即 FAIL）再抓图；抓图**逐格对照交付掩膜文件**（GDAL 读取；未变化格同色、变化格同色、两色不同）——空图/陈旧图必然失败（负向实验实证：喂空白图 → `unchangedColor != changedColor` 失败，exit 42）。
+  - ② **任务标题**：loopback 夹具改为与真实 agent 同序的两次工具调用（`python_environment` prepare → `python_run_script`），均经 Tool Call Dispatcher 进入 Task Center；实例化真实 `RsJobPanel`（链接产品同款 `sicnu_geo_rs_shell` 静态库，先例 `test_workbench_full_shell_lifecycle`），读取 `rsJobTree` 两行的实际文本（en："Run Python script"/"Python environment"；zh："运行 Python 脚本"/"Python 环境"），只截该任务表（无模型文本、无路径）。dock 每个工具调用追加一张审批卡且保留已审批卡——harness 逐卡审批（每卡一次），并断言审批前无任务运行。
+  - ③ harness 不再 `target_sources` 内嵌 `active_view_host.cpp`（库内已有，避免 TU 副本漂移）——更新 D2 的注册方式，D2 的"注册属必要伴随改动"结论不变。
+- **产品侧观察（不在本 track 修复，`src/app/**` 只读）**：`displayAsset(id, /*zoomToLayer=*/true)` 先 `setLayers` 后 `setExtent`；`QgsMapCanvas::setLayersPrivate` 末尾的 `refresh()` 在 extent 仍为空时因 map settings 无效直接返回，而 `setExtent` 不再触发刷新——**extent 为空的画布**（全新工程、尚无视图设置）上该调用不会自行调度渲染（信号时刻采样：`layersChanged: valid=0 ext=Null` → `extentsChanged: valid=1`）。产品主画布正常持有有效 extent（`main_window_view.cpp:481` 等），未见用户可见影响；harness 在显示调用后补发一次画布自身 `refresh()`。建议后续在 `displayAsset` 末尾统一 `refresh()`，记入 PR body。
+- 代价：visible harness 的构建前置新增"应用 shell 静态库"（本机 linux-dev 一次 627 步、约 15 min，ccache 跨 worktree 命中）；探针 `.sh`/`.ps1`、12 图清单与 schema 锁不变。
+- `build-logs/pi-p5-run2-skipbuild-09d6959f0d` 保留为"修前"记录，不作为 result_ui/bilingual 两行的最终证据引用；最终证据集由修正后的 harness 重跑生成。

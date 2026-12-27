@@ -12,11 +12,13 @@
 //      (QMessageBox::warning(tr("Add to Display"), tr("Cannot add the data
 //      assets to the current view.")), main_window_docks.cpp:1031-1034)
 //      plus the localized Python task titles.
-// This harness adds exactly those steps with offscreen QWidget::grab()
-// screenshots under SICNU_PI_P5_VISIBLE_EVIDENCE; the release probe
+// This harness adds exactly those steps with offscreen screenshots under
+// SICNU_PI_P5_VISIBLE_EVIDENCE; the release probe
 // (scripts/pi_p5_release_probe.sh) drives it as two extra per-language
 // processes around the four-way delivery and enforces the exact screenshot
-// inventory (fail closed).
+// inventory (fail closed). The canvas screenshots await the canvas's own
+// render and are checked cell by cell against the delivered mask file, so a
+// blank or stale PNG cannot pass as show-on-map evidence.
 //
 // Phases (env-selected, one process each — the exit/reopen proof needs two):
 //   SICNU_PI_P5_VISIBLE_PHASE=deliver  full model-driven Pi delivery, then
@@ -49,6 +51,7 @@
 #include "processing/framework/task_center.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "support/application_translations.h"
+#include "app/shell/rs_job_panel.h"
 
 #include <QApplication>
 #include <QDir>
@@ -57,6 +60,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QImage>
 #include <QJsonArray>
 #include <QLabel>
 #include <QMessageBox>
@@ -68,6 +72,8 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 
 #include <gdal_priv.h>
 #include <ogr_spatialref.h>
@@ -77,8 +83,10 @@
 #include <qgslayertreeview.h>
 #include <qgsproject.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 using namespace sicnu::agent;
 using namespace sicnu::data;
@@ -120,20 +128,161 @@ void ensureQtApp()
   QCoreApplication::setApplicationName( QStringLiteral( "pi-p5-visible-rows" ) );
 }
 
-void grabWidget( QWidget *widget, const QString &evidenceDir, const QString &name )
+void saveImage( const QImage &image, const QString &evidenceDir, const QString &name )
 {
+  REQUIRE( !image.isNull() );
   REQUIRE( QDir().mkpath( evidenceDir ) );
-  const QPixmap shot = widget->grab();
-  REQUIRE( !shot.isNull() );
   QFile file( QDir( evidenceDir ).filePath( name ) );
   REQUIRE( file.open( QIODevice::WriteOnly ) );
-  REQUIRE( shot.save( &file, "PNG" ) );
+  REQUIRE( image.save( &file, "PNG" ) );
+}
+
+void grabWidget( QWidget *widget, const QString &evidenceDir, const QString &name )
+{
+  saveImage( widget->grab().toImage(), evidenceDir, name );
 }
 
 void spinEvents( QElapsedTimer &deadline, qint64 timeoutMs )
 {
   while ( deadline.elapsed() < timeoutMs )
     QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+}
+
+// Spin until done() holds; false when the timeout passes first.
+template <typename Predicate>
+bool spinUntil( QElapsedTimer &deadline, qint64 timeoutMs, Predicate done )
+{
+  while ( !done() && deadline.elapsed() < timeoutMs )
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+  return done();
+}
+
+// The main canvas is a visible widget in the product. A canvas that was never
+// shown has no painted content: QWidget::grab() then captures the empty
+// backing store (the first probe run shipped four byte-identical blank PNGs
+// that way). The canvas is therefore shown on the offscreen platform and its
+// own QgsMapCanvas::renderComplete is awaited before any grab.
+struct CanvasRenderProbe
+{
+  QObject receiver;
+  int startedRenders = 0;
+  int completedRenders = 0;
+
+  explicit CanvasRenderProbe( QgsMapCanvas &canvas )
+  {
+    QObject::connect( &canvas, &QgsMapCanvas::renderStarting, &receiver,
+                      [this] { ++startedRenders; } );
+    QObject::connect( &canvas, &QgsMapCanvas::renderComplete, &receiver,
+                      [this]( QPainter * ) { ++completedRenders; } );
+  }
+};
+
+// Show the canvas offscreen and let a pending empty render settle.
+void showCanvas( QgsMapCanvas &canvas )
+{
+  canvas.resize( 640, 480 );
+  canvas.show();
+  QElapsedTimer deadline;
+  deadline.start();
+  spinEvents( deadline, 1500 );
+}
+
+// displayAsset() sets the canvas layers and then the extent. The refresh
+// issued inside setLayers is a no-op while the extent is still null
+// (QgsMapCanvas::refresh() returns on invalid map settings — a canvas of a
+// fresh project has no view settings yet) and setExtent does not re-issue it,
+// so no render would be scheduled. The canvas's own refresh is re-issued
+// here; the paint then runs entirely through QgsMapCanvas::refresh →
+// refreshMap → renderComplete.
+void refreshAfterDisplay( QgsMapCanvas &canvas )
+{
+  canvas.refresh();
+}
+
+// Wait for the canvas's own render after a display change, let the repaint
+// settle, and grab the result.
+QImage grabRenderedCanvas( QgsMapCanvas &canvas, CanvasRenderProbe &probe, int rendersBefore )
+{
+  QElapsedTimer deadline;
+  deadline.start();
+  const bool rendered = spinUntil( deadline, 30000, [&] { return probe.completedRenders > rendersBefore; } );
+  INFO( "canvas state: layers=" + std::to_string( canvas.layers().size() )
+        + " valid_settings=" + std::to_string( canvas.mapSettings().hasValidSettings() )
+        + " visible=" + std::to_string( canvas.isVisible() )
+        + " render_flag=" + std::to_string( canvas.renderFlag() )
+        + " frozen=" + std::to_string( canvas.isFrozen() )
+        + " completed_renders=" + std::to_string( probe.completedRenders )
+        + " started_renders=" + std::to_string( probe.startedRenders )
+        + " (before=" + std::to_string( rendersBefore ) + ")" );
+  REQUIRE( rendered );
+  for ( int idle = 0; idle < 20; ++idle )
+  {
+    const int seen = probe.completedRenders;
+    deadline.restart();
+    spinEvents( deadline, 500 );
+    if ( probe.completedRenders == seen )
+      break;
+  }
+  return canvas.grab().toImage();
+}
+
+// The zoomed canvas shows exactly the delivered mask, so every raster cell is
+// one block of the grab (cell centres sampled inside the map area; the
+// QGraphicsView frame strips at the right and bottom edge are excluded). The
+// unchanged (0) cells must all paint one colour, the changed (1) cells one
+// other colour: the screenshot is thus tied to the delivered file itself,
+// and a blank or stale grab fails here.
+void requireCanvasShowsMask( const QImage &grab, const QString &maskPath )
+{
+  ensureGdalInit();
+  std::unique_ptr<GDALDataset, decltype( &GDALClose )> raster(
+    static_cast<GDALDataset *>( GDALOpen( maskPath.toUtf8().constData(), GA_ReadOnly ) ), &GDALClose );
+  REQUIRE( raster != nullptr );
+  const int rows = raster->GetRasterYSize();
+  const int columns = raster->GetRasterXSize();
+  std::vector<quint8> values( static_cast<std::size_t>( rows ) * columns );
+  REQUIRE( raster->GetRasterBand( 1 )->RasterIO( GF_Read, 0, 0, columns, rows, values.data(),
+                                                  columns, rows, GDT_Byte, 0, 0 ) == CE_None );
+  const int width = grab.width() - 24;
+  const int height = grab.height() - 24;
+  QRgb unchangedColor = 0;
+  QRgb changedColor = 0;
+  bool haveUnchanged = false;
+  bool haveChanged = false;
+  for ( int r = 0; r < rows; ++r )
+  {
+    for ( int c = 0; c < columns; ++c )
+    {
+      const quint8 value = values[static_cast<std::size_t>( r ) * columns + c];
+      if ( value == 255 )
+        continue; // NoData paints as the canvas background
+      const QRgb color = grab.pixel( static_cast<int>( ( c + .5 ) * width / columns ),
+                                     static_cast<int>( ( r + .5 ) * height / rows ) );
+      INFO( "cell (" + std::to_string( r ) + "," + std::to_string( c ) + ") value=" + std::to_string( value )
+            + " color=" + std::to_string( color ) );
+      if ( value == 0 )
+      {
+        if ( !haveUnchanged )
+        {
+          unchangedColor = color;
+          haveUnchanged = true;
+        }
+        REQUIRE( color == unchangedColor );
+      }
+      else
+      {
+        if ( !haveChanged )
+        {
+          changedColor = color;
+          haveChanged = true;
+        }
+        REQUIRE( color == changedColor );
+      }
+    }
+  }
+  REQUIRE( haveUnchanged );
+  REQUIRE( haveChanged );
+  REQUIRE( unchangedColor != changedColor );
 }
 
 } // namespace
@@ -230,11 +379,19 @@ TEST_CASE( "Visible P5 rows deliver, display and reopen through the product Pi b
     ActiveViewHost host( &canvas, &treeView, nullptr, &data, &context->displayManager(),
                          context->mainViewId(), nullptr );
     host.initLayerTree();
+    showCanvas( canvas );
+    CanvasRenderProbe canvasRender( canvas );
+    const int rendersBeforeDisplay = canvasRender.completedRenders;
     const auto redisplayed = host.displayAsset( *assetId, true );
     REQUIRE( redisplayed.has_value() );
+    refreshAfterDisplay( canvas );
     REQUIRE( context->displayManager().mapLayer( redisplayed.value() ) != nullptr );
     REQUIRE( project->count() >= 1 );
-    grabWidget( &canvas, evidenceDir, QStringLiteral( "visible-%1-reopened.png" ).arg( langTag ) );
+    // Painted proof, not just a layer-list entry: the reopened canvas must
+    // paint the mask cells of the saved, re-read file.
+    const QImage reopenedCanvas = grabRenderedCanvas( canvas, canvasRender, rendersBeforeDisplay );
+    requireCanvasShowsMask( reopenedCanvas, outputPath );
+    saveImage( reopenedCanvas, evidenceDir, QStringLiteral( "visible-%1-reopened.png" ).arg( langTag ) );
     return;
   }
 
@@ -337,12 +494,23 @@ with rasterio.open(output, 'w', **profile) as target:
 result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum()))
 )PY";
   Json::StreamWriterBuilder writer;
-  const QJsonObject envelope{
-    { QStringLiteral( "id" ), QStringLiteral( "visible-rows-python-call" ) },
-    { QStringLiteral( "type" ), QStringLiteral( "function" ) },
-    { QStringLiteral( "function" ), QJsonObject{
-      { QStringLiteral( "name" ), QStringLiteral( "python_run_script" ) },
-      { QStringLiteral( "arguments" ), QString::fromStdString( Json::writeString( writer, params ) ) } } } };
+  const auto toolCall = [&]( const char *id, const char *name, const Json::Value &arguments ) {
+    return QJsonObject{
+      { QStringLiteral( "id" ), QString::fromLatin1( id ) },
+      { QStringLiteral( "type" ), QStringLiteral( "function" ) },
+      { QStringLiteral( "function" ), QJsonObject{
+        { QStringLiteral( "name" ), QString::fromLatin1( name ) },
+        { QStringLiteral( "arguments" ), QString::fromStdString( Json::writeString( writer, arguments ) ) } } } };
+  };
+  // The product agent prepares the environment before it runs a script; both
+  // tool calls go through the dispatcher into the Task Center, so the Task
+  // Center shows both task rows (python:environment, python:run_script).
+  Json::Value environmentParams( Json::objectValue );
+  environmentParams["action"] = "prepare";
+  environmentParams["profile_id"] = "geospatial-v1";
+  environmentParams["timeout_seconds"] = 600;
+  const QJsonObject environmentCall = toolCall( "visible-rows-environment-call", "python_environment", environmentParams );
+  const QJsonObject scriptCall = toolCall( "visible-rows-python-call", "python_run_script", params );
 
   // Loopback model fixture: identical SSE shape to the dev four-way harness.
   QTcpServer server;
@@ -369,9 +537,9 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
         ++followUpRequests;
         QJsonObject delta;
         QString finish;
-        if ( followUpRequests == 1 )
+        if ( followUpRequests == 1 || followUpRequests == 2 )
         {
-          QJsonObject call = envelope;
+          QJsonObject call = followUpRequests == 1 ? environmentCall : scriptCall;
           call[QStringLiteral( "index" )] = 0;
           delta[QStringLiteral( "tool_calls" )] = QJsonArray{ call };
           finish = QStringLiteral( "tool_calls" );
@@ -474,21 +642,13 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   } );
 
   long taskId = -1;
-  QString taskName;
   long environmentTaskId = -1;
-  QString environmentTaskName;
   QObject observer;
   QObject::connect( &center, &sicnu::TaskCenter::taskAdded, &observer, [&]( const sicnu::AlgorithmTaskInfo &info ) {
     if ( info.algorithmId == QStringLiteral( "python:run_script" ) )
-    {
       taskId = info.taskId;
-      taskName = info.algorithmName;
-    }
     else if ( info.algorithmId == QStringLiteral( "python:environment" ) )
-    {
       environmentTaskId = info.taskId;
-      environmentTaskName = info.algorithmName;
-    }
   } );
   const auto cancelPending = qScopeGuard( [&] {
     dock.stopForProjectChange( 5000 );
@@ -499,6 +659,25 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     }
   } );
 
+  // The approval gate is real: no task may run before the user approves. The
+  // dock appends one card per tool call and keeps the approved ones, so every
+  // card that is not approved yet gets its primary button clicked once; a
+  // card without the primary button fails below.
+  const auto approvePendingCard = [&] {
+    for ( auto *card : dock.findChildren<QWidget *>( QStringLiteral( "planApprovalCard" ) ) )
+    {
+      if ( card->property( "visibleHarnessApproved" ).toBool() )
+        continue;
+      for ( auto *button : card->findChildren<QPushButton *>() )
+        if ( button->property( "primary" ).toBool() )
+        {
+          card->setProperty( "visibleHarnessApproved", true );
+          button->click();
+          return;
+        }
+    }
+  };
+
   dock.sendPrompt( QStringLiteral( "Compute the NDVI change mask with Python" ) );
   QElapsedTimer deadline;
   deadline.start();
@@ -507,17 +686,19 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   auto *approval = dock.findChild<QWidget *>( QStringLiteral( "planApprovalCard" ) );
   INFO( dock.runInspectorSummary().toStdString() );
   REQUIRE( approval != nullptr );
+  REQUIRE( taskId == -1 ); // nothing ran before the approval
   QPushButton *runButton = nullptr;
   for ( auto *button : approval->findChildren<QPushButton *>() )
     if ( button->property( "primary" ).toBool() )
       runButton = button;
   REQUIRE( runButton != nullptr );
-  runButton->click();
+  approvePendingCard();
 
   deadline.restart();
   while ( ( !finalAnswerReceived || dock.isRunActive() ) && deadline.elapsed() < 120000 )
   {
     QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+    approvePendingCard();
     for ( auto *label : dock.findChildren<QLabel *>() )
       finalAnswerReceived |= label->text().contains( QStringLiteral( "Visible rows delivered" ) );
   }
@@ -527,42 +708,71 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   REQUIRE( task.status == sicnu::TaskStatus::Completed );
   REQUIRE( task.resultPayload["statistics"]["valid_pixels"].asInt() == 9 );
   REQUIRE( task.resultPayload["statistics"]["changed_pixels"].asInt() == 4 );
+  REQUIRE( environmentTaskId >= 0 );
+  REQUIRE( center.getTaskInfo( environmentTaskId ).status == sicnu::TaskStatus::Completed );
   REQUIRE( QFileInfo::exists( output ) );
   const auto asset = projectData.findByPath( output );
   REQUIRE( asset.has_value() );
 
-  // ── 双语 · 任务标题：the user-visible task row renders through the
-  // shell's canonical-title translation (rs_job_panel.cpp taskTitle(), the
-  // RsJobPanel context; sicnu_zh_CN.ts localizes "Run Python script" ->
-  // "运行 Python 脚本"). Task Center stores the raw catalog name.
-  REQUIRE( !taskName.isEmpty() );
-  const QString displayedTaskTitle = QCoreApplication::translate( "RsJobPanel", taskName.toUtf8().constData() );
+  // ── 双语 · Python 环境/脚本任务标题：the product Task Center (RsJobPanel) is
+  // the widget that renders task titles — rs_job_panel.cpp taskTitle() maps
+  // the canonical operator titles through the RsJobPanel context and leaves
+  // caller labels untouched (sicnu_zh_CN.ts: "Run Python script" ->
+  // "运行 Python 脚本", "Python environment" -> "Python 环境"). Build the real
+  // panel over the same Task Center singleton and read the rows it shows for
+  // the two tasks this run submitted.
+  RsJobPanel taskCenter;
+  taskCenter.resize( 1100, 220 );
+  taskCenter.show();
+  deadline.restart();
+  spinEvents( deadline, 500 );
+  auto *jobTree = taskCenter.findChild<QTreeWidget *>( QStringLiteral( "rsJobTree" ) );
+  REQUIRE( jobTree != nullptr );
+  // The splitter gives the detail pane most of the width; the task table is
+  // widened so the title column shows both titles in full.
+  jobTree->setMinimumWidth( 1040 );
+  deadline.restart();
+  spinEvents( deadline, 300 );
+  const auto rowTitle = [jobTree]( long id ) {
+    for ( QTreeWidgetItemIterator it( jobTree ); *it; ++it )
+      if ( ( *it )->data( 0, Qt::UserRole ).toLongLong() == id )
+        return ( *it )->text( 0 );
+    return QString();
+  };
+  const QString scriptRow = rowTitle( taskId );
+  const QString environmentRow = rowTitle( environmentTaskId );
+  INFO( "task rows: script='" + scriptRow.toStdString() + "' environment='" + environmentRow.toStdString() + "'" );
   if ( chinese )
   {
-    REQUIRE( displayedTaskTitle == QStringLiteral( "运行 Python 脚本" ) );
-    REQUIRE( displayedTaskTitle != taskName ); // localization actually applied
+    REQUIRE( scriptRow == QStringLiteral( "运行 Python 脚本" ) );
+    REQUIRE( environmentRow == QStringLiteral( "Python 环境" ) );
   }
   else
   {
-    REQUIRE( displayedTaskTitle == QStringLiteral( "Run Python script" ) );
+    REQUIRE( scriptRow == QStringLiteral( "Run Python script" ) );
+    REQUIRE( environmentRow == QStringLiteral( "Python environment" ) );
   }
-  // Screenshot the run monitor container (no chat pane, hence no model text —
-  // the probe publishes these PNGs without the four-way masking step).
-  auto *runInspector = dock.findChild<QWidget *>( QStringLiteral( "runInspectorContainer" ) );
-  REQUIRE( runInspector != nullptr );
-  grabWidget( runInspector, evidenceDir, QStringLiteral( "visible-%1-task-titles.png" ).arg( langTag ) );
+  // Only the task table is captured: no chat pane (model text) and no detail
+  // pane (paths), so the probe publishes these PNGs without masking.
+  grabWidget( jobTree, evidenceDir, QStringLiteral( "visible-%1-task-titles.png" ).arg( langTag ) );
 
   // ── 结果界面 · 单击结果卡加载主图：click the card's show-on-map action.
   auto *showButton = dock.findChild<QPushButton *>( QStringLiteral( "agentShowResult" ) );
   REQUIRE( showButton != nullptr );
   REQUIRE( canvas.layers().isEmpty() );
+  showCanvas( canvas );
+  CanvasRenderProbe canvasRender( canvas );
+  const int rendersBeforeClick = canvasRender.completedRenders;
   showButton->click();
-  deadline.restart();
-  spinEvents( deadline, 10000 );
+  refreshAfterDisplay( canvas );
+  const QImage loadedCanvas = grabRenderedCanvas( canvas, canvasRender, rendersBeforeClick );
   REQUIRE( lastDisplayed.has_value() );
   REQUIRE( context->displayManager().mapLayer( *lastDisplayed ) != nullptr );
   REQUIRE( !canvas.layers().isEmpty() );
-  grabWidget( &canvas, evidenceDir, QStringLiteral( "visible-%1-show-on-map.png" ).arg( langTag ) );
+  // Painted proof, not just a layer-list entry: the click must have painted
+  // the delivered mask cells on the main canvas.
+  requireCanvasShowsMask( loadedCanvas, output );
+  saveImage( loadedCanvas, evidenceDir, QStringLiteral( "visible-%1-show-on-map.png" ).arg( langTag ) );
 
   // ── 结果界面 · 结果写入当前工程: the user keeps a delivered result through
   // the shell's promote seam (main_window_docks.cpp:826-830 ->
