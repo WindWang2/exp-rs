@@ -1060,3 +1060,8 @@ r6_dev.cmd
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/
 .planning/pi-sdk-1-12-and-acceptance-closure-202612/*
 !.planning/pi-sdk-1-12-and-acceptance-closure-202612/*.md
+
+# componentize-phase8-processing-shell-202612 track planning notes (markdown only; logs stay local).
+!.planning/componentize-phase8-processing-shell-202612/
+.planning/componentize-phase8-processing-shell-202612/*
+!.planning/componentize-phase8-processing-shell-202612/*.md

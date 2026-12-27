@@ -1,0 +1,93 @@
+# DECISIONS — componentize-phase8-processing-shell-202612
+
+Unattended track：所有"本应询问"的点按 GOAL Autonomy defaults 就地决策并在此逐条记录。
+
+## D-01 开放 PR 重叠处置（Phase 0 步骤 3）
+
+- 事实：启动时开放 PR = 2（#3003 热修、#3002 架构债务第二层），GOAL 基线记录为 0（已过期）。
+- **#3003**（`src/gui/CMakeLists.txt`、`src/plugins/host/*`、`tests/test_plugin_host_process.cpp`）：与写入范围零重叠，不涉及。其标题指出 master 可能有构建红；基线构建实测裁决（见 EVIDENCE.md §P0-BUILD）。
+- **#3002**：触及 `cmake/modules.json`、`scripts/dev/check_includes.py`、`scripts/dev/README.md`、`docs/repo-layout.md`、`docs/architecture/module-map.md`、`.gitignore`、根 `CMakeLists.txt` 及约 90 个 src/**。按 GOAL"重叠文件让位"原则 + README 启动顺序条款（"本 track 先行，后合入的一方只做追加"）处置：
+  - `scripts/dev/README.md`：本 track 只追加一行表项（GOAL 写明预期重叠）。
+  - `docs/repo-layout.md`、`docs/architecture/module-map.md`：机器再生成文档（`modules.py graph --format markdown`），我方在 rebase 时重新生成即可与 #3002 的手改共存（#3002 未拆模块、不改目标集，再生成结果与我的 diff 不冲突；若 rebase 冲突按 resolving-merge-conflicts skill 处理）。
+  - `cmake/modules.json` / `check_includes.py`：仅当 delta 清洁性要求时动 `processing`/`app_shell` 两个模块的 `targets` 字段（D-03）；若 #3002 先合入，rebase 后重放同样两字段追加。
+- Mission 覆盖率：两 PR 均 <50%，继续 track。
+
+## D-02 子域划分方案（Phase 0 步骤 6；取证见 BASELINE.md §5）
+
+**sicnu_processing（260 直接 TU → 10 个 OBJECT 子目标，父库零直接 .cpp）**
+
+| 子目标 | 内容 | TU |
+|---|---|---:|
+| `rs_processing_framework` | `framework/`(24) + `contracts/`(1) + `tools/`(2) + `features/`(1) + `algorithm_help_catalog.cpp`(1) + 外部 `core/spatial_split.cpp`、`platform/digest.cpp`(2) | 31 |
+| `rs_processing_algorithms` | algorithms 根 70 + `primitives/` 5（primitives 被 sibling 引用 1 处，与根耦合） | 75 |
+| `rs_processing_algorithms_sar` | `algorithms/sar/`（独立叶子家族，被引用数 0） | 23 |
+| `rs_processing_algorithms_temporal` | `algorithms/temporal/`（独立叶子家族，被引用数 0） | 18 |
+| `rs_processing_algorithms_registration` | `algorithms/registration/`（独立叶子家族，被引用数 0） | 7 |
+| `rs_processing_gdal` | `gdal/` 7（对目录外引用 0） | 7 |
+| `rs_processing_providers_gdal` | `providers/gdal_tools/` | 28 |
+| `rs_processing_providers_otb` | `providers/otb_tools/` | 32 |
+| `rs_processing_providers_qgis` | `providers/qgis_algorithms/` | 37 |
+| `rs_processing_providers_cli` | `providers/generic_cli/`（独立 2 文件家族） | 2 |
+| **合计** | | **260** |
+
+备选方案与取舍：`algorithms` 是否再按光学/地形/分类细分？拒绝——根算法 70 个文件互相包含密集（spectral_*/band_*/mosaic_*/terrain_* 交织），目录本身即同质层；sar/temporal/registration 有目录边界 + 0 反向引用的取证支撑，故单独成目标；地形/分类在根目录内无文件分组，强行再切需改源码目录（违反"不改源码"红线）。
+providers 按家族拆（GOAL autonomy default 2）：四个目录即四个家族，互相 0 包含 → 按家族拆成立。
+
+**sicnu_geo_rs_shell（主块 240 直接 TU + 条件源 → 11 个 OBJECT 子目标，父库保留 0 个直接 .cpp，仅 .qrc×2）**
+
+| 子目标 | 内容 | TU（无条件） |
+|---|---|---:|
+| `rs_app_shell_core` | main_window*.cpp 11 + plugin_shell_ui + layer_tree_menu + crs_presets + log_panel + qgis_app_facade + stac_client + 外部 mcp_server/mcp_http_bridge | 19（+条件：durable_file_write 1、SICNU_EMBED_PYTHON 的 src/python/*.cpp 4） |
+| `rs_app_shell_workbench` | `workbench/` | 34（+条件 classify 适配 2） |
+| `rs_app_shell_dialogs` | `dialogs/` 40 + `layout/qgslayoutdesignerdialog.cpp` | 41 |
+| `rs_app_shell_maptools` | `maptools/` 22 + `map_tools/` 4 + `vertextool/` 3 + `selecttools/` 3 | 32 |
+| `rs_app_shell_widgets` | `widgets/` 20 + `panels/` 3 + `preview/` 1（+条件 python_script_editor 1） | 24 |
+| `rs_app_shell_shell` | `shell/` 14 + `session/` 3 + `run_history/` 3 | 20 |
+| `rs_app_shell_editing` | `editing/` 10 + 根向量编辑工具 22 + 根向量编辑基建 12 | 44 |
+| `rs_app_shell_workflow` | `workflow/` | 7 |
+| `rs_app_shell_pipeline` | `pipeline/` | 7 |
+| `rs_app_shell_studio` | `experiment_studio/` 3 + `visualanalytics/` 6 + `cartography/` 2 + `teaching_admin/` 1 | 12 |
+| `rs_app_shell_teaching` | `teaching/`（整组本来就是条件 target_sources，迁入子目标的条件 target_sources） | 0（条件 5） |
+| **合计** | | **240** |
+
+理由：目录即子域（GOAL 明示"沿用既有目录，每个目录一个或多个子目标"）；maptools 家族四目录同为地图工具；editing 家族 = editing/ + 根 qgsmaptool*/qgs* 基建（同一向量编辑域，互相包含密集）；workflow 与 pipeline 是两套独立节点编辑器栈（Workflow Engine 2.0 vs D17 IR 2.0，注释明示防 WorkflowDefinition 名冲突）→ 不合并；studio 家族四目录同为实验/可视化 dock（各 1–6 文件，单独成目标粒度过细）。
+未归类表：**空**（无文件需要改源码才能归组；两个 .qrc 资源按语义留在父库，见 D-05）。
+
+## D-03 `modules.py check` 基线即红（P1 级 out-of-scope 发现）
+
+- 事实：`python3 scripts/dev/modules.py check` 在未改动的 origin/master 上 **exit 1**，108 个问题，全部为 "library target '…' is not in any module"（Phase 6/7 的 rs_geospatial_*/rs_operators_*/rs_gui_* 等 OBJECT 子目标及 sicnu_agent_* 拆分目标从未登记进 `cmake/modules.json` 的模块 `targets`，也不在 `excluded_targets`）。`local-gate.sh --fast` 与全部 check_phase*.py 门禁均不含 modules.py check，故该红从未被门禁发现。
+- 影响：GOAL Completion gate 4 的"`modules.py check` → 退出码 0"按字面**在基线即不可达**；修复需登记 108 个目标到 modules.json 的多个模块——远超 GOAL 允许的"只改 processing/app_shell 两个字段"。
+- 决策：**不修复**（范围外）。本 track 承诺：(a) 把本 track 新增的 21 个 OBJECT 子目标登记进 `processing`/`app_shell` 两个模块的 `targets` 字段（GOAL 明文允许）；(b) 拆分后复跑 check，问题集与基线**逐项相同（delta=0）**，原文粘 EVIDENCE.md；(c) PR_BODY 顶部以 `P1 (out of scope)` 标注该 pre-existing 红门禁。
+
+## D-04 裁剪配置构建目录与入口（GOAL Build entry 条款落地）
+
+- GOAL 指定的 `build-dev` 在本仓的 Linux 实体 = preset `linux-dev`（binaryDir `.build/linux-dev`）；EVIDENCE 以 `linux-dev` 记录（Windows 的 build-dev/win-dev 不适用本宿主，记 not-executed 不适用）。
+- 裁剪配置目录：`/var/tmp/exp-rs-phase8-cropped-<profile>`（worktree 之外、宿主临时区，Phase 6 先例 `/var/tmp/exp-rs-phase6-build` 同款）；收尾删除。不与 `.build/linux-dev` 混用。
+- 入口：无 profile preset 且 `CMakePresets.json` 不在写入范围 → 手动 replicate `linux-dev` 的全部缓存变量（Ninja、Debug、-g1 flags、ENABLE_TESTS/ENABLE_LOCAL_BUILD_SHORTCUTS/CMAKE_EXPORT_COMPILE_COMMANDS）+ `-DEXP_RS_DOMAIN_PROFILE=<profile>`，完整命令逐字粘 EVIDENCE.md。
+
+## D-05 资源与属性归属
+
+- 两个 `.qrc`（`icons.qrc`、`help_content.qrc`）**留在 sicnu_geo_rs_shell 父库**：注释明示 RCC 初始化器必须经 `initShellResources()` 保留在产品与 shell-only 测试（"no duplicate qrc in the executable"）——若下放子目标会改变初始化器落点。唯一性：仅父库携带，无重复。
+- `AUTOMOC ON` 在每个 rs_app_shell_* 子目标上开启；父库保持 `AUTOMOC ON / AUTOUIC OFF / QT_QML_MODULE_NO_IMPORT_SCAN TRUE` 逐字不动。AUTOUIC/AUTORCC：主壳本来就是 AUTOUIC OFF、无 .ui/.qrc 在子目标 → 不新增。
+- 条件源迁移：`teaching/`（Sicnu::teaching）、classify 适配（qgis_app_classify）、SICNU_EMBED_PYTHON 组各自迁入对应子目标的 `target_sources(...)` 同条件块，语义逐字保留。
+- `sicnu_processing` 子目标统一 PIC ON（SHARED 父库必需）；隔离守卫 = configure 期 FATAL_ERROR：子目标禁链 `Qt6::Widgets`/`qgis_gui`/`Sicnu::app`（保持处理框架 GUI-free 契约，与今日父库事实一致）。shell 子目标守卫 = 必须显式链接 `Qt6::Widgets` 与 `qgis_gui`（GUI 契约，防无头目标混入）。
+- 外部链接接口逐字不变：父库 `target_link_libraries(sicnu_processing …)` 与 `sicnu_geo_rs_shell` 的全部链接行原样保留；子目标 helper 只复制父库现有 usage requirements，不引入新依赖（D-08 delta=0 的前提）。
+
+## D-06 `SicnuDomains.cmake` 登记
+
+- 新增两个域聚合目标：`domain_processing`（10 个 rs_processing_* + sicnu_processing + sicnu_task_center + sicnu_run_history_core）与 `domain_app_shell`（11 个 rs_app_shell_* + sicnu_geo_rs_shell）。
+- 依据：11 个既有域中没有与"处理框架/主壳"对应的域；Phase 7 先例——为 rs_gui_* 新增专用 `domain_gui_all`。不把 rs_processing_* 塞进 `domain_headless_all`（sicnu_processing PUBLIC 链 qgis_core，会触发 check_phase7 的 headless 禁链断言）。
+- 尾部 STATUS 消息从 "registered 11 functional-domain aggregate targets" 更新为 13（check_phase7 门禁只做存在性断言 domain_gui_all/domain_headless_all，不受影响——复跑验证）。
+
+## D-07 冒烟用例 `test_phase8_assembly`（WP D）
+
+- 形态：仿 `test_shell_component_bootstrap.cpp` 的无头装配冒烟，聚焦裁剪语义：以 `EXP_RS_ACTIVE_DOMAIN_PROFILE`（生成头）与装配宿主报告的 activeProfile 互证；headlessOnly 装配 + 反序关闭 + profile 拒绝未知值。链接闭包与 Phase 6 测试一致（sicnu_runtime + Qt6::Core + domain_assembly/component_bootstrap 的 OBJECT）。
+- 注册：`tests/components/CMakeLists.txt` 追加一个块（GOAL"仅注册一行"在既有体例下不可机械达成——add_executable/target_link_libraries/add_test/set_tests_properties 是该文件唯一既有模式；按体例追加，改动仅限文件尾部新块）。
+
+## D-08 命名与文档
+
+- 子目标/脚本/用例命名照 GOAL autonomy default 3；不新增 ADR；`docs/architecture/module-map.md` 用 `python3 scripts/dev/modules.py graph --format markdown` 再生成；`docs/repo-layout.md` 仅改 Modules 一节的行项（追加 rs_processing_*/rs_app_shell_* 说明一句）。`scripts/dev/README.md` 工具表追加一行（见 D-01 追加式约定）。
+
+## D-09 构建资源合规
+
+- 全程 `cmake --build --preset linux-dev`（preset 钉 -j2）/ 显式 `-j2`；宿主 shell 的 `ninja` 别名 `-j16` 为违禁项 → 任何直接 ninja 调用一律 `ninja -j2` 或经 cmake。RSS>70%（≈43GB）或 load>24（1.5×16 核）时降 -j1；60s 采样落 `build_resources_baseline.log`。flock `/tmp/exp-rs-phase8-build.lock` 串行化本 track 构建。
