@@ -26,7 +26,9 @@
 #include <cmath>
 #include <cstring>
 #include <sstream>
+#include <stdexcept>
 
+#include <QFile>
 #include <QString>
 
 namespace sicnu::operators::io
@@ -239,21 +241,33 @@ void appendCreationOptionDefault( std::vector<std::string> &options, const std::
     options.push_back( option );
 }
 
+/// EN-09-F07: strict whole-string integer parse. std::stoi stops at the
+/// first non-digit, so "1junk" used to read as band 1 and "2,4" as level 2 —
+/// a mistyped request silently became a different one.
+int strictIntFrom( const std::string &text, const std::string &field )
+{
+  size_t consumed = 0;
+  int value = 0;
+  try
+  {
+    value = std::stoi( text, &consumed );
+  }
+  catch ( const std::exception & )
+  {
+    throw RSOperatorError( ErrorCode::TypeMismatch,
+                           field + " entries must be numeric strings: " + text );
+  }
+  if ( consumed != text.size() )
+    throw RSOperatorError( ErrorCode::TypeMismatch,
+                           field + " entries must be numeric strings: " + text );
+  return value;
+}
+
 std::vector<int> bandsFrom( const Json::Value &params )
 {
   std::vector<int> bands;
   for ( const std::string &text : params::getStringArray( params, "bands" ) )
-  {
-    try
-    {
-      bands.push_back( std::stoi( text ) );
-    }
-    catch ( const std::exception & )
-    {
-      throw RSOperatorError( ErrorCode::TypeMismatch,
-                             "bands entries must be numeric strings: " + text );
-    }
-  }
+    bands.push_back( strictIntFrom( text, "bands" ) );
   return bands;
 }
 
@@ -410,6 +424,22 @@ Json::Value IoWarpOperator::run( const Json::Value &params, RSOperatorContext &c
     {
       options.targetResolutionX = params::getDouble( params, "resolution", 0.0 );
       options.targetResolutionY = options.targetResolutionX;
+    }
+    else if ( params.isMember( "resolution" ) && params["resolution"].isString() )
+    {
+      // EN-09-F05: the schema validator pins that numeric strings are legal
+      // on Number ports ("LLMs often pass numbers as strings"), so {"resolution":"10"}
+      // used to validate and then be silently dropped here — the warp ran at
+      // the source resolution. Parse it; a non-numeric string fails typed.
+      const QString text = QString::fromStdString( params["resolution"].asString() );
+      bool ok = false;
+      const double resolution = text.toDouble( &ok );
+      if ( !ok )
+        throw RSOperatorError( ErrorCode::TypeMismatch,
+                               "resolution must be a number (got \"" + text.toStdString()
+                                 + "\")" );
+      options.targetResolutionX = resolution;
+      options.targetResolutionY = resolution;
     }
     if ( params.isMember( "bounds" ) )
       options.targetBounds = parseBounds( params["bounds"], "bounds" );
@@ -746,9 +776,15 @@ Json::Value IoBuildOverviewsOperator::run( const Json::Value &params, RSOperator
           levels.push_back( level.asInt() );
         else if ( level.isString() )
         {
+          // EN-09-F07: strict whole-string parse — "2,4" must not read as 2.
+          const std::string text = level.asString();
           try
           {
-            levels.push_back( std::stoi( level.asString() ) );
+            size_t consumed = 0;
+            const int value = std::stoi( text, &consumed );
+            if ( consumed != text.size() )
+              throw std::invalid_argument( text );
+            levels.push_back( value );
           }
           catch ( const std::exception & )
           {
@@ -804,6 +840,23 @@ Json::Value IoBuildOverviewsOperator::run( const Json::Value &params, RSOperator
       throw RSOperatorError( ErrorCode::InvalidInputData,
                              "a finalize manifest exists but is malformed; refusing to build overviews "
                              "in place because its digest continuity could not be maintained" );
+    }
+
+    // EN-09-F04: the post-build manifest rewrite keeps the sidecar truthful
+    // about the mutated bytes. When the sidecar cannot be rewritten (read-only
+    // file or directory), refuse BEFORE the mutation instead of stranding
+    // freshly built overviews under a stale digest. ReadWrite probes without
+    // truncating; a disk-full during the rewrite itself is still a
+    // post-mutation failure the platform's verify gate demotes later.
+    if ( manifestPresent )
+    {
+      QFile sidecar( QString::fromStdString( sicnu::geo::io::finalizeManifestPath( input ) ) );
+      if ( !sidecar.open( QIODevice::ReadWrite ) )
+        throw RSOperatorError(
+          ErrorCode::FileNotWritable,
+          "finalize manifest sidecar is not writable; refusing to build overviews in "
+          "place because the mutated bytes would be stranded under a stale digest: "
+            + input );
     }
 
     const int built = sicnu::geo::buildOverviews( input, levels,
