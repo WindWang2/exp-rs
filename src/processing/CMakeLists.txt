@@ -412,6 +412,7 @@ endif()
 target_link_libraries(sicnu_run_history_core PUBLIC
     Qt6::Core
     SQLite::SQLite3
+    Sicnu::Platform
 )
 set_target_properties(sicnu_run_history_core PROPERTIES
     CXX_STANDARD 20

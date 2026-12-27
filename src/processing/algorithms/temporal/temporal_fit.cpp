@@ -18,6 +18,45 @@ namespace
 constexpr double kPi = 3.14159265358979323846;
 constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
 
+// Proleptic-Gregorian serial days (Howard Hinnant's days_from_civil /
+// civil_from_days). tDays is relative to the first acquisition instant; the
+// caller supplies that instant's UTC time-of-day fraction so a fractional
+// window end lands on the correct calendar date without inventing an epoch.
+long long daysFromCivil( int year, int month, int day )
+{
+  year -= month <= 2;
+  const long long era = ( year >= 0 ? year : year - 399 ) / 400;
+  const unsigned yearOfEra = static_cast<unsigned>( year - era * 400 );
+  const unsigned dayOfYear = ( 153 * ( month + ( month > 2 ? -3 : 9 ) ) + 2 ) / 5 + day - 1;
+  const unsigned dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return era * 146097 + static_cast<long long>( dayOfEra ) - 719468;
+}
+
+int civilYearFromDays( long long days )
+{
+  days += 719468;
+  const long long era = ( days >= 0 ? days : days - 146096 ) / 146097;
+  const unsigned dayOfEra = static_cast<unsigned>( days - era * 146097 );
+  const unsigned yearOfEra = ( dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096 ) / 365;
+  const unsigned dayOfYear = dayOfEra - ( 365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100 );
+  const unsigned monthPrime = ( 5 * dayOfYear + 2 ) / 153;
+  const unsigned month = monthPrime < 10 ? monthPrime + 3 : monthPrime - 9;
+  return static_cast<int>( era * 400 + yearOfEra + ( month <= 2 ? 1 : 0 ) );
+}
+
+int calendarYearAtTime( double t, double referenceTimeOfDayDays,
+                        const std::vector<int> &doyOf, const std::vector<int> &yearOf )
+{
+  if ( yearOf.empty() || doyOf.empty() || yearOf[0] <= 0 || doyOf[0] <= 0 || doyOf[0] > 366 )
+    return yearOf.empty() ? 0 : yearOf[0];
+
+  const long long referenceSerial =
+    daysFromCivil( yearOf[0], 1, 1 ) + doyOf[0] - 1;
+  const long long dayOffset =
+    static_cast<long long>( std::floor( t + referenceTimeOfDayDays + 1e-9 ) );
+  return civilYearFromDays( referenceSerial + dayOffset );
+}
+
 } // namespace
 
 std::vector<float> savitzkyGolay( const std::vector<float> &y, int window,
@@ -910,7 +949,7 @@ std::vector<SeasonYearMetrics> phenologyCyclesPerYear(
 PhenologyMultiResult phenologyMultiCycle(
   const std::vector<float> &y, const std::vector<double> &tDays,
   const std::vector<int> &doyOf, const std::vector<int> &yearOf,
-  const PhenologyMultiOptions &options )
+  const PhenologyMultiOptions &options, double referenceTimeOfDayDays )
 {
   PhenologyMultiResult result;
   const int n = static_cast<int>( y.size() );
@@ -1184,14 +1223,11 @@ PhenologyMultiResult phenologyMultiCycle(
       inWindow.push_back( i );
     }
 
-    // Harvest year = calendar year of the window END: the last in-window
-    // sample sits within half a cycle of the window end, so under regular
-    // sampling its year IS the end year (the wrapped Dec-to-May season
-    // counts toward the year it ends in).
+    // Harvest year = calendar year of the window END. The final observed
+    // sample can still sit in the previous December when the window ends in
+    // early January, so it is not a valid proxy for the window boundary.
     GroupedCycle entry;
-    entry.seasonYear =
-      inWindow.empty() ? yearOf[static_cast<size_t>( peakI ) ]
-                       : yearOf[static_cast<size_t>( inWindow.back() )];
+    entry.seasonYear = calendarYearAtTime( w.tEnd, referenceTimeOfDayDays, doyOf, yearOf );
     entry.peakT = tDays[peakI];
     entry.cycle.seasonYear = entry.seasonYear;
     // Reported doy metadata: the window's first/last observed doy.

@@ -396,8 +396,8 @@ TEST_CASE( "phenology_multi: double-cropping pixel reports two cycles, "
     CHECK( c1Valid[0] == 1.0f );
     CHECK( c2Valid[0] == 1.0f );
     // cycle_count counts the distinct cycle indices over the harvest years,
-    // and a cycle's harvest year is the calendar year of its LAST in-window
-    // sample (temporal_fit.h PhenologyCycle). At 16-day sampling the 2021-10
+    // and a cycle's harvest year is the calendar year of its window END
+    // (temporal_fit.h PhenologyCycle). At 16-day sampling the 2021-10
     // peak's window runs to the 2022-01-04 sample, so that cycle is ranked
     // into 2022, which then holds three cycles (indices 0, 1, 2): two
     // calendar cycles per year, three distinct indices overall.

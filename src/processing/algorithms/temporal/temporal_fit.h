@@ -232,10 +232,13 @@ struct PhenologyMultiResult
 /// quality-gated (sample count, coverage, gap fraction, amplitude share) and
 /// refused — never guessed — when the gate fails. Composition of the
 /// existing decomposition + threshold kernels; no new fitting semantics.
+/// @a referenceTimeOfDayDays is the UTC time-of-day fraction of tDays = 0
+/// (date-only series use the default midnight).
 PhenologyMultiResult phenologyMultiCycle(
   const std::vector<float> &y, const std::vector<double> &tDays,
   const std::vector<int> &doyOf, const std::vector<int> &yearOf,
-  const PhenologyMultiOptions &options );
+  const PhenologyMultiOptions &options,
+  double referenceTimeOfDayDays = 0.0 );
 
 /// Greedy piecewise-linear trend segmentation (BSFAST-lite): repeated OLS on
 /// segments, splitting at the point with the largest RSS reduction while the

@@ -7,12 +7,14 @@
 #include "processing/framework/output_crypto.h"
 
 #include "platform/digest.h"
+#include "platform/portable.h"
 
 #include <json/json.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -26,6 +28,9 @@
 #define _CRT_RAND_S
 #include <cstdlib>
 #else
+#include <cerrno>
+#include <fcntl.h>
+#include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -1348,37 +1353,6 @@ constexpr char kPathSeparator = ';';
 constexpr char kPathSeparator = ':';
 #endif
 
-/// POSIX single-quote shell escaping ('…' with '\'' for embedded quotes).
-std::string posixQuote( const std::string &path )
-{
-    std::string out = "'";
-    for ( const char c : path )
-    {
-        if ( c == '\'' )
-            out += "'\\''";
-        else
-            out += c;
-    }
-    out += "'";
-    return out;
-}
-
-#if defined( _WIN32 )
-std::string windowsQuote( const std::string &path )
-{
-    std::string out = "\"";
-    for ( const char c : path )
-    {
-        if ( c == '"' )
-            out += "\\\"";
-        else
-            out += c;
-    }
-    out += "\"";
-    return out;
-}
-#endif
-
 int runSystemCommand( const std::string &command )
 {
     const int status = std::system( command.c_str() );
@@ -1392,6 +1366,167 @@ int runSystemCommand( const std::string &command )
     return -1;
 #endif
 }
+
+#if !defined( _WIN32 )
+/// Runs openssl directly with the password hex supplied only through an
+/// inherited pipe descriptor (`-pass fd:N`). The parent process environment
+/// is never mutated, so unrelated children spawned concurrently cannot
+/// inherit the vault key.
+int runOpenSslWithKeyFd( const std::vector<std::string> &args, const std::string &keyHex )
+{
+    int pipeFds[2] = { -1, -1 };
+    if ( ::pipe( pipeFds ) != 0 )
+        return -1;
+    // Keep the parent-side descriptors close-on-exec: only the openssl
+    // child receives a deliberate dup through the spawn file actions. An
+    // unrelated child spawned concurrently must not inherit the key pipe.
+    if ( ::fcntl( pipeFds[0], F_SETFD, FD_CLOEXEC ) != 0 ||
+         ::fcntl( pipeFds[1], F_SETFD, FD_CLOEXEC ) != 0 )
+    {
+        ::close( pipeFds[0] );
+        ::close( pipeFds[1] );
+        return -1;
+    }
+
+    size_t written = 0;
+    bool writeFailed = false;
+    while ( written < keyHex.size() )
+    {
+        const ssize_t n = ::write( pipeFds[1], keyHex.data() + written, keyHex.size() - written );
+        if ( n < 0 )
+        {
+            if ( errno == EINTR )
+                continue;
+            writeFailed = true;
+            break;
+        }
+        written += static_cast<size_t>( n );
+    }
+    ::close( pipeFds[1] );
+    if ( writeFailed )
+    {
+        ::close( pipeFds[0] );
+        return -1;
+    }
+
+    std::vector<std::string> argvStorage = args;
+    int childPassFd = pipeFds[0] == 19 ? 18 : 19;
+    const std::string passFd = std::to_string( childPassFd );
+    for ( std::string &arg : argvStorage )
+        if ( const size_t pos = arg.find( "@PASSFD@" ); pos != std::string::npos )
+            arg.replace( pos, 8, passFd );
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init( &actions );
+    posix_spawn_file_actions_adddup2( &actions, pipeFds[0], childPassFd );
+    if ( pipeFds[0] != childPassFd )
+        posix_spawn_file_actions_addclose( &actions, pipeFds[0] );
+    const int devNull = ::open( "/dev/null", O_WRONLY | O_CLOEXEC );
+    if ( devNull >= 0 )
+        posix_spawn_file_actions_adddup2( &actions, devNull, STDERR_FILENO );
+
+    std::vector<char *> argv;
+    argv.reserve( argvStorage.size() + 1 );
+    for ( std::string &arg : argvStorage )
+        argv.push_back( arg.data() );
+    argv.push_back( nullptr );
+
+    pid_t pid = -1;
+    const int spawnError = posix_spawnp( &pid, argv[0], &actions, nullptr, argv.data(), environ );
+    posix_spawn_file_actions_destroy( &actions );
+    if ( devNull >= 0 )
+        ::close( devNull );
+    ::close( pipeFds[0] );
+    if ( spawnError != 0 )
+        return -1;
+
+    int status = 0;
+    while ( ::waitpid( pid, &status, 0 ) < 0 )
+    {
+        if ( errno != EINTR )
+            return -1;
+    }
+    if ( WIFEXITED( status ) )
+        return WEXITSTATUS( status );
+    return -1;
+}
+#else
+std::wstring wideAscii( const std::string &text )
+{
+    return std::wstring( text.begin(), text.end() );
+}
+
+void appendWideArgument( std::wstring &command, const std::wstring &arg )
+{
+    command += L" \"";
+    for ( const wchar_t c : arg )
+    {
+        if ( c == L'"' )
+            command += L"\\\"";
+        else
+            command += c;
+    }
+    command += L"\"";
+}
+
+/// Runs openssl with a private environment block. The key is present only in
+/// the openssl child's environment; the parent process environment is never
+/// mutated and therefore cannot be inherited by unrelated concurrent children.
+int runOpenSslWithKeyEnvironment( const std::vector<std::string> &args, const std::string &keyHex )
+{
+    std::wstring command;
+    for ( size_t i = 0; i < args.size(); ++i )
+    {
+        if ( i == 0 )
+            command = sicnu::portable::wideFromUtf8( args[i] );
+        else
+            appendWideArgument( command, sicnu::portable::wideFromUtf8( args[i] ) );
+    }
+    std::vector<wchar_t> mutableCommand( command.begin(), command.end() );
+    mutableCommand.push_back( L'\0' );
+
+    std::vector<wchar_t> environment;
+    if ( LPWCH parent = ::GetEnvironmentStringsW() )
+    {
+        for ( const wchar_t *entry = parent; *entry != L'\0'; )
+        {
+            const size_t len = std::wcslen( entry );
+            const std::wstring row( entry, len );
+            const size_t equals = row.find( L'=' );
+            const std::wstring name = row.substr( 0, equals );
+            if ( _wcsicmp( name.c_str(), L"SICNU_EXPORT_VAULT_KEK" ) != 0 )
+            {
+                environment.insert( environment.end(), row.begin(), row.end() );
+                environment.push_back( L'\0' );
+            }
+            entry += len + 1;
+        }
+        ::FreeEnvironmentStringsW( parent );
+    }
+    std::wstring keyRow = L"SICNU_EXPORT_VAULT_KEK=" + wideAscii( keyHex );
+    environment.insert( environment.end(), keyRow.begin(), keyRow.end() );
+    environment.push_back( L'\0' );
+    environment.push_back( L'\0' );
+    ::SecureZeroMemory( keyRow.data(), keyRow.size() * sizeof( wchar_t ) );
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof( startup );
+    PROCESS_INFORMATION process{};
+    const BOOL created = ::CreateProcessW(
+        nullptr, mutableCommand.data(), nullptr, nullptr, FALSE,
+        CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, environment.data(),
+        nullptr, &startup, &process );
+    ::SecureZeroMemory( environment.data(), environment.size() * sizeof( wchar_t ) );
+    if ( !created )
+        return -1;
+    ::WaitForSingleObject( process.hProcess, INFINITE );
+    DWORD exitCode = 1;
+    ::GetExitCodeProcess( process.hProcess, &exitCode );
+    ::CloseHandle( process.hThread );
+    ::CloseHandle( process.hProcess );
+    return static_cast<int>( exitCode );
+}
+#endif
 
 /// Process-wide openssl availability probe (one `openssl version` per run).
 struct ProbeCache
@@ -1452,41 +1587,33 @@ private:
         if ( !available() )
             return "system openssl is not available";
 
-        // The key travels through the process environment under a fixed name —
-        // never argv, never disk (DECISIONS D-2). The hex copy is wiped after.
+        // The key is never argv, never disk, and never part of the PARENT
+        // process environment (DECISIONS D-2 plus the concurrent-child
+        // inheritance hardening). POSIX passes it through a pipe fd; Windows
+        // builds a private environment block for the openssl child only.
         std::string keyHex = hexEncode( encKey.data(), encKey.size() );
-#if defined( _WIN32 )
-        if ( _putenv_s( keyEnvVar(), keyHex.c_str() ) != 0 )
-#else
-        if ( ::setenv( keyEnvVar(), keyHex.c_str(), 1 ) != 0 )
-#endif
-        {
-            secureZero( keyHex.data(), keyHex.size() );
-            return "cannot set key environment";
-        }
-
         std::string nonceHex = hexEncode( nonce.data(), nonce.size() );
-        std::string command = "openssl enc ";
-        command += decrypt ? "-d " : "";
-        command += "-aes-256-ctr -nosalt -pbkdf2 -iter 1 -md sha256 ";
-        command += std::string( "-pass env:" ) + keyEnvVar() + " ";
-        command += std::string( "-iv " ) + nonceHex + " ";
+
+        std::vector<std::string> args{ "openssl", "enc" };
+        if ( decrypt )
+            args.push_back( "-d" );
+        args.insert( args.end(), { "-aes-256-ctr", "-nosalt", "-pbkdf2", "-iter", "1",
+                                   "-md", "sha256" } );
 #if defined( _WIN32 )
-        command += "-in " + windowsQuote( inPath ) + " -out " + windowsQuote( outPath );
-        command += " >nul 2>nul";
+        args.insert( args.end(), { "-pass", std::string( "env:" ) + keyEnvVar() } );
 #else
-        command += "-in " + posixQuote( inPath ) + " -out " + posixQuote( outPath );
-        command += " 2>/dev/null";
+        args.insert( args.end(), { "-pass", "fd:@PASSFD@" } );
 #endif
-        const int status = runSystemCommand( command );
+        args.insert( args.end(), { "-iv", nonceHex, "-in", inPath, "-out", outPath } );
+
+#if defined( _WIN32 )
+        const int status = runOpenSslWithKeyEnvironment( args, keyHex );
+#else
+        const int status = runOpenSslWithKeyFd( args, keyHex );
+#endif
 
         secureZero( keyHex.data(), keyHex.size() );
         secureZero( nonceHex.data(), nonceHex.size() );
-#if defined( _WIN32 )
-        _putenv_s( keyEnvVar(), "" );
-#else
-        ::unsetenv( keyEnvVar() );
-#endif
         if ( status != 0 )
             return "openssl enc exited with status " + std::to_string( status );
         return {};

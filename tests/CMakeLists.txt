@@ -2148,6 +2148,7 @@ add_executable(test_output_catalog
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   # phase-4 (WP A): output_export now verifies archived sources via the retention core
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_catalog PRIVATE
   Catch2::Catch2WithMain
@@ -2172,6 +2173,7 @@ add_executable(test_mcp_resources
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_mcp_resources PRIVATE
   Catch2::Catch2WithMain
@@ -2195,6 +2197,7 @@ add_executable(test_output_archived_read
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_archived_read PRIVATE
   Catch2::Catch2WithMain
@@ -2255,6 +2258,7 @@ add_executable(test_export_archive
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_crypto.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/export_archive.cpp
   ${CMAKE_SOURCE_DIR}/src/platform/digest.cpp
@@ -2319,6 +2323,7 @@ add_executable(test_output_export_convert
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_export_convert PRIVATE
   Catch2::Catch2WithMain
@@ -2341,6 +2346,7 @@ add_executable(test_stac_publish
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_stac_publish PRIVATE
   Catch2::Catch2WithMain
@@ -2387,6 +2393,7 @@ add_executable(test_output_retention
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
   ${CMAKE_SOURCE_DIR}/src/data/governance/retention_records.cpp
 )
 target_link_libraries(test_output_retention PRIVATE
@@ -2413,6 +2420,7 @@ add_executable(test_output_retention_archive
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_retention_archive PRIVATE
   Catch2::Catch2WithMain
@@ -24572,6 +24580,7 @@ add_executable(test_output_catalog_index
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   # phase-4 (WP A): output_export now verifies archived sources via the retention core
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_catalog_index PRIVATE
   Catch2::Catch2WithMain
@@ -24595,6 +24604,7 @@ add_executable(test_output_export_split_resume
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   # phase-4 (WP A): output_export now verifies archived sources via the retention core
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_export_split_resume PRIVATE
   Catch2::Catch2WithMain
@@ -24616,6 +24626,7 @@ add_executable(test_output_export_ocr_p1_2834
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
   ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/runtime/observability/fault_registry.cpp
 )
 target_link_libraries(test_output_export_ocr_p1_2834 PRIVATE
   Catch2::Catch2WithMain
