@@ -116,6 +116,18 @@
 
 三份审查过程事实：审查 #1/#2/#3 均由只读子代理完成并返回；#3 返回时 gate 8 曾 FAIL（REVIEW_LOG 未落盘），属"审查先于落盘"的时序事实，落盘后转 PASS——时序如实记录于此。
 
+## Phase 7 — push / PR（runbook 第 5–7 步）
+
+| 断言 | 命令 | 结果 / 退出码 |
+| --- | --- | --- |
+| 最终存在性断言 1（skills 引用） | goal-template 命令原样复跑 | 无 MISSING，exit 0 |
+| 最终存在性断言 2（docs/agents、review、.planning 引用） | 同上 | 无 MISSING，exit 0 |
+| 最终三检 | `python3 scripts/dev/check_adr_ledger.py --json` | `duplicates=0 index_missing=0 broken_links=0`（`numbered_files: 203`），exit 0 |
+| gate 8 终版 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` | 0（18 项发现全 fixed/justified） |
+| 分支状态 | `git log --oneline origin/master..HEAD \| wc -l` | 8 个提交；`git rebase origin/master` → "分支最新" |
+| 提交清单（8 个） | `git log --oneline origin/master..HEAD` | `f71d2d6c18`（规划+白名单）→ `21bc060fa3`（脚本）→ `b2bf323840`（撞号处置）→ `65c2028e86`（决策迁入+索引）→ `f33f3e4ec9`（AGENTS 注记）→ `216220bb64`（Phase 5 认证证据）→ `6346f3247b`（审查修复 #2/#3）→ `2c7b19de0d`（审查 #1 落盘+终版认证） |
+| `git status --porcelain`（Phase 6 收尾提交 2c7b19de0d 前） | 完整输出：` M BASELINE.md`、` M DECISIONS.md`、` M EVIDENCE.md`、` M PR_BODY.md`、` M REVIEW_LOG.md`、` M docs/adr/0219-session-resilience.md`、` M docs/adr/README.md`（均 .planning 本 track 目录 + 2 个公开文档，全部入该提交） | 干净 |
+
 ## OUT_OF_SCOPE
 
 - 无编译类范围外项（本 track 无编译单元改动）。
