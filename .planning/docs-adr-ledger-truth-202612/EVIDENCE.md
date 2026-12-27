@@ -58,11 +58,22 @@
 
 ## Phase 3 — 工作包 C（决策迁入 + 索引）
 
-（Phase 3 执行时填写）
+| 断言 | 命令 | 结果 / 退出码 |
+| --- | --- | --- |
+| 新 ADR 存在 | `test -s docs/adr/0220-benchmark-label-vocabulary.md`；`test -s docs/adr/0221-atomic-journal-graceful-recovery.md` | 均 exit 0（编号按 BASELINE §5：先重编号 0219，再新 ADR 0220/0221） |
+| 索引补齐后三检 | `python3 scripts/dev/check_adr_ledger.py` | `duplicates=0 index_missing=0 broken_links=0`，exit 0 |
+| 0215/0216 预留说明 | README Complete index 行 `\| 0215 \| — \| 预留未用 (reserved, never issued) \|` 与导语段 | 存在（见 README） |
+| master-residuals R6 | python assert 替换"剩余缺口…"→"已处置…"（含 0220/0221/0219 与 check 脚本指针） | exit 0 |
+| commit | `65c2028e86`；`git status --porcelain`：` M docs/adr/README.md`、` M docs/development/master-residuals.md`、`?? docs/adr/0220-…`、`?? docs/adr/0221-…`（全部入该提交） | rebase origin/master → "分支最新" |
 
 ## Phase 4 — 工作包 D（运行时文档）
 
-（Phase 4 执行时填写）
+| 断言 | 命令 | 结果 / 退出码 |
+| --- | --- | --- |
+| AGENTS.md 注记改写 | python assert 替换 §4 `docs/` 行："deduplicated twice … 0213 collision: session-resilience renumbered to 0219 … reserved-unused gaps (0215, 0216) … top number is 0221 and the next free number is 0222 … `check_adr_ledger.py`" | exit 0 |
+| 注记与目录一致性（gate 6 实质） | `ls docs/adr \| grep -E '^[0-9]' \| sort \| tail -3` | `0219-session-resilience.md`、`0220-benchmark-label-vocabulary.md`、`0221-atomic-journal-graceful-recovery.md` → 注记 "top 0221 / next free 0222" 与目录一致 |
+| 0218 让位（D-01） | `git diff --name-only origin/master -- docs/adr/0218-single-digest-and-verify-core.md` | 无输出 → 本 track 未触碰 0218（"后续：中间层移除"段由开放 PR #3002 的 WP D 落位） |
+| commit | 本 WP 提交（哈希见 git log） | rebase origin/master → 待执行 |
 
 ## Phase 5 — 认证（gate 逐条）
 
