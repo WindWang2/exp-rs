@@ -17,43 +17,52 @@ sys.path.insert(0, str(REPO / "scripts" / "dev"))
 import verification_ladder  # noqa: E402
 
 
+def _ctest_env():
+    env = dict(os.environ)
+    # ctest's own Python pins target the build runtime, while the
+    # ctest executable on this host can be a Python wrapper needing
+    # its own environment (the same hazard test_buildci_ocr_p1_2795
+    # strips around verification_ladder).
+    env.pop("PYTHONHOME", None)
+    env.pop("PYTHONPATH", None)
+    # Some development shells put a Python-wrapper ctest first on
+    # PATH. Nested inside this test's pinned Python environment that
+    # wrapper cannot import its own cmake module, so prefer the next
+    # ctest implementation when the first one is such a wrapper.
+    ctest_exe = shutil.which("ctest", path=env.get("PATH", ""))
+    if ctest_exe:
+        try:
+            prefix = open(ctest_exe, "rb").read(200)
+        except OSError:
+            prefix = b""
+        if prefix.startswith(b"#!") and b"python" in prefix.lower():
+            filtered_path = os.pathsep.join(
+                p for p in env.get("PATH", "").split(os.pathsep)
+                if p and Path(p) != Path(ctest_exe).parent)
+            if shutil.which("ctest", path=filtered_path):
+                env["PATH"] = filtered_path
+    return env
+
+
+def _write_fast_fixture(build: Path):
+    python = Path(sys.executable).as_posix()
+    lines = []
+    for name, label in (("one", "FAST"), ("two", "FAST"),
+                        ("slow", "SLOW"), ("tail", "FAST")):
+        lines.append(f'add_test([=[{name}]=] "{python}" "-c" "pass")')
+        lines.append(f'set_tests_properties([=[{name}]=] PROPERTIES LABELS "{label}")')
+    (build / "CTestTestfile.cmake").write_text("\n".join(lines) + "\n",
+                                               encoding="utf-8")
+
+
 class FastSuiteNumbering(unittest.TestCase):
     def test_tail_test_after_label_hole_is_executed(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp) / "build"
             logs = Path(tmp) / "logs"
             build.mkdir()
-            python = Path(sys.executable).as_posix()
-            lines = []
-            for name, label in (("one", "FAST"), ("two", "FAST"),
-                                ("slow", "SLOW"), ("tail", "FAST")):
-                lines.append(f'add_test([=[{name}]=] "{python}" "-c" "pass")')
-                lines.append(f'set_tests_properties([=[{name}]=] PROPERTIES LABELS "{label}")')
-            (build / "CTestTestfile.cmake").write_text("\n".join(lines) + "\n",
-                                                       encoding="utf-8")
-            env = dict(os.environ)
-            # ctest's own Python pins target the build runtime, while the
-            # ctest executable on this host can be a Python wrapper needing
-            # its own environment (the same hazard test_buildci_ocr_p1_2795
-            # strips around verification_ladder).
-            env.pop("PYTHONHOME", None)
-            env.pop("PYTHONPATH", None)
-            # Some development shells put a Python-wrapper ctest first on
-            # PATH. Nested inside this test's pinned Python environment that
-            # wrapper cannot import its own cmake module, so prefer the next
-            # ctest implementation when the first one is such a wrapper.
-            ctest_exe = shutil.which("ctest", path=env.get("PATH", ""))
-            if ctest_exe:
-                try:
-                    prefix = open(ctest_exe, "rb").read(200)
-                except OSError:
-                    prefix = b""
-                if prefix.startswith(b"#!") and b"python" in prefix.lower():
-                    filtered_path = os.pathsep.join(
-                        p for p in env.get("PATH", "").split(os.pathsep)
-                        if p and Path(p) != Path(ctest_exe).parent)
-                    if shutil.which("ctest", path=filtered_path):
-                        env["PATH"] = filtered_path
+            _write_fast_fixture(build)
+            env = _ctest_env()
             proc = subprocess.run(
                 [sys.executable, str(REPO / "scripts/dev/run_fast_suite.py"),
                  "--build-dir", str(build), "--chunk-size", "2",
@@ -67,6 +76,25 @@ class FastSuiteNumbering(unittest.TestCase):
             tail_meta = json.loads((logs / "chunk-01.meta.json").read_text(encoding="utf-8"))
             self.assertEqual(tail_meta["numbers"], [4])
             self.assertEqual(tail_meta["passed"], 1)
+
+    def test_partial_chunk_selection_is_not_reported_as_full_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            logs = Path(tmp) / "logs"
+            build.mkdir()
+            _write_fast_fixture(build)
+            env = _ctest_env()
+            # 3 fast tests with chunk-size 2 -> chunks 0 and 1; executing
+            # only chunk 0 must not be summarized as full index coverage.
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/dev/run_fast_suite.py"),
+                 "--build-dir", str(build), "--chunk-size", "2",
+                 "--chunks", "0",
+                 "--max-chunk-minutes", "1", "--log-root", str(logs)],
+                env=env, capture_output=True, text=True, timeout=30)
+            summary = json.loads((logs / "summary.json").read_text(encoding="utf-8"))
+            self.assertFalse(summary["ctest_index_coverage"], proc.stdout + proc.stderr)
+            self.assertEqual(summary["passed"], 2)
 
 
 class VerificationLadderIdentity(unittest.TestCase):
@@ -93,6 +121,23 @@ class VerificationLadderIdentity(unittest.TestCase):
             os.utime(exe, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
             after = verification_ladder.ctest_registration_identity(build, "sha")
             self.assertNotEqual(before, after)
+
+    def test_closing_paren_inside_build_path_does_not_truncate_add_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build)tree"
+            build.mkdir()
+            exe = build / "cli_fixture"
+            exe.write_bytes(b"fake executable")
+            exe.chmod(0o755)
+            (build / "CTestTestfile.cmake").write_text(
+                f'add_test([=[cli]=] "{sys.executable}" "-c" "pass" "{exe}")\n',
+                encoding="utf-8")
+            self.assertEqual(verification_ladder._registered_test_binaries(build),
+                             [exe.resolve()])
+            invocations = list(verification_ladder._iter_add_test_invocations(
+                'add_test([=[na)me]=] "x" "y")'))
+            self.assertEqual(len(invocations), 1)
+            self.assertIn('"y"', invocations[0])
 
 
 class PosixScannerOwnership(unittest.TestCase):
@@ -170,6 +215,51 @@ class LocalGateAssertions(unittest.TestCase):
 
 
 class PlatformTierAudit(unittest.TestCase):
+    def _write_audit_root(self, root: Path, drop_from: str = ""):
+        target = "test_tier_fixture"
+        members = f"{target} test_other"
+        (root / "tests").mkdir(parents=True)
+        (root / "tests" / "CMakeLists.txt").write_text(
+            f"sicnu_add_platform_tier_alias({target})\n"
+            f"add_executable({target} x.cpp)\n"
+            "sicnu_add_platform_tier_alias(test_other)\n"
+            "add_executable(test_other y.cpp)\n",
+            encoding="utf-8")
+        (root / "scripts/ci").mkdir(parents=True)
+        (root / ".github/workflows").mkdir(parents=True)
+        ps1_members = members if drop_from != "ps1" else "test_other"
+        (root / "scripts/ci/run_test_tier.ps1").write_text(
+            f"$Targets = '{ps1_members}'\n", encoding="utf-8")
+        (root / "scripts/ci/run_test_tier.sh").write_text(
+            f'TARGETS="{members}"\n', encoding="utf-8")
+        (root / ".github/workflows/platform-tests-optin.yml").write_text(
+            f"targets:\n  default: '{members}'\n", encoding="utf-8")
+        (root / ".github/workflows/ci.yml").write_text(
+            f"cmake --build build-mac --parallel 2 --target {members} install\n",
+            encoding="utf-8")
+
+    def test_registered_target_dropped_from_one_driver_is_a_strict_gap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_audit_root(root, drop_from="ps1")
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/ci/audit_labels.py"), "--strict",
+                 "--root", str(root)],
+                capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+            self.assertIn("INCONSISTENT: test_tier_fixture missing from run_test_tier.ps1",
+                          proc.stdout)
+
+    def test_consistent_synthetic_root_passes_strict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_audit_root(root)
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "scripts/ci/audit_labels.py"), "--strict",
+                 "--root", str(root)],
+                capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
     def test_platform_tier_membership_sources_are_consistent(self):
         proc = subprocess.run(
             [sys.executable, str(REPO / "scripts/ci/audit_labels.py"), "--strict",

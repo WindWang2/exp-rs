@@ -90,6 +90,16 @@ def audit(root):
 
     missing = sorted(n for n in expected if n not in aliases)
     unexercised = sorted(a for a in aliases if a not in expected)
+    # The union check above is not enough: the lane only works if the
+    # membership channels AGREE. A registered target dropped from one
+    # driver's default but kept in another passes the union check while
+    # that channel silently skips it (run drivers) or never builds the
+    # binary the lane then selects (macOS build list).
+    inconsistent = []
+    for a in aliases:
+        absent = [name for name, names in drivers.items() if a not in names]
+        if absent and a in expected:
+            inconsistent.append({"target": a, "missing_from": sorted(absent)})
     dangling = []
     for a in aliases:
         if not re.search(BINARY_RE_TMPL.format(re.escape(a)), cmakelists):
@@ -104,6 +114,7 @@ def audit(root):
             "missing": [{"target": n, "required_by": expected[n]} for n in missing],
             "dangling": dangling,
             "unexercised": unexercised,
+            "inconsistent": inconsistent,
         },
         "drivers": drivers,
     })
@@ -143,11 +154,14 @@ def main():
             print(f"DANGLING: {d} aliased but binary never defined")
         for u in findings["gaps"]["unexercised"]:
             print(f"unexercised: {u} aliased but in no driver default")
-        if not any(findings["gaps"][key] for key in ("missing", "dangling", "unexercised")):
+        for gap in findings["gaps"]["inconsistent"]:
+            print(f"INCONSISTENT: {gap['target']} missing from "
+                  f"{', '.join(gap['missing_from'])}")
+        if not any(findings["gaps"][key] for key in ("missing", "dangling", "unexercised", "inconsistent")):
             print("tier=platform label coverage: no gaps")
 
     print(f"labeled={findings['labeled']} missing={findings['missing']}", file=sys.stderr)
-    if args.strict and any(findings["gaps"][key] for key in ("missing", "dangling", "unexercised")):
+    if args.strict and any(findings["gaps"][key] for key in ("missing", "dangling", "unexercised", "inconsistent")):
         return 2
     return 0
 
