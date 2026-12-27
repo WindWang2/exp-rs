@@ -52,3 +52,9 @@ Deferred-chain rule: any chain whose rewrite set intersects the #2882 file list 
 ## Phase 6 — three read-only reviews (#2 adversarial, #3 standards) → REVIEW_LOG.md
 
 ## Phase 7 — fix findings, rebase onto origin/master, push, `gh pr create` (do not merge)
+
+## Amendments after the Phase 6 reviews (DECISIONS.md is the authority)
+
+- WP A step 2 promised updating the `src/platform/digest.h:19` comment pin. D-020 keeps that read-only file byte-identical to master; the stale comment is listed in PR_BODY §6 instead.
+- WP B step 6: the `result_lattice` baseline on `origin/master` is 7 files, not 6 (review #3 F-008); the gate holds as 7 = 7.
+- WP C: the four utility headers `analysis` consumes (`math_utils`, `nodata_utils`, `portable_random`, `tool_path_manager`) first landed under `src/operators/`, which created a same-layer bidirectional pair with `operators → analysis`; they moved on to `data` / `platform` and `analysis` declares `data` (D-018). The direction gate attributes claimed-but-unowned headers to their claiming module (D-018) and loads the standing waiver file by default (D-019).
