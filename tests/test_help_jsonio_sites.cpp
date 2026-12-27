@@ -12,6 +12,7 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -60,6 +61,13 @@ TEST_CASE( "HelpContentStore::loadJsonFile loads the committed help corpus and r
     if ( error.contains( "1 MiB help content bound" ) )
       oversizeRefused = true;
   CHECK( oversizeRefused );
+  // Mixed-directory contract: the bad file is excluded without taking the
+  // valid corpus down with it.
+  CHECK( result.descriptors > 0 );
+  const sicnu::help::HelpDescriptor *goodDescriptor =
+      result.registry.find( QStringLiteral( "command.project.new" ) );
+  REQUIRE( goodDescriptor != nullptr );
+  CHECK( goodDescriptor->id == QStringLiteral( "command.project.new" ) );
 }
 
 TEST_CASE( "TerminologyProvider loadFromJson accepts the committed glossary and the disk path refuses oversize files",
@@ -71,6 +79,13 @@ TEST_CASE( "TerminologyProvider loadFromJson accepts the committed glossary and 
           QByteArray::fromStdString( glossary ), QStringLiteral( "probe" ) );
   INFO( ok.errors.join( ";" ).toStdString() );
   CHECK( ok.errors.isEmpty() );
+  REQUIRE_FALSE( ok.terms.isEmpty() );
+  const auto calibration = std::find_if( ok.terms.begin(), ok.terms.end(), []( const sicnu::help::TermEntry &term ) {
+    return term.en == QStringLiteral( "radiometric calibration" );
+  } );
+  REQUIRE( calibration != ok.terms.end() );
+  CHECK( calibration->zh == QStringLiteral( "辐射定标" ) );
+  CHECK_FALSE( calibration->definitionZh.isEmpty() );
 
   QTemporaryDir dir;
   REQUIRE( dir.isValid() );

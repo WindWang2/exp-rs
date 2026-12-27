@@ -320,10 +320,14 @@ TEST_CASE( "SecureBytes wipes and refuses copies", "[output_crypto][secure]" )
     SecureBytes secret( 32 );
     std::fill( secret.data(), secret.data() + secret.size(), uint8_t{0xAA} );
     REQUIRE( secret.size() == 32 );
+    // vector::clear() (inside wipe) keeps the allocated capacity. Capture the
+    // storage address before wiping so the zeroization half of wipe is really
+    // asserted; iterating secret after clear() would be a vacuous empty loop.
+    uint8_t *storage = secret.data();
     secret.wipe();
     REQUIRE( secret.empty() );
-    for ( size_t i = 0; i < secret.size(); ++i )
-        REQUIRE( secret.data()[i] == 0 );
+    for ( size_t i = 0; i < 32; ++i )
+        REQUIRE( storage[i] == 0 );
 
     // move transfers ownership; the donor is left empty
     secret.resize( 32 );

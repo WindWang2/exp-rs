@@ -9,10 +9,13 @@
 #include "recipes/provider_interfaces.h"
 #include "recipes/scientific_recipe.h"
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <json/json.h>
 #include <memory>
+#include <random>
+#include <system_error>
 #include <string>
 
 namespace
@@ -43,6 +46,32 @@ void writeFile( const std::filesystem::path &path, const std::string &text )
   REQUIRE( static_cast<bool>( out ) );
   out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
 }
+
+// Process-colliding temporary names were a real flake source: ::clock() is
+// CPU time and is nearly identical across concurrently started copies of the
+// same test binary. Random suffixes plus RAII cleanup keep parallel ctest
+// invocations isolated.
+struct TempDir
+{
+  explicit TempDir( const std::string &prefix )
+  {
+    static std::atomic<int> counter{ 0 };
+    std::random_device random;
+    path = std::filesystem::temp_directory_path() /
+           ( prefix + "_" + std::to_string( random() ) + std::to_string( random() ) +
+             "_" + std::to_string( counter.fetch_add( 1 ) ) );
+    std::filesystem::create_directories( path );
+  }
+  ~TempDir()
+  {
+    std::error_code error;
+    std::filesystem::remove_all( path, error );
+  }
+  TempDir( const TempDir & ) = delete;
+  TempDir &operator=( const TempDir & ) = delete;
+
+  std::filesystem::path path;
+};
 
 } // namespace
 
@@ -91,9 +120,9 @@ TEST_CASE( "loadLabDirectory degrades a depth-bombed registry to registry-absent
   // empty-canonical registry ("registry absent"): the shipped lab directory
   // resolves identically, with no crash and no injected errors.
   const std::string labsDir = std::string( CMAKE_SOURCE_DIR ) + "/data/labs";
-  const std::filesystem::path tempDir = std::filesystem::temp_directory_path();
-  const std::filesystem::path validRegistry = tempDir / "jsonio_labregistry_valid.json";
-  const std::filesystem::path bombRegistry = tempDir / "jsonio_labregistry_bomb.json";
+  const TempDir tempDir( "jsonio_labregistry" );
+  const std::filesystem::path validRegistry = tempDir.path / "valid.json";
+  const std::filesystem::path bombRegistry = tempDir.path / "bomb.json";
   writeFile( validRegistry, R"({"schema": "sicnu.lab-registry/1", "canonical": {}})" );
   writeFile( bombRegistry, deepNestedArray( 500 ) );
 
@@ -113,10 +142,8 @@ TEST_CASE( "loadLabDirectory degrades a depth-bombed registry to registry-absent
 TEST_CASE( "SidecarOperatorCatalog collects ids from a real capability sidecar through the bounded reader",
            "[recipes][jsonio_sites][provider_interfaces]" )
 {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() /
-                                    ( "jsonio_sidecar_" + std::to_string( ::clock() ) );
-  std::filesystem::remove_all( dir );
-  std::filesystem::create_directories( dir );
+  const TempDir scratch( "jsonio_sidecar" );
+  const std::filesystem::path dir = scratch.path;
   writeFile( dir / "probe.json",
              readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/agent/capabilities/classify.json" ) );
 
@@ -136,18 +163,14 @@ TEST_CASE( "SidecarOperatorCatalog skips a depth-bombed sidecar without crashing
   // The constructors are the throw boundary: a depth bomb that escaped
   // parseBounded would surface here as an uncaught exception, so the
   // assertions below only need to pin the value-level contract.
-  const std::filesystem::path mixedDir = std::filesystem::temp_directory_path() /
-                                         ( "jsonio_sidecar_mixed_" + std::to_string( ::clock() ) );
-  std::filesystem::remove_all( mixedDir );
-  std::filesystem::create_directories( mixedDir );
+  const TempDir mixedScratch( "jsonio_sidecar_mixed" );
+  const std::filesystem::path mixedDir = mixedScratch.path;
   writeFile( mixedDir / "good.json",
              readFileText( std::filesystem::path( CMAKE_SOURCE_DIR ) / "data/agent/capabilities/classify.json" ) );
   writeFile( mixedDir / "bomb.json", deepNestedArray( 500 ) );
 
-  const std::filesystem::path bombDir = std::filesystem::temp_directory_path() /
-                                        ( "jsonio_sidecar_bomb_" + std::to_string( ::clock() ) );
-  std::filesystem::remove_all( bombDir );
-  std::filesystem::create_directories( bombDir );
+  const TempDir bombScratch( "jsonio_sidecar_bomb" );
+  const std::filesystem::path bombDir = bombScratch.path;
   writeFile( bombDir / "bomb.json", deepNestedArray( 500 ) );
 
   sicnu::recipes::SidecarOperatorCatalog mixedCatalog( mixedDir.string() );
