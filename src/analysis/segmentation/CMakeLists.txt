@@ -1,4 +1,4 @@
-target_sources(qgis_analysis PRIVATE
+add_library(rs_analysis_segmentation OBJECT
     rs_segment_map.cpp
     rs_segment_features.cpp
     rs_simple_segmenter.cpp
@@ -15,12 +15,31 @@ target_sources(qgis_analysis PRIVATE
     # is header-only and needs no source entry).
     rs_roi_labeler.cpp
 )
-target_include_directories(qgis_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(rs_analysis_segmentation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/src/analysis
+    ${CMAKE_SOURCE_DIR}/src/analysis/classification
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_SOURCE_DIR}/src/core/geometry
+    ${CMAKE_SOURCE_DIR}/src/core/proj
+)
 # ToolPathManager (OTB discovery) lives under src/processing; math_utils and
 # other processing headers are included src-root relative (no ../../ escapes).
-target_include_directories(qgis_analysis PRIVATE ${CMAKE_SOURCE_DIR}/src/processing)
-target_include_directories(qgis_analysis PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(qgis_analysis PRIVATE sicnu_processing)
-# QColor is part of the public RsClassRaster / RsClassDef paint API (palette writeback).
-# Gui is already required transitively by classification headers that expose QColor.
-target_link_libraries(qgis_analysis PUBLIC Qt6::Gui)
+target_include_directories(rs_analysis_segmentation PRIVATE ${CMAKE_SOURCE_DIR}/src/processing)
+target_include_directories(rs_analysis_segmentation PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rs_analysis_segmentation PUBLIC
+    qgis_core
+    GDAL::GDAL
+    Qt6::Core
+    Qt6::Gui
+    Sicnu::Geospatial
+    Sicnu::Platform
+)
+target_link_libraries(rs_analysis_segmentation PRIVATE sicnu_processing)
+if(SICNU_HAS_OPENCV)
+    target_link_libraries(rs_analysis_segmentation PUBLIC ${OpenCV_LIBS})
+    target_include_directories(rs_analysis_segmentation PUBLIC ${OpenCV_INCLUDE_DIRS})
+    target_compile_definitions(rs_analysis_segmentation PUBLIC SICNU_HAS_OPENCV=1)
+endif()
+target_compile_features(rs_analysis_segmentation PUBLIC cxx_std_17)
+set_target_properties(rs_analysis_segmentation PROPERTIES POSITION_INDEPENDENT_CODE ON)
