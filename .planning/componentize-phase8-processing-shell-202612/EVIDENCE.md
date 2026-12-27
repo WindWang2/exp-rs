@@ -46,6 +46,17 @@
 - `tests/components/test_phase8_assembly.cpp` 新增（3 个用例：编译期 profile ↔ 装配宿主互证 / 无头装配+反序关闭 / 未知 profile 拒绝）；`tests/components/CMakeLists.txt` 尾部追加注册块（既有行未动）。
 - Commit：`test(gate): phase8 WP A — check_phase8_processing_shell.py (red on unsplit baseline) + test_phase8_assembly smoke`；runbook 第 4 步 `git fetch origin && git rebase origin/master` → "分支是最新的"（origin 未动）。
 
+## P2 / WP B — 拆分 sicnu_processing（完成）
+
+- Reconfigure（吸收拆分）：`cmake --preset linux-dev` → **exit 0**（56.2s）；第二次（AUTOMOC OFF 修订后）→ **exit 0**（54.6s）。
+- 构建：`flock /tmp/exp-rs-phase8-build.lock cmake --build --preset linux-dev --target domain_processing sicnu_operators` → **exit 0**；产物 `libsicnu_processing.so`（45,368,456 B，01:04 新链接，10 个 OBJECT 子目标聚合，--no-undefined 下零重复符号）+ `libsicnu_operators.so`（61,780,920 B，SHARED 消费者链接接口兼容实证）。
+- 产物清点（逐子目标 .o 计数）：framework 31 / algorithms 75 / sar 23 / temporal 18 / registration 7 / gdal 7 / providers_gdal 28 / providers_otb 32 / providers_qgis 37 / providers_cli 2 = **260，与门禁规格精确一致**。
+- 中间发现 RV-B1（moc 孤儿规则）：父库 AUTOMOC 扫描 `$<TARGET_OBJECTS:>` 源 → 重复 moc → 链接失败；实证两步（删残留复现 → 父库 AUTOMOC OFF 转绿）；门禁脚本已加对应守卫。详 REVIEW_LOG RV-B1。
+- `sicnu_workflow_runtime`（无头消费者）本可作第二验证点，但其归档边 order-依赖 `libqgis_gui.so`（CMake target 级链接依赖）→ 被 pre-existing-full-break 挡住，**不作为 WP B 失败项记录**（非拆分引入；sicnu_operators 已覆盖"SHARED 消费者链接 sicnu_processing"兼容性）。
+- `modules.py check`：exit 1（pre-existing 红），problem 集与基线 **逐项相同（delta=0）**；library_targets 190→200（+10 = 本 track 新 OBJECT 目标），link_edges 234→298（新图 64 条边全部已声明，无 undeclared）。
+- 门禁中间态：`python3 scripts/dev/check_phase8_processing_shell.py` → exit 1，`subtargets=21 tus=260 duplicates=0 missing=11`（仅剩 shell 侧预期缺项）。
+- Commit `bf9679ae30` + planning commit `100f891c98`；`git fetch origin && git rebase origin/master` → 最新（origin 未动）。
+
 ## OUT_OF_SCOPE（范围外发现）
 
 | 级别 | 发现 | 证据 | 处置 |
