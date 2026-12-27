@@ -56,34 +56,6 @@ import {
 // therefore contract-testable — from node --test against
 // tests/surface_diff_snapshot.json.
 
-/** R25-C catalog-drift bookkeeping: after a crash the bridge lazily
- * respawns a NEW server generation, but Pi's registered tool set is from
- * generation 1 forever. Pi's ExtensionAPI exposes no tool unregister, so
- * drift cannot be silently "fixed" here — it is DETECTED (re-list on every
- * respawn), reported through exprs_status, and warned loudly, so the agent
- * knows which registrations are stale instead of trusting them blindly.
- * R29-T03: the comparison is SCHEMA-level — `changed` lists tools whose
- * inputSchema differs from the schema registered with Pi, because calling
- * a new-arity tool with the old Pi-side parameter schema mis-executes just
- * as silently as calling a removed one. */
-const catalogDrift = {
-  added: [] as string[],
-  removed: [] as string[],
-  changed: [] as string[],
-  lastError: null as string | null,
-  /// True while a post-respawn re-list is still in flight. exprs_status must
-  /// not claim "none detected" while the comparison has not completed.
-  reListInFlight: false,
-  /// Generation whose comparison last LANDED (0 = none beyond generation 1).
-  /// The dispatch gate refuses to send a bridged call until this equals the
-  /// bridge's live generation — knowing the drift is not the same as having
-  /// constrained dispatch on it (R30-T05).
-  comparedGeneration: 0,
-  /// Settled-or-in-flight comparison for the newest generation that fired
-  /// onGeneration. Null only before any post-crash handshake completed.
-  comparison: null as Promise<void> | null,
-};
-
 /** Runs a bridge request, cancellable via AbortSignal: on abort the local
  * promise rejects AND the server is told to cancel the work behind the rpc
  * id (notifications/cancelled) - previously the race was local-only and the
@@ -389,6 +361,38 @@ export default async function (pi: ExtensionAPI) {
   const bridgeTarget = httpTransport
     ? `${HTTP_TRANSPORT_ENV}=${process.env[HTTP_TRANSPORT_ENV]} (HTTP transport)`
     : bin;
+  /** R25-C catalog-drift bookkeeping: after a crash the bridge lazily
+   * respawns a NEW server generation, but Pi's registered tool set is from
+   * generation 1 forever. Pi's ExtensionAPI exposes no tool unregister, so
+   * drift cannot be silently "fixed" here — it is DETECTED (re-list on every
+   * respawn), reported through exprs_status, and warned loudly, so the agent
+   * knows which registrations are stale instead of trusting them blindly.
+   * R29-T03: the comparison is SCHEMA-level — `changed` lists tools whose
+   * inputSchema differs from the schema registered with Pi, because calling
+   * a new-arity tool with the old Pi-side parameter schema mis-executes just
+   * as silently as calling a removed one.
+   * Session-scoped ON PURPOSE: it compares THIS closure's registrations, so
+   * it must live inside the extension load — module-level state would leak
+   * one session's comparedGeneration/drift verdict into a second extension
+   * loaded in the same Node process. */
+  const catalogDrift = {
+    added: [] as string[],
+    removed: [] as string[],
+    changed: [] as string[],
+    lastError: null as string | null,
+    /// True while a post-respawn re-list is still in flight. exprs_status must
+    /// not claim "none detected" while the comparison has not completed.
+    reListInFlight: false,
+    /// Generation whose comparison last LANDED (0 = none beyond generation 1).
+    /// The dispatch gate refuses to send a bridged call until this equals the
+    /// bridge's live generation — knowing the drift is not the same as having
+    /// constrained dispatch on it (R30-T05).
+    comparedGeneration: 0,
+    /// Settled-or-in-flight comparison for the newest generation that fired
+    /// onGeneration. Null only before any post-crash handshake completed.
+    comparison: null as Promise<void> | null,
+  };
+
   /** MCP tool names registered with Pi for the CURRENT session (R25-C drift
    * detection — see catalogDrift above). */
   const registeredToolNames = new Set<string>();
